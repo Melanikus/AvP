@@ -38,7 +38,35 @@
 char * users_name = "Player";
 
 #include "hash_tem.hpp"
+#include "logstring.h"
+#include <stdint.h>
+
 Chunk * Parent_File;
+
+// R-RIF-2: see chunk.hpp. Only File_Chunk's own read sets these.
+const char * Level_Being_Read = 0;
+size_t Level_Being_Read_Bytes = 0;
+
+void ReportFixedValue(const char * what, const void * at, double was, double now)
+{
+	// The place is worked out only for bytes inside the level being read, compared as addresses, so a pointer from anywhere else is
+	// never turned into a place. The level's first 12 bytes are its heading, which the loader reads before the rest.
+	char place[64] = "an unknown place";
+	uintptr_t const start = (uintptr_t)Level_Being_Read;
+	uintptr_t const field = (uintptr_t)at;
+
+	if (Level_Being_Read && field >= start && field - start < Level_Being_Read_Bytes)
+	{
+		_snprintf(place, sizeof(place) - 1, "byte %llu", (unsigned long long)(field - start) + 12ull);
+		place[sizeof(place) - 1] = 0;
+	}
+
+	char line[300];
+	_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, was %.9g and is now %.9g, the nearest value that's safe",
+		what ? what : "a value", place, was, now);
+	line[sizeof(line) - 1] = 0;
+	LogErrorStringC(line);
+}
 
 // Non class functions ( only one as yet )
 

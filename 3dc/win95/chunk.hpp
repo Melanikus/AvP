@@ -33,6 +33,7 @@
 //   each chunk (2026-12-06)
 //   added MostShapeCopyBytesForALevel and CheckShapeCopyBytes, which refuse a file whose shapes, copied once for each object that uses
 //   them, would take more memory than one level may have (2026-12-06)
+//   added ReportFixedValue, which writes to the log a value the reader put inside what's safe (R-RIF-2), and where it was
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -399,6 +400,21 @@ private:
 // the file chunk being loaded, for the loaders' error codes
 
 extern Chunk * Parent_File;
+
+// R-RIF-2 (ruled 2026-11-14): a value a level gives that's outside what's safe is put inside it at the reader, before anything
+// uses it, and the map loads. Each such fix goes to the game's log, which the level's own log gathers (level_log.h), so whoever made
+// the level can see it: the field, where it is in the level, the value it had and the one it has now.
+//
+// Where it is: File_Chunk sets Level_Being_Read to the level's bytes while it reads them (the level after its 12-byte heading, unpacked
+// if the file was packed), and Level_Being_Read_Bytes to how many there are, and puts both back to 0 when it's done. A place is then
+// given as the byte of the level it's at, counted from the level's start, heading included. A chunk read on its own (as tests make
+// them) has no level around it, so its place is said to be unknown.
+extern const char * Level_Being_Read;
+extern size_t Level_Being_Read_Bytes;
+
+// Writes one fix to the log. what names the field in plain words (the editor's own, never anything from the level); at is where the
+// field's bytes are in the level being read.
+void ReportFixedValue(const char * what, const void * at, double was, double now);
 
 // A chunk's children sit one after another inside it. Each child starts with a 12-byte header, an 8-byte name and then
 // its own size, and that size counts the header. All of this comes from the file, so before a child is used the

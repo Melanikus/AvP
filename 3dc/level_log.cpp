@@ -6,6 +6,8 @@
 //
 // Modified 2026-12-06 for the AvP port: LevelLog_NoteLine also says whether a line goes in the game's log, and the cap on what
 // one file makes it say is kept here (level_log.h kFileMostLogLines).
+// Modified 2026-11-14 by Melanikus for the AvP port: the count of a level that loaded says what was changed too, as a value outside what's
+// safe is now put inside it and the level loads (R-RIF-2).
 #include "level_log.h"
 #include "logString.h"
 #include "utilities.h"
@@ -187,7 +189,7 @@ void LevelLog_Finish(const char *levelsFolder, const char *levelName, const char
 	}
 	else
 	{
-		_snprintf(counts, sizeof(counts) - 1, "What happened: the level loaded, with %d things refused or left out.\r\n", finished.errors);
+		_snprintf(counts, sizeof(counts) - 1, "What happened: the level loaded, with %d things refused, left out or changed.\r\n", finished.errors);
 	}
 
 	counts[sizeof(counts) - 1] = '\0';

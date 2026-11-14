@@ -17,6 +17,7 @@
 //   that the loader read exactly the bytes it wrote; the game's MD5 and its log line are as they were
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   a file with no level environment is refused, a level or a model alike
+//   while a level's chunks are read, a value a reader puts inside what's safe can be said by its place in the level (R-RIF-2)
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a level file's size is read as a 64-bit number, and a file too short to hold a level's heading, or larger than any level the
 //   game can use, is refused before any memory is set aside for it, and the log says why; every read has to get all the bytes it
@@ -316,6 +317,10 @@ File_Chunk::File_Chunk(const char * file_name)
 	// Process the RIF
 	// The start of the first chunk
 
+	// While the chunks are read, a value a reader puts inside what's safe can be said by its place in the level (R-RIF-2, chunk.hpp)
+	Level_Being_Read = buffer;
+	Level_Being_Read_Bytes = file_size - 12;
+
 	while ((buffer_ptr-buffer)< ((signed) file_size-12) && !error_code)
 	{
 		if (!ChildChunkFits(buffer_ptr, buffer, ((signed)file_size-12)))
@@ -327,6 +332,9 @@ File_Chunk::File_Chunk(const char * file_name)
 		DynCreate(buffer_ptr);
 		buffer_ptr += *(int *)(buffer_ptr + 8);
 	}
+
+	Level_Being_Read = 0;
+	Level_Being_Read_Bytes = 0;
 
 	/* KJL 17:59:42 19/09/98 - release the memory holding the rif */
 	if (rifIsCompressed)
