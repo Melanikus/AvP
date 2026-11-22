@@ -2836,6 +2836,89 @@ foreach ($tracked in @(& git -C $repository ls-files))
 $result = Run-Script 'check-online-play.ps1' @('-Repository', $work)
 Check ($result.Code -eq 0 -and $result.Text.Contains('Online play is only the safe way')) "the real repository's game plays online only the safe way. It said: $($result.Text)"
 
+# --- The same bytes every time (Frost 2026-11-22, Bishop 2's order after #288 and #289): tools/check-deterministic-build.ps1, on a copy of this
+# repository's own solution, projects, vcpkg configuration and triplet, so the first row proves the real ones pass. Each row after it breaks one
+# thing in one of them, and must be refused for that reason. The text a row changes must be in its file exactly once, so a row can't quietly
+# stop breaking anything when a project changes.
+$deterministicFiles = @('win32/VS2026/AvP.sln', 'win32/VS2026/AvP.vcxproj', 'dependencies/libbinkdec/win32/VS2026/binkdec_dynamic.vcxproj',
+    'dependencies/libsmackerdec/win32/VS2026/smackerdec_dynamic.vcxproj', 'dependencies/libsmackerenc/win32/VS2026/smackerenc_dynamic.vcxproj',
+    'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake')
+$deterministicArguments = @('-Repository', $work)
+
+function Make-DeterministicRepository([string]$name = '', [string]$from = '', [string]$to = '')
+{
+    Clear-Work
+
+    foreach ($file in $deterministicFiles)
+    {
+        $text = [System.IO.File]::ReadAllText((Join-Path $repository $file))
+
+        if ($file -ceq $name)
+        {
+            $at = $text.IndexOf($from, [System.StringComparison]::Ordinal)
+
+            if ($at -lt 0 -or $text.IndexOf($from, $at + 1, [System.StringComparison]::Ordinal) -ge 0)
+            {
+                throw "a row of the same-bytes test changes text that isn't in $file exactly once: $from"
+            }
+
+            $text = $text.Substring(0, $at) + $to + $text.Substring($at + $from.Length)
+        }
+
+        Write-File (Join-Path $work $file) $text
+    }
+}
+
+Make-DeterministicRepository
+$result = Run-Script 'check-deterministic-build.ps1' $deterministicArguments
+Check ($result.Code -eq 0 -and $result.Text.Contains('build the same bytes every time')) "the real solution's projects and vcpkg's triplet build the same bytes every time. It said: $($result.Text)"
+
+$avpProject = 'win32/VS2026/AvP.vcxproj'
+$tripletFile = 'vcpkg-overlay-triplets/x86-windows.cmake'
+$tripletLine = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB% /Brepro")'
+$deterministicRows = @(
+    @{ File = $avpProject; From = '/we4834 /Brepro /experimental'; To = '/we4834 /experimental'; Reason = 'AvP: the Release|Win32 compile has no /Brepro'; What = 'the game compiled without /Brepro is refused' },
+    @{ File = $avpProject; From = '/we4834 /Brepro /experimental'; To = '/we4834 /brepro /experimental'; Reason = 'AvP: the Release|Win32 compile has no /Brepro'; What = 'and with /Brepro spelled another way' },
+    @{ File = $avpProject; From = '/Brepro /experimental:deterministic /pathmap'; To = '/Brepro /pathmap'; Reason = 'AvP: the Release|Win32 compile has no /experimental:deterministic'; What = 'and without /experimental:deterministic' },
+    @{ File = $avpProject; From = ' /pathmap:$([System.IO.Path]::GetFullPath(''$(MSBuildProjectDirectory)\..\..''))\=\AvP\</AdditionalOptions>'; To = '</AdditionalOptions>'; Reason = 'AvP: the Release|Win32 compile has no /pathmap:'; What = 'and without /pathmap' },
+    @{ File = $avpProject; From = '/PDBALTPATH:%_PDB% /Brepro %(AdditionalOptions)'; To = '/PDBALTPATH:%_PDB% %(AdditionalOptions)'; Reason = 'AvP: the Release|Win32 link has no /Brepro'; What = 'the game linked without /Brepro is refused' },
+    @{ File = 'dependencies/libbinkdec/win32/VS2026/binkdec_dynamic.vcxproj'; From = '<AdditionalOptions>/Brepro /experimental'; To = '<AdditionalOptions>/experimental'; Reason = 'binkdec_dynamic: the Release|Win32 compile has no /Brepro'; What = 'a library of ours compiled without /Brepro is refused' },
+    @{ File = 'dependencies/libsmackerenc/win32/VS2026/smackerenc_dynamic.vcxproj'; From = '/PDBALTPATH:%_PDB% /Brepro'; To = '/PDBALTPATH:%_PDB%'; Reason = 'smackerenc_dynamic: the Release|Win32 link has no /Brepro'; What = 'and one linked without it' },
+    @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup Condition=`"'`$(Configuration)|`$(Platform)'=='Release|Win32'`">`r`n    <ClCompile />`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = 'AvP: 2 Release|Win32 ItemDefinitionGroups'; What = 'a second Release group, which could undo the first, is refused' },
+    @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup>`r`n    <Link>`r`n      <AdditionalOptions>/INCREMENTAL</AdditionalOptions>`r`n    </Link>`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in Link outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'a group for every build that replaces the link''s switches is refused' },
+    @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\3dc\one.cpp`">`r`n      <AdditionalOptions>/O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in ClCompile outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'and one file whose own switches replace them' },
+    @{ File = $avpProject; From = '<Project '; To = '<!DOCTYPE Project [ <!ENTITY more "x"> ]><Project '; Reason = "can't be read as a project"; What = 'a project with a DTD is refused, and nothing it names is fetched' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = '"..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj"'; To = '"..\..\..\outside\binkdec_dynamic.vcxproj"'; Reason = 'is outside the repository'; What = 'a project outside the repository is refused' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = '"..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj"'; To = '"..\..\dependencies\libbinkdec\win32\VS2026\gone.vcxproj"'; Reason = "the solution's project binkdec_dynamic isn't there"; What = 'and one that is missing' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = 'Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "binkdec_dynamic"'; To = 'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "binkdec_dynamic"'; Reason = 'which is not a C++ project this knows how to check'; What = 'and a kind of project this can''t read' },
+    @{ File = 'vcpkg-configuration.json'; From = '"overlay-triplets": ["./vcpkg-overlay-triplets"]'; To = '"overlay-triplets": ["./elsewhere"]'; Reason = "overlay-triplets doesn't name ./vcpkg-overlay-triplets"; What = 'vcpkg told to use other triplets is refused' },
+    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB%")'; Reason = "the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'vcpkg''s libraries linked without /Brepro are refused' },
+    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB%") # /Brepro'; Reason = "the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'and with /Brepro only in a comment' },
+    @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`nset(VCPKG_LINKER_FLAGS `"/PDBALTPATH:%_PDB%`")"; Reason = "the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'and set again after without it' },
+    @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`n$tripletLine"; Reason = 'sets VCPKG_LINKER_FLAGS 2 times'; What = 'and set twice' },
+    @{ File = $tripletFile; From = $tripletLine; To = '# no linker flags'; Reason = 'sets VCPKG_LINKER_FLAGS 0 times'; What = 'and not set at all' },
+    @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`nset(VCPKG_LINKER_FLAGS_RELEASE `"/OPT:REF`")"; Reason = "the triplet's VCPKG_LINKER_FLAGS_RELEASE has no /Brepro"; What = 'and release flags of its own without it' },
+    @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`nstring(APPEND VCPKG_LINKER_FLAGS `" /INCREMENTAL`")"; Reason = "changes the linker's flags in a way this can't read"; What = 'and flags added a way this can''t read' },
+    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "${OTHER_FLAGS} /Brepro")'; Reason = "changes the linker's flags in a way this can't read"; What = 'and flags taken from somewhere else' }
+)
+
+foreach ($row in $deterministicRows)
+{
+    Make-DeterministicRepository $row.File $row.From $row.To
+    Expect-Refused 'check-deterministic-build.ps1' $deterministicArguments $row.Reason $row.What
+}
+
+Make-DeterministicRepository $avpProject "`n</Project>" "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\3dc\one.cpp`">`r`n      <AdditionalOptions>%(AdditionalOptions) /O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"
+$result = Run-Script 'check-deterministic-build.ps1' $deterministicArguments
+Check ($result.Code -eq 0) "one file's own switches that keep %(AdditionalOptions) are let through. It said: $($result.Text)"
+
+$buildScript = [System.IO.File]::ReadAllText((Join-Path $repository 'tools/build-and-package.ps1'))
+$deterministicCall = [regex]::Match($buildScript, '& \(Join-Path \$PSScriptRoot ''check-deterministic-build\.ps1''\)\r?\nif \(\$LASTEXITCODE -ne 0\) \{ throw ')
+$deterministicAt = if ($deterministicCall.Success) { $deterministicCall.Index } else { -1 }
+$vcpkgAt = $buildScript.IndexOf("'vcpkg.exe') install", [System.StringComparison]::Ordinal)
+$msbuildAt = $buildScript.IndexOf('& $msbuild win32\VS2026\AvP.sln', [System.StringComparison]::Ordinal)
+Check ($deterministicAt -gt 0 -and $vcpkgAt -gt $deterministicAt -and $msbuildAt -gt $deterministicAt) 'tools/build-and-package.ps1 runs the same-bytes check before vcpkg or MSBuild builds anything, and stops when it refuses'
+
 # --- The checks that ask GitHub. There's no network here, so all that can be tried is that it refuses to go on without being on avpx_main.
 Make-GoodRepository
 $savedRef = $env:GITHUB_REF
