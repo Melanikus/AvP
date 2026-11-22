@@ -38,6 +38,12 @@ $pinArguments = if ($env:GITHUB_ACTIONS -eq 'true') { @() } else { @('-ListOnly'
 & (Join-Path $PSScriptRoot 'install-msvc-pin.ps1') @pinArguments
 if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin, the one this project builds with, isn't on this machine (tools/install-msvc-pin.ps1 said why, above)" }
 
+# --- THE SAME BYTES EVERY TIME (Frost 2026-11-22, Bishop 2's order after AvPx #288 and #289): before anything is built, every project the game's
+# solution builds, and vcpkg's triplet, must still have the switches that make one commit build to the same files twice, so what VirusTotal scanned
+# is what a player gets (tools/check-deterministic-build.ps1 says what it asks and why).
+& (Join-Path $PSScriptRoot 'check-deterministic-build.ps1')
+if ($LASTEXITCODE -ne 0) { throw "a project or the triplet lost a switch that makes the build the same every time (tools/check-deterministic-build.ps1 said which, above)" }
+
 # --- vcpkg, at the manifest's baseline. bootstrap-vcpkg checks the signature of the vcpkg program it downloads.
 $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
 # It goes to git, so it has to be a commit's full hash first: a value starting with a dash would be read by git as an option (BASELINE-1, added 2026-11-07)
