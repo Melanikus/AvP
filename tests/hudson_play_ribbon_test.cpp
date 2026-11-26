@@ -2,7 +2,9 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/avp/hudson_play_ribbon.h: where a band and a block put their corners, that a hop leaves a gap, and that nothing can go past the limit on corners.
+// 3dc/avp/hudson_play_ribbon.h: where a band and a block put their corners, that a hop leaves a gap, and that nothing can go past the limit on corners. And the
+// markers' sizes (2026-11-26: "make the red and green icons marking her points much smaller, they block the player view, path stays the same"): a
+// step's block and a cheat's post as drawn, at most a quarter of what they were, and the bands as wide as before.
 //
 // WHAT IT DOESN'T TEST
 //
@@ -158,12 +160,65 @@ static void TestABlock()
 	Check(corners[18].red == (uint8_t)(kColour.red * kHudsonPlayRibbonSideOtherWay), "and the other pair darker still, so its corners can be seen");
 }
 
+// How big a marker is as drawn, from its corners: how far across (x and z, the widest of the two) and how tall (feet to top), in millimetres
+struct MarkerSize
+{
+	int across, tall;
+};
+
+static MarkerSize SizeOfTheMarker(int halfWidth, int height)
+{
+	std::vector<HudsonPlayRibbonCorner> corners;
+	HudsonPlayRibbon_AddBlock(4000, 3000, -2000, halfWidth, height, kColour, corners);
+	MarkerSize size = { 0, 0 };
+
+	if (corners.empty())
+	{
+		return size;
+	}
+
+	int lowX = corners[0].x, highX = corners[0].x, lowY = corners[0].y, highY = corners[0].y, lowZ = corners[0].z, highZ = corners[0].z;
+
+	for (HudsonPlayRibbonCorner const &corner : corners)
+	{
+		lowX = corner.x < lowX ? corner.x : lowX;
+		highX = corner.x > highX ? corner.x : highX;
+		lowY = corner.y < lowY ? corner.y : lowY;
+		highY = corner.y > highY ? corner.y : highY;
+		lowZ = corner.z < lowZ ? corner.z : lowZ;
+		highZ = corner.z > highZ ? corner.z : highZ;
+	}
+
+	size.across = (highX - lowX) > (highZ - lowZ) ? (highX - lowX) : (highZ - lowZ);
+	size.tall = highY - lowY;
+	return size;
+}
+
+// THE MARKERS, MUCH SMALLER (asked 2026-11-26, watching XENA: "make the red and green icons marking her points much smaller, they block the
+// player view, path stays the same"). They were 600 mm across and 1000 tall (a step's block) and 400 across and 2500 tall (a cheat's post).
+static void TestTheMarkers()
+{
+	printf("The markers\n");
+
+	MarkerSize const step = SizeOfTheMarker(kHudsonPlayRibbonStepHalfWidth, kHudsonPlayRibbonStepHeight);
+	MarkerSize const cheat = SizeOfTheMarker(kHudsonPlayRibbonCheatHalfWidth, kHudsonPlayRibbonCheatHeight);
+
+	printf("  (a step's block is %d mm across and %d tall, a cheat's post %d across and %d tall)\n", step.across, step.tall, cheat.across, cheat.tall);
+	Check(step.across > 0 && step.across <= 600 / 4 && step.tall > 0 && step.tall <= 1000 / 4,
+		"a step's green block is drawn at most a quarter of its old 600 mm across and 1000 tall, and still drawn");
+	Check(cheat.across > 0 && cheat.across <= 400 / 4 && cheat.tall > 0 && cheat.tall <= 2500 / 4,
+		"a cheat's red post is drawn at most a quarter of its old 400 mm across and 2500 tall, and still drawn");
+	Check(cheat.tall > step.tall, "a cheat's post still stands taller than a step's block, so the two can be told apart");
+	Check(kHudsonPlayRibbonHalfWidth == 350, "the way's and the trail's bands are as wide as before (\"path stays the same\")");
+}
+
 int main()
 {
 	TestABand();
 	TestGaps();
 	TestALimit();
 	TestABlock();
+	TestTheMarkers();
 
 	if (checksFailed)
 	{

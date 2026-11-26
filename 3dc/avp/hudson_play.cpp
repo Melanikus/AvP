@@ -113,10 +113,7 @@ static const int kRouteOffTheFloor = 90;   // above the trail, so that the route
 static const int kTrailOffTheFloor = 50;   // high enough off the floor that the two never fight over which is in front
 static const int kTrailPointEvery = 500;
 static const size_t kTrailMostPoints = 8000;
-static const int kStepBlockHalfWidth = 300;
-static const int kStepBlockHeight = 1000;
-static const int kCheatPostHalfWidth = 200;
-static const int kCheatPostHeight = 2500;
+// The sizes of a step's block and a cheat's post are hudson_play_ribbon.h's (kHudsonPlayRibbonStepHalfWidth and the rest), where its test measures them
 
 // A second Hudson, following the first, side by side, as the user asked: "2 players side by side completing the map". How close is close enough, in mm, how often he looks for him again,
 // and how far behind he has to be before he can be moved up to him, which is a cheat. When the first is moved, by a cheat of his own, the second comes too at once: a jump in where the first is,
@@ -3487,12 +3484,13 @@ void HudsonPlay_RibbonCorners(std::vector<HudsonPlayRibbonCorner> &corners)
 
 	for (size_t i = 0; i < steps.size(); i++)
 	{
-		HudsonPlayRibbon_AddBlock(steps[i].x, steps[i].y, steps[i].z, kStepBlockHalfWidth, kStepBlockHeight, i < stepAt ? kStepDoneColour : kStepToDoColour, corners);
+		HudsonPlayRibbon_AddBlock(steps[i].x, steps[i].y, steps[i].z, kHudsonPlayRibbonStepHalfWidth, kHudsonPlayRibbonStepHeight, i < stepAt ? kStepDoneColour : kStepToDoColour,
+			corners);
 	}
 
 	for (HudsonGridPoint const &place : cheatPlaces)
 	{
-		HudsonPlayRibbon_AddBlock(place.x, place.y, place.z, kCheatPostHalfWidth, kCheatPostHeight, kCheatColour, corners);
+		HudsonPlayRibbon_AddBlock(place.x, place.y, place.z, kHudsonPlayRibbonCheatHalfWidth, kHudsonPlayRibbonCheatHeight, kCheatColour, corners);
 	}
 
 	HudsonPlayRibbon_AddBand(trail, 0, kTrailOffTheFloor, kTrailColour, corners);
