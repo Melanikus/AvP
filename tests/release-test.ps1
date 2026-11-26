@@ -3337,7 +3337,10 @@ Check ($listInBuild.Length -gt 0 -and $listInBuild -ceq $listInCheck) 'a release
 $takeoutsWorkflow = (Get-Content -Raw (Join-Path $repository '.github/workflows/takeouts.yml')) -replace "`r", ''
 $snykWorkflow = (Get-Content -Raw (Join-Path $repository '.github/workflows/snyk.yml')) -replace "`r", ''
 $listBeforeRelease = [regex]::Match($checkScript, '\$beforeReleaseChecks = (.*)').Groups[1].Value.Trim()
-Check ($listBeforeRelease -ceq "'Take-outs (all lists)', 'Build the vcpkg libraries'") 'a release also asks for every take-out list and for a full library scan'
+# Modified 2026-11-26 by Melanikus (Frost) for the AvP port: a release no longer asks for every take-out list ("Take-outs (all lists)",
+# R-BLD-11). The owner, 2026-11-26: "we already ruled take out tests on code we still need to do extensive refactor and code debt are
+# pointless". tools/check-release.ps1 says it where the list is. The take-outs workflow stays, by hand only, as the two checks below show.
+Check ($listBeforeRelease -ceq "@('Build the vcpkg libraries')") 'a release also asks for a full library scan, and no longer for every take-out list (the owner, 2026-11-26)'
 Check ($checkScript -match 'foreach \(\$check in \$beforeReleaseChecks\)') 'and reads each of them'
 Check ($checkScript -match 'Stop-Release "''\$check'' has never run in full on this commit') 'a release whose commit has had neither in full is refused'
 Check ($takeoutsWorkflow -match '(?m)^on:\n  workflow_dispatch:\n' -and $takeoutsWorkflow -notmatch '(?m)^\s+(push|pull_request|pull_request_target|schedule|release|workflow_run|repository_dispatch):') 'the take-outs run only by hand'
