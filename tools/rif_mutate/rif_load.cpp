@@ -217,12 +217,16 @@ static std::vector<ListLine> ListOf(std::string const &own, std::string const &r
 			continue;
 		}
 
-		ListLine one;
-		one.name = line.substr(0, tab);
-		one.rest = line.substr(tab + 1);
+		// the name, copied into a buffer of a custom map name's own size (the tab is at most kCustomMapNameMost in, so it fits with its end),
+		// and checked there: its room is the buffer's, never a number from the file
+		char name[kCustomMapNameMost + 1] = {};
+		line.copy(name, (std::min)(tab, kCustomMapNameMost));
 
-		if (CustomMapName_IsSafe(one.name.c_str(), one.name.size() + 1))
+		if (CustomMapName_IsSafe(name, sizeof(name)))
 		{
+			ListLine one;
+			one.name = name;
+			one.rest = line.substr(tab + 1);
 			lines.push_back(one);
 		}
 	}
