@@ -184,6 +184,9 @@ static std::vector<std::string> Runs(std::string const &own)
 	return runs;
 }
 
+// The longest line of a run's list rif_mutate writes: a name of at most 39, the level's, a family and the change's words
+static size_t const kListLineMost = 1024;
+
 // One line of a run's list: the copy's name, and the rest (the level, the family and the change) as the list has them
 struct ListLine
 {
@@ -205,9 +208,11 @@ static std::vector<ListLine> ListOf(std::string const &own, std::string const &r
 			line.pop_back();
 		}
 
+		// a line longer than any rif_mutate writes, or whose name is longer than a custom map's can be, isn't one of its lines: nothing is
+		// worked out from it
 		size_t const tab = line.find('\t');
 
-		if (tab == std::string::npos)
+		if (line.size() > kListLineMost || tab == std::string::npos || tab == 0 || tab > kCustomMapNameMost)
 		{
 			continue;
 		}
