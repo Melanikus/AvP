@@ -548,7 +548,15 @@ inline std::string RifMutate_Name(std::string const &seedName, RifMutateLevel co
 		return std::string();
 	}
 
-	std::string const name = seedName.substr(0, kRifMutateNameMost - tail.size()) + tail;
+	// at most 39 of the seed's letters, then as many taken off its end as the whole needs to fit in 39
+	std::string name = seedName.substr(0, kRifMutateNameMost);
+
+	while (!name.empty() && name.size() + tail.size() > kRifMutateNameMost)
+	{
+		name.pop_back();
+	}
+
+	name += tail;
 	return CustomMapName_IsSafe(name.c_str(), name.size() + 1) ? name : std::string();
 }
 

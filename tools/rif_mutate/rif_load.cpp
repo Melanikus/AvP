@@ -8,32 +8,41 @@
 // crash. Frost's Hudson words (custommap=, menuread=all) play each copy in the plain game, for the level's set-up, which needs the whole game.
 //
 // WHAT IT READS, as the game reads a custom map:
-//   1. the Custom maps page's read (custom_maps.cpp): the copy in an avp_rifs\Custom folder, listed (CustomMaps_Find: its name, and whether
-//      it's a map for one player), its size and sum (CustomMaps_SizeAndSum), and its picture (CustomMaps_Picture);
-//   2. the level itself, by the game's loader: new File_Chunk(its path) (chunk_load.cpp, load_rif), every chunk made by its own class.
+//   1. the level itself, by the game's loader: new File_Chunk(its path) (chunk_load.cpp, load_rif), every chunk made by its own class;
+//   2. the Custom maps page's read (custom_maps.cpp): the copy as the only map in an avp_rifs\Custom folder, listed (CustomMaps_Find: its
+//      name, and whether it's a map for one player), its size and sum (CustomMaps_SizeAndSum), and its picture (CustomMaps_Picture).
 //
 // USE:
-//   rif_load <a folder of copies with rif_mutate_list.txt> <a file for the results>
-//     reads every copy the list names, each in a process of its own (so a sanitizer report, which stops a process, belongs to one copy), one at
-//     a time, at most 60 seconds each. It writes two files, one line a copy, separated by tabs:
-//       <results file>, the VERDICTS Frost's queue reads (#229's runs in the game): the copy's name; accepted, refused, stopped (it crashed, or
-//         stopped with no answer) or timeout; the loader's own words for a refusal (or nothing); and the sanitizer's: clean or report;
-//       <results file>.full.tsv: the name, the level it was made from, its family, what's changed, the menu's read, the loader's answer and
-//         words, and the sanitizer's whole summary line.
-//     The last line of the screen says how many of each. Gives back 0 when no copy had a sanitizer report, a crash or ran out of time, else 1.
-//   rif_load --one <a copy> <a scratch folder>    (what each of those processes runs)
+//   rif_load
+//     reads every copy of every run beside it that rif_mutate made (runs\<level>\copies, with its rif_mutate_list.txt), each in a process of
+//     its own (so a sanitizer report, which stops a process, belongs to one copy), one at a time, at most 60 seconds each. For each run it
+//     writes two files, one line a copy, separated by tabs:
+//       runs\<level>\verdicts.tsv, the VERDICTS Frost's queue reads (#229's runs in the game): the copy's name; accepted, refused, stopped (it
+//         crashed, or stopped with no answer) or timeout; the loader's own words for a refusal (or nothing); and the sanitizer's: clean or report;
+//       runs\<level>\verdicts.tsv.full.tsv: the name, the level, its family, what's changed, the menu's read, the loader's answer and words,
+//         and the sanitizer's whole summary line.
+//     A run whose verdicts are newer than its list was read already, and is left as it is. A copy with a report or that stopped has its
+//     whole output kept beside them. The last line of the screen says how many of each. Gives
+//     back 0 when no copy had a sanitizer report, a crash or ran out of time, else 1.
+//   rif_load --one <the run's number> <the copy's number>    (what each of those processes runs: both are places in the lists)
 //   rif_load --control    reads one byte past a block of memory on purpose. Before any copy, the run starts this, and refuses to go on unless the
 //                         sanitizer reports it: a run that couldn't see a report would read "no report" for every copy and prove nothing.
 //
+// NOTHING IT READS OR WRITES COMES FROM ITS COMMAND LINE: only numbers do. Its folders are found from Windows (the program's own path), the
+// runs from its runs folder and the copies' names from rif_mutate's lists, each checked (a name a custom map may have) before it's used.
+// So it can't be pointed out of its folder.
+//
 // BUILD, from the repository's root in a Visual Studio x86 command prompt, the sanitizer's runtime on PATH when it runs
 // (its folder: the pinned MSVC's bin\Hostx64\x86):
-//   cl /nologo @tools\rif_mutate\rif_load.args /Fe:<a folder>\rif_load.exe /Fo:<a folder>\
+//   cl /nologo @tools\rif_mutate\rif_load.args /Fe:<the folder rif_mutate.exe is in>\rif_load.exe /Fo:<a folder>\
 
 #include <direct.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -44,6 +53,7 @@
 #include "chunk.hpp"
 #include "mishchnk.hpp"   // File_Chunk, the loader the game reads a level with
 #include "custom_maps.h"
+#include "custom_map_name.h"
 
 // ---- what the game's code asks of the rest of the game, as plain as it can be here (the game's memory code, our_mem.cpp, comes with the
 // chunk library, so its AllocMem is the one Huffman's compressor uses)
@@ -120,51 +130,165 @@ void Tex_Release(texID_t)
 
 char LevelName[MAX_PATH] = "";
 
+// ---- the folders, from Windows and from the lists
+
+// The folder this program is in, from Windows, ending in '\'; empty when Windows won't say
+static std::string OwnFolder()
+{
+	char path[MAX_PATH];
+	DWORD const length = GetModuleFileNameA(NULL, path, MAX_PATH);
+
+	if (length == 0 || length >= MAX_PATH)
+	{
+		return std::string();
+	}
+
+	std::string folder(path, length);
+	size_t const slash = folder.find_last_of('\\');
+	return slash == std::string::npos ? std::string() : folder.substr(0, slash + 1);
+}
+
+static std::string ReadText(std::string const &path)
+{
+	std::ifstream in(path, std::ios::binary);
+	std::stringstream s;
+	s << in.rdbuf();
+	return s.str();
+}
+
+// The runs rif_mutate made beside this program: each a folder runs\<level> whose name a custom map may have, with a copies\rif_mutate_list.txt
+static std::vector<std::string> Runs(std::string const &own)
+{
+	std::vector<std::string> runs;
+	WIN32_FIND_DATAA found;
+	HANDLE const h = FindFirstFileA((own + "runs\\*").c_str(), &found);
+
+	if (h == INVALID_HANDLE_VALUE)
+	{
+		return runs;
+	}
+
+	do
+	{
+		std::string const name = found.cFileName;
+
+		if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && CustomMapName_IsSafe(name.c_str(), name.size() + 1) &&
+			GetFileAttributesA((own + "runs\\" + name + "\\copies\\rif_mutate_list.txt").c_str()) != INVALID_FILE_ATTRIBUTES)
+		{
+			runs.push_back(name);
+		}
+	} while (FindNextFileA(h, &found));
+
+	FindClose(h);
+	std::sort(runs.begin(), runs.end());
+	return runs;
+}
+
+// One line of a run's list: the copy's name, and the rest (the level, the family and the change) as the list has them
+struct ListLine
+{
+	std::string name;
+	std::string rest;
+};
+
+// A run's list, the lines whose copy's name a custom map may have (rif_mutate names every copy so)
+static std::vector<ListLine> ListOf(std::string const &own, std::string const &run)
+{
+	std::vector<ListLine> lines;
+	std::istringstream text(ReadText(own + "runs\\" + run + "\\copies\\rif_mutate_list.txt"));
+	std::string line;
+
+	while (std::getline(text, line))
+	{
+		if (!line.empty() && line.back() == '\r')
+		{
+			line.pop_back();
+		}
+
+		size_t const tab = line.find('\t');
+
+		if (tab == std::string::npos)
+		{
+			continue;
+		}
+
+		ListLine one;
+		one.name = line.substr(0, tab);
+		one.rest = line.substr(tab + 1);
+
+		if (CustomMapName_IsSafe(one.name.c_str(), one.name.size() + 1))
+		{
+			lines.push_back(one);
+		}
+	}
+
+	return lines;
+}
+
+// Whether the run's verdicts were written after its list: it's been read since rif_mutate last wrote it, and a batch reads only what's new
+static bool AlreadyRead(std::string const &own, std::string const &run)
+{
+	WIN32_FILE_ATTRIBUTE_DATA list, verdicts;
+
+	return GetFileAttributesExA((own + "runs\\" + run + "\\copies\\rif_mutate_list.txt").c_str(), GetFileExInfoStandard, &list) &&
+		GetFileAttributesExA((own + "runs\\" + run + "\\verdicts.tsv").c_str(), GetFileExInfoStandard, &verdicts) &&
+		CompareFileTime(&verdicts.ftLastWriteTime, &list.ftLastWriteTime) > 0;
+}
+
+// A place in a list, from a word: a whole number from 0 below `count`, or -1
+static long long PlaceFrom(char const *word, size_t count)
+{
+	char *end = nullptr;
+	errno = 0;
+	long long const value = strtoll(word, &end, 10);
+	return (end != word && *end == 0 && errno == 0 && value >= 0 && (unsigned long long)value < count) ? value : -1;
+}
+
 // ---- one copy, in this process
 
-static int ReadOne(std::string const &copy, std::string const &scratch)
+static int ReadOne(std::string const &own, std::string const &run, std::string const &name)
 {
-	// 1. the menu's read: the copy as the only map in a Custom folder
-	if (_chdir(scratch.c_str()) != 0)
-	{
-		printf("scratch folder %s can't be used\n", scratch.c_str());
-		return 2;
-	}
+	std::string const copy = own + "runs\\" + run + "\\copies\\" + name + ".rif";
+	std::string const scratch = own + "scratch_" + std::to_string(GetCurrentProcessId());
 
-	_mkdir("avp_rifs");
-	_mkdir("avp_rifs\\Custom");
-	size_t const slash = copy.find_last_of("\\/");
-	std::string const fileName = slash == std::string::npos ? copy : copy.substr(slash + 1);
-	std::string const placed = "avp_rifs\\Custom\\" + fileName;
-
-	if (!CopyFileA(copy.c_str(), placed.c_str(), FALSE))
-	{
-		printf("the copy can't be put in the Custom folder\n");
-		return 2;
-	}
-
-	CustomMaps_Find();
-	int const listed = CustomMaps_Count();
-	std::string menu = listed > 0 ? "listed" : "not listed";
-
-	if (listed > 0)
-	{
-		unsigned int size = 0;
-		unsigned char sum[16];
-		menu += CustomMaps_SizeAndSum(0, &size, sum) ? ", size and sum read" : ", no size and sum";
-		CustomMaps_Picture(0);
-		menu += ", picture asked";
-		CustomMaps_ForgetPictures();
-	}
-
-	DeleteFileA(placed.c_str());
-
-	// 2. the level, by the game's loader
+	// 1. the level, by the game's loader
 	loaderReading = true;
 	File_Chunk *const level = new File_Chunk(copy.c_str());
 	int const code = level->error_code;
 	delete level;
 	loaderReading = false;
+
+	// 2. the menu's read: the copy as the only map in the scratch folder's avp_rifs\Custom
+	std::string const custom = scratch + "\\avp_rifs\\Custom";
+	_mkdir(scratch.c_str());
+	_mkdir((scratch + "\\avp_rifs").c_str());
+	_mkdir(custom.c_str());
+	std::string const placed = custom + "\\" + name + ".rif";
+	std::string menu = "not read";
+
+	if (CopyFileA(copy.c_str(), placed.c_str(), FALSE) && _chdir(scratch.c_str()) == 0)
+	{
+		CustomMaps_Find();
+		int const listed = CustomMaps_Count();
+		menu = listed > 0 ? "listed" : "not listed";
+
+		if (listed > 0)
+		{
+			unsigned int size = 0;
+			unsigned char sum[16];
+			menu += CustomMaps_SizeAndSum(0, &size, sum) ? ", size and sum read" : ", no size and sum";
+			CustomMaps_Picture(0);
+			menu += ", picture asked";
+			CustomMaps_ForgetPictures();
+		}
+
+		_chdir(own.c_str());
+	}
+
+	DeleteFileA(placed.c_str());
+	RemoveDirectoryA(custom.c_str());
+	RemoveDirectoryA((scratch + "\\avp_rifs").c_str());
+	RemoveDirectoryA(scratch.c_str());
 
 	// its words: the code's name (chunk.hpp), and the first thing it said, on one line
 	std::string words = code == 0 ? "" : code == CHUNK_FAILED_ON_LOAD ? "CHUNK_FAILED_ON_LOAD" : code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED ?
@@ -194,8 +318,10 @@ static int ReadPastABlock()
 	return 0;
 }
 
-// Runs this program once with these words, what it says and what the sanitizer says going to one file; at most its seconds. Gives back its exit
-// code, or 0xFFFFFFFF when it couldn't be started; *ranOut when it was stopped for running out of them.
+// ---- every copy, each in a process of its own
+
+// Runs this program once with these words, what it says and what the sanitizer says going to one file, for at most its seconds. Gives back
+// its exit code, or 0xFFFFFFFF when it couldn't be started; *ranOut when it was stopped for running out of them.
 static DWORD RunSelf(std::string const &self, std::string const &words, std::string const &out, DWORD seconds, bool *ranOut)
 {
 	*ranOut = false;
@@ -237,16 +363,6 @@ static DWORD RunSelf(std::string const &self, std::string const &words, std::str
 	return exitCode;
 }
 
-// ---- every copy, each in a process of its own
-
-static std::string ReadText(std::string const &path)
-{
-	std::ifstream in(path, std::ios::binary);
-	std::stringstream s;
-	s << in.rdbuf();
-	return s.str();
-}
-
 static std::string LineStarting(std::string const &text, char const *start)
 {
 	size_t const at = text.find(start);
@@ -263,10 +379,29 @@ static std::string LineStarting(std::string const &text, char const *start)
 int main(int argc, char **argv)
 {
 	setvbuf(stdout, NULL, _IONBF, 0);
+	std::string const own = OwnFolder();
+
+	if (own.empty())
+	{
+		fprintf(stderr, "rif_load: Windows won't say where it is\n");
+		return 2;
+	}
+
+	std::vector<std::string> const runs = Runs(own);
 
 	if (argc == 4 && strcmp(argv[1], "--one") == 0)
 	{
-		return ReadOne(argv[2], argv[3]);
+		long long const r = PlaceFrom(argv[2], runs.size());
+		std::vector<ListLine> const list = r < 0 ? std::vector<ListLine>() : ListOf(own, runs[(size_t)r]);
+		long long const c = PlaceFrom(argv[3], list.size());
+
+		if (r < 0 || c < 0)
+		{
+			printf("no such run or copy\n");
+			return 2;
+		}
+
+		return ReadOne(own, runs[(size_t)r], list[(size_t)c].name);
 	}
 
 	if (argc == 2 && strcmp(argv[1], "--control") == 0)
@@ -274,23 +409,20 @@ int main(int argc, char **argv)
 		return ReadPastABlock();
 	}
 
-	if (argc != 3)
+	if (argc != 1)
 	{
-		fprintf(stderr, "usage: rif_load <a folder of copies with rif_mutate_list.txt> <a file for the results>\n");
+		fprintf(stderr, "usage: rif_load: it reads every run rif_mutate made in the runs folder beside it\n");
 		return 2;
 	}
 
-	std::string const folder = argv[1];
-	std::string const list = ReadText(folder + "\\rif_mutate_list.txt");
-
-	if (list.empty())
+	if (runs.empty())
 	{
-		fprintf(stderr, "rif_load: no rif_mutate_list.txt in %s\n", folder.c_str());
+		fprintf(stderr, "rif_load: no run to read: rif_mutate writes them, as runs\\<level>\\copies, in the folder beside both programs\n");
 		return 2;
 	}
 
-	char self[MAX_PATH];
-	DWORD const selfLength = GetModuleFileNameA(NULL, self, MAX_PATH);
+	char selfPath[MAX_PATH];
+	DWORD const selfLength = GetModuleFileNameA(NULL, selfPath, MAX_PATH);
 
 	if (selfLength == 0 || selfLength >= MAX_PATH)
 	{
@@ -298,18 +430,8 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
-	char scratchBase[MAX_PATH];
-	DWORD const tempLength = GetTempPathA(MAX_PATH, scratchBase);
-
-	if (tempLength == 0 || tempLength >= MAX_PATH)
-	{
-		fprintf(stderr, "rif_load: no folder for its scratch\n");
-		return 2;
-	}
-
-	std::string const scratch = std::string(scratchBase) + "rif_load_" + std::to_string(GetCurrentProcessId());
-	std::string const out = scratch + ".out.txt";
-	_mkdir(scratch.c_str());
+	std::string const self(selfPath, selfLength);
+	std::string const out = own + "rif_load_" + std::to_string(GetCurrentProcessId()) + ".out.txt";
 
 	// the positive control first: the sanitizer has to report the read past a block, or nothing below means anything
 	{
@@ -326,83 +448,76 @@ int main(int argc, char **argv)
 		printf("rif_load: the positive control was reported, as it must be\n");
 	}
 
-	std::string results, verdicts;
-	size_t copies = 0, accepted = 0, refused = 0, reported = 0, crashed = 0, timedOut = 0;
-	std::istringstream lines(list);
-	std::string line;
+	bool anyBad = false;
 
-	while (std::getline(lines, line))
+	for (size_t r = 0; r < runs.size(); r++)
 	{
-		if (!line.empty() && line.back() == '\r')
+		if (AlreadyRead(own, runs[r]))
 		{
-			line.pop_back();
-		}
-
-		size_t const tab = line.find('\t');
-
-		if (tab == std::string::npos)
-		{
+			printf("rif_load: %s: read already (its verdicts are newer than its list)\n", runs[r].c_str());
 			continue;
 		}
 
-		std::string const name = line.substr(0, tab);
-		std::string const rest = line.substr(tab + 1);   // the level, the family and the change, as the list has them
-		std::string const copy = folder + "\\" + name + ".rif";
-		copies++;
+		std::vector<ListLine> const list = ListOf(own, runs[r]);
+		std::string const verdictFile = own + "runs\\" + runs[r] + "\\verdicts.tsv";
+		std::string results, verdicts;
+		size_t accepted = 0, refused = 0, reported = 0, crashed = 0, timedOut = 0;
 
-		// the copy's own process: what it says, and what the sanitizer says, go to one file
-		bool ranOut = false;
-		DWORD const exitCode = RunSelf(self, "--one \"" + copy + "\" \"" + scratch + "\"", out, 60, &ranOut);
-
-		std::string const text = ReadText(out);
-		std::string const menu = LineStarting(text, "menu: ");
-		std::string const loader = LineStarting(text, "loader: ");
-		std::string const words = LineStarting(text, "loader words: ");
-		std::string sanitizer = LineStarting(text, "SUMMARY: AddressSanitizer: ");
-		bool const report = text.find("ERROR: AddressSanitizer") != std::string::npos;
-
-		if (report)
+		for (size_t c = 0; c < list.size(); c++)
 		{
-			reported++;
-			sanitizer = "REPORT: " + (sanitizer.empty() ? std::string("(no summary line)") : sanitizer);
+			std::string const &name = list[c].name;
 
-			// the whole report is kept beside the results
-			std::ofstream(std::string(argv[2]) + "." + name + ".asan.txt", std::ios::binary) << text;
-		}
-		else if (ranOut)
-		{
-			timedOut++;
-			sanitizer = "RAN OUT OF TIME (60 s)";
-		}
-		else if (exitCode != 0 || loader.empty())
-		{
-			crashed++;
-			char code[32];
-			snprintf(code, sizeof(code), "0x%08lX", (unsigned long)exitCode);
-			sanitizer = std::string("STOPPED, exit ") + code + (loader.empty() ? ", before the loader answered" : "");
-			std::ofstream(std::string(argv[2]) + "." + name + ".stopped.txt", std::ios::binary) << text;
-		}
-		else
-		{
-			sanitizer = "no report";
-			accepted += loader.compare(0, 8, "accepted") == 0 ? 1 : 0;
-			refused += loader.compare(0, 7, "refused") == 0 ? 1 : 0;
+			// the copy's own process: what it says, and what the sanitizer says, go to one file
+			bool ranOut = false;
+			DWORD const exitCode = RunSelf(self, "--one " + std::to_string(r) + " " + std::to_string(c), out, 60, &ranOut);
+
+			std::string const text = ReadText(out);
+			std::string const menu = LineStarting(text, "menu: ");
+			std::string const loader = LineStarting(text, "loader: ");
+			std::string const words = LineStarting(text, "loader words: ");
+			std::string sanitizer = LineStarting(text, "SUMMARY: AddressSanitizer: ");
+			bool const report = text.find("ERROR: AddressSanitizer") != std::string::npos;
+
+			if (report)
+			{
+				reported++;
+				sanitizer = "REPORT: " + (sanitizer.empty() ? std::string("(no summary line)") : sanitizer);
+				std::ofstream(verdictFile + "." + name + ".asan.txt", std::ios::binary) << text;
+			}
+			else if (ranOut)
+			{
+				timedOut++;
+				sanitizer = "RAN OUT OF TIME (60 s)";
+			}
+			else if (exitCode != 0 || loader.empty())
+			{
+				crashed++;
+				char code[32];
+				snprintf(code, sizeof(code), "0x%08lX", (unsigned long)exitCode);
+				sanitizer = std::string("STOPPED, exit ") + code + (loader.empty() ? ", before the loader answered" : "");
+				std::ofstream(verdictFile + "." + name + ".stopped.txt", std::ios::binary) << text;
+			}
+			else
+			{
+				sanitizer = "no report";
+				accepted += loader.compare(0, 8, "accepted") == 0 ? 1 : 0;
+				refused += loader.compare(0, 7, "refused") == 0 ? 1 : 0;
+			}
+
+			results += name + "\t" + list[c].rest + "\t" + (menu.empty() ? "-" : menu) + "\t" + (loader.empty() ? "-" : loader) + "\t" + words + "\t" + sanitizer + "\n";
+
+			std::string const verdict = ranOut ? "timeout" : (exitCode != 0 && !report) || loader.empty() ? "stopped" : loader.compare(0, 8, "accepted") == 0 ? "accepted" : "refused";
+			verdicts += name + "\t" + verdict + "\t" + words + "\t" + (report ? "report" : "clean") + "\n";
 		}
 
-		results += name + "\t" + rest + "\t" + (menu.empty() ? "-" : menu) + "\t" + (loader.empty() ? "-" : loader) + "\t" + words + "\t" + sanitizer + "\n";
+		std::ofstream(verdictFile, std::ios::binary) << verdicts;
+		std::ofstream(verdictFile + ".full.tsv", std::ios::binary) << results;
+		anyBad = anyBad || reported || crashed || timedOut;
 
-		std::string const verdict = ranOut ? "timeout" : (exitCode != 0 && !report) || loader.empty() ? "stopped" : loader.compare(0, 8, "accepted") == 0 ? "accepted" : "refused";
-		verdicts += name + "\t" + verdict + "\t" + words + "\t" + (report ? "report" : "clean") + "\n";
+		printf("rif_load: %s: %zu copies: %zu accepted and %zu refused with no report; %zu sanitizer reports, %zu stopped, %zu ran out of time\n",
+			runs[r].c_str(), list.size(), accepted, refused, reported, crashed, timedOut);
 	}
 
-	std::ofstream(argv[2], std::ios::binary) << verdicts;
-	std::ofstream(std::string(argv[2]) + ".full.tsv", std::ios::binary) << results;
 	DeleteFileA(out.c_str());
-	RemoveDirectoryA((scratch + "\\avp_rifs\\Custom").c_str());
-	RemoveDirectoryA((scratch + "\\avp_rifs").c_str());
-	RemoveDirectoryA(scratch.c_str());
-
-	printf("rif_load: %zu copies: %zu accepted and %zu refused with no report; %zu sanitizer reports, %zu stopped, %zu ran out of time\n", copies,
-		accepted, refused, reported, crashed, timedOut);
-	return (reported || crashed || timedOut) ? 1 : 0;
+	return anyBad ? 1 : 0;
 }
