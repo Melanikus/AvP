@@ -96,6 +96,16 @@ class AudioStream
 		void GiveBackBuffer(ALuint buffer);    // a buffer OpenAL has played is free again
 		uint32_t CountFreeBuffers();
 
+		// PLAYED AGAIN WHEN IT RAN DRY (the owner, 2026-11-30: his film's sound died in AvPx while its picture went on). A source that plays
+		// out everything queued on it, because the pieces were held up for longer than the stream holds (a hitch), is stopped by OpenAL, and
+		// a piece queued onto a stopped source is never heard. WriteData plays it again once its next piece is queued (PlayAgainIfRanDry).
+		// _started: Play was called, and Stop wasn't since; only such a stream is played again, never one never played or one stopped on
+		// purpose. _restarts: how many times it was, said in the log when the stream is let go of. Both are read and changed only with
+		// _bufferMutex held, the lock Stop takes too, so a late piece can never play a stream that Stop has just stopped.
+		void PlayAgainIfRanDry();
+		bool _started;
+		uint32_t _restarts;
+
 		// what Init got as far as making, so that letting go of a stream only lets go of what there is
 		bool _threadStarted;
 		bool _mutexMade;

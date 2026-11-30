@@ -86,9 +86,18 @@ int pthread_mutex_destroy(pthread_mutex_t *mutex)
 }
 
 // ---- A pretend OpenAL: one source, which plays every buffer the moment it's queued. It guards its own calls, as OpenAL does.
+//
+// ITS STATE, as OpenAL's specification gives a source's: AL_INITIAL until alSourcePlay makes it AL_PLAYING; alSourceStop makes it AL_STOPPED.
+// A PLAYING source that has played every buffer queued on it RUNS DRY and is AL_STOPPED, and queuing more buffers onto it does NOT start it
+// again: only alSourcePlay does. In the tests that don't ask for it, every queued buffer counts as played at once (playedByHand false). With
+// playedByHand, a queued buffer is played only when the test plays it out (PlayOutEverything), as a real source plays it out in time.
 
 static std::mutex fakeLock;
-static std::deque<ALuint> queued;     // on the source, oldest first. All of them count as played.
+static std::deque<ALuint> queued;     // on the source, oldest first. All of them count as played, unless playedByHand.
+static size_t played = 0;              // with playedByHand: how many of the queued ones, from the oldest, have been played
+static bool playedByHand = false;
+static ALint sourceState = AL_INITIAL;
+static long playCalls = 0;
 static ALuint nextBufferName = 1;
 static long queueCalls = 0;
 static long unqueueCalls = 0;
@@ -118,9 +127,35 @@ void alGenBuffers(ALsizei n, ALuint *buffers)
 
 void alDeleteBuffers(ALsizei, const ALuint *) {}
 void alBufferData(ALuint, ALenum, const ALvoid *, ALsizei, ALsizei) {}
-void alSourcePlay(ALuint) {}
-void alSourceStop(ALuint) {}
+void alSourcePlay(ALuint)
+{
+	std::lock_guard<std::mutex> hold(fakeLock);
+
+	sourceState = AL_PLAYING;
+	playCalls++;
+}
+
+void alSourceStop(ALuint)
+{
+	std::lock_guard<std::mutex> hold(fakeLock);
+
+	sourceState = AL_STOPPED;
+}
+
 void alSourcei(ALuint, ALenum, ALint) {}
+
+// The test plays out every buffer queued on the source, as time does: a PLAYING source then has played them all, so it RUNS DRY
+static void PlayOutEverything()
+{
+	std::lock_guard<std::mutex> hold(fakeLock);
+
+	played = queued.size();
+
+	if (sourceState == AL_PLAYING)
+	{
+		sourceState = AL_STOPPED;
+	}
+}
 
 void alSourcef(ALuint, ALenum parameter, ALfloat value)
 {
@@ -161,10 +196,18 @@ void alSourceUnqueueBuffers(ALuint, ALsizei n, ALuint *buffers)
 		return;
 	}
 
+	// with playedByHand only the played ones can be taken back, as OpenAL hands back only processed buffers
+	if (playedByHand && (ALsizei)played < n)
+	{
+		lastError = AL_INVALID_VALUE;
+		return;
+	}
+
 	for (ALsizei i = 0; i < n; i++)
 	{
 		buffers[i] = queued.front();
 		queued.pop_front();
+		played -= playedByHand ? 1 : 0;
 		unqueueCalls++;
 	}
 }
@@ -175,7 +218,11 @@ void alGetSourcei(ALuint, ALenum parameter, ALint *value)
 
 	if (parameter == AL_BUFFERS_PROCESSED)
 	{
-		*value = (ALint)queued.size();
+		*value = (ALint)(playedByHand ? played : queued.size());
+	}
+	else if (parameter == AL_SOURCE_STATE)
+	{
+		*value = sourceState;
 	}
 }
 
@@ -184,6 +231,14 @@ void alGetSourcei(ALuint, ALenum parameter, ALint *value)
 static bool soundOn = true;
 static sndSource theSource;
 static int errorsPrinted = 0;
+static std::vector<std::string> logLines;   // what the stream wrote to the game's log
+
+void LogString(std::string const &line)
+{
+	std::lock_guard<std::mutex> hold(fakeLock);
+
+	logLines.push_back(line);
+}
 
 void Con_PrintError(const std::string &)
 {
@@ -222,12 +277,31 @@ static void Reset()
 	std::lock_guard<std::mutex> hold(fakeLock);
 
 	queued.clear();
+	played = 0;
+	playedByHand = false;
+	sourceState = AL_INITIAL;
+	playCalls = 0;
 	nextBufferName = 1;
 	queueCalls = unqueueCalls = doubleQueued = unknownBuffer = 0;
 	unqueueFails = false;
 	lastGain = -1.0f;
 	soundOn = true;
 	errorsPrinted = 0;
+	logLines.clear();
+}
+
+static ALint SourceState()
+{
+	std::lock_guard<std::mutex> hold(fakeLock);
+
+	return sourceState;
+}
+
+static long PlayCalls()
+{
+	std::lock_guard<std::mutex> hold(fakeLock);
+
+	return playCalls;
 }
 
 // Waits up to the time given for a stream to say it has this many free buffers
@@ -445,6 +519,66 @@ static int CountOf(std::string const &text, char const *what)
 	return count;
 }
 
+// A STREAM THAT RAN DRY (the owner, 2026-11-30: his film's sound died in AvPx while its picture went on, 4.77 m from the screen). A film's
+// sound thread writes a piece whenever a buffer is free, and plays the stream once, after its first piece (SmackerPlayback.cpp
+// SmackerAudioThread). If anything holds the pieces up for longer than the stream holds (a hitch), the source plays out everything queued and
+// RUNS DRY: OpenAL stops it, and pieces queued onto it after that are never heard unless it is played again. The stream must play it again
+// when the next piece comes, once; never one stopped on purpose, nor one never played
+static void TestRanDry()
+{
+	puts("6. a stream that ran dry");
+
+	Reset();
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		playedByHand = true;
+	}
+
+	AudioStream *stream = new AudioStream;
+	std::vector<uint8_t> piece(kBytes, 0x40);
+
+	Check(stream->Init(1, 22050, 8, kBytes, kBuffers), "a film's stream starts (22,050 Hz, 8-bit, mono, as his film's)");
+
+	stream->WriteData(piece.data(), kBytes);
+	Check(SourceState() == AL_INITIAL, "a piece written before the stream is played doesn't start its source");
+
+	stream->Play();
+	stream->WriteData(piece.data(), kBytes);
+	stream->WriteData(piece.data(), kBytes);
+	Check(SourceState() == AL_PLAYING, "played, with its 3 pieces queued: its source plays");
+
+	long const playsBefore = PlayCalls();
+
+	PlayOutEverything();
+	Check(SourceState() == AL_STOPPED, "a hitch: everything queued is played out, the source runs dry, and OpenAL stops it");
+	Check(WaitForFree(*stream, kBuffers, 5000), "the stream's thread takes the 3 played buffers back");
+
+	stream->WriteData(piece.data(), kBytes);
+	Check(SourceState() == AL_PLAYING, "the hitch over, the next piece comes: the stream plays its source again, so the film's sound goes on");
+	Check(PlayCalls() == playsBefore + 1, "played again once, " + std::to_string(PlayCalls() - playsBefore));
+
+	stream->Stop();
+	stream->WriteData(piece.data(), kBytes);
+	Check(SourceState() == AL_STOPPED, "a stream stopped on purpose isn't played again by a late piece");
+
+	delete stream;
+
+	bool said = false;
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		for (std::string const &line : logLines)
+		{
+			said = said || line.find("ran dry 1 time") != std::string::npos;
+		}
+	}
+
+	Check(said, "and once it's let go of, the log says it ran dry 1 time and was played again");
+}
+
 static void TestTheCode()
 {
 	puts("5. the code, read");
@@ -487,6 +621,7 @@ int main()
 	TestVolume();
 	TestBufferNotHandedBack();
 	TestTheCode();
+	TestRanDry();
 
 	if (checksFailed)
 	{

@@ -11,13 +11,17 @@
 //   didn't start; SetVolume keeps the volume, so GetVolume says what it is
 //   GetNumSamplesWritten and GetWritableBufferSize, which the game never calls, are gone, and so is the count of samples written,
 //   which only the first of them read
+// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+//   a stream whose source ran dry is played again when its next piece comes (PlayAgainIfRanDry), and the log says how often
 
 #ifdef USE_OPENAL
 
 #include "AudioStreaming.h"
 #include "openal_shared.h"
 #include "console.h"
+#include "logString.h"
 #include <new>
+#include <string>
 #include <string.h>
 #include <assert.h>
 #include <windows.h>
@@ -43,6 +47,8 @@ AudioStream::AudioStream()
 	_volume = 0;
 	_threadStarted = false;
 	_mutexMade = false;
+	_started = false;
+	_restarts = 0;
 }
 
 bool AudioStream::Init(uint32_t nChannels, uint32_t rate, uint32_t bitsPerSample, uint32_t bufferSize, uint32_t nBuffers)
@@ -178,12 +184,45 @@ uint32_t AudioStream::WriteData(uint8_t *audioData, uint32_t size)
 		// queue it
 		alSourceQueueBuffers(_source->_alSource, 1, &buffer);
 		AlCheckError();
+
+		// and if the source ran dry while this piece was held up, OpenAL stopped it: play it again, or this piece is never heard
+		PlayAgainIfRanDry();
 	}
 
 	_currentBuffer++;
 	_currentBuffer %= _bufferCount;
 
 	return size;
+}
+
+// A STREAM THAT RAN DRY. Its source played out everything queued on it while its pieces were held up for longer than it holds (a hitch:
+// a film's 3 buffers of 4,096 bytes are 0.56 s of its sound), so OpenAL stopped it, and a piece queued onto a stopped source is never heard:
+// the film's picture went on, silent (the owner, 2026-11-30). It's played again here, once its next piece is queued. Only a stream that was
+// played and not stopped since; and with _bufferMutex held, the lock Stop takes, so a late piece can never play a stream that was just stopped.
+void AudioStream::PlayAgainIfRanDry()
+{
+	if (!_mutexMade || !_source)
+	{
+		return;
+	}
+
+	pthread_mutex_lock(&_bufferMutex);
+
+	if (_started && _isPlaying && !_isPaused)
+	{
+		ALint state = AL_PLAYING;
+
+		alGetSourcei(_source->_alSource, AL_SOURCE_STATE, &state);
+
+		if (state == AL_STOPPED)
+		{
+			alSourcePlay(_source->_alSource);
+			_restarts++;
+		}
+	}
+
+	pthread_mutex_unlock(&_bufferMutex);
+	alGetError();
 }
 
 // Waits until there's room for more sound, or until the stream is stopped. There may never be room after that.
@@ -281,6 +320,13 @@ int32_t AudioStream::SetPan(uint32_t pan)
 
 int32_t AudioStream::Stop()
 {
+	// with the lock PlayAgainIfRanDry takes, so a piece written at the same moment can't play the source again after it's stopped
+	if (_mutexMade)
+	{
+		pthread_mutex_lock(&_bufferMutex);
+	}
+
+	_started = false;
 	_isPlaying = false;
 
 	// a stream that couldn't start has nothing to stop
@@ -288,6 +334,11 @@ int32_t AudioStream::Stop()
 	{
 		alSourceStop(_source->_alSource);
 		alGetError();
+	}
+
+	if (_mutexMade)
+	{
+		pthread_mutex_unlock(&_bufferMutex);
 	}
 
 	return AUDIOSTREAM_OK;
@@ -298,6 +349,18 @@ int32_t AudioStream::Play()
 	if (!_source)
 	{
 		return AUDIOSTREAM_OK;
+	}
+
+	if (_mutexMade)
+	{
+		pthread_mutex_lock(&_bufferMutex);
+	}
+
+	_started = true;   // from now on a source that runs dry is played again (PlayAgainIfRanDry)
+
+	if (_mutexMade)
+	{
+		pthread_mutex_unlock(&_bufferMutex);
 	}
 
 	alSourcePlay(_source->_alSource);
@@ -319,6 +382,17 @@ AudioStream::~AudioStream()
 
 	if (_mutexMade)
 	{
+		// how often it ran dry and was played again (PlayAgainIfRanDry): each time, its sound was held up by a hitch longer than it holds
+		pthread_mutex_lock(&_bufferMutex);
+		uint32_t const restarts = _restarts;
+		pthread_mutex_unlock(&_bufferMutex);
+
+		if (restarts > 0)
+		{
+			LogString("sound: a stream ran dry " + std::to_string((unsigned long long)restarts) + (restarts == 1 ? " time" : " times")
+			          + " (its pieces held up for longer than it holds) and was played again each time");
+		}
+
 		pthread_mutex_destroy(&_bufferMutex);
 	}
 
