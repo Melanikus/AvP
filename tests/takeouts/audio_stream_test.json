@@ -104,6 +104,36 @@
 					"to": "for (uint32_t taken = 1; taken < 1; taken++)"
 				}
 			]
+		},
+		{
+			"name": "the sound system's list of sources is a vector again, which moves what it holds when it grows",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/openal_audio.cpp",
+					"from": "static sndSource sourceList[kMostSources];",
+					"to": "std::vector<sndSource> sourceList;"
+				}
+			]
+		},
+		{
+			"name": "the sound system ends without the streams letting go of their sources, as before",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/openal_audio.cpp",
+					"from": "\t// and every sound stream still alive lets go of its source, so nothing holds one once they're gone\n\tAudioStream_LetGoOfSources();\n",
+					"to": ""
+				}
+			]
+		},
+		{
+			"name": "a stream that let go of its source when the sound system ended goes on using it",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/openal_stream.cpp",
+					"from": "\t\talGetError();\n\t\t_source = NULL;\n",
+					"to": "\t\talGetError();\n"
+				}
+			]
 		}
 	]
 }
