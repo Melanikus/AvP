@@ -3533,15 +3533,17 @@ void AvPxWater_DrawOnCard()
 
 // AvPx's RAIN IN THE WORLD, ON THE CARD (the owner, 2026-11-30: "I want it absolute-space", up to 1000 drops per 100 m2). Frost, 2026-11-30, a PROOF.
 //
-// Every raining module keeps its drops over its WHOLE area, at its own intensity: its stretch of the pool is the readers' share (AvPxData_ReadLevel,
-// RainDrops). The drops live in one buffer on the card, made once a level, when the rain is first drawn (RainWorld_Make): a drop is a fixed column in the
+// Every raining module keeps its drops over its OPEN SKY (its roof map's cells open to the rain; with none, its whole box), at its own intensity: its
+// stretch of the pool is shared out per open sky when the drops are made (RainWorld_Make, AvPxRainWorld::SharesPerOpenSky). The drops live in one buffer
+// on the card, made once a level, at its start (AvPxRain_MakeOnCard) or when its rain is first drawn if not then: a drop is a fixed column in the
 // world, where it starts at its module's top and the y it stops at. That stop is found by following the drop's slant (stock's drift, 5 m a second in x
 // against 15 to 23 down) through Drake's roof map, so it never falls under a roof, nor past the module's box. rain.vsh moves every drop down its column
 // by the time alone and draws it as the game's own rain is drawn; far away it thins out by each drop's rank and fades, so it never ends at a line. Each
 // frame only the modules on screen are drawn (AvPxRain_DrawOnCard, in the frame's last drawing). Nothing of it is in the main list.
 static IDirect3DVertexBuffer9 *rainWorldBuffer = 0;
 static LPDIRECT3DDEVICE9 rainWorldDevice = 0;
-static int rainWorldPool = 0;                    // the level's drops, every module's stretch together (the readers' shares: at most kAvPxRainMostDrops)
+static int rainWorldPool = 0;                    // the level's drops, every module's stretch together (the reader's shares by box, then RainWorld_Make's
+                                                 // per open sky: at most kAvPxRainMostDrops)
 static bool rainWorldTried = false;              // RainWorld_Make has run for this level (made or not: it isn't tried again every frame)
 static std::vector<char> rainOnScreen;           // this frame: each raining module, whether it is on screen
 static double rainTime = 0.0;                    // the rain's own clock, in seconds since the level's rain was read
@@ -3630,9 +3632,14 @@ void AvPxRain_ForgetDrops(int drops)
 	AvPxEarlyFlushLines_Forget();
 }
 
-// Every drop of every raining module, written into a new buffer on the card (managed, so a reset of the device keeps it). A drop gets 8 tries at a
-// random x, z of its module's box with a fall of at least kAvPxRoofLeastFall; one that finds none is written with no fall, and rain.vsh draws nothing of
-// it. Its fall is followed down its slant in at most AvPxRainWorld::kMostSteps steps (Tao 3: a hostile box as tall as the reader takes still costs that).
+// Every drop of every raining module, written into a new buffer on the card (managed, so a reset of the device keeps it).
+// First the drops are shared out PER OPEN SKY (Vasquez's S1 on 8ef6db3a, AvPxRainWorld::SharesPerOpenSky): each module's area open to the sky at its own
+// intensity, every share shrunk alike when the level asks for more than kAvPxRainMostDrops, so the pool fills and two rooms of one intensity rain alike
+// under their skies. Each module's stretch (firstDrop, drops) is laid out again from those shares, one after another, and the buffer is made for them.
+// A drop then gets 8 tries at a random place over a random cell open to the sky (with no roof map, anywhere in the box) with a fall of at least
+// kAvPxRoofLeastFall. A place past the box's edge, in a cell the box cuts, is a failed try (Vasquez's S2: moved onto the edge, such places made a curtain of
+// rain on that face). A drop that finds none is written with no fall, and rain.vsh draws nothing of it. Its fall is followed down its slant in at most
+// AvPxRainWorld::kMostSteps steps (Tao 3: a hostile box as tall as the reader takes still costs that).
 
 static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 {
@@ -3641,7 +3648,52 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		return false;
 	}
 
-	UINT const bytes = (UINT)rainWorldPool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 96 bytes
+	int const count = AvPxRainModuleCount < kAvPxRainMostModules ? AvPxRainModuleCount : kAvPxRainMostModules;
+	std::vector<AvPxRainWorld::Box> boxes;
+	std::vector<AvPxRoofMap const *> roofMaps;
+	std::vector<int> intensities;
+
+	for (int r = 0; r < count; r++)
+	{
+		AvPxRainModule const &rain = AvPxRainModules[r];
+		AvPxRainWorld::Box box;
+
+		box.xMin = rain.xMin;
+		box.yMin = rain.yMin;
+		box.zMin = rain.zMin;
+		box.xMax = rain.xMax;
+		box.yMax = rain.yMax;
+		box.zMax = rain.zMax;
+		boxes.push_back(box);
+
+		// a roof map that can't be cut into cells is no roof map: the module rains in its whole box
+		bool const mapped = r < (int)AvPxRainRoofs.size() && AvPxRainRoofs[(size_t)r].cellsX > 0 && AvPxRainRoofs[(size_t)r].cellsZ > 0 && AvPxRainRoofs[(size_t)r].cell > 0;
+
+		roofMaps.push_back(mapped ? &AvPxRainRoofs[(size_t)r] : nullptr);
+		intensities.push_back(rain.intensity);
+	}
+
+	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
+	int pool = 0;
+
+	for (int r = 0; r < count; r++)
+	{
+		AvPxRainModule &rain = AvPxRainModules[r];
+
+		rain.firstDrop = pool;
+		rain.drops = r < (int)shares.size() ? shares[(size_t)r] : 0;
+		pool += rain.drops;   // together at most kAvPxRainMostDrops (RainDrops never shares out more than its pool)
+	}
+
+	rainWorldPool = pool;
+
+	if (pool <= 0)
+	{
+		LogString("AvPx rain: no raining module has a cell open to the sky, so no drops are made");
+		return true;   // nothing to draw: there is no buffer, and it isn't tried again this level
+	}
+
+	UINT const bytes = (UINT)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 96 bytes
 
 	if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
 	{
@@ -3661,31 +3713,23 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	QueryPerformanceCounter(&started);
 	memset(corners, 0, bytes);
 
-	long long made = 0, unmade = 0;
+	long long made = 0, unmade = 0, pastTheBox = 0;
 
-	for (int r = 0; r < AvPxRainModuleCount && r < kAvPxRainMostModules; r++)
+	for (int r = 0; r < count; r++)
 	{
 		AvPxRainModule const &rain = AvPxRainModules[r];
+		AvPxRoofMap const *const roofs = roofMaps[(size_t)r];
 
-		// The reader keeps every stretch inside the pool; checked again here, as nothing is written past it
-		if (rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > rainWorldPool - rain.firstDrop)
+		// Laid out just above, inside the pool; checked again here, as nothing is written past it. A module with a roof map but no open cell has no share
+		if (rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > pool - rain.firstDrop || (roofs && roofs->open.empty()))
 		{
 			continue;
 		}
 
-		AvPxRoofMap const *const roofs = r < (int)AvPxRainRoofs.size() && AvPxRainRoofs[(size_t)r].cellsX > 0 ? &AvPxRainRoofs[(size_t)r] : nullptr;
-		bool const dry = roofs && roofs->open.empty();
+		AvPxRainWorld::Box const &box = boxes[(size_t)r];
 
 		// each at most 2^25 (the reader's bounds), and more than 0
 		int const width = rain.xMax - rain.xMin, depth = rain.zMax - rain.zMin;
-		AvPxRainWorld::Box box;
-
-		box.xMin = rain.xMin;
-		box.yMin = rain.yMin;
-		box.zMin = rain.zMin;
-		box.xMax = rain.xMax;
-		box.yMax = rain.yMax;
-		box.zMax = rain.zMax;
 
 		for (int d = rain.firstDrop; d < rain.firstDrop + rain.drops; d++)
 		{
@@ -3693,10 +3737,29 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 			int x0 = 0, z0 = 0, stopY = 0, speed = 0;
 			float slant = 0.0f;
 
-			for (int attempt = 0; attempt < 8 && !found && !dry; attempt++)
+			for (int attempt = 0; attempt < 8 && !found; attempt++)
 			{
-				x0 = rain.xMin + FastRandom() % width;
-				z0 = rain.zMin + FastRandom() % depth;
+				if (roofs)
+				{
+					int const k = roofs->open[(size_t)(FastRandom() % (int)roofs->open.size())];
+					int const intoX = FastRandom() % roofs->cell, intoZ = FastRandom() % roofs->cell;
+					long long x = 0, z = 0;
+
+					if (!AvPxRainWorld::PointInOpenCell(box, *roofs, k, intoX, intoZ, &x, &z))
+					{
+						pastTheBox++;
+						continue;   // past the box's edge, in a cell the box cuts: a failed try
+					}
+
+					x0 = (int)x;   // inside the box: within +-2^24
+					z0 = (int)z;
+				}
+				else
+				{
+					x0 = rain.xMin + FastRandom() % width;
+					z0 = rain.zMin + FastRandom() % depth;
+				}
+
 				speed = (FastRandom() & 8191) + 15000;                     // stock's: 15 to 23 metres a second down
 				slant = (float)((FastRandom() & 255) + 5000) / (float)speed;   // and 5 a second in x
 
@@ -3737,8 +3800,10 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	QueryPerformanceCounter(&ended);
 	QueryPerformanceFrequency(&perSecond);
-	LogString("AvPx rain: " + std::to_string(made) + " drops made in the world over " + std::to_string(AvPxRainModuleCount) + " raining modules, "
-	          + std::to_string(unmade) + " not made for want of a fall of " + std::to_string(kAvPxRoofLeastFall) + " under the open sky, " + std::to_string(bytes / 1024)
+	LogString("AvPx rain: " + std::to_string(pool) + " drops shared out per open sky over " + std::to_string(count) + " raining modules (at most "
+	          + std::to_string(kAvPxRainMostDrops) + "), " + std::to_string(made) + " made in the world, " + std::to_string(unmade) + " not made for want of a fall of "
+	          + std::to_string(kAvPxRoofLeastFall) + " under the open sky in 8 tries, " + std::to_string(pastTheBox) + " tries past a box's edge tried again, "
+	          + std::to_string(bytes / 1024)
 	          + " KB on the card, in " + std::to_string(perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0) + " ms");
 	return true;
 }
