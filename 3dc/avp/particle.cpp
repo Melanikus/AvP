@@ -3536,24 +3536,13 @@ void HandleRipples(void)
 	}
 }
 
-// AvPx's water (avpx_data.h; Frost 2026-11-29, a proof): while AvPxWater_Draw draws one of its patches, it hands EffectOfRipples the active
-// ripples that can reach that patch, and each corner looks at those few, in the same order, instead of all 100. The sum is the same: a
-// ripple adds only where its distance below (a) is under its radius, and that distance is never less than how far off it is in x or in z.
-// Without a list (stock water, the ducks, the flares) every ripple is looked at, as always
-int const *RippleShortList = 0;
-int RippleShortListCount = 0;
-
 int EffectOfRipples(VECTORCH *point)
 {
 	int offset = GetSin((point->vx + point->vz + CloakingPhase) & 4095) >> 11;
 	offset += GetSin((point->vx - point->vz*2 + CloakingPhase / 2) & 4095) >> 12;
 
-	int const looked = RippleShortList ? RippleShortListCount : MAX_NO_OF_RIPPLES;
-
-	for (int k = 0; k < looked; k++)
+	for (int i = 0; i < MAX_NO_OF_RIPPLES; i++)
 	{
-		int const i = RippleShortList ? RippleShortList[k] : k;
-
 		if (RippleStorage[i].Active)
 		{
 			int dx = point->vx - RippleStorage[i].X;

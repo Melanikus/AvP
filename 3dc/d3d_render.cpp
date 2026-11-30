@@ -127,7 +127,7 @@
 #include "pheromone.h"
 #include "tables.h"
 #include "particle.h"
-#include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA (Frost 2026-11-29, a proof)
+#include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA (Frost 2026-11-29)
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start (Drake 2026-11-29, a proof)
 #include "kshape.h"
 #include "3dc.h"
@@ -3074,18 +3074,6 @@ void D3D_DrawWaterTest(MODULE *testModulePtr)
 
 }
 
-// THE PROOF'S MEASURE (11-29 17:4x, the owner: "not deforming and not transparent"): the corners' lowest and highest offset from the surface,
-// for every patch drawn (stock's and ours), over the measure's 300 frames; the alpha a corner gets is 128 - offset / 4
-static int waterOffsetLeast = 0, waterOffsetMost = 0;
-static bool waterOffsetSeen = false;
-
-static void WaterMeasureOffset(int offset)
-{
-	waterOffsetLeast = !waterOffsetSeen || offset < waterOffsetLeast ? offset : waterOffsetLeast;
-	waterOffsetMost = !waterOffsetSeen || offset > waterOffsetMost ? offset : waterOffsetMost;
-	waterOffsetSeen = true;
-}
-
 void D3D_DrawWaterPatch(int xOrigin, int yOrigin, int zOrigin)
 {
 	int i = 0;
@@ -3104,7 +3092,6 @@ void D3D_DrawWaterPatch(int xOrigin, int yOrigin, int zOrigin)
  			offset += EffectOfRipples(point);
 
 			point->vy = yOrigin + offset;
-			WaterMeasureOffset(offset);   // the proof's measure: how far the corners move, and the alpha they get (AvPxWater_Draw)
 
 			int alpha = 128 - offset / 4;
 
@@ -3142,7 +3129,7 @@ void D3D_DrawWaterPatch(int xOrigin, int yOrigin, int zOrigin)
 	D3D_DrawMoltenMetalMesh_Unclipped();
 }
 
-// AvPx's water surfaces, from the level's own AVPXDATA (avpx_data.h; Frost, 2026-11-29, a PROOF build), ON THE CARD (the owner, 2026-11-29:
+// AvPx's water surfaces, from the level's own AVPXDATA (avpx_data.h; Frost, 2026-11-29), ON THE CARD (the owner, 2026-11-29:
 // "Same look, modern engine"; before it, "our water was optimized, but it's still the same algorithm from 1997").
 //
 // Stock water is worked out by the processor: every corner of every 16 x 16 patch, every frame (D3D_DrawWaterPatch), into the main list,
@@ -3292,7 +3279,8 @@ static float WaterTurn(long long value)
 
 int const kWaterMostRipplesATile = 200;   // water.vsh's Ripples[200], registers c12 to c211
 
-// THE MEASURE (a proof's): every 300 frames, the surfaces and tiles drawn a frame, the ripples handed to the card, and the time spent here
+// THE LOG LINE, every 300 frames with water on screen: the surfaces and tiles drawn a frame, the ripples handed to the card (and any past
+// the 200 a tile takes), and the processor's time here
 void AvPxWater_DrawOnCard()
 {
 	static int measuredFrames = 0;
@@ -3516,7 +3504,8 @@ void AvPxRain_ForgetDrops()
 // Each raining module on screen moves and draws its drops, each one as Colony's are moved and drawn (HandleRain, particle.cpp:3311): born
 // at a random x, z of the module, at its top, falling at 15 to 23 metres a second and drifting 5 metres a second in x; it dies, and is born
 // again, past the module's bottom or out of its x, z. The first time, it is born at a random height, so the rain doesn't start as one sheet.
-// THE MEASURE (a proof's): every 300 frames, the drops drawn a frame, those left out for want of room, and the raining modules on screen
+// THE LOG LINE, every 300 frames: the drops drawn a frame, those left out for want of room (AvPx's rule for the main list: render_list_test),
+// and the raining modules on screen
 void AvPxRain_Draw()
 {
 	static int measuredFrames = 0;
@@ -3725,8 +3714,8 @@ static void AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled, bool *draw
 	*drawn = true;
 }
 
-// Each frame, after the rain and before the water. THE MEASURE (a proof's): every 300 frames, the sheets drawn, those left out for want of
-// room, the spray drops drawn and the ripples made
+// Each frame, after the rain and before the water. THE LOG LINE, every 300 frames: the sheets drawn, those left out for want of room (AvPx's
+// rule for the main list: render_list_test), the spray drops drawn and the ripples made
 void AvPxFall_Draw()
 {
 	static int measuredFrames = 0;

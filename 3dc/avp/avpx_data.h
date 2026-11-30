@@ -1,5 +1,5 @@
 // avpx_data.h: AvPx's own data in a level, the AVPXDATA chunk, and the first kind read from it, water surfaces (AVPXWATR).
-// (Frost, 2026-11-29, a PROOF build: the design is AvP-docs/director/design-frost-ghost-chunk.md.)
+// (Frost, 2026-11-29; the design is AvP-docs/director/design-frost-ghost-chunk.md.)
 //
 // A level made for AvPx can carry one AVPXDATA chunk at its top level, holding records of any kind. Steam's AvP has no reader for it, so it
 // keeps it as plain bytes and never looks inside: the level plays there as it always did. Only AvPx reads it, and it reads it as hostile

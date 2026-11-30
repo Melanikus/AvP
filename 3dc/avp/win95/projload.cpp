@@ -96,7 +96,7 @@
 #include "level_file_name.h"
 #include "model_needs.h"
 #include <string>
-#include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29, a proof)
+#include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
 #include "md5.h"         // and its number is made from its name, as the level's own sounds' are
@@ -3672,7 +3672,7 @@ void DeallocateSoundsAndPoolAllocatedMemory()
 }
 
 /*--------------------------------------------------------------------------------------------------------------------------------------
-  AvPx's own data in a level: the AVPXDATA chunk (avpx_data.h). Frost, 2026-11-29, a PROOF build; the design is
+  AvPx's own data in a level: the AVPXDATA chunk (avpx_data.h). Frost, 2026-11-29; the design is
   AvP-docs/director/design-frost-ghost-chunk.md.
 
   Nothing registers a reader for AVPXDATA, so the loader keeps it, as it keeps every chunk it doesn't know, as a Miscellaneous_Chunk: its
@@ -4048,7 +4048,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 	AvPxFallCount = 0;
 
-	// THE POSITIVE CONTROL (a proof's): one line every time this runs, so a level with no line shows the reader never ran
+	// THE POSITIVE CONTROL: one line every time this runs, so a level with no line shows the reader never ran
 	if (level == INVALID_RIFFHANDLE || !level->fc)
 	{
 		LogString(std::string("AvPx data: no level file to read (") + (level == INVALID_RIFFHANDLE ? "no handle" : "its file chunk is gone") + ")");
