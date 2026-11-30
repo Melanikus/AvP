@@ -207,6 +207,15 @@ bool R_DrawIndexedPrimitive(uint32_t, uint32_t, uint32_t numVerts, uint32_t star
 	return true;
 }
 
+// The most triangles the card takes in one draw (its D3DCAPS9 MaxPrimitiveCount): a modern card's 1,048,575, unless a check sets an old card's
+// 65,535 (CheckDrawsTheCardTakes)
+static uint32_t cardMostTriangles = 1048575;
+
+uint32_t R_MostTrianglesInOneDraw()
+{
+	return cardMostTriangles;
+}
+
 void R_ClearZBuffer()
 {
 }
@@ -2131,30 +2140,62 @@ static void CheckAvPxRoomForTheHud()
 	Check(Next(0xFFFFFFFFu, false, 0, true) == 8192 && Next(2048, true, 0xFFFFFFFFu, false) == 8192, "the largest numbers held at 8192, with no 32-bit sum to wrap");
 }
 
+// The longest a size's text in d3_func.cpp may be, in letters: a call's first argument, or a constant's definition ("(kMaxIndices*5) * 3" is 19)
+static std::string::size_type const kLongestSize = 200;
+
+// The text of d3_func.cpp from a place up to a stop letter, read letter by letter: "" when the stop doesn't come within kLongestSize letters. The
+// file's text is read, so no length is worked out from places found in it: the text only grows, one letter at a time, to a fixed most
+static std::string TextUpTo(std::string const &device, std::string::size_type from, char stop)
+{
+	std::string text;
+
+	for (std::string::size_type i = from; i < device.size(); i++)
+	{
+		if (device[i] == stop)
+		{
+			return text;
+		}
+
+		if (text.size() >= kLongestSize)
+		{
+			return std::string();
+		}
+
+		text += device[i];
+	}
+
+	return std::string();
+}
+
 // A SIZE AS d3_func.cpp WRITES IT: whole numbers and named constants multiplied, brackets and spaces aside ("kMainListCorners",
 // "kMainListCorners * 6", "(kMaxIndices*5) * 3", as it was), each name read from its own "const uint32_t <name> = ...;" line the same way, at most
-// three names deep. 0 when it can't be read, or when it passes 2^24 (no list here comes near)
+// three names deep. 0 when it can't be read, or when it passes 2^24 (no list here comes near). The terms are gathered letter by letter, the end
+// of the text closing the last one as a "*" would
 static uint64_t SizeIn(std::string const &device, std::string const &expression, int depth)
 {
-	if (depth > 3)
+	if (depth > 3 || expression.empty())
 	{
 		return 0;
 	}
 
-	std::string plain;
-
-	for (char c : expression)
-	{
-		plain += (c == '(' || c == ')' || c == ' ' || c == '\t') ? std::string() : std::string(1, c);
-	}
-
 	uint64_t value = 1;
-	std::string::size_type from = 0;
+	std::string term;
 
-	for (;;)
+	for (std::string::size_type i = 0; i <= expression.size(); i++)
 	{
-		std::string::size_type const star = plain.find('*', from);
-		std::string const term = plain.substr(from, star == std::string::npos ? std::string::npos : star - from);
+		char const c = i < expression.size() ? expression[i] : '*';
+
+		if (c == '(' || c == ')' || c == ' ' || c == '\t')
+		{
+			continue;
+		}
+
+		if (c != '*')
+		{
+			term += c;
+			continue;
+		}
+
 		uint64_t part = 0;
 
 		if (!term.empty() && term.size() <= 9 && term.find_first_not_of("0123456789") == std::string::npos)
@@ -2175,9 +2216,7 @@ static uint64_t SizeIn(std::string const &device, std::string const &expression,
 				at = equals == std::string::npos ? device.find(head, at + 1) : at;
 			}
 
-			std::string::size_type const end = equals == std::string::npos ? std::string::npos : device.find(';', equals);
-
-			part = end == std::string::npos ? 0 : SizeIn(device, device.substr(equals + 1, end - equals - 1), depth + 1);
+			part = equals == std::string::npos ? 0 : SizeIn(device, TextUpTo(device, equals + 1, ';'), depth + 1);
 		}
 
 		value *= part;
@@ -2187,23 +2226,18 @@ static uint64_t SizeIn(std::string const &device, std::string const &expression,
 			return 0;
 		}
 
-		if (star == std::string::npos)
-		{
-			return value;
-		}
-
-		from = star + 1;
+		term.clear();
 	}
+
+	return value;
 }
 
 // The first thing a call in d3_func.cpp is given (what's between "<call>(" and the next comma), as a size
 static uint64_t FirstArgumentSizeIn(std::string const &device, std::string const &call)
 {
 	std::string::size_type const at = device.find(call + "(");
-	std::string::size_type const start = at == std::string::npos ? std::string::npos : at + call.size() + 1;
-	std::string::size_type const comma = start == std::string::npos ? std::string::npos : device.find(',', start);
 
-	return comma == std::string::npos ? 0 : SizeIn(device, device.substr(start, comma - start), 0);
+	return at == std::string::npos ? 0 : SizeIn(device, TextUpTo(device, at + call.size() + 1, ','), 0);
 }
 
 // One of the stock water and molten-metal meshes, as D3D_DrawMoltenMetalMesh_Unclipped writes it: 256 corners, 16 x 16, and the two triangles of
@@ -2316,10 +2350,76 @@ static void CheckTheMainListsRoom()
 	m.Close();
 }
 
+// DRAWS THE CARD CAN TAKE (Bishop's ruling on 633bfe2e, 2026-11-30): the main list's 245,760 index numbers let one batch of same-picture meshes pass
+// 65,535 triangles (150 water meshes in a row: 67,500), more than an old card takes in one draw (its D3DCAPS9 MaxPrimitiveCount). The old 138,240
+// numbers held at most 46,080. So RenderList draws a batch in parts of at most the card's count, each a whole number of triangles, as the game's
+// other draws do (d3d_render.cpp, static_level_card.cpp). With the card's count set to 65,535: no draw over it, and every triangle drawn once, in order
+static void CheckDrawsTheCardTakes()
+{
+	printf("Draws the card can take:\n");
+
+	uint32_t const before = cardMostTriangles;
+	cardMostTriangles = 65535;
+
+	TestList t("mainList", 400, kMainListCorners, kMainListIndices, sizeof(D3DLVERTEX));
+	t.Open();
+
+	uint32_t meshes = 0;
+
+	for (uint32_t i = 0; i < 150; i++)
+	{
+		meshes += WriteMesh(t, 1) ? 1 : 0;
+	}
+
+	t.Close();
+	drawn.clear();
+	t.list.Draw();
+
+	uint32_t triangles = 0, most = 0, next = 0;
+	bool inOrder = true, wholeTriangles = true;
+
+	for (size_t i = 0; i < drawn.size(); i++)
+	{
+		triangles += drawn[i].triangles;
+		most = drawn[i].triangles > most ? drawn[i].triangles : most;
+		inOrder = inOrder && drawn[i].startIndex == next;
+		wholeTriangles = wholeTriangles && drawn[i].startIndex % 3 == 0;
+		next = drawn[i].startIndex + drawn[i].triangles * 3;
+	}
+
+	Check(meshes == 150 && t.indexBuffer.GetSize() == 150 * 1350, "150 water meshes of one picture in a row, 67,500 triangles in one batch");
+	Check(most <= 65535, "no draw is over the card's 65,535 triangles: the largest is " + std::to_string(most));
+	Check(drawn.size() == 2, "the batch goes in 2 draws, " + std::to_string(drawn.size()));
+	Check(triangles == 67500 && inOrder && wholeTriangles && next == t.indexBuffer.GetSize(),
+		"every triangle is drawn once, in order, each draw starting on a whole triangle: " + std::to_string(triangles) + " drawn");
+	cardMostTriangles = before;
+
+	// Both of RenderList's batch draws (Draw, and DrawOpaqueAgain for the shadow work, which talks to the card itself, so it isn't run here) go
+	// through the one that takes the card's count: the card's draw is called in two places only, that one, and the backwards pass's one triangle at a time
+	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("3dc/RenderList.cpp")));
+	int calls = 0, parts = 0;
+
+	for (std::string::size_type at = list.find("R_DrawIndexedPrimitive("); at != std::string::npos; at = list.find("R_DrawIndexedPrimitive(", at + 1))
+	{
+		calls++;
+	}
+
+	for (std::string::size_type at = list.find("DrawWholeTriangles("); at != std::string::npos; at = list.find("DrawWholeTriangles(", at + 1))
+	{
+		parts++;
+	}
+
+	Check(calls == 2 && list.find("R_DrawIndexedPrimitive(0, 0, (**vb).GetSize(), it->indexStart + triangle * 3, 1);") != std::string::npos,
+		"SOURCE: RenderList.cpp calls the card's draw in two places only, DrawWholeTriangles and the backwards pass's single triangles, " + std::to_string(calls));
+	Check(parts == 3 && list.find("R_MostTrianglesInOneDraw()") != std::string::npos, "SOURCE: and DrawWholeTriangles, which asks the card's count, draws both batch draws, "
+		+ std::to_string(parts) + " times named");
+}
+
 int main()
 {
 	CheckAvPxRoomForTheHud();
 	CheckTheMainListsRoom();
+	CheckDrawsTheCardTakes();
 	CheckTheCountsAgree();
 	CheckTheTriangles();
 	CheckMissingBuffers();
