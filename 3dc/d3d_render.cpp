@@ -129,6 +129,7 @@
 #include "particle.h"
 #include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA (Frost 2026-11-29)
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test (Frost 2026-11-29)
+#include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test (Frost 2026-11-30)
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start (Drake 2026-11-29, a proof)
 #include "kshape.h"
 #include "3dc.h"
@@ -699,6 +700,19 @@ static void DrawSurfacePicturesForTheLamp();
 bool ToyShadows_ShoulderLampIsChosen();
 static int toyEarlyFlushes = 0;     // how often the lists were drawn before the end of a frame, since the last report
 static bool earlyFlushThisFrame = false;
+static long long earlyFlushesEver = 0;   // the same, never set back: AvPx's rain log line gives how many came in its 300 frames, which must be 0
+
+// WHAT THE FRAME DRAWS AFTER AvPx's RAIN, measured for the rain's log line. When the rain ends (AvPxRain_Draw) it notes the main list's corners, the
+// see-through polygons' corners still to come, and the early flushes so far; the frame's last drawing (ExecuteBuffer) then measures what was added
+// after the glass (the weapon, the HUD's models, the grappling hook, and AvPx's own waterfall sheets), only when no early flush came in between
+static bool afterRainOpen = false;
+static uint32_t afterRainCorners = 0, afterRainGlass = 0;
+static long long afterRainFlushes = 0;
+static uint32_t afterRainMostGlass = 0, afterRainMostRest = 0;
+
+// The allowance AvPx's rain and waterfalls leave for the weapon and the HUD (avpx_list_room.h): learned from each frame's last drawing, and kept for
+// the whole run (it never shrinks), so a level or a species that needs more is learned once
+static uint32_t avpxRoomForTheHud = AvPxListRoom::kLeast;
 static void ToyShadows_Draw();
 static void DrawOutlinesOverTheSolids();
 static void DrawTheSelectedInGreen();
@@ -822,7 +836,27 @@ static bool ExecuteBuffer()
 	if (!toyFinalFlush)
 	{
 		toyEarlyFlushes++;
+		earlyFlushesEver++;
 		earlyFlushThisFrame = true;
+	}
+
+	// the frame's last drawing after AvPx's rain: what was added after the rain and its glass, when nothing was drawn early in between
+	if (toyFinalFlush && afterRainOpen)
+	{
+		uint32_t const corners = mainList ? mainList->GetVertexCount() : 0;
+		bool const flushedEarly = earlyFlushesEver != afterRainFlushes;
+		bool const measured = !flushedEarly && corners >= afterRainCorners + afterRainGlass;
+		uint32_t const rest = measured ? corners - afterRainCorners - afterRainGlass : 0;
+
+		if (measured)
+		{
+			afterRainMostGlass = afterRainGlass > afterRainMostGlass ? afterRainGlass : afterRainMostGlass;
+			afterRainMostRest = rest > afterRainMostRest ? rest : afterRainMostRest;
+		}
+
+		// the next frame's allowance for the weapon and the HUD: doubled after a miss, a quarter over what was measured, never less
+		avpxRoomForTheHud = AvPxListRoom::Next(avpxRoomForTheHud, measured, rest, flushedEarly);
+		afterRainOpen = false;
 	}
 
 	// With shadows on, a frame's last drawing goes in the order solid polygons, decals, shadows, see-through polygons. Glass has to come
@@ -3023,7 +3057,8 @@ void PostLandscapeRendering()
 		}
 	}
 
-	// AvPx's own rain, ONCE A FRAME, before the water: the water then counts the room the rain has already taken (AvPxWater_DoublingsThatFit)
+	// AvPx's own rain, ONCE A FRAME, into the main list, after the landscape and before the see-through polygons (OutputTranslucentPolyList,
+	// particle.cpp), which the game's own writer adds after it
 	AvPxRain_Draw();
 
 	// AvPx's waterfalls, ONCE A FRAME, before the water too
@@ -3459,28 +3494,70 @@ void AvPxWater_DrawOnCard()
 	}
 }
 
-// AvPx's own rain drops (avpx_data.h): every raining module owns a stretch of them, firstDrop to firstDrop + drops - 1, which the reader keeps
-// inside this array. A drop with LifeTime 0 has never been born. The stock rain's RainDropStorage is never touched
-static PARTICLE AvPxRainDrops[kAvPxRainMostDrops];
+// AvPx's own rain drops (avpx_data.h), made when a level's rain is read, as many as its raining modules ask for (at most kAvPxRainMostDrops):
+// every raining module owns a stretch of them, firstDrop to firstDrop + drops - 1, which the reader keeps inside the pool. A drop with LifeTime 0
+// has never been born. The stock rain's RainDropStorage is never touched
+static std::vector<PARTICLE> AvPxRainDrops;
 
-void AvPxRain_ForgetDrops()
+// The rain's measure for its log line (AvPxRain_Draw). It is made new with each level's pool, so a level's lines count only that level's own
+// frames: the early flushes of the level before, or of the menus between, never land in its first line (Drake's review of 91561fe3, N1)
+struct AvPxRainMeasure
 {
-	for (int i = 0; i < kAvPxRainMostDrops; i++)
+	int frames = 0;                                  // frames since the last line
+	int lastFrame = -1;
+	long long drops = 0, leftOut = 0, onScreen = 0;
+	uint32_t mostCornersBefore = 0, mostCornersAfter = 0;
+	long long earlyFlushesAtLastLine = -1;           // -1: taken at the level's first frame of rain
+};
+
+static AvPxRainMeasure rainMeasure;
+
+// THE ROOM AvPx's MAIN LIST WRITERS LEAVE FOR THE REST OF THE FRAME (Drake's Q1 on 91561fe3; Bishop: "A broken feature in the candidate holds the
+// release"). AvPx's rain and waterfall sheets are drawn after the landscape, and the game still adds to the same list after them: the see-through
+// polygons (OutputTranslucentPolyList, right after), then the weapon and the HUD's models (MaintainHUD, hud.cpp: the weapon list shares the main
+// list's corners). Those are the game's own writers, so when they find the list full they draw it out early, and a mid-frame flush draws the
+// walls before their lights and shadows: the 11-29 dark walls. The Colony storm (2026-11-30, LargeSpace at 100 drops per 100 m2) did exactly that:
+// the rain filled the list to 20,479 of its 20,480 corners and the frame flushed early 6 times in 300 frames; the same view without it, 0.
+// So AvPx asks for its own corners AND this room: the see-through polygons already waiting (their exact corners, kshape.cpp) and the allowance
+// for the weapon and the HUD, which are drawn after and can't be counted yet (avpxRoomForTheHud, learned: avpx_list_room.h). The rain's log line
+// gives what they really took. glass, when asked for, is the see-through polygons' part
+extern int TranslucentPolygons_Corners(void);
+
+static uint32_t AvPxMainList_RoomToLeave(uint32_t *glass = nullptr)
+{
+	int const waiting = TranslucentPolygons_Corners();
+	uint32_t const corners = waiting > 0 ? (uint32_t)waiting : 0;
+
+	if (glass)
 	{
-		AvPxRainDrops[i].LifeTime = 0;
+		*glass = corners;
 	}
+
+	return corners + avpxRoomForTheHud;
+}
+
+void AvPxRain_ForgetDrops(int drops)
+{
+	// made new: every number in every drop 0, so LifeTime is 0; the last level's pool is let go of
+	AvPxRainDrops = std::vector<PARTICLE>(drops >= 0 && drops <= kAvPxRainMostDrops ? (size_t)drops : 0, PARTICLE());
+	rainMeasure = AvPxRainMeasure();
 }
 
 // Each raining module on screen moves and draws its drops, each one as Colony's are moved and drawn (HandleRain, particle.cpp:3311): born
 // at a random x, z of the module, at its top, falling at 15 to 23 metres a second and drifting 5 metres a second in x; it dies, and is born
 // again, past the module's bottom or out of its x, z. The first time, it is born at a random height, so the rain doesn't start as one sheet.
 // THE LOG LINE, every 300 frames: the drops drawn a frame, those left out for want of room (AvPx's rule for the main list: render_list_test),
-// and the raining modules on screen
+// the raining modules on screen, the most corners the main list held when the rain began and when it ended, and the frames' early flushes. A
+// heavy rain must leave the list room for what the frame still draws into it after the rain (the see-through polygons, the weapon), or the
+// game's own writers draw the lists out early to make room, and that is the 11-29 dark walls: so the early flushes must read 0
 void AvPxRain_Draw()
 {
-	static int measuredFrames = 0;
-	static int lastFrame = -1;
-	static long long measuredDrops = 0, measuredLeftOut = 0, measuredOnScreen = 0;
+	// the measure, made new with each level's pool (rainMeasure)
+	int &measuredFrames = rainMeasure.frames;
+	int &lastFrame = rainMeasure.lastFrame;
+	long long &measuredDrops = rainMeasure.drops, &measuredLeftOut = rainMeasure.leftOut, &measuredOnScreen = rainMeasure.onScreen;
+	uint32_t &mostCornersBefore = rainMeasure.mostCornersBefore, &mostCornersAfter = rainMeasure.mostCornersAfter;
+	long long &earlyFlushesAtLastLine = rainMeasure.earlyFlushesAtLastLine;
 	extern int GlobalFrameCounter;
 
 	if (!AvPxRainModuleCount)
@@ -3494,6 +3571,21 @@ void AvPxRain_Draw()
 		measuredFrames++;
 	}
 
+	if (earlyFlushesAtLastLine < 0)
+	{
+		earlyFlushesAtLastLine = earlyFlushesEver;
+	}
+
+	uint32_t const cornersBefore = mainList->GetVertexCount();
+
+	mostCornersBefore = cornersBefore > mostCornersBefore ? cornersBefore : mostCornersBefore;
+
+	// the room the rest of the frame needs after the rain, asked once a frame: no drop takes it
+	uint32_t glass = 0;
+	uint32_t const keep = AvPxMainList_RoomToLeave(&glass);
+
+	int const pool = (int)AvPxRainDrops.size();
+
 	for (int r = 0; r < AvPxRainModuleCount && r < kAvPxRainMostModules; r++)
 	{
 		AvPxRainModule const &rain = AvPxRainModules[r];
@@ -3504,8 +3596,8 @@ void AvPxRain_Draw()
 			onScreen = OnScreenBlockList[i]->ObMyModule == rain.module;
 		}
 
-		// The reader keeps every stretch inside the pool; checked again here, as nothing is written past it
-		if (!onScreen || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > kAvPxRainMostDrops - rain.firstDrop)
+		// The reader keeps every stretch inside the pool it made; checked again here, as nothing is written past it
+		if (!onScreen || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > pool - rain.firstDrop)
 		{
 			continue;
 		}
@@ -3579,8 +3671,9 @@ void AvPxRain_Draw()
 			drop.Position.vy += MUL_FIXED(drop.Velocity.vy, NormalFrameTime);
 			drop.Position.vz += MUL_FIXED(drop.Velocity.vz, NormalFrameTime);
 
-			// Room for its 3 corners, or it is left out for this frame: never drawn by drawing the lists out early
-			if (!mainList->Check(3))
+			// Room for its 3 corners AND what the rest of the frame needs after it (keep), or it is left out for this frame: never drawn by drawing the
+			// lists out early, and never leaving the game's own writers after it a full list
+			if (!mainList->Check(3 + keep))
 			{
 				measuredLeftOut++;
 				continue;
@@ -3591,13 +3684,30 @@ void AvPxRain_Draw()
 		}
 	}
 
+	uint32_t const cornersAfter = mainList->GetVertexCount();
+
+	mostCornersAfter = cornersAfter > mostCornersAfter ? cornersAfter : mostCornersAfter;
+
+	// for the frame's last drawing to measure what came after the rain (afterRainOpen, ExecuteBuffer)
+	afterRainOpen = true;
+	afterRainCorners = cornersAfter;
+	afterRainGlass = glass;
+	afterRainFlushes = earlyFlushesEver;
+
 	if (measuredFrames == 300)
 	{
 		LogString("AvPx rain: over 300 frames, " + std::to_string(measuredDrops / 300) + " drops a frame moved and drawn (or out of view), "
 		          + std::to_string(measuredLeftOut) + " left out for want of room, " + std::to_string(measuredOnScreen / 300.0) + " raining modules on screen a frame, of "
-		          + std::to_string(AvPxRainModuleCount));
+		          + std::to_string(AvPxRainModuleCount) + "; the main list held at most " + std::to_string(mostCornersBefore) + " corners when the rain began and "
+		          + std::to_string(mostCornersAfter) + " when it ended; " + std::to_string(earlyFlushesEver - earlyFlushesAtLastLine)
+		          + " early flushes (must be 0); after the rain the frame drew at most " + std::to_string(afterRainMostGlass) + " corners of see-through polygons and "
+		          + std::to_string(afterRainMostRest) + " more (the weapon, the HUD, waterfalls), and the rain leaves the rest of the frame the glass and "
+		          + std::to_string(avpxRoomForTheHud) + " (learned, " + std::to_string(AvPxListRoom::kLeast) + " to " + std::to_string(AvPxListRoom::kMost) + ")");
 		measuredFrames = 0;
 		measuredDrops = measuredLeftOut = measuredOnScreen = 0;
+		mostCornersBefore = mostCornersAfter = 0;
+		earlyFlushesAtLastLine = earlyFlushesEver;
+		afterRainMostGlass = afterRainMostRest = 0;
 	}
 }
 
@@ -3635,8 +3745,11 @@ static void AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled, bool *draw
 
 	// AVPX'S OWN RULE FOR THE MAIN LIST (render_list_test holds it): ask for the room, and with none, leave the sheet out for this frame,
 	// counted in the log line. NEVER flush the lists mid-frame: 2026-11-29: the water's mid-frame flush drew the level's walls before the shadow and lamp pass (Derelict: 300 early flushes per
-	// 300 frames, then 0; the owner: "We seem to have broken all lights and shadows")
-	if (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))
+	// 300 frames, then 0; the owner: "We seem to have broken all lights and shadows"). The room asked for includes what the rest of the frame needs
+	// after it (keep: AvPxMainList_RoomToLeave), so the game's own writers after it never find the list full either
+	uint32_t const keep = AvPxMainList_RoomToLeave();
+
+	if (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))
 	{
 		return;
 	}

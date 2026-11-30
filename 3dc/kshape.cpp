@@ -4264,6 +4264,21 @@ void ClearTranslucentPolyList(void)
 	CurrentNumberOfTranslucentPolygons = 0;
 }
 
+// How many corners the see-through polygons waiting in the list will add to the main list when OutputTranslucentPolyList draws them, each its
+// own number of corners. AvPx's rain and waterfalls ask it before they write to the main list, and leave that room, so the game's own writer
+// never finds the list full and draws it out early (d3d_render.cpp AvPxMainList_RoomToLeave; added 2026-11-30 by Melanikus (Frost))
+int TranslucentPolygons_Corners(void)
+{
+	int corners = 0;
+
+	for (int k = 0; k < CurrentNumberOfTranslucentPolygons && k < MAX_NO_OF_TRANSLUCENT_POLYGONS; k++)
+	{
+		corners += TranslucentPolygons[k].NumberOfVertices;
+	}
+
+	return corners;
+}
+
 void AddToTranslucentPolyList(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr)
 {
 	// The list has a fixed size, and a level decides how many see-through polygons are in view. One that doesn't fit is left

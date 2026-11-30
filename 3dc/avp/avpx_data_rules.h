@@ -22,7 +22,10 @@ namespace AvPxRules
 	int const kWaterBodyBytes = 4 * 8 + kNameBytes;         // 160 (172 with the heading)
 	int const kFallBodyBytes = 13 * 4 + kNameBytes;         // 180 (192)
 	int const kRainNameBytes = 64;
-	int const kRainBodyBytes = 4 + 4 + kRainNameBytes;      // 72 (84)
+	int const kRainBodyBytes = 4 + 4 + kRainNameBytes;      // version 1: 72 (84)
+	int const kRainBodyBytesV2 = kRainBodyBytes + 4;        // version 2: 76 (88), version 1's and then its intensity
+	int const kRainLeastIntensity = 1;                      // version 2's intensity, drops per 100 square metres in hundredths: 0.01 at least
+	int const kRainMostIntensity = 10000;                   // and 100 at most (one a square metre); more is held at this, with its log line
 	long long const kRainAreaPerDrop = 41000000;            // Colony's density: 999 drops over its 40,872 square metres (Drake's s1), square units
 
 	// A 4-byte number at a byte offset, copied out, so a record that starts at any byte is read safely
@@ -99,11 +102,15 @@ namespace AvPxRules
 
 	std::string FallPlaceWhy(FallRecord const &r, std::vector<Box> const &boxes, FallPlace *out);
 
-	// AVPXRAIN (TakeRain). Phase 1, the record alone: version, size, the cap, the object index (0 to mostIndex), the name, an index no earlier record named
+	// AVPXRAIN (TakeRain). Phase 1, the record alone: version (1 or 2), size (exactly that version's), the cap, the object index (0 to mostIndex), the name,
+	// version 2's intensity (at least 1; past 10000 held at 10000, its words in held), an index no earlier record named
 	struct RainRecord
 	{
 		int index = 0;
 		std::string name;            // 1 to 63 plain letters
+		int intensity = 0;           // version 2: drops per 100 square metres in hundredths, 1 to 10000 (the owner, 2026-11-30: "Per raining room"). 0 for
+		                             // version 1, which keeps Colony's density exactly (kRainAreaPerDrop), so every level made before it rains as it did
+		std::string held;            // "", or the log's words when a version 2 intensity past 10000 was held at 10000 (the record is kept)
 	};
 
 	std::string RainRecordWhy(int version, char const *body, int bytes, int modulesSoFar, int mostModules, int mostIndex, std::vector<int> const &earlier,
@@ -119,9 +126,10 @@ namespace AvPxRules
 	// "module #<index> \"<name>\"": how the log names a rain record once its name is read
 	std::string RainNamed(RainRecord const &r);
 
-	// THE SHARES, once every record is read (AvPxData_ReadLevel). Rain: each raining module's drops for its x, z area (Colony's density, at least one), every
-	// share shrunk alike when the level would need more than mostDrops, a module past the pool's end getting none
-	std::vector<int> RainDrops(std::vector<long long> const &areas, int mostDrops);
+	// THE SHARES, once every record is read (AvPxData_ReadLevel). Rain: each raining module's drops for its x, z area at its own intensity (0: version 1,
+	// Colony's density exactly), at least one; every share shrunk alike when the level would need more than mostDrops, a module past the pool's end getting none.
+	// An area is at most 2^50 square units and an intensity 0 to 10000; intensities has one for each area (a missing one counts as 0)
+	std::vector<int> RainDrops(std::vector<long long> const &areas, std::vector<int> const &intensities, int mostDrops);
 
 	// A waterfall's foot: the first water surface (its rectangle and y) whose height lies between the lip (below it) and the foot (at it or above), under the
 	// lip; -1 for none
