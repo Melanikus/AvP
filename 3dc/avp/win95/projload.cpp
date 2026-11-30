@@ -4145,7 +4145,8 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		          + std::to_string(kAvPxRainMostDrops) + " drops");
 	}
 
-	// the level's drops on the card, each module's stretch as shared above (made when the rain is first drawn: d3d_render.cpp RainWorld_Make)
+	// the level's pool as shared above, by box; once the roof maps are made, d3d_render.cpp RainWorld_Make shares it out again per open sky and lays out
+	// each module's stretch from that
 	AvPxRain_ForgetDrops(used);
 
 	// The waterfalls: the AvPx water surface each foot lands in (the first whose height lies between the lip and the foot, under the lip),

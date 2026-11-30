@@ -12,6 +12,7 @@
 // no more than any other (Tao 3). Every sum is in 64 bits: a box is within +-2^24 (the reader's bounds).
 #pragma once
 
+#include "avpx_data_rules.h"
 #include "avpx_rain_roofs.h"
 
 namespace AvPxRainWorld
@@ -77,5 +78,87 @@ namespace AvPxRainWorld
 		}
 
 		return box.yMax;   // never reached: kMostSteps steps cover the height (StepFor)
+	}
+
+	// The roof map's open cells' area inside the box, in square units: each open cell's x and z cut to the box (a box's last cells can be narrower).
+	// With no roof map, the whole box is open. At most the box's own area, inside 64 bits (2^25 x 2^25)
+	inline long long OpenArea(Box const &box, AvPxRoofMap const *roofs)
+	{
+		if (!roofs || roofs->cellsX <= 0 || roofs->cellsZ <= 0 || roofs->cell <= 0)
+		{
+			return (box.xMax - box.xMin) * (box.zMax - box.zMin);
+		}
+
+		long long area = 0;
+
+		for (int const k : roofs->open)
+		{
+			if (k < 0 || k >= roofs->cellsX * roofs->cellsZ)
+			{
+				continue;
+			}
+
+			long long const x0 = box.xMin + (long long)(k % roofs->cellsX) * roofs->cell, z0 = box.zMin + (long long)(k / roofs->cellsX) * roofs->cell;
+			long long const x1 = x0 + roofs->cell < box.xMax ? x0 + roofs->cell : box.xMax, z1 = z0 + roofs->cell < box.zMax ? z0 + roofs->cell : box.zMax;
+
+			area += x1 > x0 && z1 > z0 ? (x1 - x0) * (z1 - z0) : 0;
+		}
+
+		return area;
+	}
+
+	// Every raining module's share of the level's pool, PER OPEN SKY (Vasquez's S1 on 8ef6db3a): its open area at its intensity, every share shrunk
+	// alike when the level asks for more than the pool, so two rooms of one intensity rain alike under their skies whatever their roofs. None for a
+	// module with no cell open to the sky. boxes, roofs (none: the whole box open) and intensities have one for each module.
+	inline std::vector<int> SharesPerOpenSky(std::vector<Box> const &boxes, std::vector<AvPxRoofMap const *> const &roofs, std::vector<int> const &intensities,
+	                                         int pool)
+	{
+		std::vector<long long> opens;
+		std::vector<int> openIntensities, which;
+		std::vector<int> shares(boxes.size(), 0);
+
+		for (size_t m = 0; m < boxes.size(); m++)
+		{
+			long long const open = OpenArea(boxes[m], m < roofs.size() ? roofs[m] : nullptr);
+
+			if (open > 0)
+			{
+				opens.push_back(open);
+				openIntensities.push_back(m < intensities.size() ? intensities[m] : 0);
+				which.push_back((int)m);
+			}
+		}
+
+		// the readers' own sum (version 1's Colony density, at least one, every share shrunk alike past the pool), over the open areas alone
+		std::vector<int> const open = AvPxRules::RainDrops(opens, openIntensities, pool);
+
+		for (size_t i = 0; i < which.size() && i < open.size(); i++)
+		{
+			shares[(size_t)which[i]] = open[i];
+		}
+
+		return shares;
+	}
+
+	// A drop's place over open cell k of its module's roof map: (offsetX, offsetZ) inside the cell, 0 to cell - 1. True, with the place in *x and *z, when
+	// it is inside the box; false when the cell is cut by the box's edge and the place falls past it (Vasquez's S2 on 8ef6db3a: clamped onto the edge,
+	// such places made a sheet of rain on that face), or k isn't one of the map's cells: then the drop tries again.
+	inline bool PointInOpenCell(Box const &box, AvPxRoofMap const &roofs, int k, int offsetX, int offsetZ, long long *x, long long *z)
+	{
+		if (roofs.cellsX <= 0 || roofs.cellsZ <= 0 || roofs.cell <= 0 || k < 0 || k >= roofs.cellsX * roofs.cellsZ)
+		{
+			return false;
+		}
+
+		long long const px = box.xMin + (long long)(k % roofs.cellsX) * roofs.cell + offsetX, pz = box.zMin + (long long)(k / roofs.cellsX) * roofs.cell + offsetZ;
+
+		if (px < box.xMin || px >= box.xMax || pz < box.zMin || pz >= box.zMax)
+		{
+			return false;
+		}
+
+		*x = px;
+		*z = pz;
+		return true;
 	}
 }
