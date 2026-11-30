@@ -1033,9 +1033,153 @@ static void CheckBink()
 	binkOpens = false;
 }
 
+// WHAT THE LOG SAYS ABOUT A LEVEL'S FILMS (Bishop, 2026-11-30, the owner's "Why didn't my blind melon played?": his log said nothing at all).
+// At the level's start, its film screens; and each time a Message asks for its film, whether it plays and on how many screens, or why not
+static bool NoLineHolds(char c)
+{
+	for (std::string const &line : filmLogLines)
+	{
+		if (line.find(c) != std::string::npos)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+// A level with this many film screens, read as the game reads them at its start, and the log emptied after
+static void LevelWithScreens(int screens)
+{
+	StartLevel();
+	AddPicture("graphics\\walls\\brick.RIM", 256, 256);
+
+	for (int i = 0; i < screens; i++)
+	{
+		AddPicture("graphics\\FMVs\\triggered_plot.RIM", 128, 128);
+	}
+
+	ScanImagesForFMVs();
+	filmLogLines.clear();
+	printedErrors.clear();
+}
+
+// Every film the screens opened, let go of
+static void LetFilmsGo()
+{
+	for (uint32_t i = 0; i < NumberOfFMVTextures && i < MAX_NO_FMVTEXTURES; i++)
+	{
+		if (FMVTexture[i].fmvHandle >= 0)
+		{
+			delete fmvList[FMVTexture[i].fmvHandle];
+			fmvList[FMVTexture[i].fmvHandle] = 0;
+			FMVTexture[i].fmvHandle = -1;
+		}
+	}
+
+	EndLevel();
+}
+
+static void CheckWhatTheLogSays()
+{
+	printf("What the log says about a level's films:\n");
+
+	{
+		StartLevel();
+		filmLogLines.clear();
+		AddPicture("graphics\\walls\\brick.RIM", 256, 256);
+		AddPicture("graphics\\FMVs\\triggered_plot.RIM", 128, 128);
+		ScanImagesForFMVs();
+		Check(FilmLogLinesWith("film screens: 1 (graphics\\FMVs\\triggered_plot.RIM, 128 x 128)") == 1, "a level's start names its one film screen, its picture and its size");
+		EndLevel();
+	}
+
+	{
+		StartLevel();
+		filmLogLines.clear();
+		AddPicture("graphics\\walls\\brick.RIM", 256, 256);
+		AddPicture("graphics\\FMVs\\wrong.RIM", 300, 300);
+		ScanImagesForFMVs();
+		Check(FilmLogLinesWith("film screens: 0 in this level") == 1, "a level with no film picture of the right size says it has no film screen");
+		EndLevel();
+	}
+
+	{
+		// HOSTILE NAMES (Tao 3): a picture's name comes from the level file. In the log it is printable letters only, and no longer than a line can hold
+		StartLevel();
+		filmLogLines.clear();
+		AddPicture("graphics\\FMVs\\bad\nname\x01\x7f.RIM", 128, 128);
+		ScanImagesForFMVs();
+		Check(FilmLogLinesWith("film screens: 1 (graphics\\FMVs\\bad?name??.RIM, 128 x 128)") == 1, "a picture's name with a new line and control letters is logged with ? for each");
+		Check(NoLineHolds('\n') && NoLineHolds('\x01') && NoLineHolds('\x7f'), "and no line holds them");
+		EndLevel();
+
+		StartLevel();
+		filmLogLines.clear();
+		std::string const longName = "graphics\\FMVs\\" + std::string(5000, 'a') + ".RIM";
+		AddPicture(longName.c_str(), 128, 128);
+		ScanImagesForFMVs();
+		Check(filmLogLines.size() == 1 && filmLogLines[0].size() <= 300 && FilmLogLinesWith("...") == 1, "a picture's name of 5,000 letters is cut short in its line (at most 300 letters), and says it was");
+		EndLevel();
+	}
+
+	{
+		LevelWithScreens(1);
+		filmsThatExist.push_back("FMVs/message5.smk");
+		CheatMode_Active = 0;
+		StartTriggerPlotFMV(5);
+		CheatMode_Active = CHEATMODE_NONACTIVE;
+		Check(FilmLogLinesWith("Message 5 asked for FMVs/message5.smk: not played, as a cheat mode is on") == 1, "a Message's film with a cheat mode on: not played, and the log says why");
+		Check(FMVTexture[0].fmvHandle == -1, "and no film opens");
+		LetFilmsGo();
+	}
+
+	{
+		LevelWithScreens(1);
+		StartTriggerPlotFMV(5);
+		Check(ErrorsContaining("Message 5 asked for FMVs/message5.smk: not played, as that file can't be opened") == 1, "a Message whose film file isn't there: an error that names it");
+		LetFilmsGo();
+	}
+
+	{
+		LevelWithScreens(0);
+		filmsThatExist.push_back("FMVs/message5.smk");
+		StartTriggerPlotFMV(5);
+		Check(FilmLogLinesWith("Message 5 asked for FMVs/message5.smk: not played, as this level has no film screen") == 1, "a Message's film in a level with no film screen: not played, and said so");
+		LetFilmsGo();
+	}
+
+	{
+		LevelWithScreens(1);
+		filmsThatExist.push_back("FMVs/message5.smk");
+		StartTriggerPlotFMV(5);
+		Check(FilmLogLinesWith("Message 5 asked for FMVs/message5.smk: playing on 1 screen") == 1 && FMVTexture[0].fmvHandle != -1, "a Message's film on the level's one screen: it plays, and the log says on how many");
+		LetFilmsGo();
+
+		LevelWithScreens(2);
+		filmsThatExist.push_back("FMVs/message5.smk");
+		StartTriggerPlotFMV(5);
+		Check(FilmLogLinesWith("Message 5 asked for FMVs/message5.smk: playing on 2 screens") == 1, "and on two screens, two");
+		LetFilmsGo();
+	}
+
+	{
+		// The game has room for 4 films at once (kMaxFMVs) and a level for 10 screens: past the 4th, a film can't start, and the log says so
+		LevelWithScreens(5);
+		filmsThatExist.push_back("FMVs/message5.smk");
+		StartTriggerPlotFMV(5);
+		Check(FilmLogLinesWith("Message 5 asked for FMVs/message5.smk: playing on 4 of 5 screens; it couldn't be started on the rest") == 1, "five screens and room for four films: four play, and the log says the fifth didn't");
+		LetFilmsGo();
+	}
+}
+
 static void CheckTheRealCode()
 {
 	printf("Reading the code this test can't run:\n");
+
+	// A Hudson run never looks for film screens (winmain.cpp), so a level's films can't play in one: its log says so (Dietrich's first measure
+	// run of the owner's Stranded, 2026-11-30, found no screen for that reason)
+	Check(ReadSourceFile("3dc/avp/win95/winmain.cpp").find("film screens: not looked for in a Hudson run") != std::string::npos, "a Hudson run's log says it doesn't look for film screens");
 
 	std::string const decoder = ReadSourceFile("dependencies/libsmackerdec/src/SmackerDecoder.cpp");
 	std::string const tracks = FunctionStartingWith(decoder, "uint32_t Smacker_GetNumAudioTracks(");
@@ -1101,6 +1245,7 @@ int main()
 	CheckDrawingAFrame();
 	CheckLettingGo();
 	CheckBink();
+	CheckWhatTheLogSays();
 	CheckTheRealCode();
 
 	if (checksFailed)
