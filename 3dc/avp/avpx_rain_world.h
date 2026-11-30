@@ -225,26 +225,79 @@ namespace AvPxRainWorld
 		return dx * dx + dy * dy + dz * dz <= (double)most * (double)most;
 	}
 
-	// THE WALK FROM THE SKY (the owner's morph door, 2026-11-30; Dietrich's case). A drop starts at (x0, sky, z0) and falls drifting driftX, driftZ
-	// for each unit down toward the landing chosen for it (its cell's stop, `stop`). Its path is followed through its own module's map, half a cell a
-	// step and never more than kMostSteps steps (Tao 3): the first cell whose stop it passes ends it, at that stop, or where that step began when the
-	// surface was above it (it came in from the side), as StopOf does; and the first cell with a door (doorSlot) whose shut face (doorStop) it falls
-	// past, above where it ends, is its door. A map without door fields has no doors. Off its own map its cells can't be read: deepestOffMap is the
-	// lowest y it was off it (-1: never), so the caller can count the drops whose door, if any, wasn't read
-	// The other raining rooms a walk can read off its own map: their boxes and maps (a room with no map: nullptr), and a coarse grid of the boxes, so
-	// the rooms over an x, z are found at once. STUB for the red test: the grid finds nothing
+	// THE OTHER ROOMS (Vasquez's Q2): off its own map a drop's path is read in the other raining rooms' maps, so another room's roof or ledge on its way
+	// ends it. RoomGrid finds the rooms over an x, z at once: the level's raining boxes cut into at most kRoomGridMost x kRoomGridMost cells (Tao 3:
+	// however wide the boxes, at most 4096 cells, each listing the rooms whose box reaches it)
+	int const kRoomGridMost = 64;
+
 	struct RoomGrid
 	{
+		long long x0 = 0, z0 = 0, cell = 1;
+		int nx = 0, nz = 0;
+		std::vector<std::vector<int> > rooms;
+
 		void Build(std::vector<Box> const &boxes)
 		{
-			(void)boxes;
+			rooms.clear();
+			nx = nz = 0;
+
+			if (boxes.empty())
+			{
+				return;
+			}
+
+			long long xMin = boxes[0].xMin, xMax = boxes[0].xMax, zMin = boxes[0].zMin, zMax = boxes[0].zMax;
+
+			for (Box const &b : boxes)
+			{
+				xMin = b.xMin < xMin ? b.xMin : xMin;
+				xMax = b.xMax > xMax ? b.xMax : xMax;
+				zMin = b.zMin < zMin ? b.zMin : zMin;
+				zMax = b.zMax > zMax ? b.zMax : zMax;
+			}
+
+			long long const span = xMax - xMin > zMax - zMin ? xMax - xMin : zMax - zMin;
+
+			x0 = xMin;
+			z0 = zMin;
+			cell = span / kRoomGridMost + 1;   // so that at most kRoomGridMost cells cover the span
+			nx = (int)((xMax - xMin) / cell + 1);
+			nz = (int)((zMax - zMin) / cell + 1);
+			rooms.assign((size_t)nx * (size_t)nz, std::vector<int>());
+
+			for (int q = 0; q < (int)boxes.size(); q++)
+			{
+				Box const &b = boxes[(size_t)q];
+				long long const i0 = (b.xMin - x0) / cell, i1 = (b.xMax - 1 - x0) / cell, j0 = (b.zMin - z0) / cell, j1 = (b.zMax - 1 - z0) / cell;
+
+				for (long long j = j0; j <= j1 && j < nz; j++)
+				{
+					for (long long i = i0; i <= i1 && i < nx; i++)
+					{
+						rooms[(size_t)(j * nx + i)].push_back(q);
+					}
+				}
+			}
 		}
 
+		// The rooms whose box reaches the grid cell over x, z (nullptr: none, or outside the grid)
 		std::vector<int> const *At(long long x, long long z) const
 		{
-			(void)x;
-			(void)z;
-			return nullptr;
+			if (nx <= 0 || nz <= 0 || x < x0 || z < z0)
+			{
+				return nullptr;
+			}
+
+			long long const i = (x - x0) / cell, j = (z - z0) / cell;
+
+			if (i >= nx || j >= nz)
+			{
+				return nullptr;
+			}
+
+			std::vector<int> const &list = rooms[(size_t)(j * nx + i)];
+
+			return list.empty() ? nullptr : &list;
 		}
 	};
 
@@ -256,6 +309,14 @@ namespace AvPxRainWorld
 		int self = -1;   // the walking drop's own room, never read as an other
 	};
 
+	// THE WALK FROM THE SKY (the owner's morph door, 2026-11-30; Dietrich's case). A drop starts at (x0, sky, z0) and falls drifting driftX, driftZ
+	// for each unit down toward the landing chosen for it (its cell's stop, `stop`). Its path is followed through its own module's map, half a cell a
+	// step and never more than kMostSteps steps (Tao 3): the first cell whose stop it passes ends it, at that stop, or where that step began when the
+	// surface was above it (it came in from the side), as StopOf does; and the first cell with a door (doorSlot) whose shut face (doorStop) it falls
+	// past, above where it ends, is its door. A map without door fields has no doors. Off its own map, `others` (when given) are read the same way:
+	// the other raining rooms whose box holds that point, each on its own map, so another room's roof or ledge in its way ends it there and a shut
+	// door there is its door (Vasquez's Q2). Where no room's map holds the point it can't be read: deepestOffMap is the lowest such y (-1: never), so
+	// the caller can count the drops whose door, if any, wasn't read
 	struct PathEnd
 	{
 		long long stop = 0;           // where it really lands
@@ -267,8 +328,6 @@ namespace AvPxRainWorld
 	inline PathEnd WalkFromSky(Box const &box, AvPxRoofMap const &roofs, long long x0, long long z0, double driftX, double driftZ, long long sky, long long stop,
 	                           Others const *others = nullptr)
 	{
-		(void)others;
-
 		PathEnd end;
 		long long const cells = (long long)roofs.cellsX * roofs.cellsZ;
 
@@ -293,7 +352,58 @@ namespace AvPxRainWorld
 
 			if (i < 0 || i >= roofs.cellsX || j < 0 || j >= roofs.cellsZ)
 			{
-				end.deepestOffMap = y;
+				// Off its own map: the other rooms whose box holds x, z (and this y, at or above its floor), each read on its own map. Past a cell's
+				// stop there, the drop has met that room's roof, ledge or floor: it ends there, as on its own map; a shut door there is its door
+				std::vector<int> const *const roomsHere = others && others->grid && others->boxes && others->maps ? others->grid->At(x, z) : nullptr;
+				bool met = false, read = false;
+
+				for (size_t n = 0; roomsHere && n < roomsHere->size() && !met; n++)
+				{
+					int const q = (*roomsHere)[n];
+
+					if (q == others->self || q < 0 || (size_t)q >= others->boxes->size() || (size_t)q >= others->maps->size())
+					{
+						continue;
+					}
+
+					Box const &b = (*others->boxes)[(size_t)q];
+					AvPxRoofMap const *const m = (*others->maps)[(size_t)q];
+
+					if (!m || m->cellsX <= 0 || m->cellsZ <= 0 || m->cell <= 0 || (long long)m->stop.size() < (long long)m->cellsX * m->cellsZ
+					    || x < b.xMin || x >= b.xMax || z < b.zMin || z >= b.zMax || y > b.yMax)
+					{
+						continue;
+					}
+
+					size_t const c = (size_t)((z - b.zMin) / m->cell) * (size_t)m->cellsX + (size_t)((x - b.xMin) / m->cell);
+
+					read = true;
+
+					bool const theirDoors = (long long)m->doorSlot.size() >= (long long)m->cellsX * m->cellsZ && (long long)m->doorStop.size() >= (long long)m->cellsX * m->cellsZ;
+
+					if (theirDoors && end.doorSlot == 0 && m->doorSlot[c] != 0 && y >= m->doorStop[c])
+					{
+						end.doorSlot = m->doorSlot[c];
+						end.doorStop = m->doorStop[c];
+					}
+
+					if (y >= m->stop[c])
+					{
+						end.stop = m->stop[c] > y - step ? m->stop[c] : y - step;
+						met = true;
+					}
+				}
+
+				if (!read)
+				{
+					end.deepestOffMap = y;   // no room's map holds this point: a door here isn't read
+				}
+
+				if (met)
+				{
+					break;
+				}
+
 				continue;
 			}
 
