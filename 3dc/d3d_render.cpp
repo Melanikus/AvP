@@ -3722,7 +3722,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 			long long const x = box.xMin + (long long)(k % map.cellsX) * map.cell + map.cell / 2, z = box.zMin + (long long)(k / map.cellsX) * map.cell + map.cell / 2;
 			long long const y = map.stop[(size_t)k];
-			if (AvPxRainWorld::LandingOwnedByEarlier(boxes, r, x, y, z))
+			if (AvPxRainWorld::LandingOwnedByAnother(boxes, r, x, y, z))
 			{
 				doubleCells++;
 				doubleArea += (long long)map.cell * map.cell;
