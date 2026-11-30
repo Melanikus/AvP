@@ -134,6 +134,16 @@
 					"to": "\t\talGetError();\n"
 				}
 			]
+		},
+		{
+			"name": "a stream whose first piece finds a source another sound played counts it as running dry",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/openal_stream.cpp",
+					"from": "\tif (state == AL_STOPPED && playedBefore)\n",
+					"to": "\tif (state == AL_STOPPED)\n"
+				}
+			]
 		}
 	]
 }

@@ -115,6 +115,7 @@ AudioStream::AudioStream()
 	_threadStarted = false;
 	_mutexMade = false;
 	_started = false;
+	_playedOnce = false;
 	_sourceMutexMade = false;
 	_lastFedMs = 0;
 	_fedBefore = false;
@@ -324,7 +325,18 @@ bool AudioStream::QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *r
 	ALint state = AL_PLAYING;
 	alGetSourcei(source, AL_SOURCE_STATE, &state);
 
+	// A source another sound played before is handed out stopped (FindFreeSource leaves it as it was), so a stream's first pieces, written
+	// before it's played, find it stopped: that isn't running dry, and isn't counted or said (the film-sound measure, 2026-11-30: frame 0 said so)
+	bool playedBefore = false;
+
 	if (state == AL_STOPPED)
+	{
+		pthread_mutex_lock(&_bufferMutex);
+		playedBefore = _playedOnce;
+		pthread_mutex_unlock(&_bufferMutex);
+	}
+
+	if (state == AL_STOPPED && playedBefore)
 	{
 		ALint queued = 1;
 		alGetSourcei(source, AL_BUFFERS_QUEUED, &queued);
@@ -680,6 +692,7 @@ int32_t AudioStream::Play()
 		}
 
 		_started = true;   // from now on a source that runs dry is played again (QueueAndPlayAgainIfRanDry)
+		_playedOnce = true;
 
 		if (_mutexMade)
 		{
