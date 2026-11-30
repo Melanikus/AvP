@@ -154,17 +154,25 @@ start or where the way came onto it. Going on from there costs the distance to w
 - a wall or a ceiling: 1;
 - a floor: `kAlienWaysFloorPrice`, which is 1.5 (the owner, 2026-11-29: "Exactly 1.5x"; it was 10 until then, and in Stranded, a level of few walls, many long searches gave up at the cap).
 
-With a price of 10, a metre of floor costs as much as ten metres of wall, so a way goes up the wall wherever that's less than ten times
-as far.
+At 1.5, a metre of floor costs as much as a metre and a half of wall, so a way goes up the wall wherever that, its climb up and back down
+included, is less than one and a half times as far. A short trip stays on the floor, and a long one climbs: in alien_ways_guide_test's
+corridor (2 m wide, 18 m long) a way climbs from a price of 1.25, and in the map test's 9 m one only from 1.54 (both measured to the
+hundredth, 2026-11-29).
 
 ```
-cheap floor (price 1):   A ------------------------- B          all floor
-floor is lava (10):      A                           B
-                          \_________________________/            up the wall, along it, and back down
+cheap floor (price 1):          A ------------------------- B          all floor
+floor is lava (1.5, long trip): A                           B
+                                 \_________________________/            up the wall, along it, and back down
 ```
 
-**Why 10:** measured with no game running on the 32 stock levels, over 1,636 legs of a route. A price of 10 left 79% less floor than
-price 1, with ways 41% longer. Past 10, almost no more floor was left behind.
+**Why 1.5:** the owner's pick, 2026-11-29 ("Exactly 1.5x"), after his play on Stranded, a level of few walls: at 10, 28 of his 201
+searches gave up at the 200,000-cell cap, long ones starting on a wall. In Frost's like-for-like test fight that day (a read-only copy of
+his Stranded, 8 aliens made at places taken from his log's failed searches, 3 runs on each build; frost-proofs/alien-floor-15), 12 of
+107 searches said "no way joins up" at 10, and none of 100 at 1.5, with 1,469,696 cells looked at against 5,637,844. That was a test
+fight, not his play: how many of his own chases it saves isn't measured yet.
+
+**Why 10, until 2026-11-29:** measured with no game running on the 32 stock levels, over 1,636 legs of a route. A price of 10 left 79%
+less floor than price 1, with ways 41% longer. Past 10, almost no more floor was left behind.
 
 **Rules that shape a way:**
 - **Head height** (`kAlienWaysClimbHeight`, 1.5 m): on every wall it crosses, a way climbs to 1.5 m above the wall's lowest point (or to
@@ -346,7 +354,8 @@ The tests that "read the game's source" check that the game calls alien ways whe
 
 Every rule above is a first guess, to be tuned from the log and from films of the game. The main ones and their files:
 
-- floor price 10, head height 1.5 m, least floor step 0.5 m, stand-off 0.8 m (60 to 120 degrees): alien_ways_map.h;
+- floor price 1.5 (the owner's, 2026-11-29; 10 until then: section 7): alien_ways_guide.h;
+- head height 1.5 m, least floor step 0.5 m, stand-off 0.8 m (60 to 120 degrees): alien_ways_map.h;
 - reached 0.6 m and 1.5 m, renew after 2 s, 3 m and 3 m, stuck at 0.1 m in 1.5 s, rest 3 s, let go after 0.5 s, 500 polygons a frame:
   alien_ways_guide.h;
 - one surface within 30 degrees (alien_ways_map.h), and a step made within 55 degrees (alien_ways_guide.h);
