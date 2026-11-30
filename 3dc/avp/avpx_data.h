@@ -58,6 +58,7 @@ struct AvPxRainModule
 	int index;                               // its object's index (OBJHEAD1 index_num), so a second record for it can be found
 	int xMin, yMin, zMin, xMax, yMax, zMax;  // its box in world units: a drop is born at yMin (the top) and dies past yMax or out of x, z
 	int intensity;                           // version 2: drops per 100 square metres in hundredths (1 to 100000); 0 for version 1 (Colony's density)
+	int windDirection, windLean;             // version 3 (wind per room): toward (degrees 0-359 from +z toward +x), lean (0-30); windLean -1: stock's drift
 	int firstDrop, drops;                    // its own drops in AvPx's pool: firstDrop to firstDrop + drops - 1, always inside the pool. Shared out
 	                                         // by its box when read, then again per open sky when the drops are made (d3d_render.cpp RainWorld_Make)
 };

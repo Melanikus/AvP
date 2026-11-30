@@ -330,6 +330,25 @@ int main()
 		Check(a == b && a != c && a != 0xCBF29CE484222325ULL, "the same rain data: the same hash; one intensity changed by one: another");
 	}
 
+	printf("WIND PER ROOM (the owner, 2026-11-30: \"Wind is same as rain, apply to all option but have a module setup\", \"30º max\")\n");
+	{
+		double dx = -9.0, dz = -9.0;
+		auto near = [](double a, double b) { return a - b < 0.0001 && b - a < 0.0001; };
+
+		Drift(90, -1, 0.3, &dx, &dz);
+		Check(near(dx, 0.3) && near(dz, 0.0), "versions 1 and 2 (no wind): stock's drift exactly, toward +x");
+		Drift(90, 30, 0.2685, &dx, &dz);
+		Check(near(dx, 0.57735) && near(dz, 0.0), "toward 90 (+x) leaning 30, a mean drop: tan 30, 0.5774 in x");
+		Drift(135, 30, 0.2685, &dx, &dz);
+		Check(near(dx, 0.40825) && near(dz, -0.40825), "toward 135 (+x and -z) leaning 30: 0.4082 and -0.4082");
+		Drift(0, 20, 0.2685, &dx, &dz);
+		Check(near(dx, 0.0) && near(dz, 0.36397), "toward 0 (+z) leaning 20: tan 20, 0.3640 in z");
+		Drift(0, 30, 0.35, &dx, &dz);
+		Check(near(dz, 0.57735), "a steep drop of stock's spread (0.35 against the mean 0.2685: 39 degrees) is held at 30");
+		Drift(45, 0, 0.3, &dx, &dz);
+		Check(near(dx, 0.0) && near(dz, 0.0), "lean 0: straight down");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

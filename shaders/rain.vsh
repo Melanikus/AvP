@@ -1,4 +1,4 @@
-// AvPx's rain in the world, on the card (Frost, 2026-11-30, a PROOF; the owner: "I want it absolute-space", up to 1000 drops per 100 m2).
+// AvPx's rain in the world, on the card (Frost, 2026-11-30; the owner: "I want it absolute-space", up to 1000 drops per 100 m2).
 // See AvPxRain_DrawOnCard in d3d_render.cpp.
 //
 // Every drop of every raining room lives in one buffer, made once when the level's rain is first drawn: a drop is a fixed column in the world,
@@ -12,7 +12,8 @@ struct VS_INPUT
     float4 Column : POSITION;    // x and z where the drop starts, at its room's top; that top's y; the y it stops at (y grows downwards)
     float4 Drop   : TEXCOORD0;   // its speed down, in world units a second; its phase, 0 to 1; its rank (0 to 1) plus which corner it is (0, 1
                                  // or 2); its slant, how far it drifts in x for each unit it falls
-    float2 Door   : TEXCOORD1;   // the shut door this drop is under, if any: x the y it stops at on that door, y its slot 1 to 32 (0: none)
+    float3 Door   : TEXCOORD1;   // the shut door this drop is under, if any: x the y it stops at on that door, y its slot 1 to 32 (0: none);
+                                 // z: its drift in z for each unit it falls (wind per room; Drop.w is its drift in x)
 };
 
 struct VS_OUTPUT
@@ -42,7 +43,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float rank   = frac(In.Drop.z);
 
     // Its place now: down its column, drifting in x by its slant
-    float3 at = float3(In.Column.x + In.Drop.w * down, In.Column.z + down, In.Column.y);
+    float3 at = float3(In.Column.x + In.Drop.w * down, In.Column.z + down, In.Column.y + In.Door.z * down);   // drifting in x and z
 
     // The streak, as the game's: corner 0 its place a frame ago (up its slant), corners 1 and 2 20 units either side of its place in z
     float back = min(speed * Look.x, down);
@@ -52,13 +53,13 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // DROPS FACING YOU (the owner, 2026-11-30): the streak's width is across both its fall line and the line to the camera, so it is never seen
     // edge-on (stock's was always along world z: edge-on looking north or south). Looking straight along the fall line it is world z, as stock's.
     // No ?: here: HLSL works out both sides, so the length is held above 0 before dividing and the two are blended
-    float3 fallLine = normalize(float3(In.Drop.w, 1.0f, 0.0f));
+    float3 fallLine = normalize(float3(In.Drop.w, 1.0f, In.Door.z));
     float3 toCamera = Camera.xyz - at;
     float3 across   = cross(fallLine, toCamera);
     float  acrossLength = length(across);
     float  useAcross = step(0.001f * length(toCamera) + 0.0001f, acrossLength);
     float3 side = lerp(float3(0.0f, 0.0f, 1.0f), across / max(acrossLength, 0.0001f), useAcross);
-    float3 here = at + first * float3(-In.Drop.w * back, -back, 0.0f) + (second - third) * side * 20.0f;
+    float3 here = at + first * float3(-In.Drop.w * back, -back, -In.Door.z * back) + (second - third) * side * 20.0f;
 
     // Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z.
     // Each of its three corners works this out from the same place, so a drop is drawn whole or not at all

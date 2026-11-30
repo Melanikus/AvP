@@ -24,6 +24,8 @@ namespace AvPxRules
 	int const kRainNameBytes = 64;
 	int const kRainBodyBytes = 4 + 4 + kRainNameBytes;      // version 1: 72 (84)
 	int const kRainBodyBytesV2 = kRainBodyBytes + 4;        // version 2: 76 (88), version 1's and then its intensity
+	int const kRainBodyBytesV3 = kRainBodyBytesV2 + 8;      // version 3: 84 (96), version 2's and then its wind: direction, lean (wind per room)
+	int const kRainMostLean = 30;                           // a wind's lean, degrees from straight down, at most (the owner, 2026-11-30: "30º max")
 	int const kRainLeastIntensity = 1;                      // version 2's intensity, drops per 100 square metres in hundredths: 0.01 at least
 	int const kRainMostIntensity = 100000;                  // and 1000 at most (ten a square metre; the owner, 2026-11-30: "I meant 1000"); more is
 	                                                        // held at this, with its log line
@@ -113,6 +115,9 @@ namespace AvPxRules
 		int intensity = 0;           // version 2: drops per 100 square metres in hundredths, 1 to 10000 (the owner, 2026-11-30: "Per raining room"). 0 for
 		                             // version 1, which keeps Colony's density exactly (kRainAreaPerDrop), so every level made before it rains as it did
 		std::string held;            // "", or the log's words when a version 2 intensity past 10000 was held at 10000 (the record is kept)
+		int windDirection = 90;      // version 3 (wind per room): the compass way it blows TOWARD, degrees 0 to 359 from +z toward +x (90: +x, stock's)
+		int windLean = -1;           // version 3: degrees from straight down, 0 to kRainMostLean; -1: stock's drift (versions 1 and 2)
+		std::string windHeld;        // "", or the log's words when a version 3 wind couldn't be real and the rain falls straight down (kept)
 	};
 
 	std::string RainRecordWhy(int version, char const *body, int bytes, int modulesSoFar, int mostModules, int mostIndex, std::vector<int> const &earlier,

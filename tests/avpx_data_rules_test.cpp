@@ -119,6 +119,17 @@ static std::vector<char> RainBodyV2(int index, std::vector<char> const &name, in
 	return b;
 }
 
+// AVPXRAIN version 3's body (wind per room): version 2's, at version 3, then its wind: the way it blows toward (degrees) and its lean (degrees)
+static std::vector<char> RainBodyV3(int index, std::vector<char> const &name, int intensity, int direction, int lean)
+{
+	std::vector<char> b = RainBody(3, index, name);
+
+	AddInt(&b, intensity);
+	AddInt(&b, direction);
+	AddInt(&b, lean);
+	return b;
+}
+
 static AvPxRules::Box Box(long long x0, long long y0, long long z0, long long x1, long long y1, long long z1)
 {
 	AvPxRules::Box b = { { x0, y0, z0 }, { x1, y1, z1 } };
@@ -499,8 +510,8 @@ int main()
 
 		Says(RainWhy(goodRain, 0, {}, &r), "", "a good rain record keeps every rule");
 		Check(r.index == 7 && r.name == "room" && r.intensity == 0 && r.held.empty(), "its index and name; version 1 has intensity 0 (Colony's density) and nothing held");
-		Says(RainWhy(RainBody(3, 7, Field("room", 64))), "version 3 is newer than this AvPx reads (2)", "version 3");
-		Says(RainWhy(RainBody(0, 7, Field("room", 64))), "version 0 is newer than this AvPx reads (2)", "version 0 (the words every reader has always said)");
+		Says(RainWhy(RainBody(4, 7, Field("room", 64))), "version 4 is newer than this AvPx reads (3)", "version 4 (version 3, wind per room, is read)");
+		Says(RainWhy(RainBody(0, 7, Field("room", 64))), "version 0 is newer than this AvPx reads (3)", "version 0 (the words every reader has always said)");
 
 		std::vector<char> shortBody(goodRain.begin(), goodRain.end() - 1);
 
@@ -518,7 +529,32 @@ int main()
 		AddInt(&v1Long, 244);
 		Says(RainWhy(v1Long), "it is 76 bytes, and version 1 is exactly 72", "version 1 at version 2's 76 bytes");
 
+		// VERSION 3 (the owner, 2026-11-30: wind per room, "30º max"): version 2's 76 bytes, then direction and lean
+		AvPxRules::RainRecord v3;
+
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 100000, 135, 30), 0, {}, &v3), "", "VERSION 3: 84 bytes, toward 135 leaning 30, kept");
+		Check(v3.intensity == 100000 && v3.windDirection == 135 && v3.windLean == 30 && v3.windHeld.empty(), "and read as 1000 per 100 m2, toward 135, leaning 30");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 244, 0, 0), 0, {}, &v3), "", "toward 0 leaning 0, kept");
+		Check(v3.windDirection == 0 && v3.windLean == 0, "and read as straight down");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 244, 360, 30), 0, {}, &v3), "", "toward 360: kept");
+		Check(v3.windLean == 0 && v3.windDirection == 0 && v3.windHeld == "module #7 \"room\"'s wind (toward 360 degrees, leaning 30) isn't a direction of 0 to 359 and a lean of 0 to 30: its rain falls straight down",
+		      "and falls straight down, the log saying why (Tao 3)");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 244, 90, 31), 0, {}, &v3), "", "leaning 31: kept");
+		Check(v3.windLean == 0 && !v3.windHeld.empty(), "and falls straight down (past the 30 most)");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 244, 90, -1), 0, {}, &v3), "", "leaning -1: kept");
+		Check(v3.windLean == 0 && !v3.windHeld.empty(), "and falls straight down");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 0, 90, 10)), "module #7 \"room\"'s intensity 0 is below 1 (hundredths of a drop per 100 square metres)",
+		     "version 3 keeps version 2's intensity rule: 0 is no rain, left out");
+
+		std::vector<char> shortV3 = RainBodyV3(7, Field("room", 64), 244, 90, 10);
+
+		shortV3.resize(76);
+		Says(RainWhy(shortV3), "it is 76 bytes, and version 3 is exactly 84", "version 3 at version 2's 76 bytes");
+
 		AvPxRules::RainRecord v2;
+
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 244), 0, {}, &v2), "", "version 2 again");
+		Check(v2.windLean == -1, "and read with stock's drift (no wind of its own)");
 
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), 1), 0, {}, &v2), "", "intensity 1, the least, kept");
 		Check(v2.intensity == 1 && v2.held.empty(), "and read as 1, nothing held");
