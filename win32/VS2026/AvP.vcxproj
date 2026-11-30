@@ -274,6 +274,7 @@
     <ClCompile Include="..\..\3dc\avp\alien_ways_map.cpp" />
     <ClCompile Include="..\..\3dc\avp\npc_grid.cpp" />
     <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs.cpp" />
+    <ClCompile Include="..\..\3dc\avp\avpx_data_rules.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_agun.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_ais.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_alien.cpp" />

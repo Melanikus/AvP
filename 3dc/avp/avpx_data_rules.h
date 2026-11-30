@@ -1,0 +1,140 @@
+// avpx_data_rules.h: THE RULES AvPx's AVPXDATA READERS KEEP, with no game around them, so a unit test can reach every one (Bishop's Tao 3 card, 2026-11-29: "a
+// DETERMINISTIC unit test of AvPx's AVPXDATA readers on hostile records"). Moved, word for word and in their own order, out of projload.cpp's TakeWater, TakeRain,
+// TakeFall and AvPxData_ReadLevel (Frost's readers, Drake's water trim fb8a9532; Frost's OK on the move, 2026-11-29) by Melanikus (Dietrich). What stays in
+// projload.cpp is only what needs the game: the level's chunks and objects, its module array (turned into Box lists here), its pictures, and the log.
+//
+// EVERY FUNCTION HERE gives back the words the log has always said for the first rule a record breaks ("" when it keeps every rule), so projload.cpp's LeftOut
+// writes exactly the lines it wrote before (the move's proof: every "AvPx data, ..." line the same, byte for byte, on four levels before and after).
+// A reader's checks come in PHASES where the game must look between them (a record's picture is looked up after its own numbers and before its place), so the
+// first rule broken is still the one the log names.
+//
+// HOSTILE BYTES (Tao 3): a record is read only through IntAt (copied out: any byte, any alignment) and only after its size is known to be exact; every place
+// is held within +-kFarthest before any sum is made with it; every sum that could pass 32 bits is done in 64.
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace AvPxRules
+{
+	int const kFarthest = 1 << 24;                          // every coordinate within +-2^24 before any sum, so no width, area or count can overflow
+	int const kNameBytes = 128;                             // AVPXWATR's and AVPXFALL's texture field: a name, a NUL, then zeros
+	int const kWaterBodyBytes = 4 * 8 + kNameBytes;         // 160 (172 with the heading)
+	int const kFallBodyBytes = 13 * 4 + kNameBytes;         // 180 (192)
+	int const kRainNameBytes = 64;
+	int const kRainBodyBytes = 4 + 4 + kRainNameBytes;      // 72 (84)
+	long long const kRainAreaPerDrop = 41000000;            // Colony's density: 999 drops over its 40,872 square metres (Drake's s1), square units
+
+	// A 4-byte number at a byte offset, copied out, so a record that starts at any byte is read safely
+	int IntAt(char const *bytes, int at);
+
+	// A chunk's 8-letter name as the log can show it: a byte that isn't plain ASCII is written as \xNN
+	std::string Shown(char const *name);
+
+	// A name from the file as the log can show it: a byte that isn't plain ASCII is written as ?
+	std::string Plain(char const *name, int bytes);
+
+	// A module's box in the world: m_world plus m_minx .. m_maxz, in 64 bits
+	struct Box
+	{
+		long long low[3];
+		long long high[3];
+	};
+
+	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, to be read; 0 when it is
+	// left out here, and then `what` and `why` are the log's words. A size that can't be real (chunk.hpp's ChildChunkFits, the loader's own test) ends the walk:
+	// nothing after it can be found
+	struct Found
+	{
+		int record = 0;              // from 1
+		char kind = 0;
+		int version = 0;
+		char const *body = nullptr;  // after the 12-byte heading
+		int bytes = 0;               // the body's size
+		std::string what;            // the record as the log names it, when left out here
+		std::string why;
+	};
+
+	std::vector<Found> Walk(char const *start, int total);
+
+	// AVPXWATR (TakeWater). Phase 1, the record alone: version, size, the cap, its numbers, its name. *out is the record when it passes
+	struct WaterRecord
+	{
+		int xMin = 0, zMin = 0, xMax = 0, zMax = 0, y = 0, repeat = 0, stock = 0;
+		std::string name;            // with stock 0: 1 to 127 plain letters; else empty
+	};
+
+	std::string WaterRecordWhy(int version, char const *body, int bytes, int surfacesSoFar, int mostSurfaces, WaterRecord *out);
+
+	// Phase 2, after its picture: anyModules is the module array holding any entry at all; boxes are its real modules' (mtype_module, not infinite), in the array's
+	// order. Its y inside the level's box, its rectangle cut to it, and the modules it lies in (indices into boxes)
+	// cut is true once the surface is cut to the level's box: then *out holds the cut even when no module holds it (TakeWater logs the trim BEFORE that check,
+	// so the log names both, in that order)
+	struct WaterPlace
+	{
+		bool cut = false;
+		int xMin = 0, zMin = 0, xMax = 0, zMax = 0;   // cut to the level's box
+		bool trimmed = false;                         // the cut changed it
+		long long least[3] = { 0, 0, 0 }, most[3] = { 0, 0, 0 };   // the level's box
+		std::vector<int> modules;
+	};
+
+	std::string WaterPlaceWhy(WaterRecord const &r, bool anyModules, std::vector<Box> const &boxes, WaterPlace *out);
+
+	// AVPXFALL (TakeFall). Phase 1, the record alone
+	struct FallRecord
+	{
+		int along = 0, from = 0, to = 0, at = 0, top = 0, bottom = 0, pours = 0, scroll = 0, alpha = 0, spray = 0, repeat = 0, stock = 0;
+		std::string name;
+	};
+
+	std::string FallRecordWhy(int version, char const *body, int bytes, int fallsSoFar, int mostFalls, FallRecord *out);
+
+	// Phase 2, after its picture: boxes are the real modules' (none: "the level has no modules"). The sheet cut to the level's box and the modules it passes through
+	struct FallPlace
+	{
+		int from = 0, to = 0, top = 0, bottom = 0;   // cut
+		std::vector<int> modules;
+	};
+
+	std::string FallPlaceWhy(FallRecord const &r, std::vector<Box> const &boxes, FallPlace *out);
+
+	// AVPXRAIN (TakeRain). Phase 1, the record alone: version, size, the cap, the object index (0 to mostIndex), the name, an index no earlier record named
+	struct RainRecord
+	{
+		int index = 0;
+		std::string name;            // 1 to 63 plain letters
+	};
+
+	std::string RainRecordWhy(int version, char const *body, int bytes, int modulesSoFar, int mostModules, int mostIndex, std::vector<int> const &earlier,
+	                          RainRecord *out);
+
+	// Phase 2, the object with that index as the level's list has it: found, isModule (its module flag set, its placed flag clear, and a number of its own from
+	// copy_rif_data), its name field (objectBytes long, ended by a NUL or its end)
+	std::string RainObjectWhy(RainRecord const &r, bool found, bool isModule, char const *objectName, int objectBytes);
+
+	// Phase 3, the game's module for it: hasModule false when there is none of type mtype_module, not infinite; its box within +-kFarthest and not empty
+	std::string RainBoxWhy(RainRecord const &r, bool hasModule, Box const &box);
+
+	// "module #<index> \"<name>\"": how the log names a rain record once its name is read
+	std::string RainNamed(RainRecord const &r);
+
+	// THE SHARES, once every record is read (AvPxData_ReadLevel). Rain: each raining module's drops for its x, z area (Colony's density, at least one), every
+	// share shrunk alike when the level would need more than mostDrops, a module past the pool's end getting none
+	std::vector<int> RainDrops(std::vector<long long> const &areas, int mostDrops);
+
+	// A waterfall's foot: the first water surface (its rectangle and y) whose height lies between the lip (below it) and the foot (at it or above), under the
+	// lip; -1 for none
+	struct Surface
+	{
+		int xMin, zMin, xMax, zMax, y;
+	};
+
+	int FallFootWater(int along, int from, int to, int at, int topY, int bottomY, std::vector<Surface> const &surfaces);
+
+	// A waterfall's spray drops: about one to 15 cm of lip, 8 to 300, at most its share of the pool (mostDrops over the falls that spray); 0 without spray
+	int FallSprayDrops(int from, int to, bool spray, int sprayers, int mostDrops);
+
+	// A water surface's tiles on the card: from startSquare, the squares doubled until its tiles (tileSquares squares a side) number at most mostTiles
+	void WaterTiles(long long width, long long depth, int startSquare, int tileSquares, int mostTiles, int *square, int *tilesX, int *tilesZ);
+}
