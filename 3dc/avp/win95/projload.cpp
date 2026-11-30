@@ -4105,8 +4105,9 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	}
 
 	// The drops, shared out: each raining module gets its own intensity (version 1: Colony's density) for its x, z area, at least one drop, and
-	// when the level would need more than AvPx's kAvPxRainMostDrops, every module's share shrinks alike; a module past the end of the pool gets
-	// none, and says so. The pool is then made for exactly the drops shared out
+	// when the level would need more than AvPx's kAvPxRainMostDrops, one drop is kept for every module first and the rest shrinks alike by want
+	// (RainDrops), so none goes without (kAvPxRainMostModules is far below the pool); a module with none would still say so. The pool is then made
+	// for exactly the drops shared out
 	std::vector<long long> areas;
 	std::vector<int> intensities;
 

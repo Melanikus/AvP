@@ -174,8 +174,8 @@ int main()
 		}
 
 		std::vector<int> const shares = SharesPerOpenSky({ a, b }, { nullptr, &bHalf }, { 100000, 100000 }, 131072);
-		Check(shares.size() == 2 && shares[0] == 87381 && shares[1] == 43690,
-		      "OVER THE CAP: 100,000 and 50,000 wanted, the 131,072 shared alike: 87,381 and 43,690, so both rain 873.8 per 100 m2 under their skies");
+		Check(shares.size() == 2 && shares[0] == 87381 && shares[1] == 43691,
+		      "OVER THE CAP: 100,000 and 50,000 wanted; one kept for each, the 131,070 left shared alike: 87,381 and 43,691, the pool full, both 873.8 per 100 m2");
 
 		AvPxRoofMap half = Roofs(10000), dry = Roofs(10000);
 

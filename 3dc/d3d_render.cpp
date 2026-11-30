@@ -3804,9 +3804,10 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	QueryPerformanceFrequency(&perSecond);
 	// THE SHARES, ROOM BY ROOM (Bishop, 2026-11-30: "Log the per-room shares, check they're alike"): each module with drops, by its index (the reader's
 	// own line names it), its area open to the sky, its share and what was made of it, and its share per 100 m2 of that sky. Over the cap every room's is
-	// alike, but for RainDrops cutting each one to a whole drop (a small room's can be a little under). A room with no cell open to the sky has none, as it
-	// should; a room WITH open sky that got none is STARVED (RainDrops ran out of pool before it, its "at least one" having used it up), which must never
-	// be: each starved room gets its own line, and the last line counts both (Vasquez's review of 997a963f)
+	// alike, but for RainDrops cutting each one to a whole drop and keeping one for every room first (a small room's can be a little under, or over by that
+	// one). A room with no cell open to the sky has none, as it should; a room WITH open sky that got none is STARVED (the pool ran out before it), which
+	// must never be, as RainDrops keeps one for every room while they are fewer than the pool's drops: each starved room gets its own line, and the last
+	// line counts both (Vasquez's review of 997a963f)
 	int dryModules = 0, starvedModules = 0;
 
 	for (int r = 0; r < count; r++)
