@@ -3690,9 +3690,9 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	}
 
 	// THE OVERLAP RULE (Bishop, 2026-11-30): with every module ticked and the line from the sky, two modules whose boxes share an x, z would
-	// both land drops on the same roof: double rain. A landing point (a cell's middle, at its stop) inside an EARLIER module's box (its y from 2 above
-	// its top to its floor, as the roof map's own tolerance) belongs to that module, so each module rains from a copy of its map keeping only its own
-	// open cells, and shares the pool by those. The log line counts what was left to an earlier module
+	// both land drops on the same roof: double rain. A landing point (a cell's middle, at its stop) belongs to the FIRST room, in the level's order,
+	// whose box holds it (AvPxRainWorld::LandingOwnedByAnother), so each module rains from a copy of its map keeping only its own open cells, and
+	// shares the pool by those. The log line counts what was left to another room
 	std::vector<AvPxRoofMap> ownedMaps((size_t)count);   // never resized below, so the pointers into it hold
 	long long doubleCells = 0, doubleArea = 0;
 	LARGE_INTEGER ownStarted, ownEnded, ownPerSecond;
@@ -3739,7 +3739,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	QueryPerformanceCounter(&ownEnded);
 	QueryPerformanceFrequency(&ownPerSecond);
 	LogString("AvPx rain: the overlap rule: " + std::to_string(doubleCells) + " open cells (" + std::to_string(doubleArea / 1000000)
-	          + " m2) of later modules land inside an earlier module's box and are left to it (double rain avoided), in "
+	          + " m2) land in another room's box first and are left to it (double rain avoided), in "
 	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
 
 	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
