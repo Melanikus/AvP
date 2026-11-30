@@ -40,6 +40,7 @@
 #include <string.h>
 
 #include "RenderList.h"
+#include "avpx_list_room.h"
 #include "console.h"
 #include "logString.h"
 #include "texture_relief.h"
@@ -1550,6 +1551,8 @@ struct SourceFindings
 	int avpxWritersRead = 0;                         // AvPx's own main list writers read (their names start "AvPx")
 	std::vector<std::string> avpxCallsUnasked;       // AvPx's own functions that hand a shape to one of the game's main list writers unasked
 	int avpxCallsRead = 0;                           // such hand-overs read
+	std::vector<std::string> avpxLeavesNoRoom;       // AvPx's own main list checks that don't ask for the rest of the frame's room too (keep)
+	int avpxChecksRead = 0;                          // AvPx's own main list checks read
 	std::vector<std::string> writesBeforeAsking;     // corners written ahead of asking for room
 	std::vector<std::string> wrongCornerCount;       // a different number of corners from what was asked for
 	std::vector<std::string> flushOutsideTheHelper;  // places that flush the lists by hand, with no check that the frame is open
@@ -1812,6 +1815,32 @@ static SourceFindings ReadTheWriters(std::string const &source)
 		}
 	}
 
+	// AN AvPx MAIN LIST CHECK LEAVES THE REST OF THE FRAME ITS ROOM (Drake's Q1 on 91561fe3; the Colony storm, 2026-11-30: AvPx's rain filled the
+	// list to its last corner and the game's own writers after it, the see-through polygons and the weapon, flushed early 6 times in 300 frames).
+	// Each mainList->Check( in a function named "AvPx" asks for its own corners plus keep (AvPxMainList_RoomToLeave), on the same line
+	for (SourceFunction const &function : functions)
+	{
+		if (function.name.compare(0, 4, "AvPx") != 0)
+		{
+			continue;
+		}
+
+		std::string const ask = "mainList->Check(";
+
+		for (std::string::size_type at = function.body.find(ask); at != std::string::npos; at = function.body.find(ask, at + ask.size()))
+		{
+			std::string::size_type const lineEnd = function.body.find('\n', at);
+			std::string const asked = function.body.substr(at, lineEnd == std::string::npos ? std::string::npos : lineEnd - at);
+
+			found.avpxChecksRead++;
+
+			if (asked.find("keep") == std::string::npos)
+			{
+				found.avpxLeavesNoRoom.push_back(function.name);
+			}
+		}
+	}
+
 	return found;
 }
 
@@ -1871,6 +1900,9 @@ static void CheckTheRealWriters()
 	Check(found.avpxFlushing.empty(), "and AvPx's own never flush the lists mid-frame: they ask, and leave a shape out (2026-11-29): " + Names(found.avpxFlushing));
 	Check(found.avpxCallsRead >= 1, "AvPx's own hand " + std::to_string(found.avpxCallsRead) + " shape(s) to the game's main list writers (the rain's drops)");
 	Check(found.avpxCallsUnasked.empty(), "and ask for room before each, so the game's writer never flushes for them: " + Names(found.avpxCallsUnasked));
+	Check(found.avpxChecksRead >= 2, "AvPx's own ask the main list for room " + std::to_string(found.avpxChecksRead) + " time(s) (the rain, the waterfall's sheet)");
+	Check(found.avpxLeavesNoRoom.empty(), "and each asks for the rest of the frame's room too (keep), so the game's writers after them never find the list full: "
+	      + Names(found.avpxLeavesNoRoom));
 	Check(found.writesBeforeAsking.empty(), "no corner is written before a list has said yes: " + Names(found.writesBeforeAsking));
 	Check(found.wrongCornerCount.empty(), "each screen writer writes the 4 corners it asked for: " + Names(found.wrongCornerCount));
 	Check(found.twoPartsUnchecked.empty(), "an overlay in two parts asks for room for both first: " + Names(found.twoPartsUnchecked));
@@ -1902,9 +1934,12 @@ static void CheckTheRealWriters()
 		{ "a writer whose loop of four writes each corner twice", "orthoVertex[orthoVBOffset].v = vs[corner];\n\t\torthoVBOffset++;", "orthoVertex[orthoVBOffset].v = vs[corner];\n\t\torthoVBOffset++;\n\t\torthoVBOffset++;", &SourceFindings::wrongCornerCount, "DrawQuadSharp" },
 		{ "a writer that writes before it asks", "\tif (!particleList->AddItem(4,", "\tparticleVertex[pVb].x = 0.0f;\n\tif (!particleList->AddItem(4,", &SourceFindings::writesBeforeAsking, "D3D_Particle_Output" },
 		{ "a corona that returns", "continue; // no room for this one", "return; // no room for this one", &SourceFindings::wrongWayOut, "DrawCoronas" },
-		{ "an AvPx writer that flushes the lists when they're full", "\tif (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))\n\t{\n\t\treturn;\n\t}", "\tif (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))\n\t{\n\t\tFlushLists();\n\t}", &SourceFindings::avpxFlushing, "AvPxFall_DrawSheet" },
-		{ "an AvPx writer that doesn't ask first", "\tif (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))\n\t{\n\t\treturn;\n\t}", "", &SourceFindings::mainWithoutRoom, "AvPxFall_DrawSheet" },
-		{ "AvPx's rain that doesn't ask before it hands a drop to the game's rain writer", "\t\t\tif (!mainList->Check(3))\n\t\t\t{\n\t\t\t\tmeasuredLeftOut++;\n\t\t\t\tcontinue;\n\t\t\t}\n", "", &SourceFindings::avpxCallsUnasked, "AvPxRain_Draw" },
+		{ "an AvPx writer that flushes the lists when they're full", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\tFlushLists();\n\t}", &SourceFindings::avpxFlushing, "AvPxFall_DrawSheet" },
+		{ "an AvPx writer that doesn't ask first", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}", "", &SourceFindings::mainWithoutRoom, "AvPxFall_DrawSheet" },
+		{ "AvPx's rain that doesn't ask before it hands a drop to the game's rain writer", "\t\t\tif (!mainList->Check(3 + keep))\n\t\t\t{\n\t\t\t\tmeasuredLeftOut++;\n\t\t\t\tcontinue;\n\t\t\t}\n", "", &SourceFindings::avpxCallsUnasked, "AvPxRain_Draw" },
+		{ "AvPx's rain that leaves the rest of the frame no room", "if (!mainList->Check(3 + keep))", "if (!mainList->Check(3))", &SourceFindings::avpxLeavesNoRoom, "AvPxRain_Draw" },
+		{ "an AvPx waterfall sheet that leaves the rest of the frame no room", "if (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))",
+		  "if (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))", &SourceFindings::avpxLeavesNoRoom, "AvPxFall_DrawSheet" },
 		{ "rain that doesn't make room", "if (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "", &SourceFindings::mainWithoutRoom, "D3D_DrawParticle_Rain" },
 		{ "a flush by hand", "\t\tif (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "\t\tif (!mainList->Check(3)) {\n\t\t\tUnlockExecuteBufferAndPrepareForUse();\n\t\t\tExecuteBuffer();\n\t\t\tLockExecuteBuffer();\n\t\t}", &SourceFindings::flushOutsideTheHelper, "D3D_DrawParticle_Rain" },
 		{ "an overlay that doesn't check for both parts", "// alien overlay\n\tint theta[2];\n\tint colour = 0xffffffff;\n\n\t// It's two rectangles that only look right together, so if both won't fit, neither is drawn\n\tif (!orthoList->Check(8, 12))", "// alien overlay\n\tint theta[2];\n\tint colour = 0xffffffff;\n\n\tif (false)", &SourceFindings::twoPartsUnchecked, "D3D_ScreenInversionOverlay" },
@@ -2076,8 +2111,27 @@ static void CheckTheScreenListsRoom()
 	t.Close();
 }
 
+// THE ROOM AvPx's RAIN AND WATERFALLS LEAVE FOR THE WEAPON AND THE HUD (avpx_list_room.h; Frost, 2026-11-30): the allowance learned from each frame,
+// at its edges. The Colony storm's marine measured 1,072 corners after the rain and its glass
+static void CheckAvPxRoomForTheHud()
+{
+	using AvPxListRoom::Next;
+
+	printf("The room AvPx leaves for the weapon and the HUD:\n");
+
+	Check(Next(0, false, 0, false) == 2048, "nothing yet: the least, 2048");
+	Check(Next(2048, true, 1072, false) == 2048, "the marine's 1,072 measured: a quarter more is 1,340, under the least, so 2048 stays");
+	Check(Next(2048, true, 2000, false) == 2500, "2,000 measured: a quarter more, 2,500");
+	Check(Next(2500, true, 100, false) == 2500, "a smaller one later: it never shrinks");
+	Check(Next(2048, false, 5000, false) == 2048, "a frame it couldn't measure, with no early flush: its number is not used");
+	Check(Next(2048, false, 0, true) == 4096 && Next(4096, false, 0, true) == 8192, "an early flush after the rain anyway: doubled, 4096, then 8192");
+	Check(Next(8192, false, 0, true) == 8192 && Next(8192, true, 9000, false) == 8192, "and never past 8192, 40% of the main list's 20,480, by a flush or a measure");
+	Check(Next(0xFFFFFFFFu, false, 0, true) == 8192 && Next(2048, true, 0xFFFFFFFFu, false) == 8192, "the largest numbers held at 8192, with no 32-bit sum to wrap");
+}
+
 int main()
 {
+	CheckAvPxRoomForTheHud();
 	CheckTheCountsAgree();
 	CheckTheTriangles();
 	CheckMissingBuffers();
