@@ -23,6 +23,9 @@
 //   a WAV's header is read in one place for both loaders (WavHeader_Read, wav_chunks.h) and checked against what the game plays and the
 //   file's own bytes before any memory is asked for its sound; a WAV that fails is refused with its name and reason in the log, where
 //   three asserts were, and one refused from a sound bank is stepped over, so the next sound is still found
+// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+//   the list of sources is a fixed array that never moves, emptied when the sound system ends, once every sound stream has let go of
+//   its source; before, each start made it 255 longer, and growing it moved what the pointers held into it pointed at
 
 #ifdef USE_OPENAL
 
@@ -83,7 +86,13 @@ struct AlOrientation
 	ALvector up;
 };
 
-std::vector<sndSource> sourceList;
+// THE SOURCES, in a list that never moves. Each playing sound, and each sound stream for as long as it lives, holds a pointer to its place
+// in it, so it's a fixed array of kMostSources, of which the first sourceCount are made. Before, it was a std::vector that every start of the
+// sound system made 255 longer, and a vector that grows moves what's in it, so a pointer held across a start would point at memory that had
+// been let go of. PlatEndSoundSys empties it, once every stream has let go of its source (AudioStream_LetGoOfSources).
+static const size_t kMostSources = 255;
+static sndSource sourceList[kMostSources];
+static size_t sourceCount = 0;
 
 static ALvector playerPosition;
 static ALvector playerLookAt;
@@ -760,13 +769,15 @@ int PlatStartSoundSys()
 
 	alGetError(); // clear error stack
 
-	// try create up to 255 sources
-	for (size_t i = 0; i < 255; i++)
+	// try create up to kMostSources sources, each made in its own place in the list, from the first free place (the first, after an end)
+	while (sourceCount < kMostSources)
 	{
-		sndSource newSource;
+		sndSource &newSource = sourceList[sourceCount];
+		newSource = sndSource();
 		alGenSources(1, &newSource._alSource);
 
 		if (alGetError() != AL_NO_ERROR) {
+			newSource = sndSource();
 			break;
 		}
 
@@ -779,18 +790,18 @@ int PlatStartSoundSys()
 		alSource3f(newSource._alSource, AL_VELOCITY, 0.0f, 0.0f, 0.0f);
 		alSourcei(newSource._alSource, AL_LOOPING, AL_FALSE);
 
-		sourceList.push_back(newSource);
+		sourceCount++;
 		alGetError(); // clear error stack
 	}
 
-	if (sourceList.size() == 0) { // should we allow less than 255? 32 sources?
+	if (sourceCount == 0) { // should we allow less than 255? 32 sources?
 		Con_PrintError("Source creation failed for OpenAL");
 		PlatEndSoundSys();
 		return 0;
 	}
-	else 
+	else
 	{
-		sprintf(buf, "Created %u sources for OpenAL", sourceList.size());
+		sprintf(buf, "Created %u sources for OpenAL", (unsigned)sourceCount);
 		Con_PrintMessage(buf);
 	}
 
@@ -837,13 +848,23 @@ void PlatEndSoundSys()
 	// lets check all sounds are stopped and released here (important to handle alt+f4 close)
 	SoundSys_RemoveAll();
 
+	// and every sound stream still alive lets go of its source, so nothing holds one once they're gone
+	AudioStream_LetGoOfSources();
+
 	// release sources
-	for (size_t i = 0; i < sourceList.size(); i++) {
+	for (size_t i = 0; i < sourceCount; i++) {
 		if (efxAvailable) {
 			alSource3i(sourceList[i]._alSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL);
 		}
 		alDeleteSources(1, &sourceList[i]._alSource);
 	}
+
+	// The list is empty again, every place as new, so the next start makes its sources in the same places, and none is left over to be
+	// handed out (before, each start made the list 255 longer: the owner's editor log, 255, 510, 765, 1,020 in one sitting)
+	for (size_t i = 0; i < kMostSources; i++) {
+		sourceList[i] = sndSource();
+	}
+	sourceCount = 0;
 
 	if (efxAvailable) {
 		alAuxiliaryEffectSloti(effectSlot, AL_EFFECTSLOT_EFFECT, AL_EFFECT_NULL);
@@ -898,7 +919,7 @@ int PlatChangeGlobalVolume(int volume)
 
 static sndSource* FindFreeSource()
 {
-	for (size_t i = 0; i < sourceList.size(); i++) 
+	for (size_t i = 0; i < sourceCount; i++)
 	{
 		if (sourceList[i]._isFree) 
 		{

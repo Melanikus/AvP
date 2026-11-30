@@ -23,15 +23,78 @@
 #include "openal_shared.h"
 #include "console.h"
 #include "logString.h"
+#include <algorithm>
 #include <chrono>
+#include <mutex>
 #include <new>
 #include <string>
+#include <vector>
 #include <string.h>
 #include <assert.h>
 #include <windows.h>
 
 // How long the stream's thread waits before it looks again: a sixtieth of a second
 static const DWORD kQuantum = 1000 / 60;
+
+// EVERY STREAM THAT HOLDS A SOURCE, so that when the sound system ends, each lets go of its source first (AudioStream_LetGoOfSources). A
+// stream goes on this list as Init gets its source, and off it first thing when it's let go of. Only with liveStreamsLock held.
+static std::mutex liveStreamsLock;
+static std::vector<AudioStream *> liveStreams;
+
+void AudioStream_LetGoOfSources()
+{
+	std::lock_guard<std::mutex> hold(liveStreamsLock);
+
+	for (AudioStream *stream : liveStreams)
+	{
+		stream->LetGoOfSource();
+	}
+
+	liveStreams.clear();
+}
+
+// The sound system is ending: the source is stopped, every piece on it is taken back, so it's free in the stream's own list again, and the
+// stream lets go of it. From then on the stream plays nothing: its pieces are taken and given straight back (WriteData), so whoever writes
+// them never waits for room that would never come.
+void AudioStream::LetGoOfSource()
+{
+	if (_sourceMutexMade)
+	{
+		pthread_mutex_lock(&_sourceMutex);
+	}
+
+	if (_source)
+	{
+		ALuint const source = _source->_alSource;
+		ALint queued = 0;
+
+		alSourceStop(source);
+		alGetSourcei(source, AL_BUFFERS_QUEUED, &queued);
+
+		for (ALint taken = 0; taken < queued && (uint32_t)taken < _bufferCount; taken++)
+		{
+			ALuint piece = 0;
+
+			alGetError();
+			alSourceUnqueueBuffers(source, 1, &piece);
+
+			if (alGetError() != AL_NO_ERROR)
+			{
+				break;
+			}
+
+			GiveBackBuffer(piece);
+		}
+
+		alGetError();
+		_source = NULL;
+	}
+
+	if (_sourceMutexMade)
+	{
+		pthread_mutex_unlock(&_sourceMutex);
+	}
+}
 
 AudioStream::AudioStream()
 {
@@ -94,6 +157,11 @@ bool AudioStream::Init(uint32_t nChannels, uint32_t rate, uint32_t bitsPerSample
 	if (!_source) {
 		Con_PrintError("No free sources available for streaming audio");
 		return false;
+	}
+
+	{
+		std::lock_guard<std::mutex> hold(liveStreamsLock);
+		liveStreams.push_back(this);
 	}
 
 	_bytesPerSample = bitsPerSample / 8;
@@ -206,8 +274,12 @@ uint32_t AudioStream::WriteData(uint8_t *audioData, uint32_t size, AudioStream_R
 
 		_bytesFed += size;
 
-		// queue it, and if the source ran dry while this piece was held up, OpenAL stopped it: play it again, or this piece is never heard
-		QueueAndPlayAgainIfRanDry(buffer, ranDry);
+		// queue it, and if the source ran dry while this piece was held up, OpenAL stopped it: play it again, or this piece is never heard.
+		// A stream that has let go of its source (the sound system ended) gives the piece straight back.
+		if (!QueueAndPlayAgainIfRanDry(buffer, ranDry))
+		{
+			GiveBackBuffer(buffer);
+		}
 	}
 
 	_currentBuffer++;
@@ -225,19 +297,26 @@ uint32_t AudioStream::WriteData(uint8_t *audioData, uint32_t size, AudioStream_R
 //   - then it's played again: only a stream that was played and not stopped since, and with _bufferMutex held, the lock Stop takes, so a
 //     late piece can never play a stream that was just stopped.
 // All with _sourceMutex held, so the stream's thread can't take a piece off the queue halfway through: not this new one, which a stopped
-// source counts as played too, before it's played.
-void AudioStream::QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *ranDry)
+// source counts as played too, before it's played. Says whether the piece was queued: not when the stream has no source (any more).
+bool AudioStream::QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *ranDry)
 {
-	if (!_sourceMutexMade || !_source)
+	if (!_sourceMutexMade)
 	{
-		return;
+		return false;
 	}
 
 	uint64_t const nowMs = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-	ALuint const source = _source->_alSource;
 	AudioStream_RanDry found = AudioStream_RanDry();
 
 	pthread_mutex_lock(&_sourceMutex);
+
+	if (!_source)
+	{
+		pthread_mutex_unlock(&_sourceMutex);
+		return false;
+	}
+
+	ALuint const source = _source->_alSource;
 
 	alSourceQueueBuffers(source, 1, &buffer);
 	AlCheckError();
@@ -311,6 +390,8 @@ void AudioStream::QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *r
 	{
 		LogString("sound: a sound stream: " + AudioStream_RanDryWords(found));
 	}
+
+	return true;
 }
 
 std::string AudioStream_RanDryWords(AudioStream_RanDry const &ranDry)
@@ -339,7 +420,7 @@ std::string AudioStream_RanDryWords(AudioStream_RanDry const &ranDry)
 // with _sourceMutex held (see QueueAndPlayAgainIfRanDry). Says whether it took one.
 bool AudioStream::TakeBackOnePlayedPiece()
 {
-	if (!_sourceMutexMade || !_source)
+	if (!_sourceMutexMade)
 	{
 		return false;
 	}
@@ -352,10 +433,15 @@ bool AudioStream::TakeBackOnePlayedPiece()
 	alGetError();
 
 	ALint nProcessed = 0;
-	alGetSourcei(_source->_alSource, AL_BUFFERS_PROCESSED, &nProcessed);
-	AlCheckError();
 
-	if (nProcessed > 0 && CountFreeBuffers() < _bufferCount)
+	// a stream that has let go of its source (the sound system ended) has nothing to take back
+	if (_source)
+	{
+		alGetSourcei(_source->_alSource, AL_BUFFERS_PROCESSED, &nProcessed);
+		AlCheckError();
+	}
+
+	if (_source && nProcessed > 0 && CountFreeBuffers() < _bufferCount)
 	{
 		ALuint buffer = 0;
 		alSourceUnqueueBuffers(_source->_alSource, 1, &buffer);
@@ -430,7 +516,7 @@ uint64_t AudioStream::GetBytesFed()
 // The pieces taken back from the queue, all played, and how far OpenAL has played into what's still on it
 uint64_t AudioStream::GetBytesHeard()
 {
-	if (!_sourceMutexMade || !_source)
+	if (!_sourceMutexMade)
 	{
 		return 0;
 	}
@@ -439,7 +525,11 @@ uint64_t AudioStream::GetBytesHeard()
 
 	ALint state = AL_INITIAL;
 	uint64_t intoTheQueue = 0;
-	alGetSourcei(_source->_alSource, AL_SOURCE_STATE, &state);
+
+	if (_source)
+	{
+		alGetSourcei(_source->_alSource, AL_SOURCE_STATE, &state);
+	}
 
 	if (state == AL_PLAYING || state == AL_PAUSED)
 	{
@@ -505,15 +595,26 @@ int32_t AudioStream::SetVolume(uint32_t volume)
 	// kept, so GetVolume says what it is. Before, it was never kept, and GetVolume always said 0
 	_volume = volume;
 
-	if (!_source)
+	// the source only with its lock held, as everything that uses it, so it can't be let go of halfway (AudioStream_LetGoOfSources)
+	if (_sourceMutexMade)
 	{
-		return AUDIOSTREAM_OK;
+		pthread_mutex_lock(&_sourceMutex);
 	}
 
-	alSourcef(_source->_alSource, AL_GAIN, OpenAL_StreamGain(volume));
-	alGetError();
+	bool const heard = (_source != NULL);
 
-	return 1;
+	if (heard)
+	{
+		alSourcef(_source->_alSource, AL_GAIN, OpenAL_StreamGain(volume));
+		alGetError();
+	}
+
+	if (_sourceMutexMade)
+	{
+		pthread_mutex_unlock(&_sourceMutex);
+	}
+
+	return heard ? 1 : AUDIOSTREAM_OK;
 }
 
 uint32_t AudioStream::GetVolume()
@@ -529,7 +630,13 @@ int32_t AudioStream::SetPan(uint32_t pan)
 
 int32_t AudioStream::Stop()
 {
-	// with the lock QueueAndPlayAgainIfRanDry takes to play it again, so a piece written at the same moment can't play the source again after it's stopped
+	// the source's lock first, then the one QueueAndPlayAgainIfRanDry takes to play it again, so a piece written at the same moment can't
+	// play the source again after it's stopped, and the source can't be let go of halfway
+	if (_sourceMutexMade)
+	{
+		pthread_mutex_lock(&_sourceMutex);
+	}
+
 	if (_mutexMade)
 	{
 		pthread_mutex_lock(&_bufferMutex);
@@ -538,7 +645,7 @@ int32_t AudioStream::Stop()
 	_started = false;
 	_isPlaying = false;
 
-	// a stream that couldn't start has nothing to stop
+	// a stream that couldn't start, or has let go of its source, has nothing to stop
 	if (_source)
 	{
 		alSourceStop(_source->_alSource);
@@ -550,37 +657,56 @@ int32_t AudioStream::Stop()
 		pthread_mutex_unlock(&_bufferMutex);
 	}
 
+	if (_sourceMutexMade)
+	{
+		pthread_mutex_unlock(&_sourceMutex);
+	}
+
 	return AUDIOSTREAM_OK;
 }
 
 int32_t AudioStream::Play()
 {
-	if (!_source)
+	if (_sourceMutexMade)
 	{
-		return AUDIOSTREAM_OK;
+		pthread_mutex_lock(&_sourceMutex);
 	}
 
-	if (_mutexMade)
+	if (_source)
 	{
-		pthread_mutex_lock(&_bufferMutex);
+		if (_mutexMade)
+		{
+			pthread_mutex_lock(&_bufferMutex);
+		}
+
+		_started = true;   // from now on a source that runs dry is played again (QueueAndPlayAgainIfRanDry)
+
+		if (_mutexMade)
+		{
+			pthread_mutex_unlock(&_bufferMutex);
+		}
+
+		alSourcePlay(_source->_alSource);
+		AlCheckError();
+		_isPaused = false;
 	}
 
-	_started = true;   // from now on a source that runs dry is played again (QueueAndPlayAgainIfRanDry)
-
-	if (_mutexMade)
+	if (_sourceMutexMade)
 	{
-		pthread_mutex_unlock(&_bufferMutex);
+		pthread_mutex_unlock(&_sourceMutex);
 	}
-
-	alSourcePlay(_source->_alSource);
-	AlCheckError();
-	_isPaused = false;
 
 	return AUDIOSTREAM_OK;
 }
 
 AudioStream::~AudioStream()
 {
+	// off the list of streams that hold a source first, so the sound system's end can't reach it while it's being let go of
+	{
+		std::lock_guard<std::mutex> hold(liveStreamsLock);
+		liveStreams.erase(std::remove(liveStreams.begin(), liveStreams.end(), this), liveStreams.end());
+	}
+
 	Stop();
 
 	// Init can stop at any step, so this only lets go of what it got as far as making

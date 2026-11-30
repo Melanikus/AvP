@@ -740,6 +740,72 @@ static void TestRanDryPlaysOnlyNewSound()
 	Check(LogLinesWith("sound: a sound stream's source was found stopped 25 times in all; it ran dry and was played again 25 of them") == 1, "and then its total");
 }
 
+// THE SOUND SYSTEM ENDS WHILE A STREAM LIVES (the owner's editor ends and starts it again at every reload of its view: its log, 2026-11-30, said
+// 255, 510, 765 and 1,020 sources in one sitting). openal_audio.cpp's PlatEndSoundSys has every stream let go of its source first
+// (AudioStream_LetGoOfSources), then deletes the sources and empties its list. A stream that let go stops, takes back every piece it had on the
+// source, never touches the source again, and doesn't hand it back as free when it's let go of itself: the place in the list is the sound
+// system's again by then, and may be another sound's. And whoever writes to it never waits for room: each piece is given straight back.
+static void TestSoundSystemEnds()
+{
+	puts("8. the sound system ends while a stream lives");
+
+	Reset();
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		playedByHand = true;
+	}
+
+	AudioStream *stream = new AudioStream;
+	std::vector<uint8_t> piece(kBytes, 0x40);
+
+	Check(stream->Init(1, 22050, 8, kBytes, kBuffers), "a film's stream starts");
+	stream->WriteData(piece.data(), kBytes);
+	stream->Play();
+	stream->WriteData(piece.data(), kBytes);
+	Check(SourceState() == AL_PLAYING && OnTheQueue() == 2 && stream->GetNumFreeBuffers() == 1, "and plays, with 2 pieces on its source and 1 free");
+
+	AudioStream_LetGoOfSources();
+
+	Check(SourceState() == AL_STOPPED && OnTheQueue() == 0, "the sound system ends: the stream's source is stopped, with nothing left on it");
+	Check(stream->GetNumFreeBuffers() == kBuffers, "and both pieces are taken back: all 3 free (" + std::to_string(stream->GetNumFreeBuffers()) + ")");
+
+	long queues = 0, plays = 0;
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		queues = queueCalls;
+		plays = playCalls;
+		lastGain = -1.0f;
+	}
+
+	for (int i = 0; i < 10; i++)
+	{
+		stream->WriteData(piece.data(), kBytes);
+	}
+
+	stream->SetVolume(64);
+	stream->Play();
+	stream->Stop();
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		Check(queueCalls == queues && playCalls == plays && lastGain < 0.0f, "from then on, nothing the stream is asked touches the source: no piece queued, no play, no volume");
+	}
+
+	Check(stream->GetNumFreeBuffers() == kBuffers, "and every piece written is given straight back, so a writer never waits for room");
+
+	theSource._isFree = false;   // the sound system's start has handed that place to another sound
+	delete stream;
+	Check(!theSource._isFree, "letting go of the stream doesn't hand back as free a source it let go of: by then it may be another sound's");
+
+	AudioStream_LetGoOfSources();
+	Check(true, "and the sound system can end again with the stream gone: it's off the list");
+}
+
 static void TestTheCode()
 {
 	puts("5. the code, read");
@@ -773,6 +839,21 @@ static void TestTheCode()
 	std::string::size_type const list = header.find("std::deque<ALuint> _freeBufferQueue;");
 	std::string::size_type const opensUp = header.find("public:", header.find("class AudioStream"));
 	Check(list != std::string::npos && opensUp != std::string::npos && list < opensUp, "the list itself is private, so nothing outside the stream can reach it");
+
+	// THE SOUND SYSTEM'S LIST OF SOURCES (openal_audio.cpp, which this test doesn't build: it needs the whole game). Each playing sound and
+	// each stream holds a pointer into it, so it must never move; and each end of the sound system must empty it, once every stream has let go
+	std::string const sound = ReadSourceFile("3dc/avp/win95/openal_audio.cpp");
+	Check(sound.find("static sndSource sourceList[kMostSources];") != std::string::npos && sound.find("std::vector<sndSource>") == std::string::npos,
+		"openal_audio.cpp's list of sources is a fixed array, which never moves, not a vector that moves when it grows");
+	Check(sound.find("sourceList.push_back") == std::string::npos && sound.find("while (sourceCount < kMostSources)") != std::string::npos,
+		"and each start makes its sources in their places, never more than it holds");
+
+	std::string const end = FunctionStartingWith(sound, "void PlatEndSoundSys()");
+	std::string::size_type const letGo = end.find("AudioStream_LetGoOfSources();");
+	std::string::size_type const deleted = end.find("alDeleteSources(");
+	std::string::size_type const emptied = end.find("sourceCount = 0;");
+	Check(letGo != std::string::npos && deleted != std::string::npos && letGo < deleted, "the sound system's end has every stream let go of its source before it deletes the sources");
+	Check(emptied != std::string::npos && deleted < emptied, "and then empties its list");
 }
 
 int main()
@@ -786,6 +867,7 @@ int main()
 	TestTheCode();
 	TestRanDry();
 	TestRanDryPlaysOnlyNewSound();
+	TestSoundSystemEnds();
 
 	if (checksFailed)
 	{

@@ -136,8 +136,13 @@ class AudioStream
 		// _started: Play was called, and Stop wasn't since; only such a stream is played again, never one never played or one stopped on
 		// purpose. It's read and changed only with _bufferMutex held, the lock Stop takes too, so a late piece can never play a stream that
 		// Stop has just stopped.
-		void QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *ranDry);
+		bool QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *ranDry);
 		bool _started;
+
+		// The sound system is ending: the stream lets go of its source, with every piece on it, and plays nothing from then on
+		// (AudioStream_LetGoOfSources, in openal_shared.h, calls it for every stream that holds one). _source is only read or changed with
+		// _sourceMutex held, once the stream has one
+		void LetGoOfSource();
 
 		// THE SOURCE'S QUEUE has one lock of its own, _sourceMutex: putting a piece on it and playing it again (the stream's user), and
 		// taking a played piece off it (the stream's thread: TakeBackOnePlayedPiece) are each done whole with it held, so neither sees
