@@ -39,6 +39,7 @@
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "savegame.h"
+#include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 by Melanikus (Drake))
 #include "los.h"
 #include "renderStates.h"
 #include <math.h>
@@ -5182,6 +5183,18 @@ void Load_Particles(SAVE_BLOCK_HEADER* header)
 		if(id < 0 || id >= MAX_NO_OF_PARTICLE_IDS) return;
 	}
 
+	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): each particle's place, the distance it
+	//keeps (Offset) and its speed are held to the level; a block with one past it is left out whole, as one with a bad id is, and counted
+	for(int i=0;i<block->NumActiveParticles;i++)
+	{
+		if(!Save_PlaceIsInTheLevel(&saved_particle[i].Position) || !Save_DistanceIsInTheLevel(&saved_particle[i].Offset)
+		   || !Save_SpeedIsReal(&saved_particle[i].Velocity))
+		{
+			Save_NoteRefused("a place");
+			return;
+		}
+	}
+
 	//right copy the stuff then
 	NumActiveParticles = block->NumActiveParticles;
 	NumberOfBloodParticles = block->NumberOfBloodParticles;
@@ -5251,6 +5264,20 @@ void Load_VolumetricExplosions(SAVE_BLOCK_HEADER* header)
 	for(int i=0;i<block->NumActiveExplosions;i++)
 	{
 		if(saved_explosion[i].LifeTime < 0 || saved_explosion[i].LifeTime >= ONE_FIXED) return;
+	}
+
+	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): each point of each explosion is a place
+	//with a speed, held to the level; a block with one past it is left out whole, and counted
+	for(int i=0;i<block->NumActiveExplosions;i++)
+	{
+		for(int v=0;v<SPHERE_VERTICES;v++)
+		{
+			if(!Save_PlaceIsInTheLevel(&saved_explosion[i].Position[v]) || !Save_SpeedIsReal(&saved_explosion[i].Velocity[v]))
+			{
+				Save_NoteRefused("a place");
+				return;
+			}
+		}
 	}
 
 	for(int i=0;i<block->NumActiveExplosions;i++)
@@ -5330,6 +5357,16 @@ void Load_PheromoneTrails(SAVE_BLOCK_HEADER* header)
 
 	for(int i=0;i<block->NumActiveTrails;i++)
 	{
+		//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a trail's two ends are places and
+		//its two widths distances, held to the level; one past it is left out, and counted
+		if(!Save_PlaceIsInTheLevel(&saved_trail->Vertex[0]) || !Save_PlaceIsInTheLevel(&saved_trail->Vertex[1])
+		   || !Save_DistanceIsInTheLevel(&saved_trail->Perp[0]) || !Save_DistanceIsInTheLevel(&saved_trail->Perp[1]))
+		{
+			Save_NoteRefused("a place");
+			saved_trail++;
+			continue;
+		}
+
 		PHEROMONE_TRAIL* trail = AllocatePheromoneTrail();
 		if(trail) 
 		{
