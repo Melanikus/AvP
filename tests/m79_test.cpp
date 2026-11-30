@@ -247,6 +247,48 @@ static void TestWiring()
 	Check(Has(gun, "Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsNeitherOff);"), "a saved grenade's dynamics block goes through the checks, so a pointer from a save is never used");
 }
 
+// THE M79'S CROSSHAIR STAYS IN THE MIDDLE (the owner, 2026-11-30: "why does our M79 grenande launcher became a 'smargun M79 grenade launcher' it's
+// crosshair is slowly moving on top of nearby targets like a smargun"). Every frame the marine's HUD walks the smart sight toward the nearest target for
+// whatever gun is held (hud.cpp, SmartTarget), and AimGunSight then moves the crosshair toward it, as far as the gun's SmartTargetRadius lets it. A gun
+// whose radius is 0 keeps its crosshair in the middle of the screen. The M79 took over WEAPON_MYSTERYGUN, which was Rebellion's unused copy of the
+// smartgun, and kept its radius of 55000, so its crosshair drifted onto targets like the smartgun's. It is no smart gun (IsSmartTarget 0), so its
+// radius is 0, as the grenade launcher's is. (Added 2026-11-30 by Melanikus (Vasquez) for the AvP port.)
+static std::string NumberAfter(const std::string &text, std::string::size_type from, const char *label)
+{
+	const std::string::size_type at = text.find(label, from);
+	if (at == std::string::npos)
+	{
+		return "";
+	}
+	std::string::size_type n = text.find('\n', at);
+	if (n == std::string::npos)
+	{
+		return "";
+	}
+	while (n < text.size() && (text[n] == '\n' || text[n] == '\r' || text[n] == ' ' || text[n] == '\t'))
+	{
+		n++;
+	}
+	std::string number;
+	while (n < text.size() && ((text[n] >= '0' && text[n] <= '9') || text[n] == '-'))
+	{
+		number += text[n++];
+	}
+	return number;
+}
+
+static void TestTheSightStaysCentred()
+{
+	const std::string row = ReadSource("3dc/avp/equipment.cpp");
+	const std::string::size_type m79 = row.find("*   WEAPON_MYSTERYGUN   *");
+	const std::string::size_type launcher = row.find("*   WEAPON_GRENADELAUNCHER   *");
+
+	Check(m79 != std::string::npos && launcher != std::string::npos, "the M79's row and the grenade launcher's are found");
+	Check(m79 != std::string::npos && NumberAfter(row, m79, "/* IsSmartTarget :1; */") == "0", "the M79 is no smart gun");
+	Check(launcher != std::string::npos && NumberAfter(row, launcher, "/* SmartTargetRadius") == "0", "the grenade launcher's crosshair stays in the middle (its radius is 0)");
+	Check(m79 != std::string::npos && NumberAfter(row, m79, "/* SmartTargetRadius") == "0",
+		"so does the M79's: its radius is 0, not the smartgun's 55000, so its crosshair never drifts onto a target");
+}
 int main()
 {
 	TestChoosingAKind();
@@ -255,6 +297,7 @@ int main()
 	TestPickups();
 	TestSavedStates();
 	TestWiring();
+	TestTheSightStaysCentred();
 
 	printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;
