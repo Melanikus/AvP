@@ -91,6 +91,11 @@ int pthread_mutex_destroy(pthread_mutex_t *mutex)
 // A PLAYING source that has played every buffer queued on it RUNS DRY and is AL_STOPPED, and queuing more buffers onto it does NOT start it
 // again: only alSourcePlay does. In the tests that don't ask for it, every queued buffer counts as played at once (playedByHand false). With
 // playedByHand, a queued buffer is played only when the test plays it out (PlayOutEverything), as a real source plays it out in time.
+// AS OPENAL SOFT DOES (the OpenAL the game is built with): a STOPPED source counts every buffer on its queue as played, even one queued
+// after it stopped, and hands any of them back; and playing a stopped source again starts at the HEAD of its queue, so every buffer still
+// on it is played again (played goes back to 0).
+// threadLooksLater: the stream's own thread is told nothing has been played yet, as if it hadn't come round to look, so a test can give
+// the stream its next piece in the moment before the thread takes the played ones back.
 
 static std::mutex fakeLock;
 static std::deque<ALuint> queued;     // on the source, oldest first. All of them count as played, unless playedByHand.
@@ -98,6 +103,8 @@ static size_t played = 0;              // with playedByHand: how many of the que
 static bool playedByHand = false;
 static ALint sourceState = AL_INITIAL;
 static long playCalls = 0;
+static bool threadLooksLater = false;
+static std::thread::id testThread;     // the test's own thread, which plays the stream's user
 static ALuint nextBufferName = 1;
 static long queueCalls = 0;
 static long unqueueCalls = 0;
@@ -131,8 +138,25 @@ void alSourcePlay(ALuint)
 {
 	std::lock_guard<std::mutex> hold(fakeLock);
 
+	// a source that isn't playing starts at the head of its queue: everything still on it is to be played, again if it was before
+	if (sourceState != AL_PLAYING)
+	{
+		played = 0;
+	}
+
 	sourceState = AL_PLAYING;
 	playCalls++;
+}
+
+// How many buffers, from the oldest, OpenAL would hand back now (fakeLock held)
+static size_t PlayedOnTheQueue()
+{
+	if (!playedByHand || sourceState == AL_STOPPED)
+	{
+		return queued.size();
+	}
+
+	return played;
 }
 
 void alSourceStop(ALuint)
@@ -196,8 +220,8 @@ void alSourceUnqueueBuffers(ALuint, ALsizei n, ALuint *buffers)
 		return;
 	}
 
-	// with playedByHand only the played ones can be taken back, as OpenAL hands back only processed buffers
-	if (playedByHand && (ALsizei)played < n)
+	// only the played ones can be taken back, as OpenAL hands back only processed buffers
+	if ((ALsizei)PlayedOnTheQueue() < n)
 	{
 		lastError = AL_INVALID_VALUE;
 		return;
@@ -207,7 +231,7 @@ void alSourceUnqueueBuffers(ALuint, ALsizei n, ALuint *buffers)
 	{
 		buffers[i] = queued.front();
 		queued.pop_front();
-		played -= playedByHand ? 1 : 0;
+		played -= (played > 0) ? 1 : 0;
 		unqueueCalls++;
 	}
 }
@@ -218,11 +242,21 @@ void alGetSourcei(ALuint, ALenum parameter, ALint *value)
 
 	if (parameter == AL_BUFFERS_PROCESSED)
 	{
-		*value = (ALint)(playedByHand ? played : queued.size());
+		bool const notYet = threadLooksLater && std::this_thread::get_id() != testThread;
+
+		*value = notYet ? 0 : (ALint)PlayedOnTheQueue();
+	}
+	else if (parameter == AL_BUFFERS_QUEUED)
+	{
+		*value = (ALint)queued.size();
 	}
 	else if (parameter == AL_SOURCE_STATE)
 	{
 		*value = sourceState;
+	}
+	else if (parameter == AL_BYTE_OFFSET)
+	{
+		*value = 0;
 	}
 }
 
@@ -281,6 +315,7 @@ static void Reset()
 	playedByHand = false;
 	sourceState = AL_INITIAL;
 	playCalls = 0;
+	threadLooksLater = false;
 	nextBufferName = 1;
 	queueCalls = unqueueCalls = doubleQueued = unknownBuffer = 0;
 	unqueueFails = false;
@@ -302,6 +337,27 @@ static long PlayCalls()
 	std::lock_guard<std::mutex> hold(fakeLock);
 
 	return playCalls;
+}
+
+static size_t OnTheQueue()
+{
+	std::lock_guard<std::mutex> hold(fakeLock);
+
+	return queued.size();
+}
+
+static int LogLinesWith(char const *words)
+{
+	std::lock_guard<std::mutex> hold(fakeLock);
+
+	int count = 0;
+
+	for (std::string const &line : logLines)
+	{
+		count += (line.find(words) != std::string::npos) ? 1 : 0;
+	}
+
+	return count;
 }
 
 // Waits up to the time given for a stream to say it has this many free buffers
@@ -559,24 +615,129 @@ static void TestRanDry()
 	Check(SourceState() == AL_PLAYING, "the hitch over, the next piece comes: the stream plays its source again, so the film's sound goes on");
 	Check(PlayCalls() == playsBefore + 1, "played again once, " + std::to_string(PlayCalls() - playsBefore));
 
+	Check(LogLinesWith("sound: a sound stream: its sound ran dry and was played again: found stopped ") == 1
+		&& LogLinesWith("with 1 of the 3 pieces it holds on its queue, time 1") == 1, "and the log says so, at once: a stream with no user to say it says it itself");
+
 	stream->Stop();
 	stream->WriteData(piece.data(), kBytes);
 	Check(SourceState() == AL_STOPPED, "a stream stopped on purpose isn't played again by a late piece");
+	Check(LogLinesWith("its sound was found stopped, and stays stopped (it was stopped on purpose)") == 1, "and the log says that too");
 
 	delete stream;
 
-	bool said = false;
+	Check(LogLinesWith("sound: a sound stream's source was found stopped 2 times in all; it ran dry and was played again 1 of them") == 1,
+		"and once it's let go of, the log says how many times in all: found stopped 2 times, ran dry and played again 1");
+}
+
+// RAN DRY, AND PLAYED AGAIN: ONLY THE NEW SOUND. Playing a stopped source starts at the head of its queue, so a played piece still on it would
+// be heard again before the new one: a stutter of old sound. That's when the next piece comes before the stream's thread has taken the played
+// ones back: a hitch only a little longer than what the stream had queued. The played ones are taken back first. And what the stream says
+// about it (AudioStream_RanDry), for its user's log line: how long its pieces were held up, what was on the queue, and how many times.
+static void TestRanDryPlaysOnlyNewSound()
+{
+	puts("7. a stream that ran dry plays only new sound again, and says so");
+
+	Reset();
 
 	{
 		std::lock_guard<std::mutex> hold(fakeLock);
 
-		for (std::string const &line : logLines)
+		playedByHand = true;
+	}
+
+	AudioStream *stream = new AudioStream;
+	std::vector<uint8_t> piece(kBytes, 0x40);
+
+	Check(stream->Init(1, 22050, 8, kBytes, kBuffers), "a film's stream starts");
+
+	// as a film's sound thread does: its first piece, then Play
+	stream->WriteData(piece.data(), kBytes);
+	stream->Play();
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		threadLooksLater = true;
+	}
+
+	PlayOutEverything();
+	std::this_thread::sleep_for(std::chrono::milliseconds(150));
+
+	AudioStream_RanDry ranDry;
+	stream->WriteData(piece.data(), kBytes, &ranDry);
+
+	Check(SourceState() == AL_PLAYING && ranDry.found && ranDry.playedAgain, "it ran dry, and the next piece plays it again");
+	Check(OnTheQueue() == 1, "with only the new piece on its queue: the one already played was taken back first, so it isn't heard twice ("
+		+ std::to_string(OnTheQueue()) + " on it)");
+	Check(stream->GetNumFreeBuffers() == kBuffers - 1, "and that one is free again (" + std::to_string(stream->GetNumFreeBuffers()) + " free)");
+	Check(ranDry.queued == 2 && ranDry.holds == kBuffers && ranDry.times == 1, "it says what was on its queue: 2 of the 3 it holds, the first time");
+	Check(ranDry.msSinceLastFed >= 100 && ranDry.msSinceLastFed < 5000, "and how long its pieces were held up: about 150 ms (" + std::to_string(ranDry.msSinceLastFed) + ")");
+
+	std::string const words = AudioStream_RanDryWords(ranDry);
+	Check(words.find("its sound ran dry and was played again: found stopped ") == 0 && words.find(" ms after its last piece, with 2 of the 3 pieces it holds on its queue (1 already played, taken back first), time 1") != std::string::npos,
+		"and the log's words for it say all of that: " + words);
+	Check(LogLinesWith("sound: a sound stream") == 0, "a stream whose user takes what it says leaves the log to its user");
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		threadLooksLater = false;
+	}
+
+	// It runs dry again and again: each time is counted, and its words say which time; the 20th says it's the last line about it
+	uint32_t const kTimes = kAudioStream_RanDryLinesMost + 5;
+	bool eachPlayedAgain = true;
+	std::string twentieth;
+
+	for (uint32_t time = 2; time <= kTimes; time++)
+	{
+		PlayOutEverything();
+		WaitForFree(*stream, kBuffers, 5000);
+		stream->WriteData(piece.data(), kBytes, &ranDry);
+		eachPlayedAgain = eachPlayedAgain && ranDry.found && ranDry.playedAgain && ranDry.times == time;
+
+		if (time == kAudioStream_RanDryLinesMost)
 		{
-			said = said || line.find("ran dry 1 time") != std::string::npos;
+			twentieth = AudioStream_RanDryWords(ranDry);
 		}
 	}
 
-	Check(said, "and once it's let go of, the log says it ran dry 1 time and was played again");
+	Check(eachPlayedAgain && stream->GetTimesFoundStopped() == kTimes && stream->GetTimesPlayedAgain() == kTimes, "it ran dry 25 times, and was played again each time, counted");
+	Check(twentieth.find(", time 20; the last line about it, the count goes on") != std::string::npos, "the 20th time's words say it's the last line about it");
+	Check(stream->GetBytesFed() == (uint64_t)(kTimes + 1) * kBytes, "it says how much sound it was given: 26 pieces");
+	Check(stream->GetBytesPerSecond() == 22050, "and its bytes a second, to make that into time: 22,050 for 8-bit mono at 22,050 Hz");
+
+	delete stream;
+
+	Check(LogLinesWith("sound: a sound stream") == 0, "and it leaves its total to its user too");
+
+	// A stream with no user to say it: at most 20 lines about it, then its total when it's let go of
+	Reset();
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		playedByHand = true;
+	}
+
+	stream = new AudioStream;
+	stream->Init(1, 22050, 8, kBytes, kBuffers);
+	stream->WriteData(piece.data(), kBytes);
+	stream->Play();
+
+	for (uint32_t time = 1; time <= kTimes; time++)
+	{
+		PlayOutEverything();
+		WaitForFree(*stream, kBuffers, 5000);
+		stream->WriteData(piece.data(), kBytes);
+	}
+
+	Check(LogLinesWith("sound: a sound stream: its sound ran dry and was played again") == (int)kAudioStream_RanDryLinesMost,
+		"a stream that says it itself writes at most 20 lines about it (" + std::to_string(LogLinesWith("sound: a sound stream: its sound ran dry")) + ")");
+
+	delete stream;
+
+	Check(LogLinesWith("sound: a sound stream's source was found stopped 25 times in all; it ran dry and was played again 25 of them") == 1, "and then its total");
 }
 
 static void TestTheCode()
@@ -616,12 +777,15 @@ static void TestTheCode()
 
 int main()
 {
+	testThread = std::this_thread::get_id();
+
 	TestTwoThreads();
 	TestNotStarted();
 	TestVolume();
 	TestBufferNotHandedBack();
 	TestTheCode();
 	TestRanDry();
+	TestRanDryPlaysOnlyNewSound();
 
 	if (checksFailed)
 	{

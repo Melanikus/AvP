@@ -29,6 +29,7 @@
 #pragma comment(lib, "winmm.lib")
 
 #include <fstream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <string>
@@ -305,7 +306,7 @@ void Smacker_GetFrame(SmackerHandle &, uint8_t *frame)
 AudioStream::AudioStream() {}
 AudioStream::~AudioStream() {}
 bool AudioStream::Init(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) { return true; }
-uint32_t AudioStream::WriteData(uint8_t *, uint32_t) { return 0; }
+uint32_t AudioStream::WriteData(uint8_t *, uint32_t, AudioStream_RanDry *ranDry) { if (ranDry) { *ranDry = AudioStream_RanDry(); } return 0; }
 void AudioStream::WaitForFreeBuffer() {}
 uint32_t AudioStream::GetBufferSize() { return 4096; }
 uint32_t AudioStream::GetNumFreeBuffers() { return 0; }
@@ -313,6 +314,33 @@ int32_t AudioStream::SetVolume(uint32_t) { setVolumeCalls++; return 0; }
 int32_t AudioStream::SetPan(uint32_t) { setPanCalls++; return 0; }
 int32_t AudioStream::Play() { return 0; }
 int32_t AudioStream::Stop() { stopCalls++; return 0; }
+uint64_t AudioStream::GetBytesFed() { return 0; }
+uint64_t AudioStream::GetBytesHeard() { return 0; }
+uint32_t AudioStream::GetBytesPerSecond() { return 44100; }
+uint32_t AudioStream::GetTimesFoundStopped() { return 0; }
+uint32_t AudioStream::GetTimesPlayedAgain() { return 0; }
+std::string AudioStream_RanDryWords(AudioStream_RanDry const &) { return "its sound ran dry"; }
+
+// ---- The game's log: what the films say in it
+
+static std::vector<std::string> filmLogLines;
+
+void LogString(const std::string &line)
+{
+	filmLogLines.push_back(line);
+}
+
+static int FilmLogLinesWith(char const *words)
+{
+	int count = 0;
+
+	for (std::string const &line : filmLogLines)
+	{
+		count += (line.find(words) != std::string::npos) ? 1 : 0;
+	}
+
+	return count;
+}
 
 // ---- The picture's memory, with the known pattern after its end ---------------------------------------------------------------
 
@@ -676,6 +704,7 @@ static void CheckLettingGo()
 
 	{
 		int const before = decodersOpen;
+		filmLogLines.clear();
 		{
 			SmackerPlayback film;
 			Check(film.Open("FMVs/test.smk") == FMV_OK && decodersOpen == before + 1, "opening a film opens its decoder");
@@ -683,6 +712,12 @@ static void CheckLettingGo()
 		}
 		Check(decodersOpen == before, "and finishing with it closes the decoder");
 		Check(stopCalls >= 1, "and stops its sound first, because that's what a decoding thread could be waiting on");
+
+		// the film's start and end lines in the log (this test's film is 1 frame at 15 a second, its stream 44,100 bytes a second)
+		Check(FilmLogLinesWith("film: FMVs/test.smk starts: 1 frames at 15.00 a second, 0.06 s long; its sound 44100 bytes a second, 22050 Hz, in pieces of 4096 bytes, 3 at once") == 1,
+			"and the log says when it starts, and what it is");
+		Check(FilmLogLinesWith("film: FMVs/test.smk ends: ") == 1 && FilmLogLinesWith("; its sound decoded 0.00 s, fed 0.00 s, heard 0.00 s; found stopped 0 times, ran dry and played again 0") == 1,
+			"and when it ends, with its frames, its sound, and how many times it ran dry");
 	}
 
 	{
@@ -947,6 +982,19 @@ static void CheckBink()
 	Check(!RingKeepsMoving(1365 * 3, 1365, 4096), "the old size really does get stuck: with 1365 bytes a frame, it can never hold the 4096 the other thread is waiting for");
 	Check(RingKeepsMoving(FmvPlayback_RingSize(1365, 4096, 3), 1365, 4096), "and the new one keeps moving");
 
+	// THE FILM'S OWN CLOCK (the owner, 2026-11-30: his film's sound died at about 2:20 in AvPx, its picture on). Each frame of a 15-a-second
+	// film carries 66.67 ms of sound, and the sound plays at its own rate, so frame 2,100 has to come at 140 s. Waiting 66 ms a frame, as the
+	// frames did, brings it at 138.6 s at the earliest, and every wait that runs over adds to that: the sound decoded ahead is used up.
+	printf("The film's own clock:\n");
+
+	Check(FmvPlayback_FrameDueMs(0, 15.0f) == 0 && FmvPlayback_FrameDueMs(1, 15.0f) == 66, "a 15-a-second film's first frame at 0 ms, its next at 66 ms");
+	Check(FmvPlayback_FrameDueMs(2100, 15.0f) == 140000, "frame 2,100 at 140 s, the time of its sound, not 2,100 x 66 ms = 138.6 s");
+	Check(FmvPlayback_FrameDueMs(3509, 15.0f) == 233933, "his film's 3,509 frames last 233.93 s, as its sound does");
+	Check(FmvPlayback_FrameDueMs(3, 12.5f) == 240 && FmvPlayback_FrameDueMs(30, 29.97f) == 1001, "a rate that isn't whole is kept whole: 12.5 and 29.97 a second");
+	Check(FmvPlayback_FrameDueMs(5, 0.5f) == 5000 && FmvPlayback_FrameDueMs(5, std::numeric_limits<float>::quiet_NaN()) == 5000, "a rate below 1 a second, or no number, is played at 1 a second");
+	Check(FmvPlayback_FrameDueMs(0xFFFFFFFFu, 1.0f) == 4294967295000ull, "and the last frame there can be, at 1 a second, still fits");
+	Check(FmvPlayback_FrameDueMs(1000, std::numeric_limits<float>::infinity()) == 0, "a rate with no end plays as fast as it can, as before");
+
 	bool keepsMoving = true;
 	char const *const whichFilm[2] = { "Smacker", "Bink" };
 
@@ -1031,6 +1079,10 @@ static void CheckTheRealCode()
 	Check(binkPlayer.find("::Sleep(timetoSleep);") != std::string::npos, "Bink's sound thread sleeps between its turns, as Smacker's does");
 	Check(binkPlayer.find("new(std::nothrow) AudioStream()") != std::string::npos && binkPlayer.find("!_audioStream || !_audioStream->Init(") != std::string::npos, "and running out of memory for its sound stream is noticed");
 	Check(smackerPlayer.find("new(std::nothrow) AudioStream()") != std::string::npos && smackerPlayer.find("!_audioStream || !_audioStream->Init(") != std::string::npos, "and for Smacker's");
+	std::string const decodeLoop = FunctionStartingWith(smackerPlayer, "void *SmackerDecodeThread(");
+	Check(decodeLoop.find("FmvPlayback_FrameDueMs(fmv->_currentFrame + 1, fmv->_frameRate)") != std::string::npos && decodeLoop.find("1000 / (int32_t)") == std::string::npos, "Smacker's frames come by the film's own clock, not every 1000 / (whole frames a second) ms");
+	std::string const soundLoop = FunctionStartingWith(smackerPlayer, "void *SmackerAudioThread(");
+	Check(soundLoop.find("WriteData(fmv->_audioData, bufferSize, &ranDry)") != std::string::npos && soundLoop.find("AudioStream_RanDryWords(ranDry)") != std::string::npos, "and its sound thread says in the log where in the film its sound ran dry");
 	Check(music.find("if (pthread_create(&_playbackThread, NULL, VorbisUpdateThread, static_cast<void*>(this)) == 0) {\r\n\t\t\t_decodeThreadInited = true;") != std::string::npos, "and a music thread is only waited for if it really started");
 	Check(ReadSourceFile("dependencies/libbinkdec/src/LogError.cpp").find("LastError") == std::string::npos, "and Bink's errors aren't kept in a string every thread writes to");
 	Check(ReadSourceFile("dependencies/libsmackerdec/src/LogError.cpp").find("LastError") == std::string::npos, "and nor are Smacker's");
