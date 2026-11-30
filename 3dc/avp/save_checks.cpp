@@ -541,6 +541,11 @@ bool Save_LiftCarIsOnItsTrack(const VECTORCH *car, const VECTORCH *home, int top
 	return car->vx == home->vx && car->vz == home->vz && car->vy >= top && car->vy <= bottom;
 }
 
+bool Save_LiftStepIsOnItsTrack(const VECTORCH *step, bool moving)
+{
+	return step->vx == 0 && step->vz == 0 && (moving || step->vy == 0);
+}
+
 struct strategyblock *Save_TargetWithAPlace(struct strategyblock *found)
 {
 	if (found && !found->DynPtr)

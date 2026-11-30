@@ -846,7 +846,13 @@ void LoadStrategy_PlatformLift(SAVE_BLOCK_STRATEGY_HEADER* header)
 	//start copying stuff
 	
 	COPYELEMENT_LOAD(activationDelayTimer)
-	COPYELEMENT_LOAD(state)
+
+	// its state is one of the lift's four (THE LEVEL'S REACH, save_checks.h; added 2026-11-30 by Melanikus (Drake)); otherwise it keeps its own
+	if (Save_NumberIsInRange((int)block->state, PLBS_AtRest, PLBS_GoingDown))
+	{
+		platformliftdata->state = block->state;
+	}
+
 	COPYELEMENT_LOAD(Enabled)
 	COPYELEMENT_LOAD(OneUse)
 
@@ -865,6 +871,16 @@ void LoadStrategy_PlatformLift(SAVE_BLOCK_STRATEGY_HEADER* header)
 		sbPtr->DynPtr->Position = own.Position;
 		sbPtr->DynPtr->PrevPosition = own.PrevPosition;
 		memcpy(sbPtr->DynPtr->ObjectVertices, own.ObjectVertices, sizeof(own.ObjectVertices));
+	}
+
+	// And its step keeps to the track too: the lift is the one kind whose step the game doesn't make again each frame (UseDisplacement,
+	// dynblock.cpp), so a saved step is up or down only, and none unless the car is moving. Otherwise it keeps its own, counted
+	bool const moving = platformliftdata->state == PLBS_GoingUp || platformliftdata->state == PLBS_GoingDown;
+
+	if (!Save_LiftStepIsOnItsTrack(&sbPtr->DynPtr->Displacement, moving))
+	{
+		Save_NoteRefused("a lift's car off its track");
+		sbPtr->DynPtr->Displacement = own.Displacement;
 	}
 }
 
