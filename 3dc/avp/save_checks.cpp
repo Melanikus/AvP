@@ -276,8 +276,8 @@ bool Save_NumberIsInRange(int number, int lowest, int highest)
 // save_checks.h; added 2026-11-11 by Melanikus (Third) for the AvP port, #109 and SAVE-HOSTILE-1).
 //
 // Its places, turns and speeds are held to the level's reach (THE LEVEL'S REACH, save_checks.h; added 2026-11-30 by Melanikus (Drake) for the
-// AvP port). Its place and its last frame's place go together, with its box's corners, so a place that's refused keeps all three of the
-// object's own and they still agree.
+// AvP port). Its place and its last frame's place go together, with its box's corners, so a place or a corner that's refused keeps all
+// three of the object's own and they still agree.
 void Save_RestoreDynamics(DYNAMICSBLOCK *live, const DYNAMICSBLOCK *saved, int canHold)
 {
 	if (!live)
@@ -338,7 +338,8 @@ void Save_RestoreDynamics(DYNAMICSBLOCK *live, const DYNAMICSBLOCK *saved, int c
 	live->PrevOrientEuler.EulerY &= wrap360;
 	live->PrevOrientEuler.EulerZ &= wrap360;
 
-	// THE LEVEL'S REACH: its place, then the corners of its box, its step, its turns, and its speeds
+	// THE LEVEL'S REACH: its place, then the corners of its box, its step, its turns, and its speeds. Its place, its last frame's place
+	// and the corners of its box describe one object, so when any of them is refused all three keep the object's own (Vasquez's review)
 	bool cornersAreReal = true;
 
 	for (int i = 0; i < 8; i++)
@@ -346,16 +347,13 @@ void Save_RestoreDynamics(DYNAMICSBLOCK *live, const DYNAMICSBLOCK *saved, int c
 		cornersAreReal = cornersAreReal && Save_DistanceIsInTheLevel(&live->ObjectVertices[i]);
 	}
 
-	if (!Save_PlaceIsInTheLevel(&live->Position) || !Save_PlaceIsInTheLevel(&live->PrevPosition))
+	bool const placesAreReal = Save_PlaceIsInTheLevel(&live->Position) && Save_PlaceIsInTheLevel(&live->PrevPosition);
+
+	if (!placesAreReal || !cornersAreReal)
 	{
-		Save_NoteRefused("a place");
+		Save_NoteRefused(placesAreReal ? "a distance" : "a place");
 		live->Position = own.Position;
 		live->PrevPosition = own.PrevPosition;
-		memcpy(live->ObjectVertices, own.ObjectVertices, sizeof(live->ObjectVertices));
-	}
-	else if (!cornersAreReal)
-	{
-		Save_NoteRefused("a distance");
 		memcpy(live->ObjectVertices, own.ObjectVertices, sizeof(live->ObjectVertices));
 	}
 

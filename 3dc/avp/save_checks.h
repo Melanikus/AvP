@@ -68,8 +68,11 @@ void Save_RestoreDynamics(struct dynamicsblock *live, const struct dynamicsblock
 // - a TURN's parts (a turn matrix's nine, a quaternion's four, a direction's three) are within kSaveLargestTurnPart: twice ONE_FIXED,
 //   where a real turn's are within ONE_FIXED.
 // - a set of ANGLES that isn't put back into 0 to 4095 (a jolt, a weapon's own angles) is within a whole turn either way, 4096.
-// Every real save is far inside these. A value past them keeps what the object already has, or the part it belongs to is left out, and
-// it is counted as refused: "a place", "a distance", "a speed", "a turn".
+// Every real save is far inside these, but for one case: the game has no cap on a fall (ApplyGravity, dynamics.cpp, adds to the downward
+// speed every frame), so an object that has fallen out of the level and kept falling can be saved past the reach, and in time past the
+// speed too. Refusing it is right: such an object is lost to the level anyway, and its numbers are on their way past what the game's sums
+// can hold (Vasquez's review). A value past these keeps what the object already has, or the part it belongs to is left out, and it is
+// counted as refused: "a place", "a distance", "a speed", "a turn".
 int const kSaveFarthestPlace = 1 << 24;
 int const kSaveFarthestDistance = 1 << 25;
 int const kSaveFastestSpeed = 1 << 24;
