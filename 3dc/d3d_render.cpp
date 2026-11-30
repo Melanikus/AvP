@@ -3664,17 +3664,27 @@ void AvPxFall_ForgetSpray()
 }
 
 // One sheet: (cols + 1) x (rows + 1) corners, each square at most 2000 units, at most 16 x 16 corners. The picture is laid over the record's own
-// sheet and runs down it. Left out for this frame when the main list has no room: never drawn by drawing the lists out early
-static bool AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled)
+// sheet and runs down it. *drawn says whether it was: with no room in the main list it is left out for this frame
+static void AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled, bool *drawn)
 {
+	*drawn = false;
+
 	int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
 	int const cols = length / 2000 + 1 < 15 ? length / 2000 + 1 : 15;
 	int const rows = height / 2000 + 1 < 15 ? height / 2000 + 1 : 15;
 	uint32_t const corners = (uint32_t)((cols + 1) * (rows + 1));
 
-	if (!mainList->Check(corners, (uint32_t)(cols * rows * 6)) || !mainList->AddItem(corners, fall.texture, TRANSLUCENCY_NORMAL))
+	// AVPX'S OWN RULE FOR THE MAIN LIST (render_list_test holds it): ask for the room, and with none, leave the sheet out for this frame,
+	// counted in the log line. NEVER flush the lists mid-frame: 2026-11-29: the water's mid-frame flush drew the level's walls before the shadow and lamp pass (Derelict: 300 early flushes per
+	// 300 frames, then 0; the owner: "We seem to have broken all lights and shadows")
+	if (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))
 	{
-		return false;
+		return;
+	}
+
+	if (!mainList->AddItem(corners, fall.texture, TRANSLUCENCY_NORMAL))
+	{
+		return;
 	}
 
 	// The picture's size along and down: its repeat, or the record's own sheet once
@@ -3712,7 +3722,7 @@ static bool AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled)
 		}
 	}
 
-	return true;
+	*drawn = true;
 }
 
 // Each frame, after the rain and before the water. THE MEASURE (a proof's): every 300 frames, the sheets drawn, those left out for want of
@@ -3760,14 +3770,11 @@ void AvPxFall_Draw()
 		double const scrolled = fallScrolled[f] + fall.scroll * (NormalFrameTime / 65536.0);
 		fallScrolled[f] = scrolled - period * (double)(long long)(scrolled / period);
 
-		if (AvPxFall_DrawSheet(fall, fallScrolled[f]))
-		{
-			measuredSheets++;
-		}
-		else
-		{
-			measuredLeftOut++;
-		}
+		bool drawn = false;
+
+		AvPxFall_DrawSheet(fall, fallScrolled[f], &drawn);
+		measuredSheets += drawn ? 1 : 0;
+		measuredLeftOut += drawn ? 0 : 1;
 
 		// THE FOOT: on its water's height when it lands in AvPx water, else at the sheet's foot
 		int const footY = fall.water >= 0 ? AvPxWaterSurfaces[fall.water].y : fall.bottomY;
