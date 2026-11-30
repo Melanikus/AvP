@@ -3015,6 +3015,9 @@ void PostLandscapeRendering()
 		}
 	}
 
+	// AvPx's own rain, ONCE A FRAME, before the water: the water then counts the room the rain has already taken (AvPxWater_DoublingsThatFit)
+	AvPxRain_Draw();
+
 	// AvPx's own water surfaces, ONCE A FRAME, on any level whose AVPXDATA has them (avpx_data.h). Not in D3D_DrawWaterTest, which kzsort calls
 	// for every drawn module (kzsort.cpp:46): there it ran about 26 times a frame on Stranded, stacking 26 half see-through layers (opaque), making
 	// 26 ripples a frame for a walking player and costing 26 times over (Drake's finding, 2026-11-29; the measure: 26 calls a frame, 7fd20ca3)
@@ -3282,6 +3285,112 @@ void AvPxWater_Draw()
 		measuredMs = 0.0;
 		measuredPatches = 0;
 		mostRipples = 0;
+	}
+}
+
+// AvPx's own rain drops (avpx_data.h): every raining module owns a stretch of them, firstDrop to firstDrop + drops - 1, which the reader keeps
+// inside this array. A drop with LifeTime 0 has never been born. The stock rain's RainDropStorage is never touched
+static PARTICLE AvPxRainDrops[kAvPxRainMostDrops];
+
+void AvPxRain_ForgetDrops()
+{
+	for (int i = 0; i < kAvPxRainMostDrops; i++)
+	{
+		AvPxRainDrops[i].LifeTime = 0;
+	}
+}
+
+// Each raining module on screen moves and draws its drops, each one as Colony's are moved and drawn (HandleRain, particle.cpp:3311): born
+// at a random x, z of the module, at its top, falling at 15 to 23 metres a second and drifting 5 metres a second in x; it dies, and is born
+// again, past the module's bottom or out of its x, z. The first time, it is born at a random height, so the rain doesn't start as one sheet.
+// THE MEASURE (a proof's): every 300 frames, the drops drawn a frame, those left out for want of room, and the raining modules on screen
+void AvPxRain_Draw()
+{
+	static int measuredFrames = 0;
+	static int lastFrame = -1;
+	static long long measuredDrops = 0, measuredLeftOut = 0, measuredOnScreen = 0;
+	extern int GlobalFrameCounter;
+
+	if (!AvPxRainModuleCount)
+	{
+		return;
+	}
+
+	if (GlobalFrameCounter != lastFrame)
+	{
+		lastFrame = GlobalFrameCounter;
+		measuredFrames++;
+	}
+
+	for (int r = 0; r < AvPxRainModuleCount && r < kAvPxRainMostModules; r++)
+	{
+		AvPxRainModule const &rain = AvPxRainModules[r];
+		bool onScreen = false;
+
+		for (int i = 0; i < NumOnScreenBlocks && !onScreen; i++)
+		{
+			onScreen = OnScreenBlockList[i]->ObMyModule == rain.module;
+		}
+
+		// The reader keeps every stretch inside the pool; checked again here, as nothing is written past it
+		if (!onScreen || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > kAvPxRainMostDrops - rain.firstDrop)
+		{
+			continue;
+		}
+
+		measuredOnScreen++;
+
+		// each at most 2^25 (the reader's bounds), and more than 0
+		int const width = rain.xMax - rain.xMin, height = rain.yMax - rain.yMin, depth = rain.zMax - rain.zMin;
+
+		for (int d = rain.firstDrop; d < rain.firstDrop + rain.drops; d++)
+		{
+			PARTICLE &drop = AvPxRainDrops[d];
+			bool const unborn = drop.LifeTime == 0;
+
+			if (unborn || drop.Position.vy > rain.yMax || drop.Position.vx < rain.xMin || drop.Position.vx > rain.xMax
+			    || drop.Position.vz < rain.zMin || drop.Position.vz > rain.zMax)
+			{
+				drop.Position.vx = rain.xMin + FastRandom() % width;
+				drop.Position.vz = rain.zMin + FastRandom() % depth;
+				drop.Position.vy = unborn ? rain.yMin + FastRandom() % height : rain.yMin;
+				drop.Velocity.vy = (FastRandom() & 8191) + 15000;
+				drop.Velocity.vx = (FastRandom() & 255) + 5000;
+				drop.Velocity.vz = (FastRandom() & 255) - 128;
+				drop.Offset.vx = -drop.Velocity.vz;
+				drop.Offset.vy = 0;
+				drop.Offset.vz = drop.Velocity.vx;
+				Normalise(&drop.Offset);
+				drop.Offset.vx = MUL_FIXED(drop.Offset.vx, 20);
+				drop.Offset.vz = MUL_FIXED(drop.Offset.vz, 20);
+				drop.LifeTime = 1;
+			}
+
+			VECTORCH previous = drop.Position;
+
+			drop.Position.vx += MUL_FIXED(drop.Velocity.vx, NormalFrameTime);
+			drop.Position.vy += MUL_FIXED(drop.Velocity.vy, NormalFrameTime);
+			drop.Position.vz += MUL_FIXED(drop.Velocity.vz, NormalFrameTime);
+
+			// Room for its 3 corners, or it is left out for this frame: never drawn by drawing the lists out early
+			if (!mainList->Check(3))
+			{
+				measuredLeftOut++;
+				continue;
+			}
+
+			D3D_DrawParticle_Rain(&drop, &previous);
+			measuredDrops++;
+		}
+	}
+
+	if (measuredFrames == 300)
+	{
+		LogString("AvPx rain: over 300 frames, " + std::to_string(measuredDrops / 300) + " drops a frame moved and drawn (or out of view), "
+		          + std::to_string(measuredLeftOut) + " left out for want of room, " + std::to_string(measuredOnScreen / 300.0) + " raining modules on screen a frame, of "
+		          + std::to_string(AvPxRainModuleCount));
+		measuredFrames = 0;
+		measuredDrops = measuredLeftOut = measuredOnScreen = 0;
 	}
 }
 

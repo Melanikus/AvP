@@ -3676,6 +3676,8 @@ void DeallocateSoundsAndPoolAllocatedMemory()
 
 AvPxWaterSurface AvPxWaterSurfaces[kAvPxWaterMostSurfaces];
 int AvPxWaterSurfaceCount = 0;
+AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
+int AvPxRainModuleCount = 0;
 
 namespace
 {
@@ -3784,6 +3786,189 @@ namespace
 		}
 
 		return -1;
+	}
+
+	// AVPXRAIN version 1's body: version, the module's object index (OBJHEAD1 index_num), its 64-byte name (Drake's s3)
+	int const kRainBodyBytes = 4 + 4 + 64;
+
+	// Colony's density: 999 drops over its 40,872 square metres, one drop to about 41 square metres (Drake's s1), in square units (mm)
+	long long const kRainAreaPerDrop = 41000000;
+
+	// A name from the file as the log can show it: a byte that isn't plain ASCII is written as ?
+	std::string Plain(char const *name, int bytes)
+	{
+		std::string shown;
+
+		for (int i = 0; i < bytes && name[i]; i++)
+		{
+			unsigned char const c = (unsigned char)name[i];
+			shown += (c >= 0x20 && c < 0x7f) ? (char)c : '?';
+		}
+
+		return shown;
+	}
+
+	// An AVPXRAIN record: one module that rains, kept in AvPxRainModules when every check passes. Its drops are shared out once every
+	// record is read (AvPxData_ReadLevel)
+	void TakeRain(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
+	{
+		std::string const what = "AVPXRAIN, a module that rains";
+
+		if (version != 1)
+		{
+			LeftOut(file, record, what, "version " + std::to_string(version) + " is newer than this AvPx reads (1)");
+			return;
+		}
+
+		if (bytes != kRainBodyBytes)
+		{
+			LeftOut(file, record, what, "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kRainBodyBytes));
+			return;
+		}
+
+		if (AvPxRainModuleCount >= kAvPxRainMostModules)
+		{
+			LeftOut(file, record, what, "a level has at most " + std::to_string(kAvPxRainMostModules) + " modules that rain");
+			return;
+		}
+
+		int const index = IntAt(body, 4);
+
+		if (index < 0 || index > Object_Chunk::Max_Index_Num)
+		{
+			LeftOut(file, record, what, "object index " + std::to_string(index) + " is not from 0 to " + std::to_string(Object_Chunk::Max_Index_Num));
+			return;
+		}
+
+		// The name: 1 to 63 plain ASCII bytes, a NUL, then only zeros, so one name is written only one way
+		char name[64];
+		memcpy(name, body + 8, sizeof(name));
+		int length = 0;
+
+		while (length < (int)sizeof(name) && name[length])
+		{
+			length++;
+		}
+
+		bool plain = length > 0 && length < (int)sizeof(name);
+
+		for (int i = 0; plain && i < (int)sizeof(name); i++)
+		{
+			unsigned char const c = (unsigned char)name[i];
+			plain = i < length ? (c >= 0x20 && c < 0x7f) : c == 0;
+		}
+
+		if (!plain)
+		{
+			LeftOut(file, record, what, "its module name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros");
+			return;
+		}
+
+		std::string const named = "module #" + std::to_string(index) + " \"" + std::string(name, length) + "\"";
+
+		for (int i = 0; i < AvPxRainModuleCount; i++)
+		{
+			if (AvPxRainModules[i].index == index)
+			{
+				LeftOut(file, record, what, named + " is already named by an earlier record");
+				return;
+			}
+		}
+
+		// The object with that index, in the level's own list
+		List<Object_Chunk *> objects;
+		level->fc->list_objects(&objects);
+		Object_Chunk *object = 0;
+
+		for (LIF<Object_Chunk *> each(&objects); !each.done() && !object; each.next())
+		{
+			if (each()->object_data.index_num == index)
+			{
+				object = each();
+			}
+		}
+
+		if (!object)
+		{
+			LeftOut(file, record, what, named + " is not in this map (renamed or deleted?)");
+			return;
+		}
+
+		// A module, made as one by this load: the module flag set, the placed-object flag clear, and copy_rif_data's own number for it
+		Object_Header_Chunk *const header = object->get_header();
+		int const flags = header ? header->flags : 0;
+
+		if (!(flags & OBJECT_FLAG_MODULE_OBJECT) || (flags & OBJECT_FLAG_PLACED_OBJECT) || object->program_object_index < 0)
+		{
+			LeftOut(file, record, what, "object #" + std::to_string(index) + " is not one of this level's modules");
+			return;
+		}
+
+		char const *const objectName = object->object_data.o_name;
+		int objectLength = 0;
+
+		while (objectLength < OBJECT_NAME_BYTES && objectName[objectLength])
+		{
+			objectLength++;
+		}
+
+		if (objectLength != length || memcmp(objectName, name, length))
+		{
+			LeftOut(file, record, what, "object #" + std::to_string(index) + " is \"" + Plain(objectName, objectLength) + "\", not \""
+			        + std::string(name, length) + "\" (renamed?)");
+			return;
+		}
+
+		// The game's module for it: copy_rif_data's number n is the module array's place n + 1, after the infinite module at 0, and the array
+		// ends at its first empty place; the number is checked against that end before it is used
+		MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
+		int count = 0;
+
+		while (modules && modules[count])
+		{
+			count++;
+		}
+
+		int const place = object->program_object_index + 1;
+		MODULE const *const module = place < count ? modules[place] : 0;
+
+		if (!module || module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+		{
+			LeftOut(file, record, what, named + " has no module of its own in the game");
+			return;
+		}
+
+		// Its box: every number within +-2^24, so no width, area or drop place can overflow
+		long long const box[6] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny,
+		                           (long long)module->m_world.vz + module->m_minz, (long long)module->m_world.vx + module->m_maxx,
+		                           (long long)module->m_world.vy + module->m_maxy, (long long)module->m_world.vz + module->m_maxz };
+
+		for (int k = 0; k < 6; k++)
+		{
+			if (box[k] < -kFarthest || box[k] > kFarthest)
+			{
+				LeftOut(file, record, what, named + "'s box goes past +-" + std::to_string(kFarthest));
+				return;
+			}
+		}
+
+		if (box[3] <= box[0] || box[5] <= box[2] || box[4] <= box[1])
+		{
+			LeftOut(file, record, what, named + "'s box has no width, depth or height, so no rain can fall in it");
+			return;
+		}
+
+		AvPxRainModule &rain = AvPxRainModules[AvPxRainModuleCount];
+		rain.module = module;
+		rain.index = index;
+		rain.xMin = (int)box[0];
+		rain.yMin = (int)box[1];
+		rain.zMin = (int)box[2];
+		rain.xMax = (int)box[3];
+		rain.yMax = (int)box[4];
+		rain.zMax = (int)box[5];
+		rain.firstDrop = rain.drops = 0;   // shared out once every record is read
+		AvPxRainModuleCount++;
 	}
 
 	// An AVPXWATR record: one water surface, kept in AvPxWaterSurfaces when every check passes
@@ -4038,6 +4223,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	}
 
 	AvPxWaterSurfaceCount = 0;
+	AvPxRainModuleCount = 0;
 
 	// THE POSITIVE CONTROL (a proof's): one line every time this runs, so a level with no line shows the reader never ran
 	if (level == INVALID_RIFFHANDLE || !level->fc)
@@ -4112,7 +4298,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 			}
 			else if (!memcmp(here, "AVPXRAIN", 8))
 			{
-				LeftOut(file, record, kind, "this build doesn't read rain yet");
+				TakeRain(level, file, record, version, body, bytes);
 			}
 			else
 			{
@@ -4120,6 +4306,52 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 			}
 		}
 	}
+
+	// The drops, shared out: each raining module gets Colony's density for its x, z area (at least one drop), and when the level would need
+	// more than AvPx's kAvPxRainMostDrops, every module's share shrinks alike; a module past the end of the pool gets none, and says so
+	long long wanted = 0;
+
+	for (int i = 0; i < AvPxRainModuleCount; i++)
+	{
+		AvPxRainModule const &rain = AvPxRainModules[i];
+		long long const area = (long long)(rain.xMax - rain.xMin) * (rain.zMax - rain.zMin);   // each side at most 2^25: at most 2^50
+		long long const drops = area / kRainAreaPerDrop;
+		wanted += drops > 0 ? drops : 1;
+	}
+
+	int used = 0;
+
+	for (int i = 0; i < AvPxRainModuleCount; i++)
+	{
+		AvPxRainModule &rain = AvPxRainModules[i];
+		long long const area = (long long)(rain.xMax - rain.xMin) * (rain.zMax - rain.zMin);
+		long long want = area / kRainAreaPerDrop;
+		want = want > 0 ? want : 1;
+
+		if (wanted > kAvPxRainMostDrops)
+		{
+			want = want * kAvPxRainMostDrops / wanted;   // at most 2^50 / 41,000,000 x 1000, far inside 64 bits
+			want = want > 0 ? want : 1;
+		}
+
+		int const left = kAvPxRainMostDrops - used;
+		rain.firstDrop = used;
+		rain.drops = want < left ? (int)want : left;
+		used += rain.drops;
+
+		LogString("AvPx data, " + std::string(file) + ": rain in module #" + std::to_string(rain.index) + " \"" + Plain(rain.module->name ? rain.module->name : "", 64)
+		          + "\": x " + std::to_string(rain.xMin) + ".." + std::to_string(rain.xMax) + ", y " + std::to_string(rain.yMin) + ".." + std::to_string(rain.yMax)
+		          + ", z " + std::to_string(rain.zMin) + ".." + std::to_string(rain.zMax) + ", " + std::to_string(rain.drops) + " drops"
+		          + (rain.drops == 0 ? " (AvPx's " + std::to_string(kAvPxRainMostDrops) + " are all taken: it stays dry)" : ""));
+	}
+
+	if (AvPxRainModuleCount)
+	{
+		LogString("AvPx data, " + std::string(file) + ": rain in " + std::to_string(AvPxRainModuleCount) + " modules, " + std::to_string(used) + " of AvPx's "
+		          + std::to_string(kAvPxRainMostDrops) + " drops");
+	}
+
+	AvPxRain_ForgetDrops();
 
 	// The patches, shared out: each surface may have this many, so the level as a whole never has more than kMostPatches. A surface
 	// that would need more gets bigger patches (coarser waves) until it fits; it is never left out for its size
