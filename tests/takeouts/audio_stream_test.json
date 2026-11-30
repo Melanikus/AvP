@@ -40,8 +40,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/openal_stream.cpp",
-					"from": "\t\t\t\tif (AlCheckError() == AL_NO_ERROR)\n\t\t\t\t{",
-					"to": "\t\t\t\tAlCheckError();\n\t\t\t\t{"
+					"from": "\t\tif (AlCheckError() == AL_NO_ERROR)\n\t\t{",
+					"to": "\t\tAlCheckError();\n\t\t{"
 				}
 			]
 		},
@@ -82,6 +82,26 @@
 					"file": "3dc/AudioStreaming.h",
 					"from": "\t\tstd::atomic<bool> _isPlaying;",
 					"to": "\t\tbool _isPlaying;"
+				}
+			]
+		},
+		{
+			"name": "a stream that ran dry is not played again when its next piece comes, as before (the owner, 2026-11-30: his film went on, silent)",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/openal_stream.cpp",
+					"from": "\t\t\talSourcePlay(source);\n\t\t\tfound.playedAgain = true;\n",
+					"to": "\t\t\tfound.playedAgain = true;\n"
+				}
+			]
+		},
+		{
+			"name": "a stream that ran dry is played again with the pieces it already played still on its queue, so they are heard twice",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/openal_stream.cpp",
+					"from": "for (uint32_t taken = 1; taken < found.queued; taken++)",
+					"to": "for (uint32_t taken = 1; taken < 1; taken++)"
 				}
 			]
 		}

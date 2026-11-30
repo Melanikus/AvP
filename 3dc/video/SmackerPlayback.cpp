@@ -31,12 +31,19 @@
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   a video bigger than the picture it plays on only fills that picture, instead of writing past the end of it;
 //   closing a video lets go of its decoder, and can't be held up by what's left of its sound; failing to start a thread counts as failing to open
+// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+//   the frames come by the film's own clock (FmvPlayback_FrameDueMs), so its sound can't run dry while the picture goes on; the log says
+//   when a film starts and ends, how far it has got every 1,000 frames, and when its sound ran dry
 
 #include "SmackerPlayback.h"
 #include "FmvPlayback.h"
 #include "console.h"
+#include "logString.h"
+#include "plain_file_name.h"
 #include <assert.h>
 #include <new>
+#include <stdio.h>
+#include <string>
 
 static const int kAudioBufferSize  = 4096;
 static const int kAudioBufferCount = 3;
@@ -45,8 +52,87 @@ static const int kQuantum = 1000 / 60;
 void *SmackerDecodeThread(void *args);
 void *SmackerAudioThread(void *args);
 
+// ---- The film's lines in the log
+
+// Milliseconds as the log shows them, in seconds: "140.21 s", "-0.53 s"
+static std::string SecondsForLog(int64_t ms)
+{
+	bool const below = (ms < 0);
+	uint64_t const size = below ? (uint64_t)(-(ms + 1)) + 1 : (uint64_t)ms;
+	char hundredths[8];
+
+	snprintf(hundredths, sizeof(hundredths), "%02u", (unsigned)((size % 1000) / 10));
+
+	return std::string(below ? "-" : "") + std::to_string((unsigned long long)(size / 1000)) + "." + hundredths + " s";
+}
+
+// A frame rate as the log shows it: "15.00". It comes from the film's file, so it may be no number at all
+static std::string FrameRateForLog(float rate)
+{
+	if (!(rate >= 1.0f))
+	{
+		return "1 (its file says less, or no number)";
+	}
+
+	if (!(rate <= 1000000.0f))
+	{
+		return "more than a million";
+	}
+
+	char text[32];
+	snprintf(text, sizeof(text), "%.2f", (double)rate);
+
+	return text;
+}
+
+// Bytes of sound as time, at the stream's bytes a second. More than a billion seconds is shown as a billion
+static int64_t SoundMs(uint64_t bytes, uint32_t bytesPerSecond)
+{
+	if (bytesPerSecond == 0)
+	{
+		return 0;
+	}
+
+	uint64_t const seconds = bytes / bytesPerSecond;
+
+	if (seconds > 1000000000ull)
+	{
+		return 1000000000000ll;
+	}
+
+	return (int64_t)(seconds * 1000 + (bytes % bytesPerSecond) * 1000 / bytesPerSecond);
+}
+
+// "film: FMVs/message277.smk, frame 2100 of 3509"
+std::string SmackerPlayback::WhereForLog()
+{
+	return "film: " + _nameForLog + ", frame " + std::to_string((unsigned long long)_currentFrame.load()) + " of " + std::to_string((unsigned long long)_frameCount);
+}
+
+// HOW FAR IT HAS GOT, every 1,000 frames (the decoding thread): the wall clock against the film's own; and how much of its sound has been
+// decoded against how much has been heard, which is how far the sound is ahead. If that comes down to 0, its sound runs dry.
+void SmackerPlayback::LogHowFar(uint32_t frame)
+{
+	uint32_t const wallMs = ::timeGetTime() - _filmStartMs;
+	std::string line = WhereForLog() + ": " + SecondsForLog(wallMs) + " on the wall clock, " + SecondsForLog((int64_t)FmvPlayback_FrameDueMs(frame, _frameRate)) + " on its own";
+
+	if (_audioStream)
+	{
+		uint32_t const perSecond = _audioStream->GetBytesPerSecond();
+		int64_t const decodedMs = SoundMs(_soundBytesDecoded, perSecond);
+		int64_t const heardMs = SoundMs(_audioStream->GetBytesHeard(), perSecond);
+
+		line += "; its sound decoded " + SecondsForLog(decodedMs) + ", heard " + SecondsForLog(heardMs) + ": " + SecondsForLog(decodedMs - heardMs) + " ahead";
+	}
+
+	LogString(line);
+}
+
 SmackerPlayback::~SmackerPlayback()
 {
+	// for the end line: how much of its sound has been heard, before Stop cuts off what's left
+	uint64_t const heardAtEnd = (_audioStream && _decodeThreadInited) ? _audioStream->GetBytesHeard() : 0;
+
 	_fmvPlaying = false;
 
 	// The decoding thread can be waiting for the sound to use up what it has. A film can set its sound to play slowly enough for that to take over an hour, so the sound stops first.
@@ -65,6 +151,28 @@ SmackerPlayback::~SmackerPlayback()
 	
 	if (_frameCriticalSectionInited) {
 		pthread_mutex_destroy(&_frameCriticalSection);
+	}
+
+	// THE FILM'S END LINE, for a film that played: how many of its frames, how long, and what came of its sound
+	if (_decodeThreadInited)
+	{
+		std::string line = "film: " + _nameForLog + " ends: " + std::to_string((unsigned long long)_currentFrame.load()) + " of " + std::to_string((unsigned long long)_frameCount)
+		                 + " frames, " + SecondsForLog(_wallMsAtEnd) + " on the wall clock, " + SecondsForLog((int64_t)FmvPlayback_FrameDueMs(_currentFrame.load(), _frameRate)) + " on its own";
+
+		if (_audioStream)
+		{
+			uint32_t const perSecond = _audioStream->GetBytesPerSecond();
+
+			line += "; its sound decoded " + SecondsForLog(SoundMs(_soundBytesDecoded, perSecond)) + ", fed " + SecondsForLog(SoundMs(_audioStream->GetBytesFed(), perSecond))
+			      + ", heard " + SecondsForLog(SoundMs(heardAtEnd, perSecond)) + "; found stopped " + std::to_string((unsigned long long)_audioStream->GetTimesFoundStopped())
+			      + " times, ran dry and played again " + std::to_string((unsigned long long)_audioStream->GetTimesPlayedAgain());
+		}
+		else
+		{
+			line += "; no sound";
+		}
+
+		LogString(line);
 	}
 
 	delete[] _frame;
@@ -89,6 +197,9 @@ int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 #else
 	_fileName = fileName;
 #endif
+
+	// the name comes from the level, so the log shows it with no control characters, and not too long (Tao 3)
+	_nameForLog = PlainFileName_Printable(fileName.c_str());
 
 	_isLooped = isLooped;
 
@@ -161,8 +272,13 @@ int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 		Con_PrintError("Smacker file " + _fileName + " has a frame rate below 1, playing it at 1 frame per second");
 	}
 
+	_frameCount = Smacker_GetNumFrames(_handle);
+
 	_fmvPlaying = true;
 	_audioStarted = false;
+
+	// the film's clock starts here, before its threads do (see FmvPlayback_FrameDueMs)
+	_filmStartMs = ::timeGetTime();
 
 	// These used to return false, which is the same number as FMV_OK, so a film with no threads counted as playing.
 	if (pthread_mutex_init(&_frameCriticalSection, NULL) != 0) {
@@ -185,6 +301,22 @@ int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 		}
 		_audioThreadInited = true;
 	}
+
+	// THE FILM'S START LINE: what it is, as its file says
+	std::string line = "film: " + _nameForLog + " starts: " + std::to_string((unsigned long long)_frameCount) + " frames at " + FrameRateForLog(_frameRate)
+	                 + " a second, " + SecondsForLog((int64_t)FmvPlayback_FrameDueMs(_frameCount, _frameRate)) + " long";
+
+	if (_audioStream)
+	{
+		line += "; its sound " + std::to_string((unsigned long long)_audioStream->GetBytesPerSecond()) + " bytes a second, " + std::to_string((unsigned long long)_sampleRate)
+		      + " Hz, in pieces of " + std::to_string((unsigned long long)_audioStream->GetBufferSize()) + " bytes, " + std::to_string((unsigned long long)kAudioBufferCount) + " at once";
+	}
+	else
+	{
+		line += "; no sound";
+	}
+
+	LogString(line);
 
 	return FMV_OK;
 }
@@ -252,31 +384,15 @@ void *SmackerDecodeThread(void *args)
 
 	uint32_t nFrames = Smacker_GetNumFrames(fmv->_handle);
 
-	// frame time in ms, 1000 / (int32_t)_frameRate as before. The rate comes from the file: one below 1 (or NaN) made
-	// that an integer division by zero, so treat it as 1 frame per second; a rate too big for an int32_t (undefined
-	// conversion) gives 0 ms, like every rate above 1000. (SmackerPlayback::Open logs such a rate.)
-	int32_t frameTime;
-	if (!(fmv->_frameRate >= 1.0f))
-	{
-		frameTime = 1000;
-	}
-	else if (fmv->_frameRate >= 2147483648.0f)
-	{
-		frameTime = 0;
-	}
-	else
-	{
-		frameTime = 1000 / (int32_t)fmv->_frameRate;
-	}
-
+	// THE FILM'S OWN CLOCK (FmvPlayback_FrameDueMs): each frame waits until its own time, counted from the film's start, so a frame that came
+	// late is made up on the next one instead of adding up. The rate comes from the file: one below 1 (or not a number) is played at 1 frame
+	// a second, and a very big one as fast as it can. (SmackerPlayback::Open logs such a rate.)
 	while (fmv->_currentFrame < nFrames)
 	{
 		// check if we should still be playing or not
 		if (!fmv->IsPlaying()) {
 			break;
 		}
-
-		uint32_t startTime = ::timeGetTime();
 
 		// critical section
 		pthread_mutex_lock(&fmv->_frameCriticalSection);
@@ -319,19 +435,27 @@ void *SmackerDecodeThread(void *args)
 			}
 
 			fmv->_ringBuffer->WriteData(fmv->_audioDataBuffer, audioSize);
+
+			// for the log: how much sound it has decoded (it can't really reach the top, but a film's file can say anything)
+			fmv->_soundBytesDecoded += (fmv->_soundBytesDecoded <= UINT64_MAX - audioSize) ? audioSize : 0;
 		}
 
-		uint32_t endTime = ::timeGetTime();
+		// wait until the next frame's time on the film's clock: never more than a second, the longest a frame can be. A frame already late
+		// waits 1 ms, as before, so the other threads get their turn. The time since the start is right across timeGetTime going round
+		// after 49 days, because it's unsigned.
+		uint64_t const due = FmvPlayback_FrameDueMs(fmv->_currentFrame + 1, fmv->_frameRate);
+		uint32_t const now = ::timeGetTime() - fmv->_filmStartMs;
+		uint64_t const wait = (due > now) ? due - now : 1;
 
-		// sleep for frame time minus time to decode frame
-		int32_t timeToSleep = frameTime - (endTime - startTime);
-		if (timeToSleep < 0) {
-			timeToSleep = 1;
+		::Sleep((DWORD)((wait < 1000) ? wait : 1000));
+
+		uint32_t const frame = ++fmv->_currentFrame;
+
+		// and every 1,000 frames, how far it has got (see LogHowFar)
+		if (frame % 1000 == 0)
+		{
+			fmv->LogHowFar(frame);
 		}
-		
-		::Sleep(timeToSleep);
-
-		fmv->_currentFrame++;
 
 		if (fmv->_isLooped)
 		{
@@ -346,6 +470,7 @@ void *SmackerDecodeThread(void *args)
 	  We might get to this point because we've played all frames - rather than the game code asking us to stop, 
 	  or the user interrupting the FMV. Setting _fmvPlaying to false will ensure that the audio decoding thread knows to quit
 	 */
+	fmv->_wallMsAtEnd = ::timeGetTime() - fmv->_filmStartMs;
 	fmv->_fmvPlaying = false;
 	return 0;
 }
@@ -375,7 +500,16 @@ void *SmackerAudioThread(void *args)
 			if (readableAudio >= bufferSize)
 			{
 				fmv->_ringBuffer->ReadData  (fmv->_audioData, bufferSize);
-				fmv->_audioStream->WriteData(fmv->_audioData, bufferSize);
+
+				// if the sound had run dry, the stream plays it again and says how; the log says where in the film
+				AudioStream_RanDry ranDry;
+				fmv->_audioStream->WriteData(fmv->_audioData, bufferSize, &ranDry);
+
+				if (ranDry.found && ranDry.times <= kAudioStream_RanDryLinesMost)
+				{
+					LogString(fmv->WhereForLog() + ", " + SecondsForLog(::timeGetTime() - fmv->_filmStartMs) + " on the wall clock: " + AudioStream_RanDryWords(ranDry));
+				}
+
 				nBuffersFree--;
 
 				if (fmv->_audioStarted == false)

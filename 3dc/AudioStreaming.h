@@ -32,11 +32,15 @@
 //   was never written or used, is gone
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   GetNumSamplesWritten and GetWritableBufferSize, which the game never calls, are gone, with the count of samples written
+// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+//   a stream whose source ran dry is played again when its next piece comes, with the pieces already played taken back first, and
+//   says so (AudioStream_RanDry); it says how much sound it was given and how much was heard
 
 #ifndef _AudioStreaming_h_
 #define _AudioStreaming_h_
 
 #include <stdint.h>
+#include <string>
 
 enum
 {
@@ -55,6 +59,27 @@ enum
 struct sndSource;
 
 void *CheckProcessedBuffers(void *argument);
+
+// A STREAM THAT RAN DRY: what a piece of sound found when it was given to OpenAL and the stream's source had stopped (see
+// QueueAndPlayAgainIfRanDry). WriteData fills one in when it's handed one, so the stream's user can say in the log where it happened (a
+// film says its name and frame); a stream handed none says it in the log itself.
+struct AudioStream_RanDry
+{
+	bool     found;           // the source was found stopped. Nothing else here means anything unless this is true
+	bool     playedAgain;     // and it was played again. False only for a stream stopped on purpose (Stop), which stays stopped
+	uint32_t msSinceLastFed;  // since the piece before this one was given to OpenAL: how long the pieces were held up
+	uint32_t queued;          // the pieces on its queue when it was found, this one included. All the others had been played
+	uint32_t holds;           // how many pieces the stream holds
+	uint32_t times;           // how many times this stream has been found stopped, this one included
+};
+
+// At most this many lines in the log about one stream running dry, so a stream that runs dry again and again can't fill the log. It goes
+// on counting: the film's end line, or the stream's own last line, says how many times in all.
+static const uint32_t kAudioStream_RanDryLinesMost = 20;
+
+// The log's words for it, such as "its sound ran dry and was played again: found stopped 412 ms after its last piece, with 2 of the 3
+// pieces it holds on its queue (1 already played, taken back first), time 1"
+std::string AudioStream_RanDryWords(AudioStream_RanDry const &ranDry);
 
 // A stream: sound that comes in pieces while it plays, such as the level's music or a film's sound. Two threads use one at once. Its
 // user, such as the music thread, writes each piece into a free buffer and gives it to OpenAL to play. The stream's own thread
@@ -84,11 +109,19 @@ class AudioStream
 		int32_t  SetVolume(uint32_t volume);
 		uint32_t GetVolume();
 		int32_t  SetPan(uint32_t pan);
-		uint32_t WriteData(uint8_t *audioData, uint32_t size);
+		uint32_t WriteData(uint8_t *audioData, uint32_t size, AudioStream_RanDry *ranDry = NULL);
 		uint32_t GetNumFreeBuffers();
 		uint64_t GetNumSamplesPlayed();
 		uint32_t GetBufferSize();
 		void WaitForFreeBuffer();
+
+		// For the log: how much sound the stream was given, and how much of it OpenAL has played, in bytes; its bytes a second, to make
+		// those into time; how many times a piece found its source stopped, and how many of those it ran dry and was played again
+		uint64_t GetBytesFed();
+		uint64_t GetBytesHeard();
+		uint32_t GetBytesPerSecond();
+		uint32_t GetTimesFoundStopped();
+		uint32_t GetTimesPlayedAgain();
 
 		// The free buffers, with the lock held (see _freeBufferQueue above). With no lock made, because Init stopped early, there are
 		// no free buffers, and nothing is taken or given back.
@@ -98,13 +131,29 @@ class AudioStream
 
 		// PLAYED AGAIN WHEN IT RAN DRY (the owner, 2026-11-30: his film's sound died in AvPx while its picture went on). A source that plays
 		// out everything queued on it, because the pieces were held up for longer than the stream holds (a hitch), is stopped by OpenAL, and
-		// a piece queued onto a stopped source is never heard. WriteData plays it again once its next piece is queued (PlayAgainIfRanDry).
+		// a piece queued onto a stopped source is never heard. WriteData queues each piece and plays the source again if it finds it stopped
+		// (QueueAndPlayAgainIfRanDry), once it has taken back the pieces already played, or OpenAL would play those again first.
 		// _started: Play was called, and Stop wasn't since; only such a stream is played again, never one never played or one stopped on
-		// purpose. _restarts: how many times it was, said in the log when the stream is let go of. Both are read and changed only with
-		// _bufferMutex held, the lock Stop takes too, so a late piece can never play a stream that Stop has just stopped.
-		void PlayAgainIfRanDry();
+		// purpose. It's read and changed only with _bufferMutex held, the lock Stop takes too, so a late piece can never play a stream that
+		// Stop has just stopped.
+		void QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *ranDry);
 		bool _started;
+
+		// THE SOURCE'S QUEUE has one lock of its own, _sourceMutex: putting a piece on it and playing it again (the stream's user), and
+		// taking a played piece off it (the stream's thread: TakeBackOnePlayedPiece) are each done whole with it held, so neither sees
+		// the queue halfway through the other. With it held, _bufferMutex may be taken too, never the other way round. What's below it is
+		// only read or changed with it held: when the last piece was given to OpenAL, how many times the source was found stopped, how
+		// many of those it was played again, and whether its user said it in the log (a stream that did leaves its total to its user).
+		bool TakeBackOnePlayedPiece();
+		pthread_mutex_t _sourceMutex;
+		bool _sourceMutexMade;
+		uint64_t _lastFedMs;
+		bool _fedBefore;
+		uint32_t _timesFoundStopped;
 		uint32_t _restarts;
+		bool _userLogs;
+
+		std::atomic<uint64_t> _bytesFed;   // added to by the stream's user, read for the log
 
 		// what Init got as far as making, so that letting go of a stream only lets go of what there is
 		bool _threadStarted;
