@@ -3547,6 +3547,8 @@ static int rainWorldPool = 0;                    // the level's drops, every mod
 static bool rainWorldTried = false;              // RainWorld_Make has run for this level (made or not: it isn't tried again every frame)
 static std::vector<char> rainOnScreen;           // this frame: each raining module, whether it is on screen
 static double rainTime = 0.0;                    // the rain's own clock, in seconds since the level's rain was read
+static std::vector<AvPxRainWorld::Box> rainReach;   // each raining module's rain column box (AvPxRainWorld::RainReach): drawn when it comes within
+                                                    // kAvPxRainNoneDrawn of the camera, on screen or not
 
 // One corner of one drop, as rain.vsh takes it: its column (x and z at its top, the top's y, the y it stops at) and its fall (speed down a second,
 // phase, rank plus which corner, slant)
@@ -3575,7 +3577,7 @@ struct AvPxRainMeasure
 {
 	int frames = 0;                                  // frames since the last line
 	int lastFrame = -1;
-	long long onScreen = 0, drawn = 0;
+	long long onScreen = 0, drawn = 0, nearOnly = 0;   // nearOnly: drawn by distance alone, not on AvP's screen list
 	double cardMs = 0.0;
 	long long earlyFlushesAtLastLine = -1;           // -1: taken at the level's first frame of rain
 };
@@ -3627,6 +3629,7 @@ void AvPxRain_ForgetDrops(int drops)
 	rainWorldPool = drops >= 0 && drops <= kAvPxRainMostDrops ? drops : 0;
 	rainWorldTried = false;
 	rainOnScreen.clear();
+	rainReach.clear();
 	rainTime = 0.0;
 	rainMeasure = AvPxRainMeasure();
 	AvPxEarlyFlushLines_Forget();
@@ -3673,6 +3676,59 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		intensities.push_back(rain.intensity);
 	}
 
+	// THE OVERLAP RULE (Bishop, 2026-11-30): with every module ticked and the line from the sky, two modules whose boxes share an x, z would
+	// both land drops on the same roof: double rain. A landing point (a cell's middle, at its stop) inside an EARLIER module's box (its y from 2 above
+	// its top to its floor, as the roof map's own tolerance) belongs to that module, so each module rains from a copy of its map keeping only its own
+	// open cells, and shares the pool by those. The log line counts what was left to an earlier module
+	std::vector<AvPxRoofMap> ownedMaps((size_t)count);   // never resized below, so the pointers into it hold
+	long long doubleCells = 0, doubleArea = 0;
+	LARGE_INTEGER ownStarted, ownEnded, ownPerSecond;
+
+	QueryPerformanceCounter(&ownStarted);
+
+	for (int r = 0; r < count; r++)
+	{
+		if (!roofMaps[(size_t)r])
+		{
+			continue;
+		}
+
+		AvPxRoofMap const &map = *roofMaps[(size_t)r];
+		AvPxRoofMap &mine = ownedMaps[(size_t)r];
+		AvPxRainWorld::Box const &box = boxes[(size_t)r];
+
+		mine = map;   // the whole map (stops, landings, doors), then only its own open cells
+		mine.open.clear();
+
+		for (int const k : map.open)
+		{
+			if (k < 0 || k >= map.cellsX * map.cellsZ || (size_t)k >= map.stop.size())
+			{
+				continue;
+			}
+
+			long long const x = box.xMin + (long long)(k % map.cellsX) * map.cell + map.cell / 2, z = box.zMin + (long long)(k / map.cellsX) * map.cell + map.cell / 2;
+			long long const y = map.stop[(size_t)k];
+			if (AvPxRainWorld::LandingOwnedByEarlier(boxes, r, x, y, z))
+			{
+				doubleCells++;
+				doubleArea += (long long)map.cell * map.cell;
+			}
+			else
+			{
+				mine.open.push_back(k);
+			}
+		}
+
+		roofMaps[(size_t)r] = &mine;
+	}
+
+	QueryPerformanceCounter(&ownEnded);
+	QueryPerformanceFrequency(&ownPerSecond);
+	LogString("AvPx rain: the overlap rule: " + std::to_string(doubleCells) + " open cells (" + std::to_string(doubleArea / 1000000)
+	          + " m2) of later modules land inside an earlier module's box and are left to it (double rain avoided), in "
+	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
+
 	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
 	int pool = 0;
 
@@ -3716,6 +3772,24 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	long long made = 0, unmade = 0, pastTheBox = 0;
 	std::vector<int> madeIn((size_t)count, 0);   // each module's drops made, for its log line
 
+	// RAIN FROM THE SKY (the owner, 2026-11-30: "Fall from the sky height"). The level's sky is its highest raining box top; each module's is that, held to at most
+	// 64 m above its own top (Tao 3: a hostile box can't put the sky kilometres up), and Drake's roof map runs its lines from the same height, so a
+	// cell's stop is where a drop from the sky lands. A drop picks its landing over an open cell first and starts UPWIND at the sky (its x less its
+	// drift over the fall), so a long fall never drifts out of its module before it lands. eyeSky and eyeBox measure the rain at eye level: each
+	// column's share of time in its bottom 3 m, summed (a drop's phase is uniform), from the sky and if the same column began at its box top
+	long long levelSky = 0;
+
+	for (int r = 0; r < count; r++)
+	{
+		levelSky = r == 0 || AvPxRainModules[r].yMin < levelSky ? AvPxRainModules[r].yMin : levelSky;
+	}
+
+	levelSky = AvPxRainSkyKnown ? AvPxRainSky : levelSky;   // the roof map's own sky (Drake), so drops start where its lines do; else the raining tops'
+
+	rainReach.assign((size_t)count, AvPxRainWorld::Box());
+	double eyeSky = 0.0, eyeBox = 0.0;
+	long long eyeOpen = 0;   // the open sky of the modules with drops, in square units
+
 	for (int r = 0; r < count; r++)
 	{
 		AvPxRainModule const &rain = AvPxRainModules[r];
@@ -3728,6 +3802,9 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		}
 
 		AvPxRainWorld::Box const &box = boxes[(size_t)r];
+		long long const sky = AvPxRainWorld::SkyStart(levelSky, box.yMin);
+		rainReach[(size_t)r] = AvPxRainWorld::RainReach(box, sky, 0.3504, 1.0, 0.0);   // stock's most drift: (255 + 5000) / 15000, toward +x
+		eyeOpen += AvPxRainWorld::OpenArea(box, roofs);
 
 		// each at most 2^25 (the reader's bounds), and more than 0
 		int const width = rain.xMax - rain.xMin, depth = rain.zMax - rain.zMin;
@@ -3735,7 +3812,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		for (int d = rain.firstDrop; d < rain.firstDrop + rain.drops; d++)
 		{
 			bool found = false;
-			int x0 = 0, z0 = 0, stopY = 0, speed = 0;
+			int x0 = 0, z0 = 0, stopY = 0, speed = 0, landX = 0;
 			float slant = 0.0f;
 
 			for (int attempt = 0; attempt < 8 && !found; attempt++)
@@ -3752,21 +3829,23 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 						continue;   // past the box's edge, in a cell the box cuts: a failed try
 					}
 
-					x0 = (int)x;   // inside the box: within +-2^24
+					landX = (int)x;   // inside the box: within +-2^24
 					z0 = (int)z;
+					stopY = roofs->stop[(size_t)k];   // where Drake's line from the sky met its first face
 				}
 				else
 				{
-					x0 = rain.xMin + FastRandom() % width;
+					landX = rain.xMin + FastRandom() % width;
 					z0 = rain.zMin + FastRandom() % depth;
+					stopY = rain.yMax;   // no roof map: the box's floor
 				}
 
 				speed = (FastRandom() & 8191) + 15000;                     // stock's: 15 to 23 metres a second down
 				slant = (float)((FastRandom() & 255) + 5000) / (float)speed;   // and 5 a second in x
 
-				// Down its slant to where it stops (avpx_rain_world.h): the first roof or ledge it meets, the box's edge in x, or its bottom; inside the box
-				stopY = (int)AvPxRainWorld::StopOf(box, x0, z0, slant, roofs);
-				found = stopY - rain.yMin >= kAvPxRoofLeastFall;
+				// it lands at (landX, stopY, z0) and starts at the sky, upwind by its drift over the fall
+				found = stopY - sky >= kAvPxRoofLeastFall;
+				x0 = (int)AvPxRainWorld::StartUpwind(landX, slant, (long long)stopY - sky);   // within +-2^24 plus the most drift
 			}
 
 			if (!found)
@@ -3784,7 +3863,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 				corner.x = (float)x0;
 				corner.z = (float)z0;
-				corner.top = (float)rain.yMin;
+				corner.top = (float)sky;
 				corner.stop = (float)stopY;
 				corner.speed = (float)speed;
 				corner.phase = phase;
@@ -3794,6 +3873,11 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 			made++;
 			madeIn[(size_t)r]++;
+
+			double const fallSky = (double)(stopY - sky), fallBox = (double)(stopY - box.yMin);
+
+			eyeSky += (fallSky < 3000.0 ? fallSky : 3000.0) / fallSky;
+			eyeBox += fallBox >= (double)kAvPxRoofLeastFall ? (fallBox < 3000.0 ? fallBox : 3000.0) / fallBox : 0.0;
 		}
 	}
 
@@ -3840,6 +3924,13 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	LogString("AvPx rain: " + std::to_string(dryModules) + " of the raining modules have no cell open to the sky, so no drops; " + std::to_string(starvedModules)
 	          + " with open sky got none, the pool all shared out (must be 0)");
+
+	double const eyeVolume = (double)eyeOpen / 1e6 * 3.0;   // m3: the open sky in m2, 3 m deep
+
+	LogString("AvPx rain: the level's sky at y " + std::to_string(levelSky) + " (" + std::to_string(-levelSky / 1000) + " m up), each module's at most 64 m"
+	          + " above its own top; at eye level (each column's bottom 3 m, time-averaged) " + std::to_string(eyeVolume > 0.0 ? eyeSky / eyeVolume : 0.0)
+	          + " drops per m3 from the sky, " + std::to_string(eyeVolume > 0.0 ? eyeBox / eyeVolume : 0.0) + " if each column began at its box top, over "
+	          + std::to_string(eyeOpen / 1000000) + " m2 of open sky");
 
 	LogString("AvPx rain: " + std::to_string(pool) + " drops shared out per open sky over " + std::to_string(count) + " raining modules (at most "
 	          + std::to_string(kAvPxRainMostDrops) + "), " + std::to_string(made) + " made in the world, " + std::to_string(unmade) + " not made for want of a fall of "
@@ -3908,24 +3999,36 @@ void AvPxRain_Draw()
 			onScreen = OnScreenBlockList[i]->ObMyModule == rain.module;
 		}
 
+		// or its rain's column box comes within kAvPxRainNoneDrawn of the camera, so the sky over a module AvP doesn't draw still rains
+		bool byDistance = false;
+
+		if (!onScreen && (size_t)r < rainReach.size())
+		{
+			byDistance = AvPxRainWorld::WithinReach(rainReach[(size_t)r], Global_VDB_Ptr->VDB_World.vx, Global_VDB_Ptr->VDB_World.vy,
+			                                         Global_VDB_Ptr->VDB_World.vz, kAvPxRainNoneDrawn);
+			onScreen = byDistance;
+		}
+
 		if (onScreen && rain.drops > 0)
 		{
 			rainOnScreen[(size_t)r] = 1;
 			m.onScreen++;
 			m.drawn += rain.drops;
+			m.nearOnly += byDistance ? 1 : 0;
 		}
 	}
 
 	if (m.frames == 300)
 	{
-		LogString("AvPx rain: over 300 frames, " + std::to_string(m.onScreen / 300.0) + " raining modules on screen a frame, of " + std::to_string(AvPxRainModuleCount)
+		LogString("AvPx rain: over 300 frames, " + std::to_string(m.onScreen / 300.0) + " raining modules on screen a frame (" + std::to_string(m.nearOnly / 300.0)
+	          + " of them by distance alone), of " + std::to_string(AvPxRainModuleCount)
 		          + ", " + std::to_string(m.drawn / 300) + " of the level's " + std::to_string(rainWorldPool) + " drops drawn a frame (the far ones thinned on the card); "
 		          + std::to_string(m.cardMs / 300.0) + " ms a frame asking the card; " + std::to_string(earlyFlushesEver - m.earlyFlushesAtLastLine)
 		          + " early flushes (must be 0); after AvPx's main list writers the frame drew at most " + std::to_string(afterAvPxMostGlass)
 		          + " corners of see-through polygons and " + std::to_string(afterAvPxMostRest) + " more (the weapon, the HUD), and they leave it the glass and "
 		          + std::to_string(avpxRoomForTheHud) + " (learned, " + std::to_string(AvPxListRoom::kLeast) + " to " + std::to_string(AvPxListRoom::kMost) + ")");
 		m.frames = 0;
-		m.onScreen = m.drawn = 0;
+		m.onScreen = m.drawn = m.nearOnly = 0;
 		m.cardMs = 0.0;
 		m.earlyFlushesAtLastLine = earlyFlushesEver;
 		afterAvPxMostGlass = afterAvPxMostRest = 0;
