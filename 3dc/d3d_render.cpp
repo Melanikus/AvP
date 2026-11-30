@@ -3018,6 +3018,9 @@ void PostLandscapeRendering()
 	// AvPx's own rain, ONCE A FRAME, before the water: the water then counts the room the rain has already taken (AvPxWater_DoublingsThatFit)
 	AvPxRain_Draw();
 
+	// AvPx's waterfalls, ONCE A FRAME, before the water too
+	AvPxFall_Draw();
+
 	// AvPx's own water surfaces, ONCE A FRAME, on any level whose AVPXDATA has them (avpx_data.h). Not in D3D_DrawWaterTest, which kzsort calls
 	// for every drawn module (kzsort.cpp:46): there it ran about 26 times a frame on Stranded, stacking 26 half see-through layers (opaque), making
 	// 26 ripples a frame for a walking player and costing 26 times over (Drake's finding, 2026-11-29; the measure: 26 calls a frame, 7fd20ca3)
@@ -3391,6 +3394,206 @@ void AvPxRain_Draw()
 		          + std::to_string(AvPxRainModuleCount));
 		measuredFrames = 0;
 		measuredDrops = measuredLeftOut = measuredOnScreen = 0;
+	}
+}
+
+// AvPx's waterfalls (avpx_data.h). Each fall's spray drops are its own stretch of this array, which the reader keeps inside it; a drop
+// whose sprayBorn is false has never been born. None of the game's own particles is used, and none of Fall's code (its rock, WaterFallBase)
+static PARTICLE AvPxSprayDrops[kAvPxFallMostSprayDrops];
+static bool sprayBorn[kAvPxFallMostSprayDrops];
+static double fallScrolled[kAvPxFallMost];   // how far each sheet's picture has run down, inside one repeat of it
+static int fallRippleShare[kAvPxFallMost];   // the part of a ripple carried to the next frame, in 1/65536ths, so no frame rate loses them
+
+void AvPxFall_ForgetSpray()
+{
+	for (int i = 0; i < kAvPxFallMostSprayDrops; i++)
+	{
+		sprayBorn[i] = false;
+	}
+
+	for (int i = 0; i < kAvPxFallMost; i++)
+	{
+		fallScrolled[i] = 0.0;
+		fallRippleShare[i] = 0;
+	}
+}
+
+// One sheet: (cols + 1) x (rows + 1) corners, each square at most 2000 units, at most 16 x 16 corners. The picture is laid over the record's own
+// sheet and runs down it. Left out for this frame when the main list has no room: never drawn by drawing the lists out early
+static bool AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled)
+{
+	int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
+	int const cols = length / 2000 + 1 < 15 ? length / 2000 + 1 : 15;
+	int const rows = height / 2000 + 1 < 15 ? height / 2000 + 1 : 15;
+	uint32_t const corners = (uint32_t)((cols + 1) * (rows + 1));
+
+	if (!mainList->Check(corners, (uint32_t)(cols * rows * 6)) || !mainList->AddItem(corners, fall.texture, TRANSLUCENCY_NORMAL))
+	{
+		return false;
+	}
+
+	// The picture's size along and down: its repeat, or the record's own sheet once
+	double const acrossSize = fall.textureRepeat ? fall.textureRepeat : (double)(fall.textureTo - fall.textureFrom);
+	double const downSize = fall.textureRepeat ? fall.textureRepeat : (double)(fall.textureBottom - fall.textureTop);
+
+	for (int r = 0; r <= rows; r++)
+	{
+		for (int c = 0; c <= cols; c++)
+		{
+			int const along = fall.from + (int)((long long)length * c / cols);
+			int const y = fall.topY + (int)((long long)height * r / rows);
+			VECTORCH point = fall.along == 0 ? VECTORCH{ along, y, fall.at } : VECTORCH{ fall.at, y, along };
+
+			TranslatePointIntoViewspace(&point);
+
+			mainVertex[vb].x = (float)point.vx;
+			mainVertex[vb].y = (float)-point.vy;
+			mainVertex[vb].z = (float)point.vz;
+			mainVertex[vb].color = RGBA_MAKE(255, 255, 255, fall.alpha);
+			mainVertex[vb].specular = 0;
+			mainVertex[vb].u = (float)((along - fall.textureFrom) / acrossSize);
+			mainVertex[vb].v = (float)((y - fall.textureTop - scrolled) / downSize);
+			vb++;
+		}
+	}
+
+	for (int r = 0; r < rows; r++)
+	{
+		for (int c = 0; c < cols; c++)
+		{
+			uint32_t const i = (uint32_t)(r * (cols + 1) + c), below = i + (uint32_t)(cols + 1);
+			mainList->AddTriangle(mainIndex, i, i + 1, below, corners);
+			mainList->AddTriangle(mainIndex, i + 1, below + 1, below, corners);
+		}
+	}
+
+	return true;
+}
+
+// Each frame, after the rain and before the water. THE MEASURE (a proof's): every 300 frames, the sheets drawn, those left out for want of
+// room, the spray drops drawn and the ripples made
+void AvPxFall_Draw()
+{
+	static int measuredFrames = 0;
+	static int lastFrame = -1;
+	static long long measuredSheets = 0, measuredLeftOut = 0, measuredSpray = 0, measuredRipples = 0;
+	extern int GlobalFrameCounter;
+	extern void AddRipple(int x, int z, int amplitude);
+
+	if (!AvPxFallCount)
+	{
+		return;
+	}
+
+	if (GlobalFrameCounter != lastFrame)
+	{
+		lastFrame = GlobalFrameCounter;
+		measuredFrames++;
+	}
+
+	PARTICLE_DESC const &spray = ParticleDescription[PARTICLE_WATERFALLSPRAY];
+
+	for (int f = 0; f < AvPxFallCount && f < kAvPxFallMost; f++)
+	{
+		AvPxFall const &fall = AvPxFalls[f];
+		bool onScreen = false;
+
+		for (int i = 0; i < NumOnScreenBlocks && !onScreen; i++)
+		{
+			MODULE const *const module = OnScreenBlockList[i]->ObMyModule;
+
+			onScreen = module && std::find(fall.modules.begin(), fall.modules.end(), module) != fall.modules.end();
+		}
+
+		if (!onScreen)
+		{
+			continue;
+		}
+
+		// The picture runs down: kept inside one repeat of it, so the numbers stay small however long the level runs
+		double const period = fall.textureRepeat ? fall.textureRepeat : (double)(fall.textureBottom - fall.textureTop);
+		double const scrolled = fallScrolled[f] + fall.scroll * (NormalFrameTime / 65536.0);
+		fallScrolled[f] = scrolled - period * (double)(long long)(scrolled / period);
+
+		if (AvPxFall_DrawSheet(fall, fallScrolled[f]))
+		{
+			measuredSheets++;
+		}
+		else
+		{
+			measuredLeftOut++;
+		}
+
+		// THE FOOT: on its water's height when it lands in AvPx water, else at the sheet's foot
+		int const footY = fall.water >= 0 ? AvPxWaterSurfaces[fall.water].y : fall.bottomY;
+		int const length = fall.to - fall.from;
+
+		// THE SPRAY: each drop rises from the foot, is thrown a little to the side the fall pours to, and falls back; when it falls below
+		// the foot or its life ends it is born again at once. Every drop is always in the air, so as many are seen at any frame rate
+		if (fall.drops > 0 && fall.firstDrop >= 0 && fall.drops <= kAvPxFallMostSprayDrops - fall.firstDrop)
+		{
+			for (int d = fall.firstDrop; d < fall.firstDrop + fall.drops; d++)
+			{
+				PARTICLE &drop = AvPxSprayDrops[d];
+				drop.LifeTime -= NormalFrameTime;
+
+				if (!sprayBorn[d] || drop.LifeTime <= 0 || drop.Position.vy > footY)
+				{
+					int const place = fall.from + FastRandom() % length;
+					int const out = fall.at + fall.pours * (FastRandom() % 300);
+
+					drop.Position = fall.along == 0 ? VECTORCH{ place, footY - 50, out } : VECTORCH{ out, footY - 50, place };
+					drop.Velocity.vy = -(1500 + (FastRandom() & 2047));            // up at 1.5 to 3.5 metres a second
+					int const throwOut = fall.pours * (500 + (FastRandom() & 1023));   // out at 0.5 to 1.5 metres a second
+					int const sideways = (FastRandom() & 511) - 256;
+					drop.Velocity.vx = fall.along == 0 ? sideways : throwOut;
+					drop.Velocity.vz = fall.along == 0 ? throwOut : sideways;
+					// half a second to a second and a half; the first time, part of that already gone, so they aren't born all at once
+					drop.LifeTime = ONE_FIXED / 2 + (FastRandom() % ONE_FIXED);
+					drop.LifeTime = sprayBorn[d] ? drop.LifeTime : (FastRandom() % drop.LifeTime) + 1;
+					drop.ParticleID = PARTICLE_WATERFALLSPRAY;
+					drop.Size = spray.Size;
+					sprayBorn[d] = true;
+				}
+
+				drop.Colour = RGBA_MAKE(spray.RedScale[CurrentVisionMode], spray.GreenScale[CurrentVisionMode], spray.BlueScale[CurrentVisionMode], spray.Alpha);
+				drop.Position.vx += MUL_FIXED(drop.Velocity.vx, NormalFrameTime);
+				drop.Position.vy += MUL_FIXED(drop.Velocity.vy, NormalFrameTime);
+				drop.Position.vz += MUL_FIXED(drop.Velocity.vz, NormalFrameTime);
+				drop.Velocity.vy += MUL_FIXED(10000 + (FastRandom() & 511), NormalFrameTime);   // stock spray's gravity
+				drop.Offset.vx = drop.Position.vx - drop.Velocity.vx / 4;                     // drawn as a streak, as stock spray is
+				drop.Offset.vy = drop.Position.vy - drop.Velocity.vy / 4;
+				drop.Offset.vz = drop.Position.vz - drop.Velocity.vz / 4;
+
+				RenderParticle(&drop);   // the particle list: a drop it has no room for is left out there, never drawn early
+				measuredSpray++;
+			}
+		}
+
+		// RIPPLES where the foot meets its water: 8 a second, the part of one carried to the next frame, at most 4 in one frame
+		if (fall.water >= 0)
+		{
+			fallRippleShare[f] += 8 * NormalFrameTime;
+
+			for (int n = 0; fallRippleShare[f] >= ONE_FIXED && n < 4; n++)
+			{
+				fallRippleShare[f] -= ONE_FIXED;
+				int const place = fall.from + FastRandom() % length;
+				AddRipple(fall.along == 0 ? place : fall.at, fall.along == 0 ? fall.at : place, 100);
+				measuredRipples++;
+			}
+
+			fallRippleShare[f] = fallRippleShare[f] < ONE_FIXED ? fallRippleShare[f] : 0;   // a long frame's leftover isn't saved up
+		}
+	}
+
+	if (measuredFrames == 300)
+	{
+		LogString("AvPx waterfalls: over 300 frames, " + std::to_string(measuredSheets / 300.0) + " sheets drawn a frame, " + std::to_string(measuredLeftOut)
+		          + " left out for want of room, " + std::to_string(measuredSpray / 300) + " spray drops a frame, " + std::to_string(measuredRipples) + " ripples made, of "
+		          + std::to_string(AvPxFallCount) + " falls");
+		measuredFrames = 0;
+		measuredSheets = measuredLeftOut = measuredSpray = measuredRipples = 0;
 	}
 }
 
