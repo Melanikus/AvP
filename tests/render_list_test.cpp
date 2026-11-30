@@ -2143,6 +2143,20 @@ static void CheckAvPxRoomForTheHud()
 // The longest a size's text in d3_func.cpp may be, in letters: a call's first argument, or a constant's definition ("(kMaxIndices*5) * 3" is 19)
 static std::string::size_type const kLongestSize = 200;
 
+// The text of a source file from a place on, at most this many letters, read letter by letter (as TextUpTo, below: no length worked out from places
+// found in the file)
+static std::string TextFrom(std::string const &source, std::string::size_type from, std::string::size_type most)
+{
+	std::string text;
+
+	for (std::string::size_type i = from; i < source.size() && text.size() < most; i++)
+	{
+		text += source[i];
+	}
+
+	return text;
+}
+
 // The text of d3_func.cpp from a place up to a stop letter, read letter by letter: "" when the stop doesn't come within kLongestSize letters. The
 // file's text is read, so no length is worked out from places found in it: the text only grows, one letter at a time, to a fixed most
 static std::string TextUpTo(std::string const &device, std::string::size_type from, char stop)
@@ -2413,6 +2427,31 @@ static void CheckDrawsTheCardTakes()
 		"SOURCE: RenderList.cpp calls the card's draw in two places only, DrawWholeTriangles and the backwards pass's single triangles, " + std::to_string(calls));
 	Check(parts == 3 && list.find("R_MostTrianglesInOneDraw()") != std::string::npos, "SOURCE: and DrawWholeTriangles, which asks the card's count, draws both batch draws, "
 		+ std::to_string(parts) + " times named");
+
+	// THE CARD'S COUNT IS ASKED AFRESH FOR EACH DEVICE (Drake's NIT on d2bb59cb, Bishop's ruling): a device is never told apart by its address, which a
+	// new one can reuse (a laptop that moves from a big card to a small one would keep the big card's count, and an item over the small one's would go
+	// undrawn). d3_func.cpp forgets the count where it makes the device, after its last CreateDevice, and where it releases it, right after the
+	// release; and R_MostTrianglesInOneDraw keeps no device of its own to compare with. Each place's text is read letter by letter, a fixed most
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp")));
+	std::string::size_type const lastMade = device.rfind("CreateDevice(");
+	std::string::size_type const released = device.find("SAFE_RELEASE(d3d.lpD3DDevice);");
+	std::string::size_type const asking = device.find("uint32_t R_MostTrianglesInOneDraw()");
+	std::string const afterMade = lastMade == std::string::npos ? std::string() : TextFrom(device, lastMade, 1200);
+	std::string const afterRelease = released == std::string::npos ? std::string() : TextFrom(device, released, 200);
+	std::string const askingText = asking == std::string::npos ? std::string() : TextFrom(device, asking, 1200);
+	std::string const askingBody = askingText.substr(0, askingText.find("\n}"));   // up to its own closing brace, at the start of a line
+	int forgets = 0;
+
+	for (std::string::size_type at = device.find("ForgetMostTrianglesInOneDraw("); at != std::string::npos; at = device.find("ForgetMostTrianglesInOneDraw(", at + 1))
+	{
+		forgets++;
+	}
+
+	Check(afterMade.find("ForgetMostTrianglesInOneDraw();") != std::string::npos, "SOURCE: d3_func.cpp forgets the card's count where it makes the device, after its last CreateDevice");
+	Check(afterRelease.find("ForgetMostTrianglesInOneDraw();") != std::string::npos, "SOURCE: and where it releases it, right after SAFE_RELEASE(d3d.lpD3DDevice)");
+	Check(forgets == 3, "SOURCE: those two places, and the forgetting itself: ForgetMostTrianglesInOneDraw named 3 times, " + std::to_string(forgets));
+	Check(!askingBody.empty() && askingBody.find("IDirect3DDevice9") == std::string::npos && askingBody.find("lpD3DDevice !=") == std::string::npos
+		&& askingBody.find("!= d3d.lpD3DDevice") == std::string::npos, "SOURCE: and R_MostTrianglesInOneDraw keeps no device of its own and compares none");
 }
 
 int main()

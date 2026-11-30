@@ -856,28 +856,31 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 
 // THE MOST TRIANGLES THE CARD DRAWS IN ONE CALL: its D3DCAPS9 MaxPrimitiveCount. A card from Direct3D 9's own time gives 65,535; a modern one gives
 // 1,048,575 or more. A call over it fails, and what it held goes undrawn, so RenderList draws a batch in parts of at most this many
-// (RenderList.cpp, DrawWholeTriangles), as the game's other draws do (d3d_render.cpp, static_level_card.cpp). The card is asked once for each device
-// the game makes, again after a new one; while it can't be asked, 65,535, the same number the other draws fall back on.
+// (RenderList.cpp, DrawWholeTriangles), as the game's other draws do (d3d_render.cpp, static_level_card.cpp).
+// The card is asked the first time a draw needs it, and the answer kept. It's forgotten where this file makes the device and where it releases it,
+// so each new device is asked afresh, whatever card it's on. A device is never told apart by its address, which a new one can reuse (Drake's
+// review, 2026-11-30): a laptop that moves from a big card to a small one would keep the big card's count. While the card can't be asked: 65,535,
+// the same number the other draws fall back on.
+static uint32_t mostTrianglesAsked = 0;   // the card's answer; 0 until it's asked after the device is made
+
+static void ForgetMostTrianglesInOneDraw()
+{
+	mostTrianglesAsked = 0;
+}
+
 uint32_t R_MostTrianglesInOneDraw()
 {
-	static IDirect3DDevice9 *askedOf = 0;
-	static uint32_t most = 65535;
-
-	if (d3d.lpD3DDevice != askedOf)
+	if (mostTrianglesAsked == 0 && d3d.lpD3DDevice)
 	{
 		D3DCAPS9 caps;
 
-		most = 65535;
-		askedOf = 0;
-
-		if (d3d.lpD3DDevice && SUCCEEDED(d3d.lpD3DDevice->GetDeviceCaps(&caps)) && caps.MaxPrimitiveCount > 0)
+		if (SUCCEEDED(d3d.lpD3DDevice->GetDeviceCaps(&caps)) && caps.MaxPrimitiveCount > 0)
 		{
-			most = caps.MaxPrimitiveCount;
-			askedOf = d3d.lpD3DDevice;
+			mostTrianglesAsked = caps.MaxPrimitiveCount;
 		}
 	}
 
-	return most;
+	return mostTrianglesAsked > 0 ? mostTrianglesAsked : 65535;
 }
 
 bool R_LockIndexBuffer(class IndexBuffer &indexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, uint16_t **data, enum R_USAGE usage)
@@ -2660,6 +2663,8 @@ bool InitialiseDirect3D()
 			D3DCREATE_SOFTWARE_VERTEXPROCESSING, &d3dpp, &d3d.lpD3DDevice);
 	}
 #endif
+	ForgetMostTrianglesInOneDraw();   // a new device, or none: its card's count is asked afresh (R_MostTrianglesInOneDraw)
+
 	if (FAILED(LastError))
 	{
 		Con_PrintError("Could not create Direct3D device");
@@ -3127,6 +3132,7 @@ void ReleaseDirect3D()
 
 	// release device
 	SAFE_RELEASE(d3d.lpD3DDevice);
+	ForgetMostTrianglesInOneDraw();   // the next device, on whatever card, is asked afresh
 	LogString("Releasing Direct3D9 device...");
 
 	// release object
