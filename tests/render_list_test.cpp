@@ -307,6 +307,7 @@ static int LogLinesContaining(char const *words)
 static uint32_t const kMaxVertices = 4096; // these two are the game's own numbers, from win32/d3_func.cpp
 static uint32_t const kMaxIndices  = 9216;
 static uint32_t const kMainListCorners = 40960;   // and the main list's room, also d3_func.cpp's (CheckTheMainListsRoom reads it there)
+static uint32_t const kMainListIndices = kMainListCorners * 6;   // and its index numbers, 6 a corner (the same)
 
 struct TestList
 {
@@ -619,7 +620,7 @@ static void CheckFillingEveryList()
 		{ "orthoList",    50,  kMaxVertices,     kMaxIndices * 3,     sizeof(ORTHOVERTEX),    1024 },
 		{ "particleList", 200, kMaxVertices * 6, kMaxIndices * 6 * 3, sizeof(PARTICLEVERTEX), 6144 },
 		{ "decalList",    200, 8192 * 2,         12288 * 2,           sizeof(DECAL_VERTEX),   4096 },
-		{ "mainList",     400, kMainListCorners, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX),     kMainListCorners / 4 },
+		{ "mainList",     400, kMainListCorners, kMainListIndices, sizeof(D3DLVERTEX),     kMainListCorners / 4 },
 	};
 
 	for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
@@ -1158,7 +1159,7 @@ static void CheckRain()
 
 	{
 		// The old way: rain didn't ask. The list says no now, so nothing runs past the end, but some of the rain is lost.
-		TestList t("mainList", 400, cornerRoom, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX));
+		TestList t("mainList", 400, cornerRoom, kMainListIndices, sizeof(D3DLVERTEX));
 		t.Open();
 		bool level = true;
 
@@ -1182,7 +1183,7 @@ static void CheckRain()
 
 	{
 		// The way D3D_DrawParticle_Rain does it now: when there's no room, draw what's waiting and start the list again
-		TestList t("mainList", 400, cornerRoom, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX));
+		TestList t("mainList", 400, cornerRoom, kMainListIndices, sizeof(D3DLVERTEX));
 		t.Open();
 
 		for (uint32_t i = 0; i < busy / 4; i++)
@@ -1214,7 +1215,7 @@ static void CheckRain()
 
 	{
 		// On a frame with room, rain makes no flush at all, so a frame like that looks just as it always has
-		TestList t("mainList", 400, cornerRoom, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX));
+		TestList t("mainList", 400, cornerRoom, kMainListIndices, sizeof(D3DLVERTEX));
 		t.Open();
 		uint32_t flushes = 0;
 
@@ -2130,63 +2131,141 @@ static void CheckAvPxRoomForTheHud()
 	Check(Next(0xFFFFFFFFu, false, 0, true) == 8192 && Next(2048, true, 0xFFFFFFFFu, false) == 8192, "the largest numbers held at 8192, with no 32-bit sum to wrap");
 }
 
-// THE MAIN LIST'S SIZE AS d3_func.cpp WRITES IT: the first thing d3d.mainVB->Create is given, a constant's name ("kMainListCorners") or a name times a
-// number ("kMaxVertices*5", as it was), each name's number read from its "const uint32_t <name> = <number>;" line. 0 when it can't be read
-static uint32_t MainListCornersIn(std::string const &device)
+// A SIZE AS d3_func.cpp WRITES IT: whole numbers and named constants multiplied, brackets and spaces aside ("kMainListCorners",
+// "kMainListCorners * 6", "(kMaxIndices*5) * 3", as it was), each name read from its own "const uint32_t <name> = ...;" line the same way, at most
+// three names deep. 0 when it can't be read, or when it passes 2^24 (no list here comes near)
+static uint64_t SizeIn(std::string const &device, std::string const &expression, int depth)
 {
-	std::string const call = "d3d.mainVB->Create(";
-	std::string::size_type const at = device.find(call);
-
-	if (at == std::string::npos)
+	if (depth > 3)
 	{
 		return 0;
 	}
 
-	std::string::size_type const comma = device.find(',', at);
+	std::string plain;
 
-	if (comma == std::string::npos)
+	for (char c : expression)
 	{
-		return 0;
+		plain += (c == '(' || c == ')' || c == ' ' || c == '\t') ? std::string() : std::string(1, c);
 	}
 
-	std::string const first = device.substr(at + call.size(), comma - at - call.size());
-	std::string::size_type const times = first.find('*');
-	std::string const name = first.substr(0, times);
-	uint32_t const by = times == std::string::npos ? 1 : (uint32_t)strtoul(first.c_str() + times + 1, 0, 10);
-	std::string const line = "const uint32_t " + name + " = ";
-	std::string::size_type const defined = device.find(line);
+	uint64_t value = 1;
+	std::string::size_type from = 0;
 
-	if (name.empty() || defined == std::string::npos || by == 0)
+	for (;;)
 	{
-		return 0;
+		std::string::size_type const star = plain.find('*', from);
+		std::string const term = plain.substr(from, star == std::string::npos ? std::string::npos : star - from);
+		uint64_t part = 0;
+
+		if (!term.empty() && term.size() <= 9 && term.find_first_not_of("0123456789") == std::string::npos)
+		{
+			part = strtoull(term.c_str(), 0, 10);
+		}
+		else if (!term.empty() && term.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789") == std::string::npos)
+		{
+			// "const uint32_t <name>", then any spaces, then "=": the name has to end there ("kMaxIndices  = 9216", lined up with the line above it)
+			std::string const head = "const uint32_t " + term;
+			std::string::size_type at = device.find(head), equals = std::string::npos;
+
+			while (at != std::string::npos && equals == std::string::npos)
+			{
+				std::string::size_type const after = device.find_first_not_of(" \t", at + head.size());
+
+				equals = after != std::string::npos && device[after] == '=' ? after : std::string::npos;
+				at = equals == std::string::npos ? device.find(head, at + 1) : at;
+			}
+
+			std::string::size_type const end = equals == std::string::npos ? std::string::npos : device.find(';', equals);
+
+			part = end == std::string::npos ? 0 : SizeIn(device, device.substr(equals + 1, end - equals - 1), depth + 1);
+		}
+
+		value *= part;
+
+		if (value == 0 || value > (1u << 24))
+		{
+			return 0;
+		}
+
+		if (star == std::string::npos)
+		{
+			return value;
+		}
+
+		from = star + 1;
+	}
+}
+
+// The first thing a call in d3_func.cpp is given (what's between "<call>(" and the next comma), as a size
+static uint64_t FirstArgumentSizeIn(std::string const &device, std::string const &call)
+{
+	std::string::size_type const at = device.find(call + "(");
+	std::string::size_type const start = at == std::string::npos ? std::string::npos : at + call.size() + 1;
+	std::string::size_type const comma = start == std::string::npos ? std::string::npos : device.find(',', start);
+
+	return comma == std::string::npos ? 0 : SizeIn(device, device.substr(start, comma - start), 0);
+}
+
+// One of the stock water and molten-metal meshes, as D3D_DrawMoltenMetalMesh_Unclipped writes it: 256 corners, 16 x 16, and the two triangles of
+// each of its 15 x 15 squares, 1,350 index numbers in all (GetNumIndices)
+static bool WriteMesh(TestList &t, texID_t picture)
+{
+	if (!t.list.AddItem(256, picture, TRANSLUCENCY_NORMAL))
+	{
+		return false;
 	}
 
-	unsigned long const number = strtoul(device.c_str() + defined + line.size(), 0, 10);
-	return number > 0 && number <= 65536 && by <= 16 ? (uint32_t)(number * by) : 0;
+	t.WriteCorners(256);
+
+	for (uint32_t square = 0; square < 15 * 15; square++)
+	{
+		uint32_t const corner = (square / 15) * 16 + square % 15;
+
+		t.list.AddTriangle(t.indices, corner, corner + 1, corner + 16, 256);
+		t.list.AddTriangle(t.indices, corner + 1, corner + 17, corner + 16, 256);
+	}
+
+	return true;
 }
 
 // THE MAIN LIST'S ROOM (Frost's finding, 2026-11-30): Colony as a Predator, frames 180-184 of its LargeSpace walk, drew 18,983 corners before its
 // glass, 228 of glass, then the Predator's weapon, about 1,680: 20,892 in all, past the 20,480 the main list was made with (kMaxVertices*5). The
 // list was drawn early to make room (an early flush), so the walls went out before their lamp pass and their shadows (the 11-29 dark walls).
-// d3_func.cpp makes the main list, and the surface normals that go with each of its corners, with kMainListCorners now, 40,960: read there, and
-// that frame written into a list of the size read, with room left over
+// d3_func.cpp makes the main list, and the surface normals that go with each of its corners, with kMainListCorners now, 40,960, and its index
+// list with kMainListIndices, 6 numbers a corner (Drake's review of 17126b6c: the stock meshes ask 5.3 a corner, so with the old 138,240 a frame of
+// them ran out of index numbers at 102 meshes, 26,112 corners). Both read there, and two frames written into a list of the sizes read: the measured
+// one, with room left over; and one of nothing but meshes, which now fills every corner before the index numbers run out
 static void CheckTheMainListsRoom()
 {
 	printf("The main list's room:\n");
 
 	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp")));
-	uint32_t const corners = MainListCornersIn(device);
+	uint64_t const cornersRead = FirstArgumentSizeIn(device, "d3d.mainVB->Create");
+	uint64_t const indicesRead = FirstArgumentSizeIn(device, "d3d.mainIB->Create");
+	uint32_t const corners = cornersRead > 0 && cornersRead <= 65536 ? (uint32_t)cornersRead : 1;
+	uint32_t const indices = indicesRead > 0 ? (uint32_t)indicesRead : 3;
 
 	Check(device.find("const uint32_t kMainListCorners = 40960;") != std::string::npos, "d3_func.cpp gives the main list 40,960 corners, kMainListCorners");
 	Check(device.find("d3d.mainVB->Create(kMainListCorners, sizeof(D3DLVERTEX), USAGE_DYNAMIC);") != std::string::npos
 		&& device.find("SurfaceNormals_Create(kMainListCorners);") != std::string::npos, "and makes the main list and its surface normals with it, so the two stay the same size");
-	Check(corners == kMainListCorners, "the main list is made with 40,960 corners, " + std::to_string(corners));
-	Check(corners <= 65536, "which its 16-bit index numbers can number");
-	Check((uint64_t)corners * 3 <= (uint64_t)kMaxIndices * 5 * 3, "and its index list (kMaxIndices*5*3, 138,240) holds the most so many corners can ask for: 3 each, as a triangle does");
+	Check(device.find("const uint32_t kMainListIndices = kMainListCorners * 6;") != std::string::npos
+		&& device.find("d3d.mainIB->Create(kMainListIndices, USAGE_DYNAMIC);") != std::string::npos, "and its index list with kMainListIndices, 6 numbers for each corner");
+	Check(cornersRead == kMainListCorners, "the main list is made with 40,960 corners, " + std::to_string(cornersRead));
+	Check(cornersRead <= 65536, "which its 16-bit index numbers can number");
+	Check(indicesRead == kMainListIndices, "and its index list with 245,760 numbers, " + std::to_string(indicesRead));
+
+	bool sixAtMost = true;
+
+	for (uint32_t n = 3; n <= 4096; n++)
+	{
+		sixAtMost = sixAtMost && GetNumIndices(n) <= 6 * n;
+	}
+
+	Check(sixAtMost && GetNumIndices(256) == 1350, "6 a corner is the most any shape asks for, 3 to 4,096 corners: the 256-corner mesh asks 1,350 (5.3 a corner), a polygon fewer than 3");
 
 	// The measured frame, in a list of the size read: the level before its glass, 18,983 corners (4,745 four-cornered polygons and a triangle); the
 	// glass, 228 (57 four-cornered); the Predator's weapon, 1,681 (419 four-cornered and a five-cornered). Two pictures, turn about, as the level's do
-	TestList t("mainList", 400, corners > 0 ? corners : 1, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX));
+	TestList t("mainList", 400, corners, indices, sizeof(D3DLVERTEX));
 	t.Open();
 
 	bool whole = true;
@@ -2215,6 +2294,26 @@ static void CheckTheMainListsRoom()
 	Check(t.list.Check(corners / 4), "with a quarter of the list (10,240 corners) still free after it");
 	Check(t.NothingPastTheEnd(), "and nothing was written past the end of its buffers");
 	t.Close();
+
+	// A frame of nothing but the stock meshes (Drake's review): meshes written until the list says no. The corners must be what runs out: 160 meshes,
+	// every one of the 40,960 corners, and 216,000 index numbers; the one after them is left out as full
+	TestList m("mainList", 400, corners, indices, sizeof(D3DLVERTEX));
+	m.Open();
+
+	uint32_t meshes = 0;
+
+	while (meshes < 1000 && WriteMesh(m, 1 + (meshes & 1)))
+	{
+		meshes++;
+	}
+
+	Check(meshes == corners / 256 && m.written == corners, "a frame of nothing but 256-corner meshes fills all the list's corners: " + std::to_string(meshes) + " meshes, "
+		+ std::to_string(m.written) + " corners");
+	Check(m.indexBuffer.GetSize() == meshes * 1350 && m.indexBuffer.GetSize() <= indices, "with room for all their index numbers, " + std::to_string(m.indexBuffer.GetSize())
+		+ " of " + std::to_string(indices));
+	Check(m.list.GetLeftOutBecauseFull() == 1, "and only the one after them is left out as full, " + std::to_string(m.list.GetLeftOutBecauseFull()));
+	Check(m.NothingPastTheEnd(), "and nothing was written past the end of its buffers");
+	m.Close();
 }
 
 int main()
