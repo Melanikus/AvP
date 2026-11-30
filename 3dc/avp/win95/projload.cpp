@@ -3872,7 +3872,7 @@ namespace
 		kept.xMax = (int)box.high[0];
 		kept.yMax = (int)box.high[1];
 		kept.zMax = (int)box.high[2];
-		kept.intensity = rain.intensity;   // 0 (version 1: Colony's density) or 1 to 10000: RainRecordWhy
+		kept.intensity = rain.intensity;   // 0 (version 1: Colony's density) or 1 to 100000: RainRecordWhy
 		kept.firstDrop = kept.drops = 0;   // shared out once every record is read
 		AvPxRainModuleCount++;
 
@@ -4145,6 +4145,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		          + std::to_string(kAvPxRainMostDrops) + " drops");
 	}
 
+	// the level's drops on the card, each module's stretch as shared above (made when the rain is first drawn: d3d_render.cpp RainWorld_Make)
 	AvPxRain_ForgetDrops(used);
 
 	// The waterfalls: the AvPx water surface each foot lands in (the first whose height lies between the lip and the foot, under the lip),

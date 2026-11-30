@@ -522,20 +522,22 @@ int main()
 
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), 1), 0, {}, &v2), "", "intensity 1, the least, kept");
 		Check(v2.intensity == 1 && v2.held.empty(), "and read as 1, nothing held");
-		Says(RainWhy(RainBodyV2(7, Field("room", 64), 10000), 0, {}, &v2), "", "intensity 10000, the most, kept");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 10000), 0, {}, &v2), "", "intensity 10000 (100 per 100 m2), kept");
 		Check(v2.intensity == 10000 && v2.held.empty(), "and read as 10000, nothing held");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 100000), 0, {}, &v2), "", "intensity 100000, the most (the owner, 2026-11-30: \"I meant 1000\"), kept");
+		Check(v2.intensity == 100000 && v2.held.empty(), "and read as 100000, nothing held");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), 0)), "module #7 \"room\"'s intensity 0 is below 1 (hundredths of a drop per 100 square metres)",
 		     "intensity 0: no rain, left out");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), -1)), "module #7 \"room\"'s intensity -1 is below 1 (hundredths of a drop per 100 square metres)",
 		     "intensity -1");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), INT_MIN)), "module #7 \"room\"'s intensity -2147483648 is below 1 (hundredths of a drop per 100 square metres)",
 		     "intensity INT_MIN");
-		Says(RainWhy(RainBodyV2(7, Field("room", 64), 10001), 0, {}, &v2), "", "intensity 10001: kept, held");
-		Check(v2.intensity == 10000 && v2.held == "module #7 \"room\"'s intensity 10001 is past 10000 (100 drops per 100 square metres): held at 10000",
-		      "held at 10000, the log's words in held");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 100001), 0, {}, &v2), "", "intensity 100001: kept, held");
+		Check(v2.intensity == 100000 && v2.held == "module #7 \"room\"'s intensity 100001 is past 100000 (1000 drops per 100 square metres): held at 100000",
+		      "held at 100000, the log's words in held");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), INT_MAX), 0, {}, &v2), "", "intensity INT_MAX: kept, held");
-		Check(v2.intensity == 10000 && v2.held == "module #7 \"room\"'s intensity 2147483647 is past 10000 (100 drops per 100 square metres): held at 10000",
-		      "held at 10000 too");
+		Check(v2.intensity == 100000 && v2.held == "module #7 \"room\"'s intensity 2147483647 is past 100000 (1000 drops per 100 square metres): held at 100000",
+		      "held at 100000 too");
 		Says(RainWhy(RainBodyV2(7, std::vector<char>(64, 'r'), 0)), "its module name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros",
 		     "a bad name AND a bad intensity: the name, the first rule broken");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), 0), 3, { 7 }), "module #7 \"room\"'s intensity 0 is below 1 (hundredths of a drop per 100 square metres)",
@@ -629,9 +631,20 @@ int main()
 		d = AvPxRules::RainDrops({ widest, widest, widest }, { 10000, 10000, 10000 }, 4096);
 		Check(d.size() == 3 && d[0] == 1365 && d[1] == 1365 && d[2] == 1365, "three of the widest modules at 10000: 1365 each of the 4096, nothing wraps");
 
-		// An intensity the reader never hands on is still held here: past 10000 counts as 10000, below 0 and a missing one as version 1
-		d = AvPxRules::RainDrops({ hall }, { 20000 }, 4096);
-		Check(d.size() == 1 && d[0] == 1000, "an intensity of 20000 counts as 10000: 1000");
+		// THE OWNER'S 1000 PER 100 m2 (2026-11-30, intensity 100000): 10 drops a square metre. 2^50 x 100000 is past 2^63 too; cut to hundreds, each of the
+		// widest wants 11,258,999,068, and that times the pool must stay inside 64 bits, so the pool is held at 2^20 (kRainMostPool)
+		d = AvPxRules::RainDrops({ hall }, { 100000 }, 40000);
+		Check(d.size() == 1 && d[0] == 10000, "1000 m2 at 1000 per 100 m2: 10,000 drops");
+		d = AvPxRules::RainDrops({ widest, widest, widest }, { 100000, 100000, 100000 }, 4096);
+		Check(d.size() == 3 && d[0] == 1365 && d[1] == 1365 && d[2] == 1365, "three of the widest modules at 100000: 1365 each of the 4096, nothing wraps");
+		d = AvPxRules::RainDrops({ widest }, { 100000 }, INT_MAX);
+		Check(d.size() == 1 && d[0] == (1 << 20), "the widest at 100000 with a pool of INT_MAX: the pool held at 2^20, all of it, nothing wraps");
+		d = AvPxRules::RainDrops({ hall }, { 100000 }, -5);
+		Check(d.size() == 1 && d[0] == 0, "a pool below 0 counts as none: no drops");
+
+		// An intensity the reader never hands on is still held here: past 100000 counts as 100000, below 0 and a missing one as version 1
+		d = AvPxRules::RainDrops({ hall }, { 200000 }, 40000);
+		Check(d.size() == 1 && d[0] == 10000, "an intensity of 200000 counts as 100000: 10,000");
 		d = AvPxRules::RainDrops({ hall, hall }, { -5 }, 4096);
 		Check(d.size() == 2 && d[0] == 24 && d[1] == 24, "-5 and a missing intensity count as version 1: 24 each (1000 m2 / 41 m2)");
 

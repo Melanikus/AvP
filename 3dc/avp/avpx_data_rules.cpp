@@ -504,7 +504,7 @@ namespace AvPxRules
 			if (intensity > kRainMostIntensity)
 			{
 				made.held = RainNamed(made) + "'s intensity " + std::to_string(intensity) + " is past " + std::to_string(kRainMostIntensity)
-				            + " (100 drops per 100 square metres): held at " + std::to_string(kRainMostIntensity);
+				            + " (" + std::to_string(kRainMostIntensity / 100) + " drops per 100 square metres): held at " + std::to_string(kRainMostIntensity);
 			}
 		}
 
@@ -580,7 +580,7 @@ namespace AvPxRules
 
 	// The drops one module wants, at least one. Version 1 (intensity 0): Colony's density, area / 41,000,000, exactly as before version 2. Version 2: the area
 	// in square units (1 mm x 1 mm), and 100 square metres is 10^8 of them, so drops = area / 10^8 x intensity / 100. The area is cut to whole hundreds
-	// first (square centimetres), so the product stays inside 64 bits: at most 2^50 / 100 x 10000, about 1.1 x 10^17 (2^50 x 10000 would be past 2^63)
+	// first (square centimetres), so the product stays inside 64 bits: at most 2^50 / 100 x 100000, about 1.1 x 10^18 (2^50 x 100000 would be past 2^63)
 	static long long RainWanted(long long area, int intensity)
 	{
 		area = area > 0 ? area : 0;
@@ -595,9 +595,12 @@ namespace AvPxRules
 	{
 		long long wanted = 0;
 
+		// the pool held from 0 to kRainMostPool, so a share's sum below (a module's want, at most about 1.1 x 10^10, times the pool) stays inside 64 bits
+		mostDrops = mostDrops < 0 ? 0 : (mostDrops < kRainMostPool ? mostDrops : kRainMostPool);
+
 		for (size_t i = 0; i < areas.size(); i++)
 		{
-			wanted += RainWanted(areas[i], i < intensities.size() ? intensities[i] : 0);   // each at most about 1.1 x 10^9
+			wanted += RainWanted(areas[i], i < intensities.size() ? intensities[i] : 0);   // each at most about 1.1 x 10^10
 		}
 
 		std::vector<int> drops;
@@ -609,7 +612,7 @@ namespace AvPxRules
 
 			if (wanted > mostDrops)
 			{
-				want = want * mostDrops / wanted;   // at most about 1.1 x 10^9 x 2^31, inside 64 bits
+				want = want * mostDrops / wanted;   // at most about 1.1 x 10^10 x 2^20, about 1.2 x 10^16, inside 64 bits
 				want = want > 0 ? want : 1;
 			}
 
