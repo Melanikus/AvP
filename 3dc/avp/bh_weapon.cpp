@@ -4512,6 +4512,7 @@ void LoadStrategy_Grenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default grende
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	sbPtr = CreateGrenadeKernel(I_BehaviourGrenade,&block->dynamics.Position,&block->dynamics.OrientMat,0);
 	if(!sbPtr) return;
 
@@ -4565,6 +4566,7 @@ void LoadStrategy_ClusterGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default grenade
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	sbPtr = CreateGrenadeKernel(I_BehaviourClusterGrenade,&block->dynamics.Position,&block->dynamics.OrientMat,0);
 	if(!sbPtr) return;
 
@@ -4617,6 +4619,7 @@ void LoadStrategy_FlareGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default grende
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	sbPtr = CreateGrenadeKernel(I_BehaviourFlareGrenade,&block->dynamics.Position,&block->dynamics.OrientMat,0);
 	if(!sbPtr) return;
 
@@ -4672,6 +4675,7 @@ void LoadStrategy_ProxGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default grende
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	sbPtr = CreateGrenadeKernel(I_BehaviourProximityGrenade,&block->dynamics.Position,&block->dynamics.OrientMat,0);
 	if(!sbPtr) return;
 
@@ -4727,6 +4731,7 @@ void LoadStrategy_Rocket(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default grende
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	sbPtr = CreateRocketKernel(&block->dynamics.Position,&block->dynamics.OrientMat,0);
 	if(!sbPtr) return;
 
@@ -4779,6 +4784,7 @@ void LoadStrategy_PPPlasmaBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default bolt
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	sbPtr = CreatePPPlasmaBoltKernel(&block->dynamics.Position,&block->dynamics.OrientMat,0);
 	if(!sbPtr) return;
 
@@ -4835,6 +4841,7 @@ void LoadStrategy_PredatorEnergyBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default bolt
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	sbPtr = InitialiseEnergyBoltBehaviourKernel(&block->dynamics.Position,&block->dynamics.OrientMat,0,&block->damage,ONE_FIXED);
 	if(!sbPtr) return;
 
@@ -4944,6 +4951,7 @@ void LoadStrategy_Molotov(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default molotov
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	dPtr = SpawnMolotovCocktail(0,&block->dynamics.OrientMat);
 	if(!dPtr) return;
 
@@ -5149,8 +5157,8 @@ void LoadStrategy_SpearBolt(/*SAVE_BLOCK_HEADER*/SAVE_BLOCK_STRATEGY_HEADER* hea
 	behav = (SPEAR_BEHAV_BLOCK*)sbPtr->SBdataptr;
 
 	COPYELEMENT_LOAD(counter)
-	COPYELEMENT_LOAD(Orient)
-	COPYELEMENT_LOAD(Position)
+	HOLDTURN_LOAD(Orient)
+	HOLDPLACE_LOAD(Position)
 	COPYELEMENT_LOAD(Android)
 	COPYELEMENT_LOAD(Type)
 	COPYELEMENT_LOAD(SubType)
@@ -5486,6 +5494,7 @@ void LoadStrategy_FrisbeeEnergyBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 	if(header->size!=sizeof(*block)) return;
 
 	//create default bolt
+	if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 	sbPtr = InitialiseFrisbeeBoltBehaviourKernel(&block->dynamics.Position,&block->dynamics.OrientMat,0,&block->damage,ONE_FIXED);
 	if(!sbPtr) return;
 
