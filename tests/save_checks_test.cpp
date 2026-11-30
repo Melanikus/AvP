@@ -757,6 +757,20 @@ static void TestTheHolds()
 	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor a height as far up as a number goes");
 	car.vy = INT_MAX;
 	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor as far down");
+
+	// Its step: up or down only, and none unless the car is moving
+	VECTORCH step = { 0, 0, 0 };
+
+	Check(Save_LiftStepIsOnItsTrack(&step, false) && Save_LiftStepIsOnItsTrack(&step, true), "no step is right for a car at rest or moving");
+	step.vy = -83;
+	Check(Save_LiftStepIsOnItsTrack(&step, true), "a moving car's step up its track is right");
+	Check(!Save_LiftStepIsOnItsTrack(&step, false), "but not for a car at rest, which the game never moves again by itself");
+	step.vy = 0;
+	step.vx = 1;
+	Check(!Save_LiftStepIsOnItsTrack(&step, true), "nor a step of a millimetre to the side, even moving");
+	step.vx = 0;
+	step.vz = INT_MIN;
+	Check(!Save_LiftStepIsOnItsTrack(&step, true), "nor one as far as a number goes");
 	CheckNothingRefused("the lift's check alone counts nothing: its loader counts");
 }
 

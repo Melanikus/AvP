@@ -105,6 +105,11 @@ bool Save_DynamicsHasARealPlace(const struct dynamicsblock *saved);
 // the top end to the bottom end (top is the smaller number). Whether this place is one of those.
 bool Save_LiftCarIsOnItsTrack(const struct vectorch *car, const struct vectorch *home, int top, int bottom);
 
+// And its step. The lift is the one kind whose step the game doesn't make again from its speed each frame (UseDisplacement, dynblock.cpp):
+// its own code sets it while the car moves, up or down only, and to nothing when it stops (bh_platform_lift.cpp). So a saved step has no x
+// and no z, and no y either unless the car is moving. Whether this step is one of those.
+bool Save_LiftStepIsOnItsTrack(const struct vectorch *step, bool moving);
+
 // A target a loader found by a name from the save: kept only if it has a place in the world (its dynamics), which the NPC or the disc
 // reads every frame it has a target. The name can be anything in the level's, such as a placed sound's, which has none. Nothing goes in,
 // nothing comes out; a target with no place is counted as refused.
