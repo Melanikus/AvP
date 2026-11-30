@@ -19,13 +19,16 @@
 //
 // A WAY. A search over the polygons, from the polygon under the start to the polygon under the goal. Each polygon is reached at a point: the
 // start, for the first, and otherwise where the way came onto it. Going on from there costs the distance to where the way leaves, times that
-// polygon's price: 1 for a wall or a ceiling, and for a floor whatever price the search is given. With a price of 10, a metre of floor costs
-// as much as ten metres of wall, so the way goes up the wall wherever that's less than ten times as far. The goal is reached the same way,
-// from its own polygon, so the way also leaves the start by its nearest wall.
+// polygon's price: 1 for a wall or a ceiling, and for a floor whatever price the search is given. An alien's floor is 1.5 (kAlienWaysFloorPrice,
+// alien_ways_guide.h; the owner, 2026-11-29: "Exactly 1.5x"; it was 10): a metre of floor costs as much as a metre and a half of wall, so the
+// way goes up the wall wherever that, its climb up and back down included, is less than one and a half times as far. A short trip stays on the
+// floor; a long one climbs (in alien_ways_guide_test's 2 m corridor, from a price of 1.25). Why 1.5: at 10, many long searches found no way
+// before the cap (Frost's test fight on a copy of Stranded, 2026-11-29: 12 of 107 searches said "no way joins up" at 10, none of 100 at 1.5).
+// The goal is reached the same way, from its own polygon, so the way also leaves the start by its nearest wall.
 //
 //        cheap floor (price 1):   A ------------------------- B          all floor
-//        floor is lava (10):      A                           B
-//                                  \_________________________/            up the wall, along it, and back down
+//        floor is lava (1.5,      A                           B
+//          a long trip):           \_________________________/            up the wall, along it, and back down
 //
 // WHAT IT DOESN'T KNOW: the alien's width, jumps across air, and lifts. A way here means the surfaces join up, not that an alien fits. The game's
 // physics decides the rest. A door it knows only as some polygons with the door's number, and whether that door is shut only by being told
@@ -33,7 +36,7 @@
 //
 // HOW IT WAS CHOSEN. Measured with no game running on the 32 stock levels, with an offline copy of this map. On 1,636 route
 // legs, a floor price of 10 left 79% less floor between a leg's ends than price 1, with ways 41% longer, and past 10 almost no more floor was
-// left behind. The map keeps 4.6 MB on an average level and 8 MB at most. A grid of every surface would have been 251 MB on average.
+// left behind (10 was the alien's price until 2026-11-29; it is 1.5 since: A WAY, above). The map keeps 4.6 MB on an average level and 8 MB at most. A grid of every surface would have been 251 MB on average.
 //
 // NOTHING HERE KNOWS ABOUT THE GAME. It's handed a plain list of polygons, in the game's numbers (millimetres, and y goes down), so a test can
 // make up a small world and check every answer.
