@@ -854,6 +854,32 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 	return true;
 }
 
+// THE MOST TRIANGLES THE CARD DRAWS IN ONE CALL: its D3DCAPS9 MaxPrimitiveCount. A card from Direct3D 9's own time gives 65,535; a modern one gives
+// 1,048,575 or more. A call over it fails, and what it held goes undrawn, so RenderList draws a batch in parts of at most this many
+// (RenderList.cpp, DrawWholeTriangles), as the game's other draws do (d3d_render.cpp, static_level_card.cpp). The card is asked once for each device
+// the game makes, again after a new one; while it can't be asked, 65,535, the same number the other draws fall back on.
+uint32_t R_MostTrianglesInOneDraw()
+{
+	static IDirect3DDevice9 *askedOf = 0;
+	static uint32_t most = 65535;
+
+	if (d3d.lpD3DDevice != askedOf)
+	{
+		D3DCAPS9 caps;
+
+		most = 65535;
+		askedOf = 0;
+
+		if (d3d.lpD3DDevice && SUCCEEDED(d3d.lpD3DDevice->GetDeviceCaps(&caps)) && caps.MaxPrimitiveCount > 0)
+		{
+			most = caps.MaxPrimitiveCount;
+			askedOf = d3d.lpD3DDevice;
+		}
+	}
+
+	return most;
+}
+
 bool R_LockIndexBuffer(class IndexBuffer &indexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, uint16_t **data, enum R_USAGE usage)
 {
 	if (indexBuffer._isLocked) {

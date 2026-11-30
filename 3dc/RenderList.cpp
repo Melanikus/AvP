@@ -504,6 +504,27 @@ static bool UntexturedSolid(RenderItem const *it)
 	return EditorFillUntextured && get_texID(it->sortKey) == NO_TEXTURE && get_transType(it->sortKey) == TRANSLUCENCY_OFF;
 }
 
+// A BATCH IN PARTS THE CARD CAN TAKE (Bishop's ruling, 2026-11-30): the card draws at most R_MostTrianglesInOneDraw triangles in one call (its
+// MaxPrimitiveCount: 65,535 on a card from Direct3D 9's time), and a call over it fails, so what it held goes undrawn. The main list's 245,760 index
+// numbers let one batch of same-picture meshes pass that: 150 water meshes in a row are 67,500 triangles, and the most, 160 of them filling all
+// 40,960 corners, 72,000 (the old 138,240 held at most 46,080). So a
+// batch goes in parts of at most that many, one after the other, each a whole number of triangles (3 index numbers each): every triangle once, in the
+// order one call would have drawn them.
+static void DrawWholeTriangles(uint32_t baseVertexIndex, uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives)
+{
+	uint32_t const asked = R_MostTrianglesInOneDraw();
+	uint32_t const most = asked > 0 ? asked : 1;
+
+	while (numPrimitives > 0)
+	{
+		uint32_t const now = numPrimitives < most ? numPrimitives : most;
+
+		R_DrawIndexedPrimitive(baseVertexIndex, 0, numVerts, startIndex, now);
+		startIndex += now * 3;
+		numPrimitives -= now;
+	}
+}
+
 // onlyTinted: only the items added for the editor's selected object (the editor's green pass; nothing is tinted in the game). onlyTextured: only the items with a texture of their own,
 // whatever their see-through mode (the No Textures fill's plain lines; the caller sets the colour and the lines)
 void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards, bool onlyTinted, bool onlyTextured)
@@ -591,7 +612,7 @@ void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief
 		}
 		else
 		{
-			R_DrawIndexedPrimitive(0, 0, (**vb).GetSize(), it->indexStart, numPrimitives);
+			DrawWholeTriangles(0, (**vb).GetSize(), it->indexStart, numPrimitives);
 		}
 
 		// back to the tint pass's lines in a plain colour (DrawTheSelectedInGreen set them)
@@ -741,7 +762,7 @@ void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)
 					d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
 				}
 
-				R_DrawIndexedPrimitive(baseIndexValue, 0, (**vb).GetSize(), it->indexStart, numPrimitives);
+				DrawWholeTriangles(baseIndexValue, (**vb).GetSize(), it->indexStart, numPrimitives);
 
 				if (filled)
 				{
