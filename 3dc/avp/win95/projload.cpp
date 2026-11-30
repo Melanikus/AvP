@@ -97,6 +97,12 @@
 #include "model_needs.h"
 #include <string>
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29, a proof)
+#include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
+#include "md5.h"         // and its number is made from its name, as the level's own sounds' are
+
+// object_setup.cpp's: one object for the level's list, made into the game's own when the level starts (create_strategies_from_list)
+void AddToBehaviourList(const char *name, const ObjectID &ID, AVP_BEHAVIOUR_TYPE sb_type, void *bhdata, int shapeindex,
+                        Object_Alternate_Locations_Chunk *loc_chunk, int flags);
 
 // store texture handles for ingame textures
 std::vector<texID_t> ingameTextureList;
@@ -3678,6 +3684,8 @@ AvPxWaterSurface AvPxWaterSurfaces[kAvPxWaterMostSurfaces];
 int AvPxWaterSurfaceCount = 0;
 AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
 int AvPxRainModuleCount = 0;
+AvPxFall AvPxFalls[kAvPxFallMost];
+int AvPxFallCount = 0;
 
 namespace
 {
@@ -3971,6 +3979,226 @@ namespace
 		AvPxRainModuleCount++;
 	}
 
+	// An AVPXFALL record: one waterfall, kept in AvPxFalls when every check passes. Which water its foot lands in, and its spray drops, are
+	// found once every record is read (AvPxData_ReadLevel)
+	void TakeFall(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
+	{
+		std::string const what = "AVPXFALL, a waterfall";
+		int const kFallBodyBytes = 13 * 4 + kWaterNameBytes;   // 180
+
+		if (version > 1)
+		{
+			LeftOut(file, record, what, "version " + std::to_string(version) + " is newer than this AvPx reads (1)");
+			return;
+		}
+
+		if (bytes != kFallBodyBytes)
+		{
+			LeftOut(file, record, what, "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kFallBodyBytes));
+			return;
+		}
+
+		if (AvPxFallCount >= kAvPxFallMost)
+		{
+			LeftOut(file, record, what, "a level has at most " + std::to_string(kAvPxFallMost) + " waterfalls");
+			return;
+		}
+
+		int const along = IntAt(body, 4), from = IntAt(body, 8), to = IntAt(body, 12), at = IntAt(body, 16);
+		int const top = IntAt(body, 20), bottom = IntAt(body, 24), pours = IntAt(body, 28), scroll = IntAt(body, 32);
+		int const alpha = IntAt(body, 36), spray = IntAt(body, 40), repeat = IntAt(body, 44), stock = IntAt(body, 48);
+		char const *const name = body + 52;
+
+		char const *const fields[5] = { "lip_from", "lip_to", "lip_at", "top_y", "bottom_y" };
+		int const values[5] = { from, to, at, top, bottom };
+
+		for (int i = 0; i < 5; i++)
+		{
+			if (values[i] < -kFarthest || values[i] > kFarthest)
+			{
+				LeftOut(file, record, what, std::string(fields[i]) + " " + std::to_string(values[i]) + " is past +-" + std::to_string(kFarthest));
+				return;
+			}
+		}
+
+		// Each rule in words, the first one broken
+		std::string const why = along != 0 && along != 1 ? "along " + std::to_string(along) + " is neither 0 (x) nor 1 (z)"
+		                      : from >= to ? "lip_from " + std::to_string(from) + " is not below lip_to " + std::to_string(to)
+		                      : top >= bottom ? "top_y " + std::to_string(top) + " is not above bottom_y " + std::to_string(bottom) + " (y grows downwards)"
+		                      : pours != 1 && pours != -1 ? "pours " + std::to_string(pours) + " is neither +1 nor -1"
+		                      : scroll < 0 || scroll > 100000 ? "scroll " + std::to_string(scroll) + " is not from 0 to 100000"
+		                      : alpha < 0 || alpha > 255 ? "alpha " + std::to_string(alpha) + " is not from 0 to 255"
+		                      : spray != 0 && spray != 1 ? "spray " + std::to_string(spray) + " is neither 0 nor 1"
+		                      : repeat != 0 && (repeat < 64 || repeat > kFarthest) ? "texture_repeat " + std::to_string(repeat) + " is neither 0 nor from 64 to " + std::to_string(kFarthest)
+		                      : stock < 0 || stock > 5 ? "stock_water " + std::to_string(stock) + " is not from 0 to 5"
+		                      : std::string();
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, why);
+			return;
+		}
+
+		// The name, as a water surface's: plain ASCII, then a NUL inside the field, then nothing but zeros; all zeros with a stock picture
+		int length = 0;
+
+		while (length < kWaterNameBytes && name[length])
+		{
+			length++;
+		}
+
+		bool nameKept = stock ? length == 0 : (length > 0 && length < kWaterNameBytes);
+
+		for (int i = 0; nameKept && i < kWaterNameBytes; i++)
+		{
+			unsigned char const c = (unsigned char)name[i];
+			nameKept = i < length ? (c >= 0x20 && c <= 0x7e) : c == 0;
+		}
+
+		if (!nameKept)
+		{
+			LeftOut(file, record, what, stock ? "it picks stock water " + std::to_string(stock) + " and its texture field isn't all zeros"
+			                                  : "its texture name isn't 1 to 127 plain ASCII bytes, a NUL and then only zeros");
+			return;
+		}
+
+		std::string const texture = stock ? std::string(kStockWater[stock - 1]) : std::string(name, length);
+		int image = -1;
+
+		if (stock)
+		{
+			if (!stockMade[stock - 1])
+			{
+				stockImage[stock - 1] = Tex_CreateFromRIM(kStockWater[stock - 1]);
+				stockMade[stock - 1] = true;
+			}
+
+			image = stockImage[stock - 1] == MISSING_TEXTURE ? -1 : (int)stockImage[stock - 1];
+		}
+		else
+		{
+			image = LevelImage(level, texture.c_str());
+		}
+
+		if (image < 0)
+		{
+			LeftOut(file, record, what, stock ? "AvPx's stock water " + std::to_string(stock) + " (" + texture + ") can't be loaded"
+			                                  : "its texture \"" + texture + "\" is not one of the level's own loaded textures");
+			return;
+		}
+
+		// The level's own box, all its rooms together (not the infinite module at the array's start)
+		MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
+		long long least[3] = { 0, 0, 0 }, most[3] = { 0, 0, 0 };
+		bool any = false;
+
+		for (MODULE **m = modules; m && *m; m++)
+		{
+			MODULE const *const module = *m;
+
+			if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+			{
+				continue;
+			}
+
+			long long const low[3] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny,
+			                           (long long)module->m_world.vz + module->m_minz };
+			long long const high[3] = { (long long)module->m_world.vx + module->m_maxx, (long long)module->m_world.vy + module->m_maxy,
+			                            (long long)module->m_world.vz + module->m_maxz };
+
+			for (int k = 0; k < 3; k++)
+			{
+				least[k] = !any || low[k] < least[k] ? low[k] : least[k];
+				most[k] = !any || high[k] > most[k] ? high[k] : most[k];
+			}
+
+			any = true;
+		}
+
+		if (!any)
+		{
+			LeftOut(file, record, what, "the level has no modules");
+			return;
+		}
+
+		// CUT TO THE LEVEL'S BOX, as a water surface is (Drake's trim): the lip along its axis, the top and the foot in y. Each cut number
+		// lies between the record's own two, which are within +-2^24, so each fits an int
+		int const lip = along == 0 ? 0 : 2, other = along == 0 ? 2 : 0;
+
+		if (at < least[other] || at > most[other])
+		{
+			LeftOut(file, record, what, "its lip_at " + std::to_string(at) + " is outside the level (" + std::to_string(least[other]) + ".."
+			        + std::to_string(most[other]) + ")");
+			return;
+		}
+
+		long long const cutFrom = least[lip] > from ? least[lip] : from, cutTo = most[lip] < to ? most[lip] : to;
+		long long const cutTop = least[1] > top ? least[1] : top, cutBottom = most[1] < bottom ? most[1] : bottom;
+
+		if (cutFrom >= cutTo || cutTop >= cutBottom)
+		{
+			LeftOut(file, record, what, "its sheet is wholly outside the level: nothing is left of it inside");
+			return;
+		}
+
+		AvPxFall &fall = AvPxFalls[AvPxFallCount];
+		fall.modules.clear();
+
+		// The modules the sheet passes through: drawn while one of them is on screen
+		for (MODULE **m = modules; m && *m; m++)
+		{
+			MODULE const *const module = *m;
+
+			if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+			{
+				continue;
+			}
+
+			long long const low[3] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny,
+			                           (long long)module->m_world.vz + module->m_minz };
+			long long const high[3] = { (long long)module->m_world.vx + module->m_maxx, (long long)module->m_world.vy + module->m_maxy,
+			                            (long long)module->m_world.vz + module->m_maxz };
+
+			if (low[lip] < cutTo && high[lip] > cutFrom && low[other] <= at && at <= high[other] && low[1] < cutBottom && high[1] > cutTop)
+			{
+				fall.modules.push_back(module);
+			}
+		}
+
+		if (fall.modules.empty())
+		{
+			LeftOut(file, record, what, "its sheet lies in none of the level's modules");
+			return;
+		}
+
+		fall.along = along;
+		fall.from = (int)cutFrom;
+		fall.to = (int)cutTo;
+		fall.at = at;
+		fall.topY = (int)cutTop;
+		fall.bottomY = (int)cutBottom;
+		fall.pours = pours;
+		fall.scroll = scroll;
+		fall.alpha = alpha;
+		fall.spray = spray;
+		fall.textureRepeat = repeat;
+		fall.texture = image;
+		fall.textureFrom = from;
+		fall.textureTo = to;
+		fall.textureTop = top;
+		fall.textureBottom = bottom;
+		fall.water = -1;
+		fall.firstDrop = fall.drops = 0;
+		AvPxFallCount++;
+
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): the lip along " + (along ? "z " : "x ")
+		          + std::to_string(fall.from) + ".." + std::to_string(fall.to) + " at " + (along ? "x " : "z ") + std::to_string(at) + ", y "
+		          + std::to_string(fall.topY) + " down to " + std::to_string(fall.bottomY) + ", pouring to " + (pours > 0 ? "+" : "-") + (along ? "x" : "z")
+		          + (stock ? ", AvPx's stock water " + std::to_string(stock) + " \"" : ", the level's texture \"") + texture + "\" (image " + std::to_string(image)
+		          + ") repeating every " + (repeat ? std::to_string(repeat) : std::string("sheet")) + ", running down " + std::to_string(scroll) + " a second, alpha "
+		          + std::to_string(alpha) + (spray ? ", spray" : ", no spray") + ", in " + std::to_string(fall.modules.size()) + " module(s)");
+	}
+
 	// An AVPXWATR record: one water surface, kept in AvPxWaterSurfaces when every check passes
 	void TakeWater(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
 	{
@@ -4225,6 +4453,13 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	AvPxWaterSurfaceCount = 0;
 	AvPxRainModuleCount = 0;
 
+	for (int i = 0; i < kAvPxFallMost; i++)
+	{
+		AvPxFalls[i].modules.clear();
+	}
+
+	AvPxFallCount = 0;
+
 	// THE POSITIVE CONTROL (a proof's): one line every time this runs, so a level with no line shows the reader never ran
 	if (level == INVALID_RIFFHANDLE || !level->fc)
 	{
@@ -4300,6 +4535,10 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 			{
 				TakeRain(level, file, record, version, body, bytes);
 			}
+			else if (!memcmp(here, "AVPXFALL", 8))
+			{
+				TakeFall(level, file, record, version, body, bytes);
+			}
 			else
 			{
 				LeftOut(file, record, kind, "a kind this AvPx doesn't read");
@@ -4352,6 +4591,88 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	}
 
 	AvPxRain_ForgetDrops();
+
+	// The waterfalls: the AvPx water surface each foot lands in (the first whose height lies between the lip and the foot, under the lip),
+	// and the spray drops shared out alike among the falls that spray, at most 300 each
+	int sprayers = 0;
+
+	for (int i = 0; i < AvPxFallCount; i++)
+	{
+		sprayers += AvPxFalls[i].spray ? 1 : 0;
+	}
+
+	int dropsUsed = 0;
+
+	for (int i = 0; i < AvPxFallCount; i++)
+	{
+		AvPxFall &fall = AvPxFalls[i];
+
+		for (int s = 0; s < AvPxWaterSurfaceCount && fall.water < 0; s++)
+		{
+			AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+			int const lipMin = fall.along == 0 ? surface.xMin : surface.zMin, lipMax = fall.along == 0 ? surface.xMax : surface.zMax;
+			int const otherMin = fall.along == 0 ? surface.zMin : surface.xMin, otherMax = fall.along == 0 ? surface.zMax : surface.xMax;
+
+			if (surface.y > fall.topY && surface.y <= fall.bottomY && lipMin < fall.to && lipMax > fall.from && otherMin <= fall.at && fall.at <= otherMax)
+			{
+				fall.water = s;
+			}
+		}
+
+		int const share = sprayers ? kAvPxFallMostSprayDrops / sprayers : 0;
+		fall.firstDrop = dropsUsed;
+		fall.drops = fall.spray ? (share < 300 ? share : 300) : 0;
+		dropsUsed += fall.drops;
+
+		LogString("AvPx data, " + std::string(file) + ": waterfall " + std::to_string(i + 1) + ": " + std::to_string(fall.drops) + " spray drops, "
+		          + (fall.water >= 0 ? "ripples on water surface " + std::to_string(fall.water + 1) + " at y " + std::to_string(AvPxWaterSurfaces[fall.water].y)
+		                             : std::string("no AvPx water at its foot, so no ripples")));
+
+		// ITS OWN SOUND (the owner: "Its own sound"): stock's waterfall sound, Fall's waterfl1.wav (fastfile Snd12.FFL), looping, at the middle
+		// of the sheet, at full volume within half the sheet's size and 2 m, fading out 30 m further. It is a placed sound of the level's own
+		// kind, made as setup_sounds makes theirs, so the game plays it, saves it and lets go of it as it does theirs. The name is a fixed one
+		// of AvPx's, never one from the file
+		LOADED_SOUND const *const sound = GetSound("Env/Fall/Waterfl1.wav");
+		static char const kSoundName[] = "Waterfl1.wav";
+		SOUND_TOOLS_TEMPLATE *const stt = sound ? (SOUND_TOOLS_TEMPLATE *)PoolAllocateMem(sizeof(SOUND_TOOLS_TEMPLATE)) : 0;
+		char *const soundName = stt ? (char *)PoolAllocateMem(sizeof(kSoundName)) : 0;
+
+		if (!soundName)
+		{
+			LogString("AvPx data, " + std::string(file) + ": waterfall " + std::to_string(i + 1) + ": no sound (the game's sound is off, or Fall's waterfl1.wav can't be loaded)");
+			continue;
+		}
+
+		int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 (the reader's bounds)
+		int const middle = fall.from + length / 2, middleY = fall.topY + height / 2;
+
+		stt->position = fall.along == 0 ? VECTORCH{ middle, middleY, fall.at } : VECTORCH{ fall.at, middleY, middle };
+		stt->inner_range = (unsigned long)((length > height ? length : height) / 2) + 2000;
+		stt->outer_range = stt->inner_range + 30000;
+		stt->max_volume = 127;
+		stt->pitch = 0;
+		stt->playing = 1;
+		stt->loop = 1;
+		memcpy(soundName, kSoundName, sizeof(kSoundName));
+		stt->sound_name = soundName;
+		stt->sound_loaded = sound;
+
+		// Its own name, and its number made from that name as Sound_Object_Chunk::CalculateID makes a level sound's
+		std::string const objectName = "AvPx waterfall " + std::to_string(i + 1);
+		char digest[16];
+		static_assert(sizeof(ObjectID) <= sizeof(digest), "an object's number is made from the first bytes of the sum");
+		md5_buffer(objectName.c_str(), (unsigned int)objectName.size(), digest);
+		digest[7] = 0;
+		ObjectID id;
+		memcpy(&id, digest, sizeof(id));
+		AddToBehaviourList(objectName.c_str(), id, I_BehaviourPlacedSound, (void *)stt, -1, 0, 0);
+
+		LogString("AvPx data, " + std::string(file) + ": waterfall " + std::to_string(i + 1) + ": its sound, waterfl1.wav, at " + std::to_string(stt->position.vx) + " "
+		          + std::to_string(stt->position.vy) + " " + std::to_string(stt->position.vz) + ", heard fully within " + std::to_string(stt->inner_range) + " and to "
+		          + std::to_string(stt->outer_range));
+	}
+
+	AvPxFall_ForgetSpray();
 
 	// The patches, shared out: each surface may have this many, so the level as a whole never has more than kMostPatches. A surface
 	// that would need more gets bigger patches (coarser waves) until it fits; it is never left out for its size

@@ -50,6 +50,34 @@ struct AvPxRainModule
 extern AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
 extern int AvPxRainModuleCount;
 
+// WATERFALLS, AVPXFALL version 1 (the owner, 2026-11-29: "Curtain + spray at foot", "World-aligned", "Yes, ripples", "Its own sound"; the
+// layout is Dietrich's, agreed with Frost: 13 whole numbers, then a 128-byte texture name as a water surface's). A see-through picture
+// sheet hangs straight down from a lip along x or z, the picture running down it; spray rises where it lands, and where it lands in an
+// AvPx water surface it makes ripples. It does nothing to play, as stock's waterfall doesn't.
+int const kAvPxFallMost = 16;               // waterfalls a level can have; past this, the rest are left out
+int const kAvPxFallMostSprayDrops = 1000;   // AvPx's own spray drops, every fall together: never the game's 5000 particles. With
+                                            // those, the particle list's room (6144 of 4 corners) still holds every one
+
+struct AvPxFall
+{
+	int along;                    // 0: the lip runs along x, at z = at; 1: it runs along z, at x = at
+	int from, to, at;             // the lip, cut to the level's box
+	int topY, bottomY;            // the sheet's top (the lip's height) and its foot, cut to the level's box (y grows downwards)
+	int pours;                    // +1 or -1: the side of the other axis it pours to, where the spray is thrown
+	int scroll;                   // how fast the picture runs down, in units a second
+	int alpha;                    // 0 to 255, 255 solid
+	int spray;                    // 1: spray at the foot
+	int textureRepeat, texture;   // as a water surface's: 0 stretches the picture once over the sheet
+	// The record's own sheet, before the cut: the picture is laid over this one, so a cut sheet looks as it would whole
+	int textureFrom, textureTo, textureTop, textureBottom;
+	int water;                    // the AvPx water surface the foot lands in (its place in AvPxWaterSurfaces), or -1: no ripples
+	int firstDrop, drops;         // its spray drops in AvPx's pool: firstDrop to firstDrop + drops - 1, inside kAvPxFallMostSprayDrops
+	std::vector<struct module const *> modules;   // the modules the sheet passes through: it is drawn while one of them is on screen
+};
+
+extern AvPxFall AvPxFalls[kAvPxFallMost];
+extern int AvPxFallCount;
+
 // While the level loads (copy_rif_data, its CCF_ENVIRONMENT part), once its modules and pictures are made and before InitNPCs lets its file
 // go: reads the level's AVPXDATA into the tables above, and writes to the log what it read and what it left out. A restart of the same
 // level loads nothing again, so the tables stay as they are
@@ -66,6 +94,13 @@ void AvPxWater_Draw();
 // Each frame, after the landscape and before the water: every raining module on screen moves and draws its own drops. A drop the main
 // list has no room for is left out for that frame, never drawn by drawing the lists out early (the water's lesson, 56caffd0)
 void AvPxRain_Draw();
+
+// Each frame, after the rain and before the water: every waterfall one of whose modules is on screen draws its sheet (when the main list
+// has the room for it: never by drawing the lists out early), moves and draws its spray, and makes its ripples
+void AvPxFall_Draw();
+
+// When a level's waterfalls are read: every spray drop is made new, so each is born again the first time it is drawn
+void AvPxFall_ForgetSpray();
 
 // When a level's rain is read: every one of AvPx's own drops is made new, so each is born again, at a random height, the first time it is drawn
 void AvPxRain_ForgetDrops();
