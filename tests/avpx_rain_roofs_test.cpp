@@ -143,6 +143,22 @@ static void WallStopsNothing()
 	AvPxRoofMap const map = Made({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), Wall(1500, -1000, 5000, -5000, 0) });
 
 	Check(map.open.size() == 16 && Halves(map, 4, true, -100, true, -100), "a wall standing through the module stops no falling drop");
+
+	// a steep slope the alien ways call a wall (facing up by 0.3, under their floor's 0.458): from y -5000 at x 0 down to y 0 at x 1500. Seen from above it has
+	// a height at every cell it spans, so only its kind keeps it from stopping a drop
+	AlienWaysPolygon slope;
+
+	memset(&slope, 0, sizeof(slope));
+	slope.corners = 4;
+	slope.x[0] = 0;    slope.y[0] = -5000; slope.z[0] = -1000;
+	slope.x[1] = 1500; slope.y[1] = 0;     slope.z[1] = -1000;
+	slope.x[2] = 1500; slope.y[2] = 0;     slope.z[2] = 5000;
+	slope.x[3] = 0;    slope.y[3] = -5000; slope.z[3] = 5000;
+	slope.up = 0.3f;
+
+	AvPxRoofMap const sloped = Made({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), slope });
+
+	Check(sloped.open.size() == 16 && Halves(sloped, 4, true, -100, true, -100), "a steep slope of the walls' kind stops no falling drop either");
 }
 
 static void EmptyModule()
@@ -213,6 +229,58 @@ static void BoxPastTheWorld()
 	Check(Made({}, past).cellsX == 0 && Made({}, below).cellsX == 0 && Made({}, deep).cellsX == 0, "a box past +-2^24 (AvPx's own bound on a place): no map");
 }
 
+// HOSTILE NUMBERS (Tao 3): a polygon of fewer than 3 or more than 8 corners is passed over, its corners never read past the 8 its record holds
+static void CornersOutOfRange()
+{
+	AlienWaysPolygon nine = Flat(0, 0, 4000, 4000, -3000, kFacesDown), two = Flat(0, 0, 4000, 4000, -3000, kFacesDown);
+
+	nine.corners = 9;
+	two.corners = 2;
+
+	AvPxRoofMap const map = Made({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), nine, two });
+
+	Check(map.open.size() == 16 && Halves(map, 4, true, -100, true, -100), "a ceiling of 9 corners, and one of 2, are passed over: the ground's map, as if they weren't there");
+}
+
+// EVERY MODULE'S CAP (AvPxRoofs_MakeAll): the maps are made in order while their cells together fit; the one that would pass gets none (the box rule), and a later
+// one that fits still gets its map
+static void AllModulesCap()
+{
+	std::vector<AlienWaysPolygon> const ground = { Flat(-1000, -1000, 9000, 9000, -100, kFacesUp) };
+	std::vector<std::vector<int> > const boxes = { { 0, -5000, 0, 4000, 0, 4000 }, { 0, -5000, 0, 8000, 0, 8000 }, { 0, -5000, 0, 2000, 0, 2000 }, { 0, -5000, 0, 0, 0, 4000 } };
+	std::vector<AvPxRoofMap> maps;
+	std::vector<bool> kept;
+
+	AvPxRoofs_MakeAll(ground, boxes, kAvPxRoofCell, 24, &maps, &kept);
+
+	Check(maps.size() == 4 && kept.size() == 4, "a map for every box, in their order");
+	Check(kept.size() == 4 && kept[0] && !kept[1] && kept[2] && !kept[3],
+		"a cap of 24 cells: the first (16) made, the second (64) left out to the box rule, the third (4: 20 in all) still made, the fourth (no width) none");
+	Check(maps.size() == 4 && maps[0].cellsX == 4 && maps[1].cellsX == 0 && maps[2].cellsX == 2 && maps[3].cellsX == 0, "a module left out has no map: it rains in its whole box");
+	Check(maps.size() == 4 && maps[0].stop == Made(ground).stop && maps[0].open == Made(ground).open, "a module made by MakeAll has the map AvPxRoofs_Make gives it");
+}
+
+// THE LOG'S MEASURE (AvPxRoofs_Count), the proof's made proper: "raised" is measured from the module's own floor, the box's bottom, so a roof over every open
+// cell reads as raised (on 4965842c's log, base's roof read as "the ground", none raised)
+static void Counts()
+{
+	AvPxRoofMap const roof = Made({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), Flat(0, 0, 4000, 4000, -3000, kFacesUp) });
+	AvPxRoofCounts const onRoof = AvPxRoofs_Count(roof, kBox);
+
+	Check(onRoof.cells == 16 && onRoof.open == 16 && onRoof.shut == 0 && onRoof.raised == 16,
+		"a roof's top over the whole module, 3 m above its floor: 16 cells, 16 open, all 16 raised (base on his StrandedRain)");
+
+	AvPxRoofMap const mixed = Made({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), Flat(0, 0, 2000, 4000, -3000, kFacesDown), Flat(2000, 0, 3000, 4000, -2000, kFacesUp) });
+	AvPxRoofCounts const half = AvPxRoofs_Count(mixed, kBox);
+
+	Check(half.cells == 16 && half.open == 8 && half.shut == 8 && half.raised == 4,
+		"a ceiling over x 0..2000 and a ledge over x 2000..3000: 8 shut, 8 open, of them 4 raised (the ledge) and 4 on the floor 0.1 m above the bottom");
+
+	AvPxRoofCounts const none = AvPxRoofs_Count(AvPxRoofMap(), kBox);
+
+	Check(none.cells == 0 && none.open == 0 && none.shut == 0 && none.raised == 0, "no map: nothing counted");
+}
+
 int main()
 {
 	OpenGround();
@@ -227,6 +295,9 @@ int main()
 	Deterministic();
 	TieGoesToTheTop();
 	BoxPastTheWorld();
+	CornersOutOfRange();
+	AllModulesCap();
+	Counts();
 
 	printf("%d checks, %d failed\n", checksMade, checksFailed);
 	return checksFailed ? 1 : 0;

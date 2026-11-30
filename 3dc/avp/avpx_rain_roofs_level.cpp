@@ -45,54 +45,44 @@ void AvPxRain_BuildRoofs()
 		return;
 	}
 
-	LogString("AvPx rain: roof maps from " + std::to_string(polygons.size()) + " of the level's polygons, listed in " + std::to_string(listMs) + " ms");
-
 	int const count = AvPxRainModuleCount < kAvPxRainMostModules ? AvPxRainModuleCount : kAvPxRainMostModules;
-	long long cellsAll = 0;
-
-	AvPxRainRoofs.resize((size_t)count);
+	std::vector<std::vector<int> > boxes((size_t)count);
+	std::vector<bool> kept;
 
 	for (int r = 0; r < count; r++)
 	{
 		AvPxRainModule const &rain = AvPxRainModules[r];
-		int const box[6] = { rain.xMin, rain.yMin, rain.zMin, rain.xMax, rain.yMax, rain.zMax };
+
+		boxes[(size_t)r] = { rain.xMin, rain.yMin, rain.zMin, rain.xMax, rain.yMax, rain.zMax };
+	}
+
+	QueryPerformanceCounter(&started);
+	AvPxRoofs_MakeAll(polygons, boxes, kAvPxRoofCell, kAvPxRoofMostCellsAll, &AvPxRainRoofs, &kept);
+	QueryPerformanceCounter(&ended);
+	double const makeMs = 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart;
+
+	LogString("AvPx rain: roof maps from " + std::to_string(polygons.size()) + " of the level's polygons (listed in " + std::to_string(listMs) + " ms), "
+	          + std::to_string(count) + " made in " + std::to_string(makeMs) + " ms");
+
+	// One line a module: where its rain lands (AvPxRoofs_Count: "raised" is measured from the module's own floor, the box's bottom)
+	for (int r = 0; r < count; r++)
+	{
+		AvPxRainModule const &rain = AvPxRainModules[r];
 		std::string const named = "module #" + std::to_string(rain.index) + " \"" + std::string(rain.module && rain.module->name ? rain.module->name : "") + "\"";
+		AvPxRoofMap const &map = AvPxRainRoofs[(size_t)r];
 
-		QueryPerformanceCounter(&started);
-		AvPxRoofs_Make(polygons, box, kAvPxRoofCell, &AvPxRainRoofs[(size_t)r]);
-		QueryPerformanceCounter(&ended);
-
-		AvPxRoofMap &map = AvPxRainRoofs[(size_t)r];
-		long long const cells = (long long)map.cellsX * map.cellsZ;
-
-		if (cellsAll + cells > kAvPxRoofMostCellsAll)
+		if (!kept[(size_t)r])
 		{
-			map = AvPxRoofMap();   // past every module's cap: this one keeps the box rule
-			LogString("AvPx rain: " + named + ": no roof map, as the level's raining modules have " + std::to_string(kAvPxRoofMostCellsAll)
-			          + " cells already: it rains in its whole box");
+			LogString("AvPx rain: " + named + ": no roof map (its box can't be cut into cells, or every raining module's together would pass "
+			          + std::to_string(kAvPxRoofMostCellsAll) + " cells): it rains in its whole box");
 			continue;
 		}
 
-		cellsAll += cells;
-
-		// Where its open cells' drops land: the ground is the lowest stop of all (the biggest y); an open cell whose stop is more than 1 m above it
-		// lands on something higher, a roof's top or a ledge, so no drop of it falls on below
-		int ground = rain.yMin, landsHigh = 0;
-
-		for (int k : map.open)
-		{
-			ground = map.stop[(size_t)k] > ground ? map.stop[(size_t)k] : ground;
-		}
-
-		for (int k : map.open)
-		{
-			landsHigh += (long long)ground - map.stop[(size_t)k] > kAvPxRoofLeastFall ? 1 : 0;
-		}
+		AvPxRoofCounts const counts = AvPxRoofs_Count(map, boxes[(size_t)r].data());
 
 		LogString("AvPx rain: " + named + ": a roof map of " + std::to_string(map.cellsX) + " x " + std::to_string(map.cellsZ) + " cells of "
-		          + std::to_string(map.cell) + " units, " + std::to_string(map.open.size()) + " open to the rain (" + std::to_string(landsHigh)
-		          + " of them land more than 1 m above the ground at y " + std::to_string(ground) + ": a roof's top or a ledge), "
-		          + std::to_string(cells - (long long)map.open.size()) + " under a roof or with under 1 m to fall, made in "
-		          + std::to_string(1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart) + " ms");
+		          + std::to_string(map.cell) + " units, " + std::to_string(counts.open) + " open to the rain (" + std::to_string(counts.raised)
+		          + " of them land more than 1 m above the module's floor: a roof's top or a ledge), " + std::to_string(counts.shut)
+		          + " under a roof or with under 1 m to fall");
 	}
 }

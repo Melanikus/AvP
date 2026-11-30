@@ -65,6 +65,15 @@ void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box
 {
 	*out = AvPxRoofMap();
 
+	// HOSTILE NUMBERS (Tao 3): every place of the box within AvPx's own bound, as its readers hold one
+	for (int k = 0; k < 6; k++)
+	{
+		if (box[k] < -kAvPxRoofFarthest || box[k] > kAvPxRoofFarthest)
+		{
+			return;   // no map: past the world AvPx reads
+		}
+	}
+
 	long long const width = (long long)box[3] - box[0], height = (long long)box[4] - box[1], depth = (long long)box[5] - box[2];
 
 	if (width <= 0 || height <= 0 || depth <= 0 || cell <= 0)
@@ -72,16 +81,18 @@ void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box
 		return;   // no box: no map, the box rule stands
 	}
 
-	// Cells across and along, growing (each twice as wide) until the module's fit
-	long long cellsX = (width + cell - 1) / cell, cellsZ = (depth + cell - 1) / cell;
+	// Cells across and along, growing (each twice as wide) until the module's fit: at most 2^25 across (the bound above), so the side stays far inside an int
+	long long side = cell;
+	long long cellsX = (width + side - 1) / side, cellsZ = (depth + side - 1) / side;
 
 	while (cellsX * cellsZ > kAvPxRoofMostCells)
 	{
-		cell *= 2;
-		cellsX = (width + cell - 1) / cell;
-		cellsZ = (depth + cell - 1) / cell;
+		side *= 2;
+		cellsX = (width + side - 1) / side;
+		cellsZ = (depth + side - 1) / side;
 	}
 
+	cell = (int)side;
 	out->cell = cell;
 	out->cellsX = (int)cellsX;
 	out->cellsZ = (int)cellsZ;
@@ -90,6 +101,12 @@ void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box
 
 	for (AlienWaysPolygon const &p : polygons)
 	{
+		// HOSTILE NUMBERS (Tao 3): only the corners its record holds; a polygon of fewer than 3 or more than 8 is passed over, nothing past them read
+		if (p.corners < 3 || p.corners > kAlienWaysMostCorners)
+		{
+			continue;
+		}
+
 		bool const up = RoofFacesUp(p), down = RoofFacesDown(p);
 
 		if (!up && !down)
@@ -137,16 +154,25 @@ void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box
 					continue;
 				}
 
-				// below the top (a polygon a little above it, lying on it, still counts), and above the stop met so far
+				// below the top (a polygon a little above it, lying on it, still counts) and no lower than the stop met so far
 				size_t const k = (size_t)(j * cellsX + i);
 
-				if (y < (double)box[1] - 2.0 || y >= (double)out->stop[k])
+				if (y < (double)box[1] - 2.0 || y > (double)out->stop[k])
 				{
 					continue;
 				}
 
-				double const held = y < (double)box[1] ? (double)box[1] : y;
-				out->stop[k] = (int)held;   // inside the box: from its top to below its bottom
+				// held inside the box: from its top to its bottom, so the cast can't overflow (y above the bottom, the stop's first value)
+				int const at = (int)(y < (double)box[1] ? (double)box[1] : y);
+
+				// A SLAB'S TWO FACES: at a height met already, only a face up takes the place of a face down (a drop from above lands on the top), so the list's
+				// order never decides
+				if (at > out->stop[k] || (at == out->stop[k] && !(up && facing[k] < 0)))
+				{
+					continue;
+				}
+
+				out->stop[k] = at;
 				facing[k] = up ? 1 : -1;
 			}
 		}
@@ -159,5 +185,66 @@ void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box
 			out->open.push_back((int)k);
 		}
 	}
+}
+
+void AvPxRoofs_MakeAll(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &boxes, int cell, long long mostCellsAll,
+	std::vector<AvPxRoofMap> *maps, std::vector<bool> *kept)
+{
+	maps->assign(boxes.size(), AvPxRoofMap());
+
+	if (kept)
+	{
+		kept->assign(boxes.size(), false);
+	}
+
+	long long cellsAll = 0;
+
+	for (size_t m = 0; m < boxes.size(); m++)
+	{
+		if (boxes[m].size() != 6)
+		{
+			continue;   // no box: no map
+		}
+
+		AvPxRoofMap made;
+
+		AvPxRoofs_Make(polygons, boxes[m].data(), cell, &made);
+
+		long long const cells = (long long)made.cellsX * made.cellsZ;
+
+		// past every module's cap, this one keeps the box rule; a later, smaller one may still fit
+		if (made.cellsX <= 0 || cellsAll + cells > mostCellsAll)
+		{
+			continue;
+		}
+
+		cellsAll += cells;
+		(*maps)[m] = made;
+
+		if (kept)
+		{
+			(*kept)[m] = true;
+		}
+	}
+}
+
+AvPxRoofCounts AvPxRoofs_Count(AvPxRoofMap const &map, int const box[6])
+{
+	AvPxRoofCounts counts;
+
+	counts.cells = (long long)map.cellsX * map.cellsZ;
+	counts.open = (long long)map.open.size();
+	counts.shut = counts.cells - counts.open;
+
+	for (int const k : map.open)
+	{
+		// a stop more than 1 m above the box's bottom (y grows downwards): a roof's top or a ledge, not the module's floor
+		if (k >= 0 && (size_t)k < map.stop.size() && (long long)box[4] - map.stop[(size_t)k] > kAvPxRoofLeastFall)
+		{
+			counts.raised++;
+		}
+	}
+
+	return counts;
 }
 
