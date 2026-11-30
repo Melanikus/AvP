@@ -3762,7 +3762,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		return true;   // nothing to draw: there is no buffer, and it isn't tried again this level
 	}
 
-	UINT const bytes = (UINT)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 96 bytes
+	UINT const bytes = (UINT)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 132 bytes (3 corners of 44): 17.3 MB
 
 	if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
 	{
