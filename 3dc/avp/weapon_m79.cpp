@@ -564,6 +564,11 @@ void LoadStrategy_M79Grenade(SAVE_BLOCK_STRATEGY_HEADER *header)
 		return;
 	}
 
+	if (!Save_DynamicsHasARealPlace(&block->dynamics))   // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
+	{
+		return;
+	}
+
 	VECTORCH place = block->dynamics.Position;
 	MATRIXCH facing = block->dynamics.OrientMat;
 	STRATEGYBLOCK *const sbPtr = CreateGrenadeKernel(header->bhvr_type, &place, &facing, 1);
