@@ -181,16 +181,19 @@ namespace AvPxRainWorld
 		return land - (long long)(drift * (double)fall);
 	}
 
-	// THE OVERLAP RULE: a STUB for the red test (the old rule: only earlier boxes are asked)
+	// THE OVERLAP RULE (Bishop, 2026-11-30; Vasquez's Q1): a landing point belongs to the FIRST room, in the level's order, whose box holds it (its y
+	// from 2 above its top, the roof map's own tolerance, to its floor), earlier or later; a landing in no room's box stays with the room whose column it
+	// is. So a room keeps a cell only when that first box is its own or there is none, and no face is rained on by two rooms (the old rule asked only
+	// EARLIER boxes: a room landing above its own box, inside a later room's, kept it while that room rained there too)
 	inline bool LandingOwnedByAnother(std::vector<Box> const &boxes, int module, long long x, long long y, long long z)
 	{
-		for (int q = 0; q < module && q < (int)boxes.size(); q++)
+		for (int q = 0; q < (int)boxes.size(); q++)
 		{
 			Box const &b = boxes[(size_t)q];
 
 			if (x >= b.xMin && x < b.xMax && z >= b.zMin && z < b.zMax && y >= b.yMin - 2 && y <= b.yMax)
 			{
-				return true;
+				return q != module;   // the first box that holds it decides
 			}
 		}
 
