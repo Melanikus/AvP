@@ -599,7 +599,8 @@ static void TestPlacesTurnsSpeeds()
 	saved.ObjectVertices[3].vy = (1 << 25) + 1;
 	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
 	CheckKept(live.ObjectVertices[7].vx, 44, "a box corner past twice the level's reach keeps the object's own corners");
-	Check(live.Position.vx == 1855168, "while its good place still comes back");
+	CheckKept(live.Position.vx, 11, "and its own place with them, so its corners still go round its place (Vasquez's NIT)");
+	CheckKept(live.PrevPosition.vx, 11, "and its last frame's place too");
 	CheckRefusedBy("a distance", 1, "counted");
 
 	MakeOwn(live);
@@ -1040,6 +1041,34 @@ static void TestTheLoadersHoldPlaces()
 	{
 		Check(Has(ReadSourceFile((std::string("3dc/avp/") + d.file + ".cpp").c_str()), d.call), (std::string(d.file) + ": " + d.call).c_str());
 	}
+
+	// Vasquez's review of ad8fc6e8 and the sweep again, every save block member holding a place at any depth: the wanderers' last place, the
+	// xenoborg's beams, the predator's laser sight and the player's weapon slots
+	for (char const *const npc : { "bh_alien", "bh_marine", "bh_predator", "bh_queen", "bh_xeno" })
+	{
+		std::string const text = ReadSourceFile((std::string("3dc/avp/") + npc + ".cpp").c_str());
+
+		Check(Has(text, "HOLDPLACE_LOAD(wanderData.worldPosition)") && Has(text, "COPYELEMENT_LOAD(wanderData.currentModule)") && !Has(text, "COPYELEMENT_LOAD(wanderData)"),
+			(std::string(npc) + "'s loader holds the wanderer's saved place to the level").c_str());
+	}
+
+	std::string const xeno = ReadSourceFile("3dc/avp/bh_xeno.cpp");
+
+	Check(Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->LeftMainBeam, &SAVELOAD_BLOCK->LeftMainBeam);") && Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->RightMainBeam, &SAVELOAD_BLOCK->RightMainBeam);")
+		&& Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->TargetingLaser[i], &SAVELOAD_BLOCK->TargetingLaser[i]);") && !Has(xeno, "COPYELEMENT_LOAD(LeftMainBeam)")
+		&& !Has(xeno, "COPYELEMENT_LOAD(RightMainBeam)") && !Has(xeno, "COPYELEMENT_LOAD(TargetingLaser[i])"), "the xenoborg's 5 beams hold both their ends to the level");
+
+	std::string const predator = ReadSourceFile("3dc/avp/bh_predator.cpp");
+
+	Check(Has(predator, "HoldLaserSight(&SAVELOAD_BEHAV->Pred_Laser_Sight, &SAVELOAD_BLOCK->Pred_Laser_Sight);") && !Has(predator, "COPYELEMENT_LOAD(Pred_Laser_Sight)"),
+		"the predator's laser sight holds its dots, their directions and its light to the level");
+
+	std::string const player = ReadSourceFile("3dc/avp/player.cpp");
+
+	Check(Has(player, "Save_HoldDistance(&playerStatusPtr->WeaponSlot[i].PositionOffset, &block->WeaponSlot[i].PositionOffset);")
+		&& Has(player, "Save_HoldAngles(&playerStatusPtr->WeaponSlot[i].DirectionOffset, &block->WeaponSlot[i].DirectionOffset);")
+		&& !Has(player, "PositionOffset = block->WeaponSlot[i].PositionOffset;") && !Has(player, "DirectionOffset = block->WeaponSlot[i].DirectionOffset;"),
+		"each weapon slot holds its saved offset and its turn");
 
 	Check(!Has(ReadSourceFile("3dc/avp/player.cpp"), "PlayersWeapon.ObWorld = block->Weapon_World;"), "and the player's weapon isn't copied over plainly");
 	Check(!Has(ReadSourceFile("3dc/avp/weapons.cpp"), "PlayerGunBarrelOffset = block->PlayerGunBarrelOffset;"), "nor the gun's barrel");
