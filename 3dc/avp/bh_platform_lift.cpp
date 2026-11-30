@@ -850,8 +850,22 @@ void LoadStrategy_PlatformLift(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(Enabled)
 	COPYELEMENT_LOAD(OneUse)
 
+	// The car's own place, as the level put it, before the save's goes over it
+	DYNAMICSBLOCK const own = *sbPtr->DynPtr;
+
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsNeitherOff);
 
+	// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a car only ever moves up and down its own
+	// track, so its saved place, and its last frame's, have its home's x and z and a height from its top end to its bottom end. Otherwise it
+	// keeps the place the level gave it, counted
+	if (!Save_LiftCarIsOnItsTrack(&sbPtr->DynPtr->Position, &platformliftdata->homePosition, platformliftdata->upHeight, platformliftdata->downHeight)
+	    || !Save_LiftCarIsOnItsTrack(&sbPtr->DynPtr->PrevPosition, &platformliftdata->homePosition, platformliftdata->upHeight, platformliftdata->downHeight))
+	{
+		Save_NoteRefused("a lift's car off its track");
+		sbPtr->DynPtr->Position = own.Position;
+		sbPtr->DynPtr->PrevPosition = own.PrevPosition;
+		memcpy(sbPtr->DynPtr->ObjectVertices, own.ObjectVertices, sizeof(own.ObjectVertices));
+	}
 }
 
 

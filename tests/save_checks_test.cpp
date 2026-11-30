@@ -661,6 +661,104 @@ static void TestPlacesTurnsSpeeds()
 	CheckRefusedBy("a speed", 1, "counted");
 }
 
+// THE LEVEL'S REACH, each check and hold alone (save_checks.h). Added 2026-11-30 by Melanikus (Drake) for the AvP port.
+static void TestTheHolds()
+{
+	Save_StartCountingRefusals();
+
+	VECTORCH const edge = { 1 << 24, -(1 << 24), 0 }, past = { 0, (1 << 24) + 1, 0 }, endless = { INT_MIN, INT_MAX, INT_MIN };
+	VECTORCH const twice = { 1 << 25, 0, -(1 << 25) }, pastTwice = { 0, 0, (1 << 25) + 1 };
+
+	Check(Save_PlaceIsInTheLevel(&edge) && !Save_PlaceIsInTheLevel(&past) && !Save_PlaceIsInTheLevel(&endless), "a place: the reach's edge is in, one past it and a number's ends aren't");
+	Check(Save_DistanceIsInTheLevel(&twice) && Save_DistanceIsInTheLevel(&past) && !Save_DistanceIsInTheLevel(&pastTwice) && !Save_DistanceIsInTheLevel(&endless),
+		"a distance: twice the reach is in, one past it isn't");
+	Check(Save_SpeedIsReal(&edge) && !Save_SpeedIsReal(&past) && !Save_SpeedIsReal(&endless), "a speed: the reach in a second is real, one past it isn't");
+
+	MATRIXCH upright = { ONE_FIXED, 0, 0, 0, ONE_FIXED, 0, 0, 0, ONE_FIXED }, bent = upright;
+
+	bent.mat32 = 2 * ONE_FIXED + 1;
+	Check(Save_TurnIsReal(&upright) && !Save_TurnIsReal(&bent), "a turn: an upright one is real, one with a part past twice ONE_FIXED isn't");
+
+	QUAT const still = { ONE_FIXED, 0, 0, 0 }, wild = { 0, 0, 0, INT_MIN };
+
+	Check(Save_QuatIsReal(&still) && !Save_QuatIsReal(&wild), "a quaternion: a real one is, one with its last part as far as a number goes isn't");
+
+	EULER const jolt = { -141, -141, 300 }, spun = { 0, 4097, 0 }, quick = { 0, 0, 1 << 24 }, quicker = { 0, 0, (1 << 24) + 1 };
+
+	Check(Save_AnglesAreReal(&jolt) && !Save_AnglesAreReal(&spun), "angles: the minigun's own jolts are real, past a whole turn isn't");
+	Check(Save_AngleSpeedIsReal(&quick) && !Save_AngleSpeedIsReal(&quicker), "a turning speed: the reach in a second is real, one past it isn't");
+	CheckNothingRefused("the checks alone count nothing");
+
+	// The holds: the saved value when it is real, else the live one kept and counted
+	VECTORCH live = { 1, 2, 3 };
+
+	Save_HoldPlace(&live, &edge);
+	Check(live.vx == (1 << 24), "a real saved place is taken");
+	CheckNothingRefused("and not counted");
+	Save_HoldPlace(&live, &endless);
+	Check(live.vx == (1 << 24) && live.vy == -(1 << 24), "a saved place past the reach leaves the live one as it was");
+	CheckRefusedBy("a place", 1, "and is counted");
+	Save_HoldDistance(&live, &pastTwice);
+	CheckRefusedBy("a distance", 1, "a distance past twice the reach is counted");
+	Save_HoldSpeed(&live, &past);
+	CheckRefusedBy("a speed", 1, "a speed past the reach is counted");
+
+	MATRIXCH turn = upright;
+
+	Save_HoldTurn(&turn, &bent);
+	Check(turn.mat32 == 0, "a turn that isn't one leaves the live one");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	QUAT quat = still;
+
+	Save_HoldQuat(&quat, &wild);
+	Check(quat.quatw == ONE_FIXED && quat.quatz == 0, "a quaternion that isn't one leaves the live one");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	EULER angles = { 0, 0, 0 };
+
+	Save_HoldAngles(&angles, &jolt);
+	Check(angles.EulerX == -141 && angles.EulerZ == 300, "the minigun's own jolts come back exactly, never put into 0 to 4095");
+	Save_HoldAngles(&angles, &spun);
+	Check(angles.EulerY == -141, "angles past a whole turn leave the live ones");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	// An object made from a saved dynamics block: made only when its place and turn are real
+	DYNAMICSBLOCK saved;
+
+	MakeRealSave(saved);
+	Check(Save_DynamicsHasARealPlace(&saved), "a real save's thrown weapon is made");
+	CheckNothingRefused("and nothing is counted");
+	saved.Position.vx = (1 << 24) + 1;
+	Check(!Save_DynamicsHasARealPlace(&saved), "one saved past the level's reach isn't made");
+	CheckRefusedBy("a place", 1, "counted");
+	MakeRealSave(saved);
+	saved.OrientMat.mat11 = INT_MAX;
+	Check(!Save_DynamicsHasARealPlace(&saved), "nor one facing a turn that isn't one");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	// THE LIFT: a car on its own track (its home's x and z, between its two ends), and nothing else; the sums never leave a number's range
+	VECTORCH const home = { 1000, -5000, 2000 };
+	VECTORCH car = home;
+
+	Check(Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "a car at its home end is on its track");
+	car.vy = 14502;
+	Check(Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "and at its other end");
+	car.vy = 14503;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "but not a millimetre past it");
+	car.vy = -5001;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor a millimetre above its top");
+	car = home;
+	car.vx = 1001;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor a millimetre to the side");
+	car = home;
+	car.vy = INT_MIN;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor a height as far up as a number goes");
+	car.vy = INT_MAX;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor as far down");
+	CheckNothingRefused("the lift's check alone counts nothing: its loader counts");
+}
+
 // Reads a file of the game as text. /FC in this test's settings makes __FILE__ the whole path of this file, so the repository's top is found from it.
 static std::string ReadSourceFile(char const *name)
 {
@@ -958,6 +1056,7 @@ static void TestTheLoadersHoldPlaces()
 	struct Listed { const char *file; const char *loader; };
 	Listed const listed[] = { { "decal", "void Load_Decals(" }, { "particle", "void Load_Particles(" }, { "particle", "void Load_VolumetricExplosions(" },
 		{ "particle", "void Load_PheromoneTrails(" }, { "lighting", "void Load_LightElements(" }, { "psnd", "void Load_SoundState(" },
+		{ "psnd", "void Load_SoundState_NoRef(" },
 		{ "hmodel", "static void LoadHierarchySectionDecals(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)\n" } };
 
 	for (Listed const &l : listed)
@@ -988,6 +1087,7 @@ int main()
 	TestWallsAndGravity();
 	TestTargets();
 	TestPlacesTurnsSpeeds();
+	TestTheHolds();
 	TestTheLoadersAsk();
 	TestTheLoadersHoldPlaces();
 

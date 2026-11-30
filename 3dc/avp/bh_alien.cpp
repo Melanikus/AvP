@@ -2347,6 +2347,7 @@ void LoadStrategy_Alien(SAVE_BLOCK_STRATEGY_HEADER* header)
 		//we will have to generate an alien then
 		TOOLS_DATA_ALIEN tda;
 
+		if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 		//make sure the alien is in a module
 		if(!ModuleFromPosition(&block->dynamics.Position,NULL)) return;
 
