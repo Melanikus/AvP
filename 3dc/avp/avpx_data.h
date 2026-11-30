@@ -16,7 +16,10 @@ int const kAvPxWaterMostSurfaces = 64;
 // One water surface: a flat, world-aligned rectangle at one height (the owner: never turned)
 struct AvPxWaterSurface
 {
-	int xMin, zMin, xMax, zMax;   // the rectangle, in world units
+	int xMin, zMin, xMax, zMax;   // the rectangle, in world units: the record's own, cut to the level's box if it went past it
+	// The record's own rectangle, as the file gives it, before that cut: the texture is laid over this one, so a surface cut to the level looks
+	// just as the same surface would whole (Melanikus (Drake), 2026-11-29, the owner's "AvPx trims it")
+	int textureXMin, textureZMin, textureXMax, textureZMax;
 	int y;                        // the surface's height
 	int textureRepeat;            // the texture repeats every this many units; 0: stretched once over the surface, as stock water is
 	int texture;                  // the level's own image number for its texture

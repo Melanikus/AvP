@@ -3199,20 +3199,22 @@ void AvPxWater_Draw()
 				MeshZScale = (surface.zMax - z0 < surface.patch) ? surface.zMax - z0 : surface.patch;
 
 				// The texture: stretched once over the whole surface, as stock water is, or repeating every textureRepeat units. A repeating
-				// one is measured from the repeat this patch starts in, not from the surface's corner, so it stays sharp on a big surface
+				// one is measured from the repeat this patch starts in, not from the surface's corner, so it stays sharp on a big surface.
+				// Both are laid over the record's own rectangle (texture*), not the one cut to the level's box (Drake, 2026-11-29), so a cut
+				// surface looks as it would whole. A patch starts inside the record's rectangle, so x0 - textureXMin is never below 0
 				if (surface.textureRepeat)
 				{
-					WaterXOrigin = x0 - (x0 - surface.xMin) % surface.textureRepeat;
-					WaterZOrigin = z0 - (z0 - surface.zMin) % surface.textureRepeat;
+					WaterXOrigin = x0 - (x0 - surface.textureXMin) % surface.textureRepeat;
+					WaterZOrigin = z0 - (z0 - surface.textureZMin) % surface.textureRepeat;
 					WaterUScale = 4.0f / (float)surface.textureRepeat;
 					WaterVScale = 4.0f / (float)surface.textureRepeat;
 				}
 				else
 				{
-					WaterXOrigin = surface.xMin;
-					WaterZOrigin = surface.zMin;
-					WaterUScale = 4.0f / (float)(surface.xMax - surface.xMin);
-					WaterVScale = 4.0f / (float)(surface.zMax - surface.zMin);
+					WaterXOrigin = surface.textureXMin;
+					WaterZOrigin = surface.textureZMin;
+					WaterUScale = 4.0f / (float)(surface.textureXMax - surface.textureXMin);
+					WaterVScale = 4.0f / (float)(surface.textureZMax - surface.textureZMin);
 				}
 
 				// ONLY A PATCH IN VIEW (the flood's 12 fps, 11-29): its four corners into view space; when all four are behind the eye, or all

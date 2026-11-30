@@ -3933,13 +3933,39 @@ namespace
 
 		}
 
-		if (xMin < least[0] || xMax > most[0] || zMin < least[2] || zMax > most[2] || y < least[1] || y > most[1])
+		// A height can't be cut down to the level: a surface above or below every one of its modules is left out
+		if (y < least[1] || y > most[1])
+		{
+			LeftOut(file, record, what, "at y " + std::to_string(y) + " it is above or below the whole level (y " + std::to_string(least[1]) + ".."
+			        + std::to_string(most[1]) + ")");
+			return;
+		}
+
+		// CUT TO THE LEVEL'S BOX (the owner, 2026-11-29, "AvPx trims it": his Derelict water, drawn in Open Inteng, went 28 units past the
+		// level's z and was left out whole). What lies past the level's box, all its modules together, can never be seen or swum in, so it is
+		// cut off here, as the level loads; the file keeps the surface as it was written. Only when nothing is left is the surface left out.
+		// Added 2026-11-29 by Melanikus (Drake) for the AvP port
+		long long const cutXMin = least[0] > xMin ? least[0] : xMin, cutXMax = most[0] < xMax ? most[0] : xMax;
+		long long const cutZMin = least[2] > zMin ? least[2] : zMin, cutZMax = most[2] < zMax ? most[2] : zMax;
+
+		if (cutXMin >= cutXMax || cutZMin >= cutZMax)
 		{
 			LeftOut(file, record, what, "x " + std::to_string(xMin) + ".." + std::to_string(xMax) + ", z " + std::to_string(zMin) + ".."
-			        + std::to_string(zMax) + " at y " + std::to_string(y) + " is outside the level (x " + std::to_string(least[0]) + ".."
-			        + std::to_string(most[0]) + ", y " + std::to_string(least[1]) + ".." + std::to_string(most[1]) + ", z "
-			        + std::to_string(least[2]) + ".." + std::to_string(most[2]) + ")");
+			        + std::to_string(zMax) + " is wholly outside the level (x " + std::to_string(least[0]) + ".." + std::to_string(most[0]) + ", z "
+			        + std::to_string(least[2]) + ".." + std::to_string(most[2]) + "): nothing is left of it inside");
 			return;
+		}
+
+		// Each cut number lies between the record's own min and max, which are within +-2^24 (checked above), so each fits an int
+		int const inXMin = (int)cutXMin, inXMax = (int)cutXMax, inZMin = (int)cutZMin, inZMax = (int)cutZMax;
+
+		if (inXMin != xMin || inXMax != xMax || inZMin != zMin || inZMax != zMax)
+		{
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(xMin) + ".."
+			          + std::to_string(xMax) + ", z " + std::to_string(zMin) + ".." + std::to_string(zMax) + " goes past the level (x "
+			          + std::to_string(least[0]) + ".." + std::to_string(most[0]) + ", z " + std::to_string(least[2]) + ".." + std::to_string(most[2])
+			          + "), so it is trimmed to x " + std::to_string(inXMin) + ".." + std::to_string(inXMax) + ", z " + std::to_string(inZMin) + ".."
+			          + std::to_string(inZMax) + "; its texture lies as it would on the whole surface, and the file is unchanged");
 		}
 
 		AvPxWaterSurface &surface = AvPxWaterSurfaces[AvPxWaterSurfaceCount];
@@ -3958,7 +3984,7 @@ namespace
 			long long const y0 = (long long)module->m_world.vy + module->m_miny, y1 = (long long)module->m_world.vy + module->m_maxy;
 			long long const z0 = (long long)module->m_world.vz + module->m_minz, z1 = (long long)module->m_world.vz + module->m_maxz;
 
-			if (x0 < xMax && x1 > xMin && z0 < zMax && z1 > zMin && y0 <= y && y <= y1)
+			if (x0 < inXMax && x1 > inXMin && z0 < inZMax && z1 > inZMin && y0 <= y && y <= y1)
 			{
 				surface.modules.push_back(module);   // each module once: the array holds each once
 			}
@@ -3970,10 +3996,14 @@ namespace
 			return;
 		}
 
-		surface.xMin = xMin;
-		surface.zMin = zMin;
-		surface.xMax = xMax;
-		surface.zMax = zMax;
+		surface.xMin = inXMin;
+		surface.zMin = inZMin;
+		surface.xMax = inXMax;
+		surface.zMax = inZMax;
+		surface.textureXMin = xMin;   // the record's own rectangle, which the texture is laid over (AvPxWater_Draw)
+		surface.textureZMin = zMin;
+		surface.textureXMax = xMax;
+		surface.textureZMax = zMax;
 		surface.y = y;
 		surface.textureRepeat = repeat;
 		surface.texture = image;
@@ -3981,8 +4011,8 @@ namespace
 		surface.patchesX = surface.patchesZ = 0;   // set once every record is read: the patches are shared out across the level
 		AvPxWaterSurfaceCount++;
 
-		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(xMin)
-		          + ".." + std::to_string(xMax) + ", z " + std::to_string(zMin) + ".." + std::to_string(zMax) + ", y " + std::to_string(y)
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(inXMin)
+		          + ".." + std::to_string(inXMax) + ", z " + std::to_string(inZMin) + ".." + std::to_string(inZMax) + ", y " + std::to_string(y)
 		          + (stock ? ", AvPx's stock water " + std::to_string(stock) + " \"" : ", the level's texture \"") + texture + "\" (image " + std::to_string(image) + ") repeating every "
 		          + (repeat ? std::to_string(repeat) : std::string("surface")) + ", in " + std::to_string(surface.modules.size()) + " module(s)");
 	}
