@@ -3719,9 +3719,6 @@ namespace
 	int const kSquare = 500;
 
 	// The patches in the whole level, every surface together: a guard for a hostile file, not a limit a real level meets (the whole of
-	// Stranded, 377 x 268 m, is about 1800). Only the patches in view are drawn (AvPxWater_Draw). Past this, and only then, a surface's
-	// quads grow, so its waves are coarser, but the whole surface is still drawn
-	int const kMostPatches = 16384;
 
 	// A chunk's 8-letter name as the log can show it: a byte that isn't plain ASCII is written as \xNN
 	std::string Shown(char const *name)
@@ -4420,8 +4417,8 @@ namespace
 		surface.y = y;
 		surface.textureRepeat = repeat;
 		surface.texture = image;
-		surface.patch = 15 * kSquare;
-		surface.patchesX = surface.patchesZ = 0;   // set once every record is read: the patches are shared out across the level
+		surface.square = kSquare;
+		surface.tilesX = surface.tilesZ = 0;   // set once every record is read
 		AvPxWaterSurfaceCount++;
 
 		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(inXMin)
@@ -4621,7 +4618,10 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 		int const share = sprayers ? kAvPxFallMostSprayDrops / sprayers : 0;
 		fall.firstDrop = dropsUsed;
-		fall.drops = fall.spray ? (share < 300 ? share : 300) : 0;
+		// About one drop to 15 cm of lip, 8 at least and 300 at most: stock's spray drops are big and glowing, so they add up, and 300 on a
+		// 4.5 m lip were one white blob (bed831eb's run, 2026-11-29)
+		int const wanted = (fall.to - fall.from) / 150 < 8 ? 8 : ((fall.to - fall.from) / 150 > 300 ? 300 : (fall.to - fall.from) / 150);
+		fall.drops = fall.spray ? (share < wanted ? share : wanted) : 0;
 		dropsUsed += fall.drops;
 
 		LogString("AvPx data, " + std::string(file) + ": waterfall " + std::to_string(i + 1) + ": " + std::to_string(fall.drops) + " spray drops, "
@@ -4674,29 +4674,29 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 	AvPxFall_ForgetSpray();
 
-	// The patches, shared out: each surface may have this many, so the level as a whole never has more than kMostPatches. A surface
-	// that would need more gets bigger patches (coarser waves) until it fits; it is never left out for its size
-	int const share = kMostPatches / (AvPxWaterSurfaceCount ? AvPxWaterSurfaceCount : 1);
-
+	// The card's tiles (AvPxWater_DrawOnCard): every surface at stock's squares. Only one that would need more than kAvPxWaterMostTiles tiles
+	// (a hostile file's) gets bigger squares, until it fits; it is never left out for its size
 	for (int i = 0; i < AvPxWaterSurfaceCount; i++)
 	{
 		AvPxWaterSurface &surface = AvPxWaterSurfaces[i];
-		int const width = surface.xMax - surface.xMin, depth = surface.zMax - surface.zMin;   // each at most 2^25: the bounds above
+		long long const width = surface.xMax - surface.xMin, depth = surface.zMax - surface.zMin;   // each at most 2^25: the bounds above
 
 		for (;;)
 		{
-			surface.patchesX = (width + surface.patch - 1) / surface.patch;
-			surface.patchesZ = (depth + surface.patch - 1) / surface.patch;
+			long long const span = (long long)kAvPxWaterTileSquares * surface.square;
+			long long const across = (width + span - 1) / span, deep = (depth + span - 1) / span;
 
-			if ((long long)surface.patchesX * surface.patchesZ <= share)
+			if (across * deep <= kAvPxWaterMostTiles)
 			{
+				surface.tilesX = (int)across;
+				surface.tilesZ = (int)deep;
 				break;
 			}
 
-			surface.patch *= 2;   // at most 2^26 before one patch covers the whole surface, which always fits
+			surface.square *= 2;   // a tile covers the whole surface by 2^25 / 127 < 2^19, so this stays small
 		}
 
-		LogString("AvPx data, " + std::string(file) + ": water surface " + std::to_string(i + 1) + ": " + std::to_string(surface.patchesX)
-		          + " x " + std::to_string(surface.patchesZ) + " patches of " + std::to_string(surface.patch) + " units");
+		LogString("AvPx data, " + std::string(file) + ": water surface " + std::to_string(i + 1) + ": " + std::to_string(surface.tilesX) + " x "
+		          + std::to_string(surface.tilesZ) + " tiles on the card, squares of " + std::to_string(surface.square) + " units");
 	}
 }

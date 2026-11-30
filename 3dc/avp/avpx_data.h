@@ -13,6 +13,12 @@
 // The most water surfaces a level can have; past this, the rest are left out
 int const kAvPxWaterMostSurfaces = 64;
 
+// The card draws water as tiles of one grid, kAvPxWaterTileSquares squares across and deep (128 x 128 corners: AvPxWater_DrawOnCard). A
+// surface that would need more than kAvPxWaterMostTiles of them gets bigger squares instead: a guard for a hostile file, as the whole of
+// Stranded is 30 tiles
+int const kAvPxWaterTileSquares = 127;
+int const kAvPxWaterMostTiles = 4096;
+
 // One water surface: a flat, world-aligned rectangle at one height (the owner: never turned)
 struct AvPxWaterSurface
 {
@@ -23,8 +29,8 @@ struct AvPxWaterSurface
 	int y;                        // the surface's height
 	int textureRepeat;            // the texture repeats every this many units; 0: stretched once over the surface, as stock water is
 	int texture;                  // the level's own image number for its texture
-	int patch;                    // one patch's width and depth: the game draws water as patches of 16 x 16 corners (D3D_DrawWaterPatch)
-	int patchesX, patchesZ;       // how many patches across and deep
+	int square;                   // the corners' spacing on the card: stock's 500 units (larger only past kAvPxWaterMostTiles tiles)
+	int tilesX, tilesZ;           // how many tiles of kAvPxWaterTileSquares x kAvPxWaterTileSquares squares it is drawn as, across and deep
 	std::vector<struct module const *> modules;   // the modules holding part of it: it is drawn while one of them is on screen. Kept as the modules
 	                                              // themselves, not their numbers: the game numbers its modules (m_index) only after the level is read
 };
@@ -88,8 +94,11 @@ void AvPxData_ReadLevel(struct _RifHandle *level);
 void AvPxWater_ReleasePictures();
 
 // Each frame, after the landscape: each surface one of whose modules is on screen does what stock water does (CheckForObjectsInWater:
-// ripples, fire put out, flares float, splash sounds, the cloak) and is drawn
+// ripples, fire put out, flares float, splash sounds, the cloak), and is marked to be drawn
 void AvPxWater_Draw();
+
+// In the frame's last drawing, after the see-through polygons (ExecuteBuffer): the surfaces marked are drawn on the card (water.vsh)
+void AvPxWater_DrawOnCard();
 
 // Each frame, after the landscape and before the water: every raining module on screen moves and draws its own drops. A drop the main
 // list has no room for is left out for that frame, never drawn by drawing the lists out early (the water's lesson, 56caffd0)

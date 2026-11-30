@@ -3281,8 +3281,11 @@ void DoFlareCorona(DISPLAYBLOCK *objectPtr)
 
 #define MAX_RAINDROPS 1000
 static PARTICLE RainDropStorage[MAX_RAINDROPS];
-#define MAX_NO_OF_RIPPLES 100
+// 256 ripples, from 100 (the owner, 2026-11-29, AvPx's water on the card: "ripples not capped at 100"). Every user walks the whole array
+// by this number; AvPx's water passes up to 200 that can reach a tile to the card (AvPxWater_DrawOnCard)
+#define MAX_NO_OF_RIPPLES 256
 RIPPLE RippleStorage[MAX_NO_OF_RIPPLES];
+extern int const RippleStorageSize = MAX_NO_OF_RIPPLES;
 int ActiveRippleNumber;
 
 void InitialiseRainDrops(void)
