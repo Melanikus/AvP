@@ -1801,9 +1801,10 @@ static SourceFindings ReadTheWriters(std::string const &source)
 			{
 				found.avpxCallsRead++;
 
-				size_t const asked = function.body.find("mainList->Check(");
+				// the last Check before this call, so each call's own is held, not only the function's first (Drake's NIT on cf0a084a)
+				size_t const asked = at == 0 ? std::string::npos : function.body.rfind("mainList->Check(", at - 1);
 
-				if (asked == std::string::npos || asked > at)
+				if (asked == std::string::npos)
 				{
 					found.avpxCallsUnasked.push_back(function.name);
 				}

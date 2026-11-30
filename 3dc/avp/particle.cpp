@@ -3281,12 +3281,21 @@ void DoFlareCorona(DISPLAYBLOCK *objectPtr)
 
 #define MAX_RAINDROPS 1000
 static PARTICLE RainDropStorage[MAX_RAINDROPS];
-// 256 ripples, from 100 (the owner, 2026-11-29, AvPx's water on the card: "ripples not capped at 100"). Every user walks the whole array
-// by this number; AvPx's water passes up to 200 that can reach a tile to the card (AvPxWater_DrawOnCard)
+// 256 ripples, from 100 (the owner, 2026-11-29, AvPx's water on the card: "ripples not capped at 100"). AvPx's water passes up to 200 that
+// can reach a tile to the card (AvPxWater_DrawOnCard)
 #define MAX_NO_OF_RIPPLES 256
 RIPPLE RippleStorage[MAX_NO_OF_RIPPLES];
 extern int const RippleStorageSize = MAX_NO_OF_RIPPLES;
 int ActiveRippleNumber;
+
+// THE RIPPLES IN USE, by their place in RippleStorage (Frost, 2026-11-29, C5 of avpx-beta3-proper-code.md). EffectOfRipples runs for every
+// corner of every patch of the game's own water (and for the ducks and the flares), and walking all 256 places there, most of them unused,
+// would cost 2.56 times the 100's; walking only those in use costs less than ever. A ripple joins the list when it is made (AddRipple) and
+// the list is made again from the pool each frame (HandleRipples), so it holds exactly the active ones; adding up their effects in another
+// order gives the same whole number, so every corner moves as it always did
+static int ripplesInUse[MAX_NO_OF_RIPPLES];
+static int ripplesInUseCount = 0;
+static bool rippleListed[MAX_NO_OF_RIPPLES];
 
 void InitialiseRainDrops(void)
 {
@@ -3309,6 +3318,14 @@ void InitialiseRainDrops(void)
 	}
 	while(--i);
 	ActiveRippleNumber=0;
+
+	// none in use
+	ripplesInUseCount = 0;
+
+	for (int k = 0; k < MAX_NO_OF_RIPPLES; k++)
+	{
+		rippleListed[k] = false;
+	}
 }
 
 void HandleRain(int numberOfRaindrops)
@@ -3520,6 +3537,8 @@ void HandleRainShaft(MODULE *modulePtr, int bottomY, int topY, int numberOfRaind
 
 void HandleRipples(void)
 {
+	ripplesInUseCount = 0;   // made again below, from the pool itself
+
 	for (int i=0; i<MAX_NO_OF_RIPPLES; i++)
 	{
 		if (RippleStorage[i].Active)
@@ -3533,6 +3552,13 @@ void HandleRipples(void)
 				RippleStorage[i].Active = 0;
 			}
 		}
+
+		rippleListed[i] = RippleStorage[i].Active != 0;
+
+		if (rippleListed[i])
+		{
+			ripplesInUse[ripplesInUseCount++] = i;   // at most MAX_NO_OF_RIPPLES: one for each place
+		}
 	}
 }
 
@@ -3541,8 +3567,11 @@ int EffectOfRipples(VECTORCH *point)
 	int offset = GetSin((point->vx + point->vz + CloakingPhase) & 4095) >> 11;
 	offset += GetSin((point->vx - point->vz*2 + CloakingPhase / 2) & 4095) >> 12;
 
-	for (int i = 0; i < MAX_NO_OF_RIPPLES; i++)
+	// only the ripples in use (ripplesInUse, above), each still looked at as the game always did
+	for (int k = 0; k < ripplesInUseCount; k++)
 	{
+		int const i = ripplesInUse[k];
+
 		if (RippleStorage[i].Active)
 		{
 			int dx = point->vx - RippleStorage[i].X;
@@ -3580,6 +3609,13 @@ int EffectOfRipples(VECTORCH *point)
 
 void AddRipple(int x, int z, int amplitude)
 {
+	// in use from now: listed once (a place reused while still in use is in the list already)
+	if (!rippleListed[ActiveRippleNumber] && ripplesInUseCount < MAX_NO_OF_RIPPLES)
+	{
+		rippleListed[ActiveRippleNumber] = true;
+		ripplesInUse[ripplesInUseCount++] = ActiveRippleNumber;
+	}
+
 	RippleStorage[ActiveRippleNumber].Active = 1;
 	RippleStorage[ActiveRippleNumber].X = x;
 	RippleStorage[ActiveRippleNumber].Z = z;
