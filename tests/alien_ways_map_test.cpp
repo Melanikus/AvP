@@ -463,6 +463,12 @@ static void SearchRefusals()
 	Check(Says(map.StartSearch(0, start, 9, goal, -5), badPrice), "a price below 0");
 	Check(Says(map.StartSearch(0, start, 9, goal, 1001), badPrice), "a price of 1001");
 	Check(map.StartSearch(0, start, 9, goal, 1) == nullptr && map.StartSearch(0, start, 9, goal, 1000) == nullptr, "1 and 1000 are fine");
+	// A price that isn't a whole number since 2026-11-29 (the owner's "Exactly 1.5x", Frost's 3c644a9e; these added by Melanikus (Dietrich)): the
+	// edges just inside and outside, and a NaN, which every comparison fails, so a check written the other way round would let it through
+	Check(map.StartSearch(0, start, 9, goal, 1.5) == nullptr, "1.5, the alien's floor, is fine");
+	Check(Says(map.StartSearch(0, start, 9, goal, 0.999), badPrice), "a price just under 1 (0.999)");
+	Check(Says(map.StartSearch(0, start, 9, goal, 1000.5), badPrice), "a price just over 1000 (1000.5)");
+	Check(Says(map.StartSearch(0, start, 9, goal, std::numeric_limits<double>::quiet_NaN()), badPrice), "a price that isn't a number");
 
 	char const *const farOut = "a point to search from or to is further out than the map goes";
 	Check(Says(map.StartSearch(0, { 64000001, 0, 0 }, 9, goal, 10), farOut), "a start more than 64 km out along x");

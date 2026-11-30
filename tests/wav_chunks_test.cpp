@@ -50,10 +50,12 @@ const std::string & FF_GetFastFileName(int32_t)
 
 static const char *const kTestFile = "wav_chunks_test.tmp";
 static int checksFailed = 0;
+static int checksMade = 0;   // every check made, so the end can say "N checks, M failed", the words run-units counts (2026-11-29)
 
 static void Check(bool passed, const char *what)
 {
 	printf("%s: %s\n", passed ? "ok" : "FAILED", what);
+	checksMade++;
 	if (!passed)
 	{
 		checksFailed++;
@@ -315,6 +317,7 @@ static std::string Between(const std::string &text, const char *from, const char
 	{
 		printf("FAILED: the code this test reads has no \"%s\"\n", from);
 		checksFailed++;
+		checksMade++;
 		return "";
 	}
 
@@ -324,6 +327,7 @@ static std::string Between(const std::string &text, const char *from, const char
 	{
 		printf("FAILED: the code this test reads has no \"%s\" after \"%s\"\n", to, from);
 		checksFailed++;
+		checksMade++;
 		return "";
 	}
 
@@ -703,6 +707,8 @@ int main()
 	TestTheLoadersRefuse();
 
 	remove(kTestFile);
+
+	printf("%d checks, %d failed\n", checksMade, checksFailed);
 
 	if (checksFailed)
 	{

@@ -3,7 +3,7 @@
 // (Hudson playing an alien, Vasquez's walk on top of it). AVP_OpenInteng's own code style; the game's own licence (License.txt).
 //
 // WHY. npc_grid's own search (NpcGrid::Search) looks at cells one by one. Its guess of what is left is the straight line to the goal, every
-// millimetre priced as a wall's (1), while an alien's floor costs floorPrice (10) times as much, so wherever the way has to cross floor the
+// millimetre priced as a wall's (1), while an alien's floor costs floorPrice (an NPC alien's 1.5 since 2026-11-29, 10 before) times as much, so wherever the way has to cross floor the
 // search spreads wide. On Temple, from XENA's start to the end switch 157 m below, it looked at 400,000 cells in 360 to 438 ms and found no
 // way (Vasquez, 2026-11-25). The study before this one (AvP-docs/engine/pathfinding-study/npc-grid-tiles.js, Third, 2026-11-08) measured the
 // tiles on Office: the alien's search went from 19.5 to 3.1 ms median, and its ways were at most 7% dearer than the exact ones.
@@ -98,7 +98,7 @@ private:
 	{
 		grid = nullptr;
 		body = kNpcGridAlien;
-		floorPrice = 1;
+		floorPrice = 1.0;
 		gridCells = 0;
 		gridBuild = 0;
 		// A list's room goes back with clear and then shrink_to_fit, which only ever lets go (it never asks for room). A hash table keeps its
@@ -177,14 +177,15 @@ public:
 
 	// Starts a search from one cell to another, for one body: nothing if it has started, or why not, in words (then Work says kNpcGridNoWay,
 	// or kNpcGridTooFar past what it may hold). The grid has to stay as it is until the search ends (and its tiles are kept for the next one).
-	const char *Start(Grid const &onGrid, uint32_t from, uint32_t to, NpcGridBody forBody, int price)
+	// price is the floor's price, not a whole number (an NPC alien's is 1.5, XENA's 2: 2026-11-29); a NaN, never 1 or more, is refused
+	const char *Start(Grid const &onGrid, uint32_t from, uint32_t to, NpcGridBody forBody, double price)
 	{
 		if (!onGrid.Ready())
 		{
 			return Refuse("the grid isn't ready");
 		}
 
-		if (price < 1 || price > kAlienWaysMostFloorPrice)
+		if (!(price >= 1.0 && price <= kAlienWaysMostFloorPrice))
 		{
 			return Refuse("the floor's price is out of its range");
 		}
@@ -487,7 +488,7 @@ private:
 
 	Grid const *grid;
 	NpcGridBody body;
-	int floorPrice;
+	double floorPrice;
 	size_t gridCells;
 	uint32_t gridBuild;               // the grid's BuildNumber the tiles were made on
 	uint8_t bit = kNpcGridClings;
@@ -887,7 +888,7 @@ private:
 
 public:
 	// The exact search over every cell, by the same moves: for the tests, which set the tiles' ways beside the exact ones. Not for a frame.
-	NpcGridSearch ExactSearch(Grid const &onGrid, uint32_t from, uint32_t to, NpcGridBody forBody, int price, double *cost, size_t *cellsLooked)
+	NpcGridSearch ExactSearch(Grid const &onGrid, uint32_t from, uint32_t to, NpcGridBody forBody, double price, double *cost, size_t *cellsLooked)
 	{
 		Reset();   // the breakables it was given stay: the tests set the same ones on it as on the tiles
 		grid = &onGrid;

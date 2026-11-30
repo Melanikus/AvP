@@ -4,16 +4,22 @@
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game: the aliens are
 // made up, as numbers. The last part reads the game's own files, for the joins into the game that only a running game would reach.
 //
-// The world is the corridor of the map's own test (alien_ways_map_test.cpp), seen here from above:
+// The world is a corridor like the map's own test's (alien_ways_map_test.cpp), but each tile kTile (2 m) long, seen here from above:
 //
 //      x = 0  left wall, polygon 10                       x = 2000  right wall, polygon 11, and the ceiling, 12, 3 m up
-//        |  tile 0  |  tile 1  | ... |  tile 9  |         floor tiles 0 to 9, each 2 m across (x) and 1 m long (z)
-//        z = 0                         z = 10000
+//        |  tile 0  |  tile 1  | ... |  tile 9  |         floor tiles 0 to 9, each 2 m across (x) and kTile long (z)
+//        z = 0                         z = 10 kTile = 20000
 //
-// From (1000, 0, 500) on tile 0 to (1000, 0, 9500) on tile 9, with the floor at 10 times the price, the way is 6 points: the start, then
-// 1 m of floor to a wall's foot at z = 500, 1.5 m straight up it, 8.5 m along it at that height to z = 9000, where tile 9 meets it, 1.5 m
-// down to its foot, then 1.118 m of floor to the goal. The two walls cost the same, so it's the one the search meets first; which one is
-// worked out below, from the way itself. The map's own test works the sums out. Coordinates are the game's: millimetres, and y goes down.
+// From (1000, 0, 500) on tile 0 to kGoal, (1000, 0, 18500) on tile 9, with the floor at kAlienWaysFloorPrice (1.5), the way is 6 points: the
+// start, then 1 m of floor to a wall's foot at z = 500, 1.5 m straight up it (kAlienWaysClimbHeight), 17.5 m along it at that height to
+// z = 18000, where tile 9 meets it, 1.5 m down to its foot, then 1.118 m of floor to the goal. The two walls cost the same, so it's the one the
+// search meets first; which one is worked out below, from the way itself. Coordinates are the game's: millimetres, and y goes down.
+// WHY 2 m TILES (the owner's floor of exactly 1.5x, 2026-11-29, Frost's 3c644a9e): here the way climbs from a floor price of 1.25, measured to
+// the hundredth (TheFloorPrice, below: the floor at 1.24); with the 1 m tiles this file had until then (a 9 m trip) only from 1.54 (the floor at
+// 1.53), so at 1.5 the floor won there, and 119 checks lost the way they test. The thresholds are measured, not summed: the square sum (2118 p
+// of floor, the climb and the run along the wall, against the straight line) gives 1.291 and 1.671, too high, as a way may cross its first and
+// last tile at a slant to save wall.
+// kNearGoal, 9 m from the start on tile 4, is for the checks about distance from a target (the near floor's 12 m, the hand-over's ranges).
 
 #include <math.h>
 #include <stdio.h>
@@ -72,29 +78,34 @@ static AlienWaysPolygon Polygon(std::vector<AlienWaysXYZ> const &corners, float 
 	return p;
 }
 
-// Ten floor tiles of 1 m along z, and, if walls is true, the two walls and the ceiling
+int const kTile = 2000;              // a floor tile's length along z (see the top: why 2 m)
+int const kCorridorEnd = 10 * kTile; // the corridor's far end, z = 20000
+int const kLastTileZ = 9 * kTile;    // where tile 9 starts, and meets the walls: z = 18000
+
+// Ten floor tiles of kTile along z, and, if walls is true, the two walls and the ceiling
 static std::vector<AlienWaysPolygon> Corridor(bool walls)
 {
 	std::vector<AlienWaysPolygon> world;
 
 	for (int k = 0; k < 10; k++)
 	{
-		world.push_back(Polygon({ { 0, 0, k * 1000 }, { 2000, 0, k * 1000 }, { 2000, 0, (k + 1) * 1000 }, { 0, 0, (k + 1) * 1000 } }, kUp));
+		world.push_back(Polygon({ { 0, 0, k * kTile }, { 2000, 0, k * kTile }, { 2000, 0, (k + 1) * kTile }, { 0, 0, (k + 1) * kTile } }, kUp));
 	}
 
 	if (walls)
 	{
-		world.push_back(Polygon({ { 0, 0, 0 }, { 0, -3000, 0 }, { 0, -3000, 10000 }, { 0, 0, 10000 } }, kUpright));
-		world.push_back(Polygon({ { 2000, 0, 0 }, { 2000, -3000, 0 }, { 2000, -3000, 10000 }, { 2000, 0, 10000 } }, kUpright));
-		world.push_back(Polygon({ { 0, -3000, 0 }, { 2000, -3000, 0 }, { 2000, -3000, 10000 }, { 0, -3000, 10000 } }, kDown));
+		world.push_back(Polygon({ { 0, 0, 0 }, { 0, -3000, 0 }, { 0, -3000, kCorridorEnd }, { 0, 0, kCorridorEnd } }, kUpright));
+		world.push_back(Polygon({ { 2000, 0, 0 }, { 2000, -3000, 0 }, { 2000, -3000, kCorridorEnd }, { 2000, 0, kCorridorEnd } }, kUpright));
+		world.push_back(Polygon({ { 0, -3000, 0 }, { 2000, -3000, 0 }, { 2000, -3000, kCorridorEnd }, { 0, -3000, kCorridorEnd } }, kDown));
 	}
 
 	return world;
 }
 
-AlienWaysXYZ const kStart = { 1000, 0, 500 }, kGoal = { 1000, 0, 9500 };
+AlienWaysXYZ const kStart = { 1000, 0, 500 }, kGoal = { 1000, 0, kLastTileZ + 500 };
+AlienWaysXYZ const kNearGoal = { 1000, 0, 9500 };   // 9 m from kStart, on tile 4: within the near floor's 12 m
 // The way's points on the wall, filled in by CorridorMap from the way, as the wall it takes is either one
-AlienWaysXYZ kOntoTheWall = { 0, 0, 500 }, kUpTheWall = { 0, -1500, 500 }, kAlongTheWall = { 0, -1500, 9000 }, kOffTheWall = { 0, 0, 9000 };
+AlienWaysXYZ kOntoTheWall = { 0, 0, 500 }, kUpTheWall = { 0, -1500, 500 }, kAlongTheWall = { 0, -1500, kLastTileZ }, kOffTheWall = { 0, 0, kLastTileZ };
 int kWallX = 0;          // the wall's x: 0 or 2000
 int kAwayFromWall = 1;   // which way is away from that wall, into the corridor: +1 for x = 0, -1 for x = 2000
 
@@ -168,16 +179,14 @@ static AlienWaysMap &CorridorMap()
 		map.Build(Corridor(true));
 
 		// Which wall the way takes, from the way itself
-		AlienWaysXYZ const start = { 1000, 0, 500 }, goal = { 1000, 0, 9500 };
-
-		if (map.StartSearch(0, start, 9, goal, kAlienWaysFloorPrice) == nullptr && map.Work(1000000) == kAlienWaysFound && map.Way().size() == 6)
+		if (map.StartSearch(0, kStart, 9, kGoal, kAlienWaysFloorPrice) == nullptr && map.Work(1000000) == kAlienWaysFound && map.Way().size() == 6)
 		{
 			kWallX = map.Way()[1].x;
 			kAwayFromWall = kWallX == 0 ? 1 : -1;
 			kOntoTheWall = AlienWaysXYZ{ kWallX, 0, 500 };
 			kUpTheWall = AlienWaysXYZ{ kWallX, -1500, 500 };
-			kAlongTheWall = AlienWaysXYZ{ kWallX, -1500, 9000 };
-			kOffTheWall = AlienWaysXYZ{ kWallX, 0, 9000 };
+			kAlongTheWall = AlienWaysXYZ{ kWallX, -1500, kLastTileZ };
+			kOffTheWall = AlienWaysXYZ{ kWallX, 0, kLastTileZ };
 		}
 	}
 
@@ -218,8 +227,8 @@ static void FirstWay()
 	Check(Frame(guide, map, 16) == 0, "the next frame lets nothing go");
 	const AlienWaysReport *reports = nullptr;
 	Check(ReportsOf(guide, &reports) == 1 && reports[0].outcome == kAlienWaysOutcomeFound, "and its search ends in that frame with a way, in one report");
-	Check(reports[0].points == 6 && Near(reports[0].floorMm, 2118.0, 1.0) && Near(reports[0].wallMm, 11500.0, 0.5) && reports[0].ceilingMm == 0.0,
-		"the report says 6 points: 2.118 m of floor, 11.5 m of wall up, along and down, and no ceiling");
+	Check(reports[0].points == 6 && Near(reports[0].floorMm, 2118.0, 1.0) && Near(reports[0].wallMm, 20500.0, 0.5) && reports[0].ceilingMm == 0.0,
+		"the report says 6 points: 2.118 m of floor, 20.5 m of wall up, along and down, and no ceiling");
 	Check(kWallX == 0 || kWallX == 2000, "the way takes one of the corridor's two walls");
 	Check(reports[0].frames == 1 && reports[0].looks > 0 && reports[0].waitedMs == 16 && Same(reports[0].from, kStart) && Same(reports[0].to, kGoal),
 		"one frame, some polygons looked at, 16 ms after it asked, from its place to its goal");
@@ -281,10 +290,10 @@ static void Reaching()
 	const std::unique_ptr<AlienWaysGuide> acrossRoom(new AlienWaysGuide);
 	AlienWaysGuide &across = *acrossRoom;
 	GuidedAlien(across, Alien(1));
-	AlienWaysAsk alongTheWall = Ask(Alien(1), Beside(0, 0, 8350), kGoal, 13);
+	AlienWaysAsk alongTheWall = Ask(Alien(1), Beside(0, 0, kLastTileZ - 650), kGoal, 13);
 	alongTheWall.down = IntoTheWall();
 	Check(across.Steer(&map, alongTheWall, &towards) && Same(towards, kOffTheWall), "650 mm across isn't reached yet");
-	Check(across.Steer(&map, Ask(Alien(1), Beside(0, 0, 8450), kGoal, 13), &towards) && Same(towards, kGoal), "550 mm across, on the floor, is");
+	Check(across.Steer(&map, Ask(Alien(1), Beside(0, 0, kLastTileZ - 550), kGoal, 13), &towards) && Same(towards, kGoal), "550 mm across, on the floor, is");
 
 	// Coming off a wall is a step too. Near where the way comes off it, an alien still on the wall keeps heading for the wall's foot, so it
 	// comes down the wall to it; on the floor, it heads for the goal. (The film on Genshd1: an alien on a leaning wall, heading straight out
@@ -292,19 +301,19 @@ static void Reaching()
 	const std::unique_ptr<AlienWaysGuide> stepDownRoom(new AlienWaysGuide);
 	AlienWaysGuide &stepDown = *stepDownRoom;
 	GuidedAlien(stepDown, Alien(1));
-	AlienWaysAsk stillOnTheWall = Ask(Alien(1), Beside(0, -100, 8900), kGoal, 13);
+	AlienWaysAsk stillOnTheWall = Ask(Alien(1), Beside(0, -100, kLastTileZ - 100), kGoal, 13);
 	stillOnTheWall.down = IntoTheWall();
 	Check(stepDown.Steer(&map, stillOnTheWall, &towards) && Same(towards, kOffTheWall), "still on the wall, near its foot, it heads for the foot, not the goal");
-	Check(stepDown.Steer(&map, Ask(Alien(1), Beside(0, -100, 8900), kGoal, 13), &towards) && Same(towards, kGoal), "on the floor there, it heads for the goal");
+	Check(stepDown.Steer(&map, Ask(Alien(1), Beside(0, -100, kLastTileZ - 100), kGoal, 13), &towards) && Same(towards, kGoal), "on the floor there, it heads for the goal");
 
 	// Up from the surface it's on, an alien may be as far as 1.5 m from a point on it. The goal is on the floor of tile 9: first the alien is
 	// put on the way's last stretch, near the goal.
 	const std::unique_ptr<AlienWaysGuide> highRoom(new AlienWaysGuide);
 	AlienWaysGuide &high = *highRoom;
 	GuidedAlien(high, Alien(1));
-	Check(high.Steer(&map, Ask(Alien(1), Beside(300, 0, 9150), kGoal, 13), &towards) && Same(towards, kGoal), "on the last stretch, it heads for the goal");
-	Check(high.Steer(&map, Ask(Alien(1), { 1000, -1600, 9500 }, kGoal, 13), &towards) && Same(towards, kGoal), "1.6 m above the goal isn't reaching it");
-	Check(!high.Steer(&map, Ask(Alien(1), { 1000, -1400, 9500 }, kGoal, 13), &towards), "1.4 m above it is, and the way is used up");
+	Check(high.Steer(&map, Ask(Alien(1), Beside(300, 0, kLastTileZ + 150), kGoal, 13), &towards) && Same(towards, kGoal), "on the last stretch, it heads for the goal");
+	Check(high.Steer(&map, Ask(Alien(1), { 1000, -1600, kGoal.z }, kGoal, 13), &towards) && Same(towards, kGoal), "1.6 m above the goal isn't reaching it");
+	Check(!high.Steer(&map, Ask(Alien(1), { 1000, -1400, kGoal.z }, kGoal, 13), &towards), "1.4 m above it is, and the way is used up");
 
 	// An alien clinging to the left wall has the wall as its down (-x). 900 mm out from the wall is then its height off the surface, which is
 	// allowed, not 900 mm across it, which wouldn't be.
@@ -328,11 +337,11 @@ static void Reaching()
 	AlienWaysAsk alongHigh = Ask(Alien(1), Beside(0, -1500, 600), kGoal, 13);
 	alongHigh.down = IntoTheWall();
 	bool const went = end.Steer(&map, alongHigh, &towards) && Same(towards, kAlongTheWall);
-	alongHigh.at = Beside(0, -1500, 8900);
+	alongHigh.at = Beside(0, -1500, kLastTileZ - 100);
 	bool const cameDown = end.Steer(&map, alongHigh, &towards) && Same(towards, kOffTheWall);
-	bool const toTheGoal = end.Steer(&map, Ask(Alien(1), Beside(0, -100, 9000), kGoal, 13), &towards) && Same(towards, kGoal);
+	bool const toTheGoal = end.Steer(&map, Ask(Alien(1), Beside(0, -100, kLastTileZ), kGoal, 13), &towards) && Same(towards, kGoal);
 	Check(went && cameDown && toTheGoal, "it goes along the wall at head height, comes down where it leaves, and heads for the goal");
-	Check(!end.Steer(&map, Ask(Alien(1), { 1000, 0, 9400 }, kGoal, 13), &towards) && !end.Guided(Alien(1)), "at the goal, its way is used up, and it's no longer guided");
+	Check(!end.Steer(&map, Ask(Alien(1), { 1000, 0, kLastTileZ + 400 }, kGoal, 13), &towards) && !end.Guided(Alien(1)), "at the goal, its way is used up, and it's no longer guided");
 }
 
 static void TakenUpWhereItIs()
@@ -574,7 +583,7 @@ static void TheClock()
 	printf("The clock: new ways don't hide an alien that's stuck\n");
 	AlienWaysMap &map = CorridorMap();
 	AlienWaysXYZ towards;
-	AlienWaysXYZ const nearer = { 1000, 0, 5500 };   // 4 m from kGoal: a goal that moves between the two asks for a new way each time
+	AlienWaysXYZ const nearer = { 1000, 0, kGoal.z - 4000 };   // 4 m from kGoal: a goal that moves between the two asks for a new way each time
 
 	// Held at the start while its goal moves 4 m every 200 ms: a new way every 200 ms, and still found stuck kAlienWaysNoHeadwayFor after the
 	// first (modified 2026-11-11 by Melanikus (Third): every 400 ms, and 1.5 s, before THE SHORTER WAITS)
@@ -1120,9 +1129,11 @@ static void Slides()
 	// Nor is any other slide tried while it makes no headway, as on a new way that isn't a re-plan's. Added 2026-11-12 by Melanikus (Third)
 	// for the AvP port (#109): the take-out row "a slide refused is tried again while the alien makes no headway" wasn't noticed, as the
 	// refused point alone keeps it from sliding to the same point again. Refused 0.95 m from the wall's foot, 0.3 m to one side of its
-	// stretch, its target then shows itself 1.3 m further along the floor. That goal has moved, so a new way comes, all on the floor, as the
-	// floor is cheap near its target: its next point, where the next floor tile starts, is 0.8 m off and nowhere near the refused one.
-	// Held where it was, its clock runs on, as it hasn't moved since: it isn't made to slide there, and the watchdog finds it stuck.
+	// stretch, its target then shows itself 0.9 m further along the floor, on the same tile. That goal has moved, so a new way comes, all on
+	// the floor, as the floor is cheap near its target: its next point is the target itself, 0.9 m off (inside kAlienWaysMostSlide's 1 m) and
+	// 1.08 m from the refused one. Held where it was, its clock runs on, as it hasn't moved since: it isn't made to slide there, and the
+	// watchdog finds it stuck. (Modified 2026-11-29 by Melanikus (Dietrich): with 1 m tiles the next point was where the next tile starts,
+	// 0.8 m off; with this file's 2 m tiles that is 1.8 m off, past a slide's 1 m, and the row went unnoticed.)
 	{
 		const std::unique_ptr<AlienWaysGuide> otherRoom(new AlienWaysGuide);
 		AlienWaysGuide &other = *otherRoom;
@@ -1132,7 +1143,7 @@ static void Slides()
 		AlienWaysXYZ const aside = Beside(900, 0, 200);
 		bool const slid = HeldTillItSlides(other, map, Ask(Alien(1), aside, kGoal, 13), 1700, &line, &stuck) >= 0;
 		other.SlideEnded(Alien(1), false);
-		AlienWaysAsk forTarget = Ask(Alien(1), aside, Beside(900, 0, 1500), 13);
+		AlienWaysAsk forTarget = Ask(Alien(1), aside, Beside(900, 0, 1100), 13);
 		forTarget.goalIsTheTarget = true;
 		forTarget.hasTarget = true;
 		forTarget.target = Alien(9);
@@ -1466,7 +1477,7 @@ static void Clinging()
 	Check(guide.KeepsClinging(Alien(1)), "one it has, waiting for its way or on it, keeps clinging");
 	Check(!guide.Steer(&map, AtItsTarget(kStart, AlienWaysXYZ{ 1000, 0, 8400 }), &towards) && guide.HandedOver(Alien(1)) && !guide.KeepsClinging(Alien(1)),
 		"handed over 7.9 m from its target, in clear sight, the game's own curve decides");
-	Check(!guide.Steer(&map, AtItsTarget(kStart, kGoal), &towards) && guide.HandedOver(Alien(1)) && guide.KeepsClinging(Alien(1)),
+	Check(!guide.Steer(&map, AtItsTarget(kStart, kNearGoal), &towards) && guide.HandedOver(Alien(1)) && guide.KeepsClinging(Alien(1)),
 		"still handed over at 9 m, beyond the game's own curve, it keeps clinging (Secondary's H1)");
 }
 
@@ -1481,7 +1492,7 @@ static void HandOver()
 	GuidedAlien(guide, Alien(1));
 
 	// 9 m from its target, which it can see: past kAlienWaysHandOverRange, so it's guided
-	Check(guide.Steer(&map, AtItsTarget(kStart, kGoal), &towards) && !guide.HandedOver(Alien(1)), "9 m from its target, in plain view, it's guided");
+	Check(guide.Steer(&map, AtItsTarget(kStart, kNearGoal), &towards) && !guide.HandedOver(Alien(1)), "9 m from its target, in plain view, it's guided");
 
 	// Its target 7.9 m off, its module in view, but with no clear sight of it (behind a crate, say): no hand-over. The owner's ruling
 	// R-LAVA-5: the game's own code takes over only "when we're in clear view".
@@ -1502,7 +1513,7 @@ static void HandOver()
 	Check(guide.Shown(points, counts, headings, 4) == 0, "and no way is shown as followed");
 
 	// Back at 9 m it's still the game's own, as it's taken back only past kAlienWaysTakeBackRange, so one near the line doesn't flip
-	Check(!guide.Steer(&map, AtItsTarget(kStart, kGoal), &towards) && guide.HandedOver(Alien(1)), "its target back at 9 m, it's still the game's own");
+	Check(!guide.Steer(&map, AtItsTarget(kStart, kNearGoal), &towards) && guide.HandedOver(Alien(1)), "its target back at 9 m, it's still the game's own");
 	Frame(guide, map, 16);
 	Check(ReportsOf(guide, &reports) == 0, "asking for no way, and with nothing more in the log");
 
@@ -1534,13 +1545,13 @@ static void AskingAgain()
 	const std::unique_ptr<AlienWaysGuide> guideRoom(new AlienWaysGuide);
 	AlienWaysGuide &guide = *guideRoom;
 	GuidedAlien(guide, Alien(1));
-	Check(guide.Steer(&map, Ask(Alien(1), kStart, { 1000, 0, 9500 - 2999 }, 13), &towards), "a goal that moves 2,999 mm keeps its way");
+	Check(guide.Steer(&map, Ask(Alien(1), kStart, { 1000, 0, kGoal.z - 2999 }, 13), &towards), "a goal that moves 2,999 mm keeps its way");
 	Frame(guide, map, 16);
 	Check(ReportsOf(guide, &reports) == 0, "and asks for nothing");
-	Check(guide.Steer(&map, Ask(Alien(1), kStart, { 1000, 0, 9500 - 3001 }, 13), &towards) && Same(towards, kOntoTheWall),
+	Check(guide.Steer(&map, Ask(Alien(1), kStart, { 1000, 0, kGoal.z - 3001 }, 13), &towards) && Same(towards, kOntoTheWall),
 		"a goal that moves 3,001 mm keeps following the way it has");
 	Frame(guide, map, 16);
-	Check(ReportsOf(guide, &reports) == 1 && reports[0].outcome == kAlienWaysOutcomeFound && Same(reports[0].to, { 1000, 0, 9500 - 3001 }),
+	Check(ReportsOf(guide, &reports) == 1 && reports[0].outcome == kAlienWaysOutcomeFound && Same(reports[0].to, { 1000, 0, kGoal.z - 3001 }),
 		"and gets a new search, to where the goal is now");
 
 	// A way 2 s old is searched again, while the alien makes headway along it
@@ -1936,7 +1947,7 @@ static void Allowance()
 
 	Check(ended == 1 && reports[0].frames > 1 && reports[0].frames == frames && reports[0].looks == frames,
 		"with 1 polygon a frame, the search takes a frame for each polygon it looks at");
-	Check(ended == 1 && reports[0].points == 6 && Near(reports[0].wallMm, 11500.0, 0.5), "and ends with the same way as one done at once");
+	Check(ended == 1 && reports[0].points == 6 && Near(reports[0].wallMm, 20500.0, 0.5), "and ends with the same way as one done at once");
 
 	// A search for an alien that's let go part way is dropped, so another alien in its place never gets its way
 	const std::unique_ptr<AlienWaysGuide> droppedRoom(new AlienWaysGuide);
@@ -1971,7 +1982,7 @@ static void NoBetterThanToday()
 	AlienWaysGuide &flat = *flatRoom;
 	flat.Steer(&floorOnly, Ask(Alien(1), kStart, kGoal, 10), &towards);
 	Frame(flat, floorOnly, 16);
-	Check(ReportsOf(flat, &reports) == 1 && reports[0].outcome == kAlienWaysOutcomeAllFloor && Near(reports[0].floorMm, 9000.0, 0.5),
+	Check(ReportsOf(flat, &reports) == 1 && reports[0].outcome == kAlienWaysOutcomeAllFloor && Near(reports[0].floorMm, kGoal.z - kStart.z, 0.5),
 		"a way that's all floor is reported as that");
 	Check(!flat.Steer(&floorOnly, Ask(Alien(1), kStart, kGoal, 10), &towards), "and isn't followed: the game's own code steers the alien");
 	Frame(flat, floorOnly, 1000);
@@ -1986,7 +1997,7 @@ static void NoBetterThanToday()
 	toTheTarget.goalIsTheTarget = true;
 	close.Steer(&floorOnly, toTheTarget, &towards);
 	Frame(close, floorOnly, 16);
-	Check(ReportsOf(close, &reports) == 1 && reports[0].outcome == kAlienWaysOutcomeFound && Near(reports[0].floorMm, 9000.0, 0.5),
+	Check(ReportsOf(close, &reports) == 1 && reports[0].outcome == kAlienWaysOutcomeFound && Near(reports[0].floorMm, kGoal.z - kStart.z, 0.5),
 		"a way all on the floor to the target itself is taken as a way");
 	Check(close.Steer(&floorOnly, toTheTarget, &towards) && close.Guided(Alien(2)), "and followed, for the last metres");
 
@@ -2214,6 +2225,23 @@ static std::vector<AlienWaysPolygon> CorridorOf(int tiles)
 	return world;
 }
 
+// A corridor of 10 tiles of 1 m, with two walls only height mm high and no ceiling (a way climbs a wall no higher than its top:
+// kAlienWaysClimbHeight). Added 2026-11-29 by Melanikus (Dietrich): between walls 0.5 m high a 9 m trip climbs from a floor price of 1.27
+// (measured to the hundredth), so at 1.5 the near floor's price makes a difference a 9 m chase can show
+static std::vector<AlienWaysPolygon> LowWalledCorridor(int height)
+{
+	std::vector<AlienWaysPolygon> world;
+
+	for (int k = 0; k < 10; k++)
+	{
+		world.push_back(Polygon({ { 0, 0, k * 1000 }, { 2000, 0, k * 1000 }, { 2000, 0, (k + 1) * 1000 }, { 0, 0, (k + 1) * 1000 } }, kUp));
+	}
+
+	world.push_back(Polygon({ { 0, 0, 0 }, { 0, -height, 0 }, { 0, -height, 10000 }, { 0, 0, 10000 } }, kUpright));
+	world.push_back(Polygon({ { 2000, 0, 0 }, { 2000, -height, 0 }, { 2000, -height, 10000 }, { 2000, 0, 10000 } }, kUpright));
+	return world;
+}
+
 // One alien's ask for a way to its target, frame by frame until the search ends, with the line it ended with. False if none ended.
 static bool WayToItsTarget(AlienWaysGuide &guide, AlienWaysMap &map, AlienWaysXYZ at, AlienWaysXYZ target, size_t polygons, bool isTheTarget,
 	AlienWaysReport *line)
@@ -2261,9 +2289,9 @@ static void TheNearFloor()
 	AlienWaysReport line = {};
 	{
 		const std::unique_ptr<AlienWaysGuide> guideRoom(new AlienWaysGuide);
-		bool const ended = WayToItsTarget(*guideRoom, map, kStart, kGoal, 13, true, &line);
+		bool const ended = WayToItsTarget(*guideRoom, map, kStart, kNearGoal, 13, true, &line);
 		AlienWaysXYZ towards;
-		AlienWaysAsk again = Ask(Alien(1), kStart, kGoal, 13);
+		AlienWaysAsk again = Ask(Alien(1), kStart, kNearGoal, 13);
 		again.goalIsTheTarget = true;
 		again.hasTarget = true;
 		again.target = Alien(9);
@@ -2273,11 +2301,42 @@ static void TheNearFloor()
 			+ " of wall, and the alien follows it");
 	}
 
-	// The same chase to a point on the way to the target, not the target itself: the floor costs 10 times, and it climbs, as before
+	// The same chase to a point on the way to the target, not the target itself: the floor costs kAlienWaysFloorPrice, not a wall's price. At 1.5
+	// (the owner's, 2026-11-29) a 9 m trip here doesn't pay for the climb (up 1.5 m, down 1.5 m, and the walk to the wall), so the floor wins; it
+	// was "still climbs" at 10. An 18 m one does climb (the next check)
+	{
+		const std::unique_ptr<AlienWaysGuide> guideRoom(new AlienWaysGuide);
+		bool const ended = WayToItsTarget(*guideRoom, map, kStart, kNearGoal, 13, false, &line);
+		Check(ended && !line.nearFloor && line.outcome == kAlienWaysOutcomeAllFloor && line.wallMm == 0.0,
+			"the same 9 m to a point that isn't the target is priced as ever, and at 1.5 the floor wins (" + std::to_string(line.wallMm) + " mm of wall)");
+	}
+
+	// And to a point that isn't the target 18 m off (kGoal), past where a climb pays at 1.5: it climbs
 	{
 		const std::unique_ptr<AlienWaysGuide> guideRoom(new AlienWaysGuide);
 		bool const ended = WayToItsTarget(*guideRoom, map, kStart, kGoal, 13, false, &line);
-		Check(ended && !line.nearFloor && line.wallMm > 0.0, "the same 9 m to a point that isn't the target still climbs (" + std::to_string(line.wallMm) + " mm of wall)");
+		Check(ended && !line.nearFloor && line.wallMm > 0.0, "18 m to a point that isn't the target climbs at 1.5 (" + std::to_string(line.wallMm) + " mm of wall)");
+	}
+
+	// THE NEAR FLOOR'S OWN DIFFERENCE, AT 1.5 (added 2026-11-29 by Melanikus (Dietrich), for the take-out row "the map's search keeps the old
+	// floor price near the target"): in the corridor above a 9 m chase takes the floor at 1.5 either way, so there the rule shows nowhere.
+	// Between walls 0.5 m high a 9 m trip climbs from 1.27: so at 1.5 it climbs to a point that isn't the target, and to the target itself, the
+	// floor at a wall's price, it takes the floor
+	{
+		std::vector<AlienWaysPolygon> const low = LowWalledCorridor(500);
+		AlienWaysMap lowMap;
+		Check(lowMap.Build(low) == nullptr, "a corridor with walls 0.5 m high builds");
+
+		const std::unique_ptr<AlienWaysGuide> notTargetRoom(new AlienWaysGuide);
+		bool const climbed = WayToItsTarget(*notTargetRoom, lowMap, kStart, kNearGoal, low.size(), false, &line);
+		Check(climbed && !line.nearFloor && line.wallMm > 0.0, "there, 9 m to a point that isn't the target climbs the low wall at 1.5 (" +
+			std::to_string(line.wallMm) + " mm of wall)");
+
+		const std::unique_ptr<AlienWaysGuide> targetRoom(new AlienWaysGuide);
+		bool const floored = WayToItsTarget(*targetRoom, lowMap, kStart, kNearGoal, low.size(), true, &line);
+		Check(floored && line.outcome == kAlienWaysOutcomeFound && line.nearFloor && line.wallMm == 0.0,
+			"and the same 9 m to the target itself takes the floor, at a wall's price (" + std::to_string(line.floorMm) + " mm of floor, " +
+			std::to_string(line.wallMm) + " of wall)");
 	}
 
 	// A chase of 14 m to the target itself, past the 12 m: it climbs, as before
@@ -2311,7 +2370,7 @@ static void TheNearFloor()
 		NpcGrid grid;
 		const std::unique_ptr<AlienWaysGuide> guideRoom(new AlienWaysGuide);
 		guideRoom->UseGrid(&grid);
-		bool const ended = grid.Build(corridor, map) == nullptr && WayToItsTarget(*guideRoom, map, kStart, kGoal, 13, true, &line);
+		bool const ended = grid.Build(corridor, map) == nullptr && WayToItsTarget(*guideRoom, map, kStart, kNearGoal, 13, true, &line);
 		Check(ended && line.onGrid && line.outcome == kAlienWaysOutcomeFound && line.nearFloor && line.wallMm == 0.0 && line.ceilingMm == 0.0,
 			"on the grid, the 9 m chase to its target takes the floor too (" + std::to_string(line.floorMm) + " mm of floor, " + std::to_string(line.wallMm) + " of wall)");
 	}
@@ -2797,6 +2856,53 @@ static void SourceOfTheGame()
 	Check(Has(project, "<ClCompile Include=\"..\\..\\3dc\\avp\\alien_ways_guide.cpp\" />"), "SOURCE: the game's project builds the guide");
 }
 
+// THE FLOOR AT EXACTLY 1.5 (the owner, 2026-11-29: "Exactly 1.5x"; Frost's 3c644a9e). Added 2026-11-29 by Melanikus (Dietrich). The price
+// itself, and what it does in the two corridors: this file's (2 m tiles), where the way climbs from p = 1.25, and the map's own (1 m tiles,
+// CorridorOf(10)), where it climbs only from 1.54 (both measured to the hundredth, 2026-11-29). Each side of each threshold is searched, so 1.5
+// is shown to be used as 1.5: neither rounded down to 1 (the 2 m corridor would take the floor) nor up to 2 (the 1 m one would climb).
+// The way found from kStart to goal at that floor price: 1 when it climbs (a point of it is above the floor), 0 when it's all floor, -1 for no way
+static int ClimbsAt(AlienWaysMap &map, AlienWaysXYZ goal, int goalPolygon, double price)
+{
+	if (map.StartSearch(0, kStart, goalPolygon, goal, price) != nullptr || map.Work(1000000) != kAlienWaysFound)
+	{
+		return -1;
+	}
+
+	for (AlienWaysPoint const &point : map.Way())
+	{
+		if (point.y < 0)
+		{
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
+static void TheFloorPrice()
+{
+	printf("The floor at exactly 1.5 times a wall\n");
+	Check(kAlienWaysFloorPrice == 1.5 && kAlienWaysNearFloorPrice == 1.0, "the floor costs exactly 1.5 times a wall; near its target, a wall's own price");
+
+	// This file's corridor, 18 m: the wall from p = 1.25 (measured 2026-11-29). The checks keep clear of that edge, either side (Drake's NIT: a
+	// pin to the hundredth would break on a harmless change to the map's geometry or its slant rules, with nothing wrong)
+	AlienWaysMap &map = CorridorMap();
+	Check(ClimbsAt(map, kGoal, 9, kAlienWaysFloorPrice) == 1, "18 m down the 2 m-tile corridor at 1.5: up the wall, along it and down");
+	Check(ClimbsAt(map, kGoal, 9, 1.3) == 1, "at 1.3, over where it starts to climb (1.25), the wall");
+	Check(ClimbsAt(map, kGoal, 9, 1.2) == 0, "at 1.2, under it, the floor all the way");
+	Check(ClimbsAt(map, kGoal, 9, 1.0) == 0, "and at 1, where 1.5 would land if it were rounded down: the floor, so 1.5 isn't rounded down");
+
+	// The map's own corridor, 1 m tiles and a 9 m trip: the floor at 1.5, the wall only from 1.54 (measured). Until 2026-11-29 this file used it, at 10
+	std::vector<AlienWaysPolygon> const shortTiles = CorridorOf(10);
+	AlienWaysMap oneMetre;
+	AlienWaysXYZ const nine = { 1000, 0, 9500 };
+	Check(oneMetre.Build(shortTiles) == nullptr, "the 1 m-tile corridor builds");
+	Check(ClimbsAt(oneMetre, nine, 9, kAlienWaysFloorPrice) == 0, "its 9 m at 1.5: the floor");
+	Check(ClimbsAt(oneMetre, nine, 9, 1.45) == 0, "at 1.45, the floor");
+	Check(ClimbsAt(oneMetre, nine, 9, 1.6) == 1, "at 1.6, over where it starts to climb (1.54), the wall");
+	Check(ClimbsAt(oneMetre, nine, 9, 2.0) == 1, "and at 2, where 1.5 would land if it were rounded up: the wall, so 1.5 isn't rounded up");
+}
+
 int main()
 {
 	FirstWay();
@@ -2838,6 +2944,7 @@ int main()
 	TheCeilingLeap();
 	StepsMade();
 	SourceOfTheGame();
+	TheFloorPrice();   // last: it runs its own searches on the shared corridor's map
 
 	if (checksFailed)
 	{
