@@ -2884,21 +2884,22 @@ static void TheFloorPrice()
 	printf("The floor at exactly 1.5 times a wall\n");
 	Check(kAlienWaysFloorPrice == 1.5 && kAlienWaysNearFloorPrice == 1.0, "the floor costs exactly 1.5 times a wall; near its target, a wall's own price");
 
-	// This file's corridor, 18 m: the wall from p = 1.25
+	// This file's corridor, 18 m: the wall from p = 1.25 (measured 2026-11-29). The checks keep clear of that edge, either side (Drake's NIT: a
+	// pin to the hundredth would break on a harmless change to the map's geometry or its slant rules, with nothing wrong)
 	AlienWaysMap &map = CorridorMap();
 	Check(ClimbsAt(map, kGoal, 9, kAlienWaysFloorPrice) == 1, "18 m down the 2 m-tile corridor at 1.5: up the wall, along it and down");
-	Check(ClimbsAt(map, kGoal, 9, 1.25) == 1, "at 1.25, where it starts to climb, the wall");
-	Check(ClimbsAt(map, kGoal, 9, 1.24) == 0, "at 1.24, just under it, the floor all the way");
+	Check(ClimbsAt(map, kGoal, 9, 1.3) == 1, "at 1.3, over where it starts to climb (1.25), the wall");
+	Check(ClimbsAt(map, kGoal, 9, 1.2) == 0, "at 1.2, under it, the floor all the way");
 	Check(ClimbsAt(map, kGoal, 9, 1.0) == 0, "and at 1, where 1.5 would land if it were rounded down: the floor, so 1.5 isn't rounded down");
 
-	// The map's own corridor, 1 m tiles and a 9 m trip: the floor at 1.5, the wall only from 1.54. Until 2026-11-29 this file used it, at 10
+	// The map's own corridor, 1 m tiles and a 9 m trip: the floor at 1.5, the wall only from 1.54 (measured). Until 2026-11-29 this file used it, at 10
 	std::vector<AlienWaysPolygon> const shortTiles = CorridorOf(10);
 	AlienWaysMap oneMetre;
 	AlienWaysXYZ const nine = { 1000, 0, 9500 };
 	Check(oneMetre.Build(shortTiles) == nullptr, "the 1 m-tile corridor builds");
 	Check(ClimbsAt(oneMetre, nine, 9, kAlienWaysFloorPrice) == 0, "its 9 m at 1.5: the floor");
-	Check(ClimbsAt(oneMetre, nine, 9, 1.53) == 0, "at 1.53, still the floor");
-	Check(ClimbsAt(oneMetre, nine, 9, 1.54) == 1, "at 1.54, the wall");
+	Check(ClimbsAt(oneMetre, nine, 9, 1.45) == 0, "at 1.45, the floor");
+	Check(ClimbsAt(oneMetre, nine, 9, 1.6) == 1, "at 1.6, over where it starts to climb (1.54), the wall");
 	Check(ClimbsAt(oneMetre, nine, 9, 2.0) == 1, "and at 2, where 1.5 would land if it were rounded up: the wall, so 1.5 isn't rounded up");
 }
 

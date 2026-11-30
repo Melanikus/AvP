@@ -21,7 +21,8 @@
 // start, for the first, and otherwise where the way came onto it. Going on from there costs the distance to where the way leaves, times that
 // polygon's price: 1 for a wall or a ceiling, and for a floor whatever price the search is given. An alien's floor is 1.5 (kAlienWaysFloorPrice,
 // alien_ways_guide.h; the owner, 2026-11-29: "Exactly 1.5x"; it was 10): a metre of floor costs as much as a metre and a half of wall, so the
-// way goes up the wall wherever that, its climb up and back down included, is less than one and a half times as far. A short trip stays on the
+// way goes up the wall wherever the wall way costs less than the floor way: its climb up and back down, its run along the wall, and its own
+// stretches of floor to the wall's foot and from it (at 1.5 too), against the floor way's floor at 1.5. A short trip stays on the
 // floor; a long one climbs (in alien_ways_guide_test's 2 m corridor, from a price of 1.25). Why 1.5: at 10, many long searches found no way
 // before the cap (Frost's test fight on a copy of Stranded, 2026-11-29: 12 of 107 searches said "no way joins up" at 10, none of 100 at 1.5).
 // The goal is reached the same way, from its own polygon, so the way also leaves the start by its nearest wall.

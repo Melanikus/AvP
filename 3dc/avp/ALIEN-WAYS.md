@@ -154,8 +154,9 @@ start or where the way came onto it. Going on from there costs the distance to w
 - a wall or a ceiling: 1;
 - a floor: `kAlienWaysFloorPrice`, which is 1.5 (the owner, 2026-11-29: "Exactly 1.5x"; it was 10 until then, and in Stranded, a level of few walls, many long searches gave up at the cap).
 
-At 1.5, a metre of floor costs as much as a metre and a half of wall, so a way goes up the wall wherever that, its climb up and back down
-included, is less than one and a half times as far. A short trip stays on the floor, and a long one climbs: in alien_ways_guide_test's
+At 1.5, a metre of floor costs as much as a metre and a half of wall, so a way goes up the wall wherever the wall way costs less than the
+floor way: the wall way's climb up and back down, its run along the wall, and its own stretches of floor to the wall's foot and from it (at
+1.5 too), against the floor way's floor at 1.5. A short trip stays on the floor, and a long one climbs: in alien_ways_guide_test's
 corridor (2 m wide, 18 m long) a way climbs from a price of 1.25, and in the map test's 9 m one only from 1.54 (both measured to the
 hundredth, 2026-11-29).
 
