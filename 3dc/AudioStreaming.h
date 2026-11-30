@@ -138,6 +138,7 @@ class AudioStream
 		// Stop has just stopped.
 		bool QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *ranDry);
 		bool _started;
+		bool _playedOnce;   // Play was called at least once: before that, a source found stopped is one another sound played, not one that ran dry
 
 		// The sound system is ending: the stream lets go of its source, with every piece on it, and plays nothing from then on
 		// (AudioStream_LetGoOfSources, in openal_shared.h, calls it for every stream that holds one). _source is only read or changed with

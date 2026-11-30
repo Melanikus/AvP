@@ -806,6 +806,41 @@ static void TestSoundSystemEnds()
 	Check(true, "and the sound system can end again with the stream gone: it's off the list");
 }
 
+// A SOURCE HANDED OUT STOPPED (the film-sound measure, 2026-11-30: at the film's frame 0 its log said "found stopped, and stays stopped"). The sound system
+// hands out a source another sound played before as it was, stopped, and a film writes its first piece before it plays its stream. That isn't running dry:
+// it isn't counted, said, or played again; Play plays it, and only from then on does a stopped source count
+static void TestHandedOutStopped()
+{
+	puts("9. a source handed out stopped");
+
+	Reset();
+
+	{
+		std::lock_guard<std::mutex> hold(fakeLock);
+
+		playedByHand = true;
+		sourceState = AL_STOPPED;   // another sound played it before
+	}
+
+	AudioStream *stream = new AudioStream;
+	std::vector<uint8_t> piece(kBytes, 0x40);
+	AudioStream_RanDry ranDry;
+
+	Check(stream->Init(1, 22050, 8, kBytes, kBuffers), "a film's stream starts, on a source another sound played");
+	stream->WriteData(piece.data(), kBytes, &ranDry);
+	Check(!ranDry.found && stream->GetTimesFoundStopped() == 0 && PlayCalls() == 0, "its first piece, before it's played: not found stopped, not counted, not played");
+
+	stream->Play();
+	Check(SourceState() == AL_PLAYING && PlayCalls() == 1, "Play plays it");
+
+	PlayOutEverything();
+	WaitForFree(*stream, kBuffers, 5000);
+	stream->WriteData(piece.data(), kBytes, &ranDry);
+	Check(ranDry.found && ranDry.playedAgain && ranDry.times == 1, "and from then on, running dry is found, played again, and counted from 1");
+
+	delete stream;
+}
+
 static void TestTheCode()
 {
 	puts("5. the code, read");
@@ -868,6 +903,7 @@ int main()
 	TestRanDry();
 	TestRanDryPlaysOnlyNewSound();
 	TestSoundSystemEnds();
+	TestHandedOutStopped();
 
 	if (checksFailed)
 	{
