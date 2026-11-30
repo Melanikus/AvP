@@ -49,7 +49,16 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float first = 1.0f - step(0.5f, corner);
     float second = step(0.5f, corner) - step(1.5f, corner);
     float third = step(1.5f, corner);
-    float3 here = at + first * float3(-In.Drop.w * back, -back, 0.0f) + second * float3(0.0f, 0.0f, 20.0f) + third * float3(0.0f, 0.0f, -20.0f);
+    // DROPS FACING YOU (the owner, 2026-11-30): the streak's width is across both its fall line and the line to the camera, so it is never seen
+    // edge-on (stock's was always along world z: edge-on looking north or south). Looking straight along the fall line it is world z, as stock's.
+    // No ?: here: HLSL works out both sides, so the length is held above 0 before dividing and the two are blended
+    float3 fallLine = normalize(float3(In.Drop.w, 1.0f, 0.0f));
+    float3 toCamera = Camera.xyz - at;
+    float3 across   = cross(fallLine, toCamera);
+    float  acrossLength = length(across);
+    float  useAcross = step(0.001f * length(toCamera) + 0.0001f, acrossLength);
+    float3 side = lerp(float3(0.0f, 0.0f, 1.0f), across / max(acrossLength, 0.0001f), useAcross);
+    float3 here = at + first * float3(-In.Drop.w * back, -back, 0.0f) + (second - third) * side * 20.0f;
 
     // Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z.
     // Each of its three corners works this out from the same place, so a drop is drawn whole or not at all
