@@ -3742,6 +3742,17 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	          + " m2) land in another room's box first and are left to it (double rain avoided), in "
 	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
 
+	// The other rooms a drop's walk reads off its own map (Vasquez's Q2): every raining room's box and (owned) map, found through a coarse grid
+	AvPxRainWorld::RoomGrid roomGrid;
+
+	roomGrid.Build(boxes);
+
+	AvPxRainWorld::Others others;
+
+	others.boxes = &boxes;
+	others.maps = &roofMaps;
+	others.grid = &roomGrid;
+
 	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
 	int pool = 0;
 
@@ -3801,8 +3812,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	rainReach.assign((size_t)count, AvPxRainWorld::Box());
 
-	// THE DOORS: the highest shut door face over any raining cell (the smallest doorStop where a door is), to count the drops whose path leaves its
-	// own map below it (a door there isn't read), and how many drops pass each door
+	// THE DOORS: the highest shut door face over any raining cell (the smallest doorStop where a door is), to count the drops whose path, below it,
+	// is where no raining room's map holds it (a door there isn't read), and how many drops pass each door
 	long long highestDoor = 0;
 	bool anyDoor = false;
 	long long doorDrops[AvPxRainDoors::kMost + 1] = {};
@@ -3847,6 +3858,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		rainReach[(size_t)r] = AvPxRainWorld::RainReach(box, sky, mostDrift, mostDrift > 0.0 ? mostX / mostDrift : 0.0, mostDrift > 0.0 ? mostZ / mostDrift : 0.0);
 
 		AvPxRainWorld::SeedStream drops;   // this module's own stream: the same on every run and machine for the same level
+
+		others.self = r;
 
 		drops.state = levelHash ^ ((unsigned long long)(unsigned)rain.index * 0x9E3779B97F4A7C15ULL);
 		eyeOpen += AvPxRainWorld::OpenArea(box, roofs);
@@ -3900,7 +3913,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				// passes, if any (the owner's morph door: the rain ends on it while it is shut)
 				if (found && roofs)
 				{
-					AvPxRainWorld::PathEnd const end = AvPxRainWorld::WalkFromSky(box, *roofs, x0, startZ, driftX, driftZ, sky, stopY);
+					AvPxRainWorld::PathEnd const end = AvPxRainWorld::WalkFromSky(box, *roofs, x0, startZ, driftX, driftZ, sky, stopY, &others);
 
 					stopY = (int)end.stop;   // between the sky and its chosen landing: within +-2^24
 					doorSlot = AvPxRainDoors::Slot(end.doorSlot);
@@ -4007,7 +4020,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	LogString("AvPx rain: the doors: " + std::string(anyDoor ? "the highest shut door face at y " + std::to_string(highestDoor) : "no door over any raining cell")
 	          + ";" + doorSays + " " + std::to_string(doorDrops[0]) + " drops under no door; " + std::to_string(pathsUnread)
-	          + " drops whose path leaves its own map below the highest door (a door there isn't read)");
+	          + " drops whose path, below the highest door, is where no raining room's map holds it (a door there isn't read)");
 
 	double const eyeVolume = (double)eyeOpen / 1e6 * 3.0;   // m3: the open sky in m2, 3 m deep
 
