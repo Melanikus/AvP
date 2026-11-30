@@ -12,6 +12,7 @@ struct VS_INPUT
     float4 Column : POSITION;    // x and z where the drop starts, at its room's top; that top's y; the y it stops at (y grows downwards)
     float4 Drop   : TEXCOORD0;   // its speed down, in world units a second; its phase, 0 to 1; its rank (0 to 1) plus which corner it is (0, 1
                                  // or 2); its slant, how far it drifts in x for each unit it falls
+    float2 Door   : TEXCOORD1;   // the shut door this drop is under, if any: x the y it stops at on that door, y its slot 1 to 32 (0: none)
 };
 
 struct VS_OUTPUT
@@ -28,6 +29,7 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the camera's x, y and z in the world; w: the time, in seconds
 float4 Look              : register(c8);    // x: a frame's seconds (the streak's length); y: every drop drawn out to this far; z: none past this
                                             // far; w: the streak's see-through, 0 to 1
+float4 Doors[32]         : register(c9);    // how shut each door is, x: 0 open to 1 shut (avpx_rain_doors.cpp AvPxRainDoors_Fill); slot s is Doors[s - 1]
 
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
@@ -51,9 +53,16 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z.
     // Each of its three corners works this out from the same place, so a drop is drawn whole or not at all
+    // THE MORPH DOOR (the owner, 2026-11-30). Under a door at least half shut, a drop isn't drawn below the shut door: the rain ends on the door. Its fall never changes, so no drop
+    // jumps when the door moves (avpx_rain_doors.h HiddenBelowDoor, the same rule). HLSL works out both sides of ?:, so the index is clamped alone
+    float slot   = clamp(floor(In.Door.y + 0.5f), 0.0f, 32.0f);
+    int   index  = (int)clamp(slot - 1.0f, 0.0f, 31.0f);
+    float shut   = slot > 0.5f ? Doors[index].x : 0.0f;
+    float hidden = (shut >= 0.5f && at.y > In.Door.x) ? 1.0f : 0.0f;
+
     float distance = length(at - Camera.xyz);
     float share = saturate((Look.z - distance) / max(Look.z - Look.y, 1.0f));
-    float drawn = (rank < share && fall > 0.0f) ? 1.0f : 0.0f;
+    float drawn = (rank < share && fall > 0.0f && hidden < 0.5f) ? 1.0f : 0.0f;
 
     float4 world = float4(here, 1.0f);
     float3 view  = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));

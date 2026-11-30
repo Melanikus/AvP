@@ -813,6 +813,9 @@
     <ClCompile Include="..\..\3dc\avp\win95\frontend\user_profile.cpp">
       <Filter>Source Files\menus</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_doors.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
