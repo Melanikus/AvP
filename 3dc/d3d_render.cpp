@@ -3654,6 +3654,16 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	}
 
 	int const count = AvPxRainModuleCount < kAvPxRainMostModules ? AvPxRainModuleCount : kAvPxRainMostModules;
+	unsigned long long levelHash = 0xCBF29CE484222325ULL;   // THE LEVEL'S SEED: its rain data, every module's index, box and intensity, in order
+
+	for (int r = 0; r < count; r++)
+	{
+		AvPxRainModule const &q = AvPxRainModules[r];
+		int const v[8] = { q.index, q.xMin, q.yMin, q.zMin, q.xMax, q.yMax, q.zMax, q.intensity };
+
+		levelHash = AvPxRainWorld::RainFnv64(levelHash, v, sizeof v);
+	}
+
 	std::vector<AvPxRainWorld::Box> boxes;
 	std::vector<AvPxRoofMap const *> roofMaps;
 	std::vector<int> intensities;
@@ -3827,6 +3837,10 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		AvPxRainWorld::Box const &box = boxes[(size_t)r];
 		long long const sky = AvPxRainWorld::SkyStart(levelSky, box.yMin);
 		rainReach[(size_t)r] = AvPxRainWorld::RainReach(box, sky, 0.3504, 1.0, 0.0);   // stock's most drift: (255 + 5000) / 15000, toward +x
+
+		AvPxRainWorld::SeedStream drops;   // this module's own stream: the same on every run and machine for the same level
+
+		drops.state = levelHash ^ ((unsigned long long)(unsigned)rain.index * 0x9E3779B97F4A7C15ULL);
 		eyeOpen += AvPxRainWorld::OpenArea(box, roofs);
 
 		// each at most 2^25 (the reader's bounds), and more than 0
@@ -3843,8 +3857,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 			{
 				if (roofs)
 				{
-					int const k = roofs->open[(size_t)(FastRandom() % (int)roofs->open.size())];
-					int const intoX = FastRandom() % roofs->cell, intoZ = FastRandom() % roofs->cell;
+					int const k = roofs->open[(size_t)(drops.Int() % (int)roofs->open.size())];
+					int const intoX = drops.Int() % roofs->cell, intoZ = drops.Int() % roofs->cell;
 					long long x = 0, z = 0;
 
 					if (!AvPxRainWorld::PointInOpenCell(box, *roofs, k, intoX, intoZ, &x, &z))
@@ -3859,13 +3873,13 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				}
 				else
 				{
-					landX = rain.xMin + FastRandom() % width;
-					z0 = rain.zMin + FastRandom() % depth;
+					landX = rain.xMin + drops.Int() % width;
+					z0 = rain.zMin + drops.Int() % depth;
 					stopY = rain.yMax;   // no roof map: the box's floor
 				}
 
-				speed = (FastRandom() & 8191) + 15000;                     // stock's: 15 to 23 metres a second down
-				slant = (float)((FastRandom() & 255) + 5000) / (float)speed;   // and 5 a second in x
+				speed = (drops.Int() & 8191) + 15000;                     // stock's: 15 to 23 metres a second down
+				slant = (float)((drops.Int() & 255) + 5000) / (float)speed;   // and 5 a second in x
 
 				// it lands at (landX, stopY, z0) and starts at the sky, upwind by its drift over the fall
 				found = stopY - sky >= kAvPxRoofLeastFall;
@@ -3894,8 +3908,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 			doorDrops[doorSlot >= 0 && doorSlot <= AvPxRainDoors::kMost ? doorSlot : 0]++;
 			pathsUnread += unread ? 1 : 0;
 
-			float const phase = (float)(FastRandom() & 65535) / 65536.0f;
-			float const rank = (float)(FastRandom() & 65535) / 65536.0f;
+			float const phase = (float)(drops.Int() & 65535) / 65536.0f;
+			float const rank = (float)(drops.Int() & 65535) / 65536.0f;
 
 			for (int c = 0; c < 3; c++)
 			{
@@ -3923,8 +3937,13 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		}
 	}
 
+	unsigned long long const bufferHash = AvPxRainWorld::RainFnv64(0xCBF29CE484222325ULL, corners, bytes);   // every byte of every drop
+
 	rainWorldBuffer->Unlock();
 	rainWorldDevice = device;
+
+	LogString("AvPx rain: the level's seed: its rain data hashes to " + std::to_string(levelHash) + ", the buffer of " + std::to_string(pool)
+	          + " drops to " + std::to_string(bufferHash) + " (the same on every run and machine for the same level)");
 
 	QueryPerformanceCounter(&ended);
 	QueryPerformanceFrequency(&perSecond);

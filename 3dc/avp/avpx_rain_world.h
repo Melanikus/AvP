@@ -288,4 +288,41 @@ namespace AvPxRainWorld
 
 		return end;
 	}
+
+	// THE LEVEL'S SEED (the owner, 2026-11-30: rain he "could Sync with a seed and the proper algorithm across multiplayer"). The drops' own random
+	// numbers, never the game's FastRandom (it starts from the clock, so no two runs or machines match): splitmix64, one stream for each module, seeded
+	// from the FNV-1a hash of the level's rain data (every module's index, box and intensity, the same on every machine with the same level) and the
+	// module's index. Both are the published algorithms, so a stranger can check them against their references (avpx_rain_world_test)
+	struct SeedStream
+	{
+		unsigned long long state = 0;
+
+		unsigned long long Next()
+		{
+			unsigned long long z = (state += 0x9E3779B97F4A7C15ULL);
+
+			z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+			z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+			return z ^ (z >> 31);
+		}
+
+		int Int()   // 0 to 2^31 - 1, as FastRandom's
+		{
+			return (int)(Next() >> 33);
+		}
+	};
+
+	// FNV-1a 64 over some bytes, from h (its offset basis is 0xCBF29CE484222325)
+	inline unsigned long long RainFnv64(unsigned long long h, void const *data, size_t bytes)
+	{
+		unsigned char const *const p = (unsigned char const *)data;
+
+		for (size_t i = 0; i < bytes; i++)
+		{
+			h ^= p[i];
+			h *= 0x100000001B3ULL;
+		}
+
+		return h;
+	}
 }

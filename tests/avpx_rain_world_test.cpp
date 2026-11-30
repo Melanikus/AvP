@@ -307,6 +307,29 @@ int main()
 		Check(end.stop == 10000 && end.steps <= kMostSteps, "a fall of 33.5 km (the reader's tallest): at most 256 steps (Tao 3)");
 	}
 
+	printf("THE LEVEL'S SEED (the owner, 2026-11-30: rain he \"could Sync with a seed ... across multiplayer\")\n");
+	{
+		SeedStream s;   // splitmix64's published reference: from 0, these two first
+
+		unsigned long long const first = s.Next(), second = s.Next();
+
+		Check(first == 0xE220A8397B1DCDAFULL && second == 0x6E789E6AA1B965F4ULL, "splitmix64 from 0: e220a8397b1dcdaf, then 6e789e6aa1b965f4 (its reference)");
+
+		SeedStream t;
+
+		Check(t.Int() == (int)(0xE220A8397B1DCDAFULL >> 33), "Int: the top 31 bits, 0 to 2^31 - 1, as FastRandom's");
+		Check(RainFnv64(0xCBF29CE484222325ULL, "a", 1) == 0xAF63DC4C8601EC8CULL && RainFnv64(0xCBF29CE484222325ULL, "", 0) == 0xCBF29CE484222325ULL,
+		      "FNV-1a 64: \"a\" is af63dc4c8601ec8c, nothing is its offset basis (its reference)");
+
+		int const level[8] = { 5, -17351, -13670, -52053, 17351, 212, -17351, 100000 };   // grd7 at 1000: index, box, intensity
+		int changed[8] = { 5, -17351, -13670, -52053, 17351, 212, -17351, 99999 };
+
+		unsigned long long const a = RainFnv64(0xCBF29CE484222325ULL, level, sizeof level), b = RainFnv64(0xCBF29CE484222325ULL, level, sizeof level);
+		unsigned long long const c = RainFnv64(0xCBF29CE484222325ULL, changed, sizeof changed);
+
+		Check(a == b && a != c && a != 0xCBF29CE484222325ULL, "the same rain data: the same hash; one intensity changed by one: another");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
