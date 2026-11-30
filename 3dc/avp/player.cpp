@@ -2203,8 +2203,8 @@ void LoadStrategy_Player(SAVE_BLOCK_STRATEGY_HEADER* header)
 
 			playerStatusPtr->WeaponSlot[i].PrimaryLeftoverRounds = ammo == AMMO_NONE ? 0 : Reload_PileFromASave(block->WeaponSlot[i].PrimaryLeftoverRounds, TemplateAmmo[ammo].AmmoPerMagazine, block->WeaponSlot[i].PrimaryMagazinesRemaining);
 		}
-		playerStatusPtr->WeaponSlot[i].PositionOffset = block->WeaponSlot[i].PositionOffset;
-		playerStatusPtr->WeaponSlot[i].DirectionOffset = block->WeaponSlot[i].DirectionOffset;
+		Save_HoldDistance(&playerStatusPtr->WeaponSlot[i].PositionOffset, &block->WeaponSlot[i].PositionOffset);   // THE LEVEL'S REACH (save_checks.h)
+		Save_HoldAngles(&playerStatusPtr->WeaponSlot[i].DirectionOffset, &block->WeaponSlot[i].DirectionOffset);
 		playerStatusPtr->WeaponSlot[i].Possessed = block->WeaponSlot[i].Possessed;
 	}
 

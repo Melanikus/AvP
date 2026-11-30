@@ -2404,7 +2404,8 @@ void LoadStrategy_Alien(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(FarStateTimer)
 	COPYELEMENT_LOAD(NearStateTimer)
 	COPYELEMENT_LOAD(IAmCrouched)
-	COPYELEMENT_LOAD(wanderData)
+	COPYELEMENT_LOAD(wanderData.currentModule)
+	HOLDPLACE_LOAD(wanderData.worldPosition)   // THE LEVEL'S REACH (save_checks.h)
 
 	//load target
 	COPY_NAME(alienStatusPointer->Target_SBname,block->Target_SBname);

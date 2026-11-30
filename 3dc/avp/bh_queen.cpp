@@ -5247,7 +5247,8 @@ void LoadStrategy_Queen(SAVE_BLOCK_STRATEGY_HEADER* header)
 
 	COPYELEMENT_LOAD(moveTimer)
 
-	COPYELEMENT_LOAD(wanderData)
+	COPYELEMENT_LOAD(wanderData.currentModule)
+	HOLDPLACE_LOAD(wanderData.worldPosition)   // THE LEVEL'S REACH (save_checks.h)
 
 	COPYELEMENT_LOAD(TempTarget)//going for an intermediate point
 	COPYELEMENT_LOAD(TempTargetTimer)//time before queen gives up going for intermediate point
