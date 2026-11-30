@@ -105,13 +105,14 @@ if ($LASTEXITCODE -ne 0) { throw 'The game did not build' }
 New-Item -ItemType Directory -Force $OutFolder | Out-Null
 $release = 'win32\VS2026\Win32\Release'
 
-# The package is laid out as the game folder is, so a tester unzips it over theirs and lets it replace what's there. Steam starts
-# bin\AvP_Classic.exe, so the game goes there under that name, with its libraries beside it: Windows looks for a library in the
-# program's own folder first, and D3DX looks there for D3DCompiler_43.dll. The shaders go at the top: the game reads them from the
+# The package is laid out as the game folder is, so a tester unzips it over theirs. The game goes in bin as AvPx.exe, BESIDE Steam's own
+# bin\AvP_Classic.exe, which it never replaces (the owner, 2026-11-29: "From this release of AvPx onwards our exe is AvPx.exe, we don't
+# overwrite AvP_Classic.exe"), with its libraries beside it: Windows looks for a library in the program's own folder first, and D3DX
+# looks there for D3DCompiler_43.dll. The shaders go at the top: the game reads them from the
 # folder Steam starts it in, which is the game folder. Steam's "Verify integrity of game files" puts its own back. (2026-11-07.)
 $programFolder = Join-Path $OutFolder 'bin'
 New-Item -ItemType Directory -Force $programFolder | Out-Null
-Copy-Item (Join-Path $release 'AvPx.exe') (Join-Path $programFolder 'AvP_Classic.exe')
+Copy-Item (Join-Path $release 'AvPx.exe') (Join-Path $programFolder 'AvPx.exe')
 Copy-Item (Join-Path $release '*.dll') $programFolder
 
 # --- Microsoft's C++ runtime, beside the game, so a tester installs nothing (card STATIC-UNDO-1, #125). The game and its libraries are built
@@ -241,7 +242,7 @@ foreach ($part in 'COPYING', 'include\BitWriter.h', 'include\HuffmanTree.h', 'in
 $here = if ($env:GITHUB_SERVER_URL -and $env:GITHUB_REPOSITORY) { "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY" } else { 'https://github.com/Melanikus/AvP' }
 
 $whatEachIs = @{
-    'avp_classic.exe'    = "the game. Rebellion's and Barry Duncan's terms for it are in License.txt, at the top. Built into it: ENet (licences/ENet.txt, MIT), changed by this project's own patches, which are in its source in vcpkg-overlay-ports/enet, and the reference SipHash that one of them adds (licences/SipHash.txt, CC0)."
+    'avpx.exe'    = "the game. Rebellion's and Barry Duncan's terms for it are in License.txt, at the top. Built into it: ENet (licences/ENet.txt, MIT), changed by this project's own patches, which are in its source in vcpkg-overlay-ports/enet, and the reference SipHash that one of them adds (licences/SipHash.txt, CC0)."
     'openal32.dll'       = "OpenAL Soft $openalVersion (licences/OpenAL-Soft.txt: the GNU Library General Public License, version 2, and then the licences of some of its parts). It may be used under version 2 or any later version, and this project uses it under the GNU Lesser General Public License, version 2.1 (licences/LGPL-2.1.txt). Its source is here with it: upstream's, as vcpkg downloaded and checked it, in licences/sources/openal-soft/$openalArchive, and this project's own changes to it and the settings it's built with in licences/sources/openal-soft/port, which are also at $here/tree/$commit/vcpkg-overlay-ports/openal-soft. You may put your own build of OpenAL Soft in its place."
     'fmt.dll'            = 'fmt, which OpenAL Soft uses (licences/fmt.txt, MIT).'
     'ogg.dll'            = 'libogg (licences/libogg.txt, BSD).'
@@ -328,7 +329,7 @@ foreach ($file in @(Get-ChildItem -LiteralPath 'package-files' -Recurse -File)) 
     if (-not $listedNames.ContainsKey($name.ToLower())) { throw "package-files/$name isn't on package-files/SHA256SUMS.txt, so it wouldn't go in the package" }
 }
 
-if (-not (Test-Path (Join-Path $programFolder 'AvP_Classic.exe'))) { throw 'the game was not built, so there is no bin\AvP_Classic.exe' }
+if (-not (Test-Path (Join-Path $programFolder 'AvPx.exe'))) { throw 'the game was not built, so there is no bin\AvPx.exe' }
 
 # Nothing links to this one: D3DX loads it by name while the game is running, so losing it would give no error here. Without it the game
 # can't compile its shaders on a Windows that doesn't already have it.

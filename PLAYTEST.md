@@ -58,14 +58,16 @@ Your **game folder** is `steamapps\common\Aliens versus Predator Classic`, insid
 `avp_rifs`, `avp_huds` and the rest. The zip is laid out the same way.
 
 1. **Unzip everything into the game folder.** When Windows asks, say yes to replacing files and merging folders.
-   - `bin\AvP_Classic.exe` replaces Steam's, and the game's DLLs go beside it in `bin`.
+   - `bin\AvPx.exe` goes beside Steam's own `bin\AvP_Classic.exe`, which it never replaces, and the game's DLLs go beside it in `bin`.
+     Steam's Play still starts Rebellion's game. To start AvPx, make a shortcut to `bin\AvPx.exe` and set its **Start in** to the game
+     folder: the game reads its shaders and levels from the folder it starts in.
    - `shaders` goes in the game folder itself, beside `bin`: the game reads its shaders from the folder Steam starts it in.
    - The M5 guns' files go into `avp_huds`, `MelPyth` and `graphics`. They're new files: none of them replaces one of
      Steam's, and your own `marwep.rif` is left as it is.
 
    | Folder | What the zip puts there |
    |---|---|
-   | `bin` | `AvP_Classic.exe` and the game's DLLs |
+   | `bin` | `AvPx.exe` and the game's DLLs |
    | `shaders` | the shaders |
    | `avp_huds` | `MelPyth_MarHUD.RIF`, `MelPyth_MarWep.rif`, `ShotgunPickup.rif`, `Staff_Hud.RIF`, `StaffPickup.RIF` |
    | `MelPyth\fastfile` | `common.ffl`, the new guns' sounds |

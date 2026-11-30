@@ -136,9 +136,11 @@ can't do that, so it takes the libraries GitHub built, once, and checks them bef
 
 ## Reading a crash a tester sends
 
-After a crash, the log's crash lines name each place as a program and a distance into it, such as `AvP_Classic.exe+1A2B3C`. Look it up
-in the `AvPx.map` kept with that build: it's the same program, renamed in the package. The build makes `AvPx.exe`, and the package
-carries it as `bin\AvP_Classic.exe`, the name Steam starts. A release keeps its map and symbols in its workflow run's
+After a crash, the log's crash lines name each place as a program and a distance into it, such as `AvPx.exe+1A2B3C`. Look it up
+in the `AvPx.map` kept with that build: it's the same program. The build makes `AvPx.exe`, and the package carries it as
+`bin\AvPx.exe`, beside Steam's own `bin\AvP_Classic.exe`, which it never replaces (the owner, 2026-11-29: "From this release of AvPx
+onwards our exe is AvPx.exe, we don't overwrite AvP_Classic.exe"). A crash from a build before beta.3 names `AvP_Classic.exe`: the
+same program, renamed in those packages. A release keeps its map and symbols in its workflow run's
 **release-symbols** artifact, and a test build in its **symbols** artifact. They're never in the package.
 
 ## What has to be set up on GitHub
