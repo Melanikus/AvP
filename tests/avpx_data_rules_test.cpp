@@ -110,6 +110,15 @@ static std::vector<char> RainBody(int version, int index, std::vector<char> cons
 	return b;
 }
 
+// AVPXRAIN version 2's body: version 1's, at version 2, and then its intensity (drops per 100 square metres in hundredths)
+static std::vector<char> RainBodyV2(int index, std::vector<char> const &name, int intensity)
+{
+	std::vector<char> b = RainBody(2, index, name);
+
+	AddInt(&b, intensity);
+	return b;
+}
+
 static AvPxRules::Box Box(long long x0, long long y0, long long z0, long long x1, long long y1, long long z1)
 {
 	AvPxRules::Box b = { { x0, y0, z0 }, { x1, y1, z1 } };
@@ -489,12 +498,50 @@ int main()
 		AvPxRules::RainRecord r;
 
 		Says(RainWhy(goodRain, 0, {}, &r), "", "a good rain record keeps every rule");
-		Check(r.index == 7 && r.name == "room", "its index and name");
-		Says(RainWhy(RainBody(2, 7, Field("room", 64))), "version 2 is newer than this AvPx reads (1)", "version 2");
+		Check(r.index == 7 && r.name == "room" && r.intensity == 0 && r.held.empty(), "its index and name; version 1 has intensity 0 (Colony's density) and nothing held");
+		Says(RainWhy(RainBody(3, 7, Field("room", 64))), "version 3 is newer than this AvPx reads (2)", "version 3");
+		Says(RainWhy(RainBody(0, 7, Field("room", 64))), "version 0 is newer than this AvPx reads (2)", "version 0 (the words every reader has always said)");
 
 		std::vector<char> shortBody(goodRain.begin(), goodRain.end() - 1);
 
 		Says(RainWhy(shortBody), "it is 71 bytes, and version 1 is exactly 72", "71 bytes");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 244)), "", "VERSION 2 (the owner, 2026-11-30: \"Per raining room\"): 76 bytes, intensity 244, kept");
+		Says(RainWhy(RainBody(2, 7, Field("room", 64))), "it is 72 bytes, and version 2 is exactly 76", "version 2 at version 1's 72 bytes");
+
+		std::vector<char> longV2 = RainBodyV2(7, Field("room", 64), 244);
+
+		longV2.push_back(0);
+		Says(RainWhy(longV2), "it is 77 bytes, and version 2 is exactly 76", "version 2 a byte long");
+
+		std::vector<char> v1Long = goodRain;
+
+		AddInt(&v1Long, 244);
+		Says(RainWhy(v1Long), "it is 76 bytes, and version 1 is exactly 72", "version 1 at version 2's 76 bytes");
+
+		AvPxRules::RainRecord v2;
+
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 1), 0, {}, &v2), "", "intensity 1, the least, kept");
+		Check(v2.intensity == 1 && v2.held.empty(), "and read as 1, nothing held");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 10000), 0, {}, &v2), "", "intensity 10000, the most, kept");
+		Check(v2.intensity == 10000 && v2.held.empty(), "and read as 10000, nothing held");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 0)), "module #7 \"room\"'s intensity 0 is below 1 (hundredths of a drop per 100 square metres)",
+		     "intensity 0: no rain, left out");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), -1)), "module #7 \"room\"'s intensity -1 is below 1 (hundredths of a drop per 100 square metres)",
+		     "intensity -1");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), INT_MIN)), "module #7 \"room\"'s intensity -2147483648 is below 1 (hundredths of a drop per 100 square metres)",
+		     "intensity INT_MIN");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 10001), 0, {}, &v2), "", "intensity 10001: kept, held");
+		Check(v2.intensity == 10000 && v2.held == "module #7 \"room\"'s intensity 10001 is past 10000 (100 drops per 100 square metres): held at 10000",
+		      "held at 10000, the log's words in held");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), INT_MAX), 0, {}, &v2), "", "intensity INT_MAX: kept, held");
+		Check(v2.intensity == 10000 && v2.held == "module #7 \"room\"'s intensity 2147483647 is past 10000 (100 drops per 100 square metres): held at 10000",
+		      "held at 10000 too");
+		Says(RainWhy(RainBodyV2(7, std::vector<char>(64, 'r'), 0)), "its module name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros",
+		     "a bad name AND a bad intensity: the name, the first rule broken");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 0), 3, { 7 }), "module #7 \"room\"'s intensity 0 is below 1 (hundredths of a drop per 100 square metres)",
+		     "a bad intensity AND an index named before: the intensity, the first rule broken");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 244), 3, { 3, 7 }), "module #7 \"room\" is already named by an earlier record",
+		     "version 2, an index an earlier record named");
 		Says(RainWhy(goodRain, 1024), "a level has at most 1024 modules that rain", "the 1025th");
 		Says(RainWhy(RainBody(1, -1, Field("room", 64))), "object index -1 is not from 0 to 32767", "index -1");
 		Says(RainWhy(RainBody(1, 32768, Field("room", 64))), "object index 32768 is not from 0 to 32767", "index past the most");
@@ -533,15 +580,17 @@ int main()
 
 	printf("THE SHARES (AvPxData_ReadLevel)\n");
 	{
-		std::vector<int> d = AvPxRules::RainDrops({ 1000000 }, 1000);
+		// Version 1's rows, as they were before version 2 (no intensities: each counts as 0, Colony's density) and at the old pool of 1000, so the sum a
+		// version 1 level has always had is shown untouched
+		std::vector<int> d = AvPxRules::RainDrops({ 1000000 }, {}, 1000);
 
 		Check(d.size() == 1 && d[0] == 1, "a small module gets one drop, not none");
-		d = AvPxRules::RainDrops({ 41000000LL * 600, 41000000LL * 600 }, 1000);
+		d = AvPxRules::RainDrops({ 41000000LL * 600, 41000000LL * 600 }, {}, 1000);
 		Check(d.size() == 2 && d[0] == 500 && d[1] == 500, "two modules wanting 600 each share the 1000 alike: 500 and 500");
 
 		std::vector<long long> many(1024, 1);
 
-		d = AvPxRules::RainDrops(many, 1000);
+		d = AvPxRules::RainDrops(many, {}, 1000);
 
 		int sum = 0, dry = 0;
 
@@ -555,9 +604,46 @@ int main()
 
 		long long const widest = (long long)(2 * far) * (2 * far);   // a module's x and z at most 2^25 each: 2^50
 
-		d = AvPxRules::RainDrops({ widest, widest, widest }, 1000);
+		d = AvPxRules::RainDrops({ widest, widest, widest }, {}, 1000);
 		sum = d.size() == 3 ? d[0] + d[1] + d[2] : -1;
 		Check(sum <= 1000 && d[0] > 0 && d[0] == d[1] && d[1] == d[2], "three of the widest modules (2^50 each): shared alike, nothing wraps, at most the 1000");
+
+		long long const colony = 40872LL * 1000000;   // Colony's 40,872 square metres, in square units (1 mm x 1 mm)
+
+		d = AvPxRules::RainDrops({ colony }, { 0 }, 4096);
+		Check(d.size() == 1 && d[0] == 996, "Colony's area at version 1: 996 (area / 41,000,000), as it has always been");
+		d = AvPxRules::RainDrops({ colony }, { 244 }, 4096);
+		Check(d.size() == 1 && d[0] == 997, "and at version 2's 244 (2.44 drops per 100 m2, the editor's default): 997");
+
+		// VERSION 2: each module's own intensity
+		long long const hall = 1000LL * 1000000;   // 1000 square metres
+
+		d = AvPxRules::RainDrops({ hall, hall }, { 10000, 244 }, 4096);
+		Check(d.size() == 2 && d[0] == 1000 && d[1] == 24, "a heavy hall (100 per 100 m2) beside a light one (2.44): 1000 drops and 24");
+		d = AvPxRules::RainDrops({ 5 * hall, 5 * hall }, { 10000, 244 }, 4096);
+		Check(d.size() == 2 && d[0] == 3998 && d[1] == 97, "5000 and 122 wanted, past the pool's 4096: shrunk alike, 3998 and 97");
+		d = AvPxRules::RainDrops({ 100LL * 1000000 }, { 1 }, 4096);
+		Check(d.size() == 1 && d[0] == 1, "100 m2 at the least (0.01 per 100 m2) still gets one drop");
+
+		// THE OVERFLOW (Dietrich, 2026-11-30): 2^50 x 10000 is past 2^63, so the area is cut to whole hundreds first. Each of these wants 1,125,899,906
+		d = AvPxRules::RainDrops({ widest, widest, widest }, { 10000, 10000, 10000 }, 4096);
+		Check(d.size() == 3 && d[0] == 1365 && d[1] == 1365 && d[2] == 1365, "three of the widest modules at 10000: 1365 each of the 4096, nothing wraps");
+
+		// An intensity the reader never hands on is still held here: past 10000 counts as 10000, below 0 and a missing one as version 1
+		d = AvPxRules::RainDrops({ hall }, { 20000 }, 4096);
+		Check(d.size() == 1 && d[0] == 1000, "an intensity of 20000 counts as 10000: 1000");
+		d = AvPxRules::RainDrops({ hall, hall }, { -5 }, 4096);
+		Check(d.size() == 2 && d[0] == 24 && d[1] == 24, "-5 and a missing intensity count as version 1: 24 each (1000 m2 / 41 m2)");
+
+		d = AvPxRules::RainDrops(many, {}, 4096);
+		sum = 0;
+
+		for (int const v : d)
+		{
+			sum += v;
+		}
+
+		Check(d.size() == 1024 && sum == 1024, "1024 modules wanting one each, in the new pool of 4096: none dry");
 
 		std::vector<AvPxRules::Surface> const pools = { { -1000, -1000, 1000, 1000, 500 }, { -1000, -1000, 1000, 1000, 900 } };
 

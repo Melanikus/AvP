@@ -431,14 +431,17 @@ namespace AvPxRules
 	std::string RainRecordWhy(int version, char const *body, int bytes, int modulesSoFar, int mostModules, int mostIndex, std::vector<int> const &earlier,
 	                          RainRecord *out)
 	{
-		if (version != 1)
+		if (version != 1 && version != 2)
 		{
-			return "version " + std::to_string(version) + " is newer than this AvPx reads (1)";
+			return "version " + std::to_string(version) + " is newer than this AvPx reads (2)";
 		}
 
-		if (bytes != kRainBodyBytes)
+		// Version 2 is version 1's 72 bytes and then its intensity
+		int const exact = version == 1 ? kRainBodyBytes : kRainBodyBytesV2;
+
+		if (bytes != exact)
 		{
-			return "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kRainBodyBytes);
+			return "it is " + std::to_string(bytes) + " bytes, and version " + std::to_string(version) + " is exactly " + std::to_string(exact);
 		}
 
 		if (modulesSoFar >= mostModules)
@@ -483,6 +486,27 @@ namespace AvPxRules
 
 		made.index = index;
 		made.name.assign(name, length);
+
+		// Version 2's intensity, in hundredths of a drop per 100 square metres (the editor writes 1 to 10000, 244 by default). Below 1 is no rain at all, so
+		// the record is left out; past 10000 it is held at 10000 and kept, and the log says so. Version 1 keeps 0: Colony's density, exactly as before
+		if (version == 2)
+		{
+			int const intensity = IntAt(body, kRainBodyBytes);
+
+			if (intensity < kRainLeastIntensity)
+			{
+				return RainNamed(made) + "'s intensity " + std::to_string(intensity) + " is below " + std::to_string(kRainLeastIntensity)
+				       + " (hundredths of a drop per 100 square metres)";
+			}
+
+			made.intensity = intensity < kRainMostIntensity ? intensity : kRainMostIntensity;
+
+			if (intensity > kRainMostIntensity)
+			{
+				made.held = RainNamed(made) + "'s intensity " + std::to_string(intensity) + " is past " + std::to_string(kRainMostIntensity)
+				            + " (100 drops per 100 square metres): held at " + std::to_string(kRainMostIntensity);
+			}
+		}
 
 		for (int const e : earlier)
 		{
@@ -554,29 +578,38 @@ namespace AvPxRules
 		return std::string();
 	}
 
-	std::vector<int> RainDrops(std::vector<long long> const &areas, int mostDrops)
+	// The drops one module wants, at least one. Version 1 (intensity 0): Colony's density, area / 41,000,000, exactly as before version 2. Version 2: the area
+	// in square units (1 mm x 1 mm), and 100 square metres is 10^8 of them, so drops = area / 10^8 x intensity / 100. The area is cut to whole hundreds
+	// first (square centimetres), so the product stays inside 64 bits: at most 2^50 / 100 x 10000, about 1.1 x 10^17 (2^50 x 10000 would be past 2^63)
+	static long long RainWanted(long long area, int intensity)
+	{
+		area = area > 0 ? area : 0;
+		intensity = intensity < 0 ? 0 : (intensity < kRainMostIntensity ? intensity : kRainMostIntensity);
+
+		long long const want = intensity == 0 ? area / kRainAreaPerDrop : (area / 100) * intensity / 100000000;
+
+		return want > 0 ? want : 1;
+	}
+
+	std::vector<int> RainDrops(std::vector<long long> const &areas, std::vector<int> const &intensities, int mostDrops)
 	{
 		long long wanted = 0;
 
-		for (long long const area : areas)
+		for (size_t i = 0; i < areas.size(); i++)
 		{
-			long long const drops = area / kRainAreaPerDrop;
-
-			wanted += drops > 0 ? drops : 1;
+			wanted += RainWanted(areas[i], i < intensities.size() ? intensities[i] : 0);   // each at most about 1.1 x 10^9
 		}
 
 		std::vector<int> drops;
 		int used = 0;
 
-		for (long long const area : areas)
+		for (size_t i = 0; i < areas.size(); i++)
 		{
-			long long want = area / kRainAreaPerDrop;
-
-			want = want > 0 ? want : 1;
+			long long want = RainWanted(areas[i], i < intensities.size() ? intensities[i] : 0);
 
 			if (wanted > mostDrops)
 			{
-				want = want * mostDrops / wanted;   // at most 2^50 / 41,000,000 x 1000, far inside 64 bits
+				want = want * mostDrops / wanted;   // at most about 1.1 x 10^9 x 2^31, inside 64 bits
 				want = want > 0 ? want : 1;
 			}
 
