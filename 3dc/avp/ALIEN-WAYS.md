@@ -152,7 +152,7 @@ A way is a search over the places, from the polygon under the alien to the polyg
 start or where the way came onto it. Going on from there costs the distance to where the way leaves, times that polygon's **price**:
 
 - a wall or a ceiling: 1;
-- a floor: `kAlienWaysFloorPrice`, which is 10.
+- a floor: `kAlienWaysFloorPrice`, which is 1.5 (the owner, 2026-11-29: "Exactly 1.5x"; it was 10 until then, and in Stranded, a level of few walls, many long searches gave up at the cap).
 
 With a price of 10, a metre of floor costs as much as ten metres of wall, so a way goes up the wall wherever that's less than ten times
 as far.

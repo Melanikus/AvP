@@ -311,7 +311,9 @@ public:
 	// Modified 2026-11-11 by Melanikus (Third) for the AvP port (the guide's watchdog, #109): shut, if given, has a byte for each polygon, not
 	// 0 for one the search keeps off, as it keeps off a shut door: never the goal's own polygon. The guide gives the doors shut now and the
 	// polygons shut for the searching alien alone. shut has to stay as it is until the search ends, as the grid's search takes it.
-	const char *StartSearch(int fromPolygon, AlienWaysXYZ start, int toPolygon, AlienWaysXYZ goal, int floorPrice,
+	// floorPrice is a price, not a whole number (1.5 for an alien's floor, 2026-11-29), from 1 to kAlienWaysMostFloorPrice; anything else,
+	// a NaN included, is refused.
+	const char *StartSearch(int fromPolygon, AlienWaysXYZ start, int toPolygon, AlienWaysXYZ goal, double floorPrice,
 		const AlienWaysClaims *claims = nullptr, int searcher = -1, double claimStep = kAlienWaysClaimPriceStep,
 		double claimMost = kAlienWaysClaimMostPriceFactor, const std::vector<uint8_t> *shut = nullptr);
 
@@ -421,7 +423,8 @@ private:
 	int heapSize;
 	uint32_t searchNumber;
 	AlienWaysSearch state;
-	int fromNode, toNode, price;
+	int fromNode, toNode;
+	double price;   // the floor's price for this search (StartSearch's floorPrice)
 	const AlienWaysClaims *searchClaims;   // the claims the search prices by, or none
 	int searchSearcher;                    // and whose search it is, so its own claims don't count
 	double searchClaimStep, searchClaimMost;   // and how much each claim weighs for this searcher, and the most a polygon can cost it

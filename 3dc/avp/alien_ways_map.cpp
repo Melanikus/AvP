@@ -1107,7 +1107,7 @@ double AlienWaysMap::PriceOf(int node) const
 	return 1.0;
 }
 
-const char *AlienWaysMap::StartSearch(int fromPolygon, AlienWaysXYZ start, int toPolygon, AlienWaysXYZ goal, int floorPrice,
+const char *AlienWaysMap::StartSearch(int fromPolygon, AlienWaysXYZ start, int toPolygon, AlienWaysXYZ goal, double floorPrice,
 	const AlienWaysClaims *claims, int searcher, double claimStep, double claimMost, const std::vector<uint8_t> *shut)
 {
 	if (!ready)
@@ -1122,7 +1122,8 @@ const char *AlienWaysMap::StartSearch(int fromPolygon, AlienWaysXYZ start, int t
 		return kWhyNoPolygon;
 	}
 
-	if (floorPrice < 1 || floorPrice > kAlienWaysMostFloorPrice)
+	// Written so that a NaN fails too: it is never 1 or more
+	if (!(floorPrice >= 1.0 && floorPrice <= kAlienWaysMostFloorPrice))
 	{
 		return kWhyPrice;
 	}
