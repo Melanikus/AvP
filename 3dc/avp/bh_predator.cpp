@@ -7200,7 +7200,7 @@ void LoadStrategy_Predator(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(patience)
 	COPYELEMENT_LOAD(enableSwap)
 	COPYELEMENT_LOAD(enableTaunt)
-	COPYELEMENT_LOAD(weaponTarget)			/* target position for firing weapon at */
+	HOLDPLACE_LOAD(weaponTarget)			/* target position for firing weapon at */
 	COPYELEMENT_LOAD(volleySize)					/* used for weapon control */
 	COPYELEMENT_LOAD(obstruction)
 	COPYELEMENT_LOAD(wanderData)

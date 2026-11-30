@@ -2220,9 +2220,9 @@ void LoadStrategy_Player(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 
 	//some stuff for the weapon displayblock
-	PlayersWeapon.ObWorld = block->Weapon_World;
-	PlayersWeapon.ObEuler = block->Weapon_Euler;
-	PlayersWeapon.ObMat = block->Weapon_Matrix;
+	Save_HoldPlace(&PlayersWeapon.ObWorld, &block->Weapon_World);
+	Save_HoldAngles(&PlayersWeapon.ObEuler, &block->Weapon_Euler);
+	Save_HoldTurn(&PlayersWeapon.ObMat, &block->Weapon_Matrix);
 
 	//global
 	if(Save_VisionModeIsValid(block->CurrentVisionMode))

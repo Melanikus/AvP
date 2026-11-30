@@ -421,8 +421,8 @@ void LoadStrategy_Grapple(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(IsEmbedded)
 	COPYELEMENT_LOAD(IsEngaged)
 	COPYELEMENT_LOAD(Tightness)
-	COPYELEMENT_LOAD(Position)
-	COPYELEMENT_LOAD(Orientation)
+	HOLDPLACE_LOAD(Position)
+	HOLDTURN_LOAD(Orientation)
 	
 	Save_RestoreDynamics(GrapplingHook.DispPtr->ObStrategyBlock->DynPtr, &block->dynamics, kSaveHoldsNeitherOff);
 }

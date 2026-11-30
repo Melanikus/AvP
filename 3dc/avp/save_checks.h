@@ -4,6 +4,10 @@
 #define SAVE_CHECKS_H
 
 struct dynamicsblock;
+struct vectorch;
+struct matrixch;
+struct quat;
+struct euler;
 
 // Are these the numbers of a game the player could really have saved?
 bool Save_SlotNumbersAreValid(int species, int episode, int difficulty);
@@ -51,6 +55,52 @@ bool Save_NumberIsInRange(int number, int lowest, int highest);
 // is counted so too: its slide can't go on after a load, as the alien ways keep nothing in a save.
 enum { kSaveHoldsNeitherOff = 0, kSaveHoldsGravityOff = 1, kSaveHoldsWallsAndGravityOff = 3 };
 void Save_RestoreDynamics(struct dynamicsblock *live, const struct dynamicsblock *saved, int canHold);
+
+// THE LEVEL'S REACH: THE PLACES, TURNS AND SPEEDS A SAVE GIVES BACK. Added 2026-11-30 by Melanikus (Drake) for the AvP port.
+// The game does its sums with places, distances, turns and speeds in whole numbers. Every place a level file gives is held to the level's
+// reach (FarthestPlace in chunk.hpp, CheckPlace: 2^24 millimetres from the level's middle along each of x, y and z), so those sums stay
+// numbers the game can hold. What a save gives back is held the same way:
+// - a PLACE is within kSaveFarthestPlace along each of x, y and z. The farthest in the game's own levels is 1,855,168.
+// - a DISTANCE (a place plus a size, such as a corner of an object's box; or the way from one place to another, such as an offset, a step
+//   or a direction) is within kSaveFarthestDistance, twice that.
+// - a SPEED (millimetres a second, or angle steps a second) is within kSaveFastestSpeed: the level's whole reach in one second. The fastest
+//   thing in the game, a pulse grenade, goes 100,000.
+// - a TURN's parts (a turn matrix's nine, a quaternion's four, a direction's three) are within kSaveLargestTurnPart: twice ONE_FIXED,
+//   where a real turn's are within ONE_FIXED.
+// - a set of ANGLES that isn't put back into 0 to 4095 (a jolt, a weapon's own angles) is within a whole turn either way, 4096.
+// Every real save is far inside these. A value past them keeps what the object already has, or the part it belongs to is left out, and
+// it is counted as refused: "a place", "a distance", "a speed", "a turn".
+int const kSaveFarthestPlace = 1 << 24;
+int const kSaveFarthestDistance = 1 << 25;
+int const kSaveFastestSpeed = 1 << 24;
+int const kSaveLargestTurnPart = 2 * 65536;
+int const kSaveLargestAngle = 4096;
+
+// Whether each is within its rule. They count nothing: the caller says what it does with one that isn't.
+bool Save_PlaceIsInTheLevel(const struct vectorch *place);
+bool Save_DistanceIsInTheLevel(const struct vectorch *distance);
+bool Save_SpeedIsReal(const struct vectorch *speed);
+bool Save_AngleSpeedIsReal(const struct euler *speed);
+bool Save_TurnIsReal(const struct matrixch *turn);
+bool Save_QuatIsReal(const struct quat *turn);
+bool Save_DirectionIsReal(const struct vectorch *direction);
+bool Save_AnglesAreReal(const struct euler *angles);
+
+// Each puts the saved value over the live one when it is within its rule; otherwise the live one stays, and the saved one is counted as refused
+void Save_HoldPlace(struct vectorch *live, const struct vectorch *saved);
+void Save_HoldDistance(struct vectorch *live, const struct vectorch *saved);
+void Save_HoldSpeed(struct vectorch *live, const struct vectorch *saved);
+void Save_HoldTurn(struct matrixch *live, const struct matrixch *saved);
+void Save_HoldQuat(struct quat *live, const struct quat *saved);
+void Save_HoldAngles(struct euler *live, const struct euler *saved);
+
+// An object MADE from a saved dynamics block (a thrown weapon, an alien, a marine) is made at its saved place, facing its saved turn. Both
+// have to be real for it to be made: false (counted) when either isn't, and then the loader leaves the object out.
+bool Save_DynamicsHasARealPlace(const struct dynamicsblock *saved);
+
+// A platform lift's car only ever moves up and down its own track (bh_platform_lift.cpp): its x and z are its home's, and its height is from
+// the top end to the bottom end (top is the smaller number). Whether this place is one of those.
+bool Save_LiftCarIsOnItsTrack(const struct vectorch *car, const struct vectorch *home, int top, int bottom);
 
 // A target a loader found by a name from the save: kept only if it has a place in the world (its dynamics), which the NPC or the disc
 // reads every frame it has a target. The name can be anything in the level's, such as a placed sound's, which has none. Nothing goes in,

@@ -5241,9 +5241,9 @@ void LoadStrategy_Queen(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(next_move)
 
 	COPYELEMENT_LOAD(fixed_foot)
-	COPYELEMENT_LOAD(fixed_foot_oldpos)
+	HOLDPLACE_LOAD(fixed_foot_oldpos)
 
-	COPYELEMENT_LOAD(TargetPos)
+	HOLDPLACE_LOAD(TargetPos)
 
 	COPYELEMENT_LOAD(moveTimer)
 
@@ -5274,7 +5274,7 @@ void LoadStrategy_Queen(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 	COPYELEMENT_LOAD(QueenTauntTimer)
 	COPYELEMENT_LOAD(QueenFireTimer)
-	COPYELEMENT_LOAD(LastVelocity)
+	HOLDSPEED_LOAD(LastVelocity)
 
 	COPYELEMENT_LOAD(BeenInAirlock)
 	COPYELEMENT_LOAD(QueenActivated) //queen is inactive until seen
@@ -5282,15 +5282,15 @@ void LoadStrategy_Queen(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(TargetInfoValid) //have the next three items been set
 	COPYELEMENT_LOAD(TargetDistance) //distance of current target from queen
 	COPYELEMENT_LOAD(TargetRelSpeed) //targets speed in queen's direction
-	COPYELEMENT_LOAD(TargetDirection) //targets direction relative to queen
-	COPYELEMENT_LOAD(VectToTarget)
+	HOLDDISTANCE_LOAD(TargetDirection) //targets direction relative to queen
+	HOLDDISTANCE_LOAD(VectToTarget)
 
 	COPYELEMENT_LOAD(PlayingHitDelta)
 	COPYELEMENT_LOAD(SwerveTimer)
 	COPYELEMENT_LOAD(SwerveDirection)
 	COPYELEMENT_LOAD(lastSoundCategory)
 
-	COPYELEMENT_LOAD(ClimbStartPosition) //used when climing out of the airlock
+	HOLDPLACE_LOAD(ClimbStartPosition) //used when climing out of the airlock
 	COPYELEMENT_LOAD(AttackDoneItsDamage)
 
 	//load globals
@@ -5299,8 +5299,8 @@ void LoadStrategy_Queen(SAVE_BLOCK_STRATEGY_HEADER* header)
 	AirlockTimeOpen = block->AirlockTimeOpen;
 	UpperAirlockDoorOpen = block->UpperAirlockDoorOpen;
 	LowerAirlockDoorOpen = block->LowerAirlockDoorOpen;
-	UpperAirlockDoorStart = block->UpperAirlockDoorStart;
-	LowerAirlockDoorStart =	block->LowerAirlockDoorStart;
+	Save_HoldPlace(&UpperAirlockDoorStart, &block->UpperAirlockDoorStart);
+	Save_HoldPlace(&LowerAirlockDoorStart, &block->LowerAirlockDoorStart);
 	
 
 	//load target
