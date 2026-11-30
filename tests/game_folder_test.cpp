@@ -68,6 +68,11 @@ int main()
 	Check(Switched(For(L"\\\\server\\share\\AvP\\bin\\AvPx.exe"), L"\\\\server\\share\\AvP"), "a network share's bin, the game above: switched");
 	gameFolders = { L"D:/Games/AvP" };
 	Check(Switched(For(L"D:/Games/AvP/bin/AvPx.exe"), L"D:/Games/AvP"), "forward slashes are separators too");
+	// A long-path form, as Windows may write a long path (Drake's review of 0e6a7360): the folder above keeps it whole, and a drive's top in that
+	// form keeps its separator too ("\\?\C:" alone names the volume's device, not its top folder)
+	gameFolders = { L"\\\\?\\C:\\Games\\AvP", L"\\\\?\\C:\\" };
+	Check(Switched(For(L"\\\\?\\C:\\Games\\AvP\\bin\\AvPx.exe"), L"\\\\?\\C:\\Games\\AvP"), "a \\\\?\\ path's bin, the game above: switched to the \\\\?\\ folder");
+	Check(Switched(For(L"\\\\?\\C:\\bin\\AvPx.exe"), L"\\\\?\\C:\\"), "a \\\\?\\ drive's top bin: switched to \\\\?\\C:\\, with its separator");
 
 	printf("THE TOP FOLDER, and anywhere else: it stays where it was started, as before\n");
 	gameFolders = { game };
@@ -75,6 +80,8 @@ int main()
 	Check(Stayed(For(game + L"\\binary\\AvPx.exe"), GameFolderOutcome::NotInBin) && Stayed(For(game + L"\\mybin\\AvPx.exe"), GameFolderOutcome::NotInBin) &&
 		Stayed(For(game + L"\\bin2\\AvPx.exe"), GameFolderOutcome::NotInBin), "a folder only named like bin (binary, mybin, bin2): stays");
 	Check(Stayed(For(L"D:\\builds\\win32\\VS2026\\Win32\\Release\\AvPx.exe"), GameFolderOutcome::NotInBin), "a developer's build folder: stays");
+	Check(Stayed(For(L"C:\\AvPx.exe"), GameFolderOutcome::NotInBin) && GameFolder_Words(For(L"C:\\AvPx.exe")).find("isn't in a folder named bin") != std::string::npos,
+		"an exe at a drive's own top: its folder isn't bin, and the log says that (Drake's NIT: not \"couldn't be read whole\")");
 
 	printf("BIN WITH NO GAME ABOVE IT: it stays\n");
 	gameFolders = { game };

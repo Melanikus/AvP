@@ -66,21 +66,24 @@ GameFolderChoice GameFolder_Choose(wchar_t const *exePath, size_t written, size_
 	size_t const exeCut = LastSeparator(path, path.size());
 	size_t const binCut = exeCut == std::wstring::npos ? std::wstring::npos : LastSeparator(path, exeCut);
 
-	if (exeCut == std::wstring::npos || binCut == std::wstring::npos)
+	if (exeCut == std::wstring::npos)
 	{
 		return choice;
 	}
 
-	if (!IsBin(path.substr(binCut + 1, exeCut - binCut - 1)))
+	// An exe in a drive's own top ("C:\AvPx.exe") has no folder above its own: its folder isn't bin, so it stays (Drake's NIT on 0e6a7360: it
+	// was said as "couldn't be read whole", which isn't what happened)
+	if (binCut == std::wstring::npos || !IsBin(path.substr(binCut + 1, exeCut - binCut - 1)))
 	{
 		choice.outcome = GameFolderOutcome::NotInBin;
 		return choice;
 	}
 
-	// The folder above bin. A drive's own top keeps its separator ("C:\"): "C:" alone would be that drive's current folder, not its top
+	// The folder above bin. A drive's own top keeps its separator, in either form ("C:\", "\\?\C:\"): "C:" alone would be that drive's current
+	// folder, and "\\?\C:" alone names the volume's device, not its top folder (Drake's SHOULD on 0e6a7360)
 	std::wstring above = path.substr(0, binCut);
 
-	if (above.size() == 2 && above[1] == L':')
+	if (!above.empty() && above.back() == L':')
 	{
 		above += path[binCut];
 	}
