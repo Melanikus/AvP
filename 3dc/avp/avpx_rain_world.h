@@ -181,9 +181,8 @@ namespace AvPxRainWorld
 		return land - (long long)(drift * (double)fall);
 	}
 
-	// THE OVERLAP RULE (Bishop, 2026-11-30): a landing point inside an EARLIER module's box (its y from 2 above its top, the roof map's own tolerance,
-	// to its floor) belongs to that module, so two modules sharing an x, z never land drops on the same roof
-	inline bool LandingOwnedByEarlier(std::vector<Box> const &boxes, int module, long long x, long long y, long long z)
+	// THE OVERLAP RULE: a STUB for the red test (the old rule: only earlier boxes are asked)
+	inline bool LandingOwnedByAnother(std::vector<Box> const &boxes, int module, long long x, long long y, long long z)
 	{
 		for (int q = 0; q < module && q < (int)boxes.size(); q++)
 		{

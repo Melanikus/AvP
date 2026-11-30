@@ -232,11 +232,17 @@ int main()
 
 		std::vector<Box> const both = { a, b };
 
-		Check(LandingOwnedByEarlier(both, 1, 6000, 5000, 6000), "THE OVERLAP RULE: B's landing inside A's box is A's (A comes first)");
-		Check(!LandingOwnedByEarlier(both, 0, 6000, 5000, 6000), "A's own landing there is its own");
-		Check(!LandingOwnedByEarlier(both, 1, 12000, 5000, 12000), "B's landing outside A is B's");
-		Check(LandingOwnedByEarlier(both, 1, 6000, -2, 6000) && !LandingOwnedByEarlier(both, 1, 6000, -3, 6000),
+		Check(LandingOwnedByAnother(both, 1, 6000, 5000, 6000), "THE OVERLAP RULE: B's landing inside A's box is A's (A comes first)");
+		Check(!LandingOwnedByAnother(both, 0, 6000, 5000, 6000), "A's own landing there is its own");
+		Check(!LandingOwnedByAnother(both, 1, 12000, 5000, 12000), "B's landing outside A is B's");
+		Check(LandingOwnedByAnother(both, 1, 6000, -2, 6000) && !LandingOwnedByAnother(both, 1, 6000, -3, 6000),
 		      "2 units above A's top counts as in it (the roof map's own tolerance), 3 doesn't");
+
+		// Vasquez's Q1 (the order gap): A's landing ABOVE its own box (12000, 5000, 12000 is past A's x and z) but inside B's, which comes later: the
+		// face is in B's box, so it is B's, and A leaves it (else both rain on it). A landing in no box at all stays with its own room
+		Check(LandingOwnedByAnother(both, 0, 12000, 5000, 12000), "A's landing outside its own box but inside a LATER room's (B's): B's, not A's");
+		Check(!LandingOwnedByAnother(both, 0, 20000, 5000, 20000) && !LandingOwnedByAnother(both, 1, 20000, 5000, 20000),
+		      "a landing in no room's box: its own room keeps it");
 
 		Box const reach = RainReach(a, -50000, 0.3504, 1.0, 0.0);
 
