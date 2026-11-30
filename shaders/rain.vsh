@@ -1,17 +1,17 @@
 // AvPx's rain in the world, on the card (Frost, 2026-11-30; the owner: "I want it absolute-space", up to 1000 drops per 100 m2).
 // See AvPxRain_DrawOnCard in d3d_render.cpp.
 //
-// Every drop of every raining room lives in one buffer, made once when the level's rain is first drawn: a drop is a fixed column in the world,
-// where it starts at its room's top, and the y it stops at, found by following its slant through the room's roof map (Drake's), so it never
-// falls under a roof. This moves it down its column by the time alone, and draws it as the game's own rain is drawn (D3D_DrawParticle_Rain):
+// Every drop of every raining room lives in one buffer, made once at the level's start: a drop is a fixed slanted line in the world, from where it
+// starts at the level's sky, upwind of its landing, to the y it stops at, the first surface its path crosses (the room's roof map, Drake's), so it
+// never falls under a roof. This moves it down its column by the time alone, and draws it as the game's own rain is drawn (D3D_DrawParticle_Rain):
 // three corners, its place a frame ago and two corners 20 units either side of its place now, white, seen through. Far from the camera the
 // rain thins out by each drop's rank and fades, so it never ends at a line.
 
 struct VS_INPUT
 {
-    float4 Column : POSITION;    // x and z where the drop starts, at its room's top; that top's y; the y it stops at (y grows downwards)
+    float4 Column : POSITION;    // x and z where the drop starts, at the sky, upwind of its landing; the sky's y; the y it stops at (y grows down)
     float4 Drop   : TEXCOORD0;   // its speed down, in world units a second; its phase, 0 to 1; its rank (0 to 1) plus which corner it is (0, 1
-                                 // or 2); its slant, how far it drifts in x for each unit it falls
+                                 // or 2); its drift in x for each unit it falls (its room's wind, or stock's)
     float3 Door   : TEXCOORD1;   // the shut door this drop is under, if any: x the y it stops at on that door, y its slot 1 to 32 (0: none);
                                  // z: its drift in z for each unit it falls (wind per room; Drop.w is its drift in x)
 };
