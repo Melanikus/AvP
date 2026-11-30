@@ -1786,7 +1786,7 @@ const char *NpcGrid::Build(const std::vector<AlienWaysPolygon> &polygons, const 
 	return nullptr;
 }
 
-NpcGridSearch NpcGrid::BeginCells(uint32_t from, uint32_t to, NpcGridBody body, int floorPrice, size_t mostLooks)
+NpcGridSearch NpcGrid::BeginCells(uint32_t from, uint32_t to, NpcGridBody body, double floorPrice, size_t mostLooks)
 {
 	seen.clear();
 	open.clear();
@@ -1799,7 +1799,8 @@ NpcGridSearch NpcGrid::BeginCells(uint32_t from, uint32_t to, NpcGridBody body, 
 	searchFrom = from;
 	searchTo = to;
 	searchBody = body;
-	searchPrice = std::max(1, std::min(floorPrice, kAlienWaysMostFloorPrice));
+	// Held from 1 to kAlienWaysMostFloorPrice, as it was; a NaN, which is never 1 or more, is held at 1
+	searchPrice = floorPrice >= 1.0 ? std::min(floorPrice, static_cast<double>(kAlienWaysMostFloorPrice)) : 1.0;
 	searchMostLooks = mostLooks;
 	uint8_t const bit = body == kNpcGridMarine ? kNpcGridStands : kNpcGridClings;
 
@@ -1816,7 +1817,7 @@ NpcGridSearch NpcGrid::BeginCells(uint32_t from, uint32_t to, NpcGridBody body, 
 	return searchState;
 }
 
-const char *NpcGrid::StartSearch(AlienWaysXYZ start, AlienWaysXYZ goal, NpcGridBody body, int floorPrice, size_t mostLooks,
+const char *NpcGrid::StartSearch(AlienWaysXYZ start, AlienWaysXYZ goal, NpcGridBody body, double floorPrice, size_t mostLooks,
 	const AlienWaysClaims *claims, int searcher, const std::vector<uint8_t> *shut, double claimStep, double claimMost)
 {
 	searchClaims = claims;
@@ -1846,7 +1847,7 @@ const char *NpcGrid::StartSearch(AlienWaysXYZ start, AlienWaysXYZ goal, NpcGridB
 	return nullptr;
 }
 
-NpcGridSearch NpcGrid::Search(uint32_t from, uint32_t to, NpcGridBody body, int floorPrice, size_t mostLooks, std::vector<uint32_t> *found, size_t *looks)
+NpcGridSearch NpcGrid::Search(uint32_t from, uint32_t to, NpcGridBody body, double floorPrice, size_t mostLooks, std::vector<uint32_t> *found, size_t *looks)
 {
 	searchClaims = nullptr;
 	searchSearcher = -1;

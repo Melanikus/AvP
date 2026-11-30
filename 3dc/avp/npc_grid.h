@@ -267,7 +267,7 @@ public:
 	// (1 to kAlienWaysMostFloorPrice). The way found, start and goal included, goes into way. looks, if it's given, is set to how many cells
 	// it looked at. What it remembers grows with the cells it looks at, not with the level, and goes when it ends: this one is for tests and
 	// for measuring, not for a frame (the plan's step 3 spreads a search over frames).
-	NpcGridSearch Search(uint32_t from, uint32_t to, NpcGridBody body, int floorPrice, size_t mostLooks, std::vector<uint32_t> *way,
+	NpcGridSearch Search(uint32_t from, uint32_t to, NpcGridBody body, double floorPrice, size_t mostLooks, std::vector<uint32_t> *way,
 		size_t *looks);
 
 	// THE SAME SEARCH SPREAD OVER FRAMES, as the alien ways map's is, for the guide (alien_ways_guide.h): one at a time.
@@ -281,7 +281,7 @@ public:
 	// claim adds and the most a cell can cost, as the map's search takes them (a flanker's are bigger). shut, if given, has a byte for each
 	// map polygon, not 0 for a polygon of a door that's shut now: the search keeps off its cells, but for the start's and the goal's. claims
 	// and shut have to stay as they are until the search ends.
-	const char *StartSearch(AlienWaysXYZ start, AlienWaysXYZ goal, NpcGridBody body, int floorPrice, size_t mostLooks,
+	const char *StartSearch(AlienWaysXYZ start, AlienWaysXYZ goal, NpcGridBody body, double floorPrice, size_t mostLooks,
 		const AlienWaysClaims *claims = nullptr, int searcher = -1, const std::vector<uint8_t> *shut = nullptr,
 		double claimStep = kAlienWaysClaimPriceStep, double claimMost = kAlienWaysClaimMostPriceFactor);
 
@@ -312,7 +312,7 @@ private:
 		bool done;
 	};
 
-	NpcGridSearch BeginCells(uint32_t from, uint32_t to, NpcGridBody body, int floorPrice, size_t mostLooks);
+	NpcGridSearch BeginCells(uint32_t from, uint32_t to, NpcGridBody body, double floorPrice, size_t mostLooks);
 	double PriceOf(uint32_t cell) const;
 	bool ShutOff(uint32_t cell) const;
 	void TryMove(const double goalAt[3], const double at[3], uint32_t c, uint32_t n, double newCost);
@@ -353,7 +353,7 @@ private:
 	std::vector<std::pair<double, uint32_t> > open;   // a heap, the cheapest guess on top
 	uint32_t searchFrom, searchTo;
 	NpcGridBody searchBody;
-	int searchPrice;
+	double searchPrice;   // the floor's price for an alien's search: a price, not a whole number (1.5, 2026-11-29)
 	size_t searchLooks, searchMostLooks;
 	NpcGridSearch searchState;
 	std::vector<uint32_t> wayCells;

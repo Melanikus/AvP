@@ -813,6 +813,15 @@
     <ClCompile Include="..\..\3dc\avp\win95\frontend\user_profile.cpp">
       <Filter>Source Files\menus</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_data_rules.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs_level.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\avp\bh_agun.cpp">
       <Filter>Source Files\behaviours</Filter>
     </ClCompile>
@@ -926,6 +935,9 @@
     </ClCompile>
     <ClCompile Include="..\..\3dc\win95\chunk.cpp">
       <Filter>Source Files\chunks</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\win95\game_folder.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\3dc\win95\chunk_waypoint.cpp">
       <Filter>Source Files\chunks</Filter>

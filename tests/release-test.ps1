@@ -2732,7 +2732,7 @@ function Write-Sums
 function Make-GoodPackage
 {
     Clear-Work
-    foreach ($name in 'bin/AvP_Classic.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md') { Write-File (Join-Path $package $name) $name }
+    foreach ($name in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md') { Write-File (Join-Path $package $name) $name }
     Write-File (Join-Path $package 'BUILD.txt') "avpx_main $commit"
     Write-File (Join-Path $package 'shaders/reliefMain.psh') 'shader one'
     Write-File (Join-Path $package 'shaders/volume.vsh') 'shader two'
@@ -2744,7 +2744,7 @@ function Make-GoodPackage
     Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') "$modelHash  avp_huds/Ours.rif"
     Write-File (Join-Path $packageRepository 'package-files/avp_huds/Ours.rif') 'a model'
     # Its licences, with the list of which is whose
-    Write-File (Join-Path $package 'licences/README.txt') "The libraries and their licences.`n`nbin/AvP_Classic.exe: the game, with ENet in it (licences/ENet.txt, MIT).`nbin/D3DCompiler_43.dll: Microsoft's shader compiler (licences/D3DX.txt).`nbin/d3dx9_43.dll: Microsoft's D3DX (licences/D3DX.txt).`n"
+    Write-File (Join-Path $package 'licences/README.txt') "The libraries and their licences.`n`nbin/AvPx.exe: the game, with ENet in it (licences/ENet.txt, MIT).`nbin/D3DCompiler_43.dll: Microsoft's shader compiler (licences/D3DX.txt).`nbin/d3dx9_43.dll: Microsoft's D3DX (licences/D3DX.txt).`n"
     Write-File (Join-Path $package 'licences/ENet.txt') 'the ENet licence'
     Write-File (Join-Path $package 'licences/D3DX.txt') 'the D3DX licence'
     Write-Sums
@@ -2768,14 +2768,14 @@ Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/ogg.dll isn't named in licences/README.txt, so its licence wouldn't go with it" 'a library in bin with no licence named is refused'
 
 Make-GoodPackage
-Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/AvP_Classic.exe: again (licences/ENet.txt).'
+Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/AvPx.exe: again (licences/ENet.txt).'
 Write-Sums
-Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'bin/AvP_Classic.exe is named more than once in licences/README.txt' 'and one named twice is refused'
+Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'bin/AvPx.exe is named more than once in licences/README.txt' 'and one named twice is refused'
 
 Make-GoodPackage
-Write-File (Join-Path $package 'licences/README.txt') "bin/AvP_Classic.exe: the game, with no licence named.`nbin/D3DCompiler_43.dll: (licences/D3DX.txt)`nbin/d3dx9_43.dll: (licences/D3DX.txt)`n"
+Write-File (Join-Path $package 'licences/README.txt') "bin/AvPx.exe: the game, with no licence named.`nbin/D3DCompiler_43.dll: (licences/D3DX.txt)`nbin/d3dx9_43.dll: (licences/D3DX.txt)`n"
 Write-Sums
-Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/README.txt names no licence for bin/AvP_Classic.exe' 'a line that names no licence is refused'
+Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/README.txt names no licence for bin/AvPx.exe' 'a line that names no licence is refused'
 
 Make-GoodPackage
 Remove-Item -LiteralPath (Join-Path $package 'licences/D3DX.txt')
@@ -2785,7 +2785,7 @@ Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/D3DX.tx
 Make-GoodPackage
 Write-File (Join-Path $package 'licences/ENet.txt') ''
 Write-Sums
-Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/ENet.txt, the licence for bin/AvP_Classic.exe, is missing or empty' 'and so is an empty one'
+Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/ENet.txt, the licence for bin/AvPx.exe, is missing or empty' 'and so is an empty one'
 
 # OpenAL Soft's source goes with it
 Make-GoodPackage
@@ -2809,7 +2809,7 @@ Write-Sums
 $result = Run-Script 'check-release-package.ps1' (Package-Arguments)
 Check ($result.Code -eq 0) "and with its source there, it passes. It said: $($result.Text)"
 
-foreach ($name in 'bin/AvP_Classic.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt')
+foreach ($name in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt')
 {
     Make-GoodPackage
     Remove-Item -LiteralPath (Join-Path $package $name)
@@ -2873,7 +2873,7 @@ Make-GoodPackage
 New-Item -ItemType SymbolicLink -Path (Join-Path $packageRepository 'package-files/avp_huds/Linked.rif') -Target (Join-Path $packageRepository 'package-files/avp_huds/Ours.rif') | Out-Null
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'package-files/avp_huds/Linked.rif is a link' 'a link among the game files is refused'
 
-foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  shaders/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvP_Classic.exe'))
+foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  shaders/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvPx.exe'))
 {
     Make-GoodPackage
     Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') $badLine
@@ -2899,9 +2899,9 @@ foreach ($stray in 'evil.dll', 'bin/run.bat', 'bin/more/extra.dll', 'shaders/sta
 }
 
 Make-GoodPackage
-Write-File (Join-Path $package 'AvP_Classic.exe') 'the game, but not in bin'
+Write-File (Join-Path $package 'AvPx.exe') 'the game, but not in bin'
 Write-Sums
-Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'AvP_Classic.exe is in the package, and the only program in it should be the game, bin/AvP_Classic.exe' 'the game anywhere but bin is refused'
+Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'AvPx.exe is in the package, and the only program in it should be the game, bin/AvPx.exe' 'the game anywhere but bin is refused'
 
 foreach ($name in 'AvPx.pdb', 'AvPx.map')
 {
@@ -3337,7 +3337,10 @@ Check ($listInBuild.Length -gt 0 -and $listInBuild -ceq $listInCheck) 'a release
 $takeoutsWorkflow = (Get-Content -Raw (Join-Path $repository '.github/workflows/takeouts.yml')) -replace "`r", ''
 $snykWorkflow = (Get-Content -Raw (Join-Path $repository '.github/workflows/snyk.yml')) -replace "`r", ''
 $listBeforeRelease = [regex]::Match($checkScript, '\$beforeReleaseChecks = (.*)').Groups[1].Value.Trim()
-Check ($listBeforeRelease -ceq "'Take-outs (all lists)', 'Build the vcpkg libraries'") 'a release also asks for every take-out list and for a full library scan'
+# Modified 2026-11-26 by Melanikus (Frost) for the AvP port: a release no longer asks for every take-out list ("Take-outs (all lists)",
+# R-BLD-11). The owner, 2026-11-26: "we already ruled take out tests on code we still need to do extensive refactor and code debt are
+# pointless". tools/check-release.ps1 says it where the list is. The take-outs workflow stays, by hand only, as the two checks below show.
+Check ($listBeforeRelease -ceq "@('Build the vcpkg libraries')") 'a release also asks for a full library scan, and no longer for every take-out list (the owner, 2026-11-26)'
 Check ($checkScript -match 'foreach \(\$check in \$beforeReleaseChecks\)') 'and reads each of them'
 Check ($checkScript -match 'Stop-Release "''\$check'' has never run in full on this commit') 'a release whose commit has had neither in full is refused'
 Check ($takeoutsWorkflow -match '(?m)^on:\n  workflow_dispatch:\n' -and $takeoutsWorkflow -notmatch '(?m)^\s+(push|pull_request|pull_request_target|schedule|release|workflow_run|repository_dispatch):') 'the take-outs run only by hand'
