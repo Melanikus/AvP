@@ -3467,10 +3467,24 @@ void AvPxWater_DrawOnCard()
 // has never been born. The stock rain's RainDropStorage is never touched
 static std::vector<PARTICLE> AvPxRainDrops;
 
+// The rain's measure for its log line (AvPxRain_Draw). It is made new with each level's pool, so a level's lines count only that level's own
+// frames: the early flushes of the level before, or of the menus between, never land in its first line (Drake's review of 91561fe3, N1)
+struct AvPxRainMeasure
+{
+	int frames = 0;                                  // frames since the last line
+	int lastFrame = -1;
+	long long drops = 0, leftOut = 0, onScreen = 0;
+	uint32_t mostCornersBefore = 0, mostCornersAfter = 0;
+	long long earlyFlushesAtLastLine = -1;           // -1: taken at the level's first frame of rain
+};
+
+static AvPxRainMeasure rainMeasure;
+
 void AvPxRain_ForgetDrops(int drops)
 {
 	// made new: every number in every drop 0, so LifeTime is 0; the last level's pool is let go of
 	AvPxRainDrops = std::vector<PARTICLE>(drops >= 0 && drops <= kAvPxRainMostDrops ? (size_t)drops : 0, PARTICLE());
+	rainMeasure = AvPxRainMeasure();
 }
 
 // Each raining module on screen moves and draws its drops, each one as Colony's are moved and drawn (HandleRain, particle.cpp:3311): born
@@ -3482,11 +3496,12 @@ void AvPxRain_ForgetDrops(int drops)
 // game's own writers draw the lists out early to make room, and that is the 11-29 dark walls: so the early flushes must read 0
 void AvPxRain_Draw()
 {
-	static int measuredFrames = 0;
-	static int lastFrame = -1;
-	static long long measuredDrops = 0, measuredLeftOut = 0, measuredOnScreen = 0;
-	static uint32_t mostCornersBefore = 0, mostCornersAfter = 0;
-	static long long earlyFlushesAtLastLine = -1;
+	// the measure, made new with each level's pool (rainMeasure)
+	int &measuredFrames = rainMeasure.frames;
+	int &lastFrame = rainMeasure.lastFrame;
+	long long &measuredDrops = rainMeasure.drops, &measuredLeftOut = rainMeasure.leftOut, &measuredOnScreen = rainMeasure.onScreen;
+	uint32_t &mostCornersBefore = rainMeasure.mostCornersBefore, &mostCornersAfter = rainMeasure.mostCornersAfter;
+	long long &earlyFlushesAtLastLine = rainMeasure.earlyFlushesAtLastLine;
 	extern int GlobalFrameCounter;
 
 	if (!AvPxRainModuleCount)
