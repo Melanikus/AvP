@@ -215,6 +215,43 @@ int main()
 		Check(!PointInOpenCell(cut, cells, 150, 0, 0, &x, &z) && !PointInOpenCell(cut, cells, -1, 0, 0, &x, &z), "a cell the map hasn't (150, -1): no place");
 	}
 
+	printf("RAIN FROM THE SKY (the owner, 2026-11-30: \"Fall from the sky height\")\n");
+	{
+		Check(SkyStart(-60614, -13670) == -60614, "Stranded: its rooms' top at 13.7 m, the level's sky at 60.6 m: they start at the sky");
+		Check(SkyStart(-292625, -13670) == -77670, "Colony's sky at 292.6 m over a 13.7 m top: held 64 m above the top, 77.7 m");
+		Check(SkyStart(-5000, -13670) == -13670, "a sky below the top (never made): the top");
+		Check(StartUpwind(5000, 0.25, 4000) == 4000, "a drop landing at 5000 after a 4 m fall drifting 0.25: starts 1 m upwind, at 4000");
+		Check(StartUpwind(5000, -0.5, 2000) == 6000, "drifting the other way, 0.5 over 2 m: starts at 6000");
+
+		Box a, b;
+
+		a.xMax = a.yMax = a.zMax = 10000;
+		b.xMin = b.zMin = 5000;
+		b.xMax = b.zMax = 15000;
+		b.yMax = 10000;
+
+		std::vector<Box> const both = { a, b };
+
+		Check(LandingOwnedByEarlier(both, 1, 6000, 5000, 6000), "THE OVERLAP RULE: B's landing inside A's box is A's (A comes first)");
+		Check(!LandingOwnedByEarlier(both, 0, 6000, 5000, 6000), "A's own landing there is its own");
+		Check(!LandingOwnedByEarlier(both, 1, 12000, 5000, 12000), "B's landing outside A is B's");
+		Check(LandingOwnedByEarlier(both, 1, 6000, -2, 6000) && !LandingOwnedByEarlier(both, 1, 6000, -3, 6000),
+		      "2 units above A's top counts as in it (the roof map's own tolerance), 3 doesn't");
+
+		Box const reach = RainReach(a, -50000, 0.3504, 1.0, 0.0);
+
+		Check(reach.xMin == -21024 && reach.xMax == 10000 && reach.zMin == 0 && reach.zMax == 10000 && reach.yMin == -50000 && reach.yMax == 10000,
+		      "the column box of stock's drift (0.3504 toward +x) over a 60 m fall: 21.0 m upwind in x, from the sky to the floor");
+
+		Box const leaning = RainReach(a, -50000, 0.3504, 0.6, -0.8);
+
+		Check(leaning.xMin == -12614 && leaning.xMax == 10000 && leaning.zMin == 0 && leaning.zMax == 26819,
+		      "toward +x and -z (0.6, -0.8): upwind is -x and +z, 12.6 m and 16.8 m (+z past its own 10 m: 26.8 m)");
+		Check(WithinReach(reach, 5000, 5000, 5000, 120000), "a camera inside the column box: drawn");
+		Check(WithinReach(reach, 130000, 5000, 5000, 120000) && !WithinReach(reach, 130001, 5000, 5000, 120000),
+		      "120 m past its edge: drawn; 1 unit more: not");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

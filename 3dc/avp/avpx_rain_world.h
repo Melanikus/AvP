@@ -161,4 +161,63 @@ namespace AvPxRainWorld
 		*z = pz;
 		return true;
 	}
+
+	// RAIN FROM THE SKY (the owner, 2026-11-30: "Fall from the sky height"). A module's drops start at the level's sky (its highest module top,
+	// AvPxRainSky), held to between kAvPxRoofMostSky above the module's own top and that top (Tao 3: a hostile box can't put the sky kilometres up);
+	// the roof map's lines start there too. y grows downwards: the smaller, the higher
+	inline long long SkyStart(long long levelSky, long long boxTop)
+	{
+		long long const highest = boxTop - kAvPxRoofMostSky;
+
+		return levelSky < highest ? highest : (levelSky > boxTop ? boxTop : levelSky);
+	}
+
+	// Where a drop that lands at `land` starts: upwind by its drift (units across for each unit down, in that axis) over its fall. It lands first and
+	// then starts upwind, so a long fall never drifts out of its module before it lands
+	inline long long StartUpwind(long long land, double drift, long long fall)
+	{
+		return land - (long long)(drift * (double)fall);
+	}
+
+	// THE OVERLAP RULE (Bishop, 2026-11-30): a landing point inside an EARLIER module's box (its y from 2 above its top, the roof map's own tolerance,
+	// to its floor) belongs to that module, so two modules sharing an x, z never land drops on the same roof
+	inline bool LandingOwnedByEarlier(std::vector<Box> const &boxes, int module, long long x, long long y, long long z)
+	{
+		for (int q = 0; q < module && q < (int)boxes.size(); q++)
+		{
+			Box const &b = boxes[(size_t)q];
+
+			if (x >= b.xMin && x < b.xMax && z >= b.zMin && z < b.zMax && y >= b.yMin - 2 && y <= b.yMax)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// A module's rain column box: from its sky to its floor, reaching upwind (against towardX, towardZ, the drift's unit direction) by the most drift a
+	// drop of it can have over the longest fall. Its rain is drawn while this box is near the camera (WithinReach), on AvP's screen list or not
+	inline Box RainReach(Box const &box, long long sky, double mostDrift, double towardX, double towardZ)
+	{
+		double const upwind = mostDrift * (double)(box.yMax - sky);
+		Box reach = box;
+
+		reach.yMin = sky;
+		reach.xMin = box.xMin - (long long)(upwind * (towardX > 0.0 ? towardX : 0.0));
+		reach.xMax = box.xMax + (long long)(upwind * (towardX < 0.0 ? -towardX : 0.0));
+		reach.zMin = box.zMin - (long long)(upwind * (towardZ > 0.0 ? towardZ : 0.0));
+		reach.zMax = box.zMax + (long long)(upwind * (towardZ < 0.0 ? -towardZ : 0.0));
+		return reach;
+	}
+
+	// Whether a camera at (x, y, z) is within `most` of a box (its edge counts): the sky over a module AvP doesn't draw still rains
+	inline bool WithinReach(Box const &reach, long long x, long long y, long long z, long long most)
+	{
+		double const dx = (double)(x < reach.xMin ? reach.xMin - x : (x > reach.xMax ? x - reach.xMax : 0));
+		double const dy = (double)(y < reach.yMin ? reach.yMin - y : (y > reach.yMax ? y - reach.yMax : 0));
+		double const dz = (double)(z < reach.zMin ? reach.zMin - z : (z > reach.zMax ? z - reach.zMax : 0));
+
+		return dx * dx + dy * dy + dz * dz <= (double)most * (double)most;
+	}
 }
