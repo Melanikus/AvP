@@ -306,6 +306,7 @@ static int LogLinesContaining(char const *words)
 
 static uint32_t const kMaxVertices = 4096; // these two are the game's own numbers, from win32/d3_func.cpp
 static uint32_t const kMaxIndices  = 9216;
+static uint32_t const kMainListCorners = 40960;   // and the main list's room, also d3_func.cpp's (CheckTheMainListsRoom reads it there)
 
 struct TestList
 {
@@ -618,7 +619,7 @@ static void CheckFillingEveryList()
 		{ "orthoList",    50,  kMaxVertices,     kMaxIndices * 3,     sizeof(ORTHOVERTEX),    1024 },
 		{ "particleList", 200, kMaxVertices * 6, kMaxIndices * 6 * 3, sizeof(PARTICLEVERTEX), 6144 },
 		{ "decalList",    200, 8192 * 2,         12288 * 2,           sizeof(DECAL_VERTEX),   4096 },
-		{ "mainList",     400, kMaxVertices * 5, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX),     5120 },
+		{ "mainList",     400, kMainListCorners, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX),     kMainListCorners / 4 },
 	};
 
 	for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
@@ -1150,8 +1151,8 @@ static void CheckRain()
 {
 	printf("Rain on a busy frame, at the main list's real size:\n");
 
-	uint32_t const cornerRoom = kMaxVertices * 5;
-	uint32_t const busy = 18000;       // what the level has already used in this frame
+	uint32_t const cornerRoom = kMainListCorners;
+	uint32_t const busy = cornerRoom - 2480;   // what the level has already used in this frame: busy enough that the 999 drops don't fit (18,000 of the old 20,480)
 	uint32_t const raindrops = 999;    // HandleRain(999) in PostLandscapeRendering
 	uint32_t const fitting = (cornerRoom - busy) / 3;
 
@@ -2082,8 +2083,8 @@ static void CheckTheScreenListsRoom()
 	Check(device.find("const uint32_t kMaxOrthoIndices  = (kMaxOrthoVertices / 4) * 6;") != std::string::npos, "and the index numbers for that many quads");
 	Check(device.find("d3d.orthoVB->Create(kMaxOrthoVertices, sizeof(ORTHOVERTEX), USAGE_DYNAMIC);") != std::string::npos
 		&& device.find("d3d.orthoIB->Create(kMaxOrthoIndices, USAGE_DYNAMIC);") != std::string::npos, "and makes the screen list's two buffers with them");
-	Check(device.find("d3d.mainVB->Create(kMaxVertices*5, sizeof(D3DLVERTEX), USAGE_DYNAMIC);") != std::string::npos
-		&& device.find("d3d.particleVB->Create(kMaxVertices*6, sizeof(PARTICLEVERTEX), USAGE_DYNAMIC);") != std::string::npos, "while the game's other lists keep their sizes");
+	Check(device.find("d3d.particleVB->Create(kMaxVertices*6, sizeof(PARTICLEVERTEX), USAGE_DYNAMIC);") != std::string::npos,
+		"while the particle list keeps its size (the main list's own is CheckTheMainListsRoom's)");
 
 	uint32_t const corners = 65536;
 	uint32_t const indexRoom = (corners / 4) * 6;
@@ -2125,13 +2126,101 @@ static void CheckAvPxRoomForTheHud()
 	Check(Next(2500, true, 100, false) == 2500, "a smaller one later: it never shrinks");
 	Check(Next(2048, false, 5000, false) == 2048, "a frame it couldn't measure, with no early flush: its number is not used");
 	Check(Next(2048, false, 0, true) == 4096 && Next(4096, false, 0, true) == 8192, "an early flush after the rain anyway: doubled, 4096, then 8192");
-	Check(Next(8192, false, 0, true) == 8192 && Next(8192, true, 9000, false) == 8192, "and never past 8192, 40% of the main list's 20,480, by a flush or a measure");
+	Check(Next(8192, false, 0, true) == 8192 && Next(8192, true, 9000, false) == 8192, "and never past 8192, a fifth of the main list's 40,960, by a flush or a measure");
 	Check(Next(0xFFFFFFFFu, false, 0, true) == 8192 && Next(2048, true, 0xFFFFFFFFu, false) == 8192, "the largest numbers held at 8192, with no 32-bit sum to wrap");
+}
+
+// THE MAIN LIST'S SIZE AS d3_func.cpp WRITES IT: the first thing d3d.mainVB->Create is given, a constant's name ("kMainListCorners") or a name times a
+// number ("kMaxVertices*5", as it was), each name's number read from its "const uint32_t <name> = <number>;" line. 0 when it can't be read
+static uint32_t MainListCornersIn(std::string const &device)
+{
+	std::string const call = "d3d.mainVB->Create(";
+	std::string::size_type const at = device.find(call);
+
+	if (at == std::string::npos)
+	{
+		return 0;
+	}
+
+	std::string::size_type const comma = device.find(',', at);
+
+	if (comma == std::string::npos)
+	{
+		return 0;
+	}
+
+	std::string const first = device.substr(at + call.size(), comma - at - call.size());
+	std::string::size_type const times = first.find('*');
+	std::string const name = first.substr(0, times);
+	uint32_t const by = times == std::string::npos ? 1 : (uint32_t)strtoul(first.c_str() + times + 1, 0, 10);
+	std::string const line = "const uint32_t " + name + " = ";
+	std::string::size_type const defined = device.find(line);
+
+	if (name.empty() || defined == std::string::npos || by == 0)
+	{
+		return 0;
+	}
+
+	unsigned long const number = strtoul(device.c_str() + defined + line.size(), 0, 10);
+	return number > 0 && number <= 65536 && by <= 16 ? (uint32_t)(number * by) : 0;
+}
+
+// THE MAIN LIST'S ROOM (Frost's finding, 2026-11-30): Colony as a Predator, frames 180-184 of its LargeSpace walk, drew 18,983 corners before its
+// glass, 228 of glass, then the Predator's weapon, about 1,680: 20,892 in all, past the 20,480 the main list was made with (kMaxVertices*5). The
+// list was drawn early to make room (an early flush), so the walls went out before their lamp pass and their shadows (the 11-29 dark walls).
+// d3_func.cpp makes the main list, and the surface normals that go with each of its corners, with kMainListCorners now, 40,960: read there, and
+// that frame written into a list of the size read, with room left over
+static void CheckTheMainListsRoom()
+{
+	printf("The main list's room:\n");
+
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp")));
+	uint32_t const corners = MainListCornersIn(device);
+
+	Check(device.find("const uint32_t kMainListCorners = 40960;") != std::string::npos, "d3_func.cpp gives the main list 40,960 corners, kMainListCorners");
+	Check(device.find("d3d.mainVB->Create(kMainListCorners, sizeof(D3DLVERTEX), USAGE_DYNAMIC);") != std::string::npos
+		&& device.find("SurfaceNormals_Create(kMainListCorners);") != std::string::npos, "and makes the main list and its surface normals with it, so the two stay the same size");
+	Check(corners == kMainListCorners, "the main list is made with 40,960 corners, " + std::to_string(corners));
+	Check(corners <= 65536, "which its 16-bit index numbers can number");
+	Check((uint64_t)corners * 3 <= (uint64_t)kMaxIndices * 5 * 3, "and its index list (kMaxIndices*5*3, 138,240) holds the most so many corners can ask for: 3 each, as a triangle does");
+
+	// The measured frame, in a list of the size read: the level before its glass, 18,983 corners (4,745 four-cornered polygons and a triangle); the
+	// glass, 228 (57 four-cornered); the Predator's weapon, 1,681 (419 four-cornered and a five-cornered). Two pictures, turn about, as the level's do
+	TestList t("mainList", 400, corners > 0 ? corners : 1, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX));
+	t.Open();
+
+	bool whole = true;
+
+	for (uint32_t i = 0; i < 4745; i++)
+	{
+		whole = WriteShape(t, 4, 1 + (i & 1)) && whole;
+	}
+
+	whole = WriteShape(t, 3, 1) && whole;
+
+	for (uint32_t i = 0; i < 57; i++)
+	{
+		whole = WriteShape(t, 4, 3) && whole;
+	}
+
+	for (uint32_t i = 0; i < 419; i++)
+	{
+		whole = WriteShape(t, 4, 4) && whole;
+	}
+
+	whole = WriteShape(t, 5, 4) && whole;
+
+	Check(whole && t.written == 20892 && t.list.GetLeftOutBecauseFull() == 0, "the measured Colony Predator frame, 20,892 corners, fits whole with no flush, "
+		+ std::to_string(t.written) + " written, " + std::to_string(t.list.GetLeftOutBecauseFull()) + " left out as full");
+	Check(t.list.Check(corners / 4), "with a quarter of the list (10,240 corners) still free after it");
+	Check(t.NothingPastTheEnd(), "and nothing was written past the end of its buffers");
+	t.Close();
 }
 
 int main()
 {
 	CheckAvPxRoomForTheHud();
+	CheckTheMainListsRoom();
 	CheckTheCountsAgree();
 	CheckTheTriangles();
 	CheckMissingBuffers();
