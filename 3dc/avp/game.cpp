@@ -20,6 +20,7 @@
 #include "dynblock.h"
 #include "dynamics.h"
 #include "alien_ways.h"
+#include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
 #include "tables.h"
 #include "bh_types.h"
 #include "bh_alien.h"
@@ -266,6 +267,8 @@ void StartGame(void)
 	// The map of walls and ceilings an alien can find its way along, unless the console's FLOORISLAVA OFF asked for 1999's aliens. It's
 	// built on a thread of its own.
 	AlienWays_LevelStart();
+	// AvPx's rain (avpx_rain_roofs.h): where it can fall in each ticked module, from the same list of the level's polygons the alien ways make
+	AvPxRain_BuildRoofs();
 	InitHive();
 //	InitSquad();
 

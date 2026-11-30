@@ -128,6 +128,7 @@
 #include "tables.h"
 #include "particle.h"
 #include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA (Frost 2026-11-29, a proof)
+#include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start (Drake 2026-11-29, a proof)
 #include "kshape.h"
 #include "3dc.h"
 #include "inline.h"
@@ -3555,17 +3556,52 @@ void AvPxRain_Draw()
 		// each at most 2^25 (the reader's bounds), and more than 0
 		int const width = rain.xMax - rain.xMin, height = rain.yMax - rain.yMin, depth = rain.zMax - rain.zMin;
 
+		// THE ROOF MAP (avpx_rain_roofs.h; Drake, 11-29): a drop is born only over a cell open to the rain and dies past its cell's stop, so it
+		// stops under a roof. A module with no map rains in its whole box, as before; one whose map has no open cell stays dry
+		AvPxRoofMap const *const roofs = r < (int)AvPxRainRoofs.size() && AvPxRainRoofs[(size_t)r].cellsX > 0 ? &AvPxRainRoofs[(size_t)r] : nullptr;
+
+		if (roofs && roofs->open.empty())
+		{
+			continue;
+		}
+
 		for (int d = rain.firstDrop; d < rain.firstDrop + rain.drops; d++)
 		{
 			PARTICLE &drop = AvPxRainDrops[d];
 			bool const unborn = drop.LifeTime == 0;
+			bool outside = drop.Position.vy > rain.yMax || drop.Position.vx < rain.xMin || drop.Position.vx > rain.xMax
+			               || drop.Position.vz < rain.zMin || drop.Position.vz > rain.zMax;
 
-			if (unborn || drop.Position.vy > rain.yMax || drop.Position.vx < rain.xMin || drop.Position.vx > rain.xMax
-			    || drop.Position.vz < rain.zMin || drop.Position.vz > rain.zMax)
+			// inside the box: past the stop of the cell it is over (each cell index held inside the grid)
+			if (roofs && !unborn && !outside)
 			{
-				drop.Position.vx = rain.xMin + FastRandom() % width;
-				drop.Position.vz = rain.zMin + FastRandom() % depth;
-				drop.Position.vy = unborn ? rain.yMin + FastRandom() % height : rain.yMin;
+				int i = (drop.Position.vx - rain.xMin) / roofs->cell, j = (drop.Position.vz - rain.zMin) / roofs->cell;
+
+				i = i < roofs->cellsX ? i : roofs->cellsX - 1;
+				j = j < roofs->cellsZ ? j : roofs->cellsZ - 1;
+				outside = drop.Position.vy > roofs->stop[(size_t)j * (size_t)roofs->cellsX + (size_t)i];
+			}
+
+			if (unborn || outside)
+			{
+				if (roofs)
+				{
+					// over a random open cell, at a random place in it (held inside the box); the first time at a random height above its stop
+					int const k = roofs->open[(size_t)(FastRandom() % (int)roofs->open.size())];
+					int const i = k % roofs->cellsX, j = k / roofs->cellsX;
+					int const x = rain.xMin + i * roofs->cell + FastRandom() % roofs->cell, z = rain.zMin + j * roofs->cell + FastRandom() % roofs->cell;
+					int const fall = roofs->stop[(size_t)k] - rain.yMin;   // at least kAvPxRoofLeastFall: an open cell's rule
+
+					drop.Position.vx = x < rain.xMax ? x : rain.xMax - 1;
+					drop.Position.vz = z < rain.zMax ? z : rain.zMax - 1;
+					drop.Position.vy = unborn ? rain.yMin + FastRandom() % (fall > 0 ? fall : 1) : rain.yMin;
+				}
+				else
+				{
+					drop.Position.vx = rain.xMin + FastRandom() % width;
+					drop.Position.vz = rain.zMin + FastRandom() % depth;
+					drop.Position.vy = unborn ? rain.yMin + FastRandom() % height : rain.yMin;
+				}
 				drop.Velocity.vy = (FastRandom() & 8191) + 15000;
 				drop.Velocity.vx = (FastRandom() & 255) + 5000;
 				drop.Velocity.vz = (FastRandom() & 255) - 128;
