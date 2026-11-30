@@ -128,6 +128,7 @@
 #include "tables.h"
 #include "particle.h"
 #include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA (Frost 2026-11-29)
+#include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test (Frost 2026-11-29)
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start (Drake 2026-11-29, a proof)
 #include "kshape.h"
 #include "3dc.h"
@@ -3271,12 +3272,6 @@ static bool WaterGrid_Ready(LPDIRECT3DDEVICE9 device)
 	return true;
 }
 
-// A number inside one of the game's turns (0 to 4095), whatever its sign
-static float WaterTurn(long long value)
-{
-	return (float)(((value % 4096) + 4096) % 4096);
-}
-
 int const kWaterMostRipplesATile = 200;   // water.vsh's Ripples[200], registers c12 to c211
 
 // THE LOG LINE, every 300 frames with water on screen: the surfaces and tiles drawn a frame, the ripples handed to the card (and any past
@@ -3366,6 +3361,15 @@ void AvPxWater_DrawOnCard()
 	static float ripples[kWaterMostRipplesATile * 4];
 	int const phase = CloakingPhase;
 
+	// the game's pool of ripples, as the card's sums read it (avpx_water_card.h)
+	static AvPxWaterCard::Ripple pool[256];
+	int const poolSize = RippleStorageSize < 256 ? RippleStorageSize : 256;
+
+	for (int r = 0; r < poolSize; r++)
+	{
+		pool[r] = AvPxWaterCard::Ripple{ RippleStorage[r].Active, RippleStorage[r].X, RippleStorage[r].Z, RippleStorage[r].Amplitude, RippleStorage[r].Radius };
+	}
+
 	for (int s = 0; worked && s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
 	{
 		if (!waterOnScreen[s])
@@ -3377,72 +3381,38 @@ void AvPxWater_DrawOnCard()
 		R_SetTexture(0, (texID_t)surface.texture);
 		measuredSurfaces++;
 
-		long long const span = (long long)kAvPxWaterTileSquares * surface.square;   // the reader keeps every number here small (tiles at most 4096)
+		static_assert(AvPxWaterCard::kTileSquares == kAvPxWaterTileSquares, "the card's sums and the reader's tiles are the same grid");
 
 		for (int tx = 0; worked && tx < surface.tilesX; tx++)
 		{
 			for (int tz = 0; worked && tz < surface.tilesZ; tz++)
 			{
-				long long const x0 = surface.xMin + tx * span, z0 = surface.zMin + tz * span;
-				long long const reachX = surface.xMax - x0 < span ? surface.xMax - x0 : span;
-				long long const reachZ = surface.zMax - z0 < span ? surface.zMax - z0 : span;
+				// the reader keeps every number here small (AvPxRules::WaterTiles: at most 4096 tiles); avpx_water_card.h's sums are 64-bit
+				AvPxWaterCard::Tile const where = AvPxWaterCard::TileAt(surface.xMin, surface.zMin, surface.xMax, surface.zMax, surface.square, tx, tz);
+				long long const x0 = where.x0, z0 = where.z0, reachX = where.reachX, reachZ = where.reachZ;
 
 				if (!AvPxWater_PatchInView((int)x0, (int)z0, (int)(x0 + reachX), (int)(z0 + reachZ), surface.y))
 				{
 					continue;
 				}
 
-				// The ripples that can reach the tile: only those further than their radius from it in x or z are left out, and they add nothing
-				int count = 0;
+				// The ripples that can reach the tile (avpx_water_card.h: those further than their radius from it in x or z add nothing)
+				int past = 0;
+				int const count = AvPxWaterCard::RipplesForTile(pool, poolSize, where, kWaterMostRipplesATile, ripples, &past);
 
-				for (int r = 0; r < RippleStorageSize; r++)
-				{
-					RIPPLE const &ripple = RippleStorage[r];
-					long long const radius = ripple.Radius;
-
-					if (!ripple.Active || radius <= 0 || ripple.X <= x0 - radius || ripple.X >= x0 + reachX + radius
-					    || ripple.Z <= z0 - radius || ripple.Z >= z0 + reachZ + radius)
-					{
-						continue;
-					}
-
-					if (count == kWaterMostRipplesATile)
-					{
-						measuredRipplesPast++;
-						continue;
-					}
-
-					ripples[count * 4 + 0] = (float)(ripple.X - x0);
-					ripples[count * 4 + 1] = (float)(ripple.Z - z0);
-					ripples[count * 4 + 2] = (float)radius;
-					ripples[count * 4 + 3] = (float)ripple.Amplitude;
-					count++;
-				}
+				measuredRipplesPast += past;
 
 				measuredRipples += count;
 				mostRipples = count > mostRipples ? count : mostRipples;
 
-				// The picture, as AvPxWater_Draw laid it before: over the record's own rectangle, from the repeat the tile starts in
-				float pictureX, pictureZ, scaleX, scaleZ;
-
-				if (surface.textureRepeat)
-				{
-					pictureX = (float)((x0 - surface.textureXMin) % surface.textureRepeat);
-					pictureZ = (float)((z0 - surface.textureZMin) % surface.textureRepeat);
-					scaleX = scaleZ = 4.0f / (float)surface.textureRepeat;
-				}
-				else
-				{
-					pictureX = (float)(x0 - surface.textureXMin);
-					pictureZ = (float)(z0 - surface.textureZMin);
-					scaleX = 4.0f / (float)(surface.textureXMax - surface.textureXMin);
-					scaleZ = 4.0f / (float)(surface.textureZMax - surface.textureZMin);
-				}
+				// The picture: over the record's own rectangle, from the repeat the tile starts in (avpx_water_card.h)
+				AvPxWaterCard::Picture const onPicture = AvPxWaterCard::PictureAt(x0, z0, surface.textureRepeat, surface.textureXMin, surface.textureZMin,
+				                                                                  surface.textureXMax, surface.textureZMax);
 
 				float const tile[4] = { (float)x0, (float)z0, (float)surface.square, (float)surface.y };
-				float const reach[4] = { (float)reachX, (float)reachZ, WaterTurn(x0 + z0 + phase), WaterTurn(x0 - 2 * z0 + phase / 2) };
-				float const picture[4] = { pictureX, pictureZ, scaleX, scaleZ };
-				float const colour[4] = { red, green, blue, WaterTurn(16LL * surface.y) };
+				float const reach[4] = { (float)reachX, (float)reachZ, AvPxWaterCard::Turn(x0 + z0 + phase), AvPxWaterCard::Turn(x0 - 2 * z0 + phase / 2) };
+				float const picture[4] = { onPicture.x, onPicture.z, onPicture.scaleX, onPicture.scaleZ };
+				float const colour[4] = { red, green, blue, AvPxWaterCard::Turn(16LL * surface.y) };
 				int const loop[4] = { count, 0, 1, 0 };
 
 				device->SetVertexShaderConstantF(7, tile, 1);
