@@ -32,6 +32,24 @@ struct AvPxWaterSurface
 extern AvPxWaterSurface AvPxWaterSurfaces[kAvPxWaterMostSurfaces];
 extern int AvPxWaterSurfaceCount;
 
+// RAIN, AVPXRAIN version 1 (the owner, 2026-11-29: "So rain would be really a module flag", "Inside each ticked module", "Everything stock
+// does"; the layout is Drake's, AvP-docs/review/rain-module-flag-drake.md section 3, agreed with Frost). One record for each module that
+// rains: while that module is on screen it rains inside the module's own box, as Colony's rain looks (D3D_DrawParticle_Rain), at Colony's
+// density, from AvPx's own drops. The stock rain's drops (RainDropStorage, particle.cpp) are never used, so Colony's rain is untouched.
+int const kAvPxRainMostModules = 1024;   // records past this are left out (a stock level has at most 608 modules)
+int const kAvPxRainMostDrops = 1000;     // AvPx's own drops, every raining module together (Colony's rain has 999)
+
+struct AvPxRainModule
+{
+	struct module const *module;             // the module that rains: only compared with the modules on screen, never read through
+	int index;                               // its object's index (OBJHEAD1 index_num), so a second record for it can be found
+	int xMin, yMin, zMin, xMax, yMax, zMax;  // its box in world units: a drop is born at yMin (the top) and dies past yMax or out of x, z
+	int firstDrop, drops;                    // its own drops in AvPx's pool: firstDrop to firstDrop + drops - 1, always inside kAvPxRainMostDrops
+};
+
+extern AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
+extern int AvPxRainModuleCount;
+
 // While the level loads (copy_rif_data, its CCF_ENVIRONMENT part), once its modules and pictures are made and before InitNPCs lets its file
 // go: reads the level's AVPXDATA into the tables above, and writes to the log what it read and what it left out. A restart of the same
 // level loads nothing again, so the tables stay as they are
@@ -44,3 +62,10 @@ void AvPxWater_ReleasePictures();
 // Each frame, after the landscape: each surface one of whose modules is on screen does what stock water does (CheckForObjectsInWater:
 // ripples, fire put out, flares float, splash sounds, the cloak) and is drawn
 void AvPxWater_Draw();
+
+// Each frame, after the landscape and before the water: every raining module on screen moves and draws its own drops. A drop the main
+// list has no room for is left out for that frame, never drawn by drawing the lists out early (the water's lesson, 56caffd0)
+void AvPxRain_Draw();
+
+// When a level's rain is read: every one of AvPx's own drops is made new, so each is born again, at a random height, the first time it is drawn
+void AvPxRain_ForgetDrops();
