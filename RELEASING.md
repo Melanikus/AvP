@@ -170,3 +170,7 @@ again before the first release.
   The scan reads answers from outside, VirusTotal's, so it can't write either, and it's the only job with the VirusTotal key. The job that
   can write has no copy of the code and no build tools, and reads nothing from outside but the numbers the scan checked.
 - **A draft.** So a person reads it before anyone else can see it.
+- **AvPx's own drawing never flushes the main list mid-frame.** AvPx's water, waterfalls and rain ask the main list for room, and with none
+  leave a shape out for that frame, counted in their log line. On 2026-11-29 the water's mid-frame flush drew the level's walls before the
+  shadow and lamp pass (Derelict: 300 early flushes per 300 frames, then 0). The game's own writers keep their "make room first" by
+  flushing. `tests/render_list_test.cpp` holds which rule each writer follows.

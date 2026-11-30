@@ -1546,6 +1546,8 @@ struct SourceFindings
 	std::vector<std::string> addItemNotFollowed;     // writers that don't stop when a list says no
 	std::vector<std::string> wrongWayOut;            // those that stop the wrong way
 	std::vector<std::string> mainWithoutRoom;        // main list writers that don't make room first
+	std::vector<std::string> avpxFlushing;           // AvPx's own main list writers that flush the lists, which they never may
+	int avpxWritersRead = 0;                         // AvPx's own main list writers read (their names start "AvPx")
 	std::vector<std::string> writesBeforeAsking;     // corners written ahead of asking for room
 	std::vector<std::string> wrongCornerCount;       // a different number of corners from what was asked for
 	std::vector<std::string> flushOutsideTheHelper;  // places that flush the lists by hand, with no check that the frame is open
@@ -1649,16 +1651,39 @@ static SourceFindings ReadTheWriters(std::string const &source)
 
 		found.writersRead += (adds > 0) ? 1 : 0;
 
-		// Anything adding to the main list has to make room first, the way the level's shapes do
+		// Anything adding to the main list has to make room first. TWO RULES, and each writer follows one (Bishop's ruling, 2026-11-29):
+		// - the game's own writers, the way the level's shapes do: ask (mainList->Check), and with no room draw what's waiting (FlushLists);
+		// - AvPx's own writers (avpx_data.h: the water, the waterfalls, the rain; their names start "AvPx"): ask, and with no room LEAVE THE
+		//   SHAPE OUT for the frame, counted in their log line. They never flush the lists mid-frame. 2026-11-29: the water's mid-frame flush drew the level's walls before the shadow and lamp pass (Derelict: 300 early flushes per
+		//   300 frames, then 0; the owner: "We seem to have broken all lights and shadows")
 		if (firstMainAdd != std::string::npos)
 		{
 			found.mainWritersRead++;
 			size_t const check = body.find("mainList->Check(");
-			size_t const flush = (check == std::string::npos) ? std::string::npos : body.find("FlushLists()", check);
+			bool const avpx = function.name.compare(0, 4, "AvPx") == 0;
 
-			if (check == std::string::npos || check > firstMainAdd || flush == std::string::npos || flush > firstMainAdd)
+			if (avpx)
 			{
-				found.mainWithoutRoom.push_back(function.name);
+				found.avpxWritersRead++;
+
+				if (check == std::string::npos || check > firstMainAdd)
+				{
+					found.mainWithoutRoom.push_back(function.name);
+				}
+
+				if (body.find("FlushLists()") != std::string::npos)
+				{
+					found.avpxFlushing.push_back(function.name);
+				}
+			}
+			else
+			{
+				size_t const flush = (check == std::string::npos) ? std::string::npos : body.find("FlushLists()", check);
+
+				if (check == std::string::npos || check > firstMainAdd || flush == std::string::npos || flush > firstMainAdd)
+				{
+					found.mainWithoutRoom.push_back(function.name);
+				}
 			}
 		}
 
@@ -1800,6 +1825,8 @@ static void CheckTheRealWriters()
 	Check(found.addItemNotFollowed.empty(), "every AddItem is asked as a question, and a no leaves at once: " + Names(found.addItemNotFollowed));
 	Check(found.wrongWayOut.empty(), "a corona skips to the next one, and every other writer returns: " + Names(found.wrongWayOut));
 	Check(found.mainWithoutRoom.empty(), "every main list writer makes room first, rain included: " + Names(found.mainWithoutRoom));
+	Check(found.avpxWritersRead >= 1, "of those, " + std::to_string(found.avpxWritersRead) + " are AvPx's own (the waterfall's sheet), read by AvPx's rule");
+	Check(found.avpxFlushing.empty(), "and AvPx's own never flush the lists mid-frame: they ask, and leave a shape out (2026-11-29): " + Names(found.avpxFlushing));
 	Check(found.writesBeforeAsking.empty(), "no corner is written before a list has said yes: " + Names(found.writesBeforeAsking));
 	Check(found.wrongCornerCount.empty(), "each screen writer writes the 4 corners it asked for: " + Names(found.wrongCornerCount));
 	Check(found.twoPartsUnchecked.empty(), "an overlay in two parts asks for room for both first: " + Names(found.twoPartsUnchecked));
@@ -1831,6 +1858,8 @@ static void CheckTheRealWriters()
 		{ "a writer whose loop of four writes each corner twice", "orthoVertex[orthoVBOffset].v = vs[corner];\n\t\torthoVBOffset++;", "orthoVertex[orthoVBOffset].v = vs[corner];\n\t\torthoVBOffset++;\n\t\torthoVBOffset++;", &SourceFindings::wrongCornerCount, "DrawQuadSharp" },
 		{ "a writer that writes before it asks", "\tif (!particleList->AddItem(4,", "\tparticleVertex[pVb].x = 0.0f;\n\tif (!particleList->AddItem(4,", &SourceFindings::writesBeforeAsking, "D3D_Particle_Output" },
 		{ "a corona that returns", "continue; // no room for this one", "return; // no room for this one", &SourceFindings::wrongWayOut, "DrawCoronas" },
+		{ "an AvPx writer that flushes the lists when they're full", "\tif (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))\n\t{\n\t\treturn;\n\t}", "\tif (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))\n\t{\n\t\tFlushLists();\n\t}", &SourceFindings::avpxFlushing, "AvPxFall_DrawSheet" },
+		{ "an AvPx writer that doesn't ask first", "\tif (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))\n\t{\n\t\treturn;\n\t}", "", &SourceFindings::mainWithoutRoom, "AvPxFall_DrawSheet" },
 		{ "rain that doesn't make room", "if (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "", &SourceFindings::mainWithoutRoom, "D3D_DrawParticle_Rain" },
 		{ "a flush by hand", "\t\tif (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "\t\tif (!mainList->Check(3)) {\n\t\t\tUnlockExecuteBufferAndPrepareForUse();\n\t\t\tExecuteBuffer();\n\t\t\tLockExecuteBuffer();\n\t\t}", &SourceFindings::flushOutsideTheHelper, "D3D_DrawParticle_Rain" },
 		{ "an overlay that doesn't check for both parts", "// alien overlay\n\tint theta[2];\n\tint colour = 0xffffffff;\n\n\t// It's two rectangles that only look right together, so if both won't fit, neither is drawn\n\tif (!orthoList->Check(8, 12))", "// alien overlay\n\tint theta[2];\n\tint colour = 0xffffffff;\n\n\tif (false)", &SourceFindings::twoPartsUnchecked, "D3D_ScreenInversionOverlay" },
