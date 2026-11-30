@@ -546,6 +546,19 @@ bool Save_LiftStepIsOnItsTrack(const VECTORCH *step, bool moving)
 	return step->vx == 0 && step->vz == 0 && (moving || step->vy == 0);
 }
 
+bool Save_LiftStepEndsOnItsTrack(const VECTORCH *car, const VECTORCH *step, const VECTORCH *home, int top, int bottom)
+{
+	// Each part is held before it is added, so the sum can't go past what a number holds, whatever the caller gives
+	if (!Save_PlaceIsInTheLevel(car) || !Save_DistanceIsInTheLevel(step))
+	{
+		return false;
+	}
+
+	VECTORCH const after = { car->vx + step->vx, car->vy + step->vy, car->vz + step->vz };
+
+	return Save_LiftCarIsOnItsTrack(&after, home, top, bottom);
+}
+
 struct strategyblock *Save_TargetWithAPlace(struct strategyblock *found)
 {
 	if (found && !found->DynPtr)

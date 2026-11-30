@@ -771,6 +771,16 @@ static void TestTheHolds()
 	step.vx = 0;
 	step.vz = INT_MIN;
 	Check(!Save_LiftStepIsOnItsTrack(&step, true), "nor one as far as a number goes");
+
+	// Where a moving car's step takes it: on its track, as the car's own code holds it to its end
+	VECTORCH const atHome = home;
+	VECTORCH down = { 0, 83, 0 }, pastTheEnd = { 0, 19503, 0 }, toTheEnd = { 0, 19502, 0 }, upPast = { 0, -1, 0 }, huge = { 0, INT_MAX, 0 };
+
+	Check(Save_LiftStepEndsOnItsTrack(&atHome, &down, &home, -5000, 14502), "a step down from its top end stays on its track");
+	Check(Save_LiftStepEndsOnItsTrack(&atHome, &toTheEnd, &home, -5000, 14502), "and one that ends exactly at its bottom end");
+	Check(!Save_LiftStepEndsOnItsTrack(&atHome, &pastTheEnd, &home, -5000, 14502), "but not one a millimetre past it");
+	Check(!Save_LiftStepEndsOnItsTrack(&atHome, &upPast, &home, -5000, 14502), "nor a millimetre up past its top end");
+	Check(!Save_LiftStepEndsOnItsTrack(&atHome, &huge, &home, -5000, 14502), "nor a step as far as a number goes, with no sum past what a number holds");
 	CheckNothingRefused("the lift's check alone counts nothing: its loader counts");
 }
 

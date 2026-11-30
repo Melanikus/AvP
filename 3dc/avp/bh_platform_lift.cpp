@@ -877,7 +877,11 @@ void LoadStrategy_PlatformLift(SAVE_BLOCK_STRATEGY_HEADER* header)
 	// dynblock.cpp), so a saved step is up or down only, and none unless the car is moving. Otherwise it keeps its own, counted
 	bool const moving = platformliftdata->state == PLBS_GoingUp || platformliftdata->state == PLBS_GoingDown;
 
-	if (!Save_LiftStepIsOnItsTrack(&sbPtr->DynPtr->Displacement, moving))
+	// The save is loaded between the frame's behaviours and its dynamics (game.cpp), so the dynamics take this step once before the car's
+	// own code makes the next: where it leads has to be on the track as well
+	if (!Save_LiftStepIsOnItsTrack(&sbPtr->DynPtr->Displacement, moving)
+	    || !Save_LiftStepEndsOnItsTrack(&sbPtr->DynPtr->Position, &sbPtr->DynPtr->Displacement, &platformliftdata->homePosition, platformliftdata->upHeight,
+	                                    platformliftdata->downHeight))
 	{
 		Save_NoteRefused("a lift's car off its track");
 		sbPtr->DynPtr->Displacement = own.Displacement;

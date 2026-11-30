@@ -110,6 +110,12 @@ bool Save_LiftCarIsOnItsTrack(const struct vectorch *car, const struct vectorch 
 // and no z, and no y either unless the car is moving. Whether this step is one of those.
 bool Save_LiftStepIsOnItsTrack(const struct vectorch *step, bool moving);
 
+// A save is loaded between a frame's behaviours and its dynamics (game.cpp, LoadSavedGame), so the dynamics take a moving car's saved step
+// once before its own code makes the next. So the place that step takes it to has to be on its track too (Save_LiftCarIsOnItsTrack). A save is
+// made at the same point (SaveGame), after the car's own code held its step to its end, so a real save's always is. The car is on its track
+// and the step at most kSaveFarthestDistance, so their sum is a number the game can hold.
+bool Save_LiftStepEndsOnItsTrack(const struct vectorch *car, const struct vectorch *step, const struct vectorch *home, int top, int bottom);
+
 // A target a loader found by a name from the save: kept only if it has a place in the world (its dynamics), which the NPC or the disc
 // reads every frame it has a target. The name can be anything in the level's, such as a placed sound's, which has none. Nothing goes in,
 // nothing comes out; a target with no place is counted as refused.
