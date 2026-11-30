@@ -3873,10 +3873,17 @@ namespace
 		kept.yMax = (int)box.high[1];
 		kept.zMax = (int)box.high[2];
 		kept.intensity = rain.intensity;   // 0 (version 1: Colony's density) or 1 to 100000: RainRecordWhy
+		kept.windDirection = rain.windDirection;   // version 3's wind, held real by RainRecordWhy; windLean -1 for versions 1 and 2
+		kept.windLean = rain.windLean;
 		kept.firstDrop = kept.drops = 0;   // shared out once every record is read
 		AvPxRainModuleCount++;
 
 		// a version 2 intensity past the most, held at it: the record is kept, and the log says so
+		if (!rain.windHeld.empty())
+		{
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + rain.windHeld + "; kept");
+		}
+
 		if (!rain.held.empty())
 		{
 			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + rain.held + "; kept");
@@ -4137,6 +4144,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		LogString("AvPx data, " + std::string(file) + ": rain in module #" + std::to_string(rain.index) + " \"" + AvPxRules::Plain(rain.module->name ? rain.module->name : "", 64)
 		          + "\": x " + std::to_string(rain.xMin) + ".." + std::to_string(rain.xMax) + ", y " + std::to_string(rain.yMin) + ".." + std::to_string(rain.yMax)
 		          + ", z " + std::to_string(rain.zMin) + ".." + std::to_string(rain.zMax) + ", " + std::to_string(rain.drops) + " drops" + intensity
+		          + (rain.windLean >= 0 ? ", wind toward " + std::to_string(rain.windDirection) + " degrees leaning " + std::to_string(rain.windLean) : std::string())
 		          + (rain.drops == 0 ? " (AvPx's " + std::to_string(kAvPxRainMostDrops) + " are all taken: it stays dry)" : ""));
 	}
 

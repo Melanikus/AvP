@@ -3532,7 +3532,7 @@ void AvPxWater_DrawOnCard()
 	}
 }
 
-// AvPx's RAIN IN THE WORLD, ON THE CARD (the owner, 2026-11-30: "I want it absolute-space", up to 1000 drops per 100 m2). Frost, 2026-11-30, a PROOF.
+// AvPx's RAIN IN THE WORLD, ON THE CARD (the owner, 2026-11-30: "I want it absolute-space", up to 1000 drops per 100 m2). Frost, 2026-11-30.
 //
 // Every raining module keeps its drops over its OPEN SKY (its roof map's cells open to the rain; with none, its whole box), at its own intensity: its
 // stretch of the pool is shared out per open sky when the drops are made (RainWorld_Make, AvPxRainWorld::SharesPerOpenSky). The drops live in one buffer
@@ -3558,9 +3558,10 @@ struct RainWorldCorner
 	float x, z, top, stop;
 	float speed, phase, rankAndCorner, slant;
 	float doorStop, doorSlot;   // the shut door the drop passes, the y it stops at on it and its slot (1 to 32; 0: none)
+	float driftZ;               // its drift in z for each unit it falls (wind per room; slant is its drift in x)
 };
 
-static_assert(sizeof(RainWorldCorner) == 40, "rain.vsh's two float4s and its door's float2");
+static_assert(sizeof(RainWorldCorner) == 44, "rain.vsh's two float4s and its float3 (the door, the drift in z)");
 
 static void RainWorld_Release()
 {
@@ -3836,7 +3837,14 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 		AvPxRainWorld::Box const &box = boxes[(size_t)r];
 		long long const sky = AvPxRainWorld::SkyStart(levelSky, box.yMin);
-		rainReach[(size_t)r] = AvPxRainWorld::RainReach(box, sky, 0.3504, 1.0, 0.0);   // stock's most drift: (255 + 5000) / 15000, toward +x
+		// the most drift a drop of this module can have (stock's steepest slant, (255 + 5000) / 15000, through its wind), and toward where
+		double mostX = 0.0, mostZ = 0.0;
+
+		AvPxRainWorld::Drift(rain.windDirection, rain.windLean, 5255.0 / 15000.0, &mostX, &mostZ);
+
+		double const mostDrift = sqrt(mostX * mostX + mostZ * mostZ);
+
+		rainReach[(size_t)r] = AvPxRainWorld::RainReach(box, sky, mostDrift, mostDrift > 0.0 ? mostX / mostDrift : 0.0, mostDrift > 0.0 ? mostZ / mostDrift : 0.0);
 
 		AvPxRainWorld::SeedStream drops;   // this module's own stream: the same on every run and machine for the same level
 
@@ -3849,9 +3857,9 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		for (int d = rain.firstDrop; d < rain.firstDrop + rain.drops; d++)
 		{
 			bool found = false;
-			int x0 = 0, z0 = 0, stopY = 0, speed = 0, landX = 0, doorStopY = 0, doorSlot = 0;
+			int x0 = 0, z0 = 0, stopY = 0, speed = 0, landX = 0, doorStopY = 0, doorSlot = 0, startZ = 0;
 			bool unread = false;
-			float slant = 0.0f;
+			double driftX = 0.0, driftZ = 0.0;   // for each unit it falls (AvPxRainWorld::Drift)
 
 			for (int attempt = 0; attempt < 8 && !found; attempt++)
 			{
@@ -3879,17 +3887,20 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				}
 
 				speed = (drops.Int() & 8191) + 15000;                     // stock's: 15 to 23 metres a second down
-				slant = (float)((drops.Int() & 255) + 5000) / (float)speed;   // and 5 a second in x
+				double const stockSlant = (double)((drops.Int() & 255) + 5000) / (double)speed;   // and stock's drift: 5 a second
+
+				AvPxRainWorld::Drift(rain.windDirection, rain.windLean, stockSlant, &driftX, &driftZ);   // its module's wind (versions 1, 2: stock's)
 
 				// it lands at (landX, stopY, z0) and starts at the sky, upwind by its drift over the fall
 				found = stopY - sky >= kAvPxRoofLeastFall;
-				x0 = (int)AvPxRainWorld::StartUpwind(landX, slant, (long long)stopY - sky);   // within +-2^24 plus the most drift
+				x0 = (int)AvPxRainWorld::StartUpwind(landX, driftX, (long long)stopY - sky);   // within +-2^24 plus the most drift
+				startZ = (int)AvPxRainWorld::StartUpwind(z0, driftZ, (long long)stopY - sky);
 
 				// THE WALK FROM THE SKY (avpx_rain_world.h): along its slanted path, where it really lands (an upwind roof's edge on the way) and the door it
 				// passes, if any (the owner's morph door: the rain ends on it while it is shut)
 				if (found && roofs)
 				{
-					AvPxRainWorld::PathEnd const end = AvPxRainWorld::WalkFromSky(box, *roofs, x0, z0, slant, 0.0, sky, stopY);
+					AvPxRainWorld::PathEnd const end = AvPxRainWorld::WalkFromSky(box, *roofs, x0, startZ, driftX, driftZ, sky, stopY);
 
 					stopY = (int)end.stop;   // between the sky and its chosen landing: within +-2^24
 					doorSlot = AvPxRainDoors::Slot(end.doorSlot);
@@ -3916,13 +3927,14 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				RainWorldCorner &corner = corners[(size_t)d * 3 + (size_t)c];
 
 				corner.x = (float)x0;
-				corner.z = (float)z0;
+				corner.z = (float)startZ;
 				corner.top = (float)sky;
 				corner.stop = (float)stopY;
 				corner.speed = (float)speed;
 				corner.phase = phase;
 				corner.rankAndCorner = rank + (float)c;
-				corner.slant = slant;
+				corner.slant = (float)driftX;
+				corner.driftZ = (float)driftZ;
 				corner.doorStop = (float)doorStopY;
 				corner.doorSlot = (float)doorSlot;
 			}

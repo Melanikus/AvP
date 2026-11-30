@@ -431,13 +431,13 @@ namespace AvPxRules
 	std::string RainRecordWhy(int version, char const *body, int bytes, int modulesSoFar, int mostModules, int mostIndex, std::vector<int> const &earlier,
 	                          RainRecord *out)
 	{
-		if (version != 1 && version != 2)
+		if (version != 1 && version != 2 && version != 3)
 		{
-			return "version " + std::to_string(version) + " is newer than this AvPx reads (2)";
+			return "version " + std::to_string(version) + " is newer than this AvPx reads (3)";
 		}
 
-		// Version 2 is version 1's 72 bytes and then its intensity
-		int const exact = version == 1 ? kRainBodyBytes : kRainBodyBytesV2;
+		// Version 2 is version 1's 72 bytes and then its intensity; version 3 is version 2's and then its wind (wind per room)
+		int const exact = version == 1 ? kRainBodyBytes : (version == 2 ? kRainBodyBytesV2 : kRainBodyBytesV3);
 
 		if (bytes != exact)
 		{
@@ -489,7 +489,7 @@ namespace AvPxRules
 
 		// Version 2's intensity, in hundredths of a drop per 100 square metres (the editor writes 1 to 10000, 244 by default). Below 1 is no rain at all, so
 		// the record is left out; past 10000 it is held at 10000 and kept, and the log says so. Version 1 keeps 0: Colony's density, exactly as before
-		if (version == 2)
+		if (version >= 2)
 		{
 			int const intensity = IntAt(body, kRainBodyBytes);
 
@@ -505,6 +505,26 @@ namespace AvPxRules
 			{
 				made.held = RainNamed(made) + "'s intensity " + std::to_string(intensity) + " is past " + std::to_string(kRainMostIntensity)
 				            + " (" + std::to_string(kRainMostIntensity / 100) + " drops per 100 square metres): held at " + std::to_string(kRainMostIntensity);
+			}
+		}
+
+		// Version 3's wind: a direction of 0 to 359 degrees and a lean of 0 to kRainMostLean. A number that can't be real (Tao 3) makes the rain fall
+		// straight down: the record is kept, and the log says so
+		if (version == 3)
+		{
+			int const direction = IntAt(body, kRainBodyBytesV2), lean = IntAt(body, kRainBodyBytesV2 + 4);
+
+			if (direction < 0 || direction > 359 || lean < 0 || lean > kRainMostLean)
+			{
+				made.windDirection = 0;
+				made.windLean = 0;
+				made.windHeld = RainNamed(made) + "'s wind (toward " + std::to_string(direction) + " degrees, leaning " + std::to_string(lean)
+				                + ") isn't a direction of 0 to 359 and a lean of 0 to " + std::to_string(kRainMostLean) + ": its rain falls straight down";
+			}
+			else
+			{
+				made.windDirection = direction;
+				made.windLean = lean;
 			}
 		}
 

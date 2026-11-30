@@ -12,6 +12,8 @@
 // no more than any other (Tao 3). Every sum is in 64 bits: a box is within +-2^24 (the reader's bounds).
 #pragma once
 
+#include <cmath>
+
 #include "avpx_data_rules.h"
 #include "avpx_rain_roofs.h"
 
@@ -324,5 +326,29 @@ namespace AvPxRainWorld
 		}
 
 		return h;
+	}
+
+	// WIND PER ROOM (the owner, 2026-11-30: "Wind is same as rain, apply to all option but have a module setup", "30º max"). A drop's drift for each unit
+	// it falls, in x and z. Versions 1 and 2 (windLean -1): stock's, toward +x, its own slant ((5000 + 0..255) / its speed) exactly. Version 3: its
+	// module's lean toward its direction (degrees 0-359 from +z toward +x), stock's spread kept as a factor on the lean (its slant over the mean slant,
+	// kStockMeanSlant: 0.80 to 1.30), held at kRainMostLean
+	double const kStockMeanSlant = 0.2685;
+
+	inline void Drift(int windDirection, int windLean, double stockSlant, double *driftX, double *driftZ)
+	{
+		if (windLean < 0)
+		{
+			*driftX = stockSlant;
+			*driftZ = 0.0;
+			return;
+		}
+
+		double const lean = (double)windLean * stockSlant / kStockMeanSlant;
+		double const held = lean < (double)AvPxRules::kRainMostLean ? lean : (double)AvPxRules::kRainMostLean;
+		double const magnitude = tan(held * 3.14159265358979 / 180.0);
+		double const toward = (double)windDirection * 3.14159265358979 / 180.0;
+
+		*driftX = magnitude * sin(toward);
+		*driftZ = magnitude * cos(toward);
 	}
 }
