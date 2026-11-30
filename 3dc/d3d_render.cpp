@@ -3714,6 +3714,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	memset(corners, 0, bytes);
 
 	long long made = 0, unmade = 0, pastTheBox = 0;
+	std::vector<int> madeIn((size_t)count, 0);   // each module's drops made, for its log line
 
 	for (int r = 0; r < count; r++)
 	{
@@ -3792,6 +3793,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 			}
 
 			made++;
+			madeIn[(size_t)r]++;
 		}
 	}
 
@@ -3800,6 +3802,44 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	QueryPerformanceCounter(&ended);
 	QueryPerformanceFrequency(&perSecond);
+	// THE SHARES, ROOM BY ROOM (Bishop, 2026-11-30: "Log the per-room shares, check they're alike"): each module with drops, by its index (the reader's
+	// own line names it), its area open to the sky, its share and what was made of it, and its share per 100 m2 of that sky. Over the cap every room's is
+	// alike, but for RainDrops cutting each one to a whole drop (a small room's can be a little under). A room with no cell open to the sky has none, as it
+	// should; a room WITH open sky that got none is STARVED (RainDrops ran out of pool before it, its "at least one" having used it up), which must never
+	// be: each starved room gets its own line, and the last line counts both (Vasquez's review of 997a963f)
+	int dryModules = 0, starvedModules = 0;
+
+	for (int r = 0; r < count; r++)
+	{
+		AvPxRainModule const &rain = AvPxRainModules[r];
+		long long const open = AvPxRainWorld::OpenArea(boxes[(size_t)r], roofMaps[(size_t)r]);   // in square units, at most 2^50
+
+		if (open <= 0)
+		{
+			dryModules++;
+			continue;
+		}
+
+		if (rain.drops <= 0)
+		{
+			starvedModules++;
+			LogString("AvPx rain: module #" + std::to_string(rain.index) + ": " + std::to_string(open / 1000000)
+			          + " m2 open to the sky, but STARVED: no drops, the pool was all shared out before it (must never be)");
+			continue;
+		}
+
+		// per 100 m2 (10^8 square units) in hundredths: at most 2^17 drops x 10^10, inside 64 bits
+		long long const hundredths = (long long)rain.drops * 10000000000LL / open;
+		std::string const part = std::to_string(hundredths % 100);
+
+		LogString("AvPx rain: module #" + std::to_string(rain.index) + ": " + std::to_string(open / 1000000) + " m2 open to the sky, " + std::to_string(rain.drops)
+		          + " drops shared to it, " + std::to_string(madeIn[(size_t)r]) + " made; " + std::to_string(hundredths / 100) + "." + (part.size() < 2 ? "0" : "") + part
+		          + " drops per 100 m2 of its sky");
+	}
+
+	LogString("AvPx rain: " + std::to_string(dryModules) + " of the raining modules have no cell open to the sky, so no drops; " + std::to_string(starvedModules)
+	          + " with open sky got none, the pool all shared out (must be 0)");
+
 	LogString("AvPx rain: " + std::to_string(pool) + " drops shared out per open sky over " + std::to_string(count) + " raining modules (at most "
 	          + std::to_string(kAvPxRainMostDrops) + "), " + std::to_string(made) + " made in the world, " + std::to_string(unmade) + " not made for want of a fall of "
 	          + std::to_string(kAvPxRoofLeastFall) + " under the open sky in 8 tries, " + std::to_string(pastTheBox) + " tries past a box's edge tried again, "
