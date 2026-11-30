@@ -1553,6 +1553,8 @@ struct SourceFindings
 	int avpxCallsRead = 0;                           // such hand-overs read
 	std::vector<std::string> avpxLeavesNoRoom;       // AvPx's own main list checks that don't ask for the rest of the frame's room too (keep)
 	int avpxChecksRead = 0;                          // AvPx's own main list checks read
+	std::vector<std::string> avpxRainInMainList;     // AvPx's rain writing to the main list, or handing a drop to the game's rain writer
+	int avpxRainRead = 0;                            // AvPxRain_Draw read
 	std::vector<std::string> writesBeforeAsking;     // corners written ahead of asking for room
 	std::vector<std::string> wrongCornerCount;       // a different number of corners from what was asked for
 	std::vector<std::string> flushOutsideTheHelper;  // places that flush the lists by hand, with no check that the frame is open
@@ -1841,6 +1843,23 @@ static SourceFindings ReadTheWriters(std::string const &source)
 		}
 	}
 
+	// AvPx's RAIN IS ON THE CARD (the owner, 2026-11-30: "I want it absolute-space"): AvPxRain_Draw only marks the raining modules on screen, whose
+	// drops are drawn from the rain's own buffer; it never writes the main list, nor hands a drop to the game's own rain writer, which would
+	for (SourceFunction const &function : functions)
+	{
+		if (function.name != "AvPxRain_Draw")
+		{
+			continue;
+		}
+
+		found.avpxRainRead++;
+
+		if (function.body.find("mainList->") != std::string::npos || function.body.find("D3D_DrawParticle_Rain(") != std::string::npos)
+		{
+			found.avpxRainInMainList.push_back(function.name);
+		}
+	}
+
 	return found;
 }
 
@@ -1898,9 +1917,11 @@ static void CheckTheRealWriters()
 	Check(found.mainWithoutRoom.empty(), "every main list writer makes room first, rain included: " + Names(found.mainWithoutRoom));
 	Check(found.avpxWritersRead >= 1, "of those, " + std::to_string(found.avpxWritersRead) + " are AvPx's own (the waterfall's sheet), read by AvPx's rule");
 	Check(found.avpxFlushing.empty(), "and AvPx's own never flush the lists mid-frame: they ask, and leave a shape out (2026-11-29): " + Names(found.avpxFlushing));
-	Check(found.avpxCallsRead >= 1, "AvPx's own hand " + std::to_string(found.avpxCallsRead) + " shape(s) to the game's main list writers (the rain's drops)");
-	Check(found.avpxCallsUnasked.empty(), "and ask for room before each, so the game's writer never flushes for them: " + Names(found.avpxCallsUnasked));
-	Check(found.avpxChecksRead >= 2, "AvPx's own ask the main list for room " + std::to_string(found.avpxChecksRead) + " time(s) (the rain, the waterfall's sheet)");
+	Check(found.avpxCallsUnasked.empty(), "any shape AvPx's own hand to the game's main list writers (" + std::to_string(found.avpxCallsRead)
+	      + " now) is asked room for first, so the game's writer never flushes for them: " + Names(found.avpxCallsUnasked));
+	Check(found.avpxChecksRead >= 1, "AvPx's own ask the main list for room " + std::to_string(found.avpxChecksRead) + " time(s) (the waterfall's sheet)");
+	Check(found.avpxRainRead == 1 && found.avpxRainInMainList.empty(), "AvPx's rain is on the card (2026-11-30): AvPxRain_Draw never writes the main list nor hands"
+	      " a drop to the game's rain writer: " + Names(found.avpxRainInMainList));
 	Check(found.avpxLeavesNoRoom.empty(), "and each asks for the rest of the frame's room too (keep), so the game's writers after them never find the list full: "
 	      + Names(found.avpxLeavesNoRoom));
 	Check(found.writesBeforeAsking.empty(), "no corner is written before a list has said yes: " + Names(found.writesBeforeAsking));
@@ -1936,8 +1957,8 @@ static void CheckTheRealWriters()
 		{ "a corona that returns", "continue; // no room for this one", "return; // no room for this one", &SourceFindings::wrongWayOut, "DrawCoronas" },
 		{ "an AvPx writer that flushes the lists when they're full", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\tFlushLists();\n\t}", &SourceFindings::avpxFlushing, "AvPxFall_DrawSheet" },
 		{ "an AvPx writer that doesn't ask first", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}", "", &SourceFindings::mainWithoutRoom, "AvPxFall_DrawSheet" },
-		{ "AvPx's rain that doesn't ask before it hands a drop to the game's rain writer", "\t\t\tif (!mainList->Check(3 + keep))\n\t\t\t{\n\t\t\t\tmeasuredLeftOut++;\n\t\t\t\tcontinue;\n\t\t\t}\n", "", &SourceFindings::avpxCallsUnasked, "AvPxRain_Draw" },
-		{ "AvPx's rain that leaves the rest of the frame no room", "if (!mainList->Check(3 + keep))", "if (!mainList->Check(3))", &SourceFindings::avpxLeavesNoRoom, "AvPxRain_Draw" },
+		{ "AvPx's rain handing its drops to the game's rain writer again", "\t\t\tm.drawn += rain.drops;", "\t\t\tm.drawn += rain.drops;\n\t\t\tD3D_DrawParticle_Rain(0, 0);",
+		  &SourceFindings::avpxRainInMainList, "AvPxRain_Draw" },
 		{ "an AvPx waterfall sheet that leaves the rest of the frame no room", "if (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))",
 		  "if (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))", &SourceFindings::avpxLeavesNoRoom, "AvPxFall_DrawSheet" },
 		{ "rain that doesn't make room", "if (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "", &SourceFindings::mainWithoutRoom, "D3D_DrawParticle_Rain" },

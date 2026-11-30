@@ -25,7 +25,9 @@ namespace AvPxRules
 	int const kRainBodyBytes = 4 + 4 + kRainNameBytes;      // version 1: 72 (84)
 	int const kRainBodyBytesV2 = kRainBodyBytes + 4;        // version 2: 76 (88), version 1's and then its intensity
 	int const kRainLeastIntensity = 1;                      // version 2's intensity, drops per 100 square metres in hundredths: 0.01 at least
-	int const kRainMostIntensity = 10000;                   // and 100 at most (one a square metre); more is held at this, with its log line
+	int const kRainMostIntensity = 100000;                  // and 1000 at most (ten a square metre; the owner, 2026-11-30: "I meant 1000"); more is
+	                                                        // held at this, with its log line
+	int const kRainMostPool = 1 << 20;                      // RainDrops' pool held at this (the game's is 40,000), so its share sums stay inside 64 bits
 	long long const kRainAreaPerDrop = 41000000;            // Colony's density: 999 drops over its 40,872 square metres (Drake's s1), square units
 
 	// A 4-byte number at a byte offset, copied out, so a record that starts at any byte is read safely
@@ -128,7 +130,8 @@ namespace AvPxRules
 
 	// THE SHARES, once every record is read (AvPxData_ReadLevel). Rain: each raining module's drops for its x, z area at its own intensity (0: version 1,
 	// Colony's density exactly), at least one; every share shrunk alike when the level would need more than mostDrops, a module past the pool's end getting none.
-	// An area is at most 2^50 square units and an intensity 0 to 10000; intensities has one for each area (a missing one counts as 0)
+	// An area is at most 2^50 square units and an intensity 0 to 100000 (one past it counts as 100000); intensities has one for each area (a missing one counts
+	// as 0); mostDrops is held from 0 to kRainMostPool
 	std::vector<int> RainDrops(std::vector<long long> const &areas, std::vector<int> const &intensities, int mostDrops);
 
 	// A waterfall's foot: the first water surface (its rectangle and y) whose height lies between the lip (below it) and the foot (at it or above), under the
