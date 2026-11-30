@@ -956,6 +956,12 @@ static bool ExecuteBuffer()
 		mainList->Draw(RenderList::kSeeThrough);
 	}
 
+	// AvPx's water on the card (avpx_data.h), once a frame, in its last drawing: after the solids, the shadows and the see-through polygons
+	if (toyFinalFlush)
+	{
+		AvPxWater_DrawOnCard();
+	}
+
 	// The world is drawn: what follows (particles, coronas, the weapon, the HUD, the editor's panels) is drawn solid, as the game draws it
 	EditorFillForTheWorld(false);
 
@@ -3135,45 +3141,49 @@ void D3D_DrawWaterPatch(int xOrigin, int yOrigin, int zOrigin)
 	D3D_DrawMoltenMetalMesh_Unclipped();
 }
 
-// AvPx's water surfaces, from the level's own AVPXDATA (avpx_data.h; Frost, 2026-11-29, a PROOF build). Each surface one of whose modules
-// is on screen does what stock water does, through the stock code: CheckForObjectsInWater for its rectangle (ripples, fire put out, flares
-// float, splash sounds, the cloak), then its patches, each one D3D_DrawWaterPatch of 16 x 16 corners, as the stock bodies are drawn by hand
-// THE PROOF'S MEASURE (11-29 17:1x): the whole-map flood ran at 12 fps. Every 300 frames: the time spent here, the patches drawn, and the
-// ripples active (each corner of each patch looks at every active one, EffectOfRipples)
+// AvPx's water surfaces, from the level's own AVPXDATA (avpx_data.h; Frost, 2026-11-29, a PROOF build), ON THE CARD (the owner, 2026-11-29:
+// "Same look, modern engine"; before it, "our water was optimized, but it's still the same algorithm from 1997").
+//
+// Stock water is worked out by the processor: every corner of every 16 x 16 patch, every frame (D3D_DrawWaterPatch), into the main list,
+// which holds 20,480 corners, so a big pool filled it and drew the lists out early (the 56caffd0 lesson). AvPx's water goes to the card:
+// - one small grid of 128 x 128 corners, made once, is the only shape. A surface is drawn as many tiles of it as it needs, each put in
+//   its place by the card, so a pool of any size, and any number of them, costs no memory and never touches the main list;
+// - water.vsh moves every corner as stock's EffectOfRipples does (its two waves, and the ripples that can reach the tile) and gives it
+//   stock's see-through and stock's picture, nudged by the waves as D3D_DrawWaterPatch nudges it, at stock's 500-unit squares everywhere;
+// - a tile out of view isn't drawn; it is drawn once a frame, in the frame's last drawing, after the see-through polygons (ExecuteBuffer).
+// What stock water does to play stays on the processor, once a frame: CheckForObjectsInWater (ripples, fire put out, flares float, splash
+// sounds, the cloak).
 extern RIPPLE RippleStorage[];
-extern int const *RippleShortList;
-extern int RippleShortListCount;
+extern int const RippleStorageSize;   // particle.cpp's MAX_NO_OF_RIPPLES
 extern void TranslatePointIntoViewspace2(VECTORCH *pointPtr);
+
+// ONLY WHAT IS IN VIEW (the flood's 12 fps, 11-29): a flat rectangle's four corners into view space; when all four are behind the eye, or
+// all past the same side of a view wider than any the game draws, none of it can be seen. The waves move a corner up or down by at most
+// 256, so each test keeps a margin of 1000
+static bool AvPxWater_PatchInView(int x0, int z0, int x1, int z1, int y)
+{
+	VECTORCH corner[4] = { { x0, y, z0 }, { x1, y, z0 }, { x0, y, z1 }, { x1, y, z1 } };
+	int behind = 0, left = 0, right = 0, above = 0, below = 0;
+
+	for (int c = 0; c < 4; c++)
+	{
+		TranslatePointIntoViewspace2(&corner[c]);
+		long long const depth = corner[c].vz, wide = 3 * depth + 1000;   // a half-angle of about 72 degrees, past any field of view
+		behind += depth < -1000;
+		left += corner[c].vx < -wide;
+		right += corner[c].vx > wide;
+		above += corner[c].vy < -wide;
+		below += corner[c].vy > wide;
+	}
+
+	return !(behind == 4 || left == 4 || right == 4 || above == 4 || below == 4);
+}
+
+static bool waterOnScreen[kAvPxWaterMostSurfaces];   // this frame's: the surfaces one of whose modules is on screen (AvPxWater_Draw)
 
 void AvPxWater_Draw()
 {
-	static int measuredFrames = 0;   // real frames (GlobalFrameCounter), not calls: Drake, 11-29, found this called once per drawn module
-	static int measuredCalls = 0;
-	static int lastFrame = -1;
-	extern int GlobalFrameCounter;
-
-	measuredCalls++;
-
-	if (GlobalFrameCounter != lastFrame)
-	{
-		lastFrame = GlobalFrameCounter;
-		measuredFrames++;
-	}
-	static double measuredMs = 0.0;
-	static long long measuredPatches = 0;
-	static int mostRipples = 0;
-	LARGE_INTEGER started, ended, perSecond;
-	QueryPerformanceCounter(&started);
-	int ripples = 0;
-
-	for (int r = 0; r < 100; r++)
-	{
-		ripples += RippleStorage[r].Active ? 1 : 0;
-	}
-
-	mostRipples = ripples > mostRipples ? ripples : mostRipples;
-
-	for (int s = 0; s < AvPxWaterSurfaceCount; s++)
+	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
 	{
 		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
 		bool onScreen = false;
@@ -3185,109 +3195,308 @@ void AvPxWater_Draw()
 			onScreen = module && std::find(surface.modules.begin(), surface.modules.end(), module) != surface.modules.end();
 		}
 
-		if (!onScreen)
+		waterOnScreen[s] = onScreen;
+
+		if (onScreen)
+		{
+			CheckForObjectsInWater(surface.xMin, surface.xMax, surface.zMin, surface.zMax, surface.y);
+		}
+	}
+}
+
+// THE CARD'S GRID: 128 x 128 corners, each its place in the tile (0 to 127 across, 0 to 127 deep), and the 127 x 127 squares' triangles.
+// Made once on the card the game draws with, in the card's managed memory (kept through a lost card), and made again on a new card
+int const kWaterTileCorners = kAvPxWaterTileSquares + 1;
+static IDirect3DVertexBuffer9 *waterGridCorners = 0;
+static IDirect3DIndexBuffer9 *waterGridIndices = 0;
+static LPDIRECT3DDEVICE9 waterGridDevice = 0;
+
+static bool WaterGrid_Ready(LPDIRECT3DDEVICE9 device)
+{
+	if (device == waterGridDevice && waterGridCorners && waterGridIndices)
+	{
+		return true;
+	}
+
+	if (waterGridCorners)
+	{
+		waterGridCorners->Release();
+		waterGridCorners = 0;
+	}
+
+	if (waterGridIndices)
+	{
+		waterGridIndices->Release();
+		waterGridIndices = 0;
+	}
+
+	waterGridDevice = 0;
+	UINT const cornerBytes = kWaterTileCorners * kWaterTileCorners * 2 * sizeof(float);
+	UINT const indexCount = kAvPxWaterTileSquares * kAvPxWaterTileSquares * 6;   // 96,774: 16-bit numbers reach every corner (16,384)
+
+	if (FAILED(device->CreateVertexBuffer(cornerBytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &waterGridCorners, NULL))
+	    || FAILED(device->CreateIndexBuffer(indexCount * sizeof(uint16_t), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &waterGridIndices, NULL)))
+	{
+		return false;   // the next frame tries again: the buffers made so far are let go of first
+	}
+
+	float *corners = 0;
+	uint16_t *indices = 0;
+
+	if (FAILED(waterGridCorners->Lock(0, 0, (void **)&corners, 0)))
+	{
+		return false;
+	}
+
+	for (int z = 0; z < kWaterTileCorners; z++)
+	{
+		for (int x = 0; x < kWaterTileCorners; x++)
+		{
+			*corners++ = (float)x;
+			*corners++ = (float)z;
+		}
+	}
+
+	waterGridCorners->Unlock();
+
+	if (FAILED(waterGridIndices->Lock(0, 0, (void **)&indices, 0)))
+	{
+		return false;
+	}
+
+	for (int z = 0; z < kAvPxWaterTileSquares; z++)
+	{
+		for (int x = 0; x < kAvPxWaterTileSquares; x++)
+		{
+			uint16_t const i = (uint16_t)(z * kWaterTileCorners + x), next = (uint16_t)(i + kWaterTileCorners);
+			*indices++ = i;
+			*indices++ = (uint16_t)(i + 1);
+			*indices++ = next;
+			*indices++ = (uint16_t)(i + 1);
+			*indices++ = (uint16_t)(next + 1);
+			*indices++ = next;
+		}
+	}
+
+	waterGridIndices->Unlock();
+	waterGridDevice = device;
+	return true;
+}
+
+// A number inside one of the game's turns (0 to 4095), whatever its sign
+static float WaterTurn(long long value)
+{
+	return (float)(((value % 4096) + 4096) % 4096);
+}
+
+int const kWaterMostRipplesATile = 200;   // water.vsh's Ripples[200], registers c12 to c211
+
+// THE MEASURE (a proof's): every 300 frames, the surfaces and tiles drawn a frame, the ripples handed to the card, and the time spent here
+void AvPxWater_DrawOnCard()
+{
+	static int measuredFrames = 0;
+	static long long measuredSurfaces = 0, measuredTiles = 0, measuredRipples = 0, measuredRipplesPast = 0;
+	static int mostRipples = 0;
+	static double measuredMs = 0.0;
+	static bool toldNoEffect = false, toldNoGrid = false;
+	extern int CloakingPhase;
+
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	bool any = false;
+
+	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
+	{
+		any = any || waterOnScreen[s];
+	}
+
+	if (!any || !device)
+	{
+		return;
+	}
+
+	if (d3d.waterEffect == kNullEffectID)
+	{
+		if (!toldNoEffect)
+		{
+			LogString("AvPx water: shaders/water.vsh didn't load, so AvPx's water isn't drawn");
+			toldNoEffect = true;
+		}
+
+		return;
+	}
+
+	if (!WaterGrid_Ready(device))
+	{
+		if (!toldNoGrid)
+		{
+			LogString("AvPx water: the card wouldn't make the water's grid, so AvPx's water isn't drawn (tried again every frame)");
+			toldNoGrid = true;
+		}
+
+		return;
+	}
+
+	LARGE_INTEGER started, ended, perSecond;
+	QueryPerformanceCounter(&started);
+	measuredFrames++;
+
+	d3d.effectSystem->SetActive(d3d.waterEffect);
+
+	// The game's view and projection, as the level's fixed walls get them (SurfaceStatic_SetShaderNumbers), but this frame's own ViewMatrix
+	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+	D3DXMATRIX down;
+	D3DXMatrixTranspose(&down, &d3d.matProjection);
+	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+
+	bool worked = d3d.waterDecl->Set();
+	worked = SUCCEEDED(device->SetStreamSource(0, waterGridCorners, 0, 2 * sizeof(float))) && worked;
+	worked = SUCCEEDED(device->SetIndices(waterGridIndices)) && worked;
+
+	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+	ChangeFilteringMode(0, FILTERING_BILINEAR_ON);
+	ChangeTextureAddressMode(0, TEXTURE_WRAP);
+	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+
+	// Stock's colours for the vision modes (D3D_DrawWaterPatch)
+	float red = 1.0f, green = 1.0f, blue = 1.0f;
+
+	switch (CurrentVisionMode)
+	{
+		case VISION_MODE_IMAGEINTENSIFIER:
+			red = 0.0f; green = 51.0f / 255.0f; blue = 0.0f;
+			break;
+		case VISION_MODE_PRED_THERMAL:
+		case VISION_MODE_PRED_SEEALIENS:
+		case VISION_MODE_PRED_SEEPREDTECH:
+			red = 0.0f; green = 0.0f; blue = 28.0f / 255.0f;
+			break;
+		default:
+			break;
+	}
+
+	static float ripples[kWaterMostRipplesATile * 4];
+	int const phase = CloakingPhase;
+
+	for (int s = 0; worked && s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
+	{
+		if (!waterOnScreen[s])
 		{
 			continue;
 		}
 
-		CheckForObjectsInWater(surface.xMin, surface.xMax, surface.zMin, surface.zMax, surface.y);
-		currentWaterTexture = surface.texture;
+		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+		R_SetTexture(0, (texID_t)surface.texture);
+		measuredSurfaces++;
 
-		for (int i = 0; i < surface.patchesX; i++)
+		long long const span = (long long)kAvPxWaterTileSquares * surface.square;   // the reader keeps every number here small (tiles at most 4096)
+
+		for (int tx = 0; worked && tx < surface.tilesX; tx++)
 		{
-			for (int j = 0; j < surface.patchesZ; j++)
+			for (int tz = 0; worked && tz < surface.tilesZ; tz++)
 			{
-				// i * patch is below the width plus one patch, both bounded by the reader, so no sum here can overflow
-				int const x0 = surface.xMin + i * surface.patch;
-				int const z0 = surface.zMin + j * surface.patch;
+				long long const x0 = surface.xMin + tx * span, z0 = surface.zMin + tz * span;
+				long long const reachX = surface.xMax - x0 < span ? surface.xMax - x0 : span;
+				long long const reachZ = surface.zMax - z0 < span ? surface.zMax - z0 : span;
 
-				MeshXScale = (surface.xMax - x0 < surface.patch) ? surface.xMax - x0 : surface.patch;
-				MeshZScale = (surface.zMax - z0 < surface.patch) ? surface.zMax - z0 : surface.patch;
-
-				// The texture: stretched once over the whole surface, as stock water is, or repeating every textureRepeat units. A repeating
-				// one is measured from the repeat this patch starts in, not from the surface's corner, so it stays sharp on a big surface.
-				// Both are laid over the record's own rectangle (texture*), not the one cut to the level's box (Drake, 2026-11-29), so a cut
-				// surface looks as it would whole. A patch starts inside the record's rectangle, so x0 - textureXMin is never below 0
-				if (surface.textureRepeat)
-				{
-					WaterXOrigin = x0 - (x0 - surface.textureXMin) % surface.textureRepeat;
-					WaterZOrigin = z0 - (z0 - surface.textureZMin) % surface.textureRepeat;
-					WaterUScale = 4.0f / (float)surface.textureRepeat;
-					WaterVScale = 4.0f / (float)surface.textureRepeat;
-				}
-				else
-				{
-					WaterXOrigin = surface.textureXMin;
-					WaterZOrigin = surface.textureZMin;
-					WaterUScale = 4.0f / (float)(surface.textureXMax - surface.textureXMin);
-					WaterVScale = 4.0f / (float)(surface.textureZMax - surface.textureZMin);
-				}
-
-				// ONLY A PATCH IN VIEW (the flood's 12 fps, 11-29): its four corners into view space; when all four are behind the eye, or all
-				// past the same side of a view wider than any the game draws, none of the flat patch can be seen. The waves move a corner up or
-				// down by at most 256 + 128, so each test keeps a margin of 1000
-				int const x1 = x0 + MeshXScale, z1 = z0 + MeshZScale;
-				VECTORCH corner[4] = { { x0, surface.y, z0 }, { x1, surface.y, z0 }, { x0, surface.y, z1 }, { x1, surface.y, z1 } };
-				int behind = 0, left = 0, right = 0, above = 0, below = 0;
-
-				for (int c = 0; c < 4; c++)
-				{
-					TranslatePointIntoViewspace2(&corner[c]);
-					long long const depth = corner[c].vz, wide = 3 * depth + 1000;   // a half-angle of about 72 degrees, past any field of view
-					behind += depth < -1000;
-					left += corner[c].vx < -wide;
-					right += corner[c].vx > wide;
-					above += corner[c].vy < -wide;
-					below += corner[c].vy > wide;
-				}
-
-				if (behind == 4 || left == 4 || right == 4 || above == 4 || below == 4)
+				if (!AvPxWater_PatchInView((int)x0, (int)z0, (int)(x0 + reachX), (int)(z0 + reachZ), surface.y))
 				{
 					continue;
 				}
 
-				// The ripples that can reach this patch (particle.cpp, RippleShortList): only those further than their radius from the patch
-				// in x or z are left out, and they would add nothing
-				int nearRipples[100];   // MAX_NO_OF_RIPPLES, particle.cpp:3284
-				int nearCount = 0;
+				// The ripples that can reach the tile: only those further than their radius from it in x or z are left out, and they add nothing
+				int count = 0;
 
-				for (int r = 0; r < 100; r++)
+				for (int r = 0; r < RippleStorageSize; r++)
 				{
 					RIPPLE const &ripple = RippleStorage[r];
-					long long const reach = ripple.Radius;
+					long long const radius = ripple.Radius;
 
-					if (ripple.Active && ripple.X > x0 - reach && ripple.X < x1 + reach && ripple.Z > z0 - reach && ripple.Z < z1 + reach)
+					if (!ripple.Active || radius <= 0 || ripple.X <= x0 - radius || ripple.X >= x0 + reachX + radius
+					    || ripple.Z <= z0 - radius || ripple.Z >= z0 + reachZ + radius)
 					{
-						nearRipples[nearCount++] = r;
+						continue;
 					}
+
+					if (count == kWaterMostRipplesATile)
+					{
+						measuredRipplesPast++;
+						continue;
+					}
+
+					ripples[count * 4 + 0] = (float)(ripple.X - x0);
+					ripples[count * 4 + 1] = (float)(ripple.Z - z0);
+					ripples[count * 4 + 2] = (float)radius;
+					ripples[count * 4 + 3] = (float)ripple.Amplitude;
+					count++;
 				}
 
-				RippleShortList = nearRipples;
-				RippleShortListCount = nearCount;
-				D3D_DrawWaterPatch(x0, surface.y, z0);
-				RippleShortList = 0;
-				RippleShortListCount = 0;
-				measuredPatches++;
+				measuredRipples += count;
+				mostRipples = count > mostRipples ? count : mostRipples;
+
+				// The picture, as AvPxWater_Draw laid it before: over the record's own rectangle, from the repeat the tile starts in
+				float pictureX, pictureZ, scaleX, scaleZ;
+
+				if (surface.textureRepeat)
+				{
+					pictureX = (float)((x0 - surface.textureXMin) % surface.textureRepeat);
+					pictureZ = (float)((z0 - surface.textureZMin) % surface.textureRepeat);
+					scaleX = scaleZ = 4.0f / (float)surface.textureRepeat;
+				}
+				else
+				{
+					pictureX = (float)(x0 - surface.textureXMin);
+					pictureZ = (float)(z0 - surface.textureZMin);
+					scaleX = 4.0f / (float)(surface.textureXMax - surface.textureXMin);
+					scaleZ = 4.0f / (float)(surface.textureZMax - surface.textureZMin);
+				}
+
+				float const tile[4] = { (float)x0, (float)z0, (float)surface.square, (float)surface.y };
+				float const reach[4] = { (float)reachX, (float)reachZ, WaterTurn(x0 + z0 + phase), WaterTurn(x0 - 2 * z0 + phase / 2) };
+				float const picture[4] = { pictureX, pictureZ, scaleX, scaleZ };
+				float const colour[4] = { red, green, blue, WaterTurn(16LL * surface.y) };
+				int const loop[4] = { count, 0, 1, 0 };
+
+				device->SetVertexShaderConstantF(7, tile, 1);
+				device->SetVertexShaderConstantF(8, reach, 1);
+				device->SetVertexShaderConstantF(9, picture, 1);
+				device->SetVertexShaderConstantF(10, colour, 1);
+
+				if (count)
+				{
+					device->SetVertexShaderConstantF(12, ripples, count);
+				}
+
+				device->SetVertexShaderConstantI(0, loop, 1);
+
+				worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, 0,
+				                                                kAvPxWaterTileSquares * kAvPxWaterTileSquares * 2));
+				measuredTiles++;
 			}
 		}
 	}
+
+	device->SetStreamSource(0, NULL, 0, 0);
 
 	QueryPerformanceCounter(&ended);
 	QueryPerformanceFrequency(&perSecond);
 	measuredMs += 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart;
 
-	if (AvPxWaterSurfaceCount && measuredFrames == 300)
+	if (!worked)
 	{
-		LogString("AvPx water: over 300 frames, " + std::to_string(measuredCalls / 300.0) + " calls a frame, " + std::to_string(measuredMs / 300.0) + " ms a frame here, " + std::to_string(measuredPatches / 300)
-		          + " patches a frame, " + std::to_string(ripples) + " ripples active now, " + std::to_string(mostRipples) + " at most; corners moved "
-		          + (waterOffsetSeen ? std::to_string(waterOffsetLeast) + ".." + std::to_string(waterOffsetMost) + " units, alpha " + std::to_string(128 - waterOffsetMost / 4) + ".."
-		             + std::to_string(128 - waterOffsetLeast / 4) + " of 255" : std::string("(no corner drawn)")));
-		waterOffsetSeen = false;
+		LogString("AvPx water: the card refused a tile, so the rest of this frame's water isn't drawn");
+	}
+
+	if (measuredFrames == 300)
+	{
+		LogString("AvPx water on the card: over 300 frames with water on screen, " + std::to_string(measuredMs / 300.0) + " ms a frame here (the processor), "
+		          + std::to_string(measuredSurfaces / 300.0) + " surfaces and " + std::to_string(measuredTiles / 300.0) + " tiles of "
+		          + std::to_string(kWaterTileCorners * kWaterTileCorners) + " corners a frame, " + std::to_string(measuredRipples / 300.0)
+		          + " ripples handed to the card a frame, at most " + std::to_string(mostRipples) + " for a tile, " + std::to_string(measuredRipplesPast)
+		          + " past the " + std::to_string(kWaterMostRipplesATile) + " a tile takes");
 		measuredFrames = 0;
-		measuredCalls = 0;
-		measuredMs = 0.0;
-		measuredPatches = 0;
+		measuredSurfaces = measuredTiles = measuredRipples = measuredRipplesPast = 0;
 		mostRipples = 0;
+		measuredMs = 0.0;
 	}
 }
 

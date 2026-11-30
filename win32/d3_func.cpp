@@ -2818,6 +2818,11 @@ bool InitialiseDirect3D()
 	d3d.surfaceSceneDecl->Add(1, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
 	d3d.surfaceSceneDecl->Create();
 
+	// AvPx's water on the card (Frost, 2026-11-29, a proof): one stream, a corner's place in its tile; water.vsh does the rest
+	d3d.waterDecl = new VertexDeclaration;
+	d3d.waterDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.waterDecl->Create();
+
 	d3d.surfaceReliefDecl = 0;
 
 	if (textureRelief.IsOn())
@@ -2960,6 +2965,7 @@ bool InitialiseDirect3D()
 	d3d.surfaceStaticEffect = d3d.effectSystem->Add("surfaceStatic", "surfaceStatic.vsh", "surface.psh", d3d.surfaceStaticDecl);
 	d3d.surfaceSceneEffect = d3d.effectSystem->Add("surfaceScene", "surfaceScene.vsh", "surfaceScene.psh", d3d.surfaceSceneDecl);
 	d3d.surfaceSceneCompareEffect = d3d.effectSystem->Add("surfaceSceneCompare", "surfaceScene.vsh", "surfaceSceneCompare.psh", d3d.surfaceSceneDecl);
+	d3d.waterEffect = d3d.effectSystem->Add("water", "water.vsh", "pixel.psh", d3d.waterDecl);   // a folder without it: AvPx's water isn't drawn, and the log says so
 	d3d.surfaceSceneReplayEffect = d3d.effectSystem->Add("surfaceSceneReplay", "surfaceSceneReplay.vsh", "surfaceSceneCompare.psh", d3d.surfaceDecl);
 	d3d.surfaceStaticReliefEffect = kNullEffectID;
 
@@ -3063,6 +3069,7 @@ void ReleaseDirect3D()
 	delete d3d.surfaceReliefDecl;
 	delete d3d.surfaceStaticDecl;
 	delete d3d.surfaceSceneDecl;
+	delete d3d.waterDecl;
 
 	delete d3d.volumeDecl;
 	delete d3d.volumeCutDecl;
