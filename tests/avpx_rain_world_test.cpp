@@ -313,6 +313,53 @@ int main()
 		Check(end.stop == 10000 && end.steps <= kMostSteps, "a fall of 33.5 km (the reader's tallest): at most 256 steps (Tao 3)");
 	}
 
+	printf("THE WALK OFF ITS OWN MAP (Vasquez's Q2: another room's roof upwind stops a drop)\n");
+	{
+		// Room A, x 0 to 10000, with a roof at 4000 over x 6000 to 10000 (its floor 10000 elsewhere); room B beside it, x 10000 to 20000, all floor.
+		// A drop of B lands at x 11000 drifting 0.4: it starts at 7000, over A's roof, and falls into it at y 4000 (x 8600)
+		Box a = box, b = box;
+
+		b.xMin = 10000;
+		b.xMax = 20000;
+
+		AvPxRoofMap roofA = Roofs(10000), floorB = Roofs(10000);
+
+		for (int j = 0; j < 10; j++)
+		{
+			for (int i = 6; i < 10; i++)
+			{
+				roofA.stop[(size_t)j * 10 + (size_t)i] = 4000;
+			}
+		}
+
+		std::vector<Box> const rooms = { a, b };
+		std::vector<AvPxRoofMap const *> const maps = { &roofA, &floorB };
+		RoomGrid grid;
+
+		grid.Build(rooms);
+
+		Others others;
+
+		others.boxes = &rooms;
+		others.maps = &maps;
+		others.grid = &grid;
+		others.self = 1;
+
+		PathEnd end = WalkFromSky(b, floorB, 7000, 5500, 0.4, 0.0, 0, 10000, &others);
+
+		Check(end.stop == 4000, "a drop of B starting over A's roof: it ends on A's roof at 4000, not through it on B's floor");
+		end = WalkFromSky(b, floorB, 7000, 5500, 0.4, 0.0, 0, 10000);
+		Check(end.stop == 10000, "with no other rooms given: B's own map alone, as before");
+		end = WalkFromSky(b, floorB, 8000, 5500, 0.2, 0.0, 0, 10000, &others);
+		Check(end.stop == 4000, "starting over A's roof at 8000 drifting 0.2: on A's roof at 4000 as well");
+		end = WalkFromSky(b, floorB, 9000, 5500, 0.4, 0.0, 0, 10000, &others);
+		Check(end.stop == 10000, "starting at 9000 drifting 0.4: it crosses into B at y 2500, above A's roof (4000), and lands on B's floor");
+		Check(end.deepestOffMap == -1, "its path off B's map lies in A's box and is read on A's map: no unread point (deepestOffMap -1)");
+		end = WalkFromSky(b, floorB, 9000, 5500, 0.4, 0.0, 0, 10000);
+		Check(end.deepestOffMap >= 0, "with no other rooms given, that path off B's map is unread");
+		Check(grid.At(15000, 5000) && !grid.At(-50000, 5000), "the grid finds the rooms over an x, z, and none far outside them");
+	}
+
 	printf("THE LEVEL'S SEED (the owner, 2026-11-30: rain he \"could Sync with a seed ... across multiplayer\")\n");
 	{
 		SeedStream s;   // splitmix64's published reference: from 0, these two first

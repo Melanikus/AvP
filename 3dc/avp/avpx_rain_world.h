@@ -231,6 +231,31 @@ namespace AvPxRainWorld
 	// surface was above it (it came in from the side), as StopOf does; and the first cell with a door (doorSlot) whose shut face (doorStop) it falls
 	// past, above where it ends, is its door. A map without door fields has no doors. Off its own map its cells can't be read: deepestOffMap is the
 	// lowest y it was off it (-1: never), so the caller can count the drops whose door, if any, wasn't read
+	// The other raining rooms a walk can read off its own map: their boxes and maps (a room with no map: nullptr), and a coarse grid of the boxes, so
+	// the rooms over an x, z are found at once. STUB for the red test: the grid finds nothing
+	struct RoomGrid
+	{
+		void Build(std::vector<Box> const &boxes)
+		{
+			(void)boxes;
+		}
+
+		std::vector<int> const *At(long long x, long long z) const
+		{
+			(void)x;
+			(void)z;
+			return nullptr;
+		}
+	};
+
+	struct Others
+	{
+		std::vector<Box> const *boxes = nullptr;
+		std::vector<AvPxRoofMap const *> const *maps = nullptr;
+		RoomGrid const *grid = nullptr;
+		int self = -1;   // the walking drop's own room, never read as an other
+	};
+
 	struct PathEnd
 	{
 		long long stop = 0;           // where it really lands
@@ -239,8 +264,11 @@ namespace AvPxRainWorld
 		int steps = 0;
 	};
 
-	inline PathEnd WalkFromSky(Box const &box, AvPxRoofMap const &roofs, long long x0, long long z0, double driftX, double driftZ, long long sky, long long stop)
+	inline PathEnd WalkFromSky(Box const &box, AvPxRoofMap const &roofs, long long x0, long long z0, double driftX, double driftZ, long long sky, long long stop,
+	                           Others const *others = nullptr)
 	{
+		(void)others;
+
 		PathEnd end;
 		long long const cells = (long long)roofs.cellsX * roofs.cellsZ;
 
