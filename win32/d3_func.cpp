@@ -99,10 +99,15 @@ const uint32_t kMaxIndices  = 9216;
 // It was kMaxVertices*5, 20,480, and Colony as a Predator needed 20,892 (18,983 for the level before its glass, 228 of glass, about 1,680 for the
 // weapon): the list was drawn early to make room, and the walls drawn in that early part missed the lamp pass and their shadows. Twice that now.
 // - Its corners are numbered with 16 bits, so it could go to 65,536; 40,960 leaves the frame above almost as much again.
-// - Its index list, (kMaxIndices*5)*3 = 138,240 numbers, already holds the most 40,960 corners can ask for: 3 each, as a triangle does.
 // - The surface normals keep one entry for each corner of this list, so they're made the same size (below), and stay so.
-// render_list_test reads this line, and the two that use it, and fills a list of this size with the measured frame.
+// render_list_test reads this line, and the three that use it, and fills a list of this size with the measured frame.
 const uint32_t kMainListCorners = 40960;
+
+// THE MAIN LIST'S INDEX NUMBERS: 6 for each of its corners, so its corners always run out first (Drake's review, 2026-11-30). A polygon of n
+// corners asks (n - 2) x 3 of them, fewer than 3 a corner. The stock water and molten-metal meshes ask the most: 1,350 for their 256 corners, about
+// 5.3 a corner (GetNumIndices, RenderList.cpp). With the old (kMaxIndices*5)*3 = 138,240, a frame of meshes ran out of index numbers at 102 meshes
+// (26,112 corners), before the corners did, and that is an early flush too. 245,760 numbers of 2 bytes each: 480 KB on the card.
+const uint32_t kMainListIndices = kMainListCorners * 6;
 
 // The screen list's (orthoList's) room: its corners are numbered with 16 bits, so 65536 is the most, 16384 quads of 4 corners and 6 index numbers
 // each. The game's HUD and menus use a few hundred a frame; the level editor's panels, every letter a quad, used more than the game's 4096 at
@@ -971,7 +976,7 @@ bool CreateVolatileResources()
 	}
 
 	d3d.mainIB = new IndexBuffer;
-	d3d.mainIB->Create((kMaxIndices*5) * 3, USAGE_DYNAMIC);
+	d3d.mainIB->Create(kMainListIndices, USAGE_DYNAMIC);   // 6 for each of the main list's corners (kMainListIndices, above)
 
 	// orthographic projected quads
 	d3d.orthoVB = new VertexBuffer;
