@@ -2828,6 +2828,7 @@ bool InitialiseDirect3D()
 	d3d.rainDecl = new VertexDeclaration;
 	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.rainDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);   // the shut door a drop passes: (its stop on it, its slot)
 	d3d.rainDecl->Create();
 
 	d3d.surfaceReliefDecl = 0;

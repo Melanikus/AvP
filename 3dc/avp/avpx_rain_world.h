@@ -220,4 +220,72 @@ namespace AvPxRainWorld
 
 		return dx * dx + dy * dy + dz * dz <= (double)most * (double)most;
 	}
+
+	// THE WALK FROM THE SKY (the owner's morph door, 2026-11-30; Dietrich's case). A drop starts at (x0, sky, z0) and falls drifting driftX, driftZ
+	// for each unit down toward the landing chosen for it (its cell's stop, `stop`). Its path is followed through its own module's map, half a cell a
+	// step and never more than kMostSteps steps (Tao 3): the first cell whose stop it passes ends it, at that stop, or where that step began when the
+	// surface was above it (it came in from the side), as StopOf does; and the first cell with a door (doorSlot) whose shut face (doorStop) it falls
+	// past, above where it ends, is its door. A map without door fields has no doors. Off its own map its cells can't be read: deepestOffMap is the
+	// lowest y it was off it (-1: never), so the caller can count the drops whose door, if any, wasn't read
+	struct PathEnd
+	{
+		long long stop = 0;           // where it really lands
+		int doorStop = 0, doorSlot = 0;   // the door it passes, if any (doorSlot 0: none)
+		long long deepestOffMap = -1;
+		int steps = 0;
+	};
+
+	inline PathEnd WalkFromSky(Box const &box, AvPxRoofMap const &roofs, long long x0, long long z0, double driftX, double driftZ, long long sky, long long stop)
+	{
+		PathEnd end;
+		long long const cells = (long long)roofs.cellsX * roofs.cellsZ;
+
+		end.stop = stop;
+
+		if (roofs.cellsX <= 0 || roofs.cellsZ <= 0 || roofs.cell <= 0 || (long long)roofs.stop.size() < cells || stop <= sky)
+		{
+			return end;
+		}
+
+		bool const doors = (long long)roofs.doorSlot.size() >= cells && (long long)roofs.doorStop.size() >= cells;
+		long long const fall = stop - sky;
+		long long const half = roofs.cell / 2 > 0 ? roofs.cell / 2 : 1;
+		long long const step = half > fall / kMostSteps + 1 ? half : fall / kMostSteps + 1;
+
+		for (long long y = sky + step; y < stop && end.steps < kMostSteps; y += step)
+		{
+			end.steps++;
+
+			long long const x = x0 + (long long)(driftX * (double)(y - sky)), z = z0 + (long long)(driftZ * (double)(y - sky));
+			long long const i = x >= box.xMin ? (x - box.xMin) / roofs.cell : -1, j = z >= box.zMin ? (z - box.zMin) / roofs.cell : -1;
+
+			if (i < 0 || i >= roofs.cellsX || j < 0 || j >= roofs.cellsZ)
+			{
+				end.deepestOffMap = y;
+				continue;
+			}
+
+			size_t const c = (size_t)j * (size_t)roofs.cellsX + (size_t)i;
+
+			if (doors && end.doorSlot == 0 && roofs.doorSlot[c] != 0 && y >= roofs.doorStop[c])
+			{
+				end.doorSlot = roofs.doorSlot[c];
+				end.doorStop = roofs.doorStop[c];
+			}
+
+			if (y >= roofs.stop[c])
+			{
+				end.stop = roofs.stop[c] > y - step ? roofs.stop[c] : y - step;
+				break;
+			}
+		}
+
+		if (end.doorSlot != 0 && end.doorStop >= end.stop)
+		{
+			end.doorSlot = 0;   // a door only above where it ends
+			end.doorStop = 0;
+		}
+
+		return end;
+	}
 }

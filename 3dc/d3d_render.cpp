@@ -131,6 +131,7 @@
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test (Frost 2026-11-29)
 #include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test (Frost 2026-11-30)
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start (Drake 2026-11-29, a proof)
+#include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
 #include "kshape.h"
 #include "3dc.h"
@@ -3556,9 +3557,10 @@ struct RainWorldCorner
 {
 	float x, z, top, stop;
 	float speed, phase, rankAndCorner, slant;
+	float doorStop, doorSlot;   // the shut door the drop passes, the y it stops at on it and its slot (1 to 32; 0: none)
 };
 
-static_assert(sizeof(RainWorldCorner) == 32, "rain.vsh's two float4s");
+static_assert(sizeof(RainWorldCorner) == 40, "rain.vsh's two float4s and its door's float2");
 
 static void RainWorld_Release()
 {
@@ -3787,6 +3789,27 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	levelSky = AvPxRainSkyKnown ? AvPxRainSky : levelSky;   // the roof map's own sky (Drake), so drops start where its lines do; else the raining tops'
 
 	rainReach.assign((size_t)count, AvPxRainWorld::Box());
+
+	// THE DOORS: the highest shut door face over any raining cell (the smallest doorStop where a door is), to count the drops whose path leaves its
+	// own map below it (a door there isn't read), and how many drops pass each door
+	long long highestDoor = 0;
+	bool anyDoor = false;
+	long long doorDrops[AvPxRainDoors::kMost + 1] = {};
+	long long pathsUnread = 0;
+
+	for (int r = 0; r < count; r++)
+	{
+		AvPxRoofMap const *const map = roofMaps[(size_t)r];
+
+		for (size_t c = 0; map && c < map->doorSlot.size() && c < map->doorStop.size(); c++)
+		{
+			if (map->doorSlot[c] != 0 && (!anyDoor || map->doorStop[c] < highestDoor))
+			{
+				highestDoor = map->doorStop[c];
+				anyDoor = true;
+			}
+		}
+	}
 	double eyeSky = 0.0, eyeBox = 0.0;
 	long long eyeOpen = 0;   // the open sky of the modules with drops, in square units
 
@@ -3812,7 +3835,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		for (int d = rain.firstDrop; d < rain.firstDrop + rain.drops; d++)
 		{
 			bool found = false;
-			int x0 = 0, z0 = 0, stopY = 0, speed = 0, landX = 0;
+			int x0 = 0, z0 = 0, stopY = 0, speed = 0, landX = 0, doorStopY = 0, doorSlot = 0;
+			bool unread = false;
 			float slant = 0.0f;
 
 			for (int attempt = 0; attempt < 8 && !found; attempt++)
@@ -3846,6 +3870,19 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				// it lands at (landX, stopY, z0) and starts at the sky, upwind by its drift over the fall
 				found = stopY - sky >= kAvPxRoofLeastFall;
 				x0 = (int)AvPxRainWorld::StartUpwind(landX, slant, (long long)stopY - sky);   // within +-2^24 plus the most drift
+
+				// THE WALK FROM THE SKY (avpx_rain_world.h): along its slanted path, where it really lands (an upwind roof's edge on the way) and the door it
+				// passes, if any (the owner's morph door: the rain ends on it while it is shut)
+				if (found && roofs)
+				{
+					AvPxRainWorld::PathEnd const end = AvPxRainWorld::WalkFromSky(box, *roofs, x0, z0, slant, 0.0, sky, stopY);
+
+					stopY = (int)end.stop;   // between the sky and its chosen landing: within +-2^24
+					doorSlot = AvPxRainDoors::Slot(end.doorSlot);
+					doorStopY = doorSlot ? end.doorStop : 0;
+					unread = anyDoor && end.deepestOffMap >= highestDoor;
+					found = stopY - sky >= kAvPxRoofLeastFall;
+				}
 			}
 
 			if (!found)
@@ -3853,6 +3890,9 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				unmade++;
 				continue;   // its corners stay all 0: no fall, and rain.vsh draws nothing of it
 			}
+
+			doorDrops[doorSlot >= 0 && doorSlot <= AvPxRainDoors::kMost ? doorSlot : 0]++;
+			pathsUnread += unread ? 1 : 0;
 
 			float const phase = (float)(FastRandom() & 65535) / 65536.0f;
 			float const rank = (float)(FastRandom() & 65535) / 65536.0f;
@@ -3869,6 +3909,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				corner.phase = phase;
 				corner.rankAndCorner = rank + (float)c;
 				corner.slant = slant;
+				corner.doorStop = (float)doorStopY;
+				corner.doorSlot = (float)doorSlot;
 			}
 
 			made++;
@@ -3924,6 +3966,17 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	LogString("AvPx rain: " + std::to_string(dryModules) + " of the raining modules have no cell open to the sky, so no drops; " + std::to_string(starvedModules)
 	          + " with open sky got none, the pool all shared out (must be 0)");
+
+	std::string doorSays;
+
+	for (int s = 1; s <= AvPxRainDoors::kMost; s++)
+	{
+		doorSays += doorDrops[s] ? " door " + std::to_string(s) + ": " + std::to_string(doorDrops[s]) + " drops;" : "";
+	}
+
+	LogString("AvPx rain: the doors: " + std::string(anyDoor ? "the highest shut door face at y " + std::to_string(highestDoor) : "no door over any raining cell")
+	          + ";" + doorSays + " " + std::to_string(doorDrops[0]) + " drops under no door; " + std::to_string(pathsUnread)
+	          + " drops whose path leaves its own map below the highest door (a door there isn't read)");
 
 	double const eyeVolume = (double)eyeOpen / 1e6 * 3.0;   // m3: the open sky in m2, 3 m deep
 
@@ -4102,6 +4155,12 @@ void AvPxRain_DrawOnCard()
 
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetVertexShaderConstantF(8, look, 1);
+
+	// THE DOORS: how shut each of the level's doors is, c9 up (Dietrich's AvPxRainDoors_Fill: every slot written, one with no door reads 1)
+	float doors[AvPxRainDoors::kMost][4];
+
+	AvPxRainDoors_Fill(doors, AvPxRainDoors::kMost);
+	device->SetVertexShaderConstantF(9, &doors[0][0], AvPxRainDoors::kMost);
 
 	bool worked = d3d.rainDecl->Set();
 	worked = SUCCEEDED(device->SetStreamSource(0, rainWorldBuffer, 0, sizeof(RainWorldCorner))) && worked;

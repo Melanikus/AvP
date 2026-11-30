@@ -252,6 +252,61 @@ int main()
 		      "120 m past its edge: drawn; 1 unit more: not");
 	}
 
+	printf("THE WALK FROM THE SKY (its real landing, and the door it passes)\n");
+	{
+		// The 10 m box of 1 m cells, its top at 0 (the sky here), the floor at 10000. A door's shut face over the column of cells x 5000 to 6000, 3 m down
+		AvPxRoofMap map = Roofs(10000);
+
+		map.doorStop.assign(100, 0);
+		map.doorSlot.assign(100, 0);
+
+		for (int j = 0; j < 10; j++)
+		{
+			map.doorStop[(size_t)j * 10 + 5] = 3000;
+			map.doorSlot[(size_t)j * 10 + 5] = 1;
+		}
+
+		// Dietrich's case: a drop landing at x 6200 (no door over that cell), drifting 0.2, starts at 4200; it enters the door's column at x 5000, 4 m down,
+		// below the shut face: that door is its door, though its landing cell has none
+		PathEnd end = WalkFromSky(box, map, 4200, 5500, 0.2, 0.0, 0, 10000);
+
+		Check(end.stop == 10000 && end.doorSlot == 1 && end.doorStop == 3000, "a drop crossing a shut door's cell and landing in the next: door 1, at 3000 (the landing cell says none)");
+
+		// A roof upwind: the column x 3000 to 4000 stops at 4000. A drop landing at x 4500 drifting 0.2 starts at 2500, enters that column at y 2500
+		// (above its roof) and passes the roof's 4000 there: it lands on that roof
+		AvPxRoofMap roof = Roofs(10000);
+
+		for (int j = 0; j < 10; j++)
+		{
+			roof.stop[(size_t)j * 10 + 3] = 4000;
+		}
+
+		end = WalkFromSky(box, roof, 2500, 5500, 0.2, 0.0, 0, 10000);
+		Check(end.stop == 4000 && end.doorSlot == 0, "an upwind roof on its way (x 3000 to 4000 at 4000): it lands on that roof, 4000, not its own landing");
+
+		// The same column as a block 8 m high (its top 2000): the drop enters it from the side at y 2500, below its top: it stops where that step began
+		for (int j = 0; j < 10; j++)
+		{
+			roof.stop[(size_t)j * 10 + 3] = 2000;
+		}
+
+		end = WalkFromSky(box, roof, 2500, 5500, 0.2, 0.0, 0, 10000);
+		Check(end.stop == 2000, "a block entered from the side (its top 2000, met at 2500): it stops where that step began, 2000");
+
+		AvPxRoofMap const plain = Roofs(10000);   // no door fields at all
+
+		end = WalkFromSky(box, plain, 4200, 5500, 0.2, 0.0, 0, 10000);
+		Check(end.stop == 10000 && end.doorSlot == 0, "a map with no door fields: no door, its landing as chosen");
+		end = WalkFromSky(box, map, 2500, 5500, 0.0, 0.0, 0, 10000);
+		Check(end.stop == 10000 && end.doorSlot == 0, "straight down beside the door's column: its own landing, no door");
+
+		Box tall = box;
+
+		tall.yMin = -(1LL << 24);
+		end = WalkFromSky(tall, plain, 5000, 5000, 0.0, 0.0, -(1LL << 24), 10000);
+		Check(end.stop == 10000 && end.steps <= kMostSteps, "a fall of 33.5 km (the reader's tallest): at most 256 steps (Tao 3)");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
