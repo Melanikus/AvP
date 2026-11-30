@@ -175,6 +175,8 @@ static void AddShape(const SHAPEHEADER *shape, const VECTORCH &place, const MATR
 				listing->polygons->back().facing[0] = facing[0];
 				listing->polygons->back().facing[1] = facing[1];
 				listing->polygons->back().facing[2] = facing[2];
+				// whether the game draws it: AvPx's rain passes a polygon it never draws, as the line of sight does (los.cpp)
+				listing->polygons->back().invisible = (polygon->PolyFlags & iflag_notvis) && !(polygon->PolyFlags & iflag_mirror) ? 1 : 0;
 				break;
 			case kAlienWaysLeftOutTooFewCorners:
 				listing->counts->tooFewCorners++;

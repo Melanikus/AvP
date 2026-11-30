@@ -34,36 +34,65 @@ int const kAvPxRoofMostCells = 1 << 18;       // one module's cells; past this i
 long long const kAvPxRoofMostCellsAll = 1 << 22;   // every module's cells together (16 MB of stops): past this, a module keeps the box rule
 int const kAvPxRoofLeastFall = 1000;          // an open cell's stop is at least this far below the top (1 m), or no drop would be seen
 int const kAvPxRoofFarthest = 1 << 24;        // the farthest a box's number may be from the world's middle (AvPx's readers' kFarthest)
+int const kAvPxRoofMostSky = 64000;           // the line starts at most this far above a box's top (64 m), however high the level's sky (Frost)
+
+// WHERE A CELL'S DROP LANDS, for its module (FROM THE SKY, the owner's pick 2026-11-30: "Fall from the sky height"; Frost's design)
+signed char const kAvPxRoofLandsInside = 0;   // on a face up inside the module's box (from 2 units above its top to its bottom)
+signed char const kAvPxRoofLandsAbove = 1;    // on a face up ABOVE the box's top: a roof over the module's column, outside its box (a hut's, say)
+signed char const kAvPxRoofLandsBottom = 2;   // on nothing: it falls to the box's bottom, inside the box
 
 // One module's roof map. cellsX == 0: none was made, and the module rains in its whole box (Frost's box rule)
 struct AvPxRoofMap
 {
 	int cell = kAvPxRoofCell;     // a cell's side
 	int cellsX = 0, cellsZ = 0;   // cells across x and along z
-	std::vector<int> stop;        // for each cell (z * cellsX + x): the y a drop over it dies at, inside the module's box
+	std::vector<int> stop;        // for each cell (z * cellsX + x): the y a drop over it dies at, from the line's start (the sky) to the box's bottom
 	std::vector<int> open;        // the cells a drop may be born over, by their place in stop, in that order
+	std::vector<signed char> lands;   // for each cell: where its drop lands for this module, kAvPxRoofLandsInside, Above or Bottom
+	// THE DOORS (the owner, 2026-11-30; Dietrich's avpx_rain_doors.h): for each cell, the first moving face of a door, at its SHUT place, that a line
+	// straight down meets above the cell's stop: its y, and its door (the alien ways listing's door number, its place in the list of doors plus 1).
+	// doorSlot 0: no door over the cell (doorStop is then 0 and means nothing). The stop above is the level with every door open
+	std::vector<int> doorStop;
+	std::vector<int> doorSlot;
 };
 
 // The roof map of one box (the module's: x, y, z min, then x, y, z max; y growing downwards) from polygons in the world's numbers. Pure: no game
 // state. With a box or a cell it refuses (above), *out is no map
 void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box[6], int cell, AvPxRoofMap *out);
 
-// Every module's map, in the boxes' order: each made as AvPxRoofs_Make makes it, until the cells of the maps made would pass mostCellsAll; that
-// module, and only it, gets no map (it rains in its whole box), and the ones after it are still made if they fit. kept, if given, says which got one
+// FROM THE SKY (the owner's pick, 2026-11-30): the same, with each cell's line starting at skyY (y grows down) instead of the box's top, held to
+// at most kAvPxRoofMostSky above the top and never below it. Faces above the top count, so a real ceiling over the box covers it, and a stop may
+// lie above the top (lands says so). Faces the game never draws (AlienWaysPolygon::invisible: a lid) are passed by. The 6-number form starts at the top
+void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box[6], int skyY, int cell, AvPxRoofMap *out);
+
+// WITH THE DOORS: the same from the sky, and each cell's doorStop / doorSlot from doorFaces: the doors' moving faces at their SHUT places, each with its
+// door number (AlienWaysPolygon::door). With no list (nullptr) every cell has no door
+void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, std::vector<AlienWaysPolygon> const *doorFaces, int const box[6], int skyY, int cell,
+	AvPxRoofMap *out);
+
+// Every module's map, in the boxes' order (each box 6 numbers, or 7 with its sky y last): each made as AvPxRoofs_Make makes it, until the cells of the
+// maps made would pass mostCellsAll; that module, and only it, gets no map (it rains in its whole box), and the ones after it are still made if they
+// fit. kept, if given, says which got one. doorFaces, if given, go to every module's map (AvPxRoofs_Make WITH THE DOORS)
 void AvPxRoofs_MakeAll(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &boxes, int cell, long long mostCellsAll,
-	std::vector<AvPxRoofMap> *maps, std::vector<bool> *kept = nullptr);
+	std::vector<AvPxRoofMap> *maps, std::vector<bool> *kept = nullptr, std::vector<AlienWaysPolygon> const *doorFaces = nullptr);
 
 // What a map says, for the log: its cells, the open ones, the shut ones (under a roof, or under 1 m to fall), and the open ones whose drops land
 // more than kAvPxRoofLeastFall above the box's bottom (on a roof's top or a ledge, not the module's floor)
 struct AvPxRoofCounts
 {
-	long long cells = 0, open = 0, shut = 0, raised = 0;
+	long long cells = 0, open = 0, shut = 0, raised = 0, above = 0;   // above: open cells whose drop lands above the box's top
 };
 
 AvPxRoofCounts AvPxRoofs_Count(AvPxRoofMap const &map, int const box[6]);
 
 // One map for each of AvPxRainModules, in the same order (made by AvPxRain_BuildRoofs)
 extern std::vector<AvPxRoofMap> AvPxRainRoofs;
+
+// THE LEVEL'S SKY, as AvPxRain_BuildRoofs works it out: the highest module top of the scene (the smallest y: y grows down), the infinite module left
+// out. Every raining module's lines start there (at most kAvPxRoofMostSky above its own top), and so do the rain's drops (Frost's RainWorld_Make).
+// AvPxRainSkyKnown is false when none was worked out (no roof maps)
+extern long long AvPxRainSky;
+extern bool AvPxRainSkyKnown;
 
 // At the level's start (game.cpp, right after the alien ways list the level), on the game's thread: a roof map for every raining module, and a
 // log line for each (its cells, how many are open, how many of those land on something raised, how many are shut). A restart makes them again, the same
