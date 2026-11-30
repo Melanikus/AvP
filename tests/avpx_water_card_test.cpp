@@ -96,6 +96,73 @@ int main()
 		Check(RipplesForTile(many.data(), (int)many.size(), away, 200, out, &past) == 0 && past == 0, "a tile far from them all takes none, and none is past");
 	}
 
+	printf("A WATERFALL'S SHEET\n");
+	{
+		SheetGrid const small = SheetGridFor(4500, 3709);
+		Check(small.cols == 3 && small.rows == 2, "a 4.5 m lip and a 3.7 m fall: 3 x 2 squares, each at most 2 m");
+
+		SheetGrid const big = SheetGridFor(1 << 25, 1 << 25);
+		Check(big.cols == 15 && big.rows == 15, "the widest and tallest the reader takes: held at 15 x 15 squares, 16 x 16 corners");
+
+		int along = 0, y = 0;
+
+		SheetCorner(-7000, 4500, -3500, 3709, small, 0, 0, &along, &y);
+		Check(along == -7000 && y == -3500, "the first corner: the lip's start, at the top");
+		SheetCorner(-7000, 4500, -3500, 3709, small, small.cols, small.rows, &along, &y);
+		Check(along == -2500 && y == 209, "the last corner: the lip's end, at the foot, exactly");
+		SheetCorner(-(1 << 24), 1 << 25, -(1 << 24), 1 << 25, big, big.cols, big.rows, &along, &y);
+		Check(along == (1 << 24) && y == (1 << 24), "and on the widest sheet the reader takes (2^25 x 15 squares still fits 32 bits)");
+
+		float u = 0.0f, v = 0.0f;
+
+		SheetPicture(-7000, -3500, 4000, -7000, -2500, -3500, 209, 0.0, &u, &v);
+		Check(u == 0.0f && v == 0.0f, "the first corner is the picture's corner");
+		SheetPicture(-3000, 500, 4000, -7000, -2500, -3500, 209, 1000.0, &u, &v);
+		Check(u == 1.0f && v == 0.75f, "a 4 m repeat: 4 m along is one picture, and 4 m down less 1 m run is three quarters");
+		SheetPicture(-2500, 209, 0, -7000, -2500, -3500, 209, 0.0, &u, &v);
+		Check(u == 1.0f && v == 1.0f, "no repeat: stretched once, the last corner at the picture's far corner");
+		SheetPicture(-5000, -3500, 0, -9000, -1000, -3500, 209, 0.0, &u, &v);
+		Check(u == 0.5f, "a sheet cut to the level: its first corner halfway along the record's own picture");
+	}
+
+	printf("A SHEET'S PICTURE RUNNING DOWN\n");
+	{
+		double const second = SheetScrolled(0.0, 3000, 65536, 4000, -3500, 209);
+		Check(second == 3000.0, "3000 a second for a second: 3000 units run");
+		Check(SheetScrolled(second, 3000, 65536, 4000, -3500, 209) == 2000.0, "and another second: 6000, kept inside the 4 m repeat as 2000");
+		Check(SheetScrolled(0.0, 3709, 65536, 0, -3500, 209) == 0.0, "no repeat: kept inside the record's own height (3709 a second over 3709 is a whole turn)");
+		Check(SheetScrolled(0.0, 0, 65536, 4000, -3500, 209) == 0.0, "a still picture stays still");
+	}
+
+	printf("THE FOOT'S RIPPLES\n");
+	{
+		int share = 0, made = 0;
+
+		for (int frame = 0; frame < 60; frame++)
+		{
+			made += FallRipplesNow(&share, 1092);   // 60 frames a second, in the game's 65536ths (1092 x 60 = 65520)
+		}
+
+		Check(made == 7, "60 frames at 60 a second: 7 ripples, the eighth's last part carried to the next frame");
+
+		share = 0;
+		made = 0;
+
+		for (int frame = 0; frame < 250; frame++)
+		{
+			made += FallRipplesNow(&share, 262);   // 4 ms frames, 250 a second: the frame rate stock's spray stopped at
+		}
+
+		Check(made == 7, "250 frames of 4 ms: 7 as well, so a fast machine loses none (stock's spray made 0 there)");
+
+		share = 60000;
+		int const longFrame = FallRipplesNow(&share, 65536 * 10);
+		Check(longFrame == 4 && share == 0, "a 10-second frame: at most 4 in one frame, and its leftover isn't saved up");
+
+		share = 0;
+		Check(FallRipplesNow(&share, 0) == 0 && share == 0, "a frame of no time: none");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

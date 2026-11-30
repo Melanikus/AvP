@@ -3629,8 +3629,8 @@ static void AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled, bool *draw
 	*drawn = false;
 
 	int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
-	int const cols = length / 2000 + 1 < 15 ? length / 2000 + 1 : 15;
-	int const rows = height / 2000 + 1 < 15 ? height / 2000 + 1 : 15;
+	AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
+	int const cols = grid.cols, rows = grid.rows;
 	uint32_t const corners = (uint32_t)((cols + 1) * (rows + 1));
 
 	// AVPX'S OWN RULE FOR THE MAIN LIST (render_list_test holds it): ask for the room, and with none, leave the sheet out for this frame,
@@ -3646,16 +3646,16 @@ static void AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled, bool *draw
 		return;
 	}
 
-	// The picture's size along and down: its repeat, or the record's own sheet once
-	double const acrossSize = fall.textureRepeat ? fall.textureRepeat : (double)(fall.textureTo - fall.textureFrom);
-	double const downSize = fall.textureRepeat ? fall.textureRepeat : (double)(fall.textureBottom - fall.textureTop);
-
 	for (int r = 0; r <= rows; r++)
 	{
 		for (int c = 0; c <= cols; c++)
 		{
-			int const along = fall.from + (int)((long long)length * c / cols);
-			int const y = fall.topY + (int)((long long)height * r / rows);
+			int along = 0, y = 0;
+			float u = 0.0f, v = 0.0f;
+
+			AvPxWaterCard::SheetCorner(fall.from, length, fall.topY, height, grid, c, r, &along, &y);
+			AvPxWaterCard::SheetPicture(along, y, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, scrolled, &u, &v);
+
 			VECTORCH point = fall.along == 0 ? VECTORCH{ along, y, fall.at } : VECTORCH{ fall.at, y, along };
 
 			TranslatePointIntoViewspace(&point);
@@ -3665,8 +3665,8 @@ static void AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled, bool *draw
 			mainVertex[vb].z = (float)point.vz;
 			mainVertex[vb].color = RGBA_MAKE(255, 255, 255, fall.alpha);
 			mainVertex[vb].specular = 0;
-			mainVertex[vb].u = (float)((along - fall.textureFrom) / acrossSize);
-			mainVertex[vb].v = (float)((y - fall.textureTop - scrolled) / downSize);
+			mainVertex[vb].u = u;
+			mainVertex[vb].v = v;
 			vb++;
 		}
 	}
@@ -3725,9 +3725,7 @@ void AvPxFall_Draw()
 		}
 
 		// The picture runs down: kept inside one repeat of it, so the numbers stay small however long the level runs
-		double const period = fall.textureRepeat ? fall.textureRepeat : (double)(fall.textureBottom - fall.textureTop);
-		double const scrolled = fallScrolled[f] + fall.scroll * (NormalFrameTime / 65536.0);
-		fallScrolled[f] = scrolled - period * (double)(long long)(scrolled / period);
+		fallScrolled[f] = AvPxWaterCard::SheetScrolled(fallScrolled[f], fall.scroll, NormalFrameTime, fall.textureRepeat, fall.textureTop, fall.textureBottom);
 
 		bool drawn = false;
 
@@ -3784,17 +3782,14 @@ void AvPxFall_Draw()
 		// RIPPLES where the foot meets its water: 8 a second, the part of one carried to the next frame, at most 4 in one frame
 		if (fall.water >= 0)
 		{
-			fallRippleShare[f] += 8 * NormalFrameTime;
+			int const now = AvPxWaterCard::FallRipplesNow(&fallRippleShare[f], NormalFrameTime);   // the pace: avpx_water_card.h
 
-			for (int n = 0; fallRippleShare[f] >= ONE_FIXED && n < 4; n++)
+			for (int n = 0; n < now; n++)
 			{
-				fallRippleShare[f] -= ONE_FIXED;
 				int const place = fall.from + FastRandom() % length;
 				AddRipple(fall.along == 0 ? place : fall.at, fall.along == 0 ? fall.at : place, 100);
 				measuredRipples++;
 			}
-
-			fallRippleShare[f] = fallRippleShare[f] < ONE_FIXED ? fallRippleShare[f] : 0;   // a long frame's leftover isn't saved up
 		}
 	}
 
