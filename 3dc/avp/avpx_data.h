@@ -93,6 +93,14 @@ void AvPxData_ReadLevel(struct _RifHandle *level);
 // When the level's pictures go (release_rif_bitmaps): lets go of the stock water pictures the level's surfaces asked for
 void AvPxWater_ReleasePictures();
 
+// AvPx's built-in stock water pictures, picked by a record's number, 1 to 5, never by a name from the file (Tao 3). They load in d3d_hud.cpp,
+// beside the stock water's own pictures, so the level loader opens a picture in one place only, load_rif_bitmap, where a name from the file
+// is checked first (level_file_name_test). The path, for the log ("" past 1 to 5); the picture, made once a level (-1 when it can't be);
+// and letting go of the ones made
+char const *AvPxStockWater_Name(int stock);
+int AvPxStockWater_Picture(int stock);
+void AvPxStockWater_Release();
+
 // Each frame, after the landscape: each surface one of whose modules is on screen does what stock water does (CheckForObjectsInWater:
 // ripples, fire put out, flares float, splash sounds, the cloak), and is marked to be drawn
 void AvPxWater_Draw();
