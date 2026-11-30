@@ -3690,21 +3690,6 @@ int AvPxFallCount = 0;
 
 namespace
 {
-	// AvPx's built-in stock water pictures, picked by number (stock_water 1 to 5; the owner's (b), 2026-11-29: "Level's own + stock
-	// water"). The paths are the game's own, the ones stock water loads (d3d_hud.cpp:351-364), fixed here: a record gives only the number,
-	// never a name, so no file is ever opened by a name from a level (Tao 3)
-	char const *const kStockWater[5] = {
-		"graphics/Envrnmts/fall/stream_water.RIM",
-		"graphics/Envrnmts/Invasion/water2.RIM",
-		"graphics/Envrnmts/Invasion/water-shaft.RIM",
-		"graphics/Envrnmts/Derelict/water.RIM",
-		"graphics/Envrnmts/GenShd1/colonywater.RIM",
-	};
-
-	// The stock pictures this level made, so AvPxWater_ReleasePictures lets go of them when the level's pictures go
-	bool stockMade[5] = { false, false, false, false, false };
-	texID_t stockImage[5];
-
 	// The quad size: the water is laid out from it, as many patches as the rectangle needs. 500 units, half a metre, stock water's own
 	// size (its squares are 320 to 670: Drake's map, AvP-docs/review/water-and-duck-map-drake.md) and the owner's default, 2026-11-29:
 	// "make the algorithm based on minimal quad size and we start with stock game's 0.5 quads by default". A patch is 15 quads across,
@@ -3792,13 +3777,7 @@ namespace
 	{
 		if (stock)
 		{
-			if (!stockMade[stock - 1])
-			{
-				stockImage[stock - 1] = Tex_CreateFromRIM(kStockWater[stock - 1]);
-				stockMade[stock - 1] = true;
-			}
-
-			return stockImage[stock - 1] == MISSING_TEXTURE ? -1 : (int)stockImage[stock - 1];
+			return AvPxStockWater_Picture(stock);   // AvPx's stock water picture, by number (d3d_hud.cpp: the loader opens a picture in one place only)
 		}
 
 		return LevelImage(level, texture.c_str());
@@ -3911,7 +3890,7 @@ namespace
 			return;
 		}
 
-		std::string const texture = r.stock ? std::string(kStockWater[r.stock - 1]) : r.name;
+		std::string const texture = r.stock ? std::string(AvPxStockWater_Name(r.stock)) : r.name;
 		int const image = RecordImage(level, r.stock, texture);
 
 		if (image < 0)
@@ -3983,7 +3962,7 @@ namespace
 			return;
 		}
 
-		std::string const texture = r.stock ? std::string(kStockWater[r.stock - 1]) : r.name;
+		std::string const texture = r.stock ? std::string(AvPxStockWater_Name(r.stock)) : r.name;
 		int const image = RecordImage(level, r.stock, texture);
 
 		if (image < 0)
@@ -4049,14 +4028,7 @@ namespace
 
 void AvPxWater_ReleasePictures()
 {
-	for (int i = 0; i < 5; i++)
-	{
-		if (stockMade[i])
-		{
-			Tex_Release(stockImage[i]);   // nothing happens if the stock water itself let go of it already (Tex_Release)
-			stockMade[i] = false;
-		}
-	}
+	AvPxStockWater_Release();
 }
 
 void AvPxData_ReadLevel(RIFFHANDLE level)
