@@ -603,6 +603,12 @@ namespace AvPxRules
 			wanted += RainWanted(areas[i], i < intensities.size() ? intensities[i] : 0);   // each at most about 1.1 x 10^10
 		}
 
+		// PAST THE POOL, one drop is kept for every module first, and only what is left is shared alike by want (Vasquez's rule; Bishop, 2026-11-30). Shared
+		// by want alone, a big module ahead of small ones took so much that the smalls' "at least one" used the pool up, and the last went without: STARVED
+		// (Frost's control: 1,000,000 wanted ahead of ten that want one, a pool of 131,072: 131,070, 1, 1 and eight 0s). Now the sum is at most
+		// (mostDrops - modules) + modules, the pool. With more modules than drops (never in a level: 1024 records against 131,072) each gets one while the
+		// pool lasts, and the last go without
+		long long const spare = (long long)mostDrops - (long long)areas.size();
 		std::vector<int> drops;
 		int used = 0;
 
@@ -612,8 +618,7 @@ namespace AvPxRules
 
 			if (wanted > mostDrops)
 			{
-				want = want * mostDrops / wanted;   // at most about 1.1 x 10^10 x 2^20, about 1.2 x 10^16, inside 64 bits
-				want = want > 0 ? want : 1;
+				want = spare > 0 ? want * spare / wanted + 1 : 1;   // want x spare: at most about 1.1 x 10^10 x 2^20, about 1.2 x 10^16, inside 64 bits
 			}
 
 			int const left = mostDrops - used;

@@ -129,7 +129,8 @@ namespace AvPxRules
 	std::string RainNamed(RainRecord const &r);
 
 	// THE SHARES, once every record is read (AvPxData_ReadLevel). Rain: each raining module's drops for its x, z area at its own intensity (0: version 1,
-	// Colony's density exactly), at least one; every share shrunk alike when the level would need more than mostDrops, a module past the pool's end getting none.
+	// Colony's density exactly), at least one. When the level would need more than mostDrops, one drop is kept for every module first and the rest shared alike
+	// by want, so none goes without (only with more modules than drops do the last get none).
 	// An area is at most 2^50 square units and an intensity 0 to 100000 (one past it counts as 100000); intensities has one for each area (a missing one counts
 	// as 0); mostDrops is held from 0 to kRainMostPool
 	std::vector<int> RainDrops(std::vector<long long> const &areas, std::vector<int> const &intensities, int mostDrops);

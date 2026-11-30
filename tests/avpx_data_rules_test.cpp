@@ -623,7 +623,7 @@ int main()
 		d = AvPxRules::RainDrops({ hall, hall }, { 10000, 244 }, 4096);
 		Check(d.size() == 2 && d[0] == 1000 && d[1] == 24, "a heavy hall (100 per 100 m2) beside a light one (2.44): 1000 drops and 24");
 		d = AvPxRules::RainDrops({ 5 * hall, 5 * hall }, { 10000, 244 }, 4096);
-		Check(d.size() == 2 && d[0] == 3998 && d[1] == 97, "5000 and 122 wanted, past the pool's 4096: shrunk alike, 3998 and 97");
+		Check(d.size() == 2 && d[0] == 3997 && d[1] == 98, "5000 and 122 wanted, past the pool's 4096: one kept for each, the 4094 left shrunk alike, 3997 and 98");
 		d = AvPxRules::RainDrops({ 100LL * 1000000 }, { 1 }, 4096);
 		Check(d.size() == 1 && d[0] == 1, "100 m2 at the least (0.01 per 100 m2) still gets one drop");
 
@@ -657,6 +657,37 @@ int main()
 		}
 
 		Check(d.size() == 1024 && sum == 1024, "1024 modules wanting one each, in the new pool of 4096: none dry");
+
+		// STARVED (Frost's control, 2026-11-30; Vasquez's rule, Bishop's order): one room wanting 1,000,000 drops (100,000 m2 at 1000 per 100 m2) ahead of
+		// ten that want one each (0.1 m2 each), past the pool of 131,072. Shared by want alone, the big room took 131,070 and its "at least one" left the pool
+		// 2 drops for the ten: the last 8 got none. One kept for every room first, then the 131,061 left shared by want: 131,060 and ten 1s, 131,070 in all
+		std::vector<long long> starving(11, 100000LL);
+		std::vector<int> const thousand(11, 100000);
+
+		starving[0] = 100000LL * 1000000;
+		d = AvPxRules::RainDrops(starving, thousand, 131072);
+		sum = dry = 0;
+
+		for (int const v : d)
+		{
+			sum += v;
+			dry += v == 0 ? 1 : 0;
+		}
+
+		Check(d.size() == 11 && d[0] == 131060 && dry == 0 && sum == 131070,
+		      "OVER THE CAP, a big room ahead of ten small ones: one kept for each first, so 131,060 and ten 1s, none STARVED, inside the 131,072");
+
+		// The same rooms UNDER the cap (a pool of 1,000,010, their want exactly): nothing kept back, each gets its own want, as before
+		d = AvPxRules::RainDrops(starving, thousand, 1000010);
+		sum = dry = 0;
+
+		for (int const v : d)
+		{
+			sum += v;
+			dry += v == 0 ? 1 : 0;
+		}
+
+		Check(d.size() == 11 && d[0] == 1000000 && d[10] == 1 && dry == 0 && sum == 1000010, "the same rooms under the cap: 1,000,000 and ten 1s, their want, unchanged");
 
 		std::vector<AvPxRules::Surface> const pools = { { -1000, -1000, 1000, 1000, 500 }, { -1000, -1000, 1000, 1000, 900 } };
 
