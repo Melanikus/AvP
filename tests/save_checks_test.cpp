@@ -1117,6 +1117,11 @@ static void TestTheLoadersHoldPlaces()
 	// and its step stays on it: the lift is the one kind whose step the game doesn't make again from its speed each frame (UseDisplacement,
 	// dynblock.cpp), so a saved step is up or down only, and none at all unless the car is moving; and its state is one of the lift's four
 	Check(Has(liftLoader, "Save_LiftStepIsOnItsTrack("), "a platform lift's saved step keeps to its track, or the car keeps its own");
+
+	// A save is loaded between the frame's behaviours and its dynamics (game.cpp, LoadSavedGame), so the dynamics take a moving car's saved
+	// step once before its own code makes the next: the place that step leads to has to be on the track too. A save is made at the same point
+	// (SaveGame), after the lift's own code held its step to its end, so a real save's always is.
+	Check(Has(liftLoader, "Save_LiftStepEndsOnItsTrack("), "and the place a moving car's saved step takes it to is on its track too");
 	Check(Has(liftLoader, "Save_NumberIsInRange((int)block->state, PLBS_AtRest, PLBS_GoingDown)") && !Has(liftLoader, "COPYELEMENT_LOAD(state)"),
 		"and its saved state is one of the lift's four, or it keeps its own");
 }
