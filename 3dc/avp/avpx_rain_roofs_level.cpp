@@ -22,6 +22,9 @@ bool AvPxRainSkyKnown = false;
 
 void AvPxRain_BuildRoofs()
 {
+	// The last level's doors are dropped first, before any return below can end the build early: a list kept from another level would hold that
+	// level's module numbers (avpx_rain_doors.h, AvPxRainDoors_Keep). This level's doors are kept once its polygons are listed
+	AvPxRainDoors_Keep({});
 	AvPxRainRoofs.clear();
 	AvPxRainSkyKnown = false;
 
@@ -129,8 +132,8 @@ void AvPxRain_BuildRoofs()
 	LogString("AvPx rain: roof maps from " + std::to_string(polygons.size()) + " of the level's polygons (listed in " + std::to_string(listMs) + " ms), "
 	          + std::to_string(count) + " made in " + std::to_string(makeMs) + " ms, from the sky at y " + std::to_string(haveSky ? sky : 0LL)
 	          + " (the level's highest module top; each module's lines start at most 64 m above its own), invisible faces passed; "
-          + std::to_string(doorFaces.size()) + " moving door faces at their shut place, from " + std::to_string(doorsWithFaces) + " of the level's "
-          + std::to_string(doors.size()) + " doors");
+	          + std::to_string(doorFaces.size()) + " moving door faces at their shut place, from " + std::to_string(doorsWithFaces) + " of the level's "
+	          + std::to_string(doors.size()) + " doors");
 
 	// One line a module: where its rain lands (AvPxRoofs_Count: "raised" is measured from the module's own floor, the box's bottom)
 	for (int r = 0; r < count; r++)
