@@ -936,6 +936,9 @@
     <ClCompile Include="..\..\3dc\win95\chunk.cpp">
       <Filter>Source Files\chunks</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\win95\game_folder.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\win95\chunk_waypoint.cpp">
       <Filter>Source Files\chunks</Filter>
     </ClCompile>
