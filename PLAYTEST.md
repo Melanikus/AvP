@@ -59,6 +59,8 @@ Your **game folder** is `steamapps\common\Aliens versus Predator Classic`, insid
 
 1. **Unzip everything into the game folder.** When Windows asks, say yes to replacing files and merging folders.
    - `bin\AvPx.exe` goes beside Steam's own `bin\AvP_Classic.exe`, which it never replaces, and the game's DLLs go beside it in `bin`.
+     None of them is one of Steam's own files: Rebellion's game uses only `binkw32.dll`, `SMACKW32.DLL` and `steam_api.dll` from `bin`, and
+     the zip has none of those. A file Windows asks to replace there is one an earlier AvPx left.
      Steam's Play still starts Rebellion's game. To start AvPx, make a shortcut to `bin\AvPx.exe` and set its **Start in** to the game
      folder: the game reads its shaders and levels from the folder it starts in.
    - `shaders` goes in the game folder itself, beside `bin`: the game reads its shaders from the folder Steam starts it in.
