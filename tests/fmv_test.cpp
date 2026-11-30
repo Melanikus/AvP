@@ -1121,6 +1121,13 @@ static void CheckWhatTheLogSays()
 		ScanImagesForFMVs();
 		Check(filmLogLines.size() == 1 && filmLogLines[0].size() <= 300 && FilmLogLinesWith("...") == 1, "a picture's name of 5,000 letters is cut short in its line (at most 300 letters), and says it was");
 		EndLevel();
+
+		// and the error a picture of the wrong size gives names it the same way
+		StartLevel();
+		AddPicture("graphics\\FMVs\\bad\nname.RIM", 64, 64);
+		ScanImagesForFMVs();
+		Check(ErrorsContaining("The video screen picture graphics\\FMVs\\bad?name.RIM is the wrong size") == 1, "a wrong-size picture's error names it with ? for a new line, too");
+		EndLevel();
 	}
 
 	{
