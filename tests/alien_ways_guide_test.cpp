@@ -1129,9 +1129,11 @@ static void Slides()
 	// Nor is any other slide tried while it makes no headway, as on a new way that isn't a re-plan's. Added 2026-11-12 by Melanikus (Third)
 	// for the AvP port (#109): the take-out row "a slide refused is tried again while the alien makes no headway" wasn't noticed, as the
 	// refused point alone keeps it from sliding to the same point again. Refused 0.95 m from the wall's foot, 0.3 m to one side of its
-	// stretch, its target then shows itself 1.3 m further along the floor. That goal has moved, so a new way comes, all on the floor, as the
-	// floor is cheap near its target: its next point, where the next floor tile starts, is 0.8 m off and nowhere near the refused one.
-	// Held where it was, its clock runs on, as it hasn't moved since: it isn't made to slide there, and the watchdog finds it stuck.
+	// stretch, its target then shows itself 0.9 m further along the floor, on the same tile. That goal has moved, so a new way comes, all on
+	// the floor, as the floor is cheap near its target: its next point is the target itself, 0.9 m off (inside kAlienWaysMostSlide's 1 m) and
+	// 1.08 m from the refused one. Held where it was, its clock runs on, as it hasn't moved since: it isn't made to slide there, and the
+	// watchdog finds it stuck. (Modified 2026-11-29 by Melanikus (Dietrich): with 1 m tiles the next point was where the next tile starts,
+	// 0.8 m off; with this file's 2 m tiles that is 1.8 m off, past a slide's 1 m, and the row went unnoticed.)
 	{
 		const std::unique_ptr<AlienWaysGuide> otherRoom(new AlienWaysGuide);
 		AlienWaysGuide &other = *otherRoom;
@@ -1141,7 +1143,7 @@ static void Slides()
 		AlienWaysXYZ const aside = Beside(900, 0, 200);
 		bool const slid = HeldTillItSlides(other, map, Ask(Alien(1), aside, kGoal, 13), 1700, &line, &stuck) >= 0;
 		other.SlideEnded(Alien(1), false);
-		AlienWaysAsk forTarget = Ask(Alien(1), aside, Beside(900, 0, 1500), 13);
+		AlienWaysAsk forTarget = Ask(Alien(1), aside, Beside(900, 0, 1100), 13);
 		forTarget.goalIsTheTarget = true;
 		forTarget.hasTarget = true;
 		forTarget.target = Alien(9);
@@ -2223,6 +2225,23 @@ static std::vector<AlienWaysPolygon> CorridorOf(int tiles)
 	return world;
 }
 
+// A corridor of 10 tiles of 1 m, with two walls only height mm high and no ceiling (a way climbs a wall no higher than its top:
+// kAlienWaysClimbHeight). Added 2026-11-29 by Melanikus (Dietrich): between walls 0.5 m high a 9 m trip climbs from a floor price of 1.27
+// (measured to the hundredth), so at 1.5 the near floor's price makes a difference a 9 m chase can show
+static std::vector<AlienWaysPolygon> LowWalledCorridor(int height)
+{
+	std::vector<AlienWaysPolygon> world;
+
+	for (int k = 0; k < 10; k++)
+	{
+		world.push_back(Polygon({ { 0, 0, k * 1000 }, { 2000, 0, k * 1000 }, { 2000, 0, (k + 1) * 1000 }, { 0, 0, (k + 1) * 1000 } }, kUp));
+	}
+
+	world.push_back(Polygon({ { 0, 0, 0 }, { 0, -height, 0 }, { 0, -height, 10000 }, { 0, 0, 10000 } }, kUpright));
+	world.push_back(Polygon({ { 2000, 0, 0 }, { 2000, -height, 0 }, { 2000, -height, 10000 }, { 2000, 0, 10000 } }, kUpright));
+	return world;
+}
+
 // One alien's ask for a way to its target, frame by frame until the search ends, with the line it ended with. False if none ended.
 static bool WayToItsTarget(AlienWaysGuide &guide, AlienWaysMap &map, AlienWaysXYZ at, AlienWaysXYZ target, size_t polygons, bool isTheTarget,
 	AlienWaysReport *line)
@@ -2297,6 +2316,27 @@ static void TheNearFloor()
 		const std::unique_ptr<AlienWaysGuide> guideRoom(new AlienWaysGuide);
 		bool const ended = WayToItsTarget(*guideRoom, map, kStart, kGoal, 13, false, &line);
 		Check(ended && !line.nearFloor && line.wallMm > 0.0, "18 m to a point that isn't the target climbs at 1.5 (" + std::to_string(line.wallMm) + " mm of wall)");
+	}
+
+	// THE NEAR FLOOR'S OWN DIFFERENCE, AT 1.5 (added 2026-11-29 by Melanikus (Dietrich), for the take-out row "the map's search keeps the old
+	// floor price near the target"): in the corridor above a 9 m chase takes the floor at 1.5 either way, so there the rule shows nowhere.
+	// Between walls 0.5 m high a 9 m trip climbs from 1.27: so at 1.5 it climbs to a point that isn't the target, and to the target itself, the
+	// floor at a wall's price, it takes the floor
+	{
+		std::vector<AlienWaysPolygon> const low = LowWalledCorridor(500);
+		AlienWaysMap lowMap;
+		Check(lowMap.Build(low) == nullptr, "a corridor with walls 0.5 m high builds");
+
+		const std::unique_ptr<AlienWaysGuide> notTargetRoom(new AlienWaysGuide);
+		bool const climbed = WayToItsTarget(*notTargetRoom, lowMap, kStart, kNearGoal, low.size(), false, &line);
+		Check(climbed && !line.nearFloor && line.wallMm > 0.0, "there, 9 m to a point that isn't the target climbs the low wall at 1.5 (" +
+			std::to_string(line.wallMm) + " mm of wall)");
+
+		const std::unique_ptr<AlienWaysGuide> targetRoom(new AlienWaysGuide);
+		bool const floored = WayToItsTarget(*targetRoom, lowMap, kStart, kNearGoal, low.size(), true, &line);
+		Check(floored && line.outcome == kAlienWaysOutcomeFound && line.nearFloor && line.wallMm == 0.0,
+			"and the same 9 m to the target itself takes the floor, at a wall's price (" + std::to_string(line.floorMm) + " mm of floor, " +
+			std::to_string(line.wallMm) + " of wall)");
 	}
 
 	// A chase of 14 m to the target itself, past the 12 m: it climbs, as before
