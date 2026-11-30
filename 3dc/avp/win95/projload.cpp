@@ -3872,8 +3872,15 @@ namespace
 		kept.xMax = (int)box.high[0];
 		kept.yMax = (int)box.high[1];
 		kept.zMax = (int)box.high[2];
+		kept.intensity = rain.intensity;   // 0 (version 1: Colony's density) or 1 to 10000: RainRecordWhy
 		kept.firstDrop = kept.drops = 0;   // shared out once every record is read
 		AvPxRainModuleCount++;
+
+		// a version 2 intensity past the most, held at it: the record is kept, and the log says so
+		if (!rain.held.empty())
+		{
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + rain.held + "; kept");
+		}
 	}
 
 	// An AVPXFALL record: one waterfall, kept in AvPxFalls when every check passes. Which water its foot lands in, and its spray drops, are
@@ -4040,6 +4047,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 	AvPxWaterSurfaceCount = 0;
 	AvPxRainModuleCount = 0;
+	AvPxRain_ForgetDrops(0);   // the last level's pool let go of, even when this level has no AVPXDATA
 
 	for (int i = 0; i < kAvPxFallMost; i++)
 	{
@@ -4096,18 +4104,21 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		}
 	}
 
-	// The drops, shared out: each raining module gets Colony's density for its x, z area (at least one drop), and when the level would need
-	// more than AvPx's kAvPxRainMostDrops, every module's share shrinks alike; a module past the end of the pool gets none, and says so
+	// The drops, shared out: each raining module gets its own intensity (version 1: Colony's density) for its x, z area, at least one drop, and
+	// when the level would need more than AvPx's kAvPxRainMostDrops, every module's share shrinks alike; a module past the end of the pool gets
+	// none, and says so. The pool is then made for exactly the drops shared out
 	std::vector<long long> areas;
+	std::vector<int> intensities;
 
 	for (int i = 0; i < AvPxRainModuleCount; i++)
 	{
 		AvPxRainModule const &rain = AvPxRainModules[i];
 
 		areas.push_back((long long)(rain.xMax - rain.xMin) * (rain.zMax - rain.zMin));   // each side at most 2^25: at most 2^50
+		intensities.push_back(rain.intensity);
 	}
 
-	std::vector<int> const shares = AvPxRules::RainDrops(areas, kAvPxRainMostDrops);
+	std::vector<int> const shares = AvPxRules::RainDrops(areas, intensities, kAvPxRainMostDrops);
 	int used = 0;
 
 	for (int i = 0; i < AvPxRainModuleCount; i++)
@@ -4117,9 +4128,14 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		rain.drops = shares[(size_t)i];
 		used += rain.drops;
 
+		// a version 2 module says its intensity, as drops per 100 square metres (244 is "2.44"); a version 1 module's line is as it always was
+		std::string const hundredths = std::to_string(rain.intensity % 100);
+		std::string const intensity = rain.intensity == 0 ? std::string()
+		                              : ", at " + std::to_string(rain.intensity / 100) + "." + (hundredths.size() < 2 ? "0" : "") + hundredths + " drops per 100 square metres";
+
 		LogString("AvPx data, " + std::string(file) + ": rain in module #" + std::to_string(rain.index) + " \"" + AvPxRules::Plain(rain.module->name ? rain.module->name : "", 64)
 		          + "\": x " + std::to_string(rain.xMin) + ".." + std::to_string(rain.xMax) + ", y " + std::to_string(rain.yMin) + ".." + std::to_string(rain.yMax)
-		          + ", z " + std::to_string(rain.zMin) + ".." + std::to_string(rain.zMax) + ", " + std::to_string(rain.drops) + " drops"
+		          + ", z " + std::to_string(rain.zMin) + ".." + std::to_string(rain.zMax) + ", " + std::to_string(rain.drops) + " drops" + intensity
 		          + (rain.drops == 0 ? " (AvPx's " + std::to_string(kAvPxRainMostDrops) + " are all taken: it stays dry)" : ""));
 	}
 
@@ -4129,7 +4145,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		          + std::to_string(kAvPxRainMostDrops) + " drops");
 	}
 
-	AvPxRain_ForgetDrops();
+	AvPxRain_ForgetDrops(used);
 
 	// The waterfalls: the AvPx water surface each foot lands in (the first whose height lies between the lip and the foot, under the lip),
 	// and the spray drops shared out alike among the falls that spray, at most 300 each
