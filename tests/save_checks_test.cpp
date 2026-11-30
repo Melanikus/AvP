@@ -1096,8 +1096,15 @@ static void TestTheLoadersHoldPlaces()
 	}
 
 	// THE LIFT: its car comes back on its own track
-	Check(Has(FunctionText(ReadSourceFile("3dc/avp/bh_platform_lift.cpp"), "void LoadStrategy_PlatformLift("), "Save_LiftCarIsOnItsTrack("),
-		"a platform lift's car comes back on its own track, or where the level put it");
+	std::string const liftLoader = FunctionText(ReadSourceFile("3dc/avp/bh_platform_lift.cpp"), "void LoadStrategy_PlatformLift(");
+
+	Check(Has(liftLoader, "Save_LiftCarIsOnItsTrack("), "a platform lift's car comes back on its own track, or where the level put it");
+
+	// and its step stays on it: the lift is the one kind whose step the game doesn't make again from its speed each frame (UseDisplacement,
+	// dynblock.cpp), so a saved step is up or down only, and none at all unless the car is moving; and its state is one of the lift's four
+	Check(Has(liftLoader, "Save_LiftStepIsOnItsTrack("), "a platform lift's saved step keeps to its track, or the car keeps its own");
+	Check(Has(liftLoader, "Save_NumberIsInRange((int)block->state, PLBS_AtRest, PLBS_GoingDown)") && !Has(liftLoader, "COPYELEMENT_LOAD(state)"),
+		"and its saved state is one of the lift's four, or it keeps its own");
 }
 
 int main()
