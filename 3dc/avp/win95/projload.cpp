@@ -97,6 +97,7 @@
 #include "model_needs.h"
 #include <string>
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29, a proof)
+#include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
 #include "md5.h"         // and its number is made from its name, as the level's own sounds' are
 
@@ -3689,11 +3690,6 @@ int AvPxFallCount = 0;
 
 namespace
 {
-	// AVPXWATR version 1's body, exactly: the version, x_min, z_min, x_max, z_max, y, texture_repeat and stock_water, 4 bytes each, then
-	// the texture's name: up to 127 letters, a NUL, and nothing but zeros after it (all zeros when stock_water picks a stock picture)
-	int const kWaterNameBytes = 128;
-	int const kWaterBodyBytes = 4 * 8 + kWaterNameBytes;
-
 	// AvPx's built-in stock water pictures, picked by number (stock_water 1 to 5; the owner's (b), 2026-11-29: "Level's own + stock
 	// water"). The paths are the game's own, the ones stock water loads (d3d_hud.cpp:351-364), fixed here: a record gives only the number,
 	// never a name, so no file is ever opened by a name from a level (Tao 3)
@@ -3709,9 +3705,6 @@ namespace
 	bool stockMade[5] = { false, false, false, false, false };
 	texID_t stockImage[5];
 
-	// Every coordinate within +-2^24 before any sum is made, so no width, area or patch count can overflow an int
-	int const kFarthest = 1 << 24;
-
 	// The quad size: the water is laid out from it, as many patches as the rectangle needs. 500 units, half a metre, stock water's own
 	// size (its squares are 320 to 670: Drake's map, AvP-docs/review/water-and-duck-map-drake.md) and the owner's default, 2026-11-29:
 	// "make the algorithm based on minimal quad size and we start with stock game's 0.5 quads by default". A patch is 15 quads across,
@@ -3720,43 +3713,11 @@ namespace
 
 	// The patches in the whole level, every surface together: a guard for a hostile file, not a limit a real level meets (the whole of
 
-	// A chunk's 8-letter name as the log can show it: a byte that isn't plain ASCII is written as \xNN
-	std::string Shown(char const *name)
-	{
-		std::string shown;
-
-		for (int i = 0; i < 8; i++)
-		{
-			unsigned char const c = (unsigned char)name[i];
-
-			if (c >= 0x20 && c < 0x7f)
-			{
-				shown += (char)c;
-			}
-			else
-			{
-				char hex[8];
-				snprintf(hex, sizeof(hex), "\\x%02x", c);
-				shown += hex;
-			}
-		}
-
-		return shown;
-	}
-
 	// One line in the log for a record left out: the file, the record, what it is, and the rule it broke
 	void LeftOut(char const *file, int record, std::string const &what, std::string const &why)
 	{
 		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + why
 		          + "; left out: the level plays without it");
-	}
-
-	// A 4-byte number at a byte offset, copied out, so a record that starts at any byte is read safely
-	int IntAt(char const *bytes, int at)
-	{
-		int value;
-		memcpy(&value, bytes + at, 4);
-		return value;
 	}
 
 	// The level's own image for a name in its own texture list (BMPNAMES), or -1. Only that list is looked in: no file is ever opened by a
@@ -3793,91 +3754,75 @@ namespace
 		return -1;
 	}
 
-	// AVPXRAIN version 1's body: version, the module's object index (OBJHEAD1 index_num), its 64-byte name (Drake's s3)
-	int const kRainBodyBytes = 4 + 4 + 64;
-
-	// Colony's density: 999 drops over its 40,872 square metres, one drop to about 41 square metres (Drake's s1), in square units (mm)
-	long long const kRainAreaPerDrop = 41000000;
-
-	// A name from the file as the log can show it: a byte that isn't plain ASCII is written as ?
-	std::string Plain(char const *name, int bytes)
+	// THE LEVEL'S REAL MODULES (mtype_module, not infinite), in the module array's order, with their boxes in the world, for avpx_data_rules.h's checks. *any is the
+	// array holding any entry at all (TakeWater's "the level has no modules" asks only that). The array ends at its first empty place
+	void RealModules(std::vector<MODULE const *> *real, std::vector<AvPxRules::Box> *boxes, bool *any)
 	{
-		std::string shown;
+		MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
 
-		for (int i = 0; i < bytes && name[i]; i++)
+		if (any)
 		{
-			unsigned char const c = (unsigned char)name[i];
-			shown += (c >= 0x20 && c < 0x7f) ? (char)c : '?';
+			*any = modules && *modules;
 		}
 
-		return shown;
+		for (MODULE **m = modules; m && *m; m++)
+		{
+			MODULE const *const module = *m;
+
+			if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+			{
+				continue;
+			}
+
+			AvPxRules::Box box;
+
+			box.low[0] = (long long)module->m_world.vx + module->m_minx;
+			box.low[1] = (long long)module->m_world.vy + module->m_miny;
+			box.low[2] = (long long)module->m_world.vz + module->m_minz;
+			box.high[0] = (long long)module->m_world.vx + module->m_maxx;
+			box.high[1] = (long long)module->m_world.vy + module->m_maxy;
+			box.high[2] = (long long)module->m_world.vz + module->m_maxz;
+			real->push_back(module);
+			boxes->push_back(box);
+		}
+	}
+
+	// A record's picture, after its own checks: AvPx's stock picture by number (made once a level), or the level's own texture by name; -1 when it can't be had
+	int RecordImage(RIFFHANDLE level, int stock, std::string const &texture)
+	{
+		if (stock)
+		{
+			if (!stockMade[stock - 1])
+			{
+				stockImage[stock - 1] = Tex_CreateFromRIM(kStockWater[stock - 1]);
+				stockMade[stock - 1] = true;
+			}
+
+			return stockImage[stock - 1] == MISSING_TEXTURE ? -1 : (int)stockImage[stock - 1];
+		}
+
+		return LevelImage(level, texture.c_str());
 	}
 
 	// An AVPXRAIN record: one module that rains, kept in AvPxRainModules when every check passes. Its drops are shared out once every
-	// record is read (AvPxData_ReadLevel)
+	// record is read (AvPxData_ReadLevel). The checks are avpx_data_rules.h's; the level's objects and modules are looked at here
 	void TakeRain(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
 	{
 		std::string const what = "AVPXRAIN, a module that rains";
-
-		if (version != 1)
-		{
-			LeftOut(file, record, what, "version " + std::to_string(version) + " is newer than this AvPx reads (1)");
-			return;
-		}
-
-		if (bytes != kRainBodyBytes)
-		{
-			LeftOut(file, record, what, "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kRainBodyBytes));
-			return;
-		}
-
-		if (AvPxRainModuleCount >= kAvPxRainMostModules)
-		{
-			LeftOut(file, record, what, "a level has at most " + std::to_string(kAvPxRainMostModules) + " modules that rain");
-			return;
-		}
-
-		int const index = IntAt(body, 4);
-
-		if (index < 0 || index > Object_Chunk::Max_Index_Num)
-		{
-			LeftOut(file, record, what, "object index " + std::to_string(index) + " is not from 0 to " + std::to_string(Object_Chunk::Max_Index_Num));
-			return;
-		}
-
-		// The name: 1 to 63 plain ASCII bytes, a NUL, then only zeros, so one name is written only one way
-		char name[64];
-		memcpy(name, body + 8, sizeof(name));
-		int length = 0;
-
-		while (length < (int)sizeof(name) && name[length])
-		{
-			length++;
-		}
-
-		bool plain = length > 0 && length < (int)sizeof(name);
-
-		for (int i = 0; plain && i < (int)sizeof(name); i++)
-		{
-			unsigned char const c = (unsigned char)name[i];
-			plain = i < length ? (c >= 0x20 && c < 0x7f) : c == 0;
-		}
-
-		if (!plain)
-		{
-			LeftOut(file, record, what, "its module name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros");
-			return;
-		}
-
-		std::string const named = "module #" + std::to_string(index) + " \"" + std::string(name, length) + "\"";
+		std::vector<int> earlier;
 
 		for (int i = 0; i < AvPxRainModuleCount; i++)
 		{
-			if (AvPxRainModules[i].index == index)
-			{
-				LeftOut(file, record, what, named + " is already named by an earlier record");
-				return;
-			}
+			earlier.push_back(AvPxRainModules[i].index);
+		}
+
+		AvPxRules::RainRecord rain;
+		std::string why = AvPxRules::RainRecordWhy(version, body, bytes, AvPxRainModuleCount, kAvPxRainMostModules, Object_Chunk::Max_Index_Num, earlier, &rain);
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, why);
+			return;
 		}
 
 		// The object with that index, in the level's own list
@@ -3887,40 +3832,22 @@ namespace
 
 		for (LIF<Object_Chunk *> each(&objects); !each.done() && !object; each.next())
 		{
-			if (each()->object_data.index_num == index)
+			if (each()->object_data.index_num == rain.index)
 			{
 				object = each();
 			}
 		}
 
-		if (!object)
-		{
-			LeftOut(file, record, what, named + " is not in this map (renamed or deleted?)");
-			return;
-		}
-
 		// A module, made as one by this load: the module flag set, the placed-object flag clear, and copy_rif_data's own number for it
-		Object_Header_Chunk *const header = object->get_header();
+		Object_Header_Chunk *const header = object ? object->get_header() : 0;
 		int const flags = header ? header->flags : 0;
+		bool const isModule = object && (flags & OBJECT_FLAG_MODULE_OBJECT) && !(flags & OBJECT_FLAG_PLACED_OBJECT) && object->program_object_index >= 0;
 
-		if (!(flags & OBJECT_FLAG_MODULE_OBJECT) || (flags & OBJECT_FLAG_PLACED_OBJECT) || object->program_object_index < 0)
+		why = AvPxRules::RainObjectWhy(rain, object != 0, isModule, object ? object->object_data.o_name : "", OBJECT_NAME_BYTES);
+
+		if (!why.empty())
 		{
-			LeftOut(file, record, what, "object #" + std::to_string(index) + " is not one of this level's modules");
-			return;
-		}
-
-		char const *const objectName = object->object_data.o_name;
-		int objectLength = 0;
-
-		while (objectLength < OBJECT_NAME_BYTES && objectName[objectLength])
-		{
-			objectLength++;
-		}
-
-		if (objectLength != length || memcmp(objectName, name, length))
-		{
-			LeftOut(file, record, what, "object #" + std::to_string(index) + " is \"" + Plain(objectName, objectLength) + "\", not \""
-			        + std::string(name, length) + "\" (renamed?)");
+			LeftOut(file, record, what, why);
 			return;
 		}
 
@@ -3936,99 +3863,20 @@ namespace
 
 		int const place = object->program_object_index + 1;
 		MODULE const *const module = place < count ? modules[place] : 0;
+		bool const hasModule = module && module->m_type == mtype_module && !(module->m_flags & m_flag_infinite);
+		AvPxRules::Box box = {};
 
-		if (!module || module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+		if (hasModule)
 		{
-			LeftOut(file, record, what, named + " has no module of its own in the game");
-			return;
+			box.low[0] = (long long)module->m_world.vx + module->m_minx;
+			box.low[1] = (long long)module->m_world.vy + module->m_miny;
+			box.low[2] = (long long)module->m_world.vz + module->m_minz;
+			box.high[0] = (long long)module->m_world.vx + module->m_maxx;
+			box.high[1] = (long long)module->m_world.vy + module->m_maxy;
+			box.high[2] = (long long)module->m_world.vz + module->m_maxz;
 		}
 
-		// Its box: every number within +-2^24, so no width, area or drop place can overflow
-		long long const box[6] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny,
-		                           (long long)module->m_world.vz + module->m_minz, (long long)module->m_world.vx + module->m_maxx,
-		                           (long long)module->m_world.vy + module->m_maxy, (long long)module->m_world.vz + module->m_maxz };
-
-		for (int k = 0; k < 6; k++)
-		{
-			if (box[k] < -kFarthest || box[k] > kFarthest)
-			{
-				LeftOut(file, record, what, named + "'s box goes past +-" + std::to_string(kFarthest));
-				return;
-			}
-		}
-
-		if (box[3] <= box[0] || box[5] <= box[2] || box[4] <= box[1])
-		{
-			LeftOut(file, record, what, named + "'s box has no width, depth or height, so no rain can fall in it");
-			return;
-		}
-
-		AvPxRainModule &rain = AvPxRainModules[AvPxRainModuleCount];
-		rain.module = module;
-		rain.index = index;
-		rain.xMin = (int)box[0];
-		rain.yMin = (int)box[1];
-		rain.zMin = (int)box[2];
-		rain.xMax = (int)box[3];
-		rain.yMax = (int)box[4];
-		rain.zMax = (int)box[5];
-		rain.firstDrop = rain.drops = 0;   // shared out once every record is read
-		AvPxRainModuleCount++;
-	}
-
-	// An AVPXFALL record: one waterfall, kept in AvPxFalls when every check passes. Which water its foot lands in, and its spray drops, are
-	// found once every record is read (AvPxData_ReadLevel)
-	void TakeFall(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
-	{
-		std::string const what = "AVPXFALL, a waterfall";
-		int const kFallBodyBytes = 13 * 4 + kWaterNameBytes;   // 180
-
-		if (version > 1)
-		{
-			LeftOut(file, record, what, "version " + std::to_string(version) + " is newer than this AvPx reads (1)");
-			return;
-		}
-
-		if (bytes != kFallBodyBytes)
-		{
-			LeftOut(file, record, what, "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kFallBodyBytes));
-			return;
-		}
-
-		if (AvPxFallCount >= kAvPxFallMost)
-		{
-			LeftOut(file, record, what, "a level has at most " + std::to_string(kAvPxFallMost) + " waterfalls");
-			return;
-		}
-
-		int const along = IntAt(body, 4), from = IntAt(body, 8), to = IntAt(body, 12), at = IntAt(body, 16);
-		int const top = IntAt(body, 20), bottom = IntAt(body, 24), pours = IntAt(body, 28), scroll = IntAt(body, 32);
-		int const alpha = IntAt(body, 36), spray = IntAt(body, 40), repeat = IntAt(body, 44), stock = IntAt(body, 48);
-		char const *const name = body + 52;
-
-		char const *const fields[5] = { "lip_from", "lip_to", "lip_at", "top_y", "bottom_y" };
-		int const values[5] = { from, to, at, top, bottom };
-
-		for (int i = 0; i < 5; i++)
-		{
-			if (values[i] < -kFarthest || values[i] > kFarthest)
-			{
-				LeftOut(file, record, what, std::string(fields[i]) + " " + std::to_string(values[i]) + " is past +-" + std::to_string(kFarthest));
-				return;
-			}
-		}
-
-		// Each rule in words, the first one broken
-		std::string const why = along != 0 && along != 1 ? "along " + std::to_string(along) + " is neither 0 (x) nor 1 (z)"
-		                      : from >= to ? "lip_from " + std::to_string(from) + " is not below lip_to " + std::to_string(to)
-		                      : top >= bottom ? "top_y " + std::to_string(top) + " is not above bottom_y " + std::to_string(bottom) + " (y grows downwards)"
-		                      : pours != 1 && pours != -1 ? "pours " + std::to_string(pours) + " is neither +1 nor -1"
-		                      : scroll < 0 || scroll > 100000 ? "scroll " + std::to_string(scroll) + " is not from 0 to 100000"
-		                      : alpha < 0 || alpha > 255 ? "alpha " + std::to_string(alpha) + " is not from 0 to 255"
-		                      : spray != 0 && spray != 1 ? "spray " + std::to_string(spray) + " is neither 0 nor 1"
-		                      : repeat != 0 && (repeat < 64 || repeat > kFarthest) ? "texture_repeat " + std::to_string(repeat) + " is neither 0 nor from 64 to " + std::to_string(kFarthest)
-		                      : stock < 0 || stock > 5 ? "stock_water " + std::to_string(stock) + " is not from 0 to 5"
-		                      : std::string();
+		why = AvPxRules::RainBoxWhy(rain, hasModule, box);
 
 		if (!why.empty())
 		{
@@ -4036,395 +3884,166 @@ namespace
 			return;
 		}
 
-		// The name, as a water surface's: plain ASCII, then a NUL inside the field, then nothing but zeros; all zeros with a stock picture
-		int length = 0;
+		AvPxRainModule &kept = AvPxRainModules[AvPxRainModuleCount];
+		kept.module = module;
+		kept.index = rain.index;
+		kept.xMin = (int)box.low[0];   // each within +-2^24: RainBoxWhy
+		kept.yMin = (int)box.low[1];
+		kept.zMin = (int)box.low[2];
+		kept.xMax = (int)box.high[0];
+		kept.yMax = (int)box.high[1];
+		kept.zMax = (int)box.high[2];
+		kept.firstDrop = kept.drops = 0;   // shared out once every record is read
+		AvPxRainModuleCount++;
+	}
 
-		while (length < kWaterNameBytes && name[length])
+	// An AVPXFALL record: one waterfall, kept in AvPxFalls when every check passes. Which water its foot lands in, and its spray drops, are
+	// found once every record is read (AvPxData_ReadLevel). The checks are avpx_data_rules.h's, in their phases: the record, its picture, its place
+	void TakeFall(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
+	{
+		std::string const what = "AVPXFALL, a waterfall";
+		AvPxRules::FallRecord r;
+		std::string why = AvPxRules::FallRecordWhy(version, body, bytes, AvPxFallCount, kAvPxFallMost, &r);
+
+		if (!why.empty())
 		{
-			length++;
-		}
-
-		bool nameKept = stock ? length == 0 : (length > 0 && length < kWaterNameBytes);
-
-		for (int i = 0; nameKept && i < kWaterNameBytes; i++)
-		{
-			unsigned char const c = (unsigned char)name[i];
-			nameKept = i < length ? (c >= 0x20 && c <= 0x7e) : c == 0;
-		}
-
-		if (!nameKept)
-		{
-			LeftOut(file, record, what, stock ? "it picks stock water " + std::to_string(stock) + " and its texture field isn't all zeros"
-			                                  : "its texture name isn't 1 to 127 plain ASCII bytes, a NUL and then only zeros");
+			LeftOut(file, record, what, why);
 			return;
 		}
 
-		std::string const texture = stock ? std::string(kStockWater[stock - 1]) : std::string(name, length);
-		int image = -1;
-
-		if (stock)
-		{
-			if (!stockMade[stock - 1])
-			{
-				stockImage[stock - 1] = Tex_CreateFromRIM(kStockWater[stock - 1]);
-				stockMade[stock - 1] = true;
-			}
-
-			image = stockImage[stock - 1] == MISSING_TEXTURE ? -1 : (int)stockImage[stock - 1];
-		}
-		else
-		{
-			image = LevelImage(level, texture.c_str());
-		}
+		std::string const texture = r.stock ? std::string(kStockWater[r.stock - 1]) : r.name;
+		int const image = RecordImage(level, r.stock, texture);
 
 		if (image < 0)
 		{
-			LeftOut(file, record, what, stock ? "AvPx's stock water " + std::to_string(stock) + " (" + texture + ") can't be loaded"
-			                                  : "its texture \"" + texture + "\" is not one of the level's own loaded textures");
+			LeftOut(file, record, what, r.stock ? "AvPx's stock water " + std::to_string(r.stock) + " (" + texture + ") can't be loaded"
+			                                    : "its texture \"" + texture + "\" is not one of the level's own loaded textures");
 			return;
 		}
 
-		// The level's own box, all its rooms together (not the infinite module at the array's start)
-		MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
-		long long least[3] = { 0, 0, 0 }, most[3] = { 0, 0, 0 };
-		bool any = false;
+		std::vector<MODULE const *> real;
+		std::vector<AvPxRules::Box> boxes;
+		AvPxRules::FallPlace place;
 
-		for (MODULE **m = modules; m && *m; m++)
+		RealModules(&real, &boxes, 0);
+		why = AvPxRules::FallPlaceWhy(r, boxes, &place);
+
+		if (!why.empty())
 		{
-			MODULE const *const module = *m;
-
-			if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
-			{
-				continue;
-			}
-
-			long long const low[3] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny,
-			                           (long long)module->m_world.vz + module->m_minz };
-			long long const high[3] = { (long long)module->m_world.vx + module->m_maxx, (long long)module->m_world.vy + module->m_maxy,
-			                            (long long)module->m_world.vz + module->m_maxz };
-
-			for (int k = 0; k < 3; k++)
-			{
-				least[k] = !any || low[k] < least[k] ? low[k] : least[k];
-				most[k] = !any || high[k] > most[k] ? high[k] : most[k];
-			}
-
-			any = true;
-		}
-
-		if (!any)
-		{
-			LeftOut(file, record, what, "the level has no modules");
-			return;
-		}
-
-		// CUT TO THE LEVEL'S BOX, as a water surface is (Drake's trim): the lip along its axis, the top and the foot in y. Each cut number
-		// lies between the record's own two, which are within +-2^24, so each fits an int
-		int const lip = along == 0 ? 0 : 2, other = along == 0 ? 2 : 0;
-
-		if (at < least[other] || at > most[other])
-		{
-			LeftOut(file, record, what, "its lip_at " + std::to_string(at) + " is outside the level (" + std::to_string(least[other]) + ".."
-			        + std::to_string(most[other]) + ")");
-			return;
-		}
-
-		long long const cutFrom = least[lip] > from ? least[lip] : from, cutTo = most[lip] < to ? most[lip] : to;
-		long long const cutTop = least[1] > top ? least[1] : top, cutBottom = most[1] < bottom ? most[1] : bottom;
-
-		if (cutFrom >= cutTo || cutTop >= cutBottom)
-		{
-			LeftOut(file, record, what, "its sheet is wholly outside the level: nothing is left of it inside");
+			LeftOut(file, record, what, why);
 			return;
 		}
 
 		AvPxFall &fall = AvPxFalls[AvPxFallCount];
 		fall.modules.clear();
 
-		// The modules the sheet passes through: drawn while one of them is on screen
-		for (MODULE **m = modules; m && *m; m++)
+		for (int const i : place.modules)
 		{
-			MODULE const *const module = *m;
-
-			if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
-			{
-				continue;
-			}
-
-			long long const low[3] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny,
-			                           (long long)module->m_world.vz + module->m_minz };
-			long long const high[3] = { (long long)module->m_world.vx + module->m_maxx, (long long)module->m_world.vy + module->m_maxy,
-			                            (long long)module->m_world.vz + module->m_maxz };
-
-			if (low[lip] < cutTo && high[lip] > cutFrom && low[other] <= at && at <= high[other] && low[1] < cutBottom && high[1] > cutTop)
-			{
-				fall.modules.push_back(module);
-			}
+			fall.modules.push_back(real[i]);
 		}
 
-		if (fall.modules.empty())
-		{
-			LeftOut(file, record, what, "its sheet lies in none of the level's modules");
-			return;
-		}
-
-		fall.along = along;
-		fall.from = (int)cutFrom;
-		fall.to = (int)cutTo;
-		fall.at = at;
-		fall.topY = (int)cutTop;
-		fall.bottomY = (int)cutBottom;
-		fall.pours = pours;
-		fall.scroll = scroll;
-		fall.alpha = alpha;
-		fall.spray = spray;
-		fall.textureRepeat = repeat;
+		fall.along = r.along;
+		fall.from = place.from;
+		fall.to = place.to;
+		fall.at = r.at;
+		fall.topY = place.top;
+		fall.bottomY = place.bottom;
+		fall.pours = r.pours;
+		fall.scroll = r.scroll;
+		fall.alpha = r.alpha;
+		fall.spray = r.spray;
+		fall.textureRepeat = r.repeat;
 		fall.texture = image;
-		fall.textureFrom = from;
-		fall.textureTo = to;
-		fall.textureTop = top;
-		fall.textureBottom = bottom;
+		fall.textureFrom = r.from;
+		fall.textureTo = r.to;
+		fall.textureTop = r.top;
+		fall.textureBottom = r.bottom;
 		fall.water = -1;
 		fall.firstDrop = fall.drops = 0;
 		AvPxFallCount++;
 
-		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): the lip along " + (along ? "z " : "x ")
-		          + std::to_string(fall.from) + ".." + std::to_string(fall.to) + " at " + (along ? "x " : "z ") + std::to_string(at) + ", y "
-		          + std::to_string(fall.topY) + " down to " + std::to_string(fall.bottomY) + ", pouring to " + (pours > 0 ? "+" : "-") + (along ? "x" : "z")
-		          + (stock ? ", AvPx's stock water " + std::to_string(stock) + " \"" : ", the level's texture \"") + texture + "\" (image " + std::to_string(image)
-		          + ") repeating every " + (repeat ? std::to_string(repeat) : std::string("sheet")) + ", running down " + std::to_string(scroll) + " a second, alpha "
-		          + std::to_string(alpha) + (spray ? ", spray" : ", no spray") + ", in " + std::to_string(fall.modules.size()) + " module(s)");
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): the lip along " + (r.along ? "z " : "x ")
+		          + std::to_string(fall.from) + ".." + std::to_string(fall.to) + " at " + (r.along ? "x " : "z ") + std::to_string(r.at) + ", y "
+		          + std::to_string(fall.topY) + " down to " + std::to_string(fall.bottomY) + ", pouring to " + (r.pours > 0 ? "+" : "-") + (r.along ? "x" : "z")
+		          + (r.stock ? ", AvPx's stock water " + std::to_string(r.stock) + " \"" : ", the level's texture \"") + texture + "\" (image " + std::to_string(image)
+		          + ") repeating every " + (r.repeat ? std::to_string(r.repeat) : std::string("sheet")) + ", running down " + std::to_string(r.scroll) + " a second, alpha "
+		          + std::to_string(r.alpha) + (r.spray ? ", spray" : ", no spray") + ", in " + std::to_string(fall.modules.size()) + " module(s)");
 	}
 
-	// An AVPXWATR record: one water surface, kept in AvPxWaterSurfaces when every check passes
+	// An AVPXWATR record: one water surface, kept in AvPxWaterSurfaces when every check passes. The checks are avpx_data_rules.h's, in their phases
 	void TakeWater(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
 	{
 		std::string const what = "AVPXWATR, a water surface";
+		AvPxRules::WaterRecord r;
+		std::string why = AvPxRules::WaterRecordWhy(version, body, bytes, AvPxWaterSurfaceCount, kAvPxWaterMostSurfaces, &r);
 
-		if (version > 1)
+		if (!why.empty())
 		{
-			LeftOut(file, record, what, "version " + std::to_string(version) + " is newer than this AvPx reads (1)");
+			LeftOut(file, record, what, why);
 			return;
 		}
 
-		if (bytes != kWaterBodyBytes)
-		{
-			LeftOut(file, record, what, "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kWaterBodyBytes));
-			return;
-		}
-
-		if (AvPxWaterSurfaceCount >= kAvPxWaterMostSurfaces)
-		{
-			LeftOut(file, record, what, "a level has at most " + std::to_string(kAvPxWaterMostSurfaces) + " water surfaces");
-			return;
-		}
-
-		int const xMin = IntAt(body, 4), zMin = IntAt(body, 8), xMax = IntAt(body, 12), zMax = IntAt(body, 16);
-		int const y = IntAt(body, 20), repeat = IntAt(body, 24), stock = IntAt(body, 28);
-		char const *const name = body + 32;
-
-		char const *const fields[5] = { "x_min", "z_min", "x_max", "z_max", "y" };
-		int const values[5] = { xMin, zMin, xMax, zMax, y };
-
-		for (int i = 0; i < 5; i++)
-		{
-			if (values[i] < -kFarthest || values[i] > kFarthest)
-			{
-				LeftOut(file, record, what, std::string(fields[i]) + " " + std::to_string(values[i]) + " is past +-" + std::to_string(kFarthest));
-				return;
-			}
-		}
-
-		if (xMin >= xMax || zMin >= zMax)
-		{
-			LeftOut(file, record, what, "x " + std::to_string(xMin) + ".." + std::to_string(xMax) + ", z " + std::to_string(zMin) + ".."
-			        + std::to_string(zMax) + ": each start must be below its end");
-			return;
-		}
-
-		if (repeat != 0 && (repeat < 64 || repeat > kFarthest))
-		{
-			LeftOut(file, record, what, "texture_repeat " + std::to_string(repeat) + " is neither 0 nor from 64 to " + std::to_string(kFarthest));
-			return;
-		}
-
-		if (stock < 0 || stock > 5)
-		{
-			LeftOut(file, record, what, "stock_water " + std::to_string(stock) + (stock < 0 ? " is below 0" : " is a stock picture this AvPx doesn't know (1 to 5)"));
-			return;
-		}
-
-		// The name: plain ASCII, then a NUL inside the field, then nothing but zeros. With a stock picture, the whole field is zeros
-		int length = 0;
-
-		while (length < kWaterNameBytes && name[length])
-		{
-			length++;
-		}
-
-		if (stock ? length != 0 : (length == 0 || length == kWaterNameBytes))
-		{
-			LeftOut(file, record, what, stock ? "it picks stock water " + std::to_string(stock) + " and also names a texture"
-			                            : (length ? "its texture name has no end inside its 128 bytes" : "its texture name is empty"));
-			return;
-		}
-
-		for (int i = 0; i < kWaterNameBytes; i++)
-		{
-			unsigned char const c = (unsigned char)name[i];
-
-			if ((i < length && (c < 0x20 || c > 0x7e)) || (i > length && c != 0))
-			{
-				LeftOut(file, record, what, i < length ? "its texture name has a byte that isn't plain ASCII"
-				                                       : "its texture name's field has bytes after the name's end");
-				return;
-			}
-		}
-
-		std::string const texture = stock ? std::string(kStockWater[stock - 1]) : std::string(name, length);
-		int image = -1;
-
-		if (stock)
-		{
-			if (!stockMade[stock - 1])
-			{
-				stockImage[stock - 1] = Tex_CreateFromRIM(kStockWater[stock - 1]);
-				stockMade[stock - 1] = true;
-			}
-
-			image = stockImage[stock - 1] == MISSING_TEXTURE ? -1 : (int)stockImage[stock - 1];
-		}
-		else
-		{
-			image = LevelImage(level, texture.c_str());
-		}
+		std::string const texture = r.stock ? std::string(kStockWater[r.stock - 1]) : r.name;
+		int const image = RecordImage(level, r.stock, texture);
 
 		if (image < 0)
 		{
-			LeftOut(file, record, what, stock ? "AvPx's stock water " + std::to_string(stock) + " (" + texture + ") can't be loaded"
-			                                  : "its texture \"" + texture + "\" is not one of the level's own loaded textures");
+			LeftOut(file, record, what, r.stock ? "AvPx's stock water " + std::to_string(r.stock) + " (" + texture + ") can't be loaded"
+			                                    : "its texture \"" + texture + "\" is not one of the level's own loaded textures");
 			return;
 		}
 
-		// The level's own box (all its modules together), and the modules the rectangle touches at its height
-		MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
+		std::vector<MODULE const *> real;
+		std::vector<AvPxRules::Box> boxes;
+		bool any = false;
+		AvPxRules::WaterPlace place;
 
-		if (!modules || !*modules)
+		RealModules(&real, &boxes, &any);
+		why = AvPxRules::WaterPlaceWhy(r, any, boxes, &place);
+
+		// a surface cut to the level's box says so first, whether or not a module then holds it (Drake's trim)
+		if (place.cut && place.trimmed)
 		{
-			LeftOut(file, record, what, "the level has no modules");
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(r.xMin) + ".."
+			          + std::to_string(r.xMax) + ", z " + std::to_string(r.zMin) + ".." + std::to_string(r.zMax) + " goes past the level (x "
+			          + std::to_string(place.least[0]) + ".." + std::to_string(place.most[0]) + ", z " + std::to_string(place.least[2]) + ".." + std::to_string(place.most[2])
+			          + "), so it is trimmed to x " + std::to_string(place.xMin) + ".." + std::to_string(place.xMax) + ", z " + std::to_string(place.zMin) + ".."
+			          + std::to_string(place.zMax) + "; its texture lies as it would on the whole surface, and the file is unchanged");
+		}
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, why);
 			return;
-		}
-
-		long long least[3] = { 0, 0, 0 }, most[3] = { 0, 0, 0 };
-		bool first = true;
-
-		for (MODULE **m = modules; *m; m++)
-		{
-			MODULE const *const module = *m;
-
-			// The level's own rooms only: not the infinite module copy_rif_data puts at the array's start, which has no extent
-			if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
-			{
-				continue;
-			}
-
-			long long const low[3] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny,
-			                           (long long)module->m_world.vz + module->m_minz };
-			long long const high[3] = { (long long)module->m_world.vx + module->m_maxx, (long long)module->m_world.vy + module->m_maxy,
-			                            (long long)module->m_world.vz + module->m_maxz };
-
-			for (int k = 0; k < 3; k++)
-			{
-				least[k] = first || low[k] < least[k] ? low[k] : least[k];
-				most[k] = first || high[k] > most[k] ? high[k] : most[k];
-			}
-
-			first = false;
-
-		}
-
-		// A height can't be cut down to the level: a surface above or below every one of its modules is left out
-		if (y < least[1] || y > most[1])
-		{
-			LeftOut(file, record, what, "at y " + std::to_string(y) + " it is above or below the whole level (y " + std::to_string(least[1]) + ".."
-			        + std::to_string(most[1]) + ")");
-			return;
-		}
-
-		// CUT TO THE LEVEL'S BOX (the owner, 2026-11-29, "AvPx trims it": his Derelict water, drawn in Open Inteng, went 28 units past the
-		// level's z and was left out whole). What lies past the level's box, all its modules together, can never be seen or swum in, so it is
-		// cut off here, as the level loads; the file keeps the surface as it was written. Only when nothing is left is the surface left out.
-		// Added 2026-11-29 by Melanikus (Drake) for the AvP port
-		long long const cutXMin = least[0] > xMin ? least[0] : xMin, cutXMax = most[0] < xMax ? most[0] : xMax;
-		long long const cutZMin = least[2] > zMin ? least[2] : zMin, cutZMax = most[2] < zMax ? most[2] : zMax;
-
-		if (cutXMin >= cutXMax || cutZMin >= cutZMax)
-		{
-			LeftOut(file, record, what, "x " + std::to_string(xMin) + ".." + std::to_string(xMax) + ", z " + std::to_string(zMin) + ".."
-			        + std::to_string(zMax) + " is wholly outside the level (x " + std::to_string(least[0]) + ".." + std::to_string(most[0]) + ", z "
-			        + std::to_string(least[2]) + ".." + std::to_string(most[2]) + "): nothing is left of it inside");
-			return;
-		}
-
-		// Each cut number lies between the record's own min and max, which are within +-2^24 (checked above), so each fits an int
-		int const inXMin = (int)cutXMin, inXMax = (int)cutXMax, inZMin = (int)cutZMin, inZMax = (int)cutZMax;
-
-		if (inXMin != xMin || inXMax != xMax || inZMin != zMin || inZMax != zMax)
-		{
-			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(xMin) + ".."
-			          + std::to_string(xMax) + ", z " + std::to_string(zMin) + ".." + std::to_string(zMax) + " goes past the level (x "
-			          + std::to_string(least[0]) + ".." + std::to_string(most[0]) + ", z " + std::to_string(least[2]) + ".." + std::to_string(most[2])
-			          + "), so it is trimmed to x " + std::to_string(inXMin) + ".." + std::to_string(inXMax) + ", z " + std::to_string(inZMin) + ".."
-			          + std::to_string(inZMax) + "; its texture lies as it would on the whole surface, and the file is unchanged");
 		}
 
 		AvPxWaterSurface &surface = AvPxWaterSurfaces[AvPxWaterSurfaceCount];
 		surface.modules.clear();
 
-		for (MODULE **m = modules; *m; m++)
+		for (int const i : place.modules)
 		{
-			MODULE const *const module = *m;
-
-			if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
-			{
-				continue;
-			}
-
-			long long const x0 = (long long)module->m_world.vx + module->m_minx, x1 = (long long)module->m_world.vx + module->m_maxx;
-			long long const y0 = (long long)module->m_world.vy + module->m_miny, y1 = (long long)module->m_world.vy + module->m_maxy;
-			long long const z0 = (long long)module->m_world.vz + module->m_minz, z1 = (long long)module->m_world.vz + module->m_maxz;
-
-			if (x0 < inXMax && x1 > inXMin && z0 < inZMax && z1 > inZMin && y0 <= y && y <= y1)
-			{
-				surface.modules.push_back(module);   // each module once: the array holds each once
-			}
+			surface.modules.push_back(real[i]);   // each module once: the array holds each once
 		}
 
-		if (surface.modules.empty())
-		{
-			LeftOut(file, record, what, "at y " + std::to_string(y) + " it lies in none of the level's modules");
-			return;
-		}
-
-		surface.xMin = inXMin;
-		surface.zMin = inZMin;
-		surface.xMax = inXMax;
-		surface.zMax = inZMax;
-		surface.textureXMin = xMin;   // the record's own rectangle, which the texture is laid over (AvPxWater_Draw)
-		surface.textureZMin = zMin;
-		surface.textureXMax = xMax;
-		surface.textureZMax = zMax;
-		surface.y = y;
-		surface.textureRepeat = repeat;
+		surface.xMin = place.xMin;
+		surface.zMin = place.zMin;
+		surface.xMax = place.xMax;
+		surface.zMax = place.zMax;
+		surface.textureXMin = r.xMin;   // the record's own rectangle, which the texture is laid over (AvPxWater_Draw)
+		surface.textureZMin = r.zMin;
+		surface.textureXMax = r.xMax;
+		surface.textureZMax = r.zMax;
+		surface.y = r.y;
+		surface.textureRepeat = r.repeat;
 		surface.texture = image;
 		surface.square = kSquare;
 		surface.tilesX = surface.tilesZ = 0;   // set once every record is read
 		AvPxWaterSurfaceCount++;
 
-		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(inXMin)
-		          + ".." + std::to_string(inXMax) + ", z " + std::to_string(inZMin) + ".." + std::to_string(inZMax) + ", y " + std::to_string(y)
-		          + (stock ? ", AvPx's stock water " + std::to_string(stock) + " \"" : ", the level's texture \"") + texture + "\" (image " + std::to_string(image) + ") repeating every "
-		          + (repeat ? std::to_string(repeat) : std::string("surface")) + ", in " + std::to_string(surface.modules.size()) + " module(s)");
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(place.xMin)
+		          + ".." + std::to_string(place.xMax) + ", z " + std::to_string(place.zMin) + ".." + std::to_string(place.zMax) + ", y " + std::to_string(r.y)
+		          + (r.stock ? ", AvPx's stock water " + std::to_string(r.stock) + " \"" : ", the level's texture \"") + texture + "\" (image " + std::to_string(image) + ") repeating every "
+		          + (r.repeat ? std::to_string(r.repeat) : std::string("surface")) + ", in " + std::to_string(surface.modules.size()) + " module(s)");
 	}
 }
 
@@ -4490,92 +4109,43 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		}
 
 		Miscellaneous_Chunk const *const ghost = (Miscellaneous_Chunk const *)each();
-		char const *const start = ghost->data;
-		signed int const total = (signed int)ghost->data_size;   // no more than the file's size, which the loader has bounded
-		int record = 0;
 
-		for (char const *at = start; start && at - start < total;)
+		// THE WALK, each record and its kind (avpx_data_rules.h AvPxRules::Walk: the loader's own size test, a version, a kind this AvPx reads). Its
+		// bytes are no more than the file's size, which the loader has bounded
+		for (AvPxRules::Found const &found : AvPxRules::Walk(ghost->data, (signed int)ghost->data_size))
 		{
-			record++;
-
-			// The same test the loader gives every chunk inside another. After a size that can't be real nothing else can be found
-			if (!ChildChunkFits(at, start, total))
+			switch (found.kind)
 			{
-				LeftOut(file, record, "the rest of AVPXDATA", "the record at byte " + std::to_string(at - start) + " gives a size that can't be real");
-				break;
-			}
-
-			char const *const here = at;
-			int const size = IntAt(here, 8);
-			char const *const body = here + 12;
-			int const bytes = size - 12;
-			std::string const kind = Shown(here);
-			at += size;
-
-			if (bytes < 4)
-			{
-				LeftOut(file, record, kind, "it has no version");
-				continue;
-			}
-
-			int const version = IntAt(body, 0);
-
-			if (version < 1)
-			{
-				LeftOut(file, record, kind, "version " + std::to_string(version) + " is below 1");
-			}
-			else if (!memcmp(here, "AVPXWATR", 8))
-			{
-				TakeWater(level, file, record, version, body, bytes);
-			}
-			else if (!memcmp(here, "AVPXRAIN", 8))
-			{
-				TakeRain(level, file, record, version, body, bytes);
-			}
-			else if (!memcmp(here, "AVPXFALL", 8))
-			{
-				TakeFall(level, file, record, version, body, bytes);
-			}
-			else
-			{
-				LeftOut(file, record, kind, "a kind this AvPx doesn't read");
+				case 'W': TakeWater(level, file, found.record, found.version, found.body, found.bytes); break;
+				case 'R': TakeRain(level, file, found.record, found.version, found.body, found.bytes); break;
+				case 'F': TakeFall(level, file, found.record, found.version, found.body, found.bytes); break;
+				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}
 	}
 
 	// The drops, shared out: each raining module gets Colony's density for its x, z area (at least one drop), and when the level would need
 	// more than AvPx's kAvPxRainMostDrops, every module's share shrinks alike; a module past the end of the pool gets none, and says so
-	long long wanted = 0;
+	std::vector<long long> areas;
 
 	for (int i = 0; i < AvPxRainModuleCount; i++)
 	{
 		AvPxRainModule const &rain = AvPxRainModules[i];
-		long long const area = (long long)(rain.xMax - rain.xMin) * (rain.zMax - rain.zMin);   // each side at most 2^25: at most 2^50
-		long long const drops = area / kRainAreaPerDrop;
-		wanted += drops > 0 ? drops : 1;
+
+		areas.push_back((long long)(rain.xMax - rain.xMin) * (rain.zMax - rain.zMin));   // each side at most 2^25: at most 2^50
 	}
 
+	std::vector<int> const shares = AvPxRules::RainDrops(areas, kAvPxRainMostDrops);
 	int used = 0;
 
 	for (int i = 0; i < AvPxRainModuleCount; i++)
 	{
 		AvPxRainModule &rain = AvPxRainModules[i];
-		long long const area = (long long)(rain.xMax - rain.xMin) * (rain.zMax - rain.zMin);
-		long long want = area / kRainAreaPerDrop;
-		want = want > 0 ? want : 1;
-
-		if (wanted > kAvPxRainMostDrops)
-		{
-			want = want * kAvPxRainMostDrops / wanted;   // at most 2^50 / 41,000,000 x 1000, far inside 64 bits
-			want = want > 0 ? want : 1;
-		}
-
-		int const left = kAvPxRainMostDrops - used;
 		rain.firstDrop = used;
-		rain.drops = want < left ? (int)want : left;
+		rain.drops = shares[(size_t)i];
 		used += rain.drops;
 
-		LogString("AvPx data, " + std::string(file) + ": rain in module #" + std::to_string(rain.index) + " \"" + Plain(rain.module->name ? rain.module->name : "", 64)
+		LogString("AvPx data, " + std::string(file) + ": rain in module #" + std::to_string(rain.index) + " \"" + AvPxRules::Plain(rain.module->name ? rain.module->name : "", 64)
 		          + "\": x " + std::to_string(rain.xMin) + ".." + std::to_string(rain.xMax) + ", y " + std::to_string(rain.yMin) + ".." + std::to_string(rain.yMax)
 		          + ", z " + std::to_string(rain.zMin) + ".." + std::to_string(rain.zMax) + ", " + std::to_string(rain.drops) + " drops"
 		          + (rain.drops == 0 ? " (AvPx's " + std::to_string(kAvPxRainMostDrops) + " are all taken: it stays dry)" : ""));
@@ -4599,29 +4169,23 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	}
 
 	int dropsUsed = 0;
+	std::vector<AvPxRules::Surface> surfaces;
+
+	for (int s = 0; s < AvPxWaterSurfaceCount; s++)
+	{
+		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+		AvPxRules::Surface const one = { surface.xMin, surface.zMin, surface.xMax, surface.zMax, surface.y };
+
+		surfaces.push_back(one);
+	}
 
 	for (int i = 0; i < AvPxFallCount; i++)
 	{
 		AvPxFall &fall = AvPxFalls[i];
 
-		for (int s = 0; s < AvPxWaterSurfaceCount && fall.water < 0; s++)
-		{
-			AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
-			int const lipMin = fall.along == 0 ? surface.xMin : surface.zMin, lipMax = fall.along == 0 ? surface.xMax : surface.zMax;
-			int const otherMin = fall.along == 0 ? surface.zMin : surface.xMin, otherMax = fall.along == 0 ? surface.zMax : surface.xMax;
-
-			if (surface.y > fall.topY && surface.y <= fall.bottomY && lipMin < fall.to && lipMax > fall.from && otherMin <= fall.at && fall.at <= otherMax)
-			{
-				fall.water = s;
-			}
-		}
-
-		int const share = sprayers ? kAvPxFallMostSprayDrops / sprayers : 0;
+		fall.water = AvPxRules::FallFootWater(fall.along, fall.from, fall.to, fall.at, fall.topY, fall.bottomY, surfaces);
 		fall.firstDrop = dropsUsed;
-		// About one drop to 15 cm of lip, 8 at least and 300 at most: stock's spray drops are big and glowing, so they add up, and 300 on a
-		// 4.5 m lip were one white blob (bed831eb's run, 2026-11-29)
-		int const wanted = (fall.to - fall.from) / 150 < 8 ? 8 : ((fall.to - fall.from) / 150 > 300 ? 300 : (fall.to - fall.from) / 150);
-		fall.drops = fall.spray ? (share < wanted ? share : wanted) : 0;
+		fall.drops = AvPxRules::FallSprayDrops(fall.from, fall.to, fall.spray != 0, sprayers, kAvPxFallMostSprayDrops);
 		dropsUsed += fall.drops;
 
 		LogString("AvPx data, " + std::string(file) + ": waterfall " + std::to_string(i + 1) + ": " + std::to_string(fall.drops) + " spray drops, "
@@ -4681,20 +4245,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		AvPxWaterSurface &surface = AvPxWaterSurfaces[i];
 		long long const width = surface.xMax - surface.xMin, depth = surface.zMax - surface.zMin;   // each at most 2^25: the bounds above
 
-		for (;;)
-		{
-			long long const span = (long long)kAvPxWaterTileSquares * surface.square;
-			long long const across = (width + span - 1) / span, deep = (depth + span - 1) / span;
-
-			if (across * deep <= kAvPxWaterMostTiles)
-			{
-				surface.tilesX = (int)across;
-				surface.tilesZ = (int)deep;
-				break;
-			}
-
-			surface.square *= 2;   // a tile covers the whole surface by 2^25 / 127 < 2^19, so this stays small
-		}
+		AvPxRules::WaterTiles(width, depth, surface.square, kAvPxWaterTileSquares, kAvPxWaterMostTiles, &surface.square, &surface.tilesX, &surface.tilesZ);
 
 		LogString("AvPx data, " + std::string(file) + ": water surface " + std::to_string(i + 1) + ": " + std::to_string(surface.tilesX) + " x "
 		          + std::to_string(surface.tilesZ) + " tiles on the card, squares of " + std::to_string(surface.square) + " units");
