@@ -131,8 +131,8 @@ This build doesn't read one either: a `servers.cfg` added by hand changes nothin
   at most once a second, and keeps the newest 20 pictures. Tell us the mark's number when you describe what you saw.
   If you've given F2 to one of your controls, F2 does that instead and marks nothing.
 - **The M5 guns:**
-  - **As a marine:** open the console and type `GIVEALLWEAPONS`, in capitals. (On a UK keyboard the console is the key under Esc;
-    on others it may be another key, or none, so tell us which key works for you.) It gives every marine
+  - **As a marine:** open the console and type `GIVEALLWEAPONS`, in capitals. (The console is the key under Esc, left of 1, on
+    every keyboard layout.) It gives every marine
     gun: the shotgun, the sniper rifle, the revolver, the M79 and the rest. It's the only way to get the sniper rifle for now,
     since no level places one yet.
 - **The console's test commands are on in this alpha,** typed in capitals, and using them doesn't stop you saving, unlocking levels
@@ -157,8 +157,8 @@ or port: those are written as `<user>`, `<computer>`, `<address>` and so on. It 
 - at the top, the game's version, the build it came from and your Windows version;
 - after a crash, what kind of crash it was and where in the program, as numbers. Nothing from memory, and nothing about your machine;
 - times: how long a load or a join took, round trips, the time of day;
-- **the names players typed in the lobby, and your game profile's name.** If you don't want yours in a posted log, play under a
-  name you're happy to show.
+- **your game profile's name,** in the line that says when the game can't make that profile's save file path. If you don't
+  want yours in a posted log, play under a name you're happy to show.
 
 If your Windows user name is also an ordinary word, such as "admin", that word is left out everywhere in the log, so a line may read
 oddly. That's on purpose: it leaves out too much rather than too little.
