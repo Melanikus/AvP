@@ -10,7 +10,8 @@
 //  4. each copy has exactly its one change: a size or a number in its 4 bytes, a name's end gone; a chunk dropped, doubled, swapped or
 //     moved with every size above it made right, so the copy still reads as a tree; a packed copy unpacks to the same bytes as the plain
 //     one; the package's own fields changed where asked;
-//  5. a change that names chunks the level doesn't have is refused, never made.
+//  5. a change that names chunks the level doesn't have is refused, never made;
+//  6. a chunk's name a map's name can't hold (a tab, a line end) leaves the list one line a copy, and gives no two copies one name.
 // It runs the tool's header, not its program; tests/rif_mutate_stock_test.cpp tries a stock level.
 //
 // HOW IT RUNS: tests/build.ps1 compiles this file, 3dc/win95/huffman.cpp and the game's custom map name rule, with the settings in
@@ -624,6 +625,42 @@ static void TestChangesThatDontFit()
 	Check(!RifMutate_Make(level, c, &copy), "a package change on a level that isn't packed is refused");
 }
 
+// ---- 6. chunk names a map's name can't hold (Vasquez, on 02dad81d)
+
+static void TestOddChunkNames()
+{
+	puts("6. chunk names with letters a map's name can't hold");
+
+	// two kinds of chunk whose 8-letter names differ only in a tab and a line end: a map's name holds neither, so both are written alike in a
+	// copy's name, and the list file is a line a copy with its fields between tabs
+	RifMutateLevel level;
+	Check(RifMutate_Open(Chunk("REBINFF2", Join({ Chunk("AB\tDEFGH", Numbers({ 1, 2 })), Chunk("AB\nDEFGH", Numbers({ 3, 4 })) })), &level) == 0,
+		"a level with two such kinds is read");
+
+	std::vector<RifMutateChange> const changes = RifMutate_Changes(level, 7, 2);
+	std::string const notInAField("\t\r\n\0", 4);
+	bool oneField = !changes.empty();
+	std::set<std::string> names;
+	size_t named = 0;
+	bool noneTwice = true;
+
+	for (RifMutateChange const &one : changes)
+	{
+		oneField = oneField && RifMutate_Words(level, one).find_first_of(notInAField) == std::string::npos;
+
+		std::string const name = RifMutate_Name("Odd", level, one);
+
+		if (!name.empty())
+		{
+			named++;
+			noneTwice = noneTwice && names.insert(name).second;
+		}
+	}
+
+	Check(oneField, "each change's words stay one field of one line in the list: no tab, line end or zero byte from a chunk's name");
+	Check(named > 0 && noneTwice, "no two changes get the same copy's name, so no copy is written over another (" + std::to_string(named) + " named)");
+}
+
 int main()
 {
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -633,6 +670,7 @@ int main()
 	TestTheChanges();
 	TestTheCopies();
 	TestChangesThatDontFit();
+	TestOddChunkNames();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	printf("%s\n", checksFailed ? "The rif_mutate test FAILED" : "The rif_mutate test passed");
