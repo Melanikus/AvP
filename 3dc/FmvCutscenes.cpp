@@ -7,6 +7,9 @@
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   whatever is called for each frame of a film can stop it, as a key would
 //   something can be done for each frame of a film, so that a network game keeps going under it
+// Modified 2026-12-01 by Melanikus (Drake) for the AvP port:
+//   a video screen's frame is copied into its texture only when every row fits (FMVTexture_CopyFrame), and each screen takes its picture's own texture
+//   number (ScanImagesForFMVs), not its place in a list of the valid ones
 
 #ifdef _XBOX
 	#define _fseeki64 fseek // ensure libvorbis uses fseek and not _fseeki64 for xbox
@@ -152,6 +155,36 @@ int NextFMVTextureFrame(FMVTEXTURE *ftPtr)
 	}
 	FindLightingValuesFromTriggeredFMV(ftPtr->RGBBuffer, ftPtr);
 	return 1;
+}
+
+// RED (Bishop's FMV index card): UpdateFMVTexture's copy as it is, nothing checked; the next commit checks that every row fits, and UpdateFMVTexture calls it
+bool FMVTexture_CopyFrame(uint8_t const *frame, uint32_t width, uint32_t height, uint8_t *surface, uint32_t pitch, uint32_t bitsPerPixel, uint32_t surfaceWidth,
+	uint32_t surfaceHeight)
+{
+	(void)bitsPerPixel;
+	(void)surfaceWidth;
+	(void)surfaceHeight;
+
+	// (its callers never gave it no buffer: NextFMVTextureFrame and Tex_Lock refuse first)
+	if (!frame || !surface)
+	{
+		return false;
+	}
+
+	for (uint32_t y = 0; y < height; y++)
+	{
+		uint8_t *destPtr = surface + y * pitch;
+
+		for (uint32_t x = 0; x < width; x++)
+		{
+			memcpy(destPtr, frame, sizeof(uint32_t));
+
+			destPtr += sizeof(uint32_t);
+			frame   += sizeof(uint32_t);
+		}
+	}
+
+	return true;
 }
 
 // opens the menu background FMV
