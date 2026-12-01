@@ -10,7 +10,7 @@ It starts the game twice, in a test copy, using run-hudson.ps1, which refuses a 
 
   powershell -ExecutionPolicy Bypass -File tools\hudson\test-stairs.ps1 -GameFolder C:\Games\AvP-test
 
-What it needs: Derelict in that game folder, and nothing else running. Add -WhileInUse -TimingsDontMatter to run while the machine's in use.
+What it needs: Derelict in that game folder, and nothing else running. -WhileInUse -TimingsDontMatter make them runs whose timings mean nothing (machine=shared). Nothing waits for the machine to be left alone (2026-12-01).
 What passes: each gets to the end of its short route, with nobody moving him, and he hasn't walked much further than it should take. The level doesn't end there, so each run ends with exit 43, and that's as it should be.
 Exit code: 0 if they both passed, 1 if not.
 #>
@@ -19,7 +19,6 @@ param(
     [string]$Exe = 'AvPx.exe',
     [int]$Frames = 20000,
     [int]$Seconds = 300,
-    [int]$IdleSeconds = 120,
     [string]$Size = '',
     [switch]$TimingsDontMatter,
     [switch]$WhileInUse
@@ -41,7 +40,7 @@ foreach ($case in $cases)
 {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "test-routes\$($case.Route).txt") -Destination $routes -Force
 
-    $arguments = @('-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'run-hudson.ps1'), '-GameFolder', $GameFolder, '-Level', 'derelict', '-Frames', $Frames, '-Seconds', $Seconds, '-IdleSeconds', $IdleSeconds, '-Rooms', 1, '-Route', $case.Route, '-Exe', $Exe)
+    $arguments = @('-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'run-hudson.ps1'), '-GameFolder', $GameFolder, '-Level', 'derelict', '-Frames', $Frames, '-Seconds', $Seconds, '-Rooms', 1, '-Route', $case.Route, '-Exe', $Exe)
     if ($Size) { $arguments += @('-Size', $Size) }
     if ($TimingsDontMatter) { $arguments += '-TimingsDontMatter' }
     if ($WhileInUse) { $arguments += '-WhileInUse' }

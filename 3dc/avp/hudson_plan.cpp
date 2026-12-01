@@ -1,3 +1,5 @@
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+//   idle= is gone, so it's refused as any word the run doesn't know; show=yes still needs machine=shared, for its timings now that a touch ends no run
 // Modified 2026-11-09 by Melanikus for the AvP port:
 //   join-films' four checks moved to tools/hudson/join_films_reads.cpp, because nothing in the game calls them, and the clock's look to
 //   hudson_plan.h, because the stamper here and the reader there both need it
@@ -48,8 +50,6 @@ const char *const kHudsonRefusedFramesNotANumber = "frames= isn't a number";
 const char *const kHudsonRefusedFramesOutOfRange = "frames= is out of its range";
 const char *const kHudsonRefusedSecondsNotANumber = "seconds= isn't a number";
 const char *const kHudsonRefusedSecondsOutOfRange = "seconds= is out of its range";
-const char *const kHudsonRefusedIdleNotANumber = "idle= isn't a number";
-const char *const kHudsonRefusedIdleOutOfRange = "idle= is out of its range";
 const char *const kHudsonRefusedRoomsNotANumber = "rooms= isn't a number";
 const char *const kHudsonRefusedRoomsOutOfRange = "rooms= is out of its range";
 const char *const kHudsonRefusedViewsNotANumber = "views= isn't a number";
@@ -282,7 +282,7 @@ const char *const kHudsonRefusedVisionWithoutPictures = "vision= reads the pictu
 const char *const kHudsonRefusedVisionWithoutViews = "vision= looks once in each view he holds still for, so it doesn't go with compare=, strategy=, combat=, nav= or route=";
 const char *const kHudsonRefusedSizeUnknown = "size= isn't 640x480, 1024x768, 1280x720, 1600x900, 1920x1080, 2560x1440 or 3440x1440";
 const char *const kHudsonRefusedShowNotYes = "show= can only be yes";
-const char *const kHudsonRefusedShowWithoutSharing = "show=yes takes the focus, so it needs machine=shared, or the first touch would end the run";
+const char *const kHudsonRefusedShowWithoutSharing = "show=yes takes the focus, so it needs machine=shared, a run whose timings mean nothing";
 const char *const kHudsonRefusedMachineUnknown = "machine= isn't alone or shared";
 const char *const kHudsonRefusedWallInManyRooms = "wall= is one place, so it can't go with more than one room";
 const char *const kHudsonRefusedStrategiesUnknown = "strategies= isn't list";
@@ -691,7 +691,6 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	plan->deathWay = -1;
 	plan->seconds = kHudsonDefaultSeconds;
 	plan->framesPerSecond = kHudsonDefaultFramesPerSecond;
-	plan->idleSeconds = kHudsonDefaultIdleSeconds;
 	plan->views = kHudsonDefaultViews;
 	plan->wallRank = 1;
 	plan->holdFrames = kHudsonDefaultHoldFrames;
@@ -744,7 +743,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	bool seenWatch = false, seenHoldFire = false, seenAlienAt = false, seenStandAt = false, seenWatchFrom = false;
 	bool seenAlienOn = false;
 	bool seenLampSize = false, seenFollow = false, seenWalkFrom = false, seenWalkTo = false, seenLookAt = false, seenTogether = false, seenEvery = false;
-	bool seenLevel = false, seenFrames = false, seenSeconds = false, seenIdle = false, seenRooms = false, seenViews = false, seenLighting = false, seenShadows = false, seenRecord = false;
+	bool seenLevel = false, seenFrames = false, seenSeconds = false, seenRooms = false, seenViews = false, seenLighting = false, seenShadows = false, seenRecord = false;
 	const char *place = commandLine ? FindHudsonWord(commandLine) : 0;
 
 	while (place)
@@ -841,25 +840,6 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 			if (plan->seconds < kHudsonFewestSeconds || plan->seconds > kHudsonMostSeconds)
 			{
 				return kHudsonRefusedSecondsOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "idle"))
-		{
-			if (seenIdle)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenIdle = true;
-
-			if (!ReadNumber(value, valueLength, &plan->idleSeconds))
-			{
-				return kHudsonRefusedIdleNotANumber;
-			}
-
-			if (plan->idleSeconds > kHudsonMostIdleSeconds)
-			{
-				return kHudsonRefusedIdleOutOfRange;
 			}
 		}
 		else if (WordIs(place, nameLength, "rooms"))

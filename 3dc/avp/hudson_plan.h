@@ -1,3 +1,5 @@
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+//   idle= is gone: no run waits for the machine to be left alone, so an idle= word is refused as one the run doesn't know
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   the players of a pair run face each other at each level's start, and a fight's idle player looks at the fight
 //   a run's window goes on the second screen by the game's own doing, with a part of it for each game
@@ -32,7 +34,7 @@
 //
 // Hudson is a marine the camera follows, so that the game can be measured with nobody at the keyboard: see hudson.cpp. A run is asked for like this:
 //
-//   AvPx.exe -dev -hudson level=derelict frames=300 seconds=600 idle=120
+//   AvPx.exe -dev -hudson level=derelict frames=300 seconds=600
 //
 // or, with a marine for the camera to follow, standing in one room and looking two ways. Then frames= is the most it may take, and it ends sooner if it's done:
 //
@@ -88,8 +90,6 @@ enum
 	kHudsonFewestSeconds = 10,
 	kHudsonMostSeconds = 14400,        // four hours
 	kHudsonDefaultSeconds = 1800,
-	kHudsonMostIdleSeconds = 3600,
-	kHudsonDefaultIdleSeconds = 120,
 	kHudsonMostRooms = 1000,           // more than any level has
 	kHudsonMostViews = 8,
 	kHudsonMostAliens = 50,
@@ -246,7 +246,6 @@ struct HudsonPlan
 	char level[kHudsonLongestLevelName + 1];
 	int frames;        // how many frames to run for. With a marine, the most it may take
 	int seconds;       // the most it may take in real time, however many frames it's reached
-	int idleSeconds;   // how long nobody must have touched the machine before it starts
 	int rooms;         // how many rooms the marine stands in. 0 means there's no marine, and the level just runs
 	int views;         // how many ways he looks in each room
 	int navModules;    // how many new modules he walks to, instead of holding still. 0 means he doesn't walk. See hudson_nav.cpp
@@ -362,7 +361,7 @@ struct HudsonPlan
 	int height;
 	bool sizeAsked;       // size= said so. A size nobody asked for gives way if it doesn't fit the screen, and one somebody asked for is refused
 	bool showWindow;      // show=yes: the window opens as a normal game's does, in front, for someone watching or recording. It needs machine=shared
-	bool machineShared;   // machine=shared: someone may use the machine during the run, so touching it doesn't end the run, and its timings mean nothing
+	bool machineShared;   // machine=shared: someone may use the machine during the run, so its timings mean nothing
 	bool hostile;         // hostile=yes: a net= run sends each bad message in turn, to see it refused
 	int hostileKind;      // hostile= can also be drain, watch, hold or flood: see HudsonHostileKind
 	bool coopWalk;        // coopwalk=yes: each level's chain file is walked on both machines
@@ -532,8 +531,6 @@ extern const char *const kHudsonRefusedFramesNotANumber;
 extern const char *const kHudsonRefusedFramesOutOfRange;
 extern const char *const kHudsonRefusedSecondsNotANumber;
 extern const char *const kHudsonRefusedSecondsOutOfRange;
-extern const char *const kHudsonRefusedIdleNotANumber;
-extern const char *const kHudsonRefusedIdleOutOfRange;
 extern const char *const kHudsonRefusedRoomsNotANumber;
 extern const char *const kHudsonRefusedRoomsOutOfRange;
 extern const char *const kHudsonRefusedViewsNotANumber;
