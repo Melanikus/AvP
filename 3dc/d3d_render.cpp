@@ -3233,6 +3233,28 @@ static bool AvPxWater_PatchInView(int x0, int z0, int x1, int z1, int y)
 
 static bool waterOnScreen[kAvPxWaterMostSurfaces];   // this frame's: the surfaces one of whose modules is on screen (AvPxWater_Draw)
 
+// THE LEVEL EDITOR'S WATER (R_SetEditorWater, renderer.h; the owner, 2026-12-01: "We don't want deformable water, just animated smoothly", and the water shown or
+// hidden from his Water Options window). Shown or not: every AvPx water surface and waterfall, their sheets, spray and foot ripples. Flat or not: a water surface's
+// corners stand at its height, and the map makes no ripple on it (CheckForObjectsInWater isn't asked); the waves still move its picture, and a ripple the editor
+// makes (its dip) or a waterfall's foot makes still moves its corners (water.vsh, c11). The game never calls the setter, so it draws as it always did: shown, not flat.
+// Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+static bool editorWaterShown = true;
+static bool editorWaterFlat = false;
+static int editorWaterTilesDrawn = 0;    // this frame's water tiles and waterfall sheets, counted by the draws themselves (R_EditorWaterDrawn): what the
+static int editorWaterSheetsDrawn = 0;   // card was asked to draw, not what the switch says
+
+void R_SetEditorWater(bool shown, bool flat)
+{
+	editorWaterShown = shown;
+	editorWaterFlat = flat;
+}
+
+void R_EditorWaterDrawn(int *tiles, int *sheets)
+{
+	*tiles = editorWaterTilesDrawn;
+	*sheets = editorWaterSheetsDrawn;
+}
+
 void AvPxWater_Draw()
 {
 	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
@@ -3247,9 +3269,9 @@ void AvPxWater_Draw()
 			onScreen = module && std::find(surface.modules.begin(), surface.modules.end(), module) != surface.modules.end();
 		}
 
-		waterOnScreen[s] = onScreen;
+		waterOnScreen[s] = onScreen && editorWaterShown;   // hidden in the editor: nothing of it is drawn (AvPxWater_DrawOnCard)
 
-		if (onScreen)
+		if (waterOnScreen[s] && !editorWaterFlat)
 		{
 			CheckForObjectsInWater(surface.xMin, surface.xMax, surface.zMin, surface.zMax, surface.y);
 		}
@@ -3367,6 +3389,8 @@ void AvPxWater_DrawOnCard()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	bool any = false;
 
+	editorWaterTilesDrawn = 0;   // this frame's, counted below as each tile is drawn
+
 	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
 	{
 		any = any || waterOnScreen[s];
@@ -3404,6 +3428,10 @@ void AvPxWater_DrawOnCard()
 	measuredFrames++;
 
 	d3d.effectSystem->SetActive(d3d.waterEffect);
+
+	// the level editor's flat look (R_SetEditorWater; water.vsh's c11): set every frame, as another shader may have used the register
+	float const editorLook[4] = { editorWaterFlat ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+	device->SetVertexShaderConstantF(11, editorLook, 1);
 
 	// The game's view and projection, as the level's fixed walls get them (SurfaceStatic_SetShaderNumbers), but this frame's own ViewMatrix
 	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
@@ -3509,6 +3537,7 @@ void AvPxWater_DrawOnCard()
 				worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, 0,
 				                                                kAvPxWaterTileSquares * kAvPxWaterTileSquares * 2));
 				measuredTiles++;
+				editorWaterTilesDrawn++;
 			}
 		}
 	}
@@ -4395,6 +4424,7 @@ void AvPxFall_DrawOnCard()
 		worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kFallGridCorners * kFallGridCorners, 0,
 		                                                AvPxWaterCard::kSheetMostSquares * AvPxWaterCard::kSheetMostSquares * 2));
 		fallSheetsOnCard += worked ? 1 : 0;
+		editorWaterSheetsDrawn += worked ? 1 : 0;
 	}
 
 	device->SetStreamSource(0, NULL, 0, 0);
@@ -4424,7 +4454,9 @@ void AvPxFall_Draw()
 	extern int GlobalFrameCounter;
 	extern void AddRipple(int x, int z, int amplitude);
 
-	if (!AvPxFallCount)
+	editorWaterSheetsDrawn = 0;   // this frame's, counted by the card's draw as each sheet is drawn (AvPxFall_DrawOnCard)
+
+	if (!AvPxFallCount || !editorWaterShown)   // hidden in the level editor (R_SetEditorWater): no sheet, spray or foot ripple
 	{
 		return;
 	}
