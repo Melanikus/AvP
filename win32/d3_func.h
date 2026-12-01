@@ -217,6 +217,10 @@ typedef struct D3DInfo
 	effectID_t				surfaceStaticReliefEffect;
 	class VertexDeclaration	*surfaceSceneDecl;      // the same buffer with its baked colours: see static_scene.cpp
 	effectID_t				surfaceSceneEffect;
+	class VertexDeclaration	*waterDecl;             // AvPx's water on the card: a corner's place in its tile (AvPxWater_DrawOnCard)
+	effectID_t				waterEffect;            // water.vsh with the main pixel.psh
+	class VertexDeclaration	*rainDecl;              // AvPx's rain in the world: a drop's column and fall (AvPxRain_DrawOnCard)
+	effectID_t				rainEffect;             // rain.vsh with the main pixel.psh
 	effectID_t				surfaceSceneCompareEffect;
 	effectID_t				surfaceSceneReplayEffect;
 	class VertexDeclaration	*volumeDecl;      // shadow prisms kept between frames: see shadow_volumes.cpp

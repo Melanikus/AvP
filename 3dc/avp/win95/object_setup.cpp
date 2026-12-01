@@ -25,6 +25,10 @@
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   three asserts on a level message's number are gone: they said under 450, but 450 is the last real message, so a Debug build
 //   stopped on a good level. The number is checked when the level is read (CheckMessageNumber, strategy_chunk.cpp)
+// Modified 2026-12-01 by Melanikus for the AvP port:
+//   a particle generator's data chunk is checked before it's used, where only an assert stood (one that does nothing in a release build)
+//   a placed hierarchy's strategy is checked to be the hierarchy kind before it's used, where only an assert stood (one that does
+//   nothing in a release build)
 #ifdef DAVEW
 	#define DB_LEVEL 1
 #else
@@ -1181,12 +1185,18 @@ void add_placed_hierarchy(Placed_Hierarchy_Chunk* phc,const char* fname,const ch
 
 	phtt->num_special_track_points=0;
 	phtt->special_track_points=0;
-	AVP_Strategy_Chunk* asc=(AVP_Strategy_Chunk*) phc->lookup_single_child("AVPSTRAT");
-	if(asc && asc->Strategy)
+	// The strategy is used only when it's the hierarchy kind (get_hierarchy_strategy, hierplace.cpp). A level whose placed hierarchy
+	// holds any other kind is refused as it's read, and the kind is checked here too, where only an assert stood (an assert does nothing
+	// in a release build): any other kind is set up as no strategy, with no special track points, and the log says why. (Changed
+	// 2026-12-01 by Melanikus for the AvP port.)
+	Chunk* const strategy_chunk=phc->lookup_single_child("AVPSTRAT");
+	HierarchyStrategy* hs=phc->get_hierarchy_strategy();
+	if(strategy_chunk && !hs)
 	{
-		GLOBALASSERT(asc->Strategy->StrategyType==StratHierarchy);
-		HierarchyStrategy* hs=(HierarchyStrategy*) asc->Strategy;
-	
+		LogErrorString("level file has a placed object whose strategy isn't the hierarchy kind: it is set up with none");
+	}
+	if(hs)
+	{
 		phtt->num_special_track_points=hs->num_point_effects;
 		if(hs->num_point_effects)
 		{
@@ -3171,6 +3181,7 @@ void setup_generators (Environment_Data_Chunk * envd)
 				GLOBALASSERT("Invalid enemy type"==0);
 				
 		}
+		// the chunk keeps the hive's time from 1 s to 32,767 s as it's read (avp_chunk.cpp), so this, in 65536ths of a second, fits a whole number
 		SetHiveParamaters(generator_enemy,ggdc->MaxNPCSOnLevel,ggdc->NPCSPerMinute,ggdc->NPCAcceleration,ggdc->HiveStateChangeTime*ONE_FIXED);
 
 	}
@@ -3963,7 +3974,14 @@ void setup_particle_generators(Environment_Data_Chunk * envd)
 		
 		AVP_Particle_Generator_Chunk* part_chunk=(AVP_Particle_Generator_Chunk*)chlif();
 		AVP_Particle_Generator_Data_Chunk* data_chunk=(AVP_Particle_Generator_Data_Chunk*)part_chunk->get_data_chunk();
-		GLOBALASSERT(data_chunk);
+
+		// Every particle generator holds its data chunk by now: the level is refused when one doesn't (AVP_Particle_Generator_Chunk::
+		// post_input_processing, avp_chunk.cpp). It's checked here too, because an assert does nothing in a release build: one without
+		// it is left out, never read. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+		if (!data_chunk)
+		{
+			continue;
+		}
 
 		PARTICLE_GENERATOR_TOOLS_TEMPLATE* part_temp=(PARTICLE_GENERATOR_TOOLS_TEMPLATE*) PoolAllocateMem(sizeof(PARTICLE_GENERATOR_TOOLS_TEMPLATE));
 

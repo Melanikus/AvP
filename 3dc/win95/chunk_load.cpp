@@ -25,6 +25,8 @@
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   an animated shape's radius is worked out from squares that are fractions, as whole numbers can't hold them
 //   an outside shape or a skin with no name isn't put on the list of named shapes
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   ShapeMissing_Say: a shape the game asks for by name that no loaded file holds is said in the log, once for each name
 
 #include <stdlib.h>
 #include <set>
@@ -1700,6 +1702,37 @@ int GetLoadedShapeMSL(char const *shapename)
 	{
 		return GLS_NOTINLIST;
 	}
+}
+
+// A shape the game asks for by name that no loaded file holds (GetLoadedShapeMSL gave GLS_NOTINLIST): the log says so, once for each name, so a
+// mapper or a modder can tell which level or model file lacks it. Only the game's own names come here, never a name from a file. The first 32
+// names are remembered; after that, nothing more is said. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+void ShapeMissing_Say(char const *shapename)
+{
+	static char said[32][48];
+	static int saidCount = 0;
+
+	if (!shapename)
+	{
+		return;
+	}
+
+	for (int i = 0; i < saidCount; i++)
+	{
+		if (!_stricmp(said[i], shapename))
+		{
+			return;
+		}
+	}
+
+	if (saidCount >= 32)
+	{
+		return;
+	}
+
+	strncpy_s(said[saidCount++], sizeof(said[0]), shapename, _TRUNCATE);
+	LogErrorStringC((std::string("a shape the game asks for by name isn't in this level's or its models' files: \"") + shapename +
+		"\"; what would show it isn't made or drawn").c_str());
 }
 
 // ditto, but returns a pointer; the shape need not be in the msl

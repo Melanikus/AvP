@@ -2,6 +2,8 @@
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   added a check on the shape set collection numbers a level file gives
 //   a hierarchy can say whether the game can build it
+// Modified 2026-12-01 by Melanikus for the AvP port:
+//   a model's list of detail-level distances gives its distances only when it holds exactly ten
 
 #ifndef _hierchnk_hpp
 #define _hierchnk_hpp 1
@@ -199,6 +201,10 @@ public :
 	int num_detail_levels;
 	int* distance_array;
 
+	// The distances for a model's ten detail levels, one for each: the game reads ten of them (copy_rif_data_as_hierarchy in
+	// projload.cpp). The list's count comes from the file, so a list that doesn't hold exactly ten gives 0, and the game then uses its
+	// own distances, as it does for a model with no list. Every stock model with a list holds ten.
+	int const * distances_for_ten_levels() const;
 
 private:
 };

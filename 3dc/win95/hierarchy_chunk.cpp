@@ -10,6 +10,8 @@
 //   a hierarchy's box has to be inside the level, as CheckPlace in chunk.hpp says
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   every sequence in a hierarchy's first section's long list has to have its header, even beside a compact list
+// Modified 2026-12-01 by Melanikus for the AvP port:
+//   a model's list of detail-level distances gives its distances only when it holds exactly ten
 
 #include "hierarchy_chunk.hpp"
 #include "chunk_object.hpp"
@@ -632,6 +634,19 @@ Hierarchy_Degradation_Distance_Chunk::Hierarchy_Degradation_Distance_Chunk(Chunk
 Hierarchy_Degradation_Distance_Chunk::~Hierarchy_Degradation_Distance_Chunk()
 {
 	delete[] distance_array;
+}
+
+// The game reads a distance for each of a model's ten detail levels, 0 to 9 (copy_rif_data_as_hierarchy in projload.cpp), but the
+// list holds as many as the file says. So the list is used only when it holds exactly ten, as every stock model's list does. Any other
+// count gives 0, and the game uses its own distances, as for a model with no list. (Added 2026-12-01 by Melanikus for the AvP port.)
+int const * Hierarchy_Degradation_Distance_Chunk::distances_for_ten_levels() const
+{
+	if (num_detail_levels != 10)
+	{
+		return 0;
+	}
+
+	return distance_array;
 }
 
 void Hierarchy_Degradation_Distance_Chunk::fill_data_block(char* data_start)

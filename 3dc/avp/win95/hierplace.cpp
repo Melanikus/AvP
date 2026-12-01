@@ -8,6 +8,8 @@
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   a placed hierarchy with no data chunk refuses the level
 //   a placed hierarchy's place has to be inside the level, and its turn has to fit, as CheckPlace and CheckTurn in chunk.hpp say
+// Modified 2026-12-01 by Melanikus for the AvP port:
+//   a placed hierarchy gives its strategy as the hierarchy kind only when it is that kind (get_hierarchy_strategy)
 #include "hierplace.hpp"
 #include "strategy_chunk.hpp"
 
@@ -47,6 +49,29 @@ void Placed_Hierarchy_Chunk::post_input_processing()
 	}
 
 	Chunk_With_Children::post_input_processing();
+}
+
+// The game sets a placed hierarchy up (add_placed_hierarchy in object_setup.cpp) from its strategy as the hierarchy kind. A level whose
+// placed hierarchy holds any other kind is refused as it's read (post_input_processing, above), and this checks the kind again where
+// the strategy is used, so nothing rests on the load alone: any other kind, or plain bytes, give 0, as no strategy does. (Added
+// 2026-12-01 by Melanikus for the AvP port.)
+HierarchyStrategy* Placed_Hierarchy_Chunk::get_hierarchy_strategy()
+{
+	Chunk * const strategy = lookup_single_child ("AVPSTRAT");
+
+	if (!strategy || strategy->r_u_miscellaneous())
+	{
+		return 0;
+	}
+
+	AvpStrat * const kept = ((AVP_Strategy_Chunk *) strategy)->Strategy;
+
+	if (!kept || kept->StrategyType != StratHierarchy)
+	{
+		return 0;
+	}
+
+	return (HierarchyStrategy *) kept;
 }
 /*
 Children for Placed_Hiearchy_Chunk :

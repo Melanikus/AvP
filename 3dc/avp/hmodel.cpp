@@ -1,6 +1,8 @@
 /***** HModel.c *****/
 /***** CDF 21/10/97 *****/
 // AvP port by Barry Duncan.
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   TOGGLE_SHAPERENDER draws a model's parts as the shell case only when the shell case is loaded
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a part of a model that goes with a fragment is no longer freed twice
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -1452,10 +1454,21 @@ void Process_Section(HMODELCONTROLLER *controller, SECTION_DATA *this_section_da
 
 		/* This really needs to be pre-zeroed, a static
 			in this file... but not yet. */
-		if (Simplify_HModel_Rendering)
+		// The console's TOGGLE_SHAPERENDER draws every part of a model as the shell case, when the shell case is loaded. When it isn't, the
+		// part is drawn as itself, and the log says so once. (Changed 2026-12-01 by Melanikus (Frost) for the AvP port: the missing shape
+		// was handed on to be drawn.)
+		int const shell = Simplify_HModel_Rendering ? GetLoadedShapeMSL("Shell") : -1;
+		SHAPEHEADER *const shellShape = shell >= 0 ? GetShapeData(shell) : NULL;
+
+		if (Simplify_HModel_Rendering && !shellShape)
 		{
-			dummy_displayblock.ObShape = GetLoadedShapeMSL("Shell");
-			dummy_displayblock.ObShapeData = GetShapeData(dummy_displayblock.ObShape);
+			ShapeMissing_Say("Shell");
+		}
+
+		if (shellShape)
+		{
+			dummy_displayblock.ObShape = shell;
+			dummy_displayblock.ObShapeData = shellShape;
 		}
 		else
 		{
@@ -4836,6 +4849,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	** Loading and Saving **
 	**--------------------*/
 #include "savegame.h"
+#include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 by Melanikus (Drake))
 
 	static void LoadHierarchySection(SECTION_DATA *section);
 	static void SaveHierarchySectionRecursion(SECTION_DATA *section);
@@ -4998,7 +5012,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		COPYELEMENT_LOAD(Sub_Sequence)
 		COPYELEMENT_LOAD(sequence_timer)
 		COPYELEMENT_LOAD(FrameStamp)
-		COPYELEMENT_LOAD(Computed_Position)
+		HOLDPLACE_LOAD(Computed_Position)
 		COPYELEMENT_LOAD(keyframe_flags)
 		COPYELEMENT_LOAD(After_Tweening_Sequence_Type)
 		COPYELEMENT_LOAD(After_Tweening_Sub_Sequence)
@@ -5266,11 +5280,11 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			if (block->IDnumber == section->sempai->IDnumber)
 			{
 				//copy stuff for this section then
-				COPYELEMENT_LOAD(Offset);
-				COPYELEMENT_LOAD(World_Offset);
-				COPYELEMENT_LOAD(Last_World_Offset);
-				COPYELEMENT_LOAD(RelSecMat);
-				COPYELEMENT_LOAD(SecMat);
+				HOLDDISTANCE_LOAD(Offset);
+				HOLDPLACE_LOAD(World_Offset);
+				HOLDPLACE_LOAD(Last_World_Offset);
+				HOLDTURN_LOAD(RelSecMat);
+				HOLDTURN_LOAD(SecMat);
 				COPYELEMENT_LOAD(current_damage);
 				COPYELEMENT_LOAD(accumulated_timer);
 				COPYELEMENT_LOAD(freezeframe_timer);
@@ -5581,6 +5595,26 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			}
 		}
 
+		//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a decal's corners and middle, kept from
+		//its section, are distances held to the level; with one past it the section loads without decals, counted
+		for (i = 0; i < block->NumberOfDecals; i++)
+		{
+			bool inTheLevel = Save_DistanceIsInTheLevel(&block->Decals[i].Centre);
+
+			for (int v = 0; v < 4; v++)
+			{
+				inTheLevel = inTheLevel && Save_DistanceIsInTheLevel(&block->Decals[i].Vertices[v]);
+			}
+
+			if (!inTheLevel)
+			{
+				Save_NoteRefused("a distance");
+				section->NumberOfDecals = 0;
+				section->NextDecalToUse = 0;
+				return;
+			}
+		}
+
 		COPYELEMENT_LOAD(NumberOfDecals);
 		COPYELEMENT_LOAD(NextDecalToUse);
 
@@ -5649,11 +5683,11 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			return;
 		}
 
-		COPYELEMENT_LOAD(stored_offset);
-		COPYELEMENT_LOAD(target_offset);
-		COPYELEMENT_LOAD(delta_offset);
-		COPYELEMENT_LOAD(stored_quat);
-		COPYELEMENT_LOAD(target_quat);
+		HOLDDISTANCE_LOAD(stored_offset);
+		HOLDDISTANCE_LOAD(target_offset);
+		HOLDDISTANCE_LOAD(delta_offset);
+		HOLDQUAT_LOAD(stored_quat);
+		HOLDQUAT_LOAD(target_quat);
 		COPYELEMENT_LOAD(omega);
 		COPYELEMENT_LOAD(oneoversinomega);
 		COPYELEMENT_LOAD(oneovertweeninglength);

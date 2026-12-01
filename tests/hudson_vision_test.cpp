@@ -10,10 +10,12 @@
 #include <vector>
 
 static int checksFailed = 0;
+static int checksMade = 0;   // every check made, so the end can say "N checks, M failed", the words run-units counts (2026-11-29)
 
 static void Check(bool passed, const char *what)
 {
 	printf("  %s  %s\n", passed ? "ok" : "FAILED", what);
+	checksMade++;
 
 	if (!passed)
 	{
@@ -440,7 +442,7 @@ static void TestChecksArePicked()
 
 	HudsonVisionCounts nothing;
 	HudsonVision_Count(pictures.InMemory(), 0, 0, false, &nothing);
-	Check(nothing.checks == 0, "a picture of no size has nothing to check");
+	Check(nothing.checks == 0, "a picture of no size gives no pixel to look at");
 }
 
 static void TestTheCheck()
@@ -469,6 +471,7 @@ int main()
 	TestRaysAgainstThePicture();
 	TestChecksArePicked();
 
+	printf("%d checks, %d failed\n", checksMade, checksFailed);
 	printf("%s\n", checksFailed ? "SOME CHECKS FAILED" : "All checks passed");
 
 	return checksFailed ? 1 : 0;

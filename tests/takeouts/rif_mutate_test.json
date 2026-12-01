@@ -1,0 +1,30 @@
+{
+	"copy": [
+		"3dc",
+		"win32",
+		"tools",
+		"tests"
+	],
+	"rows": [
+		{
+			"name": "RIF MUTATE: the tool's list of the chunks that hold chunks is the game's own, SPRITESA among them (#229)",
+			"changes": [
+				{
+					"file": "tools/rif_mutate/rif_mutate.h",
+					"from": "\"SPRITEPS\", \"SPRITESA\", \"SUBSHAPE\"",
+					"to": "\"SPRITEPS\", \"SUBSHAPE\""
+				}
+			]
+		},
+		{
+			"name": "RIF MUTATE: after a copy's change, every chunk it sits in gets its size made right, so the copy still reads as a tree (#229)",
+			"changes": [
+				{
+					"file": "tools/rif_mutate/rif_mutate.h",
+					"from": "RifMutate_WriteInt(&(*out)[start + 8], (int64_t)(out->size() - start));",
+					"to": "(void)start;"
+				}
+			]
+		}
+	]
+}
