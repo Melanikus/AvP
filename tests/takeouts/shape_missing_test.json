@@ -1,0 +1,19 @@
+{
+	"copy": [
+		"3dc",
+		"tests",
+		"win32"
+	],
+	"rows": [
+		{
+			"name": "SHAPE: a map block whose shape number has no shape gets a display block (MapBlockInit then reads the missing header)",
+			"changes": [
+				{
+					"file": "3dc/module.cpp",
+					"from": "if (!GetShapeData(mptr->m_mapptr->MapShape)) return;",
+					"to": "if (false) return;"
+				}
+			]
+		}
+	]
+}
