@@ -14,6 +14,9 @@
 // And a PICTURE DRAWN INTO ON THE CARD (TextureUsage_RenderTarget, for the level editor's live picker panes; added 2026-11-23):
 //   (E) it is released for the reset as a Dynamic one is (a reset with one still held fails), and made again after, with its own usage
 //   (F) it is never locked: Tex_Lock refuses it without asking the card (one on the card alone can't be locked)
+// And EVERY TEXTURE WITH ITS OWN NUMBER (added 2026-12-01 by Melanikus (Drake), Bishop's FMV index card):
+//   (G) Tex_GetNamesAndIDs gives each valid texture with its own slot, also after an empty slot before it, and lists no empty slot: the video screens take
+//       their picture's number from it (FmvCutscenes.cpp ScanImagesForFMVs)
 // The card is stood in: the test's own R_CreateTexture and R_ReleaseTexture make and free stand-in textures, count what was made, and can be told to fail one.
 //
 // HOW IT RUNS
@@ -22,6 +25,7 @@
 // non-zero result if anything failed.
 //
 // RED FIRST: on avpx_main bb7d2b29, (A), (B), (C) and (D) all fail. On 17ec47d9 with TextureUsage_RenderTarget only named (its red), (E) and (F) fail.
+// (G) fails with Tex_GetNamesAndIDs numbering each texture by its place among the valid ones, as the video screens did (the FMV index card's red).
 
 #include <stdio.h>
 #include <string>
@@ -298,6 +302,37 @@ int main()
 	bool const locked = Tex_Lock(atlas, &pixels, &pitch);
 
 	Check(!locked && pixels == NULL && cardLocks == locksBefore, "(F) a texture drawn into on the card is never locked: Tex_Lock refuses it without asking the card");
+
+	// ---- (G) every texture with its own number, after an empty slot before it (a film's or a level's picture let go of)
+	texID_t const goes = Tex_Create("let_go", 64, 64, 32, TextureUsage_Normal);
+	texID_t const screen = Tex_Create("graphics\\FMVs\\triggered_plot.RIM", 128, 128, 32, TextureUsage_Normal);
+	Tex_Release(goes);
+
+	std::vector<Tex_NamedTexture> named;
+	Tex_GetNamesAndIDs(named);
+
+	bool eachItsOwn = !named.empty();
+	size_t validSlots = 0;
+	texID_t screenSaid = MISSING_TEXTURE;
+
+	for (Tex_NamedTexture const &one : named)
+	{
+		eachItsOwn = eachItsOwn && Valid(one.textureID) && Tex_GetName(one.textureID) == one.name;
+		screenSaid = (one.name == "graphics\\FMVs\\triggered_plot.RIM") ? one.textureID : screenSaid;
+	}
+
+	for (texID_t slot = 0; slot <= screen; slot++)
+	{
+		validSlots += Valid(slot) ? 1 : 0;
+	}
+
+	Check(goes < screen && !Valid(goes) && Valid(screen), "(G) the picture let go of left an empty slot (" + std::to_string((unsigned long long)goes) +
+		") before the screen's picture (slot " + std::to_string((unsigned long long)screen) + ")");
+	Check(screenSaid == screen, "(G) Tex_GetNamesAndIDs gives the screen's picture its own slot, " + std::to_string((unsigned long long)screen) + " (it said " +
+		std::to_string((unsigned long long)screenSaid) + ")");
+	Check(eachItsOwn, "(G) and every texture it lists is there under that number, by that name, so no empty slot is listed");
+	Check(named.size() >= validSlots, "(G) and it lists every texture there is (" + std::to_string((unsigned long long)named.size()) + " listed, " +
+		std::to_string((unsigned long long)validSlots) + " up to the screen's)");
 
 	Tex_DeInit();
 
