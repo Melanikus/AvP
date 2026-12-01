@@ -1,6 +1,8 @@
 /***** HModel.c *****/
 /***** CDF 21/10/97 *****/
 // AvP port by Barry Duncan.
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   TOGGLE_SHAPERENDER draws a model's parts as the shell case only when the shell case is loaded
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a part of a model that goes with a fragment is no longer freed twice
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -1452,10 +1454,21 @@ void Process_Section(HMODELCONTROLLER *controller, SECTION_DATA *this_section_da
 
 		/* This really needs to be pre-zeroed, a static
 			in this file... but not yet. */
-		if (Simplify_HModel_Rendering)
+		// The console's TOGGLE_SHAPERENDER draws every part of a model as the shell case, when the shell case is loaded. When it isn't, the
+		// part is drawn as itself, and the log says so once. (Changed 2026-12-01 by Melanikus (Frost) for the AvP port: the missing shape
+		// was handed on to be drawn.)
+		int const shell = Simplify_HModel_Rendering ? GetLoadedShapeMSL("Shell") : -1;
+		SHAPEHEADER *const shellShape = shell >= 0 ? GetShapeData(shell) : NULL;
+
+		if (Simplify_HModel_Rendering && !shellShape)
 		{
-			dummy_displayblock.ObShape = GetLoadedShapeMSL("Shell");
-			dummy_displayblock.ObShapeData = GetShapeData(dummy_displayblock.ObShape);
+			ShapeMissing_Say("Shell");
+		}
+
+		if (shellShape)
+		{
+			dummy_displayblock.ObShape = shell;
+			dummy_displayblock.ObShapeData = shellShape;
 		}
 		else
 		{

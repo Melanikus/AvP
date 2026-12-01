@@ -1,3 +1,5 @@
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   an alien's tooth whose shape isn't loaded is said in the log (and drawn as nothing, by AddShape)
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   the ghost of an alien lying in wait doesn't show on the motion tracker, as the real one doesn't;
 //   a campaign with everyone dead shows the failed level screen, as single player does
@@ -176,6 +178,7 @@ void RenderInsideAlienTongue(int offset);
 void RenderPredatorTargetingSegment(int theta, int scale, int drawInRed);
 void RenderBriefingText(int centreY, int brightness);
 int GetLoadedShapeMSL(char const * shapename);
+void ShapeMissing_Say(char const * shapename);   // chunk_load.h
 extern void D3D_PlayerDamagedOverlay(int intensity);
 void R_ClearZBuffer();
 void RenderPredatorPlasmaCasterCharge(int value, VECTORCH *worldOffsetPtr, MATRIXCH *orientationPtr);
@@ -1983,6 +1986,14 @@ static void DrawAlienTeeth(void)
 	   	offsetY = MUL_FIXED(GetSin(AlienTeethOffset/64),80);
 
 	   	displayblock.ObShape=GetLoadedShapeMSL("uppertuth@tongue");
+
+		// A tooth whose shape the alien's model file doesn't hold is drawn as nothing (AddShape), and the log says so once.
+		// (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+		if (displayblock.ObShape < 0)
+		{
+			ShapeMissing_Say("uppertuth@tongue");
+		}
+
 	   	displayblock.ObWorld.vx = 0;
 	   	displayblock.ObWorld.vy = -200+offsetY;
 	   	displayblock.ObWorld.vz = 80;
@@ -1999,6 +2010,12 @@ static void DrawAlienTeeth(void)
 		RenderThisDisplayblock(&displayblock);
 
 	   	displayblock.ObShape=GetLoadedShapeMSL("lowertuth@tongue");
+
+		if (displayblock.ObShape < 0)
+		{
+			ShapeMissing_Say("lowertuth@tongue");
+		}
+
 	   	displayblock.ObWorld.vx = 0;
 	   	displayblock.ObWorld.vy = 200-offsetY;
 	   	displayblock.ObWorld.vz = 80;

@@ -34,3 +34,4 @@ typedef enum
 extern void InitCharacterMSLReferences();
 extern int GetMSLPosFromEnum(CHARACTER_SHAPES shape_enum);
 extern int GetLoadedShapeMSL(const char *);
+extern void ShapeMissing_Say(const char *);   // the log says a shape asked for by name isn't loaded, once for each name (chunk_load.cpp)
