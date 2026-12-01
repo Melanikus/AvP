@@ -48,7 +48,7 @@
 //   an animated texture's corners between two frames are worked out in 16.16 again, exactly, so flowing ones move smoothly (#97,
 //   reported by Bobblen). See texture_animation.h
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
-//   a display block with no shape behind its number is drawn as nothing (AddShape)
+//   a display block with no shape behind its number is drawn as nothing (AddShape), and so is a part of a model (AddHierarchicalShape)
 #include "3dc.h"
 #include "surface_normals.h"
 #include "static_scene.h"
@@ -3366,6 +3366,12 @@ void AddHierarchicalShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 	}
 
 	shapeheaderptr = dptr->ObShapeData;
+
+	// A part of a model with no shape behind it is drawn as nothing, as AddShape draws a display block with none: everything below reads
+	// the shape's header. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+	if (!shapeheaderptr) {
+		return;
+	}
 
 	/* Texture Animation Control */
 	if (dptr->ObTxAnimCtrlBlks) {
