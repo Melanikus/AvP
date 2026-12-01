@@ -1550,6 +1550,9 @@ static void TestTheRealGame()
 		Check(Has(saveCode, "block.header.type == SaveBlock_MainHeader && block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, \"AVPSAVE0\", 8) == 0"),
 			"SOURCE: a save is written only when its first block is the game's own, checked as the loader checks it");
 		Check(!Has(saveCode, "CompareFileTime"), "SOURCE: and no clock is compared");
+		// The result names the save by its last part only, never the player's folders (their Windows user name): the game's path is written with '/', and
+		// the first version looked only for '\\', so the whole path went into hudson-result.txt (found 2026-12-01 re-proving #296)
+		Check(Has(saveCode, "if (*letter == '\\\\' || *letter == '/')\n\t\t{\n\t\t\tlastPart = letter + 1;"), "SOURCE: the save's name in the result is what comes after the last \\ or /");
 		Check(Has(watchCode, "static const char *saveSaid = \"not-yet\";") && !Has(watchCode, "not-asked"), "SOURCE: a run that ends before save='s time says not-yet");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "not-yet"), "SOURCE: and -SaveAt's help lists it");
 		Check(Has(Between(watchCode, "static void FollowTheNamedThing()", "\n}\n"), "STRATEGYBLOCK const *const thing = HudsonStrategies_Find(plan.follow);"), "SOURCE: and found afresh each time, because a restart makes it again");

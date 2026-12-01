@@ -10776,6 +10776,16 @@
 					"to": ""
 				}
 			]
+		},
+		{
+			"name": "SOURCE: the save's name in the result keeps the player's folders",
+			"changes": [
+				{
+					"file": "3dc/avp/hudson.cpp",
+					"from": "if (*letter == '\\\\' || *letter == '/')",
+					"to": "if (*letter == '\\\\')"
+				}
+			]
 		}
 	]
 }
