@@ -1128,6 +1128,91 @@ static void CheckWhatGetsDrawn()
 	}
 }
 
+// A WATERFALL'S SHEET, AS AvPxFall_DrawSheet WROTE IT AT 7af50331: cols x rows squares, (cols + 1) x (rows + 1) corners, room asked for all its
+// index numbers, then the shape added by its corners alone, then two triangles a square, (i, i + 1, below) and (i + 1, below + 1, below), with
+// below = i + cols + 1. Added 2026-12-01 by Melanikus (Dietrich): the owner's three pictures of a waterfall with squares missing (alpha.0 waits on it)
+static bool WriteSheet(TestList &t, int cols, int rows)
+{
+	uint32_t const corners = (uint32_t)((cols + 1) * (rows + 1));
+
+	if (!t.list.Check(corners, (uint32_t)(cols * rows * 6)))
+	{
+		return false;
+	}
+
+	if (!t.list.AddItem(corners, 1, TRANSLUCENCY_NORMAL))
+	{
+		return false;
+	}
+
+	t.WriteCorners(corners);
+
+	for (int r = 0; r < rows; r++)
+	{
+		for (int c = 0; c < cols; c++)
+		{
+			uint32_t const i = (uint32_t)(r * (cols + 1) + c), below = i + (uint32_t)(cols + 1);
+
+			t.list.AddTriangle(t.indices, i, i + 1, below, corners);
+			t.list.AddTriangle(t.indices, i + 1, below + 1, below, corners);
+		}
+	}
+
+	return true;
+}
+
+// EVERY SQUARE OF A SHEET IS DRAWN: each grid a waterfall's sheet can have, 1 x 1 to 15 x 15 squares (avpx_water_card.h SheetGridFor: at most
+// kSheetMostSquares a side), written into a list of its own and drawn; the list draws all 2 x cols x rows of its triangles, and nothing past what was
+// written. At 7af50331 a shape added by its corners alone was given a fan's index numbers, (corners - 2) x 3, so a sheet drew (cols - 1) x (rows - 1)
+// triangles too few, all but the grids one square wide or tall and 15 x 15 (whose 256 corners hit the stock mesh's count)
+static void CheckSheetsDrawWhole()
+{
+	printf("A waterfall's sheet draws all its squares:\n");
+
+	int grids = 0, shortGrids = 0;
+	bool inside = true;
+	std::string examples;
+
+	for (int rows = 1; rows <= 15; rows++)
+	{
+		for (int cols = 1; cols <= 15; cols++)
+		{
+			TestList t("sheet", 4, 300, 1400, sizeof(ORTHOVERTEX));
+			t.Open();
+			bool const written = WriteSheet(t, cols, rows);
+			t.Close();
+			drawn.clear();
+			t.list.Draw();
+
+			uint32_t triangles = 0;
+
+			for (size_t i = 0; i < drawn.size(); i++)
+			{
+				triangles += drawn[i].triangles;
+				inside = inside && drawn[i].startIndex + drawn[i].triangles * 3 <= t.indexBuffer.GetSize() && drawn[i].corners <= t.vertexBuffer.GetSize();
+			}
+
+			uint32_t const squares = (uint32_t)(cols * rows);
+			grids++;
+
+			if (!written || triangles != 2 * squares)
+			{
+				shortGrids++;
+
+				if (shortGrids <= 4)
+				{
+					examples += (examples.empty() ? "" : ", ") + std::to_string(cols) + " x " + std::to_string(rows) + " drew " + std::to_string(triangles) +
+						" of " + std::to_string(2 * squares);
+				}
+			}
+		}
+	}
+
+	Check(grids == 225 && shortGrids == 0, "every sheet from 1 x 1 to 15 x 15 squares draws its 2 x cols x rows triangles: " + std::to_string(shortGrids) + " of " +
+		std::to_string(grids) + " grids short" + (examples.empty() ? std::string() : " (" + examples + ")"));
+	Check(inside, "and no draw reaches past the index numbers and corners written");
+}
+
 // main and weapon are two lists sharing one pair of buffers, so room has to be shared too
 static void CheckSharedBuffers()
 {
@@ -1566,6 +1651,8 @@ struct SourceFindings
 	int avpxChecksRead = 0;                          // AvPx's own main list checks read
 	std::vector<std::string> avpxRainInMainList;     // AvPx's rain writing to the main list, or handing a drop to the game's rain writer
 	int avpxRainRead = 0;                            // AvPxRain_Draw read
+	std::vector<std::string> avpxFallInMainList;     // AvPx's waterfall functions writing to the main list, or handing a shape to one of the game's writers
+	int avpxFallRead = 0;                            // AvPx's waterfall functions read (their names start "AvPxFall_")
 	std::vector<std::string> writesBeforeAsking;     // corners written ahead of asking for room
 	std::vector<std::string> wrongCornerCount;       // a different number of corners from what was asked for
 	std::vector<std::string> flushOutsideTheHelper;  // places that flush the lists by hand, with no check that the frame is open
@@ -1871,6 +1958,32 @@ static SourceFindings ReadTheWriters(std::string const &source)
 		}
 	}
 
+	// AvPx's WATERFALLS ARE ON THE CARD (the owner, 2026-12-01: alpha.0 waits until "the waterfall is fixed and drawn on the GPU"): its sheets are drawn
+	// from one grid on the card by its own shader, as the water's tiles are, so no function of the waterfall's ("AvPxFall_...") writes the main list,
+	// or hands a shape to one of the game's own main list writers. Its spray drops are particles, never the main list's. (Added 2026-12-01 by
+	// Melanikus (Dietrich): at 7af50331 AvPxFall_DrawSheet wrote each sheet into the main list with a fan's index count, (corners - 2) x 3, so a
+	// cols x rows sheet drew (cols - 1) x (rows - 1) fewer triangles than its squares have: the owner's three pictures.)
+	for (SourceFunction const &function : functions)
+	{
+		if (function.name.compare(0, 9, "AvPxFall_") != 0)
+		{
+			continue;
+		}
+
+		found.avpxFallRead++;
+		bool handsOver = false;
+
+		for (std::string const &writer : stockMainWriters)
+		{
+			handsOver = handsOver || function.body.find(writer + "(") != std::string::npos;
+		}
+
+		if (function.body.find("mainList->") != std::string::npos || handsOver)
+		{
+			found.avpxFallInMainList.push_back(function.name);
+		}
+	}
+
 	return found;
 }
 
@@ -1926,13 +2039,16 @@ static void CheckTheRealWriters()
 	Check(found.addItemNotFollowed.empty(), "every AddItem is asked as a question, and a no leaves at once: " + Names(found.addItemNotFollowed));
 	Check(found.wrongWayOut.empty(), "a corona skips to the next one, and every other writer returns: " + Names(found.wrongWayOut));
 	Check(found.mainWithoutRoom.empty(), "every main list writer makes room first, rain included: " + Names(found.mainWithoutRoom));
-	Check(found.avpxWritersRead >= 1, "of those, " + std::to_string(found.avpxWritersRead) + " are AvPx's own (the waterfall's sheet), read by AvPx's rule");
+	Check(found.avpxWritersRead == 0, "of those, none is AvPx's own: its water, rain and waterfalls are all drawn on the card (the owner, 2026-12-01), so " +
+	      std::to_string(found.avpxWritersRead) + " should be 0. AvPx's rule for one that does is still read, on a made-up writer below");
 	Check(found.avpxFlushing.empty(), "and AvPx's own never flush the lists mid-frame: they ask, and leave a shape out (2026-11-29): " + Names(found.avpxFlushing));
 	Check(found.avpxCallsUnasked.empty(), "any shape AvPx's own hand to the game's main list writers (" + std::to_string(found.avpxCallsRead)
 	      + " now) is asked room for first, so the game's writer never flushes for them: " + Names(found.avpxCallsUnasked));
-	Check(found.avpxChecksRead >= 1, "AvPx's own ask the main list for room " + std::to_string(found.avpxChecksRead) + " time(s) (the waterfall's sheet)");
+	Check(found.avpxChecksRead == 0, "and none of AvPx's own asks the main list for room: " + std::to_string(found.avpxChecksRead) + " time(s), which should be 0");
 	Check(found.avpxRainRead == 1 && found.avpxRainInMainList.empty(), "AvPx's rain is on the card (2026-11-30): AvPxRain_Draw never writes the main list nor hands"
 	      " a drop to the game's rain writer: " + Names(found.avpxRainInMainList));
+	Check(found.avpxFallRead >= 2 && found.avpxFallInMainList.empty(), "AvPx's waterfalls are on the card (the owner, 2026-12-01): " + std::to_string(found.avpxFallRead) +
+	      " of the waterfall's functions read, and none writes the main list nor hands a shape to the game's main list writers: " + Names(found.avpxFallInMainList));
 	Check(found.avpxLeavesNoRoom.empty(), "and each asks for the rest of the frame's room too (keep), so the game's writers after them never find the list full: "
 	      + Names(found.avpxLeavesNoRoom));
 	Check(found.writesBeforeAsking.empty(), "no corner is written before a list has said yes: " + Names(found.writesBeforeAsking));
@@ -1966,12 +2082,14 @@ static void CheckTheRealWriters()
 		{ "a writer whose loop of four writes each corner twice", "orthoVertex[orthoVBOffset].v = vs[corner];\n\t\torthoVBOffset++;", "orthoVertex[orthoVBOffset].v = vs[corner];\n\t\torthoVBOffset++;\n\t\torthoVBOffset++;", &SourceFindings::wrongCornerCount, "DrawQuadSharp" },
 		{ "a writer that writes before it asks", "\tif (!particleList->AddItem(4,", "\tparticleVertex[pVb].x = 0.0f;\n\tif (!particleList->AddItem(4,", &SourceFindings::writesBeforeAsking, "D3D_Particle_Output" },
 		{ "a corona that returns", "continue; // no room for this one", "return; // no room for this one", &SourceFindings::wrongWayOut, "DrawCoronas" },
-		{ "an AvPx writer that flushes the lists when they're full", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\tFlushLists();\n\t}", &SourceFindings::avpxFlushing, "AvPxFall_DrawSheet" },
-		{ "an AvPx writer that doesn't ask first", "\tif (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}", "", &SourceFindings::mainWithoutRoom, "AvPxFall_DrawSheet" },
+		{ "an AvPx writer that flushes the lists when they're full", "\tif (!mainList->Check(sheetCorners + keep, (uint32_t)(squares * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}", "\tif (!mainList->Check(sheetCorners + keep, (uint32_t)(squares * 6) + 3 * keep))\n\t{\n\t\tFlushLists();\n\t}", &SourceFindings::avpxFlushing, "AvPxMadeUp_Sheet" },
+		{ "an AvPx writer that doesn't ask first", "\tif (!mainList->Check(sheetCorners + keep, (uint32_t)(squares * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}", "", &SourceFindings::mainWithoutRoom, "AvPxMadeUp_Sheet" },
 		{ "AvPx's rain handing its drops to the game's rain writer again", "\t\t\tm.drawn += rain.drops;", "\t\t\tm.drawn += rain.drops;\n\t\t\tD3D_DrawParticle_Rain(0, 0);",
 		  &SourceFindings::avpxRainInMainList, "AvPxRain_Draw" },
-		{ "an AvPx waterfall sheet that leaves the rest of the frame no room", "if (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))",
-		  "if (!mainList->Check(corners, (uint32_t)(cols * rows * 6)))", &SourceFindings::avpxLeavesNoRoom, "AvPxFall_DrawSheet" },
+		{ "an AvPx writer that leaves the rest of the frame no room", "if (!mainList->Check(sheetCorners + keep, (uint32_t)(squares * 6) + 3 * keep))",
+		  "if (!mainList->Check(sheetCorners, (uint32_t)(squares * 6)))", &SourceFindings::avpxLeavesNoRoom, "AvPxMadeUp_Sheet" },
+		{ "a waterfall's function writing the main list again", "static void AvPxMadeUp_Sheet(", "static void AvPxFall_MadeUpSheet(", &SourceFindings::avpxFallInMainList,
+		  "AvPxFall_MadeUpSheet" },
 		{ "rain that doesn't make room", "if (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "", &SourceFindings::mainWithoutRoom, "D3D_DrawParticle_Rain" },
 		{ "a flush by hand", "\t\tif (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "\t\tif (!mainList->Check(3)) {\n\t\t\tUnlockExecuteBufferAndPrepareForUse();\n\t\t\tExecuteBuffer();\n\t\t\tLockExecuteBuffer();\n\t\t}", &SourceFindings::flushOutsideTheHelper, "D3D_DrawParticle_Rain" },
 		{ "an overlay that doesn't check for both parts", "// alien overlay\n\tint theta[2];\n\tint colour = 0xffffffff;\n\n\t// It's two rectangles that only look right together, so if both won't fit, neither is drawn\n\tif (!orthoList->Check(8, 12))", "// alien overlay\n\tint theta[2];\n\tint colour = 0xffffffff;\n\n\tif (false)", &SourceFindings::twoPartsUnchecked, "D3D_ScreenInversionOverlay" },
@@ -1982,6 +2100,33 @@ static void CheckTheRealWriters()
 	for (std::string::size_type at = plain.find("\r\n"); at != std::string::npos; at = plain.find("\r\n", at))
 	{
 		plain.erase(at, 1);
+	}
+
+	// A MADE-UP AvPx MAIN LIST WRITER, written the way AvPx's rule asks (Dietrich, 2026-12-01): none of AvPx's own writes the main list now (its water,
+	// rain and waterfalls are on the card), so the rule's own copies break this one instead, added at the end of the real file. On its own it is read
+	// as AvPx's own, asks once with keep, and is named in no list
+	plain += "\nstatic void AvPxMadeUp_Sheet(int squares, uint32_t sheetCorners, texID_t picture)\n{\n\tuint32_t const keep = AvPxMainList_RoomToLeave();\n\n"
+		"\tif (!mainList->Check(sheetCorners + keep, (uint32_t)(squares * 6) + 3 * keep))\n\t{\n\t\treturn;\n\t}\n\n"
+		"\tif (!mainList->AddItem(sheetCorners, picture, TRANSLUCENCY_NORMAL))\n\t{\n\t\treturn;\n\t}\n\n"
+		"\tfor (uint32_t corner = 0; corner < sheetCorners; corner++)\n\t{\n\t\tmainVertex[vb].x = 0.0f;\n\t\tvb++;\n\t}\n}\n";
+
+	{
+		SourceFindings const withIt = ReadTheWriters(plain);
+		bool named = false;
+
+		for (std::vector<std::string> SourceFindings::*list : { &SourceFindings::addItemNotFollowed, &SourceFindings::wrongWayOut, &SourceFindings::mainWithoutRoom,
+			&SourceFindings::avpxFlushing, &SourceFindings::avpxCallsUnasked, &SourceFindings::avpxLeavesNoRoom, &SourceFindings::avpxRainInMainList,
+			&SourceFindings::avpxFallInMainList, &SourceFindings::writesBeforeAsking, &SourceFindings::wrongCornerCount, &SourceFindings::flushOutsideTheHelper,
+			&SourceFindings::twoPartsUnchecked })
+		{
+			for (std::string const &name : withIt.*list)
+			{
+				named = named || name == "AvPxMadeUp_Sheet";
+			}
+		}
+
+		Check(withIt.avpxWritersRead == found.avpxWritersRead + 1 && withIt.avpxChecksRead == found.avpxChecksRead + 1 && !named,
+			"a made-up AvPx writer that asks with keep and leaves a shape out is read as AvPx's own, and named in no list (the copies below break it)");
 	}
 
 	for (size_t b = 0; b < sizeof(broken) / sizeof(broken[0]); b++)
@@ -2495,6 +2640,7 @@ int main()
 	CheckCommands();
 	CheckGlassWithoutDepth();
 	CheckWhatGetsDrawn();
+	CheckSheetsDrawWhole();
 	CheckSharedBuffers();
 	CheckRain();
 	CheckTheLog();
