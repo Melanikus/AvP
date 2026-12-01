@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   a gun whose shape no loaded file holds is said in the log, and its muzzle end and its animated textures are left alone
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   the M79's grenades can be set off by damage, like other grenades
 //   an alien can bite, and a Predator take a trophy from, a copy of an NPC the host runs, as they can from the real one
@@ -3145,7 +3147,13 @@ void GrabWeaponShape(PLAYER_WEAPON_DATA *weaponPtr)
 	if (twPtr->WeaponShapeName == NULL) return;
 
 	PlayersWeapon.ObShape = GetLoadedShapeMSL(twPtr->WeaponShapeName);
-	LOCALASSERT(PlayersWeapon.ObShape>0);
+
+	// A gun whose shape no loaded file holds: the log says so, once for the name, and FindEndOfShape below and AddShape take it as no
+	// shape. (Added 2026-12-01 by Melanikus (Frost) for the AvP port, where a check for Debug builds only stood.)
+	if (PlayersWeapon.ObShape < 0)
+	{
+		ShapeMissing_Say(twPtr->WeaponShapeName);
+	}
 
    	PlayersWeapon.ObFlags  = ObFlag_VertexHazing|ObFlag_MultLSrc;
 	PlayersWeapon.ObFlags2 = 0;
@@ -3209,7 +3217,17 @@ void FindEndOfShape(VECTORCH* endPositionPtr, int shapeIndex)
 	
 	{
 		SHAPEHEADER *shapePtr = GetShapeData(shapeIndex);
-		LOCALASSERT(shapePtr);
+
+		// A gun with no shape behind its number has no end to find: the muzzle stays at the gun's own centre, and nothing below reads a shape.
+		// (Added 2026-12-01 by Melanikus (Frost) for the AvP port, where a check for Debug builds only stood.)
+		if (!shapePtr)
+		{
+			endPositionPtr->vx = 0;
+			endPositionPtr->vy = 0;
+			endPositionPtr->vz = 0;
+			return;
+		}
+
 		max_z = shapePtr->shapemaxz;
 	}
 	endPositionPtr->vx = 0;
@@ -4029,7 +4047,15 @@ void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr)
 	shapenum = GetLoadedShapeMSL(twPtr->WeaponShapeName);
 	shptr=GetShapeData(shapenum);
 
-	if (twPtr->HasTextureAnimation) 
+	// A gun whose shape no loaded file holds has no polygons to animate, so it's set up as a gun with neither kind of animation: both read
+	// the shape. The log says so, once for the name, only for a gun that has an animation: every slot is set up here, and the game's own
+	// files leave out the shape of a gun that has none (the alien's tail, "claw"). (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+	if (!shptr && (twPtr->HasTextureAnimation || twPtr->HasShapeAnimation))
+	{
+		ShapeMissing_Say(twPtr->WeaponShapeName);
+	}
+
+	if (twPtr->HasTextureAnimation && shptr)
 	{
 		int item_num;
 		TXACTRLBLK **pptxactrlblk;		
@@ -4078,7 +4104,7 @@ void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr)
 
 	/* Now the shape animation... */
 
-	if (twPtr->HasShapeAnimation) 
+	if (twPtr->HasShapeAnimation && shptr)
 	{
 		InitShapeAnimationController(&pwPtr->ShpAnimCtrl,shptr);
 	} 
