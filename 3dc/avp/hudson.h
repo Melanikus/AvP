@@ -1,3 +1,5 @@
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+//   exits 24 and 25 retired: a run no longer waits for nobody to be at the machine, nor ends when someone touches it
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a run's window goes on the second screen by the game's own doing, with a part of it for each game
 //   a run can play a level's own films, and say how the connection fared under one
@@ -59,8 +61,9 @@ enum HudsonExitCode
 	kHudsonExitBadArguments = 21,
 	kHudsonExitNoSuchLevel = 22,
 	kHudsonExitWrongFolder = 23,       // this copy of the game is one a run must not touch. Nothing is written, so this number is all there is to read
-	kHudsonExitMachineInUse = 24,      // someone had touched the machine too recently to start
-	kHudsonExitSomeoneTouchedIt = 25,  // someone touched the machine during the run
+	// 24 and 25 are given no more. They said someone had touched the machine: too recently for a run to start (24), or during it (25). Since 2026-12-01 a run
+	// doesn't wait for the machine to be left alone, and a touch doesn't end it (the owner: "JUST RUN THE TESTS"). The two numbers aren't used again, so an
+	// older script that still looks for them can never read a new meaning into them.
 	kHudsonExitOutOfTime = 26,
 	kHudsonExitMessageBox = 27,        // the game wanted to ask someone something, and nobody's there
 	kHudsonExitMarineGone = 28,        // the marine couldn't be made, or he's gone: destroyed or dead

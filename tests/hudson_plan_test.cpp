@@ -66,10 +66,10 @@ static void TestGoodPlans()
 
 	Check(HudsonPlan_Read("-dev -hudson level=derelict frames=300", &plan) == 0, "the least a run can ask for");
 	Check(strcmp(plan.level, "derelict") == 0 && plan.frames == 300, "it reads the level and the frames");
-	Check(plan.seconds == kHudsonDefaultSeconds && plan.idleSeconds == kHudsonDefaultIdleSeconds, "and what isn't asked for has its default");
+	Check(plan.seconds == kHudsonDefaultSeconds, "and what isn't asked for has its default");
 
-	Check(HudsonPlan_Read("-hudson frames=5 idle=0 seconds=10 level=stat101_m -dev -w", &plan) == 0, "any order, stopping at the next switch");
-	Check(strcmp(plan.level, "stat101_m") == 0 && plan.frames == 5 && plan.idleSeconds == 0 && plan.seconds == 10, "and each goes where it should");
+	Check(HudsonPlan_Read("-hudson frames=5 seconds=10 level=stat101_m -dev -w", &plan) == 0, "any order, stopping at the next switch");
+	Check(strcmp(plan.level, "stat101_m") == 0 && plan.frames == 5 && plan.seconds == 10, "and each goes where it should");
 
 	Check(HudsonPlan_Read("-hudson level=invasion_p frames=5 gun=7 species=predator", &plan) == 0 && plan.playAsPredator && plan.gunSlot == 7, "a gun run can play as a Predator");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 gun=7", &plan) == 0 && !plan.playAsPredator, "and a gun run is a marine unless it asks");
@@ -88,7 +88,7 @@ static void TestGoodPlans()
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 play=yes stepseconds=10", &plan) == 0 && plan.playStepSeconds == 10, "stepseconds= can be as short as 10 s");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 play=yes stepseconds=600", &plan) == 0 && plan.playStepSeconds == 600, "and as long as 600 s");
 
-	Check(HudsonPlan_Read("-hudson level=a frames=1000000 seconds=14400 idle=3600", &plan) == 0, "the highest each can be");
+	Check(HudsonPlan_Read("-hudson level=a frames=1000000 seconds=14400", &plan) == 0, "the highest each can be");
 	Check(HudsonPlan_Read("-hudson   level=a\t frames=1  ", &plan) == 0, "extra spaces and tabs are nothing");
 
 	// A longer word that holds -hudson comes first in both of these, and what follows it isn't for a run. What's read has to be what follows the word itself.
@@ -122,7 +122,6 @@ static void TestBadPlans()
 	Refused("-hudson level=a level=b frames=1", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 frames=2", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 seconds=10 seconds=20", kHudsonRefusedAskedTwice);
-	Refused("-hudson level=a frames=1 idle=1 idle=2", kHudsonRefusedAskedTwice);
 
 	Refused("-hudson level=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa frames=1", kHudsonRefusedLevelTooLong);
 	Refused("-hudson level=..\\secret frames=1", kHudsonRefusedLevelCharacter);
@@ -148,8 +147,10 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 seconds=9", kHudsonRefusedSecondsOutOfRange);
 	Refused("-hudson level=a frames=1 seconds=14401", kHudsonRefusedSecondsOutOfRange);
 
-	Refused("-hudson level=a frames=1 idle=x", kHudsonRefusedIdleNotANumber);
-	Refused("-hudson level=a frames=1 idle=3601", kHudsonRefusedIdleOutOfRange);
+	// idle= is gone (2026-12-01, the owner: "JUST RUN THE TESTS"): no run waits for the machine to be left alone. An older script's idle= is refused as
+	// any word the run doesn't know, never quietly dropped, so the script can't think it was obeyed
+	Refused("-hudson level=a frames=1 idle=120", kHudsonRefusedUnknownName);
+	Refused("-hudson level=a frames=1 idle=0", kHudsonRefusedUnknownName);
 
 	Refused("-hudson level=a frames=1 rooms=x", kHudsonRefusedRoomsNotANumber);
 	Refused("-hudson level=a frames=1 rooms=-1", kHudsonRefusedRoomsNotANumber);
@@ -1805,12 +1806,11 @@ static void TestTourAndSharedMachine()
 	std::string const hudson = ReadSourceFile("3dc/avp/hudson.cpp");
 	std::string const watchdog = Between(hudson, "static unsigned __stdcall WatchdogThread", "void Hudson_ReadCommandLine");
 
-	Check(ComesBefore(watchdog, "InterlockedExchange(&machineWasTouched, 1);", "if (!plan.machineShared)"), "a touch is written down whoever's machine it is");
-	Check(ComesBefore(watchdog, "if (!plan.machineShared)", "someone touched the machine"), "and it ends only a run that isn't sharing");
 	Check(Has(watchdog, "it went past its time limit"), "the time limit stands for every run");
-	Check(Has(hudson, "if (!plan.machineShared && (!touchKnown ||"), "only a run that isn't sharing waits for the machine to be idle");
-	Check(Has(hudson, "sound=%s machine=%s touched=%s ended=%s"), "the result line says whether it was sharing and whether anyone touched it");
-	Check(Has(hudson, "plan.machineShared ? \"shared\" : \"alone\", machineWasTouched ? \"yes\" : \"no\", howItEnded"), "and it gets them in that order");
+	// Since 2026-12-01 nothing in a run asks Windows when the machine was last touched: no run waits for it to be left alone, and a touch ends none
+	Check(!Has(hudson, "GetLastInputInfo"), "SOURCE: no run looks at when the machine was last touched");
+	Check(Has(hudson, "sound=%s machine=%s ended=%s"), "the result line says whether it was sharing");
+	Check(Has(hudson, "plan.machineShared ? \"shared\" : \"alone\", howItEnded"), "and it gets them in that order");
 
 	std::string const video = Between(hudson, "void Hudson_SetVideoSettings()", "int Hudson_MarineEpisode()");
 
