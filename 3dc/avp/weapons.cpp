@@ -4048,8 +4048,9 @@ void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr)
 	shptr=GetShapeData(shapenum);
 
 	// A gun whose shape no loaded file holds has no polygons to animate, so it's set up as a gun with neither kind of animation: both read
-	// the shape. The log says so, once for the name. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
-	if (!shptr)
+	// the shape. The log says so, once for the name, only for a gun that has an animation: every slot is set up here, and the game's own
+	// files leave out the shape of a gun that has none (the alien's tail, "claw"). (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+	if (!shptr && (twPtr->HasTextureAnimation || twPtr->HasShapeAnimation))
 	{
 		ShapeMissing_Say(twPtr->WeaponShapeName);
 	}
