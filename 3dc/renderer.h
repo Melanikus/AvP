@@ -282,6 +282,9 @@ void R_SetEditorMixed				(bool on);   // the editor's tinted blocks are drawn SO
 void R_SetEditorWater			(bool shown, bool flat);
 // This frame's AvPx water tiles and waterfall sheets, as the draws counted them (0 and 0 when the water is hidden): for the editor's state line
 void R_EditorWaterDrawn			(int *tiles, int *sheets);
+// The level editor's AvPx water surfaces and waterfalls, once a frame after its main view's world (d3d_render.cpp): the game does it in its HUD pass, which the
+// editor doesn't run. draw false: none this frame. Editor only: the game never calls it
+void R_EditorWaterFrame			(bool draw);
 void R_SetEditorDrawObjectsOutsideModules	(bool on);   // objects that no module holds are drawn after the modules (a file of models has no module: the game draws an object with the module that holds it and leaves the rest out) (editor only; the game never calls it)
 void R_SetEditorHiddenBlocks		(const struct displayblock *const *blocks, int count, bool everyPlacedObject, bool everyModule);   // these blocks (and, when asked, every placed object, every module) are not drawn at all (editor only)
 void R_SetEditorHighlightedPolygons	(const struct displayblock *const *blocks, const int *items, int count, unsigned int argb);   // polygon items[i] of blocks[i], each drawn in argb over the level (editor only)
