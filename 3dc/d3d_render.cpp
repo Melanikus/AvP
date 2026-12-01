@@ -3700,6 +3700,16 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	roomGrid.Build(boxes);
 
 	long long roomReadsLeft = AvPxRainWorld::kMostRoomReads, pointsPastBound = 0;
+
+	// The raining rooms (every box and map, through the grid, under the bound): what the rule reads, and a drop's walk off its own map (Vasquez's Q2)
+	AvPxRainWorld::Others others;
+
+	others.boxes = &boxes;
+	others.maps = &roofMaps;
+	others.grid = &roomGrid;
+	others.readsLeft = &roomReadsLeft;
+	others.pastBudget = &pointsPastBound;
+
 	std::vector<AvPxRoofMap> ownedMaps((size_t)count);   // never resized below, so the pointers into it hold
 	long long doubleCells = 0, doubleArea = 0;
 	LARGE_INTEGER ownStarted, ownEnded, ownPerSecond;
@@ -3727,7 +3737,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				continue;
 			}
 
-			if (AvPxRainWorld::CellOwnedByAnother(boxes, r, map, k, &roomGrid, &roomReadsLeft))
+			if (AvPxRainWorld::CellOwnedByAnother(others, r, map, k))
 			{
 				doubleCells++;
 				doubleArea += (long long)map.cell * map.cell;
@@ -3746,15 +3756,6 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	LogString("AvPx rain: the overlap rule: " + std::to_string(doubleCells) + " open cells (" + std::to_string(doubleArea / 1000000)
 	          + " m2) wholly another room's and left to it (double rain avoided), in "
 	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
-
-	// The other rooms a drop's walk reads off its own map (Vasquez's Q2): every raining room's box and (owned) map, found through the grid
-	AvPxRainWorld::Others others;
-
-	others.boxes = &boxes;
-	others.maps = &roofMaps;
-	others.grid = &roomGrid;
-	others.readsLeft = &roomReadsLeft;
-	others.pastBudget = &pointsPastBound;
 
 	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
 	int pool = 0;
