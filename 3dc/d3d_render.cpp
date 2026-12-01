@@ -3255,6 +3255,29 @@ void R_EditorWaterDrawn(int *tiles, int *sheets)
 	*sheets = editorWaterSheetsDrawn;
 }
 
+// THE LEVEL EDITOR'S ONCE-A-FRAME WATER (renderer.h). The game reaches AvPxFall_Draw and AvPxWater_Draw only from PostLandscapeRendering, in its HUD's particle
+// pass (hud.cpp MaintainHUD -> particle.cpp HandleParticleSystem), which the editor never runs: so the editor drew no AvPx water surface and no waterfall at all
+// (measured 2026-12-01: 0 tiles and 0 sheets on every frame of OpenInteng's 12 water scenarios). The editor calls this instead, once a frame, after its main
+// view's world (AvpShowViews), so the surfaces and falls on screen are this frame's. draw false: none this frame (the plot preview's inset, a frame with no level):
+// the surfaces' on-screen marks are cleared, so the frame's last drawing (AvPxWater_DrawOnCard) draws none of an earlier frame's. The game never calls it.
+// Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+void R_EditorWaterFrame(bool draw)
+{
+	if (draw)
+	{
+		AvPxFall_Draw();    // as PostLandscapeRendering: the waterfalls first,
+		AvPxWater_Draw();   // then the water surfaces
+		return;
+	}
+
+	for (int s = 0; s < kAvPxWaterMostSurfaces; s++)
+	{
+		waterOnScreen[s] = false;
+	}
+
+	editorWaterSheetsDrawn = 0;
+}
+
 void AvPxWater_Draw()
 {
 	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
