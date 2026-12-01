@@ -3251,8 +3251,15 @@ void R_SetEditorWater(bool shown, bool flat)
 
 void R_EditorWaterDrawn(int *tiles, int *sheets)
 {
-	*tiles = editorWaterTilesDrawn;
-	*sheets = editorWaterSheetsDrawn;
+	if (tiles)
+	{
+		*tiles = editorWaterTilesDrawn;
+	}
+
+	if (sheets)
+	{
+		*sheets = editorWaterSheetsDrawn;
+	}
 }
 
 // THE LEVEL EDITOR'S ONCE-A-FRAME WATER (renderer.h). The game reaches AvPxFall_Draw and AvPxWater_Draw only from PostLandscapeRendering, in its HUD's particle
@@ -3275,6 +3282,7 @@ void R_EditorWaterFrame(bool draw)
 		waterOnScreen[s] = false;
 	}
 
+	editorWaterTilesDrawn = 0;    // none this frame: a frame with no last drawing (no level) zeroes nothing else (Frost's NIT 2)
 	editorWaterSheetsDrawn = 0;
 }
 
