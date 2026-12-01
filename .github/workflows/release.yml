@@ -77,10 +77,25 @@ jobs:
         shell: pwsh
         run: ./tools/check-online-play.ps1
 
-      # A function added to the game that the game never uses is dead code left behind. It reads the code, so it needs nothing from GitHub.
+      # The editor (Open Inteng) builds the game's code into itself and calls it, so a function only the editor calls is used too (the
+      # owner's ruling, 2026-12-01: "Editor counts"). Its public code is checked out to be read as text, and nothing of it is run: no token is
+      # kept, only its newest commit is taken, and none of its submodules. It goes in a folder of its own, after the checks above, which read
+      # this repository's own files.
+      - name: Check out the editor's code, to read
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Melanikus/AVP_OpenInteng
+          ref: main
+          path: editor-code
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+
+      # A function added to the game that neither the game nor the editor uses is dead code left behind. It reads the code, so it needs
+      # nothing more from GitHub.
       - name: Refuse a new function the game does not use
         shell: pwsh
-        run: ./tools/check-new-functions.ps1
+        run: ./tools/check-new-functions.ps1 -Editor editor-code
 
   build:
     name: Build the package
