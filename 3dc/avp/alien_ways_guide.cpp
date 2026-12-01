@@ -1019,7 +1019,7 @@ void AlienWaysGuide::StartNext(AlienWaysMap *map)
 		const std::vector<uint8_t> *const shut = ShutForTheSearch(*map, follower, from, to);
 
 		// THE NEAR FLOOR (alien_ways_guide.h): near the target itself the floor costs what a wall does, in either search
-		int const floorPrice = AlienWays_FloorPriceFor(follower.last.at, follower.last.goal, follower.last.goalIsTheTarget);
+		double const floorPrice = AlienWays_FloorPriceFor(follower.last.at, follower.last.goal, follower.last.goalIsTheTarget);
 		line.nearFloor = floorPrice != kAlienWaysFloorPrice;
 
 		if (onGrid)
@@ -1073,7 +1073,7 @@ void AlienWaysGuide::StartNext(AlienWaysMap *map)
 }
 
 // THE NEAR FLOOR (alien_ways_guide.h). Added 2026-11-11 by Melanikus (Third) for the AvP port, #109.
-int AlienWays_FloorPriceFor(AlienWaysXYZ at, AlienWaysXYZ goal, bool goalIsTheTarget)
+double AlienWays_FloorPriceFor(AlienWaysXYZ at, AlienWaysXYZ goal, bool goalIsTheTarget)
 {
 	return goalIsTheTarget && Distance(at, goal) <= kAlienWaysNearTarget ? kAlienWaysNearFloorPrice : kAlienWaysFloorPrice;
 }

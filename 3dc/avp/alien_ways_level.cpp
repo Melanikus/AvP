@@ -38,8 +38,9 @@ namespace
 	int const kAlienWaysRecordCorners = 5;
 }
 
-// Every polygon of one shape, placed at place, and turned by turn if it has one
-static void AddShape(const SHAPEHEADER *shape, const VECTORCH &place, const MATRIXCH *turn, Listing *listing)
+// Every polygon of one shape, placed at place, and turned by turn if it has one. keep, if given (AvPx's rain: a door's moving faces), has one flag for
+// each polygon of the shape, in its items' order: only the flagged ones are added, and a polygon past its flags is left out
+static void AddShape(const SHAPEHEADER *shape, const VECTORCH &place, const MATRIXCH *turn, Listing *listing, const std::vector<bool> *keep = 0)
 {
 	if (!shape || !shape->items || !shape->points || !*shape->points || (shape->shapeflags & (ShapeFlag_Sprite | ShapeFlag_SpriteR)))
 	{
@@ -61,7 +62,7 @@ static void AddShape(const SHAPEHEADER *shape, const VECTORCH &place, const MATR
 	{
 		POLYHEADER const *const polygon = (const POLYHEADER *)shape->items[number];
 
-		if (!polygon)
+		if (!polygon || (keep && (static_cast<size_t>(number) >= keep->size() || !(*keep)[static_cast<size_t>(number)])))
 		{
 			continue;
 		}
@@ -175,6 +176,8 @@ static void AddShape(const SHAPEHEADER *shape, const VECTORCH &place, const MATR
 				listing->polygons->back().facing[0] = facing[0];
 				listing->polygons->back().facing[1] = facing[1];
 				listing->polygons->back().facing[2] = facing[2];
+				// whether the game draws it: AvPx's rain passes a polygon it never draws, as the line of sight does (los.cpp)
+				listing->polygons->back().invisible = (polygon->PolyFlags & iflag_notvis) && !(polygon->PolyFlags & iflag_mirror) ? 1 : 0;
 				break;
 			case kAlienWaysLeftOutTooFewCorners:
 				listing->counts->tooFewCorners++;
@@ -191,6 +194,37 @@ static void AddShape(const SHAPEHEADER *shape, const VECTORCH &place, const MATR
 			listing->tooMany = true;
 		}
 	}
+}
+
+void AlienWaysLevel_ModuleShapePolygons(int moduleNumber, int shapeNumber, const std::vector<bool> *keep, std::vector<AlienWaysPolygon> *out)
+{
+	if (!out || !Global_ModulePtr)
+	{
+		return;
+	}
+
+	// the module as the list finds it (AddModules), by its number in the game's module list
+	SCENEMODULE const *const scene = Global_ModulePtr[Global_Scene];
+
+	if (!scene || !scene->sm_marray || moduleNumber < 0 || moduleNumber >= ModuleArraySize)
+	{
+		return;
+	}
+
+	MODULE const *const module = scene->sm_marray[moduleNumber];
+
+	if (!module || !module->m_mapptr)
+	{
+		return;
+	}
+
+	// a list of its own, so the level's counts and doors are not touched; GetShapeData gives nothing for a number outside the game's list
+	std::vector<AlienWaysRange> modules;
+	std::vector<AlienWaysLevelDoor> doors;
+	AlienWaysLevelCounts counts = {};
+	Listing listing = { out, &modules, &doors, &counts, false };
+
+	AddShape(GetShapeData(shapeNumber), module->m_mapptr->MapWorld, 0, &listing, keep);
 }
 
 static void AddModules(Listing *listing)

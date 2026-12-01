@@ -1,5 +1,7 @@
 // Modified 2026-11-05 by Melanikus for the AvP port:
 //   says how big a film's ring of sound has to be, so a film with very little sound can't freeze
+// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+//   a film's own clock, which says when each frame is due (FmvPlayback_FrameDueMs)
 #ifndef _FmvPlayback_h_
 #define _FmvPlayback_h_
 
@@ -53,6 +55,20 @@ inline uint32_t FmvPlayback_RingSize(uint32_t frameSoundSize, uint32_t streamBuf
 	uint32_t const usual = frameSoundSize * usualFramesOfSound;
 	uint32_t const least = frameSoundSize + streamBufferSize;
 	return (usual < least) ? least : usual;
+}
+
+// THE FILM'S OWN CLOCK: when a frame is due, in milliseconds from the film's first frame, at its frame rate. Each frame carries its own time
+// of sound (a 15-frames-a-second film's frame, 66.67 ms of it), and the sound plays at its own rate, so the frames have to come at exactly
+// that rate on average, or the sound already decoded ahead of what's playing (about a second, at the start) is used up, and the sound runs
+// dry while the picture goes on. Before, each frame waited 1000 / (whole frames a second) ms less the time it took to decode, from when it
+// started: 66 ms for 66.67 ms of sound, and every wait a little longer than asked for (the owner, 2026-11-30: his film's sound died at about
+// 2:20 in AvPx, its picture on). Waiting until each frame's own time on this clock instead means a late frame is made up on the next one.
+// A frame rate below 1 (or not a number) is played at 1 frame a second, as the decoding thread does.
+inline uint64_t FmvPlayback_FrameDueMs(uint32_t frame, float frameRate)
+{
+	double const rate = (frameRate >= 1.0f) ? (double)frameRate : 1.0;
+
+	return (uint64_t)((double)frame * 1000.0 / rate);
 }
 
 #endif

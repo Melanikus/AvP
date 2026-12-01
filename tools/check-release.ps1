@@ -11,8 +11,8 @@ It refuses unless all of these are true:
 - Shadows & Shaders is really here, so that an old commit can't be released by mistake.
 - It's running from avpx_main, on the very tip of it.
 - Every required check passed on this exact commit. A check that was skipped, or never ran, counts as a failure.
-- The two checks that run only before a release passed on this exact commit, the newest run of each: every take-out list
-  ("Take-outs (all lists)", R-BLD-11), and a full build and scan of the vcpkg libraries ("Build the vcpkg libraries", R-BLD-12).
+- The check that runs only before a release passed on this exact commit, its newest run: a full build and scan of the vcpkg libraries
+  ("Build the vcpkg libraries", R-BLD-12). Every take-out list is no longer asked for (the owner, 2026-11-26: "we already ruled take out tests on code we still need to do extensive refactor and code debt are pointless").
 - No code scanning alert is open.
 - The version hasn't been used.
 - A beta's number is the next one: one more than the highest beta of that version, or 0 for its first. A number is never used twice,
@@ -50,13 +50,13 @@ if (-not $Repository)
 $requiredChecks = 'Snyk Code (SAST)', 'Snyk Open Source (SCA)', 'Snyk on the vcpkg libraries', 'Unit tests', 'Build the game', 'Release checks on Ubuntu', 'Tests under the address sanitizer'
 
 # The checks a release asks for on top of those, because they no longer run on every pull request and merge, only before a release.
-# - "Take-outs (all lists)" is a by-hand run of every take-out list. The owner's ruling R-BLD-11 (2026-11-14): "I rather the team focus on
-#   fixing takeouts before releases". takeouts.yml gives its last job this name only when every list ran, so a partial run can't stand in.
+# - "Take-outs (all lists)" was one, a by-hand run of every take-out list (R-BLD-11, 2026-11-14), until the owner, 2026-11-26: "we already ruled take out tests on code we still need to do extensive refactor and code debt are pointless".
+#   The Take-outs workflow stays, by hand only.
 # - "Build the vcpkg libraries" runs only when the libraries are scanned in full, which a pull request or a push does only when a library
 #   file changed. The owner's ruling R-BLD-12 (2026-11-14): "the release is where all is gated". Asking for it means a full library scan
 #   is behind every release.
-# RELEASING.md says how to run both on the release's commit. tests/release-test.ps1 proves both are asked for.
-$beforeReleaseChecks = 'Take-outs (all lists)', 'Build the vcpkg libraries'
+# RELEASING.md says how to run it on the release's commit. tests/release-test.ps1 proves it is asked for, and the take-outs no longer are.
+$beforeReleaseChecks = @('Build the vcpkg libraries')
 
 # What Shadows & Shaders is made of: the shadows, the per-pixel lighting, the relief mapping and the rendering menu. A file being here
 # isn't enough for code, because a file can be left behind and not built, so each .cpp has to be in the game's project too.

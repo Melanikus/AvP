@@ -58,7 +58,12 @@ struct AlienWaysRange
 };
 
 // The rules. Each is a first guess, to be tuned from the log's lines and from film.
-int const kAlienWaysFloorPrice = 10;              // the floor costs 10 times as much as a wall or a ceiling. Step 2c's knee.
+// The floor costs 1.5 times as much as a wall or a ceiling (the owner, 2026-11-29: "maybe their 'floor' weight needs to be much lower (like we
+// did with Xena) like, 1.5 the price of walls so they don't give up on you just because you're not close to a wall", his pick "Exactly 1.5x").
+// It was 10, step 2c's knee, from 2026-11-08: in Stranded, a level of few walls, 28 of his 201 searches gave up at the 200,000-cell cap, long
+// ones starting on a wall. A price, not a whole number: each search adds its costs as doubles, and its guess (the straight line at a wall's
+// price, 1) stays exactly as tight as it was, as nothing is cheaper than a wall.
+double const kAlienWaysFloorPrice = 1.5;
 
 // THE NEAR FLOOR (the owner's pick, 2026-11-11, #109: "Cheap floor near you"). When the goal is the target itself and the alien is within
 // kAlienWaysNearTarget of it in a straight line, the floor costs kAlienWaysNearFloorPrice, the same as a wall or a ceiling, in both
@@ -66,11 +71,11 @@ int const kAlienWaysFloorPrice = 10;              // the floor costs 10 times as
 // (genshd1, 2026-11-11), 10 of the 22 ways asked for from within 12 m of him were twice the straight line or more, over walls and
 // ceilings, when he was right there. Added 2026-11-11 by Melanikus (Third) for the AvP port.
 int const kAlienWaysNearTarget = 12000;           // mm
-int const kAlienWaysNearFloorPrice = 1;           // the walls' and ceilings' own price
+double const kAlienWaysNearFloorPrice = 1.0;      // the walls' and ceilings' own price
 
 // The floor's price for a search from at to goal: kAlienWaysNearFloorPrice when the goal is the target itself and within
 // kAlienWaysNearTarget, kAlienWaysFloorPrice otherwise
-int AlienWays_FloorPriceFor(AlienWaysXYZ at, AlienWaysXYZ goal, bool goalIsTheTarget);
+double AlienWays_FloorPriceFor(AlienWaysXYZ at, AlienWaysXYZ goal, bool goalIsTheTarget);
 size_t const kAlienWaysMostFollowers = 64;        // aliens with a way at once. One more is steered by the game's own code.
 int const kAlienWaysLooksPerFrame = 500;          // polygons all the searches may look at in one frame, between them
 

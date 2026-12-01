@@ -55,6 +55,7 @@
 #include "alien_ways.h"
 #include "window_slot.h"
 #include "build_identity.h"
+#include "game_folder.h"     // which folder the game reads from: the game folder above bin (game_folder.h)
 #include "mark_key.h"
 #include "hudson.h"
 #include "hudson_saymarks.h"   // -dev -saymarks: the lane probe watching his own play (Frost 2026-11-21)
@@ -225,6 +226,9 @@ static void CloseDebugConsole(void)
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLine, int nCmdShow)
 {
 	StopGameIfNewFails();
+	// FIRST, before anything is read: the folder the game reads from (game_folder.h; the owner, 2026-11-30: "bin\ + finds the game folder").
+	// Started from the game's bin folder, it switches to the game folder above it, from the exe's own path alone. The log, opened below, says which
+	GameFolder_UseTheExesOwn();
 
 	// before anything that uses the save folder, which the log does: a run keeps its files somewhere else
 	Hudson_ReadCommandLine(lpCmdLine);
@@ -240,6 +244,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	ClearLog();
 	LogString(GetWindowTitle());
 	LogString(BuildIdentity_Lines());
+	LogString(GameFolder_LogWords());   // which folder the game reads from, and why (game_folder.h)
 
 	// #180: how walls are met in this run. It always starts on, and only the console's NEWDYNAMICCOLLISIONS changes it, which logs again.
 	LogString(NewDynamicCollisions_Words(NewDynamicCollisionsOn));
@@ -1045,6 +1050,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		if (!HudsonRunIsOn)
 		{
 			ScanImagesForFMVs();
+		}
+		else
+		{
+			// so a run's log says why its level's films never play (Dietrich's first measure run of the owner's Stranded, 2026-11-30)
+			LogString("film screens: not looked for in a Hudson run, so no level film plays in it");
 		}
 
 		ResetFrameCounter();

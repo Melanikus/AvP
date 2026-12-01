@@ -927,5 +927,6 @@ int main()
 	TestTheEditorsCount();
 
 	printf("level_pictures_test: %d passed, %d failed\n", passed, failed);
+	printf("%d checks, %d failed\n", passed + failed, failed);   // the words run-units counts (2026-11-29)
 	return failed ? 1 : 0;
 }

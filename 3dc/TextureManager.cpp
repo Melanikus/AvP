@@ -104,7 +104,8 @@ bool Tex_Unlock(texID_t textureID)
 	return R_UnlockTexture(textureList[textureID]);
 }
 
-// for avp's FMV code
+// The names of the valid textures, in slot order, and nothing else: a texture's place in this list is not its number once any slot before it is empty
+// (Tex_GetNamesAndIDs gives each its own). The level editor's words about a level's video screens read it (AVP_OpenInteng fmv_preview.cpp)
 void Tex_GetNamesVector(std::vector<std::string> &namesArray)
 {
 	for (size_t i = 0; i < textureList.size(); i++)
@@ -112,6 +113,23 @@ void Tex_GetNamesVector(std::vector<std::string> &namesArray)
 		// only add valid textures
 		if (textureList[i].isValid) {
 			namesArray.push_back(textureList[i].name);
+		}
+	}
+}
+
+// Every valid texture with its own number: its slot in the list, which is what every other Tex_ call takes (TextureManager.h)
+void Tex_GetNamesAndIDs(std::vector<Tex_NamedTexture> &named)
+{
+	named.clear();
+
+	for (size_t i = 0; i < textureList.size(); i++)
+	{
+		if (textureList[i].isValid)
+		{
+			Tex_NamedTexture one;
+			one.textureID = i;
+			one.name = textureList[i].name;
+			named.push_back(one);
 		}
 	}
 }

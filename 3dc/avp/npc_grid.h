@@ -210,6 +210,13 @@ public:
 	size_t Pieces() const { return pieces.Pieces(); }
 	const char *PiecesGaveUp() const { return piecesSkipped; }
 	size_t PieceBytes() const { return pieces.BytesKept(); }      // part of BytesKept()
+	// Added 2026-11-26 by Melanikus (Frost) for the AvP port (the tiles, npc_grid_tiles.h; Bishop's OK). Whether an alien's cells a and b are
+	// in pieces that certainly don't join: the test StartSearch makes, for another search to make at once. False unless both pieces are known
+	// and differ (npc_grid_pieces.h), so never "apart" while the pieces aren't done, or after they gave up. An alien's cells only.
+	bool CertainlyApart(uint32_t a, uint32_t b) const { return pieces.CertainlyApart(a, b); }
+	// Which build this grid is: a number no other build in this run of the game has had, 0 before its first and after LetGo. A search that
+	// keeps what it worked out over one grid knows by it that the grid is another one now, even at the same address.
+	uint32_t BuildNumber() const { return buildNumber; }
 
 	// THE KIND OF A JOIN (above), between two cells of different sheets: PLAIN for two cells of one sheet, or a number that isn't a cell.
 	// The same both ways round. And how many of the grid's links are OUTSIDE and THROUGH, each link counted once, though it's kept both
@@ -243,6 +250,14 @@ public:
 	// The cell nearest to a point, among those a body fits on, no further than within millimetres, or kNpcGridNoCell
 	uint32_t NearestCell(double x, double y, double z, NpcGridBody body, int within) const;
 
+	// Added 2026-11-26 by Melanikus (Frost) for the AvP port (XENA's flames: Vasquez's walk prices the cells a flame reaches; Bishop's OK).
+	// Every cell the body fits on whose middle (Middle) lies in a box with sides along the world's axes, from lo to hi, its faces included,
+	// into out, in the order of the cells' numbers. A box can come from a level's data, which is hostile input, so this is false, with out
+	// empty, for a grid that isn't ready, a box whose lo or hi isn't a number or is endless (past 1e12 mm either way), a box whose lo is past
+	// its hi on any axis, or one with more than `most` cells in it (it stops as soon as it finds one more). Only the sheets whose plane goes
+	// through the box are looked at, and on each only the cells the box can reach, so no cell is looked at twice.
+	bool CellsInBox(double const lo[3], double const hi[3], NpcGridBody body, size_t most, std::vector<uint32_t> *out) const;
+
 	// The cells a cell is linked to, both ways (*count of them), and the ones a marine falls to from it, one way. nullptr and 0 if none.
 	const uint32_t *LinksOf(uint32_t cell, size_t *count) const;
 	const uint32_t *FallsOf(uint32_t cell, size_t *count) const;
@@ -252,7 +267,7 @@ public:
 	// (1 to kAlienWaysMostFloorPrice). The way found, start and goal included, goes into way. looks, if it's given, is set to how many cells
 	// it looked at. What it remembers grows with the cells it looks at, not with the level, and goes when it ends: this one is for tests and
 	// for measuring, not for a frame (the plan's step 3 spreads a search over frames).
-	NpcGridSearch Search(uint32_t from, uint32_t to, NpcGridBody body, int floorPrice, size_t mostLooks, std::vector<uint32_t> *way,
+	NpcGridSearch Search(uint32_t from, uint32_t to, NpcGridBody body, double floorPrice, size_t mostLooks, std::vector<uint32_t> *way,
 		size_t *looks);
 
 	// THE SAME SEARCH SPREAD OVER FRAMES, as the alien ways map's is, for the guide (alien_ways_guide.h): one at a time.
@@ -266,7 +281,7 @@ public:
 	// claim adds and the most a cell can cost, as the map's search takes them (a flanker's are bigger). shut, if given, has a byte for each
 	// map polygon, not 0 for a polygon of a door that's shut now: the search keeps off its cells, but for the start's and the goal's. claims
 	// and shut have to stay as they are until the search ends.
-	const char *StartSearch(AlienWaysXYZ start, AlienWaysXYZ goal, NpcGridBody body, int floorPrice, size_t mostLooks,
+	const char *StartSearch(AlienWaysXYZ start, AlienWaysXYZ goal, NpcGridBody body, double floorPrice, size_t mostLooks,
 		const AlienWaysClaims *claims = nullptr, int searcher = -1, const std::vector<uint8_t> *shut = nullptr,
 		double claimStep = kAlienWaysClaimPriceStep, double claimMost = kAlienWaysClaimMostPriceFactor);
 
@@ -297,7 +312,7 @@ private:
 		bool done;
 	};
 
-	NpcGridSearch BeginCells(uint32_t from, uint32_t to, NpcGridBody body, int floorPrice, size_t mostLooks);
+	NpcGridSearch BeginCells(uint32_t from, uint32_t to, NpcGridBody body, double floorPrice, size_t mostLooks);
 	double PriceOf(uint32_t cell) const;
 	bool ShutOff(uint32_t cell) const;
 	void TryMove(const double goalAt[3], const double at[3], uint32_t c, uint32_t n, double newCost);
@@ -338,7 +353,7 @@ private:
 	std::vector<std::pair<double, uint32_t> > open;   // a heap, the cheapest guess on top
 	uint32_t searchFrom, searchTo;
 	NpcGridBody searchBody;
-	int searchPrice;
+	double searchPrice;   // the floor's price for an alien's search: a price, not a whole number (1.5, 2026-11-29)
 	size_t searchLooks, searchMostLooks;
 	NpcGridSearch searchState;
 	std::vector<uint32_t> wayCells;
@@ -357,6 +372,7 @@ private:
 	size_t bytesKept, bytesBuilding, bytesBuildingUsed;
 	NpcGridLimits limits;
 	bool ready;
+	uint32_t buildNumber = 0;            // BuildNumber (added 2026-11-26 by Melanikus (Frost))
 	std::atomic<bool> stopAsked;
 	size_t looksAtStop, stopAtLook;
 };

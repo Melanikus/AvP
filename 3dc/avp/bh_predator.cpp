@@ -7150,6 +7150,26 @@ typedef struct predator_save_block
 #define SAVELOAD_BLOCK block
 #define SAVELOAD_BEHAV predatorStatusPointer
 
+// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port, the second sweep): the laser sight's three dots
+// and its light are places and the dots' normals directions, held to the level; a sight with one past it keeps the predator's own, counted
+static void HoldLaserSight(THREE_LASER_DOT_DESC *live, THREE_LASER_DOT_DESC const *saved)
+{
+	bool real = Save_PlaceIsInTheLevel(&saved->LightSource);
+
+	for (int i = 0; i < 3; i++)
+	{
+		real = real && Save_PlaceIsInTheLevel(&saved->Position[i]) && Save_DirectionIsReal(&saved->Normal[i]);
+	}
+
+	if (real)
+	{
+		*live = *saved;
+		return;
+	}
+
+	Save_NoteRefused("a place");
+}
+
 void LoadStrategy_Predator(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -7200,10 +7220,11 @@ void LoadStrategy_Predator(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(patience)
 	COPYELEMENT_LOAD(enableSwap)
 	COPYELEMENT_LOAD(enableTaunt)
-	COPYELEMENT_LOAD(weaponTarget)			/* target position for firing weapon at */
+	HOLDPLACE_LOAD(weaponTarget)			/* target position for firing weapon at */
 	COPYELEMENT_LOAD(volleySize)					/* used for weapon control */
 	COPYELEMENT_LOAD(obstruction)
-	COPYELEMENT_LOAD(wanderData)
+	COPYELEMENT_LOAD(wanderData.currentModule)
+	HOLDPLACE_LOAD(wanderData.worldPosition)   // THE LEVEL'S REACH (save_checks.h)
 	COPYELEMENT_LOAD(IAmCrouched)
 	if(Save_NumberIsInRange(block->personalNumber, 0, PRED_MAXIDENTITY))
 	{
@@ -7219,7 +7240,7 @@ void LoadStrategy_Predator(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(CloakStatus)
 	COPYELEMENT_LOAD(CloakingEffectiveness)
 	COPYELEMENT_LOAD(CloakTimer)
-	COPYELEMENT_LOAD(Pred_Laser_Sight)
+	HoldLaserSight(&SAVELOAD_BEHAV->Pred_Laser_Sight, &SAVELOAD_BLOCK->Pred_Laser_Sight);
 	COPYELEMENT_LOAD(Pred_Laser_On)
 	COPYELEMENT_LOAD(Explode)
 	COPYELEMENT_LOAD(path)
