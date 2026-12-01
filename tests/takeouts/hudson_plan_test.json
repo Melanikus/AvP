@@ -1508,52 +1508,22 @@
 			]
 		},
 		{
-			"name": "SOURCE: a touch ends a shared run",
+			"name": "SOURCE: a run looks at when the machine was last touched again",
 			"changes": [
 				{
 					"file": "3dc/avp/hudson.cpp",
-					"from": "if (!plan.machineShared)\n\t\t\t{\n\t\t\t\tEndAtOnce(\"someone touched the machine\"",
-					"to": "if (true)\n\t\t\t{\n\t\t\t\tEndAtOnce(\"someone touched the machine\""
+					"from": "\t\tWatchForFramesStopping();\n\n\t\t// this goes on through the shutdown",
+					"to": "\t\tWatchForFramesStopping();\n\n\t\t{ LASTINPUTINFO info; info.cbSize = sizeof(info); GetLastInputInfo(&info); }\n\n\t\t// this goes on through the shutdown"
 				}
 			]
 		},
 		{
-			"name": "SOURCE: a touch ends no run",
+			"name": "idle= is taken again",
 			"changes": [
 				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "if (!plan.machineShared)\n\t\t\t{\n\t\t\t\tEndAtOnce(\"someone touched the machine\"",
-					"to": "if (false)\n\t\t\t{\n\t\t\t\tEndAtOnce(\"someone touched the machine\""
-				}
-			]
-		},
-		{
-			"name": "SOURCE: a touch is not written down",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "InterlockedExchange(&machineWasTouched, 1);",
-					"to": ";"
-				}
-			]
-		},
-		{
-			"name": "SOURCE: a shared run waits for an idle machine",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "if (!plan.machineShared && (!touchKnown ||",
-					"to": "if (true && (!touchKnown ||"
-				}
-			]
-		},
-		{
-			"name": "SOURCE: no run waits for an idle machine",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "if (!plan.machineShared && (!touchKnown ||",
-					"to": "if (false && (!touchKnown ||"
+					"file": "3dc/avp/hudson_plan.cpp",
+					"from": "\t\telse if (WordIs(place, nameLength, \"rooms\"))",
+					"to": "\t\telse if (WordIs(place, nameLength, \"idle\"))\n\t\t{\n\t\t}\n\t\telse if (WordIs(place, nameLength, \"rooms\"))"
 				}
 			]
 		},
@@ -1562,7 +1532,7 @@
 			"changes": [
 				{
 					"file": "3dc/avp/hudson.cpp",
-					"from": "sound=%s machine=%s touched=%s ended=%s",
+					"from": "sound=%s machine=%s ended=%s",
 					"to": "sound=%s ended=%s"
 				}
 			]
@@ -1572,8 +1542,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/hudson.cpp",
-					"from": "plan.machineShared ? \"shared\" : \"alone\", machineWasTouched ? \"yes\" : \"no\", howItEnded",
-					"to": "machineWasTouched ? \"yes\" : \"no\", plan.machineShared ? \"shared\" : \"alone\", howItEnded"
+					"from": "plan.machineShared ? \"shared\" : \"alone\", howItEnded",
+					"to": "howItEnded, plan.machineShared ? \"shared\" : \"alone\""
 				}
 			]
 		},
