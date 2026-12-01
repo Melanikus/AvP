@@ -238,9 +238,18 @@ int main()
 		Check(LandingOwnedByAnother(both, 1, 6000, -2, 6000) && !LandingOwnedByAnother(both, 1, 6000, -3, 6000),
 		      "2 units above A's top counts as in it (the roof map's own tolerance), 3 doesn't");
 
-		// Vasquez's Q1 (the order gap): A's landing ABOVE its own box (12000, 5000, 12000 is past A's x and z) but inside B's, which comes later: the
-		// face is in B's box, so it is B's, and A leaves it (else both rain on it). A landing in no box at all stays with its own room
-		Check(LandingOwnedByAnother(both, 0, 12000, 5000, 12000), "A's landing outside its own box but inside a LATER room's (B's): B's, not A's");
+		// Vasquez's Q1 (the order gap): A's landing ABOVE its own box, inside a room over it that comes later. C, x and z 0 to 10000, y -20000 to
+		// -1000, lies over A (y 0 to 10000): a face at -5000 over A's column is in C's box, so it is C's, and A leaves it (else both rain on it). A
+		// landing in no box at all stays with its own room
+		Box overA = a;
+
+		overA.yMin = -20000;
+		overA.yMax = -1000;
+
+		std::vector<Box> const stacked = { a, overA };
+
+		Check(LandingOwnedByAnother(stacked, 0, 6000, -5000, 6000) && !LandingOwnedByAnother(stacked, 1, 6000, -5000, 6000),
+		      "A's landing above its own box, inside a LATER room's over it (C's): C's, not A's");
 		Check(!LandingOwnedByAnother(both, 0, 20000, 5000, 20000) && !LandingOwnedByAnother(both, 1, 20000, 5000, 20000),
 		      "a landing in no room's box: its own room keeps it");
 
