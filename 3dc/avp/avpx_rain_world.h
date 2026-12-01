@@ -307,6 +307,14 @@ namespace AvPxRainWorld
 		std::vector<AvPxRoofMap const *> const *maps = nullptr;
 		RoomGrid const *grid = nullptr;
 		int self = -1;   // the walking drop's own room, never read as an other
+
+		// THE COST'S BOUND (Tao 3; Vasquez's MUST on 75801a12): a grid cell can list every raining room, and an off-map step looks at each one it
+		// lists, so a hostile level (a thousand thin rooms over one cell, a raining room leaning into them) would cost about 131,072 drops x 8 tries x
+		// 256 steps x 1,023 rooms at its load. readsLeft (when given) is the room reads left for the whole make, one taken for each room a walk
+		// looks at; at 0 an off-map point is read as no room's (unread, as before the walk read the others), and pastBudget counts those points.
+		// STUB for the red test: not read yet
+		long long *readsLeft = nullptr;
+		long long *pastBudget = nullptr;
 	};
 
 	// THE WALK FROM THE SKY (the owner's morph door, 2026-11-30; Dietrich's case). A drop starts at (x0, sky, z0) and falls drifting driftX, driftZ

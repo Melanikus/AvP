@@ -360,6 +360,61 @@ int main()
 		Check(grid.At(15000, 5000) && !grid.At(-50000, 5000), "the grid finds the rooms over an x, z, and none far outside them");
 	}
 
+	printf("THE COST'S BOUND OFF ITS OWN MAP (Vasquez's MUST on 75801a12, Tao 3: a thousand rooms over one grid cell)\n");
+	{
+		// Room 0 (x 0 to 10000, all floor) is the drop's own. Rooms 1 to 1000 lie beside it, x 10000 to 20000, each a thin box far below (y 20000 to
+		// 20000 + its number) whose map is one 10 m cell roofed at its top: each holds the drop's x, z off its own map and lies below it, so an
+		// off-map step looks at all thousand and none stops it. A drop of room 0 landing at x 9000 drifting -0.4 starts at 13000: its steps at y 500
+		// to 7500 (half a cell each) are off its map, 15 steps of 1000 room reads
+		std::vector<Box> rooms(1001, box);
+		AvPxRoofMap thin;
+
+		thin.cell = 10000;
+		thin.cellsX = thin.cellsZ = 1;
+		thin.stop.assign(1, 20000);
+
+		AvPxRoofMap const floor0 = Roofs(10000);
+		std::vector<AvPxRoofMap const *> maps(1001, &thin);
+
+		maps[0] = &floor0;
+
+		for (int q = 1; q <= 1000; q++)
+		{
+			rooms[(size_t)q].xMin = 10000;
+			rooms[(size_t)q].xMax = 20000;
+			rooms[(size_t)q].yMin = 20000;
+			rooms[(size_t)q].yMax = 20000 + q;
+		}
+
+		RoomGrid grid;
+
+		grid.Build(rooms);
+
+		Others others;
+		long long readsLeft = 1LL << 20, pastBudget = 0;
+
+		others.boxes = &rooms;
+		others.maps = &maps;
+		others.grid = &grid;
+		others.self = 0;
+		others.readsLeft = &readsLeft;
+		others.pastBudget = &pastBudget;
+
+		PathEnd end = WalkFromSky(box, floor0, 13000, 5500, -0.4, 0.0, 0, 10000, &others);
+
+		Check(end.stop == 10000 && end.deepestOffMap == -1, "a thousand rooms below its path: none stops it, and every off-map point is read");
+		Check((1LL << 20) - readsLeft == 15000 && pastBudget == 0, "its 15 off-map steps take 15,000 room reads from the bound, every one counted");
+
+		readsLeft = 2500;
+		end = WalkFromSky(box, floor0, 13000, 5500, -0.4, 0.0, 0, 10000, &others);
+		Check(readsLeft == 0 && pastBudget == 13, "with 2,500 reads left: 1000, 1000, then 500 and the bound is spent; steps 3 to 15 are past it (13)");
+		Check(end.stop == 10000 && end.deepestOffMap == 7500, "past the bound an off-map point is unread (no room's), the last at y 7500");
+
+		pastBudget = 0;
+		end = WalkFromSky(box, floor0, 13000, 5500, -0.4, 0.0, 0, 10000, &others);
+		Check(readsLeft == 0 && pastBudget == 15 && end.deepestOffMap == 7500, "with the bound spent: no room read at all, all 15 off-map points unread");
+	}
+
 	printf("THE LEVEL'S SEED (the owner, 2026-11-30: rain he \"could Sync with a seed ... across multiplayer\")\n");
 	{
 		SeedStream s;   // splitmix64's published reference: from 0, these two first
