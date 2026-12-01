@@ -19,6 +19,7 @@
 //   an item of a visibility list that branches but has no module of its own is skipped, in each of the three walks of the list
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
 //   a map block whose shape number has no shape behind it gets no display block (AllocateModuleObject)
+//   no module at all is left alone: AllocateModuleObject looks before it writes to it
 
 #include "3dc.h"
 #include "inline.h"
@@ -364,9 +365,11 @@ void AllocateModuleObject(MODULE *mptr)
 
 	dptr_last = 0;
 
-	mptr->m_dptr = 0;
-
+	// No module at all is left alone: it's looked for before anything is written to it. (Changed 2026-12-01 by Melanikus (Frost) for the
+	// AvP port: the module's display block was set to none first, then the module was checked.)
 	if(mptr == 0) return;					/* Whoops! */
+
+	mptr->m_dptr = 0;
 
 	if(mptr->m_mapptr == 0) return;		/* Not all modules have maps */
 

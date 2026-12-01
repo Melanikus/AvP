@@ -14,6 +14,16 @@
 					"to": "if (false) return;"
 				}
 			]
+		},
+		{
+			"name": "MODULE: AllocateModuleObject writes to its module before it looks whether there is one",
+			"changes": [
+				{
+					"file": "3dc/module.cpp",
+					"from": "if(mptr == 0) return;\t\t\t\t\t/* Whoops! */\n\n\tmptr->m_dptr = 0;",
+					"to": "mptr->m_dptr = 0;\n\tif(mptr == 0) return;"
+				}
+			]
 		}
 	]
 }
