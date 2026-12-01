@@ -173,11 +173,6 @@ static const DWORD kRideAtMost = 30000;
 static const DWORD kGetOffAtMost = 6000;
 static const DWORD kTheSecondPlansNoMoreOftenThan = 5000;
 
-// When he has to be put somewhere because the grid knows no way, and a lift goes on from there, he's put this far back from the lift at least, and no further than the second, so that the
-// lift itself is still ridden and the cheat isn't at the lift
-static const int kPutBackFromALift = 8000;
-static const int kPutNoFurtherFromALift = 20000;
-
 // The lift test's lines: one for each body near a lift this often. Near is above its shaft with this much to spare on every side, and from this far over its top stop to this far
 // under its bottom one. They're what a reader of the two machines' logs needs for the lift test's rules, set on 2026-11-07: nobody falls down a shaft (no fall damage near a
 // lift, and no drop of more than a metre between two of these lines while off the car), nobody is moved by a cheat near a lift, he steps on only when the car is level with
@@ -1510,7 +1505,6 @@ static bool WalkOn(PLAYER_STATUS *status, DWORD now)
 
 // Further down, with the rest of the waiting and the lifts
 static bool WaitingForTheOther(PLAYER_STATUS *status, DWORD now, bool wantsHimBeside);
-static bool PutHimWhereALiftGoesFrom(VECTORCH const &there, DWORD now);
 
 static void WalkAlongTheWay(PLAYER_STATUS *status, DWORD now)
 {
@@ -2257,92 +2251,6 @@ static bool TryALift(VECTORCH const &here, VECTORCH const &there, DWORD now)
 	SayAboutTheStep(said);
 	StartTheRide(here, now);
 	return true;
-}
-
-// The grid knows no way to the step, and no lift joins where he is to it. If a lift goes to it from some other floor, he's put on that floor instead of at the step, well back from the lift,
-// and then rides it: the cheat covers only the part of the way the grid doesn't know, and isn't at the lift. False if no lift goes there, and then he's put at the step as before.
-static bool PutHimWhereALiftGoesFrom(VECTORCH const &there, DWORD now)
-{
-	FindTheLifts();
-
-	HudsonGrid const &grid = HudsonNav_TheGrid();
-
-	for (size_t n = 0; n < lifts.size(); n++)
-	{
-		Lift const &lift = lifts[n];
-
-		if (!CarOf(lift)->Enabled || !lift.ends[0].hasLanding || !lift.ends[1].hasLanding)
-		{
-			continue;
-		}
-
-		for (int on = 0; on < 2; on++)
-		{
-			if (!grid.IsMarked(ReachedFromTheLanding((int)n, 1 - on), there.vx, there.vy, there.vz))
-			{
-				continue;
-			}
-
-			// The nearest place to the lift that's still well back from it, on the floor the landing joins, and not over any car
-			std::vector<uint8_t> const &byTheLanding = ReachedFromTheLanding((int)n, on);
-			HudsonGridCell cell, best;
-			bool found = false;
-			double bestAcross = 0.0, furthest = 0.0;
-
-			for (size_t p = 0; p < byTheLanding.size(); p++)
-			{
-				if (!byTheLanding[p] || !grid.CellAt((int)p, &cell))
-				{
-					continue;
-				}
-
-				double const acrossX = (double)cell.x - lift.middleX, acrossZ = (double)cell.z - lift.middleZ;
-				double const across = sqrt(acrossX * acrossX + acrossZ * acrossZ);
-				VECTORCH const place = { cell.x, cell.y, cell.z };
-				bool overACar = false;
-
-				furthest = across > furthest ? across : furthest;
-
-				if (across < kPutBackFromALift || across > kPutNoFurtherFromALift || (found && across >= bestAcross))
-				{
-					continue;
-				}
-
-				for (Lift const &other : lifts)
-				{
-					overACar = overACar || OverTheCar(other, place);
-				}
-
-				if (!overACar)
-				{
-					found = true;
-					bestAcross = across;
-					best = cell;
-				}
-			}
-
-			SayAboutTheLift(lift, std::string("goes from its ") + EndWord(on) + " to " + StepTitle() + ", and the floor by that landing reaches as far as " + std::to_string((int)furthest) + " mm from it");
-
-			if (!found)
-			{
-				continue;
-			}
-
-			HudsonGridPoint const point = { best.x, best.y, best.z };
-
-			movedToThisStep = true;
-			noLiftHelps = false;
-			plannedARideAt = 0;
-			MoveHimToTheFloorAt(point, "the grid knows no way to " + StepTitle() + ", but " + HudsonStrategies_Title(lift.car) + " goes there from its " + EndWord(on) + ", so he's put " + std::to_string((int)bestAcross) + " mm back from it, to ride it", now);
-			way.clear();
-			wayAt = 0;
-			wayGoesAllTheWay = false;
-			lookAgainNextFrame = true;
-			return true;
-		}
-	}
-
-	return false;
 }
 
 // ---- What each machine says about the lifts, for the lift test and for comparing the two machines. Both lines use the Windows clock, which both games on one machine share.

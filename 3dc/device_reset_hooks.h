@@ -9,6 +9,9 @@
 // at any time after the reset), so there is no hook for after.
 //
 // The list is the program's main thread's only, as the device is (it isn't D3DCREATE_MULTITHREADED).
+//
+// A hook stays for the rest of the program: there is no taking one away. The one owner there is, the editor's live panes (OI src/host/shape_pane_gpu.cpp),
+// is a file's own variable, so it lives as long as the program and adds its hook once.
 
 #ifndef _device_reset_hooks_h_
 #define _device_reset_hooks_h_
@@ -24,13 +27,7 @@ typedef void (*DeviceResetRelease)(void *owner);
 // owner's hook added: false (and nothing added) for no owner or no hook, an owner already added, the most reached, or while the hooks are being called
 bool DeviceReset_Add(void *owner, DeviceResetRelease release);
 
-// owner's hook taken away: false for an owner not added, or while the hooks are being called
-bool DeviceReset_Remove(void *owner);
-
-// every hook called once, the last added first (an owner added later may hold what an earlier one made). A hook that adds or takes away one is refused.
+// every hook called once, the last added first (an owner added later may hold what an earlier one made). A hook that adds one is refused.
 void DeviceReset_ReleaseAll();
-
-// how many owners have a hook now
-size_t DeviceReset_Count();
 
 #endif
