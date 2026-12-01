@@ -50,7 +50,18 @@
 
 // openal_audio.cpp's, the parts this test calls
 extern int LoadWavFile(int soundNum, const std::string &fileName);
-extern std::vector<sndSource> sourceList;
+
+// openal_stream.cpp's (the sound streams): PlatEndSoundSys asks every stream to let go of its source first. This test plays no stream, so there is
+// none to let go of (Modified 2026-12-01 by Melanikus (Vasquez), on avpx_main 24e9961e: Dietrich's #330 added the call)
+void AudioStream_LetGoOfSources()
+{
+}
+
+// THE GAME'S OWN LIST OF SOURCES (openal_audio.cpp's sourceList): a fixed array of its own since #330, not open to a test. PlatStartSoundSys makes its
+// sources in order, the first in its first place, each named by the card as it's made, and this stand-in card names them 1, 2, 3 ... (alGenSources
+// below). So the first source the game hands out tells where the list starts: its place is its name less one (FindTheGameSources). Read through it, the
+// whole list is counted, not only the sources some sound slot still points at (a refused sound's slot no longer points at its source)
+static sndSource *gameSources = nullptr;
 
 static int checksFailed = 0;
 
@@ -325,14 +336,19 @@ static int SourcesPlaying()
 	return playing;
 }
 
-// How many of openal_audio.cpp's sources are handed out (not free)
+// How many of openal_audio.cpp's sources are handed out (not free), counted over its whole list (-1 before FindTheGameSources has found it)
 static int SourcesHandedOut()
 {
+	if (!gameSources)
+	{
+		return -1;
+	}
+
 	int handedOut = 0;
 
-	for (sndSource const &source : sourceList)
+	for (ALuint i = 0; i < sourcesMade; i++)
 	{
-		if (!source._isFree)
+		if (!gameSources[i]._isFree)
 		{
 			handedOut++;
 		}
@@ -487,7 +503,7 @@ int main()
 	}
 
 	Check(PlatStartSoundSys() == 1, "the game's sound code starts on the stand-in sound card");
-	Check(sourceList.size() == (size_t)kStandInSources, "and it made the card's " + std::to_string(kStandInSources) + " sources (made " + std::to_string(sourceList.size()) + ")");
+	Check(sourcesMade == (ALuint)kStandInSources, "and it asked the card for all its " + std::to_string(kStandInSources) + " sources (asked for " + std::to_string(sourcesMade) + ")");
 
 	const SOUNDINDEX sound = (SOUNDINDEX)1;
 	bool const loaded = LoadWavFile(sound, wav) != 0;
@@ -506,6 +522,29 @@ int main()
 
 	VECTORCH const where = {1000, 0, 2000};
 	int result = 0;
+
+	// WHERE THE GAME KEEPS ITS SOURCES (see gameSources): a 2D sound needs no listener, so it plays now and is handed the list's first free source
+	FillSlot(sound, nullptr);
+
+	bool const probed = PlayCaught(&result);
+	sndSource *const first = ActiveSounds[kSlot].source;
+	bool const named = probed && first && first->_alSource >= 1 && first->_alSource <= sourcesMade;
+
+	if (named)
+	{
+		gameSources = first - (first->_alSource - 1);
+	}
+
+	bool inOrder = named;
+
+	for (ALuint i = 0; inOrder && i < sourcesMade; i++)
+	{
+		inOrder = gameSources[i]._alSource == i + 1;
+	}
+
+	Check(inOrder, "the game's list of sources is found through the first one it hands out, each in the place its name says (1 to " + std::to_string(sourcesMade) + ")");
+	EmptySlot();
+	Check(SourcesPlaying() == 0 && SourcesHandedOut() == 0, "and that sound stops, its source given back (" + std::to_string(SourcesHandedOut()) + " handed out)");
 
 	// 1. NO LISTENER: a 3D sound is refused, and its source is given back
 	printf("No listener yet (before a level makes its view):\n");
