@@ -273,6 +273,10 @@
     <ClCompile Include="..\..\3dc\avp\alien_ways_level.cpp" />
     <ClCompile Include="..\..\3dc\avp\alien_ways_map.cpp" />
     <ClCompile Include="..\..\3dc\avp\npc_grid.cpp" />
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_doors.cpp" />
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs.cpp" />
+    <ClCompile Include="..\..\3dc\avp\avpx_data_rules.cpp" />
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs_level.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_agun.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_ais.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_alien.cpp" />
@@ -556,6 +560,7 @@
     <ClCompile Include="..\..\3dc\win95\avp_string.cpp" />
     <ClCompile Include="..\..\3dc\win95\bitmap_names.cpp" />
     <ClCompile Include="..\..\3dc\win95\chunk.cpp" />
+    <ClCompile Include="..\..\3dc\win95\game_folder.cpp" />
     <ClCompile Include="..\..\3dc\win95\chunk_dummy.cpp" />
     <ClCompile Include="..\..\3dc\win95\chunk_fragments.cpp" />
     <ClCompile Include="..\..\3dc\win95\chunk_gsprites.cpp" />
@@ -606,6 +611,7 @@
     <ClInclude Include="..\..\3dc\avp\npc_grid.h" />
     <ClInclude Include="..\..\3dc\avp\npc_grid_pieces.h" />
     <ClInclude Include="..\..\3dc\avp\npc_grid_smooth.h" />
+    <ClInclude Include="..\..\3dc\avp\npc_grid_tiles.h" />
     <ClInclude Include="..\..\3dc\avp\bh_agun.h" />
     <ClInclude Include="..\..\3dc\avp\npc_level_names.h" />
     <ClInclude Include="..\..\3dc\avp\sb_name_numbers.h" />
@@ -666,6 +672,7 @@
     <ClInclude Include="..\..\3dc\avp\gamedef.h" />
     <ClInclude Include="..\..\3dc\avp\gameflow.h" />
     <ClInclude Include="..\..\3dc\avp\game_statistics.h" />
+    <ClInclude Include="..\..\3dc\avp\hive_waits.h" />
     <ClInclude Include="..\..\3dc\avp\hmodel.h" />
     <ClInclude Include="..\..\3dc\avp\model_needs.h" />
     <ClInclude Include="..\..\3dc\avp\save_checks.h" />

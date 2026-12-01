@@ -36,9 +36,8 @@ On GitHub the same words are in the job's log (Take-outs for `<list>`, Run the l
 
 **On GitHub,** the Take-outs check (`.github/workflows/takeouts.yml`) runs only by hand (Actions, Take-outs, Run workflow), the lists named or all of
 them, each on a clean machine, and fails if any row isn't noticed or can't be run. It doesn't run on pull requests or merges. The owner's ruling R-BLD-11
-(2026-11-14): "take outs don't need to run all the fucking time, it's a hardening thing we need to do like once and get everyone to fix". So the whole set
-runs on a release candidate, the team fixes what it finds, and a release is refused unless "Take-outs (all lists)" passed on its own commit
-(`RELEASING.md`, "Before you start"). Locally, run the lists your change can reach before you hand it over: it's quicker to find a moved row then.
+(2026-11-14): "take outs don't need to run all the fucking time, it's a hardening thing we need to do like once and get everyone to fix". A release no
+longer asks for "Take-outs (all lists)" (the owner, 2026-11-26: "we already ruled take out tests on code we still need to do extensive refactor and code debt are pointless"). Locally, run the lists your change can reach before you hand it over: it's quicker to find a moved row then.
 
 Each list is `<test>.json`: what to copy, and rows that each name a change, with the file, the exact text and what to put in its place. Lines end in `\n` here, whatever the file uses. The repository
 itself is never touched.

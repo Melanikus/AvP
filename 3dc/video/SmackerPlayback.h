@@ -24,6 +24,9 @@
 
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   a new player's decoder handle starts out as no handle, so that closing one that never opened does nothing
+// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+//   the frame being played is an atomic, because the sound thread reads it for the log; what the film's log lines need (its name, its
+//   number of frames, when it started, how much sound it decoded)
 
 #ifndef _SmackerPlayback_h_
 #define _SmackerPlayback_h_
@@ -34,6 +37,8 @@
 #include "TextureManager.h"
 #define HAVE_STRUCT_TIMESPEC
 #include <pthread.h>
+#include <atomic>
+#include <string>
 
 class SmackerPlayback
 {
@@ -67,12 +72,23 @@ class SmackerPlayback
 		uint8_t			*_audioDataBuffer;
 		uint32_t		_audioDataBufferSize;
 		uint32_t		_sampleRate;
-		uint32_t		_currentFrame;
+		std::atomic<uint32_t> _currentFrame;   // moved on by the decoding thread, read by the sound thread for the log
 		float			_frameRate;
 		volatile bool	_fmvPlaying;
 		bool			_audioStarted;
 		volatile bool	_frameReady;
 		bool			_isLooped;
+
+		// For the film's lines in the log (LogHowFar, and Open's and the end's): its name as the log can show it, its number of frames,
+		// when it started (timeGetTime, set before its threads start), and, set by the decoding thread alone and read once it has
+		// finished, how much sound it decoded and how long it ran on the wall clock
+		std::string		_nameForLog;
+		uint32_t		_frameCount;
+		uint32_t		_filmStartMs;
+		uint64_t		_soundBytesDecoded;
+		uint32_t		_wallMsAtEnd;
+		void LogHowFar(uint32_t frame);
+		std::string WhereForLog();
 
 		int	Open(const std::string &fileName, bool isLooped = false);
 		void Close();
@@ -97,7 +113,11 @@ class SmackerPlayback
 			_currentFrame(0),
 			_audioDataBufferSize(0),
 			_sampleRate(0),
-			_frame(0)
+			_frame(0),
+			_frameCount(0),
+			_filmStartMs(0),
+			_soundBytesDecoded(0),
+			_wallMsAtEnd(0)
 			{
 				_handle.isValid = false;
 				_handle.instanceIndex = -1;

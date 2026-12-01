@@ -160,7 +160,7 @@
 			"changes": [
 				{
 					"file": "3dc/FmvCutscenes.cpp",
-					"from": "Con_PrintError(\"The video screen picture \" + fmvTextures[i] + \" is the wrong size, so it stays still\");",
+					"from": "Con_PrintError(\"The video screen picture \" + FilmLog_Name(name) + \" is the wrong size, so it stays still\");",
 					"to": ""
 				}
 			]
@@ -622,6 +622,176 @@
 					"file": "dependencies/libsmackerdec/src/LogError.cpp",
 					"from": "void LogError(const std::string &)\n{\n}",
 					"to": "static std::string LastError;\nvoid LogError(const std::string &error)\n{\n\tLastError = error;\n}"
+				}
+			]
+		},
+		{
+			"name": "a film's frames come every 1000 / (whole frames a second) ms, as before (the owner, 2026-11-30: his film's sound died at about 2:20)",
+			"changes": [
+				{
+					"file": "3dc/FmvPlayback.h",
+					"from": "return (uint64_t)((double)frame * 1000.0 / rate);",
+					"to": "return (uint64_t)frame * (uint64_t)(1000 / (int)(rate < 1000.0 ? rate : 1000.0));"
+				}
+			]
+		},
+		{
+			"name": "OLD: a level's start says nothing about its film screens",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "LogString(said);",
+					"to": "(void)said;"
+				}
+			]
+		},
+		{
+			"name": "OLD: a picture's name goes into the log as it is, control letters and all",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "kept += (c >= 32 && c <= 126) ? (char)c : '?';",
+					"to": "kept += (char)c;"
+				}
+			]
+		},
+		{
+			"name": "OLD: a picture's name of any length goes into the log",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "for (size_t i = 0; i < name.size() && i < kFilmLogNameMost; i++)",
+					"to": "for (size_t i = 0; i < name.size(); i++)"
+				}
+			]
+		},
+		{
+			"name": "OLD: a wrong-size picture's error names it as it is",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "\"The video screen picture \" + FilmLog_Name(name) + \" is the wrong size",
+					"to": "\"The video screen picture \" + name + \" is the wrong size"
+				}
+			]
+		},
+		{
+			"name": "OLD: a cheat mode stops a Message's film without a word",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "LogString(asked + \"not played, as a cheat mode is on\");",
+					"to": "(void)0;"
+				}
+			]
+		},
+		{
+			"name": "OLD: a missing film file is an error that doesn't say which",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "Con_PrintError(asked + \"not played, as that file can't be opened\");",
+					"to": "Con_PrintError(\"Couldn't open triggered plot fmv file\");"
+				}
+			]
+		},
+		{
+			"name": "OLD: a level with no film screen plays nothing without a word",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "LogString(asked + \"not played, as this level has no film screen\");",
+					"to": "(void)0;"
+				}
+			]
+		},
+		{
+			"name": "OLD: the log doesn't say on how many screens a film plays",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "LogString(asked + \"playing on \" + std::to_string(playing) + (playing == 1 ? \" screen\" : \" screens\"));",
+					"to": "(void)0;"
+				}
+			]
+		},
+		{
+			"name": "OLD: past the room for films, the other screens stop without a word",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "LogString(asked + \"playing on \" + std::to_string(playing) + \" of \" + std::to_string(screens) + \" screens; it couldn't be started on the rest\");",
+					"to": "(void)0;"
+				}
+			]
+		},
+		{
+			"name": "OLD: a Hudson run says nothing about not looking for film screens",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/winmain.cpp",
+					"from": "LogString(\"film screens: not looked for in a Hudson run, so no level film plays in it\");",
+					"to": "(void)0;"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a video screen takes its picture's place among the valid textures as its number, as before (Bishop's FMV index card)",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "texID_t const textureID = fmvTextures[i].textureID;",
+					"to": "texID_t const textureID = i;"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame is copied into a texture of any bits a texel",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
+					"to": "if (surfaceWidth < width || surfaceHeight < height)"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame is copied into a texture the card made narrower than the frame",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
+					"to": "if (bitsPerPixel != 32 || surfaceHeight < height)"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame is copied into a texture the card made with fewer rows than the frame",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
+					"to": "if (bitsPerPixel != 32 || surfaceWidth < width)"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame is copied into a texture locked with rows narrower than the frame's",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if ((uint64_t)pitch < (uint64_t)width * sizeof(uint32_t))",
+					"to": "if (false)"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame of any size is copied, though the screen's buffer is only 128 square",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if (width != kFMVTextureSize || height != kFMVTextureSize)",
+					"to": "if (false)"
 				}
 			]
 		}
