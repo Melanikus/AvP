@@ -5122,6 +5122,19 @@ typedef struct xenoborg_save_block
 #define SAVELOAD_BEHAV xenoStatusPointer
 
 
+// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port, Vasquez's review): a saved beam's two ends are
+// places, held to the level; a beam with one past it keeps the xenoborg's own, counted
+static void HoldBeam(LASER_BEAM_DESC *live, LASER_BEAM_DESC const *saved)
+{
+	if (Save_PlaceIsInTheLevel(&saved->SourcePosition) && Save_PlaceIsInTheLevel(&saved->TargetPosition))
+	{
+		*live = *saved;
+		return;
+	}
+
+	Save_NoteRefused("a place");
+}
+
 void LoadStrategy_Xenoborg(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	int i;
@@ -5147,15 +5160,16 @@ void LoadStrategy_Xenoborg(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(behaviourState)
 	COPYELEMENT_LOAD(lastState)
 	COPYELEMENT_LOAD(stateTimer)
-	COPYELEMENT_LOAD(wanderData)
+	COPYELEMENT_LOAD(wanderData.currentModule)
+	HOLDPLACE_LOAD(wanderData.worldPosition)   // THE LEVEL'S REACH (save_checks.h)
 	COPYELEMENT_LOAD(obstruction)
-	COPYELEMENT_LOAD(my_spot_therin)
-	COPYELEMENT_LOAD(my_orientdir_therin)
+	HOLDPLACE_LOAD(my_spot_therin)
+	HOLDDISTANCE_LOAD(my_orientdir_therin)
 	COPYELEMENT_LOAD(module_range)
 	COPYELEMENT_LOAD(UpTime)
 	COPYELEMENT_LOAD(GibbFactor)
 	COPYELEMENT_LOAD(Wounds)
-	COPYELEMENT_LOAD(targetTrackPos)
+	HOLDPLACE_LOAD(targetTrackPos)
 	COPYELEMENT_LOAD(Head_Pan)
 	COPYELEMENT_LOAD(Head_Tilt)
 	COPYELEMENT_LOAD(Left_Arm_Pan)
@@ -5170,8 +5184,8 @@ void LoadStrategy_Xenoborg(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(Old_Right_Arm_Pan)
 	COPYELEMENT_LOAD(Old_Right_Arm_Tilt)
 	COPYELEMENT_LOAD(Old_Torso_Twist)
- 	COPYELEMENT_LOAD(LeftMainBeam)
- 	COPYELEMENT_LOAD(RightMainBeam)
+ 	HoldBeam(&SAVELOAD_BEHAV->LeftMainBeam, &SAVELOAD_BLOCK->LeftMainBeam);
+ 	HoldBeam(&SAVELOAD_BEHAV->RightMainBeam, &SAVELOAD_BLOCK->RightMainBeam);
 
 
 	COPYELEMENT_LOAD(headpandir)
@@ -5215,7 +5229,7 @@ void LoadStrategy_Xenoborg(SAVE_BLOCK_STRATEGY_HEADER* header)
 
  	for(i=0;i<3;i++)
 	{
- 		COPYELEMENT_LOAD(TargetingLaser[i])
+ 		HoldBeam(&SAVELOAD_BEHAV->TargetingLaser[i], &SAVELOAD_BLOCK->TargetingLaser[i]);
 	}
 
 	//load ai module pointers

@@ -95,6 +95,20 @@ extern AVPIndexedFont IntroFont_Light;
 const uint32_t kMaxVertices = 4096;
 const uint32_t kMaxIndices  = 9216;
 
+// THE MAIN LIST'S ROOM: how many corners the level, its glass and the player's weapon can put in it in one frame (Frost's finding, 2026-11-30).
+// It was kMaxVertices*5, 20,480, and Colony as a Predator needed 20,892 (18,983 for the level before its glass, 228 of glass, about 1,680 for the
+// weapon): the list was drawn early to make room, and the walls drawn in that early part missed the lamp pass and their shadows. Twice that now.
+// - Its corners are numbered with 16 bits, so it could go to 65,536; 40,960 leaves the frame above almost as much again.
+// - The surface normals keep one entry for each corner of this list, so they're made the same size (below), and stay so.
+// render_list_test reads this line, and the three that use it, and fills a list of this size with the measured frame.
+const uint32_t kMainListCorners = 40960;
+
+// THE MAIN LIST'S INDEX NUMBERS: 6 for each of its corners, so its corners always run out first (Drake's review, 2026-11-30). A polygon of n
+// corners asks (n - 2) x 3 of them, fewer than 3 a corner. The stock water and molten-metal meshes ask the most: 1,350 for their 256 corners, about
+// 5.3 a corner (GetNumIndices, RenderList.cpp). With the old (kMaxIndices*5)*3 = 138,240, a frame of meshes ran out of index numbers at 102 meshes
+// (26,112 corners), before the corners did, and that is an early flush too. 245,760 numbers of 2 bytes each: 480 KB on the card.
+const uint32_t kMainListIndices = kMainListCorners * 6;
+
 // The screen list's (orthoList's) room: its corners are numbered with 16 bits, so 65536 is the most, 16384 quads of 4 corners and 6 index numbers
 // each. The game's HUD and menus use a few hundred a frame; the level editor's panels, every letter a quad, used more than the game's 4096 at
 // 2560 x 1440 (Frost 2026-11-18).
@@ -840,6 +854,35 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 	return true;
 }
 
+// THE MOST TRIANGLES THE CARD DRAWS IN ONE CALL: its D3DCAPS9 MaxPrimitiveCount. A card from Direct3D 9's own time gives 65,535; a modern one gives
+// 1,048,575 or more. A call over it fails, and what it held goes undrawn, so RenderList draws a batch in parts of at most this many
+// (RenderList.cpp, DrawWholeTriangles), as the game's other draws do (d3d_render.cpp, static_level_card.cpp).
+// The card is asked the first time a draw needs it, and the answer kept. It's forgotten where this file makes the device and where it releases it,
+// so each new device is asked afresh, whatever card it's on. A device is never told apart by its address, which a new one can reuse (Drake's
+// review, 2026-11-30): a laptop that moves from a big card to a small one would keep the big card's count. While the card can't be asked: 65,535,
+// the same number the other draws fall back on.
+static uint32_t mostTrianglesAsked = 0;   // the card's answer; 0 until it's asked after the device is made
+
+static void ForgetMostTrianglesInOneDraw()
+{
+	mostTrianglesAsked = 0;
+}
+
+uint32_t R_MostTrianglesInOneDraw()
+{
+	if (mostTrianglesAsked == 0 && d3d.lpD3DDevice)
+	{
+		D3DCAPS9 caps;
+
+		if (SUCCEEDED(d3d.lpD3DDevice->GetDeviceCaps(&caps)) && caps.MaxPrimitiveCount > 0)
+		{
+			mostTrianglesAsked = caps.MaxPrimitiveCount;
+		}
+	}
+
+	return mostTrianglesAsked > 0 ? mostTrianglesAsked : 65535;
+}
+
 bool R_LockIndexBuffer(class IndexBuffer &indexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, uint16_t **data, enum R_USAGE usage)
 {
 	if (indexBuffer._isLocked) {
@@ -941,12 +984,12 @@ bool CreateVolatileResources()
 
 	// main
 	d3d.mainVB = new VertexBuffer;
-	d3d.mainVB->Create(kMaxVertices*5, sizeof(D3DLVERTEX), USAGE_DYNAMIC);
+	d3d.mainVB->Create(kMainListCorners, sizeof(D3DLVERTEX), USAGE_DYNAMIC);
 
 	// This list is filled and emptied every frame, and only the surface pictures read it, so a card that can't draw them skips it.
 	if (SurfacePictures_CardCanDrawThem(d3d.lpD3DDevice))
 	{
-		SurfaceNormals_Create(kMaxVertices*5);
+		SurfaceNormals_Create(kMainListCorners);   // one for each of the main list's corners: the same room
 		// off means off: nothing is made on the card
 		extern int KeptPrismsOff;
 
@@ -962,7 +1005,7 @@ bool CreateVolatileResources()
 	}
 
 	d3d.mainIB = new IndexBuffer;
-	d3d.mainIB->Create((kMaxIndices*5) * 3, USAGE_DYNAMIC);
+	d3d.mainIB->Create(kMainListIndices, USAGE_DYNAMIC);   // 6 for each of the main list's corners (kMainListIndices, above)
 
 	// orthographic projected quads
 	d3d.orthoVB = new VertexBuffer;
@@ -2620,6 +2663,8 @@ bool InitialiseDirect3D()
 			D3DCREATE_SOFTWARE_VERTEXPROCESSING, &d3dpp, &d3d.lpD3DDevice);
 	}
 #endif
+	ForgetMostTrianglesInOneDraw();   // a new device, or none: its card's count is asked afresh (R_MostTrianglesInOneDraw)
+
 	if (FAILED(LastError))
 	{
 		Con_PrintError("Could not create Direct3D device");
@@ -3097,6 +3142,7 @@ void ReleaseDirect3D()
 
 	// release device
 	SAFE_RELEASE(d3d.lpD3DDevice);
+	ForgetMostTrianglesInOneDraw();   // the next device, on whatever card, is asked afresh
 	LogString("Releasing Direct3D9 device...");
 
 	// release object

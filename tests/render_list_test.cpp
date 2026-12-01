@@ -207,6 +207,15 @@ bool R_DrawIndexedPrimitive(uint32_t, uint32_t, uint32_t numVerts, uint32_t star
 	return true;
 }
 
+// The most triangles the card takes in one draw (its D3DCAPS9 MaxPrimitiveCount): a modern card's 1,048,575, unless a check sets an old card's
+// 65,535 (CheckDrawsTheCardTakes)
+static uint32_t cardMostTriangles = 1048575;
+
+uint32_t R_MostTrianglesInOneDraw()
+{
+	return cardMostTriangles;
+}
+
 void R_ClearZBuffer()
 {
 }
@@ -306,6 +315,8 @@ static int LogLinesContaining(char const *words)
 
 static uint32_t const kMaxVertices = 4096; // these two are the game's own numbers, from win32/d3_func.cpp
 static uint32_t const kMaxIndices  = 9216;
+static uint32_t const kMainListCorners = 40960;   // and the main list's room, also d3_func.cpp's (CheckTheMainListsRoom reads it there)
+static uint32_t const kMainListIndices = kMainListCorners * 6;   // and its index numbers, 6 a corner (the same)
 
 struct TestList
 {
@@ -618,7 +629,7 @@ static void CheckFillingEveryList()
 		{ "orthoList",    50,  kMaxVertices,     kMaxIndices * 3,     sizeof(ORTHOVERTEX),    1024 },
 		{ "particleList", 200, kMaxVertices * 6, kMaxIndices * 6 * 3, sizeof(PARTICLEVERTEX), 6144 },
 		{ "decalList",    200, 8192 * 2,         12288 * 2,           sizeof(DECAL_VERTEX),   4096 },
-		{ "mainList",     400, kMaxVertices * 5, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX),     5120 },
+		{ "mainList",     400, kMainListCorners, kMainListIndices, sizeof(D3DLVERTEX),     kMainListCorners / 4 },
 	};
 
 	for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
@@ -1150,14 +1161,14 @@ static void CheckRain()
 {
 	printf("Rain on a busy frame, at the main list's real size:\n");
 
-	uint32_t const cornerRoom = kMaxVertices * 5;
-	uint32_t const busy = 18000;       // what the level has already used in this frame
+	uint32_t const cornerRoom = kMainListCorners;
+	uint32_t const busy = cornerRoom - 2480;   // what the level has already used in this frame: busy enough that the 999 drops don't fit (18,000 of the old 20,480)
 	uint32_t const raindrops = 999;    // HandleRain(999) in PostLandscapeRendering
 	uint32_t const fitting = (cornerRoom - busy) / 3;
 
 	{
 		// The old way: rain didn't ask. The list says no now, so nothing runs past the end, but some of the rain is lost.
-		TestList t("mainList", 400, cornerRoom, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX));
+		TestList t("mainList", 400, cornerRoom, kMainListIndices, sizeof(D3DLVERTEX));
 		t.Open();
 		bool level = true;
 
@@ -1181,7 +1192,7 @@ static void CheckRain()
 
 	{
 		// The way D3D_DrawParticle_Rain does it now: when there's no room, draw what's waiting and start the list again
-		TestList t("mainList", 400, cornerRoom, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX));
+		TestList t("mainList", 400, cornerRoom, kMainListIndices, sizeof(D3DLVERTEX));
 		t.Open();
 
 		for (uint32_t i = 0; i < busy / 4; i++)
@@ -1213,7 +1224,7 @@ static void CheckRain()
 
 	{
 		// On a frame with room, rain makes no flush at all, so a frame like that looks just as it always has
-		TestList t("mainList", 400, cornerRoom, kMaxIndices * 5 * 3, sizeof(D3DLVERTEX));
+		TestList t("mainList", 400, cornerRoom, kMainListIndices, sizeof(D3DLVERTEX));
 		t.Open();
 		uint32_t flushes = 0;
 
@@ -2103,8 +2114,8 @@ static void CheckTheScreenListsRoom()
 	Check(device.find("const uint32_t kMaxOrthoIndices  = (kMaxOrthoVertices / 4) * 6;") != std::string::npos, "and the index numbers for that many quads");
 	Check(device.find("d3d.orthoVB->Create(kMaxOrthoVertices, sizeof(ORTHOVERTEX), USAGE_DYNAMIC);") != std::string::npos
 		&& device.find("d3d.orthoIB->Create(kMaxOrthoIndices, USAGE_DYNAMIC);") != std::string::npos, "and makes the screen list's two buffers with them");
-	Check(device.find("d3d.mainVB->Create(kMaxVertices*5, sizeof(D3DLVERTEX), USAGE_DYNAMIC);") != std::string::npos
-		&& device.find("d3d.particleVB->Create(kMaxVertices*6, sizeof(PARTICLEVERTEX), USAGE_DYNAMIC);") != std::string::npos, "while the game's other lists keep their sizes");
+	Check(device.find("d3d.particleVB->Create(kMaxVertices*6, sizeof(PARTICLEVERTEX), USAGE_DYNAMIC);") != std::string::npos,
+		"while the particle list keeps its size (the main list's own is CheckTheMainListsRoom's)");
 
 	uint32_t const corners = 65536;
 	uint32_t const indexRoom = (corners / 4) * 6;
@@ -2146,13 +2157,329 @@ static void CheckAvPxRoomForTheHud()
 	Check(Next(2500, true, 100, false) == 2500, "a smaller one later: it never shrinks");
 	Check(Next(2048, false, 5000, false) == 2048, "a frame it couldn't measure, with no early flush: its number is not used");
 	Check(Next(2048, false, 0, true) == 4096 && Next(4096, false, 0, true) == 8192, "an early flush after the rain anyway: doubled, 4096, then 8192");
-	Check(Next(8192, false, 0, true) == 8192 && Next(8192, true, 9000, false) == 8192, "and never past 8192, 40% of the main list's 20,480, by a flush or a measure");
+	Check(Next(8192, false, 0, true) == 8192 && Next(8192, true, 9000, false) == 8192, "and never past 8192, a fifth of the main list's 40,960, by a flush or a measure");
 	Check(Next(0xFFFFFFFFu, false, 0, true) == 8192 && Next(2048, true, 0xFFFFFFFFu, false) == 8192, "the largest numbers held at 8192, with no 32-bit sum to wrap");
+}
+
+// The longest a size's text in d3_func.cpp may be, in letters: a call's first argument, or a constant's definition ("(kMaxIndices*5) * 3" is 19)
+static std::string::size_type const kLongestSize = 200;
+
+// The text of a source file from a place on, at most this many letters, read letter by letter (as TextUpTo, below: no length worked out from places
+// found in the file)
+static std::string TextFrom(std::string const &source, std::string::size_type from, std::string::size_type most)
+{
+	std::string text;
+
+	for (std::string::size_type i = from; i < source.size() && text.size() < most; i++)
+	{
+		text += source[i];
+	}
+
+	return text;
+}
+
+// The text of d3_func.cpp from a place up to a stop letter, read letter by letter: "" when the stop doesn't come within kLongestSize letters. The
+// file's text is read, so no length is worked out from places found in it: the text only grows, one letter at a time, to a fixed most
+static std::string TextUpTo(std::string const &device, std::string::size_type from, char stop)
+{
+	std::string text;
+
+	for (std::string::size_type i = from; i < device.size(); i++)
+	{
+		if (device[i] == stop)
+		{
+			return text;
+		}
+
+		if (text.size() >= kLongestSize)
+		{
+			return std::string();
+		}
+
+		text += device[i];
+	}
+
+	return std::string();
+}
+
+// A SIZE AS d3_func.cpp WRITES IT: whole numbers and named constants multiplied, brackets and spaces aside ("kMainListCorners",
+// "kMainListCorners * 6", "(kMaxIndices*5) * 3", as it was), each name read from its own "const uint32_t <name> = ...;" line the same way, at most
+// three names deep. 0 when it can't be read, or when it passes 2^24 (no list here comes near). The terms are gathered letter by letter, the end
+// of the text closing the last one as a "*" would
+static uint64_t SizeIn(std::string const &device, std::string const &expression, int depth)
+{
+	if (depth > 3 || expression.empty())
+	{
+		return 0;
+	}
+
+	uint64_t value = 1;
+	std::string term;
+
+	for (std::string::size_type i = 0; i <= expression.size(); i++)
+	{
+		char const c = i < expression.size() ? expression[i] : '*';
+
+		if (c == '(' || c == ')' || c == ' ' || c == '\t')
+		{
+			continue;
+		}
+
+		if (c != '*')
+		{
+			term += c;
+			continue;
+		}
+
+		uint64_t part = 0;
+
+		if (!term.empty() && term.size() <= 9 && term.find_first_not_of("0123456789") == std::string::npos)
+		{
+			part = strtoull(term.c_str(), 0, 10);
+		}
+		else if (!term.empty() && term.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789") == std::string::npos)
+		{
+			// "const uint32_t <name>", then any spaces, then "=": the name has to end there ("kMaxIndices  = 9216", lined up with the line above it)
+			std::string const head = "const uint32_t " + term;
+			std::string::size_type at = device.find(head), equals = std::string::npos;
+
+			while (at != std::string::npos && equals == std::string::npos)
+			{
+				std::string::size_type const after = device.find_first_not_of(" \t", at + head.size());
+
+				equals = after != std::string::npos && device[after] == '=' ? after : std::string::npos;
+				at = equals == std::string::npos ? device.find(head, at + 1) : at;
+			}
+
+			part = equals == std::string::npos ? 0 : SizeIn(device, TextUpTo(device, equals + 1, ';'), depth + 1);
+		}
+
+		value *= part;
+
+		if (value == 0 || value > (1u << 24))
+		{
+			return 0;
+		}
+
+		term.clear();
+	}
+
+	return value;
+}
+
+// The first thing a call in d3_func.cpp is given (what's between "<call>(" and the next comma), as a size
+static uint64_t FirstArgumentSizeIn(std::string const &device, std::string const &call)
+{
+	std::string::size_type const at = device.find(call + "(");
+
+	return at == std::string::npos ? 0 : SizeIn(device, TextUpTo(device, at + call.size() + 1, ','), 0);
+}
+
+// One of the stock water and molten-metal meshes, as D3D_DrawMoltenMetalMesh_Unclipped writes it: 256 corners, 16 x 16, and the two triangles of
+// each of its 15 x 15 squares, 1,350 index numbers in all (GetNumIndices)
+static bool WriteMesh(TestList &t, texID_t picture)
+{
+	if (!t.list.AddItem(256, picture, TRANSLUCENCY_NORMAL))
+	{
+		return false;
+	}
+
+	t.WriteCorners(256);
+
+	for (uint32_t square = 0; square < 15 * 15; square++)
+	{
+		uint32_t const corner = (square / 15) * 16 + square % 15;
+
+		t.list.AddTriangle(t.indices, corner, corner + 1, corner + 16, 256);
+		t.list.AddTriangle(t.indices, corner + 1, corner + 17, corner + 16, 256);
+	}
+
+	return true;
+}
+
+// THE MAIN LIST'S ROOM (Frost's finding, 2026-11-30): Colony as a Predator, frames 180-184 of its LargeSpace walk, drew 18,983 corners before its
+// glass, 228 of glass, then the Predator's weapon, about 1,680: 20,892 in all, past the 20,480 the main list was made with (kMaxVertices*5). The
+// list was drawn early to make room (an early flush), so the walls went out before their lamp pass and their shadows (the 11-29 dark walls).
+// d3_func.cpp makes the main list, and the surface normals that go with each of its corners, with kMainListCorners now, 40,960, and its index
+// list with kMainListIndices, 6 numbers a corner (Drake's review of 17126b6c: the stock meshes ask 5.3 a corner, so with the old 138,240 a frame of
+// them ran out of index numbers at 102 meshes, 26,112 corners). Both read there, and two frames written into a list of the sizes read: the measured
+// one, with room left over; and one of nothing but meshes, which now fills every corner before the index numbers run out
+static void CheckTheMainListsRoom()
+{
+	printf("The main list's room:\n");
+
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp")));
+	uint64_t const cornersRead = FirstArgumentSizeIn(device, "d3d.mainVB->Create");
+	uint64_t const indicesRead = FirstArgumentSizeIn(device, "d3d.mainIB->Create");
+	uint32_t const corners = cornersRead > 0 && cornersRead <= 65536 ? (uint32_t)cornersRead : 1;
+	uint32_t const indices = indicesRead > 0 ? (uint32_t)indicesRead : 3;
+
+	Check(device.find("const uint32_t kMainListCorners = 40960;") != std::string::npos, "d3_func.cpp gives the main list 40,960 corners, kMainListCorners");
+	Check(device.find("d3d.mainVB->Create(kMainListCorners, sizeof(D3DLVERTEX), USAGE_DYNAMIC);") != std::string::npos
+		&& device.find("SurfaceNormals_Create(kMainListCorners);") != std::string::npos, "and makes the main list and its surface normals with it, so the two stay the same size");
+	Check(device.find("const uint32_t kMainListIndices = kMainListCorners * 6;") != std::string::npos
+		&& device.find("d3d.mainIB->Create(kMainListIndices, USAGE_DYNAMIC);") != std::string::npos, "and its index list with kMainListIndices, 6 numbers for each corner");
+	Check(cornersRead == kMainListCorners, "the main list is made with 40,960 corners, " + std::to_string(cornersRead));
+	Check(cornersRead <= 65536, "which its 16-bit index numbers can number");
+	Check(indicesRead == kMainListIndices, "and its index list with 245,760 numbers, " + std::to_string(indicesRead));
+
+	bool sixAtMost = true;
+
+	for (uint32_t n = 3; n <= 4096; n++)
+	{
+		sixAtMost = sixAtMost && GetNumIndices(n) <= 6 * n;
+	}
+
+	Check(sixAtMost && GetNumIndices(256) == 1350, "6 a corner is the most any shape asks for, 3 to 4,096 corners: the 256-corner mesh asks 1,350 (5.3 a corner), a polygon fewer than 3");
+
+	// The measured frame, in a list of the size read: the level before its glass, 18,983 corners (4,745 four-cornered polygons and a triangle); the
+	// glass, 228 (57 four-cornered); the Predator's weapon, 1,681 (419 four-cornered and a five-cornered). Two pictures, turn about, as the level's do
+	TestList t("mainList", 400, corners, indices, sizeof(D3DLVERTEX));
+	t.Open();
+
+	bool whole = true;
+
+	for (uint32_t i = 0; i < 4745; i++)
+	{
+		whole = WriteShape(t, 4, 1 + (i & 1)) && whole;
+	}
+
+	whole = WriteShape(t, 3, 1) && whole;
+
+	for (uint32_t i = 0; i < 57; i++)
+	{
+		whole = WriteShape(t, 4, 3) && whole;
+	}
+
+	for (uint32_t i = 0; i < 419; i++)
+	{
+		whole = WriteShape(t, 4, 4) && whole;
+	}
+
+	whole = WriteShape(t, 5, 4) && whole;
+
+	Check(whole && t.written == 20892 && t.list.GetLeftOutBecauseFull() == 0, "the measured Colony Predator frame, 20,892 corners, fits whole with no flush, "
+		+ std::to_string(t.written) + " written, " + std::to_string(t.list.GetLeftOutBecauseFull()) + " left out as full");
+	Check(t.list.Check(corners / 4), "with a quarter of the list (10,240 corners) still free after it");
+	Check(t.NothingPastTheEnd(), "and nothing was written past the end of its buffers");
+	t.Close();
+
+	// A frame of nothing but the stock meshes (Drake's review): meshes written until the list says no. The corners must be what runs out: 160 meshes,
+	// every one of the 40,960 corners, and 216,000 index numbers; the one after them is left out as full
+	TestList m("mainList", 400, corners, indices, sizeof(D3DLVERTEX));
+	m.Open();
+
+	uint32_t meshes = 0;
+
+	while (meshes < 1000 && WriteMesh(m, 1 + (meshes & 1)))
+	{
+		meshes++;
+	}
+
+	Check(meshes == corners / 256 && m.written == corners, "a frame of nothing but 256-corner meshes fills all the list's corners: " + std::to_string(meshes) + " meshes, "
+		+ std::to_string(m.written) + " corners");
+	Check(m.indexBuffer.GetSize() == meshes * 1350 && m.indexBuffer.GetSize() <= indices, "with room for all their index numbers, " + std::to_string(m.indexBuffer.GetSize())
+		+ " of " + std::to_string(indices));
+	Check(m.list.GetLeftOutBecauseFull() == 1, "and only the one after them is left out as full, " + std::to_string(m.list.GetLeftOutBecauseFull()));
+	Check(m.NothingPastTheEnd(), "and nothing was written past the end of its buffers");
+	m.Close();
+}
+
+// DRAWS THE CARD CAN TAKE (Bishop's ruling on 633bfe2e, 2026-11-30): the main list's 245,760 index numbers let one batch of same-picture meshes pass
+// 65,535 triangles (150 water meshes in a row: 67,500), more than an old card takes in one draw (its D3DCAPS9 MaxPrimitiveCount). The old 138,240
+// numbers held at most 46,080. So RenderList draws a batch in parts of at most the card's count, each a whole number of triangles, as the game's
+// other draws do (d3d_render.cpp, static_level_card.cpp). With the card's count set to 65,535: no draw over it, and every triangle drawn once, in order
+static void CheckDrawsTheCardTakes()
+{
+	printf("Draws the card can take:\n");
+
+	uint32_t const before = cardMostTriangles;
+	cardMostTriangles = 65535;
+
+	TestList t("mainList", 400, kMainListCorners, kMainListIndices, sizeof(D3DLVERTEX));
+	t.Open();
+
+	uint32_t meshes = 0;
+
+	for (uint32_t i = 0; i < 150; i++)
+	{
+		meshes += WriteMesh(t, 1) ? 1 : 0;
+	}
+
+	t.Close();
+	drawn.clear();
+	t.list.Draw();
+
+	uint32_t triangles = 0, most = 0, next = 0;
+	bool inOrder = true, wholeTriangles = true;
+
+	for (size_t i = 0; i < drawn.size(); i++)
+	{
+		triangles += drawn[i].triangles;
+		most = drawn[i].triangles > most ? drawn[i].triangles : most;
+		inOrder = inOrder && drawn[i].startIndex == next;
+		wholeTriangles = wholeTriangles && drawn[i].startIndex % 3 == 0;
+		next = drawn[i].startIndex + drawn[i].triangles * 3;
+	}
+
+	Check(meshes == 150 && t.indexBuffer.GetSize() == 150 * 1350, "150 water meshes of one picture in a row, 67,500 triangles in one batch");
+	Check(most <= 65535, "no draw is over the card's 65,535 triangles: the largest is " + std::to_string(most));
+	Check(drawn.size() == 2, "the batch goes in 2 draws, " + std::to_string(drawn.size()));
+	Check(triangles == 67500 && inOrder && wholeTriangles && next == t.indexBuffer.GetSize(),
+		"every triangle is drawn once, in order, each draw starting on a whole triangle: " + std::to_string(triangles) + " drawn");
+	cardMostTriangles = before;
+
+	// Both of RenderList's batch draws (Draw, and DrawOpaqueAgain for the shadow work, which talks to the card itself, so it isn't run here) go
+	// through the one that takes the card's count: the card's draw is called in two places only, that one, and the backwards pass's one triangle at a time
+	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("3dc/RenderList.cpp")));
+	int calls = 0, parts = 0;
+
+	for (std::string::size_type at = list.find("R_DrawIndexedPrimitive("); at != std::string::npos; at = list.find("R_DrawIndexedPrimitive(", at + 1))
+	{
+		calls++;
+	}
+
+	for (std::string::size_type at = list.find("DrawWholeTriangles("); at != std::string::npos; at = list.find("DrawWholeTriangles(", at + 1))
+	{
+		parts++;
+	}
+
+	Check(calls == 2 && list.find("R_DrawIndexedPrimitive(0, 0, (**vb).GetSize(), it->indexStart + triangle * 3, 1);") != std::string::npos,
+		"SOURCE: RenderList.cpp calls the card's draw in two places only, DrawWholeTriangles and the backwards pass's single triangles, " + std::to_string(calls));
+	Check(parts == 3 && list.find("R_MostTrianglesInOneDraw()") != std::string::npos, "SOURCE: and DrawWholeTriangles, which asks the card's count, draws both batch draws, "
+		+ std::to_string(parts) + " times named");
+
+	// THE CARD'S COUNT IS ASKED AFRESH FOR EACH DEVICE (Drake's NIT on d2bb59cb, Bishop's ruling): a device is never told apart by its address, which a
+	// new one can reuse (a laptop that moves from a big card to a small one would keep the big card's count, and an item over the small one's would go
+	// undrawn). d3_func.cpp forgets the count where it makes the device, after its last CreateDevice, and where it releases it, right after the
+	// release; and R_MostTrianglesInOneDraw keeps no device of its own to compare with. Each place's text is read letter by letter, a fixed most
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp")));
+	std::string::size_type const lastMade = device.rfind("CreateDevice(");
+	std::string::size_type const released = device.find("SAFE_RELEASE(d3d.lpD3DDevice);");
+	std::string::size_type const asking = device.find("uint32_t R_MostTrianglesInOneDraw()");
+	std::string const afterMade = lastMade == std::string::npos ? std::string() : TextFrom(device, lastMade, 1200);
+	std::string const afterRelease = released == std::string::npos ? std::string() : TextFrom(device, released, 200);
+	std::string const askingText = asking == std::string::npos ? std::string() : TextFrom(device, asking, 1200);
+	std::string const askingBody = askingText.substr(0, askingText.find("\n}"));   // up to its own closing brace, at the start of a line
+	int forgets = 0;
+
+	for (std::string::size_type at = device.find("ForgetMostTrianglesInOneDraw("); at != std::string::npos; at = device.find("ForgetMostTrianglesInOneDraw(", at + 1))
+	{
+		forgets++;
+	}
+
+	Check(afterMade.find("ForgetMostTrianglesInOneDraw();") != std::string::npos, "SOURCE: d3_func.cpp forgets the card's count where it makes the device, after its last CreateDevice");
+	Check(afterRelease.find("ForgetMostTrianglesInOneDraw();") != std::string::npos, "SOURCE: and where it releases it, right after SAFE_RELEASE(d3d.lpD3DDevice)");
+	Check(forgets == 3, "SOURCE: those two places, and the forgetting itself: ForgetMostTrianglesInOneDraw named 3 times, " + std::to_string(forgets));
+	Check(!askingBody.empty() && askingBody.find("IDirect3DDevice9") == std::string::npos && askingBody.find("lpD3DDevice !=") == std::string::npos
+		&& askingBody.find("!= d3d.lpD3DDevice") == std::string::npos, "SOURCE: and R_MostTrianglesInOneDraw keeps no device of its own and compares none");
 }
 
 int main()
 {
 	CheckAvPxRoomForTheHud();
+	CheckTheMainListsRoom();
+	CheckDrawsTheCardTakes();
 	CheckTheCountsAgree();
 	CheckTheTriangles();
 	CheckMissingBuffers();

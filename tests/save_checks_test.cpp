@@ -11,6 +11,7 @@
 // tests/build.ps1 compiles this file and 3dc/avp/save_checks.cpp, with the settings in tests/save_checks_test.args. The program prints a line
 // for each check, and gives back a non-zero result if any check failed.
 
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -468,6 +469,321 @@ static void TestTargets()
 	Save_StartCountingRefusals();
 }
 
+// THE LEVEL'S REACH (save_checks.h). Added 2026-11-30 by Melanikus (Drake) for the AvP port. The places, turns and speeds a saved dynamics
+// block gives back are held as a level file's places are: a real save's come back exactly as saved, and one past the reach keeps the
+// object's own value, counted as refused. Each line below says what came back, so a red run shows the value that got through.
+static void CheckKept(int got, int own, const char *what)
+{
+	char words[240] = { 0 };
+
+	snprintf(words, sizeof(words), "%s (it came back as %d; the object's own is %d)", what, got, own);
+	Check(got == own, words);
+}
+
+// What an object holds before its save is put back, every part a number of its own
+static void MakeOwn(DYNAMICSBLOCK &live)
+{
+	MakeLive(live);
+	live.Position.vx = 11;
+	live.Position.vy = 22;
+	live.Position.vz = 33;
+	live.PrevPosition = live.Position;
+
+	for (int i = 0; i < 8; i++)
+	{
+		live.ObjectVertices[i] = live.Position;
+	}
+
+	live.ObjectVertices[7].vx = 44;
+	live.Displacement.vz = 55;
+	live.OrientMat.mat11 = live.OrientMat.mat22 = live.OrientMat.mat33 = ONE_FIXED;
+	live.OrientMat.mat12 = 66;
+	live.PrevOrientMat = live.OrientMat;
+	live.GravityDirection.vy = ONE_FIXED;
+	live.LinVelocity.vx = 77;
+	live.LinImpulse.vy = 88;
+	live.AngVelocity.EulerZ = 99;
+	live.AngImpulse.EulerY = 111;
+}
+
+// A save the game could really have made: the farthest place in its own levels (1,855,168, a light in Breakout) and the edge of the reach,
+// a box of a metre round it, an upright turn, and the game's fastest speed (a pulse grenade's 100,000 mm a second)
+static void MakeRealSave(DYNAMICSBLOCK &saved)
+{
+	memset(&saved, 0, sizeof(saved));
+	saved.Mass = 30;
+	saved.DynamicsType = DYN_TYPE_NRBB_COLLISIONS;
+	saved.ToppleForce = TOPPLE_FORCE_FULL;
+	saved.Position.vx = 1855168;
+	saved.Position.vy = -1855168;
+	saved.Position.vz = 1 << 24;
+	saved.PrevPosition = saved.Position;
+
+	for (int i = 0; i < 8; i++)
+	{
+		saved.ObjectVertices[i] = saved.Position;
+		saved.ObjectVertices[i].vx += (i & 1) ? 500 : -500;
+	}
+
+	saved.Displacement.vx = 2000;
+	saved.OrientMat.mat11 = saved.OrientMat.mat22 = saved.OrientMat.mat33 = ONE_FIXED;
+	saved.PrevOrientMat = saved.OrientMat;
+	saved.GravityDirection.vy = ONE_FIXED;
+	saved.LinVelocity.vx = 100000;
+	saved.LinImpulse.vy = -100000;
+	saved.AngVelocity.EulerY = 4096 * 4;
+	saved.AngImpulse.EulerX = -4096;
+}
+
+static void TestPlacesTurnsSpeeds()
+{
+	DYNAMICSBLOCK live, saved;
+
+	Save_StartCountingRefusals();
+
+	// A real save: everything as saved, nothing refused
+	MakeOwn(live);
+	MakeRealSave(saved);
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	Check(live.Position.vx == 1855168 && live.Position.vy == -1855168 && live.Position.vz == (1 << 24) && live.PrevPosition.vz == (1 << 24)
+		&& live.ObjectVertices[1].vx == 1855668 && live.Displacement.vx == 2000 && live.OrientMat.mat22 == ONE_FIXED && live.OrientMat.mat12 == 0
+		&& live.GravityDirection.vy == ONE_FIXED && live.LinVelocity.vx == 100000 && live.LinImpulse.vy == -100000 && live.AngVelocity.EulerY == 4096 * 4
+		&& live.AngImpulse.EulerX == -4096,
+		"a real save's places, turns and speeds come back as saved: the levels' farthest place, the reach's edge and the game's fastest speed");
+	CheckNothingRefused("and none of them is refused");
+
+	// The edges of each rule are real too
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.Position.vx = -(1 << 24);
+	saved.PrevPosition = saved.Position;
+	saved.ObjectVertices[0].vx = -(1 << 25);
+	saved.Displacement.vy = 1 << 25;
+	saved.OrientMat.mat13 = -2 * ONE_FIXED;
+	saved.LinVelocity.vz = 1 << 24;
+	saved.AngVelocity.EulerX = -(1 << 24);
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	Check(live.Position.vx == -(1 << 24) && live.ObjectVertices[0].vx == -(1 << 25) && live.Displacement.vy == (1 << 25) && live.OrientMat.mat13 == -2 * ONE_FIXED
+		&& live.LinVelocity.vz == (1 << 24) && live.AngVelocity.EulerX == -(1 << 24), "each rule's own edge comes back as saved");
+	CheckNothingRefused("and nothing at an edge is refused");
+
+	// A PLACE one past the level's reach, or as far as a number goes: the object keeps its own place, its last frame's and its box
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.Position.vx = (1 << 24) + 1;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.Position.vx, 11, "a place one past the level's reach keeps the object's own");
+	CheckKept(live.PrevPosition.vx, 11, "and its last frame's place with it");
+	CheckKept(live.ObjectVertices[7].vx, 44, "and its box's corners");
+	Check(live.LinVelocity.vx == 100000, "while the rest of the save, good, still comes back");
+	CheckRefusedBy("a place", 1, "and the place counts as refused");
+
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.Position.vy = INT_MIN;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.Position.vy, 22, "a place as far down as a number goes keeps the object's own");
+	CheckRefusedBy("a place", 1, "counted");
+
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.PrevPosition.vz = INT_MAX;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.PrevPosition.vz, 33, "a last frame's place past the reach keeps the object's own");
+	CheckKept(live.Position.vz, 33, "and its place goes with it, so the two still agree");
+	CheckRefusedBy("a place", 1, "counted");
+
+	// A DISTANCE (a corner of its box, its step this frame) past twice the reach keeps the object's own
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.ObjectVertices[3].vy = (1 << 25) + 1;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.ObjectVertices[7].vx, 44, "a box corner past twice the level's reach keeps the object's own corners");
+	CheckKept(live.Position.vx, 11, "and its own place with them, so its corners still go round its place (Vasquez's NIT)");
+	CheckKept(live.PrevPosition.vx, 11, "and its last frame's place too");
+	CheckRefusedBy("a distance", 1, "counted");
+
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.Displacement.vx = -(1 << 25) - 1;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.Displacement.vz, 55, "a step past twice the reach keeps the object's own");
+	CheckRefusedBy("a distance", 1, "counted");
+
+	// A TURN with a part past twice ONE_FIXED (a real one's are within ONE_FIXED) keeps the object's own
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.OrientMat.mat22 = 2 * ONE_FIXED + 1;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.OrientMat.mat12, 66, "a turn with a part past twice ONE_FIXED keeps the object's own");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.PrevOrientMat.mat31 = INT_MIN;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.PrevOrientMat.mat12, 66, "the last frame's turn too");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.GravityDirection.vx = 2 * ONE_FIXED + 1;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.GravityDirection.vx, 0, "gravity's direction, which is a turn's row, keeps the object's own");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	// A SPEED past the level's whole reach in a second keeps the object's own
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.LinVelocity.vx = (1 << 24) + 1;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.LinVelocity.vx, 77, "a speed past the level's reach in a second keeps the object's own");
+	CheckRefusedBy("a speed", 1, "counted");
+
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.LinImpulse.vz = INT_MIN;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.LinImpulse.vy, 88, "a push as fast as a number goes keeps the object's own");
+	CheckRefusedBy("a speed", 1, "counted");
+
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.AngVelocity.EulerY = (1 << 24) + 1;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.AngVelocity.EulerZ, 99, "a turning speed past the reach keeps the object's own");
+	CheckRefusedBy("a speed", 1, "counted");
+
+	MakeOwn(live);
+	MakeRealSave(saved);
+	saved.AngImpulse.EulerZ = INT_MAX;
+	Save_RestoreDynamics(&live, &saved, kSaveHoldsNeitherOff);
+	CheckKept(live.AngImpulse.EulerY, 111, "a turning push as fast as a number goes keeps the object's own");
+	CheckRefusedBy("a speed", 1, "counted");
+}
+
+// THE LEVEL'S REACH, each check and hold alone (save_checks.h). Added 2026-11-30 by Melanikus (Drake) for the AvP port.
+static void TestTheHolds()
+{
+	Save_StartCountingRefusals();
+
+	VECTORCH const edge = { 1 << 24, -(1 << 24), 0 }, past = { 0, (1 << 24) + 1, 0 }, endless = { INT_MIN, INT_MAX, INT_MIN };
+	VECTORCH const twice = { 1 << 25, 0, -(1 << 25) }, pastTwice = { 0, 0, (1 << 25) + 1 };
+
+	Check(Save_PlaceIsInTheLevel(&edge) && !Save_PlaceIsInTheLevel(&past) && !Save_PlaceIsInTheLevel(&endless), "a place: the reach's edge is in, one past it and a number's ends aren't");
+	Check(Save_DistanceIsInTheLevel(&twice) && Save_DistanceIsInTheLevel(&past) && !Save_DistanceIsInTheLevel(&pastTwice) && !Save_DistanceIsInTheLevel(&endless),
+		"a distance: twice the reach is in, one past it isn't");
+	Check(Save_SpeedIsReal(&edge) && !Save_SpeedIsReal(&past) && !Save_SpeedIsReal(&endless), "a speed: the reach in a second is real, one past it isn't");
+
+	MATRIXCH upright = { ONE_FIXED, 0, 0, 0, ONE_FIXED, 0, 0, 0, ONE_FIXED }, bent = upright;
+
+	bent.mat32 = 2 * ONE_FIXED + 1;
+	Check(Save_TurnIsReal(&upright) && !Save_TurnIsReal(&bent), "a turn: an upright one is real, one with a part past twice ONE_FIXED isn't");
+
+	QUAT const still = { ONE_FIXED, 0, 0, 0 }, wild = { 0, 0, 0, INT_MIN };
+
+	Check(Save_QuatIsReal(&still) && !Save_QuatIsReal(&wild), "a quaternion: a real one is, one with its last part as far as a number goes isn't");
+
+	EULER const jolt = { -141, -141, 300 }, spun = { 0, 4097, 0 }, quick = { 0, 0, 1 << 24 }, quicker = { 0, 0, (1 << 24) + 1 };
+
+	Check(Save_AnglesAreReal(&jolt) && !Save_AnglesAreReal(&spun), "angles: the minigun's own jolts are real, past a whole turn isn't");
+	Check(Save_AngleSpeedIsReal(&quick) && !Save_AngleSpeedIsReal(&quicker), "a turning speed: the reach in a second is real, one past it isn't");
+	CheckNothingRefused("the checks alone count nothing");
+
+	// The holds: the saved value when it is real, else the live one kept and counted
+	VECTORCH live = { 1, 2, 3 };
+
+	Save_HoldPlace(&live, &edge);
+	Check(live.vx == (1 << 24), "a real saved place is taken");
+	CheckNothingRefused("and not counted");
+	Save_HoldPlace(&live, &endless);
+	Check(live.vx == (1 << 24) && live.vy == -(1 << 24), "a saved place past the reach leaves the live one as it was");
+	CheckRefusedBy("a place", 1, "and is counted");
+	Save_HoldDistance(&live, &pastTwice);
+	CheckRefusedBy("a distance", 1, "a distance past twice the reach is counted");
+	Save_HoldSpeed(&live, &past);
+	CheckRefusedBy("a speed", 1, "a speed past the reach is counted");
+
+	MATRIXCH turn = upright;
+
+	Save_HoldTurn(&turn, &bent);
+	Check(turn.mat32 == 0, "a turn that isn't one leaves the live one");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	QUAT quat = still;
+
+	Save_HoldQuat(&quat, &wild);
+	Check(quat.quatw == ONE_FIXED && quat.quatz == 0, "a quaternion that isn't one leaves the live one");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	EULER angles = { 0, 0, 0 };
+
+	Save_HoldAngles(&angles, &jolt);
+	Check(angles.EulerX == -141 && angles.EulerZ == 300, "the minigun's own jolts come back exactly, never put into 0 to 4095");
+	Save_HoldAngles(&angles, &spun);
+	Check(angles.EulerY == -141, "angles past a whole turn leave the live ones");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	// An object made from a saved dynamics block: made only when its place and turn are real
+	DYNAMICSBLOCK saved;
+
+	MakeRealSave(saved);
+	Check(Save_DynamicsHasARealPlace(&saved), "a real save's thrown weapon is made");
+	CheckNothingRefused("and nothing is counted");
+	saved.Position.vx = (1 << 24) + 1;
+	Check(!Save_DynamicsHasARealPlace(&saved), "one saved past the level's reach isn't made");
+	CheckRefusedBy("a place", 1, "counted");
+	MakeRealSave(saved);
+	saved.OrientMat.mat11 = INT_MAX;
+	Check(!Save_DynamicsHasARealPlace(&saved), "nor one facing a turn that isn't one");
+	CheckRefusedBy("a turn", 1, "counted");
+
+	// THE LIFT: a car on its own track (its home's x and z, between its two ends), and nothing else; the sums never leave a number's range
+	VECTORCH const home = { 1000, -5000, 2000 };
+	VECTORCH car = home;
+
+	Check(Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "a car at its home end is on its track");
+	car.vy = 14502;
+	Check(Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "and at its other end");
+	car.vy = 14503;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "but not a millimetre past it");
+	car.vy = -5001;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor a millimetre above its top");
+	car = home;
+	car.vx = 1001;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor a millimetre to the side");
+	car = home;
+	car.vy = INT_MIN;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor a height as far up as a number goes");
+	car.vy = INT_MAX;
+	Check(!Save_LiftCarIsOnItsTrack(&car, &home, -5000, 14502), "nor as far down");
+
+	// Its step: up or down only, and none unless the car is moving
+	VECTORCH step = { 0, 0, 0 };
+
+	Check(Save_LiftStepIsOnItsTrack(&step, false) && Save_LiftStepIsOnItsTrack(&step, true), "no step is right for a car at rest or moving");
+	step.vy = -83;
+	Check(Save_LiftStepIsOnItsTrack(&step, true), "a moving car's step up its track is right");
+	Check(!Save_LiftStepIsOnItsTrack(&step, false), "but not for a car at rest, which the game never moves again by itself");
+	step.vy = 0;
+	step.vx = 1;
+	Check(!Save_LiftStepIsOnItsTrack(&step, true), "nor a step of a millimetre to the side, even moving");
+	step.vx = 0;
+	step.vz = INT_MIN;
+	Check(!Save_LiftStepIsOnItsTrack(&step, true), "nor one as far as a number goes");
+
+	// Where a moving car's step takes it: on its track, as the car's own code holds it to its end
+	VECTORCH const atHome = home;
+	VECTORCH down = { 0, 83, 0 }, pastTheEnd = { 0, 19503, 0 }, toTheEnd = { 0, 19502, 0 }, upPast = { 0, -1, 0 }, huge = { 0, INT_MAX, 0 };
+
+	Check(Save_LiftStepEndsOnItsTrack(&atHome, &down, &home, -5000, 14502), "a step down from its top end stays on its track");
+	Check(Save_LiftStepEndsOnItsTrack(&atHome, &toTheEnd, &home, -5000, 14502), "and one that ends exactly at its bottom end");
+	Check(!Save_LiftStepEndsOnItsTrack(&atHome, &pastTheEnd, &home, -5000, 14502), "but not one a millimetre past it");
+	Check(!Save_LiftStepEndsOnItsTrack(&atHome, &upPast, &home, -5000, 14502), "nor a millimetre up past its top end");
+	Check(!Save_LiftStepEndsOnItsTrack(&atHome, &huge, &home, -5000, 14502), "nor a step as far as a number goes, with no sum past what a number holds");
+	CheckNothingRefused("the lift's check alone counts nothing: its loader counts");
+}
+
 // Reads a file of the game as text. /FC in this test's settings makes __FILE__ the whole path of this file, so the repository's top is found from it.
 static std::string ReadSourceFile(char const *name)
 {
@@ -674,6 +990,152 @@ static void TestAnEmptySlot()
 	Check(!loading.empty() && !Has(loading, "if(!save_slot->SlotUsed) return;"), "and nothing leaves an empty slot keeping the request, as 1999's line did");
 }
 
+// The text of one function of a file: from its first line to the brace that closes it. "" if it isn't there.
+static std::string FunctionText(std::string const &text, char const *firstLine)
+{
+	std::string::size_type const start = text.find(firstLine);
+	std::string::size_type const open = start == std::string::npos ? std::string::npos : text.find('{', start);
+
+	if (open == std::string::npos)
+	{
+		return "";
+	}
+
+	int depth = 0;
+
+	for (std::string::size_type at = open; at < text.size(); at++)
+	{
+		depth += text[at] == '{' ? 1 : (text[at] == '}' ? -1 : 0);
+
+		if (depth == 0)
+		{
+			return text.substr(start, at + 1 - start);
+		}
+	}
+
+	return "";
+}
+
+// THE LEVEL'S REACH, IN EVERY LOADER (save_checks.h). Added 2026-11-30 by Melanikus (Drake) for the AvP port. Every place, distance, turn,
+// speed and set of angles a loader takes from a save goes through its hold, and nothing copies one over plainly. The list is every one the
+// game's loaders take, found by reading each save block that holds one.
+static void TestTheLoadersHoldPlaces()
+{
+	struct Held { const char *file; const char *hold; const char *field; };
+	Held const held[] = {
+		{ "bh_agun", "HOLDPLACE_LOAD", "targetTrackPos" },
+		{ "bh_marine", "HOLDPLACE_LOAD", "my_spot" }, { "bh_marine", "HOLDPLACE_LOAD", "my_facing_point" }, { "bh_marine", "HOLDPLACE_LOAD", "suspect_point" },
+		{ "bh_marine", "HOLDPLACE_LOAD", "weaponTarget" }, { "bh_marine", "HOLDPLACE_LOAD", "squad_suspect_point" },
+		{ "bh_particle_generator", "HOLDPLACE_LOAD", "position" }, { "bh_particle_generator", "HOLDTURN_LOAD", "orientation" },
+		{ "bh_particle_generator", "HOLDDISTANCE_LOAD", "relative_position" }, { "bh_particle_generator", "HOLDTURN_LOAD", "relative_orientation" },
+		{ "bh_predator", "HOLDPLACE_LOAD", "weaponTarget" },
+		{ "bh_queen", "HOLDPLACE_LOAD", "fixed_foot_oldpos" }, { "bh_queen", "HOLDPLACE_LOAD", "TargetPos" }, { "bh_queen", "HOLDSPEED_LOAD", "LastVelocity" },
+		{ "bh_queen", "HOLDDISTANCE_LOAD", "TargetDirection" }, { "bh_queen", "HOLDDISTANCE_LOAD", "VectToTarget" }, { "bh_queen", "HOLDPLACE_LOAD", "ClimbStartPosition" },
+		{ "bh_weapon", "HOLDTURN_LOAD", "Orient" }, { "bh_weapon", "HOLDPLACE_LOAD", "Position" },
+		{ "bh_xeno", "HOLDPLACE_LOAD", "my_spot_therin" }, { "bh_xeno", "HOLDDISTANCE_LOAD", "my_orientdir_therin" }, { "bh_xeno", "HOLDPLACE_LOAD", "targetTrackPos" },
+		{ "bonusabilities", "HOLDPLACE_LOAD", "Position" }, { "bonusabilities", "HOLDTURN_LOAD", "Orientation" },
+		{ "hmodel", "HOLDPLACE_LOAD", "Computed_Position" }, { "hmodel", "HOLDDISTANCE_LOAD", "Offset" }, { "hmodel", "HOLDPLACE_LOAD", "World_Offset" },
+		{ "hmodel", "HOLDPLACE_LOAD", "Last_World_Offset" }, { "hmodel", "HOLDTURN_LOAD", "RelSecMat" }, { "hmodel", "HOLDTURN_LOAD", "SecMat" },
+		{ "hmodel", "HOLDDISTANCE_LOAD", "stored_offset" }, { "hmodel", "HOLDDISTANCE_LOAD", "target_offset" }, { "hmodel", "HOLDDISTANCE_LOAD", "delta_offset" },
+		{ "hmodel", "HOLDQUAT_LOAD", "stored_quat" }, { "hmodel", "HOLDQUAT_LOAD", "target_quat" } };
+
+	for (Held const &h : held)
+	{
+		std::string const text = ReadSourceFile((std::string("3dc/avp/") + h.file + ".cpp").c_str());
+		std::string const holds = std::string(h.hold) + "(" + h.field + ")";
+		std::string const copies = std::string("COPYELEMENT_LOAD(") + h.field + ")";
+
+		Check(Has(text, holds.c_str()) && !Has(text, copies.c_str()), (std::string(h.file) + "'s loader holds the saved " + h.field + " to the level").c_str());
+	}
+
+	// Taken from a save into the game's own globals, by name
+	struct Direct { const char *file; const char *call; };
+	Direct const direct[] = {
+		{ "bh_queen", "Save_HoldPlace(&UpperAirlockDoorStart, &block->UpperAirlockDoorStart);" },
+		{ "bh_queen", "Save_HoldPlace(&LowerAirlockDoorStart, &block->LowerAirlockDoorStart);" },
+		{ "player", "Save_HoldPlace(&PlayersWeapon.ObWorld, &block->Weapon_World);" },
+		{ "player", "Save_HoldAngles(&PlayersWeapon.ObEuler, &block->Weapon_Euler);" },
+		{ "player", "Save_HoldTurn(&PlayersWeapon.ObMat, &block->Weapon_Matrix);" },
+		{ "weapons", "Save_HoldAngles(&Minigun_MaxHeadJolt, &block->Minigun_MaxHeadJolt);" },
+		{ "weapons", "Save_HoldAngles(&Minigun_HeadJolt, &block->Minigun_HeadJolt);" },
+		{ "weapons", "Save_HoldDistance(&PlayersWeaponCameraOffset, &block->PlayersWeaponCameraOffset);" },
+		{ "weapons", "Save_HoldDistance(&PlayerGunBarrelOffset, &block->PlayerGunBarrelOffset);" } };
+
+	for (Direct const &d : direct)
+	{
+		Check(Has(ReadSourceFile((std::string("3dc/avp/") + d.file + ".cpp").c_str()), d.call), (std::string(d.file) + ": " + d.call).c_str());
+	}
+
+	// Vasquez's review of ad8fc6e8 and the sweep again, every save block member holding a place at any depth: the wanderers' last place, the
+	// xenoborg's beams, the predator's laser sight and the player's weapon slots
+	for (char const *const npc : { "bh_alien", "bh_marine", "bh_predator", "bh_queen", "bh_xeno" })
+	{
+		std::string const text = ReadSourceFile((std::string("3dc/avp/") + npc + ".cpp").c_str());
+
+		Check(Has(text, "HOLDPLACE_LOAD(wanderData.worldPosition)") && Has(text, "COPYELEMENT_LOAD(wanderData.currentModule)") && !Has(text, "COPYELEMENT_LOAD(wanderData)"),
+			(std::string(npc) + "'s loader holds the wanderer's saved place to the level").c_str());
+	}
+
+	std::string const xeno = ReadSourceFile("3dc/avp/bh_xeno.cpp");
+
+	Check(Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->LeftMainBeam, &SAVELOAD_BLOCK->LeftMainBeam);") && Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->RightMainBeam, &SAVELOAD_BLOCK->RightMainBeam);")
+		&& Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->TargetingLaser[i], &SAVELOAD_BLOCK->TargetingLaser[i]);") && !Has(xeno, "COPYELEMENT_LOAD(LeftMainBeam)")
+		&& !Has(xeno, "COPYELEMENT_LOAD(RightMainBeam)") && !Has(xeno, "COPYELEMENT_LOAD(TargetingLaser[i])"), "the xenoborg's 5 beams hold both their ends to the level");
+
+	std::string const predator = ReadSourceFile("3dc/avp/bh_predator.cpp");
+
+	Check(Has(predator, "HoldLaserSight(&SAVELOAD_BEHAV->Pred_Laser_Sight, &SAVELOAD_BLOCK->Pred_Laser_Sight);") && !Has(predator, "COPYELEMENT_LOAD(Pred_Laser_Sight)"),
+		"the predator's laser sight holds its dots, their directions and its light to the level");
+
+	std::string const player = ReadSourceFile("3dc/avp/player.cpp");
+
+	Check(Has(player, "Save_HoldDistance(&playerStatusPtr->WeaponSlot[i].PositionOffset, &block->WeaponSlot[i].PositionOffset);")
+		&& Has(player, "Save_HoldAngles(&playerStatusPtr->WeaponSlot[i].DirectionOffset, &block->WeaponSlot[i].DirectionOffset);")
+		&& !Has(player, "PositionOffset = block->WeaponSlot[i].PositionOffset;") && !Has(player, "DirectionOffset = block->WeaponSlot[i].DirectionOffset;"),
+		"each weapon slot holds its saved offset and its turn");
+
+	Check(!Has(ReadSourceFile("3dc/avp/player.cpp"), "PlayersWeapon.ObWorld = block->Weapon_World;"), "and the player's weapon isn't copied over plainly");
+	Check(!Has(ReadSourceFile("3dc/avp/weapons.cpp"), "PlayerGunBarrelOffset = block->PlayerGunBarrelOffset;"), "nor the gun's barrel");
+	Check(!Has(ReadSourceFile("3dc/avp/bh_queen.cpp"), "UpperAirlockDoorStart = block->UpperAirlockDoorStart;"), "nor the queen's airlock");
+
+	// An object MADE from a saved place (a thrown weapon, an alien, a marine) is made only when that place and its turn are real
+	Check(CountOf(ReadSourceFile("3dc/avp/bh_weapon.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;") == 9,
+		"each of the 9 thrown weapons made from a saved place asks first");
+	Check(Has(ReadSourceFile("3dc/avp/weapon_m79.cpp"), "Save_DynamicsHasARealPlace(&block->dynamics)"), "the M79 grenade too");
+	Check(Has(ReadSourceFile("3dc/avp/bh_alien.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;"), "an alien too");
+	Check(Has(ReadSourceFile("3dc/avp/bh_marine.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;"), "a marine too");
+
+	// The saved lists of things in the world: a block with any place, distance or speed past the level's reach is left out whole
+	struct Listed { const char *file; const char *loader; };
+	Listed const listed[] = { { "decal", "void Load_Decals(" }, { "particle", "void Load_Particles(" }, { "particle", "void Load_VolumetricExplosions(" },
+		{ "particle", "void Load_PheromoneTrails(" }, { "lighting", "void Load_LightElements(" }, { "psnd", "void Load_SoundState(" },
+		{ "psnd", "void Load_SoundState_NoRef(" },
+		{ "hmodel", "static void LoadHierarchySectionDecals(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)\n" } };
+
+	for (Listed const &l : listed)
+	{
+		std::string const body = FunctionText(ReadSourceFile((std::string("3dc/avp/") + l.file + ".cpp").c_str()), l.loader);
+
+		Check(Has(body, "IsInTheLevel(") || Has(body, "IsReal("), (std::string(l.file) + ": " + l.loader + " holds each saved place to the level").c_str());
+	}
+
+	// THE LIFT: its car comes back on its own track
+	std::string const liftLoader = FunctionText(ReadSourceFile("3dc/avp/bh_platform_lift.cpp"), "void LoadStrategy_PlatformLift(");
+
+	Check(Has(liftLoader, "Save_LiftCarIsOnItsTrack("), "a platform lift's car comes back on its own track, or where the level put it");
+
+	// and its step stays on it: the lift is the one kind whose step the game doesn't make again from its speed each frame (UseDisplacement,
+	// dynblock.cpp), so a saved step is up or down only, and none at all unless the car is moving; and its state is one of the lift's four
+	Check(Has(liftLoader, "Save_LiftStepIsOnItsTrack("), "a platform lift's saved step keeps to its track, or the car keeps its own");
+
+	// A save is loaded between the frame's behaviours and its dynamics (game.cpp, LoadSavedGame), so the dynamics take a moving car's saved
+	// step once before its own code makes the next: the place that step leads to has to be on the track too. A save is made at the same point
+	// (SaveGame), after the lift's own code held its step to its end, so a real save's always is.
+	Check(Has(liftLoader, "Save_LiftStepEndsOnItsTrack("), "and the place a moving car's saved step takes it to is on its track too");
+	Check(Has(liftLoader, "Save_NumberIsInRange((int)block->state, PLBS_AtRest, PLBS_GoingDown)") && !Has(liftLoader, "COPYELEMENT_LOAD(state)"),
+		"and its saved state is one of the lift's four, or it keeps its own");
+}
+
 int main()
 {
 	TestAnEmptySlot();
@@ -689,7 +1151,10 @@ int main()
 	TestCountingRefusals();
 	TestWallsAndGravity();
 	TestTargets();
+	TestPlacesTurnsSpeeds();
+	TestTheHolds();
 	TestTheLoadersAsk();
+	TestTheLoadersHoldPlaces();
 
 	printf("%s\n", checksFailed ? "SOME CHECKS FAILED" : "all checks passed");
 	return checksFailed ? 1 : 0;
