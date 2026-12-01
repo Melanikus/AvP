@@ -21,6 +21,7 @@
 #include "dynamics.h"
 #include "alien_ways.h"
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
+#include "avpx_data.h"   // AvPx's rain: its buffer on the card, made at the level's start too (Frost 2026-11-30)
 #include "tables.h"
 #include "bh_types.h"
 #include "bh_alien.h"
@@ -269,6 +270,8 @@ void StartGame(void)
 	AlienWays_LevelStart();
 	// AvPx's rain (avpx_rain_roofs.h): where it can fall in each ticked module, from the same list of the level's polygons the alien ways make
 	AvPxRain_BuildRoofs();
+	// and its drops on the card, from those roof maps, while the level loads rather than on the first frame the rain is seen
+	AvPxRain_MakeOnCard();
 	InitHive();
 //	InitSquad();
 

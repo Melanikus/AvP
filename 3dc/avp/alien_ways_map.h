@@ -133,6 +133,9 @@ struct AlienWaysPolygon
 	                                       // all 0 if that isn't known. Only for standing a way off an outside corner (kAlienWaysStandOff).
 	int door;                              // 0 if it's part of no door. Otherwise which door it's part of, numbered from 1 up to
 	                                       // kAlienWaysMostDoors. They're numbered from 1 so that a polygon filled with zeros is part of no door.
+	int invisible = 0;                     // 1 if the game never draws it (iflag_notvis and not a mirror, as the line of sight passes it, los.cpp): a lid
+	                                       // on a module, say. The alien ways don't read it; AvPx's rain passes it (avpx_rain_roofs.h). Added 2026-11-30
+	                                       // by Melanikus (Drake) for the AvP port; 0 for every polygon made any other way
 };
 
 enum AlienWaysKind

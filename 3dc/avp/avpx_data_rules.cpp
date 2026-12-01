@@ -431,13 +431,13 @@ namespace AvPxRules
 	std::string RainRecordWhy(int version, char const *body, int bytes, int modulesSoFar, int mostModules, int mostIndex, std::vector<int> const &earlier,
 	                          RainRecord *out)
 	{
-		if (version != 1 && version != 2)
+		if (version != 1 && version != 2 && version != 3)
 		{
-			return "version " + std::to_string(version) + " is newer than this AvPx reads (2)";
+			return "version " + std::to_string(version) + " is newer than this AvPx reads (3)";
 		}
 
-		// Version 2 is version 1's 72 bytes and then its intensity
-		int const exact = version == 1 ? kRainBodyBytes : kRainBodyBytesV2;
+		// Version 2 is version 1's 72 bytes and then its intensity; version 3 is version 2's and then its wind (wind per room)
+		int const exact = version == 1 ? kRainBodyBytes : (version == 2 ? kRainBodyBytesV2 : kRainBodyBytesV3);
 
 		if (bytes != exact)
 		{
@@ -489,7 +489,7 @@ namespace AvPxRules
 
 		// Version 2's intensity, in hundredths of a drop per 100 square metres (the editor writes 1 to 10000, 244 by default). Below 1 is no rain at all, so
 		// the record is left out; past 10000 it is held at 10000 and kept, and the log says so. Version 1 keeps 0: Colony's density, exactly as before
-		if (version == 2)
+		if (version >= 2)
 		{
 			int const intensity = IntAt(body, kRainBodyBytes);
 
@@ -504,7 +504,27 @@ namespace AvPxRules
 			if (intensity > kRainMostIntensity)
 			{
 				made.held = RainNamed(made) + "'s intensity " + std::to_string(intensity) + " is past " + std::to_string(kRainMostIntensity)
-				            + " (100 drops per 100 square metres): held at " + std::to_string(kRainMostIntensity);
+				            + " (" + std::to_string(kRainMostIntensity / 100) + " drops per 100 square metres): held at " + std::to_string(kRainMostIntensity);
+			}
+		}
+
+		// Version 3's wind: a direction of 0 to 359 degrees and a lean of 0 to kRainMostLean. A number that can't be real (Tao 3) makes the rain fall
+		// straight down: the record is kept, and the log says so
+		if (version == 3)
+		{
+			int const direction = IntAt(body, kRainBodyBytesV2), lean = IntAt(body, kRainBodyBytesV2 + 4);
+
+			if (direction < 0 || direction > 359 || lean < 0 || lean > kRainMostLean)
+			{
+				made.windDirection = 0;
+				made.windLean = 0;
+				made.windHeld = RainNamed(made) + "'s wind (toward " + std::to_string(direction) + " degrees, leaning " + std::to_string(lean)
+				                + ") isn't a direction of 0 to 359 and a lean of 0 to " + std::to_string(kRainMostLean) + ": its rain falls straight down";
+			}
+			else
+			{
+				made.windDirection = direction;
+				made.windLean = lean;
 			}
 		}
 
@@ -580,7 +600,7 @@ namespace AvPxRules
 
 	// The drops one module wants, at least one. Version 1 (intensity 0): Colony's density, area / 41,000,000, exactly as before version 2. Version 2: the area
 	// in square units (1 mm x 1 mm), and 100 square metres is 10^8 of them, so drops = area / 10^8 x intensity / 100. The area is cut to whole hundreds
-	// first (square centimetres), so the product stays inside 64 bits: at most 2^50 / 100 x 10000, about 1.1 x 10^17 (2^50 x 10000 would be past 2^63)
+	// first (square centimetres), so the product stays inside 64 bits: at most 2^50 / 100 x 100000, about 1.1 x 10^18 (2^50 x 100000 would be past 2^63)
 	static long long RainWanted(long long area, int intensity)
 	{
 		area = area > 0 ? area : 0;
@@ -595,11 +615,20 @@ namespace AvPxRules
 	{
 		long long wanted = 0;
 
+		// the pool held from 0 to kRainMostPool, so a share's sum below (a module's want, at most about 1.1 x 10^10, times the pool) stays inside 64 bits
+		mostDrops = mostDrops < 0 ? 0 : (mostDrops < kRainMostPool ? mostDrops : kRainMostPool);
+
 		for (size_t i = 0; i < areas.size(); i++)
 		{
-			wanted += RainWanted(areas[i], i < intensities.size() ? intensities[i] : 0);   // each at most about 1.1 x 10^9
+			wanted += RainWanted(areas[i], i < intensities.size() ? intensities[i] : 0);   // each at most about 1.1 x 10^10
 		}
 
+		// PAST THE POOL, one drop is kept for every module first, and only what is left is shared alike by want (Vasquez's rule; Bishop, 2026-11-30). Shared
+		// by want alone, a big module ahead of small ones took so much that the smalls' "at least one" used the pool up, and the last went without: STARVED
+		// (Frost's control: 1,000,000 wanted ahead of ten that want one, a pool of 131,072: 131,070, 1, 1 and eight 0s). Now the sum is at most
+		// (mostDrops - modules) + modules, the pool. With more modules than drops (never in a level: 1024 records against 131,072) each gets one while the
+		// pool lasts, and the last go without
+		long long const spare = (long long)mostDrops - (long long)areas.size();
 		std::vector<int> drops;
 		int used = 0;
 
@@ -609,8 +638,7 @@ namespace AvPxRules
 
 			if (wanted > mostDrops)
 			{
-				want = want * mostDrops / wanted;   // at most about 1.1 x 10^9 x 2^31, inside 64 bits
-				want = want > 0 ? want : 1;
+				want = spare > 0 ? want * spare / wanted + 1 : 1;   // want x spare: at most about 1.1 x 10^10 x 2^20, about 1.2 x 10^16, inside 64 bits
 			}
 
 			int const left = mostDrops - used;

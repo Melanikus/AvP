@@ -85,6 +85,15 @@ typedef struct level_save_block
 #define COPYELEMENT_LOAD_EXT(block,behav) behav=block;
 #define COPYELEMENT_SAVE_EXT(block,behav) block=behav;
 
+// COPYELEMENT_LOAD for a saved place, distance, speed, turn, quaternion or set of angles: the saved one is taken only when it is within the
+// level's reach, and otherwise the object keeps its own, counted as refused (THE LEVEL'S REACH, save_checks.h; the file using one of these
+// includes save_checks.h). Added 2026-11-30 by Melanikus (Drake) for the AvP port.
+#define HOLDPLACE_LOAD(element) Save_HoldPlace(&SAVELOAD_BEHAV->element, &SAVELOAD_BLOCK->element);
+#define HOLDDISTANCE_LOAD(element) Save_HoldDistance(&SAVELOAD_BEHAV->element, &SAVELOAD_BLOCK->element);
+#define HOLDSPEED_LOAD(element) Save_HoldSpeed(&SAVELOAD_BEHAV->element, &SAVELOAD_BLOCK->element);
+#define HOLDTURN_LOAD(element) Save_HoldTurn(&SAVELOAD_BEHAV->element, &SAVELOAD_BLOCK->element);
+#define HOLDQUAT_LOAD(element) Save_HoldQuat(&SAVELOAD_BEHAV->element, &SAVELOAD_BLOCK->element);
+
 
 
 extern void* GetPointerForSaveBlock(unsigned int size);
