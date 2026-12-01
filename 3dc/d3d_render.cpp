@@ -231,6 +231,7 @@ float DrawFilledOutlinesDepthBias = -0.00001f;
 uint32_t FMVParticleColour;
 
 const int kNumMeshVerts = 256;
+const uint32_t kNumMeshIndices = 15 * 15 * 6;   // the mesh's 15 x 15 squares, two triangles each (D3D_DrawMoltenMetalMesh_Unclipped): 1,350
 VECTORCH MeshVertex[kNumMeshVerts];
 
 extern void DrawParticles();
@@ -1008,10 +1009,11 @@ static bool ExecuteBuffer()
 		mainList->Draw(RenderList::kSeeThrough);
 	}
 
-	// AvPx's water on the card (avpx_data.h), once a frame, in its last drawing: after the solids, the shadows and the see-through polygons; then
+	// AvPx's waterfall sheets and water on the card (avpx_data.h), once a frame, in its last drawing: after the solids, the shadows and the see-through polygons; then
 	// AvPx's rain, the drops of the raining modules on screen, from its own buffer on the card (made once a level), never the main list
 	if (toyFinalFlush)
 	{
+		AvPxFall_DrawOnCard();
 		AvPxWater_DrawOnCard();
 		AvPxRain_DrawOnCard();
 	}
@@ -3085,7 +3087,8 @@ void PostLandscapeRendering()
 	// last drawing (AvPxRain_DrawOnCard), never into the main list
 	AvPxRain_Draw();
 
-	// AvPx's waterfalls, ONCE A FRAME, before the water too; then what the frame draws after AvPx's main list writers is measured from here
+	// AvPx's waterfalls, ONCE A FRAME, before the water too (their sheets are drawn on the card); then what the frame draws after this point
+	// is measured from here (AvPx itself writes nothing to the main list now)
 	AvPxFall_Draw();
 	AvPxMainList_NoteTheEnd();
 
@@ -3253,38 +3256,50 @@ void AvPxWater_Draw()
 	}
 }
 
-// THE CARD'S GRID: 128 x 128 corners, each its place in the tile (0 to 127 across, 0 to 127 deep), and the 127 x 127 squares' triangles.
-// Made once on the card the game draws with, in the card's managed memory (kept through a lost card), and made again on a new card
-int const kWaterTileCorners = kAvPxWaterTileSquares + 1;
-static IDirect3DVertexBuffer9 *waterGridCorners = 0;
-static IDirect3DIndexBuffer9 *waterGridIndices = 0;
-static LPDIRECT3DDEVICE9 waterGridDevice = 0;
-
-static bool WaterGrid_Ready(LPDIRECT3DDEVICE9 device)
+// A GRID ON THE CARD: across x across corners, each its own place in the grid, (x, z), 0 to across - 1 each way, and the triangles of its
+// (across - 1) x (across - 1) squares, two a square: (i, i + 1, next) and (i + 1, next + 1, next), next being the corner under i. The water draws
+// each tile of a surface with one (128 x 128, water.vsh), the waterfalls each sheet with another (16 x 16, waterfall.vsh). Made once on the card
+// the game draws with, in the card's managed memory (kept through a lost card), and made again on a new card
+struct CardGrid
 {
-	if (device == waterGridDevice && waterGridCorners && waterGridIndices)
+	IDirect3DVertexBuffer9 *corners = 0;
+	IDirect3DIndexBuffer9 *indices = 0;
+	LPDIRECT3DDEVICE9 device = 0;   // the card it was made on
+};
+
+static bool CardGrid_Ready(CardGrid *grid, int across, LPDIRECT3DDEVICE9 device)
+{
+	if (device == grid->device && grid->corners && grid->indices)
 	{
 		return true;
 	}
 
-	if (waterGridCorners)
+	if (grid->corners)
 	{
-		waterGridCorners->Release();
-		waterGridCorners = 0;
+		grid->corners->Release();
+		grid->corners = 0;
 	}
 
-	if (waterGridIndices)
+	if (grid->indices)
 	{
-		waterGridIndices->Release();
-		waterGridIndices = 0;
+		grid->indices->Release();
+		grid->indices = 0;
 	}
 
-	waterGridDevice = 0;
-	UINT const cornerBytes = kWaterTileCorners * kWaterTileCorners * 2 * sizeof(float);
-	UINT const indexCount = kAvPxWaterTileSquares * kAvPxWaterTileSquares * 6;   // 96,774: 16-bit numbers reach every corner (16,384)
+	grid->device = 0;
 
-	if (FAILED(device->CreateVertexBuffer(cornerBytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &waterGridCorners, NULL))
-	    || FAILED(device->CreateIndexBuffer(indexCount * sizeof(uint16_t), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &waterGridIndices, NULL)))
+	// The index numbers are 16 bits, so every corner has to be one of them (the water's 16,384, the waterfall's 256)
+	if (across < 2 || across > 256)
+	{
+		return false;
+	}
+
+	int const squares = across - 1;
+	UINT const cornerBytes = (UINT)(across * across) * 2 * sizeof(float);
+	UINT const indexCount = (UINT)(squares * squares) * 6;   // the water's 96,774, the waterfall's 1,350
+
+	if (FAILED(device->CreateVertexBuffer(cornerBytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &grid->corners, NULL))
+	    || FAILED(device->CreateIndexBuffer(indexCount * sizeof(uint16_t), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &grid->indices, NULL)))
 	{
 		return false;   // the next frame tries again: the buffers made so far are let go of first
 	}
@@ -3292,32 +3307,32 @@ static bool WaterGrid_Ready(LPDIRECT3DDEVICE9 device)
 	float *corners = 0;
 	uint16_t *indices = 0;
 
-	if (FAILED(waterGridCorners->Lock(0, 0, (void **)&corners, 0)))
+	if (FAILED(grid->corners->Lock(0, 0, (void **)&corners, 0)))
 	{
 		return false;
 	}
 
-	for (int z = 0; z < kWaterTileCorners; z++)
+	for (int z = 0; z < across; z++)
 	{
-		for (int x = 0; x < kWaterTileCorners; x++)
+		for (int x = 0; x < across; x++)
 		{
 			*corners++ = (float)x;
 			*corners++ = (float)z;
 		}
 	}
 
-	waterGridCorners->Unlock();
+	grid->corners->Unlock();
 
-	if (FAILED(waterGridIndices->Lock(0, 0, (void **)&indices, 0)))
+	if (FAILED(grid->indices->Lock(0, 0, (void **)&indices, 0)))
 	{
 		return false;
 	}
 
-	for (int z = 0; z < kAvPxWaterTileSquares; z++)
+	for (int z = 0; z < squares; z++)
 	{
-		for (int x = 0; x < kAvPxWaterTileSquares; x++)
+		for (int x = 0; x < squares; x++)
 		{
-			uint16_t const i = (uint16_t)(z * kWaterTileCorners + x), next = (uint16_t)(i + kWaterTileCorners);
+			uint16_t const i = (uint16_t)(z * across + x), next = (uint16_t)(i + across);
 			*indices++ = i;
 			*indices++ = (uint16_t)(i + 1);
 			*indices++ = next;
@@ -3327,10 +3342,14 @@ static bool WaterGrid_Ready(LPDIRECT3DDEVICE9 device)
 		}
 	}
 
-	waterGridIndices->Unlock();
-	waterGridDevice = device;
+	grid->indices->Unlock();
+	grid->device = device;
 	return true;
 }
+
+// THE WATER'S GRID: 128 x 128 corners, each its place in the tile (0 to 127 across, 0 to 127 deep)
+int const kWaterTileCorners = kAvPxWaterTileSquares + 1;
+static CardGrid waterGrid;
 
 int const kWaterMostRipplesATile = 200;   // water.vsh's Ripples[200], registers c12 to c211
 
@@ -3369,7 +3388,7 @@ void AvPxWater_DrawOnCard()
 		return;
 	}
 
-	if (!WaterGrid_Ready(device))
+	if (!CardGrid_Ready(&waterGrid, kWaterTileCorners, device))
 	{
 		if (!toldNoGrid)
 		{
@@ -3393,8 +3412,8 @@ void AvPxWater_DrawOnCard()
 	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 
 	bool worked = d3d.waterDecl->Set();
-	worked = SUCCEEDED(device->SetStreamSource(0, waterGridCorners, 0, 2 * sizeof(float))) && worked;
-	worked = SUCCEEDED(device->SetIndices(waterGridIndices)) && worked;
+	worked = SUCCEEDED(device->SetStreamSource(0, waterGrid.corners, 0, 2 * sizeof(float))) && worked;
+	worked = SUCCEEDED(device->SetIndices(waterGrid.indices)) && worked;
 
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeFilteringMode(0, FILTERING_BILINEAR_ON);
@@ -4254,6 +4273,7 @@ static PARTICLE AvPxSprayDrops[kAvPxFallMostSprayDrops];
 static bool sprayBorn[kAvPxFallMostSprayDrops];
 static double fallScrolled[kAvPxFallMost];   // how far each sheet's picture has run down, inside one repeat of it
 static int fallRippleShare[kAvPxFallMost];   // the part of a ripple carried to the next frame, in 1/65536ths, so no frame rate loses them
+static bool fallOnScreen[kAvPxFallMost];     // this frame's: the sheets one of whose modules is on screen (AvPxFall_Draw), drawn on the card (AvPxFall_DrawOnCard)
 
 void AvPxFall_ForgetSpray()
 {
@@ -4266,81 +4286,139 @@ void AvPxFall_ForgetSpray()
 	{
 		fallScrolled[i] = 0.0;
 		fallRippleShare[i] = 0;
+		fallOnScreen[i] = false;
 	}
 }
 
-// One sheet: (cols + 1) x (rows + 1) corners, each square at most 2000 units, at most 16 x 16 corners. The picture is laid over the record's own
-// sheet and runs down it. *drawn says whether it was: with no room in the main list it is left out for this frame
-static void AvPxFall_DrawSheet(AvPxFall const &fall, double scrolled, bool *drawn)
+// THE SHEETS ON THE CARD (the owner, 2026-12-01: "put the waterfall in the GPU too"). Until then each sheet was written into the main list, and the
+// main list counted its index numbers as a polygon's ((corners - 2) x 3, GetNumIndices), fewer than its 6 a square, so the card drew only the first
+// ones: every sheet more than one square across and down lost its last (cols - 1) x (rows - 1) triangles, at its foot (the owner's pictures:
+// "square patches" missing, that "change position when we increase/decrease waterfall size"). Now each sheet is one draw of one small grid made once
+// on the card, 16 x 16 corners (kFallGridCorners); waterfall.vsh puts each corner where the sheet's own cols x rows grid puts it (SheetGridFor,
+// SheetCorner), folds the corners past it onto its last column and row, and lays the picture as SheetPicture does. AvPxFall_Draw marks the sheets
+// on screen and runs their pictures down; AvPxFall_DrawOnCard draws them, in the frame's last drawing, just before the water. Nothing of it is in
+// the main list
+int const kFallGridCorners = AvPxWaterCard::kSheetMostSquares + 1;
+static CardGrid fallGrid;
+static long long fallSheetsOnCard = 0;     // sheets the card drew, for AvPxFall_Draw's log line
+
+void AvPxFall_DrawOnCard()
 {
-	*drawn = false;
+	static bool toldNoEffect = false, toldNoGrid = false, toldRefused = false;
 
-	int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
-	AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
-	int const cols = grid.cols, rows = grid.rows;
-	uint32_t const corners = (uint32_t)((cols + 1) * (rows + 1));
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	bool any = false;
 
-	// AVPX'S OWN RULE FOR THE MAIN LIST (render_list_test holds it): ask for the room, and with none, leave the sheet out for this frame,
-	// counted in the log line. NEVER flush the lists mid-frame: 2026-11-29: the water's mid-frame flush drew the level's walls before the shadow and lamp pass (Derelict: 300 early flushes per
-	// 300 frames, then 0; the owner: "We seem to have broken all lights and shadows"). The room asked for includes what the rest of the frame needs
-	// after it (keep: AvPxMainList_RoomToLeave), so the game's own writers after it never find the list full either
-	uint32_t const keep = AvPxMainList_RoomToLeave();
+	for (int f = 0; f < AvPxFallCount && f < kAvPxFallMost; f++)
+	{
+		any = any || fallOnScreen[f];
+	}
 
-	if (!mainList->Check(corners + keep, (uint32_t)(cols * rows * 6) + 3 * keep))
+	if (!any || !device)
 	{
 		return;
 	}
 
-	if (!mainList->AddItem(corners, fall.texture, TRANSLUCENCY_NORMAL))
+	if (d3d.fallEffect == kNullEffectID || !d3d.waterDecl)
 	{
+		if (!toldNoEffect)
+		{
+			LogString("AvPx waterfalls: shaders/waterfall.vsh didn't load, so AvPx's waterfall sheets aren't drawn");
+			toldNoEffect = true;
+		}
+
 		return;
 	}
 
-	for (int r = 0; r <= rows; r++)
+	if (!CardGrid_Ready(&fallGrid, kFallGridCorners, device))
 	{
-		for (int c = 0; c <= cols; c++)
+		if (!toldNoGrid)
 		{
-			int along = 0, y = 0;
-			float u = 0.0f, v = 0.0f;
-
-			AvPxWaterCard::SheetCorner(fall.from, length, fall.topY, height, grid, c, r, &along, &y);
-			AvPxWaterCard::SheetPicture(along, y, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, scrolled, &u, &v);
-
-			VECTORCH point = fall.along == 0 ? VECTORCH{ along, y, fall.at } : VECTORCH{ fall.at, y, along };
-
-			TranslatePointIntoViewspace(&point);
-
-			mainVertex[vb].x = (float)point.vx;
-			mainVertex[vb].y = (float)-point.vy;
-			mainVertex[vb].z = (float)point.vz;
-			mainVertex[vb].color = RGBA_MAKE(255, 255, 255, fall.alpha);
-			mainVertex[vb].specular = 0;
-			mainVertex[vb].u = u;
-			mainVertex[vb].v = v;
-			vb++;
+			LogString("AvPx waterfalls: the card wouldn't make the sheets' grid, so AvPx's waterfall sheets aren't drawn (tried again every frame)");
+			toldNoGrid = true;
 		}
+
+		return;
 	}
 
-	for (int r = 0; r < rows; r++)
+	d3d.effectSystem->SetActive(d3d.fallEffect);
+
+	// The game's view and projection, as the water gets them (AvPxWater_DrawOnCard)
+	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+	D3DXMATRIX down;
+	D3DXMatrixTranspose(&down, &d3d.matProjection);
+	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+
+	bool worked = d3d.waterDecl->Set();
+	worked = SUCCEEDED(device->SetStreamSource(0, fallGrid.corners, 0, 2 * sizeof(float))) && worked;
+	worked = SUCCEEDED(device->SetIndices(fallGrid.indices)) && worked;
+
+	// As the main list drew a sheet: see-through by its alpha, the picture repeating, both sides
+	DWORD cull = D3DCULL_NONE;
+
+	device->GetRenderState(D3DRS_CULLMODE, &cull);
+	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+	ChangeFilteringMode(0, FILTERING_BILINEAR_ON);
+	ChangeTextureAddressMode(0, TEXTURE_WRAP);
+	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+
+	for (int f = 0; worked && f < AvPxFallCount && f < kAvPxFallMost; f++)
 	{
-		for (int c = 0; c < cols; c++)
+		if (!fallOnScreen[f])
 		{
-			uint32_t const i = (uint32_t)(r * (cols + 1) + c), below = i + (uint32_t)(cols + 1);
-			mainList->AddTriangle(mainIndex, i, i + 1, below, corners);
-			mainList->AddTriangle(mainIndex, i + 1, below + 1, below, corners);
+			continue;
 		}
+
+		AvPxFall const &fall = AvPxFalls[f];
+		int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
+		AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
+		float u = 0.0f, v = 0.0f, uPerUnit = 0.0f, vPerUnit = 0.0f;
+
+		// The picture at the sheet's first corner (the lip's start, the top), and how it grows along and down (waterfall.vsh's Picture)
+		AvPxWaterCard::SheetPicture(fall.from, fall.topY, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom,
+		                            fallScrolled[f], &u, &v);
+		AvPxWaterCard::SheetPictureSteps(fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, &uPerUnit, &vPerUnit);
+
+		float const place[4] = { (float)fall.from, (float)fall.topY, (float)fall.at, fall.along == 0 ? 0.0f : 1.0f };
+		float const size[4] = { (float)length, (float)height, (float)grid.cols, (float)grid.rows };
+		float const picture[4] = { u, v, uPerUnit, vPerUnit };
+		float const colour[4] = { 1.0f, 1.0f, 1.0f, (float)fall.alpha / 255.0f };
+
+		R_SetTexture(0, (texID_t)fall.texture);
+		device->SetVertexShaderConstantF(7, place, 1);
+		device->SetVertexShaderConstantF(8, size, 1);
+		device->SetVertexShaderConstantF(9, picture, 1);
+		device->SetVertexShaderConstantF(10, colour, 1);
+
+		worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kFallGridCorners * kFallGridCorners, 0,
+		                                                AvPxWaterCard::kSheetMostSquares * AvPxWaterCard::kSheetMostSquares * 2));
+		fallSheetsOnCard += worked ? 1 : 0;
 	}
 
-	*drawn = true;
+	device->SetStreamSource(0, NULL, 0, 0);
+	device->SetRenderState(D3DRS_CULLMODE, cull);
+
+	// Each frame's marks are drawn once: a frame that doesn't mark them (no AvPxFall_Draw) draws none
+	for (int f = 0; f < kAvPxFallMost; f++)
+	{
+		fallOnScreen[f] = false;
+	}
+
+	if (!worked && !toldRefused)
+	{
+		LogString("AvPx waterfalls: the card refused a sheet, so the rest of that frame's sheets weren't drawn (said once)");
+		toldRefused = true;
+	}
 }
 
-// Each frame, after the rain and before the water. THE LOG LINE, every 300 frames: the sheets drawn, those left out for want of room (AvPx's
-// rule for the main list: render_list_test), the spray drops drawn and the ripples made
+// Each frame, after the rain and before the water: marks the sheets on screen (the card draws them in the frame's last drawing,
+// AvPxFall_DrawOnCard), runs their pictures down, moves the spray and makes the foot's ripples. THE LOG LINE, every 300 frames: the sheets on
+// screen and those the card drew, the spray drops drawn and the ripples made
 void AvPxFall_Draw()
 {
 	static int measuredFrames = 0;
 	static int lastFrame = -1;
-	static long long measuredSheets = 0, measuredLeftOut = 0, measuredSpray = 0, measuredRipples = 0;
+	static long long measuredSheets = 0, measuredSpray = 0, measuredRipples = 0;
 	extern int GlobalFrameCounter;
 	extern void AddRipple(int x, int z, int amplitude);
 
@@ -4369,6 +4447,8 @@ void AvPxFall_Draw()
 			onScreen = module && std::find(fall.modules.begin(), fall.modules.end(), module) != fall.modules.end();
 		}
 
+		fallOnScreen[f] = onScreen;
+
 		if (!onScreen)
 		{
 			continue;
@@ -4377,11 +4457,7 @@ void AvPxFall_Draw()
 		// The picture runs down: kept inside one repeat of it, so the numbers stay small however long the level runs
 		fallScrolled[f] = AvPxWaterCard::SheetScrolled(fallScrolled[f], fall.scroll, NormalFrameTime, fall.textureRepeat, fall.textureTop, fall.textureBottom);
 
-		bool drawn = false;
-
-		AvPxFall_DrawSheet(fall, fallScrolled[f], &drawn);
-		measuredSheets += drawn ? 1 : 0;
-		measuredLeftOut += drawn ? 0 : 1;
+		measuredSheets++;   // the card draws it in the frame's last drawing (AvPxFall_DrawOnCard)
 
 		// THE FOOT: on its water's height when it lands in AvPx water, else at the sheet's foot
 		int const footY = fall.water >= 0 ? AvPxWaterSurfaces[fall.water].y : fall.bottomY;
@@ -4445,11 +4521,12 @@ void AvPxFall_Draw()
 
 	if (measuredFrames == 300)
 	{
-		LogString("AvPx waterfalls: over 300 frames, " + std::to_string(measuredSheets / 300.0) + " sheets drawn a frame, " + std::to_string(measuredLeftOut)
-		          + " left out for want of room, " + std::to_string(measuredSpray / 300) + " spray drops a frame, " + std::to_string(measuredRipples) + " ripples made, of "
+		LogString("AvPx waterfalls: over 300 frames, " + std::to_string(measuredSheets / 300.0) + " sheets on screen a frame, " + std::to_string(fallSheetsOnCard / 300.0)
+		          + " drawn on the card a frame, " + std::to_string(measuredSpray / 300) + " spray drops a frame, " + std::to_string(measuredRipples) + " ripples made, of "
 		          + std::to_string(AvPxFallCount) + " falls");
 		measuredFrames = 0;
-		measuredSheets = measuredLeftOut = measuredSpray = measuredRipples = 0;
+		measuredSheets = measuredSpray = measuredRipples = 0;
+		fallSheetsOnCard = 0;
 	}
 }
 
@@ -4711,11 +4788,11 @@ void D3D_DrawMoltenMetalMesh_Unclipped()
 	VECTORCH *point = MeshVertex;
 	VECTORCH *pointWS = MeshWorldVertex;
 
-	if (!mainList->Check(kNumMeshVerts)) {
+	if (!mainList->Check(kNumMeshVerts, kNumMeshIndices)) {
 		FlushLists();
 	}
 
-	if (!mainList->AddItem(kNumMeshVerts, currentWaterTexture, TRANSLUCENCY_NORMAL)) {
+	if (!mainList->AddItem(kNumMeshVerts, kNumMeshIndices, currentWaterTexture, TRANSLUCENCY_NORMAL)) {
 		return;
 	}
 

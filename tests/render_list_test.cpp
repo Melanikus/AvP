@@ -427,7 +427,7 @@ static void CheckTheCountsAgree()
 	{
 		TestList t("counts", 10, 1000, 2000, sizeof(ORTHOVERTEX));
 		t.Open();
-		bool added = t.list.AddItem(256, 1, TRANSLUCENCY_NORMAL);
+		bool added = t.list.AddItem(256, 15 * 15 * 6, 1, TRANSLUCENCY_NORMAL);
 
 		// the two triangles for each of the 15 x 15 squares of the water and molten metal meshes
 		for (int square = 0; added && square < 15 * 15; square++)
@@ -436,7 +436,8 @@ static void CheckTheCountsAgree()
 			t.list.AddTriangle(t.indices, 1, 17, 16, 256);
 		}
 
-		Check(added && t.indexBuffer.GetSize() == GetNumIndices(256), "the 256-corner mesh writes exactly as many index numbers as GetNumIndices says");
+		Check(added && t.indexBuffer.GetSize() == 15 * 15 * 6, "the 256-corner mesh writes exactly the 1,350 index numbers it is added with");
+		Check(GetNumIndices(256) == 254 * 3, "and a polygon of 256 corners is counted as any polygon is, (256 - 2) x 3: the mesh's own count is no special case of it");
 		t.Close();
 	}
 
@@ -1129,8 +1130,10 @@ static void CheckWhatGetsDrawn()
 }
 
 // A WATERFALL'S SHEET, AS AvPxFall_DrawSheet WROTE IT AT 7af50331: cols x rows squares, (cols + 1) x (rows + 1) corners, room asked for all its
-// index numbers, then the shape added by its corners alone, then two triangles a square, (i, i + 1, below) and (i + 1, below + 1, below), with
-// below = i + cols + 1. Added 2026-12-01 by Melanikus (Dietrich): the owner's three pictures of a waterfall with squares missing (alpha.0 waits on it)
+// index numbers, then two triangles a square, (i, i + 1, below) and (i + 1, below + 1, below), with below = i + cols + 1. Added 2026-12-01 by
+// Melanikus (Dietrich): the owner's three pictures of a waterfall with squares missing (alpha.0 waits on it). The sheets are on the card now
+// (AvPxFall_DrawOnCard), and this is any mesh that writes its own triangles: it is added with its own index count, 6 a square (Frost, the
+// same day). At 7af50331 the sheet was added by its corners alone, and given a fan's count
 static bool WriteSheet(TestList &t, int cols, int rows)
 {
 	uint32_t const corners = (uint32_t)((cols + 1) * (rows + 1));
@@ -1140,7 +1143,7 @@ static bool WriteSheet(TestList &t, int cols, int rows)
 		return false;
 	}
 
-	if (!t.list.AddItem(corners, 1, TRANSLUCENCY_NORMAL))
+	if (!t.list.AddItem(corners, (uint32_t)(cols * rows * 6), 1, TRANSLUCENCY_NORMAL))
 	{
 		return false;
 	}
@@ -2421,10 +2424,10 @@ static uint64_t FirstArgumentSizeIn(std::string const &device, std::string const
 }
 
 // One of the stock water and molten-metal meshes, as D3D_DrawMoltenMetalMesh_Unclipped writes it: 256 corners, 16 x 16, and the two triangles of
-// each of its 15 x 15 squares, 1,350 index numbers in all (GetNumIndices)
+// each of its 15 x 15 squares, 1,350 index numbers in all, which it is added with (kNumMeshIndices)
 static bool WriteMesh(TestList &t, texID_t picture)
 {
-	if (!t.list.AddItem(256, picture, TRANSLUCENCY_NORMAL))
+	if (!t.list.AddItem(256, 15 * 15 * 6, picture, TRANSLUCENCY_NORMAL))
 	{
 		return false;
 	}
@@ -2475,7 +2478,11 @@ static void CheckTheMainListsRoom()
 		sixAtMost = sixAtMost && GetNumIndices(n) <= 6 * n;
 	}
 
-	Check(sixAtMost && GetNumIndices(256) == 1350, "6 a corner is the most any shape asks for, 3 to 4,096 corners: the 256-corner mesh asks 1,350 (5.3 a corner), a polygon fewer than 3");
+	std::string const render = JustTheCode(WithoutReturns(ReadSourceFile("3dc/d3d_render.cpp")));
+	bool const meshCount = render.find("const uint32_t kNumMeshIndices = 15 * 15 * 6;") != std::string::npos
+		&& render.find("mainList->AddItem(kNumMeshVerts, kNumMeshIndices, currentWaterTexture, TRANSLUCENCY_NORMAL)") != std::string::npos;
+
+	Check(sixAtMost && meshCount, "6 a corner is the most any shape asks for, 3 to 4,096 corners: the 256-corner mesh is added with its 1,350 (5.3 a corner, kNumMeshIndices), a polygon fewer than 3");
 
 	// The measured frame, in a list of the size read: the level before its glass, 18,983 corners (4,745 four-cornered polygons and a triangle); the
 	// glass, 228 (57 four-cornered); the Predator's weapon, 1,681 (419 four-cornered and a five-cornered). Two pictures, turn about, as the level's do
