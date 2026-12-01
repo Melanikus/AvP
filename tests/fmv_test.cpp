@@ -1352,6 +1352,14 @@ static void CheckCopyingAFrame()
 		Check(!copied && NothingWritten(surface), "a texture of 16 bits a texel, rows of 256 bytes: refused, nothing written");
 	}
 
+	// ... and one whose rows the card padded to 512 bytes, so every row would fit: only its bits a texel say a 4-byte texel isn't its texel
+	// (take-out row "FMV INDEX: a frame is copied into a texture of any bits a texel" went unnoticed without this)
+	{
+		LockedSurface surface = Surface(512, 128);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 512, 8, 512, 128);
+		Check(!copied && NothingWritten(surface), "a texture of 8 bits a texel the card made 512 wide (rows of 512 bytes, so the rows would fit): refused, nothing written");
+	}
+
 	{
 		LockedSurface surface = Surface(256, 128);
 		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 256, 32, 128, 128);
