@@ -3690,11 +3690,12 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	}
 
 	// THE OVERLAP RULE (Bishop, 2026-11-30): with every module ticked and the line from the sky, two modules whose boxes share an x, z would
-	// both land drops on the same roof: double rain. A landing point belongs to the FIRST room, in the level's order, whose box holds it, and a landing
-	// that met nothing (its box's bottom) to the room below it (AvPxRainWorld::LandingOwner). Each module rains from a copy of its map keeping only
-	// the open cells not wholly another's (CellOwnedByAnother), and shares the pool by those; a drop in a kept cell whose own landing is another's is a
-	// failed try (below). The log line counts what was left to another room. THE GRID (Vasquez's Q2 and SHOULD): every raining box in a coarse grid,
-	// so the rule and the drops' walks read only the rooms over an x, z, all of it under one bound of room reads (Tao 3)
+	// both land drops on the same roof: double rain. Over a point, rain lands on the highest face any raining room's map meets there, and that landing
+	// belongs to the FIRST room, in the level's order, whose box holds it, or, when it met nothing (a box's bottom), to the room below it
+	// (AvPxRainWorld::PointOwner, LandingOwner). Each module rains from a copy of its map keeping only the open cells not wholly another's
+	// (CellOwnedByAnother), and shares the pool by those; a drop whose own landing place is another's is a failed try (below). The log line counts what
+	// was left to another room. THE GRID (Vasquez's Q2 and SHOULD): every raining box in a coarse grid, so the rule and the drops' walks read only the
+	// rooms over an x, z, all of it under one bound of room reads (Tao 3)
 	AvPxRainWorld::RoomGrid roomGrid;
 
 	roomGrid.Build(boxes);
@@ -3892,10 +3893,13 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 						continue;   // past the box's edge, in a cell the box cuts: a failed try
 					}
 
-					// THE OVERLAP RULE, drop by drop: a kept cell can be partly another room's (a box overlapping it by part of a cell), so a drop whose own
-					// landing is another's is a failed try, and a strip two boxes share is rained once
-					if (AvPxRainWorld::LandingOwnedByAnother(boxes, r, x, roofs->stop[(size_t)k], z,
-					                                         (size_t)k < roofs->lands.size() && roofs->lands[(size_t)k] == kAvPxRoofLandsBottom, &roomGrid, &roomReadsLeft))
+					// THE OVERLAP RULE, drop by drop (PointOwner): over its landing place the drop lands on the highest face any raining room's map meets
+					// there, and that landing has one owner. A drop whose landing is another room's is a failed try, so no spot is rained by two rooms, and
+					// none falls through a face another room's map meets there. Not known (the bound spent): its own map's stop, as before
+					long long landing = roofs->stop[(size_t)k];   // where Drake's line from the sky met its first face, in this room's map
+					int const owner = AvPxRainWorld::PointOwner(others, x, z, &landing);
+
+					if (owner >= 0 && owner != r)
 					{
 						notItsOwn++;
 						continue;
@@ -3903,7 +3907,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 					landX = (int)x;   // inside the box: within +-2^24
 					z0 = (int)z;
-					stopY = roofs->stop[(size_t)k];   // where Drake's line from the sky met its first face
+					stopY = (int)landing;   // a stop of a raining room's map: within +-2^24
 				}
 				else
 				{
