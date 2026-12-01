@@ -281,6 +281,228 @@ static void Counts()
 	Check(none.cells == 0 && none.open == 0 && none.shut == 0 && none.raised == 0, "no map: nothing counted");
 }
 
+// FROM THE SKY (the owner, 2026-11-30: "Fall from the sky height"; Frost's design): the 5-number form starts every cell's line at the level's sky, held to
+// at most kAvPxRoofMostSky above the box's top and never below it. In these worlds the sky is 4 m above the box's top (y -9000)
+int const kSky = -9000;
+
+static AvPxRoofMap MadeSky(std::vector<AlienWaysPolygon> const &polygons, int skyY = kSky, int const box[6] = kBox)
+{
+	AvPxRoofMap map;
+
+	AvPxRoofs_Make(polygons, box, skyY, kAvPxRoofCell, &map);
+	return map;
+}
+
+static AlienWaysPolygon Invisible(AlienWaysPolygon p)
+{
+	p.invisible = 1;
+	return p;
+}
+
+// Whether every cell whose x is below xSplit lands as leftLands, and every other one as rightLands
+static bool LandsHalves(AvPxRoofMap const &map, int xSplit, signed char leftLands, signed char rightLands)
+{
+	if (map.lands.size() != 16)
+	{
+		return false;
+	}
+
+	for (int k = 0; k < 16; k++)
+	{
+		if (map.lands[(size_t)k] != (k % 4 < xSplit ? leftLands : rightLands))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+// A roof 2 m ABOVE the box's top, over half of it: from the top it is never met (the old rule), from the sky it is where the drops land, outside the box
+static void SkyRoofAboveTheTop()
+{
+	std::vector<AlienWaysPolygon> const world = { Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), Flat(0, 0, 2000, 4000, -7000, kFacesDown) };
+	AvPxRoofMap const fromTop = Made(world), fromSky = MadeSky(world);
+
+	Check(Halves(fromTop, 4, true, -100, true, -100), "from the box's top, a roof 2 m above it is never met: every cell open to the ground");
+	Check(Halves(fromSky, 2, true, -7000, true, -100),
+		"FROM THE SKY: the same roof is met first over x 0..2000: those drops land on it (stop -7000, open: 2 m to fall from the sky), the rest on the ground");
+	Check(LandsHalves(fromSky, 2, kAvPxRoofLandsAbove, kAvPxRoofLandsInside), "and lands says so: on the roof ABOVE the box's top, on the ground INSIDE it");
+}
+
+// From the sky the first face met is where a drop lands, whichever way it faces: a line from above can't start inside a closed room, so a face down met
+// first is the outside of a one-sided roof (Frost's huts on Stranded). From the box's top the same face covers the cell, as before (Covered)
+static void SkyFirstFaceIsTheLanding()
+{
+	AvPxRoofMap const map = MadeSky({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), Flat(0, 0, 2000, 4000, -3000, kFacesDown) });
+
+	Check(map.open.size() == 16 && Halves(map, 2, true, -3000, true, -100),
+		"FROM THE SKY, a face down met first is a landing: over x 0..2000 the drops land on the hut's one-sided roof (stop -3000, open), not 'covered'");
+	Check(LandsHalves(map, 2, kAvPxRoofLandsInside, kAvPxRoofLandsInside), "both inside the box (the roof at -3000 is under its top)");
+}
+
+// HOSTILE NUMBERS (Tao 3): whatever sky is given, the line starts at most kAvPxRoofMostSky above the top and never below it, and the sum stays in an int
+static void SkyHeld()
+{
+	std::vector<AlienWaysPolygon> const world = { Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), Flat(0, 0, 2000, 4000, -5000 - 70000, kFacesDown),
+		Flat(2000, 0, 4000, 4000, -5000 - 60000, kFacesDown) };
+	AvPxRoofMap const far = MadeSky(world, -5000 - 100000);
+
+	Check(Halves(far, 2, true, -100, true, -65000),
+		"a sky 100 m above the top starts the lines 64 m above it: a roof 70 m up is above the start and never met, one 60 m up is where the drops land");
+
+	AvPxRoofMap const below = MadeSky({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), Flat(0, 0, 2000, 4000, -7000, kFacesDown) }, 0);
+
+	Check(Halves(below, 4, true, -100, true, -100), "a sky BELOW the box's top starts the lines at the top: the roof 2 m above it is never met");
+
+	AvPxRoofMap const least = MadeSky({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp) }, -2147483647 - 1), most = MadeSky({ Flat(-1000, -1000, 5000, 5000, -100, kFacesUp) }, 2147483647);
+
+	Check(least.cellsX == 4 && Halves(least, 4, true, -100, true, -100) && most.cellsX == 4 && Halves(most, 4, true, -100, true, -100),
+		"the least and the most an int holds as the sky: held, the same open ground");
+
+	int const pastTop[6] = { 0, -(1 << 24) - 1, 0, 4000, 0, 4000 };
+
+	Check(MadeSky({}, kSky, pastTop).cellsX == 0, "a box whose top is past +-2^24: no map, as from the top");
+}
+
+// A face the game never draws (iflag_notvis, not a mirror: a lid on a module, Stranded's base and base2a) stops no drop, from the top or from the sky, as the
+// line of sight passes it (the owner's pick, 2026-11-30)
+static void InvisiblePassed()
+{
+	std::vector<AlienWaysPolygon> const world = { Flat(-1000, -1000, 5000, 5000, -100, kFacesUp), Invisible(Flat(0, 0, 2000, 4000, -3000, kFacesDown)) };
+
+	Check(Halves(Made(world), 4, true, -100, true, -100), "AN INVISIBLE LID over x 0..2000 at -3000, from the top: passed, every cell open to the ground");
+	Check(Halves(MadeSky(world), 4, true, -100, true, -100), "the same lid from the sky: passed too");
+}
+
+// WHERE IT LANDS, cell by cell: on a roof above the box's top, inside the box, or on nothing (its bottom)
+static void Lands()
+{
+	AvPxRoofMap const map = MadeSky({ Flat(0, -1000, 1000, 5000, -7000, kFacesUp), Flat(1000, -1000, 3000, 5000, -100, kFacesUp) });
+	bool good = map.lands.size() == 16;
+
+	for (int k = 0; good && k < 16; k++)
+	{
+		signed char const want = k % 4 == 0 ? kAvPxRoofLandsAbove : (k % 4 == 3 ? kAvPxRoofLandsBottom : kAvPxRoofLandsInside);
+
+		good = map.lands[(size_t)k] == want && map.stop[(size_t)k] == (k % 4 == 0 ? -7000 : (k % 4 == 3 ? 0 : -100));
+	}
+
+	Check(good, "LANDS: x 0..1000 on a roof 2 m above the top (Above), x 1000..3000 on the ground (Inside), x 3000..4000 on nothing, its bottom (Bottom)");
+
+	AvPxRoofCounts const counts = AvPxRoofs_Count(map, kBox);
+
+	Check(counts.cells == 16 && counts.open == 16 && counts.above == 4, "the log's count: 16 cells, 16 open, 4 of them above the box's top");
+}
+
+// THE DOORS (the owner, 2026-11-30: "it's a morph door and I want it to pass if it's open"): a door's moving faces, at their SHUT places, given apart from
+// the level's polygons. The stop stays the level with every door open; each cell gets the first moving face above its stop, and that face's door
+static AlienWaysPolygon DoorFace(AlienWaysPolygon p, int door)
+{
+	p.door = door;
+	return p;
+}
+
+static AvPxRoofMap MadeDoors(std::vector<AlienWaysPolygon> const &polygons, std::vector<AlienWaysPolygon> const &doorFaces, int skyY = kSky)
+{
+	AvPxRoofMap map;
+
+	AvPxRoofs_Make(polygons, &doorFaces, kBox, skyY, kAvPxRoofCell, &map);
+	return map;
+}
+
+// Whether every cell whose x is below xSplit has the door (leftSlot, leftStop), and every other one (rightSlot, rightStop)
+static bool DoorHalves(AvPxRoofMap const &map, int xSplit, int leftSlot, int leftStop, int rightSlot, int rightStop)
+{
+	if (map.doorSlot.size() != 16 || map.doorStop.size() != 16)
+	{
+		return false;
+	}
+
+	for (int k = 0; k < 16; k++)
+	{
+		bool const left = k % 4 < xSplit;
+
+		if (map.doorSlot[(size_t)k] != (left ? leftSlot : rightSlot) || map.doorStop[(size_t)k] != (left ? leftStop : rightStop))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+static void DoorOverTheOpening()
+{
+	std::vector<AlienWaysPolygon> const ground = { Flat(-1000, -1000, 5000, 5000, -100, kFacesUp) };
+	AvPxRoofMap const map = MadeDoors(ground, { DoorFace(Flat(0, 0, 2000, 4000, -3000, kFacesUp), 1) });
+
+	Check(DoorHalves(map, 2, 1, -3000, 0, 0), "A DOOR shut over x 0..2000 at -3000: those 8 cells have door 1 at -3000, the other 8 no door");
+	Check(Halves(map, 4, true, -100, true, -100), "and the stop is still the ground everywhere: the level with the door open");
+
+	AvPxRoofMap const none = MadeSky(ground);
+
+	Check(DoorHalves(none, 4, 0, 0, 0, 0), "with no list of doors' faces, every cell has no door (sized with the stop)");
+	Check(none.stop == map.stop && none.open == map.open && none.lands == map.lands, "and the same stops, open cells and landings as with the door");
+}
+
+static void DoorFacesNotMet()
+{
+	std::vector<AlienWaysPolygon> const ground = { Flat(-1000, -1000, 5000, 5000, -100, kFacesUp) };
+
+	Check(DoorHalves(MadeDoors(ground, { DoorFace(Flat(0, 0, 4000, 4000, -50, kFacesUp), 1) }), 4, 0, 0, 0, 0), "a door face under the ground (the cell's stop): never reached, no door");
+	Check(DoorHalves(MadeDoors(ground, { DoorFace(Flat(0, 0, 4000, 4000, -100, kFacesUp), 1) }), 4, 0, 0, 0, 0), "a door face AT the stop: the drop ends there anyway, no door");
+	Check(DoorHalves(MadeDoors(ground, { DoorFace(Flat(0, 0, 4000, 4000, -9500, kFacesUp), 1) }), 4, 0, 0, 0, 0), "a door face above the sky, where the lines start: no door");
+}
+
+static void TwoDoors()
+{
+	std::vector<AlienWaysPolygon> const ground = { Flat(-1000, -1000, 5000, 5000, -100, kFacesUp) };
+	AlienWaysPolygon const high2 = DoorFace(Flat(0, 0, 4000, 4000, -3000, kFacesUp), 2), low1 = DoorFace(Flat(0, 0, 4000, 4000, -2000, kFacesUp), 1);
+
+	Check(DoorHalves(MadeDoors(ground, { low1, high2 }), 4, 2, -3000, 2, -3000) && DoorHalves(MadeDoors(ground, { high2, low1 }), 4, 2, -3000, 2, -3000),
+		"two doors over the same cells: the higher one (door 2 at -3000) is met first, in either order of the list");
+
+	AlienWaysPolygon const same1 = DoorFace(Flat(0, 0, 4000, 4000, -3000, kFacesUp), 1);
+
+	Check(DoorHalves(MadeDoors(ground, { high2, same1 }), 4, 1, -3000, 1, -3000) && DoorHalves(MadeDoors(ground, { same1, high2 }), 4, 1, -3000, 1, -3000),
+		"two doors at one height: the smaller door number, in either order of the list");
+}
+
+// HOSTILE NUMBERS (Tao 3): a face of no door, a door number past the map's, a face the game never draws, a wall, or a face of too few corners is no door face
+static void DoorFacesRefused()
+{
+	std::vector<AlienWaysPolygon> const ground = { Flat(-1000, -1000, 5000, 5000, -100, kFacesUp) };
+	AlienWaysPolygon few = DoorFace(Flat(0, 0, 4000, 4000, -3000, kFacesUp), 1);
+
+	few.corners = 2;
+
+	Check(DoorHalves(MadeDoors(ground, { DoorFace(Flat(0, 0, 4000, 4000, -3000, kFacesUp), 0) }), 4, 0, 0, 0, 0), "a moving face of door 0 (no door): left out");
+	Check(DoorHalves(MadeDoors(ground, { DoorFace(Flat(0, 0, 4000, 4000, -3000, kFacesUp), kAlienWaysMostDoors + 1), DoorFace(Flat(0, 0, 4000, 4000, -3000, kFacesUp), -1) }), 4, 0, 0, 0, 0),
+		"door numbers past the map's (kAlienWaysMostDoors + 1) and below 1: left out");
+	Check(DoorHalves(MadeDoors(ground, { Invisible(DoorFace(Flat(0, 0, 4000, 4000, -3000, kFacesUp), 1)), DoorFace(Wall(1500, -1000, 5000, -5000, 0), 1), few }), 4, 0, 0, 0, 0),
+		"an invisible door face, a door's wall, and a door face of 2 corners: no door");
+}
+
+// EVERY MODULE (AvPxRoofs_MakeAll): a 7-number box is made from its sky (its 7th number), a 6-number one from its top, any other no map; the doors' faces go
+// to every module's map
+static void AllModulesSkyAndDoors()
+{
+	std::vector<AlienWaysPolygon> const world = { Flat(-1000, -1000, 9000, 9000, -100, kFacesUp), Flat(0, 0, 2000, 4000, -7000, kFacesDown) };
+	std::vector<AlienWaysPolygon> const doors = { DoorFace(Flat(2000, 0, 4000, 4000, -3000, kFacesUp), 3) };
+	std::vector<std::vector<int> > const boxes = { { 0, -5000, 0, 4000, 0, 4000, kSky }, { 0, -5000, 0, 4000, 0, 4000 }, { 0, -5000, 0, 4000, 0 },
+		{ 0, -5000, 0, 4000, 0, 4000, kSky, 0 } };
+	std::vector<AvPxRoofMap> maps;
+	std::vector<bool> kept;
+
+	AvPxRoofs_MakeAll(world, boxes, kAvPxRoofCell, kAvPxRoofMostCellsAll, &maps, &kept, &doors);
+
+	Check(maps.size() == 4 && kept.size() == 4 && kept[0] && kept[1] && !kept[2] && !kept[3], "7 and 6 numbers make maps; 5 and 8 make none");
+	Check(maps.size() == 4 && Halves(maps[0], 2, true, -7000, true, -100) && DoorHalves(maps[0], 2, 0, 0, 3, -3000),
+		"the 7-number box is made from its sky (the roof above its top is met) and gets the door's cells");
+	Check(maps.size() == 4 && Halves(maps[1], 4, true, -100, true, -100) && maps[1].stop == Made(world).stop, "the 6-number box is made from its top, as AvPxRoofs_Make makes it");
+}
+
 int main()
 {
 	OpenGround();
@@ -298,6 +520,16 @@ int main()
 	CornersOutOfRange();
 	AllModulesCap();
 	Counts();
+	SkyRoofAboveTheTop();
+	SkyFirstFaceIsTheLanding();
+	SkyHeld();
+	InvisiblePassed();
+	Lands();
+	DoorOverTheOpening();
+	DoorFacesNotMet();
+	TwoDoors();
+	DoorFacesRefused();
+	AllModulesSkyAndDoors();
 
 	printf("%d checks, %d failed\n", checksMade, checksFailed);
 	return checksFailed ? 1 : 0;
