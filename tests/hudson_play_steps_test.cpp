@@ -644,7 +644,7 @@ static void TestAimAndHold()
 	Check(play.find("\"a facehugger is on his face, and a player would be dead here\"") != std::string::npos, "and a refill says when that's what it's for");
 	// The full run at 22:12 (the owner: "he's using lifts as teleports to advance the map"): the lift rescue moved him 127 m and 74 m to lifts he had never walked to
 	// whenever his grid knew no way; and at liftplt's top, on the car at its stop, he counted "couldn't get onto the car" three times (Bishop's items 1-3)
-	Check(play.find("if (!PutHimWhereALiftGoesFrom(") == std::string::npos, "no way on his grid no longer moves him to a lift he never walked to");
+	Check(play.find("PutHimWhereALiftGoesFrom") == std::string::npos, "no way on his grid no longer moves him to a lift he never walked to: the lift rescue is gone");
 	Check(play.find("WaitForAWay(now);") != std::string::npos, "he waits at the end of his way and looks again (every 10 s, and at a door's change); the 90 s limit is the one long move");
 	Check(play.find("if (rideStage != kGettingOff && rideStage != kWalkingToTheLift && OnTheCarNow(lift) && CarIsStoppedAt(lift, rideTo))") != std::string::npos,
 		"on the car at the stop he needs, he steps off");

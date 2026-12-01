@@ -17,9 +17,7 @@
 // Sets both views, before any level (hudson.cpp, from the run's words)
 void DebugView_Set(bool normals, bool normalColours, bool wireframe);
 
-bool DebugView_Normals();
 bool DebugView_NormalColours();
-bool DebugView_Wireframe();
 
 // "view normals=on|off normalcolours=on|off wireframe=on|off", for the log lines
 std::string DebugView_Words();
