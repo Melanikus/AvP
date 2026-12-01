@@ -64,6 +64,12 @@ struct AlienWaysLevelDoor
 const char *AlienWaysLevel_List(std::vector<AlienWaysPolygon> *polygons, std::vector<AlienWaysRange> *modules, std::vector<AlienWaysLevelDoor> *doors,
 	AlienWaysLevelCounts *counts);
 
+// For AvPx's rain's doors (Drake, 2026-11-30; avpx_rain_roofs_level.cpp: a door's moving faces at their shut place): the polygons of one shape of
+// the game's list (GetShapeData), placed where the module with this number in the game's module list stands (its MapWorld, no turn), read exactly as
+// the list above reads a module's own shape, each part of no door, added to *out. keep, if given, has one flag for each polygon of the shape, in its
+// items' order: only the flagged ones are added. A module or a shape that isn't there adds none
+void AlienWaysLevel_ModuleShapePolygons(int moduleNumber, int shapeNumber, const std::vector<bool> *keep, std::vector<AlienWaysPolygon> *out);
+
 // Tells the map, for each door, whether it won't let an alien through now, so a search keeps off it (DOORS, in alien_ways_map.h). Each door
 // is read from its own module's block, checked first, and judged by AlienWays_DoorLetsAnAlienThrough. A door that can't be read, because its
 // module or block isn't there or isn't a door of its kind any more, is taken as shut: no way is planned through what can't be checked. On the

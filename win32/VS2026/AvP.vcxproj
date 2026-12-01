@@ -273,6 +273,7 @@
     <ClCompile Include="..\..\3dc\avp\alien_ways_level.cpp" />
     <ClCompile Include="..\..\3dc\avp\alien_ways_map.cpp" />
     <ClCompile Include="..\..\3dc\avp\npc_grid.cpp" />
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_doors.cpp" />
     <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs.cpp" />
     <ClCompile Include="..\..\3dc\avp\avpx_data_rules.cpp" />
     <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs_level.cpp" />

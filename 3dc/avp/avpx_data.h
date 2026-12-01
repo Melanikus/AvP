@@ -43,17 +43,24 @@ extern int AvPxWaterSurfaceCount;
 // rains: while that module is on screen it rains inside the module's own box, as Colony's rain looks (D3D_DrawParticle_Rain), at Colony's
 // density, from AvPx's own drops. The stock rain's drops (RainDropStorage, particle.cpp) are never used, so Colony's rain is untouched.
 // VERSION 2 (the owner, 2026-11-30: "Per raining room", in drops per 100 square metres; Drake's bytes, agreed with Frost and Dietrich) adds each
-// module's own intensity; a version 1 record keeps Colony's density. The pool is made at load for the drops the level asks for, up to the most below.
+// module's own intensity; a version 1 record keeps Colony's density.
+// IN THE WORLD, ON THE CARD (the owner, 2026-11-30: "I want it absolute-space", up to 1000 drops per 100 m2): every raining module keeps its drops
+// over its whole area, at its own intensity, in one buffer on the card made once a level; rain.vsh moves and draws them, thinning the far ones out
+// between kAvPxRainAllDrawn and kAvPxRainNoneDrawn; never the main list (d3d_render.cpp AvPxRain_Draw, AvPxRain_DrawOnCard).
 int const kAvPxRainMostModules = 1024;   // records past this are left out (a stock level has at most 608 modules)
-int const kAvPxRainMostDrops = 4096;     // AvPx's own drops, every raining module together (Colony's rain has 999); past it every share shrinks alike
+int const kAvPxRainMostDrops = 131072;   // the level's drops, every raining module together: 393,216 corners, 12 MB on the card at most
+int const kAvPxRainAllDrawn = 30000;     // every drop drawn out to 30 m from the camera
+int const kAvPxRainNoneDrawn = 120000;   // fewer and fainter further out, and none past 120 m
 
 struct AvPxRainModule
 {
 	struct module const *module;             // the module that rains: only compared with the modules on screen, never read through
 	int index;                               // its object's index (OBJHEAD1 index_num), so a second record for it can be found
 	int xMin, yMin, zMin, xMax, yMax, zMax;  // its box in world units: a drop is born at yMin (the top) and dies past yMax or out of x, z
-	int intensity;                           // version 2: drops per 100 square metres in hundredths (1 to 10000); 0 for version 1 (Colony's density)
-	int firstDrop, drops;                    // its own drops in AvPx's pool: firstDrop to firstDrop + drops - 1, always inside the pool made at load
+	int intensity;                           // version 2: drops per 100 square metres in hundredths (1 to 100000); 0 for version 1 (Colony's density)
+	int windDirection, windLean;             // version 3 (wind per room): toward (degrees 0-359 from +z toward +x), lean (0-30); windLean -1: stock's drift
+	int firstDrop, drops;                    // its own drops in AvPx's pool: firstDrop to firstDrop + drops - 1, always inside the pool. Shared out
+	                                         // by its box when read, then again per open sky when the drops are made (d3d_render.cpp RainWorld_Make)
 };
 
 extern AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
@@ -111,14 +118,27 @@ void AvPxWater_Draw();
 // In the frame's last drawing, after the see-through polygons (ExecuteBuffer): the surfaces marked are drawn on the card (water.vsh)
 void AvPxWater_DrawOnCard();
 
-// Each frame, after the landscape and before the water: every raining module on screen moves and draws its own drops. A drop the main
-// list has no room for is left out for that frame, never drawn by drawing the lists out early (the water's lesson, 56caffd0).
-// Its log line, every 300 frames, also gives the main list's corners used when the rain starts and when it ends, and the frame's early flushes
+// Each frame, after the landscape and before the water: which raining modules are on screen (their drops are drawn in the frame's last drawing),
+// and the rain's clock. Never the main list. Its log line, every 300 frames, gives the modules on screen, the drops drawn, the milliseconds and
+// the frames' early flushes (which must be 0)
 void AvPxRain_Draw();
+
+// At the level's start, right after its roof maps are made (game.cpp): the rain's own buffer on the card made, every drop of the level in it
+void AvPxRain_MakeOnCard();
+
+// In the frame's last drawing, after the water: the drops of the raining modules on screen, from the rain's own buffer on the card (made once a
+// level), moved and drawn by shaders/rain.vsh
+void AvPxRain_DrawOnCard();
 
 // Each frame, after the rain and before the water: every waterfall one of whose modules is on screen draws its sheet (when the main list
 // has the room for it: never by drawing the lists out early), moves and draws its spray, and makes its ripples
 void AvPxFall_Draw();
+
+// After AvPx's last main list writer (the waterfall sheets), each frame: what the frame draws after it is measured from here, in its last drawing
+void AvPxMainList_NoteTheEnd();
+
+// A new level: the log names its early flushes again, up to the most a level (d3d_render.cpp)
+void AvPxEarlyFlushLines_Forget();
 
 // When a level's waterfalls are read: every spray drop is made new, so each is born again the first time it is drawn
 void AvPxFall_ForgetSpray();

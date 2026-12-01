@@ -274,6 +274,10 @@ bool Save_NumberIsInRange(int number, int lowest, int highest)
 //
 // The level's walls and gravity come back as the object was made, unless its kind can hold them off (THE WALLS AND GRAVITY A SAVE CAN HOLD,
 // save_checks.h; added 2026-11-11 by Melanikus (Third) for the AvP port, #109 and SAVE-HOSTILE-1).
+//
+// Its places, turns and speeds are held to the level's reach (THE LEVEL'S REACH, save_checks.h; added 2026-11-30 by Melanikus (Drake) for the
+// AvP port). Its place and its last frame's place go together, with its box's corners, so a place or a corner that's refused keeps all
+// three of the object's own and they still agree.
 void Save_RestoreDynamics(DYNAMICSBLOCK *live, const DYNAMICSBLOCK *saved, int canHold)
 {
 	if (!live)
@@ -281,6 +285,7 @@ void Save_RestoreDynamics(DYNAMICSBLOCK *live, const DYNAMICSBLOCK *saved, int c
 		return;
 	}
 
+	DYNAMICSBLOCK const own = *live;
 	int const ownMass = live->Mass;
 	const DYN_TYPE ownType = live->DynamicsType;
 	const TOPPLE_FORCE ownTopple = live->ToppleForce;
@@ -332,6 +337,226 @@ void Save_RestoreDynamics(DYNAMICSBLOCK *live, const DYNAMICSBLOCK *saved, int c
 	live->PrevOrientEuler.EulerX &= wrap360;
 	live->PrevOrientEuler.EulerY &= wrap360;
 	live->PrevOrientEuler.EulerZ &= wrap360;
+
+	// THE LEVEL'S REACH: its place, then the corners of its box, its step, its turns, and its speeds. Its place, its last frame's place
+	// and the corners of its box describe one object, so when any of them is refused all three keep the object's own (Vasquez's review)
+	bool cornersAreReal = true;
+
+	for (int i = 0; i < 8; i++)
+	{
+		cornersAreReal = cornersAreReal && Save_DistanceIsInTheLevel(&live->ObjectVertices[i]);
+	}
+
+	bool const placesAreReal = Save_PlaceIsInTheLevel(&live->Position) && Save_PlaceIsInTheLevel(&live->PrevPosition);
+
+	if (!placesAreReal || !cornersAreReal)
+	{
+		Save_NoteRefused(placesAreReal ? "a distance" : "a place");
+		live->Position = own.Position;
+		live->PrevPosition = own.PrevPosition;
+		memcpy(live->ObjectVertices, own.ObjectVertices, sizeof(live->ObjectVertices));
+	}
+
+	if (!Save_DistanceIsInTheLevel(&live->Displacement))
+	{
+		Save_NoteRefused("a distance");
+		live->Displacement = own.Displacement;
+	}
+
+	if (!Save_TurnIsReal(&live->OrientMat))
+	{
+		Save_NoteRefused("a turn");
+		live->OrientMat = own.OrientMat;
+	}
+
+	if (!Save_TurnIsReal(&live->PrevOrientMat))
+	{
+		Save_NoteRefused("a turn");
+		live->PrevOrientMat = own.PrevOrientMat;
+	}
+
+	if (!Save_DirectionIsReal(&live->GravityDirection))
+	{
+		Save_NoteRefused("a turn");
+		live->GravityDirection = own.GravityDirection;
+	}
+
+	if (!Save_SpeedIsReal(&live->LinVelocity))
+	{
+		Save_NoteRefused("a speed");
+		live->LinVelocity = own.LinVelocity;
+	}
+
+	if (!Save_SpeedIsReal(&live->LinImpulse))
+	{
+		Save_NoteRefused("a speed");
+		live->LinImpulse = own.LinImpulse;
+	}
+
+	if (!Save_AngleSpeedIsReal(&live->AngVelocity))
+	{
+		Save_NoteRefused("a speed");
+		live->AngVelocity = own.AngVelocity;
+	}
+
+	if (!Save_AngleSpeedIsReal(&live->AngImpulse))
+	{
+		Save_NoteRefused("a speed");
+		live->AngImpulse = own.AngImpulse;
+	}
+}
+
+// THE LEVEL'S REACH (save_checks.h). Each part is compared on its own, so nothing is added up and no sum can go past what a number holds.
+static bool EachWithin(int a, int b, int c, int most)
+{
+	return a >= -most && a <= most && b >= -most && b <= most && c >= -most && c <= most;
+}
+
+bool Save_PlaceIsInTheLevel(const VECTORCH *place)
+{
+	return EachWithin(place->vx, place->vy, place->vz, kSaveFarthestPlace);
+}
+
+bool Save_DistanceIsInTheLevel(const VECTORCH *distance)
+{
+	return EachWithin(distance->vx, distance->vy, distance->vz, kSaveFarthestDistance);
+}
+
+bool Save_SpeedIsReal(const VECTORCH *speed)
+{
+	return EachWithin(speed->vx, speed->vy, speed->vz, kSaveFastestSpeed);
+}
+
+bool Save_AngleSpeedIsReal(const EULER *speed)
+{
+	return EachWithin(speed->EulerX, speed->EulerY, speed->EulerZ, kSaveFastestSpeed);
+}
+
+bool Save_TurnIsReal(const MATRIXCH *turn)
+{
+	return EachWithin(turn->mat11, turn->mat12, turn->mat13, kSaveLargestTurnPart) && EachWithin(turn->mat21, turn->mat22, turn->mat23, kSaveLargestTurnPart)
+	       && EachWithin(turn->mat31, turn->mat32, turn->mat33, kSaveLargestTurnPart);
+}
+
+bool Save_QuatIsReal(const QUAT *turn)
+{
+	return EachWithin(turn->quatw, turn->quatx, turn->quaty, kSaveLargestTurnPart) && EachWithin(turn->quatz, 0, 0, kSaveLargestTurnPart);
+}
+
+bool Save_DirectionIsReal(const VECTORCH *direction)
+{
+	return EachWithin(direction->vx, direction->vy, direction->vz, kSaveLargestTurnPart);
+}
+
+bool Save_AnglesAreReal(const EULER *angles)
+{
+	return EachWithin(angles->EulerX, angles->EulerY, angles->EulerZ, kSaveLargestAngle);
+}
+
+void Save_HoldPlace(VECTORCH *live, const VECTORCH *saved)
+{
+	if (Save_PlaceIsInTheLevel(saved))
+	{
+		*live = *saved;
+		return;
+	}
+
+	Save_NoteRefused("a place");
+}
+
+void Save_HoldDistance(VECTORCH *live, const VECTORCH *saved)
+{
+	if (Save_DistanceIsInTheLevel(saved))
+	{
+		*live = *saved;
+		return;
+	}
+
+	Save_NoteRefused("a distance");
+}
+
+void Save_HoldSpeed(VECTORCH *live, const VECTORCH *saved)
+{
+	if (Save_SpeedIsReal(saved))
+	{
+		*live = *saved;
+		return;
+	}
+
+	Save_NoteRefused("a speed");
+}
+
+void Save_HoldTurn(MATRIXCH *live, const MATRIXCH *saved)
+{
+	if (Save_TurnIsReal(saved))
+	{
+		*live = *saved;
+		return;
+	}
+
+	Save_NoteRefused("a turn");
+}
+
+void Save_HoldQuat(QUAT *live, const QUAT *saved)
+{
+	if (Save_QuatIsReal(saved))
+	{
+		*live = *saved;
+		return;
+	}
+
+	Save_NoteRefused("a turn");
+}
+
+void Save_HoldAngles(EULER *live, const EULER *saved)
+{
+	if (Save_AnglesAreReal(saved))
+	{
+		*live = *saved;
+		return;
+	}
+
+	Save_NoteRefused("a turn");
+}
+
+bool Save_DynamicsHasARealPlace(const DYNAMICSBLOCK *saved)
+{
+	if (!Save_PlaceIsInTheLevel(&saved->Position))
+	{
+		Save_NoteRefused("a place");
+		return false;
+	}
+
+	if (!Save_TurnIsReal(&saved->OrientMat))
+	{
+		Save_NoteRefused("a turn");
+		return false;
+	}
+
+	return true;
+}
+
+bool Save_LiftCarIsOnItsTrack(const VECTORCH *car, const VECTORCH *home, int top, int bottom)
+{
+	return car->vx == home->vx && car->vz == home->vz && car->vy >= top && car->vy <= bottom;
+}
+
+bool Save_LiftStepIsOnItsTrack(const VECTORCH *step, bool moving)
+{
+	return step->vx == 0 && step->vz == 0 && (moving || step->vy == 0);
+}
+
+bool Save_LiftStepEndsOnItsTrack(const VECTORCH *car, const VECTORCH *step, const VECTORCH *home, int top, int bottom)
+{
+	// Each part is held before it is added, so the sum can't go past what a number holds, whatever the caller gives
+	if (!Save_PlaceIsInTheLevel(car) || !Save_DistanceIsInTheLevel(step))
+	{
+		return false;
+	}
+
+	VECTORCH const after = { car->vx + step->vx, car->vy + step->vy, car->vz + step->vz };
+
+	return Save_LiftCarIsOnItsTrack(&after, home, top, bottom);
 }
 
 struct strategyblock *Save_TargetWithAPlace(struct strategyblock *found)
