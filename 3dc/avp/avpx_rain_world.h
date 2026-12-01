@@ -211,9 +211,10 @@ namespace AvPxRainWorld
 	// however wide the boxes, at most 4096 cells, each listing the rooms whose box reaches it)
 	int const kRoomGridMost = 64;
 
-	// THE COST'S BOUND (Tao 3; Vasquez's MUST and SHOULD on 75801a12): the room reads one whole make may take, 16.7 million: the overlap rule's
-	// (FirstBoxHolding) and the drops' walks off their own maps (Others) together
-	long long const kMostRoomReads = 1LL << 24;
+	// THE COST'S BOUND (Tao 3; Vasquez's MUST and SHOULD on 75801a12): the room reads one whole make may take, 67.1 million: the overlap rule's
+	// (PointOwner, FirstBoxHolding) and the drops' walks off their own maps (Others) together. ColonyStormAll, the densest stock level, took 11.4
+	// million under the rule of 2bee7795, two thirds of the 16.7 million first set here, so it was raised fourfold
+	long long const kMostRoomReads = 1LL << 26;
 
 	struct RoomGrid
 	{
@@ -371,19 +372,94 @@ namespace AvPxRainWorld
 		return LandingOwner(boxes, module, x, y, z, metNothing, grid, readsLeft) != module;
 	}
 
-	// THE OWNER OF A POINT. STUB for the red test: -1 (none known)
+	// THE OWNER OF A POINT (Frost's measure by area on 2bee7795, 2026-12-01): the raining rooms' maps can disagree over one spot, as each reads its
+	// cells at its own middles and from its own sky. One met a roof's edge there and the next only its floor beside it, and judged each by its own map,
+	// both rained there (1,123 m2 on ColonyStormAll, 58 on StrandedWeather). So over a point, rain lands on the HIGHEST face any raining room's map
+	// meets there (*landing), or, where none meets anything, at the deepest of their bottoms; and that landing belongs to LandingOwner's room (a face
+	// in no room's box: the first room whose map met it). One owner and one landing for every point, whichever room asks. -1: no raining room's map
+	// holds the point; -2: the bound spent (Tao 3: each room the grid lists over the point is one read), so not known. *landing is written only for an
+	// owner
 	inline int PointOwner(Others const &o, long long x, long long z, long long *landing)
 	{
-		(void)o;
-		(void)x;
-		(void)z;
-		(void)landing;
-		return -1;
+		if (!o.boxes || !o.maps)
+		{
+			return -1;
+		}
+
+		std::vector<int> const *const listed = o.grid ? o.grid->At(x, z) : nullptr;
+		size_t const many = o.grid ? (listed ? listed->size() : 0) : o.boxes->size();
+		long long highest = 0, deepest = 0;
+		int highRoom = -1, deepRoom = -1;
+
+		for (size_t n = 0; n < many; n++)
+		{
+			int const q = listed ? (*listed)[n] : (int)n;
+
+			if (q < 0 || (size_t)q >= o.boxes->size() || (size_t)q >= o.maps->size())
+			{
+				continue;
+			}
+
+			if (o.readsLeft)
+			{
+				if (*o.readsLeft <= 0)
+				{
+					return -2;
+				}
+
+				--*o.readsLeft;
+			}
+
+			Box const &b = (*o.boxes)[(size_t)q];
+			AvPxRoofMap const *const m = (*o.maps)[(size_t)q];
+
+			if (!m || m->cell <= 0 || m->cellsX <= 0 || m->cellsZ <= 0 || x < b.xMin || x >= b.xMax || z < b.zMin || z >= b.zMax)
+			{
+				continue;   // a room with no map rains its whole box, and tells nothing about the faces here
+			}
+
+			long long const i = (x - b.xMin) / m->cell, j = (z - b.zMin) / m->cell;
+
+			if (i >= m->cellsX || j >= m->cellsZ || (size_t)(j * m->cellsX + i) >= m->stop.size())
+			{
+				continue;
+			}
+
+			size_t const c = (size_t)(j * m->cellsX + i);
+			long long const stop = m->stop[c];
+
+			if (c < m->lands.size() && m->lands[c] == kAvPxRoofLandsBottom)
+			{
+				if (deepRoom < 0 || stop > deepest)
+				{
+					deepest = stop;   // nothing met: this room's bottom
+					deepRoom = q;
+				}
+			}
+			else if (highRoom < 0 || stop < highest)
+			{
+				highest = stop;   // a face met (y grows downwards: the smallest is the highest; a tie stays with the first in the level's order)
+				highRoom = q;
+			}
+		}
+
+		if (highRoom < 0 && deepRoom < 0)
+		{
+			return -1;
+		}
+
+		bool const met = highRoom >= 0;
+		long long const y = met ? highest : deepest;
+		int const owner = LandingOwner(*o.boxes, met ? highRoom : deepRoom, x, y, z, !met, o.grid, o.readsLeft);
+
+		*landing = y;
+		return owner;
 	}
 
-	// A CELL of a room's map is left to another room only when every point of it the rule reads is another's: the middle of its part inside the box and
-	// that part's four corners (Vasquez on 75801a12: a cell the box cuts has its middle past the box). STUB for the red test: each judged at the cell's
-	// own stop, as 2bee7795 did
+	// A CELL of a room's map is left to another room only when the owner of every point of it the rule reads is another room (PointOwner): the middle
+	// of its part inside the box and that part's four corners (Vasquez on 75801a12: a cell the box cuts has its middle past the box, in the
+	// neighbour's, and judged there it was given away while its drops land at home). A kept cell can still be partly another's: each of its drops is
+	// judged at its own landing place (RainWorld_Make)
 	inline bool CellOwnedByAnother(Others const &o, int module, AvPxRoofMap const &map, int k)
 	{
 		if (!o.boxes || module < 0 || (size_t)module >= o.boxes->size() || map.cell <= 0 || map.cellsX <= 0 || k < 0 || k >= map.cellsX * map.cellsZ
@@ -401,15 +477,16 @@ namespace AvPxRainWorld
 			return false;
 		}
 
-		long long const y = map.stop[(size_t)k];
-		bool const metNothing = (size_t)k < map.lands.size() && map.lands[(size_t)k] == kAvPxRoofLandsBottom;
 		long long const xs[5] = { (x0 + x1) / 2, x0, x1 - 1, x0, x1 - 1 }, zs[5] = { (z0 + z1) / 2, z0, z0, z1 - 1, z1 - 1 };
 
 		for (int s = 0; s < 5; s++)
 		{
-			if (LandingOwner(*o.boxes, module, xs[s], y, zs[s], metNothing, o.grid, o.readsLeft) == module)
+			long long landing = 0;
+			int const owner = PointOwner(o, xs[s], zs[s], &landing);
+
+			if (owner < 0 || owner == module)
 			{
-				return false;   // a point of its own: kept
+				return false;   // a point of its own (or not known): kept
 			}
 		}
 
