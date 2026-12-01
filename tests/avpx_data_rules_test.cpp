@@ -119,6 +119,17 @@ static std::vector<char> RainBodyV2(int index, std::vector<char> const &name, in
 	return b;
 }
 
+// AVPXRAIN version 3's body (wind per room): version 2's, at version 3, then its wind: the way it blows toward (degrees) and its lean (degrees)
+static std::vector<char> RainBodyV3(int index, std::vector<char> const &name, int intensity, int direction, int lean)
+{
+	std::vector<char> b = RainBody(3, index, name);
+
+	AddInt(&b, intensity);
+	AddInt(&b, direction);
+	AddInt(&b, lean);
+	return b;
+}
+
 static AvPxRules::Box Box(long long x0, long long y0, long long z0, long long x1, long long y1, long long z1)
 {
 	AvPxRules::Box b = { { x0, y0, z0 }, { x1, y1, z1 } };
@@ -499,8 +510,8 @@ int main()
 
 		Says(RainWhy(goodRain, 0, {}, &r), "", "a good rain record keeps every rule");
 		Check(r.index == 7 && r.name == "room" && r.intensity == 0 && r.held.empty(), "its index and name; version 1 has intensity 0 (Colony's density) and nothing held");
-		Says(RainWhy(RainBody(3, 7, Field("room", 64))), "version 3 is newer than this AvPx reads (2)", "version 3");
-		Says(RainWhy(RainBody(0, 7, Field("room", 64))), "version 0 is newer than this AvPx reads (2)", "version 0 (the words every reader has always said)");
+		Says(RainWhy(RainBody(4, 7, Field("room", 64))), "version 4 is newer than this AvPx reads (3)", "version 4 (version 3, wind per room, is read)");
+		Says(RainWhy(RainBody(0, 7, Field("room", 64))), "version 0 is newer than this AvPx reads (3)", "version 0 (the words every reader has always said)");
 
 		std::vector<char> shortBody(goodRain.begin(), goodRain.end() - 1);
 
@@ -518,24 +529,51 @@ int main()
 		AddInt(&v1Long, 244);
 		Says(RainWhy(v1Long), "it is 76 bytes, and version 1 is exactly 72", "version 1 at version 2's 76 bytes");
 
+		// VERSION 3 (the owner, 2026-11-30: wind per room, "30º max"): version 2's 76 bytes, then direction and lean
+		AvPxRules::RainRecord v3;
+
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 100000, 135, 30), 0, {}, &v3), "", "VERSION 3: 84 bytes, toward 135 leaning 30, kept");
+		Check(v3.intensity == 100000 && v3.windDirection == 135 && v3.windLean == 30 && v3.windHeld.empty(), "and read as 1000 per 100 m2, toward 135, leaning 30");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 244, 0, 0), 0, {}, &v3), "", "toward 0 leaning 0, kept");
+		Check(v3.windDirection == 0 && v3.windLean == 0, "and read as straight down");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 244, 360, 30), 0, {}, &v3), "", "toward 360: kept");
+		Check(v3.windLean == 0 && v3.windDirection == 0 && v3.windHeld == "module #7 \"room\"'s wind (toward 360 degrees, leaning 30) isn't a direction of 0 to 359 and a lean of 0 to 30: its rain falls straight down",
+		      "and falls straight down, the log saying why (Tao 3)");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 244, 90, 31), 0, {}, &v3), "", "leaning 31: kept");
+		Check(v3.windLean == 0 && !v3.windHeld.empty(), "and falls straight down (past the 30 most)");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 244, 90, -1), 0, {}, &v3), "", "leaning -1: kept");
+		Check(v3.windLean == 0 && !v3.windHeld.empty(), "and falls straight down");
+		Says(RainWhy(RainBodyV3(7, Field("room", 64), 0, 90, 10)), "module #7 \"room\"'s intensity 0 is below 1 (hundredths of a drop per 100 square metres)",
+		     "version 3 keeps version 2's intensity rule: 0 is no rain, left out");
+
+		std::vector<char> shortV3 = RainBodyV3(7, Field("room", 64), 244, 90, 10);
+
+		shortV3.resize(76);
+		Says(RainWhy(shortV3), "it is 76 bytes, and version 3 is exactly 84", "version 3 at version 2's 76 bytes");
+
 		AvPxRules::RainRecord v2;
+
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 244), 0, {}, &v2), "", "version 2 again");
+		Check(v2.windLean == -1, "and read with stock's drift (no wind of its own)");
 
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), 1), 0, {}, &v2), "", "intensity 1, the least, kept");
 		Check(v2.intensity == 1 && v2.held.empty(), "and read as 1, nothing held");
-		Says(RainWhy(RainBodyV2(7, Field("room", 64), 10000), 0, {}, &v2), "", "intensity 10000, the most, kept");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 10000), 0, {}, &v2), "", "intensity 10000 (100 per 100 m2), kept");
 		Check(v2.intensity == 10000 && v2.held.empty(), "and read as 10000, nothing held");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 100000), 0, {}, &v2), "", "intensity 100000, the most (the owner, 2026-11-30: \"I meant 1000\"), kept");
+		Check(v2.intensity == 100000 && v2.held.empty(), "and read as 100000, nothing held");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), 0)), "module #7 \"room\"'s intensity 0 is below 1 (hundredths of a drop per 100 square metres)",
 		     "intensity 0: no rain, left out");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), -1)), "module #7 \"room\"'s intensity -1 is below 1 (hundredths of a drop per 100 square metres)",
 		     "intensity -1");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), INT_MIN)), "module #7 \"room\"'s intensity -2147483648 is below 1 (hundredths of a drop per 100 square metres)",
 		     "intensity INT_MIN");
-		Says(RainWhy(RainBodyV2(7, Field("room", 64), 10001), 0, {}, &v2), "", "intensity 10001: kept, held");
-		Check(v2.intensity == 10000 && v2.held == "module #7 \"room\"'s intensity 10001 is past 10000 (100 drops per 100 square metres): held at 10000",
-		      "held at 10000, the log's words in held");
+		Says(RainWhy(RainBodyV2(7, Field("room", 64), 100001), 0, {}, &v2), "", "intensity 100001: kept, held");
+		Check(v2.intensity == 100000 && v2.held == "module #7 \"room\"'s intensity 100001 is past 100000 (1000 drops per 100 square metres): held at 100000",
+		      "held at 100000, the log's words in held");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), INT_MAX), 0, {}, &v2), "", "intensity INT_MAX: kept, held");
-		Check(v2.intensity == 10000 && v2.held == "module #7 \"room\"'s intensity 2147483647 is past 10000 (100 drops per 100 square metres): held at 10000",
-		      "held at 10000 too");
+		Check(v2.intensity == 100000 && v2.held == "module #7 \"room\"'s intensity 2147483647 is past 100000 (1000 drops per 100 square metres): held at 100000",
+		      "held at 100000 too");
 		Says(RainWhy(RainBodyV2(7, std::vector<char>(64, 'r'), 0)), "its module name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros",
 		     "a bad name AND a bad intensity: the name, the first rule broken");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), 0), 3, { 7 }), "module #7 \"room\"'s intensity 0 is below 1 (hundredths of a drop per 100 square metres)",
@@ -621,7 +659,7 @@ int main()
 		d = AvPxRules::RainDrops({ hall, hall }, { 10000, 244 }, 4096);
 		Check(d.size() == 2 && d[0] == 1000 && d[1] == 24, "a heavy hall (100 per 100 m2) beside a light one (2.44): 1000 drops and 24");
 		d = AvPxRules::RainDrops({ 5 * hall, 5 * hall }, { 10000, 244 }, 4096);
-		Check(d.size() == 2 && d[0] == 3998 && d[1] == 97, "5000 and 122 wanted, past the pool's 4096: shrunk alike, 3998 and 97");
+		Check(d.size() == 2 && d[0] == 3997 && d[1] == 98, "5000 and 122 wanted, past the pool's 4096: one kept for each, the 4094 left shrunk alike, 3997 and 98");
 		d = AvPxRules::RainDrops({ 100LL * 1000000 }, { 1 }, 4096);
 		Check(d.size() == 1 && d[0] == 1, "100 m2 at the least (0.01 per 100 m2) still gets one drop");
 
@@ -629,9 +667,20 @@ int main()
 		d = AvPxRules::RainDrops({ widest, widest, widest }, { 10000, 10000, 10000 }, 4096);
 		Check(d.size() == 3 && d[0] == 1365 && d[1] == 1365 && d[2] == 1365, "three of the widest modules at 10000: 1365 each of the 4096, nothing wraps");
 
-		// An intensity the reader never hands on is still held here: past 10000 counts as 10000, below 0 and a missing one as version 1
-		d = AvPxRules::RainDrops({ hall }, { 20000 }, 4096);
-		Check(d.size() == 1 && d[0] == 1000, "an intensity of 20000 counts as 10000: 1000");
+		// THE OWNER'S 1000 PER 100 m2 (2026-11-30, intensity 100000): 10 drops a square metre. 2^50 x 100000 is past 2^63 too; cut to hundreds, each of the
+		// widest wants 11,258,999,068, and that times the pool must stay inside 64 bits, so the pool is held at 2^20 (kRainMostPool)
+		d = AvPxRules::RainDrops({ hall }, { 100000 }, 40000);
+		Check(d.size() == 1 && d[0] == 10000, "1000 m2 at 1000 per 100 m2: 10,000 drops");
+		d = AvPxRules::RainDrops({ widest, widest, widest }, { 100000, 100000, 100000 }, 4096);
+		Check(d.size() == 3 && d[0] == 1365 && d[1] == 1365 && d[2] == 1365, "three of the widest modules at 100000: 1365 each of the 4096, nothing wraps");
+		d = AvPxRules::RainDrops({ widest }, { 100000 }, INT_MAX);
+		Check(d.size() == 1 && d[0] == (1 << 20), "the widest at 100000 with a pool of INT_MAX: the pool held at 2^20, all of it, nothing wraps");
+		d = AvPxRules::RainDrops({ hall }, { 100000 }, -5);
+		Check(d.size() == 1 && d[0] == 0, "a pool below 0 counts as none: no drops");
+
+		// An intensity the reader never hands on is still held here: past 100000 counts as 100000, below 0 and a missing one as version 1
+		d = AvPxRules::RainDrops({ hall }, { 200000 }, 40000);
+		Check(d.size() == 1 && d[0] == 10000, "an intensity of 200000 counts as 100000: 10,000");
 		d = AvPxRules::RainDrops({ hall, hall }, { -5 }, 4096);
 		Check(d.size() == 2 && d[0] == 24 && d[1] == 24, "-5 and a missing intensity count as version 1: 24 each (1000 m2 / 41 m2)");
 
@@ -644,6 +693,37 @@ int main()
 		}
 
 		Check(d.size() == 1024 && sum == 1024, "1024 modules wanting one each, in the new pool of 4096: none dry");
+
+		// STARVED (Frost's control, 2026-11-30; Vasquez's rule, Bishop's order): one room wanting 1,000,000 drops (100,000 m2 at 1000 per 100 m2) ahead of
+		// ten that want one each (0.1 m2 each), past the pool of 131,072. Shared by want alone, the big room took 131,070 and its "at least one" left the pool
+		// 2 drops for the ten: the last 8 got none. One kept for every room first, then the 131,061 left shared by want: 131,060 and ten 1s, 131,070 in all
+		std::vector<long long> starving(11, 100000LL);
+		std::vector<int> const thousand(11, 100000);
+
+		starving[0] = 100000LL * 1000000;
+		d = AvPxRules::RainDrops(starving, thousand, 131072);
+		sum = dry = 0;
+
+		for (int const v : d)
+		{
+			sum += v;
+			dry += v == 0 ? 1 : 0;
+		}
+
+		Check(d.size() == 11 && d[0] == 131060 && dry == 0 && sum == 131070,
+		      "OVER THE CAP, a big room ahead of ten small ones: one kept for each first, so 131,060 and ten 1s, none STARVED, inside the 131,072");
+
+		// The same rooms UNDER the cap (a pool of 1,000,010, their want exactly): nothing kept back, each gets its own want, as before
+		d = AvPxRules::RainDrops(starving, thousand, 1000010);
+		sum = dry = 0;
+
+		for (int const v : d)
+		{
+			sum += v;
+			dry += v == 0 ? 1 : 0;
+		}
+
+		Check(d.size() == 11 && d[0] == 1000000 && d[10] == 1 && dry == 0 && sum == 1000010, "the same rooms under the cap: 1,000,000 and ten 1s, their want, unchanged");
 
 		std::vector<AvPxRules::Surface> const pools = { { -1000, -1000, 1000, 1000, 500 }, { -1000, -1000, 1000, 1000, 900 } };
 

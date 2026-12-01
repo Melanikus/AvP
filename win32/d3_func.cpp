@@ -2868,6 +2868,14 @@ bool InitialiseDirect3D()
 	d3d.waterDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.waterDecl->Create();
 
+	// AvPx's rain in the world on the card (Frost, 2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
+	// phase, rank and corner, slant); rain.vsh does the rest
+	d3d.rainDecl = new VertexDeclaration;
+	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.rainDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);   // the shut door a drop passes (its stop on it, its slot), its drift in z
+	d3d.rainDecl->Create();
+
 	d3d.surfaceReliefDecl = 0;
 
 	if (textureRelief.IsOn())
@@ -3011,6 +3019,7 @@ bool InitialiseDirect3D()
 	d3d.surfaceSceneEffect = d3d.effectSystem->Add("surfaceScene", "surfaceScene.vsh", "surfaceScene.psh", d3d.surfaceSceneDecl);
 	d3d.surfaceSceneCompareEffect = d3d.effectSystem->Add("surfaceSceneCompare", "surfaceScene.vsh", "surfaceSceneCompare.psh", d3d.surfaceSceneDecl);
 	d3d.waterEffect = d3d.effectSystem->Add("water", "water.vsh", "pixel.psh", d3d.waterDecl);   // a folder without it: AvPx's water isn't drawn, and the log says so
+	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
 	d3d.surfaceSceneReplayEffect = d3d.effectSystem->Add("surfaceSceneReplay", "surfaceSceneReplay.vsh", "surfaceSceneCompare.psh", d3d.surfaceDecl);
 	d3d.surfaceStaticReliefEffect = kNullEffectID;
 
@@ -3115,6 +3124,7 @@ void ReleaseDirect3D()
 	delete d3d.surfaceStaticDecl;
 	delete d3d.surfaceSceneDecl;
 	delete d3d.waterDecl;
+	delete d3d.rainDecl;
 
 	delete d3d.volumeDecl;
 	delete d3d.volumeCutDecl;
