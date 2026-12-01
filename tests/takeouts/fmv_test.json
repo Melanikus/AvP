@@ -160,7 +160,7 @@
 			"changes": [
 				{
 					"file": "3dc/FmvCutscenes.cpp",
-					"from": "Con_PrintError(\"The video screen picture \" + fmvTextures[i] + \" is the wrong size, so it stays still\");",
+					"from": "Con_PrintError(\"The video screen picture \" + FilmLog_Name(name) + \" is the wrong size, so it stays still\");",
 					"to": ""
 				}
 			]
@@ -670,8 +670,8 @@
 			"changes": [
 				{
 					"file": "3dc/FmvCutscenes.cpp",
-					"from": "\"The video screen picture \" + FilmLog_Name(fmvTextures[i]) + \" is the wrong size",
-					"to": "\"The video screen picture \" + fmvTextures[i] + \" is the wrong size"
+					"from": "\"The video screen picture \" + FilmLog_Name(name) + \" is the wrong size",
+					"to": "\"The video screen picture \" + name + \" is the wrong size"
 				}
 			]
 		},
@@ -732,6 +732,66 @@
 					"file": "3dc/avp/win95/winmain.cpp",
 					"from": "LogString(\"film screens: not looked for in a Hudson run, so no level film plays in it\");",
 					"to": "(void)0;"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a video screen takes its picture's place among the valid textures as its number, as before (Bishop's FMV index card)",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "texID_t const textureID = fmvTextures[i].textureID;",
+					"to": "texID_t const textureID = i;"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame is copied into a texture of any bits a texel",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
+					"to": "if (surfaceWidth < width || surfaceHeight < height)"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame is copied into a texture the card made narrower than the frame",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
+					"to": "if (bitsPerPixel != 32 || surfaceHeight < height)"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame is copied into a texture the card made with fewer rows than the frame",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
+					"to": "if (bitsPerPixel != 32 || surfaceWidth < width)"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame is copied into a texture locked with rows narrower than the frame's",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if ((uint64_t)pitch < (uint64_t)width * sizeof(uint32_t))",
+					"to": "if (false)"
+				}
+			]
+		},
+		{
+			"name": "FMV INDEX: a frame of any size is copied, though the screen's buffer is only 128 square",
+			"changes": [
+				{
+					"file": "3dc/FmvCutscenes.cpp",
+					"from": "if (width != kFMVTextureSize || height != kFMVTextureSize)",
+					"to": "if (false)"
 				}
 			]
 		}

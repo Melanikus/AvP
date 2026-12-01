@@ -157,23 +157,36 @@ int NextFMVTextureFrame(FMVTEXTURE *ftPtr)
 	return 1;
 }
 
-// RED (Bishop's FMV index card): UpdateFMVTexture's copy as it is, nothing checked; the next commit checks that every row fits, and UpdateFMVTexture calls it
+// A VIDEO SCREEN'S FRAME COPIED INTO ITS TEXTURE, only when every row fits (FmvCutscenes.h says what each number is): the frame is the screen's buffer's own
+// size, kFMVTextureSize square (SetupFMVTexture); the texture takes 4 bytes a texel, as each row of the frame has; the card made it at least that many texels
+// wide and that many rows tall; and a locked row holds a frame's row of 4 x width bytes, compared in 64 bits. A row's place, y x pitch, is a size_t, 32 bits
+// in this Win32 game: the pitch is the driver's, from Direct3D's lock of the texture, never a number from a level. (Drake 2026-12-01, Bishop's FMV index card)
 bool FMVTexture_CopyFrame(uint8_t const *frame, uint32_t width, uint32_t height, uint8_t *surface, uint32_t pitch, uint32_t bitsPerPixel, uint32_t surfaceWidth,
 	uint32_t surfaceHeight)
 {
-	(void)bitsPerPixel;
-	(void)surfaceWidth;
-	(void)surfaceHeight;
-
-	// (its callers never gave it no buffer: NextFMVTextureFrame and Tex_Lock refuse first)
 	if (!frame || !surface)
+	{
+		return false;
+	}
+
+	if (width != kFMVTextureSize || height != kFMVTextureSize)
+	{
+		return false;
+	}
+
+	if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)
+	{
+		return false;
+	}
+
+	if ((uint64_t)pitch < (uint64_t)width * sizeof(uint32_t))
 	{
 		return false;
 	}
 
 	for (uint32_t y = 0; y < height; y++)
 	{
-		uint8_t *destPtr = surface + y * pitch;
+		uint8_t *destPtr = surface + (size_t)y * pitch;
 
 		for (uint32_t x = 0; x < width; x++)
 		{
@@ -458,15 +471,19 @@ void ScanImagesForFMVs()
 
 	// what the log says at the end: each film screen's picture and size (the owner, 2026-11-30: his log said nothing about his film)
 	std::vector<std::string> screensSaid;
-	std::vector<std::string> fmvTextures;
 
-	// fill fmvTextures with all texture names
-	Tex_GetNamesVector(fmvTextures);
+	// EVERY TEXTURE THERE IS, EACH WITH ITS OWN NUMBER (Tex_GetNamesAndIDs): a screen's texture is its picture's own slot, which every other Tex_ call takes,
+	// also when a picture let go of has left an empty slot before it (Bishop's FMV index card, 2026-12-01)
+	std::vector<Tex_NamedTexture> fmvTextures;
+	Tex_GetNamesAndIDs(fmvTextures);
 
 	for (size_t i = 0; i < fmvTextures.size(); i++)
 	{
+		std::string const &name = fmvTextures[i].name;
+		texID_t const textureID = fmvTextures[i].textureID;
+
 		// find occurrence of "FMVs" in string and store position of occurrence
-		std::string::size_type offset1 = fmvTextures[i].find("FMVs");
+		std::string::size_type offset1 = name.find("FMVs");
 		if (offset1 == std::string::npos)
 		{
 			// "FMVs" not found in string, continue
@@ -483,10 +500,10 @@ void ScanImagesForFMVs()
 			}
 
 			// we found an occurrence. Now find offset of fullstop to allow us to remove the .RIM extension
-			std::string::size_type offset2 = fmvTextures[i].find(".");
+			std::string::size_type offset2 = name.find(".");
 
 			// generate a new string, from occurrence of "FMVs" in string to before the fullstop, then append ".smk" extension
-			std::string fileName = fmvTextures[i].substr(offset1, offset2-offset1) + ".smk";
+			std::string fileName = name.substr(offset1, offset2-offset1) + ".smk";
 
 			FMVTexture[NumberOfFMVTextures].IsTriggeredPlotFMV = 0;
 			
@@ -504,23 +521,23 @@ void ScanImagesForFMVs()
 			uint32_t width  = 0;
 			uint32_t height = 0;
 
-			Tex_GetDimensions(i, width, height); // TODO: check that i is always going to be correct as texture id
+			Tex_GetDimensions(textureID, width, height);
 
 			// A picture from a level file can be any size, and only this size fits the video screen's buffer. It stays a still picture.
 			if ((width != kFMVTextureSize) || (height != kFMVTextureSize))
 			{
-				Con_PrintError("The video screen picture " + FilmLog_Name(fmvTextures[i]) + " is the wrong size, so it stays still");
+				Con_PrintError("The video screen picture " + FilmLog_Name(name) + " is the wrong size, so it stays still");
 				continue;
 			}
 
-			FMVTexture[NumberOfFMVTextures].textureID = i;
+			FMVTexture[NumberOfFMVTextures].textureID = textureID;
 			FMVTexture[NumberOfFMVTextures].width     = width;
 			FMVTexture[NumberOfFMVTextures].height    = height;
 			FMVTexture[NumberOfFMVTextures].fmvHandle = -1; // just to be sure
 			FMVTexture[NumberOfFMVTextures].StaticImageDrawn = false;
 			SetupFMVTexture(&FMVTexture[NumberOfFMVTextures]);
 			NumberOfFMVTextures++;
-			screensSaid.push_back(FilmLog_Name(fmvTextures[i]) + ", " + std::to_string(width) + " x " + std::to_string(height));
+			screensSaid.push_back(FilmLog_Name(name) + ", " + std::to_string(width) + " x " + std::to_string(height));
 		}
 	}
 
