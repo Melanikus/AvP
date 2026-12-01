@@ -25,6 +25,9 @@
 // run them. The stand-in decoder below reports what the real one does: one sound track, or none for a film without sound.
 // (Modified 2026-11-08 by Melanikus for the AvP port: the sound stream's code moved to openal_stream.cpp, so it's read from there.
 // tests/audio_stream_test.cpp runs it.)
+// (Modified 2026-12-01 by Melanikus (Drake), Bishop's FMV index card: the stand-in texture manager has empty slots, as the real one has once a picture
+// is let go of, and gives each picture its own number; a screen's frame is copied into stand-in textures locked as the card would lock them, with a
+// guard after each.)
 
 #pragma comment(lib, "winmm.lib")
 
@@ -76,6 +79,7 @@ struct TestTexture
 	std::string name;
 	uint32_t width;
 	uint32_t height;
+	bool valid = true;   // false: an empty slot, a picture let go of (the real manager gives its slot again later)
 };
 
 static std::vector<TestTexture> levelTextures;
@@ -104,19 +108,39 @@ void Con_PrintError(const std::string &errorString)
 	printedErrors.push_back(errorString);
 }
 
+// As the real ones (TextureManager.cpp): the names of the valid textures only, and each valid texture with its own slot
 void Tex_GetNamesVector(std::vector<std::string> &namesArray)
 {
 	namesArray.clear();
 
 	for (size_t i = 0; i < levelTextures.size(); i++)
 	{
-		namesArray.push_back(levelTextures[i].name);
+		if (levelTextures[i].valid)
+		{
+			namesArray.push_back(levelTextures[i].name);
+		}
+	}
+}
+
+void Tex_GetNamesAndIDs(std::vector<Tex_NamedTexture> &named)
+{
+	named.clear();
+
+	for (size_t i = 0; i < levelTextures.size(); i++)
+	{
+		if (levelTextures[i].valid)
+		{
+			Tex_NamedTexture one;
+			one.textureID = i;
+			one.name = levelTextures[i].name;
+			named.push_back(one);
+		}
 	}
 }
 
 void Tex_GetDimensions(texID_t textureID, uint32_t &width, uint32_t &height)
 {
-	if (textureID < levelTextures.size())
+	if (textureID < levelTextures.size())   // as the real one: an empty slot keeps the size of the picture let go of (Tex_Release clears only its name)
 	{
 		width = levelTextures[textureID].width;
 		height = levelTextures[textureID].height;
@@ -490,6 +514,14 @@ static void AddPicture(char const *name, uint32_t width, uint32_t height)
 	levelTextures.push_back(texture);
 }
 
+// An empty slot: a picture of this size let go of (a film's, or the level before's). The real manager clears its name and keeps its size (Tex_Release)
+static void AddEmptySlot(uint32_t width, uint32_t height)
+{
+	TestTexture texture = { "", width, height };
+	texture.valid = false;
+	levelTextures.push_back(texture);
+}
+
 static void StartLevel()
 {
 	levelTextures.clear();
@@ -535,6 +567,33 @@ static void CheckTheLevelsList()
 		Check(FMVTexture[0].IsTriggeredPlotFMV == 1, "and it plays what the level triggers");
 		Check(FMVTexture[0].fmvHandle == -1 && FMVTexture[0].RGBBuffer != 0, "and it's ready, with no film yet");
 		Check(printedErrors.empty(), "and nothing complains");
+		EndLevel();
+	}
+
+	// AN EMPTY SLOT BEFORE THE SCREEN'S PICTURE (Bishop's FMV index card): a picture let go of leaves its slot empty, so the screen's picture is no longer
+	// at its place in the list of the valid ones, and the screen takes its picture's own slot (here the empty slot had held a 64 x 64 picture)
+	{
+		StartLevel();
+		AddPicture("graphics\\walls\\brick.RIM", 256, 256);
+		AddEmptySlot(64, 64);
+		AddPicture("graphics\\FMVs\\triggered_plot.RIM", 128, 128);
+		ScanImagesForFMVs();
+		Check(NumberOfFMVTextures == 1 && FMVTexture[0].textureID == 2, "with an empty slot before it, the video picture still makes one screen, on its own texture, "
+			"slot 2 (" + std::to_string((unsigned long long)NumberOfFMVTextures) + " screens, the first on slot " + std::to_string((unsigned long long)FMVTexture[0].textureID) + ")");
+		Check(printedErrors.empty(), "and nothing complains (" + std::to_string((unsigned long long)printedErrors.size()) + " complaints)");
+		EndLevel();
+	}
+
+	// ... and where that place holds another picture of the screen's size, the screen still takes its own picture's slot
+	{
+		StartLevel();
+		AddPicture("graphics\\walls\\sign.RIM", 128, 128);
+		AddEmptySlot(256, 256);
+		AddPicture("graphics\\walls\\poster.RIM", 128, 128);
+		AddPicture("graphics\\FMVs\\triggered_plot.RIM", 128, 128);
+		ScanImagesForFMVs();
+		Check(NumberOfFMVTextures == 1 && FMVTexture[0].textureID == 3, "with an empty slot before it and a picture of its size at its place among the valid ones, "
+			"the screen draws into its own picture, slot 3, not the poster in slot 2 (it took slot " + std::to_string((unsigned long long)FMVTexture[0].textureID) + ")");
 		EndLevel();
 	}
 
@@ -1180,9 +1239,173 @@ static void CheckWhatTheLogSays()
 	}
 }
 
+// ---- A video screen's frame copied into its texture (FMVTexture_CopyFrame; Bishop's FMV index card) ----------------------------------------
+
+// A texture locked as the card would give it: `rows` rows `pitch` bytes apart, then a guard as long as the most any check here could write past it
+// (128 rows of the widest pitch), all of it 0xEE. A copy that writes past the texture's end changes the guard, and stays inside this buffer even on the
+// old code, so the test says so instead of crashing.
+struct LockedSurface
+{
+	std::vector<uint8_t> bytes;
+	uint32_t pitch;
+	uint32_t rows;
+};
+
+static const uint8_t kSurfaceUnwritten = 0xEE;
+
+static LockedSurface Surface(uint32_t pitch, uint32_t rows)
+{
+	LockedSurface surface;
+	surface.pitch = pitch;
+	surface.rows = rows;
+	surface.bytes.assign((size_t)pitch * rows + (size_t)kFMVTextureSize * 1024u, kSurfaceUnwritten);
+	return surface;
+}
+
+static bool GuardUntouched(LockedSurface const &surface)
+{
+	for (size_t i = (size_t)surface.pitch * surface.rows; i < surface.bytes.size(); i++)
+	{
+		if (surface.bytes[i] != kSurfaceUnwritten)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+static bool NothingWritten(LockedSurface const &surface)
+{
+	for (uint8_t const byte : surface.bytes)
+	{
+		if (byte != kSurfaceUnwritten)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+// Each of the frame's rows at its place in the texture, and the rest of each row, past the frame's width, as it was
+static bool FrameIn(LockedSurface const &surface, std::vector<uint8_t> const &frame, uint32_t width, uint32_t height)
+{
+	size_t const rowBytes = (size_t)width * 4u;
+
+	for (uint32_t y = 0; y < height; y++)
+	{
+		uint8_t const *const row = surface.bytes.data() + (size_t)y * surface.pitch;
+
+		if (memcmp(row, frame.data() + y * rowBytes, rowBytes) != 0)
+		{
+			return false;
+		}
+
+		for (size_t x = rowBytes; x < surface.pitch; x++)
+		{
+			if (row[x] != kSurfaceUnwritten)
+			{
+				return false;
+			}
+		}
+	}
+
+	return true;
+}
+
+static void CheckCopyingAFrame()
+{
+	printf("A video screen's frame copied into its texture:\n");
+
+	std::vector<uint8_t> frame((size_t)kFMVTextureSize * kFMVTextureSize * 4u);
+
+	for (size_t i = 0; i < frame.size(); i++)
+	{
+		frame[i] = (uint8_t)(i * 7 + 3);
+	}
+
+	{
+		LockedSurface surface = Surface(512, 128);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 512, 32, 128, 128);
+		Check(copied && FrameIn(surface, frame, 128, 128) && GuardUntouched(surface), "a texture of 32 bits a texel, 128 x 128, rows of 512 bytes: the frame copied whole, nothing past it");
+	}
+
+	{
+		LockedSurface surface = Surface(1024, 256);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 1024, 32, 256, 256);
+		Check(copied && FrameIn(surface, frame, 128, 128) && GuardUntouched(surface), "one the card made bigger (256 x 256, rows of 1,024 bytes): each row at its place, "
+			"the rest of the texture as it was");
+	}
+
+	// a texture of another size of texel: refused, its rows and its guard as they were
+	{
+		LockedSurface surface = Surface(128, 128);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 128, 8, 128, 128);
+		Check(!copied && NothingWritten(surface), "a texture of 8 bits a texel, rows of 128 bytes: refused, nothing written" +
+			std::string(GuardUntouched(surface) ? "" : " (its guard was written)"));
+	}
+
+	{
+		LockedSurface surface = Surface(256, 128);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 256, 16, 128, 128);
+		Check(!copied && NothingWritten(surface), "a texture of 16 bits a texel, rows of 256 bytes: refused, nothing written");
+	}
+
+	// ... and one whose rows the card padded to 512 bytes, so every row would fit: only its bits a texel say a 4-byte texel isn't its texel
+	// (take-out row "FMV INDEX: a frame is copied into a texture of any bits a texel" went unnoticed without this)
+	{
+		LockedSurface surface = Surface(512, 128);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 512, 8, 512, 128);
+		Check(!copied && NothingWritten(surface), "a texture of 8 bits a texel the card made 512 wide (rows of 512 bytes, so the rows would fit): refused, nothing written");
+	}
+
+	{
+		LockedSurface surface = Surface(256, 128);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 256, 32, 128, 128);
+		Check(!copied && NothingWritten(surface), "32 bits a texel, but locked with rows of 256 bytes, under the frame's 512: refused, nothing written");
+	}
+
+	{
+		LockedSurface surface = Surface(512, 64);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 512, 32, 128, 64);
+		Check(!copied && NothingWritten(surface), "a texture the card made only 64 rows tall: refused, nothing written");
+	}
+
+	{
+		LockedSurface surface = Surface(512, 128);
+		bool const copied = FMVTexture_CopyFrame(frame.data(), 128, 128, surface.bytes.data(), 512, 32, 64, 128);
+		Check(!copied && NothingWritten(surface), "a texture the card made only 64 texels wide (its rows padded to 512 bytes): refused, nothing written");
+	}
+
+	// the screen's RGBBuffer is kFMVTextureSize square (SetupFMVTexture), so only a frame of that size is copied
+	{
+		std::vector<uint8_t> big((size_t)256 * 256 * 4u, 0x11);
+		LockedSurface surface = Surface(1024, 256);
+		bool const copied = FMVTexture_CopyFrame(big.data(), 256, 256, surface.bytes.data(), 1024, 32, 256, 256);
+		Check(!copied && NothingWritten(surface), "a frame said to be 256 x 256, more than the screen's buffer holds: refused, nothing written");
+	}
+
+	{
+		LockedSurface surface = Surface(512, 128);
+		bool const noFrame = FMVTexture_CopyFrame(nullptr, 128, 128, surface.bytes.data(), 512, 32, 128, 128);
+		bool const noSurface = FMVTexture_CopyFrame(frame.data(), 128, 128, nullptr, 512, 32, 128, 128);
+		Check(!noFrame && !noSurface && NothingWritten(surface), "no frame, or no texture: refused, nothing written");
+	}
+}
+
 static void CheckTheRealCode()
 {
 	printf("Reading the code this test can't run:\n");
+
+	// UpdateFMVTexture (d3d_render.cpp, which needs the graphics card) copies a frame only through FMVTexture_CopyFrame, with what the card made, and has no
+	// copy of its own (Bishop's FMV index card)
+	{
+		std::string const update = FunctionStartingWith(ReadSourceFile("3dc/d3d_render.cpp"), "void UpdateFMVTexture(");
+		Check(update.find("FMVTexture_CopyFrame(") != std::string::npos && update.find("bitsPerPixel") != std::string::npos && update.find("realWidth") != std::string::npos &&
+			update.find("realHeight") != std::string::npos && update.find("memcpy") == std::string::npos, "UpdateFMVTexture copies a frame only through FMVTexture_CopyFrame, "
+			"with the bits a texel and the size the card made, and has no copy of its own");
+	}
 
 	// A Hudson run never looks for film screens (winmain.cpp), so a level's films can't play in one: its log says so (Dietrich's first measure
 	// run of the owner's Stranded, 2026-11-30, found no screen for that reason)
@@ -1253,6 +1476,7 @@ int main()
 	CheckLettingGo();
 	CheckBink();
 	CheckWhatTheLogSays();
+	CheckCopyingAFrame();
 	CheckTheRealCode();
 
 	if (checksFailed)

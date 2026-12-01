@@ -1,0 +1,19 @@
+{
+	"copy": [
+		"3dc",
+		"win32",
+		"tests"
+	],
+	"rows": [
+		{
+			"name": "FMV INDEX: every texture is numbered by its place among the valid ones, as the video screens numbered them (Bishop's FMV index card)",
+			"changes": [
+				{
+					"file": "3dc/TextureManager.cpp",
+					"from": "one.textureID = i;",
+					"to": "one.textureID = named.size();"
+				}
+			]
+		}
+	]
+}

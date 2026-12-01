@@ -26,6 +26,8 @@
 //   a square picture with all its smaller copies
 // Modified 2026-11-23 by Melanikus (Frost) for the AvP port:
 //   heldForReset: a texture released only so the device can be reset keeps its slot, apart from a free one (tests/texture_manager_test.cpp)
+// Modified 2026-12-01 by Melanikus (Drake) for the AvP port:
+//   Tex_GetNamesAndIDs: every texture there is with its own number, so the video screens draw into the texture they named (Bishop's FMV index card)
 
 #ifndef _TextureManager_h_
 #define _TextureManager_h_
@@ -112,6 +114,16 @@ texID_t Tex_CreateTallFontTexture (const std::string &textureName, AVPTEXTURE &A
 std::string& Tex_GetName	(texID_t textureID);
 const r_Texture& Tex_GetTexture	(texID_t textureID);
 void Tex_GetNamesVector		(std::vector<std::string> &namesArray);
+
+// EVERY TEXTURE THERE IS, WITH ITS OWN NUMBER: the name and the slot of each valid texture, in slot order. A released texture leaves its slot empty until
+// Tex_GetFreeID gives it again, so a texture's place in a list of the valid ones alone is not its number: this gives the number. The video screens take their
+// pictures' numbers from it (ScanImagesForFMVs). (Drake 2026-12-01, Bishop's FMV index card.)
+struct Tex_NamedTexture
+{
+	texID_t     textureID;
+	std::string name;
+};
+void Tex_GetNamesAndIDs		(std::vector<Tex_NamedTexture> &named);
 void Tex_GetDimensions		(texID_t textureID, uint32_t &width, uint32_t &height);
 bool Tex_GetRealSize		(texID_t textureID, uint32_t *width, uint32_t *height);
 
