@@ -15,9 +15,11 @@
 //   a particle generator has to be one of the four kinds there are
 //   a particle generator's turn has to fit, as CheckTurn in chunk.hpp says
 //   each of a generator's 15 weights has to be from 0 to 2^24
+//   a particle generator has to hold its data chunk, or the level is refused and the level's log says why (2026-12-01)
 #include <string>
 #include <limits.h>
 #include "avp_chunk.hpp"
+#include "logstring.h"
 #include "md5.h"
 
 //macro for helping to force inclusion of chunks when using libraries
@@ -796,6 +798,20 @@ Indexed_Sound_Chunk					"INDSOUND"
 AVP_Particle_Generator_Data_Chunk* AVP_Particle_Generator_Chunk::get_data_chunk()
 {
 	return (AVP_Particle_Generator_Data_Chunk*) lookup_single_child("PARGENDA");
+}
+
+// A particle generator's data chunk (PARGENDA) says what kind it is, where it stands and which way it points, and the game reads it as
+// soon as it sets the level up (setup_particle_generators in object_setup.cpp). So a particle generator without one refuses the level,
+// and the level's log says why. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+void AVP_Particle_Generator_Chunk::post_input_processing()
+{
+	if (!get_data_chunk())
+	{
+		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		LogErrorStringC("the level was refused: a particle generator (PARGENER) holds no data chunk (PARGENDA); every particle generator must hold one (avp_chunk.cpp)");
+	}
+
+	Chunk_With_Children::post_input_processing();
 }
 
 Object_Alternate_Locations_Chunk* AVP_Particle_Generator_Chunk::get_alternate_locations_chunk()
