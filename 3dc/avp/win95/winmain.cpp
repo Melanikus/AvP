@@ -1051,6 +1051,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		{
 			ScanImagesForFMVs();
 		}
+		else
+		{
+			// so a run's log says why its level's films never play (Dietrich's first measure run of the owner's Stranded, 2026-11-30)
+			LogString("film screens: not looked for in a Hudson run, so no level film plays in it");
+		}
 
 		ResetFrameCounter();
 		Game_Has_Loaded();

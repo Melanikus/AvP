@@ -15,6 +15,7 @@
 #include "FmvPlayback.h"
 #include "FmvCutscenes.h"
 #include "console.h"
+#include "logString.h"
 #include "TextureManager.h"
 #include "VorbisPlayer.h"
 #include "console.h"
@@ -315,20 +316,39 @@ extern void StartTriggerPlotFMV(int number)
 	// for the number, and the end marker, so the name is never cut short and can never run past the end
 	char buffer[32];
 
-	if (CheatMode_Active != CHEATMODE_NONACTIVE) {
-		return;
-	}
-
 	_snprintf(buffer, sizeof(buffer) - 1, "FMVs/message%d.smk", number);
 	buffer[sizeof(buffer) - 1] = '\0';
+
+	// WHAT THE LOG SAYS (the owner, 2026-11-30: "Why didn't my blind melon played?", and his log said nothing): every Message that asks for its
+	// film gets one line, "Message 277 asked for FMVs/message277.smk: " and whether it plays, on how many screens, or why not
+	std::string const asked = std::string("Message ") + std::to_string(number) + " asked for " + buffer + ": ";
+
+	if (CheatMode_Active != CHEATMODE_NONACTIVE) {
+		LogString(asked + "not played, as a cheat mode is on");
+		return;
+	}
 
 	FILE *file = avp_fopen(buffer, "rb");
 	if (!file)
 	{
-		Con_PrintError("Couldn't open triggered plot fmv file");
+		Con_PrintError(asked + "not played, as that file can't be opened");
 		return;
 	}
 	fclose(file);
+
+	// the screens it can play on: the level's pictures that play what it triggers (ScanImagesForFMVs, at most MAX_NO_FMVTEXTURES)
+	uint32_t screens = 0, playing = 0;
+
+	for (uint32_t s = 0; s < NumberOfFMVTextures && s < MAX_NO_FMVTEXTURES; s++)
+	{
+		screens += FMVTexture[s].IsTriggeredPlotFMV ? 1 : 0;
+	}
+
+	if (screens == 0)
+	{
+		LogString(asked + "not played, as this level has no film screen");
+		return;
+	}
 
 	while (i--)
 	{
@@ -345,12 +365,27 @@ extern void StartTriggerPlotFMV(int number)
 
 			FMVTexture[i].fmvHandle = OpenFMV(buffer);
 			if (FMVTexture[i].fmvHandle == -1) {
-				// couldn't open it
-				return;
+				// couldn't open it (no free place for a film: the game has room for kMaxFMVs at once; or the player refused the file, which it
+				// logs): the screens after it aren't tried, as before
+				break;
 			}
 
 			FMVTexture[i].MessageNumber = number;
+			playing++;
 		}
+	}
+
+	if (playing == screens)
+	{
+		LogString(asked + "playing on " + std::to_string(playing) + (playing == 1 ? " screen" : " screens"));
+	}
+	else if (playing == 0)
+	{
+		LogString(asked + "not played, as the film couldn't be started");
+	}
+	else
+	{
+		LogString(asked + "playing on " + std::to_string(playing) + " of " + std::to_string(screens) + " screens; it couldn't be started on the rest");
 	}
 }
 
@@ -359,11 +394,37 @@ extern void StartFMVAtFrame(int number, int frame)
 	// TODO..
 }
 
+// A picture's name from the level file, for a line of the log (Tao 3, hostile input): every letter that isn't printable ASCII (space to ~)
+// becomes ?, so no new line or control letter can start a line of its own, and past kFilmLogNameMost letters it is cut short, with "..." to say
+// so. Only ever written as words inside a line: never a format, a file's name or a path
+static size_t const kFilmLogNameMost = 200;
+
+static std::string FilmLog_Name(std::string const &name)
+{
+	std::string kept;
+
+	for (size_t i = 0; i < name.size() && i < kFilmLogNameMost; i++)
+	{
+		unsigned char const c = (unsigned char)name[i];
+
+		kept += (c >= 32 && c <= 126) ? (char)c : '?';
+	}
+
+	if (name.size() > kFilmLogNameMost)
+	{
+		kept += "...";
+	}
+
+	return kept;
+}
+
 // called during each level load
 void ScanImagesForFMVs()
 {
 	NumberOfFMVTextures = 0;
 
+	// what the log says at the end: each film screen's picture and size (the owner, 2026-11-30: his log said nothing about his film)
+	std::vector<std::string> screensSaid;
 	std::vector<std::string> fmvTextures;
 
 	// fill fmvTextures with all texture names
@@ -415,7 +476,7 @@ void ScanImagesForFMVs()
 			// A picture from a level file can be any size, and only this size fits the video screen's buffer. It stays a still picture.
 			if ((width != kFMVTextureSize) || (height != kFMVTextureSize))
 			{
-				Con_PrintError("The video screen picture " + fmvTextures[i] + " is the wrong size, so it stays still");
+				Con_PrintError("The video screen picture " + FilmLog_Name(fmvTextures[i]) + " is the wrong size, so it stays still");
 				continue;
 			}
 
@@ -426,8 +487,30 @@ void ScanImagesForFMVs()
 			FMVTexture[NumberOfFMVTextures].StaticImageDrawn = false;
 			SetupFMVTexture(&FMVTexture[NumberOfFMVTextures]);
 			NumberOfFMVTextures++;
+			screensSaid.push_back(FilmLog_Name(fmvTextures[i]) + ", " + std::to_string(width) + " x " + std::to_string(height));
 		}
 	}
+
+	// "film screens: 1 (graphics\FMVs\triggered_plot.RIM, 128 x 128)", or none: at most MAX_NO_FMVTEXTURES of them, each name cut short
+	std::string said = "film screens: " + std::to_string(NumberOfFMVTextures);
+
+	if (screensSaid.empty())
+	{
+		said += " in this level";
+	}
+	else
+	{
+		said += " (";
+
+		for (size_t s = 0; s < screensSaid.size(); s++)
+		{
+			said += (s ? "; " : "") + screensSaid[s];
+		}
+
+		said += ")";
+	}
+
+	LogString(said);
 }
 
 // called when player quits level and returns to main menu

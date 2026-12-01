@@ -16,7 +16,14 @@ typedef void ALvoid;
 #define AL_INVALID_VALUE     0xA003
 #define AL_BUFFER            0x1009
 #define AL_GAIN              0x100A
+#define AL_SOURCE_STATE      0x1010
+#define AL_INITIAL           0x1011
+#define AL_PLAYING           0x1012
+#define AL_PAUSED            0x1013
+#define AL_STOPPED           0x1014
+#define AL_BUFFERS_QUEUED    0x1015
 #define AL_BUFFERS_PROCESSED 0x1016
+#define AL_BYTE_OFFSET       0x1026
 #define AL_FORMAT_MONO8      0x1100
 #define AL_FORMAT_MONO16     0x1101
 #define AL_FORMAT_STEREO8    0x1102
