@@ -515,7 +515,8 @@ bool HudsonPlan_NameMatches(const char *levelName, const char *word)
 }
 
 // The lane probe's later words (supplygate=, dieroll=, watchmost=, crouchanywhere=), read here and not in HudsonPlan_Read's chain of words, which is as deep
-// as the compiler takes (C1061, blocks nested too deeply). Moved 2026-11-20 by Melanikus (Frost). 0, or why it was refused
+// as the compiler takes (C1061, blocks nested too deeply). Moved 2026-11-20 by Melanikus (Frost). save= is read here too, for the same reason (2026-12-01,
+// Frost: in the chain it was one block too deep once #296 met avpx_main). 0, or why it was refused
 static const char *ReadALaneProbeWord(const char *place, size_t nameLength, const char *value, size_t valueLength, HudsonPlan *plan, bool *seenWatchMost)
 {
 	if (WordIs(place, nameLength, "supplyopensky"))
@@ -684,6 +685,20 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		}
 
 		plan->playCrouchAnywhere = true;
+	}
+	else if (WordIs(place, nameLength, "save"))
+	{
+		// save=: this many seconds in, the game saved as the console's QUICKSAVE saves it (hudson.cpp, SaveIfItIsTime). Added 2026-11-23 by
+		// Melanikus (Frost) for the AvP port, Bishop 2's card for #294's Hudson round
+		if (plan->saveAtSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->saveAtSeconds) || plan->saveAtSeconds < 1 || plan->saveAtSeconds > 3600)
+		{
+			return kHudsonRefusedSaveNotANumber;
+		}
 	}
 
 	return 0;
@@ -2689,20 +2704,6 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 				return kHudsonRefusedDieAtNotANumber;
 			}
 		}
-		else if (WordIs(place, nameLength, "save"))
-		{
-			// save=: this many seconds in, the game saved as the console's QUICKSAVE saves it (hudson.cpp, SaveIfItIsTime). Added 2026-11-23 by
-			// Melanikus (Frost) for the AvP port, Bishop 2's card for #294's Hudson round
-			if (plan->saveAtSeconds != 0)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!ReadNumber(value, valueLength, &plan->saveAtSeconds) || plan->saveAtSeconds < 1 || plan->saveAtSeconds > 3600)
-			{
-				return kHudsonRefusedSaveNotANumber;
-			}
-		}
 		else if (WordIs(place, nameLength, "difficulty"))
 		{
 			if (seenDifficulty)
@@ -2852,9 +2853,10 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		}
 		else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 			WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
-			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky"))
+			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
+			WordIs(place, nameLength, "save"))
 		{
-			// the lane probe's later words, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
+			// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
 			const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
 
 			if (refused)
