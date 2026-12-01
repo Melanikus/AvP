@@ -89,6 +89,11 @@ int main()
 	Check(!MakesADisplayBlock(0x7fffffff), "and one far past it");
 	Check(MakesADisplayBlock(0), "and a real shape still gets one afterwards");
 
+	// No module at all is left alone: AllocateModuleObject looks before it writes to it. A write would stop the test here.
+	puts("2. no module at all");
+	AllocateModuleObject(0);
+	Check(true, "no module at all is left alone");
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 
 	if (checksFailed)
