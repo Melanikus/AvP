@@ -93,7 +93,7 @@ Your **game folder** is `steamapps\common\Aliens versus Predator Classic`, insid
    - **If an earlier test build of ours was put over `bin\AvP_Classic.exe`,** verifying brings Rebellion's exe back.
 
 ## 3. Online play comes in a later release
-This release plays no online games. It ships no `servers.cfg`, the file that names the servers a game plays online through, so the
+This alpha plays no online games. It ships no `servers.cfg`, the file that names the servers a game plays online through, so the
 game has no server to reach, and it reaches none. The **Online** row on the Multiplayer page says so. Co-op campaigns and the other
 multiplayer games come back with online play, in a later release.
 
@@ -157,8 +157,9 @@ or port: those are written as `<user>`, `<computer>`, `<address>` and so on. It 
 - at the top, the game's version, the build it came from and your Windows version;
 - after a crash, what kind of crash it was and where in the program, as numbers. Nothing from memory, and nothing about your machine;
 - times: how long a load or a join took, round trips, the time of day;
-- **your game profile's name,** in the line that says when the game can't make that profile's save file path. If you don't
-  want yours in a posted log, play under a name you're happy to show.
+- **names you type:** your game profile's name, in the line that says when the game can't make that profile's save file path,
+  and the name you give a set of Skirmish settings, in a line that says the name wasn't used or the settings couldn't be saved.
+  If you don't want a name of yours in a posted log, use one you're happy to show.
 
 If your Windows user name is also an ordinary word, such as "admin", that word is left out everywhere in the log, so a line may read
 oddly. That's on purpose: it leaves out too much rather than too little.
