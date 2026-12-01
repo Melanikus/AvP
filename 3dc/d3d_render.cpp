@@ -3753,6 +3753,11 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	others.maps = &roofMaps;
 	others.grid = &roomGrid;
 
+	long long roomReadsLeft = AvPxRainWorld::kMostRoomReads, pointsPastBound = 0;   // THE COST'S BOUND (Tao 3): the room reads the walks may take
+
+	others.readsLeft = &roomReadsLeft;
+	others.pastBudget = &pointsPastBound;
+
 	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
 	int pool = 0;
 
@@ -4021,6 +4026,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	LogString("AvPx rain: the doors: " + std::string(anyDoor ? "the highest shut door face at y " + std::to_string(highestDoor) : "no door over any raining cell")
 	          + ";" + doorSays + " " + std::to_string(doorDrops[0]) + " drops under no door; " + std::to_string(pathsUnread)
 	          + " drops whose path, below the highest door, is where no raining room's map holds it (a door there isn't read)");
+	LogString("AvPx rain: off their own maps, the drops' walks looked at " + std::to_string(AvPxRainWorld::kMostRoomReads - roomReadsLeft) + " rooms (the bound: "
+	          + std::to_string(AvPxRainWorld::kMostRoomReads) + ", Tao 3); " + std::to_string(pointsPastBound) + " off-map points past it were read as no room's");
 
 	double const eyeVolume = (double)eyeOpen / 1e6 * 3.0;   // m3: the open sky in m2, 3 m deep
 
