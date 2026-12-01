@@ -25,6 +25,8 @@
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   three asserts on a level message's number are gone: they said under 450, but 450 is the last real message, so a Debug build
 //   stopped on a good level. The number is checked when the level is read (CheckMessageNumber, strategy_chunk.cpp)
+// Modified 2026-12-01 by Melanikus for the AvP port:
+//   a particle generator's data chunk is checked before it's used, where only an assert stood (one that does nothing in a release build)
 #ifdef DAVEW
 	#define DB_LEVEL 1
 #else
@@ -3964,7 +3966,14 @@ void setup_particle_generators(Environment_Data_Chunk * envd)
 		
 		AVP_Particle_Generator_Chunk* part_chunk=(AVP_Particle_Generator_Chunk*)chlif();
 		AVP_Particle_Generator_Data_Chunk* data_chunk=(AVP_Particle_Generator_Data_Chunk*)part_chunk->get_data_chunk();
-		GLOBALASSERT(data_chunk);
+
+		// Every particle generator holds its data chunk by now: the level is refused when one doesn't (AVP_Particle_Generator_Chunk::
+		// post_input_processing, avp_chunk.cpp). It's checked here too, because an assert does nothing in a release build: one without
+		// it is left out, never read. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+		if (!data_chunk)
+		{
+			continue;
+		}
 
 		PARTICLE_GENERATOR_TOOLS_TEMPLATE* part_temp=(PARTICLE_GENERATOR_TOOLS_TEMPLATE*) PoolAllocateMem(sizeof(PARTICLE_GENERATOR_TOOLS_TEMPLATE));
 
