@@ -1696,7 +1696,7 @@ void LoadStrategy_Autogun(SAVE_BLOCK_STRATEGY_HEADER* header)
 	//start copying stuff
 	COPYELEMENT_LOAD(behaviourState)
 	COPYELEMENT_LOAD(stateTimer)
-	COPYELEMENT_LOAD(targetTrackPos)
+	HOLDPLACE_LOAD(targetTrackPos)
 	COPYELEMENT_LOAD(Gun_Pan)
 	COPYELEMENT_LOAD(Gun_Tilt)
 	COPYELEMENT_LOAD(incidentFlag)

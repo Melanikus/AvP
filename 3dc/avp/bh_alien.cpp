@@ -2347,6 +2347,7 @@ void LoadStrategy_Alien(SAVE_BLOCK_STRATEGY_HEADER* header)
 		//we will have to generate an alien then
 		TOOLS_DATA_ALIEN tda;
 
+		if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 		//make sure the alien is in a module
 		if(!ModuleFromPosition(&block->dynamics.Position,NULL)) return;
 
@@ -2403,7 +2404,8 @@ void LoadStrategy_Alien(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(FarStateTimer)
 	COPYELEMENT_LOAD(NearStateTimer)
 	COPYELEMENT_LOAD(IAmCrouched)
-	COPYELEMENT_LOAD(wanderData)
+	COPYELEMENT_LOAD(wanderData.currentModule)
+	HOLDPLACE_LOAD(wanderData.worldPosition)   // THE LEVEL'S REACH (save_checks.h)
 
 	//load target
 	COPY_NAME(alienStatusPointer->Target_SBname,block->Target_SBname);

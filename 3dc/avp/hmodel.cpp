@@ -4836,6 +4836,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	** Loading and Saving **
 	**--------------------*/
 #include "savegame.h"
+#include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 by Melanikus (Drake))
 
 	static void LoadHierarchySection(SECTION_DATA *section);
 	static void SaveHierarchySectionRecursion(SECTION_DATA *section);
@@ -4998,7 +4999,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		COPYELEMENT_LOAD(Sub_Sequence)
 		COPYELEMENT_LOAD(sequence_timer)
 		COPYELEMENT_LOAD(FrameStamp)
-		COPYELEMENT_LOAD(Computed_Position)
+		HOLDPLACE_LOAD(Computed_Position)
 		COPYELEMENT_LOAD(keyframe_flags)
 		COPYELEMENT_LOAD(After_Tweening_Sequence_Type)
 		COPYELEMENT_LOAD(After_Tweening_Sub_Sequence)
@@ -5266,11 +5267,11 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			if (block->IDnumber == section->sempai->IDnumber)
 			{
 				//copy stuff for this section then
-				COPYELEMENT_LOAD(Offset);
-				COPYELEMENT_LOAD(World_Offset);
-				COPYELEMENT_LOAD(Last_World_Offset);
-				COPYELEMENT_LOAD(RelSecMat);
-				COPYELEMENT_LOAD(SecMat);
+				HOLDDISTANCE_LOAD(Offset);
+				HOLDPLACE_LOAD(World_Offset);
+				HOLDPLACE_LOAD(Last_World_Offset);
+				HOLDTURN_LOAD(RelSecMat);
+				HOLDTURN_LOAD(SecMat);
 				COPYELEMENT_LOAD(current_damage);
 				COPYELEMENT_LOAD(accumulated_timer);
 				COPYELEMENT_LOAD(freezeframe_timer);
@@ -5581,6 +5582,26 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			}
 		}
 
+		//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a decal's corners and middle, kept from
+		//its section, are distances held to the level; with one past it the section loads without decals, counted
+		for (i = 0; i < block->NumberOfDecals; i++)
+		{
+			bool inTheLevel = Save_DistanceIsInTheLevel(&block->Decals[i].Centre);
+
+			for (int v = 0; v < 4; v++)
+			{
+				inTheLevel = inTheLevel && Save_DistanceIsInTheLevel(&block->Decals[i].Vertices[v]);
+			}
+
+			if (!inTheLevel)
+			{
+				Save_NoteRefused("a distance");
+				section->NumberOfDecals = 0;
+				section->NextDecalToUse = 0;
+				return;
+			}
+		}
+
 		COPYELEMENT_LOAD(NumberOfDecals);
 		COPYELEMENT_LOAD(NextDecalToUse);
 
@@ -5649,11 +5670,11 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			return;
 		}
 
-		COPYELEMENT_LOAD(stored_offset);
-		COPYELEMENT_LOAD(target_offset);
-		COPYELEMENT_LOAD(delta_offset);
-		COPYELEMENT_LOAD(stored_quat);
-		COPYELEMENT_LOAD(target_quat);
+		HOLDDISTANCE_LOAD(stored_offset);
+		HOLDDISTANCE_LOAD(target_offset);
+		HOLDDISTANCE_LOAD(delta_offset);
+		HOLDQUAT_LOAD(stored_quat);
+		HOLDQUAT_LOAD(target_quat);
 		COPYELEMENT_LOAD(omega);
 		COPYELEMENT_LOAD(oneoversinomega);
 		COPYELEMENT_LOAD(oneovertweeninglength);

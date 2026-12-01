@@ -21,6 +21,7 @@
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "savegame.h"
+#include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 by Melanikus (Drake))
 
 typedef struct light_element_save_block_header
 {
@@ -645,6 +646,15 @@ void Load_LightElements(SAVE_BLOCK_HEADER* header)
 
 	for(i=0;i<block->NumActiveLightElements;i++)
 	{
+		//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a light's place in the world is a place,
+		//and its place in its object a distance, held to the level; one past it is left out, and counted
+		if(!Save_PlaceIsInTheLevel(&saved_light_element->LightBlock.LightWorld) || !Save_DistanceIsInTheLevel(&saved_light_element->LightBlock.LocalLP))
+		{
+			Save_NoteRefused("a place");
+			saved_light_element++;
+			continue;
+		}
+
 		LIGHTELEMENT* light_element = AllocateLightElement();
 		if(light_element) 
 		{

@@ -292,6 +292,7 @@ void SendRequestToParticleGenerator(STRATEGYBLOCK* sbptr,BOOL state,int extended
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 by Melanikus (Drake))
 
 typedef struct particle_generator_save_block
 {
@@ -334,10 +335,10 @@ void LoadStrategy_ParticleGenerator(SAVE_BLOCK_STRATEGY_HEADER* header)
 	pargen = (PARTICLE_GENERATOR_BEHAV_BLOCK*)sbPtr->SBdataptr;
 
 	//start copying stuff
-	COPYELEMENT_LOAD(position)
-	COPYELEMENT_LOAD(orientation)
-	COPYELEMENT_LOAD(relative_position)
-	COPYELEMENT_LOAD(relative_orientation)
+	HOLDPLACE_LOAD(position)
+	HOLDTURN_LOAD(orientation)
+	HOLDDISTANCE_LOAD(relative_position)
+	HOLDTURN_LOAD(relative_orientation)
 	COPYELEMENT_LOAD(timer)
 	COPYELEMENT_LOAD(active)
 

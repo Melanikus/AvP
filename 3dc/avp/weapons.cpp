@@ -10913,6 +10913,7 @@ int FriendlyFireDamageFilter(DAMAGE_PROFILE *damage) {
 ** Load/Save Globals **
 **-------------------*/
 #include "savegame.h"
+#include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 by Melanikus (Drake))
 
 typedef struct weapons_c_save_block
 {
@@ -10957,15 +10958,15 @@ void Load_WeaponsCGlobals(SAVE_BLOCK_HEADER* header)
 	Old_Minigun_SpinSpeed = block->Old_Minigun_SpinSpeed;
 	Minigun_SpinSpeed = block->Minigun_SpinSpeed;
 	Weapon_ThisBurst = block->Weapon_ThisBurst;
-	Minigun_MaxHeadJolt = block->Minigun_MaxHeadJolt;
-	Minigun_HeadJolt = block->Minigun_HeadJolt;
+	Save_HoldAngles(&Minigun_MaxHeadJolt, &block->Minigun_MaxHeadJolt);
+	Save_HoldAngles(&Minigun_HeadJolt, &block->Minigun_HeadJolt);
 	Flamethrower_Timer = block->Flamethrower_Timer;
 	StaffAttack = block->StaffAttack;
 	GrenadeLauncherSelectedAmmo = block->GrenadeLauncherSelectedAmmo;
 	LastHand = block->LastHand;  // For alien claws
 	
-	PlayersWeaponCameraOffset = block->PlayersWeaponCameraOffset;
-	PlayerGunBarrelOffset = block->PlayerGunBarrelOffset;
+	Save_HoldDistance(&PlayersWeaponCameraOffset, &block->PlayersWeaponCameraOffset);
+	Save_HoldDistance(&PlayerGunBarrelOffset, &block->PlayerGunBarrelOffset);
 	
 	Load_SoundState(&weaponHandle);
 }
