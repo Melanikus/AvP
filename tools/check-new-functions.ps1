@@ -38,8 +38,9 @@ if (-not $Repository)
 # The game's own code. dependencies isn't here: those are other people's libraries, and they keep functions we don't happen to call.
 $gameFolders = '3dc', 'win32'
 
-# The editor's own code: only src. Its tests don't count, and its avpx folder is this game again.
-$editorFolders = 'src'
+# The editor's own code: only src. Its tests don't count, and its avpx folder is this game again. Written as a list even with one name in
+# it: @ on a single word would hand git its letters, s, r and c, each as a folder of its own, and the search would find nothing.
+$editorFolders = @('src')
 
 function Stop-Check([string]$why)
 {
