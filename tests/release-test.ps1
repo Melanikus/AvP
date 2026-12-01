@@ -377,7 +377,7 @@ foreach ($fine in '1.0.0', '0.0.1', '0.0.0', '10.20.30', '123456.654321.100000')
 # rule it broke.
 foreach ($bad in '1.0.0-Beta.0', '1.0.0-BETA.0', '1.0.0-beta0', '1.0.0.beta.0', '1.0.0-beta.0x', '1.0.0-beta.0 ', "1.0.0-beta.0`n", '1.0.0-beta.0;x',
     '1.0.0-beta.1.2', '1.0.0-beta.-1', '1.0.0-beta.+1', '1.0.0-beta', '1.0.0-', '-beta.0', '1.0-beta.0', '1.0.0.0-beta.0', ' 1.0.0-beta.0',
-    '../1.0.0-beta.0', '1.0.0-alpha.0', ('1.0.0-beta.' + [char]0x0661))
+    '../1.0.0-beta.0', '1.0.0-rc.0', ('1.0.0-beta.' + [char]0x0661))
 {
     Expect-VersionRefused $bad 'the version has to be three plain numbers' 'for its shape'
 }
@@ -404,6 +404,33 @@ foreach ($oldName in 'betarelease20261107', 'BetaRelease20261107', 'betarelease2
 foreach ($fine in '1.0.0-beta.0', '1.0.0-beta.1', '1.0.0-beta.10', '1.0.0-beta.9999', '0.0.1-beta.0', '123456.654321.0-beta.7')
 {
     Check ((Check-Release $fine).Code -eq 0) "the beta $fine is taken"
+}
+
+# --- An alpha: the version it leads up to, then -alpha. and its number, written by the same rules as a beta (the owner, 2026-12-01:
+# releases start again from alpha.0). Each wrong way of writing one is refused, and each refusal says which rule it broke.
+foreach ($bad in '1.0.0-Alpha.0', '1.0.0-ALPHA.0', '1.0.0-alpha0', '1.0.0.alpha.0', '1.0.0-alpha.0x', '1.0.0-alpha.0 ', "1.0.0-alpha.0`n",
+    '1.0.0-alpha.0;x', '1.0.0-alpha.1.2', '1.0.0-alpha.-1', '1.0.0-alpha.+1', '1.0.0-alpha', '-alpha.0', '1.0-alpha.0', '1.0.0.0-alpha.0',
+    ' 1.0.0-alpha.0', '../1.0.0-alpha.0', '1.0.0-a.0', '1.0.0-alpha.0-beta.0', '1.0.0-beta.0-alpha.0', ('1.0.0-alpha.' + [char]0x0661))
+{
+    Expect-VersionRefused $bad 'the version has to be three plain numbers' 'for its shape'
+}
+
+Expect-VersionRefused 'v1.0.0-alpha.0' 'written without a v in front' 'because the tag adds the v'
+Expect-VersionRefused '1.0.0-alpha.' "the alpha's number is missing after -alpha." 'for the missing number'
+
+foreach ($zeroInFront in '1.0.0-alpha.01', '1.0.0-alpha.00', '01.0.0-alpha.0')
+{
+    Expect-VersionRefused $zeroInFront 'a number in the version starts with 0' 'because it would be a second way of writing the same alpha'
+}
+
+foreach ($tooLong in '1.0.0-alpha.10000', '1234567.0.0-alpha.0')
+{
+    Expect-VersionRefused $tooLong 'a number in the version is too long' 'for its length'
+}
+
+foreach ($fine in '1.0.0-alpha.0', '1.0.0-alpha.1', '1.0.0-alpha.10', '1.0.0-alpha.9999', '0.0.1-alpha.0', '123456.654321.0-alpha.7')
+{
+    Check ((Check-Release $fine).Code -eq 0) "the alpha $fine is taken"
 }
 
 # --- A beta's number is the next one. -ExistingTags stands in for the tags and releases GitHub would list: see check-release.ps1's top.
@@ -440,6 +467,41 @@ Check ($result.Code -eq 0) "and the next version's betas start again at 0. It sa
 foreach ($stray in 'v1.0.0-beta.01', 'v1.0.0-beta.x', 'v1.0.0-beta.1.1', 'v1.0.0-beta.', 'v1.0.0-beta.10000')
 {
     Expect-BetaRefused '1.0.0-beta.1' "v1.0.0-beta.0 $stray" "$stray is already there, and it isn't written the way a beta is" 'because a tag it cannot count is there'
+}
+
+# --- An alpha's number is the next one, counted the same way among that version's alphas, and a version's alphas come before its betas,
+# which come before the version (the owner, 2026-12-01). Check-Beta and Expect-BetaRefused, above, ask an alpha the same way.
+$result = Check-Beta '1.0.0-alpha.0' 'betarelease20261107 v0.9.0 v0.9.0-alpha.4 v1.0.1-alpha.2 v10.0.0-alpha.7 v0.9.0-beta.3 v1.0.1-beta.0'
+Check ($result.Code -eq 0) "a version's first alpha is 0: other versions' alphas and betas don't count. It said: $($result.Text)"
+$result = Check-Beta '1.0.0-alpha.1' 'refs/tags/v1.0.0-alpha.0'
+Check ($result.Code -eq 0) "the next alpha is one more, read from a tag as GitHub writes one. It said: $($result.Text)"
+$result = Check-Beta '1.0.0-alpha.11' 'v1.0.0-alpha.9 v1.0.0-alpha.10'
+Check ($result.Code -eq 0) "alphas are counted as numbers, so alpha.10 comes after alpha.9. It said: $($result.Text)"
+$result = Check-Beta '1.0.0-beta.0' 'v1.0.0-alpha.0 v1.0.0-alpha.1'
+Check ($result.Code -eq 0) "a version's betas come after its alphas, and the first is beta.0: alphas don't count towards a beta's number. It said: $($result.Text)"
+$result = Check-Beta '1.0.0-beta.1' 'v1.0.0-alpha.0 v1.0.0-alpha.1 v1.0.0-beta.0'
+Check ($result.Code -eq 0) "and its next beta is one more than its betas alone. It said: $($result.Text)"
+$result = Check-Beta '1.0.0' 'v1.0.0-alpha.0 v1.0.0-alpha.1'
+Check ($result.Code -eq 0) "a version can be released after its alphas, with no beta. It said: $($result.Text)"
+$result = Check-Beta '1.0.1-alpha.0' 'v1.0.0-alpha.0 v1.0.0-beta.0 v1.0.0'
+Check ($result.Code -eq 0) "and the next version's alphas start again at 0. It said: $($result.Text)"
+
+Expect-BetaRefused '1.0.0-alpha.1' 'v1.0.0-alpha.0 v1.0.0-alpha.1' 'v1.0.0-alpha.1 has already been used' 'because it has been used'
+Expect-BetaRefused '1.0.0-alpha.0' 'refs/tags/v1.0.0-alpha.0' 'v1.0.0-alpha.0 has already been used' 'when the tag that used it is written as GitHub writes one'
+Expect-BetaRefused '1.0.0-alpha.1' 'v1.0.1-alpha.0 v0.9.0-alpha.0' 'has no alpha yet, so its first is 1.0.0-alpha.0' 'because a first alpha that is not 0 skips one'
+Expect-BetaRefused '1.0.0-alpha.3' 'v1.0.0-alpha.0 v1.0.0-alpha.1' 'the next is 1.0.0-alpha.2' 'because it skips a number'
+Expect-BetaRefused '1.0.0-alpha.0' 'v1.0.0-alpha.1' 'never goes back' 'because a number below the highest goes back'
+Expect-BetaRefused '1.0.0-alpha.9998' 'v1.0.0-alpha.9999' 'was the last alpha 1.0.0 can have' 'because a version has no more than 10,000 alphas'
+Expect-BetaRefused '1.0.0-beta.1' 'v1.0.0-alpha.0 v1.0.0-alpha.1' 'has no beta yet, so its first is 1.0.0-beta.0' 'because alphas do not count towards a beta''s number'
+Expect-BetaRefused '1.0.0-alpha.1' 'v1.0.0-alpha.0 v1.0.0' 'v1.0.0 is already released, so an alpha of it would come after it' 'because an alpha never comes after its version'
+Expect-BetaRefused '1.0.0-alpha.2' 'v1.0.0-alpha.0 v1.0.0-alpha.1 v1.0.0-beta.0' 'v1.0.0-beta.0 is already there, so an alpha of 1.0.0 would come after its beta' 'because an alpha never comes after a beta of its version'
+Expect-BetaRefused '1.0.0-alpha.0' 'refs/tags/v1.0.0-beta.0' 'v1.0.0-beta.0 is already there, so an alpha of 1.0.0 would come after its beta' 'even when the version had no alphas'
+Expect-BetaRefused '1.0.0-alpha.0' 'v1.0.0-beta.x' 'v1.0.0-beta.x is already there, so an alpha of 1.0.0 would come after its beta' 'even when that beta is not written the way a beta is'
+
+# A tag that starts like an alpha of this version but isn't written as one can't be counted, so it isn't guessed at
+foreach ($stray in 'v1.0.0-alpha.01', 'v1.0.0-alpha.x', 'v1.0.0-alpha.1.1', 'v1.0.0-alpha.', 'v1.0.0-alpha.10000')
+{
+    Expect-BetaRefused '1.0.0-alpha.1' "v1.0.0-alpha.0 $stray" "$stray is already there, and it isn't written the way an alpha is" 'because a tag it cannot count is there'
 }
 
 # Only tests may hand in a list, and only with -WithoutGitHub: a real release counts what GitHub has
@@ -3257,27 +3319,32 @@ Check (-not ($withoutComments -match '--draft=false|gh release edit|git push|git
 Check ($publishJob.Contains('-not $made.isDraft')) 'and it checks that what it made is a draft'
 Check (-not $publishJob.Contains('actions/checkout') -and -not $publishJob.Contains('./tools/')) 'the job that can write has no copy of the code'
 
-# A beta: its tag comes from the checks, is looked at again before it's used, and makes a pre-release that's still a draft
+# An alpha or a beta: its tag comes from the checks, is looked at again before it's used, and makes a pre-release that's still a draft
 Check ($checkJob -match '(?m)^        id: refuse$' -and $checkJob.Contains('tag: ${{ steps.refuse.outputs.tag }}') -and $checkJob.Contains('prerelease: ${{ steps.refuse.outputs.prerelease }}')) 'the checks hand on the tag and whether it is a pre-release'
-Check ($checkScript.Contains('$tag = "v$Version"')) "a version's tag is v and the version, and a beta's too"
+Check ($checkScript.Contains('$tag = "v$Version"')) "a version's tag is v and the version, and an alpha's or a beta's too"
 Check ($publishJob.Contains('TAG: ${{ needs.check.outputs.tag }}') -and -not $publishJob.Contains('$tag = "v$env:VERSION"')) 'the draft uses the tag the checks made, through the environment'
 Check ($publishJob.Contains('if ($env:TAG -cne "v$env:VERSION") { throw')) 'and looks at it again before anything uses it'
 
-# The two forms a version can take are one rule, so they're written the same, letter for letter, in each place that lets a version through
+# An alpha is a pre-release too (the owner, 2026-12-01): the checks hand it on as one, and the last job's own look at the version agrees
+Check ($checkScript.Contains("prerelease=`$(if (`$kind) { 'true' } else { 'false' })")) 'the checks hand on an alpha and a beta as pre-releases, and a version as not one'
+Check ($publishJob.Contains("if (`$env:PRERELEASE -cne `$(if (`$isAlpha -or `$isBeta) { 'true' } else { 'false' })) { throw")) "and the last job agrees: an alpha or a beta is a pre-release, and nothing else is"
+
+# The three forms a version can take are one rule, so they're written the same, letter for letter, in each place that lets a version through
 $releaseForm = '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z'
+$alphaForm = '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-alpha\.(0|[1-9][0-9]{0,3})\z'
 $betaForm = '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-beta\.(0|[1-9][0-9]{0,3})\z'
 $buildScript = Get-Content -Raw (Join-Path $repository 'tools/build-and-package.ps1')
 
 foreach ($place in @(@{ Name = 'tools/check-release.ps1'; Text = $checkScript }, @{ Name = "release.yml's scan"; Text = $scanJob }, @{ Name = "release.yml's last job"; Text = $publishJob }, @{ Name = 'tools/build-and-package.ps1'; Text = $buildScript }))
 {
-    Check ($place.Text.Contains("-cmatch '$betaForm'") -and ($place.Text.Contains("-cmatch '$releaseForm'") -or $place.Text.Contains("-cnotmatch '$releaseForm'"))) "$($place.Name) lets a version through in the same two forms"
+    Check ($place.Text.Contains("-cmatch '$alphaForm'") -and $place.Text.Contains("-cmatch '$betaForm'") -and ($place.Text.Contains("-cmatch '$releaseForm'") -or $place.Text.Contains("-cnotmatch '$releaseForm'"))) "$($place.Name) lets a version through in the same three forms"
     Check (-not $place.Text.Contains('betarelease[0-9]')) "and no longer lets a beta through named the old way"
 }
 
 # A beta's number is counted from what GitHub has: every tag of the version, and every release
 Check ($checkScript.Contains('git/matching-refs/tags/v$release"') -and $checkScript.Contains("releases?per_page=100`" --jq '.[].tag_name'") -and $checkScript.Contains('Stop-IfTheNumberIsTaken ($tags + $releases)')) "a beta's number is counted from the tags and releases GitHub has"
 Check (-not $withoutComments.Contains('-ExistingTags')) 'and the workflow never hands it a list of its own'
-Check ($publishJob.Contains("if (`$preRelease) { `$alsoSay += '--prerelease' }") -and $publishJob.Contains('@alsoSay')) 'only a beta is made a pre-release'
+Check ($publishJob.Contains("if (`$preRelease) { `$alsoSay += '--prerelease' }") -and $publishJob.Contains('@alsoSay')) 'only an alpha or a beta is made a pre-release'
 Check ($publishJob.Contains('if ($made.isPrerelease -ne $preRelease) { throw')) 'and the draft is checked for it'
 Check ($publishJob.Contains('if ($releases -ccontains $env:TAG) { throw')) 'a tag already used, even by a draft, is refused'
 
