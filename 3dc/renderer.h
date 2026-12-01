@@ -89,6 +89,7 @@ bool R_SetVertexBuffer     (class VertexBuffer &vertexBuffer);
 bool R_DrawPrimitive       (uint32_t numPrimitives);
 //bool R_DrawIndexedPrimitive(uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives);
 bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives);
+uint32_t R_MostTrianglesInOneDraw();   // the most triangles the card draws in one call (its MaxPrimitiveCount); see d3_func.cpp
 
 // index buffer functions
 bool R_CreateIndexBuffer   (class IndexBuffer &indexBuffer);

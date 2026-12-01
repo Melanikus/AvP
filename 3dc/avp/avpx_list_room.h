@@ -20,7 +20,9 @@ namespace AvPxListRoom
 	// Before any frame is measured. The marine's pulse rifle and HUD drew 1,072 corners after a Colony storm (frost-proofs/colony-storm-20261130-130659)
 	uint32_t const kLeast = 2048;
 
-	// The most: 40% of the main list's 20,480 corners (d3d_render.cpp), so the rain and the waterfalls always keep some of it
+	// The most: a fixed allowance, not a share of the list. A fifth of the main list's 40,960 corners (kMainListCorners, win32/d3_func.cpp; it was
+	// 40% of the old 20,480), and about 5 times the most measured after AvPx's writers (the Predator's weapon and HUD, 1,674; Frost, 2026-11-30),
+	// so the rain and the waterfalls always keep the rest
 	uint32_t const kMost = 8192;
 
 	// The allowance for the next frame. allowance: this frame's; measured: the frame's last drawing could measure what came after the rain;
