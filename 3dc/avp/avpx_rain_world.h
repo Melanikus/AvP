@@ -181,25 +181,6 @@ namespace AvPxRainWorld
 		return land - (long long)(drift * (double)fall);
 	}
 
-	// THE OVERLAP RULE (Bishop, 2026-11-30; Vasquez's Q1): a landing point belongs to the FIRST room, in the level's order, whose box holds it (its y
-	// from 2 above its top, the roof map's own tolerance, to its floor), earlier or later; a landing in no room's box stays with the room whose column it
-	// is. So a room keeps a cell only when that first box is its own or there is none, and no face is rained on by two rooms (the old rule asked only
-	// EARLIER boxes: a room landing above its own box, inside a later room's, kept it while that room rained there too)
-	inline bool LandingOwnedByAnother(std::vector<Box> const &boxes, int module, long long x, long long y, long long z)
-	{
-		for (int q = 0; q < (int)boxes.size(); q++)
-		{
-			Box const &b = boxes[(size_t)q];
-
-			if (x >= b.xMin && x < b.xMax && z >= b.zMin && z < b.zMax && y >= b.yMin - 2 && y <= b.yMax)
-			{
-				return q != module;   // the first box that holds it decides
-			}
-		}
-
-		return false;
-	}
-
 	// A module's rain column box: from its sky to its floor, reaching upwind (against towardX, towardZ, the drift's unit direction) by the most drift a
 	// drop of it can have over the longest fall. Its rain is drawn while this box is near the camera (WithinReach), on AvP's screen list or not
 	inline Box RainReach(Box const &box, long long sky, double mostDrift, double towardX, double towardZ)
@@ -318,6 +299,52 @@ namespace AvPxRainWorld
 		long long *readsLeft = nullptr;
 		long long *pastBudget = nullptr;
 	};
+
+	// THE OVERLAP RULE (Bishop, 2026-11-30; Vasquez's Q1): a landing point belongs to the FIRST room, in the level's order, whose box holds it (its y
+	// from 2 above its top, the roof map's own tolerance, to its floor), earlier or later; a landing in no room's box stays with the room whose column it
+	// is. So a room keeps a cell only when that first box is its own or there is none, and no face is rained on by two rooms (the old rule asked only
+	// EARLIER boxes: a room landing above its own box, inside a later room's, kept it while that room rained there too). LandingOwner is that room.
+	// STUB for the red test: metNothing, the grid and the bound are not read yet
+	inline int LandingOwner(std::vector<Box> const &boxes, int module, long long x, long long y, long long z, bool metNothing = false, RoomGrid const *grid = nullptr,
+	                        long long *readsLeft = nullptr)
+	{
+		(void)metNothing;
+		(void)grid;
+		(void)readsLeft;
+
+		for (int q = 0; q < (int)boxes.size(); q++)
+		{
+			Box const &b = boxes[(size_t)q];
+
+			if (x >= b.xMin && x < b.xMax && z >= b.zMin && z < b.zMax && y >= b.yMin - 2 && y <= b.yMax)
+			{
+				return q;   // the first box that holds it decides
+			}
+		}
+
+		return module;
+	}
+
+	inline bool LandingOwnedByAnother(std::vector<Box> const &boxes, int module, long long x, long long y, long long z, bool metNothing = false,
+	                                  RoomGrid const *grid = nullptr, long long *readsLeft = nullptr)
+	{
+		return LandingOwner(boxes, module, x, y, z, metNothing, grid, readsLeft) != module;
+	}
+
+	// A CELL of a room's map left to another room. STUB for the red test: judged at its whole middle, as before
+	inline bool CellOwnedByAnother(std::vector<Box> const &boxes, int module, AvPxRoofMap const &map, int k, RoomGrid const *grid = nullptr,
+	                               long long *readsLeft = nullptr)
+	{
+		if (module < 0 || (size_t)module >= boxes.size() || map.cell <= 0 || map.cellsX <= 0 || k < 0 || k >= map.cellsX * map.cellsZ || (size_t)k >= map.stop.size())
+		{
+			return false;
+		}
+
+		Box const &box = boxes[(size_t)module];
+		long long const x = box.xMin + (long long)(k % map.cellsX) * map.cell + map.cell / 2, z = box.zMin + (long long)(k / map.cellsX) * map.cell + map.cell / 2;
+
+		return LandingOwnedByAnother(boxes, module, x, map.stop[(size_t)k], z, false, grid, readsLeft);
+	}
 
 	// THE WALK FROM THE SKY (the owner's morph door, 2026-11-30; Dietrich's case). A drop starts at (x0, sky, z0) and falls drifting driftX, driftZ
 	// for each unit down toward the landing chosen for it (its cell's stop, `stop`). Its path is followed through its own module's map, half a cell a

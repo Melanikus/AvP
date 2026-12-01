@@ -415,6 +415,77 @@ int main()
 		Check(readsLeft == 0 && pastBudget == 15 && end.deepestOffMap == 7500, "with the bound spent: no room read at all, all 15 off-map points unread");
 	}
 
+	printf("THE OVERLAP RULE BY AREA (Bishop's order on #329, 2026-12-01: stacked rooms, cut cells, the grid and its bound)\n");
+	{
+		// STACKED ROOMS (ColonyStormAll's LargeSpace, the air over the yard): A, x and z 0 to 10000, y -10000 to -2000, over B, the same x and z, y
+		// -2000 to 10000. A's line meets nothing, so its stop is its box's bottom, -2000: no surface. The drop falls on into B, whose own line lands
+		// on B's floor, so that landing is B's (judged just below A's bottom), else both rain the same air and A's drops end in it
+		Box upper = box, lower = box;
+
+		upper.yMin = -10000;
+		upper.yMax = -2000;
+		lower.yMin = -2000;
+
+		std::vector<Box> const stack = { upper, lower };
+
+		Check(LandingOwnedByAnother(stack, 0, 5000, -2000, 5000, true), "a landing of A's that met nothing (its box's bottom, -2000) is B's, the room it falls into");
+		Check(!LandingOwnedByAnother(stack, 0, 5000, -2000, 5000, false), "a face met at A's bottom is A's: A comes first and holds it");
+		Check(!LandingOwnedByAnother(stack, 1, 5000, 10000, 5000, true), "B's own landing at its floor, nothing below it: B keeps it");
+		Check(!LandingOwnedByAnother({ upper }, 0, 5000, -2000, 5000, true), "with no room below, A keeps its bottom");
+		Check(!LandingOwnedByAnother({ upper, upper }, 0, 5000, -2000, 5000, true) && LandingOwnedByAnother({ upper, upper }, 1, 5000, -2000, 5000, true),
+		      "two boxes over one bottom, nothing below: the first keeps it, the second leaves it (not both)");
+
+		// A CUT CELL (Vasquez on 75801a12): A, x 0 to 10500 (its last cell, 10000 to 11000, cut at 10500: its middle is past A's box), beside B, x 10500
+		// to 20000, which comes first. Judged at that middle, A gave the cell to B, whose drops never land in A: a strip 0.5 m wide stayed dry
+		Box cutA = box, nextB = box;
+
+		cutA.xMax = 10500;
+		nextB.xMin = 10500;
+		nextB.xMax = 20000;
+
+		AvPxRoofMap mapA;
+
+		mapA.cell = 1000;
+		mapA.cellsX = 11;
+		mapA.cellsZ = 10;
+		mapA.stop.assign(110, 10000);
+
+		Check(!CellOwnedByAnother({ nextB, cutA }, 1, mapA, 10), "A's cut cell (10000 to 10500 inside its box) is A's: judged inside its box, not at a middle past it");
+
+		Box overB = nextB, halfB = nextB;
+
+		overB.xMin = 9000;
+		halfB.xMin = 9500;
+		Check(CellOwnedByAnother({ overB, cutA }, 1, mapA, 9) && CellOwnedByAnother({ overB, cutA }, 1, mapA, 10) && !CellOwnedByAnother({ overB, cutA }, 1, mapA, 8),
+		      "cells wholly inside a box that comes first are left to it, the one beside it kept");
+
+		// A cell half inside B (B from 9500; A's cell 9, 9000 to 10000): kept, and each of its drops judged at its own landing
+		std::vector<Box> const half = { halfB, cutA };
+
+		Check(!CellOwnedByAnother(half, 1, mapA, 9), "a cell half inside a box that comes first: kept (A's half is A's)");
+		Check(LandingOwnedByAnother(half, 1, 9700, 10000, 5000) && !LandingOwnedByAnother(half, 1, 9300, 10000, 5000), "and a drop of it in B's half is B's, one in A's half A's");
+
+		// THE GRID AND ITS BOUND (Vasquez's SHOULD and MUST on 75801a12): the judge reads only the rooms the grid lists over x, z (in the level's
+		// order, so the same answer), each taking one read from the bound; with none left, the point is the module's own
+		RoomGrid grid;
+		long long left = 100;
+
+		grid.Build(half);
+
+		bool const atB = LandingOwnedByAnother(half, 1, 9700, 10000, 5000, false, &grid, &left), atA = LandingOwnedByAnother(half, 1, 9300, 10000, 5000, false, &grid, &left);
+
+		Check(atB && !atA && left == 98, "with the grid: the same answers, one room read for each (B listed first at 9700, only A at 9300)");
+
+		RoomGrid stackGrid;
+
+		stackGrid.Build(stack);
+		left = 100;
+		Check(LandingOwnedByAnother(stack, 0, 5000, -2000, 5000, true, &stackGrid, &left) && left == 98,
+		      "stacked, with the grid: A's bottom is B's, two rooms read (A, then B, just below the bottom)");
+		left = 0;
+		Check(!LandingOwnedByAnother(half, 1, 9700, 10000, 5000, false, &grid, &left) && left == 0, "with the bound spent: no room read, the point is the module's own");
+	}
+
 	printf("THE LEVEL'S SEED (the owner, 2026-11-30: rain he \"could Sync with a seed ... across multiplayer\")\n");
 	{
 		SeedStream s;   // splitmix64's published reference: from 0, these two first
