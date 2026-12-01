@@ -18,12 +18,13 @@
 //     its own (so a sanitizer report, which stops a process, belongs to one copy), one at a time, at most 60 seconds each. For each run it
 //     writes two files, one line a copy, separated by tabs:
 //       runs\<level>\verdicts.tsv, the VERDICTS Frost's queue reads (#229's runs in the game): the copy's name; accepted, refused, stopped (it
-//         crashed, or stopped with no answer) or timeout; the loader's own words for a refusal (or nothing); and the sanitizer's: clean or report;
+//         crashed, stopped with no answer, or the Custom maps page's read couldn't run, so half its check is missing) or timeout; the loader's
+//         own words for a refusal (or nothing), and why the page's read didn't run; and the sanitizer's: clean or report;
 //       runs\<level>\verdicts.tsv.full.tsv: the name, the level, its family, what's changed, the menu's read, the loader's answer and words,
 //         and the sanitizer's whole summary line.
 //     A run whose verdicts are newer than its list was read already, and is left as it is. A copy with a report or that stopped has its
 //     whole output kept beside them. The last line of the screen says how many of each. Gives
-//     back 0 when no copy had a sanitizer report, a crash or ran out of time, else 1.
+//     back 0 when no copy had a sanitizer report, stopped or ran out of time, else 1.
 //   rif_load --one <the run's number> <the copy's number>    (what each of those processes runs: both are places in the lists)
 //   rif_load --control    reads one byte past a block of memory on purpose. Before any copy, the run starts this, and refuses to go on unless the
 //                         sanitizer reports it: a run that couldn't see a report would read "no report" for every copy and prove nothing.
@@ -273,9 +274,18 @@ static int ReadOne(std::string const &own, std::string const &run, std::string c
 	_mkdir((scratch + "\\avp_rifs").c_str());
 	_mkdir(custom.c_str());
 	std::string const placed = custom + "\\" + name + ".rif";
-	std::string menu = "not read";
+	// "not read: <why>" when the page's read can't run: the run counts that copy as stopped, never as clean (Vasquez, on 02dad81d)
+	std::string menu;
 
-	if (CopyFileA(copy.c_str(), placed.c_str(), FALSE) && _chdir(scratch.c_str()) == 0)
+	if (!CopyFileA(copy.c_str(), placed.c_str(), FALSE))
+	{
+		menu = "not read: the copy couldn't be put in the scratch folder's avp_rifs\\Custom";
+	}
+	else if (_chdir(scratch.c_str()) != 0)
+	{
+		menu = "not read: the scratch folder couldn't be gone into";
+	}
+	else
 	{
 		CustomMaps_Find();
 		int const listed = CustomMaps_Count();
@@ -487,6 +497,11 @@ int main(int argc, char **argv)
 			std::string sanitizer = LineStarting(text, "SUMMARY: AddressSanitizer: ");
 			bool const report = text.find("ERROR: AddressSanitizer") != std::string::npos;
 
+			// the Custom maps page's read ran only when its line says "listed" or "not listed". "not read: <why>", or no line at all, is a check
+			// that didn't run: the copy is stopped, never clean (Vasquez's MUST on 02dad81d, Tao 1)
+			bool const menuRan = menu.compare(0, 6, "listed") == 0 || menu.compare(0, 10, "not listed") == 0;
+			std::string const menuWords = menuRan ? std::string() : "the Custom maps page's read didn't run (" + (menu.empty() ? std::string("no line from it") : menu) + ")";
+
 			if (report)
 			{
 				reported++;
@@ -498,12 +513,12 @@ int main(int argc, char **argv)
 				timedOut++;
 				sanitizer = "RAN OUT OF TIME (60 s)";
 			}
-			else if (exitCode != 0 || loader.empty())
+			else if (exitCode != 0 || loader.empty() || !menuRan)
 			{
 				crashed++;
 				char code[32];
 				snprintf(code, sizeof(code), "0x%08lX", (unsigned long)exitCode);
-				sanitizer = std::string("STOPPED, exit ") + code + (loader.empty() ? ", before the loader answered" : "");
+				sanitizer = std::string("STOPPED, exit ") + code + (loader.empty() ? ", before the loader answered" : "") + (menuRan ? "" : ", " + menuWords);
 				std::ofstream(verdictFile + "." + name + ".stopped.txt", std::ios::binary) << text;
 			}
 			else
@@ -515,8 +530,10 @@ int main(int argc, char **argv)
 
 			results += name + "\t" + list[c].rest + "\t" + (menu.empty() ? "-" : menu) + "\t" + (loader.empty() ? "-" : loader) + "\t" + words + "\t" + sanitizer + "\n";
 
-			std::string const verdict = ranOut ? "timeout" : (exitCode != 0 && !report) || loader.empty() ? "stopped" : loader.compare(0, 8, "accepted") == 0 ? "accepted" : "refused";
-			verdicts += name + "\t" + verdict + "\t" + words + "\t" + (report ? "report" : "clean") + "\n";
+			std::string const verdict = ranOut ? "timeout" : (exitCode != 0 && !report) || loader.empty() || !menuRan ? "stopped" :
+				loader.compare(0, 8, "accepted") == 0 ? "accepted" : "refused";
+			std::string const verdictWords = menuRan ? words : words + (words.empty() ? "" : "; ") + menuWords;
+			verdicts += name + "\t" + verdict + "\t" + verdictWords + "\t" + (report ? "report" : "clean") + "\n";
 		}
 
 		std::ofstream(verdictFile, std::ios::binary) << verdicts;
