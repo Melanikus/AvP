@@ -172,7 +172,15 @@ static bool BreakOne(std::string const &own, std::string const &levelName, uint3
 		std::string const name = RifMutate_Name(levelName, level, change);
 		std::vector<uint8_t> copy;
 
-		if (name.empty() || !RifMutate_Make(level, change, &copy) || !WriteWholeFile(copies + "\\" + name + ".rif", copy))
+		if (name.empty())
+		{
+			// no name fits in 39 letters, or another kind of chunk's name is written the same way (RifMutate_Name): no copy, so none is written over another
+			fprintf(stderr, "rif_mutate: no name for the copy, so it isn't made: %s\n", RifMutate_Words(level, change).c_str());
+			failed++;
+			continue;
+		}
+
+		if (!RifMutate_Make(level, change, &copy) || !WriteWholeFile(copies + "\\" + name + ".rif", copy))
 		{
 			fprintf(stderr, "rif_mutate: couldn't write the copy for: %s\n", RifMutate_Words(level, change).c_str());
 			failed++;

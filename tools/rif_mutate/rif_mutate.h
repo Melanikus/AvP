@@ -503,24 +503,57 @@ inline bool RifMutate_ChangeFits(RifMutateLevel const &level, RifMutateChange co
 		(c.kind != kRifMutateNameEnd || c.at < level.chunks[(size_t)c.chunk].size);
 }
 
-// A chunk's name as a map's name may hold it: letters and digits as they are, anything else '_'
+// One letter of a chunk's name as a map's name may hold it: a letter or a digit as it is, anything else '_'
+inline char RifMutate_NameLetter(char c)
+{
+	return ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) ? c : '_';
+}
+
+// A chunk's name as a map's name may hold it (and as the list's words show it): its 8 letters, each by RifMutate_NameLetter
 inline std::string RifMutate_IdForName(char const *id)
 {
 	std::string out;
 
 	for (int i = 0; i < 8; i++)
 	{
-		char const c = id[i];
-		out += ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) ? c : '_';
+		out += RifMutate_NameLetter(id[i]);
 	}
 
 	return out;
 }
 
-// The copy's name: "<seed>-<chunk>-<what>", cut at the seed's end to fit 39 letters. Empty if no name that fits can be made.
+// Whether another kind of chunk in the level (another 8-letter name) is written the same way in a map's name: the two kinds' copies would get
+// one name, and one copy would be written over the other. Such a kind gets no copies (Vasquez, on 02dad81d); no stock level has one
+inline bool RifMutate_IdNameShared(RifMutateLevel const &level, char const *id)
+{
+	for (RifMutateChunk const &other : level.chunks)
+	{
+		if (memcmp(other.id, id, 8) == 0)
+		{
+			continue;   // the same kind
+		}
+
+		bool alike = true;
+
+		for (int i = 0; i < 8 && alike; i++)
+		{
+			alike = RifMutate_NameLetter(other.id[i]) == RifMutate_NameLetter(id[i]);
+		}
+
+		if (alike)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// The copy's name: "<seed>-<chunk>-<what>", cut at the seed's end to fit 39 letters. Empty if no name that fits can be made, or if another kind
+// of chunk's name is written the same way (RifMutate_IdNameShared), so no two changes ever get one name.
 inline std::string RifMutate_Name(std::string const &seedName, RifMutateLevel const &level, RifMutateChange const &c)
 {
-	if (!RifMutate_ChangeFits(level, c))
+	if (!RifMutate_ChangeFits(level, c) || (c.chunk >= 0 && RifMutate_IdNameShared(level, level.chunks[(size_t)c.chunk].id)))
 	{
 		return std::string();
 	}
@@ -588,7 +621,8 @@ inline std::string RifMutate_Words(RifMutateLevel const &level, RifMutateChange 
 		return "a change that names chunks the level doesn't have";
 	}
 
-	std::string const which = c.chunk >= 0 ? std::string(level.chunks[(size_t)c.chunk].id, 8) + " (the first one, at byte " +
+	// each chunk's name as a map's name shows it (RifMutate_IdForName): its raw bytes could hold a tab or a line end, and the list is a line a copy
+	std::string const which = c.chunk >= 0 ? RifMutate_IdForName(level.chunks[(size_t)c.chunk].id) + " (the first one, at byte " +
 		std::to_string(level.chunks[(size_t)c.chunk].at) + " unpacked)" : std::string("the package");
 
 	switch (c.kind)
@@ -596,8 +630,8 @@ inline std::string RifMutate_Words(RifMutateLevel const &level, RifMutateChange 
 	case kRifMutateSize: return "the size of " + which + " set to " + std::to_string(c.value);
 	case kRifMutateDrop: return which + " taken out";
 	case kRifMutateDouble: return which + " twice, one after the other";
-	case kRifMutateSwap: return which + " swapped with the chunk after it, " + std::string(level.chunks[(size_t)c.other].id, 8);
-	case kRifMutateMove: return which + " moved to the end of " + std::string(level.chunks[(size_t)c.other].id, 8) + " (chunk " + std::to_string(c.other) + ")";
+	case kRifMutateSwap: return which + " swapped with the chunk after it, " + RifMutate_IdForName(level.chunks[(size_t)c.other].id);
+	case kRifMutateMove: return which + " moved to the end of " + RifMutate_IdForName(level.chunks[(size_t)c.other].id) + " (chunk " + std::to_string(c.other) + ")";
 	case kRifMutateNumber: return "the number at byte " + std::to_string(c.at) + " of " + which + " set to " + std::to_string(c.value);
 	case kRifMutateNameEnd: return "the end of the name in " + which + " taken away (its zero byte and what's after it made letters)";
 	case kRifMutatePackMark: return "the package's REBCRIF1 mark changed";

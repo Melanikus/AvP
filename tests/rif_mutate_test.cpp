@@ -12,10 +12,11 @@
 //     one; the package's own fields changed where asked;
 //  5. a change that names chunks the level doesn't have is refused, never made;
 //  6. a chunk's name a map's name can't hold (a tab, a line end) leaves the list one line a copy, and gives no two copies one name.
-// It runs the tool's header, not its program; tests/rif_mutate_stock_test.cpp tries a stock level.
+// It runs the tool's header, not its program. Stock levels are broken by the program itself, and read by rif_load (tools/rif_mutate/README.md).
 //
-// HOW IT RUNS: tests/build.ps1 compiles this file, 3dc/win95/huffman.cpp and the game's custom map name rule, with the settings in
-// tests/rif_mutate_test.args. /FC makes __FILE__ this file's whole path, which is how the game's source is found for part 1.
+// HOW IT RUNS: tests/build.ps1 compiles this file and 3dc/win95/huffman.cpp with the settings in tests/rif_mutate_test.args; the game's custom
+// map name rule comes in with its header (custom_map_name.h, header-only). /FC makes __FILE__ this file's whole path, which is how the game's
+// source is found for part 1.
 
 #include <stdio.h>
 #include <stdlib.h>
