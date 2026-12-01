@@ -6175,8 +6175,20 @@ static void SaveIfItIsTime()
 		return;
 	}
 
-	const char *const lastPart = strrchr(path, '\\');
-	strncpy(saveFileName, lastPart ? lastPart + 1 : path, sizeof(saveFileName) - 1);
+	// Its last part only: the folders before it are the player's, their Windows user name among them. The game writes this path with '/'
+	// (GetSaveFolderPath and USER_PROFILES_PATH), so the last part starts after the last '\\' or '/', whichever there is (2026-12-01, Frost:
+	// with only '\\' looked for, the whole path went into the result)
+	const char *lastPart = path;
+
+	for (const char *letter = path; *letter; letter++)
+	{
+		if (*letter == '\\' || *letter == '/')
+		{
+			lastPart = letter + 1;
+		}
+	}
+
+	strncpy(saveFileName, lastPart, sizeof(saveFileName) - 1);
 
 	// The name holds the profile's, which comes from language.txt's "New Profile" in a run's empty folder: game data, so outside input. It goes
 	// into the result's key=value line and the log only as letters, digits, '.', '-' and '_', anything else (a space included) as '_'
