@@ -38,6 +38,19 @@ static AvPxRoofMap Roofs(int column)
 	return roofs;
 }
 
+// The overlap rule's verdict on cell k of room `module`'s map (CellOwnedByAnother), with every raining room's box and map, through their grid
+static bool CellLeft(std::vector<AvPxRainWorld::Box> const &boxes, std::vector<AvPxRoofMap const *> const &maps, int module, int k)
+{
+	AvPxRainWorld::RoomGrid grid;
+	AvPxRainWorld::Others o;
+
+	grid.Build(boxes);
+	o.boxes = &boxes;
+	o.maps = &maps;
+	o.grid = &grid;
+	return AvPxRainWorld::CellOwnedByAnother(o, module, *maps[(size_t)module], k);
+}
+
 // One room's share, per open sky, of a pool of `pool` drops (SharesPerOpenSky for a level of that room alone)
 static int One(AvPxRainWorld::Box const &box, AvPxRoofMap const *roofs, int pool, int intensity)
 {
@@ -459,19 +472,19 @@ int main()
 		mapA.cellsZ = 10;
 		mapA.stop.assign(110, 10000);
 
-		Check(!CellOwnedByAnother({ nextB, cutA }, 1, mapA, 10), "A's cut cell (10000 to 10500 inside its box) is A's: judged inside its box, not at a middle past it");
+		Check(!CellLeft({ nextB, cutA }, { nullptr, &mapA }, 1, 10), "A's cut cell (10000 to 10500 inside its box) is A's: judged inside its box, not at a middle past it");
 
 		Box overB = nextB, halfB = nextB;
 
 		overB.xMin = 9000;
 		halfB.xMin = 9500;
-		Check(CellOwnedByAnother({ overB, cutA }, 1, mapA, 9) && CellOwnedByAnother({ overB, cutA }, 1, mapA, 10) && !CellOwnedByAnother({ overB, cutA }, 1, mapA, 8),
+		Check(CellLeft({ overB, cutA }, { nullptr, &mapA }, 1, 9) && CellLeft({ overB, cutA }, { nullptr, &mapA }, 1, 10) && !CellLeft({ overB, cutA }, { nullptr, &mapA }, 1, 8),
 		      "cells wholly inside a box that comes first are left to it, the one beside it kept");
 
 		// A cell half inside B (B from 9500; A's cell 9, 9000 to 10000): kept, and each of its drops judged at its own landing
 		std::vector<Box> const half = { halfB, cutA };
 
-		Check(!CellOwnedByAnother(half, 1, mapA, 9), "a cell half inside a box that comes first: kept (A's half is A's)");
+		Check(!CellLeft(half, { nullptr, &mapA }, 1, 9), "a cell half inside a box that comes first: kept (A's half is A's)");
 		Check(LandingOwnedByAnother(half, 1, 9700, 10000, 5000) && !LandingOwnedByAnother(half, 1, 9300, 10000, 5000), "and a drop of it in B's half is B's, one in A's half A's");
 
 		// THE GRID AND ITS BOUND (Vasquez's SHOULD and MUST on 75801a12): the judge reads only the rooms the grid lists over x, z (in the level's
@@ -493,6 +506,106 @@ int main()
 		      "stacked, with the grid: A's bottom is B's, two rooms read (A, then B, just below the bottom)");
 		left = 0;
 		Check(!LandingOwnedByAnother(half, 1, 9700, 10000, 5000, false, &grid, &left) && left == 0, "with the bound spent: no room read, the point is the module's own");
+	}
+
+	printf("THE OWNER OF A POINT (the measure by area on 2bee7795: two rooms' maps disagree over one spot)\n");
+	{
+		// The air over a yard (A, x and z 0 to 10000, y -10000 to -2000, first in the level's order) and the yard (B, the same x and z, y -2000 to
+		// 10000). Each map reads its cells at its own middles and from its own sky, so two can disagree over one spot. Here A's map meets a roof at
+		// -6000 over the column x 5000 to 6000 and nothing elsewhere (its bottom, -2000), and B's map meets only B's floor, 10000. Judged each by its
+		// own map, A kept the roof and B the floor under it: both rained there, and B's drops fell through the roof
+		Box air = box, yard = box;
+
+		air.yMin = -10000;
+		air.yMax = -2000;
+		yard.yMin = -2000;
+
+		AvPxRoofMap airMap = Roofs(-6000), yardMap = Roofs(10000);
+
+		airMap.lands.assign(100, kAvPxRoofLandsBottom);
+		yardMap.lands.assign(100, kAvPxRoofLandsInside);
+
+		for (int j = 0; j < 10; j++)
+		{
+			for (int i = 0; i < 10; i++)
+			{
+				if (i == 5)
+				{
+					airMap.lands[(size_t)j * 10 + (size_t)i] = kAvPxRoofLandsInside;   // the roof, met
+				}
+				else
+				{
+					airMap.stop[(size_t)j * 10 + (size_t)i] = -2000;   // nothing met: A's bottom
+				}
+			}
+		}
+
+		std::vector<Box> const rooms = { air, yard };
+		std::vector<AvPxRoofMap const *> const maps = { &airMap, &yardMap };
+		RoomGrid grid;
+		Others o;
+
+		grid.Build(rooms);
+		o.boxes = &rooms;
+		o.maps = &maps;
+		o.grid = &grid;
+
+		long long landing = 0;
+		int owner = PointOwner(o, 5500, 5500, &landing);
+
+		Check(owner == 0 && landing == -6000, "over the roof: the highest face any raining room's map meets there (A's roof, -6000) is A's");
+		owner = PointOwner(o, 2500, 5500, &landing);
+		Check(owner == 1 && landing == 10000, "beside it: A's map meets nothing (its bottom), so B's floor, 10000, is B's");
+		Check(CellLeft(rooms, maps, 1, 55) && !CellLeft(rooms, maps, 1, 54) && CellLeft(rooms, maps, 0, 54) && !CellLeft(rooms, maps, 0, 55),
+		      "B's cell under the roof is A's, B's beside it its own; A's beside it (nothing met) is B's, A's over the roof its own");
+
+		// The other way round: B's map meets the roof (above B's box) and A's, read at its own middles, meets nothing there. The roof is still A's
+		// (inside A's box), and its rain lands on the roof
+		AvPxRoofMap airBlind = airMap, yardRoof = Roofs(-6000);
+
+		yardRoof.lands.assign(100, kAvPxRoofLandsInside);
+
+		for (int j = 0; j < 10; j++)
+		{
+			airBlind.stop[(size_t)j * 10 + 5] = -2000;
+			airBlind.lands[(size_t)j * 10 + 5] = kAvPxRoofLandsBottom;
+			yardRoof.lands[(size_t)j * 10 + 5] = kAvPxRoofLandsAbove;
+		}
+
+		std::vector<AvPxRoofMap const *> const swapped = { &airBlind, &yardRoof };
+
+		o.maps = &swapped;
+		owner = PointOwner(o, 5500, 5500, &landing);
+		Check(owner == 0 && landing == -6000, "B's map meets the roof and A's doesn't: the roof is still A's (in A's box), and its rain lands on it");
+
+		// STACKED WITH A GAP (StrandedWeather's #58 over #59): A, y -10000 to -6000, meets nothing; B's box begins 4 m lower, at -2000. A's bottom
+		// is no landing, and the floor under it is B's
+		Box high = air;
+
+		high.yMax = -6000;
+
+		AvPxRoofMap highMap = airBlind;
+
+		highMap.stop.assign(100, -6000);
+
+		std::vector<Box> const gap = { high, yard };
+		std::vector<AvPxRoofMap const *> const gapMaps = { &highMap, &yardMap };
+		RoomGrid gapGrid;
+		Others g;
+
+		gapGrid.Build(gap);
+		g.boxes = &gap;
+		g.maps = &gapMaps;
+		g.grid = &gapGrid;
+		owner = PointOwner(g, 2500, 5500, &landing);
+		Check(owner == 1 && landing == 10000, "a gap between two stacked boxes: the upper one's bottom is no landing, the floor under it is the lower one's");
+
+		// THE BOUND (Tao 3): each room the grid lists over the point is one read; with none left, the owner is not known (-2) and the caller keeps it
+		long long left = 0;
+
+		o.maps = &maps;
+		o.readsLeft = &left;
+		Check(PointOwner(o, 5500, 5500, &landing) == -2 && left == 0, "with the bound spent: not known (-2), no room read");
 	}
 
 	printf("THE LEVEL'S SEED (the owner, 2026-11-30: rain he \"could Sync with a seed ... across multiplayer\")\n");

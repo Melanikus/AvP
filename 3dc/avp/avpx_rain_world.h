@@ -371,20 +371,28 @@ namespace AvPxRainWorld
 		return LandingOwner(boxes, module, x, y, z, metNothing, grid, readsLeft) != module;
 	}
 
-	// A CELL of a room's map is left to another room only when every point of it the rule reads is another's: the middle of its part inside the box and
-	// that part's four corners, all at the cell's stop (Vasquez on 75801a12: a cell the box cuts has its middle past the box, in the neighbour's, and
-	// judged there it was given away while its drops land at home: 66 m2 left dry on StrandedWeather, 216 on ColonyStormAll). A cell kept with part
-	// of it another's (two boxes overlapping by part of a cell) has each of its drops judged at its own landing, in RainWorld_Make, so that strip is
-	// rained once
-	inline bool CellOwnedByAnother(std::vector<Box> const &boxes, int module, AvPxRoofMap const &map, int k, RoomGrid const *grid = nullptr,
-	                               long long *readsLeft = nullptr)
+	// THE OWNER OF A POINT. STUB for the red test: -1 (none known)
+	inline int PointOwner(Others const &o, long long x, long long z, long long *landing)
 	{
-		if (module < 0 || (size_t)module >= boxes.size() || map.cell <= 0 || map.cellsX <= 0 || k < 0 || k >= map.cellsX * map.cellsZ || (size_t)k >= map.stop.size())
+		(void)o;
+		(void)x;
+		(void)z;
+		(void)landing;
+		return -1;
+	}
+
+	// A CELL of a room's map is left to another room only when every point of it the rule reads is another's: the middle of its part inside the box and
+	// that part's four corners (Vasquez on 75801a12: a cell the box cuts has its middle past the box). STUB for the red test: each judged at the cell's
+	// own stop, as 2bee7795 did
+	inline bool CellOwnedByAnother(Others const &o, int module, AvPxRoofMap const &map, int k)
+	{
+		if (!o.boxes || module < 0 || (size_t)module >= o.boxes->size() || map.cell <= 0 || map.cellsX <= 0 || k < 0 || k >= map.cellsX * map.cellsZ
+		    || (size_t)k >= map.stop.size())
 		{
 			return false;
 		}
 
-		Box const &box = boxes[(size_t)module];
+		Box const &box = (*o.boxes)[(size_t)module];
 		long long const x0 = box.xMin + (long long)(k % map.cellsX) * map.cell, z0 = box.zMin + (long long)(k / map.cellsX) * map.cell;
 		long long const x1 = x0 + map.cell < box.xMax ? x0 + map.cell : box.xMax, z1 = z0 + map.cell < box.zMax ? z0 + map.cell : box.zMax;
 
@@ -399,7 +407,7 @@ namespace AvPxRainWorld
 
 		for (int s = 0; s < 5; s++)
 		{
-			if (LandingOwner(boxes, module, xs[s], y, zs[s], metNothing, grid, readsLeft) == module)
+			if (LandingOwner(*o.boxes, module, xs[s], y, zs[s], metNothing, o.grid, o.readsLeft) == module)
 			{
 				return false;   // a point of its own: kept
 			}
