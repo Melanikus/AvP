@@ -230,6 +230,9 @@ namespace AvPxRainWorld
 	// however wide the boxes, at most 4096 cells, each listing the rooms whose box reaches it)
 	int const kRoomGridMost = 64;
 
+	// THE COST'S BOUND off the drops' own maps (Tao 3; Vasquez's MUST on 75801a12): the room reads one whole make may take, 16.7 million (Others)
+	long long const kMostRoomReads = 1LL << 24;
+
 	struct RoomGrid
 	{
 		long long x0 = 0, z0 = 0, cell = 1;
@@ -311,8 +314,7 @@ namespace AvPxRainWorld
 		// THE COST'S BOUND (Tao 3; Vasquez's MUST on 75801a12): a grid cell can list every raining room, and an off-map step looks at each one it
 		// lists, so a hostile level (a thousand thin rooms over one cell, a raining room leaning into them) would cost about 131,072 drops x 8 tries x
 		// 256 steps x 1,023 rooms at its load. readsLeft (when given) is the room reads left for the whole make, one taken for each room a walk
-		// looks at; at 0 an off-map point is read as no room's (unread, as before the walk read the others), and pastBudget counts those points.
-		// STUB for the red test: not read yet
+		// looks at; at 0 an off-map point is read as no room's (unread, as before the walk read the others), and pastBudget counts those points
 		long long *readsLeft = nullptr;
 		long long *pastBudget = nullptr;
 	};
@@ -323,8 +325,8 @@ namespace AvPxRainWorld
 	// surface was above it (it came in from the side), as StopOf does; and the first cell with a door (doorSlot) whose shut face (doorStop) it falls
 	// past, above where it ends, is its door. A map without door fields has no doors. Off its own map, `others` (when given) are read the same way:
 	// the other raining rooms whose box holds that point, each on its own map, so another room's roof or ledge in its way ends it there and a shut
-	// door there is its door (Vasquez's Q2). Where no room's map holds the point it can't be read: deepestOffMap is the lowest such y (-1: never), so
-	// the caller can count the drops whose door, if any, wasn't read
+	// door there is its door (Vasquez's Q2). Where no room's map holds the point, or the bound in `others` is spent (Tao 3), it can't be read:
+	// deepestOffMap is the lowest such y (-1: never), so the caller can count the drops whose door, if any, wasn't read
 	struct PathEnd
 	{
 		long long stop = 0;           // where it really lands
@@ -363,7 +365,7 @@ namespace AvPxRainWorld
 				// Off its own map: the other rooms whose box holds x, z (and this y, at or above its floor), each read on its own map. Past a cell's
 				// stop there, the drop has met that room's roof, ledge or floor: it ends there, as on its own map; a shut door there is its door
 				std::vector<int> const *const roomsHere = others && others->grid && others->boxes && others->maps ? others->grid->At(x, z) : nullptr;
-				bool met = false, read = false;
+				bool met = false, read = false, spent = false;
 
 				for (size_t n = 0; roomsHere && n < roomsHere->size() && !met; n++)
 				{
@@ -372,6 +374,18 @@ namespace AvPxRainWorld
 					if (q == others->self || q < 0 || (size_t)q >= others->boxes->size() || (size_t)q >= others->maps->size())
 					{
 						continue;
+					}
+
+					// THE COST'S BOUND: one read from the make's bound for each room looked at; with none left, the rest of this point is unread
+					if (others->readsLeft)
+					{
+						if (*others->readsLeft <= 0)
+						{
+							spent = true;
+							break;
+						}
+
+						--*others->readsLeft;
 					}
 
 					Box const &b = (*others->boxes)[(size_t)q];
@@ -402,9 +416,14 @@ namespace AvPxRainWorld
 					}
 				}
 
+				if (spent && others->pastBudget)
+				{
+					++*others->pastBudget;
+				}
+
 				if (!read)
 				{
-					end.deepestOffMap = y;   // no room's map holds this point: a door here isn't read
+					end.deepestOffMap = y;   // no room's map holds this point, or the bound was spent: a door here isn't read
 				}
 
 				if (met)
