@@ -15,13 +15,21 @@
 //
 // It runs the copy with _spawnl and waits for it, as tests/stl_bounds_canary_test does, so it needs nothing from the script that runs the tests.
 //
-// RED FIRST: on drake-fmvindex e6097ece, before every_test.h said so, 1 fails and 2 is not run.
+// UNDER THE ADDRESS SANITIZER (tests/takeouts/sanitize.ps1, which runs every test so), the copy is told to leave its crash to Windows
+// (ASAN_OPTIONS handle_segv=0, for the copy alone), so it ends as it does in a plain build, with 0xC0000005 and no box, and says nothing this
+// test's run could take for its own. A build without the sanitizer reads no ASAN_OPTIONS. (Added 2026-12-01 by Melanikus (Drake), PR #331.)
+//
+// RED FIRST: on drake-fmvindex 3b76c512, before every_test.h said so, 1 fails and 2 is not run. Under the sanitizer, on b9203bae, before the
+// copy was told so, 2's code is the sanitizer's and its report is read as this test's.
 
 #include <windows.h>
 
 #include <process.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#include <string>
 
 static int checksFailed = 0;
 
@@ -71,7 +79,19 @@ int main(int argc, char **argv)
 		DWORD const length = GetModuleFileNameA(NULL, self, MAX_PATH);
 		Check(length > 0 && length < MAX_PATH, "the test knows where it is");
 
+		// The copy leaves its crash to Windows under the address sanitizer too: its options as this run gave them, with handle_segv=0 last, so it wins.
+		// This test's own options were read as it started, so they stay as they were; and they are put back as they were once the copy is started
+		char *given = NULL;
+		size_t givenLength = 0;
+		std::string const asanOptions = (_dupenv_s(&given, &givenLength, "ASAN_OPTIONS") == 0 && given) ? std::string(given) : std::string();
+		free(given);
+		std::string const forTheCopy = (asanOptions.empty() ? std::string() : asanOptions + ":") + "handle_segv=0";
+
+		Check(_putenv_s("ASAN_OPTIONS", forTheCopy.c_str()) == 0, "the copy is told to leave its crash to Windows, under the address sanitizer too (handle_segv=0)");
+
 		intptr_t const started = _spawnl(_P_NOWAIT, self, self, "read-a-closed-page", NULL);
+
+		_putenv_s("ASAN_OPTIONS", asanOptions.c_str());   // as it was (an empty value takes it away)
 		Check(started != -1, "it starts a copy of itself that reads a page no one may read");
 
 		if (started != -1)
