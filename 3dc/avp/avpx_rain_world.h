@@ -211,7 +211,8 @@ namespace AvPxRainWorld
 	// however wide the boxes, at most 4096 cells, each listing the rooms whose box reaches it)
 	int const kRoomGridMost = 64;
 
-	// THE COST'S BOUND off the drops' own maps (Tao 3; Vasquez's MUST on 75801a12): the room reads one whole make may take, 16.7 million (Others)
+	// THE COST'S BOUND (Tao 3; Vasquez's MUST and SHOULD on 75801a12): the room reads one whole make may take, 16.7 million: the overlap rule's
+	// (FirstBoxHolding) and the drops' walks off their own maps (Others) together
 	long long const kMostRoomReads = 1LL << 24;
 
 	struct RoomGrid
@@ -300,29 +301,68 @@ namespace AvPxRainWorld
 		long long *pastBudget = nullptr;
 	};
 
-	// THE OVERLAP RULE (Bishop, 2026-11-30; Vasquez's Q1): a landing point belongs to the FIRST room, in the level's order, whose box holds it (its y
-	// from 2 above its top, the roof map's own tolerance, to its floor), earlier or later; a landing in no room's box stays with the room whose column it
-	// is. So a room keeps a cell only when that first box is its own or there is none, and no face is rained on by two rooms (the old rule asked only
-	// EARLIER boxes: a room landing above its own box, inside a later room's, kept it while that room rained there too). LandingOwner is that room.
-	// STUB for the red test: metNothing, the grid and the bound are not read yet
-	inline int LandingOwner(std::vector<Box> const &boxes, int module, long long x, long long y, long long z, bool metNothing = false, RoomGrid const *grid = nullptr,
-	                        long long *readsLeft = nullptr)
+	// The first room, in the level's order, whose box holds the point (its y from 2 above the box's top, the roof map's own tolerance, to its floor);
+	// -1: none. With a grid, only the rooms it lists over x, z are read: the same answer, as a box that holds x, z reaches that grid cell and each cell
+	// lists its rooms in the level's order. Each room read takes one from *readsLeft when given (Tao 3, Vasquez's SHOULD on 75801a12: a cell's
+	// list can hold every room); with none left, -2: not known
+	inline int FirstBoxHolding(std::vector<Box> const &boxes, long long x, long long y, long long z, RoomGrid const *grid, long long *readsLeft)
 	{
-		(void)metNothing;
-		(void)grid;
-		(void)readsLeft;
+		std::vector<int> const *const listed = grid ? grid->At(x, z) : nullptr;
+		size_t const many = grid ? (listed ? listed->size() : 0) : boxes.size();
 
-		for (int q = 0; q < (int)boxes.size(); q++)
+		for (size_t n = 0; n < many; n++)
 		{
+			int const q = listed ? (*listed)[n] : (int)n;
+
+			if (q < 0 || (size_t)q >= boxes.size())
+			{
+				continue;
+			}
+
+			if (readsLeft)
+			{
+				if (*readsLeft <= 0)
+				{
+					return -2;
+				}
+
+				--*readsLeft;
+			}
+
 			Box const &b = boxes[(size_t)q];
 
 			if (x >= b.xMin && x < b.xMax && z >= b.zMin && z < b.zMax && y >= b.yMin - 2 && y <= b.yMax)
 			{
-				return q;   // the first box that holds it decides
+				return q;
 			}
 		}
 
-		return module;
+		return -1;
+	}
+
+	// THE OVERLAP RULE (Bishop, 2026-11-30; Vasquez's Q1): a landing point belongs to the FIRST room, in the level's order, whose box holds it, earlier
+	// or later; a landing in no room's box stays with the room whose column it is. LandingOwner is that room. So no face is rained on by two rooms.
+	// A LANDING THAT MET NOTHING (metNothing: the line reached its own box's bottom, kAvPxRoofLandsBottom) is no surface: the drop would fall on into
+	// the room below, whose own line goes on to its real landing, so it is judged just below that bottom and belongs to that room (Frost's measure by
+	// area, 2026-12-01: ColonyStormAll's LargeSpace, the air over the yard, ended its drops 3.9 m above the ground while the yard's rooms rained the
+	// same column to it: 17,803 m2 rained twice, 1,113 on StrandedWeather). With no room below, it is judged where it is, as any landing. With the
+	// bound spent (FirstBoxHolding's -2), the point is the module's own
+	inline int LandingOwner(std::vector<Box> const &boxes, int module, long long x, long long y, long long z, bool metNothing = false, RoomGrid const *grid = nullptr,
+	                        long long *readsLeft = nullptr)
+	{
+		if (metNothing)
+		{
+			int const below = FirstBoxHolding(boxes, x, y + 1, z, grid, readsLeft);
+
+			if (below != -1)
+			{
+				return below >= 0 ? below : module;
+			}
+		}
+
+		int const here = FirstBoxHolding(boxes, x, y, z, grid, readsLeft);
+
+		return here >= 0 ? here : module;
 	}
 
 	inline bool LandingOwnedByAnother(std::vector<Box> const &boxes, int module, long long x, long long y, long long z, bool metNothing = false,
@@ -331,7 +371,11 @@ namespace AvPxRainWorld
 		return LandingOwner(boxes, module, x, y, z, metNothing, grid, readsLeft) != module;
 	}
 
-	// A CELL of a room's map left to another room. STUB for the red test: judged at its whole middle, as before
+	// A CELL of a room's map is left to another room only when every point of it the rule reads is another's: the middle of its part inside the box and
+	// that part's four corners, all at the cell's stop (Vasquez on 75801a12: a cell the box cuts has its middle past the box, in the neighbour's, and
+	// judged there it was given away while its drops land at home: 66 m2 left dry on StrandedWeather, 216 on ColonyStormAll). A cell kept with part
+	// of it another's (two boxes overlapping by part of a cell) has each of its drops judged at its own landing, in RainWorld_Make, so that strip is
+	// rained once
 	inline bool CellOwnedByAnother(std::vector<Box> const &boxes, int module, AvPxRoofMap const &map, int k, RoomGrid const *grid = nullptr,
 	                               long long *readsLeft = nullptr)
 	{
@@ -341,9 +385,27 @@ namespace AvPxRainWorld
 		}
 
 		Box const &box = boxes[(size_t)module];
-		long long const x = box.xMin + (long long)(k % map.cellsX) * map.cell + map.cell / 2, z = box.zMin + (long long)(k / map.cellsX) * map.cell + map.cell / 2;
+		long long const x0 = box.xMin + (long long)(k % map.cellsX) * map.cell, z0 = box.zMin + (long long)(k / map.cellsX) * map.cell;
+		long long const x1 = x0 + map.cell < box.xMax ? x0 + map.cell : box.xMax, z1 = z0 + map.cell < box.zMax ? z0 + map.cell : box.zMax;
 
-		return LandingOwnedByAnother(boxes, module, x, map.stop[(size_t)k], z, false, grid, readsLeft);
+		if (x1 <= x0 || z1 <= z0)
+		{
+			return false;
+		}
+
+		long long const y = map.stop[(size_t)k];
+		bool const metNothing = (size_t)k < map.lands.size() && map.lands[(size_t)k] == kAvPxRoofLandsBottom;
+		long long const xs[5] = { (x0 + x1) / 2, x0, x1 - 1, x0, x1 - 1 }, zs[5] = { (z0 + z1) / 2, z0, z0, z1 - 1, z1 - 1 };
+
+		for (int s = 0; s < 5; s++)
+		{
+			if (LandingOwner(boxes, module, xs[s], y, zs[s], metNothing, grid, readsLeft) == module)
+			{
+				return false;   // a point of its own: kept
+			}
+		}
+
+		return true;
 	}
 
 	// THE WALK FROM THE SKY (the owner's morph door, 2026-11-30; Dietrich's case). A drop starts at (x0, sky, z0) and falls drifting driftX, driftZ

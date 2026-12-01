@@ -3690,9 +3690,16 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	}
 
 	// THE OVERLAP RULE (Bishop, 2026-11-30): with every module ticked and the line from the sky, two modules whose boxes share an x, z would
-	// both land drops on the same roof: double rain. A landing point (a cell's middle, at its stop) belongs to the FIRST room, in the level's order,
-	// whose box holds it (AvPxRainWorld::LandingOwnedByAnother), so each module rains from a copy of its map keeping only its own open cells, and
-	// shares the pool by those. The log line counts what was left to another room
+	// both land drops on the same roof: double rain. A landing point belongs to the FIRST room, in the level's order, whose box holds it, and a landing
+	// that met nothing (its box's bottom) to the room below it (AvPxRainWorld::LandingOwner). Each module rains from a copy of its map keeping only
+	// the open cells not wholly another's (CellOwnedByAnother), and shares the pool by those; a drop in a kept cell whose own landing is another's is a
+	// failed try (below). The log line counts what was left to another room. THE GRID (Vasquez's Q2 and SHOULD): every raining box in a coarse grid,
+	// so the rule and the drops' walks read only the rooms over an x, z, all of it under one bound of room reads (Tao 3)
+	AvPxRainWorld::RoomGrid roomGrid;
+
+	roomGrid.Build(boxes);
+
+	long long roomReadsLeft = AvPxRainWorld::kMostRoomReads, pointsPastBound = 0;
 	std::vector<AvPxRoofMap> ownedMaps((size_t)count);   // never resized below, so the pointers into it hold
 	long long doubleCells = 0, doubleArea = 0;
 	LARGE_INTEGER ownStarted, ownEnded, ownPerSecond;
@@ -3720,7 +3727,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 				continue;
 			}
 
-			if (AvPxRainWorld::CellOwnedByAnother(boxes, r, map, k))
+			if (AvPxRainWorld::CellOwnedByAnother(boxes, r, map, k, &roomGrid, &roomReadsLeft))
 			{
 				doubleCells++;
 				doubleArea += (long long)map.cell * map.cell;
@@ -3737,22 +3744,15 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	QueryPerformanceCounter(&ownEnded);
 	QueryPerformanceFrequency(&ownPerSecond);
 	LogString("AvPx rain: the overlap rule: " + std::to_string(doubleCells) + " open cells (" + std::to_string(doubleArea / 1000000)
-	          + " m2) land in another room's box first and are left to it (double rain avoided), in "
+	          + " m2) wholly another room's and left to it (double rain avoided), in "
 	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
 
-	// The other rooms a drop's walk reads off its own map (Vasquez's Q2): every raining room's box and (owned) map, found through a coarse grid
-	AvPxRainWorld::RoomGrid roomGrid;
-
-	roomGrid.Build(boxes);
-
+	// The other rooms a drop's walk reads off its own map (Vasquez's Q2): every raining room's box and (owned) map, found through the grid
 	AvPxRainWorld::Others others;
 
 	others.boxes = &boxes;
 	others.maps = &roofMaps;
 	others.grid = &roomGrid;
-
-	long long roomReadsLeft = AvPxRainWorld::kMostRoomReads, pointsPastBound = 0;   // THE COST'S BOUND (Tao 3): the room reads the walks may take
-
 	others.readsLeft = &roomReadsLeft;
 	others.pastBudget = &pointsPastBound;
 
@@ -3796,7 +3796,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	QueryPerformanceCounter(&started);
 	memset(corners, 0, bytes);
 
-	long long made = 0, unmade = 0, pastTheBox = 0;
+	long long made = 0, unmade = 0, pastTheBox = 0, notItsOwn = 0;
 	std::vector<int> madeIn((size_t)count, 0);   // each module's drops made, for its log line
 
 	// RAIN FROM THE SKY (the owner, 2026-11-30: "Fall from the sky height"). The level's sky is its highest raining box top; each module's is that, held to at most
@@ -3889,6 +3889,15 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 					{
 						pastTheBox++;
 						continue;   // past the box's edge, in a cell the box cuts: a failed try
+					}
+
+					// THE OVERLAP RULE, drop by drop: a kept cell can be partly another room's (a box overlapping it by part of a cell), so a drop whose own
+					// landing is another's is a failed try, and a strip two boxes share is rained once
+					if (AvPxRainWorld::LandingOwnedByAnother(boxes, r, x, roofs->stop[(size_t)k], z,
+					                                         (size_t)k < roofs->lands.size() && roofs->lands[(size_t)k] == kAvPxRoofLandsBottom, &roomGrid, &roomReadsLeft))
+					{
+						notItsOwn++;
+						continue;
 					}
 
 					landX = (int)x;   // inside the box: within +-2^24
@@ -4024,8 +4033,9 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	LogString("AvPx rain: the doors: " + std::string(anyDoor ? "the highest shut door face at y " + std::to_string(highestDoor) : "no door over any raining cell")
 	          + ";" + doorSays + " " + std::to_string(doorDrops[0]) + " drops under no door; " + std::to_string(pathsUnread)
 	          + " drops whose path, below the highest door, is where no raining room's map holds it (a door there isn't read)");
-	LogString("AvPx rain: off their own maps, the drops' walks looked at " + std::to_string(AvPxRainWorld::kMostRoomReads - roomReadsLeft) + " rooms (the bound: "
-	          + std::to_string(AvPxRainWorld::kMostRoomReads) + ", Tao 3); " + std::to_string(pointsPastBound) + " off-map points past it were read as no room's");
+	LogString("AvPx rain: the overlap rule and the drops' walks read " + std::to_string(AvPxRainWorld::kMostRoomReads - roomReadsLeft) + " rooms (the bound: "
+	          + std::to_string(AvPxRainWorld::kMostRoomReads) + ", Tao 3; " + (roomReadsLeft > 0 ? "not spent" : "SPENT: past it a landing was its own room's") + "); "
+	          + std::to_string(pointsPastBound) + " off-map points past it were read as no room's");
 
 	double const eyeVolume = (double)eyeOpen / 1e6 * 3.0;   // m3: the open sky in m2, 3 m deep
 
@@ -4036,7 +4046,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	LogString("AvPx rain: " + std::to_string(pool) + " drops shared out per open sky over " + std::to_string(count) + " raining modules (at most "
 	          + std::to_string(kAvPxRainMostDrops) + "), " + std::to_string(made) + " made in the world, " + std::to_string(unmade) + " not made for want of a fall of "
-	          + std::to_string(kAvPxRoofLeastFall) + " under the open sky in 8 tries, " + std::to_string(pastTheBox) + " tries past a box's edge tried again, "
+	          + std::to_string(kAvPxRoofLeastFall) + " under the open sky in 8 tries, " + std::to_string(pastTheBox) + " tries past a box's edge and " + std::to_string(notItsOwn)
+	          + " on another room's part of a cell tried again, "
 	          + std::to_string(bytes / 1024)
 	          + " KB on the card, in " + std::to_string(perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0) + " ms");
 	return true;
