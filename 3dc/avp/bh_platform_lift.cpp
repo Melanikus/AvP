@@ -846,12 +846,46 @@ void LoadStrategy_PlatformLift(SAVE_BLOCK_STRATEGY_HEADER* header)
 	//start copying stuff
 	
 	COPYELEMENT_LOAD(activationDelayTimer)
-	COPYELEMENT_LOAD(state)
+
+	// its state is one of the lift's four (THE LEVEL'S REACH, save_checks.h; added 2026-11-30 by Melanikus (Drake)); otherwise it keeps its own
+	if (Save_NumberIsInRange((int)block->state, PLBS_AtRest, PLBS_GoingDown))
+	{
+		platformliftdata->state = block->state;
+	}
+
 	COPYELEMENT_LOAD(Enabled)
 	COPYELEMENT_LOAD(OneUse)
 
+	// The car's own place, as the level put it, before the save's goes over it
+	DYNAMICSBLOCK const own = *sbPtr->DynPtr;
+
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsNeitherOff);
 
+	// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a car only ever moves up and down its own
+	// track, so its saved place, and its last frame's, have its home's x and z and a height from its top end to its bottom end. Otherwise it
+	// keeps the place the level gave it, counted
+	if (!Save_LiftCarIsOnItsTrack(&sbPtr->DynPtr->Position, &platformliftdata->homePosition, platformliftdata->upHeight, platformliftdata->downHeight)
+	    || !Save_LiftCarIsOnItsTrack(&sbPtr->DynPtr->PrevPosition, &platformliftdata->homePosition, platformliftdata->upHeight, platformliftdata->downHeight))
+	{
+		Save_NoteRefused("a lift's car off its track");
+		sbPtr->DynPtr->Position = own.Position;
+		sbPtr->DynPtr->PrevPosition = own.PrevPosition;
+		memcpy(sbPtr->DynPtr->ObjectVertices, own.ObjectVertices, sizeof(own.ObjectVertices));
+	}
+
+	// And its step keeps to the track too: the lift is the one kind whose step the game doesn't make again each frame (UseDisplacement,
+	// dynblock.cpp), so a saved step is up or down only, and none unless the car is moving. Otherwise it keeps its own, counted
+	bool const moving = platformliftdata->state == PLBS_GoingUp || platformliftdata->state == PLBS_GoingDown;
+
+	// The save is loaded between the frame's behaviours and its dynamics (game.cpp), so the dynamics take this step once before the car's
+	// own code makes the next: where it leads has to be on the track as well
+	if (!Save_LiftStepIsOnItsTrack(&sbPtr->DynPtr->Displacement, moving)
+	    || !Save_LiftStepEndsOnItsTrack(&sbPtr->DynPtr->Position, &sbPtr->DynPtr->Displacement, &platformliftdata->homePosition, platformliftdata->upHeight,
+	                                    platformliftdata->downHeight))
+	{
+		Save_NoteRefused("a lift's car off its track");
+		sbPtr->DynPtr->Displacement = own.Displacement;
+	}
 }
 
 

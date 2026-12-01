@@ -2203,8 +2203,8 @@ void LoadStrategy_Player(SAVE_BLOCK_STRATEGY_HEADER* header)
 
 			playerStatusPtr->WeaponSlot[i].PrimaryLeftoverRounds = ammo == AMMO_NONE ? 0 : Reload_PileFromASave(block->WeaponSlot[i].PrimaryLeftoverRounds, TemplateAmmo[ammo].AmmoPerMagazine, block->WeaponSlot[i].PrimaryMagazinesRemaining);
 		}
-		playerStatusPtr->WeaponSlot[i].PositionOffset = block->WeaponSlot[i].PositionOffset;
-		playerStatusPtr->WeaponSlot[i].DirectionOffset = block->WeaponSlot[i].DirectionOffset;
+		Save_HoldDistance(&playerStatusPtr->WeaponSlot[i].PositionOffset, &block->WeaponSlot[i].PositionOffset);   // THE LEVEL'S REACH (save_checks.h)
+		Save_HoldAngles(&playerStatusPtr->WeaponSlot[i].DirectionOffset, &block->WeaponSlot[i].DirectionOffset);
 		playerStatusPtr->WeaponSlot[i].Possessed = block->WeaponSlot[i].Possessed;
 	}
 
@@ -2220,9 +2220,9 @@ void LoadStrategy_Player(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 
 	//some stuff for the weapon displayblock
-	PlayersWeapon.ObWorld = block->Weapon_World;
-	PlayersWeapon.ObEuler = block->Weapon_Euler;
-	PlayersWeapon.ObMat = block->Weapon_Matrix;
+	Save_HoldPlace(&PlayersWeapon.ObWorld, &block->Weapon_World);
+	Save_HoldAngles(&PlayersWeapon.ObEuler, &block->Weapon_Euler);
+	Save_HoldTurn(&PlayersWeapon.ObMat, &block->Weapon_Matrix);
 
 	//global
 	if(Save_VisionModeIsValid(block->CurrentVisionMode))
