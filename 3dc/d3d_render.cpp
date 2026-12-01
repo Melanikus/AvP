@@ -92,6 +92,9 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   an animated polygon's corners are read in 16.16, as CreateTxAnimUVArray now gives them, so flowing animated textures move smoothly
 //   (#97, reported by Bobblen). See texture_animation.h
+// Modified 2026-12-01 by Melanikus (Drake) for the AvP port:
+//   a video screen's frame goes into its texture only through FMVTexture_CopyFrame (FmvCutscenes.h), which refuses a texture any row of it wouldn't fit
+//   (Bishop's FMV index card)
 #include "console.h"
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "debug_view.h"      // the normals view (Drake 11-20)
@@ -1498,8 +1501,12 @@ void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 	uint32_t height = 0;
 	Tex_GetDimensions(ftPtr->textureID, width, height);
 
-	uint8_t *srcPtr = &ftPtr->RGBBuffer[0];
-	uint8_t *destPtr = 0;
+	// what the card really made: its bits a texel, and its size, which can be more than was asked for (or less, at a card's limit)
+	Texture const &made = Tex_GetTextureDetails(ftPtr->textureID);
+	uint32_t const bitsPerPixel = made.bitsPerPixel;
+	uint32_t const realWidth = made.realWidth;
+	uint32_t const realHeight = made.realHeight;
+
 	uint8_t *originalPtr = 0;
 	uint32_t pitch = 0;
 
@@ -1509,16 +1516,18 @@ void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 		return;
 	}
 
-	for (uint32_t y = 0; y < height; y++)
+	// THE FRAME ONLY INTO A TEXTURE IT FITS (FMVTexture_CopyFrame checks each row against the lock's pitch and what the card made; Bishop's FMV index card).
+	// A refused one stays as it was, said once a run
+	if (!FMVTexture_CopyFrame(ftPtr->RGBBuffer, width, height, originalPtr, pitch, bitsPerPixel, realWidth, realHeight))
 	{
-		destPtr = originalPtr + y * pitch;
+		static bool refusalSaid = false;
 
-		for (uint32_t x = 0; x < width; x++)
+		if (!refusalSaid)
 		{
-			memcpy(destPtr, srcPtr, sizeof(uint32_t));
-
-			destPtr += sizeof(uint32_t);
-			srcPtr  += sizeof(uint32_t);
+			refusalSaid = true;
+			LogString("film screen: texture " + std::to_string((unsigned long long)ftPtr->textureID) + " (" + std::to_string(width) + " x " + std::to_string(height) + ", made " +
+				std::to_string(realWidth) + " x " + std::to_string(realHeight) + " at " + std::to_string(bitsPerPixel) + " bits a texel, locked rows of " + std::to_string(pitch) +
+				" bytes) can't hold a film's frame, so nothing is drawn into it (said once a run)");
 		}
 	}
 
