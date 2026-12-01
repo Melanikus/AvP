@@ -12,6 +12,15 @@
 // refuses to build if the checks aren't on, rather than pass quietly. That also catches a setting that turns them off again later on the
 // same line, and a compiler too old to know them. tests/stl_bounds_canary_test proves, by running, that they really stop a program.
 //
+// NO CRASH BOX, EVER (added 2026-12-01 by Melanikus (Drake), Bishop's order after the owner found Windows' "the memory could not be read" box
+// on his desktop, from a take-out row's test). A test can crash: by its own bug, or because a take-out row broke the code on purpose
+// (tests/takeouts), which is how that row is noticed. Windows then puts up a box and holds the crashed test until someone closes it, so the run
+// waits out its time limit, and the box waits on the desktop. Whether it does depended on who started the test: one started by PowerShell's
+// Start-Process (the take-out runner) got the box, one started from Git Bash didn't. So every test tells Windows itself, as it starts, to put up
+// no box for a crash, nor for a disk or a file it can't read, as hudson.cpp does for a Hudson run; a crash then ends the test at once with its
+// own code, which the run reports as a failure. Each C++ file of a test says it once (a value of its own in each, so the linker can't drop it,
+// as it may a shared one nobody reads). tests/no_crash_box_test proves it by running.
+//
 // C files skip this: they don't use the standard library's containers.
 
 #pragma once
@@ -23,5 +32,10 @@
 #if !defined(_MSVC_STL_HARDENING_VECTOR) || !_MSVC_STL_HARDENING_VECTOR
 #error "Every test is built with the standard library's bounds checks: its .args needs /D_MSVC_STL_HARDENING=1 (tests/every_test/every_test.h says why)"
 #endif
+
+// Windows' own SetErrorMode (errhandlingapi.h), said here as windows.h says it, so no test has to bring in windows.h for it. The numbers are
+// SEM_FAILCRITICALERRORS (1), SEM_NOGPFAULTERRORBOX (2) and SEM_NOOPENFILEERRORBOX (0x8000).
+extern "C" __declspec(dllimport) unsigned int __stdcall SetErrorMode(unsigned int mode);
+static unsigned int const everyTestErrorModeBefore = SetErrorMode(0x0001u | 0x0002u | 0x8000u);
 
 #endif
