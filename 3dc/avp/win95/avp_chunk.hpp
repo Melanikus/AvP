@@ -351,6 +351,9 @@ public :
 
 	AVP_Particle_Generator_Chunk(Chunk_With_Children * const parent,const char *, size_t const);
 
+	// Refuses the level when this particle generator holds no data chunk (see avp_chunk.cpp)
+	virtual void post_input_processing();
+
 	AVP_Particle_Generator_Data_Chunk* get_data_chunk();
 	Object_Alternate_Locations_Chunk* get_alternate_locations_chunk();
 	Indexed_Sound_Chunk* get_sound_chunk();

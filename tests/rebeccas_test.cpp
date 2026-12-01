@@ -4716,9 +4716,25 @@ static bool ParticleKindAccepted(int kind)
 	return ChunkAccepted(MakeChunk<AVP_Particle_Generator_Data_Chunk>, bytes, 72);
 }
 
+// A particle generator holding the chunks from start up to end, and whether the level would be accepted
+static bool ParticleGeneratorHoldingAccepted(char const * start, char const * end)
+{
+	File_Chunk file;
+	Parent_File = &file;
+
+	std::unique_ptr<AVP_Particle_Generator_Chunk> const made(new AVP_Particle_Generator_Chunk(&file, start, (size_t)(end - start)));
+	file.post_input_processing();
+
+	bool const accepted = (file.error_code == 0);
+
+	Parent_File = 0;
+
+	return accepted;
+}
+
 static void TestParticleKind()
 {
-	puts("41. a particle generator's kind");
+	puts("41. a particle generator's kind, and its data chunk");
 
 	Check(ParticleKindAccepted(0), "a particle generator of the first kind, sparks, is accepted");
 	Check(ParticleKindAccepted(1) && ParticleKindAccepted(2), "and the two kinds between, steam and black smoke");
@@ -4727,6 +4743,14 @@ static void TestParticleKind()
 	Check(!ParticleKindAccepted(-1), "a negative kind is refused");
 	Check(!ParticleKindAccepted(0x7fffffff), "the largest number there is as a kind is refused");
 	Check(!ParticleKindAccepted((int)0x80000000), "and the most negative");
+
+	// A particle generator has to hold its data chunk: the game reads it as soon as it sets the level up, for its kind, where it stands and
+	// which way it points. One without it refuses the level, whatever else it holds. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+	alignas(int) static char holding[256];
+
+	Check(ParticleGeneratorHoldingAccepted(holding, PutChunk(holding, "PARGENDA", 72) + 72), "a particle generator with its data chunk is accepted");
+	Check(!ParticleGeneratorHoldingAccepted(holding, holding), "a particle generator with nothing in it is refused");
+	Check(!ParticleGeneratorHoldingAccepted(holding, PutChunk(holding, "NOTADATA", 4) + 4), "and so is one holding only a chunk of another kind, with no data chunk");
 }
 
 // 42. Turns. A turn is kept as four fractions, and each part has to be a real number from -2 to 2 (CheckTurn, in chunk.hpp): a real turn's
