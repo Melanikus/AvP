@@ -2022,8 +2022,11 @@ TEMPLATE_WEAPON_DATA	TemplateWeapon[MAX_NO_OF_WEAPON_TEMPLATES] =
 		4,
 	    /* GunCrosshairSpeed;  integer, how fast the gun moves. */
 	    160,
+	    // 0, so the crosshair stays in the middle, as the grenade launcher's. WEAPON_MYSTERYGUN was Rebellion's unused copy of the smartgun, and its
+	    // 55000 made the M79's crosshair drift onto targets like the smartgun's (the owner, 2026-11-30; changed by Melanikus (Vasquez) for the AvP
+	    // port). The M79 is no smart gun: IsSmartTarget is 0 below
 	    /* SmartTargetRadius */
-	    55000,
+	    0,
 		/* RestPosition; */
 		{0,0,0},
 		

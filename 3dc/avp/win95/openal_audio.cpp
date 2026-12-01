@@ -22,6 +22,13 @@
 // Modified 2026-11-25 by Melanikus (Vasquez) for the AvP port:
 //   a 3D sound is refused while there is no listener (no view yet, before a level makes one), instead of reading the view through a
 //   pointer that is 0 (tests/sound_no_listener_test.cpp)
+// Modified 2026-11-27 by Melanikus (Drake) for the AvP port:
+//   a WAV's header is read in one place for both loaders (WavHeader_Read, wav_chunks.h) and checked against what the game plays and the
+//   file's own bytes before any memory is asked for its sound; a WAV that fails is refused with its name and reason in the log, where
+//   three asserts were, and one refused from a sound bank is stepped over, so the next sound is still found
+// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+//   the list of sources is a fixed array that never moves, emptied when the sound system ends, once every sound stream has let go of
+//   its source; before, each start made it 255 longer, and growing it moved what the pointers held into it pointed at
 
 #ifdef USE_OPENAL
 
@@ -43,6 +50,7 @@
 #include <math.h>
 #include <new>
 #include "wav_chunks.h"
+#include "plain_file_name.h"
 #include "reverb_choice.h"
 #include <AL\al.h>
 #include <AL\alc.h>
@@ -81,7 +89,13 @@ struct AlOrientation
 	ALvector up;
 };
 
-std::vector<sndSource> sourceList;
+// THE SOURCES, in a list that never moves. Each playing sound, and each sound stream for as long as it lives, holds a pointer to its place
+// in it, so it's a fixed array of kMostSources, of which the first sourceCount are made. Before, it was a std::vector that every start of the
+// sound system made 255 longer, and a vector that grows moves what's in it, so a pointer held across a start would point at memory that had
+// been let go of. PlatEndSoundSys empties it, once every stream has let go of its source (AudioStream_LetGoOfSources).
+static const size_t kMostSources = 255;
+static sndSource sourceList[kMostSources];
+static size_t sourceCount = 0;
 
 static ALvector playerPosition;
 static ALvector playerLookAt;
@@ -758,13 +772,15 @@ int PlatStartSoundSys()
 
 	alGetError(); // clear error stack
 
-	// try create up to 255 sources
-	for (size_t i = 0; i < 255; i++)
+	// try create up to kMostSources sources, each made in its own place in the list, from the first free place (the first, after an end)
+	while (sourceCount < kMostSources)
 	{
-		sndSource newSource;
+		sndSource &newSource = sourceList[sourceCount];
+		newSource = sndSource();
 		alGenSources(1, &newSource._alSource);
 
 		if (alGetError() != AL_NO_ERROR) {
+			newSource = sndSource();
 			break;
 		}
 
@@ -777,18 +793,18 @@ int PlatStartSoundSys()
 		alSource3f(newSource._alSource, AL_VELOCITY, 0.0f, 0.0f, 0.0f);
 		alSourcei(newSource._alSource, AL_LOOPING, AL_FALSE);
 
-		sourceList.push_back(newSource);
+		sourceCount++;
 		alGetError(); // clear error stack
 	}
 
-	if (sourceList.size() == 0) { // should we allow less than 255? 32 sources?
+	if (sourceCount == 0) { // should we allow less than 255? 32 sources?
 		Con_PrintError("Source creation failed for OpenAL");
 		PlatEndSoundSys();
 		return 0;
 	}
-	else 
+	else
 	{
-		sprintf(buf, "Created %u sources for OpenAL", sourceList.size());
+		sprintf(buf, "Created %u sources for OpenAL", (unsigned)sourceCount);
 		Con_PrintMessage(buf);
 	}
 
@@ -835,13 +851,23 @@ void PlatEndSoundSys()
 	// lets check all sounds are stopped and released here (important to handle alt+f4 close)
 	SoundSys_RemoveAll();
 
+	// and every sound stream still alive lets go of its source, so nothing holds one once they're gone
+	AudioStream_LetGoOfSources();
+
 	// release sources
-	for (size_t i = 0; i < sourceList.size(); i++) {
+	for (size_t i = 0; i < sourceCount; i++) {
 		if (efxAvailable) {
 			alSource3i(sourceList[i]._alSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL);
 		}
 		alDeleteSources(1, &sourceList[i]._alSource);
 	}
+
+	// The list is empty again, every place as new, so the next start makes its sources in the same places, and none is left over to be
+	// handed out (before, each start made the list 255 longer: the owner's editor log, 255, 510, 765, 1,020 in one sitting)
+	for (size_t i = 0; i < kMostSources; i++) {
+		sourceList[i] = sndSource();
+	}
+	sourceCount = 0;
 
 	if (efxAvailable) {
 		alAuxiliaryEffectSloti(effectSlot, AL_EFFECTSLOT_EFFECT, AL_EFFECT_NULL);
@@ -896,7 +922,7 @@ int PlatChangeGlobalVolume(int volume)
 
 static sndSource* FindFreeSource()
 {
-	for (size_t i = 0; i < sourceList.size(); i++) 
+	for (size_t i = 0; i < sourceCount; i++)
 	{
 		if (sourceList[i]._isFree) 
 		{
@@ -1303,6 +1329,17 @@ int ReturnInvalidWAV()
 	return 0;
 }
 
+// A WAV the game won't play: said in the console as before, and in the log with its name, printable as a name from a file has to be, and why. This
+// sound alone stays silent.
+static int RefusedWAV(const std::string &name, const char *why)
+{
+	LogString("sound: refused the WAV " + PlainFileName_Printable(name.c_str()) + ": " + why);
+	return ReturnInvalidWAV();
+}
+
+// wav_chunks.h refuses a rate the sound system can't play, so its two limits are the sound system's own
+static_assert(kWavSlowestRate == (uint32_t)FREQUENCY_MINPLAT && kWavFastestRate == (uint32_t)FREQUENCY_MAXPLAT, "wav_chunks.h's rates are psndplat.h's");
+
 // The most sound data one WAV file may hold. The largest of the 1,656 sounds in the stock game is 172,282 bytes, and
 // 64 MB is about six minutes of CD-quality stereo, so this leaves plenty of room for a mod.
 static const uint32_t kMaxWavDataBytes = 64 * 1024 * 1024;
@@ -1332,48 +1369,20 @@ int LoadWavFile(int soundNum, const std::string &fileName)
 		return 0;
 	}
 
-	// Read the WAV RIFF header
-	uint32_t chunkID = fStream.GetUint32BE();
-	if (chunkID != 'RIFF') {
-		return ReturnInvalidWAV();
-	}
+	// The header, checked against what the game plays and against the file's own bytes before any memory is asked for (wav_chunks.h)
+	WavHeader header;
+	const char *const refused = WavHeader_Read(fStream, kMaxWavDataBytes, &header);
 
-	uint32_t chunkSize = fStream.GetUint32LE();
-	uint32_t format    = fStream.GetUint32BE();
-	if (format != 'WAVE') {
-		return ReturnInvalidWAV();
-	}
-
-	uint32_t subChunkID = fStream.GetUint32BE();
-	if (subChunkID != 'fmt ') {
-		return ReturnInvalidWAV();
-	}
-
-	uint32_t subChunkSize = fStream.GetUint32LE();
-
-	uint16_t wFormatTag      = fStream.GetUint16LE();
-	uint16_t nChannels       = fStream.GetUint16LE();
-	uint32_t nSamplesPerSec  = fStream.GetUint32LE();
-	uint32_t nAvgBytesPerSec = fStream.GetUint32LE();
-	uint16_t nBlockAlign     = fStream.GetUint16LE();
-	uint16_t wBitsPerSample  = fStream.GetUint16LE();
-
-	// if not PCM
-	if (subChunkSize == 18) {
-		uint16_t cbSize = fStream.GetUint16LE();
-		assert(cbSize == 0);
-	}
-	else if (subChunkSize != 16) {
-		Con_PrintError("Only PCM WAV files are supported");
-		return 0;
-	}
-
-	if (!FindWavDataChunk(fStream))
+	if (refused)
 	{
-		return ReturnInvalidWAV();
+		return RefusedWAV(fileName, refused);
 	}
 
-	uint32_t nAudioBytes = fStream.GetUint32LE();
+	uint32_t const nAudioBytes     = header.dataBytes;
+	uint16_t const nChannels       = header.format.channels;
+	uint32_t const nSamplesPerSec  = header.format.samplesPerSec;
+	uint32_t const nAvgBytesPerSec = header.format.avgBytesPerSec;
+	uint16_t const wBitsPerSample  = header.format.bitsPerSample;
 
 	ALenum alFormat = GetALFormat(wBitsPerSample, nChannels);
 
@@ -1386,10 +1395,10 @@ int LoadWavFile(int soundNum, const std::string &fileName)
 	uint32_t nBytesRead = fStream.ReadBytes(GameSounds[soundNum].audioBuffer, nAudioBytes);
 	if (nBytesRead != nAudioBytes)
 	{
-		LOCALASSERT(1==0);
+		// the header said the file holds this much, so it changed or the disk failed while it was read: this sound alone is lost
 		delete[] GameSounds[soundNum].audioBuffer;
 		GameSounds[soundNum].audioBuffer = NULL;
-		return 0;
+		return RefusedWAV(fileName, "its sound couldn't all be read");
 	}
 
 	// create and store audio buffer
@@ -1431,52 +1440,29 @@ int ExtractWavFile(int soundNum, FileStream &fStream)
 	// skip string null terminator
 	fStream.GetByte();
 
-	// Read the RIFF chunk header
-	uint32_t chunkID = fStream.GetUint32BE();
-	if (chunkID != 'RIFF') {
-		return ReturnInvalidWAV();
-	}
+	// The header, checked against what the game plays and against the bank's own bytes before any memory is asked for (wav_chunks.h)
+	WavHeader header;
+	const char *const refused = WavHeader_Read(fStream, kMaxWavDataBytes, &header);
 
-	uint32_t chunkSize = fStream.GetUint32LE();
+	startOffset = header.riffStart;
+	totalChunkSize = header.riffSize;
 
-	totalChunkSize = chunkSize;
-	startOffset = fStream.GetCurrentPos();
-
-	uint32_t format = fStream.GetUint32BE();
-	if (format != 'WAVE') {
-		return ReturnInvalidWAV();
-	}
-
-	uint32_t subChunkID = fStream.GetUint32BE();
-	if (subChunkID != 'fmt ') {
-		return ReturnInvalidWAV();
-	}
-
-	uint32_t subChunkSize = fStream.GetUint32LE();
-
-	uint16_t wFormatTag      = fStream.GetUint16LE();
-	uint16_t nChannels       = fStream.GetUint16LE();
-	uint32_t nSamplesPerSec  = fStream.GetUint32LE();
-	uint32_t nAvgBytesPerSec = fStream.GetUint32LE();
-	uint16_t nBlockAlign     = fStream.GetUint16LE();
-	uint16_t wBitsPerSample  = fStream.GetUint16LE();
-
-	// if not PCM
-	if (subChunkSize == 18) {
-		uint16_t cbSize = fStream.GetUint16LE();
-		assert(cbSize == 0);
-	}
-	else if (subChunkSize != 16) {
-		Con_PrintError("Only PCM WAV files are supported");
-		return 0;
-	}
-
-	if (!FindWavDataChunk(fStream))
+	if (refused)
 	{
-		return ReturnInvalidWAV();
+		// step over this sound when its size was read, so that the next one in the sound bank is still found
+		if (header.riffSizeRead)
+		{
+			fStream.Seek(startOffset + totalChunkSize, FileStream::SeekStart);
+		}
+
+		return RefusedWAV(GameSounds[soundNum].wavName, refused);
 	}
 
-	uint32_t nAudioBytes = fStream.GetUint32LE();
+	uint32_t const nAudioBytes     = header.dataBytes;
+	uint16_t const nChannels       = header.format.channels;
+	uint32_t const nSamplesPerSec  = header.format.samplesPerSec;
+	uint32_t const nAvgBytesPerSec = header.format.avgBytesPerSec;
+	uint16_t const wBitsPerSample  = header.format.bitsPerSample;
 
 	ALenum alFormat = GetALFormat(wBitsPerSample, nChannels);
 
@@ -1492,10 +1478,11 @@ int ExtractWavFile(int soundNum, FileStream &fStream)
 
 	if (nBytesRead != nAudioBytes)
 	{
-		LOCALASSERT(1==0);
+		// the header said the bank holds this much, so it changed or the disk failed while it was read: this sound alone is lost, and stepped over
 		delete[] GameSounds[soundNum].audioBuffer;
 		GameSounds[soundNum].audioBuffer = NULL;
-		return 0;
+		fStream.Seek(startOffset + totalChunkSize, FileStream::SeekStart);
+		return RefusedWAV(GameSounds[soundNum].wavName, "its sound couldn't all be read");
 	}
 
 	// create and store audio buffer

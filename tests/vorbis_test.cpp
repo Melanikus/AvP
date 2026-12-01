@@ -114,7 +114,7 @@ int32_t AudioStream::Stop() { return 0; }
 int32_t AudioStream::SetVolume(uint32_t) { return 0; }
 uint32_t AudioStream::GetVolume() { return 0; }
 
-uint32_t AudioStream::WriteData(uint8_t *, uint32_t)
+uint32_t AudioStream::WriteData(uint8_t *, uint32_t, AudioStream_RanDry *)
 {
 	writeCalls++;
 	return 0;

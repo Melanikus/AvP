@@ -1106,6 +1106,21 @@ typedef struct decal_save_block_header
 	//followed by array of decals
 }DECAL_SAVE_BLOCK_HEADER;
 
+// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a saved decal's corners and middle are places,
+// and its directions are distances, each held to the level
+static bool DecalIsInTheLevel(DECAL const *decal)
+{
+	for (int i = 0; i < 4; i++)
+	{
+		if (!Save_PlaceIsInTheLevel(&decal->Vertices[i]) || !Save_DistanceIsInTheLevel(&decal->Direction[i]))
+		{
+			return false;
+		}
+	}
+
+	return Save_PlaceIsInTheLevel(&decal->Centre);
+}
+
 void Load_Decals(SAVE_BLOCK_HEADER* header)
 {
 	int i;
@@ -1134,6 +1149,14 @@ void Load_Decals(SAVE_BLOCK_HEADER* header)
 		//the module picks an entry in the list of what's on screen, so a decal that isn't in a real module is left out
 		if(Save_PlaceInListOrNone(saved_decal->ModuleIndex, ModuleArraySize) < 0)
 		{
+			saved_decal++;
+			continue;
+		}
+
+		//and so is one with a place past the level's reach, counted (THE LEVEL'S REACH, save_checks.h)
+		if(!DecalIsInTheLevel(saved_decal))
+		{
+			Save_NoteRefused("a place");
 			saved_decal++;
 			continue;
 		}

@@ -1,3 +1,5 @@
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   a shape asked for by a name no loaded file holds is said in the log (CreateShapeInstance), where a Debug-only check stood
 // Modified 2026-11-11 by Melanikus (Third) for the AvP port:
 //   a save can't turn the level's walls or its gravity off for debris (Save_RestoreDynamics, save_checks.h)
 // Modified 2026-11-06 by Melanikus for the AvP port:
@@ -366,13 +368,13 @@ void CreateShapeInstance(MODULEMAPBLOCK *mmbptr, char *shapeNamePtr)
 {
 	int shapenum;
 	shapenum = GetLoadedShapeMSL(shapeNamePtr);
-	#if debug
-	if (shapenum<=0)
+
+	// A name no loaded file holds gives -1: the log says so, once for the name, and AllocateModuleObject makes no display block for it.
+	// (Added 2026-12-01 by Melanikus (Frost) for the AvP port, where a check for Debug builds only stood.)
+	if (shapenum < 0)
 	{
-//		textprint("Unable to display shape:%s\n",shapeNamePtr);
-		LOCALASSERT(0);
+		ShapeMissing_Say(shapeNamePtr);
 	}
-	#endif
 
     mmbptr->MapShape = shapenum;
 	mmbptr->MapType = MapType_Default;

@@ -813,6 +813,18 @@
     <ClCompile Include="..\..\3dc\avp\win95\frontend\user_profile.cpp">
       <Filter>Source Files\menus</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_doors.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_data_rules.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs_level.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\avp\bh_agun.cpp">
       <Filter>Source Files\behaviours</Filter>
     </ClCompile>
@@ -926,6 +938,9 @@
     </ClCompile>
     <ClCompile Include="..\..\3dc\win95\chunk.cpp">
       <Filter>Source Files\chunks</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\win95\game_folder.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\3dc\win95\chunk_waypoint.cpp">
       <Filter>Source Files\chunks</Filter>
@@ -1160,6 +1175,9 @@
     <ClInclude Include="..\..\3dc\avp\npc_grid_smooth.h">
       <Filter>Header Files\behaviours</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\3dc\avp\npc_grid_tiles.h">
+      <Filter>Header Files\behaviours</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\3dc\avp\bonusabilities.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1204,6 +1222,9 @@
     </ClInclude>
     <ClInclude Include="..\..\3dc\avp\gameflow.h">
       <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\3dc\avp\hive_waits.h">
+      <Filter>Header Files\behaviours</Filter>
     </ClInclude>
     <ClInclude Include="..\..\3dc\avp\hmodel.h">
       <Filter>Header Files</Filter>
