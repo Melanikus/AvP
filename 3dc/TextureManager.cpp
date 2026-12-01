@@ -116,6 +116,23 @@ void Tex_GetNamesVector(std::vector<std::string> &namesArray)
 	}
 }
 
+// RED (Bishop's FMV index card): each numbered by its place among the valid ones, as the video screens numbered them; the next commit gives each its own slot
+void Tex_GetNamesAndIDs(std::vector<Tex_NamedTexture> &named)
+{
+	named.clear();
+
+	for (size_t i = 0; i < textureList.size(); i++)
+	{
+		if (textureList[i].isValid)
+		{
+			Tex_NamedTexture one;
+			one.textureID = named.size();
+			one.name = textureList[i].name;
+			named.push_back(one);
+		}
+	}
+}
+
 static texID_t Tex_GetFreeID()
 {
 	for (size_t i = 0; i < textureList.size(); i++)
