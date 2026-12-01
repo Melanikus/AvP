@@ -1,7 +1,7 @@
 # Playing the tester build
 
 **This is a pre-release for testers, not a release.** It has the security fixes so far and the Custom maps page. **It's single
-player only:** online play, and co-op with it, comes in a later beta (section 3). Read "Stay safe" before you play, and please send
+player only:** online play, and co-op with it, comes in a later release (section 3). Read "Stay safe" before you play, and please send
 us your logs.
 
 ## What you need
@@ -16,9 +16,9 @@ download it from any site.
 **GOG:** we've never tried a GOG copy, so we can't tell you where its files go. If you try one, tell us what you find.
 
 ## 1. Check the download
-From the release page, download `AvP-<version>-windows-x86.zip` and `SHA256SUMS`, into the same folder. A beta's version ends in
-`-beta.` and its number, such as `AvP-1.0.0-beta.0-windows-x86.zip`, and the highest number is the newest. The release page also links
-VirusTotal's report on the zip.
+From the release page, download `AvP-<version>-windows-x86.zip` and `SHA256SUMS`, into the same folder. An alpha's version ends in
+`-alpha.` and its number, such as `AvP-1.0.0-alpha.0-windows-x86.zip`, and the highest number is the newest. A version's alphas come
+first, then its betas (`-beta.` and a number), then the version itself. The release page also links VirusTotal's report on the zip.
 
 1. **The zip is what the release says.** In PowerShell, in that folder:
    ```powershell
@@ -84,15 +84,18 @@ Your **game folder** is `steamapps\common\Aliens versus Predator Classic`, insid
 
    `MelPyth_MarWep.rif` holds the M5 versions of the pulse rifle, with its ammo counter, and of the pistols. With it the game
    draws those guns from it; without it, from your own `marwep.rif`, as before.
-2. **Press Play** in Steam.
-3. **To undo it,** in Steam: the game's **Properties**, **Installed Files**, **Verify integrity of game files**. That puts
-   back Steam's own files. The files we added stay until you delete them, and the original game doesn't use them.
-   Don't verify while you're testing: it puts Steam's exe back over ours.
+2. **Start AvPx:** double-click `bin\AvPx.exe`, or your shortcut to it. Steam's **Play** starts Rebellion's game, not AvPx.
+3. **To undo it,** delete the files the zip added (the table above): none of them is one of Steam's, and the original game doesn't
+   use them.
+   - **Steam's Verify integrity of game files** (the game's **Properties**, **Installed Files**) checks only the files Steam installs,
+     and none of the zip's files is one of those, so it leaves AvPx as it is. It puts back any of Steam's own files that were changed,
+     such as a level you edited: copy your edited levels first.
+   - **If an earlier test build of ours was put over `bin\AvP_Classic.exe`,** verifying brings Rebellion's exe back.
 
-## 3. Online play comes in a later beta
-This beta plays no online games. It ships no `servers.cfg`, the file that names the servers a game plays online through, so the
+## 3. Online play comes in a later release
+This release plays no online games. It ships no `servers.cfg`, the file that names the servers a game plays online through, so the
 game has no server to reach, and it reaches none. The **Online** row on the Multiplayer page says so. Co-op campaigns and the other
-multiplayer games come back with online play, in a later beta.
+multiplayer games come back with online play, in a later release.
 
 This build doesn't read one either: a `servers.cfg` added by hand changes nothing, whatever the command line.
 
@@ -132,7 +135,7 @@ This build doesn't read one either: a `servers.cfg` added by hand changes nothin
     on others it may be another key, or none, so tell us which key works for you.) It gives every marine
     gun: the shotgun, the sniper rifle, the revolver, the M79 and the rest. It's the only way to get the sniper rifle for now,
     since no level places one yet.
-- **The console's test commands are on in this beta,** typed in capitals, and using them doesn't stop you saving, unlocking levels
+- **The console's test commands are on in this alpha,** typed in capitals, and using them doesn't stop you saving, unlocking levels
   or finishing a campaign. Among them: `GIVEALLWEAPONS`, `GOD` (can't be killed), `GIMME_CHARGE` (a Predator's field charge),
   `SHOWFPS`, `SHOWPOLYCOUNT`, `LIGHT`, `WIREFRAMEMODE 0` to `3` and `MOTIONTRACKERSPEED`. `MARINEBOT`, `PREDOBOT`, `XENOBORG`,
   `ALIENBOT`, `PREDALIENBOT` and `PRAETORIANBOT` make an enemy in front of you in single player. A network game refuses all six,
