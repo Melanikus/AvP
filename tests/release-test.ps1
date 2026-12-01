@@ -189,6 +189,70 @@ Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Lone
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Text.Contains('The game uses all 1 functions')) "the one new function is counted, so a pass means something was looked at. It said: $($result.Text)"
 
+# --- The editor counts too (the owner's ruling, 2026-12-01: "Editor counts"): a function only the editor's own code calls is used, under the same
+# rules as the game's. Each row is the game with Lonely added and nothing in it calling it, beside a made-up editor, a git repository of its own with
+# the row's files in one commit, as release.yml's checkout of the editor's code is.
+$editorWork = Join-Path $temporary 'avp-release-test-editor'
+$editorQuietly = @('-C', $editorWork, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false')
+
+function Make-EditorWithFiles([hashtable]$files)
+{
+    if (Test-Path -LiteralPath $editorWork) { Remove-Item -Recurse -Force -LiteralPath $editorWork }
+    New-Item -ItemType Directory -Force $editorWork | Out-Null
+    & git -C $editorWork init -q
+
+    foreach ($path in $files.Keys)
+    {
+        Write-File (Join-Path $editorWork $path) $files[$path]
+    }
+
+    & git @editorQuietly add -A
+    & git @editorQuietly commit -q --allow-empty -m 'the editor'
+    $script:editorHead = & git -C $editorWork rev-parse HEAD
+}
+
+function With-Editor { return (New-Functions-Arguments) + @('-Editor', $editorWork) }
+
+# The editor's function holding the row's line. {{ and }} are the braces themselves, as -f fills in {0}
+$pane = "void Pane()`n{{`n`t{0}`n}}`n"
+
+Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+Make-EditorWithFiles @{ 'src/host/pane.cpp' = ($pane -f 'Lonely(1);') }
+$result = Run-Script 'check-new-functions.ps1' (With-Editor)
+Check ($result.Code -eq 0 -and $result.Text.Contains("The game and the editor's code (at $script:editorHead) use all 1 functions")) "a function only the editor's own code calls passes, and the editor's commit is said. It said: $($result.Text)"
+
+$editorNotUsedRows = @(
+    @{ What = "one only the editor's tests call"; Files = @{ 'tests/pane_test.cpp' = "int main()`n{`n`tLonely(1);`n}`n" } },
+    @{ What = "one only the editor's copy of the game calls (its avpx folder)"; Files = @{ 'avpx/3dc/game.cpp' = (Game-With 'Lonely(1);') } },
+    @{ What = 'one only an editor comment mentions'; Files = @{ 'src/host/pane.cpp' = ($pane -f '// Lonely(1);') } },
+    @{ What = 'one only an editor string mentions'; Files = @{ 'src/host/pane.cpp' = ($pane -f 'Say("Lonely(1)");') } },
+    @{ What = 'one the editor only declares'; Files = @{ 'src/host/pane.h' = "void Lonely(int x);`n" } },
+    @{ What = 'one an editor name has inside it'; Files = @{ 'src/host/pane.cpp' = ($pane -f 'LonelyHearts(1);') } },
+    @{ What = 'one an editor with no code at all leaves unused'; Files = @{ } }
+)
+
+foreach ($row in $editorNotUsedRows)
+{
+    Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+    Make-EditorWithFiles $row.Files
+    Expect-Refused 'check-new-functions.ps1' (With-Editor) "nothing in the game or the editor's code (at $script:editorHead) uses these new functions: Lonely (3dc/new.cpp:1)" "$($row.What) is refused"
+}
+
+# Without -Editor, a function only the editor calls is still refused: the editor is read only when it's given
+Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+Make-EditorWithFiles @{ 'src/host/pane.cpp' = ($pane -f 'Lonely(1);') }
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:1)' 'with no editor given, only the game counts'
+
+# An editor that isn't a checkout of its own is refused, with words, never searched: a plain folder inside the game's own checkout would have git answer
+# for the game, and every search of the editor would find nothing
+Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-Editor', (Join-Path $temporary 'avp-release-test-no-editor'))) "the editor's code isn't at" 'an editor folder that is not there is refused'
+Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-Editor', (Join-Path $work '3dc'))) "isn't a git checkout with a commit in it" 'a plain folder inside the game''s checkout is refused as the editor'
+if (Test-Path -LiteralPath $editorWork) { Remove-Item -Recurse -Force -LiteralPath $editorWork }
+New-Item -ItemType Directory -Force $editorWork | Out-Null
+& git -C $editorWork init -q
+Expect-Refused 'check-new-functions.ps1' (With-Editor) "isn't a git checkout with a commit in it" 'an editor checkout with no commit in it is refused'
+Remove-Item -Recurse -Force -LiteralPath $editorWork
+
 # Stock code nothing calls isn't this check's job, but only because it was there before the fixed commit
 $oldUnused = Join-Path $work '3dc/game.cpp'
 Check ((Get-Content -Raw -LiteralPath $oldUnused).Contains('Stock_NothingCallsThis')) 'and a function that was already unused was left alone, not judged'
@@ -202,8 +266,11 @@ Expect-Refused 'check-new-functions.ps1' @('-Repository', $work, '-Since', ('0' 
 
 # Not told where the repository is, as release.yml doesn't tell it. With the history there, as on Ubuntu, this reads the real code, and the log says what it found.
 # What it found can't fail this, because a function can land in one pull request and its caller in the next: only a release refuses. With no history, it says so.
-$result = Run-Script 'check-new-functions.ps1' @()
-$gaveAnAnswer = $result.Text.Contains('The game uses all') -or $result.Text.Contains('nothing in the game uses these new functions')
+# Where the job checked the editor's code out beside it (tests.yml's release-checks-on-ubuntu, as release.yml does), that's read too.
+$realEditor = Join-Path $repository 'editor-code'
+$realArguments = if (Test-Path -LiteralPath (Join-Path $realEditor '.git')) { @('-Editor', $realEditor) } else { @() }
+$result = Run-Script 'check-new-functions.ps1' $realArguments
+$gaveAnAnswer = $result.Text.Contains('The game uses all') -or $result.Text.Contains("The game and the editor's code") -or $result.Text.Contains('uses these new functions')
 $hasNoHistory = $result.Text.Contains("isn't here, so nothing can be compared")
 Check ($gaveAnAnswer -or ($hasNoHistory -and -not $OnlyNewFunctions)) "check-new-functions.ps1 finds the repository by itself. It said: $($result.Text)"
 # A checkout without the history, as the Windows Unit tests job has, can only say the older commit isn't there. The job
@@ -3169,7 +3236,10 @@ Check ($top -match '(?m)^permissions: \{\}$') 'by default no job can do anything
 Check ($checkJob -match 'run: \./tools/check-release\.ps1 -Version \$env:VERSION\n') 'the first job runs the checks'
 Check ($checkJob -match 'run: \./tools/check-hudson-asleep\.ps1\n') 'and refuses any way a player''s game could run Hudson'
 Check ($checkJob -match 'run: \./tools/check-online-play\.ps1\n') 'and refuses any way a player''s game could play online but the safe way'
-Check ($checkJob -match 'run: \./tools/check-new-functions\.ps1\n') 'and refuses a new function the game does not use'
+Check ($checkJob -match 'run: \./tools/check-new-functions\.ps1 -Editor editor-code\n') 'and refuses a new function neither the game nor the editor''s code uses'
+Check ($checkJob -match '(?m)^          repository: Melanikus/AVP_OpenInteng\n          ref: main\n          path: editor-code\n          persist-credentials: false\n          fetch-depth: 1\n          submodules: false$') 'the editor''s public code is checked out to be read: its newest commit only, no token kept, no submodules, in a folder of its own'
+Check-Order $checkJob 'run: ./tools/check-online-play.ps1' 'repository: Melanikus/AVP_OpenInteng' 'after the checks that read this repository''s own files'
+Check-Order $checkJob 'repository: Melanikus/AVP_OpenInteng' 'run: ./tools/check-new-functions.ps1' 'and before the new-function check reads it'
 Check ($checkJob -match '(?m)^          fetch-depth: 0\b') 'with the history it needs to compare'
 Check (-not $withoutComments.Contains('-WithoutGitHub')) 'and never leaves out the ones that ask GitHub'
 Check ($buildJob -match '(?m)^    needs: check$') 'the build needs the checks to have passed'
@@ -3318,8 +3388,8 @@ foreach ($match in [regex]::Matches($withoutComments, '(?m)^\s*(?:- )?uses:\s*(\
     Check ($match.Groups[1].Value -cmatch '^[a-z-]+/[a-z-]+@[0-9a-f]{40}$') "$($match.Groups[1].Value) is pinned to a full commit hash"
 }
 
-Check ($withoutComments.Split("`n").Where({ $_ -match 'actions/checkout@' }).Count -eq 3) 'three jobs check out the code'
-Check ([regex]::Matches($withoutComments, 'persist-credentials: false').Count -eq 3) 'and none leaves its token behind for what runs after to find'
+Check ($withoutComments.Split("`n").Where({ $_ -match 'actions/checkout@' }).Count -eq 4) 'three jobs check out the code, and the first also the editor''s code, to read'
+Check ([regex]::Matches($withoutComments, 'persist-credentials: false').Count -eq 4) 'and none leaves its token behind for what runs after to find'
 
 $inputUses = @([regex]::Matches($withoutComments, '.*\$\{\{\s*inputs\.[^\n]*') | ForEach-Object { $_.Value.Trim() })
 Check ($inputUses.Count -ge 1 -and @($inputUses | Where-Object { $_ -cne 'VERSION: ${{ inputs.version }}' }).Count -eq 0) 'what a person typed only ever reaches a command as a setting, so it can never be run as part of one'

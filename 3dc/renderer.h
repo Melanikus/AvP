@@ -155,12 +155,6 @@ void DrawFontQuad			(uint32_t x, uint32_t y, uint32_t charWidth, uint32_t charHe
 // Gives back true when the chain was presented. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
 struct IDirect3DSwapChain9;
 bool R_DrawScreenToChain	(IDirect3DSwapChain9 *chain, uint32_t width, uint32_t height, uint32_t background, void (*fill)(void *context), void *context);
-// The next R_DrawScreenToChain also saves its chain's picture as drawn, before it's shown, as a PNG at path, for a proof run, which has
-// nothing on the screen to capture. A path of 260 letters or more, or none, asks for nothing, and so cancels one asked for. Afterwards
-// R_ChainPictureSaved says whether the last picture asked for was saved. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port
-// (R-DRAW-CHAIN-1 D3).
-void R_SaveNextChainPicture	(const char *path);
-bool R_ChainPictureSaved		();
 // While the level editor adds its panels to the game's own frame (after the level, before the frame is shown), its text and menu calls ask for
 // places in pixels, as they are while a level runs, and not on the menus' 640 by 480 grid, which is what they read outside a running level.
 // Off again when it's done. R_DrawScreenToChain sets the same switch for its own list. Added 2026-11-15 by Melanikus (Dietrich) for the AvP port
@@ -281,13 +275,12 @@ void R_EditorMissingPictures	(int *picturesMissing, int *polygonsWithoutPicture,
 // The extent in the world of everything the three views draw, from the polygons of the display blocks in play: false when there is none yet
 bool R_EditorOrthoBounds		(int mins[3], int maxs[3]);
 struct displayblock;
-void R_SetEditorSelectedBlocks	(const struct displayblock *const *blocks, int count);
-// The same with a colour for each (ARGB; null colours: green): the editor's link colours of Module Linking, a module drawn in one, its linked modules in another
+// The editor's tinted blocks (R_SetEditorTintedBlocks, below), a colour for each (ARGB; null colours: green): the editor's link colours of Module Linking, a module drawn in one, its linked modules in another
 void R_SetEditorMixed				(bool on);   // the editor's tinted blocks are drawn SOLID even in a wire draw mode (inteng's Mixed: wire modules, painted linked ones; editor only)
 void R_SetEditorDrawObjectsOutsideModules	(bool on);   // objects that no module holds are drawn after the modules (a file of models has no module: the game draws an object with the module that holds it and leaves the rest out) (editor only; the game never calls it)
 void R_SetEditorHiddenBlocks		(const struct displayblock *const *blocks, int count, bool everyPlacedObject, bool everyModule);   // these blocks (and, when asked, every placed object, every module) are not drawn at all (editor only)
 void R_SetEditorHighlightedPolygons	(const struct displayblock *const *blocks, const int *items, int count, unsigned int argb);   // polygon items[i] of blocks[i], each drawn in argb over the level (editor only)
-void R_SetEditorTintedBlocks	(const struct displayblock *const *blocks, const unsigned int *colours, int count);   // up to 256 objects, all drawn in green
+void R_SetEditorTintedBlocks	(const struct displayblock *const *blocks, const unsigned int *colours, int count);   // up to 256 objects, each in its colour (all green with no colours)
 void R_SetEditorSelectedSection	(const struct section_data *section);   // this hierarchy section (of the model the editor shows) is drawn again in yellow (editor only; null: none)
 void R_SetEditorTurret	(struct section_data *turret, int type, int sub, int timer, int elevation);   // inteng's turret sequence in the Hierarchy view: the sections under `turret` play sequence type.sub at `timer`, `turret` itself is turned by `elevation` degrees (editor only; turret null: none)
 int R_EditorSelectedItemsDrawn	();   // how many list items the last green pass drew, for the editor's report
