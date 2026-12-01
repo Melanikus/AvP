@@ -96,7 +96,6 @@
 //   a video screen's frame goes into its texture only through FMVTexture_CopyFrame (FmvCutscenes.h), which refuses a texture any row of it wouldn't fit
 //   (Bishop's FMV index card)
 #include "console.h"
-#include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "debug_view.h"      // the normals view (Drake 11-20)
 #include "OnScreenKeyboard.h"
 #include "TextureManager.h"
@@ -397,27 +396,6 @@ static float MenuWidthShare(void)
 // chain: on one 1024 wide, everything the editor's panels drew came out 1.6 times as far from the corner as it was placed, so a click on
 // the right of its first menu's title opened the second (Melanikus, 2026-11-14). Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
 static bool drawingToChain = false;
-
-// R-DRAW-CHAIN-1 D3 (renderer.h): where the next R_DrawScreenToChain saves its chain's picture before it's shown, empty for nowhere,
-// and whether the last picture asked for was saved. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
-static char chainPicturePath[260] = "";
-static bool chainPictureSaved = false;
-
-void R_SaveNextChainPicture(const char *path)
-{
-	chainPictureSaved = false;
-	chainPicturePath[0] = '\0';
-
-	if (path && strlen(path) < sizeof(chainPicturePath))
-	{
-		strcpy_s(chainPicturePath, sizeof(chainPicturePath), path);
-	}
-}
-
-bool R_ChainPictureSaved()
-{
-	return chainPictureSaved;
-}
 
 // R-DRAW-CHAIN-1 D4 (renderer.h): the editor adds its panels to the game's own frame, so it asks for places in pixels for as long as it does
 // (drawingToChain above says what that changes). Added 2026-11-15 by Melanikus (Dietrich) for the AvP port.
@@ -4992,26 +4970,6 @@ bool R_DrawScreenToChain(IDirect3DSwapChain9 *chain, uint32_t width, uint32_t he
 
 			d3d.lpD3DDevice->EndScene();
 
-			// The chain's picture as drawn, if one was asked for (R_SaveNextChainPicture): copied off the card now, because once it's shown a
-			// discarded back buffer holds nothing certain. Asked for once, saved once.
-			if (chainPicturePath[0])
-			{
-				IDirect3DSurface9 *copy = 0;
-				D3DSURFACE_DESC size;
-
-				chainPictureSaved = SUCCEEDED(chainBuffer->GetDesc(&size))
-					&& SUCCEEDED(d3d.lpD3DDevice->CreateOffscreenPlainSurface(size.Width, size.Height, size.Format, D3DPOOL_SYSTEMMEM, &copy, NULL))
-					&& SUCCEEDED(d3d.lpD3DDevice->GetRenderTargetData(chainBuffer, copy))
-					&& PlainWrite_SurfaceToFile(chainPicturePath, D3DXIFF_PNG, copy, NULL);
-
-				if (copy)
-				{
-					copy->Release();
-				}
-
-				chainPicturePath[0] = '\0';
-			}
-
 			presented = SUCCEEDED(chain->Present(NULL, NULL, NULL, NULL, 0));
 		}
 	}
@@ -7505,11 +7463,6 @@ void R_SetEditorTintedBlocks(const struct displayblock *const *blocks, const uns
 			EditorSelectedBlocks[EditorSelectedCount++] = (DISPLAYBLOCK *)blocks[i];
 		}
 	}
-}
-
-void R_SetEditorSelectedBlocks(const struct displayblock *const *blocks, int count)
-{
-	R_SetEditorTintedBlocks(blocks, 0, count);
 }
 
 // The level editor's No Textures (R_SetEditorFillUntextured, renderer.h): the main draw lit every polygon, filled the untextured ones and drew the rest as lines; here those lines are drawn
