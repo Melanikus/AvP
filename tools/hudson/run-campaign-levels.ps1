@@ -13,7 +13,7 @@ under it.
 
   -Levels derelict,invasion_p       only these
   -SkipSinglePlayer                 only the skirmish runs, when all that's needed is that the levels start
-  -WhileInUse                       the runs don't wait for the machine to be idle (machine=shared)
+  -WhileInUse                       the runs share the machine (machine=shared): their timings mean nothing
   -Difficulty hard                  easy, medium or hard, in both kinds of run. Medium if not asked.
   -Fps 120                          no run goes faster than this many frames a second. 60 if not asked.
   -Uncapped                         as fast as they can, by name.

@@ -1,3 +1,5 @@
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+//   a run no longer waits for nobody to have touched the machine (idle= is gone), a touch no longer ends it, and the result has no touched= any more
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
 //   lanes=yes, the lane probe (hudson_lanes.h): HudsonLanesAreOn, its one alien moves while the level's own are kept still, and it ends the run
 // Modified 2026-11-18 by Melanikus (Drake) for the AvP port:
@@ -46,8 +48,7 @@
 // for, whether the mouse is where it started, and whether the sound is on. It also says what size the picture is and whether the game waits for the screen, read back from what the graphics card was really given,
 // because a run that's a different size from the last isn't the same run. A normal run says size=1280x720 vsync=off focus_frames=0 mouse=still sound=off.
 //
-// THE WATCHDOG is a small thread of its own, because the game can be stuck loading, or stuck altogether, and then nothing else would notice anything. It does two things. If anyone touches the keyboard or the
-// mouse, it says so in the log and ends the run at once: they get their machine back, and the run's timings would mean nothing anyway. And if the run goes past its time limit, it says so and ends it, because a
+// THE WATCHDOG is a small thread of its own, because the game can be stuck loading, or stuck altogether, and then nothing else would notice anything. If the run goes past its time limit, it says so and ends it, because a
 // run that's stuck should say so and stop. Ending it this way skips the game's shutdown, on purpose: the shutdown could be what's stuck.
 //
 // One thing can stop even the watchdog. It writes to the log as the game does, one at a time, so a game stuck in the middle of writing to the log stops the watchdog too. That's what the limit in
@@ -78,8 +79,9 @@
 // test the game itself makes for standing in a place, and he looks round it. If the middle has no floor, the log says how far off he is. If he goes, won't settle or moves during a hold, the log says so and the tour goes on to the next room, because someone's watching. Nothing can kill him.
 // tourfrom= starts at a room of that name and goes on to its neighbours. Without it, the tour spreads out over the whole of what joins up. holdseconds= holds each view for a number of real seconds, for someone watching.
 //
-// WHILE SOMEONE USES THE MACHINE. machine=shared is for runs that don't measure time, like pictures and logs. It doesn't wait for the machine to be idle, and touching the machine doesn't end the run: the result line says
-// machine=shared, and touched=yes if anyone did. It waits for the screen as a player's game does, so it draws no more than can be seen. Every other promise stands. What a person does never reaches any run: the game doesn't listen to the mouse or the game pads, and the window ignores keys, buttons and the wheel.
+// WHILE SOMEONE USES THE MACHINE. No run waits for the machine to be left alone, and a touch ends no run (since 2026-12-01, the owner: "JUST RUN THE TESTS"; until then a run waited
+// for idle= seconds without a touch, and a touch ended it). machine=shared is for runs that don't measure time, like pictures and logs: the result line says machine=shared, and its timings
+// mean nothing. It waits for the screen as a player's game does, so it draws no more than can be seen. Every other promise stands. What a person does never reaches any run: the game doesn't listen to the mouse or the game pads, and the window ignores keys, buttons and the wheel.
 //
 // A window can be covered by another while someone works. Pictures don't care, because they come from the picture the card has just drawn, before it's sent to the window. If Windows takes the card away altogether, as a locked
 // screen can, the game waits to get it back, the way it does for a player, and the time limit ends the run if it never comes.
@@ -317,7 +319,6 @@ static int customMapPlace = -1;
 static const char *volatile customMapStage = "none";
 static int menuReadMaps = 0, menuReadSums = 0, menuReadPictures = 0;   // menuread=all: the maps the page listed, and of them, those whose sum and picture it read
 static DWORD startedAt = 0;
-static DWORD lastTouchAtStart = 0;
 
 static int exitCode = kHudsonExitFinished;
 
@@ -343,10 +344,9 @@ static void Hudson_SmokeTestStartsAgain()
 }
 static double FramesEachSecondReached();
 static volatile LONG framesDone = 0;
-static volatile LONG machineWasTouched = 0;
 static volatile LONG resultIsWritten = 0;     // only the first to end the run gets to say how it ended
 static volatile LONG resultIsOnDisk = 0;      // and this says it has finished saying it
-static volatile LONG levelHasEnded = 0;       // nobody touching the machine matters only until then
+static volatile LONG levelHasEnded = 0;       // set by EndTheLevel: what the run does in the level (walk, gun, play, the frames watch) stops then
 static volatile LONG framesWithTheFocus = 0;
 static POINT mouseAtStart = { 0, 0 };
 static bool mouseAtStartIsKnown = false;
@@ -452,23 +452,6 @@ static volatile LONG lightingDrawn = -1;
 static volatile LONG shadowsDrawn = -1;
 static volatile LONG staticFramesWithWalls = 0;
 static volatile LONG staticFramesAsked = 0;
-
-// When anyone last touched the keyboard or the mouse, in the same milliseconds as GetTickCount. false means Windows wouldn't say.
-static bool LastTouch(DWORD *when)
-{
-	LASTINPUTINFO info;
-
-	info.cbSize = sizeof(info);
-	info.dwTime = 0;
-
-	if (!GetLastInputInfo(&info))
-	{
-		return false;
-	}
-
-	*when = info.dwTime;
-	return true;
-}
 
 // Is the mouse where it was when the run started? Windows won't say if the screen is locked, and then this doesn't guess.
 static const char *WhereTheMouseIs()
@@ -625,8 +608,8 @@ static void WriteResult(const char *howItEnded, int code)
 		_snprintf(fight, sizeof(fight) - 1, " target=%s shots=%ld hits=%ld blows=%ld acid=%ld killed=%ld/%d stalled=%ld enemy=%s", tookTheAlienAsATarget ? "yes" : "no", shotsFired, timesItWasHurt, blowsOnHim, acidOnHim, aliensKilled, plan.combatAliens, fightsStalled, WordForTheEnemy());
 	}
 
-	_snprintf(line, sizeof(line) - 1, "commit=%s level=%s frames_asked=%d frames_done=%ld seconds=%.1f rooms_asked=%d rooms_reached=%ld views_done=%ld pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld size=%ux%u vsync=%s focus_frames=%ld mouse=%s sound=%s machine=%s touched=%s ended=%s exit=%d", AVP_BUILD_COMMIT, plan.level, plan.frames, framesDone,
-		(double)(GetTickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", machineWasTouched ? "yes" : "no", howItEnded, code);
+	_snprintf(line, sizeof(line) - 1, "commit=%s level=%s frames_asked=%d frames_done=%ld seconds=%.1f rooms_asked=%d rooms_reached=%ld views_done=%ld pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld size=%ux%u vsync=%s focus_frames=%ld mouse=%s sound=%s machine=%s ended=%s exit=%d", AVP_BUILD_COMMIT, plan.level, plan.frames, framesDone,
+		(double)(GetTickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
 
 	FILE *const file = PlainWrite_FOpen(path.c_str(), "w");
 
@@ -849,19 +832,6 @@ static unsigned __stdcall WatchdogThread(void *)
 
 		WatchForFramesStopping();
 
-		DWORD touched = lastTouchAtStart;
-
-		if (!levelHasEnded && LastTouch(&touched) && touched != lastTouchAtStart)
-		{
-			InterlockedExchange(&machineWasTouched, 1);
-
-			// With machine=shared that's expected, and the result line says it happened
-			if (!plan.machineShared)
-			{
-				EndAtOnce("someone touched the machine", kHudsonExitSomeoneTouchedIt);
-			}
-		}
-
 		// this goes on through the shutdown, because that can get stuck too
 		if (GetTickCount() - startedAt > (DWORD)plan.seconds * 1000)
 		{
@@ -1067,19 +1037,6 @@ int Hudson_CheckBeforeStarting()
 		episode = 0;
 	}
 
-	bool const touchKnown = LastTouch(&lastTouchAtStart);
-
-	// With machine=shared, someone being at the machine is the whole idea, so it doesn't wait for them to leave
-	if (!plan.machineShared && (!touchKnown || GetTickCount() - lastTouchAtStart < (DWORD)plan.idleSeconds * 1000))
-	{
-		// How long ago goes in the result: a machine touched five seconds ago and one touched a minute ago ask for different answers
-		char tooRecently[100] = { 0 };
-
-		_snprintf(tooRecently, sizeof(tooRecently) - 1, "someone has touched the machine too recently, %lu seconds ago", (unsigned long)((GetTickCount() - lastTouchAtStart) / 1000));
-		WriteResult(tooRecently, kHudsonExitMachineInUse);
-		return kHudsonExitMachineInUse;
-	}
-
 	mouseAtStartIsKnown = GetCursorPos(&mouseAtStart) != 0;
 
 	// So that the last run's result can't be taken for this one's, however this one ends. A run that ends properly writes over this.
@@ -1184,8 +1141,7 @@ int Hudson_CheckBeforeStarting()
 
 	char line[256] = { 0 };
 
-	_snprintf(line, sizeof(line) - 1, "hudson: a run starts: level %s, %d frames, at most %d seconds. Nobody has touched the machine for %lu seconds", plan.level, plan.frames, plan.seconds,
-		(unsigned long)((GetTickCount() - lastTouchAtStart) / 1000));
+	_snprintf(line, sizeof(line) - 1, "hudson: a run starts: level %s, %d frames, at most %d seconds", plan.level, plan.frames, plan.seconds);
 	LogString(line);
 
 	// Said in every run, so that a picture or a film with a lamp's light in it can be told from one without
