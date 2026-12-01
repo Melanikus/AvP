@@ -4353,10 +4353,12 @@ void AvPxFall_DrawOnCard()
 	worked = SUCCEEDED(device->SetStreamSource(0, fallGrid.corners, 0, 2 * sizeof(float))) && worked;
 	worked = SUCCEEDED(device->SetIndices(fallGrid.indices)) && worked;
 
-	// As the main list drew a sheet: see-through by its alpha, the picture repeating, both sides
+	// As the main list drew a sheet: see-through by its alpha, the picture repeating, both sides, and its depth written, so the water drawn right
+	// after it can't show over it (Drake's NIT 1 on feb58472: set here, not left to what the draws before it happened to leave)
 	DWORD cull = D3DCULL_NONE;
 
 	device->GetRenderState(D3DRS_CULLMODE, &cull);
+	ChangeZWriteEnable(ZWRITE_ENABLED);
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeFilteringMode(0, FILTERING_BILINEAR_ON);
 	ChangeTextureAddressMode(0, TEXTURE_WRAP);
@@ -4429,6 +4431,19 @@ void AvPxFall_Draw()
 
 	if (GlobalFrameCounter != lastFrame)
 	{
+		// THE LOG LINE, at the start of the frame after the 300th: each frame's sheets are drawn on the card after this (AvPxFall_DrawOnCard, in its
+		// last drawing), so only now are all 300 frames' card draws counted with their marks (Drake's NIT 2 on feb58472: written at the end of the
+		// 300th, its first line read 0.996667 drawn for 1 on screen)
+		if (measuredFrames == 300)
+		{
+			LogString("AvPx waterfalls: over 300 frames, " + std::to_string(measuredSheets / 300.0) + " sheets on screen a frame, " + std::to_string(fallSheetsOnCard / 300.0)
+			          + " drawn on the card a frame, " + std::to_string(measuredSpray / 300) + " spray drops a frame, " + std::to_string(measuredRipples) + " ripples made, of "
+			          + std::to_string(AvPxFallCount) + " falls");
+			measuredFrames = 0;
+			measuredSheets = measuredSpray = measuredRipples = 0;
+			fallSheetsOnCard = 0;
+		}
+
 		lastFrame = GlobalFrameCounter;
 		measuredFrames++;
 	}
@@ -4517,16 +4532,6 @@ void AvPxFall_Draw()
 				measuredRipples++;
 			}
 		}
-	}
-
-	if (measuredFrames == 300)
-	{
-		LogString("AvPx waterfalls: over 300 frames, " + std::to_string(measuredSheets / 300.0) + " sheets on screen a frame, " + std::to_string(fallSheetsOnCard / 300.0)
-		          + " drawn on the card a frame, " + std::to_string(measuredSpray / 300) + " spray drops a frame, " + std::to_string(measuredRipples) + " ripples made, of "
-		          + std::to_string(AvPxFallCount) + " falls");
-		measuredFrames = 0;
-		measuredSheets = measuredSpray = measuredRipples = 0;
-		fallSheetsOnCard = 0;
 	}
 }
 
