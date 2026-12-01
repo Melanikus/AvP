@@ -277,6 +277,11 @@ bool R_EditorOrthoBounds		(int mins[3], int maxs[3]);
 struct displayblock;
 // The editor's tinted blocks (R_SetEditorTintedBlocks, below), a colour for each (ARGB; null colours: green): the editor's link colours of Module Linking, a module drawn in one, its linked modules in another
 void R_SetEditorMixed				(bool on);   // the editor's tinted blocks are drawn SOLID even in a wire draw mode (inteng's Mixed: wire modules, painted linked ones; editor only)
+// The level editor's water (d3d_render.cpp, the owner's 2026-12-01): shown or hidden, every AvPx water surface and waterfall; flat, a water surface's corners at its
+// height and no ripple made by the map, its picture still moving. Editor only: the game never calls it (shown, not flat)
+void R_SetEditorWater			(bool shown, bool flat);
+// This frame's AvPx water tiles and waterfall sheets, as the draws counted them (0 and 0 when the water is hidden): for the editor's state line
+void R_EditorWaterDrawn			(int *tiles, int *sheets);
 void R_SetEditorDrawObjectsOutsideModules	(bool on);   // objects that no module holds are drawn after the modules (a file of models has no module: the game draws an object with the module that holds it and leaves the rest out) (editor only; the game never calls it)
 void R_SetEditorHiddenBlocks		(const struct displayblock *const *blocks, int count, bool everyPlacedObject, bool everyModule);   // these blocks (and, when asked, every placed object, every module) are not drawn at all (editor only)
 void R_SetEditorHighlightedPolygons	(const struct displayblock *const *blocks, const int *items, int count, unsigned int argb);   // polygon items[i] of blocks[i], each drawn in argb over the level (editor only)
