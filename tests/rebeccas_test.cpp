@@ -5737,6 +5737,121 @@ static void TestHiveTime()
 	Check(HiveSecondsFromALevel((int)0x80000000) == 1, "and so is the most negative");
 }
 
+// A model's list of detail-level distances (HIDEGDIS) holding count of them, the one in each place being that place times 1000. The
+// game reads a distance for each of a model's ten detail levels, 0 to 9 (copy_rif_data_as_hierarchy in projload.cpp), from what
+// distances_for_ten_levels gives. This reads them the same way, so a list that gave fewer than ten would be read past its end (the
+// sanitizer stops it there). *inPlace says whether all ten were the list's own. The answer is whether the list gave distances.
+static bool ListGivesTenDistances(int count, bool * inPlace)
+{
+	alignas(int) static char bytes[sizeof(int) + 20 * sizeof(int)];
+	size_t const size = sizeof(int) + count * sizeof(int);
+
+	memcpy(bytes, &count, sizeof(int));
+
+	for (int i = 0; i < count; i++)
+	{
+		int const distance = i * 1000;
+		memcpy(bytes + sizeof(int) + i * sizeof(int), &distance, sizeof(int));
+	}
+
+	File_Chunk file;
+	Parent_File = &file;
+
+	std::unique_ptr<Hierarchy_Degradation_Distance_Chunk> const made(new Hierarchy_Degradation_Distance_Chunk(&file, bytes, size));
+	int const * const distances = made->distances_for_ten_levels();
+	bool allInPlace = (distances != 0);
+
+	for (int i = 0; distances && i < 10; i++)
+	{
+		allInPlace = allInPlace && distances[i] == i * 1000;
+	}
+
+	Parent_File = 0;
+
+	*inPlace = allInPlace;
+	return distances != 0;
+}
+
+static void TestDetailDistances()
+{
+	puts("55. a model's detail-level distances");
+
+	bool inPlace = false;
+
+	Check(ListGivesTenDistances(10, &inPlace) && inPlace, "a list of ten, as every stock model has, gives its ten distances, each in its place");
+	Check(!ListGivesTenDistances(1, &inPlace), "a list of one gives none, so the game uses its own distances");
+	Check(!ListGivesTenDistances(9, &inPlace), "a list of nine gives none");
+	Check(!ListGivesTenDistances(11, &inPlace), "a list of eleven gives none");
+	Check(!ListGivesTenDistances(0, &inPlace), "an empty list gives none");
+}
+
+// A placed hierarchy with its data chunk, and a strategy of this kind (kind 0: no strategy at all), as PlacedStrategyAccepted makes it.
+// The level isn't read through post_input_processing here, so its refusal of any other kind plays no part: this is the check where the
+// game sets the placed hierarchy up (add_placed_hierarchy in object_setup.cpp). What get_hierarchy_strategy gives is read as the game
+// reads it, its number of special track points. The answer is whether it gave a strategy.
+static bool PlacedHierarchyGivesItsStrategy(int kind)
+{
+	char * end = PutGoodPlacedData(wholeShape);
+
+	if (kind)
+	{
+		size_t const strategyBytes = StrategySizeOfKind(kind);
+		char * const data = PutChunk(end, "AVPSTRAT", StrategyNumbersBytes + strategyBytes);
+		memcpy(data + StrategyNumbersBytes, &kind, sizeof(kind));
+		end = data + StrategyNumbersBytes + strategyBytes;
+	}
+
+	File_Chunk file;
+	Parent_File = &file;
+
+	std::unique_ptr<Placed_Hierarchy_Chunk> const made(new Placed_Hierarchy_Chunk(&file, wholeShape, (size_t)(end - wholeShape)));
+	HierarchyStrategy * const strategy = made->get_hierarchy_strategy();
+	int const points = strategy ? strategy->num_point_effects : 0;
+
+	Parent_File = 0;
+
+	return strategy != 0 && points >= 0;
+}
+
+// The same placed hierarchy with its strategy chunk (AVPSTRAT) held as plain bytes, as the chunk library keeps a chunk past its depth
+// limit. Every number in the bytes is the hierarchy kind's, so they'd pass for one if they were read as a strategy.
+static bool PlacedHierarchyGivesPlainBytes()
+{
+	char * const end = PutGoodPlacedData(wholeShape);
+	int plain[16];
+
+	for (int i = 0; i < 16; i++)
+	{
+		plain[i] = StratHierarchy;
+	}
+
+	File_Chunk file;
+	Parent_File = &file;
+
+	std::unique_ptr<Placed_Hierarchy_Chunk> const made(new Placed_Hierarchy_Chunk(&file, wholeShape, (size_t)(end - wholeShape)));
+
+	// A child of the placed hierarchy. It's held here, made after its parent, so it's deleted before it, and deleting a chunk takes it
+	// off its parent's list (Chunk::~Chunk), as every chunk this test makes is.
+	std::unique_ptr<Miscellaneous_Chunk> const plainStrategy(new Miscellaneous_Chunk(made.get(), "AVPSTRAT", (char const *)plain, sizeof(plain)));
+	HierarchyStrategy * const strategy = made->get_hierarchy_strategy();
+	int const points = strategy ? strategy->num_point_effects : 0;
+
+	Parent_File = 0;
+
+	return strategy != 0 && points >= 0;
+}
+
+static void TestPlacedHierarchyStrategy()
+{
+	puts("56. a placed hierarchy's strategy, where the game sets it up");
+
+	Check(PlacedHierarchyGivesItsStrategy(StratHierarchy), "a placed hierarchy with a hierarchy strategy gives it");
+	Check(!PlacedHierarchyGivesItsStrategy(StratDoor), "one with a door's strategy gives none");
+	Check(!PlacedHierarchyGivesItsStrategy(StratTrack), "one with a track's strategy gives none");
+	Check(!PlacedHierarchyGivesItsStrategy(0), "one with no strategy gives none");
+	Check(!PlacedHierarchyGivesPlainBytes(), "one whose strategy chunk is plain bytes gives none, even when the bytes all say hierarchy");
+}
+
 int main()
 {
 	// Print each line straight away. If the code under test crashes, the lines so far still show how far it got.
@@ -5790,6 +5905,8 @@ int main()
 	TestWaypointRooms();
 	TestEnvironmentSettings();
 	TestHiveTime();
+	TestDetailDistances();
+	TestPlacedHierarchyStrategy();
 
 	if (checksFailed)
 	{

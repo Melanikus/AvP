@@ -679,6 +679,10 @@
 		{"name":"AI3 ROOM: no waypoint is looked at","changes":[{"file":"3dc/win95/chunk_waypoint.cpp","from":"bool const scaleKnown = LevelScale(GetRootChunk(), &scale);\n\n\tfor(int i=0;i<NumWaypoints;i++)","to":"bool const scaleKnown = LevelScale(GetRootChunk(), &scale);\n\n\tfor(int i=0;i<0;i++)"}]},
 		{"name":"AI3 ROOM: only the first waypoint is looked at","changes":[{"file":"3dc/win95/chunk_waypoint.cpp","from":"bool const scaleKnown = LevelScale(GetRootChunk(), &scale);\n\n\tfor(int i=0;i<NumWaypoints;i++)","to":"bool const scaleKnown = LevelScale(GetRootChunk(), &scale);\n\n\tfor(int i=0;i<1 && i<NumWaypoints;i++)"}]},
 		{"name":"PLACES: a placed hierarchy's place isn't looked at","changes":[{"file":"3dc/avp/win95/hierplace.cpp","from":"\tdata += sizeof(ChunkVectorInt);\n\tCheckPlace(location);\n","to":"\tdata += sizeof(ChunkVectorInt);\n"}]},
-		{"name":"TURNS: a placed hierarchy's turn isn't looked at","changes":[{"file":"3dc/avp/win95/hierplace.cpp","from":"\tdata += sizeof(ChunkQuat);\n\tCheckTurn(orientation);\n","to":"\tdata += sizeof(ChunkQuat);\n"}]}
+		{"name":"TURNS: a placed hierarchy's turn isn't looked at","changes":[{"file":"3dc/avp/win95/hierplace.cpp","from":"\tdata += sizeof(ChunkQuat);\n\tCheckTurn(orientation);\n","to":"\tdata += sizeof(ChunkQuat);\n"}]},
+		{"name":"DETAIL DISTANCES: a list of any length gives its distances for ten detail levels","changes":[{"file":"3dc/win95/hierarchy_chunk.cpp","from":"\tif (num_detail_levels != 10)\n\t{\n\t\treturn 0;\n\t}\n\n\treturn distance_array;\n","to":"\treturn distance_array;\n"}]},
+		{"name":"DETAIL DISTANCES: a list of fewer than ten gives its distances","changes":[{"file":"3dc/win95/hierarchy_chunk.cpp","from":"\tif (num_detail_levels != 10)\n","to":"\tif (num_detail_levels > 10)\n"}]},
+		{"name":"PLACED STRATEGY: a placed hierarchy gives any kind of strategy as the hierarchy kind","changes":[{"file":"3dc/avp/win95/hierplace.cpp","from":"\tif (!kept || kept->StrategyType != StratHierarchy)\n\t{\n\t\treturn 0;\n\t}\n","to":""}]},
+		{"name":"PLACED STRATEGY: a placed hierarchy's strategy held as plain bytes is read as the hierarchy kind","changes":[{"file":"3dc/avp/win95/hierplace.cpp","from":"\tif (!strategy || strategy->r_u_miscellaneous())\n","to":"\tif (!strategy)\n"}]}
 	]
 }
