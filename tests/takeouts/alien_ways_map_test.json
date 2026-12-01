@@ -229,8 +229,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/alien_ways_map.cpp",
-					"from": "if (floorPrice < 1 || floorPrice > kAlienWaysMostFloorPrice)",
-					"to": "if (floorPrice < 0 || floorPrice > kAlienWaysMostFloorPrice)"
+					"from": "if (!(floorPrice >= 1.0 && floorPrice <= kAlienWaysMostFloorPrice))",
+					"to": "if (!(floorPrice >= 0.0 && floorPrice <= kAlienWaysMostFloorPrice))"
 				}
 			]
 		},
@@ -239,8 +239,18 @@
 			"changes": [
 				{
 					"file": "3dc/avp/alien_ways_map.cpp",
-					"from": "if (floorPrice < 1 || floorPrice > kAlienWaysMostFloorPrice)",
-					"to": "if (floorPrice < 1 || floorPrice > kAlienWaysMostFloorPrice + 1)"
+					"from": "if (!(floorPrice >= 1.0 && floorPrice <= kAlienWaysMostFloorPrice))",
+					"to": "if (!(floorPrice >= 1.0 && floorPrice <= kAlienWaysMostFloorPrice + 1))"
+				}
+			]
+		},
+		{
+			"name": "a floor price that isn't a number is let through (the check written the other way round)",
+			"changes": [
+				{
+					"file": "3dc/avp/alien_ways_map.cpp",
+					"from": "if (!(floorPrice >= 1.0 && floorPrice <= kAlienWaysMostFloorPrice))",
+					"to": "if (floorPrice < 1.0 || floorPrice > kAlienWaysMostFloorPrice)"
 				}
 			]
 		},

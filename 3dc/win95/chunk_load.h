@@ -116,6 +116,8 @@ extern void FreeMSLPos(int);
 // gets the main shape list position of a shape loaded into the msl
 int GetLoadedShapeMSL(char const * shapename);
 #define get_loaded_shape_msl(s) GetLoadedShapeMSL(s)
+// says in the log, once for each name, that a shape the game asked for by name (one of the game's own names) isn't loaded (chunk_load.cpp)
+void ShapeMissing_Say(char const * shapename);
 // ditto, but returns a pointer; the shape need not be in the msl
 SHAPEHEADER * GetLoadedShapePtr(char const * shapename);
 #define get_loaded_shape_ptr(s) GetLoadedShapePtr(s)

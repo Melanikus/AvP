@@ -768,6 +768,14 @@ void Load_SoundState(int* soundHandle)
 	soundIndex = GetSoundIndexFromNameAndIndex(name,block->soundIndex);
 	if(soundIndex==SID_NOSOUND) return;
 
+	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a sound in the world has a place and a speed,
+	//held to the level; one past it isn't played, and is counted
+	if(block->threedee && (!Save_PlaceIsInTheLevel(&block->threedeedata.position) || !Save_SpeedIsReal(&block->threedeedata.velocity)))
+	{
+		Save_NoteRefused("a place");
+		return;
+	}
+
 	{
 		char playOptions[20]="evpP";
 
@@ -863,6 +871,14 @@ void Load_SoundState_NoRef(SAVE_BLOCK_HEADER* header)
 	
 	soundIndex = GetSoundIndexFromNameAndIndex(name,block->soundIndex);
 	if(soundIndex==SID_NOSOUND) return;
+
+	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a sound in the world has a place and a speed,
+	//held to the level; one past it isn't played, and is counted
+	if(block->threedee && (!Save_PlaceIsInTheLevel(&block->threedeedata.position) || !Save_SpeedIsReal(&block->threedeedata.velocity)))
+	{
+		Save_NoteRefused("a place");
+		return;
+	}
 
 	{
 		char playOptions[20]="vpP";

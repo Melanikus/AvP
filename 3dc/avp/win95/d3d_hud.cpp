@@ -32,6 +32,7 @@
 #include "hud_scale.h"
 #include "view_settings.h"
 #include "logString.h"
+#include "avpx_data.h"   // AvPx's stock water pictures, made here beside the stock water's own (Frost, 2026-11-29)
 
 extern void D3D_RenderHUDString_Centred(char *stringPtr, uint32_t centreX, uint32_t y, uint32_t colour);
 extern void D3D_RenderHUDNumber_Centred(uint32_t number, uint32_t x, uint32_t y, uint32_t colour);
@@ -362,6 +363,51 @@ void LoadCommonTextures(void)
 	else if (!strcmp(LevelName,"derelict"))
 	{
 		ChromeImageNumber = Tex_CreateFromRIM("graphics/Envrnmts/Derelict/water.RIM");
+	}
+}
+
+// AvPx's built-in stock water pictures (avpx_data.h; Frost, 2026-11-29): the five the stock water above loads, by the same fixed paths. A
+// level's AVPXWATR or AVPXFALL record picks one by number (stock_water, 1 to 5), never by a name, so no file is opened by a name a level gives
+static char const *const kAvPxStockWater[5] = {
+	"graphics/Envrnmts/fall/stream_water.RIM",
+	"graphics/Envrnmts/Invasion/water2.RIM",
+	"graphics/Envrnmts/Invasion/water-shaft.RIM",
+	"graphics/Envrnmts/Derelict/water.RIM",
+	"graphics/Envrnmts/GenShd1/colonywater.RIM",
+};
+static bool avpxStockMade[5] = { false, false, false, false, false };
+static texID_t avpxStockImage[5];
+
+char const *AvPxStockWater_Name(int stock)
+{
+	return stock >= 1 && stock <= 5 ? kAvPxStockWater[stock - 1] : "";
+}
+
+int AvPxStockWater_Picture(int stock)
+{
+	if (stock < 1 || stock > 5)
+	{
+		return -1;
+	}
+
+	if (!avpxStockMade[stock - 1])
+	{
+		avpxStockImage[stock - 1] = Tex_CreateFromRIM(kAvPxStockWater[stock - 1]);
+		avpxStockMade[stock - 1] = true;
+	}
+
+	return avpxStockImage[stock - 1] == MISSING_TEXTURE ? -1 : (int)avpxStockImage[stock - 1];
+}
+
+void AvPxStockWater_Release()
+{
+	for (int i = 0; i < 5; i++)
+	{
+		if (avpxStockMade[i])
+		{
+			Tex_Release(avpxStockImage[i]);   // nothing happens if the stock water itself let go of it already (Tex_Release)
+			avpxStockMade[i] = false;
+		}
 	}
 }
 

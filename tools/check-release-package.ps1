@@ -33,9 +33,10 @@ function Stop-Release([string]$why)
     exit 1
 }
 
-# The package is laid out as the game folder is: the game in bin as AvP_Classic.exe, the name Steam starts, with the libraries it needs
+# The package is laid out as the game folder is: the game in bin as AvPx.exe, beside Steam's own AvP_Classic.exe, never over it (the owner,
+# 2026-11-29), with the libraries it needs
 # there too, and the notes at the top
-foreach ($needed in 'bin/AvP_Classic.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt', 'SHA256SUMS.txt')
+foreach ($needed in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt', 'SHA256SUMS.txt')
 {
     if (-not (Test-Path -LiteralPath (Join-Path $Package $needed)))
     {
@@ -62,13 +63,13 @@ if ($symbols.Count -gt 0)
     Stop-Release "$($symbols[0].Name) is in the package, and a build's symbols stay with the build"
 }
 
-# The only program is the game, at bin/AvP_Classic.exe. One with that name anywhere else, or any other, is refused.
+# The only program is the game, at bin/AvPx.exe. One with that name anywhere else, or any other, is refused.
 $packageRoot = (Resolve-Path -LiteralPath $Package).Path.TrimEnd('\', '/')
-$programs = @(Get-ChildItem -LiteralPath $Package -Recurse -File -Filter '*.exe' | Where-Object { ($_.FullName.Substring($packageRoot.Length + 1) -replace '\\', '/') -cne 'bin/AvP_Classic.exe' })
+$programs = @(Get-ChildItem -LiteralPath $Package -Recurse -File -Filter '*.exe' | Where-Object { ($_.FullName.Substring($packageRoot.Length + 1) -replace '\\', '/') -cne 'bin/AvPx.exe' })
 
 if ($programs.Count -gt 0)
 {
-    Stop-Release "$($programs[0].FullName.Substring($packageRoot.Length + 1) -replace '\\', '/') is in the package, and the only program in it should be the game, bin/AvP_Classic.exe"
+    Stop-Release "$($programs[0].FullName.Substring($packageRoot.Length + 1) -replace '\\', '/') is in the package, and the only program in it should be the game, bin/AvPx.exe"
 }
 
 # Nothing else Windows runs may be anywhere in the package but the game's own libraries, directly in bin beside it. The package's top
@@ -76,7 +77,7 @@ if ($programs.Count -gt 0)
 $runnable = '.exe', '.dll', '.com', '.scr', '.bat', '.cmd', '.ps1', '.vbs', '.js', '.msi', '.lnk', '.cpl', '.ocx', '.sys'
 $runnableOutsideBin = @(Get-ChildItem -LiteralPath $Package -Recurse -File | Where-Object {
     $relative = $_.FullName.Substring($packageRoot.Length + 1) -replace '\\', '/'
-    ($runnable -contains $_.Extension.ToLowerInvariant()) -and $relative -cne 'bin/AvP_Classic.exe' -and $relative -notmatch '^bin/[^/]+\.dll$'
+    ($runnable -contains $_.Extension.ToLowerInvariant()) -and $relative -cne 'bin/AvPx.exe' -and $relative -notmatch '^bin/[^/]+\.dll$'
 })
 
 if ($runnableOutsideBin.Count -gt 0)
