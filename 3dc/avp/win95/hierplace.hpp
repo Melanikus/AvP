@@ -3,6 +3,8 @@
 //   removed the declaration of unused code for making new level files; added a check on the sequence numbers a
 //   level file gives
 //   a placed hierarchy checks what kind of strategy it holds
+// Modified 2026-12-01 by Melanikus for the AvP port:
+//   a placed hierarchy gives its strategy as the hierarchy kind only when it is that kind (get_hierarchy_strategy)
 
 #ifndef _hierplace_hpp
 #define _hierplace_hpp 1
@@ -11,6 +13,7 @@
 #include "chunk_type.hpp"
 
 class Placed_Hierarchy_Data_Chunk;
+class HierarchyStrategy;
 
 class Placed_Hierarchy_Chunk : public Chunk_With_Children
 {
@@ -26,6 +29,10 @@ public :
 	{
 		return (Placed_Hierarchy_Data_Chunk*)lookup_single_child("PLACHIDT");
 	}
+
+	// The placed hierarchy's strategy (AVPSTRAT) when it is the hierarchy kind (StratHierarchy), and 0 when there is none or it is
+	// any other kind. See the .cpp.
+	HierarchyStrategy* get_hierarchy_strategy();
 };
 
 class  Placed_Hierarchy_Data_Chunk : public Chunk

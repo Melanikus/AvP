@@ -27,6 +27,8 @@
 //   stopped on a good level. The number is checked when the level is read (CheckMessageNumber, strategy_chunk.cpp)
 // Modified 2026-12-01 by Melanikus for the AvP port:
 //   a particle generator's data chunk is checked before it's used, where only an assert stood (one that does nothing in a release build)
+//   a placed hierarchy's strategy is checked to be the hierarchy kind before it's used, where only an assert stood (one that does
+//   nothing in a release build)
 #ifdef DAVEW
 	#define DB_LEVEL 1
 #else
@@ -1183,12 +1185,18 @@ void add_placed_hierarchy(Placed_Hierarchy_Chunk* phc,const char* fname,const ch
 
 	phtt->num_special_track_points=0;
 	phtt->special_track_points=0;
-	AVP_Strategy_Chunk* asc=(AVP_Strategy_Chunk*) phc->lookup_single_child("AVPSTRAT");
-	if(asc && asc->Strategy)
+	// The strategy is used only when it's the hierarchy kind (get_hierarchy_strategy, hierplace.cpp). A level whose placed hierarchy
+	// holds any other kind is refused as it's read, and the kind is checked here too, where only an assert stood (an assert does nothing
+	// in a release build): any other kind is set up as no strategy, with no special track points, and the log says why. (Changed
+	// 2026-12-01 by Melanikus for the AvP port.)
+	Chunk* const strategy_chunk=phc->lookup_single_child("AVPSTRAT");
+	HierarchyStrategy* hs=phc->get_hierarchy_strategy();
+	if(strategy_chunk && !hs)
 	{
-		GLOBALASSERT(asc->Strategy->StrategyType==StratHierarchy);
-		HierarchyStrategy* hs=(HierarchyStrategy*) asc->Strategy;
-	
+		LogErrorString("level file has a placed object whose strategy isn't the hierarchy kind: it is set up with none");
+	}
+	if(hs)
+	{
 		phtt->num_special_track_points=hs->num_point_effects;
 		if(hs->num_point_effects)
 		{

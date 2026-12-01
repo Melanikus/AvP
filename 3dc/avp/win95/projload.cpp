@@ -36,6 +36,9 @@
 //   a sound's name and the level's name from the level file go to the log only as safe copies (2026-11-14)
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   no number from the AI module setup is used as a place in its arrays unless it's a real place (IsARealAIModule)
+// Modified 2026-12-01 by Melanikus for the AvP port:
+//   a model's detail-level distances are used only from a list of exactly ten, where only an assert stood; any other list gives the
+//   game's own distances, and the log says why
 #define DB_LEVEL 2
 
 #include "3dc.h"
@@ -1601,12 +1604,21 @@ static BOOL copy_rif_data_as_hierarchy (RIFFHANDLE h, int flags,int progress_sta
 
 	Set_Progress_Bar_Position((int)(progress_start+progress_interval*.5));
 	//get the distances at which the various detail levels should be used
-	int* distance_array=0;
+	int const* distance_array=0;
 	Hierarchy_Degradation_Distance_Chunk* hddc=(Hierarchy_Degradation_Distance_Chunk*)h->fc->lookup_single_child("HIDEGDIS");
 	if (hddc)
 	{
-		GLOBALASSERT(hddc->num_detail_levels==10);
-		distance_array=hddc->distance_array;
+		// The loop below reads a distance for each detail level, 0 to 9, so the file's list is used only when it holds exactly ten
+		// (distances_for_ten_levels, hierarchy_chunk.cpp). Any other list gives 0 here, and the game's own distances are used, as for a
+		// model with no list. Only an assert stood here, and an assert does nothing in a release build. (Changed 2026-12-01 by
+		// Melanikus for the AvP port.)
+		distance_array=hddc->distances_for_ten_levels();
+
+		if (!distance_array)
+		{
+			LogErrorString("model file's list of detail-level distances (HIDEGDIS) holds " + Util::IntToString(hddc->num_detail_levels) +
+				", not 10: the game's own distances are used");
+		}
 	}
 
 	//sort out the arrays of low detail shapes
