@@ -1204,13 +1204,23 @@ void Console_ZoneAlert(int input)
 	smptr = Global_ModulePtr[Global_Scene];
 	Global_ModuleArrayPtr = smptr->sm_marray;
 
-	if ((input==0)||(input>=ModuleArraySize))
+	// The number typed names a module; 0, or one past the level's, means the player's own. (Fixed 2026-11-26 by Melanikus (Drake) for the AvP
+	// port: a number below 0 was read as a place before the start of the module list, and the player's module is none while the player is
+	// between modules, so both read through a pointer to nothing.) A number below 1 means the player's own too, and with no module to name,
+	// nothing is alerted.
+	if ((input<=0)||(input>=ModuleArraySize))
 	{
 		target=playerPherModule;
 	}
 	else
 	{
 		target=Global_ModuleArrayPtr[input];
+	}
+
+	if (!target)
+	{
+		NewOnScreenMessage("NO MODULE TO ALERT: THE PLAYER IS IN NONE");
+		return;
 	}
 
 	// A module's name comes from the level file, so the line is held to the room tempstring has, and always ends. (Added 2026-11-14 by
@@ -18553,6 +18563,7 @@ void LoadStrategy_Marine(SAVE_BLOCK_STRATEGY_HEADER* header)
 		//we will have to generate an alien then
 		TOOLS_DATA_MARINE tdm;
 
+		if(!Save_DynamicsHasARealPlace(&block->dynamics)) return; // made at its saved place, facing its saved turn: both must be within the level's reach (save_checks.h)
 		//make sure the marine is in a module
 		if(!ModuleFromPosition(&block->dynamics.Position,NULL)) return;
 
@@ -18585,14 +18596,14 @@ void LoadStrategy_Marine(SAVE_BLOCK_STRATEGY_HEADER* header)
  	COPYELEMENT_LOAD(behaviourState)
  	COPYELEMENT_LOAD(lastState)
 	COPYELEMENT_LOAD(Mission)
-	COPYELEMENT_LOAD(my_spot)
-	COPYELEMENT_LOAD(my_facing_point)
+	HOLDPLACE_LOAD(my_spot)
+	HOLDPLACE_LOAD(my_facing_point)
 	COPYELEMENT_LOAD(nearSpeed)
 	COPYELEMENT_LOAD(acceleration)
 	COPYELEMENT_LOAD(speedConstant)
 	COPYELEMENT_LOAD(accelerationConstant)
 	COPYELEMENT_LOAD(mtracker_timer)
-	COPYELEMENT_LOAD(suspect_point)
+	HOLDPLACE_LOAD(suspect_point)
 	COPYELEMENT_LOAD(suspicious)
 	COPYELEMENT_LOAD(previous_suspicion)
 	COPYELEMENT_LOAD(using_squad_suspicion)
@@ -18604,9 +18615,10 @@ void LoadStrategy_Marine(SAVE_BLOCK_STRATEGY_HEADER* header)
 	NPC_CheckSavedPath(&marineStatusPointer->path, &marineStatusPointer->stepnumber);
 	COPYELEMENT_LOAD(stateTimer)
 	COPYELEMENT_LOAD(internalState)
-	COPYELEMENT_LOAD(weaponTarget)		/* position for firing weapon at */
+	HOLDPLACE_LOAD(weaponTarget)		/* position for firing weapon at */
 	COPYELEMENT_LOAD(obstruction)
-	COPYELEMENT_LOAD(wanderData)
+	COPYELEMENT_LOAD(wanderData.currentModule)
+	HOLDPLACE_LOAD(wanderData.worldPosition)   // THE LEVEL'S REACH (save_checks.h)
 	COPYELEMENT_LOAD(IAmCrouched)
 	COPYELEMENT_LOAD(lastroundhit)
 	COPYELEMENT_LOAD(GibbFactor)
@@ -18842,7 +18854,7 @@ void LoadMarineSquadState(SAVE_BLOCK_HEADER* header)
 	COPYELEMENT_LOAD(responseLevel)
 	COPYELEMENT_LOAD(alertPriority)
 	COPYELEMENT_LOAD(Squad_Suspicion)
-	COPYELEMENT_LOAD(squad_suspect_point)
+	HOLDPLACE_LOAD(squad_suspect_point)
 	COPYELEMENT_LOAD(RespondingMarines)
 	COPYELEMENT_LOAD(Alt_RespondingMarines)
 	COPYELEMENT_LOAD(NearUnpanickedMarines)

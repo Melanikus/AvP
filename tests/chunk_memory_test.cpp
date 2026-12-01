@@ -131,10 +131,12 @@ void operator delete[](void *block, size_t) noexcept { GiveBackBlock(block, Aske
 // -----------------------------------------------------------------------------------------------------------------
 
 static int checksFailed = 0;
+static int checksMade = 0;   // every check made, so the end can say "N checks, M failed", the words run-units counts (2026-11-29)
 
 static void Check(bool passed, const char *what)
 {
 	printf("%s: %s\n", passed ? "ok" : "FAILED", what);
+	checksMade++;
 	if (!passed)
 	{
 		checksFailed++;
@@ -259,6 +261,8 @@ int main()
 		TestHierarchy(file);
 		TestEnvironmentSettings(file);
 	}
+
+	printf("%d checks, %d failed\n", checksMade, checksFailed);
 
 	if (checksFailed)
 	{

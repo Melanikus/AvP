@@ -1,0 +1,27 @@
+{
+	"copy": [
+		"tests"
+	],
+	"rows": [
+		{
+			"name": "NO CRASH BOX: every_test.h no longer tells Windows to put up no box (the copy that crashes is then not run, so no box is shown)",
+			"changes": [
+				{
+					"file": "tests/every_test/every_test.h",
+					"from": "static unsigned int const everyTestErrorModeBefore = SetErrorMode(",
+					"to": "static unsigned int const everyTestErrorModeBefore = (unsigned int)sizeof("
+				}
+			]
+		},
+		{
+			"name": "NO CRASH BOX: the copy reads a page it may read, so it ends normally instead of crashing",
+			"changes": [
+				{
+					"file": "tests/no_crash_box_test.cpp",
+					"from": "MEM_RESERVE | MEM_COMMIT, PAGE_NOACCESS)",
+					"to": "MEM_RESERVE | MEM_COMMIT, PAGE_READONLY)"
+				}
+			]
+		}
+	]
+}

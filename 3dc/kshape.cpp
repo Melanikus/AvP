@@ -47,6 +47,8 @@
 //   blown off them. Found through Bobblen's avp-forever (commit 12e3cd1), rewritten
 //   an animated texture's corners between two frames are worked out in 16.16 again, exactly, so flowing ones move smoothly (#97,
 //   reported by Bobblen). See texture_animation.h
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   a display block with no shape behind its number is drawn as nothing (AddShape), and so is a part of a model (AddHierarchicalShape)
 #include "3dc.h"
 #include "surface_normals.h"
 #include "static_scene.h"
@@ -3056,6 +3058,13 @@ void AddShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 		/* It is important to pass this SHAPEHEADER* on to the display block */
 		dptr->ObShapeData = shapeheaderptr;
 
+		// A display block with no shape behind its number (a shape the game asked for by a name no loaded file holds) is drawn as nothing:
+		// everything below reads the shape's header. What made the block says so in the log (ShapeMissing_Say, chunk_load.h).
+		// (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+		if (!shapeheaderptr) {
+			return;
+		}
+
 		// I've put this inside the else so that it does
 		// not conflict with morphing !!!
 		// make sure dptr->ObShapeData is up to date before
@@ -3357,6 +3366,12 @@ void AddHierarchicalShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 	}
 
 	shapeheaderptr = dptr->ObShapeData;
+
+	// A part of a model with no shape behind it is drawn as nothing, as AddShape draws a display block with none: everything below reads
+	// the shape's header. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+	if (!shapeheaderptr) {
+		return;
+	}
 
 	/* Texture Animation Control */
 	if (dptr->ObTxAnimCtrlBlks) {
@@ -4262,6 +4277,21 @@ void FindZFromXYIntersection(VECTORCH *startPtr, VECTORCH *directionPtr, VECTORC
 void ClearTranslucentPolyList(void)
 {
 	CurrentNumberOfTranslucentPolygons = 0;
+}
+
+// How many corners the see-through polygons waiting in the list will add to the main list when OutputTranslucentPolyList draws them, each its
+// own number of corners. AvPx's rain and waterfalls ask it before they write to the main list, and leave that room, so the game's own writer
+// never finds the list full and draws it out early (d3d_render.cpp AvPxMainList_RoomToLeave; added 2026-11-30 by Melanikus (Frost))
+int TranslucentPolygons_Corners(void)
+{
+	int corners = 0;
+
+	for (int k = 0; k < CurrentNumberOfTranslucentPolygons && k < MAX_NO_OF_TRANSLUCENT_POLYGONS; k++)
+	{
+		corners += TranslucentPolygons[k].NumberOfVertices;
+	}
+
+	return corners;
 }
 
 void AddToTranslucentPolyList(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr)

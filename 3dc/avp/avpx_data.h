@@ -1,0 +1,148 @@
+// avpx_data.h: AvPx's own data in a level, the AVPXDATA chunk, and the first kind read from it, water surfaces (AVPXWATR).
+// (Frost, 2026-11-29; the design is AvP-docs/director/design-frost-ghost-chunk.md.)
+//
+// A level made for AvPx can carry one AVPXDATA chunk at its top level, holding records of any kind. Steam's AvP has no reader for it, so it
+// keeps it as plain bytes and never looks inside: the level plays there as it always did. Only AvPx reads it, and it reads it as hostile
+// input (Tao 3): every size and value is checked before it is used. The owner's ruling (2026-11-29): bad AvPx data never stops a level.
+// A record that fails a check is LEFT OUT, the level plays without it, as Steam's AvP plays it, and one line in the log says why.
+
+#pragma once
+
+#include <vector>
+
+// The most water surfaces a level can have; past this, the rest are left out
+int const kAvPxWaterMostSurfaces = 64;
+
+// The card draws water as tiles of one grid, kAvPxWaterTileSquares squares across and deep (128 x 128 corners: AvPxWater_DrawOnCard). A
+// surface that would need more than kAvPxWaterMostTiles of them gets bigger squares instead: a guard for a hostile file, as the whole of
+// Stranded is 30 tiles
+int const kAvPxWaterTileSquares = 127;
+int const kAvPxWaterMostTiles = 4096;
+
+// One water surface: a flat, world-aligned rectangle at one height (the owner: never turned)
+struct AvPxWaterSurface
+{
+	int xMin, zMin, xMax, zMax;   // the rectangle, in world units: the record's own, cut to the level's box if it went past it
+	// The record's own rectangle, as the file gives it, before that cut: the texture is laid over this one, so a surface cut to the level looks
+	// just as the same surface would whole (Melanikus (Drake), 2026-11-29, the owner's "AvPx trims it")
+	int textureXMin, textureZMin, textureXMax, textureZMax;
+	int y;                        // the surface's height
+	int textureRepeat;            // the texture repeats every this many units; 0: stretched once over the surface, as stock water is
+	int texture;                  // the level's own image number for its texture
+	int square;                   // the corners' spacing on the card: stock's 500 units (larger only past kAvPxWaterMostTiles tiles)
+	int tilesX, tilesZ;           // how many tiles of kAvPxWaterTileSquares x kAvPxWaterTileSquares squares it is drawn as, across and deep
+	std::vector<struct module const *> modules;   // the modules holding part of it: it is drawn while one of them is on screen. Kept as the modules
+	                                              // themselves, not their numbers: the game numbers its modules (m_index) only after the level is read
+};
+
+extern AvPxWaterSurface AvPxWaterSurfaces[kAvPxWaterMostSurfaces];
+extern int AvPxWaterSurfaceCount;
+
+// RAIN, AVPXRAIN version 1 (the owner, 2026-11-29: "So rain would be really a module flag", "Inside each ticked module", "Everything stock
+// does"; the layout is Drake's, AvP-docs/review/rain-module-flag-drake.md section 3, agreed with Frost). One record for each module that
+// rains: while that module is on screen it rains inside the module's own box, as Colony's rain looks (D3D_DrawParticle_Rain), at Colony's
+// density, from AvPx's own drops. The stock rain's drops (RainDropStorage, particle.cpp) are never used, so Colony's rain is untouched.
+// VERSION 2 (the owner, 2026-11-30: "Per raining room", in drops per 100 square metres; Drake's bytes, agreed with Frost and Dietrich) adds each
+// module's own intensity; a version 1 record keeps Colony's density.
+// IN THE WORLD, ON THE CARD (the owner, 2026-11-30: "I want it absolute-space", up to 1000 drops per 100 m2): every raining module keeps its drops
+// over its whole area, at its own intensity, in one buffer on the card made once a level; rain.vsh moves and draws them, thinning the far ones out
+// between kAvPxRainAllDrawn and kAvPxRainNoneDrawn; never the main list (d3d_render.cpp AvPxRain_Draw, AvPxRain_DrawOnCard).
+int const kAvPxRainMostModules = 1024;   // records past this are left out (a stock level has at most 608 modules)
+int const kAvPxRainMostDrops = 131072;   // the level's drops, every raining module together: 393,216 corners, 12 MB on the card at most
+int const kAvPxRainAllDrawn = 30000;     // every drop drawn out to 30 m from the camera
+int const kAvPxRainNoneDrawn = 120000;   // fewer and fainter further out, and none past 120 m
+
+struct AvPxRainModule
+{
+	struct module const *module;             // the module that rains: only compared with the modules on screen, never read through
+	int index;                               // its object's index (OBJHEAD1 index_num), so a second record for it can be found
+	int xMin, yMin, zMin, xMax, yMax, zMax;  // its box in world units: a drop is born at yMin (the top) and dies past yMax or out of x, z
+	int intensity;                           // version 2: drops per 100 square metres in hundredths (1 to 100000); 0 for version 1 (Colony's density)
+	int windDirection, windLean;             // version 3 (wind per room): toward (degrees 0-359 from +z toward +x), lean (0-30); windLean -1: stock's drift
+	int firstDrop, drops;                    // its own drops in AvPx's pool: firstDrop to firstDrop + drops - 1, always inside the pool. Shared out
+	                                         // by its box when read, then again per open sky when the drops are made (d3d_render.cpp RainWorld_Make)
+};
+
+extern AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
+extern int AvPxRainModuleCount;
+
+// WATERFALLS, AVPXFALL version 1 (the owner, 2026-11-29: "Curtain + spray at foot", "World-aligned", "Yes, ripples", "Its own sound"; the
+// layout is Dietrich's, agreed with Frost: 13 whole numbers, then a 128-byte texture name as a water surface's). A see-through picture
+// sheet hangs straight down from a lip along x or z, the picture running down it; spray rises where it lands, and where it lands in an
+// AvPx water surface it makes ripples. It does nothing to play, as stock's waterfall doesn't.
+int const kAvPxFallMost = 16;               // waterfalls a level can have; past this, the rest are left out
+int const kAvPxFallMostSprayDrops = 1000;   // AvPx's own spray drops, every fall together: never the game's 5000 particles. With
+                                            // those, the particle list's room (6144 of 4 corners) still holds every one
+
+struct AvPxFall
+{
+	int along;                    // 0: the lip runs along x, at z = at; 1: it runs along z, at x = at
+	int from, to, at;             // the lip, cut to the level's box
+	int topY, bottomY;            // the sheet's top (the lip's height) and its foot, cut to the level's box (y grows downwards)
+	int pours;                    // +1 or -1: the side of the other axis it pours to, where the spray is thrown
+	int scroll;                   // how fast the picture runs down, in units a second
+	int alpha;                    // 0 to 255, 255 solid
+	int spray;                    // 1: spray at the foot
+	int textureRepeat, texture;   // as a water surface's: 0 stretches the picture once over the sheet
+	// The record's own sheet, before the cut: the picture is laid over this one, so a cut sheet looks as it would whole
+	int textureFrom, textureTo, textureTop, textureBottom;
+	int water;                    // the AvPx water surface the foot lands in (its place in AvPxWaterSurfaces), or -1: no ripples
+	int firstDrop, drops;         // its spray drops in AvPx's pool: firstDrop to firstDrop + drops - 1, inside kAvPxFallMostSprayDrops
+	std::vector<struct module const *> modules;   // the modules the sheet passes through: it is drawn while one of them is on screen
+};
+
+extern AvPxFall AvPxFalls[kAvPxFallMost];
+extern int AvPxFallCount;
+
+// While the level loads (copy_rif_data, its CCF_ENVIRONMENT part), once its modules and pictures are made and before InitNPCs lets its file
+// go: reads the level's AVPXDATA into the tables above, and writes to the log what it read and what it left out. A restart of the same
+// level loads nothing again, so the tables stay as they are
+struct _RifHandle;
+void AvPxData_ReadLevel(struct _RifHandle *level);
+
+// When the level's pictures go (release_rif_bitmaps): lets go of the stock water pictures the level's surfaces asked for
+void AvPxWater_ReleasePictures();
+
+// AvPx's built-in stock water pictures, picked by a record's number, 1 to 5, never by a name from the file (Tao 3). They load in d3d_hud.cpp,
+// beside the stock water's own pictures, so the level loader opens a picture in one place only, load_rif_bitmap, where a name from the file
+// is checked first (level_file_name_test). The path, for the log ("" past 1 to 5); the picture, made once a level (-1 when it can't be);
+// and letting go of the ones made
+char const *AvPxStockWater_Name(int stock);
+int AvPxStockWater_Picture(int stock);
+void AvPxStockWater_Release();
+
+// Each frame, after the landscape: each surface one of whose modules is on screen does what stock water does (CheckForObjectsInWater:
+// ripples, fire put out, flares float, splash sounds, the cloak), and is marked to be drawn
+void AvPxWater_Draw();
+
+// In the frame's last drawing, after the see-through polygons (ExecuteBuffer): the surfaces marked are drawn on the card (water.vsh)
+void AvPxWater_DrawOnCard();
+
+// Each frame, after the landscape and before the water: which raining modules are on screen (their drops are drawn in the frame's last drawing),
+// and the rain's clock. Never the main list. Its log line, every 300 frames, gives the modules on screen, the drops drawn, the milliseconds and
+// the frames' early flushes (which must be 0)
+void AvPxRain_Draw();
+
+// At the level's start, right after its roof maps are made (game.cpp): the rain's own buffer on the card made, every drop of the level in it
+void AvPxRain_MakeOnCard();
+
+// In the frame's last drawing, after the water: the drops of the raining modules on screen, from the rain's own buffer on the card (made once a
+// level), moved and drawn by shaders/rain.vsh
+void AvPxRain_DrawOnCard();
+
+// Each frame, after the rain and before the water: every waterfall one of whose modules is on screen draws its sheet (when the main list
+// has the room for it: never by drawing the lists out early), moves and draws its spray, and makes its ripples
+void AvPxFall_Draw();
+
+// After AvPx's last main list writer (the waterfall sheets), each frame: what the frame draws after it is measured from here, in its last drawing
+void AvPxMainList_NoteTheEnd();
+
+// A new level: the log names its early flushes again, up to the most a level (d3d_render.cpp)
+void AvPxEarlyFlushLines_Forget();
+
+// When a level's waterfalls are read: every spray drop is made new, so each is born again the first time it is drawn
+void AvPxFall_ForgetSpray();
+
+// When a level's rain is read: AvPx's pool is made again with this many drops (0 to kAvPxRainMostDrops; anything else makes none), every one new,
+// so each is born, at a random height, the first time it is drawn
+void AvPxRain_ForgetDrops(int drops);
