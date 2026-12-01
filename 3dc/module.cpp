@@ -17,6 +17,8 @@
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   a door's branch in a module's visibility list is only taken if it lands later in the same list (vmodule_branch.h)
 //   an item of a visibility list that branches but has no module of its own is skipped, in each of the three walks of the list
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   a map block whose shape number has no shape behind it gets no display block (AllocateModuleObject)
 
 #include "3dc.h"
 #include "inline.h"
@@ -367,6 +369,12 @@ void AllocateModuleObject(MODULE *mptr)
 	if(mptr == 0) return;					/* Whoops! */
 
 	if(mptr->m_mapptr == 0) return;		/* Not all modules have maps */
+
+	// A map block whose shape number has no shape behind it gets no display block: MapBlockInit below reads that shape's header. That's a
+	// shape the game asked for by a name no loaded file holds (GetLoadedShapeMSL gives -1), or a number past the shape list. Every caller
+	// already handles a module with no display block: it's what happens when the blocks run out (CreateActiveObject).
+	// (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+	if (!GetShapeData(mptr->m_mapptr->MapShape)) return;
 
 
 	dptr = CreateActiveObject();
