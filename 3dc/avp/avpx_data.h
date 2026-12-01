@@ -100,6 +100,11 @@ extern int AvPxFallCount;
 struct _RifHandle;
 void AvPxData_ReadLevel(struct _RifHandle *level);
 
+// THE LEVEL EDITOR'S READ AGAIN, after each of its edits (projload.cpp): the water surfaces and waterfalls made again from the AVPXDATA the editor
+// now holds (its records, in the file's order, as the level's chunk holds them), by the load's own readers and checks; the rain stays as the load
+// read it, and so do the falls' sounds. Editor only: the game never calls it. Added 2026-12-01 by Melanikus (Vasquez)
+void AvPxData_ReadWaterAgain(char const *data, int bytes);
+
 // When the level's pictures go (release_rif_bitmaps): lets go of the stock water pictures the level's surfaces asked for
 void AvPxWater_ReleasePictures();
 
