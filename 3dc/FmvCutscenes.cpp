@@ -10,17 +10,15 @@
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port:
 //   a video screen's frame is copied into its texture only when every row fits (FMVTexture_CopyFrame), and each screen takes its picture's own texture
 //   number (ScanImagesForFMVs), not its place in a list of the valid ones
-
-#ifdef _XBOX
-	#define _fseeki64 fseek // ensure libvorbis uses fseek and not _fseeki64 for xbox
-#endif
+// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port:
+//   Xiph's libraries (libogg, and the music and film codecs built on it) left AvPx (the owner's ruling for alpha.0): the menu music's old version
+//   for them, kept under #if 0, and its include are gone
 
 #include "FmvPlayback.h"
 #include "FmvCutscenes.h"
 #include "console.h"
 #include "logString.h"
 #include "TextureManager.h"
-#include "VorbisPlayer.h"
 #include "console.h"
 #include <vector>
 #include <string>
@@ -586,7 +584,6 @@ void ReleaseAllFMVTextures()
 	NumberOfFMVTextures = 0;
 }
 
-// bjd - the below three functions could maybe be moved out of this file altogether as vorbisPlayer can handle it
 void StartMenuMusic()
 {
 	menuMusic = new SmackerPlayback;
@@ -597,16 +594,6 @@ void StartMenuMusic()
 		delete menuMusic;
 		menuMusic = NULL;
 	}
-#if 0
-	// we need to load IntroSound.ogg here using vorbisPlayer
-	menuMusic = new VorbisPlayback;
-	if (!menuMusic->Open("FMVs/IntroSound.ogg"))
-	{
-		Con_PrintError("Can't open file IntroSound.ogg");
-		delete menuMusic;
-		menuMusic = NULL;
-	}
-#endif
 }
 
 void PlayMenuMusic(void)

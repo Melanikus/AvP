@@ -596,16 +596,6 @@
 			]
 		},
 		{
-			"name": "SOURCE: a music thread that did not start is waited for",
-			"changes": [
-				{
-					"file": "3dc/VorbisPlayer.cpp",
-					"from": "\t\tif (pthread_create(&_playbackThread, NULL, VorbisUpdateThread, static_cast<void*>(this)) == 0) {\n",
-					"to": "\t\tpthread_create(&_playbackThread, NULL, VorbisUpdateThread, static_cast<void*>(this)); {\n"
-				}
-			]
-		},
-		{
 			"name": "SOURCE: Bink keeps its last error in a string",
 			"changes": [
 				{
