@@ -254,19 +254,34 @@ void AvPxRide_TurnFacing(AvPxRideStep const *step, EULER *euler, MATRIXCH *mat)
 
 	TurnBetween(FromGame(&step->from), FromGame(&step->to), t);
 
-	// The way the rider faces, as its EulerY makes it (maths.cpp CreateEulerMatrix: its forward is the matrix's third row, -sin, 0, cos), turned
-	double const yaw = (euler->EulerY & 4095) * 2.0 * kPi / 4096.0;
-	double const forward[3] = { -sin(yaw), 0.0, cos(yaw) };
+	// How far the step turns round the vertical: where it takes the world's +z, from +z toward +x. A turn that takes +z straight up or down
+	// has no way round, so the rider keeps its facing
+	double const ahead[3] = { 0.0, 0.0, 1.0 };
 	double turned[3];
 
-	Turn(t, forward, turned);
+	Turn(t, ahead, turned);
 
-	// facing straight up or down now: no way round to take, so it keeps its facing
 	if (turned[0] * turned[0] + turned[2] * turned[2] < 1e-6)
 	{
 		return;
 	}
 
-	euler->EulerY = Whole(atan2(-turned[0], turned[2]) * 4096.0 / (2.0 * kPi)) & 4095;
-	CreateEulerMatrix(euler, mat);
+	double const round = atan2(turned[0], turned[2]);
+	double const c = cos(round), s = sin(round);
+	double const yaw[3][3] = { { c, 0.0, s }, { 0.0, 1.0, 0.0 }, { -s, 0.0, c } };   // takes +z to (sin, 0, cos): the same turn, round the vertical only
+
+	// THE RIDER'S OWN MATRIX turned by it, each of its axes (a row) as the carrier's own turned (TurnBetween), so the rider stays upright and faces
+	// round with the carrier. Then its angles are read back from the matrix, as the player's own turn does (pmove.cpp:872-899: OrientMat turned, then
+	// MatrixToEuler). (Modified 2026-12-02 by Melanikus (Frost), the 18:09 run: this made the matrix from EulerY with CreateEulerMatrix, but the
+	// player's matrix is that one transposed (pmove.cpp:1271-1272), so the player faced round the opposite way: 359 to 278 degrees while the track
+	// went 0 to 82.)
+	Rows rider = FromGame(mat), now;
+
+	for (int row = 0; row < 3; row++)
+	{
+		Turn(yaw, rider.m[row], now.m[row]);
+	}
+
+	ToGame(now, mat);
+	MatrixToEuler(mat, euler);
 }
