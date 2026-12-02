@@ -2665,7 +2665,9 @@ static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
 // Moves an object by move, and keeps it there only if it fits: no polygon of the landscape or of a static object reaches into its box. When
 // one does, it goes back where it was, as MovePlatformLift puts the player back ("sorry, no room!"). Says whether it was kept. The carrying
 // track's own polygons don't count: the game gathers a lift-like object with the static ones, and a rider's feet rest on the track's top,
-// so they would always read as no room; a rider moves with the track, and a push already starts clear of it (the sweep's own distance)
+// so they would always read as no room; a rider moves with the track, and a push already starts clear of it (the sweep's own distance).
+// A face stops only a move that goes into it (against the way it looks), and a floor (a face that looks up) only a move down: an object
+// pushed along the ground, its feet a millimetre into it, is not stopped by the ground, which would read every push as a crush
 static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
 {
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
@@ -2695,6 +2697,15 @@ static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const 
 			if (polyPtr->ParentObject == carrier || !DoesPolygonIntersectNRBB(polyPtr, obDyn->ObjectVertices))
 			{
 				continue;
+			}
+
+			{
+				VECTORCH moveCopy = *move; // DotProduct takes its vectors as changeable
+
+				if (DotProduct(&moveCopy, &(polyPtr->PolyNormal)) >= 0 || (polyPtr->PolyNormal.vy < -FLOOR_THRESHOLD && move->vy <= 0))
+				{
+					continue;
+				}
 			}
 
 			// how far its deepest corner lies behind the polygon (MovePlatformLift's own sum)
@@ -3695,6 +3706,10 @@ static void TestShapeWithStaticBoundingBox(DISPLAYBLOCK *objectPtr)
 
         if(IsPolygonWithinStaticBoundingBox(CollisionPolysPtr))
         {
+			// whose polygon it is, as the other gatherers say (TestShapeWithDynamicBoundingBox): without it the list's slot kept the last one's
+			// (Dietrich 2026-12-02: a carrying track's room check read every landscape polygon as the track's own)
+			CollisionPolysPtr->ParentObject = objectPtr;
+
         	/* add object's world space coords to vertices */
 			{
 				int i = CollisionPolysPtr->NumberOfVertices;	
@@ -3740,6 +3755,7 @@ static void TestShapeWithStaticBoundingBox(DISPLAYBLOCK *objectPtr)
 				CollisionPolysPtr->PolyNormal.vx = -(CollisionPolysPtr-1)->PolyNormal.vx;
 				CollisionPolysPtr->PolyNormal.vy = -(CollisionPolysPtr-1)->PolyNormal.vy;
 				CollisionPolysPtr->PolyNormal.vz = -(CollisionPolysPtr-1)->PolyNormal.vz;
+				CollisionPolysPtr->ParentObject = objectPtr;
 
 				CollisionPolysPtr++;
 		    	NumberOfCollisionPolys++;
