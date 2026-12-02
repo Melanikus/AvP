@@ -433,8 +433,7 @@ static void TestTwoThreads()
 		Check(queued.empty(), "and nothing is left on the source");
 	}
 
-	uint64_t const samples = (uint64_t)kPieces * kBytes / 2 / 2;
-	Check(stream->GetNumSamplesPlayed() == samples, "every piece is counted as played");
+	Check(stream->GetBytesHeard() == (uint64_t)kPieces * kBytes, "every piece is counted as heard");
 
 	delete stream;
 	Check(theSource._isFree, "letting go of the stream stops its thread and frees its source");
@@ -450,7 +449,7 @@ static void TestNotStarted()
 
 	Check(!stream->Init(2, 44100, 16, kBytes, kBuffers), "with no sound, a stream doesn't start");
 	Check(stream->GetNumFreeBuffers() == 0, "it has no free buffers, and no lock is touched, because none was made");
-	Check(stream->GetNumSamplesPlayed() == 0, "it has played nothing, which is 0, not a division by 0");
+	Check(stream->GetBytesHeard() == 0, "it has played nothing");
 
 	ALuint buffer = 99;
 	Check(!stream->TakeFreeBuffer(&buffer) && buffer == 99, "and there's no buffer to take");
@@ -471,8 +470,7 @@ static void TestVolume()
 	stream->Init(2, 44100, 16, kBytes, kBuffers);
 
 	stream->SetVolume(64);
-	Check(stream->GetVolume() == 64, "the volume set is the volume the stream says it has");
-	Check(lastGain > 0.50f && lastGain < 0.51f, "and OpenAL is given it as a gain");
+	Check(lastGain > 0.50f && lastGain < 0.51f, "the volume set is given to OpenAL as a gain");
 
 	delete stream;
 }

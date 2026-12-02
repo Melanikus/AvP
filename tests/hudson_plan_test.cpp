@@ -1437,7 +1437,8 @@ static void TestTheRealGame()
 	Check(ComesBefore(writing, "code == kHudsonExitFinished", "LogString(std::string(\"hudson: \") + line)"), "a run that finished logs an ordinary line");
 	Check(Has(Between(writing, "else\n", "\n}\n"), "LogErrorString"), "and any other ending logs an error, which goes to the disk at once");
 
-	Check(Has(Between(winmain, "Music_Init();", "\n\t}\n"), "LoadVorbisTrackList();"), "a run doesn't look for music it won't play, and so doesn't log that it's missing");
+	Check(Has(winmain, "if (HudsonRunIsOn)\n\t{\n\t\tHudson_SetVideoSettings();\n\t}\n\telse\n\t{\n\t\tMusic_Init();"),
+		"a run doesn't start the level music, which it won't play (Music_Init only outside a run)");
 
 	std::string const settings = ReadSourceFile("tools/hudson/AliensVsPredator.cfg");
 	std::string const script = ReadSourceFile("tools/hudson/run-hudson.ps1");

@@ -2892,9 +2892,9 @@ Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/README.txt is not in the package' 'a package without its list of licences is refused'
 
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/ogg.dll') 'a library'
+Write-File (Join-Path $package 'bin/unlisted.dll') 'a library'
 Write-Sums
-Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/ogg.dll isn't named in licences/README.txt, so its licence wouldn't go with it" 'a library in bin with no licence named is refused'
+Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/unlisted.dll isn't named in licences/README.txt, so its licence wouldn't go with it" 'a library in bin with no licence named is refused'
 
 Make-GoodPackage
 Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/AvPx.exe: again (licences/ENet.txt).'

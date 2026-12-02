@@ -81,6 +81,8 @@ class BinkPlayback
 		volatile bool _texturesReady;
 		bool _isLooped;
 		float _frameRate;
+		bool _soundOnly;          // a level's music: no picture, its frames by its own clock (Open, BinkDecodeThread)
+		uint32_t _filmStartMs;    // timeGetTime as its threads were started: the clock a level's music's frames are due by
 
 		BinkPlayback() :
 			_decodeThreadInited(false),
@@ -102,7 +104,9 @@ class BinkPlayback
 			_audioStarted(false),
 			_texturesReady(false),
 			_isLooped(false),
-			_frameRate(0)
+			_frameRate(0),
+			_soundOnly(false),
+			_filmStartMs(0)
 			{
 				_handle.isValid = false;
 				_handle.instanceIndex = -1;
@@ -110,7 +114,8 @@ class BinkPlayback
 		~BinkPlayback();
 
 		// functions
-		int	Open(const std::string &fileName, bool isLooped = false);
+		// soundOnly: a level's music (MusicPlayer.cpp), its sound only, at volume; no texture is made, and a file with no sound is refused
+		int	Open(const std::string &fileName, bool isLooped = false, bool soundOnly = false, uint32_t volume = 0);
 		void Close();
 		bool IsPlaying();
 		bool ConvertFrame();

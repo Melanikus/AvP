@@ -114,16 +114,6 @@
 					"to": "\t\t\tCon_PrintError(\"Unable to create texture(s) for FMV playback\");"
 				}
 			]
-		},
-		{
-			"name": "SOURCE: a Theora film carries on with no texture",
-			"changes": [
-				{
-					"file": "3dc/video/TheoraPlayback.cpp",
-					"from": "\t\t\tCon_PrintError(\"Unable to create texture(s) for FMV playback\");\n\t\t\treturn FMV_ERROR;",
-					"to": "\t\t\tCon_PrintError(\"Unable to create texture(s) for FMV playback\");"
-				}
-			]
 		}
 	]
 }

@@ -8,9 +8,12 @@
 //   while the stream's own thread changed it, and C++ makes no promise about what reading a list while another thread changes it does.
 //   Whether the stream is playing or paused, and how much it has played and written, are atomics, because both threads use them;
 //   a buffer OpenAL couldn't hand back isn't counted as free; how much has been played is 0, not a division by 0, for a stream that
-//   didn't start; SetVolume keeps the volume, so GetVolume says what it is
+//   didn't start; SetVolume gives OpenAL the volume (a GetVolume that read it back went on 2026-12-01, below)
 //   GetNumSamplesWritten and GetWritableBufferSize, which the game never calls, are gone, and so is the count of samples written,
 //   which only the first of them read
+// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port:
+//   GetNumSamplesPlayed and GetVolume are gone, and so is the volume only GetVolume read: their only callers were the film and music
+//   players of Xiph's libraries, which left AvPx (the owner's ruling for alpha.0), and the release refuses a function nothing calls
 // Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
 //   a stream whose source ran dry is played again when its next piece comes, once the pieces it had already played are taken back
 //   (QueueAndPlayAgainIfRanDry), and the log says when, and how long its pieces were held up; the source's queue has a lock of its own,
@@ -111,7 +114,6 @@ AudioStream::AudioStream()
 	_buffers  = NULL;
 	_dataBuffers = NULL;
 	_format = 0;
-	_volume = 0;
 	_threadStarted = false;
 	_mutexMade = false;
 	_started = false;
@@ -510,16 +512,6 @@ uint32_t AudioStream::GetNumFreeBuffers()
 	return CountFreeBuffers();
 }
 
-uint64_t AudioStream::GetNumSamplesPlayed()
-{
-	// A stream whose Init stopped early has no sample size yet, and has played nothing
-	if (_bytesPerSample == 0 || _nChannels == 0) {
-		return 0;
-	}
-
-	return ((_totalBytesPlayed / _bytesPerSample) / _nChannels);
-}
-
 uint64_t AudioStream::GetBytesFed()
 {
 	return _bytesFed;
@@ -604,9 +596,6 @@ uint32_t AudioStream::GetTimesPlayedAgain()
 
 int32_t AudioStream::SetVolume(uint32_t volume)
 {
-	// kept, so GetVolume says what it is. Before, it was never kept, and GetVolume always said 0
-	_volume = volume;
-
 	// the source only with its lock held, as everything that uses it, so it can't be let go of halfway (AudioStream_LetGoOfSources)
 	if (_sourceMutexMade)
 	{
@@ -627,11 +616,6 @@ int32_t AudioStream::SetVolume(uint32_t volume)
 	}
 
 	return heard ? 1 : AUDIOSTREAM_OK;
-}
-
-uint32_t AudioStream::GetVolume()
-{
-	return _volume;
 }
 
 int32_t AudioStream::SetPan(uint32_t pan)

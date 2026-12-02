@@ -122,8 +122,8 @@ Check ($whole.Code -eq 0 -and $whole.Text -match "Taken from Windows itself: [^\
     "the game's HTTPS library, winhttp.dll, is taken from Windows itself, and the package carries no copy" $whole.Text
 
 New-Copy
-Remove-Item -LiteralPath (Join-Path $work 'ogg.dll')
-Expect-Refused (Run-Imports) 'needs ogg.dll' 'with a library taken out, that library is named'
+Remove-Item -LiteralPath (Join-Path $work 'libbinkdec.dll')
+Expect-Refused (Run-Imports) 'needs libbinkdec.dll' 'with a library taken out, that library is named'
 
 New-Copy
 Remove-Item -LiteralPath (Join-Path $work 'd3dx9_43.dll')
@@ -138,7 +138,7 @@ $bytes[$bytes.Length / 2] = $bytes[$bytes.Length / 2] -bxor 1
 Expect-Refused (Run-Imports) "D3DCompiler_43.dll doesn't carry Microsoft's signature" 'one changed bit in the compiler is refused'
 
 New-Copy
-Copy-Item -Force -LiteralPath (Join-Path $work 'ogg.dll') (Join-Path $work 'd3dx9_43.dll')
+Copy-Item -Force -LiteralPath (Join-Path $work 'libbinkdec.dll') (Join-Path $work 'd3dx9_43.dll')
 Expect-Refused (Run-Imports) "d3dx9_43.dll doesn't carry Microsoft's signature" "another library under D3DX's name is refused"
 
 New-Copy
@@ -163,7 +163,7 @@ $bytes[$bytes.Length / 2] = $bytes[$bytes.Length / 2] -bxor 1
 Expect-Refused (Run-Imports) "vcruntime140.dll doesn't carry Microsoft's signature" 'one changed bit in the runtime is refused'
 
 New-Copy
-Copy-Item -Force -LiteralPath (Join-Path $work 'ogg.dll') (Join-Path $work 'vcruntime140.dll')
+Copy-Item -Force -LiteralPath (Join-Path $work 'libbinkdec.dll') (Join-Path $work 'vcruntime140.dll')
 Expect-Refused (Run-Imports) "vcruntime140.dll doesn't carry Microsoft's signature" "another library under the runtime's name is refused"
 
 # Signed by Microsoft, and not Visual Studio's copy: the check doesn't stop at the signature
@@ -230,8 +230,8 @@ Expect-Refused (Run-Imports) 'AvPx.exe, as plain text, names a folder: D:\a\AvP'
 # So a library of ours naming a folder is still refused, Microsoft's build machine's kind of folder included, and a runtime DLL with one put on
 # its end is refused by the proof before it's read at all.
 New-Copy
-Add-ToTheEnd 'ogg.dll' ([System.Text.Encoding]::ASCII.GetBytes("D:\a\_work\1\s\binaries\x86ret\bin\i386\ogg.i386.pdb`0"))
-Expect-Refused (Run-Imports) 'ogg.dll, as plain text, names a folder: D:\a\_work' "a library of ours naming a folder is refused, even one like Microsoft's build machine's"
+Add-ToTheEnd 'libbinkdec.dll' ([System.Text.Encoding]::ASCII.GetBytes("D:\a\_work\1\s\binaries\x86ret\bin\i386\binkdec.i386.pdb`0"))
+Expect-Refused (Run-Imports) 'libbinkdec.dll, as plain text, names a folder: D:\a\_work' "a library of ours naming a folder is refused, even one like Microsoft's build machine's"
 
 New-Copy
 Add-ToTheEnd 'vcruntime140.dll' ([System.Text.Encoding]::ASCII.GetBytes("$folder`0"))

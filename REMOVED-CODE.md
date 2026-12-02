@@ -58,6 +58,7 @@ We give titles rather than commit IDs because an ID can change before a branch m
 | The Code::Blocks project, for the gcc compiler | `git show e4394fc:codeblocks/AvP.cbp` | One build system remains. 306 of its 490 files no longer existed, and 205 of the 234 source files we compile weren't in it | Very little. It shows that someone once tried gcc, but it needs replacing, not reviving | Delete the dead Code::Blocks project |
 | The XAudio2 sound backend: `3dc/avp/win95/xa2_audio.cpp`, and what only it used in five other files | `git show 3364ee9:3dc/avp/win95/xa2_audio.cpp`. The other parts are behind `USE_XAUDIO2` in `git show 3364ee9:3dc/avp/win95/psndplat.h`, `3dc/AudioStreaming.h`, `3dc/VorbisPlayer.cpp` and `3dc/video`'s Bink, Smacker and Theora players. SVN still has it, in `branches/workbranch/trunk` | Nothing defines `USE_XAUDIO2`, so it compiled to nothing. Barry Duncan's OpenAL backend replaced it in March 2013 (SVN r572 and r573), and its last change was May 2013 (r609). It still had the hang on a damaged WAV that the OpenAL one no longer has, so turning it on would have brought that back. It wasn't the Xbox port's sound, which was `xbox/src/audio.cpp` | Nothing. OpenAL Soft is the game's sound on every platform it could go to. It does show how the game's sound was once done through Microsoft's own API | Delete the unused XAudio2 sound backend |
 | The installer's uninstall entry for `enet.dll` | `git show e4394fc:tools/installer/avpx.iss`, line 66 | ENet is now built into `AvPx.exe`, so there is no such file | Nothing | Drop enet.dll from the installer's uninstall list |
+| Ogg Vorbis: xiph's libogg and libvorbis from vcpkg (`ogg.dll`, `vorbis.dll`, `vorbisfile.dll` in the package), this project's libvorbis port with its 19 patches, and the one list of accepted Snyk reports, which was for libvorbis (`.github/snyk-accepted.json`, with its exception in `.github/workflows/snyk.yml`) | `git show 55998e3b:vcpkg.json`, `git ls-tree -r --name-only 55998e3b vcpkg-overlay-ports/libvorbis`, `git show 55998e3b:.github/snyk-accepted.json`, and the libraries the game linked: `git show 55998e3b:win32/VS2026/AvP.vcxproj` (`AdditionalDependencies`) | The owner's ruling, 2026-12-01. AvPx never played Ogg on Steam: the game looks for a music track list that Steam's AvP doesn't have, and the install holds no `.ogg` file. One antivirus engine flagged the libraries in releases. The game's own code that played them went in the same change | Music from `.ogg` files. A port that wants it brings back the two libraries, the port (its patches are security fixes) and the game's player | Take Ogg Vorbis out of AvPx (alpha.0) |
 
 ### Parts of files
 
@@ -132,9 +133,10 @@ that too.
 
 ### libvorbis (music and sound decoding)
 
-| What was removed | To bring it back | What a port would need it for |
-|---|---|---|
-| `vq/`, `examples/`, `test/`, `contrib/`, `lib/psytune.c`, `lib/misc.c` | Remove them from the list. They aren't in the library's own build, so you would build them yourself | Nothing: tools for designing and tuning the encoder, sample programs, upstream's tests and fuzz setup, and a debug memory tracker |
+The whole library went on 2026-12-01 (see [Whole folders and projects](#whole-folders-and-projects)). Its port had also taken out, from
+its download, `vq/`, `examples/`, `test/`, `contrib/`, `lib/psytune.c` and `lib/misc.c`: tools for designing and tuning the encoder,
+sample programs, upstream's tests and fuzz setup, and a debug memory tracker. `git show 55998e3b:vcpkg-overlay-ports/libvorbis/portfile.cmake`
+has the list.
 
 ### pthreads4w (threads on Windows)
 
