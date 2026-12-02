@@ -9,6 +9,8 @@ The build has already passed if we get here, so this looks for what a build woul
 - Shaders that aren't the ones in this commit, or that aren't there at all.
 - A package from another commit, or with a list of hashes that doesn't match it.
 - A program in it that isn't the game.
+- A program or library in bin that tools/package-programs.txt doesn't name, or one it says every package carries missing. A library no
+  program imports would go unnoticed by tools/check-package-imports.ps1 either way (AvP issue #343).
 - One of our game files missing, or not the one this commit lists (package-files/SHA256SUMS.txt).
 - A program or library without its licence beside it (licences/README.txt says which is whose).
 - A servers.cfg, anywhere in it: this release plays no online games (added 2026-11-11, the owner's ruling R-GOAL-9).
@@ -41,6 +43,58 @@ foreach ($needed in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll'
     if (-not (Test-Path -LiteralPath (Join-Path $Package $needed)))
     {
         Stop-Release "$needed is not in the package"
+    }
+}
+
+# THE PROGRAMS bin CARRIES: exactly the ones tools/package-programs.txt names, beside this script (AvP issue #343, added 2026-12-01 by
+# Melanikus (Dietrich) for the AvP port). Every "always" one has to be there, and nothing may be there that the list doesn't name.
+# tools/check-package-imports.ps1 already finds a library a program imports that is missing; this finds a library nobody imports, which
+# could otherwise come or go unseen: libsmackerenc.dll did, until it left the package. Names are compared in any capitals, as Windows does.
+$programList = Join-Path $PSScriptRoot 'package-programs.txt'
+
+if (-not (Test-Path -LiteralPath $programList -PathType Leaf))
+{
+    Stop-Release 'tools/package-programs.txt is missing, so nothing says which programs the package carries'
+}
+
+$always = @()
+$whenImported = @()
+
+foreach ($line in @(Get-Content -LiteralPath $programList))
+{
+    if ($line -match '^\s*(#|$)')
+    {
+        continue
+    }
+
+    if ($line -cnotmatch '^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z')
+    {
+        Stop-Release "tools/package-programs.txt has a line that is neither always nor when-imported and a program's name: $line"
+    }
+
+    if ($Matches[1] -ceq 'always') { $always += $Matches[2] } else { $whenImported += $Matches[2] }
+}
+
+if ($always.Count -eq 0)
+{
+    Stop-Release 'tools/package-programs.txt names no program every package carries, so a package could hold anything'
+}
+
+$inBin = @(Get-ChildItem -LiteralPath (Join-Path $Package 'bin') -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { $_.Name })
+
+foreach ($name in $always)
+{
+    if (@($inBin | Where-Object { $_ -ieq $name }).Count -eq 0)
+    {
+        Stop-Release "bin/$name is not in the package, and tools/package-programs.txt says every package carries it"
+    }
+}
+
+foreach ($name in $inBin)
+{
+    if (@(($always + $whenImported) | Where-Object { $_ -ieq $name }).Count -eq 0)
+    {
+        Stop-Release "bin/$name is in the package, and tools/package-programs.txt doesn't name it: only the programs it names may go out"
     }
 }
 
