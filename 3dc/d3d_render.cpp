@@ -3233,6 +3233,59 @@ static bool AvPxWater_PatchInView(int x0, int z0, int x1, int z1, int y)
 
 static bool waterOnScreen[kAvPxWaterMostSurfaces];   // this frame's: the surfaces one of whose modules is on screen (AvPxWater_Draw)
 
+// THE LEVEL EDITOR'S WATER (R_SetEditorWater, renderer.h; the owner, 2026-12-01: "We don't want deformable water, just animated smoothly", and the water shown or
+// hidden from his Water Options window). Shown or not: every AvPx water surface and waterfall, their sheets, spray and foot ripples. Flat or not: a water surface's
+// corners stand at its height, and the map makes no ripple on it (CheckForObjectsInWater isn't asked); the waves still move its picture, and a ripple the editor
+// makes (its dip) or a waterfall's foot makes still moves its corners (water.vsh, c11). The game never calls the setter, so it draws as it always did: shown, not flat.
+// Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+static bool editorWaterShown = true;
+static bool editorWaterFlat = false;
+static int editorWaterTilesDrawn = 0;    // this frame's water tiles and waterfall sheets, counted by the draws themselves (R_EditorWaterDrawn): what the
+static int editorWaterSheetsDrawn = 0;   // card was asked to draw, not what the switch says
+
+void R_SetEditorWater(bool shown, bool flat)
+{
+	editorWaterShown = shown;
+	editorWaterFlat = flat;
+}
+
+void R_EditorWaterDrawn(int *tiles, int *sheets)
+{
+	if (tiles)
+	{
+		*tiles = editorWaterTilesDrawn;
+	}
+
+	if (sheets)
+	{
+		*sheets = editorWaterSheetsDrawn;
+	}
+}
+
+// THE LEVEL EDITOR'S ONCE-A-FRAME WATER (renderer.h). The game reaches AvPxFall_Draw and AvPxWater_Draw only from PostLandscapeRendering, in its HUD's particle
+// pass (hud.cpp MaintainHUD -> particle.cpp HandleParticleSystem), which the editor never runs: so the editor drew no AvPx water surface and no waterfall at all
+// (measured 2026-12-01: 0 tiles and 0 sheets on every frame of OpenInteng's 12 water scenarios). The editor calls this instead, once a frame, after its main
+// view's world (AvpShowViews), so the surfaces and falls on screen are this frame's. draw false: none this frame (the plot preview's inset, a frame with no level):
+// the surfaces' on-screen marks are cleared, so the frame's last drawing (AvPxWater_DrawOnCard) draws none of an earlier frame's. The game never calls it.
+// Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+void R_EditorWaterFrame(bool draw)
+{
+	if (draw)
+	{
+		AvPxFall_Draw();    // as PostLandscapeRendering: the waterfalls first,
+		AvPxWater_Draw();   // then the water surfaces
+		return;
+	}
+
+	for (int s = 0; s < kAvPxWaterMostSurfaces; s++)
+	{
+		waterOnScreen[s] = false;
+	}
+
+	editorWaterTilesDrawn = 0;    // none this frame: a frame with no last drawing (no level) zeroes nothing else (Frost's NIT 2)
+	editorWaterSheetsDrawn = 0;
+}
+
 void AvPxWater_Draw()
 {
 	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
@@ -3247,9 +3300,9 @@ void AvPxWater_Draw()
 			onScreen = module && std::find(surface.modules.begin(), surface.modules.end(), module) != surface.modules.end();
 		}
 
-		waterOnScreen[s] = onScreen;
+		waterOnScreen[s] = onScreen && editorWaterShown;   // hidden in the editor: nothing of it is drawn (AvPxWater_DrawOnCard)
 
-		if (onScreen)
+		if (waterOnScreen[s] && !editorWaterFlat)
 		{
 			CheckForObjectsInWater(surface.xMin, surface.xMax, surface.zMin, surface.zMax, surface.y);
 		}
@@ -3367,6 +3420,8 @@ void AvPxWater_DrawOnCard()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	bool any = false;
 
+	editorWaterTilesDrawn = 0;   // this frame's, counted below as each tile is drawn
+
 	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
 	{
 		any = any || waterOnScreen[s];
@@ -3404,6 +3459,10 @@ void AvPxWater_DrawOnCard()
 	measuredFrames++;
 
 	d3d.effectSystem->SetActive(d3d.waterEffect);
+
+	// the level editor's flat look (R_SetEditorWater; water.vsh's c11): set every frame, as another shader may have used the register
+	float const editorLook[4] = { editorWaterFlat ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+	device->SetVertexShaderConstantF(11, editorLook, 1);
 
 	// The game's view and projection, as the level's fixed walls get them (SurfaceStatic_SetShaderNumbers), but this frame's own ViewMatrix
 	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
@@ -3509,6 +3568,7 @@ void AvPxWater_DrawOnCard()
 				worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, 0,
 				                                                kAvPxWaterTileSquares * kAvPxWaterTileSquares * 2));
 				measuredTiles++;
+				editorWaterTilesDrawn++;
 			}
 		}
 	}
@@ -4307,11 +4367,19 @@ void AvPxFall_DrawOnCard()
 	static bool toldNoEffect = false, toldNoGrid = false, toldRefused = false;
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	// THIS FRAME'S MARKS, taken and cleared before anything below can return. Each frame's marks are drawn once, and a frame that marks none (a menu's
+	// or a film's, which run no HUD pass; the level editor's with its water hidden) draws none. A frame this returns from early (no device, no shader,
+	// a card that won't make the grid) so leaves no mark for the next. (Modified 2026-12-01 by Melanikus (Frost), my NIT 2 on Vasquez's 789f932c: the
+	// marks were cleared only after a draw, so the next frame that marked none drew an earlier frame's sheets once.)
+	bool marked[kAvPxFallMost];
 	bool any = false;
 
-	for (int f = 0; f < AvPxFallCount && f < kAvPxFallMost; f++)
+	for (int f = 0; f < kAvPxFallMost; f++)
 	{
-		any = any || fallOnScreen[f];
+		marked[f] = fallOnScreen[f] && f < AvPxFallCount;
+		fallOnScreen[f] = false;
+		any = any || marked[f];
 	}
 
 	if (!any || !device)
@@ -4366,7 +4434,7 @@ void AvPxFall_DrawOnCard()
 
 	for (int f = 0; worked && f < AvPxFallCount && f < kAvPxFallMost; f++)
 	{
-		if (!fallOnScreen[f])
+		if (!marked[f])
 		{
 			continue;
 		}
@@ -4395,16 +4463,11 @@ void AvPxFall_DrawOnCard()
 		worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kFallGridCorners * kFallGridCorners, 0,
 		                                                AvPxWaterCard::kSheetMostSquares * AvPxWaterCard::kSheetMostSquares * 2));
 		fallSheetsOnCard += worked ? 1 : 0;
+		editorWaterSheetsDrawn += worked ? 1 : 0;
 	}
 
 	device->SetStreamSource(0, NULL, 0, 0);
 	device->SetRenderState(D3DRS_CULLMODE, cull);
-
-	// Each frame's marks are drawn once: a frame that doesn't mark them (no AvPxFall_Draw) draws none
-	for (int f = 0; f < kAvPxFallMost; f++)
-	{
-		fallOnScreen[f] = false;
-	}
 
 	if (!worked && !toldRefused)
 	{
@@ -4424,7 +4487,9 @@ void AvPxFall_Draw()
 	extern int GlobalFrameCounter;
 	extern void AddRipple(int x, int z, int amplitude);
 
-	if (!AvPxFallCount)
+	editorWaterSheetsDrawn = 0;   // this frame's, counted by the card's draw as each sheet is drawn (AvPxFall_DrawOnCard)
+
+	if (!AvPxFallCount || !editorWaterShown)   // hidden in the level editor (R_SetEditorWater): no sheet, spray or foot ripple
 	{
 		return;
 	}
