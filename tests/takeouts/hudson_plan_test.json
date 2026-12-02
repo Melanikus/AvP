@@ -1508,26 +1508,6 @@
 			]
 		},
 		{
-			"name": "SOURCE: a run looks at when the machine was last touched again",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "\t\tWatchForFramesStopping();\n\n\t\t// this goes on through the shutdown",
-					"to": "\t\tWatchForFramesStopping();\n\n\t\t{ LASTINPUTINFO info; info.cbSize = sizeof(info); GetLastInputInfo(&info); }\n\n\t\t// this goes on through the shutdown"
-				}
-			]
-		},
-		{
-			"name": "idle= is taken again",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson_plan.cpp",
-					"from": "\t\telse if (WordIs(place, nameLength, \"rooms\"))",
-					"to": "\t\telse if (WordIs(place, nameLength, \"idle\"))\n\t\t{\n\t\t}\n\t\telse if (WordIs(place, nameLength, \"rooms\"))"
-				}
-			]
-		},
-		{
 			"name": "SOURCE: the result does not say it was shared",
 			"changes": [
 				{
