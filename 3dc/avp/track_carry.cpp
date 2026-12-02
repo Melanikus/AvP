@@ -41,6 +41,12 @@ void TrackCarry_Push(int32_t const direction[3], int distanceLeft, int distanceT
 	}
 }
 
+bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStood, int64_t trackTime)
+{
+	(void)sinceStood; (void)trackTime; // RED: not yet used
+	return airborne && aboveFloor;
+}
+
 int TrackCarry_CrushScale(int normalFrameTime)
 {
 	if (normalFrameTime <= 0)

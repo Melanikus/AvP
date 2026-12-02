@@ -83,11 +83,29 @@ static void TestCrush()
 	Check(TrackCarry_CrushScale(INT32_MAX) == 100 * 65536, "never more than a whole second's, so a frame's time can't overflow it");
 }
 
+static void TestAboardInTheAir()
+{
+	printf("5. Who in the air is aboard:\n");
+
+	int64_t const second = 65536, old = 10 * 65536;
+
+	Check(TrackCarry_AboardInTheAir(true, true, second / 2, old), "jumped half a second ago from the track: aboard, it keeps the vehicle's motion");
+	Check(TrackCarry_AboardInTheAir(true, true, kTrackCarryAboardTime, old), "jumped exactly as long ago as a jump may last: still aboard");
+	Check(!TrackCarry_AboardInTheAir(true, true, kTrackCarryAboardTime + 1, old), "longer ago than that: its own motion");
+	Check(!TrackCarry_AboardInTheAir(true, true, -1, old),
+		"never stood on it, an old track (an alien leaping over a moving platform): its own motion, not dragged (Drake's review)");
+	Check(TrackCarry_AboardInTheAir(true, true, -1, second / 2), "never stood on it, in the track's first second (placed aboard at load, dropping in): aboard");
+	Check(!TrackCarry_AboardInTheAir(true, true, -1, kTrackCarryStartTime), "never stood on it, the track a second old: its own motion");
+	Check(!TrackCarry_AboardInTheAir(false, true, 0, 0) && !TrackCarry_AboardInTheAir(true, false, 0, 0),
+		"on the ground, or no floor of the track below it: never aboard in the air");
+}
+
 int main()
 {
 	TestDecide();
 	TestPush();
 	TestCrush();
+	TestAboardInTheAir();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;

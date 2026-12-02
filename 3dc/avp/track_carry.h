@@ -37,6 +37,12 @@ int const kTrackCarryRiderProbeMm = 50;
 // object must also be inside the box the track's step sweeps, so one above an open flatbed is aboard only within the probe of its top
 int const kTrackCarryAboardMm = 2000;
 
+// Who in the air is aboard (rule 5): one that stood on the track within this long (a jump, in the game's time, 65536 a second: a second and
+// a half), or anything while the track is this young (riders placed aboard as the level loads drop onto its floor in its first second).
+// Anything else in the air keeps its own motion: an alien leaping over a moving platform isn't dragged with it (Drake's review of ce7fb927)
+int const kTrackCarryAboardTime = 65536 * 3 / 2;
+int const kTrackCarryStartTime = 65536;
+
 // The platform lift's squash: the falling damage profile at 100 times the frame's time (rule 4)
 int const kTrackCarryCrushPerSecond = 100;
 
@@ -59,3 +65,7 @@ void TrackCarry_Push(int32_t const direction[3], int distanceLeft, int distanceT
 
 // Rule 4: the multiple the falling damage profile is applied with this frame (the frame's time, 65536 a second), never more than a whole second's
 int TrackCarry_CrushScale(int normalFrameTime);
+
+// Rule 5: whether an object in the air above one of the track's floors (within kTrackCarryAboardMm) is aboard, keeping the vehicle's motion.
+// sinceStood: the game's time since it last stood on this track, negative for never; trackTime: the track's time since the level began
+bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStood, int64_t trackTime);
