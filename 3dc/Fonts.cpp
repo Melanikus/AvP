@@ -24,6 +24,9 @@
 
 // Modified 2026-11-05 by Melanikus for the AvP port:
 //   a font whose .dat file is the wrong size, or whose cells can't be found in its picture, is refused
+// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port (AvPx issue #256):
+//   each letter finds its width by its value as 0..255, whatever the compiler makes of a plain char, and this file stops compiling
+//   without /J; the dead width calculator (#if 0) and the commented-out .dat writer in Font_Load are gone
 
 /*
  * this code is written to use fonts created with Codehead's Bitmap Font Generator
@@ -38,6 +41,12 @@
 
 const int kFontDATsize = 273; // size in bytes of a font .dat file
 const int kNumChars = 256;    // number of ASCII characters
+
+// A letter's width is looked up in charWidths, a table of 256, by the letter's value. The game (AvP.vcxproj) and Open Inteng build with /J,
+// which makes a plain char unsigned, 0..255. Without /J a letter from 128 up would be a negative number: it would look before the table,
+// and a width from 128 up would turn into about 4 billion. So each lookup below turns the letter into 0..255 itself (uint8_t), and this
+// line stops the build if /J is ever taken away, so nobody has to remember it (AvPx issue #256).
+static_assert(static_cast<char>(-1) > 0, "3dc/Fonts.cpp needs /J, as AvP.vcxproj builds the game: a plain char has to be unsigned (0..255)");
 
 struct Font
 {
@@ -76,152 +85,6 @@ bool Font_Load(const std::string &fontFile, enum eFontTypes fontType)
 		return false;
 	}
 
-#if 0 // calculates the width of the chars when we dont have a .dat file
-
-	uint8_t *srcPtr = NULL;
-	uint32_t pitch = 0;
-
-	// calculate widths
-	if (!Tex_Lock(Fonts[fontType].textureID, &srcPtr, &pitch))
-	{
-		return false;
-	}
-
-	uint8_t theWidths[kNumChars];
-
-	uint8_t *s = NULL;
-
-	uint8_t *theWidth = 0;
-
-	uint32_t width = 0;
-
-	for (int i = 0; i < kNumChars; i++)
-	{
-		uint32_t row = i / 16; // get row
-		uint32_t column = i % 16; // get column from remainder value
-
-		uint32_t offset = ((32 * pitch) * row) + ((column*32)*4);
-
-		s = &srcPtr[offset];
-
-		// pink highlight block starts
-/*
-		*s = 255; s++; // B
-		*s = 0; s++;   // G
-		*s = 255; s++; // R
-		*s = 255; s++; // A
-		s-=4;
-*/
-		width = 0;
-		theWidth = 0;
-
-		for (int y = 0; y < 31; y++)
-		{
-			s = &srcPtr[offset+((y+1)*pitch)]; // FIXME - pitch?
-
-			// move x to right side of block
-			s += (31*4);
-
-			// highlight end of block? where x is now..
-/*
-			*s = 0; s++;
-			*s = 255; s++;
-			*s = 250; s++;
-			*s = 255; s++;
-			s-=4;
-*/
-			for (int x = 30; x >= 0; x--)
-			{
-				if ((s[0] >= 20) && (s[1] >= 20) && (s[2] >= 20))
-				{
-					// we've hit some white..
-					if (x > width)
-					{
-						width = x;
-						theWidth = s;
-					}
-/*
-					// highlight the width
-					*s = 21;  s++; // B
-					*s = 255; s++; // G
-					*s = 0;   s++; // R
-					*s = 255; s++; // A
-					s-=4;
-*/
-					break;
-				}
-
-				s-=4;
-			}
-		}
-
-		// colour the position where max width was found
-		if (theWidth)
-		{
-/*
-			// highlight the width
-			*theWidth = 255;  theWidth++; // B
-			*theWidth = 0; theWidth++; // G
-			*theWidth = 255;   theWidth++; // R
-			*theWidth = 255; theWidth++; // A
-*/
-		}
-
-		// char fully scanned
-		theWidths[i] = width+3;
-	}
-
-	Tex_Unlock(Fonts[fontType].textureID);
-
-//	D3DXSaveTextureToFile("c:/ATI/test.png", D3DXIFF_PNG, Tex_GetTexture(Fonts[fontType].textureID), NULL);
-/*
-	char buf[100];
-
-	for (int i = 0; i < kNumChars; i++)
-	{
-		sprintf(buf, "char: %c = %d\n", (char)i+32, theWidths[i]);
-		OutputDebugString(buf);
-	}
-*/
-	theWidths[0] = 10;
-
-	for (int i = 0; i < kNumChars; i++)
-	{
-		Fonts[fontType].charWidths[i] = theWidths[i];
-	}
-
-	Fonts[fontType].cellHeight = 32;
-	Fonts[fontType].cellWidth  = 32;
-	Fonts[fontType].mapHeight  = 512;
-	Fonts[fontType].mapWidth   = 512;
-	Fonts[fontType].startChar  = ' ';
-#endif
-/*
-	// write data file
-	std::ofstream outfile;
-	outfile.open("c:/ATI/test1.dat", std::ofstream::out | std::ofstream::binary);
-
-	if (outfile.good())
-	{
-		unsigned val = 512;
-		outfile.write(reinterpret_cast<char*>(&val), sizeof(unsigned));
-		outfile.write(reinterpret_cast<char*>(&val), sizeof(unsigned));
-
-		val = 32;
-
-		outfile.write(reinterpret_cast<char*>(&val), sizeof(unsigned));
-		outfile.write(reinterpret_cast<char*>(&val), sizeof(unsigned));
-
-		char start = ' ';
-		outfile.write(reinterpret_cast<char*>(&val), sizeof(char));
-
-		outfile.write(reinterpret_cast<char*>(&theWidths), kNumChars);
-		outfile.close();
-	}
-*/
-
-#if 1
-
 	memset(Fonts[fontType].charWidths, 0, kNumChars);
 	
 	// see if there's a font description file
@@ -254,7 +117,6 @@ bool Font_Load(const std::string &fontFile, enum eFontTypes fontType)
 	for (int i = 0; i < kNumChars; i++) {
 		Fonts[fontType].charWidths[i] = file.GetByte();
 	}
-#endif
 
 	// get the font texture width and height
 	Tex_GetDimensions(Fonts[fontType].textureID, Fonts[fontType].mapWidth, Fonts[fontType].mapHeight);
@@ -273,7 +135,7 @@ bool Font_Load(const std::string &fontFile, enum eFontTypes fontType)
 
 uint32_t Font_GetCharWidth(char c, enum eFontTypes fontType)
 {
-	return Fonts[fontType].charWidths[c];
+	return Fonts[fontType].charWidths[static_cast<uint8_t>(c)];
 }
 
 uint32_t Font_GetCharHeight(enum eFontTypes fontType)
@@ -290,7 +152,7 @@ uint32_t Font_GetStringWidth(const std::string &text, enum eFontTypes fontType)
 	uint32_t width = 0;
 
 	for (size_t i = 0; i < text.size(); i++) {
-		width += Fonts[fontType].charWidths[text[i]];
+		width += Fonts[fontType].charWidths[static_cast<uint8_t>(text[i])];
 	}
 
 	return width;
@@ -324,8 +186,8 @@ uint32_t Font_DrawText(const std::string &text, uint32_t x, uint32_t y, RCOLOR c
 
 	while (currentChar < text.size())
 	{
-		// get the current char we're at in the string
-		char c = text[currentChar] - Fonts[fontType].startChar;
+		// the letter's place in the font's picture, 0..255: a letter before startChar wraps round to the end, and stays inside the table
+		uint8_t const c = static_cast<uint8_t>(text[currentChar] - Fonts[fontType].startChar);
 		uint32_t charWidth = Fonts[fontType].charWidths[c];
 
 		uint32_t nRowChars    = Fonts[fontType].mapWidth  / Fonts[fontType].cellWidth;

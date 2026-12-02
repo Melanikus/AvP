@@ -1508,61 +1508,11 @@
 			]
 		},
 		{
-			"name": "SOURCE: a touch ends a shared run",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "if (!plan.machineShared)\n\t\t\t{\n\t\t\t\tEndAtOnce(\"someone touched the machine\"",
-					"to": "if (true)\n\t\t\t{\n\t\t\t\tEndAtOnce(\"someone touched the machine\""
-				}
-			]
-		},
-		{
-			"name": "SOURCE: a touch ends no run",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "if (!plan.machineShared)\n\t\t\t{\n\t\t\t\tEndAtOnce(\"someone touched the machine\"",
-					"to": "if (false)\n\t\t\t{\n\t\t\t\tEndAtOnce(\"someone touched the machine\""
-				}
-			]
-		},
-		{
-			"name": "SOURCE: a touch is not written down",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "InterlockedExchange(&machineWasTouched, 1);",
-					"to": ";"
-				}
-			]
-		},
-		{
-			"name": "SOURCE: a shared run waits for an idle machine",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "if (!plan.machineShared && (!touchKnown ||",
-					"to": "if (true && (!touchKnown ||"
-				}
-			]
-		},
-		{
-			"name": "SOURCE: no run waits for an idle machine",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson.cpp",
-					"from": "if (!plan.machineShared && (!touchKnown ||",
-					"to": "if (false && (!touchKnown ||"
-				}
-			]
-		},
-		{
 			"name": "SOURCE: the result does not say it was shared",
 			"changes": [
 				{
 					"file": "3dc/avp/hudson.cpp",
-					"from": "sound=%s machine=%s touched=%s ended=%s",
+					"from": "sound=%s machine=%s ended=%s",
 					"to": "sound=%s ended=%s"
 				}
 			]
@@ -1572,8 +1522,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/hudson.cpp",
-					"from": "plan.machineShared ? \"shared\" : \"alone\", machineWasTouched ? \"yes\" : \"no\", howItEnded",
-					"to": "machineWasTouched ? \"yes\" : \"no\", plan.machineShared ? \"shared\" : \"alone\", howItEnded"
+					"from": "plan.machineShared ? \"shared\" : \"alone\", howItEnded",
+					"to": "howItEnded, plan.machineShared ? \"shared\" : \"alone\""
 				}
 			]
 		},
@@ -10824,6 +10774,16 @@
 					"file": "tools/hudson/run-hudson.ps1",
 					"from": "if ($FloorIsLavaOff) { $arguments += \" floorislava=off\" }\n",
 					"to": ""
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the save's name in the result keeps the player's folders",
+			"changes": [
+				{
+					"file": "3dc/avp/hudson.cpp",
+					"from": "if (*letter == '\\\\' || *letter == '/')",
+					"to": "if (*letter == '\\\\')"
 				}
 			]
 		}

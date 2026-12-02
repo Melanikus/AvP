@@ -1,0 +1,356 @@
+<#
+Checks that every program and library the game's package is built from is built the same way every time: the same commit built twice must give
+the same bytes, so that what VirusTotal scanned and what a player downloads can be shown to be the very same files. tools/build-and-package.ps1
+runs this before it builds anything, so every pull request's Game build runs it, and so does every test build and every release.
+
+WHY: a compiler and a linker put the clock and the folder they ran in into what they make, unless told not to. Measured on 2026-11-22 (AvPx
+#288 and #289, Frost): the same commit built twice on GitHub gave a different AvP_Classic.exe, libbinkdec.dll, fmt.dll and openal32.dll, each
+time; with the switches below, the same files, byte for byte. This check is what keeps a later change from quietly taking a switch out again.
+
+WHAT IT ASKS, of each project the game's solution (win32/VS2026/AvP.sln) builds:
+- the Release|Win32 compile has /Brepro (no clock in the objects), /experimental:deterministic (the compiler refuses or warns about anything that
+  would make its output differ, such as __DATE__) and /pathmap:<folder>=<name> (the build's own folder isn't written in);
+- the Release|Win32 link has /Brepro (the program's time stamp and its .pdb's identity come from its contents, not the clock);
+- any other AdditionalOptions in the project keeps the ones above (it holds %(AdditionalOptions)), so nothing elsewhere replaces them;
+- the solution builds it, when the solution is built as Release|Win32 (build-and-package.ps1 builds it so), and as its own Release|Win32: the
+  solution's ProjectConfigurationPlatforms has <its id>.Release|Win32.ActiveCfg and .Build.0 = Release|Win32, each once. A project the solution
+  mapped to Debug|Win32 would build without the switches above (Dietrich's NIT 1, 2026-12-01).
+And of the libraries vcpkg builds for it (x86-windows): vcpkg-configuration.json uses our triplets folder, and our x86-windows triplet links with
+/Brepro (VCPKG_LINKER_FLAGS).
+The switches must be written exactly so: the compiler doesn't promise to read another spelling the same way.
+
+WHAT IT CAN'T SEE: a switch added or taken away some other way, such as by a .props file a project imports, a Directory.Build file, or MSBuild's
+command line. The proof that the bytes really are the same is two builds of one commit (the Game build run twice: its log lists every file's
+hash). Goes online for nothing.
+#>
+param([string]$Repository = '')
+
+$ErrorActionPreference = 'Stop'
+
+# Worked out here and not in param(), because older PowerShell doesn't know where the script is until it's finished reading that
+if (-not $Repository)
+{
+    $Repository = Split-Path -Parent $PSScriptRoot
+}
+
+function Refuse([string]$why)
+{
+    Write-Host "REFUSED: $why"
+    exit 1
+}
+
+$root = [System.IO.Path]::GetFullPath($Repository).TrimEnd('\', '/')
+$msbuildSpace = 'http://schemas.microsoft.com/developer/msbuild/2003'
+$releaseCondition = "'`$(Configuration)|`$(Platform)'=='Release|Win32'"
+$debugCondition = "'`$(Configuration)|`$(Platform)'=='Debug|Win32'"
+
+# A path inside the repository, or refused: a solution names its projects, and a name that leads out of the repository is not one of ours
+function Inside-Repository([string]$path, [string]$what)
+{
+    $full = [System.IO.Path]::GetFullPath($path)
+
+    if (-not $full.StartsWith($root + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase))
+    {
+        Refuse "$what is outside the repository: $full"
+    }
+
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf))
+    {
+        Refuse "$what isn't there: $full"
+    }
+
+    return $full
+}
+
+# A project file, read as XML that may name no other file: no DTD, nothing fetched (a project is code from a pull request, so it is read as hostile)
+function Read-Project([string]$path)
+{
+    $settings = New-Object System.Xml.XmlReaderSettings
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $reader = [System.Xml.XmlReader]::Create($path, $settings)
+
+    try
+    {
+        $document = New-Object System.Xml.XmlDocument
+        $document.XmlResolver = $null
+        $document.Load($reader)
+        return $document
+    }
+    catch
+    {
+        Refuse "$path can't be read as a project: $($_.Exception.Message)"
+    }
+    finally
+    {
+        $reader.Dispose()
+    }
+}
+
+# The words of an AdditionalOptions, split where MSBuild splits them for the compiler: at spaces
+function Words-Of($element)
+{
+    return @(([string]$element.InnerText).Trim() -split '\s+' | Where-Object { $_ -ne '' })
+}
+
+# One project: its Release|Win32 compile and link, and every other AdditionalOptions in it
+function Check-Project([string]$path, [string]$name)
+{
+    $document = Read-Project $path
+    $space = New-Object System.Xml.XmlNamespaceManager($document.NameTable)
+    $space.AddNamespace('m', $msbuildSpace)
+
+    if ($document.DocumentElement.LocalName -cne 'Project' -or $document.DocumentElement.NamespaceURI -cne $msbuildSpace)
+    {
+        Refuse "${name}: $path is not an MSBuild project"
+    }
+
+    $releases = @($document.SelectNodes('/m:Project/m:ItemDefinitionGroup', $space) | Where-Object { ($_.GetAttribute('Condition') -replace '\s', '') -ceq $releaseCondition })
+
+    if ($releases.Count -ne 1)
+    {
+        Refuse "${name}: $($releases.Count) Release|Win32 ItemDefinitionGroups, where there must be exactly 1"
+    }
+
+    $release = $releases[0]
+    $compile = @($release.SelectNodes('m:ClCompile/m:AdditionalOptions', $space))
+    $link = @($release.SelectNodes('m:Link/m:AdditionalOptions', $space))
+
+    if ($compile.Count -ne 1)
+    {
+        Refuse "${name}: the Release|Win32 compile has $($compile.Count) AdditionalOptions, where there must be exactly 1 (holding /Brepro /experimental:deterministic /pathmap:)"
+    }
+
+    if ($link.Count -ne 1)
+    {
+        Refuse "${name}: the Release|Win32 link has $($link.Count) AdditionalOptions, where there must be exactly 1 (holding /Brepro)"
+    }
+
+    $compileWords = Words-Of $compile[0]
+    $linkWords = Words-Of $link[0]
+
+    foreach ($wanted in @('/Brepro', '/experimental:deterministic'))
+    {
+        if (-not ($compileWords -ccontains $wanted))
+        {
+            Refuse "${name}: the Release|Win32 compile has no $wanted"
+        }
+    }
+
+    if (@($compileWords | Where-Object { $_.StartsWith('/pathmap:', [System.StringComparison]::Ordinal) -and $_.Length -gt '/pathmap:'.Length }).Count -eq 0)
+    {
+        Refuse "${name}: the Release|Win32 compile has no /pathmap:<folder>=<name>"
+    }
+
+    if (-not ($linkWords -ccontains '/Brepro'))
+    {
+        Refuse "${name}: the Release|Win32 link has no /Brepro"
+    }
+
+    # Every other AdditionalOptions: in the Debug group it can't touch Release; anywhere else it must keep what came before it, or it would replace it
+    foreach ($other in @($document.SelectNodes('//m:AdditionalOptions', $space)))
+    {
+        if ([object]::ReferenceEquals($other, $compile[0]) -or [object]::ReferenceEquals($other, $link[0]))
+        {
+            continue
+        }
+
+        $group = $other.ParentNode
+
+        while ($group -and $group.LocalName -cne 'ItemDefinitionGroup' -and $group.LocalName -cne 'Project')
+        {
+            $group = $group.ParentNode
+        }
+
+        $inDebug = $group -and $group.LocalName -ceq 'ItemDefinitionGroup' -and (($group.GetAttribute('Condition') -replace '\s', '') -ceq $debugCondition)
+
+        if (-not $inDebug -and -not ([string]$other.InnerText).Contains('%(AdditionalOptions)'))
+        {
+            Refuse "${name}: an AdditionalOptions in $($other.ParentNode.LocalName) outside the Debug group doesn't keep %(AdditionalOptions), so it would replace the Release switches: $($other.InnerText)"
+        }
+    }
+}
+
+# ---- The game's solution: every C++ project it builds (a solution folder, which builds nothing, is passed over; anything else is refused)
+$solution = Inside-Repository (Join-Path $root 'win32/VS2026/AvP.sln') 'the solution win32/VS2026/AvP.sln'
+$cppProject = '{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}'
+$solutionFolder = '{2150E333-8FDC-42A3-9474-1A3956D46DE8}'
+$projects = @()
+
+foreach ($line in [System.IO.File]::ReadAllLines($solution))
+{
+    if (-not $line.StartsWith('Project(', [System.StringComparison]::Ordinal))
+    {
+        continue
+    }
+
+    $match = [regex]::Match($line, '^Project\("(\{[0-9A-Fa-f-]{36}\})"\) = "([^"]+)", "([^"]+)", "(\{[0-9A-Fa-f-]{36}\})"$')
+
+    if (-not $match.Success)
+    {
+        Refuse "a project line in the solution this can't read: $line"
+    }
+
+    $kind = $match.Groups[1].Value.ToUpperInvariant()
+
+    if ($kind -ceq $solutionFolder)
+    {
+        continue
+    }
+
+    if ($kind -cne $cppProject -or -not $match.Groups[3].Value.EndsWith('.vcxproj', [System.StringComparison]::OrdinalIgnoreCase))
+    {
+        Refuse "the solution builds $($match.Groups[2].Value) ($($match.Groups[3].Value)), which is not a C++ project this knows how to check"
+    }
+
+    $projects += [pscustomobject]@{ Name = $match.Groups[2].Value; Id = $match.Groups[4].Value.ToUpperInvariant(); Path = (Inside-Repository (Join-Path (Split-Path -Parent $solution) $match.Groups[3].Value) "the solution's project $($match.Groups[2].Value)") }
+}
+
+if ($projects.Count -eq 0)
+{
+    Refuse 'the solution names no C++ project'
+}
+
+# ---- What the solution builds each project as, when the solution is built as Release|Win32. The solution maps its own configuration to each project's,
+# in its ProjectConfigurationPlatforms section: a project mapped to Debug|Win32, which the switches below don't cover, would build without them and
+# still pass the checks below (Dietrich's NIT 1 on 5b07d52b, 2026-12-01). So each C++ project must be built (.Build.0) as Release|Win32
+# (.ActiveCfg), each said exactly once, in the solution's one such section.
+$mapped = @{}
+$sections = 0
+$inSection = $false
+
+foreach ($line in [System.IO.File]::ReadAllLines($solution))
+{
+    $said = $line.Trim()
+
+    if ($said -ceq 'GlobalSection(ProjectConfigurationPlatforms) = postSolution')
+    {
+        $sections++
+        $inSection = $true
+        continue
+    }
+
+    if ($said -ceq 'EndGlobalSection')
+    {
+        $inSection = $false
+        continue
+    }
+
+    if (-not $inSection)
+    {
+        continue
+    }
+
+    $match = [regex]::Match($said, '^(\{[0-9A-Fa-f-]{36}\})\.Release\|Win32\.(ActiveCfg|Build\.0) = (.*)$')
+
+    if ($match.Success)
+    {
+        $key = $match.Groups[1].Value.ToUpperInvariant() + ' ' + $match.Groups[2].Value
+
+        if ($mapped.ContainsKey($key))
+        {
+            Refuse "the solution says $($match.Groups[1].Value).Release|Win32.$($match.Groups[2].Value) more than once, so which one counts can't be told"
+        }
+
+        $mapped[$key] = $match.Groups[3].Value
+    }
+}
+
+if ($sections -ne 1)
+{
+    Refuse "the solution has $sections ProjectConfigurationPlatforms sections, where there must be exactly 1"
+}
+
+foreach ($project in $projects)
+{
+    $as = $mapped[$project.Id + ' ActiveCfg']
+    $built = $mapped[$project.Id + ' Build.0']
+
+    if ($as -cne 'Release|Win32')
+    {
+        if ($as) { Refuse "$($project.Name): the solution's Release|Win32 builds it as $as, where it must be Release|Win32" }
+        Refuse "$($project.Name): the solution's Release|Win32 names no configuration for it"
+    }
+
+    if ($built -cne 'Release|Win32')
+    {
+        if ($built) { Refuse "$($project.Name): the solution's Release|Win32 builds it as $built, where it must be Release|Win32" }
+        Refuse "$($project.Name): the solution's Release|Win32 doesn't build it"
+    }
+}
+
+foreach ($project in $projects)
+{
+    Check-Project $project.Path $project.Name
+}
+
+# ---- vcpkg's libraries: our triplets folder is the one vcpkg uses, and our x86-windows triplet links with /Brepro
+$configurationPath = Inside-Repository (Join-Path $root 'vcpkg-configuration.json') 'vcpkg-configuration.json'
+
+try
+{
+    $configuration = [System.IO.File]::ReadAllText($configurationPath) | ConvertFrom-Json
+}
+catch
+{
+    Refuse "vcpkg-configuration.json can't be read as JSON: $($_.Exception.Message)"
+}
+
+$overlays = @($configuration.'overlay-triplets' | ForEach-Object { ([string]$_).Replace('\', '/').TrimEnd('/') })
+
+if (-not ($overlays -ccontains './vcpkg-overlay-triplets'))
+{
+    Refuse "vcpkg-configuration.json's overlay-triplets doesn't name ./vcpkg-overlay-triplets, so vcpkg wouldn't use our triplet: $($overlays -join ', ')"
+}
+
+$triplet = Inside-Repository (Join-Path $root 'vcpkg-overlay-triplets/x86-windows.cmake') 'the triplet vcpkg-overlay-triplets/x86-windows.cmake'
+$linkerSets = 0
+
+foreach ($line in [System.IO.File]::ReadAllLines($triplet))
+{
+    # what a line says, without its comment: CMake's comments start at a # that isn't inside quotes
+    $said = ''
+    $quoted = $false
+
+    foreach ($letter in $line.ToCharArray())
+    {
+        if ($letter -eq '"') { $quoted = -not $quoted }
+        if ($letter -eq '#' -and -not $quoted) { break }
+        $said += $letter
+    }
+
+    if (-not $said.Contains('VCPKG_LINKER_FLAGS'))
+    {
+        continue
+    }
+
+    $match = [regex]::Match($said.Trim(), '^set\(\s*(VCPKG_LINKER_FLAGS(_RELEASE|_DEBUG)?)\s+"([^"$]*)"\s*\)$')
+
+    if (-not $match.Success)
+    {
+        Refuse "the triplet changes the linker's flags in a way this can't read: $($line.Trim())"
+    }
+
+    if ($match.Groups[2].Value -ceq '_DEBUG')
+    {
+        continue
+    }
+
+    if (-not (@($match.Groups[3].Value -split '\s+') -ccontains '/Brepro'))
+    {
+        Refuse "the triplet's $($match.Groups[1].Value) has no /Brepro: $($line.Trim())"
+    }
+
+    if ($match.Groups[1].Value -ceq 'VCPKG_LINKER_FLAGS')
+    {
+        $linkerSets++
+    }
+}
+
+if ($linkerSets -ne 1)
+{
+    Refuse "the triplet sets VCPKG_LINKER_FLAGS $linkerSets times, where it must be exactly once (with /Brepro)"
+}
+
+Write-Host "check-deterministic-build: $($projects.Count) projects ($(($projects | ForEach-Object { $_.Name }) -join ', ')) and vcpkg's x86-windows libraries build the same bytes every time (/Brepro, /experimental:deterministic, /pathmap)"
+exit 0

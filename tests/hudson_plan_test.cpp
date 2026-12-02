@@ -66,10 +66,10 @@ static void TestGoodPlans()
 
 	Check(HudsonPlan_Read("-dev -hudson level=derelict frames=300", &plan) == 0, "the least a run can ask for");
 	Check(strcmp(plan.level, "derelict") == 0 && plan.frames == 300, "it reads the level and the frames");
-	Check(plan.seconds == kHudsonDefaultSeconds && plan.idleSeconds == kHudsonDefaultIdleSeconds, "and what isn't asked for has its default");
+	Check(plan.seconds == kHudsonDefaultSeconds, "and what isn't asked for has its default");
 
-	Check(HudsonPlan_Read("-hudson frames=5 idle=0 seconds=10 level=stat101_m -dev -w", &plan) == 0, "any order, stopping at the next switch");
-	Check(strcmp(plan.level, "stat101_m") == 0 && plan.frames == 5 && plan.idleSeconds == 0 && plan.seconds == 10, "and each goes where it should");
+	Check(HudsonPlan_Read("-hudson frames=5 seconds=10 level=stat101_m -dev -w", &plan) == 0, "any order, stopping at the next switch");
+	Check(strcmp(plan.level, "stat101_m") == 0 && plan.frames == 5 && plan.seconds == 10, "and each goes where it should");
 
 	Check(HudsonPlan_Read("-hudson level=invasion_p frames=5 gun=7 species=predator", &plan) == 0 && plan.playAsPredator && plan.gunSlot == 7, "a gun run can play as a Predator");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 gun=7", &plan) == 0 && !plan.playAsPredator, "and a gun run is a marine unless it asks");
@@ -88,7 +88,7 @@ static void TestGoodPlans()
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 play=yes stepseconds=10", &plan) == 0 && plan.playStepSeconds == 10, "stepseconds= can be as short as 10 s");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 play=yes stepseconds=600", &plan) == 0 && plan.playStepSeconds == 600, "and as long as 600 s");
 
-	Check(HudsonPlan_Read("-hudson level=a frames=1000000 seconds=14400 idle=3600", &plan) == 0, "the highest each can be");
+	Check(HudsonPlan_Read("-hudson level=a frames=1000000 seconds=14400", &plan) == 0, "the highest each can be");
 	Check(HudsonPlan_Read("-hudson   level=a\t frames=1  ", &plan) == 0, "extra spaces and tabs are nothing");
 
 	// A longer word that holds -hudson comes first in both of these, and what follows it isn't for a run. What's read has to be what follows the word itself.
@@ -122,7 +122,6 @@ static void TestBadPlans()
 	Refused("-hudson level=a level=b frames=1", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 frames=2", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 seconds=10 seconds=20", kHudsonRefusedAskedTwice);
-	Refused("-hudson level=a frames=1 idle=1 idle=2", kHudsonRefusedAskedTwice);
 
 	Refused("-hudson level=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa frames=1", kHudsonRefusedLevelTooLong);
 	Refused("-hudson level=..\\secret frames=1", kHudsonRefusedLevelCharacter);
@@ -148,8 +147,10 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 seconds=9", kHudsonRefusedSecondsOutOfRange);
 	Refused("-hudson level=a frames=1 seconds=14401", kHudsonRefusedSecondsOutOfRange);
 
-	Refused("-hudson level=a frames=1 idle=x", kHudsonRefusedIdleNotANumber);
-	Refused("-hudson level=a frames=1 idle=3601", kHudsonRefusedIdleOutOfRange);
+	// idle= is gone (2026-12-01, the owner: "JUST RUN THE TESTS"): no run waits for the machine to be left alone. An older script's idle= is refused as
+	// any word the run doesn't know, never quietly dropped, so the script can't think it was obeyed
+	Refused("-hudson level=a frames=1 idle=120", kHudsonRefusedUnknownName);
+	Refused("-hudson level=a frames=1 idle=0", kHudsonRefusedUnknownName);
 
 	Refused("-hudson level=a frames=1 rooms=x", kHudsonRefusedRoomsNotANumber);
 	Refused("-hudson level=a frames=1 rooms=-1", kHudsonRefusedRoomsNotANumber);
@@ -248,6 +249,17 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 dieat=0", kHudsonRefusedDieAtNotANumber);
 	Refused("-hudson level=a frames=1 dieat=3601", kHudsonRefusedDieAtNotANumber);
 	Refused("-hudson level=a frames=1 dieat=x", kHudsonRefusedDieAtNotANumber);
+	Refused("-hudson level=a frames=1 save=0", kHudsonRefusedSaveNotANumber);
+	Refused("-hudson level=a frames=1 save=3601", kHudsonRefusedSaveNotANumber);
+	Refused("-hudson level=a frames=1 save=x", kHudsonRefusedSaveNotANumber);
+	Refused("-hudson level=a frames=1 save=-5", kHudsonRefusedSaveNotANumber);
+	Refused("-hudson level=a frames=1 save=5 save=5", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=invasion frames=5 machine=shared net=host save=5", kHudsonRefusedSaveInANetGame);
+	Refused("-hudson level=invasion frames=5 machine=shared net=join save=5", kHudsonRefusedSaveInANetGame);
+	Refused("-hudson level=derelict frames=5 custommap=My_map save=5", kHudsonRefusedSaveOnACustomMap);
+	// Drake's MUST 1 on e381dcf3: class= and listplace= start a skirmish, which the game plays as a network game (AvP.Network = I_Host), so it saves none
+	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun save=5", kHudsonRefusedSaveInASkirmish);
+	Refused("-hudson level=a frames=1 listplace=13 save=5", kHudsonRefusedSaveInASkirmish);
 	Refused("-hudson level=a frames=1 levelfilms=no", kHudsonRefusedLevelFilmsNotYes);
 	Refused("-hudson level=a frames=1 levelfilms=yes levelfilms=yes", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 levelfilms=yes filmskip=0", kHudsonRefusedFilmSkipNotANumber);
@@ -517,6 +529,12 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=a frames=1 difficulty=medium", &plan) == 0 && plan.difficulty == 1, "medium is 1");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 difficulty=hard", &plan) == 0 && plan.difficulty == 2, "hard is 2");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 dieat=12", &plan) == 0 && plan.dieAtSeconds == 12, "dieat= is read");
+		// save= (Frost 2026-11-23, Bishop 2's card for #294's Hudson round): the game saved as the console's QUICKSAVE saves it, that many seconds in
+		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && plan.saveAtSeconds == 0, "a run saves nothing unless asked");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5", &plan) == 0 && plan.saveAtSeconds == 5, "save= is read");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 save=1", &plan) == 0 && plan.saveAtSeconds == 1, "save= from 1 second");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 save=3600", &plan) == 0 && plan.saveAtSeconds == 3600, "save= to an hour");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 dieat=12", &plan) == 0 && plan.saveAtSeconds == 5 && plan.dieAtSeconds == 12, "save= goes with dieat=");
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && !plan.levelFilms && plan.filmSkipSeconds == 0, "a run skips a level's films unless asked");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 levelfilms=yes filmskip=7", &plan) == 0 && plan.levelFilms && plan.filmSkipSeconds == 7, "levelfilms= and filmskip= are read");
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && !plan.lookAllTheTime, "a run that isn't a pair doesn't go on looking");
@@ -1515,6 +1533,28 @@ static void TestTheRealGame()
 		Check(Has(watchCode, "int const lampSize = (int)(ShoulderLamp_SpotSize() * 100.0 + 0.5);"), "SOURCE: and the result says the size the lamp really had, in hundredths, the same in any language");
 		Check(Has(watchCode, "\tDieIfItIsTime();\n\tFollowTheNamedThing();"), "SOURCE: follow= is looked at every frame");
 		Check(Has(Between(watchCode, "static void FollowTheNamedThing()", "\n}\n"), "if (lastSaid != 0 && now - lastSaid < 1000)"), "SOURCE: and said once a second");
+		// save= (Frost 2026-11-23): looked at every frame; the save asked for as the console's QUICKSAVE asks, carried out by the game's own frame,
+		// and then the slot's file looked at, its first block checked as the game's own loader checks it (menus.cpp, the save slots' scan); the script
+		// asks for it and keeps the save file with the run
+		std::string const saveCode = Between(watchCode, "static void SaveIfItIsTime()", "\n}\n");
+		Check(Has(watchCode, "\tSayWhereHeIsAgainIfItIsTime();\n\tSaveIfItIsTime();"), "SOURCE: save= is looked at every frame");
+		Check(Has(saveCode, "QuickSave();"), "SOURCE: and the game is asked to save as the console's QUICKSAVE asks");
+		Check(Has(saveCode, "if (SaveGameRequest != SAVELOAD_REQUEST_NONE)"), "SOURCE: and the answer is read only once the game has carried the request out");
+		Check(Has(saveCode, "std::string(path) + \".new\""), "SOURCE: and a save is written only when no <file>.new is left beside it (save_file_write.h makes that first)");
+		Check(Has(watchCode, "fprintf(file, \"save=%s save_file=%s\\n\", saveSaid, saveFileName[0] ? saveFileName : \"none\");"), "SOURCE: the result says what came of it");
+		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SaveAt -gt 0) { $arguments += \" save=$SaveAt\" }"), "SOURCE: the script can ask for save=");
+		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "Copy-Item -LiteralPath $save.FullName -Destination $kept"), "SOURCE: and keeps the save file with the run");
+		// Drake's SHOULD 2 and nit on e381dcf3: "written" means a file of the game's own shape (its first block as SaveLevelHeader makes it), with no
+		// clock compared (the run's clear empties User_Profiles first, so a save there is this run's); SHOULD 1: a run that ends before save='s time
+		// says not-yet, never not-asked
+		Check(Has(saveCode, "block.header.type == SaveBlock_MainHeader && block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, \"AVPSAVE0\", 8) == 0"),
+			"SOURCE: a save is written only when its first block is the game's own, checked as the loader checks it");
+		Check(!Has(saveCode, "CompareFileTime"), "SOURCE: and no clock is compared");
+		// The result names the save by its last part only, never the player's folders (their Windows user name): the game's path is written with '/', and
+		// the first version looked only for '\\', so the whole path went into hudson-result.txt (found 2026-12-01 re-proving #296)
+		Check(Has(saveCode, "if (*letter == '\\\\' || *letter == '/')\n\t\t{\n\t\t\tlastPart = letter + 1;"), "SOURCE: the save's name in the result is what comes after the last \\ or /");
+		Check(Has(watchCode, "static const char *saveSaid = \"not-yet\";") && !Has(watchCode, "not-asked"), "SOURCE: a run that ends before save='s time says not-yet");
+		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "not-yet"), "SOURCE: and -SaveAt's help lists it");
 		Check(Has(Between(watchCode, "static void FollowTheNamedThing()", "\n}\n"), "STRATEGYBLOCK const *const thing = HudsonStrategies_Find(plan.follow);"), "SOURCE: and found afresh each time, because a restart makes it again");
 		Check(Has(Between(watchCode, "static void FollowTheNamedThing()", "\n}\n"), "\n\tSTRATEGYBLOCK const *const thing = HudsonStrategies_Find(plan.follow);"), "SOURCE: and found afresh each time, never kept from the first");
 		Check(Has(watchCode, "if (HudsonRunIsOn && plan.walkSaid && !levelHasEnded)\n\t{\n\t\tWalkHim((PLAYER_STATUS *)playerStatus);"), "SOURCE: a walk is the player's own input");
@@ -1806,12 +1846,11 @@ static void TestTourAndSharedMachine()
 	std::string const hudson = ReadSourceFile("3dc/avp/hudson.cpp");
 	std::string const watchdog = Between(hudson, "static unsigned __stdcall WatchdogThread", "void Hudson_ReadCommandLine");
 
-	Check(ComesBefore(watchdog, "InterlockedExchange(&machineWasTouched, 1);", "if (!plan.machineShared)"), "a touch is written down whoever's machine it is");
-	Check(ComesBefore(watchdog, "if (!plan.machineShared)", "someone touched the machine"), "and it ends only a run that isn't sharing");
 	Check(Has(watchdog, "it went past its time limit"), "the time limit stands for every run");
-	Check(Has(hudson, "if (!plan.machineShared && (!touchKnown ||"), "only a run that isn't sharing waits for the machine to be idle");
-	Check(Has(hudson, "sound=%s machine=%s touched=%s ended=%s"), "the result line says whether it was sharing and whether anyone touched it");
-	Check(Has(hudson, "plan.machineShared ? \"shared\" : \"alone\", machineWasTouched ? \"yes\" : \"no\", howItEnded"), "and it gets them in that order");
+	// Since 2026-12-01 nothing in a run asks Windows when the machine was last touched: no run waits for it to be left alone, and a touch ends none
+	Check(!Has(hudson, "GetLastInputInfo"), "SOURCE: no run looks at when the machine was last touched");
+	Check(Has(hudson, "sound=%s machine=%s ended=%s"), "the result line says whether it was sharing");
+	Check(Has(hudson, "plan.machineShared ? \"shared\" : \"alone\", howItEnded"), "and it gets them in that order");
 
 	std::string const video = Between(hudson, "void Hudson_SetVideoSettings()", "int Hudson_MarineEpisode()");
 

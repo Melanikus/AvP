@@ -206,7 +206,7 @@ static char OurTextStrings[][200] =
 	"More lines aren't used (the log says why):",
 	"servers.cfg names no server.",
 	"servers.cfg isn't used:",
-	"This version of the game plays no online games: online play comes in a later beta.",
+	"This version of the game plays no online games: online play comes in a later release.",
 	"Games from",
 	"and",
 	"say yes to it on the Online page, to see its games",

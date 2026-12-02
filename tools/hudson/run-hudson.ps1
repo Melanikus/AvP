@@ -28,6 +28,8 @@ A run has the marine's shoulder lamp off unless it says -Lamp on (the user's wor
 every second and a half. -LampKind real makes it a real light with real shadows, in the three per-pixel lighting modes, with -LampAt wide to sit it further out.
 
 -Flare has him throw a flare as each hold starts, on a run that looks round and doesn't compare what's on the screen. Give it a -HoldSeconds long enough for the flare to land. hudson-result.txt says how many really went.
+
+-SaveAt 20 saves the game 20 seconds in, once in the run, as the console's QUICKSAVE does. hudson-result.txt's save= line says what came of it: written (the save file is there, its first block the game's own, no <file>.new left), not-a-save, new-file-left, not-written, no-file-name, asked (the run ended before the game carried it out) or not-yet (the run ended before save='s time). The save file is kept with the run. The game saves nothing in a network game, in a skirmish (-Class, -ListPlace) or on a custom map, so Hudson refuses save= there, saying why.
 -Net host or -Net join makes this one of two games on this machine, on its own address only. tools\hudson\run-net-pair.ps1 runs both, and that's the way to use it. -NetPartner is the other game's folder: it's the only other game this will start alongside.
 
 Asking the relays' list for access, as a player does, in a run of its own with no -Net: it stays at the menus, presses the Online access page, saves a picture of it, and ends there. -Access request, -Access check (with -AccessWait, seconds to wait first, 61 or more) or -Access newid. It needs -Relay and -ServersLine for the server it asks, and -SecondCopy for the second copy's own identity. The host of a pair can answer a player asking to join with -Answer letin or no (-AnswerAfter, its seconds), and the joiner can find the host through Find Games with -FindGames; run-net-pair.ps1 passes those as -HostAnswer and -JoinFindGames:
@@ -40,7 +42,7 @@ A run with -WhileInUse makes a film of itself, an mp4 kept with the run's other 
 
 -FilmMenus starts the film at the menus instead of the level, for showing them: it's cut into clips, each finished at a page the menus picture, or at the level's first frame, and named after it, like hudson-video-<when>-clip02-join-list.mp4 beside join-list.png. The last clip, to the run's end, has its number alone. -PageHold 4 holds each of those pages 4 seconds first, so the clip shows it (not the joiner's "let in", which the host is waiting on). Every clip goes in the run's folder with a video= line in run.txt.
 
--WhileInUse is for runs that don't measure time, so it needs -TimingsDontMatter as well. It doesn't wait for the machine to be idle, and touching the machine doesn't end the run. The result line says machine=shared, and touched=yes if anyone did. Every other promise stands: the window doesn't take the focus, the mouse is left alone, there's no sound, and it only runs in a test copy.
+-WhileInUse is for runs that don't measure time, so it needs -TimingsDontMatter as well. The result line says machine=shared. Every other promise stands: the window doesn't take the focus, the mouse is left alone, there's no sound, and it only runs in a test copy.
 
 Walking through the level by himself, until he's reached 5 new modules. The log's "nav:" lines say what he did, and hudson-result.txt counts what he walked into apart from any time he had to be moved:
 
@@ -60,7 +62,7 @@ What it won't do:
 - Run from a Steam folder. A run is for a test copy of the game, and this script empties folders, so it never goes there. The game refuses as well, unless steam=yes is on its own command line, which is for a run the user starts from Steam. This script doesn't pass that word.
 - Run while the game is already running, or while a compiler is running, because then its timings would mean nothing. -TimingsDontMatter leaves the compiler check out.
 
-The game itself checks that nobody has touched the machine for -IdleSeconds before it starts, and it ends the moment anyone does. So this script doesn't look at that. It just says what the game said.
+No run waits for the machine to be left alone, and someone using it ends no run (modified 2026-12-01 by Melanikus (Frost), the owner's order: "JUST RUN THE TESTS"). -IdleSeconds and the game's idle= are gone: a script that still passes -IdleSeconds is stopped by PowerShell, and an idle= on the game's own command line is refused (exit 21).
 
 Every run starts the same way. Before each one, this empties the folder the game keeps a run's files in, and copies the settings in tools\hudson\AliensVsPredator.cfg there. clear-run-folder.ps1 says exactly what it deletes, and what makes it refuse.
 
@@ -71,8 +73,7 @@ The exit code here is the game's own, so another script can read it:
   21       the arguments were refused
   22       that isn't the exact name of one of the game's own levels
   23       this copy of the game is one a run must not touch. The game writes nothing at all in that case, so there's no log or result to keep
-  24       someone had touched the machine too recently, so it didn't start. Try again later
-  25       someone touched the machine, so it ended there
+  24, 25   given no more: until 2026-12-01 they said someone had touched the machine, too recently to start (24) or during the run (25)
   26       it went past its time limit
   27       the game wanted to ask someone something
   28       the marine couldn't be made, or he's gone
@@ -107,7 +108,6 @@ param(
     [Parameter(Mandatory = $true)][string]$Level,
     [Parameter(Mandatory = $true)][int]$Frames,
     [int]$Seconds = 1800,
-    [int]$IdleSeconds = 120,
     [int]$Rooms = 0,
     [int]$Views = 0,
     [int]$Hold = 0,
@@ -173,6 +173,7 @@ param(
     [int]$Gun = 0,
     [string]$Species = '',
     [int]$DieAt = 0,       # he dies this many seconds in, once in the run, and "presses a key" three seconds later
+    [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
     [string]$Difficulty = '', # easy, medium or hard, in single player or for a campaign
     [switch]$Meets,        # the log says what the player meets when the level starts, for comparing runs
     [switch]$LevelFilms,   # a level's own films play, which a run otherwise skips
@@ -440,7 +441,7 @@ if ($AlienWaysSwitches) { $alienWaysSwitch += " $AlienWaysSwitches" }
 $relaySwitch = if (-not $Relay -or -not $Net) { '' } elseif ($Net -eq 'host' -and $HostRow) { '' } elseif ($Net -eq 'host' -and $Answer) { ' -askjoiners' } elseif ($Net -eq 'host') { ' -relayhost' } else { ' -relayjoin' }
 # -secondcopy is the game's own switch too, so it goes before -hudson as well (added 2026-11-09 by Melanikus (Fifth))
 if ($SecondCopy) { $relaySwitch += ' -secondcopy' }
-$arguments = "-dev -statusoff$staticSwitches$tryingOut$alienWaysSwitch$relaySwitch -hudson level=$Level frames=$Frames seconds=$Seconds idle=$IdleSeconds"
+$arguments = "-dev -statusoff$staticSwitches$tryingOut$alienWaysSwitch$relaySwitch -hudson level=$Level frames=$Frames seconds=$Seconds"
 if ($MenuPictures) { $arguments += ' menus=pictures' }
 if ($Rooms -gt 0) { $arguments += " rooms=$Rooms" }
 if ($Views -gt 0) { $arguments += " views=$Views" }
@@ -481,6 +482,7 @@ if ($Flare) { $arguments += " flare=yes" }
 if ($Gun -gt 0) { $arguments += " gun=$Gun" }
 if ($Species) { $arguments += " species=$Species" }
 if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
+if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }
 if ($Meets) { $arguments += " meets=yes" }
 if ($LevelFilms) { $arguments += " levelfilms=yes" }
@@ -704,6 +706,17 @@ if (Test-Path -LiteralPath $windowNotes) { Copy-Item -LiteralPath $windowNotes -
 # lanes=yes: the lane probe's line a frame and its verdict (3dc/avp/hudson_lanes.cpp, kLanesFileName). Added 2026-11-19 by Melanikus (Frost)
 $laneNotes = Join-Path $saves 'hudson-lanes.txt'
 if (Test-Path -LiteralPath $laneNotes) { Copy-Item -LiteralPath $laneNotes -Destination $kept }
+
+# save=: the save file the run made (User_Profiles\<profile>_1.sav in the run's folder), kept with the run, because the next run's clear takes it
+# away. Added 2026-11-23 by Melanikus (Frost)
+$profiles = Join-Path $saves 'User_Profiles'
+if ($SaveAt -gt 0 -and (Test-Path -LiteralPath $profiles -PathType Container))
+{
+    foreach ($save in @(Get-ChildItem -LiteralPath $profiles -File -Filter '*.sav'))
+    {
+        Copy-Item -LiteralPath $save.FullName -Destination $kept
+    }
+}
 
 $result = Join-Path $kept 'hudson-result.txt'
 

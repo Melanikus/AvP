@@ -1,3 +1,5 @@
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+//   idle= is gone, so it's refused as any word the run doesn't know; show=yes still needs machine=shared, for its timings now that a touch ends no run
 // Modified 2026-11-09 by Melanikus for the AvP port:
 //   join-films' four checks moved to tools/hudson/join_films_reads.cpp, because nothing in the game calls them, and the clock's look to
 //   hudson_plan.h, because the stamper here and the reader there both need it
@@ -48,8 +50,6 @@ const char *const kHudsonRefusedFramesNotANumber = "frames= isn't a number";
 const char *const kHudsonRefusedFramesOutOfRange = "frames= is out of its range";
 const char *const kHudsonRefusedSecondsNotANumber = "seconds= isn't a number";
 const char *const kHudsonRefusedSecondsOutOfRange = "seconds= is out of its range";
-const char *const kHudsonRefusedIdleNotANumber = "idle= isn't a number";
-const char *const kHudsonRefusedIdleOutOfRange = "idle= is out of its range";
 const char *const kHudsonRefusedRoomsNotANumber = "rooms= isn't a number";
 const char *const kHudsonRefusedRoomsOutOfRange = "rooms= is out of its range";
 const char *const kHudsonRefusedViewsNotANumber = "views= isn't a number";
@@ -185,6 +185,10 @@ const char *const kHudsonRefusedMeetsNotYes = "meets= can only be yes";
 const char *const kHudsonRefusedMeetsAgainNotANumber = "meetsagain= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedMeetsAgainWithoutMeets = "meetsagain= needs meets=yes, whose first reading it is the second of";
 const char *const kHudsonRefusedDieAtNotANumber = "dieat= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedSaveNotANumber = "save= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedSaveInANetGame = "save= saves a single-player game: the game saves none in a network game (savegame.cpp, SaveGameAllowed)";
+const char *const kHudsonRefusedSaveOnACustomMap = "save= saves a campaign level: a save names its level by campaign and episode, so the game saves none on a custom map";
+const char *const kHudsonRefusedSaveInASkirmish = "save= saves a single-player game: class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost) and saves none in";
 const char *const kHudsonRefusedLevelFilmsNotYes = "levelfilms= can only be yes";
 const char *const kHudsonRefusedScreenWord = "screen= is second or main";
 const char *const kHudsonRefusedWindowSlot = "windowslot= is a number from 0 to 3, and less than windowsof=";
@@ -282,7 +286,7 @@ const char *const kHudsonRefusedVisionWithoutPictures = "vision= reads the pictu
 const char *const kHudsonRefusedVisionWithoutViews = "vision= looks once in each view he holds still for, so it doesn't go with compare=, strategy=, combat=, nav= or route=";
 const char *const kHudsonRefusedSizeUnknown = "size= isn't 640x480, 1024x768, 1280x720, 1600x900, 1920x1080, 2560x1440 or 3440x1440";
 const char *const kHudsonRefusedShowNotYes = "show= can only be yes";
-const char *const kHudsonRefusedShowWithoutSharing = "show=yes takes the focus, so it needs machine=shared, or the first touch would end the run";
+const char *const kHudsonRefusedShowWithoutSharing = "show=yes takes the focus, so it needs machine=shared, a run whose timings mean nothing";
 const char *const kHudsonRefusedMachineUnknown = "machine= isn't alone or shared";
 const char *const kHudsonRefusedWallInManyRooms = "wall= is one place, so it can't go with more than one room";
 const char *const kHudsonRefusedStrategiesUnknown = "strategies= isn't list";
@@ -511,7 +515,8 @@ bool HudsonPlan_NameMatches(const char *levelName, const char *word)
 }
 
 // The lane probe's later words (supplygate=, dieroll=, watchmost=, crouchanywhere=), read here and not in HudsonPlan_Read's chain of words, which is as deep
-// as the compiler takes (C1061, blocks nested too deeply). Moved 2026-11-20 by Melanikus (Frost). 0, or why it was refused
+// as the compiler takes (C1061, blocks nested too deeply). Moved 2026-11-20 by Melanikus (Frost). save= is read here too, for the same reason (2026-12-01,
+// Frost: in the chain it was one block too deep once #296 met avpx_main). 0, or why it was refused
 static const char *ReadALaneProbeWord(const char *place, size_t nameLength, const char *value, size_t valueLength, HudsonPlan *plan, bool *seenWatchMost)
 {
 	if (WordIs(place, nameLength, "supplyopensky"))
@@ -681,6 +686,20 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 
 		plan->playCrouchAnywhere = true;
 	}
+	else if (WordIs(place, nameLength, "save"))
+	{
+		// save=: this many seconds in, the game saved as the console's QUICKSAVE saves it (hudson.cpp, SaveIfItIsTime). Added 2026-11-23 by
+		// Melanikus (Frost) for the AvP port, Bishop 2's card for #294's Hudson round
+		if (plan->saveAtSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->saveAtSeconds) || plan->saveAtSeconds < 1 || plan->saveAtSeconds > 3600)
+		{
+			return kHudsonRefusedSaveNotANumber;
+		}
+	}
 
 	return 0;
 }
@@ -691,7 +710,6 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	plan->deathWay = -1;
 	plan->seconds = kHudsonDefaultSeconds;
 	plan->framesPerSecond = kHudsonDefaultFramesPerSecond;
-	plan->idleSeconds = kHudsonDefaultIdleSeconds;
 	plan->views = kHudsonDefaultViews;
 	plan->wallRank = 1;
 	plan->holdFrames = kHudsonDefaultHoldFrames;
@@ -744,7 +762,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	bool seenWatch = false, seenHoldFire = false, seenAlienAt = false, seenStandAt = false, seenWatchFrom = false;
 	bool seenAlienOn = false;
 	bool seenLampSize = false, seenFollow = false, seenWalkFrom = false, seenWalkTo = false, seenLookAt = false, seenTogether = false, seenEvery = false;
-	bool seenLevel = false, seenFrames = false, seenSeconds = false, seenIdle = false, seenRooms = false, seenViews = false, seenLighting = false, seenShadows = false, seenRecord = false;
+	bool seenLevel = false, seenFrames = false, seenSeconds = false, seenRooms = false, seenViews = false, seenLighting = false, seenShadows = false, seenRecord = false;
 	const char *place = commandLine ? FindHudsonWord(commandLine) : 0;
 
 	while (place)
@@ -841,25 +859,6 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 			if (plan->seconds < kHudsonFewestSeconds || plan->seconds > kHudsonMostSeconds)
 			{
 				return kHudsonRefusedSecondsOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "idle"))
-		{
-			if (seenIdle)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenIdle = true;
-
-			if (!ReadNumber(value, valueLength, &plan->idleSeconds))
-			{
-				return kHudsonRefusedIdleNotANumber;
-			}
-
-			if (plan->idleSeconds > kHudsonMostIdleSeconds)
-			{
-				return kHudsonRefusedIdleOutOfRange;
 			}
 		}
 		else if (WordIs(place, nameLength, "rooms"))
@@ -2834,9 +2833,10 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		}
 		else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 			WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
-			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky"))
+			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
+			WordIs(place, nameLength, "save"))
 		{
-			// the lane probe's later words, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
+			// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
 			const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
 
 			if (refused)
@@ -3193,6 +3193,24 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		{
 			return kHudsonRefusedNetNotAlone;
 		}
+	}
+
+	// save= where the game itself saves nothing (savegame.cpp, SaveGameAllowed) would only ever say "not written": refused here, saying why
+	if (plan->saveAtSeconds != 0 && plan->netMode != kHudsonNetNone)
+	{
+		return kHudsonRefusedSaveInANetGame;
+	}
+
+	if (plan->saveAtSeconds != 0 && plan->customMap[0] != 0)
+	{
+		return kHudsonRefusedSaveOnACustomMap;
+	}
+
+	// class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost: AvP.Network = I_Host), so
+	// it saves none there either (Drake's review, MUST 1)
+	if (plan->saveAtSeconds != 0 && (plan->classSlider != 0 || plan->listPlaceAsked))
+	{
+		return kHudsonRefusedSaveInASkirmish;
 	}
 
 	// The lamp is off in every run unless it asks with lamp=on or lamp=blink. The user, 2026-11-08: "Hudson tests weirdly show the marine shoulder lamp all the time,
