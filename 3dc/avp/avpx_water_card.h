@@ -114,8 +114,10 @@ namespace AvPxWaterCard
 		return written;
 	}
 
-	// A WATERFALL'S SHEET (AvPxFall_DrawSheet; AVPXFALL, avpx_data.h): a grid of squares at most kSheetSquare a side, at most kSheetMostSquares
-	// of them each way, so at most 16 x 16 corners. length is the lip's, height the sheet's, each more than 0 and at most 2^25 (the reader)
+	// A WATERFALL'S SHEET (AVPXFALL, avpx_data.h; drawn on the card by AvPxFall_DrawOnCard and shaders/waterfall.vsh): a grid of squares at most
+	// kSheetSquare a side, at most kSheetMostSquares of them each way, so at most 16 x 16 corners. length is the lip's, height the sheet's, each
+	// more than 0 and at most 2^25 (the reader). The card draws every sheet as one grid of kSheetMostSquares x kSheetMostSquares squares, the
+	// corners past the sheet's own cols x rows folded onto its last column and row
 	int const kSheetSquare = 2000;
 	int const kSheetMostSquares = 15;
 
@@ -151,6 +153,17 @@ namespace AvPxWaterCard
 
 		*u = (float)((along - textureFrom) / acrossSize);
 		*v = (float)((y - textureTop - scrolled) / downSize);
+	}
+
+	// How much the picture's u and v grow for each unit along the lip and down the sheet, as SheetPicture lays it (waterfall.vsh's Picture.zw):
+	// one repeat every repeat units, or the record's own sheet once with none
+	inline void SheetPictureSteps(int repeat, int textureFrom, int textureTo, int textureTop, int textureBottom, float *uPerUnit, float *vPerUnit)
+	{
+		double const acrossSize = repeat ? (double)repeat : (double)(textureTo - textureFrom);
+		double const downSize = repeat ? (double)repeat : (double)(textureBottom - textureTop);
+
+		*uPerUnit = (float)(1.0 / acrossSize);
+		*vPerUnit = (float)(1.0 / downSize);
 	}
 
 	// How far a sheet's picture has run down after a frame: scroll units a second for normalFrameTime (the game's frame, in 65536ths of a

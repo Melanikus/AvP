@@ -1,5 +1,5 @@
-# Makes a release of the game, only when the owner asks for it ("Run workflow", on avpx_main, with a version number, or a beta's version
-# for a pre-release: see RELEASING.md).
+# Makes a release of the game, only when the owner asks for it ("Run workflow", on avpx_main, with a version number, or an alpha's or a
+# beta's version for a pre-release: see RELEASING.md).
 #
 # It stops before building anything unless this exact commit may be released: the first job's steps are the list of what it
 # checks, and RELEASE-BLOCKERS.md says what's still in the way. Nothing is released while we know about an open hole (AvP Tao #1),
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "The version: three numbers such as 1.0.0, or a beta of one such as 1.0.0-beta.0, which makes a pre-release. A beta's number is the next one: see RELEASING.md"
+        description: "The version: three numbers such as 1.0.0, or an alpha or a beta of one such as 1.0.0-alpha.0 or 1.0.0-beta.0, which makes a pre-release. Its number is the next one, and a version's alphas come before its betas: see RELEASING.md"
         required: true
         type: string
 
@@ -77,10 +77,25 @@ jobs:
         shell: pwsh
         run: ./tools/check-online-play.ps1
 
-      # A function added to the game that the game never uses is dead code left behind. It reads the code, so it needs nothing from GitHub.
+      # The editor (Open Inteng) builds the game's code into itself and calls it, so a function only the editor calls is used too (the
+      # owner's ruling, 2026-12-01: "Editor counts"). Its public code is checked out to be read as text, and nothing of it is run: no token is
+      # kept, only its newest commit is taken, and none of its submodules. It goes in a folder of its own, after the checks above, which read
+      # this repository's own files.
+      - name: Check out the editor's code, to read
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Melanikus/AVP_OpenInteng
+          ref: main
+          path: editor-code
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+
+      # A function added to the game that neither the game nor the editor uses is dead code left behind. It reads the code, so it needs
+      # nothing more from GitHub.
       - name: Refuse a new function the game does not use
         shell: pwsh
-        run: ./tools/check-new-functions.ps1
+        run: ./tools/check-new-functions.ps1 -Editor editor-code
 
   build:
     name: Build the package
@@ -206,9 +221,10 @@ jobs:
 
           # SHA256SUMS came from the build job, which runs other people's code: the libraries' own build scripts. So it's read as hostile
           # too. It has one line, a SHA-256 and the name of the zip this version makes, and nothing else, so the file sent is that zip.
-          # The version is one of the two forms tools/check-release.ps1 lets through, written here letter for letter as there.
+          # The version is one of the three forms tools/check-release.ps1 lets through, written here letter for letter as there.
+          $isAlpha = $env:VERSION -cmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-alpha\.(0|[1-9][0-9]{0,3})\z'
           $isBeta = $env:VERSION -cmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-beta\.(0|[1-9][0-9]{0,3})\z'
-          if (-not $isBeta -and $env:VERSION -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z') { throw 'The version is not one this workflow makes' }
+          if (-not $isAlpha -and -not $isBeta -and $env:VERSION -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z') { throw 'The version is not one this workflow makes' }
           $sums = @(Get-Content release/SHA256SUMS)
           if ($sums.Count -ne 1) { throw 'SHA256SUMS should have one line, for the zip' }
           $sha, $name = $sums[0] -split '  ', 2
@@ -426,13 +442,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not read the tip of avpx_main' }
           if ($tip -cne $env:GITHUB_SHA) { throw "avpx_main has moved on to $tip since this was checked, so this commit is no longer its tip" }
 
-          # The tag came from the first job. It's looked at again here, before anything uses it: the version has to be one of the two forms
-          # tools/check-release.ps1 lets through, written here letter for letter as there, the tag has to be v and the version, and only a
-          # beta is a pre-release.
+          # The tag came from the first job. It's looked at again here, before anything uses it: the version has to be one of the three forms
+          # tools/check-release.ps1 lets through, written here letter for letter as there, the tag has to be v and the version, and only an
+          # alpha or a beta is a pre-release.
+          $isAlpha = $env:VERSION -cmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-alpha\.(0|[1-9][0-9]{0,3})\z'
           $isBeta = $env:VERSION -cmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-beta\.(0|[1-9][0-9]{0,3})\z'
-          if (-not $isBeta -and $env:VERSION -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z') { throw 'The version is not one this workflow makes' }
+          if (-not $isAlpha -and -not $isBeta -and $env:VERSION -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z') { throw 'The version is not one this workflow makes' }
           if ($env:TAG -cne "v$env:VERSION") { throw 'The tag from the checks is not the one this version makes' }
-          if ($env:PRERELEASE -cne $(if ($isBeta) { 'true' } else { 'false' })) { throw 'Whether this is a pre-release does not match the version' }
+          if ($env:PRERELEASE -cne $(if ($isAlpha -or $isBeta) { 'true' } else { 'false' })) { throw 'Whether this is a pre-release does not match the version' }
 
           # Only this job can see drafts, so this is the place to find one that's already using this tag.
           $releases = gh release list --repo $env:GITHUB_REPOSITORY --limit 1000 --json tagName --jq '.[].tagName'
@@ -465,8 +482,8 @@ jobs:
         with:
           subject-checksums: release/SHA256SUMS
 
-      # --target says which commit the tag goes on when the owner publishes. A beta is made a pre-release, and it's still a draft that only
-      # the owner can publish.
+      # --target says which commit the tag goes on when the owner publishes. An alpha or a beta is made a pre-release, and it's still a draft
+      # that only the owner can publish.
       #
       # What VirusTotal found goes in the draft's text, with the link to its report. A draft is made only at zero findings, on the zip and on
       # every program in it (the scan job stops at any finding, and the step above checks the zip's counts again), and this step refuses too.
