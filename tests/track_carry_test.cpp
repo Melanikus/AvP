@@ -189,6 +189,23 @@ static void TestFloorPushes()
 	int32_t const intoSlope[3] = { 0, 40, -40 };      // down and -z: straight into it
 	TrackCarry_FloorKick(intoSlope, slope, o);
 	Check(abs(o[0]) <= 1 && abs(o[1]) <= 1 && abs(o[2]) <= 1, "straight into a tilted floor: nothing, the floor takes it all");
+
+	int32_t const twoLong[3] = { 0, -131072, 0 };
+	int32_t const hardIn[3] = { 0, 50000, 0 };
+	TrackCarry_FloorKick(hardIn, twoLong, o);
+	Check(abs(o[0]) <= 1 && abs(o[1]) <= 1 && abs(o[2]) <= 1,
+		"HOSTILE: a level's normal 2 long, 50 m/s straight into it: nothing, never bounced back up at 150 m/s (Drake's MUST)");
+	int32_t const longest[3] = { 131072, -131072, 131072 };   // the loader's most: 3.46 long
+	TrackCarry_FloorKick(hardIn, longest, o);
+	double const intoLongest = ((double)o[0] * longest[0] + (double)o[1] * longest[1] + (double)o[2] * longest[2]) / 131072.0;
+	Check(intoLongest > -2.0 && intoLongest < 2.0 && Length(o) <= 50000 + 1,
+		"HOSTILE: a normal 3.46 long: the kick's part into it goes, the rest kept, never reversed or made faster (never 550 m/s)");
+	int32_t const zero[3] = { 0, 0, 0 };
+	TrackCarry_FloorKick(hardIn, zero, o);
+	Check(o[0] == 0 && o[1] == 50000 && o[2] == 0, "HOSTILE: a normal that is all zero: the kick as it is, no division");
+	int32_t const tooFast[3] = { 80000, 0, 0 };
+	TrackCarry_FloorKick(tooFast, up, o);
+	Check(Length(o) <= kTrackCarryMostSpeed + 1 && o[0] > 0, "HOSTILE: whatever it is handed, never faster than kTrackCarryMostSpeed");
 }
 
 static void TestHandover()
@@ -204,6 +221,8 @@ static void TestHandover()
 	Check(TrackCarry_Handover(false, true, false, -1, true) == TrackCarryHandover::TakeOff, "stood last frame, not now (a jump, the floor dropping away): takeoff");
 	Check(TrackCarry_Handover(false, true, false, -1, false) == TrackCarryHandover::TakeOff, "takeoff even on a frame that isn't motion: he leaves with what he had");
 	Check(TrackCarry_Handover(true, false, true, jump / 2, true) == TrackCarryHandover::Land, "back on its floor half a second after a takeoff from it: landing");
+	Check(TrackCarry_Handover(true, false, true, jump / 2, false) == TrackCarryHandover::Land,
+		"landing even on a frame that isn't motion (the engine hands back nothing on a frame with no time)");
 	Check(TrackCarry_Handover(true, false, true, jump + 1, true) == TrackCarryHandover::None,
 		"back on it longer after than a jump lasts: his first carried frame again, nothing taken back");
 	Check(TrackCarry_Handover(false, false, true, jump / 2, true) == TrackCarryHandover::None, "still in the air: nothing");

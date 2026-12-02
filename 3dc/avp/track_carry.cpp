@@ -134,6 +134,7 @@ void TrackCarry_Kick(int32_t const last[3], int32_t const now[3], bool motion, i
 
 void TrackCarry_FloorKick(int32_t const kick[3], int32_t const floorNormal[3], int32_t out[3])
 {
+	// RED: a normal of any length and the cap not yet
 	// how far the kick goes along the floor's normal, times 65536: above 0 it lifts him off the floor, below 0 it drives him into it
 	int64_t const along = (int64_t)kick[0] * floorNormal[0] + (int64_t)kick[1] * floorNormal[1] + (int64_t)kick[2] * floorNormal[2];
 
