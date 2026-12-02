@@ -36,13 +36,16 @@ static void TestDecide()
 {
 	printf("2. What happens to each object:\n");
 
-	Check(TrackCarry_Decide(true, false, true) == TrackCarryOutcome::Pushed, "met by the sweep, with room: pushed");
-	Check(TrackCarry_Decide(true, false, false) == TrackCarryOutcome::Crushed, "met, against a wall: crushed");
-	Check(TrackCarry_Decide(true, true, true) == TrackCarryOutcome::Pushed, "met while standing on it (a lift going up): pushed, the push being the move");
-	Check(TrackCarry_Decide(true, true, false) == TrackCarryOutcome::Crushed, "met while standing on it, against a ceiling: crushed");
-	Check(TrackCarry_Decide(false, true, true) == TrackCarryOutcome::Carried, "standing on it, not met (it slides or sinks under): carried");
-	Check(TrackCarry_Decide(false, true, false) == TrackCarryOutcome::Stayed, "standing on it, a wall in the way: it stays, unhurt");
-	Check(TrackCarry_Decide(false, false, true) == TrackCarryOutcome::Untouched && TrackCarry_Decide(false, false, false) == TrackCarryOutcome::Untouched,
+	Check(TrackCarry_Decide(true, false, true, false) == TrackCarryOutcome::Pushed, "met by the sweep, with room: pushed");
+	Check(TrackCarry_Decide(true, false, false, false) == TrackCarryOutcome::Crushed, "met, against a wall: crushed");
+	Check(TrackCarry_Decide(true, true, true, false) == TrackCarryOutcome::Pushed, "met while standing on it (a lift going up): pushed, the push being the move");
+	Check(TrackCarry_Decide(true, true, false, false) == TrackCarryOutcome::Crushed, "met while standing on it, against a ceiling: crushed");
+	Check(TrackCarry_Decide(false, true, true, false) == TrackCarryOutcome::Carried, "standing on it, not met (it slides or sinks under): carried");
+	Check(TrackCarry_Decide(false, true, false, false) == TrackCarryOutcome::Stayed, "standing on it, a wall in the way of the track sliding on: it stays, unhurt");
+	Check(TrackCarry_Decide(false, true, false, true) == TrackCarryOutcome::Crushed,
+		"standing on it, and its floor rising into it with no room above (a ceiling): crushed, as a lift squashes (Drake's review of 2c3ea017)");
+	Check(TrackCarry_Decide(false, true, true, true) == TrackCarryOutcome::Carried, "standing on it with room for the whole move: carried, whatever the floor does");
+	Check(TrackCarry_Decide(false, false, true, false) == TrackCarryOutcome::Untouched && TrackCarry_Decide(false, false, false, true) == TrackCarryOutcome::Untouched,
 		"neither met nor standing on it: untouched, room or not");
 }
 

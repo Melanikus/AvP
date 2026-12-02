@@ -2,8 +2,9 @@
 
 #include "track_carry.h"
 
-TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room)
+TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool floorComes)
 {
+	(void)floorComes; // RED: not yet used
 	if (met)
 	{
 		return room ? TrackCarryOutcome::Pushed : TrackCarryOutcome::Crushed;
