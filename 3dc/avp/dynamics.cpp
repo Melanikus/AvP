@@ -2786,7 +2786,9 @@ static void CarryingTrack_Report(STRATEGYBLOCK *trackPtr, STRATEGYBLOCK *obstacl
 // once a second at most while it goes on. Where each is and which way each faces, in whole degrees round the vertical (a rider on a track
 // that turns turns with it): the player's from its EulerY (4096 to a turn), the track's from its matrix's forward axis; and the player's
 // health and armour, so a crush shows its damage
-static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK const *playerBlock, DYNAMICSBLOCK const *track)
+// The track's place and facing are where the step leaves it (its pivot and its "to"), the same moment as the player's: a line that took the
+// track where the step began read one step's move (30-46 mm) as the rider sliding in it (Frost's "slides on at the stop", 19:12)
+static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK const *playerBlock, VECTORCH const *trackAt, MATRIXCH const *trackMat)
 {
 	DYNAMICSBLOCK const *player = playerBlock->DynPtr;
 	extern int GlobalFrameCounter;
@@ -2819,11 +2821,11 @@ static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK con
 	}
 
 	int const playerFacing = ((player->OrientEuler.EulerY & 4095) * 360) / 4096;
-	int const trackFacing = ((int)(atan2((double)track->OrientMat.mat31, (double)track->OrientMat.mat33) * 180.0 / 3.14159265358979) + 360) % 360;
+	int const trackFacing = ((int)(atan2((double)trackMat->mat31, (double)trackMat->mat33) * 180.0 / 3.14159265358979) + 360) % 360;
 
 	LogString("Track carry: a track " + std::string(words) + " the player, now at " + std::to_string(player->Position.vx) + " " +
 		std::to_string(player->Position.vy) + " " + std::to_string(player->Position.vz) + " facing " + std::to_string(playerFacing) + " degrees; the track at " +
-		std::to_string(track->Position.vx) + " " + std::to_string(track->Position.vy) + " " + std::to_string(track->Position.vz) + " facing " +
+		std::to_string(trackAt->vx) + " " + std::to_string(trackAt->vy) + " " + std::to_string(trackAt->vz) + " facing " +
 		std::to_string(trackFacing) + " degrees; health " + std::to_string(playerBlock->SBDamageBlock.Health >> ONE_FIXED_SHIFT) + ", armour " +
 		std::to_string(playerBlock->SBDamageBlock.Armour >> ONE_FIXED_SHIFT));
 }
@@ -3104,7 +3106,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				// near the track and not touched by it: the log says so once, when the track stops touching the player
 				if (obstaclePtr->SBdptr == Player)
 				{
-					CarryingTrack_LogPlayer(TrackCarryOutcome::Untouched, obstaclePtr, dynPtr);
+					CarryingTrack_LogPlayer(TrackCarryOutcome::Untouched, obstaclePtr, &step->pivot, &step->to);
 				}
 
 				continue;
@@ -3193,7 +3195,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 			if (obstaclePtr->SBdptr == Player)
 			{
-				CarryingTrack_LogPlayer(outcome, obstaclePtr, dynPtr);
+				CarryingTrack_LogPlayer(outcome, obstaclePtr, &step->pivot, &step->to);
 			}
 
 			CarryingTrack_Report(sbPtr, obstaclePtr, met ? &metNormal : &floorNormal, CarryingTrack_FirstContact(obstaclePtr));
