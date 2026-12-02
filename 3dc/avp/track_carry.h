@@ -71,9 +71,11 @@ void TrackCarry_Push(int32_t const direction[3], int distanceLeft, int distanceT
 // Rule 4: the multiple the falling damage profile is applied with this frame (the frame's time, 65536 a second), never more than a whole second's
 int TrackCarry_CrushScale(int normalFrameTime);
 
-// Rule 5: whether an object in the air above one of the track's floors (within kTrackCarryAboardMm) is aboard, keeping the vehicle's motion.
-// sinceStood: the game's time since it last stood on this track, negative for never; trackTime: the track's time since the level began
-bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStood, int64_t trackTime);
+// Rule 5: whether an object in the air above one of the track's floors (within kTrackCarryAboardMm) is carried with it: only in the track's
+// first second (trackTime, the track's time since the level began, under kTrackCarryStartTime), so riders placed aboard as the level loads
+// drop onto its floor with it. Anyone else in the air keeps his own motion: one who jumps flies by the velocity rule 9 hands him at
+// takeoff, and an alien leaping over a moving platform it never stood on isn't dragged (Drake's review of ce7fb927)
+bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t trackTime);
 
 // Rule 6, MOMENTUM (the owner, 2026-12-02: "Real world: keep momentum"): a rider standing on the track moves with it, and what the track's
 // motion at him CHANGES is his to feel, through his own impulse, friction and gravity: a hard stop throws him forward, a fast spin flings
@@ -94,3 +96,20 @@ void TrackCarry_FloorCarry(int32_t const carry[3], int32_t const floorNormal[3],
 // Rule 8, NEVER OUT OF THE LEVEL (Tao 1, Bishop 2026-12-02): a move (a carry, a push, a clip) that would leave the object outside every room
 // of the level is not made: false then. insideAfter: whether some room of the level holds the place the move would take it to
 bool TrackCarry_StaysInLevel(bool insideAfter);
+
+// Rule 9, TAKEOFF AND LANDING: what a rider's momentum gets as he stands, leaves the track's floor or comes back to it.
+//   Kick:    standing now and last frame, a frame of motion: the change of the track's velocity at him (rule 6).
+//   TakeOff: stood last frame, not now (a jump, a floor dropping away): the track's velocity at him goes into his own, and he flies by it.
+//   Land:    standing now, flying since a takeoff from this track no longer ago than a jump may last (kTrackCarryAboardTime): the
+//            track's velocity at him comes back out, so he slides by the difference.
+//   None:    anything else: a frame that isn't motion, or his first carried frame (one who steps on, or was placed aboard, is carried
+//            from the start, nothing handed over: Bishop's order).
+enum class TrackCarryHandover
+{
+	None,
+	Kick,
+	TakeOff,
+	Land,
+};
+
+TrackCarryHandover TrackCarry_Handover(bool standing, bool stoodLastFrame, bool flying, int64_t sinceTakeoff, bool motion);

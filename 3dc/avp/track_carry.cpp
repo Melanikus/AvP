@@ -43,7 +43,7 @@ void TrackCarry_Push(int32_t const direction[3], int distanceLeft, int distanceT
 	}
 }
 
-bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStood, int64_t trackTime)
+bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t trackTime)
 {
 	if (!airborne || !aboveFloor)
 	{
@@ -51,7 +51,8 @@ bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStoo
 	}
 
 	// it stood on the track within a jump's time, or the track is in its first second (riders placed aboard as the level loads)
-	return (sinceStood >= 0 && sinceStood <= kTrackCarryAboardTime) || (trackTime >= 0 && trackTime < kTrackCarryStartTime);
+	return true; // RED: not yet the first second only
+	(void)trackTime;
 }
 
 // A velocity made at most kTrackCarryMostSpeed long, its way kept. The parts come in 64 bits, as a level's track can make them large;
@@ -106,6 +107,12 @@ void TrackCarry_FloorCarry(int32_t const carry[3], int32_t const floorNormal[3],
 		// rising (or along it): all of it; dropping away: the normal part taken out (in double: a product of two 65536ths can pass 63 bits)
 		out[k] = along >= 0 ? carry[k] : carry[k] - (int32_t)((double)along * floorNormal[k] / 4294967296.0);
 	}
+}
+
+TrackCarryHandover TrackCarry_Handover(bool standing, bool stoodLastFrame, bool flying, int64_t sinceTakeoff, bool motion)
+{
+	(void)standing; (void)stoodLastFrame; (void)flying; (void)sinceTakeoff; (void)motion; // RED: not yet
+	return TrackCarryHandover::None;
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)
