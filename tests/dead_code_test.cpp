@@ -167,9 +167,9 @@ static void NoneOf(std::string const &code, char const *file, char const *const 
 // AudioStream's two functions the game never calls, and the count of samples written that only one of them read (the beta.0 train)
 static void AudioStreamDeadCode()
 {
-	std::string const stream = Code("3dc/avp/win95/openal_stream.cpp", "uint64_t AudioStream::GetNumSamplesPlayed()");
+	std::string const stream = Code("3dc/avp/win95/openal_stream.cpp", "uint64_t AudioStream::GetBytesFed()");
 	NONE_OF(stream, "openal_stream.cpp", "GetNumSamplesWritten", "GetWritableBufferSize", "_totalSamplesWritten");
-	std::string const streaming = Code("3dc/AudioStreaming.h", "uint64_t GetNumSamplesPlayed();");
+	std::string const streaming = Code("3dc/AudioStreaming.h", "uint64_t GetBytesFed();");
 	NONE_OF(streaming, "AudioStreaming.h", "GetNumSamplesWritten", "GetWritableBufferSize", "_totalSamplesWritten");
 }
 
