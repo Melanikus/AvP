@@ -2779,6 +2779,37 @@ static void CarryingTrack_Report(STRATEGYBLOCK *trackPtr, STRATEGYBLOCK *obstacl
 	}
 }
 
+// The log's line for what a track does to the player (a tester's check that a ride carries): when it starts doing something else, and then
+// once a second at most while it goes on
+static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, VECTORCH const *player, VECTORCH const *track)
+{
+	static int nextLineIn = 0;
+	static TrackCarryOutcome lastOutcome = TrackCarryOutcome::Untouched;
+	char const *words = "leaves alone";
+
+	nextLineIn -= NormalFrameTime;
+
+	if (nextLineIn > 0 && outcome == lastOutcome)
+	{
+		return;
+	}
+
+	nextLineIn = ONE_FIXED;
+	lastOutcome = outcome;
+
+	switch (outcome)
+	{
+		case TrackCarryOutcome::Pushed: words = "pushes"; break;
+		case TrackCarryOutcome::Crushed: words = "crushes"; break;
+		case TrackCarryOutcome::Carried: words = "carries"; break;
+		case TrackCarryOutcome::Stayed: words = "slides from under"; break;
+		default: break;
+	}
+
+	LogString("Track carry: a track " + std::string(words) + " the player, now at " + std::to_string(player->vx) + " " + std::to_string(player->vy) + " " +
+		std::to_string(player->vz) + "; the track at " + std::to_string(track->vx) + " " + std::to_string(track->vy) + " " + std::to_string(track->vz));
+}
+
 // A TRACK OBJECT THAT CARRIES ITS RIDERS (track_carry.h; the owner, 2026-12-02: a dropship or an APC arriving with AvPx's players aboard).
 // Its behaviour (bh_track.cpp) made this frame's teleport its Displacement. Its own polygons are swept along that move against every moving
 // object, as MovePlatformLift sweeps a lift's up and down, here in any direction; each object meets track_carry.h's rules: met, it is pushed
@@ -2914,7 +2945,9 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 			}
 
 			// rule 2, with rule 4's damage for a crush
-			switch (TrackCarry_Decide(met, standing, CarryingTrack_MoveIfRoom(obstaclePtr, &carry)))
+			TrackCarryOutcome const outcome = TrackCarry_Decide(met, standing, CarryingTrack_MoveIfRoom(obstaclePtr, &carry));
+
+			switch (outcome)
 			{
 				case TrackCarryOutcome::Crushed:
 					CauseDamageToObject(obstaclePtr, &FallingDamage, TrackCarry_CrushScale(NormalFrameTime), NULL);
@@ -2932,6 +2965,11 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 
 				default:
 					break;
+			}
+
+			if (obstaclePtr->SBdptr == Player)
+			{
+				CarryingTrack_LogPlayer(outcome, &obDyn->Position, &dynPtr->Position);
 			}
 
 			CarryingTrack_Report(sbPtr, obstaclePtr, met ? &metNormal : &floorNormal);
