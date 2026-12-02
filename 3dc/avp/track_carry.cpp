@@ -2,6 +2,8 @@
 
 #include "track_carry.h"
 
+#include <math.h>
+
 TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool floorComes)
 {
 	if (met)
@@ -52,31 +54,63 @@ bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStoo
 	return (sinceStood >= 0 && sinceStood <= kTrackCarryAboardTime) || (trackTime >= 0 && trackTime < kTrackCarryStartTime);
 }
 
+// A velocity made at most kTrackCarryMostSpeed long, its way kept. The parts come in 64 bits, as a level's track can make them large;
+// the length is worked out in double, and the scaled parts are cut toward zero, so the result is never longer than the cap
+static void CapSpeed(int64_t const v[3], int32_t out[3])
+{
+	double const length = sqrt((double)v[0] * v[0] + (double)v[1] * v[1] + (double)v[2] * v[2]);
+	double const scale = length > kTrackCarryMostSpeed ? kTrackCarryMostSpeed / length : 1.0;
+
+	for (int k = 0; k < 3; k++)
+	{
+		out[k] = (int32_t)((double)v[k] * scale);
+	}
+}
+
 bool TrackCarry_Velocity(int32_t const carry[3], int frameTime, int32_t velocity[3])
 {
-	(void)carry; (void)frameTime; // RED: not yet
-	velocity[0] = velocity[1] = velocity[2] = 0;
-	return false;
+	if (frameTime <= 0)
+	{
+		velocity[0] = velocity[1] = velocity[2] = 0;
+		return false;
+	}
+
+	// units this frame over the frame's time: units a second
+	int64_t const v[3] = { (int64_t)carry[0] * 65536 / frameTime, (int64_t)carry[1] * 65536 / frameTime, (int64_t)carry[2] * 65536 / frameTime };
+
+	CapSpeed(v, velocity);
+	return true;
 }
 
 void TrackCarry_Kick(int32_t const last[3], int32_t const now[3], bool motion, int32_t kick[3])
 {
-	(void)last; (void)now; (void)motion; // RED: not yet
-	kick[0] = kick[1] = kick[2] = 0;
+	if (!motion)
+	{
+		kick[0] = kick[1] = kick[2] = 0;
+		return;
+	}
+
+	// the velocity he had with the track, less the one it has now: what he keeps going with, as the track changes under him
+	int64_t const change[3] = { (int64_t)last[0] - now[0], (int64_t)last[1] - now[1], (int64_t)last[2] - now[2] };
+
+	CapSpeed(change, kick);
 }
 
 void TrackCarry_FloorCarry(int32_t const carry[3], int32_t const floorNormal[3], int32_t out[3])
 {
-	(void)floorNormal; // RED: not yet
-	out[0] = carry[0];
-	out[1] = carry[1];
-	out[2] = carry[2];
+	// how far the carry goes along the floor's normal, times 65536: above 0 the floor rises into him
+	int64_t const along = (int64_t)carry[0] * floorNormal[0] + (int64_t)carry[1] * floorNormal[1] + (int64_t)carry[2] * floorNormal[2];
+
+	for (int k = 0; k < 3; k++)
+	{
+		// rising (or along it): all of it; dropping away: the normal part taken out (in double: a product of two 65536ths can pass 63 bits)
+		out[k] = along >= 0 ? carry[k] : carry[k] - (int32_t)((double)along * floorNormal[k] / 4294967296.0);
+	}
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)
 {
-	(void)insideAfter; // RED: not yet
-	return true;
+	return insideAfter;
 }
 
 int TrackCarry_CrushScale(int normalFrameTime)
