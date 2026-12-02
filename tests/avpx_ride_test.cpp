@@ -34,11 +34,12 @@ static void Check(bool ok, std::string const &what)
 	printf("%s  %s\n", ok ? "ok    " : "FAILED", what.c_str());
 }
 
-// A turn round the vertical, as the game's matrix
-static MATRIXCH Yaw(double degrees)
+// A turn round the vertical, as the game's matrix; scale above 1 makes its rows a hair longer than one, as the game's own are in the middle of a
+// track's turn (track.cpp TrackSlerp and maths.cpp QuatToMat, in whole 65536ths: rows up to 1.000012 long)
+static MATRIXCH Yaw(double degrees, double scale = 1.0)
 {
 	double const a = degrees * 3.14159265358979323846 / 180.0;
-	int const c = (int)lround(cos(a) * 65536.0), s = (int)lround(sin(a) * 65536.0);
+	int const c = (int)lround(cos(a) * 65536.0 * scale), s = (int)lround(sin(a) * 65536.0 * scale);
 	MATRIXCH m;
 
 	m.mat11 = c;  m.mat12 = 0;      m.mat13 = s;
@@ -158,6 +159,29 @@ int main()
 		}
 
 		Check(abs(plain.vx + 124) > 10, "the control: with nothing kept, the same rider never gets round: " + std::to_string(plain.vx) + ", " + std::to_string(plain.vz));
+	}
+
+	// A RIDER KEEPS ITS DISTANCE WHEN THE GAME'S MATRICES ARE A HAIR LONGER THAN ONE (Dietrich's run 193303: 520 out grew to 521.5 by 27 degrees): the
+	// turn between two of them would carry their extra length into the rider every step, so each is first made an exact turn
+	{
+		VECTORCH outer = At(0, 0, 520);
+		double rest[3] = { 0.0, 0.0, 0.0 };
+
+		for (int k = 1; k <= 600; k++)
+		{
+			AvPxRideStep step;
+
+			step.move = At(0, 0, 0);
+			step.pivot = At(0, 0, 0);
+			step.from = Yaw(0.15 * (k - 1), 1.00002);
+			step.to = Yaw(0.15 * k, 1.00002);
+			AvPxRide_TurnPointKeeping(&step, &outer, rest);
+		}
+
+		double const distance = sqrt((double)outer.vx * outer.vx + (double)outer.vz * outer.vz);
+
+		Check(fabs(distance - 520.0) <= 1.0, "a rider 520 out, turned a quarter by matrices 1.00002 long, is still 520 out: " + std::to_string(outer.vx) + ", "
+		      + std::to_string(outer.vz));
 	}
 
 	// A RIDER FACES ROUND WITH THE CARRIER (the 18:09 run): a rider facing as the level does, on a carrier turning a quarter, faces as the carrier then does
