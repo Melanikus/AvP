@@ -87,19 +87,15 @@ static void TestCrush()
 
 static void TestAboardInTheAir()
 {
-	printf("5. Who in the air is aboard:\n");
+	printf("5. Who in the air is carried:\n");
 
 	int64_t const second = 65536, old = 10 * 65536;
 
-	Check(TrackCarry_AboardInTheAir(true, true, second / 2, old), "jumped half a second ago from the track: aboard, it keeps the vehicle's motion");
-	Check(TrackCarry_AboardInTheAir(true, true, kTrackCarryAboardTime, old), "jumped exactly as long ago as a jump may last: still aboard");
-	Check(!TrackCarry_AboardInTheAir(true, true, kTrackCarryAboardTime + 1, old), "longer ago than that: its own motion");
-	Check(!TrackCarry_AboardInTheAir(true, true, -1, old),
-		"never stood on it, an old track (an alien leaping over a moving platform): its own motion, not dragged (Drake's review)");
-	Check(TrackCarry_AboardInTheAir(true, true, -1, second / 2), "never stood on it, in the track's first second (placed aboard at load, dropping in): aboard");
-	Check(!TrackCarry_AboardInTheAir(true, true, -1, kTrackCarryStartTime), "never stood on it, the track a second old: its own motion");
-	Check(!TrackCarry_AboardInTheAir(false, true, 0, 0) && !TrackCarry_AboardInTheAir(true, false, 0, 0),
-		"on the ground, or no floor of the track below it: never aboard in the air");
+	Check(TrackCarry_AboardInTheAir(true, true, second / 2), "in the track's first second (placed aboard at load, dropping in): carried");
+	Check(!TrackCarry_AboardInTheAir(true, true, kTrackCarryStartTime), "the track a second old: its own motion");
+	Check(!TrackCarry_AboardInTheAir(true, true, old),
+		"later, in the air above its floor (a jumper, an alien leaping over it): its own motion, never dragged (rule 9 hands a jumper his velocity)");
+	Check(!TrackCarry_AboardInTheAir(false, true, 0) && !TrackCarry_AboardInTheAir(true, false, 0), "on the ground, or no floor of the track below: never");
 }
 
 // a vector's length, in 64 bits
@@ -168,6 +164,24 @@ static void TestFloorPushes()
 	Check(abs(o[0]) <= 1 && abs(o[1]) <= 1 && abs(o[2]) <= 1, "a tilted floor moving straight away along its normal: nothing (he falls)");
 }
 
+static void TestHandover()
+{
+	printf("9. Takeoff and landing:\n");
+
+	int64_t const jump = kTrackCarryAboardTime;
+
+	Check(TrackCarry_Handover(true, true, false, -1, true) == TrackCarryHandover::Kick, "standing on, a frame of motion: the change kicks him (rule 6)");
+	Check(TrackCarry_Handover(true, true, false, -1, false) == TrackCarryHandover::None, "standing on, a frame that isn't motion (a snap-back): nothing");
+	Check(TrackCarry_Handover(true, false, false, -1, true) == TrackCarryHandover::None,
+		"his first carried frame (stepped on, or placed aboard): nothing handed over, carried from the start (Bishop)");
+	Check(TrackCarry_Handover(false, true, false, -1, true) == TrackCarryHandover::TakeOff, "stood last frame, not now (a jump, the floor dropping away): takeoff");
+	Check(TrackCarry_Handover(false, true, false, -1, false) == TrackCarryHandover::TakeOff, "takeoff even on a frame that isn't motion: he leaves with what he had");
+	Check(TrackCarry_Handover(true, false, true, jump / 2, true) == TrackCarryHandover::Land, "back on its floor half a second after a takeoff from it: landing");
+	Check(TrackCarry_Handover(true, false, true, jump + 1, true) == TrackCarryHandover::None,
+		"back on it longer after than a jump lasts: his first carried frame again, nothing taken back");
+	Check(TrackCarry_Handover(false, false, true, jump / 2, true) == TrackCarryHandover::None, "still in the air: nothing");
+}
+
 static void TestInLevel()
 {
 	printf("8. Never out of the level:\n");
@@ -184,6 +198,7 @@ int main()
 	TestAboardInTheAir();
 	TestMomentum();
 	TestFloorPushes();
+	TestHandover();
 	TestInLevel();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
