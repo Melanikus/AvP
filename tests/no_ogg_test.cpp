@@ -181,15 +181,15 @@ int main()
 
 	Check(found.empty(), "nothing in the game says vorbis, theora or ogg: " + std::to_string(found.size()) + " lines do (each named above)");
 
-	// With Vorbis gone nothing plays from the level's list of music tracks, so its reading went too (Bishop's order, 2026-12-01, on Frost's finding: it
-	// read CD Tracks.txt into a buffer of the file's own size with no limit and no check of the read, and a long number overflowed sscanf). The Bink
-	// level music brings a reading back, held to rules and tested; this row changes with it.
-	printf("The level's music list, unread until the Bink music:\n");
+	// The level's list of music tracks went with Vorbis for alpha.0 (Bishop's order, 2026-12-01, on Frost's finding: it read CD Tracks.txt into a
+	// buffer of the file's own size with no limit and no check of the read, and a long number overflowed sscanf). The Bink level music (alpha.1)
+	// reads it again, only through music_tracks.h's rules, which tests/music_tracks_test holds to their limits.
+	printf("The level's music list, read only by its rules:\n");
 	std::string const music = ReadFile(top + "3dc/MusicPlayer.cpp");
 
 	Check(music.find("Music_Init") != std::string::npos, "3dc/MusicPlayer.cpp was read");
-	Check(music.find("CD Tracks.txt") == std::string::npos && music.find("sscanf") == std::string::npos,
-		"and it neither opens CD Tracks.txt nor reads a number with sscanf");
+	Check(music.find("MusicTracks_ReadList(") != std::string::npos && music.find("kMusicTracksMostListBytes") != std::string::npos &&
+		music.find("sscanf") == std::string::npos, "it reads CD Tracks.txt through MusicTracks_ReadList, no bigger than its limit, and never with sscanf");
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
