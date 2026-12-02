@@ -13,7 +13,6 @@
 #endif
 
 #ifdef _XBOX
-#define _fseeki64 fseek // ensure libvorbis uses fseek and not _fseeki64 for xbox
 #include <algorithm>
 #endif
 
