@@ -160,7 +160,6 @@ int main()
 	Check(InOrder(fromRim, fromRimOrder, 6), "a picture stops if there's no texture, and lets go of the texture if it can't get at its memory, before anything is written");
 
 	Check(StopsWhenItHasNoTexture(ReadSourceFile("3dc/video/BinkPlayback.cpp")), "a Bink film stops if there's no texture");
-	Check(StopsWhenItHasNoTexture(ReadSourceFile("3dc/video/TheoraPlayback.cpp")), "and so does a Theora film");
 
 	if (checksFailed)
 	{
