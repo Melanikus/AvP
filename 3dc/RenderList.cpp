@@ -34,6 +34,9 @@
 //   the level editor's No Textures fill (R_SetEditorFillUntextured): while the card draws lines, an untextured solid polygon of the level's list is drawn filled, and in the editor's
 //   tint pass a tinted one is filled in its tint times its light; DrawOpaqueAgain can draw only the items with a texture of their own (the fill's plain lines). The game never sets it
 //   the level editor's lines for polygons whose picture can't be had (R_SetEditorDrawPolylines, kshape.cpp): an item added while kshape draws one is drawn as lines
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   a mesh that writes its own triangles says how many index numbers it writes (AddItem with numIndices), and GetNumIndices counts only a polygon's: its
+//   256-corner special case is gone, and a mesh of any other size no longer loses its last triangles
 
 #include "RenderList.h"
 #include "TextureManager.h"
@@ -53,11 +56,7 @@
 
 uint32_t GetNumIndices(uint32_t numVerts)
 {
-	// the water and molten metal meshes: 15 x 15 squares of two triangles each. They write their own triangles, with AddTriangle
-	if (numVerts == 256)
-	{
-		return 1350;
-	}
+	// (a mesh that writes its own triangles, with AddTriangle, says how many itself: AddItem with numIndices)
 
 	// anything under three corners is no shape at all
 	if (numVerts < 3)
@@ -299,6 +298,11 @@ void RenderList::NoteLeftOutBecauseFull()
 
 bool RenderList::AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
+	return AddItem(numVerts, GetNumIndices(numVerts), textureID, translucencyMode, filteringMode, textureAddress);
+}
+
+bool RenderList::AddItem(uint32_t numVerts, uint32_t numIndices, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
+{
 	assert(numVerts != 0);
 
 	// The caller is about to write this shape's corners into the buffers, so both have to be open: a closed buffer's
@@ -315,7 +319,7 @@ bool RenderList::AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY
 
 	// Both also need room for the whole shape. Leaving it out costs one shape for one frame. Writing past the end of a
 	// buffer could damage anything at all.
-	if (!Check(numVerts))
+	if (!Check(numVerts, numIndices))
 	{
 		NoteLeftOutBecauseFull();
 		return false;
@@ -323,8 +327,6 @@ bool RenderList::AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY
 
 	// check that we have room in the render list array
 	MakeRoomForOneMoreItem();
-
-	uint32_t numIndices = GetNumIndices(numVerts);
 
 	Items[listIndex].sortKey = 0; // zero it out
 	Items[listIndex].tinted = RenderListTintNow;

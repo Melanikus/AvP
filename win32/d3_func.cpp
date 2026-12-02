@@ -105,7 +105,7 @@ const uint32_t kMainListCorners = 40960;
 
 // THE MAIN LIST'S INDEX NUMBERS: 6 for each of its corners, so its corners always run out first (Drake's review, 2026-11-30). A polygon of n
 // corners asks (n - 2) x 3 of them, fewer than 3 a corner. The stock water and molten-metal meshes ask the most: 1,350 for their 256 corners, about
-// 5.3 a corner (GetNumIndices, RenderList.cpp). With the old (kMaxIndices*5)*3 = 138,240, a frame of meshes ran out of index numbers at 102 meshes
+// 5.3 a corner (kNumMeshIndices, d3d_render.cpp). With the old (kMaxIndices*5)*3 = 138,240, a frame of meshes ran out of index numbers at 102 meshes
 // (26,112 corners), before the corners did, and that is an early flush too. 245,760 numbers of 2 bytes each: 480 KB on the card.
 const uint32_t kMainListIndices = kMainListCorners * 6;
 
@@ -3020,6 +3020,8 @@ bool InitialiseDirect3D()
 	d3d.surfaceSceneCompareEffect = d3d.effectSystem->Add("surfaceSceneCompare", "surfaceScene.vsh", "surfaceSceneCompare.psh", d3d.surfaceSceneDecl);
 	d3d.waterEffect = d3d.effectSystem->Add("water", "water.vsh", "pixel.psh", d3d.waterDecl);   // a folder without it: AvPx's water isn't drawn, and the log says so
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
+	// AvPx's waterfall sheets on the card (Frost, 2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
+	d3d.fallEffect = d3d.effectSystem->Add("waterfall", "waterfall.vsh", "pixel.psh", d3d.waterDecl);
 	d3d.surfaceSceneReplayEffect = d3d.effectSystem->Add("surfaceSceneReplay", "surfaceSceneReplay.vsh", "surfaceSceneCompare.psh", d3d.surfaceDecl);
 	d3d.surfaceStaticReliefEffect = kNullEffectID;
 
