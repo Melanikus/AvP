@@ -2975,21 +2975,33 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				met = distanceToMove != moveLength;
 			}
 
-			// standing on it: its own sweep straight down meets one of the track's floors (a face that points up) within the probe
+			// standing on it: its feet within the probe of one of the track's floors (a face that points up), above it or a little into it. Its box
+			// is lifted by the probe and swept straight down twice that far, because the sweep gives up on a box with any corner already behind
+			// a face (DistanceMovedBeforeNRBBHitsPolygon), and a rider resting on the track is often a millimetre into its top
 			if (!met)
 			{
 				DirectionOfTravel.vx = 0;
 				DirectionOfTravel.vy = ONE_FIXED;
 				DirectionOfTravel.vz = 0;
 
+				for (int k = 0; k < 8; k++)
+				{
+					obDyn->ObjectVertices[k].vy -= kTrackCarryRiderProbeMm;
+				}
+
 				for (p = 0; p < trackPolyCount && !standing; p++)
 				{
 					if (CarryingTrackPolys[p].PolyNormal.vy < -FLOOR_THRESHOLD &&
-						DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], kTrackCarryRiderProbeMm) >= 0)
+						DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], 2 * kTrackCarryRiderProbeMm) >= 0)
 					{
 						standing = true;
 						floorNormal = CarryingTrackPolys[p].PolyNormal;
 					}
+				}
+
+				for (int k = 0; k < 8; k++)
+				{
+					obDyn->ObjectVertices[k].vy += kTrackCarryRiderProbeMm;
 				}
 			}
 
