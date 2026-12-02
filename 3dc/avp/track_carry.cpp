@@ -50,9 +50,8 @@ bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t trackTime
 		return false;
 	}
 
-	// it stood on the track within a jump's time, or the track is in its first second (riders placed aboard as the level loads)
-	return true; // RED: not yet the first second only
-	(void)trackTime;
+	// only in the track's first second (riders placed aboard as the level loads drop onto it); anyone else in the air keeps his own motion
+	return trackTime >= 0 && trackTime < kTrackCarryStartTime;
 }
 
 // A velocity made at most kTrackCarryMostSpeed long, its way kept. The parts come in 64 bits, as a level's track can make them large;
@@ -111,8 +110,20 @@ void TrackCarry_FloorCarry(int32_t const carry[3], int32_t const floorNormal[3],
 
 TrackCarryHandover TrackCarry_Handover(bool standing, bool stoodLastFrame, bool flying, int64_t sinceTakeoff, bool motion)
 {
-	(void)standing; (void)stoodLastFrame; (void)flying; (void)sinceTakeoff; (void)motion; // RED: not yet
-	return TrackCarryHandover::None;
+	if (standing && stoodLastFrame)
+	{
+		// standing on all along: the change of the track's velocity at him, on a frame of motion
+		return motion ? TrackCarryHandover::Kick : TrackCarryHandover::None;
+	}
+
+	if (standing)
+	{
+		// back on its floor: a landing after a takeoff from it within a jump's time; otherwise his first carried frame, nothing handed
+		return flying && sinceTakeoff >= 0 && sinceTakeoff <= kTrackCarryAboardTime ? TrackCarryHandover::Land : TrackCarryHandover::None;
+	}
+
+	// off its floor: a takeoff if he stood on it last frame
+	return stoodLastFrame ? TrackCarryHandover::TakeOff : TrackCarryHandover::None;
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)
