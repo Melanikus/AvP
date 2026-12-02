@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
+//   Sprite_Header_Chunk::write_file is gone: nothing called it
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   the PC, Saturn and PlayStation sprite parts of a level file are read by one shared loader, not three
 //   identical loops
@@ -290,30 +292,6 @@ Sprite_Header_Chunk::Sprite_Header_Chunk(const char * file_name, Chunk_With_Chil
 	delete[] buffer;
 
 	CloseHandle (rif_file);
-}
-
-int Sprite_Header_Chunk::write_file(const char* fname)
-{
-	HANDLE rif_file;
-
-	rif_file = avp_CreateFile(fname, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 
-					FILE_FLAG_RANDOM_ACCESS, 0);
-
-	if (rif_file == INVALID_HANDLE_VALUE)
-	{
-		return CHUNK_FAILED_ON_WRITE;
-	}
-
-	size_chunk();
-
-	if (!(this->output_chunk(rif_file)))
-	{
-		return CHUNK_FAILED_ON_WRITE;
-	}
-
-	CloseHandle (rif_file);
-
-	return 0;
 }
 
 BOOL Sprite_Header_Chunk::output_chunk(HANDLE & hand)

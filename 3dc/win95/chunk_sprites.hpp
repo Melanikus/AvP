@@ -20,8 +20,8 @@ public:
 	: Chunk_With_Children(0,"SPRIHEAD"){}
 	Sprite_Header_Chunk(Chunk_With_Children* parent)
 	: Chunk_With_Children(parent,"SPRIHEAD"){}
-										 
-	int write_file(const char* fname);
+
+	// It had a write_file too, which nothing called; it went on 2026-12-01 (AvP issue #255). A level is written by File_Chunk::write_file.
 	virtual BOOL output_chunk(HANDLE &hand);
 };
 
