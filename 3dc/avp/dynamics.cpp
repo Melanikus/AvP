@@ -3192,8 +3192,6 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 	}
 
 	{
-		int32_t const directionParts[3] = { direction.vx, direction.vy, direction.vz };
-
 		// the riders in their order, then everything else in the list
 		for (int n = 0; n < riderCount + NumberOfDynamicObjects; n++)
 		{
@@ -3229,11 +3227,43 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 			standing = CarryingTrack_Standing(obDyn, trackPolyCount, &floorNormal);
 
+			// THE HULL'S MOTION WHERE THIS OBJECT IS: the step's move, and the turn of its place round the pivot (avpx_ride.h; the sum a rider's
+			// carry makes, with no rider named, so no rider's rounding leftover is touched). A step that only turns still moves the hull at the
+			// object: a dropship swinging round as it lands meets a man beside it and pushes him, or crushes him against a wall (Drake's note on
+			// the riders PR: before, a step with no move met nothing, and the hull passed through him)
+			VECTORCH localMove;
+			VECTORCH localDirection;
+
+			{
+				VECTORCH turnedPlace;
+
+				turnedPlace.vx = obDyn->Position.vx + move.vx;
+				turnedPlace.vy = obDyn->Position.vy + move.vy;
+				turnedPlace.vz = obDyn->Position.vz + move.vz;
+				AvPxRide_TurnPoint(step, &turnedPlace);
+				localMove.vx = turnedPlace.vx - obDyn->Position.vx;
+				localMove.vy = turnedPlace.vy - obDyn->Position.vy;
+				localMove.vz = turnedPlace.vz - obDyn->Position.vz;
+			}
+
+			localDirection = localMove;
+
+			int const localLength = Magnitude(&localDirection);
+
+			if (localLength)
+			{
+				Normalise(&localDirection);
+			}
+
+			int32_t const localParts[3] = { localDirection.vx, localDirection.vy, localDirection.vz };
+
+			distanceToMove = localLength;
+
 			// met only when not standing on it: a rider is carried even when one of the track's own walls touches it (a rider's back to a
 			// vehicle's inner wall, Drake's trolley run), which would otherwise push it, and crush it if there's no room: its own vehicle
-			if (moveLength && !standing)
+			if (localLength && !standing)
 			{
-				met = CarryingTrack_Met(obDyn, trackPolyCount, &move, &direction, moveLength, true, &distanceToMove, &metNormal);
+				met = CarryingTrack_Met(obDyn, trackPolyCount, &localMove, &localDirection, localLength, true, &distanceToMove, &metNormal);
 			}
 
 			// aboard in the air: neither standing on it nor met, off the ground, above one of its floors. It keeps the vehicle's motion as a rider
@@ -3263,10 +3293,10 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 			if (met)
 			{
-				// rule 3: a push goes what was left of the step's move, and the granularity, along it
+				// rule 3: a push goes what was left of the hull's motion at the object, and the granularity, along it
 				int32_t push[3];
 
-				TrackCarry_Push(directionParts, moveLength, distanceToMove, COLLISION_GRANULARITY, push);
+				TrackCarry_Push(localParts, localLength, distanceToMove, COLLISION_GRANULARITY, push);
 				carry.vx = push[0];
 				carry.vy = push[1];
 				carry.vz = push[2];
@@ -3309,11 +3339,12 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			// a rider with no room, its floor not rising into it: crushed if its vehicle's own walls (not its floors) meet it this step, pinned
 			// between the vehicle and the world (Drake's test 2: the trolley's back wall passed through a rider held at the lane's end); if
 			// nothing meets it, the track only slides from under it
-			if (standing && !room && !floorComes && moveLength)
+			// (along the hull's motion at the rider, so a vehicle's wall swinging into it in a turn crushes it too)
+			if (standing && !room && !floorComes && localLength)
 			{
 				int wallDistance;
 
-				met = CarryingTrack_Met(obDyn, trackPolyCount, &move, &direction, moveLength, false, &wallDistance, &metNormal);
+				met = CarryingTrack_Met(obDyn, trackPolyCount, &localMove, &localDirection, localLength, false, &wallDistance, &metNormal);
 			}
 
 			TrackCarryOutcome const outcome = TrackCarry_Decide(met, rider, room, floorComes);
@@ -3339,7 +3370,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 					break;
 
 				case TrackCarryOutcome::Pushed:
-					CarryingTrack_StopMoveInto(obDyn, &direction);
+					CarryingTrack_StopMoveInto(obDyn, &localDirection);
 					UpdateDisplayBlockData(obstaclePtr);
 					break;
 
