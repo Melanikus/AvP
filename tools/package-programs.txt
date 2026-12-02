@@ -10,6 +10,7 @@
 #
 # libsmackerenc.dll isn't here: nothing loads it (the game doesn't, and Open Inteng has had the encoder built in since its alpha.4), so it
 # left the package with this list (the owner, 2026-12-01: "Ship beta.3 as built, remove in beta.4", which is alpha.1 now).
+# Nor are ogg.dll, vorbis.dll and vorbisfile.dll: they left AvPx with Ogg Vorbis in alpha.0 (the owner, 2026-12-01).
 always AvPx.exe
 always D3DCompiler_43.dll
 always d3dx9_43.dll
@@ -17,9 +18,6 @@ always OpenAL32.dll
 always fmt.dll
 always libbinkdec.dll
 always libsmackerdec.dll
-always ogg.dll
-always vorbis.dll
-always vorbisfile.dll
 always pthreadVC3.dll
 always vcruntime140.dll
 always msvcp140.dll

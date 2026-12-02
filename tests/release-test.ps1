@@ -2858,10 +2858,10 @@ function Write-Sums
     [System.IO.File]::WriteAllLines((Join-Path $package 'SHA256SUMS.txt'), $sums)
 }
 
-# The programs every package carries in bin (tools/package-programs.txt, AvP issue #343): the game and its 13 libraries, each with its line in
+# The programs every package carries in bin (tools/package-programs.txt, AvP issue #343): the game and its 10 libraries, each with its line in
 # licences/README.txt. OpenAL Soft's names its source, which goes with it.
-$packagePrograms = @('AvPx.exe', 'D3DCompiler_43.dll', 'd3dx9_43.dll', 'OpenAL32.dll', 'fmt.dll', 'libbinkdec.dll', 'libsmackerdec.dll', 'ogg.dll', 'vorbis.dll',
-    'vorbisfile.dll', 'pthreadVC3.dll', 'vcruntime140.dll', 'msvcp140.dll', 'msvcp140_atomic_wait.dll')
+$packagePrograms = @('AvPx.exe', 'D3DCompiler_43.dll', 'd3dx9_43.dll', 'OpenAL32.dll', 'fmt.dll', 'libbinkdec.dll', 'libsmackerdec.dll', 'pthreadVC3.dll',
+    'vcruntime140.dll', 'msvcp140.dll', 'msvcp140_atomic_wait.dll')
 $goodLicenceLines = @(foreach ($name in $packagePrograms)
 {
     switch ($name)
@@ -2969,7 +2969,7 @@ Check ($result.Code -eq 0) "and with its source there, it passes. It said: $($re
 # 2026-12-01 by Melanikus (Dietrich) for the AvP port. Its own list is read here, so these rows hold the real one
 $programListText = Get-Content -Raw (Join-Path $repository 'tools/package-programs.txt')
 $listedAlways = @([regex]::Matches($programListText, '(?m)^always ([A-Za-z0-9_]+\.(exe|dll))\r?$') | ForEach-Object { $_.Groups[1].Value })
-Check ($listedAlways.Count -eq 14 -and (Compare-Object $listedAlways $packagePrograms).Count -eq 0) "tools/package-programs.txt says every package carries the game and the same 13 libraries as this test's good package ($($listedAlways -join ', '))"
+Check ($listedAlways.Count -eq 11 -and (Compare-Object $listedAlways $packagePrograms).Count -eq 0) "tools/package-programs.txt says every package carries the game and the same 10 libraries as this test's good package ($($listedAlways -join ', '))"
 Check ($programListText -notmatch '(?im)^(always|when-imported) libsmackerenc') 'and not libsmackerenc.dll, which nothing loads, on any line, the first too'
 
 foreach ($name in @($packagePrograms | Where-Object { $_ -cnotin 'AvPx.exe', 'D3DCompiler_43.dll', 'd3dx9_43.dll' }))
