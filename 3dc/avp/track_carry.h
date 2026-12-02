@@ -108,7 +108,9 @@ void TrackCarry_Kick(int32_t const last[3], int32_t const now[3], bool motion, i
 // floating on what he had, to fall by his own gravity (Frost's free fall). A kick into the floor (it comes up under him, or speeds up
 // downhill) is the floor's to take: it pushes him along with it. The carry itself is never cut: cut each frame, a floor going gently down
 // would leave him 16 mm up and falling every frame at 1 m/s, where stock gravity puts 417 mm/s a frame on him; carried, a gentle ride
-// feels as it always did
+// feels as it always did. floorNormal is the track shape's own polygon normal, which a level file may make any length (up to 3.46 long:
+// Tao 3), so the part into the floor is taken over the normal's length squared, none for a normal that is all zero, and what comes out is
+// never faster than kTrackCarryMostSpeed (Drake's review: as 65536 long, a 2-long normal bounced a 50 m/s kick back up at 150 m/s)
 void TrackCarry_FloorKick(int32_t const kick[3], int32_t const floorNormal[3], int32_t out[3]);
 
 // Rule 8, NEVER OUT OF THE LEVEL (Tao 1, Bishop 2026-12-02): a move (a carry, a push, a clip) that would leave the object outside every room
@@ -116,12 +118,14 @@ void TrackCarry_FloorKick(int32_t const kick[3], int32_t const floorNormal[3], i
 bool TrackCarry_StaysInLevel(bool insideAfter);
 
 // Rule 9, TAKEOFF AND LANDING: what a rider's momentum gets as he stands, leaves the track's floor or comes back to it.
-//   Kick:    standing now and last frame, a frame of motion: the change of the track's velocity at him (rule 6).
-//   TakeOff: stood last frame, not now (a jump, a floor dropping away): the track's velocity at him goes into his own, and he flies by it.
-//   Land:    standing now, flying since a takeoff from this track no longer ago than a jump may last (kTrackCarryAboardTime): the
-//            track's velocity at him comes back out, so he slides by the difference.
-//   None:    anything else: a frame that isn't motion, or his first carried frame (one who steps on, or was placed aboard, is carried
-//            from the start, nothing handed over: Bishop's order).
+//   Kick:    standing now and last frame, on a frame of motion: the change of the track's velocity at him (rule 6). Only Kick asks for
+//            motion: on a frame that isn't (a jump, a frame with no time) a rider standing on is handed nothing.
+//   TakeOff: stood last frame, not now (a jump, a floor dropping away), on any frame: the track's last real velocity at him (the last
+//            frame he stood with time in it; none if there was none) goes into his own, and he flies by it.
+//   Land:    standing now, flying since a takeoff from this track no longer ago than a jump may last (kTrackCarryAboardTime), on any
+//            frame: the track's velocity at him comes back out, so he slides by the difference (none on a frame with no time).
+//   None:    anything else: standing on on a frame that isn't motion, his first carried frame (one who steps on, or was placed aboard,
+//            is carried from the start, nothing handed over: Bishop's order), or still in the air.
 enum class TrackCarryHandover
 {
 	None,
