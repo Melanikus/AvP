@@ -7,14 +7,17 @@
 //
 // HOW (dynamics.cpp, MoveCarryingTrack): a track object is teleported each frame to its place on the track (track.cpp, Update_Track_Position),
 // so nothing it moves into is touched, and a track object is static, which the dynamics never move. A flagged one is made like a platform
-// lift instead, the one moving thing in the game that pushes and carries (dynamics.cpp, MovePlatformLift): its behaviour turns the frame's
-// teleport into a displacement, and the dynamics sweep its own polygons along it against every moving object. The lift does that only up
-// and down; this does it in any direction. The rules each object is held to are here, apart from the game, so a test can try every one:
-// 1. A MOVE TOO LONG FOR ONE FRAME IS A JUMP (TrackCarry_IsJump). A track's points come from the level (Tao 3): two points far apart make one
-//    frame's move as long as the level allows, and a sweep that long costs time and could throw a rider through a wall. Longer than
-//    kTrackCarryMostStepMm, the track goes there as it always did, carrying and pushing nothing for that frame.
+// lift instead, the one moving thing in the game that pushes and carries (dynamics.cpp, MovePlatformLift): its behaviour keeps where the
+// track put it, and the dynamics take it there in small steps, sweeping its own polygons along each against every moving object. The lift
+// does that only up and down; this does it in any direction. The rules each object is held to are here, apart from the game, so a test can
+// try every one, except the first:
+// 1. A CHANGE TOO BIG FOR ONE FRAME IS A JUMP: Frost's avpx_ride.h (AvPxRide_Steps), the one rule for it. A track's points come from the level
+//    (Tao 3): a frame is cut into steps of at most 1 m and 15 degrees, at most 16 of them; a change bigger than that and the track goes
+//    there as it always did, carrying and pushing nothing for that frame. Each step is swept on its own, so a long frame can't throw a
+//    rider through a wall.
 // 2. WHAT HAPPENS TO EACH OBJECT (TrackCarry_Decide): met by the sweep, it is PUSHED out of the way; if there's no room for it there, it is
-//    CRUSHED: it stays, takes damage, and the track holds still this frame, as a platform lift does when it squashes something. Standing on
+//    CRUSHED: it stays, takes damage, and the track holds still this frame, as a platform lift does when it squashes something, its place
+//    on its track put back to where the frame began so it never runs ahead of where it is. Standing on
 //    the track and not met, it is CARRIED by the track's own move; if a wall stops that, it STAYS where it is, unhurt (the track slides from
 //    under it). Neither: untouched.
 // 3. HOW FAR A PUSH GOES (TrackCarry_Push): what was left of the track's move when the sweep met the object, plus the dynamics' collision
@@ -24,9 +27,6 @@
 #pragma once
 
 #include <stdint.h>
-
-// The longest move a track object is swept along in one frame, in millimetres. Past it the frame's move is a jump (rule 1).
-int const kTrackCarryMostStepMm = 4000;
 
 // How far below an object the track's top may be for the object to be standing on it, in millimetres (its sweep down; rule 2's riders)
 int const kTrackCarryRiderProbeMm = 50;
@@ -42,9 +42,6 @@ enum class TrackCarryOutcome
 	Carried,     // standing on the track, moved with it
 	Stayed,      // standing on the track, but a wall stops its move: left where it is, unhurt
 };
-
-// Rule 1: whether a frame's move (millimetres along x, y and z) is too long to sweep. A move whose length can't even be counted is one too.
-bool TrackCarry_IsJump(int64_t dx, int64_t dy, int64_t dz);
 
 // Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room for its move
 // (the push when met, the track's move when standing)

@@ -72,6 +72,12 @@ typedef struct track_object_behav_block
 
 	BOOL broken; // broken in a network game: it stays on the list of strategies, and does nothing more
 	BOOL carriesRiders; // flagged to carry its riders (track_carry.h): it moves like a platform lift, its teleport each frame made a move the dynamics sweep
+	// a carrying track's frame (bh_track.cpp, then dynamics.cpp MoveCarryingTrack): where its track put it, whether that is this frame's, and its
+	// place on its track as the frame began, put back when it crushes something, so it holds still as a platform lift does and never runs ahead
+	VECTORCH carryToPosition;
+	MATRIXCH carryToMat;
+	BOOL carryReady;
+	TRACK_CONTROLLER carryHeld;
 }TRACK_OBJECT_BEHAV_BLOCK;
 
 
