@@ -128,14 +128,44 @@ TrackCarryHandover TrackCarry_Handover(bool standing, bool stoodLastFrame, bool 
 
 TrackCarryOutcome TrackCarry_IfDead(TrackCarryOutcome outcome, bool dead)
 {
-	(void)dead; // RED: not yet
+	// a body is never pushed or crushed: the track goes through it
+	if (dead && (outcome == TrackCarryOutcome::Pushed || outcome == TrackCarryOutcome::Crushed))
+	{
+		return TrackCarryOutcome::Clipped;
+	}
+
 	return outcome;
 }
 
 bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count)
 {
-	(void)outcomes; (void)count; // RED: not yet
-	return true;
+	bool crushed = false;
+
+	if (!outcomes || count <= 0)
+	{
+		return true;
+	}
+
+	for (int i = 0; i < count; i++)
+	{
+		crushed = crushed || outcomes[i] == TrackCarryOutcome::Crushed;
+	}
+
+	if (!crushed)
+	{
+		return true;
+	}
+
+	// the track holds: whatever would have moved with this step stays where it is
+	for (int i = 0; i < count; i++)
+	{
+		if (outcomes[i] == TrackCarryOutcome::Carried || outcomes[i] == TrackCarryOutcome::Pushed || outcomes[i] == TrackCarryOutcome::Stayed)
+		{
+			outcomes[i] = TrackCarryOutcome::Held;
+		}
+	}
+
+	return false;
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)
