@@ -147,7 +147,12 @@ class RenderList
 		void AddTriangle(uint16_t *indexArray, uint32_t a, uint32_t b, uint32_t c, uint32_t n);
 		// Saves room for one more shape. Returns false, and saves nothing, when there's no room or the list is closed.
 		// The caller must then write nothing, which is why the compiler complains about a caller that doesn't look.
+		// A polygon of numVerts corners: the list counts its index numbers, (numVerts - 2) x 3 (GetNumIndices), as CreateIndices writes them.
 		[[nodiscard]] bool AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode = FILTERING_BILINEAR_ON, enum TEXTURE_ADDRESS_MODE textureAddress = TEXTURE_WRAP);
+		// A mesh that writes its own triangles with AddTriangle (the stock water and molten metal meshes): numIndices is how many index numbers it
+		// writes, 3 a triangle, and the list draws exactly those. Counted as a polygon's, a mesh lost its last triangles (AvPx's waterfall sheets,
+		// 2026-12-01: a 3 x 2 grid drew 10 of its 12)
+		[[nodiscard]] bool AddItem(uint32_t numVerts, uint32_t numIndices, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode = FILTERING_BILINEAR_ON, enum TEXTURE_ADDRESS_MODE textureAddress = TEXTURE_WRAP);
 		void CreateIndices(uint16_t *indexArray, uint32_t numVerts);
 		void CreateOrthoIndices(uint16_t *indexArray);
 		// Which polygons Draw draws. Solid and see-through are two halves of the same list, drawn at different moments of a frame.

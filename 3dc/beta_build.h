@@ -6,6 +6,10 @@
 // through: it refuses any other way of writing it, and any number but the next. A numbered release (1.0.0) or a build the script didn't
 // make has some other version, so it isn't a beta.
 //
+// AN ALPHA (the owner, 2026-12-01: releases start again from alpha.0) is a build testers get before a version's betas: the version, then
+// "-alpha." and its number, written by the same rules, such as 1.0.0-alpha.0. BuildIdentity_IsABeta counts an alpha as a beta, because
+// both are test releases. Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port.
+//
 // Before 2026-11-08 a beta was named "betarelease" and its day, such as betarelease20261107, so there could only be one a day. That one
 // beta is still on the releases page under that name, but nothing builds a version written that way now, and this doesn't count it.
 //
@@ -40,12 +44,15 @@ inline size_t BetaBuild_NumberHere(const char *version, size_t at, size_t most)
 	return digits;
 }
 
-// True only for the exact form tools/check-release.ps1 lets through, such as 1.0.0-beta.0, and nothing else: three numbers with a dot
-// between them (each 0, or up to 6 digits that don't start with 0), then "-beta.", then the beta's number (0, or up to 4 digits that
-// don't start with 0), then the end of the text.
-inline bool BetaBuild_VersionIsABeta(const char *version)
+// True only for the exact form tools/check-release.ps1 lets through for this kind, such as 1.0.0-beta.0 when kind is "-beta.", and
+// nothing else: three numbers with a dot between them (each 0, or up to 6 digits that don't start with 0), then the kind's own letters
+// ("-beta." or "-alpha."), then its number (0, or up to 4 digits that don't start with 0), then the end of the text.
+inline bool BetaBuild_VersionIsA(const char *version, const char *kind)
 {
-	static const char kBeta[] = "-beta.";
+	if (kind == 0)
+	{
+		return false;
+	}
 
 	if (version == 0)
 	{
@@ -77,16 +84,16 @@ inline bool BetaBuild_VersionIsABeta(const char *version)
 		}
 	}
 
-	// "-beta.", one letter at a time. A text that ends early stops here too, at its end.
-	for (size_t letter = 0; kBeta[letter] != 0; letter++, at++)
+	// The kind's letters, "-beta." or "-alpha.", one at a time. A text that ends early stops here too, at its end.
+	for (size_t letter = 0; kind[letter] != 0; letter++, at++)
 	{
-		if (version[at] != kBeta[letter])
+		if (version[at] != kind[letter])
 		{
 			return false;
 		}
 	}
 
-	// The beta's number, and then nothing more
+	// Its number, and then nothing more
 	size_t const digits = BetaBuild_NumberHere(version, at, 4);
 
 	if (digits == 0)
@@ -95,6 +102,18 @@ inline bool BetaBuild_VersionIsABeta(const char *version)
 	}
 
 	return version[at + digits] == 0;
+}
+
+// A beta, such as 1.0.0-beta.0
+inline bool BetaBuild_VersionIsABeta(const char *version)
+{
+	return BetaBuild_VersionIsA(version, "-beta.");
+}
+
+// An alpha, such as 1.0.0-alpha.0
+inline bool BetaBuild_VersionIsAnAlpha(const char *version)
+{
+	return BetaBuild_VersionIsA(version, "-alpha.");
 }
 
 #endif

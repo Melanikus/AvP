@@ -2,9 +2,9 @@
 Says whether this commit may be released. release.yml runs this before it builds anything, and a refusal stops the whole release.
 
 It refuses unless all of these are true:
-- The version is three plain numbers, such as 1.0.0, or a beta of a version: its three numbers, then -beta. and the beta's number, such as
-  1.0.0-beta.0. It comes from a person typing it into a box, so nothing about it is believed, and each wrong way of writing it is refused
-  with its own reason.
+- The version is three plain numbers, such as 1.0.0, or an alpha or a beta of a version: its three numbers, then -alpha. or -beta. and
+  its number, such as 1.0.0-alpha.0 or 1.0.0-beta.0. It comes from a person typing it into a box, so nothing about it is believed, and
+  each wrong way of writing it is refused with its own reason.
 - RELEASE-BLOCKERS.md says nothing is in the way.
 - tests/assert_limits_allowed.txt marks no assert as not yet safe.
 - PLAYTEST.md, the notes testers read, has no line still marked [PENDING].
@@ -17,14 +17,19 @@ It refuses unless all of these are true:
 - The version hasn't been used.
 - A beta's number is the next one: one more than the highest beta of that version, or 0 for its first. A number is never used twice,
   gone back to or skipped (the user's ruling, 2026-11-08). The tags and releases on GitHub say which there are.
-- A beta's version hasn't been released yet: a beta comes before its version, never after.
+- An alpha's number is the next one too, counted the same way among that version's alphas: its first alpha is -alpha.0 (the owner,
+  2026-12-01: releases start again from alpha.0).
+- An alpha and a beta come before their version, and a version's alphas before its betas: 1.0.0-alpha.0, then its other alphas, then
+  1.0.0-beta.0 and its other betas, then 1.0.0. So an alpha or a beta of a version that is already out is refused, and so is an alpha of a
+  version that already has a beta.
 
 -WithoutGitHub leaves out everything that has to ask GitHub, for tests/release-test.ps1, which runs with no network. release.yml
 never uses it, and that test fails if it ever does. With it, -ExistingTags can stand in for the tags and releases GitHub would list,
-names with spaces between, so that test can try a beta's number. -ExistingTags is refused without -WithoutGitHub: a real release only
-ever counts what GitHub says.
+names with spaces between, so that test can try an alpha's or a beta's number. -ExistingTags is refused without -WithoutGitHub: a real
+release only ever counts what GitHub says.
 
-THE TAG: a version's tag is v and the version, such as v1.0.0, and a beta's too, such as v1.0.0-beta.0. A beta is a pre-release. Once the
+THE TAG: a version's tag is v and the version, such as v1.0.0, and an alpha's or a beta's too, such as v1.0.0-alpha.0 or v1.0.0-beta.0.
+An alpha and a beta are pre-releases. Once the
 version is checked, this writes both into the file GitHub gives a step for its outputs, when there is one, so that release.yml's last
 job, which runs no code from the repository, uses the same tag without working it out again.
 
@@ -92,12 +97,18 @@ if ($ExistingTags -and -not $WithoutGitHub)
 # in it could mean something to whatever reads those.
 #
 # Each number is 0, or digits that don't start with 0, so that one version can't be written two ways (1.0.0 and 01.0.0) and have its
-# betas counted twice. The three numbers have at most 6 digits each, and a beta's number at most 4. These two forms are written the same,
-# letter for letter, in release.yml and tools/build-and-package.ps1, and tests/release-test.ps1 checks they still are. 3dc/beta_build.h
-# reads a beta the same way in C++, for the game.
+# betas counted twice. The three numbers have at most 6 digits each, and an alpha's or a beta's number at most 4. These three forms are
+# written the same, letter for letter, in release.yml and tools/build-and-package.ps1, and tests/release-test.ps1 checks they still are.
+# 3dc/beta_build.h reads an alpha and a beta the same way in C++, for the game.
+$isAlpha = $Version -cmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-alpha\.(0|[1-9][0-9]{0,3})\z'
 $isBeta = $Version -cmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-beta\.(0|[1-9][0-9]{0,3})\z'
 
-if (-not $isBeta -and $Version -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z')
+# An alpha or a beta is a test release before its version, and a pre-release on GitHub. $kind is which, as its tag writes it, and empty for
+# a version itself. $aKind is the same with a or an in front, for the words a refusal says.
+$kind = if ($isAlpha) { 'alpha' } elseif ($isBeta) { 'beta' } else { '' }
+$aKind = if ($isAlpha) { 'an alpha' } else { 'a beta' }
+
+if (-not $kind -and $Version -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z')
 {
     # Refused whatever it is. These only choose which reason to give, so that whoever typed it knows what to change.
     if ($Version -cmatch '^[vV]')
@@ -110,33 +121,35 @@ if (-not $isBeta -and $Version -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0
         Stop-Release 'betarelease and a day is the old way of naming a beta, which allowed only one a day. A beta is now its version, -beta. and the next number, such as 1.0.0-beta.0'
     }
 
-    if ($Version -cmatch '^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?\z')
+    if ($Version -cmatch '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?\z')
     {
         if ($Version -cmatch '(^|\.)0[0-9]')
         {
-            Stop-Release 'a number in the version starts with 0, such as 01 or beta.01. Each is written with no 0 in front, so that one version or beta cannot be written two ways and counted twice'
+            Stop-Release 'a number in the version starts with 0, such as 01, alpha.01 or beta.01. Each is written with no 0 in front, so that one version, alpha or beta cannot be written two ways and counted twice'
         }
 
-        Stop-Release "a number in the version is too long: each of the three has at most 6 digits, and a beta's number at most 4, so beta.9999 is a version's last"
+        Stop-Release "a number in the version is too long: each of the three has at most 6 digits, and an alpha's or a beta's number at most 4, so alpha.9999 and beta.9999 are a version's last"
     }
 
-    if ($Version -cmatch '^[0-9]+\.[0-9]+\.[0-9]+-beta\.\z')
+    if ($Version -cmatch '^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta)\.\z')
     {
-        Stop-Release "the beta's number is missing after -beta.: a version's first beta is -beta.0"
+        $missing = $Matches[1]
+        Stop-Release "the $missing's number is missing after -$missing.: a version's first $missing is -$missing.0"
     }
 
-    Stop-Release 'the version has to be three plain numbers, such as 1.0.0, or a beta of a version: its numbers, -beta. and the beta''s number, such as 1.0.0-beta.0'
+    Stop-Release 'the version has to be three plain numbers, such as 1.0.0, or an alpha or a beta of a version: its numbers, -alpha. or -beta. and its number, such as 1.0.0-alpha.0 or 1.0.0-beta.0'
 }
 
-# The version the beta leads up to, and the beta's number. The form above has already made sure of what's on each side of the first -.
-$release = if ($isBeta) { $Version.Substring(0, $Version.IndexOf('-')) } else { $Version }
-$betaNumber = if ($isBeta) { [int]$Version.Substring($Version.LastIndexOf('.') + 1) } else { -1 }
+# The version the alpha or beta leads up to, and its number. The forms above have already made sure of what's on each side of the first -.
+$release = if ($kind) { $Version.Substring(0, $Version.IndexOf('-')) } else { $Version }
+$kindNumber = if ($kind) { [int]$Version.Substring($Version.LastIndexOf('.') + 1) } else { -1 }
 
 # Its tag, and whether it's a pre-release: see THE TAG at the top. They're only handed on at the end, once everything has passed.
 $tag = "v$Version"
 
-# --- Has this tag been used, and is a beta's number the next one? $names is every tag and release there is, with or without refs/tags/ in
-# front. Only this version's betas count towards a beta's number, and they're counted as numbers, so beta.10 comes after beta.9.
+# --- Has this tag been used, and is an alpha's or a beta's number the next one? $names is every tag and release there is, with or without
+# refs/tags/ in front. Only this version's alphas count towards an alpha's number, and only its betas towards a beta's, and they're counted
+# as numbers, so beta.10 comes after beta.9.
 function Stop-IfTheNumberIsTaken([string[]]$names)
 {
     $names = @($names | ForEach-Object { $_ -creplace '^refs/tags/', '' })
@@ -146,19 +159,33 @@ function Stop-IfTheNumberIsTaken([string[]]$names)
         Stop-Release "$tag has already been used"
     }
 
-    if (-not $isBeta)
+    if (-not $kind)
     {
         return
     }
 
-    # A beta comes before the version it leads up to, never after it (PO, for the user, 2026-11-08)
+    $parts = $release.Split('.')
+    $newer = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)-$kind.0"
+
+    # An alpha or a beta comes before the version it leads up to, never after it (PO, for the user, 2026-11-08)
     if ($names -ccontains "v$release")
     {
-        $parts = $release.Split('.')
-        Stop-Release "v$release is already released, so a beta of it would come after it. The next betas are of a newer version, such as $($parts[0]).$($parts[1]).$([int]$parts[2] + 1)-beta.0"
+        Stop-Release "v$release is already released, so $aKind of it would come after it. The next $($kind)s are of a newer version, such as $newer"
     }
 
-    $start = "v$release-beta."
+    # And a version's alphas come before its betas (the owner, 2026-12-01: releases start again from alpha.0), so once a version has a beta,
+    # its alphas are over. Anything that starts like a beta of it counts, even one not written the way a beta is.
+    if ($isAlpha)
+    {
+        $betas = @($names | Where-Object { $_.StartsWith("v$release-beta.", [System.StringComparison]::Ordinal) })
+
+        if ($betas.Count -gt 0)
+        {
+            Stop-Release "$($betas[0]) is already there, so an alpha of $release would come after its beta. The next alphas are of a newer version, such as $newer"
+        }
+    }
+
+    $start = "v$release-$kind."
     $highest = -1
 
     foreach ($name in $names)
@@ -168,13 +195,13 @@ function Stop-IfTheNumberIsTaken([string[]]$names)
             continue
         }
 
-        # One that starts like a beta of this version but isn't written the way this script writes them can't be counted. It's refused,
-        # rather than guessed at, until someone finds out where it came from.
+        # One that starts like an alpha or a beta of this version but isn't written the way this script writes them can't be counted. It's
+        # refused, rather than guessed at, until someone finds out where it came from.
         $number = $name.Substring($start.Length)
 
         if ($number -cnotmatch '^(0|[1-9][0-9]{0,3})\z')
         {
-            Stop-Release "$name is already there, and it isn't written the way a beta is, so the next beta of $release can't be worked out. Find out where it came from first"
+            Stop-Release "$name is already there, and it isn't written the way $aKind is, so the next $kind of $release can't be worked out. Find out where it came from first"
         }
 
         if ([int]$number -gt $highest)
@@ -185,22 +212,22 @@ function Stop-IfTheNumberIsTaken([string[]]$names)
 
     if ($highest -eq 9999)
     {
-        Stop-Release "$release-beta.9999 was the last beta $release can have, so the next beta has to be of a new version"
+        Stop-Release "$release-$kind.9999 was the last $kind $release can have, so the next $kind has to be of a new version"
     }
 
-    if ($betaNumber -lt $highest)
+    if ($kindNumber -lt $highest)
     {
-        Stop-Release "a beta's number never goes back: $release-beta.$highest is already there, so the next is $release-beta.$($highest + 1)"
+        Stop-Release "$aKind's number never goes back: $release-$kind.$highest is already there, so the next is $release-$kind.$($highest + 1)"
     }
 
-    if ($betaNumber -gt $highest + 1)
+    if ($kindNumber -gt $highest + 1)
     {
         if ($highest -lt 0)
         {
-            Stop-Release "a beta's number is never skipped: $release has no beta yet, so its first is $release-beta.0"
+            Stop-Release "$aKind's number is never skipped: $release has no $kind yet, so its first is $release-$kind.0"
         }
 
-        Stop-Release "a beta's number is never skipped: the last beta of $release is $release-beta.$highest, so the next is $release-beta.$($highest + 1)"
+        Stop-Release "$aKind's number is never skipped: the last $kind of $release is $release-$kind.$highest, so the next is $release-$kind.$($highest + 1)"
     }
 }
 
@@ -428,10 +455,10 @@ Stop-IfTheNumberIsTaken ($tags + $releases)
 if ($env:GITHUB_OUTPUT)
 {
     $noMark = New-Object System.Text.UTF8Encoding $false
-    [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "tag=$tag`nprerelease=$(if ($isBeta) { 'true' } else { 'false' })`n", $noMark)
+    [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "tag=$tag`nprerelease=$(if ($kind) { 'true' } else { 'false' })`n", $noMark)
 }
 
-Write-Host "$commit may be released as $tag$(if ($isBeta) { ', a pre-release' })."
+Write-Host "$commit may be released as $tag$(if ($kind) { ', a pre-release' })."
 
 # Said outright, because GitHub ends a step by exiting with whatever the last program to run left behind, whatever this script thought.
 exit 0

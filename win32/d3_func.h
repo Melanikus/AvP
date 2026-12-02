@@ -221,6 +221,7 @@ typedef struct D3DInfo
 	effectID_t				waterEffect;            // water.vsh with the main pixel.psh
 	class VertexDeclaration	*rainDecl;              // AvPx's rain in the world: a drop's column and fall (AvPxRain_DrawOnCard)
 	effectID_t				rainEffect;             // rain.vsh with the main pixel.psh
+	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)
 	effectID_t				surfaceSceneCompareEffect;
 	effectID_t				surfaceSceneReplayEffect;
 	class VertexDeclaration	*volumeDecl;      // shadow prisms kept between frames: see shadow_volumes.cpp
