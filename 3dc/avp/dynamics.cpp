@@ -3066,7 +3066,8 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 		STRATEGYBLOCK *obstaclePtr = DynamicObjectsList[i];
 		VECTORCH unused;
 
-		if (reachable(obstaclePtr) && CarryingTrack_Standing(obstaclePtr->DynPtr, trackPolyCount, &unused))
+		// only one with a display block: a NULL in the list would pass over every polygon that names no object (Drake's NIT)
+		if (obstaclePtr->SBdptr && reachable(obstaclePtr) && CarryingTrack_Standing(obstaclePtr->DynPtr, trackPolyCount, &unused))
 		{
 			passengers[passengerCount++] = obstaclePtr->SBdptr;
 		}
