@@ -2784,8 +2784,9 @@ static void CarryingTrack_Report(STRATEGYBLOCK *trackPtr, STRATEGYBLOCK *obstacl
 }
 
 // The log's line for what a track does to the player (a tester's check that a ride carries): when it starts doing something else, and then
-// once a second at most while it goes on
-static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, VECTORCH const *player, VECTORCH const *track)
+// once a second at most while it goes on. Where each is and which way each faces, in whole degrees round the vertical (a rider on a track
+// that turns turns with it): the player's from its EulerY (4096 to a turn), the track's from its matrix's forward axis
+static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, DYNAMICSBLOCK const *player, DYNAMICSBLOCK const *track)
 {
 	static int nextLineIn = 0;
 	static TrackCarryOutcome lastOutcome = TrackCarryOutcome::Untouched;
@@ -2810,8 +2811,13 @@ static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, VECTORCH const *p
 		default: break;
 	}
 
-	LogString("Track carry: a track " + std::string(words) + " the player, now at " + std::to_string(player->vx) + " " + std::to_string(player->vy) + " " +
-		std::to_string(player->vz) + "; the track at " + std::to_string(track->vx) + " " + std::to_string(track->vy) + " " + std::to_string(track->vz));
+	int const playerFacing = ((player->OrientEuler.EulerY & 4095) * 360) / 4096;
+	int const trackFacing = ((int)(atan2((double)track->OrientMat.mat31, (double)track->OrientMat.mat33) * 180.0 / 3.14159265358979) + 360) % 360;
+
+	LogString("Track carry: a track " + std::string(words) + " the player, now at " + std::to_string(player->Position.vx) + " " +
+		std::to_string(player->Position.vy) + " " + std::to_string(player->Position.vz) + " facing " + std::to_string(playerFacing) + " degrees; the track at " +
+		std::to_string(track->Position.vx) + " " + std::to_string(track->Position.vy) + " " + std::to_string(track->Position.vz) + " facing " +
+		std::to_string(trackFacing) + " degrees");
 }
 
 // A TRACK OBJECT THAT CARRIES ITS RIDERS (track_carry.h; the owner, 2026-12-02: a dropship or an APC arriving with AvPx's players aboard).
@@ -3061,7 +3067,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 			if (obstaclePtr->SBdptr == Player)
 			{
-				CarryingTrack_LogPlayer(outcome, &obDyn->Position, &dynPtr->Position);
+				CarryingTrack_LogPlayer(outcome, obDyn, dynPtr);
 			}
 
 			CarryingTrack_Report(sbPtr, obstaclePtr, met ? &metNormal : &floorNormal, CarryingTrack_FirstContact(obstaclePtr));
