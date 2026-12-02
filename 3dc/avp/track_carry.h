@@ -32,6 +32,11 @@
 // How far below an object the track's top may be for the object to be standing on it, in millimetres (its sweep down; rule 2's riders)
 int const kTrackCarryRiderProbeMm = 50;
 
+// How far below an object in the air one of the track's floors may be for the object to be aboard, in millimetres: it keeps the vehicle's
+// motion, as anything in the air inside a moving vehicle does (a marine jumping in a moving trolley, an NPC dropping onto its floor). The
+// object must also be inside the box the track's step sweeps, so one above an open flatbed is aboard only within the probe of its top
+int const kTrackCarryAboardMm = 2000;
+
 // The platform lift's squash: the falling damage profile at 100 times the frame's time (rule 4)
 int const kTrackCarryCrushPerSecond = 100;
 

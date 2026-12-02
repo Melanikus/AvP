@@ -2931,6 +2931,36 @@ static bool CarryingTrack_Standing(DYNAMICSBLOCK *obDyn, int trackPolyCount, VEC
 	return standing;
 }
 
+// Aboard in the air: one of the track's floors within kTrackCarryAboardMm below its feet (the same sweep as standing, longer). The caller
+// asks only for an object off the ground: it keeps the vehicle's motion while it falls or jumps inside it, never reported on its floor
+static bool CarryingTrack_Above(DYNAMICSBLOCK *obDyn, int trackPolyCount)
+{
+	bool above = false;
+	int k;
+
+	DirectionOfTravel.vx = 0;
+	DirectionOfTravel.vy = ONE_FIXED;
+	DirectionOfTravel.vz = 0;
+
+	for (k = 0; k < 8; k++)
+	{
+		obDyn->ObjectVertices[k].vy -= kTrackCarryRiderProbeMm;
+	}
+
+	for (int p = 0; p < trackPolyCount && !above; p++)
+	{
+		above = CarryingTrackPolys[p].PolyNormal.vy < -FLOOR_THRESHOLD &&
+			DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], kTrackCarryRiderProbeMm + kTrackCarryAboardMm) >= 0;
+	}
+
+	for (k = 0; k < 8; k++)
+	{
+		obDyn->ObjectVertices[k].vy += kTrackCarryRiderProbeMm;
+	}
+
+	return above;
+}
+
 // Met by the step: the object moving the other way against the track's polygons, as MovePlatformLift sweeps; or already into it, a face of the
 // track that looks the way the step goes reaching into its box where the step ends, met at no distance (the sweep never sees a face whose
 // plane already cuts the box, and a tall box against slanted faces is cut by many: a hanging bag at a marine's head, Drake's 18:13 run).
@@ -3055,7 +3085,8 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 		return (maxX >= v[7].vx) && (minX <= v[0].vx) && (maxY >= v[7].vy) && (minY <= v[0].vy) && (maxZ >= v[7].vz) && (minZ <= v[0].vz);
 	};
 
-	// the riders standing on it this step, found first, so riders of one vehicle never stop each other's carry (Drake's review of dadcfe71:
+	// the riders standing on it this step, and those in the air above its floors (aboard: below), found first, so riders of one vehicle never
+	// stop each other's carry (Drake's review of dadcfe71:
 	// with two aboard, the one behind found the one ahead in its way, stayed, and its own vehicle's wall crushed it). Past 32, the rest are
 	// riders still, only not passed over by the others' room checks
 	DISPLAYBLOCK const *passengers[32];
@@ -3067,7 +3098,8 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 		VECTORCH unused;
 
 		// only one with a display block: a NULL in the list would pass over every polygon that names no object (Drake's NIT)
-		if (obstaclePtr->SBdptr && reachable(obstaclePtr) && CarryingTrack_Standing(obstaclePtr->DynPtr, trackPolyCount, &unused))
+		if (obstaclePtr->SBdptr && reachable(obstaclePtr) && (CarryingTrack_Standing(obstaclePtr->DynPtr, trackPolyCount, &unused) ||
+			(!obstaclePtr->DynPtr->IsInContactWithFloor && CarryingTrack_Above(obstaclePtr->DynPtr, trackPolyCount))))
 		{
 			passengers[passengerCount++] = obstaclePtr->SBdptr;
 		}
@@ -3102,7 +3134,12 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				met = CarryingTrack_Met(obDyn, trackPolyCount, &move, &direction, moveLength, true, &distanceToMove, &metNormal);
 			}
 
-			if (!met && !standing)
+			// aboard in the air: neither standing on it nor met, off the ground, above one of its floors. It keeps the vehicle's motion as a rider
+			// does (the 19:16 two-rider run: Civ 02, still dropping onto the floor, was left behind, and the player carried into him), but it
+			// isn't on the floor: never reported there, never crushed
+			bool const airborne = !standing && !met && !obDyn->IsInContactWithFloor && CarryingTrack_Above(obDyn, trackPolyCount);
+
+			if (!met && !standing && !airborne)
 			{
 				// near the track and not touched by it: the log says so once, when the track stops touching the player
 				if (obstaclePtr->SBdptr == Player)
@@ -3139,7 +3176,8 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			}
 
 			// rule 2, with rule 4's damage for a crush
-			bool const room = CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr, standing ? passengers : NULL, standing ? passengerCount : 0);
+			bool const rider = standing || airborne;
+			bool const room = CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr, rider ? passengers : NULL, rider ? passengerCount : 0);
 			bool floorComes = false;
 
 			// a rider with no room for the whole move: if the step raises its floor toward it, it rises with the floor alone if it can (the
@@ -3167,7 +3205,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				met = CarryingTrack_Met(obDyn, trackPolyCount, &move, &direction, moveLength, false, &wallDistance, &metNormal);
 			}
 
-			TrackCarryOutcome const outcome = TrackCarry_Decide(met, standing, room, floorComes);
+			TrackCarryOutcome const outcome = TrackCarry_Decide(met, rider, room, floorComes);
 
 			switch (outcome)
 			{
@@ -3199,7 +3237,11 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				CarryingTrack_LogPlayer(outcome, obstaclePtr, &step->pivot, &step->to);
 			}
 
-			CarryingTrack_Report(sbPtr, obstaclePtr, met ? &metNormal : &floorNormal, CarryingTrack_FirstContact(obstaclePtr));
+			// one in the air touches nothing of the track: no report, so it isn't taken to be on a floor and goes on falling
+			if (!airborne)
+			{
+				CarryingTrack_Report(sbPtr, obstaclePtr, met ? &metNormal : &floorNormal, CarryingTrack_FirstContact(obstaclePtr));
+			}
 		}
 	}
 
