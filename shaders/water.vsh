@@ -26,6 +26,9 @@ float4 Reach             : register(c8);    // x, z: how far the surface goes pa
                                             // z, w: stock's two waves' places, (x + z + phase) and (x - 2z + phase / 2), at the first corner
 float4 Picture           : register(c9);    // x, z: where the tile's first corner lies on the picture, in world units; z, w: stock's UScale, VScale
 float4 Colour            : register(c10);   // red, green, blue for the vision mode (0 to 1); w: 16 x the surface's y, inside one turn (4096)
+float4 Editor            : register(c11);   // x: 1 in the level editor's flat look (R_SetEditorWater), else 0. Modified 2026-12-01 by Melanikus (Vasquez):
+                                            // the owner's "not deformable, just animated smoothly": the corner's height is the ripples' alone (the editor's
+                                            // own dip and a waterfall's foot), while its picture and see-through stay stock's, waves and all, so they move
 float4 Ripples[200]      : register(c12);   // x, z from the tile's first corner; the ripple's radius; its amplitude
 int    RippleCount       : register(i0);
 
@@ -42,20 +45,27 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float offset = 32.0f * sin((Reach.z + here.x + here.y) * kStep) + 16.0f * sin((Reach.w + here.x - 2.0f * here.y) * kStep);
 
     // Every ripple that can reach the tile: one turn of a wave from its middle to its edge, as high as its amplitude. Its distance is the
-    // game's quick one, the longer side and half the shorter
+    // game's quick one, the longer side and half the shorter. The ripples' own part is kept too, for the editor's flat look
+    float rippled = 0.0f;
+
     for (int i = 0; i < RippleCount; i++)
     {
         float2 away = abs(here - Ripples[i].xy);
         float distance = max(away.x, away.y) + 0.5f * min(away.x, away.y);
         float inside = distance < Ripples[i].z ? 1.0f : 0.0f;
 
-        offset += inside * Ripples[i].w * sin(distance / Ripples[i].z * 4090.0f * kStep);
+        float lift = inside * Ripples[i].w * sin(distance / Ripples[i].z * 4090.0f * kStep);
+        offset += lift;
+        rippled += lift;
     }
 
     // As stock: a whole number, never more than 256 either way
     offset = clamp(trunc(offset), -256.0f, 256.0f);
 
-    float4 world = float4(Tile.x + here.x, Tile.w + offset, Tile.y + here.y, 1.0f);
+    // Where the corner stands: stock's offset in the game; in the editor's flat look the ripples' alone, as a whole number the same way (no waves)
+    float height = Editor.x > 0.5f ? clamp(trunc(rippled), -256.0f, 256.0f) : offset;
+
+    float4 world = float4(Tile.x + here.x, Tile.w + height, Tile.y + here.y, 1.0f);
     float3 view  = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
     float4 onList = float4(view.x, -view.y, view.z, 1.0f);
 
