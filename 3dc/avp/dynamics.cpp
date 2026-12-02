@@ -2785,7 +2785,7 @@ static void CarryingTrack_Report(STRATEGYBLOCK *trackPtr, STRATEGYBLOCK *obstacl
 
 // The log's line for what a track does to the player (a tester's check that a ride carries): when it starts doing something else, and then
 // once a second at most while it goes on. Where each is and which way each faces, in whole degrees round the vertical (a rider on a track
-// that turns turns with it): the player's from its EulerY (4096 to a turn), the track's from its matrix's forward axis, counted the same way
+// that turns turns with it): the player's from its EulerY (4096 to a turn), the track's from its matrix's forward axis
 static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, DYNAMICSBLOCK const *player, DYNAMICSBLOCK const *track)
 {
 	static int nextLineIn = 0;
@@ -2812,8 +2812,7 @@ static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, DYNAMICSBLOCK con
 	}
 
 	int const playerFacing = ((player->OrientEuler.EulerY & 4095) * 360) / 4096;
-	// the game's own way round (maths.cpp CreateEulerMatrix: a yaw's third row is -sin, 0, cos), so both numbers count the same way
-	int const trackFacing = ((int)(atan2(-(double)track->OrientMat.mat31, (double)track->OrientMat.mat33) * 180.0 / 3.14159265358979) + 360) % 360;
+	int const trackFacing = ((int)(atan2((double)track->OrientMat.mat31, (double)track->OrientMat.mat33) * 180.0 / 3.14159265358979) + 360) % 360;
 
 	LogString("Track carry: a track " + std::string(words) + " the player, now at " + std::to_string(player->Position.vx) + " " +
 		std::to_string(player->Position.vy) + " " + std::to_string(player->Position.vz) + " facing " + std::to_string(playerFacing) + " degrees; the track at " +
