@@ -2788,18 +2788,24 @@ static void CarryingTrack_Report(STRATEGYBLOCK *trackPtr, STRATEGYBLOCK *obstacl
 // that turns turns with it): the player's from its EulerY (4096 to a turn), the track's from its matrix's forward axis
 static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, DYNAMICSBLOCK const *player, DYNAMICSBLOCK const *track)
 {
-	static int nextLineIn = 0;
+	extern int GlobalFrameCounter;
+	static int lastLineFrame = 0;
 	static TrackCarryOutcome lastOutcome = TrackCarryOutcome::Untouched;
 	char const *words = "leaves alone";
 
-	nextLineIn -= NormalFrameTime;
-
-	if (nextLineIn > 0 && outcome == lastOutcome)
+	// the same as before, and within 60 frames (a second at the game's 60) of its last line: nothing new to say
+	if (outcome == lastOutcome && GlobalFrameCounter - lastLineFrame < 60 && GlobalFrameCounter >= lastLineFrame)
 	{
 		return;
 	}
 
-	nextLineIn = ONE_FIXED;
+	// the track stopped touching the player: said once, when it happens
+	if (outcome == TrackCarryOutcome::Untouched && lastOutcome == TrackCarryOutcome::Untouched)
+	{
+		return;
+	}
+
+	lastLineFrame = GlobalFrameCounter;
 	lastOutcome = outcome;
 
 	switch (outcome)
@@ -2960,31 +2966,11 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				}
 			}
 
-			// met: the object moving the other way against the track's polygons, as MovePlatformLift sweeps (a step that only turns meets nothing)
-			if (moveLength)
-			{
-				DirectionOfTravel.vx = -direction.vx;
-				DirectionOfTravel.vy = -direction.vy;
-				DirectionOfTravel.vz = -direction.vz;
-
-				for (p = 0; p < trackPolyCount; p++)
-				{
-					int const d = DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], distanceToMove);
-
-					if (d >= 0)
-					{
-						distanceToMove = d;
-						metNormal = CarryingTrackPolys[p].PolyNormal;
-					}
-				}
-
-				met = distanceToMove != moveLength;
-			}
-
-			// standing on it: its feet within the probe of one of the track's floors (a face that points up), above it or a little into it. Its box
+			// standing on it, looked for first: a rider is carried even when one of the track's own walls touches it (a rider's back to a
+			// vehicle's inner wall, Drake's trolley run), which would otherwise push it, and crush it if there's no room: its own vehicle.
+			// Its feet within the probe of one of the track's floors (a face that points up), above it or a little into it. Its box
 			// is lifted by the probe and swept straight down twice that far, because the sweep gives up on a box with any corner already behind
 			// a face (DistanceMovedBeforeNRBBHitsPolygon), and a rider resting on the track is often a millimetre into its top
-			if (!met)
 			{
 				DirectionOfTravel.vx = 0;
 				DirectionOfTravel.vy = ONE_FIXED;
@@ -3009,6 +2995,28 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				{
 					obDyn->ObjectVertices[k].vy += kTrackCarryRiderProbeMm;
 				}
+			}
+
+			// met (only when not standing on it): the object moving the other way against the track's polygons, as MovePlatformLift sweeps (a
+			// step that only turns meets nothing)
+			if (moveLength && !standing)
+			{
+				DirectionOfTravel.vx = -direction.vx;
+				DirectionOfTravel.vy = -direction.vy;
+				DirectionOfTravel.vz = -direction.vz;
+
+				for (p = 0; p < trackPolyCount; p++)
+				{
+					int const d = DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], distanceToMove);
+
+					if (d >= 0)
+					{
+						distanceToMove = d;
+						metNormal = CarryingTrackPolys[p].PolyNormal;
+					}
+				}
+
+				met = distanceToMove != moveLength;
 			}
 
 			// already into it: a face of the track that looks the way the step goes reaches into the object's box where the step ends. The sweep
@@ -3045,6 +3053,12 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 			if (!met && !standing)
 			{
+				// near the track and not touched by it: the log says so once, when the track stops touching the player
+				if (obstaclePtr->SBdptr == Player)
+				{
+					CarryingTrack_LogPlayer(TrackCarryOutcome::Untouched, obDyn, dynPtr);
+				}
+
 				continue;
 			}
 
