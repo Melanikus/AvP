@@ -5,8 +5,6 @@
   "dependencies": [
     "dxsdk-d3dx",
     "enet",
-    "libogg",
-    "libvorbis",
     "mldsa-native",
     "mlkem-native",
     "openal-soft",

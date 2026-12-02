@@ -20,16 +20,11 @@ Barry and team implemented AvP's audio using OpenAL. vcpkg builds OpenAL Soft fr
 
 Note: Original AVP source had all in-game videos disabled as the code was proprietary from RAD which made the Bink and Smack formats to run intro and in-game videos back in the day. Thanks to Barry & Team this functionality was completely re-implemented with open-source libraries! To get those to work you'll need:
 
-Playback
-
-https://github.com/xiph/ogg
-https://github.com/xiph/vorbis
-
 Decoding
 
 http://homepage.eircom.net/~duncandsl/avp/ libsmackerdec and libbinkdec 
 
-You need Ogg for Vorbis and you need both for AvP. vcpkg builds them from vcpkg.json, and Barry's decoders are in dependencies/ as source, built with the game. No .libs or .dlls are kept in this repository.
+Barry's decoders are in dependencies/ as source, built with the game, and vcpkg builds the other libraries from vcpkg.json. No .libs or .dlls are kept in this repository. (The game once also played music from Ogg Vorbis files, with xiph's libogg and libvorbis. That went on 2026-12-01: Steam's AvP has no such files, so it never played. REMOVED-CODE.md says how to bring it back.)
 
 To build it, from a Developer Command Prompt for Visual Studio:
 
