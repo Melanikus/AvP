@@ -2899,7 +2899,8 @@ static void CarryingTrack_MakeBox(STRATEGYBLOCK *sbPtr)
 // WHO STOOD ON WHICH CARRYING TRACK, AND WHEN (track_carry.h rule 5: one that jumps in a vehicle stays aboard while the jump lasts). Time is
 // the carrying tracks' own clock: each frame's time added once, by the first track to move in it. A small table, the oldest entry taken
 // for a new pair; strategy blocks are only compared, never read through
-static struct { STRATEGYBLOCK const *track; STRATEGYBLOCK const *rider; int64_t when; } CarryingTrackStood[64];
+int const kCarryingTrackStoodMost = 64;
+static struct { STRATEGYBLOCK const *track; STRATEGYBLOCK const *rider; int64_t when; } CarryingTrackStood[kCarryingTrackStoodMost];
 static int64_t CarryingTrackClock = 0;
 static int CarryingTrackClockFrame = -1;
 
@@ -2918,7 +2919,7 @@ static void CarryingTrack_Stood(STRATEGYBLOCK const *track, STRATEGYBLOCK const 
 {
 	int oldest = 0;
 
-	for (int i = 0; i < 64; i++)
+	for (int i = 0; i < kCarryingTrackStoodMost; i++)
 	{
 		if (CarryingTrackStood[i].track == track && CarryingTrackStood[i].rider == rider)
 		{
@@ -2937,10 +2938,21 @@ static void CarryingTrack_Stood(STRATEGYBLOCK const *track, STRATEGYBLOCK const 
 	CarryingTrackStood[oldest].when = CarryingTrackClock;
 }
 
+// See bh_track.h: every entry emptied, so no strategy block a new level reuses inherits a stand from the last one
+void CarryingTrack_ForgetWhoStood()
+{
+	for (int i = 0; i < kCarryingTrackStoodMost; i++)
+	{
+		CarryingTrackStood[i].track = NULL;
+		CarryingTrackStood[i].rider = NULL;
+		CarryingTrackStood[i].when = 0;
+	}
+}
+
 // the clock's time since the rider last stood on the track, negative for never
 static int64_t CarryingTrack_SinceStood(STRATEGYBLOCK const *track, STRATEGYBLOCK const *rider)
 {
-	for (int i = 0; i < 64; i++)
+	for (int i = 0; i < kCarryingTrackStoodMost; i++)
 	{
 		if (CarryingTrackStood[i].track == track && CarryingTrackStood[i].rider == rider)
 		{

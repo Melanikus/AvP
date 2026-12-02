@@ -106,6 +106,12 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 	to_bhv->carryWaitFrames = 30;
 	to_bhv->carryTime = 0;
 
+	// a level's carrying track starts with nobody having stood on any carrying track (Drake's NIT on 23148114)
+	if (to_bhv->carriesRiders)
+	{
+		CarryingTrack_ForgetWhoStood();
+	}
+
 
 	to_bhv->num_special_track_points=to_tt->num_special_track_points;
 	to_bhv->special_track_points=to_tt->special_track_points;
