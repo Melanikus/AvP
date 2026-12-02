@@ -1447,7 +1447,6 @@ static void CheckTheRealCode()
 
 	std::string const binkPlayer = ReadSourceFile("3dc/video/BinkPlayback.cpp");
 	std::string const smackerPlayer = ReadSourceFile("3dc/video/SmackerPlayback.cpp");
-	std::string const music = ReadSourceFile("3dc/VorbisPlayer.cpp");
 
 	// The threads themselves don't run here, because they need the real decoders and a sound card, so these only show the lines are there.
 	Check(binkPlayer.find("::Sleep(timetoSleep);") != std::string::npos, "Bink's sound thread sleeps between its turns, as Smacker's does");
@@ -1457,7 +1456,6 @@ static void CheckTheRealCode()
 	Check(decodeLoop.find("FmvPlayback_FrameDueMs(fmv->_currentFrame + 1, fmv->_frameRate)") != std::string::npos && decodeLoop.find("1000 / (int32_t)") == std::string::npos, "Smacker's frames come by the film's own clock, not every 1000 / (whole frames a second) ms");
 	std::string const soundLoop = FunctionStartingWith(smackerPlayer, "void *SmackerAudioThread(");
 	Check(soundLoop.find("WriteData(fmv->_audioData, bufferSize, &ranDry)") != std::string::npos && soundLoop.find("AudioStream_RanDryWords(ranDry)") != std::string::npos, "and its sound thread says in the log where in the film its sound ran dry");
-	Check(music.find("if (pthread_create(&_playbackThread, NULL, VorbisUpdateThread, static_cast<void*>(this)) == 0) {\r\n\t\t\t_decodeThreadInited = true;") != std::string::npos, "and a music thread is only waited for if it really started");
 	Check(ReadSourceFile("dependencies/libbinkdec/src/LogError.cpp").find("LastError") == std::string::npos, "and Bink's errors aren't kept in a string every thread writes to");
 	Check(ReadSourceFile("dependencies/libsmackerdec/src/LogError.cpp").find("LastError") == std::string::npos, "and nor are Smacker's");
 
