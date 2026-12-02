@@ -2,8 +2,8 @@
 //
 // WHAT IT TESTS
 //
-// The four rules the dynamics hold each object to when a flagged track object moves (dynamics.cpp, MoveCarryingTrack): a move too long for one
-// frame is a jump that carries and pushes nothing; what happens to each object (pushed, crushed, carried, stays, untouched); how far a push
+// The rules the dynamics hold each object to when a flagged track object moves (dynamics.cpp, MoveCarryingTrack), apart from the first, the
+// jump, which is avpx_ride.h's: what happens to each object (pushed, crushed, carried, stays, untouched); how far a push
 // goes; and how hard a crush is, the platform lift's own squash. The sweep itself needs the game's level and its dynamics, so it is proved in
 // the game, on a level of its own.
 //
@@ -30,20 +30,6 @@ static void Check(bool passed, std::string const &what)
 	{
 		checksFailed++;
 	}
-}
-
-static void TestJump()
-{
-	printf("1. A move too long for one frame is a jump:\n");
-
-	Check(!TrackCarry_IsJump(0, 0, 0), "no move at all is swept (there's nothing to sweep, and nothing jumps)");
-	Check(!TrackCarry_IsJump(1000, -2000, 500), "a move of about 2.3 m in a frame is swept");
-	Check(!TrackCarry_IsJump(kTrackCarryMostStepMm, 0, 0) && !TrackCarry_IsJump(0, -kTrackCarryMostStepMm, 0),
-		"one of exactly 4 m, along any one axis, is swept");
-	Check(TrackCarry_IsJump(kTrackCarryMostStepMm + 1, 0, 0), "one a millimetre longer is a jump");
-	Check(TrackCarry_IsJump(3000, 3000, 0), "and so is one of 3 m along two axes at once (4.24 m)");
-	Check(TrackCarry_IsJump(INT32_MAX, INT32_MAX, INT32_MAX) && TrackCarry_IsJump(INT32_MIN, 0, 0),
-		"two track points as far apart as a level can say: a jump, with its length counted without overflowing");
 }
 
 static void TestDecide()
@@ -96,7 +82,6 @@ static void TestCrush()
 
 int main()
 {
-	TestJump();
 	TestDecide();
 	TestPush();
 	TestCrush();

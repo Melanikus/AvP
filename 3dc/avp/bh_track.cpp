@@ -9,7 +9,6 @@
 #include "gamedef.h"
 #include "bh_types.h"
 #include "bh_track.h"
-#include "track_carry.h"
 #include "pldnet.h"
 #include "net_checks.h"
 
@@ -98,6 +97,7 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 	to_bhv->request=track_no_request;
 	to_bhv->broken=FALSE;
 	to_bhv->carriesRiders = to_tt->carriesRiders;
+	to_bhv->carryReady = FALSE;
 
 
 	to_bhv->num_special_track_points=to_tt->num_special_track_points;
@@ -208,13 +208,17 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 		return;
 	}
 
-	// A track that carries its riders (track_carry.h): where it is as the frame starts, and no move until the track says where it goes
+	// A track that carries its riders (track_carry.h): where it is and how it faces as the frame starts, no move until the track says where it
+	// goes, and its place on its track as the frame starts, which a crush puts back (dynamics.cpp, MoveCarryingTrack)
 	VECTORCH const carryFrom = sbptr->DynPtr->Position;
+	MATRIXCH const carryFromMat = sbptr->DynPtr->OrientMat;
 
 	if (to_bhv->carriesRiders)
 	{
 		sbptr->DynPtr->Displacement.vx = sbptr->DynPtr->Displacement.vy = sbptr->DynPtr->Displacement.vz = 0;
 		sbptr->DynPtr->DistanceLeftToMove = 0;
+		to_bhv->carryReady = FALSE;
+		to_bhv->carryHeld = *track;
 	}
 
 	//update texture animation if object has one
@@ -296,19 +300,18 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 
 	Update_Track_Position(track);
 
-	// A track that carries its riders goes back to where it was, and where the track put it becomes this frame's move, which the dynamics
-	// sweep against what it meets and carries what stands on it along (dynamics.cpp, MoveCarryingTrack; it ends where the track put it). The
-	// dynamics move only what has a display block, so one out of sight is put where the track says, as stock, carrying nothing there
+	// A track that carries its riders goes back to where it was, and where the track put it is kept for the dynamics, which take it there in
+	// small steps, carrying what stands on it and pushing what it meets (dynamics.cpp, MoveCarryingTrack; avpx_ride.h). The dynamics move
+	// only what has a display block, so one out of sight is put where the track says, as stock, carrying nothing there
 	if (to_bhv->carriesRiders && sbptr->SBdptr)
 	{
 		DYNAMICSBLOCK *const carrier = sbptr->DynPtr;
 
-		carrier->Displacement.vx = carrier->Position.vx - carryFrom.vx;
-		carrier->Displacement.vy = carrier->Position.vy - carryFrom.vy;
-		carrier->Displacement.vz = carrier->Position.vz - carryFrom.vz;
+		to_bhv->carryToPosition = carrier->Position;
+		to_bhv->carryToMat = carrier->OrientMat;
+		to_bhv->carryReady = TRUE;
 		carrier->Position = carryFrom;
-		carrier->DistanceLeftToMove = TrackCarry_IsJump(carrier->Displacement.vx, carrier->Displacement.vy, carrier->Displacement.vz) ? 0 :
-			Magnitude(&carrier->Displacement);
+		carrier->OrientMat = carryFromMat;
 	}
 
 	if(to_bhv->special_track_points)

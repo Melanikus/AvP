@@ -2,20 +2,6 @@
 
 #include "track_carry.h"
 
-bool TrackCarry_IsJump(int64_t dx, int64_t dy, int64_t dz)
-{
-	// Each part of a level's move fits in 32 bits, so its square fits in 63, but three of them may not: each is compared on its own first, and
-	// the sum is made only of parts already known to be short
-	int64_t const most = kTrackCarryMostStepMm;
-
-	if (dx > most || dx < -most || dy > most || dy < -most || dz > most || dz < -most)
-	{
-		return true;
-	}
-
-	return dx * dx + dy * dy + dz * dz > most * most;
-}
-
 TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room)
 {
 	if (met)
