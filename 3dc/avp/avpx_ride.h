@@ -35,8 +35,15 @@ struct AvPxRideStep
 bool AvPxRide_Steps(VECTORCH const *fromPos, MATRIXCH const *fromMat, VECTORCH const *toPos, MATRIXCH const *toMat,
                     AvPxRideStep steps[kAvPxRideMostSubSteps], int *count);
 
-// A rider's place, already carried by the step's move, turned round the step's pivot by the step's turn
-void AvPxRide_TurnPoint(AvPxRideStep const *step, VECTORCH *position);
+// A rider's place, already carried by the step's move, turned round the step's pivot by the step's turn. rider names the rider (its strategy block):
+// what rounding its place to whole units leaves over is kept for it from one step and frame to the next, while it is carried in each frame, so a rider
+// close to the pivot, whose every step moves it less than half a unit, still goes round (Drake's 18:48 film: 124 mm from the pivot, 87 degrees, and it
+// stayed where it was). With no rider named, nothing is kept
+void AvPxRide_TurnPoint(AvPxRideStep const *step, VECTORCH *position, void const *rider = 0);
+
+// The same, with what is left over in the caller's hands: remainder (3 numbers, in units, each under one) is the rider's place past its whole-unit
+// position; start it at 0. A unit test reaches the turn through this, with no game frame around it
+void AvPxRide_TurnPointKeeping(AvPxRideStep const *step, VECTORCH *position, double remainder[3]);
 
 // A rider's facing turned with the object, kept upright: its matrix (DynPtr->OrientMat, the player's own facing) turned by the step's turn round the
 // vertical, then its angles read back from it (MatrixToEuler), as the player's own turn does. A step that turns the world's +z straight up or down
