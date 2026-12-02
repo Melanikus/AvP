@@ -191,6 +191,42 @@ static void TestInLevel()
 	Check(!TrackCarry_StaysInLevel(false), "HOSTILE: a carry, push or clip that would leave him outside every room is not made (Tao 1): he stays");
 }
 
+static void TestDead()
+{
+	printf("10. The dead never hold a vehicle:\n");
+
+	Check(TrackCarry_IfDead(TrackCarryOutcome::Crushed, true) == TrackCarryOutcome::Clipped,
+		"a body where the living would be crushed: clipped, no damage, the track goes on through it (the owner: \"body clips\")");
+	Check(TrackCarry_IfDead(TrackCarryOutcome::Crushed, false) == TrackCarryOutcome::Crushed, "the living: still crushed, the track holds");
+	Check(TrackCarry_IfDead(TrackCarryOutcome::Pushed, true) == TrackCarryOutcome::Clipped, "a body with room: clipped too, never pushed");
+	Check(TrackCarry_IfDead(TrackCarryOutcome::Pushed, false) == TrackCarryOutcome::Pushed, "the living with room: pushed");
+	Check(TrackCarry_IfDead(TrackCarryOutcome::Carried, true) == TrackCarryOutcome::Carried, "a body lying on the floor: carried");
+	Check(TrackCarry_IfDead(TrackCarryOutcome::Stayed, true) == TrackCarryOutcome::Stayed &&
+		TrackCarry_IfDead(TrackCarryOutcome::Untouched, true) == TrackCarryOutcome::Untouched, "a body the track slides from under, or never touches: as rule 2 says");
+}
+
+static void TestStepHappens()
+{
+	printf("11. A step that crushes moves nobody:\n");
+
+	TrackCarryOutcome held[] = { TrackCarryOutcome::Carried, TrackCarryOutcome::Crushed, TrackCarryOutcome::Pushed, TrackCarryOutcome::Stayed,
+		TrackCarryOutcome::Untouched, TrackCarryOutcome::Clipped };
+	bool const happens = TrackCarry_StepHappens(held, 6);
+
+	Check(!happens, "one crushed: the step doesn't happen, the track holds");
+	Check(held[0] == TrackCarryOutcome::Held, "a rider decided before the crush: held, never carried ahead of the vehicle");
+	Check(held[1] == TrackCarryOutcome::Crushed, "the crushed: still crushed (its damage)");
+	Check(held[2] == TrackCarryOutcome::Held && held[3] == TrackCarryOutcome::Held, "one it would push, or a rider it would lift: held");
+	Check(held[4] == TrackCarryOutcome::Untouched && held[5] == TrackCarryOutcome::Clipped, "the untouched and a clipped body: as they were");
+
+	TrackCarryOutcome goes[] = { TrackCarryOutcome::Carried, TrackCarryOutcome::Pushed, TrackCarryOutcome::Clipped };
+
+	Check(TrackCarry_StepHappens(goes, 3) && goes[0] == TrackCarryOutcome::Carried && goes[1] == TrackCarryOutcome::Pushed &&
+		goes[2] == TrackCarryOutcome::Clipped, "nobody crushed (a body clipped): the step happens, every outcome as decided");
+	Check(TrackCarry_StepHappens(nullptr, 3) && TrackCarry_StepHappens(goes, -1) && TrackCarry_StepHappens(goes, 0),
+		"HOSTILE: no list, or a count that isn't one: it happens, nothing read");
+}
+
 int main()
 {
 	TestDecide();
@@ -201,6 +237,8 @@ int main()
 	TestFloorPushes();
 	TestHandover();
 	TestInLevel();
+	TestDead();
+	TestStepHappens();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
