@@ -251,55 +251,48 @@ void AvPxRide_TurnPointKeeping(AvPxRideStep const *step, VECTORCH *position, dou
 	remainder[2] = exact[2] - position->vz;
 }
 
-// the game's frame number (a frame's count since the game started), as bh_ais.cpp reads it
-extern int GlobalFrameCounter;
-
 namespace
 {
-	// WHAT EACH RIDER'S ROUNDING LEFT OVER, kept while it is carried: one entry a rider, named by the caller. An entry not used in this frame or the
-	// last is free again, so a rider that steps off starts again from nothing when it next rides; past kMostKept riders at once, the oldest entry is
-	// taken (it holds less than a unit, so the most a rider can lose is that)
+	// WHAT EACH RIDER'S ROUNDING LEFT OVER: one entry a rider, named by the caller, kept for as long as the table has room. It must outlive frames
+	// in which its track doesn't turn: the game's track turns in steps of 1/2048 of a turn (track.cpp's slerp reads a 4096-step sine table), so at
+	// 60 frames a second about one frame in eight has no step, and TurnPoint isn't called in it. ae62e9f5 kept an entry only for the frame it was
+	// used in and the next, so the leftover was lost about every eighth frame: in Dietrich's run 191214 a rider 124 out drifted to 133 out and ran
+	// 2 to 3 degrees ahead of the turn. When all kMostKept entries are in use, the one used longest ago is taken for a new rider. A rider that rides
+	// again after a while finds a leftover from before, which is less than a unit on each axis, so it is never more than that out
 	int const kMostKept = 64;
 
 	struct Kept
 	{
 		void const *rider;
-		int frame;
+		unsigned long long used;   // when it was last used, counted in calls to KeptFor: the smallest was used longest ago; never used is 0
 		double rest[3];
 	};
 
 	Kept kept[kMostKept];
+	unsigned long long uses = 0;
 
 	double *KeptFor(void const *rider)
 	{
-		int const now = GlobalFrameCounter;
 		int oldest = 0;
+
+		uses++;
 
 		for (int i = 0; i < kMostKept; i++)
 		{
-			bool const fresh = kept[i].rider && (kept[i].frame == now || kept[i].frame == now - 1);
-
-			if (fresh && kept[i].rider == rider)
+			if (kept[i].rider == rider)
 			{
-				kept[i].frame = now;
+				kept[i].used = uses;
 				return kept[i].rest;
 			}
 
-			// a free entry (never used, or not used in this frame or the last) is taken before any fresh one
-			bool const oldestFresh = kept[oldest].rider && (kept[oldest].frame == now || kept[oldest].frame == now - 1);
-
-			if (!fresh && oldestFresh)
-			{
-				oldest = i;
-			}
-			else if (fresh == oldestFresh && kept[i].frame < kept[oldest].frame)
+			if (kept[i].used < kept[oldest].used)
 			{
 				oldest = i;
 			}
 		}
 
 		kept[oldest].rider = rider;
-		kept[oldest].frame = now;
+		kept[oldest].used = uses;
 		kept[oldest].rest[0] = kept[oldest].rest[1] = kept[oldest].rest[2] = 0.0;
 		return kept[oldest].rest;
 	}
