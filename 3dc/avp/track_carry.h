@@ -45,7 +45,7 @@ enum class TrackCarryOutcome
 
 // Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room for its move
 // (the push when met, the track's move when standing)
-TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room);
+TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool floorComes);
 
 // Rule 3: the push, along direction (a unit vector, 65536 long) by distanceLeft - distanceToHit + granularity millimetres. Nothing for a
 // distance that isn't one (a hit beyond what is left, or a negative one).
