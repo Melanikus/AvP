@@ -1,3 +1,5 @@
+// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+//   a run no longer waits for nobody to have touched the machine (idle= is gone), a touch no longer ends it, and the result has no touched= any more
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
 //   lanes=yes, the lane probe (hudson_lanes.h): HudsonLanesAreOn, its one alien moves while the level's own are kept still, and it ends the run
 // Modified 2026-11-18 by Melanikus (Drake) for the AvP port:
@@ -46,8 +48,7 @@
 // for, whether the mouse is where it started, and whether the sound is on. It also says what size the picture is and whether the game waits for the screen, read back from what the graphics card was really given,
 // because a run that's a different size from the last isn't the same run. A normal run says size=1280x720 vsync=off focus_frames=0 mouse=still sound=off.
 //
-// THE WATCHDOG is a small thread of its own, because the game can be stuck loading, or stuck altogether, and then nothing else would notice anything. It does two things. If anyone touches the keyboard or the
-// mouse, it says so in the log and ends the run at once: they get their machine back, and the run's timings would mean nothing anyway. And if the run goes past its time limit, it says so and ends it, because a
+// THE WATCHDOG is a small thread of its own, because the game can be stuck loading, or stuck altogether, and then nothing else would notice anything. If the run goes past its time limit, it says so and ends it, because a
 // run that's stuck should say so and stop. Ending it this way skips the game's shutdown, on purpose: the shutdown could be what's stuck.
 //
 // One thing can stop even the watchdog. It writes to the log as the game does, one at a time, so a game stuck in the middle of writing to the log stops the watchdog too. That's what the limit in
@@ -78,8 +79,9 @@
 // test the game itself makes for standing in a place, and he looks round it. If the middle has no floor, the log says how far off he is. If he goes, won't settle or moves during a hold, the log says so and the tour goes on to the next room, because someone's watching. Nothing can kill him.
 // tourfrom= starts at a room of that name and goes on to its neighbours. Without it, the tour spreads out over the whole of what joins up. holdseconds= holds each view for a number of real seconds, for someone watching.
 //
-// WHILE SOMEONE USES THE MACHINE. machine=shared is for runs that don't measure time, like pictures and logs. It doesn't wait for the machine to be idle, and touching the machine doesn't end the run: the result line says
-// machine=shared, and touched=yes if anyone did. It waits for the screen as a player's game does, so it draws no more than can be seen. Every other promise stands. What a person does never reaches any run: the game doesn't listen to the mouse or the game pads, and the window ignores keys, buttons and the wheel.
+// WHILE SOMEONE USES THE MACHINE. No run waits for the machine to be left alone, and a touch ends no run (since 2026-12-01, the owner: "JUST RUN THE TESTS"; until then a run waited
+// for idle= seconds without a touch, and a touch ended it). machine=shared is for runs that don't measure time, like pictures and logs: the result line says machine=shared, and its timings
+// mean nothing. It waits for the screen as a player's game does, so it draws no more than can be seen. Every other promise stands. What a person does never reaches any run: the game doesn't listen to the mouse or the game pads, and the window ignores keys, buttons and the wheel.
 //
 // A window can be covered by another while someone works. Pictures don't care, because they come from the picture the card has just drawn, before it's sent to the window. If Windows takes the card away altogether, as a locked
 // screen can, the game waits to get it back, the way it does for a player, and the time limit ends the run if it never comes.
@@ -185,6 +187,7 @@ extern int InGameMenusAreRunning(void);                             // menus.cpp
 #include "alien_ways.h"   // AlienWays_PlaceOf, for the per-alien lines (added 2026-11-11, Third)
 #include "floor_is_lava.h"   // floorislava=off: the console's own FLOORISLAVA OFF (added 2026-11-11, Third)
 #include "stock_flags.h"     // stock=yes, and every flag's state in the log (added 2026-11-20, Vasquez)
+#include "savegame.h"        // save=: SaveGameRequest, the save the console's QUICKSAVE asks for (added 2026-11-23, Frost)
 #include "debug_view.h"      // normals=yes, wireframe=yes: the debug views, render only (added 2026-11-20, Drake)
 
 extern int WireFrameMode;      // d3d_render.cpp: Rebellion's own WIREFRAMEMODE (1 the environment, 2 the objects, 3 both)
@@ -317,7 +320,6 @@ static int customMapPlace = -1;
 static const char *volatile customMapStage = "none";
 static int menuReadMaps = 0, menuReadSums = 0, menuReadPictures = 0;   // menuread=all: the maps the page listed, and of them, those whose sum and picture it read
 static DWORD startedAt = 0;
-static DWORD lastTouchAtStart = 0;
 
 static int exitCode = kHudsonExitFinished;
 
@@ -343,10 +345,9 @@ static void Hudson_SmokeTestStartsAgain()
 }
 static double FramesEachSecondReached();
 static volatile LONG framesDone = 0;
-static volatile LONG machineWasTouched = 0;
 static volatile LONG resultIsWritten = 0;     // only the first to end the run gets to say how it ended
 static volatile LONG resultIsOnDisk = 0;      // and this says it has finished saying it
-static volatile LONG levelHasEnded = 0;       // nobody touching the machine matters only until then
+static volatile LONG levelHasEnded = 0;       // set by EndTheLevel: what the run does in the level (walk, gun, play, the frames watch) stops then
 static volatile LONG framesWithTheFocus = 0;
 static POINT mouseAtStart = { 0, 0 };
 static bool mouseAtStartIsKnown = false;
@@ -380,6 +381,9 @@ static VECTORCH toldToFaceFrom = { 0, 0, 0 };   // where he was when he was last
 static DWORD holdStartedAt = 0;
 static bool pictureTakenThisHold = false;
 static long flaresThrown = 0;
+// save= (SaveIfItIsTime): what came of the save, and the save file's name (its last part only: the folders are the player's), for the result
+static const char *saveSaid = "not-yet";
+static char saveFileName[MAX_PATH] = { 0 };
 static int wantedX = 0;
 static int wantedZ = 0;
 static int framesInThisStage = 0;
@@ -452,23 +456,6 @@ static volatile LONG lightingDrawn = -1;
 static volatile LONG shadowsDrawn = -1;
 static volatile LONG staticFramesWithWalls = 0;
 static volatile LONG staticFramesAsked = 0;
-
-// When anyone last touched the keyboard or the mouse, in the same milliseconds as GetTickCount. false means Windows wouldn't say.
-static bool LastTouch(DWORD *when)
-{
-	LASTINPUTINFO info;
-
-	info.cbSize = sizeof(info);
-	info.dwTime = 0;
-
-	if (!GetLastInputInfo(&info))
-	{
-		return false;
-	}
-
-	*when = info.dwTime;
-	return true;
-}
 
 // Is the mouse where it was when the run started? Windows won't say if the screen is locked, and then this doesn't guess.
 static const char *WhereTheMouseIs()
@@ -625,8 +612,8 @@ static void WriteResult(const char *howItEnded, int code)
 		_snprintf(fight, sizeof(fight) - 1, " target=%s shots=%ld hits=%ld blows=%ld acid=%ld killed=%ld/%d stalled=%ld enemy=%s", tookTheAlienAsATarget ? "yes" : "no", shotsFired, timesItWasHurt, blowsOnHim, acidOnHim, aliensKilled, plan.combatAliens, fightsStalled, WordForTheEnemy());
 	}
 
-	_snprintf(line, sizeof(line) - 1, "commit=%s level=%s frames_asked=%d frames_done=%ld seconds=%.1f rooms_asked=%d rooms_reached=%ld views_done=%ld pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld size=%ux%u vsync=%s focus_frames=%ld mouse=%s sound=%s machine=%s touched=%s ended=%s exit=%d", AVP_BUILD_COMMIT, plan.level, plan.frames, framesDone,
-		(double)(GetTickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", machineWasTouched ? "yes" : "no", howItEnded, code);
+	_snprintf(line, sizeof(line) - 1, "commit=%s level=%s frames_asked=%d frames_done=%ld seconds=%.1f rooms_asked=%d rooms_reached=%ld views_done=%ld pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld size=%ux%u vsync=%s focus_frames=%ld mouse=%s sound=%s machine=%s ended=%s exit=%d", AVP_BUILD_COMMIT, plan.level, plan.frames, framesDone,
+		(double)(GetTickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
 
 	FILE *const file = PlainWrite_FOpen(path.c_str(), "w");
 
@@ -660,6 +647,12 @@ static void WriteResult(const char *howItEnded, int code)
 		fprintf(file, "lamp=%s lamp_kind=%s lamp_at=%s lamp_frames=%ld lamp_real_frames=%ld lamp_size=%d.%02d\n", plan.lampOn ? "on" : plan.lampBlink ? "blink" : "off", plan.lampReal ? "real" : "painted", plan.lampWide ? "wide" : "shoulder", ShoulderLamp_FramesDrawn(), ShoulderLamp_FramesAsARealLight(),
 			lampSize / 100, lampSize % 100);
 		fprintf(file, "flares_thrown=%ld\n", flaresThrown);
+
+		// save=: whether the game wrote its save (SaveIfItIsTime says each answer), only in a run that asked for one
+		if (plan.saveAtSeconds != 0)
+		{
+			fprintf(file, "save=%s save_file=%s\n", saveSaid, saveFileName[0] ? saveFileName : "none");
+		}
 
 		// Always, like the lamp's. shadow_light_frames says whether it means anything: with shadows off, the shadow pass never ran.
 		char shadowLights[320] = { 0 };
@@ -848,19 +841,6 @@ static unsigned __stdcall WatchdogThread(void *)
 		Sleep(kWatchdogLooksEveryMilliseconds);
 
 		WatchForFramesStopping();
-
-		DWORD touched = lastTouchAtStart;
-
-		if (!levelHasEnded && LastTouch(&touched) && touched != lastTouchAtStart)
-		{
-			InterlockedExchange(&machineWasTouched, 1);
-
-			// With machine=shared that's expected, and the result line says it happened
-			if (!plan.machineShared)
-			{
-				EndAtOnce("someone touched the machine", kHudsonExitSomeoneTouchedIt);
-			}
-		}
 
 		// this goes on through the shutdown, because that can get stuck too
 		if (GetTickCount() - startedAt > (DWORD)plan.seconds * 1000)
@@ -1067,19 +1047,6 @@ int Hudson_CheckBeforeStarting()
 		episode = 0;
 	}
 
-	bool const touchKnown = LastTouch(&lastTouchAtStart);
-
-	// With machine=shared, someone being at the machine is the whole idea, so it doesn't wait for them to leave
-	if (!plan.machineShared && (!touchKnown || GetTickCount() - lastTouchAtStart < (DWORD)plan.idleSeconds * 1000))
-	{
-		// How long ago goes in the result: a machine touched five seconds ago and one touched a minute ago ask for different answers
-		char tooRecently[100] = { 0 };
-
-		_snprintf(tooRecently, sizeof(tooRecently) - 1, "someone has touched the machine too recently, %lu seconds ago", (unsigned long)((GetTickCount() - lastTouchAtStart) / 1000));
-		WriteResult(tooRecently, kHudsonExitMachineInUse);
-		return kHudsonExitMachineInUse;
-	}
-
 	mouseAtStartIsKnown = GetCursorPos(&mouseAtStart) != 0;
 
 	// So that the last run's result can't be taken for this one's, however this one ends. A run that ends properly writes over this.
@@ -1184,8 +1151,7 @@ int Hudson_CheckBeforeStarting()
 
 	char line[256] = { 0 };
 
-	_snprintf(line, sizeof(line) - 1, "hudson: a run starts: level %s, %d frames, at most %d seconds. Nobody has touched the machine for %lu seconds", plan.level, plan.frames, plan.seconds,
-		(unsigned long)((GetTickCount() - lastTouchAtStart) / 1000));
+	_snprintf(line, sizeof(line) - 1, "hudson: a run starts: level %s, %d frames, at most %d seconds", plan.level, plan.frames, plan.seconds);
 	LogString(line);
 
 	// Said in every run, so that a picture or a film with a lamp's light in it can be told from one without
@@ -6100,6 +6066,119 @@ static void DieIfItIsTime()
 	}
 }
 
+// save= (added 2026-11-23 by Melanikus (Frost) for the AvP port, Bishop 2's card for #294's Hudson round): that many seconds in, once in the
+// run, the game is asked to save the way the console's QUICKSAVE asks (game_commands.cpp: a request for the first slot), and the game's own
+// frame carries it out (SaveGame, with every check of SaveGameAllowed: a run's level is started as the menus start one, so a save is allowed,
+// unless he's dead or held by a facehugger). Once the request is carried out, whether it saved or refused, there is no request any more; then
+// the slot's file is looked at, and its first block read and checked as the game's own loader checks a save slot (menus.cpp: the main
+// header's type and size, and "AVPSAVE0", as SaveLevelHeader makes it). No clock is compared: the run's clear empties User_Profiles first
+// (clear-run-folder.ps1), so a save there is this run's (Drake's review, the nit). The answers:
+//   written       the file is there, its first block is the game's own, and no "<file>.new" is left beside it (save_file_write.h writes the
+//                 new file first and then puts it in the old one's place)
+//   not-a-save    a file is there, but its first block isn't the game's
+//   new-file-left a "<file>.new" is still there: the new file was made but never put in place
+//   not-written   no file there: the game refused or couldn't write it (its log and the screen say which)
+//   no-file-name  the slot has no file name the game can use (GetFilenameForSaveSlot), so nothing could be written
+//   asked         asked, and the run ended before the game carried it out
+//   not-yet       the run ended before save='s time (Drake's review, SHOULD 1)
+extern void QuickSave();
+extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr);
+
+static void SaveIfItIsTime()
+{
+	static DWORD started = 0;
+	static int stage = 0;   // 0: waiting for its time; 1: asked, and the game hasn't carried it out yet; 2: said what came of it
+
+	if (plan.saveAtSeconds == 0 || stage == 2)
+	{
+		return;
+	}
+
+	DWORD const now = GetTickCount();
+
+	if (started == 0)
+	{
+		started = now;
+	}
+
+	if (stage == 0)
+	{
+		if (now - started < (DWORD)plan.saveAtSeconds * 1000)
+		{
+			return;
+		}
+
+		QuickSave();
+		stage = 1;
+		saveSaid = "asked";
+		LogString("hudson: save: the game is asked to save now, as the console's QUICKSAVE asks (save=)");
+		return;
+	}
+
+	if (SaveGameRequest != SAVELOAD_REQUEST_NONE)
+	{
+		return;
+	}
+
+	stage = 2;
+
+	char path[MAX_PATH] = { 0 };
+
+	if (!GetFilenameForSaveSlot(0, path) || path[0] == 0)
+	{
+		saveSaid = "no-file-name";
+		LogString("hudson: save: no-file-name, the slot has no file name the game can use, so nothing was written");
+		return;
+	}
+
+	// Its last part only: the folders before it are the player's, their Windows user name among them. The game writes this path with '/'
+	// (GetSaveFolderPath and USER_PROFILES_PATH), so the last part starts after the last '\\' or '/', whichever there is (2026-12-01, Frost:
+	// with only '\\' looked for, the whole path went into the result)
+	const char *lastPart = path;
+
+	for (const char *letter = path; *letter; letter++)
+	{
+		if (*letter == '\\' || *letter == '/')
+		{
+			lastPart = letter + 1;
+		}
+	}
+
+	strncpy(saveFileName, lastPart, sizeof(saveFileName) - 1);
+
+	// The name holds the profile's, which comes from language.txt's "New Profile" in a run's empty folder: game data, so outside input. It goes
+	// into the result's key=value line and the log only as letters, digits, '.', '-' and '_', anything else (a space included) as '_'
+	for (char *letter = saveFileName; *letter; letter++)
+	{
+		unsigned char const c = (unsigned char)*letter;
+
+		if (!(isalnum(c) && c < 128) && c != '.' && c != '-' && c != '_')
+		{
+			*letter = '_';
+		}
+	}
+
+	// Its first block, read as itself (a link put at the name is read as the link, never followed), and checked as the loader checks it
+	bool there = false, theGamesOwn = false;
+	HANDLE const saved = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+
+	if (saved != INVALID_HANDLE_VALUE)
+	{
+		LEVEL_SAVE_BLOCK block;
+		DWORD got = 0;
+
+		there = true;
+		theGamesOwn = ReadFile(saved, &block, sizeof(block), &got, NULL) && got == sizeof(block) &&
+			block.header.type == SaveBlock_MainHeader && block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, "AVPSAVE0", 8) == 0;
+		CloseHandle(saved);
+	}
+
+	bool const newFileLeft = GetFileAttributesA((std::string(path) + ".new").c_str()) != INVALID_FILE_ATTRIBUTES;
+
+	saveSaid = newFileLeft ? "new-file-left" : !there ? "not-written" : theGamesOwn ? "written" : "not-a-save";
+	LogString(std::string("hudson: save: ") + saveSaid + ", " + saveFileName);
+}
+
 // meetsagain=: with meets=yes, where he is and the room he's in are said a second time, that many seconds after the first frame's
 // reading, once in the run. The first reading is on the first frame, where the level put him down; this one is where he stands once he
 // has had time to fall, so a start placed in the air or over nothing reads differently. For the mapper's journey: a start placed in the
@@ -6658,6 +6737,7 @@ void Hudson_EndOfFrame()
 	FollowTheNamedThing();
 	ReachTheEndIfItIsTime();
 	SayWhereHeIsAgainIfItIsTime();
+	SaveIfItIsTime();
 
 	// After dying, in single player or in the mode that plays like it: the same lines, for comparing with the first
 	if (levelStartedAgain)

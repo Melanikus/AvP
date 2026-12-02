@@ -38,6 +38,12 @@ $pinArguments = if ($env:GITHUB_ACTIONS -eq 'true') { @() } else { @('-ListOnly'
 & (Join-Path $PSScriptRoot 'install-msvc-pin.ps1') @pinArguments
 if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin, the one this project builds with, isn't on this machine (tools/install-msvc-pin.ps1 said why, above)" }
 
+# --- THE SAME BYTES EVERY TIME (Frost 2026-11-22, Bishop 2's order after AvPx #288 and #289): before anything is built, every project the game's
+# solution builds, and vcpkg's triplet, must still have the switches that make one commit build to the same files twice, so what VirusTotal scanned
+# is what a player gets (tools/check-deterministic-build.ps1 says what it asks and why).
+& (Join-Path $PSScriptRoot 'check-deterministic-build.ps1')
+if ($LASTEXITCODE -ne 0) { throw "a project or the triplet lost a switch that makes the build the same every time (tools/check-deterministic-build.ps1 said which, above)" }
+
 # --- vcpkg, at the manifest's baseline. bootstrap-vcpkg checks the signature of the vcpkg program it downloads.
 $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
 # It goes to git, so it has to be a commit's full hash first: a value starting with a dash would be read by git as an option (BASELINE-1, added 2026-11-07)
@@ -155,6 +161,32 @@ do {
     }
 } while ($copiedThisTime -gt 0)
 
+# --- The programs in bin are exactly those tools/package-programs.txt names (AvP issue #343, added 2026-12-01 by Melanikus (Dietrich) for
+# the AvP port): every "always" one, and none it doesn't name. The build's Release folder can hold a library nothing here asked for (one a
+# local build left, or a project added to AvP.sln), and *.dll above copies it all, so the build stops here rather than ship it.
+# tools/check-release-package.ps1 holds a finished package to the same list. The listing asks for hidden files too (-Force), which
+# Get-ChildItem otherwise leaves out.
+$alwaysInBin = @()
+$whenImportedInBin = @()
+
+foreach ($line in @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package-programs.txt'))) {
+    if ($line -match '^\s*(#|$)') { continue }
+    if ($line -cnotmatch '^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z') { throw "tools/package-programs.txt has a line that is neither always nor when-imported and a program's name: $line" }
+    if ($Matches[1] -ceq 'always') { $alwaysInBin += $Matches[2] } else { $whenImportedInBin += $Matches[2] }
+}
+
+if ($alwaysInBin.Count -eq 0) { throw 'tools/package-programs.txt names no program every package carries' }
+
+$builtNames = @(Get-ChildItem -LiteralPath $programFolder -File -Force | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { $_.Name })
+
+foreach ($name in $alwaysInBin) {
+    if (@($builtNames | Where-Object { $_ -ieq $name }).Count -eq 0) { throw "bin\$name was not built or copied, and tools/package-programs.txt says every package carries it" }
+}
+
+foreach ($name in $builtNames) {
+    if (@(($alwaysInBin + $whenImportedInBin) | Where-Object { $_ -ieq $name }).Count -eq 0) { throw "bin\$name would go in the package, and tools/package-programs.txt doesn't name it: build only what ships, or name it there" }
+}
+
 Copy-Item -Recurse shaders (Join-Path $OutFolder 'shaders')
 Copy-Item PLAYTEST.md, License.txt $OutFolder
 
@@ -182,7 +214,6 @@ $licences = [ordered]@{
     'libbinkdec.txt'    = 'dependencies\libbinkdec\COPYING'
     'LGPL-2.1.txt'      = 'dependencies\libbinkdec\COPYING'   # the GNU Lesser GPL 2.1, the version this project takes OpenAL Soft under
     'libsmackerdec.txt' = 'dependencies\libsmackerdec\COPYING'
-    'libsmackerenc.txt' = 'dependencies\libsmackerenc\COPYING'
     'D3DX.txt'          = "$installed\dxsdk-d3dx\copyright"
     'Microsoft-VC-Runtime.txt' = 'notices\Microsoft-VC-Runtime.txt'   # ours: what the files are, and where Microsoft's terms are
 }
@@ -222,19 +253,11 @@ Copy-Item -LiteralPath $openalArchives[0].FullName -Destination (Join-Path $open
 Copy-Item -Path (Join-Path $openalPortFolder '*') -Destination (Join-Path $openalSourceFolder 'port') -Recurse
 Copy-Item -LiteralPath 'vcpkg-overlay-triplets\x86-windows.cmake' -Destination (Join-Path $openalSourceFolder 'port\triplet-x86-windows.cmake')
 
-# libsmackerenc's source goes with it too, in licences/sources/libsmackerenc: the owner (2026-11-18) ships the encoder with Open Inteng, whose
-# package takes this package's licences/sources whole, as OpenAL Soft's. Its licence, headers, sources and project, as they are at this commit,
-# named one by one, so nothing a local build left beside them (its objects under win32\VS2026\Win32) goes too. (Added 2026-11-18 by Melanikus
-# for the AvP port.)
-$encoderSourceFolder = Join-Path $licenceFolder 'sources\libsmackerenc'
-foreach ($part in 'COPYING', 'include\BitWriter.h', 'include\HuffmanTree.h', 'include\SmackerEncoder.h', 'src\BitWriter.cpp', 'src\HuffmanTree.cpp',
-    'src\SmackerEncoder.cpp', 'win32\smackerenc.def', 'win32\VS2026\smackerenc_dynamic.vcxproj') {
-    $from = Join-Path 'dependencies\libsmackerenc' $part
-    if (-not (Test-Path -LiteralPath $from -PathType Leaf)) { throw "libsmackerenc's $part, which its source in the package needs, isn't there" }
-    $to = Join-Path $encoderSourceFolder $part
-    New-Item -ItemType Directory -Force (Split-Path -Parent $to) | Out-Null
-    Copy-Item -LiteralPath $from -Destination $to
-}
+# (Removed 2026-12-01 by Melanikus (Dietrich) for the AvP port, AvP issue #343: libsmackerenc's source in licences/sources/libsmackerenc, and
+# with it the encoder's DLL, its licence and its line below. 088e2765 put them here on 2026-11-18 for Open Inteng's package to take, but Open
+# Inteng has built the encoder into its own program since its alpha.4, and nothing loads the DLL. The owner, 2026-12-01: "Ship beta.3 as
+# built, remove in beta.4", which is alpha.1 now. The encoder's own folder, dependencies/libsmackerenc, stays: tests/smacker_encoder_test and
+# Open Inteng build from its source.)
 
 # Where this repository is, so our own changes to OpenAL Soft, and our two film libraries, can be found at the very commit this package
 # was built from
@@ -247,7 +270,6 @@ $whatEachIs = @{
     'pthreadvc3.dll'     = 'PThreads4W, built by this project''s own port in vcpkg-overlay-ports/pthreads (licences/PThreads4W.txt, the Apache License 2.0, with its notice in licences/PThreads4W-NOTICE.txt and the contributors that names in licences/PThreads4W-CONTRIBUTORS.txt).'
     'libbinkdec.dll'     = "libbinkdec, Barry Duncan's player for Bink films (licences/libbinkdec.txt, the GNU Lesser General Public License). Its source: $here/tree/$commit/dependencies/libbinkdec. You may put your own build of it in its place."
     'libsmackerdec.dll'  = "libsmackerdec, Barry Duncan's player for Smacker films (licences/libsmackerdec.txt, the GNU Lesser General Public License). Its source: $here/tree/$commit/dependencies/libsmackerdec. You may put your own build of it in its place."
-    'libsmackerenc.dll'  = "libsmackerenc, a Smacker film encoder made from Barry Duncan's libsmackerdec for Open Inteng, the level editor (licences/libsmackerenc.txt, the GNU Lesser General Public License, version 2.1). The game itself doesn't use it. Its source is here with it, in licences/sources/libsmackerenc, and at $here/tree/$commit/dependencies/libsmackerenc. You may put your own build of it in its place."
     'd3dx9_43.dll'       = "Microsoft's D3DX (licences/D3DX.txt, Microsoft's licence terms for it). Using this file means accepting those terms."
     'd3dcompiler_43.dll' = "Microsoft's D3DX shader compiler (licences/D3DX.txt, Microsoft's licence terms for it). Using this file means accepting those terms."
 }

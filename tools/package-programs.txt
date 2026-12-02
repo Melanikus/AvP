@@ -1,0 +1,27 @@
+# tools/package-programs.txt: THE PROGRAMS A RELEASE PACKAGE CARRIES IN bin, the one list of them (AvP issue #343). Written 2026-12-01 by
+# Melanikus (Dietrich) for the AvP port. tools/build-and-package.ps1 makes no package whose bin differs from it, and
+# tools/check-release-package.ps1 refuses one that does, so the release notes' table of programs is true of every zip.
+#
+# A line is "always <file>": every package carries it; or "when-imported <file>": in bin only when a program there imports it (the parts of
+# Microsoft's C++ runtime build-and-package.ps1 copies by the programs' imports, and only those). The two package scripts take a
+# when-imported file whether or not it is there; tools/check-package-imports.ps1:162 is what refuses one that nothing in bin imports ("A
+# runtime DLL that nothing in the package needs"). Nothing else may be in bin. Names are compared in any capitals, as Windows compares
+# them. A line starting with # says nothing.
+#
+# libsmackerenc.dll isn't here: nothing loads it (the game doesn't, and Open Inteng has had the encoder built in since its alpha.4), so it
+# left the package with this list (the owner, 2026-12-01: "Ship beta.3 as built, remove in beta.4", which is alpha.1 now).
+# Nor are ogg.dll, vorbis.dll and vorbisfile.dll: they left AvPx with Ogg Vorbis in alpha.0 (the owner, 2026-12-01).
+always AvPx.exe
+always D3DCompiler_43.dll
+always d3dx9_43.dll
+always OpenAL32.dll
+always fmt.dll
+always libbinkdec.dll
+always libsmackerdec.dll
+always pthreadVC3.dll
+always vcruntime140.dll
+always msvcp140.dll
+always msvcp140_atomic_wait.dll
+when-imported msvcp140_1.dll
+when-imported msvcp140_2.dll
+when-imported msvcp140_codecvt_ids.dll

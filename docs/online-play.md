@@ -2,10 +2,10 @@
 
 This is for players. It says how online play works, what the game's log says about the network, and what is and isn't private.
 
-**Release builds play no online games.** v1.0.0-beta.2 has no online play (ruling R-GOAL-9: online play is off in beta.2). It's built
-without `AVPX_ONLINE_PLAY`, ships no `servers.cfg`, and never reads one, even one added by hand. Its Multiplayer page shows only your
-name and **Online**, and Online says "This version of the game plays no online games: online play comes in a later beta." It doesn't
-load or make an identity for this PC either. Online play comes back in a later beta. Everything below describes the test builds made
+**Release builds play no online games** (the owner's ruling R-GOAL-9, 2026-11-11): they're built without `AVPX_ONLINE_PLAY`, ship no
+`servers.cfg`, and never read one, even one added by hand. Their Multiplayer page shows only your name and **Online**, and Online says
+"This version of the game plays no online games: online play comes in a later release." They don't load or make an identity for this
+PC either. Online play comes back in a later release. Everything below describes the test builds made
 with `AVPX_ONLINE_PLAY`, and that later release.
 
 The game's files and its log are in `Documents\My Games\Aliens versus Predator`. `avp_log.txt` is the run going now. `avp_log.1.txt` to

@@ -9,7 +9,7 @@ It starts the game three times, in a test copy, using run-hudson.ps1, which refu
 
   powershell -ExecutionPolicy Bypass -File tools\hudson\test-deaths.ps1 -GameFolder C:\Games\AvP-test
 
-What it needs: Derelict in that game folder, and nothing else running. Add -WhileInUse -TimingsDontMatter to run while the machine's in use.
+What it needs: Derelict in that game folder, and nothing else running. -WhileInUse -TimingsDontMatter make them runs whose timings mean nothing (machine=shared). Nothing waits for the machine to be left alone (2026-12-01).
 What it leaves: the routes it uses, in hudson-routes beside the game, and each run's folder in runs\ as usual.
 Exit code: 0 if they all ended exactly as they should, 1 if not.
 #>
@@ -18,7 +18,6 @@ param(
     [string]$Exe = 'AvPx.exe',
     [int]$Frames = 20000,
     [int]$Seconds = 300,
-    [int]$IdleSeconds = 120,
     [string]$Size = '',
     [switch]$TimingsDontMatter,
     [switch]$WhileInUse
@@ -40,7 +39,7 @@ foreach ($case in $cases)
 {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "test-routes\$($case.Route).txt") -Destination $routes -Force
 
-    $arguments = @('-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'run-hudson.ps1'), '-GameFolder', $GameFolder, '-Level', 'derelict', '-Frames', $Frames, '-Seconds', $Seconds, '-IdleSeconds', $IdleSeconds, '-Rooms', 1, '-Nav', 1000, '-Route', $case.Route, '-Exe', $Exe)
+    $arguments = @('-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'run-hudson.ps1'), '-GameFolder', $GameFolder, '-Level', 'derelict', '-Frames', $Frames, '-Seconds', $Seconds, '-Rooms', 1, '-Nav', 1000, '-Route', $case.Route, '-Exe', $Exe)
     if ($Size) { $arguments += @('-Size', $Size) }
     if ($TimingsDontMatter) { $arguments += '-TimingsDontMatter' }
     if ($WhileInUse) { $arguments += '-WhileInUse' }

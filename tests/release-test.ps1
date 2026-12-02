@@ -2836,6 +2836,124 @@ foreach ($tracked in @(& git -C $repository ls-files))
 $result = Run-Script 'check-online-play.ps1' @('-Repository', $work)
 Check ($result.Code -eq 0 -and $result.Text.Contains('Online play is only the safe way')) "the real repository's game plays online only the safe way. It said: $($result.Text)"
 
+# --- The same bytes every time (Frost 2026-11-22, Bishop 2's order after #288 and #289): tools/check-deterministic-build.ps1, on a copy of this
+# repository's own solution, projects, vcpkg configuration and triplet, so the first row proves the real ones pass. Each row after it breaks one
+# thing in one of them, and must be refused for that reason. The text a row changes must be in its file exactly once, so a row can't quietly
+# stop breaking anything when a project changes.
+# The projects copied are the ones the real solution names, read from it here the way the check reads it, so a project added to the solution or
+# taken out of it needs no change to this test (2026-12-01, Bishop's order: Dietrich's #343 takes smackerenc_dynamic out of AvP.sln, and whichever
+# of the two merges second must still pass). The rows below break only AvP, binkdec_dynamic and smackerdec_dynamic, which both keep.
+$deterministicFiles = @('win32/VS2026/AvP.sln', 'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake')
+$repositoryFull = [System.IO.Path]::GetFullPath($repository).TrimEnd('\', '/')
+
+foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $repository 'win32/VS2026/AvP.sln')))
+{
+    $match = [regex]::Match($line, '^Project\("\{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942\}"\) = "[^"]+", "([^"]+\.vcxproj)", "\{[0-9A-Fa-f-]{36}\}"$', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+
+    if ($match.Success)
+    {
+        # The solution names a project from its own folder, with backslashes; the list holds it from the repository's root, with forward slashes
+        $full = [System.IO.Path]::GetFullPath((Join-Path (Join-Path $repository 'win32/VS2026') $match.Groups[1].Value.Replace('\', '/')))
+
+        if (-not $full.StartsWith($repositoryFull + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase))
+        {
+            throw "the same-bytes test: the solution names a project outside the repository: $($match.Groups[1].Value)"
+        }
+
+        $deterministicFiles += $full.Substring($repositoryFull.Length + 1).Replace('\', '/')
+    }
+}
+
+if ($deterministicFiles.Count -lt 4)
+{
+    throw 'the same-bytes test: win32/VS2026/AvP.sln names no C++ project'
+}
+
+$deterministicArguments = @('-Repository', $work)
+
+function Make-DeterministicRepository([string]$name = '', [string]$from = '', [string]$to = '')
+{
+    Clear-Work
+
+    # a row that breaks a file the solution no longer builds would break nothing, so it stops the test instead
+    if ($name -and $deterministicFiles -cnotcontains $name)
+    {
+        throw "a row of the same-bytes test changes $name, which isn't one of the files the check reads"
+    }
+
+    foreach ($file in $deterministicFiles)
+    {
+        $text = [System.IO.File]::ReadAllText((Join-Path $repository $file))
+
+        if ($file -ceq $name)
+        {
+            $at = $text.IndexOf($from, [System.StringComparison]::Ordinal)
+
+            if ($at -lt 0 -or $text.IndexOf($from, $at + 1, [System.StringComparison]::Ordinal) -ge 0)
+            {
+                throw "a row of the same-bytes test changes text that isn't in $file exactly once: $from"
+            }
+
+            $text = $text.Substring(0, $at) + $to + $text.Substring($at + $from.Length)
+        }
+
+        Write-File (Join-Path $work $file) $text
+    }
+}
+
+Make-DeterministicRepository
+$result = Run-Script 'check-deterministic-build.ps1' $deterministicArguments
+Check ($result.Code -eq 0 -and $result.Text.Contains('build the same bytes every time')) "the real solution's projects and vcpkg's triplet build the same bytes every time. It said: $($result.Text)"
+
+$avpProject = 'win32/VS2026/AvP.vcxproj'
+$tripletFile = 'vcpkg-overlay-triplets/x86-windows.cmake'
+$tripletLine = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB% /Brepro")'
+$deterministicRows = @(
+    @{ File = $avpProject; From = '/we4834 /Brepro /experimental'; To = '/we4834 /experimental'; Reason = 'AvP: the Release|Win32 compile has no /Brepro'; What = 'the game compiled without /Brepro is refused' },
+    @{ File = $avpProject; From = '/we4834 /Brepro /experimental'; To = '/we4834 /brepro /experimental'; Reason = 'AvP: the Release|Win32 compile has no /Brepro'; What = 'and with /Brepro spelled another way' },
+    @{ File = $avpProject; From = '/Brepro /experimental:deterministic /pathmap'; To = '/Brepro /pathmap'; Reason = 'AvP: the Release|Win32 compile has no /experimental:deterministic'; What = 'and without /experimental:deterministic' },
+    @{ File = $avpProject; From = ' /pathmap:$([System.IO.Path]::GetFullPath(''$(MSBuildProjectDirectory)\..\..''))\=\AvP\</AdditionalOptions>'; To = '</AdditionalOptions>'; Reason = 'AvP: the Release|Win32 compile has no /pathmap:'; What = 'and without /pathmap' },
+    @{ File = $avpProject; From = '/PDBALTPATH:%_PDB% /Brepro %(AdditionalOptions)'; To = '/PDBALTPATH:%_PDB% %(AdditionalOptions)'; Reason = 'AvP: the Release|Win32 link has no /Brepro'; What = 'the game linked without /Brepro is refused' },
+    @{ File = 'dependencies/libbinkdec/win32/VS2026/binkdec_dynamic.vcxproj'; From = '<AdditionalOptions>/Brepro /experimental'; To = '<AdditionalOptions>/experimental'; Reason = 'binkdec_dynamic: the Release|Win32 compile has no /Brepro'; What = 'a library of ours compiled without /Brepro is refused' },
+    @{ File = 'dependencies/libsmackerdec/win32/VS2026/smackerdec_dynamic.vcxproj'; From = '/PDBALTPATH:%_PDB% /Brepro'; To = '/PDBALTPATH:%_PDB%'; Reason = 'smackerdec_dynamic: the Release|Win32 link has no /Brepro'; What = 'and one linked without it' },
+    @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup Condition=`"'`$(Configuration)|`$(Platform)'=='Release|Win32'`">`r`n    <ClCompile />`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = 'AvP: 2 Release|Win32 ItemDefinitionGroups'; What = 'a second Release group, which could undo the first, is refused' },
+    @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup>`r`n    <Link>`r`n      <AdditionalOptions>/INCREMENTAL</AdditionalOptions>`r`n    </Link>`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in Link outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'a group for every build that replaces the link''s switches is refused' },
+    @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\3dc\one.cpp`">`r`n      <AdditionalOptions>/O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in ClCompile outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'and one file whose own switches replace them' },
+    @{ File = $avpProject; From = '<Project '; To = '<!DOCTYPE Project [ <!ENTITY more "x"> ]><Project '; Reason = "can't be read as a project"; What = 'a project with a DTD is refused, and nothing it names is fetched' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = '"..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj"'; To = '"..\..\..\outside\binkdec_dynamic.vcxproj"'; Reason = 'is outside the repository'; What = 'a project outside the repository is refused' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = '"..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj"'; To = '"..\..\dependencies\libbinkdec\win32\VS2026\gone.vcxproj"'; Reason = "the solution's project binkdec_dynamic isn't there"; What = 'and one that is missing' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = 'Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "binkdec_dynamic"'; To = 'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "binkdec_dynamic"'; Reason = 'which is not a C++ project this knows how to check'; What = 'and a kind of project this can''t read' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32'; To = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Debug|Win32'; Reason = "binkdec_dynamic: the solution's Release|Win32 builds it as Debug|Win32"; What = 'a library the solution builds as Debug in its Release is refused (Dietrich''s NIT 1)' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.Build.0 = Release|Win32'; To = ''; Reason = "binkdec_dynamic: the solution's Release|Win32 doesn't build it"; What = 'and one the solution doesn''t build in its Release' },
+    @{ File = 'win32/VS2026/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32'; To = "{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32`r`n`t`t{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Debug|Win32"; Reason = 'more than once'; What = 'and one the solution maps twice' },
+    @{ File = 'vcpkg-configuration.json'; From = '"overlay-triplets": ["./vcpkg-overlay-triplets"]'; To = '"overlay-triplets": ["./elsewhere"]'; Reason = "overlay-triplets doesn't name ./vcpkg-overlay-triplets"; What = 'vcpkg told to use other triplets is refused' },
+    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB%")'; Reason = "the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'vcpkg''s libraries linked without /Brepro are refused' },
+    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB%") # /Brepro'; Reason = "the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'and with /Brepro only in a comment' },
+    @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`nset(VCPKG_LINKER_FLAGS `"/PDBALTPATH:%_PDB%`")"; Reason = "the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'and set again after without it' },
+    @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`n$tripletLine"; Reason = 'sets VCPKG_LINKER_FLAGS 2 times'; What = 'and set twice' },
+    @{ File = $tripletFile; From = $tripletLine; To = '# no linker flags'; Reason = 'sets VCPKG_LINKER_FLAGS 0 times'; What = 'and not set at all' },
+    @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`nset(VCPKG_LINKER_FLAGS_RELEASE `"/OPT:REF`")"; Reason = "the triplet's VCPKG_LINKER_FLAGS_RELEASE has no /Brepro"; What = 'and release flags of its own without it' },
+    @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`nstring(APPEND VCPKG_LINKER_FLAGS `" /INCREMENTAL`")"; Reason = "changes the linker's flags in a way this can't read"; What = 'and flags added a way this can''t read' },
+    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "${OTHER_FLAGS} /Brepro")'; Reason = "changes the linker's flags in a way this can't read"; What = 'and flags taken from somewhere else' }
+)
+
+foreach ($row in $deterministicRows)
+{
+    Make-DeterministicRepository $row.File $row.From $row.To
+    Expect-Refused 'check-deterministic-build.ps1' $deterministicArguments $row.Reason $row.What
+}
+
+Make-DeterministicRepository $avpProject "`n</Project>" "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\3dc\one.cpp`">`r`n      <AdditionalOptions>%(AdditionalOptions) /O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"
+$result = Run-Script 'check-deterministic-build.ps1' $deterministicArguments
+Check ($result.Code -eq 0) "one file's own switches that keep %(AdditionalOptions) are let through. It said: $($result.Text)"
+
+$buildScript = [System.IO.File]::ReadAllText((Join-Path $repository 'tools/build-and-package.ps1'))
+$deterministicCall = [regex]::Match($buildScript, '& \(Join-Path \$PSScriptRoot ''check-deterministic-build\.ps1''\)\r?\nif \(\$LASTEXITCODE -ne 0\) \{ throw ')
+$deterministicAt = if ($deterministicCall.Success) { $deterministicCall.Index } else { -1 }
+$vcpkgAt = $buildScript.IndexOf("'vcpkg.exe') install", [System.StringComparison]::Ordinal)
+$msbuildAt = $buildScript.IndexOf('& $msbuild win32\VS2026\AvP.sln', [System.StringComparison]::Ordinal)
+Check ($deterministicAt -gt 0 -and $vcpkgAt -gt $deterministicAt -and $msbuildAt -gt $deterministicAt) 'tools/build-and-package.ps1 runs the same-bytes check before vcpkg or MSBuild builds anything, and stops when it refuses'
+
 # --- The checks that ask GitHub. There's no network here, so all that can be tried is that it refuses to go on without being on avpx_main.
 Make-GoodRepository
 $savedRef = $env:GITHUB_REF
@@ -2858,10 +2976,39 @@ function Write-Sums
     [System.IO.File]::WriteAllLines((Join-Path $package 'SHA256SUMS.txt'), $sums)
 }
 
+# The programs every package carries in bin (tools/package-programs.txt, AvP issue #343): the game and its 10 libraries, each with its line in
+# licences/README.txt. OpenAL Soft's names its source, which goes with it.
+$packagePrograms = @('AvPx.exe', 'D3DCompiler_43.dll', 'd3dx9_43.dll', 'OpenAL32.dll', 'fmt.dll', 'libbinkdec.dll', 'libsmackerdec.dll', 'pthreadVC3.dll',
+    'vcruntime140.dll', 'msvcp140.dll', 'msvcp140_atomic_wait.dll')
+$goodLicenceLines = @(foreach ($name in $packagePrograms)
+{
+    switch ($name)
+    {
+        'AvPx.exe' { 'bin/AvPx.exe: the game, with ENet in it (licences/ENet.txt, MIT).' }
+        'D3DCompiler_43.dll' { "bin/D3DCompiler_43.dll: Microsoft's shader compiler (licences/D3DX.txt)." }
+        'd3dx9_43.dll' { "bin/d3dx9_43.dll: Microsoft's D3DX (licences/D3DX.txt)." }
+        'OpenAL32.dll' { 'bin/OpenAL32.dll: OpenAL Soft (licences/OpenAL-Soft.txt). Its source: licences/sources/openal-soft/openal.tar.gz, and licences/sources/openal-soft/port, here.' }
+        default { "bin/$($name): a library (licences/Library.txt)." }
+    }
+})
+
+# licences/README.txt with these lines under its heading
+function Write-Licences([string[]]$lines)
+{
+    Write-File (Join-Path $package 'licences/README.txt') ("The libraries and their licences.`n`n" + ($lines -join "`n") + "`n")
+}
+
+# The good lines, with the one for bin/<name> said another way (or left out, with no text)
+function Licence-LinesWith([string]$name, [string]$text)
+{
+    return @($goodLicenceLines | ForEach-Object { if ($_.StartsWith("bin/$($name): ")) { if ($text) { $text } } else { $_ } })
+}
+
 function Make-GoodPackage
 {
     Clear-Work
-    foreach ($name in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md') { Write-File (Join-Path $package $name) $name }
+    foreach ($name in 'License.txt', 'PLAYTEST.md') { Write-File (Join-Path $package $name) $name }
+    foreach ($name in $packagePrograms) { Write-File (Join-Path $package "bin/$name") "bin/$name" }
     Write-File (Join-Path $package 'BUILD.txt') "avpx_main $commit"
     Write-File (Join-Path $package 'shaders/reliefMain.psh') 'shader one'
     Write-File (Join-Path $package 'shaders/volume.vsh') 'shader two'
@@ -2873,9 +3020,13 @@ function Make-GoodPackage
     Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') "$modelHash  avp_huds/Ours.rif"
     Write-File (Join-Path $packageRepository 'package-files/avp_huds/Ours.rif') 'a model'
     # Its licences, with the list of which is whose
-    Write-File (Join-Path $package 'licences/README.txt') "The libraries and their licences.`n`nbin/AvPx.exe: the game, with ENet in it (licences/ENet.txt, MIT).`nbin/D3DCompiler_43.dll: Microsoft's shader compiler (licences/D3DX.txt).`nbin/d3dx9_43.dll: Microsoft's D3DX (licences/D3DX.txt).`n"
+    Write-Licences $goodLicenceLines
     Write-File (Join-Path $package 'licences/ENet.txt') 'the ENet licence'
     Write-File (Join-Path $package 'licences/D3DX.txt') 'the D3DX licence'
+    Write-File (Join-Path $package 'licences/OpenAL-Soft.txt') 'the OpenAL Soft licence'
+    Write-File (Join-Path $package 'licences/Library.txt') 'a library''s licence'
+    Write-File (Join-Path $package 'licences/sources/openal-soft/openal.tar.gz') 'its source'
+    Write-File (Join-Path $package 'licences/sources/openal-soft/port/portfile.cmake') 'how it is built'
     Write-Sums
 }
 
@@ -2892,9 +3043,9 @@ Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/README.txt is not in the package' 'a package without its list of licences is refused'
 
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/unlisted.dll') 'a library'
+Write-Licences (Licence-LinesWith 'fmt.dll' '')
 Write-Sums
-Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/unlisted.dll isn't named in licences/README.txt, so its licence wouldn't go with it" 'a library in bin with no licence named is refused'
+Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/fmt.dll isn't named in licences/README.txt, so its licence wouldn't go with it" 'a library in bin with no licence named is refused'
 
 Make-GoodPackage
 Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/AvPx.exe: again (licences/ENet.txt).'
@@ -2918,25 +3069,93 @@ Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/ENet.tx
 
 # OpenAL Soft's source goes with it
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/OpenAL32.dll') 'a library'
-Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/OpenAL32.dll: OpenAL Soft (licences/D3DX.txt), with no source named.'
+Write-Licences (Licence-LinesWith 'OpenAL32.dll' 'bin/OpenAL32.dll: OpenAL Soft (licences/OpenAL-Soft.txt), with no source named.')
 Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/README.txt names no source in licences/sources for bin/OpenAL32.dll' 'OpenAL Soft with no source named is refused'
 
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/OpenAL32.dll') 'a library'
-Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/OpenAL32.dll: OpenAL Soft (licences/D3DX.txt). Its source: licences/sources/openal-soft/gone.tar.gz, here.'
+Write-Licences (Licence-LinesWith 'OpenAL32.dll' 'bin/OpenAL32.dll: OpenAL Soft (licences/OpenAL-Soft.txt). Its source: licences/sources/openal-soft/gone.tar.gz, here.')
 Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/sources/openal-soft/gone.tar.gz, the source licences/README.txt names for bin/OpenAL32.dll, is missing or empty' 'and so is one whose source is not there'
 
+# With its source there, as the good package has it, it passes
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/OpenAL32.dll') 'a library'
-Write-File (Join-Path $package 'licences/sources/openal-soft/openal.tar.gz') 'its source'
-Write-File (Join-Path $package 'licences/sources/openal-soft/port/portfile.cmake') 'how it is built'
-Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/OpenAL32.dll: OpenAL Soft (licences/D3DX.txt). Its source: licences/sources/openal-soft/openal.tar.gz, and licences/sources/openal-soft/port, here.'
-Write-Sums
 $result = Run-Script 'check-release-package.ps1' (Package-Arguments)
 Check ($result.Code -eq 0) "and with its source there, it passes. It said: $($result.Text)"
+
+# --- The programs in bin are exactly those tools/package-programs.txt names (AvP issue #343): every "always" one, and none it doesn't name. Added
+# 2026-12-01 by Melanikus (Dietrich) for the AvP port. Its own list is read here, so these rows hold the real one
+$programListText = Get-Content -Raw (Join-Path $repository 'tools/package-programs.txt')
+$listedAlways = @([regex]::Matches($programListText, '(?m)^always ([A-Za-z0-9_]+\.(exe|dll))\r?$') | ForEach-Object { $_.Groups[1].Value })
+Check ($listedAlways.Count -eq 11 -and (Compare-Object $listedAlways $packagePrograms).Count -eq 0) "tools/package-programs.txt says every package carries the game and the same 10 libraries as this test's good package ($($listedAlways -join ', '))"
+Check ($programListText -notmatch '(?im)^(always|when-imported) libsmackerenc') 'and not libsmackerenc.dll, which nothing loads, on any line, the first too'
+
+foreach ($name in @($packagePrograms | Where-Object { $_ -cnotin 'AvPx.exe', 'D3DCompiler_43.dll', 'd3dx9_43.dll' }))
+{
+    Make-GoodPackage
+    Remove-Item -LiteralPath (Join-Path $package "bin/$name")
+    Write-Sums
+    Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/$name is not in the package, and tools/package-programs.txt says every package carries it" "a package without bin/$name is refused"
+}
+
+foreach ($extra in 'libsmackerenc.dll', 'extra.dll', 'vorbisenc.dll', 'Tool.exe')
+{
+    Make-GoodPackage
+    Write-File (Join-Path $package "bin/$extra") 'a library or program no one meant to ship'
+    Write-Licences ($goodLicenceLines + "bin/$($extra): something (licences/Library.txt).")
+    Write-Sums
+    Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/$extra is in the package, and tools/package-programs.txt doesn't name it" "a package with bin/$extra, its licence named and its hash listed, is refused"
+}
+
+# A hidden file is a file (Drake's review of #343, 2026-12-01): Get-ChildItem passes over one unless it is given -Force, so the listings that
+# say what may be in the package ask for them, and a hidden file or folder anywhere in the package is refused. Each is hidden before
+# Write-Sums, which lists without -Force, so none is on the list of hashes: a check that can't see it would take the package. A check
+# that lists hidden files names one first when it breaks its own rule.
+foreach ($case in @(
+    @('bin/extra.dll', "bin/extra.dll is in the package, and tools/package-programs.txt doesn't name it"),
+    @('evil.dll', 'evil.dll is something Windows runs, and only the game and its own libraries'),
+    @('bin/msvcp140_1.dll', 'bin/msvcp140_1.dll is hidden, and nothing in a package may be'),
+    @('notes.txt', 'notes.txt is hidden, and nothing in a package may be')))
+{
+    Make-GoodPackage
+    Write-File (Join-Path $package $case[0]) 'something no one meant to ship'
+    [System.IO.File]::SetAttributes((Join-Path $package $case[0]), [System.IO.FileAttributes]::Hidden)
+    Write-Sums
+    Expect-Refused 'check-release-package.ps1' (Package-Arguments) $case[1] "a package with a hidden $($case[0]) is refused"
+}
+
+# A hidden folder too, with an ordinary file in it, which a listing without -Force never goes into
+Make-GoodPackage
+Write-File (Join-Path $package 'more/inside.txt') 'in a hidden folder'
+[System.IO.File]::SetAttributes((Join-Path $package 'more'), [System.IO.FileAttributes]::Directory -bor [System.IO.FileAttributes]::Hidden)
+Write-Sums
+Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'more is hidden, and nothing in a package may be' 'a package with a hidden folder is refused'
+
+# A part of Microsoft's runtime that a program imports may be there too, and a name in other capitals is the same name, as Windows has it
+Make-GoodPackage
+Write-File (Join-Path $package 'bin/msvcp140_1.dll') 'part of the runtime'
+Write-Licences ($goodLicenceLines + "bin/msvcp140_1.dll: part of Microsoft's runtime (licences/Library.txt).")
+Write-Sums
+$result = Run-Script 'check-release-package.ps1' (Package-Arguments)
+Check ($result.Code -eq 0) "a package with msvcp140_1.dll, which only an import brings, passes. It said: $($result.Text)"
+
+Make-GoodPackage
+Remove-Item -LiteralPath (Join-Path $package 'bin/OpenAL32.dll')
+Write-File (Join-Path $package 'bin/OPENAL32.DLL') 'bin/OpenAL32.dll'
+Write-Licences (Licence-LinesWith 'OpenAL32.dll' 'bin/OPENAL32.DLL: OpenAL Soft (licences/OpenAL-Soft.txt). Its source: licences/sources/openal-soft/openal.tar.gz, and licences/sources/openal-soft/port, here.')
+Write-Sums
+$result = Run-Script 'check-release-package.ps1' (Package-Arguments)
+Check ($result.Code -eq 0) "and bin/OPENAL32.DLL is OpenAL32.dll. It said: $($result.Text)"
+
+# The list is read as text before it is used: a line that is neither always nor when-imported and a program's name is refused, and a list with
+# no "always" line, which would let a package hold anything
+$buildScriptText = Get-Content -Raw (Join-Path $repository 'tools/build-and-package.ps1')
+$packageCheckText = Get-Content -Raw (Join-Path $repository 'tools/check-release-package.ps1')
+Check ($packageCheckText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'") -and $buildScriptText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'")) 'both the package check and the build read the same list, beside them'
+Check ($packageCheckText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'") -and $buildScriptText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'")) 'and read its lines by the same rule, letter for letter'
+Check ($buildScriptText.Contains('$builtNames = @(Get-ChildItem -LiteralPath $programFolder -File -Force |')) 'and the build lists what it built with hidden files too, so a hidden library stops it as well'
+Check (-not $buildScriptText.ToLowerInvariant().Contains('licences/libsmackerenc') -and -not $buildScriptText.Contains("sources\libsmackerenc") -and -not $buildScriptText.Contains("'libsmackerenc.dll'")) 'the build packs no libsmackerenc: its DLL, licence and source left the package (#343)'
+Check (-not (Get-Content -Raw (Join-Path $repository 'win32/VS2026/AvP.sln')).Contains('smackerenc_dynamic')) 'and AvP.sln builds no libsmackerenc.dll'
 
 foreach ($name in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt')
 {
