@@ -222,10 +222,10 @@ bool AvPxRide_Steps(VECTORCH const *fromPos, MATRIXCH const *fromMat, VECTORCH c
 	return true;
 }
 
-void AvPxRide_TurnPoint(AvPxRideStep const *step, VECTORCH *position)
+void AvPxRide_TurnPointKeeping(AvPxRideStep const *step, VECTORCH *position, double remainder[3])
 {
-	// no turn in this step: the place stays exactly as the move left it (no rounding creeps in)
-	if (!step || !position || Same(&step->from, &step->to))
+	// no turn in this step: the place stays exactly as the move left it, and so does what was left over
+	if (!step || !position || !remainder || Same(&step->from, &step->to))
 	{
 		return;
 	}
@@ -234,13 +234,87 @@ void AvPxRide_TurnPoint(AvPxRideStep const *step, VECTORCH *position)
 
 	TurnBetween(FromGame(&step->from), FromGame(&step->to), t);
 
-	double const w[3] = { (double)position->vx - step->pivot.vx, (double)position->vy - step->pivot.vy, (double)position->vz - step->pivot.vz };
+	// the rider's place as it really is, its whole units and what was left over, from the pivot
+	double const w[3] = { (double)position->vx + remainder[0] - step->pivot.vx, (double)position->vy + remainder[1] - step->pivot.vy,
+	                      (double)position->vz + remainder[2] - step->pivot.vz };
 	double turned[3];
 
 	Turn(t, w, turned);
-	position->vx = Whole(step->pivot.vx + turned[0]);
-	position->vy = Whole(step->pivot.vy + turned[1]);
-	position->vz = Whole(step->pivot.vz + turned[2]);
+
+	double const exact[3] = { step->pivot.vx + turned[0], step->pivot.vy + turned[1], step->pivot.vz + turned[2] };
+
+	position->vx = Whole(exact[0]);
+	position->vy = Whole(exact[1]);
+	position->vz = Whole(exact[2]);
+	remainder[0] = exact[0] - position->vx;
+	remainder[1] = exact[1] - position->vy;
+	remainder[2] = exact[2] - position->vz;
+}
+
+// the game's frame number (a frame's count since the game started), as bh_ais.cpp reads it
+extern int GlobalFrameCounter;
+
+namespace
+{
+	// WHAT EACH RIDER'S ROUNDING LEFT OVER, kept while it is carried: one entry a rider, named by the caller. An entry not used in this frame or the
+	// last is free again, so a rider that steps off starts again from nothing when it next rides; past kMostKept riders at once, the oldest entry is
+	// taken (it holds less than a unit, so the most a rider can lose is that)
+	int const kMostKept = 64;
+
+	struct Kept
+	{
+		void const *rider;
+		int frame;
+		double rest[3];
+	};
+
+	Kept kept[kMostKept];
+
+	double *KeptFor(void const *rider)
+	{
+		int const now = GlobalFrameCounter;
+		int oldest = 0;
+
+		for (int i = 0; i < kMostKept; i++)
+		{
+			bool const fresh = kept[i].rider && (kept[i].frame == now || kept[i].frame == now - 1);
+
+			if (fresh && kept[i].rider == rider)
+			{
+				kept[i].frame = now;
+				return kept[i].rest;
+			}
+
+			// a free entry (never used, or not used in this frame or the last) is taken before any fresh one
+			bool const oldestFresh = kept[oldest].rider && (kept[oldest].frame == now || kept[oldest].frame == now - 1);
+
+			if (!fresh && oldestFresh)
+			{
+				oldest = i;
+			}
+			else if (fresh == oldestFresh && kept[i].frame < kept[oldest].frame)
+			{
+				oldest = i;
+			}
+		}
+
+		kept[oldest].rider = rider;
+		kept[oldest].frame = now;
+		kept[oldest].rest[0] = kept[oldest].rest[1] = kept[oldest].rest[2] = 0.0;
+		return kept[oldest].rest;
+	}
+}
+
+void AvPxRide_TurnPoint(AvPxRideStep const *step, VECTORCH *position, void const *rider)
+{
+	if (!step || !position || Same(&step->from, &step->to))
+	{
+		return;
+	}
+
+	double none[3] = { 0.0, 0.0, 0.0 };
+
+	AvPxRide_TurnPointKeeping(step, position, rider ? KeptFor(rider) : none);
 }
 
 void AvPxRide_TurnFacing(AvPxRideStep const *step, EULER *euler, MATRIXCH *mat)
