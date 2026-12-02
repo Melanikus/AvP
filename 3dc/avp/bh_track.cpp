@@ -101,6 +101,7 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 	to_bhv->broken=FALSE;
 	to_bhv->carriesRiders = to_tt->carriesRiders;
 	to_bhv->carryReady = FALSE;
+	to_bhv->carryStill = FALSE;
 	to_bhv->carryPointsSection = 0;
 	to_bhv->carryPointsReversing = 0;
 	to_bhv->carryWaitFrames = 30;
@@ -234,7 +235,7 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 		}
 
 		// a frame whose move the dynamics never took: its points are told now, so none is lost
-		if (to_bhv->carryReady)
+		if (to_bhv->carryReady && !to_bhv->carryStill)
 		{
 			TrackObject_NotifyPassedPoints(to_bhv, to_bhv->carryPointsSection, to_bhv->carryPointsReversing);
 		}
@@ -317,7 +318,21 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 		default: ;
 	}
 
-	if(!track->playing) return;
+	// A carrying track that isn't playing still gives the dynamics its frame, one that stays where it is: its riders feel it stop the frame it
+	// stops (track_carry.h rule 6: the track's velocity at them drops to nothing, and what they had throws them on) and start the frame it
+	// starts. It passes no points (carryStill)
+	if (!track->playing)
+	{
+		if (to_bhv->carriesRiders && sbptr->SBdptr)
+		{
+			to_bhv->carryToPosition = sbptr->DynPtr->Position;
+			to_bhv->carryToMat = sbptr->DynPtr->OrientMat;
+			to_bhv->carryStill = TRUE;
+			to_bhv->carryReady = TRUE;
+		}
+
+		return;
+	}
 
 	current_section=track->current_section;
 	reversing=track->reverse;
@@ -352,6 +367,7 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 
 		to_bhv->carryToPosition = carrier->Position;
 		to_bhv->carryToMat = carrier->OrientMat;
+		to_bhv->carryStill = FALSE;
 		to_bhv->carryReady = TRUE;
 		carrier->Position = carryFrom;
 		carrier->OrientMat = carryFromMat;

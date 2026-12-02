@@ -77,6 +77,9 @@ typedef struct track_object_behav_block
 	VECTORCH carryToPosition;
 	MATRIXCH carryToMat;
 	BOOL carryReady;
+	// the frame is a still one: the track isn't playing, and stays where it is. The dynamics still take it, so its riders feel it stop and start
+	// (track_carry.h rule 6), but it passes no points
+	BOOL carryStill;
 	TRACK_CONTROLLER carryHeld;
 	// where it was on its track as the frame began (section, reversing): the points it passes are told from there once the dynamics keep its
 	// move, never for a frame a crush puts back (TrackObject_NotifyPassedPoints)
