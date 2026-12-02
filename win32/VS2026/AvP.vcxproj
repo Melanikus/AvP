@@ -491,6 +491,7 @@
     <ClCompile Include="..\..\3dc\morph.cpp" />
     <ClCompile Include="..\..\3dc\mslhand.cpp" />
     <ClCompile Include="..\..\3dc\MurmurHash3.cpp" />
+    <ClCompile Include="..\..\3dc\music_tracks.cpp" />
     <ClCompile Include="..\..\3dc\MusicPlayer.cpp" />
     <ClCompile Include="..\..\3dc\networking.cpp" />
     <ClCompile Include="..\..\3dc\net_close.cpp" />
