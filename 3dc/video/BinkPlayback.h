@@ -110,7 +110,8 @@ class BinkPlayback
 		~BinkPlayback();
 
 		// functions
-		int	Open(const std::string &fileName, bool isLooped = false);
+		// soundOnly: a level's music (MusicPlayer.cpp), its sound only, at volume; no texture is made, and a file with no sound is refused
+		int	Open(const std::string &fileName, bool isLooped = false, bool soundOnly = false, uint32_t volume = 0);
 		void Close();
 		bool IsPlaying();
 		bool ConvertFrame();
