@@ -33,6 +33,7 @@ you should have seen the previous versions. */
 #include "bh_marine.h"
 #include "bh_predator.h"
 #include "bh_alien.h"
+#include "bh_ais.h"
 #include "showcmds.h"
 #include "pldghost.h"
 #include "weapons.h"
@@ -2663,19 +2664,20 @@ static void FindObjectsToRelocateAgainst(STRATEGYBLOCK *sbPtr)
 // The flagged track's own polygons, kept apart for its whole sweep: the room checks below fill the collision array with others
 static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
 
-// Moves an object by move only if it has room in the LEVEL: swept along the move against the landscape and the static objects in its path (props
-// and parked track objects squash too: the owner, 2026-12-02, "Yes, props squash"), as its own move is (FindLandscapePolygonsInObjectsPath and the
-// NRBB sweep), it meets nothing within the move and the collision granularity, and the place it would reach is inside a room of the level (rule 8,
-// Tao 1: never outside every room). Other moving objects don't count: a rider, or a man pushed, may clip into another (the owner, 2026-12-02: "for
-// v1 marine can clip"), so nobody is crushed against another person. The carrying track's own polygons don't count either: a rider moves with it,
-// and a push starts clear of it. Says whether it moved
-static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
+// Whether an object has room in the LEVEL for a move, nothing moved: swept along the move against the landscape and the static objects in its
+// path (props and parked track objects squash too: the owner, 2026-12-02, "Yes, props squash"), as its own move is
+// (FindLandscapePolygonsInObjectsPath and the NRBB sweep: the ground it stands on, a back face or a face it already crosses don't stop it, as
+// for its own move), it meets nothing within the move and the collision granularity, and the place it would reach is inside a room of the
+// level (rule 8, Tao 1: never outside every room). Other moving objects don't count: a rider, or a man pushed, may clip into another (the
+// owner, 2026-12-02: "for v1 marine can clip"), so nobody is crushed against another person, and so one object's room never hangs on
+// another's move: every object's lot in a step can be decided before anything moves (rule 11). The carrying track's own polygons don't count
+// either: a rider moves with it, and a push starts clear of it
+static bool CarryingTrack_HasRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
 {
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
 	VECTORCH const ownDisplacement = obDyn->Displacement;
 	VECTORCH direction = *move;
 	int const length = Magnitude(&direction);
-	int k;
 
 	if (!length)
 	{
@@ -2691,7 +2693,7 @@ static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const 
 
 	DirectionOfTravel = direction;
 
-	for (k = 0; k < NumberOfCollisionPolys; k++)
+	for (int k = 0; k < NumberOfCollisionPolys; k++)
 	{
 		struct ColPolyTag *polyPtr = &CollisionPolysArray[k];
 
@@ -2703,32 +2705,29 @@ static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const 
 
 	// rule 8: the middle of its box where the move would take it is inside some room of the level (its middle, as its feet rest on a room's floor,
 	// its edge)
-	{
-		VECTORCH middle;
+	VECTORCH middle;
 
-		middle.vx = (obDyn->ObjectVertices[0].vx + obDyn->ObjectVertices[7].vx) / 2 + move->vx;
-		middle.vy = (obDyn->ObjectVertices[0].vy + obDyn->ObjectVertices[7].vy) / 2 + move->vy;
-		middle.vz = (obDyn->ObjectVertices[0].vz + obDyn->ObjectVertices[7].vz) / 2 + move->vz;
+	middle.vx = (obDyn->ObjectVertices[0].vx + obDyn->ObjectVertices[7].vx) / 2 + move->vx;
+	middle.vy = (obDyn->ObjectVertices[0].vy + obDyn->ObjectVertices[7].vy) / 2 + move->vy;
+	middle.vz = (obDyn->ObjectVertices[0].vz + obDyn->ObjectVertices[7].vz) / 2 + move->vz;
 
-		if (!TrackCarry_StaysInLevel(ModuleFromPosition(&middle, obstaclePtr->containingModule) != NULL))
-		{
-			return false;
-		}
-	}
+	return TrackCarry_StaysInLevel(ModuleFromPosition(&middle, obstaclePtr->containingModule) != NULL);
+}
 
+// Moves an object by move, its box with it: only after CarryingTrack_HasRoom said it has room
+static void CarryingTrack_Move(DYNAMICSBLOCK *obDyn, VECTORCH const *move)
+{
 	obDyn->Position.vx += move->vx;
 	obDyn->Position.vy += move->vy;
 	obDyn->Position.vz += move->vz;
 	obDyn->PrevPosition = obDyn->Position;
 
-	for (k = 0; k < 8; k++)
+	for (int k = 0; k < 8; k++)
 	{
 		obDyn->ObjectVertices[k].vx += move->vx;
 		obDyn->ObjectVertices[k].vy += move->vy;
 		obDyn->ObjectVertices[k].vz += move->vz;
 	}
-
-	return true;
 }
 
 // What a pushed object was about to move into the track this frame, it doesn't: the part of its own move and impulse against the push goes
@@ -2792,18 +2791,20 @@ static void CarryingTrack_Report(STRATEGYBLOCK *trackPtr, STRATEGYBLOCK *obstacl
 // once a second at most while it goes on. Where each is and which way each faces, in whole degrees round the vertical (a rider on a track
 // that turns turns with it): the player's from its EulerY (4096 to a turn), the track's from its matrix's forward axis; and the player's
 // health and armour, so a crush shows its damage
-// The track's place and facing are where the step leaves it (its pivot and its "to"), the same moment as the player's: a line that took the
-// track where the step began read one step's move (30-46 mm) as the rider sliding in it (Frost's "slides on at the stop", 19:12)
-static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK const *playerBlock, VECTORCH const *trackAt, MATRIXCH const *trackMat)
+// The track's place and facing are where the step leaves it (its pivot and its "to"), or where a crush holds it, the same moment as the
+// player's: a line that took the track where the step began read one step's move (30-46 mm) as the rider sliding in it (Frost's "slides on
+// at the stop", 19:12). now: the carrying tracks' clock (65536 a second), so it is once a second at any frame rate
+static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK const *playerBlock, VECTORCH const *trackAt, MATRIXCH const *trackMat,
+	int64_t now)
 {
 	DYNAMICSBLOCK const *player = playerBlock->DynPtr;
-	extern int GlobalFrameCounter;
-	static int lastLineFrame = 0;
+	static int64_t lastLineTime = 0;
 	static TrackCarryOutcome lastOutcome = TrackCarryOutcome::Untouched;
 	char const *words = "leaves alone";
 
-	// the same as before, and within 60 frames (a second at the game's 60) of its last line: nothing new to say
-	if (outcome == lastOutcome && GlobalFrameCounter - lastLineFrame < 60 && GlobalFrameCounter >= lastLineFrame)
+	// the same as before, and within a second of its last line by the game's time: nothing new to say (a count of 60 frames was a line
+	// every 3 seconds at 20 frames a second: Drake's T3)
+	if (outcome == lastOutcome && now >= lastLineTime && now - lastLineTime < 65536)
 	{
 		return;
 	}
@@ -2814,7 +2815,7 @@ static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK con
 		return;
 	}
 
-	lastLineFrame = GlobalFrameCounter;
+	lastLineTime = now;
 	lastOutcome = outcome;
 
 	switch (outcome)
@@ -2823,6 +2824,8 @@ static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK con
 		case TrackCarryOutcome::Crushed: words = "crushes"; break;
 		case TrackCarryOutcome::Carried: words = "carries"; break;
 		case TrackCarryOutcome::Stayed: words = "slides from under"; break;
+		case TrackCarryOutcome::Clipped: words = "clips through"; break;
+		case TrackCarryOutcome::Held: words = "holds still, crushing something else, with"; break;
 		default: break;
 	}
 
@@ -3051,6 +3054,13 @@ static bool CarryingTrack_FloorUnder(DYNAMICSBLOCK const *obDyn, int trackPolyCo
 		}
 	}
 
+	// handed out 65536 long, whatever length the level file gave it (Tao 3: the loader lets it be up to 3.46 long; the contact report and the
+	// floor kick want a unit one). A floor's normal is never all zero: it points up
+	if (nearest >= 0)
+	{
+		Normalise(floorNormal);
+	}
+
 	return nearest >= 0;
 }
 
@@ -3068,17 +3078,18 @@ static bool CarryingTrack_Above(DYNAMICSBLOCK const *obDyn, int trackPolyCount)
 	return CarryingTrack_FloorUnder(obDyn, trackPolyCount, -kTrackCarryRiderProbeMm, kTrackCarryAboardMm, &unused);
 }
 
-// A rider's momentum brought up to date at the frame's first step (rules 6, 7 and 9): the track's velocity at him over the whole frame (frame:
-// the frame as one step, its move and its turn about where it ends), and what changed since the last frame goes into his own impulse, for his
-// own friction, gravity and collisions to decide. The carry itself stays rigid: a gentle ride, or a lift going gently down, feels as it did.
+// A rider's momentum brought up to date once a frame (rules 6, 7 and 9), after the frame's steps: the track's velocity at him over the whole
+// frame (frame: what the track really did, as one step: its move and its turn about where it ends; a crush holds it partway), from where he
+// was as the frame began (at), and what changed since the last frame goes into his own impulse, for his own friction, gravity and collisions
+// to decide. The carry itself stays rigid: a gentle ride, or a lift going gently down, feels as it did.
 //   standing on it now and last frame: the change of the track's velocity at him (a kick), less what would drive him into his floor
 //     (floorNormal), which the floor takes: a hard stop throws him on, a floor dropping away faster than he falls leaves him floating;
 //   standing last frame, not now (a jump, the floor gone from under him): the track's velocity at him then is handed to him, so he flies on
-//     with what he had. Called for him even outside the box the step sweeps, so a rider who has left it hears of it;
+//     with what he had. Seen even outside the box the step sweeps, so a rider who has left it hears of it;
 //   back on it after a takeoff from it: the track's velocity at him comes back out, so he goes on from where he lands.
 // One that never stood on it gets nothing
 static void CarryingTrack_Momentum(STRATEGYBLOCK const *sbPtr, STRATEGYBLOCK *obstaclePtr, bool standing, VECTORCH const *floorNormal,
-	AvPxRideStep const *frame)
+	VECTORCH const *at, AvPxRideStep const *frame)
 {
 	extern int GlobalFrameCounter;
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
@@ -3092,12 +3103,12 @@ static void CarryingTrack_Momentum(STRATEGYBLOCK const *sbPtr, STRATEGYBLOCK *ob
 	bool const stoodLastFrame = entry->stood && entry->frame == GlobalFrameCounter - 1;
 	VECTORCH place;
 
-	place.vx = obDyn->Position.vx + frame->move.vx;
-	place.vy = obDyn->Position.vy + frame->move.vy;
-	place.vz = obDyn->Position.vz + frame->move.vz;
+	place.vx = at->vx + frame->move.vx;
+	place.vy = at->vy + frame->move.vy;
+	place.vz = at->vz + frame->move.vz;
 	AvPxRide_TurnPoint(frame, &place);
 
-	int32_t const carry[3] = { place.vx - obDyn->Position.vx, place.vy - obDyn->Position.vy, place.vz - obDyn->Position.vz };
+	int32_t const carry[3] = { place.vx - at->vx, place.vy - at->vy, place.vz - at->vz };
 	int32_t velocity[3];
 	bool const timed = TrackCarry_Velocity(carry, NormalFrameTime, velocity);
 
@@ -3118,6 +3129,7 @@ static void CarryingTrack_Momentum(STRATEGYBLOCK const *sbPtr, STRATEGYBLOCK *ob
 		}
 
 		case TrackCarryHandover::TakeOff:
+			// the last real velocity at him: the last frame he stood with time in it (none if it had none)
 			if (entry->haveVelocity)
 			{
 				obDyn->LinImpulse.vx += entry->velocity[0];
@@ -3161,6 +3173,36 @@ static void CarryingTrack_Momentum(STRATEGYBLOCK const *sbPtr, STRATEGYBLOCK *ob
 
 	entry->stood = standing;
 	entry->frame = GlobalFrameCounter;
+}
+
+// What a carrying track's frame saw at its first step, before anything moved: each moving object standing on it, or with a record of it (one
+// who may just have left it), whether it stood on it, its floor and where it was. Their momentum is brought up to date once the frame's steps
+// are done (MoveCarryingTrack), on what the track really did
+struct CarryingTrackSeen
+{
+	STRATEGYBLOCK *who;
+	bool standing;
+	VECTORCH floorNormal;
+	VECTORCH at;
+};
+
+static CarryingTrackSeen CarryingTrackSeenList[MAX_NO_OF_DYNAMICS_BLOCKS];
+static int CarryingTrackSeenCount = 0;
+
+static void CarryingTrack_See(STRATEGYBLOCK const *sbPtr, STRATEGYBLOCK *obstaclePtr, bool standing, VECTORCH const *floorNormal)
+{
+	if (CarryingTrackSeenCount >= MAX_NO_OF_DYNAMICS_BLOCKS || (!standing && !CarryingTrack_Rider(sbPtr, obstaclePtr, false)))
+	{
+		return;
+	}
+
+	CarryingTrackSeen &seen = CarryingTrackSeenList[CarryingTrackSeenCount++];
+	VECTORCH const none = {0,0,0};
+
+	seen.who = obstaclePtr;
+	seen.standing = standing;
+	seen.floorNormal = standing && floorNormal ? *floorNormal : none;
+	seen.at = obstaclePtr->DynPtr->Position;
 }
 
 // Met by the step: the object moving the other way against the track's polygons, as MovePlatformLift sweeps; or already into it, a face of the
@@ -3229,10 +3271,28 @@ static bool CarryingTrack_Met(DYNAMICSBLOCK *obDyn, int trackPolyCount, VECTORCH
 	return false;
 }
 
-// One step: the track's polygons swept along the step's move against every moving object, each pushed, crushed or carried, a rider turned
-// round the track by the step's turn; then the track where the step ends. At the frame's first step (firstStep) each rider's momentum is brought
-// up to date with the whole frame's motion (frame: the frame as one step). False when it crushes something: the track stays where it was
-static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, AvPxRideStep const *frame, bool firstStep)
+// One object's lot in a step, decided before anything moves (rule 11)
+struct CarryingTrackJudged
+{
+	STRATEGYBLOCK *who;
+	bool standing;
+	bool airborne;
+	bool lifts;              // left where it is (Stayed), but with room to rise with its floor alone: it does
+	VECTORCH carry;          // its move, carried or pushed
+	VECTORCH lift;           // that rise
+	VECTORCH normal;         // what it touched: the face that met it, or its floor (its contact report)
+	VECTORCH direction;      // the hull's motion at it, a unit vector: a push stops its own move along it
+};
+
+static CarryingTrackJudged CarryingTrackJudgedList[MAX_NO_OF_DYNAMICS_BLOCKS];
+static TrackCarryOutcome CarryingTrackOutcomes[MAX_NO_OF_DYNAMICS_BLOCKS];
+
+// One step: the track's polygons swept along the step's move against every moving object. FIRST each one's lot is decided, nothing moved:
+// pushed, crushed, carried or left (rule 2), clipped if dead (rule 10). The room each would need is the level's alone, so no lot hangs on
+// another's move. THEN (rule 11), if nothing is crushed, each gets its lot and the track goes where the step ends; if something is, the crushed
+// take their damage and nothing else moves: the track holds, its riders with it. At the frame's first step each moving object near it is seen
+// for its momentum (CarryingTrack_See). False when it crushes something
+static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, bool firstStep)
 {
 	TRACK_OBJECT_BEHAV_BLOCK const *const trackBehav = (TRACK_OBJECT_BEHAV_BLOCK const *)sbPtr->SBdataptr;
 	extern DAMAGE_PROFILE FallingDamage;
@@ -3240,7 +3300,9 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, A
 	VECTORCH const move = step->move;
 	int trackPolyCount;
 	int minX, maxX, minY, maxY, minZ, maxZ;
-	bool crushing = false;
+	int judgedCount = 0;
+	STRATEGYBLOCK *playerNear = NULL; // the player, if the step comes near him: his log line is written once the step is decided
+	TrackCarryOutcome playerOutcome = TrackCarryOutcome::Untouched;
 
 	// its own polygons in the world, over the whole of the step's move (the box reads the move from its Displacement)
 	dynPtr->Displacement = move;
@@ -3266,8 +3328,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, A
 	minZ = DBBMinZ;
 	maxZ = DBBMaxZ;
 
-	// Each moving object near the track, in the list's order: riders no longer stop one another (the room check counts only the level), so the
-	// order doesn't matter
+	// FIRST: EACH ONE'S LOT, nothing moved
 	for (int i = 0; i < NumberOfDynamicObjects; i++)
 	{
 		STRATEGYBLOCK *obstaclePtr = DynamicObjectsList[i];
@@ -3279,22 +3340,23 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, A
 		bool standing = false;
 
 		// what the step can touch: not the track itself, and only what moves on its own with a box of its own (the player, the aliens, the
-		// marines; a static object, a lift or another track never is), inside the box the step sweeps
+		// marines; a static object, a lift or another track never is)
 		if (obstaclePtr == sbPtr || !obDyn || obDyn->IsStatic || obDyn->OnlyCollideWithObjects || obDyn->DynamicsType != DYN_TYPE_NRBB_COLLISIONS)
 		{
 			continue;
 		}
 
+		// inside the box the step sweeps
 		{
 			VECTORCH const *v = obDyn->ObjectVertices;
 
 			if (!((maxX >= v[7].vx) && (minX <= v[0].vx) && (maxY >= v[7].vy) && (minY <= v[0].vy) && (maxZ >= v[7].vz) && (minZ <= v[0].vz)))
 			{
 				// out of its reach: one who stood on it last frame has left it (a jump, a floor dropping away faster than he falls), and his
-				// momentum hears of it here, or he'd keep a kick the floor had been carrying against
+				// momentum hears of it, or he'd keep a kick the floor had been carrying against
 				if (firstStep)
 				{
-					CarryingTrack_Momentum(sbPtr, obstaclePtr, false, NULL, frame);
+					CarryingTrack_See(sbPtr, obstaclePtr, false, NULL);
 				}
 
 				continue;
@@ -3345,10 +3407,9 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, A
 		bool const airborne = !standing && !met && !obDyn->IsInContactWithFloor &&
 			TrackCarry_AboardInTheAir(true, CarryingTrack_Above(obDyn, trackPolyCount), trackBehav ? trackBehav->carryTime : -1);
 
-		// his momentum, once a frame (rules 6, 7 and 9)
 		if (firstStep)
 		{
-			CarryingTrack_Momentum(sbPtr, obstaclePtr, standing, &floorNormal, frame);
+			CarryingTrack_See(sbPtr, obstaclePtr, standing, &floorNormal);
 		}
 
 		if (!met && !standing && !airborne)
@@ -3356,11 +3417,21 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, A
 			// near the track and not touched by it: the log says so once, when the track stops touching the player
 			if (obstaclePtr->SBdptr == Player)
 			{
-				CarryingTrack_LogPlayer(TrackCarryOutcome::Untouched, obstaclePtr, &step->pivot, &step->to);
+				playerNear = obstaclePtr;
+				playerOutcome = TrackCarryOutcome::Untouched;
 			}
 
 			continue;
 		}
+
+		CarryingTrackJudged &judged = CarryingTrackJudgedList[judgedCount];
+		VECTORCH const none = {0,0,0};
+		bool const dead = NPC_IsDead(obstaclePtr) != 0;
+		bool const rider = standing || airborne;
+		TrackCarryOutcome outcome;
+
+		judged.lifts = false;
+		judged.lift = none;
 
 		if (met)
 		{
@@ -3375,66 +3446,98 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, A
 		else
 		{
 			// a rider goes the step's whole move, and is turned round the track by the step's turn (avpx_ride.h): both are one move, so a
-			// wall stops the turn too. Rigid: what the track's motion changes is his momentum's (above), never the carry
+			// wall stops the turn too. Rigid: what the track's motion changes is his momentum's, never the carry. Named, so what rounding
+			// leaves over is kept for this rider (Frost's ae62e9f5; on a step the track then holds, under a millimetre is kept for nothing)
 			VECTORCH turned;
 
 			turned.vx = obDyn->Position.vx + move.vx;
 			turned.vy = obDyn->Position.vy + move.vy;
 			turned.vz = obDyn->Position.vz + move.vz;
-			AvPxRide_TurnPoint(step, &turned, obstaclePtr); // named, so what rounding leaves over is kept for this rider (Frost's ae62e9f5)
+			AvPxRide_TurnPoint(step, &turned, obstaclePtr);
 			carry.vx = turned.vx - obDyn->Position.vx;
 			carry.vy = turned.vy - obDyn->Position.vy;
 			carry.vz = turned.vz - obDyn->Position.vz;
 		}
 
-		// rule 2, with rule 4's damage for a crush; room in the level only (rule 8 inside it)
-		bool const rider = standing || airborne;
-		bool const room = CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr);
-		bool floorComes = false;
-
-		// a rider with no room for the whole move: if the step raises its floor toward it, it rises with the floor alone if it can (the track then
-		// slides from under it); with no room even for that, its floor comes into it: crushed, as a lift against a ceiling
-		if (standing && !room)
+		if (met && dead)
 		{
-			// the step's part along its floor's normal, over the normal's length squared (rule 2's rise: a level's normal may be any length)
-			int32_t const stepMove[3] = { move.vx, move.vy, move.vz };
-			int32_t const normal[3] = { floorNormal.vx, floorNormal.vy, floorNormal.vz };
-			int32_t rise[3];
+			// a body the hull meets: clipped, with room or without (rule 10), so there's nothing to measure
+			outcome = TrackCarryOutcome::Clipped;
+		}
+		else
+		{
+			// rule 2, with rule 4's damage for a crush; room in the level only (rule 8 inside it)
+			bool const room = CarryingTrack_HasRoom(obstaclePtr, &carry, sbPtr->SBdptr);
+			bool floorComes = false;
 
-			if (TrackCarry_Rise(stepMove, normal, rise))
+			// a rider with no room for the whole move: if the step raises its floor toward it, it rises with the floor alone if it can (the track
+			// then slides from under it); with no room even for that, its floor comes into it: crushed, as a lift against a ceiling. The step's
+			// part along its floor's normal, over the normal's length squared (rule 2's rise: a level's normal may be any length)
+			if (standing && !room)
 			{
-				VECTORCH const lift = { rise[0], rise[1], rise[2] };
+				int32_t const stepMove[3] = { move.vx, move.vy, move.vz };
+				int32_t const normal[3] = { floorNormal.vx, floorNormal.vy, floorNormal.vz };
+				int32_t rise[3];
 
-				floorComes = !CarryingTrack_MoveIfRoom(obstaclePtr, &lift, sbPtr->SBdptr);
+				if (TrackCarry_Rise(stepMove, normal, rise))
+				{
+					VECTORCH const lift = { rise[0], rise[1], rise[2] };
+
+					judged.lift = lift;
+					judged.lifts = CarryingTrack_HasRoom(obstaclePtr, &lift, sbPtr->SBdptr);
+					floorComes = !judged.lifts;
+				}
 			}
+
+			// a rider with no room in the level, its floor not rising into it: crushed if its vehicle's own walls (not its floors) meet it this
+			// step, squeezed between the vehicle and the level (Drake's test 2); if nothing meets it, the track only slides from under it
+			if (standing && !room && !floorComes && localLength)
+			{
+				int wallDistance;
+
+				met = CarryingTrack_Met(obDyn, trackPolyCount, &localMove, &localDirection, localLength, false, &wallDistance, &metNormal);
+			}
+
+			outcome = TrackCarry_IfDead(TrackCarry_Decide(met, rider, room, floorComes), dead);
 		}
 
-		// a rider with no room in the level, its floor not rising into it: crushed if its vehicle's own walls (not its floors) meet it this step,
-		// squeezed between the vehicle and the level (Drake's test 2); if nothing meets it, the track only slides from under it
-		if (standing && !room && !floorComes && localLength)
-		{
-			int wallDistance;
+		judged.who = obstaclePtr;
+		judged.standing = standing;
+		judged.airborne = airborne;
+		judged.carry = carry;
+		judged.normal = met ? metNormal : floorNormal;
+		judged.direction = localDirection;
+		CarryingTrackOutcomes[judgedCount] = outcome;
+		judgedCount++;
+	}
 
-			met = CarryingTrack_Met(obDyn, trackPolyCount, &localMove, &localDirection, localLength, false, &wallDistance, &metNormal);
-		}
+	// THEN: EACH ONE'S LOT, or, if the step crushes anything, only the crush (rule 11)
+	bool const happens = TrackCarry_StepHappens(CarryingTrackOutcomes, judgedCount);
 
-		TrackCarryOutcome const outcome = TrackCarry_Decide(met, rider, room, floorComes);
+	for (int j = 0; j < judgedCount; j++)
+	{
+		CarryingTrackJudged const &judged = CarryingTrackJudgedList[j];
+		STRATEGYBLOCK *obstaclePtr = judged.who;
+		DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
+		TrackCarryOutcome const outcome = CarryingTrackOutcomes[j];
 
 		switch (outcome)
 		{
 			case TrackCarryOutcome::Crushed:
 				CauseDamageToObject(obstaclePtr, &FallingDamage, TrackCarry_CrushScale(NormalFrameTime), NULL);
-				crushing = true;
 				break;
 
 			case TrackCarryOutcome::Pushed:
-				CarryingTrack_StopMoveInto(obDyn, &localDirection);
+				CarryingTrack_Move(obDyn, &judged.carry);
+				CarryingTrack_StopMoveInto(obDyn, &judged.direction);
 				UpdateDisplayBlockData(obstaclePtr);
 				break;
 
 			case TrackCarryOutcome::Carried:
+				CarryingTrack_Move(obDyn, &judged.carry);
+
 				// the deck turns one standing on it; one in the air isn't turned
-				if (standing)
+				if (judged.standing)
 				{
 					AvPxRide_TurnFacing(step, &obDyn->OrientEuler, &obDyn->OrientMat);
 				}
@@ -3443,26 +3546,42 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, A
 				break;
 
 			case TrackCarryOutcome::Stayed:
-				UpdateDisplayBlockData(obstaclePtr); // the rise alone may have lifted it (Drake's NIT)
+				// the rise alone, if it has room for it (Drake's NIT)
+				if (judged.lifts)
+				{
+					CarryingTrack_Move(obDyn, &judged.lift);
+					UpdateDisplayBlockData(obstaclePtr);
+				}
+
 				break;
 
 			default:
-				break;
+				break; // Held, Clipped: nothing moves
 		}
 
 		if (obstaclePtr->SBdptr == Player)
 		{
-			CarryingTrack_LogPlayer(outcome, obstaclePtr, &step->pivot, &step->to);
+			playerNear = obstaclePtr;
+			playerOutcome = outcome;
 		}
 
-		// one in the air touches nothing of the track: no report, so it isn't taken to be on a floor and goes on falling
-		if (!airborne)
+		// one in the air touches nothing of the track, and a body it clips through isn't touched: no report, so neither is taken to be on its
+		// floor or against its wall
+		if (!judged.airborne && outcome != TrackCarryOutcome::Clipped)
 		{
-			CarryingTrack_Report(sbPtr, obstaclePtr, met ? &metNormal : &floorNormal, CarryingTrack_FirstContact(obstaclePtr));
+			CarryingTrack_Report(sbPtr, obstaclePtr, &judged.normal, CarryingTrack_FirstContact(obstaclePtr));
 		}
 	}
 
-	if (crushing)
+	// the player's line: the track where the step leaves it, or where it is held (Frost's 7c: a held track's line read the step's target, and
+	// put the player 392 mm under its floor)
+	if (playerNear)
+	{
+		CarryingTrack_LogPlayer(playerOutcome, playerNear, happens ? &step->pivot : &dynPtr->Position, happens ? &step->to : &dynPtr->OrientMat,
+			CarryingTrackClock);
+	}
+
+	if (!happens)
 	{
 		return false;
 	}
@@ -3505,6 +3624,7 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 		dynPtr->Position = toPosition;
 		dynPtr->OrientMat = toMat;
 		UpdateDisplayBlockData(sbPtr);
+
 		if (tellPoints)
 		{
 			TrackObject_NotifyPassedPoints(trackBehav, trackBehav->carryPointsSection, trackBehav->carryPointsReversing);
@@ -3513,37 +3633,50 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 		return;
 	}
 
-	// the frame as one step, for the track's velocity at each rider (rule 6): its move, and its turn about where it ends. A frame that doesn't
-	// move is a step too (AvPxRide_Steps gives one), so a stop is felt the frame it happens
-	AvPxRideStep frame;
+	// its polygons are found where its display block says it is: where the frame began. A frame that doesn't move is a step too (AvPxRide_Steps
+	// gives one), so its riders feel it stop the frame it stops
+	VECTORCH const fromPosition = dynPtr->Position;
+	MATRIXCH const fromMat = dynPtr->OrientMat;
+	bool held = false;
 
-	frame.move.vx = toPosition.vx - dynPtr->Position.vx;
-	frame.move.vy = toPosition.vy - dynPtr->Position.vy;
-	frame.move.vz = toPosition.vz - dynPtr->Position.vz;
-	frame.pivot = toPosition;
-	frame.from = dynPtr->OrientMat;
-	frame.to = toMat;
-
-	// its polygons are found where its display block says it is: where the frame began
 	CarryingTrackToldCount = 0;
+	CarryingTrackSeenCount = 0;
 	UpdateDisplayBlockData(sbPtr);
 
-	for (int s = 0; s < count; s++)
+	for (int s = 0; s < count && !held; s++)
 	{
-		if (!CarryingTrack_Step(sbPtr, &steps[s], &frame, s == 0))
+		if (!CarryingTrack_Step(sbPtr, &steps[s], s == 0))
 		{
 			// crushing: it holds still where it got to, and its place on its track goes back to where the frame began. Its passed points aren't
 			// told: it didn't pass them, and it will again when it moves on (Drake's review: told each frame, a target that toggles would flip)
+			held = true;
+
 			if (trackBehav->to_track)
 			{
 				*trackBehav->to_track = trackBehav->carryHeld;
 			}
-
-			return;
 		}
 	}
 
-	if (tellPoints)
+	// THEIR MOMENTUM (rules 6, 7 and 9): the frame as one step, from where the track began to where it is now (a crush holds it partway, and its
+	// riders feel that stop), and its turn about where it ends; each one seen at the first step brought up to date
+	AvPxRideStep frame;
+
+	frame.move.vx = dynPtr->Position.vx - fromPosition.vx;
+	frame.move.vy = dynPtr->Position.vy - fromPosition.vy;
+	frame.move.vz = dynPtr->Position.vz - fromPosition.vz;
+	frame.pivot = dynPtr->Position;
+	frame.from = fromMat;
+	frame.to = dynPtr->OrientMat;
+
+	for (int r = 0; r < CarryingTrackSeenCount; r++)
+	{
+		CarryingTrackSeen const &seen = CarryingTrackSeenList[r];
+
+		CarryingTrack_Momentum(sbPtr, seen.who, seen.standing, &seen.floorNormal, &seen.at, &frame);
+	}
+
+	if (!held && tellPoints)
 	{
 		TrackObject_NotifyPassedPoints(trackBehav, trackBehav->carryPointsSection, trackBehav->carryPointsReversing);
 	}
