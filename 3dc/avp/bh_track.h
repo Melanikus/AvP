@@ -82,6 +82,9 @@ typedef struct track_object_behav_block
 	// move, never for a frame a crush puts back (TrackObject_NotifyPassedPoints)
 	int carryPointsSection;
 	int carryPointsReversing;
+	// frames a carrying track still waits on its track for its display block (bh_track.cpp): the level's first frame has none, and a track
+	// moved then carries nothing (Drake's runs: every rider started a step, about 120 mm, back in the trolley)
+	int carryWaitFrames;
 }TRACK_OBJECT_BEHAV_BLOCK;
 
 
