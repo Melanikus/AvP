@@ -33,6 +33,10 @@
 //   the game or write past its sound buffers
 // Modified 2026-11-05 by Melanikus for the AvP port:
 //   took out what was only for the XAudio2 sound backend, which nothing has built since OpenAL replaced it
+// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port (the owner's ruling for alpha.1: the level music is Steam's FMVs\NN <name>.bik):
+//   a file can be opened for its sound only (MusicPlayer.cpp): no texture is made for it, its stream has its volume before its sound starts,
+//   a file with no sound is refused, and its frames come by its own clock (FmvPlayback_FrameDueMs), as Smacker's films' do since #330. A film
+//   is opened and paced as it was (Frost's points, 2026-12-01)
 
 #include "BinkPlayback.h"
 #include "FmvPlayback.h"
@@ -53,9 +57,6 @@ void *BinkAudioThread(void *args);
 
 int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnly, uint32_t volume)
 {
-	(void)soundOnly;
-	(void)volume;
-
 #ifdef _XBOX
 	_fileName = "d:/";
 	_fileName += fileName;
@@ -64,6 +65,7 @@ int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnl
 #endif
 
 	_isLooped = isLooped;
+	_soundOnly = soundOnly;
 
 #ifdef _XBOX
 
@@ -88,6 +90,13 @@ int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnl
 	// get number of audio tracks available
 	_nAudioTracks = Bink_GetNumAudioTracks(_handle);
 
+	// music is its sound: a file with none is refused, not played as silence (the decoder is closed as this one is let go of)
+	if (_soundOnly && !_nAudioTracks)
+	{
+		Con_PrintError("Bink file " + _fileName + " has no sound, so it can't be played as music");
+		return FMV_INVALID_FILE;
+	}
+
 	_audioTrackInfos.resize(_nAudioTracks);
 
 	// init the sound and video api stuff we need
@@ -108,6 +117,12 @@ int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnl
 		{
 			Con_PrintError("Failed to create _audioStream for Bink playback");
 			return FMV_ERROR;
+		}
+
+		// music has its volume now, before its threads start, so its first sound is at it: the stream keeps the gain for when it plays
+		if (_soundOnly)
+		{
+			_audioStream->SetVolume(volume);
 		}
 
 		// we need some temporary mAudio data storage space and a ring buffer instance
@@ -141,8 +156,13 @@ int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnl
 
 	Bink_GetFrameSize(_handle, _frameWidth, _frameHeight);
 
-	// determine how many textures we need
-	if (/* can gpu do shader yuv->rgb? */ 1) // TODO
+	// determine how many textures we need: none for music, whose picture is never drawn
+	if (_soundOnly)
+	{
+		_frameTextureIDs.clear();
+		_nTextureBits = 8;
+	}
+	else if (/* can gpu do shader yuv->rgb? */ 1) // TODO
 	{
 		_frameTextureIDs.resize(3);
 		_frameTextureIDs[0] = MISSING_TEXTURE;
@@ -183,6 +203,9 @@ int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnl
 	_audioStarted = false;
 	_frameReady   = false;
 	_texturesReady = false;
+
+	// the clock a level's music's frames are due by starts here, before its threads do (see FmvPlayback_FrameDueMs)
+	_filmStartMs = ::timeGetTime();
 
 	// These used to return false, which is the same number as FMV_OK, so a film with no threads counted as playing. The decoding thread was also only noted at the very end,
 	// so if the sound thread then couldn't start, nothing waited for the decoding thread to finish, and it went on using memory that had been let go of.
@@ -385,15 +408,30 @@ void *BinkDecodeThread(void *args)
 			fmv->_ringBuffer->WriteData((uint8_t*)&fmv->_audioDataBuffer[0], audioSize);
 		}
 
-		uint32_t endTime = ::timeGetTime();
-		
-		// sleep for frame time minus time to decode frame
-		int32_t timeToSleep = frameTime - (endTime - startTime);
-		if (timeToSleep < 0) {
-			timeToSleep = 1;
-		}
+		if (fmv->_soundOnly)
+		{
+			// A LEVEL'S MUSIC GOES BY ITS OWN CLOCK (FmvPlayback_FrameDueMs): each frame waits until its own time, counted from the opening, so a
+			// frame that came late is made up on the next one instead of adding up. 66 ms sleeps for 66.67 ms of sound ran a film's sound dry at
+			// about 2:20 (#330), and every track is longer (Frost, 2026-12-01). Never more than a second, the longest a frame can be; a frame
+			// already late waits 1 ms, so the other threads get their turn. The time since the start is right across timeGetTime going round.
+			uint64_t const due = FmvPlayback_FrameDueMs(Bink_GetCurrentFrameNum(fmv->_handle), fmv->_frameRate);
+			uint32_t const now = ::timeGetTime() - fmv->_filmStartMs;
+			uint64_t const wait = (due > now) ? due - now : 1;
 
-		::Sleep(timeToSleep);
+			::Sleep((DWORD)((wait < 1000) ? wait : 1000));
+		}
+		else
+		{
+			uint32_t endTime = ::timeGetTime();
+
+			// sleep for frame time minus time to decode frame
+			int32_t timeToSleep = frameTime - (endTime - startTime);
+			if (timeToSleep < 0) {
+				timeToSleep = 1;
+			}
+
+			::Sleep(timeToSleep);
+		}
 
 		if (fmv->_isLooped)
 		{
