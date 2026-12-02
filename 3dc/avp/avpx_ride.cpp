@@ -33,6 +33,58 @@ namespace
 		return r;
 	}
 
+	// A carrier's matrix made an exact turn: each row of length one and square to the others. The game's own are a hair off, being whole 65536ths
+	// (track.cpp TrackSlerp, maths.cpp QuatToMat: rows up to 1.000012 long in the middle of a turn), and the turn between two of them would carry that
+	// extra length into a rider every step: in Dietrich's run 193303 a rider 520 out had grown to 521.5 by 27 degrees, and a replay of the game's sums
+	// has it 522.6 at 45. Made exact, from the third row (forward) back to the first, so a matrix that is turned the other way round stays so. A row
+	// of no length leaves the matrix as it was; a track's matrix never has one (QuatToMat of even an all-zero quaternion gives the matrix of no turn)
+	Rows Exact(MATRIXCH const *g)
+	{
+		Rows r = FromGame(g), e;
+		double const *const z = r.m[2];
+		double const zLength = sqrt(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);
+
+		if (!(zLength > 1e-9))
+		{
+			return r;
+		}
+
+		for (int i = 0; i < 3; i++)
+		{
+			e.m[2][i] = z[i] / zLength;
+		}
+
+		// the second row, less its part along the third; then the first, less its parts along both
+		for (int row = 1; row >= 0; row--)
+		{
+			double v[3] = { r.m[row][0], r.m[row][1], r.m[row][2] };
+
+			for (int done = row + 1; done <= 2; done++)
+			{
+				double const along = v[0] * e.m[done][0] + v[1] * e.m[done][1] + v[2] * e.m[done][2];
+
+				for (int i = 0; i < 3; i++)
+				{
+					v[i] -= along * e.m[done][i];
+				}
+			}
+
+			double const length = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+
+			if (!(length > 1e-9))
+			{
+				return r;
+			}
+
+			for (int i = 0; i < 3; i++)
+			{
+				e.m[row][i] = v[i] / length;
+			}
+		}
+
+		return e;
+	}
+
 	int Whole(double v)
 	{
 		return (int)lround(v);
@@ -149,7 +201,7 @@ bool AvPxRide_Steps(VECTORCH const *fromPos, MATRIXCH const *fromMat, VECTORCH c
 		return false;
 	}
 
-	Rows const a = FromGame(fromMat), b = FromGame(toMat);
+	Rows const a = Exact(fromMat), b = Exact(toMat);
 	double t[3][3];
 	double angle = 0.0, axis[3] = { 0.0, 1.0, 0.0 };
 
@@ -232,7 +284,7 @@ void AvPxRide_TurnPointKeeping(AvPxRideStep const *step, VECTORCH *position, dou
 
 	double t[3][3];
 
-	TurnBetween(FromGame(&step->from), FromGame(&step->to), t);
+	TurnBetween(Exact(&step->from), Exact(&step->to), t);
 
 	// the rider's place as it really is, its whole units and what was left over, from the pivot
 	double const w[3] = { (double)position->vx + remainder[0] - step->pivot.vx, (double)position->vy + remainder[1] - step->pivot.vy,
@@ -319,7 +371,7 @@ void AvPxRide_TurnFacing(AvPxRideStep const *step, EULER *euler, MATRIXCH *mat)
 
 	double t[3][3];
 
-	TurnBetween(FromGame(&step->from), FromGame(&step->to), t);
+	TurnBetween(Exact(&step->from), Exact(&step->to), t);
 
 	// How far the step turns round the vertical: where it takes the world's +z, from +z toward +x. A turn that takes +z straight up or down
 	// has no way round, so the rider keeps its facing
