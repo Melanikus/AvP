@@ -3337,12 +3337,14 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			// track then slides from under it); with no room even for that, its floor comes into it: crushed, as a lift against a ceiling
 			if (standing && !room)
 			{
-				VECTORCH stepMove = move; // DotProduct takes its vectors as changeable, so a copy of the constant move
-				int const rise = DotProduct(&stepMove, &floorNormal);
+				// the step's part along its floor's normal, over the normal's length squared (rule 2's rise: a level's normal may be any length)
+				int32_t const stepMove[3] = { move.vx, move.vy, move.vz };
+				int32_t const normal[3] = { floorNormal.vx, floorNormal.vy, floorNormal.vz };
+				int32_t rise[3];
 
-				if (rise > 0)
+				if (TrackCarry_Rise(stepMove, normal, rise))
 				{
-					VECTORCH const lift = { MUL_FIXED(floorNormal.vx, rise), MUL_FIXED(floorNormal.vy, rise), MUL_FIXED(floorNormal.vz, rise) };
+					VECTORCH const lift = { rise[0], rise[1], rise[2] };
 
 					floorComes = !CarryingTrack_MoveIfRoom(obstaclePtr, &lift, sbPtr->SBdptr, carried, carriedCount);
 				}

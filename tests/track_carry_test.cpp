@@ -83,6 +83,32 @@ static void TestCrush()
 	Check(TrackCarry_CrushScale(INT32_MAX) == 100 * 65536, "never more than a whole second's, so a frame's time can't overflow it");
 }
 
+static void TestRise()
+{
+	printf("2b. A rider's rise with his floor alone:\n");
+
+	auto const within1 = [](int32_t a, int32_t b) { return a - b <= 1 && b - a <= 1; };
+	int32_t const up[3] = { 0, -65536, 0 };
+	int32_t r[3];
+
+	int32_t const lift[3] = { 0, -1000, 0 };
+	Check(TrackCarry_Rise(lift, up, r) && r[0] == 0 && r[1] == -1000 && r[2] == 0, "a step 1 m up off a flat floor: he rises 1 m");
+	int32_t const slant[3] = { 300, -400, 0 };
+	Check(TrackCarry_Rise(slant, up, r) && r[0] == 0 && r[1] == -400 && r[2] == 0, "a step up and along: only its up part");
+	int32_t const down[3] = { 0, 500, 0 }, along[3] = { 500, 0, 0 };
+	Check(!TrackCarry_Rise(down, up, r) && !TrackCarry_Rise(along, up, r) && r[0] == 0 && r[1] == 0 && r[2] == 0,
+		"a step down, or along the floor: no rise");
+
+	int32_t const twoLong[3] = { 0, -131072, 0 };
+	Check(TrackCarry_Rise(lift, twoLong, r) && r[0] == 0 && r[1] == -1000 && r[2] == 0,
+		"HOSTILE: a level's normal 2 long: still 1 m, never 4 (Drake's MUST)");
+	int32_t const longest[3] = { 131072, -131072, 131072 };   // the loader's most: 3.46 long
+	Check(TrackCarry_Rise(lift, longest, r) && within1(r[0], 333) && within1(r[1], -333) && within1(r[2], 333),
+		"HOSTILE: a normal 3.46 long, tilted: the move's part along it, 577 mm, never 12 m");
+	int32_t const zero[3] = { 0, 0, 0 };
+	Check(!TrackCarry_Rise(lift, zero, r) && r[0] == 0 && r[1] == 0 && r[2] == 0, "HOSTILE: a normal that is all zero: no rise, no division");
+}
+
 static void TestAboardInTheAir()
 {
 	printf("5. Who in the air is aboard:\n");
@@ -103,6 +129,7 @@ static void TestAboardInTheAir()
 int main()
 {
 	TestDecide();
+	TestRise();
 	TestPush();
 	TestCrush();
 	TestAboardInTheAir();
