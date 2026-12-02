@@ -8,7 +8,7 @@
 //   while the stream's own thread changed it, and C++ makes no promise about what reading a list while another thread changes it does.
 //   Whether the stream is playing or paused, and how much it has played and written, are atomics, because both threads use them;
 //   a buffer OpenAL couldn't hand back isn't counted as free; how much has been played is 0, not a division by 0, for a stream that
-//   didn't start; SetVolume keeps the volume, so GetVolume says what it is
+//   didn't start; SetVolume gives OpenAL the volume (a GetVolume that read it back went on 2026-12-01, below)
 //   GetNumSamplesWritten and GetWritableBufferSize, which the game never calls, are gone, and so is the count of samples written,
 //   which only the first of them read
 // Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port:
