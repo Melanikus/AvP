@@ -85,6 +85,8 @@ typedef struct track_object_behav_block
 	// frames a carrying track still waits on its track for its display block (bh_track.cpp): the level's first frame has none, and a track
 	// moved then carries nothing (Drake's runs: every rider started a step, about 120 mm, back in the trolley)
 	int carryWaitFrames;
+	// the track's own time since the level began, in the game's time (65536 a second), held at about four hours: rule 5's first second
+	int carryTime;
 }TRACK_OBJECT_BEHAV_BLOCK;
 
 
