@@ -15,9 +15,7 @@
 #include <string.h>
 #include <string>
 
-// Stand-ins for the two things avpx_ride.cpp takes from the rest of the game: the frame number, and MatrixToEuler, whose angles no row here reads
-int GlobalFrameCounter = 0;
-
+// A stand-in for what avpx_ride.cpp takes from the rest of the game: MatrixToEuler, whose angles no row here reads
 void MatrixToEuler(MATRIXCH *, EULER *)
 {
 }
@@ -116,23 +114,33 @@ int main()
 		Check(abs(rider.vx + 124) <= 1 && abs(rider.vz) <= 1, "a rider 124 mm out, turned a quarter in 0.15 degree steps, ends 124 mm out at the quarter: "
 		      + std::to_string(rider.vx) + ", " + std::to_string(rider.vz));
 
-		// the same steps through AvPxRide_TurnPoint with the rider named, a frame each: what is left over is kept for it from frame to frame
-		VECTORCH named = At(0, 0, 124);
-		int const someone = 0;
+		// the same steps through AvPxRide_TurnPoint with two riders named, each 124 out, their turns taken in turn, and every eighth frame turning
+		// nothing (in the game about one frame in eight has no turn, and nothing is called for it): each keeps its own leftover through it all
+		// (Dietrich's run 191214: ae62e9f5 forgot it after such a frame, and the rider drifted out to 133 and ahead of the turn)
+		VECTORCH named = At(0, 0, 124), other = At(0, 0, 124);
+		int const someone = 0, someoneElse = 0;
 
 		for (int k = 1; k <= 600; k++)
 		{
 			AvPxRideStep step;
 
-			GlobalFrameCounter++;
 			step.move = At(0, 0, 0);
 			step.pivot = At(0, 0, 0);
 			step.from = Yaw(0.15 * (k - 1));
 			step.to = Yaw(0.15 * k);
 			AvPxRide_TurnPoint(&step, &named, &someone);
+			AvPxRide_TurnPoint(&step, &other, &someoneElse);
+
+			if (k % 8 == 0)
+			{
+				step.from = step.to;
+				AvPxRide_TurnPoint(&step, &named, &someone);
+			}
 		}
 
-		Check(named.vx == rider.vx && named.vz == rider.vz, "and the same through AvPxRide_TurnPoint, the rider named, a step a frame");
+		Check(named.vx == rider.vx && named.vz == rider.vz && other.vx == rider.vx && other.vz == rider.vz,
+		      "and the same through AvPxRide_TurnPoint, two riders named and every eighth frame turning nothing: " + std::to_string(named.vx) + ", "
+		      + std::to_string(named.vz) + " and " + std::to_string(other.vx) + ", " + std::to_string(other.vz));
 
 		// THE CONTROL: rounding every step with nothing kept (as before the fix) leaves it where it was, so the rows above test the keeping
 		VECTORCH plain = At(0, 0, 124);
