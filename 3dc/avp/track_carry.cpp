@@ -25,6 +25,42 @@ TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool flo
 	return TrackCarryOutcome::Untouched;
 }
 
+bool TrackCarry_Rise(int32_t const move[3], int32_t const floorNormal[3], int32_t rise[3])
+{
+	// in double: the products of two whole numbers this size can pass 32 bits, and a normal of any length is divided out exactly
+	double const normalSquared = (double)floorNormal[0] * floorNormal[0] + (double)floorNormal[1] * floorNormal[1] +
+		(double)floorNormal[2] * floorNormal[2];
+	double const along = (double)move[0] * floorNormal[0] + (double)move[1] * floorNormal[1] + (double)move[2] * floorNormal[2];
+
+	rise[0] = rise[1] = rise[2] = 0;
+
+	// no normal, or a move that isn't up off the floor: nothing (a number that isn't one fails both tests)
+	if (!(normalSquared > 0.0) || !(along > 0.0))
+	{
+		return false;
+	}
+
+	// the move's part along the normal, cut back to the move's own length if rounding ever made it longer
+	double part[3];
+	double partSquared = 0.0, moveSquared = 0.0;
+
+	for (int k = 0; k < 3; k++)
+	{
+		part[k] = along / normalSquared * floorNormal[k];
+		partSquared += part[k] * part[k];
+		moveSquared += (double)move[k] * move[k];
+	}
+
+	double const scale = partSquared > moveSquared ? sqrt(moveSquared / partSquared) : 1.0;
+
+	for (int k = 0; k < 3; k++)
+	{
+		rise[k] = (int32_t)(part[k] * scale);   // toward zero: never longer
+	}
+
+	return rise[0] != 0 || rise[1] != 0 || rise[2] != 0;
+}
+
 void TrackCarry_Push(int32_t const direction[3], int distanceLeft, int distanceToHit, int granularity, int32_t push[3])
 {
 	push[0] = push[1] = push[2] = 0;
