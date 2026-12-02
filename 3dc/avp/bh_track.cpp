@@ -103,6 +103,7 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 	to_bhv->carryReady = FALSE;
 	to_bhv->carryPointsSection = 0;
 	to_bhv->carryPointsReversing = 0;
+	to_bhv->carryWaitFrames = 30;
 
 
 	to_bhv->num_special_track_points=to_tt->num_special_track_points;
@@ -314,6 +315,25 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 	// A track that carries its riders goes back to where it was, and where the track put it is kept for the dynamics, which take it there in
 	// small steps, carrying what stands on it and pushing what it meets (dynamics.cpp, MoveCarryingTrack; avpx_ride.h). The dynamics move
 	// only what has a display block, so one out of sight is put where the track says, as stock, carrying nothing there
+	// A carrying track with no display block yet waits where it is, for its first 30 frames at most (half a second): the level's first frame
+	// has none (the view makes it after the behaviours run), and a move then would carry nothing, leaving the riders a step back (Drake's
+	// runs: about 120 mm, enough for a rider standing at the back wall to be hit by it). Once it has one, or the wait is over, it runs as the
+	// track says, seen or not
+	if (to_bhv->carriesRiders)
+	{
+		if (sbptr->SBdptr)
+		{
+			to_bhv->carryWaitFrames = 0;
+		}
+		else if (to_bhv->carryWaitFrames > 0)
+		{
+			to_bhv->carryWaitFrames--;
+			*track = to_bhv->carryHeld;
+			sbptr->DynPtr->Position = carryFrom;
+			sbptr->DynPtr->OrientMat = carryFromMat;
+		}
+	}
+
 	if (to_bhv->carriesRiders && sbptr->SBdptr)
 	{
 		DYNAMICSBLOCK *const carrier = sbptr->DynPtr;
