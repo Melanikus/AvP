@@ -11,7 +11,10 @@ WHAT IT ASKS, of each project the game's solution (win32/VS2026/AvP.sln) builds:
 - the Release|Win32 compile has /Brepro (no clock in the objects), /experimental:deterministic (the compiler refuses or warns about anything that
   would make its output differ, such as __DATE__) and /pathmap:<folder>=<name> (the build's own folder isn't written in);
 - the Release|Win32 link has /Brepro (the program's time stamp and its .pdb's identity come from its contents, not the clock);
-- any other AdditionalOptions in the project keeps the ones above (it holds %(AdditionalOptions)), so nothing elsewhere replaces them.
+- any other AdditionalOptions in the project keeps the ones above (it holds %(AdditionalOptions)), so nothing elsewhere replaces them;
+- the solution builds it, when the solution is built as Release|Win32 (build-and-package.ps1 builds it so), and as its own Release|Win32: the
+  solution's ProjectConfigurationPlatforms has <its id>.Release|Win32.ActiveCfg and .Build.0 = Release|Win32, each once. A project the solution
+  mapped to Debug|Win32 would build without the switches above (Dietrich's NIT 1, 2026-12-01).
 And of the libraries vcpkg builds for it (x86-windows): vcpkg-configuration.json uses our triplets folder, and our x86-windows triplet links with
 /Brepro (VCPKG_LINKER_FLAGS).
 The switches must be written exactly so: the compiler doesn't promise to read another spelling the same way.
@@ -181,7 +184,7 @@ foreach ($line in [System.IO.File]::ReadAllLines($solution))
         continue
     }
 
-    $match = [regex]::Match($line, '^Project\("(\{[0-9A-Fa-f-]{36}\})"\) = "([^"]+)", "([^"]+)", "\{[0-9A-Fa-f-]{36}\}"$')
+    $match = [regex]::Match($line, '^Project\("(\{[0-9A-Fa-f-]{36}\})"\) = "([^"]+)", "([^"]+)", "(\{[0-9A-Fa-f-]{36}\})"$')
 
     if (-not $match.Success)
     {
@@ -200,12 +203,80 @@ foreach ($line in [System.IO.File]::ReadAllLines($solution))
         Refuse "the solution builds $($match.Groups[2].Value) ($($match.Groups[3].Value)), which is not a C++ project this knows how to check"
     }
 
-    $projects += [pscustomobject]@{ Name = $match.Groups[2].Value; Path = (Inside-Repository (Join-Path (Split-Path -Parent $solution) $match.Groups[3].Value) "the solution's project $($match.Groups[2].Value)") }
+    $projects += [pscustomobject]@{ Name = $match.Groups[2].Value; Id = $match.Groups[4].Value.ToUpperInvariant(); Path = (Inside-Repository (Join-Path (Split-Path -Parent $solution) $match.Groups[3].Value) "the solution's project $($match.Groups[2].Value)") }
 }
 
 if ($projects.Count -eq 0)
 {
     Refuse 'the solution names no C++ project'
+}
+
+# ---- What the solution builds each project as, when the solution is built as Release|Win32. The solution maps its own configuration to each project's,
+# in its ProjectConfigurationPlatforms section: a project mapped to Debug|Win32, which the switches below don't cover, would build without them and
+# still pass the checks below (Dietrich's NIT 1 on 5b07d52b, 2026-12-01). So each C++ project must be built (.Build.0) as Release|Win32
+# (.ActiveCfg), each said exactly once, in the solution's one such section.
+$mapped = @{}
+$sections = 0
+$inSection = $false
+
+foreach ($line in [System.IO.File]::ReadAllLines($solution))
+{
+    $said = $line.Trim()
+
+    if ($said -ceq 'GlobalSection(ProjectConfigurationPlatforms) = postSolution')
+    {
+        $sections++
+        $inSection = $true
+        continue
+    }
+
+    if ($said -ceq 'EndGlobalSection')
+    {
+        $inSection = $false
+        continue
+    }
+
+    if (-not $inSection)
+    {
+        continue
+    }
+
+    $match = [regex]::Match($said, '^(\{[0-9A-Fa-f-]{36}\})\.Release\|Win32\.(ActiveCfg|Build\.0) = (.*)$')
+
+    if ($match.Success)
+    {
+        $key = $match.Groups[1].Value.ToUpperInvariant() + ' ' + $match.Groups[2].Value
+
+        if ($mapped.ContainsKey($key))
+        {
+            Refuse "the solution says $($match.Groups[1].Value).Release|Win32.$($match.Groups[2].Value) more than once, so which one counts can't be told"
+        }
+
+        $mapped[$key] = $match.Groups[3].Value
+    }
+}
+
+if ($sections -ne 1)
+{
+    Refuse "the solution has $sections ProjectConfigurationPlatforms sections, where there must be exactly 1"
+}
+
+foreach ($project in $projects)
+{
+    $as = $mapped[$project.Id + ' ActiveCfg']
+    $built = $mapped[$project.Id + ' Build.0']
+
+    if ($as -cne 'Release|Win32')
+    {
+        if ($as) { Refuse "$($project.Name): the solution's Release|Win32 builds it as $as, where it must be Release|Win32" }
+        Refuse "$($project.Name): the solution's Release|Win32 names no configuration for it"
+    }
+
+    if ($built -cne 'Release|Win32')
+    {
+        if ($built) { Refuse "$($project.Name): the solution's Release|Win32 builds it as $built, where it must be Release|Win32" }
+        Refuse "$($project.Name): the solution's Release|Win32 doesn't build it"
+    }
 }
 
 foreach ($project in $projects)
