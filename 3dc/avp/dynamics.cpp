@@ -2667,8 +2667,10 @@ static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
 // the move and the collision granularity. So a push or a carry can never put it where its own walking couldn't: a wall ahead stops it, and
 // the ground it stands on, a back face or a face it already crosses don't, exactly as for its own move (Drake's runs, 18:37-18:56: a
 // position test read the ground, the far side of a drop, and a rider's head over a ceiling, each wrongly). The carrying track's own
-// polygons don't count: a rider moves with it, and a push already starts clear of it. Says whether it moved
-static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
+// polygons don't count: a rider moves with it, and a push already starts clear of it. Nor do the passengers' (the other riders standing on it
+// this step, for a rider: they move with it too, Drake's review of dadcfe71). Says whether it moved
+static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier,
+                                     DISPLAYBLOCK const *const *passengers, int passengerCount)
 {
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
 	VECTORCH const ownDisplacement = obDyn->Displacement;
@@ -2695,7 +2697,14 @@ static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const 
 	{
 		struct ColPolyTag *polyPtr = &CollisionPolysArray[k];
 
-		if (polyPtr->ParentObject != carrier && DistanceMovedBeforeObjectHitsPolygon(obDyn, polyPtr, length + COLLISION_GRANULARITY) >= 0)
+		bool aboard = polyPtr->ParentObject == carrier;
+
+		for (int q = 0; q < passengerCount && !aboard; q++)
+		{
+			aboard = polyPtr->ParentObject == passengers[q];
+		}
+
+		if (!aboard && DistanceMovedBeforeObjectHitsPolygon(obDyn, polyPtr, length + COLLISION_GRANULARITY) >= 0)
 		{
 			return false;
 		}
@@ -2885,6 +2894,107 @@ static void CarryingTrack_MakeBox(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Standing on the track: its feet within the probe of one of the track's floors (a face that points up), above it or a little into it. Its box is
+// lifted by the probe and swept straight down twice that far, because the sweep gives up on a box with any corner already behind a face
+// (DistanceMovedBeforeNRBBHitsPolygon), and a rider resting on the track is often a millimetre into its top. Says which floor, in *floorNormal
+static bool CarryingTrack_Standing(DYNAMICSBLOCK *obDyn, int trackPolyCount, VECTORCH *floorNormal)
+{
+	bool standing = false;
+	int k;
+
+	DirectionOfTravel.vx = 0;
+	DirectionOfTravel.vy = ONE_FIXED;
+	DirectionOfTravel.vz = 0;
+
+	for (k = 0; k < 8; k++)
+	{
+		obDyn->ObjectVertices[k].vy -= kTrackCarryRiderProbeMm;
+	}
+
+	for (int p = 0; p < trackPolyCount && !standing; p++)
+	{
+		if (CarryingTrackPolys[p].PolyNormal.vy < -FLOOR_THRESHOLD &&
+			DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], 2 * kTrackCarryRiderProbeMm) >= 0)
+		{
+			standing = true;
+			*floorNormal = CarryingTrackPolys[p].PolyNormal;
+		}
+	}
+
+	for (k = 0; k < 8; k++)
+	{
+		obDyn->ObjectVertices[k].vy += kTrackCarryRiderProbeMm;
+	}
+
+	return standing;
+}
+
+// Met by the step: the object moving the other way against the track's polygons, as MovePlatformLift sweeps; or already into it, a face of the
+// track that looks the way the step goes reaching into its box where the step ends, met at no distance (the sweep never sees a face whose
+// plane already cuts the box, and a tall box against slanted faces is cut by many: a hanging bag at a marine's head, Drake's 18:13 run).
+// withFloors false leaves the track's floors (faces that point up) out: for a rider standing on it, whose floor carries it and never meets it.
+// Says how far the track goes before it meets the object (*distanceToMove, the step's length when not met) and the face's normal
+static bool CarryingTrack_Met(DYNAMICSBLOCK *obDyn, int trackPolyCount, VECTORCH const *move, VECTORCH const *direction, int moveLength,
+                              bool withFloors, int *distanceToMove, VECTORCH *metNormal)
+{
+	VECTORCH ahead = *direction; // DotProduct takes its vectors as changeable
+	int p;
+
+	*distanceToMove = moveLength;
+
+	DirectionOfTravel.vx = -direction->vx;
+	DirectionOfTravel.vy = -direction->vy;
+	DirectionOfTravel.vz = -direction->vz;
+
+	for (p = 0; p < trackPolyCount; p++)
+	{
+		if (!withFloors && CarryingTrackPolys[p].PolyNormal.vy < -FLOOR_THRESHOLD)
+		{
+			continue;
+		}
+
+		int const d = DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], *distanceToMove);
+
+		if (d >= 0)
+		{
+			*distanceToMove = d;
+			*metNormal = CarryingTrackPolys[p].PolyNormal;
+		}
+	}
+
+	if (*distanceToMove != moveLength)
+	{
+		return true;
+	}
+
+	for (p = 0; p < trackPolyCount; p++)
+	{
+		struct ColPolyTag moved = CarryingTrackPolys[p];
+		int const corners = moved.NumberOfVertices < 4 ? moved.NumberOfVertices : 4;
+
+		if ((!withFloors && moved.PolyNormal.vy < -FLOOR_THRESHOLD) || DotProduct(&moved.PolyNormal, &ahead) <= 0)
+		{
+			continue;
+		}
+
+		for (int k = 0; k < corners; k++)
+		{
+			moved.PolyPoint[k].vx += move->vx;
+			moved.PolyPoint[k].vy += move->vy;
+			moved.PolyPoint[k].vz += move->vz;
+		}
+
+		if (DoesPolygonIntersectNRBB(&moved, obDyn->ObjectVertices))
+		{
+			*distanceToMove = 0;
+			*metNormal = moved.PolyNormal;
+			return true;
+		}
+	}
+
+	return false;
+}
+
 // One step: the track's polygons swept along the step's move against every moving object, each pushed, crushed or carried, a rider turned
 // round the track by the step's turn; then the track where the step ends. False when it crushes something: the track stays where it was
 static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
@@ -2927,6 +3037,39 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 	minZ = DBBMinZ;
 	maxZ = DBBMaxZ;
 
+	// what the step can touch: not the track itself, and only what moves on its own with a box of its own (the player, the aliens, the
+	// marines; a static object, a lift or another track never is), inside the box the step sweeps
+	auto const reachable = [&](STRATEGYBLOCK *obstaclePtr) -> bool
+	{
+		DYNAMICSBLOCK const *obDyn = obstaclePtr->DynPtr;
+
+		if (obstaclePtr == sbPtr || !obDyn || obDyn->IsStatic || obDyn->OnlyCollideWithObjects || obDyn->DynamicsType != DYN_TYPE_NRBB_COLLISIONS)
+		{
+			return false;
+		}
+
+		VECTORCH const *v = obDyn->ObjectVertices;
+
+		return (maxX >= v[7].vx) && (minX <= v[0].vx) && (maxY >= v[7].vy) && (minY <= v[0].vy) && (maxZ >= v[7].vz) && (minZ <= v[0].vz);
+	};
+
+	// the riders standing on it this step, found first, so riders of one vehicle never stop each other's carry (Drake's review of dadcfe71:
+	// with two aboard, the one behind found the one ahead in its way, stayed, and its own vehicle's wall crushed it). Past 32, the rest are
+	// riders still, only not passed over by the others' room checks
+	DISPLAYBLOCK const *passengers[32];
+	int passengerCount = 0;
+
+	for (int i = 0; i < NumberOfDynamicObjects && passengerCount < 32; i++)
+	{
+		STRATEGYBLOCK *obstaclePtr = DynamicObjectsList[i];
+		VECTORCH unused;
+
+		if (reachable(obstaclePtr) && CarryingTrack_Standing(obstaclePtr->DynPtr, trackPolyCount, &unused))
+		{
+			passengers[passengerCount++] = obstaclePtr->SBdptr;
+		}
+	}
+
 	{
 		int32_t const directionParts[3] = { direction.vx, direction.vy, direction.vz };
 		int i = NumberOfDynamicObjects;
@@ -2941,107 +3084,19 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			VECTORCH carry = move;
 			bool met = false;
 			bool standing = false;
-			int p;
 
-			// not itself, and only what moves on its own with a box of its own (the player, the aliens, the marines): a static object, a lift or
-			// another track never is
-			if (obstaclePtr == sbPtr || !obDyn || obDyn->IsStatic || obDyn->OnlyCollideWithObjects || obDyn->DynamicsType != DYN_TYPE_NRBB_COLLISIONS)
+			if (!reachable(obstaclePtr))
 			{
 				continue;
 			}
 
-			{
-				VECTORCH const *v = obDyn->ObjectVertices;
+			standing = CarryingTrack_Standing(obDyn, trackPolyCount, &floorNormal);
 
-				if (!((maxX >= v[7].vx) && (minX <= v[0].vx) && (maxY >= v[7].vy) && (minY <= v[0].vy) && (maxZ >= v[7].vz) && (minZ <= v[0].vz)))
-				{
-					continue;
-				}
-			}
-
-			// standing on it, looked for first: a rider is carried even when one of the track's own walls touches it (a rider's back to a
-			// vehicle's inner wall, Drake's trolley run), which would otherwise push it, and crush it if there's no room: its own vehicle.
-			// Its feet within the probe of one of the track's floors (a face that points up), above it or a little into it. Its box
-			// is lifted by the probe and swept straight down twice that far, because the sweep gives up on a box with any corner already behind
-			// a face (DistanceMovedBeforeNRBBHitsPolygon), and a rider resting on the track is often a millimetre into its top
-			{
-				DirectionOfTravel.vx = 0;
-				DirectionOfTravel.vy = ONE_FIXED;
-				DirectionOfTravel.vz = 0;
-
-				for (int k = 0; k < 8; k++)
-				{
-					obDyn->ObjectVertices[k].vy -= kTrackCarryRiderProbeMm;
-				}
-
-				for (p = 0; p < trackPolyCount && !standing; p++)
-				{
-					if (CarryingTrackPolys[p].PolyNormal.vy < -FLOOR_THRESHOLD &&
-						DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], 2 * kTrackCarryRiderProbeMm) >= 0)
-					{
-						standing = true;
-						floorNormal = CarryingTrackPolys[p].PolyNormal;
-					}
-				}
-
-				for (int k = 0; k < 8; k++)
-				{
-					obDyn->ObjectVertices[k].vy += kTrackCarryRiderProbeMm;
-				}
-			}
-
-			// met (only when not standing on it): the object moving the other way against the track's polygons, as MovePlatformLift sweeps (a
-			// step that only turns meets nothing)
+			// met only when not standing on it: a rider is carried even when one of the track's own walls touches it (a rider's back to a
+			// vehicle's inner wall, Drake's trolley run), which would otherwise push it, and crush it if there's no room: its own vehicle
 			if (moveLength && !standing)
 			{
-				DirectionOfTravel.vx = -direction.vx;
-				DirectionOfTravel.vy = -direction.vy;
-				DirectionOfTravel.vz = -direction.vz;
-
-				for (p = 0; p < trackPolyCount; p++)
-				{
-					int const d = DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], distanceToMove);
-
-					if (d >= 0)
-					{
-						distanceToMove = d;
-						metNormal = CarryingTrackPolys[p].PolyNormal;
-					}
-				}
-
-				met = distanceToMove != moveLength;
-			}
-
-			// already into it: a face of the track that looks the way the step goes reaches into the object's box where the step ends. The sweep
-			// above never sees a face whose plane already cuts the box (DistanceMovedBeforeNRBBHitsPolygon gives up on a corner behind it), and a
-			// tall box against slanted faces is cut by many (a hanging bag at a marine's head: Drake's 18:13 crush run, where the bag walked
-			// into him). Met at no distance, so it is pushed the step's whole move, or crushed if there's no room for that
-			if (!met && !standing && moveLength)
-			{
-				for (p = 0; p < trackPolyCount && !met; p++)
-				{
-					struct ColPolyTag moved = CarryingTrackPolys[p];
-					int const corners = moved.NumberOfVertices < 4 ? moved.NumberOfVertices : 4;
-
-					if (DotProduct(&moved.PolyNormal, &direction) <= 0)
-					{
-						continue;
-					}
-
-					for (int k = 0; k < corners; k++)
-					{
-						moved.PolyPoint[k].vx += move.vx;
-						moved.PolyPoint[k].vy += move.vy;
-						moved.PolyPoint[k].vz += move.vz;
-					}
-
-					if (DoesPolygonIntersectNRBB(&moved, obDyn->ObjectVertices))
-					{
-						met = true;
-						distanceToMove = 0;
-						metNormal = moved.PolyNormal;
-					}
-				}
+				met = CarryingTrack_Met(obDyn, trackPolyCount, &move, &direction, moveLength, true, &distanceToMove, &metNormal);
 			}
 
 			if (!met && !standing)
@@ -3081,7 +3136,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			}
 
 			// rule 2, with rule 4's damage for a crush
-			bool const room = CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr);
+			bool const room = CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr, standing ? passengers : NULL, standing ? passengerCount : 0);
 			bool floorComes = false;
 
 			// a rider with no room for the whole move: if the step raises its floor toward it, it rises with the floor alone if it can (the
@@ -3095,8 +3150,18 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				{
 					VECTORCH const lift = { MUL_FIXED(floorNormal.vx, rise), MUL_FIXED(floorNormal.vy, rise), MUL_FIXED(floorNormal.vz, rise) };
 
-					floorComes = !CarryingTrack_MoveIfRoom(obstaclePtr, &lift, sbPtr->SBdptr);
+					floorComes = !CarryingTrack_MoveIfRoom(obstaclePtr, &lift, sbPtr->SBdptr, passengers, passengerCount);
 				}
+			}
+
+			// a rider with no room, its floor not rising into it: crushed if its vehicle's own walls (not its floors) meet it this step, pinned
+			// between the vehicle and the world (Drake's test 2: the trolley's back wall passed through a rider held at the lane's end); if
+			// nothing meets it, the track only slides from under it
+			if (standing && !room && !floorComes && moveLength)
+			{
+				int wallDistance;
+
+				met = CarryingTrack_Met(obDyn, trackPolyCount, &move, &direction, moveLength, false, &wallDistance, &metNormal);
 			}
 
 			TrackCarryOutcome const outcome = TrackCarry_Decide(met, standing, room, floorComes);
@@ -3116,6 +3181,10 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				case TrackCarryOutcome::Carried:
 					AvPxRide_TurnFacing(step, &obDyn->OrientEuler, &obDyn->OrientMat);
 					UpdateDisplayBlockData(obstaclePtr);
+					break;
+
+				case TrackCarryOutcome::Stayed:
+					UpdateDisplayBlockData(obstaclePtr); // the rise alone may have lifted it (Drake's NIT)
 					break;
 
 				default:
