@@ -26,19 +26,23 @@ without a pass of it on that exact commit (`tools/check-release.ps1`):
 ## Making one
 
 1. On GitHub, go to **Actions**, then **Release**, then **Run workflow**. Leave the branch on `avpx_main`, and type a version: three plain
-   numbers, such as `1.0.0`, or for a beta of a version, those, then `-beta.` and the beta's number, such as `1.0.0-beta.0`.
+   numbers, such as `1.0.0`, or for an alpha or a beta of a version, those, then `-alpha.` or `-beta.` and its number, such as
+   `1.0.0-alpha.0` or `1.0.0-beta.0`.
    - A version's tag is `v` and its numbers, such as `v1.0.0`, and its download is `AvP-1.0.0-windows-x86.zip`.
-   - A beta's tag is `v` and its version too, such as `v1.0.0-beta.0`. Its download is `AvP-1.0.0-beta.0-windows-x86.zip`, and it's
-     marked as a pre-release.
-   - **A beta's number is the next one.** A version's first beta is `-beta.0`, then `-beta.1`, and so on, as many in a day as you need. The
-     check reads the tags and releases already on GitHub, and refuses a number that's been used, one below the highest, or one that skips
-     ahead (the user's ruling, 2026-11-08). Betas come before their version: once `v1.0.0` is out, the next betas are `1.0.1-beta.0` or
-     `1.1.0-beta.0`.
+   - An alpha's or a beta's tag is `v` and its version too, such as `v1.0.0-alpha.0` or `v1.0.0-beta.0`. Its download is
+     `AvP-1.0.0-alpha.0-windows-x86.zip` or `AvP-1.0.0-beta.0-windows-x86.zip`, and it's marked as a pre-release.
+   - **The order is a version's alphas, then its betas, then the version** (the owner, 2026-12-01: releases start again from alpha.0):
+     `1.0.0-alpha.0`, `1.0.0-alpha.1` and so on, then `1.0.0-beta.0`, `1.0.0-beta.1` and so on, then `1.0.0`. A version can skip its
+     alphas or its betas, but never go back: once it has a beta, the check refuses an alpha of it, and once `v1.0.0` is out, it refuses
+     an alpha or a beta of it. The next ones are of a newer version, such as `1.0.1-alpha.0` or `1.1.0-alpha.0`.
+   - **An alpha's or a beta's number is the next one.** A version's first alpha is `-alpha.0`, then `-alpha.1`, and so on, as many in a day
+     as you need, and its betas are counted the same way on their own, from `-beta.0`. The check reads the tags and releases already on
+     GitHub, and refuses a number that's been used, one below the highest, or one that skips ahead (the user's ruling, 2026-11-08).
    - A draft you delete doesn't count, so its number is free again. A draft that's still waiting holds its number: the run refuses to make
-     a second one, so publish or delete it before the next beta.
+     a second one, so publish or delete it before the next alpha or beta.
    - Nothing else is taken: no `v` in front (the tag adds it), no `0` in front of a number (`1`, not `01`, so one version can't be written
-     two ways), at most 6 digits in each of the three numbers and 4 in a beta's, so `-beta.9999` is a version's last. Each wrong way is
-     refused with its own reason.
+     two ways), at most 6 digits in each of the three numbers and 4 in an alpha's or a beta's, so `-alpha.9999` and `-beta.9999` are a
+     version's last. Each wrong way is refused with its own reason.
    - The first beta was named `betarelease` and its day, `betarelease20261107`, which allowed one a day. That name isn't taken any more.
      The one published that way stays as it is.
 2. The first job checks whether this commit may be released. If it refuses, the last lines of its log say why, starting `REFUSED:`.
@@ -62,7 +66,8 @@ without a pass of it on that exact commit (`tools/check-release.ps1`):
      again.
 6. Go to **Releases** and open the draft. Nobody without write access can see it. Check the commit it names, write what changed, and try the
    zip if you can.
-   - **For a beta, the text gives the install steps first, then a short list of what's fixed or added** (the user's ruling, 2026-11-08).
+   - **For an alpha or a beta, the text gives the install steps first, then a short list of what's fixed or added** (the user's ruling,
+     2026-11-08, for a beta; an alpha is read the same way since releases started again from alpha.0, 2026-12-01).
      The install steps are the ones in `PLAYTEST.md`, which testers also get inside the zip.
 7. Press **Publish release**. That's the moment it's public, and GitHub makes the tag then. If you've turned on immutable releases, as below,
    it can't be changed after that, so a mistake means a new version number.

@@ -133,8 +133,10 @@ std::string BuildIdentity_Lines()
 	return std::string("build: version ") + AVP_RELEASE_VERSION + ", commit " + AVP_RELEASE_COMMIT + "\n" + Fingerprint() + "\n" + BuildIdentity_Windows();
 }
 
+// An alpha counts as a beta here: both are test releases, built for testers before their version (the owner, 2026-12-01: releases start
+// again from alpha.0). Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port.
 bool BuildIdentity_IsABeta()
 {
-	return BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION);
+	return BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION) || BetaBuild_VersionIsAnAlpha(AVP_RELEASE_VERSION);
 }
 

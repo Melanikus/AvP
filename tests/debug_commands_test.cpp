@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// - beta_build.h: which version texts are a beta, and that nothing else is.
+// - beta_build.h: which version texts are a beta, which are an alpha (the owner, 2026-12-01), and that nothing else is.
 // - console_value.h: a typed number kept in range before it's worked out. It tries the numbers that went wrong before: TIMESCALE 40000,
 //   the largest and smallest numbers there are, a decimal too big for any number, endless ones and "not a number".
 // - The game's own files, read as text: the 20 debug and cheat commands are asked for in a beta without the flag that stops saving; the
@@ -126,6 +126,32 @@ static void TestWhatIsABeta()
 	Check(!BetaBuild_VersionIsABeta("1.0.0-be"), "a text that ends early stops at its end");
 	Check(!BetaBuild_VersionIsABeta(""), "an empty version isn't");
 	Check(!BetaBuild_VersionIsABeta(0), "and nor is no version at all");
+	Check(!BetaBuild_VersionIsABeta("1.0.0-alpha.0"), "an alpha isn't a beta (BuildIdentity_IsABeta asks for both)");
+}
+
+// An alpha (the owner, 2026-12-01: releases start again from alpha.0), written by the same rules as a beta. Added 2026-12-01 by Melanikus
+// (Dietrich) for the AvP port.
+static void TestWhatIsAnAlpha()
+{
+	puts("Which builds are an alpha:");
+
+	// What tools/check-release.ps1 lets through as an alpha
+	Check(BetaBuild_VersionIsAnAlpha("1.0.0-alpha.0"), "a version's first alpha is an alpha");
+	Check(BetaBuild_VersionIsAnAlpha("1.0.0-alpha.1") && BetaBuild_VersionIsAnAlpha("1.0.0-alpha.10"), "and so are the ones after it");
+	Check(BetaBuild_VersionIsAnAlpha("1.0.0-alpha.9999"), "up to the last a version can have, with four digits");
+	Check(BetaBuild_VersionIsAnAlpha("0.0.1-alpha.0") && BetaBuild_VersionIsAnAlpha("123456.0.0-alpha.7"), "of any version");
+
+	// What isn't
+	Check(!BetaBuild_VersionIsAnAlpha("1.0.0-beta.0"), "a beta isn't an alpha");
+	Check(!BetaBuild_VersionIsAnAlpha("1.2.3") && !BetaBuild_VersionIsAnAlpha("a test build, not a release"), "nor is a numbered release or a test build");
+	Check(!BetaBuild_VersionIsAnAlpha("1.0.0-alpha.01") && !BetaBuild_VersionIsAnAlpha("01.0.0-alpha.0"), "a 0 in front of a number isn't");
+	Check(!BetaBuild_VersionIsAnAlpha("1.0.0-alpha.") && !BetaBuild_VersionIsAnAlpha("1.0.0-alpha.10000"), "no number, or five digits in it, isn't");
+	Check(!BetaBuild_VersionIsAnAlpha("v1.0.0-alpha.0") && !BetaBuild_VersionIsAnAlpha("1.0.0-Alpha.0") && !BetaBuild_VersionIsAnAlpha("1.0.0-alpha0"),
+		"a v, a capital, or -alpha. written any other way isn't");
+	Check(!BetaBuild_VersionIsAnAlpha("1.0.0-alpha.0x") && !BetaBuild_VersionIsAnAlpha("1.0.0-alpha.0-beta.0"), "anything after the number isn't");
+	Check(!BetaBuild_VersionIsAnAlpha("1.0.0-alph") && !BetaBuild_VersionIsAnAlpha("") && !BetaBuild_VersionIsAnAlpha(0),
+		"a text that ends early, an empty one and none at all aren't");
+	Check(!BetaBuild_VersionIsA("1.0.0-beta.0", 0), "and no kind to look for finds none");
 }
 
 static void TestTypedWholeNumbers()
@@ -180,7 +206,8 @@ static void TestTheGamesFiles()
 	Check(!commands.empty() && !variables.empty() && !cheats.empty() && !identity.empty() && !winmain.empty() && !aliens.empty()
 		&& !variableCode.empty() && !commandCode.empty(), "the game's source can be read");
 
-	Check(Has(identity, "return BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION);"), "a beta is told by the version the build script wrote");
+	Check(Has(identity, "return BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION) || BetaBuild_VersionIsAnAlpha(AVP_RELEASE_VERSION);"),
+		"a beta, or an alpha, which counts as one, is told by the version the build script wrote");
 	Check(Has(Between(commands, guard, "\"GIVEALLWEAPONS\","), guard), "the 11 commands are there in a beta");
 	Check(Has(Between(variables, guard, "\"TIMESCALE\","), guard), "and the 8 variables");
 	Check(Has(Between(cheats, guard, "\"GOD\""), guard), "and GOD");
@@ -214,6 +241,7 @@ static void TestTheGamesFiles()
 int main()
 {
 	TestWhatIsABeta();
+	TestWhatIsAnAlpha();
 	TestTypedWholeNumbers();
 	TestTypedDecimals();
 	TestTheGamesFiles();
