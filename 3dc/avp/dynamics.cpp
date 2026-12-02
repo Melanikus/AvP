@@ -2775,9 +2775,11 @@ static void CarryingTrack_Report(STRATEGYBLOCK *trackPtr, STRATEGYBLOCK *obstacl
 
 // The log's line for what a track does to the player (a tester's check that a ride carries): when it starts doing something else, and then
 // once a second at most while it goes on. Where each is and which way each faces, in whole degrees round the vertical (a rider on a track
-// that turns turns with it): the player's from its EulerY (4096 to a turn), the track's from its matrix's forward axis
-static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, DYNAMICSBLOCK const *player, DYNAMICSBLOCK const *track)
+// that turns turns with it): the player's from its EulerY (4096 to a turn), the track's from its matrix's forward axis; and the player's
+// health and armour, so a crush shows its damage
+static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK const *playerBlock, DYNAMICSBLOCK const *track)
 {
+	DYNAMICSBLOCK const *player = playerBlock->DynPtr;
 	extern int GlobalFrameCounter;
 	static int lastLineFrame = 0;
 	static TrackCarryOutcome lastOutcome = TrackCarryOutcome::Untouched;
@@ -2813,7 +2815,8 @@ static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, DYNAMICSBLOCK con
 	LogString("Track carry: a track " + std::string(words) + " the player, now at " + std::to_string(player->Position.vx) + " " +
 		std::to_string(player->Position.vy) + " " + std::to_string(player->Position.vz) + " facing " + std::to_string(playerFacing) + " degrees; the track at " +
 		std::to_string(track->Position.vx) + " " + std::to_string(track->Position.vy) + " " + std::to_string(track->Position.vz) + " facing " +
-		std::to_string(trackFacing) + " degrees");
+		std::to_string(trackFacing) + " degrees; health " + std::to_string(playerBlock->SBDamageBlock.Health >> ONE_FIXED_SHIFT) + ", armour " +
+		std::to_string(playerBlock->SBDamageBlock.Armour >> ONE_FIXED_SHIFT));
 }
 
 // A TRACK OBJECT THAT CARRIES ITS RIDERS (track_carry.h; the owner, 2026-12-02: a dropship or an APC arriving with AvPx's players aboard).
@@ -3046,7 +3049,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				// near the track and not touched by it: the log says so once, when the track stops touching the player
 				if (obstaclePtr->SBdptr == Player)
 				{
-					CarryingTrack_LogPlayer(TrackCarryOutcome::Untouched, obDyn, dynPtr);
+					CarryingTrack_LogPlayer(TrackCarryOutcome::Untouched, obstaclePtr, dynPtr);
 				}
 
 				continue;
@@ -3071,7 +3074,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				turned.vx = obDyn->Position.vx + move.vx;
 				turned.vy = obDyn->Position.vy + move.vy;
 				turned.vz = obDyn->Position.vz + move.vz;
-				AvPxRide_TurnPoint(step, &turned);
+				AvPxRide_TurnPoint(step, &turned, obstaclePtr); // named, so what rounding leaves over is kept for this rider (Frost's ae62e9f5)
 				carry.vx = turned.vx - obDyn->Position.vx;
 				carry.vy = turned.vy - obDyn->Position.vy;
 				carry.vz = turned.vz - obDyn->Position.vz;
@@ -3121,7 +3124,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 			if (obstaclePtr->SBdptr == Player)
 			{
-				CarryingTrack_LogPlayer(outcome, obDyn, dynPtr);
+				CarryingTrack_LogPlayer(outcome, obstaclePtr, dynPtr);
 			}
 
 			CarryingTrack_Report(sbPtr, obstaclePtr, met ? &metNormal : &floorNormal, CarryingTrack_FirstContact(obstaclePtr));
