@@ -117,4 +117,8 @@ typedef struct track_object_tools_template
 // targets are told. A carrying track's dynamics call it once its move is kept (dynamics.cpp, MoveCarryingTrack); every other track's behaviour
 extern void TrackObject_NotifyPassedPoints(TRACK_OBJECT_BEHAV_BLOCK *to_bhv, int current_section, int reversing);
 
+// Forgets who stood on which carrying track (dynamics.cpp, track_carry.h rule 5), as a level sets up its track objects: the record names
+// strategy blocks, which a new level reuses
+extern void CarryingTrack_ForgetWhoStood();
+
 #endif
