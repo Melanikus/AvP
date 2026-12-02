@@ -2840,14 +2840,46 @@ Check ($result.Code -eq 0 -and $result.Text.Contains('Online play is only the sa
 # repository's own solution, projects, vcpkg configuration and triplet, so the first row proves the real ones pass. Each row after it breaks one
 # thing in one of them, and must be refused for that reason. The text a row changes must be in its file exactly once, so a row can't quietly
 # stop breaking anything when a project changes.
-$deterministicFiles = @('win32/VS2026/AvP.sln', 'win32/VS2026/AvP.vcxproj', 'dependencies/libbinkdec/win32/VS2026/binkdec_dynamic.vcxproj',
-    'dependencies/libsmackerdec/win32/VS2026/smackerdec_dynamic.vcxproj', 'dependencies/libsmackerenc/win32/VS2026/smackerenc_dynamic.vcxproj',
-    'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake')
+# The projects copied are the ones the real solution names, read from it here the way the check reads it, so a project added to the solution or
+# taken out of it needs no change to this test (2026-12-01, Bishop's order: Dietrich's #343 takes smackerenc_dynamic out of AvP.sln, and whichever
+# of the two merges second must still pass). The rows below break only AvP, binkdec_dynamic and smackerdec_dynamic, which both keep.
+$deterministicFiles = @('win32/VS2026/AvP.sln', 'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake')
+$repositoryFull = [System.IO.Path]::GetFullPath($repository).TrimEnd('\', '/')
+
+foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $repository 'win32/VS2026/AvP.sln')))
+{
+    $match = [regex]::Match($line, '^Project\("\{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942\}"\) = "[^"]+", "([^"]+\.vcxproj)", "\{[0-9A-Fa-f-]{36}\}"$', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+
+    if ($match.Success)
+    {
+        # The solution names a project from its own folder, with backslashes; the list holds it from the repository's root, with forward slashes
+        $full = [System.IO.Path]::GetFullPath((Join-Path (Join-Path $repository 'win32/VS2026') $match.Groups[1].Value.Replace('\', '/')))
+
+        if (-not $full.StartsWith($repositoryFull + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase))
+        {
+            throw "the same-bytes test: the solution names a project outside the repository: $($match.Groups[1].Value)"
+        }
+
+        $deterministicFiles += $full.Substring($repositoryFull.Length + 1).Replace('\', '/')
+    }
+}
+
+if ($deterministicFiles.Count -lt 4)
+{
+    throw 'the same-bytes test: win32/VS2026/AvP.sln names no C++ project'
+}
+
 $deterministicArguments = @('-Repository', $work)
 
 function Make-DeterministicRepository([string]$name = '', [string]$from = '', [string]$to = '')
 {
     Clear-Work
+
+    # a row that breaks a file the solution no longer builds would break nothing, so it stops the test instead
+    if ($name -and $deterministicFiles -cnotcontains $name)
+    {
+        throw "a row of the same-bytes test changes $name, which isn't one of the files the check reads"
+    }
 
     foreach ($file in $deterministicFiles)
     {
@@ -2883,7 +2915,7 @@ $deterministicRows = @(
     @{ File = $avpProject; From = ' /pathmap:$([System.IO.Path]::GetFullPath(''$(MSBuildProjectDirectory)\..\..''))\=\AvP\</AdditionalOptions>'; To = '</AdditionalOptions>'; Reason = 'AvP: the Release|Win32 compile has no /pathmap:'; What = 'and without /pathmap' },
     @{ File = $avpProject; From = '/PDBALTPATH:%_PDB% /Brepro %(AdditionalOptions)'; To = '/PDBALTPATH:%_PDB% %(AdditionalOptions)'; Reason = 'AvP: the Release|Win32 link has no /Brepro'; What = 'the game linked without /Brepro is refused' },
     @{ File = 'dependencies/libbinkdec/win32/VS2026/binkdec_dynamic.vcxproj'; From = '<AdditionalOptions>/Brepro /experimental'; To = '<AdditionalOptions>/experimental'; Reason = 'binkdec_dynamic: the Release|Win32 compile has no /Brepro'; What = 'a library of ours compiled without /Brepro is refused' },
-    @{ File = 'dependencies/libsmackerenc/win32/VS2026/smackerenc_dynamic.vcxproj'; From = '/PDBALTPATH:%_PDB% /Brepro'; To = '/PDBALTPATH:%_PDB%'; Reason = 'smackerenc_dynamic: the Release|Win32 link has no /Brepro'; What = 'and one linked without it' },
+    @{ File = 'dependencies/libsmackerdec/win32/VS2026/smackerdec_dynamic.vcxproj'; From = '/PDBALTPATH:%_PDB% /Brepro'; To = '/PDBALTPATH:%_PDB%'; Reason = 'smackerdec_dynamic: the Release|Win32 link has no /Brepro'; What = 'and one linked without it' },
     @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup Condition=`"'`$(Configuration)|`$(Platform)'=='Release|Win32'`">`r`n    <ClCompile />`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = 'AvP: 2 Release|Win32 ItemDefinitionGroups'; What = 'a second Release group, which could undo the first, is refused' },
     @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup>`r`n    <Link>`r`n      <AdditionalOptions>/INCREMENTAL</AdditionalOptions>`r`n    </Link>`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in Link outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'a group for every build that replaces the link''s switches is refused' },
     @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\3dc\one.cpp`">`r`n      <AdditionalOptions>/O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in ClCompile outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'and one file whose own switches replace them' },
