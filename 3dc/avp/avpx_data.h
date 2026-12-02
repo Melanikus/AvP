@@ -130,11 +130,16 @@ void AvPxRain_MakeOnCard();
 // level), moved and drawn by shaders/rain.vsh
 void AvPxRain_DrawOnCard();
 
-// Each frame, after the rain and before the water: every waterfall one of whose modules is on screen draws its sheet (when the main list
-// has the room for it: never by drawing the lists out early), moves and draws its spray, and makes its ripples
+// Each frame, after the rain and before the water: every waterfall one of whose modules is on screen is marked to have its sheet drawn,
+// its picture run down, its spray moved and drawn, and its ripples made
 void AvPxFall_Draw();
 
-// After AvPx's last main list writer (the waterfall sheets), each frame: what the frame draws after it is measured from here, in its last drawing
+// In the frame's last drawing, just before the water: the sheets marked are drawn on the card (shaders/waterfall.vsh), each in one draw.
+// Never the main list
+void AvPxFall_DrawOnCard();
+
+// After AvPx's waterfalls, each frame: what the frame draws after this point is measured from here, in its last drawing (AvPx writes nothing
+// to the main list now: its water, rain and waterfall sheets are all drawn on the card)
 void AvPxMainList_NoteTheEnd();
 
 // A new level: the log names its early flushes again, up to the most a level (d3d_render.cpp)

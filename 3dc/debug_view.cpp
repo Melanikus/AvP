@@ -13,19 +13,9 @@ void DebugView_Set(bool normals, bool normalColours, bool wireframe)
 	wireframeAsked = wireframe;
 }
 
-bool DebugView_Normals()
-{
-	return normalsAsked;
-}
-
 bool DebugView_NormalColours()
 {
 	return normalColoursAsked;
-}
-
-bool DebugView_Wireframe()
-{
-	return wireframeAsked;
 }
 
 std::string DebugView_Words()
