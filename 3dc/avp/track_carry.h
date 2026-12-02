@@ -32,14 +32,16 @@
 // How far below an object the track's top may be for the object to be standing on it, in millimetres (its sweep down; rule 2's riders)
 int const kTrackCarryRiderProbeMm = 50;
 
-// How far below an object in the air one of the track's floors may be for the object to be aboard, in millimetres: it keeps the vehicle's
-// motion, as anything in the air inside a moving vehicle does (a marine jumping in a moving trolley, an NPC dropping onto its floor). The
-// object must also be inside the box the track's step sweeps, so one above an open flatbed is aboard only within the probe of its top
+// How far below an object in the air one of the track's floors may be for the object to be aboard in the track's first second (rule 5), in
+// millimetres: riders placed aboard as the level loads are carried as they drop onto its floor. The object must also be inside the box
+// the track's step sweeps, so one above an open flatbed is aboard only within the probe of its top. Later, one in the air flies by his own
+// motion: a marine jumping in a moving trolley by the velocity rule 9 hands him as he leaves its floor
 int const kTrackCarryAboardMm = 2000;
 
-// Who in the air is aboard (rule 5): one that stood on the track within this long (a jump, in the game's time, 65536 a second: a second and
-// a half), or anything while the track is this young (riders placed aboard as the level loads drop onto its floor in its first second).
-// Anything else in the air keeps its own motion: an alien leaping over a moving platform isn't dragged with it (Drake's review of ce7fb927)
+// How long a jump from the track may last and still be a landing back on it (rule 9: the velocity it handed him taken back out), in the
+// game's time, 65536 a second: a second and a half. And how young the track is while anything in the air above it is aboard (rule 5:
+// riders placed aboard as the level loads drop onto its floor in its first second). Anything else in the air keeps its own motion: an
+// alien leaping over a moving platform isn't dragged with it (Drake's review of ce7fb927)
 int const kTrackCarryAboardTime = 65536 * 3 / 2;
 int const kTrackCarryStartTime = 65536;
 
@@ -60,8 +62,10 @@ enum class TrackCarryOutcome
 	Stayed,      // standing on the track, but a wall stops its move: left where it is, unhurt
 };
 
-// Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room for its move
-// (the push when met, the track's move when standing). floorComes: standing, its floor rises into it, and there is no room even to rise with it
+// Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room in the level
+// for its move (the push when met, the track's move when standing): the landscape and its static objects, props and parked vehicles
+// (the owner, 2026-12-02: "Yes, props squash"); never people or anything else that moves, which a rider or a man pushed may clip into
+// ("for v1 marine can clip"), so nobody is crushed against another person. floorComes: standing, its floor rises into it, and there is no room even to rise with it
 TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool floorComes);
 
 // Rule 3: the push, along direction (a unit vector, 65536 long) by distanceLeft - distanceToHit + granularity millimetres. Nothing for a
