@@ -594,6 +594,19 @@ jobs:
         shell: pwsh
         run: ./tools/check-online-play.ps1
 
+      # The editor's public code, read as text by the new-function check as release.yml reads it (the owner's ruling, 2026-12-01: "Editor
+      # counts"): no token kept, its newest commit only, no submodules, in a folder of its own. Only the real-code line reads it; the test's own
+      # rows make their own editor.
+      - name: Check out the editor's code, to read
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Melanikus/AVP_OpenInteng
+          ref: main
+          path: editor-code
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+
       - name: Test the new-function check
         shell: pwsh
         run: ./tests/release-test.ps1 -OnlyNewFunctions
