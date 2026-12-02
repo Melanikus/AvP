@@ -36,9 +36,9 @@ bool AvPxRide_Steps(VECTORCH const *fromPos, MATRIXCH const *fromMat, VECTORCH c
                     AvPxRideStep steps[kAvPxRideMostSubSteps], int *count);
 
 // A rider's place, already carried by the step's move, turned round the step's pivot by the step's turn. rider names the rider (its strategy block):
-// what rounding its place to whole units leaves over is kept for it from one step and frame to the next, while it is carried in each frame, so a rider
-// close to the pivot, whose every step moves it less than half a unit, still goes round (Drake's 18:48 film: 124 mm from the pivot, 87 degrees, and it
-// stayed where it was). With no rider named, nothing is kept
+// what rounding its place to whole units leaves over is kept for it from one step to the next, frames in which its track doesn't turn included, so
+// a rider close to the pivot, whose every step moves it less than half a unit, still goes round (Drake's 18:48 film: 124 mm from the pivot, 87 degrees,
+// and it stayed where it was). With no rider named, nothing is kept
 void AvPxRide_TurnPoint(AvPxRideStep const *step, VECTORCH *position, void const *rider = 0);
 
 // The same, with what is left over in the caller's hands: remainder (3 numbers, in units, each under one) is the rider's place past its whole-unit
