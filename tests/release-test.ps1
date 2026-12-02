@@ -2970,7 +2970,7 @@ Check ($result.Code -eq 0) "and with its source there, it passes. It said: $($re
 $programListText = Get-Content -Raw (Join-Path $repository 'tools/package-programs.txt')
 $listedAlways = @([regex]::Matches($programListText, '(?m)^always ([A-Za-z0-9_]+\.(exe|dll))\r?$') | ForEach-Object { $_.Groups[1].Value })
 Check ($listedAlways.Count -eq 14 -and (Compare-Object $listedAlways $packagePrograms).Count -eq 0) "tools/package-programs.txt says every package carries the game and the same 13 libraries as this test's good package ($($listedAlways -join ', '))"
-Check (-not $programListText.ToLowerInvariant().Contains("`nalways libsmackerenc") -and -not $programListText.ToLowerInvariant().Contains("`nwhen-imported libsmackerenc")) 'and not libsmackerenc.dll, which nothing loads'
+Check ($programListText -notmatch '(?im)^(always|when-imported) libsmackerenc') 'and not libsmackerenc.dll, which nothing loads, on any line, the first too'
 
 foreach ($name in @($packagePrograms | Where-Object { $_ -cnotin 'AvPx.exe', 'D3DCompiler_43.dll', 'd3dx9_43.dll' }))
 {
@@ -2988,6 +2988,30 @@ foreach ($extra in 'libsmackerenc.dll', 'extra.dll', 'vorbisenc.dll', 'Tool.exe'
     Write-Sums
     Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/$extra is in the package, and tools/package-programs.txt doesn't name it" "a package with bin/$extra, its licence named and its hash listed, is refused"
 }
+
+# A hidden file is a file (Drake's review of #343, 2026-12-01): Get-ChildItem passes over one unless it is given -Force, so the listings that
+# say what may be in the package ask for them, and a hidden file or folder anywhere in the package is refused. Each is hidden before
+# Write-Sums, which lists without -Force, so none is on the list of hashes: a check that can't see it would take the package. A check
+# that lists hidden files names one first when it breaks its own rule.
+foreach ($case in @(
+    @('bin/extra.dll', "bin/extra.dll is in the package, and tools/package-programs.txt doesn't name it"),
+    @('evil.dll', 'evil.dll is something Windows runs, and only the game and its own libraries'),
+    @('bin/msvcp140_1.dll', 'bin/msvcp140_1.dll is hidden, and nothing in a package may be'),
+    @('notes.txt', 'notes.txt is hidden, and nothing in a package may be')))
+{
+    Make-GoodPackage
+    Write-File (Join-Path $package $case[0]) 'something no one meant to ship'
+    [System.IO.File]::SetAttributes((Join-Path $package $case[0]), [System.IO.FileAttributes]::Hidden)
+    Write-Sums
+    Expect-Refused 'check-release-package.ps1' (Package-Arguments) $case[1] "a package with a hidden $($case[0]) is refused"
+}
+
+# A hidden folder too, with an ordinary file in it, which a listing without -Force never goes into
+Make-GoodPackage
+Write-File (Join-Path $package 'more/inside.txt') 'in a hidden folder'
+[System.IO.File]::SetAttributes((Join-Path $package 'more'), [System.IO.FileAttributes]::Directory -bor [System.IO.FileAttributes]::Hidden)
+Write-Sums
+Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'more is hidden, and nothing in a package may be' 'a package with a hidden folder is refused'
 
 # A part of Microsoft's runtime that a program imports may be there too, and a name in other capitals is the same name, as Windows has it
 Make-GoodPackage
@@ -3011,6 +3035,7 @@ $buildScriptText = Get-Content -Raw (Join-Path $repository 'tools/build-and-pack
 $packageCheckText = Get-Content -Raw (Join-Path $repository 'tools/check-release-package.ps1')
 Check ($packageCheckText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'") -and $buildScriptText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'")) 'both the package check and the build read the same list, beside them'
 Check ($packageCheckText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'") -and $buildScriptText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'")) 'and read its lines by the same rule, letter for letter'
+Check ($buildScriptText.Contains('$builtNames = @(Get-ChildItem -LiteralPath $programFolder -File -Force |')) 'and the build lists what it built with hidden files too, so a hidden library stops it as well'
 Check (-not $buildScriptText.ToLowerInvariant().Contains('licences/libsmackerenc') -and -not $buildScriptText.Contains("sources\libsmackerenc") -and -not $buildScriptText.Contains("'libsmackerenc.dll'")) 'the build packs no libsmackerenc: its DLL, licence and source left the package (#343)'
 Check (-not (Get-Content -Raw (Join-Path $repository 'win32/VS2026/AvP.sln')).Contains('smackerenc_dynamic')) 'and AvP.sln builds no libsmackerenc.dll'
 

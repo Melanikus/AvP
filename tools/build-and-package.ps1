@@ -158,7 +158,8 @@ do {
 # --- The programs in bin are exactly those tools/package-programs.txt names (AvP issue #343, added 2026-12-01 by Melanikus (Dietrich) for
 # the AvP port): every "always" one, and none it doesn't name. The build's Release folder can hold a library nothing here asked for (one a
 # local build left, or a project added to AvP.sln), and *.dll above copies it all, so the build stops here rather than ship it.
-# tools/check-release-package.ps1 holds a finished package to the same list.
+# tools/check-release-package.ps1 holds a finished package to the same list. The listing asks for hidden files too (-Force), which
+# Get-ChildItem otherwise leaves out.
 $alwaysInBin = @()
 $whenImportedInBin = @()
 
@@ -170,7 +171,7 @@ foreach ($line in @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package-p
 
 if ($alwaysInBin.Count -eq 0) { throw 'tools/package-programs.txt names no program every package carries' }
 
-$builtNames = @(Get-ChildItem -LiteralPath $programFolder -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { $_.Name })
+$builtNames = @(Get-ChildItem -LiteralPath $programFolder -File -Force | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { $_.Name })
 
 foreach ($name in $alwaysInBin) {
     if (@($builtNames | Where-Object { $_ -ieq $name }).Count -eq 0) { throw "bin\$name was not built or copied, and tools/package-programs.txt says every package carries it" }
