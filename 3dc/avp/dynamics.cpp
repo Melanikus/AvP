@@ -2896,6 +2896,61 @@ static void CarryingTrack_MakeBox(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// WHO STOOD ON WHICH CARRYING TRACK, AND WHEN (track_carry.h rule 5: one that jumps in a vehicle stays aboard while the jump lasts). Time is
+// the carrying tracks' own clock: each frame's time added once, by the first track to move in it. A small table, the oldest entry taken
+// for a new pair; strategy blocks are only compared, never read through
+static struct { STRATEGYBLOCK const *track; STRATEGYBLOCK const *rider; int64_t when; } CarryingTrackStood[64];
+static int64_t CarryingTrackClock = 0;
+static int CarryingTrackClockFrame = -1;
+
+static void CarryingTrack_Tick()
+{
+	extern int GlobalFrameCounter;
+
+	if (GlobalFrameCounter != CarryingTrackClockFrame)
+	{
+		CarryingTrackClockFrame = GlobalFrameCounter;
+		CarryingTrackClock += NormalFrameTime;
+	}
+}
+
+static void CarryingTrack_Stood(STRATEGYBLOCK const *track, STRATEGYBLOCK const *rider)
+{
+	int oldest = 0;
+
+	for (int i = 0; i < 64; i++)
+	{
+		if (CarryingTrackStood[i].track == track && CarryingTrackStood[i].rider == rider)
+		{
+			CarryingTrackStood[i].when = CarryingTrackClock;
+			return;
+		}
+
+		if (!CarryingTrackStood[i].track || CarryingTrackStood[i].when < CarryingTrackStood[oldest].when)
+		{
+			oldest = i;
+		}
+	}
+
+	CarryingTrackStood[oldest].track = track;
+	CarryingTrackStood[oldest].rider = rider;
+	CarryingTrackStood[oldest].when = CarryingTrackClock;
+}
+
+// the clock's time since the rider last stood on the track, negative for never
+static int64_t CarryingTrack_SinceStood(STRATEGYBLOCK const *track, STRATEGYBLOCK const *rider)
+{
+	for (int i = 0; i < 64; i++)
+	{
+		if (CarryingTrackStood[i].track == track && CarryingTrackStood[i].rider == rider)
+		{
+			return CarryingTrackClock - CarryingTrackStood[i].when;
+		}
+	}
+
+	return -1;
+}
+
 // Standing on the track: its feet within the probe of one of the track's floors (a face that points up), above it or a little into it. Its box is
 // lifted by the probe and swept straight down twice that far, because the sweep gives up on a box with any corner already behind a face
 // (DistanceMovedBeforeNRBBHitsPolygon), and a rider resting on the track is often a millimetre into its top. Says which floor, in *floorNormal
@@ -3031,6 +3086,7 @@ static bool CarryingTrack_Met(DYNAMICSBLOCK *obDyn, int trackPolyCount, VECTORCH
 // round the track by the step's turn; then the track where the step ends. False when it crushes something: the track stays where it was
 static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 {
+	TRACK_OBJECT_BEHAV_BLOCK const *const trackBehav = (TRACK_OBJECT_BEHAV_BLOCK const *)sbPtr->SBdataptr;
 	extern DAMAGE_PROFILE FallingDamage;
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
 	VECTORCH const move = step->move;
@@ -3099,7 +3155,8 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 		// only one with a display block: a NULL in the list would pass over every polygon that names no object (Drake's NIT)
 		if (obstaclePtr->SBdptr && reachable(obstaclePtr) && (CarryingTrack_Standing(obstaclePtr->DynPtr, trackPolyCount, &unused) ||
-			(!obstaclePtr->DynPtr->IsInContactWithFloor && CarryingTrack_Above(obstaclePtr->DynPtr, trackPolyCount))))
+			(!obstaclePtr->DynPtr->IsInContactWithFloor && TrackCarry_AboardInTheAir(true, CarryingTrack_Above(obstaclePtr->DynPtr, trackPolyCount),
+			CarryingTrack_SinceStood(sbPtr, obstaclePtr), trackBehav ? trackBehav->carryTime : -1))))
 		{
 			passengers[passengerCount++] = obstaclePtr->SBdptr;
 		}
@@ -3137,7 +3194,16 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			// aboard in the air: neither standing on it nor met, off the ground, above one of its floors. It keeps the vehicle's motion as a rider
 			// does (the 19:16 two-rider run: Civ 02, still dropping onto the floor, was left behind, and the player carried into him), but it
 			// isn't on the floor: never reported there, never crushed
-			bool const airborne = !standing && !met && !obDyn->IsInContactWithFloor && CarryingTrack_Above(obDyn, trackPolyCount);
+			// (rule 5: only one that stood on it within a jump's time, or anything in the track's first second; an alien leaping over a
+			// moving platform it never stood on keeps its own motion, Drake's review of ce7fb927)
+			bool const inTheAir = !standing && !met && !obDyn->IsInContactWithFloor;
+			bool const airborne = inTheAir && TrackCarry_AboardInTheAir(true, CarryingTrack_Above(obDyn, trackPolyCount),
+				CarryingTrack_SinceStood(sbPtr, obstaclePtr), trackBehav ? trackBehav->carryTime : -1);
+
+			if (standing)
+			{
+				CarryingTrack_Stood(sbPtr, obstaclePtr);
+			}
 
 			if (!met && !standing && !airborne)
 			{
@@ -3264,6 +3330,7 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 	int count = 0;
 
 	dynPtr->Displacement.vx = dynPtr->Displacement.vy = dynPtr->Displacement.vz = 0;
+	CarryingTrack_Tick();
 
 	// only a frame its behaviour gave a place to go (bh_track.cpp); without one it stays where it is
 	if (!trackBehav || !trackBehav->carryReady)

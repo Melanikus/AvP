@@ -43,8 +43,13 @@ void TrackCarry_Push(int32_t const direction[3], int distanceLeft, int distanceT
 
 bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStood, int64_t trackTime)
 {
-	(void)sinceStood; (void)trackTime; // RED: not yet used
-	return airborne && aboveFloor;
+	if (!airborne || !aboveFloor)
+	{
+		return false;
+	}
+
+	// it stood on the track within a jump's time, or the track is in its first second (riders placed aboard as the level loads)
+	return (sinceStood >= 0 && sinceStood <= kTrackCarryAboardTime) || (trackTime >= 0 && trackTime < kTrackCarryStartTime);
 }
 
 int TrackCarry_CrushScale(int normalFrameTime)

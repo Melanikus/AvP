@@ -104,6 +104,7 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 	to_bhv->carryPointsSection = 0;
 	to_bhv->carryPointsReversing = 0;
 	to_bhv->carryWaitFrames = 30;
+	to_bhv->carryTime = 0;
 
 
 	to_bhv->num_special_track_points=to_tt->num_special_track_points;
@@ -221,6 +222,11 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 
 	if (to_bhv->carriesRiders)
 	{
+		if (to_bhv->carryTime < 0x40000000 - 65536)
+		{
+			to_bhv->carryTime += NormalFrameTime;
+		}
+
 		// a frame whose move the dynamics never took: its points are told now, so none is lost
 		if (to_bhv->carryReady)
 		{
