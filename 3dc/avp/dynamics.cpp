@@ -8,6 +8,9 @@
 // Modified 2026-11-09 by Melanikus for the AvP port:
 //   NEWDYNAMICCOLLISIONS: the smallest move that counts shrinks with a short frame, so a slide along a wall goes on at any frame rate
 //   (issue #180, the owner's own exception to keeping the 1999 movement: see new_dynamic_collisions.h)
+// Modified 2026-12-02 by Melanikus (Dietrich) for the AvP port:
+//   a track object a level flags (AVPXRIDE) carries what stands on it, pushes what it meets, and crushes what it pushes against a wall
+//   (MoveCarryingTrack, track_carry.h); its polygons are turned into the world as a static object's are
 
 /* KJL 12:42:43 29/12/98 - this is effectively Dynamics V4.0. If you think this code looks bad,
 you should have seen the previous versions. */
@@ -34,6 +37,7 @@ you should have seen the previous versions. */
 #include "weapons.h"
 #include "pheromone.h"
 #include "bh_track.h"
+#include "track_carry.h"
 #include "bh_fan.h"
 #include "detaillevels.h"
 #include "dxlog.h"
@@ -214,6 +218,13 @@ static void (*MakeStaticBoundingBoxForObject)(STRATEGYBLOCK *sbPtr);
 static int (*RelocationIsValid)(STRATEGYBLOCK *sbPtr);
 
 static void MovePlatformLift(STRATEGYBLOCK *sbPtr);
+static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr);
+
+// A track object flagged to carry its riders (track_carry.h): it isn't static, but its polygons are turned into the world as a static one's are
+static bool IsCarryingTrack(STRATEGYBLOCK const *sbPtr)
+{
+	return sbPtr && sbPtr->I_SBtype == I_BehaviourTrackObject && sbPtr->DynPtr && !sbPtr->DynPtr->IsStatic;
+}
 static void FindLandscapePolygonsInParticlesPath(PARTICLE *particlePtr, VECTORCH *displacementPtr);
 
 VECTORCH *GetNearestModuleTeleportPoint(MODULE* thisModulePtr, VECTORCH* positionPtr);
@@ -393,7 +404,15 @@ extern void ObjectDynamics(void)
 			/* initialise near polygons array */	
 			CollisionPolysPtr = &CollisionPolysArray[0];
 			NumberOfCollisionPolys=0;
-			MovePlatformLift(sbPtr);
+
+			if (IsCarryingTrack(sbPtr))
+			{
+				MoveCarryingTrack(sbPtr);
+			}
+			else
+			{
+				MovePlatformLift(sbPtr);
+			}
 		}
 		else if (dynPtr->StopOnCollision)
 	  	{
@@ -2638,6 +2657,293 @@ static void FindObjectsToRelocateAgainst(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// The flagged track's own polygons, kept apart for its whole sweep: the room checks below fill the collision array with others
+static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
+
+// Moves an object by move, and keeps it there only if it fits: no polygon of the landscape or of a static object reaches into its box. When
+// one does, it goes back where it was, as MovePlatformLift puts the player back ("sorry, no room!"). Says whether it was kept.
+static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move)
+{
+	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
+	int k;
+
+	obDyn->Position.vx += move->vx;
+	obDyn->Position.vy += move->vy;
+	obDyn->Position.vz += move->vz;
+	obDyn->PrevPosition = obDyn->Position;
+
+	for (k = 0; k < 8; k++)
+	{
+		obDyn->ObjectVertices[k].vx += move->vx;
+		obDyn->ObjectVertices[k].vy += move->vy;
+		obDyn->ObjectVertices[k].vz += move->vz;
+	}
+
+	FindLandscapePolygonsInObjectsVicinity(obstaclePtr);
+	FindObjectsToRelocateAgainst(obstaclePtr);
+
+	{
+		struct ColPolyTag *polyPtr = CollisionPolysArray;
+		int polysLeft = NumberOfCollisionPolys;
+
+		for (; polysLeft; polysLeft--, polyPtr++)
+		{
+			if (!DoesPolygonIntersectNRBB(polyPtr, obDyn->ObjectVertices))
+			{
+				continue;
+			}
+
+			// how far its deepest corner lies behind the polygon (MovePlatformLift's own sum)
+			VECTORCH vertex = obDyn->ObjectVertices[WhichNRBBVertex(obDyn, &(polyPtr->PolyNormal))];
+
+			vertex.vx -= polyPtr->PolyPoint[0].vx;
+			vertex.vy -= polyPtr->PolyPoint[0].vy;
+			vertex.vz -= polyPtr->PolyPoint[0].vz;
+
+			if (-DotProduct(&vertex, &(polyPtr->PolyNormal)) > 0)
+			{
+				obDyn->Position.vx -= move->vx;
+				obDyn->Position.vy -= move->vy;
+				obDyn->Position.vz -= move->vz;
+				obDyn->PrevPosition = obDyn->Position;
+
+				for (k = 0; k < 8; k++)
+				{
+					obDyn->ObjectVertices[k].vx -= move->vx;
+					obDyn->ObjectVertices[k].vy -= move->vy;
+					obDyn->ObjectVertices[k].vz -= move->vz;
+				}
+
+				return false;
+			}
+		}
+	}
+
+	return true;
+}
+
+// What a pushed object was about to move into the track this frame, it doesn't: the part of its own move and impulse against the push goes
+// (MovePlatformLift does the same for the part downwards, its only direction)
+static void CarryingTrack_StopMoveInto(DYNAMICSBLOCK *obDyn, VECTORCH const *direction)
+{
+	int const into = DotProduct(&obDyn->Displacement, (VECTORCH *)direction);
+	int const pushedAgainst = DotProduct(&obDyn->LinImpulse, (VECTORCH *)direction);
+
+	if (into < 0)
+	{
+		obDyn->Displacement.vx -= MUL_FIXED(direction->vx, into);
+		obDyn->Displacement.vy -= MUL_FIXED(direction->vy, into);
+		obDyn->Displacement.vz -= MUL_FIXED(direction->vz, into);
+		obDyn->DistanceLeftToMove = Magnitude(&obDyn->Displacement);
+	}
+
+	if (pushedAgainst < 0)
+	{
+		obDyn->LinImpulse.vx -= MUL_FIXED(direction->vx, pushedAgainst);
+		obDyn->LinImpulse.vy -= MUL_FIXED(direction->vy, pushedAgainst);
+		obDyn->LinImpulse.vz -= MUL_FIXED(direction->vz, pushedAgainst);
+	}
+}
+
+// Both sides hear of the contact, as MovePlatformLift tells them: the object, that the track met it (and, for a face that points up, that
+// it stands on a floor); the track, what it met
+static void CarryingTrack_Report(STRATEGYBLOCK *trackPtr, STRATEGYBLOCK *obstaclePtr, VECTORCH const *normal)
+{
+	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
+	COLLISIONREPORT *reportPtr = AllocateCollisionReport(trackPtr->DynPtr);
+
+	if (reportPtr)
+	{
+		reportPtr->ObstacleSBPtr = obstaclePtr;
+		reportPtr->ObstacleNormal.vx = -normal->vx;
+		reportPtr->ObstacleNormal.vy = -normal->vy;
+		reportPtr->ObstacleNormal.vz = -normal->vz;
+	}
+
+	reportPtr = AllocateCollisionReport(obDyn);
+
+	if (reportPtr)
+	{
+		reportPtr->ObstacleSBPtr = trackPtr;
+		reportPtr->ObstacleNormal = *normal;
+	}
+
+	if (obDyn->GravityOn && normal->vy < -FLOOR_THRESHOLD)
+	{
+		obDyn->IsInContactWithFloor = 1;
+
+		if (normal->vy < -NEARLYFLATFLOOR_THRESHOLD)
+		{
+			obDyn->IsInContactWithNearlyFlatFloor = 1;
+		}
+	}
+}
+
+// A TRACK OBJECT THAT CARRIES ITS RIDERS (track_carry.h; the owner, 2026-12-02: a dropship or an APC arriving with AvPx's players aboard).
+// Its behaviour (bh_track.cpp) made this frame's teleport its Displacement. Its own polygons are swept along that move against every moving
+// object, as MovePlatformLift sweeps a lift's up and down, here in any direction; each object meets track_carry.h's rules: met, it is pushed
+// out of the way, or crushed against a wall with the platform lift's own squash; standing on it, it is carried along. Then the track goes to
+// where the track put it, unless it is crushing something, which holds it still this frame as a platform lift is held.
+static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
+{
+	extern DAMAGE_PROFILE FallingDamage;
+	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
+	VECTORCH const move = dynPtr->Displacement;
+	VECTORCH direction = move;
+	int moveLength;
+	int trackPolyCount;
+	int minX, maxX, minY, maxY, minZ, maxZ;
+	bool crushing = false;
+
+	if (!move.vx && !move.vy && !move.vz)
+	{
+		return;
+	}
+
+	// rule 1: a move too long for one frame is a jump: it goes there as a stock track does, carrying and pushing nothing
+	if (TrackCarry_IsJump(move.vx, move.vy, move.vz))
+	{
+		AddVectorToVector(move, dynPtr->Position);
+		return;
+	}
+
+	moveLength = Magnitude(&dynPtr->Displacement);
+	Normalise(&direction);
+
+	// its own polygons in the world, over the whole of its move
+	{
+		VECTORCH zero = {0,0,0};
+		MakeDynamicBoundingBoxForObject(sbPtr, &(dynPtr->Position));
+		TestShapeWithDynamicBoundingBox(sbPtr->SBdptr, dynPtr);
+		MakeDynamicBoundingBoxForObject(sbPtr, &zero);
+	}
+
+	trackPolyCount = NumberOfCollisionPolys;
+	memcpy(CarryingTrackPolys, CollisionPolysArray, (size_t)trackPolyCount * sizeof(struct ColPolyTag));
+
+	// the box an object has to touch to be met or carried: the track's whole move, and the probe's height above it for a rider
+	minX = DBBMinX;
+	maxX = DBBMaxX;
+	minY = DBBMinY - kTrackCarryRiderProbeMm;
+	maxY = DBBMaxY;
+	minZ = DBBMinZ;
+	maxZ = DBBMaxZ;
+
+	{
+		int32_t const directionParts[3] = { direction.vx, direction.vy, direction.vz };
+		int i = NumberOfDynamicObjects;
+
+		while (i--)
+		{
+			STRATEGYBLOCK *obstaclePtr = DynamicObjectsList[i];
+			DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
+			int distanceToMove = moveLength;
+			VECTORCH metNormal = {0,0,0};
+			VECTORCH floorNormal = {0,0,0};
+			VECTORCH carry = move;
+			bool met;
+			bool standing = false;
+			int p;
+
+			// not itself, and only what moves on its own with a box of its own (the player, the aliens, the marines): a static object, a lift or
+			// another track never is
+			if (obstaclePtr == sbPtr || !obDyn || obDyn->IsStatic || obDyn->OnlyCollideWithObjects || obDyn->DynamicsType != DYN_TYPE_NRBB_COLLISIONS)
+			{
+				continue;
+			}
+
+			{
+				VECTORCH const *v = obDyn->ObjectVertices;
+
+				if (!((maxX >= v[7].vx) && (minX <= v[0].vx) && (maxY >= v[7].vy) && (minY <= v[0].vy) && (maxZ >= v[7].vz) && (minZ <= v[0].vz)))
+				{
+					continue;
+				}
+			}
+
+			// met: the object moving the other way against the track's polygons, as MovePlatformLift sweeps
+			DirectionOfTravel.vx = -direction.vx;
+			DirectionOfTravel.vy = -direction.vy;
+			DirectionOfTravel.vz = -direction.vz;
+
+			for (p = 0; p < trackPolyCount; p++)
+			{
+				int const d = DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], distanceToMove);
+
+				if (d >= 0)
+				{
+					distanceToMove = d;
+					metNormal = CarryingTrackPolys[p].PolyNormal;
+				}
+			}
+
+			met = distanceToMove != moveLength;
+
+			// standing on it: its own sweep straight down meets one of the track's floors (a face that points up) within the probe
+			if (!met)
+			{
+				DirectionOfTravel.vx = 0;
+				DirectionOfTravel.vy = ONE_FIXED;
+				DirectionOfTravel.vz = 0;
+
+				for (p = 0; p < trackPolyCount && !standing; p++)
+				{
+					if (CarryingTrackPolys[p].PolyNormal.vy < -FLOOR_THRESHOLD &&
+						DistanceMovedBeforeObjectHitsPolygon(obDyn, &CarryingTrackPolys[p], kTrackCarryRiderProbeMm) >= 0)
+					{
+						standing = true;
+						floorNormal = CarryingTrackPolys[p].PolyNormal;
+					}
+				}
+			}
+
+			if (!met && !standing)
+			{
+				continue;
+			}
+
+			// rule 3: a push goes what was left of the move, and the granularity, along it; a rider goes the whole move
+			if (met)
+			{
+				int32_t push[3];
+
+				TrackCarry_Push(directionParts, moveLength, distanceToMove, COLLISION_GRANULARITY, push);
+				carry.vx = push[0];
+				carry.vy = push[1];
+				carry.vz = push[2];
+			}
+
+			// rule 2, with rule 4's damage for a crush
+			switch (TrackCarry_Decide(met, standing, CarryingTrack_MoveIfRoom(obstaclePtr, &carry)))
+			{
+				case TrackCarryOutcome::Crushed:
+					CauseDamageToObject(obstaclePtr, &FallingDamage, TrackCarry_CrushScale(NormalFrameTime), NULL);
+					crushing = true;
+					break;
+
+				case TrackCarryOutcome::Pushed:
+					CarryingTrack_StopMoveInto(obDyn, &direction);
+					UpdateDisplayBlockData(obstaclePtr);
+					break;
+
+				case TrackCarryOutcome::Carried:
+					UpdateDisplayBlockData(obstaclePtr);
+					break;
+
+				default:
+					break;
+			}
+
+			CarryingTrack_Report(sbPtr, obstaclePtr, met ? &metNormal : &floorNormal);
+		}
+	}
+
+	if (!crushing)
+	{
+		AddVectorToVector(move, dynPtr->Position);
+	}
+}
+
 static void MakeDynamicBoundingBoxForObject(STRATEGYBLOCK *sbPtr, VECTORCH *worldOffsetPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -2718,7 +3024,7 @@ static void TestShapeWithDynamicBoundingBox(DISPLAYBLOCK *objectPtr, DYNAMICSBLO
 
 		if (dynPtr)
 		{
-			if (dynPtr->IsStatic)
+			if (dynPtr->IsStatic || IsCarryingTrack(objectPtr->ObStrategyBlock))
 			{
 				needToRotate = 1;
 			}
@@ -2902,7 +3208,7 @@ static void TestShapeWithParticlesDynamicBoundingBox(DISPLAYBLOCK *objectPtr)
 
 		if (dynPtr)
 		{
-			if (dynPtr->IsStatic)
+			if (dynPtr->IsStatic || IsCarryingTrack(objectPtr->ObStrategyBlock))
 			{
 				needToRotate = 1;
 			}
@@ -3085,7 +3391,7 @@ static void TestShapeWithStaticBoundingBox(DISPLAYBLOCK *objectPtr)
 
 		if (dynPtr)
 		{
-			if (dynPtr->IsStatic)
+			if (dynPtr->IsStatic || IsCarryingTrack(objectPtr->ObStrategyBlock))
 			{
 				needToRotate = 1;
 			}

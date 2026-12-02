@@ -594,6 +594,9 @@
     <ClCompile Include="..\..\3dc\avp\track.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\track_carry.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\avp\triggers.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
