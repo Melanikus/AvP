@@ -4343,3 +4343,23 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 	          + std::to_string(AvPxFallCount) + " waterfalls (the rain as the load read it)");
 	ShareTheFallsAndTiles(file, false);
 }
+
+// A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST (avpx_data.h). Kept after the load's own, in the order added; the first of a name wins, as LevelImage
+// looks. Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+void AvPxData_KeepLevelPicture(char const *name, int image)
+{
+	if (!name || !name[0] || image < 0)
+	{
+		return;
+	}
+
+	for (std::pair<std::string, int> const &each : levelPictures)
+	{
+		if (!_stricmp(each.first.c_str(), name))
+		{
+			return;
+		}
+	}
+
+	levelPictures.push_back({ name, image });
+}

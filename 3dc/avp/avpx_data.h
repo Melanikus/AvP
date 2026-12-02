@@ -105,6 +105,12 @@ void AvPxData_ReadLevel(struct _RifHandle *level);
 // read it, and so do the falls' sounds. Editor only: the game never calls it. Added 2026-12-01 by Melanikus (Vasquez)
 void AvPxData_ReadWaterAgain(char const *data, int bytes);
 
+// A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST after the load (Texture Map's import, a picker's pick; Frost's NIT 3 on afaa0a1a): its name, as the list
+// names it, and the image it was loaded as, kept with the level's own (projload.cpp KeepLevelPictures), so the read again finds it as a picture of the level's,
+// and a water or a fall that takes it is drawn at once. A name kept already, an image that isn't one (-1 or less), or no name: nothing. Editor only: the game
+// never calls it. Added 2026-12-01 by Melanikus (Vasquez)
+void AvPxData_KeepLevelPicture(char const *name, int image);
+
 // When the level's pictures go (release_rif_bitmaps): lets go of the stock water pictures the level's surfaces asked for
 void AvPxWater_ReleasePictures();
 
