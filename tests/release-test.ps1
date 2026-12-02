@@ -2858,10 +2858,39 @@ function Write-Sums
     [System.IO.File]::WriteAllLines((Join-Path $package 'SHA256SUMS.txt'), $sums)
 }
 
+# The programs every package carries in bin (tools/package-programs.txt, AvP issue #343): the game and its 13 libraries, each with its line in
+# licences/README.txt. OpenAL Soft's names its source, which goes with it.
+$packagePrograms = @('AvPx.exe', 'D3DCompiler_43.dll', 'd3dx9_43.dll', 'OpenAL32.dll', 'fmt.dll', 'libbinkdec.dll', 'libsmackerdec.dll', 'ogg.dll', 'vorbis.dll',
+    'vorbisfile.dll', 'pthreadVC3.dll', 'vcruntime140.dll', 'msvcp140.dll', 'msvcp140_atomic_wait.dll')
+$goodLicenceLines = @(foreach ($name in $packagePrograms)
+{
+    switch ($name)
+    {
+        'AvPx.exe' { 'bin/AvPx.exe: the game, with ENet in it (licences/ENet.txt, MIT).' }
+        'D3DCompiler_43.dll' { "bin/D3DCompiler_43.dll: Microsoft's shader compiler (licences/D3DX.txt)." }
+        'd3dx9_43.dll' { "bin/d3dx9_43.dll: Microsoft's D3DX (licences/D3DX.txt)." }
+        'OpenAL32.dll' { 'bin/OpenAL32.dll: OpenAL Soft (licences/OpenAL-Soft.txt). Its source: licences/sources/openal-soft/openal.tar.gz, and licences/sources/openal-soft/port, here.' }
+        default { "bin/$($name): a library (licences/Library.txt)." }
+    }
+})
+
+# licences/README.txt with these lines under its heading
+function Write-Licences([string[]]$lines)
+{
+    Write-File (Join-Path $package 'licences/README.txt') ("The libraries and their licences.`n`n" + ($lines -join "`n") + "`n")
+}
+
+# The good lines, with the one for bin/<name> said another way (or left out, with no text)
+function Licence-LinesWith([string]$name, [string]$text)
+{
+    return @($goodLicenceLines | ForEach-Object { if ($_.StartsWith("bin/$($name): ")) { if ($text) { $text } } else { $_ } })
+}
+
 function Make-GoodPackage
 {
     Clear-Work
-    foreach ($name in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md') { Write-File (Join-Path $package $name) $name }
+    foreach ($name in 'License.txt', 'PLAYTEST.md') { Write-File (Join-Path $package $name) $name }
+    foreach ($name in $packagePrograms) { Write-File (Join-Path $package "bin/$name") "bin/$name" }
     Write-File (Join-Path $package 'BUILD.txt') "avpx_main $commit"
     Write-File (Join-Path $package 'shaders/reliefMain.psh') 'shader one'
     Write-File (Join-Path $package 'shaders/volume.vsh') 'shader two'
@@ -2873,9 +2902,13 @@ function Make-GoodPackage
     Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') "$modelHash  avp_huds/Ours.rif"
     Write-File (Join-Path $packageRepository 'package-files/avp_huds/Ours.rif') 'a model'
     # Its licences, with the list of which is whose
-    Write-File (Join-Path $package 'licences/README.txt') "The libraries and their licences.`n`nbin/AvPx.exe: the game, with ENet in it (licences/ENet.txt, MIT).`nbin/D3DCompiler_43.dll: Microsoft's shader compiler (licences/D3DX.txt).`nbin/d3dx9_43.dll: Microsoft's D3DX (licences/D3DX.txt).`n"
+    Write-Licences $goodLicenceLines
     Write-File (Join-Path $package 'licences/ENet.txt') 'the ENet licence'
     Write-File (Join-Path $package 'licences/D3DX.txt') 'the D3DX licence'
+    Write-File (Join-Path $package 'licences/OpenAL-Soft.txt') 'the OpenAL Soft licence'
+    Write-File (Join-Path $package 'licences/Library.txt') 'a library''s licence'
+    Write-File (Join-Path $package 'licences/sources/openal-soft/openal.tar.gz') 'its source'
+    Write-File (Join-Path $package 'licences/sources/openal-soft/port/portfile.cmake') 'how it is built'
     Write-Sums
 }
 
@@ -2892,7 +2925,7 @@ Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/README.txt is not in the package' 'a package without its list of licences is refused'
 
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/ogg.dll') 'a library'
+Write-Licences (Licence-LinesWith 'ogg.dll' '')
 Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/ogg.dll isn't named in licences/README.txt, so its licence wouldn't go with it" 'a library in bin with no licence named is refused'
 
@@ -2918,25 +2951,68 @@ Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/ENet.tx
 
 # OpenAL Soft's source goes with it
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/OpenAL32.dll') 'a library'
-Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/OpenAL32.dll: OpenAL Soft (licences/D3DX.txt), with no source named.'
+Write-Licences (Licence-LinesWith 'OpenAL32.dll' 'bin/OpenAL32.dll: OpenAL Soft (licences/OpenAL-Soft.txt), with no source named.')
 Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/README.txt names no source in licences/sources for bin/OpenAL32.dll' 'OpenAL Soft with no source named is refused'
 
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/OpenAL32.dll') 'a library'
-Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/OpenAL32.dll: OpenAL Soft (licences/D3DX.txt). Its source: licences/sources/openal-soft/gone.tar.gz, here.'
+Write-Licences (Licence-LinesWith 'OpenAL32.dll' 'bin/OpenAL32.dll: OpenAL Soft (licences/OpenAL-Soft.txt). Its source: licences/sources/openal-soft/gone.tar.gz, here.')
 Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'licences/sources/openal-soft/gone.tar.gz, the source licences/README.txt names for bin/OpenAL32.dll, is missing or empty' 'and so is one whose source is not there'
 
+# With its source there, as the good package has it, it passes
 Make-GoodPackage
-Write-File (Join-Path $package 'bin/OpenAL32.dll') 'a library'
-Write-File (Join-Path $package 'licences/sources/openal-soft/openal.tar.gz') 'its source'
-Write-File (Join-Path $package 'licences/sources/openal-soft/port/portfile.cmake') 'how it is built'
-Add-Content -LiteralPath (Join-Path $package 'licences/README.txt') -Value 'bin/OpenAL32.dll: OpenAL Soft (licences/D3DX.txt). Its source: licences/sources/openal-soft/openal.tar.gz, and licences/sources/openal-soft/port, here.'
-Write-Sums
 $result = Run-Script 'check-release-package.ps1' (Package-Arguments)
 Check ($result.Code -eq 0) "and with its source there, it passes. It said: $($result.Text)"
+
+# --- The programs in bin are exactly those tools/package-programs.txt names (AvP issue #343): every "always" one, and none it doesn't name. Added
+# 2026-12-01 by Melanikus (Dietrich) for the AvP port. Its own list is read here, so these rows hold the real one
+$programListText = Get-Content -Raw (Join-Path $repository 'tools/package-programs.txt')
+$listedAlways = @([regex]::Matches($programListText, '(?m)^always ([A-Za-z0-9_]+\.(exe|dll))\r?$') | ForEach-Object { $_.Groups[1].Value })
+Check ($listedAlways.Count -eq 14 -and (Compare-Object $listedAlways $packagePrograms).Count -eq 0) "tools/package-programs.txt says every package carries the game and the same 13 libraries as this test's good package ($($listedAlways -join ', '))"
+Check (-not $programListText.ToLowerInvariant().Contains("`nalways libsmackerenc") -and -not $programListText.ToLowerInvariant().Contains("`nwhen-imported libsmackerenc")) 'and not libsmackerenc.dll, which nothing loads'
+
+foreach ($name in @($packagePrograms | Where-Object { $_ -cnotin 'AvPx.exe', 'D3DCompiler_43.dll', 'd3dx9_43.dll' }))
+{
+    Make-GoodPackage
+    Remove-Item -LiteralPath (Join-Path $package "bin/$name")
+    Write-Sums
+    Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/$name is not in the package, and tools/package-programs.txt says every package carries it" "a package without bin/$name is refused"
+}
+
+foreach ($extra in 'libsmackerenc.dll', 'extra.dll', 'vorbisenc.dll', 'Tool.exe')
+{
+    Make-GoodPackage
+    Write-File (Join-Path $package "bin/$extra") 'a library or program no one meant to ship'
+    Write-Licences ($goodLicenceLines + "bin/$($extra): something (licences/Library.txt).")
+    Write-Sums
+    Expect-Refused 'check-release-package.ps1' (Package-Arguments) "bin/$extra is in the package, and tools/package-programs.txt doesn't name it" "a package with bin/$extra, its licence named and its hash listed, is refused"
+}
+
+# A part of Microsoft's runtime that a program imports may be there too, and a name in other capitals is the same name, as Windows has it
+Make-GoodPackage
+Write-File (Join-Path $package 'bin/msvcp140_1.dll') 'part of the runtime'
+Write-Licences ($goodLicenceLines + "bin/msvcp140_1.dll: part of Microsoft's runtime (licences/Library.txt).")
+Write-Sums
+$result = Run-Script 'check-release-package.ps1' (Package-Arguments)
+Check ($result.Code -eq 0) "a package with msvcp140_1.dll, which only an import brings, passes. It said: $($result.Text)"
+
+Make-GoodPackage
+Remove-Item -LiteralPath (Join-Path $package 'bin/OpenAL32.dll')
+Write-File (Join-Path $package 'bin/OPENAL32.DLL') 'bin/OpenAL32.dll'
+Write-Licences (Licence-LinesWith 'OpenAL32.dll' 'bin/OPENAL32.DLL: OpenAL Soft (licences/OpenAL-Soft.txt). Its source: licences/sources/openal-soft/openal.tar.gz, and licences/sources/openal-soft/port, here.')
+Write-Sums
+$result = Run-Script 'check-release-package.ps1' (Package-Arguments)
+Check ($result.Code -eq 0) "and bin/OPENAL32.DLL is OpenAL32.dll. It said: $($result.Text)"
+
+# The list is read as text before it is used: a line that is neither always nor when-imported and a program's name is refused, and a list with
+# no "always" line, which would let a package hold anything
+$buildScriptText = Get-Content -Raw (Join-Path $repository 'tools/build-and-package.ps1')
+$packageCheckText = Get-Content -Raw (Join-Path $repository 'tools/check-release-package.ps1')
+Check ($packageCheckText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'") -and $buildScriptText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'")) 'both the package check and the build read the same list, beside them'
+Check ($packageCheckText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'") -and $buildScriptText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'")) 'and read its lines by the same rule, letter for letter'
+Check (-not $buildScriptText.ToLowerInvariant().Contains('licences/libsmackerenc') -and -not $buildScriptText.Contains("sources\libsmackerenc") -and -not $buildScriptText.Contains("'libsmackerenc.dll'")) 'the build packs no libsmackerenc: its DLL, licence and source left the package (#343)'
+Check (-not (Get-Content -Raw (Join-Path $repository 'win32/VS2026/AvP.sln')).Contains('smackerenc_dynamic')) 'and AvP.sln builds no libsmackerenc.dll'
 
 foreach ($name in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt')
 {
