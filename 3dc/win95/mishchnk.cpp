@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
+//   a level is written the way a saved game is (SaveFile_WriteSafely): written whole and flushed beside the old one, then put in its place
+//   in one step, or the old one is left as it was and write_file says FALSE; the uncompressed way of writing, never built, is gone
 // Modified 2026-11-23 by Melanikus (Drake) for the AvP port (card 6, Tao 1 and 3):
 //   a level file is written only through plain_write.h (PlainWrite_Open, or avp_CreateFile, which uses it), never through a link
 // Modified 2026-11-17 by Melanikus for the AvP port:
@@ -38,6 +41,7 @@
 #include "chunk_object.hpp"
 #include "hierarchy_chunk.hpp"
 #include "huffman.hpp"
+#include "save_file_write.h"   // SaveFile_WriteSafely: how File_Chunk::write_file puts a level in place
 #include "mbstring.h"
 #include "md5.h"
 #include "sha256_stream.h"
@@ -361,8 +365,13 @@ File_Chunk::~File_Chunk()
 		DeallocateMem(object_array);
 }
 
-#define SAVE_USING_COMPRESSION 1
-
+// Writes the level to fname, packed as the game's levels are (huffman.cpp), and gives back TRUE only when it's safely there.
+//
+// It's written the way a saved game is (SaveFile_WriteSafely, 3dc/save_file_write.h): to "<fname>.new" beside it, made only as a plain file
+// (plain_write.h), every byte checked as written and flushed to the disk, and only then put in the old level's place, which Windows does in
+// one step. If anything goes wrong on the way, the old level is still there as it was, nothing new is left beside it, and this gives back FALSE.
+// Changed 2026-12-01 by Melanikus (Drake) for the AvP port, AvP issue #255: before, the old file was deleted and the new one moved into its
+// place after it, neither step looked at and nothing flushed, and TRUE came back either way. tests/level_write_test writes real files to prove it.
 BOOL File_Chunk::write_file (const char * fname)
 {
 	if(!fname) return FALSE;
@@ -376,96 +385,27 @@ BOOL File_Chunk::write_file (const char * fname)
 		}
 	}
 
-	HANDLE rif_file;
-
 	delete[] filename;
 
 	filename = new char [strlen(fname) + 1];
 	strcpy (filename, fname);
-		
-	//save under a temporary name in case a crash occurs during save;
-	int filename_start_pos=0;
-	int pos=0;
-	while(fname[pos])
-	{
-		if(fname[pos]=='/' || fname[pos]==':')
-		{
-			filename_start_pos=pos+1;
-		}
-		//go to next MBCS character in string
-		pos+=_mbclen((unsigned const char*)&fname[pos]);
-	}
-	if(!fname[filename_start_pos]) return FALSE;
-	
-	// temp_name = the directory part of fname + "~temp~" + the file name part + NUL
-	size_t const fname_length = strlen(fname);
-	char* temp_name=new char[fname_length+7];
-	memcpy(temp_name,fname,filename_start_pos);
-	memcpy(&temp_name[filename_start_pos],"~temp~",6);
-	memcpy(&temp_name[filename_start_pos+6],&fname[filename_start_pos],fname_length-filename_start_pos+1);
 
 	prepare_for_output();
 
-	#if SAVE_USING_COMPRESSION
-	//create a block containing the uncompressed rif file
+	// The whole level in one block, which starts as zeros (Chunk::make_data_block_from_chunk), then packed
 	unsigned char* uncompressedData = (unsigned char*) make_data_block_from_chunk();
 	if(!uncompressedData) return FALSE;
 
-	//do the compression thing
 	HuffmanPackage *outPackage = HuffmanCompression(uncompressedData,chunk_size);
 	delete[] uncompressedData;
 	if(!outPackage) return FALSE;
 
-	//and now try to write the file
-	rif_file = avp_CreateFile (temp_name, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 
-					FILE_FLAG_RANDOM_ACCESS, 0);
-
-	if (rif_file == INVALID_HANDLE_VALUE)
-	{
-		delete[] temp_name;
-		free (outPackage);
-		return FALSE;
-	}
-
-	unsigned long junk;
-	BOOL ok;
-
-	ok = WriteFile (rif_file, (long *) outPackage,outPackage->CompressedDataSize+sizeof(HuffmanPackage), &junk, 0);
-
-	CloseHandle (rif_file);
+	// The package's header, then its packed data, which comes right after the header in the same block
+	bool const saved = SaveFile_WriteSafely(fname, outPackage, sizeof(HuffmanPackage), outPackage + 1, (DWORD)outPackage->CompressedDataSize);
 
 	free (outPackage);
 
-	if(!ok) return FALSE;
-
-	#else
-	size_chunk();
-	
-	// made only as a plain file with one name, its folder not a link (plain_write.h): never through a link put at the name
-	rif_file = PlainWrite_Open (temp_name, GENERIC_WRITE, 0, CREATE_ALWAYS, FILE_FLAG_RANDOM_ACCESS, NULL);
-
-	if (rif_file == INVALID_HANDLE_VALUE) {
-		delete[] temp_name;
-		return FALSE;
-	}
-
-	if (!(this->output_chunk(rif_file)))
-	{
-		CloseHandle (rif_file);
-		delete[] temp_name;
-		return FALSE;
-	}
-
-	CloseHandle (rif_file);
-	#endif
-
-	//Delete the old file with this name (if it exists) , and rename the temprary file
-	DeleteFileA(fname);
-	MoveFileA(temp_name,fname);
-
-	delete[] temp_name;
-
-	return TRUE;
+	return saved ? TRUE : FALSE;
 }
 
 // the file_chunk must link all of its shapes & objects together
