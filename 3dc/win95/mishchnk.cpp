@@ -42,7 +42,6 @@
 #include "hierarchy_chunk.hpp"
 #include "huffman.hpp"
 #include "save_file_write.h"   // SaveFile_WriteSafely: how File_Chunk::write_file puts a level in place
-#include "mbstring.h"
 #include "md5.h"
 #include "sha256_stream.h"
 #include "logstring.h"
