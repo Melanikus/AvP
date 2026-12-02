@@ -3717,34 +3717,49 @@ namespace
 		          + "; left out: the level plays without it");
 	}
 
-	// The level's own image for a name in its own texture list (BMPNAMES), or -1. Only that list is looked in: no file is ever opened by a
-	// name a record gives (Tao 3). The names match as the game matches picture names, whatever their case
-	int LevelImage(RIFFHANDLE level, char const *name)
+	// THE LEVEL'S OWN PICTURES, kept when the level is read (KeepLevelPictures, AvPxData_ReadLevel): each name in its own texture list (BMPNAMES), in
+	// the list's order, with the image it loaded as (-1 when it didn't, or when its number is past the level's). InitNPCs lets the level's file go
+	// once it is read, so the level editor's read again (AvPxData_ReadWaterAgain) finds a record's picture here, as the read at the load did.
+	// levelFile: the file's name, for the log. Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+	std::vector<std::pair<std::string, int>> levelPictures;
+	std::string levelFile = "the level";
+
+	void KeepLevelPictures(RIFFHANDLE level)
 	{
+		levelPictures.clear();
+
 		if (level == INVALID_RIFFHANDLE || !level->envd || !level->tex_index_nos)
 		{
-			return -1;
+			return;
 		}
 
 		Chunk *const list = level->envd->lookup_single_child("BMPNAMES");
 
 		if (!list || list->r_u_miscellaneous())
 		{
-			return -1;
+			return;
 		}
 
 		for (LIF<BMP_Name> each(&((Global_BMP_Name_Chunk *)list)->bmps); !each.done(); each.next())
 		{
-			if (each().filename && !_stricmp(each().filename, name))
+			if (each().filename)
 			{
 				int const index = each().index;
 
-				if (index < 0 || index > level->max_index)
-				{
-					return -1;
-				}
+				levelPictures.push_back({ each().filename, index < 0 || index > level->max_index ? -1 : level->tex_index_nos[index] });
+			}
+		}
+	}
 
-				return level->tex_index_nos[index];   // -1 when the picture didn't load
+	// The level's own image for a name in its own texture list (BMPNAMES, as kept above), or -1: the first name that matches, as the game matches
+	// picture names, whatever their case. Only that list is looked in: no file is ever opened by a name a record gives (Tao 3)
+	int LevelImage(char const *name)
+	{
+		for (std::pair<std::string, int> const &each : levelPictures)
+		{
+			if (!_stricmp(each.first.c_str(), name))
+			{
+				return each.second;
 			}
 		}
 
@@ -3785,14 +3800,14 @@ namespace
 	}
 
 	// A record's picture, after its own checks: AvPx's stock picture by number (made once a level), or the level's own texture by name; -1 when it can't be had
-	int RecordImage(RIFFHANDLE level, int stock, std::string const &texture)
+	int RecordImage(int stock, std::string const &texture)
 	{
 		if (stock)
 		{
 			return AvPxStockWater_Picture(stock);   // AvPx's stock water picture, by number (d3d_hud.cpp: the loader opens a picture in one place only)
 		}
 
-		return LevelImage(level, texture.c_str());
+		return LevelImage(texture.c_str());
 	}
 
 	// An AVPXRAIN record: one module that rains, kept in AvPxRainModules when every check passes. Its drops are shared out once every
@@ -3904,7 +3919,7 @@ namespace
 
 	// An AVPXFALL record: one waterfall, kept in AvPxFalls when every check passes. Which water its foot lands in, and its spray drops, are
 	// found once every record is read (AvPxData_ReadLevel). The checks are avpx_data_rules.h's, in their phases: the record, its picture, its place
-	void TakeFall(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
+	void TakeFall(char const *file, int record, int version, char const *body, int bytes)
 	{
 		std::string const what = "AVPXFALL, a waterfall";
 		AvPxRules::FallRecord r;
@@ -3917,7 +3932,7 @@ namespace
 		}
 
 		std::string const texture = r.stock ? std::string(AvPxStockWater_Name(r.stock)) : r.name;
-		int const image = RecordImage(level, r.stock, texture);
+		int const image = RecordImage(r.stock, texture);
 
 		if (image < 0)
 		{
@@ -3976,7 +3991,7 @@ namespace
 	}
 
 	// An AVPXWATR record: one water surface, kept in AvPxWaterSurfaces when every check passes. The checks are avpx_data_rules.h's, in their phases
-	void TakeWater(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
+	void TakeWater(char const *file, int record, int version, char const *body, int bytes)
 	{
 		std::string const what = "AVPXWATR, a water surface";
 		AvPxRules::WaterRecord r;
@@ -3989,7 +4004,7 @@ namespace
 		}
 
 		std::string const texture = r.stock ? std::string(AvPxStockWater_Name(r.stock)) : r.name;
-		int const image = RecordImage(level, r.stock, texture);
+		int const image = RecordImage(r.stock, texture);
 
 		if (image < 0)
 		{
@@ -4057,8 +4072,13 @@ void AvPxWater_ReleasePictures()
 	AvPxStockWater_Release();
 }
 
+static void ShareTheFallsAndTiles(char const *file, bool withSounds);   // below: the falls' shares and the card's tiles, after the walk
+
 void AvPxData_ReadLevel(RIFFHANDLE level)
 {
+	levelPictures.clear();   // the last level's (KeepLevelPictures keeps this one's, below)
+	levelFile = "the level";
+
 	for (int i = 0; i < kAvPxWaterMostSurfaces; i++)
 	{
 		AvPxWaterSurfaces[i].modules.clear();
@@ -4083,6 +4103,8 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	}
 
 	char const *const file = level->fc->filename ? level->fc->filename : "the level";
+	levelFile = file;
+	KeepLevelPictures(level);   // its pictures by name, kept for the level editor's read again (AvPxData_ReadWaterAgain) after its file goes
 	List<Chunk *> found;
 	level->fc->lookup_child("AVPXDATA", found);
 
@@ -4115,9 +4137,9 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		{
 			switch (found.kind)
 			{
-				case 'W': TakeWater(level, file, found.record, found.version, found.body, found.bytes); break;
+				case 'W': TakeWater(file, found.record, found.version, found.body, found.bytes); break;
 				case 'R': TakeRain(level, file, found.record, found.version, found.body, found.bytes); break;
-				case 'F': TakeFall(level, file, found.record, found.version, found.body, found.bytes); break;
+				case 'F': TakeFall(file, found.record, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}
@@ -4170,6 +4192,15 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	// each module's stretch from that
 	AvPxRain_ForgetDrops(used);
 
+	ShareTheFallsAndTiles(file, true);
+}
+
+// THE WATERFALLS' SHARES AND THE CARD'S TILES, once the water surfaces and the falls are read: at the load (AvPxData_ReadLevel, withSounds true:
+// each fall's own placed sound is made too) and in the level editor's read again (AvPxData_ReadWaterAgain, withSounds false: the sounds the
+// load made stay, and a fall made or moved in the editor gets its sound at the next load). Moved here from AvPxData_ReadLevel's end, unchanged
+// but for that one test. Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+static void ShareTheFallsAndTiles(char const *file, bool withSounds)
+{
 	// The waterfalls: the AvPx water surface each foot lands in (the first whose height lies between the lip and the foot, under the lip),
 	// and the spray drops shared out alike among the falls that spray, at most 300 each
 	int sprayers = 0;
@@ -4202,6 +4233,11 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		LogString("AvPx data, " + std::string(file) + ": waterfall " + std::to_string(i + 1) + ": " + std::to_string(fall.drops) + " spray drops, "
 		          + (fall.water >= 0 ? "ripples on water surface " + std::to_string(fall.water + 1) + " at y " + std::to_string(AvPxWaterSurfaces[fall.water].y)
 		                             : std::string("no AvPx water at its foot, so no ripples")));
+
+		if (!withSounds)
+		{
+			continue;   // the level editor's read again: each fall's sound stays as the load made it (a second would be a second placed sound)
+		}
 
 		// ITS OWN SOUND (the owner: "Its own sound"): stock's waterfall sound, Fall's waterfl1.wav (fastfile Snd12.FFL), looping, at the middle
 		// of the sheet, at full volume within half the sheet's size and 2 m, fading out 30 m further. It is a placed sound of the level's own
@@ -4261,4 +4297,69 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		LogString("AvPx data, " + std::string(file) + ": water surface " + std::to_string(i + 1) + ": " + std::to_string(surface.tilesX) + " x "
 		          + std::to_string(surface.tilesZ) + " tiles on the card, squares of " + std::to_string(surface.square) + " units");
 	}
+}
+
+// THE LEVEL EDITOR'S READ AGAIN (avpx_data.h). The editor changes a level's water surfaces and waterfalls (Create, a drag, a picture, Ctrl+Z)
+// in its own copy of the level, and AvPx's tables were read only at the load: so a surface made or changed wasn't drawn, or was drawn as it was,
+// until the next load (Frost's proof, 2026-12-01: a surface made by Create drew 0 tiles). Here the tables are made again from the AVPXDATA the
+// editor now holds (data, bytes: its records, in the file's order, as the level's chunk holds them), by the load's own readers and checks
+// (AvPxRules::Walk, TakeWater, TakeFall), with the level's pictures kept at the load and its modules as they are in play. The rain stays as the
+// load read it: its records name the level's objects, from the level's file, which is gone by now. Editor only: the game never calls it.
+// Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+void AvPxData_ReadWaterAgain(char const *data, int bytes)
+{
+	for (int i = 0; i < kAvPxWaterMostSurfaces; i++)
+	{
+		AvPxWaterSurfaces[i].modules.clear();
+	}
+
+	AvPxWaterSurfaceCount = 0;
+
+	for (int i = 0; i < kAvPxFallMost; i++)
+	{
+		AvPxFalls[i].modules.clear();
+	}
+
+	AvPxFallCount = 0;
+
+	char const *const file = levelFile.c_str();
+
+	// THE WALK, as the load's (AvPxRules::Walk: each record's own size checked against what is left, a version, a kind this AvPx reads)
+	if (data && bytes > 0)
+	{
+		for (AvPxRules::Found const &found : AvPxRules::Walk(data, bytes))
+		{
+			switch (found.kind)
+			{
+				case 'W': TakeWater(file, found.record, found.version, found.body, found.bytes); break;
+				case 'F': TakeFall(file, found.record, found.version, found.body, found.bytes); break;
+				case 'R': break;   // the rain stays as the load read it
+				default: LeftOut(file, found.record, found.what, found.why); break;
+			}
+		}
+	}
+
+	LogString("AvPx data, " + std::string(file) + ", read again for the level editor: " + std::to_string(AvPxWaterSurfaceCount) + " water surfaces, "
+	          + std::to_string(AvPxFallCount) + " waterfalls (the rain as the load read it)");
+	ShareTheFallsAndTiles(file, false);
+}
+
+// A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST (avpx_data.h). Kept after the load's own, in the order added; the first of a name wins, as LevelImage
+// looks. Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+void AvPxData_KeepLevelPicture(char const *name, int image)
+{
+	if (!name || !name[0] || image < 0)
+	{
+		return;
+	}
+
+	for (std::pair<std::string, int> const &each : levelPictures)
+	{
+		if (!_stricmp(each.first.c_str(), name))
+		{
+			return;
+		}
+	}
+
+	levelPictures.push_back({ name, image });
 }
