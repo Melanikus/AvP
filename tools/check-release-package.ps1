@@ -14,6 +14,8 @@ The build has already passed if we get here, so this looks for what a build woul
 - One of our game files missing, or not the one this commit lists (package-files/SHA256SUMS.txt).
 - A program or library without its licence beside it (licences/README.txt says which is whose).
 - A servers.cfg, anywhere in it: this release plays no online games (added 2026-11-11, the owner's ruling R-GOAL-9).
+- A hidden file or folder anywhere in it: Explorer and PowerShell's own listings pass over one unless asked, so it could go out
+  unseen (Drake's review of #343, 2026-12-01).
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Package,
@@ -50,6 +52,7 @@ foreach ($needed in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll'
 # Melanikus (Dietrich) for the AvP port). Every "always" one has to be there, and nothing may be there that the list doesn't name.
 # tools/check-package-imports.ps1 already finds a library a program imports that is missing; this finds a library nobody imports, which
 # could otherwise come or go unseen: libsmackerenc.dll did, until it left the package. Names are compared in any capitals, as Windows does.
+# The listing asks for hidden files too (-Force): without it Get-ChildItem leaves them out, and a hidden library would pass unseen.
 $programList = Join-Path $PSScriptRoot 'package-programs.txt'
 
 if (-not (Test-Path -LiteralPath $programList -PathType Leaf))
@@ -80,7 +83,7 @@ if ($always.Count -eq 0)
     Stop-Release 'tools/package-programs.txt names no program every package carries, so a package could hold anything'
 }
 
-$inBin = @(Get-ChildItem -LiteralPath (Join-Path $Package 'bin') -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { $_.Name })
+$inBin = @(Get-ChildItem -LiteralPath (Join-Path $Package 'bin') -File -Force | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { $_.Name })
 
 foreach ($name in $always)
 {
@@ -127,9 +130,9 @@ if ($programs.Count -gt 0)
 }
 
 # Nothing else Windows runs may be anywhere in the package but the game's own libraries, directly in bin beside it. The package's top
-# is the game folder, the folder the game starts in, and Windows looks for a library there too.
+# is the game folder, the folder the game starts in, and Windows looks for a library there too. Hidden files are listed too (-Force).
 $runnable = '.exe', '.dll', '.com', '.scr', '.bat', '.cmd', '.ps1', '.vbs', '.js', '.msi', '.lnk', '.cpl', '.ocx', '.sys'
-$runnableOutsideBin = @(Get-ChildItem -LiteralPath $Package -Recurse -File | Where-Object {
+$runnableOutsideBin = @(Get-ChildItem -LiteralPath $Package -Recurse -File -Force | Where-Object {
     $relative = $_.FullName.Substring($packageRoot.Length + 1) -replace '\\', '/'
     ($runnable -contains $_.Extension.ToLowerInvariant()) -and $relative -cne 'bin/AvPx.exe' -and $relative -notmatch '^bin/[^/]+\.dll$'
 })
@@ -137,6 +140,18 @@ $runnableOutsideBin = @(Get-ChildItem -LiteralPath $Package -Recurse -File | Whe
 if ($runnableOutsideBin.Count -gt 0)
 {
     Stop-Release "$($runnableOutsideBin[0].FullName.Substring($packageRoot.Length + 1) -replace '\\', '/') is something Windows runs, and only the game and its own libraries, in bin, may be in the package"
+}
+
+# Nothing in the package is hidden. Explorer, and Get-ChildItem unless it is given -Force, pass over a hidden file or folder, so one
+# could go out unseen by a player and by any check that lists without -Force: the list of hashes and the licences below, and
+# tools/check-package-imports.ps1. A package has no reason to hold one. The two listings above that say what may be in it at all (the
+# programs in bin, and anything Windows runs outside bin) list hidden files too, so they name one first when it breaks their own rule.
+# (Drake's review of #343, 2026-12-01, added by Melanikus (Dietrich) for the AvP port.)
+$hidden = @(Get-ChildItem -LiteralPath $Package -Recurse -Force | Where-Object { $_.Attributes -band [System.IO.FileAttributes]::Hidden })
+
+if ($hidden.Count -gt 0)
+{
+    Stop-Release "$($hidden[0].FullName.Substring($packageRoot.Length + 1) -replace '\\', '/') is hidden, and nothing in a package may be: Explorer and a listing without -Force pass over it"
 }
 
 if (-not (Get-Content -LiteralPath (Join-Path $Package 'BUILD.txt') -Raw).Contains($Commit))
