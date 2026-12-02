@@ -56,9 +56,10 @@ static std::string ReadFile(std::string const &path)
 	return all.str();
 }
 
-static char Small(char c)
+// A letter as a small one: only A to Z change, by setting the bit that makes an ASCII letter small (no sum, so nothing read from a file is counted with)
+static char SmallLetter(char c)
 {
-	return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+	return (c >= 'A' && c <= 'Z') ? static_cast<char>(c | 0x20) : c;
 }
 
 static bool IsLetter(char c)
@@ -73,7 +74,7 @@ static bool SaysOne(std::string const &line)
 
 	for (char const c : line)
 	{
-		small += Small(c);
+		small += SmallLetter(c);
 	}
 
 	if (small.find("vorbis") != std::string::npos || small.find("theora") != std::string::npos)
@@ -119,7 +120,7 @@ static bool IsSource(std::filesystem::path const &path)
 
 	for (char &c : extension)
 	{
-		c = Small(c);
+		c = SmallLetter(c);
 	}
 
 	return extension == ".cpp" || extension == ".c" || extension == ".h" || extension == ".hpp" || extension == ".inl";
