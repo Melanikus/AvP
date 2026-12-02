@@ -1,0 +1,272 @@
+// avpx_ride.cpp: A TRACK OBJECT THAT CARRIES ITS RIDERS, its moves cut into small steps and its riders turned with it (avpx_ride.h says why and
+// how). Written 2026-12-02 by Melanikus (Frost) for the AvP port.
+//
+// The sums are done in doubles: a turn is worked out from two of the game's matrices, cut into equal parts, and handed back as the game's own
+// matrices. The game's matrices are whole numbers, 65536 for one (ONE_FIXED). A game matrix's rows are its object's own three axes as the world
+// sees them: the game's RotateVector (maths.cpp, _RotateVector) takes a vector in the object's own frame to the world's as
+// world[i] = m[0][i] * v[0] + m[1][i] * v[1] + m[2][i] * v[2], where m[r][c] is mat11 .. mat33 (mat12 is row 0, column 1).
+
+#include "3dc.h"
+#include "avpx_ride.h"
+
+#include <math.h>
+#include <string.h>
+
+namespace
+{
+	double const kPi = 3.14159265358979323846;
+	double const kOne = 65536.0;   // the game's ONE_FIXED
+
+	// A game matrix as numbers, m[row][column]
+	struct Rows
+	{
+		double m[3][3];
+	};
+
+	Rows FromGame(MATRIXCH const *g)
+	{
+		Rows r;
+
+		r.m[0][0] = g->mat11 / kOne;  r.m[0][1] = g->mat12 / kOne;  r.m[0][2] = g->mat13 / kOne;
+		r.m[1][0] = g->mat21 / kOne;  r.m[1][1] = g->mat22 / kOne;  r.m[1][2] = g->mat23 / kOne;
+		r.m[2][0] = g->mat31 / kOne;  r.m[2][1] = g->mat32 / kOne;  r.m[2][2] = g->mat33 / kOne;
+		return r;
+	}
+
+	int Whole(double v)
+	{
+		return (int)lround(v);
+	}
+
+	void ToGame(Rows const &r, MATRIXCH *g)
+	{
+		g->mat11 = Whole(r.m[0][0] * kOne);  g->mat12 = Whole(r.m[0][1] * kOne);  g->mat13 = Whole(r.m[0][2] * kOne);
+		g->mat21 = Whole(r.m[1][0] * kOne);  g->mat22 = Whole(r.m[1][1] * kOne);  g->mat23 = Whole(r.m[1][2] * kOne);
+		g->mat31 = Whole(r.m[2][0] * kOne);  g->mat32 = Whole(r.m[2][1] * kOne);  g->mat33 = Whole(r.m[2][2] * kOne);
+	}
+
+	// The turn of the world that takes an object from orientation a to orientation b: a point of the object at w from its position goes to
+	// sum over k of t[i][k] * w[k]. The object's own frame from the world's is the matrix's inverse, as it is a rotation: own[j] = sum over k of
+	// a[j][k] * w[k]; then the world's from b's: world[i] = sum over j of b[j][i] * own[j]
+	void TurnBetween(Rows const &a, Rows const &b, double t[3][3])
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			for (int k = 0; k < 3; k++)
+			{
+				t[i][k] = b.m[0][i] * a.m[0][k] + b.m[1][i] * a.m[1][k] + b.m[2][i] * a.m[2][k];
+			}
+		}
+	}
+
+	void Turn(double const t[3][3], double const v[3], double out[3])
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			out[i] = t[i][0] * v[0] + t[i][1] * v[1] + t[i][2] * v[2];
+		}
+	}
+
+	// A turn's angle, 0 to pi, and its axis (of length 1; straight up for no turn). The axis comes from the turn's skew part, which is
+	// 2 sin(angle) times it; at a half turn that part is 0, so the axis comes from the diagonal instead
+	void AngleAxis(double const t[3][3], double *angle, double axis[3])
+	{
+		double c = (t[0][0] + t[1][1] + t[2][2] - 1.0) / 2.0;
+
+		c = c > 1.0 ? 1.0 : (c < -1.0 ? -1.0 : c);
+		*angle = acos(c);
+
+		double const x = t[2][1] - t[1][2], y = t[0][2] - t[2][0], z = t[1][0] - t[0][1];
+		double const s = sqrt(x * x + y * y + z * z);
+
+		axis[0] = 0.0;
+		axis[1] = 1.0;
+		axis[2] = 0.0;
+
+		if (s > 1e-9)
+		{
+			axis[0] = x / s;
+			axis[1] = y / s;
+			axis[2] = z / s;
+		}
+		else if (c < 0.0)
+		{
+			// a half turn: the axis is the largest of sqrt((t[i][i] + 1) / 2), the others from the symmetric part beside it
+			int i = 0;
+
+			if (t[1][1] > t[i][i])
+			{
+				i = 1;
+			}
+
+			if (t[2][2] > t[i][i])
+			{
+				i = 2;
+			}
+
+			double const big = sqrt((t[i][i] + 1.0) / 2.0);
+
+			if (big > 1e-9)
+			{
+				for (int j = 0; j < 3; j++)
+				{
+					axis[j] = j == i ? big : (t[i][j] + t[j][i]) / (4.0 * big);
+				}
+			}
+		}
+		else
+		{
+			*angle = 0.0;
+		}
+	}
+
+	// v turned about the axis by the angle (Rodrigues' formula, the same sense as TurnBetween's turns)
+	void Rotate(double const axis[3], double angle, double const v[3], double out[3])
+	{
+		double const c = cos(angle), s = sin(angle);
+		double const dot = axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2];
+		double const cross[3] = { axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0] };
+
+		for (int i = 0; i < 3; i++)
+		{
+			out[i] = v[i] * c + cross[i] * s + axis[i] * dot * (1.0 - c);
+		}
+	}
+
+	bool Same(MATRIXCH const *a, MATRIXCH const *b)
+	{
+		return !memcmp(a, b, sizeof(MATRIXCH));
+	}
+}
+
+bool AvPxRide_Steps(VECTORCH const *fromPos, MATRIXCH const *fromMat, VECTORCH const *toPos, MATRIXCH const *toMat,
+                    AvPxRideStep steps[kAvPxRideMostSubSteps], int *count)
+{
+	*count = 0;
+
+	if (!fromPos || !fromMat || !toPos || !toMat || !steps)
+	{
+		return false;
+	}
+
+	Rows const a = FromGame(fromMat), b = FromGame(toMat);
+	double t[3][3];
+	double angle = 0.0, axis[3] = { 0.0, 1.0, 0.0 };
+
+	if (!Same(fromMat, toMat))
+	{
+		TurnBetween(a, b, t);
+		AngleAxis(t, &angle, axis);
+	}
+
+	// The move, in 64 bits: two positions far apart can't overflow
+	long long const dx = (long long)toPos->vx - fromPos->vx, dy = (long long)toPos->vy - fromPos->vy, dz = (long long)toPos->vz - fromPos->vz;
+	double const length = sqrt((double)dx * dx + (double)dy * dy + (double)dz * dz);
+	double const mostTurn = kAvPxRideMostSubTurn * 2.0 * kPi / 4096.0;
+	double const byMove = ceil(length / kAvPxRideMostSubStep), byTurn = ceil(angle / mostTurn);
+	double const needed = byMove > byTurn ? byMove : byTurn;
+
+	// More steps than a frame may have: a jump (and a number that isn't one, from matrices that aren't turns, is one too)
+	if (!(needed <= kAvPxRideMostSubSteps))
+	{
+		return false;
+	}
+
+	int const n = needed < 1.0 ? 1 : (int)needed;
+	VECTORCH before = *fromPos;
+	MATRIXCH beforeMat = *fromMat;
+
+	for (int k = 1; k <= n; k++)
+	{
+		VECTORCH at = *toPos;
+		MATRIXCH atMat = *toMat;
+
+		// Every step but the last at its share of the way, the last exactly where the object is now, so nothing is lost to rounding
+		if (k < n)
+		{
+			at.vx = (int)(fromPos->vx + dx * k / n);
+			at.vy = (int)(fromPos->vy + dy * k / n);
+			at.vz = (int)(fromPos->vz + dz * k / n);
+
+			if (Same(fromMat, toMat))
+			{
+				atMat = *fromMat;
+			}
+			else
+			{
+				// each of the object's axes (a row) turned by this share of the turn
+				Rows r;
+
+				for (int row = 0; row < 3; row++)
+				{
+					Rotate(axis, angle * k / n, a.m[row], r.m[row]);
+				}
+
+				ToGame(r, &atMat);
+			}
+		}
+
+		AvPxRideStep &step = steps[k - 1];
+
+		step.move.vx = at.vx - before.vx;
+		step.move.vy = at.vy - before.vy;
+		step.move.vz = at.vz - before.vz;
+		step.pivot = at;
+		step.from = beforeMat;
+		step.to = atMat;
+		before = at;
+		beforeMat = atMat;
+	}
+
+	*count = n;
+	return true;
+}
+
+void AvPxRide_TurnPoint(AvPxRideStep const *step, VECTORCH *position)
+{
+	// no turn in this step: the place stays exactly as the move left it (no rounding creeps in)
+	if (!step || !position || Same(&step->from, &step->to))
+	{
+		return;
+	}
+
+	double t[3][3];
+
+	TurnBetween(FromGame(&step->from), FromGame(&step->to), t);
+
+	double const w[3] = { (double)position->vx - step->pivot.vx, (double)position->vy - step->pivot.vy, (double)position->vz - step->pivot.vz };
+	double turned[3];
+
+	Turn(t, w, turned);
+	position->vx = Whole(step->pivot.vx + turned[0]);
+	position->vy = Whole(step->pivot.vy + turned[1]);
+	position->vz = Whole(step->pivot.vz + turned[2]);
+}
+
+void AvPxRide_TurnFacing(AvPxRideStep const *step, EULER *euler, MATRIXCH *mat)
+{
+	if (!step || !euler || !mat || Same(&step->from, &step->to))
+	{
+		return;
+	}
+
+	double t[3][3];
+
+	TurnBetween(FromGame(&step->from), FromGame(&step->to), t);
+
+	// The way the rider faces, as its EulerY makes it (maths.cpp CreateEulerMatrix: its forward is the matrix's third row, -sin, 0, cos), turned
+	double const yaw = (euler->EulerY & 4095) * 2.0 * kPi / 4096.0;
+	double const forward[3] = { -sin(yaw), 0.0, cos(yaw) };
+	double turned[3];
+
+	Turn(t, forward, turned);
+
+	// facing straight up or down now: no way round to take, so it keeps its facing
+	if (turned[0] * turned[0] + turned[2] * turned[2] < 1e-6)
+	{
+		return;
+	}
+
+	euler->EulerY = Whole(atan2(-turned[0], turned[2]) * 4096.0 / (2.0 * kPi)) & 4095;
+	CreateEulerMatrix(euler, mat);
+}
