@@ -2663,8 +2663,10 @@ static void FindObjectsToRelocateAgainst(STRATEGYBLOCK *sbPtr)
 static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
 
 // Moves an object by move, and keeps it there only if it fits: no polygon of the landscape or of a static object reaches into its box. When
-// one does, it goes back where it was, as MovePlatformLift puts the player back ("sorry, no room!"). Says whether it was kept.
-static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move)
+// one does, it goes back where it was, as MovePlatformLift puts the player back ("sorry, no room!"). Says whether it was kept. The carrying
+// track's own polygons don't count: the game gathers a lift-like object with the static ones, and a rider's feet rest on the track's top,
+// so they would always read as no room; a rider moves with the track, and a push already starts clear of it (the sweep's own distance)
+static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
 {
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
 	int k;
@@ -2690,7 +2692,7 @@ static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const 
 
 		for (; polysLeft; polysLeft--, polyPtr++)
 		{
-			if (!DoesPolygonIntersectNRBB(polyPtr, obDyn->ObjectVertices))
+			if (polyPtr->ParentObject == carrier || !DoesPolygonIntersectNRBB(polyPtr, obDyn->ObjectVertices))
 			{
 				continue;
 			}
@@ -3022,7 +3024,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			}
 
 			// rule 2, with rule 4's damage for a crush
-			TrackCarryOutcome const outcome = TrackCarry_Decide(met, standing, CarryingTrack_MoveIfRoom(obstaclePtr, &carry));
+			TrackCarryOutcome const outcome = TrackCarry_Decide(met, standing, CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr));
 
 			switch (outcome)
 			{
