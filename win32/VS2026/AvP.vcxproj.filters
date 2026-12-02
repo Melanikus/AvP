@@ -123,6 +123,9 @@
     <ClCompile Include="..\..\3dc\MurmurHash3.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\music_tracks.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\MusicPlayer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
