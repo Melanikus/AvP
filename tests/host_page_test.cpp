@@ -359,9 +359,9 @@ int main()
 	size_t const makeGate = makeNew.find("\t\t\tif (!RelayList_PlaysOnline())\n\t\t\t{\n\t\t\t\t*page = AVPMENU_ONLINE;\n\t\t\t\treturn true;\n\t\t\t}\n");
 	Check(makeGate != std::string::npos && makeGate < makeNew.find("Net_MakeNewIdentity()") && Count(online, "Net_MakeNewIdentity(") == 1,
 		"and a new identity is never made without online play, even if its question were reached");
-	Check(Has(FileText("3dc/avp/language.cpp"), "\t\"servers.cfg isn't used:\",\n\t\"This version of the game plays no online games: online play comes in a later beta.\",\n") &&
+	Check(Has(FileText("3dc/avp/language.cpp"), "\t\"servers.cfg isn't used:\",\n\t\"This version of the game plays no online games: online play comes in a later release.\",\n") &&
 		Has(FileText("3dc/avp/langenum.h"), "\tTEXTSTRING_SERVERS_FILE_NOT_USED,        // before the game's words for why no line is used (RelayList_FileWords)\n"
-		"\tTEXTSTRING_ONLINE_OFF,"), "and those words are \"This version of the game plays no online games: online play comes in a later beta.\", in their id's place");
+		"\tTEXTSTRING_ONLINE_OFF,"), "and those words are \"This version of the game plays no online games: online play comes in a later release.\", in their id's place");
 	Check(Has(data, "static AVPMENU_ELEMENT AvPMenu_HostOn[kHostPageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };") &&
 		Has(data, "{AVPMENU_FONT_SMALL,\tTEXTSTRING_HOSTPAGE_TITLE,\t\t\tAvPMenu_HostOn,\t\t\t\t\tAVPMENU_MULTIPLAYER, 0},"),
 		"the host page has room for every line's row, and Esc on it goes back to the Multiplayer page");
