@@ -94,7 +94,6 @@ class AudioStream
 		ALuint		*_buffers;
 		ALenum		_format;
 		uint8_t		*_dataBuffers;
-		uint32_t	_volume;
 
 		// The buffers that are free to be written into. Both threads change this list, so nothing looks at it, not even at how long
 		// it is, without _bufferMutex held. These three are the only way to it: each takes the lock, does its one thing, and lets go.
@@ -107,11 +106,9 @@ class AudioStream
 		int32_t  Stop();
 		int32_t  Play();
 		int32_t  SetVolume(uint32_t volume);
-		uint32_t GetVolume();
 		int32_t  SetPan(uint32_t pan);
 		uint32_t WriteData(uint8_t *audioData, uint32_t size, AudioStream_RanDry *ranDry = NULL);
 		uint32_t GetNumFreeBuffers();
-		uint64_t GetNumSamplesPlayed();
 		uint32_t GetBufferSize();
 		void WaitForFreeBuffer();
 
@@ -224,11 +221,9 @@ class AudioStream
 		int32_t  Stop();
 		int32_t  Play();
 		int32_t  SetVolume(uint32_t volume);
-		uint32_t GetVolume();
 		int32_t  SetPan(uint32_t pan);
 		uint32_t WriteData(uint8_t *audioData, uint32_t size);
 		uint32_t GetNumFreeBuffers();
-		uint64_t GetNumSamplesPlayed();
 		uint32_t GetBufferSize();
 		void WaitForFreeBuffer();
 
