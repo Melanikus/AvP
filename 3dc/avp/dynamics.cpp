@@ -3142,10 +3142,12 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 	};
 
 	// THE RIDERS FIRST, FRONT FIRST: the ones standing on it this step, and those in the air aboard it (below), are carried before anything
-	// else, the one furthest along the move first. A rider's room check then passes over the riders already carried this step, which moved
-	// by the same step, and no other: one that didn't move (its own walking, or blocked) is in the way like anything else, so riders never
-	// end inside each other (Drake's reviews of dadcfe71, two riders aboard, and of 35929eb5, two riders overlapping). Past 32 riders, the
-	// rest are carried in the list's order, passed over by no one
+	// else, the one furthest along the move first. A rider's room check passes over the other riders, which move with it by the same step,
+	// except those already found to have stayed this step (blocked): one that didn't move is in the way like anything else, so riders
+	// never end inside each other (Drake's reviews of dadcfe71 and 35929eb5). Not only those already carried: in a turn in place there's no
+	// front to go first, and two riders 1040 apart across the pivot have axis-aligned boxes (900 wide, never turned) that meet at 29 deg;
+	// the one carried first was stopped by the other, not yet carried, and left behind (Bishop's reading of run 193303). Past 32 riders,
+	// the rest are carried in the list's order, passed over by no one
 	STRATEGYBLOCK *riders[32];
 	int64_t ridersAhead[32];
 	int riderCount = 0;
@@ -3177,9 +3179,17 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 		}
 	}
 
-	// the riders already carried this step: the only ones a rider's room check passes over
+	// the riders a rider's room check passes over: all of them, less each one found to have stayed this step
 	DISPLAYBLOCK const *carried[32];
 	int carriedCount = 0;
+
+	for (int r = 0; r < riderCount; r++)
+	{
+		if (riders[r]->SBdptr)
+		{
+			carried[carriedCount++] = riders[r]->SBdptr;
+		}
+	}
 
 	{
 		int32_t const directionParts[3] = { direction.vx, direction.vy, direction.vz };
@@ -3308,6 +3318,19 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 			TrackCarryOutcome const outcome = TrackCarry_Decide(met, rider, room, floorComes);
 
+			// a rider that didn't move by this step is in the other riders' way from now on
+			if (rider && outcome != TrackCarryOutcome::Carried)
+			{
+				for (int r = 0; r < carriedCount; r++)
+				{
+					if (carried[r] == obstaclePtr->SBdptr)
+					{
+						carried[r] = carried[--carriedCount];
+						break;
+					}
+				}
+			}
+
 			switch (outcome)
 			{
 				case TrackCarryOutcome::Crushed:
@@ -3323,11 +3346,6 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				case TrackCarryOutcome::Carried:
 					AvPxRide_TurnFacing(step, &obDyn->OrientEuler, &obDyn->OrientMat);
 					UpdateDisplayBlockData(obstaclePtr);
-
-					if (rider && obstaclePtr->SBdptr && carriedCount < 32)
-					{
-						carried[carriedCount++] = obstaclePtr->SBdptr;
-					}
 
 					break;
 
