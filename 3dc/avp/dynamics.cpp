@@ -2666,9 +2666,9 @@ static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
 // one does, it goes back where it was, as MovePlatformLift puts the player back ("sorry, no room!"). Says whether it was kept. The carrying
 // track's own polygons don't count: the game gathers a lift-like object with the static ones, and a rider's feet rest on the track's top,
 // so they would always read as no room; a rider moves with the track, and a push already starts clear of it (the sweep's own distance).
-// A face stops only a move that goes into it (against the way it looks), a floor (a face that looks up) only a move down and a ceiling only a
-// move up: an object pushed along the ground, its feet a millimetre into it, is not stopped by the ground, which would read every push as a
-// crush. A rider whose head is above a lower ceiling ahead is stopped by the wall under that ceiling's edge, and the track slides from under it
+// A face the object was already into stops it only when the move takes it deeper; a face it newly reaches stops it when entered deeper than
+// a move can without meeting an edge (a step for a floor). So an object pushed along the ground, its feet a millimetre into it, isn't stopped by
+// the ground, which would read every push as a crush, and a rider whose head runs into a lower ceiling ahead is (the track slides from under him)
 static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
 {
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
@@ -2700,28 +2700,45 @@ static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const 
 				continue;
 			}
 
-			{
-				VECTORCH moveCopy = *move; // DotProduct takes its vectors as changeable
-
-				// a floor (looks up) stops only a move down, a ceiling (looks down) only a move up, whatever its tilt: a ceiling tilted by a hair
-				// otherwise reads as facing a level move (18:49 run, normal (0, 65535, -16) and a move straight along z)
-				bool const floor = polyPtr->PolyNormal.vy < -FLOOR_THRESHOLD;
-				bool const ceiling = polyPtr->PolyNormal.vy > FLOOR_THRESHOLD;
-
-				if (DotProduct(&moveCopy, &(polyPtr->PolyNormal)) >= 0 || (floor && move->vy <= 0) || (ceiling && move->vy >= 0))
-				{
-					continue;
-				}
-			}
-
-			// how far its deepest corner lies behind the polygon (MovePlatformLift's own sum)
+			// how far its deepest corner lies behind the polygon after the move (MovePlatformLift's own sum)
 			VECTORCH vertex = obDyn->ObjectVertices[WhichNRBBVertex(obDyn, &(polyPtr->PolyNormal))];
 
 			vertex.vx -= polyPtr->PolyPoint[0].vx;
 			vertex.vy -= polyPtr->PolyPoint[0].vy;
 			vertex.vz -= polyPtr->PolyPoint[0].vz;
 
-			if (-DotProduct(&vertex, &(polyPtr->PolyNormal)) > 0)
+			int const depth = -DotProduct(&vertex, &(polyPtr->PolyNormal));
+
+			if (depth <= 0)
+			{
+				continue;
+			}
+
+			// Whether this face stops the move. Already into it before the move (the ground under a pushed man, a millimetre in): only if the move
+			// takes it deeper, the gain counted in 64 bits so a face tilted by a hair isn't deeper by rounding (the 18:49 run: a ceiling, normal
+			// (0, 65535, -16), and a move straight along z). Newly into it: only past what a move can enter without meeting an edge, a step's height
+			// for a floor (pushed onto a step), the granularity for anything else (a rider's head running into a lower ceiling ahead: the 18:49 and
+			// 18:51 runs, that ceiling at y 7370 and his head at 6606, which with a plain "into it" rule he rode through for 15 m)
+			{
+				VECTORCH before[8];
+				int64_t const deeper = -((int64_t)move->vx * polyPtr->PolyNormal.vx + (int64_t)move->vy * polyPtr->PolyNormal.vy +
+					(int64_t)move->vz * polyPtr->PolyNormal.vz) / ONE_FIXED;
+				bool const floor = polyPtr->PolyNormal.vy < -FLOOR_THRESHOLD;
+
+				for (k = 0; k < 8; k++)
+				{
+					before[k].vx = obDyn->ObjectVertices[k].vx - move->vx;
+					before[k].vy = obDyn->ObjectVertices[k].vy - move->vy;
+					before[k].vz = obDyn->ObjectVertices[k].vz - move->vz;
+				}
+
+				if (DoesPolygonIntersectNRBB(polyPtr, before) ? deeper <= 0 : depth <= (floor ? MAXIMUM_STEP_HEIGHT : COLLISION_GRANULARITY))
+				{
+					continue;
+				}
+			}
+
+			// it stops the move: back where it was
 			{
 				obDyn->Position.vx -= move->vx;
 				obDyn->Position.vy -= move->vy;
