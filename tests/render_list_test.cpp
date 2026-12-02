@@ -35,6 +35,7 @@
 #include <string>
 #include <vector>
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1656,6 +1657,8 @@ struct SourceFindings
 	int avpxRainRead = 0;                            // AvPxRain_Draw read
 	std::vector<std::string> avpxFallInMainList;     // AvPx's waterfall functions writing to the main list, or handing a shape to one of the game's writers
 	int avpxFallRead = 0;                            // AvPx's waterfall functions read (their names start "AvPxFall_")
+	std::vector<std::string> avpxFallMarksKept;      // the waterfalls' card draw able to return before it has cleared the frame's sheet marks
+	int avpxFallCardRead = 0;                        // AvPxFall_DrawOnCard read
 	std::vector<std::string> writesBeforeAsking;     // corners written ahead of asking for room
 	std::vector<std::string> wrongCornerCount;       // a different number of corners from what was asked for
 	std::vector<std::string> flushOutsideTheHelper;  // places that flush the lists by hand, with no check that the frame is open
@@ -1672,6 +1675,25 @@ struct SourceFindings
 	int mainWritersRead;
 	bool balanced;
 };
+
+// Where a word first stands on its own in a text (no letter, digit or _ either side of it), or npos
+static std::string::size_type FirstWordAt(std::string const &text, char const *word)
+{
+	std::string::size_type const length = strlen(word);
+
+	for (std::string::size_type at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))
+	{
+		bool const before = at > 0 && (isalnum((unsigned char)text[at - 1]) || text[at - 1] == '_');
+		bool const after = at + length < text.size() && (isalnum((unsigned char)text[at + length]) || text[at + length] == '_');
+
+		if (!before && !after)
+		{
+			return at;
+		}
+	}
+
+	return std::string::npos;
+}
 
 static SourceFindings ReadTheWriters(std::string const &source)
 {
@@ -1987,6 +2009,28 @@ static SourceFindings ReadTheWriters(std::string const &source)
 		}
 	}
 
+	// EACH FRAME'S SHEET MARKS ARE TAKEN BEFORE ANYTHING CAN RETURN (Frost's NIT 2 on Vasquez's 789f932c, 2026-12-01): AvPxFall_DrawOnCard draws the
+	// sheets AvPxFall_Draw marked this frame and clears the marks, so that a frame that marks none (a menu's or a film's, which run no HUD pass; the level
+	// editor's with its water hidden) draws none. At 55998e3b it cleared them only on its way out after drawing, so a frame it returned from early (no
+	// device, no waterfall shader, a card that wouldn't make the grid) left them, and the next frame that marked none drew them. So the marks are
+	// cleared before its first return
+	for (SourceFunction const &function : functions)
+	{
+		if (function.name != "AvPxFall_DrawOnCard")
+		{
+			continue;
+		}
+
+		found.avpxFallCardRead++;
+		std::string::size_type const cleared = function.body.find("fallOnScreen[f] = false");
+		std::string::size_type const firstReturn = FirstWordAt(function.body, "return");
+
+		if (cleared == std::string::npos || (firstReturn != std::string::npos && firstReturn < cleared))
+		{
+			found.avpxFallMarksKept.push_back(function.name);
+		}
+	}
+
 	return found;
 }
 
@@ -2054,6 +2098,8 @@ static void CheckTheRealWriters()
 	      " of the waterfall's functions read, and none writes the main list nor hands a shape to the game's main list writers: " + Names(found.avpxFallInMainList));
 	Check(found.avpxLeavesNoRoom.empty(), "and each asks for the rest of the frame's room too (keep), so the game's writers after them never find the list full: "
 	      + Names(found.avpxLeavesNoRoom));
+	Check(found.avpxFallCardRead == 1 && found.avpxFallMarksKept.empty(), "the waterfalls' card draw (AvPxFall_DrawOnCard, " + std::to_string(found.avpxFallCardRead) +
+	      " read) clears the frame's sheet marks before it can return, so a frame it draws nothing in leaves none for a frame that marks none: " + Names(found.avpxFallMarksKept));
 	Check(found.writesBeforeAsking.empty(), "no corner is written before a list has said yes: " + Names(found.writesBeforeAsking));
 	Check(found.wrongCornerCount.empty(), "each screen writer writes the 4 corners it asked for: " + Names(found.wrongCornerCount));
 	Check(found.twoPartsUnchecked.empty(), "an overlay in two parts asks for room for both first: " + Names(found.twoPartsUnchecked));
@@ -2119,7 +2165,7 @@ static void CheckTheRealWriters()
 
 		for (std::vector<std::string> SourceFindings::*list : { &SourceFindings::addItemNotFollowed, &SourceFindings::wrongWayOut, &SourceFindings::mainWithoutRoom,
 			&SourceFindings::avpxFlushing, &SourceFindings::avpxCallsUnasked, &SourceFindings::avpxLeavesNoRoom, &SourceFindings::avpxRainInMainList,
-			&SourceFindings::avpxFallInMainList, &SourceFindings::writesBeforeAsking, &SourceFindings::wrongCornerCount, &SourceFindings::flushOutsideTheHelper,
+			&SourceFindings::avpxFallInMainList, &SourceFindings::avpxFallMarksKept, &SourceFindings::writesBeforeAsking, &SourceFindings::wrongCornerCount, &SourceFindings::flushOutsideTheHelper,
 			&SourceFindings::twoPartsUnchecked })
 		{
 			for (std::string const &name : withIt.*list)
