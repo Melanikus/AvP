@@ -475,7 +475,6 @@
     <ClCompile Include="..\..\3dc\FileStream.cpp" />
     <ClCompile Include="..\..\3dc\FmvCutscenes.cpp" />
     <ClCompile Include="..\..\3dc\FmvPlayback.cpp" />
-    <ClCompile Include="..\..\3dc\Fmv_stubbed.cpp" />
     <ClCompile Include="..\..\3dc\Fonts.cpp" />
     <ClCompile Include="..\..\3dc\frustum.cpp" />
     <ClCompile Include="..\..\3dc\IndexBuffer.cpp" />
@@ -553,8 +552,6 @@
     <ClCompile Include="..\..\3dc\VertexDeclaration.cpp" />
     <ClCompile Include="..\..\3dc\video\BinkPlayback.cpp" />
     <ClCompile Include="..\..\3dc\video\SmackerPlayback.cpp" />
-    <ClCompile Include="..\..\3dc\video\TheoraPlayback.cpp" />
-    <ClCompile Include="..\..\3dc\VorbisPlayer.cpp" />
     <ClCompile Include="..\..\3dc\win95\animation_chunk.cpp" />
     <ClCompile Include="..\..\3dc\win95\animation_objects.cpp" />
     <ClCompile Include="..\..\3dc\win95\avp_string.cpp" />
@@ -853,7 +850,6 @@
     <ClInclude Include="..\..\3dc\os_header.h" />
     <ClInclude Include="..\..\3dc\video\BinkPlayback.h" />
     <ClInclude Include="..\..\3dc\video\SmackerPlayback.h" />
-    <ClInclude Include="..\..\3dc\video\TheoraPlayback.h" />
     <ClInclude Include="..\..\3dc\win95\animation_chunk.hpp" />
     <ClInclude Include="..\..\3dc\win95\animation_objects.hpp" />
     <ClInclude Include="..\..\3dc\win95\avp_string.hpp" />

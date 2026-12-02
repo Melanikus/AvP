@@ -94,7 +94,6 @@
 #include "user_profile.h"
 #include "menus.h"
 #include "configFile.h"
-#include "VorbisPlayer.h"
 #include "networking.h"
 #include "relay_auto.h"
 #include "relay_list.h"
@@ -305,8 +304,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	}
 	else
 	{
-		Music_Init(); //load list of music tracks assigned to levels , from a text file. A run makes no sound, and without this the music never starts
-		LoadVorbisTrackList(); // do the same for any user ogg vorbis music files
+		Music_Init(); // the level music (MusicPlayer.cpp): nothing until it plays through the game's Bink decoder. A run makes no sound, so it never starts there
 	}
 
 	SetFastRandom();
@@ -1260,7 +1258,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		SoundSys_ResetFadeLevel();
 
 		Music_Stop();
-		Vorbis_CloseSystem(); // stop ogg vorbis player
 
 		// netgame support
 		if (AvP.Network != I_No_Network && !Coop_LevelChangeIsDue())

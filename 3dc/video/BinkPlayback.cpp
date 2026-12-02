@@ -256,7 +256,7 @@ bool BinkPlayback::IsPlaying()
 	return _fmvPlaying;
 }
 
-// copies a decoded Theora YUV frame to texture(s) for GPU to convert via shader
+// copies a decoded Bink YUV frame to texture(s) for GPU to convert via shader
 bool BinkPlayback::ConvertFrame()
 {
 	if (!_fmvPlaying) {
