@@ -1,6 +1,9 @@
 // AvP port by Barry Duncan.
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   in the same-as-single-player mode, a track object can be broken, for everyone; the code that was switched off is gone
+// Modified 2026-12-02 by Melanikus (Dietrich) for the AvP port:
+//   a track object a level flags to carry its riders (track_carry.h) is moved by the dynamics, and the points it passes are told from
+//   there once its move is kept (TrackObject_NotifyPassedPoints)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -98,6 +101,8 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 	to_bhv->broken=FALSE;
 	to_bhv->carriesRiders = to_tt->carriesRiders;
 	to_bhv->carryReady = FALSE;
+	to_bhv->carryPointsSection = 0;
+	to_bhv->carryPointsReversing = 0;
 
 
 	to_bhv->num_special_track_points=to_tt->num_special_track_points;
@@ -215,6 +220,12 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 
 	if (to_bhv->carriesRiders)
 	{
+		// a frame whose move the dynamics never took: its points are told now, so none is lost
+		if (to_bhv->carryReady)
+		{
+			TrackObject_NotifyPassedPoints(to_bhv, to_bhv->carryPointsSection, to_bhv->carryPointsReversing);
+		}
+
 		sbptr->DynPtr->Displacement.vx = sbptr->DynPtr->Displacement.vy = sbptr->DynPtr->Displacement.vz = 0;
 		sbptr->DynPtr->DistanceLeftToMove = 0;
 		to_bhv->carryReady = FALSE;
@@ -312,6 +323,28 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 		to_bhv->carryReady = TRUE;
 		carrier->Position = carryFrom;
 		carrier->OrientMat = carryFromMat;
+	}
+
+	// A carrying track's passed points wait for the dynamics: a crush puts its place on its track back, and the next frame would pass the same
+	// point again, so its targets hear of a point only once the move that passed it is kept (dynamics.cpp, MoveCarryingTrack; Drake's review)
+	if (to_bhv->carriesRiders && sbptr->SBdptr)
+	{
+		to_bhv->carryPointsSection = current_section;
+		to_bhv->carryPointsReversing = reversing;
+		return;
+	}
+
+	TrackObject_NotifyPassedPoints(to_bhv, current_section, reversing);
+}
+
+// See bh_track.h. The stock code, moved here from TrackObjectBehaveFun so a carrying track can call it once its move is kept
+void TrackObject_NotifyPassedPoints(TRACK_OBJECT_BEHAV_BLOCK *to_bhv, int current_section, int reversing)
+{
+	TRACK_CONTROLLER *track = to_bhv->to_track;
+
+	if (!track)
+	{
+		return;
 	}
 
 	if(to_bhv->special_track_points)
