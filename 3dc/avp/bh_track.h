@@ -1,5 +1,8 @@
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a track object can be broken in a network game, and then it stays on the list of strategies and does nothing more
+// Modified 2026-12-02 by Melanikus (Dietrich) for the AvP port:
+//   carriesRiders: a track object a mapper flagged in Open Inteng (AVPXDATA's AVPXRIDE) carries what stands on it and pushes what it meets
+//   (track_carry.h)
 #ifndef _bh_track_h_
 #define _bh_track_h_ 1
 
@@ -68,6 +71,7 @@ typedef struct track_object_behav_block
 	int TimeUntilNetSynchAllowed;
 
 	BOOL broken; // broken in a network game: it stays on the list of strategies, and does nothing more
+	BOOL carriesRiders; // flagged to carry its riders (track_carry.h): it moves like a platform lift, its teleport each frame made a move the dynamics sweep
 }TRACK_OBJECT_BEHAV_BLOCK;
 
 
@@ -88,6 +92,9 @@ typedef struct track_object_tools_template
 	int integrity; // 0-20 (>20 = indestructable)
 	int destruct_target_request;
 	char destruct_target_ID[SB_NAME_LENGTH];
+
+	// FALSE as a level loads it (add_trackobject); TRUE only for one the level's AVPXRIDE record flags, in single player (AvPxData_ReadLevel)
+	BOOL carriesRiders;
 
 }TRACK_OBJECT_TOOLS_TEMPLATE;
 
