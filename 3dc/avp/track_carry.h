@@ -60,6 +60,8 @@ enum class TrackCarryOutcome
 	Crushed,     // met, and no room to move: damage, it stays, the track holds still this frame
 	Carried,     // standing on the track, moved with it
 	Stayed,      // standing on the track, but a wall stops its move: left where it is, unhurt
+	Clipped,     // dead, where it would be pushed or crushed: the track goes through it, no damage, no push, no hold (rule 10)
+	Held,        // the step crushes something else: nothing moves, it stays where it is with the held track (rule 11)
 };
 
 // Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room in the level
@@ -121,3 +123,19 @@ enum class TrackCarryHandover
 };
 
 TrackCarryHandover TrackCarry_Handover(bool standing, bool stoodLastFrame, bool flying, int64_t sinceTakeoff, bool motion);
+
+// Rule 10, THE DEAD NEVER HOLD A VEHICLE (the owner, 2026-12-02, on Drake's test 6: "Carry on, body clips"): what rule 2 would push or
+// crush, if it is already dead (the game's own NPC_IsDead: the player's IsAlive, and every kind's dying or corpse state), is CLIPPED
+// instead: no damage, no push, no hold, and the track finishes its move through the body (he chose "body clips" over "push the body
+// along"). A corpse never stalls a vehicle (a dropship landing on a dead alien), and a body isn't crushed again once a second (run 203843:
+// the trolley held at 33 degrees on the marine's body for the rest of the run). A body lying on its floor is carried, and one it slides
+// from under stays, as the living do
+TrackCarryOutcome TrackCarry_IfDead(TrackCarryOutcome outcome, bool dead);
+
+// Rule 11, A STEP THAT CRUSHES MOVES NOBODY (Bishop, 2026-12-02): every object's outcome in a step is decided before anything moves. If any
+// is Crushed the step doesn't happen: the crushed take their damage, the track holds, and every other one that would have moved (Carried,
+// Pushed, Stayed: a rider's rise) is Held where it is. Untouched and Clipped are left as they are. Before, the riders decided ahead of the
+// crush were carried by a step the track never took: a step a frame (30-46 mm, about 2 m/s at 60 fps), so they crept ahead of the held
+// vehicle until they walked out through its front. Rewrites outcomes[0..count); true when the step happens. None (count 0 or less, or no
+// list): it happens, nothing read
+bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count);

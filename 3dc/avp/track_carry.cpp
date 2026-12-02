@@ -126,6 +126,18 @@ TrackCarryHandover TrackCarry_Handover(bool standing, bool stoodLastFrame, bool 
 	return stoodLastFrame ? TrackCarryHandover::TakeOff : TrackCarryHandover::None;
 }
 
+TrackCarryOutcome TrackCarry_IfDead(TrackCarryOutcome outcome, bool dead)
+{
+	(void)dead; // RED: not yet
+	return outcome;
+}
+
+bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count)
+{
+	(void)outcomes; (void)count; // RED: not yet
+	return true;
+}
+
 bool TrackCarry_StaysInLevel(bool insideAfter)
 {
 	return insideAfter;
