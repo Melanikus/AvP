@@ -2666,8 +2666,9 @@ static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
 // one does, it goes back where it was, as MovePlatformLift puts the player back ("sorry, no room!"). Says whether it was kept. The carrying
 // track's own polygons don't count: the game gathers a lift-like object with the static ones, and a rider's feet rest on the track's top,
 // so they would always read as no room; a rider moves with the track, and a push already starts clear of it (the sweep's own distance).
-// A face stops only a move that goes into it (against the way it looks), and a floor (a face that looks up) only a move down: an object
-// pushed along the ground, its feet a millimetre into it, is not stopped by the ground, which would read every push as a crush
+// A face stops only a move that goes into it (against the way it looks), a floor (a face that looks up) only a move down and a ceiling only a
+// move up: an object pushed along the ground, its feet a millimetre into it, is not stopped by the ground, which would read every push as a
+// crush. A rider whose head is above a lower ceiling ahead is stopped by the wall under that ceiling's edge, and the track slides from under it
 static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
 {
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
@@ -2702,7 +2703,12 @@ static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const 
 			{
 				VECTORCH moveCopy = *move; // DotProduct takes its vectors as changeable
 
-				if (DotProduct(&moveCopy, &(polyPtr->PolyNormal)) >= 0 || (polyPtr->PolyNormal.vy < -FLOOR_THRESHOLD && move->vy <= 0))
+				// a floor (looks up) stops only a move down, a ceiling (looks down) only a move up, whatever its tilt: a ceiling tilted by a hair
+				// otherwise reads as facing a level move (18:49 run, normal (0, 65535, -16) and a move straight along z)
+				bool const floor = polyPtr->PolyNormal.vy < -FLOOR_THRESHOLD;
+				bool const ceiling = polyPtr->PolyNormal.vy > FLOOR_THRESHOLD;
+
+				if (DotProduct(&moveCopy, &(polyPtr->PolyNormal)) >= 0 || (floor && move->vy <= 0) || (ceiling && move->vy >= 0))
 				{
 					continue;
 				}
