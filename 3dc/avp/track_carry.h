@@ -18,8 +18,9 @@
 // 2. WHAT HAPPENS TO EACH OBJECT (TrackCarry_Decide): met by the sweep, it is PUSHED out of the way; if there's no room for it there, it is
 //    CRUSHED: it stays, takes damage, and the track holds still this frame, as a platform lift does when it squashes something, its place
 //    on its track put back to where the frame began so it never runs ahead of where it is. Standing on
-//    the track and not met, it is CARRIED by the track's own move; if a wall stops that, it STAYS where it is, unhurt (the track slides from
-//    under it). Neither: untouched.
+//    the track (looked for first, so its own vehicle's walls never push it), it is CARRIED by the track's own move; if a wall stops that, it
+//    STAYS where it is, unhurt (the track slides from under it), unless the floor it stands on rises into it with no room even for that
+//    (floorComes: a ceiling above), which CRUSHES it as a lift does (Drake's review of 2c3ea017). Neither: untouched.
 // 3. HOW FAR A PUSH GOES (TrackCarry_Push): what was left of the track's move when the sweep met the object, plus the dynamics' collision
 //    granularity, along the track's own direction (the platform lift's own sum, only up and down there).
 // 4. HOW HARD A CRUSH IS (TrackCarry_CrushScale): the game's own squash, the platform lift's (bh_platform_lift.cpp, SquashingSomething): the
@@ -44,7 +45,7 @@ enum class TrackCarryOutcome
 };
 
 // Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room for its move
-// (the push when met, the track's move when standing)
+// (the push when met, the track's move when standing). floorComes: standing, its floor rises into it, and there is no room even to rise with it
 TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool floorComes);
 
 // Rule 3: the push, along direction (a unit vector, 65536 long) by distanceLeft - distanceToHit + granularity millimetres. Nothing for a

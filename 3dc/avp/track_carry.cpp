@@ -4,7 +4,6 @@
 
 TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool floorComes)
 {
-	(void)floorComes; // RED: not yet used
 	if (met)
 	{
 		return room ? TrackCarryOutcome::Pushed : TrackCarryOutcome::Crushed;
@@ -12,7 +11,13 @@ TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool flo
 
 	if (standing)
 	{
-		return room ? TrackCarryOutcome::Carried : TrackCarryOutcome::Stayed;
+		if (room)
+		{
+			return TrackCarryOutcome::Carried;
+		}
+
+		// no room: its own floor rising into it (a ceiling above) crushes it; a track only sliding from under it leaves it be
+		return floorComes ? TrackCarryOutcome::Crushed : TrackCarryOutcome::Stayed;
 	}
 
 	return TrackCarryOutcome::Untouched;
