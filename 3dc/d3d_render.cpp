@@ -4367,11 +4367,19 @@ void AvPxFall_DrawOnCard()
 	static bool toldNoEffect = false, toldNoGrid = false, toldRefused = false;
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	// THIS FRAME'S MARKS, taken and cleared before anything below can return. Each frame's marks are drawn once, and a frame that marks none (a menu's
+	// or a film's, which run no HUD pass; the level editor's with its water hidden) draws none. A frame this returns from early (no device, no shader,
+	// a card that won't make the grid) so leaves no mark for the next. (Modified 2026-12-01 by Melanikus (Frost), my NIT 2 on Vasquez's 789f932c: the
+	// marks were cleared only after a draw, so the next frame that marked none drew an earlier frame's sheets once.)
+	bool marked[kAvPxFallMost];
 	bool any = false;
 
-	for (int f = 0; f < AvPxFallCount && f < kAvPxFallMost; f++)
+	for (int f = 0; f < kAvPxFallMost; f++)
 	{
-		any = any || fallOnScreen[f];
+		marked[f] = fallOnScreen[f] && f < AvPxFallCount;
+		fallOnScreen[f] = false;
+		any = any || marked[f];
 	}
 
 	if (!any || !device)
@@ -4426,7 +4434,7 @@ void AvPxFall_DrawOnCard()
 
 	for (int f = 0; worked && f < AvPxFallCount && f < kAvPxFallMost; f++)
 	{
-		if (!fallOnScreen[f])
+		if (!marked[f])
 		{
 			continue;
 		}
@@ -4460,12 +4468,6 @@ void AvPxFall_DrawOnCard()
 
 	device->SetStreamSource(0, NULL, 0, 0);
 	device->SetRenderState(D3DRS_CULLMODE, cull);
-
-	// Each frame's marks are drawn once: a frame that doesn't mark them (no AvPxFall_Draw) draws none
-	for (int f = 0; f < kAvPxFallMost; f++)
-	{
-		fallOnScreen[f] = false;
-	}
 
 	if (!worked && !toldRefused)
 	{

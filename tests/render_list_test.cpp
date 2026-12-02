@@ -2139,6 +2139,8 @@ static void CheckTheRealWriters()
 		  "if (!mainList->Check(sheetCorners, (uint32_t)(squares * 6)))", &SourceFindings::avpxLeavesNoRoom, "AvPxMadeUp_Sheet" },
 		{ "a waterfall's function writing the main list again", "static void AvPxMadeUp_Sheet(", "static void AvPxFall_MadeUpSheet(", &SourceFindings::avpxFallInMainList,
 		  "AvPxFall_MadeUpSheet" },
+		{ "the waterfalls' card draw that keeps the frame's marks when it returns early", "\t\tfallOnScreen[f] = false;\n", "", &SourceFindings::avpxFallMarksKept,
+		  "AvPxFall_DrawOnCard" },
 		{ "rain that doesn't make room", "if (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "", &SourceFindings::mainWithoutRoom, "D3D_DrawParticle_Rain" },
 		{ "a flush by hand", "\t\tif (!mainList->Check(3)) {\n\t\t\tFlushLists();\n\t\t}", "\t\tif (!mainList->Check(3)) {\n\t\t\tUnlockExecuteBufferAndPrepareForUse();\n\t\t\tExecuteBuffer();\n\t\t\tLockExecuteBuffer();\n\t\t}", &SourceFindings::flushOutsideTheHelper, "D3D_DrawParticle_Rain" },
 		{ "an overlay that doesn't check for both parts", "// alien overlay\n\tint theta[2];\n\tint colour = 0xffffffff;\n\n\t// It's two rectangles that only look right together, so if both won't fit, neither is drawn\n\tif (!orthoList->Check(8, 12))", "// alien overlay\n\tint theta[2];\n\tint colour = 0xffffffff;\n\n\tif (false)", &SourceFindings::twoPartsUnchecked, "D3D_ScreenInversionOverlay" },
