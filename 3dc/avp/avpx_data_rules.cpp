@@ -3,6 +3,7 @@
 
 #include "avpx_data_rules.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -110,6 +111,10 @@ namespace AvPxRules
 			else if (!memcmp(here, "AVPXFALL", 8))
 			{
 				one.kind = 'F';
+			}
+			else if (!memcmp(here, "AVPXRIDE", 8))
+			{
+				one.kind = 'C';   // carries: a track object that carries its riders
 			}
 			else
 			{
@@ -543,6 +548,151 @@ namespace AvPxRules
 	std::string RainNamed(RainRecord const &r)
 	{
 		return "module #" + std::to_string(r.index) + " \"" + r.name + "\"";
+	}
+
+	// AVPXRIDE (avpx_data_rules.h). Added 2026-12-02 by Melanikus (Frost)
+	std::string RideRecordWhy(int version, char const *body, int bytes, int ridesSoFar, int mostRides, int mostIndex, std::vector<int> const &earlier,
+	                          RideRecord *out)
+	{
+		if (version != 1)
+		{
+			return "version " + std::to_string(version) + " is newer than this AvPx reads (1)";
+		}
+
+		if (bytes != kRideBodyBytes)
+		{
+			return "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kRideBodyBytes);
+		}
+
+		if (ridesSoFar >= mostRides)
+		{
+			return "a level has at most " + std::to_string(mostRides) + " track objects that carry riders";
+		}
+
+		int const index = IntAt(body, 4);
+
+		if (index < 0 || index > mostIndex)
+		{
+			return "object index " + std::to_string(index) + " is not from 0 to " + std::to_string(mostIndex);
+		}
+
+		// The name: 1 to 63 plain ASCII bytes, a NUL, then only zeros, so one name is written only one way
+		char name[kRideNameBytes];
+
+		memcpy(name, body + 8, sizeof(name));
+
+		int length = 0;
+
+		while (length < (int)sizeof(name) && name[length])
+		{
+			length++;
+		}
+
+		bool plain = length > 0 && length < (int)sizeof(name);
+
+		for (int i = 0; plain && i < (int)sizeof(name); i++)
+		{
+			unsigned char const c = (unsigned char)name[i];
+
+			plain = i < length ? (c >= 0x20 && c < 0x7f) : c == 0;
+		}
+
+		if (!plain)
+		{
+			return "its object name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros";
+		}
+
+		for (int i : earlier)
+		{
+			if (i == index)
+			{
+				return "object #" + std::to_string(index) + " is named by an earlier record already";
+			}
+		}
+
+		if (out)
+		{
+			out->index = index;
+			out->name.assign(name, length);
+		}
+
+		return std::string();
+	}
+
+	std::string RideObjectWhy(RideRecord const &r, bool found, bool isTrackObject, char const *objectName, int objectBytes, bool made)
+	{
+		if (!found)
+		{
+			return RideNamed(r) + " is not in this map (renamed or deleted?)";
+		}
+
+		int objectLength = 0;
+
+		while (objectName && objectLength < objectBytes && objectName[objectLength])
+		{
+			objectLength++;
+		}
+
+		if (!objectName || objectLength != (int)r.name.size() || memcmp(objectName, r.name.data(), r.name.size()))
+		{
+			return "object #" + std::to_string(r.index) + " is \"" + Plain(objectName ? objectName : "", objectLength) + "\", not \"" + r.name + "\" (renamed?)";
+		}
+
+		if (!isTrackObject)
+		{
+			return RideNamed(r) + " is not a track object (a placed object with a track and strategy 72 or 80)";
+		}
+
+		if (!made)
+		{
+			return RideNamed(r) + " was not made by the game (its track couldn't be set up)";
+		}
+
+		return std::string();
+	}
+
+	std::string RideTrackWhy(std::vector<RideSection> const &sections, int speedMultiplier)
+	{
+		if (sections.empty())
+		{
+			return "its track has no sections";
+		}
+
+		// the speed multiplier, as the track's timer takes it (65536 is one): below one a track only goes slower
+		long long const multiplier = speedMultiplier > 65536 ? speedMultiplier : 65536;
+
+		for (size_t s = 0; s < sections.size(); s++)
+		{
+			RideSection const &section = sections[s];
+			std::string const which = "its track's section " + std::to_string(s + 1) + " of " + std::to_string(sections.size());
+
+			if (section.time <= 0)
+			{
+				return which + " has no time: it would move at once";
+			}
+
+			// Its length, each part within +-2^31 (a sum of two whole numbers), so the squares sum within 2^63
+			double const x = (double)section.travel[0], y = (double)section.travel[1], z = (double)section.travel[2];
+			double const length = sqrt(x * x + y * y + z * z);
+
+			// speed = length / (time / 65536 s) * multiplier / 65536 = length * multiplier / time
+			if (length * (double)multiplier > (double)kRideMostSpeed * section.time)
+			{
+				return which + " moves faster than " + std::to_string(kRideMostSpeed / 1000) + " m a second";
+			}
+
+			if ((double)section.turn * (double)multiplier > (double)kRideMostTurn * section.time)
+			{
+				return which + " turns faster than a whole turn a second";
+			}
+		}
+
+		return std::string();
+	}
+
+	std::string RideNamed(RideRecord const &r)
+	{
+		return "track object #" + std::to_string(r.index) + " \"" + r.name + "\"";
 	}
 
 	std::string RainObjectWhy(RainRecord const &r, bool found, bool isModule, char const *objectName, int objectBytes)
