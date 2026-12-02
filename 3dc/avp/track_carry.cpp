@@ -52,6 +52,33 @@ bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStoo
 	return (sinceStood >= 0 && sinceStood <= kTrackCarryAboardTime) || (trackTime >= 0 && trackTime < kTrackCarryStartTime);
 }
 
+bool TrackCarry_Velocity(int32_t const carry[3], int frameTime, int32_t velocity[3])
+{
+	(void)carry; (void)frameTime; // RED: not yet
+	velocity[0] = velocity[1] = velocity[2] = 0;
+	return false;
+}
+
+void TrackCarry_Kick(int32_t const last[3], int32_t const now[3], bool motion, int32_t kick[3])
+{
+	(void)last; (void)now; (void)motion; // RED: not yet
+	kick[0] = kick[1] = kick[2] = 0;
+}
+
+void TrackCarry_FloorCarry(int32_t const carry[3], int32_t const floorNormal[3], int32_t out[3])
+{
+	(void)floorNormal; // RED: not yet
+	out[0] = carry[0];
+	out[1] = carry[1];
+	out[2] = carry[2];
+}
+
+bool TrackCarry_StaysInLevel(bool insideAfter)
+{
+	(void)insideAfter; // RED: not yet
+	return true;
+}
+
 int TrackCarry_CrushScale(int normalFrameTime)
 {
 	if (normalFrameTime <= 0)

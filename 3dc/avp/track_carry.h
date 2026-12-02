@@ -46,6 +46,11 @@ int const kTrackCarryStartTime = 65536;
 // The platform lift's squash: the falling damage profile at 100 times the frame's time (rule 4)
 int const kTrackCarryCrushPerSecond = 100;
 
+// The fastest a rider's kept velocity, or any one kick, may be, in units (mm) a second: avpx_data_rules.h's kRideMostSpeed, the fastest a
+// flagged track may move (dynamics.cpp checks the two agree). A level file describes the track (Tao 3), and a hull 100 m across turning a
+// whole turn a second moves 628 m/s at its edge: nobody is flung faster than this, however it spins
+int const kTrackCarryMostSpeed = 50000;
+
 enum class TrackCarryOutcome
 {
 	Untouched,   // neither met by the sweep nor standing on the track
@@ -69,3 +74,23 @@ int TrackCarry_CrushScale(int normalFrameTime);
 // Rule 5: whether an object in the air above one of the track's floors (within kTrackCarryAboardMm) is aboard, keeping the vehicle's motion.
 // sinceStood: the game's time since it last stood on this track, negative for never; trackTime: the track's time since the level began
 bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t sinceStood, int64_t trackTime);
+
+// Rule 6, MOMENTUM (the owner, 2026-12-02: "Real world: keep momentum"): a rider standing on the track moves with it, and what the track's
+// motion at him CHANGES is his to feel, through his own impulse, friction and gravity: a hard stop throws him forward, a fast spin flings
+// him out, a gentle ride's small changes die at once in his friction.
+// The track's velocity at a rider, in units a second, from what it carried him this frame (carry, units) and the frame's time (65536 a
+// second), at most kTrackCarryMostSpeed long. False, with none, for a frame with no time (a pause, a load, a restored save)
+bool TrackCarry_Velocity(int32_t const carry[3], int frameTime, int32_t velocity[3]);
+
+// Rule 6: the kick a rider feels when the track's velocity at him goes from last to now: last - now, at most kTrackCarryMostSpeed long.
+// motion false (a jump, his first carried frame, a frame with no time) gives none: only real motion's change is felt, so a loop's
+// snap-back isn't a 50 m/s stop (Bishop's order)
+void TrackCarry_Kick(int32_t const last[3], int32_t const now[3], bool motion, int32_t kick[3]);
+
+// Rule 7, THE FLOOR ONLY PUSHES: of a rider's carry, the part along its floor is kept, and the part along the floor's normal (up, 65536
+// long) only when the floor comes up into him. A floor dropping away leaves him to fall by his own gravity
+void TrackCarry_FloorCarry(int32_t const carry[3], int32_t const floorNormal[3], int32_t out[3]);
+
+// Rule 8, NEVER OUT OF THE LEVEL (Tao 1, Bishop 2026-12-02): a move (a carry, a push, a clip) that would leave the object outside every room
+// of the level is not made: false then. insideAfter: whether some room of the level holds the place the move would take it to
+bool TrackCarry_StaysInLevel(bool insideAfter);

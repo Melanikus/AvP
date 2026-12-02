@@ -11,8 +11,10 @@
 //
 // tests/build.ps1 compiles this on its own. The program gives back a non-zero result if anything failed.
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include <string>
 
@@ -100,12 +102,89 @@ static void TestAboardInTheAir()
 		"on the ground, or no floor of the track below it: never aboard in the air");
 }
 
+// a vector's length, in 64 bits
+static double Length(int32_t const v[3])
+{
+	return sqrt((double)v[0] * v[0] + (double)v[1] * v[1] + (double)v[2] * v[2]);
+}
+
+static void TestMomentum()
+{
+	printf("6. Momentum: the track's velocity at a rider, and what its change kicks him with:\n");
+
+	int32_t v[3], k[3];
+	int const sixtieth = 65536 / 60, twentieth = 65536 / 20;
+
+	int32_t const step60[3] = { 0, 0, 67 };   // 4 m/s at 60 frames a second, as whole units a frame
+	int32_t const step20[3] = { 0, 0, 200 };  // and at 20
+	Check(TrackCarry_Velocity(step60, sixtieth, v) && v[2] > 3950 && v[2] < 4100, "67 units in a sixtieth of a second: about 4 m/s");
+	int32_t v20[3];
+	Check(TrackCarry_Velocity(step20, twentieth, v20) && abs(v20[2] - v[2]) < 100, "the same speed at 20 frames a second reads the same (the slow PC)");
+	Check(!TrackCarry_Velocity(step60, 0, v) && v[0] == 0 && v[1] == 0 && v[2] == 0, "a frame with no time (a pause, a load): no velocity");
+
+	int32_t const edge[3] = { 10472, 0, 0 };  // a hull 100 m across, a whole turn a second: 628 m/s at its edge, as one sixtieth's move
+	Check(TrackCarry_Velocity(edge, sixtieth, v) && Length(v) <= kTrackCarryMostSpeed + 1 && v[0] > 0,
+		"HOSTILE: a huge hull's edge at 628 m/s reads at most kTrackCarryMostSpeed (50 m/s), the way kept (Tao 3)");
+
+	int32_t const run[3] = { 0, 0, 12000 }, still[3] = { 0, 0, 0 };
+	TrackCarry_Kick(run, run, true, k);
+	Check(k[0] == 0 && k[1] == 0 && k[2] == 0, "a steady ride: no kick");
+	TrackCarry_Kick(run, still, true, k);
+	Check(k[2] == 12000 && k[0] == 0 && k[1] == 0, "a 12 m/s stop (Drake's 9): he is thrown on forward at 12 m/s");
+	TrackCarry_Kick(still, run, true, k);
+	Check(k[2] == -12000, "a start from still: he is left behind at 12 m/s, for his friction to take up");
+	TrackCarry_Kick(run, still, false, k);
+	Check(k[0] == 0 && k[1] == 0 && k[2] == 0, "a frame that isn't motion (a loop's snap-back, his first carried frame): no kick (Bishop)");
+
+	int32_t const ahead[3] = { 0, 0, 40000 }, back[3] = { 0, 0, -40000 };
+	TrackCarry_Kick(ahead, back, true, k);
+	Check(Length(k) <= kTrackCarryMostSpeed + 1 && k[2] > 0, "HOSTILE: an 80 m/s reversal kicks at most kTrackCarryMostSpeed, the way kept");
+
+	// a whole turn a second at 1 m: 6283 mm/s, its way turned 6 degrees a sixtieth of a second; the change is about w * w * r / 60 = 658 mm/s
+	int32_t const before[3] = { 0, 0, 6283 }, after[3] = { 657, 0, 6249 };
+	TrackCarry_Kick(before, after, true, k);
+	Check(Length(k) > 600 && Length(k) < 720, "a spin of a whole turn a second at 1 m: about 0.66 m/s a frame, the centrifugal kick");
+}
+
+static void TestFloorPushes()
+{
+	printf("7. The floor only pushes:\n");
+
+	int32_t const up[3] = { 0, -65536, 0 };
+	int32_t o[3];
+
+	int32_t const along[3] = { 30, 0, 40 };
+	TrackCarry_FloorCarry(along, up, o);
+	Check(o[0] == 30 && o[1] == 0 && o[2] == 40, "along a flat floor: the whole carry");
+	int32_t const rising[3] = { 0, -50, 40 };
+	TrackCarry_FloorCarry(rising, up, o);
+	Check(o[0] == 0 && o[1] == -50 && o[2] == 40, "the floor rising into him: the whole carry, up included (it lifts him)");
+	int32_t const dropping[3] = { 0, 50, 40 };
+	TrackCarry_FloorCarry(dropping, up, o);
+	Check(o[0] == 0 && o[1] == 0 && o[2] == 40, "the floor dropping away: along it only, he falls by his own gravity (Frost's free fall)");
+	int32_t const slope[3] = { 0, -46341, 46341 };   // a floor tilted 45 degrees, facing up and +z
+	int32_t const downSlope[3] = { 0, 40, -40 };      // moving down and -z: straight away from it
+	TrackCarry_FloorCarry(downSlope, slope, o);
+	Check(abs(o[0]) <= 1 && abs(o[1]) <= 1 && abs(o[2]) <= 1, "a tilted floor moving straight away along its normal: nothing (he falls)");
+}
+
+static void TestInLevel()
+{
+	printf("8. Never out of the level:\n");
+
+	Check(TrackCarry_StaysInLevel(true), "a move that keeps him in a room of the level is made");
+	Check(!TrackCarry_StaysInLevel(false), "HOSTILE: a carry, push or clip that would leave him outside every room is not made (Tao 1): he stays");
+}
+
 int main()
 {
 	TestDecide();
 	TestPush();
 	TestCrush();
 	TestAboardInTheAir();
+	TestMomentum();
+	TestFloorPushes();
+	TestInLevel();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
