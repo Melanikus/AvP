@@ -3011,6 +3011,38 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				}
 			}
 
+			// already into it: a face of the track that looks the way the step goes reaches into the object's box where the step ends. The sweep
+			// above never sees a face whose plane already cuts the box (DistanceMovedBeforeNRBBHitsPolygon gives up on a corner behind it), and a
+			// tall box against slanted faces is cut by many (a hanging bag at a marine's head: Drake's 18:13 crush run, where the bag walked
+			// into him). Met at no distance, so it is pushed the step's whole move, or crushed if there's no room for that
+			if (!met && !standing && moveLength)
+			{
+				for (p = 0; p < trackPolyCount && !met; p++)
+				{
+					struct ColPolyTag moved = CarryingTrackPolys[p];
+					int const corners = moved.NumberOfVertices < 4 ? moved.NumberOfVertices : 4;
+
+					if (DotProduct(&moved.PolyNormal, &direction) <= 0)
+					{
+						continue;
+					}
+
+					for (int k = 0; k < corners; k++)
+					{
+						moved.PolyPoint[k].vx += move.vx;
+						moved.PolyPoint[k].vy += move.vy;
+						moved.PolyPoint[k].vz += move.vz;
+					}
+
+					if (DoesPolygonIntersectNRBB(&moved, obDyn->ObjectVertices))
+					{
+						met = true;
+						distanceToMove = 0;
+						metNormal = moved.PolyNormal;
+					}
+				}
+			}
+
 			if (!met && !standing)
 			{
 				continue;
@@ -3105,10 +3137,11 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 	VECTORCH const toPosition = trackBehav->carryToPosition;
 	MATRIXCH const toMat = trackBehav->carryToMat;
 
-	// it hasn't moved or turned: nothing to carry (a matrix is nine whole numbers, nothing between them)
+	// it hasn't moved or turned: nothing to carry (a matrix is nine whole numbers, nothing between them); its track may still have passed a point
 	if (toPosition.vx == dynPtr->Position.vx && toPosition.vy == dynPtr->Position.vy && toPosition.vz == dynPtr->Position.vz &&
 		memcmp(&toMat, &dynPtr->OrientMat, sizeof(MATRIXCH)) == 0)
 	{
+		TrackObject_NotifyPassedPoints(trackBehav, trackBehav->carryPointsSection, trackBehav->carryPointsReversing);
 		return;
 	}
 
@@ -3118,6 +3151,7 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 		dynPtr->Position = toPosition;
 		dynPtr->OrientMat = toMat;
 		UpdateDisplayBlockData(sbPtr);
+		TrackObject_NotifyPassedPoints(trackBehav, trackBehav->carryPointsSection, trackBehav->carryPointsReversing);
 		return;
 	}
 
@@ -3129,7 +3163,8 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 	{
 		if (!CarryingTrack_Step(sbPtr, &steps[s]))
 		{
-			// crushing: it holds still where it got to, and its place on its track goes back to where the frame began
+			// crushing: it holds still where it got to, and its place on its track goes back to where the frame began. Its passed points aren't
+			// told: it didn't pass them, and it will again when it moves on (Drake's review: told each frame, a target that toggles would flip)
 			if (trackBehav->to_track)
 			{
 				*trackBehav->to_track = trackBehav->carryHeld;
@@ -3138,6 +3173,8 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 			return;
 		}
 	}
+
+	TrackObject_NotifyPassedPoints(trackBehav, trackBehav->carryPointsSection, trackBehav->carryPointsReversing);
 }
 
 static void MakeDynamicBoundingBoxForObject(STRATEGYBLOCK *sbPtr, VECTORCH *worldOffsetPtr)

@@ -78,6 +78,10 @@ typedef struct track_object_behav_block
 	MATRIXCH carryToMat;
 	BOOL carryReady;
 	TRACK_CONTROLLER carryHeld;
+	// where it was on its track as the frame began (section, reversing): the points it passes are told from there once the dynamics keep its
+	// move, never for a frame a crush puts back (TrackObject_NotifyPassedPoints)
+	int carryPointsSection;
+	int carryPointsReversing;
 }TRACK_OBJECT_BEHAV_BLOCK;
 
 
@@ -103,5 +107,9 @@ typedef struct track_object_tools_template
 	BOOL carriesRiders;
 
 }TRACK_OBJECT_TOOLS_TEMPLATE;
+
+// The points of its track a track object passed this frame, from where it was on its track (section, reversing) to where it is now: their
+// targets are told. A carrying track's dynamics call it once its move is kept (dynamics.cpp, MoveCarryingTrack); every other track's behaviour
+extern void TrackObject_NotifyPassedPoints(TRACK_OBJECT_BEHAV_BLOCK *to_bhv, int current_section, int reversing);
 
 #endif
