@@ -1004,6 +1004,9 @@ static void add_trackobject(Object_Chunk* ob, int list_pos,AVP_Strategy_Chunk* a
 		ObjectID ID0={0,0};
 		*(ObjectID*)tott->destruct_target_ID=ID0;
 	}
+
+	// carries nothing unless the level's AVPXRIDE record flags it: AvPxData_ReadLevel sets it then, after every placed object is listed (bh_track.h)
+	tott->carriesRiders = FALSE;
 		
 	AddToBehaviourList(ob->object_data.o_name,ob->object_data.ID, I_BehaviourTrackObject, (void*)tott,list_pos);
 
