@@ -3141,14 +3141,16 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 		return (maxX >= v[7].vx) && (minX <= v[0].vx) && (maxY >= v[7].vy) && (minY <= v[0].vy) && (maxZ >= v[7].vz) && (minZ <= v[0].vz);
 	};
 
-	// the riders standing on it this step, and those in the air above its floors (aboard: below), found first, so riders of one vehicle never
-	// stop each other's carry (Drake's review of dadcfe71:
-	// with two aboard, the one behind found the one ahead in its way, stayed, and its own vehicle's wall crushed it). Past 32, the rest are
-	// riders still, only not passed over by the others' room checks
-	DISPLAYBLOCK const *passengers[32];
-	int passengerCount = 0;
+	// THE RIDERS FIRST, FRONT FIRST: the ones standing on it this step, and those in the air aboard it (below), are carried before anything
+	// else, the one furthest along the move first. A rider's room check then passes over the riders already carried this step, which moved
+	// by the same step, and no other: one that didn't move (its own walking, or blocked) is in the way like anything else, so riders never
+	// end inside each other (Drake's reviews of dadcfe71, two riders aboard, and of 35929eb5, two riders overlapping). Past 32 riders, the
+	// rest are carried in the list's order, passed over by no one
+	STRATEGYBLOCK *riders[32];
+	int64_t ridersAhead[32];
+	int riderCount = 0;
 
-	for (int i = 0; i < NumberOfDynamicObjects && passengerCount < 32; i++)
+	for (int i = 0; i < NumberOfDynamicObjects && riderCount < 32; i++)
 	{
 		STRATEGYBLOCK *obstaclePtr = DynamicObjectsList[i];
 		VECTORCH unused;
@@ -3158,17 +3160,50 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			(!obstaclePtr->DynPtr->IsInContactWithFloor && TrackCarry_AboardInTheAir(true, CarryingTrack_Above(obstaclePtr->DynPtr, trackPolyCount),
 			CarryingTrack_SinceStood(sbPtr, obstaclePtr), trackBehav ? trackBehav->carryTime : -1))))
 		{
-			passengers[passengerCount++] = obstaclePtr->SBdptr;
+			// how far along the move it is (64 bits: a place times a direction 65536 long), kept in order, the furthest first
+			int64_t const ahead = (int64_t)obstaclePtr->DynPtr->Position.vx * direction.vx + (int64_t)obstaclePtr->DynPtr->Position.vy * direction.vy +
+				(int64_t)obstaclePtr->DynPtr->Position.vz * direction.vz;
+			int at = riderCount++;
+
+			while (at > 0 && ridersAhead[at - 1] < ahead)
+			{
+				riders[at] = riders[at - 1];
+				ridersAhead[at] = ridersAhead[at - 1];
+				at--;
+			}
+
+			riders[at] = obstaclePtr;
+			ridersAhead[at] = ahead;
 		}
 	}
 
+	// the riders already carried this step: the only ones a rider's room check passes over
+	DISPLAYBLOCK const *carried[32];
+	int carriedCount = 0;
+
 	{
 		int32_t const directionParts[3] = { direction.vx, direction.vy, direction.vz };
-		int i = NumberOfDynamicObjects;
 
-		while (i--)
+		// the riders in their order, then everything else in the list
+		for (int n = 0; n < riderCount + NumberOfDynamicObjects; n++)
 		{
-			STRATEGYBLOCK *obstaclePtr = DynamicObjectsList[i];
+			STRATEGYBLOCK *obstaclePtr = n < riderCount ? riders[n] : DynamicObjectsList[n - riderCount];
+
+			if (n >= riderCount)
+			{
+				bool already = false;
+
+				for (int r = 0; r < riderCount && !already; r++)
+				{
+					already = riders[r] == obstaclePtr;
+				}
+
+				if (already)
+				{
+					continue;
+				}
+			}
+
 			DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
 			int distanceToMove = moveLength;
 			VECTORCH metNormal = {0,0,0};
@@ -3243,7 +3278,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 
 			// rule 2, with rule 4's damage for a crush
 			bool const rider = standing || airborne;
-			bool const room = CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr, rider ? passengers : NULL, rider ? passengerCount : 0);
+			bool const room = CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr, rider ? carried : NULL, rider ? carriedCount : 0);
 			bool floorComes = false;
 
 			// a rider with no room for the whole move: if the step raises its floor toward it, it rises with the floor alone if it can (the
@@ -3257,7 +3292,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				{
 					VECTORCH const lift = { MUL_FIXED(floorNormal.vx, rise), MUL_FIXED(floorNormal.vy, rise), MUL_FIXED(floorNormal.vz, rise) };
 
-					floorComes = !CarryingTrack_MoveIfRoom(obstaclePtr, &lift, sbPtr->SBdptr, passengers, passengerCount);
+					floorComes = !CarryingTrack_MoveIfRoom(obstaclePtr, &lift, sbPtr->SBdptr, carried, carriedCount);
 				}
 			}
 
@@ -3288,6 +3323,12 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 				case TrackCarryOutcome::Carried:
 					AvPxRide_TurnFacing(step, &obDyn->OrientEuler, &obDyn->OrientMat);
 					UpdateDisplayBlockData(obstaclePtr);
+
+					if (rider && obstaclePtr->SBdptr && carriedCount < 32)
+					{
+						carried[carriedCount++] = obstaclePtr->SBdptr;
+					}
+
 					break;
 
 				case TrackCarryOutcome::Stayed:
