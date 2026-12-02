@@ -96,15 +96,15 @@ void TrackCarry_Kick(int32_t const last[3], int32_t const now[3], bool motion, i
 	CapSpeed(change, kick);
 }
 
-void TrackCarry_FloorCarry(int32_t const carry[3], int32_t const floorNormal[3], int32_t out[3])
+void TrackCarry_FloorKick(int32_t const kick[3], int32_t const floorNormal[3], int32_t out[3])
 {
-	// how far the carry goes along the floor's normal, times 65536: above 0 the floor rises into him
-	int64_t const along = (int64_t)carry[0] * floorNormal[0] + (int64_t)carry[1] * floorNormal[1] + (int64_t)carry[2] * floorNormal[2];
+	// how far the kick goes along the floor's normal, times 65536: above 0 it lifts him off the floor, below 0 it drives him into it
+	int64_t const along = (int64_t)kick[0] * floorNormal[0] + (int64_t)kick[1] * floorNormal[1] + (int64_t)kick[2] * floorNormal[2];
 
 	for (int k = 0; k < 3; k++)
 	{
-		// rising (or along it): all of it; dropping away: the normal part taken out (in double: a product of two 65536ths can pass 63 bits)
-		out[k] = along >= 0 ? carry[k] : carry[k] - (int32_t)((double)along * floorNormal[k] / 4294967296.0);
+		// off the floor (or along it): all of it; into it: the normal part taken out (in double: a product of two 65536ths can pass 63 bits)
+		out[k] = along >= 0 ? kick[k] : kick[k] - (int32_t)((double)along * floorNormal[k] / 4294967296.0);
 	}
 }
 

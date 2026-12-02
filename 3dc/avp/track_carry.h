@@ -89,9 +89,13 @@ bool TrackCarry_Velocity(int32_t const carry[3], int frameTime, int32_t velocity
 // snap-back isn't a 50 m/s stop (Bishop's order)
 void TrackCarry_Kick(int32_t const last[3], int32_t const now[3], bool motion, int32_t kick[3]);
 
-// Rule 7, THE FLOOR ONLY PUSHES: of a rider's carry, the part along its floor is kept, and the part along the floor's normal (up, 65536
-// long) only when the floor comes up into him. A floor dropping away leaves him to fall by his own gravity
-void TrackCarry_FloorCarry(int32_t const carry[3], int32_t const floorNormal[3], int32_t out[3]);
+// Rule 7, THE FLOOR ONLY PUSHES: of a standing rider's kick (rule 6), the part along his floor is kept, and the part along the floor's
+// normal (up, 65536 long) only when it lifts him off it: a floor dropping away faster than he falls (or stopping as it rises) leaves him
+// floating on what he had, to fall by his own gravity (Frost's free fall). A kick into the floor (it comes up under him, or speeds up
+// downhill) is the floor's to take: it pushes him along with it. The carry itself is never cut: cut each frame, a floor going gently down
+// would leave him 16 mm up and falling every frame at 1 m/s, where stock gravity puts 417 mm/s a frame on him; carried, a gentle ride
+// feels as it always did
+void TrackCarry_FloorKick(int32_t const kick[3], int32_t const floorNormal[3], int32_t out[3]);
 
 // Rule 8, NEVER OUT OF THE LEVEL (Tao 1, Bishop 2026-12-02): a move (a carry, a push, a clip) that would leave the object outside every room
 // of the level is not made: false then. insideAfter: whether some room of the level holds the place the move would take it to

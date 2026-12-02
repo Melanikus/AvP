@@ -150,18 +150,19 @@ static void TestFloorPushes()
 	int32_t o[3];
 
 	int32_t const along[3] = { 30, 0, 40 };
-	TrackCarry_FloorCarry(along, up, o);
-	Check(o[0] == 30 && o[1] == 0 && o[2] == 40, "along a flat floor: the whole carry");
-	int32_t const rising[3] = { 0, -50, 40 };
-	TrackCarry_FloorCarry(rising, up, o);
-	Check(o[0] == 0 && o[1] == -50 && o[2] == 40, "the floor rising into him: the whole carry, up included (it lifts him)");
-	int32_t const dropping[3] = { 0, 50, 40 };
-	TrackCarry_FloorCarry(dropping, up, o);
-	Check(o[0] == 0 && o[1] == 0 && o[2] == 40, "the floor dropping away: along it only, he falls by his own gravity (Frost's free fall)");
+	TrackCarry_FloorKick(along, up, o);
+	Check(o[0] == 30 && o[1] == 0 && o[2] == 40, "along a flat floor (a hard stop): the whole kick, he slides on");
+	int32_t const offFloor[3] = { 0, -50, 40 };
+	TrackCarry_FloorKick(offFloor, up, o);
+	Check(o[0] == 0 && o[1] == -50 && o[2] == 40,
+		"up, off the floor (it dropped away faster than he falls): the whole kick, he floats on what he had (Frost's free fall)");
+	int32_t const intoFloor[3] = { 0, 50, 40 };
+	TrackCarry_FloorKick(intoFloor, up, o);
+	Check(o[0] == 0 && o[1] == 0 && o[2] == 40, "down, into the floor (it came up under him): along it only, the floor takes the rest and lifts him");
 	int32_t const slope[3] = { 0, -46341, 46341 };   // a floor tilted 45 degrees, facing up and +z
-	int32_t const downSlope[3] = { 0, 40, -40 };      // moving down and -z: straight away from it
-	TrackCarry_FloorCarry(downSlope, slope, o);
-	Check(abs(o[0]) <= 1 && abs(o[1]) <= 1 && abs(o[2]) <= 1, "a tilted floor moving straight away along its normal: nothing (he falls)");
+	int32_t const intoSlope[3] = { 0, 40, -40 };      // down and -z: straight into it
+	TrackCarry_FloorKick(intoSlope, slope, o);
+	Check(abs(o[0]) <= 1 && abs(o[1]) <= 1 && abs(o[2]) <= 1, "straight into a tilted floor: nothing, the floor takes it all");
 }
 
 static void TestHandover()
