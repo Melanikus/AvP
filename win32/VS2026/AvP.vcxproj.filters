@@ -78,9 +78,6 @@
     <ClCompile Include="..\..\3dc\FileStream.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\3dc\Fmv_stubbed.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\3dc\FmvCutscenes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
