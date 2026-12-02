@@ -51,8 +51,11 @@ void *BinkAudioThread(void *args);
 	#include <algorithm>
 #endif
 
-int BinkPlayback::Open(const std::string &fileName, bool isLooped)
+int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnly, uint32_t volume)
 {
+	(void)soundOnly;
+	(void)volume;
+
 #ifdef _XBOX
 	_fileName = "d:/";
 	_fileName += fileName;

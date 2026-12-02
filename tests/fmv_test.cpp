@@ -90,6 +90,8 @@ static uint32_t filmSoundTracks = 1;
 static std::vector<std::string> printedErrors;
 
 static int setVolumeCalls = 0;
+static uint32_t lastVolumeSet = 0;
+static int texCreateCalls = 0;
 static int setPanCalls = 0;
 static int stopCalls = 0;
 static int decodersOpen = 0;
@@ -248,7 +250,7 @@ bool Bink_IsEndOfFile(BinkHandle &) { return false; }
 
 texID_t MISSING_TEXTURE = 0xFFFF;
 namespace Util { std::string IntToString(const int value) { return std::to_string(value); } }
-texID_t Tex_Create(const std::string &, uint32_t, uint32_t, uint32_t, enum TextureUsage) { return textureCanBeMade ? 1 : MISSING_TEXTURE; }
+texID_t Tex_Create(const std::string &, uint32_t, uint32_t, uint32_t, enum TextureUsage) { texCreateCalls++; return textureCanBeMade ? 1 : MISSING_TEXTURE; }
 bool Tex_Lock(texID_t, uint8_t **data, uint32_t *pitch, enum TextureLock) { *data = 0; *pitch = 0; return false; }
 bool Tex_Unlock(texID_t) { return true; }
 
@@ -334,7 +336,7 @@ uint32_t AudioStream::WriteData(uint8_t *, uint32_t, AudioStream_RanDry *ranDry)
 void AudioStream::WaitForFreeBuffer() {}
 uint32_t AudioStream::GetBufferSize() { return 4096; }
 uint32_t AudioStream::GetNumFreeBuffers() { return 0; }
-int32_t AudioStream::SetVolume(uint32_t) { setVolumeCalls++; return 0; }
+int32_t AudioStream::SetVolume(uint32_t volume) { setVolumeCalls++; lastVolumeSet = volume; return 0; }
 int32_t AudioStream::SetPan(uint32_t) { setPanCalls++; return 0; }
 int32_t AudioStream::Play() { return 0; }
 int32_t AudioStream::Stop() { stopCalls++; return 0; }
@@ -1028,6 +1030,42 @@ static void CheckBink()
 		Check(pthreadJoins == 0 && binkDecodersOpen == before, "with no thread started, and its decoder closed");
 	}
 
+	// THE LEVEL MUSIC (the owner's ruling for alpha.1: Steam's FMVs\NN <name>.bik played for its sound only, by MusicPlayer.cpp; Frost's points,
+	// 2026-12-01): no texture, the music's volume on the stream before its sound starts, and a file with no sound refused
+	{
+		int const before = binkDecodersOpen;
+		{
+			texCreateCalls = 0;
+			setVolumeCalls = 0;
+			lastVolumeSet = 0;
+			BinkPlayback music;
+			Check(music.Open("FMVs/03 Invasion.bik", false, true, 100) == FMV_OK && music._audioStream != 0, "a level's music opens for its sound only");
+			Check(texCreateCalls == 0, "and makes no texture: no picture of it is ever drawn");
+			Check(setVolumeCalls == 1 && lastVolumeSet == 100, "and its stream has the music's volume at the opening, before its threads, so before its sound starts");
+			pthreadJoins = 0;
+		}
+		Check(binkDecodersOpen == before && pthreadJoins == 2, "and it closes as a film does: its decoder closed, both threads waited for");
+	}
+
+	{
+		filmSoundTracks = 0;
+		int const before = binkDecodersOpen;
+		{
+			pthreadJoins = 0;
+			BinkPlayback music;
+			Check(music.Open("FMVs/03 Invasion.bik", false, true, 100) == FMV_INVALID_FILE, "a music file with no sound is refused, not played as silence");
+		}
+		Check(binkDecodersOpen == before && pthreadJoins == 0, "with no thread started, and its decoder closed");
+		filmSoundTracks = 1;
+	}
+
+	{
+		texCreateCalls = 0;
+		setVolumeCalls = 0;
+		BinkPlayback film;
+		Check(film.Open("FMVs/test.bik") == FMV_OK && texCreateCalls == 3 && setVolumeCalls == 0, "a film is as it was: its three textures, and no volume set as it opens");
+	}
+
 	printf("The ring of sound, in both players:\n");
 
 	Check(FmvPlayback_RingSize(23520, 4096, 3) == 70560, "the sound of the game's own Smacker films: three frames' worth, as always");
@@ -1454,6 +1492,9 @@ static void CheckTheRealCode()
 	Check(smackerPlayer.find("new(std::nothrow) AudioStream()") != std::string::npos && smackerPlayer.find("!_audioStream || !_audioStream->Init(") != std::string::npos, "and for Smacker's");
 	std::string const decodeLoop = FunctionStartingWith(smackerPlayer, "void *SmackerDecodeThread(");
 	Check(decodeLoop.find("FmvPlayback_FrameDueMs(fmv->_currentFrame + 1, fmv->_frameRate)") != std::string::npos && decodeLoop.find("1000 / (int32_t)") == std::string::npos, "Smacker's frames come by the film's own clock, not every 1000 / (whole frames a second) ms");
+	std::string const binkDecodeLoop = FunctionStartingWith(binkPlayer, "void *BinkDecodeThread(");
+	Check(binkDecodeLoop.find("if (fmv->_soundOnly)") != std::string::npos && binkDecodeLoop.find("FmvPlayback_FrameDueMs(Bink_GetCurrentFrameNum(fmv->_handle), fmv->_frameRate)") != std::string::npos,
+		"a level's music comes by its own clock too: every track is longer than the 2:20 a film's sound lasted on 66 ms sleeps (#330); a film's frames as they were");
 	std::string const soundLoop = FunctionStartingWith(smackerPlayer, "void *SmackerAudioThread(");
 	Check(soundLoop.find("WriteData(fmv->_audioData, bufferSize, &ranDry)") != std::string::npos && soundLoop.find("AudioStream_RanDryWords(ranDry)") != std::string::npos, "and its sound thread says in the log where in the film its sound ran dry");
 	Check(ReadSourceFile("dependencies/libbinkdec/src/LogError.cpp").find("LastError") == std::string::npos, "and Bink's errors aren't kept in a string every thread writes to");
