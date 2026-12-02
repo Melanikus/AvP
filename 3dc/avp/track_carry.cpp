@@ -23,6 +23,13 @@ TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool flo
 	return TrackCarryOutcome::Untouched;
 }
 
+bool TrackCarry_Rise(int32_t const move[3], int32_t const floorNormal[3], int32_t rise[3])
+{
+	(void)move; (void)floorNormal; // RED: not yet
+	rise[0] = rise[1] = rise[2] = 0;
+	return false;
+}
+
 void TrackCarry_Push(int32_t const direction[3], int distanceLeft, int distanceToHit, int granularity, int32_t push[3])
 {
 	push[0] = push[1] = push[2] = 0;
