@@ -99,6 +99,8 @@
 #include "level_file_name.h"
 #include "model_needs.h"
 #include <string>
+#include "track.h"
+#include "bh_track.h"   // AVPXRIDE: a track object that carries its riders (TakeRide), Frost 2026-12-02
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
@@ -3917,6 +3919,106 @@ namespace
 		}
 	}
 
+	// AVPXRIDE: a track object that carries its riders (the owner's riders, AvP #323; the record: AvP-docs/review/avpxride-record-frost.md; avpx_ride.h).
+	// The indices of the records kept this load, for a second record of the same object. Added 2026-12-02 by Melanikus (Frost)
+	std::vector<int> rideIndices;
+
+	// A track's turn in one section, in 4096ths of a turn: the angle between its two orientations (quaternions, 65536 for one)
+	int SectionTurn(QUAT const &a, QUAT const &b)
+	{
+		double const dot = ((double)a.quatw * b.quatw + (double)a.quatx * b.quatx + (double)a.quaty * b.quaty + (double)a.quatz * b.quatz) / (65536.0 * 65536.0);
+		double const c = dot < 0 ? -dot : dot;
+
+		return (int)(2.0 * acos(c > 1.0 ? 1.0 : c) * 4096.0 / (2.0 * 3.14159265358979323846) + 0.5);
+	}
+
+	// An AVPXRIDE record (avpx_data_rules.h's phases): the record, its object, its track. A record that keeps every rule sets the track object's
+	// carriesRiders before the game makes it from the level's list (create_strategies_from_list, at the level's start), in a game played alone only:
+	// a network game plays as stock (single player first)
+	void TakeRide(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
+	{
+		std::string const what = "AVPXRIDE, a track object that carries its riders";
+		AvPxRules::RideRecord ride;
+		std::string why = AvPxRules::RideRecordWhy(version, body, bytes, (int)rideIndices.size(), kAvPxRideMost, Object_Chunk::Max_Index_Num, rideIndices, &ride);
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, why);
+			return;
+		}
+
+		// The object with that index, in the level's own list
+		List<Object_Chunk *> objects;
+		level->fc->list_objects(&objects);
+		Object_Chunk *object = 0;
+
+		for (LIF<Object_Chunk *> each(&objects); !each.done() && !object; each.next())
+		{
+			if (each()->object_data.index_num == ride.index)
+			{
+				object = each();
+			}
+		}
+
+		// A track object as the game makes one: a placed object, not a module, with a track and a track object's strategy (object_setup.cpp
+		// deal_with_placed_object: OBJPRJDT > AVPSTRAT, kinds 72 and 80 go to add_trackobject)
+		Object_Header_Chunk *const header = object ? object->get_header() : 0;
+		int const flags = header ? header->flags : 0;
+		Chunk *const project = object ? object->lookup_single_child("OBJPRJDT") : 0;
+		Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
+		AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
+		bool const isTrackObject = object && (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT)
+		                           && object->lookup_single_child("OBJTRAK2") && kind && (kind->StrategyType == StratTrack || kind->StrategyType == StratTrackDestruct);
+		TRACK_OBJECT_TOOLS_TEMPLATE *const made = isTrackObject
+		                                          ? (TRACK_OBJECT_TOOLS_TEMPLATE *)BehaviourList_Data(object->object_data.ID, I_BehaviourTrackObject) : 0;
+
+		why = AvPxRules::RideObjectWhy(ride, object != 0, isTrackObject, object ? object->object_data.o_name : "", OBJECT_NAME_BYTES, made && made->track);
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, why);
+			return;
+		}
+
+		// Its track as the game made it (setup_track_controller): each section's travel, time and turn, and the speed multiplier
+		TRACK_CONTROLLER const *const track = made->track;
+		std::vector<AvPxRules::RideSection> sections;
+
+		for (int s = 0; s < track->num_sections && track->sections; s++)
+		{
+			TRACK_SECTION_DATA const &data = track->sections[s];
+			AvPxRules::RideSection section;
+
+			section.travel[0] = data.pivot_travel.vx;
+			section.travel[1] = data.pivot_travel.vy;
+			section.travel[2] = data.pivot_travel.vz;
+			section.time = data.time_for_section;
+			section.turn = track->no_rotation ? 0 : SectionTurn(data.quat_start, data.quat_end);
+			sections.push_back(section);
+		}
+
+		why = AvPxRules::RideTrackWhy(sections, track->use_speed_mult ? track->speed_mult : 65536);
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, AvPxRules::RideNamed(ride) + ": " + why);
+			return;
+		}
+
+		rideIndices.push_back(ride.index);
+
+		if (AvP.Network != I_No_Network)
+		{
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + AvPxRules::RideNamed(ride)
+			          + ": a network game, so it carries nothing and moves as stock (single player first)");
+			return;
+		}
+
+		made->carriesRiders = TRUE;
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + AvPxRules::RideNamed(ride)
+		          + ", " + std::to_string(sections.size()) + " sections, carries its riders");
+	}
+
 	// An AVPXFALL record: one waterfall, kept in AvPxFalls when every check passes. Which water its foot lands in, and its spray drops, are
 	// found once every record is read (AvPxData_ReadLevel). The checks are avpx_data_rules.h's, in their phases: the record, its picture, its place
 	void TakeFall(char const *file, int record, int version, char const *body, int bytes)
@@ -4094,6 +4196,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	}
 
 	AvPxFallCount = 0;
+	rideIndices.clear();   // the last level's AVPXRIDE records (each track object's carriesRiders comes from this level's list, FALSE unless kept)
 
 	// THE POSITIVE CONTROL: one line every time this runs, so a level with no line shows the reader never ran
 	if (level == INVALID_RIFFHANDLE || !level->fc)
@@ -4140,9 +4243,15 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'W': TakeWater(file, found.record, found.version, found.body, found.bytes); break;
 				case 'R': TakeRain(level, file, found.record, found.version, found.body, found.bytes); break;
 				case 'F': TakeFall(file, found.record, found.version, found.body, found.bytes); break;
+				case 'C': TakeRide(level, file, found.record, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}
+	}
+
+	if (!rideIndices.empty())
+	{
+		LogString("AvPx data, " + std::string(file) + ": " + std::to_string(rideIndices.size()) + " track objects carry riders");
 	}
 
 	// The drops, shared out: each raining module gets its own intensity (version 1: Colony's density) for its x, z area, at least one drop, and
@@ -4334,6 +4443,7 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'W': TakeWater(file, found.record, found.version, found.body, found.bytes); break;
 				case 'F': TakeFall(file, found.record, found.version, found.body, found.bytes); break;
 				case 'R': break;   // the rain stays as the load read it
+				case 'C': break;   // and so do the track objects that carry riders: the game's objects are made already
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}

@@ -606,6 +606,22 @@ bool LevelNameIsAPlacedNpc(const char *name)
 	return false;
 }
 
+// object_setup.hpp. Added 2026-12-02 by Melanikus (Frost)
+void *BehaviourList_Data(ObjectID const &id, int behaviourType)
+{
+	for (LIF<BehaviourBlockData *> each(&Behav_List); !each.done(); each.next())
+	{
+		BehaviourBlockData const *const bbd = each();
+
+		if ((int)bbd->sb_type == behaviourType && !memcmp(&bbd->id, &id, sizeof(bbd->id)))
+		{
+			return bbd->bhdata;
+		}
+	}
+
+	return 0;
+}
+
 void AddToBehaviourList(const char* name,const ObjectID &ID,AVP_BEHAVIOUR_TYPE sb_type,void* bhdata,int shapeindex=-1,Object_Alternate_Locations_Chunk* loc_chunk=0,int flags=0)
 {
 	BehaviourBlockData* bbd=(BehaviourBlockData*) PoolAllocateMem(sizeof(BehaviourBlockData));

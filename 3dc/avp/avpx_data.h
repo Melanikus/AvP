@@ -94,6 +94,11 @@ struct AvPxFall
 extern AvPxFall AvPxFalls[kAvPxFallMost];
 extern int AvPxFallCount;
 
+// TRACK OBJECTS THAT CARRY THEIR RIDERS, AVPXRIDE version 1 (the owner, 2026-12-02: "animate an APC or a dropship arriving with AvPx players
+// while AvP players have to walk"; the record: AvP-docs/review/avpxride-record-frost.md; avpx_ride.h). One record for each track object a mapper
+// flagged: it sets the object's carriesRiders (bh_track.h) as the level loads, in a game played alone. Added 2026-12-02 by Melanikus (Frost)
+int const kAvPxRideMost = 32;   // records past this are left out (a stock level has at most 38 track objects, and none is flagged)
+
 // While the level loads (copy_rif_data, its CCF_ENVIRONMENT part), once its modules and pictures are made and before InitNPCs lets its file
 // go: reads the level's AVPXDATA into the tables above, and writes to the log what it read and what it left out. A restart of the same
 // level loads nothing again, so the tables stay as they are
