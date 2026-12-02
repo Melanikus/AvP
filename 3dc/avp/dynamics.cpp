@@ -3088,7 +3088,25 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step)
 			}
 
 			// rule 2, with rule 4's damage for a crush
-			TrackCarryOutcome const outcome = TrackCarry_Decide(met, standing, CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr));
+			bool const room = CarryingTrack_MoveIfRoom(obstaclePtr, &carry, sbPtr->SBdptr);
+			bool floorComes = false;
+
+			// a rider with no room for the whole move: if the step raises its floor toward it, it rises with the floor alone if it can (the
+			// track then slides from under it); with no room even for that, its floor comes into it: crushed, as a lift against a ceiling
+			if (standing && !room)
+			{
+				VECTORCH stepMove = move; // DotProduct takes its vectors as changeable, so a copy of the constant move
+				int const rise = DotProduct(&stepMove, &floorNormal);
+
+				if (rise > 0)
+				{
+					VECTORCH const lift = { MUL_FIXED(floorNormal.vx, rise), MUL_FIXED(floorNormal.vy, rise), MUL_FIXED(floorNormal.vz, rise) };
+
+					floorComes = !CarryingTrack_MoveIfRoom(obstaclePtr, &lift, sbPtr->SBdptr);
+				}
+			}
+
+			TrackCarryOutcome const outcome = TrackCarry_Decide(met, standing, room, floorComes);
 
 			switch (outcome)
 			{
