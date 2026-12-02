@@ -70,6 +70,14 @@ enum class TrackCarryOutcome
 // ("for v1 marine can clip"), so nobody is crushed against another person. floorComes: standing, its floor rises into it, and there is no room even to rise with it
 TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool floorComes);
 
+// Rule 2's RISE: how far a rider with no room for the track's whole step rises with its floor alone (if it has no room even for that, its
+// floor comes into it: floorComes). The part of the step's move along the floor's normal, when that part lifts him off the floor.
+// floorNormal is the track shape's own polygon normal, which a level file may make any length (the loader takes each number from -2 to 2,
+// so up to 3.46 long: Tao 3), so the part is taken over the normal's length squared: a long normal never lifts him further, and the rise
+// is never longer than the move itself (Drake's review: as 65536 long, a 2-long normal lifted 4 times the move, a 3.46-long one 12).
+// False, and nothing, for a move that doesn't lift him (down, along the floor, or under a millimetre) or a normal that is all zero
+bool TrackCarry_Rise(int32_t const move[3], int32_t const floorNormal[3], int32_t rise[3]);
+
 // Rule 3: the push, along direction (a unit vector, 65536 long) by distanceLeft - distanceToHit + granularity millimetres. Nothing for a
 // distance that isn't one (a hit beyond what is left, or a negative one).
 void TrackCarry_Push(int32_t const direction[3], int distanceLeft, int distanceToHit, int granularity, int32_t push[3]);
