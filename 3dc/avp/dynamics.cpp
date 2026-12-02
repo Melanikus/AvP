@@ -2662,17 +2662,44 @@ static void FindObjectsToRelocateAgainst(STRATEGYBLOCK *sbPtr)
 // The flagged track's own polygons, kept apart for its whole sweep: the room checks below fill the collision array with others
 static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
 
-// Moves an object by move, and keeps it there only if it fits: no polygon of the landscape or of a static object reaches into its box. When
-// one does, it goes back where it was, as MovePlatformLift puts the player back ("sorry, no room!"). Says whether it was kept. The carrying
-// track's own polygons don't count: the game gathers a lift-like object with the static ones, and a rider's feet rest on the track's top,
-// so they would always read as no room; a rider moves with the track, and a push already starts clear of it (the sweep's own distance).
-// A face the object was already into stops it only when the move takes it deeper; a face it newly reaches stops it when entered deeper than
-// a move can without meeting an edge (a step for a floor). So an object pushed along the ground, its feet a millimetre into it, isn't stopped by
-// the ground, which would read every push as a crush, and a rider whose head runs into a lower ceiling ahead is (the track slides from under him)
+// Moves an object by move only if it has room: swept along the move against the landscape, static objects and other moving objects in its
+// path, as its own move is (FindLandscapePolygonsInObjectsPath, FindObjectPolygonsInObjectsPath and the NRBB sweep), it meets nothing within
+// the move and the collision granularity. So a push or a carry can never put it where its own walking couldn't: a wall ahead stops it, and
+// the ground it stands on, a back face or a face it already crosses don't, exactly as for its own move (Drake's runs, 18:37-18:56: a
+// position test read the ground, the far side of a drop, and a rider's head over a ceiling, each wrongly). The carrying track's own
+// polygons don't count: a rider moves with it, and a push already starts clear of it. Says whether it moved
 static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
 {
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
+	VECTORCH const ownDisplacement = obDyn->Displacement;
+	VECTORCH direction = *move;
+	int const length = Magnitude(&direction);
 	int k;
+
+	if (!length)
+	{
+		return true;
+	}
+
+	Normalise(&direction);
+
+	// what lies along the move: the gatherers read the move from its Displacement, which is put back after
+	obDyn->Displacement = *move;
+	FindLandscapePolygonsInObjectsPath(obstaclePtr);
+	FindObjectPolygonsInObjectsPath(obstaclePtr);
+	obDyn->Displacement = ownDisplacement;
+
+	DirectionOfTravel = direction;
+
+	for (k = 0; k < NumberOfCollisionPolys; k++)
+	{
+		struct ColPolyTag *polyPtr = &CollisionPolysArray[k];
+
+		if (polyPtr->ParentObject != carrier && DistanceMovedBeforeObjectHitsPolygon(obDyn, polyPtr, length + COLLISION_GRANULARITY) >= 0)
+		{
+			return false;
+		}
+	}
 
 	obDyn->Position.vx += move->vx;
 	obDyn->Position.vy += move->vy;
@@ -2684,77 +2711,6 @@ static bool CarryingTrack_MoveIfRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const 
 		obDyn->ObjectVertices[k].vx += move->vx;
 		obDyn->ObjectVertices[k].vy += move->vy;
 		obDyn->ObjectVertices[k].vz += move->vz;
-	}
-
-	FindLandscapePolygonsInObjectsVicinity(obstaclePtr);
-	FindObjectsToRelocateAgainst(obstaclePtr);
-
-	{
-		struct ColPolyTag *polyPtr = CollisionPolysArray;
-		int polysLeft = NumberOfCollisionPolys;
-
-		for (; polysLeft; polysLeft--, polyPtr++)
-		{
-			if (polyPtr->ParentObject == carrier || !DoesPolygonIntersectNRBB(polyPtr, obDyn->ObjectVertices))
-			{
-				continue;
-			}
-
-			// how far its deepest corner lies behind the polygon after the move (MovePlatformLift's own sum)
-			VECTORCH vertex = obDyn->ObjectVertices[WhichNRBBVertex(obDyn, &(polyPtr->PolyNormal))];
-
-			vertex.vx -= polyPtr->PolyPoint[0].vx;
-			vertex.vy -= polyPtr->PolyPoint[0].vy;
-			vertex.vz -= polyPtr->PolyPoint[0].vz;
-
-			int const depth = -DotProduct(&vertex, &(polyPtr->PolyNormal));
-
-			if (depth <= 0)
-			{
-				continue;
-			}
-
-			// Whether this face stops the move. Already into it before the move (the ground under a pushed man, a millimetre in): only if the move
-			// takes it deeper, the gain counted in 64 bits so a face tilted by a hair isn't deeper by rounding (the 18:49 run: a ceiling, normal
-			// (0, 65535, -16), and a move straight along z). Newly into it: only past what a move can enter without meeting an edge, a step's height
-			// for a floor (pushed onto a step), the granularity for anything else (a rider's head running into a lower ceiling ahead: the 18:49 and
-			// 18:51 runs, that ceiling at y 7370 and his head at 6606, which with a plain "into it" rule he rode through for 15 m)
-			{
-				VECTORCH before[8];
-				int64_t const deeper = -((int64_t)move->vx * polyPtr->PolyNormal.vx + (int64_t)move->vy * polyPtr->PolyNormal.vy +
-					(int64_t)move->vz * polyPtr->PolyNormal.vz) / ONE_FIXED;
-				bool const floor = polyPtr->PolyNormal.vy < -FLOOR_THRESHOLD;
-
-				for (k = 0; k < 8; k++)
-				{
-					before[k].vx = obDyn->ObjectVertices[k].vx - move->vx;
-					before[k].vy = obDyn->ObjectVertices[k].vy - move->vy;
-					before[k].vz = obDyn->ObjectVertices[k].vz - move->vz;
-				}
-
-				if (DoesPolygonIntersectNRBB(polyPtr, before) ? deeper <= 0 : depth <= (floor ? MAXIMUM_STEP_HEIGHT : COLLISION_GRANULARITY))
-				{
-					continue;
-				}
-			}
-
-			// it stops the move: back where it was
-			{
-				obDyn->Position.vx -= move->vx;
-				obDyn->Position.vy -= move->vy;
-				obDyn->Position.vz -= move->vz;
-				obDyn->PrevPosition = obDyn->Position;
-
-				for (k = 0; k < 8; k++)
-				{
-					obDyn->ObjectVertices[k].vx -= move->vx;
-					obDyn->ObjectVertices[k].vy -= move->vy;
-					obDyn->ObjectVertices[k].vz -= move->vz;
-				}
-
-				return false;
-			}
-		}
 	}
 
 	return true;
