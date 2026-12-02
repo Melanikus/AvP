@@ -38,6 +38,7 @@ bool AvPxRide_Steps(VECTORCH const *fromPos, MATRIXCH const *fromMat, VECTORCH c
 // A rider's place, already carried by the step's move, turned round the step's pivot by the step's turn
 void AvPxRide_TurnPoint(AvPxRideStep const *step, VECTORCH *position);
 
-// A rider's facing turned with the object, kept upright: its EulerY from where its forward now points, its EulerX and EulerZ kept, and its
-// matrix made again from them. A rider facing straight up or down keeps its facing
+// A rider's facing turned with the object, kept upright: its matrix (DynPtr->OrientMat, the player's own facing) turned by the step's turn round the
+// vertical, then its angles read back from it (MatrixToEuler), as the player's own turn does. A step that turns the world's +z straight up or down
+// leaves the facing as it was
 void AvPxRide_TurnFacing(AvPxRideStep const *step, EULER *euler, MATRIXCH *mat);
