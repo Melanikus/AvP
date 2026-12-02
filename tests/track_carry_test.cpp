@@ -197,7 +197,8 @@ static void TestFloorPushes()
 		"HOSTILE: a level's normal 2 long, 50 m/s straight into it: nothing, never bounced back up at 150 m/s (Drake's MUST)");
 	int32_t const longest[3] = { 131072, -131072, 131072 };   // the loader's most: 3.46 long
 	TrackCarry_FloorKick(hardIn, longest, o);
-	double const intoLongest = ((double)o[0] * longest[0] + (double)o[1] * longest[1] + (double)o[2] * longest[2]) / 131072.0;
+	// what is left going into the floor, in mm/s along its unit normal: whole numbers leave at most a millimetre or two a second
+	double const intoLongest = ((double)o[0] * longest[0] + (double)o[1] * longest[1] + (double)o[2] * longest[2]) / Length(longest);
 	Check(intoLongest > -2.0 && intoLongest < 2.0 && Length(o) <= 50000 + 1,
 		"HOSTILE: a normal 3.46 long: the kick's part into it goes, the rest kept, never reversed or made faster (never 550 m/s)");
 	int32_t const zero[3] = { 0, 0, 0 };

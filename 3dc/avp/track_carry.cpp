@@ -134,15 +134,20 @@ void TrackCarry_Kick(int32_t const last[3], int32_t const now[3], bool motion, i
 
 void TrackCarry_FloorKick(int32_t const kick[3], int32_t const floorNormal[3], int32_t out[3])
 {
-	// RED: a normal of any length and the cap not yet
-	// how far the kick goes along the floor's normal, times 65536: above 0 it lifts him off the floor, below 0 it drives him into it
-	int64_t const along = (int64_t)kick[0] * floorNormal[0] + (int64_t)kick[1] * floorNormal[1] + (int64_t)kick[2] * floorNormal[2];
+	// how far the kick goes along the floor's normal, times the normal's length: above 0 it lifts him off the floor, below 0 it drives him
+	// into it. In double: the products can pass 32 bits, and a normal of any length is divided out exactly
+	double const along = (double)kick[0] * floorNormal[0] + (double)kick[1] * floorNormal[1] + (double)kick[2] * floorNormal[2];
+	double const normalSquared = (double)floorNormal[0] * floorNormal[0] + (double)floorNormal[1] * floorNormal[1] +
+		(double)floorNormal[2] * floorNormal[2];
+	int64_t v[3];
 
 	for (int k = 0; k < 3; k++)
 	{
-		// off the floor (or along it): all of it; into it: the normal part taken out (in double: a product of two 65536ths can pass 63 bits)
-		out[k] = along >= 0 ? kick[k] : kick[k] - (int32_t)((double)along * floorNormal[k] / 4294967296.0);
+		// off the floor (or along it), or no normal at all: all of it; into it: the part along the normal taken out, over its length squared
+		v[k] = along < 0.0 && normalSquared > 0.0 ? kick[k] - (int64_t)(along / normalSquared * floorNormal[k]) : kick[k];
 	}
+
+	CapSpeed(v, out);
 }
 
 TrackCarryHandover TrackCarry_Handover(bool standing, bool stoodLastFrame, bool flying, int64_t sinceTakeoff, bool motion)
