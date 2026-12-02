@@ -2938,6 +2938,17 @@ static void CarryingTrack_Stood(STRATEGYBLOCK const *track, STRATEGYBLOCK const 
 }
 
 // the clock's time since the rider last stood on the track, negative for never
+// See bh_track.h: every entry emptied, so no strategy block a new level reuses inherits a stand from the last one
+void CarryingTrack_ForgetWhoStood()
+{
+	for (int i = 0; i < 64; i++)
+	{
+		CarryingTrackStood[i].track = NULL;
+		CarryingTrackStood[i].rider = NULL;
+		CarryingTrackStood[i].when = 0;
+	}
+}
+
 static int64_t CarryingTrack_SinceStood(STRATEGYBLOCK const *track, STRATEGYBLOCK const *rider)
 {
 	for (int i = 0; i < 64; i++)
