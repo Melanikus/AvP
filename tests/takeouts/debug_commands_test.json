@@ -65,12 +65,22 @@
 			]
 		},
 		{
-			"name": "anything in place of -beta. makes a beta",
+			"name": "anything in place of -beta. or -alpha. makes one",
 			"changes": [
 				{
 					"file": "3dc/beta_build.h",
-					"from": "\t\tif (version[at] != kBeta[letter])\n",
+					"from": "\t\tif (version[at] != kind[letter])\n",
 					"to": "\t\tif (version[at] == 0)\n"
+				}
+			]
+		},
+		{
+			"name": "an alpha is looked for as a beta",
+			"changes": [
+				{
+					"file": "3dc/beta_build.h",
+					"from": "\treturn BetaBuild_VersionIsA(version, \"-alpha.\");\n",
+					"to": "\treturn BetaBuild_VersionIsA(version, \"-beta.\");\n"
 				}
 			]
 		},
@@ -149,8 +159,18 @@
 			"changes": [
 				{
 					"file": "3dc/build_identity.cpp",
-					"from": "return BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION);",
-					"to": "return BetaBuild_VersionIsABeta(\"1.0.0\");"
+					"from": "return BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION) || BetaBuild_VersionIsAnAlpha(AVP_RELEASE_VERSION);",
+					"to": "return BetaBuild_VersionIsABeta(\"1.0.0\") || BetaBuild_VersionIsAnAlpha(\"1.0.0\");"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: an alpha is not a test build",
+			"changes": [
+				{
+					"file": "3dc/build_identity.cpp",
+					"from": "return BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION) || BetaBuild_VersionIsAnAlpha(AVP_RELEASE_VERSION);",
+					"to": "return BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION);"
 				}
 			]
 		},
@@ -189,8 +209,8 @@
 			"changes": [
 				{
 					"file": "3dc/build_identity.cpp",
-					"from": "\treturn BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION);\n",
-					"to": "\textern int DebuggingCommandsActive;\n\tDebuggingCommandsActive = BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION);\n\treturn DebuggingCommandsActive != 0;\n"
+					"from": "\treturn BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION) || BetaBuild_VersionIsAnAlpha(AVP_RELEASE_VERSION);\n",
+					"to": "\textern int DebuggingCommandsActive;\n\tDebuggingCommandsActive = BetaBuild_VersionIsABeta(AVP_RELEASE_VERSION) || BetaBuild_VersionIsAnAlpha(AVP_RELEASE_VERSION);\n\treturn DebuggingCommandsActive != 0;\n"
 				}
 			]
 		},

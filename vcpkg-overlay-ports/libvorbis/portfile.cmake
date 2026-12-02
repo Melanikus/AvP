@@ -25,7 +25,9 @@ vcpkg_from_github(
         0015-check-fopen-and-bound-buffer-in-disabled-dumps.patch
         0016-check-codebook-allocations.patch
         0017-limit-codebook-memory-per-file.patch
-        0018-keep-a-failed-decoder-setup-failed.patch
+        # No 0018: taken out on the owner's ruling, 2026-12-01 (the patch is in git's history). The game reads nothing more
+        # from a music file once a read has failed, so it never asks the decoder again: 3dc/VorbisPlayer.cpp, GetVorbisData
+        # (3f91e66b), tested by tests/vorbis_test.cpp section 3, "the update thread after a failure".
         0019-check-serial-list-and-read-buffer.patch
         0020-stop-rescanning-and-limit-false-pages.patch
 )

@@ -8,6 +8,11 @@ easy to leave one behind, when its caller is taken out, or when it was only writ
 What counts as used: its name as a whole word on any other line of the game's own code, 3dc and win32, unless that line only declares it
 or only mentions it in a comment or a string. Tests don't count, because a test of something the game never does proves nothing.
 
+The editor counts too (the owner's ruling, 2026-12-01: "Editor counts"). Open Inteng builds the game's code into itself and calls it, so a
+function only the editor calls is used. Given -Editor, a git checkout of the editor's code, the same rules are applied to the editor's own
+code, its src folder, at that checkout's newest commit. The editor's tests don't count, the same as the game's, and nor does its avpx
+folder, which is this game again. release.yml checks the editor's public code out for this, read only.
+
 Why from a fixed commit: the 1999 code has plenty of unused functions of its own, and those are a job of their own. This stops any more
 joining them. It runs at a release and not on each pull request, because a function can land in one pull request and its caller in the next.
 
@@ -18,7 +23,8 @@ What it can't see, because it reads the text and compiles nothing:
 #>
 param(
     [string]$Repository = '',
-    [string]$Since = '51d22c033cc15f0fc73efc70bfba571644fc1d36'
+    [string]$Since = '51d22c033cc15f0fc73efc70bfba571644fc1d36',
+    [string]$Editor = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +37,10 @@ if (-not $Repository)
 
 # The game's own code. dependencies isn't here: those are other people's libraries, and they keep functions we don't happen to call.
 $gameFolders = '3dc', 'win32'
+
+# The editor's own code: only src. Its tests don't count, and its avpx folder is this game again. Written as a list even with one name in
+# it: @ on a single word would hand git its letters, s, r and c, each as a folder of its own, and the search would find nothing.
+$editorFolders = @('src')
 
 function Stop-Check([string]$why)
 {
@@ -158,16 +168,10 @@ function Get-Functions([string[]]$lines)
 
 $commentLine = [regex]'^(//|/\*|\*(\s|/|$))'
 
-function Test-GameUses([string]$name, [string]$path, [int]$lineNumber)
+# Whether one of git grep's lines ("HEAD:path:line:text") uses the function, by the rules at the top. The line the function starts on
+# ($path, $lineNumber) is skipped; for the editor's code there's none to skip, so $path is ''.
+function Test-AnyLineUses([string[]]$hits, [string]$name, [string]$path, [int]$lineNumber)
 {
-    # git says 1 when nothing was found, which is an answer. Anything higher isn't.
-    $hits = @(& git -C $Repository grep -n -w -I -e $name HEAD '--' @gameFolders)
-
-    if ($LASTEXITCODE -gt 1)
-    {
-        Stop-Check "git could not search for $name"
-    }
-
     $word = [regex]('\b' + $name + '\b')
     $declaration = [regex]('^(extern\s+|static\s+|inline\s+)*[\w:<>,\*&\s]+[\s\*&]' + $name + '\s*\([^)]*\)\s*;')
 
@@ -203,6 +207,53 @@ function Test-GameUses([string]$name, [string]$path, [int]$lineNumber)
     return $false
 }
 
+function Test-GameUses([string]$name, [string]$path, [int]$lineNumber)
+{
+    # git says 1 when nothing was found, which is an answer. Anything higher isn't.
+    $hits = @(& git -C $Repository grep -n -w -I -e $name HEAD '--' @gameFolders)
+
+    if ($LASTEXITCODE -gt 1)
+    {
+        Stop-Check "git could not search for $name"
+    }
+
+    return (Test-AnyLineUses $hits $name $path $lineNumber)
+}
+
+function Test-EditorUses([string]$name)
+{
+    $hits = @(& git -C $Editor grep -n -w -I -e $name HEAD '--' @editorFolders)
+
+    if ($LASTEXITCODE -gt 1)
+    {
+        Stop-Check "git could not search the editor's code for $name"
+    }
+
+    return (Test-AnyLineUses $hits $name '' 0)
+}
+
+# Given an editor, it has to be a git checkout of its own with a commit in it. A plain folder inside another checkout would have git
+# answer for that other one, and every search of the editor would find nothing there, so a function the editor really calls would be
+# called unused, with no word on why. Its newest commit is said, so the log shows which editor code was read.
+$editorCommit = ''
+
+if ($Editor)
+{
+    if (-not (Test-Path -LiteralPath $Editor -PathType Container))
+    {
+        Stop-Check "the editor's code isn't at $Editor"
+    }
+
+    $editorCommit = @(& git -C $Editor rev-parse --verify 'HEAD^{commit}')
+
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $Editor '.git')) -or $editorCommit.Count -ne 1 -or $editorCommit[0] -cnotmatch '^[0-9a-f]{40}\z')
+    {
+        Stop-Check "the editor's code at $Editor isn't a git checkout with a commit in it"
+    }
+
+    $editorCommit = $editorCommit[0]
+}
+
 # Without this, a checkout with no history would look like one with nothing new in it
 & git -C $Repository cat-file -e "$Since^{commit}"
 
@@ -233,7 +284,7 @@ foreach ($path in $changed)
         {
             $newFunctions++
 
-            if (-not (Test-GameUses $function.Key $path $function.Value))
+            if (-not (Test-GameUses $function.Key $path $function.Value) -and -not ($Editor -and (Test-EditorUses $function.Key)))
             {
                 $notUsed.Add("$($function.Key) ($($path):$($function.Value))")
             }
@@ -243,10 +294,18 @@ foreach ($path in $changed)
 
 if ($notUsed.Count -gt 0)
 {
-    Stop-Check "nothing in the game uses these new functions: $($notUsed -join ', ')"
+    $who = if ($Editor) { "the game or the editor's code (at $editorCommit)" } else { 'the game' }
+    Stop-Check "nothing in $who uses these new functions: $($notUsed -join ', ')"
 }
 
-Write-Host "The game uses all $newFunctions functions added since $Since."
+if ($Editor)
+{
+    Write-Host "The game and the editor's code (at $editorCommit) use all $newFunctions functions added since $Since."
+}
+else
+{
+    Write-Host "The game uses all $newFunctions functions added since $Since."
+}
 
 # Said outright, because GitHub ends a step by exiting with whatever the last program to run left behind, whatever this script thought.
 exit 0

@@ -17,8 +17,8 @@ std::string BuildIdentity_Lines();
 // The last of those lines alone
 std::string BuildIdentity_Windows();
 
-// Whether this build is a beta: see beta_build.h. In a beta the console's debug and cheat commands are there, and using them doesn't
-// count as cheating.
+// Whether this build is a beta, or an alpha, which counts as one (both are test releases): see beta_build.h. In a beta or an alpha the
+// console's debug and cheat commands are there, and using them doesn't count as cheating.
 bool BuildIdentity_IsABeta();
 
 // (Removed 2026-11-10 by Melanikus for the AvP port, #175 PR 3a: the commit as a number, which only the v2 draft's same-commit rule used.)
