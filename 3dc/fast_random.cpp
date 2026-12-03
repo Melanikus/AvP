@@ -2,6 +2,12 @@
 // the University of California, Berkeley's additive random number generator; the game's earlier version was Jamie Lokier's, from 1995.
 // This is new code, written from the published method, and it gives exactly the numbers his did.
 #include "fast_random.h"
+#include <intrin.h>   // _ReturnAddress, for the render seam's -renderrandomdraws (render_seam.h)
+
+// The render seam's count of the draws made outside the sim's tick (render_seam.cpp). Added 2026-12-03 by Melanikus (Dietrich) for the
+// AvP port.
+extern int RenderSeam_RandomDrawsAt;
+void RenderSeam_NoteARandomDraw(const char *ring, void *caller);
 
 // One generator: a ring of numbers, where it is in the ring, and whether it has been started
 template <int kSize>
@@ -64,6 +70,11 @@ void SetSeededFastRandom(int seed)
 
 int SeededFastRandom(void)
 {
+	if (RenderSeam_RandomDrawsAt > 0)
+	{
+		RenderSeam_NoteARandomDraw("seeded", _ReturnAddress());
+	}
+
 	if (!seededRing.started)
 	{
 		SetSeededFastRandom(0);
@@ -80,6 +91,11 @@ void FastRandom_StartFrom(uint32_t number)
 
 int FastRandom(void)
 {
+	if (RenderSeam_RandomDrawsAt > 0)
+	{
+		RenderSeam_NoteARandomDraw("main", _ReturnAddress());
+	}
+
 	if (!mainRing.started)
 	{
 		FastRandom_StartFrom(0);

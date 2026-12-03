@@ -115,6 +115,12 @@ extern int  RenderSeam_TickDrawsAt;   // -rendertickdraws=N; 0 when not counted
 extern bool RenderSeam_TickDrawsCheck; // -rendertickdrawscheck: every item is counted, tick or not (the count's own control)
 void RenderSeam_NoteATickDraw(const char *list, void *caller);
 
+// THE RANDOM NUMBERS DRAWN OUTSIDE THE TICK (-renderrandomdraws=N): each FastRandom and SeededFastRandom draw made while the tick isn't
+// running is counted by the place that drew it, and the table is said at frame N with the list draws, as "random". A draw there moves
+// the sim's own random numbers from the drawing side, which a game with no screen would never do.
+extern int RenderSeam_RandomDrawsAt;   // -renderrandomdraws=N; 0 when not counted
+void RenderSeam_NoteARandomDraw(const char *ring, void *caller);
+
 // The clock the shoulder lamps flicker by, in seconds (ShoulderLamp_Flicker): the wall clock, as always, or with -renderfixedtime the
 // game's frames at 16 ms each, so that two runs flicker alike
 double RenderSeam_FlickerSeconds();
