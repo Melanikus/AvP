@@ -232,6 +232,13 @@ bool TrackCarry_MovesWithHim(bool carriedThisStep, bool flyingFromThisVehicle, i
 	return carriedThisStep || (flyingFromThisVehicle && sinceTakeoff >= 0 && sinceTakeoff <= kTrackCarryAboardTime && insideItsBox);
 }
 
+bool TrackCarry_InsideTurnedBox(int32_t const point[3], int32_t const localMin[3], int32_t const localMax[3], int32_t const turn[9],
+	int32_t const at[3])
+{
+	(void)point; (void)localMin; (void)localMax; (void)turn; (void)at; // RED: the swept cube took everyone near
+	return true;
+}
+
 bool TrackCarry_StaysInLevel(bool insideAfter)
 {
 	return insideAfter;

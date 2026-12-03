@@ -325,6 +325,28 @@ static void TestCreaturePin()
 	Check(!TrackCarry_MovesWithHim(false, true, -1, true), "HOSTILE: flying with no takeoff time: solid");
 }
 
+static void TestInsideVehicle()
+{
+	printf("12b. Inside the vehicle's own box:\n");
+
+	// the trolley of 8d-ramp-guard-under: its box from 2400 above its origin to 80 below (y grows down), at the crest (Drake, run 220012)
+	int32_t const low[3] = { -700, -2400, -1200 }, high[3] = { 700, 80, 1200 };
+	int32_t const level[9] = { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 };
+	int32_t const at[3] = { 94000, 18937, 40500 };
+
+	int32_t const guard[3] = { 93568, 18937 + 859, 41427 };   // his middle, 859 below the floor
+	Check(!TrackCarry_InsideTurnedBox(guard, low, high, level, at),
+		"a guard standing under the ramp, his middle 859 mm below the trolley's floor: outside, never solid (the owner's rule; R5, 220012)");
+	int32_t const aboard[3] = { 94000, 18937 - 975, 40500 };   // a marine standing on its floor: his middle 975 above it
+	Check(TrackCarry_InsideTurnedBox(aboard, low, high, level, at), "one standing on its floor: inside");
+
+	// turned a quarter about the up axis: its length lies along the world's x
+	int32_t const quarter[9] = { 0, 0, -65536, 0, 65536, 0, 65536, 0, 0 };
+	int32_t const beside[3] = { 94000 + 1100, 18937 - 975, 40500 };
+	Check(TrackCarry_InsideTurnedBox(beside, low, high, quarter, at) && !TrackCarry_InsideTurnedBox(beside, low, high, level, at),
+		"1.1 m to its side: inside it turned a quarter (along its length), outside it unturned (across its width)");
+}
+
 int main()
 {
 	TestDecide();
@@ -340,6 +362,7 @@ int main()
 	TestDeadKinds();
 	TestStepHappens();
 	TestSqueeze();
+	TestInsideVehicle();
 	TestCreaturePin();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
