@@ -2702,7 +2702,7 @@ static bool CarryingTrack_IsSolid(DISPLAYBLOCK const *parent, DISPLAYBLOCK const
 		carriedWithHim = parent == passengers[q];
 	}
 
-	return TrackCarry_IsSolid(movingThing, living, carriedWithHim);
+	return TrackCarry_IsSolid(movingThing, living, carriedWithHim, true);
 }
 
 // Whether an object has room for a move, nothing moved: swept along the move against the level, its static objects and the other moving
