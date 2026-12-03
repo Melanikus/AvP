@@ -217,21 +217,19 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count)
 
 bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim, bool insideVehicle)
 {
-	(void)insideVehicle; // RED: not yet
-	// the level, a prop, a parked vehicle; or a living body not carried with him
-	return !movingThing || (living && !carriedWithHim);
+	// the level, a prop, a parked vehicle; or a living body inside the vehicle, not moving with him
+	return !movingThing || (living && !carriedWithHim && insideVehicle);
 }
 
 bool TrackCarry_CreaturePins(bool pusherLiving, bool riderLiving, bool riderOfThisVehicle, bool vehicleWallInReach)
 {
-	(void)riderLiving; // RED: not yet
-	return pusherLiving && riderOfThisVehicle && vehicleWallInReach;
+	return pusherLiving && riderLiving && riderOfThisVehicle && vehicleWallInReach;
 }
 
 bool TrackCarry_MovesWithHim(bool carriedThisStep, bool flyingFromThisVehicle, int64_t sinceTakeoff, bool insideItsBox)
 {
-	(void)flyingFromThisVehicle; (void)sinceTakeoff; (void)insideItsBox; // RED: not yet
-	return carriedThisStep;
+	// carried this step; or flying since it left this vehicle's floor, no longer ago than a jump may last, and still inside its box
+	return carriedThisStep || (flyingFromThisVehicle && sinceTakeoff >= 0 && sinceTakeoff <= kTrackCarryAboardTime && insideItsBox);
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)
