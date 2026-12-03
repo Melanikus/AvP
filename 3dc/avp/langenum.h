@@ -1607,7 +1607,7 @@ enum TEXTSTRING_ID
 	TEXTSTRING_ONLINE_APPROVED_NOGAMES,            // then the game's own words for why
 	TEXTSTRING_ONLINE_APPROVED_NOTVISITED,         // then the most servers one find asks
 	TEXTSTRING_ONLINE_APPROVED_NOTVISITED_AFTER,
-	TEXTSTRING_ONLINE_NEWID_HELP,                  // Make a new identity's help: R-SRV-P4's words
+	TEXTSTRING_ONLINE_NEWID_HELP,                  // Make a new identity's help
 	TEXTSTRING_ONLINE_NEWID_WAIT,
 	TEXTSTRING_ONLINE_PASSWORD,                    // a line's Password row (the open servers, 2026-12-02): before its stars
 	TEXTSTRING_ONLINE_PASSWORD_NONE,               // nothing typed yet
