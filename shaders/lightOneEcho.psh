@@ -90,7 +90,7 @@ float WaveHere(int wave, float3 position, float blur)
 }
 
 // All the waves at a point, added with their signs, 0 to 1; and the notes there: each wave's light's notes, weighed by how strong that
-// wave is here (1, the middle, where none is). Each wave smoothed by a blur this wide (mm).
+// wave is here, and 0 where no wave is (nothing is drawn on such a point). Each wave smoothed by a blur this wide (mm).
 float WavesHere(float3 position, float blur, out float notes)
 {
     float total   = 0.0f;
@@ -109,7 +109,7 @@ float WavesHere(float3 position, float blur, out float notes)
         }
     }
 
-    notes = (size > 0.0001f) ? weighed / size : 1.0f;
+    notes = (size > 0.0001f) ? weighed / size : 0.0f;
     return saturate(abs(total));
 }
 
@@ -124,7 +124,7 @@ float SeenAt(float2 screenPlace, out float notes, out float3 colour, out float3 
     facing   = float2(normal.x, -normal.y);   // the screen's y runs down, the light list's up
     colour   = surface.rgb;
     distance = tex2Dlod(Depth, place).r;
-    notes    = 1.0f;
+    notes    = 0.0f;
 
     if (surface.a < 0.5f)
     {
@@ -207,5 +207,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     float3 shown = seenHere * kTexture * colour + kOutline * edge + kPulsing * pulsing;
 
-    return float4(kTint * shown, 1.0f);
+    // A point no wave reaches shows nothing of its own, not even the layers and outlines of the lit surfaces beside it: the echo is only
+    // ever seen where a sound is
+    float waveHere = (notesHere > 0.0f) ? 1.0f : 0.0f;
+
+    return float4(kTint * shown * waveHere, 1.0f);
 }
