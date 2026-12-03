@@ -414,8 +414,8 @@ namespace
 		// ONE MODEL FOR EVERY LINE (added 2026-11-11 by Melanikus for the AvP port; the owner's rulings: "all authorized ones show up",
 		// "UNIFY THE UI"). What the pages show of each good line, by its place: the last visit's round trip (-1 for none) and its games.
 		// (Where the player stood with its server's access was here too, asked for by an access request of its own, till version 118, when
-		// that request went: a line's access is its own visit's answer now, AccessOn below.) Nothing here is kept past the run, and nothing
-		// in it is anything a server sent but the answers' own fixed meanings.
+		// that request went: a line its server answered is all a host or a join needs now, LineAnswered below.) Nothing here is kept past
+		// the run, and nothing in it is anything a server sent but the answers' own fixed meanings.
 		int linePings[kServersCfgMostLines];
 		int lineGames[kServersCfgMostLines];
 		// Its relay's region from its last good visit, or "" (relay_list.h, RelayListLineNow.region): the one word here a server sent, read
@@ -2211,40 +2211,20 @@ static bool LineIsOurs(int place)
 	return place >= 0 && place < theFile.serverCount && ServersCfg_IsShipped(theFile.servers[place], ShippedServers());
 }
 
-// The player's access on a line, in the pages' terms. Modified 2026-12-03 for the AvP port (version 118: approval is gone; every server
-// is open, with a password where it asks): it's the line's own visit's answer, approved once the line has answered, as no request
-// decides it any more. Its relay checks each key, and its ban, itself as a player hosts or joins, and says so with its refusal.
-static int AccessOn(int place, const char **why)
+// Whether a line's server answered the last find. Modified 2026-12-03 for the AvP port (version 118: approval is gone; every server is
+// open, with a password where it asks): that answer is all a host or a join needs, as no request decides it any more. Its relay checks
+// each key, and its ban, itself as a player hosts or joins, and says so with its refusal.
+static bool LineAnswered(int place)
 {
-	*why = NULL;
-
 	if (!shared || place < 0 || place >= kServersCfgMostLines)
 	{
-		return kRelayAccessNotAsked;
+		return false;
 	}
 
 	EnterCriticalSection(&shared->lock);
 	int const state = shared->lineStates[place];
-	const char *const lineWhy = shared->lineWhys[place];
 	LeaveCriticalSection(&shared->lock);
-
-	if (state == kRelayLineAnswered)
-	{
-		return kRelayAccessIsApproved;
-	}
-
-	if (state == kRelayLineAsking)
-	{
-		return kRelayAccessAsking;
-	}
-
-	if (state == kRelayLineNoAnswer)
-	{
-		*why = lineWhy;
-		return kRelayAccessNoAnswer;
-	}
-
-	return kRelayAccessNotAsked;
+	return state == kRelayLineAnswered;
 }
 
 bool RelayList_LineNow(int place, RelayListLineNow *out)
@@ -2273,7 +2253,6 @@ bool RelayList_LineNow(int place, RelayListLineNow *out)
 	out->lineNumber = line.lineNumber;
 	out->ours = LineIsOurs(place);
 	out->pingMs = -1;
-	out->access = AccessOn(place, &out->accessWhy);
 	out->passwordRefused = linePasswordRefused[place] && linePasswordTexts[place][0] == 0;
 
 	// A line without the yes is that, whatever an earlier find said: nothing has gone to it since, and nothing will until the yes
@@ -2326,16 +2305,14 @@ void RelayList_PasswordRefusedOn(int place)
 	}
 }
 
-int RelayList_ApprovedLines(int *places, int most)
+int RelayList_AnsweredLines(int *places, int most)
 {
 	int count = 0;
 	Server();
 
 	for (int place = 0; places && place < theFile.serverCount && count < most; place++)
 	{
-		const char *why = NULL;
-
-		if (TheLineIsAgreed(theFile.servers[place]) && AccessOn(place, &why) == kRelayAccessIsApproved)
+		if (TheLineIsAgreed(theFile.servers[place]) && LineAnswered(place))
 		{
 			places[count++] = place;
 		}
@@ -2360,9 +2337,7 @@ bool RelayList_HostOn(int place)
 		return false;
 	}
 
-	const char *why = NULL;
-
-	if (AccessOn(place, &why) != kRelayAccessIsApproved)
+	if (!LineAnswered(place))
 	{
 		return false;
 	}
@@ -2378,11 +2353,9 @@ int RelayList_HostLine(void)
 		return hostRoomLine;
 	}
 
-	// A choice whose line stopped being approved (refused, revoked, or no answer since) is no choice: it's cleared, so it can't be hosted on
-	const char *why = NULL;
-
-	if (hostChoice >= 0 && (hostChoice >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[hostChoice]) ||
-		AccessOn(hostChoice, &why) != kRelayAccessIsApproved))
+	// A choice whose line lost its yes or its answer (being asked again, or no answer since) is no choice: it's cleared, so it can't be
+	// hosted on (modified 2026-12-03 for the AvP port, version 118: a line's answer is what its approval was)
+	if (hostChoice >= 0 && (hostChoice >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[hostChoice]) || !LineAnswered(hostChoice)))
 	{
 		hostChoice = -1;
 	}

@@ -71,7 +71,8 @@ int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row);
 // The question's words, above its two rows. Gives back where the first row goes.
 int OnlineLines_DrawQuestion(int menuHeight);
 
-// For a Hudson run pressing the rows (hudson_plan.h's access=): how many lines there are, and whether a line's request is on its way
+// For a Hudson run pressing the rows (hudson_plan.h's access=): how many lines there are, and whether a line is being asked (modified
+// 2026-12-03 for the AvP port, version 118: its find, as no access request is sent)
 int OnlineLines_LineCount(void);
 bool OnlineLines_AskingOn(int place);
 

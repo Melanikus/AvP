@@ -206,7 +206,7 @@ int RelayList_RelayKeysCame(uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem
 // good line, place 0, whenever the stand-ins above say servers.cfg names a server (Relay_ServerName). Its relay is the one the list hands
 // over above (relayAddressNamed, at 27500) while relayNamed says the list names it; its keys are the test's own, as above; and it's the
 // line hosted on, unless a test says otherwise (hostLineGiven). A line's state is answered while relayNamed says so, still asked when
-// it doesn't, or the one a test gives (lineStateGiven), and this PC is approved on it.
+// it doesn't, or the one a test gives (lineStateGiven). (Modified 2026-12-03 for the AvP port, version 118: no access, as approval is gone.)
 static int hostLineGiven = -2;       // -2: the first line while relayNamed says so, else none; otherwise the line RelayList_HostLine gives
 static int linesInTheFile = 1;       // how many good lines there are when servers.cfg names a server; a second line's relay is elsewhere
 static enet_uint32 const kSecondRelayHost = 0x0D0C0B0B;
@@ -286,7 +286,6 @@ bool RelayList_LineNow(int place, RelayListLineNow *out)
 	strcpy(out->line.name, place == 0 ? "Test server" : "Second server");
 	out->lineNumber = place + 1;
 	out->pingMs = -1;
-	out->access = kRelayAccessIsApproved;
 
 	out->state = lineStateGiven >= 0 ? lineStateGiven : relayNamed ? kRelayLineAnswered : kRelayLineAsking;
 	out->why = out->state == kRelayLineNoAnswer ? lineStateWhy : NULL;

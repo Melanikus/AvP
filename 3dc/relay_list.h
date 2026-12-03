@@ -132,17 +132,8 @@ bool RelayList_FoundAllGames(RelayListServerGame *games, int *count);
 // line alone, its key checked against the line's fingerprint before anything else goes, the call made, its result copied out, everything
 // of the visit wiped. Only the main thread calls these, and each returns at once; answers come a moment later.
 
-// Where the player stands with a line's server, from its last answer this run (nothing is kept past the run: PO, 2026-11-11). These are
-// the pages' meanings, made from the line's own find visit (modified 2026-12-03 for the AvP port, version 118: the access request's
-// answers, which they were made from, went with that request).
-int const kRelayAccessNotAsked = 0;          // not asked this run
-int const kRelayAccessAsking = 1;            // asked; no answer yet
-int const kRelayAccessWaitingApproval = 2;   // the server has the request, and a person hasn't approved it yet
-int const kRelayAccessIsApproved = 3;        // its games can be joined, and a game can be hosted on it
-int const kRelayAccessIsRefused = 4;         // refused, or approved and then revoked: it stays so
-int const kRelayAccessNoAnswer = 5;          // the request got no answer it could use: accessWhy says why
-
-// One line, as the pages show it
+// One line, as the pages show it. (Modified 2026-12-03 for the AvP port, version 118: approval is gone, so its state is all that says
+// whether it can be hosted on or its games joined: answered, with its yes.)
 struct RelayListLineNow
 {
 	RelayListLineToAgree line;   // its name, address, where it is and its key's two ends, as the yes page shows them
@@ -151,8 +142,6 @@ struct RelayListLineNow
 	int state;                   // kRelayLine...: no yes, being asked, answered, no answer (why), or not asked (past kRelayListMostVisits)
 	const char *why;             // kRelayLineNoAnswer's why, in the game's own fixed words; NULL otherwise
 	int pingMs;                  // the last visit's round trip to its server, in ms, about one round trip; -1 when none was measured
-	int access;                  // kRelayAccess...
-	const char *accessWhy;       // kRelayAccessNoAnswer's why, fixed words of the game's own; NULL otherwise
 	int games;                   // how many of the last find's games (RelayList_FoundAllGames) are its own
 	// Its relay's region, from the line's last GOOD visit: the word its server gave with the relay's keys, read as a region (1 to 16 small
 	// letters, digits and -) and kept only when those keys matched the line's fingerprint; "" when there's none. It's the server's own
@@ -199,12 +188,14 @@ bool RelayList_AskForRelayKeysOn(int place, const char *region);
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
 	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, bool *wantsPlayerId, const char **why);
 
-// Hosting, on the line the PLAYER chose: no default, no automatic choice. ApprovedLines: the lines a host can choose, for the host page's
+// Hosting, on the line the PLAYER chose: no default, no automatic choice. AnsweredLines: the lines a host can choose, for the host page's
 // "Host on:" row, in the file's order (each with its ping in RelayList_LineNow); 0 when there's none. HostOn: the player's choice, refused
-// for a line that isn't approved. HostLine: the line the open room is on, or else the choice, or -1. A room keeps its line for its whole
+// for a line without its answer. HostLine: the line the open room is on, or else the choice, or -1. A room keeps its line for its whole
 // life; a choice made while it's open is for the next. Every listing call of the room (RelayList_HostRoomOpened and the rest) goes to that
 // line's server, and its relay is RelayList_RelayOf(RelayList_HostLine()).
-int RelayList_ApprovedLines(int *places, int most);
+// (Modified 2026-12-03 for the AvP port, version 118: a line a host can choose is one with its yes whose server answered the last find,
+// as approval is gone.)
+int RelayList_AnsweredLines(int *places, int most);
 bool RelayList_HostOn(int place);
 int RelayList_HostLine(void);
 

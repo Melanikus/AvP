@@ -563,7 +563,7 @@ int OnlineLines_LineCount(void)
 bool OnlineLines_AskingOn(int place)
 {
 	RelayListLineNow now;
-	return place >= 0 && place < lineCount && RelayList_LineNow(place, &now) && now.access == kRelayAccessAsking;
+	return place >= 0 && place < lineCount && RelayList_LineNow(place, &now) && now.state == kRelayLineAsking;
 }
 
 bool OnlineLines_SaysTheNewIdentityWasMade(void)

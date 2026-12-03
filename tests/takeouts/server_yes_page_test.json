@@ -435,21 +435,21 @@
 			]
 		},
 		{
-			"name": "SOURCE: a game on a line not approved can be joined",
+			"name": "SOURCE: a game on a line that hasn't answered can be joined",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/menus.cpp",
-					"from": "\t\tif (!approved && session >= 0)\n",
+					"from": "\t\tif (!answered && session >= 0)\n",
 					"to": "\t\tif (false && session >= 0)\n"
 				}
 			]
 		},
 		{
-			"name": "SOURCE: a game stays greyed after its line approves this PC",
+			"name": "SOURCE: a game stays greyed after its line answers",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/menus.cpp",
-					"from": "\t\tif (approvedNow != approvedWhenPut)\n",
+					"from": "\t\tif (answeredNow != answeredWhenPut)\n",
 					"to": "\t\tif (false)\n"
 				}
 			]
@@ -469,8 +469,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/menus.cpp",
-					"from": "if (row >= 0 && linesWithAGame >= approved && !ALineIsStillAskingForARun())",
-					"to": "if (row >= 0 && linesWithAGame >= approved)"
+					"from": "if (row >= 0 && linesWithAGame >= answered && !ALineIsStillAskingForARun())",
+					"to": "if (row >= 0 && linesWithAGame >= answered)"
 				}
 			]
 		},

@@ -1354,7 +1354,6 @@ static bool PeerIsThroughRelay(const ENetPeer *peer)
 // not through a server's relay is refused, and so is a host with no server to go through.
 static const char *const kNotThroughTheList = "that game isn't on the online list, and a game is played only through a server's relay, sealed";
 static const char *const kNoServerChosen = "choose a server to host on";   // the owner's ruling, 2026-11-11: "No auto choice, they choose"
-static const char *const kNotApprovedThere = "you haven't been approved on that server yet: ask on the Online page";
 static const char *const kServerNotYet = "the server hasn't answered yet";
 static const char *const kServerNotAgreed = "you haven't said yes to the server in servers.cfg yet";   // #175's last part (2026-11-10)
 static const char *const kRelayCantBeUsed = "the server's relay can't be used";
@@ -2508,7 +2507,8 @@ const char *Net_HostFailedWhy(void)
 }
 
 // Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): where the line the player chose to host on stands
-// (relay_list.h's RelayListLineNow): none chosen, no yes yet, being asked, reached and approved, or not usable, with why.
+// (relay_list.h's RelayListLineNow): none chosen, no yes yet, being asked, answered, or not usable, with why. (Modified 2026-12-03 for
+// the AvP port, version 118: approval is gone, so an answered line is ready; its relay checks the player's key, and its ban, itself.)
 int Net_ServerState(const char **why)
 {
 	*why = NULL;
@@ -2533,13 +2533,6 @@ int Net_ServerState(const char **why)
 	if (now.state != kRelayLineAnswered)
 	{
 		*why = now.why ? now.why : kRelayCantBeUsed;
-		return kNetServerCantUse;
-	}
-
-	// A host goes on only through a line the player is approved on
-	if (now.access != kRelayAccessIsApproved)
-	{
-		*why = kNotApprovedThere;
 		return kNetServerCantUse;
 	}
 
