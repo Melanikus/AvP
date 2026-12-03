@@ -178,7 +178,7 @@ static void TestTheOneWayIn()
 
 	// The Online page opens the yes page for the line pressed, when that line's row says it has no yes, and nothing else does
 	std::string const pressed = SourceSlice(online, "bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	std::string const openTheYes = SourceSlice(pressed, "case kOnlinePageOpenTheYes:", "case kOnlinePageAsk:", kSliceEndAfterTheStart, FailedSlice);
+	std::string const openTheYes = SourceSlice(pressed, "case kOnlinePageOpenTheYes:", "case kOnlinePageAskAgain:", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(openTheYes, "if (ServerYesPage_OpenFor(place))\n\t\t\t\t{\n\t\t\t\t\t*page = AVPMENU_SERVER_YES;\n\t\t\t\t\treturn true;") &&
 		CountOf(online, "ServerYesPage_OpenFor(") == 1 && CountOf(menus, "ServerYesPage_OpenFor(") == 0,
 		"a line's row opens the yes page for that line, and that's the one place it's opened");
@@ -208,14 +208,13 @@ static void TestTheOneWayIn()
 		Has(list, "if (keyNow == kKeyNoLine)\n\t\t{\n\t\t\ta.why = kNoServer;\n\t\t\treturn a;\n\t\t}"),
 		"after a No the list's own state has no server, from before its thread starts, and every call refuses it, so nothing goes to the server");
 
-	// The Multiplayer page asks each line WITH its yes where this PC stands, as nothing of it is kept between runs (PO's ruling,
-	// 2026-11-11), by the row's own request and rule, and never a line without its yes. Added 2026-11-11 by Melanikus for the AvP port.
-	std::string const askAll = SourceSlice(online, "void OnlineLines_AskTheAgreedLines(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(CountOf(menus, "OnlineLines_AskTheAgreedLines();") == 1 &&
-		Has(menus, "\t\t\tRelayList_FindGames();\n\n\t\t\t// And where this PC stands on each line with the player's yes, asked again") &&
-		Has(askAll, "if (says != kOnlinePageSaysNoYes && OnlineLines_Pressed(says, askedThisRun[place], now, lastAskedAt[place]) == kOnlinePageAsk)\n\t\t{\n\t\t\tAsk(place);") &&
-		CountOf(online, "RelayList_AskForAccessOn(") == 1,
-		"the Multiplayer page opening asks each line with its yes, at most once a minute, by the row's own request, and never a line without its yes");
+	// The Multiplayer page asks every line with its yes where it stands, as it opens: a find, which visits only lines with the yes (added
+	// 2026-11-11 for the AvP port). Modified 2026-12-03 for the AvP port (version 118: approval is gone; every server is open,
+	// with a password where it asks): that find is all it asks, and no line is sent an access request, from there or the Online page.
+	Check(Has(menus, "\t\t\tMenuData_SetMultiplayerRows();\n\t\t\tRelayList_FindGames();\n") && !Has(menus, "OnlineLines_AskTheAgreedLines") &&
+		!Has(online, "OnlineLines_AskTheAgreedLines") && !Has(online, "RelayList_AskForAccessOn") && !Has(online, "RelayList_AccessCameOn") &&
+		!Has(online, "RelayList_ForgetAccess"),
+		"SOURCE: version 118: the Multiplayer page asks each line with its yes for its state as it opens, and no page sends an access request");
 
 	// A game on a line that hasn't approved this PC is on the list, greyed, never joined (PO's ruling, 2026-11-11)
 	std::string const putting = SourceSlice(menus, "static void PutTheRelayGamesOnThePage(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
