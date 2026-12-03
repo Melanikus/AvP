@@ -907,6 +907,14 @@ static void TestTheCalls()
 	std::string const findAll = SourceSlice(source, "void RelayList_FindGames(void)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const findYes = findAll.find("agreed[place] = TheLineIsAgreed(theFile.servers[place]);");
 	size_t const chosen = findAll.find("int const visits = RelayList_ChooseVisits(agreed, count, theServer.inUse, places, states);");
+	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): a line's access
+	// is its own visit's answer, approved once the line has answered, as no request decides it any more; the relay checks each key, and
+	// its ban, itself as a player hosts or joins. So AccessOn reads the line's state, and nothing of an access request.
+	std::string const accessNow = SourceSlice(source, "static int AccessOn(int place, const char **why)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(accessNow, "int const state = shared->lineStates[place];") &&
+		Has(accessNow, "if (state == kRelayLineAnswered)\n\t{\n\t\treturn kRelayAccessIsApproved;\n\t}") &&
+		!Has(accessNow, "accessAnswerOn") && !Has(accessNow, "accessAskingOn") && !Has(accessNow, "accessAnsweredOn"),
+		"SOURCE: a line is approved once its own visit has answered, and no access request decides it");
 	std::string const accessAsk = SourceSlice(source, "bool RelayList_AskForAccessOn(int place,", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const accessYes = accessAsk.find("if (!TheLineIsAgreed(theFile.servers[place]))\n\t{\n\t\tLogString(\"Relay list: an access request waits for the player's yes to its server, so nothing was sent\");");
 	std::string const keysAsk = SourceSlice(source, "bool RelayList_AskForRelayKeysOn(int place, const char *region)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
