@@ -594,6 +594,13 @@ bool R_EndScene()
 
 bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 {
+	// A run with no screen (-renderheadless, render_tripwire.h) has no card to hold a buffer: none is made, as a card that refused one.
+	// The same in R_CreateIndexBuffer, the shaders, the vertex declarations and the render state below. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return false;
+	}
+
 	D3DPOOL vbPool;
 	DWORD	vbUsage;
 
@@ -637,6 +644,12 @@ bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 
 bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why)
+	if (Headless)
+	{
+		return false;
+	}
+
 	D3DPOOL ibPool;
 	DWORD	ibUsage;
 
@@ -1049,8 +1062,8 @@ bool CreateVolatileResources()
 
 	SetRenderStateDefaults();
 
-	// going to clear texture stages too
-	for (int stage = 0; stage < kMaxTextureStages; stage++)
+	// going to clear texture stages too (a run with no screen has no card whose stages to clear: added 2026-12-03 for the AvP port)
+	for (int stage = 0; !Headless && stage < kMaxTextureStages; stage++)
 	{
 		LastError = d3d.lpD3DDevice->SetTexture(stage, Tex_GetTexture(NO_TEXTURE));
 		if (FAILED(LastError))
@@ -1328,7 +1341,17 @@ bool R_CreateTallFontTexture(AVPTEXTURE &tex, enum TextureUsage usageType, Textu
 		numTotalChars = maxChars;
 	}
 
-	LastError = d3d.lpD3DDevice->CreateTexture(padWidth, padHeight, 1, textureUsage, colourFormat, texturePool, &texture.texture, NULL);
+	// A run with no screen (-renderheadless) makes the font's picture in memory (render_tripwire.h), so its letters are still read and
+	// written as on a card. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		texture.texture = Tripwire_MemoryPicture(padWidth, padHeight, 4);
+		LastError = texture.texture ? D3D_OK : E_OUTOFMEMORY;
+	}
+	else
+	{
+		LastError = d3d.lpD3DDevice->CreateTexture(padWidth, padHeight, 1, textureUsage, colourFormat, texturePool, &texture.texture, NULL);
+	}
 	if (FAILED(LastError))
 	{
 		LogDxError(LastError, __LINE__, kThisFile);
@@ -1500,6 +1523,12 @@ static BYTE VD_TYPEtoD3DDECLTYPE(VD_TYPE type)
 
 bool R_CreateVertexDeclaration(class VertexDeclaration *vertexDeclaration)
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why)
+	if (Headless)
+	{
+		return false;
+	}
+
 	// take a local copy of this to aid in keeping the code below a bit tidier..
 	size_t elementsSize = vertexDeclaration->elements.size();
 
@@ -1570,6 +1599,12 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 
 bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexShader, VertexDeclaration *vertexDeclaration)
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why): nothing is compiled
+	if (Headless)
+	{
+		return false;
+	}
+
 	LPD3DXBUFFER pErrors = NULL;
 	LPD3DXBUFFER pCode = NULL;
 	std::string actualPath = shaderPath + fileName;
@@ -1662,6 +1697,12 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 
 bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader)
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why): nothing is compiled
+	if (Headless)
+	{
+		return false;
+	}
+
 	LPD3DXBUFFER pErrors = NULL;
 	LPD3DXBUFFER pCode = NULL;
 	std::string actualPath = shaderPath + fileName;
@@ -2751,9 +2792,14 @@ bool InitialiseDirect3D()
 		return false;
 	}
 
-	// get device capabilities
+	// get device capabilities (a run with no screen has none: all zeros, as the stand-in gave; added 2026-12-03 for the AvP port)
 	D3DCAPS9 d3dCaps;
-	d3d.lpD3DDevice->GetDeviceCaps(&d3dCaps);
+	ZeroMemory(&d3dCaps, sizeof(d3dCaps));
+
+	if (!Headless)
+	{
+		d3d.lpD3DDevice->GetDeviceCaps(&d3dCaps);
+	}
 
 	// set this to true initially
 	d3d.supportsShaders = true;
@@ -2861,7 +2907,8 @@ bool InitialiseDirect3D()
 	d3d.D3DViewport.MinZ = 0.0f;
 	d3d.D3DViewport.MaxZ = 1.0f;
 
-	LastError = d3d.lpD3DDevice->SetViewport(&d3d.D3DViewport);
+	// A run with no screen keeps the viewport's numbers, which the game reads, and tells no card (added 2026-12-03 for the AvP port)
+	LastError = Headless ? D3D_OK : d3d.lpD3DDevice->SetViewport(&d3d.D3DViewport);
 	if (FAILED(LastError))
 	{
 		LogDxError(LastError, __LINE__, kThisFile);
@@ -3018,10 +3065,20 @@ bool InitialiseDirect3D()
 
 	// a hot pink picture for one that can't be loaded, and a white one sampled where nothing is textured (what was a NULL texture in the fixed
 	// function pipeline), each 1 pixel (one_pixel_picture.cpp)
-	MakeOnePixelPicture(d3d.lpD3DDevice, "missing", D3DCOLOR_XRGB(255, 0, 255), MISSING_TEXTURE, "Could not create missing texture signifying texture",
-		"Could not lock missing texture signifying texture");
-	MakeOnePixelPicture(d3d.lpD3DDevice, "white", D3DCOLOR_XRGB(255, 255, 255), NO_TEXTURE, "Could not create white texture for shader sampling",
-		"Could not lock white texture for shader sampling");
+	// A run with no screen gives both their ids with no texture behind them, as for a card that won't make them (added 2026-12-03 for
+	// the AvP port)
+	if (Headless)
+	{
+		MISSING_TEXTURE = Tex_AddTexture("missing", NULL, 1, 1, 32, TextureUsage_Normal);
+		NO_TEXTURE = Tex_AddTexture("white", NULL, 1, 1, 32, TextureUsage_Normal);
+	}
+	else
+	{
+		MakeOnePixelPicture(d3d.lpD3DDevice, "missing", D3DCOLOR_XRGB(255, 0, 255), MISSING_TEXTURE, "Could not create missing texture signifying texture",
+			"Could not lock missing texture signifying texture");
+		MakeOnePixelPicture(d3d.lpD3DDevice, "white", D3DCOLOR_XRGB(255, 255, 255), NO_TEXTURE, "Could not create white texture for shader sampling",
+			"Could not lock white texture for shader sampling");
+	}
 
 	setTextureArray.resize(kMaxTextureStages);
 
@@ -3501,6 +3558,12 @@ void ToggleWireframe()
 
 bool SetRenderStateDefaults()
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why)
+	if (Headless)
+	{
+		return true;
+	}
+
 	const int kNumStages = 8; // TODO, dont hardcode this?
 
 	for (int i = 0; i < kNumStages; i++)
