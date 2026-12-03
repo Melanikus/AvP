@@ -3061,7 +3061,9 @@ static void CheckLanesWord()
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes filmclock=off", &plan) == 0 && plan.filmClockOff, "the clock can be left out of a film");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes", &plan) == 0 && !plan.filmClockOff, "and is in it unless asked");
 	Refused("-hudson level=genshd1 frames=9000 play=yes filmclock=on", kHudsonRefusedFilmClockNotOff);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if ((plan.siegeRoom[0] || plan.play) && !plan.filmClockOff &&"), "the film writer leaves the stamp out");
+	// A pair's films are clocked too since 2026-12-03 (clockFilm), and the frame number goes under the clock
+	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "bool const clockFilm = plan.siegeRoom[0] || plan.play || plan.netMode != kHudsonNetNone;") &&
+		Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (clockFilm && !plan.filmClockOff &&"), "the film writer leaves the stamp out");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($FilmClockOff) { $arguments += \" filmclock=off\" }"), "the run script can ask for it");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SupplyAt) { $arguments += \" supplyat=$($SupplyAt -replace 'm', '-')\" }"),
 		"and supplyat= only when it's said (an empty one ended a supplyin= batch with exit 21), a minus written m as -StandAt's (a word starting with - would read as a parameter's name)");
