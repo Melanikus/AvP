@@ -2,11 +2,10 @@
 // form, refused in words otherwise, and never shown. Added 2026-12-03 (the player id with no file).
 //
 // The parse is tried on both forms with every way a value can be wrong: none, empty, a character short or over, braces, a 0 byte inside,
-// a dash out of place, a letter that isn't hex, all zeros, either case. Then the real read on this PC: it must give a good id, and the same
-// 16 bytes as the 64-bit registry view read another way. A 32-bit program that forgot KEY_WOW64_64KEY would be sent to WOW6432Node. The
-// id itself is never printed: only its length and whether it matched.
-// Run with NET_INSTALL_ID_EXPECTED set to what "reg query HKLM\SOFTWARE\Microsoft\Cryptography /v MachineGuid /reg:64" gives, it checks
-// the read against that too.
+// a dash out of place, a letter that isn't hex, all zeros, either case. The read itself is checked here only as text (it opens the key to
+// read only, from the 64-bit view, and shows nothing). Modified 2026-12-03 for the AvP port: the REAL read on a PC is its own test,
+// net_install_id_read_test, which runs only on the CI machines (a test program that reads the registry was refused at start on one
+// developer's PC); this one reads nothing from the system, so it runs anywhere.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,8 +13,6 @@
 #include <fstream>
 #include <sstream>
 #include <string>
-
-#include <windows.h>
 
 #include "net_install_id.h"
 
@@ -191,45 +188,6 @@ int main()
 	}
 
 	Check(wordsGood, "each refusal has words of its own, for the line that says why online play is off");
-
-	// ---- The read, on this PC: a good id, and the 64-bit view's, read another way
-	uint8_t read[kNetInstallIdBytes];
-	NetInstallIdRefusal const readWhy = NetInstallId_Read(read);
-	Check(readWhy == kNetInstallIdGood && !AllZero(read), "this PC's install id is read, good, and not all zeros");
-
-	wchar_t other[64] = {};
-	DWORD otherSize = sizeof(other);
-	LONG const otherGot = RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Cryptography", L"MachineGuid",
-		RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, NULL, other, &otherSize);
-	char otherText[64] = {};
-	size_t otherLength = 0;
-
-	for (; otherGot == ERROR_SUCCESS && otherLength < 63 && other[otherLength] != 0; otherLength++)
-	{
-		otherText[otherLength] = static_cast<char>(other[otherLength] <= 0x7E ? other[otherLength] : '?');
-	}
-
-	uint8_t otherBytes[kNetInstallIdBytes];
-	Check(otherGot == ERROR_SUCCESS && NetInstallId_FromGuidText(otherText, otherLength, otherBytes) == kNetInstallIdGood &&
-		memcmp(read, otherBytes, sizeof(read)) == 0, "and it's the 64-bit registry view's, read another way (RRF_SUBKEY_WOW6464KEY)");
-
-	// What a 32-bit program finds without KEY_WOW64_64KEY, said and not checked: it depends on the program and the PC
-	wchar_t redirected[64] = {};
-	DWORD redirectedSize = sizeof(redirected);
-	LONG const redirectedGot = RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Cryptography", L"MachineGuid",
-		RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY, NULL, redirected, &redirectedSize);
-	printf("  (the 32-bit view %s a MachineGuid here: the read never looks there)\n", redirectedGot == ERROR_SUCCESS ? "has" : "has no");
-
-	const char *const expected = getenv("NET_INSTALL_ID_EXPECTED");
-
-	if (expected && expected[0])
-	{
-		uint8_t expectedBytes[kNetInstallIdBytes];
-		bool const matched = NetInstallId_FromGuidText(expected, strlen(expected), expectedBytes) == kNetInstallIdGood &&
-			memcmp(read, expectedBytes, sizeof(read)) == 0;
-		printf("  (the value given was %u characters)\n", static_cast<unsigned>(strlen(expected)));
-		Check(matched, "and it's the value reg query gives from the 64-bit view (/reg:64)");
-	}
 
 	// ---- The read, by reading it: only to read, from the 64-bit view, and never shown
 	std::string const source = ReadSource("3dc/net_install_id.cpp");
