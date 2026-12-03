@@ -3,6 +3,7 @@
 // is back, with the headless game that calls it.
 
 #include "render_seam.h"
+#include "render_tripwire.h"
 #include "RenderList.h"
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
@@ -587,6 +588,17 @@ void RenderSeam_DrawTheOldWay(RenderList &list, int part)
 bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards,
 	bool onlyTinted, bool onlyTextured)
 {
+	// A run with no screen (-renderheadless, render_tripwire.h): the surface pass too goes to the renderer that draws nothing, or nowhere
+	if (Headless)
+	{
+		if (declaration)
+		{
+			list.DrawOpaqueAgainThroughSeam(RenderSeam_Nothing(), *declaration, withRelief, withHeight);
+		}
+
+		return true;
+	}
+
 	if (!RenderSeam_New || !declaration || backwards || onlyTinted || onlyTextured)
 	{
 		return false;
@@ -607,6 +619,14 @@ bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declarati
 
 bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights)
 {
+	// A run with no screen (-renderheadless, render_tripwire.h): every list goes to the renderer that draws nothing. Added 2026-12-03
+	// for the AvP port.
+	if (Headless)
+	{
+		list.DrawThroughSeam(RenderSeam_Nothing(), (RenderList::Part)part);
+		return true;
+	}
+
 	if (drawingTheOldWayForTheCompare || !RenderSeam_CanDrawNow(declarationWithHeights))
 	{
 		return false;
