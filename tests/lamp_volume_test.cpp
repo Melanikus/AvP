@@ -547,7 +547,7 @@ static void TestTheGamesSide()
 	// Other marines' lamps as real lights
 	std::string const realLamps = Between(shapes, "static void ConsiderTheOtherLamps", "// Chooses this frame's lights.");
 
-	Check(Has(shapes, "ConsiderTheShoulderLamp(steady, &numSteady, kLightChoiceMostCandidates);\n\tConsiderTheOtherLamps(steady, &numSteady, kLightChoiceMostCandidates);"), "SOURCE: the nearest lamps are put forward as real lights");
+	Check(Has(shapes, "if (!echoMode)\n\t{\n\t\tConsiderTheShoulderLamp(steady, &numSteady, kLightChoiceMostCandidates);\n\t\tConsiderTheOtherLamps(steady, &numSteady, kLightChoiceMostCandidates);\n\t}"), "SOURCE: the nearest lamps are put forward as real lights");
 	Check(Has(realLamps, "if (!ToyShadowsLightsByPixel || !ToyShadows_VolumesInThisView() || !ShoulderLamp_RealLightIsWanted())"), "SOURCE: only with lights per pixel, shadows on, and the player's say-so: with no shadows a lamp would show what's behind a wall");
 	// The whole condition, so a limit raised by even one is seen: otherLampLights holds kLampMostReal, and one more would be written past its end
 	Check(Has(realLamps, "for (int i = 0; i < OtherLamps_Count() && numOtherLampLights < kLampMostReal; i++)"),

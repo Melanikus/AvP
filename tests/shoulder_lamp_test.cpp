@@ -1173,7 +1173,7 @@ static void TestTheLampsLook()
 		"SOURCE: the game fills them in one place");
 	Check(Has(pixelLights, "SetActive(d3d.lightTotalEffect);\n\tSetScreenConstant(device);\n\tSetLampLookConstants(device);")
 		&& Has(pixelLights, "SetActive(d3d.lightShareEffect);\n\tSetScreenConstant(device);\n\tSetLampLookConstants(device);")
-		&& Has(pixelLights, "SetActive(d3d.lightOneEffect);\n\tSetScreenConstant(device);\n\tSetLampLookConstants(device);"),
+		&& Has(pixelLights, "SetActive(echoPass ? d3d.lightOneEchoEffect : d3d.lightOneEffect);\n\tSetScreenConstant(device);\n\tSetLampLookConstants(device);"),
 		"SOURCE: for each of the three light shaders that draws a lamp's cone, as it's made ready");
 	Check(!Has(ReadSourceFile("3dc/d3d_render.cpp"), "SetPixelShaderConstantF(26") && !Has(ReadSourceFile("3dc/d3d_render.cpp"), "SetPixelShaderConstantF(27")
 		&& !Has(ReadSourceFile("3dc/surface_pictures.cpp"), "SetPixelShaderConstantF(26"), "SOURCE: and nowhere else");
