@@ -4,8 +4,9 @@
 // WHAT IT'S FOR: the page shows up to 64 lines and up to 64 lines the game can't use, on the menus' 640 by 480 grid, so nothing may be
 // drawn off it or over anything else, and every line must be reachable. Every row's state is said in words, decided only by what
 // relay_list.cpp says of its line, so one line's row can't differ from another's but by what's true of it. The yes comes first for every
-// line, and Enter never sends a request to a line without its yes, nor twice in a minute. The page's rules (online_page_rules.h) are tried
-// here directly, with 1, 2, 9 and 64 lines.
+// line, and Enter on a line without it opens its yes page and sends nothing (modified 2026-12-03 for the AvP port, version 118: with
+// approval gone, a row says its line's state alone). The page's rules (online_page_rules.h) are tried here directly, with 1, 2, 9 and 64
+// lines.
 //
 // Nothing here uses the network or the disk.
 
@@ -129,18 +130,13 @@ static OnlinePageWords TheWords(void)
 {
 	OnlinePageWords words = {};
 	words.before[kOnlinePageSaysNoYes] = "No yes yet: press Enter to see this server and say yes or no";
-	words.before[kOnlinePageSaysRefused] = "Refused: its owner hasn't let this PC in";
 	words.before[kOnlinePageSaysAsking] = "Asking...";
-	words.before[kOnlinePageSaysWaiting] = "Waiting for its owner to let you in. Enter checks again";
 	words.before[kOnlinePageSaysNoAnswer] = "Didn't answer: ";
 	words.after[kOnlinePageSaysNoAnswer] = ". Enter tries again";
-	words.before[kOnlinePageSaysNotAsked] = "Not asked yet: press Enter to ask its owner to let this PC in";
-	words.before[kOnlinePageSaysApprovedGames] = "Approved: ";
-	words.after[kOnlinePageSaysApprovedGames] = " games";
-	words.before[kOnlinePageSaysApprovedFinding] = "Approved: asking for games...";
-	words.before[kOnlinePageSaysApprovedNoGames] = "Approved: didn't answer: ";
-	words.before[kOnlinePageSaysApprovedNotVisited] = "Approved: not asked for games (more than ";
-	words.after[kOnlinePageSaysApprovedNotVisited] = " servers)";
+	words.before[kOnlinePageSaysNotAsked] = "Not asked: only the first ";
+	words.after[kOnlinePageSaysNotAsked] = " servers you said yes to are asked";
+	words.before[kOnlinePageSaysGames] = "Answered: ";
+	words.after[kOnlinePageSaysGames] = " games";
 	return words;
 }
 
@@ -235,46 +231,24 @@ int main()
 	Check(OnlineLines_RefusedShown(0) == 0 && OnlineLines_RefusedShown(kOnlinePageMostRefused) == kOnlinePageMostRefused &&
 		OnlineLines_RefusedShown(64) == kOnlinePageMostRefused - 1, "refused lines: all of them while they fit, else one fewer and a line saying how many more");
 
-	// WHAT A ROW SAYS: the yes first, for every line; then access; then, once approved, the last find
-	int const accesses[] = { kRelayAccessNotAsked, kRelayAccessAsking, kRelayAccessWaitingApproval, kRelayAccessIsApproved, kRelayAccessIsRefused, kRelayAccessNoAnswer };
-	bool noYesFirst = true;
-
-	for (int access : accesses)
-	{
-		noYesFirst = noYesFirst && OnlineLines_Says(kRelayLineNoYes, access) == kOnlinePageSaysNoYes;
-	}
-
-	Check(noYesFirst, "a line without the yes says so, whatever access says");
-
-	bool accessNext = true;
-	int const lineStates[] = { kRelayLineAsking, kRelayLineAnswered, kRelayLineNoAnswer, kRelayLineNotAsked };
-
-	for (int state : lineStates)
-	{
-		accessNext = accessNext && OnlineLines_Says(state, kRelayAccessIsRefused) == kOnlinePageSaysRefused &&
-			OnlineLines_Says(state, kRelayAccessAsking) == kOnlinePageSaysAsking && OnlineLines_Says(state, kRelayAccessWaitingApproval) == kOnlinePageSaysWaiting &&
-			OnlineLines_Says(state, kRelayAccessNoAnswer) == kOnlinePageSaysNoAnswer && OnlineLines_Says(state, kRelayAccessNotAsked) == kOnlinePageSaysNotAsked;
-	}
-
-	Check(accessNext, "with the yes, a line not yet approved says where its access stands, whatever the find found");
-	Check(OnlineLines_Says(kRelayLineAnswered, kRelayAccessIsApproved) == kOnlinePageSaysApprovedGames &&
-		OnlineLines_Says(kRelayLineAsking, kRelayAccessIsApproved) == kOnlinePageSaysApprovedFinding &&
-		OnlineLines_Says(kRelayLineNoAnswer, kRelayAccessIsApproved) == kOnlinePageSaysApprovedNoGames &&
-		OnlineLines_Says(kRelayLineNotAsked, kRelayAccessIsApproved) == kOnlinePageSaysApprovedNotVisited,
-		"and an approved line says what the last find found there");
-	Check(OnlineLines_Says(kRelayLineAnswered, 77) == kOnlinePageSaysNotAsked, "an access state the page doesn't know is never called approved");
+	// WHAT A ROW SAYS: the yes first, for every line; then where the last find stands with it. Modified 2026-12-03 for the AvP port
+	// (version 118: approval is gone, so nothing is refused, waited for or approved: a line's state alone says it)
+	Check(OnlineLines_Says(kRelayLineNoYes) == kOnlinePageSaysNoYes && OnlineLines_Says(kRelayLineAsking) == kOnlinePageSaysAsking &&
+		OnlineLines_Says(kRelayLineNoAnswer) == kOnlinePageSaysNoAnswer && OnlineLines_Says(kRelayLineNotAsked) == kOnlinePageSaysNotAsked &&
+		OnlineLines_Says(kRelayLineAnswered) == kOnlinePageSaysGames,
+		"a line says its yes, or where the last find stands with it: being asked, no answer, not asked, or the games it answered with");
+	Check(OnlineLines_Says(77) == kOnlinePageSaysNotAsked, "a line state the page doesn't know is never called answered");
+	Check(kOnlinePageSaysCount == 5, "and those five are all a row can say");
 
 	// THE WORDS: the game's own, with the why or a number put between their two parts, never used as a printf form
 	OnlinePageWords const words = TheWords();
 	char line[256];
-	OnlineLines_StateLine(words, kOnlinePageSaysWaiting, NULL, 0, line, sizeof(line));
-	Check(strcmp(line, "Waiting for its owner to let you in. Enter checks again") == 0, "a waiting line (a server that still approves by hand) names no code: there is none");
 	OnlineLines_StateLine(words, kOnlinePageSaysNoAnswer, "its keys don't match its line in servers.cfg", 0, line, sizeof(line));
 	Check(strcmp(line, "Didn't answer: its keys don't match its line in servers.cfg. Enter tries again") == 0, "a line that didn't answer says why");
-	OnlineLines_StateLine(words, kOnlinePageSaysApprovedGames, NULL, 3, line, sizeof(line));
-	Check(strcmp(line, "Approved: 3 games") == 0, "an approved line says how many games");
-	OnlineLines_StateLine(words, kOnlinePageSaysApprovedNotVisited, NULL, 0, line, sizeof(line));
-	Check(strcmp(line, "Approved: not asked for games (more than 8 servers)") == 0, "and one past the find's first 8 says so");
+	OnlineLines_StateLine(words, kOnlinePageSaysGames, NULL, 3, line, sizeof(line));
+	Check(strcmp(line, "Answered: 3 games") == 0, "a line that answered says how many games");
+	OnlineLines_StateLine(words, kOnlinePageSaysNotAsked, NULL, 0, line, sizeof(line));
+	Check(strcmp(line, "Not asked: only the first 8 servers you said yes to are asked") == 0, "and one past the find's first 8 says so");
 
 	OnlinePageWords hostile = {};
 	hostile.before[kOnlinePageSaysNoAnswer] = "%s%s%s%n%x";
@@ -299,20 +273,10 @@ int main()
 	// nothing for a line never visited, whose second line says why
 	OnlineLines_NameLine("Friends", false, -1, "ours", "not ours", "ms", "", name, sizeof(name));
 	Check(strcmp(name, "Friends (not ours)") == 0, "a line with no ping and nothing to say in its place ends with whether it's ours, never with \" - \"");
-	bool neverVisited = true;
-
-	for (int access : accesses)
-	{
-		neverVisited = neverVisited && OnlineLines_PingSays(kRelayLineNoYes, access) == kOnlinePagePingNothing &&
-			OnlineLines_PingSays(kRelayLineNotAsked, access) == kOnlinePagePingNothing;
-	}
-
-	Check(neverVisited, "a line never visited (no yes, or past the find's first 8) says nothing in its ping's place, whatever access says");
-	Check(OnlineLines_PingSays(kRelayLineNoAnswer, kRelayAccessIsApproved) == kOnlinePagePingNoAnswer &&
-		OnlineLines_PingSays(kRelayLineAsking, kRelayAccessNoAnswer) == kOnlinePagePingNoAnswer,
-		"a line that didn't answer, its find or its request, says \"no answer\" there");
-	Check(OnlineLines_PingSays(kRelayLineAsking, kRelayAccessAsking) == kOnlinePagePingAsking && OnlineLines_PingSays(kRelayLineAsking, kRelayAccessNotAsked) == kOnlinePagePingAsking,
-		"and a line being asked says \"Asking...\" there");
+	Check(OnlineLines_PingSays(kRelayLineNoYes) == kOnlinePagePingNothing && OnlineLines_PingSays(kRelayLineNotAsked) == kOnlinePagePingNothing,
+		"a line never visited (no yes, or past the find's first 8) says nothing in its ping's place");
+	Check(OnlineLines_PingSays(kRelayLineNoAnswer) == kOnlinePagePingNoAnswer, "a line that didn't answer says \"no answer\" there");
+	Check(OnlineLines_PingSays(kRelayLineAsking) == kOnlinePagePingAsking, "and a line being asked says \"Asking...\" there");
 
 	// THE TITLE'S GAP (the title was almost touching the line under it): the page's first line starts at least the gap under the title's
 	// box
@@ -326,27 +290,11 @@ int main()
 	// WHAT ENTER DOES: the yes page for a line without the yes. Modified 2026-12-03 for the AvP port (version 118: approval is gone; every
 	// server is open, with a password where it asks, so there's no access request to send): nothing while the line is being asked, and
 	// otherwise every line is asked again, as the host page's Enter on a server that didn't answer asks them
-	bool yesFirst = true;
-
-	for (int access : accesses)
-	{
-		yesFirst = yesFirst && OnlineLines_Pressed(OnlineLines_Says(kRelayLineNoYes, access)) == kOnlinePageOpenTheYes;
-	}
-
-	Check(yesFirst, "Enter on a line without the yes opens its yes page, and sends nothing");
-	Check(OnlineLines_Pressed(kOnlinePageSaysAsking) == kOnlinePageNothing && OnlineLines_Pressed(kOnlinePageSaysApprovedFinding) == kOnlinePageNothing,
-		"nothing while the line is being asked");
-	bool askAgain = true;
-
-	for (int says = kOnlinePageSaysNoYes + 1; says <= kOnlinePageSaysApprovedNotVisited; says++)
-	{
-		if (says != kOnlinePageSaysAsking && says != kOnlinePageSaysApprovedFinding)
-		{
-			askAgain = askAgain && OnlineLines_Pressed(static_cast<OnlinePageSays>(says)) == kOnlinePageAskAgain;
-		}
-	}
-
-	Check(askAgain, "with the yes, Enter asks every line again: no request goes to a server, and there's no minute to wait");
+	Check(OnlineLines_Pressed(OnlineLines_Says(kRelayLineNoYes)) == kOnlinePageOpenTheYes, "Enter on a line without the yes opens its yes page, and sends nothing");
+	Check(OnlineLines_Pressed(kOnlinePageSaysAsking) == kOnlinePageNothing, "nothing while the line is being asked");
+	Check(OnlineLines_Pressed(kOnlinePageSaysNoAnswer) == kOnlinePageAskAgain && OnlineLines_Pressed(kOnlinePageSaysNotAsked) == kOnlinePageAskAgain &&
+		OnlineLines_Pressed(kOnlinePageSaysGames) == kOnlinePageAskAgain,
+		"with the yes, Enter asks every line again: no request goes to a server, and there's no minute to wait");
 
 	printf(checksFailed ? "Online page: %d FAILED\n" : "Online page: all passed\n", checksFailed);
 	return checksFailed ? 1 : 0;
