@@ -28,7 +28,7 @@ int  RenderSeam_TickDrawsAt = 0;
 bool RenderSeam_TickDrawsCheck = false;
 int  RenderSeam_RandomDrawsAt = 0;
 bool RenderSeam_RoomsInTheTick = false;
-int  RenderSeam_RoomsSkipFrom = 0;
+int  RenderSeam_RoomsWrongFrom = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -633,12 +633,28 @@ static void SayTheTickDraws()
 
 // The sim's step after the tick (render_seam.h)
 extern void AllNewModuleHandler(void);
+extern void DoObjectVisibilities(void);
+extern char *ModuleCurrVisArray;
+extern int ModuleArraySize;
 
 void RenderSeam_SimStepAfterTheTick()
 {
-	if (RenderSeam_RoomsInTheTick && !(RenderSeam_RoomsSkipFrom > 0 && GlobalFrameCounter >= RenderSeam_RoomsSkipFrom))
+	if (!RenderSeam_RoomsInTheTick)
 	{
-		AllNewModuleHandler();
+		return;
+	}
+
+	AllNewModuleHandler();
+
+	// -renderroomswrong (the control): no room in view, and the things in them made far again
+	if (RenderSeam_RoomsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_RoomsWrongFrom && ModuleCurrVisArray)
+	{
+		for (int i = 0; i < ModuleArraySize; i++)
+		{
+			ModuleCurrVisArray[i] = 0;
+		}
+
+		DoObjectVisibilities();
 	}
 }
 
