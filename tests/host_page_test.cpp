@@ -262,13 +262,16 @@ int main()
 	Check(strlen(small) == sizeof(small) - 1, "a why too long for its room is cut, and always ended");
 
 	// THE WORDS SINCE VERSION 118 (modified 2026-12-03 for the AvP port: approval is gone): no page says a server approved or refused
-	// this PC, or must let it in, and the host page says a server that answered can be chosen
+	// this PC, or must let it in, or that a player asks one for access, and the host page says a server that answered can be chosen. An
+	// identity kept on this PC that couldn't be used says to make a new one to play online.
 	std::string const language = FileText("3dc/avp/language.cpp");
 	Check(!Has(language, "\"Not approved on \"") && !Has(language, "refused this PC") && !Has(language, "approved you") &&
-		!Has(language, "let this PC in") &&
+		!Has(language, "let this PC in") && !Has(language, "for access") &&
+		Has(language, "\t\"The identity kept on this PC couldn't be used. Make a new one to play online.\",\n") &&
 		Has(language, "\t\"Host your game on this server: players join it through its relay. Only a server that answered can be chosen.\",\n") &&
 		Has(language, "\t\"No server can be hosted on now: each row says why.\",\n"),
-		"no page's words say a server approved or refused this PC, or must let it in; the host page says a server that answered can be chosen");
+		"no page's words say a server approved or refused this PC, must let it in, or is asked for access; the host page says a server that "
+		"answered can be chosen");
 
 	// THE GAME'S HALF, read as text: what the rules can't prove alone
 	printf("The game's half (host_page.cpp, menus.cpp)\n");
