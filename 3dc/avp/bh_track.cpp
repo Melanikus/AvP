@@ -1,6 +1,9 @@
 // AvP port by Barry Duncan.
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   in the same-as-single-player mode, a track object can be broken, for everyone; the code that was switched off is gone
+// Modified 2026-12-02 by Melanikus (Dietrich) for the AvP port:
+//   a track object a level flags to carry its riders (track_carry.h) is moved by the dynamics, and the points it passes are told from
+//   there once its move is kept (TrackObject_NotifyPassedPoints)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -96,6 +99,19 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 
 	to_bhv->request=track_no_request;
 	to_bhv->broken=FALSE;
+	to_bhv->carriesRiders = to_tt->carriesRiders;
+	to_bhv->carryReady = FALSE;
+	to_bhv->carryStill = FALSE;
+	to_bhv->carryPointsSection = 0;
+	to_bhv->carryPointsReversing = 0;
+	to_bhv->carryWaitFrames = 30;
+	to_bhv->carryTime = 0;
+
+	// a level's carrying track starts with nobody having stood on any carrying track (Drake's NIT on 23148114)
+	if (to_bhv->carriesRiders)
+	{
+		CarryingTrack_ForgetWhoStood();
+	}
 
 
 	to_bhv->num_special_track_points=to_tt->num_special_track_points;
@@ -206,6 +222,30 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 		return;
 	}
 
+	// A track that carries its riders (track_carry.h): where it is and how it faces as the frame starts, no move until the track says where it
+	// goes, and its place on its track as the frame starts, which a crush puts back (dynamics.cpp, MoveCarryingTrack)
+	VECTORCH const carryFrom = sbptr->DynPtr->Position;
+	MATRIXCH const carryFromMat = sbptr->DynPtr->OrientMat;
+
+	if (to_bhv->carriesRiders)
+	{
+		if (to_bhv->carryTime < 0x40000000 - 65536)
+		{
+			to_bhv->carryTime += NormalFrameTime;
+		}
+
+		// a frame whose move the dynamics never took: its points are told now, so none is lost
+		if (to_bhv->carryReady && !to_bhv->carryStill)
+		{
+			TrackObject_NotifyPassedPoints(to_bhv, to_bhv->carryPointsSection, to_bhv->carryPointsReversing);
+		}
+
+		sbptr->DynPtr->Displacement.vx = sbptr->DynPtr->Displacement.vy = sbptr->DynPtr->Displacement.vz = 0;
+		sbptr->DynPtr->DistanceLeftToMove = 0;
+		to_bhv->carryReady = FALSE;
+		to_bhv->carryHeld = *track;
+	}
+
 	//update texture animation if object has one
 	if(to_bhv->to_tac)
 	{
@@ -278,12 +318,82 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 		default: ;
 	}
 
-	if(!track->playing) return;
+	// A carrying track that isn't playing still gives the dynamics its frame, one that stays where it is: its riders feel it stop the frame it
+	// stops (track_carry.h rule 6: the track's velocity at them drops to nothing, and what they had throws them on) and start the frame it
+	// starts. It passes no points (carryStill)
+	if (!track->playing)
+	{
+		if (to_bhv->carriesRiders && sbptr->SBdptr)
+		{
+			to_bhv->carryToPosition = sbptr->DynPtr->Position;
+			to_bhv->carryToMat = sbptr->DynPtr->OrientMat;
+			to_bhv->carryStill = TRUE;
+			to_bhv->carryReady = TRUE;
+		}
+
+		return;
+	}
 
 	current_section=track->current_section;
 	reversing=track->reverse;
 
 	Update_Track_Position(track);
+
+	// A track that carries its riders goes back to where it was, and where the track put it is kept for the dynamics, which take it there in
+	// small steps, carrying what stands on it and pushing what it meets (dynamics.cpp, MoveCarryingTrack; avpx_ride.h). The dynamics move
+	// only what has a display block, so one out of sight is put where the track says, as stock, carrying nothing there
+	// A carrying track with no display block yet waits where it is, for its first 30 frames at most (half a second): the level's first frame
+	// has none (the view makes it after the behaviours run), and a move then would carry nothing, leaving the riders a step back (Drake's
+	// runs: about 120 mm, enough for a rider standing at the back wall to be hit by it). Once it has one, or the wait is over, it runs as the
+	// track says, seen or not
+	if (to_bhv->carriesRiders)
+	{
+		if (sbptr->SBdptr)
+		{
+			to_bhv->carryWaitFrames = 0;
+		}
+		else if (to_bhv->carryWaitFrames > 0)
+		{
+			to_bhv->carryWaitFrames--;
+			*track = to_bhv->carryHeld;
+			sbptr->DynPtr->Position = carryFrom;
+			sbptr->DynPtr->OrientMat = carryFromMat;
+		}
+	}
+
+	if (to_bhv->carriesRiders && sbptr->SBdptr)
+	{
+		DYNAMICSBLOCK *const carrier = sbptr->DynPtr;
+
+		to_bhv->carryToPosition = carrier->Position;
+		to_bhv->carryToMat = carrier->OrientMat;
+		to_bhv->carryStill = FALSE;
+		to_bhv->carryReady = TRUE;
+		carrier->Position = carryFrom;
+		carrier->OrientMat = carryFromMat;
+	}
+
+	// A carrying track's passed points wait for the dynamics: a crush puts its place on its track back, and the next frame would pass the same
+	// point again, so its targets hear of a point only once the move that passed it is kept (dynamics.cpp, MoveCarryingTrack; Drake's review)
+	if (to_bhv->carriesRiders && sbptr->SBdptr)
+	{
+		to_bhv->carryPointsSection = current_section;
+		to_bhv->carryPointsReversing = reversing;
+		return;
+	}
+
+	TrackObject_NotifyPassedPoints(to_bhv, current_section, reversing);
+}
+
+// See bh_track.h. The stock code, moved here from TrackObjectBehaveFun so a carrying track can call it once its move is kept
+void TrackObject_NotifyPassedPoints(TRACK_OBJECT_BEHAV_BLOCK *to_bhv, int current_section, int reversing)
+{
+	TRACK_CONTROLLER *track = to_bhv->to_track;
+
+	if (!track)
+	{
+		return;
+	}
 
 	if(to_bhv->special_track_points)
 	{

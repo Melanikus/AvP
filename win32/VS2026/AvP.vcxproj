@@ -277,6 +277,7 @@
     <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs.cpp" />
     <ClCompile Include="..\..\3dc\avp\avpx_data_rules.cpp" />
     <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs_level.cpp" />
+    <ClCompile Include="..\..\3dc\avp\avpx_ride.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_agun.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_ais.cpp" />
     <ClCompile Include="..\..\3dc\avp\bh_alien.cpp" />
@@ -383,6 +384,7 @@
     <ClCompile Include="..\..\3dc\avp\support\wrap_string.cpp" />
     <ClCompile Include="..\..\3dc\avp\targeting.cpp" />
     <ClCompile Include="..\..\3dc\avp\track.cpp" />
+    <ClCompile Include="..\..\3dc\avp\track_carry.cpp" />
     <ClCompile Include="..\..\3dc\avp\triggers.cpp" />
     <ClCompile Include="..\..\3dc\avp\view.cpp" />
     <ClCompile Include="..\..\3dc\avp\weapons.cpp" />
