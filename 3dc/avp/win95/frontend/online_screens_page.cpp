@@ -29,6 +29,7 @@
 #include "host_page_rules.h"   // a line's ping in words, the same as the host page's (2026-11-11)
 #include "level_lists.h"
 #include "coop_menu.h"
+#include "hudson_plan.h"   // where a run's film stamps its clock (kHudsonStamp...), for the line beside it (added 2026-12-03 for the AvP port)
 
 #include <stdio.h>
 #include <string.h>
@@ -38,6 +39,8 @@ extern unsigned char DebouncedKeyboardInput[];
 extern bool bRunning;
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // the screen's size in play, for the line kept at its top right
 extern void DrawMainMenusBackdrop(void);
+extern int GlobalFrameCounter;   // the game's frame count, the one the sim checksum's lines carry (added 2026-12-03 for the AvP port)
+extern bool HudsonRunIsOn;       // hudson.cpp: a test run is going (added 2026-12-03 for the AvP port)
 
 // The page shows no more rows than the menu has rows for (menu_data.cpp's AvPMenu_MultiplayerSelectSession)
 static const int kMostShown = MAX_NO_OF_SESSIONS;
@@ -1510,6 +1513,40 @@ static void RelayLineInPlay(void)
 	PlayLineAtTheTopRight(line);
 }
 
+// Added 2026-12-03 for the AvP port (two test games through a server, side by side): in a test run whose game goes through a relay, one
+// line at the top left: which game this is (HOST or JOIN), the game's frame number (the one the sim checksum's lines carry), and the round
+// trip to the relay in ms, the same measure as the line at the top right. With the two films side by side, a moment where the two games
+// differ can be pinned to a frame and a ping. It sits right of the clock and frame number a run's film stamps in its corner (hudson.cpp's
+// film writer: x 8 to 168, y 8 to 56), so the film keeps all of it and the clock stays readable. A player's game never shows it.
+static void SyncLineInPlay(void)
+{
+	NetRelayPlayState state;
+	Net_RelayPlayStateNow(&state);
+
+	if (!HudsonRunIsOn || !state.throughRelay)
+	{
+		return;
+	}
+
+	char line[96];
+
+	if (state.ms >= 0)
+	{
+		_snprintf(line, sizeof(line) - 1, "%s   frame %d   ping %d ms", state.isHost ? "HOST" : "JOIN", GlobalFrameCounter, state.ms);
+	}
+	else
+	{
+		_snprintf(line, sizeof(line) - 1, "%s   frame %d   ping not yet measured", state.isHost ? "HOST" : "JOIN", GlobalFrameCounter);
+	}
+
+	line[sizeof(line) - 1] = '\0';
+
+	int const stampRight = kHudsonStampFromTheEdge + kHudsonStampFiguresInANumber * 4 * kHudsonStampSquare;   // each figure: 3 squares and a gap
+	int const left = stampRight + MUL_FIXED(HUDScaleFactor, 12);
+	int const width = WidthAtTheHUDsSize(line);
+	D3D_RenderHUDString_Centred(line, (uint32_t)(left + width / 2), (uint32_t)kHudsonStampFromTheEdge, (uint32_t)RCOLOR_ARGB(255, 220, 220, 220));
+}
+
 void OnlinePlay_Frame(void)
 {
 	AskingLineInPlay();
@@ -1520,6 +1557,7 @@ void OnlinePlay_Frame(void)
 	}
 
 	RelayLineInPlay();
+	SyncLineInPlay();
 }
 
 // ---- -dev -findgames
