@@ -20,6 +20,7 @@ int  RenderSeam_CompareEvery = 0;
 bool RenderSeam_DropCheck = false;
 bool RenderSeam_FixedTime = false;
 bool RenderSeam_DropSurface = false;
+bool RenderSeam_DropLight = false;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -378,6 +379,109 @@ namespace
 			}
 		}
 
+		// The whole-screen passes: each request is exactly the card's call the old code made at that point (pixel_lights.cpp), on the
+		// device as it is now, keeping nothing
+		void ScreenTarget(void *surface) override
+		{
+			if (d3d.lpD3DDevice) d3d.lpD3DDevice->SetRenderTarget(0, (IDirect3DSurface9 *)surface);
+		}
+
+		void ScreenClear() override
+		{
+			if (d3d.lpD3DDevice) d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
+		}
+
+		void ScreenShader(effectID_t effect) override
+		{
+			if (d3d.effectSystem) d3d.effectSystem->SetActive(effect);
+		}
+
+		void ScreenConstants(uint32_t first, const float *values, uint32_t count) override
+		{
+			if (d3d.lpD3DDevice) d3d.lpD3DDevice->SetPixelShaderConstantF(first, values, count);
+		}
+
+		void ScreenPicture(uint32_t sampler, void *picture) override
+		{
+			IDirect3DDevice9 *const card = d3d.lpD3DDevice;
+
+			if (!card)
+			{
+				return;
+			}
+
+			card->SetTexture(sampler, (IDirect3DTexture9 *)picture);
+			card->SetSamplerState(sampler, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+			card->SetSamplerState(sampler, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+			card->SetSamplerState(sampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+			card->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+			card->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+		}
+
+		void ScreenStopReading(uint32_t samplers) override
+		{
+			for (uint32_t sampler = 0; d3d.lpD3DDevice && sampler < samplers; sampler++)
+			{
+				d3d.lpD3DDevice->SetTexture(sampler, NULL);
+			}
+		}
+
+		void ScreenState(bool onMarksOnly, bool adding) override
+		{
+			IDirect3DDevice9 *const card = d3d.lpD3DDevice;
+
+			if (!card)
+			{
+				return;
+			}
+
+			card->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+			card->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+			card->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+			card->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+			card->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+			card->SetRenderState(D3DRS_TWOSIDEDSTENCILMODE, FALSE);
+			card->SetRenderState(D3DRS_STENCILENABLE, onMarksOnly ? TRUE : FALSE);
+			card->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_NOTEQUAL);
+			card->SetRenderState(D3DRS_STENCILREF, 0);
+			card->SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+			card->SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+			card->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+			card->SetRenderState(D3DRS_ALPHABLENDENABLE, adding ? TRUE : FALSE);
+			card->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+			card->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+		}
+
+		void ScreenScissorOn(bool on) override
+		{
+			if (d3d.lpD3DDevice) d3d.lpD3DDevice->SetRenderState(D3DRS_SCISSORTESTENABLE, on ? TRUE : FALSE);
+		}
+
+		void ScreenScissorPart(const RECT &part) override
+		{
+			if (d3d.lpD3DDevice) d3d.lpD3DDevice->SetScissorRect(&part);
+		}
+
+		long ScreenRectangle() override
+		{
+			// The whole screen, corner for corner as pixel_lights.cpp's DrawRectangle has it (its shader leaves the corners where they are)
+			D3DLVERTEX const corners[4] =
+			{
+				{ -1.0f,  1.0f, 0.0f, 0, 0, 0.0f, 0.0f },
+				{  1.0f,  1.0f, 0.0f, 0, 0, 1.0f, 0.0f },
+				{ -1.0f, -1.0f, 0.0f, 0, 0, 0.0f, 1.0f },
+				{  1.0f, -1.0f, 0.0f, 0, 0, 1.0f, 1.0f },
+			};
+
+			if (!d3d.lpD3DDevice || !d3d.mainDecl)
+			{
+				return E_FAIL;
+			}
+
+			d3d.mainDecl->Set();
+			return d3d.lpD3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(D3DLVERTEX));
+		}
+
 		void EndList() override
 		{
 			if (before)
@@ -438,6 +542,16 @@ namespace
 		void SetWrapping(uint32_t, enum TEXTURE_ADDRESS_MODE) override {}
 		void DrawTriangles(uint32_t, uint32_t, uint32_t) override {}
 		void EndList() override {}
+		void ScreenTarget(void *) override {}
+		void ScreenClear() override {}
+		void ScreenShader(effectID_t) override {}
+		void ScreenConstants(uint32_t, const float *, uint32_t) override {}
+		void ScreenPicture(uint32_t, void *) override {}
+		void ScreenStopReading(uint32_t) override {}
+		void ScreenState(bool, bool) override {}
+		void ScreenScissorOn(bool) override {}
+		void ScreenScissorPart(const RECT &) override {}
+		long ScreenRectangle() override { return 0; }
 	};
 }
 
