@@ -1,5 +1,5 @@
 // render_seam.h: the seam between the game and what draws it, the first piece of separating the game from its renderer. Written
-// 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+// 2026-12-03 for the AvP port.
 //
 // WHAT IT IS. Each frame the game fills its render lists (RenderList.h): for every polygon, which picture, how see-through, how its
 // picture is filtered and wrapped, and which corners. Until now RenderList::Draw handed those straight to Direct3D 9. Here a list can go

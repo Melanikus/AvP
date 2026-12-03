@@ -248,7 +248,7 @@ void FrameCounterHandler(void)
 	uint32_t fcnt = newTickCount - lastTickCount;
 
 	// The render seam's -renderfixedtime (render_seam.h): every frame counts as 16 ms, so two runs reach the same frame with the same
-	// world. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+	// world. Added 2026-12-03 for the AvP port.
 	extern bool RenderSeam_FixedTime;
 
 	if (RenderSeam_FixedTime)

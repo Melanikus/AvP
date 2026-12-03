@@ -2,7 +2,7 @@
 // each part and the count change "all", the log line is exact, and the game calls it once a frame right after the frame's rules, reads
 // the world without changing it (no random number drawn, nothing written but the control's 1 mm), and only with -dev. The world itself is
 // read by sim_checksum.cpp, which needs the whole game: two runs of a level compared line by line, and the control caught, are its proof.
-// Written 2026-12-03 by Melanikus for the AvP port.
+// Written 2026-12-03 for the AvP port.
 #include "sim_checksum.h"
 
 #include <fstream>

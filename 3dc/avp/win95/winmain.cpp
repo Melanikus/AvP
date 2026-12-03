@@ -549,7 +549,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			StaticSurfaceCompare = 1;
 		}
 		// The render seam (render_seam.h): the render lists through the seam's renderer, a frame's lists drawn both ways and compared, and
-		// the compare's own check that it can find a difference. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+		// the compare's own check that it can find a difference. Added 2026-12-03 for the AvP port.
 		extern bool RenderSeam_New;
 		extern bool RenderSeam_DropCheck;
 		extern int RenderSeam_CompareFrame;
@@ -670,7 +670,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			LogString("render seam: every frame counts as 16 ms, and the random numbers start from 1 (-renderfixedtime)");
 		}
 		// The sim's checksum (sim_checksum.h): every N frames the world's sums go to the log, and its control moves one creature 1 mm at
-		// frame F, so the sums must see it. Added 2026-12-03 by Melanikus for the AvP port.
+		// frame F, so the sums must see it. Added 2026-12-03 for the AvP port.
 		for (int which = 0; which < 2; which++)
 		{
 			char const *const switchName = which == 0 ? "-simchecksum=" : "-simnudge=";
