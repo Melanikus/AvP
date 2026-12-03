@@ -29,6 +29,7 @@
 #include "host_page_rules.h"   // a line's ping in words, the same as the host page's (2026-11-11)
 #include "level_lists.h"
 #include "coop_menu.h"
+#include "command_line_word.h"   // -syncline, read as a whole word (added 2026-12-03 for the AvP port)
 #include "hudson_plan.h"   // where a run's film stamps its clock (kHudsonStamp...), for the line beside it (added 2026-12-03 for the AvP port)
 
 #include <stdio.h>
@@ -1518,12 +1519,28 @@ static void RelayLineInPlay(void)
 // trip to the relay in ms, the same measure as the line at the top right. With the two films side by side, a moment where the two games
 // differ can be pinned to a frame and a ping. It sits right of the clock and frame number a run's film stamps in its corner (hudson.cpp's
 // film writer: x 8 to 168, y 8 to 56), so the film keeps all of it and the clock stays readable. A player's game never shows it.
+// Modified 2026-12-03 for the AvP port: -dev -syncline shows it in a game a person plays too, with no test run (OnlinePlay_ReadCommandLine),
+// so two games started by hand and filmed by a screen recorder can be lined up by their frames as well.
+static bool syncLineAsked = false;
+
+void OnlinePlay_ReadCommandLine(const char *commandLine, bool developer)
+{
+	bool const asked = CommandLineHasWord(commandLine, "-syncline");
+	syncLineAsked = asked && developer;
+
+	if (asked)
+	{
+		LogString(developer ? "online play: -dev -syncline: a game through a relay shows HOST or JOIN, its frame and its ping at the top left"
+			: "online play: -syncline is for tests, and needs -dev, so this copy doesn't show the line");
+	}
+}
+
 static void SyncLineInPlay(void)
 {
 	NetRelayPlayState state;
 	Net_RelayPlayStateNow(&state);
 
-	if (!HudsonRunIsOn || !state.throughRelay)
+	if ((!HudsonRunIsOn && !syncLineAsked) || !state.throughRelay)
 	{
 		return;
 	}
