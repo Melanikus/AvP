@@ -71,6 +71,7 @@ param(
     [switch]$Hostile,
     [switch]$Drain,
     [string]$ThirdFolder = '',
+    [string]$UserCopy = '',      # the folder of the copy of the game the user is playing beside the pair (run-hudson.ps1's -UserCopy, passed to both games): its game doesn't stop the pair from starting; every other game still does, and the socket watch still reads every game (modified 2026-12-03 for the AvP port)
     [switch]$Relay,              # server #14: the host hosts through the relay server -ServersLine names, and the joiner joins through it
     # Modified 2026-11-10 by Melanikus for the AvP port (#175): the server is one servers.cfg line (relay-words.ps1)
     [string]$ServersLine = '',   # that line, for both games: "<address>[:<list port>:<relay port>] <fingerprint> <name>"
@@ -384,6 +385,18 @@ if (-not (Test-Path -LiteralPath $JoinFolder -PathType Container)) { Stop-Here "
 
 $hostFull = (Get-Item -LiteralPath $HostFolder).FullName
 $joinFull = (Get-Item -LiteralPath $JoinFolder).FullName
+
+# The user's own game beside the pair (-UserCopy): a folder of its own, neither pair copy nor inside one, nor one inside it
+$userCopyFull = ''
+if ($UserCopy)
+{
+    if (-not (Test-Path -LiteralPath $UserCopy -PathType Container)) { Stop-Here "-UserCopy isn't a folder: $UserCopy" }
+    $userCopyFull = (Get-Item -LiteralPath $UserCopy).FullName.TrimEnd('\')
+    foreach ($pairCopy in @($hostFull.TrimEnd('\'), $joinFull.TrimEnd('\')))
+    {
+        if ($userCopyFull -eq $pairCopy -or $pairCopy -like "$userCopyFull\*" -or $userCopyFull -like "$pairCopy\*") { Stop-Here "-UserCopy and a pair copy can't be the same folder, or one inside the other" }
+    }
+}
 $thirdFull = if ($ThirdFolder) { (Get-Item -LiteralPath $ThirdFolder).FullName } else { '' }
 
 if ($thirdFull -match 'steamapps') { Stop-Here 'the third folder looks like a Steam folder' }
@@ -396,7 +409,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $hostFull $Exe))) { Stop-Here "there
 if (-not (Test-Path -LiteralPath (Join-Path $joinFull $Exe))) { Stop-Here "there's no $Exe in $joinFull" }
 if (@(Get-Process -Name 'claude' -ErrorAction SilentlyContinue).Count -eq 0) { Stop-Here "there's no claude process, so nobody is here to see what happens" }
 
-$running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(AvPx|debug_AvPx|AvP_Classic|AvP)$' })
+$running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(AvPx|debug_AvPx|AvP_Classic|AvP)$' -and -not ($userCopyFull -and $_.Path -like "$userCopyFull\*") })
 if ($running.Count -gt 0) { Stop-Here "the game is already running: $($running[0].ProcessName)" }
 
 # -RemoteRelay (server #14 through a relay on another machine, 2026-11-09): the relay server's one address, and this machine's address
@@ -481,6 +494,7 @@ function Start-OneRun([string]$folder, [string]$word, [string]$partner, [string]
         $thisSeconds = $Seconds + $HostSpareSeconds
     }
     $words = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$runHudson`"", '-GameFolder', "`"$folder`"", '-Level', $Level, '-Frames', $thisFrames, '-Seconds', $thisSeconds, '-Exe', $Exe, '-TimingsDontMatter', '-WhileInUse', '-Net', $word, '-NetPartner', "`"$partner`"")
+    if ($userCopyFull) { $words += @('-UserCopy', "`"$userCopyFull`"") }
     # Each machine can draw at its own size, and otherwise both draw at -Size
     $thisSize = if ($word -eq 'host' -and $HostSize) { $HostSize } elseif ($word -eq 'join' -and $JoinSize) { $JoinSize } else { $Size }
     if ($thisSize) { $words += @('-Size', $thisSize) }
