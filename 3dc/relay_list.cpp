@@ -341,6 +341,7 @@ namespace
 		uint8_t relayKem[kNetPqKemPublicBytes];
 		bool relayAsksPassword;   // its relay asks for a password ("password":1 with its keys; added 2026-12-02, the open servers)
 		bool relayIsOpen;         // its server is open ("open":1 with its keys): no access request is sent to it (added 2026-12-03, gate 8)
+		bool relayWantsPlayerId;  // its relay wants the player's ID first ("playerId":1 with its keys; added 2026-12-03, version 118)
 
 		// A relay's keys, asked for by networking.cpp (RelayList_AskForRelayKeysOn; added 2026-11-09 by Melanikus for the AvP port). Each asking
 		// has a number, and an answer says which asking it's for, so an answer to an older one is never taken for the newest.
@@ -920,6 +921,7 @@ namespace
 			memcpy(s->relayKem, keys.kem, sizeof(keys.kem));
 			s->relayAsksPassword = asksPassword;
 			s->relayIsOpen = isOpen;
+			s->relayWantsPlayerId = wantsPlayerId;
 		}
 
 		s->keyState = good ? kKeyGood : kKeyRefused;
