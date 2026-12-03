@@ -700,12 +700,23 @@ namespace
 		BOOL const sent = body
 			? WinHttpSendRequest(request, L"Content-Type: application/json\r\n", static_cast<DWORD>(-1), WINHTTP_NO_REQUEST_DATA, 0, bodyBytes, context)
 			: WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, context);
+		DWORD const sendError = sent ? ERROR_SUCCESS : GetLastError();   // read at once, before any other call can change it
 
 		// The key's check closed the call before anything of it went: the request is gone already
 		if (check.closed)
 		{
 			a.why = check.looked ? kKeyChanged : kKeyUnread;
 			CloseAll(NULL, connection, session);
+			return a;
+		}
+
+		// Modified 2026-12-03 for the AvP port: a call whose connection never opened (the server didn't answer in time, or the way to it
+		// refused it) says so, in the words any call that couldn't reach its server uses. Its key check never ran, so nothing of it went and
+		// nothing came back; before, it said the key couldn't be read, which hid a connection that never opened (the first New York pair)
+		if (!sent && !check.looked)
+		{
+			a.why = WhyItFailed(sendError);
+			CloseAll(StillOpen(check, request), connection, session);
 			return a;
 		}
 
