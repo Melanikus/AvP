@@ -17,6 +17,8 @@
 // And EVERY TEXTURE WITH ITS OWN NUMBER (added 2026-12-01 by Melanikus (Drake), Bishop's FMV index card):
 //   (G) Tex_GetNamesAndIDs gives each valid texture with its own slot, also after an empty slot before it, and lists no empty slot: the video screens take
 //       their picture's number from it (FmvCutscenes.cpp ScanImagesForFMVs)
+// And A NUMBER THAT ISN'T ON THE LIST (added 2026-12-03: a 1-pixel picture the card wouldn't lock kept its default number, which can be past the list's end):
+//   (H) Tex_Lock, Tex_Unlock, Tex_LockCopy and Tex_UnlockCopy refuse it, without asking the card, rather than reading past the list's end
 // The card is stood in: the test's own R_CreateTexture and R_ReleaseTexture make and free stand-in textures, count what was made, and can be told to fail one.
 //
 // HOW IT RUNS
@@ -26,6 +28,7 @@
 //
 // RED FIRST: on avpx_main bb7d2b29, (A), (B), (C) and (D) all fail. On 17ec47d9 with TextureUsage_RenderTarget only named (its red), (E) and (F) fail.
 // (G) fails with Tex_GetNamesAndIDs numbering each texture by its place among the valid ones, as the video screens did (the FMV index card's red).
+// (H) stops the program at its first row on avpx_main 655c30ef: the standard library's bounds check catches the read past the list's end.
 
 #include <stdio.h>
 #include <string>
@@ -333,6 +336,18 @@ int main()
 	Check(eachItsOwn, "(G) and every texture it lists is there under that number, by that name, so no empty slot is listed");
 	Check(named.size() >= validSlots, "(G) and it lists every texture there is (" + std::to_string((unsigned long long)named.size()) + " listed, " +
 		std::to_string((unsigned long long)validSlots) + " up to the screen's)");
+
+	// ---- (H) a number that isn't on the list
+	texID_t const beyond = 100000;
+	uint8_t *beyondData = reinterpret_cast<uint8_t *>(1);
+	uint32_t beyondPitch = 7;
+	int const locksBeforeBeyond = cardLocks;
+
+	Check(!Tex_Lock(beyond, &beyondData, &beyondPitch) && beyondData == NULL && cardLocks == locksBeforeBeyond,
+		"(H) Tex_Lock with a number past the list's end refuses, without asking the card");
+	Check(!Tex_Unlock(beyond), "(H) Tex_Unlock refuses it too");
+	Check(!Tex_LockCopy(beyond, 0, &beyondData, &beyondPitch), "(H) and Tex_LockCopy");
+	Check(!Tex_UnlockCopy(beyond, 0), "(H) and Tex_UnlockCopy");
 
 	Tex_DeInit();
 
