@@ -57,6 +57,11 @@
 
 int Simplify_HModel_Rendering = 0;
 
+// True while the sim's step updates the models (HModels_UpdateInTheSimStep, below): Process_Section then leaves out what belongs to the
+// drawing's pass, the gore spray and the clearing of the view flag, so each still happens once a frame, when the model is drawn. Added
+// 2026-12-03 for the AvP port.
+static bool HModel_InTheSimStep = false;
+
 extern enum PARTICLE_ID GetBloodType(STRATEGYBLOCK *sbPtr);
 extern void DoShapeAnimation(DISPLAYBLOCK *dptr);
 extern void RenderThisHierarchicalDisplayblock(DISPLAYBLOCK *dbPtr);
@@ -1571,9 +1576,15 @@ void Process_Section(HMODELCONTROLLER *controller, SECTION_DATA *this_section_da
 			RenderListTintNow = false;
 		}
 	}
-	else if (controller->View_FrameStamp != GlobalFrameCounter)
+	else if (controller->View_FrameStamp != GlobalFrameCounter && !HModel_InTheSimStep)
 	{
 		this_section_data->flags &= (~section_data_view_init);
+	}
+
+	// The sim's step updates the model without the drawing's part: the gore below runs in the drawing's pass, once a frame, as it always did
+	if (HModel_InTheSimStep)
+	{
+		return;
 	}
 
 	/* Gore spray... */
@@ -2343,6 +2354,57 @@ void DoHModelTimer_Recursion(HMODELCONTROLLER *controller, SECTION_DATA *this_se
 			LOCALASSERT(child_ptr->My_Parent == this_section_data);
 			DoHModelTimer_Recursion(controller, child_ptr, frame_timer, sequence_type, subsequence);
 			child_ptr = child_ptr->Next_Sibling;
+		}
+	}
+}
+
+// THE MODELS, IN THE SIM'S STEP (the render seam's -rendermodelsinthetick, render_seam.h). A model's update (its timer, its sections'
+// keyframes and its delta sequences', its sections' places) ran only from the drawing: DoHModel for a model drawn, DoHModelTimer (the
+// timer alone) for one in no room in view. The creatures act on those keyframes (a marine fires on keyframe_flags), so a game that draws
+// nothing froze them, and a model in a room out of view got no delta keyframes. Here every model the in-view list takes (not the
+// player, not one marked not visible, not one in a room out of play) gets ProveHModel once a frame, right after the tick; the drawing's
+// DoHModel then finds the frame done and only draws it. twice is the control (-rendermodelswrong): the update runs a second time.
+// Added 2026-12-03 for the AvP port.
+extern DISPLAYBLOCK *ActiveBlockList[];
+extern int NumActiveBlocks;
+extern DISPLAYBLOCK *Player;
+extern char *ModuleCurrVisArray;
+
+void HModels_UpdateInTheSimStep(bool twice)
+{
+	for (int i = 0; i < NumActiveBlocks; i++)
+	{
+		DISPLAYBLOCK *const dptr = ActiveBlockList[i];
+
+		if (!dptr || dptr == Player || !dptr->HModelControlBlock || (dptr->ObFlags & ObFlag_NotVis))
+		{
+			continue;
+		}
+
+		// A thing that belongs to a room counts only while its room is in play, as the in-view list has it (AVPGetInViewVolumeList)
+		if (dptr->ObMyModule && (!ModuleCurrVisArray || ModuleCurrVisArray[dptr->ObMyModule->m_index] != 2))
+		{
+			continue;
+		}
+
+		HMODELCONTROLLER *const controller = dptr->HModelControlBlock;
+
+		for (int pass = 0; pass < (twice ? 2 : 1); pass++)
+		{
+			// Done already this frame (a creature's own behaviour can ask for it in the tick): nothing more, as the drawing would do
+			if (pass == 0 && controller->FrameStamp == GlobalFrameCounter)
+			{
+				break;
+			}
+
+			if (pass == 1)
+			{
+				controller->FrameStamp = GlobalFrameCounter - 1;
+			}
+
+			HModel_InTheSimStep = true;
+			ProveHModel(controller, dptr);
+			HModel_InTheSimStep = false;
 		}
 	}
 }
