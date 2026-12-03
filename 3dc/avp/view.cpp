@@ -813,6 +813,32 @@ void AvpShowViews(void)
 }
 
 
+// THE LOCAL PLAYER'S PART of AvpShowViews, alone, for the render seam's -renderskipdrawing (render_seam.h): what the player's own view
+// does for the game when nothing is drawn. The camera follows him (UpdateCamera) and the view's numbers are made from it
+// (PrepareVDBForShowView); the list of things in view is made, because his gun finds its target among them (CalculatePlayersTarget,
+// targeting.cpp); the alien bite's zoom runs down; his weapon acts (UpdateWeaponStateMachine: it fires his shots); and the lights
+// it made are put in place. In the same order as AvpShowViews, which does all this between its drawing. Added 2026-12-03 for the AvP
+// port.
+void AvpShowViews_TheLocalPlayersPart(void)
+{
+	UpdateCamera();
+	PrepareVDBForShowView(Global_VDB_Ptr);
+	AVPGetInViewVolumeList(Global_VDB_Ptr);
+
+	if (AlienBiteAttackInProgress)
+	{
+		CameraZoomScale += (float)NormalFrameTime / 65536.0f;
+		if (CameraZoomScale > 1.0f)
+		{
+			AlienBiteAttackInProgress = false;
+			CameraZoomScale = 1.0f;
+		}
+	}
+
+	UpdateWeaponStateMachine();
+	UpdateObjectLights(Player);
+}
+
 void InitCameraValues(void)
 {
 	Global_VDB_Ptr = ActiveVDBList[0];
