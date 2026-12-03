@@ -349,11 +349,6 @@ IDirect3DTexture9 *Tripwire_MemoryPicture(uint32_t width, uint32_t height, uint3
 	return picture;
 }
 
-uint64_t Tripwire_Calls()
-{
-	return total;
-}
-
 __declspec(noinline) void Tripwire_TheControl()
 {
 	if (!HeadlessControl || controlMade)
@@ -421,15 +416,4 @@ void Tripwire_Report()
 	}
 
 	LetGoOfTheSymbols(symbols);
-}
-
-void Tripwire_Forget()
-{
-	total = 0;
-	unplaced = 0;
-	textureCalls = 0;
-	memset(byCall, 0, sizeof(byCall));
-	memset(places, 0, sizeof(places));
-	placeCount = 0;
-	controlMade = false;
 }
