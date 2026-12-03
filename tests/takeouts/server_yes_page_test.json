@@ -425,22 +425,12 @@
 			]
 		},
 		{
-			"name": "SOURCE: the Multiplayer page doesn't ask the agreed lines",
+			"name": "SOURCE: the Multiplayer page doesn't ask the lines with the yes",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/menus.cpp",
-					"from": "\t\t\tOnlineLines_AskTheAgreedLines();\n",
-					"to": ""
-				}
-			]
-		},
-		{
-			"name": "SOURCE: the Multiplayer page asks a line without its yes",
-			"changes": [
-				{
-					"file": "3dc/avp/win95/frontend/online_page.cpp",
-					"from": "\t\tif (says != kOnlinePageSaysNoYes && OnlineLines_Pressed(",
-					"to": "\t\tif (OnlineLines_Pressed("
+					"from": "\t\t\tMenuData_SetMultiplayerRows();\n\t\t\tRelayList_FindGames();\n",
+					"to": "\t\t\tMenuData_SetMultiplayerRows();\n"
 				}
 			]
 		},
@@ -495,12 +485,12 @@
 			]
 		},
 		{
-			"name": "SOURCE: an approval isn't found until the player leaves the page",
+			"name": "SOURCE: Enter on a line with its yes asks nothing again",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/online_page.cpp",
-					"from": "\tif (approvedNow)\n\t{\n\t\tRelayList_FindGames();",
-					"to": "\tif (false)\n\t{\n\t\tRelayList_FindGames();"
+					"from": "\t\t\t\tRelayList_FindGames();\n\t\t\t\tanswer = TEXTSTRING_HOSTPAGE_ASKED_AGAIN;\n",
+					"to": "\t\t\t\tanswer = TEXTSTRING_HOSTPAGE_ASKED_AGAIN;\n"
 				}
 			]
 		}

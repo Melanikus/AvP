@@ -899,7 +899,8 @@ static int JoinableGameRowForARun(const char *name, int *linesWithAGame)
 	return row;
 }
 
-// Whether any line's access request is still on its way (online_page.h): the Multiplayer page asks every line with the yes as it opens
+// Whether any line is still being asked (online_page.h): the Multiplayer page asks every line with the yes as it opens (a find; modified
+// 2026-12-03 for the AvP port, version 118: it was an access request)
 static bool ALineIsStillAskingForARun(void)
 {
 	for (int place = 0; place < OnlineLines_LineCount(); place++)
@@ -919,7 +920,7 @@ static bool JoinThroughFindGamesForARun(void)
 	AvPMenus.MenusState = MENUSSTATE_MAINMENUS;
 
 	// The Multiplayer page first, then its Join Game row, as a player comes to Find Games (modified 2026-11-11 by Melanikus (Third) for the
-	// AvP port): opening that page asks every line with the yes where this PC stands (OnlineLines_AskTheAgreedLines), and a game is
+	// AvP port): opening that page asks every line with the yes where this PC stands (a find; modified 2026-12-03, version 118), and a game is
 	// joinable only on a line that has approved this copy this run. Going straight to Join Game, as the run did before, asked nothing.
 	SetupNewMenu(AVPMENU_MULTIPLAYER);
 	MenuSecondsForARun(1);
@@ -1025,7 +1026,8 @@ static bool JoinThroughFindGamesForARun(void)
 
 // access=: Multiplayer, Online, then every line's row in the file's order (modified 2026-11-11 by Melanikus for the AvP port: one model
 // for every line, the same presses for each): with yespage=, the line's yes page, pictured, and the run's row on it; then, for a line with
-// its yes, its access request, its answer pictured, and with access=check, after accesswait=, Check again on each, pictured. Or, with
+// its yes, its row pressed (every line asked again, since version 118: it sent an access request), its answer pictured, and with
+// access=check, after accesswait=, its row pressed again on each, pictured. Or, with
 // access=newid, Make a new identity and Yes, and nothing else. The run stays at the menus, and ends once the presses are done: it plays
 // no level. Its kept identity is a Hudson run's own (the store's NetIdentityStore_FileName), never the player's. Pictures are named by
 // the line's place counted from 1: server-yes-1.png, access-asked-1.png, access-checked-1.png.
@@ -1044,8 +1046,8 @@ static void RunTheAccessPagesForHudson(void)
 
 	if (asAsked && press == kHudsonAccessNewId)
 	{
-		// The Multiplayer page asked every line with its yes as it opened, and a new identity waits until every answer has come
-		// (RelayList_ForgetAccess), so the run waits for them first, at most 30 s, as a player would see them come. Then the page must say
+		// The Multiplayer page asked every line with its yes as it opened (a find, since version 118), and the run waits for every answer
+		// first, at most 30 s, as a player would see them come. Then the page must say
 		// the new identity was made: a run that kept its old identity proves nothing about a fresh one. Added 2026-11-11 by Melanikus for the
 		// AvP port (PO, after the owner's picture run).
 		DWORD const waitStarted = GetTickCount();
@@ -1057,7 +1059,7 @@ static void RunTheAccessPagesForHudson(void)
 
 		if (ALineIsStillAskingForARun())
 		{
-			LogErrorString("hudson: a line's access request was still on its way after 30 s, so no new identity was made");
+			LogErrorString("hudson: a line was still being asked after 30 s, so no new identity was made");
 			asAsked = false;
 		}
 
@@ -1114,7 +1116,7 @@ static void RunTheAccessPagesForHudson(void)
 			}
 
 			snprintf(picture, sizeof(picture), "access-asked-%d.png", place + 1);
-			asAsked = PressTheRowForARun(AVPMENU_ELEMENT_ONLINE_ACCESS, kOnlinePageLineRowFirst + place, "a line's row, for its access request") &&
+			asAsked = PressTheRowForARun(AVPMENU_ELEMENT_ONLINE_ACCESS, kOnlinePageLineRowFirst + place, "a line's row, to ask every line again") &&
 				PictureTheAnswerForARun(place, picture);
 		}
 
@@ -2890,9 +2892,8 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 			MenuData_SetMultiplayerRows();
 			RelayList_FindGames();
 
-			// And where this PC stands on each line with the player's yes, asked again, as nothing of it is kept between runs (PO's ruling,
-			// 2026-11-11: the host page and Find games show every server that has approved this PC, without the Online page first)
-			OnlineLines_AskTheAgreedLines();
+			// (Each line with the player's yes was sent an access request here too, till version 118, when that request went: modified
+			// 2026-12-03 for the AvP port. A line is approved once that find's visit to it has answered.)
 
 			//skirmishMode must be false
 			netGameData.skirmishMode = FALSE;

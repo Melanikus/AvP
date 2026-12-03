@@ -186,20 +186,6 @@ void RelayList_PasswordRefusedOn(int place);
 bool RelayList_LineToAgreeAt(int place, RelayListLineToAgree *out);
 bool RelayList_AgreeToTheLineAt(int place);
 
-// Access, per line: the request goes to that line's server, after its yes, as a visit of its own. Only the page's own press sends one, or
-// the page opening on a line this run has asked, or a -dev test run's host before it waits (relay_auto.cpp, modified 2026-12-03
-// for the AvP port: a run never opens the page). The body is the same for every line (there's one identity). AccessCameOn: once for each
-// answer, true with the line it was for, so the page can redraw that row; the answer itself is in RelayList_LineNow (access, accessWhy).
-bool RelayList_AskForAccessOn(int place, const char *name, const uint8_t statics[kNetIdentityStaticBytes],
-	const uint8_t fingerprint[kNetIdentityFingerprintBytes]);
-bool RelayList_AccessCameOn(int *place);
-
-// Before a new identity is made (the Online page's Make a new identity): every line's answer this run was about the old identity, so
-// each is forgotten, every line is "not asked" again, and no line stays chosen to host on. False, with nothing changed, while any line's
-// request is still on its way: its answer would come back about an identity this PC no longer has. Added 2026-11-11 by Melanikus for
-// the AvP port.
-bool RelayList_ForgetAccess(void);
-
 // Joining any game, through ITS OWN line. RelayOf: that line's relay, its address (as ENetAddress.host keeps it) and relay port, straight
 // from servers.cfg; nothing is looked up. AskForRelayKeysOn: that line's server's relay keys, proved by that line's fingerprint, on a
 // visit to that line; with a region, only if it's that relay's own region; with NULL or "" (a host's asking), the region comes back with

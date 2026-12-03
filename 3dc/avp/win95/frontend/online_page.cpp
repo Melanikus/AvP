@@ -37,8 +37,6 @@ namespace
 {
 	// What the page knows. Only the game's main thread uses these.
 	int lineCount = 0;                              // the good lines, read as the page opens (they're fixed for the run)
-	bool askedThisRun[kOnlinePageMostLines];        // this run has sent the line's server a request, for this identity
-	uint32_t lastAskedAt[kOnlinePageMostLines];     // when (GetTickCount)
 	bool nameStarted = false;                       // the profile's name has been put in the name row, once this run
 	TEXTSTRING_ID answer = TEXTSTRING_BLANK;        // the page's answer to the last thing pressed, under the title
 
@@ -57,11 +55,6 @@ namespace
 	bool haveIdentity = false;
 	uint8_t ourStatics[kNetIdentityStaticBytes];
 	uint8_t ourFingerprint[kNetIdentityFingerprintBytes];
-
-	uint32_t Now(void)
-	{
-		return (uint32_t)GetTickCount();
-	}
 
 	// This run's identity, for the requests: only its public halves. With none, the answer's line says why. A kept one that
 	// couldn't be used waits for the player's yes on the question page: nothing here replaces it.
@@ -112,40 +105,6 @@ namespace
 		}
 
 		return OnlineLines_Says(now->state, now->access);
-	}
-
-	// Sends a line's server the request: the name, and this PC's public halves. relay_list.cpp sends it only after that line's yes, as a
-	// visit of its own. True when it went.
-	bool Ask(int place)
-	{
-		if (!haveIdentity)
-		{
-			TakeTheIdentity();
-
-			if (!haveIdentity)
-			{
-				return false;
-			}
-		}
-
-		RelayAccessNameRefusal const refusal = RelayAccess_NameRefusal(OnlinePageName);
-
-		if (refusal != kRelayAccessNameGood)
-		{
-			answer = NameWords(refusal);
-			return false;
-		}
-
-		if (!RelayList_AskForAccessOn(place, OnlinePageName, ourStatics, ourFingerprint))
-		{
-			answer = TEXTSTRING_ACCESS_CANT_REACH;
-			return false;
-		}
-
-		askedThisRun[place] = true;
-		lastAskedAt[place] = Now();
-		answer = TEXTSTRING_BLANK;
-		return true;
 	}
 
 	// A line cut short, with "..." after it, if it's wider than the menus' edges: measured by the font's own widths
@@ -351,50 +310,7 @@ bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
 	RowsAreBehind();
 	pageRows = rows;
 	WriteTheRows(rows);
-
-	// PO's ruling, 2026-11-09, kept for each line: a line this run has already asked is asked again as the page opens, since that sends
-	// nothing new, only the same name and key. Never a line not asked this run, and never within a minute of its last request.
-	uint32_t const now = Now();
-
-	for (int place = 0; place < lineCount; place++)
-	{
-		RelayListLineNow line;
-
-		if (askedThisRun[place] && OnlineLines_Pressed(SaysOf(place, &line), true, now, lastAskedAt[place]) == kOnlinePageAsk)
-		{
-			Ask(place);
-		}
-	}
-
 	return true;
-}
-
-// PO's ruling, 2026-11-11 (after the owner's picture run): approval is known from this run's answers alone, nothing is kept, so a player
-// approved yesterday is asked again as the Multiplayer page opens, on every line with its yes, by the same request and the same rule as
-// a row's Enter: never a line without its yes (its row's Enter opens its yes page instead), never a line refused or being asked, and
-// never a line asked less than a minute ago. Only the profile's name and this PC's public halves go, as with every request.
-void OnlineLines_AskTheAgreedLines(void)
-{
-	CountTheLines();
-	StartTheName();
-
-	if (!haveIdentity)
-	{
-		TakeTheIdentity();
-	}
-
-	uint32_t const now = Now();
-
-	for (int place = 0; haveIdentity && place < lineCount; place++)
-	{
-		RelayListLineNow line;
-		OnlinePageSays const says = SaysOf(place, &line);
-
-		if (says != kOnlinePageSaysNoYes && OnlineLines_Pressed(says, askedThisRun[place], now, lastAskedAt[place]) == kOnlinePageAsk)
-		{
-			Ask(place);
-		}
-	}
 }
 
 bool OnlineLines_QuestionOpened(void)
@@ -404,21 +320,8 @@ bool OnlineLines_QuestionOpened(void)
 
 bool OnlineLines_Frame(int *chosen)
 {
-	// Each answer that has come: its row reads it from relay_list.cpp as it's drawn (RelayList_LineNow). An approval is found at once
-	// (added 2026-11-11 by Melanikus for the AvP port, the owner's "all authorized ones show up"): one find for every answer of the frame.
-	int place = -1;
-	bool approvedNow = false;
-
-	while (RelayList_AccessCameOn(&place))
-	{
-		RelayListLineNow line;
-		approvedNow = approvedNow || (RelayList_LineNow(place, &line) && line.access == kRelayAccessIsApproved);
-	}
-
-	if (approvedNow)
-	{
-		RelayList_FindGames();
-	}
+	// Each line's answer is read from relay_list.cpp as its row is drawn (RelayList_LineNow). (An access request's answer came here too,
+	// with a find for each approval, till version 118, when that request went: modified 2026-12-03 for the AvP port.)
 
 	// A line found to ask for a password gets its Password row (added 2026-12-02, the open servers): the rows are written again, never
 	// while something is being typed (chosen is NULL then), and the chosen row is found again
@@ -453,7 +356,7 @@ bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
 		RelayListLineNow line;
 		OnlinePageSays const says = SaysOf(place, &line);
 
-		switch (OnlineLines_Pressed(says, askedThisRun[place], Now(), lastAskedAt[place]))
+		switch (OnlineLines_Pressed(says))
 		{
 			case kOnlinePageOpenTheYes:
 			{
@@ -467,8 +370,12 @@ bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
 				return false;
 			}
 
-			case kOnlinePageAsk: Ask(place); return false;
-			case kOnlinePageWaitAMinute: answer = TEXTSTRING_ACCESS_WAIT_A_MINUTE; return false;
+			case kOnlinePageAskAgain:
+				// Every line is asked again, as the host page's Enter on a server that didn't answer asks them (modified 2026-12-03 for the AvP
+				// port, version 118: it sent this line an access request)
+				RelayList_FindGames();
+				answer = TEXTSTRING_HOSTPAGE_ASKED_AGAIN;
+				return false;
 			case kOnlinePageNothing: return false;
 		}
 
@@ -492,17 +399,7 @@ bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
 				return true;
 			}
 
-			// Every line's answer this run was about the old identity, so they're forgotten first, and every line is "not asked" again. While
-			// a request is still on its way, nothing is made: its answer would come back about an identity this PC no longer has.
-			if (!RelayList_ForgetAccess())
-			{
-				answer = TEXTSTRING_ONLINE_NEWID_WAIT;
-				*page = AVPMENU_ONLINE;
-				return true;
-			}
-
 			bool const made = Net_MakeNewIdentity();
-			memset(askedThisRun, 0, sizeof(askedThisRun));
 			TakeTheIdentity();
 
 			if (haveIdentity)
