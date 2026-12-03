@@ -2654,8 +2654,7 @@ static void TestLettingPeopleIn()
 	memset(identityListed, 0, sizeof(identityListed));
 	Check(HostAGame() == NET_OK, "someone hosts");
 	// Added 2026-11-12 by Melanikus for the AvP port: an online host hands the list its identity's whole id, for its listing, so a joiner
-	// knows which host to expect in handshake B (relay_list.h). An id's first 16 bytes are its fingerprint (net_identity.h), which is how
-	// it's known to be this run's own.
+	// knows which host to expect in handshake B (relay_list.h). An id's first 16 bytes are its fingerprint (net_identity.h).
 	// Modified 2026-12-03 (#213): the id is this room's game identity, made fresh, so nobody reading the games list can follow a host from
 	// game to game (version 118: no lasting identity is kept beside it)
 	bool listedSomething = false;

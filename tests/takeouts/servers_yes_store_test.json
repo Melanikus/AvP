@@ -5,6 +5,26 @@
 	],
 	"rows": [
 		{
+			"name": "a second copy of the game shares the first copy's yeses",
+			"changes": [
+				{
+					"file": "3dc/servers_yes_store.cpp",
+					"from": "return secondCopy ? kTrustSecondCopyFileName : kTrustFileName;",
+					"to": "return kTrustFileName;"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the second copy reads the first copy's yeses",
+			"changes": [
+				{
+					"file": "3dc/servers_yes_store.cpp",
+					"from": "KeptPath(ServersYesStore_FileName(SaveFolder_IsTheSecondCopy()), false)",
+					"to": "KeptPath(ServersYesStore_FileName(false), false)"
+				}
+			]
+		},
+		{
 			"name": "something there that can't be opened is taken for no file, and would be replaced",
 			"changes": [
 				{

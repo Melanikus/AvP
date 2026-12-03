@@ -2820,8 +2820,8 @@
 			"changes": [
 				{
 					"file": "3dc/networking.cpp",
-					"from": "\tRelayEndToEndForget();\n\tRelayList_HostIdentity(runIdentity.id);\n",
-					"to": "\tRelayEndToEndForget();\n"
+					"from": "\tRelayList_HostIdentity(hostGameIdentity.id);\n",
+					"to": ""
 				}
 			]
 		},

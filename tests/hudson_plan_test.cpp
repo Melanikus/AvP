@@ -2392,7 +2392,7 @@ static void TestTourAndSharedMachine()
 			"SOURCE: yespage=: a Hudson run's line is agreed at once, unless it asked for the yes page, and then only after its own Yes to that line");
 		std::string const runsYes = Between(agreeing, "if (HudsonRunIsOn)\n\t{", "\telse\n\t{");
 		std::string const playersYes = Between(agreeing, "\telse\n\t{", "// The list may have started");
-		Check(Has(runsYes, "ServersTrust_Add(&hudsonRunYeses, hash);") && !Has(runsYes, "&yeses") && !Has(runsYes, "KeepTrust") &&
+		Check(Has(runsYes, "ServersTrust_Add(&hudsonRunYeses, hash);") && !Has(runsYes, "&yeses") && !Has(runsYes, "ServersYesStore_Keep") &&
 			Has(playersYes, "ServersTrust_Add(&yeses, hash);") && Has(playersYes, "ServersYesStore_Keep(yeses)") &&
 			CountOf(list, "ServersYesStore_Keep(") == 1 && CountOf(list, "ServersTrust_Add(&hudsonRunYeses, hash);") == 1,
 			"SOURCE: and that Yes holds for the run alone: it goes into the run's own yeses, never the kept ones, so servers-trusted.cfg never gets it");

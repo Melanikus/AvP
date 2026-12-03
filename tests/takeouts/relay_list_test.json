@@ -1050,7 +1050,7 @@
 			"changes": [
 				{
 					"file": "3dc/relay_list.cpp",
-					"from": "\tif (!hostIdentityGiven)\n\t{\n\t\tLogString(\"Relay list: this run has no identity to show joiners yet, so the game isn't put on the list\");\n\t\treturn;\n\t}\n\n",
+					"from": "\tif (!hostIdentityGiven)\n\t{\n\t\tLogString(\"Relay list: this game's own identity hasn't been given yet, so the game isn't put on the list\");\n\t\treturn;\n\t}\n\n",
 					"to": ""
 				}
 			]

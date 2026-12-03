@@ -1632,9 +1632,10 @@ void RelayList_HostRoomOpened(const char *region, const char code[kRelayCodeLett
 
 	// A listing without the host's id would send its joiners to a host they can't check, so it isn't sent at all (modified 2026-11-10 by
 	// Melanikus for the AvP port, #175 PR 3a: every listing, since version 1's, which had no id, went).
+	// (Modified 2026-12-03 for the AvP port: since version 118 the identity is this game's own, made for it alone, never a run's.)
 	if (!hostIdentityGiven)
 	{
-		LogString("Relay list: this run has no identity to show joiners yet, so the game isn't put on the list");
+		LogString("Relay list: this game's own identity hasn't been given yet, so the game isn't put on the list");
 		return;
 	}
 
