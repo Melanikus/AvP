@@ -1810,6 +1810,13 @@ bool R_SetVertexShader(r_VertexShader &vertexShader)
 
 bool R_UnsetVertexShader()
 {
+	// A run with no screen (-renderheadless) has no shader set on any card: nothing to unset. The same in R_UnsetPixelShader. Added
+	// 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return true;
+	}
+
 	LastError = d3d.lpD3DDevice->SetVertexShader(NULL);
 	if (FAILED(LastError))
 	{
@@ -1926,6 +1933,12 @@ bool R_SetPixelShader(r_PixelShader &pixelShader)
 
 bool R_UnsetPixelShader()
 {
+	// none in a run with no screen (R_UnsetVertexShader says why)
+	if (Headless)
+	{
+		return true;
+	}
+
 	LastError = d3d.lpD3DDevice->SetPixelShader(NULL);
 	if (FAILED(LastError))
 	{
