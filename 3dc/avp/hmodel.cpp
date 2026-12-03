@@ -485,6 +485,14 @@ SECTION_DATA *Create_New_Section(SECTION * this_section)
 	/* Create SECTION_DATA. */
 	this_section_data = (SECTION_DATA *)AllocateMem(sizeof(SECTION_DATA));
 	GLOBALASSERT(this_section_data);
+	// A new part of a model starts empty: at its parent's centre, turned the parent's way, not turning, until the model is
+	// first worked out (Process_Section). The memory comes from malloc, which leaves whatever was there before, and a part's
+	// place and turn were never set here. A tween started before that first working-out began from those leftover bytes: in
+	// a game that draws nothing, the player's new flamethrower fired from a muzzle about a thousand kilometres away, its
+	// place read from a freed level file's text. Changed 2026-12-03 for the AvP port.
+	*this_section_data = SECTION_DATA {};
+	this_section_data->RelSecMat = Identity_RotMat;
+	this_section_data->SecMat = Identity_RotMat;
 	this_section_data->sac_ptr = NULL;
 	this_section_data->tac_ptr = NULL;
 	this_section_data->sempai = this_section;
