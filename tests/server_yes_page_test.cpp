@@ -230,9 +230,20 @@ static void TestTheOneWayIn()
 	// 2026-12-03 for the AvP port (version 118: an access request's approval was found at once; no request is sent any more): Enter on a
 	// line with its yes asks every line again at once
 	std::string const lineRow = SourceSlice(online, "bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(Has(lineRow, "OnlinePagePingSays const pingSays = OnlineLines_PingSays(now.state, now.access);") &&
+	Check(Has(lineRow, "OnlinePagePingSays const pingSays = OnlineLines_PingSays(now.state);") &&
 		Has(lineRow, "OnlineLines_NameLine(name, now.ours, now.pingMs, GetTextString(TEXTSTRING_ONLINE_OURS)") && !Has(lineRow, "now.games > 0 ?"),
 		"each Online page row shows its line's ping, whatever its games, and the state's own words in its place while it has none");
+
+	// Modified 2026-12-03 for the AvP port (version 118: approval is gone): a row says its line's state alone, with the find's own why,
+	// and its words say a line answered, never that it approved or refused this PC, or that someone is still deciding
+	Check(Has(lineRow, "OnlinePageSays const says = OnlineLines_Says(now.state);") &&
+		Has(lineRow, "const char *const why = says == kOnlinePageSaysNoAnswer ? now.why : NULL;"),
+		"each Online page row says its line's state alone, with the find's own why for a line that didn't answer");
+	std::string const language = ReadSource("3dc/avp/language.cpp");
+	Check(Has(language, "\t\"Answered: \",\n\t\" games\",\n") &&
+		Has(language, "\t\"Not asked: only the first \",\n\t\" servers you said yes to are asked\",\n") &&
+		!Has(language, "\"Approved: ") && !Has(language, "\"Refused: this server") && !Has(language, "\"Waiting for its "),
+		"the Online page's words say a line answered, never that it approved or refused this PC, or that someone is still deciding");
 	Check(Has(pressed, "case kOnlinePageAskAgain:") && Has(pressed, "\t\t\t\tRelayList_FindGames();\n\t\t\t\tanswer = TEXTSTRING_HOSTPAGE_ASKED_AGAIN;\n\t\t\t\treturn false;"),
 		"Enter on a line with its yes on the Online page asks every line again at once, and says so");
 }
