@@ -1417,8 +1417,8 @@ static bool RelayHostStart(const char **why)
 
 	relayCandidateCount = 1;
 
-	// Modified 2026-11-09 by Melanikus for the AvP port (protocol version 2): this run's identity, whose whole id the listing carries and
-	// handshake B proves to each joiner. Without one, nothing could be sealed, so the game isn't hosted online at all (#188).
+	// This run's identity is the one the relay knows the player by (handshake A). Without one, nothing could be sealed, so the game isn't
+	// hosted online at all (#188). The listing and handshake B carry the room's game identity instead, made fresh below (#213).
 	if (!RelayIdentityReady())
 	{
 		*why = kNoIdentity;

@@ -180,8 +180,9 @@ HTTPS. A line about one server's answers starts `Relay list: servers.cfg line N:
 
 **What's private:**
 - **Other players never see your key.** Each game you host or join uses a key made for that game alone, from the operating system's
-  randomness, never written to disk and wiped when the game ends. So nobody reading a server's games list, and no player you play with,
-  can follow you from one game to the next. Only the server you play through knows it's you: its bans and limits are by your own key.
+  randomness, never written to disk and wiped when the game ends. So nobody reading a server's games list, and no player you play with, can
+  follow you from one game to the next by your key. The names you type are yours to choose: your game's name and your name in the lobby,
+  which other players see. Only the server you play through knows it's you: its bans and limits are by your own key.
 - **The log never holds an address.** No network address or port, and nothing that identifies a relay room: no code, token, ticket or
   pass. Connections are numbers. The log is safe to post as it is. It does hold the names players typed in the lobby, and your profile's
   name.

@@ -1637,7 +1637,8 @@ namespace
 		WriteTheNews();
 	}
 
-	// This run's identity's whole id, from RelayList_HostIdentity, and whether one has been given. Only the main thread uses these.
+	// The room's game identity's whole id, from RelayList_HostIdentity, and whether one has been given (#213: never this run's lasting one).
+	// Only the main thread uses these.
 	uint8_t hostIdentity[kNetIdentityIdBytes];
 	bool hostIdentityGiven = false;
 }
