@@ -74,7 +74,8 @@
 #include <XInput.h> // XInput API
 #include "user_profile.h"
 #include "console.h"
-#include "texture_size_check.h"
+#include "texture_size_check.h"
+#include "render_seam.h"
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -3096,6 +3097,10 @@ void SetTransforms()
 
 void FlipBuffers()
 {
+	// The render seam's whole-screen picture, for comparing two runs (render_seam.h): nothing unless -dev asked for it. Added 2026-12-03
+	// by Melanikus (Dietrich) for the AvP port.
+	RenderSeam_ScreenBeforeItsShown();
+
 	{
 		ProcessorStageClock clock(kProcessorPresent);
 
@@ -3557,4 +3562,39 @@ bool SetRenderStateDefaults()
 	CurrentRenderStates.WireFrameModeIsOn = 0;
 
 	return true;
+}
+
+// THE OLD ROUTE'S RECORD, KEPT AND PUT BACK, for the render seam's compare (render_compare.cpp, render_seam.h). The compare draws a render
+// list twice more just before the game's own draw of it, and drawing it the old way changes what this file remembers about the card. Kept
+// before and put back after, the record is true again for the game's own draw, as if the compare hadn't happened. One record at a time.
+// Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+static RENDERSTATES keptRenderStates;
+static bool keptAlphaBlendEnable = false;
+static D3DBLEND keptSrcBlend = D3DBLEND_ONE;
+static D3DBLEND keptDestBlend = D3DBLEND_ZERO;
+static std::vector<texID_t> keptTextures;
+
+void R_KeepTheStateRecord()
+{
+	keptRenderStates = CurrentRenderStates;
+	keptAlphaBlendEnable = D3DAlphaBlendEnable;
+	keptSrcBlend = D3DSrcBlend;
+	keptDestBlend = D3DDestBlend;
+	keptTextures = setTextureArray;
+}
+
+void R_PutBackTheStateRecord()
+{
+	CurrentRenderStates = keptRenderStates;
+	D3DAlphaBlendEnable = keptAlphaBlendEnable;
+	D3DSrcBlend = keptSrcBlend;
+	D3DDestBlend = keptDestBlend;
+	setTextureArray = keptTextures;
+}
+
+// For the render seam's walk (render_seam.cpp): the game's cheat modes that draw even solid polygons blended, as ChangeTranslucencyMode
+// does above. The seam asks the game, and never looks at it. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+bool R_SolidsBlendForTheCheats()
+{
+	return TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE;
 }

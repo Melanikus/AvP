@@ -48,7 +48,7 @@ namespace AvPxRules
 		long long high[3];
 	};
 
-	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, to be read; 0 when it is
+	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, 'C' AVPXRIDE, to be read; 0 when it is
 	// left out here, and then `what` and `why` are the log's words. A size that can't be real (chunk.hpp's ChildChunkFits, the loader's own test) ends the walk:
 	// nothing after it can be found
 	struct Found
@@ -132,6 +132,42 @@ namespace AvPxRules
 
 	// "module #<index> \"<name>\"": how the log names a rain record once its name is read
 	std::string RainNamed(RainRecord const &r);
+
+	// AVPXRIDE (TakeRide; avpx_ride.h; the record: AvP-docs/review/avpxride-record-frost.md): a track object a mapper flagged to carry its riders, the owner's
+	// riders (AvP #323). Added 2026-12-02 by Melanikus (Frost). Phase 1, the record alone: version 1, exactly kRideBodyBytes, the cap (mostRides), the object
+	// index (0 to mostIndex), its name (1 to 63 plain letters, a NUL, then zeros), an index no earlier record named
+	int const kRideNameBytes = 64;
+	int const kRideBodyBytes = 4 + 4 + kRideNameBytes;   // version 1: 72 (84 with the heading)
+	int const kRideMostSpeed = 50000;                     // a carrying track's fastest section, in units (mm) a second: 50 m/s, 180 km/h
+	int const kRideMostTurn = 4096;                       // and its fastest turn, in 4096ths a second: one whole turn
+
+	struct RideRecord
+	{
+		int index = 0;
+		std::string name;            // 1 to 63 plain letters
+	};
+
+	std::string RideRecordWhy(int version, char const *body, int bytes, int ridesSoFar, int mostRides, int mostIndex, std::vector<int> const &earlier,
+	                          RideRecord *out);
+
+	// Phase 2, the object with that index as the level's list has it: found; a track object (a placed object, not a module, with a track and a track object's
+	// strategy, 72 Track or 80 Track Destruct); its name field (objectBytes long, ended by a NUL or its end); and made, the game's track object made from it
+	// (add_trackobject drops one whose track it can't set up)
+	std::string RideObjectWhy(RideRecord const &r, bool found, bool isTrackObject, char const *objectName, int objectBytes, bool made);
+
+	// Phase 3, its track as the game made it: each section's travel (x, y, z), its time (65536 a second) and its turn (4096ths), the speed multiplier
+	// (65536 for none). A section with no time, or one moving past kRideMostSpeed or turning past kRideMostTurn, leaves the record out
+	struct RideSection
+	{
+		long long travel[3] = { 0, 0, 0 };
+		int time = 0;
+		int turn = 0;
+	};
+
+	std::string RideTrackWhy(std::vector<RideSection> const &sections, int speedMultiplier);
+
+	// "track object #<index> \"<name>\"": how the log names a ride record once its name is read
+	std::string RideNamed(RideRecord const &r);
 
 	// THE SHARES, once every record is read (AvPxData_ReadLevel). Rain: each raining module's drops for its x, z area at its own intensity (0: version 1,
 	// Colony's density exactly), at least one. When the level would need more than mostDrops, one drop is kept for every module first and the rest shared alike

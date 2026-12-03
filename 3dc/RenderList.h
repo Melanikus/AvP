@@ -86,6 +86,8 @@ extern bool RenderListTintLines;        // the editor's tint pass draws lines (i
 extern bool RenderListLinesNow;         // true while kshape adds a polygon whose picture isn't known, for the level editor (R_SetEditorDrawPolylines): its items are lines
 extern bool EditorDrawPolylines;        // R_SetEditorDrawPolylines: kshape draws such polygons (I_Polyline) at all; the game leaves them out
 
+class RenderBackend;   // what any renderer is asked for (render_seam.h)
+
 class RenderList
 {
 	private:
@@ -160,6 +162,12 @@ class RenderList
 		// With declarationWithHeights, it's the main draw for Relief map: the corners also get what that declaration brings them, and each polygon's height picture is on stage 2. See
 		// DrawSolidsWithHeights in d3d_render.cpp. Without it, this is the game's own draw, unchanged.
 		void Draw(Part part = kEverything, class VertexDeclaration *declarationWithHeights = 0);
+		// The same list asked of a renderer through the render seam (render_seam.h, render_seam.cpp), one request at a time, for the game's
+		// own drawing. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+		void DrawThroughSeam(RenderBackend &backend, Part part);
+		// DrawOpaqueAgain's forward pass for the game (the surface pictures of per-pixel lighting) asked of a renderer the same way
+		void DrawOpaqueAgainThroughSeam(RenderBackend &backend, class VertexDeclaration &declaration, bool withRelief, bool withHeight);
+		const std::string &GetName() const { return listName; }
 
 		uint32_t GetLeftOutBecauseFull()   const { return leftOutBecauseFull; }
 		uint32_t GetLeftOutBecauseClosed() const { return leftOutBecauseClosed; }
