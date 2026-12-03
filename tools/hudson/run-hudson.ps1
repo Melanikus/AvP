@@ -174,6 +174,7 @@ param(
     [int]$Gun = 0,
     [string]$Species = '',
     [int]$DieAt = 0,       # he dies this many seconds in, once in the run, and "presses a key" three seconds later
+    [int]$SayAt = 0,       # with -Net host: one chat line to the other player this many seconds after the smoke test, once in the run (added 2026-12-03)
     [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
     [string]$Difficulty = '', # easy, medium or hard, in single player or for a campaign
     [switch]$Meets,        # the log says what the player meets when the level starts, for comparing runs
@@ -583,6 +584,7 @@ if ($Flare) { $arguments += " flare=yes" }
 if ($Gun -gt 0) { $arguments += " gun=$Gun" }
 if ($Species) { $arguments += " species=$Species" }
 if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
+if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }
 if ($Meets) { $arguments += " meets=yes" }

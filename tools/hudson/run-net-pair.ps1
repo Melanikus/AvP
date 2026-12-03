@@ -80,6 +80,7 @@ param(
     [int]$CoopEnd = 0,
     [int]$HostDieAt = 0,
     [int]$JoinDieAt = 0,
+    [int]$HostSayAt = 0,    # the host sends the joiner one chat line this many seconds after the smoke test, 1 to 600 (run-hudson.ps1's -SayAt, Hudson's say=; added 2026-12-03)
     [string]$Difficulty = '',
     [switch]$Meets,
     [switch]$LevelFilms,
@@ -418,6 +419,7 @@ if ($HostAnswerAfter -ne 0 -and ($HostAnswerAfter -lt 1 -or $HostAnswerAfter -gt
 if ($FilmMenus -and $NoFilm) { Stop-Here "-FilmMenus asks for films, and -NoFilm says there are none" }
 if ($PageHold -ne 0 -and -not $FilmMenus) { Stop-Here "-PageHold holds the menus' pages for the film, so it needs -FilmMenus" }
 if ($PageHold -ne 0 -and ($PageHold -lt 1 -or $PageHold -gt 10)) { Stop-Here "-PageHold is from 1 to 10 seconds" }
+if ($HostSayAt -ne 0 -and ($HostSayAt -lt 1 -or $HostSayAt -gt 600)) { Stop-Here "-HostSayAt is from 1 to 600 seconds" }
 # The host through the Multiplayer page's rows (added 2026-11-10 by Melanikus (Third)). Modified 2026-11-10 by Melanikus for the AvP port
 # (the owner's ruling for beta.2: "Everything over nyc3"): online only, as the game at home and its joiner by a typed address are gone
 if ($HostRow -and $HostRow -cnotmatch '\A(online)\z') { Stop-Here "-HostRow is online: beta.2 hosts online only, through a server's relay" }
@@ -500,6 +502,7 @@ function Start-OneRun([string]$folder, [string]$word, [string]$partner, [string]
     if ($word -eq 'host' -and $HostWalkTo) { $words += @('-WalkTo', $HostWalkTo) }
     if ($word -eq 'host' -and $HostLookAt) { $words += @('-LookAt', $HostLookAt) }
     if ($word -eq 'join' -and $JoinDieAt -gt 0) { $words += @('-DieAt', $JoinDieAt) }
+    if ($word -eq 'host' -and $HostSayAt -gt 0) { $words += @('-SayAt', $HostSayAt) }
     if ($word -eq 'host' -and $Difficulty) { $words += @('-Difficulty', $Difficulty) }
     if ($Meets) { $words += '-Meets' }
     if ($LevelFilms) { $words += '-LevelFilms' }

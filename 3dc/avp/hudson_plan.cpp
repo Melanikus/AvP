@@ -185,6 +185,8 @@ const char *const kHudsonRefusedMeetsNotYes = "meets= can only be yes";
 const char *const kHudsonRefusedMeetsAgainNotANumber = "meetsagain= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedMeetsAgainWithoutMeets = "meetsagain= needs meets=yes, whose first reading it is the second of";
 const char *const kHudsonRefusedDieAtNotANumber = "dieat= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedSayAtNotANumber = "say= isn't a number of seconds from 1 to 600";
+const char *const kHudsonRefusedSayAtWithoutHost = "say= is the host's chat line to the other player, so it needs net=host";
 const char *const kHudsonRefusedSaveNotANumber = "save= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedSaveInANetGame = "save= saves a single-player game: the game saves none in a network game (savegame.cpp, SaveGameAllowed)";
 const char *const kHudsonRefusedSaveOnACustomMap = "save= saves a campaign level: a save names its level by campaign and episode, so the game saves none on a custom map";
@@ -2684,6 +2686,18 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 				return kHudsonRefusedDieAtNotANumber;
 			}
 		}
+		else if (WordIs(place, nameLength, "say"))
+		{
+			if (plan->sayAtSeconds != 0)
+			{
+				return kHudsonRefusedAskedTwice;
+			}
+
+			if (!ReadNumber(value, valueLength, &plan->sayAtSeconds) || plan->sayAtSeconds < 1 || plan->sayAtSeconds > 600)
+			{
+				return kHudsonRefusedSayAtNotANumber;
+			}
+		}
 		else if (WordIs(place, nameLength, "difficulty"))
 		{
 			if (seenDifficulty)
@@ -3613,6 +3627,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (seenHostRow && plan->netMode != kHudsonNetHost)
 	{
 		return kHudsonRefusedHostRowWithoutHost;
+	}
+
+	if (plan->sayAtSeconds != 0 && plan->netMode != kHudsonNetHost)
+	{
+		return kHudsonRefusedSayAtWithoutHost;
 	}
 
 	if (seenHostRow && (CommandLineHasWord(commandLine, "-relayhost") || CommandLineHasWord(commandLine, "-askjoiners")))
