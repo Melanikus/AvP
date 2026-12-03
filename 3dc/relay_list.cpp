@@ -471,6 +471,8 @@ namespace
 		const char *why;      // when it didn't work
 		size_t bytes;
 		int ms;               // from the request going to its answer coming, about one round trip, at most a minute; -1 when not measured (2026-11-11)
+		bool neverConnected;  // its connection never opened, so nothing of it went (added 2026-12-03 for the AvP port: CheckTheServer makes
+		                      // a server's first call again then, RelayList_WaitBeforeTry); false in every other answer
 	};
 
 	void CloseAll(HINTERNET request, HINTERNET connection, HINTERNET session)
@@ -716,6 +718,7 @@ namespace
 		if (!sent && !check.looked)
 		{
 			a.why = WhyItFailed(sendError);
+			a.neverConnected = true;
 			CloseAll(StillOpen(check, request), connection, session);
 			return a;
 		}
@@ -858,7 +861,17 @@ namespace
 		KeyCheck &first = s->firstCheck;
 		memset(&first, 0, sizeof(first));
 		first.keepIt = true;
-		Answer const a = CallChecked(s, L"GET", L"/v1/relay-keys", NULL, s->keysAnswer, sizeof(s->keysAnswer), first);
+		Answer a = CallChecked(s, L"GET", L"/v1/relay-keys", NULL, s->keysAnswer, sizeof(s->keysAnswer), first);
+
+		// Modified 2026-12-03 for the AvP port: a first call whose connection never
+		// opened is made again, with the same first check (CallChecked starts each call's check afresh), after a wait that grows, at most
+		// kRelayListFirstCallTries times in all (RelayList_WaitBeforeTry, relay_list_text.h, says why). Nothing of it went, so nothing is
+		// sent twice. This is the list's own thread, so the waits hold up no one's game.
+		for (int triesDone = 1; RelayList_WaitBeforeTry(triesDone, a.neverConnected) >= 0; triesDone++)
+		{
+			Sleep(static_cast<DWORD>(RelayList_WaitBeforeTry(triesDone, a.neverConnected)));
+			a = CallChecked(s, L"GET", L"/v1/relay-keys", NULL, s->keysAnswer, sizeof(s->keysAnswer), first);
+		}
 
 		// Its round trip, for the pages' ping column (added 2026-11-11): only for a call that came back
 		if (a.worked)
