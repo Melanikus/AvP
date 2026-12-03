@@ -53,6 +53,7 @@
 #include <assert.h>
 #include "logString.h"
 #include "render_seam.h"
+#include <intrin.h>   // _ReturnAddress, for -rendertickdraws
 
 // AvP uses numVerts to represent the actual number of polygon vertices we're passing to the backend.
 // we then use the OUTPUT_TRIANGLE function to generate the indices required to represent those
@@ -72,6 +73,9 @@ uint32_t GetNumIndices(uint32_t numVerts)
 	// a shape with this many corners is cut into two fewer triangles, of three numbers each
 	return (numVerts - 2) * 3;
 }
+
+// -rendertickdraws: set by the short AddItem when it has counted an item, so the long one it calls doesn't count it again
+static bool notedByTheShortForm = false;
 
 // bit getters
 #define get_unused(src)			((src & 4278190080) >> 24)
@@ -303,11 +307,25 @@ void RenderList::NoteLeftOutBecauseFull()
 
 bool RenderList::AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
+	// -rendertickdraws (render_seam.h): an item added during the sim's tick is counted by the place that asked for it
+	if (RenderSeam_InTheTick && RenderSeam_TickDrawsAt > 0)
+	{
+		RenderSeam_NoteATickDraw(listName.c_str(), _ReturnAddress());
+		notedByTheShortForm = true;
+	}
+
 	return AddItem(numVerts, GetNumIndices(numVerts), textureID, translucencyMode, filteringMode, textureAddress);
 }
 
 bool RenderList::AddItem(uint32_t numVerts, uint32_t numIndices, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
+	// -rendertickdraws (render_seam.h): counted here unless the short form above already counted it
+	if (RenderSeam_InTheTick && RenderSeam_TickDrawsAt > 0 && !notedByTheShortForm)
+	{
+		RenderSeam_NoteATickDraw(listName.c_str(), _ReturnAddress());
+	}
+
+	notedByTheShortForm = false;
 	assert(numVerts != 0);
 
 	// The caller is about to write this shape's corners into the buffers, so both have to be open: a closed buffer's

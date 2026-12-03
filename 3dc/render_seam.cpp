@@ -13,6 +13,8 @@
 #include <windows.h>
 #include <mmsystem.h>   // timeGetTime, the wall clock the lamps flicker by
 #include <string>
+#include <map>
+#include <utility>
 
 bool RenderSeam_New = false;
 int  RenderSeam_CompareFrame = 0;
@@ -21,6 +23,8 @@ bool RenderSeam_DropCheck = false;
 bool RenderSeam_FixedTime = false;
 bool RenderSeam_DropSurface = false;
 bool RenderSeam_DropLight = false;
+bool RenderSeam_InTheTick = false;
+int  RenderSeam_TickDrawsAt = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -567,6 +571,48 @@ RenderBackend &RenderSeam_Nothing()
 	return renderer;
 }
 
+// The tick's drawing, counted: (list, place in AvPx.exe) to how many items, from the start of the level to frame -rendertickdraws=N
+static std::map<std::pair<std::string, uintptr_t>, unsigned long> tickDraws;
+static bool tickDrawsSaid = false;
+
+void RenderSeam_NoteATickDraw(const char *list, void *caller)
+{
+	if (tickDrawsSaid || RenderSeam_TickDrawsAt <= 0)
+	{
+		return;
+	}
+
+	uintptr_t const start = (uintptr_t)GetModuleHandleA(NULL);
+	tickDraws[std::make_pair(std::string(list ? list : "?"), (uintptr_t)caller - start)]++;
+}
+
+// Says the table once, at the first list drawn on frame -rendertickdraws=N or after
+static void SayTheTickDraws()
+{
+	if (tickDrawsSaid || RenderSeam_TickDrawsAt <= 0 || GlobalFrameCounter < RenderSeam_TickDrawsAt)
+	{
+		return;
+	}
+
+	tickDrawsSaid = true;
+
+	unsigned long total = 0;
+
+	for (auto const &kept : tickDraws)
+	{
+		char line[160];
+
+		_snprintf(line, sizeof(line) - 1, "render seam: during the tick, %s got %lu items from AvPx.exe+%IX", kept.first.first.c_str(),
+			kept.second, (size_t)kept.first.second);
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+		total += kept.second;
+	}
+
+	LogString("render seam: during the tick, " + std::to_string(total) + " items in all from " + std::to_string(tickDraws.size()) +
+		" places, up to frame " + std::to_string(GlobalFrameCounter));
+}
+
 double RenderSeam_FlickerSeconds()
 {
 	return RenderSeam_FixedTime ? (double)GlobalFrameCounter * 0.016 : (double)timeGetTime() / 1000.0;
@@ -605,6 +651,8 @@ bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declarati
 
 bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights)
 {
+	SayTheTickDraws();
+
 	if (drawingTheOldWayForTheCompare || !RenderSeam_CanDrawNow(declarationWithHeights))
 	{
 		return false;
