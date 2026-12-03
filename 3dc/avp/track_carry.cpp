@@ -278,14 +278,27 @@ bool TrackCarry_Stands(int height, bool floorLeftHim)
 
 int TrackCarry_RestLift(int32_t const cornerHeights[4])
 {
-	(void)cornerHeights; // RED: the box is left where the carry put it
-	return 0;
+	int32_t const lowest = TrackCarry_LowestCorner(cornerHeights);
+
+	// resting on it or above: nothing; deeper than any box sinks on a floor: not his deck, never a teleport
+	if (lowest >= 0 || lowest < -kTrackCarryRestMostMm)
+	{
+		return 0;
+	}
+
+	return -lowest;
 }
 
 int TrackCarry_LowestCorner(int32_t const cornerHeights[4])
 {
-	(void)cornerHeights; // RED: not yet
-	return 0;
+	int32_t lowest = cornerHeights[0];
+
+	for (int c = 1; c < 4; c++)
+	{
+		lowest = cornerHeights[c] < lowest ? cornerHeights[c] : lowest;
+	}
+
+	return lowest;
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)
