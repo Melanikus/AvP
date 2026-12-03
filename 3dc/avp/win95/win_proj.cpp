@@ -44,6 +44,7 @@ extern unsigned char KeyboardInput[256];
 #include "dxlog.h"
 #include <zmouse.h>
 #include "vdb.h"
+#include "render_tripwire.h"   // Headless: a run with no screen shows no window (added 2026-12-03 for the AvP port)
 #include <assert.h>
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
@@ -636,6 +637,13 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 		return false;
 	}
 
+	// A run with no screen (-renderheadless, render_tripwire.h) keeps its window, for the messages Windows sends a program, but never shows
+	// it: nothing of it reaches any screen. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return true;
+	}
+
 	// Set the window up to be displayed 
 	// a run doesn't take the focus from whoever's using the machine
 	::ShowWindow(hWndMain, Hudson_StaysOutOfTheWay() ? SW_SHOWNOACTIVATE : (HudsonRunIsOn ? SW_SHOW : nCmdShow));
@@ -661,6 +669,12 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 
 void ChangeWindowsSize(uint32_t width, uint32_t height)
 {
+	// A run with no screen never sizes its window: sizing one shows it (SWP_SHOWWINDOW). Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
+
 	RECT testRect;
 	RECT newWindowSize;
 	HRESULT LastError;
