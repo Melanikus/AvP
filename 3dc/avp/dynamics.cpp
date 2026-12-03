@@ -3457,6 +3457,29 @@ static bool CarryingTrack_PinnedByCreature(STRATEGYBLOCK const *rider, DYNAMICSB
 	return false;
 }
 
+// The carrying track's own polygons in the world, over a move (a still one for where it stands), kept apart in CarryingTrackPolys, since the
+// room checks fill the collision list with others; gives back how many. The collision code's box for the track over that move (DBBMin/Max,
+// in the world) is left set for the caller. The box reads the move from the track's Displacement, which is set here
+static int CarryingTrack_GatherPolys(STRATEGYBLOCK *sbPtr, VECTORCH const *move)
+{
+	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
+
+	dynPtr->Displacement = *move;
+	CarryingTrack_MakeBox(sbPtr);
+	CollisionPolysPtr = &CollisionPolysArray[0];
+	NumberOfCollisionPolys = 0;
+
+	{
+		VECTORCH zero = {0,0,0};
+		MakeDynamicBoundingBoxForObject(sbPtr, &(dynPtr->Position));
+		TestShapeWithDynamicBoundingBox(sbPtr->SBdptr, dynPtr);
+		MakeDynamicBoundingBoxForObject(sbPtr, &zero);
+	}
+
+	memcpy(CarryingTrackPolys, CollisionPolysArray, (size_t)NumberOfCollisionPolys * sizeof(struct ColPolyTag));
+	return NumberOfCollisionPolys;
+}
+
 // The carrying track's frame as one step, as planned before its steps (MoveCarryingTrack sets it): rule 14 compares the floor's speed at a
 // rider this frame with last frame's before anything moves
 static AvPxRideStep CarryingTrackPlanned;
@@ -3592,21 +3615,8 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 	STRATEGYBLOCK *playerNear = NULL; // the player, if the step comes near him: his log line is written once the step is decided
 	TrackCarryOutcome playerOutcome = TrackCarryOutcome::Untouched;
 
-	// its own polygons in the world, over the whole of the step's move (the box reads the move from its Displacement)
-	dynPtr->Displacement = move;
-	CarryingTrack_MakeBox(sbPtr);
-	CollisionPolysPtr = &CollisionPolysArray[0];
-	NumberOfCollisionPolys = 0;
-
-	{
-		VECTORCH zero = {0,0,0};
-		MakeDynamicBoundingBoxForObject(sbPtr, &(dynPtr->Position));
-		TestShapeWithDynamicBoundingBox(sbPtr->SBdptr, dynPtr);
-		MakeDynamicBoundingBoxForObject(sbPtr, &zero);
-	}
-
-	trackPolyCount = NumberOfCollisionPolys;
-	memcpy(CarryingTrackPolys, CollisionPolysArray, (size_t)trackPolyCount * sizeof(struct ColPolyTag));
+	// its own polygons in the world, over the whole of the step's move
+	trackPolyCount = CarryingTrack_GatherPolys(sbPtr, &move);
 
 	// the box an object has to touch to be met or carried: the track over the step, and the probe's height above it for a rider
 	minX = DBBMinX;
@@ -3971,24 +3981,8 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 // the deck as on any floor: he slides on a steep one, stays on a nearly flat one, rises off one that falls away
 static void CarryingTrack_RestRiders(STRATEGYBLOCK *sbPtr)
 {
-	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
 	VECTORCH const still = {0,0,0};
-
-	dynPtr->Displacement = still;
-	CarryingTrack_MakeBox(sbPtr);
-	CollisionPolysPtr = &CollisionPolysArray[0];
-	NumberOfCollisionPolys = 0;
-
-	{
-		VECTORCH zero = {0,0,0};
-		MakeDynamicBoundingBoxForObject(sbPtr, &(dynPtr->Position));
-		TestShapeWithDynamicBoundingBox(sbPtr->SBdptr, dynPtr);
-		MakeDynamicBoundingBoxForObject(sbPtr, &zero);
-	}
-
-	int const trackPolyCount = NumberOfCollisionPolys;
-
-	memcpy(CarryingTrackPolys, CollisionPolysArray, (size_t)trackPolyCount * sizeof(struct ColPolyTag));
+	int const trackPolyCount = CarryingTrack_GatherPolys(sbPtr, &still);
 
 	for (int r = 0; r < CarryingTrackSeenCount; r++)
 	{
