@@ -181,8 +181,7 @@ TrackCarryOutcome TrackCarry_IfDead(TrackCarryOutcome outcome, bool dead)
 
 bool TrackCarry_Dead(bool gameSaysDead, bool dyingXenoborg, bool dyingFacehugger)
 {
-	(void)dyingXenoborg; (void)dyingFacehugger; // RED: not yet
-	return gameSaysDead;
+	return gameSaysDead || dyingXenoborg || dyingFacehugger;
 }
 
 bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count)

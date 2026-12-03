@@ -34,6 +34,8 @@ you should have seen the previous versions. */
 #include "bh_predator.h"
 #include "bh_alien.h"
 #include "bh_ais.h"
+#include "bh_xeno.h"
+#include "bh_facehugger.h"
 #include "showcmds.h"
 #include "pldghost.h"
 #include "weapons.h"
@@ -3271,6 +3273,18 @@ static bool CarryingTrack_Met(DYNAMICSBLOCK *obDyn, int trackPolyCount, VECTORCH
 	return false;
 }
 
+// Dead, for rule 10 (TrackCarry_Dead): the game's own NPC_IsDead, and the dying xenoborg and facehugger it leaves out. Each kind's status
+// block is read only for its own kind, as NPC_IsDead reads the others
+static bool CarryingTrack_Dead(STRATEGYBLOCK *sbPtr)
+{
+	bool const xenoborg = sbPtr->I_SBtype == I_BehaviourXenoborg && sbPtr->SBdataptr &&
+		((XENO_STATUS_BLOCK const *)sbPtr->SBdataptr)->behaviourState == XS_Dying;
+	bool const facehugger = sbPtr->I_SBtype == I_BehaviourFaceHugger && sbPtr->SBdataptr &&
+		((FACEHUGGER_STATUS_BLOCK const *)sbPtr->SBdataptr)->nearBehaviourState == FHNS_Dying;
+
+	return TrackCarry_Dead(NPC_IsDead(sbPtr) != 0, xenoborg, facehugger);
+}
+
 // One object's lot in a step, decided before anything moves (rule 11)
 struct CarryingTrackJudged
 {
@@ -3426,7 +3440,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 
 		CarryingTrackJudged &judged = CarryingTrackJudgedList[judgedCount];
 		VECTORCH const none = {0,0,0};
-		bool const dead = NPC_IsDead(obstaclePtr) != 0;
+		bool const dead = CarryingTrack_Dead(obstaclePtr);
 		bool const rider = standing || airborne;
 		TrackCarryOutcome outcome;
 
