@@ -39,7 +39,9 @@ int const kRelayAutoNone = 0;   // neither: the copy hosts and joins as it alway
 int const kRelayAutoHost = 1;   // -dev -relayhost
 int const kRelayAutoJoin = 2;   // -dev -relayjoin
 
-uint32_t const kRelayAutoRelaysWithinMs = 15000;   // the most a host waits for the list's relays
+// The most a host waits for the list's relays. Modified 2026-12-03 for the AvP port: 30 s, not 15, as the list makes a server's first call
+// again for up to 18 s when its connection never opened (relay_list_text.h, RelayList_WaitBeforeTry), and the access request comes after
+uint32_t const kRelayAutoRelaysWithinMs = 30000;
 uint32_t const kRelayAutoGameWithinMs = 60000;     // the most a joiner waits for a game of its version on the list
 uint32_t const kRelayAutoAskAgainMs = 3000;        // a joiner asks the list for its games again this often, until one comes
 uint32_t const kRelayAutoWaitMs = 50;              // how long each wait sleeps between looks
