@@ -74,7 +74,8 @@
 #include <XInput.h> // XInput API
 #include "user_profile.h"
 #include "console.h"
-#include "texture_size_check.h"
+#include "texture_size_check.h"
+#include "render_seam.h"
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -3096,6 +3097,10 @@ void SetTransforms()
 
 void FlipBuffers()
 {
+	// The render seam's whole-screen picture, for comparing two runs (render_seam.h): nothing unless -dev asked for it. Added 2026-12-03
+	// by Melanikus (Dietrich) for the AvP port.
+	RenderSeam_ScreenBeforeItsShown();
+
 	{
 		ProcessorStageClock clock(kProcessorPresent);
 

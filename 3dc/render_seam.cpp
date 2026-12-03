@@ -14,6 +14,9 @@ bool RenderSeam_New = false;
 int  RenderSeam_CompareFrame = 0;
 int  RenderSeam_CompareEvery = 0;
 bool RenderSeam_DropCheck = false;
+bool RenderSeam_FixedTime = false;
+int  RenderSeam_ScreenAt = 0;
+int  RenderSeam_ScreenEvery = 0;
 
 // The level editor's own drawing modes (RenderList.cpp) and the game's record of the card's fill (d3_func.cpp)
 extern bool EditorUntextured;

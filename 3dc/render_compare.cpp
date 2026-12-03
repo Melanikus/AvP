@@ -256,6 +256,49 @@ namespace
 	}
 }
 
+// THE WHOLE SCREEN, for comparing across two runs (-renderscreenat, -renderscreenevery): the back buffer, finished, just before it's
+// shown, saved as it is. Which route drew it is in the name. Comparing two runs' pictures is done outside the game.
+void RenderSeam_ScreenBeforeItsShown()
+{
+	bool const asked = (RenderSeam_ScreenAt > 0 && GlobalFrameCounter == RenderSeam_ScreenAt) ||
+		(RenderSeam_ScreenEvery > 0 && GlobalFrameCounter > 0 && GlobalFrameCounter % RenderSeam_ScreenEvery == 0);
+	IDirect3DDevice9 *const device = d3d.lpD3DDevice;
+
+	if (!asked || !device)
+	{
+		return;
+	}
+
+	IDirect3DSurface9 *screen = 0;
+	IDirect3DSurface9 *copy = 0;
+	D3DSURFACE_DESC size;
+	bool saved = false;
+	char name[80];
+
+	_snprintf(name, sizeof(name) - 1, "render-screen-f%d-%s.png", GlobalFrameCounter, RenderSeam_New ? "seam" : "old");
+	name[sizeof(name) - 1] = 0;
+
+	if (SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &screen)))
+	{
+		if (SUCCEEDED(screen->GetDesc(&size)) &&
+			SUCCEEDED(device->CreateOffscreenPlainSurface(size.Width, size.Height, size.Format, D3DPOOL_SYSTEMMEM, &copy, NULL)))
+		{
+			char const *const folder = GetSaveFolderPath();
+			std::string const where = std::string(folder ? folder : "") + "pictures\\";
+			std::string why;
+
+			CreateDirectoryA(where.c_str(), NULL);
+			// A multisampled back buffer can't be read back as it is: the copy then fails, and the log says so
+			saved = SUCCEEDED(device->GetRenderTargetData(screen, copy)) && PlainWrite_SurfaceToFile(where + name, D3DXIFF_PNG, copy, &why);
+			copy->Release();
+		}
+
+		screen->Release();
+	}
+
+	LogString(std::string("render screen: ") + (saved ? "saved " : "couldn't save ") + name);
+}
+
 void RenderSeam_CompareTheList(RenderList &list, int part)
 {
 	IDirect3DDevice9 *const device = d3d.lpD3DDevice;
