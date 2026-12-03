@@ -3315,8 +3315,8 @@ void AvPxWater_Draw()
 // THE WATER, IN THE SIM'S STEP (the render seam's -renderwaterinthetick, render_seam.h). The same checks as the drawing's, above and in
 // PostLandscapeRendering and D3D_DrawWaterTest, with the same numbers, but for every water of the level on every frame, not only the
 // water on screen: what's in water is the sim's, and a server shows nothing. Invasion_a's two pools are both checked, where the drawing
-// checked whichever it showed. lift moves every water up by that much, for the control (-renderwaterwrong). Added 2026-12-03 by Melanikus
-// (Dietrich) for the AvP port.
+// checked whichever it showed. lift moves every water up by that much, for the control (-renderwaterwrong). Added 2026-12-03
+// for the AvP port.
 extern int ModuleArraySize;
 extern SCENE Global_Scene;
 

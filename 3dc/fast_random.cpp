@@ -4,7 +4,7 @@
 #include "fast_random.h"
 #include <intrin.h>   // _ReturnAddress, for the render seam's -renderrandomdraws (render_seam.h)
 
-// The render seam's count of the draws made outside the sim's tick (render_seam.cpp). Added 2026-12-03 by Melanikus (Dietrich) for the
+// The render seam's count of the draws made outside the sim's tick (render_seam.cpp). Added 2026-12-03 for the
 // AvP port.
 extern int RenderSeam_RandomDrawsAt;
 void RenderSeam_NoteARandomDraw(const char *ring, void *caller);

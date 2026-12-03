@@ -1,5 +1,5 @@
 // render_seam.cpp: the seam's walk through a render list, its Direct3D 9 renderer, and the renderer that draws nothing. render_seam.h
-// says what the seam is for. Written 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+// says what the seam is for. Written 2026-12-03 for the AvP port.
 
 #include "render_seam.h"
 #include "RenderList.h"
