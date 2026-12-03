@@ -75,8 +75,7 @@ static_assert(kRelayListLevelLetters == kLevelNameSize - 1, "the list's level na
 // ports and fingerprint (the fields its yes is kept by) are one of these; its name doesn't count (servers_cfg.h, ServersCfg_IsShipped).
 // relay_list_test checks these are exactly the shipped file's server lines, so the two can't drift apart.
 static const char kShippedServers[] =
-	"104.131.35.41  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n"
-	"64.226.98.1  92830f3782fe8f13cf3aeaa5801b0692e622d60b947c899179f1809ae22dd5f0  Frankfurt\n";
+	"104.131.35.41  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n";
 
 // The shipped list as servers.cfg's reader reads it, once
 static const ServersCfgFileRead &ShippedServers()
@@ -1453,12 +1452,12 @@ namespace
 	// Whether a line may be used: a Hudson run's always (nobody is there to answer), or with yespage= only after its own Yes this run;
 	// anyone else's only once the player has said yes to it. The kept yeses are read the first time this is asked; a file that can't be
 	// used counts as none, so every line is asked about again.
-	// OURS OPEN, ADDED ONES ASK (2026-12-02, with the open servers). Our own servers, New York and Frankfurt, need no yes: they are the
-	// game's own list (ShippedServers, compiled in), told by their address, both ports and pinned key, never by anything servers.cfg says
-	// of them, and their pinned key is still checked before a byte goes (CheckTheServer). A line added BY HAND, even one with a good pin of
-	// its own, still asks once, and the yes is kept per PC: servers.cfg is a file anyone can be told to replace ("put this line in your
-	// servers.cfg", #175), and without that yes a planted line would send the player's name, key and address to a stranger's server
-	// unasked. (Until 2026-12-02 every line asked, the shipped ones too.)
+	// OURS OPEN, ADDED ONES ASK (2026-12-02, with the open servers). Our own server, New York (Frankfurt was taken down 2026-12-03), needs
+	// no yes: it's the game's own list (ShippedServers, compiled in), told by its address, both ports and pinned key, never by anything
+	// servers.cfg says of it, and its pinned key is still checked before a byte goes (CheckTheServer). A line added BY HAND, even one with
+	// a good pin of its own, still asks once, and the yes is kept per PC: servers.cfg is a file anyone can be told to replace ("put this
+	// line in your servers.cfg", #175), and without that yes a planted line would send the player's name, key and address to a stranger's
+	// server unasked. (Until 2026-12-02 every line asked, the shipped ones too.)
 	bool TheLineIsAgreed(const ServersCfgServer &line)
 	{
 		if (ServersCfg_IsShipped(line, ShippedServers()))

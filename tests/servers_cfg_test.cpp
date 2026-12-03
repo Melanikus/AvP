@@ -522,14 +522,14 @@ static void TestShipped(void)
 {
 	puts("The servers the game ships with");
 
-	// The game's own list here: New York and Frankfurt, as relay_list.cpp's kShippedServers holds them
+	// The game's own list here: New York alone, as relay_list.cpp's kShippedServers holds it (Frankfurt, taken down 2026-12-03, is out)
 	std::string const kNy = "bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e";
 	std::string const kFf = "92830f3782fe8f13cf3aeaa5801b0692e622d60b947c899179f1809ae22dd5f0";
 	ServersCfgFileRead shipped;
-	std::string const shippedText = "104.131.35.41  " + kNy + "  New York\n64.226.98.1  " + kFf + "  Frankfurt\n";
+	std::string const shippedText = "104.131.35.41  " + kNy + "  New York\n";
 
 	ServersCfg_Read(shippedText.data(), shippedText.size(), &shipped);
-	Check(shipped.serverCount == 2, "the shipped list reads as two servers");
+	Check(shipped.serverCount == 1, "the shipped list reads as one server");
 
 	// One line of a player's file at a time, checked against it
 	auto const isShipped = [&shipped](const std::string &line) -> bool
@@ -539,7 +539,7 @@ static void TestShipped(void)
 	};
 
 	Check(isShipped("104.131.35.41 " + kNy + " New York"), "New York's own line is one of ours");
-	Check(isShipped("64.226.98.1 " + kFf + " Frankfurt"), "Frankfurt's own line is one of ours");
+	Check(!isShipped("64.226.98.1 " + kFf + " Frankfurt"), "Frankfurt's old line, if a player's servers.cfg still has it: added by hand now, it asks once");
 	Check(isShipped("104.131.35.41 " + kNy + " My NY"), "its name doesn't count: renamed, it's still one of ours");
 	Check(isShipped("104.131.35.41:443:27500 " + kNy + " New York"), "its ports written out as the defaults: still one of ours");
 	Check(!isShipped("104.131.35.41 " + kFp + " New York"), "New York's address with another fingerprint: a line added by hand, it asks");

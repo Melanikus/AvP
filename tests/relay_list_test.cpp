@@ -1799,10 +1799,10 @@ static void TestTheVisitsChosen()
 		"and with nothing to choose from or nowhere to write, nothing is visited");
 }
 
-// Added 2026-11-11 by Melanikus for the AvP port (the owner's ruling for this release: New York and Frankfurt both in it). The servers.cfg
-// the game ships with names exactly those two, New York first; and the game's own list of the servers it ships with (relay_list.cpp,
-// kShippedServers, which says which lines are "ours" from what the game holds, never from the file) is exactly the same two. A server added
-// to or dropped from either, or the two drifting apart, fails here.
+// The servers.cfg the game ships with names exactly one server, New York; and the game's own list of the servers it ships with
+// (relay_list.cpp, kShippedServers, which says which lines are "ours" from what the game holds, never from the file) is exactly the same
+// one. A server added to or dropped from either, or the two drifting apart, fails here. (Modified 2026-12-03: Frankfurt, the second until
+// then, was taken down.)
 static std::vector<std::string> ServerLinesOf(const std::string &text)
 {
 	std::vector<std::string> lines;
@@ -1833,16 +1833,14 @@ static void TestTheShippedServers()
 {
 	puts("25. the servers the game ships with");
 	char const *const kNewYork = "104.131.35.41  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York";
-	char const *const kFrankfurt = "64.226.98.1  92830f3782fe8f13cf3aeaa5801b0692e622d60b947c899179f1809ae22dd5f0  Frankfurt";
 
 	std::vector<std::string> const shipped = ServerLinesOf(ReadSource("servers.cfg"));
-	Check(shipped.size() == 2 && shipped[0] == kNewYork && shipped[1] == kFrankfurt,
-		"servers.cfg ships exactly two servers, New York, then Frankfurt");
+	Check(shipped.size() == 1 && shipped[0] == kNewYork, "servers.cfg ships exactly one server, New York");
 
 	std::string const source = ReadSource("3dc/relay_list.cpp");
 	std::string const ours = SourceSlice(source, "static const char kShippedServers[] =\n", ";\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(ours == std::string("static const char kShippedServers[] =\n\t\"") + kNewYork + "\\n\"\n\t\"" + kFrankfurt + "\\n\"" && CountOf(source, "kShippedServers") == 3,
-		"and the game's own list of them is exactly the same two, in the same order, used in one place");
+	Check(ours == std::string("static const char kShippedServers[] =\n\t\"") + kNewYork + "\\n\"" && CountOf(source, "kShippedServers") == 3,
+		"and the game's own list is exactly the same one, used in one place");
 }
 
 // Added 2026-11-10 by Melanikus for the AvP port (#175 2b): every servers.cfg line on the pages, and the player's pick of one. Which line
