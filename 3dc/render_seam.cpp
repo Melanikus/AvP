@@ -9,6 +9,7 @@
 #include "TextureManager.h"
 #include "d3_func.h"
 #include "logString.h"
+#include "texture_relief.h"
 
 bool RenderSeam_New = false;
 int  RenderSeam_CompareFrame = 0;
@@ -134,6 +135,56 @@ void RenderList::DrawThroughSeam(RenderBackend &backend, Part part)
 	if (stretchTurnedDepthOff)
 	{
 		backend.SetDepthWrites(true);
+	}
+
+	backend.EndList();
+}
+
+// THE SURFACE PASS (DrawOpaqueAgain's forward pass, for per-pixel lighting): every solid polygon once more, into the surface pictures
+// the lights read. With relief, each polygon's relief picture on stage 1, read the same way as its texture; with heights, its depth
+// map on stage 2, wrapped the same way. The same order and the same choices as DrawOpaqueAgain's own loop.
+void RenderList::DrawOpaqueAgainThroughSeam(RenderBackend &backend, VertexDeclaration &declaration, bool withRelief, bool withHeight)
+{
+	if (!BuffersExist())
+	{
+		return;
+	}
+
+	backend.BeginList(declaration, **vb, **ib);
+
+	for (size_t i = 0; i < listIndex; i++)
+	{
+		RenderItem const *it = &Items[i];
+		uint32_t const key = it->sortKey;
+		uint32_t const triangles = (it->indexEnd - it->indexStart) / 3;
+
+		if (SortKey_IsCommand(key) || !triangles || SortKey_SeeThrough(key) != TRANSLUCENCY_OFF)
+		{
+			continue;
+		}
+
+		texID_t const picture = SortKey_Picture(key);
+		enum TEXTURE_ADDRESS_MODE const wrapping = SortKey_Wrapping(key) == TEXTURE_WRAP ? TEXTURE_WRAP : TEXTURE_CLAMP;
+		enum FILTERING_MODE_ID const filtering = SortKey_Filtering(key) == FILTERING_BILINEAR_ON ? FILTERING_BILINEAR_ON : FILTERING_BILINEAR_OFF;
+
+		backend.SetPicture(0, picture);
+		backend.SetWrapping(0, wrapping);
+		backend.SetFiltering(0, filtering);
+
+		if (withRelief)
+		{
+			backend.SetPicture(1, textureRelief.PictureFor(picture));
+			backend.SetWrapping(1, wrapping);
+			backend.SetFiltering(1, filtering);
+		}
+
+		if (withHeight)
+		{
+			backend.SetPicture(2, textureRelief.HeightFor(picture));
+			backend.SetWrapping(2, wrapping);
+		}
+
+		backend.DrawTriangles((**vb).GetSize(), it->indexStart, triangles);
 	}
 
 	backend.EndList();
@@ -399,6 +450,18 @@ void RenderSeam_DrawTheOldWay(RenderList &list, int part)
 	drawingTheOldWayForTheCompare = true;
 	list.Draw((RenderList::Part)part);
 	drawingTheOldWayForTheCompare = false;
+}
+
+bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards,
+	bool onlyTinted, bool onlyTextured)
+{
+	if (!RenderSeam_New || !declaration || backwards || onlyTinted || onlyTextured)
+	{
+		return false;
+	}
+
+	list.DrawOpaqueAgainThroughSeam(RenderSeam_Direct3D9(), *declaration, withRelief, withHeight);
+	return true;
 }
 
 bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights)
