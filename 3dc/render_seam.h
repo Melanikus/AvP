@@ -157,6 +157,13 @@ extern int  RenderSeam_ExtraDrawingDraws;
 // that draws, so the sim checksum of such a run against a drawn one names whatever the drawing still does for the sim. The local
 // player's part stays because it's the client's own view, which aims his gun; a dedicated server has no local player.
 extern bool RenderSeam_SkipDrawing;
+
+// -rendermodelsinthetick: every animated model's update (timer, keyframes, delta sequences, places) once a frame in the sim's step after
+// the tick (HModels_UpdateInTheSimStep, hmodel.cpp), not only from the drawing. A BEHAVIOUR CHANGE where 1999 differed by view: a
+// model in a room out of the camera's view got its timer only, and now gets its delta keyframes and places too; keyframe sounds come
+// from the step. -rendermodelswrong=F, its control: from frame F every model's update runs twice.
+extern bool RenderSeam_ModelsInTheTick;
+extern int  RenderSeam_ModelsWrongFrom;
 void RenderSeam_SimStepAfterTheTick();
 
 // THE SIM'S STEP BEFORE THE TICK (winmain.cpp, right before UpdateGame): with -renderlightsinthetick, the last frame's short-lived
