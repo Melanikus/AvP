@@ -3394,7 +3394,7 @@ static bool CarryingTrack_PinnedByCreature(STRATEGYBLOCK const *rider, DYNAMICSB
 		int wallDistance;
 		bool const wallInReach = CarryingTrack_Met(obDyn, trackPolyCount, &reach, &back, COLLISION_GRANULARITY, false, &wallDistance, &wallNormal);
 
-		if (TrackCarry_CreaturePins(pusherLiving, true, wallInReach))
+		if (TrackCarry_CreaturePins(pusherLiving, true, true, wallInReach))
 		{
 			note.used = true;
 			return true;

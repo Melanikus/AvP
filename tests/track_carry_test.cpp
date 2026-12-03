@@ -303,12 +303,23 @@ static void TestCreaturePin()
 {
 	printf("13. A creature's pin:\n");
 
-	Check(TrackCarry_CreaturePins(true, true, true),
+	Check(TrackCarry_CreaturePins(true, true, true, true),
 		"a living alien pins a rider against his vehicle's wall, no room left: crushed (the owner: \"An alien pinning him kills too\")");
-	Check(!TrackCarry_CreaturePins(true, true, false), "the same shove with room left: not hurt (the flicker he liked)");
-	Check(!TrackCarry_CreaturePins(true, false, false), "shoved against a wall of the level, not his vehicle's: as in 1999, no damage");
-	Check(!TrackCarry_CreaturePins(false, true, true), "a dead pusher, or an inanimate thing: pins nobody");
-	Check(!TrackCarry_CreaturePins(true, false, true), "one who isn't riding this vehicle: not its pin");
+	Check(!TrackCarry_CreaturePins(true, true, true, false), "the same shove with room left: not hurt (the flicker he liked)");
+	Check(!TrackCarry_CreaturePins(true, true, false, false), "shoved against a wall of the level, not his vehicle's: as in 1999, no damage");
+	Check(!TrackCarry_CreaturePins(false, true, true, true), "a dead pusher, or an inanimate thing: pins nobody");
+	Check(!TrackCarry_CreaturePins(true, true, false, true), "one who isn't riding this vehicle: not its pin");
+	Check(!TrackCarry_CreaturePins(true, false, true, true), "a dead rider: never pinned, never hurt again (rule 10; Drake's MUST, run 214309)");
+
+	int64_t const jump = kTrackCarryAboardTime;
+
+	Check(TrackCarry_MovesWithHim(true, false, -1, true), "a rider carried this step: moves with him");
+	Check(TrackCarry_MovesWithHim(false, true, jump / 2, true),
+		"an alien that jumped from this vehicle half a second ago, still inside it: moves with him, never solid to him (Bishop, Drake's R4)");
+	Check(!TrackCarry_MovesWithHim(false, false, -1, true), "a creature standing in his path, or walking into him: solid");
+	Check(!TrackCarry_MovesWithHim(false, true, jump + 1, true), "in the air longer than a jump lasts: solid");
+	Check(!TrackCarry_MovesWithHim(false, true, jump / 2, false), "flown out of the vehicle's box: solid");
+	Check(!TrackCarry_MovesWithHim(false, true, -1, true), "HOSTILE: flying with no takeoff time: solid");
 }
 
 int main()
