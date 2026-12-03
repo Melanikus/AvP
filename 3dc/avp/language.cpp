@@ -186,7 +186,7 @@ static char OurTextStrings[][200] =
 	"The name can't start or end with a space.",
 	"This PC has no identity to send. Make a new identity first.",
 	"The identity kept on this PC couldn't be used. Make a new one to ask for access.",
-	"A new identity is a new key: the one servers know this PC by, for their bans and limits. A server that banned the old key won't know this one, and the old one can't be brought back.",
+	"A new identity is a new key, the one servers know this PC by for bans and limits. Other players never see it. A server that banned the old key won't know it, and the old one can't come back.",
 	"Yes, make a new identity",
 	"No, go back",
 	"A new identity was made.",

@@ -266,6 +266,14 @@ static_assert(kNetRelayRegionLetters == static_cast<size_t>(kRelayListRegionLett
 static NetIdentity runIdentity;                                    // this run's identity, made ready the first time a relay is used
 static bool runIdentityLookedFor = false;                          // whether the kept identity has been looked for since the network started
 static NetIdentityStoreResult runIdentityKept = kNetIdentityStoreNoFile;   // and what that found (net_identity_run.h)
+// A FRESH IDENTITY FOR EACH GAME (#213, added 2026-12-03: players are anonymous to each other). runIdentity, the lasting one, proves the
+// player only to a relay, in handshake A: the relay's bans and limits are by it. Handshake B, from game to game, proves a game identity
+// made fresh for each game from the operating system's randomness (NetIdentity_Make), never kept on disk, never in the log, and wiped when
+// the game ends (RelayEndToEndForget). A host makes one as it opens a room: its id is the listing's, and it answers every joiner's
+// handshake B with it. A joiner makes one for each join. So nobody reading the games list, and no host or joiner, can follow a player
+// from game to game. Nothing on the wire changes: a game identity is an identity like any other.
+static NetIdentity hostGameIdentity;
+static NetIdentity joinGameIdentity;
 static NetPeerJoiner relayEndToEndJoiner;                         // a joiner's one handshake, with its host
 static uint16_t relayEndToEndPort = 0;                             // and its port on the relay, once it has one; 0 for none
 static NetPeerHostSide relayEndToEndHosts[kNetRelayMostJoiners];   // a host's handshakes, one for each joiner's port
@@ -352,7 +360,7 @@ static NetPeerHostSide *RelayEndToEndSide(uint16_t port, bool mayStart, uint32_t
 		}
 	}
 
-	if (!mayStart || !unused || !relayHost.NamedJoinerPort(port) || !RelayIdentityReady())
+	if (!mayStart || !unused || !relayHost.NamedJoinerPort(port) || !RelayIdentityReady() || !hostGameIdentity.made)
 	{
 		return NULL;
 	}
@@ -364,7 +372,7 @@ static NetPeerHostSide *RelayEndToEndSide(uint16_t port, bool mayStart, uint32_t
 		return NULL;
 	}
 
-	return unused->Start(relayRegion, port, &runIdentity, now) ? unused : NULL;
+	return unused->Start(relayRegion, port, &hostGameIdentity, now) ? unused : NULL;
 }
 
 // Sends what a handshake wants sent, as it is (its datagrams are the handshake's own, 'AVPE'), to that joiner's port on the relay
@@ -428,6 +436,10 @@ static void RelayEndToEndForget()
 	}
 
 	relayEndToEndStarts.Reset();
+
+	// The game's identities go with the game (#213): last, once no handshake points at them
+	NetIdentity_Free(&hostGameIdentity);
+	NetIdentity_Free(&joinGameIdentity);
 }
 
 // A datagram from a joiner's port on the relay, that wasn't the relay's own: a handshake datagram, or a sealed game datagram. 0 with an
@@ -579,7 +591,15 @@ static const char *RelayEndToEndJoin(const char *region, uint16_t port, const ui
 	relaySealing = true;
 	host->sendHook = RelaySealedSend;
 
-	if (!relayEndToEndJoiner.Start(region, port, hostId, &runIdentity, started))
+	// This join's game identity (#213): made fresh, wiped with the join (RelayEndToEndForget, which every way a join ends calls)
+	NetIdentity_Free(&joinGameIdentity);
+
+	if (!NetIdentity_Make(&joinGameIdentity))
+	{
+		return RelayEndToEndWhyText(kNetHandshakeBBadStart);
+	}
+
+	if (!relayEndToEndJoiner.Start(region, port, hostId, &joinGameIdentity, started))
 	{
 		return RelayEndToEndWhyText(relayEndToEndJoiner.Why());
 	}
@@ -1406,7 +1426,15 @@ static bool RelayHostStart(const char **why)
 	}
 
 	RelayEndToEndForget();
-	RelayList_HostIdentity(runIdentity.id);
+
+	// This room's game identity (#213): made fresh, its whole id the listing's, never this run's lasting one
+	if (!NetIdentity_Make(&hostGameIdentity))
+	{
+		*why = kNoIdentity;
+		return false;
+	}
+
+	RelayList_HostIdentity(hostGameIdentity.id);
 
 	// Modified 2026-11-09 by Melanikus for the AvP port (protocol version 2, step 7): nothing is sent to the relay until its
 	// keys have come (RelayV2Begin, RelayV2Turn). Modified 2026-11-10 (#175): it's the server's one relay, whose keys its servers.cfg line
@@ -2202,6 +2230,8 @@ void Net_Deinitialise()
 	// inside the operating system's cryptography, and every byte of the rest wiped. Modified 2026-11-09 by Melanikus for the AvP port (#21):
 	// the kept one is looked for again the next time the network starts.
 	NetIdentity_Free(&runIdentity);
+	NetIdentity_Free(&hostGameIdentity);
+	NetIdentity_Free(&joinGameIdentity);
 	runIdentityLookedFor = false;
 	runIdentityKept = kNetIdentityStoreNoFile;
 
