@@ -22,6 +22,7 @@ bool RenderSeam_DropCheck = false;
 bool RenderSeam_FixedTime = false;
 bool RenderSeam_DropSurface = false;
 bool RenderSeam_DropLight = false;
+bool RenderSeam_SkipDrawing = false;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 

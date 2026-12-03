@@ -603,6 +603,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_FixedTime;
 		extern bool RenderSeam_DropSurface;
 		extern bool RenderSeam_DropLight;
+		extern bool RenderSeam_SkipDrawing;
+		if (devSwitch("-renderskipdrawing"))
+		{
+			RenderSeam_SkipDrawing = true;
+			LogString("render seam: the frames aren't drawn; only the local player's part of the view runs (-renderskipdrawing)");
+		}
 		if (devSwitch("-renderdroplight"))
 		{
 			RenderSeam_DropLight = true;
@@ -1635,14 +1641,30 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 						{
 							ProcessorStageClock clock(kProcessorViews);
 
-							AvpShowViews();
+							// -renderskipdrawing (render_seam.h): nothing is drawn, only the local player's part of the view runs
+							extern bool RenderSeam_SkipDrawing;
+							extern void AvpShowViews_TheLocalPlayersPart(void);
+
+							if (RenderSeam_SkipDrawing)
+							{
+								AvpShowViews_TheLocalPlayersPart();
+							}
+							else
+							{
+								AvpShowViews();
+							}
 						}
 
 						{
 							ProcessorStageClock clock(kProcessorHud);
 
 							// Do screen shot here so that text and hud graphics aren't shown
-							MaintainHUD();
+							extern bool RenderSeam_SkipDrawing;   // -renderskipdrawing (render_seam.h): no HUD either
+
+							if (!RenderSeam_SkipDrawing)
+							{
+								MaintainHUD();
+							}
 
 							// A tester's mark: noted now, and its picture taken when this frame is drawn
 							Mark_ReadKey();

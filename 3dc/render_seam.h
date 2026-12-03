@@ -106,6 +106,13 @@ extern int  RenderSeam_ScreenEvery;  // -renderscreenevery=K; 0 when there's non
 // Called first thing in FlipBuffers (d3_func.cpp): saves the finished screen when -renderscreenat or -renderscreenevery asks for this frame
 void RenderSeam_ScreenBeforeItsShown();
 
+// -renderskipdrawing: the frame isn't drawn. After the tick and the sim's steps, only the local player's part of AvpShowViews runs
+// (AvpShowViews_TheLocalPlayersPart, view.cpp: the camera, the view's numbers, the list of things in view, the alien bite's zoom, the
+// player's weapon and its lights), and MaintainHUD not at all. The split's proof: a game that draws nothing must play the same as one
+// that draws, so the sim checksum of such a run against a drawn one names whatever the drawing still does for the sim. The local
+// player's part stays because it's the client's own view, which aims his gun; a dedicated server has no local player.
+extern bool RenderSeam_SkipDrawing;
+
 // The clock the shoulder lamps flicker by, in seconds (ShoulderLamp_Flicker): the wall clock, as always, or with -renderfixedtime the
 // game's frames at 16 ms each, so that two runs flicker alike
 double RenderSeam_FlickerSeconds();
