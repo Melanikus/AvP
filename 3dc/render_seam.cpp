@@ -12,12 +12,14 @@
 #include "texture_relief.h"
 #include <windows.h>
 #include <mmsystem.h>   // timeGetTime, the wall clock the lamps flicker by
+#include <string>
 
 bool RenderSeam_New = false;
 int  RenderSeam_CompareFrame = 0;
 int  RenderSeam_CompareEvery = 0;
 bool RenderSeam_DropCheck = false;
 bool RenderSeam_FixedTime = false;
+bool RenderSeam_DropSurface = false;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -154,6 +156,8 @@ void RenderList::DrawOpaqueAgainThroughSeam(RenderBackend &backend, VertexDeclar
 
 	backend.BeginList(declaration, **vb, **ib);
 
+	uint32_t polygonsSeen = 0;   // for -renderdropsurface
+
 	for (size_t i = 0; i < listIndex; i++)
 	{
 		RenderItem const *it = &Items[i];
@@ -161,6 +165,11 @@ void RenderList::DrawOpaqueAgainThroughSeam(RenderBackend &backend, VertexDeclar
 		uint32_t const triangles = (it->indexEnd - it->indexStart) / 3;
 
 		if (SortKey_IsCommand(key) || !triangles || SortKey_SeeThrough(key) != TRANSLUCENCY_OFF)
+		{
+			continue;
+		}
+
+		if (RenderSeam_DropSurface && (polygonsSeen++ & 1u))
 		{
 			continue;
 		}
@@ -465,6 +474,15 @@ bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declarati
 	if (!RenderSeam_New || !declaration || backwards || onlyTinted || onlyTextured)
 	{
 		return false;
+	}
+
+	static bool said = false;
+
+	if (!said)
+	{
+		said = true;
+		LogString("render seam: the surface pass goes through the seam, from frame " + std::to_string(GlobalFrameCounter) +
+			(withRelief ? " (with relief)" : "") + (RenderSeam_DropSurface ? " (-renderdropsurface: every other polygon left out)" : ""));
 	}
 
 	list.DrawOpaqueAgainThroughSeam(RenderSeam_Direct3D9(), *declaration, withRelief, withHeight);
