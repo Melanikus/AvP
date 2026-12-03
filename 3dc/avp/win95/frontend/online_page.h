@@ -25,7 +25,6 @@
 
 #include "menus.h"
 #include "online_page_rules.h"
-#include "relay_list_text.h"
 
 // The rows of the question before a new identity: No comes first, so an Enter pressed by chance keeps the identity (their MaxValue)
 enum
@@ -35,11 +34,8 @@ enum
 };
 
 // The room the page needs for its rows: one for each line and one for its Password field (a line whose relay asks for a password; added
-// 2026-12-02, the open servers), its own three, and the end
+// 2026-12-02, the open servers), its own two (one fewer since version 118), and the end
 int const kOnlinePageRowRoom = 2 * kOnlinePageMostLines + kOnlinePageOwnRows + 1;
-
-// The name sent with an access request: the profile's to start with (RelayAccess_NameFromProfile), which the player may change
-extern char OnlinePageName[kRelayAccessNameMostBytes + 1];
 
 // The page has opened: its rows are written into rows, which has room for kOnlinePageRowRoom. False if there's no room, and then
 // menus.cpp goes back to the Multiplayer page.

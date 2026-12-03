@@ -133,7 +133,8 @@ bool RelayList_FoundAllGames(RelayListServerGame *games, int *count);
 // of the visit wiped. Only the main thread calls these, and each returns at once; answers come a moment later.
 
 // Where the player stands with a line's server, from its last answer this run (nothing is kept past the run: PO, 2026-11-11). These are
-// the pages' meanings, not the list's own answers (relay_list_text.h's RelayAccessAnswer), which they're made from.
+// the pages' meanings, made from the line's own find visit (modified 2026-12-03 for the AvP port, version 118: the access request's
+// answers, which they were made from, went with that request).
 int const kRelayAccessNotAsked = 0;          // not asked this run
 int const kRelayAccessAsking = 1;            // asked; no answer yet
 int const kRelayAccessWaitingApproval = 2;   // the server has the request, and a person hasn't approved it yet

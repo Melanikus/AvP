@@ -518,7 +518,7 @@ void MenuData_SetMultiplayerRows(void)
 // the AvP port, in place of the Multiplayer page's Host on row.
 static AVPMENU_ELEMENT AvPMenu_HostOn[kHostPageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };
 
-// The Online page (online_page.h): its rows are written as it opens, a row for each servers.cfg line, then its own four and the end, so
+// The Online page (online_page.h): its rows are written as it opens, a row for each servers.cfg line, then its own rows and the end, so
 // only its first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11 by
 // Melanikus for the AvP port, in place of the Servers page and the one-server Online access page.
 static AVPMENU_ELEMENT AvPMenu_Online[kOnlinePageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };
