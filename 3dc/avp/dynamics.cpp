@@ -2681,15 +2681,22 @@ static bool CarryingTrack_Dead(STRATEGYBLOCK *sbPtr)
 	return TrackCarry_Dead(NPC_IsDead(sbPtr) != 0, xenoborg, facehugger);
 }
 
-// The box the carrying track sweeps in the step being decided (CarryingTrack_Step sets it): a moving body is solid to a room check only
-// with its middle inside it (rule 12, the owner's "squish between entities only happens when they are inside the bounding box")
-static int CarryingTrackBoxMin[3] = { 0, 0, 0 };
-static int CarryingTrackBoxMax[3] = { -1, -1, -1 };
+// The carrying track's own box in the step being decided (CarryingTrack_Step sets it): its shape's extents on its own axes, and where it
+// is and how it is turned as the step starts and as it ends. A moving body is solid to a room check only with its middle inside that box at
+// one end of the step or the other (rule 12, the owner's "squish between entities only happens when they are inside the bounding box of
+// the floating shape"; TrackCarry_InsideTurnedBox). Not the collision code's box for the step, a cube as far every way as the shape's
+// largest reach (Drake's R5, run 220012)
+static int32_t CarryingTrackOwnMin[3] = { 0, 0, 0 };
+static int32_t CarryingTrackOwnMax[3] = { -1, -1, -1 };
+static int32_t CarryingTrackTurnFrom[9] = { 0 };
+static int32_t CarryingTrackTurnTo[9] = { 0 };
+static int32_t CarryingTrackAtFrom[3] = { 0 };
+static int32_t CarryingTrackAtTo[3] = { 0 };
 
 // Whether a polygon in an object's way is solid for its room (rule 12, TrackCarry_IsSolid). The carrying track's own never is: a rider moves
 // with it, and a push starts clear of it. The level's and a static object's always are. A moving object's are if it is a living body (not
-// inanimate, not dead) with its middle inside the box the vehicle sweeps, unless it moves with this one this step (passengers; none for a
-// push)
+// inanimate, not dead) with its middle inside the vehicle's own box at the step's start or end, unless it moves with this one this step
+// (passengers; none for a push)
 static bool CarryingTrack_IsSolid(DISPLAYBLOCK const *parent, DISPLAYBLOCK const *carrier, DISPLAYBLOCK const *const *passengers, int passengerCount)
 {
 	if (parent && parent == carrier)
@@ -2713,14 +2720,10 @@ static bool CarryingTrack_IsSolid(DISPLAYBLOCK const *parent, DISPLAYBLOCK const
 	if (living)
 	{
 		VECTORCH const *v = ownerDyn->ObjectVertices;
-		int const middle[3] = { (v[0].vx + v[7].vx) / 2, (v[0].vy + v[7].vy) / 2, (v[0].vz + v[7].vz) / 2 };
+		int32_t const middle[3] = { (v[0].vx + v[7].vx) / 2, (v[0].vy + v[7].vy) / 2, (v[0].vz + v[7].vz) / 2 };
 
-		insideVehicle = true;
-
-		for (int k = 0; k < 3; k++)
-		{
-			insideVehicle = insideVehicle && middle[k] >= CarryingTrackBoxMin[k] && middle[k] <= CarryingTrackBoxMax[k];
-		}
+		insideVehicle = TrackCarry_InsideTurnedBox(middle, CarryingTrackOwnMin, CarryingTrackOwnMax, CarryingTrackTurnFrom, CarryingTrackAtFrom) ||
+			TrackCarry_InsideTurnedBox(middle, CarryingTrackOwnMin, CarryingTrackOwnMax, CarryingTrackTurnTo, CarryingTrackAtTo);
 	}
 
 	return TrackCarry_IsSolid(movingThing, living, carriedWithHim, insideVehicle);
@@ -3580,13 +3583,29 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 	minZ = DBBMinZ;
 	maxZ = DBBMaxZ;
 
-	// the room checks' vehicle box (his rule): the same box
-	CarryingTrackBoxMin[0] = minX;
-	CarryingTrackBoxMin[1] = minY;
-	CarryingTrackBoxMin[2] = minZ;
-	CarryingTrackBoxMax[0] = maxX;
-	CarryingTrackBoxMax[1] = maxY;
-	CarryingTrackBoxMax[2] = maxZ;
+	// the room checks' vehicle box (his rule): its shape's own extents, where it is and how it is turned as the step starts and ends
+	{
+		DISPLAYBLOCK const *own = sbPtr->SBdptr;
+		MATRIXCH const &from = dynPtr->OrientMat;
+		MATRIXCH const &to = step->to;
+		int32_t const turnFrom[9] = { from.mat11, from.mat12, from.mat13, from.mat21, from.mat22, from.mat23, from.mat31, from.mat32, from.mat33 };
+		int32_t const turnTo[9] = { to.mat11, to.mat12, to.mat13, to.mat21, to.mat22, to.mat23, to.mat31, to.mat32, to.mat33 };
+
+		CarryingTrackOwnMin[0] = own->ObMinX;
+		CarryingTrackOwnMin[1] = own->ObMinY;
+		CarryingTrackOwnMin[2] = own->ObMinZ;
+		CarryingTrackOwnMax[0] = own->ObMaxX;
+		CarryingTrackOwnMax[1] = own->ObMaxY;
+		CarryingTrackOwnMax[2] = own->ObMaxZ;
+		memcpy(CarryingTrackTurnFrom, turnFrom, sizeof(turnFrom));
+		memcpy(CarryingTrackTurnTo, turnTo, sizeof(turnTo));
+		CarryingTrackAtFrom[0] = dynPtr->Position.vx;
+		CarryingTrackAtFrom[1] = dynPtr->Position.vy;
+		CarryingTrackAtFrom[2] = dynPtr->Position.vz;
+		CarryingTrackAtTo[0] = step->pivot.vx;
+		CarryingTrackAtTo[1] = step->pivot.vy;
+		CarryingTrackAtTo[2] = step->pivot.vz;
+	}
 
 	// the bodies flying with it: each took off from its floor within a jump's time and is still inside its box (rule 12, Bishop on Drake's R4)
 	int aloftCount = 0;

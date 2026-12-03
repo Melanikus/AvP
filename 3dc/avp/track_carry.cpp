@@ -235,7 +235,20 @@ bool TrackCarry_MovesWithHim(bool carriedThisStep, bool flyingFromThisVehicle, i
 bool TrackCarry_InsideTurnedBox(int32_t const point[3], int32_t const localMin[3], int32_t const localMax[3], int32_t const turn[9],
 	int32_t const at[3])
 {
-	(void)point; (void)localMin; (void)localMax; (void)turn; (void)at; // RED: the swept cube took everyone near
+	// its offset from the box's place, in 64 bits (two places far apart can't overflow)
+	int64_t const offset[3] = { (int64_t)point[0] - at[0], (int64_t)point[1] - at[1], (int64_t)point[2] - at[2] };
+
+	for (int axis = 0; axis < 3; axis++)
+	{
+		// how far along the shape's own axis: the offset onto that axis's row, 65536 long (the rows are at right angles, so this undoes the turn)
+		int64_t const along = (offset[0] * turn[axis * 3] + offset[1] * turn[axis * 3 + 1] + offset[2] * turn[axis * 3 + 2]) / 65536;
+
+		if (along < localMin[axis] || along > localMax[axis])
+		{
+			return false;
+		}
+	}
+
 	return true;
 }
 
