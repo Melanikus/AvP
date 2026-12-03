@@ -37,6 +37,10 @@
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
 //   a mesh that writes its own triangles says how many index numbers it writes (AddItem with numIndices), and GetNumIndices counts only a polygon's: its
 //   256-corner special case is gone, and a mesh of any other size no longer loses its last triangles
+// Modified 2026-12-03 by Melanikus (Dietrich) for the AvP port:
+//   Draw first asks the render seam (render_seam.h) whether it takes the draw. Without -dev's -rendernew or -rendercompare it never
+//   does, and the list is drawn below exactly as before: this route is the reference the seam is compared with. DrawOpaqueAgain asks the
+//   same for its forward pass (render_seam.h)
 
 #include "RenderList.h"
 #include "TextureManager.h"
@@ -48,6 +52,7 @@
 #include "console.h"
 #include <assert.h>
 #include "logString.h"
+#include "render_seam.h"
 
 // AvP uses numVerts to represent the actual number of polygon vertices we're passing to the backend.
 // we then use the OUTPUT_TRIANGLE function to generate the indices required to represent those
@@ -531,6 +536,13 @@ static void DrawWholeTriangles(uint32_t baseVertexIndex, uint32_t numVerts, uint
 // whatever their see-through mode (the No Textures fill's plain lines; the caller sets the colour and the lines)
 void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards, bool onlyTinted, bool onlyTextured)
 {
+	// The render seam (render_seam.h): with -dev -rendernew, the game's own forward pass goes through the seam. Otherwise, and for the
+	// editor's passes and the backwards one, it is drawn here as it always was. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+	if (RenderSeam_TakeTheOpaqueDraw(*this, declaration, withRelief, withHeight, backwards, onlyTinted, onlyTextured))
+	{
+		return;
+	}
+
 	declaration->Set();
 	(**vb).Set();
 	(**ib).Set();
@@ -638,6 +650,13 @@ void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief
 
 void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)
 {
+	// The render seam (render_seam.h): with -dev -rendernew the seam draws the list instead, and with -dev -rendercompare=N it draws
+	// frame N's lists both ways first, to compare them. Otherwise it does nothing, and the list is drawn here as it always was.
+	if (RenderSeam_TakeTheDraw(*this, part, declarationWithHeights))
+	{
+		return;
+	}
+
 	uint32_t baseIndexValue = 0;
 
 	// The level editor's Untextured: the picture the game had set on stage 0 before the plain one was bound over it, and whether the plain one was bound at all
