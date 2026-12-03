@@ -1,11 +1,11 @@
 // The Online page: every server servers.cfg names, each on its own row, and everything the player does about one there: its yes, its
-// access request, and where it stands. Written 2026-11-11 by Melanikus for the AvP port (beta.2), in place of the Servers page and the
-// one-server Online access page.
+// password where it asks for one, and where it stands. Written 2026-11-11 for the AvP port (beta.2), in place of the Servers page and
+// the one-server Online access page; modified 2026-12-03 (version 118: no access request is sent any more).
 //
 // WHY ONE PAGE. The owner, 2026-11-11: "They don't PICK a server, all authorized ones show up", "UNIFY THE UI", "SAME CODE, FOR 2 OR MORE
-// SERVERS". There's no server "in use" and no pick: Find games shows the games of every server that has approved this PC, and a host
-// chooses where to host on the Multiplayer page. So this page is where the player meets each server once: says yes to it, asks its owner
-// to let this PC in, and sees whether they have. Every row is drawn and pressed by the same code (online_page_rules.h), whichever line it
+// SERVERS". There's no server "in use" and no pick: Find games shows the games of every server that answered, and a host chooses where
+// to host on the host page (host_page.h). So this page is where the player meets each server once: says yes to it, types its password
+// where it asks for one, and sees where it stands. Every row is drawn and pressed by the same code (online_page_rules.h), whichever line it
 // is, the lines the game ships with too: a server is added by adding a line, and nothing else.
 //
 // WHAT ENTER ON A ROW DOES (OnlineLines_Pressed, online_page_rules.h): a line without the player's yes opens the yes page for that line
@@ -13,9 +13,9 @@
 // with a password where it asks, so no access request is sent): a line with the yes asks every line again (relay_list.h,
 // RelayList_FindGames); nothing while the line is being asked. Nothing goes to any server just from opening the page.
 //
-// WHAT IS ONCE ON THE PAGE, NEVER ON A ROW. This PC has one identity, so one access code, the same for every server (R-SRV-P1): it's
-// shown once at the top, Copy access code is one row, and Make a new identity is one row, with the words "A new identity starts over on
-// every server: each one has to approve you again." under it (R-SRV-P4). A new identity asks first, on a page of its own.
+// WHAT IS ONCE ON THE PAGE, NEVER ON A ROW. This PC has one identity, the same for every server (R-SRV-P1), so Make a new identity is
+// one row, with its help under it (R-SRV-P4), and a new identity asks first, on a page of its own. (Modified 2026-12-03 for the AvP port:
+// the access code shown at the top, and the row that copied it, went with the open servers on 2026-12-02.)
 //
 // The page is on the Multiplayer page always, so that even a servers.cfg the game can't use at all can be seen, with the game's own words
 // for why (as the Servers page did).
