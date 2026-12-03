@@ -767,7 +767,10 @@ void EnableBehaviourType(STRATEGYBLOCK* sbptr, AVP_BEHAVIOUR_TYPE sb_type, void 
 		}
 		case I_BehaviourTrackObject:
 		{
-			sbptr->DynPtr = AllocateDynamicsBlock(DYNAMICS_TEMPLATE_STATIC);
+			// One the level flags to carry its riders (bh_track.h, track_carry.h) moves like a platform lift, the one moving thing the dynamics
+			// sweep against what it meets; every other one stays static, as stock (Dietrich, 2026-12-02)
+			TRACK_OBJECT_TOOLS_TEMPLATE const *const trackTemplate = (TRACK_OBJECT_TOOLS_TEMPLATE const *)bhdata;
+			sbptr->DynPtr = AllocateDynamicsBlock(trackTemplate && trackTemplate->carriesRiders ? DYNAMICS_TEMPLATE_PLATFORM_LIFT : DYNAMICS_TEMPLATE_STATIC);
 			sbptr->SBdataptr = TrackObjectBehaveInit(bhdata, sbptr);
 			break;
 		}
