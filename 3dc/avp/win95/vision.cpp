@@ -297,7 +297,7 @@ void HandleAlienOVision(void)
 
 	// -renderechoalways (a test's own switch, echo_sense.h): the Alien sees in the echo mode all the run, as after two presses of the vision
 	// key, so a scripted run sees it with no key pressed
-	if (EchoSense_Always && EchoSense_Asked)
+	if (EchoSense_Always && EchoSense_On)
 	{
 		CurrentVisionMode = VISION_MODE_ALIEN_SENSE;
 		FMVParticleColour = RGBA_MAKE(255,255,255,128);
@@ -327,9 +327,9 @@ void HandleAlienOVision(void)
 		if (visionModeDebounced)
 		{
 			visionModeDebounced = 0;
-			if (CurrentVisionMode == VISION_MODE_ALIEN_SENSE && EchoSense_Asked && !EchoSense_ModeOn)
+			if (CurrentVisionMode == VISION_MODE_ALIEN_SENSE && EchoSense_On && !EchoSense_ModeOn)
 			{
-				// AvPx's third mode for the Alien, with -renderechosense: the sense mode goes on to the echo mode (echo_sense.h), which the
+				// AvPx's third mode for the Alien, on unless switched off: the sense mode goes on to the echo mode (echo_sense.h), which the
 				// game itself still sees as the sense mode
 				EchoSense_ModeOn = true;
 			}

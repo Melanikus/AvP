@@ -14,6 +14,8 @@
 #include "d3d_render.h"   // kToyLightFloats, kToyLightWorld: the chosen lights' numbers
 #include "echo_sense.h"
 #include <math.h>
+
+extern int DevMode;   // -dev (d3d_render.cpp): only then does the log say, once a second, which sounds lit
 #include <string.h>
 #include <vector>
 
@@ -26,14 +28,14 @@ static double EchoSense_Seconds()
 	return (double)timeGetTime() / 1000.0;
 }
 
-bool EchoSense_Asked = false;
+bool EchoSense_On = true;
 bool EchoSense_ModeOn = false;
-float EchoSense_SoundSpeed = 0.0f;
+float EchoSense_SoundSpeed = 172.0f;
 bool EchoSense_Always = false;
 
 bool EchoSense_IsShowing()
 {
-	return EchoSense_Asked && EchoSense_ModeOn && CurrentVisionMode == VISION_MODE_ALIEN_SENSE;
+	return EchoSense_On && EchoSense_ModeOn && CurrentVisionMode == VISION_MODE_ALIEN_SENSE;
 }
 
 // ---- HOW EACH SOUND SOUNDS
@@ -68,7 +70,7 @@ void EchoSense_ForgetSample(int sound)
 
 void EchoSense_NoteSample(int sound, const uint8_t *samples, uint32_t bytes, int channels, int bitsPerSample, int samplesPerSecond)
 {
-	if (!EchoSense_Asked || sound < 0 || sound >= SID_MAXIMUM)
+	if (!EchoSense_On || sound < 0 || sound >= SID_MAXIMUM)
 	{
 		return;
 	}
@@ -571,10 +573,11 @@ int EchoSense_Lights(LIGHTBLOCK **lights, int most, int cameraX, int cameraY, in
 		numLit++;
 	}
 
-	// Once a second, which sounds lit and how strongly (0 to 1), by the sound's own file name, for seeing what lights what
+	// Once a second, with -dev, which sounds lit and how strongly (0 to 1), by the sound's own file name, for seeing what lights what. Not
+	// for a player: 3,600 lines an hour in the log
 	static double lastSaid = -10.0;
 
-	if (now - lastSaid >= 1.0 || now < lastSaid)
+	if (DevMode && (now - lastSaid >= 1.0 || now < lastSaid))
 	{
 		lastSaid = now;
 		std::string line = "echo: " + std::to_string(numLit) + " sounds lit";
