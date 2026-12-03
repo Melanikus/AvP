@@ -28,6 +28,11 @@ static const uint32_t kStartPlus = 12345u;
 static RandomRing<31> mainRing = {};
 static RandomRing<13> seededRing = {};
 
+// The drawing's own ring (fast_random.h), whether it's on, and whether the frame is being drawn now
+static RandomRing<31> drawingRing = {};
+static bool drawingRingOn = false;
+static bool inTheDrawing = false;
+
 // Adds the number kReachBack places behind to the number at this place, keeps the sum, and gives it back without its lowest bit.
 // Everything is unsigned, so the sums wrap round, as they're meant to, and the result fits a signed whole number.
 template <int kSize>
@@ -63,6 +68,27 @@ static void Start(RandomRing<kSize> &ring, uint32_t number, int throwAway)
 	}
 }
 
+void FastRandom_DrawingRingOn(bool on)
+{
+	drawingRingOn = on;
+}
+
+// The frame's number, mixed so that frames next to each other start far apart, is the drawing ring's starting number
+void FastRandom_BeginTheDrawing(uint32_t frame)
+{
+	inTheDrawing = true;
+
+	if (drawingRingOn)
+	{
+		Start(drawingRing, 0x5EED5EEDu ^ (frame * 2654435761u), 10 * 31);
+	}
+}
+
+void FastRandom_EndTheDrawing(void)
+{
+	inTheDrawing = false;
+}
+
 void SetSeededFastRandom(int seed)
 {
 	Start(seededRing, (uint32_t)seed, 2 * 13);
@@ -70,6 +96,12 @@ void SetSeededFastRandom(int seed)
 
 int SeededFastRandom(void)
 {
+	// The drawing draws from its own ring (fast_random.h), and the sim's isn't touched
+	if (drawingRingOn && inTheDrawing)
+	{
+		return Draw(drawingRing);
+	}
+
 	if (RenderSeam_RandomDrawsAt > 0)
 	{
 		RenderSeam_NoteARandomDraw("seeded", _ReturnAddress());
@@ -91,6 +123,12 @@ void FastRandom_StartFrom(uint32_t number)
 
 int FastRandom(void)
 {
+	// The drawing draws from its own ring (fast_random.h), and the sim's isn't touched
+	if (drawingRingOn && inTheDrawing)
+	{
+		return Draw(drawingRing);
+	}
+
 	if (RenderSeam_RandomDrawsAt > 0)
 	{
 		RenderSeam_NoteARandomDraw("main", _ReturnAddress());
