@@ -156,8 +156,9 @@ static void TestTheWiring()
 		drawing.find("OnlineScreens_SafeName") < drawing.find("RenderSmallMenuText(name"), "the server's name, from a file from outside the game, is made safe before it's drawn");
 
 	size_t const question = words.find("\"Play online through this server?\",\n\t\"on the internet\",\n\t\"on this PC\",\n\t\"on your own network\",\n\t\"key\",\n");
-	Check(question != std::string::npos && words.find("\"Its owner approves their own players, and sees your name, your key and your address while you play.\",\n\t\"Yes, use this server\",\n\t\"No, not now\",\n") > question,
-		"the words are PO's, in langenum.h's order");
+	size_t const owner = words.find("\"Its owner decides who may play there (its ban list, its password), and sees your name, your key and your address while you play.\",\n\t\"Yes, use this server\",\n\t\"No, not now\",\n");
+	Check(question != std::string::npos && owner != std::string::npos && owner > question,
+		"the words are in langenum.h's order, and say what a server's owner decides and sees (modified 2026-12-03: servers are open by default)");
 }
 
 // THE ONE WAY IN (modified 2026-11-11 by Melanikus for the AvP port, one model for every line; the owner: "UNIFY THE UI"): the yes is

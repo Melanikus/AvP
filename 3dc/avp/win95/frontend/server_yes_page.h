@@ -12,7 +12,7 @@
 //   New York
 //   104.131.35.41, on the internet           (or "on this PC", or "on your own network")
 //   key bb0e2958 ... f28d663e
-//   Its owner approves their own players, and sees your name, your key and your address while you play.
+//   Its owner decides who may play there (its ban list, its password), and sees your name, your key and your address while you play.
 // with two rows under it, "No, not now" first, then "Yes, use this server".
 //
 // THE ONE WAY IN. Modified 2026-11-11 by Melanikus for the AvP port (one model for every line; the owner: "UNIFY THE UI"): the page opens
