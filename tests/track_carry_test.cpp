@@ -329,7 +329,8 @@ static void TestInsideVehicle()
 {
 	printf("12b. Inside the vehicle's own box:\n");
 
-	// the trolley of 8d-ramp-guard-under: its box from 2400 above its origin to 80 below (y grows down), at the crest (Drake, run 220012)
+	// a trolley as tall as 8d-ramp-guard-under's: from 2400 above its origin to 80 below (y grows down), at the crest (Drake, run 220012). Its x and
+	// z here are a longer box's, 1400 by 2400, so a quarter turn shows; 8d's Bag11 is 2080 square (Drake's NIT). The guard row holds by y alone
 	int32_t const low[3] = { -700, -2400, -1200 }, high[3] = { 700, 80, 1200 };
 	int32_t const level[9] = { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 };
 	int32_t const at[3] = { 94000, 18937, 40500 };
