@@ -559,6 +559,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_DropLight;
 		extern int RenderSeam_TickDrawsAt;
 		extern bool RenderSeam_TickDrawsCheck;
+		if (devSwitch("-renderownrandom"))
+		{
+			FastRandom_DrawingRingOn(true);
+			LogString("render seam: the drawing draws its random numbers from a ring of its own, started from each frame's number (-renderownrandom)");
+		}
 		extern bool RenderSeam_RoomsInTheTick;
 		extern int RenderSeam_RoomsWrongFrom;
 		if (devSwitch("-renderroomsinthetick"))
@@ -1288,6 +1293,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 							// The sim's step after the tick: what the render seam's switches move out of the drawing (render_seam.h)
 							extern void RenderSeam_SimStepAfterTheTick();
 							RenderSeam_SimStepAfterTheTick();
+
+							// From here to FlipBuffers the frame is drawn: with -renderownrandom its random numbers come from a ring of its own
+							// (fast_random.h)
+							extern int GlobalFrameCounter;
+							FastRandom_BeginTheDrawing((uint32_t)GlobalFrameCounter);
 						}
 
 						{
@@ -1352,6 +1362,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 					ThisFramesRenderingHasFinished();
 
 					FlipBuffers();
+					FastRandom_EndTheDrawing();   // the frame is drawn: random numbers from the sim's ring again
 					FrameCounterHandler();
 
 					if (HudsonRunIsOn)
