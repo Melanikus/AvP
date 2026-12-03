@@ -29,6 +29,7 @@ static double EchoSense_Seconds()
 bool EchoSense_Asked = false;
 bool EchoSense_ModeOn = false;
 float EchoSense_SoundSpeed = 0.0f;
+bool EchoSense_Always = false;
 
 bool EchoSense_IsShowing()
 {
@@ -331,6 +332,13 @@ static void ClickIfItsTime(double now)
 		}
 
 		tauntBefore = taunt;
+	}
+
+	// -renderechoalways: her clicks stay on all the run, whatever her taunts do
+	if (EchoSense_Always && !clicksOn)
+	{
+		clicksOn = true;
+		LogString("echo: her clicks are on all the run (-renderechoalways)");
 	}
 
 	long const heartbeat = (long)floor(((now > 0.0) ? now : 0.0) / kPulseEvery);

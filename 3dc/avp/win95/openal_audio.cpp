@@ -916,6 +916,21 @@ bool CheckSoundBufferIsValid(ACTIVESOUNDSAMPLE *activeSound)
 	}
 }
 
+// A scripted echo-sense run (-renderechoalways in a Hudson run, winmain.cpp): the sounds play, so the echo can light them, but nothing is
+// heard: the listener's volume stays at 0 whatever the volume asked. Every sound keeps its own volume, which the echo reads.
+static bool soundUnheard = false;
+
+void Sound_MakeUnheard()
+{
+	soundUnheard = true;
+
+	if (soundEnabled)
+	{
+		alListenerf(AL_GAIN, 0.0f);
+		AlCheckError();
+	}
+}
+
 int PlatChangeGlobalVolume(int volume)
 {
 	if (!soundEnabled) {
@@ -925,7 +940,7 @@ int PlatChangeGlobalVolume(int volume)
 	LOCALASSERT((volume >= VOLUME_MIN) && (volume <= VOLUME_MAX));
 
 	// set the volume
-	alListenerf(AL_GAIN, VolumeToGain(volume));
+	alListenerf(AL_GAIN, soundUnheard ? 0.0f : VolumeToGain(volume));
 	AlCheckError();
 
 	return 1;
