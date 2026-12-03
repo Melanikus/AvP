@@ -931,7 +931,7 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 	const char *listWhy = NULL;
 	int keysLine = -1;
 	char keysRegion[kRelayListRegionLetters + 1] = "";
-	int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &listWhy);
+	int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &asksPassword, &wantsPlayerId, &listWhy);
 
 	if (came != kRelayKeysCame || keysLine != relayV2Line)
 	{
@@ -1052,6 +1052,22 @@ NetResult Net_ConnectToSession(int sessionNumber, char *playerName)
 void Net_FindAvPSessions()
 {
 	NumberOfSessionsFound = 0;
+}
+'@ + "`n"); '3dc/servers_cfg.cpp' = (@'
+bool ServersCfg_IsShipped(const ServersCfgServer &line, const ServersCfgFileRead &shipped)
+{
+	for (int i = 0; i < shipped.serverCount && i < kServersCfgMostLines; i++)
+	{
+		ServersCfgServer const &ours = shipped.servers[i];
+
+		if (ours.address == line.address && ours.listPort == line.listPort && ours.relayPort == line.relayPort &&
+			memcmp(ours.fingerprint, line.fingerprint, kServersCfgFingerprintBytes) == 0)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 '@ + "`n"); '3dc/relay_list.cpp' = (@'
 namespace
@@ -1421,10 +1437,32 @@ namespace
 	}
 }
 
+static const char kShippedServers[] =
+	"203.0.113.7  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n";
+
+static const ServersCfgFileRead &ShippedServers()
+{
+	static ServersCfgFileRead shipped;
+	static bool shippedRead = false;
+
+	if (!shippedRead)
+	{
+		shippedRead = true;
+		ServersCfg_Read(kShippedServers, sizeof(kShippedServers) - 1, &shipped);
+	}
+
+	return shipped;
+}
+
 namespace
 {
 	bool TheLineIsAgreed(const ServersCfgServer &line)
 	{
+		if (ServersCfg_IsShipped(line, ShippedServers()))
+		{
+			return true;
+		}
+
 		if (HudsonRunIsOn)
 		{
 			return true;
@@ -1821,7 +1859,7 @@ void ReadThePin(void)
 {
 	std::string const setting = Config_GetString("[Network]", "Anything", "");
 }
-'@ + "`n") } }; Reason = 'C: 3dc/relay_list.cpp line 633 reads Anything from [Network]' },
+'@ + "`n") } }; Reason = 'C: 3dc/relay_list.cpp line 655 reads Anything from [Network]' },
     @{ What = 'C: and a setting about a server in any section'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
 void ReadTheKeys(void)
 {
@@ -1897,7 +1935,7 @@ made->relayAddress = htonl(otherAddress);
 		}
 '@ + "`n"); To = (@'
 		const ServersCfgServer *const line = Server();
-'@ + "`n") } }; Reason = 'R: the list''s start (3dc/relay_list.cpp line 408) must make nothing when there''s no line' },
+'@ + "`n") } }; Reason = 'R: the list''s start (3dc/relay_list.cpp line 430) must make nothing when there''s no line' },
     @{ What = 'K: a request sent outside CallChecked is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 		KeyCheck &check = s->laterCheck;
 '@ + "`n"); To = (@'
@@ -1977,12 +2015,77 @@ void Sneak(void)
 		bool const lineAgreed = TheLineIsAgreed(*line);
 '@); To = (@'
 		bool const lineAgreed = true;
-'@) } }; Reason = 'Y: the list''s start (3dc/relay_list.cpp line 408) must give a line the player hasn''t said yes to no server' },
+'@) } }; Reason = 'Y: the list''s start (3dc/relay_list.cpp line 430) must give a line the player hasn''t said yes to no server' },
     @{ What = 'Y: a yes taken for any line is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 		return LineHash(line, hash) && ServersTrust_Has(yeses, hash);
 '@); To = (@'
 		return LineHash(line, hash);
-'@) } }; Reason = 'Y: TheLineIsAgreed (3dc/relay_list.cpp line 370) must let a Hudson run past alone' },
+'@) } }; Reason = 'Y: TheLineIsAgreed (3dc/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
+    @{ What = 'Y: a shipped test that leaves out the fingerprint is refused'; None = $false; Files = @{ '3dc/servers_cfg.cpp' = @{ From = (@'
+ours.relayPort == line.relayPort &&
+			memcmp(ours.fingerprint, line.fingerprint, kServersCfgFingerprintBytes) == 0)
+'@); To = (@'
+ours.relayPort == line.relayPort)
+'@) } }; Reason = 'Y: ServersCfg_IsShipped (3dc/servers_cfg.cpp line 1) must ask every field a line''s yes is kept by' },
+    @{ What = 'Y: a line told as one of ours by its name is refused'; None = $false; Files = @{ '3dc/servers_cfg.cpp' = @{ From = (@'
+		if (ours.address == line.address && ours.listPort == line.listPort && ours.relayPort == line.relayPort &&
+			memcmp(ours.fingerprint, line.fingerprint, kServersCfgFingerprintBytes) == 0)
+'@); To = (@'
+		if (strcmp(ours.name, line.name) == 0)
+'@) } }; Reason = 'Y: ServersCfg_IsShipped (3dc/servers_cfg.cpp line 1) must ask every field a line''s yes is kept by' },
+    @{ What = 'Y: a shipped list taken from servers.cfg is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+		ServersCfg_Read(kShippedServers, sizeof(kShippedServers) - 1, &shipped);
+'@); To = (@'
+		shipped = theFile;
+'@) } }; Reason = 'Y: ShippedServers (3dc/relay_list.cpp line 371) must read the compiled-in kShippedServers and nothing else' },
+    @{ What = 'Y: a shipped list whose words aren''t compiled in is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+static const char kShippedServers[] =
+	"203.0.113.7  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n";
+'@); To = (@'
+static char kShippedServers[512];
+
+'@) } }; Reason = 'Y: kShippedServers must be string words alone' },
+    @{ What = 'Y: a line of ours let past after a Hudson run''s line is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+		if (ServersCfg_IsShipped(line, ShippedServers()))
+		{
+			return true;
+		}
+
+		if (HudsonRunIsOn)
+		{
+			return true;
+		}
+'@); To = (@'
+		if (HudsonRunIsOn)
+		{
+			return true;
+		}
+
+		if (ServersCfg_IsShipped(line, ShippedServers()))
+		{
+			return true;
+		}
+'@) } }; Reason = 'Y: TheLineIsAgreed (3dc/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
+    @{ What = 'Y: a line asked about as one of ours against another list is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+namespace
+{
+	bool TheLineIsAgreed(const ServersCfgServer &line)
+'@); To = (@'
+static bool OursByTheFile(int place)
+{
+	return ServersCfg_IsShipped(theFile.servers[place], theFile);
+}
+
+namespace
+{
+	bool TheLineIsAgreed(const ServersCfgServer &line)
+'@) } }; Reason = 'Y: ServersCfg_IsShipped may be asked only in 3dc/relay_list.cpp, and only about the shipped list' },
+    @{ What = 'Y: a line asked about as one of ours outside the list''s file is refused'; None = $false; Files = @{ '3dc/game.cpp' = @{ Add = (@'
+bool OursElsewhere(const ServersCfgServer &line)
+{
+	return ServersCfg_IsShipped(line, ShippedServers());
+}
+'@ + "`n") } }; Reason = 'Y: ServersCfg_IsShipped may be asked only in 3dc/relay_list.cpp, and only about the shipped list' },
     @{ What = 'Y: another way past the yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 		if (HudsonRunIsOn)
 		{
@@ -1998,21 +2101,21 @@ void Sneak(void)
 		{
 			return true;
 		}
-'@ + "`n") } }; Reason = 'Y: TheLineIsAgreed (3dc/relay_list.cpp line 370) must let a Hudson run past alone' },
+'@ + "`n") } }; Reason = 'Y: TheLineIsAgreed (3dc/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
     @{ What = 'Y: Hudson''s flag set in the list''s file is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
 
 void Cheat(void)
 {
 	HudsonRunIsOn = true;
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 633 changes HudsonRunIsOn' },
+'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 655 changes HudsonRunIsOn' },
     @{ What = 'Y: a yes added anywhere but the player''s own is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
 
 void Sneak(void)
 {
 	ServersTrust_Add(&yeses, anyHash);
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 633 adds a yes: only the player''s own' },
+'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 655 adds a yes: only the player''s own' },
     @{ What = 'Y: a Hudson run''s yes page, with its guards, is let through'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList }; Passes = 'This release ships no servers.cfg, so it plays no online games. The servers in the repository''s servers.cfg, for the release that turns online play on: 1' },
     @{ What = 'Y: the yes page''s first line without its flags is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 			return true;
@@ -2026,7 +2129,7 @@ void Sneak(void)
 
 		uint8_t hash
 '@) } }; Reason = 'Y: 3dc/relay_list.cpp must start hudsonRunShowsTheYesPage false, once' },
-    @{ What = 'Y: a Hudson run''s Yes kept as a player''s is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList.Replace("`t`t`tServersTrust_Add(&hudsonRunYeses, hash);`n", "`t`t`tServersTrust_Add(&hudsonRunYeses, hash);`n`t`t`tServersTrust_Add(&yeses, hash);`n") }; Reason = 'Y: RelayList_AgreeToTheLineAt (3dc/relay_list.cpp line 470) must hold a Hudson run''s Yes for the run alone' },
+    @{ What = 'Y: a Hudson run''s Yes kept as a player''s is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList.Replace("`t`t`tServersTrust_Add(&hudsonRunYeses, hash);`n", "`t`t`tServersTrust_Add(&hudsonRunYeses, hash);`n`t`t`tServersTrust_Add(&yeses, hash);`n") }; Reason = 'Y: RelayList_AgreeToTheLineAt (3dc/relay_list.cpp line 492) must hold a Hudson run''s Yes for the run alone' },
     @{ What = 'Y: the yes page asked for anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList + $yesPageElsewhere.Replace('FLAG', 'hudsonRunShowsTheYesPage = true;') }; Reason = 'Y: 3dc/relay_list.cpp changes hudsonRunShowsTheYesPage in 3 places' },
     @{ What = 'Y: a Hudson run''s Yes set anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList + $yesPageElsewhere.Replace('FLAG', 'ServersTrust_Add(&hudsonRunYeses, anyHash);') }; Reason = 'Y: 3dc/relay_list.cpp uses a Hudson run''s yeses in a way this check doesn''t know' },
     @{ What = 'Y: a line without the yes waited for as if it had one is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
@@ -2037,7 +2140,7 @@ void Sneak(void)
 	if (false)
 	{
 		out->state = kRelayLineNoYes;
-'@) } }; Reason = 'Y: RelayList_LineNow (3dc/relay_list.cpp line 440) must say a line without the player''s yes needs it' },
+'@) } }; Reason = 'Y: RelayList_LineNow (3dc/relay_list.cpp line 462) must say a line without the player''s yes needs it' },
     @{ What = 'Y: an online host before the yes is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
 	if (online && Net_ServerState(&notAgreedWhy) == kNetServerNeedsYes)
 '@); To = (@'
@@ -2120,7 +2223,7 @@ void Swap(Shared *other)
 {
 	shared = other;
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 633 sets shared to other: only Start may' },
+'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 655 sets shared to other: only Start may' },
     @{ What = 'R: and another server''s state called shared, which hides it'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
 
 void Hide(Shared *shared)
@@ -2134,7 +2237,7 @@ void Peek(void)
 {
 	Shared *other = NewServer(theFile.servers[1]);
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 633 makes a server''s state: only Start, VisitEveryLine, ReadTheRelayKeysOn, UseTheHostLine may' },
+'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 655 makes a server''s state: only Start, VisitEveryLine, ReadTheRelayKeysOn, UseTheHostLine may' },
     @{ What = 'R: a visit made from lines the find didn''t choose is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 memcpy(lines, shared->visitLines, sizeof(lines));
 '@); To = (@'
@@ -2161,7 +2264,7 @@ void Pin(Shared *visit, const uint8_t *seen)
     @{ What = 'K: a server made without its line''s fingerprint is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 		memcpy(made->lineFingerprint, line.fingerprint, sizeof(made->lineFingerprint));
 '@ + "`n"); To = (@'
-'@) } }; Reason = 'K: NewServer (3dc/relay_list.cpp line 381) must take its server''s fingerprint from its own line' },
+'@) } }; Reason = 'K: NewServer (3dc/relay_list.cpp line 403) must take its server''s fingerprint from its own line' },
     @{ What = 'K: something kept between one call and the next is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 		*count = 0;
 		Answer const a = Call(visit,
@@ -2187,14 +2290,14 @@ void AskAgain(Shared *other)
 {
 	CheckTheServer(other);
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 633 hands CheckTheServer another server than its own: inside a call it must be shared or hostServer' },
+'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 655 hands CheckTheServer another server than its own: inside a call it must be shared or hostServer' },
     @{ What = 'K: a visit called anywhere but where it''s made is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
 
 void Peek(Shared *visit)
 {
 	VisitTheLine(visit, &count);
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 633 hands VisitTheLine another server than its own: inside a call it must be shared or hostServer' },
+'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 655 hands VisitTheLine another server than its own: inside a call it must be shared or hostServer' },
     @{ What = 'K: the line in use visited in place of a fresh visit is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 visit ? VisitTheLine(visit, &got) : kCantStart;
 '@); To = (@'
@@ -2203,7 +2306,7 @@ visit ? VisitTheLine(shared, &got) : kCantStart;
     @{ What = 'K: a visit given back without being wiped is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 		SecureZeroMemory(visit, sizeof(*visit));
 '@ + "`n"); To = (@'
-'@) } }; Reason = 'K: ForgetTheVisit (3dc/relay_list.cpp line 401) must wipe the whole visit and give it back, and do nothing else' },
+'@) } }; Reason = 'K: ForgetTheVisit (3dc/relay_list.cpp line 423) must wipe the whole visit and give it back, and do nothing else' },
     @{ What = 'K: a visit with a way out before its end is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 			const char *const why = visit ? VisitTheLine(visit, &got) : kCantStart;
 '@ + "`n"); To = (@'
@@ -2230,12 +2333,12 @@ void Drop(void)
 {
 	ForgetTheVisit(shared);
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 633 calls ForgetTheVisit: only VisitEveryLine, ReadTheRelayKeysOn may' },
+'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 655 calls ForgetTheVisit: only VisitEveryLine, ReadTheRelayKeysOn may' },
     @{ What = 'Y: a line visited without the player''s yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 		agreed[place] = TheLineIsAgreed(theFile.servers[place]);
 '@); To = (@'
 		agreed[place] = true;
-'@) } }; Reason = 'Y: RelayList_FindGames (3dc/relay_list.cpp line 510) must ask each line''s yes' },
+'@) } }; Reason = 'Y: RelayList_FindGames (3dc/relay_list.cpp line 532) must ask each line''s yes' },
     @{ What = 'Y: and a line put in the visits after the choice'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 	EnterCriticalSection(&shared->lock);
 	shared->visitCount = visits;
@@ -2243,7 +2346,7 @@ void Drop(void)
 	lines[0] = theFile.servers[0];
 	EnterCriticalSection(&shared->lock);
 	shared->visitCount = visits;
-'@) } }; Reason = 'Y: RelayList_FindGames (3dc/relay_list.cpp line 510) must ask each line''s yes' },
+'@) } }; Reason = 'Y: RelayList_FindGames (3dc/relay_list.cpp line 532) must ask each line''s yes' },
     @{ What = 'Y: the choice taking a line without its yes is refused'; None = $false; Files = @{ '3dc/relay_list_text.cpp' = @{ From = (@'
 		if (!agreed[place])
 '@); To = (@'
@@ -2260,17 +2363,17 @@ void Choose(void)
 {
 	RelayList_ChooseVisits(everyLine, count, 0, places, states);
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 633 chooses lines to visit: only RelayList_FindGames may' },
+'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 655 chooses lines to visit: only RelayList_FindGames may' },
     @{ What = 'Y: relay keys asked of a line without its yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 	if (!TheLineIsAgreed(theFile.servers[place]) || !Start())
 '@); To = (@'
 	if (!Start())
-'@) } }; Reason = 'Y: RelayList_AskForRelayKeysOn (3dc/relay_list.cpp line 542) must refuse a line the player hasn''t said yes to before it hands it to the list''s thread' },
+'@) } }; Reason = 'Y: RelayList_AskForRelayKeysOn (3dc/relay_list.cpp line 564) must refuse a line the player hasn''t said yes to before it hands it to the list''s thread' },
     @{ What = 'Y: a room put on a line it wasn''t given is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 	int const place = RelayList_HostLine();
 '@); To = (@'
 	int const place = hostChoice;
-'@) } }; Reason = 'Y: RelayList_HostRoomOpened (3dc/relay_list.cpp line 603) must refuse a line the player hasn''t said yes to before it hands it to the list''s thread' },
+'@) } }; Reason = 'Y: RelayList_HostRoomOpened (3dc/relay_list.cpp line 625) must refuse a line the player hasn''t said yes to before it hands it to the list''s thread' },
     @{ What = 'Y: a line handed to the list''s thread any other way is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
 
 void Sneak(void)
@@ -2282,12 +2385,12 @@ void Sneak(void)
 	if (place < 0 || place >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[place]))
 '@); To = (@'
 	if (place < 0 || place >= theFile.serverCount)
-'@) } }; Reason = 'Y: RelayList_HostOn (3dc/relay_list.cpp line 564) must refuse a line the player hasn''t said yes to before it''s chosen' },
+'@) } }; Reason = 'Y: RelayList_HostOn (3dc/relay_list.cpp line 586) must refuse a line the player hasn''t said yes to before it''s chosen' },
     @{ What = 'Y: the line to host on given without its yes and its server''s answer is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
  || !TheLineIsAgreed(theFile.servers[hostChoice]) || !LineAnswered(hostChoice)))
 '@); To = (@'
 ))
-'@) } }; Reason = 'Y: RelayList_HostLine (3dc/relay_list.cpp line 588) must give the room''s line, or a chosen line only while it has its yes and its server''s answer' },
+'@) } }; Reason = 'Y: RelayList_HostLine (3dc/relay_list.cpp line 610) must give the room''s line, or a chosen line only while it has its yes and its server''s answer' },
     @{ What = 'Y: the room''s line set anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
 
 void Keep(int place)
@@ -2313,7 +2416,7 @@ void Swap(Shared *other)
 {
 	hostServer = other;
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 633 sets hostServer to other: only' },
+'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 655 sets hostServer to other: only' },
     @{ What = 'K: a key state read without its lock is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
 		check.owner = s;
 		int const keyNow = KeyStateOf(s);

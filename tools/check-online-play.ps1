@@ -5,14 +5,15 @@ a player's game reached no server at all), rewritten the same night for beta.2 a
 2026-11-10, and made the release's rule the same day (#175 PR 3b), in check-servers-dev-only.ps1's place.
 
 THE RULINGS IT HOLDS. The owner, 2026-11-09 night: "We want people from all over the world to connect and play with as little hurdle
-as possible while safe", "Keep approval always", "Keep plain LAN at home", "Trust the pin alone", and, on why the game itself must hold
+as possible while safe", "Keep plain LAN at home", "Trust the pin alone", and, on why the game itself must hold
 every rule: "20 years from now, we won't be there to enforce tao 1, our keys and tokens will have expired". 2026-11-10: one file ("10
 years from now someone may deploy it and say 'Ok replace the original v1.x config with new server ips'"), and a short line ("Must be
 something simple we can easily instruct ppl to switch/replace as there is no server discovery"). So the game reaches only the servers
 written in servers.cfg, beside bin\, each one line: its IPv4 address (with its two ports, or the usual ones), its fingerprint (one
 SHA-256 over the list's key and the relay's id: the server's CRYPTO.md 12.2), and its name (#175). It reaches them only by protocol
 version 2, only sealed, and -dev weakens none of it. There's no plain game, at home or anywhere (the owner, 2026-11-10: "LAN is dead",
-"Remove At home from beta.2", "Everything over nyc3"). This check proves
+"Remove At home from beta.2", "Everything over nyc3"). 2026-12-02: "Ours open, added ones ask" (Was: "Keep approval always", 11-09):
+the servers the game ships with, compiled into it, need no yes, and a line added to servers.cfg by hand still asks once. This check proves
 that on every pull request and before every release, and refuses either if it isn't so. Only the owner changes these rules. Until he
 does, nothing here is loosened to let a change through.
 
@@ -38,9 +39,10 @@ K. The key: the server is trusted by its line's fingerprint alone. Every web cal
    before the first byte goes, every byte of it, and a call whose key doesn't match is closed unsent; a body goes only after that; and
    the key that matched is kept only when the list's key and the relay's keys make the line's fingerprint.
 Y. The player's yes (#175's last part, added 2026-11-10): the list starts only for a line the player has said yes to, before it makes
-   anything; the one way past that is a Hudson run, which this file only reads (tools/check-hudson-asleep.ps1 proves a player's game
-   never sets it); a yes is the line's own hash among the kept ones, and only the player's yes adds one; the list says a line without
-   it needs it; and an online host isn't hosted before it.
+   anything; the ways past that are a line of the servers the game ships with (2026-12-02), told by every field its yes is kept by
+   against the list compiled into the game, never by servers.cfg, and a Hudson run, which this file only reads
+   (tools/check-hudson-asleep.ps1 proves a player's game never sets it); a yes is the line's own hash among the kept ones, and only the
+   player's yes adds one; the list says a line without it needs it; and an online host isn't hosted before it.
 V. Version 2 only: every switch the v2 draft had is gone, and beta.1's version 1 relay path with it (the plain relay messages, the echo
    picker, the commit word), so nothing can choose version 1 or a plain game after a relay. The network version is 116 or later, and the
    relay's messages are read only once the channel has opened them.
@@ -1118,17 +1120,67 @@ if ($otherUses.Count -ne 0 -or $visitLineUses.Count -ne 3)
 
 $agreed = Get-OneDefinition 'TheLineIsAgreed' 'Y' $listFile 'whether the player has said yes to a line'
 
+# OURS OPEN, ADDED ONES ASK (2026-12-02, RULINGS.md; modified 2026-12-03 for the AvP port): a line of the servers this game ships with
+# needs no yes, so the one line that may come before a Hudson run's is exactly $oursOpen, and no other shipped test is in the rest.
+# "Shipped" is only ever what the game itself holds, never what servers.cfg says (proved below the Hudson run's rule). A line added by
+# hand still needs its own yes.
+$oursOpen = 'if (ServersCfg_IsShipped(line, ShippedServers())) { return true; }'
+$oursFirst = $agreed.Flat.StartsWith($oursOpen + ' ', [System.StringComparison]::Ordinal)
+$agreedRest = if ($oursFirst) { $agreed.Flat.Substring($oursOpen.Length + 1) } else { $agreed.Flat }
+
 # A Hudson run's first line is one of two: past at once, or (yespage=, added 2026-11-10 by Melanikus (Third) for the AvP port) past at
 # once unless the run asked to see the yes page, and then only after its own Yes, which is held for the run alone (below)
 $hudsonPast = 'if (HudsonRunIsOn) { return true; }'
 $hudsonPastAfterItsYes = 'if (HudsonRunIsOn) { uint8_t runHash[kServersTrustHashBytes]; return !hudsonRunShowsTheYesPage || (LineHash(line, runHash) && ServersTrust_Has(hudsonRunYeses, runHash)); }'
-$withTheYesPage = $agreed.Flat.StartsWith($hudsonPastAfterItsYes, [System.StringComparison]::Ordinal)
+$withTheYesPage = $agreedRest.StartsWith($hudsonPastAfterItsYes, [System.StringComparison]::Ordinal)
 $returnsTrue = if ($withTheYesPage) { 0 } else { 1 }
 
-if (-not ($agreed.Flat.StartsWith($hudsonPast, [System.StringComparison]::Ordinal) -or $withTheYesPage) -or (Get-Count $agreed.Flat 'return true;') -ne $returnsTrue -or
-    -not $agreed.Flat.EndsWith('return LineHash(line, hash) && ServersTrust_Has(yeses, hash);', [System.StringComparison]::Ordinal))
+if (-not ($agreedRest.StartsWith($hudsonPast, [System.StringComparison]::Ordinal) -or $withTheYesPage) -or (Get-Count $agreedRest 'return true;') -ne $returnsTrue -or
+    (Get-Count $agreedRest 'Shipped') -ne 0 -or
+    -not $agreedRest.EndsWith('return LineHash(line, hash) && ServersTrust_Has(yeses, hash);', [System.StringComparison]::Ordinal))
 {
-    Stop-Check "Y: TheLineIsAgreed ($listFile line $($agreed.Line)) must let a Hudson run past alone, and anyone else only with the line's own hash among the kept yeses: $hudsonPast (or $hudsonPastAfterItsYes) first, and return LineHash(line, hash) && ServersTrust_Has(yeses, hash); last"
+    Stop-Check "Y: TheLineIsAgreed ($listFile line $($agreed.Line)) must let a line of the servers this game ships with past ($oursOpen, first, or not at all), a Hudson run past alone, and anyone else only with the line's own hash among the kept yeses: $hudsonPast (or $hudsonPastAfterItsYes) first after it, no other shipped test, and return LineHash(line, hash) && ServersTrust_Has(yeses, hash); last"
+}
+
+# "Shipped" is what the game itself holds (with $oursOpen above; added 2026-12-03 for the AvP port): ShippedServers reads the
+# compiled-in kShippedServers and nothing else, once; kShippedServers is string words alone, named nowhere else; ServersCfg_IsShipped
+# asks a line's address, both ports and whole fingerprint (every field its yes is kept by) and never its name; and every ask of it is
+# about the shipped list, in the list's own file. So servers.cfg can never make a line one of ours.
+$shippedForm = 'static ServersCfgFileRead shipped; static bool shippedRead = false; if (!shippedRead) { shippedRead = true; ServersCfg_Read(kShippedServers, sizeof(kShippedServers) - 1, &shipped); } return shipped;'
+$isShippedForm = 'for (int i = 0; i < shipped.serverCount && i < kServersCfgMostLines; i++) { ServersCfgServer const &ours = shipped.servers[i]; if (ours.address == line.address && ours.listPort == line.listPort && ours.relayPort == line.relayPort && memcmp(ours.fingerprint, line.fingerprint, kServersCfgFingerprintBytes) == 0) { return true; } } return false;'
+# Code that asks no shipped test is held to the older form above, so these run when anything shipped is asked or let past
+$shippedAsks = @(Get-Calls 'ServersCfg_IsShipped')
+
+if ($oursFirst -or $shippedAsks.Count -ne 0)
+{
+    $shippedList = Get-OneDefinition 'ShippedServers' 'Y' $listFile 'the servers this game ships with, from its own compiled-in words'
+
+    if ($shippedList.Flat -cne $shippedForm)
+    {
+        Stop-Check "Y: ShippedServers ($listFile line $($shippedList.Line)) must read the compiled-in kShippedServers and nothing else, once: $shippedForm"
+    }
+
+    $shippedWords = @([regex]::Matches($code[$listFile], 'static const char kShippedServers\[\] =(?:\s*"[^"\n]*")+\s*;'))
+    $shippedNamedIn = @($code.Keys | Where-Object { $code[$_] -cmatch '\bkShippedServers\b' })
+
+    if ($shippedWords.Count -ne 1 -or $shippedNamedIn.Count -ne 1 -or $shippedNamedIn[0] -ne $listFile -or ([regex]::Matches($code[$listFile], '\bkShippedServers\b')).Count -ne 3)
+    {
+        Stop-Check "Y: kShippedServers must be string words alone, compiled into $listFile (static const char kShippedServers[] = ""..."";), named only there, and read only by ShippedServers"
+    }
+
+    $isShipped = Get-OneDefinition 'ServersCfg_IsShipped' 'Y' '3dc/servers_cfg.cpp' 'whether a line is one of the servers this game ships with'
+
+    if ($isShipped.Flat -cne $isShippedForm)
+    {
+        Stop-Check "Y: ServersCfg_IsShipped (3dc/servers_cfg.cpp line $($isShipped.Line)) must ask every field a line's yes is kept by, its address, both ports and whole fingerprint, and never its name: $isShippedForm"
+    }
+
+    $shippedAsksOfOurs = ([regex]::Matches($listCode, '\bServersCfg_IsShipped\([^;{}]*?, ShippedServers\(\)\)')).Count
+
+    if (@($shippedAsks | Where-Object { $_.File -ne $listFile }).Count -ne 0 -or $shippedAsksOfOurs -ne $shippedAsks.Count -or ([regex]::Matches($listCode, '\bShippedServers\s*\(')).Count -ne $shippedAsks.Count + 1)
+    {
+        Stop-Check "Y: ServersCfg_IsShipped may be asked only in $listFile, and only about the shipped list, as ServersCfg_IsShipped(..., ShippedServers()), and ShippedServers only there"
+    }
 }
 
 # yespage=: the run's ask starts false and is set in one place only, the HudsonTest_ switch, which only Hudson's files call
@@ -1456,8 +1508,11 @@ if (-not $lookUp.Flat.StartsWith('uint32_t address = 0; int port = 0; if (!Relay
 $keysAsked = Get-OneDefinition 'RelayV2Begin' 'J' $netFile 'the start of a channel to a relay'
 $keysCame = Get-OneDefinition 'RelayV2Turn' 'J' $netFile 'a channel''s turn'
 
+# (Modified 2026-12-03 for the AvP port: the keys call also gives whether that relay asks a password, version 117, and whether it wants
+# the player's ID, version 118. Neither changes whose keys are taken: still only the line the channel was begun for.)
+
 if (-not (Test-Refusal $keysAsked.Flat 'if (!RelayList_AskForRelayKeysOn(line, region)) {' 'return false;') -or -not $keysAsked.Flat.Contains('relayV2Line = line;') -or
-    -not $keysCame.Flat.Contains('int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &listWhy);') -or
+    -not $keysCame.Flat.Contains('int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &asksPassword, &wantsPlayerId, &listWhy);') -or
     -not (Test-FormBlock $keysCame.Flat 'if (came != kRelayKeysCame || keysLine != relayV2Line) {' @('return kRelayV2None;')))
 {
     Stop-Check "J: a relay's keys must be asked of its own line (RelayV2Begin: RelayList_AskForRelayKeysOn(line, region), relayV2Line = line;) and taken only for that line (RelayV2Turn: if (came != kRelayKeysCame || keysLine != relayV2Line) { ... return kRelayV2None; })"
