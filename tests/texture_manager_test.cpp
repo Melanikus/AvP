@@ -18,7 +18,9 @@
 //   (G) Tex_GetNamesAndIDs gives each valid texture with its own slot, also after an empty slot before it, and lists no empty slot: the video screens take
 //       their picture's number from it (FmvCutscenes.cpp ScanImagesForFMVs)
 // And A NUMBER THAT ISN'T ON THE LIST (added 2026-12-03: a 1-pixel picture the card wouldn't lock kept its default number, which can be past the list's end):
-//   (H) Tex_Lock, Tex_Unlock, Tex_LockCopy and Tex_UnlockCopy refuse it, without asking the card, rather than reading past the list's end
+//   (H) Tex_Lock, Tex_Unlock, Tex_LockCopy and Tex_UnlockCopy refuse it, without asking the card, rather than reading past the list's end;
+//       Tex_GetDimensions, Tex_GetTextureDetails, Tex_GetName and Tex_GetTexture give the manager's own stand-in entry (not valid, no
+//       texture, no name, 0 x 0); and Tex_Release refuses it in words on the console, rather than throwing
 // The card is stood in: the test's own R_CreateTexture and R_ReleaseTexture make and free stand-in textures, count what was made, and can be told to fail one.
 //
 // HOW IT RUNS
@@ -28,7 +30,8 @@
 //
 // RED FIRST: on avpx_main bb7d2b29, (A), (B), (C) and (D) all fail. On 17ec47d9 with TextureUsage_RenderTarget only named (its red), (E) and (F) fail.
 // (G) fails with Tex_GetNamesAndIDs numbering each texture by its place among the valid ones, as the video screens did (the FMV index card's red).
-// (H) stops the program at its first row on avpx_main 655c30ef: the standard library's bounds check catches the read past the list's end.
+// (H) stops the program at its first row on avpx_main 655c30ef: the standard library's bounds check catches the read past the list's end. Its rows
+// for the four that hand back what's in the slot, and for Tex_Release, stop it at Tex_GetDimensions on ed6bf2ba (the locks' fix).
 
 #include <stdio.h>
 #include <string>
@@ -88,8 +91,11 @@ bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enu
 	return true;
 }
 
+static int cardReleased = 0;                 // textures the card was asked to let go of
+
 void R_ReleaseTexture(Texture &texture)
 {
+	cardReleased++;
 	delete texture.texture;
 	texture.texture = NULL;
 }
@@ -140,8 +146,11 @@ bool R_CreateTextureFromAvPTexture(AVPTEXTURE &, enum TextureUsage, Texture &)
 }
 
 // ---- the rest of the game the manager reaches, stood in
+static int errorsSaid = 0;                   // lines the console was given as errors
+
 void Con_PrintError(const std::string &)
 {
+	errorsSaid++;
 }
 
 void Con_PrintMessage(const std::string &)
@@ -348,6 +357,24 @@ int main()
 	Check(!Tex_Unlock(beyond), "(H) Tex_Unlock refuses it too");
 	Check(!Tex_LockCopy(beyond, 0, &beyondData, &beyondPitch), "(H) and Tex_LockCopy");
 	Check(!Tex_UnlockCopy(beyond, 0), "(H) and Tex_UnlockCopy");
+
+	// The ones that hand back what's in the slot get the manager's own stand-in entry for a number that isn't on the list: not valid, no
+	// texture, no name, 0 x 0
+	uint32_t beyondWidth = 7;
+	uint32_t beyondHeight = 7;
+	Tex_GetDimensions(beyond, beyondWidth, beyondHeight);
+	Check(beyondWidth == 0 && beyondHeight == 0, "(H) Tex_GetDimensions gives 0 x 0 for it");
+	Check(!Tex_GetTextureDetails(beyond).isValid && Tex_GetTextureDetails(beyond).texture == NULL, "(H) Tex_GetTextureDetails gives an entry that isn't valid, with no texture");
+	Check(Tex_GetName(beyond).empty(), "(H) Tex_GetName gives no name");
+	Tex_GetName(beyond) = "written into";
+	Check(Tex_GetName(beyond).empty(), "(H) and a name written into what it gave is gone the next time (no slot was written)");
+	Check(Tex_GetTexture(beyond) == NULL || Tex_GetTexture(beyond) == Tex_GetTexture(MISSING_TEXTURE), "(H) Tex_GetTexture gives the missing picture's texture, or none");
+
+	int const errorsBefore = errorsSaid;
+	int const releasedBefore = cardReleased;
+	Tex_Release(beyond);
+	Check(errorsSaid == errorsBefore + 1, "(H) Tex_Release refuses it in words, on the console, rather than throwing");
+	Check(cardReleased == releasedBefore, "(H) and the card is asked to let go of nothing");
 
 	Tex_DeInit();
 
