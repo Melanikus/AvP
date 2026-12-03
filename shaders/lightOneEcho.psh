@@ -9,8 +9,8 @@
 // walls pulse with her heartbeat: on each beat a layer of their texture throbs off them and drifts out on the screen the way each faces,
 // quickly and then slower and slower, fading the same way over four beats, the older layers a little more violet, still going out as the
 // new one comes; with the speed of sound given (-renderechosoundspeed), each wall throbs when her heartbeat's sound reaches it, the further
-// ones later. This runs once for each light, on the part of the screen it can reach, and draws its own share of the total there, so the
-// passes draw it once between them. It's lightOne.psh's place in the frame, used only in the echo mode.
+// ones later. It's drawn once a frame, whole, on the frame's first light pass. It's lightOne.psh's place in the frame, used only in the
+// echo mode.
 
 struct PS_INPUT
 {
@@ -20,14 +20,13 @@ struct PS_INPUT
 #include "lightShapes.fxh"
 
 // Global variables. c0 is Screen: see lightShapes.fxh
-float4 Colour : register(c2);    // this light's colour in x y z, from its notes: red the low ones, blue the high
-float4 Echo   : register(c6);    // x: how many pixels a layer pulsing off a wall goes out in one heartbeat, in this room; y: this light's
-                                 // number among the lights (-1 if none); z: how many waves; w: how far through her heartbeat it is, 0 to 1
+float4 Echo   : register(c6);    // x: how many pixels a layer pulsing off a wall goes out in one heartbeat, in this room; y: not used;
+                                 // z: how many waves; w: how far through her heartbeat it is, 0 to 1
 float4 Sound  : register(c7);    // x: the speed of sound, as how many heartbeats each mm from her eyes holds a wall's throb back
                                  // (-renderechosoundspeed); 0: every wall throbs at once
 float4 Waves[36] : register(c32);   // for each wave, three: its place (x y z) and one over its reach; its front, thickness and trail in mm,
-                                    // and its strength; its wavelength in mm, how bright its trail stays, the number of the light it
-                                    // belongs to, and where its ripple starts (in turns)
+                                    // and its strength; its wavelength in mm, how bright its trail stays, its light's notes (how far
+                                    // its walls' layers go out: 0.6 all high notes, 1.4 all low), and where its ripple starts (in turns)
 
 // The pale blue everything shows in
 static const float3 kTint = float3(0.55f, 0.78f, 1.0f);
@@ -90,13 +89,13 @@ float WaveHere(int wave, float3 position, float blur)
     return shape.w * fade * saturate(front + trail) * ripple;
 }
 
-// All the waves at a point, added with their signs, 0 to 1; and this light's share of them there (its own waves, its extra sources' too),
-// so that the passes draw it once. Each wave smoothed by a blur this wide (mm).
-float WavesHere(float3 position, float blur, out float share)
+// All the waves at a point, added with their signs, 0 to 1; and the notes there: each wave's light's notes, weighed by how strong that
+// wave is here (1, the middle, where none is). Each wave smoothed by a blur this wide (mm).
+float WavesHere(float3 position, float blur, out float notes)
 {
-    float total = 0.0f;
-    float size  = 0.0f;
-    float mine  = 0.0f;
+    float total   = 0.0f;
+    float size    = 0.0f;
+    float weighed = 0.0f;
 
     for (int wave = 0; wave < 12; wave++)
     {
@@ -104,19 +103,19 @@ float WavesHere(float3 position, float blur, out float share)
         {
             float here = WaveHere(wave, position, blur);
 
-            total += here;
-            size  += abs(here);
-            mine  += (abs(Waves[wave * 3 + 2].z - Echo.y) < 0.5f) ? abs(here) : 0.0f;
+            total   += here;
+            size    += abs(here);
+            weighed += abs(here) * Waves[wave * 3 + 2].z;
         }
     }
 
-    share = (size > 0.0001f) ? mine / size : 0.0f;
+    notes = (size > 0.0001f) ? weighed / size : 1.0f;
     return saturate(abs(total));
 }
 
 // What the pictures say at a place on the screen: how strong the waves are on the surface there, 0 to 1 (0 where there's no surface), and
-// this light's share; the surface's colour, which way it faces (as the light list has it, and across the screen) and how far away it is
-float SeenAt(float2 screenPlace, out float share, out float3 colour, out float3 normal, out float2 facing, out float distance)
+// the notes there; the surface's colour, which way it faces (as the light list has it, and across the screen) and how far away it is
+float SeenAt(float2 screenPlace, out float notes, out float3 colour, out float3 normal, out float2 facing, out float distance)
 {
     float4 place   = PlaceOnPicture(screenPlace);
     float4 surface = tex2Dlod(Colours, place);
@@ -125,7 +124,7 @@ float SeenAt(float2 screenPlace, out float share, out float3 colour, out float3 
     facing   = float2(normal.x, -normal.y);   // the screen's y runs down, the light list's up
     colour   = surface.rgb;
     distance = tex2Dlod(Depth, place).r;
-    share    = 0.0f;
+    notes    = 1.0f;
 
     if (surface.a < 0.5f)
     {
@@ -136,7 +135,7 @@ float SeenAt(float2 screenPlace, out float share, out float3 colour, out float3 
     float pixel = distance * 2.0f * Screen.x * Screen.z;
     float blur  = max(kSmoothLeast, pixel * kSmoothPixels);
 
-    return WavesHere(PositionHere(screenPlace, distance), blur, share);
+    return WavesHere(PositionHere(screenPlace, distance), blur, notes);
 }
 
 // THE WALLS' TEXTURE, this many pixels off them: a surface a step away gives this pixel its texture when this pixel lies the way that
@@ -149,8 +148,8 @@ float3 TextureOff(float2 screenPlace, float step)
     {
         float3 thereColour, thereNormal;
         float2 there;
-        float  thereDistance, thereShare;
-        float  seen   = SeenAt(screenPlace - kWays[i] * step, thereShare, thereColour, thereNormal, there, thereDistance);
+        float  thereDistance, thereNotes;
+        float  seen   = SeenAt(screenPlace - kWays[i] * step, thereNotes, thereColour, thereNormal, there, thereDistance);
         float  across = length(there);
 
         if (seen > 0.0f && across > 0.1f)
@@ -166,8 +165,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float3 colour, normal;
     float2 facing;
-    float  distance, share, unusedShare;
-    float  seenHere = SeenAt(In.ScreenPlace, share, colour, normal, facing, distance);
+    float  distance, notesHere, unusedNotes;
+    float  seenHere = SeenAt(In.ScreenPlace, notesHere, colour, normal, facing, distance);
 
     // THE OUTLINES: where the surface turns, or another one starts in front of or behind it, between this pixel and the ones beside it
     float edge = 0.0f;
@@ -177,7 +176,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float3 nextColour, nextNormal;
         float2 nextFacing;
         float  nextDistance;
-        float  nextSeen = SeenAt(In.ScreenPlace + kWays[side] * 1.5f, unusedShare, nextColour, nextNormal, nextFacing, nextDistance);
+        float  nextSeen = SeenAt(In.ScreenPlace + kWays[side] * 1.5f, unusedNotes, nextColour, nextNormal, nextFacing, nextDistance);
         float  turned   = 1.0f - saturate(dot(normal, nextNormal));
         float  stepped  = saturate(abs(nextDistance - distance) / (distance * 0.02f + 20.0f));
 
@@ -186,13 +185,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // THE WALLS PULSING WITH HER HEARTBEAT. Each layer's age in heartbeats (this beat's 0 to 1, the last beat's 1 to 2, and so on) says how
     // far off the walls it has gone, logarithmically (kOutFast): kOutSteps steps by the end of its last beat, each step the room's length
-    // for this light (Echo.x) times its notes (from 0.6 for all high notes to 1.4 for all low); kOpacityAtWall on the wall as the beat
-    // leaves her eyes, falling with the same curve to nothing as it's done.
-    float total = Colour.x + Colour.y + Colour.z;
-    float low   = (total > 0.0f) ? Colour.x / total : 0.0f;
-    float high  = (total > 0.0f) ? Colour.z / total : 0.0f;
-    float notes = 0.6f + 0.8f * saturate(0.5f + low - high);
-    float most  = Echo.x * notes * kOutSteps;
+    // (Echo.x) times the notes here (from 0.6 for all high notes to 1.4 for all low); kOpacityAtWall on the wall as the beat leaves her
+    // eyes, falling with the same curve to nothing as it's done.
+    float most  = Echo.x * notesHere * kOutSteps;
 
     // THE SPEED OF SOUND: a wall throbs when her heartbeat's sound reaches it, so the further this pixel's surface is from her eyes, the
     // later its beat (Sound.x heartbeats for each mm; 0, every wall at once)
@@ -212,5 +207,5 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     float3 shown = seenHere * kTexture * colour + kOutline * edge + kPulsing * pulsing;
 
-    return float4(kTint * shown * share, 1.0f);
+    return float4(kTint * shown, 1.0f);
 }

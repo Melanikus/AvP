@@ -388,6 +388,14 @@ HRESULT PixelLights_AddShareToMask(LPDIRECT3DDEVICE9 device, const float *light,
 
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo)
 {
+	// The echo mode draws its echo once a frame, whole, on the frame's first light pass (echo_sense.h): every other light's pass draws nothing
+	bool const echoPass = EchoLightNow();
+
+	if (echoPass && !EchoSense_TakeFramePass())
+	{
+		return;
+	}
+
 	// A light's three colours hold its colour times its brightness, so dividing by the brightest gives its colour alone.
 	float const bright = Largest(light[kLightRed], light[kLightGreen], light[kLightBlue]);
 	float const perBright = (bright > 0.0f) ? 1.0f / bright : 0.0f;
@@ -406,17 +414,17 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 		look[0], look[1], look[2], 0.0f,
 	};
 
-	d3d.effectSystem->SetActive(EchoLightNow() ? d3d.lightOneEchoEffect : d3d.lightOneEffect);
+	d3d.effectSystem->SetActive(echoPass ? d3d.lightOneEchoEffect : d3d.lightOneEffect);
 	SetScreenConstant(device);
 	SetLampLookConstants(device);
 	device->SetPixelShaderConstantF(1, constants, 5);
 
-	if (EchoLightNow())
+	if (echoPass)
 	{
 		float echo[4];
 		float sound[4];
 		float waves[kEchoWavesMost * 12];
-		EchoSense_WaveNumbers(&light[kToyLightWorld], echo, sound, waves);
+		EchoSense_WaveNumbers(echo, sound, waves);
 		device->SetPixelShaderConstantF(6, echo, 1);
 		device->SetPixelShaderConstantF(7, sound, 1);
 		device->SetPixelShaderConstantF(32, waves, kEchoWavesMost * 3);
@@ -430,7 +438,23 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 	ReadPicture(device, kSamplerMask, mask);
 
 	SetRectangleState(device, false, true);
+
+	// The echo covers the whole picture, not only the part this light reaches: the scissor the caller set is off for its one draw, then
+	// put back as it was
+	DWORD scissorWas = FALSE;
+
+	if (echoPass)
+	{
+		device->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissorWas);
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	}
+
 	DrawRectangle(device);
+
+	if (echoPass)
+	{
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, scissorWas);
+	}
 
 	StopReadingPictures(device);
 }
