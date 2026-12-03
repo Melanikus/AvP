@@ -137,12 +137,18 @@ enum class TrackCarryHandover
 TrackCarryHandover TrackCarry_Handover(bool standing, bool stoodLastFrame, bool flying, int64_t sinceTakeoff, bool motion);
 
 // Rule 10, THE DEAD NEVER HOLD A VEHICLE (the owner, 2026-12-02, on Drake's test 6: "Carry on, body clips"): what rule 2 would push or
-// crush, if it is already dead (the game's own NPC_IsDead: the player's IsAlive, and every kind's dying or corpse state), is CLIPPED
+// crush, if it is already dead (TrackCarry_Dead, below), is CLIPPED
 // instead: no damage, no push, no hold, and the track finishes its move through the body (he chose "body clips" over "push the body
 // along"). A corpse never stalls a vehicle (a dropship landing on a dead alien), and a body isn't crushed again once a second (run 203843:
 // the trolley held at 33 degrees on the marine's body for the rest of the run). A body lying on its floor is carried, and one it slides
 // from under stays, as the living do
 TrackCarryOutcome TrackCarry_IfDead(TrackCarryOutcome outcome, bool dead);
+
+// Rule 10's DEAD: what the game's own NPC_IsDead says (bh_ais.cpp: the player's IsAlive; a dying marine, predator, alien or
+// predator-alien; a dead queen; every corpse; a dead network ghost; a disabled autogun; anything about to be destroyed), and the two dying
+// kinds it leaves out: a dying xenoborg (XS_Dying) and a dying facehugger (FHNS_Dying). Added here, not there: NPC_IsDead is shared with
+// the AI's choice of targets (Drake's NIT)
+bool TrackCarry_Dead(bool gameSaysDead, bool dyingXenoborg, bool dyingFacehugger);
 
 // Rule 11, A STEP THAT CRUSHES MOVES NOBODY (Bishop, 2026-12-02): every object's outcome in a step is decided before anything moves. If any
 // is Crushed the step doesn't happen: the crushed take their damage, the track holds, and every other one that would have moved (Carried,
