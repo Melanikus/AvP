@@ -250,9 +250,10 @@ bool RelayList_AskForRelayKeysOn(int place, const char *region)
 }
 
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
-	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, const char **why)
+	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, bool *wantsPlayerId, const char **why)
 {
 	*asksPassword = false;   // no relay here asks for a password (added 2026-12-02)
+	*wantsPlayerId = false;  // nor for the player's ID (added 2026-12-03 for the AvP port, version 118)
 	*place = keysComeForLine >= 0 ? keysComeForLine : keysAskedOnLine;
 	strcpy(region, "virginia");
 	return RelayList_RelayKeysCame(p384, kem, why);

@@ -205,11 +205,12 @@ bool RelayList_ForgetAccess(void);
 // visit to that line; with a region, only if it's that relay's own region; with NULL or "" (a host's asking), the region comes back with
 // the keys. False, with nothing asked, for a place out of range, a line without the yes, or a word that isn't a region.
 // RelayKeysCameOn: for the newest asking, waiting, the keys (with the line they're for, its relay's region and whether that relay asks for a
-// password: modified 2026-12-02, the open servers), or refused with why.
+// password: modified 2026-12-02, the open servers; and whether it wants the player's ID first: modified 2026-12-03 for the AvP port, version
+// 118), or refused with why.
 bool RelayList_RelayOf(int place, uint32_t *address, int *port);
 bool RelayList_AskForRelayKeysOn(int place, const char *region);
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
-	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, const char **why);
+	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, bool *wantsPlayerId, const char **why);
 
 // Hosting, on the line the PLAYER chose: no default, no automatic choice. ApprovedLines: the lines a host can choose, for the host page's
 // "Host on:" row, in the file's order (each with its ping in RelayList_LineNow); 0 when there's none. HostOn: the player's choice, refused

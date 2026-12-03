@@ -961,6 +961,10 @@ static void TestTheCalls()
 	Check(Has(source, "gotPassword = visit->relayAsksPassword;") && Has(source, "shared->keysAsksPassword = gotPassword;") &&
 		Has(keysCame, "*asksPassword = false;") && Has(keysCame, "*asksPassword = shared->keysAsksPassword;"),
 		"and networking.cpp has it with the relay's keys, false unless they came");
+	// Added 2026-12-03 for the AvP port (version 118): and whether the relay wants the player's ID, the same way
+	Check(Has(source, "gotPlayerId = visit->relayWantsPlayerId;") && Has(source, "shared->keysWantsPlayerId = gotPlayerId;") &&
+		Has(keysCame, "*wantsPlayerId = false;") && Has(keysCame, "*wantsPlayerId = shared->keysWantsPlayerId;"),
+		"and whether its relay wants the player's ID comes with the keys the same way, false unless they came");
 
 	// The passwords themselves: held by line for the run on the main thread alone, never in Shared, a visit, the log or a file; wiped after
 	// a refusal, and as the game quits
