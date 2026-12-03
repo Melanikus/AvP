@@ -3097,11 +3097,12 @@ void CarryingTrack_ForgetWhoStood()
 }
 
 // A floor of the track under an object's feet: a face that points up, the middle of its feet inside it seen from above, and its plane there
-// between lowest and highest units below its feet (a height above the floor: below zero, a little into it). Not a sweep: a sweep gives up on a box
+// between lowest and highest units below its box's LOWEST bottom corner (a height above the floor: below zero, into it; rule 15: on a tilted
+// deck a box resting on its low corner has the middle of its feet well above the plane). Not a sweep: a sweep gives up on a box
 // with any corner already behind a face, and on a floor tilted 25 degrees a 900-wide box's high corners are 210 into it (Frost's ramp, run 201959:
 // never standing, it took the push path and was lost). Says which floor, the nearest in height, in *floorNormal
 static bool CarryingTrack_FloorUnder(DYNAMICSBLOCK const *obDyn, int trackPolyCount, int lowest, int highest, VECTORCH *floorNormal,
-	int *heightFound = NULL)
+	int *heightFound = NULL, int32_t *cornersFound = NULL)
 {
 	// its feet: the middle of its box's bottom (corner 0 holds its largest y, the game's down)
 	int64_t const fx = ((int64_t)obDyn->ObjectVertices[0].vx + obDyn->ObjectVertices[7].vx) / 2;
@@ -3144,10 +3145,22 @@ static bool CarryingTrack_FloorUnder(DYNAMICSBLOCK const *obDyn, int trackPolyCo
 			continue;
 		}
 
-		// its plane's height at the feet: n . (q - p0) = 0 solved for q's y (the face points up, so its normal's y is far from zero)
+		// its plane's height under each bottom corner of its box: n . (q - p0) = 0 solved for q's y (the face points up, so its normal's y is far
+		// from zero); each corner's height above the plane (the game's y grows down), and the lowest of them (rule 15)
 		VECTORCH const &p0 = poly->PolyPoint[0];
-		int64_t const planeY = p0.vy - ((int64_t)poly->PolyNormal.vx * (fx - p0.vx) + (int64_t)poly->PolyNormal.vz * (fz - p0.vz)) / poly->PolyNormal.vy;
-		int64_t const height = planeY - fy;   // its feet above the plane (the game's y grows down)
+		int32_t cornerHeights[4];
+
+		for (int c = 0; c < 4; c++)
+		{
+			int64_t const cx = (c & 1) ? obDyn->ObjectVertices[0].vx : obDyn->ObjectVertices[7].vx;
+			int64_t const cz = (c & 2) ? obDyn->ObjectVertices[0].vz : obDyn->ObjectVertices[7].vz;
+			int64_t const planeY = p0.vy - ((int64_t)poly->PolyNormal.vx * (cx - p0.vx) + (int64_t)poly->PolyNormal.vz * (cz - p0.vz)) / poly->PolyNormal.vy;
+			int64_t const above = planeY - fy;
+
+			cornerHeights[c] = (int32_t)(above < INT32_MIN ? INT32_MIN : above > INT32_MAX ? INT32_MAX : above);
+		}
+
+		int64_t const height = TrackCarry_LowestCorner(cornerHeights);
 
 		if (height < lowest || height > highest)
 		{
@@ -3164,6 +3177,11 @@ static bool CarryingTrack_FloorUnder(DYNAMICSBLOCK const *obDyn, int trackPolyCo
 			if (heightFound)
 			{
 				*heightFound = (int)height;
+			}
+
+			if (cornersFound)
+			{
+				memcpy(cornersFound, cornerHeights, sizeof(cornerHeights));
 			}
 		}
 	}
@@ -3947,6 +3965,55 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 	return true;
 }
 
+// Rule 15 after a frame's steps: the track's polygons gathered again where it now is, and each rider seen standing on it at the frame's first
+// step lifted straight up until his box's deepest bottom corner rests on his floor's plane (TrackCarry_RestLift), if he has room for it. So
+// his own move is never held inside the deck's polygons (MoveObject's InterferenceAt), and stock's friction and gravity act on him against
+// the deck as on any floor: he slides on a steep one, stays on a nearly flat one, rises off one that falls away
+static void CarryingTrack_RestRiders(STRATEGYBLOCK *sbPtr)
+{
+	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
+	VECTORCH const still = {0,0,0};
+
+	dynPtr->Displacement = still;
+	CarryingTrack_MakeBox(sbPtr);
+	CollisionPolysPtr = &CollisionPolysArray[0];
+	NumberOfCollisionPolys = 0;
+
+	{
+		VECTORCH zero = {0,0,0};
+		MakeDynamicBoundingBoxForObject(sbPtr, &(dynPtr->Position));
+		TestShapeWithDynamicBoundingBox(sbPtr->SBdptr, dynPtr);
+		MakeDynamicBoundingBoxForObject(sbPtr, &zero);
+	}
+
+	int const trackPolyCount = NumberOfCollisionPolys;
+
+	memcpy(CarryingTrackPolys, CollisionPolysArray, (size_t)trackPolyCount * sizeof(struct ColPolyTag));
+
+	for (int r = 0; r < CarryingTrackSeenCount; r++)
+	{
+		CarryingTrackSeen const &seen = CarryingTrackSeenList[r];
+		VECTORCH floorNormal;
+		int height;
+		int32_t corners[4];
+
+		if (!seen.standing ||
+			!CarryingTrack_FloorUnder(seen.who->DynPtr, trackPolyCount, -kTrackCarryRestMostMm, kTrackCarryRiderProbeMm, &floorNormal, &height, corners))
+		{
+			continue;
+		}
+
+		int const lift = TrackCarry_RestLift(corners);
+		VECTORCH const up = { 0, -lift, 0 };   // the game's y grows down
+
+		if (lift && CarryingTrack_HasRoom(seen.who, &up, sbPtr->SBdptr, NULL, 0))
+		{
+			CarryingTrack_Move(seen.who->DynPtr, &up);
+			UpdateDisplayBlockData(seen.who);
+		}
+	}
+}
+
 static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 {
 	TRACK_OBJECT_BEHAV_BLOCK *const trackBehav = (TRACK_OBJECT_BEHAV_BLOCK *)sbPtr->SBdataptr;
@@ -4019,6 +4086,9 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 			}
 		}
 	}
+
+	// RULE 15, A RIDER RESTS ON HIS DECK: where the track is now, each one standing on it as the frame began rests on it, not in it
+	CarryingTrack_RestRiders(sbPtr);
 
 	// THEIR MOMENTUM (rules 6, 7 and 9): the frame as one step, from where the track began to where it is now (a crush holds it partway, and its
 	// riders feel that stop), and its turn about where it ends; each one seen at the first step brought up to date
