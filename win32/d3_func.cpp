@@ -2242,6 +2242,31 @@ bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enu
 		}
 	}
 
+	// A run with no screen (-renderheadless, render_tripwire.h) has no card to ask or to hold a picture: it's made in memory at the size
+	// asked (Tripwire_MemoryPicture), so its file is still read, decoded and checked as on a card, and it keeps its own id. Added 2026-12-03
+	// for the AvP port.
+	if (Headless)
+	{
+		IDirect3DTexture9 *const picture = Tripwire_MemoryPicture(width, height, bitsPerPixel / 8);
+
+		if (!picture)
+		{
+			Con_PrintError("A run with no screen can't hold texture " + texture.name + " at " + std::to_string(width) + " x " + std::to_string(height) + ", so it's left out");
+			return false;
+		}
+
+		texture.bitsPerPixel = bitsPerPixel;
+		texture.width  = width;
+		texture.height = height;
+		texture.realWidth  = width;
+		texture.realHeight = height;
+		texture.usage   = usageType;
+		texture.texture = picture;
+		texture.isValid = true;
+
+		return true;
+	}
+
 	uint32_t realWidth  = width;
 	uint32_t realHeight = height;
 
