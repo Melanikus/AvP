@@ -10,6 +10,8 @@
 #include "d3_func.h"
 #include "logString.h"
 #include "texture_relief.h"
+#include <windows.h>
+#include <mmsystem.h>   // timeGetTime, the wall clock the lamps flicker by
 
 bool RenderSeam_New = false;
 int  RenderSeam_CompareFrame = 0;
@@ -440,6 +442,11 @@ RenderBackend &RenderSeam_Nothing()
 {
 	static NothingRenderer renderer;
 	return renderer;
+}
+
+double RenderSeam_FlickerSeconds()
+{
+	return RenderSeam_FixedTime ? (double)GlobalFrameCounter * 0.016 : (double)timeGetTime() / 1000.0;
 }
 
 // Set by the compare while it draws a list the old way, so that RenderList::Draw then takes its own route

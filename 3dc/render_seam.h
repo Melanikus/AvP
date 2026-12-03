@@ -89,6 +89,10 @@ extern int  RenderSeam_ScreenEvery;  // -renderscreenevery=K; 0 when there's non
 // Called first thing in FlipBuffers (d3_func.cpp): saves the finished screen when -renderscreenat or -renderscreenevery asks for this frame
 void RenderSeam_ScreenBeforeItsShown();
 
+// The clock the shoulder lamps flicker by, in seconds (ShoulderLamp_Flicker): the wall clock, as always, or with -renderfixedtime the
+// game's frames at 16 ms each, so that two runs flicker alike
+double RenderSeam_FlickerSeconds();
+
 // RenderList::Draw's first question. True when the seam has drawn the list itself, and Draw must do nothing more. part is a
 // RenderList::Part, and declarationWithHeights is Draw's own.
 bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights);
