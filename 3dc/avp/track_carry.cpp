@@ -221,9 +221,16 @@ bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim)
 	return !movingThing || (living && !carriedWithHim);
 }
 
-bool TrackCarry_CreaturePins(bool pusherLiving, bool riderOfThisVehicle, bool vehicleWallInReach)
+bool TrackCarry_CreaturePins(bool pusherLiving, bool riderLiving, bool riderOfThisVehicle, bool vehicleWallInReach)
 {
+	(void)riderLiving; // RED: not yet
 	return pusherLiving && riderOfThisVehicle && vehicleWallInReach;
+}
+
+bool TrackCarry_MovesWithHim(bool carriedThisStep, bool flyingFromThisVehicle, int64_t sinceTakeoff, bool insideItsBox)
+{
+	(void)flyingFromThisVehicle; (void)sinceTakeoff; (void)insideItsBox; // RED: not yet
+	return carriedThisStep;
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)

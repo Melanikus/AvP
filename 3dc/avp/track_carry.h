@@ -165,13 +165,23 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count);
 // through a turn never squeeze each other, 65747754); a rider that stays where it is is in the way like anyone. So a man the hull pins
 // against a living body with no room left is crushed, as against a wall; with room left he isn't (the flicker he liked).
 // movingThing: it moves on its own (not the level, a prop or a parked vehicle); living: a body not dead (and not an inanimate thing);
-// carriedWithHim: a rider carried with this rider this step
+// carriedWithHim: moving with this rider this step (TrackCarry_MovesWithHim)
 bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim);
+
+// Rule 12's CARRIED TOGETHER: what moves with a rider this step, so is never solid to him. A rider carried this step; and one that took off
+// from THIS vehicle no longer ago than a jump may last (kTrackCarryAboardTime) and is still inside the box its step sweeps: rule 9 handed
+// it the vehicle's velocity, so it flies along with him and his carry isn't closing on it (Bishop, on Drake's R4, run 214309: an alien
+// jumping inside the trolley counted as solid, and the player was carried into it and crushed 19 times). A creature standing in his
+// path, or walking into him, is solid; so is one in the air from anywhere else, or for longer. sinceTakeoff: the game's time since it left
+// this vehicle's floor, negative for never
+bool TrackCarry_MovesWithHim(bool carriedThisStep, bool flyingFromThisVehicle, int64_t sinceTakeoff, bool insideItsBox);
 
 // Rule 13, A CREATURE'S PIN (the owner, 2026-12-02, after Drake's alien run 205708: "An alien pinning him kills too"): a living creature
 // (an alien, a predator, any NPC) pushing a rider against his VEHICLE's wall with no room left crushes him, with the carry's damage. Only
 // the vehicle's walls: an alien shoving him against a wall of the level is as in 1999, no damage. While he has room he isn't hurt (the
 // flicker he liked), and a dead pusher pins nobody. It never holds the vehicle (Bishop's call, from the owner's "a corpse can never stall
 // a dropship": the vehicle isn't what squeezes him). pusherLiving: the creature that pushed him is alive and not an inanimate thing;
-// riderOfThisVehicle: he stands on this vehicle; vehicleWallInReach: one of its walls stops him within the collision granularity along the push
-bool TrackCarry_CreaturePins(bool pusherLiving, bool riderOfThisVehicle, bool vehicleWallInReach);
+// riderLiving: he is alive (a body is never crushed again: rule 10; Drake's MUST on a03e0b9a, run 214309, armour 12 -> 11 after his
+// death); riderOfThisVehicle: he stands on this vehicle; vehicleWallInReach: one of its walls stops him within the collision granularity
+// along the push
+bool TrackCarry_CreaturePins(bool pusherLiving, bool riderLiving, bool riderOfThisVehicle, bool vehicleWallInReach);
