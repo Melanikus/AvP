@@ -225,7 +225,8 @@ namespace
 		kKindCode,
 		kKindNumber,   // a whole number from least to most
 		kKindHostId,       // a host's whole id: 96 hex digits, small letters, kept as its 48 bytes (a game's "id", added 2026-11-10)
-		kKindHexBytes      // exactly mostLetters hex digits, small letters, kept as half as many bytes (a relay's keys; added 2026-11-09)
+		kKindHexBytes,     // exactly mostLetters hex digits, small letters, kept as half as many bytes (a relay's keys; added 2026-11-09)
+		kKindGone          // a field only a server older than this game sends: it refuses the answer (added 2026-12-03, version 118)
 	};
 
 	// The longest hex a field can be: an ML-KEM-1024 public key's 1,568 bytes (added 2026-11-09 by Melanikus for the AvP port)
@@ -337,6 +338,11 @@ namespace
 
 				return why;
 			}
+
+			case kKindGone:
+				// Added 2026-12-03 for the AvP port (version 118): the field's name alone refuses the whole answer, before what it holds is read,
+				// so 1, 0 or anything else is the same older server
+				return kRelayListOlderServer;
 		}
 
 		return kRelayListUnknownField;
@@ -874,6 +880,7 @@ const char *RelayList_RefusalWords(RelayListRefusal why)
 		case kRelayListNotWhatComesNext: return "the answer has something else where a , : } or ] has to be";
 		case kRelayListMoreAfterTheEnd: return "the answer has more after its end";
 		case kRelayListBadHostId: return "a game's host id isn't 96 hex digits";
+		case kRelayListOlderServer: return "the server is older than this game: its keys still say \"open\"";
 	}
 
 	return "the answer was refused for a reason with no words";
@@ -913,7 +920,7 @@ RelayListRefusal RelayList_ReadOwner(const char *body, size_t bytes, uint8_t own
 // Added 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft): see relay_list_text.h. Modified 2026-11-10 (#175): the
 // answer's region is given back, not compared with one asked about.
 RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char region[kRelayListRegionLetters + 1],
-	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password, bool *open, bool *playerId)
+	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password, bool *playerId)
 {
 	memset(p384, 0, kNetCryptoP384PublicBytes);
 	memset(kem, 0, kNetPqKemPublicBytes);
@@ -921,11 +928,6 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 	if (password)
 	{
 		*password = false;
-	}
-
-	if (open)
-	{
-		*open = false;
 	}
 
 	if (playerId)
@@ -940,7 +942,7 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 
 	region[0] = '\0';
 
-	if (!password || !open || !playerId)
+	if (!password || !playerId)
 	{
 		return kRelayListEndsTooSoon;
 	}
@@ -960,14 +962,13 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		return kRelayListHasAZero;
 	}
 
-	// The whole answer is one entry with exactly these three fields, and "password" when its relay asks for one, and "open" when its server
-	// is open (added 2026-12-03 for the AvP port), and "playerId" when its relay wants the player's ID (version 118), in any order, and
-	// nothing after it
+	// The whole answer is one entry with exactly these three fields, and "password" when its relay asks for one, and "playerId" when its
+	// relay wants the player's ID (added 2026-12-03 for the AvP port, version 118), in any order, and nothing after it. "open" is a field
+	// only a server older than this game sends (version 118): it refuses the answer.
 	char answered[kRelayListRegionLetters + 1] = {};
 	uint8_t readP384[kNetCryptoP384PublicBytes];
 	uint8_t readKem[kNetPqKemPublicBytes];
 	long readPassword = 0;
-	long readOpen = 0;
 	long readPlayerId = 0;
 	FieldRule const rules[] =
 	{
@@ -975,7 +976,7 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		{ "p384", kKindHexBytes, 2 * kNetCryptoP384PublicBytes, 0, 0, NULL, NULL, readP384 },
 		{ "mlkem", kKindHexBytes, 2 * kNetPqKemPublicBytes, 0, 0, NULL, NULL, readKem },
 		{ "password", kKindNumber, 0, 0, 1, NULL, &readPassword, NULL, true },
-		{ "open", kKindNumber, 0, 0, 1, NULL, &readOpen, NULL, true },
+		{ "open", kKindGone, 0, 0, 0, NULL, NULL, NULL, true },
 		{ "playerId", kKindNumber, 0, 0, 1, NULL, &readPlayerId, NULL, true }
 	};
 
@@ -994,7 +995,6 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		memcpy(p384, readP384, sizeof(readP384));
 		memcpy(kem, readKem, sizeof(readKem));
 		*password = readPassword == 1;
-		*open = readOpen == 1;
 		*playerId = readPlayerId == 1;
 	}
 

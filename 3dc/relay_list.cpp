@@ -884,9 +884,8 @@ namespace
 		char region[kRelayListRegionLetters + 1];
 		NetRelayStaticKeys keys;
 		bool asksPassword = false;
-		bool isOpen = false;   // added 2026-12-03 for the AvP port (online-on gate 8): an open server's keys say so
 		bool wantsPlayerId = false;   // added 2026-12-03 for the AvP port (version 118): a relay that wants the player's ID says so
-		RelayListRefusal const refusal = RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword, &isOpen,
+		RelayListRefusal const refusal = RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword,
 			&wantsPlayerId);
 
 		if (refusal != kRelayListAccepted)
