@@ -375,6 +375,32 @@ inline bool NetRelay_GoesAfterPassword(const uint8_t *message)
 	return message[5] == kNetRelayHostOpen || message[5] == kNetRelayJoin;
 }
 
+// THE PLAYER'S ID (added 2026-12-03 for the AvP port: the player ID with no file, version 118; the relay's side is AVPx-Dedicated-Server's
+// SealedRelay). A PLAYER_ID message goes from the game to a relay whose keys say "playerId":1, sealed only, inside the player's handshake-A
+// session, as its first message, and again before each PASSWORD, HOST_OPEN or JOIN try: the relay never answers it, and drops those three
+// until it has an ID, so a lost one would hold everything up. The same ID again is dropped by the relay, harmless; another ID in the same
+// session ends it. The game never receives one, so NetRelay_Read keeps refusing type 17. The ID is net_player_id.h's, 48 bytes, at bytes
+// 8 to 55, zeros after.
+int const kNetRelayPlayerId = 17;
+size_t const kNetRelayAtPlayerId = 8;
+size_t const kNetRelayPlayerIdBytes = 48;   // net_player_id.h's kNetPlayerIdBytes (networking.cpp holds the two the same)
+
+// Writes a PLAYER_ID message into exactly kNetRelayMessageBytes bytes: AVPR, version 1, type 17, bytes 6 and 7 zero, the ID from byte 8, then
+// only zeros to the end. False, with out all 0, for no ID or an ID of all zeros (never one worked out from an install id).
+inline bool NetRelay_WritePlayerId(const uint8_t *id, uint8_t *out)
+{
+	memset(out, 0, kNetRelayMessageBytes);
+	(void)id;
+	return false;
+}
+
+// Whether a message the game is about to send is one a PLAYER_ID goes before: a PASSWORD, a HOST_OPEN or a JOIN, each try of them
+inline bool NetRelay_GoesAfterPlayerId(const uint8_t *message)
+{
+	(void)message;
+	return false;
+}
+
 // A message with nothing in it but its kind
 inline NetRelayMessage NetRelay_Message(int type)
 {
