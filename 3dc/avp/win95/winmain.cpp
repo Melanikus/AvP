@@ -118,6 +118,7 @@
 #include "pulsar_stand_in.h"    // the star system's pulsar's stand-in launch words (pulsar_stand_in.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
+#include "sim_checksum.h"  // -simchecksum: the world's sums every N frames, to compare two runs (sim_checksum.h)
 
 #if debug
 #define MainTextPrint 1
@@ -618,6 +619,27 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			RenderSeam_FixedTime = true;
 			FastRandom_StartFrom(1);
 			LogString("render seam: every frame counts as 16 ms, and the random numbers start from 1 (-renderfixedtime)");
+		}
+		// The sim's checksum (sim_checksum.h): every N frames the world's sums go to the log, and its control moves one creature 1 mm at
+		// frame F, so the sums must see it. Added 2026-12-03 for the AvP port.
+		for (int which = 0; which < 2; which++)
+		{
+			char const *const switchName = which == 0 ? "-simchecksum=" : "-simnudge=";
+			char const *const simSwitch = devNumber(switchName);
+			if (simSwitch)
+			{
+				char *afterNumber = 0;
+				long const asked = strtol(simSwitch + strlen(switchName), &afterNumber, 10);
+				if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+				{
+					(which == 0 ? SimChecksum_Every : SimChecksum_NudgeAt) = (int)asked;
+					LogString(std::string("sim checksum: ") + switchName + std::to_string(asked));
+				}
+				else
+				{
+					LogString(std::string("sim checksum: ") + switchName + " takes a number from 1 to 1000000, so it's left off");
+				}
+			}
 		}
 		for (int which = 0; which < 2; which++)
 		{
@@ -1605,6 +1627,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 							DoAllShapeAnimations();
 
 							UpdateGame();
+
+							// The sim's checksum, right after the frame's rules have run and before anything is drawn (sim_checksum.h)
+							SimChecksum_Frame();
 						}
 
 						{
