@@ -915,24 +915,27 @@ static void TestTheCalls()
 		Has(accessNow, "if (state == kRelayLineAnswered)\n\t{\n\t\treturn kRelayAccessIsApproved;\n\t}") &&
 		!Has(accessNow, "accessAnswerOn") && !Has(accessNow, "accessAskingOn") && !Has(accessNow, "accessAnsweredOn"),
 		"SOURCE: a line is approved once its own visit has answered, and no access request decides it");
-	std::string const accessAsk = SourceSlice(source, "bool RelayList_AskForAccessOn(int place,", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	size_t const accessYes = accessAsk.find("if (!TheLineIsAgreed(theFile.servers[place]))\n\t{\n\t\tLogString(\"Relay list: an access request waits for the player's yes to its server, so nothing was sent\");");
+	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): so the
+	// game sends no access request at all: the list has no access visit and no POST /v1/access-requests, nothing asks it for one, and
+	// nothing of one is kept for a line
+	Check(CountOf(source, "/v1/access-requests") == 0 && !Has(source, "AskForAccessOn") && !Has(source, "accessWantedOn") &&
+		!Has(source, "accessAnswerText") && !Has(source, "relayIsOpen") && !Has(header, "RelayList_AskForAccessOn") &&
+		!Has(header, "RelayList_AccessCameOn") && !Has(header, "RelayList_ForgetAccess"),
+		"SOURCE: version 118: the list sends no access request, and has no way to be asked for one");
 	std::string const keysAsk = SourceSlice(source, "bool RelayList_AskForRelayKeysOn(int place, const char *region)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const keysYes = keysAsk.find("if (!TheLineIsAgreed(theFile.servers[place]) || !Start())");
 	std::string const hostLineNow = SourceSlice(source, "int RelayList_HostLine(void)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	std::string const roomOpened = SourceSlice(source, "void RelayList_HostRoomOpened(", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const hostYes = roomOpened.find("int const place = RelayList_HostLine();");
 	Check(findYes != std::string::npos && chosen != std::string::npos && findYes < chosen && chosen < findAll.find("lines[v] = theFile.servers[places[v]];") &&
-		accessYes != std::string::npos && accessYes < accessAsk.find("shared->accessLines[place] = theFile.servers[place];") &&
 		keysYes != std::string::npos && keysYes < keysAsk.find("shared->keysLine = theFile.servers[place];") &&
 		Has(hostLineNow, "!TheLineIsAgreed(theFile.servers[hostChoice])") && hostYes != std::string::npos &&
 		hostYes < roomOpened.find("shared->hostLine = theFile.servers[place];"),
-		"a find, an access request, a relay's keys and a host's listing each hand the thread a line only after that line's yes");
-	Check(CountOf(source, "memcpy(shared->visitLines, lines,") == 1 && CountOf(source, "shared->accessLines[place] = theFile.servers[place];") == 1 &&
+		"a find, a relay's keys and a host's listing each hand the thread a line only after that line's yes");
+	Check(CountOf(source, "memcpy(shared->visitLines, lines,") == 1 &&
 		CountOf(source, "shared->keysLine = theFile.servers[place];") == 1 && CountOf(source, "shared->hostLine = theFile.servers[place];") == 1 &&
-		Has(source, "AskForAccessOn(place, accessLines[place], accessBody, accessFingerprint);") &&
 		Has(source, "ReadTheRelayKeysOn(keysPlace, keysLine, keysRegion, keysAsking);") && Has(source, "UseTheHostLine(hostPlace, hostLine);") &&
-		Has(source, "NewServer(lines[v])") && CountOf(source, "NewServer(") == 7 && CountOf(source, "Call(shared,") == 0,
+		Has(source, "NewServer(lines[v])") && CountOf(source, "NewServer(") == 6 && CountOf(source, "Call(shared,") == 0,
 		"and the thread calls only those lines: each visit is made from one of them, and nothing is called through the list's own state");
 
 	// Each line's relay region, for the host page (added 2026-11-11 by Melanikus for the AvP port): the one word a server sent that the
@@ -987,22 +990,12 @@ static void TestTheCalls()
 		"and they're read nowhere else: only a line servers.cfg has, and never by the list's thread, a visit, the log or a file");
 
 	// Each line's ping (added 2026-11-11 by Melanikus for the AvP port, after the owner's picture run: lines asked only for their keys or
-	// their access showed "no ping yet"): every visit to a line files its round trip, a find's, a relay keys' and an access request's, and a
-	// find no longer wipes the last one before it measures again
+	// their access showed "no ping yet"): every visit to a line files its round trip, a find's and a relay keys' (an access request's too, till
+	// version 118), and a find no longer wipes the last one before it measures again
 	std::string const keysVisit = SourceSlice(source, "void ReadTheRelayKeysOn(", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
-	std::string const accessVisit = SourceSlice(source, "void AskForAccessOn(int place, const ServersCfgServer &line, const char *body,", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
-	// Added 2026-12-03 for the AvP port (online-on gate 8): an access request to an OPEN server sends nothing: its key is checked first,
-	// as before any call, and when its keys say it's open the answer is "approved" with no POST; any other server is asked as before
-	size_t const checkedThere = accessVisit.find("const char *const unchecked = CheckTheServer(visit);");
-	size_t const openThere = accessVisit.find("if (unchecked)\n\t\t\t{\n\t\t\t\twhy = unchecked;\n\t\t\t}\n\t\t\telse if (open)\n\t\t\t{\n"
-		"\t\t\t\tanswer = kRelayAccessApproved;\n\t\t\t\twhy = NULL;");
-	size_t const posted = accessVisit.find("Call(visit, L\"POST\", L\"/v1/access-requests\"");
-	Check(checkedThere != std::string::npos && openThere != std::string::npos && posted != std::string::npos && checkedThere < openThere &&
-		openThere < posted && Has(accessVisit, "open = visit->relayIsOpen;") && CountOf(source, "L\"/v1/access-requests\"") == 1,
-		"SOURCE: an access request to an open server sends no POST: its keys say it's open, after its key was checked; a failed check sends nothing");
 	Check(Has(visitAll, "shared->linePings[place] = visit ? visit->pingMs : -1;") &&
 		Has(keysVisit, "if (place >= 0 && place < kServersCfgMostLines)\n\t\t{\n\t\t\tshared->linePings[place] = visit ? visit->pingMs : -1;") &&
-		Has(accessVisit, "shared->linePings[place] = visit ? visit->pingMs : -1;") && CountOf(source, "shared->linePings[place] = ") == 3,
+		CountOf(source, "shared->linePings[place] = ") == 2,
 		"every visit to a line files that line's ping, and nothing else writes it");
 
 	// A line just given its yes is found at once, so its games and its ping come without leaving the page (the owner's "all authorized ones

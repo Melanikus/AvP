@@ -323,23 +323,30 @@ int main()
 	OnlineLines_RefusedLine("servers.cfg line", 4, "its fingerprint isn't 64 small hex digits", refused, sizeof(refused));
 	Check(strcmp(refused, "servers.cfg line 4: its fingerprint isn't 64 small hex digits") == 0, "a refused line: its number and the game's own words");
 
-	// WHAT ENTER DOES: the yes page for a line without the yes; a request at most once a minute for each line; nothing while one is on its
-	// way, or once its owner refused this PC
+	// WHAT ENTER DOES: the yes page for a line without the yes. Modified 2026-12-03 for the AvP port (version 118: approval is gone; every
+	// server is open, with a password where it asks, so there's no access request to send): nothing while the line is being asked, and
+	// otherwise every line is asked again, as the host page's Enter on a server that didn't answer asks them
 	bool yesFirst = true;
 
 	for (int access : accesses)
 	{
-		yesFirst = yesFirst && OnlineLines_Pressed(OnlineLines_Says(kRelayLineNoYes, access), true, 0, 0) == kOnlinePageOpenTheYes;
+		yesFirst = yesFirst && OnlineLines_Pressed(OnlineLines_Says(kRelayLineNoYes, access)) == kOnlinePageOpenTheYes;
 	}
 
 	Check(yesFirst, "Enter on a line without the yes opens its yes page, and sends nothing");
-	Check(OnlineLines_Pressed(kOnlinePageSaysNotAsked, false, 5, 0) == kOnlinePageAsk, "with the yes, the first press asks for access");
-	Check(OnlineLines_Pressed(kOnlinePageSaysWaiting, true, 59999, 0) == kOnlinePageWaitAMinute &&
-		OnlineLines_Pressed(kOnlinePageSaysWaiting, true, 60000, 0) == kOnlinePageAsk, "a second press asks again only once a minute has gone");
-	Check(OnlineLines_Pressed(kOnlinePageSaysApprovedGames, true, 10, 0xFFFFFFF0u) == kOnlinePageWaitAMinute,
-		"and the clock wrapping round in that minute changes nothing");
-	Check(OnlineLines_Pressed(kOnlinePageSaysAsking, false, 0, 0) == kOnlinePageNothing && OnlineLines_Pressed(kOnlinePageSaysRefused, false, 0, 0) == kOnlinePageNothing,
-		"nothing is sent while a request is on its way, or to a line whose owner refused this PC");
+	Check(OnlineLines_Pressed(kOnlinePageSaysAsking) == kOnlinePageNothing && OnlineLines_Pressed(kOnlinePageSaysApprovedFinding) == kOnlinePageNothing,
+		"nothing while the line is being asked");
+	bool askAgain = true;
+
+	for (int says = kOnlinePageSaysNoYes + 1; says <= kOnlinePageSaysApprovedNotVisited; says++)
+	{
+		if (says != kOnlinePageSaysAsking && says != kOnlinePageSaysApprovedFinding)
+		{
+			askAgain = askAgain && OnlineLines_Pressed(static_cast<OnlinePageSays>(says)) == kOnlinePageAskAgain;
+		}
+	}
+
+	Check(askAgain, "with the yes, Enter asks every line again: no request goes to a server, and there's no minute to wait");
 
 	printf(checksFailed ? "Online page: %d FAILED\n" : "Online page: all passed\n", checksFailed);
 	return checksFailed ? 1 : 0;
