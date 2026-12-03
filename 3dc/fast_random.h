@@ -45,4 +45,14 @@ void SetSeededFastRandom(int seed);
 static const size_t kFastRandomStateBytes = (31 + 13) * 4 + 2 * (4 + 1);
 size_t FastRandom_StateBytes(uint8_t *out, size_t room);
 
+// THE DRAWING'S OWN RING (the render seam's -renderownrandom, render_seam.h). The game's drawing draws random numbers too (sparks,
+// particles, the sky, the gun's fidget). From the same ring as the sim, how much is drawn decided which numbers the AI got next, so two
+// machines that see different things, or a server that sees nothing, played differently from the same start. With the drawing ring on,
+// every draw made between FastRandom_BeginTheDrawing and FastRandom_EndTheDrawing comes from a ring of the drawing's own instead, started
+// afresh each frame from the frame's number: the sim's rings are never touched by the drawing, and what the drawing gets depends on the
+// frame, not on the sim. Off, nothing changes. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+void FastRandom_DrawingRingOn(bool on);
+void FastRandom_BeginTheDrawing(uint32_t frame);
+void FastRandom_EndTheDrawing(void);
+
 #endif
