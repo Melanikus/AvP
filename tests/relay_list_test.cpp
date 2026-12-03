@@ -907,14 +907,37 @@ static void TestTheCalls()
 	std::string const findAll = SourceSlice(source, "void RelayList_FindGames(void)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const findYes = findAll.find("agreed[place] = TheLineIsAgreed(theFile.servers[place]);");
 	size_t const chosen = findAll.find("int const visits = RelayList_ChooseVisits(agreed, count, theServer.inUse, places, states);");
-	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): a line's access
-	// is its own visit's answer, approved once the line has answered, as no request decides it any more; the relay checks each key, and
-	// its ban, itself as a player hosts or joins. So AccessOn reads the line's state, and nothing of an access request.
-	std::string const accessNow = SourceSlice(source, "static int AccessOn(int place, const char **why)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(Has(accessNow, "int const state = shared->lineStates[place];") &&
-		Has(accessNow, "if (state == kRelayLineAnswered)\n\t{\n\t\treturn kRelayAccessIsApproved;\n\t}") &&
-		!Has(accessNow, "accessAnswerOn") && !Has(accessNow, "accessAskingOn") && !Has(accessNow, "accessAnsweredOn"),
-		"SOURCE: a line is approved once its own visit has answered, and no access request decides it");
+	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): a line its
+	// server answered is all a host or a join needs, as no request decides it any more; the relay checks each key, and its ban, itself
+	// as a player hosts or joins. So the list keeps no access of its own for a line: LineAnswered reads the line's state, and nothing else.
+	std::string const answeredNow = SourceSlice(source, "static bool LineAnswered(int place)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(answeredNow, "int const state = shared->lineStates[place];") && Has(answeredNow, "return state == kRelayLineAnswered;") &&
+		!Has(source, "AccessOn(") && !Has(source, "kRelayAccess") && !Has(header, "kRelayAccess") && !Has(header, "accessWhy") &&
+		!Has(header, "\tint access;"),
+		"SOURCE: a line can be hosted on once its own visit has answered; the list keeps no access for a line, nor any word for one");
+	std::string const hostOn = SourceSlice(source, "bool RelayList_HostOn(int place)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const hostLine = SourceSlice(source, "int RelayList_HostLine(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(header, "int RelayList_AnsweredLines(int *places, int most);") && !Has(header, "RelayList_ApprovedLines") &&
+		Has(hostOn, "if (!LineAnswered(place))") &&
+		Has(hostLine, "!TheLineIsAgreed(theFile.servers[hostChoice]) || !LineAnswered(hostChoice)"),
+		"SOURCE: a host chooses among the lines that answered, and a choice is refused, or cleared, for a line without its answer");
+	// And the game's other readers of a line read its state: the games page's greying, the Online page's asking, a host's server state,
+	// and a run's log of where each line stands
+	const char *const readers[] = { "3dc/avp/win95/frontend/menus.cpp", "3dc/avp/win95/frontend/online_page.cpp", "3dc/networking.cpp",
+		"3dc/relay_auto.cpp" };
+	bool noAccessRead = true;
+
+	for (const char *file : readers)
+	{
+		std::string const text = ReadSource(file);
+		noAccessRead = noAccessRead && text.size() > 1000 && !Has(text, "kRelayAccess") && !Has(text, "now.access") &&
+			!Has(text, "accessWhy") && !Has(text, "RelayList_ApprovedLines");
+	}
+
+	Check(noAccessRead && !Has(ReadSource("3dc/networking.cpp"), "kNotApprovedThere") &&
+		Has(ReadSource("3dc/avp/win95/frontend/online_page.cpp"), "RelayList_LineNow(place, &now) && now.state == kRelayLineAsking;") &&
+		Has(ReadSource("3dc/relay_auto.cpp"), "\"'s state: \""),
+		"SOURCE: no reader of a line asks for its access: each reads the line's state, and a host is never told it isn't approved");
 	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): so the
 	// game sends no access request at all: the list has no access visit and no POST /v1/access-requests, nothing asks it for one, and
 	// nothing of one is kept for a line

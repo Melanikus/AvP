@@ -216,14 +216,15 @@ static void TestTheOneWayIn()
 		!Has(online, "RelayList_ForgetAccess"),
 		"SOURCE: version 118: the Multiplayer page asks each line with its yes for its state as it opens, and no page sends an access request");
 
-	// A game on a line that hasn't approved this PC is on the list, greyed, never joined (PO's ruling, 2026-11-11)
+	// A game on a line that hasn't answered is on the list, greyed, never joined (a ruling of 2026-11-11; modified 2026-12-03 for the AvP
+	// port, version 118: approval is gone, so a line's own answer, with its yes, is what lets its games be joined)
 	std::string const putting = SourceSlice(menus, "static void PutTheRelayGamesOnThePage(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(Has(putting, "bool const approved = RelayList_LineNow(found.line, &now) && now.access == kRelayAccessIsApproved;") &&
-		Has(putting, "if (!approved && session >= 0)\n\t\t{\n\t\t\tSessionData[session].AllowedToJoin = false;"),
-		"a game on a line that hasn't approved this PC is shown, greyed, and can't be joined");
-	Check(Has(menus, "uint64_t const approvedNow = TheApprovedLines();\n\n\t\tif (approvedNow != approvedWhenPut)\n\t\t{\n\t\t\tNet_FindAvPSessions();\n\t\t\tlistChanged = true;\n\t\t}") &&
-		Has(menus, "\t\t\tPutTheRelayGamesOnThePage();\n\t\t\tapprovedWhenPut = approvedNow;\n"),
-		"and the moment a line's approval comes or goes, the list is put on the page again, so each game is greyed or joinable as its line stands now");
+	Check(Has(putting, "bool const answered = RelayList_LineNow(found.line, &now) && now.state == kRelayLineAnswered;") &&
+		Has(putting, "if (!answered && session >= 0)\n\t\t{\n\t\t\tSessionData[session].AllowedToJoin = false;"),
+		"a game on a line without its yes, or whose server hasn't answered, is shown, greyed, and can't be joined");
+	Check(Has(menus, "uint64_t const answeredNow = TheAnsweredLines();\n\n\t\tif (answeredNow != answeredWhenPut)\n\t\t{\n\t\t\tNet_FindAvPSessions();\n\t\t\tlistChanged = true;\n\t\t}") &&
+		Has(menus, "\t\t\tPutTheRelayGamesOnThePage();\n\t\t\tansweredWhenPut = answeredNow;\n"),
+		"and the moment a line's answer comes or goes, the list is put on the page again, so each game is greyed or joinable as its line stands now");
 
 	// The Online page's rows (added 2026-11-11 by Melanikus for the AvP port, the owner: "show the server ping to the user if no games are
 	// up"): every row shows its line's own ping, whatever its games, with the state's words in its place while it has none. Modified
