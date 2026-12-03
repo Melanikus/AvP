@@ -186,8 +186,12 @@ RelayListRefusal RelayList_ReadOwner(const char *body, size_t bytes, uint8_t own
 // - Only the keys' form is checked here. Whether they're the server's real keys is checked after, with the list's own key, against the
 //   servers.cfg line's fingerprint (net_server_fingerprint.h); until then, nothing more is sent to that server.
 size_t const kRelayKeysMostAnswerBytes = 8192;   // the answer is about 3,370 bytes
+// - "password" (added 2026-12-02, the open servers: a relay only for friends): 1 when that relay asks for a password before a player hosts
+//   or joins (net_relay.h, the PASSWORD message), 0 when it doesn't. A whole number, as the list's JSON has no true or false; a relay that
+//   asks for none leaves it out, which means 0. Anything else (2, 01, "1", true, null) refuses the whole answer. *password is false on any
+//   refusal, and nowhere to put it is refused.
 RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char region[kRelayListRegionLetters + 1],
-	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes]);
+	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password);
 
 // The body of a POST /v1/games (owner NULL) or a PUT (owner given). False, with nothing to send, if any of it is outside the protocol's
 // limits: the game checks its own words before they go, so the list never has to refuse them. room is the space in body, its 0 included.

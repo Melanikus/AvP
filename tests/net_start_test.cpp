@@ -249,8 +249,9 @@ bool RelayList_AskForRelayKeysOn(int place, const char *region)
 }
 
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
-	uint8_t kem[kNetPqKemPublicBytes], const char **why)
+	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, const char **why)
 {
+	*asksPassword = false;   // no relay here asks for a password (added 2026-12-02)
 	*place = keysComeForLine >= 0 ? keysComeForLine : keysAskedOnLine;
 	strcpy(region, "virginia");
 	return RelayList_RelayKeysCame(p384, kem, why);
@@ -259,6 +260,16 @@ int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 
 int RelayList_HostLine(void)
 {
 	return hostLineGiven == -2 ? (relayNamed ? 0 : -1) : hostLineGiven;
+}
+
+// The open servers' password (added 2026-12-02): no relay here asks for one, so networking.cpp never reads or wipes one
+char *RelayList_PasswordTextOn(int)
+{
+	return NULL;
+}
+
+void RelayList_PasswordRefusedOn(int)
+{
 }
 
 bool RelayList_LineNow(int place, RelayListLineNow *out)
@@ -3559,8 +3570,9 @@ static void TestTheGameUsesThis()
 	Check(Has(pldnet, "NetCopyPlayerName(messagePtr->players[i].name, netGameData.playerData[i].name, NET_PLAYERNAMELENGTH);"), "the host's description of the game has each player's name");
 	Check(Has(pldnet, "NetCopyPlayerName(netGameData.playerData[i].name, messagePtr->players[i].name, NET_PLAYERNAMELENGTH);"), "and that's where a client gets it, with an end");
 	Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.h"), "unsigned char startFlag;\n\tchar name[NET_PLAYERNAMELENGTH];\n} GAMEDESCRIPTION_PLAYERDATA;"), "there's room for it in the message");
-	// (116 since #175 PR 3a, 00ddb399, which left this line at 114: modified 2026-11-10 by Melanikus for the AvP port)
-	Check(Has(ReadSourceFile("3dc/networking.h"), "const int kMultiplayerVersion = 116;"), "and an older game can tell this one isn't what it speaks");
+	// (116 since #175 PR 3a, 00ddb399, which left this line at 114: modified 2026-11-10; 117 since the open servers' PASSWORD, modified
+	// 2026-12-02)
+	Check(Has(ReadSourceFile("3dc/networking.h"), "const int kMultiplayerVersion = 117;"), "and an older game can tell this one isn't what it speaks");
 
 	// The log lines a tester's log needs from pldnet.cpp. A message left out for want of room says so from every place it can be left out.
 	Check(Has(pldnet, "if (numBytesReqd > numBytesLeft)\n\t\t{\n\t\t\tNoteSendBufferFull(numBytesReqd);") && !Has(pldnet, "if (numBytesReqd > numBytesLeft)\n\t\t{\n\t\t\tLOCALASSERT(1 == 0);"), "SOURCE: a message left out of a full frame is in the log, from every room check");

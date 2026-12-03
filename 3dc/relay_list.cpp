@@ -37,6 +37,7 @@
 #include "networking.h"
 #include "coop_lobby.h"
 #include "relay_list.h"
+#include "net_relay.h"
 #include "net_relay_keys.h"
 #include "net_server_fingerprint.h"
 #include "net_server_key.h"
@@ -121,6 +122,12 @@ namespace
 
 	TheServer theServer = {};
 	ServersCfgFileRead theFile;   // what servers.cfg said, for every line (RelayList_LineNow and the rest)
+
+	// THE PASSWORDS, by line (relay_list.h, RelayList_PasswordTextOn): the main thread's alone. The list's thread never reads them, and
+	// they never go in Shared, a visit, the log or a file. servers.cfg is read once a run (Server), so a line's place, and so its password,
+	// never moves to another line. Added 2026-12-02, the open servers.
+	char linePasswordTexts[kServersCfgMostLines][kNetRelayPasswordMost + 1];
+	bool linePasswordRefused[kServersCfgMostLines];
 
 	// The line the player chose for the next room (RelayList_HostOn), and the line the open room is on: -1 for none. The room keeps its
 	// line for its whole life; a choice made while it's open is for the next one. Main thread only. Added 2026-11-11 by Melanikus for the
@@ -333,6 +340,7 @@ namespace
 		char relayRegion[kRelayListRegionLetters + 1];
 		uint8_t relayP384[kNetCryptoP384PublicBytes];
 		uint8_t relayKem[kNetPqKemPublicBytes];
+		bool relayAsksPassword;   // its relay asks for a password ("password":1 with its keys; added 2026-12-02, the open servers)
 
 		// A relay's keys, asked for by networking.cpp (RelayList_AskForRelayKeysOn; added 2026-11-09 by Melanikus for the AvP port). Each asking
 		// has a number, and an answer says which asking it's for, so an answer to an older one is never taken for the newest.
@@ -349,6 +357,7 @@ namespace
 		ServersCfgServer keysLine;
 		int keysAnsweredPlace;
 		char keysGotRegion[kRelayListRegionLetters + 1];
+		bool keysAsksPassword;   // and whether that relay asks for a password, which came with them (added 2026-12-02)
 
 		// The host's game. listingNumber goes up each time the listing changes, a newer pass included.
 		bool hostWanted;
@@ -416,6 +425,9 @@ namespace
 		// Its relay's region from its last good visit, or "" (relay_list.h, RelayListLineNow.region): the one word here a server sent, read
 		// as a region and kept only when its keys matched the line. Added 2026-11-11 by Melanikus for the AvP port, for the host page.
 		char lineRegions[kServersCfgMostLines][kRelayListRegionLetters + 1];
+		// And whether its relay asks for a password, from the same good visit (relay_list.h, RelayListLineNow.asksPassword). Added
+		// 2026-12-02, the open servers, for the Online page's Password field.
+		bool linePasswords[kServersCfgMostLines];
 		bool accessWantedOn[kServersCfgMostLines];
 		ServersCfgServer accessLines[kServersCfgMostLines];   // the lines to ask, as the main thread copied them after their yes
 		bool accessAskingOn[kServersCfgMostLines];
@@ -858,7 +870,8 @@ namespace
 
 		char region[kRelayListRegionLetters + 1];
 		NetRelayStaticKeys keys;
-		RelayListRefusal const refusal = RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem);
+		bool asksPassword = false;
+		RelayListRefusal const refusal = RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword);
 
 		if (refusal != kRelayListAccepted)
 		{
@@ -878,6 +891,7 @@ namespace
 			s->relayRegion[kRelayListRegionLetters] = 0;
 			memcpy(s->relayP384, keys.p384, sizeof(keys.p384));
 			memcpy(s->relayKem, keys.kem, sizeof(keys.kem));
+			s->relayAsksPassword = asksPassword;
 		}
 
 		s->keyState = good ? kKeyGood : kKeyRefused;
@@ -1146,11 +1160,13 @@ namespace
 			// The region its server gave, only from a visit that answered and whose keys matched the line; read from the visit before the
 			// list's lock is taken, so one lock is never held inside the other
 			char region[kRelayListRegionLetters + 1] = {};
+			bool asksPassword = false;
 
 			if (visit && !why && KeyStateOf(visit) == kKeyGood)
 			{
 				EnterCriticalSection(&visit->lock);
 				memcpy(region, visit->relayRegion, kRelayListRegionLetters);
+				asksPassword = visit->relayAsksPassword;
 				LeaveCriticalSection(&visit->lock);
 			}
 
@@ -1171,6 +1187,7 @@ namespace
 				shared->linePings[place] = visit ? visit->pingMs : -1;
 				shared->lineGames[place] = why ? 0 : (got < kRelayListMostGames ? got : kRelayListMostGames);
 				memcpy(shared->lineRegions[place], region, sizeof(region));
+				shared->linePasswords[place] = asksPassword;
 			}
 
 			LeaveCriticalSection(&shared->lock);
@@ -1200,6 +1217,7 @@ namespace
 		uint8_t p384[kNetCryptoP384PublicBytes] = {};
 		uint8_t kem[kNetPqKemPublicBytes] = {};
 		char gotRegion[kRelayListRegionLetters + 1] = {};
+		bool gotPassword = false;
 
 		if (!why && region[0] && strncmp(region, visit->relayRegion, sizeof(visit->relayRegion)) != 0)
 		{
@@ -1212,6 +1230,7 @@ namespace
 			memcpy(kem, visit->relayKem, sizeof(kem));
 			memcpy(gotRegion, visit->relayRegion, kRelayListRegionLetters);
 			gotRegion[kRelayListRegionLetters] = 0;
+			gotPassword = visit->relayAsksPassword;
 		}
 
 		EnterCriticalSection(&shared->lock);
@@ -1229,6 +1248,7 @@ namespace
 		memcpy(shared->keysP384, p384, sizeof(p384));
 		memcpy(shared->keysKem, kem, sizeof(kem));
 		memcpy(shared->keysGotRegion, gotRegion, sizeof(gotRegion));
+		shared->keysAsksPassword = gotPassword;
 		LeaveCriticalSection(&shared->lock);
 
 		if (visit)
@@ -1793,6 +1813,10 @@ void RelayList_HostRoomClosed(void)
 // Modified 2026-11-09 by Melanikus for the AvP port: see relay_list.h. The list's thread does the DELETE, so this only waits for it.
 void RelayList_BeforeQuitting(unsigned int mostMs)
 {
+	// Every password typed this run goes as the game ends (added 2026-12-02, the open servers)
+	NetCrypto_Wipe(linePasswordTexts, sizeof(linePasswordTexts));
+	memset(linePasswordRefused, 0, sizeof(linePasswordRefused));
+
 	if (!shared)
 	{
 		return;
@@ -2053,6 +2077,7 @@ void RelayList_FindGames(void)
 		shared->lineStates[place] = states[place];
 		shared->lineGames[place] = 0;
 		shared->lineRegions[place][0] = 0;
+		shared->linePasswords[place] = false;
 		shared->lineWhys[place] = NULL;
 	}
 
@@ -2131,12 +2156,13 @@ bool RelayList_AskForRelayKeysOn(int place, const char *region)
 }
 
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
-	uint8_t kem[kNetPqKemPublicBytes], const char **why)
+	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, const char **why)
 {
 	*place = -1;
 	memset(region, 0, kRelayListRegionLetters + 1);
 	memset(p384, 0, kNetCryptoP384PublicBytes);
 	memset(kem, 0, kNetPqKemPublicBytes);
+	*asksPassword = false;
 	*why = NULL;
 
 	if (!shared)
@@ -2163,6 +2189,7 @@ int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 
 			memcpy(kem, shared->keysKem, kNetPqKemPublicBytes);
 			memcpy(region, shared->keysGotRegion, kRelayListRegionLetters);
 			region[kRelayListRegionLetters] = 0;
+			*asksPassword = shared->keysAsksPassword;
 		}
 	}
 
@@ -2405,6 +2432,7 @@ bool RelayList_LineNow(int place, RelayListLineNow *out)
 	out->ours = LineIsOurs(place);
 	out->pingMs = -1;
 	out->access = AccessOn(place, &out->accessWhy);
+	out->passwordRefused = linePasswordRefused[place] && linePasswordTexts[place][0] == 0;
 
 	// A line without the yes is that, whatever an earlier find said: nothing has gone to it since, and nothing will until the yes
 	if (!TheLineIsAgreed(line))
@@ -2423,6 +2451,7 @@ bool RelayList_LineNow(int place, RelayListLineNow *out)
 		out->pingMs = shared->linePings[place];
 		out->games = shared->lineGames[place];
 		memcpy(out->region, shared->lineRegions[place], sizeof(out->region));
+		out->asksPassword = shared->linePasswords[place];
 		LeaveCriticalSection(&shared->lock);
 		out->region[kRelayListRegionLetters] = 0;
 
@@ -2436,6 +2465,23 @@ bool RelayList_LineNow(int place, RelayListLineNow *out)
 	}
 
 	return true;
+}
+
+// Added 2026-12-02 (the open servers): see relay_list.h. Only a line servers.cfg has.
+char *RelayList_PasswordTextOn(int place)
+{
+	Server();
+	return place >= 0 && place < theFile.serverCount ? linePasswordTexts[place] : NULL;
+}
+
+// Added 2026-12-02 (the open servers): see relay_list.h
+void RelayList_PasswordRefusedOn(int place)
+{
+	if (place >= 0 && place < kServersCfgMostLines)
+	{
+		NetCrypto_Wipe(linePasswordTexts[place], sizeof(linePasswordTexts[place]));
+		linePasswordRefused[place] = true;
+	}
 }
 
 int RelayList_ApprovedLines(int *places, int most)
