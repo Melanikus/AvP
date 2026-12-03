@@ -133,6 +133,7 @@ namespace
 		IDirect3DSurface9 *oldWay = ReadBack(device, pictures.picture[0]);
 		IDirect3DSurface9 *seamWay = ReadBack(device, pictures.picture[1]);
 		IDirect3DSurface9 *difference = 0;
+		bool keepPictures = pictures.frame == RenderSeam_CompareFrame;
 
 		if (oldWay && seamWay && SUCCEEDED(device->CreateOffscreenPlainSurface(pictures.width, pictures.height, pictures.format, D3DPOOL_SYSTEMMEM, &difference, NULL)))
 		{
@@ -194,6 +195,7 @@ namespace
 						}
 
 						difference->UnlockRect();
+						keepPictures = keepPictures || differing > 0;
 
 						char line[400];
 						_snprintf(line, sizeof(line) - 1, "render compare: frame %d, list %d of the frame, %s (%s): %llu of %llu pixels differ, largest difference %u, "
@@ -211,7 +213,16 @@ namespace
 				oldWay->UnlockRect();
 			}
 
-			// The three pictures, named by frame, the list's place in the frame, the list and its part
+			// The three pictures, named by frame, the list's place in the frame, the list and its part: always for the frame -rendercompare=N
+			// names, and for any other compared frame only when a pixel differs
+			if (!keepPictures)
+			{
+				oldWay->Release();
+				seamWay->Release();
+				difference->Release();
+				return;
+			}
+
 			char const *const folder = GetSaveFolderPath();
 			std::string const where = std::string(folder ? folder : "") + "pictures\\";
 			char name[120];
