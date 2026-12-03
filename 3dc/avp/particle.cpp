@@ -49,6 +49,7 @@
 #include "d3d_hud.h"
 #include "tables.h"
 #include "d3d_render.h"
+#include "render_seam.h"   // RenderSeam_ParticlesInTheTick: whether the sim's step moves the effects
 
 #define RGBALIGHT_MAKE(r,g,b,a) RGBA_MAKE(r,g,b,a)
 
@@ -83,11 +84,11 @@ void InitialiseRainDrops(void);
 void HandleRipples(void);
 void AddRipple(int x,int z,int amplitude);
 void MakeMolotovExplosionAt(VECTORCH *positionPtr,int seed);
-static void HandleVolumetricExplosion(VOLUMETRIC_EXPLOSION *expPtr);
+static void HandleVolumetricExplosion(VOLUMETRIC_EXPLOSION *expPtr, bool update, bool draw);
 void DrawXenoborgMainLaserbeam(LASER_BEAM_DESC *laserPtr);
 static void DrawXenoborgBeams(LASER_BEAM_DESC *aiming, LASER_BEAM_DESC *leftGun, LASER_BEAM_DESC *rightGun);
 extern bool NpcGhosts_XenoBeamsToDraw(STRATEGYBLOCK *ghost, LASER_BEAM_DESC *aiming, LASER_BEAM_DESC *leftGun, LASER_BEAM_DESC *rightGun); // npc_ghosts.cpp
-void HandlePheromoneTrails(void);
+static void HandlePheromoneTrails(bool decay, bool draw);
 void RenderTrailSegment(PHEROMONE_TRAIL *trailPtr);
 void OutputTranslucentPolyList(void);
 void RenderLightFlare(VECTORCH *positionPtr, unsigned int colour);
@@ -1652,20 +1653,15 @@ void MakeParticle(VECTORCH *positionPtr, VECTORCH *velocityPtr, enum PARTICLE_ID
 	}
 }
 
-void HandleParticleSystem(void)
+// THE PARTICLES' OWN MOVE, once a frame: smoke rises and drifts, sparks and flames fall and hit the walls (a flame or a flechette
+// hurts what it hits: ParticleDynamics), and each gets its size and colour and is marked not drawn yet this frame. HandleParticleSystem
+// does it, unless the sim's step does (-renderparticlesinthetick, render_seam.h). Moved out of HandleParticleSystem 2026-12-03 for
+// the AvP port; the loop is the game's own.
+static void MoveTheParticles(void)
 {
-	PARTICLE *particlePtr;
-	HandleRipples();
-//	D3D_DrawWaterTest();
-	
-//	HandleDecalSystem();
-	D3D_DecalSystem_End();
-
-//	textprint("Particles Active: %d\n",i);
-	D3D_DecalSystem_Setup();
+	PARTICLE *particlePtr = ParticleStorage;
 	int i = NumActiveParticles;
-	particlePtr = ParticleStorage;
-	
+
 	while (i--)
 	{
 		PARTICLE_DESC *particleDescPtr = &ParticleDescription[particlePtr->ParticleID];
@@ -2716,17 +2712,18 @@ void HandleParticleSystem(void)
 		}
 		particlePtr++;
 	}
+}
 
-	PostLandscapeRendering();
+// THE PARTICLES' AGE, once a frame: each loses the frame's time from its life, and one whose life is over goes (a burning one may
+// leave a puff of smoke). The blood particles are counted out here, and the gore spray stops while there are
+// MAX_NO_OF_BLOOD_PARTICLES of them (hmodel.cpp), so this count is the game's, not only the picture's (desync row 13).
+// HandleParticleSystem does it, unless the sim's step does. Moved out of HandleParticleSystem 2026-12-03 for the AvP port; the loop
+// is the game's own.
+static void AgeTheParticles(void)
+{
+	PARTICLE *particlePtr = ParticleStorage;
+	int i = NumActiveParticles;
 
-	// Modified 2026-11-09 by Melanikus for the AvP port (#177): from here to the end of this function, glass and the other see-through
-	// polygons don't write depth, as the 1999 game drew this stretch (its D3D_DecalSystem_Setup and _End), so particles behind a window
-	// still show
-	D3D_SeeThroughWithoutDepth_Begin();
-	OutputTranslucentPolyList();
-
-	i = NumActiveParticles;
-	particlePtr = ParticleStorage;
 	while(i--)
 	{
 		particlePtr->LifeTime -= NormalFrameTime;
@@ -2757,6 +2754,43 @@ void HandleParticleSystem(void)
 		{
 			particlePtr++;
 		}
+	}
+}
+
+void HandleParticleSystem(void)
+{
+	// With the effects in the sim's step (-renderparticlesinthetick, render_seam.h) the step has moved and aged them this frame, and
+	// only their drawing is left here. Modified 2026-12-03 for the AvP port.
+	bool const movedInTheStep = RenderSeam_ParticlesInTheTick;
+
+	if (!movedInTheStep)
+	{
+		HandleRipples();
+	}
+//	D3D_DrawWaterTest();
+	
+//	HandleDecalSystem();
+	D3D_DecalSystem_End();
+
+//	textprint("Particles Active: %d\n",i);
+	D3D_DecalSystem_Setup();
+
+	if (!movedInTheStep)
+	{
+		MoveTheParticles();
+	}
+
+	PostLandscapeRendering();
+
+	// Modified 2026-11-09 for the AvP port (#177): from here to the end of this function, glass and the other see-through
+	// polygons don't write depth, as the 1999 game drew this stretch (its D3D_DecalSystem_Setup and _End), so particles behind a window
+	// still show
+	D3D_SeeThroughWithoutDepth_Begin();
+	OutputTranslucentPolyList();
+
+	if (!movedInTheStep)
+	{
+		AgeTheParticles();
 	}
 
 	{
@@ -3000,17 +3034,176 @@ void HandleParticleSystem(void)
 			}
 		}
 	}
-	HandlePheromoneTrails();
+	HandlePheromoneTrails(!movedInTheStep, true);
 	{
 		int i;
 		for(i=0; i<MAX_NO_OF_EXPLOSIONS; i++)
 		{
 			if (ExplosionStorage[i].LifeTime)
-				HandleVolumetricExplosion(&ExplosionStorage[i]);
+				HandleVolumetricExplosion(&ExplosionStorage[i], !movedInTheStep, true);
 		}
 	}
 
 	D3D_SeeThroughWithoutDepth_End();
+}
+
+// THE MOVE THE DRAWING GAVE A PARTICLE IT DREW, once a frame: blood falls and splashes (an alien's burns what it lands on:
+// ParticleDynamics), flames fall and scorch, fire and flare smoke drift. RenderAllParticlesFurtherAwayThan gives it to each particle
+// it draws, unless the sim's step gives it to every particle (-renderparticlesinthetick, render_seam.h). Moved out of
+// RenderAllParticlesFurtherAwayThan 2026-12-03 for the AvP port; the code is the game's own.
+static void MoveAParticleTheDrawingMoved(PARTICLE *particlePtr)
+{
+	switch (particlePtr->ParticleID)
+	{
+		case PARTICLE_ALIEN_BLOOD:
+		{
+			{
+				VECTORCH obstacleNormal;
+				int moduleIndex;
+
+				if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex))
+				{
+					if (moduleIndex!=-1)
+					{
+						int i = 1;
+						MATRIXCH orientation;
+						MakeMatrixFromDirection(&obstacleNormal,&orientation);
+						while (i--)
+						{
+							VECTORCH velocity;
+							velocity.vx = ((FastRandom()&1023) - 512);
+							velocity.vy = ((FastRandom()&1023) - 512);
+							velocity.vz = (255+(FastRandom()&255));
+							RotateVector(&velocity,&orientation);
+							MakeParticle(&(particlePtr->Position),&(velocity),PARTICLE_IMPACTSMOKE);
+						}
+						MakeDecal(DECAL_SCORCHED,&obstacleNormal,&(particlePtr->Position),moduleIndex);
+					}
+					particlePtr->LifeTime = 0;
+				}
+			}
+
+			particlePtr->Velocity.vy += MUL_FIXED(10000,NormalFrameTime);
+			AddEffectsOfForceGenerators(&particlePtr->Position,&particlePtr->Velocity,32*16);
+
+			break;
+		}
+		case PARTICLE_PREDATOR_BLOOD:
+		{
+			{
+				VECTORCH obstacleNormal;
+				int moduleIndex;
+
+				if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex))//&& !(FastRandom()&15))
+				{
+					if (moduleIndex!=-1)
+					{
+						MakeDecal(DECAL_PREDATOR_BLOOD,&obstacleNormal,&(particlePtr->Position),moduleIndex);
+					}
+					particlePtr->LifeTime = 0;
+				}
+			}
+
+			particlePtr->Velocity.vy += MUL_FIXED(10000,NormalFrameTime);
+			AddEffectsOfForceGenerators(&particlePtr->Position,&particlePtr->Velocity,32*16);
+			break;
+		}
+		case PARTICLE_HUMAN_BLOOD:
+		{
+			{
+				VECTORCH obstacleNormal;
+				int moduleIndex;
+
+				if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex))//&& !(FastRandom()&15))
+				{
+					if (moduleIndex!=-1)
+					{
+						MakeDecal(DECAL_HUMAN_BLOOD,&obstacleNormal,&(particlePtr->Position),moduleIndex);
+					}
+					particlePtr->LifeTime = 0;
+				}
+			}
+
+			particlePtr->Velocity.vy += MUL_FIXED(10000,NormalFrameTime);
+			AddEffectsOfForceGenerators(&particlePtr->Position,&particlePtr->Velocity,32*16);
+			break;
+		}
+		case PARTICLE_ANDROID_BLOOD:
+		{
+			{
+				VECTORCH obstacleNormal;
+				int moduleIndex;
+
+				if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex))//&& !(FastRandom()&15))
+				{
+					if (moduleIndex!=-1)
+					{
+						MakeDecal(DECAL_ANDROID_BLOOD,&obstacleNormal,&(particlePtr->Position),moduleIndex);
+					}
+					particlePtr->LifeTime = 0;
+				}
+			}
+
+			particlePtr->Velocity.vy += MUL_FIXED(10000,NormalFrameTime);
+			AddEffectsOfForceGenerators(&particlePtr->Position,&particlePtr->Velocity,32*16);
+			break;
+		}
+		case PARTICLE_FLARESMOKE:
+		{
+			{
+				VECTORCH impulse={0,0,0};
+				int t = MUL_FIXED(NormalFrameTime,NormalFrameTime*4);
+				AddEffectsOfForceGenerators(&particlePtr->Position,&impulse,8);
+				particlePtr->Position.vx += MUL_FIXED(impulse.vx,t);
+				particlePtr->Position.vy += MUL_FIXED(impulse.vy,t);
+				particlePtr->Position.vz += MUL_FIXED(impulse.vz,t);
+
+			}
+			break;
+		}
+		case PARTICLE_FLAME:
+		case PARTICLE_NONDAMAGINGFLAME:
+		case PARTICLE_PARGEN_FLAME:
+		{
+			{
+				VECTORCH obstacleNormal;
+				int moduleIndex;
+
+				if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex) && !(FastRandom()&15))
+				{
+					if (particlePtr->ParticleID!=PARTICLE_NONDAMAGINGFLAME) {
+						if (moduleIndex!=-1)
+						{
+							MakeDecal(DECAL_SCORCHED,&obstacleNormal,&(particlePtr->Position),moduleIndex);
+						}
+					}
+				}
+			}
+			particlePtr->Velocity.vy -= MUL_FIXED(8000,NormalFrameTime);
+			break;
+		}
+		case PARTICLE_FIRE:
+		{
+			particlePtr->Position.vx += MUL_FIXED(particlePtr->Velocity.vx,NormalFrameTime);
+			particlePtr->Position.vy += MUL_FIXED(particlePtr->Velocity.vy,NormalFrameTime);
+			particlePtr->Position.vz += MUL_FIXED(particlePtr->Velocity.vz,NormalFrameTime);
+			particlePtr->Velocity.vy -= MUL_FIXED(4000,NormalFrameTime);
+			break;
+		}
+		case PARTICLE_NONCOLLIDINGFLAME:
+		{
+			particlePtr->Position.vx += MUL_FIXED(particlePtr->Velocity.vx,NormalFrameTime);
+			particlePtr->Position.vy += MUL_FIXED(particlePtr->Velocity.vy,NormalFrameTime);
+			particlePtr->Position.vz += MUL_FIXED(particlePtr->Velocity.vz,NormalFrameTime);
+			particlePtr->Velocity.vy -= MUL_FIXED(8000,NormalFrameTime);
+			break;
+		}
+		default:
+		{
+			// the others only show: the drawing never moved them
+			break;
+		}
+	}
 }
 
 void RenderAllParticlesFurtherAwayThan(int zThreshold)
@@ -3030,165 +3223,22 @@ void RenderAllParticlesFurtherAwayThan(int zThreshold)
 				particlePtr->NotYetRendered = false;
 				switch (particlePtr->ParticleID)
 				{
-					case PARTICLE_ALIEN_BLOOD:
-					{
-						RenderParticle(particlePtr);
-						{
-							VECTORCH obstacleNormal;
-							int moduleIndex;
-
-							if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex))
-							{
-								if (moduleIndex!=-1)
-								{
-									int i = 1;
-									MATRIXCH orientation;
-									MakeMatrixFromDirection(&obstacleNormal,&orientation);
-									while (i--)
-									{
-										VECTORCH velocity;
-										velocity.vx = ((FastRandom()&1023) - 512);
-										velocity.vy = ((FastRandom()&1023) - 512);
-										velocity.vz = (255+(FastRandom()&255));
-										RotateVector(&velocity,&orientation);
-										MakeParticle(&(particlePtr->Position),&(velocity),PARTICLE_IMPACTSMOKE);
-									}
-									MakeDecal(DECAL_SCORCHED,&obstacleNormal,&(particlePtr->Position),moduleIndex);
-								}
-								particlePtr->LifeTime = 0;
-							}
-						}
-
-						particlePtr->Velocity.vy += MUL_FIXED(10000,NormalFrameTime);
-						AddEffectsOfForceGenerators(&particlePtr->Position,&particlePtr->Velocity,32*16);
-
-						break;
-					}
-					case PARTICLE_PREDATOR_BLOOD:
-					{
-						RenderParticle(particlePtr);
-						{
-							VECTORCH obstacleNormal;
-							int moduleIndex;
-
-							if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex))//&& !(FastRandom()&15))
-							{
-								if (moduleIndex!=-1)
-								{
-									MakeDecal(DECAL_PREDATOR_BLOOD,&obstacleNormal,&(particlePtr->Position),moduleIndex);
-								}
-								particlePtr->LifeTime = 0;
-							}
-						}
-
-						particlePtr->Velocity.vy += MUL_FIXED(10000,NormalFrameTime);
-						AddEffectsOfForceGenerators(&particlePtr->Position,&particlePtr->Velocity,32*16);
-						break;
-					}
-					case PARTICLE_HUMAN_BLOOD:
-					{
-						RenderParticle(particlePtr);
-						{
-							VECTORCH obstacleNormal;
-							int moduleIndex;
-
-							if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex))//&& !(FastRandom()&15))
-							{
-								if (moduleIndex!=-1)
-								{
-									MakeDecal(DECAL_HUMAN_BLOOD,&obstacleNormal,&(particlePtr->Position),moduleIndex);
-								}
-								particlePtr->LifeTime = 0;
-							}
-						}
-
-						particlePtr->Velocity.vy += MUL_FIXED(10000,NormalFrameTime);
-						AddEffectsOfForceGenerators(&particlePtr->Position,&particlePtr->Velocity,32*16);
-						break;
-					}
-					case PARTICLE_ANDROID_BLOOD:
-					{
-						RenderParticle(particlePtr);
-						{
-							VECTORCH obstacleNormal;
-							int moduleIndex;
-
-							if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex))//&& !(FastRandom()&15))
-							{
-								if (moduleIndex!=-1)
-								{
-									MakeDecal(DECAL_ANDROID_BLOOD,&obstacleNormal,&(particlePtr->Position),moduleIndex);
-								}
-								particlePtr->LifeTime = 0;
-							}
-						}
-
-						particlePtr->Velocity.vy += MUL_FIXED(10000,NormalFrameTime);
-						AddEffectsOfForceGenerators(&particlePtr->Position,&particlePtr->Velocity,32*16);
-						break;
-					}
-					case PARTICLE_FLARESMOKE:
-					{
-						RenderParticle(particlePtr);
-						{
-							VECTORCH impulse={0,0,0};
-							int t = MUL_FIXED(NormalFrameTime,NormalFrameTime*4);
-							AddEffectsOfForceGenerators(&particlePtr->Position,&impulse,8);
-							particlePtr->Position.vx += MUL_FIXED(impulse.vx,t);
-							particlePtr->Position.vy += MUL_FIXED(impulse.vy,t);
-							particlePtr->Position.vz += MUL_FIXED(impulse.vz,t);
-
-						}
-						break;
-					}
-					case PARTICLE_FLAME:
-					case PARTICLE_NONDAMAGINGFLAME:
-					case PARTICLE_PARGEN_FLAME:
-					{
-						RenderParticle(particlePtr);
-						{
-							VECTORCH obstacleNormal;
-							int moduleIndex;
-
-							if (ParticleDynamics(particlePtr,&obstacleNormal,&moduleIndex) && !(FastRandom()&15))
-							{
-								if (particlePtr->ParticleID!=PARTICLE_NONDAMAGINGFLAME) {
-									if (moduleIndex!=-1)
-									{
-										MakeDecal(DECAL_SCORCHED,&obstacleNormal,&(particlePtr->Position),moduleIndex);
-									}
-								}
-							}
-						}
-						particlePtr->Velocity.vy -= MUL_FIXED(8000,NormalFrameTime);
-						break;
-					}
-					case PARTICLE_FIRE:
-					{
-						RenderParticle(particlePtr);
-
-						particlePtr->Position.vx += MUL_FIXED(particlePtr->Velocity.vx,NormalFrameTime);
-						particlePtr->Position.vy += MUL_FIXED(particlePtr->Velocity.vy,NormalFrameTime);
-						particlePtr->Position.vz += MUL_FIXED(particlePtr->Velocity.vz,NormalFrameTime);
-						particlePtr->Velocity.vy -= MUL_FIXED(4000,NormalFrameTime);
-						break;
-					}
-					case PARTICLE_NONCOLLIDINGFLAME:
-					{
-						RenderParticle(particlePtr);
-						
-						particlePtr->Position.vx += MUL_FIXED(particlePtr->Velocity.vx,NormalFrameTime);
-						particlePtr->Position.vy += MUL_FIXED(particlePtr->Velocity.vy,NormalFrameTime);
-						particlePtr->Position.vz += MUL_FIXED(particlePtr->Velocity.vz,NormalFrameTime);
-						particlePtr->Velocity.vy -= MUL_FIXED(8000,NormalFrameTime);
-						break;
-					}
 					case PARTICLE_FLECHETTE:
 					case PARTICLE_FLECHETTE_NONDAMAGING:
 					{
 						RenderFlechetteParticle(particlePtr);
 						break;
 					}
+					case PARTICLE_ALIEN_BLOOD:
+					case PARTICLE_PREDATOR_BLOOD:
+					case PARTICLE_HUMAN_BLOOD:
+					case PARTICLE_ANDROID_BLOOD:
+					case PARTICLE_FLARESMOKE:
+					case PARTICLE_FLAME:
+					case PARTICLE_NONDAMAGINGFLAME:
+					case PARTICLE_PARGEN_FLAME:
+					case PARTICLE_FIRE:
+					case PARTICLE_NONCOLLIDINGFLAME:
 					case PARTICLE_STEAM:
 					case PARTICLE_BLACKSMOKE:
 					case PARTICLE_IMPACTSMOKE:
@@ -3220,9 +3270,55 @@ void RenderAllParticlesFurtherAwayThan(int zThreshold)
 						break;
 					}
 				}
+
+				// Then the move the drawing gives a particle it draws, unless the sim's step gives it to every particle
+				if (!RenderSeam_ParticlesInTheTick)
+				{
+					MoveAParticleTheDrawingMoved(particlePtr);
+				}
 			}
 		}
 		particlePtr++;
+	}
+}
+
+// THE EFFECTS, IN THE SIM'S STEP (the render seam's -renderparticlesinthetick, render_seam.h). The particles moved and aged only in the
+// drawing: HandleParticleSystem (from MaintainHUD) moved and aged them all, and the drawing moved the ones it drew. But particles are
+// part of the game: an alien's blood burns what it lands on, a flame or a flechette hurts what it hits (ParticleDynamics), and the gore
+// spray stops while there are MAX_NO_OF_BLOOD_PARTICLES blood particles (hmodel.cpp). So a game that drew nothing kept every blood
+// particle, reached that number and stopped spraying (desync row 13), and blood and flames hurt only where a camera looked. Here,
+// once a frame right after the models, every effect gets what the drawing gave it, in the same order: the drawn particles' move (now
+// every particle's), the ripples, the particles' own move, their age, then the scent trails' fading and the explosions' spreading.
+// Their random numbers now come from the sim's own ring, the same in every game. wrong is the control (-renderparticleswrong): no
+// particle ages, so none goes and the blood count climbs. Added 2026-12-03 for the AvP port.
+void Particles_UpdateInTheSimStep(bool wrong)
+{
+	PARTICLE *particlePtr = ParticleStorage;
+	int i = NumActiveParticles;
+
+	// The particles there are now. A splash's puff of smoke, made here, is smoke, which the drawing never moved either
+	while (i--)
+	{
+		MoveAParticleTheDrawingMoved(particlePtr);
+		particlePtr++;
+	}
+
+	HandleRipples();
+	MoveTheParticles();
+
+	if (!wrong)
+	{
+		AgeTheParticles();
+	}
+
+	HandlePheromoneTrails(true, false);
+
+	for (int e = 0; e < MAX_NO_OF_EXPLOSIONS; e++)
+	{
+		if (ExplosionStorage[e].LifeTime)
+		{
+			HandleVolumetricExplosion(&ExplosionStorage[e], true, false);
+		}
 	}
 }
 
@@ -4313,7 +4409,10 @@ void MakeMolotovExplosionAt(VECTORCH *positionPtr,int seed)
 	//	MakeLightElement(positionPtr, LIGHTELEMENT_EXPLOSION);
 }
 
-static void HandleVolumetricExplosion(VOLUMETRIC_EXPLOSION *expPtr)
+// One explosion's frame: draw draws its surface; update spreads it (its corners move, stop at the walls if the detail level lets them)
+// and takes the frame's time from its life. Both, as the game always did, unless the sim's step spreads it (-renderparticlesinthetick,
+// render_seam.h). Modified 2026-12-03 for the AvP port.
+static void HandleVolumetricExplosion(VOLUMETRIC_EXPLOSION *expPtr, bool update, bool draw)
 {
 	PARTICLE particle;
 	int velocityModifier;
@@ -4322,9 +4421,12 @@ static void HandleVolumetricExplosion(VOLUMETRIC_EXPLOSION *expPtr)
 	if (!expPtr->LifeTime)
 		return;
 
-	RenderExplosionSurface(expPtr);
+	if (draw)
+	{
+		RenderExplosionSurface(expPtr);
+	}
 	
-	if (expPtr->ExplosionPhase)
+	if (update && expPtr->ExplosionPhase)
 	{
 		int v = (DIV_FIXED(SPHERE_VERTICES, expPtr->NumberVerticesMoving+1)+ONE_FIXED);
 		velocityModifier = MUL_FIXED(GetSin((expPtr->LifeTime/64) & 4095)/16,v);
@@ -4853,7 +4955,10 @@ void PlayerPheromoneTrail(DYNAMICSBLOCK *dynPtr)
 	trailPtr->Size[1] = 127*65536*4-MUL_FIXED(TRAIL_DECAY_SPEED,PrevNormalFrameTime);
 }
 
-void HandlePheromoneTrails(void)
+// The scent trails' frame: decay fades each by the frame's time and lets one go once it has faded; draw draws the ones left. Both, as
+// the game always did, unless the sim's step fades them (-renderparticlesinthetick, render_seam.h). Modified 2026-12-03 for the AvP
+// port.
+static void HandlePheromoneTrails(bool decay, bool draw)
 {
 	PHEROMONE_TRAIL *trailPtr;
 	int decayDelta;
@@ -4872,18 +4977,25 @@ void HandlePheromoneTrails(void)
 #endif
 	while(i--)
 	{
-		trailPtr->Size[0] -= decayDelta;
-		trailPtr->Size[1] -= decayDelta;
-		if (trailPtr->Size[1]<0) trailPtr->Size[1]=0;
-		if (trailPtr->Size[0]<0)
+		if (decay)
 		{
-			DeallocatePheromoneTrail(trailPtr);
+			trailPtr->Size[0] -= decayDelta;
+			trailPtr->Size[1] -= decayDelta;
+			if (trailPtr->Size[1]<0) trailPtr->Size[1]=0;
+			if (trailPtr->Size[0]<0)
+			{
+				// the last trail takes its place, and is looked at next
+				DeallocatePheromoneTrail(trailPtr);
+				continue;
+			}
 		}
-		else
+
+		if (draw)
 		{
-			RenderTrailSegment(trailPtr);	
-			trailPtr++;
+			RenderTrailSegment(trailPtr);
 		}
+
+		trailPtr++;
 	}
 }
 
