@@ -1595,18 +1595,14 @@ enum TEXTSTRING_ID
 	TEXTSTRING_ONLINE_MS,                          // after a line's round trip
 	TEXTSTRING_ONLINE_PING_ASKING,                // in a line's ping's place while it's being asked (2026-11-11)
 	TEXTSTRING_ONLINE_PING_NOANSWER,              // and once it didn't answer
-	TEXTSTRING_ONLINE_NOYES,                       // a line's state, in words (online_page_rules.h, OnlineLines_StateLine)
-	TEXTSTRING_ONLINE_REFUSED,
-	TEXTSTRING_ONLINE_WAITING,                     // then the code
+	TEXTSTRING_ONLINE_NOYES,                       // a line's state, in words (online_page_rules.h, OnlineLines_StateLine; modified
+	                                              // 2026-12-03, version 118: no refused, waiting or approved states)
 	TEXTSTRING_ONLINE_NOANSWER,                    // then the game's own words for why
 	TEXTSTRING_ONLINE_NOANSWER_AFTER,
-	TEXTSTRING_ONLINE_NOTASKED,
-	TEXTSTRING_ONLINE_APPROVED_GAMES,              // then how many games
-	TEXTSTRING_ONLINE_APPROVED_GAMES_AFTER,
-	TEXTSTRING_ONLINE_APPROVED_FINDING,
-	TEXTSTRING_ONLINE_APPROVED_NOGAMES,            // then the game's own words for why
-	TEXTSTRING_ONLINE_APPROVED_NOTVISITED,         // then the most servers one find asks
-	TEXTSTRING_ONLINE_APPROVED_NOTVISITED_AFTER,
+	TEXTSTRING_ONLINE_NOTASKED,                    // then the most servers one find asks
+	TEXTSTRING_ONLINE_NOTASKED_AFTER,
+	TEXTSTRING_ONLINE_GAMES,                       // then how many games
+	TEXTSTRING_ONLINE_GAMES_AFTER,
 	TEXTSTRING_ONLINE_NEWID_HELP,                  // Make a new identity's help
 	TEXTSTRING_ONLINE_NEWID_WAIT,
 	TEXTSTRING_ONLINE_PASSWORD,                    // a line's Password row (the open servers, 2026-12-02): before its stars
