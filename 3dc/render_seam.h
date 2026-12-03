@@ -129,6 +129,10 @@ extern int RenderSeam_RandomDrawsAt;   // -renderrandomdraws=N; 0 when not count
 //                           visibility pass again, so everything goes far, which the compares must find
 extern bool RenderSeam_RoomsInTheTick;
 extern int  RenderSeam_RoomsWrongFrom;
+
+// -renderextradraws=N: N more random numbers drawn as each frame's drawing starts (winmain.cpp), the check for -renderownrandom: without
+// the drawing's own ring they come from the sim's and must change the sim; with it, they must not
+extern int  RenderSeam_ExtraDrawingDraws;
 void RenderSeam_SimStepAfterTheTick();
 void RenderSeam_NoteARandomDraw(const char *ring, void *caller);
 
