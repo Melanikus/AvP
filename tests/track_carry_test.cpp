@@ -283,6 +283,22 @@ static void TestStepHappens()
 		"HOSTILE: no list, or a count that isn't one: it happens, nothing read");
 }
 
+static void TestSqueeze()
+{
+	printf("12. Any squeeze kills:\n");
+
+	Check(TrackCarry_IsSolid(false, false, false), "the level, a prop, a parked vehicle: solid");
+	bool const alienSolid = TrackCarry_IsSolid(true, true, false);
+	Check(alienSolid && TrackCarry_Decide(true, false, !alienSolid, false) == TrackCarryOutcome::Crushed,
+		"an alien the hull pins him against, no room left: solid, he is crushed (the owner: \"any squeeze kills\")");
+	Check(TrackCarry_Decide(true, false, true, false) == TrackCarryOutcome::Pushed, "the same alien with room left: pushed, never hurt (the flicker he liked)");
+	bool const riderSolid = TrackCarry_IsSolid(true, true, true);
+	Check(!riderSolid && TrackCarry_Decide(false, true, !riderSolid, false) == TrackCarryOutcome::Carried,
+		"two riders carried together through a turn: never solid to each other, both carried (65747754)");
+	Check(TrackCarry_IsSolid(true, true, false), "a rider that stayed where it is: in the way like anyone");
+	Check(!TrackCarry_IsSolid(true, false, false), "a dead body or an inanimate thing: never solid (rule 10)");
+}
+
 int main()
 {
 	TestDecide();
@@ -297,6 +313,7 @@ int main()
 	TestDead();
 	TestDeadKinds();
 	TestStepHappens();
+	TestSqueeze();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
