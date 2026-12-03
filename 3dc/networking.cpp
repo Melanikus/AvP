@@ -87,6 +87,8 @@
 #include "net_relay.h"
 #include "net_identity.h"
 #include "net_identity_run.h"
+#include "net_install_id.h"   // the install id's words (its read, net_install_id.cpp, isn't in this build yet: PlayerIdForTheLine)
+#include "net_player_id.h"    // the player's ID for a server (version 118; added 2026-12-03 for the AvP port)
 #include "net_peer_v2.h"
 #include "net_relay_v2.h"
 #include "net_relay_keys.h"
@@ -937,6 +939,22 @@ static uint32_t relayV2SealsRefused = 0;     // version 1 messages the session w
 static bool relayV2AsksPassword = false;
 static bool relayV2PasswordSent = false;
 static const char *const kPasswordFirst = "this server asks for a password: type it on its row of the Online page (12 to 52 letters, digits and signs)";
+// A relay that wants the player's ID first ("playerId":1 with its keys; added 2026-12-03 for the AvP port, version 118): a PLAYER_ID goes,
+// sealed, before each PASSWORD, HOST_OPEN and JOIN (net_relay.h). The ID itself is never kept here: it's worked out as it's sent, and wiped.
+static bool relayV2WantsPlayerId = false;
+static_assert(kNetRelayPlayerIdBytes == kNetPlayerIdBytes, "a PLAYER_ID message carries the whole of net_player_id.h's ID");
+
+// The player's ID for the line in play: from this PC's install id and that line's fingerprint (net_player_id.h), into id, wiped by whoever
+// asked. A STAND-IN for now (added 2026-12-03 for the AvP port): the install id's read isn't built into the game until the release's scan of
+// a CI-built program that carries it clears it, so this gives no ID, with the install id's own words for why, and a relay that wants one
+// is refused before anything goes to it: never sent an ID, nor zeros. DEBT: the read goes here, then NetPlayerId_For with the line's
+// fingerprint.
+static bool PlayerIdForTheLine(uint8_t id[kNetPlayerIdBytes], const char **why)
+{
+	NetCrypto_Wipe(id, kNetPlayerIdBytes);
+	*why = NetInstallId_Words(kNetInstallIdMissing);
+	return false;
+}
 
 static bool HasMagic(const uint8_t *data, size_t size, const char magic[5])
 {
@@ -957,6 +975,7 @@ static void RelayV2Forget()
 	relayV2Ms = 0;
 	relayV2AsksPassword = false;
 	relayV2PasswordSent = false;
+	relayV2WantsPlayerId = false;
 }
 
 // The session's words for why it ended, the game's own fixed words. Refusal 22 (a player the relay hasn't approved) gets no answer at all
@@ -1078,7 +1097,25 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 			return kRelayV2None;
 		}
 
+		// A relay that wants the player's ID: nothing more goes to it unless this copy can work its ID out (added 2026-12-03 for the AvP
+		// port, version 118). It's worked out here only to know, and wiped at once: each PLAYER_ID works it out again as it's sent.
+		if (wantsPlayerId)
+		{
+			uint8_t id[kNetPlayerIdBytes];
+			const char *idWhy = NULL;
+			bool const canSay = PlayerIdForTheLine(id, &idWhy);
+			NetCrypto_Wipe(id, sizeof(id));
+
+			if (!canSay)
+			{
+				*why = idWhy;
+				RelayV2Forget();
+				return kRelayV2None;
+			}
+		}
+
 		relayV2AsksPassword = asksPassword;
+		relayV2WantsPlayerId = wantsPlayerId;
 
 		// A host asks with no region: its relay's own region comes with the keys, and the room is opened in it (2026-11-11)
 		if (!relayV2Region[0])
@@ -1222,6 +1259,24 @@ static void RelaySealPassword(uint16_t port, uint32_t now)
 	NetCrypto_Wipe(message, sizeof(message));
 }
 
+// A relay that wants the player's ID: its PLAYER_ID, sealed, to the control port the PASSWORD, HOST_OPEN or JOIN after it goes to. The ID
+// is worked out as it's sent, and it and the message that held it are wiped. Added 2026-12-03 for the AvP port (version 118).
+static void RelaySealPlayerId(uint16_t port, uint32_t now)
+{
+	uint8_t id[kNetPlayerIdBytes];
+	uint8_t message[kNetRelayMessageBytes];
+	const char *why = NULL;
+	bool const written = PlayerIdForTheLine(id, &why) && NetRelay_WritePlayerId(id, message);
+
+	if (!written || relayV2Step != kRelayV2Ready || !relayV2Session.Seal(message, port, now))
+	{
+		relayV2SealsRefused++;
+	}
+
+	NetCrypto_Wipe(id, sizeof(id));
+	NetCrypto_Wipe(message, sizeof(message));
+}
+
 // What one of net_relay.h's machines wants sent: through the v2 channel, each message sealed, never plain (modified 2026-11-10 by Melanikus
 // for the AvP port, #175 PR 3a: version 1's plain sends are gone)
 template <typename End>
@@ -1233,6 +1288,13 @@ static void RelayControlSendAll(ENetHost *on, End &end)
 
 	for (size_t i = 0; i < count; i++)
 	{
+		// A relay that wants the player's ID gets it first of all, before each HOST_OPEN and JOIN and so before their PASSWORD, retries too
+		// (added 2026-12-03 for the AvP port, version 118): it drops all three until it has the ID, and answers nothing to it
+		if (relayV2WantsPlayerId && NetRelay_GoesAfterPlayerId(sends[i].bytes))
+		{
+			RelaySealPlayerId(sends[i].port, now);
+		}
+
 		// A relay only for friends gets its PASSWORD first, before each HOST_OPEN and JOIN, retries too (added 2026-12-02, the open servers)
 		if (relayV2AsksPassword && NetRelay_GoesAfterPassword(sends[i].bytes))
 		{
