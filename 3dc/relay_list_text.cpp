@@ -981,7 +981,7 @@ RelayListRefusal RelayList_ReadOwner(const char *body, size_t bytes, uint8_t own
 // Added 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft): see relay_list_text.h. Modified 2026-11-10 (#175): the
 // answer's region is given back, not compared with one asked about.
 RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char region[kRelayListRegionLetters + 1],
-	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password)
+	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password, bool *open)
 {
 	memset(p384, 0, kNetCryptoP384PublicBytes);
 	memset(kem, 0, kNetPqKemPublicBytes);
@@ -991,6 +991,11 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		*password = false;
 	}
 
+	if (open)
+	{
+		*open = false;
+	}
+
 	if (!region)
 	{
 		return kRelayListBadRegion;
@@ -998,7 +1003,7 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 
 	region[0] = '\0';
 
-	if (!password)
+	if (!password || !open)
 	{
 		return kRelayListEndsTooSoon;
 	}
