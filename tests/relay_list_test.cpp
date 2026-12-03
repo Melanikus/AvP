@@ -1337,6 +1337,31 @@ static void TestNoAccessRequestText()
 	Check(identityHeader.size() > 1000 && !Has(identityHeader, "NetIdentity_FingerprintFromHex") &&
 		!Has(identityHeader, "kNetIdentityFingerprintHexBytes"),
 		"SOURCE: and net_identity.h has no reader of a fingerprint's hex, nor its size: its one caller in the game went");
+
+	// And the request's words, which nothing shows any more (modified 2026-12-03 for the AvP port): the name to send's, the request's own
+	// waits and refusals, and a new identity's wait for every answer. The Online page's header says nothing of a server letting this PC
+	// in or approving it, nor of the access code's row, which went with the open servers.
+	std::string const ids = ReadSource("3dc/avp/langenum.h");
+	std::string const words = ReadSource("3dc/avp/language.cpp");
+	std::string const pageHeader = ReadSource("3dc/avp/win95/frontend/online_page.h");
+	Check(ids.size() > 1000 && words.size() > 1000 && pageHeader.size() > 1000, "langenum.h, language.cpp and online_page.h were found and read");
+	const char *const idsGone[] = { "TEXTSTRING_ACCESS_NAME,", "TEXTSTRING_ACCESS_NAME_HELP,", "TEXTSTRING_ACCESS_CANT_REACH,",
+		"TEXTSTRING_ACCESS_WAIT_A_MINUTE,", "TEXTSTRING_ACCESS_NAME_EMPTY,", "TEXTSTRING_ACCESS_NAME_TOO_LONG,", "TEXTSTRING_ACCESS_NAME_BAD_LETTER,",
+		"TEXTSTRING_ACCESS_NAME_SPACE_AT_END,", "TEXTSTRING_ACCESS_NAME_LEFT_OUT,", "TEXTSTRING_ONLINE_NEWID_WAIT," };
+	bool noIdLeft = true;
+
+	for (const char *id : idsGone)
+	{
+		noIdLeft = noIdLeft && !Has(ids, id);
+	}
+
+	Check(noIdLeft && !Has(words, "\t\"Name to send\",\n") && !Has(words, "\t\"Couldn't reach the server.\",\n") &&
+		!Has(words, "\t\"Wait a minute before asking again.\",\n") && !Has(words, "\t\"Type a name to send first.\",\n") &&
+		!Has(words, "\t\"Wait for every server's answer first, then make a new identity.\",\n"),
+		"SOURCE: none of the request's words is left, nor their ids: the name to send's, its waits and refusals, and a new identity's wait");
+	Check(!Has(pageHeader, "let this PC in") && !Has(pageHeader, "has approved this PC") && !Has(pageHeader, "approve you again") &&
+		!Has(pageHeader, "Copy access code"),
+		"SOURCE: and the Online page's header says nothing of a server letting this PC in or approving it, nor of Copy access code");
 }
 
 // Added 2026-11-09 by Melanikus for the AvP port, as version 1's list. Modified 2026-11-10 by Melanikus for the AvP port (#175 PR 3a): version
