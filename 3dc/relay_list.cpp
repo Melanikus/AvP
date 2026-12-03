@@ -359,6 +359,7 @@ namespace
 		int keysAnsweredPlace;
 		char keysGotRegion[kRelayListRegionLetters + 1];
 		bool keysAsksPassword;   // and whether that relay asks for a password, which came with them (added 2026-12-02)
+		bool keysWantsPlayerId;  // and whether it wants the player's ID first (added 2026-12-03 for the AvP port, version 118)
 
 		// The host's game. listingNumber goes up each time the listing changes, a newer pass included.
 		bool hostWanted;
@@ -1248,6 +1249,7 @@ namespace
 		uint8_t kem[kNetPqKemPublicBytes] = {};
 		char gotRegion[kRelayListRegionLetters + 1] = {};
 		bool gotPassword = false;
+		bool gotPlayerId = false;
 
 		if (!why && region[0] && strncmp(region, visit->relayRegion, sizeof(visit->relayRegion)) != 0)
 		{
@@ -1261,6 +1263,7 @@ namespace
 			memcpy(gotRegion, visit->relayRegion, kRelayListRegionLetters);
 			gotRegion[kRelayListRegionLetters] = 0;
 			gotPassword = visit->relayAsksPassword;
+			gotPlayerId = visit->relayWantsPlayerId;
 		}
 
 		EnterCriticalSection(&shared->lock);
@@ -1279,6 +1282,7 @@ namespace
 		memcpy(shared->keysKem, kem, sizeof(kem));
 		memcpy(shared->keysGotRegion, gotRegion, sizeof(gotRegion));
 		shared->keysAsksPassword = gotPassword;
+		shared->keysWantsPlayerId = gotPlayerId;
 		LeaveCriticalSection(&shared->lock);
 
 		if (visit)
@@ -2248,6 +2252,7 @@ int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 
 			memcpy(region, shared->keysGotRegion, kRelayListRegionLetters);
 			region[kRelayListRegionLetters] = 0;
 			*asksPassword = shared->keysAsksPassword;
+			*wantsPlayerId = shared->keysWantsPlayerId;
 		}
 	}
 
