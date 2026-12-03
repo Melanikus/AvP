@@ -181,6 +181,7 @@
 #include "shadow_volumes_card.h"
 #include "bh_types.h"
 #include "lamp_volume.h"
+extern bool RenderSeam_WaterInTheTick;   // the sim's step checks the water instead (render_seam.h)
 #include "render_seam.h"   // RenderSeam_FlickerSeconds
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
@@ -2873,7 +2874,7 @@ void PostLandscapeRendering()
 			MeshXScale = (87869-68581);
 			MeshZScale = (105385-93696);
 
-			CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);
+			if (!RenderSeam_WaterInTheTick) CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);   // or the sim's step does (render_seam.h)
 
 			WaterXOrigin = x;
 			WaterZOrigin = z;
@@ -2942,7 +2943,7 @@ void PostLandscapeRendering()
 			MeshXScale = (36353-20767);
 			MeshZScale = (41927-30238);
 				
-			CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);
+			if (!RenderSeam_WaterInTheTick) CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);   // or the sim's step does (render_seam.h)
 
 			WaterXOrigin = x;
 			WaterZOrigin = z;
@@ -2970,7 +2971,7 @@ void PostLandscapeRendering()
 			MeshXScale = (15471-1800);
 			MeshZScale = (55875-36392);
 
-			CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);
+			if (!RenderSeam_WaterInTheTick) CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);   // or the sim's step does (render_seam.h)
 
 			WaterXOrigin = x;
 			WaterZOrigin = z;
@@ -3036,7 +3037,7 @@ void PostLandscapeRendering()
 			MeshXScale = (102799-87216);
 			MeshZScale = (200964-180986);
 
-			CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);
+			if (!RenderSeam_WaterInTheTick) CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);   // or the sim's step does (render_seam.h)
 
 			WaterXOrigin = x;
 			WaterZOrigin = z;
@@ -3115,7 +3116,7 @@ void D3D_DrawWaterTest(MODULE *testModulePtr)
 				MeshXScale = (7791 - -7794);
 				MeshZScale = (23378 - 7793);
 				{
-					CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);
+					if (!RenderSeam_WaterInTheTick) CheckForObjectsInWater(x, x+MeshXScale, z, z+MeshZScale, y);   // or the sim's step does (render_seam.h)
 				}
 
 				currentWaterTexture = WaterShaftImageNumber;
@@ -3303,9 +3304,65 @@ void AvPxWater_Draw()
 
 		waterOnScreen[s] = onScreen && editorWaterShown;   // hidden in the editor: nothing of it is drawn (AvPxWater_DrawOnCard)
 
-		if (waterOnScreen[s] && !editorWaterFlat)
+		if (waterOnScreen[s] && !editorWaterFlat && !RenderSeam_WaterInTheTick)
 		{
 			CheckForObjectsInWater(surface.xMin, surface.xMax, surface.zMin, surface.zMax, surface.y);
+		}
+	}
+}
+
+// THE WATER, IN THE SIM'S STEP (the render seam's -renderwaterinthetick, render_seam.h). The same checks as the drawing's, above and in
+// PostLandscapeRendering and D3D_DrawWaterTest, with the same numbers, but for every water of the level on every frame, not only the
+// water on screen: what's in water is the sim's, and a server shows nothing. Invasion_a's two pools are both checked, where the drawing
+// checked whichever it showed. lift moves every water up by that much, for the control (-renderwaterwrong). Added 2026-12-03 by Melanikus
+// (Dietrich) for the AvP port.
+extern int ModuleArraySize;
+extern SCENE Global_Scene;
+
+void D3D_WaterInTheTick(int lift)
+{
+	if (!strcmp(LevelName, "fall") || !strcmp(LevelName, "fall_m"))
+	{
+		CheckForObjectsInWater(68581, 87869, 93696, 105385, 12925 + lift);   // the stream (PostLandscapeRendering's drawStream)
+	}
+	else if (!_stricmp(LevelName, "invasion_a"))
+	{
+		CheckForObjectsInWater(20767, 36353, 30238, 41927, -36000 + 200 + lift);     // the hive's pool (drawWater)
+		CheckForObjectsInWater(-15471, -1800, -55875, -36392, -11720 - 500 + lift);  // the shaft's foot (drawEndWater)
+	}
+	else if (!_stricmp(LevelName, "derelict"))
+	{
+		CheckForObjectsInWater(-102799, -87216, -200964, -180986, 32000 + lift);   // water-01
+	}
+	else if (!strcmp(LevelName, "genshd1"))
+	{
+		// D3D_DrawWaterTest's room "05": the water lies 500 under its top, from its corner, 15,585 each way
+		SCENEMODULE const *const scene = Global_ModulePtr ? Global_ModulePtr[Global_Scene] : 0;
+
+		for (int i = 0; scene && scene->sm_marray && i < ModuleArraySize; i++)
+		{
+			MODULE const *const modulePtr = scene->sm_marray[i];
+
+			if (modulePtr && modulePtr->name && !strcmp(modulePtr->name, "05"))
+			{
+				int const x = modulePtr->m_minx + modulePtr->m_world.vx;
+				int const z = modulePtr->m_minz + modulePtr->m_world.vz;
+				int const y = modulePtr->m_maxy + modulePtr->m_world.vy - 500;
+
+				CheckForObjectsInWater(x, x + (7791 - -7794), z, z + (23378 - 7793), y + lift);
+				break;
+			}
+		}
+	}
+
+	// AvPx's own water surfaces (AvPxWater_Draw), every one
+	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
+	{
+		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+
+		if (!editorWaterFlat)
+		{
+			CheckForObjectsInWater(surface.xMin, surface.xMax, surface.zMin, surface.zMax, surface.y + lift);
 		}
 	}
 }
