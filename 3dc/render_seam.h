@@ -165,6 +165,18 @@ extern bool RenderSeam_SkipDrawing;
 // every model's update runs twice.
 extern bool RenderSeam_ModelsInTheTick;
 extern int  RenderSeam_ModelsWrongFrom;
+
+// -renderparticlesinthetick: the effects' update once a frame in the sim's step after the tick, right after the models
+// (Particles_UpdateInTheSimStep, particle.cpp; Decals_Grow, decal.cpp), and only their drawing left in MaintainHUD and the view: the
+// particles' move and age, the move the drawing gave the particles it drew, the ripples, the scent trails' fading, the explosions'
+// spreading and the decals' growth. The game reads particles: an alien's blood burns, flames and flechettes hurt (ParticleDynamics),
+// the gore spray stops while there are 500 blood particles (desync row 13), and a rubber duck rides the ripples. A BEHAVIOUR CHANGE
+// where 1999 differed by view: a particle out of the camera's view now falls, splashes and burns too, and their random numbers come
+// from the sim's ring (the drawing's own, with -renderownrandom, before). Before this is ever the default, a gameplay call: off-screen
+// acid blood and flames now burn and hurt, as they always should have. Left: what only the drawing makes (rain) stays there.
+// -renderparticleswrong=F, its control: from frame F no particle ages, so none goes.
+extern bool RenderSeam_ParticlesInTheTick;
+extern int  RenderSeam_ParticlesWrongFrom;
 void RenderSeam_SimStepAfterTheTick();
 
 // THE SIM'S STEP BEFORE THE TICK (winmain.cpp, right before UpdateGame): with -renderlightsinthetick, the last frame's short-lived

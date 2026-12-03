@@ -37,6 +37,8 @@ int  RenderSeam_LightsWrongFrom = 0;
 bool RenderSeam_SkipDrawing = false;
 bool RenderSeam_ModelsInTheTick = false;
 int  RenderSeam_ModelsWrongFrom = 0;
+bool RenderSeam_ParticlesInTheTick = false;
+int  RenderSeam_ParticlesWrongFrom = 0;
 int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
@@ -646,6 +648,8 @@ extern void D3D_WaterInTheTick(int lift);
 extern void UpdateRunTimeLights_InTheTick(bool wrong);
 extern void LightBlockDeallocation(void);
 extern void HModels_UpdateInTheSimStep(bool twice);
+extern void Particles_UpdateInTheSimStep(bool wrong);
+extern void Decals_Grow(void);
 extern void DoObjectVisibilities(void);
 extern char *ModuleCurrVisArray;
 extern int ModuleArraySize;
@@ -690,6 +694,15 @@ void RenderSeam_SimStepAfterTheTick()
 		bool const twice = RenderSeam_ModelsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_ModelsWrongFrom;
 
 		HModels_UpdateInTheSimStep(twice);
+	}
+
+	// The effects after the models, as the drawing had them: a severed part's gore spray, in the models' update, makes blood particles
+	if (RenderSeam_ParticlesInTheTick)
+	{
+		bool const wrong = RenderSeam_ParticlesWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_ParticlesWrongFrom;
+
+		Particles_UpdateInTheSimStep(wrong);
+		Decals_Grow();
 	}
 }
 

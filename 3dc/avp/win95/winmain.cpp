@@ -649,6 +649,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("render seam: from frame " + std::to_string(asked) + " every model's update runs twice (-rendermodelswrong, the control)");
 			}
 		}
+		extern bool RenderSeam_ParticlesInTheTick;
+		extern int RenderSeam_ParticlesWrongFrom;
+		if (devSwitch("-renderparticlesinthetick"))
+		{
+			RenderSeam_ParticlesInTheTick = true;
+			LogString("render seam: the particles, ripples, scent trails, explosions and decals are moved by the sim's step after the tick, every one, not only while drawn (-renderparticlesinthetick)");
+		}
+		if (char const *particlesWrong = devNumber("-renderparticleswrong="))
+		{
+			long const asked = strtol(particlesWrong + strlen("-renderparticleswrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_ParticlesWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " no particle ages in the step (-renderparticleswrong, the control)");
+			}
+		}
 		extern bool RenderSeam_SkipDrawing;
 		if (devSwitch("-renderskipdrawing"))
 		{
