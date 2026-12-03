@@ -1973,6 +1973,38 @@ static void TestTheTestServer()
 	Check(address == 7, "and no refusal wrote anything");
 }
 
+// Added 2026-12-03 for the AvP port: a server's first call whose connection never
+// opened is made again, at most 3 times in all, after 1 s and then 2 s; one that connected never is.
+static void TestTheFirstCallAgain()
+{
+	puts("27. a server's first call whose connection never opened is made again, a few times, bounded");
+
+	Check(RelayList_WaitBeforeTry(1, true) == 1000 && RelayList_WaitBeforeTry(2, true) == 2000,
+		"a first call that never connected is made again after 1 s, and once more after 2 s");
+	Check(kRelayListFirstCallTries == 3 && RelayList_WaitBeforeTry(3, true) == -1 && RelayList_WaitBeforeTry(4, true) == -1,
+		"and never a fourth time");
+	Check(RelayList_WaitBeforeTry(1, false) == -1 && RelayList_WaitBeforeTry(2, false) == -1,
+		"a call that connected is never made again, whatever it got back");
+	Check(RelayList_WaitBeforeTry(0, true) == -1 && RelayList_WaitBeforeTry(-5, true) == -1, "a count of tries below 1 makes nothing again");
+	Check(kRelayListFirstCallTries * 5000 + RelayList_WaitBeforeTry(1, true) + RelayList_WaitBeforeTry(2, true) < 20000,
+		"all of it, three 5-second tries and the two waits, takes under 20 s");
+
+	// Where it's used: CheckTheServer makes the first call again only while the rule says so, with the same first check (keepIt stays the
+	// one in the file), and CallChecked says a call never connected only on the branch where nothing was sent and its key was never looked at
+	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const server = SourceSlice(source, "const char *CheckTheServer(Shared *s)\n\t{", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const call = SourceSlice(source, "Answer CallChecked(Shared *s, const wchar_t *method", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const firstTry = server.find("Answer a = CallChecked(s, L\"GET\", L\"/v1/relay-keys\", NULL, s->keysAnswer, sizeof(s->keysAnswer), first);");
+	size_t const again = server.find("for (int triesDone = 1; RelayList_WaitBeforeTry(triesDone, a.neverConnected) >= 0; triesDone++)");
+	size_t const read = server.find("if (!a.worked)");
+	Check(firstTry != std::string::npos && again != std::string::npos && read != std::string::npos && firstTry < again && again < read &&
+		CountOf(server, "CallChecked(s, L\"GET\", L\"/v1/relay-keys\", NULL, s->keysAnswer, sizeof(s->keysAnswer), first)") == 2 &&
+		CountOf(source, "keepIt = true;") == 1, "SOURCE: the first call is made again, with the same first check, before its answer is read");
+	size_t const neverBranch = call.find("if (!sent && !check.looked)\n\t\t{\n\t\t\ta.why = WhyItFailed(sendError);\n\t\t\ta.neverConnected = true;");
+	Check(neverBranch != std::string::npos && CountOf(source, "a.neverConnected = true;") == 1,
+		"SOURCE: and a call is said never to have connected only where nothing was sent and its key was never looked at");
+}
+
 int main()
 {
 	TestGoodLists();
@@ -1998,6 +2030,7 @@ int main()
 	TestTheVisitsChosen();
 	TestTheShippedServers();
 	TestTheOpenServers();
+	TestTheFirstCallAgain();
 
 	if (checksFailed)
 	{
