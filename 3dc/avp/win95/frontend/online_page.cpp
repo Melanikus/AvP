@@ -38,19 +38,18 @@ namespace
 	bool askedThisRun[kOnlinePageMostLines];        // this run has sent the line's server a request, for this identity
 	uint32_t lastAskedAt[kOnlinePageMostLines];     // when (GetTickCount)
 	bool nameStarted = false;                       // the profile's name has been put in the name row, once this run
-	TEXTSTRING_ID answer = TEXTSTRING_BLANK;        // the page's answer to the last thing pressed, under the code
+	TEXTSTRING_ID answer = TEXTSTRING_BLANK;        // the page's answer to the last thing pressed, under the title
 
 	bool haveIdentity = false;
 	uint8_t ourStatics[kNetIdentityStaticBytes];
 	uint8_t ourFingerprint[kNetIdentityFingerprintBytes];
-	char ourCode[kRelayAccessCodeTextBytes];
 
 	uint32_t Now(void)
 	{
 		return (uint32_t)GetTickCount();
 	}
 
-	// This run's identity, for the requests and the code: only its public halves. With none, the answer's line says why. A kept one that
+	// This run's identity, for the requests: only its public halves. With none, the answer's line says why. A kept one that
 	// couldn't be used waits for the player's yes on the question page: nothing here replaces it.
 	void TakeTheIdentity(void)
 	{
@@ -60,7 +59,6 @@ namespace
 		if (!RelayList_PlaysOnline())
 		{
 			haveIdentity = false;
-			ourCode[0] = '\0';
 			return;
 		}
 
@@ -68,11 +66,9 @@ namespace
 
 		if (haveIdentity)
 		{
-			RelayAccess_Code(ourFingerprint, ourCode);
 			return;
 		}
 
-		ourCode[0] = '\0';
 		NetIdentityStoreResult const kept = Net_KeptIdentityResult();
 		bool const keptButUnusable = kept == kNetIdentityStoreRefused || kept == kNetIdentityStoreCantUnseal || kept == kNetIdentityStoreCantRead;
 		answer = keptButUnusable ? TEXTSTRING_ACCESS_KEPT_UNUSABLE : TEXTSTRING_ACCESS_NO_IDENTITY;
@@ -136,45 +132,6 @@ namespace
 		lastAskedAt[place] = Now();
 		answer = TEXTSTRING_BLANK;
 		return true;
-	}
-
-	// The code on the clipboard, as text. Windows owns the memory once it has taken it, and frees it itself.
-	bool CopyToClipboard(const char *text)
-	{
-		size_t const size = strlen(text) + 1;
-		HGLOBAL const memory = GlobalAlloc(GMEM_MOVEABLE, size);
-
-		if (!memory)
-		{
-			return false;
-		}
-
-		void *const at = GlobalLock(memory);
-
-		if (!at)
-		{
-			GlobalFree(memory);
-			return false;
-		}
-
-		memcpy(at, text, size);
-		GlobalUnlock(memory);
-
-		if (!OpenClipboard(NULL))
-		{
-			GlobalFree(memory);
-			return false;
-		}
-
-		bool const put = EmptyClipboard() && SetClipboardData(CF_TEXT, memory) != NULL;
-		CloseClipboard();
-
-		if (!put)
-		{
-			GlobalFree(memory);
-		}
-
-		return put;
 	}
 
 	// A line cut short, with "..." after it, if it's wider than the menus' edges: measured by the font's own widths
@@ -255,7 +212,6 @@ namespace
 		words.before[kOnlinePageSaysRefused] = GetTextString(TEXTSTRING_ONLINE_REFUSED);
 		words.before[kOnlinePageSaysAsking] = GetTextString(TEXTSTRING_ACCESS_SENDING);
 		words.before[kOnlinePageSaysWaiting] = GetTextString(TEXTSTRING_ONLINE_WAITING);
-		words.after[kOnlinePageSaysWaiting] = GetTextString(TEXTSTRING_ONLINE_WAITING_AFTER);
 		words.before[kOnlinePageSaysNoAnswer] = GetTextString(TEXTSTRING_ONLINE_NOANSWER);
 		words.after[kOnlinePageSaysNoAnswer] = GetTextString(TEXTSTRING_ONLINE_NOANSWER_AFTER);
 		words.before[kOnlinePageSaysNotAsked] = GetTextString(TEXTSTRING_ONLINE_NOTASKED);
@@ -287,7 +243,7 @@ bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
 	StartTheName();
 	TakeTheIdentity();
 
-	// A row for each line, the same for every line, then the page's own: the name to send, Copy access code, Make a new identity, Back
+	// A row for each line, the same for every line, then the page's own: the name to send, Make a new identity, Back
 	int row = 0;
 
 	for (int place = 0; place < lineCount; place++)
@@ -298,17 +254,14 @@ bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
 	}
 
 	AVPMENU_ELEMENT const name = {AVPMENU_ELEMENT_TEXTFIELD, {TEXTSTRING_ACCESS_NAME}, {kRelayAccessNameMostBytes}, {(int*)OnlinePageName}, {0}, TEXTSTRING_ACCESS_NAME_HELP};
-	AVPMENU_ELEMENT const copy = {AVPMENU_ELEMENT_ONLINE_ACCESS, {TEXTSTRING_ACCESS_COPY}, {kOnlinePageRowCopy}, {0}, {0}, TEXTSTRING_ACCESS_COPY_HELP};
 	AVPMENU_ELEMENT const newIdentity = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_ACCESS_NEWID}, {AVPMENU_ONLINE_NEW_IDENTITY}, {0}, {0}, TEXTSTRING_ONLINE_NEWID_HELP};
 	AVPMENU_ELEMENT const back = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_SERVERS_BACK}, {AVPMENU_MULTIPLAYER}, {0}, {0}, TEXTSTRING_BLANK};
 	AVPMENU_ELEMENT const end = {AVPMENU_ELEMENT_ENDOFMENU};
-	// The name, the code and the identity are only for asking a server, so with no server (no good servers.cfg line, as in every build
-	// that plays no online games) the page has only Back. Added 2026-11-11 by Melanikus for the AvP port: online off in beta.2 (the
-	// owner's ruling R-GOAL-9), and his "Hide them".
+	// The name and the identity are only for asking a server, so with no server (no good servers.cfg line, as in every build that plays no
+	// online games) the page has only Back.
 	if (lineCount > 0)
 	{
 		rows[row++] = name;
-		rows[row++] = copy;
 		rows[row++] = newIdentity;
 	}
 
@@ -417,21 +370,6 @@ bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
 
 	switch (row)
 	{
-		case kOnlinePageRowCopy:
-		{
-			if (!haveIdentity)
-			{
-				TakeTheIdentity();
-			}
-
-			if (haveIdentity)
-			{
-				answer = CopyToClipboard(ourCode) ? TEXTSTRING_ACCESS_COPIED : TEXTSTRING_ACCESS_NOT_COPIED;
-			}
-
-			return false;
-		}
-
 		case kOnlineNewIdentityNo:
 		{
 			*page = AVPMENU_ONLINE;
@@ -476,13 +414,6 @@ bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
 void OnlineLines_DrawTop(int chosen)
 {
 	char line[260];
-
-	// This PC's access code, once: the same for every server, and only when there's a server to give it to (2026-11-11)
-	if (lineCount > 0 && haveIdentity && ourCode[0])
-	{
-		snprintf(line, sizeof(line), "%s: %s %s", GetTextString(TEXTSTRING_ACCESS_YOUR_CODE), ourCode, GetTextString(TEXTSTRING_ONLINE_CODE_SAME));
-		SmallLine(line, kOnlinePageCodeTop, ONE_FIXED);
-	}
 
 	// The page's answer to the last thing pressed: with no server there's nothing to press but Back, so nothing to answer, not even the
 	// identity's own words (2026-11-11)
@@ -590,7 +521,7 @@ bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int cho
 	char safeWhy[120];
 	OnlineScreens_SafeName(why ? why : "", sizeof(safeWhy), safeWhy, sizeof(safeWhy));
 	char second[260];
-	OnlineLines_StateLine(TheWords(), says, ourCode, safeWhy, now.games, second, sizeof(second));
+	OnlineLines_StateLine(TheWords(), says, safeWhy, now.games, second, sizeof(second));
 	SmallLine(second, top + kOnlinePageSmallLine, brightness);
 	return true;
 }
@@ -605,11 +536,6 @@ int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row)
 	if (row->ElementID == AVPMENU_ELEMENT_TEXTFIELD)
 	{
 		return OnlineLines_OwnRowTop(kOnlinePageRowName);
-	}
-
-	if (row->ElementID == AVPMENU_ELEMENT_ONLINE_ACCESS && row->MaxValue == kOnlinePageRowCopy)
-	{
-		return OnlineLines_OwnRowTop(kOnlinePageRowCopy);
 	}
 
 	if (row->ElementID == AVPMENU_ELEMENT_GOTOMENU && row->MenuToGoTo == AVPMENU_ONLINE_NEW_IDENTITY)
@@ -633,7 +559,7 @@ int OnlineLines_DrawQuestion(int menuHeight)
 	snprintf(words, sizeof(words), "%s %s", GetTextString(TEXTSTRING_ACCESS_NEWID_EXPLAIN), GetTextString(TEXTSTRING_ONLINE_NEWID_HELP));
 	int const width = kOnlinePageRight - kOnlinePageLeft;
 	int const lines = SmallFontString_WrappedLines(words, width);
-	int const top = kOnlinePageCodeTop;
+	int const top = kOnlinePageFirstLineTop;
 	int x = 0;
 	int y = 0;
 	RECT area = { kOnlinePageLeft, top, kOnlinePageRight, top + lines * kOnlinePageSmallLine };

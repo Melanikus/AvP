@@ -499,3 +499,20 @@ const char *ServersCfg_LineWords(ServersCfgLineRefusal why)
 
 	return "it was refused for a reason this game has no words for";
 }
+
+// A line is one of ours when a shipped line has its address, both ports and fingerprint (servers_cfg.h); its name and its line number don't count
+bool ServersCfg_IsShipped(const ServersCfgServer &line, const ServersCfgFileRead &shipped)
+{
+	for (int i = 0; i < shipped.serverCount && i < kServersCfgMostLines; i++)
+	{
+		ServersCfgServer const &ours = shipped.servers[i];
+
+		if (ours.address == line.address && ours.listPort == line.listPort && ours.relayPort == line.relayPort &&
+			memcmp(ours.fingerprint, line.fingerprint, kServersCfgFingerprintBytes) == 0)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}

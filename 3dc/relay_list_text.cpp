@@ -1408,35 +1408,6 @@ bool RelayAccess_NameLeftLettersOut(const char *profile, size_t profileBytes)
 	return false;
 }
 
-void RelayAccess_Code(const uint8_t fingerprint[kNetIdentityFingerprintBytes], char out[kRelayAccessCodeTextBytes])
-{
-	static_assert(sizeof(kNetRelayCodeAlphabet) == 33, "32 code letters, so each is exactly 5 bits");
-	static_assert(kRelayAccessCodeLetters * 5 <= kNetIdentityFingerprintBytes * 8, "the code's bits are all in the fingerprint");
-
-	size_t at = 0;
-
-	for (int letter = 0; letter < kRelayAccessCodeLetters; letter++)
-	{
-		if (letter > 0 && letter % 4 == 0)
-		{
-			out[at++] = '-';
-		}
-
-		// The letter's 5 bits, one at a time: bit 0 is the highest bit of the fingerprint's first byte
-		int value = 0;
-
-		for (int b = 0; b < 5; b++)
-		{
-			int const bit = letter * 5 + b;
-			value = value * 2 + ((fingerprint[bit / 8] >> (7 - bit % 8)) & 1);
-		}
-
-		out[at++] = kNetRelayCodeAlphabet[value];
-	}
-
-	out[at] = '\0';
-}
-
 bool RelayList_AccessBody(const char *name, const uint8_t statics[kNetIdentityStaticBytes], char *body, size_t room)
 {
 	Writer w = { body, room, 0, room > 0 };
@@ -1576,8 +1547,8 @@ RelayListRefusal RelayList_ReadAccess(int status, const char *body, size_t bytes
 	}
 
 	// The fingerprint the list worked out has to be this PC's own. That catches a list and a game that work it out differently. It's no
-	// defence against someone in the middle, who would change this as well: the list's key, checked before a byte is sent, is, with the
-	// access code on the player's screen (RelayAccess_Code, relay_list_text.h, says why the code alone isn't, since 2026-11-10).
+	// defence against someone in the middle, who would change this as well: the list's key, checked before a byte is sent, is (the access
+	// code that once went with it on the player's screen went with the open servers, 2026-12-02).
 	if (status == 200 && (!ours || memcmp(fingerprint, ours, sizeof(fingerprint)) != 0))
 	{
 		return kRelayListNotOurKey;

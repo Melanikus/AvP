@@ -1505,15 +1505,10 @@ enum TEXTSTRING_ID
 	// The Online access page (server #24, access_page.cpp), only with -dev for now. Added 2026-11-09 by Melanikus for the AvP port.
 	TEXTSTRING_ACCESS_NAME,
 	TEXTSTRING_ACCESS_NAME_HELP,
-	TEXTSTRING_ACCESS_COPY,
-	TEXTSTRING_ACCESS_COPY_HELP,
 	TEXTSTRING_ACCESS_NEWID,             // the row, and the confirmation page's title
-	TEXTSTRING_ACCESS_YOUR_CODE,
 	TEXTSTRING_ACCESS_SENDING,
 	TEXTSTRING_ACCESS_CANT_REACH,
 	TEXTSTRING_ACCESS_WAIT_A_MINUTE,
-	TEXTSTRING_ACCESS_COPIED,
-	TEXTSTRING_ACCESS_NOT_COPIED,
 	TEXTSTRING_ACCESS_NAME_EMPTY,
 	TEXTSTRING_ACCESS_NAME_TOO_LONG,
 	TEXTSTRING_ACCESS_NAME_BAD_LETTER,
@@ -1595,7 +1590,6 @@ enum TEXTSTRING_ID
 	TEXTSTRING_ONLINE_ROW,                         // the Multiplayer page's row, and the Online page's title (online_page.h, 2026-11-11)
 	TEXTSTRING_ONLINE_ROW_HELP,
 	TEXTSTRING_ONLINE_LINE_HELP,                   // a line's row
-	TEXTSTRING_ONLINE_CODE_SAME,                   // after the access code, at the page's top
 	TEXTSTRING_ONLINE_OURS,                        // a line the game ships with, told from what the game holds
 	TEXTSTRING_ONLINE_NOT_OURS,
 	TEXTSTRING_ONLINE_MS,                          // after a line's round trip
@@ -1604,7 +1598,6 @@ enum TEXTSTRING_ID
 	TEXTSTRING_ONLINE_NOYES,                       // a line's state, in words (online_page_rules.h, OnlineLines_StateLine)
 	TEXTSTRING_ONLINE_REFUSED,
 	TEXTSTRING_ONLINE_WAITING,                     // then the code
-	TEXTSTRING_ONLINE_WAITING_AFTER,
 	TEXTSTRING_ONLINE_NOANSWER,                    // then the game's own words for why
 	TEXTSTRING_ONLINE_NOANSWER_AFTER,
 	TEXTSTRING_ONLINE_NOTASKED,

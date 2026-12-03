@@ -135,4 +135,11 @@ void ServersCfg_Read(const char *text, size_t bytes, ServersCfgFileRead *out);
 const char *ServersCfg_FileWords(ServersCfgFileRefusal why);
 const char *ServersCfg_LineWords(ServersCfgLineRefusal why);
 
+// Whether a line is one of the servers this game ships with: shipped is the game's own list (relay_list.cpp's kShippedServers, read with
+// ServersCfg_Read from text compiled into the game, never from servers.cfg, which anyone can change), and a line is one of them when its
+// address, both its ports and its fingerprint are one of theirs, byte for byte. Its name doesn't count. (These are exactly the fields a
+// line's yes is kept by, servers_trust.h.) Added 2026-12-02: the open servers (no more keys to join, and our own servers open): a line that
+// is one of ours needs no yes, and a line added by hand still asks once.
+bool ServersCfg_IsShipped(const ServersCfgServer &line, const ServersCfgFileRead &shipped);
+
 #endif

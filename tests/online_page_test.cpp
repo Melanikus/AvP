@@ -71,8 +71,7 @@ static OnlinePageWords TheWords(void)
 	words.before[kOnlinePageSaysNoYes] = "No yes yet: press Enter to see this server and say yes or no";
 	words.before[kOnlinePageSaysRefused] = "Refused: its owner hasn't let this PC in";
 	words.before[kOnlinePageSaysAsking] = "Asking...";
-	words.before[kOnlinePageSaysWaiting] = "Waiting for approval: give its owner your code ";
-	words.after[kOnlinePageSaysWaiting] = ". Enter checks again";
+	words.before[kOnlinePageSaysWaiting] = "Waiting for its owner to let you in. Enter checks again";
 	words.before[kOnlinePageSaysNoAnswer] = "Didn't answer: ";
 	words.after[kOnlinePageSaysNoAnswer] = ". Enter tries again";
 	words.before[kOnlinePageSaysNotAsked] = "Not asked yet: press Enter to ask its owner to let this PC in";
@@ -88,6 +87,13 @@ static OnlinePageWords TheWords(void)
 int main()
 {
 	printf("Online page\n");
+
+	// THE OPEN SERVERS (added 2026-12-02): no access code on the page, and no Copy access code row. The request for access still goes by
+	// itself (the Multiplayer page opening, OnlineLines_AskTheAgreedLines), and an open server answers it at once.
+	Check(kOnlinePageOwnRows == 3 && kOnlinePageRowName == 0 && kOnlinePageRowNewIdentity == 1 && kOnlinePageRowBack == 2,
+		"the page's own rows are the name to send, Make a new identity and Back: no Copy access code");
+	Check(kOnlinePageStatusTop == kOnlinePageTitleTop + kOnlinePageBigLine + kOnlinePageTitleGap,
+		"the page's answer is its first line under the title, where the access code's line was");
 
 	// WHERE THINGS GO
 	Check(kOnlinePageOwnRowsTop + kOnlinePageOwnRows * kOnlinePageOwnRowHeight <= kOnlinePageHelpTop && OnlineLines_OwnRowTop(kOnlinePageRowBack) + kOnlinePageBigLine <= kOnlinePageHelpTop,
@@ -140,28 +146,28 @@ int main()
 		"and an approved line says what the last find found there");
 	Check(OnlineLines_Says(kRelayLineAnswered, 77) == kOnlinePageSaysNotAsked, "an access state the page doesn't know is never called approved");
 
-	// THE WORDS: the game's own, with the code, the why or a number put between their two parts, never used as a printf form
+	// THE WORDS: the game's own, with the why or a number put between their two parts, never used as a printf form
 	OnlinePageWords const words = TheWords();
 	char line[256];
-	OnlineLines_StateLine(words, kOnlinePageSaysWaiting, "ABCD-EFGH", NULL, 0, line, sizeof(line));
-	Check(strcmp(line, "Waiting for approval: give its owner your code ABCD-EFGH. Enter checks again") == 0, "a waiting line names this PC's code");
-	OnlineLines_StateLine(words, kOnlinePageSaysNoAnswer, NULL, "its keys don't match its line in servers.cfg", 0, line, sizeof(line));
+	OnlineLines_StateLine(words, kOnlinePageSaysWaiting, NULL, 0, line, sizeof(line));
+	Check(strcmp(line, "Waiting for its owner to let you in. Enter checks again") == 0, "a waiting line (a server that still approves by hand) names no code: there is none");
+	OnlineLines_StateLine(words, kOnlinePageSaysNoAnswer, "its keys don't match its line in servers.cfg", 0, line, sizeof(line));
 	Check(strcmp(line, "Didn't answer: its keys don't match its line in servers.cfg. Enter tries again") == 0, "a line that didn't answer says why");
-	OnlineLines_StateLine(words, kOnlinePageSaysApprovedGames, NULL, NULL, 3, line, sizeof(line));
+	OnlineLines_StateLine(words, kOnlinePageSaysApprovedGames, NULL, 3, line, sizeof(line));
 	Check(strcmp(line, "Approved: 3 games") == 0, "an approved line says how many games");
-	OnlineLines_StateLine(words, kOnlinePageSaysApprovedNotVisited, NULL, NULL, 0, line, sizeof(line));
+	OnlineLines_StateLine(words, kOnlinePageSaysApprovedNotVisited, NULL, 0, line, sizeof(line));
 	Check(strcmp(line, "Approved: not asked for games (more than 8 servers)") == 0, "and one past the find's first 8 says so");
 
 	OnlinePageWords hostile = {};
-	hostile.before[kOnlinePageSaysWaiting] = "%s%s%s%n%x";
-	hostile.after[kOnlinePageSaysWaiting] = "%d";
-	OnlineLines_StateLine(hostile, kOnlinePageSaysWaiting, "ABCD-EFGH", NULL, 0, line, sizeof(line));
-	Check(strcmp(line, "%s%s%s%n%xABCD-EFGH%d") == 0, "words with % in them, from a changed text file, are only letters: they're never a printf form");
+	hostile.before[kOnlinePageSaysNoAnswer] = "%s%s%s%n%x";
+	hostile.after[kOnlinePageSaysNoAnswer] = "%d";
+	OnlineLines_StateLine(hostile, kOnlinePageSaysNoAnswer, "no answer", 0, line, sizeof(line));
+	Check(strcmp(line, "%s%s%s%n%xno answer%d") == 0, "words with % in them, from a changed text file, are only letters: they're never a printf form");
 
 	char tiny[8];
-	OnlineLines_StateLine(words, kOnlinePageSaysNoYes, NULL, NULL, 0, tiny, sizeof(tiny));
+	OnlineLines_StateLine(words, kOnlinePageSaysNoYes, NULL, 0, tiny, sizeof(tiny));
 	Check(strlen(tiny) == sizeof(tiny) - 1, "a line longer than its room is cut, and ended");
-	OnlineLines_StateLine(words, static_cast<OnlinePageSays>(99), NULL, NULL, 0, line, sizeof(line));
+	OnlineLines_StateLine(words, static_cast<OnlinePageSays>(99), NULL, 0, line, sizeof(line));
 	Check(strlen(line) < sizeof(line), "and a state out of range is read in range, never past the words");
 
 	char name[128];
@@ -190,10 +196,10 @@ int main()
 	Check(OnlineLines_PingSays(kRelayLineAsking, kRelayAccessAsking) == kOnlinePagePingAsking && OnlineLines_PingSays(kRelayLineAsking, kRelayAccessNotAsked) == kOnlinePagePingAsking,
 		"and a line being asked says \"Asking...\" there");
 
-	// THE TITLE'S GAP (the owner, 2026-11-11: "'Online' is almost glued to the message below"): the code's line starts at least the gap
-	// under the title's box
-	Check(kOnlinePageTitleGap >= 10 && kOnlinePageCodeTop - (kOnlinePageTitleTop + kOnlinePageBigLine) >= kOnlinePageTitleGap,
-		"the access code's line starts at least 10 pixels under the title's box");
+	// THE TITLE'S GAP (the title was almost touching the line under it): the page's first line starts at least the gap under the title's
+	// box
+	Check(kOnlinePageTitleGap >= 10 && kOnlinePageFirstLineTop - (kOnlinePageTitleTop + kOnlinePageBigLine) >= kOnlinePageTitleGap,
+		"the page's first line starts at least 10 pixels under the title's box");
 
 	char refused[128];
 	OnlineLines_RefusedLine("servers.cfg line", 4, "its fingerprint isn't 64 small hex digits", refused, sizeof(refused));

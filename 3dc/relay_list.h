@@ -162,10 +162,11 @@ struct RelayListLineNow
 // False, with out wiped, for a place out of range
 bool RelayList_LineNow(int place, RelayListLineNow *out);
 
-// The yes, per line. Every line needs it, the ones the game ships with too ("Every line asks the player once at first use", 2026-11-10).
-// Kept in servers-trusted.cfg by the line's hash (its address, ports and fingerprint), never its name or place, so a line whose key
-// changed asks again. LineToAgreeAt: true, with out filled, for a line without the yes. AgreeToTheLineAt: false, with nothing changed,
-// for a place out of range; a yes that couldn't be kept holds for this run. A Hudson run's yes (yespage=) is held for the run alone.
+// The yes, per line. A line added by hand needs it, once on a PC; the servers the game ships with, told by their address, ports and pinned
+// key (ServersCfg_IsShipped), need none (since 2026-12-02). Kept in servers-trusted.cfg by the line's hash (its address, ports and
+// fingerprint), never its name or place, so a line whose key changed asks again. LineToAgreeAt: true, with out filled, for a line without
+// the yes. AgreeToTheLineAt: false, with nothing changed, for a place out of range; a yes that couldn't be kept holds for this run. A
+// Hudson run's yes (yespage=) is held for the run alone.
 bool RelayList_LineToAgreeAt(int place, RelayListLineToAgree *out);
 bool RelayList_AgreeToTheLineAt(int place);
 
