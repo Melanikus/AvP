@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -44,8 +45,8 @@ namespace
 
 	void Tripwire_Note(int call, void *where);
 
-	// The header's texture stand-in, for the tests: the stand-in device never gives one out (its CreateTexture refuses), so a run counts
-	// any call to one only to say there were none
+	// The header's texture stand-in: a picture made in memory (MemoryPicture, below) is one, with only its locks and its count its own, so
+	// every other call made to one is counted here
 	uint64_t textureCalls = 0;
 
 	void Tripwire_NoteTexture(int, void *)
@@ -189,11 +190,109 @@ namespace
 
 		return out;
 	}
+
+	// PICTURES IN MEMORY (added 2026-12-03 for the AvP port). With no card, R_CreateTexture makes each picture here: a texture that holds
+	// nothing until it's locked, when it hands out a buffer of the picture's own size, and lets go of it when it's unlocked. So a picture's
+	// file is still read and decoded, and checked, as on a card (the path its hostile input takes), and the picture keeps its own id;
+	// nothing of it is kept after. Every other call made to one is counted with the texture stand-in's (Tripwire_NoteTexture), and refused.
+	uint64_t picturesMade = 0;
+	uint64_t picturesLetGo = 0;
+	uint32_t const kMostPictureSide = 16384;   // the most a card takes on a side; a picture asked bigger is refused, as a card refuses it
+
+	class MemoryPicture : public TripwireTexture
+	{
+	public:
+		MemoryPicture(uint32_t width, uint32_t height, uint32_t bytesPerPixel) : wide(width), tall(height), bytes(bytesPerPixel)
+		{
+		}
+
+		STDMETHOD_(ULONG, AddRef)()
+		{
+			return ++references;
+		}
+
+		STDMETHOD_(ULONG, Release)()
+		{
+			ULONG const left = --references;
+
+			if (left == 0)
+			{
+				picturesLetGo++;
+				delete this;
+			}
+
+			return left;
+		}
+
+		// Only the whole of its one level, once at a time: a buffer of the picture's size. At most 16384 x 16384 x 4 bytes, worked out in 64
+		// bits, so the sum can't wrap; with no memory for it, the lock fails as a card's would.
+		STDMETHOD(LockRect)(UINT level, D3DLOCKED_RECT *locked, CONST RECT *part, DWORD)
+		{
+			if (level != 0 || part || !locked || pixels)
+			{
+				return D3DERR_INVALIDCALL;
+			}
+
+			uint64_t const size = (uint64_t)wide * tall * bytes;
+			pixels = new (std::nothrow) uint8_t[(size_t)size];
+
+			if (!pixels)
+			{
+				return E_OUTOFMEMORY;
+			}
+
+			locked->Pitch = (INT)(wide * bytes);
+			locked->pBits = pixels;
+			return D3D_OK;
+		}
+
+		STDMETHOD(UnlockRect)(UINT level)
+		{
+			if (level != 0 || !pixels)
+			{
+				return D3DERR_INVALIDCALL;
+			}
+
+			delete[] pixels;
+			pixels = NULL;
+			return D3D_OK;
+		}
+
+	private:
+		~MemoryPicture()
+		{
+			delete[] pixels;
+		}
+
+		uint32_t const wide;
+		uint32_t const tall;
+		uint32_t const bytes;
+		ULONG references = 1;
+		uint8_t *pixels = NULL;
+	};
 }
 
 IDirect3DDevice9 *Tripwire_Device()
 {
 	return &theDevice;
+}
+
+IDirect3DTexture9 *Tripwire_MemoryPicture(uint32_t width, uint32_t height, uint32_t bytesPerPixel)
+{
+	if (width == 0 || height == 0 || width > kMostPictureSide || height > kMostPictureSide ||
+		(bytesPerPixel != 1 && bytesPerPixel != 2 && bytesPerPixel != 4))
+	{
+		return NULL;
+	}
+
+	MemoryPicture *const picture = new (std::nothrow) MemoryPicture(width, height, bytesPerPixel);
+
+	if (picture)
+	{
+		picturesMade++;
+	}
+
+	return picture;
 }
 
 uint64_t Tripwire_Calls()
@@ -218,7 +317,9 @@ void Tripwire_Report()
 {
 	LogString("headless: the stand-in device had " + std::to_string(total) + " calls (0 is the bar)" +
 		(unplaced ? ", " + std::to_string(unplaced) + " of them from places past the " + std::to_string(kTripwireMostPlaces) + " kept" : "") +
-		(textureCalls ? ", and a stand-in texture " + std::to_string(textureCalls) + ", which it never gives out" : ""));
+		(textureCalls ? ", and its pictures " + std::to_string(textureCalls) + " besides their locks" : ""));
+	LogString("headless: pictures made in memory " + std::to_string(picturesMade) + ", let go of " + std::to_string(picturesLetGo) +
+		" (the rest are still held as the game ends)");
 
 	if (total == 0)
 	{
