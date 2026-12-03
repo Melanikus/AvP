@@ -805,9 +805,20 @@ static void TestTheGameIdentities()
 	Check(code.find("unused->Start(relayRegion, port, &hostGameIdentity, now)") != std::string::npos &&
 		code.find("relayEndToEndJoiner.Start(region, port, hostId, &joinGameIdentity, started)") != std::string::npos,
 		"handshake B proves the game identity, the host's to each joiner and the joiner's to its host");
-	Check(code.find("&runIdentity, now)") == std::string::npos && code.find("&runIdentity, started)") == std::string::npos &&
-		code.find("NetHandshakeAPlayer const me = { runIdentity.p384, runIdentity.statics, runIdentity.kemPrivate };") != std::string::npos,
-		"the lasting identity is handshake A's alone: the relay's, for its bans and limits");
+	Check(code.find("&runIdentity, now)") == std::string::npos && code.find("&runIdentity, started)") == std::string::npos,
+		"handshake B never proves the lasting identity");
+	// Modified 2026-12-03 for the AvP port (the player ID with no file, version 118): handshake A's player keys are made fresh for each
+	// handshake too, never the lasting identity, so they name nobody; the relay knows a player by the sealed PLAYER_ID instead. Made in one
+	// place, and wiped as the session is forgotten, after the session that borrows them.
+	std::string const relayForget = SourceSlice(net, "static void RelayV2Forget()", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const sessionWiped = relayForget.find("relayV2Session.Wipe();");
+	size_t const keysWiped = relayForget.find("NetIdentity_Free(&relayV2Identity);");
+	Check(code.find("static NetIdentity relayV2Identity;") != std::string::npos && CountIn(code, "NetIdentity_Make(&relayV2Identity)") == 1 &&
+		code.find("NetHandshakeAPlayer const me = { relayV2Identity.p384, relayV2Identity.statics, relayV2Identity.kemPrivate };") != std::string::npos &&
+		code.find("NetHandshakeAPlayer const me = { runIdentity.") == std::string::npos,
+		"handshake A's player keys are made fresh for each handshake, in one place, never the lasting identity");
+	Check(sessionWiped != std::string::npos && keysWiped != std::string::npos && sessionWiped < keysWiped,
+		"and wiped as the session is forgotten, after the session that borrows them");
 	std::string const forget = SourceSlice(net, "static void RelayEndToEndForget()", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const sidesReset = forget.find("relayEndToEndHosts[i].Reset();");
 	size_t const joinerReset = forget.find("relayEndToEndJoiner.Reset();");
