@@ -526,7 +526,7 @@ static void TestShipped(void)
 	std::string const kNy = "bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e";
 	std::string const kFf = "92830f3782fe8f13cf3aeaa5801b0692e622d60b947c899179f1809ae22dd5f0";
 	ServersCfgFileRead shipped;
-	std::string const shippedText = "104.131.35.41  " + kNy + "  New York\n";
+	std::string const shippedText = "159.89.247.71  " + kNy + "  New York\n";
 
 	ServersCfg_Read(shippedText.data(), shippedText.size(), &shipped);
 	Check(shipped.serverCount == 1, "the shipped list reads as one server");
@@ -538,19 +538,19 @@ static void TestShipped(void)
 		return read.serverCount == 1 && ServersCfg_IsShipped(read.servers[0], shipped);
 	};
 
-	Check(isShipped("104.131.35.41 " + kNy + " New York"), "New York's own line is one of ours");
+	Check(isShipped("159.89.247.71 " + kNy + " New York"), "New York's own line is one of ours");
 	Check(!isShipped("64.226.98.1 " + kFf + " Frankfurt"), "Frankfurt's old line, if a player's servers.cfg still has it: added by hand now, it asks once");
-	Check(isShipped("104.131.35.41 " + kNy + " My NY"), "its name doesn't count: renamed, it's still one of ours");
-	Check(isShipped("104.131.35.41:443:27500 " + kNy + " New York"), "its ports written out as the defaults: still one of ours");
-	Check(!isShipped("104.131.35.41 " + kFp + " New York"), "New York's address with another fingerprint: a line added by hand, it asks");
+	Check(isShipped("159.89.247.71 " + kNy + " My NY"), "its name doesn't count: renamed, it's still one of ours");
+	Check(isShipped("159.89.247.71:443:27500 " + kNy + " New York"), "its ports written out as the defaults: still one of ours");
+	Check(!isShipped("159.89.247.71 " + kFp + " New York"), "New York's address with another fingerprint: a line added by hand, it asks");
 	Check(!isShipped("104.131.35.42 " + kNy + " New York"), "New York's fingerprint at another address: added by hand, it asks");
-	Check(!isShipped("104.131.35.41:8443:27500 " + kNy + " New York"), "another list port: added by hand, it asks");
-	Check(!isShipped("104.131.35.41:443:27501 " + kNy + " New York"), "another relay port: added by hand, it asks");
+	Check(!isShipped("159.89.247.71:8443:27500 " + kNy + " New York"), "another list port: added by hand, it asks");
+	Check(!isShipped("159.89.247.71:443:27501 " + kNy + " New York"), "another relay port: added by hand, it asks");
 	Check(!isShipped("203.0.113.7 " + kFp + " Friends"), "a friend's server, with a good pin of its own: added by hand, it asks once");
 
 	ServersCfgFileRead none;
 	ServersCfg_Read("", 0, &none);
-	ReadText("104.131.35.41 " + kNy + " New York\n");
+	ReadText("159.89.247.71 " + kNy + " New York\n");
 	Check(read.serverCount == 1 && !ServersCfg_IsShipped(read.servers[0], none), "against an empty list, no line is one of ours");
 }
 

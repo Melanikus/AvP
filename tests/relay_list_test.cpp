@@ -1832,7 +1832,7 @@ static std::vector<std::string> ServerLinesOf(const std::string &text)
 static void TestTheShippedServers()
 {
 	puts("25. the servers the game ships with");
-	char const *const kNewYork = "104.131.35.41  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York";
+	char const *const kNewYork = "159.89.247.71  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York";
 
 	std::vector<std::string> const shipped = ServerLinesOf(ReadSource("servers.cfg"));
 	Check(shipped.size() == 1 && shipped[0] == kNewYork, "servers.cfg ships exactly one server, New York");

@@ -75,7 +75,7 @@ static_assert(kRelayListLevelLetters == kLevelNameSize - 1, "the list's level na
 // ports and fingerprint (the fields its yes is kept by) are one of these; its name doesn't count (servers_cfg.h, ServersCfg_IsShipped).
 // relay_list_test checks these are exactly the shipped file's server lines, so the two can't drift apart.
 static const char kShippedServers[] =
-	"104.131.35.41  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n";
+	"159.89.247.71  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n";
 
 // The shipped list as servers.cfg's reader reads it, once
 static const ServersCfgFileRead &ShippedServers()
