@@ -148,10 +148,10 @@ int main()
 {
 	printf("Online page\n");
 
-	// THE OPEN SERVERS (added 2026-12-02): no access code on the page, and no Copy access code row. The request for access still goes by
-	// itself (the Multiplayer page opening, OnlineLines_AskTheAgreedLines), and an open server answers it at once.
-	Check(kOnlinePageOwnRows == 3 && kOnlinePageRowName == 0 && kOnlinePageRowNewIdentity == 1 && kOnlinePageRowBack == 2,
-		"the page's own rows are the name to send, Make a new identity and Back: no Copy access code");
+	// THE OPEN SERVERS (added 2026-12-02): no access code on the page, and no Copy access code row. Modified 2026-12-03 for the AvP port
+	// (version 118: no access request is sent at all): and no name to send, as only the request carried one.
+	Check(kOnlinePageOwnRows == 2 && kOnlinePageRowNewIdentity == 0 && kOnlinePageRowBack == 1,
+		"the page's own rows are Make a new identity and Back: no Copy access code, and no name to send");
 	Check(kOnlinePageStatusTop == kOnlinePageTitleTop + kOnlinePageBigLine + kOnlinePageTitleGap,
 		"the page's answer is its first line under the title, where the access code's line was");
 
