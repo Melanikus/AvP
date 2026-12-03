@@ -10,7 +10,8 @@
 // quickly and then slower and slower, fading the same way over four beats, the older layers a little more violet, still going out as the
 // new one comes; with the speed of sound given (-renderechosoundspeed), each wall throbs when her heartbeat's sound reaches it, the further
 // ones later. It's drawn once a frame, whole, on the frame's first light pass. It's lightOne.psh's place in the frame, used only in the
-// echo mode.
+// echo mode. The waves are added up first, once a pixel, into a picture of their own (lightOneEchoWaves.psh), and this pass reads them
+// there.
 
 struct PS_INPUT
 {
@@ -21,12 +22,11 @@ struct PS_INPUT
 
 // Global variables. c0 is Screen: see lightShapes.fxh
 float4 Echo   : register(c6);    // x: how many pixels a layer pulsing off a wall goes out in one heartbeat, in this room; y: not used;
-                                 // z: how many waves; w: how far through her heartbeat it is, 0 to 1
+                                 // z: the wave pass's (lightOneEchoWaves.psh); w: how far through her heartbeat it is, 0 to 1
 float4 Sound  : register(c7);    // x: the speed of sound, as how many heartbeats each mm from her eyes holds a wall's throb back
                                  // (-renderechosoundspeed); 0: every wall throbs at once
-float4 Waves[36] : register(c32);   // for each wave, three: its place (x y z) and one over its reach; its front, thickness and trail in mm,
-                                    // and its strength; its wavelength in mm, how bright its trail stays, its light's notes (how far
-                                    // its walls' layers go out: 0.6 all high notes, 1.4 all low), and where its ripple starts (in turns)
+sampler2D WavePicture : register(s4);   // the wave picture (lightOneEchoWaves.psh): red, how strong the waves are on the surface at
+                                        // each pixel, 0 to 1 (0 where there's no surface); green, their notes there (0 where no wave is)
 
 // The pale blue everything shows in
 static const float3 kTint = float3(0.55f, 0.78f, 1.0f);
@@ -49,13 +49,8 @@ static const float kOutFast = 3.0f;
 // Its opacity, logarithmic too: this much on the wall, falling as it goes out, quickly at first, to nothing at the end of its way
 static const float kOpacityAtWall = 0.8f;
 
-// THE SMOOTH PASS: every wave is smoothed as a blur this wide would smooth it (in mm, one standard deviation), or over this many pixels on
-// the screen where that is wider (far away)
-static const float kSmoothLeast = 750.0f;
-static const float kSmoothPixels = 4.0f;
-
-// EVERY PLACE A PIXEL READS THE PICTURES AT, in one list, so that the waves are added up in one place in the compiled shader: a card that
-// runs shader model 3 is only sure to hold 512 instructions (tests/shader_test.cpp), and each place the waves were added up took some 200.
+// EVERY PLACE A PIXEL READS THE PICTURES AT, in one list, so that they are read in one place in the compiled shader: a card that runs
+// shader model 3 is only sure to hold 512 instructions (tests/shader_test.cpp).
 // x y: the way from the pixel, eight ways round it evenly (as a step of 1.5 pixels for an outline's neighbour); z: what it's for, 0 the pixel
 // itself, 1 a neighbour for the outlines, 2 a layer's surface, 3 a layer's last; w: the layer, 0 to kLayers - 1
 static const float4 kSamples[37] =
@@ -141,77 +136,21 @@ static const float3 kSampleTint[37] =
     float3(1.2f, 0.8f, 1.0f),
 };
 
-// One wave at a point, with its sign, smoothed by a blur this wide (mm): its strength, fading out to its reach, times how much of the wave
-// is there (its front's band, widened by the blur, and the trail behind it), times its ripple, a crest every wavelength from the front
-// back. A blur keeps exp(-2 pi^2 (blur / wavelength)^2) of a ripple: a short one fades into the wave's own glow, a long one keeps most of
-// its swell.
-float WaveHere(int wave, float3 position, float blur)
-{
-    float4 place = Waves[wave * 3];
-    float4 shape = Waves[wave * 3 + 1];
-    float4 more  = Waves[wave * 3 + 2];
-
-    float fromSound  = length(position - place.xyz);
-    float fade       = saturate(1.0f - fromSound * place.w);
-    float thick      = sqrt(shape.y * shape.y + 2.0f * blur * blur);
-    float apart      = (fromSound - shape.x) / max(thick, 1.0f);
-    float behind     = max(shape.x - fromSound, 0.0f);
-    float front      = exp(-apart * apart);
-    float trail      = (fromSound < shape.x) ? more.y * exp(-behind / max(shape.z, 1.0f)) : 0.0f;
-    float wavelength = max(more.x, 1.0f);
-    float keeps      = exp(-19.7392088f * blur * blur / (wavelength * wavelength));
-    float ripple     = (1.0f - keeps) + keeps * cos(6.2831853f * ((fromSound - shape.x) / wavelength + more.w));
-
-    return shape.w * fade * saturate(front + trail) * ripple;
-}
-
-// All the waves at a point, added with their signs, 0 to 1; and the notes there: each wave's light's notes, weighed by how strong that
-// wave is here, and 0 where no wave is (nothing is drawn on such a point). Each wave smoothed by a blur this wide (mm).
-float WavesHere(float3 position, float blur, out float notes)
-{
-    float total   = 0.0f;
-    float size    = 0.0f;
-    float weighed = 0.0f;
-
-    for (int wave = 0; wave < 12; wave++)
-    {
-        if (wave < Echo.z)
-        {
-            float here = WaveHere(wave, position, blur);
-
-            total   += here;
-            size    += abs(here);
-            weighed += abs(here) * Waves[wave * 3 + 2].z;
-        }
-    }
-
-    notes = (size > 0.0001f) ? weighed / size : 0.0f;
-    return saturate(abs(total));
-}
-
 // What the pictures say at a place on the screen: how strong the waves are on the surface there, 0 to 1 (0 where there's no surface), and
-// the notes there; the surface's colour, which way it faces (as the light list has it, and across the screen) and how far away it is
+// the notes there, both from the wave picture; the surface's colour, which way it faces (as the light list has it, and across the screen)
+// and how far away it is
 float SeenAt(float2 screenPlace, out float notes, out float3 colour, out float3 normal, out float2 facing, out float distance)
 {
-    float4 place   = PlaceOnPicture(screenPlace);
-    float4 surface = tex2Dlod(Colours, place);
+    float4 place = PlaceOnPicture(screenPlace);
+    float4 waves = tex2Dlod(WavePicture, place);
 
     normal   = NormalHere(place);
     facing   = float2(normal.x, -normal.y);   // the screen's y runs down, the light list's up
-    colour   = surface.rgb;
+    colour   = tex2Dlod(Colours, place).rgb;
     distance = tex2Dlod(Depth, place).r;
-    notes    = 0.0f;
+    notes    = waves.g;
 
-    if (surface.a < 0.5f)
-    {
-        return 0.0f;
-    }
-
-    // The blur: kSmoothLeast, or kSmoothPixels pixels at this distance where that is wider (a pixel spans this much of the world there)
-    float pixel = distance * 2.0f * Screen.x * Screen.z;
-    float blur  = max(kSmoothLeast, pixel * kSmoothPixels);
-
-    return WavesHere(PositionHere(screenPlace, distance), blur, notes);
+    return waves.r;
 }
 
 float4 ps_main(in PS_INPUT In) : COLOR0
