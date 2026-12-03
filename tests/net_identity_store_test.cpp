@@ -810,7 +810,7 @@ static void TestTheGameIdentities()
 	// Modified 2026-12-03 for the AvP port (the player ID with no file, version 118): handshake A's player keys are made fresh for each
 	// handshake too, never the lasting identity, so they name nobody; the relay knows a player by the sealed PLAYER_ID instead. Made in one
 	// place, and wiped as the session is forgotten, after the session that borrows them.
-	std::string const relayForget = SourceSlice(net, "static void RelayV2Forget()", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const relayForget = SourceSlice(net, "static void RelayV2Forget()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const sessionWiped = relayForget.find("relayV2Session.Wipe();");
 	size_t const keysWiped = relayForget.find("NetIdentity_Free(&relayV2Identity);");
 	Check(code.find("static NetIdentity relayV2Identity;") != std::string::npos && CountIn(code, "NetIdentity_Make(&relayV2Identity)") == 1 &&
