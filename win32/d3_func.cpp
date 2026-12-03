@@ -1534,7 +1534,15 @@ bool R_SetVertexDeclaration(class VertexDeclaration &declaration)
 
 bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 {
+	// One the card never made has nothing to let go of: releasing it was a crash, at the game's end. Once let go of, it's forgotten, so
+	// it's never let go of twice (VertexDeclaration::Release does the same). Added 2026-12-03 for the AvP port.
+	if (!declaration.declaration)
+	{
+		return true;
+	}
+
 	LastError = declaration.declaration->Release();
+	declaration.declaration = 0;
 	if (FAILED(LastError))
 	{
 		Con_PrintError("Could not release vertex declaration");
