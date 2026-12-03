@@ -296,8 +296,9 @@ static const int kLinesBottom = 460;
 
 // Where a line stands, in words, when its games aren't simply on the list: "<its name>: <why>", its name made safe and the words the
 // game's own (the why of a line that didn't answer is the list code's fixed words, made safe too, as anything drawn here is), then its ping
-// when one was measured. False for a line whose server answered, approved this PC and listed games, which are the list's rows. Added
+// when one was measured. False for a line whose server answered and listed games, which are the list's rows. Added
 // 2026-11-11 by Melanikus for the AvP port; modified the same day: an approved line with no games up says so, with its ping.
+// Modified 2026-12-03 for the AvP port (version 118: approval is gone): a line that answered is read by its games alone.
 static_assert(kRelayListMostVisits == 8, "the not-asked words say the first 8 servers");
 
 bool OnlineScreens_LineStandsWords(int place, char *out, size_t size)
@@ -324,8 +325,9 @@ bool OnlineScreens_LineStandsWords(int place, char *out, size_t size)
 		case kRelayLineNotAsked: words = TEXTSTRING_FINDGAMES_LINE_NOTASKED; break;
 		// An approved line whose server has no games up says so, with its ping (modified 2026-11-11 by Melanikus for the AvP port, the
 		// owner's "We should show the server ping to the user if no games are up"); one with games is the list's rows, with their own pings
+		// (modified 2026-12-03 for the AvP port, version 118: approval is gone, so a line that answered is read by its games alone)
 		default:
-			words = now.access != kRelayAccessIsApproved ? TEXTSTRING_NOTAPPROVED_BEFORE : now.games > 0 ? -1 : TEXTSTRING_FINDGAMES_LINE_NOGAMES;
+			words = now.games > 0 ? -1 : TEXTSTRING_FINDGAMES_LINE_NOGAMES;
 			break;
 	}
 
@@ -344,13 +346,7 @@ bool OnlineScreens_LineStandsWords(int place, char *out, size_t size)
 		snprintf(ping, sizeof(ping), " - %s", measured);
 	}
 
-	// A line not approved yet is said in PO's ruling's own words (R-SRV-P3): "Not approved on <name> yet: ask on the Online page" (modified
-	// 2026-11-11 by Melanikus for the AvP port; the name goes between the two parts, so a % in the text file is only a letter)
-	if (words == TEXTSTRING_NOTAPPROVED_BEFORE)
-	{
-		_snprintf(out, size - 1, "%s%s%s%s", GetTextString(TEXTSTRING_NOTAPPROVED_BEFORE), name, GetTextString(TEXTSTRING_NOTAPPROVED_AFTER), ping);
-	}
-	else if (now.state == kRelayLineNoAnswer && why[0])
+	if (now.state == kRelayLineNoAnswer && why[0])
 	{
 		_snprintf(out, size - 1, "%s: %s %s", name, GetTextString(static_cast<enum TEXTSTRING_ID>(words)), why);
 	}
@@ -1030,6 +1026,7 @@ void OnlinePage_DrawTop(void)
 
 	// Every line that has no games on the list says why, by its own name: no yes yet, being asked, no answer and why, not asked, or not
 	// approved yet (added 2026-11-11 by Melanikus for the AvP port: "Nobody blocked silently", and every server through the same page)
+	// (modified 2026-12-03 for the AvP port, version 118: no line is "not approved" any more; one that answered with no games says so)
 	for (int place = 0; place < RelayList_LineCount() && linesTop + HUD_FONT_HEIGHT <= kLinesBottom; place++)
 	{
 		char lineWords[200];
