@@ -1373,7 +1373,12 @@ static void TestNoAccessRequestText()
 	Check(ids.size() > 1000 && words.size() > 1000 && pageHeader.size() > 1000, "langenum.h, language.cpp and online_page.h were found and read");
 	const char *const idsGone[] = { "TEXTSTRING_ACCESS_NAME,", "TEXTSTRING_ACCESS_NAME_HELP,", "TEXTSTRING_ACCESS_CANT_REACH,",
 		"TEXTSTRING_ACCESS_WAIT_A_MINUTE,", "TEXTSTRING_ACCESS_NAME_EMPTY,", "TEXTSTRING_ACCESS_NAME_TOO_LONG,", "TEXTSTRING_ACCESS_NAME_BAD_LETTER,",
-		"TEXTSTRING_ACCESS_NAME_SPACE_AT_END,", "TEXTSTRING_ACCESS_NAME_LEFT_OUT,", "TEXTSTRING_ONLINE_NEWID_WAIT," };
+		"TEXTSTRING_ACCESS_NAME_SPACE_AT_END,", "TEXTSTRING_ACCESS_NAME_LEFT_OUT,", "TEXTSTRING_ONLINE_NEWID_WAIT,",
+		// and, since no identity is kept (modified 2026-12-03 for the AvP port, version 118), a new identity's row, question and answers, and
+		// the words for an identity that couldn't be used or isn't there
+		"TEXTSTRING_ACCESS_NEWID,", "TEXTSTRING_ACCESS_NO_IDENTITY,", "TEXTSTRING_ACCESS_KEPT_UNUSABLE,", "TEXTSTRING_ACCESS_NEWID_EXPLAIN,",
+		"TEXTSTRING_ACCESS_NEWID_YES,", "TEXTSTRING_ACCESS_NEWID_NO,", "TEXTSTRING_ACCESS_NEWID_MADE,", "TEXTSTRING_ACCESS_NEWID_FAILED,",
+		"TEXTSTRING_ONLINE_NEWID_HELP," };
 	bool noIdLeft = true;
 
 	for (const char *id : idsGone)
@@ -1383,8 +1388,9 @@ static void TestNoAccessRequestText()
 
 	Check(noIdLeft && !Has(words, "\t\"Name to send\",\n") && !Has(words, "\t\"Couldn't reach the server.\",\n") &&
 		!Has(words, "\t\"Wait a minute before asking again.\",\n") && !Has(words, "\t\"Type a name to send first.\",\n") &&
-		!Has(words, "\t\"Wait for every server's answer first, then make a new identity.\",\n"),
-		"SOURCE: none of the request's words is left, nor their ids: the name to send's, its waits and refusals, and a new identity's wait");
+		!Has(words, "\t\"Wait for every server's answer first, then make a new identity.\",\n") && !Has(words, "new identity") &&
+		!Has(words, "The identity kept on this PC"),
+		"SOURCE: none of the request's words is left, nor their ids: the name to send's, its waits and refusals, and a new identity's, any of them");
 	Check(!Has(pageHeader, "let this PC in") && !Has(pageHeader, "has approved this PC") && !Has(pageHeader, "approve you again") &&
 		!Has(pageHeader, "Copy access code"),
 		"SOURCE: and the Online page's header says nothing of a server letting this PC in or approving it, nor of Copy access code");

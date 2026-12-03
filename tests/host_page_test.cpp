@@ -262,12 +262,10 @@ int main()
 	Check(strlen(small) == sizeof(small) - 1, "a why too long for its room is cut, and always ended");
 
 	// THE WORDS SINCE VERSION 118 (modified 2026-12-03 for the AvP port: approval is gone): no page says a server approved or refused
-	// this PC, or must let it in, or that a player asks one for access, and the host page says a server that answered can be chosen. An
-	// identity kept on this PC that couldn't be used says to make a new one to play online.
+	// this PC, or must let it in, or that a player asks one for access, and the host page says a server that answered can be chosen.
 	std::string const language = FileText("3dc/avp/language.cpp");
 	Check(!Has(language, "\"Not approved on \"") && !Has(language, "refused this PC") && !Has(language, "approved you") &&
 		!Has(language, "let this PC in") && !Has(language, "for access") &&
-		Has(language, "\t\"The identity kept on this PC couldn't be used. Make a new one to play online.\",\n") &&
 		Has(language, "\t\"Host your game on this server: players join it through its relay. Only a server that answered can be chosen.\",\n") &&
 		Has(language, "\t\"No server can be hosted on now: each row says why.\",\n"),
 		"no page's words say a server approved or refused this PC, must let it in, or is asked for access; the host page says a server that "
@@ -358,10 +356,11 @@ int main()
 	std::string const onlinePageOpened = Slice(online, "bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)\n{", "\n}\n");
 	std::string const written = Slice(online, "void WriteTheRows(AVPMENU_ELEMENT *rows)\n\t{", "\n\t}\n");
 	// (Modified 2026-12-03 for the AvP port, version 118: no name to send any more, as no access request is sent)
-	Check(Has(onlinePageOpened, "\tWriteTheRows(rows);\n") && Has(written, "\t\tif (lineCount > 0)\n\t\t{\n\t\t\trowLines[row] = lineCount;\n\t\t\trowKinds[row] = kRowNewIdentity;\n\t\t\trows[row++] = newIdentity;\n\t\t}\n") &&
-		Has(written, "rows[row++] = newIdentity;\n\t\t}\n\n\t\trowLines[row] = lineCount;\n\t\trowKinds[row] = kRowBack;\n\t\trows[row++] = back;\n") &&
-		Count(written, "rows[row++] =") == 4 && !Has(written, "kRowName"),
-		"and its rows are only Back: Make a new identity comes only with a server (no Copy access code since the open servers, no name to send since version 118)");
+	// (Modified 2026-12-03 for the AvP port, version 118: no identity is kept, so no Make a new identity either)
+	Check(Has(onlinePageOpened, "\tWriteTheRows(rows);\n") &&
+		Has(written, "\n\t\trowLines[row] = lineCount;\n\t\trowKinds[row] = kRowBack;\n\t\trows[row++] = back;\n") &&
+		Count(written, "rows[row++] =") == 3 && !Has(written, "kRowName") && !Has(written, "newIdentity") && !Has(online, "kRowNewIdentity"),
+		"and its own row is only Back (no Make a new identity since version 118, no Copy access code since the open servers, no name to send)");
 	// THE PASSWORD ROWS (added 2026-12-02, the open servers): a line that asks for a password gets a Password row right after its own,
 	// typed into that line's own run-only text (relay_list.cpp), drawn by the page as a * for each character; the rows are written again
 	// for a line found to ask later, never while something is being typed
@@ -375,16 +374,17 @@ int main()
 		Has(passwordMenus, "if (OnlineLines_Frame(mayRewrite ? &chosen : NULL))"), "the rows are written again for a line found to ask later, never while something is typed");
 	Check(Has(online, "\tif (row->ElementID == AVPMENU_ELEMENT_TEXTFIELD)\n\t{\n\t\treturn -1;\n\t}") && !Has(online, "OnlinePageName"),
 		"and no text field is drawn as one of the page's own rows: a Password row never is (version 118: the name to send was the one)");
-	// AND IT NEITHER LOADS NOR MAKES THIS PC'S IDENTITY (PO's call, 2026-11-11, Tao 1): a private key on disk it would never use. Every way
-	// the pages reach it asks first, and nothing else on them calls the identity's two doors. With online play the identity is loaded as before.
-	std::string const take = Slice(online, "\tvoid TakeTheIdentity(void)\n\t{", "\n\t}\n");
-	size_t const takeGate = take.find("\t\tif (!RelayList_PlaysOnline())\n\t\t{\n\t\t\thaveIdentity = false;\n\t\t\treturn;\n\t\t}\n");   // (no access code to clear since the open servers)
-	Check(takeGate != std::string::npos && takeGate < take.find("\t\thaveIdentity = Net_OurIdentity(ourStatics, ourFingerprint);\n") && Count(online, "Net_OurIdentity(") == 1,
-		"WITHOUT ONLINE PLAY the pages never load or make this PC's identity; with it, they load it as before");
-	std::string const makeNew = Slice(online, "\t\tcase kOnlineNewIdentityYes:\n\t\t{", "\n\t\t}\n");
-	size_t const makeGate = makeNew.find("\t\t\tif (!RelayList_PlaysOnline())\n\t\t\t{\n\t\t\t\t*page = AVPMENU_ONLINE;\n\t\t\t\treturn true;\n\t\t\t}\n");
-	Check(makeGate != std::string::npos && makeGate < makeNew.find("Net_MakeNewIdentity()") && Count(online, "Net_MakeNewIdentity(") == 1,
-		"and a new identity is never made without online play, even if its question were reached");
+	// AND NO PAGE HOLDS AN IDENTITY OF THIS PC'S (modified 2026-12-03 for the AvP port, version 118). Since 2026-11-11 the pages never
+	// loaded or made one without online play (Tao 1: a private key on disk the game would never use). Now no identity is kept on this PC
+	// at all: a relay knows the player by an ID worked out from the PC and the line as it's sent (net_player_id.h), and nothing on the
+	// pages can change it. So there is nothing to load, to make, or to ask about, and no page for the question.
+	std::string const menusHeader = FileText("3dc/avp/win95/frontend/menus.h");
+	Check(online.size() > 1000 && menusHeader.size() > 1000 && !Has(online, "TakeTheIdentity") && !Has(online, "Net_OurIdentity") &&
+		!Has(online, "Net_MakeNewIdentity") && !Has(online, "Net_KeptIdentityResult") && !Has(online, "net_identity_run.h") &&
+		!Has(online, "kOnlineNewIdentity") && !Has(menusHeader, "AVPMENU_ONLINE_NEW_IDENTITY") &&
+		!Has(FileText("3dc/avp/win95/frontend/online_page.h"), "OnlineLines_DrawQuestion") &&
+		!Has(FileText("3dc/avp/win95/frontend/menu_data.cpp"), "AvPMenu_OnlineNewIdentity"),
+		"the pages neither load, make nor ask about an identity of this PC's: none is kept since version 118, and its question's page is gone");
 	Check(Has(FileText("3dc/avp/language.cpp"), "\t\"servers.cfg isn't used:\",\n\t\"This version of the game plays no online games: online play comes in a later release.\",\n") &&
 		Has(FileText("3dc/avp/langenum.h"), "\tTEXTSTRING_SERVERS_FILE_NOT_USED,        // before the game's words for why no line is used (RelayList_FileWords)\n"
 		"\tTEXTSTRING_ONLINE_OFF,"), "and those words are \"This version of the game plays no online games: online play comes in a later release.\", in their id's place");
