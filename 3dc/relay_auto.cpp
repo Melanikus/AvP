@@ -13,7 +13,6 @@
 
 #include "relay_auto.h"
 #include "relay_list.h"
-#include "net_identity_run.h"   // this run's identity, from networking.cpp (modified 2026-12-03 for the AvP port: a run asks for access)
 #include "networking.h"
 #include "menus.h"
 #include "logString.h"
@@ -30,37 +29,6 @@ namespace
 	{
 		CheckForWindowsMessages();
 		return bRunning;
-	}
-
-	// Modified 2026-12-03 for the AvP port: the name a run's access request carries, where a player's carries the name on the Online page.
-	// Always the same, so a server's list of requests shows a test run as one. It keeps the name's rule (relay_list_text.h).
-	const char *const kRunAccessName = "Test run";
-
-	// Modified 2026-12-03 for the AvP port. Asks every line for access, as the Online page asks when a player opens it (online_page.cpp,
-	// Ask): the same request through the same function, so the same checks come first (RelayList_AskForAccessOn: a line servers.cfg names,
-	// the player's yes to that line, and the line's pinned key before a byte is sent). A run never opens that page, and hosting and joining
-	// go only through a line that has approved this copy, so before this nothing asked and a run's host hosted nothing (the first New York
-	// pair, 2026-12-03). The answers come on the list's thread; the waits below look for them.
-	void AskEveryLineForAccess(void)
-	{
-		uint8_t statics[kNetIdentityStaticBytes];
-		uint8_t fingerprint[kNetIdentityFingerprintBytes];
-
-		// A build that plays no online games has no identity (the page's own rule), and one whose identity couldn't be made or used has none
-		if (!RelayList_PlaysOnline() || !Net_OurIdentity(statics, fingerprint))
-		{
-			LogString("relay auto: this copy has no identity to ask with, so no line is asked for access");
-			return;
-		}
-
-		int asked = 0;
-
-		for (int place = 0; place < RelayList_LineCount(); place++)
-		{
-			asked += RelayList_AskForAccessOn(place, kRunAccessName, statics, fingerprint) ? 1 : 0;
-		}
-
-		LogString("relay auto: " + std::to_string(asked) + " of servers.cfg's good lines asked for access, as the Online page asks");
 	}
 
 	// Modified 2026-12-03 for the AvP port: once a wait has run out, where each line stands, in fixed words (no address, code or region)
@@ -143,9 +111,10 @@ int RelayAuto_Mode(void)
 // approved its PC, saying so in its log, once the list's visits have said which those are.
 bool RelayAuto_WaitForRelays(void)
 {
+	// Modified 2026-12-03 for the AvP port (version 118: approval is gone): the find is all it asks, as a player's pages do; a line is
+	// approved once its own visit has answered (relay_list.cpp, AccessOn), and no access request is sent
 	LogString("relay auto: asking every line for its state, to host on one that has approved this copy");
 	RelayList_FindGames();
-	AskEveryLineForAccess();   // modified 2026-12-03 for the AvP port: and for access, as the Online page does
 
 	DWORD const started = GetTickCount();
 	int places[kServersCfgMostLines];
@@ -172,9 +141,8 @@ int RelayAuto_FindAGame(void)
 {
 	// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): every line's games, and the game is joined through its
 	// own line (its relay comes from that line, so there's nothing more to wait for once the game has come)
-	// Modified 2026-12-03 for the AvP port: a joiner sends no access request of its own. A server takes one request a minute from one
-	// address, and a run's two games are on one PC, so the joiner's, a few seconds after the host's, was always refused as busy. An open
-	// server's relay checks the joiner's key itself as it joins (any key it hasn't banned may play), so nothing is skipped by it.
+	// Modified 2026-12-03 for the AvP port: a joiner sends no access request (none is sent at all since version 118): a server's relay
+	// checks the joiner itself as it joins.
 	LogString("relay auto: asking every line for games of this version");
 	RelayList_FindGames();
 

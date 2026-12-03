@@ -25,22 +25,22 @@
 			]
 		},
 		{
-			"name": "a refused line can be asked again",
+			"name": "a line being asked can be asked again",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/online_page_rules.h",
-					"from": "\tif (says == kOnlinePageSaysAsking || says == kOnlinePageSaysRefused)\n",
+					"from": "\tif (says == kOnlinePageSaysAsking || says == kOnlinePageSaysApprovedFinding)\n",
 					"to": "\tif (says == kOnlinePageSaysAsking)\n"
 				}
 			]
 		},
 		{
-			"name": "a line is asked twice in a minute",
+			"name": "Enter on a line with its yes asks nothing",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/online_page_rules.h",
-					"from": "\tif (askedThisRun && static_cast<uint32_t>(now - lastAskedAt) < kOnlinePageAskEveryMs)\n",
-					"to": "\tif (false)\n"
+					"from": "\treturn kOnlinePageAskAgain;\n}\n",
+					"to": "\treturn kOnlinePageNothing;\n}\n"
 				}
 			]
 		},

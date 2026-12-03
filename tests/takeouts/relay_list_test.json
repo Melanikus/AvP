@@ -540,8 +540,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/menus.cpp",
-					"from": "\t\t\tRelayList_FindGames();\n\n\t\t\t// And where this PC stands",
-					"to": "\t\t\t// And where this PC stands"
+					"from": "\t\t\tMenuData_SetMultiplayerRows();\n\t\t\tRelayList_FindGames();\n",
+					"to": "\t\t\tMenuData_SetMultiplayerRows();\n"
 				}
 			]
 		},
@@ -2031,16 +2031,6 @@
 				{
 					"file": "3dc/relay_list.cpp",
 					"from": "\t\tif (place >= 0 && place < kServersCfgMostLines)\n\t\t{\n\t\t\tshared->linePings[place] = visit ? visit->pingMs : -1;\n\t\t}\n",
-					"to": ""
-				}
-			]
-		},
-		{
-			"name": "SOURCE: an access request's visit files no ping",
-			"changes": [
-				{
-					"file": "3dc/relay_list.cpp",
-					"from": "\t\tshared->linePings[place] = visit ? visit->pingMs : -1;   // the line's ping, from this visit as from any (added 2026-11-11)\n",
 					"to": ""
 				}
 			]

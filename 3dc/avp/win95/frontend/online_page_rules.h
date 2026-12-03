@@ -7,7 +7,7 @@
 // it is, so whatever is true of one row is true of every row.
 //
 // WHERE THINGS GO, top to bottom, on the menus' 640 by 480 grid, under the title (drawn at 70):
-//   the page's answer to the last thing pressed, when there is one ("Wait a minute before asking again.");
+//   the page's answer to the last thing pressed, when there is one ("Asking every server again...");
 //   the lines, at most kOnlinePageMostShown at a time, each two small lines: its name and what's true of it, then where its row stands,
 //   in words. The page shows them a screenful at a time, and the screenful follows the chosen row, so every line can be reached;
 //   when there are more than that, which of them are shown ("5-8 / 9");
@@ -15,10 +15,10 @@
 //   With more, the last says how many more there are: the game's log names every one;
 //   then the page's own rows (the name to send, Make a new identity, Back), above the help line (which starts at 420).
 // Nothing is ever drawn past those: online_page_test tries every number of lines and refused lines up to 64, and every chosen row.
-// THE OPEN SERVERS (modified 2026-12-02; no more keys to join: the game sends its request by itself, and an open server lets that key in):
-// the page shows no access code and has no Copy access code row any more, as no owner approves a player by hand: the request for access
-// goes by itself (the Multiplayer page opening: OnlineLines_AskTheAgreedLines), with this PC's public key, and an open server answers it
-// "approved" unless that key is banned.
+// THE OPEN SERVERS (modified 2026-12-02): the page shows no access code and has no Copy access code row any more, as no owner approves a
+// player by hand. Modified 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it
+// asks): no access request is sent at all. A line with the yes is approved once its own visit has answered, and its relay checks the
+// player, and its ban, itself as a player hosts or joins.
 
 #ifndef ONLINE_PAGE_RULES_H
 #define ONLINE_PAGE_RULES_H
@@ -294,37 +294,29 @@ inline OnlinePageSays OnlineLines_Says(int lineState, int access)
 	return kOnlinePageSaysApprovedFinding;
 }
 
-// WHAT ENTER DOES on a line's row, the same for every line: the yes first (the yes page, for that line), then an access request, sent at
-// most once a minute for each line, as one press of Enter after another mustn't send one request after another
+// WHAT ENTER DOES on a line's row, the same for every line: the yes first (the yes page, for that line). Modified 2026-12-03 for the AvP
+// port (version 118: no access request any more): with the yes, every line is asked again, as the host page's Enter on a server that
+// didn't answer asks them; nothing while the line is being asked, as its answer is on its way.
 enum OnlinePagePress
 {
 	kOnlinePageOpenTheYes,   // open the yes page for this line
-	kOnlinePageAsk,          // send this line an access request
-	kOnlinePageWaitAMinute,  // a request went to this line less than a minute ago: nothing is sent, and the row says so
-	kOnlinePageNothing       // a request is on its way, or the line's owner refused this PC
+	kOnlinePageAskAgain,     // ask every line again (RelayList_FindGames)
+	kOnlinePageNothing       // the line is being asked
 };
 
-uint32_t const kOnlinePageAskEveryMs = 60 * 1000;
-
-inline OnlinePagePress OnlineLines_Pressed(OnlinePageSays says, bool askedThisRun, uint32_t now, uint32_t lastAskedAt)
+inline OnlinePagePress OnlineLines_Pressed(OnlinePageSays says)
 {
 	if (says == kOnlinePageSaysNoYes)
 	{
 		return kOnlinePageOpenTheYes;
 	}
 
-	if (says == kOnlinePageSaysAsking || says == kOnlinePageSaysRefused)
+	if (says == kOnlinePageSaysAsking || says == kOnlinePageSaysApprovedFinding)
 	{
 		return kOnlinePageNothing;
 	}
 
-	// The clock's wrap is harmless: an unsigned difference is the time gone, whatever the two numbers
-	if (askedThisRun && static_cast<uint32_t>(now - lastAskedAt) < kOnlinePageAskEveryMs)
-	{
-		return kOnlinePageWaitAMinute;
-	}
-
-	return kOnlinePageAsk;
+	return kOnlinePageAskAgain;
 }
 
 // The words each state is said with: the game's own, filled in by online_page.cpp (GetTextString), so a test can give its own. A state with

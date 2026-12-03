@@ -2406,16 +2406,17 @@ static void TestTourAndSharedMachine()
 		std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
 		std::string const access = Between(menus, "static void RunTheAccessPagesForHudson(void)", "static int StartLevelForHudsonRun(void)");
 		// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): the Online page, then each line's own yes page, opened
-		// from that line's row, pictured and its row pressed, before that line's access request
+		// from that line's row, pictured and its row pressed, before that line's row is pressed (modified 2026-12-03 for the AvP port,
+		// version 118: that press asks every line again; it sent an access request)
 		Check(ComesBefore(access, "PressTheRowForARun(AVPMENU_ELEMENT_GOTOMENU, AVPMENU_ONLINE, \"Online\")", "for (int place = 0; asAsked && place < lines; place++)")
 			&& ComesBefore(access, "if (Hudson_YesPagePress() != kHudsonYesPageNone && OnlineLines_NeedsTheYes(place))", "AvPMenus.CurrentMenu == AVPMENU_SERVER_YES;")
 			&& ComesBefore(access, "snprintf(picture, sizeof(picture), \"server-yes-%d.png\", place + 1);", "PressTheRowForARun(AVPMENU_ELEMENT_ONLINE_ACCESS, yes ? kServerYesRowYes : kServerYesRowNo,")
-			&& ComesBefore(access, "kServerYesRowNo,", "\"a line's row, for its access request\""),
-			"SOURCE: each line's yes page, opened from that line's row on the Online page, is pictured and its row pressed, before that line's access request");
+			&& ComesBefore(access, "kServerYesRowNo,", "\"a line's row, to ask every line again\""),
+			"SOURCE: each line's yes page, opened from that line's row on the Online page, is pictured and its row pressed, before that line's row asks again");
 		// access=newid (added 2026-11-11 by Melanikus for the AvP port, PO after the owner's picture run): it waits for every line's answer to
 		// the Multiplayer page's asks, at most 30 s, before Make a new identity, and the run passes only if the page says one was made
 		Check(ComesBefore(access, "while (bRunning && ALineIsStillAskingForARun() && (DWORD)(GetTickCount() - waitStarted) < 30000u)", "\"Make a new identity\")")
-			&& Has(access, "if (ALineIsStillAskingForARun())\n\t\t{\n\t\t\tLogErrorString(\"hudson: a line's access request was still on its way after 30 s, so no new identity was made\");\n\t\t\tasAsked = false;")
+			&& Has(access, "if (ALineIsStillAskingForARun())\n\t\t{\n\t\t\tLogErrorString(\"hudson: a line was still being asked after 30 s, so no new identity was made\");\n\t\t\tasAsked = false;")
 			&& ComesBefore(access, "\"Yes, make a new identity\")", "if (asAsked && !OnlineLines_SaysTheNewIdentityWasMade())\n\t\t{\n\t\t\tLogErrorString(")
 			&& Has(ReadSourceFile("3dc/avp/win95/frontend/online_page.cpp"), "bool OnlineLines_SaysTheNewIdentityWasMade(void)\n{\n\treturn answer == TEXTSTRING_ACCESS_NEWID_MADE;\n}"),
 			"SOURCE: access=newid waits for every line's answer before Make a new identity, at most 30 s, and passes only if a new identity was made");

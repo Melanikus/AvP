@@ -9,10 +9,9 @@
 // is, the lines the game ships with too: a server is added by adding a line, and nothing else.
 //
 // WHAT ENTER ON A ROW DOES (OnlineLines_Pressed, online_page_rules.h): a line without the player's yes opens the yes page for that line
-// (server_yes_page.h), which comes back here; a line with it sends that line's server an access request (relay_list.h,
-// RelayList_AskForAccessOn), at most once a minute for each line; nothing while one is on its way, or once its owner has refused this PC.
-// Nothing goes to any server just from opening the page, except to lines this run has already asked: those are asked again, as a player
-// coming back to the page wants to know (PO's ruling of 2026-11-09, kept per line).
+// (server_yes_page.h), which comes back here. Modified 2026-12-03 for the AvP port (version 118: approval is gone; every server is open,
+// with a password where it asks, so no access request is sent): a line with the yes asks every line again (relay_list.h,
+// RelayList_FindGames); nothing while the line is being asked. Nothing goes to any server just from opening the page.
 //
 // WHAT IS ONCE ON THE PAGE, NEVER ON A ROW. This PC has one identity, so one access code, the same for every server (R-SRV-P1): it's
 // shown once at the top, Copy access code is one row, and Make a new identity is one row, with the words "A new identity starts over on
@@ -45,10 +44,6 @@ extern char OnlinePageName[kRelayAccessNameMostBytes + 1];
 // The page has opened: its rows are written into rows, which has room for kOnlinePageRowRoom. False if there's no room, and then
 // menus.cpp goes back to the Multiplayer page.
 bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room);
-
-// The Multiplayer page has opened: every line with the player's yes is asked for this PC's access, as its row's Enter would ask it, at
-// most once a minute for each line (approval is known from this run's answers alone). Never a line without its yes. Added 2026-11-11.
-void OnlineLines_AskTheAgreedLines(void);
 
 // The question before a new identity has opened
 bool OnlineLines_QuestionOpened(void);

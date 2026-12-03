@@ -957,10 +957,7 @@ static void TestTheCalls()
 	Check(Has(passwordCheck, "RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword, &isOpen,\n\t\t\t&wantsPlayerId);") && goodAt != std::string::npos &&
 		passwordCheck.find("s->relayAsksPassword = asksPassword;") > goodAt && CountOf(source, "relayAsksPassword = ") == 1,
 		"whether a relay asks for a password is kept only from a check whose keys matched the line");
-	// Added 2026-12-03 for the AvP port (online-on gate 8): and whether its server is open, the same way
-	size_t const openKept = passwordCheck.find("s->relayIsOpen = isOpen;");
-	Check(openKept != std::string::npos && openKept > goodAt && openKept < passwordCheck.find("s->keyState = good ? kKeyGood : kKeyRefused;") &&
-		CountOf(source, "relayIsOpen = ") == 1, "whether a server is open is kept only from a check whose keys matched the line");
+	// (Whether its server was open was kept the same way, for the access request alone: it went with that request, version 118.)
 	// Added 2026-12-03 for the AvP port (version 118): and whether its relay wants the player's ID, the same way
 	size_t const playerIdKept = passwordCheck.find("s->relayWantsPlayerId = wantsPlayerId;");
 	Check(playerIdKept != std::string::npos && playerIdKept > goodAt && playerIdKept < passwordCheck.find("s->keyState = good ? kKeyGood : kKeyRefused;") &&

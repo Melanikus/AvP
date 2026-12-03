@@ -226,14 +226,15 @@ static void TestTheOneWayIn()
 		"and the moment a line's approval comes or goes, the list is put on the page again, so each game is greyed or joinable as its line stands now");
 
 	// The Online page's rows (added 2026-11-11 by Melanikus for the AvP port, the owner: "show the server ping to the user if no games are
-	// up"): every row shows its line's own ping, whatever its games, with the state's words in its place while it has none; and an approval
-	// that comes is found at once
+	// up"): every row shows its line's own ping, whatever its games, with the state's words in its place while it has none. Modified
+	// 2026-12-03 for the AvP port (version 118: an access request's approval was found at once; no request is sent any more): Enter on a
+	// line with its yes asks every line again at once
 	std::string const lineRow = SourceSlice(online, "bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	std::string const frame = SourceSlice(online, "bool OnlineLines_Frame(int *chosen)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(lineRow, "OnlinePagePingSays const pingSays = OnlineLines_PingSays(now.state, now.access);") &&
 		Has(lineRow, "OnlineLines_NameLine(name, now.ours, now.pingMs, GetTextString(TEXTSTRING_ONLINE_OURS)") && !Has(lineRow, "now.games > 0 ?"),
 		"each Online page row shows its line's ping, whatever its games, and the state's own words in its place while it has none");
-	Check(Has(frame, "if (approvedNow)\n\t{\n\t\tRelayList_FindGames();\n\t}"), "an approval that comes to the Online page is found at once");
+	Check(Has(pressed, "case kOnlinePageAskAgain:") && Has(pressed, "\t\t\t\tRelayList_FindGames();\n\t\t\t\tanswer = TEXTSTRING_HOSTPAGE_ASKED_AGAIN;\n\t\t\t\treturn false;"),
+		"Enter on a line with its yes on the Online page asks every line again at once, and says so");
 }
 
 // NO HOST ROW: EVERY GAME IS HOSTED ONLINE (the owner's ruling for beta.2, 2026-11-10: "Remove At home from beta.2", "Everything over
