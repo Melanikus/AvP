@@ -419,6 +419,8 @@ function check(kind, pairFolder, said) {
 function start(kind, said) {
   const server = kServers[said.server];
   if (!said.serversLine || !said.host || !said.join) return usage('start needs --servers-line, --host and --join');
+  // A server prints its servers.cfg line with two spaces between the parts; run-net-pair.ps1 takes the line with one (added 2026-12-03)
+  said.serversLine = said.serversLine.trim().split(/\s+/).join(' ');
   const address = said.serversLine.split(' ')[0].split(':')[0];
   if (address === kOldNewYorkAddress) return usage(`the line names New York's old address, ${kOldNewYorkAddress}, which MVP1 never uses`);
   if (address !== server.address) return usage(`the line names ${address}, and --server ${said.server} is ${server.address}`);
