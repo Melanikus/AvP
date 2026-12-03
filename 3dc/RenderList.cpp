@@ -308,7 +308,7 @@ void RenderList::NoteLeftOutBecauseFull()
 bool RenderList::AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
 	// -rendertickdraws (render_seam.h): an item added during the sim's tick is counted by the place that asked for it
-	if (RenderSeam_InTheTick && RenderSeam_TickDrawsAt > 0)
+	if ((RenderSeam_InTheTick || RenderSeam_TickDrawsCheck) && RenderSeam_TickDrawsAt > 0)
 	{
 		RenderSeam_NoteATickDraw(listName.c_str(), _ReturnAddress());
 		notedByTheShortForm = true;
@@ -320,7 +320,7 @@ bool RenderList::AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY
 bool RenderList::AddItem(uint32_t numVerts, uint32_t numIndices, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
 	// -rendertickdraws (render_seam.h): counted here unless the short form above already counted it
-	if (RenderSeam_InTheTick && RenderSeam_TickDrawsAt > 0 && !notedByTheShortForm)
+	if ((RenderSeam_InTheTick || RenderSeam_TickDrawsCheck) && RenderSeam_TickDrawsAt > 0 && !notedByTheShortForm)
 	{
 		RenderSeam_NoteATickDraw(listName.c_str(), _ReturnAddress());
 	}

@@ -595,6 +595,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_DropSurface;
 		extern bool RenderSeam_DropLight;
 		extern int RenderSeam_TickDrawsAt;
+		extern bool RenderSeam_TickDrawsCheck;
+		if (devSwitch("-rendertickdrawscheck"))
+		{
+			RenderSeam_TickDrawsCheck = true;
+		}
 		if (char const *tickSwitch = devNumber("-rendertickdraws="))
 		{
 			char *afterNumber = 0;

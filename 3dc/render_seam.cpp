@@ -25,6 +25,7 @@ bool RenderSeam_DropSurface = false;
 bool RenderSeam_DropLight = false;
 bool RenderSeam_InTheTick = false;
 int  RenderSeam_TickDrawsAt = 0;
+bool RenderSeam_TickDrawsCheck = false;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -602,7 +603,8 @@ static void SayTheTickDraws()
 	{
 		char line[160];
 
-		_snprintf(line, sizeof(line) - 1, "render seam: during the tick, %s got %lu items from AvPx.exe+%IX", kept.first.first.c_str(),
+		_snprintf(line, sizeof(line) - 1, "render seam: %s, %s got %lu items from AvPx.exe+%IX",
+			RenderSeam_TickDrawsCheck ? "in the tick or not (-rendertickdrawscheck)" : "during the tick", kept.first.first.c_str(),
 			kept.second, (size_t)kept.first.second);
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
