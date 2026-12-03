@@ -245,7 +245,7 @@ static void TestTheGamesSide()
 	Check(Has(ghosts, "ghostData->lampOn = LampPick_MarineWantsItOn(ghostData->lampOn != 0, LightIntensityAtPoint(position), (state->flags & kNpcFlagFiring) != 0,\n\t\t\t&ghostData->lampLightTimes) ? 1 : 0;"), "SOURCE: from the light where it shows him, firing as the host says");
 	Check(Has(marine, "marineStatusPointer->lampDecideIn = (int)(kLampDecideEverySeconds * ONE_FIXED);\n\t\t\tmarineStatusPointer->lampOn = LampPick_MarineWantsItOn(marineStatusPointer->lampOn != 0, LightIntensityAtPoint(&sbPtr->DynPtr->Position),\n\t\t\t\tmarineStatusPointer->myGunFlash != NULL, &marineStatusPointer->lampLightTimes) ? 1 : 0;"), "SOURCE: every couple of seconds, by the light where he stands, firing while his gun's flash shows");
 	Check(CountOf(marine, "marineStatus->lampOn = 0;\n\t\tmarineStatus->lampDecideIn = 0;\n\t\tmarineStatus->lampLightTimes = 0;") == 3, "SOURCE: a new marine decides on his first frame, with no count, wherever he's made");
-	Check(Has(shapes, "OtherLamps_Gather((float)NormalFrameTime / 65536.0f);\n\tLampBeams_ForThisFrame();\n\n\tif (!ToyShadowsMode || CurrentVisionMode != VISION_MODE_NORMAL)"), "SOURCE: they're gathered every frame, before the shadow pass can leave early, so Gouraud has them too");
+	Check(Has(shapes, "OtherLamps_Gather((float)NormalFrameTime / 65536.0f);\n\tLampBeams_ForThisFrame();\n\n\t// AvPx's echo mode for the Alien (echo_sense.h): the game sees the sense mode, and the frame's sounds are the only lights\n\tbool const echoMode = EchoSense_IsShowing();\n\n\tif (!ToyShadowsMode || (CurrentVisionMode != VISION_MODE_NORMAL && !echoMode))"), "SOURCE: they're gathered every frame, before the shadow pass can leave early, so Gouraud has them too");
 }
 
 int main()
