@@ -19,8 +19,8 @@ Nothing here is a rule. It's what worked, and why.
 - **The package also adds files the player's copy lacks** (pictures, models, sounds), from `package-files/`, each listed with its SHA-256
   in `package-files/SHA256SUMS.txt`. None of them replaces a file of the player's own game.
 - **Licences:** Rebellion's terms for the game's code (non-commercial use, with their credit kept) and the notices of the code that came
-  after are in `License.txt`. Barry Duncan's decoders carry their `COPYING` files in `dependencies/`. The libraries vcpkg builds carry their
-  own licences, and `notices/` holds the rest the package ships with.
+  after are in `License.txt`. Barry Duncan's decoders and his Smacker encoder carry their `COPYING` files in `dependencies/`. The
+  libraries vcpkg builds carry their own licences, and `notices/` holds the rest the package ships with.
 
 ## 2. What was pinned, as of 2026-12-02 (`avpx_main` at 6308b5be)
 
@@ -70,7 +70,8 @@ keep a SHA-256 list of every file, check the list before using them, and build a
 vcpkg commit, an overlay port or the triplet changes. `RELEASING.md` has the version the project used, through GitHub's artifacts.
 
 **Reading a crash:** the log's crash lines name each place as a program and a distance into it (`AvPx.exe+1A2B3C`). Look it up in the
-`AvPx.map` from the same build.
+`AvPx.map` from the same build: the distance is from the program's start, and the map's `Rva+Base` column adds the preferred load
+address its header gives, so add that address first.
 
 ## 4. When a pin no longer works (for you, and for your AI)
 
@@ -113,9 +114,9 @@ Whatever does the same in your time will serve.
 | `tests.yml`: Unit tests (in parts), the checks, the release checks | Every unit test passes; the test-only code stays asleep in a normal run (`tools/check-hudson-asleep.ps1`); the online-play rules hold (`tools/check-online-play.ps1`); the shaders compile. |
 | `tests.yml`: Tests under the address sanitizer | The tests pass again with every memory access checked. |
 | `snyk.yml`: Snyk Code, Snyk Open Source, the vcpkg libraries | No finding in the code, no known-vulnerable library, and the libraries scanned whenever they change. |
-| `takeouts.yml`: Take-outs | Breaks one guarded rule at a time in a copy of the code, and checks that a test notices. |
-| `build.yml`: Make a test build | Builds the package from `avpx_main` and records how, so a downloaded copy can be checked against it. |
-| `release.yml`: check, build, scan, draft | The commit may be released; the package; zero VirusTotal findings on the zip and every program in it; then a DRAFT, published by a person. |
+| `takeouts.yml`: Take-outs (by hand) | Breaks one guarded rule at a time in a copy of the code, and checks that a test notices. |
+| `build.yml`: Make a test build (by hand) | Builds the package from `avpx_main` and records how, so a downloaded copy can be checked against it. |
+| `release.yml`: check, build, scan, draft (by hand) | The commit may be released; the package; zero VirusTotal findings on the zip and every program in it; then a draft release, published by hand. |
 
 ## 5. Safety in the code
 
@@ -132,21 +133,23 @@ How the code protects its players, so a change can keep it that way.
 
 - `3dc/`: the engine (renderer, files, sound, networking); `3dc/avp/`: the game itself (aliens, marines, predators, weapons, levels);
   `3dc/win95/`: the Windows layer. `3dc/avp/ALIEN-WAYS.md` explains how the aliens find their way over walls and ceilings.
-- `win32/VS2026/`: the project files. `dependencies/`: Barry Duncan's decoders, as source. `vcpkg-overlay-ports/`: the pinned libraries.
+- `win32/VS2026/`: the project files. `dependencies/`: Barry Duncan's decoders, and his Smacker encoder (which the level editor builds,
+  not the game), as source. `vcpkg-overlay-ports/`: the pinned libraries.
 - `shaders/`: the Direct3D 9 shaders. `package-files/`: the game files the package adds. `notices/`: licences the package ships with.
 - `tests/`: the unit tests and their build script. `tools/`: the build, package and check scripts, each saying what it does at its top.
 - `REMOVED-CODE.md`: what was taken out of the 1999 code, and how to bring it back. `RELEASING.md`: how a release was made.
 
-## 7. Traps we fell into
+## 7. Traps
 
-- **A decimal comma.** Windows set to a language with a decimal comma prints `0,54`. Scripts that print numbers should fix the culture.
+- **A decimal comma.** Windows set to a language with a decimal comma prints `0,54`. A script that prints numbers needs a fixed culture.
 - **Line endings.** Some tools quietly turn Windows line endings into Unix ones. Check after any scripted edit.
 - **One Direct3D 9 program at full screen takes the device.** A second Direct3D program can't start its renderer meanwhile.
-- **The game's log is overwritten at every start.** Copy it before you start the game again.
+- **The game keeps only its last five logs.** Each start moves them along: `avp_log.1.txt` is the run before, up to `avp_log.5.txt`,
+  and the oldest goes. Copy a log to keep it longer.
 - **Antivirus programs may flag programs you build yourself** (test programs and small tools especially). Building in a folder the
-  antivirus is told about helps.
+  antivirus is told about helps; only your own builds go in it, never a download.
 
-## 8. Words we used
+## 8. Words
 
 | Word | Meaning |
 |---|---|
