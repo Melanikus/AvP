@@ -108,6 +108,7 @@
 #include "FastFile.h"
 #include "console.h"
 #include "new_dynamic_collisions.h"
+#include "echo_sense.h"    // -renderechosense: the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 
 #if debug
 #define MainTextPrint 1
@@ -439,6 +440,33 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		// A run is decided at the very start of the game, by Hudson_ReadCommandLine. This only adds the line in the log that says why -hudson did nothing without -dev.
 		devSwitch("-hudson");
+
+		if (devSwitch("-renderechosense"))
+		{
+			EchoSense_Asked = true;
+			LogString("echo sense: the Alien's vision key goes on from the sense mode to the echo mode, the world lit by its sounds (-renderechosense)");
+		}
+		// -renderechosoundspeed=N: in the echo mode a wall throbs when her heartbeat's sound reaches it, at N metres a second (343 is sound
+		// in air); without it every wall throbs at once (echo_sense.h)
+		{
+			char const *const switchName = "-renderechosoundspeed=";
+			char const *const soundSwitch = devNumber(switchName);
+			if (soundSwitch)
+			{
+				char *afterNumber = 0;
+				long const asked = strtol(soundSwitch + strlen(switchName), &afterNumber, 10);
+				if (asked >= 1 && asked <= 100000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+				{
+					EchoSense_SoundSpeed = (float)asked;
+					LogString(std::string("echo sense: in the echo mode a wall throbs when her heartbeat's sound reaches it, at ") + std::to_string(asked) +
+						" m a second (-renderechosoundspeed)");
+				}
+				else
+				{
+					LogString(std::string("echo sense: ") + switchName + " takes a number from 1 to 100000 (metres a second), so every wall throbs at once");
+				}
+			}
+		}
 
 		extern int ToyShadowsMode;
 		// -shadowsoff, not -noshadows, because the level name switch -n used to take any word starting with -n. It reads only the

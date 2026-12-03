@@ -20,6 +20,7 @@
 #include "frustum.h"
 #include "view.h"
 #include "game_statistics.h"
+#include "echo_sense.h"
 
 /*KJL****************************************************************************************
 *                                    G L O B A L S                                          *
@@ -294,7 +295,14 @@ void HandleAlienOVision(void)
 		CurrentGameStats_VisionMode(CurrentVisionMode);
 	}
 
-	if (CurrentVisionMode == VISION_MODE_ALIEN_SENSE)
+	// The echo mode (echo_sense.h) is the sense mode moved on once more: whatever else takes the player out of the sense mode ends it too
+	if (CurrentVisionMode != VISION_MODE_ALIEN_SENSE)
+	{
+		EchoSense_ModeOn = false;
+	}
+
+	// The echo mode leaves out the sense mode's darkening overlay: its world is dark already, lit by the sounds
+	if (CurrentVisionMode == VISION_MODE_ALIEN_SENSE && !EchoSense_IsShowing())
 	{
 		D3D_ScreenInversionOverlay();
 	}
@@ -310,9 +318,16 @@ void HandleAlienOVision(void)
 		if (visionModeDebounced)
 		{
 			visionModeDebounced = 0;
-			if (CurrentVisionMode == VISION_MODE_ALIEN_SENSE)
+			if (CurrentVisionMode == VISION_MODE_ALIEN_SENSE && EchoSense_Asked && !EchoSense_ModeOn)
+			{
+				// AvPx's third mode for the Alien, with -renderechosense: the sense mode goes on to the echo mode (echo_sense.h), which the
+				// game itself still sees as the sense mode
+				EchoSense_ModeOn = true;
+			}
+			else if (CurrentVisionMode == VISION_MODE_ALIEN_SENSE)
 			{
 				/* then we'll be changing to normal vision */
+				EchoSense_ModeOn = false;
 				CurrentVisionMode = VISION_MODE_NORMAL;
 				FMVParticleColour = RGBA_MAKE(255,255,255,128);
 			}
