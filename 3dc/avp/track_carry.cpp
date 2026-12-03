@@ -252,6 +252,18 @@ bool TrackCarry_InsideTurnedBox(int32_t const point[3], int32_t const localMin[3
 	return true;
 }
 
+bool TrackCarry_FloorLeaves(int32_t const last[3], int32_t const now[3], int32_t const floorNormal[3], int gravityAlongNormal)
+{
+	(void)last; (void)now; (void)floorNormal; (void)gravityAlongNormal; // RED: the stock collision decides
+	return false;
+}
+
+bool TrackCarry_Stands(int height, bool floorLeftHim)
+{
+	(void)floorLeftHim; // RED: the probe alone
+	return height >= -kTrackCarryRiderProbeMm && height <= kTrackCarryRiderProbeMm;
+}
+
 bool TrackCarry_StaysInLevel(bool insideAfter)
 {
 	return insideAfter;

@@ -53,6 +53,9 @@ int const kTrackCarryCrushPerSecond = 100;
 // whole turn a second moves 628 m/s at its edge: nobody is flung faster than this, however it spins
 int const kTrackCarryMostSpeed = 50000;
 
+// How far above its floor a rider the floor has left (rule 14) may be and stand on it again, in millimetres: he has come back down onto it
+int const kTrackCarryTouchMm = 4;
+
 enum class TrackCarryOutcome
 {
 	Untouched,   // neither met by the sweep nor standing on the track
@@ -180,6 +183,19 @@ bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim, bool
 // inside it and solid, and the player was crushed again (Drake's R5 on 13c47737, run 220012)
 bool TrackCarry_InsideTurnedBox(int32_t const point[3], int32_t const localMin[3], int32_t const localMax[3], int32_t const turn[9],
 	int32_t const at[3]);
+
+// Rule 14, THE FLOOR LEAVES HIM (the owner, 2026-12-02: "a floor dropping faster than he falls leaves him floating"). The carry decides it,
+// not the stock collision, which held him on a trolley falling at 1.6 g every frame (7b, run 215037: his own move ended where it began,
+// its upward speed taken by his collision with the floor he rode). Standing on it last frame and this, when the floor's speed away from
+// him along its normal (up, any length) grows in this one frame by more than gravity can give him in it (gravityAlongNormal: the game's
+// own gravity for the frame, along the normal), the floor leaves him: this frame he isn't carried, and rule 9's takeoff hands him the
+// velocity he had. last, now: the track's velocity at him last frame and planned for this one
+bool TrackCarry_FloorLeaves(int32_t const last[3], int32_t const now[3], int32_t const floorNormal[3], int gravityAlongNormal);
+
+// Whether one whose feet are height above the track's floor (below 0: into it) stands on it: within rule 2's probe as ever; but one the
+// floor has left (rule 14) only once he is back down on it, no higher than kTrackCarryTouchMm, so a floor falling away is never caught up
+// with by the probe and him carried down with it again
+bool TrackCarry_Stands(int height, bool floorLeftHim);
 
 // Rule 12's CARRIED TOGETHER: what moves with a rider this step, so is never solid to him. A rider carried this step; and one that took off
 // from THIS vehicle no longer ago than a jump may last (kTrackCarryAboardTime) and is still inside the box its step sweeps: rule 9 handed

@@ -348,6 +348,37 @@ static void TestInsideVehicle()
 		"1.1 m to its side: inside it turned a quarter (along its length), outside it unturned (across its width)");
 }
 
+static void TestFloorLeaves()
+{
+	printf("14. The floor leaves him:\n");
+
+	int32_t const up[3] = { 0, -65536, 0 };
+	int const gravity = 417;   // the game's 25000 mm/s a second over a sixtieth
+
+	// 7b, run 215037: the trolley's speed down at the player, frame by frame (mm/s; the game's y grows down)
+	int32_t const f121[3] = { 0, 924, 0 }, f122[3] = { 0, 2151, 0 }, f124[3] = { 0, 2800, 0 }, f125[3] = { 0, 4127, 0 };
+	Check(TrackCarry_FloorLeaves(f121, f122, up, gravity),
+		"7b: the floor's speed down grows by 1227 mm/s in a frame, gravity gives 417: it leaves him, he floats (the owner's ruling)");
+	Check(TrackCarry_FloorLeaves(f124, f125, up, gravity), "and again at 1327 in a frame");
+	int32_t const steady[3] = { 0, 1000, 0 };
+	Check(!TrackCarry_FloorLeaves(steady, steady, up, gravity), "a lift going down at a steady 1 m/s: never leaves him, he rides it down");
+	int32_t const gentle[3] = { 0, 1300, 0 };
+	Check(!TrackCarry_FloorLeaves(steady, gentle, up, gravity), "a lift speeding up downward by 300 a frame, less than gravity: he stays on it");
+	int32_t const rising[3] = { 0, -2000, 0 }, risingFaster[3] = { 0, -4000, 0 };
+	Check(!TrackCarry_FloorLeaves(rising, risingFaster, up, gravity), "a floor speeding up upward pushes him: never leaves him");
+	Check(TrackCarry_FloorLeaves(risingFaster, steady, up, gravity), "a lift going up at 4 m/s, going down at 1 m/s the next frame: it leaves him");
+	int32_t const along[3] = { 12000, 0, 0 }, stopped[3] = { 0, 0, 0 };
+	Check(!TrackCarry_FloorLeaves(along, stopped, up, gravity), "a hard stop along the floor (the 9 stop): the floor never leaves him, he's thrown on");
+	int32_t const twoLong[3] = { 0, -131072, 0 }, zero[3] = { 0, 0, 0 };
+	Check(TrackCarry_FloorLeaves(f121, f122, twoLong, gravity) && !TrackCarry_FloorLeaves(f121, f122, zero, gravity),
+		"HOSTILE: a normal 2 long reads as one long; an all-zero normal never leaves him");
+
+	Check(TrackCarry_Stands(30, false) && TrackCarry_Stands(-30, false), "within the probe of his floor: standing, as ever");
+	Check(!TrackCarry_Stands(30, true), "30 mm above a floor that left him: not standing, he flies on (the probe would catch him again)");
+	Check(TrackCarry_Stands(2, true) && TrackCarry_Stands(-20, true), "back down on it (2 mm above, or into it): standing again, he lands");
+	Check(!TrackCarry_Stands(80, false), "80 mm above: not standing");
+}
+
 int main()
 {
 	TestDecide();
@@ -365,6 +396,7 @@ int main()
 	TestSqueeze();
 	TestInsideVehicle();
 	TestCreaturePin();
+	TestFloorLeaves();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
