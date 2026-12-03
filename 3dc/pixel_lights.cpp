@@ -443,7 +443,14 @@ static bool DrawWavePicture(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, 
 	device->GetScissorRect(&scissor);
 	device->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissorWas);
 
-	device->SetRenderTarget(0, waveSurface);
+	// If the card won't draw on the wave picture (a lost device, say), nothing is drawn: the pass would land on the light total instead.
+	// Nothing has been changed yet, so there's nothing to put back.
+	if (FAILED(device->SetRenderTarget(0, waveSurface)))
+	{
+		drawingOn->Release();
+		return false;
+	}
+
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 
 	d3d.effectSystem->SetActive(d3d.lightOneEchoWavesEffect);
@@ -472,7 +479,7 @@ static bool DrawWavePicture(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, 
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo)
 {
 	// The echo mode draws its echo once a frame, whole, on the frame's first light pass (echo_sense.h): every other light's pass draws nothing
-	bool const echoPass = EchoLightNow();
+	bool echoPass = EchoLightNow();
 
 	if (echoPass && !EchoSense_TakeFramePass())
 	{
@@ -488,9 +495,14 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 	{
 		EchoSense_WaveNumbers(echo, sound, waves);
 
+		// If the wave picture couldn't be drawn, it's let go, as when the card wouldn't make it: this light, and every light after it, is
+		// drawn the ordinary way, until the device is reset and the picture is made again (PixelLights_Ready). So the log says it once for
+		// each picture made, never once a frame.
 		if (!DrawWavePicture(device, depth, echo, waves))
 		{
-			return;
+			ReleaseWavePicture();
+			LogString("echo sense: the card wouldn't draw the wave picture, so the echo mode shows the ordinary lights");
+			echoPass = false;
 		}
 	}
 
