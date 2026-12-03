@@ -1468,6 +1468,16 @@ static void TestTheRealGame()
 	Check(ComesBefore(script, "$folder -match 'steamapps'", "Clear-HudsonRunFolder $folder"), "and only after refusing a Steam folder");
 	Check(Has(script, "if ($refusal) { Stop-Here"), "and if it can't clear them, the game doesn't start");
 	Check(Has(script, "settings_sha256="), "and it records which settings they were");
+	// THE EXE'S DLLS BEFORE IT STARTS (added 2026-12-03: a run whose folder lacked a DLL put Windows' "not found" box on the screen).
+	// The script reads the exe's own import tables by their bytes, starting and loading nothing, and refuses in words a DLL that is in neither
+	// the game folder nor Windows' own folder for that kind of program, before anything starts.
+	Check(Has(script, "function Get-MissingDlls([string]$exe)") && Has(script, "[System.IO.File]::ReadAllBytes($exe)") &&
+		!Has(script, "Add-Type") && !Has(script, "DllImport") && !Has(script, "LoadLibrary"),
+		"the script reads the exe's imports from its bytes, with nothing compiled or loaded to do it");
+	Check(Has(script, "Join-Path $env:SystemRoot 'SysWOW64'") && Has(script, "$missingDlls = @(Get-MissingDlls $exePath)") &&
+		Has(script, "if ($missingDlls.Count -gt 0) { Stop-Here"), "a DLL in neither the game folder nor Windows' own folder for it refuses the run in words");
+	Check(ComesBefore(script, "if (-not (Test-Path -LiteralPath $exePath))", "$missingDlls = @(Get-MissingDlls $exePath)") &&
+		ComesBefore(script, "$missingDlls = @(Get-MissingDlls $exePath)", "Start-Process"), "and that is checked before the game starts, so no box can reach the screen");
 
 	std::string const camera = Between(ReadSourceFile("3dc/avp/view.cpp"), "void UpdateCamera(void)", "void AVPGetInViewVolumeList");
 
