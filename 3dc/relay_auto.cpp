@@ -172,15 +172,16 @@ int RelayAuto_FindAGame(void)
 {
 	// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): every line's games, and the game is joined through its
 	// own line (its relay comes from that line, so there's nothing more to wait for once the game has come)
+	// Modified 2026-12-03 for the AvP port: a joiner sends no access request of its own. A server takes one request a minute from one
+	// address, and a run's two games are on one PC, so the joiner's, a few seconds after the host's, was always refused as busy. An open
+	// server's relay checks the joiner's key itself as it joins (any key it hasn't banned may play), so nothing is skipped by it.
 	LogString("relay auto: asking every line for games of this version");
 	RelayList_FindGames();
-	AskEveryLineForAccess();   // modified 2026-12-03 for the AvP port: and for access, as the Online page does
 
 	DWORD const started = GetTickCount();
 	DWORD askedAt = started;
 	static RelayListServerGame all[kRelayListMostAllGames];   // kept off the stack
 	static RelayListGame games[kRelayListMostAllGames];
-	static int linesOf[kRelayListMostAllGames];                // the servers.cfg line each of games came from
 	const char *lastWhy = NULL;
 
 	while (GetTickCount() - started < kRelayAutoGameWithinMs && KeepAnswering())
@@ -190,27 +191,17 @@ int RelayAuto_FindAGame(void)
 		if (RelayList_FoundAllGames(all, &count))
 		{
 			int const kept = count < 0 ? 0 : count > kRelayListMostAllGames ? kRelayListMostAllGames : count;
-			int joinable = 0;
 
-			// Modified 2026-12-03 for the AvP port: only the games on a line that has approved this copy, as the games page lets a player
-			// join only those (menus.cpp, PutTheRelayGamesOnThePage); a game on any other line waits for its line's answer
 			for (int i = 0; i < kept; i++)
 			{
-				RelayListLineNow now;
-
-				if (RelayList_LineNow(all[i].line, &now) && now.access == kRelayAccessIsApproved)
-				{
-					games[joinable] = all[i].game;
-					linesOf[joinable] = all[i].line;
-					joinable++;
-				}
+				games[i] = all[i].game;
 			}
 
-			int const picked = RelayAuto_PickGame(games, joinable, kMultiplayerVersion);
+			int const picked = RelayAuto_PickGame(games, kept, kMultiplayerVersion);
 
 			if (picked >= 0)
 			{
-				int const line = linesOf[picked];
+				int const line = all[picked].line;
 
 				if (!Net_AddRelaySession(games[picked], line))
 				{
@@ -248,7 +239,6 @@ int RelayAuto_FindAGame(void)
 	}
 
 	LogString("relay auto: no game of this version came from any line in time");
-	SayEachLinesAccess();
 	return -1;
 }
 

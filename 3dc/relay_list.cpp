@@ -2250,7 +2250,7 @@ bool RelayList_WhyIsNoConnection(const char *why)
 // Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): a request goes to the line the page's row is for, as a
 // visit of its own (AskForAccessOn, above), and its answer is that line's alone. Only the page's own press sends one, or the page opening on
 // a line this run has asked (access_page.cpp's rules). Nothing is kept past the run (PO, 2026-11-11): after a restart the page asks again.
-// Modified 2026-12-03 for the AvP port: and a -dev test run's host or joiner asks every line before it waits (relay_auto.cpp), as it never
+// Modified 2026-12-03 for the AvP port: and a -dev test run's host asks every line before it waits (relay_auto.cpp), as it never
 // opens the page; through RelayList_AskForAccessOn all the same, so every check below runs for it too.
 bool RelayList_AskForAccessOn(int place, const char *name, const uint8_t statics[kNetIdentityStaticBytes],
 	const uint8_t fingerprint[kNetIdentityFingerprintBytes])

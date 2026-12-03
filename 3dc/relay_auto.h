@@ -14,8 +14,8 @@
 //   - -relayjoin: in a Hudson run, instead of joining a game on this machine, the copy asks the list for games of its own version, waits
 //     (at most kRelayAutoGameWithinMs) for one, puts the first on its list of sessions (Net_AddRelaySession), and joins it through its
 //     relay, as the page of games found does when a player picks one. Without Hudson it does nothing, and someone joins from that page.
-//     Modified 2026-12-03 for the AvP port: it asks every line for access first, as the Online page does, and joins only a game on a line
-//     that has approved it, as that page lets a player.
+//     Modified 2026-12-03 for the AvP port: it sends no access request of its own. A server takes one a minute from one address, and a
+//     run's two games share one PC, so the host's is the one sent; an open server's relay checks the joiner's key itself as it joins.
 //
 // RULES (AVP Tao 3: the command line comes from outside):
 //   - Only with -dev. Without it the words do nothing, and the log says so.
