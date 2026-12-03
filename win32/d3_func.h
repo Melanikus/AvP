@@ -209,6 +209,7 @@ typedef struct D3DInfo
 	class VertexBuffer		*mainVB;
 	class VertexDeclaration	*surfaceDecl;
 	effectID_t				surfaceEffect;
+	effectID_t				lightOneEchoEffect;     // the echo mode's one-light shader (3dc/echo_sense.h): made only with -renderechosense, else kNullEffectID
 	class VertexDeclaration	*surfaceReliefDecl;     // these two stay empty with relief pictures off
 	effectID_t				surfaceReliefEffect;
 	effectID_t				reliefMainEffect;       // the main draw for Relief map. Stays empty if it couldn't be made, and then nothing uses it

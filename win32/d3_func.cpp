@@ -76,6 +76,7 @@
 #include "console.h"
 #include "texture_size_check.h"
 #include "one_pixel_picture.h"
+#include "echo_sense.h"
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -2996,6 +2997,9 @@ bool InitialiseDirect3D()
 	d3d.lightTotalEffect = d3d.effectSystem->Add("lightTotal", "shadowBlur.vsh", "lightTotal.psh", d3d.mainDecl);
 	d3d.lightShareEffect = d3d.effectSystem->Add("lightShare", "shadowBlur.vsh", "lightShare.psh", d3d.mainDecl);
 	d3d.lightOneEffect = d3d.effectSystem->Add("lightOne", "shadowBlur.vsh", "lightOne.psh", d3d.mainDecl);
+	// The Alien's echo mode's own one-light shader (echo_sense.h, lightOneEcho.psh): compiled only when -renderechosense asked for that mode,
+	// so without it no new shader is even read
+	d3d.lightOneEchoEffect = EchoSense_Asked ? d3d.effectSystem->Add("lightOneEcho", "shadowBlur.vsh", "lightOneEcho.psh", d3d.mainDecl) : kNullEffectID;
 	d3d.lightLampShineEffect = d3d.effectSystem->Add("lightLampShine", "shadowBlur.vsh", "lightLampShine.psh", d3d.mainDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 

@@ -35,6 +35,7 @@
 #include "shoulder_lamp.h"
 #include "light_total_picture.h"
 #include "surface_pictures.h"
+#include "echo_sense.h"   // the Alien's echo mode: its own one-light shader (lightOneEcho.psh)
 
 extern VECTORCH *Global_ShapePoints;
 extern VECTORCH *Global_ShapeVNormals;
@@ -228,6 +229,13 @@ static void StopReadingPictures(LPDIRECT3DDEVICE9 device)
 	}
 }
 
+// The Alien's echo mode (echo_sense.h) has its own one-light shader (lightOneEcho.psh): a sound's colour standing out of the walls, instead of
+// the walls' pictures lit. Only while that mode is showing, and only if its shader was made.
+static bool EchoLightNow()
+{
+	return EchoSense_IsShowing() && d3d.lightOneEchoEffect != kNullEffectID;
+}
+
 // Everything a rectangle needs. Nothing tests depth, because the pictures already say what's on each pixel. onMarksOnly limits it to the pixels
 // the stencil has marked, and adding means what it writes goes on top of what's there.
 static void SetRectangleState(LPDIRECT3DDEVICE9 device, bool onMarksOnly, bool adding)
@@ -398,10 +406,21 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 		look[0], look[1], look[2], 0.0f,
 	};
 
-	d3d.effectSystem->SetActive(d3d.lightOneEffect);
+	d3d.effectSystem->SetActive(EchoLightNow() ? d3d.lightOneEchoEffect : d3d.lightOneEffect);
 	SetScreenConstant(device);
 	SetLampLookConstants(device);
 	device->SetPixelShaderConstantF(1, constants, 5);
+
+	if (EchoLightNow())
+	{
+		float echo[4];
+		float sound[4];
+		float waves[kEchoWavesMost * 12];
+		EchoSense_WaveNumbers(&light[kToyLightWorld], echo, sound, waves);
+		device->SetPixelShaderConstantF(6, echo, 1);
+		device->SetPixelShaderConstantF(7, sound, 1);
+		device->SetPixelShaderConstantF(32, waves, kEchoWavesMost * 3);
+	}
 	SetLampAimConstant(device, light);
 
 	ReadPicture(device, kSamplerDepth, depth);
