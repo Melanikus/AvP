@@ -65,6 +65,15 @@ void Tex_CheckMemoryUsage();
 
 bool Tex_Lock(texID_t textureID, uint8_t **data, uint32_t *pitch, enum TextureLock lockType)
 {
+	// A number that isn't on the list is refused, rather than read past the list's end (a 1-pixel picture the card wouldn't lock kept a
+	// default number that could be). The same in Tex_Unlock, Tex_LockCopy and Tex_UnlockCopy. Added 2026-12-03 for the AvP port
+	// (tests/texture_manager_test.cpp, (H)).
+	if (textureID >= textureList.size())
+	{
+		*data = 0;
+		return false;
+	}
+
 	// a texture drawn into on the card is never locked: the card draws into it, nothing is written into it from here (and one on the card alone can't be)
 	if (textureList[textureID].usage == TextureUsage_RenderTarget)
 	{
@@ -92,6 +101,12 @@ bool Tex_Lock(texID_t textureID, uint8_t **data, uint32_t *pitch, enum TextureLo
 
 bool Tex_Unlock(texID_t textureID)
 {
+	// a number that isn't on the list (Tex_Lock says why)
+	if (textureID >= textureList.size())
+	{
+		return false;
+	}
+
 	// check if it's valid
 	if (textureList[textureID].isValid == false) {
 		return false;
@@ -273,7 +288,8 @@ texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint
 
 bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch)
 {
-	if (!textureList[textureID].isValid || !textureList[textureID].texture)
+	// a number that isn't on the list (Tex_Lock says why)
+	if (textureID >= textureList.size() || !textureList[textureID].isValid || !textureList[textureID].texture)
 	{
 		return false;
 	}
@@ -283,6 +299,12 @@ bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *p
 
 bool Tex_UnlockCopy(texID_t textureID, uint32_t level)
 {
+	// a number that isn't on the list (Tex_Lock says why)
+	if (textureID >= textureList.size())
+	{
+		return false;
+	}
+
 	return R_UnlockTextureCopy(textureList[textureID], level);
 }
 
