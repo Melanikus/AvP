@@ -18,7 +18,12 @@
 // says where it is:
 //   positions   its kind, its name, and if it has a body: where it is, which way it faces, and how fast it moves
 //   health      its health, its armour, whether it's on fire, and its integrity
-//   behaviour   its kind, and for an alien, a marine, a predator, a xenoborg or an autogun, the state its behaviour is in
+//   behaviour   its kind, and for an alien, a marine, a predator, a xenoborg or an autogun, the state its behaviour is in; for an
+//               NPC marine, whether his lamp is on (he decides it from the light where he stands); and once, after every thing, the
+//               light at the player (CurrentLightAtPlayer, player.cpp), which the marines' aim at an alien or cloaked Predator
+//               player and their spotting of an alien player read. The light is in this part because it's what the creatures
+//               decide on; a difference in "behaviour" alone can be the light. (Added 2026-12-03 for the AvP port: before, moving
+//               every light away changed no part, so the sum couldn't see light at all.)
 //   random      the two random number rings as they stand (fast_random.h, FastRandom_StateBytes)
 //
 // THE SUM: FNV-1a, 64 bits (Fowler, Noll and Vo's published hash): for each byte, the sum is XORed with it and multiplied by
