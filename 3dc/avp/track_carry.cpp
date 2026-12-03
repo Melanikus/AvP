@@ -179,6 +179,12 @@ TrackCarryOutcome TrackCarry_IfDead(TrackCarryOutcome outcome, bool dead)
 	return outcome;
 }
 
+bool TrackCarry_Dead(bool gameSaysDead, bool dyingXenoborg, bool dyingFacehugger)
+{
+	(void)dyingXenoborg; (void)dyingFacehugger; // RED: not yet
+	return gameSaysDead;
+}
+
 bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count)
 {
 	bool crushed = false;

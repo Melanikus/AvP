@@ -251,6 +251,16 @@ static void TestDead()
 		TrackCarry_IfDead(TrackCarryOutcome::Untouched, true) == TrackCarryOutcome::Untouched, "a body the track slides from under, or never touches: as rule 2 says");
 }
 
+static void TestDeadKinds()
+{
+	printf("10b. Who is dead:\n");
+
+	Check(TrackCarry_Dead(true, false, false), "what the game's NPC_IsDead calls dead (the player, a corpse, a dying marine): dead");
+	Check(TrackCarry_Dead(false, true, false), "a dying xenoborg, which NPC_IsDead leaves out: dead, it never holds a vehicle (Drake's NIT)");
+	Check(TrackCarry_Dead(false, false, true), "a dying facehugger, which NPC_IsDead leaves out too: dead");
+	Check(!TrackCarry_Dead(false, false, false), "anything else: alive, crushed as the living are");
+}
+
 static void TestStepHappens()
 {
 	printf("11. A step that crushes moves nobody:\n");
@@ -285,6 +295,7 @@ int main()
 	TestHandover();
 	TestInLevel();
 	TestDead();
+	TestDeadKinds();
 	TestStepHappens();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
