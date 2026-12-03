@@ -108,6 +108,7 @@
 #include "FastFile.h"
 #include "console.h"
 #include "new_dynamic_collisions.h"
+#include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 
 #if debug
 #define MainTextPrint 1
@@ -552,6 +553,35 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_DropCheck;
 		extern int RenderSeam_CompareFrame;
 		extern int RenderSeam_CompareEvery;
+		extern bool RenderSeam_FixedTime;
+		extern int RenderSeam_ScreenAt;
+		extern int RenderSeam_ScreenEvery;
+		if (devSwitch("-renderfixedtime"))
+		{
+			// The random numbers were started from the clock before the switches were read (SetFastRandom above): from a fixed number now
+			RenderSeam_FixedTime = true;
+			FastRandom_StartFrom(1);
+			LogString("render seam: every frame counts as 16 ms, and the random numbers start from 1 (-renderfixedtime)");
+		}
+		for (int which = 0; which < 2; which++)
+		{
+			char const *const switchName = which == 0 ? "-renderscreenat=" : "-renderscreenevery=";
+			char const *const screenSwitch = devNumber(switchName);
+			if (screenSwitch)
+			{
+				char *afterNumber = 0;
+				long const asked = strtol(screenSwitch + strlen(switchName), &afterNumber, 10);
+				if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+				{
+					(which == 0 ? RenderSeam_ScreenAt : RenderSeam_ScreenEvery) = (int)asked;
+					LogString(std::string("render seam: whole screens are saved: ") + switchName + std::to_string(asked));
+				}
+				else
+				{
+					LogString(std::string("render seam: ") + switchName + " takes a number from 1 to 1000000, so no screen is saved for it");
+				}
+			}
+		}
 		if (devSwitch("-rendernew"))
 		{
 			RenderSeam_New = true;

@@ -17,6 +17,10 @@
 //                       where, and the pictures are saved, with one showing the difference. Zero is the bar.
 //   -rendercompareevery=K  every Kth frame is compared as well. Its pictures are kept only when a pixel differs, so a long run doesn't
 //                       fill the disk; the log has a line for every list of every frame compared.
+//   -renderfixedtime    every frame counts as 16 ms, whatever the clock says, and the random numbers start from the same number every
+//                       run: so two runs of the same level reach the same frame with the same world, for comparing whole screens
+//   -renderscreenat=N, -renderscreenevery=K  the finished screen of frame N, or of every Kth frame, is saved just before it's shown,
+//                       as render-screen-f<frame>-<old or seam>.png, to compare across two runs (old route against -rendernew)
 //   -renderdropcheck    the seam leaves out every other polygon, so the compare must find a difference. A compare that has never found
 //                       one hasn't shown that it can (the same reason as static_frame.cpp's -staticcomparedrop).
 //
@@ -78,6 +82,12 @@ extern bool RenderSeam_New;          // -rendernew
 extern int  RenderSeam_CompareFrame; // -rendercompare=N; 0 when there's no compare
 extern int  RenderSeam_CompareEvery; // -rendercompareevery=K; 0 when there's none
 extern bool RenderSeam_DropCheck;    // -renderdropcheck
+extern bool RenderSeam_FixedTime;    // -renderfixedtime
+extern int  RenderSeam_ScreenAt;     // -renderscreenat=N; 0 when there's none
+extern int  RenderSeam_ScreenEvery;  // -renderscreenevery=K; 0 when there's none
+
+// Called first thing in FlipBuffers (d3_func.cpp): saves the finished screen when -renderscreenat or -renderscreenevery asks for this frame
+void RenderSeam_ScreenBeforeItsShown();
 
 // RenderList::Draw's first question. True when the seam has drawn the list itself, and Draw must do nothing more. part is a
 // RenderList::Part, and declarationWithHeights is Draw's own.
