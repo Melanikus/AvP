@@ -24,7 +24,8 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   the words of the rendering page's HUD size line (HUD-SCALE-1). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
 // Modified 2026-11-09 by Melanikus for the AvP port:
-//   the words of the Online access page (server #24), which is only there with -dev for now
+//   the words of the Online access page (server #24), then only there with -dev (that page is gone: the words still used are the Online
+//   page's, online_page.cpp, with no access request since version 118)
 //   the Join page's first row, "Find Games", in place of the 1999 "Find Local Servers", and its help, which says what a player's search
 //   does: it looks on this network. Only with -dev does it ask the online list of games too, and a release game reaches no server, so the
 //   help never promises the list to a player (the owner's ruling)
@@ -177,7 +178,7 @@ static char OurTextStrings[][200] =
 	"Make a new identity",
 	"Asking the server...",
 	"This PC has no identity to send. Make a new identity first.",
-	"The identity kept on this PC couldn't be used. Make a new one to ask for access.",
+	"The identity kept on this PC couldn't be used. Make a new one to play online.",
 	"A new identity is a new key, the one servers know this PC by for bans and limits. Other players never see it. A server that banned the old key won't know it, and the old one can't come back.",
 	"Yes, make a new identity",
 	"No, go back",
