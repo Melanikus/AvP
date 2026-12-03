@@ -125,9 +125,10 @@ extern int RenderSeam_RandomDrawsAt;   // -renderrandomdraws=N; 0 when not count
 // to run, so the random numbers come in the same order.
 //   -renderroomsinthetick   the rooms in play and the things in them (AllNewModuleHandler, and DoObjectVisibilities through it), which
 //                           AvpShowViews decided (view.cpp)
-//   -renderroomsskip=F      its control: from frame F the step doesn't decide them at all, so the compares must find a difference
+//   -renderroomswrong=F     its control: from frame F the step decides them, then empties the list of rooms in view and runs the
+//                           visibility pass again, so everything goes far, which the compares must find
 extern bool RenderSeam_RoomsInTheTick;
-extern int  RenderSeam_RoomsSkipFrom;
+extern int  RenderSeam_RoomsWrongFrom;
 void RenderSeam_SimStepAfterTheTick();
 void RenderSeam_NoteARandomDraw(const char *ring, void *caller);
 

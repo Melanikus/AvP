@@ -598,19 +598,19 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern int RenderSeam_TickDrawsAt;
 		extern bool RenderSeam_TickDrawsCheck;
 		extern bool RenderSeam_RoomsInTheTick;
-		extern int RenderSeam_RoomsSkipFrom;
+		extern int RenderSeam_RoomsWrongFrom;
 		if (devSwitch("-renderroomsinthetick"))
 		{
 			RenderSeam_RoomsInTheTick = true;
 			LogString("render seam: the rooms in play are decided by the sim's step after the tick, not in the drawing (-renderroomsinthetick)");
 		}
-		if (char const *roomsSkip = devNumber("-renderroomsskip="))
+		if (char const *roomsWrong = devNumber("-renderroomswrong="))
 		{
-			long const asked = strtol(roomsSkip + strlen("-renderroomsskip="), 0, 10);
+			long const asked = strtol(roomsWrong + strlen("-renderroomswrong="), 0, 10);
 			if (asked >= 1 && asked <= 1000000)
 			{
-				RenderSeam_RoomsSkipFrom = (int)asked;
-				LogString("render seam: from frame " + std::to_string(asked) + " the rooms in play aren't decided (-renderroomsskip, the control)");
+				RenderSeam_RoomsWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " no room is in view after the rooms are decided (-renderroomswrong, the control)");
 			}
 		}
 		extern int RenderSeam_RandomDrawsAt;
