@@ -1,5 +1,5 @@
 // The sim's checksum: the game's world read into sim_checksum.h's sums, and the control's nudge. See sim_checksum.h for what it counts and
-// why. Added 2026-12-03 by Melanikus for the AvP port.
+// why. Added 2026-12-03 for the AvP port.
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"

@@ -758,8 +758,8 @@ void AvpShowViews(void)
 
 	/* Now we know where the camera is, update the modules */
 	#if SupportModules
-	// With -dev -renderroomsinthetick, the sim's step after the tick has decided them already (render_seam.h). Added 2026-12-03 by Melanikus
-	// (Dietrich) for the AvP port.
+	// With -dev -renderroomsinthetick, the sim's step after the tick has decided them already (render_seam.h). Added 2026-12-03
+	// for the AvP port.
 	extern bool RenderSeam_RoomsInTheTick;
 
 	if (!RenderSeam_RoomsInTheTick)

@@ -1,5 +1,5 @@
 // THE SIM'S CHECKSUM: one number for the world as the game's own rules left it this frame, written to the log every N frames, so that two
-// runs can be compared frame by frame without a picture. Added 2026-12-03 by Melanikus for the AvP port.
+// runs can be compared frame by frame without a picture. Added 2026-12-03 for the AvP port.
 //
 // WHY: the game's simulation (what moves, what's hurt, what each creature has decided, the random numbers) should depend only on the
 // level, the frame times and the input, never on how or whether the world is drawn. Two runs of the same level with the same fixed frame
