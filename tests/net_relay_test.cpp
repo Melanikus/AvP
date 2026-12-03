@@ -763,6 +763,56 @@ static void TheTimeWrapping()
 	Check(OneSend(host, &port, &m) && m.type == kNetRelayHostKeep && host.Open(), "the keep comes 15 s on, though the game's clock came round in between");
 }
 
+// THE RELAY'S PASSWORD (added 2026-12-02: a server only for friends): the PASSWORD message (type 16) is exactly what
+// AVPx-Dedicated-Server's RelayPassword.guessOf takes: 64 bytes, AVPR, version 1, type 16, bytes 6 and 7 zero, then from byte 8 the
+// password, 12 to 52 printable ASCII characters, then only zeros to the end. The expected bytes are built here from those rules, one by
+// one, not from the writer.
+static void ThePassword()
+{
+	puts("The relay's password (type 16)");
+
+	char const *const word = "friends only, please";   // 20 printable characters, a space and a comma among them
+	size_t const length = strlen(word);
+	uint8_t out[kNetRelayMessageBytes];
+	uint8_t expected[kNetRelayMessageBytes] = { 'A', 'V', 'P', 'R', 1, 16, 0, 0 };
+
+	memcpy(expected + 8, word, length);
+	Check(NetRelay_WritePassword(word, length, out) && memcmp(out, expected, sizeof(out)) == 0,
+		"a good password is written as the relay reads it: AVPR, 1, 16, 0, 0, the password from byte 8, zeros to the end");
+
+	NetRelayMessage read;
+	Check(NetRelay_Read(out, sizeof(out), &read) != kNetRelayIsAMessage, "and the game's own reader refuses it: the game sends it, never receives one");
+
+	std::string twelve(12, 'x'), fiftyTwo(52, '~'), eleven(11, 'x'), fiftyThree(53, 'x');
+	uint8_t longest[kNetRelayMessageBytes] = { 'A', 'V', 'P', 'R', 1, 16, 0, 0 };
+	memcpy(longest + 8, fiftyTwo.data(), 52);
+	Check(NetRelay_WritePassword(twelve.data(), 12, out) && out[8 + 11] == 'x' && out[8 + 12] == 0, "12 characters, the fewest, are sent");
+	Check(NetRelay_WritePassword(fiftyTwo.data(), 52, out) && memcmp(out, longest, sizeof(out)) == 0, "52, the most, fill bytes 8 to 59, and 60 to 63 stay 0");
+
+	uint8_t const zeros[kNetRelayMessageBytes] = {};
+	struct Bad { std::string text; char const *what; };
+	Bad const bad[] = {
+		{ eleven, "11 characters (fewer than the relay takes)" },
+		{ fiftyThree, "53 characters (more than bytes 8 to 59 hold)" },
+		{ std::string("friends\tonly please"), "a tab" },
+		{ std::string("friends only please\x7F"), "a delete (127)" },
+		{ std::string("friends only pl\xE9" "ase"), "a letter outside ASCII" },
+		{ std::string("friends only\0please", 19), "a 0 inside it" },
+		{ std::string(""), "an empty one" },
+	};
+
+	for (Bad const &b : bad)
+	{
+		memset(out, 0x55, sizeof(out));
+		bool const sent = NetRelay_WritePassword(b.text.data(), b.text.size(), out);
+		Check(!sent && memcmp(out, zeros, sizeof(out)) == 0 && !NetRelay_PasswordIsGood(b.text.data(), b.text.size()),
+			(std::string("refused, with nothing written: ") + b.what).c_str());
+	}
+
+	Check(NetRelay_PasswordIsGood(word, length) && !NetRelay_PasswordIsGood(NULL, 20), "a good one is good; no password at all isn't");
+	Check(kNetRelayPassword == 16 && kNetRelayPassword > kNetRelayMostType, "its type is 16, past the types the game reads");
+}
+
 int main()
 {
 	TheMessages();
@@ -770,6 +820,7 @@ int main()
 	TheHost();
 	TheJoiner();
 	TheTimeWrapping();
+	ThePassword();
 
 	if (checksFailed > 0)
 	{

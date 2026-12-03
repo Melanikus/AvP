@@ -308,6 +308,61 @@ inline void NetRelay_Write(const NetRelayMessage &m, uint8_t *out)
 	}
 }
 
+// THE RELAY'S PASSWORD (2026-12-02: a server only for friends; the relay's side is AVPx-Dedicated-Server's RelayPassword and SealedRelay).
+// Added 2026-12-02. A PASSWORD message goes from the game to a relay that asks for a password, sealed only, inside the player's handshake-A
+// session, before HOST_OPEN or JOIN. The relay never answers it: a right one lets the session host and join, a wrong one ends the session,
+// and HOST_OPEN or JOIN sent before it was checked are dropped, so the game sends it again before each retry of them (a second one in a
+// session is dropped by the relay, harmless). The game never receives one, so NetRelay_Read keeps refusing type 16 (kNetRelayMostType stays
+// 15).
+// WHAT A PASSWORD MAY BE is the relay's own rule, so the two never disagree: 12 to 52 printable ASCII characters (32 to 126: letters,
+// digits, signs and the space). At least 12, as a relay limits guesses but not to none; at most 52, as it fills bytes 8 to 59 of the 64.
+int const kNetRelayPassword = 16;
+size_t const kNetRelayPasswordLeast = 12;   // the relay's RelayPassword.LEAST_CHARACTERS
+size_t const kNetRelayPasswordMost = 52;    // its MOST_CHARACTERS: bytes 8 to 59
+size_t const kNetRelayAtGuess = 8;
+
+// Whether a password can be sent: length characters at password (none past them read), each printable ASCII
+inline bool NetRelay_PasswordIsGood(const char *password, size_t length)
+{
+	if (!password || length < kNetRelayPasswordLeast || length > kNetRelayPasswordMost)
+	{
+		return false;
+	}
+
+	for (size_t i = 0; i < length; i++)
+	{
+		unsigned char const c = static_cast<unsigned char>(password[i]);
+
+		if (c < 32 || c > 126)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+// Writes a PASSWORD message into exactly kNetRelayMessageBytes bytes: AVPR, version 1, type 16, bytes 6 and 7 zero, the password from byte
+// 8, then only zeros to the end. False, with out all 0, for a password that can't be sent.
+inline bool NetRelay_WritePassword(const char *password, size_t length, uint8_t *out)
+{
+	memset(out, 0, kNetRelayMessageBytes);
+
+	if (!NetRelay_PasswordIsGood(password, length))
+	{
+		return false;
+	}
+
+	out[0] = 'A';
+	out[1] = 'V';
+	out[2] = 'P';
+	out[3] = 'R';
+	out[4] = kNetRelayVersion;
+	out[5] = static_cast<uint8_t>(kNetRelayPassword);
+	memcpy(out + kNetRelayAtGuess, password, length);   // at most 52 bytes, to byte 59: bytes 60 to 63 stay 0
+	return true;
+}
+
 // A message with nothing in it but its kind
 inline NetRelayMessage NetRelay_Message(int type)
 {
