@@ -2666,15 +2666,49 @@ static void FindObjectsToRelocateAgainst(STRATEGYBLOCK *sbPtr)
 // The flagged track's own polygons, kept apart for its whole sweep: the room checks below fill the collision array with others
 static struct ColPolyTag CarryingTrackPolys[MAXIMUM_NUMBER_OF_COLLISIONPOLYS];
 
-// Whether an object has room in the LEVEL for a move, nothing moved: swept along the move against the landscape and the static objects in its
-// path (props and parked track objects squash too: the owner, 2026-12-02, "Yes, props squash"), as its own move is
-// (FindLandscapePolygonsInObjectsPath and the NRBB sweep: the ground it stands on, a back face or a face it already crosses don't stop it, as
-// for its own move), it meets nothing within the move and the collision granularity, and the place it would reach is inside a room of the
-// level (rule 8, Tao 1: never outside every room). Other moving objects don't count: a rider, or a man pushed, may clip into another (the
-// owner, 2026-12-02: "for v1 marine can clip"), so nobody is crushed against another person, and so one object's room never hangs on
-// another's move: every object's lot in a step can be decided before anything moves (rule 11). The carrying track's own polygons don't count
-// either: a rider moves with it, and a push starts clear of it
-static bool CarryingTrack_HasRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier)
+// Dead, for rule 10 (TrackCarry_Dead): the game's own NPC_IsDead, and the dying xenoborg and facehugger it leaves out. Each kind's status
+// block is read only for its own kind, as NPC_IsDead reads the others
+static bool CarryingTrack_Dead(STRATEGYBLOCK *sbPtr)
+{
+	bool const xenoborg = sbPtr->I_SBtype == I_BehaviourXenoborg && sbPtr->SBdataptr &&
+		((XENO_STATUS_BLOCK const *)sbPtr->SBdataptr)->behaviourState == XS_Dying;
+	bool const facehugger = sbPtr->I_SBtype == I_BehaviourFaceHugger && sbPtr->SBdataptr &&
+		((FACEHUGGER_STATUS_BLOCK const *)sbPtr->SBdataptr)->nearBehaviourState == FHNS_Dying;
+
+	return TrackCarry_Dead(NPC_IsDead(sbPtr) != 0, xenoborg, facehugger);
+}
+
+// Whether a polygon in an object's way is solid for its room (rule 12, TrackCarry_IsSolid). The carrying track's own never is: a rider moves
+// with it, and a push starts clear of it. The level's and a static object's always are. A moving object's are if it is a living body (not
+// inanimate, not dead), unless it is a rider carried with this one this step (passengers; none for a push)
+static bool CarryingTrack_IsSolid(DISPLAYBLOCK const *parent, DISPLAYBLOCK const *carrier, DISPLAYBLOCK const *const *passengers, int passengerCount)
+{
+	if (parent && parent == carrier)
+	{
+		return false;
+	}
+
+	STRATEGYBLOCK *owner = parent ? parent->ObStrategyBlock : NULL;
+	DYNAMICSBLOCK const *ownerDyn = owner ? owner->DynPtr : NULL;
+	bool const movingThing = ownerDyn && !ownerDyn->IsStatic && !ownerDyn->OnlyCollideWithObjects;
+	bool const living = movingThing && !ownerDyn->IsInanimate && !CarryingTrack_Dead(owner);
+	bool carriedWithHim = false;
+
+	for (int q = 0; q < passengerCount && !carriedWithHim; q++)
+	{
+		carriedWithHim = parent == passengers[q];
+	}
+
+	return TrackCarry_IsSolid(movingThing, living, carriedWithHim);
+}
+
+// Whether an object has room for a move, nothing moved: swept along the move against the level, its static objects and the other moving
+// objects in its path, as its own move is (FindLandscapePolygonsInObjectsPath, FindObjectPolygonsInObjectsPath and the NRBB sweep: the ground
+// it stands on, a back face or a face it already crosses don't stop it, as for its own move), it meets nothing solid (rule 12: the level, its
+// props and parked vehicles, every living body but the riders carried with it) within the move and the collision granularity, and the place
+// it would reach is inside a room of the level (rule 8, Tao 1: never outside every room)
+static bool CarryingTrack_HasRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *move, DISPLAYBLOCK const *carrier,
+	DISPLAYBLOCK const *const *passengers, int passengerCount)
 {
 	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
 	VECTORCH const ownDisplacement = obDyn->Displacement;
@@ -2688,9 +2722,10 @@ static bool CarryingTrack_HasRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *mo
 
 	Normalise(&direction);
 
-	// what of the level lies along the move: the gatherer reads the move from its Displacement, which is put back after
+	// what lies along the move: the gatherers read the move from its Displacement, which is put back after
 	obDyn->Displacement = *move;
 	FindLandscapePolygonsInObjectsPath(obstaclePtr);
+	FindObjectPolygonsInObjectsPath(obstaclePtr);
 	obDyn->Displacement = ownDisplacement;
 
 	DirectionOfTravel = direction;
@@ -2699,7 +2734,8 @@ static bool CarryingTrack_HasRoom(STRATEGYBLOCK *obstaclePtr, VECTORCH const *mo
 	{
 		struct ColPolyTag *polyPtr = &CollisionPolysArray[k];
 
-		if (polyPtr->ParentObject != carrier && DistanceMovedBeforeObjectHitsPolygon(obDyn, polyPtr, length + COLLISION_GRANULARITY) >= 0)
+		if (CarryingTrack_IsSolid(polyPtr->ParentObject, carrier, passengers, passengerCount) &&
+			DistanceMovedBeforeObjectHitsPolygon(obDyn, polyPtr, length + COLLISION_GRANULARITY) >= 0)
 		{
 			return false;
 		}
@@ -3273,37 +3309,92 @@ static bool CarryingTrack_Met(DYNAMICSBLOCK *obDyn, int trackPolyCount, VECTORCH
 	return false;
 }
 
-// Dead, for rule 10 (TrackCarry_Dead): the game's own NPC_IsDead, and the dying xenoborg and facehugger it leaves out. Each kind's status
-// block is read only for its own kind, as NPC_IsDead reads the others
-static bool CarryingTrack_Dead(STRATEGYBLOCK *sbPtr)
-{
-	bool const xenoborg = sbPtr->I_SBtype == I_BehaviourXenoborg && sbPtr->SBdataptr &&
-		((XENO_STATUS_BLOCK const *)sbPtr->SBdataptr)->behaviourState == XS_Dying;
-	bool const facehugger = sbPtr->I_SBtype == I_BehaviourFaceHugger && sbPtr->SBdataptr &&
-		((FACEHUGGER_STATUS_BLOCK const *)sbPtr->SBdataptr)->nearBehaviourState == FHNS_Dying;
-
-	return TrackCarry_Dead(NPC_IsDead(sbPtr) != 0, xenoborg, facehugger);
-}
-
 // One object's lot in a step, decided before anything moves (rule 11)
 struct CarryingTrackJudged
 {
 	STRATEGYBLOCK *who;
 	bool standing;
 	bool airborne;
+	bool rider;              // standing on it, or aboard in the air
+	bool dead;               // rule 10
+	bool met;                // the hull meets it (not a rider)
 	bool lifts;              // left where it is (Stayed), but with room to rise with its floor alone: it does
+	int localLength;         // how far the hull moves at it this step
 	VECTORCH carry;          // its move, carried or pushed
 	VECTORCH lift;           // that rise
-	VECTORCH normal;         // what it touched: the face that met it, or its floor (its contact report)
-	VECTORCH direction;      // the hull's motion at it, a unit vector: a push stops its own move along it
+	VECTORCH metNormal;      // the face that met it
+	VECTORCH floorNormal;    // its floor, a rider's
+	VECTORCH normal;         // what it touched in the end: its contact report
+	VECTORCH localMove;      // the hull's motion at it
+	VECTORCH direction;      // the same, a unit vector: a push stops its own move along it
 };
 
 static CarryingTrackJudged CarryingTrackJudgedList[MAX_NO_OF_DYNAMICS_BLOCKS];
 static TrackCarryOutcome CarryingTrackOutcomes[MAX_NO_OF_DYNAMICS_BLOCKS];
+static DISPLAYBLOCK const *CarryingTrackPassengers[MAX_NO_OF_DYNAMICS_BLOCKS];
+
+// One object's lot (rule 2, with rules 10 and 12), nothing moved: its room for its carry or push among what is solid to it (a rider passes over
+// the riders still carried with it, passengers), a rider's rise with its floor alone, and a rider's squeeze between its vehicle's walls and
+// what stops it
+static TrackCarryOutcome CarryingTrack_Judge(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, int trackPolyCount, CarryingTrackJudged *judged,
+	DISPLAYBLOCK const *const *passengers, int passengerCount)
+{
+	STRATEGYBLOCK *obstaclePtr = judged->who;
+	DYNAMICSBLOCK *obDyn = obstaclePtr->DynPtr;
+	DISPLAYBLOCK const *const *aboard = judged->rider ? passengers : NULL;
+	int const aboardCount = judged->rider ? passengerCount : 0;
+	VECTORCH const none = {0,0,0};
+	VECTORCH metNormal = judged->metNormal;
+	bool met = judged->met;
+	bool floorComes = false;
+
+	judged->lift = none;
+	judged->lifts = false;
+	judged->normal = met ? metNormal : judged->floorNormal;
+
+	// a body the hull meets: clipped, with room or without (rule 10), so there's nothing to measure
+	if (met && judged->dead)
+	{
+		return TrackCarryOutcome::Clipped;
+	}
+
+	bool const room = CarryingTrack_HasRoom(obstaclePtr, &judged->carry, sbPtr->SBdptr, aboard, aboardCount);
+
+	// a rider with no room for the whole move: if the step raises its floor toward it, it rises with the floor alone if it can (the track then
+	// slides from under it); with no room even for that, its floor comes into it: crushed, as a lift against a ceiling. The step's part along
+	// its floor's normal, over the normal's length squared (rule 2's rise: a level's normal may be any length)
+	if (judged->standing && !room)
+	{
+		int32_t const stepMove[3] = { step->move.vx, step->move.vy, step->move.vz };
+		int32_t const normal[3] = { judged->floorNormal.vx, judged->floorNormal.vy, judged->floorNormal.vz };
+		int32_t rise[3];
+
+		if (TrackCarry_Rise(stepMove, normal, rise))
+		{
+			VECTORCH const lift = { rise[0], rise[1], rise[2] };
+
+			judged->lift = lift;
+			judged->lifts = CarryingTrack_HasRoom(obstaclePtr, &lift, sbPtr->SBdptr, aboard, aboardCount);
+			floorComes = !judged->lifts;
+		}
+	}
+
+	// a rider with no room, its floor not rising into it: crushed if its vehicle's own walls (not its floors) meet it this step, squeezed
+	// between the vehicle and what stops it (Drake's test 2; rule 12); if nothing meets it, the track only slides from under it
+	if (judged->standing && !room && !floorComes && judged->localLength)
+	{
+		int wallDistance;
+
+		met = CarryingTrack_Met(obDyn, trackPolyCount, &judged->localMove, &judged->direction, judged->localLength, false, &wallDistance, &metNormal);
+	}
+
+	judged->normal = met ? metNormal : judged->floorNormal;
+	return TrackCarry_IfDead(TrackCarry_Decide(met, judged->rider, room, floorComes), judged->dead);
+}
 
 // One step: the track's polygons swept along the step's move against every moving object. FIRST each one's lot is decided, nothing moved:
-// pushed, crushed, carried or left (rule 2), clipped if dead (rule 10). The room each would need is the level's alone, so no lot hangs on
-// another's move. THEN (rule 11), if nothing is crushed, each gets its lot and the track goes where the step ends; if something is, the crushed
+// pushed, crushed, carried or left (rule 2), clipped if dead (rule 10), its room counting the level and every living body where it stands as
+// the step begins, but the riders carried with it (rule 12: decided again until no rider drops out). THEN (rule 11), if nothing is crushed, each gets its lot and the track goes where the step ends; if something is, the crushed
 // take their damage and nothing else moves: the track holds, its riders with it. At the frame's first step each moving object near it is seen
 // for its momentum (CarryingTrack_See). False when it crushes something
 static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, bool firstStep)
@@ -3438,14 +3529,9 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 			continue;
 		}
 
+		// its lot is decided below, once every one near the track is known (rule 12: whether another rider is in its way hangs on that
+		// rider's lot)
 		CarryingTrackJudged &judged = CarryingTrackJudgedList[judgedCount];
-		VECTORCH const none = {0,0,0};
-		bool const dead = CarryingTrack_Dead(obstaclePtr);
-		bool const rider = standing || airborne;
-		TrackCarryOutcome outcome;
-
-		judged.lifts = false;
-		judged.lift = none;
 
 		if (met)
 		{
@@ -3473,56 +3559,71 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 			carry.vz = turned.vz - obDyn->Position.vz;
 		}
 
-		if (met && dead)
-		{
-			// a body the hull meets: clipped, with room or without (rule 10), so there's nothing to measure
-			outcome = TrackCarryOutcome::Clipped;
-		}
-		else
-		{
-			// rule 2, with rule 4's damage for a crush; room in the level only (rule 8 inside it)
-			bool const room = CarryingTrack_HasRoom(obstaclePtr, &carry, sbPtr->SBdptr);
-			bool floorComes = false;
-
-			// a rider with no room for the whole move: if the step raises its floor toward it, it rises with the floor alone if it can (the track
-			// then slides from under it); with no room even for that, its floor comes into it: crushed, as a lift against a ceiling. The step's
-			// part along its floor's normal, over the normal's length squared (rule 2's rise: a level's normal may be any length)
-			if (standing && !room)
-			{
-				int32_t const stepMove[3] = { move.vx, move.vy, move.vz };
-				int32_t const normal[3] = { floorNormal.vx, floorNormal.vy, floorNormal.vz };
-				int32_t rise[3];
-
-				if (TrackCarry_Rise(stepMove, normal, rise))
-				{
-					VECTORCH const lift = { rise[0], rise[1], rise[2] };
-
-					judged.lift = lift;
-					judged.lifts = CarryingTrack_HasRoom(obstaclePtr, &lift, sbPtr->SBdptr);
-					floorComes = !judged.lifts;
-				}
-			}
-
-			// a rider with no room in the level, its floor not rising into it: crushed if its vehicle's own walls (not its floors) meet it this
-			// step, squeezed between the vehicle and the level (Drake's test 2); if nothing meets it, the track only slides from under it
-			if (standing && !room && !floorComes && localLength)
-			{
-				int wallDistance;
-
-				met = CarryingTrack_Met(obDyn, trackPolyCount, &localMove, &localDirection, localLength, false, &wallDistance, &metNormal);
-			}
-
-			outcome = TrackCarry_IfDead(TrackCarry_Decide(met, rider, room, floorComes), dead);
-		}
-
 		judged.who = obstaclePtr;
 		judged.standing = standing;
 		judged.airborne = airborne;
+		judged.rider = standing || airborne;
+		judged.dead = CarryingTrack_Dead(obstaclePtr);
+		judged.met = met;
+		judged.localLength = localLength;
 		judged.carry = carry;
-		judged.normal = met ? metNormal : floorNormal;
+		judged.metNormal = metNormal;
+		judged.floorNormal = floorNormal;
+		judged.localMove = localMove;
 		judged.direction = localDirection;
-		CarryingTrackOutcomes[judgedCount] = outcome;
 		judgedCount++;
+	}
+
+	// THE RIDERS CARRIED TOGETHER (rule 12): at first every rider; one whose lot isn't to be carried stays where it is, in the others' way,
+	// and the riders' lots are decided again, until no more drop out. Each round after the first drops one at least, so there are at most as
+	// many rounds as riders. Anyone else's lot doesn't hang on the riders, and is decided once
+	int passengerCount = 0;
+
+	for (int j = 0; j < judgedCount; j++)
+	{
+		if (CarryingTrackJudgedList[j].rider)
+		{
+			CarryingTrackPassengers[passengerCount++] = CarryingTrackJudgedList[j].who->SBdptr;
+		}
+	}
+
+	for (bool firstRound = true; ; firstRound = false)
+	{
+		bool dropped = false;
+
+		for (int j = 0; j < judgedCount; j++)
+		{
+			if (firstRound || CarryingTrackJudgedList[j].rider)
+			{
+				CarryingTrackOutcomes[j] = CarryingTrack_Judge(sbPtr, step, trackPolyCount, &CarryingTrackJudgedList[j], CarryingTrackPassengers,
+					passengerCount);
+			}
+		}
+
+		for (int j = 0; j < judgedCount; j++)
+		{
+			DISPLAYBLOCK const *const dptr = CarryingTrackJudgedList[j].who->SBdptr;
+
+			if (!CarryingTrackJudgedList[j].rider || CarryingTrackOutcomes[j] == TrackCarryOutcome::Carried)
+			{
+				continue;
+			}
+
+			for (int q = 0; q < passengerCount; q++)
+			{
+				if (CarryingTrackPassengers[q] == dptr)
+				{
+					CarryingTrackPassengers[q] = CarryingTrackPassengers[--passengerCount];
+					dropped = true;
+					break;
+				}
+			}
+		}
+
+		if (!dropped)
+		{
+			break;
+		}
 	}
 
 	// THEN: EACH ONE'S LOT, or, if the step crushes anything, only the crush (rule 11)
