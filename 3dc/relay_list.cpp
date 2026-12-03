@@ -2213,13 +2213,14 @@ bool RelayList_AskForRelayKeysOn(int place, const char *region)
 }
 
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
-	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, const char **why)
+	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, bool *wantsPlayerId, const char **why)
 {
 	*place = -1;
 	memset(region, 0, kRelayListRegionLetters + 1);
 	memset(p384, 0, kNetCryptoP384PublicBytes);
 	memset(kem, 0, kNetPqKemPublicBytes);
 	*asksPassword = false;
+	*wantsPlayerId = false;
 	*why = NULL;
 
 	if (!shared)

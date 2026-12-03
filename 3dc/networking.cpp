@@ -1049,7 +1049,9 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 		int keysLine = -1;
 		char keysRegion[kRelayListRegionLetters + 1] = "";
 		bool asksPassword = false;
-		int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &asksPassword, &listWhy);
+		bool wantsPlayerId = false;   // added 2026-12-03 for the AvP port (version 118): a relay that wants the player's ID first
+		int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &asksPassword, &wantsPlayerId,
+			&listWhy);
 
 		if (came == kRelayKeysWaiting)
 		{
