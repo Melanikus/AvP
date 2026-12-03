@@ -5,6 +5,8 @@
 //   - -relayhost: the copy hosts by itself. Before it hosts, it asks the list for the relays and waits (at most
 //     kRelayAutoRelaysWithinMs) until they've come, so Net_HostGame opens the game through the nearest relay. The real menus ask when the
 //     multiplayer page opens; a copy that hosts by itself never opens that page. It lets every joiner in without asking.
+//     Modified 2026-12-03 for the AvP port: it also asks every line for access, as the Online page does, and hosts only on a line that
+//     has approved it (as a player does); before, nothing asked, so no line approved it and it hosted nothing.
 //     In a Hudson run, Hudson hosts as it starts. Otherwise (added 2026-11-09), the copy hosts as the menus start, once, doing what the host
 //     page's Start row does with that page's answers fixed (menus.cpp, HostByItselfThroughTheRelay).
 //   - -askjoiners (added 2026-11-09): the same as -relayhost, but the person at the copy is asked about each joiner (the request to join's
@@ -12,6 +14,8 @@
 //   - -relayjoin: in a Hudson run, instead of joining a game on this machine, the copy asks the list for games of its own version, waits
 //     (at most kRelayAutoGameWithinMs) for one, puts the first on its list of sessions (Net_AddRelaySession), and joins it through its
 //     relay, as the page of games found does when a player picks one. Without Hudson it does nothing, and someone joins from that page.
+//     Modified 2026-12-03 for the AvP port: it asks every line for access first, as the Online page does, and joins only a game on a line
+//     that has approved it, as that page lets a player.
 //
 // RULES (AVP Tao 3: the command line comes from outside):
 //   - Only with -dev. Without it the words do nothing, and the log says so.
