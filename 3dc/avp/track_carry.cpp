@@ -215,6 +215,12 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count)
 	return false;
 }
 
+bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim)
+{
+	(void)living; (void)carriedWithHim; // RED: v1, only the level is solid
+	return !movingThing;
+}
+
 bool TrackCarry_StaysInLevel(bool insideAfter)
 {
 	return insideAfter;

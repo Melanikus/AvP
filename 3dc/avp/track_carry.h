@@ -64,10 +64,9 @@ enum class TrackCarryOutcome
 	Held,        // the step crushes something else: nothing moves, it stays where it is with the held track (rule 11)
 };
 
-// Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room in the level
-// for its move (the push when met, the track's move when standing): the landscape and its static objects, props and parked vehicles
-// (the owner, 2026-12-02: "Yes, props squash"); never people or anything else that moves, which a rider or a man pushed may clip into
-// ("for v1 marine can clip"), so nobody is crushed against another person. floorComes: standing, its floor rises into it, and there is no room even to rise with it
+// Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room for its move
+// (the push when met, the track's move when standing) among what rule 12 calls solid. floorComes: standing, its floor rises into it, and
+// there is no room even to rise with it
 TrackCarryOutcome TrackCarry_Decide(bool met, bool standing, bool room, bool floorComes);
 
 // Rule 2's RISE: how far a rider with no room for the track's whole step rises with its floor alone (if it has no room even for that, its
@@ -157,3 +156,13 @@ bool TrackCarry_Dead(bool gameSaysDead, bool dyingXenoborg, bool dyingFacehugger
 // vehicle until they walked out through its front. Rewrites outcomes[0..count); true when the step happens. None (count 0 or less, or no
 // list): it happens, nothing read
 bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count);
+
+// Rule 12, ANY SQUEEZE KILLS (the owner, 2026-12-02, after Drake's alien run 205708: "I liked him flickering on the space he had but he
+// needs to die if squished"; his pick, "Any squeeze kills"): what is solid for an object's room. Solid: the level, its static objects
+// (props and parked vehicles squash: "Yes, props squash"), and every living body: an alien, a predator, a marine, the player. Never solid:
+// a dead body (rule 10), an inanimate thing, and, for a rider, another rider carried with it this step (they move together: two riders
+// through a turn never squeeze each other, 65747754); a rider that stays where it is is in the way like anyone. So a man the hull pins
+// against a living body with no room left is crushed, as against a wall; with room left he isn't (the flicker he liked).
+// movingThing: it moves on its own (not the level, a prop or a parked vehicle); living: a body not dead (and not an inanimate thing);
+// carriedWithHim: a rider carried with this rider this step
+bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim);
