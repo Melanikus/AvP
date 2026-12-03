@@ -146,6 +146,7 @@ void RelayList_HostRoomClosed(void)
 // every online host does (modified 2026-11-10, #175 PR 3a: version 2 is every game's protocol)
 static int identitiesListed = 0;
 static uint8_t identityListed[kNetIdentityIdBytes];   // the newest id handed over, so a check can see whose it is (added 2026-11-12)
+static uint8_t firstRoomListed[kNetIdentityIdBytes];  // the id the first room of TestLettingPeopleIn listed, for the next room's (#213)
 
 void RelayList_HostIdentity(const uint8_t hostId[kNetIdentityIdBytes])
 {
@@ -2691,6 +2692,16 @@ static void TestNoAddressOnScreen()
 	EndTheGame();
 }
 
+// A NEW ROOM, A NEW ID (#213, added 2026-12-03): each room's listing carries a game identity of its own, so two rooms of one player can't
+// be tied together by anyone reading the games list
+static void TestANewIdForEachRoom()
+{
+	memset(identityListed, 0, sizeof(identityListed));
+	Check(HostAGame() == NET_OK, "the same player hosts again");
+	Check(memcmp(identityListed, firstRoomListed, sizeof(identityListed)) != 0, "and the new room's listing carries a new id, not the last room's");
+	EndTheGame();
+}
+
 static void TestLettingPeopleIn()
 {
 	playersInGame.clear();
@@ -2702,8 +2713,19 @@ static void TestLettingPeopleIn()
 	// it's known to be this run's own.
 	uint8_t ourStatics[kNetIdentityStaticBytes];
 	uint8_t ourFingerprint[kNetIdentityFingerprintBytes];
-	Check(identitiesListed == identitiesBefore + 1 && Net_OurIdentity(ourStatics, ourFingerprint) && memcmp(identityListed, ourFingerprint, sizeof(ourFingerprint)) == 0,
-		"and hands the list its identity's whole id, for its listing: this run's own, which starts with its fingerprint");
+	// Modified 2026-12-03 (#213): the id is this room's game identity, made fresh, never this run's lasting one, so nobody reading the games
+	// list can follow a host from game to game (an id's first 16 bytes are its fingerprint)
+	bool listedSomething = false;
+
+	for (size_t i = 0; i < sizeof(identityListed); i++)
+	{
+		listedSomething = listedSomething || identityListed[i] != 0;
+	}
+
+	Check(identitiesListed == identitiesBefore + 1 && listedSomething && Net_OurIdentity(ourStatics, ourFingerprint) &&
+		memcmp(identityListed, ourFingerprint, sizeof(ourFingerprint)) != 0,
+		"and hands the list a whole id for its listing: this room's game identity, never this run's lasting one");
+	memcpy(firstRoomListed, identityListed, sizeof(firstRoomListed));
 	Check(connectionsAllowed == 7, "with room for the other seven players, and no more");
 	Check(channelsAllowed == 1, "and one channel for each, the only one the game uses");
 	// 7 is networking.cpp's kMostClients, which this file can't see (it's static there): every place the game has
@@ -4394,6 +4416,7 @@ int main()
 	TestConnectionsThatHoldAPlace();
 	TestTooManyBytes();
 	TestLettingPeopleIn();
+	TestANewIdForEachRoom();
 	TestWhatAClientCantSay();
 	TestWhoDoesntGetIn();
 	TestTooManyMessages();

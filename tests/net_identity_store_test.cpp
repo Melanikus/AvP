@@ -756,6 +756,86 @@ static void TestTheKeptYeses()
 
 // (The kept pick, servers-picked.cfg, went 2026-11-11 with the player's choice of a line, R-SRV-4: REMOVED-CODE.md has the row.)
 
+// A FRESH IDENTITY FOR EACH GAME (#213, added 2026-12-03: players are anonymous to each other). The lasting identity proves the player to
+// a relay, in handshake A. Handshake B, from game to game, proves a game identity made fresh for each game (a host's for each room, a
+// joiner's for each join) from the operating system's randomness, never kept on disk, and wiped when the game ends. So nobody reading the
+// games list, and no host or joiner, can follow a player from game to game. networking.cpp needs the whole game, so it's read; the
+// function it makes them with, NetIdentity_Make, is tried here.
+static size_t CountIn(const std::string &text, const char *what)
+{
+	size_t count = 0;
+
+	for (size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1))
+	{
+		count++;
+	}
+
+	return count;
+}
+
+static void TestTheGameIdentities()
+{
+	puts("A fresh identity for each game: handshake B's, never the lasting one, never kept");
+
+	NetIdentity first;
+	NetIdentity second;
+	bool const made = NetIdentity_Make(&first) && NetIdentity_Make(&second);
+	Check(made && memcmp(first.id, second.id, sizeof(first.id)) != 0 && memcmp(first.statics, second.statics, sizeof(first.statics)) != 0 &&
+		memcmp(first.kemPrivate, second.kemPrivate, sizeof(first.kemPrivate)) != 0, "two identities made fresh share no key and no id");
+	NetIdentity_Free(&first);
+	bool wiped = !first.made && first.p384 == NULL;
+
+	for (size_t i = 0; i < sizeof(first.id); i++)
+	{
+		wiped = wiped && first.id[i] == 0 && first.fingerprint[i % sizeof(first.fingerprint)] == 0;
+	}
+
+	Check(wiped, "and a freed one keeps nothing of itself: no id, no fingerprint, no key");
+	NetIdentity_Free(&second);
+
+	std::string const net = ReadSource("3dc/networking.cpp");
+	std::string const code = CodeOnly(net);
+	Check(code.size() > 50000, "networking.cpp was found and read");
+	Check(code.find("static NetIdentity hostGameIdentity;") != std::string::npos && code.find("static NetIdentity joinGameIdentity;") != std::string::npos,
+		"the game has a game identity for a host and one for a joiner");
+	Check(CountIn(code, "NetIdentity_Make(&hostGameIdentity)") == 1 && CountIn(code, "NetIdentity_Make(&joinGameIdentity)") == 1,
+		"each made fresh, from the operating system's randomness, in one place");
+	Check(code.find("RelayList_HostIdentity(hostGameIdentity.id);") != std::string::npos && code.find("RelayList_HostIdentity(runIdentity") == std::string::npos,
+		"the games list carries the host's game identity, never its lasting one");
+	Check(code.find("unused->Start(relayRegion, port, &hostGameIdentity, now)") != std::string::npos &&
+		code.find("relayEndToEndJoiner.Start(region, port, hostId, &joinGameIdentity, started)") != std::string::npos,
+		"handshake B proves the game identity, the host's to each joiner and the joiner's to its host");
+	Check(code.find("&runIdentity, now)") == std::string::npos && code.find("&runIdentity, started)") == std::string::npos &&
+		code.find("NetHandshakeAPlayer const me = { runIdentity.p384, runIdentity.statics, runIdentity.kemPrivate };") != std::string::npos,
+		"the lasting identity is handshake A's alone: the relay's, for its bans and limits");
+	std::string const forget = SourceSlice(net, "static void RelayEndToEndForget()", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const sidesReset = forget.find("relayEndToEndHosts[i].Reset();");
+	size_t const joinerReset = forget.find("relayEndToEndJoiner.Reset();");
+	size_t const hostWiped = forget.find("NetIdentity_Free(&hostGameIdentity);");
+	size_t const joinWiped = forget.find("NetIdentity_Free(&joinGameIdentity);");
+	Check(sidesReset != std::string::npos && joinerReset != std::string::npos && hostWiped != std::string::npos && joinWiped != std::string::npos &&
+		hostWiped > sidesReset && joinWiped > joinerReset,
+		"both are wiped when the game ends, as every end and every failed join forgets, after the handshakes that point at them");
+	bool neverKept = true;
+	size_t lineStart = 0;
+
+	while (lineStart < code.size())
+	{
+		size_t const lineEnd = code.find('\n', lineStart);
+		std::string const line = code.substr(lineStart, lineEnd == std::string::npos ? std::string::npos : lineEnd - lineStart);
+
+		if (line.find("GameIdentity") != std::string::npos)
+		{
+			neverKept = neverKept && line.find("NetIdentityStore_") == std::string::npos && line.find("LogString") == std::string::npos &&
+				line.find("Con_Print") == std::string::npos && line.find("Write") == std::string::npos && line.find("fopen") == std::string::npos;
+		}
+
+		lineStart = lineEnd == std::string::npos ? code.size() : lineEnd + 1;
+	}
+
+	Check(neverKept, "and neither ever reaches the disk or the log: no line that names them keeps, writes or prints anything");
+}
+
 int main()
 {
 	TestKeepAndRead();
@@ -767,6 +847,7 @@ int main()
 	TestTheSource();
 	TestTheFileNames();
 	TestTheKeptYeses();
+	TestTheGameIdentities();
 
 	DeleteFileW(kTrustKept);
 	DeleteFileW(kTrustLink);
