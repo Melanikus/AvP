@@ -344,15 +344,16 @@ int main()
 	size_t const off = top.find("\tif (!RelayList_PlaysOnline())\n\t{\n\t\tSmallLine(GetTextString(TEXTSTRING_ONLINE_OFF), kOnlinePageRefusedTop, ONE_FIXED / 2);\n\t\treturn;\n\t}\n");
 	Check(off != std::string::npos && off < top.find("const char *const fileWords = RelayList_FileWords();") && Count(online, "TEXTSTRING_ONLINE_OFF") == 1 &&
 		!Has(online, "RelayList_HasNoServersFile"), "and in a build that plays no online games, the Online page says so in one line, before any file's words");
-	Check(Has(top, "\tif (lineCount > 0 && haveIdentity && ourCode[0])\n") && Has(top, "\tif (lineCount > 0 && answer != TEXTSTRING_BLANK)\n"),
-		"WITH NO SERVER the Online page draws no access code, and no answer of the identity's");
+	// Modified 2026-12-02 (the open servers): the page draws no access code at all now
+	Check(!Has(top, "ourCode") && !Has(online, "ourCode") && Has(top, "\tif (lineCount > 0 && answer != TEXTSTRING_BLANK)\n"),
+		"the Online page draws no access code at all, and WITH NO SERVER no answer of the identity's");
 	std::string const onlinePageOpened = Slice(online, "bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)\n{", "\n}\n");
-	Check(Has(onlinePageOpened, "\tif (lineCount > 0)\n\t{\n\t\trows[row++] = name;\n\t\trows[row++] = copy;\n\t\trows[row++] = newIdentity;\n\t}\n\n\trows[row++] = back;\n") &&
-		Count(onlinePageOpened, "rows[row++] =") == 5, "and its rows are only Back: the name to send, Copy access code and Make a new identity come only with a server");
+	Check(Has(onlinePageOpened, "\tif (lineCount > 0)\n\t{\n\t\trows[row++] = name;\n\t\trows[row++] = newIdentity;\n\t}\n\n\trows[row++] = back;\n") &&
+		Count(onlinePageOpened, "rows[row++] =") == 4, "and its rows are only Back: the name to send and Make a new identity come only with a server (no Copy access code since the open servers)");
 	// AND IT NEITHER LOADS NOR MAKES THIS PC'S IDENTITY (PO's call, 2026-11-11, Tao 1): a private key on disk it would never use. Every way
 	// the pages reach it asks first, and nothing else on them calls the identity's two doors. With online play the identity is loaded as before.
 	std::string const take = Slice(online, "\tvoid TakeTheIdentity(void)\n\t{", "\n\t}\n");
-	size_t const takeGate = take.find("\t\tif (!RelayList_PlaysOnline())\n\t\t{\n\t\t\thaveIdentity = false;\n\t\t\tourCode[0] = '\\0';\n\t\t\treturn;\n\t\t}\n");
+	size_t const takeGate = take.find("\t\tif (!RelayList_PlaysOnline())\n\t\t{\n\t\t\thaveIdentity = false;\n\t\t\treturn;\n\t\t}\n");   // (no access code to clear since the open servers)
 	Check(takeGate != std::string::npos && takeGate < take.find("\t\thaveIdentity = Net_OurIdentity(ourStatics, ourFingerprint);\n") && Count(online, "Net_OurIdentity(") == 1,
 		"WITHOUT ONLINE PLAY the pages never load or make this PC's identity; with it, they load it as before");
 	std::string const makeNew = Slice(online, "\t\tcase kOnlineNewIdentityYes:\n\t\t{", "\n\t\t}\n");

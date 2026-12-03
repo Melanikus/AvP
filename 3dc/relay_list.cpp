@@ -69,6 +69,29 @@ static_assert(NGT_Individual == 0 && NGT_CoopDeathmatch == 1 && NGT_LastManStand
 // A level's name on the list is at most what the game's own session holds
 static_assert(kRelayListLevelLetters == kLevelNameSize - 1, "the list's level names are the game's own, kLevelNameSize - 1 long");
 
+// The servers the game ships with: the same lines as servers.cfg at the repository's root, compiled into the game, so a line is told as
+// one of ours at run time from what this game itself holds, never from the file, which anyone can change. A line is ours when its address,
+// ports and fingerprint (the fields its yes is kept by) are one of these; its name doesn't count (servers_cfg.h, ServersCfg_IsShipped).
+// relay_list_test checks these are exactly the shipped file's server lines, so the two can't drift apart.
+static const char kShippedServers[] =
+	"104.131.35.41  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n"
+	"64.226.98.1  92830f3782fe8f13cf3aeaa5801b0692e622d60b947c899179f1809ae22dd5f0  Frankfurt\n";
+
+// The shipped list as servers.cfg's reader reads it, once
+static const ServersCfgFileRead &ShippedServers()
+{
+	static ServersCfgFileRead shipped;
+	static bool shippedRead = false;
+
+	if (!shippedRead)
+	{
+		shippedRead = true;
+		ServersCfg_Read(kShippedServers, sizeof(kShippedServers) - 1, &shipped);
+	}
+
+	return shipped;
+}
+
 // Added 2026-11-10 by Melanikus for the AvP port (#175): servers.cfg's good lines (servers_cfg_file.h). The list's own state is made from
 // the first of them (Start); nothing is ever sent through that state, as every call is a visit of a line's own (modified 2026-11-11: the
 // player's pick of a line went, R-SRV-4).
@@ -1410,8 +1433,19 @@ namespace
 	// Whether a line may be used: a Hudson run's always (nobody is there to answer), or with yespage= only after its own Yes this run;
 	// anyone else's only once the player has said yes to it. The kept yeses are read the first time this is asked; a file that can't be
 	// used counts as none, so every line is asked about again.
+	// OURS OPEN, ADDED ONES ASK (2026-12-02, with the open servers). Our own servers, New York and Frankfurt, need no yes: they are the
+	// game's own list (ShippedServers, compiled in), told by their address, both ports and pinned key, never by anything servers.cfg says
+	// of them, and their pinned key is still checked before a byte goes (CheckTheServer). A line added BY HAND, even one with a good pin of
+	// its own, still asks once, and the yes is kept per PC: servers.cfg is a file anyone can be told to replace ("put this line in your
+	// servers.cfg", #175), and without that yes a planted line would send the player's name, key and address to a stranger's server
+	// unasked. (Until 2026-12-02 every line asked, the shipped ones too.)
 	bool TheLineIsAgreed(const ServersCfgServer &line)
 	{
+		if (ServersCfg_IsShipped(line, ShippedServers()))
+		{
+			return true;
+		}
+
 		if (HudsonRunIsOn)
 		{
 			uint8_t runHash[kServersTrustHashBytes];
@@ -1830,9 +1864,8 @@ static bool ShowTheLine(const ServersCfgServer *line, RelayListLineToAgree *out)
 	return true;
 }
 
-// Added 2026-11-10 by Melanikus for the AvP port (#175's last part): see relay_list.h. Modified 2026-11-11 (one model for every line):
-// each line has its own yes, asked for by its place. Every line needs it, the ones the game ships with too (the owner, 2026-11-10: "Every
-// line asks the player once at first use").
+// Added 2026-11-10 (#175's last part): see relay_list.h. Modified 2026-11-11 (one model for every line): each line has its own yes, asked
+// for by its place. A line added by hand needs it; the servers the game ships with don't (since 2026-12-02; TheLineIsAgreed).
 bool RelayList_LineToAgreeAt(int place, RelayListLineToAgree *out)
 {
 	if (!out)
@@ -2188,10 +2221,11 @@ bool RelayList_AskForAccessOn(int place, const char *name, const uint8_t statics
 		return false;
 	}
 
-	// An access request goes only to a server a servers.cfg line names, as only then is the list's key checked before a byte is sent:
-	// Call runs CheckTheServer first, and CallChecked closes the call if the key the list shows isn't the one the line's fingerprint
-	// matched. The 8-letter access code is safe only then (relay_list_text.h, RelayAccess_Code): to a list Windows merely trusts, someone on
-	// the way could drop the player's request and send one with a key made to match its code instead. (PO's ruling, 2026-11-10.)
+	// An access request goes only to a server a servers.cfg line names, as only then is the list's key checked before a byte is sent: Call
+	// runs CheckTheServer first, and CallChecked closes the call if the key the list shows isn't the one the line's fingerprint matched. So
+	// the player's name, key and address go only to the line's own server, never to whoever is on the way, and its answer (approved,
+	// refused) can't be forged on the way. (2026-11-10; with the open servers of 2026-12-02 there's no access code to steal, so that's what
+	// the check is for now.)
 	Server();
 
 	if (place < 0 || place >= theFile.serverCount)
@@ -2294,46 +2328,10 @@ bool RelayList_ForgetAccess(void)
 // port (the owner's rulings, 2026-11-11: "all authorized ones show up", "UNIFY THE UI", "they will choose their friends' server", "No auto
 // choice, they choose"). See relay_list.h. Only the main thread calls these; none of them contacts anything.
 
-// The servers the game ships with: the same lines as servers.cfg at the repository's root, compiled into the game, so a line is told as
-// one of ours at run time from what this game itself holds, never from the file, which anyone can change. A line is ours when its address,
-// ports and fingerprint (its hash, the same one its yes is) are one of these; its name doesn't count. relay_list_test checks these are
-// exactly the shipped file's server lines, so the two can't drift apart.
-static const char kShippedServers[] =
-	"104.131.35.41  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n"
-	"64.226.98.1  92830f3782fe8f13cf3aeaa5801b0692e622d60b947c899179f1809ae22dd5f0  Frankfurt\n";
-
+// A line is one of ours (the shipped list, ShippedServers, at the top of this file): the same rule that lets it go without a yes
 static bool LineIsOurs(int place)
 {
-	static ServersCfgFileRead shipped;
-	static uint8_t shippedHashes[kServersCfgMostLines][kServersTrustHashBytes];
-	static bool shippedHashed[kServersCfgMostLines];
-	static bool shippedRead = false;
-
-	if (!shippedRead)
-	{
-		shippedRead = true;
-		ServersCfg_Read(kShippedServers, sizeof(kShippedServers) - 1, &shipped);
-
-		for (int i = 0; i < shipped.serverCount && i < kServersCfgMostLines; i++)
-		{
-			shippedHashed[i] = LineHash(shipped.servers[i], shippedHashes[i]);
-		}
-	}
-
-	if (place < 0 || place >= theFile.serverCount || !theServer.hashed[place])
-	{
-		return false;
-	}
-
-	for (int i = 0; i < shipped.serverCount && i < kServersCfgMostLines; i++)
-	{
-		if (shippedHashed[i] && memcmp(shippedHashes[i], theServer.hashes[place], kServersTrustHashBytes) == 0)
-		{
-			return true;
-		}
-	}
-
-	return false;
+	return place >= 0 && place < theFile.serverCount && ServersCfg_IsShipped(theFile.servers[place], ShippedServers());
 }
 
 // The player's access on a line, in the pages' terms, from that line's last answer this run

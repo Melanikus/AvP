@@ -956,14 +956,15 @@ static void TestTheCalls()
 	Check(Has(yesGiven, "\tRelayList_FindGames();\n\treturn true;"), "a yes starts a find, as it's given");
 
 	std::string const agreed =SourceSlice(source, "bool TheLineIsAgreed(const ServersCfgServer &line)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
-	// Modified 2026-11-10 by Melanikus (Third) for the AvP port: a Hudson run with yespage= gets past only after its own Yes on the page,
-	// held for that run alone (hudson_plan_test reads where that Yes goes, and that it's never kept). Modified 2026-11-11 by Melanikus for
-	// the AvP port: that Yes is each line's own too, by the line's hash.
-	size_t const hudsonFirst = agreed.find("\t{\n\t\tif (HudsonRunIsOn)\n\t\t{\n\t\t\tuint8_t runHash[kServersTrustHashBytes];\n\t\t\treturn !hudsonRunShowsTheYesPage || "
+	// Modified 2026-11-10: a Hudson run with yespage= gets past only after its own Yes on the page, held for that run alone
+	// (hudson_plan_test reads where that Yes goes, and that it's never kept). Modified 2026-11-11: that Yes is each line's own too, by the
+	// line's hash. Modified 2026-12-02 (the open servers): our own lines go first, with no yes (test 26), so the Hudson branch is the
+	// second way past, not the first.
+	size_t const hudsonFirst = agreed.find("\t\tif (HudsonRunIsOn)\n\t\t{\n\t\t\tuint8_t runHash[kServersTrustHashBytes];\n\t\t\treturn !hudsonRunShowsTheYesPage || "
 		"(LineHash(line, runHash) && ServersTrust_Has(hudsonRunYeses, runHash));\n\t\t}");
 	Check(hudsonFirst != std::string::npos && hudsonFirst < agreed.find("if (!yesesRead)") && Has(agreed, "return LineHash(line, hash) && ServersTrust_Has(yeses, hash);") &&
 		Has(source, "extern bool HudsonRunIsOn;") && !Has(source, "HudsonRunIsOn =") && !Has(source, "HudsonRunIsOn=") ,
-		"the one way past it is a Hudson run, which this file only reads; anyone else's line needs its own hash among the kept yeses");
+		"the ways past it are our own lines (test 26) and a Hudson run, which this file only reads; anyone else's line needs its own hash among the kept yeses");
 	std::string const hashing = SourceSlice(source, "bool LineHash(const ServersCfgServer &line, uint8_t hash[kServersTrustHashBytes])", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(hashing, "ServersTrust_HashInput(line.address, line.listPort, line.relayPort, line.fingerprint, input) && NetCrypto_Sha256(&piece, 1, hash);"),
 		"a yes is the SHA-256 of the line's address, ports and fingerprint (servers_trust.h)");
@@ -1264,49 +1265,6 @@ static void TestAddresses()
 }
 
 // ---- Asking for online access (server #24). Added 2026-11-09 by Melanikus for the AvP port.
-
-static void TestAccessCodes()
-{
-	puts("16. the access code made from a fingerprint");
-
-	// The same examples are in the server's own test of its approve command, so both sides make the same code from the same fingerprint.
-	// They were worked out a second way, with whole-number arithmetic rather than bit by bit (Fourth's access-code.js, 2026-11-09).
-	// Modified 2026-11-10 by Melanikus for the AvP port: the code is 8 letters now (relay_list_text.h, RelayAccess_Code), each example's
-	// the first 8 of its 16 before, worked out again in Node with the game's alphabet; the 80th bit's two examples moved to the 40th.
-	struct Example
-	{
-		const char *fingerprint;
-		const char *code;
-		const char *what;
-	};
-
-	Example const examples[] = {
-		{ "00000000000000000000000000000000", "2222-2222", "all 0 is the alphabet's first letter, 8 times" },
-		{ "ffffffffffffffffffffffffffffffff", "ZZZZ-ZZZZ", "all 1s is its last" },
-		{ "000102030405060708090a0b0c0d0e0f", "222J-62S6", "a fingerprint counting up" },
-		{ "0123456789abcdef0123456789abcdef", "26KN-CTWB", "another" },
-		{ "f0e1d2c3b4a5968778695a4b3c2d1e0f", "Y5JX-7JXN", "and one counting down" },
-		{ "80000000000000000000000000000000", "J222-2222", "the highest bit of the first byte is the first letter's highest" },
-		{ "00000000010000000000000000000000", "2222-2223", "the 40th bit is the last letter's lowest" },
-		{ "0000000000ffffffffffffffffffffff", "2222-2222", "bits past the 40th make no difference" },
-		{ "08421084210000000000000000000000", "3333-3333", "and each letter is exactly 5 bits" }
-	};
-
-	for (size_t i = 0; i < sizeof(examples) / sizeof(examples[0]); i++)
-	{
-		uint8_t fingerprint[kNetIdentityFingerprintBytes];
-		char code[kRelayAccessCodeTextBytes];
-		memset(code, 'x', sizeof(code));
-		bool const read = NetIdentity_FingerprintFromHex(examples[i].fingerprint, fingerprint);
-		RelayAccess_Code(fingerprint, code);
-		Check(read && strcmp(code, examples[i].code) == 0, examples[i].what);
-
-		if (read && strcmp(code, examples[i].code) != 0)
-		{
-			printf("          it made %.10s, not %s\n", code, examples[i].code);
-		}
-	}
-}
 
 static void TestAccessNames()
 {
@@ -1832,6 +1790,31 @@ static void TestTheShippedServers()
 // Added 2026-11-10 by Melanikus for the AvP port (#175 2b): every servers.cfg line on the pages, and the player's pick of one. Which line
 // the pick chooses, and the pick's file, are servers_trust_test's and net_identity_store_test's to try; the list's side needs the whole game,
 // so it's read in the code.
+// THE OPEN SERVERS (added 2026-12-02; no more keys to join, and our own servers open): a line that is one of ours (the shipped list, told
+// by its address, ports and pinned key: servers_cfg_test tries ServersCfg_IsShipped on every case) needs no yes, for a player and for a
+// Hudson run alike; a line added by hand still needs its kept yes. The list's side needs the whole game, so it's read in the code:
+// TheLineIsAgreed asks the shipped rule FIRST, before anything else, and "ours" on the pages is the very same rule, so a row can never say
+// "ours" and still ask, or the other way round.
+static void TestTheOpenServers()
+{
+	puts("26. the open servers: our own lines need no yes, a line added by hand still asks (by reading the source)");
+	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const agreed = SourceSlice(source, "bool TheLineIsAgreed(const ServersCfgServer &line)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const shipped = agreed.find("if (ServersCfg_IsShipped(line, ShippedServers()))");
+	size_t const hudson = agreed.find("if (HudsonRunIsOn)");
+	size_t const kept = agreed.find("ServersTrust_Has(yeses, hash)");
+
+	Check(shipped != std::string::npos && agreed.find("return true;", shipped) < hudson,
+		"a line that is one of ours is agreed at once, with no yes");
+	Check(hudson != std::string::npos && shipped < hudson && kept != std::string::npos && hudson < kept,
+		"its test comes first, before a Hudson run's and before the kept yeses, so nothing else can make our own lines ask");
+	Check(kept != std::string::npos && CountOf(agreed, "return true;") == 1,
+		"any other line, a hand-added one with a good pin of its own included, still needs the player's kept yes");
+
+	std::string const ours = SourceSlice(source, "static bool LineIsOurs(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(ours, "ServersCfg_IsShipped(theFile.servers[place], ShippedServers())"), "\"ours\" on the pages is the very same rule");
+}
+
 static void TestTheServerLists()
 {
 	puts("23. every servers.cfg line on the pages, and no pick (by reading the source)");
@@ -1873,6 +1856,12 @@ static void TestTheServerLists()
 	}
 
 	Check(noneContacts, "the server lists contact nothing and start nothing");
+
+	// THE YES IS REMEMBERED (added 2026-12-02): a line that asks, one added by hand (test 26 has our own lines, which don't), asks once on
+	// a PC.
+	std::string const keeping = SourceSlice(source, "bool RelayList_AgreeToTheLineAt(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(keeping, "ServersTrust_Add(&yeses, hash);") && Has(keeping, "NetIdentityStore_KeepTrust(yeses)"),
+		"and a yes is remembered (servers-trusted.cfg), so a line asks once on a PC, not every time");
 
 	std::string const refused = SourceSlice(source, "bool RelayList_RefusedLineAt(int place, int *lineNumber, const char **words)", "\n}\n",
 		kSliceEndAfterTheStart, FailedSlice);
@@ -1943,7 +1932,6 @@ int main()
 	TestTheCalls();
 	TestTheMenus();
 	TestAddresses();
-	TestAccessCodes();
 	TestAccessNames();
 	TestAccessBody();
 	TestAccessAnswers();
@@ -1953,6 +1941,7 @@ int main()
 	TestTheServerLists();
 	TestTheVisitsChosen();
 	TestTheShippedServers();
+	TestTheOpenServers();
 
 	if (checksFailed)
 	{

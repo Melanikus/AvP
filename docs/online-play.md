@@ -50,24 +50,27 @@ nowhere else: not in the settings, not on the command line.
   trip yet, it says "Asking..." while the server is being asked, or "no answer" for one that didn't answer.
 - **Each row's second line** says where you stand on that server. For example:
   - `No yes yet: press Enter to see this server and say yes or no`;
-  - `Waiting for approval: give its owner your code ...`;
-  - `Refused: its owner hasn't let this PC in`;
+  - `Waiting for its owner to let you in. Enter checks again` (only on a server set to approve players by hand, a setting kept from
+    before servers were open by default: with no access code to give its owner, this game can't be let in there);
+  - `Refused: this server doesn't let this PC in`;
   - `Approved: 3 games`.
-- **Enter on a row** does the next thing that server needs: first your yes (below), then a request to its owner to let this PC in. A
-  request is sent at most once a minute for each server, and Enter again checks.
-- **Your access code** is shown once, at the top. It's the same for every server, because this PC has one identity. **Copy access code**
-  puts it on the clipboard, to paste to a server's owner. **Name to send** is the name the owner sees with your request: up to 15 letters,
-  digits, spaces and signs, with no `"` or `\`.
-- **Make a new identity** gives this PC a new access code. It starts over on every server: each one has to approve you again, and the old
-  identity can't be brought back. The page waits until every request's answer has come before it makes one.
+- **Enter on a row** does the next thing that server needs: first your yes (below), then, if it hasn't let you in yet, its request again. A
+  request is sent at most once a minute for each server.
+- **No access code, no waiting for an owner** (the open servers, 2026-12-02: "no more keys to join"). Once you've said yes to a server, the
+  game asks it to let this PC in by itself, sending your name and this PC's public key, and an open server lets you in at once unless that
+  key is banned. **Name to send** is the name servers see with your key: up to 15 letters, digits, spaces and signs, with no `"` or `\`.
+- **Make a new identity** gives this PC a new key. Servers see a new player, a server that banned the old key doesn't know the new one,
+  and the old identity can't be brought back. The page waits until every request's answer has come before it makes one.
 - **Each run asks again.** As the Multiplayer page opens, the game asks every server you've said yes to whether it has let this PC in, so
   the game lists and the host page know without a visit to the Online page.
 
-**Your yes comes first, for every server** (R-SRV-9: every line, shipped ones included, asks the player once at first use). The first time you press Enter on a
-server's row, the game shows you that server: its name, its address as servers.cfg has it, where that is (on the internet, on this PC, or
+**Our own servers are open; a server you added asks first** (since 2026-12-02).
+New York and Frankfurt, the servers the game ships with, need no yes: the game knows them by their address, ports and key, built into
+the game, never by what servers.cfg says, and checks their key before a byte goes. A line you added yourself asks once: the first time you
+press Enter on its row, the game shows you that server: its name, its address as servers.cfg has it, where that is (on the internet, on this PC, or
 on your own network), and the two ends of its key. It also says what its owner sees: "Its owner approves their own players, and sees your
 name, your key and your address while you play."
-- **No** comes first, so an Enter pressed by chance sends nothing. Nothing at all goes to a server before your yes.
+- **No** comes first, so an Enter pressed by chance sends nothing. Nothing at all goes to a server you added before your yes.
 - Your yes is kept on this PC as a hash, never as an address, in `%LOCALAPPDATA%\AVPx\servers-trusted.cfg`. It holds up to 64 yeses, and
   when it's full the oldest goes. To take back every yes, delete that file.
 - A line with another address, port or key is another server, and you're asked again.
@@ -116,7 +119,7 @@ test bot, not for players.
 | `net: while loading, the longest gap between answers was N ms, and the patience is N ms` | how close a level load came to dropping someone | if a joiner is dropped while loading, send us this line |
 | `net: the settings file's PortNumber is …, which the game can't use, so it uses …` | `PortNumber` under `[Networking]` in `AliensVsPredator.cfg` isn't a usable port | fix it, or remove it |
 | `net: this player's identity is the one kept from earlier runs` | this PC's identity was found and loaded | nothing |
-| `net: a new identity was made for this player and kept` | there was none, so one was made | nothing. Your access code is new, so servers have to approve you |
+| `net: a new identity was made for this player and kept` | there was none, so one was made | nothing. Your key is new, so servers see a new player |
 | `net: the kept identity: …`, then `net: so there's no identity this run until the player chooses to make a new one, and nothing goes through a relay` | the kept identity couldn't be used, for the reason given | make a new identity on the Online page |
 | `net: the host's connection closed` | the host left, or the connection to it ended | nothing |
 | `net: left without hearing back from N connection(s), which may have gone already` | on leaving, some players didn't answer the goodbye | nothing |

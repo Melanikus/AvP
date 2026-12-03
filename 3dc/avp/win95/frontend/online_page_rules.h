@@ -7,15 +7,18 @@
 // it is, so whatever is true of one row is true of every row.
 //
 // WHERE THINGS GO, top to bottom, on the menus' 640 by 480 grid, under the title (drawn at 70):
-//   this PC's access code, once: it's made from this PC's one identity, so it's the same for every server;
-//   under it, the page's answer to the last thing pressed, when there is one ("The access code is on the clipboard.");
+//   the page's answer to the last thing pressed, when there is one ("Wait a minute before asking again.");
 //   the lines, at most kOnlinePageMostShown at a time, each two small lines: its name and what's true of it, then where its row stands,
 //   in words. The page shows them a screenful at a time, and the screenful follows the chosen row, so every line can be reached;
 //   when there are more than that, which of them are shown ("5-8 / 9");
 //   the lines of servers.cfg the game doesn't use, each by its number and the game's own words, at most kOnlinePageMostRefused lines.
 //   With more, the last says how many more there are: the game's log names every one;
-//   then the page's own rows (the name to send, Copy access code, Make a new identity, Back), above the help line (which starts at 420).
+//   then the page's own rows (the name to send, Make a new identity, Back), above the help line (which starts at 420).
 // Nothing is ever drawn past those: online_page_test tries every number of lines and refused lines up to 64, and every chosen row.
+// THE OPEN SERVERS (modified 2026-12-02; no more keys to join: the game sends its request by itself, and an open server lets that key in):
+// the page shows no access code and has no Copy access code row any more, as no owner approves a player by hand: the request for access
+// goes by itself (the Multiplayer page opening: OnlineLines_AskTheAgreedLines), with this PC's public key, and an open server answers it
+// "approved" unless that key is banned.
 
 #ifndef ONLINE_PAGE_RULES_H
 #define ONLINE_PAGE_RULES_H
@@ -32,9 +35,9 @@ int const kOnlinePageLineRowFirst = 300;      // a line row's MaxValue is this p
 int const kOnlinePageSmallLine = 15;          // the small font's height (HUD_FONT_HEIGHT; online_page.cpp checks it)
 int const kOnlinePageBigLine = 21;            // the big font's (MENU_FONT_HEIGHT)
 int const kOnlinePageTitleTop = 70;           // every page's title (menus.cpp, RenderMenu)
-int const kOnlinePageTitleGap = 12;          // between the title and the code's line (the owner, 2026-11-11: they were "almost glued")
-int const kOnlinePageCodeTop = kOnlinePageTitleTop + kOnlinePageBigLine + kOnlinePageTitleGap;
-int const kOnlinePageStatusTop = kOnlinePageCodeTop + kOnlinePageSmallLine + 2;   // the page's answer to the last press
+int const kOnlinePageTitleGap = 12;          // between the title and the page's first line (they were almost touching)
+int const kOnlinePageFirstLineTop = kOnlinePageTitleTop + kOnlinePageBigLine + kOnlinePageTitleGap;   // the first line under the title
+int const kOnlinePageStatusTop = kOnlinePageFirstLineTop;   // the page's answer to the last press: its first line, where the access code was
 int const kOnlinePageRowsTop = kOnlinePageStatusTop + kOnlinePageSmallLine + 4;
 int const kOnlinePageRowHeight = 2 * kOnlinePageSmallLine + 4;   // a line's two small lines and a gap
 int const kOnlinePageMostShown = 4;
@@ -42,7 +45,7 @@ int const kOnlinePageCountTop = kOnlinePageRowsTop + kOnlinePageMostShown * kOnl
 int const kOnlinePageRefusedTop = kOnlinePageCountTop + kOnlinePageSmallLine + 3;
 int const kOnlinePageMostRefused = 1;        // one line, and "N more" past it: the room went to the title's gap (2026-11-11)
 int const kOnlinePageOwnRowsTop = kOnlinePageRefusedTop + kOnlinePageMostRefused * kOnlinePageSmallLine + 4;
-int const kOnlinePageOwnRows = 4;             // the name to send, Copy access code, Make a new identity, Back
+int const kOnlinePageOwnRows = 3;             // the name to send, Make a new identity, Back
 int const kOnlinePageOwnRowHeight = kOnlinePageBigLine + 3;
 int const kOnlinePageHelpTop = 420;           // where the menus' help line starts
 int const kOnlinePageLeft = 30;               // the menus' edges (MENU_LEFTXEDGE, MENU_RIGHTXEDGE)
@@ -50,8 +53,7 @@ int const kOnlinePageRight = 610;
 int const kOnlinePageRowNotChosenOutOf100 = 60;   // a row not chosen, brighter than the menus' quarter, so it's read against the starfield
 int const kOnlineQuestionRowsApart = 5;         // added between the new identity's question's two rows, as the access page had them
 
-static_assert(kOnlinePageCodeTop >= kOnlinePageTitleTop + kOnlinePageBigLine + kOnlinePageTitleGap, "the code's line starts a gap under the title");
-static_assert(kOnlinePageStatusTop >= kOnlinePageCodeTop + kOnlinePageSmallLine, "the answer's line starts under the code's line");
+static_assert(kOnlinePageStatusTop >= kOnlinePageTitleTop + kOnlinePageBigLine + kOnlinePageTitleGap, "the answer's line starts a gap under the title");
 static_assert(kOnlinePageRowsTop >= kOnlinePageStatusTop + kOnlinePageSmallLine, "the first line's row starts under the answer's line");
 static_assert(kOnlinePageCountTop + kOnlinePageSmallLine <= kOnlinePageRefusedTop, "the count's line ends before the refused lines start");
 static_assert(kOnlinePageRefusedTop + kOnlinePageMostRefused * kOnlinePageSmallLine <= kOnlinePageOwnRowsTop, "the refused lines end before the page's own rows");
@@ -62,9 +64,8 @@ static_assert(kOnlinePageLineRowFirst + kOnlinePageMostLines < 1000, "a line row
 enum
 {
 	kOnlinePageRowName = 0,      // the name sent with an access request: the profile's, which the player may change
-	kOnlinePageRowCopy = 1,      // Copy access code: the one code, as there's one identity
-	kOnlinePageRowNewIdentity = 2,   // Make a new identity: ONCE, here, never on a line's row (R-SRV-P4); it asks first, on a page of its own
-	kOnlinePageRowBack = 3
+	kOnlinePageRowNewIdentity = 1,   // Make a new identity: ONCE, here, never on a line's row; it asks first, on a page of its own
+	kOnlinePageRowBack = 2
 };
 
 // Which lines are shown: a screenful of at most kOnlinePageMostShown, the one that holds the chosen line. A chosen row past the lines
@@ -125,15 +126,15 @@ inline int OnlineLines_RefusedShown(int refused)
 	return refused <= kOnlinePageMostRefused ? refused : kOnlinePageMostRefused - 1;
 }
 
-// WHAT A LINE'S ROW SAYS, from what relay_list.cpp says of its line, the first that holds. The yes comes first, for every line, the ones
-// the game ships with too (R-SRV-9: "Every line asks the player once at first use"); then access, as a line its owner hasn't let this PC
-// into can't be played on; then, once it's approved, what the last find found there.
+// WHAT A LINE'S ROW SAYS, from what relay_list.cpp says of its line, the first that holds. The yes comes first: a line added by hand asks
+// the player once, and the servers the game ships with need none (since 2026-12-02; relay_list.cpp TheLineIsAgreed), so their rows never
+// say it. Then access, as a line that hasn't let this PC in can't be played on; then, once it's approved, what the last find found there.
 enum OnlinePageSays
 {
 	kOnlinePageSaysNoYes,             // no yes yet: Enter shows the line and asks
 	kOnlinePageSaysRefused,           // its owner refused this PC, or let it in and then took it back: it stays so
 	kOnlinePageSaysAsking,            // an access request is on its way
-	kOnlinePageSaysWaiting,           // the server has the request, and its owner hasn't approved it yet: the code to give them
+	kOnlinePageSaysWaiting,           // the server has the request, and its owner hasn't approved it yet (a server that still approves by hand)
 	kOnlinePageSaysNoAnswer,          // the request got no answer it could use: why
 	kOnlinePageSaysNotAsked,          // the yes is given, and no request has been sent this run
 	kOnlinePageSaysApprovedGames,     // approved, and the last find found these games there
@@ -225,20 +226,19 @@ inline OnlinePagePress OnlineLines_Pressed(OnlinePageSays says, bool askedThisRu
 	return kOnlinePageAsk;
 }
 
-// The words each state is said with: the game's own, filled in by online_page.cpp (GetTextString), so a test can give its own. A state
-// with something of its own in it (the code, the why, how many games, or kRelayListMostVisits) has it put between its two parts, before
-// and after. The words are never used as a printf form: the text file is outside the code, so a % in it is only a letter (Tao 3).
+// The words each state is said with: the game's own, filled in by online_page.cpp (GetTextString), so a test can give its own. A state with
+// something of its own in it (the why, how many games, or kRelayListMostVisits) has it put between its two parts, before and after. The
+// words are never used as a printf form: the text file is outside the code, so a % in it is only a letter (input is hostile).
 struct OnlinePageWords
 {
 	const char *before[kOnlinePageSaysApprovedNotVisited + 1];
 	const char *after[kOnlinePageSaysApprovedNotVisited + 1];
 };
 
-// A line's second line: its state in words. code is this PC's access code; why the game's own fixed words for a line that didn't answer
-// (RelayList_LineNow's why or accessWhy, never anything a server sent); games how many of the last find's games are the line's. Cut short
-// at out's end, always ended.
-inline void OnlineLines_StateLine(const OnlinePageWords &words, OnlinePageSays says, const char *code, const char *why, int games, char *out,
-	size_t room)
+// A line's second line: its state in words. why is the game's own fixed words for a line that didn't answer (RelayList_LineNow's why or
+// accessWhy, never anything a server sent); games how many of the last find's games are the line's. Cut short at out's end, always ended.
+// (The access code it once named in a waiting line went with the open servers, 2026-12-02.)
+inline void OnlineLines_StateLine(const OnlinePageWords &words, OnlinePageSays says, const char *why, int games, char *out, size_t room)
 {
 	if (!out || room == 0)
 	{
@@ -249,11 +249,7 @@ inline void OnlineLines_StateLine(const OnlinePageWords &words, OnlinePageSays s
 	const char *const before = words.before[at] ? words.before[at] : "";
 	const char *const after = words.after[at] ? words.after[at] : "";
 
-	if (at == kOnlinePageSaysWaiting)
-	{
-		snprintf(out, room, "%s%s%s", before, code ? code : "", after);
-	}
-	else if (at == kOnlinePageSaysNoAnswer || at == kOnlinePageSaysApprovedNoGames)
+	if (at == kOnlinePageSaysNoAnswer || at == kOnlinePageSaysApprovedNoGames)
 	{
 		snprintf(out, room, "%s%s%s", before, why ? why : "", after);
 	}
