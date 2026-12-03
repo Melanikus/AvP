@@ -205,8 +205,11 @@ const kSteps = {
     const broken = unreadable(machines);
     if (broken) return broken;
 
+    // A host that asks says it let the joiner in (networking.cpp, when it was asked); a -relayhost host lets everyone in without asking,
+    // and says only that a player is joining, on its connection (modified 2026-12-03: either line is the join)
     const [host] = machines;
-    if (!host.log.includes('net: the host let the joiner in')) return fail('the host never let the joiner in');
+    const letIn = host.log.includes('net: the host let the joiner in') || host.log.some((l) => /^net: A player is joining \(connection \d+\)$/.test(l));
+    if (!letIn) return fail('the host never let the joiner in, or said a player was joining');
 
     for (const m of machines) {
       if (!m.log.some((l) => /^net: \d+ s, I'm player \d+, 2 players in the list/.test(l))) return fail(`${m.words}'s list never had 2 players in it`);
