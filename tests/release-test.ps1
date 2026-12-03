@@ -3221,7 +3221,20 @@ Make-GoodPackage
 New-Item -ItemType SymbolicLink -Path (Join-Path $packageRepository 'package-files/avp_huds/Linked.rif') -Target (Join-Path $packageRepository 'package-files/avp_huds/Ours.rif') | Out-Null
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'package-files/avp_huds/Linked.rif is a link' 'a link among the game files is refused'
 
-foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  shaders/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvPx.exe'))
+# The echo sense's click, package-files/sound/echo_click.wav (made by tools/echo_click.js): that one sound, by its exact name, is one of our
+# game files too. Any other sound file, or the same name anywhere else or in other capitals, is still refused (the list lines below). Added
+# 2026-12-03 for the AvP port.
+Make-GoodPackage
+Write-File (Join-Path $package 'sound/echo_click.wav') 'a click'
+$clickHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $package 'sound/echo_click.wav')).Hash.ToLower()
+$listWas = [System.IO.File]::ReadAllText((Join-Path $packageRepository 'package-files/SHA256SUMS.txt'))
+Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') "$listWas`n$clickHash  sound/echo_click.wav"
+Write-File (Join-Path $packageRepository 'package-files/sound/echo_click.wav') 'a click'
+Write-Sums
+$result = Run-Script 'check-release-package.ps1' (Package-Arguments)
+Check ($result.Code -eq 0) "the echo sense's click, sound/echo_click.wav, on the list and in the package, passes. It said: $($result.Text)"
+
+foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  shaders/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvPx.exe', ('0' * 64) + '  sound/other.wav', ('0' * 64) + '  sound/Echo_Click.wav', ('0' * 64) + '  graphics/echo_click.wav'))
 {
     Make-GoodPackage
     Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') $badLine
