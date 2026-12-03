@@ -33,6 +33,7 @@
 #include "ourasert.h"
 #include "tables.h"
 #include "renderStates.h"
+#include "render_seam.h"   // RenderSeam_ParticlesInTheTick: whether the sim's step grows the decals
 #include <assert.h>
 
 #define MAX_NO_OF_DECALS 1024
@@ -796,10 +797,11 @@ void RenderLaserTarget(THREE_LASER_DOT_DESC *laserTargetPtr)
 	while(i--);
 }
 
-void HandleDecalSystem(void)
+// THE DECALS' GROWTH, once a frame: no more of them than the detail level allows, and each one that grows (a pool of blood spreading)
+// grows by the frame's time. HandleDecalSystem does it, unless the sim's step does (-renderparticlesinthetick, render_seam.h). Moved
+// out of HandleDecalSystem 2026-12-03 for the AvP port; the code is the game's own.
+void Decals_Grow(void)
 {
-	D3D_DecalSystem_Setup();
-
 	if (NumActiveDecals > LocalDetailLevels.MaximumAllowedNumberOfDecals)
 	{
 		NumActiveDecals = LocalDetailLevels.MaximumAllowedNumberOfDecals;
@@ -807,12 +809,7 @@ void HandleDecalSystem(void)
 
 	int i = NumActiveDecals;
 	DECAL *decalPtr = DecalStorage;
-//	textprint("Decals Active: %d\n",i);
-/*
-	char buf[100];
-	sprintf(buf, "Decals Active: %d\n", NumActiveDecals);
-	OutputDebugString(buf);
-*/
+
 	while (i--)
 	{
 		DECAL_DESC *decalDescPtr = &DecalDescription[decalPtr->DecalID];
@@ -834,6 +831,30 @@ void HandleDecalSystem(void)
 				decalPtr->Vertices[i].vz += decalPtr->Centre.vz;
 			}
 		}
+		decalPtr++;
+	}
+}
+
+void HandleDecalSystem(void)
+{
+	D3D_DecalSystem_Setup();
+
+	// With the effects in the sim's step the step has grown them this frame (Modified 2026-12-03 for the AvP port)
+	if (!RenderSeam_ParticlesInTheTick)
+	{
+		Decals_Grow();
+	}
+
+	int i = NumActiveDecals;
+	DECAL *decalPtr = DecalStorage;
+//	textprint("Decals Active: %d\n",i);
+/*
+	char buf[100];
+	sprintf(buf, "Decals Active: %d\n", NumActiveDecals);
+	OutputDebugString(buf);
+*/
+	while (i--)
+	{
 		RenderDecal(decalPtr);
 		decalPtr++;
 	}
