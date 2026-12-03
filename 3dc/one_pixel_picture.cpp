@@ -35,6 +35,12 @@ void MakeOnePixelPicture(IDirect3DDevice9 *device, const char *name, D3DCOLOR co
 	{
 		Con_PrintError(notLocked);
 		LogDxError(result, __LINE__, kThisFile);
+
+		// The card made the picture and won't let it be written: it's let go of, not kept with nothing in it (a texture leaked), and the
+		// id is given out with no texture behind it, as above, so it never keeps a default number that names another picture or a slot
+		// past the texture list's end. Added 2026-12-03 for the AvP port (tests/one_pixel_picture_test.cpp).
+		texture->Release();
+		id = Tex_AddTexture(name, NULL, 1, 1, 32, TextureUsage_Normal);
 	}
 	else
 	{
