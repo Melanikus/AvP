@@ -39,7 +39,8 @@
 //   256-corner special case is gone, and a mesh of any other size no longer loses its last triangles
 // Modified 2026-12-03 by Melanikus (Dietrich) for the AvP port:
 //   Draw first asks the render seam (render_seam.h) whether it takes the draw. Without -dev's -rendernew or -rendercompare it never
-//   does, and the list is drawn below exactly as before: this route is the reference the seam is compared with
+//   does, and the list is drawn below exactly as before: this route is the reference the seam is compared with. DrawOpaqueAgain asks the
+//   same for its forward pass (render_seam.h)
 
 #include "RenderList.h"
 #include "TextureManager.h"
@@ -535,6 +536,13 @@ static void DrawWholeTriangles(uint32_t baseVertexIndex, uint32_t numVerts, uint
 // whatever their see-through mode (the No Textures fill's plain lines; the caller sets the colour and the lines)
 void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards, bool onlyTinted, bool onlyTextured)
 {
+	// The render seam (render_seam.h): with -dev -rendernew, the game's own forward pass goes through the seam. Otherwise, and for the
+	// editor's passes and the backwards one, it is drawn here as it always was. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+	if (RenderSeam_TakeTheOpaqueDraw(*this, declaration, withRelief, withHeight, backwards, onlyTinted, onlyTextured))
+	{
+		return;
+	}
+
 	declaration->Set();
 	(**vb).Set();
 	(**ib).Set();

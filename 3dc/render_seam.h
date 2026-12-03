@@ -93,6 +93,11 @@ void RenderSeam_ScreenBeforeItsShown();
 // RenderList::Part, and declarationWithHeights is Draw's own.
 bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights);
 
+// RenderList::DrawOpaqueAgain's first question, with its own arguments: true when the seam drew the pass. Only the game's own forward
+// pass, with -rendernew; the editor's passes (onlyTinted, onlyTextured) and the backwards one (a compare's) take the old route.
+bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards,
+	bool onlyTinted, bool onlyTextured);
+
 // The compare (render_compare.cpp): draws this list both ways into pictures of their own, compares them, and puts the card back as it was
 void RenderSeam_CompareTheList(RenderList &list, int part);
 

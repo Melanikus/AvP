@@ -165,6 +165,8 @@ class RenderList
 		// The same list asked of a renderer through the render seam (render_seam.h, render_seam.cpp), one request at a time, for the game's
 		// own drawing. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
 		void DrawThroughSeam(RenderBackend &backend, Part part);
+		// DrawOpaqueAgain's forward pass for the game (the surface pictures of per-pixel lighting) asked of a renderer the same way
+		void DrawOpaqueAgainThroughSeam(RenderBackend &backend, class VertexDeclaration &declaration, bool withRelief, bool withHeight);
 		const std::string &GetName() const { return listName; }
 
 		uint32_t GetLeftOutBecauseFull()   const { return leftOutBecauseFull; }
