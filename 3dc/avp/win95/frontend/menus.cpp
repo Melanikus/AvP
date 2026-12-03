@@ -1029,9 +1029,9 @@ static bool JoinThroughFindGamesForARun(void)
 // access=: Multiplayer, Online, then every line's row in the file's order (modified 2026-11-11 by Melanikus for the AvP port: one model
 // for every line, the same presses for each): with yespage=, the line's yes page, pictured, and the run's row on it; then, for a line with
 // its yes, its row pressed (every line asked again, since version 118: it sent an access request), its answer pictured, and with
-// access=check, after accesswait=, its row pressed again on each, pictured. Or, with
-// access=newid, Make a new identity and Yes, and nothing else. The run stays at the menus, and ends once the presses are done: it plays
-// no level. Its kept identity is a Hudson run's own (the store's NetIdentityStore_FileName), never the player's. Pictures are named by
+// access=check, after accesswait=, its row pressed again on each, pictured. The run stays at the menus, and ends once the presses are
+// done: it plays no level. (Modified 2026-12-03 for the AvP port, version 118: access=newid, Make a new identity and Yes, went with the
+// identity file.) Pictures are named by
 // the line's place counted from 1: server-yes-1.png, access-asked-1.png, access-checked-1.png.
 static void RunTheAccessPagesForHudson(void)
 {
@@ -1046,38 +1046,7 @@ static void RunTheAccessPagesForHudson(void)
 	MenuSecondsForARun(2);
 	MenuFrameForARun(asAsked ? "online.png" : NULL);
 
-	if (asAsked && press == kHudsonAccessNewId)
-	{
-		// The Multiplayer page asked every line with its yes as it opened (a find, since version 118), and the run waits for every answer
-		// first, at most 30 s, as a player would see them come. Then the page must say
-		// the new identity was made: a run that kept its old identity proves nothing about a fresh one. Added 2026-11-11 by Melanikus for the
-		// AvP port (PO, after the owner's picture run).
-		DWORD const waitStarted = GetTickCount();
-
-		while (bRunning && ALineIsStillAskingForARun() && (DWORD)(GetTickCount() - waitStarted) < 30000u)
-		{
-			MenuFrameForARun(NULL);
-		}
-
-		if (ALineIsStillAskingForARun())
-		{
-			LogErrorString("hudson: a line was still being asked after 30 s, so no new identity was made");
-			asAsked = false;
-		}
-
-		asAsked = asAsked && PressTheRowForARun(AVPMENU_ELEMENT_GOTOMENU, AVPMENU_ONLINE_NEW_IDENTITY, "Make a new identity");
-		MenuSecondsForARun(2);
-		asAsked = asAsked && PressTheRowForARun(AVPMENU_ELEMENT_ONLINE_ACCESS, kOnlineNewIdentityYes, "Yes, make a new identity");
-		MenuSecondsForARun(2);
-		MenuFrameForARun("access-newid.png");
-
-		if (asAsked && !OnlineLines_SaysTheNewIdentityWasMade())
-		{
-			LogErrorString("hudson: Make a new identity was pressed, and the Online page doesn't say a new identity was made");
-			asAsked = false;
-		}
-	}
-	else if (asAsked)
+	if (asAsked)
 	{
 		int const lines = OnlineLines_LineCount();
 		char picture[64];
@@ -2227,7 +2196,7 @@ extern void AvP_UpdateMenus(void)
 			CountTheRowsOnThisPage();
 		}
 	}
-	else if (AvPMenus.CurrentMenu == AVPMENU_ONLINE || AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY)
+	else if (AvPMenus.CurrentMenu == AVPMENU_ONLINE)
 	{
 		// The servers' answers come on the list's own thread, and each line's row shows its own as it comes (online_page.h). A line found
 		// to ask for a password gets its Password row: the Online page's rows are written again, never while something is being typed
@@ -2944,16 +2913,6 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 			break;
 		}
 
-		case AVPMENU_ONLINE_NEW_IDENTITY:
-		{
-			if (!OnlineLines_QuestionOpened())
-			{
-				SetupNewMenu(AVPMENU_ONLINE);
-				return;
-			}
-			break;
-		}
-
 		// The player's yes to one servers.cfg line (#175's last part, server_yes_page.h): with no yes waiting for that line after all, back to
 		// the Online page
 		case AVPMENU_SERVER_YES:
@@ -3147,11 +3106,6 @@ static void RenderMenu(void)
 			y = layout.rowsTop;
 			coopPicture = layout.showPicture ? picture : MISSING_TEXTURE;
 		}
-		else if (AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY)
-		{
-			// The question's words under the title, and its two rows right under them (modified 2026-11-11: the Online page's question)
-			y = OnlineLines_DrawQuestion(AvPMenus.MenuHeight);
-		}
 		else
 		{
 			y = MENU_CENTREY - AvPMenus.MenuHeight / 2;
@@ -3231,10 +3185,9 @@ static void RenderMenu(void)
 		RenderSmallMenuText(relayNews, MENU_CENTREX, 40, ONE_FIXED / 2, AVPMENUFORMAT_CENTREJUSTIFIED);
 	}
 
-	// The Online page and its question: a row not chosen brighter than the menus' quarter, so it's read against the starfield (modified
-	// 2026-11-10 by Melanikus for the AvP port: the owner couldn't find Copy access code), and the question's rows a little further apart
-	bool const accessPage = AvPMenus.MenusState == MENUSSTATE_MAINMENUS &&
-		(AvPMenus.CurrentMenu == AVPMENU_ONLINE || AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY);
+	// The Online page: a row not chosen brighter than the menus' quarter, so it's read against the starfield (modified 2026-11-10 for the
+	// AvP port: Copy access code was hard to find). (Its question's page went at version 118, with the identity file.)
+	bool const accessPage = AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_ONLINE;
 
 	for (int e = 0; e < AvPMenus.NumberOfElementsInMenu; e++, elementPtr++)
 	{
@@ -3315,7 +3268,7 @@ static void RenderMenu(void)
 			RenderMenuElement(elementPtr,e,y);
 		}
 
-		y += HeightOfMenuElement(elementPtr) + (AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY ? kOnlineQuestionRowsApart : 0);
+		y += HeightOfMenuElement(elementPtr);
 	}
 
 	// Render Menu Title

@@ -46,13 +46,12 @@ int const kOnlinePageCountTop = kOnlinePageRowsTop + kOnlinePageMostShown * kOnl
 int const kOnlinePageRefusedTop = kOnlinePageCountTop + kOnlinePageSmallLine + 3;
 int const kOnlinePageMostRefused = 1;        // one line, and "N more" past it: the room went to the title's gap (2026-11-11)
 int const kOnlinePageOwnRowsTop = kOnlinePageRefusedTop + kOnlinePageMostRefused * kOnlinePageSmallLine + 4;
-int const kOnlinePageOwnRows = 2;             // Make a new identity, Back (version 118: the name to send went)
+int const kOnlinePageOwnRows = 1;             // Back (version 118: the name to send and Make a new identity went)
 int const kOnlinePageOwnRowHeight = kOnlinePageBigLine + 3;
 int const kOnlinePageHelpTop = 420;           // where the menus' help line starts
 int const kOnlinePageLeft = 30;               // the menus' edges (MENU_LEFTXEDGE, MENU_RIGHTXEDGE)
 int const kOnlinePageRight = 610;
 int const kOnlinePageRowNotChosenOutOf100 = 60;   // a row not chosen, brighter than the menus' quarter, so it's read against the starfield
-int const kOnlineQuestionRowsApart = 5;         // added between the new identity's question's two rows, as the access page had them
 
 static_assert(kOnlinePageStatusTop >= kOnlinePageTitleTop + kOnlinePageBigLine + kOnlinePageTitleGap, "the answer's line starts a gap under the title");
 static_assert(kOnlinePageRowsTop >= kOnlinePageStatusTop + kOnlinePageSmallLine, "the first line's row starts under the answer's line");
@@ -62,11 +61,10 @@ static_assert(kOnlinePageOwnRowsTop + kOnlinePageOwnRows * kOnlinePageOwnRowHeig
 static_assert(kOnlinePageLineRowFirst + kOnlinePageMostLines < 1000, "a line row's MaxValue stays a small number");
 
 // The page's own rows, after the lines' rows: their MaxValue. (Modified 2026-12-03 for the AvP port, version 118: the name sent with an
-// access request, the first of them, went with that request.)
+// access request, the first of them, went with that request, and Make a new identity with the identity file: Back is the one left.)
 enum
 {
-	kOnlinePageRowNewIdentity = 0,   // Make a new identity: ONCE, here, never on a line's row; it asks first, on a page of its own
-	kOnlinePageRowBack = 1
+	kOnlinePageRowBack = 0
 };
 
 // Which lines are shown: a screenful of at most kOnlinePageMostShown, the one that holds the chosen line. A chosen row past the lines

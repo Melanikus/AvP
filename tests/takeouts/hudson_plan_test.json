@@ -9678,16 +9678,6 @@
 			]
 		},
 		{
-			"name": "access=newid is read as a request",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson_plan.cpp",
-					"from": "\t\t\t\tplan->accessPress = kHudsonAccessNewId;",
-					"to": "\t\t\t\tplan->accessPress = kHudsonAccessRequest;"
-				}
-			]
-		},
-		{
 			"name": "answer= is taken on a joiner's run",
 			"changes": [
 				{
@@ -9822,8 +9812,8 @@
 			"changes": [
 				{
 					"file": "tools/hudson/run-hudson.ps1",
-					"from": "'\\A(request|check|newid)\\z'",
-					"to": "'\\A(request|check|newid|yes)\\z'"
+					"from": "'\\A(request|check)\\z'",
+					"to": "'\\A(request|check|yes)\\z'"
 				}
 			]
 		},
@@ -10684,26 +10674,6 @@
 					"file": "3dc/avp/hudson_plan.cpp",
 					"from": "if (length == 0 || length > (size_t)kHudsonLongestServerName",
 					"to": "if (length > (size_t)kHudsonLongestServerName"
-				}
-			]
-		},
-		{
-			"name": "SOURCE: access=newid presses the new identity while lines are still being asked",
-			"changes": [
-				{
-					"file": "3dc/avp/win95/frontend/menus.cpp",
-					"from": "\t\twhile (bRunning && ALineIsStillAskingForARun() && (DWORD)(GetTickCount() - waitStarted) < 30000u)\n",
-					"to": "\t\twhile (false)\n"
-				}
-			]
-		},
-		{
-			"name": "SOURCE: access=newid passes without a new identity made",
-			"changes": [
-				{
-					"file": "3dc/avp/win95/frontend/menus.cpp",
-					"from": "\t\tif (asAsked && !OnlineLines_SaysTheNewIdentityWasMade())\n",
-					"to": "\t\tif (false)\n"
 				}
 			]
 		},

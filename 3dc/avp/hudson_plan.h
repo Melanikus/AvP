@@ -165,15 +165,15 @@ enum
 };
 
 // access=: an access run stays at the menus and presses the Online access page's rows as a player does: Multiplayer's Online access row,
-// then Request access (request), the same and Check again after accesswait= (check), or Make a new identity and Yes (newid). Each press
+// then Request access (request), or the same and Check again after accesswait= (check). Each press
 // is one fixed line in the log, and the page is pictured once the server's answer is on it. For the local rehearsal of beta.2's flow
 // (Third's, 2026-11-09). Added 2026-11-09 by Melanikus for the AvP port.
+// (Modified 2026-12-03 for the AvP port, version 118: newid, Make a new identity and Yes, went with the identity file.)
 enum
 {
 	kHudsonAccessNone = 0,
 	kHudsonAccessRequest,
-	kHudsonAccessCheck,
-	kHudsonAccessNewId
+	kHudsonAccessCheck
 };
 
 // answer=: a net=host run doesn't let every joiner in by itself, as runs do. When a player asks, it opens its menu, as a host presses

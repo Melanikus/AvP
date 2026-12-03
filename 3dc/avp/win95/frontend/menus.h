@@ -142,8 +142,7 @@ enum AVPMENU_ID
 	AVPMENU_INCOOPGAME,        // the pause menu in a co-op campaign: the network game's, with a Players row
 	AVPMENU_COOP_PLAYERS,      // who's in and alive, from that menu, where a host can remove someone
 	AVPMENU_COOP_HOSTQUITS,    // a host is asked if they mean to end the game for everyone
-	AVPMENU_ONLINE,            // every servers.cfg line, each with its yes, its access request and where it stands (2026-11-11): see online_page.h
-	AVPMENU_ONLINE_NEW_IDENTITY, // the question before a new identity is made
+	AVPMENU_ONLINE,            // every servers.cfg line, each with its yes, its password where it asks, and where it stands: see online_page.h
 	AVPMENU_SERVER_YES         // the player's yes to one servers.cfg line, before anything goes to its server (#175's last part): see server_yes_page.h
 };
 

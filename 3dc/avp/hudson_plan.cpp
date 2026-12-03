@@ -80,7 +80,7 @@ const char *const kHudsonRefusedVsync = "vsync= can only be off";
 const char *const kHudsonRefusedBotWeapon = "botweapon= can only be blades or plasma";
 const char *const kHudsonRefusedDeathWay = "deathway= has to be a number from 0 to 99";
 const char *const kHudsonRefusedRateTest = "ratetest= can only be fall or flame";
-const char *const kHudsonRefusedAccessWord = "access= can only be request, check or newid";
+const char *const kHudsonRefusedAccessWord = "access= can only be request or check";
 const char *const kHudsonRefusedAccessWithNet = "access= stays at the menus to press the Online access page, so it can't be a net= run";
 const char *const kHudsonRefusedAccessWaitNotANumber = "accesswait= is a number of seconds";
 const char *const kHudsonRefusedAccessWaitOutOfRange = "accesswait= is from 61 seconds, past the list's minute between calls, to 3600";
@@ -1760,10 +1760,6 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 			else if (WordIs(value, valueLength, "check"))
 			{
 				plan->accessPress = kHudsonAccessCheck;
-			}
-			else if (WordIs(value, valueLength, "newid"))
-			{
-				plan->accessPress = kHudsonAccessNewId;
 			}
 			else
 			{
@@ -3617,7 +3613,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	}
 
 	// yespage= and hostrow= (added 2026-11-10 by Melanikus (Third) for the AvP port): the yes page opens at an access run's first press,
-	// Online access (a new identity sends nothing, so it has no yes to ask); and a host through the rows is a deathmatch host's, which
+	// Online access; and a host through the rows is a deathmatch host's, which
 	// neither hosts by itself as the menus start (relay_auto.h) nor plays a campaign
 	if (seenYesPage && plan->accessPress != kHudsonAccessRequest && plan->accessPress != kHudsonAccessCheck)
 	{
