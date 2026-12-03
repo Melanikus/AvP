@@ -516,6 +516,8 @@
     <ClCompile Include="..\..\3dc\object.cpp" />
     <ClCompile Include="..\..\3dc\OnScreenKeyboard.cpp" />
     <ClCompile Include="..\..\3dc\RenderList.cpp" />
+    <ClCompile Include="..\..\3dc\render_compare.cpp" />
+    <ClCompile Include="..\..\3dc\render_seam.cpp" />
     <ClCompile Include="..\..\3dc\surface_normals.cpp" />
     <ClCompile Include="..\..\3dc\shoulder_lamp.cpp" />
     <ClCompile Include="..\..\3dc\avp\other_lamps.cpp" />

@@ -1,0 +1,100 @@
+// render_seam.h: the seam between the game and what draws it, the first piece of separating the game from its renderer. Written
+// 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+//
+// WHAT IT IS. Each frame the game fills its render lists (RenderList.h): for every polygon, which picture, how see-through, how its
+// picture is filtered and wrapped, and which corners. Until now RenderList::Draw handed those straight to Direct3D 9. Here a list can go
+// through a seam instead: a short list of things any renderer can be asked for (RenderBackend, below). Behind it are a Direct3D 9
+// renderer written afresh (render_seam.cpp), and a renderer that draws nothing, for a game with no screen, such as a dedicated server.
+// An OpenGL renderer would be a third.
+//
+// THE OLD ROUTE STAYS, AS THE REFERENCE. RenderList::Draw's own body is not changed. Its first line asks RenderSeam_TakeTheDraw whether
+// the seam takes this draw; without the switches below, the answer is always no, and the list is drawn exactly as before.
+//
+// THE SWITCHES (each needs -dev):
+//   -rendernew          the lists go through the seam's Direct3D 9 renderer instead of the old route
+//   -rendercompare=N    frame N's lists are drawn both ways, the old route and the seam, each into a picture of its own from the same
+//                       starting state, and every pixel is compared (render_compare.cpp). The log says how many differ, by how much and
+//                       where, and the pictures are saved, with one showing the difference. Zero is the bar.
+//   -renderdropcheck    the seam leaves out every other polygon, so the compare must find a difference. A compare that has never found
+//                       one hasn't shown that it can (the same reason as static_frame.cpp's -staticcomparedrop).
+//
+// WHAT TAKES THE OLD ROUTE STILL. The level editor's own drawing modes (Untextured, the No Textures fill, its lines, the wire frame) and
+// Relief's heights: the seam doesn't know them yet, so those draws always take the old route.
+
+#ifndef RENDER_SEAM_H
+#define RENDER_SEAM_H
+
+#include <stdint.h>
+#include "renderer.h"       // texID_t
+#include "renderStates.h"   // TRANSLUCENCY_TYPE, FILTERING_MODE_ID, TEXTURE_ADDRESS_MODE
+
+class VertexBuffer;
+class IndexBuffer;
+class VertexDeclaration;
+class RenderList;
+
+// What any renderer is asked for, to draw one render list. It never looks at the game: the list's walk (RenderList::DrawThroughSeam,
+// render_seam.cpp) reads the list and asks for these, one after another, in the list's order.
+class RenderBackend
+{
+public:
+	virtual ~RenderBackend() {}
+
+	// Before a list: the layout of its corners, the corners, and the order they're joined in
+	virtual void BeginList(VertexDeclaration &layout, VertexBuffer &corners, IndexBuffer &order) = 0;
+
+	// Forget the depth of everything drawn so far (the list's own command, for what must always be in front, like the gun)
+	virtual void ClearDepth() = 0;
+
+	// Whether what's drawn next writes its depth
+	virtual void SetDepthWrites(bool on) = 0;
+
+	// The picture on a stage
+	virtual void SetPicture(uint32_t stage, texID_t picture) = 0;
+
+	// How what's drawn next mixes with what's there. solidsBlend is the game's own choice for its cheat modes that blend even solid
+	// polygons (TRIPTASTIC, MOTIONBLUR): the game says so, and the renderer never looks at the game to find out.
+	virtual void SetSeeThrough(enum TRANSLUCENCY_TYPE mode, bool solidsBlend) = 0;
+
+	// How a stage's picture is filtered between its pixels, and what happens past its edge
+	virtual void SetFiltering(uint32_t stage, enum FILTERING_MODE_ID filtering) = 0;
+	virtual void SetWrapping(uint32_t stage, enum TEXTURE_ADDRESS_MODE wrapping) = 0;
+
+	// Triangles: their corners' numbers start at startIndex in the list's order, three to a triangle, over the list's cornerCount corners
+	virtual void DrawTriangles(uint32_t cornerCount, uint32_t startIndex, uint32_t triangles) = 0;
+
+	// After a list: the card is left exactly as it was before BeginList, which is what the old route's own record of it says
+	virtual void EndList() = 0;
+};
+
+// The Direct3D 9 renderer behind the seam, and the one that draws nothing
+RenderBackend &RenderSeam_Direct3D9();
+RenderBackend &RenderSeam_Nothing();
+
+// The switches above, read once at the start (winmain.cpp)
+extern bool RenderSeam_New;          // -rendernew
+extern int  RenderSeam_CompareFrame; // -rendercompare=N; 0 when there's no compare
+extern bool RenderSeam_DropCheck;    // -renderdropcheck
+
+// RenderList::Draw's first question. True when the seam has drawn the list itself, and Draw must do nothing more. part is a
+// RenderList::Part, and declarationWithHeights is Draw's own.
+bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights);
+
+// The compare (render_compare.cpp): draws this list both ways into pictures of their own, compares them, and puts the card back as it was
+void RenderSeam_CompareTheList(RenderList &list, int part);
+
+// Draws a list by RenderList::Draw's own body, the old route, whatever the switches say (for the compare)
+void RenderSeam_DrawTheOldWay(RenderList &list, int part);
+
+// The old route's own record of the card's settings, kept and put back around the compare's drawing (d3_func.cpp). One record is kept at a
+// time.
+void R_KeepTheStateRecord();
+void R_PutBackTheStateRecord();
+
+// The game's own answer: whether its cheat modes now draw even solid polygons blended (TRIPTASTIC, MOTIONBLUR; d3_func.cpp)
+bool R_SolidsBlendForTheCheats();
+
+// Whether the seam can draw what the game is drawing now (the level editor's own modes, and Relief's heights, take the old route)
+bool RenderSeam_CanDrawNow(VertexDeclaration *declarationWithHeights);
+
+#endif
