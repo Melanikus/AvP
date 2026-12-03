@@ -340,6 +340,7 @@ namespace
 		uint8_t relayP384[kNetCryptoP384PublicBytes];
 		uint8_t relayKem[kNetPqKemPublicBytes];
 		bool relayAsksPassword;   // its relay asks for a password ("password":1 with its keys; added 2026-12-02, the open servers)
+		bool relayIsOpen;         // its server is open ("open":1 with its keys): no access request is sent to it (added 2026-12-03, gate 8)
 
 		// A relay's keys, asked for by networking.cpp (RelayList_AskForRelayKeysOn; added 2026-11-09 by Melanikus for the AvP port). Each asking
 		// has a number, and an answer says which asking it's for, so an answer to an older one is never taken for the newest.
@@ -916,6 +917,7 @@ namespace
 			memcpy(s->relayP384, keys.p384, sizeof(keys.p384));
 			memcpy(s->relayKem, keys.kem, sizeof(keys.kem));
 			s->relayAsksPassword = asksPassword;
+			s->relayIsOpen = isOpen;
 		}
 
 		s->keyState = good ? kKeyGood : kKeyRefused;
@@ -1296,13 +1298,39 @@ namespace
 
 		if (visit)
 		{
-			Answer const a = Call(visit, L"POST", L"/v1/access-requests", body, visit->accessAnswerText, sizeof(visit->accessAnswerText));
-			why = a.why;
+			// Modified 2026-12-03 for the AvP port (online-on gate 8): an OPEN server is sent no request. Its key is checked against the
+			// line first, as before any call, and its relay's keys say whether it's open: then the answer is "approved" with nothing sent,
+			// as its relay lets in any key it hasn't banned and checks that itself at every handshake. Any other server is asked as before,
+			// and one whose key check failed is sent nothing and keeps that check's why, as when the request's own call checked it.
+			const char *const unchecked = CheckTheServer(visit);
+			bool open = false;
 
-			if (a.worked)
+			if (!unchecked)
 			{
-				RelayListRefusal const refusal = RelayList_ReadAccess(static_cast<int>(a.status), visit->accessAnswerText, a.bytes, fingerprint, &answer);
-				why = (refusal == kRelayListAccepted) ? NULL : RelayList_RefusalWords(refusal);
+				EnterCriticalSection(&visit->lock);
+				open = visit->relayIsOpen;
+				LeaveCriticalSection(&visit->lock);
+			}
+
+			if (unchecked)
+			{
+				why = unchecked;
+			}
+			else if (open)
+			{
+				answer = kRelayAccessApproved;
+				why = NULL;
+			}
+			else
+			{
+				Answer const a = Call(visit, L"POST", L"/v1/access-requests", body, visit->accessAnswerText, sizeof(visit->accessAnswerText));
+				why = a.why;
+
+				if (a.worked)
+				{
+					RelayListRefusal const refusal = RelayList_ReadAccess(static_cast<int>(a.status), visit->accessAnswerText, a.bytes, fingerprint, &answer);
+					why = (refusal == kRelayListAccepted) ? NULL : RelayList_RefusalWords(refusal);
+				}
 			}
 
 			// Only fixed words go in the log: what the answer was, or why there was none
