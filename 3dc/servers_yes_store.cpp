@@ -270,7 +270,7 @@ const wchar_t *ServersYesStore_FileName(bool secondCopy)
 	return secondCopy ? kTrustSecondCopyFileName : kTrustFileName;
 }
 
-// The words for a kept file of hashes that the game didn't write, or couldn't read: the yeses' file's, or the pick's (#175 2b)
+// The words for a kept file of hashes that the game didn't write, or couldn't read: the yeses' file's
 struct KeptHashesWords
 {
 	const char *notThisUsers;
@@ -278,9 +278,9 @@ struct KeptHashesWords
 	const char *cantRead;
 };
 
-// A kept file of hashes, the yeses' or the pick's, read whole into keptText: through one handle, a plain file
-// owned by this Windows user. Read, with size set, or why not. Modified 2026-11-10 by Melanikus for the AvP port (#175 2b): this was the
-// yeses' loader's own, and now the pick's loader shares it.
+// The yeses' kept file of hashes, read whole into keptText: through one handle, a plain file owned by this Windows user. Read, with size
+// set, or why not. (The pick's loader shared it from 2026-11-10 until the pick's file went, 2026-11-11.) Modified 2026-12-03 for the
+// AvP port: the pick's words dropped.
 // One byte more than the most a good file can be, so a bigger one is read only that far and refused as too big. Off the stack for its
 // size; only the main thread reads it.
 static uint8_t keptText[kServersTrustMostBytes + 1];
