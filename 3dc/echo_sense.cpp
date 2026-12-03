@@ -733,18 +733,18 @@ static const float kStandOutMost = 240.0f;
 
 // ---- THE FRAME'S WAVES TOGETHER, so they interfere (shaders/lightOneEcho.psh)
 //
-// Each light's pass adds up every wave at its pixel, each with its sign, so where two crests meet it's brighter and where a crest meets a
-// trough it's dark, as waves in water do; then it draws only its own share of that, so the passes, one for each light, draw it once between
-// them. So each pass needs all the frame's waves: each one's place in the shaders' numbers and its reach, its front, thickness, trail and
-// strength, its wavelength (from its notes: low notes longer, high notes shorter), how bright its trail stays, the light it belongs to, and
-// where its ripple starts. Three registers each, at most kEchoWavesMost.
+// The frame's one echo pass adds up every wave at its pixel, each with its sign, so where two crests meet it's brighter and where a crest
+// meets a trough it's dark, as waves in water do. So it needs all the frame's waves: each one's place in the shaders' numbers and its reach,
+// its front, thickness, trail and strength, its wavelength (from its notes: low notes longer, high notes shorter), how bright its trail
+// stays, its light's notes again as how far its walls' layers go out, and where its ripple starts. Three registers each, at most
+// kEchoWavesMost.
 static const float kWavelengthMiddle = 4200.0f;   // in mm, for a sound evenly low and high, such as her heartbeat: a few broad swells
 static const float kWavelengthSpread = 3300.0f;   // all low notes: this much longer (7.5 m); all high: this much shorter (0.9 m)
 
 // HER HEARTBEAT'S OWN INTERFERENCE: one source's rings are clean circles running away from her. So her heartbeat comes from three
 // sources close together round her eyes, fixed in the world (so the pattern doesn't swim as she turns), each at a slightly different
 // wavelength and with its ripple slowly drifting: their rings cross and break into a living lattice, as real echoes from a room's walls
-// do. The two extra ones belong to the heartbeat's light, so its pass draws them. Each: its offset from her eyes in the world (mm), its
+// do. The two extra ones carry the heartbeat's own notes. Each: its offset from her eyes in the world (mm), its
 // wavelength as a share of the heartbeat's, its strength as a share, and how fast its ripple drifts (turns a second).
 struct ExtraSource
 {
@@ -763,14 +763,13 @@ static const ExtraSource kHeartbeatSources[2] =
 extern void ToyShadows_WorldAxes(float *axes);   // kshape.cpp: the world's three directions in the shaders' numbers
 
 static float frameWaves[kEchoWavesMost * 12];
-static float frameWorld[kEchoWavesMost][3];
 static int frameWaveCount = 0;
-static int frameLightCount = 0;
+static bool framePassTaken = false;   // this frame's echo pass has been drawn (EchoSense_TakeFramePass)
 
 void EchoSense_NoteFrameLights(const float *lights, int count)
 {
 	frameWaveCount = 0;
-	frameLightCount = 0;
+	framePassTaken = false;
 
 	if (!EchoSense_IsShowing() || !lights)
 	{
@@ -801,7 +800,8 @@ void EchoSense_NoteFrameLights(const float *lights, int count)
 		strength = (blue > strength) ? blue : strength;
 		float const low = (total > 0.0f) ? red / total : 0.0f;
 		float const high = (total > 0.0f) ? blue / total : 0.0f;
-		int const lightNumber = frameLightCount++;
+		float const tilt = 0.5f + low - high;
+		float const notes = 0.6f + 0.8f * ((tilt < 0.0f) ? 0.0f : (tilt > 1.0f) ? 1.0f : tilt);
 		float *const out = frameWaves + frameWaveCount * 12;
 
 		out[0] = light[0];
@@ -814,15 +814,12 @@ void EchoSense_NoteFrameLights(const float *lights, int count)
 		out[7] = strength;
 		out[8] = kWavelengthMiddle + kWavelengthSpread * (low - high);
 		out[9] = wave[3];          // how bright its trail stays
-		out[10] = (float)lightNumber;    // the light it belongs to
+		out[10] = notes;          // its light's notes: how far its walls' layers go out (0.6 all high notes, 1.4 all low)
 		out[11] = 0.0f;            // where its ripple starts, in turns
 
-		frameWorld[lightNumber][0] = light[kToyLightWorld];
-		frameWorld[lightNumber][1] = light[kToyLightWorld + 1];
-		frameWorld[lightNumber][2] = light[kToyLightWorld + 2];
 		frameWaveCount++;
 
-		// Her heartbeat's two extra sources, each its own wave belonging to the heartbeat's light
+		// Her heartbeat's two extra sources, each its own wave, with the heartbeat's notes
 		VECTORCH const &beat = soundLights[kPulsePlace].LightWorld;
 		bool const isHeartbeat = lightGivenNow[kPulsePlace] && fabsf(light[kToyLightWorld] - (float)beat.vx) < 1.0f
 			&& fabsf(light[kToyLightWorld + 1] - (float)beat.vy) < 1.0f && fabsf(light[kToyLightWorld + 2] - (float)beat.vz) < 1.0f;
@@ -845,7 +842,18 @@ void EchoSense_NoteFrameLights(const float *lights, int count)
 	}
 }
 
-void EchoSense_WaveNumbers(const float *world, float echo[4], float sound[4], float waveRegisters[kEchoWavesMost * 12])
+bool EchoSense_TakeFramePass()
+{
+	if (framePassTaken)
+	{
+		return false;
+	}
+
+	framePassTaken = true;
+	return true;
+}
+
+void EchoSense_WaveNumbers(float echo[4], float sound[4], float waveRegisters[kEchoWavesMost * 12])
 {
 	float ring = 1.5f;
 	float gain = 1.0f;
@@ -853,19 +861,9 @@ void EchoSense_WaveNumbers(const float *world, float echo[4], float sound[4], fl
 	Sound_RoomEcho(&ring, &gain);
 
 	float const pixels = kStandOutLeast + kStandOutEachSecond * ring;
-	int mine = -1;
-
-	for (int i = 0; world && i < frameLightCount; i++)
-	{
-		if (fabsf(world[0] - frameWorld[i][0]) < 1.0f && fabsf(world[1] - frameWorld[i][1]) < 1.0f && fabsf(world[2] - frameWorld[i][2]) < 1.0f)
-		{
-			mine = i;
-			break;
-		}
-	}
 
 	echo[0] = (pixels > kStandOutMost) ? kStandOutMost : pixels;
-	echo[1] = (float)mine;
+	echo[1] = 0.0f;
 	echo[2] = (float)frameWaveCount;
 
 	// How far through her heartbeat it is, 0 to 1: 0 as a beat leaves her eyes (the same clock as her pulse's wave)

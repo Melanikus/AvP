@@ -57,21 +57,25 @@ int EchoSense_Lights(struct lightblock **lights, int most, int cameraX, int came
 // The light a point of the world gets without the sounds: intensity as it is, except in the echo mode, where it's 0, pitch black.
 int EchoSense_WorldLight(int intensity);
 
-// HOW THE WAVES LOOK (shaders/lightOneEcho.psh, in the light pass's one-light place, only in the echo mode). Every light's pass adds up
-// all the frame's waves at its pixel, each with its sign, so they interfere as waves in water do (brighter where crests meet, dark where a
-// crest meets a trough), and draws its own share of that, so the passes draw it once between them.
+// HOW THE WAVES LOOK (shaders/lightOneEcho.psh, in the light pass's one-light place, only in the echo mode). The echo is drawn once a
+// frame, whole, on the frame's first light pass: it adds up all the frame's waves at each pixel, each with its sign, so they interfere as
+// waves in water do (brighter where crests meet, dark where a crest meets a trough). Every other light's pass draws nothing.
 //
 // The most waves at once, three registers each from c32: a wave for each of up to 8 lights, and her heartbeat's two extra sources
 static const int kEchoWavesMost = 12;
 
 // The frame's chosen lights (kToyLightFloats numbers each, in the order the light pass has them), noted once a frame as soon as they're
-// chosen (d3d_render.cpp), so each pass can have all of them
+// chosen (d3d_render.cpp), for the frame's one echo pass
 void EchoSense_NoteFrameLights(const float *lights, int count);
 
-// For the pass of the light at this place in the world (its kToyLightWorld numbers): echo, the shader's register c6 (x: how many pixels a
-// layer pulsing off a wall goes out in one heartbeat, from how long the room the player is in rings; y: this light's number among the
-// lights, -1 if none; z: how many waves; w: how far through her heartbeat it is, 0 to 1); sound, its register c7 (x: how many heartbeats
-// each mm from her eyes holds a wall's throb back, from EchoSense_SoundSpeed, 0 for every wall at once); waveRegisters, its registers from
-// c32: for each wave, its place in the shaders' numbers and one over its reach; its front, thickness and trail in mm, and its strength; its
-// wavelength in mm, how bright its trail stays, the number of the light it belongs to, and where its ripple starts (in turns).
-void EchoSense_WaveNumbers(const float *world, float echo[4], float sound[4], float waveRegisters[kEchoWavesMost * 12]);
+// The echo is drawn once a frame (pixel_lights.cpp): true for the first light pass after the frame's lights were noted, which draws the
+// whole echo, and false for every other light's pass, which then draws nothing
+bool EchoSense_TakeFramePass();
+
+// For the frame's echo pass: echo, the shader's register c6 (x: how many pixels a layer pulsing off a wall goes out in one heartbeat, from
+// how long the room the player is in rings; y: not used, 0; z: how many waves; w: how far through her heartbeat it is, 0 to 1); sound, its
+// register c7 (x: how many heartbeats each mm from her eyes holds a wall's throb back, from EchoSense_SoundSpeed, 0 for every wall at once);
+// waveRegisters, its registers from c32: for each wave, its place in the shaders' numbers and one over its reach; its front, thickness and
+// trail in mm, and its strength; its wavelength in mm, how bright its trail stays, its light's notes (how far its walls' layers go out:
+// 0.6 for all high notes, 1.4 for all low), and where its ripple starts (in turns).
+void EchoSense_WaveNumbers(float echo[4], float sound[4], float waveRegisters[kEchoWavesMost * 12]);
