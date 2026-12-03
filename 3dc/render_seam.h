@@ -159,9 +159,10 @@ extern int  RenderSeam_ExtraDrawingDraws;
 extern bool RenderSeam_SkipDrawing;
 
 // -rendermodelsinthetick: every animated model's update (timer, keyframes, delta sequences, places) once a frame in the sim's step after
-// the tick (HModels_UpdateInTheSimStep, hmodel.cpp), not only from the drawing. A BEHAVIOUR CHANGE where 1999 differed by view: a
-// model in a room out of the camera's view got its timer only, and now gets its delta keyframes and places too; keyframe sounds come
-// from the step. -rendermodelswrong=F, its control: from frame F every model's update runs twice.
+// the tick (HModels_UpdateInTheSimStep, hmodel.cpp), not only from the drawing, and a severed part's gore spray with it, never in the
+// drawing. A BEHAVIOUR CHANGE where 1999 differed by view: a model in a room out of the camera's view got its timer only, and now gets
+// its delta keyframes, places and gore spray too; keyframe sounds come from the step. -rendermodelswrong=F, its control: from frame F
+// every model's update runs twice.
 extern bool RenderSeam_ModelsInTheTick;
 extern int  RenderSeam_ModelsWrongFrom;
 void RenderSeam_SimStepAfterTheTick();

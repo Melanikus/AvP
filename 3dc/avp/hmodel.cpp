@@ -28,6 +28,7 @@
 #include "pfarlocs.h"
 #include "pheromone.h"
 #include "bh_types.h"
+#include "render_seam.h"   // RenderSeam_ModelsInTheTick: whether the gore spray is the sim's step's
 #include "pvisible.h"
 #include "bh_far.h"
 #include "bh_debris.h"
@@ -57,10 +58,13 @@
 
 int Simplify_HModel_Rendering = 0;
 
-// True while the sim's step updates the models (HModels_UpdateInTheSimStep, below): Process_Section then leaves out what belongs to the
-// drawing's pass, the gore spray and the clearing of the view flag, so each still happens once a frame, when the model is drawn. Added
-// 2026-12-03 for the AvP port.
+// True while the sim's step updates the models (HModels_UpdateInTheSimStep, below): Process_Section then leaves out the clearing of the
+// view flag, which belongs to the drawing's pass. Added 2026-12-03 for the AvP port.
 static bool HModel_InTheSimStep = false;
+
+// True while the drawing draws a model (DoHModel). With the models in the sim's step, Process_Section leaves the gore spray out there:
+// the step has sprayed it. Added 2026-12-03 for the AvP port.
+static bool HModel_InTheDrawing = false;
 
 extern enum PARTICLE_ID GetBloodType(STRATEGYBLOCK *sbPtr);
 extern void DoShapeAnimation(DISPLAYBLOCK *dptr);
@@ -1573,8 +1577,11 @@ void Process_Section(HMODELCONTROLLER *controller, SECTION_DATA *this_section_da
 		this_section_data->flags &= (~section_data_view_init);
 	}
 
-	// The sim's step updates the model without the drawing's part: the gore below runs in the drawing's pass, once a frame, as it always did
-	if (HModel_InTheSimStep)
+	// The gore spray below belongs to the game, not the picture: its timer, and the sparks and blood it makes from the game's random
+	// numbers. With the models in the sim's step (-rendermodelsinthetick) it runs there, once a frame for each model, where the drawing ran
+	// it, and the drawing leaves it out, so a frame plays the same drawn or not. The drawing used to add to the timer and spray, and the
+	// game's own spray came a frame later than with nothing drawn (desync row 12). Modified 2026-12-03 for the AvP port.
+	if (HModel_InTheDrawing && RenderSeam_ModelsInTheTick)
 	{
 		return;
 	}
@@ -2297,7 +2304,9 @@ void DoHModel(HMODELCONTROLLER *controller, DISPLAYBLOCK *dptr)
 			render = 1;
 		}
 
+		HModel_InTheDrawing = true;
 		Process_Section(controller, controller->section_data, &dptr->ObWorld, &dptr->ObMat, controller->sequence_timer, controller->Sequence_Type, controller->Sub_Sequence, render);
+		HModel_InTheDrawing = false;
 	}
 
 	/* Note braces!  Process_Section is OUTSIDE, 'cos you might still want to render! */
@@ -2354,8 +2363,9 @@ void DoHModelTimer_Recursion(HMODELCONTROLLER *controller, SECTION_DATA *this_se
 // keyframes and its delta sequences', its sections' places) ran only from the drawing: DoHModel for a model drawn, DoHModelTimer (the
 // timer alone) for one in no room in view. The creatures act on those keyframes (a marine fires on keyframe_flags), so a game that draws
 // nothing froze them, and a model in a room out of view got no delta keyframes. Here every model the in-view list takes (not the
-// player, not one marked not visible, not one in a room out of play) gets ProveHModel once a frame, right after the tick; the drawing's
-// DoHModel then finds the frame done and only draws it. twice is the control (-rendermodelswrong): the update runs a second time.
+// player, not one marked not visible, not one in a room out of play) gets ProveHModel once a frame, right after the tick, with its gore
+// spray; the drawing's DoHModel then finds the frame done and only draws it. twice is the control (-rendermodelswrong): the update runs
+// a second time.
 // Added 2026-12-03 for the AvP port.
 extern DISPLAYBLOCK *ActiveBlockList[];
 extern int NumActiveBlocks;
@@ -2383,12 +2393,8 @@ void HModels_UpdateInTheSimStep(bool twice)
 
 		for (int pass = 0; pass < (twice ? 2 : 1); pass++)
 		{
-			// Done already this frame (a creature's own behaviour can ask for it in the tick): nothing more, as the drawing would do
-			if (pass == 0 && controller->FrameStamp == GlobalFrameCounter)
-			{
-				break;
-			}
-
+			// Done already this frame (a creature's own behaviour can ask for it in the tick): ProveHModel then leaves the timer alone, puts
+			// the sections where the thing is now and sprays the gore, as the drawing's DoHModel did after the tick
 			if (pass == 1)
 			{
 				controller->FrameStamp = GlobalFrameCounter - 1;
