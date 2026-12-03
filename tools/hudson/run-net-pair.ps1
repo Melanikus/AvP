@@ -40,6 +40,9 @@ param(
     # (run-hudson.ps1's -Follow, Hudson's follow=), so the two machines can be compared
     [string]$RenderSwitches = '',
     [string]$Follow = '',
+    # Added 2026-12-03 for the AvP port, for the filmed two-screen run: both marines' shoulder lamp (run-hudson.ps1's -Lamp,
+    # Hudson's lamp=), held to the values the game takes
+    [ValidateSet('', 'on', 'off', 'blink')][string]$Lamp = '',
     [int]$Frames = 3000,
     [int]$Seconds = 120,
     [string]$Exe = 'AvPx.exe',
@@ -516,6 +519,7 @@ function Start-OneRun([string]$folder, [string]$word, [string]$partner, [string]
     # the switches (added 2026-12-03)
     if ($RenderSwitches) { $words += "-RenderSwitches:`"$RenderSwitches`"" }
     if ($Follow) { $words += @('-Follow', $Follow) }
+    if ($Lamp) { $words += @('-Lamp', $Lamp) }
     if ($word -eq 'host' -and $HostFilmSkip -gt 0) { $words += @('-FilmSkip', $HostFilmSkip) }
     if ($word -eq 'join' -and $JoinFilmSkip -gt 0) { $words += @('-FilmSkip', $JoinFilmSkip) }
     if ($CoopWalk) { $words += '-CoopWalk' }

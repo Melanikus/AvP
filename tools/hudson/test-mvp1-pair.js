@@ -424,7 +424,8 @@ function start(kind, said) {
   if (address !== server.address) return usage(`the line names ${address}, and --server ${said.server} is ${server.address}`);
 
   const run = kRuns[kind];
-  const words = ['-HostFolder', said.host, '-JoinFolder', said.join, '-Level', run.level, ...run.words, '-Relay', '-ServersLine', said.serversLine, '-RenderSwitches', '-rendernew'];
+  // Both marines' lamps on: these runs are watched on a second screen (-Lamp, added 2026-12-03)
+  const words = ['-HostFolder', said.host, '-JoinFolder', said.join, '-Level', run.level, ...run.words, '-Relay', '-ServersLine', said.serversLine, '-RenderSwitches', '-rendernew', '-Lamp', 'on'];
   if (said.server === 'ny') words.push('-RemoteRelay', server.address);
 
   const script = readLines(path.join(__dirname, 'run-net-pair.ps1'));

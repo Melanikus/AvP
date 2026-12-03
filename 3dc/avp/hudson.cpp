@@ -5140,19 +5140,33 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 
 		D3DLOCKED_RECT locked;
 
+		// A siege's film, a playing Hudson's, and each film of a pair (net=host or net=join) has a clock in its corner, so that the same moment
+		// can be found in the film from the other machine (join-films lines the two films up by it). Both games are on one machine, so they
+		// share its clock. Under it goes the frame number the run's log lines name (framesDone), so a moment in the film can be found in the
+		// log. The pair's films and the frame number added 2026-12-03 for the AvP port (MVP1's two-screen run).
+		bool const clockFilm = plan.siegeRoom[0] || plan.play || plan.netMode != kHudsonNetNone;
+
 		if (SUCCEEDED(hr))
 		{
-			// A siege's film, and a playing Hudson's, has a clock in its corner, so that the same moment can be found in the film from the other machine. Both games are on one machine, so
-			// they share its clock. Writing it means the picture can't be locked for reading only.
-			hr = copy->LockRect(&locked, NULL, plan.siegeRoom[0] || plan.play ? 0 : D3DLOCK_READONLY);
+			// Writing the clock means the picture can't be locked for reading only
+			hr = copy->LockRect(&locked, NULL, clockFilm ? 0 : D3DLOCK_READONLY);
 		}
 
 		if (SUCCEEDED(hr))
 		{
-			// filmclock=off (Frost 2026-11-20, the films for the public): no clock in the corner
-			if ((plan.siegeRoom[0] || plan.play) && !plan.filmClockOff && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
+			// filmclock=off (the films for the public): no clock in the corner, and no frame number
+			if (clockFilm && !plan.filmClockOff && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
 			{
 				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, GetTickCount());
+
+				// The frame number: the same figures, given the rows under the clock's, so the clock's own place (which join-films reads) is
+				// untouched
+				int const underTheClock = kHudsonStampFromTheEdge + kHudsonStampSquare * 5;
+
+				if ((int)filmSize.Height > underTheClock)
+				{
+					HudsonPlan_StampNumber((unsigned char *)locked.pBits + underTheClock * locked.Pitch, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height - underTheClock, (unsigned long)framesDone);
+				}
 			}
 
 			HudsonVideoWriter_Add((const uint8_t *)locked.pBits, locked.Pitch, seconds);
