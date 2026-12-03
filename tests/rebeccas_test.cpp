@@ -41,6 +41,7 @@
 
 #include <algorithm>
 #include <malloc.h>
+#include <math.h>
 #include <memory>
 #include <stddef.h>
 #include <stdint.h>
@@ -100,8 +101,13 @@ void avp_exit(int code)
 	exit(code);
 }
 
-void LogErrorStringC(const char *)
+// The last line the level loader wrote to the log, so a row can read what it said (test 17: a long normal made one long)
+static char lastLogLine[512] = { 0 };
+
+void LogErrorStringC(const char *line)
 {
+	memset(lastLogLine, 0, sizeof(lastLogLine));
+	snprintf(lastLogLine, sizeof(lastLogLine) - 1, "%s", line ? line : "");
 }
 
 // The memory code tells the game's sounds about memory that's about to go. There are no sounds in this test.
@@ -1457,6 +1463,121 @@ static void TestNormals()
 
 		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, "a sub-shape with no normals for its points is refused");
 		Parent_File = 0;
+	}
+
+	// A NORMAL IS A DIRECTION, ONE LONG (Tao 3). Each number may be -2..2, so a normal could be
+	// 3.46 long, and the collision code takes every normal as one long: a bounce off a 2-long one came back at 4 times the speed it hit (the
+	// RED, a flare at a hangar wall on alpha.1's code: -70,000 in, +280,004 out; 17,499 off the same wall as shipped). So a level's normal
+	// longer than 1.001 is made one long as the level loads, the same direction, and the log says so; it's never refused (a
+	// mapper's level is warned about, never blocked). No normal in Steam's levels is longer than 1.0006, so none of them changes. A
+	// normal of all zeros stays zero (8,189 of them in Steam's levels), and so does a short one (the pulse rifle's 0.314).
+	{
+		struct LengthRow { float x, y, z; float wantX, wantY, wantZ; bool polygon; bool warned; char const * what; };
+		float const third = 0.57735027f;   // (2, 2, 2) made one long
+		LengthRow const lengthRows[] =
+		{
+			{ 2.0f, 2.0f, 2.0f,    third, third, third,  true,  true,  "a polygon normal of (2, 2, 2), 3.46 long, is made one long, the same way" },
+			{ 0.0f, -2.0f, 0.0f,   0.0f, -1.0f, 0.0f,    false, true,  "a point normal of (0, -2, 0) is made (0, -1, 0)" },
+			{ 0.0f, -2.0f, 0.0f,   0.0f, -1.0f, 0.0f,    true,  true,  "a floor's polygon normal of (0, -2, 0) is made (0, -1, 0)" },
+			{ 0.0f, 0.0f, 0.0f,    0.0f, 0.0f, 0.0f,     true,  false, "a normal of all zeros stays zero, and nothing is said" },
+			{ 0.0f, 0.314f, 0.0f,  0.0f, 0.314f, 0.0f,   true,  false, "a short normal (the pulse rifle's 0.314) stays as it is" },
+			{ 0.0f, 1.0009f, 0.0f, 0.0f, 1.0009f, 0.0f,  true,  false, "a normal 1.0009 long, inside the line (Steam's longest is 1.0006), stays as it is" },
+			{ 0.0f, 1.0011f, 0.0f, 0.0f, 1.0f, 0.0f,     true,  true,  "a normal 1.0011 long, just past the line, is made one long" },
+		};
+
+		for (size_t i = 0; i < sizeof(lengthRows) / sizeof(lengthRows[0]); i++)
+		{
+			LengthRow const & row = lengthRows[i];
+			char * end = PutShapeHeader(wholeShape, 4, 1);
+			end = PutPoints(end, 4);
+			end = PutPolygons(end, 1, triangle);
+			end = PutNormals(end, 4, 1);
+
+			// the polygon's normal is the last 12 bytes; the first point's is before the polygon chunk's header and the 4 point normals
+			float * const normal = (float *)(row.polygon ? end - 12 : end - 12 - ChunkHeaderBytes - 48);
+			normal[0] = row.x;
+			normal[1] = row.y;
+			normal[2] = row.z;
+
+			lastLogLine[0] = '\0';
+
+			File_Chunk file;
+			Parent_File = &file;
+
+			std::unique_ptr<Shape_Chunk> const made(new Shape_Chunk(&file, wholeShape, end - wholeShape));
+			file.post_input_processing();
+
+			ChunkVectorFloat const & loaded = row.polygon ? made->shape_data.p_normal_list[0] : made->shape_data.v_normal_list[0];
+			bool const right = file.error_code == 0 && fabsf(loaded.x - row.wantX) < 1e-5f && fabsf(loaded.y - row.wantY) < 1e-5f
+				&& fabsf(loaded.z - row.wantZ) < 1e-5f;
+			// the row's own words only: numbers read back from the level's bytes don't go into what's printed (Snyk Code: input from a buffer
+			// flowing into printf as a string)
+			Check(right, row.what);
+			Check((strstr(lastLogLine, "made one long") != 0) == row.warned, row.warned ? "and the log says so" : "and the log says nothing");
+			Parent_File = 0;
+		}
+
+		// a sub-shape's normals go by the same rule
+		File_Chunk file;
+		Parent_File = &file;
+
+		size_t const bytes = BuildShapeData(wholeShape, true, 4, triangle);
+		float * const polygonNormal = (float *)(wholeShape + bytes - 12);
+		polygonNormal[0] = 2.0f;
+		polygonNormal[1] = 2.0f;
+		polygonNormal[2] = 2.0f;
+
+		std::unique_ptr<Shape_Sub_Shape_Chunk> const made(new Shape_Sub_Shape_Chunk(&file, wholeShape, bytes));
+		file.post_input_processing();
+
+		ChunkVectorFloat const & loaded = made->shape_data.p_normal_list[0];
+		Check(file.error_code == 0 && fabsf(loaded.x - third) < 1e-5f && fabsf(loaded.y - third) < 1e-5f && fabsf(loaded.z - third) < 1e-5f,
+			"a sub-shape's polygon normal of (2, 2, 2) is made one long too");
+		Parent_File = 0;
+
+		// An animated shape's frames go by the same rule. To show a frame, the game takes that frame's polygon normals (chunk_load.cpp), so
+		// a frame's (2, 2, 2) is made one long; and the sequence's point normals, worked out from its frames after that, are one long too
+		// (the animation's own pass makes each one so, so the order can't leave a long one). No level that comes with the game has an
+		// animated shape with a long normal, so this is hostile input only.
+		{
+			File_Chunk animatedFile;
+			Parent_File = &animatedFile;
+
+			size_t const shapeBytes = BuildShapeData(wholeShape, false, 4, triangle);
+			char * const animationEnd = PutAnimation(wholeShape + shapeBytes, 0, true, 0, 4, 1, 0);
+			float * const frameNormal = (float *)(animationEnd - 12);   // the frame's one polygon normal: the animation's last 12 bytes
+			frameNormal[0] = 2.0f;
+			frameNormal[1] = 2.0f;
+			frameNormal[2] = 2.0f;
+			lastLogLine[0] = '\0';
+
+			std::unique_ptr<Shape_Chunk> const animated(new Shape_Chunk(&animatedFile, wholeShape, animationEnd - wholeShape));
+			animatedFile.post_input_processing();
+
+			Anim_Shape_Sequence_Chunk const * const sequence = (Anim_Shape_Sequence_Chunk const *) animated->lookup_single_child("ANIMSEQU");
+			ChunkAnimSequence const * const animation = sequence ? &sequence->sequence_data : 0;
+			bool frameRight = animatedFile.error_code == 0 && animation != 0 && animation->NumFrames == 1;
+
+			if (frameRight)
+			{
+				ChunkVectorFloat const & loaded = animation->Frames[0]->p_normal_list[0];
+				frameRight = fabsf(loaded.x - third) < 1e-5f && fabsf(loaded.y - third) < 1e-5f && fabsf(loaded.z - third) < 1e-5f;
+			}
+
+			Check(frameRight, "an animated shape's frame polygon normal of (2, 2, 2) is made one long, the same way");
+			Check(strstr(lastLogLine, "made one long") != 0, "and the log says so");
+
+			bool pointsOneLong = animation != 0 && animation->v_normal_list != 0 && animation->num_verts == 4;
+
+			for (int i = 0; pointsOneLong && i < 4; i++)
+			{
+				ChunkVectorFloat const & point = animation->v_normal_list[i];
+				pointsOneLong = fabsf(sqrtf(point.x * point.x + point.y * point.y + point.z * point.z) - 1.0f) < 1e-4f;
+			}
+
+			Check(pointsOneLong, "and the sequence's point normals, worked out from its frames after that, are one long");
+			Parent_File = 0;
+		}
 	}
 }
 
