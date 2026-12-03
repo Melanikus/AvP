@@ -1023,18 +1023,20 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		return kRelayListHasAZero;
 	}
 
-	// The whole answer is one entry with exactly these three fields, and "password" when its relay asks for one, in any order, and nothing
-	// after it
+	// The whole answer is one entry with exactly these three fields, and "password" when its relay asks for one, and "open" when its server
+	// is open (added 2026-12-03 for the AvP port), in any order, and nothing after it
 	char answered[kRelayListRegionLetters + 1] = {};
 	uint8_t readP384[kNetCryptoP384PublicBytes];
 	uint8_t readKem[kNetPqKemPublicBytes];
 	long readPassword = 0;
+	long readOpen = 0;
 	FieldRule const rules[] =
 	{
 		{ "region", kKindRegion, 0, 0, 0, answered, NULL },
 		{ "p384", kKindHexBytes, 2 * kNetCryptoP384PublicBytes, 0, 0, NULL, NULL, readP384 },
 		{ "mlkem", kKindHexBytes, 2 * kNetPqKemPublicBytes, 0, 0, NULL, NULL, readKem },
-		{ "password", kKindNumber, 0, 0, 1, NULL, &readPassword, NULL, true }
+		{ "password", kKindNumber, 0, 0, 1, NULL, &readPassword, NULL, true },
+		{ "open", kKindNumber, 0, 0, 1, NULL, &readOpen, NULL, true }
 	};
 
 	Reader r = { body, body + bytes };
@@ -1052,6 +1054,7 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		memcpy(p384, readP384, sizeof(readP384));
 		memcpy(kem, readKem, sizeof(readKem));
 		*password = readPassword == 1;
+		*open = readOpen == 1;
 	}
 
 	return why;

@@ -978,11 +978,12 @@ static void TestTheCalls()
 	// Added 2026-12-03 for the AvP port (online-on gate 8): an access request to an OPEN server sends nothing: its key is checked first,
 	// as before any call, and when its keys say it's open the answer is "approved" with no POST; any other server is asked as before
 	size_t const checkedThere = accessVisit.find("const char *const unchecked = CheckTheServer(visit);");
-	size_t const openThere = accessVisit.find("if (!unchecked && open)\n\t\t\t{\n\t\t\t\tanswer = kRelayAccessApproved;\n\t\t\t\twhy = NULL;");
+	size_t const openThere = accessVisit.find("if (unchecked)\n\t\t\t{\n\t\t\t\twhy = unchecked;\n\t\t\t}\n\t\t\telse if (open)\n\t\t\t{\n"
+		"\t\t\t\tanswer = kRelayAccessApproved;\n\t\t\t\twhy = NULL;");
 	size_t const posted = accessVisit.find("Call(visit, L\"POST\", L\"/v1/access-requests\"");
 	Check(checkedThere != std::string::npos && openThere != std::string::npos && posted != std::string::npos && checkedThere < openThere &&
 		openThere < posted && Has(accessVisit, "open = visit->relayIsOpen;") && CountOf(source, "L\"/v1/access-requests\"") == 1,
-		"SOURCE: an access request to an open server sends no POST: its keys say it's open, after its key was checked");
+		"SOURCE: an access request to an open server sends no POST: its keys say it's open, after its key was checked; a failed check sends nothing");
 	Check(Has(visitAll, "shared->linePings[place] = visit ? visit->pingMs : -1;") &&
 		Has(keysVisit, "if (place >= 0 && place < kServersCfgMostLines)\n\t\t{\n\t\t\tshared->linePings[place] = visit ? visit->pingMs : -1;") &&
 		Has(accessVisit, "shared->linePings[place] = visit ? visit->pingMs : -1;") && CountOf(source, "shared->linePings[place] = ") == 3,
