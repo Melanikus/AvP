@@ -3,10 +3,11 @@
 //
 // WHAT IT'S FOR: the owner's rulings "they will choose their friends' server", "Not 'least'" [ping], "No auto choice, they choose" and
 // "Yes 'host' <ny - ping>, <eu - ping>, <we - ping> on host screen". The page shows every servers.cfg line on the menus' 640 by 480 grid,
-// so nothing may be drawn off it or over anything else, and every line must be reachable. Only a line that can be hosted on (yes, approved,
-// answered) is ever chosen, and only by Enter on its own row: the page's own question chooses nothing. What a host sent (its players) is
-// hostile and is held to its limits. The words are never a printf form. The page's rules (host_page_rules.h) are tried here directly, with
-// 0, 1, 2, 8, 9 and 64 lines, and every chosen row. The game's half (host_page.cpp, menus.cpp) is read as text below, as other tests do.
+// so nothing may be drawn off it or over anything else, and every line must be reachable. Only a line that can be hosted on (yes,
+// answered; no approval since version 118, modified 2026-12-03 for the AvP port) is ever chosen, and only by Enter on its own row: the
+// page's own question chooses nothing. What a host sent (its players) is hostile and is held to its limits. The words are never a
+// printf form. The page's rules (host_page_rules.h) are tried here directly, with 0, 1, 2, 8, 9 and 64 lines, and every chosen row. The
+// game's half (host_page.cpp, menus.cpp) is read as text below, as other tests do.
 //
 // Nothing here uses the network or the disk, but for reading the game's own source files.
 
@@ -164,39 +165,28 @@ int main()
 	HostPage_CountLine(20, HostPage_View(20, 10), countLine, sizeof(countLine));
 	Check(strcmp(countLine, "9-16 / 20") == 0, "with more, which lines are shown: \"9-16 / 20\"");
 
-	// WHAT A ROW SAYS: only a line with its yes, approved, and answered can be hosted on; every other line says why
+	// WHAT A ROW SAYS: only a line with its yes that answered can be hosted on; every other line says why. Modified 2026-12-03 for the
+	// AvP port (version 118: approval is gone, so a line's state alone says it)
 	int const states[] = { kRelayLineNoYes, kRelayLineAsking, kRelayLineAnswered, kRelayLineNoAnswer, kRelayLineNotAsked, -1, 99 };
-	int const accesses[] = { kRelayAccessNotAsked, kRelayAccessAsking, kRelayAccessWaitingApproval, kRelayAccessIsApproved,
-		kRelayAccessIsRefused, kRelayAccessNoAnswer, -1, 99 };
-	bool onlyApprovedAnswered = true;
-	bool yesFirst = true;
+	bool onlyAnswered = true;
 
 	for (int state : states)
 	{
-		for (int access : accesses)
-		{
-			HostPageSays const says = HostPage_Says(state, access);
-			bool const canHost = says == kHostPageSaysCanHost;
-			onlyApprovedAnswered = onlyApprovedAnswered && canHost == (state == kRelayLineAnswered && access == kRelayAccessIsApproved);
-			yesFirst = yesFirst && (state != kRelayLineNoYes || says == kHostPageSaysNoYes);
-		}
+		onlyAnswered = onlyAnswered && (HostPage_Says(state) == kHostPageSaysCanHost) == (state == kRelayLineAnswered);
 	}
 
-	Check(onlyApprovedAnswered, "of every state and every access, only an approved line that answered can be hosted on");
-	Check(yesFirst, "a line without the yes says so first, whatever its access");
-	Check(HostPage_Says(kRelayLineAnswered, kRelayAccessIsRefused) == kHostPageSaysRefused, "a line whose owner refused this PC says so");
-	Check(HostPage_Says(kRelayLineAnswered, kRelayAccessWaitingApproval) == kHostPageSaysNotApproved &&
-		HostPage_Says(kRelayLineAnswered, kRelayAccessNotAsked) == kHostPageSaysNotApproved, "a line not approved yet says so");
-	Check(HostPage_Says(kRelayLineNoAnswer, kRelayAccessIsApproved) == kHostPageSaysNoAnswer &&
-		HostPage_Says(kRelayLineAsking, kRelayAccessIsApproved) == kHostPageSaysAsking &&
-		HostPage_Says(kRelayLineNotAsked, kRelayAccessIsApproved) == kHostPageSaysNotAsked,
-		"an approved line that didn't answer, is being asked, or wasn't asked, says which");
+	Check(onlyAnswered, "of every state, only a line that answered can be hosted on");
+	Check(HostPage_Says(kRelayLineNoYes) == kHostPageSaysNoYes && HostPage_Says(kRelayLineNoAnswer) == kHostPageSaysNoAnswer &&
+		HostPage_Says(kRelayLineAsking) == kHostPageSaysAsking && HostPage_Says(kRelayLineNotAsked) == kHostPageSaysNotAsked,
+		"a line without the yes, that didn't answer, that is being asked, or that wasn't asked, says which");
+	Check(HostPage_Says(99) == kHostPageSaysAsking && kHostPageSaysCount == 5,
+		"a state the page doesn't know can't be hosted on, and those five are all a row can say");
 
 	// WHAT ENTER DOES: the question chooses nothing; only a line that can be hosted on is chosen
 	bool questionChoosesNothing = true;
 	bool onlyCanHostChosen = true;
 
-	for (int says = kHostPageSaysCanHost; says <= kHostPageSaysNotAsked; says++)
+	for (int says = kHostPageSaysCanHost; says < kHostPageSaysCount; says++)
 	{
 		HostPageSays const s = static_cast<HostPageSays>(says);
 		questionChoosesNothing = questionChoosesNothing && HostPage_Pressed(true, s) == kHostPageSayChoose;
@@ -251,28 +241,34 @@ int main()
 	HostPage_PingWords(123456, kRelayLineAnswered, "ms", "Asking...", ping, sizeof(ping));
 	Check(strcmp(ping, "9999 ms") == 0, "and a round trip past 9999 ms is taken as 9999");
 
-	// THE WORDS: never a printf form, and R-SRV-P3's own words for a line not approved yet
+	// THE WORDS: never a printf form (modified 2026-12-03 for the AvP port, version 118: no line is "not approved" any more, so no
+	// why needs the line's name)
 	HostPageWords words = {};
-	words.before[kHostPageSaysNotApproved] = "Not approved on ";
-	words.after[kHostPageSaysNotApproved] = " yet: ask on the Online page";
 	words.before[kHostPageSaysNoAnswer] = "no answer: ";
 	words.before[kHostPageSaysNotAsked] = "not asked: only the first ";
 	words.after[kHostPageSaysNotAsked] = " servers in servers.cfg are asked";
 	words.before[kHostPageSaysNoYes] = "100%s %n";
 	char line[200];
-	HostPage_WhyLine(words, kHostPageSaysNotApproved, "Friends", NULL, line, sizeof(line));
-	Check(strcmp(line, "Not approved on Friends yet: ask on the Online page") == 0, "a line not approved yet: \"Not approved on <name> yet: ask on the Online page\"");
-	HostPage_WhyLine(words, kHostPageSaysNoAnswer, "New York", "the server couldn't be reached", line, sizeof(line));
+	HostPage_WhyLine(words, kHostPageSaysNoAnswer, "the server couldn't be reached", line, sizeof(line));
 	Check(strcmp(line, "no answer: the server couldn't be reached") == 0, "a line that didn't answer: the game's own why");
-	HostPage_WhyLine(words, kHostPageSaysNotAsked, "Ninth", NULL, line, sizeof(line));
+	HostPage_WhyLine(words, kHostPageSaysNotAsked, NULL, line, sizeof(line));
 	Check(strcmp(line, "not asked: only the first 8 servers in servers.cfg are asked") == 0, "a line past the ones a find asks: how many are asked");
-	HostPage_WhyLine(words, kHostPageSaysNoYes, "X", NULL, line, sizeof(line));
+	HostPage_WhyLine(words, kHostPageSaysNoYes, NULL, line, sizeof(line));
 	Check(strcmp(line, "100%s %n") == 0, "a % in the language file is only a letter, never a printf form");
-	HostPage_WhyLine(words, kHostPageSaysCanHost, "X", NULL, line, sizeof(line));
+	HostPage_WhyLine(words, kHostPageSaysCanHost, NULL, line, sizeof(line));
 	Check(line[0] == 0, "a line that can be chosen has no why");
 	char small[8];
-	HostPage_WhyLine(words, kHostPageSaysNotApproved, "Friends", NULL, small, sizeof(small));
+	HostPage_WhyLine(words, kHostPageSaysNoAnswer, "the server couldn't be reached", small, sizeof(small));
 	Check(strlen(small) == sizeof(small) - 1, "a why too long for its room is cut, and always ended");
+
+	// THE WORDS SINCE VERSION 118 (modified 2026-12-03 for the AvP port: approval is gone): no page says a server approved or refused
+	// this PC, or must let it in, and the host page says a server that answered can be chosen
+	std::string const language = FileText("3dc/avp/language.cpp");
+	Check(!Has(language, "\"Not approved on \"") && !Has(language, "refused this PC") && !Has(language, "approved you") &&
+		!Has(language, "let this PC in") &&
+		Has(language, "\t\"Host your game on this server: players join it through its relay. Only a server that answered can be chosen.\",\n") &&
+		Has(language, "\t\"No server can be hosted on now: each row says why.\",\n"),
+		"no page's words say a server approved or refused this PC, or must let it in; the host page says a server that answered can be chosen");
 
 	// THE GAME'S HALF, read as text: what the rules can't prove alone
 	printf("The game's half (host_page.cpp, menus.cpp)\n");
