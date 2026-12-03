@@ -29,6 +29,7 @@ bool RenderSeam_TickDrawsCheck = false;
 int  RenderSeam_RandomDrawsAt = 0;
 bool RenderSeam_RoomsInTheTick = false;
 int  RenderSeam_RoomsWrongFrom = 0;
+int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 

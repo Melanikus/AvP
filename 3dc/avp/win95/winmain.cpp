@@ -597,6 +597,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_DropLight;
 		extern int RenderSeam_TickDrawsAt;
 		extern bool RenderSeam_TickDrawsCheck;
+		extern int RenderSeam_ExtraDrawingDraws;
+		if (char const *extraSwitch = devNumber("-renderextradraws="))
+		{
+			long const asked = strtol(extraSwitch + strlen("-renderextradraws="), 0, 10);
+			if (asked >= 1 && asked <= 1000)
+			{
+				RenderSeam_ExtraDrawingDraws = (int)asked;
+				LogString("render seam: " + std::to_string(asked) + " more random numbers are drawn as each frame's drawing starts (-renderextradraws, the own ring's check)");
+			}
+		}
 		if (devSwitch("-renderownrandom"))
 		{
 			FastRandom_DrawingRingOn(true);
@@ -1344,6 +1354,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 							// (fast_random.h)
 							extern int GlobalFrameCounter;
 							FastRandom_BeginTheDrawing((uint32_t)GlobalFrameCounter);
+
+							// -renderextradraws=N (render_seam.h), the own ring's check: N more draws as the drawing starts
+							extern int RenderSeam_ExtraDrawingDraws;
+							for (int extra = 0; extra < RenderSeam_ExtraDrawingDraws; extra++)
+							{
+								(void)FastRandom();
+							}
 						}
 
 						{

@@ -99,6 +99,11 @@ int SeededFastRandom(void)
 	// The drawing draws from its own ring (fast_random.h), and the sim's isn't touched
 	if (drawingRingOn && inTheDrawing)
 	{
+		if (RenderSeam_RandomDrawsAt > 0)
+		{
+			RenderSeam_NoteARandomDraw("drawing seeded", _ReturnAddress());
+		}
+
 		return Draw(drawingRing);
 	}
 
@@ -126,6 +131,11 @@ int FastRandom(void)
 	// The drawing draws from its own ring (fast_random.h), and the sim's isn't touched
 	if (drawingRingOn && inTheDrawing)
 	{
+		if (RenderSeam_RandomDrawsAt > 0)
+		{
+			RenderSeam_NoteARandomDraw("drawing main", _ReturnAddress());
+		}
+
 		return Draw(drawingRing);
 	}
 
