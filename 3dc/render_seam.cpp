@@ -34,6 +34,7 @@ bool RenderSeam_WaterInTheTick = false;
 int  RenderSeam_WaterWrongFrom = 0;
 bool RenderSeam_LightsInTheTick = false;
 int  RenderSeam_LightsWrongFrom = 0;
+bool RenderSeam_SkipDrawing = false;
 int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
