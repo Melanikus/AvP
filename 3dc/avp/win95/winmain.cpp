@@ -576,6 +576,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		}
 		extern bool RenderSeam_RoomsInTheTick;
 		extern int RenderSeam_RoomsWrongFrom;
+		extern bool RenderSeam_WaterInTheTick;
+		extern int RenderSeam_WaterWrongFrom;
+		if (devSwitch("-renderwaterinthetick"))
+		{
+			RenderSeam_WaterInTheTick = true;
+			LogString("render seam: every water of the level is checked by the sim's step, every frame, not only the water on screen (-renderwaterinthetick)");
+		}
+		if (char const *waterWrong = devNumber("-renderwaterwrong="))
+		{
+			long const asked = strtol(waterWrong + strlen("-renderwaterwrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_WaterWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the step checks the water 100,000 too high (-renderwaterwrong, the control)");
+			}
+		}
 		if (devSwitch("-renderroomsinthetick"))
 		{
 			RenderSeam_RoomsInTheTick = true;
