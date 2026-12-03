@@ -3851,9 +3851,9 @@ static void TestTheRelayChannel()
 	Net_ServiceNetwork();
 	Net_RelayHostStateNow(&news);
 	Net_RelayPlayStateNow(&play);
-	Check(news.what == kNetRelayHostEnded && news.why != NULL && strstr(news.why, "ask for access on the online page") != NULL && !play.throughRelay
+	Check(news.what == kNetRelayHostEnded && news.why != NULL && strstr(news.why, "try again in a moment") != NULL && !play.throughRelay
 		&& roomsUnlisted == unlistedFirst + 1 && netRelayV2StandIn.wipes > wipesBefore,
-		"the channel ending ends the online game: it comes off the list, the news says why in the game's own words (pointing at the access request), and the session's keys are wiped");
+		"the channel ending ends the online game: it comes off the list, the news says why in the game's own words (to try again), and the session's keys are wiped");
 	// Added 2026-11-10 by Melanikus for the AvP port (#188): the game has ended, so nothing reaches ENet any more, the relay included, and no
 	// search port opens on this network instead
 	TellTheHostPlain(kRelayHost, 27501, plainGame, sizeof(plainGame));

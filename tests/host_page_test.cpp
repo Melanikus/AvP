@@ -272,6 +272,13 @@ int main()
 		Has(language, "\t\"No server can be hosted on now: each row says why.\",\n"),
 		"no page's words say a server approved or refused this PC, must let it in, or is asked for access; the host page says a server that "
 		"answered can be chosen");
+	// And a relay that doesn't answer a handshake (added 2026-12-03 for the AvP port, version 118): the relay answers no refusal, so its
+	// words say what it may be and what the player can do, never to ask for access, which nothing does any more. A wrong password has
+	// words of its own (NetRelay_WhyAfterPassword).
+	std::string const networking = FileText("3dc/networking.cpp");
+	Check(!Has(networking, "for access") && !Has(networking, "been approved") &&
+		Has(networking, "case kNetRelayV2NoAnswer: return \"the relay didn't answer (it may be down or busy, or this PC's key may be banned there: try again in a moment)\";\n"),
+		"a relay that didn't answer is told in words that say what it may be and to try again, never to ask for access");
 
 	// THE GAME'S HALF, read as text: what the rules can't prove alone
 	printf("The game's half (host_page.cpp, menus.cpp)\n");
