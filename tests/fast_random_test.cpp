@@ -130,7 +130,7 @@ static void TestJoiningTheGame()
 
 // The two rings as they stand, for the sim's checksum (fast_random.h, FastRandom_StateBytes): the same start gives the same bytes, reading
 // them draws nothing, a draw from either generator changes only its own ring's bytes, and too little room writes nothing. Added
-// 2026-12-03 by Melanikus for the AvP port.
+// 2026-12-03 for the AvP port.
 static void TestTheRingsAsTheyStand()
 {
 	uint8_t first[kFastRandomStateBytes];
