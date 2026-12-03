@@ -6,6 +6,8 @@
 // they were given, so -1, or a number past a list's end, read outside it. In a player's game that was a crash at the first use of an effect
 // whose shader didn't compile: a card that refuses one, or a shader file changed in the game folder. Each setter must refuse such an id
 // (false) and pass nothing to the card. The control: a known effect is still passed on, so the setters aren't simply refusing everything.
+// The same goes for letting go of an effect or a shader (Remove) and counting a use of a shader (AddRef), added the same day: they wrote a
+// count outside the list. No caller gives them such an id today; they refuse one anyway, and a known one is still counted and let go of.
 //
 // HOW IT RUNS. tests/build.ps1 compiles it with ShaderManager.cpp. The card is stood in: the test's own R_ functions count what they're asked
 // (the shader records are game_stand_ins.h's). Built with the standard library's bounds checks on (every_test.h), so a read at -1 stops the
@@ -76,12 +78,17 @@ bool R_SetPixelShaderConstant(r_PixelShader &, uint32_t, enum SHADER_CONSTANT, c
 	return true;
 }
 
+static int releasedVertex = 0;
+static int releasedPixel = 0;
+
 void R_ReleaseVertexShader(r_VertexShader &)
 {
+	releasedVertex++;
 }
 
 void R_ReleasePixelShader(r_PixelShader &)
 {
+	releasedPixel++;
 }
 
 bool R_UnsetVertexShader()
@@ -124,10 +131,22 @@ int main()
 		Check(!effects.SetVertexShaderConstant(kNullEffectID, 0, CONST_VECTOR4, constant), "a vertex constant for effect -1: refused");
 		Check(!effects.SetPixelShaderConstant(kNullEffectID, 0, CONST_VECTOR4, constant), "a pixel constant for effect -1: refused");
 		Check(setVertex == 1 && setPixel == 1 && setVertexConstant == 1 && setPixelConstant == 1, "and nothing refused reached the card");
+
+		// Letting go of an effect that isn't on the list (it read the effect's two shader ids from outside the list, and let go of what
+		// they named)
+		effects.Remove(kNullEffectID);
+		effects.Remove(known + 1);
+		Check(releasedVertex == 0 && releasedPixel == 0, "Remove(-1), and Remove with an id past the list's end: refused, nothing let go of");
+
+		// The control: letting go of the known effect lets go of its two shaders
+		effects.Remove(known);
+		Check(releasedVertex == 1 && releasedPixel == 1, "letting go of a known effect lets go of its two shaders, once each");
 	}
 
 	{
 		// The pools on their own: a shader that never compiled (-1), and one past the list's end
+		releasedVertex = 0;
+		releasedPixel = 0;
 		VertexShaderPool vertexPool;
 		PixelShaderPool pixelPool;
 		Check(!vertexPool.SetActive(kNullShaderID), "the vertex shader pool's SetActive(-1): refused");
@@ -136,6 +155,24 @@ int main()
 		Check(!vertexPool.SetVertexShaderConstant(kNullShaderID, 0, CONST_VECTOR4, constant), "a vertex shader constant for -1: refused");
 		Check(!pixelPool.SetPixelShaderConstant(kNullShaderID, 0, CONST_VECTOR4, constant), "a pixel shader constant for -1: refused");
 		Check(setVertex == 1 && setPixel == 1 && setVertexConstant == 1 && setPixelConstant == 1, "and nothing refused reached the card");
+
+		// Counting a use of, or letting go of, a shader that isn't on the list (they changed a count outside the list)
+		vertexPool.AddRef(kNullShaderID);
+		pixelPool.AddRef(kNullShaderID);
+		vertexPool.Remove(kNullShaderID);
+		pixelPool.Remove(kNullShaderID);
+		vertexPool.Remove(0);
+		Check(releasedVertex == 0 && releasedPixel == 0, "AddRef(-1), Remove(-1), and Remove(0) with no shader on the list: refused, nothing let go of");
+
+		// The control: a shader on the list is counted, and let go of only with its last use
+		r_VertexShader shader = { true, 0, "pool.vsh" };
+		shaderID_t const id = vertexPool.Add(shader);
+		vertexPool.AddRef(id);
+		vertexPool.AddRef(id);
+		vertexPool.Remove(id);
+		Check(id == 0 && releasedVertex == 0 && vertexPool.shaderList[0].refCount == 1, "a shader with two uses, one let go of: still kept");
+		vertexPool.Remove(id);
+		Check(releasedVertex == 1 && !vertexPool.shaderList[0].isValid, "and let go of with its last");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
