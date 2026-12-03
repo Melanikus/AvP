@@ -21,6 +21,12 @@ void MakeOnePixelPicture(IDirect3DDevice9 *device, const char *name, D3DCOLOR co
 	{
 		Con_PrintError(notMade);
 		LogDxError(result, __LINE__, kThisFile);
+
+		// The card made nothing, so there's nothing to lock: texture is null, and locking it was a crash while the game started. The picture's
+		// id is still given out, with no texture behind it, so everything that names it holds; releasing it lets go of nothing
+		// (R_ReleaseTexture skips a null). Added 2026-12-03 for the AvP port (tests/one_pixel_picture_test.cpp).
+		id = Tex_AddTexture(name, NULL, 1, 1, 32, TextureUsage_Normal);
+		return;
 	}
 
 	D3DLOCKED_RECT lock;
