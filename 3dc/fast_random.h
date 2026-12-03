@@ -22,6 +22,7 @@
 #ifndef FAST_RANDOM_H
 #define FAST_RANDOM_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 // The next of the game's random numbers, from 0 to 2,147,483,647. The game starts it from the clock as it starts (SetFastRandom). Asked
@@ -36,5 +37,12 @@ int SeededFastRandom(void);
 
 // Starts the seeded random numbers from this seed. The same seed always gives the same numbers after it.
 void SetSeededFastRandom(int seed);
+
+// THE TWO RINGS AS THEY STAND, for the sim's checksum (sim_checksum.h), which compares two runs' random numbers frame by frame: FastRandom's
+// ring, then the seeded one's, each as its numbers (four bytes each, lowest first), its place (four bytes, the same way) and whether it has
+// started (one byte, 1 or 0). It only reads them: nothing is drawn. Gives back how many bytes it wrote, kFastRandomStateBytes, or 0 (and
+// writes nothing) if room is smaller than that. Added 2026-12-03 by Melanikus for the AvP port.
+static const size_t kFastRandomStateBytes = (31 + 13) * 4 + 2 * (4 + 1);
+size_t FastRandom_StateBytes(uint8_t *out, size_t room);
 
 #endif

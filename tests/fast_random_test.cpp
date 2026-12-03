@@ -6,6 +6,7 @@
 #include "fast_random_test_numbers.h"
 
 #include <fstream>
+#include <string.h>
 #include <sstream>
 #include <stdio.h>
 #include <string>
@@ -127,6 +128,54 @@ static void TestJoiningTheGame()
 	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "3dc\\fast_random.cpp") && Has(ReadSourceFile("win32/VS2026/AvP.vcxproj.filters"), "3dc\\fast_random.cpp"), "the game builds the fresh code");
 }
 
+// The two rings as they stand, for the sim's checksum (fast_random.h, FastRandom_StateBytes): the same start gives the same bytes, reading
+// them draws nothing, a draw from either generator changes only its own ring's bytes, and too little room writes nothing. Added
+// 2026-12-03 by Melanikus for the AvP port.
+static void TestTheRingsAsTheyStand()
+{
+	uint8_t first[kFastRandomStateBytes];
+	uint8_t again[kFastRandomStateBytes];
+	size_t const mainBytes = 31 * 4 + 4 + 1;
+
+	FastRandom_StartFrom(7);
+	size_t const written = FastRandom_StateBytes(first, sizeof(first));
+	FastRandom_StartFrom(7);
+	FastRandom_StateBytes(again, sizeof(again));
+	Check(written == kFastRandomStateBytes && kFastRandomStateBytes == 186 && memcmp(first, again, sizeof(first)) == 0,
+		"the same start gives the same 186 bytes: the 31 numbers, the place and the started mark, then the seeded ring's 13 the same way");
+	Check(first[mainBytes - 1] == 1 && first[sizeof(first) - 1] == 1, "both rings say they have started");
+
+	FastRandom_StartFrom(7);
+	int const drawnWithoutLooking = FastRandom();
+	FastRandom_StartFrom(7);
+	FastRandom_StateBytes(again, sizeof(again));
+	FastRandom_StateBytes(again, sizeof(again));
+	Check(FastRandom() == drawnWithoutLooking, "reading them draws nothing: the next number is the one it would have been");
+
+	FastRandom_StartFrom(7);
+	(void)FastRandom();
+	FastRandom_StateBytes(again, sizeof(again));
+	Check(memcmp(first, again, mainBytes) != 0 && memcmp(first + mainBytes, again + mainBytes, sizeof(first) - mainBytes) == 0,
+		"one draw of FastRandom changes its own ring's bytes, and not the seeded ring's");
+
+	FastRandom_StartFrom(7);
+	(void)SeededFastRandom();
+	FastRandom_StateBytes(again, sizeof(again));
+	Check(memcmp(first, again, mainBytes) == 0 && memcmp(first + mainBytes, again + mainBytes, sizeof(first) - mainBytes) != 0,
+		"one draw of SeededFastRandom changes the seeded ring's bytes, and not FastRandom's");
+
+	uint8_t small[kFastRandomStateBytes];
+	memset(small, 0xab, sizeof(small));
+	bool untouched = FastRandom_StateBytes(small, sizeof(small) - 1) == 0 && FastRandom_StateBytes(0, sizeof(small)) == 0;
+
+	for (uint8_t const b : small)
+	{
+		untouched = untouched && b == 0xab;
+	}
+
+	Check(untouched, "with a byte too little room, or none, it writes nothing and gives back 0");
+}
+
 int main()
 {
 	puts("1. before anything is started");
@@ -137,6 +186,8 @@ int main()
 	TestTheMain();
 	puts("4. joining the game");
 	TestJoiningTheGame();
+	puts("5. the rings as they stand, for the sim's checksum");
+	TestTheRingsAsTheyStand();
 
 	printf("%s\n", checksFailed ? "SOME CHECKS FAILED" : "All checks passed");
 
