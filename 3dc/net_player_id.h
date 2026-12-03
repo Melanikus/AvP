@@ -34,9 +34,41 @@ inline bool NetPlayerId_For(const uint8_t installId[kNetInstallIdBytes], const u
 	}
 
 	NetCrypto_Wipe(id, kNetPlayerIdBytes);
-	(void)installId;
-	(void)fingerprint;
-	return false;
+
+	if (!installId || !fingerprint)
+	{
+		return false;
+	}
+
+	uint8_t any = 0;
+
+	for (size_t i = 0; i < kNetInstallIdBytes; i++)
+	{
+		any |= installId[i];
+	}
+
+	if (any == 0)
+	{
+		return false;
+	}
+
+	// The message: the label, a 0 byte so no label can run into the fingerprint, then the fingerprint's 32 bytes
+	static const char kLabel[] = "AVPx player id 1";
+	uint8_t const zero = 0;
+	NetCryptoPiece const pieces[] =
+	{
+		{ reinterpret_cast<const uint8_t *>(kLabel), sizeof(kLabel) - 1 },
+		{ &zero, 1 },
+		{ fingerprint, kNetServerFingerprintBytes }
+	};
+
+	if (!NetCrypto_HmacSha384(installId, kNetInstallIdBytes, pieces, sizeof(pieces) / sizeof(pieces[0]), id))
+	{
+		NetCrypto_Wipe(id, kNetPlayerIdBytes);
+		return false;
+	}
+
+	return true;
 }
 
 #endif
