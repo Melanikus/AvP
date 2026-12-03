@@ -34,7 +34,6 @@
 
 size_t const kNetIdentityStaticBytes = kNetCryptoP384PublicBytes + kNetPqKemPublicBytes;   // both public halves, as `s` sends them: 1,665
 size_t const kNetIdentityFingerprintBytes = 16;
-size_t const kNetIdentityFingerprintHexBytes = 2 * kNetIdentityFingerprintBytes + 1;    // 32 hex digits and the 0 that ends the text
 size_t const kNetIdentityIdBytes = kNetCryptoHashBytes;                                  // the whole id: SHA-384's 48 bytes
 size_t const kNetIdentityIdHexBytes = 2 * kNetIdentityIdBytes + 1;                       // 96 hex digits and the 0 that ends the text
 static_assert(kNetIdentityFingerprintBytes <= kNetIdentityIdBytes, "a fingerprint is the id's first bytes");
@@ -148,39 +147,9 @@ inline bool NetIdentity_IdFromHex(const char *hex, uint8_t out[kNetIdentityIdByt
 	return true;
 }
 
-// (The writer of a fingerprint as 32 hex digits went on 2026-11-10: the game no longer writes one since a listing names its host by the
-// whole id, above. REMOVED-CODE.md says where it is.)
-
-// A fingerprint from its 32 hex digits, as a listing gives it. Only small letters are taken, as the list writes them, and exactly 32
-// digits with nothing after them: anything else is refused (false, with out wiped), because a listing is input from outside the game.
-inline bool NetIdentity_FingerprintFromHex(const char *hex, uint8_t out[kNetIdentityFingerprintBytes])
-{
-	bool good = hex != NULL;
-
-	for (size_t i = 0; good && i < 2 * kNetIdentityFingerprintBytes; i++)
-	{
-		good = (hex[i] >= '0' && hex[i] <= '9') || (hex[i] >= 'a' && hex[i] <= 'f');
-	}
-
-	good = good && hex[2 * kNetIdentityFingerprintBytes] == 0;
-
-	if (!good)
-	{
-		NetCrypto_Wipe(out, kNetIdentityFingerprintBytes);
-		return false;
-	}
-
-	for (size_t i = 0; i < kNetIdentityFingerprintBytes; i++)
-	{
-		char const high = hex[2 * i];
-		char const low = hex[2 * i + 1];
-		int const h = high <= '9' ? high - '0' : high - 'a' + 10;
-		int const l = low <= '9' ? low - '0' : low - 'a' + 10;
-		out[i] = static_cast<uint8_t>(h * 16 + l);
-	}
-
-	return true;
-}
+// (A fingerprint's writer as 32 hex digits went on 2026-11-10, when a listing came to name its host by the whole id, above; and its
+// reader went on 2026-12-03 for the AvP port, version 118, with its one caller in the game, the access answer's reader. REMOVED-CODE.md
+// says where both are.)
 
 // Ends an identity: the P-384 key is destroyed inside CNG, and every byte of the rest is wiped. Safe to call twice, or on one never made.
 inline void NetIdentity_Free(NetIdentity *id)

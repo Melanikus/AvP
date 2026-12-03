@@ -1446,12 +1446,12 @@
 			]
 		},
 		{
-			"name": "a game's host id is read as the 16-byte fingerprint of before item 6, so every game's 96 digits are too long",
+			"name": "a game's host id is read as 32 hex digits, the fingerprint of before item 6, so every game's 96 digits are too long",
 			"changes": [
 				{
 					"file": "3dc/relay_list_text.cpp",
 					"from": "why = ReadString(r, hex, kNetIdentityIdHexBytes - 1, &length);",
-					"to": "why = ReadString(r, hex, kNetIdentityFingerprintHexBytes - 1, &length);"
+					"to": "why = ReadString(r, hex, 32, &length);"
 				}
 			]
 		},

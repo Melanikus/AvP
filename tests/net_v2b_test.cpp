@@ -220,13 +220,8 @@ static void TestIdentities()
 		BCheck(Equal(BHex(name, "fingerprint"), id->fingerprint, kNetIdentityFingerprintBytes),
 			std::string("its fingerprint (SHA-384 of \"AVPX-ID-2\" and both public keys, the first 16 bytes) is the file's"));
 
-		// Modified 2026-11-10 by Melanikus for the AvP port: the game no longer writes a fingerprint as hex (a listing names its host by the
-		// whole id, SERVER-BLOCKERS item 6), so its writer went, and the file's text is read the one way the game reads one. That reader
-		// takes exactly 32 small hex digits and nothing else, so this also proves the file writes them the way the list does.
-		const JsonValue *const written = TextMember(*b->Member(name), "fingerprint");
-		uint8_t back[kNetIdentityFingerprintBytes];
-		BCheck(written && NetIdentity_FingerprintFromHex(written->text.c_str(), back) && memcmp(back, id->fingerprint, sizeof(back)) == 0,
-			std::string("and the file's 32 small hex digits for it, read the game's one way, are the same 16 bytes"));
+		// (The file's 32 hex digits for the fingerprint were read back here the game's one way, till that reader went with its one caller,
+		// version 118: modified 2026-12-03 for the AvP port. Its bytes are checked just above.)
 
 		// Added 2026-11-10 by Melanikus for the AvP port (SERVER-BLOCKERS item 6): the whole id, which the listing carries and B's prologue
 		// mixes, is the file's, and the fingerprint is its first 16 bytes
@@ -243,25 +238,8 @@ static void TestIdentities()
 		BCheck(NetIdentity_IdFromHex(idHex, idBack) && memcmp(idBack, id->id, sizeof(idBack)) == 0, "and reads back to the same 48 bytes");
 	}
 
-	// A listing is input from outside the game: only exactly 32 small hex digits, with nothing after them
-	uint8_t out[kNetIdentityFingerprintBytes];
-	const char *const refused[] = {
-		"11E6E2DFDA44451C8E4328B8A7CD50CA",     // capitals: the list never writes them
-		"11e6e2dfda44451c8e4328b8a7cd50c",      // 31 digits
-		"11e6e2dfda44451c8e4328b8a7cd50ca0",    // 33
-		"11e6e2dfda44451c8e4328b8a7cd50cg",     // not a hex digit
-		"11e6e2dfda44451c8e4328b8a7cd50c ",     // a space
-		"",
-	};
-
-	for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); i++)
-	{
-		memset(out, 0xAA, sizeof(out));
-		bool const taken = NetIdentity_FingerprintFromHex(refused[i], out);
-		BCheck(!taken && Equal(Bytes(sizeof(out), 0), out, sizeof(out)), std::string("a listing's fingerprint \"") + refused[i] + "\" is refused, and nothing of it kept");
-	}
-
-	BCheck(!NetIdentity_FingerprintFromHex(NULL, out), "and no fingerprint at all is refused");
+	// (A listing's fingerprint, 32 small hex digits, was refused here the same way till version 118, when the game stopped reading one:
+	// modified 2026-12-03 for the AvP port.)
 
 	// The same for a listing's whole id: only exactly 96 small hex digits, with nothing after them (added 2026-11-10, item 6)
 	std::string const good = "11e6e2dfda44451c8e4328b8a7cd50ca9591aaeac21b0cebf78a1c8f482b280d02677182138983bb42df6aa7513139ef";
