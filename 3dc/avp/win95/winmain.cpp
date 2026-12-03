@@ -546,6 +546,37 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			// this one and turned the comparing on, so this still does that.
 			StaticSurfaceCompare = 1;
 		}
+		// The render seam (render_seam.h): the render lists through the seam's renderer, a frame's lists drawn both ways and compared, and
+		// the compare's own check that it can find a difference. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+		extern bool RenderSeam_New;
+		extern bool RenderSeam_DropCheck;
+		extern int RenderSeam_CompareFrame;
+		if (devSwitch("-rendernew"))
+		{
+			RenderSeam_New = true;
+			LogString("render seam: the render lists go through the seam's Direct3D 9 renderer (-rendernew)");
+		}
+		if (devSwitch("-renderdropcheck"))
+		{
+			RenderSeam_DropCheck = true;
+			LogString("render seam: the seam leaves out every other polygon, so the compare must find a difference (-renderdropcheck)");
+		}
+		char const *compareSwitch = devNumber("-rendercompare=");
+		if (compareSwitch)
+		{
+			// a frame from 1 to 1,000,000; anything else compares nothing, rather than quietly comparing a frame nobody asked for
+			char *afterNumber = 0;
+			long const asked = strtol(compareSwitch + strlen("-rendercompare="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				RenderSeam_CompareFrame = (int)asked;
+				LogString("render seam: frame " + std::to_string(asked) + "'s render lists are drawn both ways and compared (-rendercompare)");
+			}
+			else
+			{
+				LogString("render seam: -rendercompare= takes a frame from 1 to 1000000, so nothing is compared");
+			}
+		}
 		extern int KeptPrismsOff;
 		// not -nokeptprisms, for the same reason as -shadowsoff
 		// they're off unless this says otherwise, and -keptprismsoff is still accepted, so that an old launch option does no harm

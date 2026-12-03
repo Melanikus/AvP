@@ -132,6 +132,7 @@ param(
     [string]$Combat = '',
     [string]$Static = '',
     [string]$ShadowSwitches = '',
+    [string]$RenderSwitches = '', # the game's own render seam switches (3dc/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
     [switch]$HoldFire,     # in a watched fight he never fires, so that the alien reaches him
@@ -421,6 +422,10 @@ switch ($Static)
 # The game's own switches for trying out shadows, such as -shadowlights=8. Only those, because anything else could change what a run is without its result saying so. run.txt has them.
 if ($ShadowSwitches -and $ShadowSwitches -notmatch '^-shadow[a-z]+(=\d+)?( -shadow[a-z]+(=\d+)?)*$') { Stop-Here "-ShadowSwitches only takes the game's -shadow switches, and $ShadowSwitches isn't" }
 $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
+# The render seam's switches (3dc/render_seam.h), such as -rendercompare=120. Only those, for the same reason (added 2026-12-03 by Melanikus
+# (Dietrich) for the AvP port)
+if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The ways are on in every run since the flip (2026-11-11), and the game has no -alienways any more: -AlienWays only lets these through
 $alienWaysSwitch = ''
 if ($AlienWaysAim -ge 0 -and (-not $AlienWays -or $AlienWaysAim -gt 10000)) { Stop-Here "-AlienWaysAim is 0 to 10000 mm, and it needs -AlienWays" }
