@@ -254,14 +254,26 @@ bool TrackCarry_InsideTurnedBox(int32_t const point[3], int32_t const localMin[3
 
 bool TrackCarry_FloorLeaves(int32_t const last[3], int32_t const now[3], int32_t const floorNormal[3], int gravityAlongNormal)
 {
-	(void)last; (void)now; (void)floorNormal; (void)gravityAlongNormal; // RED: the stock collision decides
-	return false;
+	// how much the floor's speed up along its normal fell this frame: (last - now) onto the normal, over its length (in double: any length,
+	// and products past 32 bits)
+	double const normalSquared = (double)floorNormal[0] * floorNormal[0] + (double)floorNormal[1] * floorNormal[1] +
+		(double)floorNormal[2] * floorNormal[2];
+
+	if (!(normalSquared > 0.0))
+	{
+		return false;
+	}
+
+	double const fell = ((double)(last[0] - (double)now[0]) * floorNormal[0] + ((double)last[1] - now[1]) * floorNormal[1] +
+		((double)last[2] - now[2]) * floorNormal[2]) / sqrt(normalSquared);
+
+	// more than gravity can make him follow in the frame: the floor goes from under him
+	return fell > (double)gravityAlongNormal;
 }
 
 bool TrackCarry_Stands(int height, bool floorLeftHim)
 {
-	(void)floorLeftHim; // RED: the probe alone
-	return height >= -kTrackCarryRiderProbeMm && height <= kTrackCarryRiderProbeMm;
+	return height >= -kTrackCarryRiderProbeMm && height <= (floorLeftHim ? kTrackCarryTouchMm : kTrackCarryRiderProbeMm);
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)

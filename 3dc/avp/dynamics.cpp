@@ -3100,7 +3100,8 @@ void CarryingTrack_ForgetWhoStood()
 // between lowest and highest units below its feet (a height above the floor: below zero, a little into it). Not a sweep: a sweep gives up on a box
 // with any corner already behind a face, and on a floor tilted 25 degrees a 900-wide box's high corners are 210 into it (Frost's ramp, run 201959:
 // never standing, it took the push path and was lost). Says which floor, the nearest in height, in *floorNormal
-static bool CarryingTrack_FloorUnder(DYNAMICSBLOCK const *obDyn, int trackPolyCount, int lowest, int highest, VECTORCH *floorNormal)
+static bool CarryingTrack_FloorUnder(DYNAMICSBLOCK const *obDyn, int trackPolyCount, int lowest, int highest, VECTORCH *floorNormal,
+	int *heightFound = NULL)
 {
 	// its feet: the middle of its box's bottom (corner 0 holds its largest y, the game's down)
 	int64_t const fx = ((int64_t)obDyn->ObjectVertices[0].vx + obDyn->ObjectVertices[7].vx) / 2;
@@ -3159,6 +3160,11 @@ static bool CarryingTrack_FloorUnder(DYNAMICSBLOCK const *obDyn, int trackPolyCo
 		{
 			nearest = distance;
 			*floorNormal = poly->PolyNormal;
+
+			if (heightFound)
+			{
+				*heightFound = (int)height;
+			}
 		}
 	}
 
@@ -3172,10 +3178,14 @@ static bool CarryingTrack_FloorUnder(DYNAMICSBLOCK const *obDyn, int trackPolyCo
 	return nearest >= 0;
 }
 
-// Standing on the track: one of its floors under its feet, within the probe above or below them
-static bool CarryingTrack_Standing(DYNAMICSBLOCK const *obDyn, int trackPolyCount, VECTORCH *floorNormal)
+// Standing on the track: one of its floors under its feet, within the probe above or below them; one the floor has left (rule 14, or a
+// jump) only once he is back down on it (TrackCarry_Stands)
+static bool CarryingTrack_Standing(DYNAMICSBLOCK const *obDyn, int trackPolyCount, VECTORCH *floorNormal, bool floorLeftHim)
 {
-	return CarryingTrack_FloorUnder(obDyn, trackPolyCount, -kTrackCarryRiderProbeMm, kTrackCarryRiderProbeMm, floorNormal);
+	int height = 0;
+
+	return CarryingTrack_FloorUnder(obDyn, trackPolyCount, -kTrackCarryRiderProbeMm, kTrackCarryRiderProbeMm, floorNormal, &height) &&
+		TrackCarry_Stands(height, floorLeftHim);
 }
 
 // Above one of the track's floors, in the air within kTrackCarryAboardMm of it (rule 5: carried only in the track's first second)
@@ -3429,6 +3439,10 @@ static bool CarryingTrack_PinnedByCreature(STRATEGYBLOCK const *rider, DYNAMICSB
 	return false;
 }
 
+// The carrying track's frame as one step, as planned before its steps (MoveCarryingTrack sets it): rule 14 compares the floor's speed at a
+// rider this frame with last frame's before anything moves
+static AvPxRideStep CarryingTrackPlanned;
+
 // One object's lot in a step, decided before anything moves (rule 11)
 struct CarryingTrackJudged
 {
@@ -3549,6 +3563,7 @@ static TrackCarryOutcome CarryingTrack_Judge(STRATEGYBLOCK *sbPtr, AvPxRideStep 
 // for its momentum (CarryingTrack_See). False when it crushes something
 static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, bool firstStep)
 {
+	extern int GlobalFrameCounter;
 	TRACK_OBJECT_BEHAV_BLOCK const *const trackBehav = (TRACK_OBJECT_BEHAV_BLOCK const *)sbPtr->SBdataptr;
 	extern DAMAGE_PROFILE FallingDamage;
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -3645,19 +3660,42 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 			}
 		}
 
-		// flying with it since it left this vehicle's floor (TrackCarry_MovesWithHim): never solid to the riders, so never squeezed against
-		{
-			CarryingTrackRider const *record = CarryingTrack_Rider(sbPtr, obstaclePtr, false);
+		// what its momentum record says of it: last frame's standing, its velocity then, and whether it is flying since a takeoff from this track
+		CarryingTrackRider const *const record = CarryingTrack_Rider(sbPtr, obstaclePtr, false);
 
-			if (record && TrackCarry_MovesWithHim(false, record->flying, CarryingTrackClock - record->tookOff, true))
-			{
-				CarryingTrackAloft[aloftCount++] = obstaclePtr->SBdptr;
-			}
+		// flying with it since it left this vehicle's floor (TrackCarry_MovesWithHim): never solid to the riders, so never squeezed against
+		if (record && TrackCarry_MovesWithHim(false, record->flying, CarryingTrackClock - record->tookOff, true))
+		{
+			CarryingTrackAloft[aloftCount++] = obstaclePtr->SBdptr;
 		}
 
 		// standing on it, looked for first: a rider is carried even when one of the track's own walls touches it, and never pushed, lost or crushed
 		// by its own vehicle (the owner, 2026-12-02: "for v1 marine can clip")
-		standing = CarryingTrack_Standing(obDyn, trackPolyCount, &floorNormal);
+		standing = CarryingTrack_Standing(obDyn, trackPolyCount, &floorNormal, record && record->flying);
+
+		// RULE 14, THE FLOOR LEAVES HIM: at the frame's first step, one who stood on it last frame, when its planned speed away from him
+		// grows by more than this frame's gravity can make him follow, isn't carried this frame; his momentum's takeoff then hands him
+		// the velocity he had, and he flies by his own gravity until he comes back down onto it
+		if (firstStep && standing && record && record->stood && record->haveVelocity && record->frame == GlobalFrameCounter - 1)
+		{
+			VECTORCH place;
+
+			place.vx = obDyn->Position.vx + CarryingTrackPlanned.move.vx;
+			place.vy = obDyn->Position.vy + CarryingTrackPlanned.move.vy;
+			place.vz = obDyn->Position.vz + CarryingTrackPlanned.move.vz;
+			AvPxRide_TurnPoint(&CarryingTrackPlanned, &place);
+
+			int32_t const plannedCarry[3] = { place.vx - obDyn->Position.vx, place.vy - obDyn->Position.vy, place.vz - obDyn->Position.vz };
+			int32_t const normal[3] = { floorNormal.vx, floorNormal.vy, floorNormal.vz };
+			int32_t planned[3];
+
+			// this frame's gravity along the floor's normal (one long, up: its y is minus the share of up)
+			if (TrackCarry_Velocity(plannedCarry, NormalFrameTime, planned) &&
+				TrackCarry_FloorLeaves(record->velocity, planned, normal, MUL_FIXED(AccelDueToGravity, -floorNormal.vy)))
+			{
+				standing = false;
+			}
+		}
 
 		// THE HULL'S MOTION WHERE THIS OBJECT IS: the step's move, and the turn of its place round the pivot (avpx_ride.h; no rider named, so no
 		// rider's rounding leftover is touched). A step that only turns still moves the hull at the object (the turn push)
@@ -3959,6 +3997,13 @@ static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr)
 	CarryingTrackToldCount = 0;
 	CarryingTrackSeenCount = 0;
 	UpdateDisplayBlockData(sbPtr);
+
+	CarryingTrackPlanned.move.vx = toPosition.vx - fromPosition.vx;
+	CarryingTrackPlanned.move.vy = toPosition.vy - fromPosition.vy;
+	CarryingTrackPlanned.move.vz = toPosition.vz - fromPosition.vz;
+	CarryingTrackPlanned.pivot = toPosition;
+	CarryingTrackPlanned.from = fromMat;
+	CarryingTrackPlanned.to = toMat;
 
 	for (int s = 0; s < count && !held; s++)
 	{
