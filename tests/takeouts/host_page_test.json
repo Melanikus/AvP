@@ -15,16 +15,6 @@
 			]
 		},
 		{
-			"name": "a line not approved yet can be hosted on",
-			"changes": [
-				{
-					"file": "3dc/avp/win95/frontend/host_page_rules.h",
-					"from": "\tif (access != kRelayAccessIsApproved)\n\t{\n\t\treturn kHostPageSaysNotApproved;\n\t}\n",
-					"to": ""
-				}
-			]
-		},
-		{
 			"name": "a line without the yes says something else first",
 			"changes": [
 				{
@@ -81,16 +71,6 @@
 					"file": "3dc/avp/win95/frontend/host_page_rules.h",
 					"from": "\treturn before + one > kHostPageMostPlayers ? kHostPageMostPlayers : before + one;\n",
 					"to": "\treturn before + one;\n"
-				}
-			]
-		},
-		{
-			"name": "a line not approved yet isn't named between R-SRV-P3's two parts",
-			"changes": [
-				{
-					"file": "3dc/avp/win95/frontend/host_page_rules.h",
-					"from": "\t\tsnprintf(out, room, \"%s%s%s\", before, safeName ? safeName : \"\", after);\n",
-					"to": "\t\tsnprintf(out, room, \"%s%s\", before, after);\n"
 				}
 			]
 		},

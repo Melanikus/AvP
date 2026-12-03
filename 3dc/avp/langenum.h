@@ -1537,10 +1537,6 @@ enum TEXTSTRING_ID
 	TEXTSTRING_FINDGAMES_LINE_ASKING,        // being asked
 	TEXTSTRING_FINDGAMES_LINE_NOANSWER,      // no answer, before the list code's own why
 	TEXTSTRING_FINDGAMES_LINE_NOTASKED,      // past the first 8 lines
-	// A line this PC isn't approved on yet, on the games page and the host page, in PO's ruling's words (R-SRV-P3): "Not approved on <name>
-	// yet: ask on the Online page", the line's name between the two parts (2026-11-11)
-	TEXTSTRING_NOTAPPROVED_BEFORE,
-	TEXTSTRING_NOTAPPROVED_AFTER,
 	// The host page (host_page.h; added 2026-11-11 by Melanikus for the AvP port, in place of the Multiplayer page's Host on row)
 	TEXTSTRING_HOSTPAGE_TITLE,               // "Host on"
 	TEXTSTRING_HOSTPAGE_CHOOSE,              // the page's question, its first row, which chooses nothing
@@ -1555,7 +1551,6 @@ enum TEXTSTRING_ID
 	TEXTSTRING_HOSTPAGE_REGION,
 	TEXTSTRING_HOSTPAGE_MS,                  // after a round trip's number
 	TEXTSTRING_HOSTPAGE_NOYES,               // why a line can't be chosen: no yes yet
-	TEXTSTRING_HOSTPAGE_REFUSED,             // its owner refused this PC
 	TEXTSTRING_HOSTPAGE_ASKING,              // its server is being asked
 	TEXTSTRING_HOSTPAGE_NOANSWER,            // before the list code's own why
 	TEXTSTRING_HOSTPAGE_NOTASKED_BEFORE,     // past the lines a find asks, the number between
