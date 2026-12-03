@@ -173,6 +173,14 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count);
 // player was crushed for it. Its middle was below the trolley's floor. The level and its props are solid wherever they are
 bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim, bool insideVehicle);
 
+// Inside the vehicle (rule 12's insideVehicle): a point inside the vehicle's OWN box, its shape's extents (localMin..localMax, the shape's
+// own axes) placed at "at" and turned by "turn" (the game's matrix by rows, 65536 long: a point's place in the world is at + x row 1 +
+// y row 2 + z row 3, as RotateVector does). Not the box its step sweeps for the collision code, a cube as far every way as the shape's
+// largest reach (about 4.5 m for the trolley): a guard standing under the ramp, his middle 859 mm below the trolley's floor, counted as
+// inside it and solid, and the player was crushed again (Drake's R5 on 13c47737, run 220012)
+bool TrackCarry_InsideTurnedBox(int32_t const point[3], int32_t const localMin[3], int32_t const localMax[3], int32_t const turn[9],
+	int32_t const at[3]);
+
 // Rule 12's CARRIED TOGETHER: what moves with a rider this step, so is never solid to him. A rider carried this step; and one that took off
 // from THIS vehicle no longer ago than a jump may last (kTrackCarryAboardTime) and is still inside the box its step sweeps: rule 9 handed
 // it the vehicle's velocity, so it flies along with him and his carry isn't closing on it (Bishop, on Drake's R4, run 214309: an alien
