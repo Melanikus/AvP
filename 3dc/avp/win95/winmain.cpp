@@ -714,6 +714,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			RenderSeam_New = true;
 			LogString("render seam: the render lists go through the seam's Direct3D 9 renderer (-rendernew)");
 		}
+		// A run with no screen (render_tripwire.h): no Direct3D, a stand-in device that counts every call made to it, and the render
+		// lists drawn by the renderer that draws nothing. Added 2026-12-03 for the AvP port.
+		extern bool Headless;
+		extern bool HeadlessControl;
+		if (devSwitch("-renderheadless"))
+		{
+			Headless = true;
+			LogString("headless: no Direct3D; a stand-in device counts every call made to it, and the render lists go to the renderer that "
+				"draws nothing (-renderheadless)");
+			if (devSwitch("-renderheadlesscontrol"))
+			{
+				HeadlessControl = true;
+				LogString("headless: the control, one deliberate call to the stand-in on the first frame, which its count must name "
+					"(-renderheadlesscontrol)");
+			}
+		}
 		if (devSwitch("-renderdropcheck"))
 		{
 			RenderSeam_DropCheck = true;

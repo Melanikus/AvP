@@ -76,6 +76,7 @@
 #include "console.h"
 #include "texture_size_check.h"
 #include "render_seam.h"
+#include "render_tripwire.h"
 #include "one_pixel_picture.h"
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
@@ -428,6 +429,14 @@ bool R_BeginScene()
 {
 	ProcessorStageClock clock(kProcessorBeginScene);
 
+	// A run with no screen (-renderheadless, render_tripwire.h) has no card to lose, no scene and nothing to clear: the frame starts
+	// with only the game's own count put back. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		nDrawIndexedPrimCalls = 0;
+		return true;
+	}
+
 	// check for lost device
 	LastError = d3d.lpD3DDevice->TestCooperativeLevel();
 	if (FAILED(LastError))
@@ -563,6 +572,12 @@ bool R_BeginScene()
 
 bool R_EndScene()
 {
+	// A run with no screen opened no scene (R_BeginScene), so there's none to close
+	if (Headless)
+	{
+		return true;
+	}
+
 	LastError = d3d.lpD3DDevice->EndScene();
 	if (FAILED(LastError))
 	{
@@ -2389,19 +2404,12 @@ bool R_ChangeResolution(uint32_t width, uint32_t height)
 }
 
 // need to redo all the enumeration code here, as it's not very good..
-bool InitialiseDirect3D()
+// The card's own device, made as the settings ask: the adapter, its display mode and formats, the window's size, and the presentation
+// (d3dpp). width and height come in as the settings' and go out as the mode chosen. False, with the reason in the console, when there's
+// no Direct3D or no device. (Moved out of InitialiseDirect3D 2026-12-03 for the AvP port, so that a run with no
+// screen can take another way: its lines are as they were, d3dpp now given to it.)
+static bool MakeTheCardsDevice(uint32_t &width, uint32_t &height, bool useTripleBuffering, bool useVSync, D3DPRESENT_PARAMETERS &d3dpp)
 {
-	// clear log file first, then write header text
-//	ClearLog();
-	Con_PrintMessage("Starting to initialise Direct3D9");
-
-	// grab the users selected resolution from the config file
-	uint32_t width       = Config_GetInt("[VideoMode]", "Width", 800);
-	uint32_t height      = Config_GetInt("[VideoMode]", "Height", 600);
-//	uint32_t colourDepth = Config_GetInt("[VideoMode]", "ColourDepth", 32);
-	bool useTripleBuffering = Config_GetBool("[VideoMode]", "UseTripleBuffering", false);
-	bool useVSync = Config_GetBool("[VideoMode]", "UseVSync", true);
-
 	// set some defaults
 	uint32_t defaultDevice = D3DADAPTER_DEFAULT;
 	bool windowed = false;
@@ -2412,9 +2420,6 @@ bool InitialiseDirect3D()
 	if (WindowMode == WindowModeSubWindow) {
 		windowed = true;
 	}
-
-	// Zero d3d structure
-	ZeroMemory(&d3d, sizeof(D3DINFO));
 
 	// Set up Direct3D interface object
 	d3d.lpD3D = Direct3DCreate9(D3D_SDK_VERSION);
@@ -2584,7 +2589,6 @@ bool InitialiseDirect3D()
 	}
 
 	// set up the presentation parameters
-	D3DPRESENT_PARAMETERS d3dpp;
 	ZeroMemory (&d3dpp, sizeof(D3DPRESENT_PARAMETERS));
 	d3dpp.hDeviceWindow = hWndMain;
 	d3dpp.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -2679,6 +2683,46 @@ bool InitialiseDirect3D()
 	{
 		Con_PrintError("Could not create Direct3D device");
 		LogDxError(LastError, __LINE__, kThisFile);
+		return false;
+	}
+
+	return true;
+}
+
+bool InitialiseDirect3D()
+{
+	// clear log file first, then write header text
+//	ClearLog();
+	Con_PrintMessage("Starting to initialise Direct3D9");
+
+	// grab the users selected resolution from the config file
+	uint32_t width       = Config_GetInt("[VideoMode]", "Width", 800);
+	uint32_t height      = Config_GetInt("[VideoMode]", "Height", 600);
+//	uint32_t colourDepth = Config_GetInt("[VideoMode]", "ColourDepth", 32);
+	bool useTripleBuffering = Config_GetBool("[VideoMode]", "UseTripleBuffering", false);
+	bool useVSync = Config_GetBool("[VideoMode]", "UseVSync", true);
+
+	// Zero d3d structure
+	ZeroMemory(&d3d, sizeof(D3DINFO));
+
+	// The presentation's settings: what the card's device is made with, or, in a run with no screen, only the size and formats the rest
+	// of this reads
+	D3DPRESENT_PARAMETERS d3dpp;
+	ZeroMemory(&d3dpp, sizeof(D3DPRESENT_PARAMETERS));
+
+	// A run with no screen (-renderheadless, render_tripwire.h): no Direct3D and no card's device. The stand-in takes the device's place, so
+	// everything below that would use one is counted, and answered with a failure. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		d3d.lpD3DDevice = Tripwire_Device();
+		d3dpp.BackBufferWidth = width;
+		d3dpp.BackBufferHeight = height;
+		d3dpp.BackBufferFormat = D3DFMT_X8R8G8B8;
+		d3dpp.AutoDepthStencilFormat = D3DFMT_D24S8;
+		Con_PrintMessage("Headless: no Direct3D9 and no device; a stand-in counts every call made to one (render_tripwire.h)");
+	}
+	else if (!MakeTheCardsDevice(width, height, useTripleBuffering, useVSync, d3dpp))
+	{
 		return false;
 	}
 
@@ -3000,13 +3044,13 @@ bool InitialiseDirect3D()
 	d3d.lightLampShineEffect = d3d.effectSystem->Add("lightLampShine", "shadowBlur.vsh", "lightLampShine.psh", d3d.mainDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 
-	// we should bail out if the shaders can't be loaded
-	if ((d3d.mainEffect  == kNullShaderID)    ||
+	// we should bail out if the shaders can't be loaded (a run with no screen has none, and draws nothing: -renderheadless)
+	if (!Headless && ((d3d.mainEffect  == kNullShaderID)    ||
 		(d3d.orthoEffect == kNullShaderID)    ||
 		(d3d.decalEffect == kNullShaderID)    ||
 		(d3d.particleEffect == kNullShaderID) ||
 		(d3d.fmvEffect   == kNullShaderID)    || // make this optional?
-		(d3d.tallTextEffect == kNullShaderID))   // make this optional?
+		(d3d.tallTextEffect == kNullShaderID)))   // make this optional?
 	{
 		return false;
 	}
@@ -3053,6 +3097,16 @@ void SetTransforms()
 
 void FlipBuffers()
 {
+	// The headless run's control (render_tripwire.h): one deliberate call to the stand-in, on the first frame, only with -renderheadlesscontrol
+	Tripwire_TheControl();
+
+	// A run with no screen shows nothing and saves no screen: only the frame's timing goes on, as for a frame shown
+	if (Headless)
+	{
+		FrameTiming_FrameShown();
+		return;
+	}
+
 	// The render seam's whole-screen picture, for comparing two runs (render_seam.h): nothing unless -dev asked for it. Added 2026-12-03
 	// for the AvP port.
 	RenderSeam_ScreenBeforeItsShown();
@@ -3073,6 +3127,12 @@ void FlipBuffers()
 
 void ReleaseDirect3D()
 {
+	// A run with no screen writes how many calls the stand-in had, and from where (render_tripwire.h), before anything is released
+	if (Headless)
+	{
+		Tripwire_Report();
+	}
+
 	Font_Release();
 
 	Tex_DeInit();
