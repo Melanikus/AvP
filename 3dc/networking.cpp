@@ -983,13 +983,15 @@ static void RelayV2Forget()
 	relayV2WantsPlayerId = false;
 }
 
-// The session's words for why it ended, the game's own fixed words. Refusal 22 (a player the relay hasn't approved) gets no answer at all
-// from the relay, so the game can't tell it from 7: the words say what the player can do, and never claim which it was (Primary's words).
+// The session's words for why it ended, the game's own fixed words. The relay answers no refusal (a key its ban list names, refusal 22, or
+// a handshake over one of its limits), so the game can't tell one from a relay that's down or busy (7): the words say what it may be and
+// what the player can do, and never claim which it was. (Modified 2026-12-03 for the AvP port, version 118: no access request is sent
+// any more, so the words no longer point at one; a wrong password has words of its own, NetRelay_WhyAfterPassword.)
 static const char *RelayV2WhyText(int why)
 {
 	switch (why)
 	{
-		case kNetRelayV2NoAnswer: return "the relay didn't answer (if you haven't been approved on this server yet, ask for access on the online page)";
+		case kNetRelayV2NoAnswer: return "the relay didn't answer (it may be down or busy, or this PC's key may be banned there: try again in a moment)";
 		case kNetRelayV2BadCookie: return "the relay's answer wasn't one it could have sent";
 		default: return "the handshake with the relay failed";
 	}
