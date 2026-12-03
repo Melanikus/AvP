@@ -334,9 +334,12 @@ int const kRelayListFirstCallTries = 3;
 // was the last try). With each try's 5 s, the longest it can all take is 3 x 5 s + 1 s + 2 s = 18 s.
 inline int RelayList_WaitBeforeTry(int triesDone, bool neverConnected)
 {
-	(void)triesDone;
-	(void)neverConnected;
-	return -1;
+	if (!neverConnected || triesDone < 1 || triesDone >= kRelayListFirstCallTries)
+	{
+		return -1;
+	}
+
+	return 1000 * triesDone;
 }
 
 #endif

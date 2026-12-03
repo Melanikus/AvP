@@ -1053,7 +1053,7 @@ static void TestTheCalls()
 	// ends without one keeps its words; keys that don't match stay refused.
 	std::string const check = SourceSlice(source, "const char *CheckTheServer(Shared *s)\n\t{", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const startsAgain = check.find("s->serverWhy = NULL;");
-	size_t const asks = check.find("Answer const a = CallChecked(s, L\"GET\", L\"/v1/relay-keys\"");
+	size_t const asks = check.find("Answer a = CallChecked(s, L\"GET\", L\"/v1/relay-keys\"");   // not const since 2026-12-03: made again (TestTheFirstCallAgain)
 	Check(startsAgain != std::string::npos && asks != std::string::npos && startsAgain < asks,
 		"SOURCE: each check of the server starts as \"no answer yet\", whatever the last one ended with");
 	Check(Has(check, "return CantUse(s, a.why);") && Has(check, "return CantUse(s, kSaidNo);") && Has(check, "return CantUse(s, RelayList_RefusalWords(refusal));"),
