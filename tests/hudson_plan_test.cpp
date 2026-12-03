@@ -419,8 +419,8 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New_York", &plan) == 0 &&
 			strcmp(plan.hostOn, "New York") == 0 && plan.joinOn[0] == 0,
 			"hoston=New_York: the host chooses \"New York\", its _ a space again, and joins nothing");
-		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=Frankfurt", &plan) == 0 && strcmp(plan.hostOn, "Frankfurt") == 0,
-			"hoston=Frankfurt: a one-word name is itself");
+		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=Friends", &plan) == 0 && strcmp(plan.hostOn, "Friends") == 0,
+			"hoston=Friends: a one-word name is itself");
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=eu-1.b_c", &plan) == 0 && strcmp(plan.hostOn, "eu-1.b c") == 0,
 			"hoston= takes -, . and digits as they are");
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=abcdefghijklmnopqrstuvwxyz01234", &plan) == 0 &&
@@ -440,7 +440,7 @@ static void TestBadPlans()
 	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New__York", kHudsonRefusedHostOnName);
 	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New/York", kHudsonRefusedHostOnName);
 	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=abcdefghijklmnopqrstuvwxyz012345", kHudsonRefusedHostOnName);
-	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New_York hoston=Frankfurt", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New_York hoston=Friends", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join joinon=New_York", kHudsonRefusedJoinOnWithoutFindGames);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join findgames=yes joinon=New%York", kHudsonRefusedJoinOnName);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join findgames=yes joinon=New_York joinon=New_York", kHudsonRefusedAskedTwice);

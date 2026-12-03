@@ -130,7 +130,7 @@ int main()
 	// THE LAYOUT: every number of lines up to servers.cfg's 64, and more
 	TheRowsFit(0, "with no line, no row is shown");
 	TheRowsFit(1, "with 1 line, its row fits");
-	TheRowsFit(2, "with 2 lines (New York and Frankfurt), both rows fit");
+	TheRowsFit(2, "with 2 lines (New York and one added by hand), both rows fit");
 	TheRowsFit(8, "with 8 lines, the most one find asks, all 8 rows fit at once");
 	TheRowsFit(9, "with 9 lines, a screenful at a time, every row fits");
 	TheRowsFit(64, "with 64 lines, servers.cfg's limit, every row fits");
@@ -260,8 +260,8 @@ int main()
 	words.after[kHostPageSaysNotAsked] = " servers in servers.cfg are asked";
 	words.before[kHostPageSaysNoYes] = "100%s %n";
 	char line[200];
-	HostPage_WhyLine(words, kHostPageSaysNotApproved, "Frankfurt", NULL, line, sizeof(line));
-	Check(strcmp(line, "Not approved on Frankfurt yet: ask on the Online page") == 0, "a line not approved yet: \"Not approved on <name> yet: ask on the Online page\" (R-SRV-P3)");
+	HostPage_WhyLine(words, kHostPageSaysNotApproved, "Friends", NULL, line, sizeof(line));
+	Check(strcmp(line, "Not approved on Friends yet: ask on the Online page") == 0, "a line not approved yet: \"Not approved on <name> yet: ask on the Online page\"");
 	HostPage_WhyLine(words, kHostPageSaysNoAnswer, "New York", "the server couldn't be reached", line, sizeof(line));
 	Check(strcmp(line, "no answer: the server couldn't be reached") == 0, "a line that didn't answer: the game's own why");
 	HostPage_WhyLine(words, kHostPageSaysNotAsked, "Ninth", NULL, line, sizeof(line));
@@ -271,7 +271,7 @@ int main()
 	HostPage_WhyLine(words, kHostPageSaysCanHost, "X", NULL, line, sizeof(line));
 	Check(line[0] == 0, "a line that can be chosen has no why");
 	char small[8];
-	HostPage_WhyLine(words, kHostPageSaysNotApproved, "Frankfurt", NULL, small, sizeof(small));
+	HostPage_WhyLine(words, kHostPageSaysNotApproved, "Friends", NULL, small, sizeof(small));
 	Check(strlen(small) == sizeof(small) - 1, "a why too long for its room is cut, and always ended");
 
 	// THE GAME'S HALF, read as text: what the rules can't prove alone

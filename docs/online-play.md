@@ -69,9 +69,9 @@ nowhere else: not in the settings, not on the command line.
 - **Each run asks again.** As the Multiplayer page opens, the game asks every server you've said yes to whether it has let this PC in, so
   the game lists and the host page know without a visit to the Online page.
 
-**Our own servers are open; a server you added asks first** (since 2026-12-02).
-New York and Frankfurt, the servers the game ships with, need no yes: the game knows them by their address, ports and key, built into
-the game, never by what servers.cfg says, and checks their key before a byte goes. A line you added yourself asks once: the first time you
+**Our own server is open; a server you added asks first** (since 2026-12-02).
+New York, the server the game ships with, needs no yes: the game knows it by its address, ports and key, built into the game, never by what
+servers.cfg says, and checks its key before a byte goes. A line you added yourself asks once: the first time you
 press Enter on its row, the game shows you that server: its name, its address as servers.cfg has it, where that is (on the internet, on this PC, or
 on your own network), and the two ends of its key. It also says what its owner sees: "Its owner approves their own players, and sees your
 name, your key and your address while you play."
