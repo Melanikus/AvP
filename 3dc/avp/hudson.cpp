@@ -2128,6 +2128,19 @@ static void Hudson_GunTriesRevolverReloads(PLAYER_STATUS *status, DWORD seconds)
 	}
 }
 
+// THE FIGHT'S CLOCK. These timers decide what happens in the world: when the fight's aliens are made and how long between them, the gun's
+// states, settling and holds, a strategy's stages, when a walk may start. With -renderfixedtime every frame counts as 16 ms (render_seam.h),
+// and then they count GAME time, the frame number times 16 ms, so a slow frame (a screen saved, a busy machine) moves nothing and two runs
+// of the same game do the same things on the same frames. Without it, the wall clock, as always. The run's own times (the watchdog, frames
+// that stop, the result, films, the log's times, seconds=) are the wall clock either way. Added 2026-12-03 for the AvP port.
+static DWORD HudsonClock()
+{
+	extern bool RenderSeam_FixedTime;
+	extern int GlobalFrameCounter;
+
+	return RenderSeam_FixedTime ? (DWORD)GlobalFrameCounter * 16u : GetTickCount();
+}
+
 void Hudson_GunInput(void *playerStatus)
 {
 	if (!HudsonRunIsOn || plan.gunSlot == 0 || levelHasEnded)
@@ -2142,7 +2155,7 @@ void Hudson_GunInput(void *playerStatus)
 	static bool pictureTaken[kGunMostStatesWithPictures] = { false };
 
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
-	DWORD const now = GetTickCount();
+	DWORD const now = HudsonClock();
 
 	if (started == 0)
 	{
@@ -2309,7 +2322,7 @@ void Hudson_GunInput(void *playerStatus)
 	{
 		static DWORD lastMirrorPicture = 0;
 		static int mirrorPictures = 0;
-		DWORD const clock = GetTickCount();
+		DWORD const clock = HudsonClock();
 
 		status->Mvt_InputRequests.Flags.Rqst_TurnRight = 1;
 		status->Mvt_TurnIncrement = ONE_FIXED / 2;
@@ -3165,7 +3178,7 @@ static void StartThisView(STRATEGYBLOCK *marine)
 	marineStage = kMarineSettling;
 	framesInThisStage = 0;
 	framesSettled = 0;
-	settlingSince = GetTickCount();
+	settlingSince = HudsonClock();
 	lastSettlingReportAt = settlingSince;
 	toldToFaceFrom = marine->DynPtr->Position;
 }
@@ -3264,7 +3277,7 @@ static void MakeTheMarine(LONG frame)
 	if (plan.combatAlien)
 	{
 		MakeThePlayerAGhost();
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = HudsonClock();
 	}
 
 	// CreateMarineBot counts its weapons from 1, and 0 means a random one. The rifle is number 0 in the game's own list, so it's asked for as that plus 1. Without this, a run's marine could have any gun, and one run couldn't be compared with the next.
@@ -3470,7 +3483,7 @@ static bool WatchTheStrategy(LONG frame)
 	}
 
 	VECTORCH const place = marine->DynPtr->Position;
-	DWORD const now = timeGetTime();
+	DWORD const now = HudsonClock();
 
 	if (strategyStage == kStrategySettling)
 	{
@@ -3756,7 +3769,7 @@ static void WatchTheAlienStarts(const STRATEGYBLOCK *marine, const STRATEGYBLOCK
 	SYSTEMTIME now;
 
 	GetLocalTime(&now);
-	watchStartedAt = GetTickCount();
+	watchStartedAt = HudsonClock();
 	watchFirstBlowAt = 0;
 	watchSecondsLogged = 0;
 	memcpy(watchAlienName, alien->SBname, sizeof(watchAlienName));
@@ -3811,7 +3824,7 @@ static void MakeTheOtherAliens(LONG frame);
 
 static bool WatchTheAlien(const STRATEGYBLOCK *marine, const STRATEGYBLOCK *alien, LONG frame)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = HudsonClock();
 	VECTORCH const here = alien->DynPtr->Position;
 	WatchSurface const surface = SurfaceItsOn(alien->DynPtr);
 
@@ -4044,7 +4057,7 @@ static void MakeTheOtherAliens(LONG frame)
 	static const int kApart = 2000;   // mm, along the floor
 	static const int offsets[kHudsonMostTogether - 1][2] = { { kApart, 0 }, { -kApart, 0 }, { 0, kApart }, { 0, -kApart }, { kApart, kApart }, { -kApart, kApart }, { kApart, -kApart } };
 	char line[200] = { 0 };
-	DWORD const now = GetTickCount();
+	DWORD const now = HudsonClock();
 
 	while (togetherTried < plan.watchTogether - 1 && togetherTried < kHudsonMostTogether - 1 && now - togetherFirstAt >= (DWORD)(togetherTried + 1) * (DWORD)plan.watchEveryMs)
 	{
@@ -4157,7 +4170,7 @@ static void MakeTheAlien(STRATEGYBLOCK *marine, LONG frame)
 	alienHealthLastFrame = alien->SBDamageBlock.Health;
 	aliensMade++;
 	thisAlienIsHisTarget = false;
-	alienLastHurtAt = GetTickCount();
+	alienLastHurtAt = HudsonClock();
 	InterlockedExchange(&enemyState, kEnemyAlive);
 
 	// the same field a level would set, so that he's looking the right way. Seeing it, and what to do about it, is up to him
@@ -4179,7 +4192,7 @@ static void MakeTheAlien(STRATEGYBLOCK *marine, LONG frame)
 	if (plan.watchTogether > 1)
 	{
 		togetherFirst = spot;
-		togetherFirstAt = GetTickCount();
+		togetherFirstAt = HudsonClock();
 		togetherTried = 0;
 		otherAliensMade = 0;
 		togetherSaidHowMany = false;
@@ -4230,7 +4243,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 
 	if (marineStage == kMarineSettling)
 	{
-		if (GetTickCount() - thisPartOfTheFightStartedAt >= kMillisecondsBeforeTheAlien)
+		if (HudsonClock() - thisPartOfTheFightStartedAt >= kMillisecondsBeforeTheAlien)
 		{
 			MakeTheAlien(marine, frame);
 		}
@@ -4245,7 +4258,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 			AskForAFightPicture("after-the-kill");
 		}
 
-		DWORD const sinceTheKill = GetTickCount() - thisPartOfTheFightStartedAt;
+		DWORD const sinceTheKill = HudsonClock() - thisPartOfTheFightStartedAt;
 
 		if (aliensMade < plan.combatAliens)
 		{
@@ -4299,7 +4312,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 	if (alien && alien->SBDamageBlock.Health < alienHealthLastFrame)
 	{
 		hurtThisFrame = true;
-		alienLastHurtAt = GetTickCount();
+		alienLastHurtAt = HudsonClock();
 		InterlockedIncrement(&timesItWasHurt);
 		_snprintf(line, sizeof(line) - 1, "hudson: the alien was hurt at frame %ld, and has %d health left", frame, alien->SBDamageBlock.Health >> ONE_FIXED_SHIFT);
 		LogString(line);
@@ -4324,7 +4337,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 		LogString(line);
 		marineStage = kMarineAfterTheKill;
 		framesInThisStage = 0;
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = HudsonClock();
 		return;
 	}
 
@@ -4340,7 +4353,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 	}
 
 	// Nothing in the game ends a fight like this one, so the run has to, or it would stand here until frames= ran out.
-	if (GetTickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)
+	if (HudsonClock() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)
 	{
 		ReportTheFight(marine, status, alien, frame);
 		InterlockedIncrement(&fightsStalled);
@@ -4354,7 +4367,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 
 		marineStage = kMarineAfterTheKill;
 		framesInThisStage = 0;
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = HudsonClock();
 		return;
 	}
 
@@ -4411,7 +4424,7 @@ void Hudson_HeWasHit(STRATEGYBLOCK *block, int kind)
 
 	if (plan.watchAlien && watchFirstBlowAt == 0 && marineStage == kMarineFighting && theWatchedAliensOwn)
 	{
-		watchFirstBlowAt = GetTickCount();
+		watchFirstBlowAt = HudsonClock();
 		InterlockedExchange(&watchReachedMilliseconds, (LONG)(watchFirstBlowAt - watchStartedAt));
 
 		char reached[120] = { 0 };
@@ -4462,7 +4475,7 @@ static void SayWhySettlingIsTakingSoLong(const STRATEGYBLOCK *marine, LONG frame
 	MARINE_STATUS_BLOCK const *const status = (const MARINE_STATUS_BLOCK *)marine->SBdataptr;
 	char line[260] = { 0 };
 
-	_snprintf(line, sizeof(line) - 1, "hudson: frame %ld: he's been settling for %lu seconds. Standing still: %s. Facing the way he was told: %s. He's at %d %d %d, facing %d %d, told %d %d, in state %d, with %s", frame, (unsigned long)((GetTickCount() - settlingSince) / 1000),
+	_snprintf(line, sizeof(line) - 1, "hudson: frame %ld: he's been settling for %lu seconds. Standing still: %s. Facing the way he was told: %s. He's at %d %d %d, facing %d %d, told %d %d, in state %d, with %s", frame, (unsigned long)((HudsonClock() - settlingSince) / 1000),
 		stoodStill ? "yes" : "no", facing ? "yes" : "no", marine->DynPtr->Position.vx, marine->DynPtr->Position.vy, marine->DynPtr->Position.vz, marine->DynPtr->OrientMat.mat31, marine->DynPtr->OrientMat.mat33, wantedX, wantedZ, (int)status->behaviourState, status->Target ? "a target" : "no target");
 	LogString(line);
 
@@ -4595,9 +4608,9 @@ static void WatchTheMarine(LONG frame)
 			}
 		}
 
-		if (GetTickCount() - lastSettlingReportAt >= kMillisecondsBetweenSettlingReports)
+		if (HudsonClock() - lastSettlingReportAt >= kMillisecondsBetweenSettlingReports)
 		{
-			lastSettlingReportAt = GetTickCount();
+			lastSettlingReportAt = HudsonClock();
 			SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);
 		}
 
@@ -4626,7 +4639,7 @@ static void WatchTheMarine(LONG frame)
 			SayWhereHeIs("a hold starts", frame, marine);
 			marineStage = kMarineHolding;
 			framesInThisStage = 0;
-			holdStartedAt = GetTickCount();
+			holdStartedAt = HudsonClock();
 			pictureTakenThisHold = false;
 			visionTakenThisHold = false;
 
@@ -4641,7 +4654,7 @@ static void WatchTheMarine(LONG frame)
 				DrawThisCase();
 			}
 		}
-		else if (GetTickCount() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle))
+		else if (HudsonClock() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle))
 		{
 			SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);
 			SayWhereHeIs("he won't settle", frame, marine);
@@ -4692,20 +4705,20 @@ static void WatchTheMarine(LONG frame)
 
 			caseNow = 0;
 		}
-		else if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
+		else if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? HudsonClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
 		{
 			pictureIsDue = true;
 			pictureTakenThisHold = true;
 		}
 
 		// In the middle of a hold, the same as a picture, once he's had time to be still
-		if (plan.vision && !visionTakenThisHold && (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
+		if (plan.vision && !visionTakenThisHold && (plan.holdSeconds > 0 ? HudsonClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
 		{
 			visionIsDue = true;
 			visionTakenThisHold = true;
 		}
 
-		if (plan.compareRelief || (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))
+		if (plan.compareRelief || (plan.holdSeconds > 0 ? HudsonClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))
 		{
 			SayWhereHeIs("the hold ends", frame, marine);
 			InterlockedIncrement(&viewsDone);
@@ -5834,7 +5847,7 @@ void Hudson_TheLevelStartedAgain()
 	// With dieat=, the walk is for after the restart
 	if (plan.walkSaid && plan.dieAtSeconds != 0)
 	{
-		walkMayStartAt = GetTickCount() + 3000;
+		walkMayStartAt = HudsonClock() + 3000;
 	}
 }
 
@@ -11344,7 +11357,7 @@ static const int kWalkCloseEnough = 500;   // mm, along the ground
 
 static void WalkHim(PLAYER_STATUS *status)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = HudsonClock();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 
 	if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)
