@@ -1,6 +1,7 @@
-// render_tripwire_device.h: made by tools/gen-tripwire.js from the Windows SDK 10.0.26100.0's d3d9.h (IDirect3DDevice9, 119 methods).
-// Not written by hand: run the tool again, never edit this. A stand-in for the card that refuses everything and counts each call,
-// for the tests that need one (one_pixel_picture_test.cpp): its includer defines Tripwire_Note(int call, void *where) before it.
+// render_tripwire_device.h: made by tools/gen-tripwire.js from the Windows SDK 10.0.26100.0's d3d9.h (IDirect3DDevice9, 119 methods; IDirect3DTexture9, 22).
+// Not written by hand: run the tool again, never edit this. Stand-ins for the card that refuse everything and count each call, for the
+// tests that need one (one_pixel_picture_test.cpp): its includer defines Tripwire_Note(int call, void *where) and
+// Tripwire_NoteTexture(int call, void *where) before it.
 
 #define TRIPWIRE_CALLS 119
 
@@ -1119,6 +1120,193 @@ public:
 		Tripwire_Note(118, _ReturnAddress());
 		if (ppQuery) { *ppQuery = NULL; }
 		(void)Type;
+		return D3DERR_INVALIDCALL;
+	}
+
+};
+
+#define TRIPWIRE_TEXTURE_CALLS 22
+
+static const char *const TripwireTextureCallNames[TRIPWIRE_TEXTURE_CALLS] =
+{
+	"QueryInterface",
+	"AddRef",
+	"Release",
+	"GetDevice",
+	"SetPrivateData",
+	"GetPrivateData",
+	"FreePrivateData",
+	"SetPriority",
+	"GetPriority",
+	"PreLoad",
+	"GetType",
+	"SetLOD",
+	"GetLOD",
+	"GetLevelCount",
+	"SetAutoGenFilterType",
+	"GetAutoGenFilterType",
+	"GenerateMipSubLevels",
+	"GetLevelDesc",
+	"GetSurfaceLevel",
+	"LockRect",
+	"UnlockRect",
+	"AddDirtyRect"
+};
+
+class TripwireTexture : public IDirect3DTexture9
+{
+public:
+	STDMETHOD(QueryInterface)(REFIID riid, void** ppvObj)
+	{
+		Tripwire_NoteTexture(0, _ReturnAddress());
+		if (ppvObj) { *ppvObj = NULL; }
+		(void)riid;
+		return E_NOINTERFACE;
+	}
+
+	STDMETHOD_(ULONG, AddRef)()
+	{
+		Tripwire_NoteTexture(1, _ReturnAddress());
+		return 1;
+	}
+
+	STDMETHOD_(ULONG, Release)()
+	{
+		Tripwire_NoteTexture(2, _ReturnAddress());
+		return 1;
+	}
+
+	STDMETHOD(GetDevice)(IDirect3DDevice9** ppDevice)
+	{
+		Tripwire_NoteTexture(3, _ReturnAddress());
+		if (ppDevice) { *ppDevice = NULL; }
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD(SetPrivateData)(REFGUID refguid, CONST void* pData, DWORD SizeOfData, DWORD Flags)
+	{
+		Tripwire_NoteTexture(4, _ReturnAddress());
+		(void)refguid;
+		(void)pData;
+		(void)SizeOfData;
+		(void)Flags;
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD(GetPrivateData)(REFGUID refguid, void* pData, DWORD* pSizeOfData)
+	{
+		Tripwire_NoteTexture(5, _ReturnAddress());
+		if (pSizeOfData) { *pSizeOfData = 0; }
+		(void)refguid;
+		(void)pData;
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD(FreePrivateData)(REFGUID refguid)
+	{
+		Tripwire_NoteTexture(6, _ReturnAddress());
+		(void)refguid;
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD_(DWORD, SetPriority)(DWORD PriorityNew)
+	{
+		Tripwire_NoteTexture(7, _ReturnAddress());
+		(void)PriorityNew;
+		return 0;
+	}
+
+	STDMETHOD_(DWORD, GetPriority)()
+	{
+		Tripwire_NoteTexture(8, _ReturnAddress());
+		return 0;
+	}
+
+	STDMETHOD_(void, PreLoad)()
+	{
+		Tripwire_NoteTexture(9, _ReturnAddress());
+	}
+
+	STDMETHOD_(D3DRESOURCETYPE, GetType)()
+	{
+		Tripwire_NoteTexture(10, _ReturnAddress());
+		return D3DRTYPE_TEXTURE;
+	}
+
+	STDMETHOD_(DWORD, SetLOD)(DWORD LODNew)
+	{
+		Tripwire_NoteTexture(11, _ReturnAddress());
+		(void)LODNew;
+		return 0;
+	}
+
+	STDMETHOD_(DWORD, GetLOD)()
+	{
+		Tripwire_NoteTexture(12, _ReturnAddress());
+		return 0;
+	}
+
+	STDMETHOD_(DWORD, GetLevelCount)()
+	{
+		Tripwire_NoteTexture(13, _ReturnAddress());
+		return 0;
+	}
+
+	STDMETHOD(SetAutoGenFilterType)(D3DTEXTUREFILTERTYPE FilterType)
+	{
+		Tripwire_NoteTexture(14, _ReturnAddress());
+		(void)FilterType;
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD_(D3DTEXTUREFILTERTYPE, GetAutoGenFilterType)()
+	{
+		Tripwire_NoteTexture(15, _ReturnAddress());
+		return D3DTEXF_NONE;
+	}
+
+	STDMETHOD_(void, GenerateMipSubLevels)()
+	{
+		Tripwire_NoteTexture(16, _ReturnAddress());
+	}
+
+	STDMETHOD(GetLevelDesc)(UINT Level, D3DSURFACE_DESC * pDesc)
+	{
+		Tripwire_NoteTexture(17, _ReturnAddress());
+		if (pDesc) { memset(pDesc, 0, sizeof(*pDesc)); }
+		(void)Level;
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD(GetSurfaceLevel)(UINT Level, IDirect3DSurface9** ppSurfaceLevel)
+	{
+		Tripwire_NoteTexture(18, _ReturnAddress());
+		if (ppSurfaceLevel) { *ppSurfaceLevel = NULL; }
+		(void)Level;
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD(LockRect)(UINT Level, D3DLOCKED_RECT* pLockedRect, CONST RECT* pRect, DWORD Flags)
+	{
+		Tripwire_NoteTexture(19, _ReturnAddress());
+		(void)Level;
+		(void)pLockedRect;
+		(void)pRect;
+		(void)Flags;
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD(UnlockRect)(UINT Level)
+	{
+		Tripwire_NoteTexture(20, _ReturnAddress());
+		(void)Level;
+		return D3DERR_INVALIDCALL;
+	}
+
+	STDMETHOD(AddDirtyRect)(CONST RECT* pDirtyRect)
+	{
+		Tripwire_NoteTexture(21, _ReturnAddress());
+		(void)pDirtyRect;
 		return D3DERR_INVALIDCALL;
 	}
 
