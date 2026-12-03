@@ -1,4 +1,4 @@
-// render_tripwire_device.h: made by tools/gen-tripwire.js from the Windows SDK's d3d9.h (IDirect3DDevice9, 119 methods).
+// render_tripwire_device.h: made by tools/gen-tripwire.js from the Windows SDK 10.0.26100.0's d3d9.h (IDirect3DDevice9, 119 methods).
 // Not written by hand: run the tool again, never edit this. A stand-in for the card that refuses everything and counts each call,
 // for the tests that need one (one_pixel_picture_test.cpp): its includer defines Tripwire_Note(int call, void *where) before it.
 
