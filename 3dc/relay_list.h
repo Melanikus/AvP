@@ -22,10 +22,11 @@ struct SessionDescription;
 
 // ---- A host's game. networking.cpp calls these. Nothing here keeps the session itself, only what the list shows of it.
 
-// This run's identity's whole id (net_identity.h), which every listing carries so a joiner knows which host to expect. networking.cpp
-// gives it once the identity is made, before the room opens: a room that opens before then isn't put on the list, and the log says why.
-// The id is kept with each listing from the moment its room opens, so the list sees the same one for the listing's whole life.
-// Added 2026-11-09 by Melanikus for the AvP port; the whole id, not its 16-byte fingerprint, since 2026-11-10 (SERVER-BLOCKERS item 6).
+// The room's game identity's whole id (net_identity.h), which every listing carries so a joiner knows which host to expect: made fresh for
+// each room, never this run's lasting identity, which only the relay sees (#213). networking.cpp gives it once the identity is made,
+// before the room opens: a room that opens before then isn't put on the list, and the log says why. The id is kept with each listing from
+// the moment its room opens, so the list sees the same one for the listing's whole life. The whole id, not its 16-byte fingerprint,
+// since 2026-11-10.
 void RelayList_HostIdentity(const uint8_t hostId[kNetIdentityIdBytes]);
 
 // The relay has given the host its room: the game goes on the list. region is the host's line's relay's, pass and passTime
