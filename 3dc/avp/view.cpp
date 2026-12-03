@@ -117,6 +117,10 @@ int AVPViewVolumePlaneTest(CLIPPLANEBLOCK *cpb, DISPLAYBLOCK *dblockptr, int or)
 #define stricmp		_stricmp
 #endif
 
+// With -dev -renderlightsinthetick (render_seam.h) the sim's step has placed every light already (UpdateRunTimeLights_InTheTick,
+// below), so here only a burning thing's lights are placed, as its glow was just made. Modified 2026-12-03 for the AvP port.
+extern bool RenderSeam_LightsInTheTick;
+
 void UpdateRunTimeLights(void)
 {
 	int numberOfObjects = NumActiveBlocks;
@@ -124,15 +128,38 @@ void UpdateRunTimeLights(void)
 	while (numberOfObjects--)
 	{
 		DISPLAYBLOCK *dispPtr = ActiveBlockList[numberOfObjects];
+		bool const onFire = (dispPtr->SpecialFXFlags & SFXFLAG_ONFIRE)
+		  ||((dispPtr->ObStrategyBlock) && (dispPtr->ObStrategyBlock->SBDamageBlock.IsOnFire));
 
-		if ((dispPtr->SpecialFXFlags & SFXFLAG_ONFIRE)
-		  ||((dispPtr->ObStrategyBlock) && (dispPtr->ObStrategyBlock->SBDamageBlock.IsOnFire)))
+		if (onFire)
 			AddLightingEffectToObject(dispPtr,LFX_OBJECTONFIRE);
 
-		UpdateObjectLights(dispPtr);
+		if (onFire || !RenderSeam_LightsInTheTick)
+			UpdateObjectLights(dispPtr);
 	}
 
 	HandleLightElementSystem();
+}
+
+// THE LIGHTS, IN THE SIM'S STEP (the render seam's -renderlightsinthetick, render_seam.h): every light of every thing in play put where
+// its thing is, with its brightness over its reach, right after the tick instead of in the drawing. The sim reads where the lights are:
+// the light at the player sets the marines' aim at him and how soon he's spotted (CurrentLightAtPlayer, player.cpp), and a marine's lamp
+// follows the light where he stands (bh_marine.cpp). A game that draws nothing must still move them. wrong is the control
+// (-renderlightswrong): every light put 100,000 units above its thing. Added 2026-12-03 for the AvP port.
+void UpdateRunTimeLights_InTheTick(bool wrong)
+{
+	for (int i = 0; i < NumActiveBlocks; i++)
+	{
+		DISPLAYBLOCK *dispPtr = ActiveBlockList[i];
+
+		UpdateObjectLights(dispPtr);
+
+		for (int j = 0; wrong && j < dispPtr->ObNumLights; j++)
+		{
+			dispPtr->ObLights[j]->LightWorld = dispPtr->ObWorld;
+			dispPtr->ObLights[j]->LightWorld.vy -= 100000;
+		}
+	}
 }
 
 extern int ToyShadowsLightsByPixel;
@@ -731,7 +758,14 @@ void AvpShowViews(void)
 
 	/* Now we know where the camera is, update the modules */
 	#if SupportModules
-	AllNewModuleHandler();
+	// With -dev -renderroomsinthetick, the sim's step after the tick has decided them already (render_seam.h). Added 2026-12-03
+	// for the AvP port.
+	extern bool RenderSeam_RoomsInTheTick;
+
+	if (!RenderSeam_RoomsInTheTick)
+	{
+		AllNewModuleHandler();
+	}
 	#endif
 
 	#if MIRRORING_ON
@@ -778,6 +812,32 @@ void AvpShowViews(void)
 	PlatformSpecificShowViewExit(Global_VDB_Ptr, &ScreenDescriptorBlock);
 }
 
+
+// THE LOCAL PLAYER'S PART of AvpShowViews, alone, for the render seam's -renderskipdrawing (render_seam.h): what the player's own view
+// does for the game when nothing is drawn. The camera follows him (UpdateCamera) and the view's numbers are made from it
+// (PrepareVDBForShowView); the list of things in view is made, because his gun finds its target among them (CalculatePlayersTarget,
+// targeting.cpp); the alien bite's zoom runs down; his weapon acts (UpdateWeaponStateMachine: it fires his shots); and the lights
+// it made are put in place. In the same order as AvpShowViews, which does all this between its drawing. Added 2026-12-03 for the AvP
+// port.
+void AvpShowViews_TheLocalPlayersPart(void)
+{
+	UpdateCamera();
+	PrepareVDBForShowView(Global_VDB_Ptr);
+	AVPGetInViewVolumeList(Global_VDB_Ptr);
+
+	if (AlienBiteAttackInProgress)
+	{
+		CameraZoomScale += (float)NormalFrameTime / 65536.0f;
+		if (CameraZoomScale > 1.0f)
+		{
+			AlienBiteAttackInProgress = false;
+			CameraZoomScale = 1.0f;
+		}
+	}
+
+	UpdateWeaponStateMachine();
+	UpdateObjectLights(Player);
+}
 
 void InitCameraValues(void)
 {

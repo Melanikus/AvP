@@ -63,8 +63,29 @@ std::vector<Texture>::iterator texIt;
 size_t lastBytesUsed = 0;
 void Tex_CheckMemoryUsage();
 
+// THE STAND-IN ENTRY: what the getters that hand back a reference into the list (Tex_GetName, Tex_GetTexture, Tex_GetTextureDetails) give for
+// a number that isn't on it, rather than reading past the list's end: not valid, no texture, no name, 0 x 0 (Texture's own constructor). It's
+// put back as it was each time it's handed out, so nothing written into it before is seen. Added 2026-12-03 for the AvP port
+// (tests/texture_manager_test.cpp, (H)).
+static Texture standInEntry;
+
+static Texture &StandInEntry()
+{
+	standInEntry = Texture();
+	return standInEntry;
+}
+
 bool Tex_Lock(texID_t textureID, uint8_t **data, uint32_t *pitch, enum TextureLock lockType)
 {
+	// A number that isn't on the list is refused, rather than read past the list's end (a 1-pixel picture the card wouldn't lock kept a
+	// default number that could be). The same in Tex_Unlock, Tex_LockCopy and Tex_UnlockCopy. Added 2026-12-03 for the AvP port
+	// (tests/texture_manager_test.cpp, (H)).
+	if (textureID >= textureList.size())
+	{
+		*data = 0;
+		return false;
+	}
+
 	// a texture drawn into on the card is never locked: the card draws into it, nothing is written into it from here (and one on the card alone can't be)
 	if (textureList[textureID].usage == TextureUsage_RenderTarget)
 	{
@@ -92,6 +113,12 @@ bool Tex_Lock(texID_t textureID, uint8_t **data, uint32_t *pitch, enum TextureLo
 
 bool Tex_Unlock(texID_t textureID)
 {
+	// a number that isn't on the list (Tex_Lock says why)
+	if (textureID >= textureList.size())
+	{
+		return false;
+	}
+
 	// check if it's valid
 	if (textureList[textureID].isValid == false) {
 		return false;
@@ -273,7 +300,8 @@ texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint
 
 bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch)
 {
-	if (!textureList[textureID].isValid || !textureList[textureID].texture)
+	// a number that isn't on the list (Tex_Lock says why)
+	if (textureID >= textureList.size() || !textureList[textureID].isValid || !textureList[textureID].texture)
 	{
 		return false;
 	}
@@ -283,6 +311,12 @@ bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *p
 
 bool Tex_UnlockCopy(texID_t textureID, uint32_t level)
 {
+	// a number that isn't on the list (Tex_Lock says why)
+	if (textureID >= textureList.size())
+	{
+		return false;
+	}
+
 	return R_UnlockTextureCopy(textureList[textureID], level);
 }
 
@@ -575,14 +609,26 @@ texID_t Tex_CreateFromFile(const std::string &filePath)
 
 std::string& Tex_GetName(texID_t textureID)
 {
+	// a number that isn't on the list: the stand-in entry's name, which is none
+	if (textureID >= textureList.size())
+	{
+		return StandInEntry().name;
+	}
+
 	return textureList[textureID].name;
 }
 
 const r_Texture& Tex_GetTexture(texID_t textureID)
 {
-	// if the texture requested isn't valid, return a reference to our "missing texture" texture
-	if (textureList[textureID].isValid == false)
+	// if the texture requested isn't valid, return a reference to our "missing texture" texture. A number that isn't on the list counts as one
+	// that isn't valid; and if the missing texture isn't on the list either, the stand-in entry's texture, which is none
+	if (textureID >= textureList.size() || textureList[textureID].isValid == false)
 	{
+		if (MISSING_TEXTURE >= textureList.size())
+		{
+			return StandInEntry().texture;
+		}
+
 		return textureList[MISSING_TEXTURE].texture;
 	}
 
@@ -591,6 +637,12 @@ const r_Texture& Tex_GetTexture(texID_t textureID)
 
 const Texture& Tex_GetTextureDetails(texID_t textureID)
 {
+	// a number that isn't on the list: the stand-in entry, not valid
+	if (textureID >= textureList.size())
+	{
+		return StandInEntry();
+	}
+
 	return (textureList[textureID]);
 }
 
@@ -640,6 +692,14 @@ void Tex_ReloadDynamicTextures()
 
 void Tex_GetDimensions(texID_t textureID, uint32_t &width, uint32_t &height)
 {
+	// a number that isn't on the list: 0 x 0, as the stand-in entry is (added 2026-12-03 for the AvP port)
+	if (textureID >= textureList.size())
+	{
+		width  = 0;
+		height = 0;
+		return;
+	}
+
 	width  = textureList[textureID].width;
 	height = textureList[textureID].height;
 }
@@ -711,9 +771,17 @@ void Tex_Release(texID_t textureID)
 		return;
 	}
 
+	// A number that isn't on the list is refused in words, on the console, rather than thrown about (.at() threw, and nothing caught it). Added
+	// 2026-12-03 for the AvP port (tests/texture_manager_test.cpp, (H)).
+	if (textureID >= textureList.size())
+	{
+		Con_PrintError("Tex_Release: texture number " + std::to_string((unsigned long long)textureID) + " isn't on the list, so nothing is let go of");
+		return;
+	}
+
 	// only release a valid texture, or one held for a reset of the device (it has nothing on the card: R_ReleaseTexture lets go of nothing then), whose slot
 	// is freed now, so the reset doesn't make it again
-	if (textureList.at(textureID).isValid || textureList[textureID].heldForReset)
+	if (textureList[textureID].isValid || textureList[textureID].heldForReset)
 	{
 		textureList[textureID].heldForReset = false;
 		R_ReleaseTexture(textureList[textureID]);

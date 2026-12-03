@@ -22,6 +22,7 @@
 #ifndef FAST_RANDOM_H
 #define FAST_RANDOM_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 // The next of the game's random numbers, from 0 to 2,147,483,647. The game starts it from the clock as it starts (SetFastRandom). Asked
@@ -36,5 +37,22 @@ int SeededFastRandom(void);
 
 // Starts the seeded random numbers from this seed. The same seed always gives the same numbers after it.
 void SetSeededFastRandom(int seed);
+
+// THE TWO RINGS AS THEY STAND, for the sim's checksum (sim_checksum.h), which compares two runs' random numbers frame by frame: FastRandom's
+// ring, then the seeded one's, each as its numbers (four bytes each, lowest first), its place (four bytes, the same way) and whether it has
+// started (one byte, 1 or 0). It only reads them: nothing is drawn. Gives back how many bytes it wrote, kFastRandomStateBytes, or 0 (and
+// writes nothing) if room is smaller than that. Added 2026-12-03 for the AvP port.
+static const size_t kFastRandomStateBytes = (31 + 13) * 4 + 2 * (4 + 1);
+size_t FastRandom_StateBytes(uint8_t *out, size_t room);
+
+// THE DRAWING'S OWN RING (the render seam's -renderownrandom, render_seam.h). The game's drawing draws random numbers too (sparks,
+// particles, the sky, the gun's fidget). From the same ring as the sim, how much is drawn decided which numbers the AI got next, so two
+// machines that see different things, or a server that sees nothing, played differently from the same start. With the drawing ring on,
+// every draw made between FastRandom_BeginTheDrawing and FastRandom_EndTheDrawing comes from a ring of the drawing's own instead, started
+// afresh each frame from the frame's number: the sim's rings are never touched by the drawing, and what the drawing gets depends on the
+// frame, not on the sim. Off, nothing changes. Added 2026-12-03 for the AvP port.
+void FastRandom_DrawingRingOn(bool on);
+void FastRandom_BeginTheDrawing(uint32_t frame);
+void FastRandom_EndTheDrawing(void);
 
 #endif

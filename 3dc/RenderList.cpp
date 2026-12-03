@@ -37,7 +37,7 @@
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
 //   a mesh that writes its own triangles says how many index numbers it writes (AddItem with numIndices), and GetNumIndices counts only a polygon's: its
 //   256-corner special case is gone, and a mesh of any other size no longer loses its last triangles
-// Modified 2026-12-03 by Melanikus (Dietrich) for the AvP port:
+// Modified 2026-12-03 for the AvP port:
 //   Draw first asks the render seam (render_seam.h) whether it takes the draw. Without -dev's -rendernew or -rendercompare it never
 //   does, and the list is drawn below exactly as before: this route is the reference the seam is compared with. DrawOpaqueAgain asks the
 //   same for its forward pass (render_seam.h)
@@ -53,6 +53,7 @@
 #include <assert.h>
 #include "logString.h"
 #include "render_seam.h"
+#include <intrin.h>   // _ReturnAddress, for -rendertickdraws
 
 // AvP uses numVerts to represent the actual number of polygon vertices we're passing to the backend.
 // we then use the OUTPUT_TRIANGLE function to generate the indices required to represent those
@@ -72,6 +73,9 @@ uint32_t GetNumIndices(uint32_t numVerts)
 	// a shape with this many corners is cut into two fewer triangles, of three numbers each
 	return (numVerts - 2) * 3;
 }
+
+// -rendertickdraws: set by the short AddItem when it has counted an item, so the long one it calls doesn't count it again
+static bool notedByTheShortForm = false;
 
 // bit getters
 #define get_unused(src)			((src & 4278190080) >> 24)
@@ -303,11 +307,25 @@ void RenderList::NoteLeftOutBecauseFull()
 
 bool RenderList::AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
+	// -rendertickdraws (render_seam.h): an item added during the sim's tick is counted by the place that asked for it
+	if ((RenderSeam_InTheTick || RenderSeam_TickDrawsCheck) && RenderSeam_TickDrawsAt > 0)
+	{
+		RenderSeam_NoteATickDraw(listName.c_str(), _ReturnAddress());
+		notedByTheShortForm = true;
+	}
+
 	return AddItem(numVerts, GetNumIndices(numVerts), textureID, translucencyMode, filteringMode, textureAddress);
 }
 
 bool RenderList::AddItem(uint32_t numVerts, uint32_t numIndices, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
+	// -rendertickdraws (render_seam.h): counted here unless the short form above already counted it
+	if ((RenderSeam_InTheTick || RenderSeam_TickDrawsCheck) && RenderSeam_TickDrawsAt > 0 && !notedByTheShortForm)
+	{
+		RenderSeam_NoteATickDraw(listName.c_str(), _ReturnAddress());
+	}
+
+	notedByTheShortForm = false;
 	assert(numVerts != 0);
 
 	// The caller is about to write this shape's corners into the buffers, so both have to be open: a closed buffer's
@@ -537,7 +555,7 @@ static void DrawWholeTriangles(uint32_t baseVertexIndex, uint32_t numVerts, uint
 void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards, bool onlyTinted, bool onlyTextured)
 {
 	// The render seam (render_seam.h): with -dev -rendernew, the game's own forward pass goes through the seam. Otherwise, and for the
-	// editor's passes and the backwards one, it is drawn here as it always was. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+	// editor's passes and the backwards one, it is drawn here as it always was. Added 2026-12-03 for the AvP port.
 	if (RenderSeam_TakeTheOpaqueDraw(*this, declaration, withRelief, withHeight, backwards, onlyTinted, onlyTextured))
 	{
 		return;

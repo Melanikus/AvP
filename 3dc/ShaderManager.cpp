@@ -56,6 +56,13 @@ shaderID_t VertexShaderPool::Add(r_VertexShader &newShader)
 // remove the shader at ID position passed in
 void VertexShaderPool::Remove(shaderID_t shaderID)
 {
+	// An id that isn't on the list is refused, not counted down and let go of outside the list. No caller gives one today. Added
+	// 2026-12-03 for the AvP port (tests/shader_manager_test.cpp).
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	{
+		return;
+	}
+
 /*
 	std::stringstream ss;
 	ss << "about to remove vertex shader " << shaderList[shaderID].shaderName << " with id " << shaderID << " and refcount " << shaderList[shaderID].refCount << std::endl;
@@ -78,6 +85,14 @@ void VertexShaderPool::Remove(shaderID_t shaderID)
 // set the shader as active (eg SetVertexShader() in D3D)
 bool VertexShaderPool::SetActive(shaderID_t shaderID)
 {
+	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
+	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
+	// for the AvP port (tests/shader_manager_test.cpp).
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	{
+		return false;
+	}
+
 /* FIXME
 	if (this->currentSetShaderID == shaderID) // already set
 	{
@@ -117,6 +132,14 @@ shaderID_t VertexShaderPool::GetShaderByName(const std::string &shaderName)
 
 bool VertexShaderPool::SetVertexShaderConstant(shaderID_t shaderID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
+	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
+	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
+	// for the AvP port (tests/shader_manager_test.cpp).
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	{
+		return false;
+	}
+
 	return R_SetVertexShaderConstant(shaderList[shaderID], registerIndex, type, constantData);
 }
 
@@ -148,6 +171,13 @@ shaderID_t PixelShaderPool::Add(r_PixelShader &newShader)
 // remove the shader at ID position passed in
 void PixelShaderPool::Remove(shaderID_t shaderID)
 {
+	// An id that isn't on the list is refused, not counted down and let go of outside the list. No caller gives one today. Added
+	// 2026-12-03 for the AvP port (tests/shader_manager_test.cpp).
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	{
+		return;
+	}
+
 /*
 	std::stringstream ss;
 	ss << "about to remove pixel shader " << shaderList[shaderID].shaderName << " with id " << shaderID << " and refcount " << shaderList[shaderID].refCount << std::endl;
@@ -170,6 +200,14 @@ void PixelShaderPool::Remove(shaderID_t shaderID)
 // set the shader as active (eg SetPixelShader() in D3D)
 bool PixelShaderPool::SetActive(shaderID_t shaderID)
 {
+	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
+	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
+	// for the AvP port (tests/shader_manager_test.cpp).
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	{
+		return false;
+	}
+
 /* FIXME
 	if (this->currentSetShaderID == shaderID) // already set
 	{
@@ -209,6 +247,14 @@ shaderID_t PixelShaderPool::GetShaderByName(const std::string &shaderName)
 
 bool PixelShaderPool::SetPixelShaderConstant(shaderID_t shaderID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
+	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
+	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
+	// for the AvP port (tests/shader_manager_test.cpp).
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	{
+		return false;
+	}
+
 	return R_SetPixelShaderConstant(shaderList[shaderID], registerIndex, type, constantData);
 }
 
@@ -235,6 +281,14 @@ void EffectManager::Reset()
 
 bool EffectManager::SetActive(effectID_t effectID)
 {
+	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
+	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
+	// for the AvP port (tests/shader_manager_test.cpp).
+	if (effectID < 0 || (size_t)effectID >= effectList.size())
+	{
+		return false;
+	}
+
 	FrameTiming_NoteEffectUsed((uint32_t)effectID, effectList[effectID].effectName.c_str());
 
 	vsPool.SetActive(effectList[effectID].vertexShaderID);
@@ -244,16 +298,40 @@ bool EffectManager::SetActive(effectID_t effectID)
 
 bool EffectManager::SetVertexShaderConstant(effectID_t effectID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
+	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
+	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
+	// for the AvP port (tests/shader_manager_test.cpp).
+	if (effectID < 0 || (size_t)effectID >= effectList.size())
+	{
+		return false;
+	}
+
 	return vsPool.SetVertexShaderConstant(effectList[effectID].vertexShaderID, registerIndex, type, constantData);
 }
 
 bool EffectManager::SetPixelShaderConstant(effectID_t effectID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
+	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
+	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
+	// for the AvP port (tests/shader_manager_test.cpp).
+	if (effectID < 0 || (size_t)effectID >= effectList.size())
+	{
+		return false;
+	}
+
 	return psPool.SetPixelShaderConstant(effectList[effectID].pixelShaderID, registerIndex, type, constantData);
 }
 
 void EffectManager::Remove(effectID_t effectID)
 {
+	// An id that isn't on the list is refused, rather than reading its two shader ids from outside the list and letting go of what they
+	// name. No caller gives one today (only the destructor lets go, of each effect on the list). Added 2026-12-03 for the AvP port
+	// (tests/shader_manager_test.cpp).
+	if (effectID < 0 || (size_t)effectID >= effectList.size())
+	{
+		return;
+	}
+
 	// remove VS if required
 	vsPool.Remove(effectList[effectID].vertexShaderID);
 

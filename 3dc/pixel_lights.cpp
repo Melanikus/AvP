@@ -290,7 +290,7 @@ static void SetLampLookConstants(LPDIRECT3DDEVICE9 device)
 }
 
 // The same four passes through the render seam, at the end of this file (render_seam.h): each function below asks for them first, with
-// -dev -rendernew. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+// -dev -rendernew. Added 2026-12-03 for the AvP port.
 static float SeamDrawTotal(const float *lights, int numLights, const RECT *reach, const bool *reachesScreen, IDirect3DTexture9 *depth);
 static HRESULT SeamAddShareToMask(const float *light, float strength, IDirect3DTexture9 *depth);
 static void SeamAddLight(const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
@@ -559,7 +559,7 @@ void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber)
 // THE SAME FOUR PASSES THROUGH THE RENDER SEAM (render_seam.h), with -dev -rendernew. The same numbers in the same order as the four above,
 // every call to the card asked of the seam's renderer instead: these are what a renderer other than Direct3D 9 would be asked for. The four
 // above stay as they are, the reference the compares measure these against. -renderdroplight leaves every other light out of the total,
-// so the compare must find a difference. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+// so the compare must find a difference. Added 2026-12-03 for the AvP port.
 static void SeamScreenConstant(RenderBackend &renderer)
 {
 	float const screen[4] =

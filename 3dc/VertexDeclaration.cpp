@@ -56,7 +56,17 @@ bool VertexDeclaration::Create()
 
 bool VertexDeclaration::Release()
 {
-	return R_ReleaseVertexDeclaration(*this);
+	// One the card never made (it refused: Create left it null) has nothing to let go of; asking the card to was a crash at the game's
+	// end (R_ReleaseVertexDeclaration called Release() on it). Once let go of, it's forgotten, so it's never let go of twice. Added
+	// 2026-12-03 for the AvP port (tests/vertex_declaration_test.cpp).
+	if (!declaration)
+	{
+		return true;
+	}
+
+	bool const released = R_ReleaseVertexDeclaration(*this);
+	declaration = 0;
+	return released;
 }
 
 bool VertexDeclaration::Set()
