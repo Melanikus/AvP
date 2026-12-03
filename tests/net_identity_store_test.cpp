@@ -847,6 +847,60 @@ static void TestTheGameIdentities()
 	Check(neverKept, "and neither ever reaches the disk or the log: no line that names them keeps, writes or prints anything");
 }
 
+// NO IDENTITY IS KEPT (added 2026-12-03 for the AvP port, version 118). A relay knows a player by an ID worked out from this PC and the
+// line as it's sent (net_player_id.h), and handshake A's keys are made fresh for each handshake (TestTheGameIdentities), so nothing needs
+// a lasting identity any more. So none is made, kept, sealed or read: networking.cpp holds none, the store keeps only the player's yeses,
+// and the identity file's layout, its sealing, and the pages' way to it (net_identity_run.h) are gone. What isn't there can't be run,
+// so the game's code is read for it.
+static bool SourceIsThere(const char *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	if (tests == std::string::npos)
+	{
+		return false;
+	}
+
+	std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+	return file.good();
+}
+
+static void TestNoIdentityIsKept()
+{
+	puts("No identity is kept (version 118)");
+
+	std::string const net = CodeOnly(ReadSource("3dc/networking.cpp"));
+	Check(net.size() > 50000 && net.find("runIdentity") == std::string::npos && net.find("RelayIdentityReady") == std::string::npos &&
+		net.find("NetIdentityStore_") == std::string::npos && net.find("net_identity_run.h") == std::string::npos,
+		"networking.cpp makes, keeps and reads no lasting identity");
+	Check(net.find("Net_KeptIdentityResult") == std::string::npos && net.find("Net_OurIdentity") == std::string::npos &&
+		net.find("Net_MakeNewIdentity") == std::string::npos, "and offers the pages none, nor a way to make a new one");
+
+	std::string const header = ReadSource("3dc/net_identity_store.h");
+	std::string const store = CodeOnly(ReadSource("3dc/net_identity_store.cpp"));
+	Check(header.size() > 1000 && store.size() > 3000 && header.find("NetIdentityStoreResult") == std::string::npos &&
+		header.find("NetIdentityStore_LoadFrom") == std::string::npos && header.find("NetIdentityStore_KeepTo") == std::string::npos &&
+		header.find("NetIdentityStore_MakeAndKeep") == std::string::npos && header.find("NetIdentityStore_FileName") == std::string::npos &&
+		header.find("net_identity_file.h") == std::string::npos,
+		"the store keeps only the player's yeses: no identity, and no identity's file");
+	Check(store.find("CryptProtectData") == std::string::npos && store.find("CryptUnprotectData") == std::string::npos &&
+		store.find("identity-v2") == std::string::npos, "so nothing is sealed, and no identity's file is named");
+
+	std::string const identity = ReadSource("3dc/net_identity.h");
+	Check(identity.size() > 3000 && identity.find("NetIdentity_FromKept") == std::string::npos &&
+		identity.find("NetIdentity_ExportP384Private") == std::string::npos,
+		"no identity is made from kept halves, and no private half is handed out to be kept");
+
+	Check(!SourceIsThere("3dc/net_identity_run.h") && !SourceIsThere("3dc/net_identity_file.h") &&
+		!SourceIsThere("tests/net_identity_file_test.cpp"), "the pages' way to the identity, the identity file's layout and its test are gone");
+	std::string const project = ReadSource("win32/VS2026/AvP.vcxproj") + ReadSource("win32/VS2026/AvP.vcxproj.filters");
+	Check(project.size() > 10000 && project.find("net_identity_run.h") == std::string::npos && project.find("net_identity_file.h") == std::string::npos,
+		"and the game's project names neither");
+	// The positive control: the same look finds files that are there, so a "gone" above isn't a look that sees nothing
+	Check(SourceIsThere("3dc/net_identity_store.h") && SourceIsThere("3dc/net_player_id.h"), "while the yeses' store and the player ID are found");
+}
+
 int main()
 {
 	TestKeepAndRead();
@@ -859,6 +913,7 @@ int main()
 	TestTheFileNames();
 	TestTheKeptYeses();
 	TestTheGameIdentities();
+	TestNoIdentityIsKept();
 
 	DeleteFileW(kTrustKept);
 	DeleteFileW(kTrustLink);
