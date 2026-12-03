@@ -108,6 +108,7 @@
 #include "FastFile.h"
 #include "console.h"
 #include "new_dynamic_collisions.h"
+#include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 
 #if debug
 #define MainTextPrint 1
@@ -439,6 +440,39 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		// A run is decided at the very start of the game, by Hudson_ReadCommandLine. This only adds the line in the log that says why -hudson did nothing without -dev.
 		devSwitch("-hudson");
+
+		// THE ALIEN'S ECHO SENSE (echo_sense.h), on for every player: the Alien's vision key goes normal, sense, echo. [Gameplay] AlienEchoSense
+		// = false in the settings file turns it off for a player, and -dev -renderechooff for a test that plays stock (a -render switch, so the
+		// test runner passes it): the key goes normal, sense.
+		EchoSense_On = Config_GetBool(kEchoSenseHeading, kEchoSenseName, true) && !devSwitch("-renderechooff");
+		LogString(std::string("echo sense: ") + (EchoSense_On ? "on, the Alien's vision key goes normal, sense, echo" : "off, the Alien's vision key goes normal, sense") +
+			" ([Gameplay] AlienEchoSense in the settings file, -renderechooff)");
+		if (devSwitch("-renderechoalways"))
+		{
+			EchoSense_Always = true;
+			LogString("echo sense: the Alien sees in the echo mode all the run, her clicks on, with no key pressed (-renderechoalways, for scripted runs)");
+		}
+		// -renderechosoundspeed=N: in the echo mode a wall throbs when her heartbeat's sound reaches it, at N metres a second (343 is sound
+		// in air), in place of 172; 0: every wall throbs at once (echo_sense.h)
+		{
+			char const *const switchName = "-renderechosoundspeed=";
+			char const *const soundSwitch = devNumber(switchName);
+			if (soundSwitch)
+			{
+				char *afterNumber = 0;
+				long const asked = strtol(soundSwitch + strlen(switchName), &afterNumber, 10);
+				if (asked >= 0 && asked <= 100000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+				{
+					EchoSense_SoundSpeed = (float)asked;
+					LogString(std::string("echo sense: in the echo mode a wall throbs when her heartbeat's sound reaches it, at ") + std::to_string(asked) +
+						" m a second (-renderechosoundspeed)");
+				}
+				else
+				{
+					LogString(std::string("echo sense: ") + switchName + " takes a number from 0 to 100000 (metres a second, 0 for every wall at once), so it stays at 172");
+				}
+			}
+		}
 
 		extern int ToyShadowsMode;
 		// -shadowsoff, not -noshadows, because the level name switch -n used to take any word starting with -n. It reads only the
@@ -950,8 +984,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	SoundSys_Start();
 	Music_Start();
 
-	// A run makes no sound. This is the same as the sound being switched off: nothing gets played, and nothing else changes.
-	if (HudsonRunIsOn)
+	// A run makes no sound. This is the same as the sound being switched off: nothing gets played, and nothing else changes. The echo
+	// sense's scripted runs (-renderechoalways) need the sounds playing, for the echo to light them, so there they play and nothing is
+	// heard: the listener's volume stays at 0 (openal_audio.cpp).
+	if (HudsonRunIsOn && EchoSense_Always)
+	{
+		extern void Sound_MakeUnheard();
+		Sound_MakeUnheard();
+		LogString("echo sense: in this run the sounds play for the echo to light, and nothing is heard (-renderechoalways)");
+	}
+	else if (HudsonRunIsOn)
 	{
 		SoundSys_SwitchOff();
 	}

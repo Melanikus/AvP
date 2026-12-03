@@ -285,6 +285,15 @@ void Con_PrintDebugMessage(const std::string &)
 {
 }
 
+// The Alien's echo-sense view (echo_sense.h), which a loaded sound tells its notes to: nothing here asks for that view
+void EchoSense_NoteSample(int, const uint8_t *, uint32_t, int, int, int)
+{
+}
+
+void EchoSense_ForgetSample(int)
+{
+}
+
 void LogString(const std::string &)
 {
 }

@@ -1,0 +1,240 @@
+// THE ECHO MODE'S LIGHT (3dc/echo_sense.h, the Alien's third vision mode). Written 2026-12-03 for the AvP port.
+// The sounds' waves, the way she "sees" by them, like a blind man's radar sense. The world is black. From each sound a wave spreads over the
+// surfaces (her call's, lighting the whole place while she calls; her heartbeat's, long and far, from three sources round her eyes whose
+// rings cross and break into a lattice; a room's ambient sound's slow, as drips in a pool): its front rippling at the sound's own
+// wavelength, and a fading trail behind it. Every wave is smoothed first, as a blur would smooth it: a ripple much shorter than the blur
+// fades into the wave's own glow, a long one keeps most of its swell, and far away the blur widens to a few pixels, so no fine rings show.
+// All the waves at a point are added up, each with its sign, so they interfere as waves in water do: brighter where crests meet, dark where
+// a crest meets a trough. What that shows is see-through pale blue: the surfaces' edges and outlines bright, their texture faint; and the
+// walls pulse with her heartbeat: on each beat a layer of their texture throbs off them and drifts out on the screen the way each faces,
+// quickly and then slower and slower, fading the same way over four beats, the older layers a little more violet, still going out as the
+// new one comes; with the speed of sound given (-renderechosoundspeed), each wall throbs when her heartbeat's sound reaches it, the further
+// ones later. It's drawn once a frame, whole, on the frame's first light pass. It's lightOne.psh's place in the frame, used only in the
+// echo mode. The waves are added up first, once a pixel, into a picture of their own (lightOneEchoWaves.psh), and this pass reads them
+// there.
+
+struct PS_INPUT
+{
+    float2 ScreenPlace : VPOS;
+};
+
+#include "lightShapes.fxh"
+
+// Global variables. c0 is Screen: see lightShapes.fxh
+float4 Echo   : register(c6);    // x: how many pixels a layer pulsing off a wall goes out in one heartbeat, in this room; y: not used;
+                                 // z: the wave pass's (lightOneEchoWaves.psh); w: how far through her heartbeat it is, 0 to 1
+float4 Sound  : register(c7);    // x: the speed of sound, as how many heartbeats each mm from her eyes holds a wall's throb back
+                                 // (-renderechosoundspeed); 0: every wall throbs at once
+sampler2D WavePicture : register(s4);   // the wave picture (lightOneEchoWaves.psh): red, how strong the waves are on the surface at
+                                        // each pixel, 0 to 1 (0 where there's no surface); green, their notes there (0 where no wave is)
+
+// The pale blue everything shows in
+static const float3 kTint = float3(0.55f, 0.78f, 1.0f);
+
+// How much of each: a surface's own texture (faint), its edges and outlines (bright), and the walls' texture pulsing off them
+static const float kTexture = 0.3f;
+static const float kOutline = 1.3f;
+static const float kPulsing = 0.12f;
+
+// THE WALLS PULSING: this many layers at once, each going out over as many heartbeats; each takes on a colour of its own (times the pale
+// blue): this beat's as it is, each older one a little more violet (kSampleTint)
+static const int kLayers = 4;
+
+// How far a layer goes in all, in steps (each step the room's length for this light, Echo.x, times its notes); and how it goes:
+// logarithmically, as a sound's loudness falls, a quick throb off the wall on the beat, then a slow drift. After a time it is
+// log(1 + kOutFast x the beats) of the way out, so the larger this, the quicker the throb and the slower the drift after it.
+static const float kOutSteps = 3.0f;
+static const float kOutFast = 3.0f;
+
+// Its opacity, logarithmic too: this much on the wall, falling as it goes out, quickly at first, to nothing at the end of its way
+static const float kOpacityAtWall = 0.8f;
+
+// EVERY PLACE A PIXEL READS THE PICTURES AT, in one list, so that they are read in one place in the compiled shader: a card that runs
+// shader model 3 is only sure to hold 512 instructions (tests/shader_test.cpp).
+// x y: the way from the pixel, eight ways round it evenly (as a step of 2 pixels for an outline's neighbour); z: what it's for, 0 the pixel
+// itself, 1 a neighbour for the outlines, 2 a layer's surface, 3 a layer's last; w: the layer, 0 to kLayers - 1
+static const float4 kSamples[37] =
+{
+    float4(0.0f, 0.0f, 0.0f, 0.0f),   // the pixel itself
+    float4(2.0f, 0.0f, 1.0f, 0.0f),   // its four neighbours, for the outlines: whole pixels. A step of 1.5 landed exactly between two
+                                      // pixels, and the card's rounding picked one on some rows and the other on the rest: on a floor,
+                                      // each row it picked the nearer one, the outline's step was smaller, and it showed as a thin dark line
+    float4(0.0f, 2.0f, 1.0f, 0.0f),
+    float4(-2.0f, 0.0f, 1.0f, 0.0f),
+    float4(0.0f, -2.0f, 1.0f, 0.0f),
+    float4(1.0f, 0.0f, 2.0f, 0.0f),   // the layers, eight ways each
+    float4(0.7071f, 0.7071f, 2.0f, 0.0f),
+    float4(0.0f, 1.0f, 2.0f, 0.0f),
+    float4(-0.7071f, 0.7071f, 2.0f, 0.0f),
+    float4(-1.0f, 0.0f, 2.0f, 0.0f),
+    float4(-0.7071f, -0.7071f, 2.0f, 0.0f),
+    float4(0.0f, -1.0f, 2.0f, 0.0f),
+    float4(0.7071f, -0.7071f, 3.0f, 0.0f),
+    float4(1.0f, 0.0f, 2.0f, 1.0f),
+    float4(0.7071f, 0.7071f, 2.0f, 1.0f),
+    float4(0.0f, 1.0f, 2.0f, 1.0f),
+    float4(-0.7071f, 0.7071f, 2.0f, 1.0f),
+    float4(-1.0f, 0.0f, 2.0f, 1.0f),
+    float4(-0.7071f, -0.7071f, 2.0f, 1.0f),
+    float4(0.0f, -1.0f, 2.0f, 1.0f),
+    float4(0.7071f, -0.7071f, 3.0f, 1.0f),
+    float4(1.0f, 0.0f, 2.0f, 2.0f),
+    float4(0.7071f, 0.7071f, 2.0f, 2.0f),
+    float4(0.0f, 1.0f, 2.0f, 2.0f),
+    float4(-0.7071f, 0.7071f, 2.0f, 2.0f),
+    float4(-1.0f, 0.0f, 2.0f, 2.0f),
+    float4(-0.7071f, -0.7071f, 2.0f, 2.0f),
+    float4(0.0f, -1.0f, 2.0f, 2.0f),
+    float4(0.7071f, -0.7071f, 3.0f, 2.0f),
+    float4(1.0f, 0.0f, 2.0f, 3.0f),
+    float4(0.7071f, 0.7071f, 2.0f, 3.0f),
+    float4(0.0f, 1.0f, 2.0f, 3.0f),
+    float4(-0.7071f, 0.7071f, 2.0f, 3.0f),
+    float4(-1.0f, 0.0f, 2.0f, 3.0f),
+    float4(-0.7071f, -0.7071f, 2.0f, 3.0f),
+    float4(0.0f, -1.0f, 2.0f, 3.0f),
+    float4(0.7071f, -0.7071f, 3.0f, 3.0f),
+};
+
+// The colour each sample's layer takes on (times the pale blue): this beat's as it is, each older one a little more violet
+static const float3 kSampleTint[37] =
+{
+    float3(1.0f, 1.0f, 1.0f),   // the pixel itself
+    float3(1.0f, 1.0f, 1.0f),   // its four neighbours, for the outlines
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),   // the layers, eight ways each
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.0f, 1.0f, 1.0f),
+    float3(1.07f, 0.93f, 1.0f),
+    float3(1.07f, 0.93f, 1.0f),
+    float3(1.07f, 0.93f, 1.0f),
+    float3(1.07f, 0.93f, 1.0f),
+    float3(1.07f, 0.93f, 1.0f),
+    float3(1.07f, 0.93f, 1.0f),
+    float3(1.07f, 0.93f, 1.0f),
+    float3(1.07f, 0.93f, 1.0f),
+    float3(1.13f, 0.87f, 1.0f),
+    float3(1.13f, 0.87f, 1.0f),
+    float3(1.13f, 0.87f, 1.0f),
+    float3(1.13f, 0.87f, 1.0f),
+    float3(1.13f, 0.87f, 1.0f),
+    float3(1.13f, 0.87f, 1.0f),
+    float3(1.13f, 0.87f, 1.0f),
+    float3(1.13f, 0.87f, 1.0f),
+    float3(1.2f, 0.8f, 1.0f),
+    float3(1.2f, 0.8f, 1.0f),
+    float3(1.2f, 0.8f, 1.0f),
+    float3(1.2f, 0.8f, 1.0f),
+    float3(1.2f, 0.8f, 1.0f),
+    float3(1.2f, 0.8f, 1.0f),
+    float3(1.2f, 0.8f, 1.0f),
+    float3(1.2f, 0.8f, 1.0f),
+};
+
+// What the pictures say at a place on the screen: how strong the waves are on the surface there, 0 to 1 (0 where there's no surface), and
+// the notes there, both from the wave picture; the surface's colour, which way it faces (as the light list has it, and across the screen)
+// and how far away it is
+float SeenAt(float2 screenPlace, out float notes, out float3 colour, out float3 normal, out float2 facing, out float distance)
+{
+    float4 place = PlaceOnPicture(screenPlace);
+    float4 waves = tex2Dlod(WavePicture, place);
+
+    normal   = NormalHere(place);
+    facing   = float2(normal.x, -normal.y);   // the screen's y runs down, the light list's up
+    colour   = tex2Dlod(Colours, place).rgb;
+    distance = tex2Dlod(Depth, place).r;
+    notes    = waves.g;
+
+    return waves.r;
+}
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float3 colour   = float3(0.0f, 0.0f, 0.0f);
+    float3 normal   = float3(0.0f, 0.0f, 0.0f);
+    float  distance = 0.0f;
+    float  seenHere = 0.0f;
+    float  notesHere = 0.0f;
+    float  most     = 0.0f;
+    float  beat     = 0.0f;
+    float  edge     = 0.0f;
+    float3 pulsing  = float3(0.0f, 0.0f, 0.0f);
+    float3 layerSum = float3(0.0f, 0.0f, 0.0f);
+
+    [loop] for (int s = 0; s < 37; s++)
+    {
+        float4 sample = kSamples[s];
+
+        // THE WALLS PULSING WITH HER HEARTBEAT. Each layer's age in heartbeats (this beat's 0 to 1, the last beat's 1 to 2, and so on)
+        // says how far off the walls it has gone, logarithmically (kOutFast): kOutSteps steps by the end of its last beat, each step the
+        // room's length (Echo.x) times the notes here (from 0.6 for all high notes to 1.4 for all low); kOpacityAtWall on the wall as the
+        // beat leaves her eyes, falling with the same curve to nothing as it's done. A surface a step away gives this pixel its texture
+        // when this pixel lies the way that surface faces.
+        float age       = beat + sample.w;
+        float travelled = log(1.0f + kOutFast * age) / log(1.0f + kOutFast * kLayers);
+        float2 offset   = (sample.z < 1.5f) ? sample.xy : -sample.xy * max(most * travelled, 2.0f);
+
+        float3 thereColour, thereNormal;
+        float2 there;
+        float  thereDistance, thereNotes;
+        float  seen = SeenAt(In.ScreenPlace + offset, thereNotes, thereColour, thereNormal, there, thereDistance);
+
+        if (sample.z < 0.5f)
+        {
+            // The pixel itself, first
+            seenHere  = seen;
+            notesHere = thereNotes;
+            colour    = thereColour;
+            normal    = thereNormal;
+            distance  = thereDistance;
+            most      = Echo.x * notesHere * kOutSteps;
+
+            // THE SPEED OF SOUND: a wall throbs when her heartbeat's sound reaches it, so the further this pixel's surface is from her
+            // eyes, the later its beat (Sound.x heartbeats for each mm; 0, every wall at once)
+            float hasSurface = tex2Dlod(Colours, PlaceOnPicture(In.ScreenPlace)).a;
+            float fromHer    = (hasSurface > 0.5f) ? length(PositionHere(In.ScreenPlace, distance)) : 0.0f;
+
+            beat = frac(Echo.w - fromHer * Sound.x);
+        }
+        else if (sample.z < 1.5f)
+        {
+            // THE OUTLINES: where the surface turns, or another one starts in front of or behind it, between this pixel and the ones
+            // beside it
+            float turned  = 1.0f - saturate(dot(normal, thereNormal));
+            float stepped = saturate(abs(thereDistance - distance) / (distance * 0.02f + 20.0f));
+
+            edge = max(edge, saturate(turned * 2.0f + stepped) * max(seenHere, seen));
+        }
+        else
+        {
+            float across = length(there);
+
+            if (seen > 0.0f && across > 0.1f)
+            {
+                layerSum += thereColour * (seen * saturate(dot(there / across, sample.xy)));
+            }
+
+            // A layer's last way: the layer's eight are added in, in its colour
+            if (sample.z > 2.5f)
+            {
+                pulsing += kSampleTint[s] * (kOpacityAtWall * (1.0f - travelled)) * layerSum;
+                layerSum = float3(0.0f, 0.0f, 0.0f);
+            }
+        }
+    }
+
+    float3 shown = seenHere * kTexture * colour + kOutline * edge + kPulsing * pulsing;
+
+    // A point no wave reaches shows nothing of its own, not even the layers and outlines of the lit surfaces beside it: the echo is only
+    // ever seen where a sound is
+    float waveHere = (notesHere > 0.0f) ? 1.0f : 0.0f;
+
+    return float4(kTint * shown * waveHere, 1.0f);
+}

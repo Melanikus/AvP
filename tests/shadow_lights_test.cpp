@@ -290,7 +290,7 @@ static void CheckTheLog()
 	Check(ComesBefore(consider, "(*inReach)++;", "lightsThisFrame.lampsInReach++;"), "which is only those that got past the other reasons");
 	Check(ComesBefore(consider, "(*inReach)++;", "int place = *numFound;"), "whether or not it gets one");
 
-	Check(ComesBefore(choosing, "memset(&lightsThisFrame, 0, sizeof(lightsThisFrame));", "if (!ToyShadowsMode || CurrentVisionMode != VISION_MODE_NORMAL)"), "the counts start afresh every frame, even one with nothing to choose");
+	Check(ComesBefore(choosing, "memset(&lightsThisFrame, 0, sizeof(lightsThisFrame));", "if (!ToyShadowsMode || (CurrentVisionMode != VISION_MODE_NORMAL && !echoMode))"), "the counts start afresh every frame, even one with nothing to choose");
 	Check(Has(choosing, "lightsThisFrame.steadyChosen = numSteady;") && Has(choosing, "lightsThisFrame.briefChosen = numBrief;"), "and what was chosen is noted");
 
 	Check(Has(say, "lightsThisFrame.steadyInReach - lightsThisFrame.steadyChosen, lightsThisFrame.briefInReach - lightsThisFrame.briefChosen"), "passed over with no place left is what competed and didn't get one");

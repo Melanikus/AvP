@@ -246,6 +246,11 @@ static const float kHudsonLampWideUp = 200.0f;
 #define AVP_BUILD_COMMIT "not known"
 #endif
 
+#include "echo_sense.h"   // EchoSense_Always: the echo sense's scripted runs stamp their films with the frame and the vision mode
+#include "vision.h"       // CurrentVisionMode
+
+extern int GlobalFrameCounter;
+
 extern int MarineEpisodeNamed(const char *name);   // env_info.cpp
 extern int BuiltInEnvironmentNamed(const char *name);   // env_info.cpp
 extern bool MirroringActive;                       // kshape.cpp
@@ -5144,7 +5149,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 		{
 			// A siege's film, and a playing Hudson's, has a clock in its corner, so that the same moment can be found in the film from the other machine. Both games are on one machine, so
 			// they share its clock. Writing it means the picture can't be locked for reading only.
-			hr = copy->LockRect(&locked, NULL, plan.siegeRoom[0] || plan.play ? 0 : D3DLOCK_READONLY);
+			hr = copy->LockRect(&locked, NULL, (plan.siegeRoom[0] || plan.play || EchoSense_Always) ? 0 : D3DLOCK_READONLY);
 		}
 
 		if (SUCCEEDED(hr))
@@ -5153,6 +5158,24 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 			if ((plan.siegeRoom[0] || plan.play) && !plan.filmClockOff && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
 			{
 				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, GetTickCount());
+			}
+
+			// -renderechoalways (the echo sense's scripted runs, echo_sense.h): the clock in the corner, and under it the frame the picture is
+			// of and the vision mode (0 normal, 1 the Alien's sense mode, 2 its echo mode), so a moment of the film can be matched to the run
+			if (EchoSense_Always && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
+			{
+				int const line = kHudsonStampSquare * 7;   // a number is 5 squares high, with 2 squares between the lines
+				int const height = (int)filmSize.Height;
+				unsigned char *const pixels = (unsigned char *)locked.pBits;
+				unsigned long const vision = EchoSense_IsShowing() ? 2 : (CurrentVisionMode == VISION_MODE_ALIEN_SENSE) ? 1 : 0;
+
+				HudsonPlan_StampNumber(pixels, locked.Pitch, (int)filmSize.Width, height, GetTickCount());
+
+				if (height > 3 * line)
+				{
+					HudsonPlan_StampNumber(pixels + line * locked.Pitch, locked.Pitch, (int)filmSize.Width, height - line, (unsigned long)GlobalFrameCounter);
+					HudsonPlan_StampNumber(pixels + 2 * line * locked.Pitch, locked.Pitch, (int)filmSize.Width, height - 2 * line, vision);
+				}
 			}
 
 			HudsonVideoWriter_Add((const uint8_t *)locked.pBits, locked.Pitch, seconds);
