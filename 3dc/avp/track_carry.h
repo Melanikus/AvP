@@ -56,6 +56,10 @@ int const kTrackCarryMostSpeed = 50000;
 // How far above its floor a rider the floor has left (rule 14) may be and stand on it again, in millimetres: he has come back down onto it
 int const kTrackCarryTouchMm = 4;
 
+// The deepest a rider's box may be found in his deck and still be lifted out onto it (rule 15), in millimetres: a box 900 wide on the steepest
+// floor the game calls a floor (about 63 degrees) sinks about 870 at its low corner. Deeper than this, it isn't his deck: he is never lifted
+int const kTrackCarryRestMostMm = 1000;
+
 enum class TrackCarryOutcome
 {
 	Untouched,   // neither met by the sweep nor standing on the track
@@ -196,6 +200,20 @@ bool TrackCarry_FloorLeaves(int32_t const last[3], int32_t const now[3], int32_t
 // floor has left (rule 14) only once he is back down on it, no higher than kTrackCarryTouchMm, so a floor falling away is never caught up
 // with by the probe and him carried down with it again
 bool TrackCarry_Stands(int height, bool floorLeftHim);
+
+// Rule 15, A RIDER RESTS ON HIS DECK, NOT IN IT (Bishop's slope card, choice A; the owner: "a steep tilt slides him, by the game's own
+// friction"). The game's boxes never turn, so as a deck tilts under a rider his box's low corners sink into it (25 degrees: about 210 mm;
+// my diagnostic 18, run 224531, -198), and a box already inside a floor's polygons can't move into any of them: MoveObject's
+// InterferenceAt stops every move with a part into a face. Held so, stock's friction and gravity never moved him against the deck: on
+// Frost's ramp 6 m/s piled up unseen and was let go at the crest, and in 7b he never rose off a falling floor (its two-sided underside).
+// So each frame a standing rider's box is lifted straight up until its deepest bottom corner rests on his deck's plane, as a box rests on
+// any floor: cornerHeights, each bottom corner's height above the plane (below 0: into it). Gives the lift: none for a box resting or
+// above; none for one deeper than kTrackCarryRestMostMm (not his deck, never a teleport)
+int TrackCarry_RestLift(int32_t const cornerHeights[4]);
+
+// The lowest of a box's bottom corners above its floor: how high it stands on it (rules 2 and 14 measure standing by it, not by the middle
+// of its feet, which on a 25-degree deck is 210 mm above where its low corner rests)
+int TrackCarry_LowestCorner(int32_t const cornerHeights[4]);
 
 // Rule 12's CARRIED TOGETHER: what moves with a rider this step, so is never solid to him. A rider carried this step; and one that took off
 // from THIS vehicle no longer ago than a jump may last (kTrackCarryAboardTime) and is still inside the box its step sweeps: rule 9 handed
