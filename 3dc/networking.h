@@ -169,11 +169,12 @@ Version 114 - 113, and a joiner asks the host first: its request to join (its "l
 Version 115 - a -dev v2 draft (-dev -netv2), for good: two 115 copies play only if they're the same build (JBLD); never a players' number. Players' v2 will take the next free number (116 or later).
 Version 116 - version 2 for every game (#175 PR 3a): through a relay, only its sealed channel, handshakes A and B and sealed datagrams, the listing carrying the host's 48-byte id; no plain game beyond the home network; no same-commit word in the CONNECT
 Version 117 - 116, and the open servers (2026-12-02): no access code; a relay only for friends asks for a password ("password":1 with its keys), sent sealed as a PASSWORD message (type 16) before each HOST_OPEN and JOIN
+Version 118 - 117, and no approval and no kept identity (2026-12-03): every server open, a password still its own choice; no access request, and a relay's keys that still say "open" refused; a relay whose keys say "playerId":1 gets the player's ID (net_player_id.h) sealed as a PLAYER_ID message (type 17) before each PASSWORD, HOST_OPEN and JOIN; handshake A's keys made fresh for each handshake and each game's identity for each game, none kept
 
 A number any build has ever used, a local test copy included, is never used again for a different protocol. A change takes
 the next free number when it lands, not when it's written.
 */
-const int kMultiplayerVersion = 117; // bjd - my version, not directplay compatible
+const int kMultiplayerVersion = 118; // this build's network version, not DirectPlay compatible
 
 // Modified 2026-11-10 by Melanikus for the AvP port (#175 PR 3a): protocol version 2's draft, which only -dev -netv2 turned on and which spoke
 // 115, is now every game's protocol, at 116 (above). Its switch (Net_V2DraftOn, NetV2DraftAsked, -netv2) is gone, and with it beta.1's
