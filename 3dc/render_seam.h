@@ -112,6 +112,7 @@ void RenderSeam_ScreenBeforeItsShown();
 // itself, which the split has to move out of the tick.
 extern bool RenderSeam_InTheTick;
 extern int  RenderSeam_TickDrawsAt;   // -rendertickdraws=N; 0 when not counted
+extern bool RenderSeam_TickDrawsCheck; // -rendertickdrawscheck: every item is counted, tick or not (the count's own control)
 void RenderSeam_NoteATickDraw(const char *list, void *caller);
 
 // The clock the shoulder lamps flicker by, in seconds (ShoulderLamp_Flicker): the wall clock, as always, or with -renderfixedtime the
