@@ -14,6 +14,7 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   each NPC's news is noted, for the 10-second report's line on figures that wait for news (net_watch.h)
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -746,9 +747,9 @@ void NpcGhosts_ApplyState(STRATEGYBLOCK *ghost, NETMESSAGE_NPCSTATE const *state
 	// him, so a joiner in a dark room far from the host sees them lit too. It's only a look, never game light, so two machines deciding differently
 	// harms nothing, and nothing about it comes over the network. Every couple of seconds by this machine's clock, and never for an android.
 	if (ghostData->type == I_BehaviourMarine && !NpcGhosts_MarineIsAnAndroid(state->model)
-		&& timeGetTime() - ghostData->lampDecidedAt >= (unsigned int)(kLampDecideEverySeconds * 1000.0f))
+		&& GameClock_LooksMilliseconds() - ghostData->lampDecidedAt >= (unsigned int)(kLampDecideEverySeconds * 1000.0f))
 	{
-		ghostData->lampDecidedAt = timeGetTime();
+		ghostData->lampDecidedAt = GameClock_LooksMilliseconds();   // looks time (game_clock.h): it only shows
 		ghostData->lampOn = LampPick_MarineWantsItOn(ghostData->lampOn != 0, LightIntensityAtPoint(position), (state->flags & kNpcFlagFiring) != 0,
 			&ghostData->lampLightTimes) ? 1 : 0;
 	}

@@ -30,6 +30,7 @@
 //      If they don't, nothing more is sent to the server for the rest of the run, by HTTPS or by the relay's own messages.
 //   2. Every call after it is closed in its callback, unsent, unless the list shows the very key that matched.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "enet\enet.h"
 #include "configFile.h"
@@ -557,7 +558,7 @@ namespace
 		{
 			// The connection and its secure handshake are done by now, so from here to the answer is about one round trip (added
 			// 2026-11-11 by Melanikus for the AvP port: the pages' ping, for each line)
-			check->sentAt = GetTickCount64();
+			check->sentAt = GameClock_TickMilliseconds64();
 		}
 	}
 
@@ -728,7 +729,7 @@ namespace
 
 		if (answered && check.sentAt != 0)
 		{
-			ULONGLONG const took = GetTickCount64() - check.sentAt;
+			ULONGLONG const took = GameClock_TickMilliseconds64() - check.sentAt;
 			a.ms = took > 60000 ? 60000 : static_cast<int>(took);
 		}
 
@@ -1785,7 +1786,7 @@ void RelayList_BeforeQuitting(unsigned int mostMs)
 	// A game still on the list comes off it, even if the networking code never said the room had ended. If it did, this does nothing.
 	RelayList_HostRoomClosed();
 
-	DWORD const started = GetTickCount();
+	DWORD const started = GameClock_TickMilliseconds();
 
 	for (;;)
 	{
@@ -1798,7 +1799,7 @@ void RelayList_BeforeQuitting(unsigned int mostMs)
 			break;
 		}
 
-		DWORD const waited = GetTickCount() - started;
+		DWORD const waited = GameClock_TickMilliseconds() - started;
 
 		if (waited >= mostMs)
 		{

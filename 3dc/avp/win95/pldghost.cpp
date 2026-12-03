@@ -19,6 +19,7 @@ d  ----------------------------------------------------------------------*/
 //   angles received from other players are kept between 0 and 4095 before a sine or cosine lookup
 //   a ghost whose model has no elevation animation no longer crashes
 //   the disc and gun flash parts are checked before use; a landed disc no longer reads a part after freeing it
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -890,7 +891,7 @@ void PlayerGhostExtrapolation()
 				{
 					unsigned int waitedMs = 0;
 
-					if (NetFigureNews_Came(&ghostData->news, timeGetTime(), &waitedMs))
+					if (NetFigureNews_Came(&ghostData->news, GameClock_Milliseconds(), &waitedMs))
 					{
 						VECTORCH moved = dynPtr->Position;
 						SubVector(&ghostData->placeBeforeNews, &moved);

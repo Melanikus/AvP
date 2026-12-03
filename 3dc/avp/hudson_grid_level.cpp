@@ -11,6 +11,7 @@
 //
 // WHICH WAY A POLYGON FACES comes from the normal stored with its shape, which is what the game's own collisions test (FLOOR_THRESHOLD, in dynamics.cpp). Only a polygon with
 // none stored has it worked out from its corners. A polygon that shows both sides counts as facing up whichever way it's stored, because he can stand on either.
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -252,9 +253,9 @@ const char *HudsonGridLevel_ListPolygons(std::vector<HudsonGridPolygon> *polygon
 
 const char *HudsonGridLevel_Build(HudsonGrid *grid, const std::vector<HudsonGridPolygon> &polygons)
 {
-	DWORD const started = GetTickCount();
+	DWORD const started = GameClock_TickMilliseconds();
 	const char *const why = grid->Build(polygons);
-	DWORD const took = GetTickCount() - started;
+	DWORD const took = GameClock_TickMilliseconds() - started;
 	char line[300] = { 0 };
 
 	_snprintf(line, sizeof(line) - 1, "grid: built in %lu ms, on its own thread: %d polygons used, %d left out as scenery or nonsense. %d places, %d moves, %d drops, %d crossings before joining, %d KB kept",

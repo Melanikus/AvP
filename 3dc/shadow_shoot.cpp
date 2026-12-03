@@ -26,6 +26,7 @@
 // KEPT PRISMS are on the card and can't be read back, so on a shot's frame they're worked out again, the same way they were first made. That gives the same numbers, as long as the
 // light and the shape haven't changed, and they can't have, because those are what a kept prism is found by. Their corner count is compared with the card's copy as a check.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -452,8 +453,8 @@ static double SecondsSince(const LARGE_INTEGER &then)
 {
 	LARGE_INTEGER now, ticksPerSecond;
 
-	QueryPerformanceCounter(&now);
-	QueryPerformanceFrequency(&ticksPerSecond);
+	GameClock_Counter(&now.QuadPart);
+	GameClock_CounterPerSecond(&ticksPerSecond.QuadPart);
 
 	return (double)(now.QuadPart - then.QuadPart) / (double)ticksPerSecond.QuadPart;
 }
@@ -523,7 +524,7 @@ static bool PixelPasses(LPDIRECT3DDEVICE9 device, float depth)
 	shotQuery->Issue(D3DISSUE_END);
 
 	LARGE_INTEGER started;
-	QueryPerformanceCounter(&started);
+	GameClock_Counter(&started.QuadPart);
 
 	DWORD counted = 0;
 	HRESULT result;
@@ -780,7 +781,7 @@ void ShadowShoot_StartFrame(LPDIRECT3DDEVICE9 device, const ShootFrameFacts &fac
 	cardAnswersMakeNoSense = false;
 	settingsNotSaved = 0;
 	settingsNotPutBack = 0;
-	QueryPerformanceCounter(&shotStartedAt);
+	GameClock_Counter(&shotStartedAt.QuadPart);
 
 	if (FAILED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &shotQuery)))
 	{

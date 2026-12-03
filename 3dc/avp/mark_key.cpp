@@ -3,6 +3,7 @@
 //
 // Modified 2026-11-09 by Melanikus for the AvP port:
 //   Mark_ThisPage marks a menu page, with no player (-dev -onlinescreens' pictures). Its number and time start the same way a level's do.
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -70,7 +71,7 @@ static bool KeyIsTaken()
 // there can't be a mark now: within a second of the last, or with no number left in the folder.
 static bool StartAMoment()
 {
-	unsigned long const now = GetTickCount();
+	unsigned long const now = GameClock_TickMilliseconds();
 
 	if (Mark_TooSoon(now, lastMarkAt))
 	{

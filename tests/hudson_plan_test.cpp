@@ -2200,7 +2200,7 @@ static void TestTourAndSharedMachine()
 		std::string const lampScript = ReadSourceFile("tools/hudson/run-hudson.ps1");
 		std::string const comparing = ReadSourceFile("tools/hudson/compare-pictures.ps1");
 
-		Check(Has(frames, "bool const wanted = plan.lampOn || (plan.lampBlink && (GetTickCount() / 1500) % 2 == 0);\n\n\t\tif (wanted != ShoulderLamp_IsOn())\n\t\t{\n\t\t\tShoulderLamp_Toggle();"), "a run switches the lamp through the same call as the key");
+		Check(Has(frames, "bool const wanted = plan.lampOn || (plan.lampBlink && (GameClock_TickMilliseconds() / 1500) % 2 == 0);\n\n\t\tif (wanted != ShoulderLamp_IsOn())\n\t\t{\n\t\t\tShoulderLamp_Toggle();"), "a run switches the lamp through the same call as the key");
 		Check(Has(frames, "ShoulderLamp_SetRealLightWanted(plan.lampReal);"), "and asks for the real light");
 		Check(Has(frames, "if (plan.lampWide)\n\t\t{\n\t\t\tShoulderLamp_SetPlaceFromEyes(kHudsonLampWideAcross, kHudsonLampWideUp, 0.0f);"), "and moves it");
 		Check(Has(hudson, "\"lamp=%s lamp_kind=%s lamp_at=%s lamp_frames=%ld lamp_real_frames=%ld lamp_size=%d.%02d\\n\""), "the result always says whether a run had the lamp");
@@ -2463,7 +2463,7 @@ static void TestTourAndSharedMachine()
 		Check(Has(watchdog, "if (AStopFileAsksToEnd())\n\t\t\t{\n\t\t\t\tEndAtOnce(\"it was stopped by hand: a hudson-stop file asked it to end\", kHudsonExitStoppedByHand);"),
 			"SOURCE: a stop file ends the run as its time limit does, through EndAtOnce, so the result is written and the film finished");
 		Check(Has(Between(hudson, "static void EndAtOnce(const char *howItEnded, int code)", "TerminateProcess"), "WriteResult(howItEnded, code);"), "SOURCE: and EndAtOnce writes the result, which finishes the film, before the game ends");
-		Check(Has(watchdog, "if (GetTickCount() - stopLookedAt >= 1000)"), "SOURCE: it's looked for once a second, not every turn");
+		Check(Has(watchdog, "if (GameClock_TickMilliseconds() - stopLookedAt >= 1000)"), "SOURCE: it's looked for once a second, not every turn");
 		Check(Has(looking, "if (!folder || folder[0] == 0 || runStartedFileTime == 0)"), "SOURCE: and never before the run's start is known");
 		Check(Has(looking, "GetFileAttributesExA((std::string(folder) + kHudsonStopFileName).c_str(), GetFileExInfoStandard, &file)") && !Has(looking, "CreateFile") && !Has(looking, "fopen"),
 			"SOURCE: only its kind and date are read, in the run's own folder, never what's in it");
@@ -2585,7 +2585,7 @@ static void TestTourAndSharedMachine()
 
 	Check(Has(writingTheResult, "if (!isTheFirst)\n\t{\n\t\tWaitForTheResultToBeOnDisk();"), "a second to end the run waits for the first's result, so that it can't be lost, and its own line goes after it");
 	Check(ComesBefore(writingTheResult, "fclose(file);", "InterlockedExchange(&resultIsOnDisk, 1);"), "and that wait ends once the result really is written");
-	Check(Has(hudson, "DWORD const most = kHudsonVideoFinishWaitMilliseconds + 5000;") && Has(hudson, "while (!resultIsOnDisk && GetTickCount() - started < most)"), "and it has a limit longer than finishing a film can take");
+	Check(Has(hudson, "DWORD const most = kHudsonVideoFinishWaitMilliseconds + 5000;") && Has(hudson, "while (!resultIsOnDisk && GameClock_TickMilliseconds() - started < most)"), "and it has a limit longer than finishing a film can take");
 
 	std::string const afterTheFilm = Between(ReadSourceFile("3dc/avp/hudson_video_writer.cpp"), "HRESULT const finished = sink->Finalize();", "InterlockedExchange(&video.goingOn, 0);");
 

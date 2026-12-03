@@ -1,6 +1,7 @@
 
 // only for windows
 #ifdef _WIN32
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "os_header.h"
 #include <process.h>
 
@@ -17,7 +18,7 @@ unsigned __stdcall MouseThread(void*)
 {
 	while (!EndMouseThread)
 	{
-		::Sleep(10);
+		GameClock_Sleep(10);
 
 		if (!bActive) { 
 			continue;

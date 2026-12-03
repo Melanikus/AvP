@@ -13,3 +13,5 @@ tests/net_start_test.cpp
 vcpkg_installed/x86-windows/lib/mlkem_native.lib
 vcpkg_installed/x86-windows/lib/mldsa_native.lib
 bcrypt.lib
+3dc/game_clock.cpp
+3dc/game_clock_windows.cpp

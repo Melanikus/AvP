@@ -38,6 +38,7 @@
 //   a file with no sound is refused, and its frames come by its own clock (FmvPlayback_FrameDueMs), as Smacker's films' do since #330. A film
 //   is opened and paced as it was (Frost's points, 2026-12-01)
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "BinkPlayback.h"
 #include "FmvPlayback.h"
 #include "console.h"
@@ -205,7 +206,7 @@ int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnl
 	_texturesReady = false;
 
 	// the clock a level's music's frames are due by starts here, before its threads do (see FmvPlayback_FrameDueMs)
-	_filmStartMs = ::timeGetTime();
+	_filmStartMs = GameClock_Milliseconds();
 
 	// These used to return false, which is the same number as FMV_OK, so a film with no threads counted as playing. The decoding thread was also only noted at the very end,
 	// so if the sound thread then couldn't start, nothing waited for the decoding thread to finish, and it went on using memory that had been let go of.
@@ -362,7 +363,7 @@ void *BinkDecodeThread(void *args)
 			break;
 		}
 
-		uint32_t startTime = ::timeGetTime();
+		uint32_t startTime = GameClock_Milliseconds();
 
 		// critical section
 		pthread_mutex_lock(&fmv->_frameCriticalSection);
@@ -415,14 +416,14 @@ void *BinkDecodeThread(void *args)
 			// about 2:20 (#330), and every track is longer (Frost, 2026-12-01). Never more than a second, the longest a frame can be; a frame
 			// already late waits 1 ms, so the other threads get their turn. The time since the start is right across timeGetTime going round.
 			uint64_t const due = FmvPlayback_FrameDueMs(Bink_GetCurrentFrameNum(fmv->_handle), fmv->_frameRate);
-			uint32_t const now = ::timeGetTime() - fmv->_filmStartMs;
+			uint32_t const now = GameClock_Milliseconds() - fmv->_filmStartMs;
 			uint64_t const wait = (due > now) ? due - now : 1;
 
-			::Sleep((DWORD)((wait < 1000) ? wait : 1000));
+			GameClock_Sleep((DWORD)((wait < 1000) ? wait : 1000));
 		}
 		else
 		{
-			uint32_t endTime = ::timeGetTime();
+			uint32_t endTime = GameClock_Milliseconds();
 
 			// sleep for frame time minus time to decode frame
 			int32_t timeToSleep = frameTime - (endTime - startTime);
@@ -430,7 +431,7 @@ void *BinkDecodeThread(void *args)
 				timeToSleep = 1;
 			}
 
-			::Sleep(timeToSleep);
+			GameClock_Sleep(timeToSleep);
 		}
 
 		if (fmv->_isLooped)
@@ -461,7 +462,7 @@ void *BinkAudioThread(void *args)
 
 	while (fmv->_fmvPlaying)
 	{
-		startTime = ::timeGetTime();
+		startTime = GameClock_Milliseconds();
 
 		uint32_t nBuffersFree = fmv->_audioStream->GetNumFreeBuffers();
 
@@ -491,7 +492,7 @@ void *BinkAudioThread(void *args)
 			}
 		}
 
-		endTime = ::timeGetTime();
+		endTime = GameClock_Milliseconds();
 
 		timetoSleep = endTime - startTime;
 		timetoSleep -= kQuantum;
@@ -500,7 +501,7 @@ void *BinkAudioThread(void *args)
 			timetoSleep = 1;
 		}
 
-		::Sleep(timetoSleep);
+		GameClock_Sleep(timetoSleep);
 	}
 
 	return 0;

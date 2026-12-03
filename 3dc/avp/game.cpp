@@ -10,6 +10,7 @@
 //   a level's start asks d3d_hud.cpp how big the HUD is drawn, for every species, in place of the motion tracker's width / 640
 //   (HUD-SCALE-1). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
 //   the lift's change of environment, which could never be asked for, is no longer looked for each frame (#135)
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include <math.h>
 #include "inline.h"
@@ -505,7 +506,7 @@ void NewAndOldModules(int num_new, MODULE **m_new, int num_old, MODULE **m_old, 
 void TimeStampedMessage(char *stringPtr)
 {
 	static int time=0;
-	int t = timeGetTime();
+	int t = GameClock_Milliseconds();
 	LOGDXFMT(("%s %fs\n",stringPtr,(float)(t-time)/1000.0f ));
 	time = t;
 }

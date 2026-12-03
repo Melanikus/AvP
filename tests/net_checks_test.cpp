@@ -148,8 +148,8 @@ static void TestLiftSync()
 	std::string const liftHeader = ReadSourceFile("3dc/avp/bh_platform_lift.h");
 
 	Check(!lift.empty() && !liftHeader.empty(), "SOURCE: the lift's files can be read");
-	Check(Has(lift, "\tlift->syncHeardAt = timeGetTime();\n\tlift->syncHeard = TRUE;"), "SOURCE: a host's message about a car notes the clock when it came");
-	Check(Has(lift, "\tint const msSince = NetLiftMsSince(timeGetTime(), lift->syncHeardAt);\n"), "SOURCE: and the car follows it by the clock since then");
+	Check(Has(lift, "\tlift->syncHeardAt = GameClock_Milliseconds();\n\tlift->syncHeard = TRUE;"), "SOURCE: a host's message about a car notes the clock when it came");
+	Check(Has(lift, "\tint const msSince = NetLiftMsSince(GameClock_Milliseconds(), lift->syncHeardAt);\n"), "SOURCE: and the car follows it by the clock since then");
 	Check(!Has(lift, "syncAge") && !Has(liftHeader, "syncAge"), "SOURCE: and not by frame times added up, as before");
 	Check(Has(lift, "int const mostThisFrame = MUL_FIXED(PLATFORMLIFT_SPEED + (PLATFORMLIFT_SPEED >> 2), NormalFrameTime);"),
 		"SOURCE: but how far the car may move in a frame stays in game time, which a rider on it moves by");

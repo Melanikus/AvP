@@ -339,13 +339,13 @@ static void TestTheHostsWait()
 	std::string const begins = SourceSlice(menus, "static bool AHostWaits(HostWaitFor what)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const onlyOnline = begins.find("if (!HostsOnline() || Net_ServerState(&why) != kNetServerAsking)\n\t{\n\t\treturn false;\n\t}");
 	Check(onlyOnline != std::string::npos && onlyOnline < begins.find("hostWaiting = what;") &&
-		Has(begins, "hostWaitSince = hostWaitRetrySince != 0 ? hostWaitRetrySince : GetTickCount();") &&
+		Has(begins, "hostWaitSince = hostWaitRetrySince != 0 ? hostWaitRetrySince : GameClock_TickMilliseconds();") &&
 		Has(begins, "ShowTheHostLine(hostWaitPage, GetTextString(TEXTSTRING_HOST_ASKING));"),
 		"a host waits only online, only while the server hasn't answered, and says Asking the server...");
 
 	std::string const frame = SourceSlice(menus, "static void HostWaitFrame(void)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const leaving = frame.find("if (AvPMenus.MenusState != MENUSSTATE_MAINMENUS || AvPMenus.CurrentMenu != hostWaitPage)\n\t{\n\t\thostWaiting = kHostWaitingForNothing;\n\t\treturn;\n\t}");
-	size_t const step = frame.find("switch (HostWait_Step(state == kNetServerAsking, state == kNetServerReady, state == kNetServerCantUse, hostWaitSince, GetTickCount()))");
+	size_t const step = frame.find("switch (HostWait_Step(state == kNetServerAsking, state == kNetServerReady, state == kNetServerCantUse, hostWaitSince, GameClock_TickMilliseconds()))");
 	Check(leaving != std::string::npos && step != std::string::npos && leaving < step, "Esc, or any way off the page, ends the wait before it could host");
 	std::string const hostNow = SourceSlice(frame, "case kHostWaitHostNow:", "case kHostWaitCantUse:", kSliceEndAfterTheStart, FailedSlice);
 	std::string const cantUse = SourceSlice(frame, "case kHostWaitCantUse:", "case kHostWaitGiveUp:", kSliceEndAfterTheStart, FailedSlice);

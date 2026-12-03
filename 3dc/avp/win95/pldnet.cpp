@@ -62,6 +62,7 @@
   Source for Multi-Player game support
   ----------------------------------------------------------------------*/
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "ghost_guess.h"
@@ -1350,7 +1351,7 @@ bool Net_ClientCanAfford(const uint8_t *message, size_t size, size_t connection)
 		return false;
 	}
 
-	if (NetPartsFitTheBudget(message + kMessageHeaderSize, size - kMessageHeaderSize, kNetPartRules, sizeof(kNetPartRules) / sizeof(kNetPartRules[0]), LengthOfANetPart, spent[connection], timeGetTime()))
+	if (NetPartsFitTheBudget(message + kMessageHeaderSize, size - kMessageHeaderSize, kNetPartRules, sizeof(kNetPartRules) / sizeof(kNetPartRules[0]), LengthOfANetPart, spent[connection], GameClock_Milliseconds()))
 	{
 		return true;
 	}
@@ -2135,9 +2136,9 @@ void NetSendMessages(void)
 				// Where a level has to be finished together, a door that's shut on one machine and open on another stops the game. Each message holds 16 objects, so this takes a level of 160 round in a second, for about 130 bytes a second to each machine. It's safe to say often: a machine ignores it for an object that's moving, or that it has just pressed itself.
 				static DWORD lastObjectSynch = 0;
 
-				if (SameAsSinglePlayer() && timeGetTime() - lastObjectSynch >= kMillisecondsBetweenObjectSynchs)
+				if (SameAsSinglePlayer() && GameClock_Milliseconds() - lastObjectSynch >= kMillisecondsBetweenObjectSynchs)
 				{
-					lastObjectSynch = timeGetTime();
+					lastObjectSynch = GameClock_Milliseconds();
 					AddNetMsg_StrategySynch();
 					AddNetMsg_FragmentalObjectsStatus();
 				}
@@ -2162,8 +2163,8 @@ void NetSendMessages(void)
 		// Once a second, as in play. A loading screen comes here every frame, and a joiner still loading can't take what that would pile up.
 		static DWORD lastDescription = 0;
 
-		if (AvP.Network == I_Host && timeGetTime() - lastDescription >= 1000) {
-			lastDescription = timeGetTime();
+		if (AvP.Network == I_Host && GameClock_Milliseconds() - lastDescription >= 1000) {
+			lastDescription = GameClock_Milliseconds();
 			AddNetMsg_GameDescription();
 			Net_CoopHostSays();
 		}
@@ -7134,7 +7135,7 @@ static void ProcessNetMsg_LocalObjectState(NETMESSAGE_LOBSTATE *messagePtr, NetI
 		// A flood of these would use up the game's 1000 blocks, which everything in a level needs
 		int const sender = PlayerIdInPlayerList(senderId);
 
-		if (sender == NET_IDNOTINPLAYERLIST || !NetThisSecondHasRoom(timeGetTime(), &newGhostsSecond[sender], &newGhostsUsed[sender], kMostNewGhostsEachSecond))
+		if (sender == NET_IDNOTINPLAYERLIST || !NetThisSecondHasRoom(GameClock_Milliseconds(), &newGhostsSecond[sender], &newGhostsUsed[sender], kMostNewGhostsEachSecond))
 		{
 			Net_NoteRefused("too many new ghosts from one player in a second");
 			return;
@@ -9383,7 +9384,7 @@ static void ProcessNetMsg_CreateWeapon(NETMESSAGE_CREATEWEAPON *messagePtr, NetI
 	// Each one lasts 20 seconds and uses one of the game's 1000 blocks
 	int const sender = PlayerIdInPlayerList(senderId);
 
-	if (sender == NET_IDNOTINPLAYERLIST || !NetThisSecondHasRoom(timeGetTime(), &droppedGunsSecond[sender], &droppedGunsUsed[sender], kMostDroppedGunsEachSecond))
+	if (sender == NET_IDNOTINPLAYERLIST || !NetThisSecondHasRoom(GameClock_Milliseconds(), &droppedGunsSecond[sender], &droppedGunsUsed[sender], kMostDroppedGunsEachSecond))
 	{
 		Net_NoteRefused("too many dropped guns from one player in a second");
 		return;
@@ -13971,7 +13972,7 @@ void Coop_WaitOnLoadingScreenBegins(void)
 
 bool Coop_MayStartLevel(bool keyHasBeenPressed)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (keyHasBeenPressed && !coopThisPlayerPressed)
 	{
@@ -14045,7 +14046,7 @@ static void ProcessNetMsg_CoopReady(NetID senderId)
 	static unsigned int secondStarted = 0;
 	static int answersThisSecond = 0;
 
-	if (coopLevelIsRunningOnHost && NetThisSecondHasRoom(GetTickCount(), &secondStarted, &answersThisSecond, NET_MAXPLAYERS))
+	if (coopLevelIsRunningOnHost && NetThisSecondHasRoom(GameClock_TickMilliseconds(), &secondStarted, &answersThisSecond, NET_MAXPLAYERS))
 	{
 		AddNetMsg_CoopWithNothingElse(NetMT_CoopGo);
 	}
@@ -14258,12 +14259,12 @@ void Net_CoopHostSays(void)
 		coopChoice = now;
 		Coop_ForgetTheAnswers();
 	}
-	else if (timeGetTime() - coopLastSaidAt < 1000)
+	else if (GameClock_Milliseconds() - coopLastSaidAt < 1000)
 	{
 		return;
 	}
 
-	coopLastSaidAt = timeGetTime();
+	coopLastSaidAt = GameClock_Milliseconds();
 	AddNetMsg_CoopCampaignChoice();
 }
 
@@ -14384,7 +14385,7 @@ void Net_CoopJoinerSays(void)
 	// gets said, on a later frame, so this only thins them out.
 	DWORD const kLeastMillisecondsBetweenAnswers = 500;
 
-	DWORD const sinceLast = timeGetTime() - coopLastSaidAt;
+	DWORD const sinceLast = GameClock_Milliseconds() - coopLastSaidAt;
 	bool const hasNewsToSay = coopMyLastAnswerSaid != coopMyMapAnswer || coopChoiceLastAnswered != coopChoice.number;
 
 	if (sinceLast < kLeastMillisecondsBetweenAnswers || (!hasNewsToSay && sinceLast < kSayAnswerEveryMilliseconds))
@@ -14392,7 +14393,7 @@ void Net_CoopJoinerSays(void)
 		return;
 	}
 
-	coopLastSaidAt = timeGetTime();
+	coopLastSaidAt = GameClock_Milliseconds();
 	coopMyLastAnswerSaid = coopMyMapAnswer;
 	coopChoiceLastAnswered = coopChoice.number;
 	AddNetMsg_CoopMapAnswer();

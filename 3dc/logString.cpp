@@ -36,6 +36,7 @@
 //   every line is handed to the level's own log too, once the player is left out of it; the level's log keeps lines only while a level
 //   is loading (level_log.h)
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "logString.h"
 #include "renderer.h"
 #include "utilities.h"
@@ -188,7 +189,7 @@ public:
 	{
 		InitializeCriticalSection(&listLock);
 		InitializeCriticalSection(&fileLock);
-		QueryPerformanceFrequency(&ticksPerSecond);
+		GameClock_CounterPerSecond(&ticksPerSecond.QuadPart);
 
 		// no folder means the current one: the log is only worth so much, and it mustn't be why the game won't start
 		filePath = GetSaveFolderPath();
@@ -265,7 +266,7 @@ public:
 				LeaveCriticalSection(&fileLock);
 			}
 
-			Sleep(1);
+			GameClock_Sleep(1);
 		}
 	}
 
@@ -347,7 +348,7 @@ private:
 		}
 
 		LARGE_INTEGER started, finished;
-		QueryPerformanceCounter(&started);
+		GameClock_Counter(&started.QuadPart);
 
 		// Only a plain file is written to: a folder or a link in the log's place gets nothing
 		if (file == INVALID_HANDLE_VALUE)
@@ -366,7 +367,7 @@ private:
 #endif
 		beingWritten.clear();
 
-		QueryPerformanceCounter(&finished);
+		GameClock_Counter(&finished.QuadPart);
 
 		double const milliseconds = (double)(finished.QuadPart - started.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart;
 
