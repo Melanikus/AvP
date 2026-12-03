@@ -43,7 +43,7 @@
 #include "net_server_key.h"
 #include "servers_cfg_file.h"
 #include "servers_trust.h"
-#include "net_identity_store.h"
+#include "servers_yes_store.h"
 
 #include <winsock2.h>
 #include <winhttp.h>
@@ -1434,7 +1434,7 @@ namespace
 		{
 			yesesRead = true;
 			const char *why = NULL;
-			NetTrustStoreResult const kept = NetIdentityStore_LoadTrust(&yeses, &why);
+			NetTrustStoreResult const kept = ServersYesStore_Load(&yeses, &why);
 
 			if (kept != kNetTrustStoreRead && kept != kNetTrustStoreNoFile)
 			{
@@ -1904,7 +1904,7 @@ bool RelayList_AgreeToTheLineAt(int place)
 
 		ServersTrust_Add(&yeses, hash);
 
-		if (NetIdentityStore_KeepTrust(yeses))
+		if (ServersYesStore_Keep(yeses))
 		{
 			LogString("Relay list: the player said yes to " + which + ", and it's kept for the next time");
 		}

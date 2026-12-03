@@ -73,7 +73,7 @@ bool SaveFolder_UseTheSecondCopy();
 bool SaveFolder_UseThisFolder(const char *folder);
 
 // Whether this is that second copy, and whether this run is a Hudson run (-dev -hudson): for the player's kept yeses' file, which lives
-// outside the save folder (net_identity_store.cpp). Added 2026-11-09 for the AvP port; modified 2026-12-03 (version 118: no identity).
+// outside the save folder (servers_yes_store.cpp). Added 2026-11-09 for the AvP port; modified 2026-12-03 (version 118: no identity).
 bool SaveFolder_IsTheSecondCopy();
 bool SaveFolder_IsAHudsonRun();
 void avp_MessageBox(const char* message, int type);

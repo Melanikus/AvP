@@ -1,6 +1,7 @@
-// The player's yeses to servers.cfg lines, kept between runs: their file, read and written as net_identity_store.h says. Written 2026-11-09
+// The player's yeses to servers.cfg lines, kept between runs: their file, read and written as servers_yes_store.h says. Written 2026-11-09
 // for the AvP port, as the kept identity's store (#21). Modified 2026-12-03 for the AvP port, version 118: no identity is kept, so its
-// sealing (DPAPI) went, and the file's reading and writing, made for it, are the yeses' alone: %LOCALAPPDATA% rather than Documents, the
+// sealing (DPAPI) went, the files took the yeses' name (they were net_identity_store), and the file's reading and writing, made for
+// it, are the yeses' alone: %LOCALAPPDATA% rather than Documents, the
 // file's owner checked and set, its data flushed to the disk before it's put in place, and a link at its place refused as a link.
 
 #include <windows.h>
@@ -10,14 +11,14 @@
 #include <string.h>
 #include <string>
 
-#include "net_identity_store.h"
+#include "servers_yes_store.h"
 
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "ole32.lib")
 
 // Whether this is the game's second copy on this PC (-dev -secondcopy), and whether it's a Hudson run (-dev -hudson), both from
-// utilities.cpp. Named here alone, rather than through utilities.h, so that net_identity_store_test can build this file with stand-ins.
+// utilities.cpp. Named here alone, rather than through utilities.h, so that servers_yes_store_test can build this file with stand-ins.
 // Modified 2026-11-09 by Melanikus for the AvP port: the first had no definition in the game at all (only the test had one), so the
 // game couldn't link; utilities.cpp defines both now, and the test checks it does.
 bool SaveFolder_IsTheSecondCopy();
@@ -261,10 +262,10 @@ namespace
 
 }
 
-// ---- The player's yeses to servers.cfg lines (#175's last part). Added 2026-11-10 for the AvP port: see net_identity_store.h. Read
+// ---- The player's yeses to servers.cfg lines (#175's last part). Added 2026-11-10 for the AvP port: see servers_yes_store.h. Read
 // and written as above, with the yeses' own rules (servers_trust.h) for what's inside.
 
-const wchar_t *NetIdentityStore_TrustFileName(bool secondCopy)
+const wchar_t *ServersYesStore_FileName(bool secondCopy)
 {
 	return secondCopy ? kTrustSecondCopyFileName : kTrustFileName;
 }
@@ -329,7 +330,7 @@ static NetTrustStoreResult TextRead(ServersTrustRefusal read, const char **said)
 	return kNetTrustStoreRead;
 }
 
-NetTrustStoreResult NetIdentityStore_LoadTrustFrom(const wchar_t *path, ServersTrustYeses *out, const char **why)
+NetTrustStoreResult ServersYesStore_LoadFrom(const wchar_t *path, ServersTrustYeses *out, const char **why)
 {
 	const char *unused = NULL;
 	const char **const said = why ? why : &unused;
@@ -353,7 +354,7 @@ NetTrustStoreResult NetIdentityStore_LoadTrustFrom(const wchar_t *path, ServersT
 	return TextRead(ServersTrust_Read(reinterpret_cast<const char *>(keptText), size, out, NULL), said);
 }
 
-bool NetIdentityStore_KeepTrustTo(const wchar_t *path, const ServersTrustYeses &yeses)
+bool ServersYesStore_KeepTo(const wchar_t *path, const ServersTrustYeses &yeses)
 {
 	if (!path || !path[0])
 	{
@@ -373,7 +374,7 @@ bool NetIdentityStore_KeepTrustTo(const wchar_t *path, const ServersTrustYeses &
 	return KeepWholeFile(path, reinterpret_cast<const uint8_t *>(text), size);
 }
 
-NetTrustStoreResult NetIdentityStore_LoadTrust(ServersTrustYeses *out, const char **why)
+NetTrustStoreResult ServersYesStore_Load(ServersTrustYeses *out, const char **why)
 {
 	if (SaveFolder_IsAHudsonRun())
 	{
@@ -385,10 +386,10 @@ NetTrustStoreResult NetIdentityStore_LoadTrust(ServersTrustYeses *out, const cha
 		return kNetTrustStoreNoFile;
 	}
 
-	return NetIdentityStore_LoadTrustFrom(KeptPath(NetIdentityStore_TrustFileName(SaveFolder_IsTheSecondCopy()), false).c_str(), out, why);
+	return ServersYesStore_LoadFrom(KeptPath(ServersYesStore_FileName(SaveFolder_IsTheSecondCopy()), false).c_str(), out, why);
 }
 
-bool NetIdentityStore_KeepTrust(const ServersTrustYeses &yeses)
+bool ServersYesStore_Keep(const ServersTrustYeses &yeses)
 {
-	return !SaveFolder_IsAHudsonRun() && NetIdentityStore_KeepTrustTo(KeptPath(NetIdentityStore_TrustFileName(SaveFolder_IsTheSecondCopy()), true).c_str(), yeses);
+	return !SaveFolder_IsAHudsonRun() && ServersYesStore_KeepTo(KeptPath(ServersYesStore_FileName(SaveFolder_IsTheSecondCopy()), true).c_str(), yeses);
 }

@@ -8,7 +8,7 @@
 			"name": "something there that can't be opened is taken for no file, and would be replaced",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "*gone = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;",
 					"to": "*gone = true;"
 				}
@@ -18,7 +18,7 @@
 			"name": "a file bigger than any good one is cut to fit and looked at",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "if (!ReadFile(file, bytes + got, static_cast<DWORD>(room - got), &read, NULL))",
 					"to": "if (!ReadFile(file, bytes + got, static_cast<DWORD>(room - got - 1), &read, NULL))"
 				}
@@ -28,7 +28,7 @@
 			"name": "keeping again can't put the new file in place of the old",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH",
 					"to": "MOVEFILE_WRITE_THROUGH"
 				}
@@ -38,7 +38,7 @@
 			"name": "a keeping that fails leaves what it wrote beside the file",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "\t\tDeleteFileW(fresh.c_str());\n",
 					"to": ""
 				}
@@ -48,7 +48,7 @@
 			"name": "SOURCE: the new file is put in place without being flushed to the disk itself",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "\t\tok = ok && FlushFileBuffers(file) != FALSE;\n",
 					"to": ""
 				}
@@ -58,7 +58,7 @@
 			"name": "a file owned by someone else is read as this user's",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "if (!OwnedByThisUser(file))",
 					"to": "if (false)"
 				}
@@ -68,7 +68,7 @@
 			"name": "a kept file takes the folder's list of who may read it",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "\t\t\t!SetSecurityDescriptorControl(&descriptor, SE_DACL_PROTECTED, SE_DACL_PROTECTED))",
 					"to": "\t\t\tfalse)"
 				}
@@ -78,7 +78,7 @@
 			"name": "a kept file may be read by everyone",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "!SetSecurityDescriptorDacl(&descriptor, TRUE, list, FALSE) ||",
 					"to": "!SetSecurityDescriptorDacl(&descriptor, TRUE, NULL, FALSE) ||"
 				}
@@ -88,7 +88,7 @@
 			"name": "SOURCE: the file is kept where Windows copies it to the player's other PCs",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, NULL, &local)",
 					"to": "SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, NULL, &local)"
 				}
@@ -98,7 +98,7 @@
 			"name": "a link at the file's place is followed to what it points at",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);",
 					"to": "FILE_ATTRIBUTE_NORMAL, NULL);"
 				}
@@ -108,7 +108,7 @@
 			"name": "a link at the file's place is read as if it were the file",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "if ((about.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)",
 					"to": "if (false)"
 				}
@@ -148,7 +148,7 @@
 			"name": "the yeses' text the game didn't write is taken",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "\tif (read != kServersTrustRead)\n\t{\n\t\t*said = ServersTrust_Words(read);",
 					"to": "\tif (false)\n\t{\n\t\t*said = ServersTrust_Words(read);"
 				}
@@ -158,7 +158,7 @@
 			"name": "SOURCE: a Hudson run reads the player's yeses",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
+					"file": "3dc/servers_yes_store.cpp",
 					"from": "const char **why)\n{\n\tif (SaveFolder_IsAHudsonRun())",
 					"to": "const char **why)\n{\n\tif (false)"
 				}
@@ -168,9 +168,9 @@
 			"name": "SOURCE: a Hudson run keeps the player's yeses",
 			"changes": [
 				{
-					"file": "3dc/net_identity_store.cpp",
-					"from": "\treturn !SaveFolder_IsAHudsonRun() && NetIdentityStore_KeepTrustTo(",
-					"to": "\treturn NetIdentityStore_KeepTrustTo("
+					"file": "3dc/servers_yes_store.cpp",
+					"from": "\treturn !SaveFolder_IsAHudsonRun() && ServersYesStore_KeepTo(",
+					"to": "\treturn ServersYesStore_KeepTo("
 				}
 			]
 		}

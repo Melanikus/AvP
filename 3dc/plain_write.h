@@ -35,7 +35,7 @@
 // these "name surrogates", and the handle says so. A hard link is a file with more than one name, and it's refused too. OTHER reparse
 // points are not links, and are written as usual: OneDrive keeps the files of a synced Documents folder as reparse points of its own,
 // and the save folder is in Documents, so refusing every reparse point would stop OneDrive's players saving anything. (The player's
-// yeses to servers.cfg lines avoid the question by living in %LOCALAPPDATA%, which OneDrive doesn't sync (net_identity_store.h). The
+// yeses to servers.cfg lines avoid the question by living in %LOCALAPPDATA%, which OneDrive doesn't sync (servers_yes_store.h). The
 // save folder can't move there: players look for their saves in Documents.)
 //
 // PlainWrite_FOpen does the same for the C library's FILE, so that fopen's "w", "a" and "+" modes go through it too.

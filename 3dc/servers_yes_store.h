@@ -1,7 +1,8 @@
 // The player's yeses to servers.cfg lines (servers_trust.h), kept between runs on this PC only. Written 2026-11-09 for the AvP port, as
 // the store of the player's identity (#21); the yeses were added 2026-11-10 (#175's last part). Modified 2026-12-03 for the AvP port,
 // version 118: no identity is kept any more (a relay knows a player by an ID worked out as it's sent, net_player_id.h), so the yeses are
-// all it keeps. REMOVED-CODE.md names the identity's half, and says where to read it.
+// all it keeps, and the files took the yeses' name (until then net_identity_store.h and .cpp). REMOVED-CODE.md names the identity's
+// half, and says where to read it.
 //
 // WHERE. %LOCALAPPDATA%\AVPx\servers-trusted.cfg, or servers-trusted-second-copy.cfg for a copy of the game started with -dev -secondcopy,
 // so two copies on one PC keep their own, as their save folders are. LocalAppData is the folder Windows keeps for one PC and never roams;
@@ -19,8 +20,8 @@
 // It's written whole under a name of its own first, made sure of on the disk itself (FlushFileBuffers, not only Windows' cache), and only
 // then put in place of the old one in one step, so a crash, a power cut or a full disk never leaves half a file, or one full of zeros.
 
-#ifndef NET_IDENTITY_STORE_H
-#define NET_IDENTITY_STORE_H
+#ifndef SERVERS_YES_STORE_H
+#define SERVERS_YES_STORE_H
 
 #include <wchar.h>
 
@@ -36,18 +37,18 @@ enum NetTrustStoreResult
 };
 
 // The kept yeses' file name in %LOCALAPPDATA%\AVPx: the player's own, or the second copy's
-const wchar_t *NetIdentityStore_TrustFileName(bool secondCopy);
+const wchar_t *ServersYesStore_FileName(bool secondCopy);
 
 // Reads the yeses kept at path into out. out is whole only for Read; for every other answer it holds no yes. why, if it's given, is fixed
 // words saying what was wrong when the answer isn't Read or NoFile (never anything from the file).
-NetTrustStoreResult NetIdentityStore_LoadTrustFrom(const wchar_t *path, ServersTrustYeses *out, const char **why);
+NetTrustStoreResult ServersYesStore_LoadFrom(const wchar_t *path, ServersTrustYeses *out, const char **why);
 
 // Keeps yeses at path: the whole file written under a name of its own beside path, made sure of on the disk, then put in place of
 // whatever was at path. False, with path as it was, if any of that was refused.
-bool NetIdentityStore_KeepTrustTo(const wchar_t *path, const ServersTrustYeses &yeses);
+bool ServersYesStore_KeepTo(const wchar_t *path, const ServersTrustYeses &yeses);
 
 // The same, at this PC's own file (WHERE, above), which is what the game uses (relay_list.cpp). In a Hudson run, NoFile and false.
-NetTrustStoreResult NetIdentityStore_LoadTrust(ServersTrustYeses *out, const char **why);
-bool NetIdentityStore_KeepTrust(const ServersTrustYeses &yeses);
+NetTrustStoreResult ServersYesStore_Load(ServersTrustYeses *out, const char **why);
+bool ServersYesStore_Keep(const ServersTrustYeses &yeses);
 
 #endif

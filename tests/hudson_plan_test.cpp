@@ -2393,8 +2393,8 @@ static void TestTourAndSharedMachine()
 		std::string const runsYes = Between(agreeing, "if (HudsonRunIsOn)\n\t{", "\telse\n\t{");
 		std::string const playersYes = Between(agreeing, "\telse\n\t{", "// The list may have started");
 		Check(Has(runsYes, "ServersTrust_Add(&hudsonRunYeses, hash);") && !Has(runsYes, "&yeses") && !Has(runsYes, "KeepTrust") &&
-			Has(playersYes, "ServersTrust_Add(&yeses, hash);") && Has(playersYes, "NetIdentityStore_KeepTrust(yeses)") &&
-			CountOf(list, "NetIdentityStore_KeepTrust(") == 1 && CountOf(list, "ServersTrust_Add(&hudsonRunYeses, hash);") == 1,
+			Has(playersYes, "ServersTrust_Add(&yeses, hash);") && Has(playersYes, "ServersYesStore_Keep(yeses)") &&
+			CountOf(list, "ServersYesStore_Keep(") == 1 && CountOf(list, "ServersTrust_Add(&hudsonRunYeses, hash);") == 1,
 			"SOURCE: and that Yes holds for the run alone: it goes into the run's own yeses, never the kept ones, so servers-trusted.cfg never gets it");
 		Check(Has(list, "void HudsonTest_RelayListShowsTheYesPage(void)\n{\n\thudsonRunShowsTheYesPage = true;\n}") && CountOf(list, "hudsonRunShowsTheYesPage = true;") == 1
 			&& Has(list, "bool hudsonRunShowsTheYesPage = false;") && Has(list, "ServersTrustYeses hudsonRunYeses = {};"),
