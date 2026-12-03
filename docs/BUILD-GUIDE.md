@@ -144,8 +144,8 @@ How the code protects its players, so a change can keep it that way.
 - **A decimal comma.** Windows set to a language with a decimal comma prints `0,54`. A script that prints numbers needs a fixed culture.
 - **Line endings.** Some tools quietly turn Windows line endings into Unix ones. Check after any scripted edit.
 - **One Direct3D 9 program at full screen takes the device.** A second Direct3D program can't start its renderer meanwhile.
-- **The game keeps only its last five logs.** Each start moves them along: `avp_log.1.txt` is the run before, up to `avp_log.5.txt`,
-  and the oldest goes. Copy a log to keep it longer.
+- **The game keeps only its last six logs.** `avp_log.txt` is this run's; each start moves the others along: `avp_log.1.txt` is the run
+  before, up to `avp_log.5.txt`, and the oldest goes. Copy a log to keep it longer.
 - **Antivirus programs may flag programs you build yourself** (test programs and small tools especially). Building in a folder the
   antivirus is told about helps; only your own builds go in it, never a download.
 
