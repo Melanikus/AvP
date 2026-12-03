@@ -15,7 +15,10 @@
 //
 // NAMING A PLACE. At the report, DbgHelp (Windows' own) reads the game's symbols (the .pdb beside the exe) to turn each address into its
 // function, file and line; only the file's name is written, never the folder it was built in. Without the symbols, the address is
-// written as an offset into the exe, which the same build's .pdb names later.
+// written as an offset into the exe, which the same build's .pdb names later. DbgHelp is never one of the exe's imports: the report loads
+// it from Windows' own folder and nowhere else (LoadLibraryEx with LOAD_LIBRARY_SEARCH_SYSTEM32), so a dbghelp.dll put beside the game is
+// never picked up, and a player's game never loads it at all; if it can't be loaded, the offsets are written (modified 2026-12-03 for the
+// AvP port).
 
 #include "render_tripwire.h"
 
@@ -31,8 +34,6 @@
 #include <vector>
 
 #include "logstring.h"
-
-#pragma comment(lib, "dbghelp.lib")
 
 bool Headless = false;
 bool HeadlessControl = false;
@@ -153,8 +154,61 @@ namespace
 		}
 	}
 
+	// DbgHelp's five functions the report uses, from dbghelp.dll loaded out of Windows' own folder only (the top of this file says why), or
+	// none of them when it can't be (ready false): then every place is written as an offset into the exe
+	struct Symbols
+	{
+		HMODULE dll = NULL;
+		decltype(&SymSetOptions) setOptions = NULL;
+		decltype(&SymInitialize) initialize = NULL;
+		decltype(&SymFromAddr) fromAddress = NULL;
+		decltype(&SymGetLineFromAddr64) lineFromAddress = NULL;
+		decltype(&SymCleanup) cleanup = NULL;
+		bool ready = false;
+	};
+
+	Symbols LoadTheSymbols()
+	{
+		Symbols s;
+		s.dll = LoadLibraryExA("dbghelp.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+
+		if (!s.dll)
+		{
+			return s;
+		}
+
+		s.setOptions = (decltype(&SymSetOptions))GetProcAddress(s.dll, "SymSetOptions");
+		s.initialize = (decltype(&SymInitialize))GetProcAddress(s.dll, "SymInitialize");
+		s.fromAddress = (decltype(&SymFromAddr))GetProcAddress(s.dll, "SymFromAddr");
+		s.lineFromAddress = (decltype(&SymGetLineFromAddr64))GetProcAddress(s.dll, "SymGetLineFromAddr64");
+		s.cleanup = (decltype(&SymCleanup))GetProcAddress(s.dll, "SymCleanup");
+
+		if (s.setOptions && s.initialize && s.fromAddress && s.lineFromAddress && s.cleanup)
+		{
+			s.setOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+			s.ready = s.initialize(GetCurrentProcess(), NULL, TRUE) != FALSE;
+		}
+
+		return s;
+	}
+
+	void LetGoOfTheSymbols(Symbols &s)
+	{
+		if (s.ready)
+		{
+			s.cleanup(GetCurrentProcess());
+		}
+
+		if (s.dll)
+		{
+			FreeLibrary(s.dll);
+		}
+
+		s = Symbols();
+	}
+
 	// A place in the game, as its function and its file's name and line, or as an offset into the exe
-	std::string NameOf(void *where)
+	std::string NameOf(void *where, Symbols const &symbols)
 	{
 		HANDLE const process = GetCurrentProcess();
 		DWORD64 const address = (DWORD64)(uintptr_t)where;
@@ -166,7 +220,7 @@ namespace
 		symbol->MaxNameLen = 255;
 		DWORD64 offset = 0;
 
-		if (SymFromAddr(process, address, &offset, symbol))
+		if (symbols.ready && symbols.fromAddress(process, address, &offset, symbol))
 		{
 			out = symbol->Name;
 		}
@@ -175,7 +229,7 @@ namespace
 		line.SizeOfStruct = sizeof(line);
 		DWORD lineOffset = 0;
 
-		if (SymGetLineFromAddr64(process, address, &lineOffset, &line) && line.FileName)
+		if (symbols.ready && symbols.lineFromAddress(process, address, &lineOffset, &line) && line.FileName)
 		{
 			char const *const name = strrchr(line.FileName, '\\');
 			out += std::string(" (") + (name ? name + 1 : line.FileName) + ":" + std::to_string(line.LineNumber) + ")";
@@ -348,8 +402,7 @@ void Tripwire_Report()
 	LogString(line);
 
 	// By place, the most first, named from the game's symbols where they can be read
-	SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
-	bool const symbols = SymInitialize(GetCurrentProcess(), NULL, TRUE) != FALSE;
+	Symbols symbols = LoadTheSymbols();
 	std::vector<Place> sorted(places, places + placeCount);
 	std::sort(sorted.begin(), sorted.end(), [](Place const &a, Place const &b) { return a.times > b.times; });
 	int written = 0;
@@ -363,14 +416,11 @@ void Tripwire_Report()
 		}
 
 		written++;
-		LogString("headless: " + std::string(TripwireCallNames[p.call]) + " " + std::to_string(p.times) + " times, from " + NameOf(p.where) +
-			(p.through ? ", through another module (D3DX)" : ""));
+		LogString("headless: " + std::string(TripwireCallNames[p.call]) + " " + std::to_string(p.times) + " times, from " +
+			NameOf(p.where, symbols) + (p.through ? ", through another module (D3DX)" : ""));
 	}
 
-	if (symbols)
-	{
-		SymCleanup(GetCurrentProcess());
-	}
+	LetGoOfTheSymbols(symbols);
 }
 
 void Tripwire_Forget()
