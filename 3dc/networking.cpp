@@ -942,6 +942,10 @@ static const char *const kPasswordFirst = "this server asks for a password: type
 // A relay that wants the player's ID first ("playerId":1 with its keys; added 2026-12-03 for the AvP port, version 118): a PLAYER_ID goes,
 // sealed, before each PASSWORD, HOST_OPEN and JOIN (net_relay.h). The ID itself is never kept here: it's worked out as it's sent, and wiped.
 static bool relayV2WantsPlayerId = false;
+// Handshake A's player keys (added 2026-12-03 for the AvP port, version 118): made fresh for each handshake from the operating system's
+// randomness (NetIdentity_Make), never kept on disk or in the log, so they name nobody; the relay knows the player by the sealed PLAYER_ID
+// instead. The session borrows them, so they're wiped only as the session is forgotten, after it (RelayV2Forget).
+static NetIdentity relayV2Identity;
 static_assert(kNetRelayPlayerIdBytes == kNetPlayerIdBytes, "a PLAYER_ID message carries the whole of net_player_id.h's ID");
 
 // The player's ID for the line in play: from this PC's install id and that line's fingerprint (net_player_id.h), into id, wiped by whoever
@@ -965,6 +969,7 @@ static bool HasMagic(const uint8_t *data, size_t size, const char magic[5])
 static void RelayV2Forget()
 {
 	relayV2Session.Wipe();
+	NetIdentity_Free(&relayV2Identity);   // after the session that borrowed them (version 118)
 	relayV2Picker.Reset();
 	memset(&relayV2Keys, 0, sizeof(relayV2Keys));
 	memset(&relayV2Address, 0, sizeof(relayV2Address));
@@ -1162,14 +1167,17 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 		relayV2Step = kRelayV2Handshake;
 	}
 
-	// Handshake A starts: its draws, a fresh id, and this run's identity, which the session borrows
+	// Handshake A starts: its draws, a fresh id, and player keys made fresh for this handshake, which the session borrows (modified
+	// 2026-12-03 for the AvP port, version 118: it was this run's lasting identity)
 	if (relayV2Step == kRelayV2Handshake && !relayV2Started)
 	{
 		NetHandshakeADraws draws;
 		memset(&draws, 0, sizeof(draws));
 		uint8_t id[kNetV2IdBytes];
 
-		if (!RelayIdentityReady() || !NetCrypto_Random(id, sizeof(id)) || !NetHandshakeA_Draw(&relayV2Keys, &draws))
+		NetIdentity_Free(&relayV2Identity);
+
+		if (!NetIdentity_Make(&relayV2Identity) || !NetCrypto_Random(id, sizeof(id)) || !NetHandshakeA_Draw(&relayV2Keys, &draws))
 		{
 			NetHandshakeA_WipeDraws(&draws);
 			*why = "the handshake with the relay couldn't start";
@@ -1177,7 +1185,7 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 			return kRelayV2None;
 		}
 
-		NetHandshakeAPlayer const me = { runIdentity.p384, runIdentity.statics, runIdentity.kemPrivate };
+		NetHandshakeAPlayer const me = { relayV2Identity.p384, relayV2Identity.statics, relayV2Identity.kemPrivate };
 
 		if (!relayV2Session.Start(relayV2Region, &relayV2Keys, &me, relayV2Address.port, id, &draws, now))
 		{
