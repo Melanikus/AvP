@@ -56,6 +56,13 @@ shaderID_t VertexShaderPool::Add(r_VertexShader &newShader)
 // remove the shader at ID position passed in
 void VertexShaderPool::Remove(shaderID_t shaderID)
 {
+	// An id that isn't on the list is refused, not counted down and let go of outside the list. No caller gives one today. Added
+	// 2026-12-03 for the AvP port (tests/shader_manager_test.cpp).
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	{
+		return;
+	}
+
 /*
 	std::stringstream ss;
 	ss << "about to remove vertex shader " << shaderList[shaderID].shaderName << " with id " << shaderID << " and refcount " << shaderList[shaderID].refCount << std::endl;
@@ -164,6 +171,13 @@ shaderID_t PixelShaderPool::Add(r_PixelShader &newShader)
 // remove the shader at ID position passed in
 void PixelShaderPool::Remove(shaderID_t shaderID)
 {
+	// An id that isn't on the list is refused, not counted down and let go of outside the list. No caller gives one today. Added
+	// 2026-12-03 for the AvP port (tests/shader_manager_test.cpp).
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	{
+		return;
+	}
+
 /*
 	std::stringstream ss;
 	ss << "about to remove pixel shader " << shaderList[shaderID].shaderName << " with id " << shaderID << " and refcount " << shaderList[shaderID].refCount << std::endl;
@@ -310,6 +324,14 @@ bool EffectManager::SetPixelShaderConstant(effectID_t effectID, uint32_t registe
 
 void EffectManager::Remove(effectID_t effectID)
 {
+	// An id that isn't on the list is refused, rather than reading its two shader ids from outside the list and letting go of what they
+	// name. No caller gives one today (only the destructor lets go, of each effect on the list). Added 2026-12-03 for the AvP port
+	// (tests/shader_manager_test.cpp).
+	if (effectID < 0 || (size_t)effectID >= effectList.size())
+	{
+		return;
+	}
+
 	// remove VS if required
 	vsPool.Remove(effectList[effectID].vertexShaderID);
 
