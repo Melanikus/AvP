@@ -7,6 +7,7 @@
 // (CRYPTO.md section 8). (The words for a host that's another v2 test build, JBLD, went on 2026-11-10 with the v2 draft's same-commit
 // rule, #175 PR 3a.)
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -143,7 +144,7 @@ static bool lastGameKept = false;
 
 static uint32_t Now(void)
 {
-	return (uint32_t)GetTickCount();
+	return (uint32_t)GameClock_TickMilliseconds();
 }
 
 // Whether the clock has reached a moment, the clock's wrap allowed for (as online_screens.cpp does)
@@ -1841,7 +1842,7 @@ void OnlineDemo_Run(void)
 			LogString(std::string("online screens: showing ") + kDemoSteps[step]);
 		}
 
-		Sleep(16);
+		GameClock_Sleep(16);
 	}
 
 	LogString("online screens: the made-up screens are over");

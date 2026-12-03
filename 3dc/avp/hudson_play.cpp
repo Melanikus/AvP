@@ -16,6 +16,7 @@
 //
 // A STEP THAT DOESN'T WORK doesn't stop him, because there may be another way. It's counted, and the log says why, and the end of the run says how many there were.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -425,7 +426,7 @@ static void NextStep(bool itWorked)
 
 	stepAt++;
 	phase = stepAt < steps.size() ? kStartingAStep : kFinishedTheList;
-	phaseStartedAt = GetTickCount();
+	phaseStartedAt = GameClock_TickMilliseconds();
 }
 
 static int DistanceTo(VECTORCH const &from, VECTORCH const &to)
@@ -471,7 +472,7 @@ static void SayTheCheat(std::string const &what, std::string const &why)
 	cheatsUsed++;
 	_snprintf(number, sizeof(number) - 1, "%d", cheatsUsed);
 	number[sizeof(number) - 1] = 0;
-	SayAboutTheStep(std::string("cheat ") + number + ": " + what + ", because " + why + ", t=" + std::to_string((unsigned long)timeGetTime()));
+	SayAboutTheStep(std::string("cheat ") + number + ": " + what + ", because " + why + ", t=" + std::to_string((unsigned long)GameClock_Milliseconds()));
 }
 
 // Asks for him to be moved to a place on the floor. It happens at the end of the frame, because moving him changes which rooms are loaded, and that can't happen while
@@ -1080,7 +1081,7 @@ static void StartFindingTheWay(VECTORCH const &here)
 	{
 		HudsonGridPoint const &landing = lifts[(size_t)rideLift].ends[rideFrom].landing;
 
-		lookedForHimAt = GetTickCount();
+		lookedForHimAt = GameClock_TickMilliseconds();
 		HudsonNav_TheGridToSearch().StartSearch(here.vx, here.vy, here.vz, landing.x, landing.y, landing.z);
 		phase = kFindingTheWay;
 		return;
@@ -1090,7 +1091,7 @@ static void StartFindingTheWay(VECTORCH const &here)
 	{
 		VECTORCH const there = TheSpotBehindHim();
 
-		lookedForHimAt = GetTickCount();
+		lookedForHimAt = GameClock_TickMilliseconds();
 		HudsonNav_TheGridToSearch().StartSearch(here.vx, here.vy, here.vz, there.vx, there.vy, there.vz);
 		phase = kFindingTheWay;
 		return;
@@ -1648,7 +1649,7 @@ static void SayAboutTheLift(Lift const &lift, std::string const &what)
 {
 	char line[60];
 
-	_snprintf(line, sizeof(line) - 1, "lift: t=%lu me ", (unsigned long)timeGetTime());
+	_snprintf(line, sizeof(line) - 1, "lift: t=%lu me ", (unsigned long)GameClock_Milliseconds());
 	line[sizeof(line) - 1] = 0;
 	LogString(std::string(line) + HudsonStrategies_Title(lift.car) + ": " + what);
 }
@@ -2292,7 +2293,7 @@ static void SayEachLiftsState(DWORD now)
 		}
 
 		name[16] = 0;
-		_snprintf(line, sizeof(line) - 1, "liftlog: t=%lu name=%s y=%d state=%d end=%s sent=-1", (unsigned long)timeGetTime(), name, block->DynPtr->Position.vy, (int)car->state, up ? "up" : "down");
+		_snprintf(line, sizeof(line) - 1, "liftlog: t=%lu name=%s y=%d state=%d end=%s sent=-1", (unsigned long)GameClock_Milliseconds(), name, block->DynPtr->Position.vy, (int)car->state, up ? "up" : "down");
 		line[sizeof(line) - 1] = 0;
 
 		// The first time, which car this is, in words
@@ -2339,7 +2340,7 @@ static void SayOneNearALift(STRATEGYBLOCK const *body, char const *who, bool min
 		bool const onTheCar = mine ? TouchingTheCar(lift) && OverTheCar(lift, place) : OverTheCar(lift, place) && place.vy - carTop <= 300 && carTop - place.vy <= 300;
 		char line[300];
 
-		_snprintf(line, sizeof(line) - 1, "lift: t=%lu %s near %s: at %d %d %d, on the floor %d, on the car %d, health %d; the car at height %d, %s", (unsigned long)timeGetTime(), who, HudsonStrategies_Title(lift.car).c_str(), place.vx, place.vy, place.vz,
+		_snprintf(line, sizeof(line) - 1, "lift: t=%lu %s near %s: at %d %d %d, on the floor %d, on the car %d, health %d; the car at height %d, %s", (unsigned long)GameClock_Milliseconds(), who, HudsonStrategies_Title(lift.car).c_str(), place.vx, place.vy, place.vz,
 			body->DynPtr->IsInContactWithFloor ? 1 : 0, onTheCar ? 1 : 0, body->SBDamageBlock.Health >> ONE_FIXED_SHIFT, lift.car->DynPtr->Position.vy, LiftStateWords(CarOf(lift)->state));
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
@@ -2378,7 +2379,7 @@ static void WatchForAFall()
 	{
 		int const lift = TheLiftHesOn();
 
-		SayAboutTheStep("he fell " + std::to_string(dyn->Position.vy - highestSinceTheFloor) + " mm, t=" + std::to_string((unsigned long)timeGetTime()) + (lift >= 0 ? ", onto the car of " + HudsonStrategies_Title(lifts[(size_t)lift].car) : std::string("")));
+		SayAboutTheStep("he fell " + std::to_string(dyn->Position.vy - highestSinceTheFloor) + " mm, t=" + std::to_string((unsigned long)GameClock_Milliseconds()) + (lift >= 0 ? ", onto the car of " + HudsonStrategies_Title(lifts[(size_t)lift].car) : std::string("")));
 	}
 
 	wasOnTheFloor = onTheFloor;
@@ -2469,7 +2470,7 @@ static void SeeToHisGun(PLAYER_STATUS *status)
 	if (slotNow != gunSlotSaid && slotNow >= 0 && slotNow < MAX_NO_OF_WEAPON_SLOTS)
 	{
 		gunSlotSaid = slotNow;
-		LogString("play: gun: t=" + std::to_string((unsigned long)timeGetTime()) + ", slot " + std::to_string(slotNow + 1) + " is in his hands, weapon " + std::to_string((int)status->WeaponSlot[slotNow].WeaponIDNumber));
+		LogString("play: gun: t=" + std::to_string((unsigned long)GameClock_Milliseconds()) + ", slot " + std::to_string(slotNow + 1) + " is in his hands, weapon " + std::to_string((int)status->WeaponSlot[slotNow].WeaponIDNumber));
 	}
 }
 
@@ -2939,7 +2940,7 @@ static void SayWhenOneChanges(std::string const &what, std::string const &state,
 
 	char time[20];
 
-	_snprintf(time, sizeof(time) - 1, "%lu", (unsigned long)timeGetTime());
+	_snprintf(time, sizeof(time) - 1, "%lu", (unsigned long)GameClock_Milliseconds());
 	time[sizeof(time) - 1] = 0;
 	LogString(std::string("play: watch: t=") + time + " " + what + (known == watchedStates.end() ? " is " : " was " + known->second + ", and is now ") + state + more);
 	watchedStates[what] = state;
@@ -3602,7 +3603,7 @@ static void FlareAtAnAlien(PLAYER_STATUS *status, DWORD now)
 
 	flaresAtAliens += went ? 1 : 0;
 	LogString(std::string("play: flare ") + (went ? std::to_string(flaresAtAliens) + " thrown" : "not thrown (the game's 4 are out)") + " at " + HudsonStrategies_Title(nearest) + ", " +
-		std::to_string(nearestDistance) + " mm from him, t=" + std::to_string((unsigned long)timeGetTime()) + ", " + RoomOf(Player->ObStrategyBlock));
+		std::to_string(nearestDistance) + " mm from him, t=" + std::to_string((unsigned long)GameClock_Milliseconds()) + ", " + RoomOf(Player->ObStrategyBlock));
 }
 
 // AIM AT THE NEAREST (aimnearest=yes; hudson_play_steps.h says which; added 2026-11-20 by Melanikus (Frost), the owner: "I want hudson to run backwards pointing (but not
@@ -3622,7 +3623,7 @@ static std::map<STRATEGYBLOCK const *, HudsonChaseSample> chaseSamples;
 // Is this alien chasing him: after him (Approach, Hunt or Attack with him its target), or closing in over the last half second? (the owner 22:36)
 static bool IsChasingHim(STRATEGYBLOCK const *block, int distance)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 	HudsonChaseSample &sample = chaseSamples[block];
 
 	// new, or not near him for a while (or a dead one's block used again): no reading from before
@@ -4077,14 +4078,14 @@ static void LookAtTheDoors(DWORD now)
 		return;
 	}
 
-	DWORD const startedAt = GetTickCount();
+	DWORD const startedAt = GameClock_TickMilliseconds();
 
 	shutDoorsSaid = said;
 	HudsonNav_TheGridToSearch().SetShut(boxes);
 	reachedFromALanding.clear();   // the doors changed: what each lift landing reaches is worked out again (the 22:20 run stopped at step 15 on old marks)
 	noLiftHelps = false;           // and a lift may help now where it didn't
 	LogString("play: doors: " + std::to_string((int)boxes.size()) + " shut (" + (said.empty() ? std::string("none") : said) + "), " +
-		std::to_string((int)HudsonNav_TheGrid().ShutPlaces()) + " places of his grid left out, in " + std::to_string((unsigned long)(GetTickCount() - startedAt)) + " ms");
+		std::to_string((int)HudsonNav_TheGrid().ShutPlaces()) + " places of his grid left out, in " + std::to_string((unsigned long)(GameClock_TickMilliseconds() - startedAt)) + " ms");
 
 	if (phase == kWalking && !following)
 	{
@@ -4222,7 +4223,7 @@ void const *HudsonPlay_AimedAt(int *distance, bool *seen, char const **hold)
 void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 {
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	otherPlayer = (const STRATEGYBLOCK *)theOtherPlayer;
 
@@ -4542,7 +4543,7 @@ int HudsonPlay_EndOfFrame(const char **howItEnded)
 
 void HudsonPlay_WatchTheLevel(const void *theOtherPlayer)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (!Player || !Player->ObStrategyBlock || !Player->ObStrategyBlock->DynPtr)
 	{
@@ -4567,7 +4568,7 @@ void HudsonPlay_WatchTheLevel(const void *theOtherPlayer)
 					nearALift = nearALift || OverTheCar(lift, here, kNearALiftAcross);
 				}
 
-				LogString("touch: t=" + std::to_string((unsigned long)timeGetTime()) + " the two touch, at " + std::to_string(here.vx) + " " + std::to_string(here.vy) + " " + std::to_string(here.vz) + (nearALift ? ", near a lift" : ", not near a lift"));
+				LogString("touch: t=" + std::to_string((unsigned long)GameClock_Milliseconds()) + " the two touch, at " + std::to_string(here.vx) + " " + std::to_string(here.vy) + " " + std::to_string(here.vz) + (nearALift ? ", near a lift" : ", not near a lift"));
 				break;
 			}
 		}
@@ -4587,7 +4588,7 @@ void HudsonPlay_KeepHimAliveWhileHeWaits(void *playerStatus)
 
 	if (status && status->IsAlive && Player && Player->ObStrategyBlock)
 	{
-		KeepHimAlive(status, GetTickCount());
+		KeepHimAlive(status, GameClock_TickMilliseconds());
 	}
 }
 

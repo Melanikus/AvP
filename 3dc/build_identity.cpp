@@ -1,4 +1,5 @@
 // Which build of the game is running, for the top of the log. Written 2026-11-07 by Melanikus for the AvP port. build_identity.h says why.
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "build_identity.h"
 #include "beta_build.h"
 #include "md5.h"
@@ -41,8 +42,8 @@ static std::string Fingerprint()
 	}
 
 	LARGE_INTEGER started, finished, ticksPerSecond;
-	::QueryPerformanceFrequency(&ticksPerSecond);
-	::QueryPerformanceCounter(&started);
+	GameClock_CounterPerSecond(&ticksPerSecond.QuadPart);
+	GameClock_Counter(&started.QuadPart);
 
 	struct MD5Context md5;
 	MD5Init(&md5);
@@ -73,7 +74,7 @@ static std::string Fingerprint()
 
 	unsigned char digest[16];
 	MD5Final(digest, &md5);
-	::QueryPerformanceCounter(&finished);
+	GameClock_Counter(&finished.QuadPart);
 
 	double const milliseconds = (double)(finished.QuadPart - started.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart;
 	char line[200];

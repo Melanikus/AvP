@@ -4,3 +4,5 @@
 tests/log_files_test.cpp
 3dc/build_identity.cpp
 3dc/win95/md5.c
+3dc/game_clock.cpp
+3dc/game_clock_windows.cpp

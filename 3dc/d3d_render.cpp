@@ -95,6 +95,7 @@
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port:
 //   a video screen's frame goes into its texture only through FMVTexture_CopyFrame (FmvCutscenes.h), which refuses a texture any row of it wouldn't fit
 //   (Bishop's FMV index card)
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "console.h"
 #include "debug_view.h"      // the normals view (Drake 11-20)
 #include "OnScreenKeyboard.h"
@@ -3514,7 +3515,7 @@ void AvPxWater_DrawOnCard()
 	}
 
 	LARGE_INTEGER started, ended, perSecond;
-	QueryPerformanceCounter(&started);
+	GameClock_Counter(&started.QuadPart);
 	measuredFrames++;
 
 	d3d.effectSystem->SetActive(d3d.waterEffect);
@@ -3634,8 +3635,8 @@ void AvPxWater_DrawOnCard()
 
 	device->SetStreamSource(0, NULL, 0, 0);
 
-	QueryPerformanceCounter(&ended);
-	QueryPerformanceFrequency(&perSecond);
+	GameClock_Counter(&ended.QuadPart);
+	GameClock_CounterPerSecond(&perSecond.QuadPart);
 	measuredMs += 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart;
 
 	if (!worked)
@@ -3840,7 +3841,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	long long doubleCells = 0, doubleArea = 0;
 	LARGE_INTEGER ownStarted, ownEnded, ownPerSecond;
 
-	QueryPerformanceCounter(&ownStarted);
+	GameClock_Counter(&ownStarted.QuadPart);
 
 	for (int r = 0; r < count; r++)
 	{
@@ -3877,8 +3878,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		roofMaps[(size_t)r] = &mine;
 	}
 
-	QueryPerformanceCounter(&ownEnded);
-	QueryPerformanceFrequency(&ownPerSecond);
+	GameClock_Counter(&ownEnded.QuadPart);
+	GameClock_CounterPerSecond(&ownPerSecond.QuadPart);
 	LogString("AvPx rain: the overlap rule: " + std::to_string(doubleCells) + " open cells (" + std::to_string(doubleArea / 1000000)
 	          + " m2) wholly another room's and left to it (double rain avoided), in "
 	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
@@ -3920,7 +3921,7 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	}
 
 	LARGE_INTEGER started, ended, perSecond;
-	QueryPerformanceCounter(&started);
+	GameClock_Counter(&started.QuadPart);
 	memset(corners, 0, bytes);
 
 	long long made = 0, unmade = 0, pastTheBox = 0, notItsOwn = 0;
@@ -4112,8 +4113,8 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	LogString("AvPx rain: the level's seed: its rain data hashes to " + std::to_string(levelHash) + ", the buffer of " + std::to_string(pool)
 	          + " drops to " + std::to_string(bufferHash) + " (the same on every run and machine for the same level)");
 
-	QueryPerformanceCounter(&ended);
-	QueryPerformanceFrequency(&perSecond);
+	GameClock_Counter(&ended.QuadPart);
+	GameClock_CounterPerSecond(&perSecond.QuadPart);
 	// THE SHARES, ROOM BY ROOM (Bishop, 2026-11-30: "Log the per-room shares, check they're alike"): each module with drops, by its index (the reader's
 	// own line names it), its area open to the sky, its share and what was made of it, and its share per 100 m2 of that sky. Over the cap every room's is
 	// alike, but for RainDrops cutting each one to a whole drop and keeping one for every room first (a small room's can be a little under, or over by that
@@ -4330,7 +4331,7 @@ void AvPxRain_DrawOnCard()
 	}
 
 	LARGE_INTEGER started, ended, perSecond;
-	QueryPerformanceCounter(&started);
+	GameClock_Counter(&started.QuadPart);
 
 	d3d.effectSystem->SetActive(d3d.rainEffect);
 
@@ -4381,8 +4382,8 @@ void AvPxRain_DrawOnCard()
 		device->SetRenderState(D3DRS_CULLMODE, cull);
 	}
 
-	QueryPerformanceCounter(&ended);
-	QueryPerformanceFrequency(&perSecond);
+	GameClock_Counter(&ended.QuadPart);
+	GameClock_CounterPerSecond(&perSecond.QuadPart);
 	rainMeasure.cardMs += perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0;
 }
 
@@ -7247,13 +7248,13 @@ static bool ToyWaitForCard(IDirect3DQuery9 *query, void *answer, DWORD bytes)
 	HRESULT result = S_FALSE;
 
 	LARGE_INTEGER started, now, ticksPerSecond;
-	QueryPerformanceCounter(&started);
-	QueryPerformanceFrequency(&ticksPerSecond);
+	GameClock_Counter(&started.QuadPart);
+	GameClock_CounterPerSecond(&ticksPerSecond.QuadPart);
 
 	do
 	{
 		result = query->GetData(answer, bytes, D3DGETDATA_FLUSH);
-		QueryPerformanceCounter(&now);
+		GameClock_Counter(&now.QuadPart);
 	} while (result == S_FALSE && now.QuadPart - started.QuadPart < ticksPerSecond.QuadPart / 2);
 
 	return result == S_OK;
@@ -12435,8 +12436,8 @@ static void ToyShadows_Draw()
 	ToyFrameReport report = { toyFrame, toyNumCasters, 0, 0, S_OK, S_OK, S_OK, S_OK, S_OK, 0, 0.0f, 0.0f };
 
 	LARGE_INTEGER started, finished, ticksPerSecond;
-	QueryPerformanceCounter(&started);
-	QueryPerformanceFrequency(&ticksPerSecond);
+	GameClock_Counter(&started.QuadPart);
+	GameClock_CounterPerSecond(&ticksPerSecond.QuadPart);
 
 	if (logThisFrame)
 	{
@@ -13037,7 +13038,7 @@ static void ToyShadows_Draw()
 		}
 	}
 
-	QueryPerformanceCounter(&finished);
+	GameClock_Counter(&finished.QuadPart);
 	report.passes = passes;
 	report.milliseconds = (float)((double)(finished.QuadPart - started.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart);
 	ShadowLights_NoteFrame(report.frame, passes, report.milliseconds);

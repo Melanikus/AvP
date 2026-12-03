@@ -6,6 +6,7 @@
 // kept still), so Global_Route is its route. The rows (D1 ... D20, S3) are those of AvP-docs\engine\inteng\reassess\alien-drop-audit.md
 // (Vasquez, 2026-11-19), whose line numbers are at 71638d0d.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "plain_write.h"   // a file is written only through PlainWrite_FOpen, never through a link (card 6, Tao 1)
 #include "inline.h"
@@ -2349,7 +2350,7 @@ void HudsonLanes_SayMark(const char *cleanWords)
 	}
 
 	// at most one a second, as the tester's mark key (mark_files.h), so a held key can't fill the disk
-	unsigned long const now = GetTickCount();
+	unsigned long const now = GameClock_TickMilliseconds();
 
 	if (lastMarkAt != 0 && now - lastMarkAt < 1000)
 	{

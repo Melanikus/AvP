@@ -2,6 +2,7 @@
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   the log lines not yet written are kept in a list that cleans up after itself
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include <string.h>
 #include <stdlib.h>
 #include "os_header.h"
@@ -43,7 +44,7 @@ LogFile::~LogFile()
 		FILE * fp = avp_open_userfile(fname, "a");
 		for (int attempt=0; !fp && attempt<10; ++attempt)
 		{
-			Sleep(100);
+			GameClock_Sleep(100);
 			fp = avp_open_userfile(fname, "a");
 		}
 		if (fp)

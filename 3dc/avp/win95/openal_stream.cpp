@@ -22,6 +22,7 @@
 
 #ifdef USE_OPENAL
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "AudioStreaming.h"
 #include "openal_shared.h"
 #include "console.h"
@@ -478,7 +479,7 @@ bool AudioStream::TakeBackOnePlayedPiece()
 void AudioStream::WaitForFreeBuffer()
 {
 	while (CountFreeBuffers() == 0 && _isPlaying) {
-		Sleep(20);
+		GameClock_Sleep(20);
 	}
 }
 
@@ -494,7 +495,7 @@ void *CheckProcessedBuffers(void *args)
 			// when there's no played piece to take back (or OpenAL won't hand it back), wait and try again
 			if (!stream->TakeBackOnePlayedPiece())
 			{
-				::Sleep(kQuantum);
+				GameClock_Sleep(kQuantum);
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 // Closing a network game's connections without losing what was said last. Written 2026-11-07 by Melanikus for the AvP port.
 // net_close.h says why this is needed.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "net_close.h"
 
 #include <windows.h>
@@ -38,7 +39,7 @@ int Net_CloseConnectionsAfterWhatsWaiting(ENetHost *host, unsigned int mostMilli
 	}
 
 	// GetTickCount goes back to 0 every 49 days. Taking one reading from a later one still gives the time between them, even then.
-	DWORD const startedAt = GetTickCount();
+	DWORD const startedAt = GameClock_TickMilliseconds();
 
 	for (;;)
 	{
@@ -52,7 +53,7 @@ int Net_CloseConnectionsAfterWhatsWaiting(ENetHost *host, unsigned int mostMilli
 			}
 		}
 
-		if (closing == 0 || GetTickCount() - startedAt >= mostMilliseconds)
+		if (closing == 0 || GameClock_TickMilliseconds() - startedAt >= mostMilliseconds)
 		{
 			return closing;
 		}

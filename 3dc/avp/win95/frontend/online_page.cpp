@@ -2,6 +2,7 @@
 // servers.cfg line and what Enter does; online_page_rules.h has its layout, its words and its decisions, game-free, and online_page_test
 // tries them. This is the part that needs the game: the rows, the drawing, the clipboard, and this run's identity (networking.h).
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -47,7 +48,7 @@ namespace
 
 	uint32_t Now(void)
 	{
-		return (uint32_t)GetTickCount();
+		return (uint32_t)GameClock_TickMilliseconds();
 	}
 
 	// This run's identity, for the requests and the code: only its public halves. With none, the answer's line says why. A kept one that

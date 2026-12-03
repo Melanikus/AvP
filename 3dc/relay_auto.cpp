@@ -6,6 +6,7 @@
 // being closed stops waiting at once.
 
 // The game's own headers first, as networking.cpp has them: menus.h needs them (and 3dc.h brings in windows.h, for GetTickCount and Sleep)
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 
 #include <string.h>
@@ -91,10 +92,10 @@ bool RelayAuto_WaitForRelays(void)
 	LogString("relay auto: asking every line for its state, to host on one that has approved this copy");
 	RelayList_FindGames();
 
-	DWORD const started = GetTickCount();
+	DWORD const started = GameClock_TickMilliseconds();
 	int places[kServersCfgMostLines];
 
-	while (GetTickCount() - started < kRelayAutoRelaysWithinMs && KeepAnswering())
+	while (GameClock_TickMilliseconds() - started < kRelayAutoRelaysWithinMs && KeepAnswering())
 	{
 		int const approved = RelayList_ApprovedLines(places, kServersCfgMostLines);
 
@@ -104,7 +105,7 @@ bool RelayAuto_WaitForRelays(void)
 			return true;
 		}
 
-		Sleep(kRelayAutoWaitMs);
+		GameClock_Sleep(kRelayAutoWaitMs);
 	}
 
 	LogString("relay auto: no line approved this copy in time, so it hosts nothing");
@@ -118,13 +119,13 @@ int RelayAuto_FindAGame(void)
 	LogString("relay auto: asking every line for games of this version");
 	RelayList_FindGames();
 
-	DWORD const started = GetTickCount();
+	DWORD const started = GameClock_TickMilliseconds();
 	DWORD askedAt = started;
 	static RelayListServerGame all[kRelayListMostAllGames];   // kept off the stack
 	static RelayListGame games[kRelayListMostAllGames];
 	const char *lastWhy = NULL;
 
-	while (GetTickCount() - started < kRelayAutoGameWithinMs && KeepAnswering())
+	while (GameClock_TickMilliseconds() - started < kRelayAutoGameWithinMs && KeepAnswering())
 	{
 		int count = 0;
 
@@ -169,13 +170,13 @@ int RelayAuto_FindAGame(void)
 		}
 
 		// Nothing yet, or nothing of this version: the host may still be opening its room, so every line is asked again
-		if (GetTickCount() - askedAt >= kRelayAutoAskAgainMs)
+		if (GameClock_TickMilliseconds() - askedAt >= kRelayAutoAskAgainMs)
 		{
 			RelayList_FindGames();
-			askedAt = GetTickCount();
+			askedAt = GameClock_TickMilliseconds();
 		}
 
-		Sleep(kRelayAutoWaitMs);
+		GameClock_Sleep(kRelayAutoWaitMs);
 	}
 
 	LogString("relay auto: no game of this version came from any line in time");
