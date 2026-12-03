@@ -75,6 +75,7 @@
 #include "user_profile.h"
 #include "console.h"
 #include "texture_size_check.h"
+#include "one_pixel_picture.h"
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -1533,7 +1534,15 @@ bool R_SetVertexDeclaration(class VertexDeclaration &declaration)
 
 bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 {
+	// One the card never made has nothing to let go of: releasing it was a crash, at the game's end. Once let go of, it's forgotten, so
+	// it's never let go of twice (VertexDeclaration::Release does the same). Added 2026-12-03 for the AvP port.
+	if (!declaration.declaration)
+	{
+		return true;
+	}
+
 	LastError = declaration.declaration->Release();
+	declaration.declaration = 0;
 	if (FAILED(LastError))
 	{
 		Con_PrintError("Could not release vertex declaration");
@@ -2937,65 +2946,12 @@ bool InitialiseDirect3D()
 	d3d.rhwDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD,  0);
 	d3d.rhwDecl->Create();
 
-	r_Texture whiteTexture;
-	r_Texture missingTexture;
-
-	// create a hot pink texture to use when a texture resource can't be loaded
-	{
-		LastError = d3d.lpD3DDevice->CreateTexture(1, 1, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &missingTexture, NULL);
-		if (FAILED(LastError))
-		{
-			Con_PrintError("Could not create missing texture signifying texture");
-			LogDxError(LastError, __LINE__, kThisFile);
-		}
-
-		D3DLOCKED_RECT lock;
-		LastError = missingTexture->LockRect(0, &lock, NULL, 0);
-		if (FAILED(LastError))
-		{
-			Con_PrintError("Could not lock missing texture signifying texture");
-			LogDxError(LastError, __LINE__, kThisFile);
-		}
-		else
-		{
-			// set pixel to hot pink
-			//memset(lock.pBits, 255, lock.Pitch);
-			(*(reinterpret_cast<uint32_t*>(lock.pBits))) = D3DCOLOR_XRGB(255, 0, 255);
-
-			missingTexture->UnlockRect(0);
-
-			// should we just add it even if it fails?
-			MISSING_TEXTURE = Tex_AddTexture("missing", missingTexture, 1, 1, 32, TextureUsage_Normal);
-		}
-	}
-
-	// create a 1x1 resolution white texture to set to shader for sampling when we don't want to texture an object (eg what was NULL texture in fixed function pipeline)
-	{
-		LastError = d3d.lpD3DDevice->CreateTexture(1, 1, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &whiteTexture, NULL);
-		if (FAILED(LastError))
-		{
-			Con_PrintError("Could not create white texture for shader sampling");
-			LogDxError(LastError, __LINE__, kThisFile);
-		}
-
-		D3DLOCKED_RECT lock;
-		LastError = whiteTexture->LockRect(0, &lock, NULL, 0);
-		if (FAILED(LastError))
-		{
-			Con_PrintError("Could not lock white texture for shader sampling");
-			LogDxError(LastError, __LINE__, kThisFile);
-		}
-		else
-		{
-			// set pixel to white
-			(*(reinterpret_cast<uint32_t*>(lock.pBits))) = D3DCOLOR_XRGB(255, 255, 255);
-
-			whiteTexture->UnlockRect(0);
-
-			// should we just add it even if it fails?
-			NO_TEXTURE = Tex_AddTexture("white", whiteTexture, 1, 1, 32, TextureUsage_Normal);
-		}
-	}
+	// a hot pink picture for one that can't be loaded, and a white one sampled where nothing is textured (what was a NULL texture in the fixed
+	// function pipeline), each 1 pixel (one_pixel_picture.cpp)
+	MakeOnePixelPicture(d3d.lpD3DDevice, "missing", D3DCOLOR_XRGB(255, 0, 255), MISSING_TEXTURE, "Could not create missing texture signifying texture",
+		"Could not lock missing texture signifying texture");
+	MakeOnePixelPicture(d3d.lpD3DDevice, "white", D3DCOLOR_XRGB(255, 255, 255), NO_TEXTURE, "Could not create white texture for shader sampling",
+		"Could not lock white texture for shader sampling");
 
 	setTextureArray.resize(kMaxTextureStages);
 
