@@ -446,6 +446,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			EchoSense_Asked = true;
 			LogString("echo sense: the Alien's vision key goes on from the sense mode to the echo mode, the world lit by its sounds (-renderechosense)");
 		}
+		if (devSwitch("-renderechoalways"))
+		{
+			EchoSense_Always = true;
+			LogString("echo sense: the Alien sees in the echo mode all the run, her clicks on, with no key pressed (-renderechoalways, for scripted runs)");
+		}
 		// -renderechosoundspeed=N: in the echo mode a wall throbs when her heartbeat's sound reaches it, at N metres a second (343 is sound
 		// in air); without it every wall throbs at once (echo_sense.h)
 		{
@@ -978,8 +983,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	SoundSys_Start();
 	Music_Start();
 
-	// A run makes no sound. This is the same as the sound being switched off: nothing gets played, and nothing else changes.
-	if (HudsonRunIsOn)
+	// A run makes no sound. This is the same as the sound being switched off: nothing gets played, and nothing else changes. The echo
+	// sense's scripted runs (-renderechoalways) need the sounds playing, for the echo to light them, so there they play and nothing is
+	// heard: the listener's volume stays at 0 (openal_audio.cpp).
+	if (HudsonRunIsOn && EchoSense_Always)
+	{
+		extern void Sound_MakeUnheard();
+		Sound_MakeUnheard();
+		LogString("echo sense: in this run the sounds play for the echo to light, and nothing is heard (-renderechoalways)");
+	}
+	else if (HudsonRunIsOn)
 	{
 		SoundSys_SwitchOff();
 	}

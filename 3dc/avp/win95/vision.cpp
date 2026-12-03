@@ -295,6 +295,15 @@ void HandleAlienOVision(void)
 		CurrentGameStats_VisionMode(CurrentVisionMode);
 	}
 
+	// -renderechoalways (a test's own switch, echo_sense.h): the Alien sees in the echo mode all the run, as after two presses of the vision
+	// key, so a scripted run sees it with no key pressed
+	if (EchoSense_Always && EchoSense_Asked)
+	{
+		CurrentVisionMode = VISION_MODE_ALIEN_SENSE;
+		FMVParticleColour = RGBA_MAKE(255,255,255,128);
+		EchoSense_ModeOn = true;
+	}
+
 	// The echo mode (echo_sense.h) is the sense mode moved on once more: whatever else takes the player out of the sense mode ends it too
 	if (CurrentVisionMode != VISION_MODE_ALIEN_SENSE)
 	{

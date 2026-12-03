@@ -39,6 +39,10 @@ extern bool EchoSense_ModeOn;
 // it, the further ones later (343 is sound in air); 0, the switch not given: every wall throbs at once
 extern float EchoSense_SoundSpeed;
 
+// -renderechoalways (winmain.cpp, a test's own switch): the Alien sees in the echo mode all the run, with her clicks on, as after two
+// presses of the vision key and a taunt, so a scripted run sees it with no key pressed (vision.cpp)
+extern bool EchoSense_Always;
+
 // Asked for, and the player is seeing in the echo mode just now
 bool EchoSense_IsShowing();
 
