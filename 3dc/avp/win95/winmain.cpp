@@ -630,6 +630,24 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("render seam: from frame " + std::to_string(asked) + " the step checks the water 100,000 too high (-renderwaterwrong, the control)");
 			}
 		}
+		extern bool RenderSeam_LightsInTheTick;
+		extern int RenderSeam_LightsWrongFrom;
+		if (devSwitch("-renderlightsinthetick"))
+		{
+			// The lights follow the things in play, which the rooms decide: the rooms go to the sim's step with them
+			RenderSeam_LightsInTheTick = true;
+			RenderSeam_RoomsInTheTick = true;
+			LogString("render seam: where every light is is set by the sim's step after the tick, and the short-lived lights are freed right before the tick, not in the drawing; the rooms in play go there too (-renderlightsinthetick)");
+		}
+		if (char const *lightsWrong = devNumber("-renderlightswrong="))
+		{
+			long const asked = strtol(lightsWrong + strlen("-renderlightswrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_LightsWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the step puts every light 100,000 above its thing (-renderlightswrong, the control)");
+			}
+		}
 		if (devSwitch("-renderroomsinthetick"))
 		{
 			RenderSeam_RoomsInTheTick = true;
@@ -1352,6 +1370,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 							ProcessorStageClock clock(kProcessorGame);
 
 							DoAllShapeAnimations();
+
+							// The sim's step before the tick: what the render seam's switches move there (render_seam.h)
+							extern void RenderSeam_SimStepBeforeTheTick();
+							RenderSeam_SimStepBeforeTheTick();
 
 							// The sim's tick: the render seam's -rendertickdraws counts the drawing done inside it (render_seam.h)
 							extern bool RenderSeam_InTheTick;

@@ -182,6 +182,7 @@
 #include "bh_types.h"
 #include "lamp_volume.h"
 extern bool RenderSeam_WaterInTheTick;   // the sim's step checks the water instead (render_seam.h)
+extern bool RenderSeam_LightsInTheTick;  // the sim's step frees the short-lived lights instead, before the tick (render_seam.h)
 #include "render_seam.h"   // RenderSeam_FlickerSeconds
 #include "echo_sense.h"    // the Alien's echo mode (echo_sense.h)
 
@@ -5103,7 +5104,12 @@ void ThisFramesRenderingHasFinished()
 #endif
 
  	/* KJL 11:46:56 01/16/97 - kill off any lights which are fated to be removed */
-	LightBlockDeallocation();
+	// With -dev -renderlightsinthetick the sim's step frees them instead, right before the next tick (render_seam.h). Modified 2026-12-03
+	// for the AvP port.
+	if (!RenderSeam_LightsInTheTick)
+	{
+		LightBlockDeallocation();
+	}
 }
 
 // A screen of text and menu pictures drawn into another swap chain, between the game's own frames (R-DRAW-CHAIN-1, renderer.h). Added

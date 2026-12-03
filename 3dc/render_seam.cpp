@@ -31,6 +31,8 @@ bool RenderSeam_RoomsInTheTick = false;
 int  RenderSeam_RoomsWrongFrom = 0;
 bool RenderSeam_WaterInTheTick = false;
 int  RenderSeam_WaterWrongFrom = 0;
+bool RenderSeam_LightsInTheTick = false;
+int  RenderSeam_LightsWrongFrom = 0;
 int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
@@ -637,42 +639,55 @@ static void SayTheTickDraws()
 // The sim's step after the tick (render_seam.h)
 extern void AllNewModuleHandler(void);
 extern void D3D_WaterInTheTick(int lift);
+extern void UpdateRunTimeLights_InTheTick(bool wrong);
+extern void LightBlockDeallocation(void);
 extern void DoObjectVisibilities(void);
 extern char *ModuleCurrVisArray;
 extern int ModuleArraySize;
 
 void RenderSeam_SimStepAfterTheTick()
 {
-	// The water, after the rooms: it looks at the things in play, which the rooms decide
+	// The rooms in play first: the water and the lights look at the things in play, which the rooms decide
+	if (RenderSeam_RoomsInTheTick)
+	{
+		AllNewModuleHandler();
+
+		// -renderroomswrong (the control): no room in view, and the things in them made far again
+		if (RenderSeam_RoomsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_RoomsWrongFrom && ModuleCurrVisArray)
+		{
+			for (int i = 0; i < ModuleArraySize; i++)
+			{
+				ModuleCurrVisArray[i] = 0;
+			}
+
+			DoObjectVisibilities();
+		}
+	}
+
 	if (RenderSeam_WaterInTheTick)
 	{
 		bool const wrong = RenderSeam_WaterWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_WaterWrongFrom;
 
-		if (RenderSeam_RoomsInTheTick)
-		{
-			AllNewModuleHandler();
-		}
-
 		D3D_WaterInTheTick(wrong ? -100000 : 0);
-		return;
 	}
 
-	if (!RenderSeam_RoomsInTheTick)
+	// The lights last: where each is follows its thing, which the rooms may just have brought into play
+	if (RenderSeam_LightsInTheTick)
 	{
-		return;
+		bool const wrong = RenderSeam_LightsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_LightsWrongFrom;
+
+		UpdateRunTimeLights_InTheTick(wrong);
 	}
+}
 
-	AllNewModuleHandler();
-
-	// -renderroomswrong (the control): no room in view, and the things in them made far again
-	if (RenderSeam_RoomsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_RoomsWrongFrom && ModuleCurrVisArray)
+// The sim's step before the tick (render_seam.h)
+void RenderSeam_SimStepBeforeTheTick()
+{
+	// The last frame's short-lived lights (a muzzle flash, a fire's glow) go before the tick, which reads the lights there are. Nothing
+	// makes or reads a light between the end of the drawn frame, where they went before, and here.
+	if (RenderSeam_LightsInTheTick)
 	{
-		for (int i = 0; i < ModuleArraySize; i++)
-		{
-			ModuleCurrVisArray[i] = 0;
-		}
-
-		DoObjectVisibilities();
+		LightBlockDeallocation();
 	}
 }
 
