@@ -6,3 +6,5 @@ tests/ghost_guess_test.cpp
 3dc/maths.cpp
 3dc/tables.cpp
 /link /FORCE:UNRESOLVED
+3dc/game_clock.cpp
+3dc/game_clock_windows.cpp

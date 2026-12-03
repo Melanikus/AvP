@@ -534,6 +534,8 @@
     <ClCompile Include="..\..\3dc\static_level.cpp" />
     <ClCompile Include="..\..\3dc\static_level_card.cpp" />
     <ClCompile Include="..\..\3dc\frame_timing.cpp" />
+    <ClCompile Include="..\..\3dc\game_clock.cpp" />
+    <ClCompile Include="..\..\3dc\game_clock_windows.cpp" />
     <ClCompile Include="..\..\3dc\flicker_meter.cpp" />
     <ClCompile Include="..\..\3dc\shadow_debug.cpp" />
     <ClCompile Include="..\..\3dc\view_settings.cpp" />
@@ -778,6 +780,7 @@
     <ClInclude Include="..\..\3dc\coop_lobby.h" />
     <ClInclude Include="..\..\3dc\custom_map_name.h" />
     <ClInclude Include="..\..\3dc\echo_sense.h" />
+    <ClInclude Include="..\..\3dc\game_clock.h" />
     <ClInclude Include="..\..\3dc\level_switch.h" />
     <ClInclude Include="..\..\3dc\reverb_choice.h" />
     <ClInclude Include="..\..\3dc\level_kind.h" />

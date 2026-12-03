@@ -179,7 +179,7 @@ static void TheGameUsesIt()
 	Check(ComesBefore(alien, "Ghost_NewsCame(ghostData, &dynPtr->Position);", "dynPtr->Position = *position;"), "SOURCE: so is an alien's, in the old alien games");
 
 	std::string const each = Between(ghosts, "void PlayerGhostExtrapolation()", "if(UseExtrapolation)");
-	Check(ComesBefore(each, "if(ghostData->onlyValidFar) continue;", "if (NetFigureNews_Came(&ghostData->news, timeGetTime(), &waitedMs))"), "SOURCE: once a frame, each ghost's news is looked at");
+	Check(ComesBefore(each, "if(ghostData->onlyValidFar) continue;", "if (NetFigureNews_Came(&ghostData->news, GameClock_Milliseconds(), &waitedMs))"), "SOURCE: once a frame, each ghost's news is looked at");
 	Check(Has(each, "SubVector(&ghostData->placeBeforeNews, &moved);") && Has(each, "Net_NoteFigureWait(waitedMs, (unsigned int)Approximate3dMagnitude(&moved), aPlayer);"), "SOURCE: and a long wait goes to the report with how far the news moved it");
 	Check(Has(each, "ghostData->newsThisFrame = 0;\n\t\t\t\t}"), "SOURCE: and the frame's news is done with");
 

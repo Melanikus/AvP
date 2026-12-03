@@ -129,7 +129,7 @@ static void TestJoiningTheGame()
 	std::string const header = ReadSourceFile("3dc/fast_random.h");
 
 	Check(!maths.empty() && !fresh.empty() && !header.empty(), "the game's files are there to read");
-	Check(Has(maths, "void SetFastRandom(void)\n{\n\tFastRandom_StartFrom(timeGetTime());\n}"), "the game starts the random numbers from the clock, through the fresh code");
+	Check(Has(maths, "void SetFastRandom(void)\n{\n\tFastRandom_StartFrom(GameClock_Milliseconds());\n}"), "the game starts the random numbers from the clock, through the fresh code");
 	Check(!Has(maths, "DEG_3") && !Has(maths, "front_ptr") && !Has(maths, "Most Excellent") && !Has(maths, "int FastRandom(void)"), "and the old code, with its 31 numbers nothing read, is gone from maths.cpp");
 	Check(Has(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "\tSetFastRandom();\n"), "WinMain starts them");
 	Check(Has(header, "Credit: the method is the University of") && Has(header, "Jamie Lokier") && Has(fresh, "Credit: the method is"), "the fresh files credit Berkeley's method and Jamie Lokier's earlier version");

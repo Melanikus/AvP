@@ -51,6 +51,7 @@
 //   aren't all about the shadows, and the comment over them says what -dev turns on now; G is the shoulder lamp, not a shadow key (#122)
 //   the log says at the start that NEWDYNAMICCOLLISIONS is on, as every run starts (#180, new_dynamic_collisions.h)
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "alien_ways.h"
 #include "window_slot.h"
@@ -724,12 +725,26 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		}
 		extern int RenderSeam_ScreenAt;
 		extern int RenderSeam_ScreenEvery;
+		// The game's one clock (game_clock.h) counts looks time by the frames under -renderfixedtime, and its control looks at them too
+		extern int GlobalFrameCounter;
+		GameClock_KnowTheFrames(&GlobalFrameCounter);
 		if (devSwitch("-renderfixedtime"))
 		{
 			// The random numbers were started from the clock before the switches were read (SetFastRandom above): from a fixed number now
 			RenderSeam_FixedTime = true;
+			GameClock_LooksFollowTheFrames(true);   // what only shows animates by the frames too (game_clock.h)
 			FastRandom_StartFrom(1);
 			LogString("render seam: every frame counts as 16 ms, and the random numbers start from 1 (-renderfixedtime)");
+		}
+		// -renderlookswrong=F: the looks clock's control (game_clock.h), a second ahead from frame F. Added 2026-12-03 for the AvP port.
+		if (char const *looksWrong = devNumber("-renderlookswrong="))
+		{
+			long const asked = strtol(looksWrong + strlen("-renderlookswrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				GameClock_LooksWrongFrom((int)asked);
+				LogString("render seam: from frame " + std::to_string(asked) + " the looks clock is a second ahead (-renderlookswrong, the control)");
+			}
 		}
 		// The sim's checksum (sim_checksum.h): every N frames the world's sums go to the log, and its control moves one creature 1 mm at
 		// frame F, so the sums must see it. Added 2026-12-03 for the AvP port.
@@ -1155,7 +1170,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 	/******* System initialisation **********/
 
-	timeBeginPeriod(1);
+	GameClock_FineTimer(true);
 
 	// Initialise main window, windows procedure etc
 	InitialiseWindowsSystem(hInstance, nCmdShow, WinInitFull);
@@ -1344,7 +1359,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		IngameKeyboardInput_ClearBuffer();
 
-		uint32_t startTime = timeGetTime();
+		uint32_t startTime = GameClock_Milliseconds();
 
 		while (AvP.MainLoopRunning && bRunning) 
 		{
@@ -1646,7 +1661,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &startupStickyKeys, 0);
 
 	// 'shutdown' timer
-	timeEndPeriod(1);
+	GameClock_FineTimer(false);
 
 	if (UseMouseCentreing)
 	{

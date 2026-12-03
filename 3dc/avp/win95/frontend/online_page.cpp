@@ -3,6 +3,7 @@
 // tries them. This is the part that needs the game: the rows, the drawing and the clipboard. (Modified 2026-12-03 for the AvP port,
 // version 118: no identity is kept on this PC, so the page holds none.)
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"

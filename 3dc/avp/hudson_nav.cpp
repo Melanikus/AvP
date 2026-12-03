@@ -48,6 +48,7 @@
 // HOW MUCH THIS CAN TAKE. The lists are as big as the level, up to the limits below. Working out where to go happens only when he's reached somewhere, and takes as long as the level is big. Each look
 // around is a fixed number of rays, and the log has a limit on those lines, so a long run can't fill the disk.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -285,7 +286,7 @@ bool HudsonNav_StartANewGrid()
 	nextGrid.SetCrouchAnywhere(theGrid.CrouchesAnywhere());
 	InterlockedExchange(&nextGridIsDone, 0);
 	nextGridIsBuilding = true;
-	nextGridStartedAt = GetTickCount();
+	nextGridStartedAt = GameClock_TickMilliseconds();
 
 	uintptr_t const thread = _beginthreadex(NULL, 0, NextGridThread, NULL, 0, NULL);
 
@@ -314,7 +315,7 @@ bool HudsonNav_TookTheNewGrid(unsigned long *milliseconds)
 	}
 
 	nextGridIsBuilding = false;
-	*milliseconds = GetTickCount() - nextGridStartedAt;
+	*milliseconds = GameClock_TickMilliseconds() - nextGridStartedAt;
 
 	if (nextGrid.Ready())
 	{
@@ -786,8 +787,8 @@ static double SecondsNow()
 {
 	LARGE_INTEGER counts, perSecond;
 
-	QueryPerformanceCounter(&counts);
-	QueryPerformanceFrequency(&perSecond);
+	GameClock_Counter(&counts.QuadPart);
+	GameClock_CounterPerSecond(&perSecond.QuadPart);
 
 	return (double)counts.QuadPart / (double)perSecond.QuadPart;
 }
@@ -1281,7 +1282,7 @@ void HudsonNav_HoldTheFrameRate()
 	{
 		if (kSecondsForAFrame - (now - lastFrameEnded) > 0.002)
 		{
-			Sleep(1);
+			GameClock_Sleep(1);
 		}
 
 		now = SecondsNow();
@@ -1340,8 +1341,8 @@ bool HudsonNav_Start(STRATEGYBLOCK *marine, int wanted, const char *routeName, b
 	timeOnThisStep = 0;
 	loops = 0;
 
-	// So that Sleep(1) means about a millisecond, and not the ordinary sixteenth of a second. Only for this run, and it ends with the game.
-	timeBeginPeriod(1);
+	// So that GameClock_Sleep(1) means about a millisecond, and not the ordinary sixteenth of a second. Only for this run, and it ends with the game.
+	GameClock_FineTimer(true);
 
 	if (run)
 	{

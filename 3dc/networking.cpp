@@ -71,6 +71,7 @@
 //   the relay is the one its server's servers.cfg line names, and its keys come proved by that line (relay_list.h), so the -dev setting
 //   RelayKey and its checks here are gone
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "enet\enet.h"
 #include "console.h"
@@ -2595,7 +2596,7 @@ bool Net_WasRemovedByTheHost()
 uint32_t Net_JoinGame()
 {
 //	char buf[100];
-//	sprintf(buf, "Net_JoinGame at %d\n", timeGetTime());
+//	sprintf(buf, "Net_JoinGame at %d\n", GameClock_Milliseconds());
 //	OutputDebugString(buf);
 
 	if (!net_IsInitialised)

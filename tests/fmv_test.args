@@ -6,3 +6,5 @@ tests/fmv_test.cpp
 3dc/video/SmackerPlayback.cpp
 3dc/video/BinkPlayback.cpp
 3dc/RingBuffer.cpp
+3dc/game_clock.cpp
+3dc/game_clock_windows.cpp

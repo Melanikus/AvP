@@ -129,6 +129,7 @@
 //
 // Only two small places here touch the shadow code: Hudson_SetTheMode, and what reads the mode back. Leave those out, and a run can be added to a local build of an older branch, to compare with.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "plain_write.h"   // a file is written only through PlainWrite_FOpen, never through a link (card 6, Tao 1)
@@ -558,11 +559,11 @@ static void FinishTheVideo(HudsonVideoFacts *facts)
 static void WaitForTheResultToBeOnDisk()
 {
 	DWORD const most = kHudsonVideoFinishWaitMilliseconds + 5000;
-	DWORD const started = GetTickCount();
+	DWORD const started = GameClock_TickMilliseconds();
 
-	while (!resultIsOnDisk && GetTickCount() - started < most)
+	while (!resultIsOnDisk && GameClock_TickMilliseconds() - started < most)
 	{
-		Sleep(10);
+		GameClock_Sleep(10);
 	}
 }
 
@@ -617,7 +618,7 @@ static void WriteResult(const char *howItEnded, int code)
 	}
 
 	_snprintf(line, sizeof(line) - 1, "commit=%s level=%s frames_asked=%d frames_done=%ld seconds=%.1f rooms_asked=%d rooms_reached=%ld views_done=%ld pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld size=%ux%u vsync=%s focus_frames=%ld mouse=%s sound=%s machine=%s ended=%s exit=%d", AVP_BUILD_COMMIT, plan.level, plan.frames, framesDone,
-		(double)(GetTickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
+		(double)(GameClock_TickMilliseconds() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
 
 	FILE *const file = PlainWrite_FOpen(path.c_str(), "w");
 
@@ -758,7 +759,7 @@ static bool saidFramesStopped = false;
 static void WatchForFramesStopping()
 {
 	LONG const frames = framesDone;
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (frames != framesLastSeen)
 	{
@@ -842,19 +843,19 @@ static unsigned __stdcall WatchdogThread(void *)
 
 	for (;;)
 	{
-		Sleep(kWatchdogLooksEveryMilliseconds);
+		GameClock_Sleep(kWatchdogLooksEveryMilliseconds);
 
 		WatchForFramesStopping();
 
 		// this goes on through the shutdown, because that can get stuck too
-		if (GetTickCount() - startedAt > (DWORD)plan.seconds * 1000)
+		if (GameClock_TickMilliseconds() - startedAt > (DWORD)plan.seconds * 1000)
 		{
 			EndAtOnce("it went past its time limit", kHudsonExitOutOfTime);
 		}
 
 		// levelstart= (#229): the level's first frame hasn't come in that many seconds from the run's start, so it never got into the level. Its own
 		// end, so that a broken copy whose set-up hangs reads as that, with how far it got, and not as a run that merely ran out of time
-		if (plan.levelStartSeconds > 0 && framesDone == 0 && GetTickCount() - startedAt > (DWORD)plan.levelStartSeconds * 1000)
+		if (plan.levelStartSeconds > 0 && framesDone == 0 && GameClock_TickMilliseconds() - startedAt > (DWORD)plan.levelStartSeconds * 1000)
 		{
 			EndAtOnce(plan.customMap[0] ? (std::string("it never got into the level (custommap_stage=") + customMapStage + ")").c_str() : "it never got into the level",
 				kHudsonExitNeverInLevel);
@@ -862,9 +863,9 @@ static unsigned __stdcall WatchdogThread(void *)
 
 		// #198: someone asked it to end, with a hudson-stop file. It ends the same way as at its time limit: the result written and the
 		// film finished (WriteResult), then the game ended. Looked for once a second, not every turn, since it asks the disk.
-		if (GetTickCount() - stopLookedAt >= 1000)
+		if (GameClock_TickMilliseconds() - stopLookedAt >= 1000)
 		{
-			stopLookedAt = GetTickCount();
+			stopLookedAt = GameClock_TickMilliseconds();
 
 			if (AStopFileAsksToEnd())
 			{
@@ -900,7 +901,7 @@ void Hudson_ReadCommandLine(const char *commandLine)
 	HudsonRunIsOn = true;
 	HudsonBreaksPrisms = plan.breakPrisms;
 	HudsonWayOfDying = plan.deathWay;
-	startedAt = GetTickCount();
+	startedAt = GameClock_TickMilliseconds();
 
 	// When the run started, as Windows dates a file, so a hudson-stop file left from an earlier run is too old to count (#198)
 	FILETIME now;
@@ -2142,7 +2143,7 @@ static DWORD HudsonClock()
 	extern bool RenderSeam_FixedTime;
 	extern int GlobalFrameCounter;
 
-	return RenderSeam_FixedTime ? (DWORD)GlobalFrameCounter * 16u : GetTickCount();
+	return RenderSeam_FixedTime ? (DWORD)GlobalFrameCounter * 16u : GameClock_TickMilliseconds();
 }
 
 void Hudson_GunInput(void *playerStatus)
@@ -2509,10 +2510,10 @@ void Hudson_GunInput(void *playerStatus)
 
 		if (ticksPerSecond.QuadPart == 0)
 		{
-			QueryPerformanceFrequency(&ticksPerSecond);
+			GameClock_CounterPerSecond(&ticksPerSecond.QuadPart);
 		}
 
-		QueryPerformanceCounter(&ticks);
+		GameClock_Counter(&ticks.QuadPart);
 
 		if (lastTicks.QuadPart != 0)
 		{
@@ -5177,7 +5178,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 			// filmclock=off (the films for the public): no clock in the corner, and no frame number
 			if (clockFilm && !plan.filmClockOff && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
 			{
-				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, GetTickCount());
+				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, GameClock_TickMilliseconds());
 
 				// The frame number: the same figures, given the rows under the clock's, so the clock's own place (which join-films reads) is
 				// untouched
@@ -5198,7 +5199,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 				unsigned char *const pixels = (unsigned char *)locked.pBits;
 				unsigned long const vision = EchoSense_IsShowing() ? 2 : (CurrentVisionMode == VISION_MODE_ALIEN_SENSE) ? 1 : 0;
 
-				HudsonPlan_StampNumber(pixels, locked.Pitch, (int)filmSize.Width, height, GetTickCount());
+				HudsonPlan_StampNumber(pixels, locked.Pitch, (int)filmSize.Width, height, GameClock_TickMilliseconds());
 
 				if (height > 3 * line)
 				{
@@ -5313,8 +5314,8 @@ static void TakeVideoFrame()
 	{
 		triedToStart = true;
 		StartTheVideo(&filmSize);
-		QueryPerformanceFrequency(&ticksPerSecond);
-		QueryPerformanceCounter(&started);
+		GameClock_CounterPerSecond(&ticksPerSecond.QuadPart);
+		GameClock_Counter(&started.QuadPart);
 	}
 
 	// film=menus: the level's first frame ends the clip of the menus and the loading, so the level starts a clip of its own. Each clip's
@@ -5325,13 +5326,13 @@ static void TakeVideoFrame()
 
 		if (CutTheFilm("before-level", &filmSize))
 		{
-			QueryPerformanceCounter(&started);
+			GameClock_Counter(&started.QuadPart);
 		}
 	}
 
 	LARGE_INTEGER before;
 
-	QueryPerformanceCounter(&before);
+	GameClock_Counter(&before.QuadPart);
 
 	double const seconds = (double)(before.QuadPart - started.QuadPart) / (double)ticksPerSecond.QuadPart;
 
@@ -5341,7 +5342,7 @@ static void TakeVideoFrame()
 
 		LARGE_INTEGER after;
 
-		QueryPerformanceCounter(&after);
+		GameClock_Counter(&after.QuadPart);
 
 		LONG const microseconds = (LONG)((after.QuadPart - before.QuadPart) * 1000000 / ticksPerSecond.QuadPart);
 
@@ -5369,7 +5370,7 @@ static void TakeVideoFrame()
 
 		if (CutTheFilm(step, &filmSize))
 		{
-			QueryPerformanceCounter(&started);
+			GameClock_Counter(&started.QuadPart);
 		}
 	}
 }
@@ -5907,7 +5908,7 @@ void Hudson_FilmStarts(const char *film)
 		return;
 	}
 
-	filmStartedAt = filmLastFrameAt = GetTickCount();
+	filmStartedAt = filmLastFrameAt = GameClock_TickMilliseconds();
 	filmLongestGap = 0;
 	LogString(std::string("film: ") + film + " starts");
 }
@@ -5919,7 +5920,7 @@ bool Hudson_FilmGoesOn()
 		return true;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (now - filmLastFrameAt > filmLongestGap)
 	{
@@ -5940,7 +5941,7 @@ void Hudson_FilmEnded()
 
 	char line[120];
 
-	_snprintf(line, sizeof(line) - 1, "film: it ran for %lu ms, and the connection never went more than %lu ms without being looked after", GetTickCount() - filmStartedAt, filmLongestGap);
+	_snprintf(line, sizeof(line) - 1, "film: it ran for %lu ms, and the connection never went more than %lu ms without being looked after", GameClock_TickMilliseconds() - filmStartedAt, filmLongestGap);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -5974,7 +5975,7 @@ bool Hudson_PressesAKeyAfterHeDied()
 		return false;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (lastAsked == 0 || now - lastAsked > 1000)
 	{
@@ -6028,7 +6029,7 @@ static void SayIfHisAmmunitionChanged()
 		char line[160];
 		VECTORCH const *const at = &Player->ObStrategyBlock->DynPtr->Position;
 
-		_snprintf(line, sizeof(line) - 1, "meets-only-here: his spare ammunition went from %d to %d at %d %d %d, tick %u", lastTotal, total, at->vx, at->vy, at->vz, GetTickCount());
+		_snprintf(line, sizeof(line) - 1, "meets-only-here: his spare ammunition went from %d to %d at %d %d %d, tick %u", lastTotal, total, at->vx, at->vy, at->vz, GameClock_TickMilliseconds());
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
 	}
@@ -6049,7 +6050,7 @@ static void FollowTheNamedThing()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (firstAt == 0)
 	{
@@ -6096,7 +6097,7 @@ static void DieIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (started == 0)
 	{
@@ -6146,7 +6147,7 @@ static void SaveIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (started == 0)
 	{
@@ -6245,7 +6246,7 @@ static void SayWhereHeIsAgainIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (started == 0)
 	{
@@ -6292,7 +6293,7 @@ static void ReachTheEndIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (levelSeen != netGameData.coopCampaignLevel || started == 0)
 	{
@@ -6329,20 +6330,20 @@ static void HoldToTheFrameRate()
 
 	if (ticksEachSecond.QuadPart == 0)
 	{
-		QueryPerformanceFrequency(&ticksEachSecond);
-		QueryPerformanceCounter(&frameDue);
+		GameClock_CounterPerSecond(&ticksEachSecond.QuadPart);
+		GameClock_Counter(&frameDue.QuadPart);
 	}
 
 	LONGLONG const ticksEachFrame = ticksEachSecond.QuadPart / plan.framesPerSecond;
 	LARGE_INTEGER now;
 
-	QueryPerformanceCounter(&now);
+	GameClock_Counter(&now.QuadPart);
 	frameDue.QuadPart = HudsonNextFrameDue(frameDue.QuadPart, now.QuadPart, ticksEachFrame);
 
 	while (now.QuadPart < frameDue.QuadPart)
 	{
-		Sleep(1);
-		QueryPerformanceCounter(&now);
+		GameClock_Sleep(1);
+		GameClock_Counter(&now.QuadPart);
 	}
 }
 
@@ -6360,13 +6361,13 @@ static void NoteHowFastThisFrameWent()
 	{
 		LARGE_INTEGER ticks;
 
-		QueryPerformanceFrequency(&ticks);
+		GameClock_CounterPerSecond(&ticks.QuadPart);
 		ticksEachSecondForTheRate = ticks.QuadPart;
-		QueryPerformanceCounter(&lastFrame);
+		GameClock_Counter(&lastFrame.QuadPart);
 		return;
 	}
 
-	QueryPerformanceCounter(&now);
+	GameClock_Counter(&now.QuadPart);
 
 	if (now.QuadPart - lastFrame.QuadPart < ticksEachSecondForTheRate)
 	{
@@ -6450,7 +6451,7 @@ void Hudson_GhostLogThrownObject(char const (&name)[SB_NAME_LENGTH], int x, int 
 
 	static_assert(SB_NAME_LENGTH == 4 + sizeof(number), "a name is four bytes and then its number");
 	memcpy(&number, &name[4], sizeof(number));
-	_snprintf(line, sizeof(line) - 1, "thrownlog: t=%lu id=%d x=%d y=%d z=%d", (unsigned long)timeGetTime(), number, x, y, z);
+	_snprintf(line, sizeof(line) - 1, "thrownlog: t=%lu id=%d x=%d y=%d z=%d", (unsigned long)GameClock_Milliseconds(), number, x, y, z);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -6472,7 +6473,7 @@ void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message)
 
 	entry->message = *message;
 	entry->messages++;
-	entry->messageAt = timeGetTime();
+	entry->messageAt = GameClock_Milliseconds();
 }
 
 void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor)
@@ -6484,7 +6485,7 @@ void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor
 
 	char line[160];
 
-	_snprintf(line, sizeof(line) - 1, "ghostlog: t=%lu id=%d death=1 code=%d time=%d gibb=%d", (unsigned long)timeGetTime(), guid, deathCode, deathTime, gibbFactor);
+	_snprintf(line, sizeof(line) - 1, "ghostlog: t=%lu id=%d death=1 code=%d time=%d gibb=%d", (unsigned long)GameClock_Milliseconds(), guid, deathCode, deathTime, gibbFactor);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -6571,7 +6572,7 @@ static void Hudson_GhostLogEachFrame()
 		return;
 	}
 
-	DWORD const now = timeGetTime();
+	DWORD const now = GameClock_Milliseconds();
 	static std::map<int, DWORD> seenAt;
 
 	for (int i = 0; i < NumActiveStBlocks; i++)
@@ -6807,12 +6808,12 @@ void Hudson_EndOfFrame()
 			// A walk ends the run itself, once it has looked
 			if (!plan.walkSaid)
 			{
-				endAfterLookingAt = GetTickCount() + (plan.netMode == kHudsonNetHost ? 15000 : plan.netMode == kHudsonNetJoin ? 8000 : 0);
+				endAfterLookingAt = GameClock_TickMilliseconds() + (plan.netMode == kHudsonNetHost ? 15000 : plan.netMode == kHudsonNetJoin ? 8000 : 0);
 			}
 		}
 	}
 
-	if (endAfterLookingAt != 0 && GetTickCount() >= endAfterLookingAt)
+	if (endAfterLookingAt != 0 && GameClock_TickMilliseconds() >= endAfterLookingAt)
 	{
 		endAfterLookingAt = 0;
 		EndTheLevel("the level started again after he died, and it's been looked at again", kHudsonExitFinished);
@@ -6858,7 +6859,7 @@ void Hudson_EndOfFrame()
 
 // Through the same call as the key. Every frame, in case anything turned it off, or on.
 	{
-		bool const wanted = plan.lampOn || (plan.lampBlink && (GetTickCount() / 1500) % 2 == 0);
+		bool const wanted = plan.lampOn || (plan.lampBlink && (GameClock_TickMilliseconds() / 1500) % 2 == 0);
 
 		if (wanted != ShoulderLamp_IsOn())
 		{
@@ -7039,7 +7040,7 @@ static void TrackTheAliensComing(const STRATEGYBLOCK *him)
 		aliensComing[i].seen = false;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	for (int i = 0; i < NumActiveStBlocks; i++)
 	{
@@ -7147,7 +7148,7 @@ static void AlienComingStruck(const STRATEGYBLOCK *alien)
 
 	if (coming && !coming->firstBlow)
 	{
-		coming->firstBlow = GetTickCount();
+		coming->firstBlow = GameClock_TickMilliseconds();
 		AlienComingLine(*coming, alien, "first blow");
 	}
 }
@@ -7213,7 +7214,7 @@ void Hudson_PlayInput(void *playerStatus)
 	{
 		static const DWORD kMostWaitForTheOther = 60000;
 		static DWORD waitingSince = 0;
-		DWORD const now = GetTickCount();
+		DWORD const now = GameClock_TickMilliseconds();
 
 		if (waitingSince == 0)
 		{
@@ -7278,7 +7279,7 @@ static void Hudson_NetLoadWalk()
 	walkAt = 0;
 	walkEnded = false;
 	walkWaitingSince = 0;
-	walkNextAt = GetTickCount() + 8000;
+	walkNextAt = GameClock_TickMilliseconds() + 8000;
 
 	std::string const path = std::string("HudsonChains\\") + LevelName + ".txt";
 
@@ -7395,7 +7396,7 @@ static void Hudson_NetLoadWalk()
 
 static void Hudson_NetWalk()
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (walkEnded || now < walkNextAt)
 	{
@@ -7752,7 +7753,7 @@ static void Hudson_NetHostileOtherKinds(STRATEGYBLOCK *me, STRATEGYBLOCK *other,
 		{
 			killed = true;
 			LogString("hostile: row HOLD: this game stops answering now");
-			Sleep(40000);
+			GameClock_Sleep(40000);
 			LogString("hostile: row HOLD: this game is answering again");
 			finished = true;
 			EndTheLevel("the hostile rows have all gone", kHudsonExitFinished);
@@ -8744,7 +8745,7 @@ void Hudson_NetWhileDead(void *playerStatus)
 
 	static DWORD diedAt = 0;
 	static DWORD lastCalled = 0;
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	// A game whose player is dead still has its clock to keep
 	if (plan.hostile && plan.hostileKind != kHudsonHostileRows)
@@ -9115,7 +9116,7 @@ static void Hudson_NetBotFight(PLAYER_STATUS *status, STRATEGYBLOCK *other)
 
 	static DWORD sawThemAt = 0, lastLine = 0;
 	static bool made = false, sawTheBot = false, saidItDied = false;
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 	char line[480];
 
@@ -9695,7 +9696,7 @@ static void Hudson_KillNamed(PLAYER_STATUS *status, STRATEGYBLOCK *other)
 	static DWORD lastPicture = 0;
 	static DWORD ghostWentAt = 0;
 	static bool saidAfter = false, saidLongAfter = false;
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 	bool const isHost = plan.netMode == kHudsonNetHost;
 	// killer=nobody: neither machine is the killer, so the NPC is brought to the joiner, both players face it, and nobody fires
 	bool const iAmTheKiller = !plan.killerIsNobody && isHost == plan.killerIsHost;
@@ -10982,7 +10983,7 @@ static void Hudson_Siege(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYBLOCK
 	aimedThisFrame = true;
 
 	// The ending, on the host, once: the run's own clock started when the game did
-	if (isHost && room && !finaleDone && plan.seconds * 1000 > (int)kFinaleBeforeTheEnd && GetTickCount() - startedAt >= (DWORD)plan.seconds * 1000 - kFinaleBeforeTheEnd)
+	if (isHost && room && !finaleDone && plan.seconds * 1000 > (int)kFinaleBeforeTheEnd && GameClock_TickMilliseconds() - startedAt >= (DWORD)plan.seconds * 1000 - kFinaleBeforeTheEnd)
 	{
 		char line[100];
 
@@ -11203,7 +11204,7 @@ static void Hudson_RateTestFall(STRATEGYBLOCK *me)
 	static bool falling = false, saidItsDone = false;
 	static DWORD onTheFloorSince = 0, letGoAt = 0;
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 	DYNAMICSBLOCK *const body = me->DynPtr;
 	char line[160];
 
@@ -11289,7 +11290,7 @@ static void Hudson_RateTestFlame(PLAYER_STATUS *status, STRATEGYBLOCK *me)
 	static DWORD started = 0, burningSince = 0, restingSince = 0;
 	static char targetName[SB_NAME_LENGTH];
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 	char line[160];
 
 	if (started == 0)
@@ -11607,7 +11608,7 @@ void Hudson_NetInput(void *playerStatus)
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 	STRATEGYBLOCK *const other = Hudson_NetOtherPlayer();
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 	static int levelSeen = -1;
 
 	// A new level starts everything here again, once it's really here: the number changes while the old one is still loaded
