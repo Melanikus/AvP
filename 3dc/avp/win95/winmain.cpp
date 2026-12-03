@@ -597,6 +597,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_DropLight;
 		extern int RenderSeam_TickDrawsAt;
 		extern bool RenderSeam_TickDrawsCheck;
+		extern bool RenderSeam_RoomsInTheTick;
+		extern int RenderSeam_RoomsSkipFrom;
+		if (devSwitch("-renderroomsinthetick"))
+		{
+			RenderSeam_RoomsInTheTick = true;
+			LogString("render seam: the rooms in play are decided by the sim's step after the tick, not in the drawing (-renderroomsinthetick)");
+		}
+		if (char const *roomsSkip = devNumber("-renderroomsskip="))
+		{
+			long const asked = strtol(roomsSkip + strlen("-renderroomsskip="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_RoomsSkipFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the rooms in play aren't decided (-renderroomsskip, the control)");
+			}
+		}
 		extern int RenderSeam_RandomDrawsAt;
 		if (char const *randomSwitch = devNumber("-renderrandomdraws="))
 		{
@@ -1314,6 +1330,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 							// The sim's checksum, right after the frame's rules have run and before anything is drawn (sim_checksum.h)
 							SimChecksum_Frame();
+
+							// The sim's step after the tick: what the render seam's switches move out of the drawing (render_seam.h)
+							extern void RenderSeam_SimStepAfterTheTick();
+							RenderSeam_SimStepAfterTheTick();
 						}
 
 						{
