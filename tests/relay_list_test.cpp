@@ -1331,6 +1331,12 @@ static void TestNoAccessRequestText()
 	Check(!Has(textHeader, "RelayAccess_Name") && !Has(textHeader, "kRelayAccessName") && !Has(onlinePage, "OnlinePageName") &&
 		!Has(onlinePage, "RelayAccess_") && !Has(onlinePage, "TEXTSTRING_ACCESS_NAME"),
 		"SOURCE: and no name to send: its rule, its row on the Online page and the page's words for it are gone");
+
+	// And net_identity.h reads no fingerprint from hex any more: the access answer's reader was its one caller in the game
+	std::string const identityHeader = ReadSource("3dc/net_identity.h");
+	Check(identityHeader.size() > 1000 && !Has(identityHeader, "NetIdentity_FingerprintFromHex") &&
+		!Has(identityHeader, "kNetIdentityFingerprintHexBytes"),
+		"SOURCE: and net_identity.h has no reader of a fingerprint's hex, nor its size: its one caller in the game went");
 }
 
 // Added 2026-11-09 by Melanikus for the AvP port, as version 1's list. Modified 2026-11-10 by Melanikus for the AvP port (#175 PR 3a): version
