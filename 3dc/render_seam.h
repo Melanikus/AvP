@@ -33,6 +33,7 @@
 #include <stdint.h>
 #include "renderer.h"       // texID_t
 #include "renderStates.h"   // TRANSLUCENCY_TYPE, FILTERING_MODE_ID, TEXTURE_ADDRESS_MODE
+#include <windows.h>        // RECT
 
 class VertexBuffer;
 class IndexBuffer;
@@ -71,6 +72,20 @@ public:
 
 	// After a list: the card is left exactly as it was before BeginList, which is what the old route's own record of it says
 	virtual void EndList() = 0;
+
+	// WHOLE-SCREEN PASSES: one of the game's shader pairs drawn over the whole screen, or the part the scissor leaves, reading pictures
+	// the frame made. The per-pixel lights are made of these (pixel_lights.cpp). Unlike a list, a pass leaves the card as each request
+	// set it, as the code around these passes expects. A picture here is the renderer's own: a Direct3D 9 texture or surface for that one.
+	virtual void ScreenTarget(void *surface) = 0;                      // draw into this picture from now on
+	virtual void ScreenClear() = 0;                                    // empty the picture drawn into
+	virtual void ScreenShader(effectID_t effect) = 0;                  // the game's shader pair to draw with
+	virtual void ScreenConstants(uint32_t first, const float *values, uint32_t count) = 0;   // count registers of 4 numbers each, from first
+	virtual void ScreenPicture(uint32_t sampler, void *picture) = 0;   // read exactly, pixel for pixel, held at its edges
+	virtual void ScreenStopReading(uint32_t samplers) = 0;             // samplers 0 to samplers - 1 read nothing any more
+	virtual void ScreenState(bool onMarksOnly, bool adding) = 0;       // no depth; only the pixels the stencil marked; added on top
+	virtual void ScreenScissorOn(bool on) = 0;
+	virtual void ScreenScissorPart(const RECT &part) = 0;
+	virtual long ScreenRectangle() = 0;                                // the rectangle itself; the card's answer (an HRESULT)
 };
 
 // The Direct3D 9 renderer behind the seam, and the one that draws nothing
@@ -84,6 +99,7 @@ extern int  RenderSeam_CompareEvery; // -rendercompareevery=K; 0 when there's no
 extern bool RenderSeam_DropCheck;    // -renderdropcheck
 extern bool RenderSeam_FixedTime;    // -renderfixedtime
 extern bool RenderSeam_DropSurface;  // -renderdropsurface: the surface pass through the seam leaves out every other polygon (its own check)
+extern bool RenderSeam_DropLight;    // -renderdroplight: the lights' total through the seam leaves out every other light (their own check)
 extern int  RenderSeam_ScreenAt;     // -renderscreenat=N; 0 when there's none
 extern int  RenderSeam_ScreenEvery;  // -renderscreenevery=K; 0 when there's none
 
