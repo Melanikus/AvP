@@ -894,7 +894,8 @@ namespace
 		char region[kRelayListRegionLetters + 1];
 		NetRelayStaticKeys keys;
 		bool asksPassword = false;
-		RelayListRefusal const refusal = RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword);
+		bool isOpen = false;   // added 2026-12-03 for the AvP port (online-on gate 8): an open server's keys say so
+		RelayListRefusal const refusal = RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword, &isOpen);
 
 		if (refusal != kRelayListAccepted)
 		{
