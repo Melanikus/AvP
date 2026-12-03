@@ -175,6 +175,7 @@ HTTPS. A line about one server's answers starts `Relay list: servers.cfg line N:
 | `online screens: a player asks to join this game` | someone has joined and is waiting for the host's answer | answer from the Esc menu |
 | `online screens: the host let the player in` and `… said no to the player` | the host's answer | nothing |
 | `online screens: -onlinescreens shows every screen, with made-up games and no network. …`, then `online screens: showing …` | a tester asked for every screen, with made-up games, for pictures (`-dev -onlinescreens`) | nothing, unless you're testing |
+| `online play: -dev -syncline: a game through a relay shows HOST or JOIN, its frame and its ping at the top left` | a tester asked for that line, so two games' recordings can be lined up frame by frame (`-dev -syncline`) | nothing, unless you're testing |
 
 ## 5. What's private, and what isn't
 

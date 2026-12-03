@@ -387,6 +387,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		// its own for a test (relay_auto.h). Read once -dev is, since they do nothing without it.
 		RelayAuto_ReadCommandLine(command_line, DevMode != 0);
 
+		// -dev -syncline: the HOST/JOIN, frame and ping line in a game a person plays (online_screens_page.h). Added 2026-12-03 for the
+		// AvP port.
+		OnlinePlay_ReadCommandLine(command_line, DevMode != 0);
+
 		// -dev -onlinescreens: every online-play screen, once, at the menus, with made-up games and no network, for pictures. A word only,
 		// with no value after it.
 		if (CommandLineHasWord(command_line, "-onlinescreens"))
