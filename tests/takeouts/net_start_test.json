@@ -2530,8 +2530,8 @@
 			"changes": [
 				{
 					"file": "3dc/networking.cpp",
-					"from": "NetHandshakeAPlayer const me = { runIdentity.p384, runIdentity.statics, runIdentity.kemPrivate };",
-					"to": "NetHandshakeAPlayer const me = { NULL, runIdentity.statics, runIdentity.kemPrivate };"
+					"from": "NetHandshakeAPlayer const me = { relayV2Identity.p384, relayV2Identity.statics, relayV2Identity.kemPrivate };",
+					"to": "NetHandshakeAPlayer const me = { NULL, relayV2Identity.statics, relayV2Identity.kemPrivate };"
 				}
 			]
 		},
@@ -2550,8 +2550,8 @@
 			"changes": [
 				{
 					"file": "3dc/networking.cpp",
-					"from": "\trelayV2Session.Wipe();\n\trelayV2Picker.Reset();",
-					"to": "\trelayV2Picker.Reset();"
+					"from": "\trelayV2Session.Wipe();\n",
+					"to": ""
 				}
 			]
 		},
