@@ -3153,6 +3153,10 @@ $buildScriptText = Get-Content -Raw (Join-Path $repository 'tools/build-and-pack
 $packageCheckText = Get-Content -Raw (Join-Path $repository 'tools/check-release-package.ps1')
 Check ($packageCheckText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'") -and $buildScriptText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'")) 'both the package check and the build read the same list, beside them'
 Check ($packageCheckText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'") -and $buildScriptText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'")) 'and read its lines by the same rule, letter for letter'
+# Our game files, the echo sense's click among them (package-files/sound/echo_click.wav): the build, which copies them in, and the package
+# check take them by the same rule, letter for letter, so neither can let in a file the other refuses. Added 2026-12-03 for the AvP port.
+$gameFileRule = '("$name" -notmatch ''(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|rim|ffl)$'' -and "$name" -cne ''sound/echo_click.wav'')'
+Check ($packageCheckText.Contains($gameFileRule) -and $buildScriptText.Contains($gameFileRule)) 'the build and the package check take our game files, the click among them, by the same rule, letter for letter'
 Check ($buildScriptText.Contains('$builtNames = @(Get-ChildItem -LiteralPath $programFolder -File -Force |')) 'and the build lists what it built with hidden files too, so a hidden library stops it as well'
 Check (-not $buildScriptText.ToLowerInvariant().Contains('licences/libsmackerenc') -and -not $buildScriptText.Contains("sources\libsmackerenc") -and -not $buildScriptText.Contains("'libsmackerenc.dll'")) 'the build packs no libsmackerenc: its DLL, licence and source left the package (#343)'
 Check (-not (Get-Content -Raw (Join-Path $repository 'win32/VS2026/AvP.sln')).Contains('smackerenc_dynamic')) 'and AvP.sln builds no libsmackerenc.dll'
