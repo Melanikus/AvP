@@ -28,6 +28,12 @@ by Melanikus in 3ds Max R3, as its modeller and animator.
 - `avp_huds/ShotgunPickup.rif`: Melanikus's file, without `girl.rim` and its 6 polygons, by Melanikus's ruling.
 - `MelPyth/fastfile/common.ffl`: only the 4 new sounds from M5. The game's own sounds come from the player's copy.
 
+**Made here from plain sums**, with nothing recorded or taken from anywhere else:
+
+- `sound/echo_click.wav`: the Alien's click in the echo sense (`3dc/echo_sense.h`), made by `node tools/echo_click.js`,
+  the same bytes every time (its SHA-256 is its line in `SHA256SUMS.txt`). It's the one sound file the package checks take, by that
+  exact name. Added 2026-12-03 for the AvP port.
+
 ## How they were checked
 
 Every file here is read by the game as data from outside the code, so each went through the game's own loaders before it came in:
@@ -37,5 +43,8 @@ Every file here is read by the game as data from outside the code, so each went 
 - `common.ffl` through the game's real sound loading (`LoadNewWeaponSounds` and `ExtractWavFile`): all 4 sounds load, and four
   damaged copies were refused with the right reasons.
 - The 15 pictures are byte for byte the ones that passed the same loader.
+- `sound/echo_click.wav` through the game's real sound loading for a level's own sound files (`GetSound`, whose WAV reader checks every
+  size before it's used, `wav_chunks.h`): it loads and plays as the Alien's click in the echo-sense builds tried on 2026-12-03. No
+  damaged copies were tried: it's made by our own script, and the reader is the one every level's sounds go through.
 
 Not covered by those: the loaders don't build the models' moving parts, and nothing has been seen in the game from this folder yet.
