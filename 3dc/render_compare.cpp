@@ -1,4 +1,4 @@
-// render_compare.cpp: the seam's compare, -dev -rendercompare=N (render_seam.h). Written 2026-12-03 by Melanikus (Dietrich) for the AvP
+// render_compare.cpp: the seam's compare, -dev -rendercompare=N (render_seam.h). Written 2026-12-03 for the AvP
 // port.
 //
 // WHAT IT DOES. On frame N, each render list the game draws is drawn twice more, before the game's own draw: once the old way

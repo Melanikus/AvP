@@ -1,7 +1,8 @@
 // render_seam.cpp: the seam's walk through a render list, its Direct3D 9 renderer, and the renderer that draws nothing. render_seam.h
-// says what the seam is for. Written 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+// says what the seam is for. Written 2026-12-03 for the AvP port.
 
 #include "render_seam.h"
+#include "render_tripwire.h"
 #include "RenderList.h"
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
@@ -13,6 +14,8 @@
 #include <windows.h>
 #include <mmsystem.h>   // timeGetTime, the wall clock the lamps flicker by
 #include <string>
+#include <map>
+#include <utility>
 
 bool RenderSeam_New = false;
 int  RenderSeam_CompareFrame = 0;
@@ -21,6 +24,18 @@ bool RenderSeam_DropCheck = false;
 bool RenderSeam_FixedTime = false;
 bool RenderSeam_DropSurface = false;
 bool RenderSeam_DropLight = false;
+bool RenderSeam_InTheTick = false;
+int  RenderSeam_TickDrawsAt = 0;
+bool RenderSeam_TickDrawsCheck = false;
+int  RenderSeam_RandomDrawsAt = 0;
+bool RenderSeam_RoomsInTheTick = false;
+int  RenderSeam_RoomsWrongFrom = 0;
+bool RenderSeam_WaterInTheTick = false;
+int  RenderSeam_WaterWrongFrom = 0;
+bool RenderSeam_LightsInTheTick = false;
+int  RenderSeam_LightsWrongFrom = 0;
+bool RenderSeam_SkipDrawing = false;
+int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -176,8 +191,8 @@ void RenderList::DrawOpaqueAgainThroughSeam(RenderBackend &backend, VertexDeclar
 		}
 
 		texID_t const picture = SortKey_Picture(key);
-		enum TEXTURE_ADDRESS_MODE const wrapping = SortKey_Wrapping(key) == TEXTURE_WRAP ? TEXTURE_WRAP : TEXTURE_CLAMP;
-		enum FILTERING_MODE_ID const filtering = SortKey_Filtering(key) == FILTERING_BILINEAR_ON ? FILTERING_BILINEAR_ON : FILTERING_BILINEAR_OFF;
+		TEXTURE_ADDRESS_MODE const wrapping = SortKey_Wrapping(key) == TEXTURE_WRAP ? TEXTURE_WRAP : TEXTURE_CLAMP;
+		FILTERING_MODE_ID const filtering = SortKey_Filtering(key) == FILTERING_BILINEAR_ON ? FILTERING_BILINEAR_ON : FILTERING_BILINEAR_OFF;
 
 		backend.SetPicture(0, picture);
 		backend.SetWrapping(0, wrapping);
@@ -567,6 +582,117 @@ RenderBackend &RenderSeam_Nothing()
 	return renderer;
 }
 
+// The tick's drawing, counted: (list, place in AvPx.exe) to how many items, from the start of the level to frame -rendertickdraws=N
+static std::map<std::pair<std::string, uintptr_t>, unsigned long> tickDraws;
+static bool tickDrawsSaid = false;
+
+void RenderSeam_NoteATickDraw(const char *list, void *caller)
+{
+	if (tickDrawsSaid || RenderSeam_TickDrawsAt <= 0)
+	{
+		return;
+	}
+
+	uintptr_t const start = (uintptr_t)GetModuleHandleA(NULL);
+	tickDraws[std::make_pair(std::string(list ? list : "?"), (uintptr_t)caller - start)]++;
+}
+
+void RenderSeam_NoteARandomDraw(const char *ring, void *caller)
+{
+	if (tickDrawsSaid || RenderSeam_RandomDrawsAt <= 0 || (RenderSeam_InTheTick && !RenderSeam_TickDrawsCheck))
+	{
+		return;
+	}
+
+	uintptr_t const start = (uintptr_t)GetModuleHandleA(NULL);
+	tickDraws[std::make_pair(std::string("random ") + ring, (uintptr_t)caller - start)]++;
+}
+
+// Says the table once, at the first list drawn on frame -rendertickdraws=N or after
+static void SayTheTickDraws()
+{
+	int const at = RenderSeam_TickDrawsAt > 0 ? RenderSeam_TickDrawsAt : RenderSeam_RandomDrawsAt;
+
+	if (tickDrawsSaid || at <= 0 || GlobalFrameCounter < at)
+	{
+		return;
+	}
+
+	tickDrawsSaid = true;
+
+	unsigned long total = 0;
+
+	for (auto const &kept : tickDraws)
+	{
+		char line[160];
+
+		_snprintf(line, sizeof(line) - 1, "render seam: %s, %s got %lu items from AvPx.exe+%IX",
+			RenderSeam_TickDrawsCheck ? "in the tick or not (-rendertickdrawscheck)" : "during the tick", kept.first.first.c_str(),
+			kept.second, (size_t)kept.first.second);
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+		total += kept.second;
+	}
+
+	LogString("render seam: during the tick, " + std::to_string(total) + " items in all from " + std::to_string(tickDraws.size()) +
+		" places, up to frame " + std::to_string(GlobalFrameCounter));
+}
+
+// The sim's step after the tick (render_seam.h)
+extern void AllNewModuleHandler(void);
+extern void D3D_WaterInTheTick(int lift);
+extern void UpdateRunTimeLights_InTheTick(bool wrong);
+extern void LightBlockDeallocation(void);
+extern void DoObjectVisibilities(void);
+extern char *ModuleCurrVisArray;
+extern int ModuleArraySize;
+
+void RenderSeam_SimStepAfterTheTick()
+{
+	// The rooms in play first: the water and the lights look at the things in play, which the rooms decide
+	if (RenderSeam_RoomsInTheTick)
+	{
+		AllNewModuleHandler();
+
+		// -renderroomswrong (the control): no room in view, and the things in them made far again
+		if (RenderSeam_RoomsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_RoomsWrongFrom && ModuleCurrVisArray)
+		{
+			for (int i = 0; i < ModuleArraySize; i++)
+			{
+				ModuleCurrVisArray[i] = 0;
+			}
+
+			DoObjectVisibilities();
+		}
+	}
+
+	if (RenderSeam_WaterInTheTick)
+	{
+		bool const wrong = RenderSeam_WaterWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_WaterWrongFrom;
+
+		D3D_WaterInTheTick(wrong ? -100000 : 0);
+	}
+
+	// The lights last: where each is follows its thing, which the rooms may just have brought into play
+	if (RenderSeam_LightsInTheTick)
+	{
+		bool const wrong = RenderSeam_LightsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_LightsWrongFrom;
+
+		UpdateRunTimeLights_InTheTick(wrong);
+	}
+}
+
+// The sim's step before the tick (render_seam.h)
+void RenderSeam_SimStepBeforeTheTick()
+{
+	// The last frame's short-lived lights (a muzzle flash, a fire's glow) go before the tick, which reads the lights there are. Nothing
+	// makes or reads a light between the end of the drawn frame, where they went before, and here.
+	if (RenderSeam_LightsInTheTick)
+	{
+		LightBlockDeallocation();
+	}
+}
+
 double RenderSeam_FlickerSeconds()
 {
 	return RenderSeam_FixedTime ? (double)GlobalFrameCounter * 0.016 : (double)timeGetTime() / 1000.0;
@@ -585,6 +711,17 @@ void RenderSeam_DrawTheOldWay(RenderList &list, int part)
 bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards,
 	bool onlyTinted, bool onlyTextured)
 {
+	// A run with no screen (-renderheadless, render_tripwire.h): the surface pass too goes to the renderer that draws nothing, or nowhere
+	if (Headless)
+	{
+		if (declaration)
+		{
+			list.DrawOpaqueAgainThroughSeam(RenderSeam_Nothing(), *declaration, withRelief, withHeight);
+		}
+
+		return true;
+	}
+
 	if (!RenderSeam_New || !declaration || backwards || onlyTinted || onlyTextured)
 	{
 		return false;
@@ -605,6 +742,16 @@ bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declarati
 
 bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights)
 {
+	SayTheTickDraws();
+
+	// A run with no screen (-renderheadless, render_tripwire.h): every list goes to the renderer that draws nothing. Added 2026-12-03
+	// for the AvP port.
+	if (Headless)
+	{
+		list.DrawThroughSeam(RenderSeam_Nothing(), (RenderList::Part)part);
+		return true;
+	}
+
 	if (drawingTheOldWayForTheCompare || !RenderSeam_CanDrawNow(declarationWithHeights))
 	{
 		return false;

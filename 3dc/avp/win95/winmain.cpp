@@ -109,6 +109,7 @@
 #include "console.h"
 #include "new_dynamic_collisions.h"
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
+#include "sim_checksum.h"  // -simchecksum: the world's sums every N frames, to compare two runs (sim_checksum.h)
 
 #if debug
 #define MainTextPrint 1
@@ -552,7 +553,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			StaticSurfaceCompare = 1;
 		}
 		// The render seam (render_seam.h): the render lists through the seam's renderer, a frame's lists drawn both ways and compared, and
-		// the compare's own check that it can find a difference. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+		// the compare's own check that it can find a difference. Added 2026-12-03 for the AvP port.
 		extern bool RenderSeam_New;
 		extern bool RenderSeam_DropCheck;
 		extern int RenderSeam_CompareFrame;
@@ -560,6 +561,107 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_FixedTime;
 		extern bool RenderSeam_DropSurface;
 		extern bool RenderSeam_DropLight;
+		extern int RenderSeam_TickDrawsAt;
+		extern bool RenderSeam_TickDrawsCheck;
+		extern int RenderSeam_ExtraDrawingDraws;
+		if (char const *extraSwitch = devNumber("-renderextradraws="))
+		{
+			long const asked = strtol(extraSwitch + strlen("-renderextradraws="), 0, 10);
+			if (asked >= 1 && asked <= 1000)
+			{
+				RenderSeam_ExtraDrawingDraws = (int)asked;
+				LogString("render seam: " + std::to_string(asked) + " more random numbers are drawn as each frame's drawing starts (-renderextradraws, the own ring's check)");
+			}
+		}
+		if (devSwitch("-renderownrandom"))
+		{
+			FastRandom_DrawingRingOn(true);
+			LogString("render seam: the drawing draws its random numbers from a ring of its own, started from each frame's number (-renderownrandom)");
+		}
+		extern bool RenderSeam_RoomsInTheTick;
+		extern int RenderSeam_RoomsWrongFrom;
+		extern bool RenderSeam_WaterInTheTick;
+		extern int RenderSeam_WaterWrongFrom;
+		if (devSwitch("-renderwaterinthetick"))
+		{
+			RenderSeam_WaterInTheTick = true;
+			LogString("render seam: every water of the level is checked by the sim's step, every frame, not only the water on screen (-renderwaterinthetick)");
+		}
+		if (char const *waterWrong = devNumber("-renderwaterwrong="))
+		{
+			long const asked = strtol(waterWrong + strlen("-renderwaterwrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_WaterWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the step checks the water 100,000 too high (-renderwaterwrong, the control)");
+			}
+		}
+		extern bool RenderSeam_SkipDrawing;
+		if (devSwitch("-renderskipdrawing"))
+		{
+			RenderSeam_SkipDrawing = true;
+			LogString("render seam: the frames aren't drawn; only the local player's part of the view runs (-renderskipdrawing)");
+		}
+		extern bool RenderSeam_LightsInTheTick;
+		extern int RenderSeam_LightsWrongFrom;
+		if (devSwitch("-renderlightsinthetick"))
+		{
+			// The lights follow the things in play, which the rooms decide: the rooms go to the sim's step with them
+			RenderSeam_LightsInTheTick = true;
+			RenderSeam_RoomsInTheTick = true;
+			LogString("render seam: where every light is is set by the sim's step after the tick, and the short-lived lights are freed right before the tick, not in the drawing; the rooms in play go there too (-renderlightsinthetick)");
+		}
+		if (char const *lightsWrong = devNumber("-renderlightswrong="))
+		{
+			long const asked = strtol(lightsWrong + strlen("-renderlightswrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_LightsWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the step puts every light 100,000 above its thing (-renderlightswrong, the control)");
+			}
+		}
+		if (devSwitch("-renderroomsinthetick"))
+		{
+			RenderSeam_RoomsInTheTick = true;
+			LogString("render seam: the rooms in play are decided by the sim's step after the tick, not in the drawing (-renderroomsinthetick)");
+		}
+		if (char const *roomsWrong = devNumber("-renderroomswrong="))
+		{
+			long const asked = strtol(roomsWrong + strlen("-renderroomswrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_RoomsWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " no room is in view after the rooms are decided (-renderroomswrong, the control)");
+			}
+		}
+		extern int RenderSeam_RandomDrawsAt;
+		if (char const *randomSwitch = devNumber("-renderrandomdraws="))
+		{
+			long const asked = strtol(randomSwitch + strlen("-renderrandomdraws="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_RandomDrawsAt = (int)asked;
+				LogString("render seam: the random numbers drawn outside the sim's tick are counted, and said at frame " + std::to_string(asked) + " (-renderrandomdraws)");
+			}
+		}
+		if (devSwitch("-rendertickdrawscheck"))
+		{
+			RenderSeam_TickDrawsCheck = true;
+		}
+		if (char const *tickSwitch = devNumber("-rendertickdraws="))
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(tickSwitch + strlen("-rendertickdraws="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				RenderSeam_TickDrawsAt = (int)asked;
+				LogString("render seam: the drawing done during the sim's tick is counted, and said at frame " + std::to_string(asked) + " (-rendertickdraws)");
+			}
+			else
+			{
+				LogString("render seam: -rendertickdraws= takes a frame from 1 to 1000000, so nothing is counted");
+			}
+		}
 		if (devSwitch("-renderdroplight"))
 		{
 			RenderSeam_DropLight = true;
@@ -576,6 +678,27 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			RenderSeam_FixedTime = true;
 			FastRandom_StartFrom(1);
 			LogString("render seam: every frame counts as 16 ms, and the random numbers start from 1 (-renderfixedtime)");
+		}
+		// The sim's checksum (sim_checksum.h): every N frames the world's sums go to the log, and its control moves one creature 1 mm at
+		// frame F, so the sums must see it. Added 2026-12-03 for the AvP port.
+		for (int which = 0; which < 2; which++)
+		{
+			char const *const switchName = which == 0 ? "-simchecksum=" : "-simnudge=";
+			char const *const simSwitch = devNumber(switchName);
+			if (simSwitch)
+			{
+				char *afterNumber = 0;
+				long const asked = strtol(simSwitch + strlen(switchName), &afterNumber, 10);
+				if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+				{
+					(which == 0 ? SimChecksum_Every : SimChecksum_NudgeAt) = (int)asked;
+					LogString(std::string("sim checksum: ") + switchName + std::to_string(asked));
+				}
+				else
+				{
+					LogString(std::string("sim checksum: ") + switchName + " takes a number from 1 to 1000000, so it's left off");
+				}
+			}
 		}
 		for (int which = 0; which < 2; which++)
 		{
@@ -600,6 +723,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		{
 			RenderSeam_New = true;
 			LogString("render seam: the render lists go through the seam's Direct3D 9 renderer (-rendernew)");
+		}
+		// A run with no screen (render_tripwire.h): no Direct3D, a stand-in device that counts every call made to it, and the render
+		// lists drawn by the renderer that draws nothing. Added 2026-12-03 for the AvP port.
+		extern bool Headless;
+		extern bool HeadlessControl;
+		if (devSwitch("-renderheadless"))
+		{
+			Headless = true;
+			LogString("headless: no Direct3D; a stand-in device counts every call made to it, and the render lists go to the renderer that "
+				"draws nothing (-renderheadless)");
+			if (devSwitch("-renderheadlesscontrol"))
+			{
+				HeadlessControl = true;
+				LogString("headless: the control, one deliberate call to the stand-in on the first frame, which its count must name "
+					"(-renderheadlesscontrol)");
+			}
 		}
 		if (devSwitch("-renderdropcheck"))
 		{
@@ -1212,20 +1351,63 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 							DoAllShapeAnimations();
 
+							// The sim's step before the tick: what the render seam's switches move there (render_seam.h)
+							extern void RenderSeam_SimStepBeforeTheTick();
+							RenderSeam_SimStepBeforeTheTick();
+
+							// The sim's tick: the render seam's -rendertickdraws counts the drawing done inside it (render_seam.h)
+							extern bool RenderSeam_InTheTick;
+							RenderSeam_InTheTick = true;
 							UpdateGame();
+							RenderSeam_InTheTick = false;
+
+							// The sim's checksum, right after the frame's rules have run and before anything is drawn (sim_checksum.h)
+							SimChecksum_Frame();
+
+							// The sim's step after the tick: what the render seam's switches move out of the drawing (render_seam.h)
+							extern void RenderSeam_SimStepAfterTheTick();
+							RenderSeam_SimStepAfterTheTick();
+
+							// From here to FlipBuffers the frame is drawn: with -renderownrandom its random numbers come from a ring of its own
+							// (fast_random.h)
+							extern int GlobalFrameCounter;
+							FastRandom_BeginTheDrawing((uint32_t)GlobalFrameCounter);
+
+							// -renderextradraws=N (render_seam.h), the own ring's check: N more draws as the drawing starts
+							extern int RenderSeam_ExtraDrawingDraws;
+							for (int extra = 0; extra < RenderSeam_ExtraDrawingDraws; extra++)
+							{
+								(void)FastRandom();
+							}
 						}
 
 						{
 							ProcessorStageClock clock(kProcessorViews);
 
-							AvpShowViews();
+							// -renderskipdrawing (render_seam.h): nothing is drawn, only the local player's part of the view runs
+							extern bool RenderSeam_SkipDrawing;
+							extern void AvpShowViews_TheLocalPlayersPart(void);
+
+							if (RenderSeam_SkipDrawing)
+							{
+								AvpShowViews_TheLocalPlayersPart();
+							}
+							else
+							{
+								AvpShowViews();
+							}
 						}
 
 						{
 							ProcessorStageClock clock(kProcessorHud);
 
 							// Do screen shot here so that text and hud graphics aren't shown
-							MaintainHUD();
+							extern bool RenderSeam_SkipDrawing;   // -renderskipdrawing (render_seam.h): no HUD either
+
+							if (!RenderSeam_SkipDrawing)
+							{
+								MaintainHUD();
+							}
 
 							// A tester's mark: noted now, and its picture taken when this frame is drawn
 							Mark_ReadKey();
@@ -1277,6 +1459,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 					ThisFramesRenderingHasFinished();
 
 					FlipBuffers();
+					FastRandom_EndTheDrawing();   // the frame is drawn: random numbers from the sim's ring again
 					FrameCounterHandler();
 
 					if (HudsonRunIsOn)

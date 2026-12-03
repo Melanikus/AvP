@@ -74,8 +74,10 @@
 #include <XInput.h> // XInput API
 #include "user_profile.h"
 #include "console.h"
-#include "texture_size_check.h"
+#include "texture_size_check.h"
 #include "render_seam.h"
+#include "render_tripwire.h"
+#include "one_pixel_picture.h"
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -427,6 +429,14 @@ bool R_BeginScene()
 {
 	ProcessorStageClock clock(kProcessorBeginScene);
 
+	// A run with no screen (-renderheadless, render_tripwire.h) has no card to lose, no scene and nothing to clear: the frame starts
+	// with only the game's own count put back. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		nDrawIndexedPrimCalls = 0;
+		return true;
+	}
+
 	// check for lost device
 	LastError = d3d.lpD3DDevice->TestCooperativeLevel();
 	if (FAILED(LastError))
@@ -562,6 +572,12 @@ bool R_BeginScene()
 
 bool R_EndScene()
 {
+	// A run with no screen opened no scene (R_BeginScene), so there's none to close
+	if (Headless)
+	{
+		return true;
+	}
+
 	LastError = d3d.lpD3DDevice->EndScene();
 	if (FAILED(LastError))
 	{
@@ -1534,7 +1550,15 @@ bool R_SetVertexDeclaration(class VertexDeclaration &declaration)
 
 bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 {
+	// One the card never made has nothing to let go of: releasing it was a crash, at the game's end. Once let go of, it's forgotten, so
+	// it's never let go of twice (VertexDeclaration::Release does the same). Added 2026-12-03 for the AvP port.
+	if (!declaration.declaration)
+	{
+		return true;
+	}
+
 	LastError = declaration.declaration->Release();
+	declaration.declaration = 0;
 	if (FAILED(LastError))
 	{
 		Con_PrintError("Could not release vertex declaration");
@@ -2216,6 +2240,31 @@ bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enu
 		}
 	}
 
+	// A run with no screen (-renderheadless, render_tripwire.h) has no card to ask or to hold a picture: it's made in memory at the size
+	// asked (Tripwire_MemoryPicture), so its file is still read, decoded and checked as on a card, and it keeps its own id. Added 2026-12-03
+	// for the AvP port.
+	if (Headless)
+	{
+		IDirect3DTexture9 *const picture = Tripwire_MemoryPicture(width, height, bitsPerPixel / 8);
+
+		if (!picture)
+		{
+			Con_PrintError("A run with no screen can't hold texture " + texture.name + " at " + std::to_string(width) + " x " + std::to_string(height) + ", so it's left out");
+			return false;
+		}
+
+		texture.bitsPerPixel = bitsPerPixel;
+		texture.width  = width;
+		texture.height = height;
+		texture.realWidth  = width;
+		texture.realHeight = height;
+		texture.usage   = usageType;
+		texture.texture = picture;
+		texture.isValid = true;
+
+		return true;
+	}
+
 	uint32_t realWidth  = width;
 	uint32_t realHeight = height;
 
@@ -2380,19 +2429,12 @@ bool R_ChangeResolution(uint32_t width, uint32_t height)
 }
 
 // need to redo all the enumeration code here, as it's not very good..
-bool InitialiseDirect3D()
+// The card's own device, made as the settings ask: the adapter, its display mode and formats, the window's size, and the presentation
+// (d3dpp). width and height come in as the settings' and go out as the mode chosen. False, with the reason in the console, when there's
+// no Direct3D or no device. (Moved out of InitialiseDirect3D 2026-12-03 for the AvP port, so that a run with no
+// screen can take another way: its lines are as they were, d3dpp now given to it.)
+static bool MakeTheCardsDevice(uint32_t &width, uint32_t &height, bool useTripleBuffering, bool useVSync, D3DPRESENT_PARAMETERS &d3dpp)
 {
-	// clear log file first, then write header text
-//	ClearLog();
-	Con_PrintMessage("Starting to initialise Direct3D9");
-
-	// grab the users selected resolution from the config file
-	uint32_t width       = Config_GetInt("[VideoMode]", "Width", 800);
-	uint32_t height      = Config_GetInt("[VideoMode]", "Height", 600);
-//	uint32_t colourDepth = Config_GetInt("[VideoMode]", "ColourDepth", 32);
-	bool useTripleBuffering = Config_GetBool("[VideoMode]", "UseTripleBuffering", false);
-	bool useVSync = Config_GetBool("[VideoMode]", "UseVSync", true);
-
 	// set some defaults
 	uint32_t defaultDevice = D3DADAPTER_DEFAULT;
 	bool windowed = false;
@@ -2403,9 +2445,6 @@ bool InitialiseDirect3D()
 	if (WindowMode == WindowModeSubWindow) {
 		windowed = true;
 	}
-
-	// Zero d3d structure
-	ZeroMemory(&d3d, sizeof(D3DINFO));
 
 	// Set up Direct3D interface object
 	d3d.lpD3D = Direct3DCreate9(D3D_SDK_VERSION);
@@ -2575,7 +2614,6 @@ bool InitialiseDirect3D()
 	}
 
 	// set up the presentation parameters
-	D3DPRESENT_PARAMETERS d3dpp;
 	ZeroMemory (&d3dpp, sizeof(D3DPRESENT_PARAMETERS));
 	d3dpp.hDeviceWindow = hWndMain;
 	d3dpp.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -2670,6 +2708,46 @@ bool InitialiseDirect3D()
 	{
 		Con_PrintError("Could not create Direct3D device");
 		LogDxError(LastError, __LINE__, kThisFile);
+		return false;
+	}
+
+	return true;
+}
+
+bool InitialiseDirect3D()
+{
+	// clear log file first, then write header text
+//	ClearLog();
+	Con_PrintMessage("Starting to initialise Direct3D9");
+
+	// grab the users selected resolution from the config file
+	uint32_t width       = Config_GetInt("[VideoMode]", "Width", 800);
+	uint32_t height      = Config_GetInt("[VideoMode]", "Height", 600);
+//	uint32_t colourDepth = Config_GetInt("[VideoMode]", "ColourDepth", 32);
+	bool useTripleBuffering = Config_GetBool("[VideoMode]", "UseTripleBuffering", false);
+	bool useVSync = Config_GetBool("[VideoMode]", "UseVSync", true);
+
+	// Zero d3d structure
+	ZeroMemory(&d3d, sizeof(D3DINFO));
+
+	// The presentation's settings: what the card's device is made with, or, in a run with no screen, only the size and formats the rest
+	// of this reads
+	D3DPRESENT_PARAMETERS d3dpp;
+	ZeroMemory(&d3dpp, sizeof(D3DPRESENT_PARAMETERS));
+
+	// A run with no screen (-renderheadless, render_tripwire.h): no Direct3D and no card's device. The stand-in takes the device's place, so
+	// everything below that would use one is counted, and answered with a failure. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		d3d.lpD3DDevice = Tripwire_Device();
+		d3dpp.BackBufferWidth = width;
+		d3dpp.BackBufferHeight = height;
+		d3dpp.BackBufferFormat = D3DFMT_X8R8G8B8;
+		d3dpp.AutoDepthStencilFormat = D3DFMT_D24S8;
+		Con_PrintMessage("Headless: no Direct3D9 and no device; a stand-in counts every call made to one (render_tripwire.h)");
+	}
+	else if (!MakeTheCardsDevice(width, height, useTripleBuffering, useVSync, d3dpp))
+	{
 		return false;
 	}
 
@@ -2938,65 +3016,12 @@ bool InitialiseDirect3D()
 	d3d.rhwDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD,  0);
 	d3d.rhwDecl->Create();
 
-	r_Texture whiteTexture;
-	r_Texture missingTexture;
-
-	// create a hot pink texture to use when a texture resource can't be loaded
-	{
-		LastError = d3d.lpD3DDevice->CreateTexture(1, 1, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &missingTexture, NULL);
-		if (FAILED(LastError))
-		{
-			Con_PrintError("Could not create missing texture signifying texture");
-			LogDxError(LastError, __LINE__, kThisFile);
-		}
-
-		D3DLOCKED_RECT lock;
-		LastError = missingTexture->LockRect(0, &lock, NULL, 0);
-		if (FAILED(LastError))
-		{
-			Con_PrintError("Could not lock missing texture signifying texture");
-			LogDxError(LastError, __LINE__, kThisFile);
-		}
-		else
-		{
-			// set pixel to hot pink
-			//memset(lock.pBits, 255, lock.Pitch);
-			(*(reinterpret_cast<uint32_t*>(lock.pBits))) = D3DCOLOR_XRGB(255, 0, 255);
-
-			missingTexture->UnlockRect(0);
-
-			// should we just add it even if it fails?
-			MISSING_TEXTURE = Tex_AddTexture("missing", missingTexture, 1, 1, 32, TextureUsage_Normal);
-		}
-	}
-
-	// create a 1x1 resolution white texture to set to shader for sampling when we don't want to texture an object (eg what was NULL texture in fixed function pipeline)
-	{
-		LastError = d3d.lpD3DDevice->CreateTexture(1, 1, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &whiteTexture, NULL);
-		if (FAILED(LastError))
-		{
-			Con_PrintError("Could not create white texture for shader sampling");
-			LogDxError(LastError, __LINE__, kThisFile);
-		}
-
-		D3DLOCKED_RECT lock;
-		LastError = whiteTexture->LockRect(0, &lock, NULL, 0);
-		if (FAILED(LastError))
-		{
-			Con_PrintError("Could not lock white texture for shader sampling");
-			LogDxError(LastError, __LINE__, kThisFile);
-		}
-		else
-		{
-			// set pixel to white
-			(*(reinterpret_cast<uint32_t*>(lock.pBits))) = D3DCOLOR_XRGB(255, 255, 255);
-
-			whiteTexture->UnlockRect(0);
-
-			// should we just add it even if it fails?
-			NO_TEXTURE = Tex_AddTexture("white", whiteTexture, 1, 1, 32, TextureUsage_Normal);
-		}
-	}
+	// a hot pink picture for one that can't be loaded, and a white one sampled where nothing is textured (what was a NULL texture in the fixed
+	// function pipeline), each 1 pixel (one_pixel_picture.cpp)
+	MakeOnePixelPicture(d3d.lpD3DDevice, "missing", D3DCOLOR_XRGB(255, 0, 255), MISSING_TEXTURE, "Could not create missing texture signifying texture",
+		"Could not lock missing texture signifying texture");
+	MakeOnePixelPicture(d3d.lpD3DDevice, "white", D3DCOLOR_XRGB(255, 255, 255), NO_TEXTURE, "Could not create white texture for shader sampling",
+		"Could not lock white texture for shader sampling");
 
 	setTextureArray.resize(kMaxTextureStages);
 
@@ -3044,13 +3069,13 @@ bool InitialiseDirect3D()
 	d3d.lightLampShineEffect = d3d.effectSystem->Add("lightLampShine", "shadowBlur.vsh", "lightLampShine.psh", d3d.mainDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 
-	// we should bail out if the shaders can't be loaded
-	if ((d3d.mainEffect  == kNullShaderID)    ||
+	// we should bail out if the shaders can't be loaded (a run with no screen has none, and draws nothing: -renderheadless)
+	if (!Headless && ((d3d.mainEffect  == kNullShaderID)    ||
 		(d3d.orthoEffect == kNullShaderID)    ||
 		(d3d.decalEffect == kNullShaderID)    ||
 		(d3d.particleEffect == kNullShaderID) ||
 		(d3d.fmvEffect   == kNullShaderID)    || // make this optional?
-		(d3d.tallTextEffect == kNullShaderID))   // make this optional?
+		(d3d.tallTextEffect == kNullShaderID)))   // make this optional?
 	{
 		return false;
 	}
@@ -3097,8 +3122,18 @@ void SetTransforms()
 
 void FlipBuffers()
 {
+	// The headless run's control (render_tripwire.h): one deliberate call to the stand-in, on the first frame, only with -renderheadlesscontrol
+	Tripwire_TheControl();
+
+	// A run with no screen shows nothing and saves no screen: only the frame's timing goes on, as for a frame shown
+	if (Headless)
+	{
+		FrameTiming_FrameShown();
+		return;
+	}
+
 	// The render seam's whole-screen picture, for comparing two runs (render_seam.h): nothing unless -dev asked for it. Added 2026-12-03
-	// by Melanikus (Dietrich) for the AvP port.
+	// for the AvP port.
 	RenderSeam_ScreenBeforeItsShown();
 
 	{
@@ -3117,6 +3152,12 @@ void FlipBuffers()
 
 void ReleaseDirect3D()
 {
+	// A run with no screen writes how many calls the stand-in had, and from where (render_tripwire.h), before anything is released
+	if (Headless)
+	{
+		Tripwire_Report();
+	}
+
 	Font_Release();
 
 	Tex_DeInit();
@@ -3567,7 +3608,7 @@ bool SetRenderStateDefaults()
 // THE OLD ROUTE'S RECORD, KEPT AND PUT BACK, for the render seam's compare (render_compare.cpp, render_seam.h). The compare draws a render
 // list twice more just before the game's own draw of it, and drawing it the old way changes what this file remembers about the card. Kept
 // before and put back after, the record is true again for the game's own draw, as if the compare hadn't happened. One record at a time.
-// Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+// Added 2026-12-03 for the AvP port.
 static RENDERSTATES keptRenderStates;
 static bool keptAlphaBlendEnable = false;
 static D3DBLEND keptSrcBlend = D3DBLEND_ONE;
@@ -3593,7 +3634,7 @@ void R_PutBackTheStateRecord()
 }
 
 // For the render seam's walk (render_seam.cpp): the game's cheat modes that draw even solid polygons blended, as ChangeTranslucencyMode
-// does above. The seam asks the game, and never looks at it. Added 2026-12-03 by Melanikus (Dietrich) for the AvP port.
+// does above. The seam asks the game, and never looks at it. Added 2026-12-03 for the AvP port.
 bool R_SolidsBlendForTheCheats()
 {
 	return TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE;
