@@ -49,19 +49,6 @@ enum
 	kRelayListMostBodyBytes = 1024       // the list takes a body of at most 1 KB
 };
 
-// Asking for online access (server #24): the sizes PROTOCOL.md gives for POST /v1/access-requests. Added 2026-11-09 by Melanikus for the
-// AvP port.
-enum
-{
-	kRelayAccessNameMostBytes = 15,      // a name: 1 to 15 bytes, the most a profile's name can be (MAX_SIZE_OF_USERS_NAME, user_profile.h)
-	kRelayAccessKeyLetters = 2220,       // the public halves of an identity, 1,665 bytes, in base64: always exactly this many letters
-	kRelayAccessMostBodyBytes = 4096,    // the list takes a request of at most 4 KB, its own limit (the other calls keep 1 KB)
-	kRelayAccessMostAnswerBytes = 512    // and answers it with far less than this
-};
-
-static_assert(kNetIdentityStaticBytes % 3 == 0 && kNetIdentityStaticBytes / 3 * 4 == kRelayAccessKeyLetters,
-	"the public halves are a whole number of threes, so their base64 has no = at the end, and is always the same length");
-
 // The most a passTime can be: the most a JSON number holds exactly, 2 to the 53rd, less 1
 static const uint64_t kRelayListMostPassTime = 9007199254740991ull;
 
@@ -157,11 +144,8 @@ enum RelayListRefusal
 	kRelayListEndsTooSoon,     // the text stops before its end
 	kRelayListNotWhatComesNext, // something else where a , : } or ] has to be
 	kRelayListMoreAfterTheEnd, // more after the closing }
-	kRelayListBadFingerprint,  // an access answer's fingerprint that isn't 32 hex digits, small letters
-	kRelayListBadHostId,       // a game's host id that isn't 96 hex digits, small letters (added 2026-11-10, SERVER-BLOCKERS item 6)
-	kRelayListBadStatus,       // an access request's answer with an HTTP status the protocol never gives it
-	kRelayListBadWord,         // a state or an error that isn't one of the protocol's words for its status
-	kRelayListNotOurKey        // an answer to an access request that isn't about this PC's own key
+	kRelayListBadHostId        // a game's host id that isn't 96 hex digits, small letters (added 2026-11-10, SERVER-BLOCKERS item 6)
+	// (Modified 2026-12-03 for the AvP port, version 118: the four refusals only an access answer could give went with that request.)
 };
 
 // The words for a refusal: "a game has a field the protocol doesn't have", and so on
@@ -219,63 +203,10 @@ const char *RelayList_ModeWords(int gameStyle, bool coopCampaign);
 // A region: 1 to 16 small letters, digits and -
 bool RelayList_IsRegion(const char *region);
 
-// ---- Asking for online access (server #24). Added 2026-11-09 by Melanikus for the AvP port.
-//
-// A player asks the list's owner to let this PC play online. The game sends the name the player chose and the public halves of this PC's
-// identity (net_identity.h), with POST /v1/access-requests, and only when the player presses Request access: never by itself. A person
-// looks at each request. To approve one, the owner types the access code the player gave him, which is made from the identity's
-// fingerprint and shown only on this PC's screen. That code is what makes the request safe: a request whose key was swapped on the way
-// has another fingerprint, so another code, and is never approved. PROTOCOL.md, in the server's repository, is the whole of the call.
+// (Asking for online access, server #24, went with version 118, modified 2026-12-03 for the AvP port: approval went, and every server is
+// open, with a password where it asks. The request's body, the reader of its answer, the answer's words and the rule for the name it
+// sent went with it. REMOVED-CODE.md says where to read them.)
 
-// Why a name can't be sent. The list refuses exactly the same names, and never changes one to fit.
-enum RelayAccessNameRefusal
-{
-	kRelayAccessNameGood,
-	kRelayAccessNameEmpty,
-	kRelayAccessNameTooLong,       // more than 15 bytes
-	kRelayAccessNameBadLetter,     // a byte outside 32 to 126, or a " or a \, which would need escaping in JSON and in the owner's window
-	kRelayAccessNameSpaceAtAnEnd   // a space first or last, which nobody reading it could see
-};
-
-// The page shows its own words for each (access_page_rules.h, AccessPage_NameText, from language.cpp's table)
-RelayAccessNameRefusal RelayAccess_NameRefusal(const char *name);
-
-// The name the request page starts with: the profile's (at most profileBytes of it), kept to the rule. A letter the rule doesn't take is
-// left out, spaces at either end are taken off, and it's cut to 15 bytes. Empty if nothing is left, and then the player types one. to has
-// room for kRelayAccessNameMostBytes + 1.
-void RelayAccess_NameFromProfile(const char *profile, size_t profileBytes, char *to);
-
-// Whether making that name left any of the profile's letters out because the rule doesn't take them (an accent, ", \ or anything not
-// printable), so the page can say so rather than drop them without a word (Secondary's dry run of beta.2, T2.2). Spaces aren't counted,
-// and neither is the cut to 15. Added 2026-11-09 by Melanikus for the AvP port.
-bool RelayAccess_NameLeftLettersOut(const char *profile, size_t profileBytes);
-
-// The body of a POST /v1/access-requests: {"v":1,"name":"...","key":"..."}. False, with nothing to send, if the name breaks the rule,
-// or the public halves aren't an identity's (they start with the P-384 key's 04), or there's no room.
-bool RelayList_AccessBody(const char *name, const uint8_t statics[kNetIdentityStaticBytes], char *body, size_t room);
-
-// What the list said about a request
-enum RelayAccessAnswer
-{
-	kRelayAccessWaiting,   // 200, "waiting": a person will look at it when they can
-	kRelayAccessApproved,  // 200, "approved"
-	kRelayAccessRefused,   // 200, "refused": it stays so; a new identity is the way to ask again
-	kRelayAccessRevoked,   // 200, "revoked": it was approved, and isn't any more; it stays so too
-	kRelayAccessBadName,   // 400, "name": the list wouldn't take the name
-	kRelayAccessBadKey,    // 400, "key": nor the key
-	kRelayAccessBadShape,  // 400, "shape": nor the request
-	kRelayAccessBusy,      // 429, "busy": too many requests from this address just now, or too many waiting; try again in a minute
-	kRelayAccessClosed     // 503, "closed": the list isn't taking requests just now
-};
-
-// The words for an answer, for the log
-const char *RelayAccess_AnswerWords(RelayAccessAnswer answer);
-
-// Reads the answer to a POST /v1/access-requests. status is the answer's HTTP status: 200 is {"v":1,"fp":"...","state":"..."}, whose fp
-// has to be ours, this PC's own fingerprint; 400, 429 and 503 are {"v":1,"error":"..."}, each with its own words. Anything else is refused.
-// answer is set only when the whole answer is good.
-RelayListRefusal RelayList_ReadAccess(int status, const char *body, size_t bytes, const uint8_t ours[kNetIdentityFingerprintBytes],
-	RelayAccessAnswer *answer);
 // ---- An address written plainly. Added 2026-11-09 by Melanikus for the AvP port, for -dev's test server; modified 2026-11-10 (#175): the
 // game's one reader of an address, for a servers.cfg line (servers_cfg.cpp) and a Hudson run's relay beyond this machine (networking.cpp).
 // The -dev settings it was first written for (RelayServer, RelayListPin, RelayServerName) are gone, with the pin's and the shown name's

@@ -3170,7 +3170,7 @@ static void RenderMenu(void)
 		OnlinePage_DrawTop();
 	}
 
-	// The Online page draws its own rows, each line's a screenful at a time and its own four, and its words around them (online_page.h;
+	// The Online page draws its own rows, each line's a screenful at a time and its own, and its words around them (online_page.h;
 	// added 2026-11-11, in place of the Servers page's)
 	bool const onlinePage = AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_ONLINE;
 
@@ -5154,7 +5154,7 @@ static void InteractWithMenuElement(enum AVPMENU_ELEMENT_INTERACTION_ID interact
 				break;
 			}
 
-			// The Online page's rows and its question's (online_page.h): a line's row, Copy access code, and the question's No and Yes
+			// The Online page's rows and its question's (online_page.h): a line's row, and the question's No and Yes
 			if (interactionID == AVPMENU_ELEMENT_INTERACTION_SELECT && OnlineLines_Pressed(elementPtr->MaxValue, &page))
 			{
 				SetupNewMenu(page);

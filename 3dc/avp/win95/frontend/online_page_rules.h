@@ -46,7 +46,7 @@ int const kOnlinePageCountTop = kOnlinePageRowsTop + kOnlinePageMostShown * kOnl
 int const kOnlinePageRefusedTop = kOnlinePageCountTop + kOnlinePageSmallLine + 3;
 int const kOnlinePageMostRefused = 1;        // one line, and "N more" past it: the room went to the title's gap (2026-11-11)
 int const kOnlinePageOwnRowsTop = kOnlinePageRefusedTop + kOnlinePageMostRefused * kOnlinePageSmallLine + 4;
-int const kOnlinePageOwnRows = 3;             // the name to send, Make a new identity, Back
+int const kOnlinePageOwnRows = 2;             // Make a new identity, Back (version 118: the name to send went)
 int const kOnlinePageOwnRowHeight = kOnlinePageBigLine + 3;
 int const kOnlinePageHelpTop = 420;           // where the menus' help line starts
 int const kOnlinePageLeft = 30;               // the menus' edges (MENU_LEFTXEDGE, MENU_RIGHTXEDGE)
@@ -61,12 +61,12 @@ static_assert(kOnlinePageRefusedTop + kOnlinePageMostRefused * kOnlinePageSmallL
 static_assert(kOnlinePageOwnRowsTop + kOnlinePageOwnRows * kOnlinePageOwnRowHeight <= kOnlinePageHelpTop, "the page's own rows end before the help line starts");
 static_assert(kOnlinePageLineRowFirst + kOnlinePageMostLines < 1000, "a line row's MaxValue stays a small number");
 
-// The page's own rows, after the lines' rows: their MaxValue
+// The page's own rows, after the lines' rows: their MaxValue. (Modified 2026-12-03 for the AvP port, version 118: the name sent with an
+// access request, the first of them, went with that request.)
 enum
 {
-	kOnlinePageRowName = 0,      // the name sent with an access request: the profile's, which the player may change
-	kOnlinePageRowNewIdentity = 1,   // Make a new identity: ONCE, here, never on a line's row; it asks first, on a page of its own
-	kOnlinePageRowBack = 2
+	kOnlinePageRowNewIdentity = 0,   // Make a new identity: ONCE, here, never on a line's row; it asks first, on a page of its own
+	kOnlinePageRowBack = 1
 };
 
 // Which lines are shown: a screenful of at most kOnlinePageMostShown, the one that holds the chosen line. A chosen row past the lines

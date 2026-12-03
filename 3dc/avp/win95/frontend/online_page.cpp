@@ -9,7 +9,6 @@
 #include "menu_gfx.hpp"
 #include "hud_layout.h"         // HUD_FONT_HEIGHT, the small font's height
 #include "language.h"
-#include "user_profile.h"
 #include "relay_list.h"
 #include "net_relay.h"          // what a password may be (NetRelay_PasswordIsGood)
 #include "net_identity_run.h"   // this run's identity, from networking.cpp
@@ -31,13 +30,10 @@ static_assert(kOnlinePageLeft == MENU_LEFTXEDGE && kOnlinePageRight == MENU_RIGH
 static_assert(kOnlinePageMostLines == kServersCfgMostLines, "a row for every line servers.cfg can have");
 static_assert(kOnlinePagePasswordMostStars == static_cast<int>(kNetRelayPasswordMost), "a * for each character a password can have");
 
-char OnlinePageName[kRelayAccessNameMostBytes + 1];
-
 namespace
 {
 	// What the page knows. Only the game's main thread uses these.
 	int lineCount = 0;                              // the good lines, read as the page opens (they're fixed for the run)
-	bool nameStarted = false;                       // the profile's name has been put in the name row, once this run
 	TEXTSTRING_ID answer = TEXTSTRING_BLANK;        // the page's answer to the last thing pressed, under the title
 
 	// THE PASSWORD ROWS (added 2026-12-02, the open servers). linesAsk: each line found to ask for a password this run
@@ -45,7 +41,7 @@ namespace
 	// writtenAsk: the same as the rows were last written, which the drawing follows. For each row, its line (a line's row and its Password
 	// row) or lineCount (the page's own rows, past every line), and its kind: so the chosen row's line picks the screenful, and the chosen
 	// row is found again when the rows are written again. The passwords themselves are relay_list.cpp's.
-	enum RowKind { kRowLine, kRowPassword, kRowName, kRowNewIdentity, kRowBack, kRowEnd };
+	enum RowKind { kRowLine, kRowPassword, kRowNewIdentity, kRowBack, kRowEnd };
 	bool linesAsk[kOnlinePageMostLines];
 	bool writtenAsk[kOnlinePageMostLines];
 	int rowLines[kOnlinePageRowRoom];
@@ -79,21 +75,6 @@ namespace
 		NetIdentityStoreResult const kept = Net_KeptIdentityResult();
 		bool const keptButUnusable = kept == kNetIdentityStoreRefused || kept == kNetIdentityStoreCantUnseal || kept == kNetIdentityStoreCantRead;
 		answer = keptButUnusable ? TEXTSTRING_ACCESS_KEPT_UNUSABLE : TEXTSTRING_ACCESS_NO_IDENTITY;
-	}
-
-	// The page's words for a name that can't be sent
-	TEXTSTRING_ID NameWords(RelayAccessNameRefusal why)
-	{
-		switch (why)
-		{
-			case kRelayAccessNameGood: return TEXTSTRING_BLANK;
-			case kRelayAccessNameEmpty: return TEXTSTRING_ACCESS_NAME_EMPTY;
-			case kRelayAccessNameTooLong: return TEXTSTRING_ACCESS_NAME_TOO_LONG;
-			case kRelayAccessNameBadLetter: return TEXTSTRING_ACCESS_NAME_BAD_LETTER;
-			case kRelayAccessNameSpaceAtAnEnd: return TEXTSTRING_ACCESS_NAME_SPACE_AT_END;
-		}
-
-		return TEXTSTRING_ACCESS_NAME_BAD_LETTER;
 	}
 
 	// What a line's row says now, from what relay_list.cpp says of its line
@@ -150,24 +131,6 @@ namespace
 		snprintf(line, sizeof(line), "%s", text ? text : "");
 		FitToTheEdges(line, sizeof(line));
 		RenderSmallMenuText(line, MENU_CENTREX, y, alpha, AVPMENUFORMAT_CENTREJUSTIFIED);
-	}
-
-	// The name to send starts as the profile's, once a run; a letter the rule won't take is left out of it, and the page says so, rather
-	// than drop it without a word
-	void StartTheName(void)
-	{
-		if (nameStarted)
-		{
-			return;
-		}
-
-		RelayAccess_NameFromProfile(UserProfilePtr ? UserProfilePtr->Name : NULL, sizeof(UserProfilePtr->Name), OnlinePageName);
-		nameStarted = true;
-
-		if (RelayAccess_NameLeftLettersOut(UserProfilePtr ? UserProfilePtr->Name : NULL, sizeof(UserProfilePtr->Name)))
-		{
-			answer = TEXTSTRING_ACCESS_NAME_LEFT_OUT;
-		}
 	}
 
 	// How many good lines there are, for the rows (they're fixed for the run)
@@ -244,9 +207,10 @@ namespace
 		return behind;
 	}
 
-	// The page's rows: for each line, its row, then its Password row when it asks for a password; then the name to send, Make a new
-	// identity and Back. The name and the identity are only for asking a server, so with no server (no good servers.cfg line, as in every
-	// build that plays no online games) the page has only Back. Each row's line and kind are written with it.
+	// The page's rows: for each line, its row, then its Password row when it asks for a password; then Make a new identity and Back.
+	// The identity is only for a server, so with no server (no good servers.cfg line, as in every build that plays no online games) the
+	// page has only Back. Each row's line and kind are written with it. (Modified 2026-12-03 for the AvP port, version 118: the name to
+	// send went with the access request, the only thing that carried it.)
 	void WriteTheRows(AVPMENU_ELEMENT *rows)
 	{
 		int row = 0;
@@ -271,16 +235,12 @@ namespace
 			}
 		}
 
-		AVPMENU_ELEMENT const name = {AVPMENU_ELEMENT_TEXTFIELD, {TEXTSTRING_ACCESS_NAME}, {kRelayAccessNameMostBytes}, {(int*)OnlinePageName}, {0}, TEXTSTRING_ACCESS_NAME_HELP};
 		AVPMENU_ELEMENT const newIdentity = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_ACCESS_NEWID}, {AVPMENU_ONLINE_NEW_IDENTITY}, {0}, {0}, TEXTSTRING_ONLINE_NEWID_HELP};
 		AVPMENU_ELEMENT const back = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_SERVERS_BACK}, {AVPMENU_MULTIPLAYER}, {0}, {0}, TEXTSTRING_BLANK};
 		AVPMENU_ELEMENT const end = {AVPMENU_ELEMENT_ENDOFMENU};
 
 		if (lineCount > 0)
 		{
-			rowLines[row] = lineCount;
-			rowKinds[row] = kRowName;
-			rows[row++] = name;
 			rowLines[row] = lineCount;
 			rowKinds[row] = kRowNewIdentity;
 			rows[row++] = newIdentity;
@@ -303,7 +263,6 @@ bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
 	}
 
 	CountTheLines();
-	StartTheName();
 	TakeTheIdentity();
 
 	// A row for each line, the same for every line, and its Password row when it asks for a password; then the page's own
@@ -565,10 +524,11 @@ int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row)
 		return -1;
 	}
 
-	// The name to send; a line's Password row is drawn by the page itself (OnlineLines_DrawLineRow), never here
+	// No text field is one of the page's own rows: a line's Password row is drawn by the page itself (OnlineLines_DrawLineRow), never here
+	// (modified 2026-12-03 for the AvP port, version 118: the name to send was one, and went with the access request)
 	if (row->ElementID == AVPMENU_ELEMENT_TEXTFIELD)
 	{
-		return row->TextPtr == OnlinePageName ? OnlineLines_OwnRowTop(kOnlinePageRowName) : -1;
+		return -1;
 	}
 
 	if (row->ElementID == AVPMENU_ELEMENT_GOTOMENU && row->MenuToGoTo == AVPMENU_ONLINE_NEW_IDENTITY)
