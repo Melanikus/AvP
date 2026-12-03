@@ -264,6 +264,7 @@ void MakeMatrixFromDirection(VECTORCH *directionPtr, MATRIXCH *matrixPtr); // we
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;        // the camera
 extern int ToyShadowsMode;                         // d3d_render.cpp: the view being shown, and 0 is the one called OFF, with no shadow pass at all
 extern int ModuleArraySize;                        // how many rooms the level has
+extern int GlobalFrameCounter;                     // the game's frame count, stamped under a film's clock (added 2026-12-03 for the AvP port)
 void ViewSwitches_AskLighting(int choice);         // d3d_render.cpp: the way the game's commands and menu ask
 bool ViewSwitches_MainDrawWentThroughHeights();    // d3d_render.cpp
 
@@ -5142,8 +5143,11 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 
 		// A siege's film, a playing Hudson's, and each film of a pair (net=host or net=join) has a clock in its corner, so that the same moment
 		// can be found in the film from the other machine (join-films lines the two films up by it). Both games are on one machine, so they
-		// share its clock. Under it goes the frame number the run's log lines name (framesDone), so a moment in the film can be found in the
-		// log. The pair's films and the frame number added 2026-12-03 for the AvP port (MVP1's two-screen run).
+		// share its clock. Under it goes the game's frame number. The pair's films and the frame number added 2026-12-03 for the AvP port
+		// (MVP1's two-screen run). Modified 2026-12-03 for the AvP port: the frame number is the game's own (GlobalFrameCounter), the one the
+		// sim checksum's lines carry, so a moment in the film can be found among them, and the same one as the line beside the clock
+		// (online_screens_page.cpp, SyncLineInPlay), so the corner shows one frame number, not two. (Hudson's own lines count its frames
+		// from the level's start, framesDone, which is another number.)
 		bool const clockFilm = plan.siegeRoom[0] || plan.play || plan.netMode != kHudsonNetNone;
 
 		if (SUCCEEDED(hr))
@@ -5165,7 +5169,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 
 				if ((int)filmSize.Height > underTheClock)
 				{
-					HudsonPlan_StampNumber((unsigned char *)locked.pBits + underTheClock * locked.Pitch, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height - underTheClock, (unsigned long)framesDone);
+					HudsonPlan_StampNumber((unsigned char *)locked.pBits + underTheClock * locked.Pitch, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height - underTheClock, (unsigned long)GlobalFrameCounter);
 				}
 			}
 
