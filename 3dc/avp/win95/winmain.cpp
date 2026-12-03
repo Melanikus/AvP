@@ -442,10 +442,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		devSwitch("-hudson");
 
 		// THE ALIEN'S ECHO SENSE (echo_sense.h), on for every player: the Alien's vision key goes normal, sense, echo. [Gameplay] AlienEchoSense
-		// = false in the settings file, or -echosenseoff (the switch a test plays stock with), turns it off: the key goes normal, sense.
-		EchoSense_On = Config_GetBool(kEchoSenseHeading, kEchoSenseName, true) && !CommandLineHasWord(command_line, "-echosenseoff");
+		// = false in the settings file turns it off for a player, and -dev -renderechooff for a test that plays stock (a -render switch, so the
+		// test runner passes it): the key goes normal, sense.
+		EchoSense_On = Config_GetBool(kEchoSenseHeading, kEchoSenseName, true) && !devSwitch("-renderechooff");
 		LogString(std::string("echo sense: ") + (EchoSense_On ? "on, the Alien's vision key goes normal, sense, echo" : "off, the Alien's vision key goes normal, sense") +
-			" ([Gameplay] AlienEchoSense in the settings file, -echosenseoff)");
+			" ([Gameplay] AlienEchoSense in the settings file, -renderechooff)");
 		if (devSwitch("-renderechoalways"))
 		{
 			EchoSense_Always = true;

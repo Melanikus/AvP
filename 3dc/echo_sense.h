@@ -1,7 +1,7 @@
 // THE ALIEN'S ECHO SENSE: the Alien's third vision mode, which shows the world by its sounds. Written 2026-12-03 for the AvP port.
 //
 // The Alien's THIRD VISION MODE, after normal and the sense mode, on for every player: the vision key goes normal, sense, echo, and back to
-// normal (vision.cpp). [Gameplay] AlienEchoSense = false in the settings file, or -echosenseoff (the switch a test plays stock with), turns
+// normal (vision.cpp). [Gameplay] AlienEchoSense = false in the settings file, or -dev -renderechooff (the switch a test plays stock with), turns
 // it off: the key then goes normal, sense, normal, as it always has. The echo mode is a blind
 // man's radar sense: the world is black, and only two kinds of sound show it, each from where it is in the world:
 //   - her own call, the taunt: it lights the whole place while she calls, one wave at full strength timed by the call's own length, so it
@@ -31,7 +31,7 @@
 struct lightblock;          // LIGHTBLOCK, in prototyp.h
 
 // The echo mode is in the Alien's vision key's round (winmain.cpp): on for every player, off with [Gameplay] AlienEchoSense = false in the
-// settings file or -echosenseoff, the switch a test plays stock with
+// settings file or -dev -renderechooff, the switch a test plays stock with
 extern bool EchoSense_On;
 
 // That setting, in the settings file
