@@ -2997,9 +2997,10 @@ bool InitialiseDirect3D()
 	d3d.lightTotalEffect = d3d.effectSystem->Add("lightTotal", "shadowBlur.vsh", "lightTotal.psh", d3d.mainDecl);
 	d3d.lightShareEffect = d3d.effectSystem->Add("lightShare", "shadowBlur.vsh", "lightShare.psh", d3d.mainDecl);
 	d3d.lightOneEffect = d3d.effectSystem->Add("lightOne", "shadowBlur.vsh", "lightOne.psh", d3d.mainDecl);
-	// The Alien's echo mode's own one-light shader (echo_sense.h, lightOneEcho.psh): compiled only while the echo sense is on, so with it off
-	// no new shader is even read
+	// The Alien's echo mode's own one-light shader (echo_sense.h, lightOneEcho.psh) and its wave pass (lightOneEchoWaves.psh): compiled only
+	// while the echo sense is on, so with it off no new shader is even read
 	d3d.lightOneEchoEffect = EchoSense_On ? d3d.effectSystem->Add("lightOneEcho", "shadowBlur.vsh", "lightOneEcho.psh", d3d.mainDecl) : kNullEffectID;
+	d3d.lightOneEchoWavesEffect = EchoSense_On ? d3d.effectSystem->Add("lightOneEchoWaves", "shadowBlur.vsh", "lightOneEchoWaves.psh", d3d.mainDecl) : kNullEffectID;
 	d3d.lightLampShineEffect = d3d.effectSystem->Add("lightLampShine", "shadowBlur.vsh", "lightLampShine.psh", d3d.mainDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 

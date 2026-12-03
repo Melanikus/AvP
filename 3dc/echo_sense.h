@@ -68,8 +68,9 @@ int EchoSense_Lights(struct lightblock **lights, int most, int cameraX, int came
 int EchoSense_WorldLight(int intensity);
 
 // HOW THE WAVES LOOK (shaders/lightOneEcho.psh, in the light pass's one-light place, only in the echo mode). The echo is drawn once a
-// frame, whole, on the frame's first light pass: it adds up all the frame's waves at each pixel, each with its sign, so they interfere as
-// waves in water do (brighter where crests meet, dark where a crest meets a trough). Every other light's pass draws nothing.
+// frame, whole, on the frame's first light pass: first all the frame's waves are added up once at each pixel, each with its sign, into
+// the wave picture (shaders/lightOneEchoWaves.psh), so they interfere as waves in water do (brighter where crests meet, dark where a crest
+// meets a trough); then the echo reads them there. Every other light's pass draws nothing.
 //
 // The most waves at once, three registers each from c32: a wave for each of up to 8 lights, and her heartbeat's two extra sources
 static const int kEchoWavesMost = 12;

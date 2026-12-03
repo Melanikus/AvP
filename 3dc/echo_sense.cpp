@@ -195,7 +195,7 @@ static bool soundsStarted = false;
 // The echoes: this many after the sound itself. Their spacing and fading come from the room (EchoSpacing).
 static const int kEchoes = 6;
 
-// THE WAVES (shaders/lightOneEcho.psh): from each sound a front spreads out over the surfaces, lighting what it passes, which stays lit
+// THE WAVES (shaders/lightOneEchoWaves.psh): from each sound a front spreads out over the surfaces, lighting what it passes, which stays lit
 // behind it, fading. Her call lights the whole place while she calls: one front, at full strength, timed so it reaches the furthest a
 // light reaches just as her call ends, however long it is, and the whole place behind it stays fully lit; once she's quiet it fades
 // slowly. Her heartbeat goes out fast and far; her clicks at the refresh speed. A room's ambient sound is drips in a pool: a slow small
@@ -402,7 +402,7 @@ static bool HeardAt(const HeardSound &s, double age, float *loud, float *red, fl
 	return true;
 }
 
-// At most this many sounds light at once: each one's light reads the pictures many times a pixel (shaders/lightOneEcho.psh)
+// At most this many sounds light at once: each one's wave is added up at every pixel of the screen (shaders/lightOneEchoWaves.psh)
 static const int kMostSoundsLit = 8;
 
 int EchoSense_Lights(LIGHTBLOCK **lights, int most, int cameraX, int cameraY, int cameraZ)
@@ -742,9 +742,9 @@ static const float kStandOutLeast = 40.0f;
 static const float kStandOutEachSecond = 40.0f;
 static const float kStandOutMost = 240.0f;
 
-// ---- THE FRAME'S WAVES TOGETHER, so they interfere (shaders/lightOneEcho.psh)
+// ---- THE FRAME'S WAVES TOGETHER, so they interfere (shaders/lightOneEchoWaves.psh)
 //
-// The frame's one echo pass adds up every wave at its pixel, each with its sign, so where two crests meet it's brighter and where a crest
+// The frame's wave pass adds up every wave once at each pixel, each with its sign, so where two crests meet it's brighter and where a crest
 // meets a trough it's dark, as waves in water do. So it needs all the frame's waves: each one's place in the shaders' numbers and its reach,
 // its front, thickness, trail and strength, its wavelength (from its notes: low notes longer, high notes shorter), how bright its trail
 // stays, its light's notes again as how far its walls' layers go out, and where its ripple starts. Three registers each, at most
