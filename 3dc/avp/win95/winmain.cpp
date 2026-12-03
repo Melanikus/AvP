@@ -108,7 +108,7 @@
 #include "FastFile.h"
 #include "console.h"
 #include "new_dynamic_collisions.h"
-#include "echo_sense.h"    // -renderechosense: the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
+#include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 
 #if debug
 #define MainTextPrint 1
@@ -441,18 +441,18 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		// A run is decided at the very start of the game, by Hudson_ReadCommandLine. This only adds the line in the log that says why -hudson did nothing without -dev.
 		devSwitch("-hudson");
 
-		if (devSwitch("-renderechosense"))
-		{
-			EchoSense_Asked = true;
-			LogString("echo sense: the Alien's vision key goes on from the sense mode to the echo mode, the world lit by its sounds (-renderechosense)");
-		}
+		// THE ALIEN'S ECHO SENSE (echo_sense.h), on for every player: the Alien's vision key goes normal, sense, echo. [Gameplay] AlienEchoSense
+		// = false in the settings file, or -echosenseoff (the switch a test plays stock with), turns it off: the key goes normal, sense.
+		EchoSense_On = Config_GetBool(kEchoSenseHeading, kEchoSenseName, true) && !CommandLineHasWord(command_line, "-echosenseoff");
+		LogString(std::string("echo sense: ") + (EchoSense_On ? "on, the Alien's vision key goes normal, sense, echo" : "off, the Alien's vision key goes normal, sense") +
+			" ([Gameplay] AlienEchoSense in the settings file, -echosenseoff)");
 		if (devSwitch("-renderechoalways"))
 		{
 			EchoSense_Always = true;
 			LogString("echo sense: the Alien sees in the echo mode all the run, her clicks on, with no key pressed (-renderechoalways, for scripted runs)");
 		}
 		// -renderechosoundspeed=N: in the echo mode a wall throbs when her heartbeat's sound reaches it, at N metres a second (343 is sound
-		// in air); without it every wall throbs at once (echo_sense.h)
+		// in air), in place of 172; 0: every wall throbs at once (echo_sense.h)
 		{
 			char const *const switchName = "-renderechosoundspeed=";
 			char const *const soundSwitch = devNumber(switchName);
@@ -460,7 +460,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			{
 				char *afterNumber = 0;
 				long const asked = strtol(soundSwitch + strlen(switchName), &afterNumber, 10);
-				if (asked >= 1 && asked <= 100000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+				if (asked >= 0 && asked <= 100000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
 				{
 					EchoSense_SoundSpeed = (float)asked;
 					LogString(std::string("echo sense: in the echo mode a wall throbs when her heartbeat's sound reaches it, at ") + std::to_string(asked) +
@@ -468,7 +468,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				}
 				else
 				{
-					LogString(std::string("echo sense: ") + switchName + " takes a number from 1 to 100000 (metres a second), so every wall throbs at once");
+					LogString(std::string("echo sense: ") + switchName + " takes a number from 0 to 100000 (metres a second, 0 for every wall at once), so it stays at 172");
 				}
 			}
 		}
