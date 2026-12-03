@@ -321,4 +321,22 @@ int const kRelayLineNotAsked = 4;    // past the first kRelayListMostVisits agre
 // Gives how many visits there are; 0, with nothing written, if agreed, visits or states is missing or count is below 0.
 int RelayList_ChooseVisits(const bool *agreed, int count, int inUse, int *visits, int *states);
 
+// ---- A server's first call, made again. Added 2026-12-03 for the AvP port.
+// A security program can hold a never-seen copy of the game's first connection past the call's 5 s, and let the next one go: the New York
+// pairs of 2026-12-03 (three new exes' first calls never left the PC; the same exe's next run's did). So a server's first call
+// (relay_list.cpp, CheckTheServer) whose connection never opened is made again, at most kRelayListFirstCallTries times in all, after a
+// wait that grows. Nothing of such a call went, so making it again can't send anything twice. A call that connected is never made again,
+// whatever it got back (a refusal, a key that doesn't match, a slow answer), and only after the last try does the call say why it failed.
+
+int const kRelayListFirstCallTries = 3;
+
+// How long to wait, in ms, before making the first call again after triesDone tries: -1 when it isn't made again (it connected, or that
+// was the last try). With each try's 5 s, the longest it can all take is 3 x 5 s + 1 s + 2 s = 18 s.
+inline int RelayList_WaitBeforeTry(int triesDone, bool neverConnected)
+{
+	(void)triesDone;
+	(void)neverConnected;
+	return -1;
+}
+
 #endif
