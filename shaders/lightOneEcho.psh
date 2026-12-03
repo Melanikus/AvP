@@ -51,15 +51,17 @@ static const float kOpacityAtWall = 0.8f;
 
 // EVERY PLACE A PIXEL READS THE PICTURES AT, in one list, so that they are read in one place in the compiled shader: a card that runs
 // shader model 3 is only sure to hold 512 instructions (tests/shader_test.cpp).
-// x y: the way from the pixel, eight ways round it evenly (as a step of 1.5 pixels for an outline's neighbour); z: what it's for, 0 the pixel
+// x y: the way from the pixel, eight ways round it evenly (as a step of 2 pixels for an outline's neighbour); z: what it's for, 0 the pixel
 // itself, 1 a neighbour for the outlines, 2 a layer's surface, 3 a layer's last; w: the layer, 0 to kLayers - 1
 static const float4 kSamples[37] =
 {
     float4(0.0f, 0.0f, 0.0f, 0.0f),   // the pixel itself
-    float4(1.5f, 0.0f, 1.0f, 0.0f),   // its four neighbours, for the outlines
-    float4(0.0f, 1.5f, 1.0f, 0.0f),
-    float4(-1.5f, 0.0f, 1.0f, 0.0f),
-    float4(0.0f, -1.5f, 1.0f, 0.0f),
+    float4(2.0f, 0.0f, 1.0f, 0.0f),   // its four neighbours, for the outlines: whole pixels. A step of 1.5 landed exactly between two
+                                      // pixels, and the card's rounding picked one on some rows and the other on the rest: on a floor,
+                                      // each row it picked the nearer one, the outline's step was smaller, and it showed as a thin dark line
+    float4(0.0f, 2.0f, 1.0f, 0.0f),
+    float4(-2.0f, 0.0f, 1.0f, 0.0f),
+    float4(0.0f, -2.0f, 1.0f, 0.0f),
     float4(1.0f, 0.0f, 2.0f, 0.0f),   // the layers, eight ways each
     float4(0.7071f, 0.7071f, 2.0f, 0.0f),
     float4(0.0f, 1.0f, 2.0f, 0.0f),
