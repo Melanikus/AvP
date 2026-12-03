@@ -157,10 +157,25 @@ struct RelayListLineNow
 	// word, so a page shows it made safe and as the server's; nothing chooses a relay by it (a relay is a line's: RelayList_RelayOf).
 	// Added 2026-11-11 by Melanikus for the AvP port, for the host page.
 	char region[kRelayListRegionLetters + 1];
+	// Whether its relay asks for a password before a player hosts or joins, from the same good visit ("password":1 with the relay's keys,
+	// relay_list_text.h); false when there's none. Added 2026-12-02 (the open servers), for the Online page's Password field.
+	bool asksPassword;
+	// The relay refused the password last sent for this line, and the Password field is empty (it was wiped): the row says so until
+	// something new is typed (RelayList_PasswordRefusedOn). Added 2026-12-02.
+	bool passwordRefused;
 };
 
 // False, with out wiped, for a place out of range
 bool RelayList_LineNow(int place, RelayListLineNow *out);
+
+// THE PASSWORD a line's relay asks for (added 2026-12-02: the open servers, a relay only for friends). PasswordTextOn: the text that line's
+// Password field on the Online page is typed into, with room for 52 characters (net_relay.h's kNetRelayPasswordMost) and the 0 after them,
+// all 0 until something is typed; NULL for a place out of range. It's held for this run only: never written to the log or to a file, and
+// checked before anything is sent (NetRelay_PasswordIsGood: 12 to 52 printable ASCII), so it holds whatever was typed. PasswordRefusedOn:
+// the relay refused it, so it's wiped and the line's row says so (RelayListLineNow.passwordRefused). Every line's is wiped by
+// RelayList_BeforeQuitting, as the game ends.
+char *RelayList_PasswordTextOn(int place);
+void RelayList_PasswordRefusedOn(int place);
 
 // The yes, per line. A line added by hand needs it, once on a PC; the servers the game ships with, told by their address, ports and pinned
 // key (ServersCfg_IsShipped), need none (since 2026-12-02). Kept in servers-trusted.cfg by the line's hash (its address, ports and
@@ -187,11 +202,12 @@ bool RelayList_ForgetAccess(void);
 // from servers.cfg; nothing is looked up. AskForRelayKeysOn: that line's server's relay keys, proved by that line's fingerprint, on a
 // visit to that line; with a region, only if it's that relay's own region; with NULL or "" (a host's asking), the region comes back with
 // the keys. False, with nothing asked, for a place out of range, a line without the yes, or a word that isn't a region.
-// RelayKeysCameOn: for the newest asking, waiting, the keys (with the line they're for and its relay's region), or refused with why.
+// RelayKeysCameOn: for the newest asking, waiting, the keys (with the line they're for, its relay's region and whether that relay asks for a
+// password: modified 2026-12-02, the open servers), or refused with why.
 bool RelayList_RelayOf(int place, uint32_t *address, int *port);
 bool RelayList_AskForRelayKeysOn(int place, const char *region);
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
-	uint8_t kem[kNetPqKemPublicBytes], const char **why);
+	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, const char **why);
 
 // Hosting, on the line the PLAYER chose: no default, no automatic choice. ApprovedLines: the lines a host can choose, for the host page's
 // "Host on:" row, in the file's order (each with its ping in RelayList_LineNow); 0 when there's none. HostOn: the player's choice, refused

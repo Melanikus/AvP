@@ -911,6 +911,12 @@ static char relayV2Region[kRelayListRegionLetters + 1];
 static int relayV2Line = -1;                 // the servers.cfg line whose relay this is, and whose keys alone it takes (2026-11-11)
 static uint32_t relayV2Ms = 0;               // the cookie round's round trip
 static uint32_t relayV2SealsRefused = 0;     // version 1 messages the session wouldn't seal (not open, or over): never sent plain
+// A relay only for friends (added 2026-12-02, the open servers): it asks for a password ("password":1 with its keys, which come proved by
+// its line), so a PASSWORD goes, sealed, before each HOST_OPEN and JOIN (net_relay.h); and whether one has gone, for the words when the
+// relay never answered (NetRelay_WhyAfterPassword). The password itself is never kept here.
+static bool relayV2AsksPassword = false;
+static bool relayV2PasswordSent = false;
+static const char *const kPasswordFirst = "this server asks for a password: type it on its row of the Online page (12 to 52 letters, digits and signs)";
 
 static bool HasMagic(const uint8_t *data, size_t size, const char magic[5])
 {
@@ -929,6 +935,8 @@ static void RelayV2Forget()
 	relayV2Step = kRelayV2None;
 	relayV2Started = false;
 	relayV2Ms = 0;
+	relayV2AsksPassword = false;
+	relayV2PasswordSent = false;
 }
 
 // The session's words for why it ended, the game's own fixed words. Refusal 22 (a player the relay hasn't approved) gets no answer at all
@@ -1020,7 +1028,8 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 		const char *listWhy = NULL;
 		int keysLine = -1;
 		char keysRegion[kRelayListRegionLetters + 1] = "";
-		int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &listWhy);
+		bool asksPassword = false;
+		int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &asksPassword, &listWhy);
 
 		if (came == kRelayKeysWaiting)
 		{
@@ -1035,6 +1044,19 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 			RelayV2Forget();
 			return kRelayV2None;
 		}
+
+		// A relay only for friends: nothing more goes to it without a password that can be sent, typed on its line's row of the Online page
+		// (added 2026-12-02, the open servers)
+		const char *const typed = asksPassword ? RelayList_PasswordTextOn(relayV2Line) : NULL;
+
+		if (asksPassword && (!typed || !NetRelay_PasswordIsGood(typed, strnlen(typed, kNetRelayPasswordMost + 1))))
+		{
+			*why = kPasswordFirst;
+			RelayV2Forget();
+			return kRelayV2None;
+		}
+
+		relayV2AsksPassword = asksPassword;
 
 		// A host asks with no region: its relay's own region comes with the keys, and the room is opened in it (2026-11-11)
 		if (!relayV2Region[0])
@@ -1158,6 +1180,26 @@ static void RelayV2Hear(uint16_t fromPort, const uint8_t *data, size_t size, uin
 	}
 }
 
+// A relay only for friends: its PASSWORD, sealed, to the control port the HOST_OPEN or JOIN after it goes to. The password is read from its
+// line's field as it's sent, and the message that held it is wiped. Added 2026-12-02 (the open servers).
+static void RelaySealPassword(uint16_t port, uint32_t now)
+{
+	uint8_t message[kNetRelayMessageBytes];
+	const char *const typed = RelayList_PasswordTextOn(relayV2Line);
+	bool const written = typed && NetRelay_WritePassword(typed, strnlen(typed, kNetRelayPasswordMost + 1), message);
+
+	if (!written || relayV2Step != kRelayV2Ready || !relayV2Session.Seal(message, port, now))
+	{
+		relayV2SealsRefused++;
+	}
+	else
+	{
+		relayV2PasswordSent = true;
+	}
+
+	NetCrypto_Wipe(message, sizeof(message));
+}
+
 // What one of net_relay.h's machines wants sent: through the v2 channel, each message sealed, never plain (modified 2026-11-10 by Melanikus
 // for the AvP port, #175 PR 3a: version 1's plain sends are gone)
 template <typename End>
@@ -1169,6 +1211,12 @@ static void RelayControlSendAll(ENetHost *on, End &end)
 
 	for (size_t i = 0; i < count; i++)
 	{
+		// A relay only for friends gets its PASSWORD first, before each HOST_OPEN and JOIN, retries too (added 2026-12-02, the open servers)
+		if (relayV2AsksPassword && NetRelay_GoesAfterPassword(sends[i].bytes))
+		{
+			RelaySealPassword(sends[i].port, now);
+		}
+
 		if (relayV2Step != kRelayV2Ready || !relayV2Session.Seal(sends[i].bytes, sends[i].port, now))
 		{
 			relayV2SealsRefused++;
@@ -1536,7 +1584,14 @@ static void RelayHostFrame()
 	{
 		relayLostSaid = true;
 		// Kept here, as giving up wipes the machine that knows it (modified 2026-11-09 by Melanikus for the AvP port)
-		int const lostWhy = relayHost.LostWhy();
+		int const lostWhy = NetRelay_WhyAfterPassword(relayHost.LostWhy(), relayV2PasswordSent);
+
+		// A relay only for friends that never answered after the password: it's wiped, and its line's row says so (2026-12-02)
+		if (lostWhy == kNetRelayPasswordRefused)
+		{
+			RelayList_PasswordRefusedOn(relayV2Line);
+		}
+
 		Con_PrintError(std::string("net: this game's room on the relay is gone, so nobody more can join through it: ") + NetRelay_WhyText(lostWhy));
 
 		if (relayRoomListed)
@@ -1730,7 +1785,14 @@ static uint16_t RelayHandshake(int line, const char *region, const char *code)
 
 	if (!relayJoiner.Ready())
 	{
-		relayJoinFailedWhy = relayJoiner.Failed() ? relayJoiner.FailedWhy() : kNetRelayNoAnswer;
+		relayJoinFailedWhy = NetRelay_WhyAfterPassword(relayJoiner.Failed() ? relayJoiner.FailedWhy() : kNetRelayNoAnswer, relayV2PasswordSent);
+
+		// A relay only for friends that never answered after the password: it's wiped, and its line's row says so (2026-12-02)
+		if (relayJoinFailedWhy == kNetRelayPasswordRefused)
+		{
+			RelayList_PasswordRefusedOn(relayV2Line);
+		}
+
 		RelayV2Forget();   // the channel goes with the join (step 7, added 2026-11-09 by Melanikus for the AvP port)
 		return 0;
 	}

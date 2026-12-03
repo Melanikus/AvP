@@ -801,7 +801,7 @@ static void TestTheCalls()
 	std::string const first = SourceSlice(source, "const char *CheckTheServer(Shared *s)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(first, "first.keepIt = true;") && Has(first, "CallChecked(s, L\"GET\", L\"/v1/relay-keys\", NULL, s->keysAnswer, sizeof(s->keysAnswer), first)") &&
 		CountOf(source, "keepIt = true;") == 1, "SOURCE: the one call that keeps the key it's shown is GET /v1/relay-keys, which asks for nothing and sends nothing");
-	Check(Has(first, "RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem)") &&
+	Check(Has(first, "RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword)") &&
 		Has(first, "bool const good = NetServerFingerprint_IsTheLines(first.shown, first.shownSize, &keys, s->lineFingerprint);") &&
 		Has(first, "s->keyState = good ? kKeyGood : kKeyRefused;"),
 		"its answer is read as hostile, and the key it was shown and the relay's keys must make the line's fingerprint, or the server is refused for the run");
@@ -938,6 +938,33 @@ static void TestTheCalls()
 		CountOf(source, "lineRegions[") == 4 && Has(lineNow, "memcpy(out->region, shared->lineRegions[place], sizeof(out->region));") &&
 		Has(lineNow, "out->region[kRelayListRegionLetters] = 0;"),
 		"a line's relay region comes only from a visit that answered with keys matching the line, is cleared as a find starts, and is copied out ended");
+
+	// THE OPEN SERVERS' PASSWORD (added 2026-12-02): whether a line's relay asks for one goes the way its region does, from the same good
+	// check of its server, to the line's row and, with a relay's keys, to networking.cpp
+	std::string const passwordCheck = SourceSlice(source, "const char *CheckTheServer(Shared *s)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const goodAt = passwordCheck.find("if (good)");
+	Check(Has(passwordCheck, "RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword);") && goodAt != std::string::npos &&
+		passwordCheck.find("s->relayAsksPassword = asksPassword;") > goodAt && CountOf(source, "relayAsksPassword = ") == 1,
+		"whether a relay asks for a password is kept only from a check whose keys matched the line");
+	Check(visitAll.find("asksPassword = visit->relayAsksPassword;") > regionKept && Has(visitAll, "shared->linePasswords[place] = asksPassword;") &&
+		CountOf(source, "shared->linePasswords[place] = false;") == 1 && Has(lineNow, "out->asksPassword = shared->linePasswords[place];"),
+		"and a line's row has it from the same visit as its region, cleared as a find starts");
+	std::string const keysCame = SourceSlice(source, "int RelayList_RelayKeysCameOn(", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(source, "gotPassword = visit->relayAsksPassword;") && Has(source, "shared->keysAsksPassword = gotPassword;") &&
+		Has(keysCame, "*asksPassword = false;") && Has(keysCame, "*asksPassword = shared->keysAsksPassword;"),
+		"and networking.cpp has it with the relay's keys, false unless they came");
+
+	// The passwords themselves: held by line for the run on the main thread alone, never in Shared, a visit, the log or a file; wiped after
+	// a refusal, and as the game quits
+	std::string const quitWipe = SourceSlice(source, "void RelayList_BeforeQuitting(unsigned int mostMs)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const refusedOn = SourceSlice(source, "void RelayList_PasswordRefusedOn(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const textOn = SourceSlice(source, "char *RelayList_PasswordTextOn(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(quitWipe, "NetCrypto_Wipe(linePasswordTexts, sizeof(linePasswordTexts));"), "every password typed this run is wiped as the game quits");
+	Check(Has(refusedOn, "NetCrypto_Wipe(linePasswordTexts[place], sizeof(linePasswordTexts[place]));") && Has(refusedOn, "linePasswordRefused[place] = true;"),
+		"one the relay refused is wiped, and its row says so");
+	Check(Has(textOn, "return place >= 0 && place < theFile.serverCount ? linePasswordTexts[place] : NULL;") &&
+		Has(lineNow, "out->passwordRefused = linePasswordRefused[place] && linePasswordTexts[place][0] == 0;") && CountOf(source, "linePasswordTexts") == 7,
+		"and they're read nowhere else: only a line servers.cfg has, and never by the list's thread, a visit, the log or a file");
 
 	// Each line's ping (added 2026-11-11 by Melanikus for the AvP port, after the owner's picture run: lines asked only for their keys or
 	// their access showed "no ping yet"): every visit to a line files its round trip, a find's, a relay keys' and an access request's, and a
@@ -1571,19 +1598,23 @@ static bool KeysAreZero(const uint8_t *p384, const uint8_t *kem)
 
 // Modified 2026-11-10 by Melanikus for the AvP port (#175): the region comes back from the answer (GET /v1/relay-keys, asked with no region)
 static char keysRegion[kRelayListRegionLetters + 1];
+// Modified 2026-12-02 (the open servers' password): and whether its relay asks for a password, set to true before each read, so a reader
+// that left it alone would show
+static bool keysPassword;
 
 static RelayListRefusal ReadKeys(const std::string &answer, uint8_t *p384, uint8_t *kem)
 {
 	memset(keysRegion, 'x', sizeof(keysRegion));
+	keysPassword = true;
 	memset(p384, 0xA5, kNetCryptoP384PublicBytes);
 	memset(kem, 0xA5, kNetPqKemPublicBytes);
-	return RelayList_ReadRelayKeys(answer.data(), answer.size(), keysRegion, p384, kem);
+	return RelayList_ReadRelayKeys(answer.data(), answer.size(), keysRegion, p384, kem, &keysPassword);
 }
 
-// Nothing of a refused answer is kept: no region, and keys all 0
+// Nothing of a refused answer is kept: no region, no password asked for, and keys all 0
 static bool NothingKept(const uint8_t *p384, const uint8_t *kem)
 {
-	return keysRegion[0] == '\0' && KeysAreZero(p384, kem);
+	return keysRegion[0] == '\0' && !keysPassword && KeysAreZero(p384, kem);
 }
 
 static void TestRelayKeys()
@@ -1614,6 +1645,17 @@ static void TestRelayKeys()
 	Check(ReadKeys(KeysAnswer("sixteen-letters1", goodP384, goodKem), p384, kem) == kRelayListAccepted && strcmp(keysRegion, "sixteen-letters1") == 0,
 		"a region of 16, the most there is, comes back whole");
 
+	// THE PASSWORD (added 2026-12-02, the open servers): a relay only for friends asks for a password before a player hosts or joins. The
+	// list writes "password":1 for one that does, and leaves the field out for one that doesn't, so those answers stay byte for byte what
+	// they were. A whole number, as the list's JSON has no true or false.
+	Check(ReadKeys(good, p384, kem) == kRelayListAccepted && !keysPassword, "a relay that asks for no password leaves \"password\" out: none");
+	Check(ReadKeys(KeysAnswer("newyork", goodP384, goodKem, ",\"password\":1"), p384, kem) == kRelayListAccepted && keysPassword &&
+		strcmp(keysRegion, "newyork") == 0 && !KeysAreZero(p384, kem), "one that asks says \"password\":1, and its keys are read as before");
+	Check(ReadKeys(KeysAnswer("newyork", goodP384, goodKem, ",\"password\":0"), p384, kem) == kRelayListAccepted && !keysPassword,
+		"\"password\":0 is none too");
+	std::string const passwordFirst = "{ \"password\" : 1 , \"mlkem\" : \"" + goodKem + "\" , \"region\" : \"newyork\" , \"p384\" : \"" + goodP384 + "\" }";
+	Check(ReadKeys(passwordFirst, p384, kem) == kRelayListAccepted && keysPassword, "in any place, with room around it");
+
 	struct Bad
 	{
 		std::string answer;
@@ -1637,6 +1679,15 @@ static void TestRelayKeys()
 		{ "{\"region\":\"newyork\",\"p384\":\"" + goodP384 + "\"}", kRelayListFieldMissing, "an answer without its ML-KEM key is refused" },
 		{ good + "{}", kRelayListMoreAfterTheEnd, "anything after the answer is refused" },
 		{ "[" + good + "]", kRelayListNotAnEntry, "an answer that isn't one entry is refused" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":2"), kRelayListBadNumber, "a \"password\" that isn't 0 or 1 refuses it all: 2" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":01"), kRelayListBadNumber, "and 01" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":-1"), kRelayListBadNumber, "and -1" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":1.0"), kRelayListBadNumber, "and 1.0" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":\"1\""), kRelayListBadNumber, "and \"1\", as text" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":true"), kRelayListBadNumber, "and true: the list's JSON has none" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":null"), kRelayListBadNumber, "and null" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":1,\"password\":1"), kRelayListFieldTwice, "and \"password\" given twice" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"Password\":1"), kRelayListUnknownField, "\"Password\" isn't \"password\": a field it doesn't have" },
 	};
 
 	for (Bad const &b : bad)
@@ -1650,8 +1701,15 @@ static void TestRelayKeys()
 	zeroed[5] = '\0';
 	Check(ReadKeys(zeroed, p384, kem) == kRelayListHasAZero && NothingKept(p384, kem), "nor one with a 0 byte in it");
 	memset(keysRegion, 'x', sizeof(keysRegion));
-	Check(RelayList_ReadRelayKeys(NULL, 0, keysRegion, p384, kem) == kRelayListEndsTooSoon && NothingKept(p384, kem), "no answer at all is refused");
-	Check(RelayList_ReadRelayKeys(good.data(), good.size(), NULL, p384, kem) == kRelayListBadRegion && KeysAreZero(p384, kem),
+	keysPassword = true;
+	Check(RelayList_ReadRelayKeys(NULL, 0, keysRegion, p384, kem, &keysPassword) == kRelayListEndsTooSoon && NothingKept(p384, kem),
+		"no answer at all is refused");
+	memset(keysRegion, 'x', sizeof(keysRegion));
+	memset(p384, 0xA5, kNetCryptoP384PublicBytes);
+	memset(kem, 0xA5, kNetPqKemPublicBytes);
+	Check(RelayList_ReadRelayKeys(good.data(), good.size(), keysRegion, p384, kem, NULL) == kRelayListEndsTooSoon && keysRegion[0] == '\0' &&
+		KeysAreZero(p384, kem), "with nowhere to say whether it asks for a password, nothing is read (added 2026-12-02)");
+	Check(RelayList_ReadRelayKeys(good.data(), good.size(), NULL, p384, kem, &keysPassword) == kRelayListBadRegion && KeysAreZero(p384, kem),
 		"and with nowhere to give the region back, nothing is read");
 
 	// How relay_list.cpp asks for them, and gives them to the game (read, not run: it needs the network)

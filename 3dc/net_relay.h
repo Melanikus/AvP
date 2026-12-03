@@ -363,6 +363,18 @@ inline bool NetRelay_WritePassword(const char *password, size_t length, uint8_t 
 	return true;
 }
 
+// Whether a message the game is about to send is one a PASSWORD goes before: a host's HOST_OPEN or a joiner's JOIN, each try of them, as
+// the relay drops either until a right password has been checked. Read from its first six bytes, which every message the game sends has.
+inline bool NetRelay_GoesAfterPassword(const uint8_t *message)
+{
+	if (!message || memcmp(message, "AVPR", 4) != 0 || message[4] != kNetRelayVersion)
+	{
+		return false;
+	}
+
+	return message[5] == kNetRelayHostOpen || message[5] == kNetRelayJoin;
+}
+
 // A message with nothing in it but its kind
 inline NetRelayMessage NetRelay_Message(int type)
 {
@@ -399,6 +411,7 @@ int const kNetRelayNoReady = 8;               // the host never said hello on th
 int const kNetRelayClosed = 9;                // the host closed its room
 int const kNetRelayNoRelay = 10;              // no relay answered the echoes, or there's no relay for that game's region
 int const kNetRelayGivenUp = 11;              // the player gave up waiting for the join (the menu's wait hook, networking.h)
+int const kNetRelayPasswordRefused = 12;      // a relay that asks for a password never answered after one went: see NetRelay_WhyAfterPassword
 
 inline const char *NetRelay_WhyText(int why)
 {
@@ -416,8 +429,18 @@ inline const char *NetRelay_WhyText(int why)
 		case kNetRelayClosed: return "the room was closed";
 		case kNetRelayNoRelay: return "no relay could be reached";
 		case kNetRelayGivenUp: return "the join was given up";
+		case kNetRelayPasswordRefused: return "the server refused you: a wrong password, a ban, or it's full";
 		default: return "no such reason";
 	}
+}
+
+// Why a host's room or a join through a relay failed, once a PASSWORD went before its HOST_OPEN or JOIN (added 2026-12-02, the open
+// servers). The relay answers no refusal of a password: a wrong one ends the session, and HOST_OPEN and JOIN go unanswered until a right
+// one. A banned key or a full relay is never answered either. So "the relay didn't answer" after a password is told as any of those, never
+// which (the player can't be told more than the relay says). Every other why stays itself.
+inline int NetRelay_WhyAfterPassword(int why, bool passwordSent)
+{
+	return passwordSent && why == kNetRelayNoAnswer ? kNetRelayPasswordRefused : why;
 }
 
 inline int NetRelay_RefusedWhy(uint16_t number)

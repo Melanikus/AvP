@@ -811,6 +811,36 @@ static void ThePassword()
 
 	Check(NetRelay_PasswordIsGood(word, length) && !NetRelay_PasswordIsGood(NULL, 20), "a good one is good; no password at all isn't");
 	Check(kNetRelayPassword == 16 && kNetRelayPassword > kNetRelayMostType, "its type is 16, past the types the game reads");
+
+	// What a PASSWORD goes before, and what the player is told when the relay never answered after one (added 2026-12-02)
+	uint8_t sent[kNetRelayMessageBytes];
+	NetRelay_Write(NetRelay_Message(kNetRelayHostOpen), sent);
+	bool const beforeOpen = NetRelay_GoesAfterPassword(sent);
+	NetRelay_Write(NetRelay_Message(kNetRelayJoin), sent);
+	Check(beforeOpen && NetRelay_GoesAfterPassword(sent), "a password goes before each HOST_OPEN and each JOIN, retries too");
+	bool noneOther = true;
+
+	for (int type = 1; type <= kNetRelayMostType; type++)
+	{
+		NetRelay_Write(NetRelay_Message(type), sent);
+		noneOther = noneOther && (NetRelay_GoesAfterPassword(sent) == (type == kNetRelayHostOpen || type == kNetRelayJoin));
+	}
+
+	Check(noneOther, "and before no other message: not HOST_KEEP, HOST_CLOSE, the hellos or an echo");
+	Check(NetRelay_WritePassword(word, length, out) && !NetRelay_GoesAfterPassword(out), "nor before a PASSWORD itself");
+	NetRelay_Write(NetRelay_Message(kNetRelayJoin), sent);
+	sent[0] = 'X';
+	bool const notMagic = !NetRelay_GoesAfterPassword(sent);
+	sent[0] = 'A';
+	sent[4] = 2;
+	Check(notMagic && !NetRelay_GoesAfterPassword(sent) && !NetRelay_GoesAfterPassword(NULL), "nor before something that isn't a version 1 message, or nothing");
+	Check(NetRelay_WhyAfterPassword(kNetRelayNoAnswer, true) == kNetRelayPasswordRefused &&
+		strcmp(NetRelay_WhyText(kNetRelayPasswordRefused), "the server refused you: a wrong password, a ban, or it's full") == 0,
+		"a relay that never answered after a password: a wrong password, a ban, or full, as it says nothing of which");
+	Check(NetRelay_WhyAfterPassword(kNetRelayNoAnswer, false) == kNetRelayNoAnswer, "with no password sent, no answer is just that");
+	Check(NetRelay_WhyAfterPassword(kNetRelayRefusedFull, true) == kNetRelayRefusedFull && NetRelay_WhyAfterPassword(kNetRelayNoKeep, true) == kNetRelayNoKeep &&
+		NetRelay_WhyAfterPassword(kNetRelayGivenUp, true) == kNetRelayGivenUp && NetRelay_WhyAfterPassword(kNetRelayFine, true) == kNetRelayFine,
+		"and every other why stays itself: a relay's own REFUSED, a room lost later, a join given up, a success");
 }
 
 int main()

@@ -274,6 +274,7 @@ namespace
 		char *text;
 		long *number;
 		uint8_t *bytes;   // a fingerprint's 16 bytes, or a host id's 48; every other kind leaves it out, which makes it NULL
+		bool optional;    // the field may be left out: a newer field an older server doesn't send (added 2026-12-02). Every other is required
 	};
 
 	// The longest field names are 11 (levelNumber). A name longer than this is no field the protocol has.
@@ -450,7 +451,7 @@ namespace
 
 		for (int f = 0; f < ruleCount; f++)
 		{
-			if (!seen[f])
+			if (!seen[f] && !rules[f].optional)
 			{
 				return kRelayListFieldMissing;
 			}
@@ -980,10 +981,15 @@ RelayListRefusal RelayList_ReadOwner(const char *body, size_t bytes, uint8_t own
 // Added 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft): see relay_list_text.h. Modified 2026-11-10 (#175): the
 // answer's region is given back, not compared with one asked about.
 RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char region[kRelayListRegionLetters + 1],
-	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes])
+	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password)
 {
 	memset(p384, 0, kNetCryptoP384PublicBytes);
 	memset(kem, 0, kNetPqKemPublicBytes);
+
+	if (password)
+	{
+		*password = false;
+	}
 
 	if (!region)
 	{
@@ -991,6 +997,11 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 	}
 
 	region[0] = '\0';
+
+	if (!password)
+	{
+		return kRelayListEndsTooSoon;
+	}
 
 	if (bytes > kRelayKeysMostAnswerBytes)
 	{
@@ -1007,15 +1018,18 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		return kRelayListHasAZero;
 	}
 
-	// The whole answer is one entry with exactly these three fields, in any order, and nothing after it
+	// The whole answer is one entry with exactly these three fields, and "password" when its relay asks for one, in any order, and nothing
+	// after it
 	char answered[kRelayListRegionLetters + 1] = {};
 	uint8_t readP384[kNetCryptoP384PublicBytes];
 	uint8_t readKem[kNetPqKemPublicBytes];
+	long readPassword = 0;
 	FieldRule const rules[] =
 	{
 		{ "region", kKindRegion, 0, 0, 0, answered, NULL },
 		{ "p384", kKindHexBytes, 2 * kNetCryptoP384PublicBytes, 0, 0, NULL, NULL, readP384 },
-		{ "mlkem", kKindHexBytes, 2 * kNetPqKemPublicBytes, 0, 0, NULL, NULL, readKem }
+		{ "mlkem", kKindHexBytes, 2 * kNetPqKemPublicBytes, 0, 0, NULL, NULL, readKem },
+		{ "password", kKindNumber, 0, 0, 1, NULL, &readPassword, NULL, true }
 	};
 
 	Reader r = { body, body + bytes };
@@ -1032,6 +1046,7 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		memcpy(region, answered, sizeof(answered));
 		memcpy(p384, readP384, sizeof(readP384));
 		memcpy(kem, readKem, sizeof(readKem));
+		*password = readPassword == 1;
 	}
 
 	return why;
