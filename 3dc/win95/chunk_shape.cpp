@@ -43,6 +43,7 @@
 #include "chunk_shape.hpp"
 #include "chunk_object.hpp"
 #include "animation_chunk.hpp"
+#include "logstring.h"   // LogErrorStringC: the level's log says when a normal was made one long
 
 
 //macro for helping to force inclusion of chunks when using libraries
@@ -134,9 +135,11 @@ Shape_Header_Chunk * Shape_Chunk::get_header()
 	return (Shape_Header_Chunk *) this->lookup_single_child ("SHPHEAD1");
 }
 
-// One number from a normal. A normal is a direction, so its numbers are small: the longest of all the 2.57 million normals in the
-// game's own levels is 1.09 long. Anything much bigger means nothing, and the game can't turn it into its whole-number form safely,
-// and neither can it turn infinity or "not a number". A normal of all zeros is allowed: the game's own levels have 8619 of them.
+// One number from a normal. A normal is a direction, so its numbers are small: Steam's 63 levels hold 2.50 million normals (914,184
+// for polygons, 1,583,743 for points), and the longest is 1.0006 long (counted on a copy
+// checked file by file against Steam's own manifest, 2026-12-02; an older count here said 2.57 million, 1.09 and 8619, from another
+// folder). Anything much bigger means nothing, and the game can't turn it into its whole-number form safely, and neither can it turn
+// infinity or "not a number". A normal of all zeros is allowed: Steam's levels have 8,189 of them.
 // This reads the float's bits instead of comparing the float itself, because the Release build's fast floating point setting lets
 // the compiler assume every float is a real number, and it could drop a comparison meant to catch one that isn't. So whether it's a
 // real number is asked first, of its bits (real_numbers.h), and only then whether it's from -2 to 2. (Changed 2026-11-14 by Melanikus
@@ -166,6 +169,78 @@ static bool normals_are_valid (ChunkVectorFloat const * list, int list_count, in
 	}
 
 	return true;
+}
+
+// A NORMAL IS A DIRECTION, ONE LONG (Tao 3: a level's numbers are hostile input). The rule above lets each number be -2..2, so a normal
+// could be 3.46 long, and the game's code takes every normal as one long. Its collision takes a normal's length squared times a speed off
+// what bounces: off a 2-long one, a flare came back at 4 times the speed it hit (on alpha.1's code: -70,000 in, +280,004 out; 17,499 off
+// the same wall as shipped), off a 3.46-long one it would be 14 times, and more with every bounce until the whole number wraps. So, once a
+// shape has passed the checks, each normal longer than this is made one long, the same way, and the level's log says so; the level is
+// never refused for it (a mapper's level is warned about, never blocked). Steam's levels have none longer than 1.0006, so none
+// of theirs changes. A normal of all zeros has no way to point and stays zero (8,189 in Steam's levels), and a shorter one stays as it is
+// (the pulse rifle's are 0.314): neither adds speed. (Added 2026-12-02.)
+static float const longest_normal_kept = 1.001f;
+
+static int make_normals_one_long (ChunkVectorFloat * list, int count, float & longest)
+{
+	int made = 0;
+
+	for (int i = 0; list && i < count; i++)
+	{
+		ChunkVectorFloat & normal = list[i];
+		float const length = sqrtf (normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
+
+		if (length > longest_normal_kept)
+		{
+			normal.x /= length;
+			normal.y /= length;
+			normal.z /= length;
+			made++;
+
+			if (length > longest)
+			{
+				longest = length;
+			}
+		}
+	}
+
+	return made;
+}
+
+// Every normal the game makes its whole numbers from (chunk_load.cpp): the shape's two lists, and each animation sequence's point normals
+// and its frames' polygon normals. Gives back how many were made one long, and the longest of them in longest
+static int make_shape_normals_one_long (ChunkShape const & shape, Chunk_With_Children const * shape_chunk, float & longest)
+{
+	int made = make_normals_one_long (shape.v_normal_list, shape.num_verts, longest);
+
+	made += make_normals_one_long (shape.p_normal_list, shape.num_polys, longest);
+
+	List<Chunk *> sequences;
+	shape_chunk->lookup_child ("ANIMSEQU", sequences);
+
+	for (LIF<Chunk *> sequence(&sequences); !sequence.done(); sequence.next())
+	{
+		ChunkAnimSequence const & animation = ((Anim_Shape_Sequence_Chunk *) sequence())->sequence_data;
+
+		made += make_normals_one_long (animation.v_normal_list, animation.num_verts, longest);
+
+		for (int i = 0; i < animation.NumFrames; i++)
+		{
+			made += make_normals_one_long (animation.Frames[i]->p_normal_list, animation.Frames[i]->num_polys, longest);
+		}
+	}
+
+	return made;
+}
+
+// The level's log line for it: which shape, how many, and the longest
+static void say_normals_made_one_long (char const * which, int made, float longest)
+{
+	char line[300] = { 0 };
+
+	snprintf (line, sizeof(line) - 1, "level: %s had %d normals longer than one, the longest %.3f long: each was made one long, the same way (a normal "
+		"is a direction; a longer one throws what bounces off it back faster than it came)", which, made, (double)longest);
+	LogErrorStringC (line);
 }
 
 // Merge data pairs up triangles that the game joins into four-cornered polygons. There's one entry for each polygon: -1 if it
@@ -609,6 +684,22 @@ bool Shape_Chunk::points_fit_box()
 bool Shape_Chunk::numbers_are_valid()
 {
 	return shape_numbers_are_valid (shape_data, this);
+}
+
+int Shape_Chunk::make_long_normals_one_long(int shape_number)
+{
+	float longest = 0.0f;
+	int const made = make_shape_normals_one_long (shape_data, this, longest);
+
+	if (made > 0)
+	{
+		char which[40] = { 0 };
+
+		snprintf (which, sizeof(which) - 1, "shape %d", shape_number);
+		say_normals_made_one_long (which, made, longest);
+	}
+
+	return made;
 }
 
 List<Object_Chunk *> const & Shape_Chunk::list_assoc_objs()
@@ -2357,6 +2448,17 @@ void Shape_Sub_Shape_Chunk::post_input_processing()
 	{
 		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 		return;
+	}
+
+	// a normal longer than one is made one long, as a shape's is (make_shape_normals_one_long)
+	{
+		float longest = 0.0f;
+		int const made = make_shape_normals_one_long (shape_data, this, longest);
+
+		if (made > 0)
+		{
+			say_normals_made_one_long ("a sub-shape", made, longest);
+		}
 	}
 
 	// A skin, a sub-shape in an animated shape's alternate textures, is found by its name, which it keeps in a shape name chunk, so one
