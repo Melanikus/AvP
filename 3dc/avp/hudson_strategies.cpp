@@ -5,6 +5,7 @@
 // Everything here reads what the game built from the level file, and the level file can come from anyone. So a name is
 // cleaned before it goes in the log, a target that wasn't found is said to be not found, and nothing here changes the game.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -625,7 +626,7 @@ void HudsonStrategies_NoteTheCrowd()
 	most = NumActiveStBlocks > most ? NumActiveStBlocks : most;
 	mostDrawn = NumActiveBlocks > mostDrawn ? NumActiveBlocks : mostDrawn;
 
-	DWORD const now = GetTickCount();
+	DWORD const now = GameClock_TickMilliseconds();
 
 	if (saidAt == 0)
 	{

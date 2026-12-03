@@ -2,6 +2,7 @@
 // polygons as the alien ways list them) and writes the log. The rule itself, with no game state, is avpx_rain_roofs.cpp, so a unit test can reach it.
 // Written 2026-11-29 by Melanikus (Drake) for the AvP port.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "module.h"
 #include "logString.h"
@@ -34,8 +35,8 @@ void AvPxRain_BuildRoofs()
 	}
 
 	LARGE_INTEGER perSecond, started, ended;
-	QueryPerformanceFrequency(&perSecond);
-	QueryPerformanceCounter(&started);
+	GameClock_CounterPerSecond(&perSecond.QuadPart);
+	GameClock_Counter(&started.QuadPart);
 
 	std::vector<AlienWaysPolygon> polygons;
 	std::vector<AlienWaysRange> modules;
@@ -43,7 +44,7 @@ void AvPxRain_BuildRoofs()
 	AlienWaysLevelCounts counts;
 	char const *const why = AlienWaysLevel_List(&polygons, &modules, &doors, &counts);
 
-	QueryPerformanceCounter(&ended);
+	GameClock_Counter(&ended.QuadPart);
 	double const listMs = 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart;
 
 	if (why)
@@ -124,9 +125,9 @@ void AvPxRain_BuildRoofs()
 		boxes[(size_t)r] = { rain.xMin, rain.yMin, rain.zMin, rain.xMax, rain.yMax, rain.zMax, haveSky ? (int)sky : rain.yMin };
 	}
 
-	QueryPerformanceCounter(&started);
+	GameClock_Counter(&started.QuadPart);
 	AvPxRoofs_MakeAll(polygons, boxes, kAvPxRoofCell, kAvPxRoofMostCellsAll, &AvPxRainRoofs, &kept, &doorFaces);
-	QueryPerformanceCounter(&ended);
+	GameClock_Counter(&ended.QuadPart);
 	double const makeMs = 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart;
 
 	LogString("AvPx rain: roof maps from " + std::to_string(polygons.size()) + " of the level's polygons (listed in " + std::to_string(listMs) + " ms), "

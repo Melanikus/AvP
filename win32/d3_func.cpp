@@ -54,6 +54,7 @@
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   the screen list's buffers hold 65536 corners, 16384 quads, the most its 16-bit index numbers reach: the level editor draws every letter of
 //   its panels as a quad, and at 2560 x 1440 they filled the 4096 the game had, so letters and boxes were left out. The game draws as it did.
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "d3_func.h"
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "device_reset_hooks.h"   // what else lives on the card alone, let go in ReleaseVolatileResources
@@ -504,7 +505,7 @@ bool R_BeginScene()
 				bRunning = false;
 				return false;
 			}
-			Sleep(50);
+			GameClock_Sleep(50);
 		}
 	}
 

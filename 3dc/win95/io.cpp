@@ -5,6 +5,7 @@
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a frame never counts as nothing, because the game divides by its length
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include <sys\stat.h>
 #include <string.h>
@@ -226,7 +227,7 @@ void ExitSystem(void)
 
 void ResetFrameCounter(void)
 {
-	lastTickCount = timeGetTime();
+	lastTickCount = GameClock_Milliseconds();
 	
 	/* KJL 15:03:33 12/16/96 - I'm setting NormalFrameTime too, rather than checking that it's
 	non-zero everytime I have to divide by it, since it usually is zero on the first frame. */
@@ -242,7 +243,7 @@ void ResetFrameCounter(void)
 
 void FrameCounterHandler(void)
 {
-	uint32_t newTickCount = timeGetTime();
+	uint32_t newTickCount = GameClock_Milliseconds();
 
 	// fcnt = time passed since last check
 	uint32_t fcnt = newTickCount - lastTickCount;

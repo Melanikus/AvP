@@ -1487,7 +1487,7 @@ static void CheckTheRealCode()
 	std::string const smackerPlayer = ReadSourceFile("3dc/video/SmackerPlayback.cpp");
 
 	// The threads themselves don't run here, because they need the real decoders and a sound card, so these only show the lines are there.
-	Check(binkPlayer.find("::Sleep(timetoSleep);") != std::string::npos, "Bink's sound thread sleeps between its turns, as Smacker's does");
+	Check(binkPlayer.find("GameClock_Sleep(timetoSleep);") != std::string::npos, "Bink's sound thread sleeps between its turns, as Smacker's does");
 	Check(binkPlayer.find("new(std::nothrow) AudioStream()") != std::string::npos && binkPlayer.find("!_audioStream || !_audioStream->Init(") != std::string::npos, "and running out of memory for its sound stream is noticed");
 	Check(smackerPlayer.find("new(std::nothrow) AudioStream()") != std::string::npos && smackerPlayer.find("!_audioStream || !_audioStream->Init(") != std::string::npos, "and for Smacker's");
 	std::string const decodeLoop = FunctionStartingWith(smackerPlayer, "void *SmackerDecodeThread(");

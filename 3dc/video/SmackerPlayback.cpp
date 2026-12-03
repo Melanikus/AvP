@@ -35,6 +35,7 @@
 //   the frames come by the film's own clock (FmvPlayback_FrameDueMs), so its sound can't run dry while the picture goes on; the log says
 //   when a film starts and ends, how far it has got every 1,000 frames, and when its sound ran dry
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "SmackerPlayback.h"
 #include "FmvPlayback.h"
 #include "console.h"
@@ -113,7 +114,7 @@ std::string SmackerPlayback::WhereForLog()
 // decoded against how much has been heard, which is how far the sound is ahead. If that comes down to 0, its sound runs dry.
 void SmackerPlayback::LogHowFar(uint32_t frame)
 {
-	uint32_t const wallMs = ::timeGetTime() - _filmStartMs;
+	uint32_t const wallMs = GameClock_Milliseconds() - _filmStartMs;
 	std::string line = WhereForLog() + ": " + SecondsForLog(wallMs) + " on the wall clock, " + SecondsForLog((int64_t)FmvPlayback_FrameDueMs(frame, _frameRate)) + " on its own";
 
 	if (_audioStream)
@@ -278,7 +279,7 @@ int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 	_audioStarted = false;
 
 	// the film's clock starts here, before its threads do (see FmvPlayback_FrameDueMs)
-	_filmStartMs = ::timeGetTime();
+	_filmStartMs = GameClock_Milliseconds();
 
 	// These used to return false, which is the same number as FMV_OK, so a film with no threads counted as playing.
 	if (pthread_mutex_init(&_frameCriticalSection, NULL) != 0) {
@@ -444,10 +445,10 @@ void *SmackerDecodeThread(void *args)
 		// waits 1 ms, as before, so the other threads get their turn. The time since the start is right across timeGetTime going round
 		// after 49 days, because it's unsigned.
 		uint64_t const due = FmvPlayback_FrameDueMs(fmv->_currentFrame + 1, fmv->_frameRate);
-		uint32_t const now = ::timeGetTime() - fmv->_filmStartMs;
+		uint32_t const now = GameClock_Milliseconds() - fmv->_filmStartMs;
 		uint64_t const wait = (due > now) ? due - now : 1;
 
-		::Sleep((DWORD)((wait < 1000) ? wait : 1000));
+		GameClock_Sleep((DWORD)((wait < 1000) ? wait : 1000));
 
 		uint32_t const frame = ++fmv->_currentFrame;
 
@@ -470,7 +471,7 @@ void *SmackerDecodeThread(void *args)
 	  We might get to this point because we've played all frames - rather than the game code asking us to stop, 
 	  or the user interrupting the FMV. Setting _fmvPlaying to false will ensure that the audio decoding thread knows to quit
 	 */
-	fmv->_wallMsAtEnd = ::timeGetTime() - fmv->_filmStartMs;
+	fmv->_wallMsAtEnd = GameClock_Milliseconds() - fmv->_filmStartMs;
 	fmv->_fmvPlaying = false;
 	return 0;
 }
@@ -486,7 +487,7 @@ void *SmackerAudioThread(void *args)
 
 	while (fmv->_fmvPlaying)
 	{
-		startTime = ::timeGetTime();
+		startTime = GameClock_Milliseconds();
 
 		uint32_t nBuffersFree = fmv->_audioStream->GetNumFreeBuffers();
 
@@ -507,7 +508,7 @@ void *SmackerAudioThread(void *args)
 
 				if (ranDry.found && ranDry.times <= kAudioStream_RanDryLinesMost)
 				{
-					LogString(fmv->WhereForLog() + ", " + SecondsForLog(::timeGetTime() - fmv->_filmStartMs) + " on the wall clock: " + AudioStream_RanDryWords(ranDry));
+					LogString(fmv->WhereForLog() + ", " + SecondsForLog(GameClock_Milliseconds() - fmv->_filmStartMs) + " on the wall clock: " + AudioStream_RanDryWords(ranDry));
 				}
 
 				nBuffersFree--;
@@ -525,7 +526,7 @@ void *SmackerAudioThread(void *args)
 			}
 		}
 
-		endTime = ::timeGetTime();
+		endTime = GameClock_Milliseconds();
 
 		timetoSleep = endTime - startTime;
 		timetoSleep -= kQuantum;
@@ -534,7 +535,7 @@ void *SmackerAudioThread(void *args)
 			timetoSleep = 1;
 		}
 
-		::Sleep(timetoSleep);
+		GameClock_Sleep(timetoSleep);
 	}
 	return 0;
 }

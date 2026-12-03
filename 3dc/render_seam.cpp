@@ -1,6 +1,7 @@
 // render_seam.cpp: the seam's walk through a render list, its Direct3D 9 renderer, and the renderer that draws nothing. render_seam.h
 // says what the seam is for. Written 2026-12-03 for the AvP port.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "render_seam.h"
 #include "RenderList.h"
 #include "VertexBuffer.h"
@@ -705,7 +706,8 @@ void RenderSeam_SimStepBeforeTheTick()
 
 double RenderSeam_FlickerSeconds()
 {
-	return RenderSeam_FixedTime ? (double)GlobalFrameCounter * 0.016 : (double)timeGetTime() / 1000.0;
+	// The looks clock (game_clock.h), which follows the frames under -renderfixedtime
+	return GameClock_LooksSeconds();
 }
 
 // Set by the compare while it draws a list the old way, so that RenderList::Draw then takes its own route

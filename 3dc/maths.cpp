@@ -10,6 +10,7 @@
 //   negative int, can no longer make a place before the table
 //   the random number generators are in fast_random.cpp, written fresh (issue #121), with the same numbers. Only SetFastRandom stays here
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 #include "arctan_index.h"
 #include "inline.h"
@@ -2220,7 +2221,7 @@ int PointInPolygon(int *point, int *polygon, int c, int ppsize)
 // it starts them from the time, so no two runs of the game draw the same numbers. WinMain calls it before anything draws one.
 void SetFastRandom(void)
 {
-	FastRandom_StartFrom(timeGetTime());
+	FastRandom_StartFrom(GameClock_Milliseconds());
 }
 
 #if StandardShapeLanguage

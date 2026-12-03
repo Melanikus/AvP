@@ -9,6 +9,7 @@ not project specific.
 
 ****/
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "3dc.h"
 
 // Externs
@@ -46,7 +47,7 @@ void CheckForWindowsMessages(void)
 		if (!bActive && !Net_GameGoesOnWhileInactive())
 		{
 			ResetFrameCounter();
-			Sleep(0);
+			GameClock_Sleep(0);
 		}
 	}
 	while (!bActive && bRunning && !Net_GameGoesOnWhileInactive());   // a player can close the game from the taskbar while it isn't active

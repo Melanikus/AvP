@@ -362,9 +362,9 @@ static void TestTheWiring()
 	Check(Has(pldnet, "AvP.Network  = I_Peer;\n\n\t// A new game, so nothing that happened in the last one counts, even on the same level\n\tLevelEvents_NewLevel();"), "and on a joiner");
 	Check(Has(pldnet, "AddNetMsg_GameDescription();\n\t\t\t\t\tLevelEvents_SayAgainWhatHappened();"), "a host says again what has happened, for someone who joined late");
 	Check(Has(pldnet, "if (!SameAsSinglePlayer())\n\t\t\t\t\t{\n\t\t\t\t\t\tAddNetMsg_StrategySynch();"), "other games say objects once a second, as they always have");
-	Check(Has(pldnet, "if (SameAsSinglePlayer() && timeGetTime() - lastObjectSynch >= kMillisecondsBetweenObjectSynchs)"), "a game that plays as single player says them oftener");
+	Check(Has(pldnet, "if (SameAsSinglePlayer() && GameClock_Milliseconds() - lastObjectSynch >= kMillisecondsBetweenObjectSynchs)"), "a game that plays as single player says them oftener");
 	Check(Has(pldnet, "kMillisecondsBetweenObjectSynchs = 100;"), "10 times a second");
-	Check(Has(pldnet, "if (AvP.Network == I_Host && timeGetTime() - lastDescription >= 1000) {"), "a host's loading screen says the description once a second, not every frame");
+	Check(Has(pldnet, "if (AvP.Network == I_Host && GameClock_Milliseconds() - lastDescription >= 1000) {"), "a host's loading screen says the description once a second, not every frame");
 	Check(Has(ReadSource("3dc/avp/targeting.cpp"), "if ((AvP.Network!=I_No_Network)\n\t   &&(AvP.PlayerType == I_Predator)"), "only a Predator sends sights");
 	Check(Has(menus, "netGameData.myStartFlag = 1;\n\n\t\t\t\t// The host has to hear this, or it never says this player has joined. The only other send is on the species page, before this was set.\n\t\t\t\tAddNetMsg_PlayerDescription();"), "a joiner tells the host it has started");
 

@@ -23,6 +23,7 @@
 // each part took, and what else was going on, such as textures or effects used for the first time. The list goes to the log later, so writing it
 // can't cause what it's measuring. A frame's time runs from when the last frame was shown to when this one is, so a frame includes its own wait.
 
+#include "game_clock.h"   // the game's one clock (added 2026-12-03 for the AvP port)
 #include "frame_timing.h"
 
 #include <windows.h>
@@ -110,14 +111,14 @@ static int64_t lastReportClock = 0;
 static int64_t ClockNow()
 {
 	LARGE_INTEGER now;
-	QueryPerformanceCounter(&now);
+	GameClock_Counter(&now.QuadPart);
 	return now.QuadPart;
 }
 
 static double ClockMilliseconds(int64_t ticks)
 {
 	LARGE_INTEGER frequency;
-	QueryPerformanceFrequency(&frequency);
+	GameClock_CounterPerSecond(&frequency.QuadPart);
 	return (double)ticks * 1000.0 / (double)frequency.QuadPart;
 }
 

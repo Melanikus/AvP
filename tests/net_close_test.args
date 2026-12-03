@@ -6,3 +6,5 @@ tests/net_close_test.cpp
 vcpkg_installed/x86-windows/lib/enet.lib
 ws2_32.lib
 winmm.lib
+3dc/game_clock.cpp
+3dc/game_clock_windows.cpp

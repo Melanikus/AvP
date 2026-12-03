@@ -2276,7 +2276,7 @@ static void CheckTheRealWriters()
 	Check(CountOf(beginScene, "CreateVolatileResources()") == 1, "in one place, whichever way the wait ended");
 
 	// The wait goes round twenty times a second, so anything it says has to be said once. Saying something and then leaving the wait is fine too.
-	size_t const waitEnd = (wait == std::string::npos) ? wait : beginScene.find("Sleep(50)", wait);
+	size_t const waitEnd = (wait == std::string::npos) ? wait : beginScene.find("GameClock_Sleep(50)", wait);
 	bool saysEachThingOnce = waitEnd != std::string::npos;
 	int thingsSaid = 0;
 	char const *const ways[] = { "LogDebugString(", "Con_PrintError(" };
