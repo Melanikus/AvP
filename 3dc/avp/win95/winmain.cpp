@@ -551,6 +551,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_New;
 		extern bool RenderSeam_DropCheck;
 		extern int RenderSeam_CompareFrame;
+		extern int RenderSeam_CompareEvery;
 		if (devSwitch("-rendernew"))
 		{
 			RenderSeam_New = true;
@@ -575,6 +576,21 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			else
 			{
 				LogString("render seam: -rendercompare= takes a frame from 1 to 1000000, so nothing is compared");
+			}
+		}
+		char const *everySwitch = devNumber("-rendercompareevery=");
+		if (everySwitch)
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(everySwitch + strlen("-rendercompareevery="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 100000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				RenderSeam_CompareEvery = (int)asked;
+				LogString("render seam: every " + std::to_string(asked) + "th frame's render lists are drawn both ways and compared (-rendercompareevery)");
+			}
+			else
+			{
+				LogString("render seam: -rendercompareevery= takes a number of frames from 1 to 100000, so nothing more is compared");
 			}
 		}
 		extern int KeptPrismsOff;

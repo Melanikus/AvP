@@ -15,6 +15,8 @@
 //   -rendercompare=N    frame N's lists are drawn both ways, the old route and the seam, each into a picture of its own from the same
 //                       starting state, and every pixel is compared (render_compare.cpp). The log says how many differ, by how much and
 //                       where, and the pictures are saved, with one showing the difference. Zero is the bar.
+//   -rendercompareevery=K  every Kth frame is compared as well. Its pictures are kept only when a pixel differs, so a long run doesn't
+//                       fill the disk; the log has a line for every list of every frame compared.
 //   -renderdropcheck    the seam leaves out every other polygon, so the compare must find a difference. A compare that has never found
 //                       one hasn't shown that it can (the same reason as static_frame.cpp's -staticcomparedrop).
 //
@@ -74,6 +76,7 @@ RenderBackend &RenderSeam_Nothing();
 // The switches above, read once at the start (winmain.cpp)
 extern bool RenderSeam_New;          // -rendernew
 extern int  RenderSeam_CompareFrame; // -rendercompare=N; 0 when there's no compare
+extern int  RenderSeam_CompareEvery; // -rendercompareevery=K; 0 when there's none
 extern bool RenderSeam_DropCheck;    // -renderdropcheck
 
 // RenderList::Draw's first question. True when the seam has drawn the list itself, and Draw must do nothing more. part is a

@@ -12,6 +12,7 @@
 
 bool RenderSeam_New = false;
 int  RenderSeam_CompareFrame = 0;
+int  RenderSeam_CompareEvery = 0;
 bool RenderSeam_DropCheck = false;
 
 // The level editor's own drawing modes (RenderList.cpp) and the game's record of the card's fill (d3_func.cpp)
@@ -404,7 +405,10 @@ bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *decla
 		return false;
 	}
 
-	if (RenderSeam_CompareFrame > 0 && GlobalFrameCounter == RenderSeam_CompareFrame)
+	bool const askedFrame = RenderSeam_CompareFrame > 0 && GlobalFrameCounter == RenderSeam_CompareFrame;
+	bool const everyKth = RenderSeam_CompareEvery > 0 && GlobalFrameCounter > 0 && GlobalFrameCounter % RenderSeam_CompareEvery == 0;
+
+	if (askedFrame || everyKth)
 	{
 		RenderSeam_CompareTheList(list, part);
 	}
