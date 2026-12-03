@@ -19,6 +19,7 @@
 #include <string>
 
 extern int GlobalFrameCounter;
+extern int CurrentLightAtPlayer;   // player.cpp: the light at the player, worked out in the tick
 
 int SimChecksum_Every = 0;
 int SimChecksum_NudgeAt = 0;
@@ -105,7 +106,16 @@ namespace
 			{
 				parts.behaviour = SimChecksum_AddNumber(parts.behaviour, state);
 			}
+
+			// An NPC marine's lamp, which he decides from the light where he stands (sim_checksum.h)
+			if (block->I_SBtype == I_BehaviourMarine && block->SBdataptr)
+			{
+				parts.behaviour = SimChecksum_AddNumber(parts.behaviour, ((const MARINE_STATUS_BLOCK *)block->SBdataptr)->lampOn);
+			}
 		}
+
+		// The light at the player, once (sim_checksum.h)
+		parts.behaviour = SimChecksum_AddNumber(parts.behaviour, CurrentLightAtPlayer);
 
 		uint8_t randomState[kFastRandomStateBytes];
 		size_t const randomBytes = FastRandom_StateBytes(randomState, sizeof(randomState));
