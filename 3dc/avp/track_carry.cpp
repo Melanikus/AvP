@@ -276,6 +276,18 @@ bool TrackCarry_Stands(int height, bool floorLeftHim)
 	return height >= -kTrackCarryRiderProbeMm && height <= (floorLeftHim ? kTrackCarryTouchMm : kTrackCarryRiderProbeMm);
 }
 
+int TrackCarry_RestLift(int32_t const cornerHeights[4])
+{
+	(void)cornerHeights; // RED: the box is left where the carry put it
+	return 0;
+}
+
+int TrackCarry_LowestCorner(int32_t const cornerHeights[4])
+{
+	(void)cornerHeights; // RED: not yet
+	return 0;
+}
+
 bool TrackCarry_StaysInLevel(bool insideAfter)
 {
 	return insideAfter;

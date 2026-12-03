@@ -379,6 +379,52 @@ static void TestFloorLeaves()
 	Check(!TrackCarry_Stands(80, false), "80 mm above: not standing");
 }
 
+static void TestDeck()
+{
+	printf("15. A rider rests on his deck, not in it:\n");
+
+	int32_t const sunk[4] = { -8, 2, 3, 5 };
+	Check(TrackCarry_RestLift(sunk) == 8, "a box 8 mm into a flat deck (every carry line's +8): lifted 8, it rests on it");
+	int32_t const tilted[4] = { -210, -210, 210, 210 };
+	Check(TrackCarry_RestLift(tilted) == 210, "on a 25-degree deck, its low corners 210 in (run 224531: -198): lifted 210, it rests on its low corner");
+	int32_t const resting[4] = { 2, 4, 5, 3 }, onIt[4] = { 0, 0, 0, 0 };
+	Check(TrackCarry_RestLift(resting) == 0 && TrackCarry_RestLift(onIt) == 0, "a box resting on it, or just above: never lifted");
+	int32_t const deep[4] = { -5000, -4000, -4500, -4200 }, edge[4] = { -1000, 0, 0, 0 };
+	Check(TrackCarry_RestLift(deep) == 0 && TrackCarry_RestLift(edge) == 1000,
+		"HOSTILE: 5 m into a deck: not his deck, never lifted (no teleport); 1000 deep, the most: lifted");
+	int32_t const mixed[4] = { 5, -3, 7, 2 };
+	Check(TrackCarry_LowestCorner(mixed) == -3 && TrackCarry_LowestCorner(resting) == 2, "how high it stands: its lowest corner");
+
+	// Bishop's row: a deck tilting 0 to 25 degrees over 10 frames about the rider; his box (900 wide, never turning) is carried rigidly, its
+	// middle kept at its height above the deck, then rested. After every frame no corner is in the deck, and no frame's lift is past the probe
+	bool everyFrameResting = true, liftsSmall = true;
+	double middle = 0.0;   // the middle of his box's bottom above the deck's plane under it
+
+	for (int frame = 1; frame <= 10; frame++)
+	{
+		double const slope = tan(2.5 * frame * 3.14159265358979 / 180.0);
+		int32_t corners[4];
+
+		for (int c = 0; c < 4; c++)
+		{
+			corners[c] = (int32_t)floor(middle + ((c & 1) ? 450.0 : -450.0) * slope);
+		}
+
+		int const lift = TrackCarry_RestLift(corners);
+
+		liftsSmall = liftsSmall && lift <= kTrackCarryRiderProbeMm;
+		middle += lift;
+
+		for (int c = 0; c < 4; c++)
+		{
+			everyFrameResting = everyFrameResting && corners[c] + lift >= 0;
+		}
+	}
+
+	Check(everyFrameResting && liftsSmall && middle > 200.0,
+		"a deck tilting 0 to 25 degrees over 10 frames: every corner at or above it after each frame, each lift within the probe (Bishop)");
+}
+
 int main()
 {
 	TestDecide();
@@ -397,6 +443,7 @@ int main()
 	TestInsideVehicle();
 	TestCreaturePin();
 	TestFloorLeaves();
+	TestDeck();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
