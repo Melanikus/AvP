@@ -59,7 +59,8 @@ static std::string YesLine(uint8_t value)
 	return std::string("yes ") + digits + "\n";
 }
 
-// nyc3's line in the servers.cfg the game ships: 104.131.35.41, ports 443 and 27500, and its fingerprint
+// New York's line as the game shipped it until its reserved address (159.89.247.71) replaced 104.131.35.41 on 2026-12-03: 104.131.35.41, ports 443 and
+// 27500, and its fingerprint. A format vector: the bytes stay, whatever the address shipped now
 static uint8_t const kNyc3Fingerprint[kServersTrustFingerprintBytes] = {
 	0xbb, 0x0e, 0x29, 0x58, 0xda, 0xde, 0x79, 0x03, 0x3a, 0x90, 0xf3, 0x48, 0x11, 0xc8, 0x48, 0x37,
 	0xb4, 0x04, 0x70, 0x8c, 0xc0, 0x04, 0xc5, 0xb1, 0xd3, 0x7d, 0x9a, 0x26, 0xf2, 0x8d, 0x66, 0x3e };
