@@ -351,9 +351,11 @@ int main()
 	// password its Password row, and each row's line and kind)
 	std::string const onlinePageOpened = Slice(online, "bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)\n{", "\n}\n");
 	std::string const written = Slice(online, "void WriteTheRows(AVPMENU_ELEMENT *rows)\n\t{", "\n\t}\n");
-	Check(Has(onlinePageOpened, "\tWriteTheRows(rows);\n") && Has(written, "\t\tif (lineCount > 0)\n\t\t{\n\t\t\trowLines[row] = lineCount;\n\t\t\trowKinds[row] = kRowName;\n\t\t\trows[row++] = name;\n") &&
+	// (Modified 2026-12-03 for the AvP port, version 118: no name to send any more, as no access request is sent)
+	Check(Has(onlinePageOpened, "\tWriteTheRows(rows);\n") && Has(written, "\t\tif (lineCount > 0)\n\t\t{\n\t\t\trowLines[row] = lineCount;\n\t\t\trowKinds[row] = kRowNewIdentity;\n\t\t\trows[row++] = newIdentity;\n\t\t}\n") &&
 		Has(written, "rows[row++] = newIdentity;\n\t\t}\n\n\t\trowLines[row] = lineCount;\n\t\trowKinds[row] = kRowBack;\n\t\trows[row++] = back;\n") &&
-		Count(written, "rows[row++] =") == 5, "and its rows are only Back: the name to send and Make a new identity come only with a server (no Copy access code since the open servers)");
+		Count(written, "rows[row++] =") == 4 && !Has(written, "kRowName"),
+		"and its rows are only Back: Make a new identity comes only with a server (no Copy access code since the open servers, no name to send since version 118)");
 	// THE PASSWORD ROWS (added 2026-12-02, the open servers): a line that asks for a password gets a Password row right after its own,
 	// typed into that line's own run-only text (relay_list.cpp), drawn by the page as a * for each character; the rows are written again
 	// for a line found to ask later, never while something is being typed
@@ -365,8 +367,8 @@ int main()
 	std::string const passwordMenus = FileText("3dc/avp/win95/frontend/menus.cpp");
 	Check(Has(passwordMenus, "bool const mayRewrite = AvPMenus.CurrentMenu == AVPMENU_ONLINE && !AvPMenus.UserEnteringText;") &&
 		Has(passwordMenus, "if (OnlineLines_Frame(mayRewrite ? &chosen : NULL))"), "the rows are written again for a line found to ask later, never while something is typed");
-	Check(Has(online, "return row->TextPtr == OnlinePageName ? OnlineLines_OwnRowTop(kOnlinePageRowName) : -1;"),
-		"and only the name to send is drawn as one of the page's own rows: a Password row never is");
+	Check(Has(online, "\tif (row->ElementID == AVPMENU_ELEMENT_TEXTFIELD)\n\t{\n\t\treturn -1;\n\t}") && !Has(online, "OnlinePageName"),
+		"and no text field is drawn as one of the page's own rows: a Password row never is (version 118: the name to send was the one)");
 	// AND IT NEITHER LOADS NOR MAKES THIS PC'S IDENTITY (PO's call, 2026-11-11, Tao 1): a private key on disk it would never use. Every way
 	// the pages reach it asks first, and nothing else on them calls the identity's two doors. With online play the identity is loaded as before.
 	std::string const take = Slice(online, "\tvoid TakeTheIdentity(void)\n\t{", "\n\t}\n");
