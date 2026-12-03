@@ -1,16 +1,26 @@
 // gen-tripwire.js: makes 3dc/render_tripwire_device.h, a stand-in device's methods (a card that refuses everything), from the Windows SDK's own
 // IDirect3DDevice9 declaration in d3d9.h, so none is missed and none is made up. Written 2026-12-03 for the AvP port.
 //
-//   node tools/gen-tripwire.js "<Windows Kits>/10/Include/<version>/shared/d3d9.h" 3dc/render_tripwire_device.h
+//   node tools/gen-tripwire.js 10.0.26100.0        (the Windows SDK's version: the one under Windows Kits\10\Include)
 //
 // Each method: counted (Tripwire_Note: which method, and its caller's return address), every interface out-pointer set to null, a Get
 // method's struct or single DWORD out-parameter zeroed, and a failure returned (D3DERR_INVALIDCALL), so code that checks never reads
 // garbage. A parameter the SDK leaves unnamed gets a name (unnamed<n>), so the body can mark it used.
+//
+// WHAT IT READS AND WRITES, and nothing else: it's given only the SDK's version, held to the form Microsoft numbers it with, and the path is
+// made from the SDK's own folder and that number alone (so nothing typed can lead it elsewhere); it writes only its one header, beside it in
+// the repository.
 const fs = require('fs');
-const [header, out] = process.argv.slice(2);
-if (!header || !out) {
-  throw new Error('give the SDK\'s d3d9.h and the header to write');
+const path = require('path');
+const kKitsInclude = 'C:\\Program Files (x86)\\Windows Kits\\10\\Include';
+const kVersion = /^10\.0\.[0-9]{5}\.[0-9]{1,3}$/;
+const given = process.argv[2];
+if (typeof given !== 'string' || !kVersion.test(given)) {
+  throw new Error('give the Windows SDK\'s version, like 10.0.26100.0');
 }
+const version = path.basename(given);
+const header = path.join(kKitsInclude, version, 'shared', 'd3d9.h');
+const out = path.join(__dirname, '..', '3dc', 'render_tripwire_device.h');
 const h = fs.readFileSync(header, 'utf8').replace(/\r/g, '');
 const start = h.indexOf('DECLARE_INTERFACE_(IDirect3DDevice9, IUnknown)');
 const end = h.indexOf('\n};', start);
@@ -54,7 +64,8 @@ const methods = decls.map((d) => {
 
 const structOut = /^(D3D[A-Z0-9_]+|RECT|PALETTEENTRY)\s*\*$/;
 const lines = [];
-lines.push('// render_tripwire_device.h: made by tools/gen-tripwire.js from the Windows SDK\'s d3d9.h (IDirect3DDevice9, ' + methods.length + ' methods).');
+lines.push('// render_tripwire_device.h: made by tools/gen-tripwire.js from the Windows SDK ' + version + '\'s d3d9.h (IDirect3DDevice9, ' + methods.length
+  + ' methods).');
 lines.push('// Not written by hand: run the tool again, never edit this. A stand-in for the card that refuses everything and counts each call,');
 lines.push('// for the tests that need one (one_pixel_picture_test.cpp): its includer defines Tripwire_Note(int call, void *where) before it.');
 lines.push('');
