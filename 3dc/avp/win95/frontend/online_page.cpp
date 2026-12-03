@@ -11,6 +11,7 @@
 #include "language.h"
 #include "user_profile.h"
 #include "relay_list.h"
+#include "net_relay.h"          // what a password may be (NetRelay_PasswordIsGood)
 #include "net_identity_run.h"   // this run's identity, from networking.cpp
 #include "server_yes_page.h"    // the yes page, opened for one line
 #include "online_page.h"
@@ -28,6 +29,7 @@ static_assert(kOnlinePageSmallLine == HUD_FONT_HEIGHT, "the small font's height 
 static_assert(kOnlinePageBigLine == MENU_FONT_HEIGHT, "the big font's height is MENU_FONT_HEIGHT");
 static_assert(kOnlinePageLeft == MENU_LEFTXEDGE && kOnlinePageRight == MENU_RIGHTXEDGE, "the page's edges are the menus' own");
 static_assert(kOnlinePageMostLines == kServersCfgMostLines, "a row for every line servers.cfg can have");
+static_assert(kOnlinePagePasswordMostStars == static_cast<int>(kNetRelayPasswordMost), "a * for each character a password can have");
 
 char OnlinePageName[kRelayAccessNameMostBytes + 1];
 
@@ -39,6 +41,18 @@ namespace
 	uint32_t lastAskedAt[kOnlinePageMostLines];     // when (GetTickCount)
 	bool nameStarted = false;                       // the profile's name has been put in the name row, once this run
 	TEXTSTRING_ID answer = TEXTSTRING_BLANK;        // the page's answer to the last thing pressed, under the title
+
+	// THE PASSWORD ROWS (added 2026-12-02, the open servers). linesAsk: each line found to ask for a password this run
+	// (RelayListLineNow.asksPassword), kept for the run, so a find that starts over never takes a row away under the player's hands.
+	// writtenAsk: the same as the rows were last written, which the drawing follows. For each row, its line (a line's row and its Password
+	// row) or lineCount (the page's own rows, past every line), and its kind: so the chosen row's line picks the screenful, and the chosen
+	// row is found again when the rows are written again. The passwords themselves are relay_list.cpp's.
+	enum RowKind { kRowLine, kRowPassword, kRowName, kRowNewIdentity, kRowBack, kRowEnd };
+	bool linesAsk[kOnlinePageMostLines];
+	bool writtenAsk[kOnlinePageMostLines];
+	int rowLines[kOnlinePageRowRoom];
+	RowKind rowKinds[kOnlinePageRowRoom];
+	AVPMENU_ELEMENT *pageRows = NULL;   // the rows OnlineLines_Opened was given, to write them again
 
 	bool haveIdentity = false;
 	uint8_t ourStatics[kNetIdentityStaticBytes];
@@ -230,6 +244,96 @@ namespace
 		int const place = row - kOnlinePageLineRowFirst;
 		return place >= 0 && place < lineCount ? place : -1;
 	}
+
+	// The line a row of the page is for (by its place among the rows): its line, or lineCount for one of the page's own rows
+	int LineOfRow(int row)
+	{
+		return row >= 0 && row < kOnlinePageRowRoom ? rowLines[row] : lineCount;
+	}
+
+	// The line whose Password row this is, or -1: told by the text it types into, which is that line's own (RelayList_PasswordTextOn)
+	int PlaceOfPasswordRow(const AVPMENU_ELEMENT *row)
+	{
+		for (int place = 0; row && row->ElementID == AVPMENU_ELEMENT_TEXTFIELD && place < lineCount; place++)
+		{
+			if (writtenAsk[place] && row->TextPtr == RelayList_PasswordTextOn(place))
+			{
+				return place;
+			}
+		}
+
+		return -1;
+	}
+
+	// Each line found to ask for a password since the last look is kept as one that does. True when the rows don't show one yet.
+	bool RowsAreBehind(void)
+	{
+		bool behind = false;
+
+		for (int place = 0; place < lineCount; place++)
+		{
+			RelayListLineNow now;
+
+			if (!linesAsk[place] && RelayList_LineNow(place, &now) && now.asksPassword)
+			{
+				linesAsk[place] = true;
+			}
+
+			behind = behind || linesAsk[place] != writtenAsk[place];
+		}
+
+		return behind;
+	}
+
+	// The page's rows: for each line, its row, then its Password row when it asks for a password; then the name to send, Make a new
+	// identity and Back. The name and the identity are only for asking a server, so with no server (no good servers.cfg line, as in every
+	// build that plays no online games) the page has only Back. Each row's line and kind are written with it.
+	void WriteTheRows(AVPMENU_ELEMENT *rows)
+	{
+		int row = 0;
+
+		for (int place = 0; place < lineCount; place++)
+		{
+			AVPMENU_ELEMENT const line = {AVPMENU_ELEMENT_ONLINE_ACCESS, {TEXTSTRING_BLANK}, {static_cast<uint32_t>(kOnlinePageLineRowFirst + place)}, {0}, {0},
+				TEXTSTRING_ONLINE_LINE_HELP};
+			rowLines[row] = place;
+			rowKinds[row] = kRowLine;
+			rows[row++] = line;
+			char *const text = linesAsk[place] ? RelayList_PasswordTextOn(place) : NULL;
+			writtenAsk[place] = text != NULL;
+
+			if (text)
+			{
+				AVPMENU_ELEMENT const password = {AVPMENU_ELEMENT_TEXTFIELD, {TEXTSTRING_ONLINE_PASSWORD}, {static_cast<uint32_t>(kNetRelayPasswordMost)},
+					{(int*)text}, {0}, TEXTSTRING_ONLINE_PASSWORD_HELP};
+				rowLines[row] = place;
+				rowKinds[row] = kRowPassword;
+				rows[row++] = password;
+			}
+		}
+
+		AVPMENU_ELEMENT const name = {AVPMENU_ELEMENT_TEXTFIELD, {TEXTSTRING_ACCESS_NAME}, {kRelayAccessNameMostBytes}, {(int*)OnlinePageName}, {0}, TEXTSTRING_ACCESS_NAME_HELP};
+		AVPMENU_ELEMENT const newIdentity = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_ACCESS_NEWID}, {AVPMENU_ONLINE_NEW_IDENTITY}, {0}, {0}, TEXTSTRING_ONLINE_NEWID_HELP};
+		AVPMENU_ELEMENT const back = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_SERVERS_BACK}, {AVPMENU_MULTIPLAYER}, {0}, {0}, TEXTSTRING_BLANK};
+		AVPMENU_ELEMENT const end = {AVPMENU_ELEMENT_ENDOFMENU};
+
+		if (lineCount > 0)
+		{
+			rowLines[row] = lineCount;
+			rowKinds[row] = kRowName;
+			rows[row++] = name;
+			rowLines[row] = lineCount;
+			rowKinds[row] = kRowNewIdentity;
+			rows[row++] = newIdentity;
+		}
+
+		rowLines[row] = lineCount;
+		rowKinds[row] = kRowBack;
+		rows[row++] = back;
+		rowLines[row] = lineCount;
+		rowKinds[row] = kRowEnd;
+		rows[row] = end;
+	}
 }
 
 bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
@@ -243,30 +347,10 @@ bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
 	StartTheName();
 	TakeTheIdentity();
 
-	// A row for each line, the same for every line, then the page's own: the name to send, Make a new identity, Back
-	int row = 0;
-
-	for (int place = 0; place < lineCount; place++)
-	{
-		AVPMENU_ELEMENT const line = {AVPMENU_ELEMENT_ONLINE_ACCESS, {TEXTSTRING_BLANK}, {static_cast<uint32_t>(kOnlinePageLineRowFirst + place)}, {0}, {0},
-			TEXTSTRING_ONLINE_LINE_HELP};
-		rows[row++] = line;
-	}
-
-	AVPMENU_ELEMENT const name = {AVPMENU_ELEMENT_TEXTFIELD, {TEXTSTRING_ACCESS_NAME}, {kRelayAccessNameMostBytes}, {(int*)OnlinePageName}, {0}, TEXTSTRING_ACCESS_NAME_HELP};
-	AVPMENU_ELEMENT const newIdentity = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_ACCESS_NEWID}, {AVPMENU_ONLINE_NEW_IDENTITY}, {0}, {0}, TEXTSTRING_ONLINE_NEWID_HELP};
-	AVPMENU_ELEMENT const back = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_SERVERS_BACK}, {AVPMENU_MULTIPLAYER}, {0}, {0}, TEXTSTRING_BLANK};
-	AVPMENU_ELEMENT const end = {AVPMENU_ELEMENT_ENDOFMENU};
-	// The name and the identity are only for asking a server, so with no server (no good servers.cfg line, as in every build that plays no
-	// online games) the page has only Back.
-	if (lineCount > 0)
-	{
-		rows[row++] = name;
-		rows[row++] = newIdentity;
-	}
-
-	rows[row++] = back;
-	rows[row] = end;
+	// A row for each line, the same for every line, and its Password row when it asks for a password; then the page's own
+	RowsAreBehind();
+	pageRows = rows;
+	WriteTheRows(rows);
 
 	// PO's ruling, 2026-11-09, kept for each line: a line this run has already asked is asked again as the page opens, since that sends
 	// nothing new, only the same name and key. Never a line not asked this run, and never within a minute of its last request.
@@ -318,7 +402,7 @@ bool OnlineLines_QuestionOpened(void)
 	return true;
 }
 
-void OnlineLines_Frame(void)
+bool OnlineLines_Frame(int *chosen)
 {
 	// Each answer that has come: its row reads it from relay_list.cpp as it's drawn (RelayList_LineNow). An approval is found at once
 	// (added 2026-11-11 by Melanikus for the AvP port, the owner's "all authorized ones show up"): one find for every answer of the frame.
@@ -335,6 +419,29 @@ void OnlineLines_Frame(void)
 	{
 		RelayList_FindGames();
 	}
+
+	// A line found to ask for a password gets its Password row (added 2026-12-02, the open servers): the rows are written again, never
+	// while something is being typed (chosen is NULL then), and the chosen row is found again
+	if (!RowsAreBehind() || !chosen || !pageRows)
+	{
+		return false;
+	}
+
+	int const was = *chosen;
+	int const line = LineOfRow(was);
+	RowKind const kind = was >= 0 && was < kOnlinePageRowRoom ? rowKinds[was] : kRowBack;
+	WriteTheRows(pageRows);
+
+	for (int row = 0; row < kOnlinePageRowRoom && rowKinds[row] != kRowEnd; row++)
+	{
+		if (rowKinds[row] == kind && rowLines[row] == line)
+		{
+			*chosen = row;
+			break;
+		}
+	}
+
+	return true;
 }
 
 bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
@@ -423,7 +530,7 @@ void OnlineLines_DrawTop(int chosen)
 	}
 
 	// Which lines are shown, when they don't all fit. A chosen row past the lines' (one of the page's own) shows the last screenful.
-	OnlinePageView const view = OnlineLines_View(lineCount, chosen);
+	OnlinePageView const view = OnlineLines_View(lineCount, LineOfRow(chosen), writtenAsk);
 	OnlineLines_CountLine(lineCount, view, line, sizeof(line));
 
 	if (line[0])
@@ -481,8 +588,36 @@ void OnlineLines_DrawTop(int chosen)
 	}
 }
 
-bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen)
+bool OnlineLines_IsPasswordRow(const AVPMENU_ELEMENT *row)
 {
+	return PlaceOfPasswordRow(row) >= 0;
+}
+
+bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing)
+{
+	OnlinePageView const view = OnlineLines_View(lineCount, LineOfRow(chosen), writtenAsk);
+	int const passwordOf = PlaceOfPasswordRow(row);
+
+	// A line's Password row (added 2026-12-02, the open servers): its block's third small line, a * for each character, never one of them
+	if (passwordOf >= 0)
+	{
+		int const top = OnlineLines_PasswordTop(passwordOf, view, writtenAsk);
+
+		if (top >= 0)
+		{
+			RelayListLineNow now;
+			bool const refused = RelayList_LineNow(passwordOf, &now) && now.passwordRefused;
+			size_t const typed = strnlen(row->TextPtr, kNetRelayPasswordMost + 1);
+			OnlinePagePasswordWords const words = { GetTextString(TEXTSTRING_ONLINE_PASSWORD), GetTextString(TEXTSTRING_ONLINE_PASSWORD_NONE),
+				GetTextString(TEXTSTRING_ONLINE_PASSWORD_NOT_GOOD), GetTextString(TEXTSTRING_ONLINE_PASSWORD_REFUSED) };
+			char field[260];
+			OnlineLines_PasswordLine(words, typed, NetRelay_PasswordIsGood(row->TextPtr, typed), refused, typing, field, sizeof(field));
+			SmallLine(field, top, brightness);
+		}
+
+		return true;
+	}
+
 	if (!row || row->ElementID != AVPMENU_ELEMENT_ONLINE_ACCESS)
 	{
 		return false;
@@ -495,7 +630,7 @@ bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int cho
 		return false;
 	}
 
-	int const top = OnlineLines_RowTop(place, OnlineLines_View(lineCount, chosen));
+	int const top = OnlineLines_RowTop(place, view, writtenAsk);
 	RelayListLineNow now;
 
 	if (top < 0 || !RelayList_LineNow(place, &now))
@@ -533,9 +668,10 @@ int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row)
 		return -1;
 	}
 
+	// The name to send; a line's Password row is drawn by the page itself (OnlineLines_DrawLineRow), never here
 	if (row->ElementID == AVPMENU_ELEMENT_TEXTFIELD)
 	{
-		return OnlineLines_OwnRowTop(kOnlinePageRowName);
+		return row->TextPtr == OnlinePageName ? OnlineLines_OwnRowTop(kOnlinePageRowName) : -1;
 	}
 
 	if (row->ElementID == AVPMENU_ELEMENT_GOTOMENU && row->MenuToGoTo == AVPMENU_ONLINE_NEW_IDENTITY)

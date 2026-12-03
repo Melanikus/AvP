@@ -36,12 +36,12 @@ static void TheRowsFit(int count, const char *what)
 
 	for (int chosen = -1; chosen <= count + kOnlinePageOwnRows; chosen++)
 	{
-		OnlinePageView const view = OnlineLines_View(count, chosen);
+		OnlinePageView const view = OnlineLines_View(count, chosen, NULL);
 		int lastBottom = kOnlinePageRowsTop;
 
 		for (int place = 0; place < count; place++)
 		{
-			int const top = OnlineLines_RowTop(place, view);
+			int const top = OnlineLines_RowTop(place, view, NULL);
 
 			if (top < 0)
 			{
@@ -55,7 +55,7 @@ static void TheRowsFit(int count, const char *what)
 		// (A line past servers.cfg's 64 is never read, so there's no row for it to show: modified 2026-11-11 by Melanikus for the AvP port)
 		if (chosen >= 0 && chosen < count && chosen < kOnlinePageMostLines)
 		{
-			chosenShown = chosenShown && OnlineLines_RowTop(chosen, view) >= 0;
+			chosenShown = chosenShown && OnlineLines_RowTop(chosen, view, NULL) >= 0;
 		}
 
 		fits = fits && view.shown <= kOnlinePageMostShown && view.first >= 0 && view.first + view.shown <= (count < kOnlinePageMostLines ? count : kOnlinePageMostLines);
@@ -63,6 +63,66 @@ static void TheRowsFit(int count, const char *what)
 
 	std::string const said = std::string(what) + ": every shown row fits under the one before, inside the rows' room, and the chosen line is always shown";
 	Check(fits && chosenShown, said.c_str());
+}
+
+// THE PASSWORD ROW (added 2026-12-02, the open servers): with some lines asking for a password, in a pattern made from pattern's bits (bit
+// place % 8), every chosen row: each shown block fits under the one before, inside the lines' room, its Password field inside its own
+// block; the chosen line is always shown; screenfuls follow on with no line left out
+static void TheRowsFitAsking(int count, unsigned pattern, const char *what)
+{
+	bool asks[kOnlinePageMostLines] = {};
+
+	for (int place = 0; place < kOnlinePageMostLines; place++)
+	{
+		asks[place] = ((pattern >> (place % 8)) & 1) != 0;
+	}
+
+	bool fits = true;
+	bool chosenShown = true;
+	bool covered = true;
+	int const lines = count < kOnlinePageMostLines ? count : kOnlinePageMostLines;
+	int nextFirst = 0;
+
+	for (int chosen = -1; chosen <= count + kOnlinePageOwnRows; chosen++)
+	{
+		OnlinePageView const view = OnlineLines_View(count, chosen, asks);
+		int lastBottom = kOnlinePageRowsTop;
+
+		for (int place = 0; place < lines; place++)
+		{
+			int const top = OnlineLines_RowTop(place, view, asks);
+			int const password = OnlineLines_PasswordTop(place, view, asks);
+
+			if (top < 0)
+			{
+				fits = fits && password < 0;
+				continue;
+			}
+
+			int const bottom = top + OnlineLines_BlockHeight(asks[place]);
+			fits = fits && top >= lastBottom && bottom <= kOnlinePageRowsTop + kOnlinePageLinesRoom && bottom <= kOnlinePageCountTop;
+			fits = fits && (asks[place] ? password == top + 2 * kOnlinePageSmallLine && password + kOnlinePageSmallLine <= bottom : password < 0);
+			lastBottom = bottom;
+		}
+
+		if (chosen >= 0 && chosen < lines)
+		{
+			chosenShown = chosenShown && OnlineLines_RowTop(chosen, view, asks) >= 0;
+
+			// Each new screenful starts where the last one ended, so walking the chosen line through every line shows every one
+			if (chosen > 0 && chosen == view.first)
+			{
+				covered = covered && view.first == nextFirst;
+			}
+
+			nextFirst = view.first + view.shown;
+		}
+
+		fits = fits && (lines == 0 ? view.shown == 0 : view.shown >= 1) && view.first >= 0 && view.first + view.shown <= lines;
+	}
+
+	std::string const said = std::string(what) + ": every shown block and its Password field fit, in the lines' room, the chosen line is shown, and no line is left out";
+	Check(fits && chosenShown && covered && nextFirst == lines, said.c_str());
 }
 
 static OnlinePageWords TheWords(void)
@@ -107,11 +167,69 @@ int main()
 	TheRowsFit(64, "64 lines");
 	TheRowsFit(500, "more lines than servers.cfg is ever read for");
 
-	OnlinePageView const nine = OnlineLines_View(9, 8);
+	// THE PASSWORD ROW (added 2026-12-02, the open servers)
+	bool sameAsBefore = true;
+
+	for (int count = 0; count <= 70; count++)
+	{
+		for (int chosen = -1; chosen <= count + kOnlinePageOwnRows; chosen++)
+		{
+			OnlinePageView const none = OnlineLines_View(count, chosen, NULL);
+			int const place = chosen < 0 ? 0 : chosen;
+			int const lines = count < kOnlinePageMostLines ? count : kOnlinePageMostLines;
+			int const want = lines == 0 ? 0 : ((place >= lines ? lines - 1 : place) / kOnlinePageMostShown) * kOnlinePageMostShown;
+			sameAsBefore = sameAsBefore && none.first == want && none.shown == (lines - want < kOnlinePageMostShown ? lines - want : kOnlinePageMostShown) &&
+				(lines == 0 || OnlineLines_RowTop(none.first, none, NULL) == kOnlinePageRowsTop);
+		}
+	}
+
+	Check(sameAsBefore, "with no line asking for a password, the screenfuls are four lines each, as before");
+	unsigned const patterns[] = { 0x00u, 0xFFu, 0x55u, 0xAAu, 0x01u, 0x80u, 0x49u, 0xB6u };
+
+	for (unsigned pattern : patterns)
+	{
+		for (int count : { 1, 2, 3, 5, 9, 17, 64, 500 })
+		{
+			char what[64];
+			snprintf(what, sizeof(what), "%d lines, those asking 0x%02X", count, pattern);
+			TheRowsFitAsking(count, pattern, what);
+		}
+	}
+
+	bool allAsk[kOnlinePageMostLines];
+	memset(allAsk, 1, sizeof(allAsk));
+	OnlinePageView const two = OnlineLines_View(9, 0, allAsk);
+	Check(two.first == 0 && two.shown == 2 && OnlineLines_PasswordTop(1, two, allAsk) == kOnlinePageRowsTop + OnlineLines_BlockHeight(true) + 2 * kOnlinePageSmallLine,
+		"with every line asking, two fit a screenful, each with its Password field as its third small line");
+	bool noneAsk[kOnlinePageMostLines] = {};
+	Check(OnlineLines_PasswordTop(0, OnlineLines_View(9, 0, noneAsk), noneAsk) == -1 && OnlineLines_PasswordTop(5, two, allAsk) == -1,
+		"a line that doesn't ask has no Password field, and a line not shown has none drawn");
+
+	OnlinePagePasswordWords const passwordWords = { "Password: ", "none yet: Enter to type it", "(12 to 52 letters, digits and signs)",
+		"The server refused you: a wrong password, a ban, or it's full." };
+	char field[260];
+	OnlineLines_PasswordLine(passwordWords, 0, false, false, false, field, sizeof(field));
+	Check(strcmp(field, "Password: none yet: Enter to type it") == 0, "a Password field with nothing typed says so");
+	OnlineLines_PasswordLine(passwordWords, 0, false, true, false, field, sizeof(field));
+	Check(strcmp(field, "Password: The server refused you: a wrong password, a ban, or it's full.") == 0,
+		"and after the relay refused the last one, it says that, in the row");
+	OnlineLines_PasswordLine(passwordWords, 12, true, false, false, field, sizeof(field));
+	Check(strcmp(field, "Password: ************") == 0, "12 characters typed show as 12 stars, never the characters");
+	OnlineLines_PasswordLine(passwordWords, 5, false, true, true, field, sizeof(field));
+	Check(strcmp(field, "Password: *****_ (12 to 52 letters, digits and signs)") == 0, "while it's typed, a _ after the stars, and the rule while it can't be sent");
+	OnlineLines_PasswordLine(passwordWords, 0, false, true, true, field, sizeof(field));
+	Check(strcmp(field, "Password: _ (12 to 52 letters, digits and signs)") == 0, "typing again after a refusal shows the field, not the refusal");
+	OnlineLines_PasswordLine(passwordWords, 500, true, false, false, field, sizeof(field));
+	Check(strlen(field) == strlen("Password: ") + kOnlinePagePasswordMostStars, "never more stars than a password can have");
+	char cramped[4];
+	OnlineLines_PasswordLine(passwordWords, 12, true, false, false, cramped, sizeof(cramped));
+	Check(strcmp(cramped, "Pas") == 0, "and a field with too little room is cut short, never written past");
+
+	OnlinePageView const nine = OnlineLines_View(9, 8, NULL);
 	char count[32];
 	OnlineLines_CountLine(9, nine, count, sizeof(count));
 	Check(nine.first == 8 && nine.shown == 1 && strcmp(count, "9-9 / 9") == 0, "with 9 lines, the 9th chosen shows the last screenful, and says which");
-	OnlineLines_CountLine(2, OnlineLines_View(2, 0), count, sizeof(count));
+	OnlineLines_CountLine(2, OnlineLines_View(2, 0, NULL), count, sizeof(count));
 	Check(count[0] == 0, "and with 2, there's no count: they all fit");
 
 	Check(OnlineLines_RefusedShown(0) == 0 && OnlineLines_RefusedShown(kOnlinePageMostRefused) == kOnlinePageMostRefused &&
