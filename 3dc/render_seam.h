@@ -106,6 +106,14 @@ extern int  RenderSeam_ScreenEvery;  // -renderscreenevery=K; 0 when there's non
 // Called first thing in FlipBuffers (d3_func.cpp): saves the finished screen when -renderscreenat or -renderscreenevery asks for this frame
 void RenderSeam_ScreenBeforeItsShown();
 
+// THE SIM'S DRAWING, MEASURED (-rendertickdraws=N): while the sim's tick runs (UpdateGame, winmain.cpp), RenderSeam_InTheTick is true,
+// and every render list item added then is counted by the list and the address that added it. At frame N the log says the table, each
+// place as AvPx.exe+offset, the same form as a crash line, to be named with the build's AvPx.map. That is the drawing the sim does
+// itself, which the split has to move out of the tick.
+extern bool RenderSeam_InTheTick;
+extern int  RenderSeam_TickDrawsAt;   // -rendertickdraws=N; 0 when not counted
+void RenderSeam_NoteATickDraw(const char *list, void *caller);
+
 // The clock the shoulder lamps flicker by, in seconds (ShoulderLamp_Flicker): the wall clock, as always, or with -renderfixedtime the
 // game's frames at 16 ms each, so that two runs flicker alike
 double RenderSeam_FlickerSeconds();

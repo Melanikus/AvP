@@ -594,6 +594,21 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_FixedTime;
 		extern bool RenderSeam_DropSurface;
 		extern bool RenderSeam_DropLight;
+		extern int RenderSeam_TickDrawsAt;
+		if (char const *tickSwitch = devNumber("-rendertickdraws="))
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(tickSwitch + strlen("-rendertickdraws="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				RenderSeam_TickDrawsAt = (int)asked;
+				LogString("render seam: the drawing done during the sim's tick is counted, and said at frame " + std::to_string(asked) + " (-rendertickdraws)");
+			}
+			else
+			{
+				LogString("render seam: -rendertickdraws= takes a frame from 1 to 1000000, so nothing is counted");
+			}
+		}
 		if (devSwitch("-renderdroplight"))
 		{
 			RenderSeam_DropLight = true;
@@ -1254,7 +1269,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 							DoAllShapeAnimations();
 
+							// The sim's tick: the render seam's -rendertickdraws counts the drawing done inside it (render_seam.h)
+							extern bool RenderSeam_InTheTick;
+							RenderSeam_InTheTick = true;
 							UpdateGame();
+							RenderSeam_InTheTick = false;
 						}
 
 						{
