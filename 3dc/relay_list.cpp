@@ -2426,7 +2426,9 @@ static bool LineIsOurs(int place)
 	return place >= 0 && place < theFile.serverCount && ServersCfg_IsShipped(theFile.servers[place], ShippedServers());
 }
 
-// The player's access on a line, in the pages' terms, from that line's last answer this run
+// The player's access on a line, in the pages' terms. Modified 2026-12-03 for the AvP port (version 118: approval is gone; every server
+// is open, with a password where it asks): it's the line's own visit's answer, approved once the line has answered, as no request
+// decides it any more. Its relay checks each key, and its ban, itself as a player hosts or joins, and says so with its refusal.
 static int AccessOn(int place, const char **why)
 {
 	*why = NULL;
@@ -2437,37 +2439,27 @@ static int AccessOn(int place, const char **why)
 	}
 
 	EnterCriticalSection(&shared->lock);
-	bool const asking = shared->accessAskingOn[place];
-	bool const answered = shared->accessAnsweredOn[place];
-	RelayAccessAnswer const answer = shared->accessAnswerOn[place];
-	const char *const failed = shared->accessWhyOn[place];
+	int const state = shared->lineStates[place];
+	const char *const lineWhy = shared->lineWhys[place];
 	LeaveCriticalSection(&shared->lock);
 
-	if (asking)
+	if (state == kRelayLineAnswered)
+	{
+		return kRelayAccessIsApproved;
+	}
+
+	if (state == kRelayLineAsking)
 	{
 		return kRelayAccessAsking;
 	}
 
-	if (!answered)
+	if (state == kRelayLineNoAnswer)
 	{
-		*why = failed;
-		return failed ? kRelayAccessNoAnswer : kRelayAccessNotAsked;
+		*why = lineWhy;
+		return kRelayAccessNoAnswer;
 	}
 
-	switch (answer)
-	{
-		case kRelayAccessWaiting:
-			return kRelayAccessWaitingApproval;
-		case kRelayAccessApproved:
-			return kRelayAccessIsApproved;
-		case kRelayAccessRefused:
-		case kRelayAccessRevoked:
-			return kRelayAccessIsRefused;
-		default:
-			// The list didn't take the request (its name, key or shape), or wasn't taking any just then: in the game's own words for that answer
-			*why = RelayAccess_AnswerWords(answer);
-			return kRelayAccessNoAnswer;
-	}
+	return kRelayAccessNotAsked;
 }
 
 bool RelayList_LineNow(int place, RelayListLineNow *out)
