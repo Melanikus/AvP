@@ -250,6 +250,9 @@ void Hudson_NetSay(const char *stage);
 // A test run's log says what a damage message from another machine landed on. A real game says nothing.
 void Hudson_NetSayAHit(int ammo, STRATEGYBLOCK const *hit);
 
+// A test run's log says a chat line came from another machine: who sent it and how many letters, never its words. A real game says nothing.
+void Hudson_NetSayAChatLineArrived(int fromPlayer, int letters);
+
 // And when an NPC's death reaches it, so a ghost that died can be told from one that only timed out.
 void Hudson_NetSayAnNpcDied(int deathCode);
 

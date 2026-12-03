@@ -277,19 +277,25 @@ const kSteps = {
     return pass(`${died.map((m) => m.words).join(' and ')} died and came back alive`);
   },
 
-  // One player sent a chat line, and the other's game got it. A log holds how long it was and who sent it, never its words.
+  // One player sent a chat line, and the other's game got all of it: as many letters came as went. A log holds how long it was and who
+  // sent it, never its words.
   chat(pair, machines) {
     const broken = unreadable(machines);
     if (broken) return broken;
-    const sent = machines.filter((m) => m.log.some((l) => /^hudson: a chat line is sent, \d+ letters$/.test(l)));
-    if (sent.length === 0) return fail('no chat line was sent: neither log has "hudson: a chat line is sent, N letters"');
+    const said = [];
 
-    for (const m of sent) {
+    for (const m of machines) {
+      const sent = m.log.map((l) => l.match(/^hudson: a chat line is sent, (\d+) letters$/)).filter(Boolean).map((x) => x[1]);
+      if (sent.length === 0) continue;
       const other = machines.find((o) => o !== m);
-      if (!other.log.some((l) => /^net: a chat line arrived from player \d+, \d+ letters$/.test(l))) return fail(`${m.words} sent a chat line, and ${other.words}'s log never says one arrived`);
+      const came = other.log.map((l) => l.match(/^net: a chat line arrived from player (-?\d+), (\d+) letters$/)).filter(Boolean);
+      if (came.length === 0) return fail(`${m.words} sent a chat line, and ${other.words}'s log never says one arrived`);
+      if (!came.some((x) => x[2] === sent[0])) return fail(`${m.words} sent ${sent[0]} letters, and ${other.words}'s got ${came.map((x) => x[2]).join(', ')}`);
+      said.push(`${m.words} sent ${sent[0]} letters, and ${other.words} got them from player ${came[0][1]}`);
     }
 
-    return pass(`${sent.map((m) => m.words).join(' and ')} sent a chat line, and the other got it`);
+    if (said.length === 0) return fail('no chat line was sent: neither log has "hudson: a chat line is sent, N letters"');
+    return pass(said.join('; '));
   },
 
   // One player rode the trolley: his game says the track carried him, and both games saw the track move. Every way a track can treat a

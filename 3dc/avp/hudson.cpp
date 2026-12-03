@@ -8611,6 +8611,60 @@ void Hudson_NetSayAnNpcDied(int deathCode)
 	}
 }
 
+// say= (added 2026-12-03 for the AvP port, the two-player test): a chat line from the other machine, by the player who sent it and its
+// length. Its words stay out of the log, as they are a player's own. At most 500, so a game that floods them can't fill the log.
+void Hudson_NetSayAChatLineArrived(int fromPlayer, int letters)
+{
+	static int said = 0;
+
+	if (!HudsonRunIsOn || plan.netMode == kHudsonNetNone || said >= 500)
+	{
+		return;
+	}
+
+	said++;
+
+	char line[100];
+
+	_snprintf(line, sizeof(line) - 1, "net: a chat line arrived from player %d, %d letters", fromPlayer, letters);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+}
+
+// say=N: N seconds after the smoke test, once in the run, the host sends the other player one chat line, the way a player's typed line goes
+// (AddNetMsg_ChatBroadcast, to every player, not only his own kind). The game sends only while it's playing, so until then it waits. The log
+// says how many letters went, as the other game's says how many came (Hudson_NetSayAChatLineArrived).
+static void Hudson_NetSayAtItsTime(DWORD now)
+{
+	static DWORD smokeOverAt = 0;
+	static bool said = false;
+
+	if (plan.sayAtSeconds == 0 || said || plan.netMode != kHudsonNetHost)
+	{
+		return;
+	}
+
+	if (smokeOverAt == 0)
+	{
+		smokeOverAt = now;
+	}
+
+	if (now - smokeOverAt < (DWORD)plan.sayAtSeconds * 1000 || netGameData.myGameState != NGS_Playing)
+	{
+		return;
+	}
+
+	static char words[] = "Hudson here, can you read this";
+	said = true;
+	AddNetMsg_ChatBroadcast(words, FALSE);
+
+	char line[80];
+
+	_snprintf(line, sizeof(line) - 1, "hudson: a chat line is sent, %d letters", (int)(sizeof(words) - 1));
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+}
+
 void Hudson_NetSayAHit(int ammo, STRATEGYBLOCK const *hit)
 {
 	static int said = 0;
@@ -11591,6 +11645,8 @@ void Hudson_NetInput(void *playerStatus)
 		started = now;
 		return;
 	}
+
+	Hudson_NetSayAtItsTime(now);
 
 	if (plan.coopWalk)
 	{

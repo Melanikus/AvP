@@ -8035,6 +8035,8 @@ static unsigned char *ProcessNetMsg_ChatBroadcast(unsigned char *subMessagePtr, 
 		// Every chat line says who's speaking, and can't break into a line that looks like the game's own
 		NetCleanText(OnScreenMessageBuffer, sizeof(OnScreenMessageBuffer));
 		NewOnScreenMessage(OnScreenMessageBuffer);
+		// A test run's log says it came, and how long it was (the count above takes in its end marker): never its words
+		Hudson_NetSayAChatLineArrived((int)senderId, stringLength - 1);
 
 		/* KJL 99/2/5 - play 'incoming message' sound */
 		switch (netGameData.playerData[playerIndex].characterType)
