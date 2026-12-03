@@ -125,10 +125,16 @@ extern int RenderSeam_RandomDrawsAt;   // -renderrandomdraws=N; 0 when not count
 // to run, so the random numbers come in the same order.
 //   -renderroomsinthetick   the rooms in play and the things in them (AllNewModuleHandler, and DoObjectVisibilities through it), which
 //                           AvpShowViews decided (view.cpp)
+//   -renderwaterinthetick   every water of the level checked for what's in it (CheckForObjectsInWater: fires out, flares float, the
+//                           player in water, ripples), every frame, by D3D_WaterInTheTick (d3d_render.cpp), instead of only the water
+//                           the drawing shows. A behaviour change, on purpose: a server, which shows nothing, must do the same
+//   -renderwaterwrong=F     its control: from frame F the step checks each water 100,000 units too high, so nothing is in it
 //   -renderroomswrong=F     its control: from frame F the step decides them, then empties the list of rooms in view and runs the
 //                           visibility pass again, so everything goes far, which the compares must find
 extern bool RenderSeam_RoomsInTheTick;
 extern int  RenderSeam_RoomsWrongFrom;
+extern bool RenderSeam_WaterInTheTick;
+extern int  RenderSeam_WaterWrongFrom;
 
 // -renderextradraws=N: N more random numbers drawn as each frame's drawing starts (winmain.cpp), the check for -renderownrandom: without
 // the drawing's own ring they come from the sim's and must change the sim; with it, they must not
