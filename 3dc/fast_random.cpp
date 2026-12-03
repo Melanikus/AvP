@@ -103,3 +103,41 @@ int FastRandom(void)
 
 	return Draw(mainRing);
 }
+
+// One whole number as its four bytes, lowest first, at out; gives back where the next byte goes
+static uint8_t *PutFourBytes(uint8_t *out, uint32_t number)
+{
+	for (int i = 0; i < 4; i++)
+	{
+		*out++ = (uint8_t)(number >> (8 * i));
+	}
+
+	return out;
+}
+
+// One ring as fast_random.h's FastRandom_StateBytes says; gives back where the next byte goes
+template <int kSize>
+static uint8_t *PutRing(uint8_t *out, const RandomRing<kSize> &ring)
+{
+	for (int i = 0; i < kSize; i++)
+	{
+		out = PutFourBytes(out, ring.numbers[i]);
+	}
+
+	out = PutFourBytes(out, (uint32_t)ring.at);
+	*out++ = ring.started ? 1 : 0;
+
+	return out;
+}
+
+size_t FastRandom_StateBytes(uint8_t *out, size_t room)
+{
+	if (!out || room < kFastRandomStateBytes)
+	{
+		return 0;
+	}
+
+	uint8_t *const end = PutRing(PutRing(out, mainRing), seededRing);
+
+	return (size_t)(end - out);
+}
