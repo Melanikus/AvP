@@ -1583,7 +1583,7 @@ bool RelayList_AgreeToTheLineAt(int place)
 	{
 		TheLineIsAgreed(theFile.servers[place]);
 		ServersTrust_Add(&yeses, hash);
-		NetIdentityStore_KeepTrust(yeses);
+		ServersYesStore_Keep(yeses);
 	}
 
 	if (shared && place == theServer.inUse)

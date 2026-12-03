@@ -1,6 +1,7 @@
-// The test of the player's yeses kept between runs (3dc/net_identity_store.cpp), of the game identities made fresh for each game, and
+// The test of the player's yeses kept between runs (3dc/servers_yes_store.cpp), of the game identities made fresh for each game, and
 // that no identity is kept. Written 2026-11-09 for the AvP port, as the test of the kept identity (#21). Modified 2026-12-03 for the AvP
-// port, version 118: no identity is kept any more, so its tests went with it (REMOVED-CODE.md), and this tries the yeses' file.
+// port, version 118: no identity is kept any more, so its tests went with it (REMOVED-CODE.md), and this tries the yeses' file. It
+// was net_identity_store_test until the store took the yeses' name.
 //
 // WHAT IT TESTS
 //
@@ -13,9 +14,9 @@
 //
 // HOW IT RUNS
 //
-// It uses the game's real cryptography for the game identities, built with the libraries net_v2b_test uses (tests/net_identity_store_test.args).
+// It uses the game's real cryptography for the game identities, built with the libraries net_v2b_test uses (tests/servers_yes_store_test.args).
 // Its files have fixed names in the folder it runs in, and are deleted at the end. It never touches the game's own files in LocalAppData:
-// it uses only NetIdentityStore_LoadTrustFrom and _KeepTrustTo, with its own names. Giving a file to the Administrators group, and making
+// it uses only ServersYesStore_LoadFrom and _KeepTo, with its own names. Giving a file to the Administrators group, and making
 // a link, need an administrator, which GitHub's runner is. The program gives back a non-zero result if anything failed.
 
 #include <windows.h>
@@ -29,7 +30,7 @@
 #include <vector>
 
 #include "net_identity.h"        // the game identities, made fresh (TestTheGameIdentities)
-#include "net_identity_store.h"
+#include "servers_yes_store.h"
 #include "source_slice.h"
 
 static int checksFailed = 0;
@@ -65,9 +66,9 @@ bool SaveFolder_IsAHudsonRun()
 	return hudsonRunStandIn;
 }
 
-static const wchar_t *const kTrustKept = L"net_identity_store_test_trusted.cfg";
-static const wchar_t *const kTrustLink = L"net_identity_store_test_trusted_link.cfg";
-static const wchar_t *const kTrustFolder = L"net_identity_store_test_trusted_folder.cfg";
+static const wchar_t *const kTrustKept = L"servers_yes_store_test_trusted.cfg";
+static const wchar_t *const kTrustLink = L"servers_yes_store_test_trusted_link.cfg";
+static const wchar_t *const kTrustFolder = L"servers_yes_store_test_trusted_folder.cfg";
 
 // CreateSymbolicLinkW's flag for making a link without being an administrator, in developer mode. Named by Windows' own headers only for
 // Windows 10, newer than this test's settings ask for, so it's written out: its value is 2 there.
@@ -154,7 +155,7 @@ static void TestTheSource()
 {
 	puts("What the store must never do, by reading it");
 
-	std::string const store = ReadSource("3dc/net_identity_store.cpp");
+	std::string const store = ReadSource("3dc/servers_yes_store.cpp");
 	Check(store.size() > 3000, "the store's source was found and read");
 	Check(store.find("MoveFileExW(fresh.c_str(), path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)") != std::string::npos,
 		"a new file is put in place in one step, never written over the old one");
@@ -172,15 +173,15 @@ static void TestTheSource()
 
 	// A Hudson run reads and keeps no yes, before any file is even looked for. TestTheKeptYeses tries it, but with no file of the player's
 	// on the machine a read that went ahead would say the same, so it's read in the code as well.
-	Check(store.find("NetTrustStoreResult NetIdentityStore_LoadTrust(ServersTrustYeses *out, const char **why)\n{\n\tif (SaveFolder_IsAHudsonRun())") != std::string::npos &&
-		store.find("\treturn !SaveFolder_IsAHudsonRun() && NetIdentityStore_KeepTrustTo(") != std::string::npos,
+	Check(store.find("NetTrustStoreResult ServersYesStore_Load(ServersTrustYeses *out, const char **why)\n{\n\tif (SaveFolder_IsAHudsonRun())") != std::string::npos &&
+		store.find("\treturn !SaveFolder_IsAHudsonRun() && ServersYesStore_KeepTo(") != std::string::npos,
 		"SOURCE: a Hudson run reads no yes and keeps none, before any file is looked for");
 
 	// Never in Documents, which can roam to the player's other PCs
 	Check(store.find("SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, NULL, &local)") != std::string::npos &&
 		store.find("GetSaveFolderPath") == std::string::npos,
 		"the file is kept in this PC's own LocalAppData, never the save folder");
-	Check(CountIn(store, "KeptPath(NetIdentityStore_TrustFileName(SaveFolder_IsTheSecondCopy()), ") == 2 &&
+	Check(CountIn(store, "KeptPath(ServersYesStore_FileName(SaveFolder_IsTheSecondCopy()), ") == 2 &&
 		store.find("return folder + L\"\\\\\" + name;") != std::string::npos,
 		"and its name says whether it's the second copy, for reading and for keeping (TestTheKeptYeses)");
 
@@ -231,7 +232,7 @@ static void TestWhoseFile()
 	memset(hash, 0x5e, sizeof(hash));
 	ServersTrust_Add(&yeses, hash);
 	DeleteFileW(kTrustKept);
-	Check(NetIdentityStore_KeepTrustTo(kTrustKept, yeses), "a yes is kept");
+	Check(ServersYesStore_KeepTo(kTrustKept, yeses), "a yes is kept");
 
 	std::vector<BYTE> user = ThisUserSid();
 	PSID owner = NULL;
@@ -262,7 +263,7 @@ static void TestWhoseFile()
 	// Windows protects a new file's list of who may use it when the file is made with a list of its own, whether the game asks for that or
 	// not, so the check above can't tell that it asked. It must still ask: a file made some other way later (written over in place, its list
 	// set after) would take the folder's list. So it's read as written.
-	std::string const writer = SourceSlice(ReadSource("3dc/net_identity_store.cpp"), "bool WriteWholeFile(const wchar_t *path,", "\n\t}\n",
+	std::string const writer = SourceSlice(ReadSource("3dc/servers_yes_store.cpp"), "bool WriteWholeFile(const wchar_t *path,", "\n\t}\n",
 		kSliceEndAfterTheStart, FailedSlice);
 	Check(writer.find("!SetSecurityDescriptorControl(&descriptor, SE_DACL_PROTECTED, SE_DACL_PROTECTED))") != std::string::npos,
 		"SOURCE: the file is made with its list marked protected, so nothing from the folder is ever added to it");
@@ -278,7 +279,7 @@ static void TestWhoseFile()
 	ServersTrustYeses read;
 	read.count = 99;
 	const char *why = NULL;
-	Check(given && NetIdentityStore_LoadTrustFrom(kTrustKept, &read, &why) == kNetTrustStoreRefused && read.count == 0 && why &&
+	Check(given && ServersYesStore_LoadFrom(kTrustKept, &read, &why) == kNetTrustStoreRefused && read.count == 0 && why &&
 		strstr(why, "isn't owned by this Windows user") != NULL, "a file owned by anyone else is refused, with no yes taken from it");
 
 	if (administrators)
@@ -293,7 +294,7 @@ static void TestWhoseFile()
 	}
 
 	read.count = 99;
-	Check(NetIdentityStore_LoadTrustFrom(kTrustKept, &read, NULL) == kNetTrustStoreRead && read.count == 1, "while this user's own is read as before");
+	Check(ServersYesStore_LoadFrom(kTrustKept, &read, NULL) == kNetTrustStoreRead && read.count == 1, "while this user's own is read as before");
 	DeleteFileW(kTrustKept);
 }
 
@@ -313,7 +314,7 @@ static void TestTheFileNames()
 }
 
 // Added 2026-11-10 for the AvP port (#175's last part): the player's yeses to servers.cfg lines, kept in a file of their own
-// (net_identity_store.h). What's in the file, and each way its text is refused, is servers_trust_test's;
+// (servers_yes_store.h). What's in the file, and each way its text is refused, is servers_trust_test's;
 // this tries the file itself: kept and read back, none, a text the game didn't write, a file one byte too big, a folder at its place, a
 // link, the names, and a Hudson run, which keeps none.
 static void TestTheKeptYeses()
@@ -333,22 +334,22 @@ static void TestTheKeptYeses()
 	ServersTrustYeses read;
 	read.count = 99;
 	const char *why = "not asked";
-	Check(NetIdentityStore_LoadTrustFrom(kTrustKept, &read, &why) == kNetTrustStoreNoFile && read.count == 0, "with none kept yet, there's no file and no yes");
-	Check(NetIdentityStore_KeepTrustTo(kTrustKept, yeses), "two yeses are kept");
-	Check(NetIdentityStore_LoadTrustFrom(kTrustKept, &read, &why) == kNetTrustStoreRead && read.count == 2 &&
+	Check(ServersYesStore_LoadFrom(kTrustKept, &read, &why) == kNetTrustStoreNoFile && read.count == 0, "with none kept yet, there's no file and no yes");
+	Check(ServersYesStore_KeepTo(kTrustKept, yeses), "two yeses are kept");
+	Check(ServersYesStore_LoadFrom(kTrustKept, &read, &why) == kNetTrustStoreRead && read.count == 2 &&
 		memcmp(read.hashes, yeses.hashes, 2 * kServersTrustHashBytes) == 0, "and they read back, the same and in the same order");
 	Check(GetFileAttributesW((std::wstring(kTrustKept) + L".new").c_str()) == INVALID_FILE_ATTRIBUTES, "and nothing is left under the new file's name");
 
 	memset(hash, 0x99, sizeof(hash));
 	ServersTrust_Add(&yeses, hash);
-	Check(NetIdentityStore_KeepTrustTo(kTrustKept, yeses) && NetIdentityStore_LoadTrustFrom(kTrustKept, &read, NULL) == kNetTrustStoreRead &&
+	Check(ServersYesStore_KeepTo(kTrustKept, yeses) && ServersYesStore_LoadFrom(kTrustKept, &read, NULL) == kNetTrustStoreRead &&
 		read.count == 3, "a third is kept by writing the file whole again, in place of the old one");
 
 	std::string const notTheGames = "yes 5e5e\nadd 203.0.113.7\n";
 	WriteAll(kTrustKept, std::vector<uint8_t>(notTheGames.begin(), notTheGames.end()));
 	read.count = 99;
 	why = NULL;
-	Check(NetIdentityStore_LoadTrustFrom(kTrustKept, &read, &why) == kNetTrustStoreRefused && read.count == 0 && why &&
+	Check(ServersYesStore_LoadFrom(kTrustKept, &read, &why) == kNetTrustStoreRefused && read.count == 0 && why &&
 		strcmp(why, ServersTrust_Words(kServersTrustBadLine)) == 0, "a text the game didn't write is refused whole, with no yes taken from it, saying why");
 
 	// A file one byte bigger than the most a good one can be, though all it holds before that byte is a good text: refused as too big,
@@ -363,13 +364,13 @@ static void TestTheKeptYeses()
 
 	WriteAll(kTrustKept, std::vector<uint8_t>(good.begin(), good.end()));
 	read.count = 99;
-	Check(good.size() == static_cast<size_t>(kServersTrustMostBytes) && NetIdentityStore_LoadTrustFrom(kTrustKept, &read, NULL) == kNetTrustStoreRead &&
+	Check(good.size() == static_cast<size_t>(kServersTrustMostBytes) && ServersYesStore_LoadFrom(kTrustKept, &read, NULL) == kNetTrustStoreRead &&
 		read.count == 0, "a file of notes as big as a good file can be is read");
 	std::string const tooBig = good + "#";
 	WriteAll(kTrustKept, std::vector<uint8_t>(tooBig.begin(), tooBig.end()));
 	read.count = 99;
 	why = NULL;
-	Check(NetIdentityStore_LoadTrustFrom(kTrustKept, &read, &why) == kNetTrustStoreRefused && read.count == 0 && why &&
+	Check(ServersYesStore_LoadFrom(kTrustKept, &read, &why) == kNetTrustStoreRefused && read.count == 0 && why &&
 		strcmp(why, ServersTrust_Words(kServersTrustTooBig)) == 0, "and one byte bigger is refused as too big, never cut to fit and read");
 
 	// A folder where the file should be: never taken for no file (which the next yes would replace), and keeping there says no, leaves
@@ -377,32 +378,32 @@ static void TestTheKeptYeses()
 	RemoveDirectoryW(kTrustFolder);
 	bool const folderMade = CreateDirectoryW(kTrustFolder, NULL) != FALSE;
 	read.count = 99;
-	Check(folderMade && NetIdentityStore_LoadTrustFrom(kTrustFolder, &read, NULL) == kNetTrustStoreCantRead && read.count == 0,
+	Check(folderMade && ServersYesStore_LoadFrom(kTrustFolder, &read, NULL) == kNetTrustStoreCantRead && read.count == 0,
 		"a folder where the file should be can't be read, and is never taken for no file");
-	Check(folderMade && !NetIdentityStore_KeepTrustTo(kTrustFolder, yeses) &&
+	Check(folderMade && !ServersYesStore_KeepTo(kTrustFolder, yeses) &&
 		(GetFileAttributesW(kTrustFolder) & FILE_ATTRIBUTE_DIRECTORY) != 0 && GetFileAttributesW(kTrustFolder) != INVALID_FILE_ATTRIBUTES &&
 		GetFileAttributesW((std::wstring(kTrustFolder) + L".new").c_str()) == INVALID_FILE_ATTRIBUTES,
 		"and keeping there says no, leaves the folder as it was, and leaves nothing beside it");
 	RemoveDirectoryW(kTrustFolder);
 
 	// A link at the file's place, pointing at a good file of this user's: refused as a link, never followed. GitHub's runner can make one.
-	NetIdentityStore_KeepTrustTo(kTrustKept, yeses);
+	ServersYesStore_KeepTo(kTrustKept, yeses);
 	bool const linked = CreateSymbolicLinkW(kTrustLink, kTrustKept, kLinkUnprivileged) != FALSE;
 	Check(linked, "the test could make a link to the kept yeses (GitHub's runner is an administrator, so it can)");
 	read.count = 99;
 	why = NULL;
-	Check(linked && NetIdentityStore_LoadTrustFrom(kTrustLink, &read, &why) == kNetTrustStoreRefused && read.count == 0 && why &&
+	Check(linked && ServersYesStore_LoadFrom(kTrustLink, &read, &why) == kNetTrustStoreRefused && read.count == 0 && why &&
 		strstr(why, "servers-trusted.cfg is a link") != NULL, "a link at the file's place is refused as a link, in the yeses' own words");
 	DeleteFileW(kTrustLink);
 
-	Check(wcscmp(NetIdentityStore_TrustFileName(false), L"servers-trusted.cfg") == 0 &&
-		wcscmp(NetIdentityStore_TrustFileName(true), L"servers-trusted-second-copy.cfg") == 0, "the player's own file, and the second copy's");
+	Check(wcscmp(ServersYesStore_FileName(false), L"servers-trusted.cfg") == 0 &&
+		wcscmp(ServersYesStore_FileName(true), L"servers-trusted-second-copy.cfg") == 0, "the player's own file, and the second copy's");
 
 	// A Hudson run keeps none and reads none: the two answer before any file is looked for, so this never reaches the game's own
 	hudsonRunStandIn = true;
 	read.count = 99;
-	Check(NetIdentityStore_LoadTrust(&read, NULL) == kNetTrustStoreNoFile && read.count == 0, "a Hudson run reads no yes");
-	Check(!NetIdentityStore_KeepTrust(yeses), "and keeps none");
+	Check(ServersYesStore_Load(&read, NULL) == kNetTrustStoreNoFile && read.count == 0, "a Hudson run reads no yes");
+	Check(!ServersYesStore_Keep(yeses), "and keeps none");
 	hudsonRunStandIn = false;
 
 	DeleteFileW(kTrustKept);
@@ -475,7 +476,7 @@ static void TestTheGameIdentities()
 
 		if (line.find("GameIdentity") != std::string::npos)
 		{
-			neverKept = neverKept && line.find("NetIdentityStore_") == std::string::npos && line.find("LogString") == std::string::npos &&
+			neverKept = neverKept && line.find("ServersYesStore_") == std::string::npos && line.find("LogString") == std::string::npos &&
 				line.find("Con_Print") == std::string::npos && line.find("Write") == std::string::npos && line.find("fopen") == std::string::npos;
 		}
 
@@ -515,8 +516,8 @@ static void TestNoIdentityIsKept()
 	Check(net.find("Net_KeptIdentityResult") == std::string::npos && net.find("Net_OurIdentity") == std::string::npos &&
 		net.find("Net_MakeNewIdentity") == std::string::npos, "and offers the pages none, nor a way to make a new one");
 
-	std::string const header = ReadSource("3dc/net_identity_store.h");
-	std::string const store = CodeOnly(ReadSource("3dc/net_identity_store.cpp"));
+	std::string const header = ReadSource("3dc/servers_yes_store.h");
+	std::string const store = CodeOnly(ReadSource("3dc/servers_yes_store.cpp"));
 	Check(header.size() > 1000 && store.size() > 3000 && header.find("NetIdentityStoreResult") == std::string::npos &&
 		header.find("NetIdentityStore_LoadFrom") == std::string::npos && header.find("NetIdentityStore_KeepTo") == std::string::npos &&
 		header.find("NetIdentityStore_MakeAndKeep") == std::string::npos && header.find("NetIdentityStore_FileName") == std::string::npos &&
@@ -536,7 +537,8 @@ static void TestNoIdentityIsKept()
 	Check(project.size() > 10000 && project.find("net_identity_run.h") == std::string::npos && project.find("net_identity_file.h") == std::string::npos,
 		"and the game's project names neither");
 	// The positive control: the same look finds files that are there, so a "gone" above isn't a look that sees nothing
-	Check(SourceIsThere("3dc/net_identity_store.h") && SourceIsThere("3dc/net_player_id.h"), "while the yeses' store and the player ID are found");
+	Check(SourceIsThere("3dc/servers_yes_store.h") && SourceIsThere("3dc/net_player_id.h"), "while the yeses' store and the player ID are found");
+	Check(!SourceIsThere("3dc/net_identity_store.h") && !SourceIsThere("3dc/net_identity_store.cpp"), "and the store has the yeses' name: net_identity_store is gone");
 }
 
 int main()

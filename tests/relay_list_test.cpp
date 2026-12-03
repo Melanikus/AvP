@@ -1755,7 +1755,7 @@ static void TestTheShippedServers()
 }
 
 // Added 2026-11-10 by Melanikus for the AvP port (#175 2b): every servers.cfg line on the pages, and the player's pick of one. Which line
-// the pick chooses, and the pick's file, are servers_trust_test's and net_identity_store_test's to try; the list's side needs the whole game,
+// the pick chooses, and the pick's file, are servers_trust_test's and servers_yes_store_test's to try; the list's side needs the whole game,
 // so it's read in the code.
 // THE OPEN SERVERS (added 2026-12-02; no more keys to join, and our own servers open): a line that is one of ours (the shipped list, told
 // by its address, ports and pinned key: servers_cfg_test tries ServersCfg_IsShipped on every case) needs no yes, for a player and for a
@@ -1827,7 +1827,7 @@ static void TestTheServerLists()
 	// THE YES IS REMEMBERED (added 2026-12-02): a line that asks, one added by hand (test 26 has our own lines, which don't), asks once on
 	// a PC.
 	std::string const keeping = SourceSlice(source, "bool RelayList_AgreeToTheLineAt(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(Has(keeping, "ServersTrust_Add(&yeses, hash);") && Has(keeping, "NetIdentityStore_KeepTrust(yeses)"),
+	Check(Has(keeping, "ServersTrust_Add(&yeses, hash);") && Has(keeping, "ServersYesStore_Keep(yeses)"),
 		"and a yes is remembered (servers-trusted.cfg), so a line asks once on a PC, not every time");
 
 	std::string const refused = SourceSlice(source, "bool RelayList_RefusedLineAt(int place, int *lineNumber, const char **words)", "\n}\n",

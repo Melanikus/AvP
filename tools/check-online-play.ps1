@@ -1181,12 +1181,12 @@ $hudsonsYes = Get-FormBlock $agreeing.Flat 'if (HudsonRunIsOn) {'
 $playersYes = if ($null -ne $hudsonsYes) { Get-FormBlock $agreeing.Flat ('if (HudsonRunIsOn) {' + $hudsonsYes + '} else {') } else { $null }
 
 if ($null -eq $hudsonsYes -or $null -eq $playersYes -or -not $hudsonsYes.Contains('ServersTrust_Add(&hudsonRunYeses, hash);') -or
-    $hudsonsYes -cmatch '\byeses\b|NetIdentityStore_KeepTrust' -or (Get-Count $agreeing.Flat 'ServersTrust_Add(&yeses, hash);') -ne 1 -or
+    $hudsonsYes -cmatch '\byeses\b|ServersYesStore_Keep' -or (Get-Count $agreeing.Flat 'ServersTrust_Add(&yeses, hash);') -ne 1 -or
     -not (Test-Before $playersYes 'TheLineIsAgreed(theFile.servers[place]);' 'ServersTrust_Add(&yeses, hash);') -or
-    -not (Test-Before $playersYes 'ServersTrust_Add(&yeses, hash);' 'NetIdentityStore_KeepTrust(yeses)') -or
-    (Get-Count $agreeing.Flat 'NetIdentityStore_KeepTrust(') -ne 1)
+    -not (Test-Before $playersYes 'ServersTrust_Add(&yeses, hash);' 'ServersYesStore_Keep(yeses)') -or
+    (Get-Count $agreeing.Flat 'ServersYesStore_Keep(') -ne 1)
 {
-    Stop-Check "Y: RelayList_AgreeToTheLineAt ($listFile line $($agreeing.Line)) must hold a Hudson run's Yes for the run alone, and add anyone else's to the kept yeses only after reading them in: if (HudsonRunIsOn) { ... ServersTrust_Add(&hudsonRunYeses, hash); ... } else { TheLineIsAgreed(theFile.servers[place]); ... ServersTrust_Add(&yeses, hash); NetIdentityStore_KeepTrust(yeses) ... }"
+    Stop-Check "Y: RelayList_AgreeToTheLineAt ($listFile line $($agreeing.Line)) must hold a Hudson run's Yes for the run alone, and add anyone else's to the kept yeses only after reading them in: if (HudsonRunIsOn) { ... ServersTrust_Add(&hudsonRunYeses, hash); ... } else { TheLineIsAgreed(theFile.servers[place]); ... ServersTrust_Add(&yeses, hash); ServersYesStore_Keep(yeses) ... }"
 }
 
 $hudsonWrite = [regex]::Match($code[$listFile], '\bHudsonRunIsOn\s*(=(?!=)|\+\+|--)|&\s*HudsonRunIsOn\b')
