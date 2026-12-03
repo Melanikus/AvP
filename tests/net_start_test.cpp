@@ -3534,8 +3534,8 @@ static void TestTheGameUsesThis()
 	Check(Has(pldnet, "NetCopyPlayerName(netGameData.playerData[i].name, messagePtr->players[i].name, NET_PLAYERNAMELENGTH);"), "and that's where a client gets it, with an end");
 	Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.h"), "unsigned char startFlag;\n\tchar name[NET_PLAYERNAMELENGTH];\n} GAMEDESCRIPTION_PLAYERDATA;"), "there's room for it in the message");
 	// (116 since #175 PR 3a, 00ddb399, which left this line at 114: modified 2026-11-10; 117 since the open servers' PASSWORD, modified
-	// 2026-12-02)
-	Check(Has(ReadSourceFile("3dc/networking.h"), "const int kMultiplayerVersion = 117;"), "and an older game can tell this one isn't what it speaks");
+	// 2026-12-02; 118 since no approval and no kept identity, modified 2026-12-03)
+	Check(Has(ReadSourceFile("3dc/networking.h"), "const int kMultiplayerVersion = 118;"), "and an older game can tell this one isn't what it speaks");
 
 	// The log lines a tester's log needs from pldnet.cpp. A message left out for want of room says so from every place it can be left out.
 	Check(Has(pldnet, "if (numBytesReqd > numBytesLeft)\n\t\t{\n\t\t\tNoteSendBufferFull(numBytesReqd);") && !Has(pldnet, "if (numBytesReqd > numBytesLeft)\n\t\t{\n\t\t\tLOCALASSERT(1 == 0);"), "SOURCE: a message left out of a full frame is in the log, from every room check");
