@@ -131,15 +131,30 @@ extern int RenderSeam_RandomDrawsAt;   // -renderrandomdraws=N; 0 when not count
 //   -renderwaterwrong=F     its control: from frame F the step checks each water 100,000 units too high, so nothing is in it
 //   -renderroomswrong=F     its control: from frame F the step decides them, then empties the list of rooms in view and runs the
 //                           visibility pass again, so everything goes far, which the compares must find
+//   -renderlightsinthetick  where every light of every thing in play is (UpdateObjectLights, view.cpp) set by the sim's step, and
+//                           the short-lived lights (a muzzle flash, a fire's glow) freed by the step BEFORE the tick
+//                           (LightBlockDeallocation), not at the end of the drawn frame. The sim reads both: the light at the player
+//                           sets the marines' aim at him and how soon he's spotted (CurrentLightAtPlayer, player.cpp), and a marine's
+//                           lamp follows the light where he stands (bh_marine.cpp). It brings -renderroomsinthetick with it: the lights
+//                           follow the things in play, which the rooms decide. The drawing keeps the lights that only show: a burning
+//                           thing's glow (made after the tick and freed before the next, so the sim never sees it), the light elements
+//                           (no light level reads them) and the alien's teeth. Neither part draws a random number
+//   -renderlightswrong=F    its control: from frame F the step puts every light 100,000 units above its thing
 extern bool RenderSeam_RoomsInTheTick;
 extern int  RenderSeam_RoomsWrongFrom;
 extern bool RenderSeam_WaterInTheTick;
 extern int  RenderSeam_WaterWrongFrom;
+extern bool RenderSeam_LightsInTheTick;
+extern int  RenderSeam_LightsWrongFrom;
 
 // -renderextradraws=N: N more random numbers drawn as each frame's drawing starts (winmain.cpp), the check for -renderownrandom: without
 // the drawing's own ring they come from the sim's and must change the sim; with it, they must not
 extern int  RenderSeam_ExtraDrawingDraws;
 void RenderSeam_SimStepAfterTheTick();
+
+// THE SIM'S STEP BEFORE THE TICK (winmain.cpp, right before UpdateGame): with -renderlightsinthetick, the last frame's short-lived
+// lights are freed there
+void RenderSeam_SimStepBeforeTheTick();
 void RenderSeam_NoteARandomDraw(const char *ring, void *caller);
 
 // The clock the shoulder lamps flicker by, in seconds (ShoulderLamp_Flicker): the wall clock, as always, or with -renderfixedtime the
