@@ -21,6 +21,7 @@
 #include <stdint.h>
 
 struct IDirect3DDevice9;
+struct IDirect3DTexture9;
 
 // -renderheadless and -renderheadlesscontrol, read once at the start (winmain.cpp)
 extern bool Headless;
@@ -28,6 +29,11 @@ extern bool HeadlessControl;
 
 // The stand-in device. It's one for the whole run, never released: its own AddRef and Release are counted like any other call
 IDirect3DDevice9 *Tripwire_Device();
+
+// A picture made in memory for a run with no card (R_CreateTexture, headless): it holds nothing until it's locked, when it hands out a
+// buffer of width x height x bytesPerPixel, let go of when it's unlocked. Null for a side of 0 or past 16384, a bytesPerPixel not 1, 2
+// or 4, or no memory. It's let go of as any texture is (Release). Added 2026-12-03 for the AvP port.
+IDirect3DTexture9 *Tripwire_MemoryPicture(uint32_t width, uint32_t height, uint32_t bytesPerPixel);
 
 // How many calls the stand-in has had, every kind together
 uint64_t Tripwire_Calls();
