@@ -1575,7 +1575,7 @@ static void TestTheRealGame()
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (pressedThisTime || now - sawHimOutAt < 3000)"), "SOURCE: one key press each time he goes out");
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (lastAsked == 0 || now - lastAsked > 1000)\n\t{\n\t\tsawHimOutAt = now;\n\t\tpressedThisTime = false;"), "SOURCE: and a gap in the asking is a new time out");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)"), "SOURCE: which is soon after the start without dieat=");
-		Check(Has(watchCode, "if (plan.walkSaid && plan.dieAtSeconds != 0)\n\t{\n\t\twalkMayStartAt = GetTickCount() + 3000;"), "SOURCE: and after the restart with it");
+		Check(Has(watchCode, "if (plan.walkSaid && plan.dieAtSeconds != 0)\n\t{\n\t\twalkMayStartAt = HudsonClock() + 3000;"), "SOURCE: and after the restart with it");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, \"2s\");"), "SOURCE: a picture 2 seconds after he gets there");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, \"5s\");"), "SOURCE: and 5");
 		Check(Has(watchCode, "else if (plan.walkSaid && walkPictureName[0])\n\t{\n\t\t_snprintf(name, sizeof(name) - 1, \"walk-%s.png\", walkPictureName);"), "SOURCE: named for the walk, and only the walk's");
@@ -1588,7 +1588,7 @@ static void TestTheRealGame()
 		Check(Has(ReadSourceFile("3dc/avp/hudson_strategies.cpp"), "\t\tcase I_BehaviourFaceHugger:\n\t\t{\n\t\t\tstatic const char *const states[] = { \"approaching\", \"attacking\", \"waiting\", \"avoiding\", \"dying\", \"floating\", \"jumping\", \"about to jump\" };"), "SOURCE: a facehugger's state is said in words");
 		Check(Has(ReadSourceFile("3dc/avp/bh_facehugger.h"), "\tFHNS_Approach,\n\tFHNS_Attack,\n\tFHNS_Wait,\n\tFHNS_Avoidance,\n\tFHNS_Dying,\n\tFHNS_Floating,\n\tFHNS_Jumping,\n\tFHNS_AboutToJump,"), "SOURCE: in the order the game has them");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($LampSize) { $arguments += \" lampsize=$LampSize\" }"), "SOURCE: the script can ask for lampsize=");
-		Check(Has(watchCode, "if (plan.watchTogether > 1)\n\t{\n\t\ttogetherFirst = spot;\n\t\ttogetherFirstAt = GetTickCount();"), "SOURCE: together= makes the others round the first, from when it was made");
+		Check(Has(watchCode, "if (plan.watchTogether > 1)\n\t{\n\t\ttogetherFirst = spot;\n\t\ttogetherFirstAt = HudsonClock();"), "SOURCE: together= makes the others round the first, from when it was made");
 		Check(Has(Between(watchCode, "static void MakeTheOtherAliens(LONG frame)\n{", "\n}\n"), "if (!ModuleFromPosition(&spot, (MODULE *)0))"), "SOURCE: only where there's a room");
 		Check(Has(Between(watchCode, "static void MakeTheOtherAliens(LONG frame)\n{", "\n}\n"), "while (togetherTried < plan.watchTogether - 1 && togetherTried < kHudsonMostTogether - 1 && now - togetherFirstAt >= (DWORD)(togetherTried + 1) * (DWORD)plan.watchEveryMs)"), "SOURCE: never more than there are names for, and each only once its turn has come");
 		Check(Has(watchCode, "if (plan.alienAtPlaces > 1)\n\t\t{\n\t\t\tspot.vx = plan.alienAtMore[i][0];\n\t\t\tspot.vy = plan.alienAtMore[i][1] - kAlienStartsAboveTheFloor;"), "SOURCE: the others go at alienat='s places when it names them, just above, as the first does");
@@ -1663,8 +1663,8 @@ static void TestTheRealGame()
 	}
 	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "if (aliensMade < plan.combatAliens)"), "the next alien comes until there have been as many as were asked for");
 	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "status->Courage = ONE_FIXED << 1;"), "he keeps his courage, because someone who can't die would otherwise only ever try to run");
-	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "if (GetTickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)"), "a fight where the alien isn't being hurt moves on, so a run can't hang on it");
-	Check(ComesBefore(Between(hudson, "if (GetTickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)", "static const char *HowTheFightRanOut()"), "status->Target = NULL;", "DestroyAnyStrategyBlock(alien);"), "and nothing is left pointing at the alien it takes away");
+	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "if (HudsonClock() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)"), "a fight where the alien isn't being hurt moves on, so a run can't hang on it");
+	Check(ComesBefore(Between(hudson, "if (HudsonClock() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)", "static const char *HowTheFightRanOut()"), "status->Target = NULL;", "DestroyAnyStrategyBlock(alien);"), "and nothing is left pointing at the alien it takes away");
 	Check(Has(hudson, "killed=%ld/%d stalled=%ld enemy=%s"), "and the result line counts those, so it can't be mistaken for a win");
 	Check(Has(Between(marineCode, "void MarineIsDamaged(STRATEGYBLOCK *sbPtr", "LOCALASSERT(sbPtr);"), "if (HudsonWorldIsLive) {\n\t\tHudson_HeWasHit(sbPtr, damage->Id);"), "a blow on a marine is told to a run with a fight, and only to that");
 	Check(Has(Between(hudson, "void Hudson_HeWasHit(STRATEGYBLOCK *block, int kind)", "static const char *HowTheFightRanOut()"), "NAME_ISEQUAL(block->SBname, marineName)"), "and only a blow on him counts, not on a marine the level placed");
@@ -1702,7 +1702,7 @@ static void TestTheRealGame()
 	Check(Has(saving, "D3DXIFF_PNG"), "as a file that loses nothing");
 	Check(Has(picture, "\"room%ld-view%d.png\""), "named for its view, so that two runs can be compared");
 	Check(Has(saving, "copy->Release();") && Has(saving, "screen->Release();"), "and nothing is left held");
-	Check(Has(hudson, "if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))"), "and only a run that asked for pictures has one due, in the middle of a hold");
+	Check(Has(hudson, "if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? HudsonClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))"), "and only a run that asked for pictures has one due, in the middle of a hold");
 
 	Check(Has(hudson, "pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld"), "the result says how many pictures, what was drawn, and how many frames took the fixed walls");
 	Check(Has(hudson, "WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked,"), "with the frames that drew them first, then the frames that asked");
@@ -1753,7 +1753,7 @@ static void TestTheRealGame()
 	Check(Has(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "if (devSwitch(\"-staticcomparedrop\"))"), "and it needs -dev");
 	Check(ComesBefore(script, "-dev -statusoff$staticSwitches", "-hudson level=$Level"), "and they go before -hudson, because the game refuses anything after it that isn't name=value");
 	Check(ComesBefore(script, "switch ($Static)", "-dev -statusoff$staticSwitches"), "once they've been worked out");
-	Check(Has(hudson, "if (plan.compareRelief || (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))"), "a hold lasts as long as was asked for");
+	Check(Has(hudson, "if (plan.compareRelief || (plan.holdSeconds > 0 ? HudsonClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))"), "a hold lasts as long as was asked for");
 	Check(ComesBefore(script, "Copy-Item -LiteralPath $picture.FullName", "'run.txt'"), "and keeps the pictures with the run, before the next run clears them");
 
 	std::string const making = Between(hudson, "static void MakeTheMarine(LONG frame)", "static int GameLighting");
@@ -1886,7 +1886,7 @@ static void TestTourAndSharedMachine()
 	Check(ComesBefore(watching, "if (abs(place.vx - toldToFaceFrom.vx) > kStillIsWithin", "Marine_GuardAndFace(marine, &point);"), "he's only told again if he's somewhere new, because being told every frame stops him ever turning");
 	Check(Has(watching, "if (abs(place.vx - toldToFaceFrom.vx) > kStillIsWithin || abs(place.vz - toldToFaceFrom.vz) > kStillIsWithin)"), "SOURCE: somewhere new means moved either way, along x or along z");
 	Check(Has(hudson, "toldToFaceFrom = marine->DynPtr->Position;"), "and each view starts from where he stands");
-	Check(Has(watching, "GetTickCount() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle)"), "a run that won't settle ends in seconds, not when frames= runs out");
+	Check(Has(watching, "HudsonClock() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle)"), "a run that won't settle ends in seconds, not when frames= runs out");
 	Check(Has(watching, "SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);"), "and it says why as it goes");
 	Check(Has(watching, "SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);\n\t\t\tSayWhereHeIs(\"he won't settle\", frame, marine);"), "SOURCE: and when he never settles, it says why before it says where he is");
 	Check(Has(watching, "HeCantStayHere(marine, \"he moved while he was meant to hold still\");"), "and so does one he moves in");

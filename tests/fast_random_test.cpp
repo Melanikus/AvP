@@ -5,6 +5,14 @@
 #include "fast_random.h"
 #include "fast_random_test_numbers.h"
 
+// The render seam's count of the random draws made outside the sim's tick (render_seam.cpp), which fast_random.cpp reports to: off here,
+// as in a game without -dev -renderrandomdraws, so nothing is counted. Added 2026-12-03 for the AvP port.
+int RenderSeam_RandomDrawsAt = 0;
+
+void RenderSeam_NoteARandomDraw(const char *, void *)
+{
+}
+
 #include <fstream>
 #include <string.h>
 #include <sstream>
