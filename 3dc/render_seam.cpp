@@ -34,6 +34,8 @@ int  RenderSeam_WaterWrongFrom = 0;
 bool RenderSeam_LightsInTheTick = false;
 int  RenderSeam_LightsWrongFrom = 0;
 bool RenderSeam_SkipDrawing = false;
+bool RenderSeam_ModelsInTheTick = false;
+int  RenderSeam_ModelsWrongFrom = 0;
 int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
@@ -642,6 +644,7 @@ extern void AllNewModuleHandler(void);
 extern void D3D_WaterInTheTick(int lift);
 extern void UpdateRunTimeLights_InTheTick(bool wrong);
 extern void LightBlockDeallocation(void);
+extern void HModels_UpdateInTheSimStep(bool twice);
 extern void DoObjectVisibilities(void);
 extern char *ModuleCurrVisArray;
 extern int ModuleArraySize;
@@ -678,6 +681,14 @@ void RenderSeam_SimStepAfterTheTick()
 		bool const wrong = RenderSeam_LightsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_LightsWrongFrom;
 
 		UpdateRunTimeLights_InTheTick(wrong);
+	}
+
+	// The models last: they move with the things in play, and the rooms decide which are in play
+	if (RenderSeam_ModelsInTheTick)
+	{
+		bool const twice = RenderSeam_ModelsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_ModelsWrongFrom;
+
+		HModels_UpdateInTheSimStep(twice);
 	}
 }
 

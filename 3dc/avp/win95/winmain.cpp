@@ -592,6 +592,24 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("render seam: from frame " + std::to_string(asked) + " the step checks the water 100,000 too high (-renderwaterwrong, the control)");
 			}
 		}
+		extern bool RenderSeam_ModelsInTheTick;
+		extern int RenderSeam_ModelsWrongFrom;
+		if (devSwitch("-rendermodelsinthetick"))
+		{
+			// The models follow the things in play, which the rooms decide: the rooms go to the sim's step with them
+			RenderSeam_ModelsInTheTick = true;
+			RenderSeam_RoomsInTheTick = true;
+			LogString("render seam: every animated model is updated by the sim's step after the tick, not only while drawn; the rooms in play go there too (-rendermodelsinthetick)");
+		}
+		if (char const *modelsWrong = devNumber("-rendermodelswrong="))
+		{
+			long const asked = strtol(modelsWrong + strlen("-rendermodelswrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_ModelsWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " every model's update runs twice (-rendermodelswrong, the control)");
+			}
+		}
 		extern bool RenderSeam_SkipDrawing;
 		if (devSwitch("-renderskipdrawing"))
 		{
