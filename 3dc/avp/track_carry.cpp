@@ -223,8 +223,7 @@ bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim)
 
 bool TrackCarry_CreaturePins(bool pusherLiving, bool riderOfThisVehicle, bool vehicleWallInReach)
 {
-	(void)pusherLiving; (void)riderOfThisVehicle; (void)vehicleWallInReach; // RED: not yet
-	return false;
+	return pusherLiving && riderOfThisVehicle && vehicleWallInReach;
 }
 
 bool TrackCarry_StaysInLevel(bool insideAfter)

@@ -225,6 +225,7 @@ static int (*RelocationIsValid)(STRATEGYBLOCK *sbPtr);
 
 static void MovePlatformLift(STRATEGYBLOCK *sbPtr);
 static void MoveCarryingTrack(STRATEGYBLOCK *sbPtr);
+static void CarryingTrack_NotePush(STRATEGYBLOCK const *pusher, STRATEGYBLOCK const *pushed, VECTORCH const *faceNormal);
 
 // A track object flagged to carry its riders (track_carry.h): it isn't static, but its polygons are turned into the world as a static one's are
 static bool IsCarryingTrack(STRATEGYBLOCK const *sbPtr)
@@ -1696,6 +1697,8 @@ static int MoveObject(STRATEGYBLOCK *sbPtr)
 						totalMass
 					);
 
+				// a carrying track's rule 13 reads this: who pushed whom, which way (only a note: this object's collision list is being walked)
+				CarryingTrack_NotePush(sbPtr, obstacleSBPtr, &obstacleNormal);
 			}
 			/* see if object has hit the 'floor' */
 			if (dynPtr->GravityOn)
@@ -2864,6 +2867,7 @@ static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK con
 		case TrackCarryOutcome::Stayed: words = "slides from under"; break;
 		case TrackCarryOutcome::Clipped: words = "clips through"; break;
 		case TrackCarryOutcome::Held: words = "holds still, crushing something else, with"; break;
+		case TrackCarryOutcome::Pinned: words = "has a creature pin and crush"; break;
 		default: break;
 	}
 
@@ -3016,8 +3020,49 @@ static CarryingTrackRider *CarryingTrack_Rider(STRATEGYBLOCK const *track, STRAT
 }
 
 // See bh_track.h: every entry emptied, so no strategy block a new level reuses inherits anything from the last one
+// THE CREATURES' OWN PUSHES (rule 13): each time a mover's own move runs into another mover, the game's collisions note it here
+// (MoveObject's momentum transfer): who pushed whom, which way, in which frame. A carrying track reads them for its riders at its next
+// frame's first step. A small ring: the newest notes overwrite the oldest. Strategy blocks are only compared, and a pusher is read only
+// once it is found in this frame's list of moving objects
+int const kCarryingTrackPushesMost = 64;
+
+struct CarryingTrackPush
+{
+	STRATEGYBLOCK const *pusher;
+	STRATEGYBLOCK const *pushed;
+	VECTORCH along;           // the way he is pushed
+	int frame;                // GlobalFrameCounter
+	bool used;                // it has crushed him once already
+};
+
+static CarryingTrackPush CarryingTrackPushes[kCarryingTrackPushesMost];
+static int CarryingTrackPushNext = 0;
+
+static void CarryingTrack_NotePush(STRATEGYBLOCK const *pusher, STRATEGYBLOCK const *pushed, VECTORCH const *faceNormal)
+{
+	extern int GlobalFrameCounter;
+	CarryingTrackPush &note = CarryingTrackPushes[CarryingTrackPushNext];
+
+	CarryingTrackPushNext = (CarryingTrackPushNext + 1) % kCarryingTrackPushesMost;
+	note.pusher = pusher;
+	note.pushed = pushed;
+	// the face the mover ran into looks back at the mover: the one it hit is pushed the other way
+	note.along.vx = -faceNormal->vx;
+	note.along.vy = -faceNormal->vy;
+	note.along.vz = -faceNormal->vz;
+	note.frame = GlobalFrameCounter;
+	note.used = false;
+}
+
 void CarryingTrack_ForgetWhoStood()
 {
+	for (int n = 0; n < kCarryingTrackPushesMost; n++)
+	{
+		CarryingTrackPush const none = {};
+
+		CarryingTrackPushes[n] = none;
+	}
+
 	for (int i = 0; i < kCarryingTrackRidersMost; i++)
 	{
 		CarryingTrackRider const empty = {};
@@ -3309,6 +3354,56 @@ static bool CarryingTrack_Met(DYNAMICSBLOCK *obDyn, int trackPolyCount, VECTORCH
 	return false;
 }
 
+// Rule 13 for one rider standing on this track: a note, from this frame or the last and not yet used, that a mover pushed him; the pusher
+// still among this frame's moving objects, and living; and one of the track's own walls stops him within the collision granularity along
+// the push (CarryingTrack_Met sweeps him the other way to the motion it is handed, so it is handed the push turned round). The level's walls
+// are never looked at. Says whether he is pinned; the note is then used, so one push crushes once
+static bool CarryingTrack_PinnedByCreature(STRATEGYBLOCK const *rider, DYNAMICSBLOCK *obDyn, int trackPolyCount)
+{
+	extern int GlobalFrameCounter;
+
+	for (int n = 0; n < kCarryingTrackPushesMost; n++)
+	{
+		CarryingTrackPush &note = CarryingTrackPushes[n];
+
+		if (note.used || note.pushed != rider || note.frame < GlobalFrameCounter - 1 || note.frame > GlobalFrameCounter ||
+			(!note.along.vx && !note.along.vy && !note.along.vz))
+		{
+			continue;
+		}
+
+		STRATEGYBLOCK *pusher = NULL;
+
+		for (int i = 0; i < NumberOfDynamicObjects && !pusher; i++)
+		{
+			if (DynamicObjectsList[i] == note.pusher)
+			{
+				pusher = DynamicObjectsList[i];
+			}
+		}
+
+		// a creature: not the player (the ruling is a creature pinning him: Bishop's words, "alien, predator, any NPC"), not a thing, not dead
+		bool const pusherLiving = pusher && pusher->SBdptr != Player && pusher->DynPtr && !pusher->DynPtr->IsInanimate && !CarryingTrack_Dead(pusher);
+		VECTORCH along = note.along;
+
+		Normalise(&along);
+
+		VECTORCH const back = { -along.vx, -along.vy, -along.vz };
+		VECTORCH const reach = { MUL_FIXED(back.vx, COLLISION_GRANULARITY), MUL_FIXED(back.vy, COLLISION_GRANULARITY), MUL_FIXED(back.vz, COLLISION_GRANULARITY) };
+		VECTORCH wallNormal;
+		int wallDistance;
+		bool const wallInReach = CarryingTrack_Met(obDyn, trackPolyCount, &reach, &back, COLLISION_GRANULARITY, false, &wallDistance, &wallNormal);
+
+		if (TrackCarry_CreaturePins(pusherLiving, true, wallInReach))
+		{
+			note.used = true;
+			return true;
+		}
+	}
+
+	return false;
+}
+
 // One object's lot in a step, decided before anything moves (rule 11)
 struct CarryingTrackJudged
 {
@@ -3317,6 +3412,7 @@ struct CarryingTrackJudged
 	bool airborne;
 	bool rider;              // standing on it, or aboard in the air
 	bool dead;               // rule 10
+	bool pinned;             // a creature pins it against the track's wall (rule 13): crushed, whatever its lot
 	bool met;                // the hull meets it (not a rider)
 	bool lifts;              // left where it is (Stayed), but with room to rise with its floor alone: it does
 	int localLength;         // how far the hull moves at it this step
@@ -3564,6 +3660,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 		judged.airborne = airborne;
 		judged.rider = standing || airborne;
 		judged.dead = CarryingTrack_Dead(obstaclePtr);
+		judged.pinned = firstStep && standing && CarryingTrack_PinnedByCreature(obstaclePtr, obDyn, trackPolyCount);
 		judged.met = met;
 		judged.localLength = localLength;
 		judged.carry = carry;
@@ -3674,10 +3771,18 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 				break; // Held, Clipped: nothing moves
 		}
 
+		// a creature's pin (rule 13): the carry's damage, once, unless the carry crushes it already; the track never holds for it
+		bool const pinCrushes = judged.pinned && outcome != TrackCarryOutcome::Crushed;
+
+		if (pinCrushes)
+		{
+			CauseDamageToObject(obstaclePtr, &FallingDamage, TrackCarry_CrushScale(NormalFrameTime), NULL);
+		}
+
 		if (obstaclePtr->SBdptr == Player)
 		{
 			playerNear = obstaclePtr;
-			playerOutcome = outcome;
+			playerOutcome = pinCrushes ? TrackCarryOutcome::Pinned : outcome;
 		}
 
 		// one in the air touches nothing of the track, and a body it clips through isn't touched: no report, so neither is taken to be on its
