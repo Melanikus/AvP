@@ -26,6 +26,7 @@ bool RenderSeam_DropLight = false;
 bool RenderSeam_InTheTick = false;
 int  RenderSeam_TickDrawsAt = 0;
 bool RenderSeam_TickDrawsCheck = false;
+int  RenderSeam_RandomDrawsAt = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -587,10 +588,23 @@ void RenderSeam_NoteATickDraw(const char *list, void *caller)
 	tickDraws[std::make_pair(std::string(list ? list : "?"), (uintptr_t)caller - start)]++;
 }
 
+void RenderSeam_NoteARandomDraw(const char *ring, void *caller)
+{
+	if (tickDrawsSaid || RenderSeam_RandomDrawsAt <= 0 || (RenderSeam_InTheTick && !RenderSeam_TickDrawsCheck))
+	{
+		return;
+	}
+
+	uintptr_t const start = (uintptr_t)GetModuleHandleA(NULL);
+	tickDraws[std::make_pair(std::string("random ") + ring, (uintptr_t)caller - start)]++;
+}
+
 // Says the table once, at the first list drawn on frame -rendertickdraws=N or after
 static void SayTheTickDraws()
 {
-	if (tickDrawsSaid || RenderSeam_TickDrawsAt <= 0 || GlobalFrameCounter < RenderSeam_TickDrawsAt)
+	int const at = RenderSeam_TickDrawsAt > 0 ? RenderSeam_TickDrawsAt : RenderSeam_RandomDrawsAt;
+
+	if (tickDrawsSaid || at <= 0 || GlobalFrameCounter < at)
 	{
 		return;
 	}
