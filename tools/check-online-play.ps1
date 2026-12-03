@@ -594,16 +594,15 @@ if ($startDefs.Count -ne 1)
 $startDef = $startDefs[0]
 $visits = Get-OneDefinition 'VisitEveryLine' 'R' $listFile 'every line a find visits'
 
-# THE MAKERS (modified 2026-11-11 by Melanikus for the AvP port, one model for every line). A server's state is made in five places,
-# each once, in its own one form, each from a line whose yes rule Y proves: the list's own (Start, the line in use), a find's visits
-# (VisitEveryLine), a relay's keys and an access request (each a visit of its own, to the line it's for), and the host's line
-# (UseTheHostLine, kept for a room's life). The three that take a line are each called once, from the list's thread, with the line the
-# main thread copied after its yes (rule Y).
+# THE MAKERS (modified 2026-11-11 for the AvP port, one model for every line; modified 2026-12-03 for the AvP port, version 118: the access
+# request is gone). A server's state is made in four places, each once, in its own one form, each from a line whose yes rule Y proves: the
+# list's own (Start, the line in use), a find's visits (VisitEveryLine), a relay's keys (a visit of its own, to the line it's for), and the
+# host's line (UseTheHostLine, kept for a room's life). The two that take a line are each called once, from the list's thread, with the
+# line the main thread copied after its yes (rule Y).
 $makers = [ordered]@{
     'Start' = 'Shared *made = NewServer(*line);'
     'VisitEveryLine' = 'Shared *const visit = place >= 0 ? NewServer(lines[v]) : NULL;'
     'ReadTheRelayKeysOn' = 'Shared *const visit = NewServer(line);'
-    'AskForAccessOn' = 'Shared *const visit = NewServer(line);'
     'UseTheHostLine' = 'hostServer = NewServer(line);'
 }
 $makerParts = @{ 'Start' = $startDef; 'VisitEveryLine' = $visits }
@@ -629,7 +628,6 @@ foreach ($making in (Get-Calls 'NewServer'))
 $listThread = Get-OneDefinition 'ListThread' 'R' $listFile 'the list''s thread'
 $lineTakers = [ordered]@{
     'ReadTheRelayKeysOn' = 'ReadTheRelayKeysOn(keysPlace, keysLine, keysRegion, keysAsking);'
-    'AskForAccessOn' = 'AskForAccessOn(place, accessLines[place], accessBody, accessFingerprint);'
     'UseTheHostLine' = 'UseTheHostLine(hostPlace, hostLine);'
 }
 
@@ -870,7 +868,7 @@ foreach ($name in $chain)
 # And each of them hands on the server it was given, never another: inside the chain a call's first word is s (VisitTheLine's, visit);
 # in a function that makes a visit it's visit, the line it's visiting; anywhere else it's shared, the list's own, or hostServer, the
 # host's line's (modified 2026-11-11 by Melanikus for the AvP port, one model for every line)
-$visitMakers = @('VisitEveryLine', 'ReadTheRelayKeysOn', 'AskForAccessOn')
+$visitMakers = @('VisitEveryLine', 'ReadTheRelayKeysOn')
 
 foreach ($name in @('Tell', 'CantUse', 'KeyStateOf', 'CallChecked', 'CheckTheServer', 'Call', 'VisitTheLine'))
 {
@@ -987,10 +985,9 @@ if ($gateAt -lt 0 -or (Get-Count $start $theGate) -ne 1 -or $gateAt -gt $start.I
 
 # Each call to a line other than a find's is asked for on the main thread, where the yeses are, and only once that line has its yes:
 # the line is copied for the list's thread only after that refusal. The host's line is the one RelayList_HostLine gives, which is a line
-# with its yes and its approval (below), or none.
+# with its yes and its server's answer (below), or none.
 $asks = [ordered]@{
     'RelayList_AskForRelayKeysOn' = @('if (!TheLineIsAgreed(theFile.servers[place]) || !Start()) {', 'return false;', 'shared->keysLine = theFile.servers[place];')
-    'RelayList_AskForAccessOn' = @('if (!TheLineIsAgreed(theFile.servers[place])) {', 'return false;', 'shared->accessLines[place] = theFile.servers[place];')
     'RelayList_HostRoomOpened' = @('int const place = RelayList_HostLine(); if (place < 0) {', 'return;', 'shared->hostLine = theFile.servers[place];')
 }
 
@@ -1009,9 +1006,6 @@ foreach ($ask in $asks.Keys)
 $handedLines = [ordered]@{
     'keysLine' = @('ServersCfgServer keysLine;', 'ServersCfgServer const keysLine = shared->keysLine;', 'ReadTheRelayKeysOn(keysPlace, keysLine, keysRegion, keysAsking);',
         'shared->keysLine = theFile.servers[place];')
-    'accessLines' = @('ServersCfgServer accessLines[kServersCfgMostLines];', 'ServersCfgServer accessLines[kServersCfgMostLines];',
-        'memcpy(accessLines, shared->accessLines, sizeof(accessLines));', 'AskForAccessOn(place, accessLines[place], accessBody, accessFingerprint);',
-        'shared->accessLines[place] = theFile.servers[place];')
     'hostLine' = @('ServersCfgServer hostLine;', 'ServersCfgServer const hostLine = shared->hostLine;', 'UseTheHostLine(hostPlace, hostLine);',
         'shared->hostLine = theFile.servers[place];')
 }
@@ -1027,8 +1021,10 @@ foreach ($handed in $handedLines.Keys)
     }
 }
 
-# The host's line: chosen only once it has its yes (RelayList_HostOn), given only while it has its yes and its approval, or for the
-# room already open on it (RelayList_HostLine), and the room's line set only there
+# The host's line: chosen only once it has its yes (RelayList_HostOn), given only while it has its yes and its server's answer, or for
+# the room already open on it (RelayList_HostLine), and the room's line set only there. (Modified 2026-12-03 for the AvP port, version
+# 118: a line's server's answer, LineAnswered, is what its approval was, AccessOn(...) == kRelayAccessIsApproved; the list asks no
+# server for access any more.)
 $hostOn = Get-OneDefinition 'RelayList_HostOn' 'Y' $listFile 'the player''s choice of the line to host on'
 $hostOnRefusal = 'if (place < 0 || place >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[place])) {'
 
@@ -1038,16 +1034,16 @@ if (-not (Test-FormBlock $hostOn.Flat $hostOnRefusal @('return false;')) -or -no
 }
 
 $hostLineNow = Get-OneDefinition 'RelayList_HostLine' 'Y' $listFile 'the line to host on'
-$hostLineForm = 'if (hostRoomLine >= 0) { return hostRoomLine; } const char *why = NULL; if (hostChoice >= 0 && (hostChoice >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[hostChoice]) || AccessOn(hostChoice, &why) != kRelayAccessIsApproved)) { hostChoice = -1; } return hostChoice;'
+$hostLineForm = 'if (hostRoomLine >= 0) { return hostRoomLine; } if (hostChoice >= 0 && (hostChoice >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[hostChoice]) || !LineAnswered(hostChoice))) { hostChoice = -1; } return hostChoice;'
 
 if ($hostLineNow.Flat -cne $hostLineForm)
 {
-    Stop-Check "Y: RelayList_HostLine ($listFile line $($hostLineNow.Line)) must give the room's line, or a chosen line only while it has its yes and its approval: $hostLineForm"
+    Stop-Check "Y: RelayList_HostLine ($listFile line $($hostLineNow.Line)) must give the room's line, or a chosen line only while it has its yes and its server's answer: $hostLineForm"
 }
 
 $hostKnown = [ordered]@{
     'hostChoice' = @('int hostChoice = -1;', 'hostChoice = -1;', 'hostChoice = place;', 'hostChoice = -1;', 'return hostChoice;',
-        'if (hostChoice >= 0 && (hostChoice >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[hostChoice]) || AccessOn(hostChoice, &why) != kRelayAccessIsApproved)) {')
+        'if (hostChoice >= 0 && (hostChoice >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[hostChoice]) || !LineAnswered(hostChoice))) {')
     'hostRoomLine' = @('int hostRoomLine = -1;', 'hostRoomLine = place;', 'hostRoomLine = -1;', 'if (hostRoomLine >= 0) {', 'return hostRoomLine;')
 }
 
@@ -1216,7 +1212,7 @@ if (-not (Test-Before $lineState.Flat 'if (!TheLineIsAgreed(line)) { out->state 
 
 # (Moved from Y to H by Primary, 2026-11-11, agreed with Fourth: "an online host isn't hosted before the player's yes". Net_HostGame no
 # longer asks a server anything itself; it hosts only on the line the player chose, and RelayList_HostLine gives a line only when it has the
-# yes, has been approved and its keys matched. So H checks that the refusal of no chosen line comes first, and that the yes's own refusal
+# yes, its server answered and its keys matched. So H checks that the refusal of no chosen line comes first, and that the yes's own refusal
 # is still before anything is made. The join's half of the same rule, no byte to a line before its yes, is relay_list.cpp's: its
 # RelayList_AskForRelayKeysOn refuses a line without the yes first, which Fourth's rules hold.)
 
