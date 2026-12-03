@@ -185,8 +185,9 @@ static int relayGamesKept = 0;
 
 // Puts the kept relay games on the page's list, after whatever the LAN found. Net_AddRelaySession leaves out a game that's there already,
 // one this machine can't play, and any once the list is full, so this can be called each time the page is set up.
-// Modified 2026-11-11 by Melanikus for the AvP port (PO's ruling): a game on a line that hasn't approved this PC is shown, greyed, never
-// joined: its line's words under the list say "not approved yet: ask on the Online page" (online_screens_page.cpp).
+// Modified 2026-11-11 for the AvP port (PO's ruling): a game on a line that can't be joined is shown, greyed, never joined; its line's
+// words under the list say why (online_screens_page.cpp). Modified 2026-12-03 (version 118: approval is gone): a line's games can be
+// joined once its server answered, with its yes.
 static void PutTheRelayGamesOnThePage(void)
 {
 	for (int i = 0; i < relayGamesKept; i++)
@@ -195,25 +196,26 @@ static void PutTheRelayGamesOnThePage(void)
 		(void)Net_AddRelaySession(found.game, found.line);
 
 		RelayListLineNow now;
-		bool const approved = RelayList_LineNow(found.line, &now) && now.access == kRelayAccessIsApproved;
+		bool const answered = RelayList_LineNow(found.line, &now) && now.state == kRelayLineAnswered;
 		int const session = Net_FindRelaySession(found.line, found.game.region, found.game.code);
 
-		if (!approved && session >= 0)
+		if (!answered && session >= 0)
 		{
 			SessionData[session].AllowedToJoin = false;
 		}
 	}
 }
 
-// Which lines have approved this PC now, one bit for each line's place (servers.cfg has at most 64), so the games page sees the moment
-// that changes, and the approvals the list was last put on the page with (added 2026-11-11 by Melanikus for the AvP port)
+// Which lines have answered now, with their yes, one bit for each line's place (servers.cfg has at most 64), so the games page sees the
+// moment that changes, and the lines the list was last put on the page with (added 2026-11-11 for the AvP port; modified 2026-12-03,
+// version 118: a line's answer is what its approval was)
 static_assert(kServersCfgMostLines <= 64, "one bit for each line");
-static uint64_t approvedWhenPut = 0;
+static uint64_t answeredWhenPut = 0;
 
-static uint64_t TheApprovedLines(void)
+static uint64_t TheAnsweredLines(void)
 {
 	int places[kServersCfgMostLines];
-	int const count = RelayList_ApprovedLines(places, kServersCfgMostLines);
+	int const count = RelayList_AnsweredLines(places, kServersCfgMostLines);
 	uint64_t lines = 0;
 
 	for (int i = 0; i < count && i < kServersCfgMostLines; i++)
@@ -850,7 +852,7 @@ static bool PictureTheAnswerForARun(int place, const char *picture)
 // asking the host with its check code (join-asking.png), and let in (join-letin.png). True once the host has let it in.
 // Modified 2026-11-11 by Melanikus (Third) for the AvP port, for the owner's picture of a New York and a Frankfurt game: with joinon=, only
 // a game that server listed is pressed (the line servers.cfg names exactly so). And the list is pictured once every server that has
-// approved this copy has a game on it, or at the 30 s, so one picture shows each server's games; the log says how many servers had one.
+// answered has a game on it, or at the 30 s, so one picture shows each server's games; the log says how many servers had one.
 
 // Whether the list's game at session is one the server servers.cfg names exactly name listed: any game for an empty name. A game whose
 // line isn't known is no server's.
@@ -921,7 +923,7 @@ static bool JoinThroughFindGamesForARun(void)
 
 	// The Multiplayer page first, then its Join Game row, as a player comes to Find Games (modified 2026-11-11 by Melanikus (Third) for the
 	// AvP port): opening that page asks every line with the yes where this PC stands (a find; modified 2026-12-03, version 118), and a game is
-	// joinable only on a line that has approved this copy this run. Going straight to Join Game, as the run did before, asked nothing.
+	// joinable only on a line that has answered this run. Going straight to Join Game, as the run did before, asked nothing.
 	SetupNewMenu(AVPMENU_MULTIPLAYER);
 	MenuSecondsForARun(1);
 	bool joined = PressTheRowForARun(AVPMENU_ELEMENT_GOTOMENU, AVPMENU_MULTIPLAYERJOINGAME, "Join Game") && AvPMenus.CurrentMenu == AVPMENU_MULTIPLAYERJOINGAME;
@@ -934,28 +936,28 @@ static bool JoinThroughFindGamesForARun(void)
 	MenuSecondsForARun(1);
 	joined = joined && PressTheRowForARun(AVPMENU_ELEMENT_GOTOMENU, AVPMENU_MULTIPLAYERSELECTSESSION, "Find Games");
 	const char *const joinOn = Hudson_JoinOnName();
-	int approvedPlaces[kServersCfgMostLines];
+	int answeredPlaces[kServersCfgMostLines];
 	int row = -1;
 	int linesWithAGame = 0;
-	int approved = 0;
+	int answered = 0;
 	DWORD const started = GetTickCount();
 
 	// The list's games come within a few seconds of the page opening; at most 30 s. It waits on until every line's answer has come, the
-	// named game is there, and every server that has approved this copy has a game on the page, so the picture shows them all.
+	// named game is there, and every server that has answered has a game on the page, so the picture shows them all.
 	while (joined && bRunning && (DWORD)(GetTickCount() - started) < 30000u)
 	{
 		MenuFrameForARun(NULL);
 		row = JoinableGameRowForARun(joinOn, &linesWithAGame);
-		approved = RelayList_ApprovedLines(approvedPlaces, kServersCfgMostLines);
+		answered = RelayList_AnsweredLines(answeredPlaces, kServersCfgMostLines);
 
-		if (row >= 0 && linesWithAGame >= approved && !ALineIsStillAskingForARun())
+		if (row >= 0 && linesWithAGame >= answered && !ALineIsStillAskingForARun())
 		{
 			break;
 		}
 	}
 
-	LogString("hudson: Find Games lists games from " + std::to_string(linesWithAGame) + " of the " + std::to_string(approved < 0 ? 0 : approved)
-		+ " server(s) that approved this copy");
+	LogString("hudson: Find Games lists games from " + std::to_string(linesWithAGame) + " of the " + std::to_string(answered < 0 ? 0 : answered)
+		+ " server(s) that answered");
 
 	if (row < 0)
 	{
@@ -2141,7 +2143,7 @@ static bool ChooseOnTheHostPageForARun(void)
 	DWORD const started = GetTickCount();
 	int row = -1;
 
-	// A line can be chosen only once its server has answered and approved this copy, so the run waits for its row, with the page drawn
+	// A line can be chosen only once its server has answered, so the run waits for its row, with the page drawn
 	// meanwhile. Nothing is ever chosen by default, not even the page's only line ("No auto choice, they choose", the owner, 2026-11-11).
 	while (name[0] && bRunning && !HostPage_RowCanBeChosen(row = HostPage_RowNamed(name)) &&
 		(DWORD)(GetTickCount() - started) < (DWORD)kHudsonMostHostOnSeconds * 1000u)
@@ -2365,12 +2367,12 @@ extern void AvP_UpdateMenus(void)
 			listChanged = true;
 		}
 
-		// A line's approval came, or went, while the page is open (the Multiplayer page asked each line as it opened): the list starts again
-		// from the games kept, so a game is greyed or joinable as its line stands now, never as it stood when it came (added 2026-11-11 by
-		// Melanikus for the AvP port)
-		uint64_t const approvedNow = TheApprovedLines();
+		// A line's answer came, or went, while the page is open (the Multiplayer page asked each line as it opened): the list starts again
+		// from the games kept, so a game is greyed or joinable as its line stands now, never as it stood when it came (added 2026-11-11 for
+		// the AvP port; modified 2026-12-03, version 118: a line's answer is what its approval was)
+		uint64_t const answeredNow = TheAnsweredLines();
 
-		if (approvedNow != approvedWhenPut)
+		if (answeredNow != answeredWhenPut)
 		{
 			Net_FindAvPSessions();
 			listChanged = true;
@@ -2380,7 +2382,7 @@ extern void AvP_UpdateMenus(void)
 		if (listChanged)
 		{
 			PutTheRelayGamesOnThePage();
-			approvedWhenPut = approvedNow;
+			answeredWhenPut = answeredNow;
 		}
 
 		// The rows shown, kept steady (online_screens_page.h). When they change, the page's rows are made again, with the selection on the
@@ -2893,7 +2895,7 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 			RelayList_FindGames();
 
 			// (Each line with the player's yes was sent an access request here too, till version 118, when that request went: modified
-			// 2026-12-03 for the AvP port. A line is approved once that find's visit to it has answered.)
+			// 2026-12-03 for the AvP port. A line's games can be joined, and a game hosted on it, once that find's visit to it has answered.)
 
 			//skirmishMode must be false
 			netGameData.skirmishMode = FALSE;
