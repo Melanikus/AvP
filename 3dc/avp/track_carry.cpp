@@ -215,8 +215,9 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count)
 	return false;
 }
 
-bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim)
+bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim, bool insideVehicle)
 {
+	(void)insideVehicle; // RED: not yet
 	// the level, a prop, a parked vehicle; or a living body not carried with him
 	return !movingThing || (living && !carriedWithHim);
 }

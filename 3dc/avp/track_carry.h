@@ -165,8 +165,13 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count);
 // through a turn never squeeze each other, 65747754); a rider that stays where it is is in the way like anyone. So a man the hull pins
 // against a living body with no room left is crushed, as against a wall; with room left he isn't (the flicker he liked).
 // movingThing: it moves on its own (not the level, a prop or a parked vehicle); living: a body not dead (and not an inanimate thing);
-// carriedWithHim: moving with this rider this step (TrackCarry_MovesWithHim)
-bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim);
+// carriedWithHim: moving with this rider this step (TrackCarry_MovesWithHim).
+// A SQUEEZE BETWEEN BODIES ONLY INSIDE THE VEHICLE (the owner, 2026-12-02, on run 214513: "The marine bounding box killed the floating
+// player, squish between entities only happens when they are inside the bounding box of the floating shape"): a moving body is solid only
+// with its middle inside the box the vehicle sweeps this step (insideVehicle). The log of that run: a marine NPC standing on the hangar
+// floor, the trolley carrying the player up the ramp over its head; his feet would have reached 134 mm into the top of its box, and the
+// player was crushed for it. Its middle was below the trolley's floor. The level and its props are solid wherever they are
+bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim, bool insideVehicle);
 
 // Rule 12's CARRIED TOGETHER: what moves with a rider this step, so is never solid to him. A rider carried this step; and one that took off
 // from THIS vehicle no longer ago than a jump may last (kTrackCarryAboardTime) and is still inside the box its step sweeps: rule 9 handed
