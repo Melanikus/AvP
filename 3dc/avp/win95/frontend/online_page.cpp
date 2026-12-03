@@ -1,6 +1,7 @@
 // The Online page (beta.2). Written 2026-11-11 by Melanikus for the AvP port. online_page.h says why there's one page for every
 // servers.cfg line and what Enter does; online_page_rules.h has its layout, its words and its decisions, game-free, and online_page_test
-// tries them. This is the part that needs the game: the rows, the drawing, the clipboard, and this run's identity (networking.h).
+// tries them. This is the part that needs the game: the rows, the drawing and the clipboard. (Modified 2026-12-03 for the AvP port,
+// version 118: no identity is kept on this PC, so the page holds none.)
 
 #include "3dc.h"
 #include "inline.h"
@@ -11,7 +12,6 @@
 #include "language.h"
 #include "relay_list.h"
 #include "net_relay.h"          // what a password may be (NetRelay_PasswordIsGood)
-#include "net_identity_run.h"   // this run's identity, from networking.cpp
 #include "server_yes_page.h"    // the yes page, opened for one line
 #include "online_page.h"
 
@@ -41,41 +41,12 @@ namespace
 	// writtenAsk: the same as the rows were last written, which the drawing follows. For each row, its line (a line's row and its Password
 	// row) or lineCount (the page's own rows, past every line), and its kind: so the chosen row's line picks the screenful, and the chosen
 	// row is found again when the rows are written again. The passwords themselves are relay_list.cpp's.
-	enum RowKind { kRowLine, kRowPassword, kRowNewIdentity, kRowBack, kRowEnd };
+	enum RowKind { kRowLine, kRowPassword, kRowBack, kRowEnd };
 	bool linesAsk[kOnlinePageMostLines];
 	bool writtenAsk[kOnlinePageMostLines];
 	int rowLines[kOnlinePageRowRoom];
 	RowKind rowKinds[kOnlinePageRowRoom];
 	AVPMENU_ELEMENT *pageRows = NULL;   // the rows OnlineLines_Opened was given, to write them again
-
-	bool haveIdentity = false;
-	uint8_t ourStatics[kNetIdentityStaticBytes];
-	uint8_t ourFingerprint[kNetIdentityFingerprintBytes];
-
-	// This run's identity, for the requests: only its public halves. With none, the answer's line says why. A kept one that
-	// couldn't be used waits for the player's yes on the question page: nothing here replaces it.
-	void TakeTheIdentity(void)
-	{
-		// A build that plays no online games never loads or makes this PC's identity: it's a private key on disk the game would never use
-		// (Tao 1). One kept by an earlier build stays as it is, unread. Added 2026-11-11 by Melanikus for the AvP port: online off in
-		// beta.2 (the owner's ruling R-GOAL-9), and PO's call.
-		if (!RelayList_PlaysOnline())
-		{
-			haveIdentity = false;
-			return;
-		}
-
-		haveIdentity = Net_OurIdentity(ourStatics, ourFingerprint);
-
-		if (haveIdentity)
-		{
-			return;
-		}
-
-		NetIdentityStoreResult const kept = Net_KeptIdentityResult();
-		bool const keptButUnusable = kept == kNetIdentityStoreRefused || kept == kNetIdentityStoreCantUnseal || kept == kNetIdentityStoreCantRead;
-		answer = keptButUnusable ? TEXTSTRING_ACCESS_KEPT_UNUSABLE : TEXTSTRING_ACCESS_NO_IDENTITY;
-	}
 
 	// What a line's row says now, from what relay_list.cpp says of its line
 	OnlinePageSays SaysOf(int place, RelayListLineNow *now)
@@ -202,10 +173,9 @@ namespace
 		return behind;
 	}
 
-	// The page's rows: for each line, its row, then its Password row when it asks for a password; then Make a new identity and Back.
-	// The identity is only for a server, so with no server (no good servers.cfg line, as in every build that plays no online games) the
-	// page has only Back. Each row's line and kind are written with it. (Modified 2026-12-03 for the AvP port, version 118: the name to
-	// send went with the access request, the only thing that carried it.)
+	// The page's rows: for each line, its row, then its Password row when it asks for a password; then Back. Each row's line and kind are
+	// written with it. (Modified 2026-12-03 for the AvP port, version 118: the name to send went with the access request, the only thing
+	// that carried it, and Make a new identity with the identity file: no identity is kept on this PC.)
 	void WriteTheRows(AVPMENU_ELEMENT *rows)
 	{
 		int row = 0;
@@ -230,16 +200,8 @@ namespace
 			}
 		}
 
-		AVPMENU_ELEMENT const newIdentity = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_ACCESS_NEWID}, {AVPMENU_ONLINE_NEW_IDENTITY}, {0}, {0}, TEXTSTRING_ONLINE_NEWID_HELP};
 		AVPMENU_ELEMENT const back = {AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_SERVERS_BACK}, {AVPMENU_MULTIPLAYER}, {0}, {0}, TEXTSTRING_BLANK};
 		AVPMENU_ELEMENT const end = {AVPMENU_ELEMENT_ENDOFMENU};
-
-		if (lineCount > 0)
-		{
-			rowLines[row] = lineCount;
-			rowKinds[row] = kRowNewIdentity;
-			rows[row++] = newIdentity;
-		}
 
 		rowLines[row] = lineCount;
 		rowKinds[row] = kRowBack;
@@ -258,17 +220,11 @@ bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
 	}
 
 	CountTheLines();
-	TakeTheIdentity();
 
 	// A row for each line, the same for every line, and its Password row when it asks for a password; then the page's own
 	RowsAreBehind();
 	pageRows = rows;
 	WriteTheRows(rows);
-	return true;
-}
-
-bool OnlineLines_QuestionOpened(void)
-{
 	return true;
 }
 
@@ -336,36 +292,6 @@ bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
 		return false;
 	}
 
-	switch (row)
-	{
-		case kOnlineNewIdentityNo:
-		{
-			*page = AVPMENU_ONLINE;
-			return true;
-		}
-
-		case kOnlineNewIdentityYes:
-		{
-			// Never in a build that plays no online games (TakeTheIdentity says why). Its row isn't there then, so this is a second lock.
-			if (!RelayList_PlaysOnline())
-			{
-				*page = AVPMENU_ONLINE;
-				return true;
-			}
-
-			bool const made = Net_MakeNewIdentity();
-			TakeTheIdentity();
-
-			if (haveIdentity)
-			{
-				answer = made ? TEXTSTRING_ACCESS_NEWID_MADE : TEXTSTRING_ACCESS_NEWID_FAILED;
-			}
-
-			*page = AVPMENU_ONLINE;
-			return true;
-		}
-	}
-
 	return false;
 }
 
@@ -373,8 +299,7 @@ void OnlineLines_DrawTop(int chosen)
 {
 	char line[260];
 
-	// The page's answer to the last thing pressed: with no server there's nothing to press but Back, so nothing to answer, not even the
-	// identity's own words (2026-11-11)
+	// The page's answer to the last thing pressed: with no server there's nothing to press but Back, so nothing to answer (2026-11-11)
 	if (lineCount > 0 && answer != TEXTSTRING_BLANK)
 	{
 		SmallLine(GetTextString(answer), kOnlinePageStatusTop, ONE_FIXED);
@@ -526,33 +451,12 @@ int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row)
 		return -1;
 	}
 
-	if (row->ElementID == AVPMENU_ELEMENT_GOTOMENU && row->MenuToGoTo == AVPMENU_ONLINE_NEW_IDENTITY)
-	{
-		return OnlineLines_OwnRowTop(kOnlinePageRowNewIdentity);
-	}
-
 	if (row->ElementID == AVPMENU_ELEMENT_GOTOMENU)
 	{
 		return OnlineLines_OwnRowTop(kOnlinePageRowBack);
 	}
 
 	return -1;
-}
-
-int OnlineLines_DrawQuestion(int menuHeight)
-{
-	// The question's words under the title, wrapped to the menus' edges, then R-SRV-P4's words, and the two rows right under them
-	(void)menuHeight;
-	char words[400];
-	snprintf(words, sizeof(words), "%s %s", GetTextString(TEXTSTRING_ACCESS_NEWID_EXPLAIN), GetTextString(TEXTSTRING_ONLINE_NEWID_HELP));
-	int const width = kOnlinePageRight - kOnlinePageLeft;
-	int const lines = SmallFontString_WrappedLines(words, width);
-	int const top = kOnlinePageFirstLineTop;
-	int x = 0;
-	int y = 0;
-	RECT area = { kOnlinePageLeft, top, kOnlinePageRight, top + lines * kOnlinePageSmallLine };
-	RenderSmallFontString_Wrapped(words, &area, ONE_FIXED, &x, &y);
-	return top + lines * kOnlinePageSmallLine + kOnlinePageBigLine;
 }
 
 int OnlineLines_LineCount(void)
@@ -564,11 +468,6 @@ bool OnlineLines_AskingOn(int place)
 {
 	RelayListLineNow now;
 	return place >= 0 && place < lineCount && RelayList_LineNow(place, &now) && now.state == kRelayLineAsking;
-}
-
-bool OnlineLines_SaysTheNewIdentityWasMade(void)
-{
-	return answer == TEXTSTRING_ACCESS_NEWID_MADE;
 }
 
 bool OnlineLines_NeedsTheYes(int place)

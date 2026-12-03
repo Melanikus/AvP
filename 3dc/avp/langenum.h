@@ -1502,17 +1502,10 @@ enum TEXTSTRING_ID
 	TEXTSTRING_RENDERING_LAMPBEAMS_HELP,
 	TEXTSTRING_RENDERING_LAMPBEAMS_NOTHING,
 
-	// The Online page's words for this PC's identity, and for a server being asked (online_page.cpp). Added 2026-11-09 for the AvP port,
-	// for the Online access page (server #24); modified 2026-12-03 (version 118): the access request's own words went with it.
-	TEXTSTRING_ACCESS_NEWID,             // the row, and the confirmation page's title
+	// The Online page's words for a server being asked (online_page.cpp). Added 2026-11-09 for the AvP port, for the Online access page
+	// (server #24); modified 2026-12-03 (version 118): the access request's own words went with it, and this PC's identity's with the
+	// identity file.
 	TEXTSTRING_ACCESS_SENDING,
-	TEXTSTRING_ACCESS_NO_IDENTITY,
-	TEXTSTRING_ACCESS_KEPT_UNUSABLE,
-	TEXTSTRING_ACCESS_NEWID_EXPLAIN,
-	TEXTSTRING_ACCESS_NEWID_YES,
-	TEXTSTRING_ACCESS_NEWID_NO,
-	TEXTSTRING_ACCESS_NEWID_MADE,
-	TEXTSTRING_ACCESS_NEWID_FAILED,
 	TEXTSTRING_HOST_ASKING,                  // a host waiting for the server's first answer (host_wait_rules.h, 2026-11-10, PO's ruling Q3)
 	TEXTSTRING_HOST_FAILED,                  // a failed online host's line, before the game's own words for why (Q4)
 	TEXTSTRING_HOST_FAILED_PLAIN,            // a failed host's line when there's no why to give
@@ -1590,7 +1583,6 @@ enum TEXTSTRING_ID
 	TEXTSTRING_ONLINE_NOTASKED_AFTER,
 	TEXTSTRING_ONLINE_GAMES,                       // then how many games
 	TEXTSTRING_ONLINE_GAMES_AFTER,
-	TEXTSTRING_ONLINE_NEWID_HELP,                  // Make a new identity's help
 	TEXTSTRING_ONLINE_PASSWORD,                    // a line's Password row (the open servers, 2026-12-02): before its stars
 	TEXTSTRING_ONLINE_PASSWORD_NONE,               // nothing typed yet
 	TEXTSTRING_ONLINE_PASSWORD_NOT_GOOD,           // what's typed can't be sent: the rule
