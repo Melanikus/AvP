@@ -133,6 +133,7 @@ param(
     [string]$Static = '',
     [string]$ShadowSwitches = '',
     [string]$RenderSwitches = '', # the game's own render seam switches (3dc/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck
+    [string]$SimSwitches = '',    # the sim checksum's switches (3dc/avp/sim_checksum.h): -simchecksum=N, -simnudge=F
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
     [switch]$HoldFire,     # in a watched fight he never fires, so that the alien reaches him
@@ -523,6 +524,9 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # (added 2026-12-03 for the AvP port)
 if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
+# The sim checksum's switches (3dc/avp/sim_checksum.h): only those, the same way (added 2026-12-03 by Melanikus for the AvP port)
+if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
+if ($SimSwitches) { $tryingOut += " $SimSwitches" }
 # The ways are on in every run since the flip (2026-11-11), and the game has no -alienways any more: -AlienWays only lets these through
 $alienWaysSwitch = ''
 if ($AlienWaysAim -ge 0 -and (-not $AlienWays -or $AlienWaysAim -gt 10000)) { Stop-Here "-AlienWaysAim is 0 to 10000 mm, and it needs -AlienWays" }
