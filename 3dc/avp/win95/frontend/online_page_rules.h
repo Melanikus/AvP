@@ -13,7 +13,7 @@
 //   when there are more than that, which of them are shown ("5-8 / 9");
 //   the lines of servers.cfg the game doesn't use, each by its number and the game's own words, at most kOnlinePageMostRefused lines.
 //   With more, the last says how many more there are: the game's log names every one;
-//   then the page's own rows (the name to send, Make a new identity, Back), above the help line (which starts at 420).
+//   then the page's own row, Back, above the help line (which starts at 420).
 // Nothing is ever drawn past those: online_page_test tries every number of lines and refused lines up to 64, and every chosen row.
 // THE OPEN SERVERS (modified 2026-12-02): the page shows no access code and has no Copy access code row any more, as no owner approves a
 // player by hand. Modified 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it

@@ -225,7 +225,7 @@ namespace
 		int players;
 		int maxPlayers;
 		int version;
-		uint8_t hostId[kNetIdentityIdBytes];   // this run's identity's whole id, as it was when the room opened
+		uint8_t hostId[kNetIdentityIdBytes];   // the room's game identity's whole id, as it was when the room opened
 	};
 
 	// Added 2026-11-09 by Melanikus for the AvP port: whether two of the list's text fields of the same size say the same, read only within
@@ -1596,7 +1596,7 @@ namespace
 		WriteTheNews();
 	}
 
-	// The room's game identity's whole id, from RelayList_HostIdentity, and whether one has been given (#213: never this run's lasting one).
+	// The room's game identity's whole id, from RelayList_HostIdentity, and whether one has been given (#213: made fresh for each room).
 	// Only the main thread uses these.
 	uint8_t hostIdentity[kNetIdentityIdBytes];
 	bool hostIdentityGiven = false;

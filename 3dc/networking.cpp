@@ -86,7 +86,6 @@
 #include "net_stats.h"
 #include "net_relay.h"
 #include "net_identity.h"
-#include "net_identity_run.h"
 #include "net_install_id.h"   // the install id's words (its read, net_install_id.cpp, isn't in this build yet: PlayerIdForTheLine)
 #include "net_player_id.h"    // the player's ID for a server (version 118; added 2026-12-03 for the AvP port)
 #include "net_peer_v2.h"
@@ -265,15 +264,13 @@ static_assert(kNetRelayRegionLetters == static_cast<size_t>(kRelayListRegionLett
 //     there): a datagram from any other port starts nothing.
 //   - Nothing from a joiner's port reaches ENet but a sealed datagram that opened.
 // Over this network (a LAN game), nothing changes.
-static NetIdentity runIdentity;                                    // this run's identity, made ready the first time a relay is used
-static bool runIdentityLookedFor = false;                          // whether the kept identity has been looked for since the network started
-static NetIdentityStoreResult runIdentityKept = kNetIdentityStoreNoFile;   // and what that found (net_identity_run.h)
-// A FRESH IDENTITY FOR EACH GAME (#213, added 2026-12-03: players are anonymous to each other). runIdentity, the lasting one, proves the
-// player only to a relay, in handshake A: the relay's bans and limits are by it. Handshake B, from game to game, proves a game identity
-// made fresh for each game from the operating system's randomness (NetIdentity_Make), never kept on disk, never in the log, and wiped when
-// the game ends (RelayEndToEndForget). A host makes one as it opens a room: its id is the listing's, and it answers every joiner's
-// handshake B with it. A joiner makes one for each join. So nobody reading the games list, and no host or joiner, can follow a player
-// from game to game. Nothing on the wire changes: a game identity is an identity like any other.
+// A FRESH IDENTITY FOR EACH GAME (#213, added 2026-12-03: players are anonymous to each other). Handshake B, from game to game, proves a
+// game identity made fresh for each game from the operating system's randomness (NetIdentity_Make), never kept on disk, never in the log,
+// and wiped when the game ends (RelayEndToEndForget). A host makes one as it opens a room: its id is the listing's, and it answers every
+// joiner's handshake B with it. A joiner makes one for each join. So nobody reading the games list, and no host or joiner, can follow a
+// player from game to game. Nothing on the wire changes: a game identity is an identity like any other. (Modified 2026-12-03 for the AvP
+// port, version 118: no lasting identity is kept beside them any more. A relay knows the player by the sealed PLAYER_ID, and handshake
+// A's keys are made fresh for each handshake too.)
 static NetIdentity hostGameIdentity;
 static NetIdentity joinGameIdentity;
 static NetPeerJoiner relayEndToEndJoiner;                         // a joiner's one handshake, with its host
@@ -288,51 +285,6 @@ static uint32_t relayEndToEndSealed = 0;
 static uint32_t relayEndToEndOpened = 0;
 static_assert(kNetRelayCheckCodeBytes == kNetHandshakeBCheckCodeBytes, "networking.h's check code is as long as net_handshake_b.h's");
 static NetPeerStartLimit relayEndToEndStarts;                      // how many handshakes a host starts, per named port and per second (Primary's finding 1)
-
-// This run's identity, made ready once (net_identity_run.h). Modified 2026-11-09 by Melanikus for the AvP port (#21): the one kept from
-// earlier runs, sealed by Windows for this user (net_identity_store.h); on the first run, a new one, made from the operating system's
-// randomness and kept. A kept one that can't be used is never replaced here: only the player's yes does that (Net_MakeNewIdentity), so
-// friends and an approval never see a new fingerprint the player didn't choose. False if there's none, and then nothing goes through a
-// relay. The log says what was found, in the store's own fixed words: never a fingerprint, never anything from the file.
-static bool RelayIdentityReady()
-{
-	if (runIdentity.made)
-	{
-		return true;
-	}
-
-	if (runIdentityLookedFor)
-	{
-		return false;
-	}
-
-	runIdentityLookedFor = true;
-	const char *why = NULL;
-	runIdentityKept = NetIdentityStore_Load(&runIdentity, &why);
-
-	if (runIdentityKept == kNetIdentityStoreLoaded)
-	{
-		LogString("net: this player's identity is the one kept from earlier runs");
-		return true;
-	}
-
-	LogString(std::string("net: the kept identity: ") + NetIdentityStore_Words(runIdentityKept) + (why ? std::string(" (") + why + ")" : std::string()));
-
-	if (runIdentityKept != kNetIdentityStoreNoFile)
-	{
-		LogString("net: so there's no identity this run until the player chooses to make a new one, and nothing goes through a relay");
-		return false;
-	}
-
-	if (!NetIdentityStore_MakeAndKeep(&runIdentity))
-	{
-		LogString("net: a new identity couldn't be made and kept, so there's none this run, and nothing goes through a relay");
-		return false;
-	}
-
-	LogString("net: a new identity was made for this player and kept");
-	return true;
-}
 
 // Primary's first condition: the relay's own messages, as version 1 reads them, go through this one function, which version 2's sealed
 // control channel will replace. True if it was one of them.
@@ -362,7 +314,7 @@ static NetPeerHostSide *RelayEndToEndSide(uint16_t port, bool mayStart, uint32_t
 		}
 	}
 
-	if (!mayStart || !unused || !relayHost.NamedJoinerPort(port) || !RelayIdentityReady() || !hostGameIdentity.made)
+	if (!mayStart || !unused || !relayHost.NamedJoinerPort(port) || !hostGameIdentity.made)
 	{
 		return NULL;
 	}
@@ -583,7 +535,7 @@ static const char *relayEndToEndJoinFailed = NULL;
 // that by the clock, and by its number of turns in case the clock stands still.
 static const char *RelayEndToEndJoin(const char *region, uint16_t port, const uint8_t hostId[kNetIdentityIdBytes])
 {
-	if (!host || port == 0 || !RelayIdentityReady())
+	if (!host || port == 0)
 	{
 		return RelayEndToEndWhyText(kNetHandshakeBBadStart);
 	}
@@ -915,8 +867,9 @@ static void RelayRandomBytes(uint8_t *bytes, size_t count)
 //   - A datagram from the relay is sorted by its first four bytes, never its size: 'AVPR' is the session's, 'AVPE' and 'AVPG' the end to
 //     end's (B and the sealed game), and anything else is dropped.
 //   - A session that fails ends the room or the join, with the player told why. There's no going back to version 1.
-// The session borrows this run's identity (pqIK proves the player to the relay too), which lives until Net_Deinitialise, longer than any
-// session. The relay keeps one session per address and port, so a second copy on the same PC has its own.
+// The session borrows handshake A's player keys (pqIK proves the player to the relay too), made fresh for each handshake and wiped after
+// the session (RelayV2Forget). The relay keeps one session per address and port, so a second copy on the same PC has its own. (Modified
+// 2026-12-03 for the AvP port, version 118: it borrowed this run's lasting identity, which lived until Net_Deinitialise.)
 int const kRelayV2None = 0;        // not in use
 int const kRelayV2Keys = 1;        // waiting for the relay's keys from the list
 int const kRelayV2Timing = 2;      // timing the relay with the cookie round, for the list's round trip (the host only)
@@ -1490,17 +1443,10 @@ static bool RelayHostStart(const char **why)
 
 	relayCandidateCount = 1;
 
-	// This run's identity is the one the relay knows the player by (handshake A). Without one, nothing could be sealed, so the game isn't
-	// hosted online at all (#188). The listing and handshake B carry the room's game identity instead, made fresh below (#213).
-	if (!RelayIdentityReady())
-	{
-		*why = kNoIdentity;
-		return false;
-	}
-
 	RelayEndToEndForget();
 
-	// This room's game identity (#213): made fresh, its whole id the listing's, never this run's lasting one
+	// This room's game identity (#213): made fresh, its whole id the listing's. Without one, nothing could be sealed, so the game isn't
+	// hosted online at all (#188).
 	if (!NetIdentity_Make(&hostGameIdentity))
 	{
 		*why = kNoIdentity;
@@ -2299,14 +2245,10 @@ void Net_Deinitialise()
 	// let everyone know we're disconnecting and destroy the host
 	Net_Disconnect();
 
-	// This run's identity ends with the network (protocol version 2, added 2026-11-09 by Melanikus for the AvP port): its key destroyed
-	// inside the operating system's cryptography, and every byte of the rest wiped. Modified 2026-11-09 by Melanikus for the AvP port (#21):
-	// the kept one is looked for again the next time the network starts.
-	NetIdentity_Free(&runIdentity);
+	// The game identities end with the network at the latest: their keys destroyed inside the operating system's cryptography, and every
+	// byte of the rest wiped (modified 2026-12-03 for the AvP port, version 118: no lasting identity is kept beside them)
 	NetIdentity_Free(&hostGameIdentity);
 	NetIdentity_Free(&joinGameIdentity);
-	runIdentityLookedFor = false;
-	runIdentityKept = kNetIdentityStoreNoFile;
 
 	enet_deinitialize();
 
@@ -3226,55 +3168,6 @@ bool Net_JoinRequestCheckCode(NetJoinWho who, char out[kNetRelayCheckCodeBytes])
 
 	NetPeerHostSide *const side = RelayEndToEndSide(asking->address.port, false, enet_time_get());
 	return side && side->Ready() && CopyCheckCode(side->CheckCode(), out);
-}
-
-// Added 2026-11-09 by Melanikus for the AvP port (#21): this run's identity, for the access page (net_identity_run.h)
-NetIdentityStoreResult Net_KeptIdentityResult(void)
-{
-	RelayIdentityReady();
-	return runIdentityKept;
-}
-
-bool Net_OurIdentity(uint8_t statics[kNetIdentityStaticBytes], uint8_t fingerprint[kNetIdentityFingerprintBytes])
-{
-	if (!statics || !fingerprint)
-	{
-		return false;
-	}
-
-	if (!RelayIdentityReady())
-	{
-		memset(statics, 0, kNetIdentityStaticBytes);
-		memset(fingerprint, 0, kNetIdentityFingerprintBytes);
-		return false;
-	}
-
-	memcpy(statics, runIdentity.statics, kNetIdentityStaticBytes);
-	memcpy(fingerprint, runIdentity.fingerprint, kNetIdentityFingerprintBytes);
-	return true;
-}
-
-bool Net_MakeNewIdentity(void)
-{
-	// Not while a network game is open: its handshakes and sealed datagrams belong to the identity they began with
-	if (host)
-	{
-		LogString("net: a new identity isn't made while a network game is open");
-		return false;
-	}
-
-	NetIdentity_Free(&runIdentity);
-	runIdentityLookedFor = true;
-
-	if (!NetIdentityStore_MakeAndKeep(&runIdentity))
-	{
-		LogString("net: the new identity the player asked for couldn't be made and kept, so there's none this run");
-		return false;
-	}
-
-	runIdentityKept = kNetIdentityStoreLoaded;
-	LogString("net: a new identity was made for this player, as they asked, and kept in place of any kept before");
-	return true;
 }
 
 void Net_AnswerJoinRequest(NetJoinWho who, bool yes)

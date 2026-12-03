@@ -11,8 +11,9 @@
 #
 # And the same four in the second copy's folder, "HudsonRun\My Games\Aliens versus Predator (second copy)". A run with -SecondCopy is the
 # game's second copy on this machine, and the game keeps that copy's files in a folder of that name (save_folder.h,
-# kSaveFolderSecondCopyName). Without it here, a second copy could run once in a folder and was refused every time after. The online
-# identity isn't in either folder: the game keeps it in %LOCALAPPDATA%\AVPx (net_identity_store.cpp), so clearing never touches it.
+# kSaveFolderSecondCopyName). Without it here, a second copy could run once in a folder and was refused every time after. The
+# player's kept yeses aren't in either folder: the game keeps them in %LOCALAPPDATA%\AVPx (net_identity_store.cpp), and a Hudson run
+# keeps none, so clearing never touches them (modified 2026-12-03, version 118: the kept identity, kept there too, went).
 # (modified 2026-11-10 by Melanikus (Third) for the AvP port)
 #
 # WHAT CAN'T GO: anything else. Nothing is deleted by going down through folders, so there's no way to wander out of these four. The copies a run keeps, in <game folder>\runs, are outside them.

@@ -1075,7 +1075,7 @@ static void TestTheCalls()
 	Check(takenOff != std::string::npos && caughtUp != std::string::npos && takenOff < caughtUp && Has(thread, "SetEvent(shared->endDone);"),
 		"the list's thread says it has caught up only once the DELETE has been sent");
 
-	// The host's whole id (net_identity.h). networking.cpp gives it once this run's identity is made. A room that opens before then isn't
+	// The host's whole id (net_identity.h). networking.cpp gives it once the room's game identity is made. A room that opens before then isn't
 	// listed at all, rather than listed with nothing a joiner could check, and the listing keeps the one it opened with for its whole life,
 	// as a PUT must carry the POST's (a different one is refused by the list).
 	std::string const identity = SourceSlice(source, "void RelayList_HostIdentity(const uint8_t hostId[kNetIdentityIdBytes])\n{", "\n}\n",
