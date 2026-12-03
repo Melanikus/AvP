@@ -187,7 +187,8 @@ bool RelayList_LineToAgreeAt(int place, RelayListLineToAgree *out);
 bool RelayList_AgreeToTheLineAt(int place);
 
 // Access, per line: the request goes to that line's server, after its yes, as a visit of its own. Only the page's own press sends one, or
-// the page opening on a line this run has asked. The body is the same for every line (there's one identity). AccessCameOn: once for each
+// the page opening on a line this run has asked, or a -dev test run's host or joiner before it waits (relay_auto.cpp, modified 2026-12-03
+// for the AvP port: a run never opens the page). The body is the same for every line (there's one identity). AccessCameOn: once for each
 // answer, true with the line it was for, so the page can redraw that row; the answer itself is in RelayList_LineNow (access, accessWhy).
 bool RelayList_AskForAccessOn(int place, const char *name, const uint8_t statics[kNetIdentityStaticBytes],
 	const uint8_t fingerprint[kNetIdentityFingerprintBytes]);

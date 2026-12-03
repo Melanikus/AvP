@@ -13,6 +13,7 @@
 
 #include "relay_auto.h"
 #include "relay_list.h"
+#include "net_identity_run.h"   // this run's identity, from networking.cpp (modified 2026-12-03 for the AvP port: a run asks for access)
 #include "networking.h"
 #include "menus.h"
 #include "logString.h"
@@ -29,6 +30,60 @@ namespace
 	{
 		CheckForWindowsMessages();
 		return bRunning;
+	}
+
+	// Modified 2026-12-03 for the AvP port: the name a run's access request carries, where a player's carries the name on the Online page.
+	// Always the same, so a server's list of requests shows a test run as one. It keeps the name's rule (relay_list_text.h).
+	const char *const kRunAccessName = "Test run";
+
+	// Modified 2026-12-03 for the AvP port. Asks every line for access, as the Online page asks when a player opens it (online_page.cpp,
+	// Ask): the same request through the same function, so the same checks come first (RelayList_AskForAccessOn: a line servers.cfg names,
+	// the player's yes to that line, and the line's pinned key before a byte is sent). A run never opens that page, and hosting and joining
+	// go only through a line that has approved this copy, so before this nothing asked and a run's host hosted nothing (the first New York
+	// pair, 2026-12-03). The answers come on the list's thread; the waits below look for them.
+	void AskEveryLineForAccess(void)
+	{
+		uint8_t statics[kNetIdentityStaticBytes];
+		uint8_t fingerprint[kNetIdentityFingerprintBytes];
+
+		// A build that plays no online games has no identity (the page's own rule), and one whose identity couldn't be made or used has none
+		if (!RelayList_PlaysOnline() || !Net_OurIdentity(statics, fingerprint))
+		{
+			LogString("relay auto: this copy has no identity to ask with, so no line is asked for access");
+			return;
+		}
+
+		int asked = 0;
+
+		for (int place = 0; place < RelayList_LineCount(); place++)
+		{
+			asked += RelayList_AskForAccessOn(place, kRunAccessName, statics, fingerprint) ? 1 : 0;
+		}
+
+		LogString("relay auto: " + std::to_string(asked) + " of servers.cfg's good lines asked for access, as the Online page asks");
+	}
+
+	// Modified 2026-12-03 for the AvP port: once a wait has run out, where each line stands, in fixed words (no address, code or region)
+	void SayEachLinesAccess(void)
+	{
+		for (int place = 0; place < RelayList_LineCount(); place++)
+		{
+			RelayListLineNow now;
+
+			if (!RelayList_LineNow(place, &now))
+			{
+				continue;
+			}
+
+			const char *const words = now.access == kRelayAccessNotAsked ? "not asked"
+				: now.access == kRelayAccessAsking ? "asked, no answer yet"
+				: now.access == kRelayAccessWaitingApproval ? "waiting for a person to approve it"
+				: now.access == kRelayAccessIsApproved ? "approved"
+				: now.access == kRelayAccessIsRefused ? "refused"
+				: "no answer it could use";
+			LogString("relay auto: servers.cfg's good line " + std::to_string(place + 1) + "'s access: " + words +
+				(now.access == kRelayAccessNoAnswer && now.accessWhy ? std::string(": ") + now.accessWhy : std::string()));
+		}
 	}
 }
 
@@ -90,6 +145,7 @@ bool RelayAuto_WaitForRelays(void)
 {
 	LogString("relay auto: asking every line for its state, to host on one that has approved this copy");
 	RelayList_FindGames();
+	AskEveryLineForAccess();   // modified 2026-12-03 for the AvP port: and for access, as the Online page does
 
 	DWORD const started = GetTickCount();
 	int places[kServersCfgMostLines];
@@ -108,6 +164,7 @@ bool RelayAuto_WaitForRelays(void)
 	}
 
 	LogString("relay auto: no line approved this copy in time, so it hosts nothing");
+	SayEachLinesAccess();
 	return false;
 }
 
@@ -117,11 +174,13 @@ int RelayAuto_FindAGame(void)
 	// own line (its relay comes from that line, so there's nothing more to wait for once the game has come)
 	LogString("relay auto: asking every line for games of this version");
 	RelayList_FindGames();
+	AskEveryLineForAccess();   // modified 2026-12-03 for the AvP port: and for access, as the Online page does
 
 	DWORD const started = GetTickCount();
 	DWORD askedAt = started;
 	static RelayListServerGame all[kRelayListMostAllGames];   // kept off the stack
 	static RelayListGame games[kRelayListMostAllGames];
+	static int linesOf[kRelayListMostAllGames];                // the servers.cfg line each of games came from
 	const char *lastWhy = NULL;
 
 	while (GetTickCount() - started < kRelayAutoGameWithinMs && KeepAnswering())
@@ -131,17 +190,27 @@ int RelayAuto_FindAGame(void)
 		if (RelayList_FoundAllGames(all, &count))
 		{
 			int const kept = count < 0 ? 0 : count > kRelayListMostAllGames ? kRelayListMostAllGames : count;
+			int joinable = 0;
 
+			// Modified 2026-12-03 for the AvP port: only the games on a line that has approved this copy, as the games page lets a player
+			// join only those (menus.cpp, PutTheRelayGamesOnThePage); a game on any other line waits for its line's answer
 			for (int i = 0; i < kept; i++)
 			{
-				games[i] = all[i].game;
+				RelayListLineNow now;
+
+				if (RelayList_LineNow(all[i].line, &now) && now.access == kRelayAccessIsApproved)
+				{
+					games[joinable] = all[i].game;
+					linesOf[joinable] = all[i].line;
+					joinable++;
+				}
 			}
 
-			int const picked = RelayAuto_PickGame(games, kept, kMultiplayerVersion);
+			int const picked = RelayAuto_PickGame(games, joinable, kMultiplayerVersion);
 
 			if (picked >= 0)
 			{
-				int const line = all[picked].line;
+				int const line = linesOf[picked];
 
 				if (!Net_AddRelaySession(games[picked], line))
 				{
@@ -179,6 +248,7 @@ int RelayAuto_FindAGame(void)
 	}
 
 	LogString("relay auto: no game of this version came from any line in time");
+	SayEachLinesAccess();
 	return -1;
 }
 
