@@ -62,6 +62,7 @@ enum class TrackCarryOutcome
 	Stayed,      // standing on the track, but a wall stops its move: left where it is, unhurt
 	Clipped,     // dead, where it would be pushed or crushed: the track goes through it, no damage, no push, no hold (rule 10)
 	Held,        // the step crushes something else: nothing moves, it stays where it is with the held track (rule 11)
+	Pinned,      // a creature pins it against the track's own wall: crushed, the track goes on (rule 13)
 };
 
 // Rule 2: what happens to one object. met: the sweep met it this frame. standing: it stands on the track. room: there is room for its move
@@ -166,3 +167,11 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count);
 // movingThing: it moves on its own (not the level, a prop or a parked vehicle); living: a body not dead (and not an inanimate thing);
 // carriedWithHim: a rider carried with this rider this step
 bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim);
+
+// Rule 13, A CREATURE'S PIN (the owner, 2026-12-02, after Drake's alien run 205708: "An alien pinning him kills too"): a living creature
+// (an alien, a predator, any NPC) pushing a rider against his VEHICLE's wall with no room left crushes him, with the carry's damage. Only
+// the vehicle's walls: an alien shoving him against a wall of the level is as in 1999, no damage. While he has room he isn't hurt (the
+// flicker he liked), and a dead pusher pins nobody. It never holds the vehicle (Bishop's call, from the owner's "a corpse can never stall
+// a dropship": the vehicle isn't what squeezes him). pusherLiving: the creature that pushed him is alive and not an inanimate thing;
+// riderOfThisVehicle: he stands on this vehicle; vehicleWallInReach: one of its walls stops him within the collision granularity along the push
+bool TrackCarry_CreaturePins(bool pusherLiving, bool riderOfThisVehicle, bool vehicleWallInReach);

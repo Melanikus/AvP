@@ -299,6 +299,18 @@ static void TestSqueeze()
 	Check(!TrackCarry_IsSolid(true, false, false), "a dead body or an inanimate thing: never solid (rule 10)");
 }
 
+static void TestCreaturePin()
+{
+	printf("13. A creature's pin:\n");
+
+	Check(TrackCarry_CreaturePins(true, true, true),
+		"a living alien pins a rider against his vehicle's wall, no room left: crushed (the owner: \"An alien pinning him kills too\")");
+	Check(!TrackCarry_CreaturePins(true, true, false), "the same shove with room left: not hurt (the flicker he liked)");
+	Check(!TrackCarry_CreaturePins(true, false, false), "shoved against a wall of the level, not his vehicle's: as in 1999, no damage");
+	Check(!TrackCarry_CreaturePins(false, true, true), "a dead pusher, or an inanimate thing: pins nobody");
+	Check(!TrackCarry_CreaturePins(true, false, true), "one who isn't riding this vehicle: not its pin");
+}
+
 int main()
 {
 	TestDecide();
@@ -314,6 +326,7 @@ int main()
 	TestDeadKinds();
 	TestStepHappens();
 	TestSqueeze();
+	TestCreaturePin();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
