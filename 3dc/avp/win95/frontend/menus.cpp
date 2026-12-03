@@ -2225,8 +2225,17 @@ extern void AvP_UpdateMenus(void)
 	}
 	else if (AvPMenus.CurrentMenu == AVPMENU_ONLINE || AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY)
 	{
-		// The servers' answers come on the list's own thread, and each line's row shows its own as it comes (online_page.h)
-		OnlineLines_Frame();
+		// The servers' answers come on the list's own thread, and each line's row shows its own as it comes (online_page.h). A line found
+		// to ask for a password gets its Password row: the Online page's rows are written again, never while something is being typed
+		// (modified 2026-12-02, the open servers)
+		int chosen = AvPMenus.CurrentlySelectedElement;
+		bool const mayRewrite = AvPMenus.CurrentMenu == AVPMENU_ONLINE && !AvPMenus.UserEnteringText;
+
+		if (OnlineLines_Frame(mayRewrite ? &chosen : NULL))
+		{
+			CountTheRowsOnThisPage();
+			AvPMenus.CurrentlySelectedElement = chosen;
+		}
 	}
 	else if (AvPMenus.CurrentMenu == AVPMENU_MULTIPLAYER_SPECIES_JOIN ||
 	    AvPMenus.CurrentMenu == AVPMENU_MULTIPLAYER_CONFIG_JOIN)
@@ -3278,8 +3287,17 @@ static void RenderMenu(void)
 		}
 		else if (onlinePage)
 		{
-			// A line's row is drawn by the page, in its screenful; the page's own rows are the menus' own, each drawn at its place
-			if (!OnlineLines_DrawLineRow(elementPtr, elementPtr->Brightness, AvPMenus.CurrentlySelectedElement))
+			// A line's row is drawn by the page, in its screenful; the page's own rows are the menus' own, each drawn at its place. A line's
+			// Password row is the page's too (2026-12-02), a * for each character, so the room to type in is given here, where the menus' own
+			// drawing of a text field would have worked it out: the field's own length (its MaxTextLength) is what limits it.
+			bool const typing = AvPMenus.UserEnteringText && e == AvPMenus.CurrentlySelectedElement;
+
+			if (typing && OnlineLines_IsPasswordRow(elementPtr))
+			{
+				AvPMenus.WidthLeftForText = 32 * kOnlinePagePasswordMostStars;
+			}
+
+			if (!OnlineLines_DrawLineRow(elementPtr, elementPtr->Brightness, AvPMenus.CurrentlySelectedElement, typing))
 			{
 				int const top = OnlineLines_OwnRowTopOf(elementPtr);
 

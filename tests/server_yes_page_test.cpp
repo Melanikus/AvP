@@ -228,8 +228,8 @@ static void TestTheOneWayIn()
 	// The Online page's rows (added 2026-11-11 by Melanikus for the AvP port, the owner: "show the server ping to the user if no games are
 	// up"): every row shows its line's own ping, whatever its games, with the state's words in its place while it has none; and an approval
 	// that comes is found at once
-	std::string const lineRow = SourceSlice(online, "bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	std::string const frame = SourceSlice(online, "void OnlineLines_Frame(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const lineRow = SourceSlice(online, "bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const frame = SourceSlice(online, "bool OnlineLines_Frame(int *chosen)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(lineRow, "OnlinePagePingSays const pingSays = OnlineLines_PingSays(now.state, now.access);") &&
 		Has(lineRow, "OnlineLines_NameLine(name, now.ours, now.pingMs, GetTextString(TEXTSTRING_ONLINE_OURS)") && !Has(lineRow, "now.games > 0 ?"),
 		"each Online page row shows its line's ping, whatever its games, and the state's own words in its place while it has none");

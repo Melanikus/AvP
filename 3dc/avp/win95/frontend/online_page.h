@@ -35,8 +35,9 @@ enum
 	kOnlineNewIdentityYes = 11
 };
 
-// The room the page needs for its rows: one for each line, its own four, and the end
-int const kOnlinePageRowRoom = kOnlinePageMostLines + kOnlinePageOwnRows + 1;
+// The room the page needs for its rows: one for each line and one for its Password field (a line whose relay asks for a password; added
+// 2026-12-02, the open servers), its own three, and the end
+int const kOnlinePageRowRoom = 2 * kOnlinePageMostLines + kOnlinePageOwnRows + 1;
 
 // The name sent with an access request: the profile's to start with (RelayAccess_NameFromProfile), which the player may change
 extern char OnlinePageName[kRelayAccessNameMostBytes + 1];
@@ -52,8 +53,11 @@ void OnlineLines_AskTheAgreedLines(void);
 // The question before a new identity has opened
 bool OnlineLines_QuestionOpened(void);
 
-// Each frame of the page: the servers' answers that have come, each to its own row. Nothing is sent from here.
-void OnlineLines_Frame(void);
+// Each frame of the page: the servers' answers that have come, each to its own row. Nothing is sent from here. Modified 2026-12-02 (the
+// open servers): a line found to ask for a password gets its Password row. When chosen isn't NULL (the Online page itself, with nothing
+// being typed), the rows are written again then, and *chosen moved to the same row's new place: true, so the menus count the rows again.
+// With chosen NULL, that waits for a frame that may.
+bool OnlineLines_Frame(int *chosen);
 
 // A row was pressed (its MaxValue). True when the menus should go to another page, and then page says which.
 bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page);
@@ -62,9 +66,13 @@ bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page);
 // menus' chosen row.
 void OnlineLines_DrawTop(int chosen);
 
-// A line's row, drawn in its place in the screenful shown: true when the row is a line's (drawn, or not shown), false for one of the
-// page's own rows, which the menus draw at OnlineLines_OwnRowTopOf
-bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen);
+// A line's row, drawn in its place in the screenful shown: true when the row is a line's or a line's Password row (drawn, or not shown),
+// false for one of the page's own rows, which the menus draw at OnlineLines_OwnRowTopOf. typing: the row is the one being typed into.
+bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing);
+
+// Whether a row is a line's Password row (added 2026-12-02): the page draws it, a * for each character, so the menus give it the room to
+// type in that its own drawing would have worked out
+bool OnlineLines_IsPasswordRow(const AVPMENU_ELEMENT *row);
 
 // Where one of the page's own rows goes
 int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row);

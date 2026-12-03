@@ -26,6 +26,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "relay_list.h"   // what a line's row is read from: kRelayLine... (the find's) and kRelayAccess... (access's)
 
@@ -76,7 +77,24 @@ struct OnlinePageView
 	int shown;   // how many, from it
 };
 
-inline OnlinePageView OnlineLines_View(int count, int chosen)
+// THE PASSWORD ROW (added 2026-12-02; the open servers: a line's row gets a Password field, shown when that line asks for a password). A
+// line whose relay asks for one (RelayListLineNow.asksPassword) has a third small line under its two, its Password field: a row of its own
+// right after the line's, so Down from the line reaches it. It shows a * for each character, never the password. A screenful is as many
+// lines as fit in the room four lines without one take (kOnlinePageLinesRoom), so nothing under the lines moves, and with no line asking
+// it's four lines, as before.
+int const kOnlinePageLinesRoom = kOnlinePageMostShown * kOnlinePageRowHeight;
+static_assert(kOnlinePageRowsTop + kOnlinePageLinesRoom <= kOnlinePageCountTop, "the lines' room ends before the count's line starts");
+
+// How tall a line's block is: its two small lines and a gap, and its Password field's line when it has one
+inline int OnlineLines_BlockHeight(bool asks)
+{
+	return kOnlinePageRowHeight + (asks ? kOnlinePageSmallLine : 0);
+}
+
+// Which lines are shown: screenfuls made from the first line on, each as many lines as fit in kOnlinePageLinesRoom (always at least one),
+// and the one that holds the chosen line. A chosen row past the lines (one of the page's own) shows the last screenful. asks says which
+// lines have a Password field, by place; NULL for none.
+inline OnlinePageView OnlineLines_View(int count, int chosen, const bool *asks)
 {
 	OnlinePageView view = { 0, 0 };
 
@@ -91,21 +109,64 @@ inline OnlinePageView OnlineLines_View(int count, int chosen)
 	}
 
 	int const place = chosen < 0 ? 0 : chosen >= count ? count - 1 : chosen;
-	view.first = (place / kOnlinePageMostShown) * kOnlinePageMostShown;
-	view.shown = count - view.first < kOnlinePageMostShown ? count - view.first : kOnlinePageMostShown;
+	int first = 0;
+
+	while (first < count)
+	{
+		int used = 0;
+		int shown = 0;
+
+		while (first + shown < count)
+		{
+			int const height = OnlineLines_BlockHeight(asks && asks[first + shown]);
+
+			if (shown > 0 && used + height > kOnlinePageLinesRoom)
+			{
+				break;
+			}
+
+			used += height;
+			shown++;
+		}
+
+		if (place < first + shown)
+		{
+			view.first = first;
+			view.shown = shown;
+			return view;
+		}
+
+		first += shown;
+	}
+
 	return view;
 }
 
-// Where a line's row starts, or -1 when it isn't in the screenful shown
-inline int OnlineLines_RowTop(int place, OnlinePageView view)
+// Where a line's row starts, or -1 when it isn't in the screenful shown: under every block shown before it
+inline int OnlineLines_RowTop(int place, OnlinePageView view, const bool *asks)
 {
 	if (place < view.first || place >= view.first + view.shown)
 	{
 		return -1;
 	}
 
-	return kOnlinePageRowsTop + (place - view.first) * kOnlinePageRowHeight;
+	int top = kOnlinePageRowsTop;
+
+	for (int before = view.first; before < place; before++)
+	{
+		top += OnlineLines_BlockHeight(asks && asks[before]);
+	}
+
+	return top;
 }
+
+// Where a line's Password field is drawn: its block's third small line; -1 when it has none, or isn't shown
+inline int OnlineLines_PasswordTop(int place, OnlinePageView view, const bool *asks)
+{
+	int const top = OnlineLines_RowTop(place, view, asks);
+	return top >= 0 && asks && asks[place] ? top + 2 * kOnlinePageSmallLine : -1;
+}
+
 
 // Where one of the page's own rows starts
 inline int OnlineLines_OwnRowTop(int row)
@@ -124,6 +185,46 @@ inline int OnlineLines_RefusedShown(int refused)
 	}
 
 	return refused <= kOnlinePageMostRefused ? refused : kOnlinePageMostRefused - 1;
+}
+
+// A line's Password field, in words (added 2026-12-02, the open servers): the label, then a * for each character typed, never the
+// characters themselves (this is never given them), at most kOnlinePagePasswordMostStars; a _ while it's being typed; and the rule's words
+// when what's typed can't be sent (12 to 52 printable ASCII). With nothing typed and no typing: the words for none, or, when the relay
+// refused the last one sent, its refusal's words.
+int const kOnlinePagePasswordMostStars = 52;   // net_relay.h's kNetRelayPasswordMost (online_page.cpp checks it)
+
+struct OnlinePagePasswordWords
+{
+	const char *label;     // before it all
+	const char *none;      // nothing typed yet
+	const char *notGood;   // what's typed can't be sent
+	const char *refused;   // the relay refused the last one sent
+};
+
+inline void OnlineLines_PasswordLine(const OnlinePagePasswordWords &words, size_t typed, bool good, bool refused, bool typing, char *out, size_t room)
+{
+	if (!out || room == 0)
+	{
+		return;
+	}
+
+	out[0] = '\0';
+	const char *const label = words.label ? words.label : "";
+
+	if (typed == 0 && !typing)
+	{
+		const char *const after = refused ? words.refused : words.none;
+		snprintf(out, room, "%s%s", label, after ? after : "");
+		return;
+	}
+
+	char stars[kOnlinePagePasswordMostStars + 2];
+	size_t const shown = typed > static_cast<size_t>(kOnlinePagePasswordMostStars) ? kOnlinePagePasswordMostStars : typed;
+	memset(stars, '*', shown);
+	stars[shown] = typing ? '_' : '\0';
+	stars[shown + 1] = '\0';
+	const char *const rule = good || !words.notGood ? "" : words.notGood;
+	snprintf(out, room, "%s%s%s%s", label, stars, rule[0] ? " " : "", rule);
 }
 
 // WHAT A LINE'S ROW SAYS, from what relay_list.cpp says of its line, the first that holds. The yes comes first: a line added by hand asks

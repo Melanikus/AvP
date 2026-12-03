@@ -59,6 +59,11 @@ nowhere else: not in the settings, not on the command line.
 - **No access code, no waiting for an owner** (the open servers, 2026-12-02: "no more keys to join"). Once you've said yes to a server, the
   game asks it to let this PC in by itself, sending your name and this PC's public key, and an open server lets you in at once unless that
   key is banned. **Name to send** is the name servers see with your key: up to 15 letters, digits, spaces and signs, with no `"` or `\`.
+- **A server only for friends** asks for a password before you host or join on it. Its row then has a third line, **Password**: press
+  Enter on it, type the password (12 to 52 letters, digits, signs or spaces, no accents) and press Enter. It shows a `*` for each
+  character, never the password, and it's kept only until the game closes: never saved, never in the log, and sent only to that server,
+  sealed. If the server turns you away, the row says "The server refused you: a wrong password, a ban, or it's full.", as the server
+  doesn't say which, and the password is wiped: type it again to try again.
 - **Make a new identity** gives this PC a new key. Servers see a new player, a server that banned the old key doesn't know the new one,
   and the old identity can't be brought back. The page waits until every request's answer has come before it makes one.
 - **Each run asks again.** As the Multiplayer page opens, the game asks every server you've said yes to whether it has let this PC in, so

@@ -1609,6 +1609,11 @@ enum TEXTSTRING_ID
 	TEXTSTRING_ONLINE_APPROVED_NOTVISITED_AFTER,
 	TEXTSTRING_ONLINE_NEWID_HELP,                  // Make a new identity's help: R-SRV-P4's words
 	TEXTSTRING_ONLINE_NEWID_WAIT,
+	TEXTSTRING_ONLINE_PASSWORD,                    // a line's Password row (the open servers, 2026-12-02): before its stars
+	TEXTSTRING_ONLINE_PASSWORD_NONE,               // nothing typed yet
+	TEXTSTRING_ONLINE_PASSWORD_NOT_GOOD,           // what's typed can't be sent: the rule
+	TEXTSTRING_ONLINE_PASSWORD_REFUSED,            // the relay refused the last one sent
+	TEXTSTRING_ONLINE_PASSWORD_HELP,
 
 	TEXTSTRING_RENDERING_HUDSIZE,
 	TEXTSTRING_RENDERING_HUDSIZE_HELP,

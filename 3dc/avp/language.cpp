@@ -269,6 +269,11 @@ static char OurTextStrings[][200] =
 	" servers)",
 	"A new identity starts over on every server: each one has to approve you again.",
 	"Wait for every server's answer first, then make a new identity.",
+	"Password: ",
+	"none yet: this server asks for one. Enter to type it",
+	"(12 to 52 letters, digits, signs or spaces, no accents)",
+	"The server refused you: a wrong password, a ban, or it's full.",
+	"This server asks for a password before you host or join. It's kept only until the game closes, never saved, and sent only to this server, sealed.",
 	"HUD size",
 	"How big the health, ammo, motion tracker and other on-screen readings are. The middle is the usual size.",
 };
