@@ -27,6 +27,8 @@ bool RenderSeam_InTheTick = false;
 int  RenderSeam_TickDrawsAt = 0;
 bool RenderSeam_TickDrawsCheck = false;
 int  RenderSeam_RandomDrawsAt = 0;
+bool RenderSeam_RoomsInTheTick = false;
+int  RenderSeam_RoomsSkipFrom = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -627,6 +629,17 @@ static void SayTheTickDraws()
 
 	LogString("render seam: during the tick, " + std::to_string(total) + " items in all from " + std::to_string(tickDraws.size()) +
 		" places, up to frame " + std::to_string(GlobalFrameCounter));
+}
+
+// The sim's step after the tick (render_seam.h)
+extern void AllNewModuleHandler(void);
+
+void RenderSeam_SimStepAfterTheTick()
+{
+	if (RenderSeam_RoomsInTheTick && !(RenderSeam_RoomsSkipFrom > 0 && GlobalFrameCounter >= RenderSeam_RoomsSkipFrom))
+	{
+		AllNewModuleHandler();
+	}
 }
 
 double RenderSeam_FlickerSeconds()

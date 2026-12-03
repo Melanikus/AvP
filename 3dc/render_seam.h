@@ -119,6 +119,16 @@ void RenderSeam_NoteATickDraw(const char *list, void *caller);
 // running is counted by the place that drew it, and the table is said at frame N with the list draws, as "random". A draw there moves
 // the sim's own random numbers from the drawing side, which a game with no screen would never do.
 extern int RenderSeam_RandomDrawsAt;   // -renderrandomdraws=N; 0 when not counted
+
+// THE SIM'S STEP AFTER THE TICK (winmain.cpp, right after UpdateGame and the sim's checksum, before anything is drawn): what the sim
+// does there with these switches, instead of inside the drawing. Nothing draws a random number between that step and where these used
+// to run, so the random numbers come in the same order.
+//   -renderroomsinthetick   the rooms in play and the things in them (AllNewModuleHandler, and DoObjectVisibilities through it), which
+//                           AvpShowViews decided (view.cpp)
+//   -renderroomsskip=F      its control: from frame F the step doesn't decide them at all, so the compares must find a difference
+extern bool RenderSeam_RoomsInTheTick;
+extern int  RenderSeam_RoomsSkipFrom;
+void RenderSeam_SimStepAfterTheTick();
 void RenderSeam_NoteARandomDraw(const char *ring, void *caller);
 
 // The clock the shoulder lamps flicker by, in seconds (ShoulderLamp_Flicker): the wall clock, as always, or with -renderfixedtime the
