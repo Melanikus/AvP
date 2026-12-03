@@ -554,6 +554,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern int RenderSeam_CompareFrame;
 		extern int RenderSeam_CompareEvery;
 		extern bool RenderSeam_FixedTime;
+		extern bool RenderSeam_DropSurface;
+		if (devSwitch("-renderdropsurface"))
+		{
+			RenderSeam_DropSurface = true;
+		}
 		extern int RenderSeam_ScreenAt;
 		extern int RenderSeam_ScreenEvery;
 		if (devSwitch("-renderfixedtime"))

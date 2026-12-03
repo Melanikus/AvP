@@ -83,6 +83,7 @@ extern int  RenderSeam_CompareFrame; // -rendercompare=N; 0 when there's no comp
 extern int  RenderSeam_CompareEvery; // -rendercompareevery=K; 0 when there's none
 extern bool RenderSeam_DropCheck;    // -renderdropcheck
 extern bool RenderSeam_FixedTime;    // -renderfixedtime
+extern bool RenderSeam_DropSurface;  // -renderdropsurface: the surface pass through the seam leaves out every other polygon (its own check)
 extern int  RenderSeam_ScreenAt;     // -renderscreenat=N; 0 when there's none
 extern int  RenderSeam_ScreenEvery;  // -renderscreenevery=K; 0 when there's none
 
