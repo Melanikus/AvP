@@ -189,8 +189,8 @@ void RenderList::DrawOpaqueAgainThroughSeam(RenderBackend &backend, VertexDeclar
 		}
 
 		texID_t const picture = SortKey_Picture(key);
-		enum TEXTURE_ADDRESS_MODE const wrapping = SortKey_Wrapping(key) == TEXTURE_WRAP ? TEXTURE_WRAP : TEXTURE_CLAMP;
-		enum FILTERING_MODE_ID const filtering = SortKey_Filtering(key) == FILTERING_BILINEAR_ON ? FILTERING_BILINEAR_ON : FILTERING_BILINEAR_OFF;
+		TEXTURE_ADDRESS_MODE const wrapping = SortKey_Wrapping(key) == TEXTURE_WRAP ? TEXTURE_WRAP : TEXTURE_CLAMP;
+		FILTERING_MODE_ID const filtering = SortKey_Filtering(key) == FILTERING_BILINEAR_ON ? FILTERING_BILINEAR_ON : FILTERING_BILINEAR_OFF;
 
 		backend.SetPicture(0, picture);
 		backend.SetWrapping(0, wrapping);
