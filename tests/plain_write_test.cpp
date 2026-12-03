@@ -635,7 +635,7 @@ static bool IsJudgedItself(const std::string &name)
 		"3dc/log_files.h",              // the game's log: FILE_FLAG_OPEN_REPARSE_POINT, then LogFiles_HandleIsPlainFile, before anything is written
 		"3dc/level_log.h",              // the level log: the same, on its own handle
 		"3dc/mark_files.h",             // the editor's marks: CREATE_NEW with FILE_FLAG_OPEN_REPARSE_POINT, so only a new file, made as itself
-		"3dc/net_identity_store.cpp",   // the identity: CREATE_NEW in %LOCALAPPDATA%\AVPx, and its reads refuse links (net_identity_store.h)
+		"3dc/net_identity_store.cpp",   // the player's yeses: CREATE_NEW in %LOCALAPPDATA%\AVPx, and its reads refuse links (net_identity_store.h)
 	};
 
 	for (const char *one : judged)

@@ -23,7 +23,7 @@ struct SessionDescription;
 // ---- A host's game. networking.cpp calls these. Nothing here keeps the session itself, only what the list shows of it.
 
 // The room's game identity's whole id (net_identity.h), which every listing carries so a joiner knows which host to expect: made fresh for
-// each room, never this run's lasting identity, which only the relay sees (#213). networking.cpp gives it once the identity is made,
+// each room (#213; no lasting identity is kept since version 118). networking.cpp gives it once the room's identity is made,
 // before the room opens: a room that opens before then isn't put on the list, and the log says why. The id is kept with each listing from
 // the moment its room opens, so the list sees the same one for the listing's whole life. The whole id, not its 16-byte fingerprint,
 // since 2026-11-10.

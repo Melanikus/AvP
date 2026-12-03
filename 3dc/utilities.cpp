@@ -173,9 +173,9 @@ bool SaveFolder_UseThisFolder(const char *folder)
 	return true;
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port: what the kept online identity's file is named by (net_identity_store.cpp), which lives
-// outside the save folder and needs a name of its own for each. The first was asked for there and defined nowhere, so the game couldn't
-// link; net_identity_store_test now checks both are here.
+// Added 2026-11-09 for the AvP port: what the player's kept yeses' file is named by (net_identity_store.cpp), which lives outside the
+// save folder and needs a name of its own for each copy (modified 2026-12-03, version 118: it named the kept identity's file too, which
+// went). The first was asked for there and defined nowhere, so the game couldn't link; net_identity_store_test checks both are here.
 bool SaveFolder_IsTheSecondCopy()
 {
 	return saveFolderIsTheSecondCopy;

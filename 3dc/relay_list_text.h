@@ -115,7 +115,7 @@ struct RelayListListing
 	int maxPlayers;
 	int version;
 	int hostMs;
-	const uint8_t *hostId;                     // this run's identity's whole id (net_identity.h): there has to be one, and not all 0
+	const uint8_t *hostId;                     // the room's game identity's whole id (net_identity.h): there has to be one, and not all 0
 };
 
 // Why an answer was refused. Each has its own words, for the log and for the tests.

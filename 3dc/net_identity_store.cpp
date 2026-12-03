@@ -1,10 +1,9 @@
-// A player's identity kept between runs: the sealing (DPAPI) and the file. net_identity_store.h says what it's for, where it's kept, and
-// why. Written 2026-11-09 by Melanikus for the AvP port (#21). Modified 2026-11-09 by Melanikus for the AvP port: Primary's three findings
-// (%LOCALAPPDATA% rather than Documents, the file's owner checked and set, and its data flushed to the disk before it's put in place), and
-// his fourth: a link at the file's place is refused as a link, never followed.
+// The player's yeses to servers.cfg lines, kept between runs: their file, read and written as net_identity_store.h says. Written 2026-11-09
+// for the AvP port, as the kept identity's store (#21). Modified 2026-12-03 for the AvP port, version 118: no identity is kept, so its
+// sealing (DPAPI) went, and the file's reading and writing, made for it, are the yeses' alone: %LOCALAPPDATA% rather than Documents, the
+// file's owner checked and set, its data flushed to the disk before it's put in place, and a link at its place refused as a link.
 
 #include <windows.h>
-#include <wincrypt.h>
 #include <aclapi.h>
 #include <shlobj.h>
 
@@ -13,7 +12,6 @@
 
 #include "net_identity_store.h"
 
-#pragma comment(lib, "crypt32.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "ole32.lib")
@@ -27,32 +25,13 @@ bool SaveFolder_IsAHudsonRun();
 
 namespace
 {
-	// The folder in %LOCALAPPDATA%, and the file's name in it: one for the game, and one for its second copy. Modified 2026-11-09 by
-	// Melanikus for the AvP port (Fifth's read): a Hudson run has two of its own, so a run of the test marine never reads, replaces or
-	// sends the player's own identity, whose approvals are the player's. Making a new identity in a run would have lost them.
+	// The folder in %LOCALAPPDATA% the yeses' file is kept in (its names are below, with the yeses)
 	const wchar_t *const kFolderName = L"AVPx";
-	const wchar_t *const kFileName = L"identity-v2.bin";
-	const wchar_t *const kSecondCopyFileName = L"identity-v2-second-copy.bin";
-	const wchar_t *const kHudsonFileName = L"identity-v2-hudson.bin";
-	const wchar_t *const kHudsonSecondCopyFileName = L"identity-v2-hudson-second-copy.bin";
 
-	// What only this game adds to what it seals (DPAPI's "entropy"), so another program sealing for the same user can't be handed this blob
-	// and open it as its own
-	const char kSealWords[] = "AVPX identity v2";
-
-	// Fixed words for why a file was refused, beyond its layout (net_identity_file.h has those)
-	const char *const kNotThisUsers = "the identity file isn't owned by this Windows user, so it may not be theirs";
-	const char *const kIsALink = "the identity file is a link, and the game only ever writes a plain file";
-	const char *const kUnsealedWrongSize = "the identity file's sealed part opened to the wrong size";
-	const char *const kHalvesDontMatch = "the identity file's private halves don't belong to its public ones";
-
-	DATA_BLOB Entropy(void)
-	{
-		DATA_BLOB entropy;
-		entropy.pbData = reinterpret_cast<BYTE *>(const_cast<char *>(kSealWords));
-		entropy.cbData = static_cast<DWORD>(sizeof(kSealWords) - 1);
-		return entropy;
-	}
+	// Fixed words for why ReadWholeFile refused a file. The yeses' reader puts words of its own in their place (ReadKeptHashes), so these
+	// are only ever compared, never shown.
+	const char *const kNotThisUsers = "the file isn't owned by this Windows user, so it may not be theirs";
+	const char *const kIsALink = "the file is a link, and the game only ever writes a plain file";
 
 	// This Windows user's SID, from the game's own token, copied into sid, which has room for room bytes
 	bool ThisUser(BYTE *sid, DWORD room)
@@ -104,7 +83,7 @@ namespace
 	}
 
 	// Reads a file into bytes, which has room for room of them, and no more than that. A file bigger than room is read only as far as room,
-	// which is one byte more than any good file, so the layout's reader (NetIdentityFile_Read) refuses it as too big. False if it isn't
+	// which is one byte more than any good file, so the text's reader (servers_trust.h) refuses it as too big. False if it isn't
 	// there (gone set), is refused (refused set to the words why: a link, or not this user's), or couldn't be read.
 	bool ReadWholeFile(const wchar_t *path, uint8_t *bytes, size_t room, size_t *size, bool *gone, const char **refused)
 	{
@@ -225,8 +204,8 @@ namespace
 		DWORD written = 0;
 		bool ok = WriteFile(file, bytes, static_cast<DWORD>(size), &written, NULL) != FALSE && written == size;
 
-		// On the disk itself, not only in Windows' cache, before the file is put in place: so a power cut can't leave the kept identity the
-		// right size and full of zeros (Primary's read, finding 1)
+		// On the disk itself, not only in Windows' cache, before the file is put in place: so a power cut can't leave the kept file the right
+		// size and full of zeros (finding 1 of the store's first review)
 		ok = ok && FlushFileBuffers(file) != FALSE;
 		ok = (CloseHandle(file) != FALSE) && ok;
 		return ok;
@@ -234,8 +213,7 @@ namespace
 
 	// Keeps bytes at path: written whole under a name of its own beside it (WriteWholeFile), then put in place of whatever was at path in a
 	// single step, so a crash or a full disk never leaves half a file. False, with path as it was and nothing left beside it, if any of
-	// that was refused. (Added 2026-11-10 by Melanikus for the AvP port, #175's last part: the identity and the kept yeses are both kept
-	// this one way.)
+	// that was refused. (Added 2026-11-10 for the AvP port, #175's last part.)
 	bool KeepWholeFile(const wchar_t *path, const uint8_t *bytes, size_t size)
 	{
 		std::wstring const fresh = std::wstring(path) + L".new";
@@ -274,11 +252,6 @@ namespace
 		return folder + L"\\" + name;
 	}
 
-	std::wstring KeptIdentityPath(bool makeFolder)
-	{
-		return KeptPath(NetIdentityStore_FileName(SaveFolder_IsAHudsonRun(), SaveFolder_IsTheSecondCopy()), makeFolder);
-	}
-
 	// The kept yeses' file names, and the words for a file there that the game didn't write (#175's last part)
 	const wchar_t *const kTrustFileName = L"servers-trusted.cfg";
 	const wchar_t *const kTrustSecondCopyFileName = L"servers-trusted-second-copy.cfg";
@@ -288,192 +261,8 @@ namespace
 
 }
 
-const wchar_t *NetIdentityStore_FileName(bool hudsonRun, bool secondCopy)
-{
-	if (hudsonRun)
-	{
-		return secondCopy ? kHudsonSecondCopyFileName : kHudsonFileName;
-	}
-
-	return secondCopy ? kSecondCopyFileName : kFileName;
-}
-
-const char *NetIdentityStore_Words(NetIdentityStoreResult result)
-{
-	switch (result)
-	{
-		case kNetIdentityStoreLoaded: return "the online identity kept on this PC was read";
-		case kNetIdentityStoreNoFile: return "no online identity is kept on this PC yet";
-		case kNetIdentityStoreRefused: return "the online identity kept on this PC isn't one this game can use";
-		case kNetIdentityStoreCantUnseal: return "the online identity kept on this PC couldn't be unlocked on this Windows account";
-		case kNetIdentityStoreCantRead: return "the online identity kept on this PC couldn't be read";
-	}
-
-	return "the online identity's answer has no words";
-}
-
-NetIdentityStoreResult NetIdentityStore_LoadFrom(const wchar_t *path, NetIdentity *out, const char **why)
-{
-	const char *unused = NULL;
-	const char **const said = why ? why : &unused;
-	*said = NULL;
-
-	if (!out)
-	{
-		return kNetIdentityStoreCantRead;
-	}
-
-	memset(out, 0, sizeof(*out));
-
-	if (!path || !path[0])
-	{
-		*said = NetIdentityStore_Words(kNetIdentityStoreCantRead);
-		return kNetIdentityStoreCantRead;
-	}
-
-	// The file as read: public halves and sealed bytes, nothing unsealed. Kept off the stack for its size; only the main thread loads.
-	static uint8_t bytes[kNetIdentityFileMostBytes + 1];
-	size_t size = 0;
-	bool gone = false;
-	const char *refused = NULL;
-
-	if (!ReadWholeFile(path, bytes, sizeof(bytes), &size, &gone, &refused))
-	{
-		if (gone)
-		{
-			return kNetIdentityStoreNoFile;
-		}
-
-		if (refused)
-		{
-			*said = refused;
-			return kNetIdentityStoreRefused;
-		}
-
-		*said = NetIdentityStore_Words(kNetIdentityStoreCantRead);
-		return kNetIdentityStoreCantRead;
-	}
-
-	NetIdentityFileView view;
-	NetIdentityFileRefusal const layout = NetIdentityFile_Read(bytes, size, &view);
-
-	if (layout != kNetIdentityFileGood)
-	{
-		*said = NetIdentityFile_Words(layout);
-		return kNetIdentityStoreRefused;
-	}
-
-	DATA_BLOB sealed;
-	sealed.pbData = const_cast<BYTE *>(view.sealed);
-	sealed.cbData = static_cast<DWORD>(view.sealedBytes);
-	DATA_BLOB entropy = Entropy();
-	DATA_BLOB plain = { 0, NULL };
-
-	if (!CryptUnprotectData(&sealed, NULL, &entropy, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &plain))
-	{
-		*said = NetIdentityStore_Words(kNetIdentityStoreCantUnseal);
-		return kNetIdentityStoreCantUnseal;
-	}
-
-	NetIdentityStoreResult result = kNetIdentityStoreLoaded;
-
-	if (plain.cbData != kNetIdentitySealedPlainBytes)
-	{
-		*said = kUnsealedWrongSize;
-		result = kNetIdentityStoreRefused;
-	}
-	else if (!NetIdentity_FromKept(view.statics, plain.pbData, plain.pbData + kNetCryptoP384ScalarBytes, out))
-	{
-		*said = kHalvesDontMatch;
-		result = kNetIdentityStoreRefused;
-	}
-
-	// The private halves, unsealed, are wiped before Windows is given its memory back
-	if (plain.pbData)
-	{
-		SecureZeroMemory(plain.pbData, plain.cbData);
-		LocalFree(plain.pbData);
-	}
-
-	return result;
-}
-
-bool NetIdentityStore_KeepTo(const wchar_t *path, const NetIdentity *id)
-{
-	if (!path || !path[0] || !id || !id->made)
-	{
-		return false;
-	}
-
-	// The private halves, side by side, only for as long as it takes to seal them
-	uint8_t plainBytes[kNetIdentitySealedPlainBytes];
-
-	if (!NetIdentity_ExportP384Private(id, plainBytes))
-	{
-		return false;
-	}
-
-	memcpy(plainBytes + kNetCryptoP384ScalarBytes, id->kemPrivate, kNetPqKemPrivateBytes);
-
-	DATA_BLOB plain;
-	plain.pbData = plainBytes;
-	plain.cbData = static_cast<DWORD>(sizeof(plainBytes));
-	DATA_BLOB entropy = Entropy();
-	DATA_BLOB sealed = { 0, NULL };
-
-	// For this Windows user only: never CRYPTPROTECT_LOCAL_MACHINE, which would let anyone on the machine open it
-	bool const sealedOk = CryptProtectData(&plain, NULL, &entropy, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &sealed) != FALSE;
-	SecureZeroMemory(plainBytes, sizeof(plainBytes));
-
-	if (!sealedOk)
-	{
-		return false;
-	}
-
-	// The file as it will be written: public halves and sealed bytes, nothing unsealed. Off the stack for its size; only the main thread keeps.
-	static uint8_t file[kNetIdentityFileMostBytes];
-	size_t const size = NetIdentityFile_Write(id->statics, sealed.pbData, sealed.cbData, file, sizeof(file));
-
-	SecureZeroMemory(sealed.pbData, sealed.cbData);
-	LocalFree(sealed.pbData);
-
-	if (size == 0)
-	{
-		return false;
-	}
-
-	// Written whole under a name of its own, made sure of on the disk, then put in place of the old one in a single step
-	return KeepWholeFile(path, file, size);
-}
-
-NetIdentityStoreResult NetIdentityStore_Load(NetIdentity *out, const char **why)
-{
-	return NetIdentityStore_LoadFrom(KeptIdentityPath(false).c_str(), out, why);
-}
-
-bool NetIdentityStore_MakeAndKeep(NetIdentity *out)
-{
-	if (!out)
-	{
-		return false;
-	}
-
-	if (!NetIdentity_Make(out))
-	{
-		return false;
-	}
-
-	if (!NetIdentityStore_KeepTo(KeptIdentityPath(true).c_str(), out))
-	{
-		NetIdentity_Free(out);
-		return false;
-	}
-
-	return true;
-}
-
-// ---- The player's yeses to servers.cfg lines (#175's last part). Added 2026-11-10 by Melanikus for the AvP port: see
-// net_identity_store.h. The same reading and writing as the identity's, with the yeses' own rules (servers_trust.h) for what's inside.
+// ---- The player's yeses to servers.cfg lines (#175's last part). Added 2026-11-10 for the AvP port: see net_identity_store.h. Read
+// and written as above, with the yeses' own rules (servers_trust.h) for what's inside.
 
 const wchar_t *NetIdentityStore_TrustFileName(bool secondCopy)
 {
@@ -488,7 +277,7 @@ struct KeptHashesWords
 	const char *cantRead;
 };
 
-// A kept file of hashes, the yeses' or the pick's, read whole into keptText, as the identity is read: through one handle, a plain file
+// A kept file of hashes, the yeses' or the pick's, read whole into keptText: through one handle, a plain file
 // owned by this Windows user. Read, with size set, or why not. Modified 2026-11-10 by Melanikus for the AvP port (#175 2b): this was the
 // yeses' loader's own, and now the pick's loader shares it.
 // One byte more than the most a good file can be, so a bigger one is read only that far and refused as too big. Off the stack for its
