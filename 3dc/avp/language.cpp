@@ -244,7 +244,7 @@ static char OurTextStrings[][200] =
 	"on this PC",
 	"on your own network",
 	"key",
-	"Its owner approves their own players, and sees your name, your key and your address while you play.",
+	"Its owner decides who may play there (its ban list, its password), and sees your name, your key and your address while you play.",
 	"Yes, use this server",
 	"No, not now",
 	"Online",

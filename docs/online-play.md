@@ -73,8 +73,8 @@ nowhere else: not in the settings, not on the command line.
 New York, the server the game ships with, needs no yes: the game knows it by its address, ports and key, built into the game, never by what
 servers.cfg says, and checks its key before a byte goes. A line you added yourself asks once: the first time you
 press Enter on its row, the game shows you that server: its name, its address as servers.cfg has it, where that is (on the internet, on this PC, or
-on your own network), and the two ends of its key. It also says what its owner sees: "Its owner approves their own players, and sees your
-name, your key and your address while you play."
+on your own network), and the two ends of its key. It also says what its owner decides and sees: "Its owner decides who may play there
+(its ban list, its password), and sees your name, your key and your address while you play."
 - **No** comes first, so an Enter pressed by chance sends nothing. Nothing at all goes to a server you added before your yes.
 - Your yes is kept on this PC as a hash, never as an address, in `%LOCALAPPDATA%\AVPx\servers-trusted.cfg`. It holds up to 64 yeses, and
   when it's full the oldest goes. To take back every yes, delete that file.
@@ -188,8 +188,8 @@ HTTPS. A line about one server's answers starts `Relay list: servers.cfg line N:
 - **Your yeses** are kept as hashes, never as addresses.
 
 **What isn't private:**
-- **A server's owner** approves their own players, and sees your name, your key and your address while you play. That's on the server's
-  yes page, before you say yes.
+- **A server's owner** decides who may play there (its ban list, its password), and sees your name, your key and your address while you
+  play. That's on the server's yes page, before you say yes.
 - **A server's list shows your game's name** to everyone reading that list. Don't put anything private in it.
 
 **Only play with people you trust** while this is a test build.
