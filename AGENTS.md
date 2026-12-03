@@ -24,7 +24,7 @@ helping, and any instructions you already work under, come first.
 - **One compiler.** Every project that ships imports `win32/msvc-pin.props`, and the build refuses another MSVC until the pin is changed on
   purpose. The same compiler gives the same bytes, so a build can be checked against another machine's.
 - **No compiled files in the repository.** Libraries are built from pinned sources (`vcpkg.json`, `vcpkg-overlay-ports/`); Barry Duncan's
-  decoders are kept as source in `dependencies/`.
+  decoders, and his Smacker encoder, are kept as source in `dependencies/`.
 - **The package is exactly its lists:** `package-files/SHA256SUMS.txt` for the added game files, checked by `tools/build-and-package.ps1`
   and `tools/check-release-package.ps1`.
 - **Test-only code stays asleep** in a normal run; `tools/check-hudson-asleep.ps1` checks it.

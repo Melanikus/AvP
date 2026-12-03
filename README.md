@@ -2,9 +2,9 @@
 
 **AvPx**: Aliens versus Predator (1999), built with Visual Studio 2026.
 
-It's based on Barry Duncan's DirectX 9 port of the game (http://homepage.eircom.net/~duncandsl/avp/). Thanks to Barry and his team for
-rescuing the game from abandonware status, and for re-implementing its videos with open-source decoders (the original source had them
-disabled, as they used RAD's proprietary Bink and Smacker code).
+It's based on Barry Duncan's DirectX 9 port of the game. Thanks to Barry and his team for rescuing the game from abandonware status, and
+for re-implementing its videos with open-source decoders (the original source had them disabled, as they used RAD's proprietary Bink and
+Smacker code). Barry's page, http://homepage.eircom.net/~duncandsl/avp/, is gone; the Wayback Machine (web.archive.org) keeps it.
 
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
@@ -28,8 +28,8 @@ it never replaces.
 
 ## Pull requests
 
-A pull request into `avpx_main` runs the checks in `.github/workflows`: Game build, Tests, Snyk (the security scans) and Take-outs.
-Take-outs breaks one thing at a time in a copy of the code and checks that the tests notice. If it fails, `tests/takeouts/README.md`,
+A pull request into `avpx_main` runs three checks from `.github/workflows`: Game build, Tests and Snyk (the security scans). Take-outs
+is run by hand: it breaks one thing at a time in a copy of the code and checks that the tests notice. If it fails, `tests/takeouts/README.md`,
 under "When the Take-outs check fails", says what to do.
 
 ## Where to read next
