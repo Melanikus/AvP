@@ -390,15 +390,43 @@ size_t const kNetRelayPlayerIdBytes = 48;   // net_player_id.h's kNetPlayerIdByt
 inline bool NetRelay_WritePlayerId(const uint8_t *id, uint8_t *out)
 {
 	memset(out, 0, kNetRelayMessageBytes);
-	(void)id;
-	return false;
+
+	if (!id)
+	{
+		return false;
+	}
+
+	uint8_t any = 0;
+
+	for (size_t i = 0; i < kNetRelayPlayerIdBytes; i++)
+	{
+		any |= id[i];
+	}
+
+	if (any == 0)
+	{
+		return false;
+	}
+
+	out[0] = 'A';
+	out[1] = 'V';
+	out[2] = 'P';
+	out[3] = 'R';
+	out[4] = kNetRelayVersion;
+	out[5] = static_cast<uint8_t>(kNetRelayPlayerId);
+	memcpy(out + kNetRelayAtPlayerId, id, kNetRelayPlayerIdBytes);   // bytes 8 to 55; 56 to 63 stay 0
+	return true;
 }
 
 // Whether a message the game is about to send is one a PLAYER_ID goes before: a PASSWORD, a HOST_OPEN or a JOIN, each try of them
 inline bool NetRelay_GoesAfterPlayerId(const uint8_t *message)
 {
-	(void)message;
-	return false;
+	if (!message || memcmp(message, "AVPR", 4) != 0 || message[4] != kNetRelayVersion)
+	{
+		return false;
+	}
+
+	return message[5] == kNetRelayPassword || message[5] == kNetRelayHostOpen || message[5] == kNetRelayJoin;
 }
 
 // A message with nothing in it but its kind
