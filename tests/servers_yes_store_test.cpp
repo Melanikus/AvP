@@ -57,7 +57,7 @@ bool SaveFolder_IsTheSecondCopy()
 	return false;
 }
 
-// Modified 2026-11-10 by Melanikus for the AvP port (#175's last part): a Hudson run's stand-in a test can turn on, to see the kept
+// Modified 2026-11-10 for the AvP port (#175's last part): a Hudson run's stand-in a test can turn on, to see the kept
 // yeses' own two functions read and write nothing then. Off, they'd use the game's own file, which this test never does.
 static bool hudsonRunStandIn = false;
 
