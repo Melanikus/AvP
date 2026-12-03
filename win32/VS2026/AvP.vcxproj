@@ -514,6 +514,7 @@
     <ClCompile Include="..\..\3dc\pq_key_exchange.cpp" />
     <ClCompile Include="..\..\3dc\pq_signature_check.cpp" />
     <ClCompile Include="..\..\3dc\object.cpp" />
+    <ClCompile Include="..\..\3dc\one_pixel_picture.cpp" />
     <ClCompile Include="..\..\3dc\OnScreenKeyboard.cpp" />
     <ClCompile Include="..\..\3dc\RenderList.cpp" />
     <ClCompile Include="..\..\3dc\surface_normals.cpp" />
