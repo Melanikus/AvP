@@ -85,7 +85,7 @@ namespace
 			return kOnlinePageSaysNoYes;
 		}
 
-		return OnlineLines_Says(now->state, now->access);
+		return OnlineLines_Says(now->state);
 	}
 
 	// A line cut short, with "..." after it, if it's wider than the menus' edges: measured by the font's own widths
@@ -145,18 +145,13 @@ namespace
 	{
 		OnlinePageWords words = {};
 		words.before[kOnlinePageSaysNoYes] = GetTextString(TEXTSTRING_ONLINE_NOYES);
-		words.before[kOnlinePageSaysRefused] = GetTextString(TEXTSTRING_ONLINE_REFUSED);
 		words.before[kOnlinePageSaysAsking] = GetTextString(TEXTSTRING_ACCESS_SENDING);
-		words.before[kOnlinePageSaysWaiting] = GetTextString(TEXTSTRING_ONLINE_WAITING);
 		words.before[kOnlinePageSaysNoAnswer] = GetTextString(TEXTSTRING_ONLINE_NOANSWER);
 		words.after[kOnlinePageSaysNoAnswer] = GetTextString(TEXTSTRING_ONLINE_NOANSWER_AFTER);
 		words.before[kOnlinePageSaysNotAsked] = GetTextString(TEXTSTRING_ONLINE_NOTASKED);
-		words.before[kOnlinePageSaysApprovedGames] = GetTextString(TEXTSTRING_ONLINE_APPROVED_GAMES);
-		words.after[kOnlinePageSaysApprovedGames] = GetTextString(TEXTSTRING_ONLINE_APPROVED_GAMES_AFTER);
-		words.before[kOnlinePageSaysApprovedFinding] = GetTextString(TEXTSTRING_ONLINE_APPROVED_FINDING);
-		words.before[kOnlinePageSaysApprovedNoGames] = GetTextString(TEXTSTRING_ONLINE_APPROVED_NOGAMES);
-		words.before[kOnlinePageSaysApprovedNotVisited] = GetTextString(TEXTSTRING_ONLINE_APPROVED_NOTVISITED);
-		words.after[kOnlinePageSaysApprovedNotVisited] = GetTextString(TEXTSTRING_ONLINE_APPROVED_NOTVISITED_AFTER);
+		words.after[kOnlinePageSaysNotAsked] = GetTextString(TEXTSTRING_ONLINE_NOTASKED_AFTER);
+		words.before[kOnlinePageSaysGames] = GetTextString(TEXTSTRING_ONLINE_GAMES);
+		words.after[kOnlinePageSaysGames] = GetTextString(TEXTSTRING_ONLINE_GAMES_AFTER);
 		return words;
 	}
 
@@ -498,7 +493,7 @@ bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int cho
 	char name[sizeof(now.line.name) + 1];
 	OnlineScreens_SafeName(now.line.name, sizeof(now.line.name), name, sizeof(name));
 	char first[200];
-	OnlinePagePingSays const pingSays = OnlineLines_PingSays(now.state, now.access);
+	OnlinePagePingSays const pingSays = OnlineLines_PingSays(now.state);
 	const char *const noPing = pingSays == kOnlinePagePingAsking ? GetTextString(TEXTSTRING_ONLINE_PING_ASKING) :
 		(pingSays == kOnlinePagePingNoAnswer ? GetTextString(TEXTSTRING_ONLINE_PING_NOANSWER) : "");
 	OnlineLines_NameLine(name, now.ours, now.pingMs, GetTextString(TEXTSTRING_ONLINE_OURS), GetTextString(TEXTSTRING_ONLINE_NOT_OURS),
@@ -507,8 +502,8 @@ bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int cho
 
 	// Where it stands, in words. A why is the game's own fixed words (relay_list.cpp), never anything a server sent, and is made safe all
 	// the same.
-	OnlinePageSays const says = OnlineLines_Says(now.state, now.access);
-	const char *const why = says == kOnlinePageSaysNoAnswer ? now.accessWhy : (says == kOnlinePageSaysApprovedNoGames ? now.why : NULL);
+	OnlinePageSays const says = OnlineLines_Says(now.state);
+	const char *const why = says == kOnlinePageSaysNoAnswer ? now.why : NULL;
 	char safeWhy[120];
 	OnlineScreens_SafeName(why ? why : "", sizeof(safeWhy), safeWhy, sizeof(safeWhy));
 	char second[260];
