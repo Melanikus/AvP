@@ -29,6 +29,8 @@ bool RenderSeam_TickDrawsCheck = false;
 int  RenderSeam_RandomDrawsAt = 0;
 bool RenderSeam_RoomsInTheTick = false;
 int  RenderSeam_RoomsWrongFrom = 0;
+bool RenderSeam_WaterInTheTick = false;
+int  RenderSeam_WaterWrongFrom = 0;
 int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
@@ -634,12 +636,27 @@ static void SayTheTickDraws()
 
 // The sim's step after the tick (render_seam.h)
 extern void AllNewModuleHandler(void);
+extern void D3D_WaterInTheTick(int lift);
 extern void DoObjectVisibilities(void);
 extern char *ModuleCurrVisArray;
 extern int ModuleArraySize;
 
 void RenderSeam_SimStepAfterTheTick()
 {
+	// The water, after the rooms: it looks at the things in play, which the rooms decide
+	if (RenderSeam_WaterInTheTick)
+	{
+		bool const wrong = RenderSeam_WaterWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_WaterWrongFrom;
+
+		if (RenderSeam_RoomsInTheTick)
+		{
+			AllNewModuleHandler();
+		}
+
+		D3D_WaterInTheTick(wrong ? -100000 : 0);
+		return;
+	}
+
 	if (!RenderSeam_RoomsInTheTick)
 	{
 		return;
