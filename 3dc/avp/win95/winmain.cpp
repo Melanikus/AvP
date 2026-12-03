@@ -596,6 +596,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_DropLight;
 		extern int RenderSeam_TickDrawsAt;
 		extern bool RenderSeam_TickDrawsCheck;
+		extern int RenderSeam_RandomDrawsAt;
+		if (char const *randomSwitch = devNumber("-renderrandomdraws="))
+		{
+			long const asked = strtol(randomSwitch + strlen("-renderrandomdraws="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_RandomDrawsAt = (int)asked;
+				LogString("render seam: the random numbers drawn outside the sim's tick are counted, and said at frame " + std::to_string(asked) + " (-renderrandomdraws)");
+			}
+		}
 		if (devSwitch("-rendertickdrawscheck"))
 		{
 			RenderSeam_TickDrawsCheck = true;
