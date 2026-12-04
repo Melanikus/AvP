@@ -22,7 +22,6 @@
 #include <string.h>
 #include <string>
 #include <vector>
-#include "server_switch.h"
 #include "source_slice.h"
 
 static int checksFailed = 0;
@@ -1776,42 +1775,11 @@ static void TestTheOpenServers()
 		"a line that is one of ours is agreed at once, with no yes");
 	Check(hudson != std::string::npos && shipped < hudson && kept != std::string::npos && hudson < kept,
 		"its test comes first, before a Hudson run's and before the kept yeses, so nothing else can make our own lines ask");
-	// Modified 2026-12-04 for the AvP port: a dedicated server's line on a private address is the one other "return true;" (test 27)
-	Check(kept != std::string::npos && CountOf(agreed, "return true;") == 2,
+	Check(kept != std::string::npos && CountOf(agreed, "return true;") == 1,
 		"any other line, a hand-added one with a good pin of its own included, still needs the player's kept yes");
 
 	std::string const ours = SourceSlice(source, "static bool LineIsOurs(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(ours, "ServersCfg_IsShipped(theFile.servers[place], ShippedServers())"), "\"ours\" on the pages is the very same rule");
-}
-
-// A dedicated server's game (server_switch.h) uses a line with no yes only when its address is private or this machine's: nobody is at a
-// server to say yes, and its own relay is on its private network. Added 2026-12-04 for the AvP port.
-static void TestTheDedicatedServer()
-{
-	puts("27. a dedicated server uses its own private network's line with no yes, and never a line out on the internet");
-
-	// The rule, by the address alone
-	Check(ServerSwitch_UsesWithoutAYes(0x0A110005), "10.17.0.5, the New York server's own relay: used");
-	Check(ServerSwitch_UsesWithoutAYes(0x0A000000) && ServerSwitch_UsesWithoutAYes(0x0AFFFFFF), "and the whole of 10.x");
-	Check(ServerSwitch_UsesWithoutAYes(0xAC100001) && ServerSwitch_UsesWithoutAYes(0xAC1FFFFF), "172.16.x to 172.31.x");
-	Check(!ServerSwitch_UsesWithoutAYes(0xAC0FFFFF) && !ServerSwitch_UsesWithoutAYes(0xAC200000), "but not 172.15.x or 172.32.x");
-	Check(ServerSwitch_UsesWithoutAYes(0xC0A80001) && !ServerSwitch_UsesWithoutAYes(0xC0A90001) && !ServerSwitch_UsesWithoutAYes(0xC1A80001),
-		"192.168.x, and not 192.169.x or 193.168.x");
-	Check(ServerSwitch_UsesWithoutAYes(0x7F000001), "127.0.0.1, this machine");
-	Check(!ServerSwitch_UsesWithoutAYes(0x9F59F747) && !ServerSwitch_UsesWithoutAYes(0x08080808) && !ServerSwitch_UsesWithoutAYes(0x0B000001)
-		&& !ServerSwitch_UsesWithoutAYes(0x09FFFFFF) && !ServerSwitch_UsesWithoutAYes(0) && !ServerSwitch_UsesWithoutAYes(0xFFFFFFFF),
-		"never an address out on the internet (159.89.247.71, 8.8.8.8, 11.0.0.1, 9.255.255.255), nor 0.0.0.0 or 255.255.255.255");
-
-	// Where TheLineIsAgreed asks it: after our own lines, before a Hudson run and the kept yeses, and only in a server's game
-	std::string const source = ReadSource("3dc/relay_list.cpp");
-	std::string const agreed = SourceSlice(source, "bool TheLineIsAgreed(const ServersCfgServer &line)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
-	size_t const shipped = agreed.find("if (ServersCfg_IsShipped(line, ShippedServers()))");
-	size_t const server = agreed.find("\t\tif (ServerSwitch_IsOn && ServerSwitch_UsesWithoutAYes(line.address))\n\t\t{\n\t\t\treturn true;\n\t\t}");
-	size_t const hudson = agreed.find("if (HudsonRunIsOn)");
-	Check(shipped != std::string::npos && server != std::string::npos && hudson != std::string::npos && shipped < server && server < hudson,
-		"TheLineIsAgreed asks it only in a server's game, after our own lines and before a Hudson run's and the kept yeses");
-	Check(Has(source, "#include \"server_switch.h\"") && !Has(source, "ServerSwitch_IsOn =") && !Has(source, "ServerSwitch_IsOn="),
-		"and this file only reads whether the game is a server's");
 }
 
 static void TestTheServerLists()
@@ -1971,7 +1939,6 @@ int main()
 	TestTheVisitsChosen();
 	TestTheShippedServers();
 	TestTheOpenServers();
-	TestTheDedicatedServer();
 	TestTheFirstCallAgain();
 
 	if (checksFailed)

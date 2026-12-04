@@ -30,8 +30,6 @@
 #ifndef SERVER_SWITCH_H
 #define SERVER_SWITCH_H
 
-#include <stdint.h>
-
 // The word itself, in one place: the command line's whole word (command_line_word.h), as every switch is read
 constexpr char ServerSwitch_Word[] = "-dedicatedserver";
 
@@ -79,20 +77,5 @@ inline long long ServerSwitch_NextFrameDue(long long thisFrameWasDue, long long 
 // dedicated server's game (winmain.cpp), whose block for the word also turns the fine timer on (GameClock_FineTimer, game_clock.h):
 // without it a 1 ms sleep on Windows is the ordinary timer step, about 16 ms, and the frames come unevenly.
 void ServerSwitch_HoldToTheFrameRate(void);
-
-// THE SERVERS IT USES (added 2026-12-04 for the AvP port). A player's game uses a line of servers.cfg that the game didn't ship with
-// only once the player has said yes to it (relay_list.cpp, TheLineIsAgreed): servers.cfg is a file anyone can be told to replace, and a
-// planted line would send the player's key and address to a stranger's server. A server has nobody at it to say yes, so the line of
-// its own relay, which sits on the server's private network (New York's is 10.17.0.5), could never be used. So a server's game uses a
-// line with no yes, but only one whose address is on a private network (10.x, 172.16.x to 172.31.x, 192.168.x) or this machine (127.x):
-// never one out on the internet, which a planted line would need, to reach a stranger. A line's key is checked before a byte goes, as
-// every line's is. The address is the line's, its first number in the highest byte (servers_cfg.h).
-inline bool ServerSwitch_UsesWithoutAYes(uint32_t address)
-{
-	uint32_t const first = address >> 24;
-	uint32_t const second = (address >> 16) & 0xFF;
-
-	return first == 10 || (first == 172 && second >= 16 && second <= 31) || (first == 192 && second == 168) || first == 127;
-}
 
 #endif
