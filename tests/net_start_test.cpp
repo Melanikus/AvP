@@ -593,8 +593,9 @@ ENetHost *enet_host_create(const ENetAddress *address, size_t peerCount, size_t 
 	channelsAllowed = channelLimit;
 
 	// What real ENet starts a host with (enet_host_create in ENet's host.c), so a check can see the game set its own:
-	// any number of places from one address, 32 MB messages, 32 MB waiting, and no checksum
+	// any number of places from one address, 32 MB messages, 32 MB waiting, no checksum, and datagrams of up to 1,392 bytes
 	theHost.duplicatePeers = 0xFFF;
+	theHost.mtu = 1392;
 	theHost.maximumPacketSize = 32 * 1024 * 1024;
 	theHost.maximumWaitingData = 32 * 1024 * 1024;
 	theHost.checksum = NULL;
@@ -2671,6 +2672,7 @@ static void TestLettingPeopleIn()
 	// 7 is networking.cpp's kMostClients, which this file can't see (it's static there): every place the game has
 	Check(theHost.duplicatePeers == 7 && theHost.maximumPacketSize == kMostMessageBytes && theHost.maximumWaitingData == 8 * 1024 * 1024, "with the game's limits on places from one address (through the relay, every joiner comes from its one address, so all the game's places), a message's size, and what can wait");
 	Check(theHost.checksum == enet_crc32, "and a checksum on every packet");
+	Check(theHost.mtu == kNetENetMtu, "and datagrams of at most 1,200 bytes sealed (added 2026-12-04 for the AvP port)");
 	Check(netSession.nPlayers == 1, "and the game says it has one player");
 
 	int const hostGoneBefore = hostHasGoneCalls;
@@ -3043,6 +3045,7 @@ static void TestTheClientsSide()
 	Check(connectionsAllowed == 1, "and only the one connection");
 	Check(channelsAllowed == 1 && channelsAsked == 1, "and one channel, the only one the game uses");
 	Check(theHost.maximumPacketSize == kMostMessageBytes && theHost.maximumWaitingData == 8 * 1024 * 1024 && theHost.checksum == enet_crc32, "with the game's limits on a message's size and what can wait, and a checksum on every packet");
+	Check(theHost.mtu == kNetENetMtu, "and datagrams of at most 1,200 bytes sealed (added 2026-12-04 for the AvP port)");
 	// Added 2026-11-12 by Melanikus for the AvP port: and on places from one address, which every host the game makes starts with
 	// (net_host.h). A host's is then raised to all its places as it goes through its relay, as every joiner comes from the relay's address.
 	Check(theHost.duplicatePeers == kMostConnectionsFromOneAddress, "and the game's limit on places from one address, never ENet's own (any number)");

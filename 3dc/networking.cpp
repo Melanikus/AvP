@@ -239,6 +239,10 @@ static int relayJoinedLine = -1;                                // and that game
 
 uint32_t const kRelayListEveryMs = 1000;
 size_t const kRelayMostPacketBytes = 1500;     // the most a relay passes on (PROTOCOL.md, section 2)
+
+// No sealed game datagram is over 1,200 bytes, the size of every handshake datagram: ENet's most, its checksum and the seal's 28
+// (net_host.h). Added 2026-12-04 for the AvP port
+static_assert(kNetENetMtu + kNetENetChecksumBytes + kNetSealedGameOverheadBytes == kNetV2DatagramBytes, "a sealed game datagram is at most 1,200 bytes, as a handshake datagram is");
 size_t const kRelayMostPacketsAWait = 16;      // the join's handshake reads at most this many packets each time it waits
 uint32_t const kRelayWaitMs = 50;              // and waits this long each time for one
 uint32_t const kRelayJoinMostMs = kNetRelayGiveUpAskingMs + kNetRelayWaitForReadyMs + 1000;   // the most a join's handshake can take

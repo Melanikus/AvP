@@ -17,6 +17,9 @@ ENetHost *Net_MakeENetHost(const ENetAddress *address, size_t connections, size_
 	host->maximumPacketSize = mostMessageBytes;
 	host->maximumWaitingData = kMostBytesWaitingForTheGame;
 
+	// No datagram over 1,168 bytes and the checksum, so none over 1,200 sealed: net_host.h says why. Added 2026-12-04 for the AvP port
+	host->mtu = kNetENetMtu;
+
 	// A packet that's been changed on the way, or forged by someone who doesn't know the connection's number, is thrown
 	// away. It isn't a password, because anyone who sees the traffic can work the number out.
 	host->checksum = enet_crc32;
