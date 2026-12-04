@@ -155,7 +155,10 @@ static void TestTheList()
 	// to the log itself; the call's words go back to the main thread with its answer, as every other refusal's do.
 	size_t const off = call.find("bool const noChain = WinHttpSetOption(session, WINHTTP_OPTION_DISABLE_CERT_CHAIN_BUILDING, &noFetch, sizeof(noFetch)) != FALSE ||\n"
 		"\t\t\tWinHttpSetOption(session, WINHTTP_OPTION_SERVER_CERT_CHAIN_BUILD_CACHE_ONLY, &noFetch, sizeof(noFetch)) != FALSE;");
-	size_t const refused = call.find("if (!noChain)\n\t\t{\n\t\t\tCloseAll(NULL, NULL, session);\n\t\t\ta.why = kNoChainOff;\n\t\t\treturn a;\n\t\t}");
+	// (Modified 2026-12-04 for the AvP port: a test build for a sandboxed host goes on there instead, in a Hudson run alone;
+	// tests/sandboxed_host_test holds that a released game never does.)
+	size_t const refused = call.find("if (!noChain)\n\t\t{\n\t\t\tif (!SandboxedHost_GoesOnWithoutTheNoChainSettings(HudsonRunIsOn))\n\t\t\t{\n"
+		"\t\t\t\tCloseAll(NULL, NULL, session);\n\t\t\t\ta.why = kNoChainOff;\n\t\t\t\treturn a;\n\t\t\t}\n");
 	size_t const connected = call.find("WinHttpConnect(");
 	size_t const sent = call.find("WinHttpSendRequest(");
 	Check(off != std::string::npos && refused != std::string::npos && off < refused && refused < connected && connected < sent,
