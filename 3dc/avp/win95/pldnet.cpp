@@ -133,6 +133,7 @@ int IsThisObjectVisibleFromThisPosition_WithIgnore(DISPLAYBLOCK *objectPtr, DISP
 #include "coop_in_game.h"
 #include "coop_menu.h"
 #include "hudson.h"
+#include "online_screens_page.h"   // OnlinePlay_TopLeftKept: the score and time lines go below the corner's clock (added 2026-12-04 for the AvP port)
 
 // coop_in_game.h keeps one bit for each place on the player list
 static_assert(kCoopMostPlayers == NET_MAXPLAYERS, "coop_in_game.h needs one bit for each player");
@@ -13599,7 +13600,9 @@ void DoMultiplayerSpecificHud()
 			// size-limited: see the note where text is declared
 			_snprintf(text, sizeof(text) - 1, "%s : %d", GetTextString(TEXTSTRING_MULTIPLAYER_SCORE), score);
 			text[sizeof(text) - 1] = '\0';
-			RenderString(text, 5, 0, 0xffffffff);
+			// Below the clock and frame number in the corner, when a test run's window shows them (online_screens_page.h). Modified
+			// 2026-12-04 for the AvP port: the line was always at the very top, under them.
+			RenderString(text, 5, OnlinePlay_TopLeftKept(), 0xffffffff);
 		}
 	}
 
@@ -13621,7 +13624,7 @@ void DoMultiplayerSpecificHud()
 		// size-limited: see the note where text is declared
 		_snprintf(text, sizeof(text) - 1, "%s : %02d:%02d:%02d", GetTextString(TEXTSTRING_MULTIPLAYER_TIME), hoursLeft, minutesLeft, secondsLeft);
 		text[sizeof(text) - 1] = '\0';
-		RenderString(text, 5, 20, 0xffffffff);
+		RenderString(text, 5, 20 + OnlinePlay_TopLeftKept(), 0xffffffff);   // under the score, both below the corner's numbers (2026-12-04)
 	}
 }
 

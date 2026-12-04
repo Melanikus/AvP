@@ -806,6 +806,10 @@ const unsigned char kHudsonStampFigures[10][5] =
 int const kHudsonStampFiguresInANumber = 10;
 int const kHudsonStampSquare = 4;       // pixels to a square
 int const kHudsonStampFromTheEdge = 8;  // pixels from the picture's top and left edges
+// Where a pair's film starts its second number, the game's frame number: the rows under the clock's. HudsonPlan_StampNumber adds its own
+// kHudsonStampFromTheEdge to it, so that number's figures start that much lower again. The film (hudson.cpp) and the window's own copy of
+// the two numbers (online_screens_page.cpp) both go by it, so they agree to the pixel. Added 2026-12-04 for the AvP port.
+int const kHudsonStampUnderTheClock = kHudsonStampFromTheEdge + kHudsonStampSquare * 5;
 
 // The smoke test: what this machine can tell about the other player of a pair, and how long it has been trying.
 struct HudsonSmokeFacts

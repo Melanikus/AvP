@@ -129,7 +129,14 @@ void OnlineHost_Answer(bool yes);
 //   "Larger text", 2026-11-09). A line too wide for the picture goes on two, split before its bracket.
 // - (added 2026-12-03 for the AvP port) in a test run, or with -dev -syncline, while the game goes through a relay, a line at the top
 //   left: HOST or JOIN, the game's frame number and its round trip to the relay, so two games' films can be lined up frame by frame.
+//   (added 2026-12-04 for the AvP port) To its left, in the corner, the clock and the frame number as the run's film has them, unless
+//   the film is one for the public (filmclock=off).
 void OnlinePlay_Frame(void);
+
+// How many pixels down from the top the corner's clock and frame number take this frame, with a gap below them: 0 when they aren't shown.
+// The deathmatch's own score and time-left lines start below it, so the numbers never cover them (pldnet.cpp). Added 2026-12-04 for the
+// AvP port.
+int OnlinePlay_TopLeftKept(void);
 
 // Reads -syncline, once -dev has been read (winmain.cpp): a word only, which does nothing without -dev, and the log says which.
 // Added 2026-12-03 for the AvP port.
