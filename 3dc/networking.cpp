@@ -86,7 +86,6 @@
 #include "net_stats.h"
 #include "net_relay.h"
 #include "net_identity.h"
-#include "net_install_id.h"   // the install id's words (its read, net_install_id.cpp, isn't in this build yet: PlayerIdForTheLine)
 #include "net_player_id.h"    // the player's ID for a server (version 118; added 2026-12-03 for the AvP port)
 #include "net_peer_v2.h"
 #include "net_relay_v2.h"
@@ -901,15 +900,19 @@ static bool relayV2WantsPlayerId = false;
 static NetIdentity relayV2Identity;
 static_assert(kNetRelayPlayerIdBytes == kNetPlayerIdBytes, "a PLAYER_ID message carries the whole of net_player_id.h's ID");
 
+// The words when a relay wants the player's ID and this version can't send it (added 2026-12-03 for the AvP port, version 118). They're
+// true on every PC: this version never reads the install id (PlayerIdForTheLine), so it's the ID that isn't sent, not a PC that has none.
+static const char *const kPlayerIdNotSent = "this server asks for this PC's ID, which this version doesn't send yet: host or join on a server that doesn't ask for it";
+
 // The player's ID for the line in play: from this PC's install id and that line's fingerprint (net_player_id.h), into id, wiped by whoever
 // asked. A STAND-IN for now (added 2026-12-03 for the AvP port): the install id's read isn't built into the game until the release's scan of
-// a CI-built program that carries it clears it, so this gives no ID, with the install id's own words for why, and a relay that wants one
-// is refused before anything goes to it: never sent an ID, nor zeros. DEBT: the read goes here, then NetPlayerId_For with the line's
-// fingerprint.
+// a CI-built program that carries it clears it, so this gives no ID, with kPlayerIdNotSent's words for why, and a relay that wants one is
+// refused before anything goes to it: never sent an ID, nor zeros. DEBT: the read goes here (net_install_id.h, whose own words, such as
+// for a PC with none to read, are then the why), then NetPlayerId_For with the line's fingerprint.
 static bool PlayerIdForTheLine(uint8_t id[kNetPlayerIdBytes], const char **why)
 {
 	NetCrypto_Wipe(id, kNetPlayerIdBytes);
-	*why = NetInstallId_Words(kNetInstallIdMissing);
+	*why = kPlayerIdNotSent;
 	return false;
 }
 
