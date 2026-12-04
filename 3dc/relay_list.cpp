@@ -45,7 +45,6 @@
 #include "servers_cfg_file.h"
 #include "servers_trust.h"
 #include "servers_yes_store.h"
-#include "server_switch.h"   // a dedicated server's own line, with no yes (ServerSwitch_UsesWithoutAYes)
 
 #include <winsock2.h>
 #include <winhttp.h>
@@ -1423,14 +1422,6 @@ namespace
 	bool TheLineIsAgreed(const ServersCfgServer &line)
 	{
 		if (ServersCfg_IsShipped(line, ShippedServers()))
-		{
-			return true;
-		}
-
-		// A dedicated server's game: nobody is at it to say yes, and its own relay is on its private network, so a line there, or on this
-		// machine, is used with no yes; a line out on the internet still needs one, which a server never gives (server_switch.h). Added
-		// 2026-12-04 for the AvP port.
-		if (ServerSwitch_IsOn && ServerSwitch_UsesWithoutAYes(line.address))
 		{
 			return true;
 		}
