@@ -744,6 +744,10 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 machine=shared net=join idlehost=yes idlehost=yes", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 machine=shared net=host idlehost=yes", kHudsonRefusedIdleHostWithoutJoin);
 	Refused("-hudson level=a frames=1 idlehost=yes", kHudsonRefusedIdleHostWithoutJoin);
+	// New York's two host lines for the deathmatch demo (the host kit's run-host-hudson.sh and run-host-hudson-play.sh), whole, as the
+	// game reads them: a host whose marine stands idle, and one that plays (added 2026-12-04 for the AvP port)
+	Check(HudsonPlan_Read("-dev -statusoff -renderheadless -relayhost -hudson level=als-dm frames=1000000 seconds=1200 machine=shared net=host film=no fps=60", &playPlan) == 0 && playPlan.netMode == kHudsonNetHost && !playPlan.play && !playPlan.idleHost, "New York's deathmatch host, its marine idle, is a run");
+	Check(HudsonPlan_Read("-dev -statusoff -renderheadless -relayhost -hudson level=als-dm frames=1000000 seconds=1200 machine=shared net=host play=yes film=no fps=60", &playPlan) == 0 && playPlan.netMode == kHudsonNetHost && playPlan.play, "and so is the one that plays");
 	// A deathmatch's joiner plays without coop=yes: he finds the other player and fights him (added 2026-12-04 for the AvP port)
 	Check(HudsonPlan_Read("-hudson level=als-dm frames=5 machine=shared net=join play=yes", &playPlan) == 0 && playPlan.play && playPlan.netMode == kHudsonNetJoin && !playPlan.coop, "in a deathmatch a joiner plays without coop=yes");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host coop=yes play=yes", &playPlan) == 0 && playPlan.play && playPlan.netMode == kHudsonNetHost, "two Hudsons can play a level together, and the host is one");
