@@ -17,9 +17,14 @@
 // build is.
 #pragma once
 
-// RED: no build is one yet
+#if defined(AVPX_SANDBOXED_HOST)
+constexpr bool kSandboxedHost_ThisBuildIsOne = true;
+constexpr char kSandboxedHost_Words[] = "AVPX-SANDBOXED-HOST-TEST-BUILD: this system can't be told to fetch nothing for the relay "
+	"server's certificate, and this test build goes on: only the host's own network rules stop any fetch";
+#else
 constexpr bool kSandboxedHost_ThisBuildIsOne = false;
 constexpr char kSandboxedHost_Words[] = "";
+#endif
 
 // Whether a call to a relay server's list goes on when neither no-chain setting can be set: in such a build, in a Hudson run, alone
 inline bool SandboxedHost_GoesOnWithoutTheNoChainSettings(bool hudsonRunIsOn)
