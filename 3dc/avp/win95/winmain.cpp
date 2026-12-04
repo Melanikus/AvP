@@ -401,6 +401,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 			ServerSwitch_IsOn = true;   // its frames are held to its own rate (ServerSwitch_HoldToTheFrameRate, below)
 			GameClock_FineTimer(true);   // so the hold's 1 ms sleeps are a millisecond, not Windows' ordinary step of about 16 (game_clock.h)
+
+			// No Direct3D: the stand-in device that counts every call made to it, and the renderer that draws nothing, as -renderheadless
+			// gives a game with -dev, without its control (render_tripwire.h). Added 2026-12-04 for the AvP port.
+			extern bool Headless;
+			Headless = true;
 			ServerSwitch_TurnOnTheProvenMoves();
 
 			std::string turnedOn;

@@ -18,8 +18,10 @@
 // Hudson. tests/server_switch_test.cpp checks the list, flag by flag, against what winmain.cpp's own block for each switch turns on,
 // and that nothing else reads -dev by itself.
 //
-// Not yet here: the game that makes no Direct3D device at all (Headless, the null renderer). When it reaches avpx_main, its one line
-// (Headless = true, without its control) goes into ServerSwitch_TurnOnTheProvenMoves too.
+// A server has no screen, so its game also makes no Direct3D device at all: winmain.cpp's block for this word turns on Headless
+// (render_tripwire.h), a stand-in device that counts every call made to it, with the renderer that draws nothing, as -renderheadless
+// does in a game with -dev, without that switch's control. It is not one of the proven moves above: whether a game with no device
+// plays as a drawn one is what the null-renderer runs measure.
 //
 // The word "-server" was taken: it is the 1999 game's word for hosting a network game started from a lobby (winmain.cpp). It must
 // never be given with this one: with no lobby, the game stops at once (Net_InitLobbiedGame, networking.cpp). A dedicated server hosts

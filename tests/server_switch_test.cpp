@@ -399,6 +399,11 @@ static void Winmain()
 	std::string const server = BlockAfter(winmain, "if (CommandLineHasWord(command_line, ServerSwitch_Word))");
 	Check(Has(server, "ServerSwitch_TurnOnTheProvenMoves();"), "WINMAIN: the server's word turns on the proven moves");
 	Check(Has(server, "CommandLineRefusesDev(command_line)"), "WINMAIN: and logs a refused -dev");
+
+	// No Direct3D: the same flag -renderheadless turns on, and never its control
+	std::string const headless = BlockAfter(winmain, "if (devSwitch(\"-renderheadless\"))");
+	Check(Has(server, "Headless = true;") && Has(headless, "Headless = true;") && !Has(server, "HeadlessControl"),
+		"WINMAIN: the server makes no Direct3D device, as -renderheadless does with -dev, and without its control");
 	Check(winmain.find("DevMode = CommandLineAsksForDev") < winmain.find("if (CommandLineHasWord(command_line, ServerSwitch_Word))"),
 		"WINMAIN: after DevMode is read, so the log says the tools are off before it says what's on");
 
