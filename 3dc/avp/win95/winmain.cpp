@@ -863,6 +863,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				}
 			}
 		}
+		// Which thing (sim_checksum.h, -simchecksumthings=F): every frame up to F also gets a line for each thing, so two runs' logs say
+		// which thing parted. Up to 1000 frames, as each is a line a thing. Modified 2026-12-04 for the AvP port.
+		if (char const *const thingsSwitch = devNumber("-simchecksumthings="))
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(thingsSwitch + strlen("-simchecksumthings="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 1000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				SimChecksum_ThingsUpTo = (int)asked;
+				LogString("sim checksum: -simchecksumthings=" + std::to_string(asked) + " (written only with -simchecksum as well)");
+			}
+			else
+			{
+				LogString("sim checksum: -simchecksumthings= takes a number from 1 to 1000, so it's left off");
+			}
+		}
 		for (int which = 0; which < 2; which++)
 		{
 			char const *const switchName = which == 0 ? "-renderscreenat=" : "-renderscreenevery=";

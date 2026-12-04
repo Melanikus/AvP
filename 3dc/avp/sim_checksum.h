@@ -13,6 +13,13 @@
 //   -simnudge=F      THE CONTROL: at frame F, one creature (the first one in the list of active things that isn't the player and has a
 //                    body that moves) is moved 1 mm along x, after the frame's rules have run. A checksum that can't see that can't see
 //                    anything: from frame F on, "positions" and "all" must differ from a run without it.
+//   -simchecksumthings=F   WHICH THING (modified 2026-12-04 for the AvP port): with -simchecksum, every frame from 1 to F also gets one
+//                    line for each active thing, with the numbers its sums are made of (SimChecksum_ThingLine):
+//                    "sim thing: frame 30 index 12 type 5 name 0011223344556677 at 100 -2000 300 facing 0 1024 0 moving 0 0 0
+//                     health 65536 armour 0 fire 0 integrity 65536 state 3"
+//                    So when two runs' sums part at a frame, the two logs say which thing, and which of its numbers. A thing is known
+//                    by its name (each thing's 8 bytes, SBname), which stays the same whatever its place in the list. Up to 1000
+//                    frames, as each frame is a line a thing.
 //
 // WHAT IT COUNTS, from every active thing (ActiveStBlockList), in the list's own order, each part a sum of its own so that a difference
 // says where it is:
@@ -134,6 +141,9 @@ inline int SimChecksum_Line(char *out, size_t room, int frame, const SimChecksum
 // The switches (sim_checksum.cpp; read in winmain.cpp, with -dev only): every how many frames, 0 for never; and the control's frame, 0 for none
 extern int SimChecksum_Every;
 extern int SimChecksum_NudgeAt;
+
+// -simchecksumthings: the last frame that gets a line for each thing, 0 for none (1 to 1000; modified 2026-12-04 for the AvP port)
+extern int SimChecksum_ThingsUpTo;
 
 // Once a frame, right after the frame's rules have run (UpdateGame, winmain.cpp): the control's nudge on its frame, then the line, on
 // every frame the switch asks for. Does nothing without -simchecksum.
