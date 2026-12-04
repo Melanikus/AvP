@@ -4318,7 +4318,11 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 		placeLastChangedAt = now;
 		walkingStraightAtHim = false;
 		placeASecondAgo = here;   // his next line's "moved" is from where the game put him, not a move from where he died
+		// beside another player's body: the game put the two at one start (added 2026-12-04 for the AvP port)
+		int const apart = otherPlayer && otherPlayer->DynPtr ? DistanceTo(here, otherPlayer->DynPtr->Position) : -1;
+
 		SayAboutTheStep("he's back after death " + std::to_string(deaths) + ", at " + std::to_string(here.vx) + " " + std::to_string(here.vz) +
+			(apart >= 0 && apart < 1500 ? ", within " + std::to_string(apart) + " mm of the other player (one start for two)" : std::string()) +
 			", and finds his way to the other player again");
 	}
 
