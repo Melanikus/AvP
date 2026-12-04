@@ -258,7 +258,7 @@ static void TestTheOtherOne()
 	// A pair: the joiner's only other player is the host, and the host (told no host) has only the joiner
 	uint32_t const justTheHost[] = { host };
 	Check(HudsonNet_TheOtherOne(justTheHost, 1, host, false) == 0, "a joiner whose only other player is the host goes by the host, as every pair has");
-	Check(HudsonNet_TheOtherOne(justTheHost, 1, host, true) == 0, "even an idle one, when there's nobody else");
+	Check(HudsonNet_TheOtherOne(justTheHost, 1, host, true) == -1, "but never an idle one, even with nobody else there: he waits for another joiner");
 	uint32_t const justTheJoiner[] = { 12 };
 	Check(HudsonNet_TheOtherOne(justTheJoiner, 1, 0, false) == 0, "the host, told no host's ID, goes by the joiner");
 
@@ -276,8 +276,11 @@ static void TestTheOtherOne()
 	uint32_t const twoJoiners[] = { 12, 13 };
 	Check(HudsonNet_TheOtherOne(twoJoiners, 2, host, false) == 0, "and while the host's body isn't there yet, the first");
 
-	// Before the joiner is told who hosts, there's nothing to tell apart: the first, as before
-	Check(HudsonNet_TheOtherOne(hostFirst, 2, 0, true) == 0, "told no host yet, he goes by the first");
+	// Before the joiner is told who hosts: with a host that plays, the first, as before; with an idle host, nobody, since the first may
+	// be its marine. A joiner is told the host's ID in the same message as his own (networking.cpp, NET_SETPLAYERID), before he's in
+	// the game, so in a game this doesn't happen; it's here so that it can't go wrong if it ever does
+	Check(HudsonNet_TheOtherOne(hostFirst, 2, 0, false) == 0, "told no host yet, he goes by the first");
+	Check(HudsonNet_TheOtherOne(hostFirst, 2, 0, true) == -1, "but with an idle host, by nobody until he's told which body is the host's");
 
 	// Nobody else, or nothing given
 	Check(HudsonNet_TheOtherOne(hostFirst, 0, host, true) == -1, "with no other player, nobody");

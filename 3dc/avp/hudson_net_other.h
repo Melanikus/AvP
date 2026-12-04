@@ -16,8 +16,10 @@
 #include <stdint.h>
 
 // The place in ids (count of them) of the player he goes by: the one he waits for, looks at in the smoke test, and follows (play=yes),
-// or -1 if there's none. With the host's marine idle, the first that isn't the host's (or the host's, if it's the only one); with a
-// host that plays, the host, wherever he's listed; on the host, and before a joiner is told who hosts, the first.
+// or -1 if there's none. With the host's marine idle, the first that isn't the host's, and nobody while it's the only body there (he
+// waits for another joiner) or before he's told which body is the host's. With a host that plays, the host, wherever he's listed; on
+// the host, and before a joiner is told who hosts, the first. Modified 2026-12-04 for the AvP port: an idle host's marine, alone, was
+// gone by, and a joiner's smoke test went over to it.
 inline int HudsonNet_TheOtherOne(const uint32_t *ids, int count, uint32_t hostId, bool hostIsIdle)
 {
 	if (!ids || count <= 0)
@@ -25,15 +27,24 @@ inline int HudsonNet_TheOtherOne(const uint32_t *ids, int count, uint32_t hostId
 		return -1;
 	}
 
-	if (hostId != 0)
+	if (hostIsIdle)
 	{
-		for (int i = 0; i < count; i++)
+		for (int i = 0; hostId != 0 && i < count; i++)
 		{
-			// The host's when he plays; the first that isn't the host's when his marine is idle
-			if ((ids[i] == hostId) != hostIsIdle)
+			if (ids[i] != hostId)
 			{
 				return i;
 			}
+		}
+
+		return -1;
+	}
+
+	for (int i = 0; hostId != 0 && i < count; i++)
+	{
+		if (ids[i] == hostId)
+		{
+			return i;
 		}
 	}
 
