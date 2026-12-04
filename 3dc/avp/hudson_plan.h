@@ -1,3 +1,5 @@
+// Modified 2026-12-03 for the AvP port:
+//   species=alien lets a gun= run play as an Alien, with his own weapons
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
 //   idle= is gone: no run waits for the machine to be left alone, so an idle= word is refused as one the run doesn't know
 // Modified 2026-11-06 by Melanikus for the AvP port:
@@ -273,7 +275,8 @@ struct HudsonPlan
 	bool lampReal;        // lampkind=real: the lamp is a real light with real shadows, rather than the painted version. See shoulder_lamp.h
 	bool lampWide;        // lampat=wide: the real lamp sits further from his eyes, where more of its shadows show
 	int lampSizeHundredths; // lampsize=0.05 to 0.35: how big the lamp's spot is, as LAMPSPOTSIZE says it, in hundredths. 0 means as built. The user's alien films have 0.35, the most it goes to
-	bool playAsAlien;     // species=alien: a meets=yes run plays as an Alien, for comparing with a campaign's level
+	bool playAsAlien;     // species=alien: a meets=yes run plays as an Alien, for comparing with a campaign's level; a gun= run tries
+	                      // his own weapons (slot 1, the claws), as the render seam's -rendergunintick runs do (desync row 21)
 	bool levelFilms;      // levelfilms=yes: a level's own films play, which a run otherwise skips, to prove a network game stays up under one
 	int filmSkipSeconds;  // filmskip=: a film stops this many seconds in, as if a key had been pressed. Needs levelfilms=yes
 	int dieAtSeconds;     // dieat=: he dies this many seconds in, once in the run, and three seconds later "presses a key", for trying what dying does
@@ -632,7 +635,6 @@ extern const char *const kHudsonRefusedListPlaceNotANumber;
 extern const char *const kHudsonRefusedListPlaceWithSpecies;
 extern const char *const kHudsonRefusedListPlaceWithClass;
 extern const char *const kHudsonRefusedListPlaceWithNet;
-extern const char *const kHudsonRefusedAlienWithGun;
 extern const char *const kHudsonRefusedGunWithAMarine;
 extern const char *const kHudsonRefusedFlareNotYes;
 extern const char *const kHudsonRefusedFlareSpoilsComparing;
