@@ -143,6 +143,7 @@
 #include "psndplat.h"
 #include "detaillevels.h"
 #include "networking.h"
+#include "hudson_net_other.h"   // which other player he goes by (added 2026-12-04 for the AvP port)
 #include "relay_list.h"   // yespage=: HudsonTest_RelayListShowsTheYesPage (added 2026-11-10 by Melanikus (Third))
 #include "enet\enet.h"
 #include <psapi.h>
@@ -8863,22 +8864,35 @@ void Hudson_NetSay(const char *stage)
 // The other player, as this game sees them: a ghost, which is how a network game keeps someone else's body. NULL if they aren't here.
 static STRATEGYBLOCK *Hudson_NetOtherPlayer()
 {
-	for (int i = 0; i < NumActiveStBlocks; i++)
+	// Every other player's body in this game, in the order the game keeps them, then the one he goes by (HudsonNet_TheOtherOne): the
+	// first that isn't the host, or the host if it's the only other one. Modified 2026-12-04 for the AvP port: it was simply the first,
+	// which, with a dedicated server hosting, could be the server's idle marine. At most kMostOthers are looked at, far more than a game
+	// has players.
+	static const int kMostOthers = 32;
+	STRATEGYBLOCK *others[kMostOthers];
+	uint32_t ids[kMostOthers];
+	int count = 0;
+
+	for (int i = 0; i < NumActiveStBlocks && count < kMostOthers; i++)
 	{
 		STRATEGYBLOCK *const block = ActiveStBlockList[i];
 
-		if (block && block->I_SBtype == I_BehaviourNetGhost && block->DynPtr)
+		if (block && block->I_SBtype == I_BehaviourNetGhost && block->DynPtr && block->SBdataptr)
 		{
 			NETGHOSTDATABLOCK const *const ghost = (NETGHOSTDATABLOCK *)block->SBdataptr;
 
 			if (ghost->type == I_BehaviourMarinePlayer || ghost->type == I_BehaviourPredatorPlayer || ghost->type == I_BehaviourAlienPlayer)
 			{
-				return block;
+				others[count] = block;
+				ids[count] = (uint32_t)ghost->playerId;
+				count++;
 			}
 		}
 	}
 
-	return NULL;
+	int const which = HudsonNet_TheOtherOne(ids, count, (uint32_t)Net_HostPlayerID());
+
+	return which >= 0 && which < count ? others[which] : NULL;
 }
 
 // botfight=: can an NPC the host runs see, chase and hit a player on another machine, and can he hit and kill it? The host makes one beside the joiner, once it has seen him for a while.
@@ -11757,7 +11771,10 @@ void Hudson_NetInput(void *playerStatus)
 		return;
 	}
 
-	if (plan.netMode != kHudsonNetJoin || plan.coop)
+	// A joiner that plays (play=yes) finds his way to the other player himself (HudsonPlay_StartFollowing), so this fight, which moves
+	// him over to the other by a cheat and leaves at 60 s, stays out of his way. Modified 2026-12-04 for the AvP port, for two joiners
+	// of a dedicated server finding each other in a deathmatch.
+	if (plan.netMode != kHudsonNetJoin || plan.coop || plan.play)
 	{
 		return;
 	}
