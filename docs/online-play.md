@@ -39,7 +39,7 @@ nowhere else: not in the settings, not on the command line.
   the game sends a server anything that matters, it checks the server's keys against it, and a server whose keys don't match is sent
   nothing more.
 - **Every good line shows, and every line is used the same way** (rulings R-SRV-1 and R-SRV-2). Adding a server is adding a line. Nobody
-  picks one server to play on (R-SRV-3): you see the games of every server you've said yes to that answered.
+  picks one server to play on (R-SRV-3): you see the games of every server you've said yes to, from its last good list.
 - A line's name is what the game shows, up to 31 letters.
 - **Limits:** the file is at most 16 KB and 64 lines. A line the game can't use is skipped, and both the Online page and the log give its
   number and why. The line itself is never written in the log. Two lines with the same name, or the same address, are both skipped.
