@@ -1,5 +1,6 @@
-// render_seam.cpp: the seam's walk through a render list, its Direct3D 9 renderer, and the renderer that draws nothing. render_seam.h
-// says what the seam is for. Written 2026-12-03 for the AvP port.
+// render_seam.cpp: the seam's walk through a render list, and its Direct3D 9 renderer. render_seam.h says what the seam is for. Written
+// 2026-12-03 for the AvP port. Modified 2026-12-04 for the AvP port: the renderer that draws nothing went until the game that calls it,
+// the headless renderer, lands (REMOVED-CODE.md).
 
 #include "render_seam.h"
 #include "RenderList.h"
@@ -528,42 +529,11 @@ namespace
 		uint32_t mostTriangles = 65535;
 		Known known;
 	};
-
-	// THE RENDERER THAT DRAWS NOTHING: for a game with no screen. Every request is answered, and nothing is drawn.
-	class NothingRenderer : public RenderBackend
-	{
-	public:
-		void BeginList(VertexDeclaration &, VertexBuffer &, IndexBuffer &) override {}
-		void ClearDepth() override {}
-		void SetDepthWrites(bool) override {}
-		void SetPicture(uint32_t, texID_t) override {}
-		void SetSeeThrough(enum TRANSLUCENCY_TYPE, bool) override {}
-		void SetFiltering(uint32_t, enum FILTERING_MODE_ID) override {}
-		void SetWrapping(uint32_t, enum TEXTURE_ADDRESS_MODE) override {}
-		void DrawTriangles(uint32_t, uint32_t, uint32_t) override {}
-		void EndList() override {}
-		void ScreenTarget(void *) override {}
-		void ScreenClear() override {}
-		void ScreenShader(effectID_t) override {}
-		void ScreenConstants(uint32_t, const float *, uint32_t) override {}
-		void ScreenPicture(uint32_t, void *) override {}
-		void ScreenStopReading(uint32_t) override {}
-		void ScreenState(bool, bool) override {}
-		void ScreenScissorOn(bool) override {}
-		void ScreenScissorPart(const RECT &) override {}
-		long ScreenRectangle() override { return 0; }
-	};
 }
 
 RenderBackend &RenderSeam_Direct3D9()
 {
 	static Direct3D9Renderer renderer;
-	return renderer;
-}
-
-RenderBackend &RenderSeam_Nothing()
-{
-	static NothingRenderer renderer;
 	return renderer;
 }
 
