@@ -450,6 +450,9 @@ void File_Chunk::post_input_processing()
 			return;
 		}
 
+		// a normal longer than one is made one long, never refused, and the log says which shape (chunk_shape.cpp: Tao 3)
+		sli()->make_long_normals_one_long(shape_header->file_id_num);
+
 		highest_shape_number = max (highest_shape_number,shape_header->file_id_num);
 		Shape_Chunk::max_id = max (Shape_Chunk::max_id,shape_header->file_id_num);
 	}

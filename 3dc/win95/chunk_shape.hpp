@@ -56,6 +56,9 @@ public:
 
 	// says whether the numbers that give this shape's size can be real. See the function itself.
 	bool numbers_are_valid();
+	// after numbers_are_valid: makes each normal longer than one exactly one long, the same way, and says so in the level's log under this
+	// shape's number. Gives back how many. See make_shape_normals_one_long in chunk_shape.cpp (Tao 3, added 2026-12-02)
+	int make_long_normals_one_long(int shape_number);
 	bool points_fit_box();
 	// Turns round each axis of the shape's box whose largest number is below its smallest, and says how many it turned. See the function itself.
 	int put_box_right_way_round();

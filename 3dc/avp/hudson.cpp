@@ -246,6 +246,9 @@ static const float kHudsonLampWideUp = 200.0f;
 #define AVP_BUILD_COMMIT "not known"
 #endif
 
+#include "echo_sense.h"   // EchoSense_Always: the echo sense's scripted runs stamp their films with the frame and the vision mode
+#include "vision.h"       // CurrentVisionMode
+
 extern int MarineEpisodeNamed(const char *name);   // env_info.cpp
 extern int BuiltInEnvironmentNamed(const char *name);   // env_info.cpp
 extern bool MirroringActive;                       // kshape.cpp
@@ -5152,8 +5155,8 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 
 		if (SUCCEEDED(hr))
 		{
-			// Writing the clock means the picture can't be locked for reading only
-			hr = copy->LockRect(&locked, NULL, clockFilm ? 0 : D3DLOCK_READONLY);
+			// Writing the clock, or the echo sense's stamps below (EchoSense_Always), means the picture can't be locked for reading only
+			hr = copy->LockRect(&locked, NULL, (clockFilm || EchoSense_Always) ? 0 : D3DLOCK_READONLY);
 		}
 
 		if (SUCCEEDED(hr))
@@ -5170,6 +5173,24 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 				if ((int)filmSize.Height > underTheClock)
 				{
 					HudsonPlan_StampNumber((unsigned char *)locked.pBits + underTheClock * locked.Pitch, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height - underTheClock, (unsigned long)GlobalFrameCounter);
+				}
+			}
+
+			// -renderechoalways (the echo sense's scripted runs, echo_sense.h): the clock in the corner, and under it the frame the picture is
+			// of and the vision mode (0 normal, 1 the Alien's sense mode, 2 its echo mode), so a moment of the film can be matched to the run
+			if (EchoSense_Always && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
+			{
+				int const line = kHudsonStampSquare * 7;   // a number is 5 squares high, with 2 squares between the lines
+				int const height = (int)filmSize.Height;
+				unsigned char *const pixels = (unsigned char *)locked.pBits;
+				unsigned long const vision = EchoSense_IsShowing() ? 2 : (CurrentVisionMode == VISION_MODE_ALIEN_SENSE) ? 1 : 0;
+
+				HudsonPlan_StampNumber(pixels, locked.Pitch, (int)filmSize.Width, height, GetTickCount());
+
+				if (height > 3 * line)
+				{
+					HudsonPlan_StampNumber(pixels + line * locked.Pitch, locked.Pitch, (int)filmSize.Width, height - line, (unsigned long)GlobalFrameCounter);
+					HudsonPlan_StampNumber(pixels + 2 * line * locked.Pitch, locked.Pitch, (int)filmSize.Width, height - 2 * line, vision);
 				}
 			}
 

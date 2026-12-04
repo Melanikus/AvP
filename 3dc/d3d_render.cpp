@@ -182,6 +182,7 @@
 #include "bh_types.h"
 #include "lamp_volume.h"
 #include "render_seam.h"   // RenderSeam_FlickerSeconds
+#include "echo_sense.h"    // the Alien's echo mode (echo_sense.h)
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -1012,7 +1013,7 @@ static bool ExecuteBuffer()
 
 	// AvPx's waterfall sheets and water on the card (avpx_data.h), once a frame, in its last drawing: after the solids, the shadows and the see-through polygons; then
 	// AvPx's rain, the drops of the raining modules on screen, from its own buffer on the card (made once a level), never the main list
-	if (toyFinalFlush)
+	if (toyFinalFlush && !EchoSense_IsShowing())   // none of it in AvPx's echo mode (echo_sense.h)
 	{
 		AvPxFall_DrawOnCard();
 		AvPxWater_DrawOnCard();
@@ -2502,6 +2503,12 @@ void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, ui
 
 void D3D_DrawParticle_Rain(PARTICLE *particlePtr, VECTORCH *prevPositionPtr)
 {
+	// AvPx's echo mode (echo_sense.h): no rain particle is drawn
+	if (EchoSense_IsShowing())
+	{
+		return;
+	}
+
 	VECTORCH vertices[3];
 	vertices[0] = *prevPositionPtr;
 
@@ -2611,6 +2618,12 @@ void D3D_SeeThroughWithoutDepth_End()
 
 void D3D_Decal_Output(DECAL *decalPtr, RENDERVERTEX *renderVerticesPtr)
 {
+	// AvPx's echo mode (echo_sense.h): no decal is drawn (bullet holes, blood on the walls). Drawing only: the decal itself stays
+	if (EchoSense_IsShowing())
+	{
+		return;
+	}
+
 	// function responsible for bullet marks on walls, etc
 	DECAL_DESC *decalDescPtr = &DecalDescription[decalPtr->DecalID];
 
@@ -2693,6 +2706,12 @@ void D3D_Decal_Output(DECAL *decalPtr, RENDERVERTEX *renderVerticesPtr)
 
 void AddCorona(PARTICLE *particlePtr, VECTORCHF *coronaPoint)
 {
+	// AvPx's echo mode (echo_sense.h): only what a sound lights shows, so no glow is drawn. Drawing only: the particle itself goes on
+	if (EchoSense_IsShowing())
+	{
+		return;
+	}
+
 	renderCorona newCorona;
 
 	newCorona.numVerts = RenderPolygon.NumberOfVertices;
@@ -2706,6 +2725,12 @@ void AddCorona(PARTICLE *particlePtr, VECTORCHF *coronaPoint)
 
 void AddParticle(PARTICLE *particlePtr, RENDERVERTEX *renderVerticesPtr)
 {
+	// AvPx's echo mode (echo_sense.h): no particle is drawn (muzzle flashes, sparks, blood, smoke). Drawing only: the particle itself goes on
+	if (EchoSense_IsShowing())
+	{
+		return;
+	}
+
 	if (!pbInit)
 	{
 		particleBucket.resize(NUM_TRANSLUCENCY_TYPES);
@@ -2818,6 +2843,12 @@ static void D3D_Particle_Output(PARTICLE *particlePtr, PARTICLEVERTEX *renderVer
 
 void PostLandscapeRendering()
 {
+	// AvPx's echo mode (echo_sense.h): no water, waterfall or rain is drawn, as only what a sound lights shows
+	if (EchoSense_IsShowing())
+	{
+		return;
+	}
+
 	int numOfObjects = NumOnScreenBlocks;
 
 	if (!strcmp(LevelName,"fall") || !strcmp(LevelName,"fall_m"))
@@ -4642,6 +4673,13 @@ void D3D_DrawBackdrop(void)
 {
 	if (TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE)
 		return;
+
+	// AvPx's echo mode for the Alien (echo_sense.h): black behind everything, every frame, and no sky or stars, so only what a sound lights shows
+	if (EchoSense_IsShowing())
+	{
+		FillTheBackdrop(0);
+		return;
+	}
 
 	if (WireFrameMode)
 	{
@@ -12391,6 +12429,7 @@ static void ToyShadows_Draw()
 	float lights[kToyMostLights * kToyLightFloats];
 	void const *lightOwners[kToyMostLights];
 	report.lights = ToyWorldWasDrawn() ? ToyShadows_ChosenLights(lights, lightOwners) : 0;
+	EchoSense_NoteFrameLights(lights, report.lights);   // the echo mode's waves, all together for each light's pass (echo_sense.h)
 
 	visionShadows.volumesOn = volumesThisFrame;
 	visionShadows.lights = report.lights;
