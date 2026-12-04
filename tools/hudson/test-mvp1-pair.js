@@ -2,15 +2,19 @@
 // would, and each step is checked in what the two games wrote down. Written 2026-12-03 for the AvP port, test first: every step is written
 // here before the run that can pass it, and a step that fails says why in plain words. It only reads; it starts nothing.
 //
-// The two kinds of run (run-net-pair.ps1 makes each, and keeps it in <host copy>\runs\net-pair-<date and time>):
-//   fight: on a deathmatch level. They join, see each other, one shoots the other, one dies and comes back, and one sends the other a chat line.
-//   ride:  a co-op campaign on the trolley's level (area52, with the trolley's test copy of Area52.RIF in both copies). They join, see each
-//          other, one rides the trolley (the track Bag11, which carries riders) while the other watches it move, and the level changes.
-// Both go through one server: the test server on this machine (--server local), or New York at its reserved address (--server ny).
+// The three kinds of run (run-net-pair.ps1 makes each, and keeps it in <host copy>\runs\net-pair-<date and time>):
+//   fight:  on a deathmatch level. They join, see each other, one shoots the other, one dies and comes back, and one sends the other a chat line.
+//   ride:   a co-op campaign on the trolley's level (area52, with the trolley's test copy of Area52.RIF in both copies). They join, see each
+//           other, one rides the trolley (the track Bag11, which carries riders) while the other watches it move, and the level changes.
+//   onfoot: a co-op campaign on foot (invasion). They join, see each other, and one sends the other a chat line. A player who dies in a
+//           campaign is out until the next level, so dying and coming back are tested by fight, on a deathmatch level. Its host may have
+//           no screen (-renderheadless), so that only the joiner draws on the PC. Added 2026-12-03 for the AvP port.
+// All go through one server: the test server on this machine (--server local), or New York at its reserved address (--server ny).
 //
 // Checking a run that was made:
 //   node test-mvp1-pair.js fight <the pair's folder> --server local [--exe-sha <the test build's sha256>]
 //   node test-mvp1-pair.js ride <the pair's folder> --server ny [--exe-sha <...>]
+//   node test-mvp1-pair.js onfoot <the pair's folder> --server ny [--exe-sha <...>]
 // Each step prints PASS or FAIL and why. It gives back 0 only if every step passed, 1 if any failed, and 2 if it was asked wrongly.
 //
 // The command that would make a run, for a PowerShell prompt in the repository's folder, without starting it:
@@ -46,6 +50,12 @@ const kRuns = {
     level: 'area52',
     steps: ['build', 'relay', 'join', 'see', 'ride', 'level', 'clean', 'films'],
     words: ['-Frames', '20000', '-Seconds', '300', '-Coop', '-CoopEnd', '120', '-Follow', 'Bag11'],
+  },
+  // Added 2026-12-03 for the AvP port: the joiner ends first, and the host plays 90 s longer so it's still there when he does
+  onfoot: {
+    level: 'invasion',
+    steps: ['build', 'relay', 'join', 'see', 'chat', 'clean', 'films'],
+    words: ['-Coop', '-Play', '-Frames', '10800', '-Seconds', '300', '-HostSpareSeconds', '90', '-HostSayAt', '20'],
   },
 };
 const kWordsNeeded = {
@@ -140,24 +150,46 @@ function outputValue(machine, key) {
   return line === undefined ? undefined : line.slice(`run-hudson: ${key}=`.length);
 }
 
+// Whether a game was started with one switch, such as -rendernew, read from the command line its run.txt keeps
+function ranWith(machine, name) {
+  return new RegExp(`(^| )${name}( |$)`).test(first(machine.run, 'arguments') || '');
+}
+
+// A game with no screen: -renderheadless, the renderer that draws nothing. It plays the game and keeps no picture, so it has nothing to
+// film. Only the host may run that way, for a pair with one drawing game on the PC; the joiner is the game that draws.
+function hasNoScreen(machine) {
+  return ranWith(machine, '-renderheadless');
+}
+
 // THE STEPS. Each reads the pair and its two games, and says PASS with what it saw, or FAIL with why.
 const kSteps = {
-  // Both games are the MVP1 test build, the same one, drawing with the split's new renderer
+  // Both games are the MVP1 test build, the same one. The joiner draws with the split's new renderer (-rendernew). The host draws the
+  // same way, or has no screen at all (-renderheadless). Modified 2026-12-03 for the AvP port: a host with no screen used to fail here,
+  // so a pair with one drawing game could never pass.
   build(pair, machines, options) {
     const broken = unreadable(machines);
     if (broken) return broken;
+    const ways = [];
 
     for (const m of machines) {
       const exe = first(m.run, 'exe');
       if (exe !== 'AvPx.exe') return fail(`${m.words} ran ${exe || 'no exe run.txt names'}, and the test build is AvPx.exe`);
-      const args = first(m.run, 'arguments') || '';
-      if (!/(^| )-rendernew( |$)/.test(args)) return fail(`${m.words} ran without -rendernew, so it drew the old way and tested nothing of the split`);
+
+      if (hasNoScreen(m)) {
+        if (m.who !== 'host') return fail(`${m.words} ran with -renderheadless, so it drew nothing, and the joiner is the game that draws`);
+        ways.push(`${m.words} with no screen (-renderheadless)`);
+        continue;
+      }
+
+      if (!ranWith(m, '-rendernew')) return fail(`${m.words} ran without -rendernew, so it drew the old way and tested nothing of the split`);
+      ways.push(`${m.words} with -rendernew`);
     }
 
     const [hostSha, joinSha] = machines.map((m) => (first(m.run, 'sha256') || '').toLowerCase());
     if (!hostSha || hostSha !== joinSha) return fail(`the two games aren't the same build: the host ${short(hostSha)}, the joiner ${short(joinSha)}`);
     if (options.exeSha && hostSha !== options.exeSha) return fail(`the games are build ${short(hostSha)}, and the MVP1 test build is ${short(options.exeSha)}`);
-    return pass(`both AvPx.exe ${short(hostSha)}, with -rendernew`);
+    const which = options.exeSha ? 'the build --exe-sha names' : 'not held to a build: no --exe-sha was given';
+    return pass(`both AvPx.exe ${short(hostSha)}, ${which}; ${ways.join(', ')}`);
   },
 
   // Both went through the one server this test is for, sealed, and reached nothing else
@@ -369,18 +401,22 @@ const kSteps = {
     return pass('both ended with exit 0, shut down cleanly, with no DirectX error, and the firewall unchanged');
   },
 
-  // Each game filmed itself, for people to watch
+  // Each game that draws filmed itself, for people to watch. A host with no screen has nothing to film, so it isn't asked for one, and
+  // "film=none" is no film (both modified 2026-12-03 for the AvP port)
   films(pair, machines) {
     const broken = unreadable(machines);
     if (broken) return broken;
+    const filmed = [];
 
     for (const m of machines) {
+      if (m.who === 'host' && hasNoScreen(m)) continue;
       const film = outputValue(m, 'film');
-      if (!film) return fail(`${m.words}'s run made no film`);
+      if (!film || film === 'none') return fail(`${m.words}'s run made no film`);
       if (!fs.existsSync(film)) return fail(`${m.words}'s film isn't where its run says: ${film}`);
+      filmed.push(m.words);
     }
 
-    return pass('a film of each game');
+    return pass(filmed.length === machines.length ? 'a film of each game' : `a film of ${filmed.join(' and ')}; the host had no screen to film`);
   },
 };
 
@@ -450,19 +486,19 @@ function start(kind, said) {
 
 function usage(why) {
   console.log(`test-mvp1-pair: ${why}`);
-  console.log('  node test-mvp1-pair.js fight|ride <the pair\'s folder> --server local|ny [--exe-sha <sha256>]');
-  console.log('  node test-mvp1-pair.js start fight|ride --server local|ny --servers-line "<line>" --host <copy> --join <copy>');
+  console.log('  node test-mvp1-pair.js fight|ride|onfoot <the pair\'s folder> --server local|ny [--exe-sha <sha256>]');
+  console.log('  node test-mvp1-pair.js start fight|ride|onfoot --server local|ny --servers-line "<line>" --host <copy> --join <copy>');
   return 2;
 }
 
 function main(words) {
   if (words[0] === 'start') {
-    if (!kRuns[words[1]]) return usage('start is followed by fight or ride');
+    if (!kRuns[words[1]]) return usage('start is followed by fight, ride or onfoot');
     const said = options(words.slice(2));
     return said.refused ? usage(said.refused) : start(words[1], said);
   }
 
-  if (!kRuns[words[0]] || !words[1]) return usage('give it fight or ride, and the pair\'s folder');
+  if (!kRuns[words[0]] || !words[1]) return usage('give it fight, ride or onfoot, and the pair\'s folder');
   const said = options(words.slice(2));
   if (said.refused) return usage(said.refused);
   if (!fs.existsSync(words[1])) return usage(`there's no folder ${words[1]}`);
