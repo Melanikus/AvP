@@ -7229,6 +7229,22 @@ static void AlienComingStruck(const STRATEGYBLOCK *alien)
 	}
 }
 
+// Whether anyone else is in this network game: a player in the game's list who isn't this machine's. A joiner's host is there from the
+// start; a host may be alone a long time, until its first joiner comes. Added 2026-12-04 for the AvP port, from the smoke test's clock,
+// for the play gate too.
+static bool Hudson_SomeoneElseIsInTheGame()
+{
+	for (int i = 0; i < NET_MAXPLAYERS; i++)
+	{
+		if (netGameData.playerData[i].playerId != 0 && netGameData.playerData[i].playerId != AvPNetID)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 void Hudson_PlayInput(void *playerStatus)
 {
 	if (!HudsonRunIsOn || !plan.play || levelHasEnded)
@@ -7293,15 +7309,24 @@ void Hudson_PlayInput(void *playerStatus)
 	{
 		static const DWORD kMostWaitForTheOther = 60000;
 		static DWORD waitingSince = 0;
+		static bool saidTheHostWaitsAlone = false;
 		DWORD const now = GameClock_TickMilliseconds();
 
-		if (waitingSince == 0)
+		// The minute starts when he could first set off: a joiner at once, a host once someone else is in the game
+		// (HudsonNet_PlayGateMinuteHasStarted). Modified 2026-12-04 for the AvP port: a host's minute started at its own level start, so a
+		// host that plays, started before its joiners on another machine, ended before they came.
+		if (waitingSince == 0 && HudsonNet_PlayGateMinuteHasStarted(plan.netMode == kHudsonNetHost, Hudson_SomeoneElseIsInTheGame()))
 		{
 			waitingSince = now;
 			LogString("play: he waits for the other Hudson's body to come and for the two to look at each other, before he does anything");
 		}
+		else if (waitingSince == 0 && !saidTheHostWaitsAlone)
+		{
+			saidTheHostWaitsAlone = true;
+			LogString("play: the host waits alone for its first joiner; the minute it gives the other Hudson starts once someone else is in the game");
+		}
 
-		if (smokeIsOver || now - waitingSince >= kMostWaitForTheOther)
+		if (smokeIsOver || (waitingSince != 0 && now - waitingSince >= kMostWaitForTheOther))
 		{
 			char const *const why = smokeIsOver ? "the smoke test didn't pass, so he doesn't play on alone" : "a minute on, the other Hudson hasn't come and been seen, so he doesn't play on alone";
 
@@ -10209,15 +10234,9 @@ static bool Hudson_SmokeTest(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYB
 	}
 
 	// A host can wait a long time on its own, and nothing is wrong with that, so the clock for a body that doesn't come starts once someone else is in the game
-	if (smokeWaitingSince == 0)
+	if (smokeWaitingSince == 0 && Hudson_SomeoneElseIsInTheGame())
 	{
-		for (int i = 0; i < NET_MAXPLAYERS; i++)
-		{
-			if (netGameData.playerData[i].playerId != 0 && netGameData.playerData[i].playerId != AvPNetID)
-			{
-				smokeWaitingSince = now;
-			}
-		}
+		smokeWaitingSince = now;
 	}
 
 	char line[300];
