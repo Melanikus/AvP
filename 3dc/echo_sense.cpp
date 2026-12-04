@@ -9,7 +9,7 @@
 #include "bh_types.h"     // PLAYER_STATUS: the player's own voice slot, and her taunt's timer
 #include "jsndsup.h"      // GetSound: her click's file, loaded by name as a level's own sounds are
 #include <windows.h>
-#include <mmsystem.h>     // timeGetTime: the wall clock
+#include "game_clock.h"   // GameClock_Milliseconds: the wall clock, through the game's one clock (modified 2026-12-04 for the AvP port)
 #include "logString.h"
 #include "d3d_render.h"   // kToyLightFloats, kToyLightWorld: the chosen lights' numbers
 #include "echo_sense.h"
@@ -25,7 +25,7 @@ extern void Sound_RoomEcho(float *ringSeconds, float *echoGain);
 // The clock the echo runs by, in seconds: the wall clock, as the marine's lamp flickers by (d3d_render.cpp)
 static double EchoSense_Seconds()
 {
-	return (double)timeGetTime() / 1000.0;
+	return (double)GameClock_Milliseconds() / 1000.0;
 }
 
 bool EchoSense_On = true;
