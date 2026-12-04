@@ -3271,6 +3271,21 @@ static void TestAloneWithAnIdleHost()
 	Check(HudsonNet_GoesOverForTheLook(first, second, host) != HudsonNet_GoesOverForTheLook(second, first, host), "one of the two going over to the other for it");
 }
 
+// A host that plays (play=yes) waits alone for its joiners as long as it takes: the play gate's minute starts once someone else is in the
+// game, as the smoke test's clock does, and both ask the game the same way (added 2026-12-04 for the AvP port)
+static void TestAHostWaitsAlone()
+{
+	printf("A host that plays waits alone for its first joiner\n");
+
+	std::string const hudson = ReadSourceFile("3dc/avp/hudson.cpp");
+	std::string const gate = Between(hudson, "void Hudson_PlayInput(void *playerStatus)", "static bool saidTheyMet = false;");
+	std::string const smoke = Between(hudson, "static bool Hudson_SmokeTest(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYBLOCK *other, DWORD now)", "char line[300];");
+
+	Check(Has(gate, "if (waitingSince == 0 && HudsonNet_PlayGateMinuteHasStarted(plan.netMode == kHudsonNetHost, Hudson_SomeoneElseIsInTheGame()))"), "the play gate's minute starts for a host once someone else is in the game");
+	Check(Has(gate, "if (smokeIsOver || (waitingSince != 0 && now - waitingSince >= kMostWaitForTheOther))"), "and until it has started, it can't run out");
+	Check(Has(smoke, "if (smokeWaitingSince == 0 && Hudson_SomeoneElseIsInTheGame())"), "the smoke test's clock asks the game the same way");
+}
+
 int main()
 {
 	CheckBotFight();
@@ -3286,6 +3301,7 @@ int main()
 	TestGoodPlans();
 	TestBadPlans();
 	TestAloneWithAnIdleHost();
+	TestAHostWaitsAlone();
 	TestFolders();
 	TestMarinePlans();
 	TestWallPlans();

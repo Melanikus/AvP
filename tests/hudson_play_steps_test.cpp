@@ -287,6 +287,16 @@ static void TestTheOtherOne()
 	Check(HudsonNet_TheOtherOne(NULL, 2, host, true) == -1, "and with no list, nobody");
 }
 
+static void TestThePlayGatesMinute()
+{
+	printf("When the minute a player who plays gives the other Hudson starts\n");
+
+	Check(HudsonNet_PlayGateMinuteHasStarted(false, true), "a joiner's starts at once: his host is in the game before him");
+	Check(HudsonNet_PlayGateMinuteHasStarted(false, false), "even before he sees anyone else listed");
+	Check(!HudsonNet_PlayGateMinuteHasStarted(true, false), "a host alone waits, however long, for his first joiner");
+	Check(HudsonNet_PlayGateMinuteHasStarted(true, true), "and his minute starts once someone else is in the game");
+}
+
 static void TestGettingStuck()
 {
 	printf("Getting stuck\n");
@@ -799,6 +809,7 @@ int main()
 	TestGettingStuck();
 	TestTheOtherOne();
 	TestTheOtherPlayers();
+	TestThePlayGatesMinute();
 	TestWalkingHard();
 	TestHowFarOff();
 	TestFollowingTheWay();

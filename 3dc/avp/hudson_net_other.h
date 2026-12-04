@@ -74,4 +74,15 @@ inline bool HudsonNet_GoesOverForTheLook(uint32_t myId, uint32_t otherId, uint32
 	return hostId == 0 || otherId == hostId || myId > otherId;
 }
 
+// THE PLAY GATE (hudson.cpp, Hudson_PlayInput): a Hudson that plays (play=yes) in a network game does nothing until the other player's
+// body is in his game and the two have looked at each other (the smoke test), and gives up a minute after he could first have set off.
+// Whether that minute has started: for a joiner at once, as his host is in the game before him; for a host only once another player is
+// in the game, as a host may wait a long time alone for its first joiner (a dedicated server's joiners come from another machine), and
+// nothing is wrong with that: the smoke test's own clock waits the same way. Added 2026-12-04 for the AvP port: a host's minute started
+// at its own level start, so a host that plays, started before its joiners, ended before they came.
+inline bool HudsonNet_PlayGateMinuteHasStarted(bool isHost, bool someoneElseIsHere)
+{
+	return !isHost || someoneElseIsHere;
+}
+
 #endif
