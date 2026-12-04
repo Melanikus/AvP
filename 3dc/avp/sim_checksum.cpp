@@ -23,6 +23,7 @@ extern int CurrentLightAtPlayer;   // player.cpp: the light at the player, worke
 
 int SimChecksum_Every = 0;
 int SimChecksum_NudgeAt = 0;
+int SimChecksum_ThingsUpTo = 0;   // modified 2026-12-04 for the AvP port: -simchecksumthings (sim_checksum.h)
 
 namespace
 {
@@ -124,6 +125,52 @@ namespace
 		return parts;
 	}
 
+	// WHICH THING (-simchecksumthings, sim_checksum.h; modified 2026-12-04 for the AvP port): one line for each active thing, with the
+	// numbers its part of the sums is made of, read the same way SumTheWorld reads them. A thing with no body says body 0 and zeros.
+	// A kind with no behaviour state says state -1, and a thing that isn't an NPC marine says lamp -1.
+	void SayEveryThing(int frame)
+	{
+		static_assert(SB_NAME_LENGTH == 8, "a name is 8 bytes, 16 hex digits on the line");
+
+		for (int i = 0; i < NumActiveStBlocks; i++)
+		{
+			const STRATEGYBLOCK *const block = ActiveStBlockList[i];
+
+			if (!block)
+			{
+				continue;
+			}
+
+			// The name, as hex, so a name with any bytes in it stays one word on the line
+			char name[SB_NAME_LENGTH * 2 + 1] = { 0 };
+
+			for (int b = 0; b < SB_NAME_LENGTH; b++)
+			{
+				snprintf(name + b * 2, 3, "%02x", (unsigned)(unsigned char)block->SBname[b]);
+			}
+
+			const DYNAMICSBLOCK *const body = block->DynPtr;
+			int32_t state = -1;
+			BehaviourStateOf(block, &state);
+			int32_t const lamp = block->I_SBtype == I_BehaviourMarine && block->SBdataptr ? ((const MARINE_STATUS_BLOCK *)block->SBdataptr)->lampOn : -1;
+
+			char line[512] = { 0 };
+			int const written = snprintf(line, sizeof(line), "sim thing: frame %d index %d type %d name %s body %d at %d %d %d facing %d %d %d "
+				"moving %d %d %d health %d armour %d fire %d integrity %d state %d lamp %d", frame, i, (int)block->I_SBtype, name, body ? 1 : 0,
+				body ? body->Position.vx : 0, body ? body->Position.vy : 0, body ? body->Position.vz : 0,
+				body ? body->OrientEuler.EulerX : 0, body ? body->OrientEuler.EulerY : 0, body ? body->OrientEuler.EulerZ : 0,
+				body ? body->LinVelocity.vx : 0, body ? body->LinVelocity.vy : 0, body ? body->LinVelocity.vz : 0,
+				(int)block->SBDamageBlock.Health, (int)block->SBDamageBlock.Armour, block->SBDamageBlock.IsOnFire ? 1 : 0, (int)block->integrity,
+				(int)state, (int)lamp);
+
+			// A line that didn't fit isn't written cut short, where it could be read as a different thing's numbers
+			if (written > 0 && written < (int)sizeof(line))
+			{
+				LogString(line);
+			}
+		}
+	}
+
 	// THE CONTROL (-simnudge): the first active thing that isn't the player and has a body is moved 1 mm along x. Gives back its place in
 	// the list, or -1 if there's none.
 	int NudgeOne()
@@ -156,6 +203,12 @@ void SimChecksum_Frame(void)
 		LogString(nudged >= 0 ? "sim checksum: the control moved thing " + std::to_string(nudged) + " of the active list 1 mm along x at frame " +
 			std::to_string(GlobalFrameCounter) + " (-simnudge)" : "sim checksum: the control found nothing to move at frame " +
 			std::to_string(GlobalFrameCounter) + " (-simnudge)");
+	}
+
+	// Which thing (-simchecksumthings): every frame up to its last, whatever -simchecksum's every-N, after the nudge as the sums are
+	if (GlobalFrameCounter > 0 && GlobalFrameCounter <= SimChecksum_ThingsUpTo)
+	{
+		SayEveryThing(GlobalFrameCounter);
 	}
 
 	if (GlobalFrameCounter <= 0 || GlobalFrameCounter % SimChecksum_Every != 0)
