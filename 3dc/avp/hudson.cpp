@@ -5208,7 +5208,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 
 				// The frame number: the same figures, given the rows under the clock's, so the clock's own place (which join-films reads) is
 				// untouched
-				int const underTheClock = kHudsonStampFromTheEdge + kHudsonStampSquare * 5;
+				int const underTheClock = kHudsonStampUnderTheClock;
 
 				if ((int)filmSize.Height > underTheClock)
 				{
@@ -5920,6 +5920,11 @@ void Hudson_TheLevelStartedAgain()
 bool Hudson_PlaysLevelFilms()
 {
 	return HudsonRunIsOn && plan.levelFilms;
+}
+
+bool Hudson_FilmHasNoClock()
+{
+	return HudsonRunIsOn && plan.filmClockOff;
 }
 
 // What the proof needs from a film: that it really played, for how long, and how long the connection went without being looked after.

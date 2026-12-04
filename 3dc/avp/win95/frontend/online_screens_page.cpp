@@ -23,6 +23,7 @@
 #include "d3d_hud.h"
 #include "hud_layout.h"
 #include "d3d_render.h"
+#include "renderer.h"   // DrawQuad, for the squares of the clock and frame number in the corner (added 2026-12-04 for the AvP port)
 #include "mark_key.h"
 #include "logString.h"
 #include "online_screens.h"
@@ -43,6 +44,7 @@ extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // the screen's size in pl
 extern void DrawMainMenusBackdrop(void);
 extern int GlobalFrameCounter;   // the game's frame count, the one the sim checksum's lines carry (added 2026-12-03 for the AvP port)
 extern bool HudsonRunIsOn;       // hudson.cpp: a test run is going (added 2026-12-03 for the AvP port)
+extern bool Hudson_FilmHasNoClock();   // hudson.cpp: filmclock=off, a film for the public, with no clock (added 2026-12-04 for the AvP port)
 
 // The page shows no more rows than the menu has rows for (menu_data.cpp's AvPMenu_MultiplayerSelectSession)
 static const int kMostShown = MAX_NO_OF_SESSIONS;
@@ -1533,6 +1535,72 @@ void OnlinePlay_ReadCommandLine(const char *commandLine, bool developer)
 	}
 }
 
+// The clock and the frame number in the window's own top left: the same two rows a run's film is given (hudson.cpp, where each frame of a
+// film is read back), so whoever watches the windows sees them as well, not only the films. Every two-player run through a server is
+// shown on a second screen and filmed with the frame counter, so the two can be lined up (2026-12-04). The rows are made by the film's
+// own stamp (HudsonPlan_StampNumber) in a small picture of this corner, then drawn square by square: each run of white or of black
+// squares along a row is one quad, and none lies on another, so the order the HUD's list draws its quads in can't matter. A film's own
+// stamp is written over them afterwards, the same figures in the same place. None in a film for the public (filmclock=off).
+// Added 2026-12-04 for the AvP port.
+static int const kStampAcross = kHudsonStampFiguresInANumber * 4;   // squares along a row: each figure is 3 and a gap
+static int const kStampDown = 5;                                     // squares down one number
+static int const kStampPictureWidth = kHudsonStampFromTheEdge + kStampAcross * kHudsonStampSquare;
+static int const kStampPictureHeight = kHudsonStampUnderTheClock + kHudsonStampFromTheEdge + kStampDown * kHudsonStampSquare;
+
+// Shown where the line beside it is (SyncLineInPlay), unless the film is one for the public
+static bool StampShows(const NetRelayPlayState &state)
+{
+	return (HudsonRunIsOn || syncLineAsked) && state.throughRelay && !Hudson_FilmHasNoClock();
+}
+
+int OnlinePlay_TopLeftKept(void)
+{
+	NetRelayPlayState state;
+	Net_RelayPlayStateNow(&state);
+
+	return StampShows(state) ? kStampPictureHeight + kHudsonStampFromTheEdge : 0;
+}
+
+static void StampInPlay(void)
+{
+	static unsigned char picture[kStampPictureHeight][kStampPictureWidth * 4];
+	int const pitch = kStampPictureWidth * 4;
+	uint32_t const white = RCOLOR_XRGB(255, 255, 255);
+	uint32_t const black = RCOLOR_XRGB(0, 0, 0);
+	// The top of each number's first row of squares: the clock's, then the frame number's. HudsonPlan_StampNumber adds
+	// kHudsonStampFromTheEdge to wherever it is told to start.
+	int const tops[2] = { kHudsonStampFromTheEdge, kHudsonStampUnderTheClock + kHudsonStampFromTheEdge };
+
+	memset(picture, 0, sizeof(picture));
+	HudsonPlan_StampNumber(&picture[0][0], pitch, kStampPictureWidth, kStampPictureHeight, GameClock_TickMilliseconds());
+	HudsonPlan_StampNumber(&picture[kHudsonStampUnderTheClock][0], pitch, kStampPictureWidth, kStampPictureHeight - kHudsonStampUnderTheClock,
+		(unsigned long)GlobalFrameCounter);
+
+	for (int number = 0; number < 2; number++)
+	{
+		for (int row = 0; row < kStampDown; row++)
+		{
+			int const y = tops[number] + row * kHudsonStampSquare;
+			int start = 0;
+
+			// A square is lit if the stamp made its top left pixel white. A run ends at the row's end, or where the next square differs.
+			for (int column = 1; column <= kStampAcross; column++)
+			{
+				bool const runIsLit = picture[y][(kHudsonStampFromTheEdge + start * kHudsonStampSquare) * 4] != 0;
+				bool const runEnds = column == kStampAcross
+					|| (picture[y][(kHudsonStampFromTheEdge + column * kHudsonStampSquare) * 4] != 0) != runIsLit;
+
+				if (runEnds)
+				{
+					DrawQuad((uint32_t)(kHudsonStampFromTheEdge + start * kHudsonStampSquare), (uint32_t)y, (uint32_t)((column - start) * kHudsonStampSquare),
+						(uint32_t)kHudsonStampSquare, NO_TEXTURE, runIsLit ? white : black, TRANSLUCENCY_OFF);
+					start = column;
+				}
+			}
+		}
+	}
+}
+
 static void SyncLineInPlay(void)
 {
 	NetRelayPlayState state;
@@ -1560,6 +1628,11 @@ static void SyncLineInPlay(void)
 	int const left = stampRight + MUL_FIXED(HUDScaleFactor, 12);
 	int const width = WidthAtTheHUDsSize(line);
 	D3D_RenderHUDString_Centred(line, (uint32_t)(left + width / 2), (uint32_t)kHudsonStampFromTheEdge, (uint32_t)RCOLOR_ARGB(255, 220, 220, 220));
+
+	if (StampShows(state))
+	{
+		StampInPlay();
+	}
 }
 
 void OnlinePlay_Frame(void)

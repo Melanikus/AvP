@@ -208,6 +208,10 @@ void Hudson_NoteDamage(STRATEGYBLOCK *target, int ammunition);
 // levelfilms=yes: this run plays a level's own films.
 bool Hudson_PlaysLevelFilms();
 
+// filmclock=off: this run's film has no clock and no frame number in its corner (a film for the public), so the window doesn't show them
+// either (online_screens_page.cpp). Outside a run, false. Added 2026-12-04 for the AvP port.
+bool Hudson_FilmHasNoClock();
+
 // For the log: a film has started, and it has ended. Outside a run they do nothing.
 void Hudson_FilmStarts(const char *film);
 void Hudson_FilmEnded();
