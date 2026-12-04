@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "avpx_water_card.h"
+#include "avpx_data_rules.h"   // the reader's bounds, which the rings' must agree with (added 2026-12-04 for the AvP port)
 
 static int checks = 0, checksFailed = 0;
 
@@ -161,6 +162,99 @@ int main()
 
 		share = 0;
 		Check(FallRipplesNow(&share, 0) == 0 && share == 0, "a frame of no time: none");
+	}
+
+	printf("AN AvPx SURFACE'S RINGS: THEIR SPREAD AND FADE, EXACT AT ANY FRAME RATE (added 2026-12-04 for the AvP port)\n");
+	{
+		Check(kLeastPercent == AvPxRules::kWaterLeastPercent && kMostPercent == AvPxRules::kWaterMostPercent, "the rings' bounds are the reader's: 25 to 400");
+		Check(HeldPercent(0) == 100 && HeldPercent(100) == 100 && HeldPercent(25) == 25 && HeldPercent(400) == 400, "0 is stock's 100; the bounds are kept");
+		Check(HeldPercent(24) == 25 && HeldPercent(-1) == 25 && HeldPercent(INT_MIN) == 25 && HeldPercent(401) == 400 && HeldPercent(INT_MAX) == 400,
+		      "past them, held at them");
+
+		// One second, as 64 frames of 1024 (65536 in all): a ring's radius and its fade at 25, 100 and 400 percent
+		int const percents[3] = { 25, 100, 400 };
+		int const spreadAfter[3] = { 600, 2400, 9600 }, fadeAfter[3] = { 12, 50, 200 };
+
+		for (int p = 0; p < 3; p++)
+		{
+			int spread = 0, fade = 0, spreadCarry = 0, fadeCarry = 0;
+
+			for (int frame = 0; frame < 64; frame++)
+			{
+				spread += RippleStep(kRingSpread, percents[p], 1024, &spreadCarry);
+				fade += RippleStep(kRingFade, percents[p], 1024, &fadeCarry);
+			}
+
+			Check(spread == spreadAfter[p] && fade == fadeAfter[p], "at " + std::to_string(percents[p]) + "%, after a second: grown " + std::to_string(spread)
+			      + " (" + std::to_string(spreadAfter[p]) + "), faded " + std::to_string(fade) + " (" + std::to_string(fadeAfter[p]) + ")");
+		}
+
+		// 60 frames a second as the game counts them (16 and 17 ms: 1048 and 1114), 30 of each. Stock's sum, MUL_FIXED (what is left over
+		// dropped), fades nothing; the carried sum fades as it should
+		int stockFade = 0, fade = 0, fadeCarry = 0, spread = 0, spreadCarry = 0;
+		long long time = 0;
+
+		for (int frame = 0; frame < 60; frame++)
+		{
+			int const frameTime = frame % 2 ? 1114 : 1048;
+
+			stockFade += (int)(((long long)kRingFade * frameTime) >> 16);
+			fade += RippleStep(kRingFade, 100, frameTime, &fadeCarry);
+			spread += RippleStep(kRingSpread, 100, frameTime, &spreadCarry);
+			time += frameTime;
+		}
+
+		Check(stockFade == 0, "stock's sum at 60 frames a second: nothing faded in a second (so a stock ring lasts until its place is used again)");
+		Check(fade == (int)(50 * time / 65536) && spread == (int)(2400 * time / 65536), "the carried sum: 49 faded and 2375 grown in those "
+		      + std::to_string(time) + " 65536ths (" + std::to_string(fade) + ", " + std::to_string(spread) + ")");
+
+		// The longest a ring lasts: from 100 at 25% fade, gone (below 0) after 101 units, 8.08 seconds; 0.5 s at 400%. At 1 ms frames (65)
+		// and at the game's longest frame (16384) the same
+		for (int const frameTime : { 65, 1092, 16384 })
+		{
+			int amplitude = 100, carry = 0;
+			long long lasted = 0;
+
+			while (amplitude >= 0 && lasted < 65536LL * 60)
+			{
+				amplitude -= RippleStep(kRingFade, 25, frameTime, &carry);
+				lasted += frameTime;
+			}
+
+			Check(lasted >= 65536LL * 8 && lasted <= 65536LL * 81 / 10 + frameTime, "at 25% fade, frames of " + std::to_string(frameTime) + ": a ring lasts "
+			      + std::to_string(lasted * 1000 / 65536) + " ms: 8 s to 8.1 s, and at most the frame it ends in");
+		}
+
+		int amplitude = 100, carry = 0, frames = 0;
+
+		while (amplitude >= 0)
+		{
+			amplitude -= RippleStep(kRingFade, 400, 1024, &carry);
+			frames++;
+		}
+
+		Check(frames == 33, "at 400% fade: gone after 33 frames of 1024, about half a second (" + std::to_string(frames) + ")");
+
+		// The longest frame, the biggest percent: a sum past 32 bits, and no more than a quarter second's growth
+		carry = 0;
+		Check(RippleStep(kRingSpread, 400, 16384, &carry) == 2400 && carry == 0, "400% for a quarter-second frame: 2400 grown, nothing left over");
+		carry = 100 * 65536 - 1;
+		Check(RippleStep(kRingFade, 25, 1, &carry) == 1 && carry == 1249, "a carry one part short of a unit, and 1250 parts more: one unit, 1249 parts kept");
+	}
+
+	printf("AN AvPx SURFACE'S SWELL (added 2026-12-04 for the AvP port)\n");
+	{
+		bool same = true;
+
+		for (int const phase : { 0, 1, -1, 2047, 4095, 4096, 123456789, INT_MAX, INT_MIN })
+		{
+			same = same && SwellPhase(phase, 100) == phase && SwellPhase(phase, 100) / 2 == phase / 2 && SwellPhase(phase, 0) == phase;
+		}
+
+		Check(same, "at 100% (and 0, stock's): the game's clock itself, and its half the same whole number, so the waves move exactly as before");
+		Check(SwellPhase(4096, 25) == 1024 && SwellPhase(4096, 400) == 16384 && SwellPhase(4096, 250) == 10240, "25%, 400%, 250%: a quarter, four times, two and a half");
+		Check(SwellPhase(INT_MAX, 400) == 4LL * INT_MAX && SwellPhase(INT_MIN, 400) == 4LL * INT_MIN, "400% of the clock's ends: past 32 bits, still exact");
+		Check(SwellPhase(4096, 1000) == 16384 && SwellPhase(4096, -5) == 1024, "a percent past its bounds is held here too");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

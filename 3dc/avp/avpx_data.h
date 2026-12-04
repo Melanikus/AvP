@@ -30,7 +30,11 @@ struct AvPxWaterSurface
 	int y;                        // the surface's height
 	int textureRepeat;            // the texture repeats every this many units; 0: stretched once over the surface, as stock water is
 	int texture;                  // the level's own image number for its texture
-	int square;                   // the corners' spacing on the card: stock's 500 units (larger only past kAvPxWaterMostTiles tiles)
+	int square;                   // the corners' spacing on the card: the record's quad_size, stock's 500 units by default (larger only past
+	                              // kAvPxWaterMostTiles tiles)
+	int rippleSpread, rippleFade; // how fast its rings spread and fade, in percents of stock's 2400 units and 50 a second, 25 to 400 (the record's
+	                              // ripple_spread and ripple_fade, 100 by default; AddRippleAt). Added 2026-12-04 for the AvP port
+	int swellSpeed;               // how fast its two waves run, in percent of stock's, 25 to 400 (swell_speed, 100 by default; AvPxWaterCard::SwellPhase)
 	int tilesX, tilesZ;           // how many tiles of kAvPxWaterTileSquares x kAvPxWaterTileSquares squares it is drawn as, across and deep
 	std::vector<struct module const *> modules;   // the modules holding part of it: it is drawn while one of them is on screen. Kept as the modules
 	                                              // themselves, not their numbers: the game numbers its modules (m_index) only after the level is read

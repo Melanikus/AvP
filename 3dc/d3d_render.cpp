@@ -3336,7 +3336,7 @@ void AvPxWater_Draw()
 
 		if (waterOnScreen[s] && !editorWaterFlat)
 		{
-			CheckForObjectsInWater(surface.xMin, surface.xMax, surface.zMin, surface.zMax, surface.y);
+			CheckForObjectsInAvPxWater(surface.xMin, surface.xMax, surface.zMin, surface.zMax, surface.y, surface.rippleSpread, surface.rippleFade);   // its own rings
 		}
 	}
 }
@@ -3548,6 +3548,7 @@ void AvPxWater_DrawOnCard()
 		}
 
 		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+		long long const swell = AvPxWaterCard::SwellPhase(phase, surface.swellSpeed);   // its waves' own pace: the game's clock is only read (avpx_water_card.h)
 		R_SetTexture(0, (texID_t)surface.texture);
 		measuredSurfaces++;
 
@@ -3580,7 +3581,7 @@ void AvPxWater_DrawOnCard()
 				                                                                  surface.textureXMax, surface.textureZMax);
 
 				float const tile[4] = { (float)x0, (float)z0, (float)surface.square, (float)surface.y };
-				float const reach[4] = { (float)reachX, (float)reachZ, AvPxWaterCard::Turn(x0 + z0 + phase), AvPxWaterCard::Turn(x0 - 2 * z0 + phase / 2) };
+				float const reach[4] = { (float)reachX, (float)reachZ, AvPxWaterCard::Turn(x0 + z0 + swell), AvPxWaterCard::Turn(x0 - 2 * z0 + swell / 2) };
 				float const picture[4] = { onPicture.x, onPicture.z, onPicture.scaleX, onPicture.scaleZ };
 				float const colour[4] = { red, green, blue, AvPxWaterCard::Turn(16LL * surface.y) };
 				int const loop[4] = { count, 0, 1, 0 };
@@ -4517,7 +4518,6 @@ void AvPxFall_Draw()
 	static int lastFrame = -1;
 	static long long measuredSheets = 0, measuredSpray = 0, measuredRipples = 0;
 	extern int GlobalFrameCounter;
-	extern void AddRipple(int x, int z, int amplitude);
 
 	editorWaterSheetsDrawn = 0;   // this frame's, counted by the card's draw as each sheet is drawn (AvPxFall_DrawOnCard)
 
@@ -4618,14 +4618,15 @@ void AvPxFall_Draw()
 		}
 
 		// RIPPLES where the foot meets its water: 8 a second, the part of one carried to the next frame, at most 4 in one frame
-		if (fall.water >= 0)
+		if (fall.water >= 0 && fall.water < AvPxWaterSurfaceCount)
 		{
 			int const now = AvPxWaterCard::FallRipplesNow(&fallRippleShare[f], NormalFrameTime);   // the pace: avpx_water_card.h
+			AvPxWaterSurface const &foot = AvPxWaterSurfaces[fall.water];   // the water it lands in: its rings spread and fade as that surface's own
 
 			for (int n = 0; n < now; n++)
 			{
 				int const place = fall.from + FastRandom() % length;
-				AddRipple(fall.along == 0 ? place : fall.at, fall.along == 0 ? fall.at : place, 100);
+				AddRippleAt(fall.along == 0 ? place : fall.at, fall.along == 0 ? fall.at : place, 100, foot.rippleSpread, foot.rippleFade);
 				measuredRipples++;
 			}
 		}

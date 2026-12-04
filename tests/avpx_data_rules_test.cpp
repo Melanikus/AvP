@@ -244,8 +244,11 @@ int main()
 
 		Says(WaterWhy(goodWater, 0, &r), "", "a good surface keeps every rule");
 		Check(r.xMin == -2000 && r.xMax == 2000 && r.zMin == -2000 && r.zMax == 2000 && r.y == 1000 && r.repeat == 0 && r.stock == 4 && r.name.empty(), "its numbers");
-		Says(WaterWhy(WaterBody(2, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 2 is newer than this AvPx reads (1)", "version 2");
-		Says(WaterWhy(WaterBody(INT_MAX, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 2147483647 is newer than this AvPx reads (1)", "version INT_MAX");
+		Check(r.square == 500 && r.spread == 100 && r.fade == 100 && r.swell == 100 && r.held.empty(), "version 1: stock's squares, rings and waves, nothing held");
+		Says(WaterWhy(WaterBody(3, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 3 is newer than this AvPx reads (2)", "version 3");
+		Says(WaterWhy(WaterBody(INT_MAX, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 2147483647 is newer than this AvPx reads (2)", "version INT_MAX");
+		Says(WaterWhy(WaterBody(0, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 0 is below 1", "version 0");
+		Says(WaterWhy(WaterBody(INT_MIN, -1, -1, 1, 1, 0, 0, 1, stockName)), "version -2147483648 is below 1", "version INT_MIN");
 
 		std::vector<char> shortBody(goodWater.begin(), goodWater.end() - 1), longBody = goodWater;
 
@@ -300,6 +303,88 @@ int main()
 
 		Says(WaterWhy(WaterBody(1, 0, 0, 10, 10, 0, 0, 0, Field(std::string(127, 'n'), 128)), 0, &named), "", "a name of 127 letters and its NUL is kept");
 		Check(named.name.size() == 127 && named.stock == 0, "its name read whole");
+	}
+
+	printf("AVPXWATR VERSION 2: THE SIZE OF ITS SQUARES, ITS RINGS' SPREAD AND FADE, ITS WAVES (added 2026-12-04 for the AvP port)\n");
+	{
+		// version 2's body: version 1's, then quad_size, ripple_spread, ripple_fade, swell_speed
+		auto v2 = [&](int square, int spread, int fade, int swell)
+		{
+			std::vector<char> b = WaterBody(2, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName);
+
+			for (int const v : { square, spread, fade, swell })
+			{
+				AddInt(&b, v);
+			}
+
+			return b;
+		};
+		AvPxRules::WaterRecord r;
+
+		Says(WaterWhy(v2(0, 0, 0, 0), 0, &r), "", "version 2 with its four numbers 0: kept");
+		Check(r.square == 500 && r.spread == 100 && r.fade == 100 && r.swell == 100 && r.held.empty(), "0 is stock's: squares of 500, 100% each, nothing held");
+		Check(r.xMin == -2000 && r.xMax == 2000 && r.y == 1000 && r.stock == 4, "and the rest is read as version 1's");
+
+		Says(WaterWhy(v2(250, 150, 25, 400), 0, &r), "", "250 units, 150%, 25%, 400%: kept");
+		Check(r.square == 250 && r.spread == 150 && r.fade == 25 && r.swell == 400 && r.held.empty(), "each as given, nothing held");
+
+		Says(WaterWhy(v2(100, 25, 400, 25), 0, &r), "", "every number at its lower or upper bound: kept");
+		Check(r.square == 100 && r.spread == 25 && r.fade == 400 && r.swell == 25 && r.held.empty(), "the bounds themselves are never held");
+		WaterWhy(v2(1000, 400, 25, 400), 0, &r);
+		Check(r.square == 1000 && r.spread == 400 && r.held.empty(), "1000 units and 400%: the upper bounds, kept");
+
+		// the sizes: version 2 is exactly 176 bytes, version 1 exactly 160, whatever the other's size
+		std::vector<char> v2Short = v2(0, 0, 0, 0), v2Long = v2(0, 0, 0, 0), v1Long = goodWater;
+
+		v2Short.pop_back();
+		v2Long.push_back(0);
+		v1Long.insert(v1Long.end(), 16, 0);
+		Says(WaterWhy(v2Short), "it is 175 bytes, and version 2 is exactly 176", "version 2, 175 bytes");
+		Says(WaterWhy(v2Long), "it is 177 bytes, and version 2 is exactly 176", "version 2, 177 bytes");
+		Says(WaterWhy(WaterBody(2, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName)), "it is 160 bytes, and version 2 is exactly 176",
+		     "version 2 with version 1's size");
+		Says(WaterWhy(v1Long), "it is 176 bytes, and version 1 is exactly 160", "version 1 with version 2's size");
+		Says(WaterWhy(v2(0, 0, 0, 0), 64), "a level has at most 64 water surfaces", "version 2: the 65th surface");
+
+		// HOSTILE NUMBERS (Tao 3): each held at its bound, the record kept, the log's words naming the field, what it was and what it is now
+		Says(WaterWhy(v2(99, 0, 0, 0), 0, &r), "", "quad_size 99: kept");
+		Check(r.square == 100 && r.held == "quad_size 99 units is below 100 units: held at 100 units", "and held at 100: " + r.held);
+		WaterWhy(v2(1001, 0, 0, 0), 0, &r);
+		Check(r.square == 1000 && r.held == "quad_size 1001 units is past 1000 units: held at 1000 units", "1001 held at 1000: " + r.held);
+		WaterWhy(v2(-1, 0, 0, 0), 0, &r);
+		Check(r.square == 100 && r.held == "quad_size -1 units is below 100 units: held at 100 units", "-1 held at 100: " + r.held);
+		WaterWhy(v2(INT_MIN, 0, 0, 0), 0, &r);
+		Check(r.square == 100 && r.held == "quad_size -2147483648 units is below 100 units: held at 100 units", "INT_MIN held at 100");
+		WaterWhy(v2(INT_MAX, 0, 0, 0), 0, &r);
+		Check(r.square == 1000 && r.held == "quad_size 2147483647 units is past 1000 units: held at 1000 units", "INT_MAX held at 1000");
+
+		char const *const percentNames[3] = { "ripple_spread", "ripple_fade", "swell_speed" };
+
+		for (int field = 0; field < 3; field++)
+		{
+			for (int const v : { 24, 1, -1, INT_MIN, 401, INT_MAX })
+			{
+				int n[3] = { 0, 0, 0 };
+
+				n[field] = v;
+				Says(WaterWhy(v2(0, n[0], n[1], n[2]), 0, &r), "", std::string(percentNames[field]) + " " + std::to_string(v) + ": kept");
+
+				int const bound = v < 25 ? 25 : 400;
+				int const got[3] = { r.spread, r.fade, r.swell };
+				std::string const words = std::string(percentNames[field]) + " " + std::to_string(v) + "%" + (v < 25 ? " is below " : " is past ")
+				                          + std::to_string(bound) + "%: held at " + std::to_string(bound) + "%";
+
+				Check(got[field] == bound && r.held == words && r.square == 500, "  and held at " + std::to_string(bound) + ": " + r.held);
+			}
+		}
+
+		WaterWhy(v2(50, 5, 500, -7), 0, &r);
+		Check(r.square == 100 && r.spread == 25 && r.fade == 400 && r.swell == 25 &&
+		      r.held == "quad_size 50 units is below 100 units: held at 100 units; ripple_spread 5% is below 25%: held at 25%; "
+		                "ripple_fade 500% is past 400%: held at 400%; swell_speed -7% is below 25%: held at 25%",
+		      "all four held at once: each named, in the record's order");
+		WaterWhy(goodWater, 0, &r);
+		Check(r.square == 500 && r.spread == 100 && r.held.empty(), "a version 1 record read after them is stock's again: nothing left over");
 	}
 
 	printf("AVPXWATR: ITS PLACE (the level's box, Drake's trim, the modules)\n");
