@@ -647,6 +647,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("render seam: from frame " + std::to_string(asked) + " the gun model is worked out twice a frame (-rendergunwrong, the control)");
 			}
 		}
+		extern bool RenderSeam_PlayerRandom;
+		extern int RenderSeam_PlayerRandomWrongFrom;
+		if (devSwitch("-renderplayerrandom"))
+		{
+			RenderSeam_PlayerRandom = true;
+			LogString("render seam: the player's weapon draws its random numbers from the sim's rings, not the drawing's (-renderplayerrandom)");
+		}
+		if (char const *playerRandomWrong = devNumber("-renderplayerrandomwrong="))
+		{
+			long const asked = strtol(playerRandomWrong + strlen("-renderplayerrandomwrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_PlayerRandomWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the player's part draws one more number from the sim's ring (-renderplayerrandomwrong, the control)");
+			}
+		}
 		extern bool RenderSeam_SkipDrawing;
 		if (devSwitch("-renderskipdrawing"))
 		{
