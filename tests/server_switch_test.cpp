@@ -460,6 +460,8 @@ static void TheFrameRate()
 	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
 	std::string const server = BlockAfter(winmain, "if (CommandLineHasWord(command_line, ServerSwitch_Word))");
 	Check(Has(server, "ServerSwitch_IsOn = true;"), "THE FRAME RATE: the server's block turns the hold on");
+	Check(Has(server, "GameClock_FineTimer(true);"),
+		"THE FRAME RATE: and the fine timer, so a 1 ms sleep is a millisecond and not Windows' ordinary step of about 16, as a Hudson run's is");
 	std::string::size_type const hudsonHolds = winmain.find("Hudson_EndOfFrame();");
 	std::string::size_type const serverHolds = winmain.find("if (ServerSwitch_IsOn)\n\t\t\t\t\t{\n\t\t\t\t\t\tServerSwitch_HoldToTheFrameRate();\n");
 	Check(hudsonHolds != std::string::npos && serverHolds != std::string::npos && serverHolds > hudsonHolds && serverHolds - hudsonHolds < 400,

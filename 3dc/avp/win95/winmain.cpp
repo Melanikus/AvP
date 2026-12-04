@@ -400,6 +400,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			}
 
 			ServerSwitch_IsOn = true;   // its frames are held to its own rate (ServerSwitch_HoldToTheFrameRate, below)
+			GameClock_FineTimer(true);   // so the hold's 1 ms sleeps are a millisecond, not Windows' ordinary step of about 16 (game_clock.h)
 			ServerSwitch_TurnOnTheProvenMoves();
 
 			std::string turnedOn;
