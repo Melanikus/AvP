@@ -1076,7 +1076,7 @@ static void HandleMarineWeapon(void)
 	twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
 
 	// draw 3d weapon. With -rendergunintick (render_seam.h) the player's part of the view has placed it, and fired its late shot,
-	// this frame already (MarineGun_InThePlayersPart, weapons.cpp). Modified 2026-12-03 for the AvP port.
+	// this frame already (PlayersGun_InThePlayersPart, weapons.cpp). Modified 2026-12-03 for the AvP port.
 	extern bool RenderSeam_GunInTheTick;
 
 	if (!RenderSeam_GunInTheTick)
@@ -1617,7 +1617,8 @@ static void HandlePredatorWeapon(void)
 	  &&(weaponPtr->CurrentState == WEAPONSTATE_FIRING_PRIMARY) )
 		RenderThisDisplayblock(&PlayersWeaponMuzzleFlash);
 
-	// draw 3d weapon
+	// draw 3d weapon. With -rendergunintick (render_seam.h) its model was worked out this frame already
+	// (PlayersGun_InThePlayersPart, weapons.cpp), so this only draws it. Modified 2026-12-03 for the AvP port.
 	if (twPtr->WeaponShapeName != NULL) {
 		RenderThisDisplayblock(&PlayersWeapon);
 	}
@@ -1885,7 +1886,8 @@ static void HandleAlienWeapon(void)
 	if ((twPtr->MuzzleFlashShapeName != NULL) && (!twPtr->PrimaryIsMeleeWeapon) && (weaponPtr->CurrentState == WEAPONSTATE_FIRING_PRIMARY))
 		RenderThisDisplayblock(&PlayersWeaponMuzzleFlash);
 
-	/* draw 3d weapon */
+	// draw 3d weapon. With -rendergunintick (render_seam.h) its model was worked out this frame already
+	// (PlayersGun_InThePlayersPart, weapons.cpp), so this only draws it. Modified 2026-12-03 for the AvP port.
 	/* if there is no shape name then return */
 	if (twPtr->WeaponShapeName == NULL) {
 		return;
