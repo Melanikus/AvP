@@ -24,6 +24,9 @@ struct IDirect3DDevice9;
 struct IDirect3DTexture9;
 
 // -renderheadless and -renderheadlesscontrol, read once at the start (winmain.cpp)
+// A run with no screen shouldn't ask Hudson for pictures by name (Hudson_SaveThePage, and a plan's room, gun, combat and walk pictures):
+// it has no screen to read, so each one still asks the stand-in device, which refuses it and counts the call. Added 2026-12-03 for the
+// AvP port.
 extern bool Headless;
 extern bool HeadlessControl;
 
