@@ -616,8 +616,9 @@ static void TestChatLines()
 	line[3] = 0;
 	Check(NetChatPartLength(line, sizeof(line)) == 4, "a chat line is as long as its first zero");
 
+	// Modified 2026-12-04 for the AvP port: an empty line is refused, as no game sends one (gate 5, G1)
 	line[1] = 0;
-	Check(NetChatPartLength(line, sizeof(line)) == 2, "an empty one has the byte saying who it's for, and the zero");
+	Check(NetChatPartLength(line, sizeof(line)) == 0, "an empty one, only the byte saying who it's for and the zero, isn't a line: no game sends it");
 
 	line[1] = 'x';
 	line[3] = 'x';
@@ -634,6 +635,17 @@ static void TestChatLines()
 	line[kNetMostChatLetters + 1] = 'x';
 	line[kNetMostChatLetters + 2] = 0;
 	Check(NetChatPartLength(line, sizeof(line)) == 0, "and one letter more doesn't fit");
+
+	// The numbers themselves, as a game sends a line (AddNetMsg_ChatBroadcast: at most 253 letters) and the reader takes it (it refuses 254).
+	// Modified 2026-12-04 for the AvP port (gate 5, G1)
+	memset(line, 'x', sizeof(line));
+	line[254] = 0;
+	Check(NetChatPartLength(line, sizeof(line)) == 255, "a line of 253 letters, the longest a game sends, fits");
+	line[254] = 'x';
+	line[255] = 0;
+	Check(NetChatPartLength(line, sizeof(line)) == 0, "and one of 254 letters doesn't: the reader would refuse it");
+	line[2] = 0;
+	Check(NetChatPartLength(line, sizeof(line)) == 3, "and a line of 1 letter, the shortest, fits");
 
 	line[0] = 0;
 	Check(NetChatPartLength(line, 1) == 0, "and a line that stops after the first byte has no zero to find");
