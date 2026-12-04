@@ -399,6 +399,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("developer tools: -dev is refused with -dedicatedserver: a dedicated server's game runs no developer tool");
 			}
 
+			ServerSwitch_IsOn = true;   // its frames are held to its own rate (ServerSwitch_HoldToTheFrameRate, below)
 			ServerSwitch_TurnOnTheProvenMoves();
 
 			std::string turnedOn;
@@ -1675,6 +1676,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 					if (HudsonRunIsOn)
 					{
 						Hudson_EndOfFrame();
+					}
+
+					// A dedicated server has no screen to wait for, so it holds its frames to its own rate (server_switch.h). Added
+					// 2026-12-04 for the AvP port.
+					if (ServerSwitch_IsOn)
+					{
+						ServerSwitch_HoldToTheFrameRate();
 					}
 					
 					PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
