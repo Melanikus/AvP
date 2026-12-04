@@ -735,7 +735,15 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 play=yes play=yes", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 play=yes rooms=3", kHudsonRefusedPlayWithSomethingElse);
 	Refused("-hudson level=a frames=1 play=yes gun=7", kHudsonRefusedPlayWithSomethingElse);
-	Refused("-hudson level=a frames=1 machine=shared net=host play=yes", kHudsonRefusedPlayNetWithoutCoop);
+	// A deathmatch's host plays too: he finds a joiner and fights him (modified 2026-12-04 for the AvP port; until then it was refused)
+	Check(HudsonPlan_Read("-hudson level=als-dm frames=5 machine=shared net=host play=yes", &playPlan) == 0 && playPlan.play && playPlan.netMode == kHudsonNetHost && !playPlan.coop, "in a deathmatch the host plays too");
+	// idlehost=yes: a joiner's word, for a dedicated server's idle marine (added 2026-12-04 for the AvP port)
+	Check(HudsonPlan_Read("-hudson level=als-dm frames=5 machine=shared net=join play=yes idlehost=yes", &playPlan) == 0 && playPlan.idleHost, "idlehost=yes tells a joiner the host's marine stands idle");
+	Check(HudsonPlan_Read("-hudson level=als-dm frames=5 machine=shared net=join play=yes", &playPlan) == 0 && !playPlan.idleHost, "and without it, the host is a player like the others");
+	Refused("-hudson level=a frames=1 machine=shared net=join idlehost=no", kHudsonRefusedIdleHostNotYes);
+	Refused("-hudson level=a frames=1 machine=shared net=join idlehost=yes idlehost=yes", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 machine=shared net=host idlehost=yes", kHudsonRefusedIdleHostWithoutJoin);
+	Refused("-hudson level=a frames=1 idlehost=yes", kHudsonRefusedIdleHostWithoutJoin);
 	// A deathmatch's joiner plays without coop=yes: he finds the other player and fights him (added 2026-12-04 for the AvP port)
 	Check(HudsonPlan_Read("-hudson level=als-dm frames=5 machine=shared net=join play=yes", &playPlan) == 0 && playPlan.play && playPlan.netMode == kHudsonNetJoin && !playPlan.coop, "in a deathmatch a joiner plays without coop=yes");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host coop=yes play=yes", &playPlan) == 0 && playPlan.play && playPlan.netMode == kHudsonNetHost, "two Hudsons can play a level together, and the host is one");

@@ -244,6 +244,10 @@ const char *Hudson_NetPictureKind();
 // A dead player in a net= run: says so once, and asks to come back a little later, so a run can see the game's respawn.
 void Hudson_NetWhileDead(void *playerStatus);
 
+// idlehost=yes (hudson_plan.h): the host's own marine stands idle, as a dedicated server's does, so he never goes by it or fights it.
+// False outside a run. Added 2026-12-04 for the AvP port.
+bool Hudson_TheHostIsIdle();
+
 // How far it's got, for the log and for the result. A run that stops says the last of these, which is how to see where a join stopped.
 void Hudson_NetSay(const char *stage);
 
