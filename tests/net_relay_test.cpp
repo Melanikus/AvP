@@ -763,6 +763,144 @@ static void TheTimeWrapping()
 	Check(OneSend(host, &port, &m) && m.type == kNetRelayHostKeep && host.Open(), "the keep comes 15 s on, though the game's clock came round in between");
 }
 
+// THE RELAY'S PASSWORD (added 2026-12-02: a server only for friends): the PASSWORD message (type 16) is exactly what
+// AVPx-Dedicated-Server's RelayPassword.guessOf takes: 64 bytes, AVPR, version 1, type 16, bytes 6 and 7 zero, then from byte 8 the
+// password, 12 to 52 printable ASCII characters, then only zeros to the end. The expected bytes are built here from those rules, one by
+// one, not from the writer.
+static void ThePassword()
+{
+	puts("The relay's password (type 16)");
+
+	char const *const word = "friends only, please";   // 20 printable characters, a space and a comma among them
+	size_t const length = strlen(word);
+	uint8_t out[kNetRelayMessageBytes];
+	uint8_t expected[kNetRelayMessageBytes] = { 'A', 'V', 'P', 'R', 1, 16, 0, 0 };
+
+	memcpy(expected + 8, word, length);
+	Check(NetRelay_WritePassword(word, length, out) && memcmp(out, expected, sizeof(out)) == 0,
+		"a good password is written as the relay reads it: AVPR, 1, 16, 0, 0, the password from byte 8, zeros to the end");
+
+	NetRelayMessage read;
+	Check(NetRelay_Read(out, sizeof(out), &read) != kNetRelayIsAMessage, "and the game's own reader refuses it: the game sends it, never receives one");
+
+	std::string twelve(12, 'x'), fiftyTwo(52, '~'), eleven(11, 'x'), fiftyThree(53, 'x');
+	uint8_t longest[kNetRelayMessageBytes] = { 'A', 'V', 'P', 'R', 1, 16, 0, 0 };
+	memcpy(longest + 8, fiftyTwo.data(), 52);
+	Check(NetRelay_WritePassword(twelve.data(), 12, out) && out[8 + 11] == 'x' && out[8 + 12] == 0, "12 characters, the fewest, are sent");
+	Check(NetRelay_WritePassword(fiftyTwo.data(), 52, out) && memcmp(out, longest, sizeof(out)) == 0, "52, the most, fill bytes 8 to 59, and 60 to 63 stay 0");
+
+	uint8_t const zeros[kNetRelayMessageBytes] = {};
+	struct Bad { std::string text; char const *what; };
+	Bad const bad[] = {
+		{ eleven, "11 characters (fewer than the relay takes)" },
+		{ fiftyThree, "53 characters (more than bytes 8 to 59 hold)" },
+		{ std::string("friends\tonly please"), "a tab" },
+		{ std::string("friends only please\x7F"), "a delete (127)" },
+		{ std::string("friends only pl\xE9" "ase"), "a letter outside ASCII" },
+		{ std::string("friends only\0please", 19), "a 0 inside it" },
+		{ std::string(""), "an empty one" },
+	};
+
+	for (Bad const &b : bad)
+	{
+		memset(out, 0x55, sizeof(out));
+		bool const sent = NetRelay_WritePassword(b.text.data(), b.text.size(), out);
+		Check(!sent && memcmp(out, zeros, sizeof(out)) == 0 && !NetRelay_PasswordIsGood(b.text.data(), b.text.size()),
+			(std::string("refused, with nothing written: ") + b.what).c_str());
+	}
+
+	Check(NetRelay_PasswordIsGood(word, length) && !NetRelay_PasswordIsGood(NULL, 20), "a good one is good; no password at all isn't");
+	Check(kNetRelayPassword == 16 && kNetRelayPassword > kNetRelayMostType, "its type is 16, past the types the game reads");
+
+	// What a PASSWORD goes before, and what the player is told when the relay never answered after one (added 2026-12-02)
+	uint8_t sent[kNetRelayMessageBytes];
+	NetRelay_Write(NetRelay_Message(kNetRelayHostOpen), sent);
+	bool const beforeOpen = NetRelay_GoesAfterPassword(sent);
+	NetRelay_Write(NetRelay_Message(kNetRelayJoin), sent);
+	Check(beforeOpen && NetRelay_GoesAfterPassword(sent), "a password goes before each HOST_OPEN and each JOIN, retries too");
+	bool noneOther = true;
+
+	for (int type = 1; type <= kNetRelayMostType; type++)
+	{
+		NetRelay_Write(NetRelay_Message(type), sent);
+		noneOther = noneOther && (NetRelay_GoesAfterPassword(sent) == (type == kNetRelayHostOpen || type == kNetRelayJoin));
+	}
+
+	Check(noneOther, "and before no other message: not HOST_KEEP, HOST_CLOSE, the hellos or an echo");
+	Check(NetRelay_WritePassword(word, length, out) && !NetRelay_GoesAfterPassword(out), "nor before a PASSWORD itself");
+	NetRelay_Write(NetRelay_Message(kNetRelayJoin), sent);
+	sent[0] = 'X';
+	bool const notMagic = !NetRelay_GoesAfterPassword(sent);
+	sent[0] = 'A';
+	sent[4] = 2;
+	Check(notMagic && !NetRelay_GoesAfterPassword(sent) && !NetRelay_GoesAfterPassword(NULL), "nor before something that isn't a version 1 message, or nothing");
+	Check(NetRelay_WhyAfterPassword(kNetRelayNoAnswer, true) == kNetRelayPasswordRefused &&
+		strcmp(NetRelay_WhyText(kNetRelayPasswordRefused), "the server refused you: a wrong password, a ban, or it's full") == 0,
+		"a relay that never answered after a password: a wrong password, a ban, or full, as it says nothing of which");
+	Check(NetRelay_WhyAfterPassword(kNetRelayNoAnswer, false) == kNetRelayNoAnswer, "with no password sent, no answer is just that");
+	Check(NetRelay_WhyAfterPassword(kNetRelayRefusedFull, true) == kNetRelayRefusedFull && NetRelay_WhyAfterPassword(kNetRelayNoKeep, true) == kNetRelayNoKeep &&
+		NetRelay_WhyAfterPassword(kNetRelayGivenUp, true) == kNetRelayGivenUp && NetRelay_WhyAfterPassword(kNetRelayFine, true) == kNetRelayFine,
+		"and every other why stays itself: a relay's own REFUSED, a room lost later, a join given up, a success");
+}
+
+// THE PLAYER'S ID (added 2026-12-03 for the AvP port: version 118): the PLAYER_ID message (type 17) is 64 bytes, AVPR, version 1, type 17,
+// bytes 6 and 7 zero, the 48-byte ID from byte 8, then only zeros. The expected bytes are built here from those rules, not from the writer.
+static void ThePlayerId()
+{
+	puts("The player's ID for a relay (type 17)");
+
+	uint8_t id[kNetRelayPlayerIdBytes];
+
+	for (size_t i = 0; i < sizeof(id); i++)
+	{
+		id[i] = static_cast<uint8_t>(0xC0 + i);
+	}
+
+	uint8_t out[kNetRelayMessageBytes];
+	uint8_t expected[kNetRelayMessageBytes] = { 'A', 'V', 'P', 'R', 1, 17, 0, 0 };
+	memcpy(expected + 8, id, sizeof(id));
+	Check(NetRelay_WritePlayerId(id, out) && memcmp(out, expected, sizeof(out)) == 0,
+		"an ID is written as the relay reads it: AVPR, 1, 17, 0, 0, the 48 bytes from byte 8, zeros from 56 to 63");
+	NetRelayMessage read;
+	Check(NetRelay_Read(out, sizeof(out), &read) != kNetRelayIsAMessage, "and the game's own reader refuses it: the game sends it, never receives one");
+
+	uint8_t const zeros[kNetRelayMessageBytes] = {};
+	uint8_t const zeroId[kNetRelayPlayerIdBytes] = {};
+	memset(out, 0x55, sizeof(out));
+	bool const zeroSent = NetRelay_WritePlayerId(zeroId, out);
+	Check(!zeroSent && memcmp(out, zeros, sizeof(out)) == 0, "an ID of all zeros is refused, with nothing written");
+	memset(out, 0x55, sizeof(out));
+	Check(!NetRelay_WritePlayerId(NULL, out) && memcmp(out, zeros, sizeof(out)) == 0, "no ID at all: refused, with nothing written");
+	Check(kNetRelayPlayerId == 17 && kNetRelayPlayerId > kNetRelayPassword && kNetRelayPlayerId > kNetRelayMostType,
+		"its type is 17, after the password's 16, past the types the game reads");
+
+	// What it goes before: a PASSWORD, a HOST_OPEN and a JOIN, every try; nothing else, and not itself
+	uint8_t sent[kNetRelayMessageBytes];
+	NetRelay_Write(NetRelay_Message(kNetRelayHostOpen), sent);
+	bool const beforeOpen = NetRelay_GoesAfterPlayerId(sent);
+	NetRelay_Write(NetRelay_Message(kNetRelayJoin), sent);
+	bool const beforeJoin = NetRelay_GoesAfterPlayerId(sent);
+	char const *const word = "friends only, please";
+	bool const beforePassword = NetRelay_WritePassword(word, strlen(word), sent) && NetRelay_GoesAfterPlayerId(sent);
+	Check(beforeOpen && beforeJoin && beforePassword, "an ID goes before each PASSWORD, HOST_OPEN and JOIN, retries too");
+	bool noneOther = true;
+
+	for (int type = 1; type <= kNetRelayMostType; type++)
+	{
+		NetRelay_Write(NetRelay_Message(type), sent);
+		noneOther = noneOther && (NetRelay_GoesAfterPlayerId(sent) == (type == kNetRelayHostOpen || type == kNetRelayJoin));
+	}
+
+	Check(noneOther, "and before no other message: not HOST_KEEP, HOST_CLOSE, the hellos or an echo");
+	Check(NetRelay_WritePlayerId(id, out) && !NetRelay_GoesAfterPlayerId(out), "nor before a PLAYER_ID itself");
+	NetRelay_Write(NetRelay_Message(kNetRelayJoin), sent);
+	sent[0] = 'X';
+	bool const notMagic = !NetRelay_GoesAfterPlayerId(sent);
+	sent[0] = 'A';
+	sent[4] = 2;
+	Check(notMagic && !NetRelay_GoesAfterPlayerId(sent) && !NetRelay_GoesAfterPlayerId(NULL), "nor before something that isn't a version 1 message, or nothing");
+}
+
 int main()
 {
 	TheMessages();
@@ -770,6 +908,8 @@ int main()
 	TheHost();
 	TheJoiner();
 	TheTimeWrapping();
+	ThePassword();
+	ThePlayerId();
 
 	if (checksFailed > 0)
 	{

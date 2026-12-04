@@ -312,14 +312,14 @@ static void TestBadPlans()
 			plan.accessWaitSeconds == kHudsonDefaultAccessWaitSeconds, "access=request presses Request access");
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 access=check accesswait=90", &plan) == 0 && plan.accessPress == kHudsonAccessCheck &&
 			plan.accessWaitSeconds == 90, "access=check presses Check again, accesswait= seconds later");
-		Check(HudsonPlan_Read("-hudson level=invasion frames=5 access=newid", &plan) == 0 && plan.accessPress == kHudsonAccessNewId,
-			"access=newid makes a new identity");
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host answer=letin", &plan) == 0 &&
 			plan.answerPress == kHudsonAnswerLetIn && plan.answerAfterSeconds == kHudsonDefaultAnswerAfterSeconds, "answer=letin: the host presses Let in");
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host answer=no answerafter=10", &plan) == 0 &&
 			plan.answerPress == kHudsonAnswerSayNo && plan.answerAfterSeconds == 10, "answer=no presses Say no, answerafter= seconds after the rows come");
 	}
 	Refused("-hudson level=invasion frames=5 access=yes", kHudsonRefusedAccessWord);
+	// access=newid made a new identity; no identity is kept since version 118, so there's none to make (modified 2026-12-03 for the AvP port)
+	Refused("-hudson level=invasion frames=5 access=newid", kHudsonRefusedAccessWord);
 	Refused("-hudson level=invasion frames=5 access=request access=check", kHudsonRefusedAskedTwice);
 	// An access run stays at the menus: it never starts a network game
 	Refused("-hudson level=invasion frames=5 machine=shared net=host access=request", kHudsonRefusedAccessWithNet);
@@ -400,7 +400,6 @@ static void TestBadPlans()
 	Refused("-hudson level=invasion frames=5 access=request yespage=maybe", kHudsonRefusedYesPageWord);
 	Refused("-hudson level=invasion frames=5 access=request yespage=yes yespage=no", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=invasion frames=5 yespage=yes", kHudsonRefusedYesPageWithoutAccess);
-	Refused("-hudson level=invasion frames=5 access=newid yespage=yes", kHudsonRefusedYesPageWithoutAccess);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join yespage=yes", kHudsonRefusedYesPageWithoutAccess);
 	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=away", kHudsonRefusedHostRowWord);
 	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=athome", kHudsonRefusedHostRowWord);
@@ -419,8 +418,8 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New_York", &plan) == 0 &&
 			strcmp(plan.hostOn, "New York") == 0 && plan.joinOn[0] == 0,
 			"hoston=New_York: the host chooses \"New York\", its _ a space again, and joins nothing");
-		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=Frankfurt", &plan) == 0 && strcmp(plan.hostOn, "Frankfurt") == 0,
-			"hoston=Frankfurt: a one-word name is itself");
+		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=Friends", &plan) == 0 && strcmp(plan.hostOn, "Friends") == 0,
+			"hoston=Friends: a one-word name is itself");
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=eu-1.b_c", &plan) == 0 && strcmp(plan.hostOn, "eu-1.b c") == 0,
 			"hoston= takes -, . and digits as they are");
 		Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=abcdefghijklmnopqrstuvwxyz01234", &plan) == 0 &&
@@ -440,7 +439,7 @@ static void TestBadPlans()
 	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New__York", kHudsonRefusedHostOnName);
 	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New/York", kHudsonRefusedHostOnName);
 	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=abcdefghijklmnopqrstuvwxyz012345", kHudsonRefusedHostOnName);
-	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New_York hoston=Frankfurt", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=invasion frames=5 machine=shared net=host hostrow=online hoston=New_York hoston=Friends", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join joinon=New_York", kHudsonRefusedJoinOnWithoutFindGames);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join findgames=yes joinon=New%York", kHudsonRefusedJoinOnName);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join findgames=yes joinon=New_York joinon=New_York", kHudsonRefusedAskedTwice);
@@ -1468,6 +1467,16 @@ static void TestTheRealGame()
 	Check(ComesBefore(script, "$folder -match 'steamapps'", "Clear-HudsonRunFolder $folder"), "and only after refusing a Steam folder");
 	Check(Has(script, "if ($refusal) { Stop-Here"), "and if it can't clear them, the game doesn't start");
 	Check(Has(script, "settings_sha256="), "and it records which settings they were");
+	// THE EXE'S DLLS BEFORE IT STARTS (added 2026-12-03: a run whose folder lacked a DLL put Windows' "not found" box on the screen).
+	// The script reads the exe's own import tables by their bytes, starting and loading nothing, and refuses in words a DLL that is in neither
+	// the game folder nor Windows' own folder for that kind of program, before anything starts.
+	Check(Has(script, "function Get-MissingDlls([string]$exe)") && Has(script, "[System.IO.File]::ReadAllBytes($exe)") &&
+		!Has(script, "Add-Type") && !Has(script, "DllImport") && !Has(script, "LoadLibrary"),
+		"the script reads the exe's imports from its bytes, with nothing compiled or loaded to do it");
+	Check(Has(script, "Join-Path $env:SystemRoot 'SysWOW64'") && Has(script, "$missingDlls = @(Get-MissingDlls $exePath)") &&
+		Has(script, "if ($missingDlls.Count -gt 0) { Stop-Here"), "a DLL in neither the game folder nor Windows' own folder for it refuses the run in words");
+	Check(ComesBefore(script, "if (-not (Test-Path -LiteralPath $exePath))", "$missingDlls = @(Get-MissingDlls $exePath)") &&
+		ComesBefore(script, "$missingDlls = @(Get-MissingDlls $exePath)", "Start-Process"), "and that is checked before the game starts, so no box can reach the screen");
 
 	std::string const camera = Between(ReadSourceFile("3dc/avp/view.cpp"), "void UpdateCamera(void)", "void AVPGetInViewVolumeList");
 
@@ -1602,7 +1611,7 @@ static void TestTheRealGame()
 		std::string const runHudson = ReadSourceFile("tools/hudson/run-hudson.ps1");
 		std::string const runPair = ReadSourceFile("tools/hudson/run-net-pair.ps1");
 		Check(Has(runHudson, "if ($Access) { $arguments += \" access=$Access\" }"), "SOURCE: the script can ask for access=");
-		Check(Has(runHudson, "if ($Access -and $Access -cnotmatch '\\A(request|check|newid)\\z')"), "SOURCE: only request, check or newid, in small letters as Hudson takes them");
+		Check(Has(runHudson, "if ($Access -and $Access -cnotmatch '\\A(request|check)\\z')"), "SOURCE: only request or check, in small letters as Hudson takes them");
 		Check(Has(runHudson, "if ($Access -and $Net) {"), "SOURCE: and only in a run with no -Net, as Hudson says");
 		Check(Has(runHudson, "if ($AccessWait -ne 0) { $arguments += \" accesswait=$AccessWait\" }"), "SOURCE: and accesswait=");
 		Check(Has(runHudson, "if ($AccessWait -ne 0 -and ($AccessWait -lt 61 -or $AccessWait -gt 3600))"), "SOURCE: only from 61 to 3600 seconds, Hudson's range");
@@ -2383,9 +2392,9 @@ static void TestTourAndSharedMachine()
 			"SOURCE: yespage=: a Hudson run's line is agreed at once, unless it asked for the yes page, and then only after its own Yes to that line");
 		std::string const runsYes = Between(agreeing, "if (HudsonRunIsOn)\n\t{", "\telse\n\t{");
 		std::string const playersYes = Between(agreeing, "\telse\n\t{", "// The list may have started");
-		Check(Has(runsYes, "ServersTrust_Add(&hudsonRunYeses, hash);") && !Has(runsYes, "&yeses") && !Has(runsYes, "KeepTrust") &&
-			Has(playersYes, "ServersTrust_Add(&yeses, hash);") && Has(playersYes, "NetIdentityStore_KeepTrust(yeses)") &&
-			CountOf(list, "NetIdentityStore_KeepTrust(") == 1 && CountOf(list, "ServersTrust_Add(&hudsonRunYeses, hash);") == 1,
+		Check(Has(runsYes, "ServersTrust_Add(&hudsonRunYeses, hash);") && !Has(runsYes, "&yeses") && !Has(runsYes, "ServersYesStore_Keep") &&
+			Has(playersYes, "ServersTrust_Add(&yeses, hash);") && Has(playersYes, "ServersYesStore_Keep(yeses)") &&
+			CountOf(list, "ServersYesStore_Keep(") == 1 && CountOf(list, "ServersTrust_Add(&hudsonRunYeses, hash);") == 1,
 			"SOURCE: and that Yes holds for the run alone: it goes into the run's own yeses, never the kept ones, so servers-trusted.cfg never gets it");
 		Check(Has(list, "void HudsonTest_RelayListShowsTheYesPage(void)\n{\n\thudsonRunShowsTheYesPage = true;\n}") && CountOf(list, "hudsonRunShowsTheYesPage = true;") == 1
 			&& Has(list, "bool hudsonRunShowsTheYesPage = false;") && Has(list, "ServersTrustYeses hudsonRunYeses = {};"),
@@ -2396,19 +2405,19 @@ static void TestTourAndSharedMachine()
 		std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
 		std::string const access = Between(menus, "static void RunTheAccessPagesForHudson(void)", "static int StartLevelForHudsonRun(void)");
 		// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): the Online page, then each line's own yes page, opened
-		// from that line's row, pictured and its row pressed, before that line's access request
+		// from that line's row, pictured and its row pressed, before that line's row is pressed (modified 2026-12-03 for the AvP port,
+		// version 118: that press asks every line again; it sent an access request)
 		Check(ComesBefore(access, "PressTheRowForARun(AVPMENU_ELEMENT_GOTOMENU, AVPMENU_ONLINE, \"Online\")", "for (int place = 0; asAsked && place < lines; place++)")
 			&& ComesBefore(access, "if (Hudson_YesPagePress() != kHudsonYesPageNone && OnlineLines_NeedsTheYes(place))", "AvPMenus.CurrentMenu == AVPMENU_SERVER_YES;")
 			&& ComesBefore(access, "snprintf(picture, sizeof(picture), \"server-yes-%d.png\", place + 1);", "PressTheRowForARun(AVPMENU_ELEMENT_ONLINE_ACCESS, yes ? kServerYesRowYes : kServerYesRowNo,")
-			&& ComesBefore(access, "kServerYesRowNo,", "\"a line's row, for its access request\""),
-			"SOURCE: each line's yes page, opened from that line's row on the Online page, is pictured and its row pressed, before that line's access request");
-		// access=newid (added 2026-11-11 by Melanikus for the AvP port, PO after the owner's picture run): it waits for every line's answer to
-		// the Multiplayer page's asks, at most 30 s, before Make a new identity, and the run passes only if the page says one was made
-		Check(ComesBefore(access, "while (bRunning && ALineIsStillAskingForARun() && (DWORD)(GetTickCount() - waitStarted) < 30000u)", "\"Make a new identity\")")
-			&& Has(access, "if (ALineIsStillAskingForARun())\n\t\t{\n\t\t\tLogErrorString(\"hudson: a line's access request was still on its way after 30 s, so no new identity was made\");\n\t\t\tasAsked = false;")
-			&& ComesBefore(access, "\"Yes, make a new identity\")", "if (asAsked && !OnlineLines_SaysTheNewIdentityWasMade())\n\t\t{\n\t\t\tLogErrorString(")
-			&& Has(ReadSourceFile("3dc/avp/win95/frontend/online_page.cpp"), "bool OnlineLines_SaysTheNewIdentityWasMade(void)\n{\n\treturn answer == TEXTSTRING_ACCESS_NEWID_MADE;\n}"),
-			"SOURCE: access=newid waits for every line's answer before Make a new identity, at most 30 s, and passes only if a new identity was made");
+			&& ComesBefore(access, "kServerYesRowNo,", "\"a line's row, to ask every line again\""),
+			"SOURCE: each line's yes page, opened from that line's row on the Online page, is pictured and its row pressed, before that line's row asks again");
+		// access=newid made a new identity (added 2026-11-11); no identity is kept since version 118, so the run presses no such row, and
+		// the page has none (modified 2026-12-03 for the AvP port)
+		Check(!Has(access, "Make a new identity") && !Has(access, "OnlineLines_SaysTheNewIdentityWasMade") &&
+			!Has(ReadSourceFile("3dc/avp/hudson_plan.h"), "kHudsonAccessNewId") && !Has(ReadSourceFile("3dc/avp/hudson_plan.cpp"), "newid") &&
+			!Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "newid"),
+			"SOURCE: no run makes a new identity: access= is request or check, and nothing presses Make a new identity");
 		std::string const rows = Between(menus, "static bool HostThroughTheRowsForARun(int level)\n{", "extern void AvP_UpdateMenus(void)");
 		Check(!Has(rows, "InteractWithMenuElement(AVPMENU_ELEMENT_INTERACTION_INCREASE);") && ComesBefore(rows, "MenuFrameForARun(\"multiplayer.png\");", "\"Start game\")")
 			&& ComesBefore(rows, "\"Start game\")", "\"Start, to the species page\")") && ComesBefore(rows, "\"Start, to the species page\")", "PressTheRowForARun(AVPMENU_ELEMENT_STARTMPGAME, 0, \"Start\")"),
@@ -3051,7 +3060,9 @@ static void CheckLanesWord()
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes filmclock=off", &plan) == 0 && plan.filmClockOff, "the clock can be left out of a film");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes", &plan) == 0 && !plan.filmClockOff, "and is in it unless asked");
 	Refused("-hudson level=genshd1 frames=9000 play=yes filmclock=on", kHudsonRefusedFilmClockNotOff);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if ((plan.siegeRoom[0] || plan.play) && !plan.filmClockOff &&"), "the film writer leaves the stamp out");
+	// A pair's films are clocked too since 2026-12-03 (clockFilm), and the frame number goes under the clock
+	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "bool const clockFilm = plan.siegeRoom[0] || plan.play || plan.netMode != kHudsonNetNone;") &&
+		Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (clockFilm && !plan.filmClockOff &&"), "the film writer leaves the stamp out");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($FilmClockOff) { $arguments += \" filmclock=off\" }"), "the run script can ask for it");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SupplyAt) { $arguments += \" supplyat=$($SupplyAt -replace 'm', '-')\" }"),
 		"and supplyat= only when it's said (an empty one ended a supplyin= batch with exit 21), a minus written m as -StandAt's (a word starting with - would read as a parameter's name)");

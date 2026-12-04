@@ -104,6 +104,7 @@
 #include "bh_light.h"
 #include "light_choice.h"
 #include "view_switches.h"
+#include "render_seam.h"   // RenderSeam_FlickerSeconds
 
 const RCOLOR ALIENS_LIFEFORCE_GLOW_COLOUR    = 0x20ff8080;
 const RCOLOR MARINES_LIFEFORCE_GLOW_COLOUR   = 0x208080ff;
@@ -6340,7 +6341,7 @@ static void ConsiderTheShoulderLamp(ToyFoundLight *found, int *numFound, int mos
 	shoulderLampLight.LightWorld.vx = toyCameraWorld.vx + (int)(axes[0] * from[0] + axes[1] * from[1] + axes[2] * from[2]);
 	shoulderLampLight.LightWorld.vy = toyCameraWorld.vy + (int)(axes[3] * from[0] + axes[4] * from[1] + axes[5] * from[2]);
 	shoulderLampLight.LightWorld.vz = toyCameraWorld.vz + (int)(axes[6] * from[0] + axes[7] * from[1] + axes[8] * from[2]);
-	shoulderLampLight.LightBright = (int)(ShoulderLamp_Flicker((double)timeGetTime() / 1000.0) * (float)ONE_FIXED);
+	shoulderLampLight.LightBright = (int)(ShoulderLamp_Flicker(RenderSeam_FlickerSeconds()) * (float)ONE_FIXED);   // the wall clock, unless -renderfixedtime
 	shoulderLampLight.LightRange = kShoulderLampRange;
 	shoulderLampLight.RedScale = kShoulderLampRed;
 	shoulderLampLight.GreenScale = kShoulderLampGreen;
@@ -6588,7 +6589,7 @@ static void ConsiderTheOtherLamps(ToyFoundLight *found, int *numFound, int most)
 		light.LightWorld = lamp->place;
 
 		// Each marine's lamp flickers in its own time. Together, they'd look like one light with a loose wire.
-		light.LightBright = (int)(ShoulderLamp_Flicker((double)timeGetTime() / 1000.0 + (double)(lamp->owner % 64)) * lamp->strength * (float)ONE_FIXED);
+		light.LightBright = (int)(ShoulderLamp_Flicker(RenderSeam_FlickerSeconds() + (double)(lamp->owner % 64)) * lamp->strength * (float)ONE_FIXED);
 		light.LightRange = kShoulderLampRange;
 		light.RedScale = kShoulderLampRed;
 		light.GreenScale = kShoulderLampGreen;

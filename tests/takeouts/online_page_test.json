@@ -15,32 +15,32 @@
 			]
 		},
 		{
-			"name": "an access state the page doesn't know is called approved",
+			"name": "a line state the page doesn't know is called answered",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/online_page_rules.h",
-					"from": "\tif (access != kRelayAccessIsApproved)\n\t{\n\t\treturn kOnlinePageSaysNotAsked;\n\t}\n",
-					"to": ""
+					"from": "\t// Past the find's first lines, or a state the page doesn't know, which is never called answered\n\treturn kOnlinePageSaysNotAsked;\n",
+					"to": "\treturn lineState == kRelayLineNotAsked ? kOnlinePageSaysNotAsked : kOnlinePageSaysGames;\n"
 				}
 			]
 		},
 		{
-			"name": "a refused line can be asked again",
+			"name": "a line being asked can be asked again",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/online_page_rules.h",
-					"from": "\tif (says == kOnlinePageSaysAsking || says == kOnlinePageSaysRefused)\n",
-					"to": "\tif (says == kOnlinePageSaysAsking)\n"
+					"from": "\tif (says == kOnlinePageSaysAsking)\n\t{\n\t\treturn kOnlinePageNothing;",
+					"to": "\tif (says == kOnlinePageSaysCount)\n\t{\n\t\treturn kOnlinePageNothing;"
 				}
 			]
 		},
 		{
-			"name": "a line is asked twice in a minute",
+			"name": "Enter on a line with its yes asks nothing",
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/online_page_rules.h",
-					"from": "\tif (askedThisRun && static_cast<uint32_t>(now - lastAskedAt) < kOnlinePageAskEveryMs)\n",
-					"to": "\tif (false)\n"
+					"from": "\treturn kOnlinePageAskAgain;\n}\n",
+					"to": "\treturn kOnlinePageNothing;\n}\n"
 				}
 			]
 		},
@@ -51,16 +51,6 @@
 					"file": "3dc/avp/win95/frontend/online_page_rules.h",
 					"from": "\tview.first = (place / kOnlinePageMostShown) * kOnlinePageMostShown;\n",
 					"to": "\tview.first = 0;\n"
-				}
-			]
-		},
-		{
-			"name": "a waiting line doesn't name the code",
-			"changes": [
-				{
-					"file": "3dc/avp/win95/frontend/online_page_rules.h",
-					"from": "\t\tsnprintf(out, room, \"%s%s%s\", before, code ? code : \"\", after);\n",
-					"to": "\t\tsnprintf(out, room, \"%s%s\", before, after);\n"
 				}
 			]
 		},
@@ -99,8 +89,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/online_page_rules.h",
-					"from": "\tif (lineState == kRelayLineNoAnswer || access == kRelayAccessNoAnswer)\n",
-					"to": "\tif (false)\n"
+					"from": "\tif (lineState == kRelayLineNoAnswer)\n\t{\n\t\treturn kOnlinePagePingNoAnswer;",
+					"to": "\tif (false)\n\t{\n\t\treturn kOnlinePagePingNoAnswer;"
 				}
 			]
 		},

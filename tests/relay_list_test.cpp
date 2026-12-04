@@ -510,7 +510,7 @@ static void TestWords()
 	bool allHaveWords = true;
 	bool allDiffer = true;
 
-	for (int a = kRelayListAccepted; a <= kRelayListNotOurKey; a++)
+	for (int a = kRelayListAccepted; a <= kRelayListOlderServer; a++)
 	{
 		const char *const words = RelayList_RefusalWords(static_cast<RelayListRefusal>(a));
 		allHaveWords = allHaveWords && words && words[0] && strstr(words, "no words") == NULL;
@@ -801,7 +801,7 @@ static void TestTheCalls()
 	std::string const first = SourceSlice(source, "const char *CheckTheServer(Shared *s)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(first, "first.keepIt = true;") && Has(first, "CallChecked(s, L\"GET\", L\"/v1/relay-keys\", NULL, s->keysAnswer, sizeof(s->keysAnswer), first)") &&
 		CountOf(source, "keepIt = true;") == 1, "SOURCE: the one call that keeps the key it's shown is GET /v1/relay-keys, which asks for nothing and sends nothing");
-	Check(Has(first, "RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem)") &&
+	Check(Has(first, "RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword,\n\t\t\t&wantsPlayerId)") &&
 		Has(first, "bool const good = NetServerFingerprint_IsTheLines(first.shown, first.shownSize, &keys, s->lineFingerprint);") &&
 		Has(first, "s->keyState = good ? kKeyGood : kKeyRefused;"),
 		"its answer is read as hostile, and the key it was shown and the relay's keys must make the line's fingerprint, or the server is refused for the run");
@@ -907,24 +907,58 @@ static void TestTheCalls()
 	std::string const findAll = SourceSlice(source, "void RelayList_FindGames(void)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const findYes = findAll.find("agreed[place] = TheLineIsAgreed(theFile.servers[place]);");
 	size_t const chosen = findAll.find("int const visits = RelayList_ChooseVisits(agreed, count, theServer.inUse, places, states);");
-	std::string const accessAsk = SourceSlice(source, "bool RelayList_AskForAccessOn(int place,", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	size_t const accessYes = accessAsk.find("if (!TheLineIsAgreed(theFile.servers[place]))\n\t{\n\t\tLogString(\"Relay list: an access request waits for the player's yes to its server, so nothing was sent\");");
+	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): a line its
+	// server answered is all a host or a join needs, as no request decides it any more; the relay checks each key, and its ban, itself
+	// as a player hosts or joins. So the list keeps no access of its own for a line: LineAnswered reads the line's state, and nothing else.
+	std::string const answeredNow = SourceSlice(source, "static bool LineAnswered(int place)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(answeredNow, "int const state = shared->lineStates[place];") && Has(answeredNow, "return state == kRelayLineAnswered;") &&
+		!Has(source, "AccessOn(") && !Has(source, "kRelayAccess") && !Has(header, "kRelayAccess") && !Has(header, "accessWhy") &&
+		!Has(header, "\tint access;"),
+		"SOURCE: a line can be hosted on once its own visit has answered; the list keeps no access for a line, nor any word for one");
+	std::string const hostOn = SourceSlice(source, "bool RelayList_HostOn(int place)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const hostLine = SourceSlice(source, "int RelayList_HostLine(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(header, "int RelayList_AnsweredLines(int *places, int most);") && !Has(header, "RelayList_ApprovedLines") &&
+		Has(hostOn, "if (!LineAnswered(place))") &&
+		Has(hostLine, "!TheLineIsAgreed(theFile.servers[hostChoice]) || !LineAnswered(hostChoice)"),
+		"SOURCE: a host chooses among the lines that answered, and a choice is refused, or cleared, for a line without its answer");
+	// And the game's other readers of a line read its state: the games page's greying, the Online page's asking, a host's server state,
+	// and a run's log of where each line stands
+	const char *const readers[] = { "3dc/avp/win95/frontend/menus.cpp", "3dc/avp/win95/frontend/online_page.cpp", "3dc/networking.cpp",
+		"3dc/relay_auto.cpp" };
+	bool noAccessRead = true;
+
+	for (const char *file : readers)
+	{
+		std::string const text = ReadSource(file);
+		noAccessRead = noAccessRead && text.size() > 1000 && !Has(text, "kRelayAccess") && !Has(text, "now.access") &&
+			!Has(text, "accessWhy") && !Has(text, "RelayList_ApprovedLines");
+	}
+
+	Check(noAccessRead && !Has(ReadSource("3dc/networking.cpp"), "kNotApprovedThere") &&
+		Has(ReadSource("3dc/avp/win95/frontend/online_page.cpp"), "RelayList_LineNow(place, &now) && now.state == kRelayLineAsking;") &&
+		Has(ReadSource("3dc/relay_auto.cpp"), "\"'s state: \""),
+		"SOURCE: no reader of a line asks for its access: each reads the line's state, and a host is never told it isn't approved");
+	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): so the
+	// game sends no access request at all: the list has no access visit and no POST /v1/access-requests, nothing asks it for one, and
+	// nothing of one is kept for a line
+	Check(CountOf(source, "/v1/access-requests") == 0 && !Has(source, "AskForAccessOn") && !Has(source, "accessWantedOn") &&
+		!Has(source, "accessAnswerText") && !Has(source, "relayIsOpen") && !Has(header, "RelayList_AskForAccessOn") &&
+		!Has(header, "RelayList_AccessCameOn") && !Has(header, "RelayList_ForgetAccess"),
+		"SOURCE: version 118: the list sends no access request, and has no way to be asked for one");
 	std::string const keysAsk = SourceSlice(source, "bool RelayList_AskForRelayKeysOn(int place, const char *region)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const keysYes = keysAsk.find("if (!TheLineIsAgreed(theFile.servers[place]) || !Start())");
 	std::string const hostLineNow = SourceSlice(source, "int RelayList_HostLine(void)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	std::string const roomOpened = SourceSlice(source, "void RelayList_HostRoomOpened(", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const hostYes = roomOpened.find("int const place = RelayList_HostLine();");
 	Check(findYes != std::string::npos && chosen != std::string::npos && findYes < chosen && chosen < findAll.find("lines[v] = theFile.servers[places[v]];") &&
-		accessYes != std::string::npos && accessYes < accessAsk.find("shared->accessLines[place] = theFile.servers[place];") &&
 		keysYes != std::string::npos && keysYes < keysAsk.find("shared->keysLine = theFile.servers[place];") &&
 		Has(hostLineNow, "!TheLineIsAgreed(theFile.servers[hostChoice])") && hostYes != std::string::npos &&
 		hostYes < roomOpened.find("shared->hostLine = theFile.servers[place];"),
-		"a find, an access request, a relay's keys and a host's listing each hand the thread a line only after that line's yes");
-	Check(CountOf(source, "memcpy(shared->visitLines, lines,") == 1 && CountOf(source, "shared->accessLines[place] = theFile.servers[place];") == 1 &&
+		"a find, a relay's keys and a host's listing each hand the thread a line only after that line's yes");
+	Check(CountOf(source, "memcpy(shared->visitLines, lines,") == 1 &&
 		CountOf(source, "shared->keysLine = theFile.servers[place];") == 1 && CountOf(source, "shared->hostLine = theFile.servers[place];") == 1 &&
-		Has(source, "AskForAccessOn(place, accessLines[place], accessBody, accessFingerprint);") &&
 		Has(source, "ReadTheRelayKeysOn(keysPlace, keysLine, keysRegion, keysAsking);") && Has(source, "UseTheHostLine(hostPlace, hostLine);") &&
-		Has(source, "NewServer(lines[v])") && CountOf(source, "NewServer(") == 7 && CountOf(source, "Call(shared,") == 0,
+		Has(source, "NewServer(lines[v])") && CountOf(source, "NewServer(") == 6 && CountOf(source, "Call(shared,") == 0,
 		"and the thread calls only those lines: each visit is made from one of them, and nothing is called through the list's own state");
 
 	// Each line's relay region, for the host page (added 2026-11-11 by Melanikus for the AvP port): the one word a server sent that the
@@ -939,14 +973,52 @@ static void TestTheCalls()
 		Has(lineNow, "out->region[kRelayListRegionLetters] = 0;"),
 		"a line's relay region comes only from a visit that answered with keys matching the line, is cleared as a find starts, and is copied out ended");
 
+	// THE OPEN SERVERS' PASSWORD (added 2026-12-02): whether a line's relay asks for one goes the way its region does, from the same good
+	// check of its server, to the line's row and, with a relay's keys, to networking.cpp
+	std::string const passwordCheck = SourceSlice(source, "const char *CheckTheServer(Shared *s)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const goodAt = passwordCheck.find("if (good)");
+	Check(Has(passwordCheck, "RelayList_ReadRelayKeys(s->keysAnswer, a.bytes, region, keys.p384, keys.kem, &asksPassword,\n\t\t\t&wantsPlayerId);") && goodAt != std::string::npos &&
+		passwordCheck.find("s->relayAsksPassword = asksPassword;") > goodAt && CountOf(source, "relayAsksPassword = ") == 1,
+		"whether a relay asks for a password is kept only from a check whose keys matched the line");
+	// (Whether its server was open was kept the same way, for the access request alone: it went with that request, version 118, and an
+	// answer that still says so is refused, above.)
+	Check(!Has(source, "isOpen") && !Has(ReadSource("3dc/relay_list_text.cpp"), "readOpen") && !Has(ReadSource("3dc/relay_list_text.h"), "bool *open"),
+		"SOURCE: whether a server is open is kept nowhere: every server is open now");
+	// Added 2026-12-03 for the AvP port (version 118): and whether its relay wants the player's ID, the same way
+	size_t const playerIdKept = passwordCheck.find("s->relayWantsPlayerId = wantsPlayerId;");
+	Check(playerIdKept != std::string::npos && playerIdKept > goodAt && playerIdKept < passwordCheck.find("s->keyState = good ? kKeyGood : kKeyRefused;") &&
+		CountOf(source, "relayWantsPlayerId = ") == 1, "whether a relay wants the player's ID is kept only from a check whose keys matched the line");
+	Check(visitAll.find("asksPassword = visit->relayAsksPassword;") > regionKept && Has(visitAll, "shared->linePasswords[place] = asksPassword;") &&
+		CountOf(source, "shared->linePasswords[place] = false;") == 1 && Has(lineNow, "out->asksPassword = shared->linePasswords[place];"),
+		"and a line's row has it from the same visit as its region, cleared as a find starts");
+	std::string const keysCame = SourceSlice(source, "int RelayList_RelayKeysCameOn(", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(source, "gotPassword = visit->relayAsksPassword;") && Has(source, "shared->keysAsksPassword = gotPassword;") &&
+		Has(keysCame, "*asksPassword = false;") && Has(keysCame, "*asksPassword = shared->keysAsksPassword;"),
+		"and networking.cpp has it with the relay's keys, false unless they came");
+	// Added 2026-12-03 for the AvP port (version 118): and whether the relay wants the player's ID, the same way
+	Check(Has(source, "gotPlayerId = visit->relayWantsPlayerId;") && Has(source, "shared->keysWantsPlayerId = gotPlayerId;") &&
+		Has(keysCame, "*wantsPlayerId = false;") && Has(keysCame, "*wantsPlayerId = shared->keysWantsPlayerId;"),
+		"and whether its relay wants the player's ID comes with the keys the same way, false unless they came");
+
+	// The passwords themselves: held by line for the run on the main thread alone, never in Shared, a visit, the log or a file; wiped after
+	// a refusal, and as the game quits
+	std::string const quitWipe = SourceSlice(source, "void RelayList_BeforeQuitting(unsigned int mostMs)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const refusedOn = SourceSlice(source, "void RelayList_PasswordRefusedOn(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const textOn = SourceSlice(source, "char *RelayList_PasswordTextOn(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(quitWipe, "NetCrypto_Wipe(linePasswordTexts, sizeof(linePasswordTexts));"), "every password typed this run is wiped as the game quits");
+	Check(Has(refusedOn, "NetCrypto_Wipe(linePasswordTexts[place], sizeof(linePasswordTexts[place]));") && Has(refusedOn, "linePasswordRefused[place] = true;"),
+		"one the relay refused is wiped, and its row says so");
+	Check(Has(textOn, "return place >= 0 && place < theFile.serverCount ? linePasswordTexts[place] : NULL;") &&
+		Has(lineNow, "out->passwordRefused = linePasswordRefused[place] && linePasswordTexts[place][0] == 0;") && CountOf(source, "linePasswordTexts") == 7,
+		"and they're read nowhere else: only a line servers.cfg has, and never by the list's thread, a visit, the log or a file");
+
 	// Each line's ping (added 2026-11-11 by Melanikus for the AvP port, after the owner's picture run: lines asked only for their keys or
-	// their access showed "no ping yet"): every visit to a line files its round trip, a find's, a relay keys' and an access request's, and a
-	// find no longer wipes the last one before it measures again
+	// their access showed "no ping yet"): every visit to a line files its round trip, a find's and a relay keys' (an access request's too, till
+	// version 118), and a find no longer wipes the last one before it measures again
 	std::string const keysVisit = SourceSlice(source, "void ReadTheRelayKeysOn(", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
-	std::string const accessVisit = SourceSlice(source, "void AskForAccessOn(int place, const ServersCfgServer &line, const char *body,", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(visitAll, "shared->linePings[place] = visit ? visit->pingMs : -1;") &&
 		Has(keysVisit, "if (place >= 0 && place < kServersCfgMostLines)\n\t\t{\n\t\t\tshared->linePings[place] = visit ? visit->pingMs : -1;") &&
-		Has(accessVisit, "shared->linePings[place] = visit ? visit->pingMs : -1;") && CountOf(source, "shared->linePings[place] = ") == 3,
+		CountOf(source, "shared->linePings[place] = ") == 2,
 		"every visit to a line files that line's ping, and nothing else writes it");
 
 	// A line just given its yes is found at once, so its games and its ping come without leaving the page (the owner's "all authorized ones
@@ -956,14 +1028,15 @@ static void TestTheCalls()
 	Check(Has(yesGiven, "\tRelayList_FindGames();\n\treturn true;"), "a yes starts a find, as it's given");
 
 	std::string const agreed =SourceSlice(source, "bool TheLineIsAgreed(const ServersCfgServer &line)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
-	// Modified 2026-11-10 by Melanikus (Third) for the AvP port: a Hudson run with yespage= gets past only after its own Yes on the page,
-	// held for that run alone (hudson_plan_test reads where that Yes goes, and that it's never kept). Modified 2026-11-11 by Melanikus for
-	// the AvP port: that Yes is each line's own too, by the line's hash.
-	size_t const hudsonFirst = agreed.find("\t{\n\t\tif (HudsonRunIsOn)\n\t\t{\n\t\t\tuint8_t runHash[kServersTrustHashBytes];\n\t\t\treturn !hudsonRunShowsTheYesPage || "
+	// Modified 2026-11-10: a Hudson run with yespage= gets past only after its own Yes on the page, held for that run alone
+	// (hudson_plan_test reads where that Yes goes, and that it's never kept). Modified 2026-11-11: that Yes is each line's own too, by the
+	// line's hash. Modified 2026-12-02 (the open servers): our own lines go first, with no yes (test 26), so the Hudson branch is the
+	// second way past, not the first.
+	size_t const hudsonFirst = agreed.find("\t\tif (HudsonRunIsOn)\n\t\t{\n\t\t\tuint8_t runHash[kServersTrustHashBytes];\n\t\t\treturn !hudsonRunShowsTheYesPage || "
 		"(LineHash(line, runHash) && ServersTrust_Has(hudsonRunYeses, runHash));\n\t\t}");
 	Check(hudsonFirst != std::string::npos && hudsonFirst < agreed.find("if (!yesesRead)") && Has(agreed, "return LineHash(line, hash) && ServersTrust_Has(yeses, hash);") &&
 		Has(source, "extern bool HudsonRunIsOn;") && !Has(source, "HudsonRunIsOn =") && !Has(source, "HudsonRunIsOn=") ,
-		"the one way past it is a Hudson run, which this file only reads; anyone else's line needs its own hash among the kept yeses");
+		"the ways past it are our own lines (test 26) and a Hudson run, which this file only reads; anyone else's line needs its own hash among the kept yeses");
 	std::string const hashing = SourceSlice(source, "bool LineHash(const ServersCfgServer &line, uint8_t hash[kServersTrustHashBytes])", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(hashing, "ServersTrust_HashInput(line.address, line.listPort, line.relayPort, line.fingerprint, input) && NetCrypto_Sha256(&piece, 1, hash);"),
 		"a yes is the SHA-256 of the line's address, ports and fingerprint (servers_trust.h)");
@@ -1002,7 +1075,7 @@ static void TestTheCalls()
 	Check(takenOff != std::string::npos && caughtUp != std::string::npos && takenOff < caughtUp && Has(thread, "SetEvent(shared->endDone);"),
 		"the list's thread says it has caught up only once the DELETE has been sent");
 
-	// The host's whole id (net_identity.h). networking.cpp gives it once this run's identity is made. A room that opens before then isn't
+	// The host's whole id (net_identity.h). networking.cpp gives it once the room's game identity is made. A room that opens before then isn't
 	// listed at all, rather than listed with nothing a joiner could check, and the listing keeps the one it opened with for its whole life,
 	// as a PUT must carry the POST's (a different one is refused by the list).
 	std::string const identity = SourceSlice(source, "void RelayList_HostIdentity(const uint8_t hostId[kNetIdentityIdBytes])\n{", "\n}\n",
@@ -1025,7 +1098,7 @@ static void TestTheCalls()
 	// ends without one keeps its words; keys that don't match stay refused.
 	std::string const check = SourceSlice(source, "const char *CheckTheServer(Shared *s)\n\t{", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const startsAgain = check.find("s->serverWhy = NULL;");
-	size_t const asks = check.find("Answer const a = CallChecked(s, L\"GET\", L\"/v1/relay-keys\"");
+	size_t const asks = check.find("Answer a = CallChecked(s, L\"GET\", L\"/v1/relay-keys\"");   // not const since 2026-12-03: made again (TestTheFirstCallAgain)
 	Check(startsAgain != std::string::npos && asks != std::string::npos && startsAgain < asks,
 		"SOURCE: each check of the server starts as \"no answer yet\", whatever the last one ended with");
 	Check(Has(check, "return CantUse(s, a.why);") && Has(check, "return CantUse(s, kSaidNo);") && Has(check, "return CantUse(s, RelayList_RefusalWords(refusal));"),
@@ -1263,284 +1336,64 @@ static void TestAddresses()
 		"nothing in relay_list.cpp looks a name up");
 }
 
-// ---- Asking for online access (server #24). Added 2026-11-09 by Melanikus for the AvP port.
-
-static void TestAccessCodes()
+// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks). The access
+// request (server #24) went, and its text with it: its body, the reader of its answer, the answer's words, the refusals only that reader
+// gave, and the reader's fingerprint kind, which only its answer had. And the Online page's name to send went with its rule, as only the
+// request carried a name. REMOVED-CODE.md says where to read them.
+static void TestNoAccessRequestText()
 {
-	puts("16. the access code made from a fingerprint");
+	puts("17. version 118: no access request's text, and no name to send");
+	std::string const textHeader = ReadSource("3dc/relay_list_text.h");
+	std::string const textSource = ReadSource("3dc/relay_list_text.cpp");
+	std::string const onlinePage = ReadSource("3dc/avp/win95/frontend/online_page.cpp");
+	Check(textHeader.size() > 1000 && textSource.size() > 1000 && onlinePage.size() > 1000,
+		"relay_list_text.h, relay_list_text.cpp and online_page.cpp were found and read, from the top of the repository");
+	Check(!Has(textHeader, "RelayList_AccessBody") && !Has(textHeader, "RelayList_ReadAccess") && !Has(textHeader, "RelayAccessAnswer") &&
+		!Has(textHeader, "RelayAccess_AnswerWords") && !Has(textHeader, "kRelayAccessKeyLetters") && !Has(textHeader, "kRelayAccessMostBodyBytes") &&
+		!Has(textHeader, "kRelayAccessMostAnswerBytes") && !Has(textHeader, "kRelayListBadFingerprint") && !Has(textHeader, "kRelayListBadStatus") &&
+		!Has(textHeader, "kRelayListBadWord") && !Has(textHeader, "kRelayListNotOurKey") && !Has(textSource, "kKindFingerprint") &&
+		!Has(textSource, "access-requests") && !Has(textHeader, "access-requests"),
+		"SOURCE: the list's text has no access request: no body, no answer or words for one, and no refusal or kind only its answer had");
+	Check(!Has(textHeader, "RelayAccess_Name") && !Has(textHeader, "kRelayAccessName") && !Has(onlinePage, "OnlinePageName") &&
+		!Has(onlinePage, "RelayAccess_") && !Has(onlinePage, "TEXTSTRING_ACCESS_NAME"),
+		"SOURCE: and no name to send: its rule, its row on the Online page and the page's words for it are gone");
 
-	// The same examples are in the server's own test of its approve command, so both sides make the same code from the same fingerprint.
-	// They were worked out a second way, with whole-number arithmetic rather than bit by bit (Fourth's access-code.js, 2026-11-09).
-	// Modified 2026-11-10 by Melanikus for the AvP port: the code is 8 letters now (relay_list_text.h, RelayAccess_Code), each example's
-	// the first 8 of its 16 before, worked out again in Node with the game's alphabet; the 80th bit's two examples moved to the 40th.
-	struct Example
+	// And net_identity.h reads no fingerprint from hex any more: the access answer's reader was its one caller in the game
+	std::string const identityHeader = ReadSource("3dc/net_identity.h");
+	Check(identityHeader.size() > 1000 && !Has(identityHeader, "NetIdentity_FingerprintFromHex") &&
+		!Has(identityHeader, "kNetIdentityFingerprintHexBytes"),
+		"SOURCE: and net_identity.h has no reader of a fingerprint's hex, nor its size: its one caller in the game went");
+
+	// And the request's words, which nothing shows any more (modified 2026-12-03 for the AvP port): the name to send's, the request's own
+	// waits and refusals, and a new identity's wait for every answer. The Online page's header says nothing of a server letting this PC
+	// in or approving it, nor of the access code's row, which went with the open servers.
+	std::string const ids = ReadSource("3dc/avp/langenum.h");
+	std::string const words = ReadSource("3dc/avp/language.cpp");
+	std::string const pageHeader = ReadSource("3dc/avp/win95/frontend/online_page.h");
+	Check(ids.size() > 1000 && words.size() > 1000 && pageHeader.size() > 1000, "langenum.h, language.cpp and online_page.h were found and read");
+	const char *const idsGone[] = { "TEXTSTRING_ACCESS_NAME,", "TEXTSTRING_ACCESS_NAME_HELP,", "TEXTSTRING_ACCESS_CANT_REACH,",
+		"TEXTSTRING_ACCESS_WAIT_A_MINUTE,", "TEXTSTRING_ACCESS_NAME_EMPTY,", "TEXTSTRING_ACCESS_NAME_TOO_LONG,", "TEXTSTRING_ACCESS_NAME_BAD_LETTER,",
+		"TEXTSTRING_ACCESS_NAME_SPACE_AT_END,", "TEXTSTRING_ACCESS_NAME_LEFT_OUT,", "TEXTSTRING_ONLINE_NEWID_WAIT,",
+		// and, since no identity is kept (modified 2026-12-03 for the AvP port, version 118), a new identity's row, question and answers, and
+		// the words for an identity that couldn't be used or isn't there
+		"TEXTSTRING_ACCESS_NEWID,", "TEXTSTRING_ACCESS_NO_IDENTITY,", "TEXTSTRING_ACCESS_KEPT_UNUSABLE,", "TEXTSTRING_ACCESS_NEWID_EXPLAIN,",
+		"TEXTSTRING_ACCESS_NEWID_YES,", "TEXTSTRING_ACCESS_NEWID_NO,", "TEXTSTRING_ACCESS_NEWID_MADE,", "TEXTSTRING_ACCESS_NEWID_FAILED,",
+		"TEXTSTRING_ONLINE_NEWID_HELP," };
+	bool noIdLeft = true;
+
+	for (const char *id : idsGone)
 	{
-		const char *fingerprint;
-		const char *code;
-		const char *what;
-	};
-
-	Example const examples[] = {
-		{ "00000000000000000000000000000000", "2222-2222", "all 0 is the alphabet's first letter, 8 times" },
-		{ "ffffffffffffffffffffffffffffffff", "ZZZZ-ZZZZ", "all 1s is its last" },
-		{ "000102030405060708090a0b0c0d0e0f", "222J-62S6", "a fingerprint counting up" },
-		{ "0123456789abcdef0123456789abcdef", "26KN-CTWB", "another" },
-		{ "f0e1d2c3b4a5968778695a4b3c2d1e0f", "Y5JX-7JXN", "and one counting down" },
-		{ "80000000000000000000000000000000", "J222-2222", "the highest bit of the first byte is the first letter's highest" },
-		{ "00000000010000000000000000000000", "2222-2223", "the 40th bit is the last letter's lowest" },
-		{ "0000000000ffffffffffffffffffffff", "2222-2222", "bits past the 40th make no difference" },
-		{ "08421084210000000000000000000000", "3333-3333", "and each letter is exactly 5 bits" }
-	};
-
-	for (size_t i = 0; i < sizeof(examples) / sizeof(examples[0]); i++)
-	{
-		uint8_t fingerprint[kNetIdentityFingerprintBytes];
-		char code[kRelayAccessCodeTextBytes];
-		memset(code, 'x', sizeof(code));
-		bool const read = NetIdentity_FingerprintFromHex(examples[i].fingerprint, fingerprint);
-		RelayAccess_Code(fingerprint, code);
-		Check(read && strcmp(code, examples[i].code) == 0, examples[i].what);
-
-		if (read && strcmp(code, examples[i].code) != 0)
-		{
-			printf("          it made %.10s, not %s\n", code, examples[i].code);
-		}
-	}
-}
-
-static void TestAccessNames()
-{
-	puts("17. the name an access request is sent with");
-
-	Check(RelayAccess_NameRefusal("Melanikus") == kRelayAccessNameGood && RelayAccess_NameRefusal("A") == kRelayAccessNameGood &&
-		RelayAccess_NameRefusal("Dwayne Hicks") == kRelayAccessNameGood, "a plain name can be sent, with spaces inside it");
-	Check(RelayAccess_NameRefusal("ABCDEFGHIJKLMNO") == kRelayAccessNameGood, "and one of 15 letters");
-	Check(RelayAccess_NameRefusal("ABCDEFGHIJKLMNOP") == kRelayAccessNameTooLong, "but not one of 16");
-	Check(RelayAccess_NameRefusal("") == kRelayAccessNameEmpty && RelayAccess_NameRefusal(NULL) == kRelayAccessNameEmpty, "nor an empty one");
-	Check(RelayAccess_NameRefusal(" Ripley") == kRelayAccessNameSpaceAtAnEnd && RelayAccess_NameRefusal("Ripley ") == kRelayAccessNameSpaceAtAnEnd,
-		"nor one with a space first or last");
-	Check(RelayAccess_NameRefusal("Bishop\"") == kRelayAccessNameBadLetter && RelayAccess_NameRefusal("C:\\Bishop") == kRelayAccessNameBadLetter,
-		"nor one with a \" or a \\, which would need escaping");
-	Check(RelayAccess_NameRefusal("Bis\thop") == kRelayAccessNameBadLetter && RelayAccess_NameRefusal("Bis\x7Fhop") == kRelayAccessNameBadLetter &&
-		RelayAccess_NameRefusal("Jos\xE9") == kRelayAccessNameBadLetter && RelayAccess_NameRefusal("\x1B[2J") == kRelayAccessNameBadLetter,
-		"nor one with a tab, a delete, a letter outside ASCII, or a terminal's escape");
-
-	bool everyOtherSignGoes = true;
-
-	for (int c = 0x20; c <= 0x7E; c++)
-	{
-		char name[4] = { 'a', static_cast<char>(c), 'b', '\0' };
-		bool const allowed = c != '"' && c != '\\';
-		everyOtherSignGoes = everyOtherSignGoes && ((RelayAccess_NameRefusal(name) == kRelayAccessNameGood) == allowed);
+		noIdLeft = noIdLeft && !Has(ids, id);
 	}
 
-	Check(everyOtherSignGoes, "every other printable character can be in a name, and those two can't");
-
-	char name[kRelayAccessNameMostBytes + 1];
-	RelayAccess_NameFromProfile("Melanikus", 16, name);
-	Check(strcmp(name, "Melanikus") == 0, "a profile's name is the name to start from");
-	RelayAccess_NameFromProfile("  Ripley  ", 16, name);
-	Check(strcmp(name, "Ripley") == 0, "with the spaces at its ends taken off");
-	RelayAccess_NameFromProfile("Jos\xE9 \"Hicks\"", 16, name);
-	Check(strcmp(name, "Jos Hicks") == 0, "and the letters a name can't have left out");
-	RelayAccess_NameFromProfile("ABCDEFGHIJKLMNOPQRST", 32, name);
-	Check(strcmp(name, "ABCDEFGHIJKLMNO") == 0, "cut to 15 letters");
-	RelayAccess_NameFromProfile("ABCDEFGHIJKLMN P", 32, name);
-	Check(strcmp(name, "ABCDEFGHIJKLMN") == 0 && RelayAccess_NameRefusal(name) == kRelayAccessNameGood,
-		"and with a space the cut leaves at the end taken off too");
-	RelayAccess_NameFromProfile("ABCDEFGH", 4, name);
-	Check(strcmp(name, "ABCD") == 0, "a profile's name is read no further than its room, ended or not");
-	RelayAccess_NameFromProfile("\xE9\xE9\"\\", 16, name);
-	Check(name[0] == '\0', "a name with nothing left is empty, for the player to type one");
-	RelayAccess_NameFromProfile(NULL, 16, name);
-	Check(name[0] == '\0', "and so is no name at all");
-
-	// Whether letters were left out, for the page to say so (Secondary's dry run of beta.2, T2.2; added 2026-11-09)
-	Check(RelayAccess_NameLeftLettersOut("Jos\xE9 \"Hicks\"", 16) && RelayAccess_NameLeftLettersOut("a\\b", 16) &&
-		RelayAccess_NameLeftLettersOut("Tab\there", 16), "an accent, \", \\ or anything not printable is a letter left out");
-	Check(!RelayAccess_NameLeftLettersOut("Melanikus", 16) && !RelayAccess_NameLeftLettersOut("  Ripley  ", 16) &&
-		!RelayAccess_NameLeftLettersOut("ABCDEFGHIJKLMNOPQRST", 32), "spaces at the ends, and the cut to 15, aren't letters left out");
-	Check(!RelayAccess_NameLeftLettersOut("ABC\xE9", 3) && !RelayAccess_NameLeftLettersOut(NULL, 16),
-		"and a profile's name is read no further than its room, nor at all when there's none");
-
-	// The page's words for each reason are the Online page's own (online_page.cpp, NameWords)
-}
-
-// A made-up identity's public halves: 04, then byte i is (i * 37 + 11) & 255, the same as access-code.js
-static void MadeUpStatics(uint8_t statics[kNetIdentityStaticBytes])
-{
-	statics[0] = 0x04;
-
-	for (size_t i = 1; i < kNetIdentityStaticBytes; i++)
-	{
-		statics[i] = static_cast<uint8_t>((i * 37 + 11) & 255);
-	}
-}
-
-static void TestAccessBody()
-{
-	puts("18. the body of an access request");
-
-	uint8_t statics[kNetIdentityStaticBytes];
-	MadeUpStatics(statics);
-	char body[kRelayAccessMostBodyBytes + 1];
-	Check(RelayList_AccessBody("Melanikus", statics, body, sizeof(body)), "a request with a good name and an identity's key is written");
-
-	std::string const text = body;
-	std::string const start = "{\"v\":1,\"name\":\"Melanikus\",\"key\":\"";
-	Check(text.compare(0, start.size(), start) == 0 && text.size() == start.size() + kRelayAccessKeyLetters + 2 &&
-		text.compare(text.size() - 2, 2, "\"}") == 0, "it's {\"v\":1,\"name\":\"...\",\"key\":\"...\"}, and the key is exactly 2,220 letters");
-
-	std::string const key = text.size() > start.size() + 2 ? text.substr(start.size(), text.size() - start.size() - 2) : std::string();
-	Check(key.compare(0, 12, "BDBVep/E6Q4z") == 0 && key.size() >= 12 && key.compare(key.size() - 12, 12, "Y4it0vccQWaL") == 0 &&
-		key.find('=') == std::string::npos, "it starts and ends as standard base64 does it, with no = at the end");
-
-	// Read back here, a letter at a time, to the bytes it was made from
-	static const char kLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	bool readsBack = key.size() == kRelayAccessKeyLetters;
-
-	for (size_t i = 0; readsBack && i + 4 <= key.size(); i += 4)
-	{
-		uint32_t three = 0;
-
-		for (size_t j = 0; j < 4; j++)
-		{
-			const char *const at = strchr(kLetters, key[i + j]);
-			readsBack = readsBack && at != NULL && *at != '\0';
-			three = three * 64 + (at ? static_cast<uint32_t>(at - kLetters) : 0);
-		}
-
-		size_t const byte = i / 4 * 3;
-		readsBack = readsBack && statics[byte] == ((three >> 16) & 255) && statics[byte + 1] == ((three >> 8) & 255) &&
-			statics[byte + 2] == (three & 255);
-	}
-
-	Check(readsBack, "and it reads back to the identity's public halves, every byte");
-
-	Check(!RelayList_AccessBody("Bishop\"", statics, body, sizeof(body)) && body[0] == '\0', "a name that breaks the rule isn't sent");
-	Check(!RelayList_AccessBody("", statics, body, sizeof(body)) && body[0] == '\0', "nor an empty one");
-
-	uint8_t none[kNetIdentityStaticBytes] = {};
-	Check(!RelayList_AccessBody("Melanikus", none, body, sizeof(body)) && body[0] == '\0' &&
-		!RelayList_AccessBody("Melanikus", NULL, body, sizeof(body)), "nor an identity that was never made");
-
-	size_t const needed = text.size() + 1;
-	Check(!RelayList_AccessBody("Melanikus", statics, body, needed - 1) && body[0] == '\0', "a body with a byte too little room isn't written");
-	Check(RelayList_AccessBody("Melanikus", statics, body, needed), "and one with exactly its room is");
-	Check(needed - 1 > kRelayListMostBodyBytes && needed - 1 <= kRelayAccessMostBodyBytes,
-		"it's bigger than the 1 KB the list's other calls take, and within the 4 KB this one does");
-}
-
-// Reads an access answer, and gives back the refusal; answer is left alone unless it was read
-static RelayListRefusal Access(int status, const std::string &body, const uint8_t *ours, RelayAccessAnswer *answer)
-{
-	return RelayList_ReadAccess(status, body.data(), body.size(), ours, answer);
-}
-
-static void TestAccessAnswers()
-{
-	puts("19. the answer to an access request");
-
-	const char *const ourHex = "0123456789abcdef0123456789abcdef";
-	uint8_t ours[kNetIdentityFingerprintBytes];
-	NetIdentity_FingerprintFromHex(ourHex, ours);
-	std::string const fp = std::string("\"fp\":\"") + ourHex + "\"";
-
-	RelayAccessAnswer answer = kRelayAccessClosed;
-	bool allFour = Access(200, "{\"v\":1," + fp + ",\"state\":\"waiting\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessWaiting;
-	allFour = allFour && Access(200, "{\"v\":1," + fp + ",\"state\":\"approved\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessApproved;
-	allFour = allFour && Access(200, "{\"v\":1," + fp + ",\"state\":\"refused\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessRefused;
-	allFour = allFour && Access(200, "{\"v\":1," + fp + ",\"state\":\"revoked\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessRevoked;
-	Check(allFour, "each of the four states is read, about this PC's own key");
-
-	Check(Access(200, " {\n \"state\" : \"approved\" , " + fp + ", \"v\":1 }\n", ours, &answer) == kRelayListAccepted && answer == kRelayAccessApproved,
-		"with the fields in any order, and spaces between them");
-
-	bool allErrors = Access(400, "{\"v\":1,\"error\":\"name\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessBadName;
-	allErrors = allErrors && Access(400, "{\"v\":1,\"error\":\"key\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessBadKey;
-	allErrors = allErrors && Access(400, "{\"v\":1,\"error\":\"shape\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessBadShape;
-	allErrors = allErrors && Access(429, "{\"v\":1,\"error\":\"busy\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessBusy;
-	allErrors = allErrors && Access(503, "{\"v\":1,\"error\":\"closed\"}", ours, &answer) == kRelayListAccepted && answer == kRelayAccessClosed;
-	Check(allErrors, "and each error, with its own status");
-
-	// From here on every answer is refused, and answer has to be left as it was
-	RelayAccessAnswer const untouched = static_cast<RelayAccessAnswer>(99);
-
-	struct Bad
-	{
-		int status;
-		std::string body;
-		RelayListRefusal why;
-		const char *what;
-	};
-
-	std::string const waiting = "{\"v\":1," + fp + ",\"state\":\"waiting\"}";
-	Bad const bad[] = {
-		{ 201, waiting, kRelayListBadStatus, "a status other than 200, 400, 429 and 503 is refused: 201" },
-		{ 404, "{\"v\":1,\"error\":\"name\"}", kRelayListBadStatus, "404" },
-		{ 500, "{\"v\":1,\"error\":\"closed\"}", kRelayListBadStatus, "and 500" },
-		{ 200, "{\"v\":1," + fp + ",\"state\":\"busy\"}", kRelayListBadWord, "an error's word as a state is refused" },
-		{ 429, "{\"v\":1,\"error\":\"name\"}", kRelayListBadWord, "and an error's word with another error's status" },
-		{ 503, "{\"v\":1,\"error\":\"busy\"}", kRelayListBadWord, "busy is 429's, not 503's" },
-		{ 200, "{\"v\":1," + fp + ",\"state\":\"Waiting\"}", kRelayListBadWord, "a word in other letters is another word" },
-		{ 200, "{\"v\":1," + fp + ",\"state\":\"approvedx\"}", kRelayListBadWord, "a word longer than any of the protocol's is refused" },
-		{ 200, "{\"v\":1," + fp + ",\"state\":\"\"}", kRelayListBadWord, "and an empty one" },
-		{ 200, "{\"v\":1,\"fp\":\"0123456789abcdef0123456789abcdee\",\"state\":\"approved\"}", kRelayListNotOurKey,
-			"an approval for another key isn't taken for this PC's" },
-		{ 200, "{\"v\":1,\"fp\":\"0123456789ABCDEF0123456789ABCDEF\",\"state\":\"waiting\"}", kRelayListBadFingerprint,
-			"a fingerprint in capital letters isn't one" },
-		{ 200, "{\"v\":2," + fp + ",\"state\":\"waiting\"}", kRelayListBadNumber, "a version other than 1 is refused" },
-		{ 200, "{" + fp + ",\"state\":\"waiting\"}", kRelayListFieldMissing, "and an answer without one" },
-		{ 200, "{\"v\":1,\"state\":\"waiting\"}", kRelayListFieldMissing, "a state without its fingerprint is refused" },
-		{ 200, "{\"v\":1," + fp + ",\"state\":\"waiting\",\"queue\":3}", kRelayListUnknownField, "and one with a field the protocol hasn't" },
-		{ 200, "{\"v\":1," + fp + ",\"state\":\"waiting\",\"state\":\"approved\"}", kRelayListFieldTwice, "and one with a field twice" },
-		{ 200, "{\"v\":1,\"error\":\"busy\"}", kRelayListUnknownField, "a 200 with an error is refused" },
-		{ 400, "{\"v\":1," + fp + ",\"state\":\"approved\"}", kRelayListUnknownField, "and a 400 with a state" },
-		{ 200, waiting + "{}", kRelayListMoreAfterTheEnd, "anything after the answer is refused" },
-		{ 200, "[" + waiting + "]", kRelayListNotAnObject, "an answer that isn't an object is refused" },
-		{ 200, "", kRelayListEndsTooSoon, "and an empty one" },
-		{ 200, waiting.substr(0, waiting.size() - 1), kRelayListEndsTooSoon, "and one that stops before its end" },
-		{ 200, std::string("{\"v\":1,\0", 8) + fp + ",\"state\":\"waiting\"}", kRelayListHasAZero, "and one with a 0 byte in it" },
-		{ 200, waiting + std::string(kRelayAccessMostAnswerBytes + 1 - waiting.size(), ' '), kRelayListTooBig,
-			"and one a byte bigger than any honest answer, even if it's only spaces" }
-	};
-
-	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
-	{
-		answer = untouched;
-		RelayListRefusal const why = Access(bad[i].status, bad[i].body, ours, &answer);
-		Check(why == bad[i].why && answer == untouched, bad[i].what);
-
-		if (why != bad[i].why)
-		{
-			printf("          it said: %s\n", RelayList_RefusalWords(why));
-		}
-	}
-
-	answer = untouched;
-	std::string const spaced = waiting + std::string(kRelayAccessMostAnswerBytes - waiting.size(), ' ');
-	Check(Access(200, spaced, ours, &answer) == kRelayListAccepted && answer == kRelayAccessWaiting, "an answer of exactly 512 bytes is read");
-
-	answer = untouched;
-	Check(Access(200, waiting, NULL, &answer) == kRelayListNotOurKey && answer == untouched, "and none is taken without this PC's own key to hold it to");
-	Check(RelayList_ReadAccess(200, NULL, 10, ours, &answer) == kRelayListEndsTooSoon && answer == untouched &&
-		RelayList_ReadAccess(200, waiting.data(), waiting.size(), ours, NULL) == kRelayListEndsTooSoon, "nor with no answer, or nowhere to put it");
-
-	bool allHaveWords = true;
-	bool allDiffer = true;
-
-	for (int a = kRelayAccessWaiting; a <= kRelayAccessClosed; a++)
-	{
-		const char *const words = RelayAccess_AnswerWords(static_cast<RelayAccessAnswer>(a));
-		allHaveWords = allHaveWords && words && words[0] && strstr(words, "no words") == NULL;
-
-		for (int b = kRelayAccessWaiting; b < a; b++)
-		{
-			allDiffer = allDiffer && strcmp(words, RelayAccess_AnswerWords(static_cast<RelayAccessAnswer>(b))) != 0;
-		}
-	}
-
-	Check(allHaveWords && allDiffer, "each answer has words of its own, for the log");
+	Check(noIdLeft && !Has(words, "\t\"Name to send\",\n") && !Has(words, "\t\"Couldn't reach the server.\",\n") &&
+		!Has(words, "\t\"Wait a minute before asking again.\",\n") && !Has(words, "\t\"Type a name to send first.\",\n") &&
+		!Has(words, "\t\"Wait for every server's answer first, then make a new identity.\",\n") && !Has(words, "new identity") &&
+		!Has(words, "The identity kept on this PC"),
+		"SOURCE: none of the request's words is left, nor their ids: the name to send's, its waits and refusals, and a new identity's, any of them");
+	Check(!Has(pageHeader, "let this PC in") && !Has(pageHeader, "has approved this PC") && !Has(pageHeader, "approve you again") &&
+		!Has(pageHeader, "Copy access code"),
+		"SOURCE: and the Online page's header says nothing of a server letting this PC in or approving it, nor of Copy access code");
 }
 
 // Added 2026-11-09 by Melanikus for the AvP port, as version 1's list. Modified 2026-11-10 by Melanikus for the AvP port (#175 PR 3a): version
@@ -1613,19 +1466,26 @@ static bool KeysAreZero(const uint8_t *p384, const uint8_t *kem)
 
 // Modified 2026-11-10 by Melanikus for the AvP port (#175): the region comes back from the answer (GET /v1/relay-keys, asked with no region)
 static char keysRegion[kRelayListRegionLetters + 1];
+// Modified 2026-12-02 (the open servers' password): and whether its relay asks for a password, set to true before each read, so a reader
+// that left it alone would show
+static bool keysPassword;
+// Modified 2026-12-03 for the AvP port (version 118): and whether its relay wants the player's ID, the same way
+static bool keysPlayerId;
 
 static RelayListRefusal ReadKeys(const std::string &answer, uint8_t *p384, uint8_t *kem)
 {
 	memset(keysRegion, 'x', sizeof(keysRegion));
+	keysPassword = true;
+	keysPlayerId = true;
 	memset(p384, 0xA5, kNetCryptoP384PublicBytes);
 	memset(kem, 0xA5, kNetPqKemPublicBytes);
-	return RelayList_ReadRelayKeys(answer.data(), answer.size(), keysRegion, p384, kem);
+	return RelayList_ReadRelayKeys(answer.data(), answer.size(), keysRegion, p384, kem, &keysPassword, &keysPlayerId);
 }
 
-// Nothing of a refused answer is kept: no region, and keys all 0
+// Nothing of a refused answer is kept: no region, no password asked for, and keys all 0
 static bool NothingKept(const uint8_t *p384, const uint8_t *kem)
 {
-	return keysRegion[0] == '\0' && KeysAreZero(p384, kem);
+	return keysRegion[0] == '\0' && !keysPassword && !keysPlayerId && KeysAreZero(p384, kem);
 }
 
 static void TestRelayKeys()
@@ -1656,6 +1516,52 @@ static void TestRelayKeys()
 	Check(ReadKeys(KeysAnswer("sixteen-letters1", goodP384, goodKem), p384, kem) == kRelayListAccepted && strcmp(keysRegion, "sixteen-letters1") == 0,
 		"a region of 16, the most there is, comes back whole");
 
+	// THE PASSWORD (added 2026-12-02, the open servers): a relay only for friends asks for a password before a player hosts or joins. The
+	// list writes "password":1 for one that does, and leaves the field out for one that doesn't, so those answers stay byte for byte what
+	// they were. A whole number, as the list's JSON has no true or false.
+	Check(ReadKeys(good, p384, kem) == kRelayListAccepted && !keysPassword, "a relay that asks for no password leaves \"password\" out: none");
+	Check(ReadKeys(KeysAnswer("newyork", goodP384, goodKem, ",\"password\":1"), p384, kem) == kRelayListAccepted && keysPassword &&
+		strcmp(keysRegion, "newyork") == 0 && !KeysAreZero(p384, kem), "one that asks says \"password\":1, and its keys are read as before");
+	Check(ReadKeys(KeysAnswer("newyork", goodP384, goodKem, ",\"password\":0"), p384, kem) == kRelayListAccepted && !keysPassword,
+		"\"password\":0 is none too");
+	std::string const passwordFirst = "{ \"password\" : 1 , \"mlkem\" : \"" + goodKem + "\" , \"region\" : \"newyork\" , \"p384\" : \"" + goodP384 + "\" }";
+	Check(ReadKeys(passwordFirst, p384, kem) == kRelayListAccepted && keysPassword, "in any place, with room around it");
+
+	// A SERVER OLDER THAN THIS GAME (added 2026-12-03 for the AvP port, version 118). From online-on gate 8 to version 118 the list wrote
+	// "open":1 after the keys of a server whose relay let in any key it hadn't banned. Every server is open now, so "open" went from the
+	// answer, and only a server older than this game still sends it. Its answer is refused by that field's name alone, whatever it holds
+	// and wherever it is, with words of its own, so the line's row tells the player why and whoever keeps the server what to do.
+	const char *const olderFields[] = { ",\"open\":1", ",\"open\":0", ",\"open\":2", ",\"open\":true", ",\"open\":\"1\"", ",\"open\":1,\"open\":1",
+		",\"open\":1,\"password\":1", ",\"password\":1,\"open\":1", ",\"open\":1,\"password\":1,\"playerId\":1" };
+	bool olderRefused = true;
+
+	for (const char *fields : olderFields)
+	{
+		olderRefused = olderRefused && ReadKeys(KeysAnswer("newyork", goodP384, goodKem, fields), p384, kem) == kRelayListOlderServer &&
+			NothingKept(p384, kem);
+	}
+
+	Check(olderRefused, "an answer that still says \"open\", 1, 0 or anything else, alone or with the others, is refused, and nothing of it kept");
+	std::string const openFirst = "{ \"open\" : 1 , \"mlkem\" : \"" + goodKem + "\" , \"region\" : \"newyork\" , \"p384\" : \"" + goodP384 + "\" }";
+	Check(ReadKeys(openFirst, p384, kem) == kRelayListOlderServer && NothingKept(p384, kem), "in any place, with room around it");
+	const char *const olderWords = RelayList_RefusalWords(kRelayListOlderServer);
+	Check(strstr(olderWords, "older than this game") != NULL && strstr(olderWords, "\"open\"") != NULL,
+		"and its words name the cause: the server is older than this game, and its answer still says \"open\"");
+	uint8_t spareP384[kNetCryptoP384PublicBytes];
+	uint8_t spareKem[kNetPqKemPublicBytes];
+	char spareRegion[kRelayListRegionLetters + 1];
+	bool sparePassword = true;
+
+	// THE PLAYER'S ID (added 2026-12-03 for the AvP port, version 118): a relay that wants the player's ID as the game's first sealed
+	// message says "playerId":1 with its keys; one that doesn't leaves it out. Read as "password" is.
+	Check(ReadKeys(good, p384, kem) == kRelayListAccepted && !keysPlayerId, "a relay that wants no ID leaves \"playerId\" out");
+	Check(ReadKeys(KeysAnswer("newyork", goodP384, goodKem, ",\"playerId\":1"), p384, kem) == kRelayListAccepted && keysPlayerId &&
+		!keysPassword && !KeysAreZero(p384, kem), "one that wants it says \"playerId\":1, and its keys are read as before");
+	Check(ReadKeys(KeysAnswer("newyork", goodP384, goodKem, ",\"password\":1,\"playerId\":1"), p384, kem) ==
+		kRelayListAccepted && keysPlayerId && keysPassword, "both, in the order the list writes them, both read");
+	Check(RelayList_ReadRelayKeys(good.data(), good.size(), spareRegion, spareP384, spareKem, &sparePassword, NULL) == kRelayListEndsTooSoon &&
+		!sparePassword && spareRegion[0] == '\0', "nowhere to put whether it wants the ID is refused");
+
 	struct Bad
 	{
 		std::string answer;
@@ -1679,6 +1585,19 @@ static void TestRelayKeys()
 		{ "{\"region\":\"newyork\",\"p384\":\"" + goodP384 + "\"}", kRelayListFieldMissing, "an answer without its ML-KEM key is refused" },
 		{ good + "{}", kRelayListMoreAfterTheEnd, "anything after the answer is refused" },
 		{ "[" + good + "]", kRelayListNotAnEntry, "an answer that isn't one entry is refused" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":2"), kRelayListBadNumber, "a \"password\" that isn't 0 or 1 refuses it all: 2" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":01"), kRelayListBadNumber, "and 01" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":-1"), kRelayListBadNumber, "and -1" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":1.0"), kRelayListBadNumber, "and 1.0" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":\"1\""), kRelayListBadNumber, "and \"1\", as text" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":true"), kRelayListBadNumber, "and true: the list's JSON has none" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":null"), kRelayListBadNumber, "and null" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"password\":1,\"password\":1"), kRelayListFieldTwice, "and \"password\" given twice" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"Password\":1"), kRelayListUnknownField, "\"Password\" isn't \"password\": a field it doesn't have" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"Open\":1"), kRelayListUnknownField, "\"Open\" isn't \"open\": a field the answer never had" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"playerId\":2"), kRelayListBadNumber, "a \"playerId\" that isn't 0 or 1 refuses it all" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"playerId\":1,\"playerId\":1"), kRelayListFieldTwice, "and \"playerId\" given twice" },
+		{ KeysAnswer("newyork", goodP384, goodKem, ",\"playerid\":1"), kRelayListUnknownField, "\"playerid\" isn't \"playerId\"" },
 	};
 
 	for (Bad const &b : bad)
@@ -1692,8 +1611,16 @@ static void TestRelayKeys()
 	zeroed[5] = '\0';
 	Check(ReadKeys(zeroed, p384, kem) == kRelayListHasAZero && NothingKept(p384, kem), "nor one with a 0 byte in it");
 	memset(keysRegion, 'x', sizeof(keysRegion));
-	Check(RelayList_ReadRelayKeys(NULL, 0, keysRegion, p384, kem) == kRelayListEndsTooSoon && NothingKept(p384, kem), "no answer at all is refused");
-	Check(RelayList_ReadRelayKeys(good.data(), good.size(), NULL, p384, kem) == kRelayListBadRegion && KeysAreZero(p384, kem),
+	keysPassword = true;
+	keysPlayerId = true;
+	Check(RelayList_ReadRelayKeys(NULL, 0, keysRegion, p384, kem, &keysPassword, &keysPlayerId) == kRelayListEndsTooSoon && NothingKept(p384, kem),
+		"no answer at all is refused");
+	memset(keysRegion, 'x', sizeof(keysRegion));
+	memset(p384, 0xA5, kNetCryptoP384PublicBytes);
+	memset(kem, 0xA5, kNetPqKemPublicBytes);
+	Check(RelayList_ReadRelayKeys(good.data(), good.size(), keysRegion, p384, kem, NULL, &keysPlayerId) == kRelayListEndsTooSoon && keysRegion[0] == '\0' &&
+		KeysAreZero(p384, kem), "with nowhere to say whether it asks for a password, nothing is read (added 2026-12-02)");
+	Check(RelayList_ReadRelayKeys(good.data(), good.size(), NULL, p384, kem, &keysPassword, &keysPlayerId) == kRelayListBadRegion && KeysAreZero(p384, kem),
 		"and with nowhere to give the region back, nothing is read");
 
 	// How relay_list.cpp asks for them, and gives them to the game (read, not run: it needs the network)
@@ -1783,10 +1710,10 @@ static void TestTheVisitsChosen()
 		"and with nothing to choose from or nowhere to write, nothing is visited");
 }
 
-// Added 2026-11-11 by Melanikus for the AvP port (the owner's ruling for this release: New York and Frankfurt both in it). The servers.cfg
-// the game ships with names exactly those two, New York first; and the game's own list of the servers it ships with (relay_list.cpp,
-// kShippedServers, which says which lines are "ours" from what the game holds, never from the file) is exactly the same two. A server added
-// to or dropped from either, or the two drifting apart, fails here.
+// The servers.cfg the game ships with names exactly one server, New York; and the game's own list of the servers it ships with
+// (relay_list.cpp, kShippedServers, which says which lines are "ours" from what the game holds, never from the file) is exactly the same
+// one. A server added to or dropped from either, or the two drifting apart, fails here. (Modified 2026-12-03: Frankfurt, the second until
+// then, was taken down.)
 static std::vector<std::string> ServerLinesOf(const std::string &text)
 {
 	std::vector<std::string> lines;
@@ -1816,22 +1743,45 @@ static std::vector<std::string> ServerLinesOf(const std::string &text)
 static void TestTheShippedServers()
 {
 	puts("25. the servers the game ships with");
-	char const *const kNewYork = "104.131.35.41  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York";
-	char const *const kFrankfurt = "64.226.98.1  92830f3782fe8f13cf3aeaa5801b0692e622d60b947c899179f1809ae22dd5f0  Frankfurt";
+	char const *const kNewYork = "159.89.247.71  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York";
 
 	std::vector<std::string> const shipped = ServerLinesOf(ReadSource("servers.cfg"));
-	Check(shipped.size() == 2 && shipped[0] == kNewYork && shipped[1] == kFrankfurt,
-		"servers.cfg ships exactly two servers, New York, then Frankfurt");
+	Check(shipped.size() == 1 && shipped[0] == kNewYork, "servers.cfg ships exactly one server, New York");
 
 	std::string const source = ReadSource("3dc/relay_list.cpp");
 	std::string const ours = SourceSlice(source, "static const char kShippedServers[] =\n", ";\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(ours == std::string("static const char kShippedServers[] =\n\t\"") + kNewYork + "\\n\"\n\t\"" + kFrankfurt + "\\n\"" && CountOf(source, "kShippedServers") == 3,
-		"and the game's own list of them is exactly the same two, in the same order, used in one place");
+	Check(ours == std::string("static const char kShippedServers[] =\n\t\"") + kNewYork + "\\n\"" && CountOf(source, "kShippedServers") == 3,
+		"and the game's own list is exactly the same one, used in one place");
 }
 
 // Added 2026-11-10 by Melanikus for the AvP port (#175 2b): every servers.cfg line on the pages, and the player's pick of one. Which line
-// the pick chooses, and the pick's file, are servers_trust_test's and net_identity_store_test's to try; the list's side needs the whole game,
+// the pick chooses, and the pick's file, are servers_trust_test's and servers_yes_store_test's to try; the list's side needs the whole game,
 // so it's read in the code.
+// THE OPEN SERVERS (added 2026-12-02; no more keys to join, and our own servers open): a line that is one of ours (the shipped list, told
+// by its address, ports and pinned key: servers_cfg_test tries ServersCfg_IsShipped on every case) needs no yes, for a player and for a
+// Hudson run alike; a line added by hand still needs its kept yes. The list's side needs the whole game, so it's read in the code:
+// TheLineIsAgreed asks the shipped rule FIRST, before anything else, and "ours" on the pages is the very same rule, so a row can never say
+// "ours" and still ask, or the other way round.
+static void TestTheOpenServers()
+{
+	puts("26. the open servers: our own lines need no yes, a line added by hand still asks (by reading the source)");
+	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const agreed = SourceSlice(source, "bool TheLineIsAgreed(const ServersCfgServer &line)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const shipped = agreed.find("if (ServersCfg_IsShipped(line, ShippedServers()))");
+	size_t const hudson = agreed.find("if (HudsonRunIsOn)");
+	size_t const kept = agreed.find("ServersTrust_Has(yeses, hash)");
+
+	Check(shipped != std::string::npos && agreed.find("return true;", shipped) < hudson,
+		"a line that is one of ours is agreed at once, with no yes");
+	Check(hudson != std::string::npos && shipped < hudson && kept != std::string::npos && hudson < kept,
+		"its test comes first, before a Hudson run's and before the kept yeses, so nothing else can make our own lines ask");
+	Check(kept != std::string::npos && CountOf(agreed, "return true;") == 1,
+		"any other line, a hand-added one with a good pin of its own included, still needs the player's kept yes");
+
+	std::string const ours = SourceSlice(source, "static bool LineIsOurs(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(ours, "ServersCfg_IsShipped(theFile.servers[place], ShippedServers())"), "\"ours\" on the pages is the very same rule");
+}
+
 static void TestTheServerLists()
 {
 	puts("23. every servers.cfg line on the pages, and no pick (by reading the source)");
@@ -1873,6 +1823,12 @@ static void TestTheServerLists()
 	}
 
 	Check(noneContacts, "the server lists contact nothing and start nothing");
+
+	// THE YES IS REMEMBERED (added 2026-12-02): a line that asks, one added by hand (test 26 has our own lines, which don't), asks once on
+	// a PC.
+	std::string const keeping = SourceSlice(source, "bool RelayList_AgreeToTheLineAt(int place)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(keeping, "ServersTrust_Add(&yeses, hash);") && Has(keeping, "ServersYesStore_Keep(yeses)"),
+		"and a yes is remembered (servers-trusted.cfg), so a line asks once on a PC, not every time");
 
 	std::string const refused = SourceSlice(source, "bool RelayList_RefusedLineAt(int place, int *lineNumber, const char **words)", "\n}\n",
 		kSliceEndAfterTheStart, FailedSlice);
@@ -1928,6 +1884,38 @@ static void TestTheTestServer()
 	Check(address == 7, "and no refusal wrote anything");
 }
 
+// Added 2026-12-03 for the AvP port: a server's first call whose connection never
+// opened is made again, at most 3 times in all, after 1 s and then 2 s; one that connected never is.
+static void TestTheFirstCallAgain()
+{
+	puts("27. a server's first call whose connection never opened is made again, a few times, bounded");
+
+	Check(RelayList_WaitBeforeTry(1, true) == 1000 && RelayList_WaitBeforeTry(2, true) == 2000,
+		"a first call that never connected is made again after 1 s, and once more after 2 s");
+	Check(kRelayListFirstCallTries == 3 && RelayList_WaitBeforeTry(3, true) == -1 && RelayList_WaitBeforeTry(4, true) == -1,
+		"and never a fourth time");
+	Check(RelayList_WaitBeforeTry(1, false) == -1 && RelayList_WaitBeforeTry(2, false) == -1,
+		"a call that connected is never made again, whatever it got back");
+	Check(RelayList_WaitBeforeTry(0, true) == -1 && RelayList_WaitBeforeTry(-5, true) == -1, "a count of tries below 1 makes nothing again");
+	Check(kRelayListFirstCallTries * 5000 + RelayList_WaitBeforeTry(1, true) + RelayList_WaitBeforeTry(2, true) < 20000,
+		"all of it, three 5-second tries and the two waits, takes under 20 s");
+
+	// Where it's used: CheckTheServer makes the first call again only while the rule says so, with the same first check (keepIt stays the
+	// one in the file), and CallChecked says a call never connected only on the branch where nothing was sent and its key was never looked at
+	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const server = SourceSlice(source, "const char *CheckTheServer(Shared *s)\n\t{", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const call = SourceSlice(source, "Answer CallChecked(Shared *s, const wchar_t *method", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const firstTry = server.find("Answer a = CallChecked(s, L\"GET\", L\"/v1/relay-keys\", NULL, s->keysAnswer, sizeof(s->keysAnswer), first);");
+	size_t const again = server.find("for (int triesDone = 1; RelayList_WaitBeforeTry(triesDone, a.neverConnected) >= 0; triesDone++)");
+	size_t const read = server.find("if (!a.worked)");
+	Check(firstTry != std::string::npos && again != std::string::npos && read != std::string::npos && firstTry < again && again < read &&
+		CountOf(server, "CallChecked(s, L\"GET\", L\"/v1/relay-keys\", NULL, s->keysAnswer, sizeof(s->keysAnswer), first)") == 2 &&
+		CountOf(source, "keepIt = true;") == 1, "SOURCE: the first call is made again, with the same first check, before its answer is read");
+	size_t const neverBranch = call.find("if (!sent && !check.looked)\n\t\t{\n\t\t\ta.why = WhyItFailed(sendError);\n\t\t\ta.neverConnected = true;");
+	Check(neverBranch != std::string::npos && CountOf(source, "a.neverConnected = true;") == 1,
+		"SOURCE: and a call is said never to have connected only where nothing was sent and its key was never looked at");
+}
+
 int main()
 {
 	TestGoodLists();
@@ -1943,16 +1931,15 @@ int main()
 	TestTheCalls();
 	TestTheMenus();
 	TestAddresses();
-	TestAccessCodes();
-	TestAccessNames();
-	TestAccessBody();
-	TestAccessAnswers();
+	TestNoAccessRequestText();
 	TestVersionOne();
 	TestRelayKeys();
 	TestTheTestServer();
 	TestTheServerLists();
 	TestTheVisitsChosen();
 	TestTheShippedServers();
+	TestTheOpenServers();
+	TestTheFirstCallAgain();
 
 	if (checksFailed)
 	{

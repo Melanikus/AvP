@@ -1,6 +1,6 @@
 // The player's yes to a servers.cfg line, kept between runs (#175's last part). Written 2026-11-10 by Melanikus for the AvP port. This
 // file only says what a yes is the hash of, and makes and reads the kept file's text. Keeping that file on the disk is
-// net_identity_store.cpp's; asking the player, and holding the list to the answer, is relay_list.cpp's.
+// servers_yes_store.cpp's; asking the player, and holding the list to the answer, is relay_list.cpp's.
 //
 // WHY. The owner's ruling (#175, 2026-11-10): a servers.cfg line is used only after the player's yes. servers.cfg is a file anyone can be
 // told to replace ("put this line in your servers.cfg"), so before the game sends anything to a line's server, it shows the player

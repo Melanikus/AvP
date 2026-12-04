@@ -224,9 +224,9 @@ namespace
 		kKindRegion,
 		kKindCode,
 		kKindNumber,   // a whole number from least to most
-		kKindFingerprint,  // an identity's fingerprint: 32 hex digits, small letters, kept as its 16 bytes (an access answer's "fp")
 		kKindHostId,       // a host's whole id: 96 hex digits, small letters, kept as its 48 bytes (a game's "id", added 2026-11-10)
-		kKindHexBytes      // exactly mostLetters hex digits, small letters, kept as half as many bytes (a relay's keys; added 2026-11-09)
+		kKindHexBytes,     // exactly mostLetters hex digits, small letters, kept as half as many bytes (a relay's keys; added 2026-11-09)
+		kKindGone          // a field only a server older than this game sends: it refuses the answer (added 2026-12-03, version 118)
 	};
 
 	// The longest hex a field can be: an ML-KEM-1024 public key's 1,568 bytes (added 2026-11-09 by Melanikus for the AvP port)
@@ -273,7 +273,8 @@ namespace
 		long most;
 		char *text;
 		long *number;
-		uint8_t *bytes;   // a fingerprint's 16 bytes, or a host id's 48; every other kind leaves it out, which makes it NULL
+		uint8_t *bytes;   // a host id's 48 bytes, or a relay key's; every other kind leaves it out, which makes it NULL
+		bool optional;    // the field may be left out: a newer field an older server doesn't send (added 2026-12-02). Every other is required
 	};
 
 	// The longest field names are 11 (levelNumber). A name longer than this is no field the protocol has.
@@ -302,24 +303,10 @@ namespace
 			case kKindNumber:
 				return ReadNumber(r, rule.least, rule.most, rule.number);
 
-			case kKindFingerprint:
-			{
-				// Read as a text first, then taken by net_identity.h's own rule, the one the joining code uses, so the two can never disagree:
-				// exactly 32 hex digits, small letters, and nothing after them
-				char hex[kNetIdentityFingerprintHexBytes];
-				why = ReadString(r, hex, kNetIdentityFingerprintHexBytes - 1, &length);
-
-				if (why == kRelayListBadText || (why == kRelayListAccepted && !NetIdentity_FingerprintFromHex(hex, rule.bytes)))
-				{
-					return kRelayListBadFingerprint;
-				}
-
-				return why;
-			}
-
 			case kKindHostId:
 			{
-				// As a fingerprint is, by net_identity.h's own rule for an id: exactly 96 hex digits, small letters, and nothing after them
+				// Read as a text first, then taken by net_identity.h's own rule for an id, the one the joining code uses, so the two can never
+				// disagree: exactly 96 hex digits, small letters, and nothing after them
 				char hex[kNetIdentityIdHexBytes];
 				why = ReadString(r, hex, kNetIdentityIdHexBytes - 1, &length);
 
@@ -351,6 +338,11 @@ namespace
 
 				return why;
 			}
+
+			case kKindGone:
+				// Added 2026-12-03 for the AvP port (version 118): the field's name alone refuses the whole answer, before what it holds is read,
+				// so 1, 0 or anything else is the same older server
+				return kRelayListOlderServer;
 		}
 
 		return kRelayListUnknownField;
@@ -450,7 +442,7 @@ namespace
 
 		for (int f = 0; f < ruleCount; f++)
 		{
-			if (!seen[f])
+			if (!seen[f] && !rules[f].optional)
 			{
 				return kRelayListFieldMissing;
 			}
@@ -858,55 +850,6 @@ namespace
 		Add(w, hex);
 		AddChar(w, '"');
 	}
-
-	// ---- Asking for online access (server #24). Added 2026-11-09 by Melanikus for the AvP port.
-
-	// Bytes in base64, as the list wants a key: the standard letters (A to Z, a to z, 0 to 9, + and /), each three bytes written as four
-	// letters of 6 bits each, highest bits first. Only for a whole number of threes, so there's never an = at the end, and one key can be
-	// written only one way.
-	void AddBase64(Writer &w, const uint8_t *bytes, size_t size)
-	{
-		static const char kLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-		for (size_t i = 0; i + 3 <= size; i += 3)
-		{
-			uint32_t const three = (static_cast<uint32_t>(bytes[i]) << 16) | (static_cast<uint32_t>(bytes[i + 1]) << 8) | bytes[i + 2];
-			AddChar(w, kLetters[(three >> 18) & 63]);
-			AddChar(w, kLetters[(three >> 12) & 63]);
-			AddChar(w, kLetters[(three >> 6) & 63]);
-			AddChar(w, kLetters[three & 63]);
-		}
-	}
-
-	// A byte a name may have: printable ASCII, but never " or \, so that a name never needs escaping, in JSON or in the owner's window
-	bool IsAccessNameLetter(char c)
-	{
-		unsigned char const byte = static_cast<unsigned char>(c);
-		return byte >= 0x20 && byte <= 0x7E && c != '"' && c != '\\';
-	}
-
-	// The protocol's words in an answer, with what each means and the HTTP status it comes with
-	struct AccessWord
-	{
-		const char *word;
-		int status;
-		RelayAccessAnswer answer;
-	};
-
-	const AccessWord kAccessWords[] = {
-		{ "waiting", 200, kRelayAccessWaiting },
-		{ "approved", 200, kRelayAccessApproved },
-		{ "refused", 200, kRelayAccessRefused },
-		{ "revoked", 200, kRelayAccessRevoked },
-		{ "name", 400, kRelayAccessBadName },
-		{ "key", 400, kRelayAccessBadKey },
-		{ "shape", 400, kRelayAccessBadShape },
-		{ "busy", 429, kRelayAccessBusy },
-		{ "closed", 503, kRelayAccessClosed }
-	};
-
-	// The longest of those words: "approved"
-	const size_t kAccessWordMostLetters = 8;
 }
 
 const char *RelayList_RefusalWords(RelayListRefusal why)
@@ -936,11 +879,8 @@ const char *RelayList_RefusalWords(RelayListRefusal why)
 		case kRelayListEndsTooSoon: return "the answer stops before its end";
 		case kRelayListNotWhatComesNext: return "the answer has something else where a , : } or ] has to be";
 		case kRelayListMoreAfterTheEnd: return "the answer has more after its end";
-		case kRelayListBadFingerprint: return "an answer's fingerprint isn't 32 hex digits";
 		case kRelayListBadHostId: return "a game's host id isn't 96 hex digits";
-		case kRelayListBadStatus: return "the answer has an HTTP status the protocol never gives an access request";
-		case kRelayListBadWord: return "the answer's state or error isn't one of the protocol's words for its status";
-		case kRelayListNotOurKey: return "the answer is about another key than this PC's";
+		case kRelayListOlderServer: return "the server is older than this game: its keys still say \"open\"";
 	}
 
 	return "the answer was refused for a reason with no words";
@@ -980,10 +920,20 @@ RelayListRefusal RelayList_ReadOwner(const char *body, size_t bytes, uint8_t own
 // Added 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft): see relay_list_text.h. Modified 2026-11-10 (#175): the
 // answer's region is given back, not compared with one asked about.
 RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char region[kRelayListRegionLetters + 1],
-	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes])
+	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password, bool *playerId)
 {
 	memset(p384, 0, kNetCryptoP384PublicBytes);
 	memset(kem, 0, kNetPqKemPublicBytes);
+
+	if (password)
+	{
+		*password = false;
+	}
+
+	if (playerId)
+	{
+		*playerId = false;
+	}
 
 	if (!region)
 	{
@@ -991,6 +941,11 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 	}
 
 	region[0] = '\0';
+
+	if (!password || !playerId)
+	{
+		return kRelayListEndsTooSoon;
+	}
 
 	if (bytes > kRelayKeysMostAnswerBytes)
 	{
@@ -1007,15 +962,22 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		return kRelayListHasAZero;
 	}
 
-	// The whole answer is one entry with exactly these three fields, in any order, and nothing after it
+	// The whole answer is one entry with exactly these three fields, and "password" when its relay asks for one, and "playerId" when its
+	// relay wants the player's ID (added 2026-12-03 for the AvP port, version 118), in any order, and nothing after it. "open" is a field
+	// only a server older than this game sends (version 118): it refuses the answer.
 	char answered[kRelayListRegionLetters + 1] = {};
 	uint8_t readP384[kNetCryptoP384PublicBytes];
 	uint8_t readKem[kNetPqKemPublicBytes];
+	long readPassword = 0;
+	long readPlayerId = 0;
 	FieldRule const rules[] =
 	{
 		{ "region", kKindRegion, 0, 0, 0, answered, NULL },
 		{ "p384", kKindHexBytes, 2 * kNetCryptoP384PublicBytes, 0, 0, NULL, NULL, readP384 },
-		{ "mlkem", kKindHexBytes, 2 * kNetPqKemPublicBytes, 0, 0, NULL, NULL, readKem }
+		{ "mlkem", kKindHexBytes, 2 * kNetPqKemPublicBytes, 0, 0, NULL, NULL, readKem },
+		{ "password", kKindNumber, 0, 0, 1, NULL, &readPassword, NULL, true },
+		{ "open", kKindGone, 0, 0, 0, NULL, NULL, NULL, true },
+		{ "playerId", kKindNumber, 0, 0, 1, NULL, &readPlayerId, NULL, true }
 	};
 
 	Reader r = { body, body + bytes };
@@ -1032,6 +994,8 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 		memcpy(region, answered, sizeof(answered));
 		memcpy(p384, readP384, sizeof(readP384));
 		memcpy(kem, readKem, sizeof(readKem));
+		*password = readPassword == 1;
+		*playerId = readPlayerId == 1;
 	}
 
 	return why;
@@ -1336,255 +1300,6 @@ bool RelayList_ShownAddress(uint32_t address, int listPort, int relayPort, char 
 
 	memcpy(out, text, static_cast<size_t>(written) + 1);
 	return true;
-}
-
-// ---- Asking for online access (server #24). Added 2026-11-09 by Melanikus for the AvP port.
-
-RelayAccessNameRefusal RelayAccess_NameRefusal(const char *name)
-{
-	if (!name || name[0] == '\0')
-	{
-		return kRelayAccessNameEmpty;
-	}
-
-	// Looks one byte past the most, so a name that's too long is known without reading the rest of it
-	size_t const length = strnlen(name, kRelayAccessNameMostBytes + 1);
-
-	if (length > kRelayAccessNameMostBytes)
-	{
-		return kRelayAccessNameTooLong;
-	}
-
-	for (size_t i = 0; i < length; i++)
-	{
-		if (!IsAccessNameLetter(name[i]))
-		{
-			return kRelayAccessNameBadLetter;
-		}
-	}
-
-	if (name[0] == ' ' || name[length - 1] == ' ')
-	{
-		return kRelayAccessNameSpaceAtAnEnd;
-	}
-
-	return kRelayAccessNameGood;
-}
-
-void RelayAccess_NameFromProfile(const char *profile, size_t profileBytes, char *to)
-{
-	size_t n = 0;
-
-	for (size_t i = 0; profile && i < profileBytes && profile[i] && n < kRelayAccessNameMostBytes; i++)
-	{
-		char const c = profile[i];
-
-		// A letter the rule doesn't take is left out, and so is a space before the name has started
-		if (IsAccessNameLetter(c) && !(c == ' ' && n == 0))
-		{
-			to[n++] = c;
-		}
-	}
-
-	// Spaces at the end are taken off last, since cutting it to 15 can leave one there
-	while (n > 0 && to[n - 1] == ' ')
-	{
-		n--;
-	}
-
-	to[n] = '\0';
-}
-
-bool RelayAccess_NameLeftLettersOut(const char *profile, size_t profileBytes)
-{
-	for (size_t i = 0; profile && i < profileBytes && profile[i]; i++)
-	{
-		if (!IsAccessNameLetter(profile[i]))
-		{
-			return true;
-		}
-	}
-
-	return false;
-}
-
-void RelayAccess_Code(const uint8_t fingerprint[kNetIdentityFingerprintBytes], char out[kRelayAccessCodeTextBytes])
-{
-	static_assert(sizeof(kNetRelayCodeAlphabet) == 33, "32 code letters, so each is exactly 5 bits");
-	static_assert(kRelayAccessCodeLetters * 5 <= kNetIdentityFingerprintBytes * 8, "the code's bits are all in the fingerprint");
-
-	size_t at = 0;
-
-	for (int letter = 0; letter < kRelayAccessCodeLetters; letter++)
-	{
-		if (letter > 0 && letter % 4 == 0)
-		{
-			out[at++] = '-';
-		}
-
-		// The letter's 5 bits, one at a time: bit 0 is the highest bit of the fingerprint's first byte
-		int value = 0;
-
-		for (int b = 0; b < 5; b++)
-		{
-			int const bit = letter * 5 + b;
-			value = value * 2 + ((fingerprint[bit / 8] >> (7 - bit % 8)) & 1);
-		}
-
-		out[at++] = kNetRelayCodeAlphabet[value];
-	}
-
-	out[at] = '\0';
-}
-
-bool RelayList_AccessBody(const char *name, const uint8_t statics[kNetIdentityStaticBytes], char *body, size_t room)
-{
-	Writer w = { body, room, 0, room > 0 };
-
-	if (room > 0)
-	{
-		body[0] = '\0';
-	}
-
-	// The public halves start with the P-384 key, and a P-384 key starts with 04: all 0 is an identity never made
-	if (RelayAccess_NameRefusal(name) != kRelayAccessNameGood || !statics || statics[0] != 0x04)
-	{
-		return false;
-	}
-
-	AddName(w, "v");
-	AddNumber(w, 1);
-	AddName(w, "name");
-	AddText(w, name);
-	AddName(w, "key");
-	AddChar(w, '"');
-	AddBase64(w, statics, kNetIdentityStaticBytes);
-	AddChar(w, '"');
-	AddChar(w, '}');
-
-	return Finish(w, kRelayAccessMostBodyBytes);
-}
-
-const char *RelayAccess_AnswerWords(RelayAccessAnswer answer)
-{
-	switch (answer)
-	{
-		case kRelayAccessWaiting: return "the request is waiting for a person to look at it";
-		case kRelayAccessApproved: return "the request was approved";
-		case kRelayAccessRefused: return "the request was refused";
-		case kRelayAccessRevoked: return "the approval was taken back";
-		case kRelayAccessBadName: return "the list wouldn't take the name";
-		case kRelayAccessBadKey: return "the list wouldn't take the key";
-		case kRelayAccessBadShape: return "the list wouldn't take the request";
-		case kRelayAccessBusy: return "the list is busy: try again in a minute";
-		case kRelayAccessClosed: return "the list isn't taking requests just now";
-	}
-
-	return "the list's answer has no words";
-}
-
-RelayListRefusal RelayList_ReadAccess(int status, const char *body, size_t bytes, const uint8_t ours[kNetIdentityFingerprintBytes],
-	RelayAccessAnswer *answer)
-{
-	if (status != 200 && status != 400 && status != 429 && status != 503)
-	{
-		return kRelayListBadStatus;
-	}
-
-	if (bytes > kRelayAccessMostAnswerBytes)
-	{
-		return kRelayListTooBig;
-	}
-
-	if (!body || !answer)
-	{
-		return kRelayListEndsTooSoon;
-	}
-
-	if (bytes > 0 && memchr(body, 0, bytes) != NULL)
-	{
-		return kRelayListHasAZero;
-	}
-
-	Reader r = { body, body + bytes };
-	char const first = Next(r);
-
-	if (first == 0)
-	{
-		return kRelayListEndsTooSoon;
-	}
-
-	if (first != '{')
-	{
-		return kRelayListNotAnObject;
-	}
-
-	// A 200 is about the key: its version, its fingerprint and its state. Every other status is an error, with its version and its word.
-	long version = 0;
-	char word[kAccessWordMostLetters + 1];
-	uint8_t fingerprint[kNetIdentityFingerprintBytes];
-	RelayListRefusal why = kRelayListAccepted;
-
-	if (status == 200)
-	{
-		FieldRule const rules[] = {
-			{ "v", kKindNumber, 0, 1, 1, NULL, &version, NULL },
-			{ "fp", kKindFingerprint, 0, 0, 0, NULL, NULL, fingerprint },
-			{ "state", kKindText, kAccessWordMostLetters, 0, 0, word, NULL, NULL }
-		};
-		why = ReadEntry(r, rules, 3);
-	}
-	else
-	{
-		FieldRule const rules[] = {
-			{ "v", kKindNumber, 0, 1, 1, NULL, &version, NULL },
-			{ "error", kKindText, kAccessWordMostLetters, 0, 0, word, NULL, NULL }
-		};
-		why = ReadEntry(r, rules, 2);
-	}
-
-	// A word too long for any of the protocol's is one it doesn't have
-	if (why == kRelayListBadText)
-	{
-		return kRelayListBadWord;
-	}
-
-	if (why != kRelayListAccepted)
-	{
-		return why;
-	}
-
-	if (Next(r) != 0)
-	{
-		return kRelayListMoreAfterTheEnd;
-	}
-
-	// The word has to be one of the protocol's, and one that comes with this status: "busy" with a 200 is as wrong as an unknown word
-	int found = -1;
-
-	for (size_t i = 0; i < sizeof(kAccessWords) / sizeof(kAccessWords[0]); i++)
-	{
-		if (kAccessWords[i].status == status && strcmp(kAccessWords[i].word, word) == 0)
-		{
-			found = static_cast<int>(i);
-		}
-	}
-
-	if (found < 0)
-	{
-		return kRelayListBadWord;
-	}
-
-	// The fingerprint the list worked out has to be this PC's own. That catches a list and a game that work it out differently. It's no
-	// defence against someone in the middle, who would change this as well: the list's key, checked before a byte is sent, is, with the
-	// access code on the player's screen (RelayAccess_Code, relay_list_text.h, says why the code alone isn't, since 2026-11-10).
-	if (status == 200 && (!ours || memcmp(fingerprint, ours, sizeof(fingerprint)) != 0))
-	{
-		return kRelayListNotOurKey;
-	}
-
-	*answer = kAccessWords[found].answer;
-	return kRelayListAccepted;
 }
 
 // Added 2026-11-11 by Melanikus for the AvP port: see relay_list_text.h. A place is kept for the line in use until it's reached, so a ninth

@@ -308,6 +308,127 @@ inline void NetRelay_Write(const NetRelayMessage &m, uint8_t *out)
 	}
 }
 
+// THE RELAY'S PASSWORD (2026-12-02: a server only for friends; the relay's side is AVPx-Dedicated-Server's RelayPassword and SealedRelay).
+// Added 2026-12-02. A PASSWORD message goes from the game to a relay that asks for a password, sealed only, inside the player's handshake-A
+// session, before HOST_OPEN or JOIN. The relay never answers it: a right one lets the session host and join, a wrong one ends the session,
+// and HOST_OPEN or JOIN sent before it was checked are dropped, so the game sends it again before each retry of them (a second one in a
+// session is dropped by the relay, harmless). The game never receives one, so NetRelay_Read keeps refusing type 16 (kNetRelayMostType stays
+// 15).
+// WHAT A PASSWORD MAY BE is the relay's own rule, so the two never disagree: 12 to 52 printable ASCII characters (32 to 126: letters,
+// digits, signs and the space). At least 12, as a relay limits guesses but not to none; at most 52, as it fills bytes 8 to 59 of the 64.
+int const kNetRelayPassword = 16;
+size_t const kNetRelayPasswordLeast = 12;   // the relay's RelayPassword.LEAST_CHARACTERS
+size_t const kNetRelayPasswordMost = 52;    // its MOST_CHARACTERS: bytes 8 to 59
+size_t const kNetRelayAtGuess = 8;
+
+// Whether a password can be sent: length characters at password (none past them read), each printable ASCII
+inline bool NetRelay_PasswordIsGood(const char *password, size_t length)
+{
+	if (!password || length < kNetRelayPasswordLeast || length > kNetRelayPasswordMost)
+	{
+		return false;
+	}
+
+	for (size_t i = 0; i < length; i++)
+	{
+		unsigned char const c = static_cast<unsigned char>(password[i]);
+
+		if (c < 32 || c > 126)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+// Writes a PASSWORD message into exactly kNetRelayMessageBytes bytes: AVPR, version 1, type 16, bytes 6 and 7 zero, the password from byte
+// 8, then only zeros to the end. False, with out all 0, for a password that can't be sent.
+inline bool NetRelay_WritePassword(const char *password, size_t length, uint8_t *out)
+{
+	memset(out, 0, kNetRelayMessageBytes);
+
+	if (!NetRelay_PasswordIsGood(password, length))
+	{
+		return false;
+	}
+
+	out[0] = 'A';
+	out[1] = 'V';
+	out[2] = 'P';
+	out[3] = 'R';
+	out[4] = kNetRelayVersion;
+	out[5] = static_cast<uint8_t>(kNetRelayPassword);
+	memcpy(out + kNetRelayAtGuess, password, length);   // at most 52 bytes, to byte 59: bytes 60 to 63 stay 0
+	return true;
+}
+
+// Whether a message the game is about to send is one a PASSWORD goes before: a host's HOST_OPEN or a joiner's JOIN, each try of them, as
+// the relay drops either until a right password has been checked. Read from its first six bytes, which every message the game sends has.
+inline bool NetRelay_GoesAfterPassword(const uint8_t *message)
+{
+	if (!message || memcmp(message, "AVPR", 4) != 0 || message[4] != kNetRelayVersion)
+	{
+		return false;
+	}
+
+	return message[5] == kNetRelayHostOpen || message[5] == kNetRelayJoin;
+}
+
+// THE PLAYER'S ID (added 2026-12-03 for the AvP port: the player ID with no file, version 118; the relay's side is AVPx-Dedicated-Server's
+// SealedRelay). A PLAYER_ID message goes from the game to a relay whose keys say "playerId":1, sealed only, inside the player's handshake-A
+// session, as its first message, and again before each PASSWORD, HOST_OPEN or JOIN try: the relay never answers it, and drops those three
+// until it has an ID, so a lost one would hold everything up. The same ID again is dropped by the relay, harmless; another ID in the same
+// session ends it. The game never receives one, so NetRelay_Read keeps refusing type 17. The ID is net_player_id.h's, 48 bytes, at bytes
+// 8 to 55, zeros after.
+int const kNetRelayPlayerId = 17;
+size_t const kNetRelayAtPlayerId = 8;
+size_t const kNetRelayPlayerIdBytes = 48;   // net_player_id.h's kNetPlayerIdBytes (networking.cpp holds the two the same)
+
+// Writes a PLAYER_ID message into exactly kNetRelayMessageBytes bytes: AVPR, version 1, type 17, bytes 6 and 7 zero, the ID from byte 8, then
+// only zeros to the end. False, with out all 0, for no ID or an ID of all zeros (never one worked out from an install id).
+inline bool NetRelay_WritePlayerId(const uint8_t *id, uint8_t *out)
+{
+	memset(out, 0, kNetRelayMessageBytes);
+
+	if (!id)
+	{
+		return false;
+	}
+
+	uint8_t any = 0;
+
+	for (size_t i = 0; i < kNetRelayPlayerIdBytes; i++)
+	{
+		any |= id[i];
+	}
+
+	if (any == 0)
+	{
+		return false;
+	}
+
+	out[0] = 'A';
+	out[1] = 'V';
+	out[2] = 'P';
+	out[3] = 'R';
+	out[4] = kNetRelayVersion;
+	out[5] = static_cast<uint8_t>(kNetRelayPlayerId);
+	memcpy(out + kNetRelayAtPlayerId, id, kNetRelayPlayerIdBytes);   // bytes 8 to 55; 56 to 63 stay 0
+	return true;
+}
+
+// Whether a message the game is about to send is one a PLAYER_ID goes before: a PASSWORD, a HOST_OPEN or a JOIN, each try of them
+inline bool NetRelay_GoesAfterPlayerId(const uint8_t *message)
+{
+	if (!message || memcmp(message, "AVPR", 4) != 0 || message[4] != kNetRelayVersion)
+	{
+		return false;
+	}
+
+	return message[5] == kNetRelayPassword || message[5] == kNetRelayHostOpen || message[5] == kNetRelayJoin;
+}
+
 // A message with nothing in it but its kind
 inline NetRelayMessage NetRelay_Message(int type)
 {
@@ -344,6 +465,7 @@ int const kNetRelayNoReady = 8;               // the host never said hello on th
 int const kNetRelayClosed = 9;                // the host closed its room
 int const kNetRelayNoRelay = 10;              // no relay answered the echoes, or there's no relay for that game's region
 int const kNetRelayGivenUp = 11;              // the player gave up waiting for the join (the menu's wait hook, networking.h)
+int const kNetRelayPasswordRefused = 12;      // a relay that asks for a password never answered after one went: see NetRelay_WhyAfterPassword
 
 inline const char *NetRelay_WhyText(int why)
 {
@@ -361,8 +483,18 @@ inline const char *NetRelay_WhyText(int why)
 		case kNetRelayClosed: return "the room was closed";
 		case kNetRelayNoRelay: return "no relay could be reached";
 		case kNetRelayGivenUp: return "the join was given up";
+		case kNetRelayPasswordRefused: return "the server refused you: a wrong password, a ban, or it's full";
 		default: return "no such reason";
 	}
+}
+
+// Why a host's room or a join through a relay failed, once a PASSWORD went before its HOST_OPEN or JOIN (added 2026-12-02, the open
+// servers). The relay answers no refusal of a password: a wrong one ends the session, and HOST_OPEN and JOIN go unanswered until a right
+// one. A banned key or a full relay is never answered either. So "the relay didn't answer" after a password is told as any of those, never
+// which (the player can't be told more than the relay says). Every other why stays itself.
+inline int NetRelay_WhyAfterPassword(int why, bool passwordSent)
+{
+	return passwordSent && why == kNetRelayNoAnswer ? kNetRelayPasswordRefused : why;
 }
 
 inline int NetRelay_RefusedWhy(uint16_t number)

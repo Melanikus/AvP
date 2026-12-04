@@ -28,7 +28,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "relay_list.h"   // what a line's row is read from: kRelayLine... (the find's) and kRelayAccess... (access's)
+#include "relay_list.h"   // what a line's row is read from: kRelayLine..., the find's
 
 int const kHostPageMostLines = 64;          // servers.cfg's own limit (servers_cfg.h): a line more than that is never read
 int const kHostPageSmallLine = 15;          // the small font's height (HUD_FONT_HEIGHT; host_page.cpp checks it)
@@ -152,35 +152,25 @@ inline int HostPage_RowTop(int place, HostPageView view)
 	return kHostPageRowsTop + (place - view.first) * kHostPageRowStep;
 }
 
-// WHAT A LINE'S ROW SAYS, from what relay_list.cpp says of its line, the first that holds. A line can be hosted on only when the player
-// has said yes to it, its owner has approved this PC, and its server answered the last find (so its relay is known to be there). Every
-// other line still shows, with why.
+// WHAT A LINE'S ROW SAYS, from what relay_list.cpp says of its line. A line can be hosted on only when the player has said yes to it and
+// its server answered the last find (so its relay is known to be there). Every other line still shows, with why. Modified 2026-12-03
+// for the AvP port (version 118: approval is gone, and every server is open, with a password where it asks): a line's own state says
+// it all, so no line is refused or waits to be approved.
 enum HostPageSays
 {
 	kHostPageSaysCanHost,       // can be chosen: its round trip, games, players and region
 	kHostPageSaysNoYes,         // no yes yet: the Online page asks it
-	kHostPageSaysRefused,       // its owner refused this PC, or approved it and took it back
-	kHostPageSaysNotApproved,   // not approved yet: not asked this run, being asked, waiting for its owner, or no answer to the request
-	kHostPageSaysAsking,        // approved, and the find is asking its server now
-	kHostPageSaysNoAnswer,      // approved, and its server didn't answer the last find: why
-	kHostPageSaysNotAsked       // approved, but past the lines a find asks (kRelayListMostVisits)
+	kHostPageSaysAsking,        // the find is asking its server now
+	kHostPageSaysNoAnswer,      // its server didn't answer the last find: why
+	kHostPageSaysNotAsked,      // past the lines a find asks (kRelayListMostVisits)
+	kHostPageSaysCount          // how many things a row can say
 };
 
-inline HostPageSays HostPage_Says(int lineState, int access)
+inline HostPageSays HostPage_Says(int lineState)
 {
 	if (lineState == kRelayLineNoYes)
 	{
 		return kHostPageSaysNoYes;
-	}
-
-	if (access == kRelayAccessIsRefused)
-	{
-		return kHostPageSaysRefused;
-	}
-
-	if (access != kRelayAccessIsApproved)
-	{
-		return kHostPageSaysNotApproved;
 	}
 
 	if (lineState == kRelayLineAnswered)
@@ -198,6 +188,7 @@ inline HostPageSays HostPage_Says(int lineState, int access)
 		return kHostPageSaysNotAsked;
 	}
 
+	// Being asked, or a state the page doesn't know, which is never one that can be hosted on
 	return kHostPageSaysAsking;
 }
 
@@ -239,19 +230,18 @@ inline int HostPage_AddPlayers(int sum, int players)
 }
 
 // The words each state is said with: the game's own, filled in by host_page.cpp (GetTextString), so a test can give its own. A state with
-// something of its own in it (the line's name for kHostPageSaysNotApproved, as PO's ruling R-SRV-P3 words it: "Not approved on <name> yet:
-// ask on the Online page"; the why for kHostPageSaysNoAnswer; kRelayListMostVisits for kHostPageSaysNotAsked) has it put between its two
-// parts. The words are never used as a printf form: the text file is outside the code, so a % in it is only a letter (Tao 3).
+// something of its own in it (the why for kHostPageSaysNoAnswer; kRelayListMostVisits for kHostPageSaysNotAsked) has it put between its
+// two parts. The words are never used as a printf form: the text file is outside the code, so a % in it is only a letter (Tao 3).
+// (Modified 2026-12-03 for the AvP port, version 118: the line's name, which only a line not approved yet was said with, went with it.)
 struct HostPageWords
 {
-	const char *before[kHostPageSaysNotAsked + 1];
-	const char *after[kHostPageSaysNotAsked + 1];
+	const char *before[kHostPageSaysCount];
+	const char *after[kHostPageSaysCount];
 };
 
-// Why a line can't be chosen, for its row and for Enter's answer. safeName is its name, made safe already; why the game's own fixed words
-// for a server that didn't answer (RelayList_LineNow's why, never anything a server sent). Empty for a line that can be chosen. Cut short at
-// out's end, always ended.
-inline void HostPage_WhyLine(const HostPageWords &words, HostPageSays says, const char *safeName, const char *why, char *out, size_t room)
+// Why a line can't be chosen, for its row and for Enter's answer. why is the game's own fixed words for a server that didn't answer
+// (RelayList_LineNow's why, never anything a server sent). Empty for a line that can be chosen. Cut short at out's end, always ended.
+inline void HostPage_WhyLine(const HostPageWords &words, HostPageSays says, const char *why, char *out, size_t room)
 {
 	if (!out || room == 0)
 	{
@@ -259,7 +249,7 @@ inline void HostPage_WhyLine(const HostPageWords &words, HostPageSays says, cons
 	}
 
 	out[0] = 0;
-	int const at = says < 0 ? 0 : says > kHostPageSaysNotAsked ? kHostPageSaysNotAsked : says;
+	int const at = says < 0 ? 0 : says >= kHostPageSaysCount ? kHostPageSaysCount - 1 : says;
 
 	if (at == kHostPageSaysCanHost)
 	{
@@ -269,11 +259,7 @@ inline void HostPage_WhyLine(const HostPageWords &words, HostPageSays says, cons
 	const char *const before = words.before[at] ? words.before[at] : "";
 	const char *const after = words.after[at] ? words.after[at] : "";
 
-	if (at == kHostPageSaysNotApproved)
-	{
-		snprintf(out, room, "%s%s%s", before, safeName ? safeName : "", after);
-	}
-	else if (at == kHostPageSaysNoAnswer)
+	if (at == kHostPageSaysNoAnswer)
 	{
 		snprintf(out, room, "%s%s%s", before, why ? why : "", after);
 	}

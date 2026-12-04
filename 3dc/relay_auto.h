@@ -5,6 +5,8 @@
 //   - -relayhost: the copy hosts by itself. Before it hosts, it asks the list for the relays and waits (at most
 //     kRelayAutoRelaysWithinMs) until they've come, so Net_HostGame opens the game through the nearest relay. The real menus ask when the
 //     multiplayer page opens; a copy that hosts by itself never opens that page. It lets every joiner in without asking.
+//     Modified 2026-12-03 for the AvP port: it also asks every line for access, as the Online page does, and hosts only on a line that
+//     has approved it (as a player does); before, nothing asked, so no line approved it and it hosted nothing.
 //     In a Hudson run, Hudson hosts as it starts. Otherwise (added 2026-11-09), the copy hosts as the menus start, once, doing what the host
 //     page's Start row does with that page's answers fixed (menus.cpp, HostByItselfThroughTheRelay).
 //   - -askjoiners (added 2026-11-09): the same as -relayhost, but the person at the copy is asked about each joiner (the request to join's
@@ -12,6 +14,8 @@
 //   - -relayjoin: in a Hudson run, instead of joining a game on this machine, the copy asks the list for games of its own version, waits
 //     (at most kRelayAutoGameWithinMs) for one, puts the first on its list of sessions (Net_AddRelaySession), and joins it through its
 //     relay, as the page of games found does when a player picks one. Without Hudson it does nothing, and someone joins from that page.
+//     Modified 2026-12-03 for the AvP port: it sends no access request of its own. A server takes one a minute from one address, and a
+//     run's two games share one PC, so the host's is the one sent; an open server's relay checks the joiner's key itself as it joins.
 //
 // RULES (AVP Tao 3: the command line comes from outside):
 //   - Only with -dev. Without it the words do nothing, and the log says so.
@@ -35,7 +39,9 @@ int const kRelayAutoNone = 0;   // neither: the copy hosts and joins as it alway
 int const kRelayAutoHost = 1;   // -dev -relayhost
 int const kRelayAutoJoin = 2;   // -dev -relayjoin
 
-uint32_t const kRelayAutoRelaysWithinMs = 15000;   // the most a host waits for the list's relays
+// The most a host waits for the list's relays. Modified 2026-12-03 for the AvP port: 30 s, not 15, as the list makes a server's first call
+// again for up to 18 s when its connection never opened (relay_list_text.h, RelayList_WaitBeforeTry), and the access request comes after
+uint32_t const kRelayAutoRelaysWithinMs = 30000;
 uint32_t const kRelayAutoGameWithinMs = 60000;     // the most a joiner waits for a game of its version on the list
 uint32_t const kRelayAutoAskAgainMs = 3000;        // a joiner asks the list for its games again this often, until one comes
 uint32_t const kRelayAutoWaitMs = 50;              // how long each wait sleeps between looks

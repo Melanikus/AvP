@@ -80,7 +80,7 @@ const char *const kHudsonRefusedVsync = "vsync= can only be off";
 const char *const kHudsonRefusedBotWeapon = "botweapon= can only be blades or plasma";
 const char *const kHudsonRefusedDeathWay = "deathway= has to be a number from 0 to 99";
 const char *const kHudsonRefusedRateTest = "ratetest= can only be fall or flame";
-const char *const kHudsonRefusedAccessWord = "access= can only be request, check or newid";
+const char *const kHudsonRefusedAccessWord = "access= can only be request or check";
 const char *const kHudsonRefusedAccessWithNet = "access= stays at the menus to press the Online access page, so it can't be a net= run";
 const char *const kHudsonRefusedAccessWaitNotANumber = "accesswait= is a number of seconds";
 const char *const kHudsonRefusedAccessWaitOutOfRange = "accesswait= is from 61 seconds, past the list's minute between calls, to 3600";
@@ -185,6 +185,8 @@ const char *const kHudsonRefusedMeetsNotYes = "meets= can only be yes";
 const char *const kHudsonRefusedMeetsAgainNotANumber = "meetsagain= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedMeetsAgainWithoutMeets = "meetsagain= needs meets=yes, whose first reading it is the second of";
 const char *const kHudsonRefusedDieAtNotANumber = "dieat= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedSayAtNotANumber = "say= isn't a number of seconds from 1 to 600";
+const char *const kHudsonRefusedSayAtWithoutHost = "say= is the host's chat line to the other player, so it needs net=host";
 const char *const kHudsonRefusedSaveNotANumber = "save= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedSaveInANetGame = "save= saves a single-player game: the game saves none in a network game (savegame.cpp, SaveGameAllowed)";
 const char *const kHudsonRefusedSaveOnACustomMap = "save= saves a campaign level: a save names its level by campaign and episode, so the game saves none on a custom map";
@@ -1759,10 +1761,6 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 			{
 				plan->accessPress = kHudsonAccessCheck;
 			}
-			else if (WordIs(value, valueLength, "newid"))
-			{
-				plan->accessPress = kHudsonAccessNewId;
-			}
 			else
 			{
 				return kHudsonRefusedAccessWord;
@@ -2684,6 +2682,18 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 				return kHudsonRefusedDieAtNotANumber;
 			}
 		}
+		else if (WordIs(place, nameLength, "say"))
+		{
+			if (plan->sayAtSeconds != 0)
+			{
+				return kHudsonRefusedAskedTwice;
+			}
+
+			if (!ReadNumber(value, valueLength, &plan->sayAtSeconds) || plan->sayAtSeconds < 1 || plan->sayAtSeconds > 600)
+			{
+				return kHudsonRefusedSayAtNotANumber;
+			}
+		}
 		else if (WordIs(place, nameLength, "difficulty"))
 		{
 			if (seenDifficulty)
@@ -3603,7 +3613,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	}
 
 	// yespage= and hostrow= (added 2026-11-10 by Melanikus (Third) for the AvP port): the yes page opens at an access run's first press,
-	// Online access (a new identity sends nothing, so it has no yes to ask); and a host through the rows is a deathmatch host's, which
+	// Online access; and a host through the rows is a deathmatch host's, which
 	// neither hosts by itself as the menus start (relay_auto.h) nor plays a campaign
 	if (seenYesPage && plan->accessPress != kHudsonAccessRequest && plan->accessPress != kHudsonAccessCheck)
 	{
@@ -3613,6 +3623,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (seenHostRow && plan->netMode != kHudsonNetHost)
 	{
 		return kHudsonRefusedHostRowWithoutHost;
+	}
+
+	if (plan->sayAtSeconds != 0 && plan->netMode != kHudsonNetHost)
+	{
+		return kHudsonRefusedSayAtWithoutHost;
 	}
 
 	if (seenHostRow && (CommandLineHasWord(commandLine, "-relayhost") || CommandLineHasWord(commandLine, "-askjoiners")))

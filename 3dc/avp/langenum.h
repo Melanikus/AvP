@@ -1502,30 +1502,10 @@ enum TEXTSTRING_ID
 	TEXTSTRING_RENDERING_LAMPBEAMS_HELP,
 	TEXTSTRING_RENDERING_LAMPBEAMS_NOTHING,
 
-	// The Online access page (server #24, access_page.cpp), only with -dev for now. Added 2026-11-09 by Melanikus for the AvP port.
-	TEXTSTRING_ACCESS_NAME,
-	TEXTSTRING_ACCESS_NAME_HELP,
-	TEXTSTRING_ACCESS_COPY,
-	TEXTSTRING_ACCESS_COPY_HELP,
-	TEXTSTRING_ACCESS_NEWID,             // the row, and the confirmation page's title
-	TEXTSTRING_ACCESS_YOUR_CODE,
+	// The Online page's words for a server being asked (online_page.cpp). Added 2026-11-09 for the AvP port, for the Online access page
+	// (server #24); modified 2026-12-03 (version 118): the access request's own words went with it, and this PC's identity's with the
+	// identity file.
 	TEXTSTRING_ACCESS_SENDING,
-	TEXTSTRING_ACCESS_CANT_REACH,
-	TEXTSTRING_ACCESS_WAIT_A_MINUTE,
-	TEXTSTRING_ACCESS_COPIED,
-	TEXTSTRING_ACCESS_NOT_COPIED,
-	TEXTSTRING_ACCESS_NAME_EMPTY,
-	TEXTSTRING_ACCESS_NAME_TOO_LONG,
-	TEXTSTRING_ACCESS_NAME_BAD_LETTER,
-	TEXTSTRING_ACCESS_NAME_SPACE_AT_END,
-	TEXTSTRING_ACCESS_NO_IDENTITY,
-	TEXTSTRING_ACCESS_KEPT_UNUSABLE,
-	TEXTSTRING_ACCESS_NEWID_EXPLAIN,
-	TEXTSTRING_ACCESS_NEWID_YES,
-	TEXTSTRING_ACCESS_NEWID_NO,
-	TEXTSTRING_ACCESS_NEWID_MADE,
-	TEXTSTRING_ACCESS_NEWID_FAILED,
-	TEXTSTRING_ACCESS_NAME_LEFT_OUT,     // the profile's name had letters the rule won't take, left out of the name to send (beta.2, 2026-11-09)
 	TEXTSTRING_HOST_ASKING,                  // a host waiting for the server's first answer (host_wait_rules.h, 2026-11-10, PO's ruling Q3)
 	TEXTSTRING_HOST_FAILED,                  // a failed online host's line, before the game's own words for why (Q4)
 	TEXTSTRING_HOST_FAILED_PLAIN,            // a failed host's line when there's no why to give
@@ -1542,10 +1522,6 @@ enum TEXTSTRING_ID
 	TEXTSTRING_FINDGAMES_LINE_ASKING,        // being asked
 	TEXTSTRING_FINDGAMES_LINE_NOANSWER,      // no answer, before the list code's own why
 	TEXTSTRING_FINDGAMES_LINE_NOTASKED,      // past the first 8 lines
-	// A line this PC isn't approved on yet, on the games page and the host page, in PO's ruling's words (R-SRV-P3): "Not approved on <name>
-	// yet: ask on the Online page", the line's name between the two parts (2026-11-11)
-	TEXTSTRING_NOTAPPROVED_BEFORE,
-	TEXTSTRING_NOTAPPROVED_AFTER,
 	// The host page (host_page.h; added 2026-11-11 by Melanikus for the AvP port, in place of the Multiplayer page's Host on row)
 	TEXTSTRING_HOSTPAGE_TITLE,               // "Host on"
 	TEXTSTRING_HOSTPAGE_CHOOSE,              // the page's question, its first row, which chooses nothing
@@ -1560,7 +1536,6 @@ enum TEXTSTRING_ID
 	TEXTSTRING_HOSTPAGE_REGION,
 	TEXTSTRING_HOSTPAGE_MS,                  // after a round trip's number
 	TEXTSTRING_HOSTPAGE_NOYES,               // why a line can't be chosen: no yes yet
-	TEXTSTRING_HOSTPAGE_REFUSED,             // its owner refused this PC
 	TEXTSTRING_HOSTPAGE_ASKING,              // its server is being asked
 	TEXTSTRING_HOSTPAGE_NOANSWER,            // before the list code's own why
 	TEXTSTRING_HOSTPAGE_NOTASKED_BEFORE,     // past the lines a find asks, the number between
@@ -1595,27 +1570,24 @@ enum TEXTSTRING_ID
 	TEXTSTRING_ONLINE_ROW,                         // the Multiplayer page's row, and the Online page's title (online_page.h, 2026-11-11)
 	TEXTSTRING_ONLINE_ROW_HELP,
 	TEXTSTRING_ONLINE_LINE_HELP,                   // a line's row
-	TEXTSTRING_ONLINE_CODE_SAME,                   // after the access code, at the page's top
 	TEXTSTRING_ONLINE_OURS,                        // a line the game ships with, told from what the game holds
 	TEXTSTRING_ONLINE_NOT_OURS,
 	TEXTSTRING_ONLINE_MS,                          // after a line's round trip
 	TEXTSTRING_ONLINE_PING_ASKING,                // in a line's ping's place while it's being asked (2026-11-11)
 	TEXTSTRING_ONLINE_PING_NOANSWER,              // and once it didn't answer
-	TEXTSTRING_ONLINE_NOYES,                       // a line's state, in words (online_page_rules.h, OnlineLines_StateLine)
-	TEXTSTRING_ONLINE_REFUSED,
-	TEXTSTRING_ONLINE_WAITING,                     // then the code
-	TEXTSTRING_ONLINE_WAITING_AFTER,
+	TEXTSTRING_ONLINE_NOYES,                       // a line's state, in words (online_page_rules.h, OnlineLines_StateLine; modified
+	                                              // 2026-12-03, version 118: no refused, waiting or approved states)
 	TEXTSTRING_ONLINE_NOANSWER,                    // then the game's own words for why
 	TEXTSTRING_ONLINE_NOANSWER_AFTER,
-	TEXTSTRING_ONLINE_NOTASKED,
-	TEXTSTRING_ONLINE_APPROVED_GAMES,              // then how many games
-	TEXTSTRING_ONLINE_APPROVED_GAMES_AFTER,
-	TEXTSTRING_ONLINE_APPROVED_FINDING,
-	TEXTSTRING_ONLINE_APPROVED_NOGAMES,            // then the game's own words for why
-	TEXTSTRING_ONLINE_APPROVED_NOTVISITED,         // then the most servers one find asks
-	TEXTSTRING_ONLINE_APPROVED_NOTVISITED_AFTER,
-	TEXTSTRING_ONLINE_NEWID_HELP,                  // Make a new identity's help: R-SRV-P4's words
-	TEXTSTRING_ONLINE_NEWID_WAIT,
+	TEXTSTRING_ONLINE_NOTASKED,                    // then the most servers one find asks
+	TEXTSTRING_ONLINE_NOTASKED_AFTER,
+	TEXTSTRING_ONLINE_GAMES,                       // then how many games
+	TEXTSTRING_ONLINE_GAMES_AFTER,
+	TEXTSTRING_ONLINE_PASSWORD,                    // a line's Password row (the open servers, 2026-12-02): before its stars
+	TEXTSTRING_ONLINE_PASSWORD_NONE,               // nothing typed yet
+	TEXTSTRING_ONLINE_PASSWORD_NOT_GOOD,           // what's typed can't be sent: the rule
+	TEXTSTRING_ONLINE_PASSWORD_REFUSED,            // the relay refused the last one sent
+	TEXTSTRING_ONLINE_PASSWORD_HELP,
 
 	TEXTSTRING_RENDERING_HUDSIZE,
 	TEXTSTRING_RENDERING_HUDSIZE_HELP,

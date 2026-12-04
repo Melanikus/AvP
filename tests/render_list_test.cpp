@@ -45,6 +45,7 @@
 #include "console.h"
 #include "logString.h"
 #include "texture_relief.h"
+#include "render_seam.h"
 
 extern uint32_t GetNumIndices(uint32_t numVerts);
 
@@ -250,6 +251,18 @@ void ChangeFilteringMode(uint32_t, enum FILTERING_MODE_ID)
 
 void ChangeTextureAddressMode(uint32_t, enum TEXTURE_ADDRESS_MODE)
 {
+}
+
+// The render seam (render_seam.cpp), which RenderList.cpp asks before it draws a list: off here, as in a game without -dev -rendernew.
+// Every list is drawn the old way, which is what this test checks. Added 2026-12-03 for the AvP port.
+bool RenderSeam_TakeTheDraw(RenderList &, int, VertexDeclaration *)
+{
+	return false;
+}
+
+bool RenderSeam_TakeTheOpaqueDraw(RenderList &, VertexDeclaration *, bool, bool, bool, bool, bool)
+{
+	return false;
 }
 
 // RenderList::DrawOpaqueAgain, which draws a list a second time for the shadow work, needs these names to link. It talks

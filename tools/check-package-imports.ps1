@@ -32,8 +32,8 @@ $ErrorActionPreference = 'Stop'
 # the same folder and signed by Microsoft: the game links it because relay_list.cpp reads the list's certificate from WinHTTP, takes the
 # list's key out of it (net_server_key.cpp) to check it against the server's servers.cfg line, and must give it back with
 # CertFreeCertificateContext (added 2026-11-09, PO's approval; the key in place of -dev's pin since 2026-11-10, #175; the hash itself is
-# bcrypt's). It's also how net_identity_store.cpp keeps a player's identity sealed for that Windows user, with
-# CryptProtectData (DPAPI, #21; added 2026-11-09).
+# bcrypt's). (From 2026-11-09 until version 118, 2026-12-03, it also sealed a player's kept identity with CryptProtectData: no identity
+# is kept since.)
 $partOfWindows = @(
     'advapi32.dll', 'avrt.dll', 'bcrypt.dll', 'crypt32.dll', 'd3d9.dll', 'gdi32.dll', 'kernel32.dll', 'msvcrt.dll', 'ole32.dll', 'shell32.dll',
     'user32.dll', 'winhttp.dll', 'winmm.dll', 'ws2_32.dll', 'xinput1_4.dll'

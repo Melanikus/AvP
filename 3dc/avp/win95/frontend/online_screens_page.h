@@ -127,7 +127,13 @@ void OnlineHost_Answer(bool yes);
 //   Relay: nyc3, 145 ms (round trip, host to server)" or "CLIENT, Relay: nyc3, 290 ms (round trip, client to host through server)",
 //   its time refreshed from the measured round trip (the user: "I want the Hudsons showing server name and ping"; the owner's words and
 //   "Larger text", 2026-11-09). A line too wide for the picture goes on two, split before its bracket.
+// - (added 2026-12-03 for the AvP port) in a test run, or with -dev -syncline, while the game goes through a relay, a line at the top
+//   left: HOST or JOIN, the game's frame number and its round trip to the relay, so two games' films can be lined up frame by frame.
 void OnlinePlay_Frame(void);
+
+// Reads -syncline, once -dev has been read (winmain.cpp): a word only, which does nothing without -dev, and the log says which.
+// Added 2026-12-03 for the AvP port.
+void OnlinePlay_ReadCommandLine(const char *commandLine, bool developer);
 
 // The relay's latest news for the co-op lobby page, where the host waits before play: true for 8 s after it came, with its words.
 // held: a join request's rows are up. Then it's false, and the 8 s start again, so news that came meanwhile is shown in full once they've

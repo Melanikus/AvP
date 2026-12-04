@@ -185,8 +185,9 @@ static int relayGamesKept = 0;
 
 // Puts the kept relay games on the page's list, after whatever the LAN found. Net_AddRelaySession leaves out a game that's there already,
 // one this machine can't play, and any once the list is full, so this can be called each time the page is set up.
-// Modified 2026-11-11 by Melanikus for the AvP port (PO's ruling): a game on a line that hasn't approved this PC is shown, greyed, never
-// joined: its line's words under the list say "not approved yet: ask on the Online page" (online_screens_page.cpp).
+// Modified 2026-11-11 for the AvP port: a game on a line that can't be joined is shown, greyed, never joined; its line's
+// words under the list say why (online_screens_page.cpp). Modified 2026-12-03 (version 118: approval is gone): a line's games can be
+// joined once its server answered, with its yes.
 static void PutTheRelayGamesOnThePage(void)
 {
 	for (int i = 0; i < relayGamesKept; i++)
@@ -195,25 +196,26 @@ static void PutTheRelayGamesOnThePage(void)
 		(void)Net_AddRelaySession(found.game, found.line);
 
 		RelayListLineNow now;
-		bool const approved = RelayList_LineNow(found.line, &now) && now.access == kRelayAccessIsApproved;
+		bool const answered = RelayList_LineNow(found.line, &now) && now.state == kRelayLineAnswered;
 		int const session = Net_FindRelaySession(found.line, found.game.region, found.game.code);
 
-		if (!approved && session >= 0)
+		if (!answered && session >= 0)
 		{
 			SessionData[session].AllowedToJoin = false;
 		}
 	}
 }
 
-// Which lines have approved this PC now, one bit for each line's place (servers.cfg has at most 64), so the games page sees the moment
-// that changes, and the approvals the list was last put on the page with (added 2026-11-11 by Melanikus for the AvP port)
+// Which lines have answered now, with their yes, one bit for each line's place (servers.cfg has at most 64), so the games page sees the
+// moment that changes, and the lines the list was last put on the page with (added 2026-11-11 for the AvP port; modified 2026-12-03,
+// version 118: a line's answer is what its approval was)
 static_assert(kServersCfgMostLines <= 64, "one bit for each line");
-static uint64_t approvedWhenPut = 0;
+static uint64_t answeredWhenPut = 0;
 
-static uint64_t TheApprovedLines(void)
+static uint64_t TheAnsweredLines(void)
 {
 	int places[kServersCfgMostLines];
-	int const count = RelayList_ApprovedLines(places, kServersCfgMostLines);
+	int const count = RelayList_AnsweredLines(places, kServersCfgMostLines);
 	uint64_t lines = 0;
 
 	for (int i = 0; i < count && i < kServersCfgMostLines; i++)
@@ -850,7 +852,7 @@ static bool PictureTheAnswerForARun(int place, const char *picture)
 // asking the host with its check code (join-asking.png), and let in (join-letin.png). True once the host has let it in.
 // Modified 2026-11-11 by Melanikus (Third) for the AvP port, for the owner's picture of a New York and a Frankfurt game: with joinon=, only
 // a game that server listed is pressed (the line servers.cfg names exactly so). And the list is pictured once every server that has
-// approved this copy has a game on it, or at the 30 s, so one picture shows each server's games; the log says how many servers had one.
+// answered has a game on it, or at the 30 s, so one picture shows each server's games; the log says how many servers had one.
 
 // Whether the list's game at session is one the server servers.cfg names exactly name listed: any game for an empty name. A game whose
 // line isn't known is no server's.
@@ -899,7 +901,8 @@ static int JoinableGameRowForARun(const char *name, int *linesWithAGame)
 	return row;
 }
 
-// Whether any line's access request is still on its way (online_page.h): the Multiplayer page asks every line with the yes as it opens
+// Whether any line is still being asked (online_page.h): the Multiplayer page asks every line with the yes as it opens (a find; modified
+// 2026-12-03 for the AvP port, version 118: it was an access request)
 static bool ALineIsStillAskingForARun(void)
 {
 	for (int place = 0; place < OnlineLines_LineCount(); place++)
@@ -919,8 +922,8 @@ static bool JoinThroughFindGamesForARun(void)
 	AvPMenus.MenusState = MENUSSTATE_MAINMENUS;
 
 	// The Multiplayer page first, then its Join Game row, as a player comes to Find Games (modified 2026-11-11 by Melanikus (Third) for the
-	// AvP port): opening that page asks every line with the yes where this PC stands (OnlineLines_AskTheAgreedLines), and a game is
-	// joinable only on a line that has approved this copy this run. Going straight to Join Game, as the run did before, asked nothing.
+	// AvP port): opening that page asks every line with the yes where this PC stands (a find; modified 2026-12-03, version 118), and a game is
+	// joinable only on a line that has answered this run. Going straight to Join Game, as the run did before, asked nothing.
 	SetupNewMenu(AVPMENU_MULTIPLAYER);
 	MenuSecondsForARun(1);
 	bool joined = PressTheRowForARun(AVPMENU_ELEMENT_GOTOMENU, AVPMENU_MULTIPLAYERJOINGAME, "Join Game") && AvPMenus.CurrentMenu == AVPMENU_MULTIPLAYERJOINGAME;
@@ -933,28 +936,28 @@ static bool JoinThroughFindGamesForARun(void)
 	MenuSecondsForARun(1);
 	joined = joined && PressTheRowForARun(AVPMENU_ELEMENT_GOTOMENU, AVPMENU_MULTIPLAYERSELECTSESSION, "Find Games");
 	const char *const joinOn = Hudson_JoinOnName();
-	int approvedPlaces[kServersCfgMostLines];
+	int answeredPlaces[kServersCfgMostLines];
 	int row = -1;
 	int linesWithAGame = 0;
-	int approved = 0;
+	int answered = 0;
 	DWORD const started = GetTickCount();
 
 	// The list's games come within a few seconds of the page opening; at most 30 s. It waits on until every line's answer has come, the
-	// named game is there, and every server that has approved this copy has a game on the page, so the picture shows them all.
+	// named game is there, and every server that has answered has a game on the page, so the picture shows them all.
 	while (joined && bRunning && (DWORD)(GetTickCount() - started) < 30000u)
 	{
 		MenuFrameForARun(NULL);
 		row = JoinableGameRowForARun(joinOn, &linesWithAGame);
-		approved = RelayList_ApprovedLines(approvedPlaces, kServersCfgMostLines);
+		answered = RelayList_AnsweredLines(answeredPlaces, kServersCfgMostLines);
 
-		if (row >= 0 && linesWithAGame >= approved && !ALineIsStillAskingForARun())
+		if (row >= 0 && linesWithAGame >= answered && !ALineIsStillAskingForARun())
 		{
 			break;
 		}
 	}
 
-	LogString("hudson: Find Games lists games from " + std::to_string(linesWithAGame) + " of the " + std::to_string(approved < 0 ? 0 : approved)
-		+ " server(s) that approved this copy");
+	LogString("hudson: Find Games lists games from " + std::to_string(linesWithAGame) + " of the " + std::to_string(answered < 0 ? 0 : answered)
+		+ " server(s) that answered");
 
 	if (row < 0)
 	{
@@ -1025,9 +1028,10 @@ static bool JoinThroughFindGamesForARun(void)
 
 // access=: Multiplayer, Online, then every line's row in the file's order (modified 2026-11-11 by Melanikus for the AvP port: one model
 // for every line, the same presses for each): with yespage=, the line's yes page, pictured, and the run's row on it; then, for a line with
-// its yes, its access request, its answer pictured, and with access=check, after accesswait=, Check again on each, pictured. Or, with
-// access=newid, Make a new identity and Yes, and nothing else. The run stays at the menus, and ends once the presses are done: it plays
-// no level. Its kept identity is a Hudson run's own (the store's NetIdentityStore_FileName), never the player's. Pictures are named by
+// its yes, its row pressed (every line asked again, since version 118: it sent an access request), its answer pictured, and with
+// access=check, after accesswait=, its row pressed again on each, pictured. The run stays at the menus, and ends once the presses are
+// done: it plays no level. (Modified 2026-12-03 for the AvP port, version 118: access=newid, Make a new identity and Yes, went with the
+// identity file.) Pictures are named by
 // the line's place counted from 1: server-yes-1.png, access-asked-1.png, access-checked-1.png.
 static void RunTheAccessPagesForHudson(void)
 {
@@ -1042,38 +1046,7 @@ static void RunTheAccessPagesForHudson(void)
 	MenuSecondsForARun(2);
 	MenuFrameForARun(asAsked ? "online.png" : NULL);
 
-	if (asAsked && press == kHudsonAccessNewId)
-	{
-		// The Multiplayer page asked every line with its yes as it opened, and a new identity waits until every answer has come
-		// (RelayList_ForgetAccess), so the run waits for them first, at most 30 s, as a player would see them come. Then the page must say
-		// the new identity was made: a run that kept its old identity proves nothing about a fresh one. Added 2026-11-11 by Melanikus for the
-		// AvP port (PO, after the owner's picture run).
-		DWORD const waitStarted = GetTickCount();
-
-		while (bRunning && ALineIsStillAskingForARun() && (DWORD)(GetTickCount() - waitStarted) < 30000u)
-		{
-			MenuFrameForARun(NULL);
-		}
-
-		if (ALineIsStillAskingForARun())
-		{
-			LogErrorString("hudson: a line's access request was still on its way after 30 s, so no new identity was made");
-			asAsked = false;
-		}
-
-		asAsked = asAsked && PressTheRowForARun(AVPMENU_ELEMENT_GOTOMENU, AVPMENU_ONLINE_NEW_IDENTITY, "Make a new identity");
-		MenuSecondsForARun(2);
-		asAsked = asAsked && PressTheRowForARun(AVPMENU_ELEMENT_ONLINE_ACCESS, kOnlineNewIdentityYes, "Yes, make a new identity");
-		MenuSecondsForARun(2);
-		MenuFrameForARun("access-newid.png");
-
-		if (asAsked && !OnlineLines_SaysTheNewIdentityWasMade())
-		{
-			LogErrorString("hudson: Make a new identity was pressed, and the Online page doesn't say a new identity was made");
-			asAsked = false;
-		}
-	}
-	else if (asAsked)
+	if (asAsked)
 	{
 		int const lines = OnlineLines_LineCount();
 		char picture[64];
@@ -1114,7 +1087,7 @@ static void RunTheAccessPagesForHudson(void)
 			}
 
 			snprintf(picture, sizeof(picture), "access-asked-%d.png", place + 1);
-			asAsked = PressTheRowForARun(AVPMENU_ELEMENT_ONLINE_ACCESS, kOnlinePageLineRowFirst + place, "a line's row, for its access request") &&
+			asAsked = PressTheRowForARun(AVPMENU_ELEMENT_ONLINE_ACCESS, kOnlinePageLineRowFirst + place, "a line's row, to ask every line again") &&
 				PictureTheAnswerForARun(place, picture);
 		}
 
@@ -2139,7 +2112,7 @@ static bool ChooseOnTheHostPageForARun(void)
 	DWORD const started = GetTickCount();
 	int row = -1;
 
-	// A line can be chosen only once its server has answered and approved this copy, so the run waits for its row, with the page drawn
+	// A line can be chosen only once its server has answered, so the run waits for its row, with the page drawn
 	// meanwhile. Nothing is ever chosen by default, not even the page's only line ("No auto choice, they choose", the owner, 2026-11-11).
 	while (name[0] && bRunning && !HostPage_RowCanBeChosen(row = HostPage_RowNamed(name)) &&
 		(DWORD)(GetTickCount() - started) < (DWORD)kHudsonMostHostOnSeconds * 1000u)
@@ -2223,10 +2196,19 @@ extern void AvP_UpdateMenus(void)
 			CountTheRowsOnThisPage();
 		}
 	}
-	else if (AvPMenus.CurrentMenu == AVPMENU_ONLINE || AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY)
+	else if (AvPMenus.CurrentMenu == AVPMENU_ONLINE)
 	{
-		// The servers' answers come on the list's own thread, and each line's row shows its own as it comes (online_page.h)
-		OnlineLines_Frame();
+		// The servers' answers come on the list's own thread, and each line's row shows its own as it comes (online_page.h). A line found
+		// to ask for a password gets its Password row: the Online page's rows are written again, never while something is being typed
+		// (modified 2026-12-02, the open servers)
+		int chosen = AvPMenus.CurrentlySelectedElement;
+		bool const mayRewrite = AvPMenus.CurrentMenu == AVPMENU_ONLINE && !AvPMenus.UserEnteringText;
+
+		if (OnlineLines_Frame(mayRewrite ? &chosen : NULL))
+		{
+			CountTheRowsOnThisPage();
+			AvPMenus.CurrentlySelectedElement = chosen;
+		}
 	}
 	else if (AvPMenus.CurrentMenu == AVPMENU_MULTIPLAYER_SPECIES_JOIN ||
 	    AvPMenus.CurrentMenu == AVPMENU_MULTIPLAYER_CONFIG_JOIN)
@@ -2354,12 +2336,12 @@ extern void AvP_UpdateMenus(void)
 			listChanged = true;
 		}
 
-		// A line's approval came, or went, while the page is open (the Multiplayer page asked each line as it opened): the list starts again
-		// from the games kept, so a game is greyed or joinable as its line stands now, never as it stood when it came (added 2026-11-11 by
-		// Melanikus for the AvP port)
-		uint64_t const approvedNow = TheApprovedLines();
+		// A line's answer came, or went, while the page is open (the Multiplayer page asked each line as it opened): the list starts again
+		// from the games kept, so a game is greyed or joinable as its line stands now, never as it stood when it came (added 2026-11-11 for
+		// the AvP port; modified 2026-12-03, version 118: a line's answer is what its approval was)
+		uint64_t const answeredNow = TheAnsweredLines();
 
-		if (approvedNow != approvedWhenPut)
+		if (answeredNow != answeredWhenPut)
 		{
 			Net_FindAvPSessions();
 			listChanged = true;
@@ -2369,7 +2351,7 @@ extern void AvP_UpdateMenus(void)
 		if (listChanged)
 		{
 			PutTheRelayGamesOnThePage();
-			approvedWhenPut = approvedNow;
+			answeredWhenPut = answeredNow;
 		}
 
 		// The rows shown, kept steady (online_screens_page.h). When they change, the page's rows are made again, with the selection on the
@@ -2881,9 +2863,8 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 			MenuData_SetMultiplayerRows();
 			RelayList_FindGames();
 
-			// And where this PC stands on each line with the player's yes, asked again, as nothing of it is kept between runs (PO's ruling,
-			// 2026-11-11: the host page and Find games show every server that has approved this PC, without the Online page first)
-			OnlineLines_AskTheAgreedLines();
+			// (Each line with the player's yes was sent an access request here too, till version 118, when that request went: modified
+			// 2026-12-03 for the AvP port. A line's games can be joined, and a game hosted on it, once that find's visit to it has answered.)
 
 			//skirmishMode must be false
 			netGameData.skirmishMode = FALSE;
@@ -2927,16 +2908,6 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 			if (!OnlineLines_Opened(AvPMenus.MenuElements, kOnlinePageRowRoom))
 			{
 				SetupNewMenu(AVPMENU_MULTIPLAYER);
-				return;
-			}
-			break;
-		}
-
-		case AVPMENU_ONLINE_NEW_IDENTITY:
-		{
-			if (!OnlineLines_QuestionOpened())
-			{
-				SetupNewMenu(AVPMENU_ONLINE);
 				return;
 			}
 			break;
@@ -3135,11 +3106,6 @@ static void RenderMenu(void)
 			y = layout.rowsTop;
 			coopPicture = layout.showPicture ? picture : MISSING_TEXTURE;
 		}
-		else if (AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY)
-		{
-			// The question's words under the title, and its two rows right under them (modified 2026-11-11: the Online page's question)
-			y = OnlineLines_DrawQuestion(AvPMenus.MenuHeight);
-		}
 		else
 		{
 			y = MENU_CENTREY - AvPMenus.MenuHeight / 2;
@@ -3160,7 +3126,7 @@ static void RenderMenu(void)
 		OnlinePage_DrawTop();
 	}
 
-	// The Online page draws its own rows, each line's a screenful at a time and its own four, and its words around them (online_page.h;
+	// The Online page draws its own rows, each line's a screenful at a time and its own, and its words around them (online_page.h;
 	// added 2026-11-11, in place of the Servers page's)
 	bool const onlinePage = AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_ONLINE;
 
@@ -3219,10 +3185,9 @@ static void RenderMenu(void)
 		RenderSmallMenuText(relayNews, MENU_CENTREX, 40, ONE_FIXED / 2, AVPMENUFORMAT_CENTREJUSTIFIED);
 	}
 
-	// The Online page and its question: a row not chosen brighter than the menus' quarter, so it's read against the starfield (modified
-	// 2026-11-10 by Melanikus for the AvP port: the owner couldn't find Copy access code), and the question's rows a little further apart
-	bool const accessPage = AvPMenus.MenusState == MENUSSTATE_MAINMENUS &&
-		(AvPMenus.CurrentMenu == AVPMENU_ONLINE || AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY);
+	// The Online page: a row not chosen brighter than the menus' quarter, so it's read against the starfield (modified 2026-11-10 for the
+	// AvP port: Copy access code was hard to find). (Its question's page went at version 118, with the identity file.)
+	bool const accessPage = AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_ONLINE;
 
 	for (int e = 0; e < AvPMenus.NumberOfElementsInMenu; e++, elementPtr++)
 	{
@@ -3278,8 +3243,17 @@ static void RenderMenu(void)
 		}
 		else if (onlinePage)
 		{
-			// A line's row is drawn by the page, in its screenful; the page's own rows are the menus' own, each drawn at its place
-			if (!OnlineLines_DrawLineRow(elementPtr, elementPtr->Brightness, AvPMenus.CurrentlySelectedElement))
+			// A line's row is drawn by the page, in its screenful; the page's own rows are the menus' own, each drawn at its place. A line's
+			// Password row is the page's too (2026-12-02), a * for each character, so the room to type in is given here, where the menus' own
+			// drawing of a text field would have worked it out: the field's own length (its MaxTextLength) is what limits it.
+			bool const typing = AvPMenus.UserEnteringText && e == AvPMenus.CurrentlySelectedElement;
+
+			if (typing && OnlineLines_IsPasswordRow(elementPtr))
+			{
+				AvPMenus.WidthLeftForText = 32 * kOnlinePagePasswordMostStars;
+			}
+
+			if (!OnlineLines_DrawLineRow(elementPtr, elementPtr->Brightness, AvPMenus.CurrentlySelectedElement, typing))
 			{
 				int const top = OnlineLines_OwnRowTopOf(elementPtr);
 
@@ -3294,7 +3268,7 @@ static void RenderMenu(void)
 			RenderMenuElement(elementPtr,e,y);
 		}
 
-		y += HeightOfMenuElement(elementPtr) + (AvPMenus.CurrentMenu == AVPMENU_ONLINE_NEW_IDENTITY ? kOnlineQuestionRowsApart : 0);
+		y += HeightOfMenuElement(elementPtr);
 	}
 
 	// Render Menu Title
@@ -5135,7 +5109,7 @@ static void InteractWithMenuElement(enum AVPMENU_ELEMENT_INTERACTION_ID interact
 				break;
 			}
 
-			// The Online page's rows and its question's (online_page.h): a line's row, Copy access code, and the question's No and Yes
+			// The Online page's rows and its question's (online_page.h): a line's row, and the question's No and Yes
 			if (interactionID == AVPMENU_ELEMENT_INTERACTION_SELECT && OnlineLines_Pressed(elementPtr->MaxValue, &page))
 			{
 				SetupNewMenu(page);

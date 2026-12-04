@@ -181,6 +181,7 @@
 #include "shadow_volumes_card.h"
 #include "bh_types.h"
 #include "lamp_volume.h"
+#include "render_seam.h"   // RenderSeam_FlickerSeconds
 #include "echo_sense.h"    // the Alien's echo mode (echo_sense.h)
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
@@ -8392,7 +8393,7 @@ static void DrawShoulderLamp()
 		{  1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 0.0f }
 	};
 
-	float const flicker = ShoulderLamp_Flicker((double)timeGetTime() / 1000.0);
+	float const flicker = ShoulderLamp_Flicker(RenderSeam_FlickerSeconds());   // the wall clock, unless -renderfixedtime (render_seam.h)
 
 	// The image intensifier already makes everything bright, so a lamp through it needs less
 	float const strength = flicker * (CurrentVisionMode == VISION_MODE_IMAGEINTENSIFIER ? 0.4f : 1.0f);
