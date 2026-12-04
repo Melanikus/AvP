@@ -448,8 +448,9 @@ static void TestTheGameIdentities()
 		code.find("relayEndToEndJoiner.Start(region, port, hostId, &joinGameIdentity, started)") != std::string::npos,
 		"handshake B proves the game identity, the host's to each joiner and the joiner's to its host");
 	// Modified 2026-12-03 for the AvP port (the player ID with no file, version 118): handshake A's player keys are made fresh for each
-	// handshake too, so they name nobody; the relay knows a player by the sealed PLAYER_ID instead. Made in one
-	// place, and wiped as the session is forgotten, after the session that borrows them.
+	// handshake too, so they name nobody; the relay is to know a player by the sealed PLAYER_ID instead, which isn't sent yet
+	// (networking.cpp's PlayerIdForTheLine; modified 2026-12-04 for the AvP port). Made in one place, and wiped as the session is
+	// forgotten, after the session that borrows them.
 	std::string const relayForget = SourceSlice(net, "static void RelayV2Forget()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const sessionWiped = relayForget.find("relayV2Session.Wipe();");
 	size_t const keysWiped = relayForget.find("NetIdentity_Free(&relayV2Identity);");
