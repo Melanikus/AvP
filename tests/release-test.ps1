@@ -612,7 +612,7 @@ $hudsonGood = @{
     '3dc/avp/hudson_plan.cpp' = (@(
         'bool HudsonPlan_IsAskedFor(const char *commandLine)',
         '{',
-        "`treturn CommandLineHasWord(commandLine, `"-dev`") && CommandLineHasWord(commandLine, `"-hudson`");",
+        "`treturn CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, `"-hudson`");",
         '}',
         '') -join "`n");
     '3dc/avp/game.cpp' = (@(
@@ -678,7 +678,7 @@ $hudsonCases = @(
     @{ What = 'the game turning HudsonRunIsOn on is refused'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid Cheat()`n{`n`tHudsonRunIsOn = true;`n}`n" }; Reason = '3dc/avp/game.cpp line 13 changes HudsonRunIsOn: only Hudson_ReadCommandLine may, once, to true' },
     @{ What = 'a run asked for without the first check is refused'; Files = (With-Changed '3dc/avp/hudson.cpp' "`tif (!HudsonPlan_IsAskedFor(commandLine))`n`t{`n`t`treturn;`n`t}`n`n" ''); Reason = 'Hudson_ReadCommandLine (3dc/avp/hudson.cpp line 3) must start by giving up unless HudsonPlan_IsAskedFor(commandLine)' },
     @{ What = 'a run turned on before the folder is checked is refused'; Files = (With-Changed '3dc/avp/hudson.cpp' "`tif (!HudsonPlan_FolderIsAllowed(commandLine))`n`t{`n`t`tTerminateProcess(0, 1);`n`t}`n`n`tHudsonRunIsOn = true;" "`tHudsonRunIsOn = true;`n`n`tif (!HudsonPlan_FolderIsAllowed(commandLine))`n`t{`n`t`tTerminateProcess(0, 1);`n`t}"); Reason = "Hudson_ReadCommandLine (3dc/avp/hudson.cpp line 3) must check the folder, and end the game if it's one a run mustn't touch, before HudsonRunIsOn = true" },
-    @{ What = 'a run asked for with -dev alone is refused'; Files = (With-Changed '3dc/avp/hudson_plan.cpp' ' && CommandLineHasWord(commandLine, "-hudson")' ''); Reason = 'HudsonPlan_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-hudson");' },
+    @{ What = 'a run asked for with -dev alone is refused'; Files = (With-Changed '3dc/avp/hudson_plan.cpp' ' && CommandLineHasWord(commandLine, "-hudson")' ''); Reason = 'HudsonPlan_IsAskedFor must be defined once, as: return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-hudson");' },
     @{ What = 'the game calling a HudsonTest_ function of its own is refused'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n`nvoid Other()`n{`n`tHudsonTest_Send(1);`n}`n" }; Reason = "3dc/avp/game.cpp line 18 calls HudsonTest_Send, which only Hudson's own files may call" },
     @{ What = 'and calling one with "return" in front, which looked like a declaration (#212)'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nint HudsonTest_Count()`n{`n`treturn 1;`n}`n`nint Other()`n{`n`treturn HudsonTest_Count();`n}`n" }; Reason = "3dc/avp/game.cpp line 18 calls HudsonTest_Count, which only Hudson's own files may call" },
     @{ What = 'and with "else" in front (#212)'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n`nvoid Other(int a)`n{`n`tif (a) { }`n`telse HudsonTest_Send(1);`n}`n" }; Reason = "3dc/avp/game.cpp line 19 calls HudsonTest_Send, which only Hudson's own files may call" },
@@ -721,7 +721,7 @@ $sayGood = (@(
     '',
     'bool HudsonSayMarks_IsAskedFor(const char *commandLine)',
     '{',
-    "`treturn CommandLineHasWord(commandLine, `"-dev`") && CommandLineHasWord(commandLine, `"-saymarks`");",
+    "`treturn CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, `"-saymarks`");",
     '}',
     '',
     'void HudsonSayMarks_ReadCommandLine(const char *commandLine)',
@@ -771,8 +771,8 @@ $sayCases = @(
     @{ What = 'and the game only reading it'; Files = (With-SayMarks @{ '3dc/avp/game.cpp' = $sayGame + "`nvoid Look()`n{`n`tif (SayMarksAreOn) { }`n}`n" }); Reason = "3dc/avp/game.cpp line 20 names SayMarksAreOn: only Hudson's files may name it" },
     @{ What = 'SayMarksAreOn turned on outside its reader is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood + "`nvoid HudsonSayMarks_Other()`n{`n`tSayMarksAreOn = true;`n}`n" }); Reason = '3dc/avp/hudson_saymarks.cpp line 40 changes SayMarksAreOn: only HudsonSayMarks_ReadCommandLine may, once, to true' },
     @{ What = 'SAY marks turned on without the first check are refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace("`tif (!HudsonSayMarks_IsAskedFor(commandLine))`n`t{`n`t`treturn;`n`t}`n`n", '') }); Reason = 'HudsonSayMarks_ReadCommandLine (3dc/avp/hudson_saymarks.cpp line 8) must start by giving up unless HudsonSayMarks_IsAskedFor(commandLine)' },
-    @{ What = 'SAY marks asked for with -dev alone are refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace(' && CommandLineHasWord(commandLine, "-saymarks")', '') }); Reason = 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");' },
-    @{ What = 'and with -saymarks alone'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace('CommandLineHasWord(commandLine, "-dev") && ', '') }); Reason = 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");' },
+    @{ What = 'SAY marks asked for with -dev alone are refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace(' && CommandLineHasWord(commandLine, "-saymarks")', '') }); Reason = 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-saymarks");' },
+    @{ What = 'and with -saymarks alone'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace('CommandLineAsksForDev(commandLine) && ', '') }); Reason = 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-saymarks");' },
     @{ What = 'a way in that is not on the watch-only list starting "if (!HudsonRunIsOn && !SayMarksAreOn)" is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson.cpp' = $hudsonMore + "`nvoid Hudson_Go()`n{`n`tif (!HudsonRunIsOn && !SayMarksAreOn)`n`t{`n`t`treturn;`n`t}`n`n`tIsImmortal = 1;`n}`n"; '3dc/avp/game.cpp' = $sayGame + "`nvoid More()`n{`n`tHudson_Go();`n}`n" }); Reason = "3dc/avp/hudson.cpp line 30 $sayRead" },
     @{ What = 'Hudson acting on SayMarksAreOn is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson.cpp' = $hudsonMore.Replace("`tDoIt();", "`tif (SayMarksAreOn)`n`t{`n`t`tIsImmortal = 1;`n`t}") }); Reason = "3dc/avp/hudson.cpp line 25 $sayRead" },
     @{ What = 'a watch-only function whose check gives up only with something else too is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace("`tif (!HudsonRunIsOn && !SayMarksAreOn)`n", "`tif (!HudsonRunIsOn && !SayMarksAreOn && plan.x)`n") }); Reason = "3dc/avp/hudson_saymarks.cpp line 30 $sayRead" }

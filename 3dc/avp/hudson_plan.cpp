@@ -486,7 +486,7 @@ bool HudsonPlan_StopFileCounts(bool there, bool isFolder, bool isLink, long long
 
 bool HudsonPlan_IsAskedFor(const char *commandLine)
 {
-	return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-hudson");
+	return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-hudson");
 }
 
 bool HudsonPlan_NameMatches(const char *levelName, const char *word)

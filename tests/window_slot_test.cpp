@@ -179,7 +179,7 @@ static void TestTheGameUsesIt()
 
 	std::string const winmain = ReadSource("3dc/avp/win95/winmain.cpp");
 	std::string const windowed = SourceSlice(winmain, "\tif (CommandLineHasWord(command_line, \"-windowed\"))", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(!windowed.empty() && windowed.find("if (CommandLineHasWord(command_line, \"-dev\"))") < windowed.find("WindowSlot_TurnOn(secondCopy);"),
+	Check(!windowed.empty() && windowed.find("if (CommandLineAsksForDev(command_line))") < windowed.find("WindowSlot_TurnOn(secondCopy);"),
 		"-windowed does anything only with -dev");
 	Check(windowed.find("CommandLineFindSwitch") == std::string::npos && windowed.find("CommandLineValue") == std::string::npos,
 		"and takes nothing from the command line but the word itself");

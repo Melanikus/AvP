@@ -12,7 +12,7 @@ bool SayMarksAreOn = false;
 
 bool HudsonSayMarks_IsAskedFor(const char *commandLine)
 {
-	return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");
+	return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-saymarks");
 }
 
 // No folder check, unlike a run of Hudson's: the watch writes only its own log into the game's save folder, as the game's own log does, and

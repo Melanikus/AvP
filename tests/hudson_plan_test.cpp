@@ -58,6 +58,7 @@ static void TestWhoAsked()
 	Check(!HudsonPlan_IsAskedFor("-dev -hudsonx"), "a longer word isn't -hudson");
 	Check(!HudsonPlan_IsAskedFor("-dev x-hudson"), "nor is a word that ends with it");
 	Check(!HudsonPlan_IsAskedFor("-developer -hudson"), "a longer word isn't -dev");
+	Check(!HudsonPlan_IsAskedFor("-dev -dedicatedserver -hudson level=derelict frames=1"), "a dedicated server asks for no run, -dev or not");
 }
 
 static void TestGoodPlans()
