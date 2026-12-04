@@ -39,6 +39,9 @@ param(
     # -RenderSwitches takes them (-rendernew and the rest), and the name of one thing in the level whose place both games log once a second
     # (run-hudson.ps1's -Follow, Hudson's follow=), so the two machines can be compared
     [string]$RenderSwitches = '',
+    # Added 2026-12-03 for the AvP port: the host's own render switches, in place of -RenderSwitches for the host alone, for a pair whose
+    # host has no screen (-renderheadless) while the joiner draws as before
+    [string]$HostRenderSwitches = '',
     [string]$Follow = '',
     # Added 2026-12-03 for the AvP port, for the filmed two-screen run: both marines' shoulder lamp (run-hudson.ps1's -Lamp,
     # Hudson's lamp=), held to the values the game takes
@@ -379,6 +382,7 @@ foreach ($place in @($HostWalkFrom, $HostWalkTo, $HostLookAt))
 # The render switches and the name to follow go into both games' command lines as well, so each is held here to its own shape before either
 # game starts: the game's -render switches only, with one space between them, and a name of the shape Hudson's follow= takes (added 2026-12-03)
 if ($RenderSwitches -and $RenderSwitches -cnotmatch '\A-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*\z') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+if ($HostRenderSwitches -and $HostRenderSwitches -cnotmatch '\A-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*\z') { Stop-Here "-HostRenderSwitches only takes the game's -render switches, and $HostRenderSwitches isn't" }
 if ($Follow -and $Follow -cnotmatch '\A[A-Za-z0-9_-]{1,59}\z') { Stop-Here "-Follow is a name from the level, 1 to 59 letters, digits, _ (for a space) or -, and $Follow isn't" }
 if (-not (Test-Path -LiteralPath $HostFolder -PathType Container)) { Stop-Here "there's no folder $HostFolder" }
 if (-not (Test-Path -LiteralPath $JoinFolder -PathType Container)) { Stop-Here "there's no folder $JoinFolder" }
@@ -531,7 +535,9 @@ function Start-OneRun([string]$folder, [string]$word, [string]$partner, [string]
     if ($Shadows) { $words += @('-Shadows', $Shadows) }
     # A value starting with a dash would be read as the next parameter's name, so it goes as -Name:value, in quotes for the spaces between
     # the switches (added 2026-12-03)
-    if ($RenderSwitches) { $words += "-RenderSwitches:`"$RenderSwitches`"" }
+    # The host takes -HostRenderSwitches instead, when they're given (added 2026-12-03)
+    $theseSwitches = if ($word -eq 'host' -and $HostRenderSwitches) { $HostRenderSwitches } else { $RenderSwitches }
+    if ($theseSwitches) { $words += "-RenderSwitches:`"$theseSwitches`"" }
     if ($Follow) { $words += @('-Follow', $Follow) }
     if ($Lamp) { $words += @('-Lamp', $Lamp) }
     if ($word -eq 'host' -and $HostFilmSkip -gt 0) { $words += @('-FilmSkip', $HostFilmSkip) }

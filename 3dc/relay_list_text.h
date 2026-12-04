@@ -190,8 +190,11 @@ size_t const kRelayKeysMostAnswerBytes = 8192;   // the answer is about 3,370 by
 //   or joins (net_relay.h, the PASSWORD message), 0 when it doesn't. A whole number, as the list's JSON has no true or false; a relay that
 //   asks for none leaves it out, which means 0. Anything else (2, 01, "1", true, null) refuses the whole answer. *password is false on any
 //   refusal, and nowhere to put it is refused.
+// - "open" (added 2026-12-03 for the AvP port, online-on gate 8): 1 when that server is open: its relay lets in any key it hasn't banned
+//   and checks that itself as a player hosts or joins, so the game sends it no access request. Read as "password" is: a whole number,
+//   0 or 1, left out for 0; anything else refuses the whole answer. *open is false on any refusal, and nowhere to put it is refused.
 RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char region[kRelayListRegionLetters + 1],
-	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password);
+	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password, bool *open);
 
 // The body of a POST /v1/games (owner NULL) or a PUT (owner given). False, with nothing to send, if any of it is outside the protocol's
 // limits: the game checks its own words before they go, so the list never has to refuse them. room is the space in body, its 0 included.
