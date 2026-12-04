@@ -701,6 +701,28 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("render seam: from frame " + std::to_string(asked) + " the player's part draws one more number from the sim's ring (-renderplayerrandomwrong, the control)");
 			}
 		}
+		extern bool RenderSeam_FireInTheTick;
+		extern int RenderSeam_FireWrongFrom;
+		extern bool RenderSeam_LightsInTheTick;
+		if (devSwitch("-renderfireinthetick"))
+		{
+			// The fire is made where the model's parts are and lit where its thing is: the models and the lights go to the step with it
+			// (and the rooms with them, as above)
+			RenderSeam_FireInTheTick = true;
+			RenderSeam_ModelsInTheTick = true;
+			RenderSeam_LightsInTheTick = true;
+			RenderSeam_RoomsInTheTick = true;
+			LogString("render seam: a burning thing's fire and glow are made by the sim's step after the tick for every burning thing in play, not only while drawn; the models and the lights go to the step with it (-renderfireinthetick)");
+		}
+		if (char const *fireWrong = devNumber("-renderfirewrong="))
+		{
+			long const asked = strtol(fireWrong + strlen("-renderfirewrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_FireWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " no fire is made (-renderfirewrong, the control)");
+			}
+		}
 		extern bool RenderSeam_SkipDrawing;
 		if (devSwitch("-renderskipdrawing"))
 		{
