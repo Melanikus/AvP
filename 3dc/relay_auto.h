@@ -19,6 +19,9 @@
 //
 // RULES (AVP Tao 3: the command line comes from outside):
 //   - Only with -dev. Without it the words do nothing, and the log says so.
+//   - But a dedicated server's game (-dedicatedserver, server_switch.h) hosts as -relayhost does, by itself and without -dev, whatever
+//     else its line says: hosting is what it is for, and it runs no developer tool to start it (CommandLineAsksForDev). Nobody is at
+//     it, so it never asks about joiners: it lets every one in. Added 2026-12-04 for the AvP port.
 //   - Words only: nothing on the command line is read as a value. Which game to join is the list's first for this version; which level
 //     to host is the test's own (Hudson's), or else the first of the multiplayer list.
 //   - Both words together are neither: the log says so.
@@ -50,6 +53,12 @@ uint32_t const kRelayAutoWaitMs = 50;              // how long each wait sleeps 
 // Modified 2026-11-09 by Melanikus for the AvP port: -askjoiners asks for a host too (RelayAuto_AsksJoiners).
 inline int RelayAuto_FromCommandLine(const char *commandLine, bool developer)
 {
+	// A dedicated server's game hosts, -dev or not (the rules above). Added 2026-12-04 for the AvP port.
+	if (CommandLineHasWord(commandLine, ServerSwitch_Word))
+	{
+		return kRelayAutoHost;
+	}
+
 	bool const host = CommandLineHasWord(commandLine, "-relayhost") || CommandLineHasWord(commandLine, "-askjoiners");
 	bool const join = CommandLineHasWord(commandLine, "-relayjoin");
 
@@ -65,6 +74,12 @@ inline int RelayAuto_FromCommandLine(const char *commandLine, bool developer)
 // joiner (the request to join's yes/no rows), where -relayhost lets every joiner in without asking. That's so the rows can be filmed.
 inline bool RelayAuto_AsksJoiners(const char *commandLine, bool developer)
 {
+	// Never a dedicated server's game, which nobody is at to ask. Added 2026-12-04 for the AvP port.
+	if (CommandLineHasWord(commandLine, ServerSwitch_Word))
+	{
+		return false;
+	}
+
 	return RelayAuto_FromCommandLine(commandLine, developer) == kRelayAutoHost && CommandLineHasWord(commandLine, "-askjoiners");
 }
 
