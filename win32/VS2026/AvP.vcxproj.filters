@@ -1493,6 +1493,9 @@
     <ClInclude Include="..\..\3dc\net_crypto.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\3dc\net_crypto_cng_key.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\3dc\net_pq.h">
       <Filter>Header Files</Filter>
     </ClInclude>

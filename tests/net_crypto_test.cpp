@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "net_crypto.h"
+#include "net_test_ecdh.h"   // a P-384 key from a test vector's bytes (added 2026-12-04 for the AvP port)
 #include "net_pq.h"
 #include "net_noise.h"
 #include "json_reader.h"
@@ -301,7 +302,7 @@ static void TheKeyAgreement()
 				bool const usable = Bytes(c, "private", &ours) && Bytes(c, "ourPublic", &ourPublic) && Bytes(c, "public", &theirs) && Bytes(c, "shared", &shared)
 					&& ours.size() == kNetCryptoP384ScalarBytes && ourPublic.size() == kNetCryptoP384PublicBytes && theirs.size() == kNetCryptoP384PublicBytes
 					&& shared.size() == kNetCryptoP384ScalarBytes;
-				NetEcdhKey *const key = usable ? NetCrypto_EcdhFromPrivate(ours.data(), ourPublic.data()) : NULL;
+				NetEcdhKey *const key = usable ? NetTest_EcdhFromPrivate(ours.data(), ourPublic.data()) : NULL;
 				uint8_t secret[kNetCryptoP384ScalarBytes];
 				bool const agreed = key && NetCrypto_EcdhAgree(key, theirs.data(), secret) && memcmp(secret, shared.data(), sizeof(secret)) == 0;
 				NetCrypto_EcdhFree(key);
