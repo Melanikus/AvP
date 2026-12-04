@@ -74,7 +74,8 @@ inline long long ServerSwitch_NextFrameDue(long long thisFrameWasDue, long long 
 }
 
 // Waits until the next frame is due (ServerSwitch_NextFrameDue), sleeping a millisecond at a time. Once at the end of every frame of a
-// dedicated server's game (winmain.cpp).
+// dedicated server's game (winmain.cpp), whose block for the word also turns the fine timer on (GameClock_FineTimer, game_clock.h):
+// without it a 1 ms sleep on Windows is the ordinary timer step, about 16 ms, and the frames come unevenly.
 void ServerSwitch_HoldToTheFrameRate(void);
 
 // THE SERVERS IT USES (added 2026-12-04 for the AvP port). A player's game uses a line of servers.cfg that the game didn't ship with
