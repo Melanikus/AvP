@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "logString.h"
+#include "render_tripwire.h"   // Headless: a run with no screen times no card (added 2026-12-03 for the AvP port)
 
 static const int kFramesBetweenReports = 300;
 
@@ -243,6 +244,13 @@ void FrameTiming_Release()
 // These are made the first time they're needed, and again after a device reset. If the card can't do it, nothing is timed.
 static bool MakeQueries(LPDIRECT3DDEVICE9 device)
 {
+	// A run with no screen (-renderheadless) has no card to time: nothing is timed, as for a card that can't. Added 2026-12-03 for the
+	// AvP port.
+	if (Headless)
+	{
+		return false;
+	}
+
 	if (clockChanged)
 	{
 		return true;
