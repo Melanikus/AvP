@@ -376,8 +376,9 @@ int main()
 		"and no text field is drawn as one of the page's own rows: a Password row never is (version 118: the name to send was the one)");
 	// AND NO PAGE HOLDS AN IDENTITY OF THIS PC'S (modified 2026-12-03 for the AvP port, version 118). Since 2026-11-11 the pages never
 	// loaded or made one without online play (Tao 1: a private key on disk the game would never use). Now no identity is kept on this PC
-	// at all: a relay knows the player by an ID worked out from the PC and the line as it's sent (net_player_id.h), and nothing on the
-	// pages can change it. So there is nothing to load, to make, or to ask about, and no page for the question.
+	// at all: a relay is to know the player by an ID worked out from the PC and the line as it's sent (not sent yet: networking.cpp's
+	// PlayerIdForTheLine), and nothing on the pages can change it. So there is nothing to load, to make, or to ask about, and no page for
+	// the question.
 	std::string const menusHeader = FileText("3dc/avp/win95/frontend/menus.h");
 	Check(online.size() > 1000 && menusHeader.size() > 1000 && !Has(online, "TakeTheIdentity") && !Has(online, "Net_OurIdentity") &&
 		!Has(online, "Net_MakeNewIdentity") && !Has(online, "Net_KeptIdentityResult") && !Has(online, "net_identity_run.h") &&

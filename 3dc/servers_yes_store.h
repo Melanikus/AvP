@@ -1,6 +1,6 @@
 // The player's yeses to servers.cfg lines (servers_trust.h), kept between runs on this PC only. Written 2026-11-09 for the AvP port, as
 // the store of the player's identity (#21); the yeses were added 2026-11-10 (#175's last part). Modified 2026-12-03 for the AvP port,
-// version 118: no identity is kept any more (a relay knows a player by an ID worked out as it's sent, net_player_id.h), so the yeses are
+// version 118: no identity is kept any more (a relay is to know a player by an ID worked out as it's sent, not kept), so the yeses are
 // all it keeps, and the files took the yeses' name (until then net_identity_store.h and .cpp). REMOVED-CODE.md names the identity's
 // half, and says where to read it.
 //
