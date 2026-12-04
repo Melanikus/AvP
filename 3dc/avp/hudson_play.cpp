@@ -1034,6 +1034,17 @@ static bool Fighting(PLAYER_STATUS *status, DWORD now)
 	static DWORD fightingItSince = 0;
 	static DWORD lastSawItAt = 0;     // when he last saw the one he's fighting, so a moment out of sight doesn't start the fight again
 	static int healthAtStart = 0;     // its health when the fight began, to tell whether he's hurting it at all
+	static int comeBacksFought = 0;
+
+	// mortal=yes: back from a death, he forgets whom he left alone and whom he was fighting. The game may give a new body the block an old
+	// one had, and a player left alone before is a player again. Added 2026-12-04 for the AvP port
+	if (comeBacks != comeBacksFought)
+	{
+		comeBacksFought = comeBacks;
+		leftAlone = 0;
+		lastThreat = 0;
+	}
+
 	STRATEGYBLOCK *const threat = NearestThreat(leftAlone, lastThreat);
 
 	if (!threat)
@@ -1070,7 +1081,10 @@ static bool Fighting(PLAYER_STATUS *status, DWORD now)
 		return false;
 	}
 
-	if (now - fightingItSince >= kGiveUpOnAFight)
+	// mortal=yes: in a deathmatch a player is never left alone. He can die now, so the fight goes on till its own end (modified 2026-12-04
+	// for the AvP port: after 30 s he left the other player to the host and stood there for the rest of the fight, as the deathmatch
+	// demo's first run showed)
+	if (now - fightingItSince >= kGiveUpOnAFight && !(HeDiesAsAPlayerDoes() && IsAPlayersGhost(threat)))
 	{
 		// What a second player sees is only a ghost, and killing it is up to the host
 		if (threat->I_SBtype == I_BehaviourNetGhost)

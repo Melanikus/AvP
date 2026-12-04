@@ -7269,9 +7269,9 @@ static bool Hudson_DiesAsAPlayerDoes()
 // the level's creatures. In words for the log; in short for the run's result, whose line has room for little more (WriteResult); and the
 // most kills any one player has. Added 2026-12-04 for the AvP port, for the fight's end with fightkills=, its lines every 10 s and the
 // run's result.
-static int Hudson_MostKillsSoFar(std::string *words, std::string *brief)
+static long long Hudson_MostKillsSoFar(std::string *words, std::string *brief)
 {
-	int most = 0;
+	long long most = 0;
 
 	for (int i = 0; i < NET_MAXPLAYERS; i++)
 	{
@@ -7280,8 +7280,10 @@ static int Hudson_MostKillsSoFar(std::string *words, std::string *brief)
 			continue;
 		}
 
-		int kills = 0;
-		int killedBy = 0;
+		// Each count is the host's to send (pldnet.cpp), so a sum of them may be more than an int holds: they're added up in long long
+		// (modified 2026-12-04 for the AvP port)
+		long long kills = 0;
+		long long killedBy = 0;
 
 		for (int j = 0; j < NET_MAXPLAYERS; j++)
 		{
@@ -7433,7 +7435,7 @@ void Hudson_PlayInput(void *playerStatus)
 		DWORD const now = GameClock_TickMilliseconds();
 		std::string scores;
 		std::string scoresInShort;
-		int const mostKills = Hudson_MostKillsSoFar(&scores, &scoresInShort);
+		long long const mostKills = Hudson_MostKillsSoFar(&scores, &scoresInShort);
 
 		if (metAt == 0)
 		{
