@@ -2654,7 +2654,8 @@ void FireNetGhostFlameThrower(VECTORCH *positionPtr, MATRIXCH *orientMatPtr)
 		position.vy+=positionPtr->vy;
 		position.vz+=positionPtr->vz;
 
-		if (LocalDetailLevels.GhostFlameThrowerCollisions==0) {
+		// The game's own detail, not only this machine's (GameDetailLevels, detaillevels.h). Modified 2026-12-03 for the AvP port.
+		if (GameDetailLevels().GhostFlameThrowerCollisions==0) {
 			MakeParticle(&position,&(velocity),PARTICLE_NONCOLLIDINGFLAME);
 		} else {
 			MakeParticle(&position,&(velocity),PARTICLE_NONDAMAGINGFLAME);
