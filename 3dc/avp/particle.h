@@ -140,6 +140,13 @@ typedef struct
 	int Amplitude;
 	int Radius;
 	int InvRadius;
+	// A RING ON AN AvPx WATER SURFACE (added 2026-12-04 for the AvP port; AddRippleAt): how fast it spreads and fades, in percents of stock's
+	// 2400 units and 50 a second, 25 to 400, and the part of a unit each has left over for the next frame (AvPxWaterCard::RippleStep).
+	// SpreadPercent 0: a stock ring, summed as the game always did (HandleRipples). Rings aren't kept in saved games
+	int SpreadPercent;
+	int FadePercent;
+	int SpreadCarry;
+	int FadeCarry;
 } RIPPLE;
 
 typedef struct
@@ -165,6 +172,10 @@ extern void MakeParticle(VECTORCH *positionPtr, VECTORCH *velocityPtr, enum PART
 extern void HandleParticleSystem(void);
 extern void HandleRainDrops(MODULE *modulePtr,int numberOfRaindrops);
 extern int EffectOfRipples(VECTORCH *point);
+// A ring on an AvPx water surface, and what AvPx's surfaces do with what is in them, its rings at the surface's own spread and fade in percents of
+// stock's (added 2026-12-04 for the AvP port; particle.cpp)
+extern void AddRippleAt(int x, int z, int amplitude, int spreadPercent, int fadePercent);
+extern void CheckForObjectsInAvPxWater(int minX, int maxX, int minZ, int maxZ, int averageY, int spreadPercent, int fadePercent);
 
 enum MUZZLE_FLASH_ID
 {

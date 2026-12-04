@@ -20,6 +20,12 @@ namespace AvPxRules
 	int const kFarthest = 1 << 24;                          // every coordinate within +-2^24 before any sum, so no width, area or count can overflow
 	int const kNameBytes = 128;                             // AVPXWATR's and AVPXFALL's texture field: a name, a NUL, then zeros
 	int const kWaterBodyBytes = 4 * 8 + kNameBytes;         // 160 (172 with the heading)
+	int const kWaterBodyBytesV2 = kWaterBodyBytes + 4 * 4;  // version 2: 176 (188), version 1's and then quad_size, ripple_spread, ripple_fade, swell_speed
+	int const kWaterSquare = 500;                           // quad_size 0 (and version 1): squares of 500 units, half a metre, stock water's own size
+	int const kWaterLeastSquare = 100;                      // and any other quad_size is held from 100 to 1000 units
+	int const kWaterMostSquare = 1000;
+	int const kWaterLeastPercent = 25;                      // ripple_spread, ripple_fade, swell_speed: 0 (and version 1) is stock's 100 percent,
+	int const kWaterMostPercent = 400;                      // any other is held from 25 to 400 (AvPxWaterCard::HeldPercent holds them the same way)
 	int const kFallBodyBytes = 13 * 4 + kNameBytes;         // 180 (192)
 	int const kRainNameBytes = 64;
 	int const kRainBodyBytes = 4 + 4 + kRainNameBytes;      // version 1: 72 (84)
@@ -64,11 +70,18 @@ namespace AvPxRules
 
 	std::vector<Found> Walk(char const *start, int total);
 
-	// AVPXWATR (TakeWater). Phase 1, the record alone: version, size, the cap, its numbers, its name. *out is the record when it passes
+	// AVPXWATR (TakeWater). Phase 1, the record alone: version (1 or 2), size (exactly that version's), the cap, its numbers, its name. *out is the
+	// record when it passes
 	struct WaterRecord
 	{
 		int xMin = 0, zMin = 0, xMax = 0, zMax = 0, y = 0, repeat = 0, stock = 0;
 		std::string name;            // with stock 0: 1 to 127 plain letters; else empty
+		// VERSION 2 (added 2026-12-04 for the AvP port): the size of its squares on the card, in units, and how fast its rings spread and fade
+		// and its two waves run, in percents of stock's. Version 1, or a 0, keeps stock's; a number past its bounds is held at the bound, the
+		// record is kept, and held says so
+		int square = kWaterSquare;
+		int spread = 100, fade = 100, swell = 100;
+		std::string held;            // "", or the log's words for each number held at a bound, joined by "; "
 	};
 
 	std::string WaterRecordWhy(int version, char const *body, int bytes, int surfacesSoFar, int mostSurfaces, WaterRecord *out);
@@ -190,4 +203,17 @@ namespace AvPxRules
 
 	// A water surface's tiles on the card: from startSquare, the squares doubled until its tiles (tileSquares squares a side) number at most mostTiles
 	void WaterTiles(long long width, long long depth, int startSquare, int tileSquares, int mostTiles, int *square, int *tilesX, int *tilesZ);
+
+	// THE LEVEL'S BUDGET OF TILES on the card (added 2026-12-04 for the AvP port): every water surface's tiles together, at most mostTiles. WaterTiles holds
+	// each surface to mostTiles alone, so a hostile level of 64 surfaces could ask the card for 64 times that. Here, while they number more, the surface with
+	// the most tiles (the first such, in the level's order) has its squares doubled (WaterTiles from twice its square). A surface of one tile is never grown,
+	// so this always ends. Each surface's square and tiles are changed in place, and grown says which were
+	struct SurfaceTiles
+	{
+		long long width = 0, depth = 0;
+		int square = 0, tilesX = 0, tilesZ = 0;
+		bool grown = false;
+	};
+
+	void WaterTilesInBudget(std::vector<SurfaceTiles> *surfaces, int tileSquares, int mostTiles);
 }
