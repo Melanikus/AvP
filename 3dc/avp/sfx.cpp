@@ -327,11 +327,12 @@ static void Fire_ForTheParts(SECTION_DATA *part, DISPLAYBLOCK *thing)
 extern DISPLAYBLOCK *ActiveBlockList[];
 extern int NumActiveBlocks;
 extern DISPLAYBLOCK *Player;
-extern char *ModuleCurrVisArray;
 
+// In play: in a room some player sees, this machine's camera or, with -renderroomsofeveryplayer, another player (Module_SeenByAPlayer;
+// modified 2026-12-03 for the AvP port)
 static bool Fire_ThingInPlay(const DISPLAYBLOCK *thing)
 {
-	return !thing->ObMyModule || (ModuleCurrVisArray && ModuleCurrVisArray[thing->ObMyModule->m_index] == 2);
+	return !thing->ObMyModule || Module_SeenByAPlayer(thing->ObMyModule->m_index);
 }
 
 void Fire_UpdateInTheSimStep(bool wrong)

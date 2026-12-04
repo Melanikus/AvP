@@ -20,6 +20,8 @@
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
 //   a map block whose shape number has no shape behind it gets no display block (AllocateModuleObject)
 //   no module at all is left alone: AllocateModuleObject looks before it writes to it
+// Modified 2026-12-03 for the AvP port:
+//   with Module_MarkEveryPlayersRooms on, every other player's room and the rooms seen from it are in play on every machine (3, never drawn)
 
 #include "3dc.h"
 #include "inline.h"
@@ -34,6 +36,7 @@
 #include "pldghost.h"
 #include "pheromone.h"
 #include "gamedef.h"
+#include <stdio.h>   // snprintf: the rooms' log line (added 2026-12-03 for the AvP port)
 #if SupportModules
 
 /* imported externs */
@@ -58,6 +61,130 @@ static bool everyModuleIsShown = false;
 void Module_ShowEveryModule(bool on)
 {
 	everyModuleIsShown = on;
+}
+
+// THE ROOMS OF EVERY PLAYER (Module_MarkEveryPlayersRooms, module.h; desync row 20). In 1999 the rooms in play were this machine's own:
+// its camera's room and the rooms seen from it (2), and on the host also a remote player's while an alien (in co-op, any NPC the host
+// runs) was in his sight (1). So two machines whose players stood in different rooms played different rooms: a crate falls, a generator
+// sparks, a model moves on one and not on the other. On, every machine also marks each other player's room and the rooms seen from it,
+// as 3, from where it has him (his ghost's room, which the network messages keep). A 3 is in play like any mark, and the game's reads of
+// a seen room take it as a 2 (Module_SeenByAPlayer). The drawing still draws the 2s alone, and the placed lights stay the camera's.
+// Added 2026-12-03 for the AvP port.
+static bool everyPlayersRoomsAreInPlay = false;
+
+// A test's other player (Module_TellAnotherPlayersRoom): the number of the room he stands in, or -1 for none
+static int toldPlayersRoom = -1;
+
+void Module_MarkEveryPlayersRooms(bool on)
+{
+	everyPlayersRoomsAreInPlay = on;
+}
+
+void Module_TellAnotherPlayersRoom(int index)
+{
+	toldPlayersRoom = index >= 0 ? index : -1;
+}
+
+int Module_SeenByAPlayer(int index)
+{
+	if (!ModuleCurrVisArray || index < 0 || index >= ModuleArraySize)
+	{
+		return 0;
+	}
+
+	char const mark = ModuleCurrVisArray[index];
+
+	return mark == kRoomSeenFromTheCamera || mark == kRoomSeenByAnotherPlayer;
+}
+
+// Marks a player's room and every room seen from it as seen by another player (3). It runs before the camera's rooms are marked, so the
+// camera's 2s, the rooms the drawing draws, are written over these and never the other way round.
+static void MarkAnotherPlayersRooms(MODULE *room)
+{
+	if (!room || !ModuleIsPhysical(room))
+	{
+		return;
+	}
+
+	ModuleCurrVisArray[room->m_index] = kRoomSeenByAnotherPlayer;
+	if (room->m_vmptr)
+	{
+		FindVisibleModules(room->m_vmptr, kRoomSeenByAnotherPlayer);
+	}
+}
+
+// One step of FNV-1a over a room's number, a byte at a time: the rooms' hashes in the log line
+static unsigned int HashARoomNumber(unsigned int hash, int index)
+{
+	for (int byte = 0; byte < 4; byte++)
+	{
+		hash ^= (unsigned int)((index >> (8 * byte)) & 0xff);
+		hash *= 16777619u;
+	}
+
+	return hash;
+}
+
+void Module_SayTheRooms(char *line, int size)
+{
+	if (!line || size <= 0)
+	{
+		return;
+	}
+
+	line[0] = 0;
+	if (!ModuleCurrVisArray)
+	{
+		return;
+	}
+
+	int drawn = 0;
+	int seenByAnother = 0;
+	int inPlay = 0;
+	int thingsNear = 0;
+	unsigned int drawnHash = 2166136261u;
+	unsigned int seenHash = 2166136261u;
+	unsigned int inPlayHash = 2166136261u;
+
+	for (int i = 0; i < ModuleArraySize; i++)
+	{
+		char const mark = ModuleCurrVisArray[i];
+
+		if (mark != kRoomOutOfPlay)
+		{
+			inPlay++;
+			inPlayHash = HashARoomNumber(inPlayHash, i);
+		}
+		if (mark == kRoomSeenFromTheCamera)
+		{
+			drawn++;
+			drawnHash = HashARoomNumber(drawnHash, i);
+		}
+		if (mark == kRoomSeenByAnotherPlayer)
+		{
+			seenByAnother++;
+		}
+		if (Module_SeenByAPlayer(i))
+		{
+			seenHash = HashARoomNumber(seenHash, i);
+		}
+	}
+
+	for (int sbIndex = 0; sbIndex < NumActiveStBlocks; sbIndex++)
+	{
+		if (ActiveStBlockList[sbIndex] && ActiveStBlockList[sbIndex]->SBdptr)
+		{
+			thingsNear++;
+		}
+	}
+
+	// The camera's room by its number, so that a test can tell it to another run as that run's other player
+	int const cameraRoom = playerPherModule ? playerPherModule->m_index : -1;
+
+	snprintf(line, (size_t)size, "camera in room %d, told room %d, drawn (2) %d #%08x, seen by another player only (3) %d, seen by a player "
+		"(2 or 3) %d #%08x, in play %d #%08x, things near %d", cameraRoom, toldPlayersRoom, drawn, drawnHash, seenByAnother,
+		drawn + seenByAnother, seenHash, inPlay, inPlayHash, thingsNear);
+	line[size - 1] = 0;
 }
 
 void AllNewModuleHandler(void)
@@ -151,6 +278,34 @@ void AllNewModuleHandler(void)
 		}
 	}
 
+	/* Every other player's rooms, on every machine (Module_MarkEveryPlayersRooms): each remote player where this machine has him (his
+	   ghost's room), and a test's player told by hand. Before the camera's rooms, so the camera's 2s are written last. */
+	if (everyPlayersRoomsAreInPlay)
+	{
+		for (int sbIndex = 0; sbIndex < NumActiveStBlocks; sbIndex++)
+		{
+			STRATEGYBLOCK *playerSbPtr = ActiveStBlockList[sbIndex];
+
+			if (!playerSbPtr || playerSbPtr->I_SBtype != I_BehaviourNetGhost || !playerSbPtr->SBdataptr)
+			{
+				continue;
+			}
+
+			NETGHOSTDATABLOCK const *const ghostData = (NETGHOSTDATABLOCK *)playerSbPtr->SBdataptr;
+
+			if (ghostData->type == I_BehaviourAlienPlayer || ghostData->type == I_BehaviourMarinePlayer ||
+				ghostData->type == I_BehaviourPredatorPlayer)
+			{
+				MarkAnotherPlayersRooms(playerSbPtr->containingModule);
+			}
+		}
+
+		if (toldPlayersRoom >= 0 && toldPlayersRoom < ModuleArraySize)
+		{
+			MarkAnotherPlayersRooms(Global_ModuleArrayPtr[toldPlayersRoom]);
+		}
+	}
+
 	/* handle player visibilities */
 	{
 		playerPherModule = (ModuleFromPosition(&(Global_VDB_Ptr->VDB_World), playerPherModule));
@@ -178,12 +333,12 @@ void AllNewModuleHandler(void)
 		}
 	}
 
-	/* handle AIMODULE visibility stuff */
+	/* handle AIMODULE visibility stuff: the rest of the AI module of each room a player sees comes into play (a 3 as a 2) */
 	{
 		int i;
 		for (i = 0; i < ModuleArraySize; i++)
 		{
-			if (ModuleCurrVisArray[i] == 2)
+			if (Module_SeenByAPlayer(i))
 			{
 				AIMODULE *aiModulePtr = Global_ModuleArrayPtr[i]->m_aimodule;
 				if (aiModulePtr)

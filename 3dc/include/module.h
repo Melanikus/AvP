@@ -447,6 +447,35 @@ extern SCENEMODULE *MainSceneArray[];
 extern AVIEW ModuleView;
 extern MODULE *Global_MotherModule;
 extern char *ModuleCurrVisArray;
+
+// What a room's mark in ModuleCurrVisArray says, each frame (AllNewModuleHandler, module.cpp): 0 out of play; 1 in play (the things in it
+// are near) but seen by no player; 2 seen from this machine's camera, the only rooms the drawing draws; 3 seen by another player and not
+// from this machine's camera: in play like a 2, never drawn (only with Module_MarkEveryPlayersRooms on). Added 2026-12-03 for the AvP port.
+enum
+{
+	kRoomOutOfPlay = 0,
+	kRoomInPlay = 1,
+	kRoomSeenFromTheCamera = 2,
+	kRoomSeenByAnotherPlayer = 3
+};
+
+// True for a room some player sees (2 or 3). The game's reads of "seen" go through this; the drawing's read the 2s alone.
+int Module_SeenByAPlayer(int index);
+
+// THE ROOMS OF EVERY PLAYER, on or off. Off unless the render seam's -renderroomsofeveryplayer turns it on; never on in the editor. On,
+// every machine marks each other player's room and the rooms seen from it as 3, so every machine plays the same rooms, whichever
+// player is its own (desync row 20).
+void Module_MarkEveryPlayersRooms(bool on);
+
+// A test's other player, told by hand: with Module_MarkEveryPlayersRooms on, the room with this number counts as another player's (3), on
+// one PC, without a network game. -1, or a number with no room behind it in the level being played, tells none.
+void Module_TellAnotherPlayersRoom(int index);
+
+// Writes one line into line (size bytes, always ended) that says the rooms this frame: the number of the camera's room and of the told
+// room (-1 for none), how many rooms are drawn (2), seen by another player only (3), seen by a player (2 or 3) and in play (any mark),
+// with a hash of which rooms for the drawn, the seen and the in-play, and how many things are near. Two machines with the switch on
+// must say the same seen and in-play hashes while their players stand still.
+void Module_SayTheRooms(char *line, int size);
 extern char *ModulePrevVisArray;
 extern char *ModuleTempArray;
 extern char *ModuleLocalVisArray;

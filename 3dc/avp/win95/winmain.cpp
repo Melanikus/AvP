@@ -723,6 +723,43 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("render seam: from frame " + std::to_string(asked) + " no room is in view after the rooms are decided (-renderroomswrong, the control)");
 			}
 		}
+		extern bool RenderSeam_RoomsOfEveryPlayer;
+		extern int RenderSeam_RoomsOfEveryPlayerWrongFrom;
+		extern int RenderSeam_AnotherPlayerIn;
+		if (devSwitch("-renderroomsofeveryplayer"))
+		{
+			// Every player's rooms are marked where the rooms are decided: the rooms go to the sim's step with it
+			RenderSeam_RoomsOfEveryPlayer = true;
+			RenderSeam_RoomsInTheTick = true;
+			LogString("render seam: the rooms in play are every player's, from where this machine has each, not this machine's player's alone; the rooms in play go to the sim's step too (-renderroomsofeveryplayer)");
+		}
+		if (char const *everyWrong = devNumber("-renderroomsofeveryplayerwrong="))
+		{
+			long const asked = strtol(everyWrong + strlen("-renderroomsofeveryplayerwrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_RoomsOfEveryPlayerWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the rooms in play are this machine's player's alone again (-renderroomsofeveryplayerwrong, the control)");
+			}
+		}
+		if (char const *anotherIn = devNumber("-renderanotherplayerin="))
+		{
+			// Room 0 is a room, so the number must start right after the '=' with a digit and end the word: anything else tells nobody
+			char const *const digits = anotherIn + strlen("-renderanotherplayerin=");
+			char *end = 0;
+			long const asked = (digits[0] >= '0' && digits[0] <= '9') ? strtol(digits, &end, 10) : -1;
+			bool const wordEnds = end && end != digits && (*end == 0 || *end == ' ' || *end == '\t');
+			if (wordEnds && asked >= 0 && asked <= 100000)
+			{
+				RenderSeam_AnotherPlayerIn = (int)asked;
+				RenderSeam_RoomsInTheTick = true;
+				LogString("render seam: room " + std::to_string(asked) + " is another player's, told by hand for a test; the rooms in play go to the sim's step (-renderanotherplayerin)");
+			}
+			else
+			{
+				LogString("render seam: -renderanotherplayerin= takes a room's number, 0 to 100000, so it's off");
+			}
+		}
 		extern int RenderSeam_RandomDrawsAt;
 		if (char const *randomSwitch = devNumber("-renderrandomdraws="))
 		{

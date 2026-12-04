@@ -45,6 +45,9 @@ bool RenderSeam_PlayerRandom = false;
 int  RenderSeam_PlayerRandomWrongFrom = 0;
 bool RenderSeam_FireInTheTick = false;
 int  RenderSeam_FireWrongFrom = 0;
+bool RenderSeam_RoomsOfEveryPlayer = false;
+int  RenderSeam_RoomsOfEveryPlayerWrongFrom = 0;
+int  RenderSeam_AnotherPlayerIn = -1;
 int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
@@ -660,13 +663,32 @@ extern void Fire_UpdateInTheSimStep(bool wrong);
 extern void DoObjectVisibilities(void);
 extern char *ModuleCurrVisArray;
 extern int ModuleArraySize;
+extern void Module_MarkEveryPlayersRooms(bool on);
+extern void Module_TellAnotherPlayersRoom(int index);
+extern void Module_SayTheRooms(char *line, int size);
 
 void RenderSeam_SimStepAfterTheTick()
 {
 	// The rooms in play first: the water and the lights look at the things in play, which the rooms decide
 	if (RenderSeam_RoomsInTheTick)
 	{
+		// Whose rooms are in play, told to the rooms' handler before it runs: every player's with -renderroomsofeveryplayer (this machine's
+		// player's alone again from its control's frame), and a test's other player with -renderanotherplayerin (module.h)
+		bool const everyWrong = RenderSeam_RoomsOfEveryPlayerWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_RoomsOfEveryPlayerWrongFrom;
+
+		Module_MarkEveryPlayersRooms(RenderSeam_RoomsOfEveryPlayer && !everyWrong);
+		Module_TellAnotherPlayersRoom(RenderSeam_AnotherPlayerIn);
+
 		AllNewModuleHandler();
+
+		// Every 300 frames, which rooms are in play: two machines with the switch must say the same
+		if ((RenderSeam_RoomsOfEveryPlayer || RenderSeam_AnotherPlayerIn >= 0) && GlobalFrameCounter % 300 == 0)
+		{
+			char line[256];
+
+			Module_SayTheRooms(line, (int)sizeof(line));
+			LogString("render seam: rooms at frame " + std::to_string(GlobalFrameCounter) + ": " + line);
+		}
 
 		// -renderroomswrong (the control): no room in view, and the things in them made far again
 		if (RenderSeam_RoomsWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_RoomsWrongFrom && ModuleCurrVisArray)

@@ -2378,7 +2378,6 @@ void DoHModelTimer_Recursion(HMODELCONTROLLER *controller, SECTION_DATA *this_se
 extern DISPLAYBLOCK *ActiveBlockList[];
 extern int NumActiveBlocks;
 extern DISPLAYBLOCK *Player;
-extern char *ModuleCurrVisArray;
 
 void HModels_UpdateInTheSimStep(bool twice)
 {
@@ -2391,8 +2390,9 @@ void HModels_UpdateInTheSimStep(bool twice)
 			continue;
 		}
 
-		// A thing that belongs to a room counts only while its room is in play, as the in-view list has it (AVPGetInViewVolumeList)
-		if (dptr->ObMyModule && (!ModuleCurrVisArray || ModuleCurrVisArray[dptr->ObMyModule->m_index] != 2))
+		// A thing that belongs to a room counts only while a player sees its room: this machine's camera, as the in-view list has it
+		// (AVPGetInViewVolumeList), or with -renderroomsofeveryplayer another player (Module_SeenByAPlayer; modified 2026-12-03 for the AvP port)
+		if (dptr->ObMyModule && !Module_SeenByAPlayer(dptr->ObMyModule->m_index))
 		{
 			continue;
 		}
