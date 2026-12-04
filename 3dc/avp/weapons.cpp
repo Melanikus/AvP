@@ -7441,6 +7441,15 @@ void ComputeTailDeltaValues(DELTA_CONTROLLER *XDelta,DELTA_CONTROLLER *YDelta)
 	GetTargetingPointOfObject(Alien_Tail_Target->SBdptr,&target_pos);
 	TranslatePointIntoViewspace(&target_pos);
 
+	// The tail picks its target by the target's middle being in front of the camera, but the point it aims at, or a target that has
+	// moved since, can be level with the camera: a depth of 0. That has no place on the screen to aim at, and dividing by it stops the
+	// game (an integer divide by zero), so the tail stays centred. Modified 2026-12-04 for the AvP port.
+	if (target_pos.vz == 0) {
+		CentreTailDelta(XDelta);
+		CentreTailDelta(YDelta);
+		return;
+	}
+
 	screenX = WideMulNarrowDiv
 				(
 					target_pos.vx,
