@@ -66,7 +66,14 @@ void RelayAuto_ReadCommandLine(const char *commandLine, bool developer)
 	// menus start (menus.cpp, HostByItselfThroughTheRelay), or in a Hudson run, as Hudson starts. A joiner copy joins by itself only in a
 	// Hudson run; otherwise someone joins from the games page. (A copy started by hand with -relayhost once sat at the menus while its log
 	// said it hosted: it didn't host by itself then.)
-	if (mode == kRelayAutoHost && RelayAuto_AsksJoiners(commandLine, developer))
+	if (mode == kRelayAutoHost && CommandLineHasWord(commandLine, ServerSwitch_Word))
+	{
+		// A dedicated server's game (server_switch.h): hosting is what it is for, and nobody is at it to ask about a joiner. Added
+		// 2026-12-04 for the AvP port.
+		LogString("relay auto: -dedicatedserver: this copy hosts by itself through the relay, and lets every joiner in, as nobody is at it to ask");
+		Net_LetEveryJoinerIn(true);
+	}
+	else if (mode == kRelayAutoHost && RelayAuto_AsksJoiners(commandLine, developer))
 	{
 		LogString("relay auto: -dev -askjoiners: this copy hosts by itself through the relay, and asks the person at it about each joiner");
 	}

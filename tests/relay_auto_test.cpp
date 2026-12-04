@@ -63,6 +63,18 @@ static void TheWords()
 		"hosting and joining at once is neither, and asks nothing");
 	Check(RelayAuto_FromCommandLine("-askjoiners", false) == kRelayAutoNone && !RelayAuto_AsksJoiners("-askjoiners", false), "without -dev, -askjoiners does nothing");
 	Check(RelayAuto_FromCommandLine("-dev -askjoinerss", true) == kRelayAutoNone && !RelayAuto_AsksJoiners("-dev -askjoinerss", true), "and only the whole word counts");
+
+	// Added 2026-12-04 for the AvP port: a dedicated server's game (-dedicatedserver, server_switch.h) hosts by itself, without -dev,
+	// because hosting is what it is for and it has no developer tool to start it; and nobody is at it to ask about joiners
+	Check(RelayAuto_FromCommandLine("-dedicatedserver", false) == kRelayAutoHost, "-dedicatedserver hosts through the relay, without -dev");
+	Check(RelayAuto_FromCommandLine("-dev -dedicatedserver", true) == kRelayAutoHost, "and the same with -dev on the line");
+	Check(RelayAuto_FromCommandLine("-dedicatedserver -relayjoin", false) == kRelayAutoHost
+		&& RelayAuto_FromCommandLine("-dedicatedserver -relayhost -relayjoin", false) == kRelayAutoHost,
+		"a server hosts whatever else the line says: it joins nothing");
+	Check(!RelayAuto_AsksJoiners("-dedicatedserver -askjoiners", false) && !RelayAuto_AsksJoiners("-dev -dedicatedserver -askjoiners", true),
+		"and it never asks about joiners: nobody is at it");
+	Check(RelayAuto_FromCommandLine("-dedicatedserverx", false) == kRelayAutoNone && RelayAuto_FromCommandLine("x-dedicatedserver", false) == kRelayAutoNone,
+		"only the whole word counts");
 }
 
 // Modified 2026-11-09 by Melanikus for the AvP port: a host copy hosts by itself as the menus start (menus.cpp), which needs the whole game
@@ -144,6 +156,12 @@ static void HostingByItself()
 	std::string const lettingIn = SourceSlice(reading, "\telse if (mode == kRelayAutoHost)", "\telse if (mode == kRelayAutoJoin)", kSliceEndAfterTheStart, FailedSlice);
 	Check(!asking.empty() && !Has(asking, "Net_LetEveryJoinerIn"), "-askjoiners leaves the request to join asking");
 	Check(Has(lettingIn, "Net_LetEveryJoinerIn(true);"), "and -relayhost lets every joiner in");
+
+	// Added 2026-12-04 for the AvP port: a dedicated server's game is read first, says so in its own words, and lets every joiner in
+	std::string const serverHosts = SourceSlice(reading, "if (mode == kRelayAutoHost && CommandLineHasWord(commandLine, ServerSwitch_Word))",
+		"\telse if (mode == kRelayAutoHost && RelayAuto_AsksJoiners(commandLine, developer))", kSliceEndAfterTheStart, FailedSlice);
+	Check(!serverHosts.empty() && Has(serverHosts, "Net_LetEveryJoinerIn(true);") && Has(serverHosts, "relay auto: -dedicatedserver:"),
+		"a dedicated server's game is read first, says so, and lets every joiner in");
 
 	std::string const once2 = SourceSlice(autoCode, "bool RelayAuto_HostsByItselfNow(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(once2, "if (mode != kRelayAutoHost || hosted)") && Has(once2, "hosted = true;"), "relay_auto says to host by itself once only, and only for a host copy");
