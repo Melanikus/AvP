@@ -1,0 +1,55 @@
+// THE DEDICATED SERVER'S SWITCH: -dedicatedserver. Written 2026-12-04 for the AvP port.
+//
+// A dedicated server plays a game for players elsewhere, with nobody at it and no picture, on a machine that anyone on the internet can
+// reach. (It is still one of the game's players, as every host in this game is: the host page's Start row makes the host a player, so
+// the server's own marine stands idle where it starts, and the others can see it and, in a co-op game, kill it.)
+// Its game therefore runs no developer tool: -dev counts as not given when this word is on the command line, at
+// every place in the game that reads -dev, because every one of them asks CommandLineAsksForDev (command_line_word.h). That is what
+// keeps Hudson, the saved screens and the rest of the developer tools off a server whatever its command line says. The game itself
+// enforces it, not a setting of the program that starts it, so the rule holds for as long as the game does. And so this switch is a
+// plain one, needing no -dev.
+//
+// What it turns on is only what a game that draws nothing needs to play exactly as a drawn one: the render seam's moves (render_seam.h),
+// each proven on its own by a pair of runs on one PC, drawn against not drawn, compared frame by frame with the sim checksum
+// (sim_checksum.h): equal with the move, parted without it. The rows named below are those measures' numbers in the project's desync
+// table; each move's own commit says how it was proven. A game with -dev turns each on with its own switch; this one turns on all of
+// them, the same way (ServerSwitch_TurnOnTheProvenMoves). Nothing else: none of the test harness's switches (a fixed frame time,
+// skipping the drawing, saved screens, compares, counts), none of the controls that break a move on purpose (-render...wrong), not
+// Hudson. tests/server_switch_test.cpp checks the list, flag by flag, against what winmain.cpp's own block for each switch turns on,
+// and that nothing else reads -dev by itself.
+//
+// Not yet here: the game that makes no Direct3D device at all (Headless, the null renderer). When it reaches avpx_main, its one line
+// (Headless = true, without its control) goes into ServerSwitch_TurnOnTheProvenMoves too.
+//
+// The word "-server" was taken: it is the 1999 game's word for hosting a network game started from a lobby (winmain.cpp). A dedicated
+// server that also hosts is given both words.
+
+#ifndef SERVER_SWITCH_H
+#define SERVER_SWITCH_H
+
+// The word itself, in one place: the command line's whole word (command_line_word.h), as every switch is read
+constexpr char ServerSwitch_Word[] = "-dedicatedserver";
+
+// The proven moves' own switches, the ones a game with -dev turns on one by one. The dedicated server's game turns on the same, together.
+// Each is one row of the desync table, proven drawn against skipped with the sim checksum.
+constexpr const char *ServerSwitch_TheProvenSwitches[] =
+{
+	"-renderownrandom",           // rows 2b and 4: the drawing draws its random numbers from a ring of its own
+	"-renderroomsinthetick",      // row 5: the rooms in play are decided by the sim's step
+	"-renderwaterinthetick",      // row 6: every water is checked by the step, not only the water on screen
+	"-renderlightsinthetick",     // row 7: where every light is is set by the step
+	"-rendermodelsinthetick",     // row 12: every animated model is updated by the step, and its gore with it
+	"-renderparticlesinthetick",  // rows 8, 11 and 13: the particles, ripples, trails, explosions and decals move in the step
+	"-rendergunintick",           // rows 14 and 21: the player's weapon model is worked out in the step, for every species
+	"-renderfireinthetick",       // row 16: a burning thing's fire is made by the step
+	"-renderplayerrandom",        // row 17: the player's weapon draws from the sim's rings
+	"-renderfixeddetail",         // row 18: the game's own effects take the starting detail setting on every machine
+};
+
+constexpr int ServerSwitch_TheProvenSwitchCount = (int)(sizeof(ServerSwitch_TheProvenSwitches) / sizeof(ServerSwitch_TheProvenSwitches[0]));
+
+// Turns on the proven moves, as winmain.cpp's block for each of those switches does, with the moves each one takes along with it. Once,
+// at the start, before the first frame (winmain.cpp, right after -dev is read).
+void ServerSwitch_TurnOnTheProvenMoves(void);
+
+#endif

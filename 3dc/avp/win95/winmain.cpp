@@ -112,6 +112,7 @@
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sim_checksum.h"  // -simchecksum: the world's sums every N frames, to compare two runs (sim_checksum.h)
+#include "server_switch.h" // -dedicatedserver: a game for players elsewhere, with no developer tool (server_switch.h)
 
 #if debug
 #define MainTextPrint 1
@@ -241,7 +242,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	// by a fixed name, so the two don't share a log. It's decided first of all, because the log, opened just below, is in that folder. Only
 	// whether the two words are there is read from the command line: no part of it becomes part of a path.
 	bool const secondCopyAsked = CommandLineHasWord(lpCmdLine, "-secondcopy");
-	bool const secondCopy = secondCopyAsked && CommandLineHasWord(lpCmdLine, "-dev") && SaveFolder_UseTheSecondCopy();
+	bool const secondCopy = secondCopyAsked && CommandLineAsksForDev(lpCmdLine) && SaveFolder_UseTheSecondCopy();
 
 	SetWindowTitle();
 	ClearLog();
@@ -256,7 +257,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	{
 		LogString("this is the second copy: its settings, log and saved games are in My Games/Aliens versus Predator (second copy) (-dev -secondcopy)");
 	}
-	else if (secondCopyAsked && !CommandLineHasWord(lpCmdLine, "-dev"))
+	else if (secondCopyAsked && !CommandLineAsksForDev(lpCmdLine))
 	{
 		LogString("-secondcopy needs -dev, so this copy keeps its files in the usual folder");
 	}
@@ -380,10 +381,32 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		//   (relay_list.cpp), -onlinescreens, -findgames, -windowed and -secondcopy.
 		// Their log lines start "developer tools:", because they aren't all about the shadows (#122).
 		extern int DevMode;
-		DevMode = CommandLineHasWord(command_line, "-dev") ? 1 : 0;
+		// -dev counts as not given in a dedicated server's game (CommandLineAsksForDev, command_line_word.h). Modified 2026-12-04 for the
+		// AvP port.
+		DevMode = CommandLineAsksForDev(command_line) ? 1 : 0;
 		if (DevMode)
 		{
 			LogString("developer tools: on (-dev)");
+		}
+
+		// THE DEDICATED SERVER (-dedicatedserver, server_switch.h; added 2026-12-04 for the AvP port): a game played for players
+		// elsewhere, with nobody at it and no picture. It runs no developer tool (DevMode stayed 0 just above, whatever the line
+		// says), and it turns on only the render seam's moves proven to make a game that draws nothing play as a drawn one.
+		if (CommandLineHasWord(command_line, ServerSwitch_Word))
+		{
+			if (CommandLineRefusesDev(command_line))
+			{
+				LogString("developer tools: -dev is refused with -dedicatedserver: a dedicated server's game runs no developer tool");
+			}
+
+			ServerSwitch_TurnOnTheProvenMoves();
+
+			std::string turnedOn;
+			for (int i = 0; i < ServerSwitch_TheProvenSwitchCount; i++)
+			{
+				turnedOn += std::string(i == 0 ? "" : " ") + ServerSwitch_TheProvenSwitches[i];
+			}
+			LogString("dedicated server: no developer tool; the proven moves are on, as " + turnedOn + " turn them on (-dedicatedserver)");
 		}
 
 		// Modified 2026-11-09 by Melanikus for the AvP port: -dev -relayhost and -dev -relayjoin, hosting or joining through the relay on
@@ -1199,7 +1222,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	// command line, and the player's settings aren't changed.
 	if (CommandLineHasWord(command_line, "-windowed"))
 	{
-		if (CommandLineHasWord(command_line, "-dev"))
+		if (CommandLineAsksForDev(command_line))
 		{
 			WindowMode = WindowModeSubWindow;
 			WindowSlot_TurnOn(secondCopy);

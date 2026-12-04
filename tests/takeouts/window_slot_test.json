@@ -120,7 +120,7 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/winmain.cpp",
-					"from": "if (CommandLineHasWord(command_line, \"-dev\"))\n\t\t{\n\t\t\tWindowMode = WindowModeSubWindow;",
+					"from": "if (CommandLineAsksForDev(command_line))\n\t\t{\n\t\t\tWindowMode = WindowModeSubWindow;",
 					"to": "if (true)\n\t\t{\n\t\t\tWindowMode = WindowModeSubWindow;"
 				}
 			]

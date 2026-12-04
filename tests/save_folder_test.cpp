@@ -206,7 +206,7 @@ static void TestTheGamesCode()
 	// winmain.cpp: decided first of all, before the log, which is in that folder, is opened; and only with -dev
 	std::string const start = Between(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "int WINAPI WinMain(", "char *command_line = lpCmdLine;");
 	Check(ComesBefore(start, "SaveFolder_UseTheSecondCopy()", "ClearLog();"), "the second copy is decided before the log is opened");
-	Check(Has(start, "bool const secondCopy = secondCopyAsked && CommandLineHasWord(lpCmdLine, \"-dev\") && SaveFolder_UseTheSecondCopy();"),
+	Check(Has(start, "bool const secondCopy = secondCopyAsked && CommandLineAsksForDev(lpCmdLine) && SaveFolder_UseTheSecondCopy();"),
 		"and only with -dev");
 }
 

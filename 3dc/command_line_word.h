@@ -17,6 +17,8 @@
 
 #include <string.h>
 
+#include "server_switch.h"   // ServerSwitch_Word, for CommandLineAsksForDev
+
 inline bool CommandLineHasWord(const char *commandLine, const char *word)
 {
 	if (!commandLine || !word || !*word)
@@ -40,6 +42,21 @@ inline bool CommandLineHasWord(const char *commandLine, const char *word)
 	}
 
 	return false;
+}
+
+// THE DEVELOPER TOOLS' WORD, -dev, as every part of the game reads it. Modified 2026-12-04 for the AvP port. A dedicated server's
+// game (its word ServerSwitch_Word, server_switch.h) runs no developer tool, so with that word on the line -dev counts as not given.
+// Every place in the game that asks whether -dev was given asks here, never CommandLineHasWord with "-dev" itself, so no developer
+// tool can be left out of the rule: tests/server_switch_test.cpp fails if any other file names -dev that way.
+inline bool CommandLineAsksForDev(const char *commandLine)
+{
+	return CommandLineHasWord(commandLine, "-dev") && !CommandLineHasWord(commandLine, ServerSwitch_Word);
+}
+
+// Whether -dev was given but is refused, because the dedicated server's word is on the line too: for the log line that says so
+inline bool CommandLineRefusesDev(const char *commandLine)
+{
+	return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, ServerSwitch_Word);
 }
 
 // Whether c is one of the letters that come between words

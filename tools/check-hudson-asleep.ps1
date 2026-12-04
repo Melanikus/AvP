@@ -373,9 +373,9 @@ if ($folderCheck -lt 0 -or $ending -lt $folderCheck -or $turnedOn -lt $ending)
 
 $asking = @(Get-Definitions 'HudsonPlan_IsAskedFor')
 
-if ($asking.Count -ne 1 -or (($asking[0].WithWords -replace '\s+', ' ').Trim()) -ne 'return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-hudson");')
+if ($asking.Count -ne 1 -or (($asking[0].WithWords -replace '\s+', ' ').Trim()) -ne 'return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-hudson");')
 {
-    Stop-Check 'HudsonPlan_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-hudson");'
+    Stop-Check 'HudsonPlan_IsAskedFor must be defined once, as: return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-hudson");'
 }
 
 # ---- SAY marks: a second switch, SayMarksAreOn, held to rules 1 to 3 the same way, and read only where a watch-only function gives up
@@ -474,9 +474,9 @@ if ($sayAt.Count -gt 0 -or $sayReaders.Count -gt 0)
     # d. both words, every time
     $sayAsking = @(Get-Definitions 'HudsonSayMarks_IsAskedFor')
 
-    if ($sayAsking.Count -ne 1 -or (($sayAsking[0].WithWords -replace '\s+', ' ').Trim()) -ne 'return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");')
+    if ($sayAsking.Count -ne 1 -or (($sayAsking[0].WithWords -replace '\s+', ' ').Trim()) -ne 'return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-saymarks");')
     {
-        Stop-Check 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");'
+        Stop-Check 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineAsksForDev(commandLine) && CommandLineHasWord(commandLine, "-saymarks");'
     }
 
     # e. read only in the first check of a watch-only function: from its { up to its first return, in a body Test-StartsWatching lets through
