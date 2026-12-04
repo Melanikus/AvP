@@ -13,6 +13,7 @@
 #include "bh_predator.h"
 #include "bh_corpse.h"
 #include "lighting.h"
+#include "hmodel.h"   // a model's parts, for a burning model's fire (Fire_UpdateInTheSimStep)
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 
@@ -234,7 +235,13 @@ void HandleObjectOnFire(DISPLAYBLOCK *dispPtr)
 	
 	if (!dispPtr->ObShape) return;
 
-	if (dispPtr->ObShapeData->shaperadius<=LocalDetailLevels.AlienEnergyViewThreshold) return;
+	// With -renderfireinthetick (render_seam.h) the fire is the game's, so it doesn't follow this machine's detail setting: every machine
+	// takes the default setting's threshold (SetToDefaultDetailLevels, detaillevels.cpp: particle detail 1, a threshold of 0). Without it,
+	// as 1999. Modified 2026-12-03 for the AvP port.
+	extern bool RenderSeam_FireInTheTick;
+	unsigned int const threshold = RenderSeam_FireInTheTick ? 0u : LocalDetailLevels.AlienEnergyViewThreshold;
+
+	if (dispPtr->ObShapeData->shaperadius<=threshold) return;
 
 	{
 		DYNAMICSBLOCK *dynPtr;
@@ -280,4 +287,119 @@ void HandleObjectOnFire(DISPLAYBLOCK *dispPtr)
 		#endif
 	}
 
+}
+
+// A BURNING MODEL'S PARTS (for Fire_UpdateInTheSimStep, below): each part with a shape of its own makes its fire where the part is, as the
+// drawing made it for each part it drew (Process_Section's stand-in display block, hmodel.cpp), and in the drawing's order: a part's
+// children first, then the part. The part's own shape, not the smaller one the drawing took for a part far from the camera.
+// Added 2026-12-03 for the AvP port.
+static void Fire_ForTheParts(SECTION_DATA *part, DISPLAYBLOCK *thing)
+{
+	if (part->First_Child && !(part->flags & section_data_terminate_here))
+	{
+		for (SECTION_DATA *child = part->First_Child; child; child = child->Next_Sibling)
+		{
+			Fire_ForTheParts(child, thing);
+		}
+	}
+
+	if (part->Shape && part->ShapeNum && !(part->flags & section_data_notreal))
+	{
+		DISPLAYBLOCK standIn = {};
+
+		standIn.ObShape = part->ShapeNum;
+		standIn.ObShapeData = part->Shape;
+		standIn.ObWorld = part->World_Offset;
+		standIn.ObMat = part->SecMat;
+		standIn.ObFlags2 = thing->ObFlags2;
+		standIn.ObStrategyBlock = thing->ObStrategyBlock;
+		standIn.SpecialFXFlags = thing->SpecialFXFlags;
+		HandleSfxForObject(&standIn);
+	}
+}
+
+// A BURNING THING'S FIRE, IN THE SIM'S STEP (the render seam's -renderfireinthetick, render_seam.h), once a frame after the effects have
+// moved. First each thing in play is marked burning or not, as the drawing's AddShape marks a thing it draws (SFXFLAG_ONFIRE, from its
+// strategy's IsOnFire). Then every burning thing gets its glow, as the drawing's UpdateRunTimeLights gave it, put where the thing is.
+// Then every burning thing the drawing would draw (not the player himself, not one marked not visible, not one in a room out of play)
+// makes its flames and smoke, a model for each part (Fire_ForTheParts). wrong is the control (-renderfirewrong): no fire at all.
+// Added 2026-12-03 for the AvP port.
+extern DISPLAYBLOCK *ActiveBlockList[];
+extern int NumActiveBlocks;
+extern DISPLAYBLOCK *Player;
+extern char *ModuleCurrVisArray;
+
+static bool Fire_ThingInPlay(const DISPLAYBLOCK *thing)
+{
+	return !thing->ObMyModule || (ModuleCurrVisArray && ModuleCurrVisArray[thing->ObMyModule->m_index] == 2);
+}
+
+void Fire_UpdateInTheSimStep(bool wrong)
+{
+	if (wrong)
+	{
+		return;
+	}
+
+	for (int i = 0; i < NumActiveBlocks; i++)
+	{
+		DISPLAYBLOCK *const thing = ActiveBlockList[i];
+
+		if (thing && thing->ObStrategyBlock && Fire_ThingInPlay(thing))
+		{
+			if (thing->ObStrategyBlock->SBDamageBlock.IsOnFire)
+			{
+				thing->SpecialFXFlags |= SFXFLAG_ONFIRE;
+			}
+			else
+			{
+				thing->SpecialFXFlags &= ~SFXFLAG_ONFIRE;
+			}
+		}
+	}
+
+	for (int i = 0; i < NumActiveBlocks; i++)
+	{
+		DISPLAYBLOCK *const thing = ActiveBlockList[i];
+
+		if (!thing)
+		{
+			continue;
+		}
+
+		bool const onFire = (thing->SpecialFXFlags & SFXFLAG_ONFIRE)
+			|| (thing->ObStrategyBlock && thing->ObStrategyBlock->SBDamageBlock.IsOnFire);
+
+		if (onFire)
+		{
+			AddLightingEffectToObject(thing, LFX_OBJECTONFIRE);
+			UpdateObjectLights(thing);
+		}
+	}
+
+	for (int i = 0; i < NumActiveBlocks; i++)
+	{
+		DISPLAYBLOCK *const thing = ActiveBlockList[i];
+
+		if (!thing || thing == Player || (thing->ObFlags & ObFlag_NotVis) || !Fire_ThingInPlay(thing))
+		{
+			continue;
+		}
+
+		if (thing->HModelControlBlock)
+		{
+			Fire_ForTheParts(thing->HModelControlBlock->section_data, thing);
+		}
+		else if (thing->ObShape && !thing->ObMorphCtrl)
+		{
+			// The drawing's AddShape gives the thing its shape's header before it makes the fire; a thing never drawn has none yet
+			SHAPEHEADER *const shape = GetShapeData(thing->ObShape);
+
+			if (shape)
+			{
+				thing->ObShapeData = shape;
+				HandleSfxForObject(thing);
+			}
+		}
+	}
 }

@@ -199,6 +199,19 @@ extern int  RenderSeam_GunWrongFrom;
 // -renderplayerrandomwrong=F, its control: from frame F one more number is drawn from the sim's ring there, each frame.
 extern bool RenderSeam_PlayerRandom;
 extern int  RenderSeam_PlayerRandomWrongFrom;
+
+// -renderfireinthetick: a burning thing's fire made in the sim's step after the tick, after the effects (Fire_UpdateInTheSimStep, sfx.cpp),
+// for every burning thing in play, drawn or not, and the drawing makes none: its glow (a light, LFX_OBJECTONFIRE) for every burning
+// thing, as the drawing's UpdateRunTimeLights gave it; its flames and smoke (HandleSfxForObject) for every burning thing the drawing
+// would draw (not the player himself, not one marked not visible), a model's for each part, as the drawing made them for each part it
+// drew. The drawing made them only in a drawn frame and only for what it drew: a part out of the camera's view, or drawn smaller far off,
+// made none. The fire particles don't hurt, but they are the game's: the step moves them from the sim's ring, and they take places in
+// the effects' list that a flame that hurts needs, so a burning marine drawn and one not drawn played differently (desync row 16). A
+// BEHAVIOUR CHANGE where 1999 differed by view: a burning thing out of view burns too. And not by this machine's detail setting: a part
+// makes fire by the default setting's threshold on every machine (AlienEnergyViewThreshold 0; desync row 18). The models' and the lights' updates must be in the step
+// too (it turns -rendermodelsinthetick and -renderlightsinthetick on). -renderfirewrong=F, its control: from frame F no fire is made.
+extern bool RenderSeam_FireInTheTick;
+extern int  RenderSeam_FireWrongFrom;
 void RenderSeam_SimStepAfterTheTick();
 
 // THE SIM'S STEP BEFORE THE TICK (winmain.cpp, right before UpdateGame): with -renderlightsinthetick, the last frame's short-lived

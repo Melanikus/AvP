@@ -3178,8 +3178,10 @@ void AddShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 	// call polygon pipeline
 	ShapePipeline(shapeheaderptr);
 
-	// call sfx code
-	HandleSfxForObject(dptr);
+	// call sfx code. With -renderfireinthetick (render_seam.h) the sim's step made it. Modified 2026-12-03 for the AvP port.
+	if (!RenderSeam_FireInTheTick) {
+		HandleSfxForObject(dptr);
+	}
 
 	if (dptr->ObStrategyBlock) {
 		if (dptr->ObStrategyBlock->I_SBtype == I_BehaviourInanimateObject) {
@@ -3446,8 +3448,10 @@ void AddHierarchicalShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 		HandleObjectOnFire(dptr);
 	}
 
-	/* call sfx code */
-	HandleSfxForObject(dptr);
+	/* call sfx code. With -renderfireinthetick (render_seam.h) the sim's step made it. Modified 2026-12-03 for the AvP port. */
+	if (!RenderSeam_FireInTheTick) {
+		HandleSfxForObject(dptr);
+	}
 }
 
 
