@@ -117,7 +117,10 @@ void RenderSeam_NoteATickDraw(const char *list, void *caller);
 
 // THE RANDOM NUMBERS DRAWN OUTSIDE THE TICK (-renderrandomdraws=N): each FastRandom and SeededFastRandom draw made while the tick isn't
 // running is counted by the place that drew it, and the table is said at frame N with the list draws, as "random". A draw there moves
-// the sim's own random numbers from the drawing side, which a game with no screen would never do.
+// the sim's own random numbers from the drawing side, which a game with no screen would never do. With -rendertickdrawscheck every
+// draw is counted, in the tick or not, so two runs' tables say which place drew a different number of times. Both tables are said at
+// frame N's sim step (RenderSeam_SimStepAfterTheTick), or at the first list drawn on frame N if that comes first, so a run that draws
+// nothing (-renderskipdrawing) says them too (modified 2026-12-04 for the AvP port).
 extern int RenderSeam_RandomDrawsAt;   // -renderrandomdraws=N; 0 when not counted
 
 // THE SIM'S STEP AFTER THE TICK (winmain.cpp, right after UpdateGame and the sim's checksum, before anything is drawn): what the sim
