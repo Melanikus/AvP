@@ -36,12 +36,13 @@ extern void SetToMinimalDetailLevels(void);
 extern void SetDetailLevelsFromMenu(void);
 
 // THE GAME'S OWN DETAIL. The detail settings are a player's choice for his own machine, but some of them change the game itself, not only
-// the picture: how many marks (decals) the game keeps, which it checks before it adds one; how much smoke an explosion makes; whether
-// blood hits the level; whether another player's flamethrower flame collides here; and how small a burning part can be and still make
-// fire. All of those are the game's particles and numbers, so two machines with different settings would play differently. The game asks
-// for them here. Normally that is this machine's own setting (LocalDetailLevels), as in 1999. With the render seam's -renderfixeddetail
-// (render_seam.h) it is the setting the game starts with (SetToDefaultDetailLevels) on every machine. What is only drawn (light coronas,
-// marks on characters, explosions shaped by the walls, the model detail, the alien's energy view) still follows the machine.
+// the picture: how many marks (decals) the game keeps, which it checks before it adds one; whether a hit on a character leaves a mark
+// on him, which draws a random number; how much smoke an explosion makes; whether blood hits the level; whether another player's
+// flamethrower flame collides here; and how small a burning part can be and still make fire. All of those are the game's particles and
+// numbers, so two machines with different settings would play differently. The game asks for them here. Normally that is this
+// machine's own setting (LocalDetailLevels), as in 1999. With the render seam's -renderfixeddetail (render_seam.h) it is the setting the
+// game starts with (SetToDefaultDetailLevels) on every machine. What is only drawn (light coronas, explosions shaped by the walls, the
+// model detail, the alien's energy view) still follows the machine.
 // Added 2026-12-03 for the AvP port.
 const DETAIL_LEVELS &GameDetailLevels(void);
 

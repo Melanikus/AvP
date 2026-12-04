@@ -977,7 +977,9 @@ void AddDecalToHModel(VECTORCH *normalPtr, VECTORCH *positionPtr, SECTION_DATA *
 	int decalSize;
 	int theta,sin,cos;
 
-	if (!LocalDetailLevels.DrawHierarchicalDecals) return;
+	// Whether a hit on a character leaves a mark on him is the game's own detail (GameDetailLevels, detaillevels.h): the mark draws a
+	// random number from the game's ring just below, so a machine that made none drew one fewer. Modified 2026-12-03 for the AvP port.
+	if (!GameDetailLevels().DrawHierarchicalDecals) return;
 
 	theta = FastRandom()&4095;
 	sin = GetSin(theta);
