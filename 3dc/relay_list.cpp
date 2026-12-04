@@ -860,7 +860,8 @@ namespace
 		// sent twice. This is the list's own thread, so the waits hold up no one's game.
 		for (int triesDone = 1; RelayList_WaitBeforeTry(triesDone, a.neverConnected) >= 0; triesDone++)
 		{
-			Sleep(static_cast<DWORD>(RelayList_WaitBeforeTry(triesDone, a.neverConnected)));
+			// Through the game's one clock (game_clock.h), as every wait is. Modified 2026-12-04 for the AvP port.
+			GameClock_Sleep(static_cast<uint32_t>(RelayList_WaitBeforeTry(triesDone, a.neverConnected)));
 			a = CallChecked(s, L"GET", L"/v1/relay-keys", NULL, s->keysAnswer, sizeof(s->keysAnswer), first);
 		}
 
