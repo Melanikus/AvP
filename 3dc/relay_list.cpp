@@ -42,6 +42,7 @@
 #include "net_relay_keys.h"
 #include "net_server_fingerprint.h"
 #include "net_server_key.h"
+#include "sandboxed_host.h"   // a test build for a sandboxed host (added 2026-12-04 for the AvP port)
 #include "servers_cfg_file.h"
 #include "servers_trust.h"
 #include "servers_yes_store.h"
@@ -643,9 +644,23 @@ namespace
 
 		if (!noChain)
 		{
-			CloseAll(NULL, NULL, session);
-			a.why = kNoChainOff;
-			return a;
+			if (!SandboxedHost_GoesOnWithoutTheNoChainSettings(HudsonRunIsOn))
+			{
+				CloseAll(NULL, NULL, session);
+				a.why = kNoChainOff;
+				return a;
+			}
+
+			// Modified 2026-12-04 for the AvP port: only a test build for a sandboxed host gets here, in a Hudson run alone, made for a
+			// test server whose own system lets the game reach the relay's address and nothing else (sandboxed_host.h). It goes on, with
+			// the key still checked as in every build (CheckTheKey), and says so in the log once a run, through the list's news, as the
+			// list's thread writes nothing to the log itself.
+			static LONG saidSo = 0;
+
+			if (InterlockedExchange(&saidSo, 1) == 0)
+			{
+				Tell(s, kSandboxedHost_Words);
+			}
 		}
 
 		HINTERNET connection = WinHttpConnect(session, s->server, s->port, 0);
