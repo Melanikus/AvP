@@ -652,10 +652,29 @@ bool HudsonPlay_AHuggerIsOnHim()
 	return false;
 }
 
+// mortal=yes (hudson_play.h; added 2026-12-04 for the AvP port): in a network deathmatch he dies as a player does
+static bool mortal = false;
+static bool heIsDead = false;   // he's dead, and the game hasn't brought him back yet
+static int deaths = 0;
+static int comeBacks = 0;
+static bool InADeathmatch();
+
+static bool HeDiesAsAPlayerDoes()
+{
+	return mortal && InADeathmatch();
+}
+
 // He can't die in this run. A player would have, so every time his health runs out it's counted and logged, and it's filled up again. In something that kills every frame, it's
 // only counted once a second, so that the log can still be read.
 static void KeepHimAlive(PLAYER_STATUS *status, DWORD now)
 {
+	// mortal=yes in a deathmatch: nothing keeps him alive, so nothing here is a cheat (added 2026-12-04 for the AvP port)
+	if (HeDiesAsAPlayerDoes())
+	{
+		status->IsImmortal = 0;
+		return;
+	}
+
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 
 	status->IsImmortal = 1;
@@ -3399,6 +3418,14 @@ static void SayThisSecond(PLAYER_STATUS const *status, DWORD now)
 
 	DYNAMICSBLOCK const *const dyn = Player->ObStrategyBlock->DynPtr;
 	VECTORCH const placeNow = dyn->Position;
+
+	// His first line has no second before it, so it says he moved 0 (modified 2026-12-04 for the AvP port: it measured from the middle of
+	// the map, and his start read as a move of metres)
+	if (secondsSaid == 1)
+	{
+		placeASecondAgo = placeNow;
+	}
+
 	double const movedX = (double)placeNow.vx - placeASecondAgo.vx, movedZ = (double)placeNow.vz - placeASecondAgo.vz;
 	int const moved = (int)sqrt(movedX * movedX + movedZ * movedZ);
 	double const speedX = dyn->LinVelocity.vx, speedZ = dyn->LinVelocity.vz;
@@ -4263,6 +4290,24 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 
 	otherPlayer = (const STRATEGYBLOCK *)theOtherPlayer;
 
+	// mortal=yes: back from a death (HudsonPlay_EndOfFrame saw it), he finds a new way at once from wherever the game put him, and
+	// nothing from before his death counts against him. Added 2026-12-04 for the AvP port
+	if (heIsDead && status->IsAlive && Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr)
+	{
+		VECTORCH const here = Player->ObStrategyBlock->DynPtr->Position;
+
+		heIsDead = false;
+		comeBacks++;
+		lookedForHimAt = 0;
+		farBehindSince = 0;
+		timesStuckHere = 0;
+		placeLastChangedAt = now;
+		walkingStraightAtHim = false;
+		placeASecondAgo = here;   // his next line's "moved" is from where the game put him, not a move from where he died
+		SayAboutTheStep("he's back after death " + std::to_string(deaths) + ", at " + std::to_string(here.vx) + " " + std::to_string(here.vz) +
+			", and finds his way to the other player again");
+	}
+
 	if ((steps.empty() && !following) || phase == kStopped || !status->IsAlive)
 	{
 		return;
@@ -4562,7 +4607,18 @@ int HudsonPlay_EndOfFrame(const char **howItEnded)
 		}
 	}
 
-	if (status && !status->IsAlive && phase != kStopped)
+	// mortal=yes: a death in a deathmatch doesn't end his play; the game brings him back (Hudson_NetWhileDead asks it to). Added
+	// 2026-12-04 for the AvP port
+	if (status && !status->IsAlive && phase != kStopped && HeDiesAsAPlayerDoes())
+	{
+		if (!heIsDead)
+		{
+			heIsDead = true;
+			deaths++;
+			SayAboutTheStep("he died (death " + std::to_string(deaths) + "), and waits for the game to bring him back");
+		}
+	}
+	else if (status && !status->IsAlive && phase != kStopped)
 	{
 		SayAboutTheStep("he died");
 		Stop(kHudsonExitPlayerDied, "he died");
@@ -4626,6 +4682,16 @@ void HudsonPlay_KeepHimAliveWhileHeWaits(void *playerStatus)
 	{
 		KeepHimAlive(status, GameClock_TickMilliseconds());
 	}
+}
+
+void HudsonPlay_Mortal(bool dies)
+{
+	mortal = dies;
+}
+
+int HudsonPlay_ComeBacks()
+{
+	return comeBacks;
 }
 
 void HudsonPlay_HoldFire(bool hold)

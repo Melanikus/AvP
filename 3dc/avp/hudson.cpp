@@ -7257,6 +7257,54 @@ static bool Hudson_InADeathmatchThatPlays()
 	return plan.play && AvP.Network != I_No_Network && netGameData.gameType == NGT_Individual;
 }
 
+// mortal=yes in a deathmatch that he plays: he dies as a player does, and the game brings him back (hudson_play.h; added 2026-12-04 for
+// the AvP port)
+static bool Hudson_DiesAsAPlayerDoes()
+{
+	return plan.mortal && Hudson_InADeathmatchThatPlays();
+}
+
+// The game's own count (pldnet.cpp, UpdateNetworkGameScores, kept by the host and sent to every machine): each player's kills of the
+// others; his deaths at their hands; his own deaths, a fall or the level, which the game counts as killing himself; and his deaths to
+// the level's creatures. In words for the log; in short for the run's result, whose line has room for little more (WriteResult); and the
+// most kills any one player has. Added 2026-12-04 for the AvP port, for the fight's end with fightkills=, its lines every 10 s and the
+// run's result.
+static int Hudson_MostKillsSoFar(std::string *words, std::string *brief)
+{
+	int most = 0;
+
+	for (int i = 0; i < NET_MAXPLAYERS; i++)
+	{
+		if (netGameData.playerData[i].playerId == 0)
+		{
+			continue;
+		}
+
+		int kills = 0;
+		int killedBy = 0;
+
+		for (int j = 0; j < NET_MAXPLAYERS; j++)
+		{
+			if (j != i)
+			{
+				kills += netGameData.playerData[i].playerFrags[j];
+				killedBy += netGameData.playerData[j].playerFrags[i];
+			}
+		}
+
+		most = kills > most ? kills : most;
+		*words += std::string(words->empty() ? "" : "; ") + "player " + std::to_string((long long)netGameData.playerData[i].playerId) +
+			(netGameData.playerData[i].playerId == AvPNetID ? " (this one) " : " ") + std::to_string(kills) + " kills, " + std::to_string(killedBy) +
+			" deaths by a player, " + std::to_string(netGameData.playerData[i].playerFrags[i]) + " of his own (a fall or the level), " +
+			std::to_string(netGameData.playerData[i].deathsFromAI) + " by the level's creatures";
+		*brief += std::string(brief->empty() ? "" : ", ") + "player " + std::to_string((long long)netGameData.playerData[i].playerId) + " " +
+			std::to_string(kills) + " kills/" + std::to_string(killedBy) + " killed/" + std::to_string(netGameData.playerData[i].playerFrags[i]) + " own/" +
+			std::to_string(netGameData.playerData[i].deathsFromAI) + " creatures";
+	}
+
+	return most;
+}
+
 void Hudson_PlayInput(void *playerStatus)
 {
 	if (!HudsonRunIsOn || !plan.play || levelHasEnded)
@@ -7295,6 +7343,8 @@ void Hudson_PlayInput(void *playerStatus)
 		HudsonPlay_ShowStatus(plan.playStatus);
 		// rearguard=MM: he sprints his way and looks back at the close ones (added 2026-11-20 by Melanikus (Frost), the owner)
 		HudsonPlay_RearGuard(plan.rearGuard);
+		// mortal=yes: in a deathmatch he dies as a player does and comes back (added 2026-12-04 for the AvP port)
+		HudsonPlay_Mortal(plan.mortal);
 
 		// A joiner follows another player; so does a host in a deathmatch, which has no list of steps (modified 2026-12-04 for the AvP
 		// port: a host always played the level's steps, and in a deathmatch ended at once for want of them). A Hudson host without
@@ -7370,25 +7420,57 @@ void Hudson_PlayInput(void *playerStatus)
 		LogString("play: the other Hudson is here and the two have looked at each other, so he sets off");
 	}
 
-	// A deathmatch that plays: meeting is the start, and then they fight for two minutes. A joiner's run ends on that timer; a host stays,
-	// as another joiner may still be on his way to him. Added 2026-12-04 for the AvP port (the demo's run: "pathfind to each other, and fight")
-	static const DWORD kFightAfterMeeting = 120000;
+	// A deathmatch that plays: meeting is the start, and then they fight, for two minutes or fightfor='s seconds, or with fightkills= till
+	// a player has that many kills by the game's own count, if that comes first. A joiner's run ends on that; a host stays, as another
+	// joiner may still be on his way to him. A death (mortal=yes) never stops or resets the clock. Added 2026-12-04 for the AvP port (the
+	// demo's run: "pathfind to each other, and fight"); fightfor=, fightkills= and the lines every 10 s added 2026-12-04, as they may die
+	DWORD const fightLasts = plan.fightSeconds != 0 ? (DWORD)plan.fightSeconds * 1000 : 120000;
 	static DWORD metAt = 0;
+	static DWORD fightSaidAt = 0;
 
 	if (Hudson_InADeathmatchThatPlays())
 	{
 		DWORD const now = GameClock_TickMilliseconds();
+		std::string scores;
+		std::string scoresInShort;
+		int const mostKills = Hudson_MostKillsSoFar(&scores, &scoresInShort);
 
 		if (metAt == 0)
 		{
+			std::string said = "play: they've met, so the fight starts, and ";
+
 			metAt = now;
+			fightSaidAt = now;
 			HudsonPlay_HoldFire(plan.lanesWatch);
-			LogString(std::string("play: they've met, so the fight starts, and ") + (plan.netMode == kHudsonNetJoin ? "this joiner's run ends 120 s from now" : "the host fights on till its run's own end"));
+
+			if (plan.netMode == kHudsonNetJoin)
+			{
+				said += "this joiner's run ends " + std::to_string((int)(fightLasts / 1000)) + " s from now";
+				said += plan.fightKills > 0 ? ", or once a player has " + std::to_string(plan.fightKills) + " kills" : std::string();
+			}
+			else
+			{
+				said += "the host fights on till its run's own end";
+			}
+
+			said += plan.mortal ? "; a player who dies comes back" : "; he can't die (no mortal=yes)";
+			LogString(said);
 		}
-		else if (plan.netMode == kHudsonNetJoin && now - metAt >= kFightAfterMeeting)
+		else if (now - fightSaidAt >= 10000)
 		{
-			LogString("play: the fight's 120 s are over, so this joiner leaves");
-			EndTheLevel("the fight's 120 s after meeting are over", kHudsonExitFinished);
+			fightSaidAt = now;
+			LogString("fight: " + std::to_string((int)((now - metAt) / 1000)) + " s in; by the game's own count: " + scores);
+		}
+
+		if (plan.netMode == kHudsonNetJoin && (now - metAt >= fightLasts || (plan.fightKills > 0 && mostKills >= plan.fightKills)))
+		{
+			std::string const why = now - metAt >= fightLasts ? "the fight's " + std::to_string((int)(fightLasts / 1000)) + " s after meeting are over" :
+				"a player has " + std::to_string(mostKills) + " kills, which ends the fight";
+
+			std::string const result = why + "; kills by the game's own count: " + scoresInShort;
+
+			LogString("play: " + why + ", so this joiner leaves; by the game's own count: " + scores);
+			EndTheLevel(result.c_str(), kHudsonExitFinished);
 			return;
 		}
 	}
@@ -9018,6 +9100,48 @@ static STRATEGYBLOCK *Hudson_NetOtherPlayer()
 		}
 	}
 
+	// mortal=yes: back from a death, he goes by the nearest other player he fights (never an idle host's marine), and keeps to that one
+	// till he dies again; while that one's body isn't here (dead himself), by the one he'd go by anyway. Added 2026-12-04 for the AvP port
+	static int comeBacksSeen = 0;
+	static uint32_t goesBackTo = 0;
+
+	if (Hudson_DiesAsAPlayerDoes() && HudsonPlay_ComeBacks() != comeBacksSeen && Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr)
+	{
+		VECTORCH const here = Player->ObStrategyBlock->DynPtr->Position;
+		long long nearest = -1;
+
+		comeBacksSeen = HudsonPlay_ComeBacks();
+		goesBackTo = 0;
+
+		for (int i = 0; i < count; i++)
+		{
+			if (HudsonNet_FightsThisPlayer(true, ids[i], (uint32_t)Net_HostPlayerID(), plan.idleHost))
+			{
+				long long const x = (long long)others[i]->DynPtr->Position.vx - here.vx;
+				long long const y = (long long)others[i]->DynPtr->Position.vy - here.vy;
+				long long const z = (long long)others[i]->DynPtr->Position.vz - here.vz;
+				long long const squared = x * x + y * y + z * z;
+
+				if (nearest < 0 || squared < nearest)
+				{
+					nearest = squared;
+					goesBackTo = ids[i];
+				}
+			}
+		}
+
+		LogString(goesBackTo != 0 ? "net: back from a death, he goes by the nearest other player, " + std::to_string((unsigned long)goesBackTo) :
+			std::string("net: back from a death, nobody he fights is here yet, so he goes by the one he would anyway"));
+	}
+
+	for (int i = 0; goesBackTo != 0 && i < count; i++)
+	{
+		if (ids[i] == goesBackTo)
+		{
+			return others[i];
+		}
+	}
+
 	int const which = HudsonNet_TheOtherOne(ids, count, (uint32_t)Net_HostPlayerID(), plan.idleHost);
 
 	return which >= 0 && which < count ? others[which] : NULL;
@@ -10311,14 +10435,19 @@ static bool Hudson_SmokeTest(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYB
 	int apart = 0;
 
 	memset(&facts, 0, sizeof(facts));
-	facts.dead = !status->IsAlive;
+
+	// mortal=yes: a death in a deathmatch isn't the look's failure: he comes back and walks again, and the walk's clock runs on
+	// (modified 2026-12-04 for the AvP port)
+	bool const dead = !status->IsAlive;
+
+	facts.dead = dead && !Hudson_DiesAsAPlayerDoes();
 	facts.bodyHere = other != NULL;
 	facts.millisecondsWaiting = smokeWaitingSince != 0 ? now - smokeWaitingSince : 0;
 	facts.millisecondsSeen = smokeSawThemAt != 0 ? now - smokeSawThemAt : 0;
 	facts.walking = smokeWalks;
 	facts.neverGivesUp = smokeWalks && plan.netMode == kHudsonNetHost;
 
-	if (other && !facts.dead)
+	if (other && !dead)
 	{
 		VECTORCH middle;
 
@@ -10338,7 +10467,7 @@ static bool Hudson_SmokeTest(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYB
 	}
 
 	// The walk, every 10 s: how far apart, whether he can see him, and how his way goes (added 2026-12-04 for the AvP port)
-	if (smokeWalks && other && now - smokeWalkSaidAt >= 10000)
+	if (smokeWalks && other && !dead && now - smokeWalkSaidAt >= 10000)
 	{
 		smokeWalkSaidAt = now;
 		LogString("smoke walk: " + std::to_string(apart) + " mm apart, the way to him " + (facts.wayClear ? "clear" : "blocked") + ", on the screen: " +
