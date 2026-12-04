@@ -181,6 +181,12 @@ const char *const kHudsonRefusedGunMarineNotYes = "gunmarine= can only be yes";
 const char *const kHudsonRefusedGunMarineWithoutGun = "gunmarine= shows the model for a gun, so it needs gun=";
 const char *const kHudsonRefusedPlayNotYes = "play= can only be yes";
 const char *const kHudsonRefusedPlayWithSomethingElse = "play= is him playing the level himself, so it can't go with rooms=, gun= or botfight=";
+// mortal=, fightfor=, fightkills= (added 2026-12-04 for the AvP port)
+const char *const kHudsonRefusedMortalNotYes = "mortal= can only be yes";
+const char *const kHudsonRefusedFightForOutOfRange = "fightfor= is how long the fight lasts after the two meet, from 30 to 1800 seconds";
+const char *const kHudsonRefusedFightKillsOutOfRange = "fightkills= is how many kills end the fight, from 1 to 99";
+const char *const kHudsonRefusedFightKillsWithoutMortal = "fightkills= ends the fight on kills, and nobody dies without mortal=yes";
+const char *const kHudsonRefusedDeathmatchWordsWithoutOne = "mortal=, fightfor= and fightkills= are for a network deathmatch that he plays: they need net= and play=yes, and not coop=yes";
 // idlehost= (added 2026-12-04 for the AvP port)
 const char *const kHudsonRefusedIdleHostNotYes = "idlehost= can only be yes";
 const char *const kHudsonRefusedIdleHostWithoutJoin = "idlehost= says the host's own marine stands idle (a dedicated server hosts), so it's a joiner's word: it needs net=join";
@@ -703,6 +709,39 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		if (!ReadNumber(value, valueLength, &plan->saveAtSeconds) || plan->saveAtSeconds < 1 || plan->saveAtSeconds > 3600)
 		{
 			return kHudsonRefusedSaveNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "mortal"))
+	{
+		// mortal=yes: in a network deathmatch that he plays, he dies as a player does, and the game brings him back (hudson_play.h). Added
+		// 2026-12-04 for the AvP port, for the deathmatch demo: "they need to die and respawn"
+		if (plan->mortal)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedMortalNotYes;
+		}
+
+		plan->mortal = true;
+	}
+	else if (WordIs(place, nameLength, "fightfor") || WordIs(place, nameLength, "fightkills"))
+	{
+		// fightfor=S: how long the fight lasts after the two meet; fightkills=N: the kills, by the game's own count, that end it sooner
+		// (hudson.cpp, Hudson_PlayInput). Added 2026-12-04 for the AvP port, so that the fight's length is the run's to choose
+		bool const seconds = WordIs(place, nameLength, "fightfor");
+		int *const into = seconds ? &plan->fightSeconds : &plan->fightKills;
+
+		if (*into != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, into) || (seconds ? (*into < 30 || *into > 1800) : (*into < 1 || *into > 99)))
+		{
+			return seconds ? kHudsonRefusedFightForOutOfRange : kHudsonRefusedFightKillsOutOfRange;
 		}
 	}
 
@@ -2852,9 +2891,10 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 			WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
-			WordIs(place, nameLength, "save"))
+			WordIs(place, nameLength, "save") || WordIs(place, nameLength, "mortal") || WordIs(place, nameLength, "fightfor") || WordIs(place, nameLength, "fightkills"))
 		{
-			// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
+			// the lane probe's later words, save=, mortal=, fightfor= and fightkills=, read in ReadALaneProbeWord (this chain is as deep as the
+			// compiler takes)
 			const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
 
 			if (refused)
@@ -3756,6 +3796,18 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->idleHost && plan->netMode != kHudsonNetJoin)
 	{
 		return kHudsonRefusedIdleHostWithoutJoin;
+	}
+
+	// mortal=, fightfor= and fightkills= are a deathmatch's: a co-op or single player run keeps him alive, as every test needs (added
+	// 2026-12-04 for the AvP port). fightkills= counts kills, and there are none unless he can die.
+	if ((plan->mortal || plan->fightSeconds != 0 || plan->fightKills != 0) && (plan->netMode == kHudsonNetNone || !plan->play || plan->coop))
+	{
+		return kHudsonRefusedDeathmatchWordsWithoutOne;
+	}
+
+	if (plan->fightKills != 0 && !plan->mortal)
+	{
+		return kHudsonRefusedFightKillsWithoutMortal;
 	}
 
 	if (plan->classSlider && plan->gunSlot == 0)

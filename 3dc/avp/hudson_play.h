@@ -45,6 +45,12 @@ void HudsonPlay_SetStepSeconds(int seconds);
 void HudsonPlay_HoldFire(bool hold);
 // How his walk to the other player goes, in words (a deathmatch's smoke test, which walks them to each other; added 2026-12-04 for the AvP port)
 std::string HudsonPlay_HowTheWalkGoes();
+// mortal=yes (added 2026-12-04 for the AvP port): in a network deathmatch he dies as a player does, and the game brings him back
+// (Hudson_NetWhileDead asks it to). Nothing keeps him alive, a death doesn't end his play, and once he's back he finds his way to the
+// other player again from wherever the game put him. Asked for before he starts.
+void HudsonPlay_Mortal(bool mortal);
+// How many times he has come back from a death so far (mortal=yes)
+int HudsonPlay_ComeBacks();
 
 // flares=yes (added 2026-11-20 by Melanikus (Frost), the owner: "throwing flares when aliens approach him"): as he plays, a flare at an alien he sees coming within 8 m,
 // with the player's own flare action (hudson_play_steps.h says when); asked for before he starts
