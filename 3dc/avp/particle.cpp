@@ -5114,6 +5114,23 @@ extern void RenderParticlesInMirror(void)
 				particlePtr->Position.vx = MirroringAxis - particlePtr->Position.vx;
 				break;
 			}
+			// A burning thing's flames (HandleObjectOnFire, sfx.cpp). In 1999 its reflection made flames of its own: drawing the
+			// reflection called HandleObjectOnFire again, which made new game particles at the mirrored place and drew the game's
+			// random numbers (desync row 19). With -renderfireinthetick (render_seam.h) the sim's step makes a burning thing's flames
+			// once, where it is, and its reflection makes none, so its flames are shown in the mirror here, as the smoke is: drawn
+			// only. Without the switch the reflection still makes its own, as in 1999, and these aren't shown a second time.
+			// Modified 2026-12-04 for the AvP port.
+			case PARTICLE_FIRE:
+			case PARTICLE_NONCOLLIDINGFLAME:
+			{
+				if (RenderSeam_FireInTheTick)
+				{
+					particlePtr->Position.vx = MirroringAxis - particlePtr->Position.vx;
+					RenderParticle(particlePtr);
+					particlePtr->Position.vx = MirroringAxis - particlePtr->Position.vx;
+				}
+				break;
+			}
 			default:
 				break;
 		}
