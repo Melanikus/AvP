@@ -2,6 +2,9 @@
 // Melanikus for the AvP port.
 // Modified 2026-11-10 by Melanikus for the AvP port:
 //   SHA-256 too, for a server's servers.cfg fingerprint (#175): the one hash helper below is told which hash and how many bytes it gives
+// Modified 2026-12-04 for the AvP port:
+//   a key from fixed bytes went to the tests (tests/net_test_ecdh.h), as the game never makes one that way since network version 118;
+//   what is inside a NetEcdhKey went to net_crypto_cng_key.h, so that helper can make one
 //
 // Every call opens what it needs from CNG, uses it and closes it again, so nothing is shared between calls or threads. That's slower than
 // keeping things open, which doesn't matter for a handshake or the relay's few control messages. Sealing every game packet (CRYPTO.md
@@ -26,6 +29,7 @@
 #include <new>
 
 #include "net_crypto.h"
+#include "net_crypto_cng_key.h"
 
 // CNG's own library, which comes with Windows
 #pragma comment(lib, "bcrypt.lib")
@@ -47,13 +51,6 @@ namespace
 	{
 		BCRYPT_ECCKEY_BLOB header;
 		uint8_t xy[2 * kNetCryptoP384ScalarBytes];
-	};
-
-	// And a private key: its header, X, Y, then the private number d
-	struct EccPrivateBlob
-	{
-		BCRYPT_ECCKEY_BLOB header;
-		uint8_t xyd[3 * kNetCryptoP384ScalarBytes];
 	};
 
 	// A public key from the wire into CNG's form. False if it doesn't start with 0x04, the only form version 2 uses.
@@ -212,13 +209,6 @@ namespace
 	}
 }
 
-// A P-384 key inside CNG, with the algorithm it was made by, which is closed only after the key is destroyed
-struct NetEcdhKey
-{
-	BCRYPT_ALG_HANDLE algorithm;
-	BCRYPT_KEY_HANDLE key;
-};
-
 void NetCrypto_Wipe(void *bytes, size_t size)
 {
 	if (bytes && size > 0)
@@ -281,41 +271,6 @@ NetEcdhKey *NetCrypto_EcdhNew(uint8_t publicOut[kNetCryptoP384PublicBytes])
 	{
 		NetCrypto_Wipe(publicOut, kNetCryptoP384PublicBytes);
 
-		if (made.key)
-		{
-			BCryptDestroyKey(made.key);
-		}
-
-		if (made.algorithm)
-		{
-			BCryptCloseAlgorithmProvider(made.algorithm, 0);
-		}
-	}
-
-	return kept;
-}
-
-NetEcdhKey *NetCrypto_EcdhFromPrivate(const uint8_t privateKey[kNetCryptoP384ScalarBytes], const uint8_t publicKey[kNetCryptoP384PublicBytes])
-{
-	if (!privateKey || !publicKey || publicKey[0] != 0x04)
-	{
-		return NULL;
-	}
-
-	EccPrivateBlob blob;
-	blob.header.dwMagic = BCRYPT_ECDH_PRIVATE_P384_MAGIC;
-	blob.header.cbKey = static_cast<ULONG>(kNetCryptoP384ScalarBytes);
-	memcpy(blob.xyd, publicKey + 1, 2 * kNetCryptoP384ScalarBytes);
-	memcpy(blob.xyd + 2 * kNetCryptoP384ScalarBytes, privateKey, kNetCryptoP384ScalarBytes);
-
-	NetEcdhKey made = { NULL, NULL };
-	bool ok = NT_SUCCESS(BCryptOpenAlgorithmProvider(&made.algorithm, BCRYPT_ECDH_P384_ALGORITHM, NULL, 0));
-	ok = ok && NT_SUCCESS(BCryptImportKeyPair(made.algorithm, NULL, BCRYPT_ECCPRIVATE_BLOB, &made.key, reinterpret_cast<PUCHAR>(&blob), sizeof(blob), 0));
-	NetCrypto_Wipe(&blob, sizeof(blob));
-	NetEcdhKey *const kept = ok ? new (std::nothrow) NetEcdhKey(made) : NULL;
-
-	if (!kept)
-	{
 		if (made.key)
 		{
 			BCryptDestroyKey(made.key);

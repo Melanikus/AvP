@@ -16,9 +16,9 @@
 //
 // HOW LONG IT LIVES (modified 2026-12-03 for the AvP port, version 118). Never past a game: one is made fresh for each room a host opens,
 // each join, and each handshake A with a relay, from the operating system's randomness, never kept on disk, and wiped when its game or
-// session ends. So nobody can follow a player from game to game by it. A relay knows the player by the sealed PLAYER_ID instead
-// (net_player_id.h). (From 2026-11-09 until version 118 one was also kept from run to run, its private halves sealed by Windows:
-// REMOVED-CODE.md has it.)
+// session ends. So nobody can follow a player from game to game by it. A relay is to know the player by the sealed PLAYER_ID instead,
+// which isn't sent yet (networking.cpp's PlayerIdForTheLine; modified 2026-12-04 for the AvP port). (From 2026-11-09 until version 118
+// one was also kept from run to run, its private halves sealed by Windows: REMOVED-CODE.md has it.)
 //
 // It's game-free, as net_noise.h is: it uses only net_crypto.h and net_pq.h, so its test can try every case.
 

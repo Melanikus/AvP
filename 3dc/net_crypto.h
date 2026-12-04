@@ -64,18 +64,13 @@ bool NetCrypto_Sha256(const NetCryptoPiece *pieces, size_t count, uint8_t out[kN
 // HMAC-SHA-384 with key (of any length, 0 included), of the pieces one after another
 bool NetCrypto_HmacSha384(const uint8_t *key, size_t keySize, const NetCryptoPiece *pieces, size_t count, uint8_t out[kNetCryptoHashBytes]);
 
-// A private P-384 key for key agreement. It lives inside CNG, and only net_crypto_cng.cpp knows what's in it.
+// A private P-384 key for key agreement. It lives inside CNG, and only net_crypto_cng.cpp knows what's in it (net_crypto_cng_key.h, which
+// the tests' helper that makes a key from a test vector's bytes reads too; modified 2026-12-04 for the AvP port).
 struct NetEcdhKey;
 
 // A new P-384 key of its own, made from the operating system's randomness. Gives back the key, and its public half in publicOut, or NULL
 // (with publicOut wiped) if it couldn't. NetCrypto_EcdhFree it when done.
 NetEcdhKey *NetCrypto_EcdhNew(uint8_t publicOut[kNetCryptoP384PublicBytes]);
-
-// A P-384 key from fixed bytes, for test vectors only (modified 2026-12-03 for the AvP port, version 118: no identity is kept between
-// runs any more, so the game itself never makes a key this way). Its public half must be given too, and must be that private key's:
-// CNG doesn't promise to check that, so the caller gives a pair that belongs together, as every test vector does. NULL if CNG refuses
-// either.
-NetEcdhKey *NetCrypto_EcdhFromPrivate(const uint8_t privateKey[kNetCryptoP384ScalarBytes], const uint8_t publicKey[kNetCryptoP384PublicBytes]);
 
 // The secret two P-384 keys agree on: the X of mine times theirs, big-endian, as Java and the other implementations give it. False (with
 // secretOut wiped) for a public key that isn't one: the wrong first byte, a point not on the curve, or an answer of all 0.

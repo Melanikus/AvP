@@ -86,7 +86,6 @@
 #include "net_stats.h"
 #include "net_relay.h"
 #include "net_identity.h"
-#include "net_player_id.h"    // the player's ID for a server (version 118; added 2026-12-03 for the AvP port)
 #include "net_peer_v2.h"
 #include "net_relay_v2.h"
 #include "net_relay_keys.h"
@@ -268,8 +267,9 @@ static_assert(kNetRelayRegionLetters == static_cast<size_t>(kRelayListRegionLett
 // and wiped when the game ends (RelayEndToEndForget). A host makes one as it opens a room: its id is the listing's, and it answers every
 // joiner's handshake B with it. A joiner makes one for each join. So nobody reading the games list, and no host or joiner, can follow a
 // player from game to game. Nothing on the wire changes: a game identity is an identity like any other. (Modified 2026-12-03 for the AvP
-// port, version 118: no lasting identity is kept beside them any more. A relay knows the player by the sealed PLAYER_ID, and handshake
-// A's keys are made fresh for each handshake too.)
+// port, version 118: no lasting identity is kept beside them any more. A relay is to know the player by the sealed PLAYER_ID, which
+// isn't sent yet (PlayerIdForTheLine; modified 2026-12-04 for the AvP port), and handshake A's keys are made fresh for each handshake
+// too.)
 static NetIdentity hostGameIdentity;
 static NetIdentity joinGameIdentity;
 static NetPeerJoiner relayEndToEndJoiner;                         // a joiner's one handshake, with its host
@@ -893,25 +893,27 @@ static bool relayV2PasswordSent = false;
 static const char *const kPasswordFirst = "this server asks for a password: type it on its row of the Online page (12 to 52 letters, digits and signs)";
 // A relay that wants the player's ID first ("playerId":1 with its keys; added 2026-12-03 for the AvP port, version 118): a PLAYER_ID goes,
 // sealed, before each PASSWORD, HOST_OPEN and JOIN (net_relay.h). The ID itself is never kept here: it's worked out as it's sent, and wiped.
+// Until the game works the ID out, such a relay is refused instead, before anything goes to it (PlayerIdForTheLine; modified 2026-12-04).
 static bool relayV2WantsPlayerId = false;
 // Handshake A's player keys (added 2026-12-03 for the AvP port, version 118): made fresh for each handshake from the operating system's
-// randomness (NetIdentity_Make), never kept on disk or in the log, so they name nobody; the relay knows the player by the sealed PLAYER_ID
-// instead. The session borrows them, so they're wiped only as the session is forgotten, after it (RelayV2Forget).
+// randomness (NetIdentity_Make), never kept on disk or in the log, so they name nobody; the relay is to know the player by the sealed
+// PLAYER_ID instead, which isn't sent yet (PlayerIdForTheLine; modified 2026-12-04 for the AvP port). The session borrows them, so
+// they're wiped only as the session is forgotten, after it (RelayV2Forget).
 static NetIdentity relayV2Identity;
-static_assert(kNetRelayPlayerIdBytes == kNetPlayerIdBytes, "a PLAYER_ID message carries the whole of net_player_id.h's ID");
 
 // The words when a relay wants the player's ID and this version can't send it (added 2026-12-03 for the AvP port, version 118). They're
 // true on every PC: this version never reads the install id (PlayerIdForTheLine), so it's the ID that isn't sent, not a PC that has none.
 static const char *const kPlayerIdNotSent = "this server asks for this PC's ID, which this version doesn't send yet: host or join on a server that doesn't ask for it";
 
-// The player's ID for the line in play: from this PC's install id and that line's fingerprint (net_player_id.h), into id, wiped by whoever
-// asked. A STAND-IN for now (added 2026-12-03 for the AvP port): the install id's read isn't built into the game until the release's scan of
-// a CI-built program that carries it clears it, so this gives no ID, with kPlayerIdNotSent's words for why, and a relay that wants one is
-// refused before anything goes to it: never sent an ID, nor zeros. DEBT: the read goes here (net_install_id.h, whose own words, such as
-// for a PC with none to read, are then the why), then NetPlayerId_For with the line's fingerprint.
-static bool PlayerIdForTheLine(uint8_t id[kNetPlayerIdBytes], const char **why)
+// The player's ID for the line in play, into id, wiped by whoever asked. A STAND-IN for now (added 2026-12-03 for the AvP port): the ID is
+// to be worked out from this PC's install id and that line's fingerprint, and the install id's read isn't built into the game until the
+// release's scan of a CI-built program that carries it clears it. So this gives no ID, with kPlayerIdNotSent's words for why, and a relay
+// that wants one is refused before anything goes to it: never sent an ID, nor zeros. DEBT: the install id's read and the ID's working
+// out come back here together, with their tests; until then they wait in git (modified 2026-12-04 for the AvP port: REMOVED-CODE.md
+// says where).
+static bool PlayerIdForTheLine(uint8_t id[kNetRelayPlayerIdBytes], const char **why)
 {
-	NetCrypto_Wipe(id, kNetPlayerIdBytes);
+	NetCrypto_Wipe(id, kNetRelayPlayerIdBytes);
 	*why = kPlayerIdNotSent;
 	return false;
 }
@@ -1064,7 +1066,7 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 		// port, version 118). It's worked out here only to know, and wiped at once: each PLAYER_ID works it out again as it's sent.
 		if (wantsPlayerId)
 		{
-			uint8_t id[kNetPlayerIdBytes];
+			uint8_t id[kNetRelayPlayerIdBytes];
 			const char *idWhy = NULL;
 			bool const canSay = PlayerIdForTheLine(id, &idWhy);
 			NetCrypto_Wipe(id, sizeof(id));
@@ -1229,7 +1231,7 @@ static void RelaySealPassword(uint16_t port, uint32_t now)
 // is worked out as it's sent, and it and the message that held it are wiped. Added 2026-12-03 for the AvP port (version 118).
 static void RelaySealPlayerId(uint16_t port, uint32_t now)
 {
-	uint8_t id[kNetPlayerIdBytes];
+	uint8_t id[kNetRelayPlayerIdBytes];
 	uint8_t message[kNetRelayMessageBytes];
 	const char *why = NULL;
 	bool const written = PlayerIdForTheLine(id, &why) && NetRelay_WritePlayerId(id, message);

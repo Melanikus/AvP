@@ -37,6 +37,7 @@
 #include "net_peer_v2.h"
 #include "net_sealed_game.h"
 #include "net_v2_fragments.h"
+#include "net_test_ecdh.h"   // a P-384 key from the file's bytes (added 2026-12-04 for the AvP port)
 
 #include <mlkem-native/avpx_mlkem.h>
 
@@ -165,7 +166,7 @@ static NetEcdhKey *EcdhFrom(const char *object)
 		return NULL;
 	}
 
-	return NetCrypto_EcdhFromPrivate(priv.data(), pub.data());
+	return NetTest_EcdhFromPrivate(priv.data(), pub.data());
 }
 
 // A whole identity from the file (its "host" or "joiner"), as NetIdentity_Make would make one, but from fixed keys

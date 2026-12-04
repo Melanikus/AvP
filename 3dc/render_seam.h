@@ -3,9 +3,10 @@
 //
 // WHAT IT IS. Each frame the game fills its render lists (RenderList.h): for every polygon, which picture, how see-through, how its
 // picture is filtered and wrapped, and which corners. Until now RenderList::Draw handed those straight to Direct3D 9. Here a list can go
-// through a seam instead: a short list of things any renderer can be asked for (RenderBackend, below). Behind it are a Direct3D 9
-// renderer written afresh (render_seam.cpp), and a renderer that draws nothing, for a game with no screen, such as a dedicated server.
-// An OpenGL renderer would be a third.
+// through a seam instead: a short list of things any renderer can be asked for (RenderBackend, below). Behind it is a Direct3D 9
+// renderer written afresh (render_seam.cpp). A renderer that draws nothing, for a game with no screen such as a dedicated server's,
+// would be a second, and an OpenGL renderer another. (Modified 2026-12-04 for the AvP port: the one that draws nothing waits for the
+// game that calls it, the headless renderer; REMOVED-CODE.md says where it is.)
 //
 // THE OLD ROUTE STAYS, AS THE REFERENCE. RenderList::Draw's own body is not changed. Its first line asks RenderSeam_TakeTheDraw whether
 // the seam takes this draw; without the switches below, the answer is always no, and the list is drawn exactly as before.
@@ -88,9 +89,8 @@ public:
 	virtual long ScreenRectangle() = 0;                                // the rectangle itself; the card's answer (an HRESULT)
 };
 
-// The Direct3D 9 renderer behind the seam, and the one that draws nothing
+// The Direct3D 9 renderer behind the seam
 RenderBackend &RenderSeam_Direct3D9();
-RenderBackend &RenderSeam_Nothing();
 
 // The switches above, read once at the start (winmain.cpp)
 extern bool RenderSeam_New;          // -rendernew
