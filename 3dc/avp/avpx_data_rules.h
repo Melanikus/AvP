@@ -190,4 +190,17 @@ namespace AvPxRules
 
 	// A water surface's tiles on the card: from startSquare, the squares doubled until its tiles (tileSquares squares a side) number at most mostTiles
 	void WaterTiles(long long width, long long depth, int startSquare, int tileSquares, int mostTiles, int *square, int *tilesX, int *tilesZ);
+
+	// THE LEVEL'S BUDGET OF TILES on the card (added 2026-12-04 for the AvP port): every water surface's tiles together, at most mostTiles. WaterTiles holds
+	// each surface to mostTiles alone, so a hostile level of 64 surfaces could ask the card for 64 times that. Here, while they number more, the surface with
+	// the most tiles (the first such, in the level's order) has its squares doubled (WaterTiles from twice its square). A surface of one tile is never grown,
+	// so this always ends. Each surface's square and tiles are changed in place, and grown says which were
+	struct SurfaceTiles
+	{
+		long long width = 0, depth = 0;
+		int square = 0, tilesX = 0, tilesZ = 0;
+		bool grown = false;
+	};
+
+	void WaterTilesInBudget(std::vector<SurfaceTiles> *surfaces, int tileSquares, int mostTiles);
 }

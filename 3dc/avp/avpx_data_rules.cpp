@@ -848,4 +848,38 @@ namespace AvPxRules
 			s *= 2;   // a tile covers the whole surface by 2^25 / 127 < 2^19, so this stays small
 		}
 	}
+
+	void WaterTilesInBudget(std::vector<SurfaceTiles> *surfaces, int tileSquares, int mostTiles)
+	{
+		for (;;)
+		{
+			long long total = 0, most = 0;
+			size_t biggest = 0;
+
+			for (size_t i = 0; i < surfaces->size(); i++)
+			{
+				long long const tiles = (long long)(*surfaces)[i].tilesX * (*surfaces)[i].tilesZ;
+
+				total += tiles;
+
+				if (tiles > most)
+				{
+					most = tiles;
+					biggest = i;
+				}
+			}
+
+			// within the budget, or every surface already one tile (nothing left to grow)
+			if (total <= mostTiles || most <= 1)
+			{
+				return;
+			}
+
+			SurfaceTiles &surface = (*surfaces)[biggest];
+
+			// its square is below 2^19 (WaterTiles), so twice it is far inside an int
+			WaterTiles(surface.width, surface.depth, surface.square * 2, tileSquares, mostTiles, &surface.square, &surface.tilesX, &surface.tilesZ);
+			surface.grown = true;
+		}
+	}
 }

@@ -4394,17 +4394,37 @@ static void ShareTheFallsAndTiles(char const *file, bool withSounds)
 
 	AvPxFall_ForgetSpray();
 
-	// The card's tiles (AvPxWater_DrawOnCard): every surface at stock's squares. Only one that would need more than kAvPxWaterMostTiles tiles
-	// (a hostile file's) gets bigger squares, until it fits; it is never left out for its size
+	// The card's tiles (AvPxWater_DrawOnCard): every surface at stock's squares. One that would need more than kAvPxWaterMostTiles tiles (a
+	// hostile file's) gets bigger squares, until it fits; and so does the level's water together (AvPxRules::WaterTilesInBudget: the surface with
+	// the most tiles grows first). A surface is never left out for its size. Modified 2026-12-04 for the AvP port: the level's budget, as 64
+	// surfaces could ask the card for 64 times kAvPxWaterMostTiles
+	std::vector<AvPxRules::SurfaceTiles> tiles;
+
+	for (int i = 0; i < AvPxWaterSurfaceCount; i++)
+	{
+		AvPxWaterSurface const &surface = AvPxWaterSurfaces[i];
+		AvPxRules::SurfaceTiles one;
+
+		one.width = surface.xMax - surface.xMin;   // each at most 2^25: the bounds above
+		one.depth = surface.zMax - surface.zMin;
+		AvPxRules::WaterTiles(one.width, one.depth, surface.square, kAvPxWaterTileSquares, kAvPxWaterMostTiles, &one.square, &one.tilesX, &one.tilesZ);
+		tiles.push_back(one);
+	}
+
+	AvPxRules::WaterTilesInBudget(&tiles, kAvPxWaterTileSquares, kAvPxWaterMostTiles);
+
 	for (int i = 0; i < AvPxWaterSurfaceCount; i++)
 	{
 		AvPxWaterSurface &surface = AvPxWaterSurfaces[i];
-		long long const width = surface.xMax - surface.xMin, depth = surface.zMax - surface.zMin;   // each at most 2^25: the bounds above
+		AvPxRules::SurfaceTiles const &one = tiles[(size_t)i];
 
-		AvPxRules::WaterTiles(width, depth, surface.square, kAvPxWaterTileSquares, kAvPxWaterMostTiles, &surface.square, &surface.tilesX, &surface.tilesZ);
+		surface.square = one.square;
+		surface.tilesX = one.tilesX;
+		surface.tilesZ = one.tilesZ;
 
 		LogString("AvPx data, " + std::string(file) + ": water surface " + std::to_string(i + 1) + ": " + std::to_string(surface.tilesX) + " x "
-		          + std::to_string(surface.tilesZ) + " tiles on the card, squares of " + std::to_string(surface.square) + " units");
+		          + std::to_string(surface.tilesZ) + " tiles on the card, squares of " + std::to_string(surface.square) + " units"
+		          + (one.grown ? " (grown, so that the level's water together is at most " + std::to_string(kAvPxWaterMostTiles) + " tiles)" : ""));
 	}
 }
 

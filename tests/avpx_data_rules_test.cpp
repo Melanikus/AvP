@@ -746,6 +746,70 @@ int main()
 		Check(square == 500 && x == 1 && z == 1, "a 4 m pool: one tile at stock's squares");
 		AvPxRules::WaterTiles(2LL * far, 2LL * far, 500, 127, 4096, &square, &x, &z);
 		Check((long long)x * z <= 4096 && square > 500 && (long long)x * 127 * square >= 2LL * far, "the widest surface (2^25 a side): squares grown until its tiles fit 4096");
+
+		// THE LEVEL'S BUDGET (added 2026-12-04 for the AvP port): every surface's tiles together at most 4096, the biggest grown first
+		auto atStock = [](long long width, long long depth)
+		{
+			AvPxRules::SurfaceTiles one;
+
+			one.width = width;
+			one.depth = depth;
+			AvPxRules::WaterTiles(width, depth, 500, 127, 4096, &one.square, &one.tilesX, &one.tilesZ);
+			return one;
+		};
+		auto totalOf = [](std::vector<AvPxRules::SurfaceTiles> const &surfaces)
+		{
+			long long total = 0;
+
+			for (AvPxRules::SurfaceTiles const &one : surfaces)
+			{
+				total += (long long)one.tilesX * one.tilesZ;
+			}
+
+			return total;
+		};
+
+		std::vector<AvPxRules::SurfaceTiles> two = { atStock(4000, 4000), atStock(70000, 4000) };
+
+		AvPxRules::WaterTilesInBudget(&two, 127, 4096);
+		Check(two[0].square == 500 && two[0].tilesX * two[0].tilesZ == 1 && !two[0].grown && two[1].square == 500 && two[1].tilesX == 2 && !two[1].grown,
+		      "two pools within the budget: as they were, neither grown");
+
+		// 60 x 50 tiles and 50 x 40 at stock's squares (a tile is 127 x 500 = 63,500 units): 5,000 together, so the first, the bigger, grows once to
+		// 30 x 25, and 2,750 fit
+		std::vector<AvPxRules::SurfaceTiles> big = { atStock(60LL * 63500, 50LL * 63500), atStock(50LL * 63500, 40LL * 63500) };
+
+		Check(totalOf(big) == 5000, "two big surfaces: 5,000 tiles together at stock's squares");
+		AvPxRules::WaterTilesInBudget(&big, 127, 4096);
+		Check(big[0].grown && big[0].square == 1000 && big[0].tilesX == 30 && big[0].tilesZ == 25, "past the budget, the bigger grows first: squares of 1000, 30 x 25");
+		Check(!big[1].grown && big[1].square == 500 && big[1].tilesX == 50 && big[1].tilesZ == 40 && totalOf(big) == 2750, "and the other stays: 2,750 in all");
+
+		// 64 of the widest surfaces, each at its own cap: 64 x 1,156 tiles. They grow until the level's water fits, and none is left out
+		std::vector<AvPxRules::SurfaceTiles> wideSurfaces(64, atStock(2LL * far, 2LL * far));
+		bool allGrown = true, allCovered = true;
+
+		Check(totalOf(wideSurfaces) == 64LL * 1156, "64 surfaces of 2^25 a side: each 1,156 tiles alone, 73,984 together");
+		AvPxRules::WaterTilesInBudget(&wideSurfaces, 127, 4096);
+
+		for (AvPxRules::SurfaceTiles const &one : wideSurfaces)
+		{
+			allGrown = allGrown && one.grown;
+			allCovered = allCovered && one.tilesX >= 1 && one.tilesZ >= 1 && (long long)one.tilesX * 127 * one.square >= 2LL * far &&
+			             (long long)one.tilesZ * 127 * one.square >= 2LL * far;
+		}
+
+		Check(totalOf(wideSurfaces) <= 4096 && allGrown && allCovered, "and grown until all of them fit 4,096 tiles, each still drawn whole");
+
+		// every surface one tile and still past the budget (a budget smaller than the surfaces): nothing can grow, and it ends
+		std::vector<AvPxRules::SurfaceTiles> ones = { atStock(4000, 4000), atStock(4000, 4000), atStock(4000, 4000) };
+
+		AvPxRules::WaterTilesInBudget(&ones, 127, 2);
+		Check(!ones[0].grown && !ones[1].grown && !ones[2].grown && totalOf(ones) == 3, "three one-tile surfaces over a budget of 2: none can grow, and it ends");
+
+		std::vector<AvPxRules::SurfaceTiles> none;
+
+		AvPxRules::WaterTilesInBudget(&none, 127, 4096);
+		Check(none.empty(), "no water: nothing to do");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

@@ -14,7 +14,8 @@
 int const kAvPxWaterMostSurfaces = 64;
 
 // The card draws water as tiles of one grid, kAvPxWaterTileSquares squares across and deep (128 x 128 corners: AvPxWater_DrawOnCard). A
-// surface that would need more than kAvPxWaterMostTiles of them gets bigger squares instead: a guard for a hostile file, as the whole of
+// surface that would need more than kAvPxWaterMostTiles of them, or a level whose surfaces together would (AvPxRules::WaterTilesInBudget,
+// 2026-12-04), gets bigger squares instead: a guard for a hostile file, as the whole of
 // Stranded is 30 tiles
 int const kAvPxWaterTileSquares = 127;
 int const kAvPxWaterMostTiles = 4096;
