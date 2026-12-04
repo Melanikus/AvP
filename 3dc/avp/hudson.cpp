@@ -6802,6 +6802,8 @@ static void Hudson_BotFightSayWhenThePlayerDies(LONG framesSoFar)
 // look=: Whether a fight aimed this player on this frame, so that the look leaves him alone.
 static bool aimedThisFrame = false;
 
+static void Hudson_JudgeTheFight(DWORD now);   // the fight's end in a deathmatch that plays, further down
+
 void Hudson_EndOfFrame()
 {
 	if (!HudsonRunIsOn)
@@ -6919,6 +6921,14 @@ void Hudson_EndOfFrame()
 	{
 		InterlockedIncrement(&framesWithTheFocus);
 	}
+
+	if (levelHasEnded)
+	{
+		return;
+	}
+
+	// The fight's end in a deathmatch that plays, judged here, alive or dead (added 2026-12-04 for the AvP port)
+	Hudson_JudgeTheFight(GameClock_TickMilliseconds());
 
 	if (levelHasEnded)
 	{
@@ -7307,6 +7317,94 @@ static long long Hudson_MostKillsSoFar(std::string *words, std::string *brief)
 	return most;
 }
 
+// THE FIGHT'S END in a deathmatch that plays, judged every frame from Hudson_EndOfFrame, alive or dead. Added 2026-12-04 for the AvP
+// port: it was judged only as he played, which a dead player doesn't, so a fight that ended while he was dead went on for him alone. A
+// joiner's run ends when, after the two met:
+//   - fightfor='s seconds (120 without it) have gone;
+//   - with fightkills=, a player has had that many kills by the game's own count: the most ever seen, as the game forgets a player's
+//     kills when he leaves (pldnet.cpp), and the winner's own run ends and leaves at once;
+//   - for 10 s no player he fights has been in the game: they've all left. The game keeps a dead player in its list, so a death isn't
+//     leaving; and a host that plays never leaves, so with one this never ends a joiner.
+// A host never ends on any of these, as another joiner may still be coming.
+static DWORD fightMetAt = 0;
+static DWORD fightSaidAt = 0;
+static DWORD fightAloneSince = 0;
+static long long fightMostKillsSeen = 0;
+
+static DWORD Hudson_FightLasts()
+{
+	return plan.fightSeconds != 0 ? (DWORD)plan.fightSeconds * 1000 : 120000;
+}
+
+static void Hudson_JudgeTheFight(DWORD now)
+{
+	if (fightMetAt == 0 || levelHasEnded || !Hudson_InADeathmatchThatPlays())
+	{
+		return;
+	}
+
+	std::string scores;
+	std::string scoresInShort;
+	long long const mostKills = Hudson_MostKillsSoFar(&scores, &scoresInShort);
+	bool anyoneHeFights = false;
+
+	fightMostKillsSeen = mostKills > fightMostKillsSeen ? mostKills : fightMostKillsSeen;
+
+	for (int i = 0; i < NET_MAXPLAYERS; i++)
+	{
+		uint32_t const id = (uint32_t)netGameData.playerData[i].playerId;
+
+		if (id != 0 && id != (uint32_t)AvPNetID && HudsonNet_FightsThisPlayer(true, id, (uint32_t)Net_HostPlayerID(), plan.idleHost))
+		{
+			anyoneHeFights = true;
+		}
+	}
+
+	if (anyoneHeFights && fightAloneSince != 0)
+	{
+		fightAloneSince = 0;
+		LogString("fight: a player he fights is in the game again");
+	}
+	else if (!anyoneHeFights && fightAloneSince == 0)
+	{
+		fightAloneSince = now;
+		LogString("fight: no player he fights is in the game now; a joiner leaves if nobody is back in 10 s");
+	}
+
+	if (now - fightSaidAt >= 10000)
+	{
+		fightSaidAt = now;
+		LogString("fight: " + std::to_string((int)((now - fightMetAt) / 1000)) + " s in; by the game's own count: " + scores);
+	}
+
+	if (plan.netMode != kHudsonNetJoin)
+	{
+		return;
+	}
+
+	std::string why;
+
+	if (now - fightMetAt >= Hudson_FightLasts())
+	{
+		why = "the fight's " + std::to_string((int)(Hudson_FightLasts() / 1000)) + " s after meeting are over";
+	}
+	else if (plan.fightKills > 0 && fightMostKillsSeen >= plan.fightKills)
+	{
+		why = "a player has " + std::to_string(fightMostKillsSeen) + " kills, which ends the fight";
+	}
+	else if (fightAloneSince != 0 && now - fightAloneSince >= 10000)
+	{
+		why = "everyone he fought has left the game";
+	}
+	else
+	{
+		return;
+	}
+
+	LogString("play: " + why + ", so this joiner leaves; by the game's own count: " + scores);
+	EndTheLevel((why + "; kills by the game's own count: " + scoresInShort).c_str(), kHudsonExitFinished);
+}
+
 void Hudson_PlayInput(void *playerStatus)
 {
 	if (!HudsonRunIsOn || !plan.play || levelHasEnded)
@@ -7424,57 +7522,29 @@ void Hudson_PlayInput(void *playerStatus)
 
 	// A deathmatch that plays: meeting is the start, and then they fight, for two minutes or fightfor='s seconds, or with fightkills= till
 	// a player has that many kills by the game's own count, if that comes first. A joiner's run ends on that; a host stays, as another
-	// joiner may still be on his way to him. A death (mortal=yes) never stops or resets the clock. Added 2026-12-04 for the AvP port (the
-	// demo's run: "pathfind to each other, and fight"); fightfor=, fightkills= and the lines every 10 s added 2026-12-04, as they may die
-	DWORD const fightLasts = plan.fightSeconds != 0 ? (DWORD)plan.fightSeconds * 1000 : 120000;
-	static DWORD metAt = 0;
-	static DWORD fightSaidAt = 0;
-
-	if (Hudson_InADeathmatchThatPlays())
+	// joiner may still be on his way to him. A death (mortal=yes) never stops or resets the clock. Its end is judged every frame, alive or
+	// dead, by Hudson_JudgeTheFight. Added 2026-12-04 for the AvP port (the demo's run: "pathfind to each other, and fight")
+	if (Hudson_InADeathmatchThatPlays() && fightMetAt == 0)
 	{
-		DWORD const now = GameClock_TickMilliseconds();
-		std::string scores;
-		std::string scoresInShort;
-		long long const mostKills = Hudson_MostKillsSoFar(&scores, &scoresInShort);
+		std::string said = "play: they've met, so the fight starts, and ";
 
-		if (metAt == 0)
+		fightMetAt = GameClock_TickMilliseconds();
+		fightSaidAt = fightMetAt;
+		HudsonPlay_HoldFire(plan.lanesWatch);
+
+		if (plan.netMode == kHudsonNetJoin)
 		{
-			std::string said = "play: they've met, so the fight starts, and ";
-
-			metAt = now;
-			fightSaidAt = now;
-			HudsonPlay_HoldFire(plan.lanesWatch);
-
-			if (plan.netMode == kHudsonNetJoin)
-			{
-				said += "this joiner's run ends " + std::to_string((int)(fightLasts / 1000)) + " s from now";
-				said += plan.fightKills > 0 ? ", or once a player has " + std::to_string(plan.fightKills) + " kills" : std::string();
-			}
-			else
-			{
-				said += "the host fights on till its run's own end";
-			}
-
-			said += plan.mortal ? "; a player who dies comes back" : "; he can't die (no mortal=yes)";
-			LogString(said);
+			said += "this joiner's run ends " + std::to_string((int)(Hudson_FightLasts() / 1000)) + " s from now";
+			said += plan.fightKills > 0 ? ", or once a player has " + std::to_string(plan.fightKills) + " kills" : std::string();
+			said += ", or 10 s after everyone he fights has left";
 		}
-		else if (now - fightSaidAt >= 10000)
+		else
 		{
-			fightSaidAt = now;
-			LogString("fight: " + std::to_string((int)((now - metAt) / 1000)) + " s in; by the game's own count: " + scores);
+			said += "the host fights on till its run's own end";
 		}
 
-		if (plan.netMode == kHudsonNetJoin && (now - metAt >= fightLasts || (plan.fightKills > 0 && mostKills >= plan.fightKills)))
-		{
-			std::string const why = now - metAt >= fightLasts ? "the fight's " + std::to_string((int)(fightLasts / 1000)) + " s after meeting are over" :
-				"a player has " + std::to_string(mostKills) + " kills, which ends the fight";
-
-			std::string const result = why + "; kills by the game's own count: " + scoresInShort;
-
-			LogString("play: " + why + ", so this joiner leaves; by the game's own count: " + scores);
-			EndTheLevel(result.c_str(), kHudsonExitFinished);
-			return;
-		}
+		said += plan.mortal ? "; a player who dies comes back" : "; he can't die (no mortal=yes)";
+		LogString(said);
 	}
 
 	if (plan.playGunSlot > 0)
@@ -8973,6 +9043,35 @@ void Hudson_NetSayAHit(int ammo, STRATEGYBLOCK const *hit)
 	LogString(line);
 }
 
+// mortal=yes: whether he waits to ask to come back. Two who die together would come back at one start: the game passes over only a start
+// near a player it knows is alive (pldnet.cpp, TeleportNetPlayerToAStartingPosition), and neither is. So while a player he fights with a
+// higher ID is dead, he waits, and then till that one has been back a second and a half, for the game to have his new place; 15 s at
+// most. The one with the highest ID never waits. Added 2026-12-04 for the AvP port: in the deathmatch demo's first mortal run, two who
+// killed each other came back at one start, inside each other, and stood there 39 s.
+static bool Hudson_WaitsForAnotherToComeBackFirst(DWORD now, DWORD deadSince)
+{
+	static DWORD sawOneDeadAt = 0;
+
+	if (!Hudson_DiesAsAPlayerDoes() || now - deadSince >= 15000)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < NET_MAXPLAYERS; i++)
+	{
+		uint32_t const id = (uint32_t)netGameData.playerData[i].playerId;
+
+		if (id != 0 && id > (uint32_t)AvPNetID && !netGameData.playerData[i].playerAlive &&
+			HudsonNet_FightsThisPlayer(true, id, (uint32_t)Net_HostPlayerID(), plan.idleHost))
+		{
+			sawOneDeadAt = now;
+			return true;
+		}
+	}
+
+	return sawOneDeadAt != 0 && now - sawOneDeadAt < 1500;
+}
+
 void Hudson_NetWhileDead(void *playerStatus)
 {
 	if (!HudsonRunIsOn || plan.netMode == kHudsonNetNone)
@@ -8982,6 +9081,7 @@ void Hudson_NetWhileDead(void *playerStatus)
 
 	static DWORD diedAt = 0;
 	static DWORD lastCalled = 0;
+	static DWORD deadSince = 0;    // this death's first frame here (added 2026-12-04 for the AvP port)
 	DWORD const now = GameClock_TickMilliseconds();
 
 	// A game whose player is dead still has its clock to keep
@@ -8998,6 +9098,7 @@ void Hudson_NetWhileDead(void *playerStatus)
 	if (now - lastCalled > 1000)
 	{
 		diedAt = 0;
+		deadSince = now;
 	}
 
 	lastCalled = now;
@@ -9050,6 +9151,21 @@ void Hudson_NetWhileDead(void *playerStatus)
 
 	if (now - diedAt >= 3000)
 	{
+		static DWORD saidItWaitsAt = 0;
+
+		// mortal=yes: another who died too comes back first, so that the game doesn't put the two at one start (added 2026-12-04 for the
+		// AvP port)
+		if (Hudson_WaitsForAnotherToComeBackFirst(now, deadSince))
+		{
+			if (now - saidItWaitsAt >= 3000)
+			{
+				saidItWaitsAt = now;
+				Hudson_NetSay("I wait to ask to come back: another player died too, and comes back first");
+			}
+
+			return;
+		}
+
 		((PLAYER_STATUS *)playerStatus)->Mvt_InputRequests.Flags.Rqst_Operate = 1;
 		diedAt = 0;
 		Hudson_NetSay("I asked to come back");
