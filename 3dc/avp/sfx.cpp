@@ -236,10 +236,11 @@ void HandleObjectOnFire(DISPLAYBLOCK *dispPtr)
 	if (!dispPtr->ObShape) return;
 
 	// With -renderfireinthetick (render_seam.h) the fire is the game's, so it doesn't follow this machine's detail setting: every machine
-	// takes the default setting's threshold (SetToDefaultDetailLevels, detaillevels.cpp: particle detail 1, a threshold of 0). Without it,
-	// as 1999. Modified 2026-12-03 for the AvP port.
+	// takes the default setting's threshold (SetToDefaultDetailLevels, detaillevels.cpp: particle detail 1, a threshold of 0). Otherwise the
+	// game's own detail (GameDetailLevels, detaillevels.h: this machine's, as 1999, unless -renderfixeddetail). Modified 2026-12-03 for the
+	// AvP port.
 	extern bool RenderSeam_FireInTheTick;
-	unsigned int const threshold = RenderSeam_FireInTheTick ? 0u : LocalDetailLevels.AlienEnergyViewThreshold;
+	unsigned int const threshold = RenderSeam_FireInTheTick ? 0u : GameDetailLevels().AlienEnergyViewThreshold;
 
 	if (dispPtr->ObShapeData->shaperadius<=threshold) return;
 

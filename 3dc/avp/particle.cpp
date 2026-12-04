@@ -4236,7 +4236,8 @@ void MakeVolumetricExplosionAt(VECTORCH *positionPtr, enum EXPLOSION_ID explosio
 				MakeLightElement(positionPtr, LIGHTELEMENT_EXPLOSION);
 			}
 
-			for (unsigned int i = 0; i < LocalDetailLevels.NumberOfSmokeParticlesFromLargeExplosion; i++)
+			// The game's own detail, not only this machine's (GameDetailLevels, detaillevels.h). Modified 2026-12-03 for the AvP port.
+			for (unsigned int i = 0; i < GameDetailLevels().NumberOfSmokeParticlesFromLargeExplosion; i++)
 			{
 				VECTORCH position = *positionPtr;
 				position.vx += (FastRandom()&2047)-1024;
@@ -4275,7 +4276,8 @@ void MakeVolumetricExplosionAt(VECTORCH *positionPtr, enum EXPLOSION_ID explosio
 				MakeLightElement(positionPtr, LIGHTELEMENT_EXPLOSION);
 			}
 
-			for (unsigned int i=0; i < LocalDetailLevels.NumberOfSmokeParticlesFromSmallExplosion; i++)
+			// The game's own detail (GameDetailLevels, detaillevels.h). Modified 2026-12-03 for the AvP port.
+			for (unsigned int i=0; i < GameDetailLevels().NumberOfSmokeParticlesFromSmallExplosion; i++)
 			{
 				VECTORCH position = *positionPtr;
 				position.vx += (FastRandom()&1023)-512;
