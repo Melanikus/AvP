@@ -4,7 +4,7 @@
 // WHY ONLY HERE. The game itself never takes randomness from outside: net_pq_native.cpp has no such call, and handshakes are handed what
 // the game drew for real (net_handshake_a.h, net_peer_v2.h). The library's own "derand" calls, which take the randomness as bytes, are
 // reached from tests alone, through this file, so the game the players get can't be told which values to use. A P-384 key from fixed
-// bytes needs nothing here: net_crypto.h's NetCrypto_EcdhFromPrivate does it, and says it's for test vectors only.
+// bytes is made by tests/net_test_ecdh.h, for the same reason (modified 2026-12-04 for the AvP port).
 //
 // The test vectors give each value as the primitive takes it (FIPS 203): a key pair as its seeds d then z (64 bytes), an encapsulation as
 // its m (32 bytes). Both of these are checked by NIST's and Wycheproof's own answers in tests/pq_mlkem_test.cpp.

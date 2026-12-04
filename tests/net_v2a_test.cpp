@@ -22,6 +22,7 @@
 #include "net_sealed_control.h"
 #include "net_relay_v2.h"
 #include "net_v2_test_keys.h"
+#include "net_test_ecdh.h"   // a P-384 key from the file's bytes (added 2026-12-04 for the AvP port)
 #include "json_reader.h"
 
 static int aChecksFailed = 0;
@@ -153,7 +154,7 @@ static bool MakePlayer(const Vectors &v)
 		return false;
 	}
 
-	gPlayerKey = NetCrypto_EcdhFromPrivate(v.playerP384Private.data(), v.playerP384Public.data());
+	gPlayerKey = NetTest_EcdhFromPrivate(v.playerP384Private.data(), v.playerP384Public.data());
 
 	if (!gPlayerKey || !NetV2Test_KemPairFromSeed(v.playerKemSeed.data(), kemPublic, gPlayerKemPrivate))
 	{
@@ -179,7 +180,7 @@ static bool FileDraws(const Vectors &v, NetHandshakeADraws *d)
 	}
 
 	memcpy(d->ePublic, v.eP384Public.data(), sizeof(d->ePublic));
-	d->e = NetCrypto_EcdhFromPrivate(v.eP384Private.data(), d->ePublic);
+	d->e = NetTest_EcdhFromPrivate(v.eP384Private.data(), d->ePublic);
 	return d->e && NetV2Test_KemPairFromSeed(v.ekSeed.data(), d->ekPublic, d->ekPrivate) &&
 		NetV2Test_KemEncapsulateFrom(v.relay.kem, v.m.data(), d->skemCiphertext, d->skemSecret);
 }
