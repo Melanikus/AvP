@@ -1115,6 +1115,7 @@ static bool Fighting(PLAYER_STATUS *status, DWORD now)
 
 // Starts looking for the way. A switch stays where the list says, but something that's been moved or has moved is looked for where it is now.
 // Where the second wants to be: behind the first and a little to one side. The way the first faces is the third row of his body's turn, and his side the first row, with 65536 for one.
+// Only while the first's body is in this game: StartFindingTheWay and FollowHim check that before they ask (2026-12-04).
 static VECTORCH TheSpotBehindHim()
 {
 	DYNAMICSBLOCK const *const his = otherPlayer->DynPtr;
@@ -1143,6 +1144,18 @@ static void StartFindingTheWay(VECTORCH const &here)
 		lookedForHimAt = GameClock_TickMilliseconds();
 		HudsonNav_TheGridToSearch().StartSearch(here.vx, here.vy, here.vz, landing.x, landing.y, landing.z);
 		phase = kFindingTheWay;
+		return;
+	}
+
+	// Someone following goes to the spot behind the other player, so only while that player's body is in his game. With nobody there
+	// there's no way to look for: he waits where he is, as when he starts following, and FollowHim looks again once someone's back.
+	// Added 2026-12-04 for the AvP port, with HudsonPlay_ShortWayTriesALift: where nobody was had been read, and a joiner's game crashed
+	if (following && (!otherPlayer || !otherPlayer->DynPtr))
+	{
+		way.clear();
+		wayAt = 0;
+		wayGoesAllTheWay = false;
+		phase = kWalking;
 		return;
 	}
 
@@ -2693,7 +2706,7 @@ static bool InADeathmatch()
 
 static void FollowHim(PLAYER_STATUS *status, DWORD now)
 {
-	if (!otherPlayer)
+	if (!otherPlayer || !otherPlayer->DynPtr)
 	{
 		return;
 	}
@@ -4499,9 +4512,14 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 			wayGoesAllTheWay = search == kHudsonGridFound;
 			phase = kWalking;
 
-			// No way on the grid: perhaps a lift joins the two. Not while he's on his way to one already, nor for the second while the first is near and on his level, when he walks straight at him.
-			if (!wayGoesAllTheWay && rideStage == kNotRiding && !(following && otherPlayer && DistanceTo(here, otherPlayer->DynPtr->Position) <= kWalkStraightAtHimWithin
-				&& otherPlayer->DynPtr->Position.vy - here.vy <= kSameLevelWithin && here.vy - otherPlayer->DynPtr->Position.vy <= kSameLevelWithin))
+			// No way on the grid: perhaps a lift joins the two (HudsonPlay_ShortWayTriesALift). Not while he's on his way to one already, nor
+			// for the second while the first is near and on his level, when he walks straight at him, nor with no other player's body here.
+			// Modified 2026-12-04 for the AvP port: the place of a body that wasn't there was read here, and a joiner's game crashed
+			bool const heIsHere = otherPlayer && otherPlayer->DynPtr;
+			bool const nearOnHisLevel = heIsHere && DistanceTo(here, otherPlayer->DynPtr->Position) <= kWalkStraightAtHimWithin &&
+				otherPlayer->DynPtr->Position.vy - here.vy <= kSameLevelWithin && here.vy - otherPlayer->DynPtr->Position.vy <= kSameLevelWithin;
+
+			if (HudsonPlay_ShortWayTriesALift(wayGoesAllTheWay, rideStage != kNotRiding, following, heIsHere, nearOnHisLevel))
 			{
 				HudsonPlayStep const *const step = following ? 0 : &steps[stepAt];
 				bool const staysPut = step && (step->kind == kHudsonPlayPress || step->kind == kHudsonPlayWalkInto || step->kind == kHudsonPlayGoTo);

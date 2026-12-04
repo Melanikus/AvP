@@ -911,4 +911,27 @@ inline size_t HudsonPlay_PointToHopTo(std::vector<Point> const &way, size_t from
 	return way.size() - 1;
 }
 
+// ---- A SEARCH THAT ENDS SHORT, AND A LIFT. Added 2026-12-04 for the AvP port, after a crash.
+// When his search on the grid ends without a way all the way, perhaps a lift joins the two places, and he tries one (HudsonPlay_Input,
+// TryALift). Not when the way goes all the way, nor while he's on his way to a lift or riding one. On a level's steps there's always the
+// step to go to. Someone following goes to the other player, so only while that player's body is in his game, and not when the other
+// is near and on his level: he walks straight at him then. On 2026-12-04 a joiner's game in a three-player deathmatch crashed here: his
+// search ended in the very frame the last other body was gone (one he'd just shot dead, with the host dead too), and the lift try read
+// where nobody was. riding: on his way to a lift or on one; heIsHere: the other player's body is in his game; nearOnHisLevel: the
+// other is near him and on his level.
+inline bool HudsonPlay_ShortWayTriesALift(bool wayGoesAllTheWay, bool riding, bool following, bool heIsHere, bool nearOnHisLevel)
+{
+	if (wayGoesAllTheWay || riding)
+	{
+		return false;
+	}
+
+	if (!following)
+	{
+		return true;
+	}
+
+	return heIsHere && !nearOnHisLevel;
+}
+
 #endif
