@@ -5,7 +5,8 @@
 // water.vsh does the rest on the card.
 //
 // HOSTILE NUMBERS (Tao 3): every place here comes from a level's AVPXWATR record, which the reader holds within +-2^24 and cuts to the
-// level's box, and whose square and tile counts it keeps small (AvPxRules::WaterTiles: at most 4096 tiles); every sum is done in 64 bits.
+// level's box, and whose square and tile counts it keeps small (AvPxRules::WaterTiles and WaterTilesInBudget: at most 4096 tiles in a level);
+// every sum is done in 64 bits.
 // A ripple comes from the game's own pool.
 
 #pragma once
