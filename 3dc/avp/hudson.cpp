@@ -211,6 +211,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "load_shape.h"
 #include "hudson_plan.h"
 #include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19 by Melanikus (Frost))
+#include "hudson_log_cap.h"   // the caps on lines another machine's messages make (added 2026-12-04 for the AvP port)
 #include "custom_maps.h"
 #include "hmodel.h"
 #include "weapon_hooks.h"
@@ -6430,6 +6431,29 @@ static std::map<int, GhostLogEntry> ghostLogEntries;
 // hundred at the very most.
 static const size_t kGhostLogMostNpcs = 4096;
 
+// THE CAPS ON THE LINES ANOTHER MACHINE'S MESSAGES MAKE (hudson_log_cap.h; added 2026-12-04 for the AvP port). The lines each frame
+// (each NPC's, each NPC that went, each lift's) are written when what a machine sent changes them, so another machine can make some
+// every frame: a run writes at most 200,000, at most 460 bytes each, which is many minutes of a diagnostic run. A death is a message of
+// its own: at most one for each NPC the log keeps. A thrown thing too: at most 500, as the hits' line.
+static HudsonLogCap ghostLogLines = { "ghostlog's NPC, gone and lift lines", 200000, 0 };
+static HudsonLogCap ghostDeathLines = { "ghostlog's deaths", (int)kGhostLogMostNpcs, 0 };
+static HudsonLogCap thrownLines = { "thrownlog", 500, 0 };
+
+// Whether one more of cap's lines may go into the log. The line that says the cap was reached goes in once, in the place of the first
+// line past it.
+static bool HudsonLogMayWrite(HudsonLogCap *cap)
+{
+	std::string capped;
+	bool const may = HudsonLogCap_Take(cap, &capped);
+
+	if (!capped.empty())
+	{
+		LogString(capped);
+	}
+
+	return may;
+}
+
 // The ghost log's entry for this NPC, made if it's new. Null if it's new and the log already holds kGhostLogMostNpcs.
 static GhostLogEntry *GhostLogEntryFor(int guid)
 {
@@ -6478,7 +6502,11 @@ void Hudson_GhostLogThrownObject(char const (&name)[SB_NAME_LENGTH], int x, int 
 	memcpy(&number, &name[4], sizeof(number));
 	_snprintf(line, sizeof(line) - 1, "thrownlog: t=%lu id=%d x=%d y=%d z=%d", (unsigned long)GameClock_Milliseconds(), number, x, y, z);
 	line[sizeof(line) - 1] = 0;
-	LogString(line);
+
+	if (HudsonLogMayWrite(&thrownLines))
+	{
+		LogString(line);
+	}
 }
 
 void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message)
@@ -6488,6 +6516,8 @@ void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message)
 		return;
 	}
 
+	// No line here: the message is kept for its NPC's line each frame, which ghostLogLines caps (Hudson_GhostLogEachFrame). Said
+	// 2026-12-04 for the AvP port.
 	GhostLogEntry *const entry = GhostLogEntryFor(message->Guid);
 
 	// The log is full (kGhostLogMostNpcs), and this is a new one
@@ -6512,7 +6542,11 @@ void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor
 
 	_snprintf(line, sizeof(line) - 1, "ghostlog: t=%lu id=%d death=1 code=%d time=%d gibb=%d", (unsigned long)GameClock_Milliseconds(), guid, deathCode, deathTime, gibbFactor);
 	line[sizeof(line) - 1] = 0;
-	LogString(line);
+
+	if (HudsonLogMayWrite(&ghostDeathLines))
+	{
+		LogString(line);
+	}
 }
 
 // The number the messages use for this block, or false if this isn't one the log is about. A real NPC and its corpse
@@ -6650,7 +6684,11 @@ static void Hudson_GhostLogEachFrame()
 			entry.messages ? (unsigned long)(now - entry.messageAt) : 0UL, entry.messages,
 			(int)sent.xPos, (int)sent.yPos, (int)sent.zPos, (int)sent.yOrient, (int)sent.sequence_type, (int)sent.sub_sequence, (int)sent.extra1, (int)sent.flags, (int)sent.model, (int)sent.kind);
 		line[sizeof(line) - 1] = 0;
-		LogString(line);
+
+		if (HudsonLogMayWrite(&ghostLogLines))
+		{
+			LogString(line);
+		}
 
 		entry.lastLine = now;
 		entry.lastSequence = sequence;
@@ -6674,7 +6712,11 @@ static void Hudson_GhostLogEachFrame()
 			it->second.here = false;
 			_snprintf(line, sizeof(line) - 1, "ghostlog: t=%lu id=%d gone=1", (unsigned long)now, it->first);
 			line[sizeof(line) - 1] = 0;
-			LogString(line);
+
+			if (HudsonLogMayWrite(&ghostLogLines))
+			{
+				LogString(line);
+			}
 		}
 	}
 
@@ -6716,7 +6758,11 @@ static void Hudson_GhostLogEachFrame()
 		_snprintf(line, sizeof(line) - 1, "liftlog: t=%lu name=%s y=%d state=%d end=%s sent=%d", (unsigned long)now, name, lift->DynPtr->Position.vy,
 			(int)data->state, PlatformLift_EndItsGoingTo(lift) == 0 ? "up" : "down", AvP.Network != I_No_Network && SameAsSinglePlayer() ? data->syncMessages : -1);
 		line[sizeof(line) - 1] = 0;
-		LogString(line);
+
+		if (HudsonLogMayWrite(&ghostLogLines))
+		{
+			LogString(line);
+		}
 	}
 }
 
@@ -8679,9 +8725,12 @@ void Hudson_NetSayARefusedGhost(int kind, int subtype)
 	}
 }
 
+// At most 500, as the hits' line: each one is a message from another machine (hudson_log_cap.h). Added 2026-12-04 for the AvP port.
+static HudsonLogCap npcDeathLines = { "net: the NPC deaths the host says", 500, 0 };
+
 void Hudson_NetSayAnNpcDied(int deathCode)
 {
-	if (HudsonRunIsOn && plan.netMode != kHudsonNetNone)
+	if (HudsonRunIsOn && plan.netMode != kHudsonNetNone && HudsonLogMayWrite(&npcDeathLines))
 	{
 		char line[100];
 
