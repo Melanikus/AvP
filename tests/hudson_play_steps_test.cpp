@@ -217,6 +217,29 @@ static void TestSteering()
 	Check(!HudsonPlay_ReachedPoint(65536, 65536, 0, 700, 2500), "a distance whose square is too big for a whole number doesn't wrap round to nothing");
 }
 
+// WHO HE FIGHTS among the other players, and WHO GOES OVER for the smoke test (hudson_net_other.h). Added 2026-12-04 for the AvP port,
+// for two joiners of a dedicated server in a deathmatch.
+static void TestTheOtherPlayers()
+{
+	printf("Who he fights, and who goes over for the look\n");
+
+	uint32_t const host = 7, joiner = 12, secondJoiner = 13;
+
+	// The fight: in a deathmatch, the other joiner; never the server's idle marine; nobody in co-op
+	Check(HudsonNet_FightsThisPlayer(true, joiner, host), "in a deathmatch he fights the other joiner");
+	Check(!HudsonNet_FightsThisPlayer(true, host, host), "but never the host's marine, which nobody plays on a dedicated server");
+	Check(!HudsonNet_FightsThisPlayer(false, joiner, host), "and in co-op nobody: the other players are on his side, as before");
+	Check(!HudsonNet_FightsThisPlayer(true, joiner, 0), "told no host yet (or on the host itself), he fights nobody");
+	Check(!HudsonNet_FightsThisPlayer(true, 0, host), "and a player with no ID is nobody");
+
+	// The look: a joiner goes over to the host, as in every pair; of two joiners only one goes
+	Check(HudsonNet_GoesOverForTheLook(joiner, host, host), "a joiner whose other player is the host goes over to him, as in every pair");
+	Check(HudsonNet_GoesOverForTheLook(joiner, secondJoiner, 0), "told no host yet, he goes, as before");
+	Check(HudsonNet_GoesOverForTheLook(secondJoiner, joiner, host), "of two joiners, the one with the higher ID goes over");
+	Check(!HudsonNet_GoesOverForTheLook(joiner, secondJoiner, host), "and the one with the lower ID waits where he started");
+	Check(HudsonNet_GoesOverForTheLook(joiner, secondJoiner, host) != HudsonNet_GoesOverForTheLook(secondJoiner, joiner, host), "so exactly one of the two goes");
+}
+
 // WHICH OTHER PLAYER he goes by (hudson_net_other.h). Added 2026-12-04 for the AvP port, for two joiners of a dedicated server.
 static void TestTheOtherOne()
 {
@@ -543,7 +566,8 @@ static void TestFightsThatCantStopHim()
 	Check(ReadWholeFile("3dc/avp/hudson_play.cpp", &play), "3dc/avp/hudson_play.cpp is there");
 	Check(play.find("if (lastThreat && !HudsonPlay_IsTheSameFight(true, now - lastSawItAt))") != std::string::npos, "the fight only ends after a while out of sight");
 	Check(play.find("if (!HudsonPlay_IsTheSameFight(threat == lastThreat, now - lastSawItAt))") != std::string::npos, "and only a new fight resets its clock");
-	Check(play.find("if (HudsonPlay_CantHurtIt(now - fightingItSince, healthAtStart, threat->SBDamageBlock.Health))") != std::string::npos, "a threat he can't hurt is judged by its health since the fight began");
+	// Modified 2026-12-04 for the AvP port: except another player's ghost, whose health this machine never sees go down
+	Check(play.find("if (!IsAPlayersGhost(threat) && HudsonPlay_CantHurtIt(now - fightingItSince, healthAtStart, threat->SBDamageBlock.Health))") != std::string::npos, "a threat he can't hurt is judged by its health since the fight began, but never another player, whose health this machine can't see");
 }
 
 // AIM AT THE NEAREST (aimnearest=yes; the owner 11-20: "I want hudson to run backwards pointing (but not firing) always at the nearest alien") and HOLD HIS GROUND
@@ -756,6 +780,7 @@ int main()
 	TestSteering();
 	TestGettingStuck();
 	TestTheOtherOne();
+	TestTheOtherPlayers();
 	TestWalkingHard();
 	TestHowFarOff();
 	TestFollowingTheWay();

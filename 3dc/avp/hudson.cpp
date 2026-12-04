@@ -10038,6 +10038,20 @@ static void Hudson_SmokeGoOver(STRATEGYBLOCK *me, STRATEGYBLOCK *other)
 		return;
 	}
 
+	// Two joiners (a dedicated server hosting): if both went over, each would go to where the other was, and neither would see the
+	// other. So only the one with the higher player ID goes, and the other waits where he started (HudsonNet_GoesOverForTheLook). A
+	// joiner whose other player is the host goes over as before. Added 2026-12-04 for the AvP port.
+	if (other->I_SBtype == I_BehaviourNetGhost && other->SBdataptr)
+	{
+		NETGHOSTDATABLOCK const *const otherGhost = (NETGHOSTDATABLOCK const *)other->SBdataptr;
+
+		if (!HudsonNet_GoesOverForTheLook((uint32_t)AvPNetID, (uint32_t)otherGhost->playerId, (uint32_t)Net_HostPlayerID()))
+		{
+			LogString("smoke: they started too far apart to see each other, and the other player is a joiner too, so he comes over to this one");
+			return;
+		}
+	}
+
 	VECTORCH const there = other->DynPtr->Position;
 	VECTORCH middle;
 
