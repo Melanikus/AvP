@@ -140,24 +140,46 @@ function outputValue(machine, key) {
   return line === undefined ? undefined : line.slice(`run-hudson: ${key}=`.length);
 }
 
+// Whether a game was started with one switch, such as -rendernew, read from the command line its run.txt keeps
+function ranWith(machine, name) {
+  return new RegExp(`(^| )${name}( |$)`).test(first(machine.run, 'arguments') || '');
+}
+
+// A game with no screen: -renderheadless, the renderer that draws nothing. It plays the game and keeps no picture, so it has nothing to
+// film. Only the host may run that way, for a pair with one drawing game on the PC; the joiner is the game that draws.
+function hasNoScreen(machine) {
+  return ranWith(machine, '-renderheadless');
+}
+
 // THE STEPS. Each reads the pair and its two games, and says PASS with what it saw, or FAIL with why.
 const kSteps = {
-  // Both games are the MVP1 test build, the same one, drawing with the split's new renderer
+  // Both games are the MVP1 test build, the same one. The joiner draws with the split's new renderer (-rendernew). The host draws the
+  // same way, or has no screen at all (-renderheadless). Modified 2026-12-03 for the AvP port: a host with no screen used to fail here,
+  // so a pair with one drawing game could never pass.
   build(pair, machines, options) {
     const broken = unreadable(machines);
     if (broken) return broken;
+    const ways = [];
 
     for (const m of machines) {
       const exe = first(m.run, 'exe');
       if (exe !== 'AvPx.exe') return fail(`${m.words} ran ${exe || 'no exe run.txt names'}, and the test build is AvPx.exe`);
-      const args = first(m.run, 'arguments') || '';
-      if (!/(^| )-rendernew( |$)/.test(args)) return fail(`${m.words} ran without -rendernew, so it drew the old way and tested nothing of the split`);
+
+      if (hasNoScreen(m)) {
+        if (m.who !== 'host') return fail(`${m.words} ran with -renderheadless, so it drew nothing, and the joiner is the game that draws`);
+        ways.push(`${m.words} with no screen (-renderheadless)`);
+        continue;
+      }
+
+      if (!ranWith(m, '-rendernew')) return fail(`${m.words} ran without -rendernew, so it drew the old way and tested nothing of the split`);
+      ways.push(`${m.words} with -rendernew`);
     }
 
     const [hostSha, joinSha] = machines.map((m) => (first(m.run, 'sha256') || '').toLowerCase());
     if (!hostSha || hostSha !== joinSha) return fail(`the two games aren't the same build: the host ${short(hostSha)}, the joiner ${short(joinSha)}`);
     if (options.exeSha && hostSha !== options.exeSha) return fail(`the games are build ${short(hostSha)}, and the MVP1 test build is ${short(options.exeSha)}`);
-    return pass(`both AvPx.exe ${short(hostSha)}, with -rendernew`);
+    const which = options.exeSha ? 'the build --exe-sha names' : 'not held to a build: no --exe-sha was given';
+    return pass(`both AvPx.exe ${short(hostSha)}, ${which}; ${ways.join(', ')}`);
   },
 
   // Both went through the one server this test is for, sealed, and reached nothing else
@@ -369,18 +391,22 @@ const kSteps = {
     return pass('both ended with exit 0, shut down cleanly, with no DirectX error, and the firewall unchanged');
   },
 
-  // Each game filmed itself, for people to watch
+  // Each game that draws filmed itself, for people to watch. A host with no screen has nothing to film, so it isn't asked for one, and
+  // "film=none" is no film (both modified 2026-12-03 for the AvP port)
   films(pair, machines) {
     const broken = unreadable(machines);
     if (broken) return broken;
+    const filmed = [];
 
     for (const m of machines) {
+      if (m.who === 'host' && hasNoScreen(m)) continue;
       const film = outputValue(m, 'film');
-      if (!film) return fail(`${m.words}'s run made no film`);
+      if (!film || film === 'none') return fail(`${m.words}'s run made no film`);
       if (!fs.existsSync(film)) return fail(`${m.words}'s film isn't where its run says: ${film}`);
+      filmed.push(m.words);
     }
 
-    return pass('a film of each game');
+    return pass(filmed.length === machines.length ? 'a film of each game' : `a film of ${filmed.join(' and ')}; the host had no screen to film`);
   },
 };
 
