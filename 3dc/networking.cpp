@@ -267,8 +267,9 @@ static_assert(kNetRelayRegionLetters == static_cast<size_t>(kRelayListRegionLett
 // and wiped when the game ends (RelayEndToEndForget). A host makes one as it opens a room: its id is the listing's, and it answers every
 // joiner's handshake B with it. A joiner makes one for each join. So nobody reading the games list, and no host or joiner, can follow a
 // player from game to game. Nothing on the wire changes: a game identity is an identity like any other. (Modified 2026-12-03 for the AvP
-// port, version 118: no lasting identity is kept beside them any more. A relay knows the player by the sealed PLAYER_ID, and handshake
-// A's keys are made fresh for each handshake too.)
+// port, version 118: no lasting identity is kept beside them any more. A relay is to know the player by the sealed PLAYER_ID, which
+// isn't sent yet (PlayerIdForTheLine; modified 2026-12-04 for the AvP port), and handshake A's keys are made fresh for each handshake
+// too.)
 static NetIdentity hostGameIdentity;
 static NetIdentity joinGameIdentity;
 static NetPeerJoiner relayEndToEndJoiner;                         // a joiner's one handshake, with its host
@@ -892,10 +893,12 @@ static bool relayV2PasswordSent = false;
 static const char *const kPasswordFirst = "this server asks for a password: type it on its row of the Online page (12 to 52 letters, digits and signs)";
 // A relay that wants the player's ID first ("playerId":1 with its keys; added 2026-12-03 for the AvP port, version 118): a PLAYER_ID goes,
 // sealed, before each PASSWORD, HOST_OPEN and JOIN (net_relay.h). The ID itself is never kept here: it's worked out as it's sent, and wiped.
+// Until the game works the ID out, such a relay is refused instead, before anything goes to it (PlayerIdForTheLine; modified 2026-12-04).
 static bool relayV2WantsPlayerId = false;
 // Handshake A's player keys (added 2026-12-03 for the AvP port, version 118): made fresh for each handshake from the operating system's
-// randomness (NetIdentity_Make), never kept on disk or in the log, so they name nobody; the relay knows the player by the sealed PLAYER_ID
-// instead. The session borrows them, so they're wiped only as the session is forgotten, after it (RelayV2Forget).
+// randomness (NetIdentity_Make), never kept on disk or in the log, so they name nobody; the relay is to know the player by the sealed
+// PLAYER_ID instead, which isn't sent yet (PlayerIdForTheLine; modified 2026-12-04 for the AvP port). The session borrows them, so
+// they're wiped only as the session is forgotten, after it (RelayV2Forget).
 static NetIdentity relayV2Identity;
 
 // The words when a relay wants the player's ID and this version can't send it (added 2026-12-03 for the AvP port, version 118). They're
