@@ -178,15 +178,17 @@ extern int  RenderSeam_ModelsWrongFrom;
 extern bool RenderSeam_ParticlesInTheTick;
 extern int  RenderSeam_ParticlesWrongFrom;
 
-// -rendergunintick: the marine player's gun worked out in the local player's part of the view (MarineGun_InThePlayersPart,
+// -rendergunintick: the player's gun worked out in the local player's part of the view (PlayersGun_InThePlayersPart,
 // weapons.cpp, from AvpShowViews and AvpShowViews_TheLocalPlayersPart, view.cpp), right after his weapon has acted, and only its
 // drawing left in the HUD. The gun's model (its timer, the keyframe flags a shotgun or a rifle throws its spent case on, the
 // muzzle's place a flame starts from) was worked out only as the HUD drew it, so a game that drew nothing froze it, and a shot
 // started from wherever the muzzle last was (desync row 14). And the HUD placed the gun again before drawing it, which fired a
 // "late" weapon (the flamethrower) a second time: two shots in a drawn frame, one with nothing drawn (desync row 15). Both now
 // happen here, two shots a frame either way, as a drawn game always had (row 15's ruling of 2026-12-03). A drawn game plays as it
-// did. Only the marine's gun: the Predator's and the Alien's are still worked out as they are drawn. The models' update must be in
-// the sim's step too (it turns -rendermodelsinthetick on), so the drawing only draws the model. -rendergunwrong=F, its control:
+// did. The Predator's and the Alien's weapon models the same way (desync row 21: the Alien's claws, tail and grab and the
+// Predator's disc and plasma caster act on their keyframes), only the model: their HUD never placed the weapon again. The models'
+// update must be in the sim's step too (it turns -rendermodelsinthetick on), so the drawing only draws the model.
+// -rendergunwrong=F, its control:
 // from frame F the gun's model is worked out twice a frame.
 extern bool RenderSeam_GunInTheTick;
 extern int  RenderSeam_GunWrongFrom;

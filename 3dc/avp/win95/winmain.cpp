@@ -674,7 +674,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			RenderSeam_GunInTheTick = true;
 			RenderSeam_ModelsInTheTick = true;
 			RenderSeam_RoomsInTheTick = true;
-			LogString("render seam: the marine's gun model is worked out, and his gun placed (a late weapon's second shot), in the player's part of the view, not only while the HUD draws it; the models go to the step with it (-rendergunintick)");
+			LogString("render seam: the player's gun model (a marine's, a Predator's or an Alien's) is worked out, and a marine's gun placed (a late weapon's second shot), in the player's part of the view, not only while the HUD draws it; the models go to the step with it (-rendergunintick)");
 		}
 		if (char const *gunWrong = devNumber("-rendergunwrong="))
 		{
