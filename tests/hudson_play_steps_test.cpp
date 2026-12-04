@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "hudson_play_steps.h"
+#include "hudson_net_other.h"
 
 static int checksFailed = 0;
 
@@ -214,6 +215,35 @@ static void TestSteering()
 	Check(!HudsonPlay_ReachedPoint(0, 0, 2501, 700, 2500), "the floor below isn't reached");
 	Check(!HudsonPlay_ReachedPoint(0, 0, -2501, 700, 2500), "nor is the floor above");
 	Check(!HudsonPlay_ReachedPoint(65536, 65536, 0, 700, 2500), "a distance whose square is too big for a whole number doesn't wrap round to nothing");
+}
+
+// WHICH OTHER PLAYER he goes by (hudson_net_other.h). Added 2026-12-04 for the AvP port, for two joiners of a dedicated server.
+static void TestTheOtherOne()
+{
+	printf("The other player he goes by\n");
+
+	uint32_t const host = 7;
+
+	// A pair: the joiner's only other player is the host, and the host (told no host) has only the joiner
+	uint32_t const justTheHost[] = { host };
+	Check(HudsonNet_TheOtherOne(justTheHost, 1, host) == 0, "a joiner whose only other player is the host goes by the host, as every pair has");
+	uint32_t const justTheJoiner[] = { 12 };
+	Check(HudsonNet_TheOtherOne(justTheJoiner, 1, 0) == 0, "the host, told no host's ID, goes by the joiner");
+
+	// A dedicated server: its idle marine and the other joiner, in either order
+	uint32_t const hostFirst[] = { host, 12 };
+	Check(HudsonNet_TheOtherOne(hostFirst, 2, host) == 1, "with the server's marine listed first, he goes by the other joiner");
+	uint32_t const hostLast[] = { 12, host };
+	Check(HudsonNet_TheOtherOne(hostLast, 2, host) == 0, "with it listed last, he goes by the other joiner too");
+	uint32_t const hostBetween[] = { host, 12, 13 };
+	Check(HudsonNet_TheOtherOne(hostBetween, 3, host) == 1, "never the server's marine, wherever it is in the list");
+
+	// Before the joiner is told who hosts, there's nothing to leave out: the first, as before
+	Check(HudsonNet_TheOtherOne(hostFirst, 2, 0) == 0, "told no host yet, he goes by the first");
+
+	// Nobody else, or nothing given
+	Check(HudsonNet_TheOtherOne(hostFirst, 0, host) == -1, "with no other player, nobody");
+	Check(HudsonNet_TheOtherOne(NULL, 2, host) == -1, "and with no list, nobody");
 }
 
 static void TestGettingStuck()
@@ -725,6 +755,7 @@ int main()
 	TestBadFiles();
 	TestSteering();
 	TestGettingStuck();
+	TestTheOtherOne();
 	TestWalkingHard();
 	TestHowFarOff();
 	TestFollowingTheWay();
