@@ -21,8 +21,9 @@
 // Not yet here: the game that makes no Direct3D device at all (Headless, the null renderer). When it reaches avpx_main, its one line
 // (Headless = true, without its control) goes into ServerSwitch_TurnOnTheProvenMoves too.
 //
-// The word "-server" was taken: it is the 1999 game's word for hosting a network game started from a lobby (winmain.cpp). A dedicated
-// server that also hosts is given both words.
+// The word "-server" was taken: it is the 1999 game's word for hosting a network game started from a lobby (winmain.cpp). It must
+// never be given with this one: with no lobby, the game stops at once (Net_InitLobbiedGame, networking.cpp). A dedicated server hosts
+// by itself (relay_auto.h).
 
 #ifndef SERVER_SWITCH_H
 #define SERVER_SWITCH_H

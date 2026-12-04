@@ -13,7 +13,8 @@
 //   - NOTHING ELSE: server_switch.cpp's code names none of the test harness's switches or the controls (a fixed frame time, skipping the
 //     drawing, saved screens, compares, the -render...wrong controls, the developer tools, Hudson).
 //   - -DEV REFUSED: CommandLineAsksForDev (command_line_word.h) says no to -dev with the server's word, and yes without it.
-//   - ONE READER: no file of the game's code (3dc, win32) but command_line_word.h has "-dev" in it, so every reader of -dev goes through
+//   - ONE READER: no file of the game's code (3dc, win32) but command_line_word.h has a text starting "-dev in it ("-dev", "-dev=",
+//     "-dev followed by a space, ...), so every reader of -dev goes through
 //     CommandLineAsksForDev, and a new developer tool that reads -dev by itself fails this test.
 //   - WINMAIN: DevMode and the server's word are read as described, and the moves are turned on from there only.
 //   - THE FRAME RATE: ServerSwitch_HoldToTheFrameRate, run on a clock of this test's own, holds the frames to 60 a second, makes up a
@@ -369,7 +370,7 @@ static void OneReader()
 
 			looked++;
 
-			if (Has(ReadFile(entry.path()), "\"-dev\""))
+			if (Has(ReadFile(entry.path()), "\"-dev"))   // the opening quote only: "-dev", "-dev=" and "-dev with a space all count
 			{
 				readers.push_back(std::filesystem::relative(entry.path(), Top()).generic_string());
 			}
@@ -384,7 +385,7 @@ static void OneReader()
 	}
 
 	Check(looked > 300, "ONE READER: the game's code was found and read (" + std::to_string(looked) + " files)");
-	Check(readers.size() == 1 && readers[0] == "3dc/command_line_word.h", "ONE READER: only command_line_word.h has \"-dev\" in it, so every "
+	Check(readers.size() == 1 && readers[0] == "3dc/command_line_word.h", "ONE READER: only command_line_word.h has a text starting \"-dev in it, so every "
 		"reader asks CommandLineAsksForDev (found in: " + found + ")");
 }
 
