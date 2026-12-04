@@ -7217,7 +7217,9 @@ void Hudson_PlayInput(void *playerStatus)
 		// rearguard=MM: he sprints his way and looks back at the close ones (added 2026-11-20 by Melanikus (Frost), the owner)
 		HudsonPlay_RearGuard(plan.rearGuard);
 
-		if (plan.netMode == kHudsonNetJoin)
+		// A joiner follows another player; so does a host in a deathmatch, which has no list of steps (modified 2026-12-04 for the AvP
+		// port: a host always played the level's steps, and in a deathmatch ended at once for want of them)
+		if (plan.netMode == kHudsonNetJoin || (plan.netMode == kHudsonNetHost && !plan.coop))
 		{
 			HudsonPlay_StartFollowing(LevelName);
 		}
@@ -8864,10 +8866,10 @@ void Hudson_NetSay(const char *stage)
 // The other player, as this game sees them: a ghost, which is how a network game keeps someone else's body. NULL if they aren't here.
 static STRATEGYBLOCK *Hudson_NetOtherPlayer()
 {
-	// Every other player's body in this game, in the order the game keeps them, then the one he goes by (HudsonNet_TheOtherOne): the
-	// first that isn't the host, or the host if it's the only other one. Modified 2026-12-04 for the AvP port: it was simply the first,
-	// which, with a dedicated server hosting, could be the server's idle marine. At most kMostOthers are looked at, far more than a game
-	// has players.
+	// Every other player's body in this game, in the order the game keeps them, then the one he goes by (HudsonNet_TheOtherOne): with
+	// the host's marine idle (idlehost=yes), the first that isn't the host's; with a host that plays, the host, as in every pair.
+	// Modified 2026-12-04 for the AvP port: it was simply the first, which, with a dedicated server hosting, could be the server's idle
+	// marine. At most kMostOthers are looked at, far more than a game has players.
 	static const int kMostOthers = 32;
 	STRATEGYBLOCK *others[kMostOthers];
 	uint32_t ids[kMostOthers];
@@ -8890,9 +8892,14 @@ static STRATEGYBLOCK *Hudson_NetOtherPlayer()
 		}
 	}
 
-	int const which = HudsonNet_TheOtherOne(ids, count, (uint32_t)Net_HostPlayerID());
+	int const which = HudsonNet_TheOtherOne(ids, count, (uint32_t)Net_HostPlayerID(), plan.idleHost);
 
 	return which >= 0 && which < count ? others[which] : NULL;
+}
+
+bool Hudson_TheHostIsIdle()
+{
+	return HudsonRunIsOn && plan.idleHost;
 }
 
 // botfight=: can an NPC the host runs see, chase and hit a player on another machine, and can he hit and kill it? The host makes one beside the joiner, once it has seen him for a while.

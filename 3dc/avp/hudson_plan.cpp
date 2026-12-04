@@ -181,7 +181,9 @@ const char *const kHudsonRefusedGunMarineNotYes = "gunmarine= can only be yes";
 const char *const kHudsonRefusedGunMarineWithoutGun = "gunmarine= shows the model for a gun, so it needs gun=";
 const char *const kHudsonRefusedPlayNotYes = "play= can only be yes";
 const char *const kHudsonRefusedPlayWithSomethingElse = "play= is him playing the level himself, so it can't go with rooms=, gun= or botfight=";
-const char *const kHudsonRefusedPlayNetWithoutCoop = "play= with net=host is two Hudsons playing a level of a campaign together, so it needs coop=yes (a deathmatch's joiner, net=join, plays without it)";
+// idlehost= (added 2026-12-04 for the AvP port)
+const char *const kHudsonRefusedIdleHostNotYes = "idlehost= can only be yes";
+const char *const kHudsonRefusedIdleHostWithoutJoin = "idlehost= says the host's own marine stands idle (a dedicated server hosts), so it's a joiner's word: it needs net=join";
 const char *const kHudsonRefusedGunAlienWithoutGun = "gunalien= makes something for a gun to hit, so it needs gun=";
 const char *const kHudsonRefusedMeetsNotYes = "meets= can only be yes";
 const char *const kHudsonRefusedMeetsAgainNotANumber = "meetsagain= isn't a number of seconds from 1 to 3600";
@@ -2796,19 +2798,24 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 				return kHudsonRefusedClassNotOne;
 			}
 		}
-		else if (WordIs(place, nameLength, "play"))
+		else if (WordIs(place, nameLength, "play") || WordIs(place, nameLength, "idlehost"))
 		{
-			if (plan->play)
+			// play=yes: he plays the level himself. idlehost=yes: the host's own marine stands idle, so a joiner never goes by it or fights
+			// it (added 2026-12-04 for the AvP port, in this block because this chain is as deep as the compiler takes, C1061)
+			bool const play = WordIs(place, nameLength, "play");
+			bool &asked = play ? plan->play : plan->idleHost;
+
+			if (asked)
 			{
 				return kHudsonRefusedAskedTwice;
 			}
 
 			if (!WordIs(value, valueLength, "yes"))
 			{
-				return kHudsonRefusedPlayNotYes;
+				return play ? kHudsonRefusedPlayNotYes : kHudsonRefusedIdleHostNotYes;
 			}
 
-			plan->play = true;
+			asked = true;
 		}
 		else if (WordIs(place, nameLength, "flare"))
 		{
@@ -3743,11 +3750,12 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedPlayWithSomethingElse;
 	}
 
-	// A deathmatch's joiner may play (no coop=yes): he finds the other player and fights him. The host still needs coop=yes, because
-	// without it he plays the level's list of steps, and a deathmatch's level has none. Modified 2026-12-04 for the AvP port.
-	if (plan->play && plan->netMode == kHudsonNetHost && !plan->coop)
+	// idlehost=yes is a joiner's word: it says the host's own marine stands idle, as a dedicated server's does. Added 2026-12-04 for the
+	// AvP port, when play=yes with net= stopped needing coop=yes: in a deathmatch the host and the joiners all play, each finding
+	// another player and fighting him (Hudson_PlayInput).
+	if (plan->idleHost && plan->netMode != kHudsonNetJoin)
 	{
-		return kHudsonRefusedPlayNetWithoutCoop;
+		return kHudsonRefusedIdleHostWithoutJoin;
 	}
 
 	if (plan->classSlider && plan->gunSlot == 0)

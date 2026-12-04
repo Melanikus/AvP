@@ -853,14 +853,14 @@ static bool IsAPlayersGhost(const STRATEGYBLOCK *block)
 
 static bool IsAgainstHim(const STRATEGYBLOCK *block)
 {
-	// Another player is against him only in a deathmatch, and never the host's own marine, which nobody plays on a dedicated server
-	// (HudsonNet_FightsThisPlayer). Added 2026-12-04 for the AvP port: until then no other player was ever against him.
+	// Another player is against him only in a deathmatch, and never an idle host's marine (idlehost=yes: a dedicated server hosts, and
+	// nobody plays it; HudsonNet_FightsThisPlayer). Added 2026-12-04 for the AvP port: until then no other player was ever against him.
 	if (IsAPlayersGhost(block))
 	{
 		NETGHOSTDATABLOCK const *const ghost = (NETGHOSTDATABLOCK const *)block->SBdataptr;
 		bool const everyoneForHimself = AvP.Network != I_No_Network && netGameData.gameType == NGT_Individual;
 
-		return HudsonNet_FightsThisPlayer(everyoneForHimself, (uint32_t)ghost->playerId, (uint32_t)Net_HostPlayerID());
+		return HudsonNet_FightsThisPlayer(everyoneForHimself, (uint32_t)ghost->playerId, (uint32_t)Net_HostPlayerID(), Hudson_TheHostIsIdle());
 	}
 
 	switch (WhatItReallyIs(block))

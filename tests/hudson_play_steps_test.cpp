@@ -218,19 +218,26 @@ static void TestSteering()
 }
 
 // WHO HE FIGHTS among the other players, and WHO GOES OVER for the smoke test (hudson_net_other.h). Added 2026-12-04 for the AvP port,
-// for two joiners of a dedicated server in a deathmatch.
+// for a deathmatch with a dedicated server's idle marine, or with a Hudson host that plays.
 static void TestTheOtherPlayers()
 {
 	printf("Who he fights, and who goes over for the look\n");
 
 	uint32_t const host = 7, joiner = 12, secondJoiner = 13;
 
-	// The fight: in a deathmatch, the other joiner; never the server's idle marine; nobody in co-op
-	Check(HudsonNet_FightsThisPlayer(true, joiner, host), "in a deathmatch he fights the other joiner");
-	Check(!HudsonNet_FightsThisPlayer(true, host, host), "but never the host's marine, which nobody plays on a dedicated server");
-	Check(!HudsonNet_FightsThisPlayer(false, joiner, host), "and in co-op nobody: the other players are on his side, as before");
-	Check(!HudsonNet_FightsThisPlayer(true, joiner, 0), "told no host yet (or on the host itself), he fights nobody");
-	Check(!HudsonNet_FightsThisPlayer(true, 0, host), "and a player with no ID is nobody");
+	// The fight in a deathmatch with the host's marine idle (idlehost=yes): the other joiner, never the host's marine
+	Check(HudsonNet_FightsThisPlayer(true, joiner, host, true), "in a deathmatch he fights the other joiner");
+	Check(!HudsonNet_FightsThisPlayer(true, host, host, true), "but never an idle host's marine, which nobody plays on a dedicated server");
+	Check(!HudsonNet_FightsThisPlayer(true, joiner, 0, true), "and with an idle host, until he's told which body is the host's, nobody");
+
+	// With a host that plays (a Hudson host): every other player, the host too
+	Check(HudsonNet_FightsThisPlayer(true, host, host, false), "a host that plays is fought like anyone else");
+	Check(HudsonNet_FightsThisPlayer(true, joiner, 0, false), "and on that host itself, every joiner is");
+
+	// Nobody in co-op, and nobody without an ID
+	Check(!HudsonNet_FightsThisPlayer(false, joiner, host, false), "in co-op nobody: the other players are on his side, as before");
+	Check(!HudsonNet_FightsThisPlayer(false, joiner, host, true), "nor in co-op with an idle host");
+	Check(!HudsonNet_FightsThisPlayer(true, 0, host, false), "and a player with no ID is nobody");
 
 	// The look: a joiner goes over to the host, as in every pair; of two joiners only one goes
 	Check(HudsonNet_GoesOverForTheLook(joiner, host, host), "a joiner whose other player is the host goes over to him, as in every pair");
@@ -240,7 +247,8 @@ static void TestTheOtherPlayers()
 	Check(HudsonNet_GoesOverForTheLook(joiner, secondJoiner, host) != HudsonNet_GoesOverForTheLook(secondJoiner, joiner, host), "so exactly one of the two goes");
 }
 
-// WHICH OTHER PLAYER he goes by (hudson_net_other.h). Added 2026-12-04 for the AvP port, for two joiners of a dedicated server.
+// WHICH OTHER PLAYER he goes by (hudson_net_other.h). Added 2026-12-04 for the AvP port, for two joiners of a dedicated server, and for
+// three marines with a Hudson host.
 static void TestTheOtherOne()
 {
 	printf("The other player he goes by\n");
@@ -249,24 +257,31 @@ static void TestTheOtherOne()
 
 	// A pair: the joiner's only other player is the host, and the host (told no host) has only the joiner
 	uint32_t const justTheHost[] = { host };
-	Check(HudsonNet_TheOtherOne(justTheHost, 1, host) == 0, "a joiner whose only other player is the host goes by the host, as every pair has");
+	Check(HudsonNet_TheOtherOne(justTheHost, 1, host, false) == 0, "a joiner whose only other player is the host goes by the host, as every pair has");
+	Check(HudsonNet_TheOtherOne(justTheHost, 1, host, true) == 0, "even an idle one, when there's nobody else");
 	uint32_t const justTheJoiner[] = { 12 };
-	Check(HudsonNet_TheOtherOne(justTheJoiner, 1, 0) == 0, "the host, told no host's ID, goes by the joiner");
+	Check(HudsonNet_TheOtherOne(justTheJoiner, 1, 0, false) == 0, "the host, told no host's ID, goes by the joiner");
 
-	// A dedicated server: its idle marine and the other joiner, in either order
+	// A dedicated server (idlehost=yes): its idle marine and the other joiner, in either order
 	uint32_t const hostFirst[] = { host, 12 };
-	Check(HudsonNet_TheOtherOne(hostFirst, 2, host) == 1, "with the server's marine listed first, he goes by the other joiner");
+	Check(HudsonNet_TheOtherOne(hostFirst, 2, host, true) == 1, "with the server's marine listed first, he goes by the other joiner");
 	uint32_t const hostLast[] = { 12, host };
-	Check(HudsonNet_TheOtherOne(hostLast, 2, host) == 0, "with it listed last, he goes by the other joiner too");
+	Check(HudsonNet_TheOtherOne(hostLast, 2, host, true) == 0, "with it listed last, he goes by the other joiner too");
 	uint32_t const hostBetween[] = { host, 12, 13 };
-	Check(HudsonNet_TheOtherOne(hostBetween, 3, host) == 1, "never the server's marine, wherever it is in the list");
+	Check(HudsonNet_TheOtherOne(hostBetween, 3, host, true) == 1, "never the server's marine, wherever it is in the list");
 
-	// Before the joiner is told who hosts, there's nothing to leave out: the first, as before
-	Check(HudsonNet_TheOtherOne(hostFirst, 2, 0) == 0, "told no host yet, he goes by the first");
+	// A host that plays (three marines: a Hudson host and two joiners): a joiner goes by the host, as in every pair
+	Check(HudsonNet_TheOtherOne(hostLast, 2, host, false) == 1, "a joiner goes by a host that plays, wherever he's listed");
+	Check(HudsonNet_TheOtherOne(hostFirst, 2, host, false) == 0, "listed first too");
+	uint32_t const twoJoiners[] = { 12, 13 };
+	Check(HudsonNet_TheOtherOne(twoJoiners, 2, host, false) == 0, "and while the host's body isn't there yet, the first");
+
+	// Before the joiner is told who hosts, there's nothing to tell apart: the first, as before
+	Check(HudsonNet_TheOtherOne(hostFirst, 2, 0, true) == 0, "told no host yet, he goes by the first");
 
 	// Nobody else, or nothing given
-	Check(HudsonNet_TheOtherOne(hostFirst, 0, host) == -1, "with no other player, nobody");
-	Check(HudsonNet_TheOtherOne(NULL, 2, host) == -1, "and with no list, nobody");
+	Check(HudsonNet_TheOtherOne(hostFirst, 0, host, true) == -1, "with no other player, nobody");
+	Check(HudsonNet_TheOtherOne(NULL, 2, host, true) == -1, "and with no list, nobody");
 }
 
 static void TestGettingStuck()

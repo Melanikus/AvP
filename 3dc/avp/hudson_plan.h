@@ -303,6 +303,7 @@ struct HudsonPlan
 	int listPlace;        // listplace=: a skirmish on this place of the co-op level list, started the way the level row does it
 	bool playAsPredator;  // species=predator: a gun= run plays as a Predator, for trying the staff. Nothing else can ask for it.
 	bool play;            // play=yes: he plays the level on foot, as a player would. See hudson_play.h
+	bool idleHost;        // idlehost=yes: with net=join, the host's own marine stands idle (a dedicated server hosts): he never goes by it or fights it (hudson_net_other.h; added 2026-12-04 for the AvP port)
 	bool gunAlien;        // gunalien=yes: a gun= run makes an alien in front of him before the throws and shots that it times, for them to hit
 	bool noFriendlyFire;  // friendlyfire=off: the host of a net= run with coop=yes turns friendly fire off, as its menu row would
 	bool stock;           // stock=yes: every flag of stock_flags.h off before any level starts (FLOORISLAVA, NEWDYNAMICCOLLISIONS, FARLOCS4THCORNER, PHEROMONEDOOR, NEARWAKE): 1999's aliens
@@ -585,7 +586,8 @@ extern const char *const kHudsonRefusedGunMarineWithoutGun;
 extern const char *const kHudsonRefusedGunAlienWithoutGun;
 extern const char *const kHudsonRefusedPlayNotYes;
 extern const char *const kHudsonRefusedPlayWithSomethingElse;
-extern const char *const kHudsonRefusedPlayNetWithoutCoop;
+extern const char *const kHudsonRefusedIdleHostNotYes;
+extern const char *const kHudsonRefusedIdleHostWithoutJoin;
 extern const char *const kHudsonRefusedClassNotOne;
 extern const char *const kHudsonRefusedClassWithoutGun;
 extern const char *const kHudsonRefusedClassAsPredator;
