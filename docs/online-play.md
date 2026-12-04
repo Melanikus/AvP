@@ -39,7 +39,7 @@ nowhere else: not in the settings, not on the command line.
   the game sends a server anything that matters, it checks the server's keys against it, and a server whose keys don't match is sent
   nothing more.
 - **Every good line shows, and every line is used the same way** (rulings R-SRV-1 and R-SRV-2). Adding a server is adding a line. Nobody
-  picks one server to play on (R-SRV-3): you see the games of every server that has let you in.
+  picks one server to play on (R-SRV-3): you see the games of every server you've said yes to that answered.
 - A line's name is what the game shows, up to 31 letters.
 - **Limits:** the file is at most 16 KB and 64 lines. A line the game can't use is skipped, and both the Online page and the log give its
   number and why. The line itself is never written in the log. Two lines with the same name, or the same address, are both skipped.
@@ -53,19 +53,23 @@ nowhere else: not in the settings, not on the command line.
   - `Didn't answer: the relay server couldn't be reached. Enter tries again`.
 - **Enter on a row** shows that server's yes page if you haven't said yes to it (below), or else asks every server again.
 - **No access code, no request, no waiting to be let in** ("no more keys to join", 2026-12-02; since version 118, 2026-12-03, every
-  server). Once you've said yes to a server, you can host and join there, unless it has banned this PC. Nothing is sent to ask first:
-  the server's relay checks this PC's ID (below) each time you host or join, and refuses a banned one.
+  server). Once you've said yes to a server, you can host and join there. Nothing is sent to ask first. In this version nothing names
+  this PC to a server: each host or join uses keys made for it alone, so a server can't hold a ban on this PC from one game to the next,
+  and a server that asks for this PC's ID (below) can't be hosted or joined on yet.
 - **A server only for friends** asks for a password before you host or join on it. Its row then has a third line, **Password**: press
   Enter on it, type the password (12 to 52 letters, digits, signs or spaces, no accents) and press Enter. It shows a `*` for each
   character, never the password, and it's kept only until the game closes: never saved, never in the log, and sent only to that server,
   sealed. If the server turns you away, the row says "The server refused you: a wrong password, a ban, or it's full.", as the server
   doesn't say which, and the password is wiped: type it again to try again.
-- **This PC's ID on each server** (version 118). A server knows this PC by an ID made for that server alone: worked out, each time it's
-  needed, from this PC's Windows install id and that server's line in servers.cfg, and never kept in a file or written in the log. It's
-  the same every time on one server, so that server's bans and limits stick, and different on every server, so two servers can't match
-  their players up by it. Other players never see it. There's no button to change it: it changes only if Windows' own install id does.
-  It isn't anonymous: a server knows it's the same PC each time, and sees its address while you play. The game sends it sealed, only
-  when you host or join through a server that asks for it, and only once that server has proven it's the one its line names.
+- **This PC's ID on each server** (a later version: this one doesn't send it). A server that asks for it can't be hosted or joined on in
+  this version: the game stops before anything more goes to it, with the words `this PC has no install id to read`, the same on every PC,
+  as this version doesn't read the install id at all. Once it's in, a server knows this PC by an ID made for that server alone: worked
+  out, each time it's needed, from this PC's Windows install id and that server's line in servers.cfg, and never kept in a file or
+  written in the log. It's the same every time on one server, so that server's bans and limits stick, and different on every server, so
+  two servers can't match their players up by it. Other players never see it. There's no button to change it: it changes only if
+  Windows' own install id changes, or that server's line does (a server that changes its keys sees every player as new). It isn't
+  anonymous: a server knows it's the same PC each time, and sees its address while you play. The game sends it sealed, only when you
+  host or join through a server that asks for it, and only once that server has proven it's the one its line names.
 
 **Our own server is open; a server you added asks first** (since 2026-12-02).
 New York, the server the game ships with, needs no yes: the game knows it by its address, ports and key, built into the game, never by what
@@ -81,8 +85,8 @@ on your own network), and the two ends of its key. It also says what its owner d
 ## 3. Finding and hosting games
 
 **Finding games** (Multiplayer, then **Join game**, then **Find Games**):
-- **Every server that has let you in** has its games in one table, and the heading names the servers that answered: "Games from" then
-  their names. Only the first 8 servers in servers.cfg are asked.
+- **Every server you've said yes to that answered** has its games in one table, and the heading names the servers that answered:
+  "Games from" then their names. Only the first 8 servers in servers.cfg are asked.
 - **The table** is **Game | Level | Players | Region | Ping**.
   - **Region** names the server the game is on, by its name in servers.cfg.
   - **Ping** is about how long a packet takes from the host to you: your own time to that game's relay, plus the host's. It shows `...`
@@ -90,8 +94,8 @@ on your own network), and the two ends of its key. It also says what its owner d
   - A game that has ended shows `gone` once, then goes. A full game shows `full`, and can't be joined. A game for another version of the
     game shows its version, and can't be joined either.
   - At most 10 games are shown. A name too long for its column ends with two dots, and a letter the game's font doesn't have shows as `?`.
-- **A server that hasn't let you in yet** still shows its games, greyed, and they can't be joined. The words under the list say to ask on
-  the Online page. A server you haven't said yes to says "say yes to it on the Online page, to see its games".
+- **A game from a server that didn't answer the last time it was asked** is shown greyed and can't be joined; that server's words under
+  the list say why. A server you haven't said yes to says "say yes to it on the Online page, to see its games".
 - **Search** shows only the games with what you type in their name. What you type stays on this PC. **Refresh** fetches the games again.
 - **Joining** takes a few seconds while the relay introduces you to the host: `Reaching the relay`, then `The relay is introducing you to
   the host`. It gives up by itself after about 26 seconds, and **Esc gives up at once**. Then the host is asked (section 1). If the answer
@@ -136,6 +140,7 @@ test bot, not for players.
 | `net: while going through a relay, N packet(s) from elsewhere were dropped` | packets from anyone but the relay reached the game, and were refused | nothing. That's the protection working |
 | `Net_ConnectToSession - couldn't join through the relay: …` and `Relay: couldn't join the game, because …` | a join through the relay failed. The reason is one of the game's own: "the relay knows no game with that code", "that game is full", "the relay is too busy just now", "the relay didn't answer", "the game's host didn't answer through the relay", "no relay could be reached", "the relay said no, for a reason this version doesn't know", "the join was given up" (you pressed Esc, or closed the game during the wait) | for "full" or "no game", pick another game. For "a reason this version doesn't know", update the game. For the others, try again |
 | `net: couldn't join the game, because …` | the join was refused before anything was opened, for the reason given | do what the reason says |
+| a line ending `this PC has no install id to read`, hosting or joining | the server asks for this PC's ID, which this version doesn't send yet, so nothing more went to it. The words are the same on every PC: this version doesn't read the install id | host or join on a server that doesn't ask for it |
 
 **Lines starting `Relay list:`** These are about servers.cfg, your yeses and access, and the lists of games, which the game reads over
 HTTPS. A line about one server's answers starts `Relay list: servers.cfg line N:`, naming that server by its line's number.
@@ -174,7 +179,8 @@ HTTPS. A line about one server's answers starts `Relay list: servers.cfg line N:
 - **Other players never see your key.** Each game you host or join uses a key made for that game alone, from the operating system's
   randomness, never written to disk and wiped when the game ends. So nobody reading a server's games list, and no player you play with, can
   follow you from one game to the next by your key. The names you type are yours to choose: your game's name and your name in the lobby,
-  which other players see. Only the server you play through knows it's you: its bans and limits are by this PC's ID on that server.
+  which other players see. The server you play through sees your address while you play (below), and in this version nothing else that
+  names this PC. A later version sends it this PC's ID on that server (section 2), and its bans and limits will be by that.
 - **The log never holds an address.** No network address or port, and nothing that identifies a relay room: no code, token, ticket or
   pass. Connections are numbers. The log is safe to post as it is. It does hold the names players typed in the lobby, and your profile's
   name.
