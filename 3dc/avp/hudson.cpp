@@ -11293,7 +11293,7 @@ static void Hudson_RateTestFlame(PLAYER_STATUS *status, STRATEGYBLOCK *me)
 	// The fight's clock (HudsonClock, above), so with -renderfixedtime the marine is made, and the flame burns, on the same
 	// frames in every run of the same game, however fast each run's frames go. On the wall clock, two runs that draw the
 	// same game made the marine a frame apart, and in a run that draws nothing (faster) the flame's first hit came about
-	// 180 frames later. Changed 2026-12-03 for the AvP port.
+	// 180 frames later. Modified 2026-12-03 for the AvP port.
 	DWORD const now = HudsonClock();
 	char line[160];
 

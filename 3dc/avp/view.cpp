@@ -800,6 +800,10 @@ void AvpShowViews(void)
 	/* lights associated with the player may have changed */
 	UpdateObjectLights(Player);
 
+	// With -rendergunintick (render_seam.h), the marine's gun is worked out here, before anything is drawn. Added 2026-12-03 for the
+	// AvP port.
+	MarineGun_InThePlayersPart();
+
 	// every light is in place now, and nothing has been lit yet
 	ToyShadows_ChooseLights();
 
@@ -816,9 +820,9 @@ void AvpShowViews(void)
 // THE LOCAL PLAYER'S PART of AvpShowViews, alone, for the render seam's -renderskipdrawing (render_seam.h): what the player's own view
 // does for the game when nothing is drawn. The camera follows him (UpdateCamera) and the view's numbers are made from it
 // (PrepareVDBForShowView); the list of things in view is made, because his gun finds its target among them (CalculatePlayersTarget,
-// targeting.cpp); the alien bite's zoom runs down; his weapon acts (UpdateWeaponStateMachine: it fires his shots); and the lights
-// it made are put in place. In the same order as AvpShowViews, which does all this between its drawing. Added 2026-12-03 for the AvP
-// port.
+// targeting.cpp); the alien bite's zoom runs down; his weapon acts (UpdateWeaponStateMachine: it fires his shots); the lights
+// it made are put in place; and with -rendergunintick his gun is worked out (MarineGun_InThePlayersPart, weapons.cpp). In the same
+// order as AvpShowViews, which does all this between its drawing. Added 2026-12-03 for the AvP port.
 void AvpShowViews_TheLocalPlayersPart(void)
 {
 	UpdateCamera();
@@ -837,6 +841,7 @@ void AvpShowViews_TheLocalPlayersPart(void)
 
 	UpdateWeaponStateMachine();
 	UpdateObjectLights(Player);
+	MarineGun_InThePlayersPart();
 }
 
 void InitCameraValues(void)

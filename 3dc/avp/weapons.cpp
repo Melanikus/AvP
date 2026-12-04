@@ -82,6 +82,8 @@
 #include "net_checks.h"
 #include "los.h"
 #include "kshape.h"
+#include "player.h"   // Observer: an observer has no gun (MarineGun_InThePlayersPart)
+#include "render_seam.h"   // RenderSeam_GunInTheTick: whether the player's part of the view works the marine's gun out
 #include "targeting.h"
 #include "extents.h"
 #include "scream.h"
@@ -2845,6 +2847,50 @@ void PositionPlayersWeapon(void)
 	}
 	/* It ignores all the things that are pipeline specific, like the return *
 	 * condition of the fire function, and won't work for melee weapons. */
+}
+
+// THE MARINE'S GUN, IN THE PLAYER'S PART OF THE VIEW (the render seam's -rendergunintick, render_seam.h). What the HUD's marine gun
+// (HandleMarineWeapon, hud.cpp) did for the game, done here in a game that draws and in one that draws nothing alike, right after
+// his weapon has acted (UpdateWeaponStateMachine) and its lights are in place. First the gun is placed again, which fires a late
+// weapon's shot a second time (two flamethrower shots a frame, as a drawn game always had: desync row 15). Then the gun's model is
+// worked out as its drawing did (HModel_UpdateWithoutDrawing, hmodel.cpp): the muzzle the next shot starts from, and the keyframe
+// flags the guns read. On the HUD's own terms: a living marine, no facehugger on him, not an observer; the model only for a gun
+// that has one, whose shape is loaded, and that is shown (not while he looks through a scope). The HUD then only draws the gun.
+// Added 2026-12-03 for the AvP port.
+void MarineGun_InThePlayersPart(void)
+{
+	if (!RenderSeam_GunInTheTick || Observer || AvP.PlayerType != I_Marine)
+	{
+		return;
+	}
+
+	PLAYER_STATUS *const playerStatusPtr = (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
+	GLOBALASSERT(playerStatusPtr);
+
+	if (playerStatusPtr->MyFaceHugger != NULL || !playerStatusPtr->IsAlive)
+	{
+		return;
+	}
+
+	PositionPlayersWeapon();
+
+	PLAYER_WEAPON_DATA *const weaponPtr = &(playerStatusPtr->WeaponSlot[playerStatusPtr->SelectedWeaponSlot]);
+	TEMPLATE_WEAPON_DATA *const twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
+
+	if (twPtr->WeaponShapeName == NULL || !PlayersWeapon.HModelControlBlock || !GetShapeData(PlayersWeapon.ObShape))
+	{
+		return;
+	}
+
+	if (twPtr->Hooks && twPtr->Hooks->DrawGun && !twPtr->Hooks->DrawGun(playerStatusPtr, weaponPtr))
+	{
+		return;
+	}
+
+	extern int GlobalFrameCounter;
+	bool const twice = RenderSeam_GunWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_GunWrongFrom;
+
+	HModel_UpdateWithoutDrawing(PlayersWeapon.HModelControlBlock, &PlayersWeapon, twice);
 }
 
 void PositionPlayersWeaponMuzzleFlash(void)

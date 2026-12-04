@@ -489,7 +489,7 @@ SECTION_DATA *Create_New_Section(SECTION * this_section)
 	// first worked out (Process_Section). The memory comes from malloc, which leaves whatever was there before, and a part's
 	// place and turn were never set here. A tween started before that first working-out began from those leftover bytes: in
 	// a game that draws nothing, the player's new flamethrower fired from a muzzle about a thousand kilometres away, its
-	// place read from a freed level file's text. Changed 2026-12-03 for the AvP port.
+	// place read from a freed level file's text. Modified 2026-12-03 for the AvP port.
 	*this_section_data = SECTION_DATA {};
 	this_section_data->RelSecMat = Identity_RotMat;
 	this_section_data->SecMat = Identity_RotMat;
@@ -2412,6 +2412,58 @@ void HModels_UpdateInTheSimStep(bool twice)
 			ProveHModel(controller, dptr);
 			HModel_InTheSimStep = false;
 		}
+	}
+}
+
+// WHAT DoHModel DOES FOR THE GAME, WITHOUT THE DRAWING (the render seam's -rendergunintick, render_seam.h: the player's gun). Once a
+// frame the timer moves on, and the keyframe flags it gave are let go after it, as DoHModel lets them go; then the sections are put
+// in place, which gives the flags of the keyframes they pass (a gun reads those: a shotgun throws its spent case on one). ProveHModel
+// would keep the timer's flags too, so a gun could act on a keyframe it never acted on before. If the model was worked out this
+// frame already, it is only moved with its thing, as DoHModel does. The drawing's DoHModel then finds the frame done and only draws
+// it. twice is the control (-rendergunwrong): the update runs a second time.
+// Added 2026-12-03 for the AvP port.
+void HModel_UpdateWithoutDrawing(HMODELCONTROLLER *controller, DISPLAYBLOCK *dptr, bool twice)
+{
+	GLOBALASSERT(controller);
+	GLOBALASSERT(dptr);
+	GLOBALASSERT(controller->section_data->my_controller == controller);
+
+	for (int pass = 0; pass < (twice ? 2 : 1); pass++)
+	{
+		if (pass == 1)
+		{
+			controller->FrameStamp = GlobalFrameCounter - 1;
+		}
+
+		Global_HModel_Sptr = dptr->ObStrategyBlock;
+		Global_HModel_ObFlags2 = dptr->ObFlags2;
+		Global_HModel_SpecialFXFlags = dptr->SpecialFXFlags;
+
+		if (controller->FrameStamp != GlobalFrameCounter)
+		{
+			HMTimer_Kernel(controller);
+			controller->keyframe_flags = 0;
+		}
+		else
+		{
+			VECTORCH offset;
+
+			offset.vx = dptr->ObWorld.vx - controller->Computed_Position.vx;
+			offset.vy = dptr->ObWorld.vy - controller->Computed_Position.vy;
+			offset.vz = dptr->ObWorld.vz - controller->Computed_Position.vz;
+
+			if ((offset.vx != 0) || (offset.vy != 0) || (offset.vz != 0))
+			{
+				Budge_HModel(controller, &offset);
+			}
+		}
+
+		// Not drawn here, so the drawing's own view flags are left for the drawing (as in the models' step above)
+		HModel_InTheSimStep = true;
+		Process_Section(controller, controller->section_data, &dptr->ObWorld, &dptr->ObMat, controller->sequence_timer, controller->Sequence_Type, controller->Sub_Sequence, 0);
+		HModel_InTheSimStep = false;
+		controller->FrameStamp = GlobalFrameCounter;
+		controller->Computed_Position = dptr->ObWorld;
 	}
 }
 

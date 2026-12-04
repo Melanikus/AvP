@@ -1075,8 +1075,14 @@ static void HandleMarineWeapon(void)
 	weaponPtr = &(playerStatusPtr->WeaponSlot[playerStatusPtr->SelectedWeaponSlot]);
 	twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
 
-	// draw 3d weapon
-	PositionPlayersWeapon();
+	// draw 3d weapon. With -rendergunintick (render_seam.h) the player's part of the view has placed it, and fired its late shot,
+	// this frame already (MarineGun_InThePlayersPart, weapons.cpp). Modified 2026-12-03 for the AvP port.
+	extern bool RenderSeam_GunInTheTick;
+
+	if (!RenderSeam_GunInTheTick)
+	{
+		PositionPlayersWeapon();
+	}
 
 	// if there is no shape name then return
 	if (twPtr->WeaponShapeName == NULL) {
