@@ -216,12 +216,13 @@ extern bool RenderSeam_FireInTheTick;
 extern int  RenderSeam_FireWrongFrom;
 
 // -renderfixeddetail: the game's own effects take the detail setting the game starts with on every machine, not this machine's
-// (GameDetailLevels, detaillevels.h): how many marks are kept, an explosion's smoke, blood hitting the level, another player's flame,
-// and how small a burning part can be and still make fire. They were this machine's options-menu choice, so two machines with
-// different settings played differently (desync row 18). What is only drawn still follows the machine. A BEHAVIOUR CHANGE for a player
-// who lowered his detail: his game keeps as many marks and makes as much smoke as everyone's. -renderfixeddetailwrong=F, its control:
-// from frame F, this machine's setting again. -renderdetailminimal, a test's: this copy's effects take the lowest setting, as a weak
-// machine's player sets them (SetDetailLevelsFromMenu), so one PC can play both machines' games.
+// (GameDetailLevels, detaillevels.h): how many marks are kept, whether a hit on a character marks him, an explosion's smoke, blood
+// hitting the level, another player's flame, and how small a burning part can be and still make fire. They were this machine's
+// options-menu choice, so two machines with different settings played differently (desync row 18). What is only drawn still follows
+// the machine. A BEHAVIOUR CHANGE for a player who lowered his detail: his game keeps as many marks, marks the characters he hits and
+// makes as much smoke as everyone's. -renderfixeddetailwrong=F, its control: from frame F, this machine's setting again.
+// -renderdetailminimal, a test's: this copy's effects take the lowest setting, as a weak machine's player sets them
+// (SetDetailLevelsFromMenu), so one PC can play both machines' games.
 extern bool RenderSeam_FixedDetail;
 extern int  RenderSeam_FixedDetailWrongFrom;
 extern bool RenderSeam_DetailMinimal;
