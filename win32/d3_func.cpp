@@ -1127,6 +1127,13 @@ bool R_UnlockTexture(Texture &texture)
 
 void ColourFillBackBuffer(int FillColour)
 {
+	// A run with no screen (-renderheadless) has no picture to fill: the stand-in device would refuse, so no card is asked. Added
+	// 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
+
 	d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_TARGET, FillColour, 1.0f, 0);
 }
 
