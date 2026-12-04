@@ -627,6 +627,26 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("render seam: from frame " + std::to_string(asked) + " no particle ages in the step (-renderparticleswrong, the control)");
 			}
 		}
+		extern bool RenderSeam_GunInTheTick;
+		extern int RenderSeam_GunWrongFrom;
+		if (devSwitch("-rendergunintick"))
+		{
+			// The drawing then only draws the gun, as it only draws the other models when the sim's step has worked them out: the models
+			// go to the step with it (and the rooms with them, as above)
+			RenderSeam_GunInTheTick = true;
+			RenderSeam_ModelsInTheTick = true;
+			RenderSeam_RoomsInTheTick = true;
+			LogString("render seam: the marine's gun model is worked out, and his gun placed (a late weapon's second shot), in the player's part of the view, not only while the HUD draws it; the models go to the step with it (-rendergunintick)");
+		}
+		if (char const *gunWrong = devNumber("-rendergunwrong="))
+		{
+			long const asked = strtol(gunWrong + strlen("-rendergunwrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_GunWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the gun model is worked out twice a frame (-rendergunwrong, the control)");
+			}
+		}
 		extern bool RenderSeam_SkipDrawing;
 		if (devSwitch("-renderskipdrawing"))
 		{
