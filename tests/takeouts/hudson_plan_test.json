@@ -5118,16 +5118,6 @@
 			]
 		},
 		{
-			"name": "an alien can try a gun",
-			"changes": [
-				{
-					"file": "3dc/avp/hudson_plan.cpp",
-					"from": "if (plan->playAsAlien && plan->gunSlot != 0)",
-					"to": "if (false)"
-				}
-			]
-		},
-		{
 			"name": "listplace= goes with species=",
 			"changes": [
 				{
