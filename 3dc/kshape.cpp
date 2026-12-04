@@ -3463,9 +3463,51 @@ float Dest[3];
 float p = 1.0f;
 float o = 1.0f;
 
-extern void TranslationSetup(void)
+// THE CAMERA'S VIEW AS NUMBERS: the 3 x 4 matrix that takes a place in the level to where it is from the camera (across, up,
+// ahead), made from the camera itself (Global_VDB_Ptr, which PrepareVDBForShowView sets up every frame, drawn or not). The
+// drawing keeps one for each frame it draws (ViewMatrix, made by TranslationSetup below). A game step that needs a place from the
+// camera makes its own with this (TranslatePointIntoTheCamerasView), because a game that draws nothing never makes ViewMatrix.
+// Moved out of TranslationSetup 2026-12-04 for the AvP port.
+static void MakeTheCamerasViewMatrix(float *matrix)
 {
 	VECTORCH v = Global_VDB_Ptr->VDB_World;
+
+	// right vector
+	matrix[0] = (float)(Global_VDB_Ptr->VDB_Mat.mat11) / 65536.0f; //*o;
+	matrix[1] = (float)(Global_VDB_Ptr->VDB_Mat.mat21) / 65536.0f; //*o;
+	matrix[2] = (float)(Global_VDB_Ptr->VDB_Mat.mat31) / 65536.0f; //*o;
+	// up vector
+	matrix[4] = (float)(Global_VDB_Ptr->VDB_Mat.mat12) / 65536.0f; //*p;
+	matrix[5] = (float)(Global_VDB_Ptr->VDB_Mat.mat22) / 65536.0f; //*p;
+	matrix[6] = (float)(Global_VDB_Ptr->VDB_Mat.mat32) / 65536.0f; //*p;
+	// lookat vector
+	matrix[8]  = (float)(Global_VDB_Ptr->VDB_Mat.mat13) / 65536.0f;
+	matrix[9]  = (float)(Global_VDB_Ptr->VDB_Mat.mat23) / 65536.0f;
+	matrix[10] = (float)(Global_VDB_Ptr->VDB_Mat.mat33) / 65536.0f;
+#ifndef USE_D3DVIEWTRANSFORM
+	RotateVector(&v, &Global_VDB_Ptr->VDB_Mat);
+#endif
+	// position
+#ifndef USE_D3DVIEWTRANSFORM // negate values
+	matrix[3] = ((float) -v.vx);// * o;
+	matrix[7] = ((float) -v.vy);// * p;
+	matrix[11] = ((float)-v.vz);// * CameraZoomScale;
+#else
+	matrix[3]  = ((float)v.vx);//*o;
+	matrix[7]  = ((float)v.vy);//*p;
+	matrix[11] = ((float)v.vz);
+#endif
+
+	if (MIRROR_CHEATMODE) {
+		matrix[0] = -matrix[0];
+		matrix[1] = -matrix[1];
+		matrix[2] = -matrix[2];
+		matrix[3] = -matrix[3];
+	}
+}
+
+extern void TranslationSetup(void)
+{
 	/*float*/ p = PredatorVisionChangeCounter / 65536.0f;
 	/*float*/ o = 1.0f;
 	p = 1.0f + p;
@@ -3477,38 +3519,7 @@ extern void TranslationSetup(void)
 		o = 1.0f + o * o;
 	}
 
-	// right vector
-	ViewMatrix[0] = (float)(Global_VDB_Ptr->VDB_Mat.mat11) / 65536.0f; //*o;
-	ViewMatrix[1] = (float)(Global_VDB_Ptr->VDB_Mat.mat21) / 65536.0f; //*o;
-	ViewMatrix[2] = (float)(Global_VDB_Ptr->VDB_Mat.mat31) / 65536.0f; //*o;
-	// up vector
-	ViewMatrix[4] = (float)(Global_VDB_Ptr->VDB_Mat.mat12) / 65536.0f; //*p;
-	ViewMatrix[5] = (float)(Global_VDB_Ptr->VDB_Mat.mat22) / 65536.0f; //*p;
-	ViewMatrix[6] = (float)(Global_VDB_Ptr->VDB_Mat.mat32) / 65536.0f; //*p;
-	// lookat vector
-	ViewMatrix[8]  = (float)(Global_VDB_Ptr->VDB_Mat.mat13) / 65536.0f;
-	ViewMatrix[9]  = (float)(Global_VDB_Ptr->VDB_Mat.mat23) / 65536.0f;
-	ViewMatrix[10] = (float)(Global_VDB_Ptr->VDB_Mat.mat33) / 65536.0f;
-#ifndef USE_D3DVIEWTRANSFORM
-	RotateVector(&v, &Global_VDB_Ptr->VDB_Mat);
-#endif
-	// position
-#ifndef USE_D3DVIEWTRANSFORM // negate values
-	ViewMatrix[3] = ((float) -v.vx);// * o;
-	ViewMatrix[7] = ((float) -v.vy);// * p;
-	ViewMatrix[11] = ((float)-v.vz);// * CameraZoomScale;
-#else
-	ViewMatrix[3]  = ((float)v.vx);//*o;
-	ViewMatrix[7]  = ((float)v.vy);//*p;
-	ViewMatrix[11] = ((float)v.vz);
-#endif
-
-	if (MIRROR_CHEATMODE) {
-		ViewMatrix[0] = -ViewMatrix[0];
-		ViewMatrix[1] = -ViewMatrix[1];
-		ViewMatrix[2] = -ViewMatrix[2];
-		ViewMatrix[3] = -ViewMatrix[3];
-	}
+	MakeTheCamerasViewMatrix(ViewMatrix);
 
 	UpdateViewMatrix(&ViewMatrix[0]);
 	UpdateProjectionMatrix();
@@ -3532,6 +3543,27 @@ void TranslatePointIntoViewspace(VECTORCH *pointPtr)
 	f2i(pointPtr->vx, Dest[0]);
 	f2i(pointPtr->vy, Dest[1]);
 	f2i(pointPtr->vz, Dest[2]);
+#endif
+}
+
+// A PLACE FROM THE CAMERA, FOR THE GAME: as TranslatePointIntoViewspace, but from the camera itself (MakeTheCamerasViewMatrix),
+// not from the drawing's ViewMatrix. In a frame that is drawn the two give the same numbers; in a game that draws nothing,
+// ViewMatrix was never made and every place came out at the camera. Added 2026-12-04 for the AvP port.
+void TranslatePointIntoTheCamerasView(VECTORCH *pointPtr)
+{
+#ifndef USE_D3DVIEWTRANSFORM
+	float matrix[12] = {};
+	float source[3] = {};
+	float dest[3] = {};
+
+	MakeTheCamerasViewMatrix(matrix);
+	source[0] = (float)pointPtr->vx;
+	source[1] = (float)pointPtr->vy;
+	source[2] = (float)pointPtr->vz;
+	TranslatePoint(source, dest, matrix);
+	f2i(pointPtr->vx, dest[0]);
+	f2i(pointPtr->vy, dest[1]);
+	f2i(pointPtr->vz, dest[2]);
 #endif
 }
 

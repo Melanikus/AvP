@@ -7494,7 +7494,18 @@ void ComputeTailDeltaValues(DELTA_CONTROLLER *XDelta,DELTA_CONTROLLER *YDelta)
 	VIEWDESCRIPTORBLOCK *VDBPtr = ActiveVDBList[0];
 
 	GetTargetingPointOfObject(Alien_Tail_Target->SBdptr,&target_pos);
-	TranslatePointIntoViewspace(&target_pos);
+	// The target's place from the camera itself (kshape.cpp), not from the drawing's numbers for the frame, which a game that draws
+	// nothing never makes: there every place came out at the camera, and the division by its depth just below crashed the game.
+	// Modified 2026-12-04 for the AvP port.
+	TranslatePointIntoTheCamerasView(&target_pos);
+
+	// A place level with the camera (a depth of 0) has no place on the screen to aim at, and dividing by it crashes: the tail
+	// stays centred. Modified 2026-12-04 for the AvP port.
+	if (target_pos.vz == 0) {
+		CentreTailDelta(XDelta);
+		CentreTailDelta(YDelta);
+		return;
+	}
 
 	screenX = WideMulNarrowDiv
 				(
