@@ -127,16 +127,45 @@ namespace AvPxRules
 		return found;
 	}
 
-	std::string WaterRecordWhy(int version, char const *body, int bytes, int surfacesSoFar, int mostSurfaces, WaterRecord *out)
+	// One of version 2's numbers, as the record keeps it: 0 is byDefault; else held from least to most, and when it is, *held gets the log's words
+	// for it (added 2026-12-04 for the AvP port)
+	static int WaterNumberHeld(int value, int byDefault, int least, int most, char const *field, char const *unit, std::string *held)
 	{
-		if (version > 1)
+		if (value == 0)
 		{
-			return "version " + std::to_string(version) + " is newer than this AvPx reads (1)";
+			return byDefault;
 		}
 
-		if (bytes != kWaterBodyBytes)
+		if (value >= least && value <= most)
 		{
-			return "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kWaterBodyBytes);
+			return value;
+		}
+
+		int const bound = value < least ? least : most;
+
+		*held += std::string(held->empty() ? "" : "; ") + field + " " + std::to_string(value) + unit + (value < least ? " is below " : " is past ")
+		         + std::to_string(bound) + unit + ": held at " + std::to_string(bound) + unit;
+		return bound;
+	}
+
+	std::string WaterRecordWhy(int version, char const *body, int bytes, int surfacesSoFar, int mostSurfaces, WaterRecord *out)
+	{
+		if (version < 1)
+		{
+			return "version " + std::to_string(version) + " is below 1";
+		}
+
+		if (version > 2)
+		{
+			return "version " + std::to_string(version) + " is newer than this AvPx reads (2)";
+		}
+
+		// Version 2 is version 1's 160 bytes and then its four numbers (added 2026-12-04 for the AvP port)
+		int const exact = version == 1 ? kWaterBodyBytes : kWaterBodyBytesV2;
+
+		if (bytes != exact)
+		{
+			return "it is " + std::to_string(bytes) + " bytes, and version " + std::to_string(version) + " is exactly " + std::to_string(exact);
 		}
 
 		if (surfacesSoFar >= mostSurfaces)
@@ -205,6 +234,20 @@ namespace AvPxRules
 		out->repeat = repeat;
 		out->stock = stock;
 		out->name = stock ? std::string() : std::string(name, length);
+
+		// Version 2's four numbers: each 0 for stock's, else held within its bounds (the log says so, and the record is kept). Version 1 keeps stock's
+		out->square = kWaterSquare;
+		out->spread = out->fade = out->swell = 100;
+		out->held.clear();
+
+		if (version == 2)
+		{
+			out->square = WaterNumberHeld(IntAt(body, kWaterBodyBytes), kWaterSquare, kWaterLeastSquare, kWaterMostSquare, "quad_size", " units", &out->held);
+			out->spread = WaterNumberHeld(IntAt(body, kWaterBodyBytes + 4), 100, kWaterLeastPercent, kWaterMostPercent, "ripple_spread", "%", &out->held);
+			out->fade = WaterNumberHeld(IntAt(body, kWaterBodyBytes + 8), 100, kWaterLeastPercent, kWaterMostPercent, "ripple_fade", "%", &out->held);
+			out->swell = WaterNumberHeld(IntAt(body, kWaterBodyBytes + 12), 100, kWaterLeastPercent, kWaterMostPercent, "swell_speed", "%", &out->held);
+		}
+
 		return std::string();
 	}
 

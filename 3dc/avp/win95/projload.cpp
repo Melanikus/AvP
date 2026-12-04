@@ -3704,12 +3704,6 @@ int AvPxFallCount = 0;
 
 namespace
 {
-	// The quad size: the water is laid out from it, as many patches as the rectangle needs. 500 units, half a metre, stock water's own
-	// size (its squares are 320 to 670: Drake's map, AvP-docs/review/water-and-duck-map-drake.md) and the owner's default, 2026-11-29:
-	// "make the algorithm based on minimal quad size and we start with stock game's 0.5 quads by default". A patch is 15 quads across,
-	// 16 x 16 corners, so 7.5 m
-	int const kSquare = 500;
-
 	// The patches in the whole level, every surface together: a guard for a hostile file, not a limit a real level meets (the whole of
 
 	// One line in the log for a record left out: the file, the record, what it is, and the rule it broke
@@ -4158,14 +4152,27 @@ namespace
 		surface.y = r.y;
 		surface.textureRepeat = r.repeat;
 		surface.texture = image;
-		surface.square = kSquare;
+		surface.square = r.square;             // the record's quad_size, 500 by default (AvPxRules::kWaterSquare): held from 100 to 1000 by the rules
+		surface.rippleSpread = r.spread;       // its rings and its waves, in percents of stock's, 100 by default: held from 25 to 400 by the rules
+		surface.rippleFade = r.fade;
+		surface.swellSpeed = r.swell;
 		surface.tilesX = surface.tilesZ = 0;   // set once every record is read
 		AvPxWaterSurfaceCount++;
 
 		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(place.xMin)
 		          + ".." + std::to_string(place.xMax) + ", z " + std::to_string(place.zMin) + ".." + std::to_string(place.zMax) + ", y " + std::to_string(r.y)
 		          + (r.stock ? ", AvPx's stock water " + std::to_string(r.stock) + " \"" : ", the level's texture \"") + texture + "\" (image " + std::to_string(image) + ") repeating every "
-		          + (r.repeat ? std::to_string(r.repeat) : std::string("surface")) + ", in " + std::to_string(surface.modules.size()) + " module(s)");
+		          + (r.repeat ? std::to_string(r.repeat) : std::string("surface")) + ", in " + std::to_string(surface.modules.size()) + " module(s)"
+		          + (r.square != AvPxRules::kWaterSquare || r.spread != 100 || r.fade != 100 || r.swell != 100
+		                 ? ", squares of " + std::to_string(r.square) + " units, its rings spreading at " + std::to_string(r.spread) + "% and fading at "
+		                   + std::to_string(r.fade) + "% of stock's, its waves at " + std::to_string(r.swell) + "%"
+		                 : std::string()));
+
+		// a version 2 number past its bounds, held at the bound: the record is kept, and the log says so (added 2026-12-04 for the AvP port)
+		if (!r.held.empty())
+		{
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + r.held + "; kept");
+		}
 	}
 }
 
