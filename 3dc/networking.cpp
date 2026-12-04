@@ -86,7 +86,7 @@
 #include "net_stats.h"
 #include "net_relay.h"
 #include "net_identity.h"
-#include "net_identity_run.h"
+#include "net_player_id.h"    // the player's ID for a server (version 118; added 2026-12-03 for the AvP port)
 #include "net_peer_v2.h"
 #include "net_relay_v2.h"
 #include "net_relay_keys.h"
@@ -263,9 +263,15 @@ static_assert(kNetRelayRegionLetters == static_cast<size_t>(kRelayListRegionLett
 //     there): a datagram from any other port starts nothing.
 //   - Nothing from a joiner's port reaches ENet but a sealed datagram that opened.
 // Over this network (a LAN game), nothing changes.
-static NetIdentity runIdentity;                                    // this run's identity, made ready the first time a relay is used
-static bool runIdentityLookedFor = false;                          // whether the kept identity has been looked for since the network started
-static NetIdentityStoreResult runIdentityKept = kNetIdentityStoreNoFile;   // and what that found (net_identity_run.h)
+// A FRESH IDENTITY FOR EACH GAME (#213, added 2026-12-03: players are anonymous to each other). Handshake B, from game to game, proves a
+// game identity made fresh for each game from the operating system's randomness (NetIdentity_Make), never kept on disk, never in the log,
+// and wiped when the game ends (RelayEndToEndForget). A host makes one as it opens a room: its id is the listing's, and it answers every
+// joiner's handshake B with it. A joiner makes one for each join. So nobody reading the games list, and no host or joiner, can follow a
+// player from game to game. Nothing on the wire changes: a game identity is an identity like any other. (Modified 2026-12-03 for the AvP
+// port, version 118: no lasting identity is kept beside them any more. A relay knows the player by the sealed PLAYER_ID, and handshake
+// A's keys are made fresh for each handshake too.)
+static NetIdentity hostGameIdentity;
+static NetIdentity joinGameIdentity;
 static NetPeerJoiner relayEndToEndJoiner;                         // a joiner's one handshake, with its host
 static uint16_t relayEndToEndPort = 0;                             // and its port on the relay, once it has one; 0 for none
 static NetPeerHostSide relayEndToEndHosts[kNetRelayMostJoiners];   // a host's handshakes, one for each joiner's port
@@ -278,51 +284,6 @@ static uint32_t relayEndToEndSealed = 0;
 static uint32_t relayEndToEndOpened = 0;
 static_assert(kNetRelayCheckCodeBytes == kNetHandshakeBCheckCodeBytes, "networking.h's check code is as long as net_handshake_b.h's");
 static NetPeerStartLimit relayEndToEndStarts;                      // how many handshakes a host starts, per named port and per second (Primary's finding 1)
-
-// This run's identity, made ready once (net_identity_run.h). Modified 2026-11-09 by Melanikus for the AvP port (#21): the one kept from
-// earlier runs, sealed by Windows for this user (net_identity_store.h); on the first run, a new one, made from the operating system's
-// randomness and kept. A kept one that can't be used is never replaced here: only the player's yes does that (Net_MakeNewIdentity), so
-// friends and an approval never see a new fingerprint the player didn't choose. False if there's none, and then nothing goes through a
-// relay. The log says what was found, in the store's own fixed words: never a fingerprint, never anything from the file.
-static bool RelayIdentityReady()
-{
-	if (runIdentity.made)
-	{
-		return true;
-	}
-
-	if (runIdentityLookedFor)
-	{
-		return false;
-	}
-
-	runIdentityLookedFor = true;
-	const char *why = NULL;
-	runIdentityKept = NetIdentityStore_Load(&runIdentity, &why);
-
-	if (runIdentityKept == kNetIdentityStoreLoaded)
-	{
-		LogString("net: this player's identity is the one kept from earlier runs");
-		return true;
-	}
-
-	LogString(std::string("net: the kept identity: ") + NetIdentityStore_Words(runIdentityKept) + (why ? std::string(" (") + why + ")" : std::string()));
-
-	if (runIdentityKept != kNetIdentityStoreNoFile)
-	{
-		LogString("net: so there's no identity this run until the player chooses to make a new one, and nothing goes through a relay");
-		return false;
-	}
-
-	if (!NetIdentityStore_MakeAndKeep(&runIdentity))
-	{
-		LogString("net: a new identity couldn't be made and kept, so there's none this run, and nothing goes through a relay");
-		return false;
-	}
-
-	LogString("net: a new identity was made for this player and kept");
-	return true;
-}
 
 // Primary's first condition: the relay's own messages, as version 1 reads them, go through this one function, which version 2's sealed
 // control channel will replace. True if it was one of them.
@@ -352,7 +313,7 @@ static NetPeerHostSide *RelayEndToEndSide(uint16_t port, bool mayStart, uint32_t
 		}
 	}
 
-	if (!mayStart || !unused || !relayHost.NamedJoinerPort(port) || !RelayIdentityReady())
+	if (!mayStart || !unused || !relayHost.NamedJoinerPort(port) || !hostGameIdentity.made)
 	{
 		return NULL;
 	}
@@ -364,7 +325,7 @@ static NetPeerHostSide *RelayEndToEndSide(uint16_t port, bool mayStart, uint32_t
 		return NULL;
 	}
 
-	return unused->Start(relayRegion, port, &runIdentity, now) ? unused : NULL;
+	return unused->Start(relayRegion, port, &hostGameIdentity, now) ? unused : NULL;
 }
 
 // Sends what a handshake wants sent, as it is (its datagrams are the handshake's own, 'AVPE'), to that joiner's port on the relay
@@ -428,6 +389,10 @@ static void RelayEndToEndForget()
 	}
 
 	relayEndToEndStarts.Reset();
+
+	// The game's identities go with the game (#213): last, once no handshake points at them
+	NetIdentity_Free(&hostGameIdentity);
+	NetIdentity_Free(&joinGameIdentity);
 }
 
 // A datagram from a joiner's port on the relay, that wasn't the relay's own: a handshake datagram, or a sealed game datagram. 0 with an
@@ -569,7 +534,7 @@ static const char *relayEndToEndJoinFailed = NULL;
 // that by the clock, and by its number of turns in case the clock stands still.
 static const char *RelayEndToEndJoin(const char *region, uint16_t port, const uint8_t hostId[kNetIdentityIdBytes])
 {
-	if (!host || port == 0 || !RelayIdentityReady())
+	if (!host || port == 0)
 	{
 		return RelayEndToEndWhyText(kNetHandshakeBBadStart);
 	}
@@ -579,7 +544,15 @@ static const char *RelayEndToEndJoin(const char *region, uint16_t port, const ui
 	relaySealing = true;
 	host->sendHook = RelaySealedSend;
 
-	if (!relayEndToEndJoiner.Start(region, port, hostId, &runIdentity, started))
+	// This join's game identity (#213): made fresh, wiped with the join (RelayEndToEndForget, which every way a join ends calls)
+	NetIdentity_Free(&joinGameIdentity);
+
+	if (!NetIdentity_Make(&joinGameIdentity))
+	{
+		return RelayEndToEndWhyText(kNetHandshakeBBadStart);
+	}
+
+	if (!relayEndToEndJoiner.Start(region, port, hostId, &joinGameIdentity, started))
 	{
 		return RelayEndToEndWhyText(relayEndToEndJoiner.Why());
 	}
@@ -893,8 +866,9 @@ static void RelayRandomBytes(uint8_t *bytes, size_t count)
 //   - A datagram from the relay is sorted by its first four bytes, never its size: 'AVPR' is the session's, 'AVPE' and 'AVPG' the end to
 //     end's (B and the sealed game), and anything else is dropped.
 //   - A session that fails ends the room or the join, with the player told why. There's no going back to version 1.
-// The session borrows this run's identity (pqIK proves the player to the relay too), which lives until Net_Deinitialise, longer than any
-// session. The relay keeps one session per address and port, so a second copy on the same PC has its own.
+// The session borrows handshake A's player keys (pqIK proves the player to the relay too), made fresh for each handshake and wiped after
+// the session (RelayV2Forget). The relay keeps one session per address and port, so a second copy on the same PC has its own. (Modified
+// 2026-12-03 for the AvP port, version 118: it borrowed this run's lasting identity, which lived until Net_Deinitialise.)
 int const kRelayV2None = 0;        // not in use
 int const kRelayV2Keys = 1;        // waiting for the relay's keys from the list
 int const kRelayV2Timing = 2;      // timing the relay with the cookie round, for the list's round trip (the host only)
@@ -911,6 +885,36 @@ static char relayV2Region[kRelayListRegionLetters + 1];
 static int relayV2Line = -1;                 // the servers.cfg line whose relay this is, and whose keys alone it takes (2026-11-11)
 static uint32_t relayV2Ms = 0;               // the cookie round's round trip
 static uint32_t relayV2SealsRefused = 0;     // version 1 messages the session wouldn't seal (not open, or over): never sent plain
+// A relay only for friends (added 2026-12-02, the open servers): it asks for a password ("password":1 with its keys, which come proved by
+// its line), so a PASSWORD goes, sealed, before each HOST_OPEN and JOIN (net_relay.h); and whether one has gone, for the words when the
+// relay never answered (NetRelay_WhyAfterPassword). The password itself is never kept here.
+static bool relayV2AsksPassword = false;
+static bool relayV2PasswordSent = false;
+static const char *const kPasswordFirst = "this server asks for a password: type it on its row of the Online page (12 to 52 letters, digits and signs)";
+// A relay that wants the player's ID first ("playerId":1 with its keys; added 2026-12-03 for the AvP port, version 118): a PLAYER_ID goes,
+// sealed, before each PASSWORD, HOST_OPEN and JOIN (net_relay.h). The ID itself is never kept here: it's worked out as it's sent, and wiped.
+static bool relayV2WantsPlayerId = false;
+// Handshake A's player keys (added 2026-12-03 for the AvP port, version 118): made fresh for each handshake from the operating system's
+// randomness (NetIdentity_Make), never kept on disk or in the log, so they name nobody; the relay knows the player by the sealed PLAYER_ID
+// instead. The session borrows them, so they're wiped only as the session is forgotten, after it (RelayV2Forget).
+static NetIdentity relayV2Identity;
+static_assert(kNetRelayPlayerIdBytes == kNetPlayerIdBytes, "a PLAYER_ID message carries the whole of net_player_id.h's ID");
+
+// The words when a relay wants the player's ID and this version can't send it (added 2026-12-03 for the AvP port, version 118). They're
+// true on every PC: this version never reads the install id (PlayerIdForTheLine), so it's the ID that isn't sent, not a PC that has none.
+static const char *const kPlayerIdNotSent = "this server asks for this PC's ID, which this version doesn't send yet: host or join on a server that doesn't ask for it";
+
+// The player's ID for the line in play: from this PC's install id and that line's fingerprint (net_player_id.h), into id, wiped by whoever
+// asked. A STAND-IN for now (added 2026-12-03 for the AvP port): the install id's read isn't built into the game until the release's scan of
+// a CI-built program that carries it clears it, so this gives no ID, with kPlayerIdNotSent's words for why, and a relay that wants one is
+// refused before anything goes to it: never sent an ID, nor zeros. DEBT: the read goes here (net_install_id.h, whose own words, such as
+// for a PC with none to read, are then the why), then NetPlayerId_For with the line's fingerprint.
+static bool PlayerIdForTheLine(uint8_t id[kNetPlayerIdBytes], const char **why)
+{
+	NetCrypto_Wipe(id, kNetPlayerIdBytes);
+	*why = kPlayerIdNotSent;
+	return false;
+}
 
 static bool HasMagic(const uint8_t *data, size_t size, const char magic[5])
 {
@@ -921,6 +925,7 @@ static bool HasMagic(const uint8_t *data, size_t size, const char magic[5])
 static void RelayV2Forget()
 {
 	relayV2Session.Wipe();
+	NetIdentity_Free(&relayV2Identity);   // after the session that borrowed them (version 118)
 	relayV2Picker.Reset();
 	memset(&relayV2Keys, 0, sizeof(relayV2Keys));
 	memset(&relayV2Address, 0, sizeof(relayV2Address));
@@ -929,15 +934,20 @@ static void RelayV2Forget()
 	relayV2Step = kRelayV2None;
 	relayV2Started = false;
 	relayV2Ms = 0;
+	relayV2AsksPassword = false;
+	relayV2PasswordSent = false;
+	relayV2WantsPlayerId = false;
 }
 
-// The session's words for why it ended, the game's own fixed words. Refusal 22 (a player the relay hasn't approved) gets no answer at all
-// from the relay, so the game can't tell it from 7: the words say what the player can do, and never claim which it was (Primary's words).
+// The session's words for why it ended, the game's own fixed words. The relay answers no refusal (a key its ban list names, refusal 22, or
+// a handshake over one of its limits), so the game can't tell one from a relay that's down or busy (7): the words say what it may be and
+// what the player can do, and never claim which it was. (Modified 2026-12-03 for the AvP port, version 118: no access request is sent
+// any more, so the words no longer point at one; a wrong password has words of its own, NetRelay_WhyAfterPassword.)
 static const char *RelayV2WhyText(int why)
 {
 	switch (why)
 	{
-		case kNetRelayV2NoAnswer: return "the relay didn't answer (if you haven't been approved on this server yet, ask for access on the online page)";
+		case kNetRelayV2NoAnswer: return "the relay didn't answer (it may be down or busy, or this PC's key may be banned there: try again in a moment)";
 		case kNetRelayV2BadCookie: return "the relay's answer wasn't one it could have sent";
 		default: return "the handshake with the relay failed";
 	}
@@ -1020,7 +1030,10 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 		const char *listWhy = NULL;
 		int keysLine = -1;
 		char keysRegion[kRelayListRegionLetters + 1] = "";
-		int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &listWhy);
+		bool asksPassword = false;
+		bool wantsPlayerId = false;   // added 2026-12-03 for the AvP port (version 118): a relay that wants the player's ID first
+		int const came = RelayList_RelayKeysCameOn(&keysLine, keysRegion, relayV2Keys.p384, relayV2Keys.kem, &asksPassword, &wantsPlayerId,
+			&listWhy);
 
 		if (came == kRelayKeysWaiting)
 		{
@@ -1035,6 +1048,37 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 			RelayV2Forget();
 			return kRelayV2None;
 		}
+
+		// A relay only for friends: nothing more goes to it without a password that can be sent, typed on its line's row of the Online page
+		// (added 2026-12-02, the open servers)
+		const char *const typed = asksPassword ? RelayList_PasswordTextOn(relayV2Line) : NULL;
+
+		if (asksPassword && (!typed || !NetRelay_PasswordIsGood(typed, strnlen(typed, kNetRelayPasswordMost + 1))))
+		{
+			*why = kPasswordFirst;
+			RelayV2Forget();
+			return kRelayV2None;
+		}
+
+		// A relay that wants the player's ID: nothing more goes to it unless this copy can work its ID out (added 2026-12-03 for the AvP
+		// port, version 118). It's worked out here only to know, and wiped at once: each PLAYER_ID works it out again as it's sent.
+		if (wantsPlayerId)
+		{
+			uint8_t id[kNetPlayerIdBytes];
+			const char *idWhy = NULL;
+			bool const canSay = PlayerIdForTheLine(id, &idWhy);
+			NetCrypto_Wipe(id, sizeof(id));
+
+			if (!canSay)
+			{
+				*why = idWhy;
+				RelayV2Forget();
+				return kRelayV2None;
+			}
+		}
+
+		relayV2AsksPassword = asksPassword;
+		relayV2WantsPlayerId = wantsPlayerId;
 
 		// A host asks with no region: its relay's own region comes with the keys, and the room is opened in it (2026-11-11)
 		if (!relayV2Region[0])
@@ -1081,14 +1125,17 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 		relayV2Step = kRelayV2Handshake;
 	}
 
-	// Handshake A starts: its draws, a fresh id, and this run's identity, which the session borrows
+	// Handshake A starts: its draws, a fresh id, and player keys made fresh for this handshake, which the session borrows (modified
+	// 2026-12-03 for the AvP port, version 118: it was this run's lasting identity)
 	if (relayV2Step == kRelayV2Handshake && !relayV2Started)
 	{
 		NetHandshakeADraws draws;
 		memset(&draws, 0, sizeof(draws));
 		uint8_t id[kNetV2IdBytes];
 
-		if (!RelayIdentityReady() || !NetCrypto_Random(id, sizeof(id)) || !NetHandshakeA_Draw(&relayV2Keys, &draws))
+		NetIdentity_Free(&relayV2Identity);
+
+		if (!NetIdentity_Make(&relayV2Identity) || !NetCrypto_Random(id, sizeof(id)) || !NetHandshakeA_Draw(&relayV2Keys, &draws))
 		{
 			NetHandshakeA_WipeDraws(&draws);
 			*why = "the handshake with the relay couldn't start";
@@ -1096,7 +1143,7 @@ static int RelayV2Turn(ENetHost *on, uint32_t now, const char **why)
 			return kRelayV2None;
 		}
 
-		NetHandshakeAPlayer const me = { runIdentity.p384, runIdentity.statics, runIdentity.kemPrivate };
+		NetHandshakeAPlayer const me = { relayV2Identity.p384, relayV2Identity.statics, relayV2Identity.kemPrivate };
 
 		if (!relayV2Session.Start(relayV2Region, &relayV2Keys, &me, relayV2Address.port, id, &draws, now))
 		{
@@ -1158,6 +1205,44 @@ static void RelayV2Hear(uint16_t fromPort, const uint8_t *data, size_t size, uin
 	}
 }
 
+// A relay only for friends: its PASSWORD, sealed, to the control port the HOST_OPEN or JOIN after it goes to. The password is read from its
+// line's field as it's sent, and the message that held it is wiped. Added 2026-12-02 (the open servers).
+static void RelaySealPassword(uint16_t port, uint32_t now)
+{
+	uint8_t message[kNetRelayMessageBytes];
+	const char *const typed = RelayList_PasswordTextOn(relayV2Line);
+	bool const written = typed && NetRelay_WritePassword(typed, strnlen(typed, kNetRelayPasswordMost + 1), message);
+
+	if (!written || relayV2Step != kRelayV2Ready || !relayV2Session.Seal(message, port, now))
+	{
+		relayV2SealsRefused++;
+	}
+	else
+	{
+		relayV2PasswordSent = true;
+	}
+
+	NetCrypto_Wipe(message, sizeof(message));
+}
+
+// A relay that wants the player's ID: its PLAYER_ID, sealed, to the control port the PASSWORD, HOST_OPEN or JOIN after it goes to. The ID
+// is worked out as it's sent, and it and the message that held it are wiped. Added 2026-12-03 for the AvP port (version 118).
+static void RelaySealPlayerId(uint16_t port, uint32_t now)
+{
+	uint8_t id[kNetPlayerIdBytes];
+	uint8_t message[kNetRelayMessageBytes];
+	const char *why = NULL;
+	bool const written = PlayerIdForTheLine(id, &why) && NetRelay_WritePlayerId(id, message);
+
+	if (!written || relayV2Step != kRelayV2Ready || !relayV2Session.Seal(message, port, now))
+	{
+		relayV2SealsRefused++;
+	}
+
+	NetCrypto_Wipe(id, sizeof(id));
+	NetCrypto_Wipe(message, sizeof(message));
+}
+
 // What one of net_relay.h's machines wants sent: through the v2 channel, each message sealed, never plain (modified 2026-11-10 by Melanikus
 // for the AvP port, #175 PR 3a: version 1's plain sends are gone)
 template <typename End>
@@ -1169,6 +1254,19 @@ static void RelayControlSendAll(ENetHost *on, End &end)
 
 	for (size_t i = 0; i < count; i++)
 	{
+		// A relay that wants the player's ID gets it first of all, before each HOST_OPEN and JOIN and so before their PASSWORD, retries too
+		// (added 2026-12-03 for the AvP port, version 118): it drops all three until it has the ID, and answers nothing to it
+		if (relayV2WantsPlayerId && NetRelay_GoesAfterPlayerId(sends[i].bytes))
+		{
+			RelaySealPlayerId(sends[i].port, now);
+		}
+
+		// A relay only for friends gets its PASSWORD first, before each HOST_OPEN and JOIN, retries too (added 2026-12-02, the open servers)
+		if (relayV2AsksPassword && NetRelay_GoesAfterPassword(sends[i].bytes))
+		{
+			RelaySealPassword(sends[i].port, now);
+		}
+
 		if (relayV2Step != kRelayV2Ready || !relayV2Session.Seal(sends[i].bytes, sends[i].port, now))
 		{
 			relayV2SealsRefused++;
@@ -1214,7 +1312,6 @@ static bool PeerIsThroughRelay(const ENetPeer *peer)
 // not through a server's relay is refused, and so is a host with no server to go through.
 static const char *const kNotThroughTheList = "that game isn't on the online list, and a game is played only through a server's relay, sealed";
 static const char *const kNoServerChosen = "choose a server to host on";   // the owner's ruling, 2026-11-11: "No auto choice, they choose"
-static const char *const kNotApprovedThere = "you haven't been approved on that server yet: ask on the Online page";
 static const char *const kServerNotYet = "the server hasn't answered yet";
 static const char *const kServerNotAgreed = "you haven't said yes to the server in servers.cfg yet";   // #175's last part (2026-11-10)
 static const char *const kRelayCantBeUsed = "the server's relay can't be used";
@@ -1349,16 +1446,17 @@ static bool RelayHostStart(const char **why)
 
 	relayCandidateCount = 1;
 
-	// Modified 2026-11-09 by Melanikus for the AvP port (protocol version 2): this run's identity, whose whole id the listing carries and
-	// handshake B proves to each joiner. Without one, nothing could be sealed, so the game isn't hosted online at all (#188).
-	if (!RelayIdentityReady())
+	RelayEndToEndForget();
+
+	// This room's game identity (#213): made fresh, its whole id the listing's. Without one, nothing could be sealed, so the game isn't
+	// hosted online at all (#188).
+	if (!NetIdentity_Make(&hostGameIdentity))
 	{
 		*why = kNoIdentity;
 		return false;
 	}
 
-	RelayEndToEndForget();
-	RelayList_HostIdentity(runIdentity.id);
+	RelayList_HostIdentity(hostGameIdentity.id);
 
 	// Modified 2026-11-09 by Melanikus for the AvP port (protocol version 2, step 7): nothing is sent to the relay until its
 	// keys have come (RelayV2Begin, RelayV2Turn). Modified 2026-11-10 (#175): it's the server's one relay, whose keys its servers.cfg line
@@ -1536,7 +1634,14 @@ static void RelayHostFrame()
 	{
 		relayLostSaid = true;
 		// Kept here, as giving up wipes the machine that knows it (modified 2026-11-09 by Melanikus for the AvP port)
-		int const lostWhy = relayHost.LostWhy();
+		int const lostWhy = NetRelay_WhyAfterPassword(relayHost.LostWhy(), relayV2PasswordSent);
+
+		// A relay only for friends that never answered after the password: it's wiped, and its line's row says so (2026-12-02)
+		if (lostWhy == kNetRelayPasswordRefused)
+		{
+			RelayList_PasswordRefusedOn(relayV2Line);
+		}
+
 		Con_PrintError(std::string("net: this game's room on the relay is gone, so nobody more can join through it: ") + NetRelay_WhyText(lostWhy));
 
 		if (relayRoomListed)
@@ -1730,7 +1835,14 @@ static uint16_t RelayHandshake(int line, const char *region, const char *code)
 
 	if (!relayJoiner.Ready())
 	{
-		relayJoinFailedWhy = relayJoiner.Failed() ? relayJoiner.FailedWhy() : kNetRelayNoAnswer;
+		relayJoinFailedWhy = NetRelay_WhyAfterPassword(relayJoiner.Failed() ? relayJoiner.FailedWhy() : kNetRelayNoAnswer, relayV2PasswordSent);
+
+		// A relay only for friends that never answered after the password: it's wiped, and its line's row says so (2026-12-02)
+		if (relayJoinFailedWhy == kNetRelayPasswordRefused)
+		{
+			RelayList_PasswordRefusedOn(relayV2Line);
+		}
+
 		RelayV2Forget();   // the channel goes with the join (step 7, added 2026-11-09 by Melanikus for the AvP port)
 		return 0;
 	}
@@ -2136,12 +2248,10 @@ void Net_Deinitialise()
 	// let everyone know we're disconnecting and destroy the host
 	Net_Disconnect();
 
-	// This run's identity ends with the network (protocol version 2, added 2026-11-09 by Melanikus for the AvP port): its key destroyed
-	// inside the operating system's cryptography, and every byte of the rest wiped. Modified 2026-11-09 by Melanikus for the AvP port (#21):
-	// the kept one is looked for again the next time the network starts.
-	NetIdentity_Free(&runIdentity);
-	runIdentityLookedFor = false;
-	runIdentityKept = kNetIdentityStoreNoFile;
+	// The game identities end with the network at the latest: their keys destroyed inside the operating system's cryptography, and every
+	// byte of the rest wiped (modified 2026-12-03 for the AvP port, version 118: no lasting identity is kept beside them)
+	NetIdentity_Free(&hostGameIdentity);
+	NetIdentity_Free(&joinGameIdentity);
 
 	enet_deinitialize();
 
@@ -2344,7 +2454,8 @@ const char *Net_HostFailedWhy(void)
 }
 
 // Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): where the line the player chose to host on stands
-// (relay_list.h's RelayListLineNow): none chosen, no yes yet, being asked, reached and approved, or not usable, with why.
+// (relay_list.h's RelayListLineNow): none chosen, no yes yet, being asked, answered, or not usable, with why. (Modified 2026-12-03 for
+// the AvP port, version 118: approval is gone, so an answered line is ready; its relay checks the player's key, and its ban, itself.)
 int Net_ServerState(const char **why)
 {
 	*why = NULL;
@@ -2369,13 +2480,6 @@ int Net_ServerState(const char **why)
 	if (now.state != kRelayLineAnswered)
 	{
 		*why = now.why ? now.why : kRelayCantBeUsed;
-		return kNetServerCantUse;
-	}
-
-	// A host goes on only through a line the player is approved on
-	if (now.access != kRelayAccessIsApproved)
-	{
-		*why = kNotApprovedThere;
 		return kNetServerCantUse;
 	}
 
@@ -3067,55 +3171,6 @@ bool Net_JoinRequestCheckCode(NetJoinWho who, char out[kNetRelayCheckCodeBytes])
 
 	NetPeerHostSide *const side = RelayEndToEndSide(asking->address.port, false, enet_time_get());
 	return side && side->Ready() && CopyCheckCode(side->CheckCode(), out);
-}
-
-// Added 2026-11-09 by Melanikus for the AvP port (#21): this run's identity, for the access page (net_identity_run.h)
-NetIdentityStoreResult Net_KeptIdentityResult(void)
-{
-	RelayIdentityReady();
-	return runIdentityKept;
-}
-
-bool Net_OurIdentity(uint8_t statics[kNetIdentityStaticBytes], uint8_t fingerprint[kNetIdentityFingerprintBytes])
-{
-	if (!statics || !fingerprint)
-	{
-		return false;
-	}
-
-	if (!RelayIdentityReady())
-	{
-		memset(statics, 0, kNetIdentityStaticBytes);
-		memset(fingerprint, 0, kNetIdentityFingerprintBytes);
-		return false;
-	}
-
-	memcpy(statics, runIdentity.statics, kNetIdentityStaticBytes);
-	memcpy(fingerprint, runIdentity.fingerprint, kNetIdentityFingerprintBytes);
-	return true;
-}
-
-bool Net_MakeNewIdentity(void)
-{
-	// Not while a network game is open: its handshakes and sealed datagrams belong to the identity they began with
-	if (host)
-	{
-		LogString("net: a new identity isn't made while a network game is open");
-		return false;
-	}
-
-	NetIdentity_Free(&runIdentity);
-	runIdentityLookedFor = true;
-
-	if (!NetIdentityStore_MakeAndKeep(&runIdentity))
-	{
-		LogString("net: the new identity the player asked for couldn't be made and kept, so there's none this run");
-		return false;
-	}
-
-	runIdentityKept = kNetIdentityStoreLoaded;
-	LogString("net: a new identity was made for this player, as they asked, and kept in place of any kept before");
-	return true;
 }
 
 void Net_AnswerJoinRequest(NetJoinWho who, bool yes)

@@ -165,15 +165,15 @@ enum
 };
 
 // access=: an access run stays at the menus and presses the Online access page's rows as a player does: Multiplayer's Online access row,
-// then Request access (request), the same and Check again after accesswait= (check), or Make a new identity and Yes (newid). Each press
+// then Request access (request), or the same and Check again after accesswait= (check). Each press
 // is one fixed line in the log, and the page is pictured once the server's answer is on it. For the local rehearsal of beta.2's flow
 // (Third's, 2026-11-09). Added 2026-11-09 by Melanikus for the AvP port.
+// (Modified 2026-12-03 for the AvP port, version 118: newid, Make a new identity and Yes, went with the identity file.)
 enum
 {
 	kHudsonAccessNone = 0,
 	kHudsonAccessRequest,
-	kHudsonAccessCheck,
-	kHudsonAccessNewId
+	kHudsonAccessCheck
 };
 
 // answer=: a net=host run doesn't let every joiner in by itself, as runs do. When a player asks, it opens its menu, as a host presses
@@ -277,6 +277,8 @@ struct HudsonPlan
 	bool levelFilms;      // levelfilms=yes: a level's own films play, which a run otherwise skips, to prove a network game stays up under one
 	int filmSkipSeconds;  // filmskip=: a film stops this many seconds in, as if a key had been pressed. Needs levelfilms=yes
 	int dieAtSeconds;     // dieat=: he dies this many seconds in, once in the run, and three seconds later "presses a key", for trying what dying does
+	int sayAtSeconds;     // say=: with net=host, the host sends the other player one chat line this many seconds after the smoke test, once in the
+	                      // run, 1 to 600 (added 2026-12-03, for the two-player test). 0: nothing is said
 	int saveAtSeconds;    // save=: this many seconds in, once in the run, the game is saved as the console's QUICKSAVE saves it (1 to 3600), for trying
 	                      // what saving writes on the real game (Frost 2026-11-23, Bishop 2's card for #294's Hudson round). 0: nothing is saved
 	int difficulty;       // difficulty=: the game's number for it. Medium unless asked.
@@ -589,6 +591,8 @@ extern const char *const kHudsonRefusedMeetsNotYes;
 extern const char *const kHudsonRefusedMeetsAgainNotANumber;
 extern const char *const kHudsonRefusedMeetsAgainWithoutMeets;
 extern const char *const kHudsonRefusedDieAtNotANumber;
+extern const char *const kHudsonRefusedSayAtNotANumber;
+extern const char *const kHudsonRefusedSayAtWithoutHost;
 extern const char *const kHudsonRefusedSaveNotANumber;
 extern const char *const kHudsonRefusedSaveInANetGame;
 extern const char *const kHudsonRefusedSaveOnACustomMap;

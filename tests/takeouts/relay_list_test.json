@@ -540,8 +540,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/frontend/menus.cpp",
-					"from": "\t\t\tRelayList_FindGames();\n\n\t\t\t// And where this PC stands",
-					"to": "\t\t\t// And where this PC stands"
+					"from": "\t\t\tMenuData_SetMultiplayerRows();\n\t\t\tRelayList_FindGames();\n",
+					"to": "\t\t\tMenuData_SetMultiplayerRows();\n"
 				}
 			]
 		},
@@ -1050,88 +1050,8 @@
 			"changes": [
 				{
 					"file": "3dc/relay_list.cpp",
-					"from": "\tif (!hostIdentityGiven)\n\t{\n\t\tLogString(\"Relay list: this run has no identity to show joiners yet, so the game isn't put on the list\");\n\t\treturn;\n\t}\n\n",
+					"from": "\tif (!hostIdentityGiven)\n\t{\n\t\tLogString(\"Relay list: this game's own identity hasn't been given yet, so the game isn't put on the list\");\n\t\treturn;\n\t}\n\n",
 					"to": ""
-				}
-			]
-		},
-		{
-			"name": "an access answer with any HTTP status is read",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (status != 200 && status != 400 && status != 429 && status != 503)",
-					"to": "if (false)"
-				}
-			]
-		},
-		{
-			"name": "an access answer of any size is read",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (bytes > kRelayAccessMostAnswerBytes)",
-					"to": "if (false)"
-				}
-			]
-		},
-		{
-			"name": "an access answer with a 0 byte isn't looked at",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "\tif (!body || !answer)\n\t{\n\t\treturn kRelayListEndsTooSoon;\n\t}\n\n\tif (bytes > 0 && memchr(body, 0, bytes) != NULL)",
-					"to": "\tif (!body || !answer)\n\t{\n\t\treturn kRelayListEndsTooSoon;\n\t}\n\n\tif (false)"
-				}
-			]
-		},
-		{
-			"name": "an access answer's version isn't held to 1",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "{ \"v\", kKindNumber, 0, 1, 1, NULL, &version, NULL },\n\t\t\t{ \"fp\"",
-					"to": "{ \"v\", kKindNumber, 0, 0, 9, NULL, &version, NULL },\n\t\t\t{ \"fp\""
-				}
-			]
-		},
-		{
-			"name": "a word too long for any of the protocol's is called bad text, not a bad word",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "\tif (why == kRelayListBadText)\n\t{\n\t\treturn kRelayListBadWord;\n\t}\n",
-					"to": ""
-				}
-			]
-		},
-		{
-			"name": "more after an access answer is read",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "\tif (Next(r) != 0)\n\t{\n\t\treturn kRelayListMoreAfterTheEnd;",
-					"to": "\tif (false)\n\t{\n\t\treturn kRelayListMoreAfterTheEnd;"
-				}
-			]
-		},
-		{
-			"name": "a word is taken with any status",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (kAccessWords[i].status == status && strcmp(kAccessWords[i].word, word) == 0)",
-					"to": "if (strcmp(kAccessWords[i].word, word) == 0)"
-				}
-			]
-		},
-		{
-			"name": "an answer about another key is taken for this PC's",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (status == 200 && (!ours || memcmp(fingerprint, ours, sizeof(fingerprint)) != 0))",
-					"to": "if (status == 200 && !ours)"
 				}
 			]
 		},
@@ -1152,136 +1072,6 @@
 					"file": "3dc/relay_list_text.cpp",
 					"from": "if (letter > 0 && letter % 4 == 0)",
 					"to": "if (false)"
-				}
-			]
-		},
-		{
-			"name": "a name of 16 letters can be sent",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (length > kRelayAccessNameMostBytes)",
-					"to": "if (length > kRelayAccessNameMostBytes + 1)"
-				}
-			]
-		},
-		{
-			"name": "a name can have a \"",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "return byte >= 0x20 && byte <= 0x7E && c != '\"' && c != '\\\\';",
-					"to": "return byte >= 0x20 && byte <= 0x7E && c != '\\\\';"
-				}
-			]
-		},
-		{
-			"name": "a name can have a \\",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "return byte >= 0x20 && byte <= 0x7E && c != '\"' && c != '\\\\';",
-					"to": "return byte >= 0x20 && byte <= 0x7E && c != '\"';"
-				}
-			]
-		},
-		{
-			"name": "a name can start with a space",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (name[0] == ' ' || name[length - 1] == ' ')",
-					"to": "if (name[length - 1] == ' ')"
-				}
-			]
-		},
-		{
-			"name": "a name can end with a space",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (name[0] == ' ' || name[length - 1] == ' ')",
-					"to": "if (name[0] == ' ')"
-				}
-			]
-		},
-		{
-			"name": "a profile's name keeps the spaces at its start",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (IsAccessNameLetter(c) && !(c == ' ' && n == 0))",
-					"to": "if (IsAccessNameLetter(c))"
-				}
-			]
-		},
-		{
-			"name": "a profile's name keeps the spaces at its end",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "while (n > 0 && to[n - 1] == ' ')",
-					"to": "while (false)"
-				}
-			]
-		},
-		{
-			"name": "a profile's name is read past its room",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "profile && i < profileBytes && profile[i] && n < kRelayAccessNameMostBytes",
-					"to": "profile && profile[i] && n < kRelayAccessNameMostBytes"
-				}
-			]
-		},
-		{
-			"name": "an access request is sent with a name that breaks the rule",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "if (RelayAccess_NameRefusal(name) != kRelayAccessNameGood || !statics",
-					"to": "if (!statics"
-				}
-			]
-		},
-		{
-			"name": "an access request is sent for an identity never made",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": " || !statics || statics[0] != 0x04)",
-					"to": " || !statics)"
-				}
-			]
-		},
-		{
-			"name": "an access request is held to the other calls' 1 KB",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "return Finish(w, kRelayAccessMostBodyBytes);",
-					"to": "return Finish(w, kRelayListMostBodyBytes);"
-				}
-			]
-		},
-		{
-			"name": "the key is written in base64's web letters, - and _",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "\"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\"",
-					"to": "\"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_\""
-				}
-			]
-		},
-		{
-			"name": "the key's last three bytes aren't written",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "for (size_t i = 0; i + 3 <= size; i += 3)",
-					"to": "for (size_t i = 0; i + 3 < size; i += 3)"
 				}
 			]
 		},
@@ -1656,32 +1446,12 @@
 			]
 		},
 		{
-			"name": "an access answer's fingerprint is taken without the joining code's rule (the one reader of a fingerprint left, since item 6)",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "(why == kRelayListAccepted && !NetIdentity_FingerprintFromHex(hex, rule.bytes))",
-					"to": "false"
-				}
-			]
-		},
-		{
-			"name": "an access answer's bad fingerprint is called a bad text",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "return kRelayListBadFingerprint;",
-					"to": "return kRelayListBadText;"
-				}
-			]
-		},
-		{
-			"name": "a game's host id is read as the 16-byte fingerprint of before item 6, so every game's 96 digits are too long",
+			"name": "a game's host id is read as 32 hex digits, the fingerprint of before item 6, so every game's 96 digits are too long",
 			"changes": [
 				{
 					"file": "3dc/relay_list_text.cpp",
 					"from": "why = ReadString(r, hex, kNetIdentityIdHexBytes - 1, &length);",
-					"to": "why = ReadString(r, hex, kNetIdentityFingerprintHexBytes - 1, &length);"
+					"to": "why = ReadString(r, hex, 32, &length);"
 				}
 			]
 		},
@@ -1742,16 +1512,6 @@
 					"file": "3dc/relay_list.cpp",
 					"from": "\t\tif (HudsonRunIsOn)\n\t\t{\n\t\t\tuint8_t runHash[kServersTrustHashBytes];",
 					"to": "\t\tif (false)\n\t\t{\n\t\t\tuint8_t runHash[kServersTrustHashBytes];"
-				}
-			]
-		},
-		{
-			"name": "a profile's name never has letters left out, by the page's reckoning",
-			"changes": [
-				{
-					"file": "3dc/relay_list_text.cpp",
-					"from": "\t\tif (!IsAccessNameLetter(profile[i]))\n\t\t{\n\t\t\treturn true;\n\t\t}",
-					"to": "\t\tif (!IsAccessNameLetter(profile[i]))\n\t\t{\n\t\t\treturn false;\n\t\t}"
 				}
 			]
 		},
@@ -2031,16 +1791,6 @@
 				{
 					"file": "3dc/relay_list.cpp",
 					"from": "\t\tif (place >= 0 && place < kServersCfgMostLines)\n\t\t{\n\t\t\tshared->linePings[place] = visit ? visit->pingMs : -1;\n\t\t}\n",
-					"to": ""
-				}
-			]
-		},
-		{
-			"name": "SOURCE: an access request's visit files no ping",
-			"changes": [
-				{
-					"file": "3dc/relay_list.cpp",
-					"from": "\t\tshared->linePings[place] = visit ? visit->pingMs : -1;   // the line's ping, from this visit as from any (added 2026-11-11)\n",
 					"to": ""
 				}
 			]

@@ -249,8 +249,6 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "echo_sense.h"   // EchoSense_Always: the echo sense's scripted runs stamp their films with the frame and the vision mode
 #include "vision.h"       // CurrentVisionMode
 
-extern int GlobalFrameCounter;
-
 extern int MarineEpisodeNamed(const char *name);   // env_info.cpp
 extern int BuiltInEnvironmentNamed(const char *name);   // env_info.cpp
 extern bool MirroringActive;                       // kshape.cpp
@@ -269,6 +267,7 @@ void MakeMatrixFromDirection(VECTORCH *directionPtr, MATRIXCH *matrixPtr); // we
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;        // the camera
 extern int ToyShadowsMode;                         // d3d_render.cpp: the view being shown, and 0 is the one called OFF, with no shadow pass at all
 extern int ModuleArraySize;                        // how many rooms the level has
+extern int GlobalFrameCounter;                     // the game's frame count, stamped under a film's clock (added 2026-12-03 for the AvP port)
 void ViewSwitches_AskLighting(int choice);         // d3d_render.cpp: the way the game's commands and menu ask
 bool ViewSwitches_MainDrawWentThroughHeights();    // d3d_render.cpp
 
@@ -5145,19 +5144,36 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 
 		D3DLOCKED_RECT locked;
 
+		// A siege's film, a playing Hudson's, and each film of a pair (net=host or net=join) has a clock in its corner, so that the same moment
+		// can be found in the film from the other machine (join-films lines the two films up by it). Both games are on one machine, so they
+		// share its clock. Under it goes the game's frame number. The pair's films and the frame number added 2026-12-03 for the AvP port
+		// (MVP1's two-screen run). Modified 2026-12-03 for the AvP port: the frame number is the game's own (GlobalFrameCounter), the one the
+		// sim checksum's lines carry, so a moment in the film can be found among them, and the same one as the line beside the clock
+		// (online_screens_page.cpp, SyncLineInPlay), so the corner shows one frame number, not two. (Hudson's own lines count its frames
+		// from the level's start, framesDone, which is another number.)
+		bool const clockFilm = plan.siegeRoom[0] || plan.play || plan.netMode != kHudsonNetNone;
+
 		if (SUCCEEDED(hr))
 		{
-			// A siege's film, and a playing Hudson's, has a clock in its corner, so that the same moment can be found in the film from the other machine. Both games are on one machine, so
-			// they share its clock. Writing it means the picture can't be locked for reading only.
-			hr = copy->LockRect(&locked, NULL, (plan.siegeRoom[0] || plan.play || EchoSense_Always) ? 0 : D3DLOCK_READONLY);
+			// Writing the clock, or the echo sense's stamps below (EchoSense_Always), means the picture can't be locked for reading only
+			hr = copy->LockRect(&locked, NULL, (clockFilm || EchoSense_Always) ? 0 : D3DLOCK_READONLY);
 		}
 
 		if (SUCCEEDED(hr))
 		{
-			// filmclock=off (Frost 2026-11-20, the films for the public): no clock in the corner
-			if ((plan.siegeRoom[0] || plan.play) && !plan.filmClockOff && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
+			// filmclock=off (the films for the public): no clock in the corner, and no frame number
+			if (clockFilm && !plan.filmClockOff && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
 			{
 				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, GetTickCount());
+
+				// The frame number: the same figures, given the rows under the clock's, so the clock's own place (which join-films reads) is
+				// untouched
+				int const underTheClock = kHudsonStampFromTheEdge + kHudsonStampSquare * 5;
+
+				if ((int)filmSize.Height > underTheClock)
+				{
+					HudsonPlan_StampNumber((unsigned char *)locked.pBits + underTheClock * locked.Pitch, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height - underTheClock, (unsigned long)GlobalFrameCounter);
+				}
 			}
 
 			// -renderechoalways (the echo sense's scripted runs, echo_sense.h): the clock in the corner, and under it the frame the picture is
@@ -8634,6 +8650,60 @@ void Hudson_NetSayAnNpcDied(int deathCode)
 	}
 }
 
+// say= (added 2026-12-03 for the AvP port, the two-player test): a chat line from the other machine, by the player who sent it and its
+// length. Its words stay out of the log, as they are a player's own. At most 500, so a game that floods them can't fill the log.
+void Hudson_NetSayAChatLineArrived(int fromPlayer, int letters)
+{
+	static int said = 0;
+
+	if (!HudsonRunIsOn || plan.netMode == kHudsonNetNone || said >= 500)
+	{
+		return;
+	}
+
+	said++;
+
+	char line[100];
+
+	_snprintf(line, sizeof(line) - 1, "net: a chat line arrived from player %d, %d letters", fromPlayer, letters);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+}
+
+// say=N: N seconds after the smoke test, once in the run, the host sends the other player one chat line, the way a player's typed line goes
+// (AddNetMsg_ChatBroadcast, to every player, not only his own kind). The game sends only while it's playing, so until then it waits. The log
+// says how many letters went, as the other game's says how many came (Hudson_NetSayAChatLineArrived).
+static void Hudson_NetSayAtItsTime(DWORD now)
+{
+	static DWORD smokeOverAt = 0;
+	static bool said = false;
+
+	if (plan.sayAtSeconds == 0 || said || plan.netMode != kHudsonNetHost)
+	{
+		return;
+	}
+
+	if (smokeOverAt == 0)
+	{
+		smokeOverAt = now;
+	}
+
+	if (now - smokeOverAt < (DWORD)plan.sayAtSeconds * 1000 || netGameData.myGameState != NGS_Playing)
+	{
+		return;
+	}
+
+	static char words[] = "Hudson here, can you read this";
+	said = true;
+	AddNetMsg_ChatBroadcast(words, FALSE);
+
+	char line[80];
+
+	_snprintf(line, sizeof(line) - 1, "hudson: a chat line is sent, %d letters", (int)(sizeof(words) - 1));
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+}
+
 void Hudson_NetSayAHit(int ammo, STRATEGYBLOCK const *hit)
 {
 	static int said = 0;
@@ -11614,6 +11684,8 @@ void Hudson_NetInput(void *playerStatus)
 		started = now;
 		return;
 	}
+
+	Hudson_NetSayAtItsTime(now);
 
 	if (plan.coopWalk)
 	{

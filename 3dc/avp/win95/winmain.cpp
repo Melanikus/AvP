@@ -108,6 +108,7 @@
 #include "FastFile.h"
 #include "console.h"
 #include "new_dynamic_collisions.h"
+#include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 
 #if debug
@@ -387,6 +388,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		// its own for a test (relay_auto.h). Read once -dev is, since they do nothing without it.
 		RelayAuto_ReadCommandLine(command_line, DevMode != 0);
 
+		// -dev -syncline: the HOST/JOIN, frame and ping line in a game a person plays (online_screens_page.h). Added 2026-12-03 for the
+		// AvP port.
+		OnlinePlay_ReadCommandLine(command_line, DevMode != 0);
+
 		// -dev -onlinescreens: every online-play screen, once, at the menus, with made-up games and no network, for pictures. A word only,
 		// with no value after it.
 		if (CommandLineHasWord(command_line, "-onlinescreens"))
@@ -579,6 +584,92 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			// It only acts while the routes are compared. When switches were found anywhere in a word, -staticcompare was found inside
 			// this one and turned the comparing on, so this still does that.
 			StaticSurfaceCompare = 1;
+		}
+		// The render seam (render_seam.h): the render lists through the seam's renderer, a frame's lists drawn both ways and compared, and
+		// the compare's own check that it can find a difference. Added 2026-12-03 for the AvP port.
+		extern bool RenderSeam_New;
+		extern bool RenderSeam_DropCheck;
+		extern int RenderSeam_CompareFrame;
+		extern int RenderSeam_CompareEvery;
+		extern bool RenderSeam_FixedTime;
+		extern bool RenderSeam_DropSurface;
+		extern bool RenderSeam_DropLight;
+		if (devSwitch("-renderdroplight"))
+		{
+			RenderSeam_DropLight = true;
+		}
+		if (devSwitch("-renderdropsurface"))
+		{
+			RenderSeam_DropSurface = true;
+		}
+		extern int RenderSeam_ScreenAt;
+		extern int RenderSeam_ScreenEvery;
+		if (devSwitch("-renderfixedtime"))
+		{
+			// The random numbers were started from the clock before the switches were read (SetFastRandom above): from a fixed number now
+			RenderSeam_FixedTime = true;
+			FastRandom_StartFrom(1);
+			LogString("render seam: every frame counts as 16 ms, and the random numbers start from 1 (-renderfixedtime)");
+		}
+		for (int which = 0; which < 2; which++)
+		{
+			char const *const switchName = which == 0 ? "-renderscreenat=" : "-renderscreenevery=";
+			char const *const screenSwitch = devNumber(switchName);
+			if (screenSwitch)
+			{
+				char *afterNumber = 0;
+				long const asked = strtol(screenSwitch + strlen(switchName), &afterNumber, 10);
+				if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+				{
+					(which == 0 ? RenderSeam_ScreenAt : RenderSeam_ScreenEvery) = (int)asked;
+					LogString(std::string("render seam: whole screens are saved: ") + switchName + std::to_string(asked));
+				}
+				else
+				{
+					LogString(std::string("render seam: ") + switchName + " takes a number from 1 to 1000000, so no screen is saved for it");
+				}
+			}
+		}
+		if (devSwitch("-rendernew"))
+		{
+			RenderSeam_New = true;
+			LogString("render seam: the render lists go through the seam's Direct3D 9 renderer (-rendernew)");
+		}
+		if (devSwitch("-renderdropcheck"))
+		{
+			RenderSeam_DropCheck = true;
+			LogString("render seam: the seam leaves out every other polygon, so the compare must find a difference (-renderdropcheck)");
+		}
+		char const *compareSwitch = devNumber("-rendercompare=");
+		if (compareSwitch)
+		{
+			// a frame from 1 to 1,000,000; anything else compares nothing, rather than quietly comparing a frame nobody asked for
+			char *afterNumber = 0;
+			long const asked = strtol(compareSwitch + strlen("-rendercompare="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				RenderSeam_CompareFrame = (int)asked;
+				LogString("render seam: frame " + std::to_string(asked) + "'s render lists are drawn both ways and compared (-rendercompare)");
+			}
+			else
+			{
+				LogString("render seam: -rendercompare= takes a frame from 1 to 1000000, so nothing is compared");
+			}
+		}
+		char const *everySwitch = devNumber("-rendercompareevery=");
+		if (everySwitch)
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(everySwitch + strlen("-rendercompareevery="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 100000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				RenderSeam_CompareEvery = (int)asked;
+				LogString("render seam: every " + std::to_string(asked) + "th frame's render lists are drawn both ways and compared (-rendercompareevery)");
+			}
+			else
+			{
+				LogString("render seam: -rendercompareevery= takes a number of frames from 1 to 100000, so nothing more is compared");
+			}
 		}
 		extern int KeptPrismsOff;
 		// not -nokeptprisms, for the same reason as -shadowsoff

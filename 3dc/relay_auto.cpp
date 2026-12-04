@@ -30,6 +30,29 @@ namespace
 		CheckForWindowsMessages();
 		return bRunning;
 	}
+
+	// Modified 2026-12-03 for the AvP port: once a wait has run out, where each line stands, in fixed words (no address, code or region);
+	// since version 118, its own state, as approval is gone
+	void SayEachLinesState(void)
+	{
+		for (int place = 0; place < RelayList_LineCount(); place++)
+		{
+			RelayListLineNow now;
+
+			if (!RelayList_LineNow(place, &now))
+			{
+				continue;
+			}
+
+			const char *const words = now.state == kRelayLineNoYes ? "no yes yet"
+				: now.state == kRelayLineAsking ? "being asked, no answer yet"
+				: now.state == kRelayLineAnswered ? "answered"
+				: now.state == kRelayLineNotAsked ? "not asked: past the lines one find asks"
+				: "no answer it could use";
+			LogString("relay auto: servers.cfg's good line " + std::to_string(place + 1) + "'s state: " + words +
+				(now.state == kRelayLineNoAnswer && now.why ? std::string(": ") + now.why : std::string()));
+		}
+	}
 }
 
 void RelayAuto_ReadCommandLine(const char *commandLine, bool developer)
@@ -85,10 +108,12 @@ int RelayAuto_Mode(void)
 
 // Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): a run's host needs a line to host on, as a player
 // chooses one on the Host on row. Nothing chooses for a player; a run is a test of the game, and it chooses the first line that has
-// approved its PC, saying so in its log, once the list's visits have said which those are.
+// answered, saying so in its log, once the list's visits have said which those are.
 bool RelayAuto_WaitForRelays(void)
 {
-	LogString("relay auto: asking every line for its state, to host on one that has approved this copy");
+	// Modified 2026-12-03 for the AvP port (version 118: approval is gone): the find is all it asks, as a player's pages do; a line can be
+	// hosted on once its own visit has answered (relay_list.cpp, LineAnswered), and no access request is sent
+	LogString("relay auto: asking every line for its state, to host on the first that answers");
 	RelayList_FindGames();
 
 	DWORD const started = GetTickCount();
@@ -96,18 +121,19 @@ bool RelayAuto_WaitForRelays(void)
 
 	while (GetTickCount() - started < kRelayAutoRelaysWithinMs && KeepAnswering())
 	{
-		int const approved = RelayList_ApprovedLines(places, kServersCfgMostLines);
+		int const answered = RelayList_AnsweredLines(places, kServersCfgMostLines);
 
-		if (approved > 0 && RelayList_HostOn(places[0]))
+		if (answered > 0 && RelayList_HostOn(places[0]))
 		{
-			LogString("relay auto: this run hosts on servers.cfg's line " + std::to_string(places[0] + 1) + " of the good ones, the first that approved it");
+			LogString("relay auto: this run hosts on servers.cfg's line " + std::to_string(places[0] + 1) + " of the good ones, the first that answered");
 			return true;
 		}
 
 		Sleep(kRelayAutoWaitMs);
 	}
 
-	LogString("relay auto: no line approved this copy in time, so it hosts nothing");
+	LogString("relay auto: no line answered in time, so it hosts nothing");
+	SayEachLinesState();
 	return false;
 }
 
@@ -115,6 +141,8 @@ int RelayAuto_FindAGame(void)
 {
 	// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): every line's games, and the game is joined through its
 	// own line (its relay comes from that line, so there's nothing more to wait for once the game has come)
+	// Modified 2026-12-03 for the AvP port: a joiner sends no access request (none is sent at all since version 118): a server's relay
+	// checks the joiner itself as it joins.
 	LogString("relay auto: asking every line for games of this version");
 	RelayList_FindGames();
 

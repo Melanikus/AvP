@@ -518,18 +518,10 @@ void MenuData_SetMultiplayerRows(void)
 // the AvP port, in place of the Multiplayer page's Host on row.
 static AVPMENU_ELEMENT AvPMenu_HostOn[kHostPageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };
 
-// The Online page (online_page.h): its rows are written as it opens, a row for each servers.cfg line, then its own four and the end, so
+// The Online page (online_page.h): its rows are written as it opens, a row for each servers.cfg line, then its own rows and the end, so
 // only its first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11 by
 // Melanikus for the AvP port, in place of the Servers page and the one-server Online access page.
 static AVPMENU_ELEMENT AvPMenu_Online[kOnlinePageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };
-
-// The question before a new identity: No comes first, so an Enter pressed by chance keeps the identity
-static AVPMENU_ELEMENT AvPMenu_OnlineNewIdentity[]=
-{
-	{AVPMENU_ELEMENT_ONLINE_ACCESS,	{TEXTSTRING_ACCESS_NEWID_NO},	{kOnlineNewIdentityNo},	{0},	{0},	TEXTSTRING_BLANK},
-	{AVPMENU_ELEMENT_ONLINE_ACCESS,	{TEXTSTRING_ACCESS_NEWID_YES},	{kOnlineNewIdentityYes},	{0},	{0},	TEXTSTRING_BLANK},
-	{AVPMENU_ELEMENT_ENDOFMENU}
-};
 
 // The player's yes to one servers.cfg line (server_yes_page.h; added 2026-11-10 by Melanikus for the AvP port, #175's last part): No
 // comes first, so an Enter pressed by chance sends nothing to the server
@@ -1230,9 +1222,6 @@ AVPMENU AvPMenusData[]=
 
 	// AVPMENU_ONLINE (2026-11-11): Esc goes back to the Multiplayer page
 	{AVPMENU_FONT_SMALL,	TEXTSTRING_ONLINE_ROW,			AvPMenu_Online,					AVPMENU_MULTIPLAYER, 0},
-
-	// AVPMENU_ONLINE_NEW_IDENTITY
-	{AVPMENU_FONT_SMALL,	TEXTSTRING_ACCESS_NEWID,			AvPMenu_OnlineNewIdentity,					AVPMENU_ONLINE, 0},
 
 	// AVPMENU_SERVER_YES: Esc goes back to the Online page, as a no does
 	{AVPMENU_FONT_SMALL,	TEXTSTRING_SERVERYES_TITLE,			AvPMenu_ServerYes,					AVPMENU_ONLINE, 0},

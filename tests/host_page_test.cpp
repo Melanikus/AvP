@@ -3,10 +3,11 @@
 //
 // WHAT IT'S FOR: the owner's rulings "they will choose their friends' server", "Not 'least'" [ping], "No auto choice, they choose" and
 // "Yes 'host' <ny - ping>, <eu - ping>, <we - ping> on host screen". The page shows every servers.cfg line on the menus' 640 by 480 grid,
-// so nothing may be drawn off it or over anything else, and every line must be reachable. Only a line that can be hosted on (yes, approved,
-// answered) is ever chosen, and only by Enter on its own row: the page's own question chooses nothing. What a host sent (its players) is
-// hostile and is held to its limits. The words are never a printf form. The page's rules (host_page_rules.h) are tried here directly, with
-// 0, 1, 2, 8, 9 and 64 lines, and every chosen row. The game's half (host_page.cpp, menus.cpp) is read as text below, as other tests do.
+// so nothing may be drawn off it or over anything else, and every line must be reachable. Only a line that can be hosted on (yes,
+// answered; no approval since version 118, modified 2026-12-03 for the AvP port) is ever chosen, and only by Enter on its own row: the
+// page's own question chooses nothing. What a host sent (its players) is hostile and is held to its limits. The words are never a
+// printf form. The page's rules (host_page_rules.h) are tried here directly, with 0, 1, 2, 8, 9 and 64 lines, and every chosen row. The
+// game's half (host_page.cpp, menus.cpp) is read as text below, as other tests do.
 //
 // Nothing here uses the network or the disk, but for reading the game's own source files.
 
@@ -130,7 +131,7 @@ int main()
 	// THE LAYOUT: every number of lines up to servers.cfg's 64, and more
 	TheRowsFit(0, "with no line, no row is shown");
 	TheRowsFit(1, "with 1 line, its row fits");
-	TheRowsFit(2, "with 2 lines (New York and Frankfurt), both rows fit");
+	TheRowsFit(2, "with 2 lines (New York and one added by hand), both rows fit");
 	TheRowsFit(8, "with 8 lines, the most one find asks, all 8 rows fit at once");
 	TheRowsFit(9, "with 9 lines, a screenful at a time, every row fits");
 	TheRowsFit(64, "with 64 lines, servers.cfg's limit, every row fits");
@@ -164,39 +165,28 @@ int main()
 	HostPage_CountLine(20, HostPage_View(20, 10), countLine, sizeof(countLine));
 	Check(strcmp(countLine, "9-16 / 20") == 0, "with more, which lines are shown: \"9-16 / 20\"");
 
-	// WHAT A ROW SAYS: only a line with its yes, approved, and answered can be hosted on; every other line says why
+	// WHAT A ROW SAYS: only a line with its yes that answered can be hosted on; every other line says why. Modified 2026-12-03 for the
+	// AvP port (version 118: approval is gone, so a line's state alone says it)
 	int const states[] = { kRelayLineNoYes, kRelayLineAsking, kRelayLineAnswered, kRelayLineNoAnswer, kRelayLineNotAsked, -1, 99 };
-	int const accesses[] = { kRelayAccessNotAsked, kRelayAccessAsking, kRelayAccessWaitingApproval, kRelayAccessIsApproved,
-		kRelayAccessIsRefused, kRelayAccessNoAnswer, -1, 99 };
-	bool onlyApprovedAnswered = true;
-	bool yesFirst = true;
+	bool onlyAnswered = true;
 
 	for (int state : states)
 	{
-		for (int access : accesses)
-		{
-			HostPageSays const says = HostPage_Says(state, access);
-			bool const canHost = says == kHostPageSaysCanHost;
-			onlyApprovedAnswered = onlyApprovedAnswered && canHost == (state == kRelayLineAnswered && access == kRelayAccessIsApproved);
-			yesFirst = yesFirst && (state != kRelayLineNoYes || says == kHostPageSaysNoYes);
-		}
+		onlyAnswered = onlyAnswered && (HostPage_Says(state) == kHostPageSaysCanHost) == (state == kRelayLineAnswered);
 	}
 
-	Check(onlyApprovedAnswered, "of every state and every access, only an approved line that answered can be hosted on");
-	Check(yesFirst, "a line without the yes says so first, whatever its access");
-	Check(HostPage_Says(kRelayLineAnswered, kRelayAccessIsRefused) == kHostPageSaysRefused, "a line whose owner refused this PC says so");
-	Check(HostPage_Says(kRelayLineAnswered, kRelayAccessWaitingApproval) == kHostPageSaysNotApproved &&
-		HostPage_Says(kRelayLineAnswered, kRelayAccessNotAsked) == kHostPageSaysNotApproved, "a line not approved yet says so");
-	Check(HostPage_Says(kRelayLineNoAnswer, kRelayAccessIsApproved) == kHostPageSaysNoAnswer &&
-		HostPage_Says(kRelayLineAsking, kRelayAccessIsApproved) == kHostPageSaysAsking &&
-		HostPage_Says(kRelayLineNotAsked, kRelayAccessIsApproved) == kHostPageSaysNotAsked,
-		"an approved line that didn't answer, is being asked, or wasn't asked, says which");
+	Check(onlyAnswered, "of every state, only a line that answered can be hosted on");
+	Check(HostPage_Says(kRelayLineNoYes) == kHostPageSaysNoYes && HostPage_Says(kRelayLineNoAnswer) == kHostPageSaysNoAnswer &&
+		HostPage_Says(kRelayLineAsking) == kHostPageSaysAsking && HostPage_Says(kRelayLineNotAsked) == kHostPageSaysNotAsked,
+		"a line without the yes, that didn't answer, that is being asked, or that wasn't asked, says which");
+	Check(HostPage_Says(99) == kHostPageSaysAsking && kHostPageSaysCount == 5,
+		"a state the page doesn't know can't be hosted on, and those five are all a row can say");
 
 	// WHAT ENTER DOES: the question chooses nothing; only a line that can be hosted on is chosen
 	bool questionChoosesNothing = true;
 	bool onlyCanHostChosen = true;
 
-	for (int says = kHostPageSaysCanHost; says <= kHostPageSaysNotAsked; says++)
+	for (int says = kHostPageSaysCanHost; says < kHostPageSaysCount; says++)
 	{
 		HostPageSays const s = static_cast<HostPageSays>(says);
 		questionChoosesNothing = questionChoosesNothing && HostPage_Pressed(true, s) == kHostPageSayChoose;
@@ -251,28 +241,42 @@ int main()
 	HostPage_PingWords(123456, kRelayLineAnswered, "ms", "Asking...", ping, sizeof(ping));
 	Check(strcmp(ping, "9999 ms") == 0, "and a round trip past 9999 ms is taken as 9999");
 
-	// THE WORDS: never a printf form, and R-SRV-P3's own words for a line not approved yet
+	// THE WORDS: never a printf form (modified 2026-12-03 for the AvP port, version 118: no line is "not approved" any more, so no
+	// why needs the line's name)
 	HostPageWords words = {};
-	words.before[kHostPageSaysNotApproved] = "Not approved on ";
-	words.after[kHostPageSaysNotApproved] = " yet: ask on the Online page";
 	words.before[kHostPageSaysNoAnswer] = "no answer: ";
 	words.before[kHostPageSaysNotAsked] = "not asked: only the first ";
 	words.after[kHostPageSaysNotAsked] = " servers in servers.cfg are asked";
 	words.before[kHostPageSaysNoYes] = "100%s %n";
 	char line[200];
-	HostPage_WhyLine(words, kHostPageSaysNotApproved, "Frankfurt", NULL, line, sizeof(line));
-	Check(strcmp(line, "Not approved on Frankfurt yet: ask on the Online page") == 0, "a line not approved yet: \"Not approved on <name> yet: ask on the Online page\" (R-SRV-P3)");
-	HostPage_WhyLine(words, kHostPageSaysNoAnswer, "New York", "the server couldn't be reached", line, sizeof(line));
+	HostPage_WhyLine(words, kHostPageSaysNoAnswer, "the server couldn't be reached", line, sizeof(line));
 	Check(strcmp(line, "no answer: the server couldn't be reached") == 0, "a line that didn't answer: the game's own why");
-	HostPage_WhyLine(words, kHostPageSaysNotAsked, "Ninth", NULL, line, sizeof(line));
+	HostPage_WhyLine(words, kHostPageSaysNotAsked, NULL, line, sizeof(line));
 	Check(strcmp(line, "not asked: only the first 8 servers in servers.cfg are asked") == 0, "a line past the ones a find asks: how many are asked");
-	HostPage_WhyLine(words, kHostPageSaysNoYes, "X", NULL, line, sizeof(line));
+	HostPage_WhyLine(words, kHostPageSaysNoYes, NULL, line, sizeof(line));
 	Check(strcmp(line, "100%s %n") == 0, "a % in the language file is only a letter, never a printf form");
-	HostPage_WhyLine(words, kHostPageSaysCanHost, "X", NULL, line, sizeof(line));
+	HostPage_WhyLine(words, kHostPageSaysCanHost, NULL, line, sizeof(line));
 	Check(line[0] == 0, "a line that can be chosen has no why");
 	char small[8];
-	HostPage_WhyLine(words, kHostPageSaysNotApproved, "Frankfurt", NULL, small, sizeof(small));
+	HostPage_WhyLine(words, kHostPageSaysNoAnswer, "the server couldn't be reached", small, sizeof(small));
 	Check(strlen(small) == sizeof(small) - 1, "a why too long for its room is cut, and always ended");
+
+	// THE WORDS SINCE VERSION 118 (modified 2026-12-03 for the AvP port: approval is gone): no page says a server approved or refused
+	// this PC, or must let it in, or that a player asks one for access, and the host page says a server that answered can be chosen.
+	std::string const language = FileText("3dc/avp/language.cpp");
+	Check(!Has(language, "\"Not approved on \"") && !Has(language, "refused this PC") && !Has(language, "approved you") &&
+		!Has(language, "let this PC in") && !Has(language, "for access") &&
+		Has(language, "\t\"Host your game on this server: players join it through its relay. Only a server that answered can be chosen.\",\n") &&
+		Has(language, "\t\"No server can be hosted on now: each row says why.\",\n"),
+		"no page's words say a server approved or refused this PC, must let it in, or is asked for access; the host page says a server that "
+		"answered can be chosen");
+	// And a relay that doesn't answer a handshake (added 2026-12-03 for the AvP port, version 118): the relay answers no refusal, so its
+	// words say what it may be and what the player can do, never to ask for access, which nothing does any more. A wrong password has
+	// words of its own (NetRelay_WhyAfterPassword).
+	std::string const networking = FileText("3dc/networking.cpp");
+	Check(!Has(networking, "for access") && !Has(networking, "been approved") &&
+		Has(networking, "case kNetRelayV2NoAnswer: return \"the relay didn't answer (it may be down or busy, or this PC's key may be banned there: try again in a moment)\";\n"),
+		"a relay that didn't answer is told in words that say what it may be and to try again, never to ask for access");
 
 	// THE GAME'S HALF, read as text: what the rules can't prove alone
 	printf("The game's half (host_page.cpp, menus.cpp)\n");
@@ -344,21 +348,43 @@ int main()
 	size_t const off = top.find("\tif (!RelayList_PlaysOnline())\n\t{\n\t\tSmallLine(GetTextString(TEXTSTRING_ONLINE_OFF), kOnlinePageRefusedTop, ONE_FIXED / 2);\n\t\treturn;\n\t}\n");
 	Check(off != std::string::npos && off < top.find("const char *const fileWords = RelayList_FileWords();") && Count(online, "TEXTSTRING_ONLINE_OFF") == 1 &&
 		!Has(online, "RelayList_HasNoServersFile"), "and in a build that plays no online games, the Online page says so in one line, before any file's words");
-	Check(Has(top, "\tif (lineCount > 0 && haveIdentity && ourCode[0])\n") && Has(top, "\tif (lineCount > 0 && answer != TEXTSTRING_BLANK)\n"),
-		"WITH NO SERVER the Online page draws no access code, and no answer of the identity's");
+	// Modified 2026-12-02 (the open servers): the page draws no access code at all now
+	Check(!Has(top, "ourCode") && !Has(online, "ourCode") && Has(top, "\tif (lineCount > 0 && answer != TEXTSTRING_BLANK)\n"),
+		"the Online page draws no access code at all, and WITH NO SERVER no answer of the identity's");
+	// (Modified 2026-12-02, the open servers' password: the rows are written by WriteTheRows, which also gives a line that asks for a
+	// password its Password row, and each row's line and kind)
 	std::string const onlinePageOpened = Slice(online, "bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)\n{", "\n}\n");
-	Check(Has(onlinePageOpened, "\tif (lineCount > 0)\n\t{\n\t\trows[row++] = name;\n\t\trows[row++] = copy;\n\t\trows[row++] = newIdentity;\n\t}\n\n\trows[row++] = back;\n") &&
-		Count(onlinePageOpened, "rows[row++] =") == 5, "and its rows are only Back: the name to send, Copy access code and Make a new identity come only with a server");
-	// AND IT NEITHER LOADS NOR MAKES THIS PC'S IDENTITY (PO's call, 2026-11-11, Tao 1): a private key on disk it would never use. Every way
-	// the pages reach it asks first, and nothing else on them calls the identity's two doors. With online play the identity is loaded as before.
-	std::string const take = Slice(online, "\tvoid TakeTheIdentity(void)\n\t{", "\n\t}\n");
-	size_t const takeGate = take.find("\t\tif (!RelayList_PlaysOnline())\n\t\t{\n\t\t\thaveIdentity = false;\n\t\t\tourCode[0] = '\\0';\n\t\t\treturn;\n\t\t}\n");
-	Check(takeGate != std::string::npos && takeGate < take.find("\t\thaveIdentity = Net_OurIdentity(ourStatics, ourFingerprint);\n") && Count(online, "Net_OurIdentity(") == 1,
-		"WITHOUT ONLINE PLAY the pages never load or make this PC's identity; with it, they load it as before");
-	std::string const makeNew = Slice(online, "\t\tcase kOnlineNewIdentityYes:\n\t\t{", "\n\t\t}\n");
-	size_t const makeGate = makeNew.find("\t\t\tif (!RelayList_PlaysOnline())\n\t\t\t{\n\t\t\t\t*page = AVPMENU_ONLINE;\n\t\t\t\treturn true;\n\t\t\t}\n");
-	Check(makeGate != std::string::npos && makeGate < makeNew.find("Net_MakeNewIdentity()") && Count(online, "Net_MakeNewIdentity(") == 1,
-		"and a new identity is never made without online play, even if its question were reached");
+	std::string const written = Slice(online, "void WriteTheRows(AVPMENU_ELEMENT *rows)\n\t{", "\n\t}\n");
+	// (Modified 2026-12-03 for the AvP port, version 118: no name to send any more, as no access request is sent)
+	// (Modified 2026-12-03 for the AvP port, version 118: no identity is kept, so no Make a new identity either)
+	Check(Has(onlinePageOpened, "\tWriteTheRows(rows);\n") &&
+		Has(written, "\n\t\trowLines[row] = lineCount;\n\t\trowKinds[row] = kRowBack;\n\t\trows[row++] = back;\n") &&
+		Count(written, "rows[row++] =") == 3 && !Has(written, "kRowName") && !Has(written, "newIdentity") && !Has(online, "kRowNewIdentity"),
+		"and its own row is only Back (no Make a new identity since version 118, no Copy access code since the open servers, no name to send)");
+	// THE PASSWORD ROWS (added 2026-12-02, the open servers): a line that asks for a password gets a Password row right after its own,
+	// typed into that line's own run-only text (relay_list.cpp), drawn by the page as a * for each character; the rows are written again
+	// for a line found to ask later, never while something is being typed
+	Check(Has(written, "char *const text = linesAsk[place] ? RelayList_PasswordTextOn(place) : NULL;") && Has(written, "{(int*)text}, {0}, TEXTSTRING_ONLINE_PASSWORD_HELP};") &&
+		Has(written, "rowKinds[row] = kRowPassword;"), "a line that asks for a password gets a Password row, right after its own, typed into that line's own text");
+	std::string const passwordRows = Slice(online, "bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing)\n{", "\n}\n");
+	Check(Has(passwordRows, "OnlineLines_PasswordLine(words, typed, NetRelay_PasswordIsGood(row->TextPtr, typed), refused, typing, field, sizeof(field));") &&
+		Count(passwordRows, "row->TextPtr") == 2, "it's drawn as stars: what's typed is only measured and checked, never drawn");
+	std::string const passwordMenus = FileText("3dc/avp/win95/frontend/menus.cpp");
+	Check(Has(passwordMenus, "bool const mayRewrite = AvPMenus.CurrentMenu == AVPMENU_ONLINE && !AvPMenus.UserEnteringText;") &&
+		Has(passwordMenus, "if (OnlineLines_Frame(mayRewrite ? &chosen : NULL))"), "the rows are written again for a line found to ask later, never while something is typed");
+	Check(Has(online, "\tif (row->ElementID == AVPMENU_ELEMENT_TEXTFIELD)\n\t{\n\t\treturn -1;\n\t}") && !Has(online, "OnlinePageName"),
+		"and no text field is drawn as one of the page's own rows: a Password row never is (version 118: the name to send was the one)");
+	// AND NO PAGE HOLDS AN IDENTITY OF THIS PC'S (modified 2026-12-03 for the AvP port, version 118). Since 2026-11-11 the pages never
+	// loaded or made one without online play (Tao 1: a private key on disk the game would never use). Now no identity is kept on this PC
+	// at all: a relay knows the player by an ID worked out from the PC and the line as it's sent (net_player_id.h), and nothing on the
+	// pages can change it. So there is nothing to load, to make, or to ask about, and no page for the question.
+	std::string const menusHeader = FileText("3dc/avp/win95/frontend/menus.h");
+	Check(online.size() > 1000 && menusHeader.size() > 1000 && !Has(online, "TakeTheIdentity") && !Has(online, "Net_OurIdentity") &&
+		!Has(online, "Net_MakeNewIdentity") && !Has(online, "Net_KeptIdentityResult") && !Has(online, "net_identity_run.h") &&
+		!Has(online, "kOnlineNewIdentity") && !Has(menusHeader, "AVPMENU_ONLINE_NEW_IDENTITY") &&
+		!Has(FileText("3dc/avp/win95/frontend/online_page.h"), "OnlineLines_DrawQuestion") &&
+		!Has(FileText("3dc/avp/win95/frontend/menu_data.cpp"), "AvPMenu_OnlineNewIdentity"),
+		"the pages neither load, make nor ask about an identity of this PC's: none is kept since version 118, and its question's page is gone");
 	Check(Has(FileText("3dc/avp/language.cpp"), "\t\"servers.cfg isn't used:\",\n\t\"This version of the game plays no online games: online play comes in a later release.\",\n") &&
 		Has(FileText("3dc/avp/langenum.h"), "\tTEXTSTRING_SERVERS_FILE_NOT_USED,        // before the game's words for why no line is used (RelayList_FileWords)\n"
 		"\tTEXTSTRING_ONLINE_OFF,"), "and those words are \"This version of the game plays no online games: online play comes in a later release.\", in their id's place");

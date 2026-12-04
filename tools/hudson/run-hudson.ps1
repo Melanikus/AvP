@@ -32,7 +32,7 @@ every second and a half. -LampKind real makes it a real light with real shadows,
 -SaveAt 20 saves the game 20 seconds in, once in the run, as the console's QUICKSAVE does. hudson-result.txt's save= line says what came of it: written (the save file is there, its first block the game's own, no <file>.new left), not-a-save, new-file-left, not-written, no-file-name, asked (the run ended before the game carried it out) or not-yet (the run ended before save='s time). The save file is kept with the run. The game saves nothing in a network game, in a skirmish (-Class, -ListPlace) or on a custom map, so Hudson refuses save= there, saying why.
 -Net host or -Net join makes this one of two games on this machine, on its own address only. tools\hudson\run-net-pair.ps1 runs both, and that's the way to use it. -NetPartner is the other game's folder: it's the only other game this will start alongside.
 
-Asking the relays' list for access, as a player does, in a run of its own with no -Net: it stays at the menus, presses the Online access page, saves a picture of it, and ends there. -Access request, -Access check (with -AccessWait, seconds to wait first, 61 or more) or -Access newid. It needs -Relay and -ServersLine for the server it asks, and -SecondCopy for the second copy's own identity. The host of a pair can answer a player asking to join with -Answer letin or no (-AnswerAfter, its seconds), and the joiner can find the host through Find Games with -FindGames; run-net-pair.ps1 passes those as -HostAnswer and -JoinFindGames:
+Asking the relays' list for access, as a player does, in a run of its own with no -Net: it stays at the menus, presses the Online access page, saves a picture of it, and ends there. -Access request, -Access check (with -AccessWait, seconds to wait first, 61 or more). It needs -Relay and -ServersLine for the server it asks, and -SecondCopy for the second copy's own identity. The host of a pair can answer a player asking to join with -Answer letin or no (-AnswerAfter, its seconds), and the joiner can find the host through Find Games with -FindGames; run-net-pair.ps1 passes those as -HostAnswer and -JoinFindGames:
 
   powershell -ExecutionPolicy Bypass -File tools\hudson\run-hudson.ps1 -GameFolder C:\Games\AvP-test -Level derelict -Frames 6000 -Relay -ServersLine "127.0.0.1:8443:27500 <fingerprint> Local" -Access request
 
@@ -132,6 +132,7 @@ param(
     [string]$Combat = '',
     [string]$Static = '',
     [string]$ShadowSwitches = '',
+    [string]$RenderSwitches = '', # the game's own render seam switches (3dc/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
     [switch]$HoldFire,     # in a watched fight he never fires, so that the alien reaches him
@@ -173,6 +174,7 @@ param(
     [int]$Gun = 0,
     [string]$Species = '',
     [int]$DieAt = 0,       # he dies this many seconds in, once in the run, and "presses a key" three seconds later
+    [int]$SayAt = 0,       # with -Net host: one chat line to the other player this many seconds after the smoke test, once in the run (added 2026-12-03)
     [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
     [string]$Difficulty = '', # easy, medium or hard, in single player or for a campaign
     [switch]$Meets,        # the log says what the player meets when the level starts, for comparing runs
@@ -249,7 +251,7 @@ param(
     [switch]$MenuPictures,        # menus=pictures: a run with no -Net that stays at the menus, pictures main, Multiplayer, Online access and Options, and the intro's copyright screen and logo, and ends
     # Added 2026-11-10 by Melanikus (Third) for the AvP port: the presses Hudson knows (hudson_plan.cpp's access=, accesswait=, answer=,
     # answerafter= and findgames=), so a run can use them. Each is checked below to the shape and range Hudson itself takes
-    [string]$Access = '',         # request, check or newid: a run with no -Net that stays at the menus and presses the Online access page's Request access, Check again, or Make a new identity. Needs -Relay, for the list's lines
+    [string]$Access = '',         # request or check: a run with no -Net that stays at the menus and presses the Online access page's Request access or Check again. Needs -Relay, for the list's lines
     [int]$AccessWait = 0,         # with -Access check: seconds before Check again is pressed, 61 to 3600, past the list's minute between calls
     [string]$Answer = '',         # letin or no: with -Net host, the host's answer to a player asking to join, pressed on the page's own rows
     [int]$AnswerAfter = 0,        # with -Answer: seconds before the host answers, 1 to 15, well inside the joiner's 20 s wait. Left out, Hudson's own 3
@@ -280,6 +282,99 @@ function Stop-Here([string]$why)
     exit 100
 }
 
+# THE EXE'S DLLS, BEFORE IT STARTS (added 2026-12-03: a run whose folder lacked a DLL put Windows' "not found" box on the screen).
+# The names of the DLLs the exe imports that are neither beside it nor in Windows' own folder for its kind of program (SysWOW64 for a 32-bit
+# exe, System32 for a 64-bit one), read from the exe's own import tables, the plain ones and the delay-loaded ones, by its bytes: nothing is
+# started or loaded to find out. API sets (api-ms-..., ext-ms-...) are names Windows resolves itself, never files. A file this can't read as
+# a Windows program gives the one name "(a file that isn't a Windows program this can read)", so it's refused as well.
+function Get-MissingDlls([string]$exe)
+{
+    $unreadable = @("(a file that isn't a Windows program this can read)")
+    $bytes = [System.IO.File]::ReadAllBytes($exe)
+    $names = New-Object System.Collections.Generic.List[string]
+    $machine = 0
+
+    try
+    {
+        function Read16([long]$at) { if ($at -lt 0 -or $at + 2 -gt $bytes.Length) { throw 'outside' }; return [BitConverter]::ToUInt16($bytes, [int]$at) }
+        function Read32([long]$at) { if ($at -lt 0 -or $at + 4 -gt $bytes.Length) { throw 'outside' }; return [BitConverter]::ToUInt32($bytes, [int]$at) }
+
+        if ((Read16 0) -ne 0x5A4D) { return $unreadable }
+        $pe = [long](Read32 0x3C)
+        if ((Read32 $pe) -ne 0x00004550) { return $unreadable }
+        $machine = Read16 ($pe + 4)
+        $sections = Read16 ($pe + 6)
+        $optional = $pe + 24
+        $sectionTable = $optional + (Read16 ($pe + 20))
+        $magic = Read16 $optional
+        if ($magic -eq 0x10B) { $directories = $optional + 96; $imageBase = [long](Read32 ($optional + 28)) }
+        elseif ($magic -eq 0x20B) { $directories = $optional + 112; $imageBase = [long][BitConverter]::ToUInt64($bytes, [int]($optional + 24)) }
+        else { return $unreadable }
+
+        # Where an address in the loaded program lies in the file: by the section that holds it
+        function FileAt([long]$rva)
+        {
+            for ($s = 0; $s -lt $sections; $s++)
+            {
+                $header = $sectionTable + 40 * $s
+                $start = [long](Read32 ($header + 12))
+                $size = [Math]::Max([long](Read32 ($header + 8)), [long](Read32 ($header + 16)))
+                if ($rva -ge $start -and $rva -lt $start + $size) { return $rva - $start + [long](Read32 ($header + 20)) }
+            }
+            throw 'outside'
+        }
+
+        function NameAt([long]$rva)
+        {
+            $at = FileAt $rva
+            $end = $at
+            while ($end -lt $bytes.Length -and $bytes[$end] -ne 0 -and $end - $at -lt 260) { $end++ }
+            return [System.Text.Encoding]::ASCII.GetString($bytes, [int]$at, [int]($end - $at))
+        }
+
+        # The plain imports: directory 1, a 20-byte entry for each DLL, its name's address at +12, ended by an empty entry
+        $importRva = [long](Read32 ($directories + 8))
+
+        if ($importRva -ne 0)
+        {
+            $at = FileAt $importRva
+            for ($i = 0; $i -lt 4096; $i++) { $nameRva = [long](Read32 ($at + 20 * $i + 12)); if ($nameRva -eq 0) { break }; $names.Add((NameAt $nameRva)) }
+        }
+
+        # The delay-loaded ones: directory 13, a 32-byte entry each, its name at +4: an address in the program, or an old-style one that
+        # counts from the image's base when the entry's first word has no 1 in its lowest bit
+        $delayRva = [long](Read32 ($directories + 13 * 8))
+
+        if ($delayRva -ne 0)
+        {
+            $at = FileAt $delayRva
+            for ($i = 0; $i -lt 4096; $i++)
+            {
+                $name = [long](Read32 ($at + 32 * $i + 4))
+                if ($name -eq 0) { break }
+                if (((Read32 ($at + 32 * $i)) -band 1) -eq 0) { $name -= $imageBase }
+                $names.Add((NameAt $name))
+            }
+        }
+    }
+    catch
+    {
+        return $unreadable
+    }
+
+    $system = if ($machine -eq 0x14C) { Join-Path $env:SystemRoot 'SysWOW64' } else { Join-Path $env:SystemRoot 'System32' }
+    $beside = Split-Path -Parent $exe
+    $missing = @()
+
+    foreach ($name in ($names | Sort-Object -Unique))
+    {
+        if ($name -match '^(api|ext)-ms-') { continue }
+        if (-not (Test-Path -LiteralPath (Join-Path $beside $name)) -and -not (Test-Path -LiteralPath (Join-Path $system $name))) { $missing += $name }
+    }
+
+    return $missing
+}
+
 $folder = (Get-Item -LiteralPath $GameFolder).FullName
 $exePath = Join-Path $folder $Exe
 $settings = Join-Path $PSScriptRoot 'AliensVsPredator.cfg'
@@ -290,6 +385,9 @@ if ($WhileInUse -and -not $TimingsDontMatter) { Stop-Here "-WhileInUse means the
 if ($Exe -ne (Split-Path -Leaf $Exe)) { Stop-Here "-Exe has to be a file in the game folder, and $Exe is a path" }
 if (-not (Test-Path -LiteralPath $settings)) { Stop-Here "there's no $settings" }
 if (-not (Test-Path -LiteralPath $exePath)) { Stop-Here "there's no $Exe in $folder" }
+# Every DLL the exe imports must be there before it starts: a missing one would put Windows' "not found" box on the screen (2026-12-03)
+$missingDlls = @(Get-MissingDlls $exePath)
+if ($missingDlls.Count -gt 0) { Stop-Here ("$Exe needs " + ($missingDlls -join ', ') + ", in neither $folder nor Windows' own folder for it: started, Windows would stop it with a box on the screen") }
 
 if ($Net -and -not $WhileInUse) { Stop-Here "-Net is two games at once on one machine, so it needs -TimingsDontMatter and -WhileInUse" }
 # Modified 2026-11-10 by Melanikus (Third): or an -Access run, which asks the relays' list alone (the presses, below)
@@ -311,7 +409,7 @@ if ($NetPartner -and -not $Net) { Stop-Here "-NetPartner only means something wi
 if ($SecondCopy -and $Net -ne 'join' -and -not $Access) { Stop-Here "-SecondCopy is the joiner of a pair on this machine, or the second copy's own -Access run, so it needs -Net join or -Access" }
 # The presses (added 2026-11-10 by Melanikus (Third) for the AvP port): each to Hudson's own words and ranges (hudson_plan.cpp), and only
 # with the kind of run it belongs to. -cmatch, because Hudson's words are small letters and PowerShell's -match ignores case
-if ($Access -and $Access -cnotmatch '\A(request|check|newid)\z') { Stop-Here "-Access is request, check or newid" }
+if ($Access -and $Access -cnotmatch '\A(request|check)\z') { Stop-Here "-Access is request or check" }
 if ($Access -and $Net) { Stop-Here "-Access stays at the menus to press the Online access page, so it's a run with no -Net" }
 if ($Access -and -not $Relay) { Stop-Here "-Access asks the relays' list, so it needs -Relay, for the list's lines in the run's settings" }
 if ($AccessWait -ne 0 -and $Access -cne 'check') { Stop-Here "-AccessWait says when Check again is pressed, so it needs -Access check" }
@@ -421,6 +519,10 @@ switch ($Static)
 # The game's own switches for trying out shadows, such as -shadowlights=8. Only those, because anything else could change what a run is without its result saying so. run.txt has them.
 if ($ShadowSwitches -and $ShadowSwitches -notmatch '^-shadow[a-z]+(=\d+)?( -shadow[a-z]+(=\d+)?)*$') { Stop-Here "-ShadowSwitches only takes the game's -shadow switches, and $ShadowSwitches isn't" }
 $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
+# The render seam's switches (3dc/render_seam.h), such as -rendercompare=120. Only those, for the same reason
+# (added 2026-12-03 for the AvP port)
+if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The ways are on in every run since the flip (2026-11-11), and the game has no -alienways any more: -AlienWays only lets these through
 $alienWaysSwitch = ''
 if ($AlienWaysAim -ge 0 -and (-not $AlienWays -or $AlienWaysAim -gt 10000)) { Stop-Here "-AlienWaysAim is 0 to 10000 mm, and it needs -AlienWays" }
@@ -482,6 +584,7 @@ if ($Flare) { $arguments += " flare=yes" }
 if ($Gun -gt 0) { $arguments += " gun=$Gun" }
 if ($Species) { $arguments += " species=$Species" }
 if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
+if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }
 if ($Meets) { $arguments += " meets=yes" }

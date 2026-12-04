@@ -22,10 +22,11 @@ struct SessionDescription;
 
 // ---- A host's game. networking.cpp calls these. Nothing here keeps the session itself, only what the list shows of it.
 
-// This run's identity's whole id (net_identity.h), which every listing carries so a joiner knows which host to expect. networking.cpp
-// gives it once the identity is made, before the room opens: a room that opens before then isn't put on the list, and the log says why.
-// The id is kept with each listing from the moment its room opens, so the list sees the same one for the listing's whole life.
-// Added 2026-11-09 by Melanikus for the AvP port; the whole id, not its 16-byte fingerprint, since 2026-11-10 (SERVER-BLOCKERS item 6).
+// The room's game identity's whole id (net_identity.h), which every listing carries so a joiner knows which host to expect: made fresh for
+// each room (#213; no lasting identity is kept since version 118). networking.cpp gives it once the room's identity is made,
+// before the room opens: a room that opens before then isn't put on the list, and the log says why. The id is kept with each listing from
+// the moment its room opens, so the list sees the same one for the listing's whole life. The whole id, not its 16-byte fingerprint,
+// since 2026-11-10.
 void RelayList_HostIdentity(const uint8_t hostId[kNetIdentityIdBytes]);
 
 // The relay has given the host its room: the game goes on the list. region is the host's line's relay's, pass and passTime
@@ -131,16 +132,8 @@ bool RelayList_FoundAllGames(RelayListServerGame *games, int *count);
 // line alone, its key checked against the line's fingerprint before anything else goes, the call made, its result copied out, everything
 // of the visit wiped. Only the main thread calls these, and each returns at once; answers come a moment later.
 
-// Where the player stands with a line's server, from its last answer this run (nothing is kept past the run: PO, 2026-11-11). These are
-// the pages' meanings, not the list's own answers (relay_list_text.h's RelayAccessAnswer), which they're made from.
-int const kRelayAccessNotAsked = 0;          // not asked this run
-int const kRelayAccessAsking = 1;            // asked; no answer yet
-int const kRelayAccessWaitingApproval = 2;   // the server has the request, and a person hasn't approved it yet
-int const kRelayAccessIsApproved = 3;        // its games can be joined, and a game can be hosted on it
-int const kRelayAccessIsRefused = 4;         // refused, or approved and then revoked: it stays so
-int const kRelayAccessNoAnswer = 5;          // the request got no answer it could use: accessWhy says why
-
-// One line, as the pages show it
+// One line, as the pages show it. (Modified 2026-12-03 for the AvP port, version 118: approval is gone, so its state is all that says
+// whether it can be hosted on or its games joined: answered, with its yes.)
 struct RelayListLineNow
 {
 	RelayListLineToAgree line;   // its name, address, where it is and its key's two ends, as the yes page shows them
@@ -149,55 +142,60 @@ struct RelayListLineNow
 	int state;                   // kRelayLine...: no yes, being asked, answered, no answer (why), or not asked (past kRelayListMostVisits)
 	const char *why;             // kRelayLineNoAnswer's why, in the game's own fixed words; NULL otherwise
 	int pingMs;                  // the last visit's round trip to its server, in ms, about one round trip; -1 when none was measured
-	int access;                  // kRelayAccess...
-	const char *accessWhy;       // kRelayAccessNoAnswer's why, fixed words of the game's own; NULL otherwise
 	int games;                   // how many of the last find's games (RelayList_FoundAllGames) are its own
 	// Its relay's region, from the line's last GOOD visit: the word its server gave with the relay's keys, read as a region (1 to 16 small
 	// letters, digits and -) and kept only when those keys matched the line's fingerprint; "" when there's none. It's the server's own
 	// word, so a page shows it made safe and as the server's; nothing chooses a relay by it (a relay is a line's: RelayList_RelayOf).
 	// Added 2026-11-11 by Melanikus for the AvP port, for the host page.
 	char region[kRelayListRegionLetters + 1];
+	// Whether its relay asks for a password before a player hosts or joins, from the same good visit ("password":1 with the relay's keys,
+	// relay_list_text.h); false when there's none. Added 2026-12-02 (the open servers), for the Online page's Password field.
+	bool asksPassword;
+	// The relay refused the password last sent for this line, and the Password field is empty (it was wiped): the row says so until
+	// something new is typed (RelayList_PasswordRefusedOn). Added 2026-12-02.
+	bool passwordRefused;
 };
 
 // False, with out wiped, for a place out of range
 bool RelayList_LineNow(int place, RelayListLineNow *out);
 
-// The yes, per line. Every line needs it, the ones the game ships with too ("Every line asks the player once at first use", 2026-11-10).
-// Kept in servers-trusted.cfg by the line's hash (its address, ports and fingerprint), never its name or place, so a line whose key
-// changed asks again. LineToAgreeAt: true, with out filled, for a line without the yes. AgreeToTheLineAt: false, with nothing changed,
-// for a place out of range; a yes that couldn't be kept holds for this run. A Hudson run's yes (yespage=) is held for the run alone.
+// THE PASSWORD a line's relay asks for (added 2026-12-02: the open servers, a relay only for friends). PasswordTextOn: the text that line's
+// Password field on the Online page is typed into, with room for 52 characters (net_relay.h's kNetRelayPasswordMost) and the 0 after them,
+// all 0 until something is typed; NULL for a place out of range. It's held for this run only: never written to the log or to a file, and
+// checked before anything is sent (NetRelay_PasswordIsGood: 12 to 52 printable ASCII), so it holds whatever was typed. PasswordRefusedOn:
+// the relay refused it, so it's wiped and the line's row says so (RelayListLineNow.passwordRefused). Every line's is wiped by
+// RelayList_BeforeQuitting, as the game ends.
+char *RelayList_PasswordTextOn(int place);
+void RelayList_PasswordRefusedOn(int place);
+
+// The yes, per line. A line added by hand needs it, once on a PC; the servers the game ships with, told by their address, ports and pinned
+// key (ServersCfg_IsShipped), need none (since 2026-12-02). Kept in servers-trusted.cfg by the line's hash (its address, ports and
+// fingerprint), never its name or place, so a line whose key changed asks again. LineToAgreeAt: true, with out filled, for a line without
+// the yes. AgreeToTheLineAt: false, with nothing changed, for a place out of range; a yes that couldn't be kept holds for this run. A
+// Hudson run's yes (yespage=) is held for the run alone.
 bool RelayList_LineToAgreeAt(int place, RelayListLineToAgree *out);
 bool RelayList_AgreeToTheLineAt(int place);
-
-// Access, per line: the request goes to that line's server, after its yes, as a visit of its own. Only the page's own press sends one, or
-// the page opening on a line this run has asked. The body is the same for every line (there's one identity). AccessCameOn: once for each
-// answer, true with the line it was for, so the page can redraw that row; the answer itself is in RelayList_LineNow (access, accessWhy).
-bool RelayList_AskForAccessOn(int place, const char *name, const uint8_t statics[kNetIdentityStaticBytes],
-	const uint8_t fingerprint[kNetIdentityFingerprintBytes]);
-bool RelayList_AccessCameOn(int *place);
-
-// Before a new identity is made (the Online page's Make a new identity): every line's answer this run was about the old identity, so
-// each is forgotten, every line is "not asked" again, and no line stays chosen to host on. False, with nothing changed, while any line's
-// request is still on its way: its answer would come back about an identity this PC no longer has. Added 2026-11-11 by Melanikus for
-// the AvP port.
-bool RelayList_ForgetAccess(void);
 
 // Joining any game, through ITS OWN line. RelayOf: that line's relay, its address (as ENetAddress.host keeps it) and relay port, straight
 // from servers.cfg; nothing is looked up. AskForRelayKeysOn: that line's server's relay keys, proved by that line's fingerprint, on a
 // visit to that line; with a region, only if it's that relay's own region; with NULL or "" (a host's asking), the region comes back with
 // the keys. False, with nothing asked, for a place out of range, a line without the yes, or a word that isn't a region.
-// RelayKeysCameOn: for the newest asking, waiting, the keys (with the line they're for and its relay's region), or refused with why.
+// RelayKeysCameOn: for the newest asking, waiting, the keys (with the line they're for, its relay's region and whether that relay asks for a
+// password: modified 2026-12-02, the open servers; and whether it wants the player's ID first: modified 2026-12-03 for the AvP port, version
+// 118), or refused with why.
 bool RelayList_RelayOf(int place, uint32_t *address, int *port);
 bool RelayList_AskForRelayKeysOn(int place, const char *region);
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
-	uint8_t kem[kNetPqKemPublicBytes], const char **why);
+	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, bool *wantsPlayerId, const char **why);
 
-// Hosting, on the line the PLAYER chose: no default, no automatic choice. ApprovedLines: the lines a host can choose, for the host page's
+// Hosting, on the line the PLAYER chose: no default, no automatic choice. AnsweredLines: the lines a host can choose, for the host page's
 // "Host on:" row, in the file's order (each with its ping in RelayList_LineNow); 0 when there's none. HostOn: the player's choice, refused
-// for a line that isn't approved. HostLine: the line the open room is on, or else the choice, or -1. A room keeps its line for its whole
+// for a line without its answer. HostLine: the line the open room is on, or else the choice, or -1. A room keeps its line for its whole
 // life; a choice made while it's open is for the next. Every listing call of the room (RelayList_HostRoomOpened and the rest) goes to that
 // line's server, and its relay is RelayList_RelayOf(RelayList_HostLine()).
-int RelayList_ApprovedLines(int *places, int most);
+// (Modified 2026-12-03 for the AvP port, version 118: a line a host can choose is one with its yes whose server answered the last find,
+// as approval is gone.)
+int RelayList_AnsweredLines(int *places, int most);
 bool RelayList_HostOn(int place);
 int RelayList_HostLine(void);
 

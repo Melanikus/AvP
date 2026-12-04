@@ -34,8 +34,8 @@
 // WHAT COUNTS AS A LINK: a reparse point that stands for another name, a symbolic link or a junction (or a mount point). Windows calls
 // these "name surrogates", and the handle says so. A hard link is a file with more than one name, and it's refused too. OTHER reparse
 // points are not links, and are written as usual: OneDrive keeps the files of a synced Documents folder as reparse points of its own,
-// and the save folder is in Documents, so refusing every reparse point would stop OneDrive's players saving anything. (The game's
-// network identity avoids the question by living in %LOCALAPPDATA%, which OneDrive doesn't sync; net_identity_store.h says why. The
+// and the save folder is in Documents, so refusing every reparse point would stop OneDrive's players saving anything. (The player's
+// yeses to servers.cfg lines avoid the question by living in %LOCALAPPDATA%, which OneDrive doesn't sync (servers_yes_store.h). The
 // save folder can't move there: players look for their saves in Documents.)
 //
 // PlainWrite_FOpen does the same for the C library's FILE, so that fopen's "w", "a" and "+" modes go through it too.

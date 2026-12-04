@@ -156,8 +156,9 @@ static void TestTheWiring()
 		drawing.find("OnlineScreens_SafeName") < drawing.find("RenderSmallMenuText(name"), "the server's name, from a file from outside the game, is made safe before it's drawn");
 
 	size_t const question = words.find("\"Play online through this server?\",\n\t\"on the internet\",\n\t\"on this PC\",\n\t\"on your own network\",\n\t\"key\",\n");
-	Check(question != std::string::npos && words.find("\"Its owner approves their own players, and sees your name, your key and your address while you play.\",\n\t\"Yes, use this server\",\n\t\"No, not now\",\n") > question,
-		"the words are PO's, in langenum.h's order");
+	size_t const owner = words.find("\"Its owner decides who may play there (its ban list, its password), and sees your name, your key and your address while you play.\",\n\t\"Yes, use this server\",\n\t\"No, not now\",\n");
+	Check(question != std::string::npos && owner != std::string::npos && owner > question,
+		"the words are in langenum.h's order, and say what a server's owner decides and sees (modified 2026-12-03: servers are open by default)");
 }
 
 // THE ONE WAY IN (modified 2026-11-11 by Melanikus for the AvP port, one model for every line; the owner: "UNIFY THE UI"): the yes is
@@ -177,7 +178,7 @@ static void TestTheOneWayIn()
 
 	// The Online page opens the yes page for the line pressed, when that line's row says it has no yes, and nothing else does
 	std::string const pressed = SourceSlice(online, "bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	std::string const openTheYes = SourceSlice(pressed, "case kOnlinePageOpenTheYes:", "case kOnlinePageAsk:", kSliceEndAfterTheStart, FailedSlice);
+	std::string const openTheYes = SourceSlice(pressed, "case kOnlinePageOpenTheYes:", "case kOnlinePageAskAgain:", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(openTheYes, "if (ServerYesPage_OpenFor(place))\n\t\t\t\t{\n\t\t\t\t\t*page = AVPMENU_SERVER_YES;\n\t\t\t\t\treturn true;") &&
 		CountOf(online, "ServerYesPage_OpenFor(") == 1 && CountOf(menus, "ServerYesPage_OpenFor(") == 0,
 		"a line's row opens the yes page for that line, and that's the one place it's opened");
@@ -207,33 +208,45 @@ static void TestTheOneWayIn()
 		Has(list, "if (keyNow == kKeyNoLine)\n\t\t{\n\t\t\ta.why = kNoServer;\n\t\t\treturn a;\n\t\t}"),
 		"after a No the list's own state has no server, from before its thread starts, and every call refuses it, so nothing goes to the server");
 
-	// The Multiplayer page asks each line WITH its yes where this PC stands, as nothing of it is kept between runs (PO's ruling,
-	// 2026-11-11), by the row's own request and rule, and never a line without its yes. Added 2026-11-11 by Melanikus for the AvP port.
-	std::string const askAll = SourceSlice(online, "void OnlineLines_AskTheAgreedLines(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(CountOf(menus, "OnlineLines_AskTheAgreedLines();") == 1 &&
-		Has(menus, "\t\t\tRelayList_FindGames();\n\n\t\t\t// And where this PC stands on each line with the player's yes, asked again") &&
-		Has(askAll, "if (says != kOnlinePageSaysNoYes && OnlineLines_Pressed(says, askedThisRun[place], now, lastAskedAt[place]) == kOnlinePageAsk)\n\t\t{\n\t\t\tAsk(place);") &&
-		CountOf(online, "RelayList_AskForAccessOn(") == 1,
-		"the Multiplayer page opening asks each line with its yes, at most once a minute, by the row's own request, and never a line without its yes");
+	// The Multiplayer page asks every line with its yes where it stands, as it opens: a find, which visits only lines with the yes (added
+	// 2026-11-11 for the AvP port). Modified 2026-12-03 for the AvP port (version 118: approval is gone; every server is open,
+	// with a password where it asks): that find is all it asks, and no line is sent an access request, from there or the Online page.
+	Check(Has(menus, "\t\t\tMenuData_SetMultiplayerRows();\n\t\t\tRelayList_FindGames();\n") && !Has(menus, "OnlineLines_AskTheAgreedLines") &&
+		!Has(online, "OnlineLines_AskTheAgreedLines") && !Has(online, "RelayList_AskForAccessOn") && !Has(online, "RelayList_AccessCameOn") &&
+		!Has(online, "RelayList_ForgetAccess"),
+		"SOURCE: version 118: the Multiplayer page asks each line with its yes for its state as it opens, and no page sends an access request");
 
-	// A game on a line that hasn't approved this PC is on the list, greyed, never joined (PO's ruling, 2026-11-11)
+	// A game on a line that hasn't answered is on the list, greyed, never joined (a ruling of 2026-11-11; modified 2026-12-03 for the AvP
+	// port, version 118: approval is gone, so a line's own answer, with its yes, is what lets its games be joined)
 	std::string const putting = SourceSlice(menus, "static void PutTheRelayGamesOnThePage(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(Has(putting, "bool const approved = RelayList_LineNow(found.line, &now) && now.access == kRelayAccessIsApproved;") &&
-		Has(putting, "if (!approved && session >= 0)\n\t\t{\n\t\t\tSessionData[session].AllowedToJoin = false;"),
-		"a game on a line that hasn't approved this PC is shown, greyed, and can't be joined");
-	Check(Has(menus, "uint64_t const approvedNow = TheApprovedLines();\n\n\t\tif (approvedNow != approvedWhenPut)\n\t\t{\n\t\t\tNet_FindAvPSessions();\n\t\t\tlistChanged = true;\n\t\t}") &&
-		Has(menus, "\t\t\tPutTheRelayGamesOnThePage();\n\t\t\tapprovedWhenPut = approvedNow;\n"),
-		"and the moment a line's approval comes or goes, the list is put on the page again, so each game is greyed or joinable as its line stands now");
+	Check(Has(putting, "bool const answered = RelayList_LineNow(found.line, &now) && now.state == kRelayLineAnswered;") &&
+		Has(putting, "if (!answered && session >= 0)\n\t\t{\n\t\t\tSessionData[session].AllowedToJoin = false;"),
+		"a game on a line without its yes, or whose server hasn't answered, is shown, greyed, and can't be joined");
+	Check(Has(menus, "uint64_t const answeredNow = TheAnsweredLines();\n\n\t\tif (answeredNow != answeredWhenPut)\n\t\t{\n\t\t\tNet_FindAvPSessions();\n\t\t\tlistChanged = true;\n\t\t}") &&
+		Has(menus, "\t\t\tPutTheRelayGamesOnThePage();\n\t\t\tansweredWhenPut = answeredNow;\n"),
+		"and the moment a line's answer comes or goes, the list is put on the page again, so each game is greyed or joinable as its line stands now");
 
 	// The Online page's rows (added 2026-11-11 by Melanikus for the AvP port, the owner: "show the server ping to the user if no games are
-	// up"): every row shows its line's own ping, whatever its games, with the state's words in its place while it has none; and an approval
-	// that comes is found at once
-	std::string const lineRow = SourceSlice(online, "bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	std::string const frame = SourceSlice(online, "void OnlineLines_Frame(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	Check(Has(lineRow, "OnlinePagePingSays const pingSays = OnlineLines_PingSays(now.state, now.access);") &&
+	// up"): every row shows its line's own ping, whatever its games, with the state's words in its place while it has none. Modified
+	// 2026-12-03 for the AvP port (version 118: an access request's approval was found at once; no request is sent any more): Enter on a
+	// line with its yes asks every line again at once
+	std::string const lineRow = SourceSlice(online, "bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(lineRow, "OnlinePagePingSays const pingSays = OnlineLines_PingSays(now.state);") &&
 		Has(lineRow, "OnlineLines_NameLine(name, now.ours, now.pingMs, GetTextString(TEXTSTRING_ONLINE_OURS)") && !Has(lineRow, "now.games > 0 ?"),
 		"each Online page row shows its line's ping, whatever its games, and the state's own words in its place while it has none");
-	Check(Has(frame, "if (approvedNow)\n\t{\n\t\tRelayList_FindGames();\n\t}"), "an approval that comes to the Online page is found at once");
+
+	// Modified 2026-12-03 for the AvP port (version 118: approval is gone): a row says its line's state alone, with the find's own why,
+	// and its words say a line answered, never that it approved or refused this PC, or that someone is still deciding
+	Check(Has(lineRow, "OnlinePageSays const says = OnlineLines_Says(now.state);") &&
+		Has(lineRow, "const char *const why = says == kOnlinePageSaysNoAnswer ? now.why : NULL;"),
+		"each Online page row says its line's state alone, with the find's own why for a line that didn't answer");
+	std::string const language = ReadSource("3dc/avp/language.cpp");
+	Check(Has(language, "\t\"Answered: \",\n\t\" games\",\n") &&
+		Has(language, "\t\"Not asked: only the first \",\n\t\" servers you said yes to are asked\",\n") &&
+		!Has(language, "\"Approved: ") && !Has(language, "\"Refused: this server") && !Has(language, "\"Waiting for its "),
+		"the Online page's words say a line answered, never that it approved or refused this PC, or that someone is still deciding");
+	Check(Has(pressed, "case kOnlinePageAskAgain:") && Has(pressed, "\t\t\t\tRelayList_FindGames();\n\t\t\t\tanswer = TEXTSTRING_HOSTPAGE_ASKED_AGAIN;\n\t\t\t\treturn false;"),
+		"Enter on a line with its yes on the Online page asks every line again at once, and says so");
 }
 
 // NO HOST ROW: EVERY GAME IS HOSTED ONLINE (the owner's ruling for beta.2, 2026-11-10: "Remove At home from beta.2", "Everything over

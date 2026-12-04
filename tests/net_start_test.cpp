@@ -16,7 +16,7 @@
 #include "net_peer_v2.h"
 #include "net_relay_v2.h"     // this test's stand-in (net_start_test_stubs), not 3dc's: see there
 #include "net_relay_keys.h"
-#include "net_identity_run.h"
+#include "net_identity.h"
 #include "relay_list.h"
 #include "net_host.h"   // the game's limits every ENet host is made with (added 2026-11-12 by Melanikus for the AvP port)
 
@@ -146,6 +146,7 @@ void RelayList_HostRoomClosed(void)
 // every online host does (modified 2026-11-10, #175 PR 3a: version 2 is every game's protocol)
 static int identitiesListed = 0;
 static uint8_t identityListed[kNetIdentityIdBytes];   // the newest id handed over, so a check can see whose it is (added 2026-11-12)
+static uint8_t firstRoomListed[kNetIdentityIdBytes];  // the id the first room of TestLettingPeopleIn listed, for the next room's (#213)
 
 void RelayList_HostIdentity(const uint8_t hostId[kNetIdentityIdBytes])
 {
@@ -205,7 +206,7 @@ int RelayList_RelayKeysCame(uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem
 // good line, place 0, whenever the stand-ins above say servers.cfg names a server (Relay_ServerName). Its relay is the one the list hands
 // over above (relayAddressNamed, at 27500) while relayNamed says the list names it; its keys are the test's own, as above; and it's the
 // line hosted on, unless a test says otherwise (hostLineGiven). A line's state is answered while relayNamed says so, still asked when
-// it doesn't, or the one a test gives (lineStateGiven), and this PC is approved on it.
+// it doesn't, or the one a test gives (lineStateGiven). (Modified 2026-12-03 for the AvP port, version 118: no access, as approval is gone.)
 static int hostLineGiven = -2;       // -2: the first line while relayNamed says so, else none; otherwise the line RelayList_HostLine gives
 static int linesInTheFile = 1;       // how many good lines there are when servers.cfg names a server; a second line's relay is elsewhere
 static enet_uint32 const kSecondRelayHost = 0x0D0C0B0B;
@@ -249,8 +250,10 @@ bool RelayList_AskForRelayKeysOn(int place, const char *region)
 }
 
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
-	uint8_t kem[kNetPqKemPublicBytes], const char **why)
+	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, bool *wantsPlayerId, const char **why)
 {
+	*asksPassword = false;   // no relay here asks for a password (added 2026-12-02)
+	*wantsPlayerId = false;  // nor for the player's ID (added 2026-12-03 for the AvP port, version 118)
 	*place = keysComeForLine >= 0 ? keysComeForLine : keysAskedOnLine;
 	strcpy(region, "virginia");
 	return RelayList_RelayKeysCame(p384, kem, why);
@@ -259,6 +262,16 @@ int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 
 int RelayList_HostLine(void)
 {
 	return hostLineGiven == -2 ? (relayNamed ? 0 : -1) : hostLineGiven;
+}
+
+// The open servers' password (added 2026-12-02): no relay here asks for one, so networking.cpp never reads or wipes one
+char *RelayList_PasswordTextOn(int)
+{
+	return NULL;
+}
+
+void RelayList_PasswordRefusedOn(int)
+{
 }
 
 bool RelayList_LineNow(int place, RelayListLineNow *out)
@@ -273,7 +286,6 @@ bool RelayList_LineNow(int place, RelayListLineNow *out)
 	strcpy(out->line.name, place == 0 ? "Test server" : "Second server");
 	out->lineNumber = place + 1;
 	out->pingMs = -1;
-	out->access = kRelayAccessIsApproved;
 
 	out->state = lineStateGiven >= 0 ? lineStateGiven : relayNamed ? kRelayLineAnswered : kRelayLineAsking;
 	out->why = out->state == kRelayLineNoAnswer ? lineStateWhy : NULL;
@@ -983,61 +995,6 @@ static std::deque<WaitingDatagram> datagramsWaiting;
 
 // The last thing the game sent from that socket, byte for byte
 static std::vector<uint8_t> lastDatagramSent;
-
-// Added 2026-11-09 by Melanikus for the AvP port (#21): the identity store's stand-in (net_identity_store.h). It finds what the test says,
-// and gives back a whole identity, made fresh, where the real store would give the kept one or a new one it has kept. The real store, with
-// Windows' sealing and the file, is net_identity_store_test's: here the test sees what networking.cpp does with each answer.
-static NetIdentityStoreResult storeFinds = kNetIdentityStoreNoFile;
-static bool storeKeepFails = false;
-static int storeLoads = 0, storeMakes = 0;
-
-NetIdentityStoreResult NetIdentityStore_Load(NetIdentity *out, const char **why)
-{
-	storeLoads++;
-
-	if (why)
-	{
-		*why = storeFinds == kNetIdentityStoreLoaded || storeFinds == kNetIdentityStoreNoFile ? NULL : "the test's stand-in says so";
-	}
-
-	if (storeFinds == kNetIdentityStoreLoaded)
-	{
-		return NetIdentity_Make(out) ? kNetIdentityStoreLoaded : kNetIdentityStoreCantRead;
-	}
-
-	return storeFinds;
-}
-
-bool NetIdentityStore_MakeAndKeep(NetIdentity *out)
-{
-	storeMakes++;
-
-	if (storeKeepFails || !NetIdentity_Make(out))
-	{
-		return false;
-	}
-
-	storeFinds = kNetIdentityStoreLoaded;   // kept, so the next run finds it
-	return true;
-}
-
-const char *NetIdentityStore_Words(NetIdentityStoreResult result)
-{
-	return result == kNetIdentityStoreNoFile ? "none is kept yet" : "the kept one can't be used";
-}
-
-static bool AllZeroBytes(const uint8_t *bytes, size_t size)
-{
-	for (size_t i = 0; i < size; i++)
-	{
-		if (bytes[i] != 0)
-		{
-			return false;
-		}
-	}
-
-	return true;
-}
 
 // Added 2026-11-09 by Melanikus for the AvP port (protocol version 2): the host behind the relay, as far as handshake B goes. A joiner runs
 // B over its port on the relay before ENet connects, so a join through the relay needs a host that answers: this is the real host's side
@@ -2680,6 +2637,16 @@ static void TestNoAddressOnScreen()
 	EndTheGame();
 }
 
+// A NEW ROOM, A NEW ID (#213, added 2026-12-03): each room's listing carries a game identity of its own, so two rooms of one player can't
+// be tied together by anyone reading the games list
+static void TestANewIdForEachRoom()
+{
+	memset(identityListed, 0, sizeof(identityListed));
+	Check(HostAGame() == NET_OK, "the same player hosts again");
+	Check(memcmp(identityListed, firstRoomListed, sizeof(identityListed)) != 0, "and the new room's listing carries a new id, not the last room's");
+	EndTheGame();
+}
+
 static void TestLettingPeopleIn()
 {
 	playersInGame.clear();
@@ -2687,12 +2654,18 @@ static void TestLettingPeopleIn()
 	memset(identityListed, 0, sizeof(identityListed));
 	Check(HostAGame() == NET_OK, "someone hosts");
 	// Added 2026-11-12 by Melanikus for the AvP port: an online host hands the list its identity's whole id, for its listing, so a joiner
-	// knows which host to expect in handshake B (relay_list.h). An id's first 16 bytes are its fingerprint (net_identity.h), which is how
-	// it's known to be this run's own.
-	uint8_t ourStatics[kNetIdentityStaticBytes];
-	uint8_t ourFingerprint[kNetIdentityFingerprintBytes];
-	Check(identitiesListed == identitiesBefore + 1 && Net_OurIdentity(ourStatics, ourFingerprint) && memcmp(identityListed, ourFingerprint, sizeof(ourFingerprint)) == 0,
-		"and hands the list its identity's whole id, for its listing: this run's own, which starts with its fingerprint");
+	// knows which host to expect in handshake B (relay_list.h). An id's first 16 bytes are its fingerprint (net_identity.h).
+	// Modified 2026-12-03 (#213): the id is this room's game identity, made fresh, so nobody reading the games list can follow a host from
+	// game to game (version 118: no lasting identity is kept beside it)
+	bool listedSomething = false;
+
+	for (size_t i = 0; i < sizeof(identityListed); i++)
+	{
+		listedSomething = listedSomething || identityListed[i] != 0;
+	}
+
+	Check(identitiesListed == identitiesBefore + 1 && listedSomething, "and hands the list a whole id for its listing: this room's game identity");
+	memcpy(firstRoomListed, identityListed, sizeof(firstRoomListed));
 	Check(connectionsAllowed == 7, "with room for the other seven players, and no more");
 	Check(channelsAllowed == 1, "and one channel for each, the only one the game uses");
 	// 7 is networking.cpp's kMostClients, which this file can't see (it's static there): every place the game has
@@ -3559,8 +3532,9 @@ static void TestTheGameUsesThis()
 	Check(Has(pldnet, "NetCopyPlayerName(messagePtr->players[i].name, netGameData.playerData[i].name, NET_PLAYERNAMELENGTH);"), "the host's description of the game has each player's name");
 	Check(Has(pldnet, "NetCopyPlayerName(netGameData.playerData[i].name, messagePtr->players[i].name, NET_PLAYERNAMELENGTH);"), "and that's where a client gets it, with an end");
 	Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.h"), "unsigned char startFlag;\n\tchar name[NET_PLAYERNAMELENGTH];\n} GAMEDESCRIPTION_PLAYERDATA;"), "there's room for it in the message");
-	// (116 since #175 PR 3a, 00ddb399, which left this line at 114: modified 2026-11-10 by Melanikus for the AvP port)
-	Check(Has(ReadSourceFile("3dc/networking.h"), "const int kMultiplayerVersion = 116;"), "and an older game can tell this one isn't what it speaks");
+	// (116 since #175 PR 3a, 00ddb399, which left this line at 114: modified 2026-11-10; 117 since the open servers' PASSWORD, modified
+	// 2026-12-02; 118 since no approval and no kept identity, modified 2026-12-03)
+	Check(Has(ReadSourceFile("3dc/networking.h"), "const int kMultiplayerVersion = 118;"), "and an older game can tell this one isn't what it speaks");
 
 	// The log lines a tester's log needs from pldnet.cpp. A message left out for want of room says so from every place it can be left out.
 	Check(Has(pldnet, "if (numBytesReqd > numBytesLeft)\n\t\t{\n\t\t\tNoteSendBufferFull(numBytesReqd);") && !Has(pldnet, "if (numBytesReqd > numBytesLeft)\n\t\t{\n\t\t\tLOCALASSERT(1 == 0);"), "SOURCE: a message left out of a full frame is in the log, from every room check");
@@ -3716,7 +3690,7 @@ static void TestTheRelayChannel()
 		"and keys the list won't give: nothing is sent, and the online game ends, saying why, with no search port opened on this network instead");
 	EndTheGame();
 
-	// The right keys: the cookie round, then handshake A with this run's identity, then the room through the sealed channel
+	// The right keys: the cookie round, then handshake A with player keys made fresh for it, then the room through the sealed channel
 	ResetTheStandInChannel();
 	netRelayV2StandIn.goReady = false;
 	sentFirst = datagramsSentTo.size();
@@ -3731,7 +3705,7 @@ static void TestTheRelayChannel()
 		&& netRelayV2StandIn.controlPort == kNetRelayDefaultControlPort && netRelayV2StandIn.drawsGiven,
 		"keys that match: the relay is timed with the cookie round, then handshake A starts with those keys, at its control port, in its region");
 	Check(netRelayV2StandIn.playerP384 != NULL && netRelayV2StandIn.playerStatics != NULL && netRelayV2StandIn.playerKemPrivate != NULL,
-		"and with this run's identity, which the session borrows: its P-384 key, its public halves and its ML-KEM private key");
+		"and with handshake A's player keys, which the session borrows: its P-384 key, its public halves and its ML-KEM private key");
 	Check(channelSends == channelFirst + 2 && SentToTheRelayFrom(sentFirst) == 0 && sealedSends == sealedFirst,
 		"what has gone to the relay is the cookie ask and the handshake's first datagram: no version 1 message yet, plain or sealed");
 
@@ -3817,9 +3791,9 @@ static void TestTheRelayChannel()
 	Net_ServiceNetwork();
 	Net_RelayHostStateNow(&news);
 	Net_RelayPlayStateNow(&play);
-	Check(news.what == kNetRelayHostEnded && news.why != NULL && strstr(news.why, "ask for access on the online page") != NULL && !play.throughRelay
+	Check(news.what == kNetRelayHostEnded && news.why != NULL && strstr(news.why, "try again in a moment") != NULL && !play.throughRelay
 		&& roomsUnlisted == unlistedFirst + 1 && netRelayV2StandIn.wipes > wipesBefore,
-		"the channel ending ends the online game: it comes off the list, the news says why in the game's own words (pointing at the access request), and the session's keys are wiped");
+		"the channel ending ends the online game: it comes off the list, the news says why in the game's own words (to try again), and the session's keys are wiped");
 	// Added 2026-11-10 by Melanikus for the AvP port (#188): the game has ended, so nothing reaches ENet any more, the relay included, and no
 	// search port opens on this network instead
 	TellTheHostPlain(kRelayHost, 27501, plainGame, sizeof(plainGame));
@@ -4079,125 +4053,8 @@ static void TestTheRelayChannel()
 	datagramsWaiting.clear();
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port (#21): THIS RUN'S IDENTITY, KEPT BETWEEN RUNS (net_identity_run.h). The store's stand-in
-// says what it found. On the first run, one is made and kept. On the next, the kept one is used. A kept one that can't be used is never
-// replaced without the player's yes, and until then nothing goes to a relay. The player's yes is refused while a game is open.
-static void RestartTheNetwork()
-{
-	EndTheGame();
-	Net_Deinitialise();
-	logLines.clear();
-	Net_Initialise();
-}
-
-static size_t SentToTheRelaySince(size_t first)
-{
-	size_t count = 0;
-
-	for (size_t i = first; i < datagramsSentTo.size(); i++)
-	{
-		count += datagramsSentTo[i].host == kRelayHost ? 1 : 0;
-	}
-
-	return count;
-}
-
-static void TestTheKeptIdentity()
-{
-	printf("This run's identity, kept between runs (#21)\n");
-
-	// Its check that a kept identity that can't be used sends nothing to the relay relies on a host through the relay asking for its identity
-	// first, as every one does since version 2 became every game's protocol (#175 PR 3a; it was the v2 draft's, Fifth, 2026-11-09).
-	uint8_t statics[kNetIdentityStaticBytes];
-	uint8_t fingerprint[kNetIdentityFingerprintBytes];
-	uint8_t worked[kNetIdentityFingerprintBytes];
-
-	// The first run: none is kept, so one is made and kept, once
-	storeFinds = kNetIdentityStoreNoFile;
-	int const loadsAtFirst = storeLoads;
-	int const makesAtFirst = storeMakes;
-	RestartTheNetwork();
-	Check(storeLoads == loadsAtFirst && storeMakes == makesAtFirst, "starting the network doesn't look for the identity: only a relay's first use, or the page, does");
-	Check(Net_KeptIdentityResult() == kNetIdentityStoreNoFile && storeLoads == loadsAtFirst + 1 && storeMakes == makesAtFirst + 1
-		&& LogHas("net: a new identity was made for this player and kept"), "the first run: none is kept, so one is made and kept, and the log says so");
-	memset(statics, 0xA5, sizeof(statics));
-	memset(fingerprint, 0xA5, sizeof(fingerprint));
-	Check(Net_OurIdentity(statics, fingerprint) && storeLoads == loadsAtFirst + 1 && storeMakes == makesAtFirst + 1,
-		"the page gets this run's identity, without looking again");
-	Check(NetIdentity_Fingerprint(statics, statics + kNetCryptoP384PublicBytes, worked) && memcmp(worked, fingerprint, sizeof(worked)) == 0,
-		"and the fingerprint it gets is the one its public halves make");
-	Check(!Net_OurIdentity(NULL, fingerprint) && !Net_OurIdentity(statics, NULL), "nowhere to put them is refused");
-
-	// The next run: the kept one, and nothing new made
-	RestartTheNetwork();
-	Check(Net_KeptIdentityResult() == kNetIdentityStoreLoaded && storeMakes == makesAtFirst + 1 && LogHas("net: this player's identity is the one kept from earlier runs"),
-		"the next run uses the kept one, and makes none");
-
-	// A kept one that can't be used: none is made, and nothing goes to a relay, until the player's yes
-	NetIdentityStoreResult const unusable[] = { kNetIdentityStoreRefused, kNetIdentityStoreCantUnseal, kNetIdentityStoreCantRead };
-
-	for (NetIdentityStoreResult const found : unusable)
-	{
-		std::string const which = " (" + std::string(found == kNetIdentityStoreRefused ? "refused" : found == kNetIdentityStoreCantUnseal ? "not opened for this user" : "not read") + ")";
-		storeFinds = found;
-		RestartTheNetwork();
-		int const loads = storeLoads;
-		int const makes = storeMakes;
-		memset(statics, 0xA5, sizeof(statics));
-		memset(fingerprint, 0xA5, sizeof(fingerprint));
-		Check(!Net_OurIdentity(statics, fingerprint) && AllZeroBytes(statics, sizeof(statics)) && AllZeroBytes(fingerprint, sizeof(fingerprint))
-			&& Net_KeptIdentityResult() == found && storeLoads == loads + 1 && storeMakes == makes,
-			"a kept identity that can't be used" + which + ": none is made, the page gets only 0s, and it's looked for once");
-		Check(LogHas("net: the kept identity: the kept one can't be used (the test's stand-in says so)")
-			&& LogHas("net: so there's no identity this run until the player chooses to make a new one, and nothing goes through a relay"),
-			"and the log says what was found, and what it means" + which);
-		relayNamed = true;
-		size_t const sentBefore = datagramsSentTo.size();
-		// Modified 2026-11-10 by Melanikus for the AvP port (#188): sealed or nothing, so an online game with no identity isn't hosted at all
-		Check(HostAGame() == NET_FAIL && SentToTheRelaySince(sentBefore) == 0 && Net_HostFailedWhy() != NULL && strstr(Net_HostFailedWhy(), "identity") != NULL,
-			"an online game then isn't hosted at all, sends nothing to the relay, and says it's the identity" + which);
-		EndTheGame();
-		relayNamed = true;   // as the tests after this expect (2026-11-11)
-	}
-
-	// The player's yes: refused while a game is open, then a new one made and kept, and nothing left to ask. (Modified 2026-11-11 by
-	// Melanikus for the AvP port: there's no game at home any more, which needed no identity, so the game the yes is refused in is hosted
-	// through the line's relay, sealed, and that needs a usable identity first: here, the one kept from earlier runs.)
-	storeFinds = kNetIdentityStoreLoaded;
-	RestartTheNetwork();
-	Check(HostAGame() == NET_OK, "a game hosted through its line's relay");
-	int const makesBeforeYes = storeMakes;
-	Check(!Net_MakeNewIdentity() && storeMakes == makesBeforeYes && LogHas("net: a new identity isn't made while a network game is open"),
-		"the player's yes is refused while a network game is open, and nothing is made");
-	EndTheGame();
-	// Added 2026-11-12 by Melanikus for the AvP port: the yes is then given in a run whose kept identity can't be used, as the page offers it
-	// then. So before the yes the page has something to ask, and the yes is what leaves it nothing to ask.
-	storeFinds = kNetIdentityStoreRefused;
-	RestartTheNetwork();
-	Check(Net_KeptIdentityResult() == kNetIdentityStoreRefused && storeMakes == makesBeforeYes,
-		"once it's over, in a run whose kept identity can't be used, the page has something to ask, and nothing is made by itself");
-	Check(Net_MakeNewIdentity() && storeMakes == makesBeforeYes + 1 && Net_KeptIdentityResult() == kNetIdentityStoreLoaded && Net_OurIdentity(statics, fingerprint),
-		"then the player's yes makes a new one and keeps it, and there's nothing left to ask");
-
-	// A yes whose new identity can't be kept: none this run
-	storeKeepFails = true;
-	Check(!Net_MakeNewIdentity() && !Net_OurIdentity(statics, fingerprint) && AllZeroBytes(fingerprint, sizeof(fingerprint)),
-		"a yes whose new identity can't be kept leaves none this run");
-
-	// The first run, with an identity that can't be kept: none this run, and it's tried once
-	storeFinds = kNetIdentityStoreNoFile;
-	RestartTheNetwork();
-	int const makesUnkept = storeMakes;
-	Check(!Net_OurIdentity(statics, fingerprint) && !Net_OurIdentity(statics, fingerprint) && storeMakes == makesUnkept + 1
-		&& LogHas("net: a new identity couldn't be made and kept, so there's none this run, and nothing goes through a relay"),
-		"an identity that can't be kept on the first run: none this run, tried once, and the log says so");
-	storeKeepFails = false;
-
-	// As the tests after this expect: the network started, with an identity to use
-	storeFinds = kNetIdentityStoreLoaded;
-	RestartTheNetwork();
-	Check(Net_OurIdentity(statics, fingerprint), "the network started again, with the kept identity");
-}
+// (Removed 2026-12-03 for the AvP port, version 118: TestTheKeptIdentity, this run's identity kept between runs, with its helpers and the
+// store's stand-ins: no identity is kept. REMOVED-CODE.md has the row.)
 
 // (Removed 2026-11-10 by Melanikus for the AvP port, #175 PR 3a: the v2 draft's own test, TestTheV2Draft, and its helpers, as the draft's
 // switch went: version 2 is every game's protocol, at 116.)
@@ -4382,6 +4239,7 @@ int main()
 	TestConnectionsThatHoldAPlace();
 	TestTooManyBytes();
 	TestLettingPeopleIn();
+	TestANewIdForEachRoom();
 	TestWhatAClientCantSay();
 	TestWhoDoesntGetIn();
 	TestTooManyMessages();
@@ -4400,7 +4258,6 @@ int main()
 	TestTheMessageCheck();
 	TestTheTableOfMessageParts();
 	TestTheGameUsesThis();
-	TestTheKeptIdentity();
 	TestTheRelayChannel();
 	TestSealedOrNothing();
 	TestTheSettingsFile();

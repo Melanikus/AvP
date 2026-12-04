@@ -15,26 +15,6 @@
 			]
 		},
 		{
-			"name": "a listing's fingerprint may have capitals",
-			"changes": [
-				{
-					"file": "3dc/net_identity.h",
-					"from": "for (size_t i = 0; good && i < 2 * kNetIdentityFingerprintBytes; i++)\n\t{\n\t\tgood = (hex[i] >= '0' && hex[i] <= '9') || (hex[i] >= 'a' && hex[i] <= 'f');",
-					"to": "for (size_t i = 0; good && i < 2 * kNetIdentityFingerprintBytes; i++)\n\t{\n\t\tgood = (hex[i] >= '0' && hex[i] <= '9') || (hex[i] >= 'A' && hex[i] <= 'f');"
-				}
-			]
-		},
-		{
-			"name": "a listing's fingerprint may run on past 32 digits",
-			"changes": [
-				{
-					"file": "3dc/net_identity.h",
-					"from": "good = good && hex[2 * kNetIdentityFingerprintBytes] == 0;",
-					"to": "good = good;"
-				}
-			]
-		},
-		{
 			"name": "the prologue leaves out the 0 after the region",
 			"changes": [
 				{

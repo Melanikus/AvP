@@ -37,15 +37,12 @@ namespace
 	// The find's games, kept off the stack (RelayList_FoundAllGames fills up to kRelayListMostAllGames)
 	RelayListServerGame gamesFound[kRelayListMostAllGames];
 
-	// The page's words for each state, from the language file. A state with something of its own (a name, a why, a number) has two parts,
+	// The page's words for each state, from the language file. A state with something of its own (a why, a number) has two parts,
 	// before and after it (host_page_rules.h, HostPage_WhyLine), so a % in the file is never read as a printf form.
 	HostPageWords TheWords(void)
 	{
 		HostPageWords words = {};
 		words.before[kHostPageSaysNoYes] = GetTextString(TEXTSTRING_HOSTPAGE_NOYES);
-		words.before[kHostPageSaysRefused] = GetTextString(TEXTSTRING_HOSTPAGE_REFUSED);
-		words.before[kHostPageSaysNotApproved] = GetTextString(TEXTSTRING_NOTAPPROVED_BEFORE);
-		words.after[kHostPageSaysNotApproved] = GetTextString(TEXTSTRING_NOTAPPROVED_AFTER);
 		words.before[kHostPageSaysAsking] = GetTextString(TEXTSTRING_HOSTPAGE_ASKING);
 		words.before[kHostPageSaysNoAnswer] = GetTextString(TEXTSTRING_HOSTPAGE_NOANSWER);
 		words.before[kHostPageSaysNotAsked] = GetTextString(TEXTSTRING_HOSTPAGE_NOTASKED_BEFORE);
@@ -68,7 +65,7 @@ namespace
 			return false;
 		}
 
-		*says = HostPage_Says(now->state, now->access);
+		*says = HostPage_Says(now->state);
 		return true;
 	}
 
@@ -194,9 +191,6 @@ bool HostPage_PressedRow(int row)
 		return false;
 	}
 
-	char name[kServersCfgNameLetters + 1];
-	SafeNameOf(now, name, sizeof(name));
-
 	switch (HostPage_Pressed(false, says))
 	{
 		case kHostPageChooseIt:
@@ -219,7 +213,7 @@ bool HostPage_PressedRow(int row)
 			return false;
 
 		default:
-			HostPage_WhyLine(TheWords(), says, name, now.why, answer, sizeof(answer));
+			HostPage_WhyLine(TheWords(), says, now.why, answer, sizeof(answer));
 			return false;
 	}
 }
@@ -312,7 +306,7 @@ void HostPage_DrawRow(const AVPMENU_ELEMENT *row, int brightness, int chosenElem
 
 	// Any other line: why it can't be chosen, across the columns after its ping
 	char why[200];
-	HostPage_WhyLine(TheWords(), says, name, now.why, why, sizeof(why));
+	HostPage_WhyLine(TheWords(), says, now.why, why, sizeof(why));
 	Cell(why, HostPage_WhyColumn(), top, light);
 }
 

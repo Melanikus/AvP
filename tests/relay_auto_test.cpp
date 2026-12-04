@@ -119,6 +119,12 @@ static void HostingByItself()
 	Check(Has(hostItself, "netGameData.skirmishMode = FALSE;") && Has(hostItself, "netGameData.gameType = NGT_Individual;") && Has(hostItself, "netGameData.levelNumber = 0;"),
 		"a deathmatch on the first level of the multiplayer list, never the game's skirmish, which has no network");
 	Check(Has(hostItself, "RelayAuto_WaitForRelays()") && hostItself.find("RelayAuto_WaitForRelays()") < hosts, "it waits for the list's relays before it hosts, so it hosts through one");
+	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): it
+	// asks every line's state, as a player's pages do, and no line for access: no request, and no key of this PC's to send with one
+	std::string const waiting = SourceSlice(autoCode, "bool RelayAuto_WaitForRelays(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(waiting, "RelayList_FindGames();") && !Has(autoCode, "RelayList_AskForAccessOn") && !Has(autoCode, "AskEveryLineForAccess") &&
+		!Has(autoCode, "Net_OurIdentity") && !Has(autoCode, "kRunAccessName"),
+		"SOURCE: version 118: a run's host asks every line's state before it hosts, and no line for access");
 	Check(Has(hostItself, "AvPMenus.MenusState = MENUSSTATE_STARTGAME;\n\tSetLevelToLoadForThisNetworkGame();\n\tSetBriefingTextForMultiplayer();"),
 		"and then starts the game as the Start row does");
 	Check(!Has(hostItself, "CommandLine") && !Has(hostItself, "command_line") && !Has(hostItself, "SaveMultiplayerConfiguration"),

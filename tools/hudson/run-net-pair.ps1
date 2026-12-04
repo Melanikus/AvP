@@ -35,6 +35,17 @@ param(
     [string]$SiegeFar = '',
     [string]$Lighting = '', # gouraud, perpixel, normals or relief, for both games
     [string]$Shadows = '',  # on or off, for both games
+    # Added 2026-12-03 for the AvP port, for the two-player test (test-mvp1-pair.js): both games' render seam switches, as run-hudson.ps1's
+    # -RenderSwitches takes them (-rendernew and the rest), and the name of one thing in the level whose place both games log once a second
+    # (run-hudson.ps1's -Follow, Hudson's follow=), so the two machines can be compared
+    [string]$RenderSwitches = '',
+    # Added 2026-12-03 for the AvP port: the host's own render switches, in place of -RenderSwitches for the host alone, for a pair whose
+    # host has no screen (-renderheadless) while the joiner draws as before
+    [string]$HostRenderSwitches = '',
+    [string]$Follow = '',
+    # Added 2026-12-03 for the AvP port, for the filmed two-screen run: both marines' shoulder lamp (run-hudson.ps1's -Lamp,
+    # Hudson's lamp=), held to the values the game takes
+    [ValidateSet('', 'on', 'off', 'blink')][string]$Lamp = '',
     [int]$Frames = 3000,
     [int]$Seconds = 120,
     [string]$Exe = 'AvPx.exe',
@@ -63,6 +74,7 @@ param(
     [switch]$Hostile,
     [switch]$Drain,
     [string]$ThirdFolder = '',
+    [string]$UserCopy = '',      # the folder of the copy of the game the user is playing beside the pair (run-hudson.ps1's -UserCopy, passed to both games): its game doesn't stop the pair from starting; every other game still does, and the socket watch still reads every game (modified 2026-12-03 for the AvP port)
     [switch]$Relay,              # server #14: the host hosts through the relay server -ServersLine names, and the joiner joins through it
     # Modified 2026-11-10 by Melanikus for the AvP port (#175): the server is one servers.cfg line (relay-words.ps1)
     [string]$ServersLine = '',   # that line, for both games: "<address>[:<list port>:<relay port>] <fingerprint> <name>"
@@ -75,6 +87,7 @@ param(
     [int]$CoopEnd = 0,
     [int]$HostDieAt = 0,
     [int]$JoinDieAt = 0,
+    [int]$HostSayAt = 0,    # the host sends the joiner one chat line this many seconds after the smoke test, 1 to 600 (run-hudson.ps1's -SayAt, Hudson's say=; added 2026-12-03)
     [string]$Difficulty = '',
     [switch]$Meets,
     [switch]$LevelFilms,
@@ -366,11 +379,28 @@ foreach ($place in @($HostWalkFrom, $HostWalkTo, $HostLookAt))
 {
     if ($place -and $place -cnotmatch '^m?[0-9]{1,8},m?[0-9]{1,8},m?[0-9]{1,8}\z') { Stop-Here "-HostWalkFrom, -HostWalkTo and -HostLookAt are x,y,z, whole numbers in mm with m for a minus sign, like m24900,1316,m192793: $place isn't" }
 }
+# The render switches and the name to follow go into both games' command lines as well, so each is held here to its own shape before either
+# game starts: the game's -render switches only, with one space between them, and a name of the shape Hudson's follow= takes (added 2026-12-03)
+if ($RenderSwitches -and $RenderSwitches -cnotmatch '\A-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*\z') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+if ($HostRenderSwitches -and $HostRenderSwitches -cnotmatch '\A-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*\z') { Stop-Here "-HostRenderSwitches only takes the game's -render switches, and $HostRenderSwitches isn't" }
+if ($Follow -and $Follow -cnotmatch '\A[A-Za-z0-9_-]{1,59}\z') { Stop-Here "-Follow is a name from the level, 1 to 59 letters, digits, _ (for a space) or -, and $Follow isn't" }
 if (-not (Test-Path -LiteralPath $HostFolder -PathType Container)) { Stop-Here "there's no folder $HostFolder" }
 if (-not (Test-Path -LiteralPath $JoinFolder -PathType Container)) { Stop-Here "there's no folder $JoinFolder" }
 
 $hostFull = (Get-Item -LiteralPath $HostFolder).FullName
 $joinFull = (Get-Item -LiteralPath $JoinFolder).FullName
+
+# The user's own game beside the pair (-UserCopy): a folder of its own, neither pair copy nor inside one, nor one inside it
+$userCopyFull = ''
+if ($UserCopy)
+{
+    if (-not (Test-Path -LiteralPath $UserCopy -PathType Container)) { Stop-Here "-UserCopy isn't a folder: $UserCopy" }
+    $userCopyFull = (Get-Item -LiteralPath $UserCopy).FullName.TrimEnd('\')
+    foreach ($pairCopy in @($hostFull.TrimEnd('\'), $joinFull.TrimEnd('\')))
+    {
+        if ($userCopyFull -eq $pairCopy -or $pairCopy -like "$userCopyFull\*" -or $userCopyFull -like "$pairCopy\*") { Stop-Here "-UserCopy and a pair copy can't be the same folder, or one inside the other" }
+    }
+}
 $thirdFull = if ($ThirdFolder) { (Get-Item -LiteralPath $ThirdFolder).FullName } else { '' }
 
 if ($thirdFull -match 'steamapps') { Stop-Here 'the third folder looks like a Steam folder' }
@@ -383,7 +413,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $hostFull $Exe))) { Stop-Here "there
 if (-not (Test-Path -LiteralPath (Join-Path $joinFull $Exe))) { Stop-Here "there's no $Exe in $joinFull" }
 if (@(Get-Process -Name 'claude' -ErrorAction SilentlyContinue).Count -eq 0) { Stop-Here "there's no claude process, so nobody is here to see what happens" }
 
-$running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(AvPx|debug_AvPx|AvP_Classic|AvP)$' })
+$running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(AvPx|debug_AvPx|AvP_Classic|AvP)$' -and -not ($userCopyFull -and $_.Path -like "$userCopyFull\*") })
 if ($running.Count -gt 0) { Stop-Here "the game is already running: $($running[0].ProcessName)" }
 
 # -RemoteRelay (server #14 through a relay on another machine, 2026-11-09): the relay server's one address, and this machine's address
@@ -409,6 +439,7 @@ if ($HostAnswerAfter -ne 0 -and ($HostAnswerAfter -lt 1 -or $HostAnswerAfter -gt
 if ($FilmMenus -and $NoFilm) { Stop-Here "-FilmMenus asks for films, and -NoFilm says there are none" }
 if ($PageHold -ne 0 -and -not $FilmMenus) { Stop-Here "-PageHold holds the menus' pages for the film, so it needs -FilmMenus" }
 if ($PageHold -ne 0 -and ($PageHold -lt 1 -or $PageHold -gt 10)) { Stop-Here "-PageHold is from 1 to 10 seconds" }
+if ($HostSayAt -ne 0 -and ($HostSayAt -lt 1 -or $HostSayAt -gt 600)) { Stop-Here "-HostSayAt is from 1 to 600 seconds" }
 # The host through the Multiplayer page's rows (added 2026-11-10 by Melanikus (Third)). Modified 2026-11-10 by Melanikus for the AvP port
 # (the owner's ruling for beta.2: "Everything over nyc3"): online only, as the game at home and its joiner by a typed address are gone
 if ($HostRow -and $HostRow -cnotmatch '\A(online)\z') { Stop-Here "-HostRow is online: beta.2 hosts online only, through a server's relay" }
@@ -467,6 +498,7 @@ function Start-OneRun([string]$folder, [string]$word, [string]$partner, [string]
         $thisSeconds = $Seconds + $HostSpareSeconds
     }
     $words = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$runHudson`"", '-GameFolder', "`"$folder`"", '-Level', $Level, '-Frames', $thisFrames, '-Seconds', $thisSeconds, '-Exe', $Exe, '-TimingsDontMatter', '-WhileInUse', '-Net', $word, '-NetPartner', "`"$partner`"")
+    if ($userCopyFull) { $words += @('-UserCopy', "`"$userCopyFull`"") }
     # Each machine can draw at its own size, and otherwise both draw at -Size
     $thisSize = if ($word -eq 'host' -and $HostSize) { $HostSize } elseif ($word -eq 'join' -and $JoinSize) { $JoinSize } else { $Size }
     if ($thisSize) { $words += @('-Size', $thisSize) }
@@ -491,6 +523,7 @@ function Start-OneRun([string]$folder, [string]$word, [string]$partner, [string]
     if ($word -eq 'host' -and $HostWalkTo) { $words += @('-WalkTo', $HostWalkTo) }
     if ($word -eq 'host' -and $HostLookAt) { $words += @('-LookAt', $HostLookAt) }
     if ($word -eq 'join' -and $JoinDieAt -gt 0) { $words += @('-DieAt', $JoinDieAt) }
+    if ($word -eq 'host' -and $HostSayAt -gt 0) { $words += @('-SayAt', $HostSayAt) }
     if ($word -eq 'host' -and $Difficulty) { $words += @('-Difficulty', $Difficulty) }
     if ($Meets) { $words += '-Meets' }
     if ($LevelFilms) { $words += '-LevelFilms' }
@@ -500,6 +533,13 @@ function Start-OneRun([string]$folder, [string]$word, [string]$partner, [string]
     if ($SiegeFar) { $words += @('-SiegeFar', $SiegeFar) }
     if ($Lighting) { $words += @('-Lighting', $Lighting) }
     if ($Shadows) { $words += @('-Shadows', $Shadows) }
+    # A value starting with a dash would be read as the next parameter's name, so it goes as -Name:value, in quotes for the spaces between
+    # the switches (added 2026-12-03)
+    # The host takes -HostRenderSwitches instead, when they're given (added 2026-12-03)
+    $theseSwitches = if ($word -eq 'host' -and $HostRenderSwitches) { $HostRenderSwitches } else { $RenderSwitches }
+    if ($theseSwitches) { $words += "-RenderSwitches:`"$theseSwitches`"" }
+    if ($Follow) { $words += @('-Follow', $Follow) }
+    if ($Lamp) { $words += @('-Lamp', $Lamp) }
     if ($word -eq 'host' -and $HostFilmSkip -gt 0) { $words += @('-FilmSkip', $HostFilmSkip) }
     if ($word -eq 'join' -and $JoinFilmSkip -gt 0) { $words += @('-FilmSkip', $JoinFilmSkip) }
     if ($CoopWalk) { $words += '-CoopWalk' }

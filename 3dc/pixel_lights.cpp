@@ -35,6 +35,7 @@
 #include "shoulder_lamp.h"
 #include "light_total_picture.h"
 #include "surface_pictures.h"
+#include "render_seam.h"
 #include "echo_sense.h"   // the Alien's echo mode: its own one-light shader (lightOneEcho.psh)
 
 extern VECTORCH *Global_ShapePoints;
@@ -333,8 +334,20 @@ static void SetLampLookConstants(LPDIRECT3DDEVICE9 device)
 	device->SetPixelShaderConstantF(26, look, 2);
 }
 
+// The same four passes through the render seam, at the end of this file (render_seam.h): each function below asks for them first, with
+// -dev -rendernew. Added 2026-12-03 for the AvP port.
+static float SeamDrawTotal(const float *lights, int numLights, const RECT *reach, const bool *reachesScreen, IDirect3DTexture9 *depth);
+static HRESULT SeamAddShareToMask(const float *light, float strength, IDirect3DTexture9 *depth);
+static void SeamAddLight(const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
+static void SeamAddLampGlint(IDirect3DTexture9 *depth, const float *lampSwingSpotPlace);
+
 float PixelLights_DrawTotal(LPDIRECT3DDEVICE9 device, const float *lights, int numLights, const RECT *reach, const bool *reachesScreen, IDirect3DTexture9 *depth)
 {
+	if (RenderSeam_New)
+	{
+		return SeamDrawTotal(lights, numLights, reach, reachesScreen, depth);
+	}
+
 	device->SetRenderTarget(0, totalSurface);
 
 	// Every pixel starts with no light on it, and one that no light reaches stays that way. A clear only reaches what the scissor lets through, so that's off first.
@@ -398,6 +411,11 @@ float PixelLights_DrawTotal(LPDIRECT3DDEVICE9 device, const float *lights, int n
 
 HRESULT PixelLights_AddShareToMask(LPDIRECT3DDEVICE9 device, const float *light, float strength, IDirect3DTexture9 *depth)
 {
+	if (RenderSeam_New)
+	{
+		return SeamAddShareToMask(light, strength, depth);
+	}
+
 	// see lightShare.psh for what each of these is
 	float const constants[2 * 4] =
 	{
@@ -478,6 +496,14 @@ static bool DrawWavePicture(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, 
 
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo)
 {
+	// -rendernew (render_seam.h): the seam's renderer draws the light. It has no echo mode, so with it the echo mode shows the ordinary
+	// lights, and this frame's echo pass isn't taken
+	if (RenderSeam_New)
+	{
+		SeamAddLight(light, mask, depth, softWidth, softStaysWideTo);
+		return;
+	}
+
 	// The echo mode draws its echo once a frame, whole, on the frame's first light pass (echo_sense.h): every other light's pass draws nothing
 	bool echoPass = EchoLightNow();
 
@@ -572,6 +598,12 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 // The glint where the painted shoulder lamp lands. See shaders/lightLampShine.psh for what these are. The caller puts back the card's settings afterwards.
 void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lampSwingSpotPlace)
 {
+	if (RenderSeam_New)
+	{
+		SeamAddLampGlint(depth, lampSwingSpotPlace);
+		return;
+	}
+
 	if (d3d.lightLampShineEffect == kNullEffectID)
 	{
 		return;
@@ -677,4 +709,180 @@ void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber)
 	corner->SpecularR = AddUpTo255(corner->SpecularR, glowRed >> 10);
 	corner->SpecularG = AddUpTo255(corner->SpecularG, glowGreen >> 10);
 	corner->SpecularB = AddUpTo255(corner->SpecularB, glowBlue >> 10);
+}
+
+// THE SAME FOUR PASSES THROUGH THE RENDER SEAM (render_seam.h), with -dev -rendernew. The same numbers in the same order as the four above,
+// every call to the card asked of the seam's renderer instead: these are what a renderer other than Direct3D 9 would be asked for. The four
+// above stay as they are, the reference the compares measure these against. -renderdroplight leaves every other light out of the total,
+// so the compare must find a difference. Added 2026-12-03 for the AvP port.
+static void SeamScreenConstant(RenderBackend &renderer)
+{
+	float const screen[4] =
+	{
+		1.0f / (float)totalWidth, 1.0f / (float)totalHeight,
+		1.0f / d3d.matProjection._11, 1.0f / d3d.matProjection._22,
+	};
+
+	renderer.ScreenConstants(0, screen, 1);
+}
+
+static void SeamLampLookConstants(RenderBackend &renderer)
+{
+	float look[8];
+
+	ShoulderLamp_LightNumbers(look);
+	renderer.ScreenConstants(26, look, 2);
+}
+
+static void SeamSayTheLightsGoThrough()
+{
+	static bool said = false;
+
+	if (!said)
+	{
+		said = true;
+		LogString(std::string("render seam: the per-pixel lights go through the seam") +
+			(RenderSeam_DropLight ? " (-renderdroplight: every other light left out of the total)" : ""));
+	}
+}
+
+static float SeamDrawTotal(const float *lights, int numLights, const RECT *reach, const bool *reachesScreen, IDirect3DTexture9 *depth)
+{
+	RenderBackend &renderer = RenderSeam_Direct3D9();
+
+	SeamSayTheLightsGoThrough();
+	renderer.ScreenTarget(totalSurface);
+	renderer.ScreenScissorOn(false);
+	renderer.ScreenClear();
+	renderer.ScreenShader(d3d.lightTotalEffect);
+	SeamScreenConstant(renderer);
+	SeamLampLookConstants(renderer);
+	renderer.ScreenPicture(kSamplerDepth, depth);
+	renderer.ScreenPicture(kSamplerNormals, SurfacePictures_Normal());
+	renderer.ScreenPicture(kSamplerColours, SurfacePictures_Colour());
+	renderer.ScreenState(false, true);
+	renderer.ScreenScissorOn(true);
+
+	double pixelsAsked = 0.0;
+	unsigned int lightsSeen = 0;
+
+	for (int i = 0; i < numLights && i < kToyMostLights; i++)
+	{
+		float const *light = &lights[i * kToyLightFloats];
+
+		if (LightOnListIsDark(light) || !reachesScreen[i] || reach[i].right <= reach[i].left || reach[i].bottom <= reach[i].top)
+		{
+			continue;
+		}
+
+		if (RenderSeam_DropLight && (lightsSeen++ & 1u))
+		{
+			continue;
+		}
+
+		bool const perPixel = light[kLightKind] == kKindAddedPerPixel;
+		float const constants[2 * 4] =
+		{
+			light[0], light[1], light[2], 1.0f / light[kLightRange],
+			perPixel ? Largest(light[kLightRed], light[kLightGreen], light[kLightBlue]) : (light[kLightRed] + light[kLightGreen] + light[kLightBlue]) / 3.0f,
+			perPixel ? ((light[kLightLook] == 0.0f) ? kShapeFlare : (light[kLightLook] == kLookCone) ? kShapeCone : kShapeGame) : light[kLightKind],
+			perPixel ? 1.0f : 0.0f,
+			0.0f,
+		};
+
+		renderer.ScreenScissorPart(reach[i]);
+		renderer.ScreenConstants(1, constants, 2);
+
+		if (perPixel && light[kLightLook] == kLookCone)
+		{
+			renderer.ScreenConstants(25, &light[kToyLightAim], 1);
+		}
+
+		renderer.ScreenRectangle();
+		pixelsAsked += (double)(reach[i].right - reach[i].left) * (double)(reach[i].bottom - reach[i].top);
+	}
+
+	renderer.ScreenScissorOn(false);
+	renderer.ScreenStopReading(kNumSamplers);
+
+	return (float)(pixelsAsked / ((double)totalWidth * (double)totalHeight));
+}
+
+static HRESULT SeamAddShareToMask(const float *light, float strength, IDirect3DTexture9 *depth)
+{
+	RenderBackend &renderer = RenderSeam_Direct3D9();
+	float const constants[2 * 4] =
+	{
+		light[0], light[1], light[2], 1.0f / light[kLightRange],
+		(light[kLightRed] + light[kLightGreen] + light[kLightBlue]) / 3.0f, light[kLightKind], strength, 0.0f,
+	};
+
+	renderer.ScreenShader(d3d.lightShareEffect);
+	SeamScreenConstant(renderer);
+	SeamLampLookConstants(renderer);
+	renderer.ScreenConstants(1, constants, 2);
+	renderer.ScreenPicture(kSamplerDepth, depth);
+	renderer.ScreenPicture(kSamplerNormals, SurfacePictures_Normal());
+	renderer.ScreenPicture(kSamplerColours, SurfacePictures_Colour());
+	renderer.ScreenPicture(kSamplerTotals, totalTexture);
+	renderer.ScreenState(true, true);
+
+	HRESULT const result = (HRESULT)renderer.ScreenRectangle();
+
+	renderer.ScreenStopReading(kNumSamplers);
+	return result;
+}
+
+static void SeamAddLight(const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo)
+{
+	RenderBackend &renderer = RenderSeam_Direct3D9();
+	float const bright = Largest(light[kLightRed], light[kLightGreen], light[kLightBlue]);
+	float const perBright = (bright > 0.0f) ? 1.0f / bright : 0.0f;
+	float look[4];
+
+	PixelLook_Numbers(look);
+
+	float const constants[5 * 4] =
+	{
+		light[0], light[1], light[2], 1.0f / light[kLightRange],
+		light[kLightRed] * perBright, light[kLightGreen] * perBright, light[kLightBlue] * perBright, 0.0f,
+		softWidth, softStaysWideTo, 0.0f, 0.0f,
+		bright, (light[kLightLook] == 0.0f) ? 0.0f : 1.0f, (light[kLightLook] == kLookCone) ? 1.0f : 0.0f, 0.0f,
+		look[0], look[1], look[2], 0.0f,
+	};
+
+	renderer.ScreenShader(d3d.lightOneEffect);
+	SeamScreenConstant(renderer);
+	SeamLampLookConstants(renderer);
+	renderer.ScreenConstants(1, constants, 5);
+	renderer.ScreenConstants(25, &light[kToyLightAim], 1);
+	renderer.ScreenPicture(kSamplerDepth, depth);
+	renderer.ScreenPicture(kSamplerNormals, SurfacePictures_Normal());
+	renderer.ScreenPicture(kSamplerColours, SurfacePictures_Colour());
+	renderer.ScreenPicture(kSamplerTotals, totalTexture);
+	renderer.ScreenPicture(kSamplerMask, mask);
+	renderer.ScreenState(false, true);
+	renderer.ScreenRectangle();
+	renderer.ScreenStopReading(kNumSamplers);
+}
+
+static void SeamAddLampGlint(IDirect3DTexture9 *depth, const float *lampSwingSpotPlace)
+{
+	if (d3d.lightLampShineEffect == kNullEffectID)
+	{
+		return;
+	}
+
+	RenderBackend &renderer = RenderSeam_Direct3D9();
+
+	renderer.ScreenShader(d3d.lightLampShineEffect);
+	SeamScreenConstant(renderer);
+	renderer.ScreenConstants(1, lampSwingSpotPlace, 4);
+	renderer.ScreenPicture(kSamplerDepth, depth);
+	renderer.ScreenPicture(kSamplerNormals, SurfacePictures_Normal());
+	renderer.ScreenPicture(kSamplerColours, SurfacePictures_Colour());
+	renderer.ScreenScissorOn(false);
+	renderer.ScreenState(false, true);
+	renderer.ScreenRectangle();
+	renderer.ScreenStopReading(kNumSamplers);
 }
