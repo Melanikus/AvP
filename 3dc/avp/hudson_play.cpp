@@ -1167,7 +1167,8 @@ static void CheckHesGettingSomewhere(DWORD now)
 		return;
 	}
 
-	if (now - placeLastChangedAt < kHudsonPlayStuckAfter)
+	// half a second the first time in a place, for the jump that comes first; a second before each try after it (HudsonPlay_StuckAfter)
+	if (now - placeLastChangedAt < HudsonPlay_StuckAfter(timesStuckHere))
 	{
 		return;
 	}
