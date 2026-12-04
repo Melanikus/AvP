@@ -746,9 +746,12 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 machine=shared net=host idlehost=yes", kHudsonRefusedIdleHostWithoutJoin);
 	Refused("-hudson level=a frames=1 idlehost=yes", kHudsonRefusedIdleHostWithoutJoin);
 	// New York's two host lines for the deathmatch demo (the host kit's run-host-hudson.sh and run-host-hudson-play.sh), whole, as the
-	// game reads them: a host whose marine stands idle, and one that plays (added 2026-12-04 for the AvP port)
-	Check(HudsonPlan_Read("-dev -statusoff -renderheadless -relayhost -hudson level=als-dm frames=1000000 seconds=1200 machine=shared net=host film=no fps=60", &playPlan) == 0 && playPlan.netMode == kHudsonNetHost && !playPlan.play && !playPlan.idleHost, "New York's deathmatch host, its marine idle, is a run");
-	Check(HudsonPlan_Read("-dev -statusoff -renderheadless -relayhost -hudson level=als-dm frames=1000000 seconds=1200 machine=shared net=host play=yes film=no fps=60", &playPlan) == 0 && playPlan.netMode == kHudsonNetHost && playPlan.play, "and so is the one that plays");
+	// game reads them: a host whose marine stands idle, and one that plays (added 2026-12-04 for the AvP port). Each names New York's own
+	// relay, at the server's own network address, with remoterelay= (modified 2026-12-04 for the AvP port: without it a run with net=
+	// leaves out every relay beyond this machine, networking.cpp, and the host ended in 3 s). Each checks that its line names a relay;
+	// that remoterelay= is read into the plan, address and all, is the test "remoterelay= is read" above
+	Check(HudsonPlan_Read("-dev -statusoff -renderheadless -relayhost -hudson level=als-dm frames=1000000 seconds=1200 machine=shared net=host remoterelay=10.17.0.5 film=no fps=60", &playPlan) == 0 && playPlan.netMode == kHudsonNetHost && !playPlan.play && !playPlan.idleHost && playPlan.remoteRelay[0] != 0, "New York's deathmatch host, its marine idle, is a run, through a relay of its own");
+	Check(HudsonPlan_Read("-dev -statusoff -renderheadless -relayhost -hudson level=als-dm frames=1000000 seconds=1200 machine=shared net=host remoterelay=10.17.0.5 play=yes film=no fps=60", &playPlan) == 0 && playPlan.netMode == kHudsonNetHost && playPlan.play && playPlan.remoteRelay[0] != 0, "and so is the one that plays");
 	// A deathmatch's joiner plays without coop=yes: he finds the other player and fights him (added 2026-12-04 for the AvP port)
 	Check(HudsonPlan_Read("-hudson level=als-dm frames=5 machine=shared net=join play=yes", &playPlan) == 0 && playPlan.play && playPlan.netMode == kHudsonNetJoin && !playPlan.coop, "in a deathmatch a joiner plays without coop=yes");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 machine=shared net=host coop=yes play=yes", &playPlan) == 0 && playPlan.play && playPlan.netMode == kHudsonNetHost, "two Hudsons can play a level together, and the host is one");
