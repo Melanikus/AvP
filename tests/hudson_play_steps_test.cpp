@@ -800,6 +800,37 @@ static void TestAimAndHold()
 	Check(play.find("Rqst_FirePrimaryWeapon") == std::string::npos || play.find("AimAtTheNearest never fires") != std::string::npos, "he never fires for it");
 }
 
+// A search that ends short, and a lift (HudsonPlay_ShortWayTriesALift). Added 2026-12-04 for the AvP port, after a joiner's game
+// crashed: his search ended in the frame the last other player's body was gone, and the lift try read where that body had been
+static void TestAShortWayAndALift()
+{
+	printf("A search that ends short, and a lift\n");
+
+	Check(!HudsonPlay_ShortWayTriesALift(false, false, true, false, false), "following, with no other player's body here, he tries no lift: there's nowhere to take it to");
+	Check(!HudsonPlay_ShortWayTriesALift(false, false, true, false, true), "whatever is said of near");
+	Check(HudsonPlay_ShortWayTriesALift(false, false, true, true, false), "following, with the other player here and not near, a lift may join the two");
+	Check(!HudsonPlay_ShortWayTriesALift(false, false, true, true, true), "with the other near and on his level, he walks straight at him instead");
+	Check(HudsonPlay_ShortWayTriesALift(false, false, false, false, false) && HudsonPlay_ShortWayTriesALift(false, false, false, true, true),
+		"on a level's steps there's always the step to go to, whoever else is here");
+	Check(!HudsonPlay_ShortWayTriesALift(true, false, false, true, false) && !HudsonPlay_ShortWayTriesALift(true, false, true, true, false),
+		"a way that goes all the way needs no lift");
+	Check(!HudsonPlay_ShortWayTriesALift(false, true, false, true, false) && !HudsonPlay_ShortWayTriesALift(false, true, true, true, false),
+		"nor does he try one while he's on his way to a lift or riding one");
+
+	// And the game asks it, and never reads where the other player is with nobody there
+	std::string play;
+
+	Check(ReadWholeFile("3dc/avp/hudson_play.cpp", &play), "3dc/avp/hudson_play.cpp is there");
+	Check(play.find("if (HudsonPlay_ShortWayTriesALift(wayGoesAllTheWay, rideStage != kNotRiding, following, heIsHere, nearOnHisLevel))") != std::string::npos,
+		"a search that ends short asks it");
+
+	size_t const guard = play.find("if (following && (!otherPlayer || !otherPlayer->DynPtr))");
+	size_t const spot = play.find("VECTORCH const there = TheSpotBehindHim();");
+
+	Check(guard != std::string::npos && spot != std::string::npos && guard < spot, "a search for someone following starts only with the other player's body here");
+	Check(play.find("if (!otherPlayer)") == std::string::npos, "and every check for the other player asks for his body too");
+}
+
 int main()
 {
 	TestAimAndHold();
@@ -817,6 +848,7 @@ int main()
 	TestHopping();
 	TestTheRealLists();
 	TestFightsThatCantStopHim();
+	TestAShortWayAndALift();
 
 	if (checksFailed > 0)
 	{
