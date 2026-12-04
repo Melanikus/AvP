@@ -21,6 +21,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "net_crypto.h"   // NetCrypto_Wipe: a refusal's wipe of out, which the compiler can't leave out (modified 2026-12-03 for the AvP port)
+
 size_t const kNetInstallIdBytes = 16;
 size_t const kNetInstallIdGuidLetters = 36;        // MachineGuid: 32 hex digits and 4 dashes
 size_t const kNetInstallIdMachineIdLetters = 32;   // /etc/machine-id: 32 hex digits
@@ -131,9 +133,11 @@ inline NetInstallIdRefusal NetInstallId_FromGuidText(const char *text, size_t le
 	size_t const dashAt[] = { 8, 13, 18, 23 };
 	NetInstallIdRefusal const why = NetInstallIdDetail::Digits(text, length, dashAt, 4, out);
 
+	// A refusal leaves out all zero. Nothing here reads out after this, so an optimizing compiler may drop a memset;
+	// NetCrypto_Wipe it can't drop
 	if (why != kNetInstallIdGood)
 	{
-		memset(out, 0, kNetInstallIdBytes);
+		NetCrypto_Wipe(out, kNetInstallIdBytes);
 	}
 
 	return why;
@@ -161,9 +165,11 @@ inline NetInstallIdRefusal NetInstallId_FromMachineIdText(const char *text, size
 
 	NetInstallIdRefusal const why = NetInstallIdDetail::Digits(text, length, NULL, 0, out);
 
+	// A refusal leaves out all zero. Nothing here reads out after this, so an optimizing compiler may drop a memset;
+	// NetCrypto_Wipe it can't drop
 	if (why != kNetInstallIdGood)
 	{
-		memset(out, 0, kNetInstallIdBytes);
+		NetCrypto_Wipe(out, kNetInstallIdBytes);
 	}
 
 	return why;

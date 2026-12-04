@@ -3,4 +3,5 @@
 /I3dc
 tests/net_install_id_read_test.cpp
 3dc/net_install_id.cpp
+3dc/net_crypto_cng.cpp
 advapi32.lib
