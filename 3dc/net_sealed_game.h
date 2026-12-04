@@ -13,7 +13,9 @@
 //   bytes 12 to end - 16  the ENet datagram, sealed (AES-256-GCM: the same length as it was)
 //   the last 16 bytes     the tag, the proof that nothing above was changed
 // The 12 bytes in front are the "associated data": not hidden, but covered by the tag. So 28 bytes are added to each datagram, and the
-// whole is at most 1,500 bytes, the most the relay passes on: ENet's own datagrams are at most 1,392 (its default MTU), 1,420 sealed.
+// whole is at most 1,500 bytes, the most the relay passes on. The game's own are at most 1,200 sealed: ENet packs at most 1,168 bytes and
+// adds a 4-byte checksum, and net_host.h's kNetENetMtu says why. (Modified 2026-12-04 for the AvP port: this said 1,392 and 1,420 sealed,
+// ENet's default, which is 1,424 sealed once its checksum is counted.)
 //
 // THE KEYS (net_v2_direction.h, Primary's): each direction's key changes every 2^20 datagrams (an "epoch"), with no message, at the same
 // counter on both sides, so no key ever seals more than 2^20. The nonce is the direction's IV with the counter mixed in, so no two
