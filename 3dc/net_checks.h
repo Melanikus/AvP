@@ -1,3 +1,5 @@
+// Modified 2026-12-04 for the AvP port:
+//   a chat line has 1 to 253 letters, as a game sends it and the reader takes it: an empty one, or one of 254, stopped the reader (gate 5, G1)
 // Modified 2026-11-10 by Melanikus for the AvP port:
 //   whether an address is on the player's home network (NetAddress_IsThisNetwork, #188), and who has asked about games lately
 //   (NetAddressHasRoom): both went the same day with the plain game (the owner's ruling for beta.2, "Everything over nyc3": every game
@@ -369,8 +371,10 @@ inline bool NetDamageMultipleIsGood(int multiple)
 	return multiple >= 0 && multiple <= kNetMostDamageMultiple;
 }
 
-// A chat line: a byte saying who it's for, then up to this many letters, then a zero. How long that is, or 0 if there's no zero in time. It has to end in the message, because the game reads along it until the zero.
-static const size_t kNetMostChatLetters = 254;
+// A chat line: a byte saying who it's for, then 1 to this many letters, then a zero. How long that is, or 0 if it isn't a line: no zero in time, or no letters. It has to end in the message, because the game reads along
+// it until the zero. The most is what a game sends: AddNetMsg_ChatBroadcast (pldnet.cpp) counts the letters from 1 and sends only under 255, so 253 letters, and ProcessNetMsg_ChatBroadcast takes no more. A line
+// with no letters is never sent either. Both used to pass this check, and the reader then stopped on its LOCALASSERT.
+static const size_t kNetMostChatLetters = 253;
 
 inline size_t NetChatPartLength(const unsigned char *part, size_t bytesLeft)
 {
@@ -378,7 +382,8 @@ inline size_t NetChatPartLength(const unsigned char *part, size_t bytesLeft)
 	{
 		if (part[i] == 0)
 		{
-			return i + 1;
+			// a zero right after the first byte is a line with no letters
+			return (i == 1) ? 0 : i + 1;
 		}
 	}
 

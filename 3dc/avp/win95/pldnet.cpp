@@ -8018,8 +8018,10 @@ static unsigned char *ProcessNetMsg_ChatBroadcast(unsigned char *subMessagePtr, 
 		stringLength++;
 	}
 
+	// No game sends a line with no letters, or one this long (AddNetMsg_ChatBroadcast), and the message's check (NetChatPartLength) refuses both
+	// before this reader runs. Should one get here all the same, it's refused by name, not by stopping the game. Modified 2026-12-04 for the AvP port.
 	if (stringLength == 1 || stringLength >= 255) {
-		LOCALASSERT(0);
+		Net_NoteRefused("a chat line with no letters, or with more than a game sends");
 		return ptr;
 	}
 
