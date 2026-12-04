@@ -43,6 +43,8 @@ bool RenderSeam_GunInTheTick = false;
 int  RenderSeam_GunWrongFrom = 0;
 bool RenderSeam_PlayerRandom = false;
 int  RenderSeam_PlayerRandomWrongFrom = 0;
+bool RenderSeam_FireInTheTick = false;
+int  RenderSeam_FireWrongFrom = 0;
 int  RenderSeam_ExtraDrawingDraws = 0;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
@@ -654,6 +656,7 @@ extern void LightBlockDeallocation(void);
 extern void HModels_UpdateInTheSimStep(bool twice);
 extern void Particles_UpdateInTheSimStep(bool wrong);
 extern void Decals_Grow(void);
+extern void Fire_UpdateInTheSimStep(bool wrong);
 extern void DoObjectVisibilities(void);
 extern char *ModuleCurrVisArray;
 extern int ModuleArraySize;
@@ -707,6 +710,14 @@ void RenderSeam_SimStepAfterTheTick()
 
 		Particles_UpdateInTheSimStep(wrong);
 		Decals_Grow();
+	}
+
+	// A burning thing's fire last: the drawing made it after the effects had moved, so its new particles first move next frame
+	if (RenderSeam_FireInTheTick)
+	{
+		bool const wrong = RenderSeam_FireWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_FireWrongFrom;
+
+		Fire_UpdateInTheSimStep(wrong);
 	}
 }
 
