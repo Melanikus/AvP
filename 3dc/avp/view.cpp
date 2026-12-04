@@ -132,10 +132,15 @@ void UpdateRunTimeLights(void)
 		bool const onFire = (dispPtr->SpecialFXFlags & SFXFLAG_ONFIRE)
 		  ||((dispPtr->ObStrategyBlock) && (dispPtr->ObStrategyBlock->SBDamageBlock.IsOnFire));
 
-		if (onFire)
+		// With -renderfireinthetick (render_seam.h) the sim's step gave a burning thing its glow and put it in place. Modified
+		// 2026-12-03 for the AvP port.
+		extern bool RenderSeam_FireInTheTick;
+		bool const glowHere = onFire && !RenderSeam_FireInTheTick;
+
+		if (glowHere)
 			AddLightingEffectToObject(dispPtr,LFX_OBJECTONFIRE);
 
-		if (onFire || !RenderSeam_LightsInTheTick)
+		if (glowHere || !RenderSeam_LightsInTheTick)
 			UpdateObjectLights(dispPtr);
 	}
 
