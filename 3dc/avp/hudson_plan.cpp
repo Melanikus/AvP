@@ -1,3 +1,5 @@
+// Modified 2026-12-03 for the AvP port:
+//   species=alien goes with gun= too: a gun run tries the Alien's own weapons (slot 1, the claws), as one tries a Predator's
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
 //   idle= is gone, so it's refused as any word the run doesn't know; show=yes still needs machine=shared, for its timings now that a touch ends no run
 // Modified 2026-11-09 by Melanikus for the AvP port:
@@ -228,7 +230,6 @@ const char *const kHudsonRefusedListPlaceNotANumber = "listplace= isn't a place 
 const char *const kHudsonRefusedListPlaceWithSpecies = "listplace= chooses the species along with the level, so it can't go with species=";
 const char *const kHudsonRefusedListPlaceWithClass = "listplace= chooses what he plays, so it can't go with class=";
 const char *const kHudsonRefusedListPlaceWithNet = "listplace= is a skirmish, which is one machine, so it can't go with net=";
-const char *const kHudsonRefusedAlienWithGun = "gun= tries a marine's or a Predator's gun, so it can't go with species=alien";
 const char *const kHudsonRefusedClassNotOne = "class= can only be shotgun, revolver or m79";
 const char *const kHudsonRefusedClassWithoutGun = "class= is for trying a gun as that class, so it needs gun=";
 const char *const kHudsonRefusedClassAsPredator = "class= is a marine's class, so it can't go with species=predator";
@@ -3530,11 +3531,6 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->gunSlot && plan->rooms)
 	{
 		return kHudsonRefusedGunWithAMarine;
-	}
-
-	if (plan->playAsAlien && plan->gunSlot != 0)
-	{
-		return kHudsonRefusedAlienWithGun;
 	}
 
 	if (plan->windowOnMainScreen && (seenWindowSlot || seenWindowsOf || seenWindowBig))
