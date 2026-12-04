@@ -1,11 +1,13 @@
 // THE DEDICATED SERVER'S SWITCH, what it turns on (server_switch.h). Written 2026-12-04 for the AvP port.
 //
-// Each line below is what winmain.cpp's own block for one of the proven switches turns on, so a dedicated server's game plays as a game
-// given those switches with -dev does. tests/server_switch_test.cpp reads those blocks and checks that this sets exactly the same, no
-// more and no less.
+// Each line of ServerSwitch_TurnOnTheProvenMoves is what winmain.cpp's own block for one of the proven switches turns on, so a dedicated
+// server's game plays as a game given those switches with -dev does. tests/server_switch_test.cpp reads those blocks and checks that
+// this sets exactly the same, no more and no less. After it, the server's frame rate (server_switch.h), which the test runs on a clock
+// of its own.
 #include "server_switch.h"
 
 #include "fast_random.h"
+#include "game_clock.h"
 
 // The render seam's moves (render_seam.cpp, where they are explained)
 extern bool RenderSeam_RoomsInTheTick;
@@ -49,4 +51,39 @@ void ServerSwitch_TurnOnTheProvenMoves(void)
 
 	// -renderfixeddetail: the game's own effects take the starting detail setting, the same on every machine
 	RenderSeam_FixedDetail = true;
+}
+
+// ---- The frame rate (server_switch.h). Added 2026-12-04 for the AvP port.
+
+bool ServerSwitch_IsOn = false;
+
+void ServerSwitch_HoldToTheFrameRate(void)
+{
+	static int64_t countsEachSecond = 0;
+	static int64_t frameDue = 0;
+
+	// The first time, the clock's rate is read, and this frame counts as due now
+	if (countsEachSecond <= 0)
+	{
+		GameClock_CounterPerSecond(&countsEachSecond);
+		GameClock_Counter(&frameDue);
+	}
+
+	// A clock that gives no rate can't be held to one: the frames then go as they come
+	if (countsEachSecond <= 0)
+	{
+		return;
+	}
+
+	int64_t const countsEachFrame = countsEachSecond / kServerSwitchFramesPerSecond;
+	int64_t now = 0;
+
+	GameClock_Counter(&now);
+	frameDue = ServerSwitch_NextFrameDue(frameDue, now, countsEachFrame);
+
+	while (now < frameDue)
+	{
+		GameClock_Sleep(1);
+		GameClock_Counter(&now);
+	}
 }

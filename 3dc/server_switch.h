@@ -52,4 +52,26 @@ constexpr int ServerSwitch_TheProvenSwitchCount = (int)(sizeof(ServerSwitch_TheP
 // at the start, before the first frame (winmain.cpp, right after -dev is read).
 void ServerSwitch_TurnOnTheProvenMoves(void);
 
+// THE FRAME RATE (added 2026-12-04 for the AvP port). A game with a screen waits for the screen at the end of every frame. A server
+// draws nothing and has no screen to wait for, so with nothing else it would run its frames as fast as the processor goes, a core flat
+// out with tiny frames. It holds its frames to a fixed rate of its own instead, the rate its players' test games keep: 60 a second.
+int const kServerSwitchFramesPerSecond = 60;
+
+// Whether this game is a dedicated server's: set once, by winmain.cpp's block for the word, before the first frame
+extern bool ServerSwitch_IsOn;
+
+// When is the frame after this one due, given when this one was due and what the clock says now, all in the clock's counts? It counts
+// from when this frame was due, not from when it really went, so a late frame is made up by the next one and the rate holds on average.
+// A frame later than a whole frame more (a level loading) starts the count again from now, instead of a burst of frames to catch up.
+inline long long ServerSwitch_NextFrameDue(long long thisFrameWasDue, long long now, long long countsEachFrame)
+{
+	long long const next = thisFrameWasDue + countsEachFrame;
+
+	return now - next > countsEachFrame ? now : next;
+}
+
+// Waits until the next frame is due (ServerSwitch_NextFrameDue), sleeping a millisecond at a time. Once at the end of every frame of a
+// dedicated server's game (winmain.cpp).
+void ServerSwitch_HoldToTheFrameRate(void);
+
 #endif

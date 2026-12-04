@@ -16,6 +16,9 @@
 //   - ONE READER: no file of the game's code (3dc, win32) but command_line_word.h has "-dev" in it, so every reader of -dev goes through
 //     CommandLineAsksForDev, and a new developer tool that reads -dev by itself fails this test.
 //   - WINMAIN: DevMode and the server's word are read as described, and the moves are turned on from there only.
+//   - THE FRAME RATE: ServerSwitch_HoldToTheFrameRate, run on a clock of this test's own, holds the frames to 60 a second, makes up a
+//     late frame, and starts again after a very late one; winmain.cpp turns it on in the server's block only, and calls it at the end
+//     of every frame.
 //
 // WHAT IT DOESN'T: run the game. That the moves make a game that draws nothing play as a drawn one is what each move's own pair of runs
 // proved; this checks that the server turns on those same moves.
@@ -32,6 +35,7 @@
 #include <string>
 #include <vector>
 #include "command_line_word.h"
+#include "game_clock.h"
 #include "server_switch.h"
 
 static int checksFailed = 0;
@@ -59,6 +63,27 @@ static bool drawingRingOn = false;
 void FastRandom_DrawingRingOn(bool on)
 {
 	drawingRingOn = on;
+}
+
+// The game's clock, the test's own: it moves only when the hold sleeps (by the milliseconds asked) or the test says a frame took time
+static int64_t const kCountsEachSecond = 600000;   // 10000 counts a frame at 60 a second, 600 a millisecond
+static int64_t clockNow = 1000000;
+static int sleeps = 0;
+
+void GameClock_Counter(int64_t *count)
+{
+	*count = clockNow;
+}
+
+void GameClock_CounterPerSecond(int64_t *countsPerSecond)
+{
+	*countsPerSecond = kCountsEachSecond;
+}
+
+void GameClock_Sleep(uint32_t milliseconds)
+{
+	sleeps++;
+	clockNow += kCountsEachSecond / 1000 * milliseconds;
 }
 
 // Each flag by the name winmain.cpp's blocks give it. The drawing's own ring is turned on by a call there, so it has a name of its own.
@@ -392,6 +417,73 @@ static void Winmain()
 	Check(calls == 1, "WINMAIN: the moves are turned on from there only (" + std::to_string(calls) + " call)");
 }
 
+static void TheFrameRate()
+{
+	long long const frame = kCountsEachSecond / kServerSwitchFramesPerSecond;
+	Check(kServerSwitchFramesPerSecond == 60 && frame == 10000, "THE FRAME RATE: 60 frames a second");
+
+	// The rule itself
+	Check(ServerSwitch_NextFrameDue(0, 0, 100) == 100, "THE FRAME RATE: the next frame is due a frame after this one was");
+	Check(ServerSwitch_NextFrameDue(100, 150, 100) == 200 && ServerSwitch_NextFrameDue(100, 300, 100) == 200,
+		"THE FRAME RATE: counted from when this one was due, so a frame late by up to a frame more is made up by the next");
+	Check(ServerSwitch_NextFrameDue(100, 301, 100) == 301,
+		"THE FRAME RATE: later than that (a level loading) starts the count again from now, with no burst of frames to catch up");
+
+	// The hold, on the test's clock: 60 frames that take no time of their own take a second, to within one sleep
+	int64_t const start = clockNow;
+
+	for (int i = 0; i < 60; i++)
+	{
+		ServerSwitch_HoldToTheFrameRate();
+	}
+
+	int64_t const second = clockNow - start;
+	Check(second >= kCountsEachSecond && second < kCountsEachSecond + kCountsEachSecond / 1000,
+		"THE FRAME RATE: 60 empty frames take a second, not less (" + std::to_string(second) + " counts of " + std::to_string(kCountsEachSecond) + ")");
+
+	// A frame that took half a frame of its own: the hold waits only for the rest
+	clockNow += frame / 2;
+	sleeps = 0;
+	ServerSwitch_HoldToTheFrameRate();
+	Check(sleeps >= 8 && sleeps <= 9, "THE FRAME RATE: a frame that took half a frame waits about half a frame (" + std::to_string(sleeps) + " sleeps of a millisecond)");
+
+	// A frame that took five frames' time: no wait, and no burst after it, as the count starts again from then
+	clockNow += 5 * frame;
+	sleeps = 0;
+	ServerSwitch_HoldToTheFrameRate();
+	Check(sleeps == 0, "THE FRAME RATE: a frame five frames long doesn't wait");
+	ServerSwitch_HoldToTheFrameRate();
+	Check(sleeps >= 16 && sleeps <= 17, "THE FRAME RATE: and the one after it waits a whole frame, not none (" + std::to_string(sleeps) + " sleeps)");
+
+	// winmain.cpp: on in the server's block only, and held at the end of every frame of the game
+	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const server = BlockAfter(winmain, "if (CommandLineHasWord(command_line, ServerSwitch_Word))");
+	Check(Has(server, "ServerSwitch_IsOn = true;"), "THE FRAME RATE: the server's block turns the hold on");
+	std::string::size_type const hudsonHolds = winmain.find("Hudson_EndOfFrame();");
+	std::string::size_type const serverHolds = winmain.find("if (ServerSwitch_IsOn)\n\t\t\t\t\t{\n\t\t\t\t\t\tServerSwitch_HoldToTheFrameRate();\n");
+	Check(hudsonHolds != std::string::npos && serverHolds != std::string::npos && serverHolds > hudsonHolds && serverHolds - hudsonHolds < 400,
+		"THE FRAME RATE: and it holds at the end of every frame of the game, right after where a Hudson run holds its own");
+
+	int turnedOn = 0;
+	int holds = 0;
+
+	for (const char *folder : { "3dc", "win32" })
+	{
+		for (const auto &entry : std::filesystem::recursive_directory_iterator(Top() / folder))
+		{
+			if (entry.is_regular_file() && entry.path().extension() == ".cpp")
+			{
+				std::string const code = ReadFile(entry.path());
+				turnedOn += CountOf(code, "ServerSwitch_IsOn = true;");
+				holds += CountOf(code, "ServerSwitch_HoldToTheFrameRate();");
+			}
+		}
+	}
+
+	Check(turnedOn == 1 && holds == 1, "THE FRAME RATE: turned on in one place and held in one (" + std::to_string(turnedOn) + ", " +
+		std::to_string(holds) + ")");
+}
+
 int main()
 {
 	setvbuf(stdout, NULL, _IONBF, 0);   // every line out at once, so a test that stops still shows how far it got
@@ -401,6 +493,7 @@ int main()
 	DevRefused();
 	OneReader();
 	Winmain();
+	TheFrameRate();
 
 	if (checksFailed > 0)
 	{
