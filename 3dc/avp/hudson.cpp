@@ -228,6 +228,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "pldghost.h"
 #include "hudson_nav_plan.h"
 #include "hudson_play.h"
+#include "render_tripwire.h"   // Headless: a run with no screen keeps no picture and no film (added 2026-12-03 for the AvP port)
 
 #include <math.h>
 #include <process.h>
@@ -1543,8 +1544,17 @@ void Hudson_SaveLampCompareScreen(const char *stage)
 	std::string const pictures = std::string(folder ? folder : "") + "pictures\\";
 	char name[48] = { 0 };
 
-	CreateDirectoryA(pictures.c_str(), NULL);
 	_snprintf(name, sizeof(name) - 1, "lamp-%02d-%s.png", lampCompareNumber, stage);
+
+	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
+	// wrong, so the log says it as a plain line. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
+		return;
+	}
+
+	CreateDirectoryA(pictures.c_str(), NULL);
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DSurface9 *screen = 0;
@@ -5065,6 +5075,20 @@ static void LookAtThisFrame()
 static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 {
 	IDirect3DSurface9 *screen = 0;
+
+	// A run with no screen (-renderheadless) has no frame to read, so no card is asked for one: there's no film, as when the frame can't
+	// be found, but nothing went wrong, so the log says it once, as a plain line. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		HudsonVideoWriter_StopBecause("headless", "a run with no screen has no frame to read, so there's no film, and the run goes on");
+
+		if (InterlockedExchange(&videoSaidItStopped, 1) == 0)
+		{
+			LogString("video: a run with no screen has no frame to read, so there's no film, and the run goes on");
+		}
+
+		return;
+	}
 
 	if (FAILED(d3d.lpD3DDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &screen)))
 	{
