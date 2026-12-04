@@ -491,8 +491,11 @@ static void TheRealGame()
 
 	Check(Has(noLights, "if (ToyWorldWasDrawn() && ToyShadowsMode == kToyViewFinal)\n\t\t{\n\t\t\tDimWorldWithNoLights();"), "a frame with no light chosen still has its world turned down");
 	Check(Has(render, "if (ToyShadowsMode == kToyViewFinal)\n\t\t{\n\t\t\tToyDimWorld(device);"), "which is the same view as on a frame with lights");
-	Check(Has(dimming, "savedCardSettings->Capture()") && Has(dimming, "savedCardSettings->Apply();"), "and what it changes on the card is put back, because the game caches its render states");
-	Check(Has(dimming, "if (FAILED(savedCardSettings ? savedCardSettings->Capture()"), "and it changes nothing if it couldn't be saved");
+	// Modified 2026-12-04 for the AvP port: the copy is taken in one place, CopyCardSettings (d3d_render.cpp), which also refuses it with no
+	// screen (-renderheadless), so the drawing asks it instead of the card
+	Check(Has(dimming, "CopyCardSettings(device)") && Has(dimming, "savedCardSettings->Apply();"), "and what it changes on the card is put back, because the game caches its render states");
+	Check(Has(dimming, "if (FAILED(CopyCardSettings(device)))"), "and it changes nothing if it couldn't be saved");
+	Check(Has(render, "return savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);"), "and CopyCardSettings is what takes that copy: made the first time, then taken again into the same block");
 
 	// The game is built with it
 	Check(Has(project, "..\\..\\3dc\\light_choice.cpp"), "the game is built with it");

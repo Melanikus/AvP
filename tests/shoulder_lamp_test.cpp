@@ -793,7 +793,10 @@ static void TestJoiningTheGame()
 
 	Check(Has(render, "if (ToyShadowsMode || ShoulderLamp_CouldBeDrawn())\n\t\t{\n\t\t\tSurfaceNormals_Lock();\n\t\t\tsurfaceNormalsWereWrittenThisFrame = true;"), "the normals are written while the lamp's on, whatever the view is");
 	Check(Has(forTheLamp, "if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !ShoulderLamp_IsAskedForThisFrame())"), "the pictures are only drawn for the lamp if nothing else has, the normals are good, and the lamp is really asked for");
-	Check(ComesBefore(forTheLamp, "savedCardSettings->Capture()", "ToyDrawPictures(device, worldAxes, false)") && ComesBefore(forTheLamp, "ToyDrawPictures(device, worldAxes, false)", "savedCardSettings->Apply();"), "and the card's settings are put back afterwards, because the game caches them");
+	// Modified 2026-12-04 for the AvP port: the copy is taken in one place, CopyCardSettings (d3d_render.cpp), which also refuses it with no
+	// screen (-renderheadless), so the drawing asks it instead of the card
+	Check(ComesBefore(forTheLamp, "CopyCardSettings(device)", "ToyDrawPictures(device, worldAxes, false)") && ComesBefore(forTheLamp, "ToyDrawPictures(device, worldAxes, false)", "savedCardSettings->Apply();"), "and the card's settings are put back afterwards, because the game caches them");
+	Check(Has(render, "return savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);"), "and CopyCardSettings is what takes that copy: made the first time, then taken again into the same block");
 	Check(Has(forTheLamp, "device->SetRenderTarget(0, screen);") && Has(forTheLamp, "screen->Release();"), "and the screen is drawn on again");
 	Check(ComesBefore(render, "ToyShadows_Draw();\n\t\tViewSwitches_ApplyAsked();\n\t\tDrawSurfacePicturesForTheLamp();", "// The marine's shoulder lamp, on the finished picture"), "and it comes after the shadow pass, which may have drawn them already, and before the lamp reads them");
 

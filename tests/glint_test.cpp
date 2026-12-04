@@ -286,7 +286,10 @@ static void TheRealGame()
 
 	Check(Has(lamp, "if (SurfacePictures_Normal())\n\t\t{\n\t\t\tDrawLampGlint(strength, wide, aim, spot);"), "the lamp asks for its glint only if there's a picture of which way things face");
 	Check(ComesBefore(lamp, "device->SetTexture(4, NULL);", "DrawLampGlint(strength, wide, aim, spot);"), "after giving back the textures it borrowed");
-	Check(Has(glint, "if (SUCCEEDED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))"), "the card's settings are kept first, because the game caches them");
+	// Modified 2026-12-04 for the AvP port: the copy is taken in one place, CopyCardSettings (d3d_render.cpp), which also refuses it with no
+	// screen (-renderheadless), so the drawing asks it instead of the card
+	Check(Has(glint, "if (SUCCEEDED(CopyCardSettings(device)))"), "the card's settings are kept first, because the game caches them");
+	Check(Has(render, "return savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);"), "and CopyCardSettings is what takes that copy: made the first time, then taken again into the same block");
 	Check(ComesBefore(glint, "PixelLights_AddLampGlint(device, toyDepthTexture, numbers);", "savedCardSettings->Apply();"), "and put back after");
 	Check(Has(glint, "from[0], -from[1], from[2], 0.0f,"), "the lamp's place is turned the way up that the light list has it");
 	Check(Has(adding, "if (d3d.lightLampShineEffect == kNullEffectID)\n\t{\n\t\treturn;"), "a shader that failed to compile means no glint, and no drawing with nothing");
