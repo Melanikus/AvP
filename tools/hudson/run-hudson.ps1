@@ -524,7 +524,7 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # (added 2026-12-03 for the AvP port)
 if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
-# The sim checksum's switches (3dc/avp/sim_checksum.h): only those, the same way (added 2026-12-03 by Melanikus for the AvP port)
+# The sim checksum's switches (3dc/avp/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
 if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
 if ($SimSwitches) { $tryingOut += " $SimSwitches" }
 # The ways are on in every run since the flip (2026-11-11), and the game has no -alienways any more: -AlienWays only lets these through
