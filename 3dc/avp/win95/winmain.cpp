@@ -685,6 +685,28 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 				LogString("render seam: from frame " + std::to_string(asked) + " no fire is made (-renderfirewrong, the control)");
 			}
 		}
+		extern bool RenderSeam_FixedDetail;
+		extern int RenderSeam_FixedDetailWrongFrom;
+		extern bool RenderSeam_DetailMinimal;
+		if (devSwitch("-renderfixeddetail"))
+		{
+			RenderSeam_FixedDetail = true;
+			LogString("render seam: the game's own effects take the starting detail setting on every machine, not this machine's (-renderfixeddetail)");
+		}
+		if (char const *detailWrong = devNumber("-renderfixeddetailwrong="))
+		{
+			long const asked = strtol(detailWrong + strlen("-renderfixeddetailwrong="), 0, 10);
+			if (asked >= 1 && asked <= 1000000)
+			{
+				RenderSeam_FixedDetailWrongFrom = (int)asked;
+				LogString("render seam: from frame " + std::to_string(asked) + " the game's effects take this machine's detail setting again (-renderfixeddetailwrong, the control)");
+			}
+		}
+		if (devSwitch("-renderdetailminimal"))
+		{
+			RenderSeam_DetailMinimal = true;
+			LogString("render seam: this copy plays as a machine with the lowest detail setting (-renderdetailminimal, a test's switch)");
+		}
 		extern bool RenderSeam_SkipDrawing;
 		if (devSwitch("-renderskipdrawing"))
 		{
