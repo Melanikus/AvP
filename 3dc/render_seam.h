@@ -190,6 +190,15 @@ extern int  RenderSeam_ParticlesWrongFrom;
 // from frame F the gun's model is worked out twice a frame.
 extern bool RenderSeam_GunInTheTick;
 extern int  RenderSeam_GunWrongFrom;
+
+// -renderplayerrandom: the local player's part of the view (his weapon acting, the lights it made, and with -rendergunintick his gun's
+// model and second shot: ThePlayersWeaponActs, view.cpp) draws its random numbers from the sim's rings (FastRandom_SimsTurn,
+// fast_random.h), in AvpShowViews and AvpShowViews_TheLocalPlayersPart alike. With -renderownrandom it drew from the drawing's ring,
+// which starts again each frame and which the drawing draws from first (in a drawn frame only, a burning thing's glow), so a drawn
+// frame and one with nothing drawn gave his shots' flames and his gun's fidgets different numbers (desync row 17).
+// -renderplayerrandomwrong=F, its control: from frame F one more number is drawn from the sim's ring there, each frame.
+extern bool RenderSeam_PlayerRandom;
+extern int  RenderSeam_PlayerRandomWrongFrom;
 void RenderSeam_SimStepAfterTheTick();
 
 // THE SIM'S STEP BEFORE THE TICK (winmain.cpp, right before UpdateGame): with -renderlightsinthetick, the last frame's short-lived

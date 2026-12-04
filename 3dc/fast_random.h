@@ -55,4 +55,10 @@ void FastRandom_DrawingRingOn(bool on);
 void FastRandom_BeginTheDrawing(uint32_t frame);
 void FastRandom_EndTheDrawing(void);
 
+// THE SIM'S TURN INSIDE THE DRAWING (the render seam's -renderplayerrandom, render_seam.h). The local player's part of the view runs
+// while the frame is drawn (his weapon acts there: its idle fidgets, its shots' flames), but what it does belongs to the game. While it
+// is the sim's turn, every draw comes from the sim's rings, as outside the drawing, and the drawing's ring waits where it was. Off,
+// nothing changes. Added 2026-12-03 for the AvP port.
+void FastRandom_SimsTurn(bool on);
+
 #endif
