@@ -62,14 +62,15 @@ nowhere else: not in the settings, not on the command line.
   sealed. If the server turns you away, the row says "The server refused you: a wrong password, a ban, or it's full.", as the server
   doesn't say which, and the password is wiped: type it again to try again.
 - **This PC's ID on each server** (a later version: this one doesn't send it). A server that asks for it can't be hosted or joined on in
-  this version: the game stops before anything more goes to it, with the words `this PC has no install id to read`, the same on every PC,
-  as this version doesn't read the install id at all. Once it's in, a server knows this PC by an ID made for that server alone: worked
-  out, each time it's needed, from this PC's Windows install id and that server's line in servers.cfg, and never kept in a file or
-  written in the log. It's the same every time on one server, so that server's bans and limits stick, and different on every server, so
-  two servers can't match their players up by it. Other players never see it. There's no button to change it: it changes only if
-  Windows' own install id changes, or that server's line does (a server that changes its keys sees every player as new). It isn't
-  anonymous: a server knows it's the same PC each time, and sees its address while you play. The game sends it sealed, only when you
-  host or join through a server that asks for it, and only once that server has proven it's the one its line names.
+  this version: the game stops before anything more goes to it, with the words
+  `this server asks for this PC's ID, which this version doesn't send yet: host or join on a server that doesn't ask for it`. Once it's
+  in, a server knows this PC by an ID made for that server alone: worked out, each time it's needed, from this PC's Windows install id
+  and that server's line in servers.cfg, and never kept in a file or written in the log. It's the same every time on one server, so that
+  server's bans and limits stick, and different on every server, so two servers can't match their players up by it. Other players never
+  see it. There's no button to change it: it changes only if Windows' own install id changes, or that server's line does (a server that
+  changes its keys sees every player as new). It isn't anonymous: a server knows it's the same PC each time, and sees its address while
+  you play. The game sends it sealed, only when you host or join through a server that asks for it, and only once that server has proven
+  it's the one its line names.
 
 **Our own server is open; a server you added asks first** (since 2026-12-02).
 New York, the server the game ships with, needs no yes: the game knows it by its address, ports and key, built into the game, never by what
@@ -140,7 +141,7 @@ test bot, not for players.
 | `net: while going through a relay, N packet(s) from elsewhere were dropped` | packets from anyone but the relay reached the game, and were refused | nothing. That's the protection working |
 | `Net_ConnectToSession - couldn't join through the relay: …` and `Relay: couldn't join the game, because …` | a join through the relay failed. The reason is one of the game's own: "the relay knows no game with that code", "that game is full", "the relay is too busy just now", "the relay didn't answer", "the game's host didn't answer through the relay", "no relay could be reached", "the relay said no, for a reason this version doesn't know", "the join was given up" (you pressed Esc, or closed the game during the wait) | for "full" or "no game", pick another game. For "a reason this version doesn't know", update the game. For the others, try again |
 | `net: couldn't join the game, because …` | the join was refused before anything was opened, for the reason given | do what the reason says |
-| a line ending `this PC has no install id to read`, hosting or joining | the server asks for this PC's ID, which this version doesn't send yet, so nothing more went to it. The words are the same on every PC: this version doesn't read the install id | host or join on a server that doesn't ask for it |
+| a line ending `this server asks for this PC's ID, which this version doesn't send yet: host or join on a server that doesn't ask for it`, hosting or joining | the server asks for this PC's ID, which this version doesn't send yet, so nothing more went to it | host or join on a server that doesn't ask for it |
 
 **Lines starting `Relay list:`** These are about servers.cfg, your yeses and access, and the lists of games, which the game reads over
 HTTPS. A line about one server's answers starts `Relay list: servers.cfg line N:`, naming that server by its line's number.
