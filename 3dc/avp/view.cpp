@@ -32,6 +32,7 @@
 #include "ourasert.h"
 #include "pheromone.h"
 #include "vdb.h"
+#include "fast_random.h"   // FastRandom_SimsTurn: the player's weapon draws from the sim's rings (-renderplayerrandom)
 #include <assert.h>
 
 /* KJL 13:59:05 04/19/97 - avpview.c
@@ -741,6 +742,37 @@ void ReflectObject(DISPLAYBLOCK *dPtr)
 	dPtr->ObMat.mat21 = -dPtr->ObMat.mat21;
 	dPtr->ObMat.mat31 = -dPtr->ObMat.mat31;
 }
+// THE PLAYER'S WEAPON ACTS, in AvpShowViews and in AvpShowViews_TheLocalPlayersPart alike: it fires his shots
+// (UpdateWeaponStateMachine), the lights it made are put in place, and with -rendergunintick his gun is worked out
+// (MarineGun_InThePlayersPart, weapons.cpp). With -renderplayerrandom (render_seam.h) all of it draws its random numbers from the sim's
+// rings, not the drawing's (FastRandom_SimsTurn, fast_random.h). Added 2026-12-03 for the AvP port.
+static void ThePlayersWeaponActs(void)
+{
+	extern bool RenderSeam_PlayerRandom;
+	extern int RenderSeam_PlayerRandomWrongFrom;
+	extern int GlobalFrameCounter;
+
+	if (RenderSeam_PlayerRandom)
+	{
+		FastRandom_SimsTurn(true);
+
+		// -renderplayerrandomwrong (the control): one more number from the sim's ring
+		if (RenderSeam_PlayerRandomWrongFrom > 0 && GlobalFrameCounter >= RenderSeam_PlayerRandomWrongFrom)
+		{
+			(void)FastRandom();
+		}
+	}
+
+	UpdateWeaponStateMachine();
+	UpdateObjectLights(Player);
+	MarineGun_InThePlayersPart();
+
+	if (RenderSeam_PlayerRandom)
+	{
+		FastRandom_SimsTurn(false);
+	}
+}
+
 // MLK 08-03-2021 - Render()
 void AvpShowViews(void)
 {
@@ -795,14 +827,10 @@ void AvpShowViews(void)
 	}
 
 	/* update players weapon */
-	UpdateWeaponStateMachine();
-
 	/* lights associated with the player may have changed */
-	UpdateObjectLights(Player);
-
-	// With -rendergunintick (render_seam.h), the marine's gun is worked out here, before anything is drawn. Added 2026-12-03 for the
-	// AvP port.
-	MarineGun_InThePlayersPart();
+	// Both in ThePlayersWeaponActs (above), with the marine's gun worked out here with -rendergunintick, before anything is drawn.
+	// Modified 2026-12-03 for the AvP port.
+	ThePlayersWeaponActs();
 
 	// every light is in place now, and nothing has been lit yet
 	ToyShadows_ChooseLights();
@@ -820,9 +848,9 @@ void AvpShowViews(void)
 // THE LOCAL PLAYER'S PART of AvpShowViews, alone, for the render seam's -renderskipdrawing (render_seam.h): what the player's own view
 // does for the game when nothing is drawn. The camera follows him (UpdateCamera) and the view's numbers are made from it
 // (PrepareVDBForShowView); the list of things in view is made, because his gun finds its target among them (CalculatePlayersTarget,
-// targeting.cpp); the alien bite's zoom runs down; his weapon acts (UpdateWeaponStateMachine: it fires his shots); the lights
-// it made are put in place; and with -rendergunintick his gun is worked out (MarineGun_InThePlayersPart, weapons.cpp). In the same
-// order as AvpShowViews, which does all this between its drawing. Added 2026-12-03 for the AvP port.
+// targeting.cpp); the alien bite's zoom runs down; and his weapon acts (ThePlayersWeaponActs: it fires his shots, the lights it made
+// are put in place, and with -rendergunintick his gun is worked out). In the same order as AvpShowViews, which does all this between
+// its drawing. Added 2026-12-03 for the AvP port.
 void AvpShowViews_TheLocalPlayersPart(void)
 {
 	UpdateCamera();
@@ -839,9 +867,7 @@ void AvpShowViews_TheLocalPlayersPart(void)
 		}
 	}
 
-	UpdateWeaponStateMachine();
-	UpdateObjectLights(Player);
-	MarineGun_InThePlayersPart();
+	ThePlayersWeaponActs();
 }
 
 void InitCameraValues(void)

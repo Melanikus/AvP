@@ -33,6 +33,9 @@ static RandomRing<31> drawingRing = {};
 static bool drawingRingOn = false;
 static bool inTheDrawing = false;
 
+// The sim's turn inside the drawing (fast_random.h): draws come from the sim's rings while it lasts
+static bool simsTurn = false;
+
 // Adds the number kReachBack places behind to the number at this place, keeps the sum, and gives it back without its lowest bit.
 // Everything is unsigned, so the sums wrap round, as they're meant to, and the result fits a signed whole number.
 template <int kSize>
@@ -89,6 +92,11 @@ void FastRandom_EndTheDrawing(void)
 	inTheDrawing = false;
 }
 
+void FastRandom_SimsTurn(bool on)
+{
+	simsTurn = on;
+}
+
 void SetSeededFastRandom(int seed)
 {
 	Start(seededRing, (uint32_t)seed, 2 * 13);
@@ -96,8 +104,8 @@ void SetSeededFastRandom(int seed)
 
 int SeededFastRandom(void)
 {
-	// The drawing draws from its own ring (fast_random.h), and the sim's isn't touched
-	if (drawingRingOn && inTheDrawing)
+	// The drawing draws from its own ring (fast_random.h), and the sim's isn't touched, except in the sim's turn
+	if (drawingRingOn && inTheDrawing && !simsTurn)
 	{
 		if (RenderSeam_RandomDrawsAt > 0)
 		{
@@ -128,8 +136,8 @@ void FastRandom_StartFrom(uint32_t number)
 
 int FastRandom(void)
 {
-	// The drawing draws from its own ring (fast_random.h), and the sim's isn't touched
-	if (drawingRingOn && inTheDrawing)
+	// The drawing draws from its own ring (fast_random.h), and the sim's isn't touched, except in the sim's turn
+	if (drawingRingOn && inTheDrawing && !simsTurn)
 	{
 		if (RenderSeam_RandomDrawsAt > 0)
 		{
