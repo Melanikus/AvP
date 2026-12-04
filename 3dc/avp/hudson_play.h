@@ -7,6 +7,7 @@
 #define HUDSON_PLAY_H
 
 #include <vector>
+#include <string>
 
 struct HudsonPlayRibbonCorner;
 
@@ -42,6 +43,8 @@ void HudsonPlay_SetStepSeconds(int seconds);
 
 // lanes=watch with play=yes (probe v3, added 2026-11-20 by Melanikus (Frost)): he holds his fire, so nothing he sees is a fight and he walks on; asked for before he starts
 void HudsonPlay_HoldFire(bool hold);
+// How his walk to the other player goes, in words (a deathmatch's smoke test, which walks them to each other; added 2026-12-04 for the AvP port)
+std::string HudsonPlay_HowTheWalkGoes();
 
 // flares=yes (added 2026-11-20 by Melanikus (Frost), the owner: "throwing flares when aliens approach him"): as he plays, a flare at an alien he sees coming within 8 m,
 // with the player's own flare action (hudson_play_steps.h says when); asked for before he starts

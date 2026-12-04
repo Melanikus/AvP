@@ -821,6 +821,8 @@ struct HudsonSmokeFacts
 	bool wayClear;  // nothing stands between this player's eyes and it
 	unsigned long millisecondsWaiting; // since someone else was in the game, for a body that doesn't come
 	unsigned long millisecondsSeen;    // since its body first came
+	bool walking;      // a deathmatch that plays: the two walk to each other, so the look can take minutes (added 2026-12-04 for the AvP port)
+	bool neverGivesUp; // and he's the host, who never gives up on it: a joiner may be on his way to him (added 2026-12-04 for the AvP port)
 };
 
 enum
@@ -834,7 +836,13 @@ enum
 {
 	kHudsonSmokeLeastLook = 3000,  // they turn, and someone watching has time to see them look at each other
 	kHudsonSmokeMostLook = 10000,  // a short limit, so that it can't hang: then it fails, and the run goes on
-	kHudsonSmokeMostWaitForABody = 60000 // a joiner can be on its loading screen this long, by the game's own limit, before its body comes
+	// A second joiner can start well after the first (15 s apart through New York's relay, and a new program's first connection can wait
+	// for the firewall's question), and then load: three minutes. Modified 2026-12-04 for the AvP port: it was one, the game's own limit
+	// for a loading screen, and a first joiner gave up on a second who was still coming
+	kHudsonSmokeMostWaitForABody = 180000,
+	// A deathmatch that plays, where the two walk to each other from their own starts (HudsonSmokeFacts.walking): long enough to walk
+	// the biggest level end to end, getting stuck on the way. Added 2026-12-04 for the AvP port
+	kHudsonSmokeMostWalk = 300000
 };
 
 // Whether the test is still going on, or has passed or failed. If it failed, *why says what was wrong, the first thing that was. It's only passed when all of it is true at once.

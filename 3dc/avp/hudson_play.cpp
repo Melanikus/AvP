@@ -2655,6 +2655,12 @@ static bool CarIsStoppedLevelWith(Lift const &lift, int feetY)
 	return false;
 }
 
+// A network deathmatch: each player for himself (added 2026-12-04 for the AvP port)
+static bool InADeathmatch()
+{
+	return AvP.Network != I_No_Network && netGameData.gameType == NGT_Individual;
+}
+
 static void FollowHim(PLAYER_STATUS *status, DWORD now)
 {
 	if (!otherPlayer)
@@ -2707,8 +2713,9 @@ static void FollowHim(PLAYER_STATUS *status, DWORD now)
 		return;
 	}
 
-	// The first was moved by a cheat, so this one comes too, and it's counted as his own cheat
-	if (heWasMoved && distance > kCloseEnoughToHim)
+	// The first was moved by a cheat, so this one comes too, and it's counted as his own cheat. Never in a deathmatch, where each walks
+	// his own way to the other (modified 2026-12-04 for the AvP port: the demo's run, "pathfind to each other", not a jump)
+	if (heWasMoved && distance > kCloseEnoughToHim && !InADeathmatch())
 	{
 		farBehindSince = 0;
 		MoveHimUpBehindHim(there, "the first Hudson was moved, so this one comes too, " + std::to_string(distance) + " mm", now);
@@ -2810,7 +2817,8 @@ static void FollowHim(PLAYER_STATUS *status, DWORD now)
 	}
 
 	// Too far behind for longer than the first waits for him. Why he's behind comes first: a door shut on this machine here is a sync failure, and the table looks for these lines.
-	if (farBehindSince != 0 && now - farBehindSince >= kCatchUpAfter)
+	// Never in a deathmatch: each walks his own way to the other, however long it takes (modified 2026-12-04 for the AvP port)
+	if (farBehindSince != 0 && now - farBehindSince >= kCatchUpAfter && !InADeathmatch())
 	{
 		farBehindSince = 0;
 		SayAboutTheStep("fell behind: " + TheDoorBetween(dyn->Position, there));
@@ -4625,6 +4633,34 @@ void HudsonPlay_KeepHimAliveWhileHeWaits(void *playerStatus)
 void HudsonPlay_HoldFire(bool hold)
 {
 	holdingFire = hold;
+}
+
+std::string HudsonPlay_HowTheWalkGoes()
+{
+	if (!following)
+	{
+		return "he isn't following anyone";
+	}
+
+	if (phase == kWaitingForTheGrid)
+	{
+		return "his grid isn't ready yet, so he stands";
+	}
+
+	std::string const cheats = ", " + std::to_string(cheatsUsed) + " cheats so far";
+
+	if (walkingStraightAtHim)
+	{
+		return "no way found: he walks straight at him" + cheats;
+	}
+
+	if (way.empty() || wayAt >= way.size())
+	{
+		return "no way found, so he stands and looks again" + cheats;
+	}
+
+	return std::string(wayGoesAllTheWay ? "walking his way" : "walking a way that stops short of him") + ", " + std::to_string(way.size() - wayAt) +
+		" points of it left, stuck " + std::to_string(timesStuckHere) + " times at this place" + cheats;
 }
 
 void HudsonPlay_ThrowFlares(bool throwThem)
