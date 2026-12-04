@@ -5,7 +5,8 @@
 // water.vsh does the rest on the card.
 //
 // HOSTILE NUMBERS (Tao 3): every place here comes from a level's AVPXWATR record, which the reader holds within +-2^24 and cuts to the
-// level's box, and whose square and tile counts it keeps small (AvPxRules::WaterTiles: at most 4096 tiles); every sum is done in 64 bits.
+// level's box, and whose square and tile counts it keeps small (AvPxRules::WaterTiles and WaterTilesInBudget: at most 4096 tiles in a level);
+// every sum is done in 64 bits.
 // A ripple comes from the game's own pool.
 
 #pragma once
@@ -195,5 +196,42 @@ namespace AvPxWaterCard
 
 		*share = carried < 65536 ? (int)carried : 0;
 		return now;
+	}
+
+	// AN AvPx SURFACE'S RINGS (added 2026-12-04 for the AvP port). A stock ring grows 2400 units a second and fades 50 from 100, each frame's
+	// part worked out as MUL_FIXED(2400 or 50, the frame), which drops what is left over: at 50 frames a second and more none of the fade is
+	// left, so a stock ring fades only on longer frames. A ring on an AvPx surface spreads and fades at its surface's own percent of those,
+	// 25 to 400 (the record's ripple_spread and ripple_fade), and carries what is left over to the next frame, so it is exact at any frame
+	// rate: at 100 a ring lasts 2 seconds, at 25 about 8 (the longest), at 400 half a second
+	int const kRingSpread = 2400;
+	int const kRingFade = 50;
+	int const kLeastPercent = 25;   // as the reader's (AvPxRules::kWaterLeastPercent, kWaterMostPercent: avpx_water_card_test checks they agree)
+	int const kMostPercent = 400;
+
+	// A surface's percent as a ring or a wave takes it: 0 is stock's 100; any other held from kLeastPercent to kMostPercent
+	inline int HeldPercent(int percent)
+	{
+		return percent == 0 ? 100 : (percent < kLeastPercent ? kLeastPercent : (percent > kMostPercent ? kMostPercent : percent));
+	}
+
+	// How many whole units a ring grows (or fades) this frame: perSecond at percent of it, for frameTime (the game's frame, in 65536ths of a
+	// second, 1 to 16384), with *carry the part of a unit left over from earlier frames, in 100 x 65536ths, which then keeps what is left now.
+	// Every sum is 64-bit: 2400 x 400 x 16384 is past 32 bits
+	inline int RippleStep(int perSecond, int percent, int frameTime, int *carry)
+	{
+		long long const unit = 100LL * 65536;
+		long long const carried = (long long)*carry + (long long)perSecond * percent * frameTime;
+		long long const now = carried / unit;
+
+		*carry = (int)(carried - now * unit);
+		return (int)now;
+	}
+
+	// THE SWELL of an AvPx surface (added 2026-12-04 for the AvP port): its two waves run at percent of stock's pace (the record's swell_speed,
+	// 25 to 400, held again here; 100 is stock's), from the game's clock of turns, CloakingPhase. The cloaks run on that clock too, so it is
+	// only read here, never changed. At 100 this is the clock itself, so a surface at stock's swell moves exactly as before
+	inline long long SwellPhase(int phase, int percent)
+	{
+		return (long long)phase * HeldPercent(percent) / 100;
 	}
 }

@@ -244,8 +244,11 @@ int main()
 
 		Says(WaterWhy(goodWater, 0, &r), "", "a good surface keeps every rule");
 		Check(r.xMin == -2000 && r.xMax == 2000 && r.zMin == -2000 && r.zMax == 2000 && r.y == 1000 && r.repeat == 0 && r.stock == 4 && r.name.empty(), "its numbers");
-		Says(WaterWhy(WaterBody(2, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 2 is newer than this AvPx reads (1)", "version 2");
-		Says(WaterWhy(WaterBody(INT_MAX, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 2147483647 is newer than this AvPx reads (1)", "version INT_MAX");
+		Check(r.square == 500 && r.spread == 100 && r.fade == 100 && r.swell == 100 && r.held.empty(), "version 1: stock's squares, rings and waves, nothing held");
+		Says(WaterWhy(WaterBody(3, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 3 is newer than this AvPx reads (2)", "version 3");
+		Says(WaterWhy(WaterBody(INT_MAX, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 2147483647 is newer than this AvPx reads (2)", "version INT_MAX");
+		Says(WaterWhy(WaterBody(0, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 0 is below 1", "version 0");
+		Says(WaterWhy(WaterBody(INT_MIN, -1, -1, 1, 1, 0, 0, 1, stockName)), "version -2147483648 is below 1", "version INT_MIN");
 
 		std::vector<char> shortBody(goodWater.begin(), goodWater.end() - 1), longBody = goodWater;
 
@@ -300,6 +303,88 @@ int main()
 
 		Says(WaterWhy(WaterBody(1, 0, 0, 10, 10, 0, 0, 0, Field(std::string(127, 'n'), 128)), 0, &named), "", "a name of 127 letters and its NUL is kept");
 		Check(named.name.size() == 127 && named.stock == 0, "its name read whole");
+	}
+
+	printf("AVPXWATR VERSION 2: THE SIZE OF ITS SQUARES, ITS RINGS' SPREAD AND FADE, ITS WAVES (added 2026-12-04 for the AvP port)\n");
+	{
+		// version 2's body: version 1's, then quad_size, ripple_spread, ripple_fade, swell_speed
+		auto v2 = [&](int square, int spread, int fade, int swell)
+		{
+			std::vector<char> b = WaterBody(2, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName);
+
+			for (int const v : { square, spread, fade, swell })
+			{
+				AddInt(&b, v);
+			}
+
+			return b;
+		};
+		AvPxRules::WaterRecord r;
+
+		Says(WaterWhy(v2(0, 0, 0, 0), 0, &r), "", "version 2 with its four numbers 0: kept");
+		Check(r.square == 500 && r.spread == 100 && r.fade == 100 && r.swell == 100 && r.held.empty(), "0 is stock's: squares of 500, 100% each, nothing held");
+		Check(r.xMin == -2000 && r.xMax == 2000 && r.y == 1000 && r.stock == 4, "and the rest is read as version 1's");
+
+		Says(WaterWhy(v2(250, 150, 25, 400), 0, &r), "", "250 units, 150%, 25%, 400%: kept");
+		Check(r.square == 250 && r.spread == 150 && r.fade == 25 && r.swell == 400 && r.held.empty(), "each as given, nothing held");
+
+		Says(WaterWhy(v2(100, 25, 400, 25), 0, &r), "", "every number at its lower or upper bound: kept");
+		Check(r.square == 100 && r.spread == 25 && r.fade == 400 && r.swell == 25 && r.held.empty(), "the bounds themselves are never held");
+		WaterWhy(v2(1000, 400, 25, 400), 0, &r);
+		Check(r.square == 1000 && r.spread == 400 && r.held.empty(), "1000 units and 400%: the upper bounds, kept");
+
+		// the sizes: version 2 is exactly 176 bytes, version 1 exactly 160, whatever the other's size
+		std::vector<char> v2Short = v2(0, 0, 0, 0), v2Long = v2(0, 0, 0, 0), v1Long = goodWater;
+
+		v2Short.pop_back();
+		v2Long.push_back(0);
+		v1Long.insert(v1Long.end(), 16, 0);
+		Says(WaterWhy(v2Short), "it is 175 bytes, and version 2 is exactly 176", "version 2, 175 bytes");
+		Says(WaterWhy(v2Long), "it is 177 bytes, and version 2 is exactly 176", "version 2, 177 bytes");
+		Says(WaterWhy(WaterBody(2, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName)), "it is 160 bytes, and version 2 is exactly 176",
+		     "version 2 with version 1's size");
+		Says(WaterWhy(v1Long), "it is 176 bytes, and version 1 is exactly 160", "version 1 with version 2's size");
+		Says(WaterWhy(v2(0, 0, 0, 0), 64), "a level has at most 64 water surfaces", "version 2: the 65th surface");
+
+		// HOSTILE NUMBERS (Tao 3): each held at its bound, the record kept, the log's words naming the field, what it was and what it is now
+		Says(WaterWhy(v2(99, 0, 0, 0), 0, &r), "", "quad_size 99: kept");
+		Check(r.square == 100 && r.held == "quad_size 99 units is below 100 units: held at 100 units", "and held at 100: " + r.held);
+		WaterWhy(v2(1001, 0, 0, 0), 0, &r);
+		Check(r.square == 1000 && r.held == "quad_size 1001 units is past 1000 units: held at 1000 units", "1001 held at 1000: " + r.held);
+		WaterWhy(v2(-1, 0, 0, 0), 0, &r);
+		Check(r.square == 100 && r.held == "quad_size -1 units is below 100 units: held at 100 units", "-1 held at 100: " + r.held);
+		WaterWhy(v2(INT_MIN, 0, 0, 0), 0, &r);
+		Check(r.square == 100 && r.held == "quad_size -2147483648 units is below 100 units: held at 100 units", "INT_MIN held at 100");
+		WaterWhy(v2(INT_MAX, 0, 0, 0), 0, &r);
+		Check(r.square == 1000 && r.held == "quad_size 2147483647 units is past 1000 units: held at 1000 units", "INT_MAX held at 1000");
+
+		char const *const percentNames[3] = { "ripple_spread", "ripple_fade", "swell_speed" };
+
+		for (int field = 0; field < 3; field++)
+		{
+			for (int const v : { 24, 1, -1, INT_MIN, 401, INT_MAX })
+			{
+				int n[3] = { 0, 0, 0 };
+
+				n[field] = v;
+				Says(WaterWhy(v2(0, n[0], n[1], n[2]), 0, &r), "", std::string(percentNames[field]) + " " + std::to_string(v) + ": kept");
+
+				int const bound = v < 25 ? 25 : 400;
+				int const got[3] = { r.spread, r.fade, r.swell };
+				std::string const words = std::string(percentNames[field]) + " " + std::to_string(v) + "%" + (v < 25 ? " is below " : " is past ")
+				                          + std::to_string(bound) + "%: held at " + std::to_string(bound) + "%";
+
+				Check(got[field] == bound && r.held == words && r.square == 500, "  and held at " + std::to_string(bound) + ": " + r.held);
+			}
+		}
+
+		WaterWhy(v2(50, 5, 500, -7), 0, &r);
+		Check(r.square == 100 && r.spread == 25 && r.fade == 400 && r.swell == 25 &&
+		      r.held == "quad_size 50 units is below 100 units: held at 100 units; ripple_spread 5% is below 25%: held at 25%; "
+		                "ripple_fade 500% is past 400%: held at 400%; swell_speed -7% is below 25%: held at 25%",
+		      "all four held at once: each named, in the record's order");
+		WaterWhy(goodWater, 0, &r);
+		Check(r.square == 500 && r.spread == 100 && r.held.empty(), "a version 1 record read after them is stock's again: nothing left over");
 	}
 
 	printf("AVPXWATR: ITS PLACE (the level's box, Drake's trim, the modules)\n");
@@ -746,6 +831,70 @@ int main()
 		Check(square == 500 && x == 1 && z == 1, "a 4 m pool: one tile at stock's squares");
 		AvPxRules::WaterTiles(2LL * far, 2LL * far, 500, 127, 4096, &square, &x, &z);
 		Check((long long)x * z <= 4096 && square > 500 && (long long)x * 127 * square >= 2LL * far, "the widest surface (2^25 a side): squares grown until its tiles fit 4096");
+
+		// THE LEVEL'S BUDGET (added 2026-12-04 for the AvP port): every surface's tiles together at most 4096, the biggest grown first
+		auto atStock = [](long long width, long long depth)
+		{
+			AvPxRules::SurfaceTiles one;
+
+			one.width = width;
+			one.depth = depth;
+			AvPxRules::WaterTiles(width, depth, 500, 127, 4096, &one.square, &one.tilesX, &one.tilesZ);
+			return one;
+		};
+		auto totalOf = [](std::vector<AvPxRules::SurfaceTiles> const &surfaces)
+		{
+			long long total = 0;
+
+			for (AvPxRules::SurfaceTiles const &one : surfaces)
+			{
+				total += (long long)one.tilesX * one.tilesZ;
+			}
+
+			return total;
+		};
+
+		std::vector<AvPxRules::SurfaceTiles> two = { atStock(4000, 4000), atStock(70000, 4000) };
+
+		AvPxRules::WaterTilesInBudget(&two, 127, 4096);
+		Check(two[0].square == 500 && two[0].tilesX * two[0].tilesZ == 1 && !two[0].grown && two[1].square == 500 && two[1].tilesX == 2 && !two[1].grown,
+		      "two pools within the budget: as they were, neither grown");
+
+		// 60 x 50 tiles and 50 x 40 at stock's squares (a tile is 127 x 500 = 63,500 units): 5,000 together, so the first, the bigger, grows once to
+		// 30 x 25, and 2,750 fit
+		std::vector<AvPxRules::SurfaceTiles> big = { atStock(60LL * 63500, 50LL * 63500), atStock(50LL * 63500, 40LL * 63500) };
+
+		Check(totalOf(big) == 5000, "two big surfaces: 5,000 tiles together at stock's squares");
+		AvPxRules::WaterTilesInBudget(&big, 127, 4096);
+		Check(big[0].grown && big[0].square == 1000 && big[0].tilesX == 30 && big[0].tilesZ == 25, "past the budget, the bigger grows first: squares of 1000, 30 x 25");
+		Check(!big[1].grown && big[1].square == 500 && big[1].tilesX == 50 && big[1].tilesZ == 40 && totalOf(big) == 2750, "and the other stays: 2,750 in all");
+
+		// 64 of the widest surfaces, each at its own cap: 64 x 1,156 tiles. They grow until the level's water fits, and none is left out
+		std::vector<AvPxRules::SurfaceTiles> wideSurfaces(64, atStock(2LL * far, 2LL * far));
+		bool allGrown = true, allCovered = true;
+
+		Check(totalOf(wideSurfaces) == 64LL * 1156, "64 surfaces of 2^25 a side: each 1,156 tiles alone, 73,984 together");
+		AvPxRules::WaterTilesInBudget(&wideSurfaces, 127, 4096);
+
+		for (AvPxRules::SurfaceTiles const &one : wideSurfaces)
+		{
+			allGrown = allGrown && one.grown;
+			allCovered = allCovered && one.tilesX >= 1 && one.tilesZ >= 1 && (long long)one.tilesX * 127 * one.square >= 2LL * far &&
+			             (long long)one.tilesZ * 127 * one.square >= 2LL * far;
+		}
+
+		Check(totalOf(wideSurfaces) <= 4096 && allGrown && allCovered, "and grown until all of them fit 4,096 tiles, each still drawn whole");
+
+		// every surface one tile and still past the budget (a budget smaller than the surfaces): nothing can grow, and it ends
+		std::vector<AvPxRules::SurfaceTiles> ones = { atStock(4000, 4000), atStock(4000, 4000), atStock(4000, 4000) };
+
+		AvPxRules::WaterTilesInBudget(&ones, 127, 2);
+		Check(!ones[0].grown && !ones[1].grown && !ones[2].grown && totalOf(ones) == 3, "three one-tile surfaces over a budget of 2: none can grow, and it ends");
+
+		std::vector<AvPxRules::SurfaceTiles> none;
+
+		AvPxRules::WaterTilesInBudget(&none, 127, 4096);
+		Check(none.empty(), "no water: nothing to do");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
