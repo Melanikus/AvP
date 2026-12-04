@@ -7321,7 +7321,8 @@ int ParticleDynamics(PARTICLE *particlePtr, VECTORCH *obstacleNormalPtr, int *mo
 	DirectionOfTravel = particlePtr->Velocity;
 	Normalise(&DirectionOfTravel);
 
-	if (!LocalDetailLevels.BloodCollidesWithEnvironment
+	// The game's own detail, not only this machine's (GameDetailLevels, detaillevels.h). Modified 2026-12-03 for the AvP port.
+	if (!GameDetailLevels().BloodCollidesWithEnvironment
 		&&(particlePtr->ParticleID==PARTICLE_ALIEN_BLOOD
 		 ||particlePtr->ParticleID==PARTICLE_HUMAN_BLOOD
 		 ||particlePtr->ParticleID==PARTICLE_PREDATOR_BLOOD))

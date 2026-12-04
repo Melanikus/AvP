@@ -486,12 +486,14 @@ static DECAL* AllocateDecal(void)
 
 	CurrentDecalIndex++;
 
-	if (CurrentDecalIndex >= LocalDetailLevels.MaximumAllowedNumberOfDecals)
+	// How many marks the game keeps is the game's own detail (GameDetailLevels, detaillevels.h): a new mark looks at the ones kept before
+	// it's made. Modified 2026-12-03 for the AvP port.
+	if (CurrentDecalIndex >= GameDetailLevels().MaximumAllowedNumberOfDecals)
 	{
 		CurrentDecalIndex = 0;
 	}
 
-	if (NumActiveDecals < LocalDetailLevels.MaximumAllowedNumberOfDecals)
+	if (NumActiveDecals < GameDetailLevels().MaximumAllowedNumberOfDecals)
 	{
 		NumActiveDecals++;
 	}
@@ -802,9 +804,10 @@ void RenderLaserTarget(THREE_LASER_DOT_DESC *laserTargetPtr)
 // out of HandleDecalSystem 2026-12-03 for the AvP port; the code is the game's own.
 void Decals_Grow(void)
 {
-	if (NumActiveDecals > LocalDetailLevels.MaximumAllowedNumberOfDecals)
+	// The game's own detail (GameDetailLevels, detaillevels.h). Modified 2026-12-03 for the AvP port.
+	if (NumActiveDecals > GameDetailLevels().MaximumAllowedNumberOfDecals)
 	{
-		NumActiveDecals = LocalDetailLevels.MaximumAllowedNumberOfDecals;
+		NumActiveDecals = GameDetailLevels().MaximumAllowedNumberOfDecals;
 	}
 
 	int i = NumActiveDecals;
