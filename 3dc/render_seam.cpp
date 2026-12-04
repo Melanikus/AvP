@@ -723,6 +723,11 @@ void RenderSeam_SimStepAfterTheTick()
 
 		Fire_UpdateInTheSimStep(wrong);
 	}
+
+	// The measured draws' table (-rendertickdraws, -renderrandomdraws) is said from here too, at frame N's step, after its tick: a run
+	// that draws nothing (-renderskipdrawing) never reaches RenderSeam_TakeTheDraw, which was the only place it was said, so its table
+	// was never written. It's said once, wherever frame N comes first. Modified 2026-12-04 for the AvP port.
+	SayTheTickDraws();
 }
 
 // The sim's step before the tick (render_seam.h)
