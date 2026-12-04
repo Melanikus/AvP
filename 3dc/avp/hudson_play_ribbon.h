@@ -46,10 +46,13 @@ static const float kHudsonPlayRibbonSideOtherWay = 0.52f;
 // THE MARKERS' SIZES, in millimetres: from a marker's middle to its side, and how tall it stands from its feet. A step's block (green, dark once
 // the step is done) stands at each step's place, and a cheat's post (red) where each cheat moved him. Hudson the marine and XENA draw the same
 // ones. Moved here from hudson_play.cpp (modified 2026-11-26 for the AvP port), so the test can measure what is drawn.
-static const int kHudsonPlayRibbonStepHalfWidth = 300;
-static const int kHudsonPlayRibbonStepHeight = 1000;
-static const int kHudsonPlayRibbonCheatHalfWidth = 200;
-static const int kHudsonPlayRibbonCheatHeight = 2500;
+//   A QUARTER OF WHAT THEY WERE (the same day, watching XENA: "make the red and green icons marking her points much smaller, they
+// block the player view, path stays the same"): a step's block 150 mm across and 250 tall (it was 600 and 1000), a cheat's post 100 across
+// and 625 tall (it was 400 and 2500). A cheat's post is still the taller, so the two can be told apart. The bands are as they were.
+static const int kHudsonPlayRibbonStepHalfWidth = 75;
+static const int kHudsonPlayRibbonStepHeight = 250;
+static const int kHudsonPlayRibbonCheatHalfWidth = 50;
+static const int kHudsonPlayRibbonCheatHeight = 625;
 
 // Adds a flat face with four corners going round it, as two triangles. False if there's no more room.
 inline bool HudsonPlayRibbon_AddFace(std::vector<HudsonPlayRibbonCorner> &corners, HudsonPlayRibbonCorner const &a, HudsonPlayRibbonCorner const &b, HudsonPlayRibbonCorner const &c, HudsonPlayRibbonCorner const &d)
