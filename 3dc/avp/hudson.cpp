@@ -7264,7 +7264,8 @@ void Hudson_PlayInput(void *playerStatus)
 		HudsonPlay_RearGuard(plan.rearGuard);
 
 		// A joiner follows another player; so does a host in a deathmatch, which has no list of steps (modified 2026-12-04 for the AvP
-		// port: a host always played the level's steps, and in a deathmatch ended at once for want of them)
+		// port: a host always played the level's steps, and in a deathmatch ended at once for want of them). A Hudson host without
+		// coop=yes always hosts a deathmatch (menus.cpp, StartNetworkGameForHudsonRun: NGT_Individual unless Hudson_NetIsCampaign).
 		if (plan.netMode == kHudsonNetJoin || (plan.netMode == kHudsonNetHost && !plan.coop))
 		{
 			HudsonPlay_StartFollowing(LevelName);

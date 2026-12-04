@@ -20,6 +20,7 @@
 #include <string>
 
 #include "hudson_plan.h"
+#include "hudson_net_other.h"
 #include "join_films_reads.h"
 
 static int checksFailed = 0;
@@ -3229,6 +3230,47 @@ static void TestEachAliensOwnBlows()
 		"and every alien that comes for him is followed, once a frame of play=yes");
 }
 
+// A JOINER ALONE WITH AN IDLE HOST, then the second joiner (hudson_net_other.h, with the smoke test's verdict). Added 2026-12-04 for the
+// AvP port: through New York's relay the two joiners start 15 s apart (its list takes one request a second from an address), so the
+// first is alone with the dedicated server's idle marine for that long. He must wait for the second, not go by the marine, and then
+// look at the second, and pass.
+static void TestAloneWithAnIdleHost()
+{
+	printf("A joiner alone with an idle host, then the second joiner\n");
+
+	uint32_t const host = 7, first = 12, second = 13;
+	uint32_t const aloneWithTheHost[] = { host };
+	uint32_t const bothThere[] = { host, second };
+	HudsonSmokeFacts facts;
+	const char *why = "";
+
+	memset(&facts, 0, sizeof(facts));
+
+	// 15 and 30 s alone with the idle marine: the host is in the game from the start, so the clock for a body runs from there
+	for (unsigned long alone = 15000; alone <= 30000; alone += 15000)
+	{
+		int const goesBy = HudsonNet_TheOtherOne(aloneWithTheHost, 1, host, true);
+
+		facts.bodyHere = goesBy >= 0;
+		facts.millisecondsWaiting = alone;
+		Check(goesBy == -1 && HudsonPlan_SmokeVerdict(facts, &why) == kHudsonSmokeWaiting,
+			alone == 15000 ? "alone with the idle marine for 15 s, he goes by nobody, and his smoke test waits" : "and so at 30 s");
+	}
+
+	// The second joiner comes: he goes by him, and once they've looked at each other the smoke test passes
+	int const goesBy = HudsonNet_TheOtherOne(bothThere, 2, host, true);
+
+	Check(goesBy == 1 && bothThere[goesBy] == second, "the second joiner comes, and he goes by him");
+	facts.bodyHere = goesBy >= 0;
+	facts.millisecondsWaiting = 31000;
+	facts.millisecondsSeen = kHudsonSmokeLeastLook;
+	facts.facing = true;
+	facts.drawn = true;
+	facts.wayClear = true;
+	Check(HudsonPlan_SmokeVerdict(facts, &why) == kHudsonSmokePassed, "and when they've looked at each other, his smoke test passes");
+	Check(HudsonNet_GoesOverForTheLook(first, second, host) != HudsonNet_GoesOverForTheLook(second, first, host), "one of the two going over to the other for it");
+}
+
 int main()
 {
 	CheckBotFight();
@@ -3243,6 +3285,7 @@ int main()
 	TestWhoAsked();
 	TestGoodPlans();
 	TestBadPlans();
+	TestAloneWithAnIdleHost();
 	TestFolders();
 	TestMarinePlans();
 	TestWallPlans();
