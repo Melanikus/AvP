@@ -222,11 +222,13 @@ static void TestGettingStuck()
 
 	// THE ORDER (the owner 22:30: "he should just try to nudge himself left and right first before running back or move backward less"; both of the 22:26 run's falls
 	// into liftplt's shaft came from a first back-up): small nudges left and right first, a back-up last, and only with floor behind him (FloorBehindHim)
-	Check(HudsonPlay_NextRescue(0) == kHudsonPlayStepLeft, "first he nudges left");
-	Check(HudsonPlay_NextRescue(1) == kHudsonPlayStepRight, "then right");
-	Check(HudsonPlay_NextRescue(2) == kHudsonPlayFindTheWayAgain, "then he looks for the way again");
-	Check(HudsonPlay_NextRescue(3) == kHudsonPlayCrouch, "then he crouches");
-	Check(HudsonPlay_NextRescue(4) == kHudsonPlayJump, "then he jumps");
+	// Modified 2026-12-04 for the AvP port: the jump comes FIRST, after half a second stuck (HudsonPlay_StuckAfter). In play he was seen
+	// stuck most at a stair's first step, and a jump got him onto it; the others keep their order behind it
+	Check(HudsonPlay_NextRescue(0) == kHudsonPlayJump, "first he jumps");
+	Check(HudsonPlay_NextRescue(1) == kHudsonPlayStepLeft, "then he nudges left");
+	Check(HudsonPlay_NextRescue(2) == kHudsonPlayStepRight, "then right");
+	Check(HudsonPlay_NextRescue(3) == kHudsonPlayFindTheWayAgain, "then he looks for the way again");
+	Check(HudsonPlay_NextRescue(4) == kHudsonPlayCrouch, "then he crouches");
 	Check(HudsonPlay_NextRescue(5) == kHudsonPlayBackUp, "and only then backs up a little");
 	Check(HudsonPlay_NextRescue(6) == kHudsonPlayStepRight, "a second go: right first this time");
 	Check(HudsonPlay_NextRescue(7) == kHudsonPlayStepLeft, "then left");
@@ -234,6 +236,16 @@ static void TestGettingStuck()
 	Check(HudsonPlay_NextRescue(9) == kHudsonPlayBackUp, "and backing up");
 	Check(HudsonPlay_NextRescue(10) == kHudsonPlayTeleport, "and only then is he moved on, which is a cheat");
 	Check(kHudsonPlayStuckAfter <= 1000, "pushing and getting nowhere is noticed within a second");
+	Check(HudsonPlay_StuckAfter(0) == 500, "the first time, half a second of getting nowhere is enough: then he jumps");
+	Check(HudsonPlay_StuckAfter(1) == kHudsonPlayStuckAfter && HudsonPlay_StuckAfter(5) == kHudsonPlayStuckAfter,
+		"each try after that is given the full second before the next");
+	Check(HudsonPlay_StuckAfter(1000) == kHudsonPlayStuckAfter, "however long he's stuck");
+	int jumps = 0;
+	for (int times = 0; times < 10; times++)
+	{
+		jumps += HudsonPlay_NextRescue(times) == kHudsonPlayJump ? 1 : 0;
+	}
+	Check(jumps == 1, "he jumps once in the ten tries, the first, as before he jumped once (the fifth)");
 	Check(HudsonPlay_NextRescue(1000) == kHudsonPlayTeleport, "and that goes on for as long as he's stuck");
 
 	// The log is how anyone finds out what he did, so each has to say something different

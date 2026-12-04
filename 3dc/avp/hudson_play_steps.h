@@ -825,6 +825,16 @@ inline bool HudsonPlay_ShutsTheStepAhead(int stucksAtThePoint, int across, int r
 static const int kHudsonPlayStuckWithin = 800;          // mm: he hasn't really moved if he's still this close
 static const unsigned int kHudsonPlayStuckAfter = 1000; // milliseconds of trying to walk. At his speed that's about 13 m, so he isn't just slow.
 
+// HOW LONG he has to get nowhere before the next try (HudsonPlay_NextRescue): half a second the first time in a place, for the jump that
+// comes first; a full second before each try after it, so each one has its time to work. Half a second is still about 6 m at his speed,
+// far more than kHudsonPlayStuckWithin, so walking slowly isn't taken for stuck. Added 2026-12-04 for the AvP port.
+static const unsigned int kHudsonPlayFirstStuckAfter = 500;
+
+inline unsigned int HudsonPlay_StuckAfter(int timesStuckHere)
+{
+	return timesStuckHere == 0 ? kHudsonPlayFirstStuckAfter : kHudsonPlayStuckAfter;
+}
+
 enum HudsonPlayRescue
 {
 	kHudsonPlayBackUp,
@@ -843,11 +853,15 @@ inline HudsonPlayRescue HudsonPlay_NextRescue(int timesStuckHere)
 		// The small things first, because they're usually enough and looking for a new way can send him a long way round. He gets a second go at them before he's moved, because being moved is a cheat.
 		// Nudges left and right first, a back-up last (the owner 11-20: "he should just try to nudge himself left and right first before running back or move
 		// backward less"; a first back-up dropped him into a lift's shaft twice). Changed 2026-11-20 by Melanikus (Frost)
-		case 0: return kHudsonPlayStepLeft;
-		case 1: return kHudsonPlayStepRight;
-		case 2: return kHudsonPlayFindTheWayAgain;
-		case 3: return kHudsonPlayCrouch;
-		case 4: return kHudsonPlayJump;
+		// Modified 2026-12-04 for the AvP port: a JUMP comes first, before the nudges. In play he was seen stuck most at a stair's first
+		// step, and a jump got him onto it. A jump can carry him over an edge (a first jump near a lift's shaft dropped
+		// him on 2026-11-20); that risk was weighed and the jump chosen. The others keep their order behind it, and he still jumps once in
+		// the ten tries.
+		case 0: return kHudsonPlayJump;
+		case 1: return kHudsonPlayStepLeft;
+		case 2: return kHudsonPlayStepRight;
+		case 3: return kHudsonPlayFindTheWayAgain;
+		case 4: return kHudsonPlayCrouch;
 		case 5: return kHudsonPlayBackUp;
 		case 6: return kHudsonPlayStepRight;
 		case 7: return kHudsonPlayStepLeft;
