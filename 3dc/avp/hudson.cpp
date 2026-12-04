@@ -341,12 +341,16 @@ static VECTORCH smokeCameFrom;
 static int smokeLevelsPassed = 0;
 static bool smokePassedThisLevel = false;
 static char smokeFailure[160] = "";
+static bool smokeWalks = false;        // a deathmatch that plays: the two walk to each other for it (added 2026-12-04 for the AvP port)
+static DWORD smokeWalkSaidAt = 0;      // when the walk's last line was written
 
 static void Hudson_SmokeTestStartsAgain()
 {
 	smokeIsOver = false;
 	smokeIsFinishing = false;
 	smokeWentOver = false;
+	smokeWalks = false;
+	smokeWalkSaidAt = 0;
 	smokeWaitingSince = 0;
 	smokeSawThemAt = 0;
 	smokePassedThisLevel = false;
@@ -7245,6 +7249,14 @@ static bool Hudson_SomeoneElseIsInTheGame()
 	return false;
 }
 
+// A network deathmatch that he plays (play=yes): the two walk to each other from their own starts for the smoke test, never jumping
+// beside each other, and then fight (the deathmatch demo's run, 2026-12-04: "the joiners start at their spawns, pathfind to each
+// other, and fight"). Added 2026-12-04 for the AvP port.
+static bool Hudson_InADeathmatchThatPlays()
+{
+	return plan.play && AvP.Network != I_No_Network && netGameData.gameType == NGT_Individual;
+}
+
 void Hudson_PlayInput(void *playerStatus)
 {
 	if (!HudsonRunIsOn || !plan.play || levelHasEnded)
@@ -7307,7 +7319,9 @@ void Hudson_PlayInput(void *playerStatus)
 	// first have set off, the run ends there with its own exit code: he never goes on alone.
 	if (plan.netMode != kHudsonNetNone && !smokePassedThisLevel)
 	{
-		static const DWORD kMostWaitForTheOther = 60000;
+		// A minute; in a deathmatch that plays, where the two walk to each other, ten; and a host there never gives up, as a joiner may be
+		// on his way to him. Modified 2026-12-04 for the AvP port: it was a minute for everyone
+		DWORD const kMostWaitForTheOther = !Hudson_InADeathmatchThatPlays() ? 60000 : plan.netMode == kHudsonNetHost ? MAXDWORD : 600000;
 		static DWORD waitingSince = 0;
 		static bool saidTheHostWaitsAlone = false;
 		DWORD const now = GameClock_TickMilliseconds();
@@ -7328,10 +7342,19 @@ void Hudson_PlayInput(void *playerStatus)
 
 		if (smokeIsOver || (waitingSince != 0 && now - waitingSince >= kMostWaitForTheOther))
 		{
-			char const *const why = smokeIsOver ? "the smoke test didn't pass, so he doesn't play on alone" : "a minute on, the other Hudson hasn't come and been seen, so he doesn't play on alone";
+			char const *const why = smokeIsOver ? "the smoke test didn't pass, so he doesn't play on alone" : "the other Hudson hasn't come and been seen in the time he gives him, so he doesn't play on alone";
 
 			LogErrorString(std::string("play: ") + why);
 			EndTheLevel(why, kHudsonExitPlayAlone);
+			return;
+		}
+
+		// A deathmatch that plays: he walks his own way to the other, his fire held, until the two have looked at each other. Playing keeps
+		// him alive as waiting does (added 2026-12-04 for the AvP port)
+		if (smokeWalks)
+		{
+			HudsonPlay_HoldFire(true);
+			HudsonPlay_Input(playerStatus, other);
 			return;
 		}
 
@@ -7345,6 +7368,29 @@ void Hudson_PlayInput(void *playerStatus)
 	{
 		saidTheyMet = true;
 		LogString("play: the other Hudson is here and the two have looked at each other, so he sets off");
+	}
+
+	// A deathmatch that plays: meeting is the start, and then they fight for two minutes. A joiner's run ends on that timer; a host stays,
+	// as another joiner may still be on his way to him. Added 2026-12-04 for the AvP port (the demo's run: "pathfind to each other, and fight")
+	static const DWORD kFightAfterMeeting = 120000;
+	static DWORD metAt = 0;
+
+	if (Hudson_InADeathmatchThatPlays())
+	{
+		DWORD const now = GameClock_TickMilliseconds();
+
+		if (metAt == 0)
+		{
+			metAt = now;
+			HudsonPlay_HoldFire(plan.lanesWatch);
+			LogString(std::string("play: they've met, so the fight starts, and ") + (plan.netMode == kHudsonNetJoin ? "this joiner's run ends 120 s from now" : "the host fights on till its run's own end"));
+		}
+		else if (plan.netMode == kHudsonNetJoin && now - metAt >= kFightAfterMeeting)
+		{
+			LogString("play: the fight's 120 s are over, so this joiner leaves");
+			EndTheLevel("the fight's 120 s after meeting are over", kHudsonExitFinished);
+			return;
+		}
 	}
 
 	if (plan.playGunSlot > 0)
@@ -10196,7 +10242,7 @@ static void Hudson_SmokeGoOver(STRATEGYBLOCK *me, STRATEGYBLOCK *other)
 			smokeCameFrom = me->DynPtr->Position;
 			smokeWentOver = true;
 			MoveThePlayerTo(place);
-			_snprintf(line, sizeof(line) - 1, "smoke: they started too far apart to see each other, so the joiner has gone over to the host, %d mm to one side, with floor %d mm below, %s above, and a clear view of him",
+			_snprintf(line, sizeof(line) - 1, "smoke: they started too far apart to see each other, so the joiner has gone over to the other player, %d mm to one side, with floor %d mm below, %s above, and a clear view of him",
 				kDistances[d], floorBelow, ceilingHit ? "room" : "open sky");
 			line[sizeof(line) - 1] = 0;
 			LogString(line);
@@ -10204,7 +10250,7 @@ static void Hudson_SmokeGoOver(STRATEGYBLOCK *me, STRATEGYBLOCK *other)
 		}
 	}
 
-	LogString("smoke: they started too far apart to see each other, and the joiner found no spot beside the host, 3 or 5 m away in 8 directions, with floor, room and a clear view of him");
+	LogString("smoke: they started too far apart to see each other, and the joiner found no spot beside the other player, 3 or 5 m away in 8 directions, with floor, room and a clear view of him");
 }
 
 // The user's rule: "if 2 hudsons join they should always look at each other as a 'smoke test' before acting". On every first join and each level's start, in any mode, each player turns to the other, one right and one left
@@ -10247,7 +10293,18 @@ static bool Hudson_SmokeTest(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYB
 		_snprintf(line, sizeof(line) - 1, "smoke: the other player's body is here, %d mm away, and he's turning to it", VectorDistance(&me->DynPtr->Position, &other->DynPtr->Position));
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
-		Hudson_SmokeGoOver(me, other);
+
+		// A deathmatch that plays: no jump beside him; the two walk to each other, and the look is taken when he first sees him (added
+		// 2026-12-04 for the AvP port)
+		if (Hudson_InADeathmatchThatPlays())
+		{
+			smokeWalks = true;
+			LogString("smoke: a deathmatch that plays, so he walks his own way to the other player, his fire held, and looks when he first sees him");
+		}
+		else
+		{
+			Hudson_SmokeGoOver(me, other);
+		}
 	}
 
 	HudsonSmokeFacts facts;
@@ -10258,17 +10315,34 @@ static bool Hudson_SmokeTest(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYB
 	facts.bodyHere = other != NULL;
 	facts.millisecondsWaiting = smokeWaitingSince != 0 ? now - smokeWaitingSince : 0;
 	facts.millisecondsSeen = smokeSawThemAt != 0 ? now - smokeSawThemAt : 0;
+	facts.walking = smokeWalks;
+	facts.neverGivesUp = smokeWalks && plan.netMode == kHudsonNetHost;
 
 	if (other && !facts.dead)
 	{
 		VECTORCH middle;
 
-		Hudson_TurnTowards(status, other);
+		facts.wayClear = Hudson_WayIsClear(me, other);
+
+		// Walking to him, he turns to him only once nothing stands between them: till then his way turns him (modified 2026-12-04 for the
+		// AvP port)
+		if (!smokeWalks || facts.wayClear)
+		{
+			Hudson_TurnTowards(status, other);
+		}
+
 		GetTargetingPointOfObject_Far(other, &middle);
 		apart = VectorDistance(&me->DynPtr->Position, &other->DynPtr->Position);
-		facts.wayClear = Hudson_WayIsClear(me, other);
 		facts.facing = HudsonPlan_IsFacing(me->DynPtr->OrientMat.mat31, me->DynPtr->OrientMat.mat33, middle.vx - me->DynPtr->Position.vx, middle.vz - me->DynPtr->Position.vz);
 		facts.drawn = other->SBdptr && other->SBdptr->HModelControlBlock && ObjectIsOnScreen(other->SBdptr);
+	}
+
+	// The walk, every 10 s: how far apart, whether he can see him, and how his way goes (added 2026-12-04 for the AvP port)
+	if (smokeWalks && other && now - smokeWalkSaidAt >= 10000)
+	{
+		smokeWalkSaidAt = now;
+		LogString("smoke walk: " + std::to_string(apart) + " mm apart, the way to him " + (facts.wayClear ? "clear" : "blocked") + ", on the screen: " +
+			(facts.drawn ? "yes" : "no") + "; " + HudsonPlay_HowTheWalkGoes());
 	}
 
 	const char *why = "";
@@ -10277,6 +10351,12 @@ static bool Hudson_SmokeTest(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYB
 	if (verdict == kHudsonSmokeWaiting)
 	{
 		return true;
+	}
+
+	// A walk that ran out of time: how far apart they still were, and what the walker was doing (added 2026-12-04 for the AvP port)
+	if (verdict == kHudsonSmokeFailed && smokeWalks)
+	{
+		LogErrorString("smoke: the walk ended " + std::to_string(apart) + " mm apart; " + HudsonPlay_HowTheWalkGoes());
 	}
 
 	if (verdict == kHudsonSmokePassed)

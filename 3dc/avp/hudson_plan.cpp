@@ -4149,7 +4149,7 @@ int HudsonPlan_SmokeVerdict(const HudsonSmokeFacts &facts, const char **why)
 
 	if (!facts.bodyHere)
 	{
-		if (facts.millisecondsWaiting < kHudsonSmokeMostWaitForABody)
+		if (facts.neverGivesUp || facts.millisecondsWaiting < kHudsonSmokeMostWaitForABody)
 		{
 			return kHudsonSmokeWaiting;
 		}
@@ -4168,7 +4168,9 @@ int HudsonPlan_SmokeVerdict(const HudsonSmokeFacts &facts, const char **why)
 		return kHudsonSmokePassed;
 	}
 
-	if (facts.millisecondsSeen < kHudsonSmokeMostLook)
+	// Walking to each other (a deathmatch that plays), the look can take minutes, and a host never gives up on it. Modified 2026-12-04 for
+	// the AvP port: every look had 10 s, and two who started out of each other's sight failed it
+	if (facts.neverGivesUp || facts.millisecondsSeen < (facts.walking ? (unsigned long)kHudsonSmokeMostWalk : (unsigned long)kHudsonSmokeMostLook))
 	{
 		return kHudsonSmokeWaiting;
 	}
