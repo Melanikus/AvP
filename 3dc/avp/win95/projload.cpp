@@ -4401,7 +4401,7 @@ static void ShareTheFallsAndTiles(char const *file, bool withSounds)
 
 	AvPxFall_ForgetSpray();
 
-	// The card's tiles (AvPxWater_DrawOnCard): every surface at stock's squares. One that would need more than kAvPxWaterMostTiles tiles (a
+	// The card's tiles (AvPxWater_DrawOnCard): every surface at its own squares (quad_size). One that would need more than kAvPxWaterMostTiles tiles (a
 	// hostile file's) gets bigger squares, until it fits; and so does the level's water together (AvPxRules::WaterTilesInBudget: the surface with
 	// the most tiles grows first). A surface is never left out for its size. Modified 2026-12-04 for the AvP port: the level's budget, as 64
 	// surfaces could ask the card for 64 times kAvPxWaterMostTiles
