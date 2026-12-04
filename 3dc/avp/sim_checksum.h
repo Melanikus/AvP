@@ -14,9 +14,11 @@
 //                    body that moves) is moved 1 mm along x, after the frame's rules have run. A checksum that can't see that can't see
 //                    anything: from frame F on, "positions" and "all" must differ from a run without it.
 //   -simchecksumthings=F   WHICH THING (modified 2026-12-04 for the AvP port): with -simchecksum, every frame from 1 to F also gets one
-//                    line for each active thing, with the numbers its sums are made of (SimChecksum_ThingLine):
-//                    "sim thing: frame 30 index 12 type 5 name 0011223344556677 at 100 -2000 300 facing 0 1024 0 moving 0 0 0
-//                     health 65536 armour 0 fire 0 integrity 65536 state 3"
+//                    line for each active thing, with the numbers its sums are made of (SayEveryThing, sim_checksum.cpp):
+//                    "sim thing: frame 30 index 12 type 5 name 0011223344556677 body 1 at 100 -2000 300 facing 0 1024 0 moving 0 0 0
+//                     health 65536 armour 0 fire 0 integrity 65536 state 3 lamp -1"
+//                    A thing with no body says body 0 and zeros for where it is; state is -1 for a kind with no behaviour state,
+//                    and lamp is -1 for anything but an NPC marine.
 //                    So when two runs' sums part at a frame, the two logs say which thing, and which of its numbers. A thing is known
 //                    by its name (each thing's 8 bytes, SBname), which stays the same whatever its place in the list. Up to 1000
 //                    frames, as each frame is a line a thing.
