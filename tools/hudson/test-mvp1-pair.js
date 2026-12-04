@@ -2,15 +2,19 @@
 // would, and each step is checked in what the two games wrote down. Written 2026-12-03 for the AvP port, test first: every step is written
 // here before the run that can pass it, and a step that fails says why in plain words. It only reads; it starts nothing.
 //
-// The two kinds of run (run-net-pair.ps1 makes each, and keeps it in <host copy>\runs\net-pair-<date and time>):
-//   fight: on a deathmatch level. They join, see each other, one shoots the other, one dies and comes back, and one sends the other a chat line.
-//   ride:  a co-op campaign on the trolley's level (area52, with the trolley's test copy of Area52.RIF in both copies). They join, see each
-//          other, one rides the trolley (the track Bag11, which carries riders) while the other watches it move, and the level changes.
-// Both go through one server: the test server on this machine (--server local), or New York at its reserved address (--server ny).
+// The three kinds of run (run-net-pair.ps1 makes each, and keeps it in <host copy>\runs\net-pair-<date and time>):
+//   fight:  on a deathmatch level. They join, see each other, one shoots the other, one dies and comes back, and one sends the other a chat line.
+//   ride:   a co-op campaign on the trolley's level (area52, with the trolley's test copy of Area52.RIF in both copies). They join, see each
+//           other, one rides the trolley (the track Bag11, which carries riders) while the other watches it move, and the level changes.
+//   onfoot: a co-op campaign on foot (invasion). They join, see each other, and one sends the other a chat line. A player who dies in a
+//           campaign is out until the next level, so dying and coming back are tested by fight, on a deathmatch level. Its host may have
+//           no screen (-renderheadless), so that only the joiner draws on the PC. Added 2026-12-03 for the AvP port.
+// All go through one server: the test server on this machine (--server local), or New York at its reserved address (--server ny).
 //
 // Checking a run that was made:
 //   node test-mvp1-pair.js fight <the pair's folder> --server local [--exe-sha <the test build's sha256>]
 //   node test-mvp1-pair.js ride <the pair's folder> --server ny [--exe-sha <...>]
+//   node test-mvp1-pair.js onfoot <the pair's folder> --server ny [--exe-sha <...>]
 // Each step prints PASS or FAIL and why. It gives back 0 only if every step passed, 1 if any failed, and 2 if it was asked wrongly.
 //
 // The command that would make a run, for a PowerShell prompt in the repository's folder, without starting it:
@@ -46,6 +50,12 @@ const kRuns = {
     level: 'area52',
     steps: ['build', 'relay', 'join', 'see', 'ride', 'level', 'clean', 'films'],
     words: ['-Frames', '20000', '-Seconds', '300', '-Coop', '-CoopEnd', '120', '-Follow', 'Bag11'],
+  },
+  // Added 2026-12-03 for the AvP port: the joiner ends first, and the host plays 90 s longer so it's still there when he does
+  onfoot: {
+    level: 'invasion',
+    steps: ['build', 'relay', 'join', 'see', 'chat', 'clean', 'films'],
+    words: ['-Coop', '-Play', '-Frames', '10800', '-Seconds', '300', '-HostSpareSeconds', '90', '-HostSayAt', '20'],
   },
 };
 const kWordsNeeded = {
@@ -476,19 +486,19 @@ function start(kind, said) {
 
 function usage(why) {
   console.log(`test-mvp1-pair: ${why}`);
-  console.log('  node test-mvp1-pair.js fight|ride <the pair\'s folder> --server local|ny [--exe-sha <sha256>]');
-  console.log('  node test-mvp1-pair.js start fight|ride --server local|ny --servers-line "<line>" --host <copy> --join <copy>');
+  console.log('  node test-mvp1-pair.js fight|ride|onfoot <the pair\'s folder> --server local|ny [--exe-sha <sha256>]');
+  console.log('  node test-mvp1-pair.js start fight|ride|onfoot --server local|ny --servers-line "<line>" --host <copy> --join <copy>');
   return 2;
 }
 
 function main(words) {
   if (words[0] === 'start') {
-    if (!kRuns[words[1]]) return usage('start is followed by fight or ride');
+    if (!kRuns[words[1]]) return usage('start is followed by fight, ride or onfoot');
     const said = options(words.slice(2));
     return said.refused ? usage(said.refused) : start(words[1], said);
   }
 
-  if (!kRuns[words[0]] || !words[1]) return usage('give it fight or ride, and the pair\'s folder');
+  if (!kRuns[words[0]] || !words[1]) return usage('give it fight, ride or onfoot, and the pair\'s folder');
   const said = options(words.slice(2));
   if (said.refused) return usage(said.refused);
   if (!fs.existsSync(words[1])) return usage(`there's no folder ${words[1]}`);
