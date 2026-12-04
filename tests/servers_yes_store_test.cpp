@@ -486,11 +486,11 @@ static void TestTheGameIdentities()
 	Check(neverKept, "and neither ever reaches the disk or the log: no line that names them keeps, writes or prints anything");
 }
 
-// NO IDENTITY IS KEPT (added 2026-12-03 for the AvP port, version 118). A relay knows a player by an ID worked out from this PC and the
-// line as it's sent (net_player_id.h), and handshake A's keys are made fresh for each handshake (TestTheGameIdentities), so nothing needs
-// a lasting identity any more. So none is made, kept, sealed or read: networking.cpp holds none, the store keeps only the player's yeses,
-// and the identity file's layout, its sealing, and the pages' way to it (net_identity_run.h) are gone. What isn't there can't be run,
-// so the game's code is read for it.
+// NO IDENTITY IS KEPT (added 2026-12-03 for the AvP port, version 118). A relay is to know a player by an ID worked out from this PC and
+// the line as it's sent (not sent yet: networking.cpp's PlayerIdForTheLine), and handshake A's keys are made fresh for each handshake
+// (TestTheGameIdentities), so nothing needs a lasting identity any more. So none is made, kept, sealed or read: networking.cpp holds
+// none, the store keeps only the player's yeses, and the identity file's layout, its sealing, and the pages' way to it
+// (net_identity_run.h) are gone. What isn't there can't be run, so the game's code is read for it.
 static bool SourceIsThere(const char *name)
 {
 	std::string const path = __FILE__;
@@ -537,7 +537,7 @@ static void TestNoIdentityIsKept()
 	Check(project.size() > 10000 && project.find("net_identity_run.h") == std::string::npos && project.find("net_identity_file.h") == std::string::npos,
 		"and the game's project names neither");
 	// The positive control: the same look finds files that are there, so a "gone" above isn't a look that sees nothing
-	Check(SourceIsThere("3dc/servers_yes_store.h") && SourceIsThere("3dc/net_player_id.h"), "while the yeses' store and the player ID are found");
+	Check(SourceIsThere("3dc/servers_yes_store.h") && SourceIsThere("3dc/net_identity.h"), "while the yeses' store and the game's identities are found");
 	Check(!SourceIsThere("3dc/net_identity_store.h") && !SourceIsThere("3dc/net_identity_store.cpp"), "and the store has the yeses' name: net_identity_store is gone");
 }
 

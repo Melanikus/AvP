@@ -13,10 +13,10 @@
 // with a password where it asks, so no access request is sent): a line with the yes asks every line again (relay_list.h,
 // RelayList_FindGames); nothing while the line is being asked. Nothing goes to any server just from opening the page.
 //
-// NOTHING OF THIS PC'S OWN IS ON THE PAGE (modified 2026-12-03 for the AvP port, version 118). No identity is kept on this PC: a relay
-// knows the player by an ID worked out from this PC and the line as it's sent (net_player_id.h), and nothing in the game changes it. So
-// there's no Make a new identity, nor the question it asked first. (The access code shown at the top, and the row that copied it, went
-// with the open servers on 2026-12-02.)
+// NOTHING OF THIS PC'S OWN IS ON THE PAGE (modified 2026-12-03 for the AvP port, version 118). No identity is kept on this PC: a relay is
+// to know the player by an ID worked out from this PC and the line as it's sent, and nothing in the game changes it. That ID isn't sent
+// yet (networking.cpp's PlayerIdForTheLine; modified 2026-12-04 for the AvP port). So there's no Make a new identity, nor the question it
+// asked first. (The access code shown at the top, and the row that copied it, went with the open servers on 2026-12-02.)
 //
 // The page is on the Multiplayer page always, so that even a servers.cfg the game can't use at all can be seen, with the game's own words
 // for why (as the Servers page did).
