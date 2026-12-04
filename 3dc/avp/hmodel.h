@@ -350,6 +350,7 @@ extern void InitHModelSequence(HMODELCONTROLLER *controller, int sequence_type, 
 extern void DoHModel(HMODELCONTROLLER *controller, struct displayblock *dptr);
 extern void DoHModelTimer(HMODELCONTROLLER *controller);
 extern void ProveHModel(HMODELCONTROLLER *controller, struct displayblock *dptr);
+extern void HModel_UpdateWithoutDrawing(HMODELCONTROLLER *controller, struct displayblock *dptr, bool twice);
 extern void ProveHModel_Far(HMODELCONTROLLER *controller, struct strategyblock *sbPtr);
 extern void Dispel_HModel(HMODELCONTROLLER *controller);
 extern int Prune_HModel_Virtual(SECTION_DATA *top_section);
