@@ -35,17 +35,11 @@ IDirect3DDevice9 *Tripwire_Device();
 // or 4, or no memory. It's let go of as any texture is (Release). Added 2026-12-03 for the AvP port.
 IDirect3DTexture9 *Tripwire_MemoryPicture(uint32_t width, uint32_t height, uint32_t bytesPerPixel);
 
-// How many calls the stand-in has had, every kind together
-uint64_t Tripwire_Calls();
-
 // The control's one call, from a place of its own, made once (FlipBuffers calls it every frame; it calls only the first time)
 void Tripwire_TheControl();
 
 // The count, written to the log: the total, then a line for each place that called and how often, the most first (at most
 // kTripwireMostLinesWritten), each place named by its file, line and function when the game's symbols can be read
 void Tripwire_Report();
-
-// The count starts again from nothing (the tests')
-void Tripwire_Forget();
 
 #endif

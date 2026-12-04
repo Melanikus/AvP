@@ -184,6 +184,7 @@
 extern bool RenderSeam_WaterInTheTick;   // the sim's step checks the water instead (render_seam.h)
 extern bool RenderSeam_LightsInTheTick;  // the sim's step frees the short-lived lights instead, before the tick (render_seam.h)
 #include "render_seam.h"   // RenderSeam_FlickerSeconds
+#include "render_tripwire.h"   // Headless: a run with no screen asks no card (added 2026-12-03 for the AvP port)
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -787,7 +788,9 @@ static void DrawHudsonPlayRibbon()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
-	if (FAILED(device->CreateStateBlock(D3DSBT_ALL, &asItWas)))
+	// A run with no screen (-renderheadless) has no card to draw the ribbon on: its stand-in device refuses the copy of the settings, so the
+	// ribbon stops here without asking it, as it does for a card that refuses. Added 2026-12-03 for the AvP port.
+	if (Headless || FAILED(device->CreateStateBlock(D3DSBT_ALL, &asItWas)))
 	{
 		return;
 	}
@@ -8538,6 +8541,19 @@ template <class T> static void ToyRelease(T *&thing)
 // copying everything into it. It holds on to whatever was set when it last took its copy, so it has to go before the device can be reset.
 static IDirect3DStateBlock9 *savedCardSettings = 0;
 
+// Takes that copy: made the first time, then taken again into the same block. A run with no screen (-renderheadless) has no card: its
+// stand-in device refuses, so the refusal is given here without asking it, and each drawing that needs the copy stops there, as it does
+// for a card that refuses. Added 2026-12-03 for the AvP port.
+static HRESULT CopyCardSettings(LPDIRECT3DDEVICE9 device)
+{
+	if (Headless)
+	{
+		return D3DERR_INVALIDCALL;
+	}
+
+	return savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
+}
+
 // The picture other marines' lamp beams are added up in, before it goes onto the screen once: see DrawLampBeams. Made when first needed, at the
 // screen's size.
 static IDirect3DTexture9 *lampBeamTexture = 0;
@@ -8698,7 +8714,7 @@ static void DrawLampBeams()
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
-	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
+	if (FAILED(CopyCardSettings(device)))
 	{
 		return;
 	}
@@ -9281,7 +9297,7 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 		from[0], -from[1], from[2], 0.0f,
 	};
 
-	if (SUCCEEDED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
+	if (SUCCEEDED(CopyCardSettings(device)))
 	{
 		PixelLights_AddLampGlint(device, toyDepthTexture, numbers);
 		savedCardSettings->Apply();
@@ -9307,7 +9323,7 @@ static void DrawSurfacePicturesForTheLamp()
 	}
 
 	// The game caches its render states, so everything is put back exactly as it was
-	HRESULT const saved = savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
+	HRESULT const saved = CopyCardSettings(device);
 
 	if (SUCCEEDED(saved))
 	{
@@ -12336,7 +12352,7 @@ static void DimWorldWithNoLights()
 {
 	LPDIRECT3DDEVICE9 device = d3d.lpD3DDevice;
 
-	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
+	if (FAILED(CopyCardSettings(device)))
 	{
 		return;
 	}
@@ -12501,7 +12517,7 @@ static void ToyShadows_Draw()
 	// The game caches its render states, so everything is put back exactly as it was, whatever happens here.
 	{
 		ProcessorStageClock stateClock(kProcessorStateBlock);
-		report.block = savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
+		report.block = CopyCardSettings(device);
 	}
 	if (FAILED(report.block))
 	{
