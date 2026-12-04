@@ -33,6 +33,9 @@
 #include "pvisible.h"
 #include "weapons.h"
 #include "pldghost.h"
+#include "pldnet.h"            // netGameData: whether this network game is a deathmatch (added 2026-12-04 for the AvP port)
+#include "networking.h"        // Net_HostPlayerID: who hosts it
+#include "hudson_net_other.h"  // which other players he fights
 #include "bh_platform_lift.h"
 #include "hudson.h"
 #include "hudson_grid.h"
@@ -835,8 +838,31 @@ static AVP_BEHAVIOUR_TYPE WhatItReallyIs(const STRATEGYBLOCK *block)
 	return block->I_SBtype == I_BehaviourNetGhost && block->SBdataptr ? ((NETGHOSTDATABLOCK const *)block->SBdataptr)->type : block->I_SBtype;
 }
 
+// Another player's body, as this machine has it: a ghost of a player
+static bool IsAPlayersGhost(const STRATEGYBLOCK *block)
+{
+	if (block->I_SBtype != I_BehaviourNetGhost || !block->SBdataptr)
+	{
+		return false;
+	}
+
+	AVP_BEHAVIOUR_TYPE const type = ((NETGHOSTDATABLOCK const *)block->SBdataptr)->type;
+
+	return type == I_BehaviourMarinePlayer || type == I_BehaviourPredatorPlayer || type == I_BehaviourAlienPlayer;
+}
+
 static bool IsAgainstHim(const STRATEGYBLOCK *block)
 {
+	// Another player is against him only in a deathmatch, and never the host's own marine, which nobody plays on a dedicated server
+	// (HudsonNet_FightsThisPlayer). Added 2026-12-04 for the AvP port: until then no other player was ever against him.
+	if (IsAPlayersGhost(block))
+	{
+		NETGHOSTDATABLOCK const *const ghost = (NETGHOSTDATABLOCK const *)block->SBdataptr;
+		bool const everyoneForHimself = AvP.Network != I_No_Network && netGameData.gameType == NGT_Individual;
+
+		return HudsonNet_FightsThisPlayer(everyoneForHimself, (uint32_t)ghost->playerId, (uint32_t)Net_HostPlayerID());
+	}
+
 	switch (WhatItReallyIs(block))
 	{
 		case I_BehaviourAlien:
@@ -1016,7 +1042,10 @@ static bool Fighting(PLAYER_STATUS *status, DWORD now)
 
 	lastSawItAt = now;
 
-	if (HudsonPlay_CantHurtIt(now - fightingItSince, healthAtStart, threat->SBDamageBlock.Health))
+	// A player's health is kept on his own machine, and this one never sees it go down: a hit on his ghost is only sent on to him
+	// (pldghost.cpp, DamageNetworkGhost). So "it isn't hurt at all" can't be told here, and he fights a player on until the player dies
+	// (his ghost turns into a corpse, which isn't against him) or the fight's time runs out. Added 2026-12-04 for the AvP port.
+	if (!IsAPlayersGhost(threat) && HudsonPlay_CantHurtIt(now - fightingItSince, healthAtStart, threat->SBDamageBlock.Health))
 	{
 		SayAboutTheStep("he's fired at " + HudsonStrategies_Title(threat) + " for " + std::to_string((int)(kHudsonPlayCantHurtItAfter / 1000)) +
 			" seconds and it isn't hurt at all, so he can't hit it from here: he leaves it alone and walks on");

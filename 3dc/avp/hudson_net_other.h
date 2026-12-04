@@ -34,4 +34,22 @@ inline int HudsonNet_TheOtherOne(const uint32_t *ids, int count, uint32_t hostId
 	return 0;
 }
 
+// Whether another player is against him, so he fights him (hudson_play.cpp, IsAgainstHim). Only in a deathmatch, where every player is
+// against every other (everyoneForHimself); never in co-op, where they're on the same side. Never the host's own marine: with a
+// dedicated server hosting, nobody plays it and it stands idle where it started. playerId is the other player's ID, and hostId the
+// host's as this game was told it: 0 on the host itself, and on a joiner before it's told, and then he fights nobody.
+inline bool HudsonNet_FightsThisPlayer(bool everyoneForHimself, uint32_t playerId, uint32_t hostId)
+{
+	return everyoneForHimself && playerId != 0 && hostId != 0 && playerId != hostId;
+}
+
+// Whether he is the one who goes over beside the other player for the smoke test, when they started too far apart to see each other
+// (hudson.cpp, Hudson_SmokeGoOver). A joiner goes over to the host, as in every pair. Two joiners would both go at once, each to where
+// the other was, and neither would see the other: so of two joiners only the one with the higher player ID goes, and the other waits
+// where he started. myId is his own ID, otherId the other player's, hostId as above (0 before he's told: he goes, as before).
+inline bool HudsonNet_GoesOverForTheLook(uint32_t myId, uint32_t otherId, uint32_t hostId)
+{
+	return hostId == 0 || otherId == hostId || myId > otherId;
+}
+
 #endif

@@ -181,7 +181,7 @@ const char *const kHudsonRefusedGunMarineNotYes = "gunmarine= can only be yes";
 const char *const kHudsonRefusedGunMarineWithoutGun = "gunmarine= shows the model for a gun, so it needs gun=";
 const char *const kHudsonRefusedPlayNotYes = "play= can only be yes";
 const char *const kHudsonRefusedPlayWithSomethingElse = "play= is him playing the level himself, so it can't go with rooms=, gun= or botfight=";
-const char *const kHudsonRefusedPlayNetWithoutCoop = "play= with net= is two Hudsons playing a level of a campaign together, so it needs coop=yes";
+const char *const kHudsonRefusedPlayNetWithoutCoop = "play= with net=host is two Hudsons playing a level of a campaign together, so it needs coop=yes (a deathmatch's joiner, net=join, plays without it)";
 const char *const kHudsonRefusedGunAlienWithoutGun = "gunalien= makes something for a gun to hit, so it needs gun=";
 const char *const kHudsonRefusedMeetsNotYes = "meets= can only be yes";
 const char *const kHudsonRefusedMeetsAgainNotANumber = "meetsagain= isn't a number of seconds from 1 to 3600";
@@ -3743,7 +3743,9 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedPlayWithSomethingElse;
 	}
 
-	if (plan->play && plan->netMode != kHudsonNetNone && !plan->coop)
+	// A deathmatch's joiner may play (no coop=yes): he finds the other player and fights him. The host still needs coop=yes, because
+	// without it he plays the level's list of steps, and a deathmatch's level has none. Modified 2026-12-04 for the AvP port.
+	if (plan->play && plan->netMode == kHudsonNetHost && !plan->coop)
 	{
 		return kHudsonRefusedPlayNetWithoutCoop;
 	}
