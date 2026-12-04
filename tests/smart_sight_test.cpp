@@ -364,18 +364,24 @@ static void TheSource()
 	char const *const zoomOfView = "float fovY = D3DXToRadian(d3d.fieldOfView * CameraZoomScale);";
 	Check(Has(projection, zoomOfView) && IsCompiled(render, projection, zoomOfView),
 		"ZOOM: the zoom narrows the projection's field of view, which the world and the triangle both go through (and that line is compiled)");
+	// The view matrix is made by MakeTheCamerasViewMatrix, and TranslationSetup makes the drawing's ViewMatrix with it (moved there
+	// 2026-12-04 for the AvP port, so that the game's own steps can make one too)
 	std::string const setup = SourceSlice(kshape, "extern void TranslationSetup(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
-	char const *const depthParts[] = { "\tViewMatrix[8]  = (float)(Global_VDB_Ptr->VDB_Mat.mat13) / 65536.0f;\n",
-		"\tViewMatrix[9]  = (float)(Global_VDB_Ptr->VDB_Mat.mat23) / 65536.0f;\n", "\tViewMatrix[10] = (float)(Global_VDB_Ptr->VDB_Mat.mat33) / 65536.0f;\n",
-		"\tViewMatrix[11] = ((float)-v.vz);// * CameraZoomScale;\n" };
+	char const *const madeWith = "\tMakeTheCamerasViewMatrix(ViewMatrix);\n";
+	Check(Has(setup, madeWith) && IsCompiled(kshape, setup, madeWith),
+		"ZOOM: the drawing's view matrix is the camera's, made by MakeTheCamerasViewMatrix (a compiled line)");
+	std::string const made = SourceSlice(kshape, "static void MakeTheCamerasViewMatrix(float *matrix)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	char const *const depthParts[] = { "\tmatrix[8]  = (float)(Global_VDB_Ptr->VDB_Mat.mat13) / 65536.0f;\n",
+		"\tmatrix[9]  = (float)(Global_VDB_Ptr->VDB_Mat.mat23) / 65536.0f;\n", "\tmatrix[10] = (float)(Global_VDB_Ptr->VDB_Mat.mat33) / 65536.0f;\n",
+		"\tmatrix[11] = ((float)-v.vz);// * CameraZoomScale;\n" };
 	bool depthHas = true;
 
 	for (const char *part : depthParts)
 	{
-		depthHas = depthHas && Has(setup, part) && IsCompiled(kshape, setup, part);
+		depthHas = depthHas && Has(made, part) && IsCompiled(kshape, made, part);
 	}
 
-	Check(depthHas, "ZOOM: the world's depths aren't multiplied by the zoom, as the 1999 game's were (TranslationSetup's view matrix, compiled lines)");
+	Check(depthHas, "ZOOM: the world's depths aren't multiplied by the zoom, as the 1999 game's were (the camera's view matrix, MakeTheCamerasViewMatrix, compiled lines)");
 	Check(!triangle.empty() && !Has(CodeOnly(triangle), "CameraZoomScale"),
 		"ZOOM: and nor is the triangle's depth (its code names CameraZoomScale nowhere, comments aside), so the two stay together when zoomed");
 }

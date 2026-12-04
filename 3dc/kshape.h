@@ -92,6 +92,9 @@ extern int FindHeatSourcesInHModel(DISPLAYBLOCK *dispPtr);
 
 extern void TranslationSetup(void);
 extern void TranslatePointIntoViewspace(VECTORCH *pointPtr);
+// As TranslatePointIntoViewspace, from the camera itself, not from the drawing's numbers for the frame: for the game's own steps,
+// which run in a game that draws nothing too (kshape.cpp). Added 2026-12-04 for the AvP port.
+extern void TranslatePointIntoTheCamerasView(VECTORCH *pointPtr);
 
 extern void RenderDecal(DECAL *decalPtr);
 extern void RenderParticle(PARTICLE *particlePtr);
