@@ -749,7 +749,7 @@ void ReflectObject(DISPLAYBLOCK *dPtr)
 }
 // THE PLAYER'S WEAPON ACTS, in AvpShowViews and in AvpShowViews_TheLocalPlayersPart alike: it fires his shots
 // (UpdateWeaponStateMachine), the lights it made are put in place, and with -rendergunintick his gun is worked out
-// (MarineGun_InThePlayersPart, weapons.cpp). With -renderplayerrandom (render_seam.h) all of it draws its random numbers from the sim's
+// (PlayersGun_InThePlayersPart, weapons.cpp). With -renderplayerrandom (render_seam.h) all of it draws its random numbers from the sim's
 // rings, not the drawing's (FastRandom_SimsTurn, fast_random.h). Added 2026-12-03 for the AvP port.
 static void ThePlayersWeaponActs(void)
 {
@@ -770,7 +770,7 @@ static void ThePlayersWeaponActs(void)
 
 	UpdateWeaponStateMachine();
 	UpdateObjectLights(Player);
-	MarineGun_InThePlayersPart();
+	PlayersGun_InThePlayersPart();
 
 	if (RenderSeam_PlayerRandom)
 	{

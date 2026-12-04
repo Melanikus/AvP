@@ -82,7 +82,7 @@
 #include "net_checks.h"
 #include "los.h"
 #include "kshape.h"
-#include "player.h"   // Observer: an observer has no gun (MarineGun_InThePlayersPart)
+#include "player.h"   // Observer: an observer has no gun (PlayersGun_InThePlayersPart)
 #include "render_seam.h"   // RenderSeam_GunInTheTick: whether the player's part of the view works the marine's gun out
 #include "targeting.h"
 #include "extents.h"
@@ -2849,20 +2849,26 @@ void PositionPlayersWeapon(void)
 	 * condition of the fire function, and won't work for melee weapons. */
 }
 
-// THE MARINE'S GUN, IN THE PLAYER'S PART OF THE VIEW (the render seam's -rendergunintick, render_seam.h). What the HUD's marine gun
-// (HandleMarineWeapon, hud.cpp) did for the game, done here in a game that draws and in one that draws nothing alike, right after
-// his weapon has acted (UpdateWeaponStateMachine) and its lights are in place. First the gun is placed again, which fires a late
-// weapon's shot a second time (two flamethrower shots a frame, as a drawn game always had: desync row 15). Then the gun's model is
-// worked out as its drawing did (HModel_UpdateWithoutDrawing, hmodel.cpp): the muzzle the next shot starts from, and the keyframe
-// flags the guns read. On the HUD's own terms: a living marine, no facehugger on him, not an observer; the model only for a gun
-// that has one, whose shape is loaded, and that is shown (not while he looks through a scope). The HUD then only draws the gun.
-// Added 2026-12-03 for the AvP port.
-void MarineGun_InThePlayersPart(void)
+// THE PLAYER'S GUN, IN THE PLAYER'S PART OF THE VIEW (the render seam's -rendergunintick, render_seam.h). What the HUD's gun
+// (HandleMarineWeapon, HandlePredatorWeapon, HandleAlienWeapon, hud.cpp) did for the game, done here in a game that draws and in
+// one that draws nothing alike, right after his weapon has acted (UpdateWeaponStateMachine) and its lights are in place. A
+// marine's gun is first placed again, which fires a late weapon's shot a second time (two flamethrower shots a frame, as a drawn
+// game always had: desync row 15); the Predator's and the Alien's HUD never placed theirs again, so here they aren't either. Then
+// the gun's model is worked out as its drawing did (HModel_UpdateWithoutDrawing, hmodel.cpp): the muzzle the next shot starts
+// from, and the keyframe flags the weapons read (a shotgun's spent case; the Alien's claw, tail and grab strikes; the Predator's
+// disc and plasma caster: desync row 21). On the HUD's own terms: a living player, no facehugger on him, not an observer; the
+// model only for a gun that has one and whose shape is loaded, and a marine's only while it is shown (not while he looks through
+// a scope; the Predator's and the Alien's HUD always draw theirs). The HUD then only draws the gun.
+// Added 2026-12-03 for the AvP port. Modified 2026-12-03 for the AvP port: the Predator's and the Alien's guns too.
+void PlayersGun_InThePlayersPart(void)
 {
-	if (!RenderSeam_GunInTheTick || Observer || AvP.PlayerType != I_Marine)
+	if (!RenderSeam_GunInTheTick || Observer)
 	{
 		return;
 	}
+
+	// Only a marine's HUD places his gun again and asks it whether to show (HandleMarineWeapon, hud.cpp)
+	bool const marine = AvP.PlayerType == I_Marine;
 
 	PLAYER_STATUS *const playerStatusPtr = (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
 	GLOBALASSERT(playerStatusPtr);
@@ -2872,7 +2878,10 @@ void MarineGun_InThePlayersPart(void)
 		return;
 	}
 
-	PositionPlayersWeapon();
+	if (marine)
+	{
+		PositionPlayersWeapon();
+	}
 
 	PLAYER_WEAPON_DATA *const weaponPtr = &(playerStatusPtr->WeaponSlot[playerStatusPtr->SelectedWeaponSlot]);
 	TEMPLATE_WEAPON_DATA *const twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -2882,7 +2891,7 @@ void MarineGun_InThePlayersPart(void)
 		return;
 	}
 
-	if (twPtr->Hooks && twPtr->Hooks->DrawGun && !twPtr->Hooks->DrawGun(playerStatusPtr, weaponPtr))
+	if (marine && twPtr->Hooks && twPtr->Hooks->DrawGun && !twPtr->Hooks->DrawGun(playerStatusPtr, weaponPtr))
 	{
 		return;
 	}
