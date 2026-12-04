@@ -8,9 +8,11 @@
 //          other, one rides the trolley (the track Bag11, which carries riders) while the other watches it move, and the level changes.
 // Both go through one server: the test server on this machine (--server local), or New York at its reserved address (--server ny).
 //
-// Checking a run that was made:
-//   node test-mvp1-pair.js fight <the pair's folder> --server local [--exe-sha <the test build's sha256>]
-//   node test-mvp1-pair.js ride <the pair's folder> --server ny [--exe-sha <...>]
+// Checking a run that was made, from the folder that holds the game copies. The pair's folder is named from there, as
+// <host copy>\runs\net-pair-<date and time>, e.g. mvp1-host\bin\runs\net-pair-2026-12-03-042119; a folder anywhere else is refused
+// (checkedFolder below says why):
+//   node <repository>\tools\hudson\test-mvp1-pair.js fight <the pair's folder> --server local [--exe-sha <the test build's sha256>]
+//   node <repository>\tools\hudson\test-mvp1-pair.js ride <the pair's folder> --server ny [--exe-sha <...>]
 // Each step prints PASS or FAIL and why. It gives back 0 only if every step passed, 1 if any failed, and 2 if it was asked wrongly.
 //
 // The command that would make a run, for a PowerShell prompt in the repository's folder, without starting it:
@@ -20,6 +22,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { isRunName } = require('./run-folders.js');
 
 // The servers a run may go through. The old New York address is never one of them: New York is reached at its reserved address only.
 const kServers = {
@@ -67,6 +70,50 @@ function readLines(file) {
   }
 }
 
+// Where this may read from (added 2026-12-03 for the AvP port). The pair's folder is named on the command line, and each game's run
+// folder is named in that game's output, so both come from outside the tool. Each is held to what such a folder is, under the folder
+// this is run from, which is the one holding the game copies (run-folders.js does the same for the other Hudson tools):
+//   the pair's folder:   <copy>\bin\runs\net-pair-<date and time>, as run-net-pair.ps1 makes it in the host's copy
+//   a game's run folder: <copy>\bin\runs\<date and time>, as run-hudson.ps1 makes it
+// (or <copy>\runs\..., for a copy whose game is in the copy's own folder rather than in a bin folder inside it). Each part is checked,
+// and the path is made again from the folder this runs in and those checked parts alone. So nothing typed or written can lead it
+// anywhere else: not up and out with .., not to another drive, and not to a folder of another kind.
+// A game copy's folder name, as run-folders.js has it: letters, digits, '.', '_' and '-', not starting with a '.', so never '.' or '..'
+const kCopyName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+// A pair's folder name, as run-net-pair.ps1 makes it: net-pair-yyyy-MM-dd-HHmmss
+const kPairName = /^net-pair-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}$/;
+
+// The folder given, made again from its checked parts, or '' if it isn't <copy>\runs\<name> or <copy>\bin\runs\<name> under the
+// folder this is run from. nameIsRight checks the last part.
+function checkedFolder(given, nameIsRight) {
+  if (typeof given !== 'string' || given === '' || given.includes('\0')) {
+    return '';
+  }
+
+  const relative = path.relative(process.cwd(), path.resolve(process.cwd(), given));
+
+  if (relative === '' || path.isAbsolute(relative)) {
+    return '';
+  }
+
+  const parts = relative.split(/[\\/]+/);
+  const inBin = parts.length === 4 && parts[1] === 'bin';
+  const name = parts[parts.length - 1];
+
+  if (parts.length !== (inBin ? 4 : 3) || !kCopyName.test(parts[0]) || parts[parts.length - 2] !== 'runs' || !nameIsRight(name)) {
+    return '';
+  }
+
+  if (inBin) {
+    return path.join(process.cwd(), path.basename(parts[0]), 'bin', 'runs', path.basename(name));
+  }
+
+  return path.join(process.cwd(), path.basename(parts[0]), 'runs', path.basename(name));
+}
+
+const pairFolderOf = (given) => checkedFolder(given, (name) => kPairName.test(name));
+const runFolderOf = (given) => checkedFolder(given, isRunName);
+
 // "key=value" lines, each key with every value it had, in order (pair.txt has a socket= line for each socket, run.txt a picture= for each picture)
 function keyValues(lines) {
   const found = new Map();
@@ -107,7 +154,13 @@ function readMachine(pairFolder, machine) {
     return result;
   }
 
-  const runFolder = kept[1].trim();
+  const runFolder = runFolderOf(kept[1].trim());
+
+  if (!runFolder) {
+    result.problem = `${machine.who}-output.txt says ${machine.words}'s run was kept in ${kept[1].trim()}, which isn't <copy>\\bin\\runs\\<date and time> under the folder this is run from`;
+    return result;
+  }
+
   result.run = keyValues(readLines(path.join(runFolder, 'run.txt')));
   result.resultLines = readLines(path.join(runFolder, 'hudson-result.txt')) || [];
   const log = readLines(path.join(runFolder, 'avp_log.txt'));
@@ -451,6 +504,7 @@ function start(kind, said) {
 function usage(why) {
   console.log(`test-mvp1-pair: ${why}`);
   console.log('  node test-mvp1-pair.js fight|ride <the pair\'s folder> --server local|ny [--exe-sha <sha256>]');
+  console.log('    run from the folder that holds the game copies; the pair\'s folder is <copy>\\bin\\runs\\net-pair-<date and time> under it');
   console.log('  node test-mvp1-pair.js start fight|ride --server local|ny --servers-line "<line>" --host <copy> --join <copy>');
   return 2;
 }
@@ -465,8 +519,10 @@ function main(words) {
   if (!kRuns[words[0]] || !words[1]) return usage('give it fight or ride, and the pair\'s folder');
   const said = options(words.slice(2));
   if (said.refused) return usage(said.refused);
-  if (!fs.existsSync(words[1])) return usage(`there's no folder ${words[1]}`);
-  return check(words[0], words[1], said);
+  const pairFolder = pairFolderOf(words[1]);
+  if (!pairFolder) return usage(`${words[1]} isn't a pair's folder under the folder this is run from`);
+  if (!fs.existsSync(pairFolder)) return usage(`there's no folder ${pairFolder}`);
+  return check(words[0], pairFolder, said);
 }
 
 process.exitCode = main(process.argv.slice(2));
