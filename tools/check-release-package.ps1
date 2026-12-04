@@ -202,9 +202,10 @@ foreach ($line in $gameFiles)
 
     # A line names a plain file inside the game folder: parts of letters, digits, _ . - and spaces, between /, each starting with a
     # letter, a digit or _. So no drive, no root, no way out with .., and nothing PowerShell would read as a wildcard. And it's one of the
-    # game files' own kinds (.rif, .rim, .ffl) in one of their own folders (avp_huds, graphics, MelPyth), so it can't stand for the notes,
+    # game files' own kinds (.rif, .rim, .ffl) in one of their own folders (avp_huds, graphics, MelPyth), or the echo sense's click,
+    # sound/echo_click.wav, by that exact name and no other sound (added 2026-12-03 for the AvP port), so it can't stand for the notes,
     # a shader or the program.
-    if ($hash -cnotmatch '^[0-9a-f]{64}$' -or "$name" -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_ .-]*(/[A-Za-z0-9_][A-Za-z0-9_ .-]*)*$' -or "$name" -notmatch '(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|rim|ffl)$')
+    if ($hash -cnotmatch '^[0-9a-f]{64}$' -or "$name" -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_ .-]*(/[A-Za-z0-9_][A-Za-z0-9_ .-]*)*$' -or ("$name" -notmatch '(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|rim|ffl)$' -and "$name" -cne 'sound/echo_click.wav'))
     {
         Stop-Release "package-files/SHA256SUMS.txt has a line that isn't a hash and a file in the game folder: $line"
     }

@@ -36,6 +36,7 @@
 #include "light_total_picture.h"
 #include "surface_pictures.h"
 #include "render_seam.h"
+#include "echo_sense.h"   // the Alien's echo mode: its own one-light shader (lightOneEcho.psh)
 
 extern VECTORCH *Global_ShapePoints;
 extern VECTORCH *Global_ShapeVNormals;
@@ -72,14 +73,40 @@ enum
 	kNumSamplers = 5
 };
 
+// The echo mode's light (lightOneEcho.psh) reads no mask: the echo's wave picture goes on the mask's sampler instead
+static const int kSamplerWaves = kSamplerMask;
+
 static IDirect3DTexture9 *totalTexture = 0;
 static IDirect3DSurface9 *totalSurface = 0;
 static bool totalFailed = false;
 static UINT totalWidth = 0;
 static UINT totalHeight = 0;
 
+// THE ECHO'S WAVE PICTURE (shaders/lightOneEchoWaves.psh): the frame's sound waves added up once at each pixel, which the echo mode's light
+// (lightOneEcho.psh) then reads at the 37 places it looks at for each pixel. Made with the total, the same size and kind, and only while
+// the echo sense is on (both its shaders made). If the card won't make it, the echo mode shows the ordinary lights instead.
+static IDirect3DTexture9 *waveTexture = 0;
+static IDirect3DSurface9 *waveSurface = 0;
+
+static void ReleaseWavePicture()
+{
+	if (waveSurface)
+	{
+		waveSurface->Release();
+		waveSurface = 0;
+	}
+
+	if (waveTexture)
+	{
+		waveTexture->Release();
+		waveTexture = 0;
+	}
+}
+
 void PixelLights_Release()
 {
+	ReleaseWavePicture();
+
 	if (totalSurface)
 	{
 		totalSurface->Release();
@@ -193,6 +220,17 @@ bool PixelLights_Ready(LPDIRECT3DDEVICE9 device)
 	totalWidth = size.Width;
 	totalHeight = size.Height;
 
+	// The echo's wave picture, only while both its shaders were made. Without it the echo mode shows the ordinary lights; nothing else needs it.
+	if (d3d.lightOneEchoEffect != kNullEffectID && d3d.lightOneEchoWavesEffect != kNullEffectID)
+	{
+		if (FAILED(device->CreateTexture(size.Width, size.Height, 1, D3DUSAGE_RENDERTARGET, format, D3DPOOL_DEFAULT, &waveTexture, NULL))
+			|| FAILED(waveTexture->GetSurfaceLevel(0, &waveSurface)))
+		{
+			ReleaseWavePicture();
+			LogString("echo sense: the card wouldn't make the wave picture, so the echo mode shows the ordinary lights");
+		}
+	}
+
 	return true;
 }
 
@@ -227,6 +265,13 @@ static void StopReadingPictures(LPDIRECT3DDEVICE9 device)
 	{
 		device->SetTexture(sampler, NULL);
 	}
+}
+
+// The Alien's echo mode (echo_sense.h) has its own one-light shader (lightOneEcho.psh): a sound's colour standing out of the walls, instead of
+// the walls' pictures lit. Only while that mode is showing, and only if its shaders and its wave picture were made.
+static bool EchoLightNow()
+{
+	return EchoSense_IsShowing() && d3d.lightOneEchoEffect != kNullEffectID && waveSurface != 0;
 }
 
 // Everything a rectangle needs. Nothing tests depth, because the pictures already say what's on each pixel. onMarksOnly limits it to the pixels
@@ -396,12 +441,95 @@ HRESULT PixelLights_AddShareToMask(LPDIRECT3DDEVICE9 device, const float *light,
 	return result;
 }
 
+// THE ECHO'S FIRST PASS: the frame's sound waves added up once at each pixel, into the wave picture (lightOneEchoWaves.psh). echo is the echo's
+// numbers and waves its waves (EchoSense_WaveNumbers). It draws on the wave picture, then puts back the picture being drawn on with its
+// viewport, scissor and scissor rectangle, which changing the picture resets. Says whether the wave picture was drawn.
+static bool DrawWavePicture(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float echo[4], const float *waves)
+{
+	IDirect3DSurface9 *drawingOn = 0;
+
+	if (FAILED(device->GetRenderTarget(0, &drawingOn)))
+	{
+		return false;
+	}
+
+	D3DVIEWPORT9 viewport;
+	RECT scissor;
+	DWORD scissorWas = FALSE;
+
+	device->GetViewport(&viewport);
+	device->GetScissorRect(&scissor);
+	device->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissorWas);
+
+	// If the card won't draw on the wave picture (a lost device, say), nothing is drawn: the pass would land on the light total instead.
+	// Nothing has been changed yet, so there's nothing to put back.
+	if (FAILED(device->SetRenderTarget(0, waveSurface)))
+	{
+		drawingOn->Release();
+		return false;
+	}
+
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+
+	d3d.effectSystem->SetActive(d3d.lightOneEchoWavesEffect);
+	SetScreenConstant(device);
+	device->SetPixelShaderConstantF(6, echo, 1);
+	device->SetPixelShaderConstantF(32, waves, kEchoWavesMost * 3);
+
+	ReadPicture(device, kSamplerDepth, depth);
+	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+
+	// Every pixel written, nothing added to what was there: the picture holds only this frame's waves
+	SetRectangleState(device, false, false);
+	HRESULT const drawn = DrawRectangle(device);
+
+	StopReadingPictures(device);
+
+	device->SetRenderTarget(0, drawingOn);
+	device->SetViewport(&viewport);
+	device->SetScissorRect(&scissor);
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, scissorWas);
+	drawingOn->Release();
+
+	return SUCCEEDED(drawn);
+}
+
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo)
 {
+	// -rendernew (render_seam.h): the seam's renderer draws the light. It has no echo mode, so with it the echo mode shows the ordinary
+	// lights, and this frame's echo pass isn't taken
 	if (RenderSeam_New)
 	{
 		SeamAddLight(light, mask, depth, softWidth, softStaysWideTo);
 		return;
+	}
+
+	// The echo mode draws its echo once a frame, whole, on the frame's first light pass (echo_sense.h): every other light's pass draws nothing
+	bool echoPass = EchoLightNow();
+
+	if (echoPass && !EchoSense_TakeFramePass())
+	{
+		return;
+	}
+
+	// The echo's numbers for this frame, read once: its waves are added up into the wave picture first, and the echo reads them there
+	float echo[4] = {};
+	float sound[4] = {};
+	float waves[kEchoWavesMost * 12] = {};
+
+	if (echoPass)
+	{
+		EchoSense_WaveNumbers(echo, sound, waves);
+
+		// If the wave picture couldn't be drawn, it's let go, as when the card wouldn't make it: this light, and every light after it, is
+		// drawn the ordinary way, until the device is reset and the picture is made again (PixelLights_Ready). So the log says it once for
+		// each picture made, never once a frame.
+		if (!DrawWavePicture(device, depth, echo, waves))
+		{
+			ReleaseWavePicture();
+			LogString("echo sense: the card wouldn't draw the wave picture, so the echo mode shows the ordinary lights");
+			echoPass = false;
+		}
 	}
 
 	// A light's three colours hold its colour times its brightness, so dividing by the brightest gives its colour alone.
@@ -422,10 +550,16 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 		look[0], look[1], look[2], 0.0f,
 	};
 
-	d3d.effectSystem->SetActive(d3d.lightOneEffect);
+	d3d.effectSystem->SetActive(echoPass ? d3d.lightOneEchoEffect : d3d.lightOneEffect);
 	SetScreenConstant(device);
 	SetLampLookConstants(device);
 	device->SetPixelShaderConstantF(1, constants, 5);
+
+	if (echoPass)
+	{
+		device->SetPixelShaderConstantF(6, echo, 1);
+		device->SetPixelShaderConstantF(7, sound, 1);
+	}
 	SetLampAimConstant(device, light);
 
 	ReadPicture(device, kSamplerDepth, depth);
@@ -434,8 +568,29 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 	ReadPicture(device, kSamplerTotals, totalTexture);
 	ReadPicture(device, kSamplerMask, mask);
 
+	if (echoPass)
+	{
+		ReadPicture(device, kSamplerWaves, waveTexture);
+	}
+
 	SetRectangleState(device, false, true);
+
+	// The echo covers the whole picture, not only the part this light reaches: the scissor the caller set is off for its one draw, then
+	// put back as it was
+	DWORD scissorWas = FALSE;
+
+	if (echoPass)
+	{
+		device->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissorWas);
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	}
+
 	DrawRectangle(device);
+
+	if (echoPass)
+	{
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, scissorWas);
+	}
 
 	StopReadingPictures(device);
 }

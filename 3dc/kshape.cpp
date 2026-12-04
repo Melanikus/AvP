@@ -86,6 +86,7 @@
 #include "pldghost.h"
 #include "particle.h"
 #include "vision.h"
+#include "echo_sense.h"
 #include "sfx.h"
 #include "view.h"
 #include "lighting.h"
@@ -1399,9 +1400,10 @@ static void GouraudTexturedPolygon_Construct(POLYHEADER *polyPtr)
 				switch (CurrentVisionMode) {
 					default:
 					case VISION_MODE_NORMAL: {
-						renderVerticesPtr->R = 255;
-						renderVerticesPtr->G = 255;
-						renderVerticesPtr->B = 255;
+						// 255, but black in AvPx's echo mode, where only what a sound lights shows (echo_sense.h)
+						renderVerticesPtr->R = EchoSense_WorldLight(255);
+						renderVerticesPtr->G = EchoSense_WorldLight(255);
+						renderVerticesPtr->B = EchoSense_WorldLight(255);
 						renderVerticesPtr->SpecularR = 0;
 						renderVerticesPtr->SpecularG = 0;
 						renderVerticesPtr->SpecularB = 0;
@@ -1532,9 +1534,10 @@ static void GouraudTexturedPolygon_Construct(POLYHEADER *polyPtr)
 				switch (CurrentVisionMode) {
 					default:
 					case VISION_MODE_NORMAL: {
-						renderVerticesPtr->R = 255;
-						renderVerticesPtr->G = 255;
-						renderVerticesPtr->B = 255;
+						// 255, but black in AvPx's echo mode, where only what a sound lights shows (echo_sense.h)
+						renderVerticesPtr->R = EchoSense_WorldLight(255);
+						renderVerticesPtr->G = EchoSense_WorldLight(255);
+						renderVerticesPtr->B = EchoSense_WorldLight(255);
 						renderVerticesPtr->SpecularR = 0;
 						renderVerticesPtr->SpecularG = 0;
 						renderVerticesPtr->SpecularB = 0;
@@ -1997,7 +2000,7 @@ static void VertexIntensity_Alien_Sense(RENDERVERTEX *renderVertexPtr)
 	}
 
 	ColourIntensityArray[vertexNumber].Stamp = ObjectCounter;
-	intensity = 255;
+	intensity = EchoSense_WorldLight(255);   // 255, but black in AvPx's echo mode, where only what a sound lights shows (echo_sense.h)
 
 	if (renderVertexPtr->Z > 5000) {
 		int a = (renderVertexPtr->Z - 5000);
@@ -6638,7 +6641,10 @@ void ToyShadows_ChooseLights()
 	OtherLamps_Gather((float)NormalFrameTime / 65536.0f);
 	LampBeams_ForThisFrame();
 
-	if (!ToyShadowsMode || CurrentVisionMode != VISION_MODE_NORMAL)
+	// AvPx's echo mode for the Alien (echo_sense.h): the game sees the sense mode, and the frame's sounds are the only lights
+	bool const echoMode = EchoSense_IsShowing();
+
+	if (!ToyShadowsMode || (CurrentVisionMode != VISION_MODE_NORMAL && !echoMode))
 	{
 		LightChoice_Forget(&lightChoiceSamples);
 		ToyHoldFlaresToTheirCap();
@@ -6652,7 +6658,23 @@ void ToyShadows_ChooseLights()
 	int const mostSteady = (ToyShadowsMaxLights < kToyMostSteadyLights) ? ToyShadowsMaxLights : kToyMostSteadyLights;
 	int const mostBrief = (ToyShadowsMaxBrief < kToyMostBriefLights) ? ToyShadowsMaxBrief : kToyMostBriefLights;
 
-	for (int i = 0; i < NumActiveBlocks; i++)
+	// In the echo mode the sounds come as the player's own lights, so they count however close to the player they are, as the player's hiss does, and the
+	// level's lights and the lamps stay out. That mode's world goes on no shadow list, so it's noted as drawn here, or the light pass would
+	// take the frame for one with nothing in it.
+	if (echoMode)
+	{
+		LIGHTBLOCK *echoes[kToyMostSteadyLights];
+		int const numEchoes = EchoSense_Lights(echoes, mostSteady, toyCameraWorld.vx, toyCameraWorld.vy, toyCameraWorld.vz);
+
+		for (int i = 0; i < numEchoes; i++)
+		{
+			ToyConsiderLight(echoes[i], Player, steady, &numSteady, kLightChoiceMostCandidates, &lightsThisFrame.steadyInReach);
+		}
+
+		ToyShadows_NoteWorldDrawn();
+	}
+
+	for (int i = 0; !echoMode && i < NumActiveBlocks; i++)
 	{
 		DISPLAYBLOCK *block = ActiveBlockList[i];
 		bool const isFlare = ToyBlockIsFlare(block);
@@ -6672,13 +6694,16 @@ void ToyShadows_ChooseLights()
 		}
 	}
 
-	for (int i = 0; i < NumActiveLightElements; i++)
+	for (int i = 0; !echoMode && i < NumActiveLightElements; i++)
 	{
 		ToyConsiderLight(&LightElementStorage[i].LightBlock, 0, brief, &numBrief, kLightChoiceMostCandidates, &lightsThisFrame.briefInReach);
 	}
 
-	ConsiderTheShoulderLamp(steady, &numSteady, kLightChoiceMostCandidates);
-	ConsiderTheOtherLamps(steady, &numSteady, kLightChoiceMostCandidates);
+	if (!echoMode)
+	{
+		ConsiderTheShoulderLamp(steady, &numSteady, kLightChoiceMostCandidates);
+		ConsiderTheOtherLamps(steady, &numSteady, kLightChoiceMostCandidates);
+	}
 
 	LightChoice_KeepTheLargest(&lightChoiceSamples);
 	numSteady = KeepTheLightsThatShowMost(steady, numSteady, mostSteady, &lightsThisFrame.steadyInReach);

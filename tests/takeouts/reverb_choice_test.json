@@ -89,8 +89,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/openal_audio.cpp",
-					"from": "Reverb_SlotGain(ReverbIsOn != 0, SoundConfig.reverb_mix)",
-					"to": "Reverb_SlotGain(true, SoundConfig.reverb_mix)"
+					"from": "float const gain = Reverb_SlotGain(ReverbIsOn != 0, SoundConfig.reverb_mix);",
+					"to": "float const gain = Reverb_SlotGain(true, SoundConfig.reverb_mix);"
 				}
 			]
 		},

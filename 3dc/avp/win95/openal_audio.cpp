@@ -52,6 +52,7 @@
 #include "wav_chunks.h"
 #include "plain_file_name.h"
 #include "reverb_choice.h"
+#include "echo_sense.h"
 #include <AL\al.h>
 #include <AL\alc.h>
 #include <AL\alext.h>
@@ -543,6 +544,16 @@ int ReverbIsOn = 1;
 // What the settings file was last told, so that a change on the page is written once
 static int reverbSaved = 1;
 
+// For the Alien's echo-sense view (echo_sense.h, added 2026-12-03): how many seconds the room the player is in rings, from its echo setting,
+// and how loud its echo comes out, from 0 to 1, the same as the sound's own (Reverb_SlotGain). Before any room is set: 1.5 seconds.
+void Sound_RoomEcho(float *ringSeconds, float *echoGain)
+{
+	unsigned int const room = SoundConfig.env_index;
+
+	*ringSeconds = (room < (unsigned int)kMaxReverbPresets) ? Sound_Enviroments[room].prop.flDecayTime : 1.5f;
+	*echoGain = Reverb_SlotGain(ReverbIsOn != 0, SoundConfig.reverb_mix);
+}
+
 // The gain the effect slot has now, so it's only set again when it changes. -1 until it has been set.
 static float reverbSlotGainNow = -1.0f;
 
@@ -905,6 +916,21 @@ bool CheckSoundBufferIsValid(ACTIVESOUNDSAMPLE *activeSound)
 	}
 }
 
+// A scripted echo-sense run (-renderechoalways in a Hudson run, winmain.cpp): the sounds play, so the echo can light them, but nothing is
+// heard: the listener's volume stays at 0 whatever the volume asked. Every sound keeps its own volume, which the echo reads.
+static bool soundUnheard = false;
+
+void Sound_MakeUnheard()
+{
+	soundUnheard = true;
+
+	if (soundEnabled)
+	{
+		alListenerf(AL_GAIN, 0.0f);
+		AlCheckError();
+	}
+}
+
 int PlatChangeGlobalVolume(int volume)
 {
 	if (!soundEnabled) {
@@ -914,7 +940,7 @@ int PlatChangeGlobalVolume(int volume)
 	LOCALASSERT((volume >= VOLUME_MIN) && (volume <= VOLUME_MAX));
 
 	// set the volume
-	alListenerf(AL_GAIN, VolumeToGain(volume));
+	alListenerf(AL_GAIN, soundUnheard ? 0.0f : VolumeToGain(volume));
 	AlCheckError();
 
 	return 1;
@@ -1285,6 +1311,7 @@ void PlatUnloadGameSound(SOUNDINDEX index)
 
 	GameSounds[index].dsFrequency = 0;
 	GameSounds[index].loaded = 0;
+	EchoSense_ForgetSample(index);
 
 	GameSounds[index].wavName.clear();
 }
@@ -1401,6 +1428,9 @@ int LoadWavFile(int soundNum, const std::string &fileName)
 		return RefusedWAV(fileName, "its sound couldn't all be read");
 	}
 
+	// Its notes and loudness, for the Alien's echo-sense view, only when that was asked for (echo_sense.h)
+	EchoSense_NoteSample(soundNum, GameSounds[soundNum].audioBuffer, nAudioBytes, nChannels, wBitsPerSample, (int)nSamplesPerSec);
+
 	// create and store audio buffer
 	alGenBuffers(1, &GameSounds[soundNum].buffer);
 	AlCheckError();
@@ -1484,6 +1514,9 @@ int ExtractWavFile(int soundNum, FileStream &fStream)
 		fStream.Seek(startOffset + totalChunkSize, FileStream::SeekStart);
 		return RefusedWAV(GameSounds[soundNum].wavName, "its sound couldn't all be read");
 	}
+
+	// Its notes and loudness, for the Alien's echo-sense view, only when that was asked for (echo_sense.h)
+	EchoSense_NoteSample(soundNum, GameSounds[soundNum].audioBuffer, nAudioBytes, nChannels, wBitsPerSample, (int)nSamplesPerSec);
 
 	// create and store audio buffer
 	alGenBuffers(1, &GameSounds[soundNum].buffer);

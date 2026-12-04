@@ -65,7 +65,9 @@ class VertexShaderPool
 		bool SetActive(int32_t shaderID);
 		shaderID_t GetShaderByName(const std::string &shaderName);
 		void Remove(shaderID_t shaderID);
-		void AddRef(shaderID_t shaderID) { shaderList[shaderID].refCount++; }
+		// Counts one more use of a shader on the list; an id that isn't on it is refused, not counted outside the list. Added 2026-12-03
+		// for the AvP port (tests/shader_manager_test.cpp).
+		void AddRef(shaderID_t shaderID) { if (shaderID >= 0 && (size_t)shaderID < shaderList.size()) { shaderList[shaderID].refCount++; } }
 		bool SetVertexShaderConstant(shaderID_t shaderID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData);
 		void Unset();
 };
@@ -89,7 +91,9 @@ class PixelShaderPool
 		bool SetActive(shaderID_t shaderID);
 		shaderID_t GetShaderByName(const std::string &shaderName);
 		void Remove(shaderID_t shaderID);
-		void AddRef(shaderID_t shaderID) { shaderList[shaderID].refCount++; }
+		// Counts one more use of a shader on the list; an id that isn't on it is refused, not counted outside the list. Added 2026-12-03
+		// for the AvP port (tests/shader_manager_test.cpp).
+		void AddRef(shaderID_t shaderID) { if (shaderID >= 0 && (size_t)shaderID < shaderList.size()) { shaderList[shaderID].refCount++; } }
 		bool SetPixelShaderConstant(shaderID_t shaderID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData);
 		void Unset();
 };

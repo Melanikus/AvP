@@ -3160,6 +3160,10 @@ $buildScriptText = Get-Content -Raw (Join-Path $repository 'tools/build-and-pack
 $packageCheckText = Get-Content -Raw (Join-Path $repository 'tools/check-release-package.ps1')
 Check ($packageCheckText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'") -and $buildScriptText.Contains("Join-Path `$PSScriptRoot 'package-programs.txt'")) 'both the package check and the build read the same list, beside them'
 Check ($packageCheckText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'") -and $buildScriptText.Contains("'^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z'")) 'and read its lines by the same rule, letter for letter'
+# Our game files, the echo sense's click among them (package-files/sound/echo_click.wav): the build, which copies them in, and the package
+# check take them by the same rule, letter for letter, so neither can let in a file the other refuses. Added 2026-12-03 for the AvP port.
+$gameFileRule = '("$name" -notmatch ''(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|rim|ffl)$'' -and "$name" -cne ''sound/echo_click.wav'')'
+Check ($packageCheckText.Contains($gameFileRule) -and $buildScriptText.Contains($gameFileRule)) 'the build and the package check take our game files, the click among them, by the same rule, letter for letter'
 Check ($buildScriptText.Contains('$builtNames = @(Get-ChildItem -LiteralPath $programFolder -File -Force |')) 'and the build lists what it built with hidden files too, so a hidden library stops it as well'
 Check (-not $buildScriptText.ToLowerInvariant().Contains('licences/libsmackerenc') -and -not $buildScriptText.Contains("sources\libsmackerenc") -and -not $buildScriptText.Contains("'libsmackerenc.dll'")) 'the build packs no libsmackerenc: its DLL, licence and source left the package (#343)'
 Check (-not (Get-Content -Raw (Join-Path $repository 'win32/VS2026/AvP.sln')).Contains('smackerenc_dynamic')) 'and AvP.sln builds no libsmackerenc.dll'
@@ -3228,7 +3232,20 @@ Make-GoodPackage
 New-Item -ItemType SymbolicLink -Path (Join-Path $packageRepository 'package-files/avp_huds/Linked.rif') -Target (Join-Path $packageRepository 'package-files/avp_huds/Ours.rif') | Out-Null
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'package-files/avp_huds/Linked.rif is a link' 'a link among the game files is refused'
 
-foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  shaders/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvPx.exe'))
+# The echo sense's click, package-files/sound/echo_click.wav (made by tools/echo_click.js): that one sound, by its exact name, is one of our
+# game files too. Any other sound file, or the same name anywhere else or in other capitals, is still refused (the list lines below). Added
+# 2026-12-03 for the AvP port.
+Make-GoodPackage
+Write-File (Join-Path $package 'sound/echo_click.wav') 'a click'
+$clickHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $package 'sound/echo_click.wav')).Hash.ToLower()
+$listWas = [System.IO.File]::ReadAllText((Join-Path $packageRepository 'package-files/SHA256SUMS.txt'))
+Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') "$listWas`n$clickHash  sound/echo_click.wav"
+Write-File (Join-Path $packageRepository 'package-files/sound/echo_click.wav') 'a click'
+Write-Sums
+$result = Run-Script 'check-release-package.ps1' (Package-Arguments)
+Check ($result.Code -eq 0) "the echo sense's click, sound/echo_click.wav, on the list and in the package, passes. It said: $($result.Text)"
+
+foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  shaders/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvPx.exe', ('0' * 64) + '  sound/other.wav', ('0' * 64) + '  sound/Echo_Click.wav', ('0' * 64) + '  graphics/echo_click.wav'))
 {
     Make-GoodPackage
     Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') $badLine
