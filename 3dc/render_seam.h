@@ -212,6 +212,24 @@ extern int  RenderSeam_PlayerRandomWrongFrom;
 // too (it turns -rendermodelsinthetick and -renderlightsinthetick on). -renderfirewrong=F, its control: from frame F no fire is made.
 extern bool RenderSeam_FireInTheTick;
 extern int  RenderSeam_FireWrongFrom;
+
+// -renderroomsofeveryplayer: the rooms in play are every player's, the same on every machine, not this machine's player's alone (desync
+// row 20). In 1999 a machine played the rooms its own camera saw (2), and the host also a remote player's while an alien (in co-op, any
+// NPC the host runs) was in his sight (1), so two machines whose players stood in different rooms played different rooms: a crate falls, a generator sparks, a burning thing
+// burns, a model moves on one and not on the other. With it the sim's step marks every other player's room and the rooms seen from it
+// (3), from where this machine has him (his ghost's room), and the game takes a 3 as a 2 (Module_SeenByAPlayer, module.h: a burning
+// thing's fire, the models' update, the AI module around a seen room); the drawing still draws the 2s alone. It brings
+// -renderroomsinthetick with it. A BEHAVIOUR CHANGE where 1999 differed by machine: what any player sees is in play on every machine,
+// and on the host a far alien no longer moves into a room any player sees (1999: only while one of its NPCs was in his sight). LEFT: each
+// machine has the other players a network trip late, so while one goes through a doorway two machines differ for a few frames. A near
+// thing's light in those rooms can reach a drawn thing in range, as a 1 room's always could; the placed lights stay the camera's (2).
+//   -renderroomsofeveryplayerwrong=F  its control: from frame F the step marks this machine's player's rooms alone again, as in 1999
+//   -renderanotherplayerin=N          a test: on one PC, room N (the module's number) is another player's, without a network game. It
+//                                     brings -renderroomsinthetick, so a run with it and without the switch plays 1999's rooms (RED)
+// With the switch or the test on, every 300 frames the log says the rooms (Module_SayTheRooms, module.h).
+extern bool RenderSeam_RoomsOfEveryPlayer;
+extern int  RenderSeam_RoomsOfEveryPlayerWrongFrom;
+extern int  RenderSeam_AnotherPlayerIn;
 void RenderSeam_SimStepAfterTheTick();
 
 // THE SIM'S STEP BEFORE THE TICK (winmain.cpp, right before UpdateGame): with -renderlightsinthetick, the last frame's short-lived
