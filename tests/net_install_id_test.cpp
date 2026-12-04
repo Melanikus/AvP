@@ -117,9 +117,12 @@ int main()
 		c = static_cast<char>(c >= 'a' && c <= 'f' ? c - 'a' + 'A' : c);
 	}
 
+	// Only letters change case, so the value stays the same: the f of 3f, the e of e0 and the c of 2c become capitals. A digit has no
+	// case, and a letter written where a digit stands would be a different value.
 	std::string mixed = good;
-	mixed[0] = 'F';
-	mixed[35] = '1';
+	mixed[1] = 'F';
+	mixed[6] = 'E';
+	mixed[31] = 'C';
 
 	Row const guids[] =
 	{
