@@ -185,7 +185,7 @@ static int relayGamesKept = 0;
 
 // Puts the kept relay games on the page's list, after whatever the LAN found. Net_AddRelaySession leaves out a game that's there already,
 // one this machine can't play, and any once the list is full, so this can be called each time the page is set up.
-// Modified 2026-11-11 for the AvP port (PO's ruling): a game on a line that can't be joined is shown, greyed, never joined; its line's
+// Modified 2026-11-11 for the AvP port: a game on a line that can't be joined is shown, greyed, never joined; its line's
 // words under the list say why (online_screens_page.cpp). Modified 2026-12-03 (version 118: approval is gone): a line's games can be
 // joined once its server answered, with its yes.
 static void PutTheRelayGamesOnThePage(void)
