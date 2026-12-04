@@ -72,6 +72,7 @@ static void TestGoodPlans()
 	Check(strcmp(plan.level, "stat101_m") == 0 && plan.frames == 5 && plan.seconds == 10, "and each goes where it should");
 
 	Check(HudsonPlan_Read("-hudson level=invasion_p frames=5 gun=7 species=predator", &plan) == 0 && plan.playAsPredator && plan.gunSlot == 7, "a gun run can play as a Predator");
+	Check(HudsonPlan_Read("-hudson level=invasion_p frames=5 gun=1 species=alien", &plan) == 0 && plan.playAsAlien && plan.gunSlot == 1, "or as an Alien, with his own weapons");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 gun=7", &plan) == 0 && !plan.playAsPredator, "and a gun run is a marine unless it asks");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 gun=7 gunalien=yes", &plan) == 0 && plan.gunAlien, "gunalien=yes gives a gun run something to hit");
 	Check(HudsonPlan_Read("-hudson level=invasion frames=5 gun=10 gunmarine=yes", &plan) == 0 && plan.gunMarine, "gunmarine=yes gives a gun run a marine to look at");
@@ -226,7 +227,6 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 gun=10 gun=10", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 rooms=1 gun=10", kHudsonRefusedGunWithAMarine);
 	Refused("-hudson level=a frames=1 gun=7 species=queen", kHudsonRefusedSpeciesNotPredator);
-	Refused("-hudson level=a frames=1 gun=7 species=alien", kHudsonRefusedAlienWithGun);
 	Refused("-hudson level=a frames=1 species=alien", kHudsonRefusedSpeciesWithoutGun);
 	Refused("-hudson level=a frames=1 meets=no", kHudsonRefusedMeetsNotYes);
 	Refused("-hudson level=a frames=1 meets=yes meets=yes", kHudsonRefusedAskedTwice);
