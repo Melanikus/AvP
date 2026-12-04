@@ -86,8 +86,8 @@ on your own network), and the two ends of its key. It also says what its owner d
 ## 3. Finding and hosting games
 
 **Finding games** (Multiplayer, then **Join game**, then **Find Games**):
-- **Every server you've said yes to that answered** has its games in one table, and the heading names the servers that answered:
-  "Games from" then their names. Only the first 8 servers in servers.cfg are asked.
+- **Every server you've said yes to** has its games in one table, from its last good list, and the heading names the servers that
+  answered: "Games from" then their names. Only the first 8 servers in servers.cfg are asked.
 - **The table** is **Game | Level | Players | Region | Ping**.
   - **Region** names the server the game is on, by its name in servers.cfg.
   - **Ping** is about how long a packet takes from the host to you: your own time to that game's relay, plus the host's. It shows `...`
@@ -141,7 +141,7 @@ test bot, not for players.
 | `net: while going through a relay, N packet(s) from elsewhere were dropped` | packets from anyone but the relay reached the game, and were refused | nothing. That's the protection working |
 | `Net_ConnectToSession - couldn't join through the relay: …` and `Relay: couldn't join the game, because …` | a join through the relay failed. The reason is one of the game's own: "the relay knows no game with that code", "that game is full", "the relay is too busy just now", "the relay didn't answer", "the game's host didn't answer through the relay", "no relay could be reached", "the relay said no, for a reason this version doesn't know", "the join was given up" (you pressed Esc, or closed the game during the wait) | for "full" or "no game", pick another game. For "a reason this version doesn't know", update the game. For the others, try again |
 | `net: couldn't join the game, because …` | the join was refused before anything was opened, for the reason given | do what the reason says |
-| a line ending `this server asks for this PC's ID, which this version doesn't send yet: host or join on a server that doesn't ask for it`, hosting or joining | the server asks for this PC's ID, which this version doesn't send yet, so nothing more went to it | host or join on a server that doesn't ask for it |
+| a line with `this server asks for this PC's ID, which this version doesn't send yet: host or join on a server that doesn't ask for it`, hosting or joining | the server asks for this PC's ID, which this version doesn't send yet, so nothing more went to it | host or join on a server that doesn't ask for it |
 
 **Lines starting `Relay list:`** These are about servers.cfg, your yeses and access, and the lists of games, which the game reads over
 HTTPS. A line about one server's answers starts `Relay list: servers.cfg line N:`, naming that server by its line's number.
