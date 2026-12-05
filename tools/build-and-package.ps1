@@ -44,7 +44,7 @@ if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin, the one this project builds wit
 & (Join-Path $PSScriptRoot 'check-deterministic-build.ps1')
 if ($LASTEXITCODE -ne 0) { throw "a project or the triplet lost a switch that makes the build the same every time (tools/check-deterministic-build.ps1 said which, above)" }
 
-# --- vcpkg, at the manifest's baseline. bootstrap-vcpkg checks the signature of the vcpkg program it downloads.
+# --- vcpkg, at the manifest's baseline. bootstrap-vcpkg fetches vcpkg.exe from GitHub over HTTPS and runs it: it checks no hash and no signature.
 $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
 # It goes to git, so it has to be a commit's full hash first: a value starting with a dash would be read by git as an option (BASELINE-1, added 2026-11-07)
 if ("$baseline" -cnotmatch '^[0-9a-f]{40}$') { throw "vcpkg.json's builtin-baseline isn't a commit's full hash: $baseline" }
