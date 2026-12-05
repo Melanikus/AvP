@@ -266,12 +266,25 @@ int Chunk_With_BMPs::get_version_num(void)
 	return 0;
 }
 
+// This runs while the file is still being made (from the constructor above, when the list gives a version), so a version chunk kept as
+// plain bytes can be among those found by name: one too small for its number (BMNAMVER holds at least 4 bytes), which refuses the level
+// only once every chunk is made. Read and written as a version chunk, plain bytes had their own count of bytes taken as the version and
+// overwritten by it. So only real version chunks are taken here. (Changed 2026-12-05 for the AvP port.)
 void Chunk_With_BMPs::set_version_num(int v)
 {
 	if (parent)
 	{
+		List<Chunk *> named;
+		parent->lookup_child("BMNAMVER",named);
+
 		List<Chunk *> verlist;
-		parent->lookup_child("BMNAMVER",verlist);
+		for (LIF<Chunk *> ver(&named); !ver.done(); ver.next())
+		{
+			if (dynamic_cast<BMP_Names_Version_Chunk *>(ver()))
+			{
+				verlist.add_entry(ver());
+			}
+		}
 		while (verlist.size()>1)
 		{
 			Chunk * v1 = verlist.first_entry();

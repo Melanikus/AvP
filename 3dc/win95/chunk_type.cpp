@@ -1014,10 +1014,85 @@ ChunkAnimSequence& ChunkAnimSequence::operator=(const ChunkAnimSequence &seq)
 }
 
 
-void ChunkAnimSequence::UpdateNormalsAndExtents(ChunkShape const * cs,List<int>* poly_not_in_bb)
+// The numbers the normals step below goes by all come from the level file: the shape's polygons and their corners, and each frame's
+// lists. The step adds each frame's normal of a polygon to the normal of each of that polygon's corners, so a corner past the shape's
+// points, or a frame with fewer polygon normals than the shape has polygons, would read and write past the end of a list. The loader
+// checks a shape's own numbers (shape_numbers_are_valid, chunk_shape.cpp), but not how its animations' frames fit it, and any path
+// that reaches the step without that check would reach those lists too. So everything the step reads is checked here, at the use,
+// before anything is written. (Added 2026-12-05 for the AvP port.)
+static bool sequence_fits_shape (ChunkAnimSequence const & sequence, ChunkShape const & shape, List<int> const * poly_not_in_bb)
 {
+	if (shape.num_verts < 0 || shape.num_polys < 0 || (shape.num_polys > 0 && !shape.poly_list))
+	{
+		return false;
+	}
+
+	// a list of point normals made by an earlier call is only used again for a shape with as many points
+	if (sequence.v_normal_list && sequence.num_verts != shape.num_verts)
+	{
+		return false;
+	}
+
+	if (sequence.NumFrames < 0 || (sequence.NumFrames > 0 && !sequence.Frames))
+	{
+		return false;
+	}
+
+	int const most_corners = (int)(sizeof (shape.poly_list[0].vert_ind) / sizeof (shape.poly_list[0].vert_ind[0]));
+
+	for (int i = 0; i < shape.num_polys; i++)
+	{
+		ChunkPoly const & polygon = shape.poly_list[i];
+
+		if (polygon.num_verts < 0 || polygon.num_verts > most_corners)
+		{
+			return false;
+		}
+
+		for (int j = 0; j < polygon.num_verts; j++)
+		{
+			if (polygon.vert_ind[j] < 0 || polygon.vert_ind[j] >= shape.num_verts)
+			{
+				return false;
+			}
+		}
+	}
+
+	for (int k = 0; k < sequence.NumFrames; k++)
+	{
+		ChunkAnimFrame const * const frame = sequence.Frames[k];
+
+		// every frame gives a normal for each of the shape's polygons
+		if (!frame || frame->num_polys < shape.num_polys || (shape.num_polys > 0 && !frame->p_normal_list))
+		{
+			return false;
+		}
+
+		if (frame->num_verts < 0 || (frame->num_verts > 0 && !frame->v_list))
+		{
+			return false;
+		}
+
+		// the box marks which of the shape's points to count, and looks each of the frame's points up in those marks
+		if (poly_not_in_bb && frame->num_verts > shape.num_verts)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+bool ChunkAnimSequence::UpdateNormalsAndExtents(ChunkShape const * cs,List<int>* poly_not_in_bb)
+{
+	// no shape: nothing to make, and nothing wrong
 	if (!cs)
-		return;
+		return true;
+
+	if (!sequence_fits_shape (*this, *cs, poly_not_in_bb))
+	{
+		return false;
+	}
 
 	num_verts=cs->num_verts;
 
@@ -1125,6 +1200,8 @@ void ChunkAnimSequence::UpdateNormalsAndExtents(ChunkShape const * cs,List<int>*
 		min.x = min.y = min.z = 0;
 		radius = 0;
 	}
+
+	return true;
 }
 
 void ChunkAnimSequence::DeleteInterpolatedFrames()

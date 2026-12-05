@@ -344,7 +344,10 @@ struct ChunkAnimSequence
 	void DeleteInterpolatedFrames();
 	void GenerateInterpolatedFrames(ChunkShape const *cs);
 
-	void UpdateNormalsAndExtents(ChunkShape const *cs,List<int>* poly_not_in_bb=0);
+	// Makes the sequence's point normals and its box from its frames and its shape. Every number it goes by is checked first: gives back
+	// false, and changes nothing, when the shape or a frame doesn't fit (sequence_fits_shape, chunk_type.cpp). (Changed 2026-12-05 for
+	// the AvP port: it gave back nothing, and checked nothing.)
+	bool UpdateNormalsAndExtents(ChunkShape const *cs,List<int>* poly_not_in_bb=0);
 
 	int SequenceNum;
 	char* name;
