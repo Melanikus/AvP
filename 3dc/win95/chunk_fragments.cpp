@@ -16,6 +16,34 @@ RIF_IMPLEMENT_DYNCREATE("FRAGTYPE",Fragment_Type_Chunk)
 
 CHUNK_WITH_CHILDREN_LOADER("FRAGTYPE",Fragment_Type_Chunk)
 
+// A fragment type's pieces in all are what one break of a shape using it makes (chunk_load.cpp's Setup_sh_frags), so they're held to
+// MostPiecesFromOneBreak (chunk.hpp) like each piece's count, and the level is refused past it. Each count was held as it was read, so
+// only a level whose every count is from 0 to that gets here. (Added 2026-12-05 for the AvP port.)
+void Fragment_Type_Chunk::post_input_processing()
+{
+	long long pieces = 0;
+	List<Chunk *> shapes;
+
+	lookup_child("FRGTYPSC", shapes);
+
+	for (LIF<Chunk *> shape(&shapes); !shape.done(); shape.next())
+	{
+		Fragment_Type_Shape_Chunk const * const piece = dynamic_cast<Fragment_Type_Shape_Chunk const *>(shape());
+
+		if (piece)
+		{
+			pieces += piece->num_fragments;
+		}
+	}
+
+	if (!CheckPieceCount(this, pieces, "a fragment type (FRAGTYPE), its pieces in all,"))
+	{
+		return;
+	}
+
+	Chunk_With_Children::post_input_processing();
+}
+
 /*
 Children for Fragment_Type_Chunk :
 
@@ -106,6 +134,7 @@ Fragment_Type_Shape_Chunk::Fragment_Type_Shape_Chunk(Chunk_With_Children* const 
 	data += (length+4)&~3;
 
 	num_fragments = ReadFromChunk<int>(start, chunk_bytes, data);
+	CheckPieceCount(this, num_fragments, "a fragment type's piece (FRGTYPSC)");   // 0 to MostPiecesFromOneBreak (added 2026-12-05 for the AvP port)
 	location = ReadFromChunk<ChunkVectorInt>(start, chunk_bytes, data);
 	CheckPlace(location);
 
@@ -173,6 +202,10 @@ Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk(Chunk_With_Children* const 
 	data+=4;
 	outer_range=*(unsigned long*)data;
 	data+=4;
+
+	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
+	CheckSoundRange(this, inner_range, "a break's sound (FRGSOUND)");
+	CheckSoundRange(this, outer_range, "a break's sound (FRGSOUND)");
 
 	max_volume=*(int*)data;
 	data+=4;

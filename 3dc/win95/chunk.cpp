@@ -5,8 +5,10 @@
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 
 #include <string.h>
+#include <stdio.h>    // snprintf, for the refusals' log lines (added 2026-12-05 for the AvP port)
 
 #include "chunk.hpp"
+#include "logstring.h"   // LogErrorStringC: the level's log says why a level is refused (added 2026-12-05 for the AvP port)
 
 /*
 #define UseLocalAssert FALSE
@@ -145,6 +147,49 @@ size_t Chunk::size_chunk_for_process()
 void Chunk::fill_data_block_for_process(char * data_start)
 {
 	fill_data_block(data_start);
+}
+
+// The checks of a level's numbers that say why in its log (chunk.hpp): the level is refused through its root, the file being read.
+// (Added 2026-12-05 for the AvP port.)
+static void RefuseTheLevel(Chunk * where, char const * line)
+{
+	LogErrorStringC(line);
+
+	Chunk * const root = where ? where->GetRootChunk() : Parent_File;
+
+	if (root)
+	{
+		root->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	}
+}
+
+bool CheckPieceCount(Chunk * where, long long pieces, char const * what)
+{
+	if (pieces >= 0 && pieces <= MostPiecesFromOneBreak)
+	{
+		return true;
+	}
+
+	char line[256];
+
+	snprintf(line, sizeof(line), "level: %s makes %lld pieces from one break, where 0 to %d can be, so the level is refused", what, pieces,
+	         MostPiecesFromOneBreak);
+	RefuseTheLevel(where, line);
+	return false;
+}
+
+void CheckSoundRange(Chunk * where, unsigned long range, char const * what)
+{
+	if (range <= (unsigned long)FarthestPlace)
+	{
+		return;
+	}
+
+	char line[256];
+
+	snprintf(line, sizeof(line), "level: %s gives a sound range of %lu millimetres, where 0 to %d can be, so the level is refused", what,
+	         range, FarthestPlace);
+	RefuseTheLevel(where, line);
 }
 
 Chunk_With_Children * Chunk::GetRootChunk(void)
