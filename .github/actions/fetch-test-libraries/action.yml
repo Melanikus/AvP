@@ -55,9 +55,10 @@ runs:
         git -C $root checkout -q FETCH_HEAD
         if ((git -C $root rev-parse HEAD) -cne $baseline) { throw 'vcpkg is not at the manifest baseline' }
 
-        # bootstrap-vcpkg checks the signature of the vcpkg program it downloads
-        & (Join-Path $root 'bootstrap-vcpkg.bat') -disableMetrics
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        # The vcpkg program, run only if its SHA-256 is the pinned one (tools/msvc-pin-version.ps1, Install-PinnedVcpkgProgram, says why
+        # vcpkg's own bootstrap isn't used: it checks nothing). Changed 2026-12-05 for the AvP port.
+        . ./tools/msvc-pin-version.ps1
+        Install-PinnedVcpkgProgram $root
 
         # With --classic, vcpkg doesn't read vcpkg-configuration.json, so our triplet is named here too: the libraries are built as the
         # game's are, with x86-windows (vcpkg-overlay-triplets)

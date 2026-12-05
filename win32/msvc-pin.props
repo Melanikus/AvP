@@ -26,7 +26,10 @@
      TO MOVE IT: change AvpxMsvcVersion (the folder) and AvpxMsvcBuild (the build in it) here, install that MSVC on every machine that builds (Visual
      Studio Installer, the "MSVC v145 build tools" of that version; a machine whose folder holds another build updates Visual Studio), build, and have
      the result scanned before anything ships. CI installs the same version from Microsoft's own installer, and stops when the installer's catalog
-     serves another build (tools/install-msvc-pin.ps1). -->
+     serves another build (tools/install-msvc-pin.ps1).
+     AND ITS BYTES (added 2026-12-05 for the AvP port): win32/msvc-pin-payloads.sha256 pins what the installer downloads for it, and
+     win32/msvc-pin-files.sha256 the files a build reads from it and the runtime DLLs the package carries, each by SHA-256 (install-msvc-pin.ps1,
+     its step 6, says how each is checked and how it's moved: from two sources, never from one log). Moving the pin moves those two files too. -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <AvpxMsvcVersion>14.51.36231</AvpxMsvcVersion>

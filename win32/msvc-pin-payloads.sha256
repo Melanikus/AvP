@@ -1,0 +1,14 @@
+# What the Visual Studio Installer downloads to install THE ONE COMPILER (win32/msvc-pin.props), by SHA-256: every file of the toolset's
+# own packages that its component needs, as Visual Studio's catalog gives it. The installer checks each download against the catalog,
+# so the same list here means the same bytes there. tools/install-msvc-pin.ps1 checks it before the installer runs (its step 6a);
+# Get-MsvcPinPayloads in tools/msvc-pin-version.ps1 says which packages and why. Added 2026-12-05 for the AvP port.
+#
+# One line per file: its SHA-256 (64 lower-case hex digits), two spaces, then "<package> <version> <file>". The order doesn't count.
+# Lines starting with # are notes.
+#
+# TO MOVE IT: a GitHub run whose catalog offers other files prints the whole list as it found it, between two marker lines. Take that
+# list only when Microsoft's own channel manifest for that Visual Studio, fetched separately, gives the same files with the same SHA-256s,
+# and name both in the commit. One log alone is never enough.
+#
+# EMPTY ON PURPOSE until then: an empty pin matches nothing, so a GitHub runner that has to install the compiler stops here until it is
+# filled.

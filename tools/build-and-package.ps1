@@ -10,10 +10,11 @@ of them already saved on the machine. The first build on a clean machine takes a
 
 What it leaves in -OutFolder: the program, its libraries, the shaders, the notes, each library's licence, and a list of every file's hash.
 
-WHAT GOES ON THE NETWORK, so that nobody is surprised when security software asks: git fetches vcpkg from github.com. vcpkg's bootstrap
-then runs its own scripts\tls12-download.exe to fetch vcpkg.exe from github.com. And vcpkg.exe fetches each library's source and the
-tools to build it. The programs are all Microsoft's own, and vcpkg's list is at the commit vcpkg.json names, but on your
-own machine they'll look like unknown programs going online.
+WHAT GOES ON THE NETWORK, so that nobody is surprised when security software asks: git fetches vcpkg from github.com. Then this script
+fetches the vcpkg program, vcpkg.exe, from github.com itself, and runs it only if its SHA-256 is the pinned one (Install-PinnedVcpkgProgram
+in msvc-pin-version.ps1; changed 2026-12-05 for the AvP port: vcpkg's own bootstrap, which this used before, checks nothing). And
+vcpkg.exe fetches each library's source and the tools to build it. The programs are all Microsoft's own, and vcpkg's list is at the
+commit vcpkg.json names, but on your own machine they'll look like unknown programs going online.
 
 -UseVcpkgAt is for trying this on your own machine with a vcpkg you already have, such as the one inside Visual Studio. It skips the
 first two of those, not the third. The checks don't use it: they always fetch the pinned one.
@@ -44,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin, the one this project builds wit
 & (Join-Path $PSScriptRoot 'check-deterministic-build.ps1')
 if ($LASTEXITCODE -ne 0) { throw "a project or the triplet lost a switch that makes the build the same every time (tools/check-deterministic-build.ps1 said which, above)" }
 
-# --- vcpkg, at the manifest's baseline. bootstrap-vcpkg checks the signature of the vcpkg program it downloads.
+# --- vcpkg, at the manifest's baseline, and its program pinned by SHA-256 (Install-PinnedVcpkgProgram).
 $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
 # It goes to git, so it has to be a commit's full hash first: a value starting with a dash would be read by git as an option (BASELINE-1, added 2026-11-07)
 if ("$baseline" -cnotmatch '^[0-9a-f]{40}$') { throw "vcpkg.json's builtin-baseline isn't a commit's full hash: $baseline" }
@@ -57,20 +58,14 @@ if (-not $UseVcpkgAt) {
     git -C $vcpkgRoot checkout -q FETCH_HEAD
     if ((git -C $vcpkgRoot rev-parse HEAD) -cne $baseline) { throw 'vcpkg is not at the manifest baseline' }
 
-    # The likeliest step to fail on a machine that guards its network, so it says what happened in plain words. Older PowerShell treats
-    # the error text bootstrap prints as a failure of its own, which is why this asks both ways.
-    $bootstrapFailed = $false
+    # The likeliest step to fail on a machine that guards its network, so it says what happened in plain words
     try {
-        & (Join-Path $vcpkgRoot 'bootstrap-vcpkg.bat') -disableMetrics
-        $bootstrapFailed = $LASTEXITCODE -ne 0
+        Install-PinnedVcpkgProgram $vcpkgRoot
     }
     catch {
-        $bootstrapFailed = $true
+        throw "vcpkg could not be set up, so nothing was built: $($_.Exception.Message). If the download of vcpkg.exe from github.com failed or was blocked, don't retry this blindly: see what stopped it. On your own machine, -UseVcpkgAt can use a vcpkg you already have."
     }
-
-    if ($bootstrapFailed -or -not (Test-Path (Join-Path $vcpkgRoot 'vcpkg.exe'))) {
-        throw "vcpkg could not be set up, so nothing was built. Its bootstrap uses scripts\tls12-download.exe to fetch vcpkg.exe from github.com, and that download failed or was blocked. Don't retry this blindly: see what stopped it. On your own machine, -UseVcpkgAt can use a vcpkg you already have."
-    }
+    if (-not (Test-Path -LiteralPath (Join-Path $vcpkgRoot 'vcpkg.exe') -PathType Leaf)) { throw 'vcpkg could not be set up: there is no vcpkg.exe in its folder' }
 }
 
 # The game's project file looks here for vcpkg

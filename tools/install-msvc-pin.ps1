@@ -17,6 +17,17 @@ documents, with the Visual Studio Installer this machine already has, from Micro
      already here with another build stops this too, saying to update Visual Studio's build tools (2026-11-22, editor PR #98). Each of
      those STOPS only on GitHub (GITHUB_ACTIONS "true"), where what ships is built; on a machine of ours it is a warning and this goes on.
 Its runtime DLLs come with it (the component's Microsoft.VC.<toolset>.CRT.Redist.X86), in VC\Redist\MSVC: they're listed too.
+  6. THE BYTES ARE PINNED TOO, by SHA-256 (added 2026-12-05 for the AvP port). A signature can be forged one day, and a SHA-256 still
+     holds then; so Microsoft's signature is one guard here, never the only one:
+     a. Before the installer runs, what it would download for the component (every file of the toolset's own packages, with the SHA-256
+        this machine's catalog gives for it, which the installer checks each download against) must be win32/msvc-pin-payloads.sha256.
+        When the pinned MSVC is already here nothing is downloaded, so then the list is only compared and the result said.
+     b. Once the pinned MSVC is here (installed now or before), every file a build reads from it (the x86 and x64 compilers and tools,
+        include, lib\x86, lib\x64) and the runtime DLLs the package carries (VC\Redist\MSVC\<version>\x86\Microsoft.VC*.CRT) must be
+        win32/msvc-pin-files.sha256.
+     Each STOPS only on GitHub, as in 5; on a machine of ours it's a warning. On GitHub a list that isn't its pin is also printed whole,
+     in the pin file's own form, so the pin can be moved from a log. It's moved only on purpose: after a second source gave the same
+     list (Microsoft's own channel manifest for a, a second fresh runner for b), never from one log alone.
 
 Run on a build machine before building, from the repository's root: ./tools/install-msvc-pin.ps1. It answers 0 when the pinned MSVC is
 there (installed now or before), 1 otherwise. -ListOnly says what is installed and what the catalog offers, and installs nothing.
@@ -89,6 +100,24 @@ function Say-Installed
 }
 Say-Installed
 
+# 6b: the pinned MSVC's files, against win32/msvc-pin-files.sha256 (the header says what's in it)
+$onGitHub = $env:GITHUB_ACTIONS -ceq 'true'
+$filePin = Join-Path $repository 'win32/msvc-pin-files.sha256'
+function Stop-UnlessPinnedFiles
+{
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $files = Get-MsvcPinFiles $visualStudio $version
+    $same = Test-MsvcPin $filePin $files "MSVC $version's files" -PrintList:$onGitHub
+    Write-Host ("install-msvc-pin: {0} files of MSVC {1} hashed in {2:N0} s" -f $files.Count, $version, $timer.Elapsed.TotalSeconds)
+    if ($same)
+    {
+        Write-Host "install-msvc-pin: MSVC $version's files and the runtime DLLs the package carries are the pinned bytes ($filePin)"
+        return
+    }
+    if ($onGitHub) { Stop-Here "MSVC $version's files are not the pinned bytes ($filePin, above): nothing is built with them. Move the pin on purpose, from two sources, never from one log" }
+    Write-Warning "install-msvc-pin: MSVC $version's files here are not the pinned bytes ($filePin, above): this goes on, but builds with them are not the shipped bytes"
+}
+
 # The component, from this Visual Studio's own catalog (said every time, so a log shows what this machine's catalog offers)
 $catalogPath = Join-Path $env:ProgramData "Microsoft\VisualStudio\Packages\_Instances\$($instance.instanceId)\catalog.json"
 if (-not (Test-Path -LiteralPath $catalogPath -PathType Leaf)) { Stop-Here "no catalog at $catalogPath" }
@@ -99,12 +128,24 @@ $toolPackages = @($catalog.packages | Where-Object { $_.id -match "^Microsoft\.V
 foreach ($c in $components) { Write-Host "install-msvc-pin: the catalog offers $($c.id) ($($c.version))" }
 foreach ($t in $toolPackages) { Write-Host "install-msvc-pin: its tools package $($t.id) is $($t.version)" }
 
+# 6a: what the installer would download for the component, against win32/msvc-pin-payloads.sha256 (enforced below, only where it downloads)
+$payloadPin = Join-Path $repository 'win32/msvc-pin-payloads.sha256'
+$payloadsPinned = $false
+if ($components.Count -eq 1)
+{
+    $payloads = Get-MsvcPinPayloads $catalog $components[0].id $toolset
+    $payloadsPinned = Test-MsvcPin $payloadPin $payloads "the catalog's downloads for $($components[0].id)" -PrintList:$onGitHub
+    if ($payloadsPinned) { Write-Host "install-msvc-pin: the catalog's $($payloads.Count) downloads for $($components[0].id) are the pinned ones ($payloadPin)" }
+}
+
 if (Test-Path -LiteralPath $compiler -PathType Leaf)
 {
     # The folder is there: its compiler and linker must be the pinned build too (Get-MsvcPinFolder stops here on GitHub, saying which build it found,
     # and warns on a machine of ours), and its x64 compiler must be there for vcpkg's host triplet
     try { Get-MsvcPinFolder $visualStudio $version | Out-Null } catch { Stop-Here $_.Exception.Message }
     Stop-WithoutHostCompiler
+    if (-not $payloadsPinned) { Write-Host "install-msvc-pin: (the catalog's downloads aren't the pin, above, but nothing is downloaded: MSVC $version is here already)" }
+    Stop-UnlessPinnedFiles
     Write-Host "install-msvc-pin: MSVC $version is installed ($compiler, and the x64 one vcpkg's host triplet uses): nothing to do"
     exit 0
 }
@@ -118,6 +159,12 @@ if ($toolPackages.Count -ne 1 -or $toolPackages[0].version -cne "$toolset.$build
     $other = "the catalog's tools package for MSVC $toolset is $(@($toolPackages | ForEach-Object { $_.version }) -join ', '), not $toolset.${build}"
     if ($env:GITHUB_ACTIONS -ceq 'true') { Stop-Here "${other}: Microsoft serves another build of it now. Move the pin on purpose (AvpxMsvcBuild, with a scan), never by accident" }
     Write-Warning "install-msvc-pin: ${other}: it is installed, but builds with it are not the shipped bytes. Update this machine's Visual Studio to build $build when you can"
+}
+# 6a, enforced: nothing is downloaded that isn't the pinned bytes
+if (-not $payloadsPinned)
+{
+    if ($onGitHub) { Stop-Here "the catalog's downloads for $($components[0].id) are not the pinned ones ($payloadPin, above): nothing is installed. Move the pin on purpose, from two sources, never from one log" }
+    Write-Warning "install-msvc-pin: the catalog's downloads for $($components[0].id) are not the pinned ones ($payloadPin, above): it is installed, but builds with it are not the shipped bytes"
 }
 
 $timer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -138,5 +185,6 @@ if (-not (Test-Path -LiteralPath $compiler -PathType Leaf))
 }
 try { Get-MsvcPinFolder $visualStudio $version | Out-Null } catch { Stop-Here $_.Exception.Message }
 Stop-WithoutHostCompiler
+Stop-UnlessPinnedFiles
 Write-Host "install-msvc-pin: MSVC $version build $build is installed ($compiler, and the x64 one vcpkg's host triplet uses)"
 exit 0

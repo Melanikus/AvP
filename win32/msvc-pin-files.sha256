@@ -1,0 +1,12 @@
+# THE ONE COMPILER's files, by SHA-256: every file a build reads from MSVC 14.51.36231 (win32/msvc-pin.props), and the runtime DLLs the
+# package carries to players. tools/install-msvc-pin.ps1 checks them (its step 6b); Get-MsvcPinFiles in tools/msvc-pin-version.ps1 says
+# which folders and why. Added 2026-12-05 for the AvP port.
+#
+# One line per file: its SHA-256 (64 lower-case hex digits), two spaces, its path inside Visual Studio's folder. The order doesn't count.
+# Lines starting with # are notes.
+#
+# TO MOVE IT (with msvc-pin.props, or when Microsoft re-serves the same build): a GitHub run that finds other bytes stops, and prints the
+# whole list as it found it, between two marker lines. Take that list only when a second fresh runner printed the very same one, and
+# name both runs in the commit. One log alone is never enough.
+#
+# EMPTY ON PURPOSE until those two runs: an empty pin matches nothing, so every GitHub build stops here until it is filled.
