@@ -723,8 +723,25 @@ BOOL Shape_Chunk::deassoc_with_object (Object_Chunk *obch)
 	return obch->deassoc_with_shape(this);
 }
 
+// The loader checks each shape at the top of the file before anything uses it (File_Chunk::post_input_processing, mishchnk.cpp), but a
+// shape can sit inside another chunk too, and the steps for what's inside a shape (an animation's normals, below) use its numbers as
+// they stand. So every shape checks its own numbers here, wherever it sits, as a sub-shape does (Shape_Sub_Shape_Chunk, below); one at
+// the top of the file is checked twice, the same way. One whose numbers don't agree stops here, the level is refused, and its log says
+// where the shape was. (Added 2026-12-05 for the AvP port.)
 void Shape_Chunk::post_input_processing()
 {
+	if (!numbers_are_valid())
+	{
+		char line[200] = { 0 };
+
+		snprintf (line, sizeof(line) - 1, "level: a shape (REBSHAPE) inside a %.8s chunk has numbers that don't agree (its points, polygons, "
+			"normals or their corners), so the level is refused", parent ? parent->identifier : "(no)");
+		LogErrorStringC (line);
+
+		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		return;
+	}
+
 	if (get_header())
 		if (get_header()->flags & GENERAL_FLAG_LOCKED)
 			external_lock = TRUE;
@@ -2905,9 +2922,37 @@ Anim_Shape_Sequence_Chunk::Anim_Shape_Sequence_Chunk(Chunk_With_Children * const
 	}
 }
 
+// An animation's parts are found by their names, while the animation is being made. A part of a known name isn't always made as its
+// kind, though: one too small for what its kind reads, or one too deep in the file, is kept as plain bytes, still under its name
+// (lookup_single_child_of_kind, chunk.hpp). Read as its kind, plain bytes were read past their end, and what was found there was kept
+// as the animation's name, which is later given back to the memory code: a pointer the game never made. So each part is taken only if
+// it really is its kind, and one that is named so but isn't throws the animation away, refuses the level, and the log says which part.
+// A part that isn't there at all still only throws the animation away, as before. (Added 2026-12-05 for the AvP port.)
+static int refuse_animation_part (char const * part)
+{
+	char line[200] = { 0 };
+
+	snprintf (line, sizeof(line) - 1, "level: an animation (ANIMSEQU) was thrown away: its %s chunk can't be read as one (too small, or too "
+		"deep in the file), so the level is refused", part);
+	LogErrorStringC (line);
+
+	if (Parent_File)
+	{
+		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	}
+
+	return 0;
+}
+
 int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 {
-	Anim_Shape_Sequence_Data_Chunk* assdc=(Anim_Shape_Sequence_Data_Chunk*)lookup_single_child("ANISEQDT");
+	bool not_its_kind = false;
+
+	Anim_Shape_Sequence_Data_Chunk* assdc=lookup_single_child_of_kind<Anim_Shape_Sequence_Data_Chunk>("ANISEQDT",&not_its_kind);
+	if (not_its_kind)
+	{
+		return refuse_animation_part ("ANISEQDT");
+	}
 	if(!assdc)
 	{
 		return 0;
@@ -2934,9 +2979,12 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 
 	for(LIF<Chunk*> chlif(& chlist);!chlif.done();chlif.next())
 	{
-		Anim_Shape_Frame_Chunk* asfc=(Anim_Shape_Frame_Chunk*)chlif();
+		// a frame is a chunk that holds chunks; one kept as plain bytes holds none
+		Anim_Shape_Frame_Chunk* asfc=dynamic_cast<Anim_Shape_Frame_Chunk*>(chlif());
+		if (!asfc) return refuse_animation_part ("ANIMFRAM");
 
-		Anim_Shape_Frame_Data_Chunk* asfdc=(Anim_Shape_Frame_Data_Chunk*)asfc->lookup_single_child("ANIFRADT");
+		Anim_Shape_Frame_Data_Chunk* asfdc=asfc->lookup_single_child_of_kind<Anim_Shape_Frame_Data_Chunk>("ANIFRADT",&not_its_kind);
+		if (not_its_kind) return refuse_animation_part ("ANIFRADT");
 		if(!asfdc) return 0;
 		if(asfdc->FrameNum<0 || asfdc->FrameNum>=sequence_data_store->NumFrames) return 0;
 
@@ -2944,10 +2992,12 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 		sequence_data_store->Frames[asfdc->FrameNum]=new ChunkAnimFrame;
 		ChunkAnimFrame* caf=sequence_data_store->Frames[asfdc->FrameNum];
 
-		Shape_Vertex_Chunk* svc=(Shape_Vertex_Chunk*) asfc->lookup_single_child("SHPRAWVT");
+		Shape_Vertex_Chunk* svc=asfc->lookup_single_child_of_kind<Shape_Vertex_Chunk>("SHPRAWVT",&not_its_kind);
+		if (not_its_kind) return refuse_animation_part ("SHPRAWVT");
 		if(!svc)return 0;
 
-		Shape_Polygon_Normal_Chunk* spnc=(Shape_Polygon_Normal_Chunk*)asfc->lookup_single_child("SHPPNORM");
+		Shape_Polygon_Normal_Chunk* spnc=asfc->lookup_single_child_of_kind<Shape_Polygon_Normal_Chunk>("SHPPNORM",&not_its_kind);
+		if (not_its_kind) return refuse_animation_part ("SHPPNORM");
 		if(!spnc) return 0;
 
 		caf->name=asfdc->name;
@@ -2972,13 +3022,28 @@ void Anim_Shape_Sequence_Chunk::post_input_processing()
 	parent->lookup_child("PNOTINBB",chlist);
 	if(chlist.size())
 		poly_not_in_bb=&((Poly_Not_In_Bounding_Box_Chunk*)chlist.first_entry())->poly_no;
+	// The animation's normals are made from the shape it is in, which can be a shape or a sub-shape. The step checks how its frames fit
+	// the shape first (sequence_fits_shape, chunk_type.cpp), and when they don't, nothing is made and the level is refused. Each parent
+	// is taken as its kind only if it is one. (Changed 2026-12-05 for the AvP port.)
+	ChunkShape const * shape_data = 0;
+
 	if(!strcmp(parent->identifier,"REBSHAPE"))
 	{
-		sequence_data_store->UpdateNormalsAndExtents(&((Shape_Chunk*)parent)->shape_data,poly_not_in_bb);
+		Shape_Chunk const * const shape = dynamic_cast<Shape_Chunk const *>(parent);
+		shape_data = shape ? &shape->shape_data : 0;
 	}
 	else if(!strcmp(parent->identifier,"SUBSHAPE"))
 	{
-		sequence_data_store->UpdateNormalsAndExtents(&((Shape_Sub_Shape_Chunk*)parent)->shape_data,poly_not_in_bb);
+		Shape_Sub_Shape_Chunk const * const sub_shape = dynamic_cast<Shape_Sub_Shape_Chunk const *>(parent);
+		shape_data = sub_shape ? &sub_shape->shape_data : 0;
+	}
+
+	if (shape_data && !sequence_data_store->UpdateNormalsAndExtents(shape_data,poly_not_in_bb))
+	{
+		LogErrorStringC ("level: an animation (ANIMSEQU) doesn't fit its shape (a corner past the shape's points, or a frame with too few "
+			"normals or too many points), so the level is refused");
+		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		return;
 	}
 
 	Chunk_With_Children::post_input_processing();

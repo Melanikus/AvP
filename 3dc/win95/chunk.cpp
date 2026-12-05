@@ -420,6 +420,21 @@ Chunk* Chunk_With_Children::lookup_single_child (const char * class_ident) const
 	#endif
 }
 
+// lookup_single_child_of_kind (chunk.hpp) looks at what this finds. Unlike lookup_single_child, it never stops a Debug build on a child
+// kept as plain bytes: finding one is what the caller asks about. (Added 2026-12-05 for the AvP port.)
+Chunk * Chunk_With_Children::first_child_named (const char * class_ident) const
+{
+	for (Chunk * child_ptr = children; child_ptr != NULL; child_ptr = child_ptr->next)
+	{
+		if (strncmp (class_ident, child_ptr->identifier, 8) == 0)
+		{
+			return child_ptr;
+		}
+	}
+
+	return 0;
+}
+
 void Chunk_With_Children::prepare_for_output()
 {
 	Chunk * child_ptr = children;
