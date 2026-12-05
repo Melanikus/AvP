@@ -14,4 +14,4 @@ RELEASING.md says how a release is made.
 
 ## What's in the way
 
-Nothing.
+- A level file that is damaged, or built to do harm, can make the game or the editor write outside its own memory while it loads. The fix is being written.
