@@ -15,6 +15,8 @@
 //   G2 how far a player looks up or down: both player state readers refuse a number no game sends, by name, before using any of it, and
 //      both senders make theirs good first, so an honest game is never refused.
 //   G3 the Predator's disk: shown only on a Predator's ghost, with no assert left on what another machine said.
+//   G4 a request to take away something of ours: only a pickup can be taken; anything else it names (this machine's own player, by the
+//      number -1, or one of our rockets or grenades) is refused by name.
 //
 // HOW IT RUNS
 //
@@ -148,12 +150,26 @@ static void TestThePlayerState(const std::string &pldnet)
 	Check(!Has(pldnet, "GLOBALASSERT(ghostData->type == I_BehaviourPredatorPlayer);"), "with no assert on the ghost's kind left");
 }
 
+// ---- G4: the destroy request
+
+static void TestTheDestroyRequest(const std::string &pldnet)
+{
+	puts("G4, a request to take away something of ours:");
+
+	std::string const reader = Body(pldnet, "static void ProcessNetMsg_LocalObjectDestroyed_Request(NETMESSAGE_LOBDESTROYED_REQUEST *messagePtr, NetID senderId)");
+
+	Check(Has(reader, "if (sbPtr->I_SBtype == I_BehaviourInanimateObject) {\n\t\t\tRemovePickedUpObject(sbPtr);"), "a pickup it names is taken away, as before");
+	Check(Has(reader, "Net_NoteRefused(") && reader.find("Net_NoteRefused(") > reader.find("else {"), "anything else it names is refused by name");
+	Check(!Has(reader, "GLOBALASSERT(0)"), "with no assert left to stop a test build on what another machine sent");
+}
+
 int main()
 {
 	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
 
 	TestTheChatLine(pldnet);
 	TestThePlayerState(pldnet);
+	TestTheDestroyRequest(pldnet);
 
 	puts(checksFailed ? "SOME CHECKS FAILED" : "All checks passed");
 	return checksFailed ? 1 : 0;
