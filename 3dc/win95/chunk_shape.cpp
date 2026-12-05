@@ -2715,6 +2715,34 @@ void Shape_Name_Chunk::fill_data_block (char * data_start)
 RIF_IMPLEMENT_DYNCREATE("SHPFRAGS",Shape_Fragments_Chunk)
 
 CHUNK_WITH_CHILDREN_LOADER("SHPFRAGS",Shape_Fragments_Chunk)
+
+// A shape's own pieces in all are what one break of it makes: each SUBSHAPE as many times as its FRAGDATA says, once when it has none
+// (chunk_load.cpp, as it fills the shape's pieces). So they're held to MostPiecesFromOneBreak (chunk.hpp) like each count, and the level
+// is refused past it. Each count was held as it was read, so only a level whose every count is from 0 to that gets here. (Added
+// 2026-12-05 for the AvP port.)
+void Shape_Fragments_Chunk::post_input_processing()
+{
+	long long pieces = 0;
+	List<Chunk *> own;
+
+	lookup_child("SUBSHAPE", own);
+
+	for (LIF<Chunk *> piece(&own); !piece.done(); piece.next())
+	{
+		Chunk_With_Children const * const holder = dynamic_cast<Chunk_With_Children const *>(piece());
+		Shape_Fragments_Data_Chunk const * const data =
+			holder ? dynamic_cast<Shape_Fragments_Data_Chunk const *>(holder->lookup_single_child("FRAGDATA")) : 0;
+
+		pieces += data ? data->num_fragments : 1;
+	}
+
+	if (!CheckPieceCount(this, pieces, "a shape's own pieces (SHPFRAGS), in all,"))
+	{
+		return;
+	}
+
+	Chunk_With_Children::post_input_processing();
+}
 /*
 Children for Shape_Fragments_Chunk :
 
@@ -2758,6 +2786,7 @@ Shape_Fragments_Data_Chunk::Shape_Fragments_Data_Chunk (Chunk_With_Children * pa
 : Chunk (parent, "FRAGDATA")
 {
 	num_fragments = *((int *) sdata);
+	CheckPieceCount(this, num_fragments, "a shape's own piece (FRAGDATA)");   // 0 to MostPiecesFromOneBreak (added 2026-12-05 for the AvP port)
 
 	sdata += 4;
 
@@ -2841,7 +2870,7 @@ Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* parent
 {
 	frag_type_name=new char[strlen(name)+1];
 	strcpy(frag_type_name,name);
-	pad1=pad2-0;
+	pad1=pad2=0;   // both 0 (it read pad2 before setting it, and so wrote whatever was in that memory; fixed 2026-12-05 for the AvP port)
 }
 
 Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* const parent,const char* data,size_t const chunk_bytes)

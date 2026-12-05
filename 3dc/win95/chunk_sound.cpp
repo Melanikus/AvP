@@ -59,6 +59,10 @@ Sound_Object_Chunk::Sound_Object_Chunk (Chunk_With_Children * parent, const char
 	data += 4;
 	outer_range = *((int *)data);
 	data += 4;
+
+	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
+	CheckSoundRange(this, inner_range, "a placed sound (SOUNDOB2)");
+	CheckSoundRange(this, outer_range, "a placed sound (SOUNDOB2)");
 	max_volume = *((int *)data);
 	data += 4;
 	pitch = *((int *)data);
@@ -237,6 +241,8 @@ Indexed_Sound_Chunk::Indexed_Sound_Chunk(Chunk_With_Children* parent,const char*
 	CHUNK_EXTRACT_STRING(wav_name,start,size)
 	inner_range=ReadFromChunk<int>(start,size,data);
 	outer_range=ReadFromChunk<int>(start,size,data);
+	CheckSoundRange(this, inner_range, "a sound by number (INDSOUND)");   // each range no farther than FarthestPlace (chunk.hpp; added
+	CheckSoundRange(this, outer_range, "a sound by number (INDSOUND)");   // 2026-12-05 for the AvP port)
 	max_volume=ReadFromChunk<int>(start,size,data);
 	pitch=ReadFromChunk<int>(start,size,data);
 	flags=ReadFromChunk<int>(start,size,data);
