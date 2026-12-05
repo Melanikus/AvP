@@ -1,4 +1,5 @@
 // Modified 2026-12-04 for the AvP port:
+//   how far a player looks up or down, as a game sends it (NetElevationIsGood, NetElevationMadeGood; gate 5, G2)
 //   a chat line has 1 to 253 letters, as a game sends it and the reader takes it: an empty one, or one of 254, stopped the reader (gate 5, G1)
 // Modified 2026-11-10 by Melanikus for the AvP port:
 //   whether an address is on the player's home network (NetAddress_IsThisNetwork, #188), and who has asked about games lately
@@ -388,6 +389,32 @@ inline size_t NetChatPartLength(const unsigned char *part, size_t bytesLeft)
 	}
 
 	return 0;
+}
+
+// How far a player looks up or down: a 12-bit number, a whole turn being 4096. A player looks at most a quarter turn either way (pmove.cpp keeps
+// the view between them), so 0 to 1024 or 3072 to 4095, and a ghost's gun is posed from it by ExtractTimerFromElevation (pldghost.cpp), which
+// takes nothing else. A message with any other number is something no game sends.
+static const int kNetElevationQuarterTurn = 1024;
+static const int kNetElevationWholeTurn = 4096;
+
+inline bool NetElevationIsGood(int elevation)
+{
+	return (elevation >= 0 && elevation <= kNetElevationQuarterTurn) || (elevation >= kNetElevationWholeTurn - kNetElevationQuarterTurn && elevation < kNetElevationWholeTurn);
+}
+
+// The same number as a game sends it: taken round into a whole turn, as the message's 12 bits would, and anything past a quarter turn taken back
+// to it on its own side. A view can pass it for a moment (a mouse and a stick turning opposite ways in one frame), and a message that said so
+// would be refused by everyone.
+inline int NetElevationMadeGood(int elevation)
+{
+	int const round = ((elevation % kNetElevationWholeTurn) + kNetElevationWholeTurn) % kNetElevationWholeTurn;
+
+	if (NetElevationIsGood(round))
+	{
+		return round;
+	}
+
+	return (round <= kNetElevationWholeTurn / 2) ? kNetElevationQuarterTurn : kNetElevationWholeTurn - kNetElevationQuarterTurn;
 }
 
 // Text that came from another machine and goes on the screen. Anything that isn't a character to draw becomes a space, so it can't break a line in two, or pretend to be a line of its own.

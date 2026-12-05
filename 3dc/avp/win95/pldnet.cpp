@@ -2832,7 +2832,8 @@ void AddNetMsg_PlayerState(STRATEGYBLOCK *sbPtr)
 	/* KJL 17:04:22 26/01/98 - elevation (for weapon, etc.) */
 	{
 		PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
-		messagePtr->Elevation = playerStatusPtr->ViewPanX;
+		// made good, so no game's message is refused for it (NetElevationMadeGood). Modified 2026-12-04 for the AvP port (gate 5, G2)
+		messagePtr->Elevation = NetElevationMadeGood(playerStatusPtr->ViewPanX);
 
 		switch (AvP.PlayerType)
 		{
@@ -3156,7 +3157,8 @@ void AddNetMsg_PlayerState_Minimal(STRATEGYBLOCK *sbPtr, BOOL sendOrient)
 	/* KJL 17:04:22 26/01/98 - elevation (for weapon, etc.) */
 	{
 		PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
-		messagePtr->Elevation = playerStatusPtr->ViewPanX;
+		// made good, as in the full message (gate 5, G2; modified 2026-12-04 for the AvP port)
+		messagePtr->Elevation = NetElevationMadeGood(playerStatusPtr->ViewPanX);
 	}
 	/* my current weapon id, and whether I am firing it... */
 	{
@@ -6411,6 +6413,14 @@ static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID 
 		return;
 	}
 
+	// How far he looks up or down poses his ghost's gun, and the observer's own view. A number no game sends (NetElevationIsGood) means the
+	// message isn't trusted for anything else in it. Modified 2026-12-04 for the AvP port (gate 5, G2).
+	if (!NetElevationIsGood(messagePtr->Elevation))
+	{
+		Net_NoteRefused("a player's message said he looks further up or down than anyone can, so none of it was used");
+		return;
+	}
+
 	VECTORCH position;
 	position.vx = messagePtr->xPos;
 	position.vy = messagePtr->yPos;
@@ -6569,14 +6579,14 @@ static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID 
 				MaintainGhostFireStatus(sbPtr, (int)messagePtr->IAmOnFire);
 				/* Now, more disc. */
 
-				if (messagePtr->IHaveADisk)
+				// Only a Predator carries a disk. Another machine saying a marine or an alien has one is shown nothing, where it used to stop a test
+				// build. Modified 2026-12-04 for the AvP port (gate 5, G3).
+				NETGHOSTDATABLOCK *ghostData = (NETGHOSTDATABLOCK *)sbPtr->SBdataptr;
+
+				if (messagePtr->IHaveADisk && ghostData && ghostData->type == I_BehaviourPredatorPlayer)
 				{
-					NETGHOSTDATABLOCK *ghostData;
 					SECTION_DATA *disc;
 					// Find the thrower's ghost, and add his disc...
-					ghostData = (NETGHOSTDATABLOCK *)sbPtr->SBdataptr;
-					GLOBALASSERT(ghostData);
-					GLOBALASSERT(ghostData->type == I_BehaviourPredatorPlayer);
 					disc = GetThisSectionData(ghostData->HModelController.section_data, "disk");
 					if (disc) {
 						disc->flags &= ~section_data_notreal;
@@ -6734,6 +6744,14 @@ static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *me
 		return;
 	}
 
+	// How far he looks up or down poses his ghost's gun, and the observer's own view. A number no game sends (NetElevationIsGood) means the
+	// message isn't trusted for anything else in it. Modified 2026-12-04 for the AvP port (gate 5, G2).
+	if (!NetElevationIsGood(messagePtr->Elevation))
+	{
+		Net_NoteRefused("a player's message said he looks further up or down than anyone can, so none of it was used");
+		return;
+	}
+
 	// record whether the player is in the land of the living
 	netGameData.playerData[playerIndex].playerAlive = messagePtr->IAmAlive;
 	netGameData.playerData[playerIndex].playerHasLives = messagePtr->IHaveLifeLeft;
@@ -6788,11 +6806,11 @@ static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *me
 			MaintainGhostFireStatus(sbPtr, (int)messagePtr->IAmOnFire);
 			/* Now, more disc. */
 
-			if (messagePtr->IHaveADisk)
+			// Only a Predator carries a disk: anyone else is shown nothing (gate 5, G3; modified 2026-12-04 for the AvP port)
+			if (messagePtr->IHaveADisk && ghostData && ghostData->type == I_BehaviourPredatorPlayer)
 			{
 				SECTION_DATA *disc;
 				// Find the thrower's ghost, and add his disc...
-				GLOBALASSERT(ghostData->type == I_BehaviourPredatorPlayer);
 				disc = GetThisSectionData(ghostData->HModelController.section_data, "disk");
 
 				if (disc) {
