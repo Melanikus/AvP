@@ -651,6 +651,35 @@ static void TestChatLines()
 	Check(NetChatPartLength(line, 1) == 0, "and a line that stops after the first byte has no zero to find");
 }
 
+// How far a player looks up or down, a 12-bit number: a quarter turn either way, 0 to 1024 and 3072 to 4095, is all a game sends and all a
+// ghost's gun can be posed from (ExtractTimerFromElevation). Added 2026-12-04 for the AvP port (gate 5, G2)
+static void TestElevations()
+{
+	puts("how far a player looks up or down");
+
+	Check(NetElevationIsGood(0) && NetElevationIsGood(1024), "straight ahead, and a quarter turn one way, are good");
+	Check(NetElevationIsGood(3072) && NetElevationIsGood(4095), "and so is a quarter turn the other way, up to the last number before a whole turn");
+	Check(!NetElevationIsGood(1025) && !NetElevationIsGood(2048) && !NetElevationIsGood(3071), "anything between, which no game sends, isn't");
+	Check(!NetElevationIsGood(-1) && !NetElevationIsGood(4096), "nor is anything outside a whole turn");
+
+	Check(NetElevationMadeGood(0) == 0 && NetElevationMadeGood(1024) == 1024 && NetElevationMadeGood(3072) == 3072 && NetElevationMadeGood(4095) == 4095,
+		"a good one is sent as it is");
+	Check(NetElevationMadeGood(1025) == 1024 && NetElevationMadeGood(2048) == 1024, "one past a quarter turn is sent as that quarter turn");
+	Check(NetElevationMadeGood(2049) == 3072 && NetElevationMadeGood(3071) == 3072, "on its own side");
+	Check(NetElevationMadeGood(4096) == 0 && NetElevationMadeGood(-1) == 4095, "and a number outside a whole turn goes round first, as the 12 bits would");
+
+	for (int elevation = -8192; elevation <= 8192; elevation++)
+	{
+		if (!NetElevationIsGood(NetElevationMadeGood(elevation)))
+		{
+			Check(false, "a made-good elevation is always good: " + std::to_string(elevation) + " wasn't");
+			return;
+		}
+	}
+
+	Check(true, "every number from -8192 to 8192, made good, is good");
+}
+
 static void TestNames()
 {
 	puts("player names");
@@ -918,6 +947,7 @@ int main()
 	TestTroubleAllLevel();
 	TestMessageParts();
 	TestChatLines();
+	TestElevations();
 	TestNames();
 
 	if (checksFailed)

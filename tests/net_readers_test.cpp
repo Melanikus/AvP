@@ -12,6 +12,9 @@
 // tests/net_start_test.cpp does for the older guards, and the guards' own rules are tested on hostile values where they live
 // (tests/net_checks_test.cpp for net_checks.h). One section a gap:
 //   G1 the chat line: the message's check, the sender and the reader agree on 1 to 253 letters, and the reader refuses by name.
+//   G2 how far a player looks up or down: both player state readers refuse a number no game sends, by name, before using any of it, and
+//      both senders make theirs good first, so an honest game is never refused.
+//   G3 the Predator's disk: shown only on a Predator's ghost, with no assert left on what another machine said.
 //
 // HOW IT RUNS
 //
@@ -71,6 +74,19 @@ static bool Has(const std::string &text, const std::string &what)
 	return text.find(what) != std::string::npos;
 }
 
+// How many times this text is in that
+static int CountOf(const std::string &text, const std::string &what)
+{
+	int count = 0;
+
+	for (size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1))
+	{
+		count++;
+	}
+
+	return count;
+}
+
 // The text from one marker up to the next (source_slice.h). A marker that isn't there is a failed check of its own, named by the marker.
 static std::string Between(const std::string &text, const std::string &from, const std::string &to)
 {
@@ -107,11 +123,37 @@ static void TestTheChatLine(const std::string &pldnet)
 	Check(!Has(reader, "LOCALASSERT(0)"), "with no assert left to stop a test build on what another machine sent");
 }
 
+// ---- G2 and G3: the player state readers
+
+static void TestThePlayerState(const std::string &pldnet)
+{
+	puts("G2 and G3, the player state:");
+
+	std::string const full = Body(pldnet, "static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID senderId)");
+	std::string const small = Body(pldnet, "static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *messagePtr, NetID senderId, BOOL orientation)");
+	std::string const refuse = "if (!NetElevationIsGood(messagePtr->Elevation))\n\t{\n\t\tNet_NoteRefused(";
+
+	// Refused before anything in the message is used: the first use of the number is after the check, and so is the first thing written
+	Check(Has(full, refuse) && full.find(refuse) < full.find("(int)messagePtr->Elevation"), "the full player state refuses an elevation no game sends before it uses it");
+	Check(full.find(refuse) < full.find("lastKnownPosition = position;"), "and before it notes anything else the message says");
+	Check(Has(small, refuse) && small.find(refuse) < small.find("(int)messagePtr->Elevation"), "the small one does too");
+	Check(small.find(refuse) < small.find("playerAlive = messagePtr->IAmAlive;"), "also before it notes anything else");
+
+	// Both senders send a number made good, so an honest game's message is never the one refused
+	Check(CountOf(pldnet, "messagePtr->Elevation = NetElevationMadeGood(playerStatusPtr->ViewPanX);") == 2, "both senders make the number good first");
+	Check(!Has(pldnet, "messagePtr->Elevation = playerStatusPtr->ViewPanX;"), "and neither sends it as it is");
+
+	// The disk: only a Predator's ghost has one, and nothing another machine says can stop a test build
+	Check(CountOf(pldnet, "if (messagePtr->IHaveADisk && ghostData && ghostData->type == I_BehaviourPredatorPlayer)") == 2, "a disk is shown only on a Predator's ghost, in both readers");
+	Check(!Has(pldnet, "GLOBALASSERT(ghostData->type == I_BehaviourPredatorPlayer);"), "with no assert on the ghost's kind left");
+}
+
 int main()
 {
 	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
 
 	TestTheChatLine(pldnet);
+	TestThePlayerState(pldnet);
 
 	puts(checksFailed ? "SOME CHECKS FAILED" : "All checks passed");
 	return checksFailed ? 1 : 0;
