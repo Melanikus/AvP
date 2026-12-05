@@ -71,6 +71,9 @@ public :
 
 	const char* get_name();
 
+	// its pieces in all held to MostPiecesFromOneBreak, then its children's own step (added 2026-12-05 for the AvP port)
+	virtual void post_input_processing();
+
 };
 
 

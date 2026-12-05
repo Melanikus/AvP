@@ -300,6 +300,28 @@ public:
 	#endif
 	void lookup_child (const char *,List<Chunk*>&) const;
 	Chunk* lookup_single_child(const char*) const;
+
+	// Finds the first child of this name, and gives it back only if it really is the kind asked for. A chunk of a known name isn't
+	// always made as its kind: one too small for what its kind reads, or one more than 64 chunks deep in the file, is kept as plain
+	// bytes (a Miscellaneous_Chunk), still under its name, and the level is refused, but only once every chunk is made. Code that
+	// runs while chunks are still being made can't wait for that, and plain bytes read as a kind are read past their end, so it asks
+	// for the kind. Gives back 0 when there's no child of that name, or when there is one but it isn't of the kind; in the second
+	// case it also sets *named_but_not_of_kind, when given, so the caller can refuse the level. (Added 2026-12-05 for the AvP port.)
+	template <class Kind> Kind * lookup_single_child_of_kind (const char * class_ident, bool * named_but_not_of_kind = 0) const
+	{
+		Chunk * const named = first_child_named (class_ident);
+		Kind * const of_kind = dynamic_cast<Kind *> (named);
+
+		if (named_but_not_of_kind)
+		{
+			*named_but_not_of_kind = (named != 0 && of_kind == 0);
+		}
+
+		return of_kind;
+	}
+
+	// The first child of this name, whatever it was made as, plain bytes too. (Added 2026-12-05 for the AvP port.)
+	Chunk * first_child_named (const char *) const;
 	unsigned count_children(char const *) const;
 
 	// Selective output functions, these are similar to the normal ones
@@ -521,6 +543,23 @@ inline void CheckRadius(float radius)
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 	}
 }
+
+// The most pieces one break can make. A shape that breaks (glass, a light, a crate) throws its pieces, each made as many times as its
+// count says, and every piece takes one of the game's display blocks (750 in all) for the second or so it lives. So each count has to be
+// from 0 to this, and so do all of a shape's own pieces together (SHPFRAGS) and all of a fragment type's (FRAGTYPE). The most in the
+// game's own levels is 95 pieces (a shape in Sulaco_a); a type's most is 60 (Vaults_M), and the largest single count is 30 (Escape).
+// (Added 2026-12-05 for the AvP port.)
+static int const MostPiecesFromOneBreak = 100;
+
+// True when a number of pieces from one break (one count, or a shape's or a type's in all) is from 0 to MostPiecesFromOneBreak. When it
+// isn't, the level is refused, and its log says why: what says whose number it is, naming its chunk. (Added 2026-12-05 for the AvP port.)
+bool CheckPieceCount(Chunk * where, long long pieces, char const * what);
+
+// Refuses the level, and its log says why, when a sound's range (how far off it starts to fade, or how far off it's heard) is farther
+// than FarthestPlace. The sound code keeps a range as a whole number and adds other distances to it, so it has to stay one the game can
+// hold, like a place. The largest in the game's own levels is 1,000,000. what says whose range it is, naming its chunk. (Added 2026-12-05
+// for the AvP port.)
+void CheckSoundRange(Chunk * where, unsigned long range, char const * what);
 
 // A turn, which is how something is turned from where it started, is kept as four fractions, x, y, z and w. Each part of a real turn is
 // from -1 to 1, and one saved by a tool can be a rounding step past that, so each part has to be a real number from -2 to 2. The game
