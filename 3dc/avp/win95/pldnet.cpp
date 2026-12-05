@@ -8425,6 +8425,14 @@ static void ProcessNetMsg_AlienAIState(NETMESSAGE_ALIENAISTATE *messagePtr, NetI
 		return;
 	}
 
+	// An animation with no length has nothing to play, and the ghost's animation divides by it: no host sends one. The NPCs' own rule
+	// (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G5).
+	if (!NpcSequenceLength_IsGood(messagePtr->sequence_length))
+	{
+		Net_NoteRefused("an alien message with an animation length that can't be right");
+		return;
+	}
+
 	// get the object id from the message
 	objectId = (int)messagePtr->Guid;
 	sbPtr = FindGhost(senderId, objectId);
@@ -8516,6 +8524,14 @@ static void ProcessNetMsg_AlienAISequenceChange(NETMESSAGE_ALIENSEQUENCECHANGE *
 
 	// only do this if we're playing
 	if (netGameData.myGameState != NGS_Playing) {
+		return;
+	}
+
+	// The length is -1, "keep the length it has", or more than nothing: 0 is divided by, and any other number below nothing would run the
+	// animation backwards with no end (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G6 and G7).
+	if (!NpcSequenceChangeLength_IsGood(messagePtr->sequence_length))
+	{
+		Net_NoteRefused("an alien message with an animation length that can't be right");
 		return;
 	}
 
