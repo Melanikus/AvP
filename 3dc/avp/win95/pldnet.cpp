@@ -7582,7 +7582,9 @@ static void ProcessNetMsg_LocalObjectDestroyed_Request(NETMESSAGE_LOBDESTROYED_R
 			RemovePickedUpObject(sbPtr);
 		}
 		else {
-			GLOBALASSERT(0);
+			// Only a pickup is ever asked for. The number names anything of ours: -1 is this machine's own player (FindObjectFromNetIndex), and
+			// our rockets and grenades have numbers too. Refused by name, where it used to stop a test build. Modified 2026-12-04 for the AvP port (gate 5, G4).
+			Net_NoteRefused("a request to take away something of ours named something that isn't a pickup");
 		}
 	}
 }
