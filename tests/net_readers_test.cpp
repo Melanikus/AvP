@@ -17,6 +17,8 @@
 //   G3 the Predator's disk: shown only on a Predator's ghost, with no assert left on what another machine said.
 //   G4 a request to take away something of ours: only a pickup can be taken; anything else it names (this machine's own player, by the
 //      number -1, or one of our rockets or grenades) is refused by name.
+//   G5 to G7 the host's alien AI: an animation length of 0, or below nothing other than -1, is refused by name before any of the
+//      message is used, with the NPCs' own rule (npc_kinds.h).
 //
 // HOW IT RUNS
 //
@@ -163,6 +165,24 @@ static void TestTheDestroyRequest(const std::string &pldnet)
 	Check(!Has(reader, "GLOBALASSERT(0)"), "with no assert left to stop a test build on what another machine sent");
 }
 
+// ---- G5 to G7: the host's alien AI messages
+
+static void TestTheAlienSequences(const std::string &pldnet)
+{
+	puts("G5 to G7, the host's alien AI:");
+
+	std::string const state = Body(pldnet, "static void ProcessNetMsg_AlienAIState(NETMESSAGE_ALIENAISTATE *messagePtr, NetID senderId)");
+	std::string const change = Body(pldnet, "static void ProcessNetMsg_AlienAISequenceChange(NETMESSAGE_ALIENSEQUENCECHANGE *messagePtr, NetID senderId)");
+	std::string const stateRefuses = "if (!NpcSequenceLength_IsGood(messagePtr->sequence_length))\n\t{\n\t\tNet_NoteRefused(";
+	std::string const changeRefuses = "if (!NpcSequenceChangeLength_IsGood(messagePtr->sequence_length))\n\t{\n\t\tNet_NoteRefused(";
+
+	Check(Has(state, stateRefuses), "an alien's state with no animation length is refused by name");
+	Check(state.find(stateRefuses) < state.find("FindGhost(senderId, objectId)"), "before its ghost is looked for, so none of it is used");
+	Check(Has(change, changeRefuses), "a change of sequence with a length of 0, or below nothing other than -1, is refused by name");
+	Check(change.find(changeRefuses) < change.find("FindGhost(senderId, objectId)"), "also before its ghost is looked for");
+	Check(Has(change, "if (messagePtr->sequence_length == -1) {\n\t\t\tsequence_length = -1;"), "-1 still keeps the length");
+}
+
 int main()
 {
 	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
@@ -170,6 +190,7 @@ int main()
 	TestTheChatLine(pldnet);
 	TestThePlayerState(pldnet);
 	TestTheDestroyRequest(pldnet);
+	TestTheAlienSequences(pldnet);
 
 	puts(checksFailed ? "SOME CHECKS FAILED" : "All checks passed");
 	return checksFailed ? 1 : 0;
