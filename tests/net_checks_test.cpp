@@ -680,6 +680,18 @@ static void TestElevations()
 	Check(true, "every number from -8192 to 8192, made good, is good");
 }
 
+// How much of a body a gibbing message blows apart, where 65536 is all of it: a game sends -65536 to 65536, and the reader turns a minus
+// number round, which the lowest number an int holds can't be. Added 2026-12-04 for the AvP port (gate 5, G8)
+static void TestGibbFactors()
+{
+	puts("how much of a body a gibbing message blows apart");
+
+	Check(NetGibbFactorIsGood(0) && NetGibbFactorIsGood(65536) && NetGibbFactorIsGood(-65536), "none, all of it, and all of it the other way are good");
+	Check(NetGibbFactorIsGood(65536 / 2) && NetGibbFactorIsGood(-(65536 / 4)), "and so is what a game sends between");
+	Check(!NetGibbFactorIsGood(65537) && !NetGibbFactorIsGood(-65537), "one past all of it either way isn't");
+	Check(!NetGibbFactorIsGood(2147483647) && !NetGibbFactorIsGood(-2147483647 - 1), "nor the highest and lowest numbers an int holds, which no game sends");
+}
+
 static void TestNames()
 {
 	puts("player names");
@@ -948,6 +960,7 @@ int main()
 	TestMessageParts();
 	TestChatLines();
 	TestElevations();
+	TestGibbFactors();
 	TestNames();
 
 	if (checksFailed)

@@ -6,7 +6,7 @@
 // (kNetPartRules): each part's kind is known, it fits, and only the host sends what only a host may. Then the reader for that kind
 // (ProcessNetMsg_..., pldnet.cpp) reads its fields. A field that can hold a value the game can't use must be refused there, by name
 // (Net_NoteRefused), never by an assert that stops a test build, and never by going on with it. AvP-docs/director/gate5-readers.md lists
-// every reader, its checks and the gaps found on 2026-12-04 (G1 to G7).
+// every reader, its checks and the gaps found on 2026-12-04 (G1 to G9).
 //
 // The readers can't run here: pldnet.cpp needs the whole game. So this test holds each reader to its guard by reading the source, as
 // tests/net_start_test.cpp does for the older guards, and the guards' own rules are tested on hostile values where they live
@@ -19,6 +19,9 @@
 //      number -1, or one of our rockets or grenades) is refused by name.
 //   G5 to G7 the host's alien AI: an animation length of 0, or below nothing other than -1, is refused by name before any of the
 //      message is used, with the NPCs' own rule (npc_kinds.h).
+//   G8 a gibbing message: how much of a body to blow apart is refused by name outside what a game sends, before any of it is used.
+//   H1 a corpse with no body isn't gibbed. It can't have none, and this doesn't rest on that.
+//   G9 an alien's sound from the host: a pitch no game sends is refused by name, with the NPCs' rule, before it's added to the sound's own.
 //
 // HOW IT RUNS
 //
@@ -183,6 +186,27 @@ static void TestTheAlienSequences(const std::string &pldnet)
 	Check(Has(change, "if (messagePtr->sequence_length == -1) {\n\t\t\tsequence_length = -1;"), "-1 still keeps the length");
 }
 
+// ---- G8, H1 and G9: the gibbing message and an alien's sound
+
+static void TestTheGibbingAndTheAlienSound(const std::string &pldnet)
+{
+	puts("G8, H1 and G9, the gibbing message and an alien's sound:");
+
+	std::string const gibbing = Body(pldnet, "static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId)");
+	std::string const sound = Body(pldnet, "static void ProcessNetMsg_SpotAlienSound(NETMESSAGE_SPOTALIENSOUND *messagePtr, NetID senderId)");
+	std::string const gibbRefuses = "if (!NetGibbFactorIsGood(messagePtr->gibbFactor))\n\t{\n\t\tNet_NoteRefused(";
+	std::string const noBody = "if (!ghostData->HModelController.section_data) {\n\t\t\treturn;";
+	std::string const pitchRefuses = "if (!NpcSoundPitch_IsGood(messagePtr->pitch))\n\t{\n\t\tNet_NoteRefused(";
+
+	Check(Has(gibbing, gibbRefuses), "a gibbing message with a number no game sends is refused by name");
+	Check(gibbing.find(gibbRefuses) < gibbing.find("FindGhost(senderId, objectId)"), "before its ghost is looked for, so none of it is used");
+	Check(gibbing.find(gibbRefuses) < gibbing.find("-(messagePtr->gibbFactor)"), "and so before a minus number is turned round");
+	Check(Has(gibbing, noBody), "a corpse with no body isn't gibbed");
+	Check(gibbing.find(noBody) < gibbing.find("Extreme_Gibbing("), "it's looked at before either kind of gibbing walks the body's parts");
+	Check(Has(sound, pitchRefuses), "an alien's sound with a pitch no game sends is refused by name");
+	Check(sound.find(pitchRefuses) < sound.find("PlayAlienSound("), "before it's played, where it's added to the sound's own");
+}
+
 int main()
 {
 	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
@@ -191,6 +215,7 @@ int main()
 	TestThePlayerState(pldnet);
 	TestTheDestroyRequest(pldnet);
 	TestTheAlienSequences(pldnet);
+	TestTheGibbingAndTheAlienSound(pldnet);
 
 	puts(checksFailed ? "SOME CHECKS FAILED" : "All checks passed");
 	return checksFailed ? 1 : 0;
