@@ -887,6 +887,9 @@ public:
 
 	Shape_Fragments_Chunk (Chunk_With_Children * const parent, char const *, const size_t);
 
+	// its own pieces in all held to MostPiecesFromOneBreak, then its children's own step (added 2026-12-05 for the AvP port)
+	virtual void post_input_processing();
+
 };
 
 ///////////////////////////////////////////////

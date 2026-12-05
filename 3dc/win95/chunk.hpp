@@ -522,6 +522,23 @@ inline void CheckRadius(float radius)
 	}
 }
 
+// The most pieces one break can make. A shape that breaks (glass, a light, a crate) throws its pieces, each made as many times as its
+// count says, and every piece takes one of the game's display blocks (750 in all) for the second or so it lives. So each count has to be
+// from 0 to this, and so do all of a shape's own pieces together (SHPFRAGS) and all of a fragment type's (FRAGTYPE). The most in the
+// game's own levels is 95 pieces (a shape in Sulaco_a); a type's most is 60 (Vaults_M), and the largest single count is 30 (Escape).
+// (Added 2026-12-05 for the AvP port.)
+static int const MostPiecesFromOneBreak = 100;
+
+// True when a number of pieces from one break (one count, or a shape's or a type's in all) is from 0 to MostPiecesFromOneBreak. When it
+// isn't, the level is refused, and its log says why: what says whose number it is, naming its chunk. (Added 2026-12-05 for the AvP port.)
+bool CheckPieceCount(Chunk * where, long long pieces, char const * what);
+
+// Refuses the level, and its log says why, when a sound's range (how far off it starts to fade, or how far off it's heard) is farther
+// than FarthestPlace. The sound code keeps a range as a whole number and adds other distances to it, so it has to stay one the game can
+// hold, like a place. The largest in the game's own levels is 1,000,000. what says whose range it is, naming its chunk. (Added 2026-12-05
+// for the AvP port.)
+void CheckSoundRange(Chunk * where, unsigned long range, char const * what);
+
 // A turn, which is how something is turned from where it started, is kept as four fractions, x, y, z and w. Each part of a real turn is
 // from -1 to 1, and one saved by a tool can be a rounding step past that, so each part has to be a real number from -2 to 2. The game
 // makes a whole number of each part, so it has to stay one the game can hold. Every part of every turn in the game's own levels is from
