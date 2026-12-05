@@ -1,4 +1,5 @@
 // Modified 2026-12-04 for the AvP port:
+//   how much of a body a gibbing message blows apart, as a game sends it (NetGibbFactorIsGood; gate 5, G8)
 //   how far a player looks up or down, as a game sends it (NetElevationIsGood, NetElevationMadeGood; gate 5, G2)
 //   a chat line has 1 to 253 letters, as a game sends it and the reader takes it: an empty one, or one of 254, stopped the reader (gate 5, G1)
 // Modified 2026-11-10 by Melanikus for the AvP port:
@@ -415,6 +416,16 @@ inline int NetElevationMadeGood(int elevation)
 	}
 
 	return (round <= kNetElevationWholeTurn / 2) ? kNetElevationQuarterTurn : kNetElevationWholeTurn - kNetElevationQuarterTurn;
+}
+
+// How much of a corpse a gibbing message blows apart, where 65536 is all of it. A game sends -65536 to 65536 (bh_corpse.cpp): a plus number
+// blows parts off, and a minus one only kills some. The reader turns a minus number round to plus, and the lowest number an int holds has no
+// plus to turn into, so a message with any number outside these is refused before that.
+static const int kNetMostGibbFactor = 65536;
+
+inline bool NetGibbFactorIsGood(int factor)
+{
+	return factor >= -kNetMostGibbFactor && factor <= kNetMostGibbFactor;
 }
 
 // Text that came from another machine and goes on the screen. Anything that isn't a character to draw becomes a space, so it can't break a line in two, or pretend to be a line of its own.

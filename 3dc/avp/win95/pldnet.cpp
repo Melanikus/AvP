@@ -9352,6 +9352,14 @@ static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId
 		return;
 	}
 
+	// How much of the body to blow apart, where 65536 is all of it. A minus number is turned round below, and the lowest number an int holds
+	// can't be: no game sends one outside -65536 to 65536 (NetGibbFactorIsGood). Modified 2026-12-04 for the AvP port (gate 5, G8).
+	if (!NetGibbFactorIsGood(messagePtr->gibbFactor))
+	{
+		Net_NoteRefused("a gibbing message said how much of a body to blow apart with a number no game sends");
+		return;
+	}
+
 	// get the object id from the message
 	objectId = (int)messagePtr->Guid;
 	sbPtr = FindGhost(senderId, objectId);
@@ -9369,6 +9377,12 @@ static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId
 
 		// only interested in gibbing corpses
 		if (ghostData->type != I_BehaviourNetCorpse) {
+			return;
+		}
+
+		// A corpse always has a body: a ghost with none is taken away when it's made, and a corpse keeps the body it had. This doesn't rest on
+		// that, because both kinds of gibbing below walk the body's parts. Modified 2026-12-04 for the AvP port (gate 5, H1).
+		if (!ghostData->HModelController.section_data) {
 			return;
 		}
 
@@ -9391,6 +9405,14 @@ static void ProcessNetMsg_SpotAlienSound(NETMESSAGE_SPOTALIENSOUND *messagePtr, 
 
 	// only do this if we're playing
 	if (netGameData.myGameState != NGS_Playing) {
+		return;
+	}
+
+	// The pitch is added to the sound's own (scream.cpp), so a number from nowhere could overflow there. The same rule as an NPC's sound
+	// (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G9).
+	if (!NpcSoundPitch_IsGood(messagePtr->pitch))
+	{
+		Net_NoteRefused("an alien's sound had a pitch that can't be right");
 		return;
 	}
 
