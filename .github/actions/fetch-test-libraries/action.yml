@@ -55,7 +55,7 @@ runs:
         git -C $root checkout -q FETCH_HEAD
         if ((git -C $root rev-parse HEAD) -cne $baseline) { throw 'vcpkg is not at the manifest baseline' }
 
-        # bootstrap-vcpkg checks the signature of the vcpkg program it downloads
+        # bootstrap-vcpkg fetches vcpkg.exe from GitHub over HTTPS with its own downloader and runs it: it checks no hash and no signature
         & (Join-Path $root 'bootstrap-vcpkg.bat') -disableMetrics
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
