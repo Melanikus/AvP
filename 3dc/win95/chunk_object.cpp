@@ -1087,6 +1087,10 @@ Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* const pa
 	outer_range=*(unsigned long*)data;
 	data+=4;
 
+	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
+	CheckSoundRange(this, inner_range, "a track's sound (TRAKSOUN)");
+	CheckSoundRange(this, outer_range, "a track's sound (TRAKSOUN)");
+
 	max_volume=*(int*)data;
 	data+=4;
 	pitch=*(int*)data;
