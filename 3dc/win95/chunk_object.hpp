@@ -1,10 +1,10 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a module data constructor that was declared and never written is gone (the one made from a file takes any chunk with children)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed the declarations of code only the level editor used: the game itself never runs it; added a
 //   check on the object numbers a level file gives
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
-// Modified 2026-12-06 for the AvP port:
-//   a module data constructor that was declared and never written is gone (the one made from a file takes any chunk with children)
 
 #ifndef _obchunk_hpp
 #define _obchunk_hpp 1

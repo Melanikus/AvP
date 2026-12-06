@@ -19,6 +19,9 @@
 // side of every list, and when a list comes back, count it if any of them changed. Inside a new list, each 4 bytes hold 200, so a place
 // nothing was put in reads as a start of 200: one that would fit after the frames here, so the old code took a sequence with a place
 // left empty for one it could play. At d0a58d7f, the code before this check, this test fails with the guards written, so they see a write.
+// Since the fix, the list is a std::vector, which takes its bytes through operator new, not the new[] here, so these guards don't wrap it:
+// a write past it is stopped by the STL's own checks, which the .args turns on (_MSVC_STL_HARDENING), as a crash (0xC0000409) with no
+// check named.
 //
 // The bytes are built in memory. No level file is written or read.
 
