@@ -142,6 +142,12 @@ int const kAvPxRideMost = 32;   // records past this are left out (a stock level
 struct _RifHandle;
 void AvPxData_ReadLevel(struct _RifHandle *level);
 
+// A LEVEL'S AVPX TABLES FORGOTTEN (projload.cpp; added 2026-12-06 for the AvP port): the water surfaces, the waterfalls, the rain and the
+// riders, with the level's pictures and name, and its own sun and sky given back. At a level's end (system.cpp Destroy_CurrentEnvironment),
+// before its modules and pictures go, and at the start of every level's read. A frame drawn in between finds counts of 0, and reads nothing
+// of the level that went
+void AvPxData_ForgetLevel();
+
 // THE LEVEL EDITOR'S READ AGAIN, after each of its edits (projload.cpp): the water surfaces and waterfalls made again from the AVPXDATA the editor
 // now holds (its records, in the file's order, as the level's chunk holds them), by the load's own readers and checks; the rain stays as the load
 // read it, and so do the falls' sounds. Editor only: the game never calls it. Added 2026-12-01 by Melanikus (Vasquez)
