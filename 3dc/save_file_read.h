@@ -12,7 +12,8 @@
 //
 // Now the size is a 64-bit number, held to the sizes a save may be before any memory is set aside, and every byte has to be read. What a
 // save's packed part says it unpacks to is held to the same sizes, before the unpacker sets memory aside for that. A save refused for
-// any of these says why in the log, and the player is told it couldn't be loaded, as for any other broken save.
+// any of these says why in the log, and the player is told it couldn't be loaded, as for any other broken save. The list of saves reads
+// each one's first block the same way (GetHeaderInfoForSaveSlot, menus.cpp).
 //
 // It's on its own, beside save_file_write.h, so that a test can try it on real files (tests/save_file_read_test.cpp).
 #ifndef SAVE_FILE_READ_H
