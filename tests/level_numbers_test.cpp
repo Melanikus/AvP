@@ -1,10 +1,11 @@
-// The test of 3dc/avp/level_numbers.h: three sums the game does with numbers from a level file, worked out with nothing left undefined.
+// The test of 3dc/avp/level_numbers.h: sums the game does with numbers from a level file, worked out with nothing left undefined.
 // Written 2026-12-06 for the AvP port.
 //
-// THE PROBLEM. A level file is hostile input, and three of the game's lines did sums with its numbers that C++ leaves undefined for a
+// THE PROBLEM. A level file is hostile input, and four of the game's lines did sums with its numbers that C++ leaves undefined for a
 // big one: a track's health times its integrity (bh_track.cpp), a placed hierarchy's time in milliseconds made the game's parts of a
-// second (object_setup.cpp), and the number a hierarchy's sequence is named by (hmodel.cpp, GetSequenceID). The game's own levels and
-// models are far inside every limit (survey below), so none is refused: each sum is now done so that every number has an answer.
+// second (object_setup.cpp), the number a hierarchy's sequence is named by (hmodel.cpp, GetSequenceID), and a hierarchy's own
+// sequence times (projload.cpp, build_time_list). The game's own levels and models are far inside every limit (survey below), so
+// none is refused: each sum is now done so that every number has an answer.
 //
 // WHAT IT TESTS
 //
@@ -15,12 +16,15 @@
 //      gives the exact sum, cut off toward 0; past an int's reach it's held; a time of 0 or less stays 0 or less.
 //   3. A sequence's name: every pair the game's own files use (types 0 to 22, sub-sequences 0 to 53) gives sub-sequence x 65,536 + type,
 //      and each pair its own name; any two numbers, negative or big, give the same 32 bits as the old line did on this compiler.
-//   4. The game's three lines use these rules, and the old ones are gone, so 1 to 3 test the game's own sums.
+//   4. The game's lines use these rules, and the old ones are gone, so 1 to 3 and 5 test the game's own sums.
+//   5. A hierarchy's own sequence time: every time in the models we have (0 to 6,700 ms) gives what it gave, and so does every time
+//      from -32,767 to 32,767 ms, against the old line, all whole numbers, run here where it fits an int.
 // The test looks for the code as it's written, so a change of spelling, the same in meaning, fails 4: change the text here with it.
 //
 // THE SURVEY (2026-12-06, every .rif in the stock copy's avp_rifs and avp_huds, 86 of them as Steam's depot manifest has them, and 5
 // models it doesn't have): 102 tracks that can break, integrity 0 to 5; 3 placed hierarchy sequences, 16,000 to 63,000 ms; 45,600
-// sequence names, types 0 to 22, sub-sequences 0 to 53.
+// sequence names, types 0 to 22, sub-sequences 0 to 53; 51 OBASEQTM times, all in the 5 models Steam doesn't ship, 15 different
+// ones from 0 to 6,700 ms.
 //
 // HOW IT RUNS
 //
@@ -29,7 +33,7 @@
 //
 // RED FIRST: on 91fddb8e with this test and level_numbers.h added, the three checks of 4 fail, and the others pass. Inside their limits
 // the old lines give what the rules give, and the game's own files have no number outside them, so only 4, which reads the game, can
-// tell the old lines from the new.
+// tell the old lines from the new. Then on 7ad9f42d with 5 and projload.cpp's check in 4 added, that one check fails, and 5 passes.
 
 #include <limits.h>
 #include <stdio.h>
@@ -251,6 +255,48 @@ static void TestTheGamesLines()
 	Check(Has(model, "int GetSequenceID(int sequence_type, int sub_sequence)\n{\n"
 		"\treturn LevelNumbers_SequenceID(sequence_type, sub_sequence);\n}\n"),
 		"hmodel.cpp: GetSequenceID gives LevelNumbers_SequenceID's name");
+
+	std::string const load = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	Check(Has(load, "\t\tint time = LevelNumbers_SequenceTime(seqi()->get_sequence_time(), ONE_FIXED);\n") &&
+		!Has(load, "get_sequence_time()*ONE_FIXED"),
+		"projload.cpp: a hierarchy's own sequence time is LevelNumbers_SequenceTime's, with the game's ONE_FIXED");
+}
+
+// The old line, projload.cpp at 91fddb8e (build_time_list), all whole numbers: defined for every time it's run with here
+static int OldOwnSequenceTime(int milliseconds)
+{
+	return (milliseconds * 65536) / 1000;
+}
+
+static void TestOwnSequenceTime()
+{
+	printf("5. A hierarchy's own sequence time (OBASEQTM):\n");
+
+	// every different time in the 51 OBASEQTM of the models we have (none in Steam's files)
+	int const inTheModels[] = { 0, 300, 400, 500, 600, 700, 800, 1000, 1200, 1500, 2000, 2500, 3000, 5000, 6700 };
+	bool models = true;
+
+	for (int const milliseconds : inTheModels)
+	{
+		models = models && LevelNumbers_SequenceTime(milliseconds, 65536) == OldOwnSequenceTime(milliseconds);
+	}
+
+	Check(models && LevelNumbers_SequenceTime(6700, 65536) == 439091,
+		"the 15 times in the models we have, 0 to 6,700 ms, give what the old line gave (6,700 ms is 439,091)");
+
+	int differ = 0;
+
+	for (int milliseconds = -32767; milliseconds <= 32767; milliseconds++)
+	{
+		if (LevelNumbers_SequenceTime(milliseconds, 65536) != OldOwnSequenceTime(milliseconds))
+		{
+			differ++;
+		}
+	}
+
+	Check(differ == 0, "every time from -32,767 to 32,767 ms, where the old line fits an int, gives what it gave (" +
+		std::to_string(differ) + " differ)");
+	Check(LevelNumbers_SequenceTime(32768, 65536) == 2147483, "32,768 ms, where the old line ran past an int: 2,147,483");
 }
 
 int main()
@@ -259,6 +305,7 @@ int main()
 	TestSequenceTime();
 	TestSequenceID();
 	TestTheGamesLines();
+	TestOwnSequenceTime();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
