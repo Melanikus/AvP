@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
-//   copy_rif_data and AvPxData_ReadWaterAgain hold the cap on what one file makes the game's log say (level_log.h FileLogCapHeld)
+//   copy_rif_data, AvPxData_ReadWaterAgain and AvPxData_ReadSkyAgain hold the cap on what one file makes the game's log say
+//   (level_log.h FileLogCapHeld)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
@@ -5086,6 +5087,10 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 	levelSunRead = false;
 
 	char const *const file = levelFile.c_str();
+
+	// What its records make the game say goes in the game's log only up to the cap, as in a load and in AvPxData_ReadWaterAgain
+	// (level_log.h FileLogCapHeld): the editor reads the sun again at each edit, and a file can hold as many sun records as it likes
+	FileLogCapHeld const capped("reading again the AvPx sun of " + levelFile);
 
 	if (data && bytes > 0)
 	{

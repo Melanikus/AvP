@@ -543,6 +543,11 @@ static void TestTheGameUsesIt()
 	Check(ComesBefore(copying, "void AvPxData_ReadWaterAgain(char const *data, int bytes)", "FileLogCapHeld const capped(\"reading again the AvPx data of \" + levelFile);") &&
 	      ComesBefore(copying, "FileLogCapHeld const capped(\"reading again the AvPx data of \" + levelFile);", "AvPxRules::Walk(data, bytes)"),
 	      "and so does reading a level's AvPx data again for the editor");
+	// the level's own sun, read again for the editor at each edit, has a record a file can hold as many of as it likes (added 2026-12-06)
+	Check(ComesBefore(copying, "void AvPxData_ReadSkyAgain(char const *data, int bytes)", "FileLogCapHeld const capped(\"reading again the AvPx sun of \" + levelFile);") &&
+	      ComesBefore(copying, "FileLogCapHeld const capped(\"reading again the AvPx sun of \" + levelFile);", "if (found.kind == 'S')") &&
+	      ComesBefore(copying, "FileLogCapHeld const capped(\"reading again the AvPx sun of \" + levelFile);", "the sun read again for the level editor"),
+	      "and so does reading the level's own sun again for the editor, from before its walk to its last line");
 }
 
 int main()
