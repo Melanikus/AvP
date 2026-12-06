@@ -13,13 +13,21 @@
 // The numbers are checked as well as the bytes because a round trip on its own can't tell: a PC keeps a number's smallest byte first, so
 // an 8-byte read and an 8-byte write put the same bytes back. The control shows the number check can tell: it reads the first range of the
 // track's sound as 8 bytes, as such a system would, and that number is not the file's.
-// On Windows the code from before this test passes it too, as there an unsigned long is 4 bytes. It is here for a build where it isn't.
+// On Windows the code from before this test passes those checks too, as there an unsigned long is 4 bytes. They are here for a build where
+// it isn't. So that a step back shows on Windows as well, the last checks read the three readers' own source: none of them may read or
+// write a number through an unsigned long's address, written (unsigned long*), (unsigned long *) or (unsigned long const *). At the code
+// from before this test they fail.
 //
-// The bytes are built in memory. No level file is written or read.
+// The bytes are built in memory. No level file is written or read; the last checks read the game's source, from the folder this file is
+// in (/FC in its settings makes __FILE__ its whole path).
 
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+#include <fstream>
+#include <sstream>
+#include <string>
 
 #include "chunk.hpp"
 #include "mishchnk.hpp"
@@ -84,6 +92,47 @@ static char * PutChunk(char * where, char const * name, size_t dataBytes)
 	return where + ChunkHeaderBytes;
 }
 
+// One of the game's source files, from the repository this test is in. Empty if it can't be read.
+static std::string ReadSourceFile(char const * name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	if (tests == std::string::npos)
+	{
+		return "";
+	}
+
+	std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+	std::stringstream all;
+	all << file.rdbuf();
+	return all.str();
+}
+
+// How many times the text is in the file
+static int TimesIn(std::string const & text, char const * words)
+{
+	int count = 0;
+
+	for (std::string::size_type at = text.find(words); at != std::string::npos; at = text.find(words, at + 1))
+	{
+		count++;
+	}
+
+	return count;
+}
+
+// The reader's own source reads and writes its numbers as 4 bytes: it was read (it has the marker), and no number goes through an
+// unsigned long's address, in any of the three ways it can be written
+static void ReadsFourBytes(char const * file, char const * marker)
+{
+	std::string const source = ReadSourceFile(file);
+	int const casts = TimesIn(source, "(unsigned long*)") + TimesIn(source, "(unsigned long *)") + TimesIn(source, "(unsigned long const *)");
+
+	Check(TimesIn(source, marker) > 0 && casts == 0,
+	      (std::string(file) + " was read, and takes no number through an unsigned long's address (" + std::to_string(casts) + " found)").c_str());
+}
+
 // Whether the chunk, written back as the game writes a level, is these bytes, one for one
 static bool SameBytesBack(Chunk * chunk, char const * bytes, size_t chunkBytes)
 {
@@ -103,21 +152,22 @@ int main()
 {
 	puts("The four-byte numbers test");
 
-	// a track's sound (TRAKSOUN): its ranges 4660 and 22136, a loudness, a pitch, flags, which of the track's 3 sounds it is, and its file
+	// a track's sound (TRAKSOUN): its ranges 1193046 and 6636321, a loudness, a pitch, flags, which of the track's 3 sounds it is, and its
+	// file. Each range has 3 bytes that aren't 0, so a read of 2 bytes would be wrong too, and both are inside the level (FarthestPlace).
 	{
 		File_Chunk file;
 		Parent_File = &file;
 
 		alignas(int) char bytes[ChunkHeaderBytes + 32];
 		char * const data = PutChunk(bytes, "TRAKSOUN", 32);
-		uint32_t const numbers[] = { 0x1234, 0x5678, 100, 0xFFFFFFFD, 0x00010002, 2 };
+		uint32_t const numbers[] = { 0x00123456, 0x00654321, 100, 0xFFFFFFFD, 0x00010002, 2 };
 		memcpy(data, numbers, sizeof(numbers));
 		memcpy(data + 24, "a.wav", 6);
 
 		// the control: the first range read as 8 bytes, as a system with an 8-byte unsigned long would, takes in the second range too
 		uint64_t eightBytes = 0;
 		memcpy(&eightBytes, data, sizeof(eightBytes));
-		Check(eightBytes == 0x0000567800001234ull, "the control: the track's first range read as 8 bytes is 0x0000567800001234, not 0x1234");
+		Check(eightBytes == 0x0065432100123456ull, "the control: the track's first range read as 8 bytes is 0x0065432100123456, not 0x00123456");
 
 		Object_Track_Sound_Chunk * const sound = (Object_Track_Sound_Chunk *)file.DynCreate(bytes);
 		bool const made = sound && !sound->r_u_miscellaneous() && file.error_code == 0;
@@ -125,7 +175,7 @@ int main()
 
 		if (made)
 		{
-			Check(sound->inner_range == 0x1234 && sound->outer_range == 0x5678, "  its two ranges are the file's 4 bytes each: 4660 and 22136");
+			Check(sound->inner_range == 0x00123456 && sound->outer_range == 0x00654321, "  its two ranges are the file's 4 bytes each: 1193046 and 6636321");
 			Check(sound->max_volume == 100 && sound->pitch == -3 && sound->flags == 0x00010002 && sound->index == 2,
 			      "  the numbers after them are the ones the file gives");
 			Check(SameBytesBack(sound, bytes, sizeof(bytes)), "  and written back, it is the same 44 bytes");
@@ -134,14 +184,14 @@ int main()
 		Parent_File = 0;
 	}
 
-	// a break's sound (FRGSOUND): its ranges 4660 and 22136, a loudness, a pitch, a spare number and its file
+	// a break's sound (FRGSOUND): its ranges 1193046 and 6636321, a loudness, a pitch, a spare number and its file
 	{
 		File_Chunk file;
 		Parent_File = &file;
 
 		alignas(int) char bytes[ChunkHeaderBytes + 28];
 		char * const data = PutChunk(bytes, "FRGSOUND", 28);
-		uint32_t const numbers[] = { 0x1234, 0x5678, 100, 0xFFFFFFFD, 7 };
+		uint32_t const numbers[] = { 0x00123456, 0x00654321, 100, 0xFFFFFFFD, 7 };
 		memcpy(data, numbers, sizeof(numbers));
 		memcpy(data + 20, "b.wav", 6);
 
@@ -151,7 +201,7 @@ int main()
 
 		if (made)
 		{
-			Check(sound->inner_range == 0x1234 && sound->outer_range == 0x5678, "  its two ranges are the file's 4 bytes each: 4660 and 22136");
+			Check(sound->inner_range == 0x00123456 && sound->outer_range == 0x00654321, "  its two ranges are the file's 4 bytes each: 1193046 and 6636321");
 			Check(sound->max_volume == 100 && sound->pitch == -3 && sound->pad == 7, "  the numbers after them are the ones the file gives");
 			Check(SameBytesBack(sound, bytes, sizeof(bytes)), "  and written back, it is the same 40 bytes");
 		}
@@ -179,6 +229,11 @@ int main()
 		light.fill_data_block(back);
 		Check(memcmp(back, bytes, sizeof(back)) == 0, "  and written back, it is the same 48 bytes");
 	}
+
+	// the three readers' own source
+	ReadsFourBytes("3dc/win95/chunk_object.cpp", "Object_Track_Sound_Chunk::Object_Track_Sound_Chunk");
+	ReadsFourBytes("3dc/win95/chunk_fragments.cpp", "Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk");
+	ReadsFourBytes("3dc/avp/win95/strategy_chunk.cpp", "LightingStrategy::LightingStrategy");
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
