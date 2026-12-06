@@ -2,6 +2,9 @@
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed the declarations of unused code for making new level files
 //   the environment settings keep hold of the block of bytes they live in
+// Modified 2026-12-06 for the AvP port:
+//   added Generator_Lookups, which finds every generator's extra data and ID in one walk for a level's setup, where asking each
+//   generator walked every chunk beside it each time
 
 #ifndef _avpchunk_hpp_
 #define _avpchunk_hpp_
@@ -10,6 +13,8 @@
 #include "chunk_type.hpp"
 #include "environment_chunk.hpp"
 #include "chunk_sound.hpp"
+
+#include <vector>
 
 #define AVPGENFLAG_MODEFLAGSSET 0x00000001
 
@@ -70,10 +75,13 @@ public:
 
 	char * name;
 
+	// The generator's ID: the level's name and its own, hashed. One step while a Generator_Lookups answers for it (below).
 	ObjectID CalculateID();
 	virtual void fill_data_block (char * data_start);
 	virtual size_t size_chunk ();
 
+	// The first extra data chunk beside this generator whose first name chunk has its name, or none. One step while a
+	// Generator_Lookups answers for it (below).
 	AVP_Generator_Extra_Data_Chunk* get_extra_data_chunk();
 
 	AVP_Generator_Extended_Settings_Chunk* get_extended_settings();
@@ -83,8 +91,45 @@ public:
 private:
 
 	friend class Special_Objects_Chunk;
-			
-	
+
+	// What a Generator_Lookups found for this generator, kept only while it lives: its extra data chunk (or none) and its ID.
+	// Only that class sets these. (Added 2026-12-06 for the AvP port.)
+	bool looked_up = false;
+	AVP_Generator_Extra_Data_Chunk * looked_up_extra_data = 0;
+	ObjectID looked_up_id = { 0, 0 };
+
+	// The level's name, as a generator finds it: the first RIFFNAME in the chunk its Special_Objects_Chunk is in, or none. A
+	// member, as only a generator may read a Special_Objects_Chunk's parent. (Added 2026-12-06 for the AvP port.)
+	static const char * LevelNameFor(Special_Objects_Chunk * special_objects);
+
+	friend class Generator_Lookups;
+};
+
+// EVERY GENERATOR'S LOOKUPS, ONCE FOR A LEVEL (added 2026-12-06 for the AvP port).
+//
+// A generator finds its extra data by walking every chunk beside it for the one with its name (get_extra_data_chunk), and finds the
+// level's name for its ID by walking every chunk one level up (CalculateID). The game's setup asks each generator several times, so
+// G generators took about G x G steps for their extra data, and G x M for their IDs beside M more chunks one level up (measured
+// 2026-12-06: 21,845 generators took a minute; 2,048 beside 8,192 more RIFFNAMEs 1.6 s), and a level file can hold more of both.
+// While one of these lives, every generator in one Special_Objects_Chunk answers both in one step, from what was found in one
+// walk of it: the same answers, by the same rules (the first extra data chunk whose first name chunk has the generator's name, and
+// the first RIFFNAME), worked out by the same code. When it goes, the generators walk again.
+//
+// Its answers stay right only while no generator, extra data chunk, name chunk or RIFFNAME there is made, thrown away or renamed.
+// The game's setup makes one around its loops over the generators (setup_generators in object_setup.cpp and InitNPCs in
+// npcsetup.cpp), which do none of those.
+class Generator_Lookups
+{
+public:
+	explicit Generator_Lookups(Special_Objects_Chunk * special_objects);
+	~Generator_Lookups();
+
+	Generator_Lookups(const Generator_Lookups &) = delete;
+	Generator_Lookups & operator=(const Generator_Lookups &) = delete;
+
+private:
+	// The generators this one answers for, to tell them when it goes
+	std::vector<AVP_Generator_Chunk *> generators;
 };
 
 //For attaching extra data to the generators and badguys
