@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   whether a sequence can be played checks its frames' places itself, with the same check as the level is read: FramesByPlace
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it
 //   counted lists are measured against their chunks before they're made
@@ -8,8 +10,6 @@
 //   a sequence the game couldn't play refuses the level: see StartTimeFits
 //   how far a frame moves an object has to stay inside the level, as CheckPlace in chunk.hpp says (2026-11-14)
 //   how a frame turns an object has to fit, as CheckTurn in chunk.hpp says (2026-11-14)
-// Modified 2026-12-06 for the AvP port:
-//   whether a sequence can be played checks its frames' places itself, with the same check as the level is read: FramesByPlace
 
 #include "hierarchy_chunk.hpp"
 #include "animation_objects.hpp"

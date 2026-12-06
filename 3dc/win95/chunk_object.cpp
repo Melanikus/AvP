@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   an object's module data is only made inside an object: the module chunks inside it take the chunk holding it for one
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   object headers in level files are read without going past their end, and names and other text are
 //   copied using their exact measured length, so they always fit; code only the level editor used was removed
@@ -19,8 +21,6 @@
 //   a module's amount of echo has to be a real number
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   an item in a module's list of what it can see may have no flags, and a module only the flags a level maker can set
-// Modified 2026-12-06 for the AvP port:
-//   an object's module data is only made inside an object: the module chunks inside it take the chunk holding it for one
 
 #include <string>
 #include "chunk.hpp"
