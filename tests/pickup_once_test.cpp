@@ -15,10 +15,15 @@
 //
 // Walking into a pod needs a running game with such a level, so this test reads the game's own source instead, as
 // tests/ammo_pickup_number_test.cpp does, and fails if the fix is taken away. It reads the switch on the object's type in
-// MaintainPlayersInventory, and follows each case as the program would, from its label to the first break after it:
+// MaintainPlayersInventory, with its comments taken out, and follows each case as the program would: from its label down to the break
+// that ends it, through any case below that it falls into. Only a break that is a statement of its own at the case's own level ends a
+// case: not one inside braces opened after the label (a loop's, an if's), apart from a case's own block, and not the one statement of an
+// if, an else, a for or a while.
 //   1. it finds the kinds of thing the player can pick up, the pheromone pod among them (so the checks below have something to look at);
 //   2. each kind, followed to its break, removes the object once: one RemovePickedUpObject, never two. Each kind is a line of its own, so
-//      one that falls into the next shows by name.
+//      one that falls into the next shows by name;
+//   3. the way a case is followed, tried on made-up switches: a case with its break removes once, and one whose break is only in a
+//      comment, is an if's, or is a loop's own, falls into the next case and removes twice.
 // The test looks for the code as it's written, so a change of spelling, the same in meaning, fails it too: change the text here with it.
 //
 // HOW IT RUNS
@@ -26,7 +31,8 @@
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It needs no game files. /FC in its
 // settings is how the source files are found.
 //
-// RED FIRST: on 537ea9db, check 2 fails for the pheromone pod (two removals), and passes for the 11 other kinds.
+// RED FIRST: on 537ea9db, check 2 fails for the pheromone pod (two removals), and passes for the 11 other kinds; 1 and 3 pass. With the
+// fix, but its break written as "// break;" or as "if (0) break;", check 2 fails for the pod again.
 #include <stdio.h>
 
 #include <fstream>
@@ -97,11 +103,67 @@ static int CountOf(std::string const &text, std::string const &what)
 	return count;
 }
 
-// One case of the switch: its label's name, and where the label starts
+// The text with its comments taken out: from // to the end of the line, and from /* to */ (left as one space). Text in quotes is kept as
+// it is, so a // inside a string isn't taken for a comment.
+static std::string WithoutComments(std::string const &text)
+{
+	std::string plain;
+	plain.reserve(text.size());
+	std::string::size_type at = 0;
+
+	while (at < text.size())
+	{
+		char const letter = text[at];
+		bool const twoLeft = at + 1 < text.size();
+
+		if (letter == '"' || letter == '\'')
+		{
+			// Up to the closing quote; a quote after a backslash doesn't close it
+			plain += text[at++];
+
+			while (at < text.size() && text[at] != letter)
+			{
+				if (text[at] == '\\' && at + 1 < text.size())
+				{
+					plain += text[at++];
+				}
+
+				plain += text[at++];
+			}
+
+			if (at < text.size())
+			{
+				plain += text[at++];
+			}
+		}
+		else if (letter == '/' && twoLeft && text[at + 1] == '/')
+		{
+			while (at < text.size() && text[at] != '\n')
+			{
+				at++;
+			}
+		}
+		else if (letter == '/' && twoLeft && text[at + 1] == '*')
+		{
+			std::string::size_type const end = text.find("*/", at + 2);
+			plain += ' ';
+			at = end == std::string::npos ? text.size() : end + 2;
+		}
+		else
+		{
+			plain += text[at++];
+		}
+	}
+
+	return plain;
+}
+
+// One case of the switch: its label's name, where the label starts, and where its ':' is
 struct CaseLabel
 {
 	std::string name;
 	std::string::size_type at;
+	std::string::size_type colon;
 };
 
 // Every case label in the switch's text: the word "case" with a space or a tab before it, then a space or "(", up to the ':'
@@ -130,11 +192,121 @@ static std::vector<CaseLabel> CaseLabels(std::string const &theSwitch)
 				}
 			}
 
-			labels.push_back({ plainName, at });
+			labels.push_back({ plainName, at, colon });
 		}
 	}
 
 	return labels;
+}
+
+static bool IsSpace(char letter)
+{
+	return letter == ' ' || letter == '\t' || letter == '\n';
+}
+
+static bool IsPartOfAName(char letter)
+{
+	return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '_';
+}
+
+// Where the last character before this place that isn't a space is, or npos
+static std::string::size_type LastLetterBefore(std::string const &text, std::string::size_type at)
+{
+	while (at > 0)
+	{
+		at--;
+
+		if (!IsSpace(text[at]))
+		{
+			return at;
+		}
+	}
+
+	return std::string::npos;
+}
+
+// Where the program goes from a case label: the text from the label down to the break that ends the case, through any case below that it
+// falls into, or to the end of the switch. A break ends the case only when it is a statement of its own at the case's own level:
+//   - no brace opened since the label is still open, apart from a case's own block (a "{" just after a case's ":"), so a loop's or an
+//     if's own break doesn't end it;
+//   - and what comes before it ends a statement or opens or closes a block (";", "{", "}", or a label's ":"), so the one statement of an
+//     if ("if (...) break;"), an else, a for or a while doesn't end it either.
+static std::string FollowedFrom(std::string const &theSwitch, std::vector<CaseLabel> const &labels, CaseLabel const &from)
+{
+	std::vector<bool> open; // each brace opened since the label, and whether it is a case's own block
+	int notCaseBlocks = 0;
+	std::string const breakWord = "break";
+
+	for (std::string::size_type at = from.at; at < theSwitch.size(); at++)
+	{
+		char const letter = theSwitch[at];
+
+		if (letter == '{')
+		{
+			std::string::size_type const before = LastLetterBefore(theSwitch, at);
+			bool caseBlock = false;
+
+			for (CaseLabel const &label : labels)
+			{
+				if (label.colon == before)
+				{
+					caseBlock = true;
+				}
+			}
+
+			open.push_back(caseBlock);
+			notCaseBlocks += caseBlock ? 0 : 1;
+		}
+		else if (letter == '}')
+		{
+			if (open.empty())
+			{
+				return theSwitch.substr(from.at, at - from.at);
+			}
+
+			notCaseBlocks -= open.back() ? 0 : 1;
+			open.pop_back();
+		}
+		else if (theSwitch.compare(at, breakWord.size(), breakWord) == 0 && (at == 0 || !IsPartOfAName(theSwitch[at - 1])))
+		{
+			std::string::size_type after = at + breakWord.size();
+
+			while (after < theSwitch.size() && IsSpace(theSwitch[after]))
+			{
+				after++;
+			}
+
+			std::string::size_type const before = LastLetterBefore(theSwitch, at);
+			bool const ownStatement = before == std::string::npos || theSwitch[before] == ';' || theSwitch[before] == '{' ||
+				theSwitch[before] == '}' || theSwitch[before] == ':';
+
+			if (after < theSwitch.size() && theSwitch[after] == ';' && notCaseBlocks == 0 && ownStatement)
+			{
+				return theSwitch.substr(from.at, at - from.at);
+			}
+		}
+	}
+
+	return theSwitch.substr(from.at);
+}
+
+static std::string const kRemoval = "RemovePickedUpObject(collidedWith)";
+
+// How many times a switch's case removes the object, followed as above; -1 if there is no such case
+static int RemovalsIn(std::string const &theSwitch, std::string const &caseName)
+{
+	std::string const plain = WithoutComments(theSwitch);
+	std::vector<CaseLabel> const labels = CaseLabels(plain);
+
+	for (CaseLabel const &label : labels)
+	{
+		if (label.name == caseName)
+		{
+			return CountOf(FollowedFrom(plain, labels, label), kRemoval);
+		}
+	}
+
+	return -1;
 }
 
 static void TestEachKindIsPickedUpOnce()
@@ -143,7 +315,7 @@ static void TestEachKindIsPickedUpOnce()
 
 	std::string const inventory = Between(ReadSourceFile("3dc/avp/inventory.cpp"), "void MaintainPlayersInventory(void)\n{", "\n}\n");
 	std::string const theSwitch = Between(inventory, "switch(objStatPtr->typeId)", "default: ;");
-	std::vector<CaseLabel> const labels = CaseLabels(theSwitch);
+	std::vector<CaseLabel> const labels = CaseLabels(WithoutComments(theSwitch));
 
 	bool podFound = false;
 
@@ -158,23 +330,62 @@ static void TestEachKindIsPickedUpOnce()
 	Check(labels.size() > 1 && podFound,
 		"it finds " + std::to_string(labels.size()) + " kinds to pick up, the pheromone pod among them, so the checks below have something to look at");
 
-	std::string const removal = "RemovePickedUpObject(collidedWith)";
-
 	for (CaseLabel const &label : labels)
 	{
-		// Followed as the program goes: from the label down to the first break, through any case below it that it falls into
-		std::string::size_type const end = theSwitch.find("break;", label.at);
-		std::string const path = theSwitch.substr(label.at, end == std::string::npos ? std::string::npos : end - label.at);
-		int const removals = CountOf(path, removal);
+		int const removals = RemovalsIn(theSwitch, label.name);
 
 		Check(removals == 1, label.name + ": followed to its break, it removes the object once (" + std::to_string(removals) +
 			" removals): a case with no break falls into the next and removes it again, its sound and its event too");
 	}
 }
 
+// A made-up switch of two cases, A and B, each removing the object; A ends with the text given
+static std::string MadeUpSwitch(std::string const &endOfA)
+{
+	return "switch(objStatPtr->typeId)\n{\n\tcase(A):\n\t{\n\t\t" + kRemoval + ";\n" + endOfA + "\t}\n\tcase B:\n\t{\n\t\t" + kRemoval +
+		";\n\t\tbreak;\n\t}\n\tdefault: ;";
+}
+
+static void TestTheWayACaseIsFollowed()
+{
+	puts("The way a case is followed, on made-up switches of two cases, A and B:");
+
+	struct Ending
+	{
+		char const *text;
+		int removals;
+		char const *what;
+	};
+
+	Ending const endings[] = {
+		{ "\t\tbreak;\n", 1, "A ends with its break: it removes once (the control)" },
+		{ "\t\tif (AbleToPickupThis())\n\t\t{\n\t\t\tNote();\n\t\t}\n\t\tbreak;\n", 1, "A's break after an if's braces ends it: once" },
+		{ "\t\t// break;\n", 2, "A's break only in a // comment doesn't end it: it falls into B, twice" },
+		{ "\t\t/* break; */\n", 2, "A's break only in a /* */ comment doesn't end it: twice" },
+		{ "\t\tif (0) break;\n", 2, "an if's break, with no braces, doesn't end A: twice" },
+		{ "\t\tif (0) { break; }\n", 2, "an if's break, in its braces, doesn't end A: twice" },
+		{ "\t\tif (1) Note(); else break;\n", 2, "an else's break doesn't end A: twice" },
+		{ "\t\tfor (int i = 0; i < 1; i++) { break; }\n", 2, "a loop's own break, after the removal, doesn't end A: twice" },
+		{ "\t\twhile (1) break;\n", 2, "a loop's one statement, a break, doesn't end A: twice" },
+	};
+
+	for (Ending const &ending : endings)
+	{
+		int const removals = RemovalsIn(MadeUpSwitch(ending.text), "A");
+		Check(removals == ending.removals, std::string(ending.what) + " (" + std::to_string(removals) + ")");
+	}
+
+	// The loop's own break before the removal, and A's break taken out: the removal is still followed to, and on into B
+	std::string const loopFirst = "switch(objStatPtr->typeId)\n{\n\tcase(A):\n\t{\n\t\tfor (;;) { break; }\n\t\t" + kRemoval +
+		";\n\t}\n\tcase B:\n\t{\n\t\t" + kRemoval + ";\n\t\tbreak;\n\t}\n\tdefault: ;";
+	int const removals = RemovalsIn(loopFirst, "A");
+	Check(removals == 2, "a loop's own break, before the removal, doesn't end A: twice (" + std::to_string(removals) + ")");
+}
+
 int main()
 {
 	TestEachKindIsPickedUpOnce();
+	TestTheWayACaseIsFollowed();
 
 	printf("%s\n", checksFailed ? "SOME CHECKS FAILED" : "all checks passed");
 	return checksFailed ? 1 : 0;
