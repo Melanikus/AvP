@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
 //   an R6 switch reads and writes all 44 bytes it says it has
+//   a switch's security level has to be 0 to 31, one bit of the player's clearances
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   an ID's name is built in text that grows as needed instead of a fixed 100-byte box
 //   a strategy reads from a copy of its chunk and has to be exactly its own size, and every counted list is measured first
@@ -32,6 +33,18 @@ static int const MostLevelMessages = 450;
 static void CheckMessageNumber(int number)
 {
 	if (number < 0 || number > MostLevelMessages)
+	{
+		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	}
+}
+
+// A number from the file that picks one bit of a 32-bit number, as 1<<number, has to be 0 to 31: a shift by less than 0, or by 32 or more,
+// is undefined in C++. A switch's security level is one: it picks a bit of the player's clearances (ReturnPlayerSecurityClearance,
+// inventory.cpp, whose only check is an assert a release build leaves out). Every one of the 1,174 switches in the game's own levels has
+// level 0, which means it needs none. (Added 2026-12-06 for the AvP port; tests/bit_number_test.cpp)
+static void CheckBitNumber(int number)
+{
+	if (number < 0 || number >= 32)
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 	}
@@ -769,6 +782,7 @@ BinSwitchStrategy::BinSwitchStrategy(const char* data_start,size_t /*size*/)
 	Time=*(int*)data_start;
 	data_start+=4;
 	Security=*(int*)data_start;
+	CheckBitNumber(Security);
 	data_start+=4;
 	Target=*(SwitchTarget*)data_start;
 }
@@ -949,6 +963,7 @@ MultiSwitchStrategy::MultiSwitchStrategy(const char* data_start,size_t size)
 	Time=*(int*) data_start;
 	data_start+=4;
 	Security=*(int*) data_start;
+	CheckBitNumber(Security);
 	data_start+=4;
 
 	NumTargets=ReadListCount(start,data_start,size,sizeof(SwitchTarget));
