@@ -5,6 +5,10 @@
 
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   its Between is the shared one in source_slice.h, so a marker that isn't there is a failed check of its own (SOURCE-SLICE-1, #128)
+// Modified 2026-12-06 for the AvP port:
+//   the sun's launch words and its SUN and SUNTIME (TheSunsWords); LATTICE's words (WordsForTheLattice)
+//   PULSAR's number and a running day's seconds read through sun_light.h (TheSunsWords)
+//   every field of the sky a level chose is copied out and given back (TheSkyKeptWhole)
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -937,6 +941,432 @@ static void PuttingTheTuningBack()
 	Check(!ShadowTuning_PutBack(numbers, 0), "and no numbers is nothing to do");
 }
 
+// THE SUN'S WORDS (added 2026-12-06 for the AvP port). The sun's launch words read their numbers whole: strtol read "-renderair=3x" as 3
+// and an empty "-renderair=" as 0. And SUN with a place, and SUNTIME, stop a running day or show first: it moved the sun away at once,
+// while the answer said the sun stood where it was put. These only read the source; command_line_word_test pins CommandLineWholeNumber.
+// Also (added 2026-12-06 for the AvP port): PULSAR reads its number with sun_light.h's reader, and a running day is held to the shortest.
+static void TheSunsWords()
+{
+	std::string const launch = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const sunWords = Between(launch, "// the air of the world from the start, -renderair=", "// the sun up from the start where it is wanted, -rendersunat=");
+	// each word, and where winmain.cpp holds what follows it
+	char const *const words[][2] = { { "-renderair=", "airSwitch" }, { "-renderpulsar=", "pulsarSwitch" }, { "-renderlattice=", "latticeSwitch" },
+		{ "-renderdots=", "dotsSwitch" }, { "-rendersunshow=", "showSwitch" }, { "-rendersunday=", "daySwitch" }, { "-rendersunstart=", "startSwitch" } };
+
+	for (auto const &word : words)
+	{
+		// its own number, read whole: CommandLineWholeNumber(<its switch> + strlen("<word>"), &<its own number>)
+		std::string const read = std::string("CommandLineWholeNumber(") + word[1] + " + strlen(\"" + word[0] + "\"), &";
+
+		Check(Has(sunWords, read.c_str()), std::string("SOURCE: ") + word[0] + " reads its number whole, on its own");
+	}
+
+	Check(CountOf(sunWords, "CommandLineWholeNumber(") == 7 && CountOf(sunWords, "strtol(") == 0, "SOURCE: all seven, and none with strtol");
+	Check(Has(sunWords, "else if (startSwitch)\n\t\t\t{\n\t\t\t\tLogString(\"sun: -rendersunstart= dropped:"), "SOURCE: -rendersunstart= with no -rendersunday= says it was dropped");
+
+	std::string const stopper = Between(render, "static char const *SunStopsTheRunningDay()", "\n}\n");
+	std::string const sun = Between(render, "void SunCommand(char *words)", "\n}\n");
+	std::string const sunTime = Between(render, "void SunTimeCommand(char *words)", "\n}\n");
+
+	Check(Has(stopper, "if (!SunLight_DayIsRunning())") && Has(stopper, "SunLight_RunDay(0.0f, 32, 0);"), "SOURCE: a running day or show is stopped by a day of 0 seconds, which ends both");
+	Check(Has(stopper, "bool const show = SunLight_ShowRuns();"), "SOURCE: and a show is named as a show from the moment it is set going, before its first arc has a name");
+
+	// the stop can put on the show's next star, so the sun is read after it, never before (the next arc's star under the old one's colour)
+	Check(Has(sun, "else if (length > 0)\n\t{\n") &&
+		Has(sun, "\t\tstopped = SunStopsTheRunningDay();\n\t\tsun = SunLight_Now();\n\t\t(void)SunSums::SunFromWords(start, length, &sun);\n\t}\n\n\tSunLight_Set(sun);"),
+		"SOURCE: SUN with a place stops it, reads the sun after the stop and puts its words on it again, before the sun is put there");
+	Check(CountOf(sun, "%d%s\", sun.direction") == 1 && Has(sun, "\"SUN OFF%s\", stopped"), "SOURCE: and its answer says so");
+
+	std::string::size_type const stops = sunTime.find("SunStopsTheRunningDay();");
+	std::string::size_type const reads = sunTime.find("SunLight_Now()");
+	std::string::size_type const sets = sunTime.find("SunLight_Set(");
+
+	Check(stops != std::string::npos && sets != std::string::npos && stops < sets, "SOURCE: SUNTIME stops it before the sun is put there");
+	Check(stops != std::string::npos && reads != std::string::npos && stops < reads, "SOURCE: and reads the sun after the stop, never before");
+	Check(CountOf(sunTime, ", stopped);") == 2, "SOURCE: and both its answers, by day and at night, say so");
+
+	// PULSAR reads its number with SunSums::PulsarTurnsFromWords, which sun_sums_test hands every number to, and has no digit reader of its
+	// own: its own read only one or two digits. And a running day keeps its seconds through SunSums::HeldDaySeconds, which sun_sums_test
+	// pins too (added 2026-12-06 for the AvP port)
+	std::string const pulsar = Between(render, "void PulsarCommand(char *words)", "\n}\n");
+	std::string const runDay = Between(ReadSourceFile("3dc/sun_light.cpp"), "void SunLight_RunDay(float secondsADay, int latitude, int startMinutes)", "\n}\n");
+
+	Check(Has(pulsar, "int const turns = SunSums::PulsarTurnsFromWords(start, length);") && CountOf(pulsar, "'0'") == 0,
+		"SOURCE: PULSAR reads its number with SunSums::PulsarTurnsFromWords, and with no digit reader of its own");
+	Check(Has(runDay, "\tdaySeconds = SunSums::HeldDaySeconds(secondsADay);") && CountOf(runDay, "daySeconds = ") == 1,
+		"SOURCE: SunLight_RunDay keeps a day's seconds only through SunSums::HeldDaySeconds");
+}
+
+// A name's letters, digits and hyphens are all part of it (the airs' names are like C60-FULLERENE)
+static bool PartOfAName(char letter)
+{
+	return isalnum(static_cast<unsigned char>(letter)) || letter == '-';
+}
+
+// Whether a name is in a text as a name of its own: ICE isn't there just because a longer word holds it, nor SULPHUR because
+// SULPHUR-POLY is
+static bool NamesWord(std::string const &text, std::string const &word)
+{
+	std::string::size_type place = 0;
+
+	while (!word.empty() && (place = text.find(word, place)) != std::string::npos)
+	{
+		std::string::size_type const end = place + word.size();
+		bool const before = place == 0 || !PartOfAName(text[place - 1]);
+		bool const after = end >= text.size() || !PartOfAName(text[end]);
+
+		if (before && after)
+		{
+			return true;
+		}
+
+		place = end;
+	}
+
+	return false;
+}
+
+static std::string Lowered(std::string text)
+{
+	for (char &letter : text)
+	{
+		letter = static_cast<char>(tolower(static_cast<unsigned char>(letter)));
+	}
+
+	return text;
+}
+
+// The first words in quotes of each row of a table written as rows of "{ "<name>", ...": the airs' names, or the cargoes'
+static std::vector<std::string> RowNames(std::string const &table)
+{
+	std::vector<std::string> names;
+	std::string::size_type place = 0;
+
+	while ((place = table.find("{ \"", place)) != std::string::npos)
+	{
+		std::string::size_type const end = table.find('"', place + 3);
+
+		if (end == std::string::npos)
+		{
+			break;
+		}
+
+		names.push_back(table.substr(place + 3, end - place - 3));
+		place = end;
+	}
+
+	return names;
+}
+
+// THE AIRS' NAMES (added 2026-12-06 for the AvP port): every air of sun_light.h's table (AirOf) is named where a player or a run looks for
+// it: AIR's answer to a word it doesn't know, AIR's help, and -renderair's comment. An answer keeps 99 letters (SaySwitch), so AIR's is
+// said in lines of 99 or fewer: with 17 airs it was one line of 147, and the screen showed it cut at "...HELIUM, NE". -renderair's answer
+// takes its last number from the table's (kAirs less one), so it can't fall behind. And what a cargo does besides its colour
+// (SunSums::CargoOf's list, which EffectsOf reads) goes by the air's name, so a name there that is no air's, mistyped or left behind by
+// a rename, would do nothing, without a word.
+static void TheAirsNames()
+{
+	std::string const sun = ReadSourceFile("3dc/sun_light.h");
+	std::vector<std::string> const names = RowNames(Between(sun, "static const Air airs[kAirs] =", "return airs["));
+	std::vector<std::string> const cargoes = RowNames(Between(sun, "static const CargoEffects cargoes[] =", "};"));
+	std::string const refusal = Between(ReadSourceFile("3dc/d3d_render.cpp"), "\tSaySwitch(\"AIR TAKES", "\n}\n");
+	std::string const help = Between(ReadSourceFile("3dc/avp/game_commands.cpp"), "\t\t\"AIR\",\n", "AirCommand");
+	std::string const launch = Lowered(Between(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "// the air of the world from the start, -renderair=",
+		"// a pulsar for a sun from the start, -renderpulsar="));
+	std::string::size_type place = 0;
+	std::string noAir;
+
+	for (std::string const &cargo : cargoes)
+	{
+		noAir += (std::find(names.begin(), names.end(), cargo) != names.end()) ? "" : " " + cargo;
+	}
+
+	Check(!cargoes.empty() && noAir.empty(), "SOURCE: every cargo whose effects are listed (" + std::to_string(cargoes.size()) + ") is an air of the table" +
+		(noAir.empty() ? "" : " (no air:" + noAir + ")"));
+
+	// kAirs as written, "int const kAirs = <digits>;"
+	std::string::size_type const count = sun.find("int const kAirs = ");
+	std::string::size_type const digits = (count == std::string::npos) ? sun.size() : count + 18;   // 18: the words before the number
+	int airs = 0;
+
+	for (std::string::size_type at = digits; at < sun.size() && isdigit(static_cast<unsigned char>(sun[at])); at++)
+	{
+		airs = airs * 10 + (sun[at] - '0');
+	}
+
+	Check(airs > 0 && (int)names.size() == airs, "SOURCE: the table of airs has a named row for each of its kAirs (" + std::to_string(names.size()) + " of " +
+		std::to_string(airs) + ")");
+
+	std::string notAnswered, notHelped, notLaunched;
+
+	for (std::string const &name : names)
+	{
+		notAnswered += NamesWord(refusal, name) ? "" : " " + name;
+		notHelped += NamesWord(help, name) ? "" : " " + name;
+		notLaunched += NamesWord(launch, Lowered(name)) ? "" : " " + name;
+	}
+
+	Check(notAnswered.empty(), "SOURCE: AIR's answer to a word it doesn't know names every air" + (notAnswered.empty() ? "" : " (left out:" + notAnswered + ")"));
+	Check(notHelped.empty(), "SOURCE: AIR's help names every air" + (notHelped.empty() ? "" : " (left out:" + notHelped + ")"));
+	Check(notLaunched.empty(), "SOURCE: -renderair='s comment names every air" + (notLaunched.empty() ? "" : " (left out:" + notLaunched + ")"));
+
+	// each line of the answer, SaySwitch("<line>");
+	int lines = 0;
+	size_t longest = 0;
+
+	place = 0;
+
+	while ((place = refusal.find("SaySwitch(\"", place)) != std::string::npos)
+	{
+		std::string::size_type const end = refusal.find("\");", place);
+
+		if (end == std::string::npos)
+		{
+			break;
+		}
+
+		lines++;
+		longest = (end - place - 11 > longest) ? end - place - 11 : longest;   // 11: SaySwitch(" before the line
+		place = end;
+	}
+
+	Check(lines >= 1 && longest <= 99, "SOURCE: in lines of 99 letters or fewer, all an answer keeps (" + std::to_string(lines) + " lines, the longest " +
+		std::to_string(longest) + ")");
+	Check(Has(launch, "std::to_string(sunsums::kairs - 1)") && !Has(launch, "0 to 16"), "SOURCE: -renderair='s answer ends its numbers at the table's last");
+}
+
+// LATTICE'S WORDS (added 2026-12-06 for the AvP port): a thickness in hundredths, 0 to 300, OFF, MIRROR or MIRROR OFF, and nothing else
+// (view_switches.h, SwitchWords_LatticeAsk). A refused word must leave the number as it was, so each row starts it at one no word gives.
+// The last rows read the source: the console has the word, and the word does what its words asked and nothing else.
+static void WordsForTheLattice()
+{
+	int const untouched = -12345;
+	struct Row
+	{
+		char const *words;
+		int asked;
+		int number;
+	};
+	Row const rows[] = {
+		{ "100", kLatticeThickness, 100 }, { "0", kLatticeThickness, 0 }, { "300", kLatticeThickness, 300 }, { "  150\t ", kLatticeThickness, 150 },
+		{ "007", kLatticeThickness, 7 }, { "OFF", kLatticeThickness, -1 }, { "off", kLatticeThickness, -1 }, { "MIRROR", kLatticeMirror, 1 },
+		{ "mirror", kLatticeMirror, 1 }, { "MIRROR OFF", kLatticeMirror, 0 }, { " Mirror \t Off ", kLatticeMirror, 0 },
+		// refused: nothing; past 300; four digits; a sign; not a whole number; two numbers; other words
+		{ "", kLatticeRefused, untouched }, { "   ", kLatticeRefused, untouched }, { "301", kLatticeRefused, untouched },
+		{ "999", kLatticeRefused, untouched }, { "1000", kLatticeRefused, untouched }, { "0100", kLatticeRefused, untouched },
+		{ "-1", kLatticeRefused, untouched }, { "+5", kLatticeRefused, untouched }, { "1E2", kLatticeRefused, untouched },
+		{ "1.5", kLatticeRefused, untouched }, { "12 3", kLatticeRefused, untouched }, { "12a", kLatticeRefused, untouched },
+		{ "ABC", kLatticeRefused, untouched }, { "ON", kLatticeRefused, untouched }, { "MIRROROFF", kLatticeRefused, untouched },
+		{ "MIRROR ON", kLatticeRefused, untouched }, { "MIRROR OFF NOW", kLatticeRefused, untouched }, { "MIRROR 1", kLatticeRefused, untouched },
+		{ "MIRRORS", kLatticeRefused, untouched }, { "OFF MIRROR", kLatticeRefused, untouched }, { "OFF OFF", kLatticeRefused, untouched },
+	};
+
+	for (Row const &row : rows)
+	{
+		int number = untouched;
+		int const asked = SwitchWords_LatticeAsk(row.words, &number);
+		char what[120];
+
+		snprintf(what, sizeof(what), "LATTICE \"%s\": %s, the number %d (got %d, %d)", row.words,
+			row.asked == kLatticeThickness ? "a thickness" : row.asked == kLatticeMirror ? "the mirror" : "refused", row.number, asked, number);
+		Check(asked == row.asked && number == row.number, what);
+	}
+
+	int number = untouched;
+
+	Check(SwitchWords_LatticeAsk(nullptr, &number) == kLatticeRefused && number == untouched, "LATTICE with no words at all (a null): refused");
+
+	std::string const sun = ReadSourceFile("3dc/sun_light.h");
+
+	Check(kLatticeMostHundredths == 300 && Has(sun, "float const kThickestLattice = 3.0f;"), "SOURCE: the most it takes, 300, is sun_light.h's thickest lattice, 3");
+
+	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
+	std::string const word = Between(render, "void LatticeCommand(char *words)", "\n}\n");
+	char const *const refusal = "LATTICE TAKES HOW THICK IT IS IN HUNDREDTHS, 0 TO 300, LIKE 100; OR OFF; OR MIRROR, OR MIRROR OFF";
+
+	Check(Has(commands, "\"LATTICE\",") && Has(commands, "LatticeCommand"), "SOURCE: the console has LATTICE");
+	Check(CountOf(word, "SwitchWords_LatticeAsk(") == 1 && Has(word, "SwitchWords_LatticeAsk(words ? words : \"\", &number)"), "SOURCE: it reads its words once, with the rule above");
+	Check(Has(word, "SunLight_SetLatticeMirror(number == 1);") && Has(word, "SunLight_SetLattice(-1);") && Has(word, "SunLight_SetLattice(number);") &&
+		CountOf(word, "SunLight_SetLatticeMirror(") == 1 && CountOf(word, "SunLight_SetLattice(") == 2,
+		"SOURCE: the mirror, OFF and a thickness each set what they asked for, and nothing else sets the lattice");
+	Check(word.find("if (asked == kLatticeMirror)") < word.find("SunLight_SetLatticeMirror(") &&
+		word.find("if (asked != kLatticeThickness)") < word.find("SunLight_SetLattice("), "SOURCE: the mirror is set only when asked, and a refused word returns before anything is set");
+	Check(Has(word, refusal) && strlen(refusal) <= 99, "SOURCE: and says what it takes, in the 99 letters an answer keeps");
+
+	// a thickness and the mirror show only under a lattice's air, so their answers say so: under Earth's air the screen doesn't change,
+	// and an answer that didn't say why would read as LATTICE doing nothing
+	Check(Has(word, "\"LATTICE MIRROR: A WHITE OVERCAST WITH NO DISC, UNDER A SHIELDED AIR\"") &&
+		Has(word, "\"LATTICE %d: THE WORLD %d.%d TIMES CLOSER TO ITS STAR, UNDER A SHIELDED AIR\""),
+		"SOURCE: the answers to MIRROR and to a thickness say they show only under a shielded air");
+
+	// OFF's answer and help say what no thickness means: as thick as a compound's cargo can bear, or with no cargo as thick as the star
+	// needs, 2 (200 hundredths) for a star that is only a point and 1 for the rest. They are tied to the whole of the rule that does it,
+	// ThicknessNow: its three ways out, in that order, and no other. A new way out fails here, so the words are looked at again (the
+	// cargo's way came in on 2026-12-06 while this tie checked only the last line, and the words went stale without a red)
+	std::string const sunCode = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const rule = Between(sunCode, "static float ThicknessNow()", "\n}\n");
+	std::string::size_type const asked = rule.find("return latticeThick;");
+	std::string::size_type const cargo = rule.find("return SunSums::HeldThickness(bears);");
+	std::string::size_type const star = rule.find("return (StarWidthNow() < SunSums::kPinpointUnder) ? 2.0f : 1.0f;");
+	char const *const off = "LATTICE OFF: AS ITS CARGO BEARS, OR 200 FOR A POINT STAR, 100 FOR THE REST";
+	std::string help = Between(commands, "\t\t\"LATTICE\",\n", "LatticeCommand");
+
+	// the help's lines are one sentence in the game: the pieces of a string the compiler joins are joined here too
+	for (std::string::size_type place = help.find("\"\n\t\t\""); place != std::string::npos; place = help.find("\"\n\t\t\""))
+	{
+		help.erase(place, 5);
+	}
+
+	Check(asked != std::string::npos && cargo != std::string::npos && star != std::string::npos && asked < cargo && cargo < star &&
+		CountOf(rule, "return ") == 3 && Has(rule, "SunSums::EffectsOf(SunSums::AirOf(airNow).name).bears"),
+		"SOURCE: with none asked for, a lattice is as thick as its cargo bears, or with no cargo 2 for a point star and 1 for any other: "
+		"those three ways out, in that order, and no other");
+	Check(Has(word, off) && strlen(off) <= 99 &&
+		Has(help, "OFF: AS THICK AS ITS CARGO CAN BEAR, OR WITH NO CARGO AS ITS STAR NEEDS, "
+			"200 FOR A STAR THAT IS ONLY A POINT (THE HOT ONES, A PULSAR), 100 FOR THE REST."),
+		"SOURCE: and OFF's answer (in the 99 letters) and its help say so");
+}
+
+// DOTS' WORDS (added 2026-12-06 for the AvP port): how big the CDSE-QDOT lattice's dots are, 0 to 100, or OFF, and nothing else
+// (view_switches.h, SwitchWords_DotsAsk). A refused word must leave the number as it was, so each row starts it at one no word gives.
+// The last rows read the source: the console has the word, the word reads its words once, and a refused word sets nothing. The launch
+// word -renderdots= is read whole with the other sun words (TheSunsWords).
+static void WordsForTheDots()
+{
+	int const untouched = -12345;
+	struct Row
+	{
+		char const *words;
+		bool taken;
+		int number;
+	};
+	Row const rows[] = {
+		{ "0", true, 0 }, { "100", true, 100 }, { "50", true, 50 }, { "  37\t ", true, 37 }, { "007", true, 7 }, { "OFF", true, -1 }, { "off", true, -1 },
+		{ " Off ", true, -1 },
+		// refused: nothing; past 100; four digits; a sign; not a whole number; two numbers; other words
+		{ "", false, untouched }, { "   ", false, untouched }, { "101", false, untouched }, { "999", false, untouched }, { "1000", false, untouched },
+		{ "0100", false, untouched }, { "-1", false, untouched }, { "+5", false, untouched }, { "1E2", false, untouched }, { "1.5", false, untouched },
+		{ "12 3", false, untouched }, { "12a", false, untouched }, { "ABC", false, untouched }, { "ON", false, untouched }, { "OFF OFF", false, untouched },
+		{ "OFF 5", false, untouched }, { "BLUE", false, untouched },
+	};
+
+	for (Row const &row : rows)
+	{
+		int number = untouched;
+		bool const taken = SwitchWords_DotsAsk(row.words, &number);
+		char what[120];
+
+		snprintf(what, sizeof(what), "DOTS \"%s\": %s, the number %d (got %s, %d)", row.words, row.taken ? "taken" : "refused", row.number,
+			taken ? "taken" : "refused", number);
+		Check(taken == row.taken && number == row.number, what);
+	}
+
+	int number = untouched;
+
+	Check(!SwitchWords_DotsAsk(nullptr, &number) && number == untouched, "DOTS with no words at all (a null): refused");
+
+	std::string const sun = ReadSourceFile("3dc/sun_light.h");
+
+	Check(kDotsMost == 100 && Has(sun, "int const kLargestDots = 100;"), "SOURCE: the most it takes, 100, is sun_light.h's largest dots");
+
+	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
+	std::string const word = Between(render, "void DotsCommand(char *words)", "\n}\n");
+	char const *const refusal = "DOTS TAKES HOW BIG THE DOTS ARE, 0 (BLUE) TO 100 (RED), LIKE 50; OR OFF";
+
+	Check(Has(commands, "\"DOTS\",") && Has(commands, "DotsCommand"), "SOURCE: the console has DOTS");
+	Check(CountOf(word, "SwitchWords_DotsAsk(") == 1 && Has(word, "if (!SwitchWords_DotsAsk(words ? words : \"\", &number))"),
+		"SOURCE: it reads its words once, with the rule above");
+	Check(CountOf(word, "SunLight_SetDots(") == 1 && Has(word, "SunLight_SetDots(number);"), "SOURCE: and sets the dots in one place, to what the words asked: a size, or -1 for OFF");
+	Check(word.find("if (!SwitchWords_DotsAsk(") < word.find("SunLight_SetDots("), "SOURCE: a refused word returns before the dots are set");
+	Check(Has(word, refusal) && strlen(refusal) <= 99, "SOURCE: and says what it takes, in the 99 letters an answer keeps");
+}
+
+// THE SKY A LEVEL CHOSE, KEPT WHOLE (added 2026-12-06 for the AvP port). SkyChoices (sun_light.h) is everything the sun keeps that a
+// level's own sky can change, and sun_light.cpp copies it out (ChoicesNow) and back (PutChoices) one field at a time, by name. A field
+// either of them left out would carry one level's own sky into the next level, and nothing else would say so. So every field the struct
+// declares has to be in both: "now.<field> =" in ChoicesNow, and "= choices.<field>;" in PutChoices.
+static void TheSkyKeptWhole()
+{
+	std::string const fields = Between(ReadSourceFile("3dc/sun_light.h"), "struct SkyChoices\n\t{\n", "\n\t};");
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const out = Between(sun, "static SunSums::SkyChoices ChoicesNow()\n{", "\n}\n");
+	std::string const back = Between(sun, "static void PutChoices(SunSums::SkyChoices const &choices)\n{", "\n}\n");
+	std::string names;          // every field's name, each followed by a space
+	std::string missingOut;
+	std::string missingBack;
+	int count = 0;
+	auto const isNameLetter = [](char letter) { return isalnum((unsigned char)letter) || letter == '_'; };
+
+	// The struct's text with each line's // comment taken off, joined: so a declaration written over two lines, such as "int jetsLook,"
+	// with "banksLook;" on the next, is still read whole. Each declaration is a type and one name or more, up to its ';', such as
+	// "float direction, height;". A name is the last word before each ',' and before the ';'.
+	std::string declarations;
+	std::istringstream lines(fields);
+	std::string line;
+
+	while (std::getline(lines, line))
+	{
+		declarations += line.substr(0, line.find("//")) + "\n";
+	}
+
+	std::string::size_type from = 0;
+	std::string::size_type semicolon = declarations.find(';');
+
+	while (semicolon != std::string::npos)
+	{
+		for (std::string::size_type piece = from; piece <= semicolon; )
+		{
+			std::string::size_type comma = declarations.find(',', piece);
+			std::string::size_type const pieceEnd = (comma == std::string::npos || comma > semicolon) ? semicolon : comma;
+			std::string::size_type end = pieceEnd;
+
+			while (end > piece && !isNameLetter(declarations[end - 1]))
+			{
+				end--;
+			}
+
+			std::string::size_type start = end;
+
+			while (start > piece && isNameLetter(declarations[start - 1]))
+			{
+				start--;
+			}
+
+			if (end > start)
+			{
+				std::string const name = declarations.substr(start, end - start);
+
+				names += name + " ";
+				count++;
+
+				if (!Has(out, ("now." + name + " =").c_str()))
+				{
+					missingOut += " " + name;
+				}
+
+				if (!Has(back, ("= choices." + name + ";").c_str()))
+				{
+					missingBack += " " + name;
+				}
+			}
+
+			piece = pieceEnd + 1;
+		}
+
+		from = semicolon + 1;
+		semicolon = declarations.find(';', from);
+	}
+
+	puts("The sky a level chose, kept whole (sun_light.h SkyChoices; sun_light.cpp ChoicesNow and PutChoices):");
+	Check(count > 0 && Has(names, "sun ") && Has(names, "label "),
+		"SkyChoices' fields are read from sun_light.h, the star (sun) to the label: " + std::to_string(count) + " of them");
+	Check(missingOut.empty(), "ChoicesNow copies every one of them out" + (missingOut.empty() ? std::string() : ", but not:" + missingOut));
+	Check(missingBack.empty(), "and PutChoices puts every one of them back" + (missingBack.empty() ? std::string() : ", but not:" + missingBack));
+}
+
 int main()
 {
 	PuttingTheTuningBack();
@@ -953,6 +1383,11 @@ int main()
 	TheRealGame();
 	TheVolumesSwitch();
 	TheMapLightsInTheGame();
+	TheSunsWords();
+	TheAirsNames();
+	WordsForTheLattice();
+	WordsForTheDots();
+	TheSkyKeptWhole();
 
 	if (checksFailed)
 	{

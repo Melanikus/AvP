@@ -31,12 +31,15 @@
 #include "d3d_render.h"
 #include "logString.h"
 #include "pixel_lights.h"
+#include "sun_light.h"     // SunSums::kSkyLookNumbers, how many numbers the sky's look is
 #include "pixel_look.h"
 #include "shoulder_lamp.h"
 #include "light_total_picture.h"
 #include "surface_pictures.h"
 #include "render_seam.h"
 #include "echo_sense.h"   // the Alien's echo mode: its own one-light shader (lightOneEcho.psh)
+#include "hole_gas.h"     // the picture of a black hole's turning gas, made in code (HoleGas::Make)
+#include <string.h>       // memcpy, for filling that picture
 
 extern VECTORCH *Global_ShapePoints;
 extern VECTORCH *Global_ShapeVNormals;
@@ -73,6 +76,183 @@ enum
 	kNumSamplers = 5
 };
 
+// The sun's pass reads one picture more, on the sampler after the last of those: the game's cloud picture (lightSun.psh)
+static const int kSamplerSunClouds = kNumSamplers;
+extern texID_t CloudyImageNumber;   // avp/win95/d3d_hud.cpp
+
+// THE FRAME AS IT IS, FOR A BLACK HOLE'S BENDING (added 2026-12-06 for the AvP port). A black hole bends the light of the sky behind it
+// (shaders/lightBend.fxh): a pixel near it shows what lies a little way off across the sky. The surface pictures can't give that, as a
+// pixel of sky stays empty in them (surface_pictures.cpp), so the hole's pass reads a copy of the frame as drawn so far, on the sampler
+// after the clouds', made just before the pass: one copy of the whole screen a frame, and only while the star is a black hole whose
+// bending is on. The copy lives on the card alone, so PixelLights_Release lets it go before the device is reset, and the next frame that
+// needs it makes it again. A frame the copy can't be made or filled on has its bending switched off (c20's last number sent as 0), so the
+// shader never reads an old or empty copy.
+static const int kSamplerFrameNow = kSamplerSunClouds + 1;
+static IDirect3DTexture9 *frameNow = 0;
+static UINT frameNowWidth = 0;
+static UINT frameNowHeight = 0;
+static D3DFORMAT frameNowFormat = D3DFMT_UNKNOWN;
+static bool frameNowToldNo = false;
+static bool frameNowToldSize = false;
+
+// Lets the copy of the frame go; the next frame that needs it makes it again
+static void ReleaseFrameNow()
+{
+	if (frameNow)
+	{
+		frameNow->Release();
+		frameNow = 0;
+	}
+}
+
+// Copies the frame as drawn so far, the picture the card draws on now, into frameNow, which is made (or made again at a new size or
+// kind) when needed. width and height are the size the light total was made at, which the shaders find a pixel's place on a picture
+// from (Screen, SetScreenConstant): a frame of any other size would be read in the wrong places, so it isn't copied. False, and the
+// log says so once for each reason, when the frame is another size or the card can't make or fill the copy
+static bool CopyTheFrameNow(LPDIRECT3DDEVICE9 device, UINT width, UINT height)
+{
+	IDirect3DSurface9 *target = 0;
+	D3DSURFACE_DESC size = {};
+
+	if (FAILED(device->GetRenderTarget(0, &target)) || !target)
+	{
+		return false;
+	}
+
+	bool done = SUCCEEDED(target->GetDesc(&size)) && size.Width > 0 && size.Height > 0;
+
+	if (done && (size.Width != width || size.Height != height))
+	{
+		target->Release();
+
+		if (!frameNowToldSize)
+		{
+			LogString("sun: the frame isn't the size the lights were made at, so a black hole's sky isn't bent (said once)");
+			frameNowToldSize = true;
+		}
+
+		return false;
+	}
+
+	if (done && (!frameNow || frameNowWidth != size.Width || frameNowHeight != size.Height || frameNowFormat != size.Format))
+	{
+		ReleaseFrameNow();
+
+		// a picture the card can draw on, in the frame's own size and kind, so the card copies the frame into it as it is
+		done = SUCCEEDED(device->CreateTexture(size.Width, size.Height, 1, D3DUSAGE_RENDERTARGET, size.Format, D3DPOOL_DEFAULT, &frameNow, NULL)) && frameNow;
+
+		if (done)
+		{
+			frameNowWidth = size.Width;
+			frameNowHeight = size.Height;
+			frameNowFormat = size.Format;
+		}
+		else
+		{
+			ReleaseFrameNow();
+		}
+	}
+
+	IDirect3DSurface9 *into = 0;
+
+	done = done && frameNow && SUCCEEDED(frameNow->GetSurfaceLevel(0, &into)) && into && SUCCEEDED(device->StretchRect(target, NULL, into, NULL, D3DTEXF_NONE));
+
+	if (into)
+	{
+		into->Release();
+	}
+
+	target->Release();
+
+	if (!done && !frameNowToldNo)
+	{
+		LogString("sun: the card couldn't copy the frame for a black hole's bending, so the sky behind it isn't bent (said once)");
+		frameNowToldNo = true;
+	}
+
+	return done;
+}
+
+// THE BLACK HOLE'S GAS (added 2026-12-06 for the AvP port): the picture of its turning gas (3dc/hole_gas.h, shaders/holeGas.fxh), made
+// once in code and put on the sampler after the frame's copy while the hole is drawn. It is HoleGas::kAround texels round the disc by
+// HoleGas::kAcross rows across it, sized from those two, as they have changed before. It lives in the managed pool, which the card
+// keeps through a reset, but PixelLights_Release lets it go with the pixel lights' other pictures, and the next frame with a hole makes
+// it again. If it can't be made, a picture of one texel stands in: red 128 of 255 and alpha 255, which holeGas.fxh reads as the gas
+// exactly as bright as it is without a picture (white would make it three times as bright, and no picture at all reads as 0.15 of it
+// on most cards). If even that can't be made, the log says so once.
+static const int kSamplerHoleGas = kSamplerFrameNow + 1;
+static const uint32_t kHoleGasPlain = 0xFF800000u;   // alpha 255, red 128, green 0, blue 0: no streaks and no knots
+static IDirect3DTexture9 *holeGasPicture = 0;
+static bool holeGasTried = false;
+static bool holeGasToldNo = false;
+
+// Lets the gas picture go, so the next frame with a black hole makes it again
+static void ReleaseHoleGas()
+{
+	if (holeGasPicture)
+	{
+		holeGasPicture->Release();
+		holeGasPicture = 0;
+	}
+
+	holeGasTried = false;
+}
+
+// A managed picture of width x height 32-bit texels with alpha, filled from texels row by row. 0, with nothing kept, if the card can't
+// make or fill it, or texels isn't that many
+static IDirect3DTexture9 *MadePicture(LPDIRECT3DDEVICE9 device, UINT width, UINT height, std::vector<uint32_t> const &texels)
+{
+	IDirect3DTexture9 *picture = 0;
+	D3DLOCKED_RECT locked = {};
+
+	if (width == 0 || height == 0 || texels.size() != (size_t)width * height ||
+		FAILED(device->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &picture, NULL)) || !picture)
+	{
+		return 0;
+	}
+
+	// each row as the card lays it out: a row can take more room than its texels (its pitch), never less
+	if (FAILED(picture->LockRect(0, &locked, NULL, 0)) || !locked.pBits || locked.Pitch < 0 || (UINT)locked.Pitch < width * sizeof(uint32_t))
+	{
+		picture->Release();
+		return 0;
+	}
+
+	for (UINT row = 0; row < height; row++)
+	{
+		memcpy((unsigned char *)locked.pBits + (size_t)row * (size_t)locked.Pitch, &texels[(size_t)row * width], width * sizeof(uint32_t));
+	}
+
+	picture->UnlockRect(0);
+	return picture;
+}
+
+// The gas's picture, made the first time it is asked for after a release: the real one, or the plain texel in its place
+static IDirect3DTexture9 *HoleGasPicture(LPDIRECT3DDEVICE9 device)
+{
+	if (!holeGasTried)
+	{
+		std::vector<uint32_t> texels;
+
+		holeGasTried = true;
+		HoleGas::Make(texels);
+		holeGasPicture = MadePicture(device, (UINT)HoleGas::kAround, (UINT)HoleGas::kAcross, texels);
+
+		if (!holeGasPicture)
+		{
+			holeGasPicture = MadePicture(device, 1, 1, std::vector<uint32_t>(1, kHoleGasPlain));
+		}
+
+		if (!holeGasPicture && !holeGasToldNo)
+		{
+			LogString("sun: the card couldn't make the picture of a black hole's gas, so its gas is drawn faint (said once)");
+			holeGasToldNo = true;
+		}
+	}
+
+	return holeGasPicture;
+}
+
 // The echo mode's light (lightOneEcho.psh) reads no mask: the echo's wave picture goes on the mask's sampler instead
 static const int kSamplerWaves = kSamplerMask;
 
@@ -106,6 +286,8 @@ static void ReleaseWavePicture()
 void PixelLights_Release()
 {
 	ReleaseWavePicture();
+	ReleaseFrameNow();
+	ReleaseHoleGas();
 
 	if (totalSurface)
 	{
@@ -332,6 +514,12 @@ static void SetLampLookConstants(LPDIRECT3DDEVICE9 device)
 
 	ShoulderLamp_LightNumbers(look);
 	device->SetPixelShaderConstantF(26, look, 2);
+}
+
+// The same lamp's look for the water lit per pixel (pixel_lights.h; added 2026-12-05 for the AvP port), so it too is sent from this one place
+void PixelLights_SetLampLook(LPDIRECT3DDEVICE9 device)
+{
+	SetLampLookConstants(device);
 }
 
 // The same four passes through the render seam, at the end of this file (render_seam.h): each function below asks for them first, with
@@ -622,6 +810,115 @@ void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	DrawRectangle(device);
 
 	StopReadingPictures(device);
+}
+
+// The sun's light over the whole screen (sun_light.h; added 2026-12-05 for the AvP port). See shaders/lightSun.psh for what the six lines
+// of numbers are. sunPicture is the sun's shadow picture, read exactly like the others: the shader does its own softening. Not on the new
+// drawing route (-renderseam), which has no sun yet. The caller puts back the card's settings afterwards.
+void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook)
+{
+	if (RenderSeam_New || d3d.lightSunEffect == kNullEffectID || !totalSurface)
+	{
+		return;
+	}
+
+	// a star that is a black hole is drawn with its own shader, lightHole.psh (sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for
+	// the AvP port), which reads the same numbers and pictures. If it could not be made, the sun's own is used, so the light on the level
+	// is still there
+	bool const hole = SunLight_IsHole() && d3d.lightHoleEffect != kNullEffectID;
+	effectID_t const effect = hole ? d3d.lightHoleEffect : d3d.lightSunEffect;
+
+	// a black hole whose bending is on reads the frame as drawn so far (THE FRAME AS IT IS, above), copied before the pass draws on it
+	bool const copied = hole && skyLook[SunSums::kSkyLookHole + 3] > 0.0f && CopyTheFrameNow(device, totalWidth, totalHeight);
+
+	d3d.effectSystem->SetActive(effect);
+	SetScreenConstant(device);
+	device->SetPixelShaderConstantF(1, waysColourPictureLines, 10);
+	// the sky's look, c11 to c20, four numbers to a line: up, the horizon, the glow, the disc, the jets, the lattice, the clouds' two
+	// ways, how the sky is drawn, the black hole. Its length is sun_light.h's, so a line added there is sent here too
+	device->SetPixelShaderConstantF(11, skyLook, SunSums::kSkyLookNumbers / 4);
+
+	// a black hole with no copy of the frame this frame is drawn with its bending off: its line sent again with the last number 0
+	if (hole && !copied)
+	{
+		float const noBending[4] = { skyLook[SunSums::kSkyLookHole], skyLook[SunSums::kSkyLookHole + 1], skyLook[SunSums::kSkyLookHole + 2], 0.0f };
+
+		device->SetPixelShaderConstantF(11 + SunSums::kSkyLookHole / 4, noBending, 1);
+	}
+
+	ReadPicture(device, kSamplerDepth, depth);
+	ReadPicture(device, kSamplerNormals, SurfacePictures_Normal());
+	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerTotals, sunPicture);
+	ReadPicture(device, kSamplerMask, skyPicture);
+
+	// the game's own cloud picture for the clouds in a lattice (sunPass.fxh, CLOUDS IN THE LATTICE): tiled and smoothed. It is an
+	// ordinary texture, never drawn on, so it can stay on its sampler after the pass. It is put on the card directly, so the game's
+	// own R_SetTexture, which remembers what it last put on each of the first 8 samplers (kMaxTextureStages), this one among them,
+	// is told to forget this one: otherwise it could skip a texture later, thinking it was already on
+	device->SetTexture(kSamplerSunClouds, Tex_GetTexture(CloudyImageNumber));
+	R_ForgetTexture(kSamplerSunClouds);
+	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+
+	// the copy of the frame, smoothed and held at its edges, and forgotten by R_SetTexture as the clouds' picture is
+	if (copied)
+	{
+		device->SetTexture(kSamplerFrameNow, frameNow);
+		R_ForgetTexture(kSamplerFrameNow);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+	}
+
+	// the black hole's gas (THE BLACK HOLE'S GAS, above): smoothed, tiled round the disc and held across it, and forgotten by
+	// R_SetTexture as the others are
+	IDirect3DTexture9 *const gas = hole ? HoleGasPicture(device) : 0;
+
+	if (gas)
+	{
+		device->SetTexture(kSamplerHoleGas, gas);
+		R_ForgetTexture(kSamplerHoleGas);
+		device->SetSamplerState(kSamplerHoleGas, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+		device->SetSamplerState(kSamplerHoleGas, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+		device->SetSamplerState(kSamplerHoleGas, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+		device->SetSamplerState(kSamplerHoleGas, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+		device->SetSamplerState(kSamplerHoleGas, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+	}
+
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	SetRectangleState(device, false, true);
+
+	// THE HOLE'S PASS PUTS ITS SKY IN PLACE where its alpha says so, instead of only adding: what it gives, plus what is there times
+	// (1 - its alpha). Its shadow (alpha 1) then hides the level's own sky behind it, and where its alpha is 0, the walls and the sky
+	// away from the hole, it is the same as the adding the sun's pass does. Only red, green and blue are written, so the frame's own
+	// alpha is left as it is
+	if (hole)
+	{
+		device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+	}
+
+	DrawRectangle(device);
+
+	StopReadingPictures(device);
+
+	// StopReadingPictures takes off only the first five: the copy is taken off its sampler too, as a picture the card draws on, and
+	// the gas's picture with it
+	if (copied)
+	{
+		device->SetTexture(kSamplerFrameNow, NULL);
+	}
+
+	if (gas)
+	{
+		device->SetTexture(kSamplerHoleGas, NULL);
+	}
 }
 
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
