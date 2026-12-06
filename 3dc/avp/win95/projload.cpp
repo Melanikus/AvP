@@ -3156,6 +3156,8 @@ void DeallocateLoadedShapeheader(SHAPEHEADER * shp)
 }
 
 
+extern int ModuleArraySize;   // how many places the module list has (view.cpp), set as a level loads (module.cpp)
+
 void DeallocateModules()
 {
 	#if !USE_LEVEL_MEMORY_POOL
@@ -3180,6 +3182,11 @@ void DeallocateModules()
 	#endif
 	MainScene.sm_module=0;
 	MainScene.sm_marray=0;
+
+	// The list's length goes with the list (modified 2026-12-06 for the AvP port). Kept, it said the last level's modules were still there,
+	// and until the next level set it again the game's whole-list search (pvisible.cpp ModuleFromPosition, with no module to start from)
+	// and the level editor's loops over the modules read through a list of 0
+	ModuleArraySize = 0;
 
 
 	#if !USE_LEVEL_MEMORY_POOL
@@ -4790,6 +4797,11 @@ void AvPxData_ForgetLevel()
 
 	AvPxFallCount = 0;
 	rideIndices.clear();   // the last level's AVPXRIDE records (each track object's carriesRiders comes from its own level's list, FALSE unless kept)
+
+	// and what of them was on screen: the frame's marks are set only by a level's HUD pass, so the next level's surfaces and falls would meet
+	// the last level's marks in the frames before its own first pass (d3d_render.cpp)
+	AvPxWater_ForgetMarks();
+	AvPxFall_ForgetSpray();   // the falls' marks, with their spray and ripples, as a read does once its falls are in
 }
 
 void AvPxData_ReadLevel(RIFFHANDLE level)
