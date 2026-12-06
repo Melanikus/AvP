@@ -15,6 +15,9 @@
 //   an animation a part of the model doesn't have is skipped, where only an assert stood before
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   an angle worked out while blending two poses stays inside the sine table, whatever timers a save held
+// Modified 2026-12-06 for the AvP port:
+//   a sequence's name (GetSequenceID) is summed on unsigned numbers, so any two numbers from a level file have one, where a
+//   negative or big sub-sequence was undefined (level_numbers.h)
 
 #include "3dc.h"
 #include "io.h"
