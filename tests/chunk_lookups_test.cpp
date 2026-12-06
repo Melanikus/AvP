@@ -30,6 +30,16 @@
 //    c. first_child_named_remembered (chunk.hpp), which remembers its answer for the parent it was asked of: its answer is
 //       first_child_named's as children join and leave.
 //
+// 3. Objects' IDs and their shapes' lists. Each object (RBOBJECT) makes its ID from its own name and the level's name: the RIFFNAME in
+//    the first environment (REBENVDT) beside it, which it found by walking the file's whole list of chunks. Each object then joins its
+//    shape's list of objects, and that walked the shape's list to see whether the object was in it already.
+//    a. The time: a file of Few objects of one shape with the environment after them, then one of Many. The same two checks.
+//    b. What is found: the ID is made with the first environment's first level name, wherever the environment is; with no
+//       environment, or none in the first, the ID stays 0 and 0, as before.
+//    c. The shapes' lists: in a file of two shapes and five objects, each shape lists its own objects once each, in the file's order,
+//       and each object's shape is its own. After the load, an object asked again isn't added twice, and one moved to the other
+//       shape leaves the first shape's list.
+//
 // The bytes are built in memory. No level file is written or read.
 
 #include <stdio.h>
@@ -42,6 +52,8 @@
 #include "chunk.hpp"
 #include "mishchnk.hpp"
 #include "chunk_shape.hpp"
+#include "chunk_object.hpp"
+#include "md5.h"
 
 // The chunk code can open files and stop the game through these, from other parts of the game. This test only gives it bytes in memory.
 HANDLE avp_CreateFile(const char *, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE)
@@ -187,6 +199,21 @@ static double SecondsNow()
 	return (double)now.QuadPart / (double)perSecond.QuadPart;
 }
 
+// Makes each chunk at the top of these bytes in this file, one after the other, as a level file is read (File_Chunk, mishchnk.cpp)
+static void MakeChunks(File_Chunk & file, std::vector<char> const & bytes)
+{
+	size_t at = 0;
+
+	while (at + ChunkHeaderBytes <= bytes.size() && !file.error_code)
+	{
+		int size = 0;
+
+		memcpy(&size, bytes.data() + at + 8, sizeof(size));
+		file.DynCreate(bytes.data() + at);
+		at += (size_t)size;
+	}
+}
+
 // Makes a file of these bytes (a shape, or what a test gives), then times its loading's last step, post_input_processing, where the
 // lookups are. The best of three, each from a new file. Gives back -1 if a file is refused.
 static double SecondsToFinishLoading(std::vector<char> const & bytes)
@@ -198,7 +225,7 @@ static double SecondsToFinishLoading(std::vector<char> const & bytes)
 		File_Chunk file;
 		Parent_File = &file;
 
-		file.DynCreate(bytes.data());
+		MakeChunks(file, bytes);
 
 		double const start = SecondsNow();
 
@@ -648,10 +675,337 @@ static void TestObjectNames()
 	TestRememberedAnswers();
 }
 
+// ---- 3. Objects' IDs ----
+
+// An object (RBOBJECT) with its header (OBJHEAD1): 60 bytes of numbers, then its name. The numbers are all 0 but two: its index is
+// -1 (no index yet, as the original tools could leave it), and it is an object of the shape numbered shapeNumber.
+static void PutObject(Bytes & file, char const * name, int shapeNumber)
+{
+	int const object = file.Open("RBOBJECT");
+	std::vector<char> header(60 + ((strlen(name) + 4) & ~(size_t)3), 0);
+
+	PutInt(header, 48, -1);
+	PutInt(header, 56, shapeNumber);
+	memcpy(header.data() + 60, name, strlen(name));
+	file.Put("OBJHEAD1", header.data(), (int)header.size());
+	file.Close(object);
+}
+
+// An environment (REBENVDT) holding these level names (RIFFNAME)
+static void PutEnvironment(Bytes & file, std::vector<char const *> const & levelNames)
+{
+	int const environment = file.Open("REBENVDT");
+
+	for (size_t i = 0; i < levelNames.size(); i++)
+	{
+		std::vector<char> name((strlen(levelNames[i]) + 4) & ~(size_t)3, 0);
+
+		memcpy(name.data(), levelNames[i], strlen(levelNames[i]));
+		file.Put("RIFFNAME", name.data(), (int)name.size());
+	}
+
+	file.Close(environment);
+}
+
+// A level file of a shape numbered 0, count objects of it each named name, and these environments, put before the objects or after
+static std::vector<char> ObjectsFile(int count, char const * name, std::vector<std::vector<char const *>> const & environments,
+                                     bool environmentsFirst)
+{
+	Bytes file;
+	int const shape = file.Open("REBSHAPE");
+
+	PutShapeHeader(file);
+	file.Close(shape);
+
+	for (int pass = 0; pass < 2; pass++)
+	{
+		if ((pass == 0) == environmentsFirst)
+		{
+			for (size_t i = 0; i < environments.size(); i++)
+			{
+				PutEnvironment(file, environments[i]);
+			}
+		}
+		else
+		{
+			for (int i = 0; i < count; i++)
+			{
+				PutObject(file, name, 0);
+			}
+		}
+	}
+
+	return file.bytes;
+}
+
+static void TestManyObjects()
+{
+	std::vector<std::vector<char const *>> const oneEnvironment(1, std::vector<char const *>(1, "level"));
+
+	double const forFew = SecondsToFinishLoading(ObjectsFile(Few, "object", oneEnvironment, false));
+	double const forMany = SecondsToFinishLoading(ObjectsFile(Many, "object", oneEnvironment, false));
+
+	CheckEightTimesAsMany(forFew, forMany, "objects of one shape, the environment after them");
+}
+
+// The ID an object has always been given: the first 8 bytes of the MD5 sum of its level's name and its own, the last byte made 0
+// (Object_Chunk::CalculateID, chunk_object.cpp). An object with no level name keeps 0 and 0.
+static ObjectID IdOf(char const * levelName, char const * name)
+{
+	ObjectID id = { 0, 0 };
+
+	if (levelName)
+	{
+		std::string const both = std::string(levelName) + name;
+		char sum[16];
+
+		md5_buffer(both.c_str(), (unsigned int)both.size(), sum);
+		sum[7] = 0;
+		memcpy(&id, sum, sizeof(id));
+	}
+
+	return id;
+}
+
+// Each object's ID in the file of these bytes, once it has loaded; none if the file is refused
+static std::vector<ObjectID> IdsMade(std::vector<char> const & bytes)
+{
+	std::vector<ObjectID> ids;
+	File_Chunk file;
+	Parent_File = &file;
+
+	MakeChunks(file, bytes);
+
+	if (!file.error_code)
+	{
+		file.post_input_processing();
+	}
+
+	Parent_File = 0;
+
+	if (file.error_code)
+	{
+		return ids;
+	}
+
+	List<Chunk *> made;
+	file.lookup_child("RBOBJECT", made);
+
+	for (LIF<Chunk *> each(&made); !each.done(); each.next())
+	{
+		ids.push_back(((Object_Chunk *)each())->object_data.ID);
+	}
+
+	return ids;
+}
+
+static bool AllAre(std::vector<ObjectID> const & ids, size_t count, ObjectID id)
+{
+	if (ids.size() != count)
+	{
+		return false;
+	}
+
+	for (size_t i = 0; i < ids.size(); i++)
+	{
+		if (ids[i].id1 != id.id1 || ids[i].id2 != id.id2)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+static void TestObjectIdsFound()
+{
+	std::vector<char const *> twoNames;
+	twoNames.push_back("first");
+	twoNames.push_back("second");
+
+	std::vector<std::vector<char const *>> environments(1, twoNames);
+
+	Check(AllAre(IdsMade(ObjectsFile(3, "object", environments, false)), 3, IdOf("first", "object")),
+	      "IDs: the environment after the objects, with two level names: each ID is made with the first");
+	Check(AllAre(IdsMade(ObjectsFile(3, "object", environments, true)), 3, IdOf("first", "object")),
+	      "IDs: the environment before the objects: the same");
+
+	// The control: an ID made with the other name isn't the same, so the two checks above can tell the names apart
+	Check(!AllAre(IdsMade(ObjectsFile(3, "object", environments, false)), 3, IdOf("second", "object")),
+	      "IDs: not the ID made with the second level name");
+
+	std::vector<std::vector<char const *>> noNameFirst;
+	noNameFirst.push_back(std::vector<char const *>());
+	noNameFirst.push_back(std::vector<char const *>(1, "level"));
+
+	Check(AllAre(IdsMade(ObjectsFile(2, "object", noNameFirst, false)), 2, IdOf(0, "object")),
+	      "IDs: the first environment has no level name and the second has one: only the first is asked, so 0 and 0, as before");
+	Check(AllAre(IdsMade(ObjectsFile(2, "object", std::vector<std::vector<char const *>>(), false)), 2, IdOf(0, "object")),
+	      "IDs: no environment: 0 and 0, as before");
+}
+
+// 3c. Each shape's list of objects (Shape_Chunk::list_assoc_objs), as the load leaves it
+
+// A shape (REBSHAPE) with no points and no polygons, numbered number: its header's number is at byte 20, and all its other numbers are 0
+static void PutNumberedShape(Bytes & file, int number)
+{
+	int const shape = file.Open("REBSHAPE");
+	std::vector<char> header(68, 0);
+
+	PutInt(header, 20, number);
+	file.Put("SHPHEAD1", header.data(), (int)header.size());
+	file.Close(shape);
+}
+
+// The objects of TwoShapesFile, in the file's order, and the number of the shape each is an object of
+static char const * const twoShapesObjects[] = { "a", "b", "c", "d", "e" };
+static int const twoShapesShapes[] = { 0, 1, 0, 0, 1 };
+static int const twoShapesCount = 5;
+
+// A level file of shapes 1 and 0, in that order, then the objects above. Shape 1 comes first so that an object given a shape by its
+// place among the shapes, not by its number, would get the wrong one
+static std::vector<char> TwoShapesFile()
+{
+	Bytes file;
+
+	PutNumberedShape(file, 1);
+	PutNumberedShape(file, 0);
+
+	for (int i = 0; i < twoShapesCount; i++)
+	{
+		PutObject(file, twoShapesObjects[i], twoShapesShapes[i]);
+	}
+
+	return file.bytes;
+}
+
+// The shape at this place among the file's shapes (0 for the first), or 0. A shape's number is private to its header, so a shape is
+// found by its place: TwoShapesFile puts shape 1 first and shape 0 second.
+static Shape_Chunk * ShapeAt(File_Chunk & file, int place)
+{
+	List<Chunk *> shapes;
+	file.lookup_child("REBSHAPE", shapes);
+
+	int at = 0;
+
+	for (LIF<Chunk *> each(&shapes); !each.done(); each.next(), at++)
+	{
+		if (at == place)
+		{
+			return (Shape_Chunk *)each();
+		}
+	}
+
+	return 0;
+}
+
+// The object named name in the file, or 0
+static Object_Chunk * ObjectNamed(File_Chunk & file, char const * name)
+{
+	List<Chunk *> objects;
+	file.lookup_child("RBOBJECT", objects);
+
+	for (LIF<Chunk *> each(&objects); !each.done(); each.next())
+	{
+		Object_Chunk * const object = (Object_Chunk *)each();
+
+		if (!strcmp(object->object_data.o_name, name))
+		{
+			return object;
+		}
+	}
+
+	return 0;
+}
+
+// The names in a shape's list of objects, in the list's order, with a - between them; "no shape" when there's no shape
+static std::string NamesInList(Shape_Chunk * shape)
+{
+	if (!shape)
+	{
+		return "no shape";
+	}
+
+	std::string names;
+
+	for (CLIF<Object_Chunk *> object(&shape->list_assoc_objs()); !object.done(); object.next())
+	{
+		names += names.empty() ? "" : "-";
+		names += object()->object_data.o_name;
+	}
+
+	return names;
+}
+
+static void TestShapesListTheirObjects()
+{
+	File_Chunk file;
+	Parent_File = &file;
+
+	MakeChunks(file, TwoShapesFile());
+
+	if (!file.error_code)
+	{
+		file.post_input_processing();
+	}
+
+	Parent_File = 0;
+
+	Check(file.error_code == 0, "shapes' lists: a file of shapes 0 and 1 and five objects of them loads");
+
+	Shape_Chunk * const shape0 = ShapeAt(file, 1);
+	Shape_Chunk * const shape1 = ShapeAt(file, 0);
+	std::string const list0 = NamesInList(shape0);
+	std::string const list1 = NamesInList(shape1);
+	char what[200];
+
+	snprintf(what, sizeof(what), "shapes' lists: each shape lists its objects once each, in the file's order (0: a-c-d, it has %s; "
+	         "1: b-e, it has %s)", list0.c_str(), list1.c_str());
+	Check(list0 == "a-c-d" && list1 == "b-e", what);
+
+	bool eachHasItsOwn = shape0 && shape1;
+
+	for (int i = 0; i < twoShapesCount; i++)
+	{
+		Object_Chunk * const object = ObjectNamed(file, twoShapesObjects[i]);
+
+		eachHasItsOwn = eachHasItsOwn && object && object->get_assoc_shape() == (twoShapesShapes[i] ? shape1 : shape0);
+	}
+
+	Check(eachHasItsOwn, "shapes' lists: each object's shape is the one its number names");
+
+	// After the load each object has a shape, so assoc_with_shape_first_time goes through assoc_with_shape: a, asked again for its own
+	// shape, isn't added twice, and b, moved to shape 0, leaves shape 1's list and joins shape 0's at its end
+	Object_Chunk * const a = ObjectNamed(file, "a");
+	Object_Chunk * const b = ObjectNamed(file, "b");
+
+	if (a && b && shape0)
+	{
+		a->assoc_with_shape_first_time(shape0);
+		b->assoc_with_shape_first_time(shape0);
+	}
+
+	std::string const moved0 = NamesInList(shape0);
+	std::string const moved1 = NamesInList(shape1);
+
+	snprintf(what, sizeof(what), "shapes' lists: asked again, an object with a shape goes through assoc_with_shape (0: a-c-d-b, it has %s; "
+	         "1: e, it has %s)", moved0.c_str(), moved1.c_str());
+	Check(moved0 == "a-c-d-b" && moved1 == "e" && b && b->get_assoc_shape() == shape0, what);
+}
+
+static void TestObjectIds()
+{
+	printf("3. Objects' IDs and their shapes' lists:\n");
+	TestManyObjects();
+	TestObjectIdsFound();
+	TestShapesListTheirObjects();
+}
+
 int main()
 {
 	TestMorphFrames();
 	TestObjectNames();
+	TestObjectIds();
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
