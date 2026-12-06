@@ -281,7 +281,8 @@ struct LevelLogLines
 };
 
 // THE CAP ON WHAT ONE FILE MAKES THE GAME SAY. While a file is copied into the game (projload.cpp copy_rif_data) or its AvPx data is
-// read again for the level editor (AvPxData_ReadWaterAgain), the game's log writes only the first kFileMostLogLines lines, errors too;
+// read again for the level editor (AvPxData_ReadWaterAgain, and AvPxData_ReadSkyAgain for its sun), the game's log writes only the
+// first kFileMostLogLines lines, errors too;
 // the rest are counted, and one line at the end says how many. A file can repeat what makes a line as often as it likes (a sound with
 // an impossible number, a hierarchy or a picture that isn't there, an AvPx record left out), and an error goes to the disk as soon as
 // it's said, so without the cap one crafted file could write hundreds of thousands of lines and hold the load up. These lines are said
@@ -357,9 +358,9 @@ void LevelLog_Finish(const char *levelsFolder, const char *levelName, const char
 
 // THE CAP, as the game holds it. LevelLog_StartFileCap starts it, and LevelLog_EndFileCap ends it and gives back how many lines it left
 // out, once the outer copy ends (0 when an inner one ends, and for an end with no start). FileLogCapHeld does both for as long as it's
-// in scope, and then writes that count, if there is one, as one line in the game's log: copy_rif_data and AvPxData_ReadWaterAgain make
-// one first thing. doing says what was under way ("copying <file>"); it's kept as a copy, because a level's file is let go before its
-// copy ends.
+// in scope, and then writes that count, if there is one, as one line in the game's log: copy_rif_data, AvPxData_ReadWaterAgain and
+// AvPxData_ReadSkyAgain make one first thing. doing says what was under way ("copying <file>"); it's kept as a copy, because a level's
+// file is let go before its copy ends.
 void LevelLog_StartFileCap();
 int LevelLog_EndFileCap();
 
