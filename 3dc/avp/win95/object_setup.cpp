@@ -29,6 +29,9 @@
 //   a particle generator's data chunk is checked before it's used, where only an assert stood (one that does nothing in a release build)
 //   a placed hierarchy's strategy is checked to be the hierarchy kind before it's used, where only an assert stood (one that does
 //   nothing in a release build)
+// Modified 2026-12-06 for the AvP port:
+//   a placed hierarchy sequence's time is the exact sum in whole numbers, held to what an int holds, where a long time made the
+//   real number it was worked out in too big for an int (level_numbers.h)
 #ifdef DAVEW
 	#define DB_LEVEL 1
 #else

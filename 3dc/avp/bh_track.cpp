@@ -4,6 +4,9 @@
 // Modified 2026-12-02 by Melanikus (Dietrich) for the AvP port:
 //   a track object a level flags to carry its riders (track_carry.h) is moved by the dynamics, and the points it passes are told from
 //   there once its move is kept (TrackObject_NotifyPassedPoints)
+// Modified 2026-12-06 for the AvP port:
+//   a track that can break gets its health times the level's integrity held to what an int holds, where a big integrity ran it
+//   past an int (level_numbers.h)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"

@@ -39,6 +39,9 @@
 // Modified 2026-12-01 by Melanikus for the AvP port:
 //   a model's detail-level distances are used only from a list of exactly ten, where only an assert stood; any other list gives the
 //   game's own distances, and the log says why
+// Modified 2026-12-06 for the AvP port:
+//   a hierarchy's own sequence time (build_time_list) is worked out in 64 bits and held to what an int holds, where a time of
+//   32,768 ms or more ran the multiply past an int (level_numbers.h)
 #define DB_LEVEL 2
 
 #include "3dc.h"
