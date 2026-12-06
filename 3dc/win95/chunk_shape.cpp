@@ -2245,8 +2245,7 @@ public:
 	// The first place at or after from whose sub-shape has a header with this number, or count() when there's none
 	int first_numbered (int number, int from) const
 	{
-		std::vector<std::pair<int, int> >::const_iterator const found =
-			std::lower_bound (by_number.begin(), by_number.end(), std::make_pair (number, from));
+		auto const found = std::lower_bound (by_number.begin(), by_number.end(), std::make_pair (number, from));
 
 		return (found != by_number.end() && found->first == number) ? found->second : count();
 	}
