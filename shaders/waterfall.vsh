@@ -1,7 +1,7 @@
 // AvPx's waterfall sheets on the card (Frost, 2026-12-01; the owner: "put the waterfall in the GPU too"). See AvPxFall_DrawOnCard in d3d_render.cpp.
 //
 // One small grid of 16 x 16 corners is the only shape, made once. Each sheet is one draw of it: this puts each corner where the sheet's own grid
-// of cols x rows squares puts it (avpx_water_card.h: SheetGridFor, SheetCorner), and gives it the sheet's picture, run down by its scroll
+// of cols x rows squares puts it (avpx_water_card.h: SheetGridFor; the tests' SheetCorner), and gives it the sheet's picture, run down by its scroll
 // (SheetPicture). A sheet with fewer squares than the grid uses only its first cols x rows of them: every corner past its last column or row
 // lands on that last one, so the squares past it fold flat and draw nothing.
 

@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a sprite action with no yaws has no pitches or frames, and with no pitches no frames
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
 //   Sprite_Header_Chunk::write_file is gone: nothing called it
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -50,9 +52,15 @@ Sprite_Action_Chunk::Sprite_Action_Chunk(Chunk_With_Children* parent,const char*
 	// in the chunk, so the three counts are measured together, adding one more at each step. Passing a step keeps the sum in the next one from wrapping round.
 	size_t const frames_room=size-numbers_bytes;
 
+	// A list inside an empty list holds nothing: with no yaws there are no pitches or frames, and with no pitches no frames. Each count
+	// is measured with the size of what it holds, which is 0 inside an empty list, so any count passed there, and size_chunk went on to
+	// multiply two counts from the file, past what a whole number holds (changed 2026-12-06 for the AvP port; tests/sprite_action_test.cpp)
+	bool const empty_lists_hold_nothing=(NumYaw!=0 || NumPitch==0) && (NumPitch!=0 || NumFrames==0);
+
 	if(!CountFitsChunk(NumYaw,sizeof(Frame),frames_room)
 		|| !CountFitsChunk(NumPitch,NumYaw*sizeof(Frame),frames_room)
-		|| !CountFitsChunk(NumFrames,(size_t)NumYaw*NumPitch*sizeof(Frame),frames_room))
+		|| !CountFitsChunk(NumFrames,(size_t)NumYaw*NumPitch*sizeof(Frame),frames_room)
+		|| !empty_lists_hold_nothing)
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 		NumYaw=NumPitch=NumFrames=0;

@@ -21,6 +21,7 @@
 #include "dynblock.h"
 #include "dynamics.h"
 #include "particle.h"
+#include "water_rings.h"   // when something makes rings on the water (added 2026-12-05 for the AvP port)
 #include "kshape.h"
 #include "sfx.h"
 #include "psndproj.h"
@@ -50,6 +51,7 @@
 #include "tables.h"
 #include "d3d_render.h"
 #include "avpx_water_card.h"   // an AvPx surface's rings, exact at any frame rate (RippleStep, HeldPercent; added 2026-12-04 for the AvP port)
+#include "logstring.h"         // AvPx's rings: the log says once when their pool is full (added 2026-12-04 for the AvP port)
 
 #define RGBALIGHT_MAKE(r,g,b,a) RGBA_MAKE(r,g,b,a)
 
@@ -3283,16 +3285,27 @@ void DoFlareCorona(DISPLAYBLOCK *objectPtr)
 
 #define MAX_RAINDROPS 1000
 static PARTICLE RainDropStorage[MAX_RAINDROPS];
-// 256 ripples, from 100 (the owner, 2026-11-29, AvPx's water on the card: "ripples not capped at 100"). AvPx's water passes up to 200 that
-// can reach a tile to the card (AvPxWater_DrawOnCard)
-#define MAX_NO_OF_RIPPLES 256
+// STOCK WATER'S RINGS: Rebellion's 100 again (trunk particle.c:3438), so the game's own water (Derelict, Fall, Invasion, Colony and the rest)
+// is exactly 1999's: when the 100 are in use, a new ring takes the oldest's place. It was 256 from 2026-11-29, for AvPx's water on the card
+// ("ripples not capped at 100"); AvPx's surfaces now keep their rings in their own pool, below (2026-12-04 for the AvP port)
+#define MAX_NO_OF_RIPPLES 100
 RIPPLE RippleStorage[MAX_NO_OF_RIPPLES];
 extern int const RippleStorageSize = MAX_NO_OF_RIPPLES;
 int ActiveRippleNumber;
 
+// AvPx's SURFACES' RINGS, IN THEIR OWN POOL (added 2026-12-04 for the AvP port: "unlimit/unbind the algorithm"). A ring on an AvPx
+// surface (AddRippleAt with its surface's percents) keeps its place until its fade ends it: never taken over while it lives, which the
+// shared pool did to its oldest when it was full (rings seen to end "ungracefully"). They are kept in the order they were made, oldest
+// first, with no gaps: HandleRipples closes up the places of those that ended. At most AvPxWaterCard::kMostRings (8,192) at once, far above
+// real play; past it a new ring is left out (the log says so once a level, and AvPx's water line counts them), never a living one cut short
+RIPPLE AvPxRingStorage[AvPxWaterCard::kMostRings];
+int AvPxRingsInUse = 0;
+int AvPxRingsLeftOut = 0;           // since AvPx's water line last read it (AvPxWater_DrawOnCard)
+static bool avpxRingsToldFull = false;
+
 // THE RIPPLES IN USE, by their place in RippleStorage (Frost, 2026-11-29, C5 of avpx-beta3-proper-code.md). EffectOfRipples runs for every
-// corner of every patch of the game's own water (and for the ducks and the flares), and walking all 256 places there, most of them unused,
-// would cost 2.56 times the 100's; walking only those in use costs less than ever. A ripple joins the list when it is made (AddRipple) and
+// corner of every patch of the game's own water (and for the ducks and the flares), and walking all the places there, most of them unused,
+// costs more than walking only those in use. A ripple joins the list when it is made (AddRipple) and
 // the list is made again from the pool each frame (HandleRipples), so it holds exactly the active ones; adding up their effects in another
 // order gives the same whole number, so every corner moves as it always did
 static int ripplesInUse[MAX_NO_OF_RIPPLES];
@@ -3320,6 +3333,14 @@ void InitialiseRainDrops(void)
 	}
 	while(--i);
 	ActiveRippleNumber=0;
+
+	// none of AvPx's surfaces' rings either (added 2026-12-04 for the AvP port)
+	AvPxRingsInUse = 0;
+	AvPxRingsLeftOut = 0;
+	avpxRingsToldFull = false;
+
+	// and no thing's last ring on them (water_rings.h, a ring a metre; added 2026-12-05 for the AvP port)
+	WaterRings_Forget();
 
 	// none in use
 	ripplesInUseCount = 0;
@@ -3545,25 +3566,12 @@ void HandleRipples(void)
 	{
 		if (RippleStorage[i].Active)
 		{
-			if (RippleStorage[i].SpreadPercent == 0)
-			{
-				// A stock ring, summed as the game always did. MUL_FIXED drops what is left over, and at 50 frames a second and more that is all
-				// of the fade: such a ring fades only on longer frames, and mostly lasts until its place in the pool is used again. Kept as it was
-				RippleStorage[i].Radius	+= MUL_FIXED(2400,NormalFrameTime);
-				RippleStorage[i].InvRadius = DIV_FIXED(4090,RippleStorage[i].Radius);
-				RippleStorage[i].Amplitude -= MUL_FIXED(50,NormalFrameTime);
-			}
-			else
-			{
-				// A ring on an AvPx surface (AddRippleAt): its surface's own spread and fade, what is left over carried to the next frame, so it
-				// is exact at any frame rate (added 2026-12-04 for the AvP port). Its radius only grows, from 200
-				RIPPLE &ring = RippleStorage[i];
+			// A stock ring, summed as the game always did. MUL_FIXED drops what is left over, and at 50 frames a second and more that is all
+			// of the fade: such a ring fades only on longer frames, and mostly lasts until its place in the pool is used again. Kept as it was
+			RippleStorage[i].Radius	+= MUL_FIXED(2400,NormalFrameTime);
+			RippleStorage[i].InvRadius = DIV_FIXED(4090,RippleStorage[i].Radius);
+			RippleStorage[i].Amplitude -= MUL_FIXED(50,NormalFrameTime);
 
-				ring.Radius += AvPxWaterCard::RippleStep(AvPxWaterCard::kRingSpread, ring.SpreadPercent, NormalFrameTime, &ring.SpreadCarry);
-				ring.InvRadius = DIV_FIXED(4090, ring.Radius);
-				ring.Amplitude -= AvPxWaterCard::RippleStep(AvPxWaterCard::kRingFade, ring.FadePercent, NormalFrameTime, &ring.FadeCarry);
-			}
-			
 			if (RippleStorage[i].Amplitude<0)
 			{
 				RippleStorage[i].Active = 0;
@@ -3577,6 +3585,27 @@ void HandleRipples(void)
 			ripplesInUse[ripplesInUseCount++] = i;   // at most MAX_NO_OF_RIPPLES: one for each place
 		}
 	}
+
+	// AvPx's surfaces' rings (their own pool, above): each at its surface's own spread and fade, what is left over carried to the next frame,
+	// so it is exact at any frame rate. Its radius only grows, from 200. One whose fade has ended it (below 0, as stock's) gives up its place,
+	// and those after it close up, so the pool stays oldest first with no gaps
+	int kept = 0;
+
+	for (int i = 0; i < AvPxRingsInUse; i++)
+	{
+		RIPPLE ring = AvPxRingStorage[i];
+
+		ring.Radius += AvPxWaterCard::RippleStep(AvPxWaterCard::kRingSpread, ring.SpreadPercent, NormalFrameTime, &ring.SpreadCarry);
+		ring.InvRadius = DIV_FIXED(4090, ring.Radius);
+		ring.Amplitude -= AvPxWaterCard::RippleStep(AvPxWaterCard::kRingFade, ring.FadePercent, NormalFrameTime, &ring.FadeCarry);
+
+		if (ring.Amplitude >= 0)
+		{
+			AvPxRingStorage[kept++] = ring;
+		}
+	}
+
+	AvPxRingsInUse = kept;
 }
 
 int EffectOfRipples(VECTORCH *point)
@@ -3630,10 +3659,42 @@ void AddRipple(int x, int z, int amplitude)
 }
 
 // A RING ON AN AvPx WATER SURFACE (added 2026-12-04 for the AvP port): as AddRipple, spreading and fading at the surface's own percents of
-// stock's, each held from 25 to 400 here too (0 is 100). Both 0: a stock ring. Like every ring it takes the pool's next place, the oldest
+// stock's, each held from 25 to 400 here too (0 is 100), in AvPx's own pool (AvPxRingStorage): it keeps its place until its fade ends it.
+// Both 0: a stock ring, which takes the shared pool's next place, the oldest, as the game always did
 void AddRippleAt(int x, int z, int amplitude, int spreadPercent, int fadePercent)
 {
 	bool const stock = spreadPercent == 0 && fadePercent == 0;
+
+	if (!stock)
+	{
+		if (AvPxRingsInUse == AvPxWaterCard::kMostRings)
+		{
+			AvPxRingsLeftOut++;
+
+			if (!avpxRingsToldFull)
+			{
+				LogString("AvPx water: " + std::to_string(AvPxWaterCard::kMostRings) + " rings at once on AvPx's water surfaces, the most it keeps: a new ring is "
+				          "left out until older ones fade (the water's line counts them; said once a level)");
+				avpxRingsToldFull = true;
+			}
+
+			return;
+		}
+
+		RIPPLE &ring = AvPxRingStorage[AvPxRingsInUse++];
+
+		ring.Active = 1;
+		ring.X = x;
+		ring.Z = z;
+		ring.Radius = 200;
+		ring.InvRadius = DIV_FIXED(4090, ring.Radius);
+		ring.Amplitude = amplitude;
+		ring.SpreadPercent = AvPxWaterCard::HeldPercent(spreadPercent);
+		ring.FadePercent = AvPxWaterCard::HeldPercent(fadePercent);
+		ring.SpreadCarry = 0;
+		ring.FadeCarry = 0;
+		return;
+	}
 
 	// in use from now: listed once (a place reused while still in use is in the list already)
 	if (!rippleListed[ActiveRippleNumber] && ripplesInUseCount < MAX_NO_OF_RIPPLES)
@@ -3647,8 +3708,8 @@ void AddRippleAt(int x, int z, int amplitude, int spreadPercent, int fadePercent
 	RippleStorage[ActiveRippleNumber].Z = z;
 	RippleStorage[ActiveRippleNumber].Radius = 200;
 	RippleStorage[ActiveRippleNumber].Amplitude = amplitude;
-	RippleStorage[ActiveRippleNumber].SpreadPercent = stock ? 0 : AvPxWaterCard::HeldPercent(spreadPercent);
-	RippleStorage[ActiveRippleNumber].FadePercent = stock ? 0 : AvPxWaterCard::HeldPercent(fadePercent);
+	RippleStorage[ActiveRippleNumber].SpreadPercent = 0;
+	RippleStorage[ActiveRippleNumber].FadePercent = 0;
 	RippleStorage[ActiveRippleNumber].SpreadCarry = 0;
 	RippleStorage[ActiveRippleNumber].FadeCarry = 0;
 
@@ -3659,8 +3720,9 @@ void AddRippleAt(int x, int z, int amplitude, int spreadPercent, int fadePercent
 
 // What a stretch of water does with what moves in it: its rings, fire put out, flares made to float, the player marked as in water. Its rings spread and fade
 // at spreadPercent and fadePercent of stock's, both 0 for stock's own (CheckForObjectsInWater). Made from CheckForObjectsInWater, which was
-// this, on 2026-12-04 for the AvP port, so AvPx's surfaces can give their own
-static void ObjectsInWater(int minX, int maxX, int minZ, int maxZ, int averageY, int spreadPercent, int fadePercent)
+// this, on 2026-12-04 for the AvP port, so AvPx's surfaces can give their own. everyFrame: a ring on every frame a thing moves through, as
+// stock's water always made them; false for an AvPx surface, a ring a metre (water_rings.h, WaterRings_RingNow; added 2026-12-05)
+static void ObjectsInWater(int minX, int maxX, int minZ, int maxZ, int averageY, int spreadPercent, int fadePercent, bool everyFrame)
 {
 	int numberOfObjects = NumActiveBlocks;
 
@@ -3674,77 +3736,13 @@ static void ObjectsInWater(int minX, int maxX, int minZ, int maxZ, int averageY,
 
 			if (dynPtr)
 			{
-				bool overlapInY = false;
-				bool overlapInX = false;
-				bool overlapInZ = false;
-
 				// floating objects are ignored to avoid positive feedback
 				if (dynPtr->IsFloating) 
 					continue;
 
-				if ((dynPtr->Position.vx  == dynPtr->PrevPosition.vx)
-				   && (dynPtr->Position.vy == dynPtr->PrevPosition.vy)
-				   && (dynPtr->Position.vz == dynPtr->PrevPosition.vz))
-				   continue;
-
-				if (dynPtr->Position.vy > dynPtr->PrevPosition.vy)
-				{
-					if ((dynPtr->Position.vy + objectPtr->ObRadius > averageY)
-					  && (dynPtr->PrevPosition.vy - objectPtr->ObRadius < averageY))
-					{
-						overlapInY = true;
-					}
-				}
-				else
-				{
-					if ((dynPtr->PrevPosition.vy + objectPtr->ObRadius > averageY)
-					  &&(dynPtr->Position.vy - objectPtr->ObRadius < averageY))
-					{
-						overlapInY = true;
-					}
-				}
-
-				if (!overlapInY)
-					continue;
-
-				if (dynPtr->Position.vx > dynPtr->PrevPosition.vx)
-				{
-					if ((dynPtr->Position.vx + objectPtr->ObRadius > minX)
-					  && (dynPtr->PrevPosition.vx - objectPtr->ObRadius < maxX))
-					{
-						overlapInX = true;
-					}
-				}
-				else
-				{
-					if ((dynPtr->PrevPosition.vx + objectPtr->ObRadius > minX)
-					  && (dynPtr->Position.vx - objectPtr->ObRadius < maxX))
-					{
-						overlapInX = true;
-					}
-				}
-
-				if (!overlapInX) 
-					continue;
-
-				if (dynPtr->Position.vz > dynPtr->PrevPosition.vz)
-				{
-					if ((dynPtr->Position.vz + objectPtr->ObRadius > minZ)
-					  && (dynPtr->PrevPosition.vz - objectPtr->ObRadius < maxZ))
-					{
-						overlapInZ = true;
-					}
-				}
-				else
-				{
-					if ((dynPtr->PrevPosition.vz + objectPtr->ObRadius > minZ)
-					  && (dynPtr->Position.vz - objectPtr->ObRadius < maxZ))
-					{
-						overlapInZ = true;
-					}
-				}
-
-				if (!overlapInZ) 
+				// only on a frame it moves through the surface (water_rings.h: stock's rule, as it was here; moved there on 2026-12-05 for the AvP
+				// port, so a unit can run frames through it)
+				if (!WaterRings_MovedThrough(dynPtr, objectPtr->ObRadius, minX, maxX, minZ, maxZ, averageY))
 					continue;
 
 				/* we have an overlap */
@@ -3768,22 +3766,25 @@ static void ObjectsInWater(int minX, int maxX, int minZ, int maxZ, int averageY,
 					playerStatusPtr->IsMovingInWater = 1;
 				}
 					
-				AddRippleAt(dynPtr->Position.vx, dynPtr->Position.vz, 100, spreadPercent, fadePercent);
+				if (everyFrame || WaterRings_RingNow(dynPtr, objectPtr->ObRadius, averageY))
+				{
+					AddRippleAt(dynPtr->Position.vx, dynPtr->Position.vz, 100, spreadPercent, fadePercent);
+				}
 			}
 		}
 	}
 }
 
-// Stock water: stock's rings, as it always was
+// Stock water: stock's rings, a ring a frame, as it always was
 void CheckForObjectsInWater(int minX, int maxX, int minZ, int maxZ, int averageY)
 {
-	ObjectsInWater(minX, maxX, minZ, maxZ, averageY, 0, 0);
+	ObjectsInWater(minX, maxX, minZ, maxZ, averageY, 0, 0, true);
 }
 
-// An AvPx water surface (AvPxWater_Draw): its rings at its own spread and fade (added 2026-12-04 for the AvP port)
+// An AvPx water surface (AvPxWater_Draw): its rings at its own spread and fade (added 2026-12-04 for the AvP port), a ring a metre (2026-12-05)
 void CheckForObjectsInAvPxWater(int minX, int maxX, int minZ, int maxZ, int averageY, int spreadPercent, int fadePercent)
 {
-	ObjectsInWater(minX, maxX, minZ, maxZ, averageY, spreadPercent, fadePercent);
+	ObjectsInWater(minX, maxX, minZ, maxZ, averageY, spreadPercent, fadePercent, false);
 }
 
 void DrawMuzzleFlash(VECTORCH *positionPtr, VECTORCH *directionPtr, enum MUZZLE_FLASH_ID muzzleFlashID)
