@@ -1495,7 +1495,7 @@ void ExecuteBehaviour(STRATEGYBLOCK* sbptr)
 {
 	GLOBALASSERT(sbptr);
 
-	if ((HudsonMarineIsOn || HudsonLanesAreOn) && Hudson_KeepsStill(sbptr))
+	if ((HudsonMarineIsOn || HudsonLanesAreOn || HudsonWalkKeepsStill) && Hudson_KeepsStill(sbptr))
 	{
 		return;
 	}

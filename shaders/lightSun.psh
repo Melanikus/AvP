@@ -1,0 +1,83 @@
+// The sun's light on every pixel of the screen. Written 2026-12-05 for the AvP port.
+// See 3dc/sun_light.h for what the sun is here and what its first look leaves out.
+//
+// It reads the same three surface pictures as the other lights (lightShapes.fxh): how far away each pixel is, which way it faces and what
+// colour its texture is. From those it works out two things for a pixel:
+//   1. HOW SQUARELY IT FACES THE SUN. A surface square to the rays gets all of the sun; one edge-on to them, or turned away, gets none.
+//   2. WHETHER THE SUN CAN SEE IT. The pixel's place is found on the sun's shadow picture, which holds how far each ray got before it met
+//      a wall. If this pixel is no farther along its ray than that, the ray reached it.
+// On a pixel of sky it draws the sun itself instead: a disc where the pixel looks straight at the sun, and a glow round it.
+//   3. WHETHER IT IS UNDER THE OPEN SKY. The same look-up on a second picture, taken looking straight down on the level: a pixel with
+//      nothing above it is outdoors. Only there does the shade get its share of the sun (the sky lights the shade, and a room has no sky).
+// What it gives back is added to the frame: the texture's colour times the sun's colour, and under the open sky never less than the shade's share of it. Nothing gets dimmer with distance, because every
+// place in a level is as far from the sun as every other.
+//
+// Everything but the star itself is in sunPass.fxh (since 2026-12-06, modified for the AvP port), shared with lightHole.psh, which
+// draws a black hole in the star's place: the numbers both read, the ring round the star, the sky round it and the sun's light on the
+// walls. Here are the star's own numbers and its disc. It has almost no room left for more: see THE ROOM LEFT in sunPass.fxh.
+
+#include "sunPass.fxh"
+
+// How bright the disc is, in times the sun's own colour: over 1, so it burns out to white-hot against any sky.
+static const float kDiscBright = 2.0f;
+// How much dimmer a star's edge is than its middle, as a part of the middle's light (THE STAR IS A BALL, NOT A PLATE, below)
+static const float kEdgeDimmer = 0.6f;
+// THE CELLS ON A STAR'S FACE (asked for 2026-12-06: a sun this close "looks like a nearby yellow planet"). A star's skin boils:
+// hot gas comes up in bright cells and sinks back down in the darker lanes between them. On our sun the cells are far too small
+// to see from a world; on a giant star they are huge, a few across its whole face, and telescopes have seen them. Here they are
+// the cloud picture read a second time, fixed to the star and not to the sky, moving across it as the banks drift: kCellSize is how fine they are on
+// the sky, the same for every star, so a wide star shows many and a small one is smooth; kCellDeep is how far apart the
+// brightest cell and the darkest lane are, as a part of the star's light. Fine, faint and quick (asked for the same night: "much
+// much much smaller", "a few pixels change a few Rs or GBs from afar", "Tile it 100x more"): a shimmer on the face, not a pattern. That stars have cells is real; their size and depth here are picked for the look.
+static const float kCellSize = 900.0f;
+static const float kCellDeep = 0.25f;
+
+
+// Name: The sun's light
+// Type: Pixel shader
+// Desc: Adds the sun to one pixel, or nothing where a wall stands between it and the sun
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float4 place = PlaceOnPicture(In.ScreenPlace);
+    float4 colour = tex2Dlod(Colours, place);
+
+    // which way this pixel looks, and how near the sun's own way that is
+    float3 ray    = normalize(PositionHere(In.ScreenPlace, 1.0f));
+    float  toward = dot(ray, SunWay.xyz);
+    float  up     = dot(ray, SkyUp.xyz);
+
+    // the ring and the mock suns, over the sky and the walls alike (sunPass.fxh)
+    float3 crystals = CrystalsHere(toward, up);
+
+    // Nothing drawn here: the sky, which has its own colour, and in it the sun itself. A wall, or anything drawn after this pass (his
+    // weapon), hides the disc without being asked, and a hole in a texture shows it.
+    if (colour.a < 0.5f)
+    {
+        float  diffuse = saturate(Lattice.x * kDiffuseByThick);
+        float  discEnds = cos(radians(kDiscOutsideDegrees * DiscColour.w * (1.0f + kDiffuseOut * diffuse)));
+        // THE STAR IS A BALL, NOT A PLATE (asked for 2026-12-06: "That's a disk not a sphere of light"). A star is a ball of glowing
+        // gas. In its middle we look straight down into it, deep, to where it is hottest. Near its edge we look along its skin and
+        // see only the cooler top of it, so the edge is dimmer than the middle: every real star looks so, and it is what tells the
+        // eye it is round. offMiddle is how far this pixel is from the star's middle, 0 there and 1 at its edge, squared;
+        // straightDown is how straight into the ball the look goes there, 1 in the middle and 0 at the edge. The edge keeps
+        // 1 - kEdgeDimmer of the middle's light: 0.6 is our sun's measured number, and we use it for every star. A star with no
+        // width has no ball to shade (the division is by the least bit over 1, less the edge, so it is never by 0: the edge is 1 at most).
+        float  offMiddle    = saturate((1.0f - toward) / (1.0000001f - discEnds));
+        float  straightDown = sqrt(1.0f - offMiddle);
+        float3 offStar = ray - SunWay.xyz * toward;
+        float  cells  = tex2Dlod(Clouds, float4(float2(dot(offStar, CloudEast.xyz), dot(offStar, CloudNorth.xyz)) * kCellSize + float2(CloudEast.w, CloudNorth.w), 0.0f, 0.0f)).r * kCellDeep + (1.0f - 0.5f * kCellDeep);
+        float  disc   = cells * smoothstep(discEnds, cos(radians(kDiscInsideDegrees * DiscColour.w * (1.0f - kDiffuseIn * diffuse))), toward) * kDiscBright * (1.0f - kDiffuseDims * diffuse) * (1.0f - kEdgeDimmer + kEdgeDimmer * straightDown);
+
+        // all that is round the star on the sky, with all of its glow (sunPass.fxh)
+        SkyRound sky = SkyRoundTheStar(ray, toward, up, diffuse, 1.0f);
+
+        return float4(DiscColour.rgb * ((disc + sky.halo) * sky.steady + sky.jets) * sky.discSeen + crystals + GlowColour.rgb * sky.glow + sky.horizon + sky.haze + sky.bankLight + sky.rings + sky.sparkles + sky.across, 0.0f);
+    }
+
+    // the sun on the surface drawn at this pixel, and how much open sky is above it (sunPass.fxh)
+    float open;
+    float sunHere = SunOnTheSurface(In.ScreenPlace, place, open);
+
+    return float4(colour.rgb * SunColour.rgb * sunHere + crystals * (open / 16.0f), 0.0f);
+}
