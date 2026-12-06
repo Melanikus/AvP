@@ -631,23 +631,37 @@ Chunk * KeepIfItHoldsTooLittle(Chunk_With_Children * parent, const char * data, 
 // A chunk of a kind its parent holds only one of (chunk.hpp, RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE). The parent's children so
 // far are those made before this one, in the file's order, so the first of a kind is made as its kind and any after it are kept as
 // plain bytes. (Added 2026-12-06 for the AvP port.)
+//
+// Looking through the parent's children every time would take a time that grows with the square of their number, and a file can hold
+// hundreds of thousands of these. So once the level is refused, which nothing in it is used after (a refused file is never
+// post-processed, mishchnk.cpp), each one is kept as plain bytes with no look at all. Until then a parent holds at most one of each of
+// its kinds, so it is looked through once for each, and once more for the second of a kind, which refuses the level: the time grows
+// only as the file does. first_child_named stops at the first it finds, and, unlike count_children, doesn't stop a Debug build on one
+// kept as plain bytes.
 Chunk * KeepIfItsParentHasOne(Chunk_With_Children * parent, const char * data)
 {
-	char kind[9];
+	Chunk * const root = parent->GetRootChunk();
+	bool const refused = (Parent_File && Parent_File->error_code != 0) || (root && root->error_code != 0);
 
-	memcpy(kind, data, 8);
-	kind[8] = 0;
-
-	if (parent->count_children(kind) == 0)
+	if (!refused)
 	{
-		return 0;
+		char kind[9];
+
+		memcpy(kind, data, 8);
+		kind[8] = 0;
+
+		if (!parent->first_child_named(kind))
+		{
+			return 0;
+		}
+
+		char line[160];
+
+		snprintf(line, sizeof(line), "level: a %s chunk holds a second %s chunk, where it can hold only one, so the level is refused",
+		         parent->identifier, kind);
+		RefuseTheLevel(parent, line);
 	}
 
-	char line[160];
-
-	snprintf(line, sizeof(line), "level: a %s chunk holds a second %s chunk, where it can hold only one, so the level is refused",
-	         parent->identifier, kind);
-	RefuseTheLevel(parent, line);
 	return new Miscellaneous_Chunk(parent, data, data + 12, *(int *)(data + 8) - 12);
 }
 

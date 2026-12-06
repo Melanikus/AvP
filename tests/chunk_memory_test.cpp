@@ -19,6 +19,10 @@
 // lists never gave back the names it had. A shape, a part of a shape (a sub-shape) and an animation are read from bytes as a level
 // file holds them, each in a file of its own, and let go with the file.
 //
+// And the time a shape of many list chunks of one kind takes to read (added 2026-12-06). Every one after the first is kept as plain
+// bytes, and finding whether its shape already had one walked all the shape's chunks each time, so the time grew with the square of
+// their number. It is timed against a shape of as many chunks of a name nothing reads.
+//
 // And an animation's frames (added 2026-12-06). A frame's chunks make its lists of points and normals, and its name, and the
 // animation takes them as each frame is made. An animation that stops before the last frame, or is thrown away, never took the rest,
 // and nothing gave them back: nor a second data chunk's name, in an animation or in a frame, which the animation never takes.
@@ -38,6 +42,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <chrono>
 #include <new>
 #include <vector>
 
@@ -604,6 +609,65 @@ static void TestShapeGivenAnother()
 	Check(blocksOut == outBefore && blocksMixedUp == mixedUpBefore, line);
 }
 
+// ---- the time a shape of many list chunks takes ----
+
+// A shape holding count chunks with this name, each holding what one list of texture coordinates holds, read in a file of its own and
+// let go. Gives back the seconds that took, the best of three.
+static double SecondsToReadAShapeOf(char const *name, int count)
+{
+	char oneList[64];
+	size_t const listBytes = (size_t)(PutList(oneList, "SHPUVCRD") - oneList);
+	std::vector<char> bytes(ChunkHeaderBytes + listBytes * (size_t)count);
+	char *at = PutChunk(bytes.data(), "REBSHAPE", 0);
+
+	for (int i = 0; i < count; i++)
+	{
+		memcpy(at, oneList, listBytes);
+		memcpy(at, name, 8);
+		at += listBytes;
+	}
+
+	EndChunk(bytes.data(), at);
+
+	double best = 0;
+
+	for (int run = 0; run < 3; run++)
+	{
+		std::chrono::steady_clock::time_point const start = std::chrono::steady_clock::now();
+
+		{
+			File_Chunk file;
+			Parent_File = &file;
+			file.DynCreate(bytes.data());
+			Parent_File = 0;
+		}
+
+		double const seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
+		if (run == 0 || seconds < best)
+		{
+			best = seconds;
+		}
+	}
+
+	return best;
+}
+
+// A shape of 20,000 chunks of texture coordinates: the second refuses the level, and each after it is kept as plain bytes. That takes
+// about the time of 20,000 chunks of a name nothing reads, which are kept as plain bytes too: less than twice as long, and 20 ms more
+// for a busy machine. Each chunk is 44 bytes, so a 32 MB level file can hold about 760,000 of them in one shape.
+static void TestManyListChunks()
+{
+	int const count = 20000;
+	double const lists = SecondsToReadAShapeOf("SHPUVCRD", count);
+	double const plain = SecondsToReadAShapeOf("ZZEMPTYZ", count);
+	char line[256];
+
+	snprintf(line, sizeof(line), "a shape of %d chunks of texture coordinates is read in about the time of %d chunks nothing reads "
+	         "(%.3f s against %.3f s)", count, count, lists, plain);
+	Check(lists < 2 * plain + 0.02, line);
+}
+
 int main()
 {
 	TestTheBookkeeping();
@@ -620,6 +684,7 @@ int main()
 	TestAnimationFrameLists();
 	TestAnimationsThatStop();
 	TestShapeGivenAnother();
+	TestManyListChunks();
 
 	printf("%d checks, %d failed\n", checksMade, checksFailed);
 
