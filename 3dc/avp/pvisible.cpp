@@ -10,6 +10,8 @@
 //   in a game that plays as single player every gun and box is there, the host's Allow rows don't count, and what's taken stays gone
 //   a new gun someone has dropped has a shape, unless the host doesn't allow it
 //   guns and ammo of classes that aren't allowed don't appear, and neither do the sniper rifle's in a network game
+// Modified 2026-12-06 for the AvP port:
+//   an object that blows up the base reads the damage done to it only when there is one (an exploding one comes back with none)
 
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
 /*------------------------Patrick 14/1/97-----------------------------
@@ -1832,7 +1834,10 @@ void InanimateObjectIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int 
                 }
                 case IOT_HitMeAndIllDestroyBase:
                 {
-                        if (damage->Penetrative>0) {
+                        /* A level can make this object explode too (its explosion flags, and an integrity low enough to be destroyed). Then
+                        its timer brings it back here with no damage at all, 0 (InanimateObjectBehaviour), which went through no armour:
+                        the base stays. Reading through that 0 crashed the game (changed 2026-12-06 for the AvP port; tests/inanimate_damage_test.cpp) */
+                        if (damage && damage->Penetrative>0) {
                                 /* Destroy base. */
                                 if (AvP.DestructTimer==-1) {
                                         textprint("Boom!  You've blown up the base!\n");
