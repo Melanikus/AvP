@@ -35,6 +35,7 @@
 //   in chunk.hpp (2026-12-06)
 //   a morph's chunks of frames find their sub-shapes in one list made once for the morph, not by walking its chunks for each frame
 //   (2026-12-06)
+//   an outside shape's object names each find their parent's RIFFNAME with one walk of its chunks for all of them (2026-12-06)
 
 #include <stdio.h>
 #include <math.h>
@@ -2114,9 +2115,12 @@ Shape_External_Object_Name_Chunk::~Shape_External_Object_Name_Chunk()
 	delete[] shape_name;
 }
 
+// Every one of these in a chunk asks it for the same RIFFNAME, so the chunk walks its children for it once for all of them
+// (first_child_named_remembered, chunk.hpp): walking them for each one, N of these in one chunk took N x N steps (measured 2026-12-06 with
+// the game's loader: 65,535 of them took 23 seconds, and each doubling took four times as long). (Changed 2026-12-06 for the AvP port.)
 void  Shape_External_Object_Name_Chunk::post_input_processing()
 {
-	RIF_Name_Chunk* rnc=(RIF_Name_Chunk*)parent->lookup_single_child("RIFFNAME");
+	RIF_Name_Chunk* rnc=(RIF_Name_Chunk*)parent->first_child_named_remembered("RIFFNAME");
 	if(rnc)
 	{
 		shape_name=new char[strlen(object_name)+strlen(rnc->rif_name)+2];

@@ -18,6 +18,8 @@
 //   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
 //   a chunk with children keeps its last child, so a new one joins in one step, and added MostChunksInALevel, the most chunks one
 //   file may make (2026-12-06)
+//   added first_child_named_remembered, which walks a chunk's children once for each name it's asked for, until a child joins or
+//   leaves (2026-12-06)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -285,7 +287,8 @@ public:
 	virtual ~Chunk_With_Children();
 
 	Chunk_With_Children (Chunk_With_Children * parent, const char * identifier)
-		: Chunk (parent, identifier), children (NULL), last_child (NULL), set_aside_for_the_level (0), chunks_made_for_the_level (0) {}
+		: Chunk (parent, identifier), children (NULL), last_child (NULL), set_aside_for_the_level (0), chunks_made_for_the_level (0),
+		  remembered (0) {}
 
 	virtual size_t size_chunk ();
 
@@ -325,6 +328,11 @@ public:
 
 	// The first child of this name, whatever it was made as, plain bytes too. (Added 2026-12-05 for the AvP port.)
 	Chunk * first_child_named (const char *) const;
+
+	// The same answer as first_child_named, but the list is walked only the first time a name is asked for: the answer is kept, and
+	// forgotten when a child joins or leaves the list (Chunk's constructor and destructor). For a question each of many children asks
+	// their parent: walking the whole list for each, N children took N x N steps. (Added 2026-12-06 for the AvP port.)
+	Chunk * first_child_named_remembered (const char *) const;
 	unsigned count_children(char const *) const;
 
 	// Selective output functions, these are similar to the normal ones
@@ -360,6 +368,12 @@ private:
 	// How many chunks have been made for the level whose outermost chunk this is (DynCreate, and MostChunksInALevel, below). Only the
 	// outermost chunk's count is used. (Added 2026-12-06 for the AvP port.)
 	int chunks_made_for_the_level;
+
+	// What first_child_named_remembered has found so far, or none (chunk.cpp). Forgotten when a child joins or leaves.
+	// (Added 2026-12-06 for the AvP port.)
+	mutable struct Remembered_Children * remembered;
+
+	void forget_remembered_children ();
 
 	friend bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
 
