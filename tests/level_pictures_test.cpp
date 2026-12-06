@@ -1,3 +1,5 @@
+// Modified 2026-12-06 for the AvP port:
+//   7: a sub-shape's animation, set up from the sub-shape itself, with no cast to a shape
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a stand-in for what the memory code now tells the game's sounds
 // Modified 2026-11-08 by Melanikus for the AvP port:
@@ -30,8 +32,14 @@
 //
 //  6. The level editor's count of missing pictures: only the level's own (the load with CCF_ENVIRONMENT) are counted and named in the log,
 //     with the polygons made lines for them, and in the game, which never turns it on, nothing is. (Added 2026-11-17 by Melanikus (Frost).)
+//
+//  7. Not about pictures either: a sub-shape (a fragment, a frame of a door's morph, or a skin) can hold an animation too, and the game
+//     copies it as it copies a shape. Its animation is set up from the sub-shape itself, handed on as a chunk with children: it was cast
+//     to a whole shape, which a sub-shape isn't, and C++ leaves what that does undefined. (Added 2026-12-06 for the AvP port.)
 
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -50,7 +58,7 @@
 // These are in chunk_load.cpp, which doesn't list them in a header
 void SetupAnimatedTextures(Shape_Chunk *sc, SHAPEHEADER *shp, Animation_Chunk *ac, Shape_Merge_Data_Chunk *smdc, int local_max_index, int *local_tex_index_nos);
 void setup_tex_conv_array(int &max_indices, int *&conv_array, RIFFHANDLE h, Chunk_With_Children *tmpshp);
-void SetupAnimatingShape(Shape_Chunk *sc, SHAPEHEADER *shp, Shape_Merge_Data_Chunk *smdc);
+void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_Data_Chunk *smdc);
 
 // ---- stand-ins for the parts of the game the loader calls ----
 
@@ -169,6 +177,50 @@ static void Check(bool ok, char const *what)
 {
 	printf("  %s %s\n", ok ? "ok:" : "FAILED:", what);
 	(ok ? passed : failed)++;
+}
+
+// ---- the game's own files, read as text ----
+
+static std::string ReadSourceFile(char const *name)
+{
+	// /FC in this test's settings makes __FILE__ the whole path of this file, so the game's files can be found from it
+	std::string path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	if (tests == std::string::npos)
+	{
+		return "";
+	}
+
+	std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+	std::stringstream all;
+	all << file.rdbuf();
+
+	// Files here may have Windows' line ends, and what's looked for is written with plain ones
+	std::string text = all.str(), plain;
+
+	for (char const c : text)
+	{
+		if (c != '\r')
+		{
+			plain += c;
+		}
+	}
+
+	return plain;
+}
+
+static bool Has(std::string const &text, char const *what)
+{
+	return text.find(what) != std::string::npos;
+}
+
+static std::string Between(std::string const &text, char const *from, char const *to)
+{
+	std::string::size_type const start = text.find(from);
+	std::string::size_type const end = start == std::string::npos ? start : text.find(to, start);
+
+	return (start == std::string::npos || end == std::string::npos) ? std::string() : text.substr(start, end - start);
 }
 
 // ---- building the bytes of a level file ----
@@ -917,6 +969,64 @@ static void TestTheEditorsCount()
 	}
 }
 
+// ---- 7. a sub-shape's animation ----
+
+// The shape of 4, as a sub-shape. A sub-shape's header holds its flags, its number, how many points and polygons it has, its radius and its
+// box, 44 bytes in all; everything after the header is as a shape has it.
+static Bytes AnimatedSubShape(int const framePoints[4][3], int const centre[3])
+{
+	Bytes const shape = AnimatedShape(framePoints, centre, false);
+
+	Bytes header(44, 0);
+	int const points = 4;
+	int const polygons = 1;
+	memcpy(&header[8], &points, sizeof(points));
+	memcpy(&header[12], &polygons, sizeof(polygons));
+
+	Bytes subShape;
+	AddPart(subShape, "SUBSHPHD", header);
+
+	// The shape's own header is its first part: 12 bytes, then 68
+	subShape.insert(subShape.end(), shape.begin() + 12 + 68, shape.end());
+	return subShape;
+}
+
+static void TestASubShapesAnimation()
+{
+	puts("7. a sub-shape's animation");
+
+	LevelFile level;
+	int const points[4][3] = { { 100, 50, 25 }, { -100, -50, -25 }, { 0, 0, 0 }, { 0, 0, 0 } };
+	int const centre[3] = { 0, 0, 0 };
+	Bytes const bytes = AnimatedSubShape(points, centre);
+
+	Shape_Sub_Shape_Chunk *const subShape = new Shape_Sub_Shape_Chunk(&level.file, bytes.data(), bytes.size());
+	level.chunks.push_back(std::unique_ptr<Chunk>(subShape));
+	subShape->post_input_processing();
+
+	Check(level.file.error_code == 0, "a sub-shape that holds an animation is read, and the level isn't refused for it");
+
+	// Copied as the game copies a fragment, a morph's frame or a skin
+	SHAPEHEADER *made = 0;
+	local_scale = 1;
+	copy_to_shapeheader(&level.handle, subShape->shape_data, made, subShape, 0, level.handle.max_index, level.handle.tex_index_nos);
+
+	shapeanimationheader const *const animation = made ? made->animation_header : 0;
+	shapeanimationsequence const *const sequence = animation && animation->num_sequences == 1 ? &animation->anim_sequences[0] : 0;
+	Check(sequence && sequence->num_frames == 1 && sequence->radius == 114 && sequence->max_x == 100 && sequence->min_x == -100 &&
+		made->points[0] == sequence->anim_frames[0].vertices,
+		"copied as the game copies one, it gets its animation, with the box and radius its frame gives, and shows that frame");
+
+	// What holds the animation is handed on as what it is, a chunk with children, and never cast to a whole shape, which a sub-shape
+	// isn't. C++ leaves what such a cast does undefined, even where it seems to work, as it did here: only the children were asked for,
+	// and they're in the same place in both. So the run above can't tell the two apart, and the game's own text is checked instead.
+	std::string const loader = ReadSourceFile("3dc/win95/chunk_load.cpp");
+	std::string const copy = Between(loader, "BOOL copy_to_shapeheader(", "BOOL tex_merge_polys(");
+	Check(Has(loader, "void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_Data_Chunk *smdc)\n{") &&
+		Has(copy, "\t\tSetupAnimatingShape(shape, shphd, smdc);\n") && !Has(loader, "SetupAnimatingShape((Shape_Chunk *)"),
+		"the game sets the animation up from what holds it, with no cast to a shape");
+}
+
 int main()
 {
 	TestTheLimit();
@@ -925,6 +1035,7 @@ int main()
 	TestAnimatedShapeReach();
 	TestNoListOfPictures();
 	TestTheEditorsCount();
+	TestASubShapesAnimation();
 
 	printf("level_pictures_test: %d passed, %d failed\n", passed, failed);
 	printf("%d checks, %d failed\n", passed + failed, failed);   // the words run-units counts (2026-11-29)

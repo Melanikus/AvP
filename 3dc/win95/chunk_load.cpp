@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a sub-shape's animation (a fragment's, a morph frame's or a skin's) is set up from the sub-shape as what it is, a chunk with children,
+//   never cast to a whole shape, which it isn't
 // Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
 //   a level with no list of pictures (no BMPNAMES) has no list of picture numbers to look in: each of its textured polygons is made a line, as one whose picture can't be had
 //   the level editor's count of missing pictures (R_SetEditorCountMissingPictures): each of the level's own pictures that can't be loaded is named in the log and counted, with the
@@ -2485,7 +2488,11 @@ void SetupAnimatedTextures(Shape_Chunk *sc, SHAPEHEADER *shp, Animation_Chunk *a
 }
 
 
-void SetupAnimatingShape(Shape_Chunk *sc, SHAPEHEADER *shp, Shape_Merge_Data_Chunk *smdc)
+// Sets up the animation (the ANIMSEQU sequences) in the game's copy of a shape. What holds it can be a shape, or a sub-shape: a fragment, a
+// frame of a door's morph or a skin, which the game copies the same way (copy_to_shapeheader). Only its children are asked for, so it's
+// taken as a chunk with children, which both are. It used to be cast to a whole shape, which a sub-shape isn't, and C++ leaves what that
+// does undefined, even though it seemed to work (tests/level_pictures_test.cpp, 7).
+void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_Data_Chunk *smdc)
 {
 	//create conversion between unmerged poly nos and merged poly nos
 	int *PolyConv = 0;
@@ -3003,7 +3010,7 @@ BOOL copy_to_shapeheader(
 			smdc = (Shape_Merge_Data_Chunk *)pCh;
 		}
 
-		SetupAnimatingShape((Shape_Chunk *)shape, shphd, smdc);
+		SetupAnimatingShape(shape, shphd, smdc);
 	}
 
 	return TRUE;
