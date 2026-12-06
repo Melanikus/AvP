@@ -6,9 +6,12 @@
 //   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
 //   a chunk joins the end of its parent's list in one step, as the parent keeps its last child, and one file may make at most
 //   MostChunksInALevel chunks (chunk.hpp): walking the list for each new chunk made a file of many tiny chunks take hours (2026-12-06)
+//   added first_child_named_remembered: a chunk walks its children once for each name it's asked for, until a child joins or leaves
+//   (2026-12-06)
 
 #include <string.h>
 #include <stdio.h>    // snprintf, for the refusals' log lines (added 2026-12-05 for the AvP port)
+#include <vector>     // Remembered_Children (added 2026-12-06 for the AvP port)
 
 #include "chunk.hpp"
 #include "logstring.h"   // LogErrorStringC: the level's log says why a level is refused (added 2026-12-05 for the AvP port)
@@ -54,6 +57,9 @@ Chunk::~Chunk()
 			if (next)
 				next->previous = previous;
 		}
+
+		// what the parent remembers of its list may have been this one (added 2026-12-06 for the AvP port)
+		parent->forget_remembered_children();
 	}
 }
 
@@ -80,6 +86,9 @@ Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
 			parent->children = this;
 
 		parent->last_child = this;
+
+		// what the parent remembers of its list may change with this one: a first of its name (added 2026-12-06 for the AvP port)
+		parent->forget_remembered_children();
 	}
 }
 
@@ -301,6 +310,51 @@ Chunk_With_Children::~Chunk_With_Children()
 {
 	while (children)
 		delete children;
+
+	forget_remembered_children();
+}
+
+// What first_child_named_remembered has found: each name it was asked for, and the first child of that name, or none. Code asks a chunk
+// for only a few names, so a short list is enough. (Added 2026-12-06 for the AvP port.)
+struct Remembered_Children
+{
+	struct Found
+	{
+		char name[8];
+		Chunk * first;
+	};
+
+	std::vector<Found> found;
+};
+
+Chunk * Chunk_With_Children::first_child_named_remembered (const char * class_ident) const
+{
+	if (!remembered)
+	{
+		remembered = new Remembered_Children;
+	}
+
+	for (size_t i = 0; i < remembered->found.size(); i++)
+	{
+		if (strncmp (class_ident, remembered->found[i].name, 8) == 0)
+		{
+			return remembered->found[i].first;
+		}
+	}
+
+	Remembered_Children::Found found;
+
+	strncpy (found.name, class_ident, 8);
+	found.first = first_child_named (class_ident);
+	remembered->found.push_back (found);
+
+	return found.first;
+}
+
+void Chunk_With_Children::forget_remembered_children ()
+{
+	delete remembered;
+	remembered = 0;
 }
 
 size_t Chunk_With_Children::size_chunk ()

@@ -37,6 +37,8 @@
 //   a hierarchy the game couldn't build refuses the level
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   a file that holds a hierarchy has to give its own name
+// Modified 2026-12-06 for the AvP port:
+//   a file's objects join their shapes' lists without a walk of the list for each one
 
 #include <algorithm>  // std::stable_sort and std::lower_bound, for Objects_By_Name (added 2026-12-06 for the AvP port)
 #include <string>
@@ -568,7 +570,8 @@ void File_Chunk::post_input_processing()
 			return;
 		}
 
-		ol()->assoc_with_shape(shape_array[object_header->shape_id_no]);
+		// no object has a shape yet, so each joins its shape's list without a walk of the list (chunk_object.cpp)
+		ol()->assoc_with_shape_first_time(shape_array[object_header->shape_id_no]);
 	}
 
 	delete[] shape_array;
