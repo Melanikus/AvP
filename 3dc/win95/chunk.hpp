@@ -16,6 +16,8 @@
 //   CheckRadius and TurnPartFits ask real_numbers.h whether a number is real, so the game has one rule for it
 //   added CheckTurn, which refuses a turn with a part that isn't a real number from -2 to 2
 //   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
+//   a chunk with children keeps its last child, so a new one joins in one step, and added MostChunksInALevel, the most chunks one
+//   file may make (2026-12-06)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -283,7 +285,7 @@ public:
 	virtual ~Chunk_With_Children();
 
 	Chunk_With_Children (Chunk_With_Children * parent, const char * identifier)
-		: Chunk (parent, identifier), children (NULL), set_aside_for_the_level (0) {}
+		: Chunk (parent, identifier), children (NULL), last_child (NULL), set_aside_for_the_level (0), chunks_made_for_the_level (0) {}
 
 	virtual size_t size_chunk ();
 
@@ -345,11 +347,19 @@ protected:
 	// points to a doubly linked list
 	Chunk * children;
 
+	// The last chunk on that list, or none when it's empty, so a new child joins the end in one step (Chunk's constructor), and
+	// ~Chunk keeps it right. Only chunk.cpp changes the list. (Added 2026-12-06 for the AvP port.)
+	Chunk * last_child;
+
 private:
 
 	// What has been set aside so far for the level whose outermost chunk this is (SetAsideForTheLevel, below). Only the outermost
 	// chunk's count is used. (Added 2026-12-06 for the AvP port.)
 	long long set_aside_for_the_level;
+
+	// How many chunks have been made for the level whose outermost chunk this is (DynCreate, and MostChunksInALevel, below). Only the
+	// outermost chunk's count is used. (Added 2026-12-06 for the AvP port.)
+	int chunks_made_for_the_level;
 
 	friend bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
 
@@ -585,6 +595,14 @@ static long long const MostSetAsideForALevel = 64LL << 20;
 // its log says why: what says whose memory it is, naming its chunk. Every later ask for that level is refused too, with no more lines.
 // (Added 2026-12-06 for the AvP port.)
 bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
+
+// HOW MANY CHUNKS ONE LEVEL MAY HAVE (added 2026-12-06 for the AvP port). Each chunk of a file is made as a piece of memory of its own,
+// however little the file gives it: a chunk can be just its 12-byte header, and is then made as 52 bytes (tests/many_chunks_test.cpp),
+// so a 32 MB level file could make 2.8 million of them, 145 MB. The game's own levels have at most 15,051 (Nost03_M, measured
+// 2026-12-06), so this leaves room for a map four times as big, and the most empty chunks take 3.4 MB. Past it, nothing more is made,
+// the level is refused, and its log says why (Chunk_With_Children::DynCreate). The count is kept by the outermost chunk of the file,
+// like what is set aside.
+static int const MostChunksInALevel = 65536;
 
 // A turn, which is how something is turned from where it started, is kept as four fractions, x, y, z and w. Each part of a real turn is
 // from -1 to 1, and one saved by a tool can be a rounding step past that, so each part has to be a real number from -2 to 2. The game
