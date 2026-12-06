@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
 //   whether a sequence can be played checks its frames' places itself, with the same check as the level is read: FramesByPlace
+//   the game's model building gets a sequence's frames in their places with that check too: get_frames_by_place
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it
 //   counted lists are measured against their chunks before they're made
@@ -311,6 +312,15 @@ void Object_Animation_Sequence_Chunk::get_frames(List <Object_Animation_Sequence
 		pList->add_entry((Object_Animation_Sequence_Frame_Chunk *)cli());
 	}
 	
+}
+
+// The frames in their places, with the same check as the level is read (FramesByPlace, above). The game builds a model's sequences from
+// this (build_hierarchy, projload.cpp), and it used to put each frame straight into the place the frame names.
+bool Object_Animation_Sequence_Chunk::get_frames_by_place(std::vector <Object_Animation_Sequence_Frame_Chunk *> * placed)
+{
+	List <Object_Animation_Sequence_Frame_Chunk *> frames;
+	get_frames(&frames);
+	return FramesByPlace(frames, placed);
 }
 
 ////////////////////////////////
