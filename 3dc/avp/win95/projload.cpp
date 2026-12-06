@@ -749,11 +749,13 @@ void Global_Hierarchy_Store::add_hierarchy (List <Object_ShapeNum_Pair *> & osnp
 		time_list.delete_first_entry();
 	}
 
-	// A model whose sections can't all be built goes no further: build_hierarchy gives back 0 when a sequence's frames don't fit their
-	// places. The check as the level is read (can_be_built, hierarchy_chunk.cpp) refuses such a file first, so this is only a second line.
+	// A model whose sections can't all be built goes no further: build_hierarchy gives back 0 when a sequence has no frames, or they
+	// don't fit their places. The check as the level is read (can_be_built, hierarchy_chunk.cpp) refuses such a file first, so this is
+	// only a second line.
 	if (!hd->hierarchy_root)
 	{
-		Stop_On_Model(riffname, hd->hierarchy_name, "a sequence's frames don't fit their places, so its parts can't all be built");
+		Stop_On_Model(riffname, hd->hierarchy_name,
+			"a sequence has no frames, or they don't fit their places, so its parts can't all be built");
 	}
 
 	hd->hierarchy_root->flags |= section_is_master_root;
