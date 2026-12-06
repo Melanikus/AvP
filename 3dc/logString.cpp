@@ -35,6 +35,9 @@
 //   every line, and the crash lines, leave out the player's Windows user name, computer name, folders and network addresses
 //   every line is handed to the level's own log too, once the player is left out of it; the level's log keeps lines only while a level
 //   is loading (level_log.h)
+// Modified 2026-12-06 for the AvP port:
+//   a line is written only if the level's log says it goes in: while one file is copied into the game, only its first lines are,
+//   errors too, and the rest are counted (level_log.h kFileMostLogLines)
 
 #include "logString.h"
 #include "renderer.h"
@@ -212,7 +215,14 @@ public:
 		std::string const written = LogFiles_LeaveOutThePlayer(line, privateThings);
 
 		// The level's own log gets the line as it's written here, with the player already left out (level_log.h). An error is one that must go in.
-		LevelLog_NoteLine(written, mustGoIn);
+		// It also says whether the line goes in this log: while one file is copied into the game, only its first lines do, errors too, and
+		// the rest are counted (level_log.h kFileMostLogLines), because a file can repeat what makes a line as often as it likes.
+		bool const goesInTheLog = LevelLog_NoteLine(written, mustGoIn);
+
+		if (!goesInTheLog)
+		{
+			return;
+		}
 
 		EnterCriticalSection(&listLock);
 

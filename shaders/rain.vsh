@@ -64,7 +64,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z.
     // Each of its three corners works this out from the same place, so a drop is drawn whole or not at all
     // THE MORPH DOOR (the owner, 2026-11-30). Under a door at least half shut, a drop isn't drawn below the shut door: the rain ends on the door. Its fall never changes, so no drop
-    // jumps when the door moves (avpx_rain_doors.h HiddenBelowDoor, the same rule). HLSL works out both sides of ?:, so the index is clamped alone
+    // jumps when the door moves. HLSL works out both sides of ?:, so the index is clamped alone
     float slot   = clamp(floor(In.Door.y + 0.5f), 0.0f, 32.0f);
     int   index  = (int)clamp(slot - 1.0f, 0.0f, 31.0f);
     float shut   = slot > 0.5f ? Doors[index].x : 0.0f;

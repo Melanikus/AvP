@@ -1,5 +1,6 @@
 #include "3dc.h"
 #include "dynblock.h"
+#include "water_rings.h"   // a freed block's last ring forgotten (added 2026-12-06 for the AvP port)
 
 #define UseLocalAssert FALSE
 #include "ourasert.h"
@@ -750,6 +751,11 @@ DYNAMICSBLOCK* AllocateDynamicsBlock(enum DYNAMICS_TEMPLATE_ID templateID)
 void DeallocateDynamicsBlock(DYNAMICSBLOCK *dynPtr)
 {
 	GLOBALASSERT(dynPtr);
+
+	// THE WATER FORGETS IT (added 2026-12-06 for the AvP port): where this thing last made a ring on the water (water_rings.h). The free list
+	// is a stack, so the next thing made is most often given this very block, and it must ring as a new thing does, not as this one
+	WaterRings_ForgetThing(dynPtr);
+
 	*(++FreeDynBlockListPtr) = dynPtr;
 	NumFreeDynBlocks++;
 }

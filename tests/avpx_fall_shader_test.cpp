@@ -1,5 +1,5 @@
 // AvPx's waterfall shader, shaders/waterfall.vsh, RUN corner by corner on a device: what the card itself puts out for a waterfall's sheet, against
-// what the sheet means, worked out by the game's own sums on the processor (avpx_water_card.h SheetGridFor, SheetCorner, SheetPicture). Written
+// what the sheet means, worked out on the processor (avpx_water_card.h SheetGridFor and SheetPicture, water_sheet_corner.h SheetCorner). Written
 // 2026-12-01 by Melanikus (Dietrich) for the AvP port: the owner's three pictures of a waterfall with squares missing, and his order that alpha.0
 // waits until "the waterfall is fixed and drawn on the GPU", its sheets on the card like the water (Frost draws them; this is its test).
 //
@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "avpx_water_card.h"
+#include "water_sheet_corner.h"
 
 // Where the build puts Microsoft's libraries, for the 32-bit game (as shader_test.cpp loads them): D3DX loads the compiler itself, by name, while it's running
 static char const *const LibraryFolder = "vcpkg_installed\\x86-windows\\bin";
@@ -339,11 +340,11 @@ int main()
 							continue;
 						}
 
-						// On the sheet: where the game's own sums put the corner, and its picture there
+						// On the sheet: where the processor's sums put the corner, and its picture there
 						int along = 0, y = 0;
 						float u = 0.0f, v = 0.0f;
 
-						AvPxWaterCard::SheetCorner(fall.from, length, fall.topY, height, grid, c, r, &along, &y);
+						SheetCorner(fall.from, length, fall.topY, height, grid, c, r, &along, &y);
 						AvPxWaterCard::SheetPicture(along, y, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, fall.scrolled,
 							&u, &v);
 
@@ -409,7 +410,7 @@ int main()
 
 		Check(grids == 225 && ranAll == 225, "the shader ran for every grid a sheet can have, 1 x 1 to 15 x 15 squares: " + std::to_string(ranAll) + " of " +
 			std::to_string(grids));
-		Check(placesRight == 225, "each corner of each sheet stands where the game's sums put it, within a unit: " + std::to_string(placesRight) + " of 225 sheets" + placeWrong +
+		Check(placesRight == 225, "each corner of each sheet stands where the processor's sums put it, within a unit: " + std::to_string(placesRight) + " of 225 sheets" + placeWrong +
 			"; " + worst);
 		Check(picturesRight == 225, "and its picture place is the game's, within a unit's worth: " + std::to_string(picturesRight) + " of 225" + pictureWrong);
 		Check(coloursRight == 225, "and its colour is the fall's, see-through and all: " + std::to_string(coloursRight) + " of 225" + colourWrong);

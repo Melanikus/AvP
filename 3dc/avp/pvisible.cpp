@@ -1,4 +1,8 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   an object that blows up the base reads the damage done to it only when there is one (an exploding one comes back with none)
+//   an object's destroyed event can't bring it back to be destroyed again while the event is being sent: a level could make two objects,
+//   or one, do it with no end, until the game crashed
 // Modified 2026-11-11 by Melanikus (Third) for the AvP port:
 //   a save can't turn the level's walls off for an object; its gravity is as saved, as the game turns it off for some
 //   (Save_RestoreDynamics, save_checks.h)
@@ -10,8 +14,6 @@
 //   in a game that plays as single player every gun and box is there, the host's Allow rows don't count, and what's taken stays gone
 //   a new gun someone has dropped has a shape, unless the host doesn't allow it
 //   guns and ammo of classes that aren't allowed don't appear, and neither do the sniper rifle's in a network game
-// Modified 2026-12-06 for the AvP port:
-//   an object that blows up the base reads the damage done to it only when there is one (an exploding one comes back with none)
 
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
 /*------------------------Patrick 14/1/97-----------------------------
@@ -1536,11 +1538,42 @@ void InanimateObjectBehaviour(STRATEGYBLOCK *sbPtr)
 and locally caused damage */
 int InanimateDamageFromNetHost = 0;
 
+// THE DESTROYED EVENT CAN'T COME BACK (added 2026-12-06 for the AvP port; tests/destroyed_event_test.cpp). A level can give an object a
+// target to set off when it is destroyed, and one request it can send tells an object to drop its integrity to 0, which destroys that
+// object there and then (SendRequestToInanimateObject, below). The game's own levels use it: a box that takes a light with it. But the
+// event is sent before anything marks the object as destroyed, so an object that was its own target, or two that were each other's,
+// came back here with no end, until the game ran out of stack and crashed. So while an object's destroyed event is being sent, the object
+// is on this list, and coming back here for it does nothing: the first time through, still under way, finishes the job. A placed light
+// does the same with its broken state (bh_light.cpp). Here it is a list, not a mark kept on the object, because the same object comes back
+// here on purpose later, when an exploding one's timer runs out (InanimateObjectBehaviour), and that must still explode it. An object is
+// on the list at most once, so the list never holds more than a level's strategy blocks.
+static STRATEGYBLOCK const *sendingTheirDestroyedEvent[maxstblocks];
+static int howManySending = 0;
+
+// Is this object's destroyed event being sent right now?
+static bool SendingItsDestroyedEvent(STRATEGYBLOCK const *sbPtr)
+{
+	for (int i = 0; i < howManySending; i++)
+	{
+		if (sendingTheirDestroyedEvent[i] == sbPtr)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
 
 void InanimateObjectIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple)
 {
         INANIMATEOBJECT_STATUSBLOCK* objectstatusptr = static_cast<INANIMATEOBJECT_STATUSBLOCK*>(sbPtr->SBdataptr);
         LOCALASSERT(objectstatusptr);
+
+        // Its own destroyed event has brought it back here: the first time through finishes the job (above)
+        if (SendingItsDestroyedEvent(sbPtr))
+        {
+                return;
+        }
 
         if((AvP.Network==I_Peer)&&(!InanimateDamageFromNetHost))
         {
@@ -1568,7 +1601,14 @@ void InanimateObjectIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int 
                 {
                         if(objectstatusptr->event_target->triggering_event & ObjectEventFlag_Destroyed)
                         {
-                                RequestState(objectstatusptr->event_target->event_target_sbptr,objectstatusptr->event_target->request,0);
+                                // On the list while its event is sent (above). The list is never full here: every block on it is a
+                                // different one, and this one isn't on it yet
+                                if (howManySending < maxstblocks)
+                                {
+                                        sendingTheirDestroyedEvent[howManySending++] = sbPtr;
+                                        RequestState(objectstatusptr->event_target->event_target_sbptr,objectstatusptr->event_target->request,0);
+                                        howManySending--;
+                                }
                         }
                 }
         }
