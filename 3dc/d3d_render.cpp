@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   the console's PULSAR takes 100 to 120 turns a minute too, as it says, by reading its number with SunSums::PulsarTurnsFromWords
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
 //   the level editor's world lines: up to kEditorWorldLinesMost (524288, was 4096), drawn from a vertex buffer of their own with the view and projection on the card (DrawEditorWorldLines)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
@@ -104,6 +106,7 @@
 #include <vector>
 #include <map>
 #include <algorithm>
+#include <climits>   // INT_MAX: AvPx water's view reach is held at it
 #include "logString.h"
 #include "input.h"
 #include "iofocus.h"
@@ -135,6 +138,7 @@
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start (Drake 2026-11-29, a proof)
 #include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
+#include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
 #include "kshape.h"
 #include "3dc.h"
 #include "inline.h"
@@ -150,6 +154,7 @@
 #include "particle_depth.h"
 #include "d3d_render.h"
 #include "pixel_lights.h"
+#include "sun_light.h"
 #include "pixel_look.h"
 #include "light_reach.h"
 #include "shadow_reach.h"
@@ -172,6 +177,7 @@
 #include "hudson_vision.h"
 #include "hudson_play.h"
 #include "hudson_play_ribbon.h"
+#include "underwater_view.h"   // the look under AvPx's water, over the gun and under the HUD (added 2026-12-05 for the AvP port)
 #include "surface_static.h"
 #include "static_level.h"
 #include "normal_lines.h"
@@ -675,6 +681,7 @@ static bool surfacePicturesAreFromThisFrame = false;
 
 static void DrawShoulderLamp();
 static void DrawLampBeams();
+static void DrawUnderwater(bool gunDrawn);   // the look under AvPx's water (underwater_view.h; added 2026-12-05 for the AvP port)
 static void DrawEditorOrthoViews();
 static bool editorOrthoOn = false;
 static bool editorMainBoxOn = false;   // R_SetEditorMainViewport: the world is drawn into a box of the window
@@ -732,6 +739,8 @@ static void EarlyFlush_Say()
 	          + (earlyFlushLines == kEarlyFlushLinesALevel ? " (the last line this level)" : ""));
 }
 static void ToyShadows_Draw();
+static void DrawTheSun();
+static bool SunIsDrawnThisFrame();
 static void DrawOutlinesOverTheSolids();
 static void DrawTheSelectedInGreen();
 static void DrawTheTexturedAsPlainLines();
@@ -742,6 +751,7 @@ extern int EditorHighlightedCount;
 static void ToyForgetCasters();
 static void ViewSwitches_ApplyAsked();
 static void ShadowStatus_Draw();
+static void DrawTheSunsLabel();
 static void DrawTheStatusLineOfHudsonsPlay();   // not named Hudson...: it is the game's own drawing, which check-hudson-asleep.ps1 would take for Hudson's
 extern int ToyShadowsMode;
 void ToyShadows_NoteFrameLights(int frame);
@@ -999,6 +1009,7 @@ static bool ExecuteBuffer()
 		ToyShadows_Draw();
 		ViewSwitches_ApplyAsked();
 		DrawSurfacePicturesForTheLamp();
+		DrawTheSun();
 	}
 
 	if (seeThroughLast && mainList->GetSize())
@@ -1016,7 +1027,9 @@ static bool ExecuteBuffer()
 	if (toyFinalFlush && !EchoSense_IsShowing())   // none of it in AvPx's echo mode (echo_sense.h)
 	{
 		AvPxFall_DrawOnCard();
+		FrameTiming_Mark(kStageAfter);   // the card's time for AvPx's water alone is between this mark and the next (frame_timing.h kStageWater; added 2026-12-05)
 		AvPxWater_DrawOnCard();
+		FrameTiming_Mark(kStageWater);
 		AvPxRain_DrawOnCard();
 	}
 
@@ -1141,6 +1154,13 @@ static bool ExecuteBuffer()
 
 		// draw our main list (level geometry, player weapon etc)
 		weaponList->Draw();
+	}
+
+	// UNDER THE WATER (added 2026-12-05 for the AvP port): over the world and the gun, under the HUD, on a frame's last drawing only, and not in
+	// the level editor's boxed view (underwater_view.h)
+	if (toyFinalFlush && !inABox)
+	{
+		DrawUnderwater(weaponList->GetSize() != 0);
 	}
 
 	if (inABox)
@@ -3241,29 +3261,183 @@ extern RIPPLE RippleStorage[];
 extern int const RippleStorageSize;   // particle.cpp's MAX_NO_OF_RIPPLES
 extern void TranslatePointIntoViewspace2(VECTORCH *pointPtr);
 
+// THE WATER'S LIGHTS, a tile at a time, for the water lit per pixel (kshape.cpp; added 2026-12-05 for the AvP port)
+int ToyShadows_WaterLights(const int box[6], float *places, float *colours, int mostLights, int *leftOut, float *lampAim);
+int const kWaterMostLights = 24;   // lightWater.psh's LightPlaces[24] and LightColours[24], in c30 and c54
+
+// THE SUN ON THE WATER (added 2026-12-05 for the AvP port; lightWater.psh, lightWaterSun.psh): its kSunNumbers in the ten registers from c78,
+// after the lights', and its shadow picture and sky picture on samplers 4 and 5, read point by point to their edges as the sun's own pass reads
+// them (pixel_lights.cpp ReadPicture). SunForTheWater is further down, beside the card's saved settings it uses
+int const kWaterSunConstants = 78;
+int const kWaterSunShadowSampler = 4, kWaterSunSkySampler = 5;
+static_assert(kWaterSunConstants >= 30 + 2 * kWaterMostLights, "the sun's numbers would lie over the water's lights");
+static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture);
+
+// THE WATER'S WIRE IN THE GAME (the console's WATERWIRE, the launch word -renderwaterwire; added 2026-12-05 for the AvP port, a test build's look, asked
+// for as "regular triangles will make it easier for humans and robots to see/understand" the shape of the waves): AvPx's water drawn as its own triangles'
+// lines, by the same draws, with the same shaders and shading, in Gouraud and per pixel alike (AvPxWater_DrawOnCard). Off unless asked for, and nothing of
+// it is in a level file. The level editor's own wire (R_SetEditorWaterWire) is a different thing, and stays as it was
+static bool waterWireAll = false;
+
+void WaterWire_Set(bool on)
+{
+	waterWireAll = on;
+}
+
+// THE WIND ON THE WATER, FOR NOW (the console's WATERWIND, the launch words -renderwaterwind, -renderwaterwindoff and -renderwaterwind=<direction>,
+// <strength>,<size>; added 2026-12-05 for the AvP port, so the wind's sea could be looked at before the level file carried a wind): toward seaWindDirection degrees (from +z toward +x) at
+// seaWindStrength, 0 to 100, its sea seaWindSize, 0 to 1000 (its rise in tens of units at strength 100; 0 the sea as it was: avpx_water_card.h
+// THE SEA'S SIZE; the size added 2026-12-05 for the AvP port), on every AvPx surface whose record carries no wind of its own (avpx_water_card.h
+// WindSea). A surface's record can carry its own since layout 6: its wind_direction, wind_strength and wind_size (THE SEA ON ONE SURFACE, below).
+// ON FROM THE START, toward 90 at 50, so a surface with no wind of its own shows the sea, not stock's bands (asked for as "make the fix for the
+// bands the base and then continue from there"). 0 (WATERWIND OFF, -renderwaterwindoff) is no wind on any surface, its own too, for a control:
+// stock's two waves. These three numbers are the game's own, never a level file's
+static int seaWindDirection = 90;
+static int seaWindStrength = 50;
+static int seaWindSize = 0;
+
+// THE SEA'S OWN CLOCK (added 2026-12-05 for the AvP port): the game's frame time added up in 64 bits, 65536 a second, once a frame, for the wind's
+// waves. Never CloakingPhase times a speed: that is a plain int, never kept inside a turn, so it wraps after about 12 days of play, and waves at
+// speeds that aren't whole would jump there (stock's two still run on it, as they always did)
+static long long seaTicks = 0;
+static int seaTickedFrame = -1;
+
+// The sea's clock, read: ticked once a frame by whichever reads it first in that frame, the card (AvPxWater_DrawOnCard) or the view's waterline
+// (AvPxWater_SeaYAt; added 2026-12-05 for the AvP port), so both see the same time. A frame's time is never taken as less than nothing
+static long long AvPxWater_SeaTicks()
+{
+	extern int GlobalFrameCounter;
+
+	if (GlobalFrameCounter != seaTickedFrame)
+	{
+		seaTickedFrame = GlobalFrameCounter;
+		seaTicks += NormalFrameTime > 0 ? NormalFrameTime : 0;
+	}
+
+	return seaTicks;
+}
+
+void WaterWind_Set(int direction, int strength, int size)
+{
+	bool const real = direction >= 0 && direction <= 359 && strength >= 0 && strength <= 100 && size >= 0 && size <= AvPxWaterCard::kMostSeaSize;
+
+	seaWindDirection = real ? direction : seaWindDirection;
+	seaWindStrength = real ? strength : 0;
+	seaWindSize = real ? size : seaWindSize;
+	LogString("AvPx water: the wind " + (seaWindStrength ? "toward " + std::to_string(seaWindDirection) + " degrees at strength " + std::to_string(seaWindStrength)
+	          + ", its sea's size " + std::to_string(seaWindSize) : std::string("off: stock's two waves")) + (real ? "" : " (a wind that can't be was asked for)"));
+}
+
+// THE SEA ON ONE SURFACE (added 2026-12-05 for the AvP port): the surface's own wind when its record carries one (layout 6's wind_direction,
+// wind_strength and wind_size, its sea's size), else the console's (WATERWIND, on from the start). The console's wind turned off (-renderwaterwindoff, or WATERWIND at 0) turns
+// every surface's off, for a control. No wind: none, and stock's two waves, as always. The card, the view's waterline and the sea's highest
+// point all ask here, so all three see the same sea
+static AvPxWaterCard::Sea AvPxWater_SurfaceSea(AvPxWaterSurface const &surface, float scale)
+{
+	bool const ownWind = surface.windStrength > 0 && seaWindStrength > 0;
+	int const toward = ownWind ? surface.windDirection : seaWindDirection;
+	int const strength = ownWind ? surface.windStrength : seaWindStrength;
+	int const size = ownWind ? surface.windSize : seaWindSize;
+
+	return AvPxWaterCard::WindSea(toward, strength, size, surface.square, surface.sharpness, scale);
+}
+
 // ONLY WHAT IS IN VIEW (the flood's 12 fps, 11-29): a flat rectangle's four corners into view space; when all four are behind the eye, or
-// all past the same side of a view wider than any the game draws, none of it can be seen. The waves move a corner up or down by at most
-// 256, so each test keeps a margin of 1000
-static bool AvPxWater_PatchInView(int x0, int z0, int x1, int z1, int y)
+// all past the same edge of the view, none of it can be seen. The waves and rings move a corner up or down by at most reach (since 2026-12-05
+// for the AvP port: up as high as they add up to, down to the surface's floor; it was the height cut), so each test keeps a margin of the
+// reach and 744 more (1000 at stock's 256, as it always was).
+// THE VIEW'S OWN EDGES (modified 2026-12-05 for the AvP port; asked for as the view test "at the game's real field of view"): the edges are
+// those of the projection this frame draws the water with (d3d.matProjection, UpdateProjectionMatrix: its field of view times the zoom, the
+// screen's shape, the Predator's vision change; in the level editor, its view's own box). So the widest view the game draws, the alien's
+// 105 degrees on a wide screen, is always inside them, and the scope's narrow one leaves more out. A corner is past an edge when it lies more
+// than the margin outside that edge's plane. Before, the edges were a half-angle of about 72 degrees on every side: wider than the marine's
+// view (37.5 degrees up and down, 53.7 across on a 16:9 screen), but narrower than the alien's across a 32:9 screen (77.8). A projection
+// that can't be real (a scale of 0 or less, or not a number) keeps those old edges
+static bool AvPxWater_PatchInView(int x0, int z0, int x1, int z1, int y, int reach)
 {
 	VECTORCH corner[4] = { { x0, y, z0 }, { x1, y, z0 }, { x0, y, z1 }, { x1, y, z1 } };
 	int behind = 0, left = 0, right = 0, above = 0, below = 0;
+	long long const margin = 744LL + reach;
+
+	// The projection's two scales: a point is on screen while its across times the first, and its up or down times the second, are at most
+	// its depth. An edge's plane passes through the eye, and a point at (x, depth) lies (x x scale - depth) / sqrt(scale x scale + 1) past
+	// it. A NaN fails both comparisons, so it isn't real; 1,000,000 is far past the narrowest view (the scope's 0.02 zoom: about 152)
+	double const across = d3d.matProjection._11, down = d3d.matProjection._22;
+	bool const real = across > 0.0 && down > 0.0 && across < 1000000.0 && down < 1000000.0;
+	double const acrossMargin = (double)margin * sqrt(across * across + 1.0), downMargin = (double)margin * sqrt(down * down + 1.0);
 
 	for (int c = 0; c < 4; c++)
 	{
 		TranslatePointIntoViewspace2(&corner[c]);
-		long long const depth = corner[c].vz, wide = 3 * depth + 1000;   // a half-angle of about 72 degrees, past any field of view
-		behind += depth < -1000;
-		left += corner[c].vx < -wide;
-		right += corner[c].vx > wide;
-		above += corner[c].vy < -wide;
-		below += corner[c].vy > wide;
+		long long const depth = corner[c].vz;
+		behind += depth < -margin;
+
+		if (real)
+		{
+			double const x = (double)corner[c].vx, upDown = (double)corner[c].vy, z = (double)depth;
+			left += -x * across - z > acrossMargin;
+			right += x * across - z > acrossMargin;
+			above += -upDown * down - z > downMargin;
+			below += upDown * down - z > downMargin;
+		}
+		else
+		{
+			long long const wide = 3 * depth + margin;   // the old edges: a half-angle of about 72 degrees
+			left += corner[c].vx < -wide;
+			right += corner[c].vx > wide;
+			above += corner[c].vy < -wide;
+			below += corner[c].vy > wide;
+		}
 	}
 
 	return !(behind == 4 || left == 4 || right == 4 || above == 4 || below == 4);
 }
 
 static bool waterOnScreen[kAvPxWaterMostSurfaces];   // this frame's: the surfaces one of whose modules is on screen (AvPxWater_Draw)
+static std::vector<char> waterModulesOnScreen[kAvPxWaterMostSurfaces];   // this frame's, a surface's: 1 for each of its modules on screen, in its
+                                                                        // modules' order (AvPxWater_Draw; added 2026-12-05 for the AvP port)
+
+// A TILE ONLY WHILE A MODULE UNDER IT IS ON SCREEN (added 2026-12-05 for the AvP port, asked for as "we have a bounding box of things we don't
+// need to draw/update which are the visible modules, would that help?"): the game draws a module's walls only while that module is on screen,
+// so water lying only over modules that aren't can't be seen either. A tile over no module at all isn't drawn either, and *overNone says so
+// (for the log; modified 2026-12-05 for the AvP port): it lies outside every room of the level, so a level's water shows only over its
+// rooms, and a mapper who wants it seen further gives the surface a module there. A surface whose lists weren't worked out (projload.cpp
+// WaterTileModules), or whose sea carries its corners sideways further than its lists were widened for (sideways past tileModulesReach;
+// modified 2026-12-05 for the AvP port), is drawn as the view test says. Every place read from the lists is held inside them first
+static bool AvPxWater_TileModuleOnScreen(AvPxWaterSurface const &surface, std::vector<char> const &onScreen, int tx, int tz, int sideways, bool *overNone)
+{
+	size_t const tiles = (size_t)surface.tilesX * (size_t)surface.tilesZ;
+
+	*overNone = false;
+
+	if (tx < 0 || tz < 0 || tx >= surface.tilesX || tz >= surface.tilesZ || surface.tileModulesFrom.size() != tiles + 1
+	    || sideways > surface.tileModulesReach)
+	{
+		return true;
+	}
+
+	size_t const t = (size_t)tz * (size_t)surface.tilesX + (size_t)tx;
+	int const from = surface.tileModulesFrom[t], to = surface.tileModulesFrom[t + 1];
+
+	if (from >= to)
+	{
+		// over no module at all (added 2026-12-05 for the AvP port, asked for as water only within the visible modules' boxes)
+		*overNone = true;
+		return false;
+	}
+
+	for (int k = from; k < to && k >= 0 && (size_t)k < surface.tileModules.size(); k++)
+	{
+		int const m = surface.tileModules[(size_t)k];
+
+		if (m >= 0 && (size_t)m < onScreen.size() && onScreen[(size_t)m])
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
 
 // THE LEVEL EDITOR'S WATER (R_SetEditorWater, renderer.h; the owner, 2026-12-01: "We don't want deformable water, just animated smoothly", and the water shown or
 // hidden from his Water Options window). Shown or not: every AvPx water surface and waterfall, their sheets, spray and foot ripples. Flat or not: a water surface's
@@ -3279,6 +3453,39 @@ void R_SetEditorWater(bool shown, bool flat)
 {
 	editorWaterShown = shown;
 	editorWaterFlat = flat;
+}
+
+// THE LEVEL EDITOR'S WATER WIRE (R_SetEditorWaterWire, renderer.h; added 2026-12-05 for the AvP port; asked for as "the water geometry textured with wireframe
+// lines, not just a grid drawn on top of the water"): while its Water Options window is open, the chosen surface's own squares are drawn a second time, as
+// lines, by the same vertex shader with the same numbers, so every line stands where the water's corners stand and moves with them. Each square is two
+// triangles, so its diagonal shows too. The lines are black and solid (the shader's picture times a black colour, nothing blended), and drawn a little
+// nearer than the water, so the two don't fight over the same depth. While any wire is asked for, the flat look is off: the waves move the corners too
+// (AvPxWater_DrawOnCard). The game never calls the setter: no wire
+static int editorWaterWire = kEditorWaterWireNone;
+static int editorWaterWireTiles = 0, editorWaterWireDraws = 0, editorWaterWireSquares = 0;   // this frame's, counted by the wire's draws themselves
+
+void R_SetEditorWaterWire(int surface)
+{
+	editorWaterWire = surface;
+}
+
+void R_EditorWaterWireDrawn(int *tiles, int *draws, int *squares)
+{
+	// each one only when asked for, as R_EditorWaterDrawn below (modified 2026-12-05 for the AvP port)
+	if (tiles)
+	{
+		*tiles = editorWaterWireTiles;
+	}
+
+	if (draws)
+	{
+		*draws = editorWaterWireDraws;
+	}
+
+	if (squares)
+	{
+		*squares = editorWaterWireSquares;
+	}
 }
 
 void R_EditorWaterDrawn(int *tiles, int *sheets)
@@ -3316,6 +3523,7 @@ void R_EditorWaterFrame(bool draw)
 
 	editorWaterTilesDrawn = 0;    // none this frame: a frame with no last drawing (no level) zeroes nothing else (Frost's NIT 2)
 	editorWaterSheetsDrawn = 0;
+	editorWaterWireTiles = editorWaterWireDraws = editorWaterWireSquares = 0;
 }
 
 void AvPxWater_Draw()
@@ -3324,12 +3532,22 @@ void AvPxWater_Draw()
 	{
 		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
 		bool onScreen = false;
+		std::vector<char> &modulesOnScreen = waterModulesOnScreen[s];   // which of its modules are, for its tiles (modified 2026-12-05 for the AvP port)
 
-		for (int i = 0; i < NumOnScreenBlocks && !onScreen; i++)
+		modulesOnScreen.assign(surface.modules.size(), 0);
+
+		for (int i = 0; i < NumOnScreenBlocks; i++)
 		{
 			MODULE const *const module = OnScreenBlockList[i]->ObMyModule;
 
-			onScreen = module && std::find(surface.modules.begin(), surface.modules.end(), module) != surface.modules.end();
+			for (size_t m = 0; module && m < surface.modules.size(); m++)
+			{
+				if (surface.modules[m] == module)
+				{
+					modulesOnScreen[m] = 1;
+					onScreen = true;
+				}
+			}
 		}
 
 		waterOnScreen[s] = onScreen && editorWaterShown;   // hidden in the editor: nothing of it is drawn (AvPxWater_DrawOnCard)
@@ -3344,7 +3562,9 @@ void AvPxWater_Draw()
 // A GRID ON THE CARD: across x across corners, each its own place in the grid, (x, z), 0 to across - 1 each way, and the triangles of its
 // (across - 1) x (across - 1) squares, two a square: (i, i + 1, next) and (i + 1, next + 1, next), next being the corner under i. The water draws
 // each tile of a surface with one (128 x 128, water.vsh), the waterfalls each sheet with another (16 x 16, waterfall.vsh). Made once on the card
-// the game draws with, in the card's managed memory (kept through a lost card), and made again on a new card
+// the game draws with, in the card's managed memory (kept through a lost card), and made again on a new card.
+// The squares are listed row after row, or in `order` when one is given (each square as z x (across - 1) + x): the water's grid lists them
+// quarter by quarter (AvPxWaterCard::Quarters), so any quarter of a tile is one run of its triangles (added 2026-12-04 for the AvP port)
 struct CardGrid
 {
 	IDirect3DVertexBuffer9 *corners = 0;
@@ -3352,7 +3572,7 @@ struct CardGrid
 	LPDIRECT3DDEVICE9 device = 0;   // the card it was made on
 };
 
-static bool CardGrid_Ready(CardGrid *grid, int across, LPDIRECT3DDEVICE9 device)
+static bool CardGrid_Ready(CardGrid *grid, int across, LPDIRECT3DDEVICE9 device, int const *order)
 {
 	if (device == grid->device && grid->corners && grid->indices)
 	{
@@ -3413,18 +3633,16 @@ static bool CardGrid_Ready(CardGrid *grid, int across, LPDIRECT3DDEVICE9 device)
 		return false;
 	}
 
-	for (int z = 0; z < squares; z++)
+	for (int s = 0; s < squares * squares; s++)
 	{
-		for (int x = 0; x < squares; x++)
-		{
-			uint16_t const i = (uint16_t)(z * across + x), next = (uint16_t)(i + across);
-			*indices++ = i;
-			*indices++ = (uint16_t)(i + 1);
-			*indices++ = next;
-			*indices++ = (uint16_t)(i + 1);
-			*indices++ = (uint16_t)(next + 1);
-			*indices++ = next;
-		}
+		int const square = order ? order[s] : s, x = square % squares, z = square / squares;
+		uint16_t const i = (uint16_t)(z * across + x), next = (uint16_t)(i + across);
+		*indices++ = i;
+		*indices++ = (uint16_t)(i + 1);
+		*indices++ = next;
+		*indices++ = (uint16_t)(i + 1);
+		*indices++ = (uint16_t)(next + 1);
+		*indices++ = next;
 	}
 
 	grid->indices->Unlock();
@@ -3438,21 +3656,285 @@ static CardGrid waterGrid;
 
 int const kWaterMostRipplesATile = 200;   // water.vsh's Ripples[200], registers c12 to c211
 
-// THE LOG LINE, every 300 frames with water on screen: the surfaces and tiles drawn a frame, the ripples handed to the card (and any past
-// the 200 a tile takes), and the processor's time here
+// THE WATER'S QUARTERS (AvPxWaterCard::Quarters; added 2026-12-04 for the AvP port): the tree of a tile's quarters, and the grid's squares in
+// its order, worked out once
+static AvPxWaterCard::Quarter waterQuarters[AvPxWaterCard::kQuarters];
+static int waterSquareOrder[kAvPxWaterTileSquares * kAvPxWaterTileSquares];
+static bool waterQuartersMade = false;
+
+// THIS FRAME'S RINGS, as the card's sums read them (avpx_water_card.h): AvPx's surfaces' own pool, newest first, then stock's (100 places;
+// room for 256). And for each depth of quarters, the rings that can reach the quarter being split there
+int const kWaterStockRingsRoom = 256;
+static AvPxWaterCard::Ripple waterRings[AvPxWaterCard::kMostRings + kWaterStockRingsRoom];
+static AvPxWaterCard::Ripple waterRingsReaching[AvPxWaterCard::kQuarterDepth][AvPxWaterCard::kMostRings + kWaterStockRingsRoom];
+
+// What the log line adds up: the parts of tiles drawn, the rings handed to the card, the most for one draw, those left out where the smallest
+// quarter still had more than 200, and the parts whose waves and rings, all at their deepest at once, would reach the surface's floor
+struct WaterAreaCounts
+{
+	long long areas = 0, ripples = 0, past = 0, overFloor = 0;
+	int most = 0;
+};
+
+// QUARTER q OF A TILE (0: the whole tile; added 2026-12-04 for the AvP port): drawn with the rings that can reach it, in the order given (newest
+// first). When more than the card's 200 can, and it isn't yet the smallest (AvPxWaterCard::kQuarterDepth), its four quarters are drawn instead,
+// each looking only at the rings that reach this one; at the smallest, those past the 200 are left out and counted. The tile's own numbers
+// (c7 to c10) are already set; colour is c10's, put back after the editor's wire (wire: draw it, added 2026-12-05 for the AvP port). Gives false when the
+// card refused a draw
+static bool AvPxWater_DrawArea(LPDIRECT3DDEVICE9 device, AvPxWaterCard::Tile const &tile, int square, int q, int depth,
+                               AvPxWaterCard::Ripple const *rings, int count, float scale, int floorDepth, WaterAreaCounts *counts, bool wire,
+                               float const *colour, float waves)
+{
+	AvPxWaterCard::Tile area;
+
+	if (!AvPxWaterCard::AreaOf(tile, square, waterQuarters[q], &area))
+	{
+		return true;   // folded flat onto the surface's far edge: nothing of it shows
+	}
+
+	static float ripples[kWaterMostRipplesATile * 4];
+	int past = 0;
+	int const written = AvPxWaterCard::RipplesForArea(rings, count, tile, area, kWaterMostRipplesATile, ripples, &past);
+
+	if (past && depth < AvPxWaterCard::kQuarterDepth)
+	{
+		AvPxWaterCard::Ripple *const reaching = waterRingsReaching[depth];
+		int const reached = AvPxWaterCard::RipplesReaching(rings, count, area, reaching);
+		bool worked = true;
+
+		for (int part = 4 * q + 1; worked && part <= 4 * q + 4; part++)
+		{
+			worked = AvPxWater_DrawArea(device, tile, square, part, depth + 1, reaching, reached, scale, floorDepth, counts, wire, colour, waves);
+		}
+
+		return worked;
+	}
+
+	float stack = waves;   // its waves all at their highest (stock's two: 32 and 16; the wind's sea: its rise), and every ring at its whole height
+
+	for (int r = 0; r < written; r++)
+	{
+		stack += ripples[r * 4 + 3];
+	}
+
+	counts->areas++;
+	counts->ripples += written;
+	counts->past += past;
+	counts->overFloor += stack * scale > (float)floorDepth ? 1 : 0;
+	counts->most = written > counts->most ? written : counts->most;
+
+	if (written)
+	{
+		device->SetVertexShaderConstantF(12, ripples, written);
+	}
+
+	int const loop[4] = { written, 0, 1, 0 };
+	device->SetVertexShaderConstantI(0, loop, 1);
+
+	bool const drew = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
+	                                                         waterQuarters[q].squares * 2));
+
+	if (!drew || !wire)
+	{
+		return drew;
+	}
+
+	// THE EDITOR'S WIRE (R_SetEditorWaterWire, above; added 2026-12-05 for the AvP port): the same squares again as lines, with the same numbers. Black (the
+	// colour's w, the waves' turn, kept), nothing blended, and a little nearer than the water (D3DRS_DEPTHBIAS: a card without it draws them at the same
+	// depth). Everything is put back as it was for the next draw: the fill as it was read here, since the editor's own wire draw mode sets it too
+	float const black[4] = { 0.0f, 0.0f, 0.0f, colour[3] };
+	float const nearer = -0.00005f;
+	DWORD nearerBits = 0, fillWas = D3DFILL_SOLID, biasWas = 0;
+
+	memcpy(&nearerBits, &nearer, sizeof(nearerBits));
+	device->GetRenderState(D3DRS_FILLMODE, &fillWas);
+	device->GetRenderState(D3DRS_DEPTHBIAS, &biasWas);
+	device->SetVertexShaderConstantF(10, black, 1);
+	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+	device->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+	device->SetRenderState(D3DRS_DEPTHBIAS, nearerBits);
+
+	bool const wired = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
+	                                                          waterQuarters[q].squares * 2));
+
+	device->SetRenderState(D3DRS_DEPTHBIAS, biasWas);
+	device->SetRenderState(D3DRS_FILLMODE, fillWas);
+	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+	device->SetVertexShaderConstantF(10, colour, 1);
+
+	// The water itself was drawn: a wire the card refused only shows in the counts (fewer draws than tiles), and never stops the rest of the frame's
+	// water nor gets it logged as a refused tile (modified 2026-12-05 for the AvP port)
+	editorWaterWireDraws += wired ? 1 : 0;
+	editorWaterWireSquares += wired ? waterQuarters[q].squares : 0;
+	return drew;
+}
+
+// THE WATER'S PER-CORNER STREAM ON THE CARD (avpx_water_stream.h; added 2026-12-05 for the AvP port): the buffers the level's plan asks for
+// (AvPxWaterStreamPlanMade), each a tile's 128 x 128 corners of 8 bytes, read by water.vsh and lightWater.vsh as stream 1 (TEXCOORD1, waterEdgeDecl)
+// beside the grid. They are made in the card's managed memory, so a lost card keeps them: at the level's start (AvPxWater_MakeStreamOnCard), and again
+// for a new card or a new plan when the water is drawn. The first is always the neutral one (the water as it was before the stream), made even with no
+// plan (the level editor), so every tile has one to read: a tile whose own buffer the card wouldn't make reads it. With not even that one, the water
+// isn't drawn at all, as a draw must never read a stream that isn't there, and the log says so. Each buffer holds a reference to the card it was made
+// on, so that card lives until they are let go of, and a new card can never take its place in memory and be taken for it.
+static std::vector<IDirect3DVertexBuffer9 *> waterStreamBuffers;   // one for each of the plan's buffers, in its order; 0 where the card wouldn't make one
+static LPDIRECT3DDEVICE9 waterStreamDevice = 0;                    // the card they were made on
+static long long waterStreamPlan = -1;                              // the plan they were made for (AvPxWaterStreamPlanCount)
+static bool waterStreamTried = false;                               // made, or tried, for this card and plan: a failure isn't tried again every frame
+
+static void WaterStream_Release()
+{
+	for (IDirect3DVertexBuffer9 *&buffer : waterStreamBuffers)
+	{
+		if (buffer)
+		{
+			buffer->Release();
+			buffer = 0;
+		}
+	}
+
+	waterStreamBuffers.clear();
+	waterStreamDevice = 0;
+	waterStreamPlan = -1;
+	waterStreamTried = false;
+}
+
+// The stream's buffers for this card and the level's plan, made when they aren't: true when at least the neutral one is there
+static bool WaterStream_Ready(LPDIRECT3DDEVICE9 device)
+{
+	if (waterStreamTried && waterStreamDevice == device && waterStreamPlan == AvPxWaterStreamPlanCount)
+	{
+		return !waterStreamBuffers.empty() && waterStreamBuffers[0] != 0;
+	}
+
+	WaterStream_Release();
+	waterStreamDevice = device;
+	waterStreamPlan = AvPxWaterStreamPlanCount;
+	waterStreamTried = true;
+
+	if (!device)
+	{
+		return false;
+	}
+
+	LARGE_INTEGER started, ended, perSecond;
+	QueryPerformanceFrequency(&perSecond);
+	QueryPerformanceCounter(&started);
+
+	AvPxWaterStreamPlan const &plan = AvPxWaterStreamPlanMade;
+	size_t const count = plan.buffers.empty() ? 1 : plan.buffers.size();   // with no plan, the neutral one alone
+	UINT const bytes = (UINT)(kAvPxWaterStreamCorners * sizeof(AvPxWaterCorner));
+	long long refused = 0;
+
+	waterStreamBuffers.assign(count, 0);
+
+	for (size_t b = 0; b < count; b++)
+	{
+		AvPxWaterStreamBuffer const one = b < plan.buffers.size() ? plan.buffers[b] : AvPxWaterStreamBuffer();
+		IDirect3DVertexBuffer9 *buffer = 0;
+		AvPxWaterCorner *corners = 0;
+
+		if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &buffer, NULL)) || !buffer)
+		{
+			refused++;
+			continue;
+		}
+
+		if (FAILED(buffer->Lock(0, 0, (void **)&corners, 0)) || !corners)
+		{
+			buffer->Release();
+			refused++;
+			continue;
+		}
+
+		AvPxWaterStream_Fill(AvPxWaterEdgesMade, plan.surfaces, one, corners);
+		buffer->Unlock();
+		waterStreamBuffers[b] = buffer;
+	}
+
+	QueryPerformanceCounter(&ended);
+	LogString("AvPx water stream on the card: " + std::to_string((long long)count - refused) + " of " + std::to_string(count) + " buffers made ("
+	          + std::to_string(((long long)count - refused) * (long long)bytes / 1024) + " KB of the card's managed memory) in "
+	          + std::to_string(1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart) + " ms"
+	          + (refused ? std::string("; the tiles of the ones refused read the neutral one") : std::string())
+	          + (waterStreamBuffers[0] ? std::string() : std::string("; not even the neutral one, so AvPx's water isn't drawn")));
+	return waterStreamBuffers[0] != 0;
+}
+
+// The buffer the card reads for tile (tx, tz) of surface s: the plan's, or the neutral one (0) where the card has none made for it
+static int WaterStream_BufferOf(int s, int tx, int tz)
+{
+	int const b = AvPxWaterStream_BufferOf(AvPxWaterStreamPlanMade, s, AvPxWater_StreamSurfaceOf(s), tx, tz);
+
+	return (size_t)b < waterStreamBuffers.size() && waterStreamBuffers[(size_t)b] ? b : 0;
+}
+
+void AvPxWater_MakeStreamOnCard()
+{
+	WaterStream_Ready(d3d.lpD3DDevice);
+}
+
+bool AvPxWaterStream_CornerCalm(int s, int tx, int tz, int i, int j, int *calm)
+{
+	AvPxWaterStreamSurface const surface = AvPxWater_StreamSurfaceOf(s);
+
+	if (!calm || s < 0 || s >= AvPxWaterSurfaceCount || tx < 0 || tz < 0 || tx >= surface.tilesX || tz >= surface.tilesZ)
+	{
+		return false;
+	}
+
+	// the buffer the card reads: the plan's; once the card has made this plan's buffers, the neutral one where it couldn't make that one, and none at
+	// all without the neutral one (the water isn't drawn then)
+	int b = AvPxWaterStream_BufferOf(AvPxWaterStreamPlanMade, s, surface, tx, tz);
+
+	if (waterStreamTried && waterStreamPlan == AvPxWaterStreamPlanCount)
+	{
+		if (waterStreamBuffers.empty() || !waterStreamBuffers[0])
+		{
+			return false;
+		}
+
+		b = WaterStream_BufferOf(s, tx, tz);
+	}
+
+	AvPxWaterStreamPlan const &plan = AvPxWaterStreamPlanMade;
+	AvPxWaterStreamBuffer const one = b > 0 && (size_t)b < plan.buffers.size() ? plan.buffers[(size_t)b] : AvPxWaterStreamBuffer();
+	int const byte = AvPxWaterStream_CalmOf(AvPxWaterEdgesMade, plan.surfaces, one, i, j);
+
+	if (byte < 0)
+	{
+		return false;
+	}
+
+	*calm = byte;
+	return true;
+}
+
+// THE LOG LINE, every 300 frames with water on screen: the surfaces and tiles drawn a frame, the ripples handed to the card (and any left out
+// where the smallest quarter still had more than the 200 a draw takes), and the processor's time here
 void AvPxWater_DrawOnCard()
 {
 	static int measuredFrames = 0;
-	static long long measuredSurfaces = 0, measuredTiles = 0, measuredRipples = 0, measuredRipplesPast = 0;
-	static int mostRipples = 0;
+	static long long measuredSurfaces = 0, measuredTiles = 0;
+	static long long measuredLitFrames = 0, measuredLitTiles = 0, measuredLitLights = 0, measuredLitLeftOut = 0;   // the water lit per pixel (added 2026-12-05)
+	static long long measuredLitDark = 0;   // of those tiles, the ones no light reached (added 2026-12-05 for the AvP port)
+	static long long measuredSunFrames = 0;   // of the lit frames, the ones the sun was on the water (added 2026-12-05 for the AvP port)
+	static long long measuredOutOfView = 0;   // the tiles of surfaces on screen that the view test left out (added 2026-12-05 for the AvP port)
+	static long long measuredModulesOff = 0;  // and of those in view, the ones over none of the modules on screen (added 2026-12-05 for the AvP port)
+	static long long measuredOverNone = 0;    // and of those in view, the ones over no module at all (added 2026-12-05 for the AvP port)
+	static WaterAreaCounts measured;
 	static double measuredMs = 0.0;
-	static bool toldNoEffect = false, toldNoGrid = false;
+	static bool toldNoEffect = false, toldNoGrid = false, toldNoStream = false;
+	static long long measuredNoStream = 0;   // tiles not drawn, the card refusing their stream (added 2026-12-05 for the AvP port)
 	extern int CloakingPhase;
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	bool any = false;
 
+	// the sea's own clock (above), once a frame, whether or not any water is on screen
+	AvPxWater_SeaTicks();
+
 	editorWaterTilesDrawn = 0;   // this frame's, counted below as each tile is drawn
+	editorWaterWireTiles = editorWaterWireDraws = editorWaterWireSquares = 0;
 
 	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
 	{
@@ -3475,7 +3957,13 @@ void AvPxWater_DrawOnCard()
 		return;
 	}
 
-	if (!CardGrid_Ready(&waterGrid, kWaterTileCorners, device))
+	if (!waterQuartersMade)
+	{
+		AvPxWaterCard::Quarters(waterQuarters, waterSquareOrder);
+		waterQuartersMade = true;
+	}
+
+	if (!CardGrid_Ready(&waterGrid, kWaterTileCorners, device, waterSquareOrder))   // its squares quarter by quarter
 	{
 		if (!toldNoGrid)
 		{
@@ -3486,14 +3974,104 @@ void AvPxWater_DrawOnCard()
 		return;
 	}
 
+	// THE STREAM (above): made for this card and the level's plan if it isn't; without even its neutral buffer, no water is drawn
+	if (!WaterStream_Ready(device))
+	{
+		if (!toldNoStream)
+		{
+			LogString("AvPx water: the card wouldn't make the water's per-corner stream, not even its neutral buffer, so AvPx's water isn't drawn");
+			toldNoStream = true;
+		}
+
+		return;
+	}
+
 	LARGE_INTEGER started, ended, perSecond;
 	QueryPerformanceCounter(&started);
 	measuredFrames++;
 
-	d3d.effectSystem->SetActive(d3d.waterEffect);
+	// THE WATER'S WIRE (WATERWIRE, above): every draw below as lines, and the fill put back as it was after them
+	DWORD fillBefore = D3DFILL_SOLID;
 
-	// the level editor's flat look (R_SetEditorWater; water.vsh's c11): set every frame, as another shader may have used the register
-	float const editorLook[4] = { editorWaterFlat ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+	device->GetRenderState(D3DRS_FILLMODE, &fillBefore);
+
+	if (waterWireAll)
+	{
+		device->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+	}
+
+	// THE WATER LIT PER PIXEL (added 2026-12-05 for the AvP port, a PROOF; asked for as "if we have pixel shader selected in AVPx it should render water with
+	// it, if they go to gouraud drawn as now"): while the walls' lights are added per pixel, in normal vision, the water is drawn by lightWater.vsh and
+	// lightWater.psh, lit by every light that reaches each tile (ToyShadows_WaterLights, kshape.cpp: the level's own lights too, as none is baked into the
+	// water). Gouraud, the vision modes, the level editor (which never chooses a lighting, and whose flat look and wire are its own), and a card or a folder
+	// without the two shaders draw it as it always was, with water.vsh and pixel.psh
+	bool const lit = d3d.lightWaterEffect != kNullEffectID && CurrentVisionMode == VISION_MODE_NORMAL && !editorWaterFlat &&
+		editorWaterWire == kEditorWaterWireNone && LightingReallyDrawn() != kLightingGouraud;
+
+	// THE SUN ON THE WATER (added 2026-12-05 for the AvP port): on a frame the sun lights the walls (SunIsDrawnThisFrame), the lit water takes it
+	// too, drawn with lightWaterSun.psh: lightWater.psh with the sun's own sum (sunPass.fxh's) at the water's place and the way its waves face,
+	// since the water is seen through and the sun's pass over the screen never reaches it. Gouraud never: the classic look has no sun. With no
+	// sun this frame, or no such shader, the water is drawn with lightWater.psh exactly as before
+	float sunNumbers[kSunNumbers];
+	IDirect3DTexture9 *sunShadows = 0, *sunSky = 0;
+	bool const sunny = lit && SunIsDrawnThisFrame() && d3d.lightWaterSunEffect != kNullEffectID &&
+		SunForTheWater(device, sunNumbers, &sunShadows, &sunSky) && sunShadows && sunSky;
+
+	d3d.effectSystem->SetActive(lit ? (sunny ? d3d.lightWaterSunEffect : d3d.lightWaterEffect) : d3d.waterEffect);
+
+	// the two samplers' settings as they were, put back after the water (below)
+	D3DSAMPLERSTATETYPE const sunSamplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+	DWORD const sunSamplerReading[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+	int const sunSamplers[2] = { kWaterSunShadowSampler, kWaterSunSkySampler };
+	DWORD sunSamplerWas[2][5] = { { 0 } };
+
+	if (lit)
+	{
+		// how a light looks (pixel_look.h) and the lamp's cone (shoulder_lamp.h), as the light passes are sent them; the lamp's aim a tile at a time, below
+		float look[4];
+		float const noAim[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+		PixelLook_Numbers(look);
+		device->SetPixelShaderConstantF(5, look, 1);
+		device->SetPixelShaderConstantF(25, noAim, 1);
+		PixelLights_SetLampLook(device);   // the lamp's cone, sent from pixel_lights.cpp, the one place that sends it
+		measuredLitFrames++;
+
+		// the sun's numbers and its two pictures, the same for every tile
+		if (sunny)
+		{
+			IDirect3DTexture9 *const pictures[2] = { sunShadows, sunSky };
+
+			device->SetPixelShaderConstantF(kWaterSunConstants, sunNumbers, kSunNumbers / 4);
+
+			// the sky's colour this frame, for the water to mirror (lightWater.psh, THE SKY IN THE WATER): the register after the sun's
+			int sky[3] = { 0, 0, 0 };
+
+			SunLight_SkyFill(sky);
+
+			float const skyMirror[4] = { (float)sky[0] / 255.0f, (float)sky[1] / 255.0f, (float)sky[2] / 255.0f, 0.0f };
+
+			device->SetPixelShaderConstantF(kWaterSunConstants + kSunNumbers / 4, skyMirror, 1);
+
+			for (int k = 0; k < 2; k++)
+			{
+				device->SetTexture(sunSamplers[k], pictures[k]);
+
+				for (int n = 0; n < 5; n++)
+				{
+					device->GetSamplerState(sunSamplers[k], sunSamplerStates[n], &sunSamplerWas[k][n]);
+					device->SetSamplerState(sunSamplers[k], sunSamplerStates[n], sunSamplerReading[n]);
+				}
+			}
+
+			measuredSunFrames++;
+		}
+	}
+
+	// the level editor's flat look (R_SetEditorWater; water.vsh's c11): set every frame, as another shader may have used the register. Off while the editor's
+	// wire is asked for, so the waves move the corners and the lines show what they do (R_SetEditorWaterWire)
+	bool const flat = editorWaterFlat && editorWaterWire == kEditorWaterWireNone;
+	float const editorLook[4] = { flat ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
 	device->SetVertexShaderConstantF(11, editorLook, 1);
 
 	// The game's view and projection, as the level's fixed walls get them (SurfaceStatic_SetShaderNumbers), but this frame's own ViewMatrix
@@ -3502,7 +4080,8 @@ void AvPxWater_DrawOnCard()
 	D3DXMatrixTranspose(&down, &d3d.matProjection);
 	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 
-	bool worked = d3d.waterDecl->Set();
+	// the grid (stream 0) and the per-corner stream (stream 1, set a tile at a time below): waterEdgeDecl
+	bool worked = d3d.waterEdgeDecl && d3d.waterEdgeDecl->declaration && d3d.waterEdgeDecl->Set();
 	worked = SUCCEEDED(device->SetStreamSource(0, waterGrid.corners, 0, 2 * sizeof(float))) && worked;
 	worked = SUCCEEDED(device->SetIndices(waterGrid.indices)) && worked;
 
@@ -3528,16 +4107,23 @@ void AvPxWater_DrawOnCard()
 			break;
 	}
 
-	static float ripples[kWaterMostRipplesATile * 4];
 	int const phase = CloakingPhase;
 
-	// the game's pool of ripples, as the card's sums read it (avpx_water_card.h)
-	static AvPxWaterCard::Ripple pool[256];
-	int const poolSize = RippleStorageSize < 256 ? RippleStorageSize : 256;
+	// This frame's rings (waterRings): AvPx's surfaces' own, newest first, so where the smallest quarter still has more than the card takes,
+	// the oldest, faded the most, are the ones left out; then stock's pool, as the card always read it
+	int poolSize = 0;
+	int const avpxRings = AvPxRingsInUse < AvPxWaterCard::kMostRings ? AvPxRingsInUse : AvPxWaterCard::kMostRings;
+	int const stockRings = RippleStorageSize < kWaterStockRingsRoom ? RippleStorageSize : kWaterStockRingsRoom;
 
-	for (int r = 0; r < poolSize; r++)
+	for (int r = avpxRings - 1; r >= 0; r--)
 	{
-		pool[r] = AvPxWaterCard::Ripple{ RippleStorage[r].Active, RippleStorage[r].X, RippleStorage[r].Z, RippleStorage[r].Amplitude, RippleStorage[r].Radius };
+		RIPPLE const &ring = AvPxRingStorage[r];
+		waterRings[poolSize++] = AvPxWaterCard::Ripple{ ring.Active, ring.X, ring.Z, ring.Amplitude, ring.Radius };
+	}
+
+	for (int r = 0; r < stockRings; r++)
+	{
+		waterRings[poolSize++] = AvPxWaterCard::Ripple{ RippleStorage[r].Active, RippleStorage[r].X, RippleStorage[r].Z, RippleStorage[r].Amplitude, RippleStorage[r].Radius };
 	}
 
 	for (int s = 0; worked && s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
@@ -3548,9 +4134,60 @@ void AvPxWater_DrawOnCard()
 		}
 
 		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+		bool const wire = editorWaterWire == kEditorWaterWireEvery || editorWaterWire == s;   // the editor's wire on it (none in the game)
 		long long const swell = AvPxWaterCard::SwellPhase(phase, surface.swellSpeed);   // its waves' own pace: the game's clock is only read (avpx_water_card.h)
 		R_SetTexture(0, (texID_t)surface.texture);
 		measuredSurfaces++;
+
+		// Its height (water.vsh's c212; added 2026-12-04 for the AvP port): its waves and rings at its percent of stock's, and its floor, how far
+		// below the surface a trough may go (the record's floor_depth, 800 by default; since 2026-12-05 for the AvP port, in place of the height cut);
+		// and its shape (added 2026-12-05 for the AvP port): its sharpness, the sine's power (1 is the sine itself), and its rings' eased edge, 0 to 1
+		float const scale = AvPxWaterCard::HeightScale(surface.height);
+		float const height[4] = { scale, (float)surface.floorDepth, (float)surface.sharpness / 100.0f, (float)surface.ringEdge / 100.0f };
+
+		// THE WIND'S SEA on it (avpx_water_card.h WindSea; added 2026-12-05 for the AvP port): the surface's own wind when its record carries one,
+		// else the console's (AvPxWater_SurfaceSea; modified 2026-12-05 for the AvP port)
+		AvPxWaterCard::Sea const sea = AvPxWater_SurfaceSea(surface, scale);
+
+		// HOW FAR ITS CORNERS CAN MOVE, for the view test (AvPxWater_PatchInView; added 2026-12-05 for the AvP port): up, as high as its two
+		// waves (32 + 16) and every ring that can reach the surface add up to, at its height; down, to its floor. A ring further than its radius
+		// from the surface's rectangle adds nothing (AvPxWaterCard::Reaches). Summed in 64 bits; held at INT_MAX
+		AvPxWaterCard::Tile const whole = { surface.xMin, surface.zMin, (long long)surface.xMax - surface.xMin, (long long)surface.zMax - surface.zMin };
+		long long rise = sea.count ? (long long)ceil(sea.rise) : 48;   // its waves: stock's two (32 + 16), or the wind's sea (since 2026-12-05)
+
+		for (int r = 0; r < poolSize; r++)
+		{
+			if (AvPxWaterCard::Reaches(waterRings[r], whole))
+			{
+				long long const amplitude = waterRings[r].amplitude;
+				rise += amplitude < 0 ? -amplitude : amplitude;
+			}
+		}
+
+		int const sideways = (int)ceil(sea.sideways);   // and sideways, by the wind's crests (0 with no wind; added 2026-12-05 for the AvP port)
+		double const up = ceil((double)rise * scale);
+		double const moves = (up > (double)surface.floorDepth ? up : (double)surface.floorDepth) + sideways;
+		int const reach = moves < (double)INT_MAX ? (int)moves : INT_MAX;
+
+		device->SetVertexShaderConstantF(212, height, 1);
+
+		// its waves' ways and moves (waterWaves.fxh WaveWays, c225 on: all 0 with no wind), whether there is wind (Wind, c241), and how many waves (i1)
+		float ways[AvPxWaterCard::kMostWaves * 4] = { 0.0f };
+		int const waveCount = sea.count ? sea.count : 2;
+		int const waveLoop[4] = { waveCount, 0, 1, 0 };
+		float const wind[4] = { sea.count ? 1.0f : 0.0f, (float)sea.sideways, 0.0f, 0.0f };
+
+		for (int j = 0; j < sea.count; j++)
+		{
+			ways[j * 4 + 0] = sea.waves[j].wayX;
+			ways[j * 4 + 1] = sea.waves[j].wayZ;
+			ways[j * 4 + 2] = sea.waves[j].move;
+			ways[j * 4 + 3] = sea.waves[j].gusty ? 1.0f : 0.0f;
+		}
+
+		device->SetVertexShaderConstantF(225, ways, waveCount);
+		device->SetVertexShaderConstantF(241, wind, 1);
+		device->SetVertexShaderConstantI(1, waveLoop, 1);
 
 		static_assert(AvPxWaterCard::kTileSquares == kAvPxWaterTileSquares, "the card's sums and the reader's tiles are the same grid");
 
@@ -3562,51 +4199,156 @@ void AvPxWater_DrawOnCard()
 				AvPxWaterCard::Tile const where = AvPxWaterCard::TileAt(surface.xMin, surface.zMin, surface.xMax, surface.zMax, surface.square, tx, tz);
 				long long const x0 = where.x0, z0 = where.z0, reachX = where.reachX, reachZ = where.reachZ;
 
-				if (!AvPxWater_PatchInView((int)x0, (int)z0, (int)(x0 + reachX), (int)(z0 + reachZ), surface.y))
+				if (!AvPxWater_PatchInView((int)x0, (int)z0, (int)(x0 + reachX), (int)(z0 + reachZ), surface.y, reach))
 				{
+					measuredOutOfView++;
 					continue;
 				}
 
-				// The ripples that can reach the tile (avpx_water_card.h: those further than their radius from it in x or z add nothing)
-				int past = 0;
-				int const count = AvPxWaterCard::RipplesForTile(pool, poolSize, where, kWaterMostRipplesATile, ripples, &past);
+				bool overNone = false;
 
-				measuredRipplesPast += past;
+				if (!AvPxWater_TileModuleOnScreen(surface, waterModulesOnScreen[s], tx, tz, sideways, &overNone))
+				{
+					// in view, but over none of the modules on screen, or over no module at all (added 2026-12-05 for the AvP port)
+					measuredModulesOff += overNone ? 0 : 1;
+					measuredOverNone += overNone ? 1 : 0;
+					continue;
+				}
 
-				measuredRipples += count;
-				mostRipples = count > mostRipples ? count : mostRipples;
+				// ITS STREAM (stream 1, beside the grid): its own buffer, a shared one, or the neutral one (WaterStream_Ready made at least that); a tile is
+				// never drawn reading a stream that isn't there
+				int const streamBuffer = WaterStream_BufferOf(s, tx, tz);
+				IDirect3DVertexBuffer9 *const stream = (size_t)streamBuffer < waterStreamBuffers.size() ? waterStreamBuffers[(size_t)streamBuffer] : 0;
+
+				if (!stream || FAILED(device->SetStreamSource(1, stream, 0, sizeof(AvPxWaterCorner))))
+				{
+					measuredNoStream++;
+					continue;
+				}
+
+				// Lit (above): every light that reaches the box the tile's corners can move in, the strongest first (lightWater.psh: its count in i0,
+				// for the loop, and in c29, where it stops)
+				if (lit)
+				{
+					long long const top = (long long)surface.y - reach, bottom = (long long)surface.y + reach;
+					int const box[6] = { (int)(x0 - sideways), (int)(top < INT_MIN ? INT_MIN : top), (int)(z0 - sideways),
+					                     (int)(x0 + reachX + sideways), (int)(bottom > INT_MAX ? INT_MAX : bottom), (int)(z0 + reachZ + sideways) };
+					float places[kWaterMostLights * 4];
+					float colours[kWaterMostLights * 4];
+					float aim[4];
+					int leftOut = 0;
+					int const lights = ToyShadows_WaterLights(box, places, colours, kWaterMostLights, &leftOut, aim);
+					int const loop[4] = { lights, 0, 1, 0 };
+					float const count[4] = { (float)lights, 0.0f, 0.0f, 0.0f };
+
+					if (lights > 0)
+					{
+						device->SetPixelShaderConstantF(30, places, lights);
+						device->SetPixelShaderConstantF(30 + kWaterMostLights, colours, lights);
+					}
+
+					device->SetPixelShaderConstantF(25, aim, 1);
+					device->SetPixelShaderConstantI(0, loop, 1);
+					device->SetPixelShaderConstantF(29, count, 1);
+					measuredLitTiles++;
+					measuredLitLights += lights;
+					measuredLitLeftOut += leftOut;
+					measuredLitDark += lights == 0 ? 1 : 0;
+
+					// THE FLOOR'S BAKED LIGHT at the tile's four corners (lightWater.vsh's FloorBase, c237 to c240; projload.cpp WaterFloorBase, a coarse first
+					// version, added 2026-12-05 for the AvP port): its first corner, then along x, then along z, then the far one. 0 at every corner when the
+					// surface has none, or a list that doesn't match its tiles
+					float base[16] = { 0.0f };
+					size_t const cornersX = (size_t)surface.tilesX + 1;
+
+					if (surface.floorBase.size() == cornersX * ((size_t)surface.tilesZ + 1) * 3)
+					{
+						size_t const at[4] = { (size_t)tz * cornersX + (size_t)tx, (size_t)tz * cornersX + (size_t)tx + 1,
+						                       ((size_t)tz + 1) * cornersX + (size_t)tx, ((size_t)tz + 1) * cornersX + (size_t)tx + 1 };
+
+						for (int k = 0; k < 4; k++)
+						{
+							for (int c = 0; c < 3; c++)
+							{
+								base[k * 4 + c] = surface.floorBase[at[k] * 3 + c];
+							}
+						}
+					}
+
+					device->SetVertexShaderConstantF(237, base, 4);
+				}
 
 				// The picture: over the record's own rectangle, from the repeat the tile starts in (avpx_water_card.h)
 				AvPxWaterCard::Picture const onPicture = AvPxWaterCard::PictureAt(x0, z0, surface.textureRepeat, surface.textureXMin, surface.textureZMin,
 				                                                                  surface.textureXMax, surface.textureZMax);
 
 				float const tile[4] = { (float)x0, (float)z0, (float)surface.square, (float)surface.y };
-				float const reach[4] = { (float)reachX, (float)reachZ, AvPxWaterCard::Turn(x0 + z0 + swell), AvPxWaterCard::Turn(x0 - 2 * z0 + swell / 2) };
+				float const reach[4] = { (float)reachX, (float)reachZ, 0.0f, 0.0f };
+
+				// THE SEA'S WAVES at this tile (waterWaves.fxh Waves, c213 on, their count in i1; added 2026-12-05 for the AvP port): each one's turn at the
+				// tile's first corner. With no wind stock's two, as they always were; with wind the sea's, from its own 64-bit clock (seaTicks) at the
+				// surface's swell speed, and the gusts' two (Gusts, c242). And the surface's own rectangle from here (SeaSides, c244), where the wind's
+				// moves ease to nothing
+				float waves[AvPxWaterCard::kMostWaves * 4] = { 1.0f, 1.0f, 32.0f, AvPxWaterCard::Turn(x0 + z0 + swell),
+				                                               1.0f, -2.0f, 16.0f, AvPxWaterCard::Turn(x0 - 2 * z0 + swell / 2) };
+				float gusts[2 * 4] = { 0.0f };
+				float const sides[4] = { (float)(surface.xMin - x0), (float)(surface.zMin - z0), (float)(surface.xMax - x0), (float)(surface.zMax - z0) };
+
+				for (int j = 0; j < sea.count; j++)
+				{
+					waves[j * 4 + 0] = sea.waves[j].stepsX;
+					waves[j * 4 + 1] = sea.waves[j].stepsZ;
+					waves[j * 4 + 2] = sea.waves[j].height;
+					waves[j * 4 + 3] = AvPxWaterCard::SeaTurn(sea.waves[j], x0, z0, seaTicks, surface.swellSpeed);
+				}
+
+				for (int g = 0; sea.count && g < 2; g++)
+				{
+					gusts[g * 4 + 0] = sea.gusts[g].stepsX;
+					gusts[g * 4 + 1] = sea.gusts[g].stepsZ;
+					gusts[g * 4 + 3] = AvPxWaterCard::SeaTurn(sea.gusts[g], x0, z0, seaTicks, surface.swellSpeed);
+				}
+
+				device->SetVertexShaderConstantF(213, waves, waveCount);
+				device->SetVertexShaderConstantF(242, gusts, 2);
+				device->SetVertexShaderConstantF(244, sides, 1);
 				float const picture[4] = { onPicture.x, onPicture.z, onPicture.scaleX, onPicture.scaleZ };
 				float const colour[4] = { red, green, blue, AvPxWaterCard::Turn(16LL * surface.y) };
-				int const loop[4] = { count, 0, 1, 0 };
 
 				device->SetVertexShaderConstantF(7, tile, 1);
 				device->SetVertexShaderConstantF(8, reach, 1);
 				device->SetVertexShaderConstantF(9, picture, 1);
 				device->SetVertexShaderConstantF(10, colour, 1);
 
-				if (count)
-				{
-					device->SetVertexShaderConstantF(12, ripples, count);
-				}
-
-				device->SetVertexShaderConstantI(0, loop, 1);
-
-				worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, 0,
-				                                                kAvPxWaterTileSquares * kAvPxWaterTileSquares * 2));
+				// The whole tile with the rings that can reach it (avpx_water_card.h: those further than their radius from it in x or z add
+				// nothing); in quarters when more than 200 can
+				worked = AvPxWater_DrawArea(device, where, surface.square, 0, 0, waterRings, poolSize, scale, surface.floorDepth, &measured, wire, colour,
+				                            sea.count ? (float)sea.rise : 48.0f);
 				measuredTiles++;
 				editorWaterTilesDrawn++;
+				editorWaterWireTiles += wire ? 1 : 0;
 			}
 		}
 	}
 
 	device->SetStreamSource(0, NULL, 0, 0);
+	device->SetStreamSource(1, NULL, 0, 0);
+	device->SetRenderState(D3DRS_FILLMODE, fillBefore);
+
+	// THE SUN ON THE WATER (above): its pictures off their samplers, as the game's light passes leave them (nothing stays on a sampler while
+	// its picture may be drawn on again), and the samplers' settings as they were
+	if (sunny)
+	{
+		for (int k = 0; k < 2; k++)
+		{
+			device->SetTexture(sunSamplers[k], NULL);
+
+			for (int n = 0; n < 5; n++)
+			{
+				device->SetSamplerState(sunSamplers[k], sunSamplerStates[n], sunSamplerWas[k][n]);
+			}
+		}
+	}
 
 	QueryPerformanceCounter(&ended);
 	QueryPerformanceFrequency(&perSecond);
@@ -3621,14 +4363,153 @@ void AvPxWater_DrawOnCard()
 	{
 		LogString("AvPx water on the card: over 300 frames with water on screen, " + std::to_string(measuredMs / 300.0) + " ms a frame here (the processor), "
 		          + std::to_string(measuredSurfaces / 300.0) + " surfaces and " + std::to_string(measuredTiles / 300.0) + " tiles of "
-		          + std::to_string(kWaterTileCorners * kWaterTileCorners) + " corners a frame, " + std::to_string(measuredRipples / 300.0)
-		          + " ripples handed to the card a frame, at most " + std::to_string(mostRipples) + " for a tile, " + std::to_string(measuredRipplesPast)
-		          + " past the " + std::to_string(kWaterMostRipplesATile) + " a tile takes");
+		          + std::to_string(kWaterTileCorners * kWaterTileCorners) + " corners a frame, " + std::to_string(measured.areas / 300.0)
+		          + " draws a frame (a tile, or its quarters where more than " + std::to_string(kWaterMostRipplesATile) + " rings reach it), "
+		          + std::to_string(measured.ripples / 300.0) + " ripples handed to the card a frame, at most " + std::to_string(measured.most)
+		          + " for a draw, " + std::to_string(measured.past) + " left out where the smallest quarter still had more, "
+		          + std::to_string(AvPxRingsLeftOut) + " rings left out as AvPx's " + std::to_string(AvPxWaterCard::kMostRings)
+		          + " were in use; " + std::to_string(measured.overFloor) + " of the draws had waves and rings that, all at their deepest at once, "
+		          + "would reach their floor (a trough stops there)");
+
+		// the water lit per pixel (added 2026-12-05 for the AvP port): how often, and how many lights a tile had
+		LogString("AvPx water lit per pixel: " + std::to_string(measuredLitFrames) + " of the 300 frames, " + std::to_string(measuredLitTiles) + " tiles lit, "
+		          + std::to_string(measuredLitTiles ? (double)measuredLitLights / (double)measuredLitTiles : 0.0) + " lights a tile, at most "
+		          + std::to_string(kWaterMostLights) + "; " + std::to_string(measuredLitLeftOut) + " left out past them (the weakest at their tile); "
+		          + std::to_string(measuredLitDark) + " tiles no light reached; the sun on the water in " + std::to_string(measuredSunFrames)
+		          + " of the lit frames");
+
+		// the tiles left out (added 2026-12-05 for the AvP port): of the surfaces on screen, the tiles a frame the view test left out, then of
+		// those in view, the ones over modules none of which is on screen, and the ones over no module at all
+		LogString("AvPx water's tiles left out: " + std::to_string(measuredOutOfView / 300.0) + " a frame out of view (AvPxWater_PatchInView), "
+		          + std::to_string(measuredModulesOff / 300.0) + " a frame in view but over no module on screen, " + std::to_string(measuredOverNone / 300.0)
+		          + " a frame in view but over no module at all (AvPxWater_TileModuleOnScreen)");
+		if (measuredNoStream > 0)
+		{
+			LogString("AvPx water stream: " + std::to_string(measuredNoStream) + " tiles in the 300 frames not drawn, the card refusing their stream");
+		}
+
+		measuredNoStream = 0;
 		measuredFrames = 0;
-		measuredSurfaces = measuredTiles = measuredRipples = measuredRipplesPast = 0;
-		mostRipples = 0;
+		measuredSurfaces = measuredTiles = 0;
+		measuredLitFrames = measuredLitTiles = measuredLitLights = measuredLitLeftOut = measuredLitDark = measuredSunFrames = 0;
+		measuredOutOfView = measuredModulesOff = measuredOverNone = 0;
+		measured = WaterAreaCounts();
+		AvPxRingsLeftOut = 0;
 		measuredMs = 0.0;
 	}
+}
+
+// THE WATER'S HEIGHT AT A POINT, FOR THE VIEW'S WATERLINE (added 2026-12-05 for the AvP port; avpx_water_card.h SeaDrawnAt says how): surface s's
+// water at world (x, z), in world y, as the card draws it this frame, triangle for triangle: its waves (the wind's sea, or stock's two with no wind),
+// the wind's sideways moves, and every ring the card's pool holds, at the surface's height, never deeper than its floor. False, with *y untouched,
+// for a surface that isn't one, or a point outside its rectangle (the moves never carry water past it) or not a number (Tao 3: the point comes from
+// the eye's place).
+// It reads the same clocks as the card: the game's CloakingPhase for stock's two waves, and the sea's own (AvPxWater_SeaTicks) for the wind's.
+// With wind, each corner's waves are faded by the same calm byte the card reads from the per-corner stream (AvPxWaterStream_CornerCalm; modified
+// 2026-12-05 for the AvP port); false where there is no stream, as the card then draws no water
+
+// The surface's numbers as the card has them this frame (surface s, for its calm)
+static AvPxWaterCard::SeaSurface AvPxWater_SeaSurfaceOf(int s, AvPxWaterSurface const &surface)
+{
+	extern int CloakingPhase;
+	AvPxWaterCard::SeaSurface sea;
+
+	sea.calmAt = AvPxWaterStream_CornerCalm;
+	sea.calmSurface = s;
+	sea.heightScale = AvPxWaterCard::HeightScale(surface.height);
+	sea.sea = AvPxWater_SurfaceSea(surface, sea.heightScale);
+	sea.stockSwell = AvPxWaterCard::SwellPhase(CloakingPhase, surface.swellSpeed);
+	sea.ticks = AvPxWater_SeaTicks();
+	sea.swellPercent = surface.swellSpeed;
+	sea.square = surface.square;
+	sea.sharpness = surface.sharpness;
+	sea.ringEdge = surface.ringEdge;
+	sea.floorDepth = surface.floorDepth;
+	sea.xMin = surface.xMin;
+	sea.zMin = surface.zMin;
+	sea.xMax = surface.xMax;
+	sea.zMax = surface.zMax;
+	return sea;
+}
+
+bool AvPxWater_SeaYAt(int s, double x, double z, double *y)
+{
+	if (s < 0 || s >= AvPxWaterSurfaceCount || s >= kAvPxWaterMostSurfaces || !y)
+	{
+		return false;
+	}
+
+	AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+
+	if (!(x >= surface.xMin && x <= surface.xMax && z >= surface.zMin && z <= surface.zMax))
+	{
+		return false;
+	}
+
+	AvPxWaterCard::SeaSurface const sea = AvPxWater_SeaSurfaceOf(s, surface);
+
+	// the rings that can reach the corners the drawn water at (x, z) is made from (within the wind's moves and kSeaLook + 1 squares of it), from the
+	// pools the card reads (AvPxWater_DrawOnCard): AvPx's surfaces' own, then stock's
+	static AvPxWaterCard::Ripple ringsNear[AvPxWaterCard::kMostRings + kWaterStockRingsRoom];
+	double const margin = (AvPxWaterCard::kSeaLook + 1.0) * surface.square + sea.sea.sideways + 1.0;
+	AvPxWaterCard::Tile const around = { (long long)floor(x - margin), (long long)floor(z - margin), (long long)ceil(2.0 * margin), (long long)ceil(2.0 * margin) };
+	int const avpxRings = AvPxRingsInUse < AvPxWaterCard::kMostRings ? AvPxRingsInUse : AvPxWaterCard::kMostRings;
+	int const stockRings = RippleStorageSize < kWaterStockRingsRoom ? RippleStorageSize : kWaterStockRingsRoom;
+	int count = 0;
+
+	for (int r = 0; r < avpxRings + stockRings; r++)
+	{
+		RIPPLE const &ring = r < avpxRings ? AvPxRingStorage[r] : RippleStorage[r - avpxRings];
+		AvPxWaterCard::Ripple const one = { ring.Active, ring.X, ring.Z, ring.Amplitude, ring.Radius };
+
+		if (AvPxWaterCard::Reaches(one, around))
+		{
+			ringsNear[count++] = one;
+		}
+	}
+
+	AvPxWaterCard::SeaDrawn drawn;
+
+	if (!AvPxWaterCard::SeaDrawnAt(sea, ringsNear, count, x, z, &drawn))
+	{
+		return false;
+	}
+
+	*y = (double)surface.y + drawn.offset;
+	return true;
+}
+
+// The most surface s's water can stand off its still y this frame, up or down, in *most, as the card's view test works it out: all its waves and
+// every ring that can reach it adding up at once, at its height (down, it stops at its floor as well). The wind's sideways moves change no height.
+// False, with *most untouched, for a surface that isn't one
+bool AvPxWater_SeaMost(int s, double *most)
+{
+	if (s < 0 || s >= AvPxWaterSurfaceCount || s >= kAvPxWaterMostSurfaces || !most)
+	{
+		return false;
+	}
+
+	AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+	float const scale = AvPxWaterCard::HeightScale(surface.height);
+	AvPxWaterCard::Sea const sea = AvPxWater_SurfaceSea(surface, scale);
+	AvPxWaterCard::Tile const whole = { surface.xMin, surface.zMin, (long long)surface.xMax - surface.xMin, (long long)surface.zMax - surface.zMin };
+	long long rise = sea.count ? (long long)ceil(sea.rise) : 48;
+	int const avpxRings = AvPxRingsInUse < AvPxWaterCard::kMostRings ? AvPxRingsInUse : AvPxWaterCard::kMostRings;
+	int const stockRings = RippleStorageSize < kWaterStockRingsRoom ? RippleStorageSize : kWaterStockRingsRoom;
+
+	for (int r = 0; r < avpxRings + stockRings; r++)
+	{
+		RIPPLE const &ring = r < avpxRings ? AvPxRingStorage[r] : RippleStorage[r - avpxRings];
+
+		if (AvPxWaterCard::Reaches(AvPxWaterCard::Ripple{ ring.Active, ring.X, ring.Z, ring.Amplitude, ring.Radius }, whole))
+		{
+			long long const amplitude = ring.Amplitude;
+			rise += amplitude < 0 ? -amplitude : amplitude;
+		}
+	}
+
+	*most = ceil((double)rise * scale);
+	return true;
 }
 
 // AvPx's RAIN IN THE WORLD, ON THE CARD (the owner, 2026-11-30: "I want it absolute-space", up to 1000 drops per 100 m2). Frost, 2026-11-30.
@@ -4388,7 +5269,7 @@ void AvPxFall_ForgetSpray()
 // ones: every sheet more than one square across and down lost its last (cols - 1) x (rows - 1) triangles, at its foot (the owner's pictures:
 // "square patches" missing, that "change position when we increase/decrease waterfall size"). Now each sheet is one draw of one small grid made once
 // on the card, 16 x 16 corners (kFallGridCorners); waterfall.vsh puts each corner where the sheet's own cols x rows grid puts it (SheetGridFor,
-// SheetCorner), folds the corners past it onto its last column and row, and lays the picture as SheetPicture does. AvPxFall_Draw marks the sheets
+// the tests' SheetCorner), folds the corners past it onto its last column and row, and lays the picture as SheetPicture does. AvPxFall_Draw marks the sheets
 // on screen and runs their pictures down; AvPxFall_DrawOnCard draws them, in the frame's last drawing, just before the water. Nothing of it is in
 // the main list
 int const kFallGridCorners = AvPxWaterCard::kSheetMostSquares + 1;
@@ -4431,7 +5312,7 @@ void AvPxFall_DrawOnCard()
 		return;
 	}
 
-	if (!CardGrid_Ready(&fallGrid, kFallGridCorners, device))
+	if (!CardGrid_Ready(&fallGrid, kFallGridCorners, device, nullptr))   // row after row: a sheet is always drawn whole
 	{
 		if (!toldNoGrid)
 		{
@@ -4656,6 +5537,40 @@ void D3D_DrawWaterFall(int xOrigin, int yOrigin, int zOrigin)
 // AvpShowViews): the first fills the whole window as the game does, a later one only its own box, or each view would wipe the ones drawn
 // before it (the whole window is the viewport here: the box is set only while the lists are drawn). The game itself has one view a
 // frame, so it never gets past the first.
+// THE SKY'S LOOK (the console's SKY, SKYCLOUDS and SKYSTARS; added 2026-12-05 for the AvP port, until a level file carries one). A level
+// says only whether its sky has stars; without them it gets the moving clouds, over black. Here each part can be asked for on its own:
+// -1 is "as the level has it", 0 off, 1 on. The sky's colour is what is filled in behind them; -1 in its red means none was typed.
+static int skyStarsAsked = -1;
+static int skyCloudsAsked = -1;
+static int skyColourAsked[3] = { -1, 0, 0 };
+
+// The colour to fill in behind the sky, as the card takes it: the typed one, or the sky this sun gives while a sun is up, or the level's black
+static int SkyLook_Colour()
+{
+	int underTheSun[3] = { 0, 0, 0 };
+
+	if (skyColourAsked[0] < 0 && SunLight_IsOn())
+	{
+		// the sky under this star and air, with what a lattice's cargo adds and a pulsar's flashing
+		SunLight_SkyFill(underTheSun);
+	}
+
+	int const *const colour = (skyColourAsked[0] >= 0) ? skyColourAsked : SunLight_IsOn() ? underTheSun : 0;
+
+	return colour ? (int)D3DCOLOR_XRGB(colour[0], colour[1], colour[2]) : 0;
+}
+
+// Whether a part of the sky is drawn: as asked, or else as the level has it. By day (a sun up) the stars are out of sight unless asked for.
+static bool SkyLook_Shows(int asked, bool levelHasIt, bool showsByDay)
+{
+	if (asked >= 0)
+	{
+		return asked != 0;
+	}
+
+	return levelHasIt && (showsByDay || !SunLight_HidesTheStars());
+}
+
 static void FillTheBackdrop(int colour)
 {
 	if (backdropClearedThisFrame && editorMainBoxOn && d3d.lpD3DDevice)
@@ -4709,13 +5624,17 @@ void D3D_DrawBackdrop(void)
 	}
 	if (needToDrawBackdrop)
 	{
-		FillTheBackdrop(0);
+		// THE SKY'S LOOK (added 2026-12-05 for the AvP port; see SkyLook below). As the level has it: black behind, then its stars if it has
+		// them, or else the moving clouds. The console can give the sky a colour and switch the stars and the clouds each on its own, and a
+		// sun switched on gives a day's sky unless one was typed. The colour is only for a plain view: a vision mode keeps its own black.
+		FillTheBackdrop(CurrentVisionMode == VISION_MODE_NORMAL ? SkyLook_Colour() : 0);
 
-		if (LevelHasStars)
+		if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0, false))
 		{
 			RenderStarfield();
 		}
-		else
+
+		if (SkyLook_Shows(skyCloudsAsked, !LevelHasStars, true))
 		{
 	  		RenderSky();
 		}
@@ -4892,6 +5811,76 @@ void D3D_SkyPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVertice
 	mainList->CreateIndices(mainIndex, RenderPolygon.NumberOfVertices);
 }
 
+// THE SKY'S DOME AS ONE MESH (added 2026-12-06 for the AvP port): one layer of the level's sky on a frame lit per pixel (kshape.cpp, THE SKY
+// AS A DOME), numCorners corners shared by the pieces that meet at them, and numIndices numbers in triangles, three a triangle, each one a
+// corner's place in corners. Drawn as D3D_SkyPolygon_Output draws one piece: the sky's picture, see-through as RenderSky asks, the corners'
+// picture places in 16.16. The shared corners are what keep it small: a quarter of the corners the same pieces take as pieces of 4.
+// Everything is checked before the list is asked for room, since the room is asked for all the mesh's numbers at once: a mesh that can't be
+// drawn whole (no picture, numbers that don't make whole triangles, a triangle naming a corner the mesh hasn't got) is left out whole. The
+// sky is see-through, and the normal lines are only drawn on solid polygons (NoteCornersForNormalLines), so none of it is noted for them
+void D3D_SkyMesh_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX const *corners, uint32_t numCorners, uint16_t const *triangles, uint32_t numIndices)
+{
+	if (numCorners == 0 || numIndices == 0 || numIndices % 3 != 0)
+	{
+		return;
+	}
+
+	for (uint32_t i = 0; i < numIndices; i++)
+	{
+		if (triangles[i] >= numCorners)
+		{
+			return;
+		}
+	}
+
+	// We assume bit 15 (TxLocal) HAS been properly cleared, as D3D_SkyPolygon_Output does
+	texID_t textureID = (inputPolyPtr->PolyColour & ClrTxDefn);
+
+	uint32_t texWidth, texHeight;
+	Tex_GetDimensions(textureID, texWidth, texHeight);
+
+	// a picture that isn't there is 0 x 0, and nothing is divided by 0
+	if (texWidth == 0 || texHeight == 0)
+	{
+		return;
+	}
+
+	if (!mainList->Check(numCorners, numIndices)) {
+		FlushLists();
+	}
+
+	// divide by 65536.0f to convert from fixed point
+	float RecipW = (1.0f / (float) texWidth)  / 65536.0f;
+	float RecipH = (1.0f / (float) texHeight) / 65536.0f;
+
+	if (!mainList->AddItem(numCorners, numIndices, textureID, RenderPolygon.TranslucencyMode, FILTERING_BILINEAR_ON, TEXTURE_WRAP))
+	{
+		return;
+	}
+
+	for (uint32_t i = 0; i < numCorners; i++)
+	{
+		RENDERVERTEX const *vertices = &corners[i];
+
+		mainVertex[vb].x = (float)vertices->X;
+		mainVertex[vb].y = (float)-vertices->Y;
+		mainVertex[vb].z = (float)vertices->Z;
+
+		mainVertex[vb].color = RGBA_MAKE(vertices->R,vertices->G,vertices->B,vertices->A);
+		mainVertex[vb].specular = RGBA_MAKE(0,0,0,0);
+
+		// the middle of the texel the corner names, as D3D_SkyPolygon_Output has it (texel_centre.h)
+		mainVertex[vb].u = TexelCentre(vertices->U, 65536.0f, RecipW);
+		mainVertex[vb].v = TexelCentre(vertices->V, 65536.0f, RecipH);
+		vb++;
+	}
+
+	for (uint32_t i = 0; i < numIndices; i += 3)
+	{
+		mainList->AddTriangle(mainIndex, triangles[i], triangles[i + 1], triangles[i + 2], numCorners);
+	}
+}
+
 // draws water etc
 void D3D_DrawMoltenMetalMesh_Unclipped()
 {
@@ -4988,6 +5977,7 @@ void ThisFramesRenderingHasFinished()
 		frameIsOpen = false;
 
 		ShadowStatus_Draw();
+		DrawTheSunsLabel();   // -rendersunlabel: what star and air is on the screen, top left
 		DrawTheStatusLineOfHudsonsPlay();   // status=on: Hudson's play's one line, top left (Frost 2026-11-20)
 
 		ToyShadows_NoteFrameLights(toyFrame + 1);  // the pass below is that frame
@@ -8356,6 +9346,13 @@ static IDirect3DSurface9 *toyMaskSurface = 0;
 static IDirect3DSurface9 *toyDepthSurface = 0;
 static bool toyTargetsFailed = false;
 
+// The look under AvPx's water (underwater_view.h; added 2026-12-05 for the AvP port), given the depth picture when it is this frame's, as the
+// shoulder lamp reads it
+static void DrawUnderwater(bool gunDrawn)
+{
+	Underwater_Draw(surfacePicturesAreFromThisFrame ? toyDepthTexture : NULL, gunDrawn);
+}
+
 // The spot and the cone of the marine's shoulder lamp: see shoulder_lamp.h. When the lamp is a real light this frame, that's all drawn elsewhere, and there's nothing to do here, unless
 // LAMPLOOK asks for the painted spot over it. Everything about how this looks is in shaders/shoulderLamp.psh.
 static void DrawShoulderLamp()
@@ -8530,6 +9527,7 @@ static void ReleaseShadowPictures()
 	ToyRelease(lampBeamTexture);
 	SurfacePictures_Release();
 	PixelLights_Release();
+	SunLight_Release();
 	toyTargetsFailed = false;
 	lampBeamPictureFailed = false;
 }
@@ -8539,6 +9537,23 @@ void ToyShadows_ReleaseTargets()
 	ToyRelease(savedCardSettings);
 	ReleaseShadowPictures();
 	ShadowShoot_ReleaseCardThings();
+}
+
+// THE SUN FOR THE WATER (added 2026-12-05 for the AvP port; AvPxWater_DrawOnCard, THE SUN ON THE WATER): the sun's numbers and its two pictures
+// for this frame (SunLight_ForThisFrame). Asking can make the sun's pictures first, when the sun or the level has changed, and that draws with
+// settings of its own and puts back only where the card draws to. The game keeps its own copy of the settings it has made and would not know,
+// so everything is put back here as it was, as the sun's own pass does (DrawTheSun). false: no sun for the water this frame
+static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture)
+{
+	if (!SunLight_IsOn() || FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
+	{
+		return false;
+	}
+
+	bool const got = SunLight_ForThisFrame(device, numbers, shadowPicture, skyPicture);
+
+	savedCardSettings->Apply();
+	return got;
 }
 
 // Other marines' lamp beams: see lamp_volume.h. Each is a faint shape, its light at its corners. The walls hide it where they're nearer, and it
@@ -9266,9 +10281,11 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 
 // The shoulder lamp lights each wall's own colour, and reads that from the surface pictures. With lights added per pixel they're already there. In Gouraud nothing else draws them, so while the lamp is on this does: the solid polygons once more, into the
 // pictures, off the screen. Nothing on the screen changes, and with the lamp off, or for a player who can't have one, this does nothing at all.
+// THE SUN needs them too (added 2026-12-05 for the AvP port): a frame lit per pixel only draws them when one of its lights is added per
+// pixel, and the sun is no light on that list. Without this the sun went out on every frame that had no such light and no lamp.
 static void DrawSurfacePicturesForTheLamp()
 {
-	if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !ShoulderLamp_IsAskedForThisFrame())
+	if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !(ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame()))
 	{
 		return;
 	}
@@ -10653,6 +11670,86 @@ static void DrawTheStatusLineOfHudsonsPlay()
 	DrawStatusLine(line, sizes.margin + width, sizes.margin, sizes.scale);
 }
 
+// THE SUN'S LABEL (asked for 2026-12-06: "big (18 px letters) on a blackbox on top left what we're looking at ... like the frame
+// counter"): the star and the air on the screen now (SunLight_Label), in white letters 18 pixels tall on a black box at the top left,
+// so that a film says which sun it shows. Nothing unless -dev -rendersunlabel asked for it. With Hudson's play's line on as well, the
+// label goes under it.
+static void DrawTheSunsLabel()
+{
+	char const *const said = SunLight_Label();
+
+	if (!said || !*said)
+	{
+		return;
+	}
+
+	char text[240];
+	int characters = 0;
+
+	_snprintf(text, sizeof(text) - 1, "%s", said);
+	text[sizeof(text) - 1] = 0;
+
+	// the label is one line or two: a second line starts after a line break
+	char *const second = strchr(text, '\n');
+
+	if (second)
+	{
+		*second = 0;
+	}
+
+	char *const lines[2] = { text, second ? second + 1 : 0 };
+	int const count = second ? 2 : 1;
+
+	// only these have a place in the font
+	for (int which = 0; which < count; which++)
+	{
+		for (char *p = lines[which]; *p; p++, characters++)
+		{
+			if ((unsigned char)*p < 32 || (unsigned char)*p > 126)
+			{
+				*p = '?';
+			}
+		}
+	}
+
+	// The font keeps each letter in a box HUD_FONT_HEIGHT pixels tall, but a capital letter fills only 9 of them (measured on a
+	// picture, 2026-12-06): this many times that makes a capital 18 pixels tall
+	int const scale = ONE_FIXED * 18 / 9;
+	int const lineHeight = MUL_FIXED(scale, HUD_FONT_HEIGHT + 3);
+	int const margin = MUL_FIXED(scale, 6);
+	int widths[2] = { 0, 0 };
+
+	for (int which = 0; which < count; which++)
+	{
+		for (char const *p = lines[which]; *p; p++)
+		{
+			widths[which] += MUL_FIXED(scale, AAFontWidths[(unsigned char)*p]);
+		}
+	}
+
+	// the box is as wide as the longer line
+	int const width = (widths[0] > widths[1]) ? widths[0] : widths[1];
+
+	// room for the box and every letter, or none of it
+	if (!orthoList->Check(2048 + 4 + characters * 4) || width + margin * 2 > (int)ScreenDescriptorBlock.SDB_Width)
+	{
+		return;
+	}
+
+	// under Hudson's play's line if that is on the screen too
+	char const *const playsLine = HudsonPlay_StatusLine();
+	ShadowStatusSizes const plays = ShadowStatus_Sizes();
+	int const top = (playsLine && *playsLine) ? plays.margin / 2 + plays.lineHeight + plays.margin : 0;
+
+	// DrawStatusLine puts a line's right end at rightX, so the left end lands at the margin
+	DrawQuad(margin / 2, top + margin / 2, width + margin, lineHeight * count + margin, NO_TEXTURE, RCOLOR_ARGB(255, 0, 0, 0), TRANSLUCENCY_NORMAL);
+
+	for (int which = 0; which < count; which++)
+	{
+		DrawStatusLine(lines[which], margin + widths[which], top + margin + lineHeight * which, scale);
+	}
+}
+
 // Puts the shoot tool's words on the screen, if it has any.
 static void ShootSayWords(const char *words)
 {
@@ -11984,6 +13081,631 @@ void ShadowAmbientCommand(char *words)
 	if (!SwitchWords_ShadowAmbientAsk(words, &shadowAmbientAsked))
 	{
 		SaySwitch("SHADOWAMBIENT TAKES ON OR OFF, OR NOTHING TO SWITCH IT");
+	}
+}
+
+// WATERWIRE (added 2026-12-05 for the AvP port): AvPx's water as its triangles' lines (THE WATER'S WIRE IN THE GAME, above). ON or 1, OFF or 0, or nothing
+// to switch it; any other words are refused and change nothing. For everyone: it only changes how this machine draws the water
+void WaterWireCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (length == 0)
+	{
+		waterWireAll = !waterWireAll;
+	}
+	else if (SwitchWords_Are(start, length, "ON") || SwitchWords_Are(start, length, "1"))
+	{
+		waterWireAll = true;
+	}
+	else if (SwitchWords_Are(start, length, "OFF") || SwitchWords_Are(start, length, "0"))
+	{
+		waterWireAll = false;
+	}
+	else
+	{
+		SaySwitch("WATERWIRE TAKES ON OR OFF, OR NOTHING TO SWITCH IT");
+		return;
+	}
+
+	SaySwitch(waterWireAll ? "WATERWIRE ON: AVPX WATER DRAWN AS ITS TRIANGLES' LINES" : "WATERWIRE OFF: AVPX WATER DRAWN WHOLE");
+}
+
+// WATERWIND (added 2026-12-05 for the AvP port): the wind on AvPx's water on every surface with none of its own (THE WIND ON THE WATER, FOR NOW, above): the way it
+// blows toward, 0 to 359 degrees (from +z toward +x), its strength, 0 to 100, and its sea's size, 0 to 1000 (left out, 0), like 90 50 or 90 50 200;
+// OFF, or a strength of 0, for none on any surface, its own too; nothing to hear what it is. Any other words are refused and change nothing (Tao 3: typed words are hostile). For everyone: it only changes how this machine draws the water
+void WaterWindCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+	int direction = seaWindDirection, strength = seaWindStrength, size = seaWindSize;
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (SwitchWords_Are(start, length, "OFF"))
+	{
+		strength = 0;
+	}
+	else if (length > 0 && !AvPxWaterCard::WindFromWords(start, length, &direction, &strength, &size))
+	{
+		SaySwitch("WATERWIND TAKES A DIRECTION FROM 0 TO 359, A STRENGTH FROM 0 TO 100 AND A SEA'S SIZE FROM 0 TO 1000, LIKE 90 50 200, OR OFF");
+		return;
+	}
+
+	if (length > 0)
+	{
+		WaterWind_Set(direction, strength, size);
+	}
+
+	char said[80] = { 0 };
+
+	if (seaWindStrength > 0)
+	{
+		_snprintf(said, sizeof(said) - 1, "WATERWIND: TOWARD %d DEGREES AT %d, SEA'S SIZE %d", seaWindDirection, seaWindStrength, seaWindSize);
+	}
+	else
+	{
+		_snprintf(said, sizeof(said) - 1, "WATERWIND OFF: STOCK'S TWO WAVES");
+	}
+
+	SaySwitch(said);
+}
+
+// IS THERE A SUN THIS FRAME? Only when one is up and the frame is the finished view lit per pixel. Never in Gouraud: that is the classic
+// look, and it keeps no depth effects (the surface pictures can be there in Gouraud too, drawn for the shoulder lamp, so that they are
+// there is not the test).
+static bool SunIsDrawnThisFrame()
+{
+	return SunLight_LightsNow() && ToyShadowsMode == kToyViewFinal && LightingNow != kLightingGouraud;
+}
+
+// THE SUN'S PASS (sun_light.h; added 2026-12-05 for the AvP port): after every other light, on a frame lit per pixel, from the frame's
+// surface pictures (DrawSurfacePicturesForTheLamp draws them for it if no light did). It reads pictures on
+// stages the game's own drawing uses, so everything is put back exactly as it was, because the game caches its render states.
+static void DrawTheSun()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	if (!SunIsDrawnThisFrame() || !device || !surfacePicturesAreFromThisFrame || !toyDepthTexture || !SurfacePictures_Normal() || !SurfacePictures_Colour())
+	{
+		return;
+	}
+
+	// the show of suns says each arc's name on the screen as it begins
+	static const char *showSaid = 0;
+
+	if (SunLight_ShowName() != showSaid)
+	{
+		showSaid = SunLight_ShowName();
+
+		if (showSaid)
+		{
+			SaySwitch(showSaid);
+		}
+	}
+
+	if (SUCCEEDED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
+	{
+		SunLight_Draw(device, toyDepthTexture);
+		savedCardSettings->Apply();
+	}
+}
+
+// SUN with a place, and SUNTIME, put the sun somewhere, and a running day or show of suns (SUNDAY, SUNSHOW) would move it away again at
+// the next frame. So they stop it first: SunLight_RunDay with 0 seconds ends both, and leaves the star and the air as the day or show
+// had them at that moment. That can be the show's next arc, put on by the stop itself, so a caller reads the sun (SunLight_Now) after
+// the stop, never before it. Gives back the words that say so, for the end of the answer, or "" when nothing was running (added
+// 2026-12-06 for the AvP port)
+static char const *SunStopsTheRunningDay()
+{
+	if (!SunLight_DayIsRunning())
+	{
+		return "";
+	}
+
+	// the show runs on a day of its own, so a show is a running day too (SunLight_ShowRuns: from the moment it is set going, before its
+	// first arc has a name)
+	bool const show = SunLight_ShowRuns();
+
+	// short, so the longest answer with it still fits SaySwitch's line of 99 letters (SUNTIME at night: 88)
+	SunLight_RunDay(0.0f, 32, 0);
+	return show ? " (SUNSHOW STOPPED)" : " (SUNDAY STOPPED)";
+}
+
+// SUN (added 2026-12-05 for the AvP port): the sun as typed; a level carries its own in AVPXSUNS. Where it stands, 0 to 359 degrees (the
+// water wind's compass), how high, 1 to 90 degrees, and how strong, 0 to 300 percent, then its colour if wanted, like 135 50 100 or
+// 135 50 100 150 180 255; ON for a human's sun as it was last; OFF for none; nothing to hear what it is. Any other words are refused and
+// change nothing (Tao 3: typed words are hostile). For everyone: it only changes how this machine draws the level.
+// A place typed while a day or the show of suns runs (SUNDAY, SUNSHOW) stops it first, so the sun stands where it was put and the words
+// say so; a running day would move it away at once (changed 2026-12-06 for the AvP port). ON and OFF leave a running day running
+void SunCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+	SunSums::Sun sun = SunLight_Now();
+	char const *stopped = "";
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (SwitchWords_Are(start, length, "OFF"))
+	{
+		sun.strength = 0;
+	}
+	else if (SwitchWords_Are(start, length, "ON"))
+	{
+		sun.strength = sun.strength ? sun.strength : SunSums::HumanSun().strength;
+	}
+	else if (length > 0 && !SunSums::SunFromWords(start, length, &sun))
+	{
+		SaySwitch("SUN TAKES WHERE IT STANDS 0-359, HOW HIGH 1-90, STRENGTH 0-300, THEN R G B IF WANTED; OR ON, OR OFF");
+		return;
+	}
+	else if (length > 0)
+	{
+		// the stop can put on the show's next star (its colour, air and pulsar), so the sun is read again after it and the words are put on
+		// it again. They were read once above, so they are read the same way now, and reading them changes nothing but sun
+		stopped = SunStopsTheRunningDay();
+		sun = SunLight_Now();
+		(void)SunSums::SunFromWords(start, length, &sun);
+	}
+
+	SunLight_Set(sun);
+
+	char said[160] = { 0 };
+
+	if (sun.strength > 0)
+	{
+		_snprintf(said, sizeof(said) - 1, "SUN: AT %d DEGREES, %d HIGH, STRENGTH %d, COLOUR %d %d %d%s", sun.direction, sun.height, sun.strength, sun.red, sun.green, sun.blue, stopped);
+	}
+	else
+	{
+		_snprintf(said, sizeof(said) - 1, "SUN OFF%s", stopped);
+	}
+
+	SaySwitch(said);
+}
+
+// SUNTIME (added 2026-12-05 for the AvP port): the sun set the way a person thinks of it, by the time of day and where on the planet the
+// level is: the hour (or hour:minutes) and the latitude (an S after it for south), like 15 32 or 7:30 32S, on a planet that stands
+// upright to its sun (sun_light.h, THE SUN BY THE CLOCK). The sun keeps its strength and colour, and gets a human's sun's strength if it
+// had none. A time when the sun is under the horizon is night: the sun goes off, and the words say how far under it is. Any other words
+// are refused and change nothing. For everyone: it only changes how this machine draws the level.
+// A time typed while a day or the show of suns runs stops it first, so the sun stays at that time and the words say so (changed
+// 2026-12-06 for the AvP port: the running day moved it away at once)
+void SunTimeCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+	int minutes = 0, latitude = 0, direction = 0, height = 0;
+	char said[160] = { 0 };
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (!SunSums::ClockFromWords(start, length, &minutes, &latitude))
+	{
+		SaySwitch("SUNTIME TAKES THE HOUR (OR HOUR:MINUTES) AND THE LATITUDE 0-90 (S AFTER IT FOR SOUTH), LIKE 15 32 OR 7:30 32S");
+		return;
+	}
+
+	SunSums::SunByTheClock(minutes, latitude, &direction, &height);
+
+	char const *const stopped = SunStopsTheRunningDay();
+	SunSums::Sun sun = SunLight_Now();
+
+	if (height < SunSums::kLowestHeight)
+	{
+		sun.strength = 0;
+		SunLight_Set(sun);
+		_snprintf(said, sizeof(said) - 1, "SUNTIME %d:%02d: NIGHT, THE SUN IS %d DEGREES UNDER THE HORIZON. SUN OFF%s", minutes / 60, minutes % 60, -height, stopped);
+		SaySwitch(said);
+		return;
+	}
+
+	sun.direction = direction;
+	sun.height = (height > SunSums::kHighestHeight) ? SunSums::kHighestHeight : height;
+	sun.strength = sun.strength ? sun.strength : SunSums::HumanSun().strength;
+	SunLight_Set(sun);
+
+	_snprintf(said, sizeof(said) - 1, "SUNTIME %d:%02d AT LATITUDE %d%s: THE SUN AT %d DEGREES, %d HIGH%s", minutes / 60, minutes % 60,
+		latitude < 0 ? -latitude : latitude, latitude < 0 ? "S" : "N", sun.direction, sun.height, stopped);
+	SaySwitch(said);
+}
+
+// AIR (added 2026-12-05 for the AvP port): the air of the world, which colours its sky, its sun and its sunset: AIR EARTH, AIR DUST,
+// AIR ICE or AIR METHANE; a shielded world's, each named for what its shield carries: AIR SODIUM, POTASSIUM, BARIUM, LITHIUM, PULSAR
+// or COPPER, and since 2026-12-06 STRONTIUM, CAESIUM, INDIUM or CALCIUM, and from later that day the compounds, like AIR CE-YAG or AIR
+// C60-FULLERENE (sun_light.h, THE LATTICE); or a world that breathes another gas: AIR HELIUM, NEON or ARGON (sun_light.h, THE AIR OF A
+// WORLD). A name is taken whole, hyphens and digits too, in capitals or not. Any other word is refused and changes nothing, and the
+// answer names them all, in five lines, as an answer keeps 99 letters and the screen shows the lines one under another. For everyone:
+// it only changes how this machine draws the level
+void AirCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	for (int which = 0; which < SunSums::kAirs; which++)
+	{
+		char const *const name = SunSums::AirOf(which).name;
+
+		if (strlen(name) == length && _strnicmp(name, start, length) == 0)
+		{
+			char said[60] = { 0 };
+
+			SunLight_SetAir(which);
+			_snprintf(said, sizeof(said) - 1, "AIR: %s", name);
+			SaySwitch(said);
+			return;
+		}
+	}
+
+	SaySwitch("AIR TAKES EARTH, DUST, ICE, METHANE, HELIUM, NEON OR ARGON; OR A SHIELD, BY ITS CARGO:");
+	SaySwitch("SODIUM, POTASSIUM, BARIUM, LITHIUM, PULSAR, COPPER, STRONTIUM, CAESIUM,");
+	SaySwitch("INDIUM, CALCIUM, CE-YAG, SRAL-EU, RUBY, CDSE-QDOT, HAN-PURPLE, CHLOROPHYLL,");
+	SaySwitch("C60-FULLERENE, TIO2-ZNO, LN-MOF, ZNS-PHOSPHOR, CSI-HFO2, INGAN-ITO, O-AIRGLOW,");
+	SaySwitch("N2-AURORA, H-ALPHA, C2-SWAN, ALO-TRAIL, S2-FLAME, BORATE OR K-ALUM-CR");
+}
+
+// PULSAR (added 2026-12-05 for the AvP port): the sun is a pulsar that turns this many times a minute, 1 to 120, and its light flashes
+// once a turn: PULSAR 20. It also gives the world the pulsar's blue shield for its air (AIR PULSAR), and a sun if there was none.
+// PULSAR OFF stops the flashing and leaves the air as it is. Any other words are refused and change nothing. For everyone: it only
+// changes how this machine draws the level
+void PulsarCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (length == 3 && _strnicmp(start, "OFF", 3) == 0)
+	{
+		SunLight_SetPulsar(0);
+		SaySwitch("PULSAR OFF: THE STAR NO LONGER FLASHES");
+		return;
+	}
+
+	// one whole number, 1 to 120, and nothing else: 0 for anything else (sun_light.h, THE PULSAR'S WORDS; since 2026-12-06 for the AvP
+	// port, when 100 to 120 were refused here)
+	int const turns = SunSums::PulsarTurnsFromWords(start, length);
+
+	if (turns < 1 || turns > SunSums::kMostPulsarTurns)
+	{
+		SaySwitch("PULSAR TAKES HOW MANY TIMES A MINUTE THE STAR TURNS, 1 TO 120, LIKE 20; OR OFF");
+		return;
+	}
+
+	if (!SunLight_IsOn())
+	{
+		SunLight_Set(SunSums::HumanSun());
+	}
+
+	for (int which = 0; which < SunSums::kAirs; which++)
+	{
+		if (strcmp(SunSums::AirOf(which).name, "PULSAR") == 0)
+		{
+			SunLight_SetAir(which);
+		}
+	}
+
+	SunLight_SetPulsar(turns);
+
+	char said[80] = { 0 };
+
+	_snprintf(said, sizeof(said) - 1, "PULSAR: THE STAR TURNS %d TIMES A MINUTE, UNDER ITS BLUE SHIELD", turns);
+	SaySwitch(said);
+}
+
+// BLACKHOLE (added 2026-12-06 for the AvP port): the star is a black hole with its ring of gas (sun_light.h, A BLACK HOLE FOR A SUN),
+// whatever colour it was given, and a sun if there was none; it stops a pulsar's flashing. BLACKHOLE OFF makes it a star again. Any
+// other words are refused and change nothing. For everyone: it only changes how this machine draws the level
+void BlackHoleCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (length == 3 && _strnicmp(start, "OFF", 3) == 0)
+	{
+		SunLight_SetHole(false);
+		SaySwitch("BLACKHOLE OFF: THE STAR IS A STAR AGAIN");
+		return;
+	}
+
+	if (length > 0)
+	{
+		SaySwitch("BLACKHOLE TAKES NO NUMBER: BLACKHOLE, OR BLACKHOLE OFF");
+		return;
+	}
+
+	if (!SunLight_IsOn())
+	{
+		SunLight_Set(SunSums::HumanSun());
+	}
+
+	SunLight_SetHole(true);
+	SaySwitch("BLACKHOLE: THE STAR IS A BLACK HOLE WITH ITS RING OF GAS");
+}
+
+// LATTICE (added 2026-12-06 for the AvP port): how thick a shielded world's lattice is, in hundredths, 0 to 300 (sun_light.h, HOW THICK
+// A LATTICE IS): LATTICE 100 puts the world 3.16 times closer to its star, LATTICE 200 ten times. LATTICE OFF: none asked for, so the
+// lattice is as thick as its cargo can bear (a compound's, sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR), or with no cargo as
+// thick as its star needs, 200 for a star that is only a point in a bare sky (the hot ones, a pulsar) and 100 for the rest
+// (sun_light.cpp, ThicknessNow). LATTICE MIRROR: the mirror kind, a white overcast with no disc; LATTICE MIRROR OFF ends it.
+// Only a lattice's air shows any of it (AIR SODIUM and the other shielded worlds), so the answers to a thickness and to MIRROR say so:
+// under any other air the screen doesn't change. Any other words are refused and change nothing (view_switches.h,
+// SwitchWords_LatticeAsk). For everyone: it only changes how this machine draws the level
+void LatticeCommand(char *words)
+{
+	int number = 0;
+	int const asked = SwitchWords_LatticeAsk(words ? words : "", &number);
+
+	if (asked == kLatticeMirror)
+	{
+		SunLight_SetLatticeMirror(number == 1);
+		SaySwitch((number == 1) ? "LATTICE MIRROR: A WHITE OVERCAST WITH NO DISC, UNDER A SHIELDED AIR"
+			: "LATTICE MIRROR OFF: THE STAR'S DISC SHOWS AGAIN");
+		return;
+	}
+
+	if (asked != kLatticeThickness)
+	{
+		SaySwitch("LATTICE TAKES HOW THICK IT IS IN HUNDREDTHS, 0 TO 300, LIKE 100; OR OFF; OR MIRROR, OR MIRROR OFF");
+		return;
+	}
+
+	if (number < 0)
+	{
+		SunLight_SetLattice(-1);
+		SaySwitch("LATTICE OFF: AS ITS CARGO BEARS, OR 200 FOR A POINT STAR, 100 FOR THE REST");
+		return;
+	}
+
+	// how many times closer, in tenths and written with whole numbers only, as the star's label writes it, so the machine's own way of
+	// writing a decimal does not come into it
+	int const closerTenths = (int)(SunSums::CloserUnderThickness((float)number / 100.0f) * 10.0f + 0.5f);
+	char said[80] = { 0 };
+
+	SunLight_SetLattice(number);
+	_snprintf(said, sizeof(said) - 1, "LATTICE %d: THE WORLD %d.%d TIMES CLOSER TO ITS STAR, UNDER A SHIELDED AIR", number,
+		closerTenths / 10, closerTenths % 10);
+	SaySwitch(said);
+}
+
+// DOTS (added 2026-12-06 for the AvP port): how big the CDSE-QDOT lattice's dots are, 0 to 100 (sun_light.h, DOTS THAT TUNE A SKY):
+// DOTS 0 gives the smallest dots and a blue sky, about 480 nanometres, DOTS 100 the largest and a red one, about 640. DOTS OFF: none
+// asked for, so the lattice keeps its own colours. Only the CDSE-QDOT lattice's air shows any of it. Any other words are refused and
+// change nothing (view_switches.h, SwitchWords_DotsAsk). For everyone: it only changes how this machine draws the level
+void DotsCommand(char *words)
+{
+	int number = 0;
+
+	if (!SwitchWords_DotsAsk(words ? words : "", &number))
+	{
+		SaySwitch("DOTS TAKES HOW BIG THE DOTS ARE, 0 (BLUE) TO 100 (RED), LIKE 50; OR OFF");
+		return;
+	}
+
+	SunLight_SetDots(number);
+
+	if (number < 0)
+	{
+		SaySwitch("DOTS OFF: THE CDSE-QDOT LATTICE KEEPS ITS OWN COLOURS");
+		return;
+	}
+
+	char said[80] = { 0 };
+
+	_snprintf(said, sizeof(said) - 1, "DOTS %d: ABOUT %d NANOMETRES; ONLY A CDSE-QDOT LATTICE SHOWS THEM", number,
+		(int)(SunSums::DotsWavelength(number) + 0.5f));
+	SaySwitch(said);
+}
+
+// SUNSHOW (added 2026-12-06 for the AvP port): the show of suns. SUNSHOW 24 shows one arc from dawn to dusk under each kind of star and
+// then each air, 14 seconds an arc (what a 24 second day gives), over and over, and names each on the screen. The number is the
+// seconds a whole day would last, 10 to 600. SUNSHOW OFF stops it where it is. Any other words are refused and change nothing. For
+// everyone: it only changes how this machine draws the level
+void SunShowCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+	int seconds = 0;
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (length == 3 && _strnicmp(start, "OFF", 3) == 0)
+	{
+		SunLight_RunShow(0.0f);
+		SaySwitch("SUNSHOW OFF: THE SUN STAYS AS IT IS");
+		return;
+	}
+
+	// one whole number of one to three digits and nothing else
+	for (size_t at = 0; at < length; at++)
+	{
+		if (length > 3 || start[at] < '0' || start[at] > '9')
+		{
+			seconds = 0;
+			break;
+		}
+
+		seconds = seconds * 10 + (start[at] - '0');
+	}
+
+	if (seconds < 10 || seconds > 600)
+	{
+		SaySwitch("SUNSHOW TAKES THE SECONDS A WHOLE DAY WOULD LAST, 10 TO 600, LIKE 24; OR OFF");
+		return;
+	}
+
+	SunLight_RunShow((float)seconds);
+	SaySwitch("SUNSHOW: EVERY STAR, THEN EVERY AIR, DAWN TO DUSK");
+}
+
+// SUNDAY (added 2026-12-05 for the AvP port): a day that runs by itself. SUNDAY 60 takes the sun round a whole day in 60 seconds, from
+// 5 in the morning, at latitude 32; SUNDAY 60 10 does it at latitude 10; SUNDAY OFF stops the sun where it is. The seconds are 10 to
+// 86400 and the latitude 0 to 90. A sun that was off comes up as a human's sun. Sunrise, sunset, dusk and night follow by themselves
+// (sun_light.h, SUNSET INTO NIGHT). Any other words are refused and change nothing. For everyone: it only changes how this machine
+// draws the level
+void SunDayCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+	long numbers[2] = { 0, 32 };
+	int found = 0;
+	size_t at = 0;
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (length == 3 && (start[0] == 'O' || start[0] == 'o') && (start[1] == 'F' || start[1] == 'f') && (start[2] == 'F' || start[2] == 'f'))
+	{
+		SunLight_RunDay(0.0f, 32, 0);
+		SaySwitch("SUNDAY OFF: THE SUN STAYS WHERE IT IS");
+		return;
+	}
+
+	// one or two whole numbers of at most five digits, with spaces between them and nothing else
+	while (at < length && found < 2)
+	{
+		int digits = 0;
+		long number = 0;
+
+		while (at < length && start[at] >= '0' && start[at] <= '9' && digits < 6)
+		{
+			number = number * 10 + (start[at] - '0');
+			digits++;
+			at++;
+		}
+
+		if (!digits || digits > 5 || (at < length && start[at] != ' '))
+		{
+			found = 0;
+			break;
+		}
+
+		numbers[found++] = number;
+
+		while (at < length && start[at] == ' ')
+		{
+			at++;
+		}
+	}
+
+	if (!found || at != length || numbers[0] < 10 || numbers[0] > 86400 || numbers[1] > 90)
+	{
+		SaySwitch("SUNDAY TAKES THE SECONDS A DAY LASTS, 10 TO 86400, THEN THE LATITUDE 0-90 IF WANTED, LIKE 60 OR 60 32; OR OFF");
+		return;
+	}
+
+	if (!SunLight_IsOn())
+	{
+		SunLight_Set(SunSums::HumanSun());
+	}
+
+	SunLight_RunDay((float)numbers[0], (int)numbers[1], 5 * 60);
+
+	char said[100] = { 0 };
+
+	_snprintf(said, sizeof(said) - 1, "SUNDAY: A DAY EVERY %ld SECONDS AT LATITUDE %ld, FROM 5 IN THE MORNING", numbers[0], numbers[1]);
+	SaySwitch(said);
+}
+
+// SKY (added 2026-12-05 for the AvP port): the colour behind the sky, as red, green and blue from 0 to 255, like 135 190 235; LEVEL for
+// what the level has (black, or while a sun is up the sky that sun gives: its colour and its height decide). Any other words are refused
+// and change nothing
+void SkyCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (SwitchWords_Are(start, length, "LEVEL"))
+	{
+		skyColourAsked[0] = -1;
+	}
+	else if (length > 0 && !SunSums::ColourFromWords(start, length, skyColourAsked))
+	{
+		SaySwitch("SKY TAKES A COLOUR AS RED GREEN BLUE, 0-255 EACH, LIKE 135 190 235, OR LEVEL");
+		return;
+	}
+
+	char said[80] = { 0 };
+
+	if (skyColourAsked[0] >= 0)
+	{
+		_snprintf(said, sizeof(said) - 1, "SKY: COLOUR %d %d %d", skyColourAsked[0], skyColourAsked[1], skyColourAsked[2]);
+	}
+	else
+	{
+		_snprintf(said, sizeof(said) - 1, "SKY: AS THE LEVEL HAS IT, OR WHAT THE SUN MAKES OF IT");
+	}
+
+	SaySwitch(said);
+}
+
+// SKYCLOUDS and SKYSTARS (added 2026-12-05 for the AvP port): each part of the sky ON or OFF, or LEVEL for what the level has
+static void SkyPartCommand(char *words, int *asked, char const *name)
+{
+	char const *start = "";
+	size_t length = 0;
+	char said[80] = { 0 };
+
+	SwitchWords_Trim(words ? words : "", &start, &length);
+
+	if (SwitchWords_Are(start, length, "ON") || SwitchWords_Are(start, length, "1"))
+	{
+		*asked = 1;
+	}
+	else if (SwitchWords_Are(start, length, "OFF") || SwitchWords_Are(start, length, "0"))
+	{
+		*asked = 0;
+	}
+	else if (SwitchWords_Are(start, length, "LEVEL"))
+	{
+		*asked = -1;
+	}
+	else if (length > 0)
+	{
+		_snprintf(said, sizeof(said) - 1, "%s TAKES ON, OFF OR LEVEL", name);
+		SaySwitch(said);
+		return;
+	}
+
+	_snprintf(said, sizeof(said) - 1, "%s: %s", name, *asked < 0 ? "AS THE LEVEL HAS IT" : *asked ? "ON" : "OFF");
+	SaySwitch(said);
+}
+
+void SkyCloudsCommand(char *words)
+{
+	SkyPartCommand(words, &skyCloudsAsked, "SKYCLOUDS");
+}
+
+void SkyStarsCommand(char *words)
+{
+	SkyPartCommand(words, &skyStarsAsked, "SKYSTARS");
+}
+
+// The launch word -renderwaterwind=<direction>,<strength>,<size>, like -renderwaterwind=90,50,200 (winmain.cpp; added 2026-12-05 for the AvP port):
+// the wind from the start with its sea's size too, for a run's pictures of a bigger sea. value is what follows the '=', length letters of it, up to
+// the word's end. It takes exactly three numbers with one comma between each two, in WATERWIND's ranges (avpx_water_card.h WindFromLaunchWord);
+// anything else is refused, said in the log, and leaves the wind as it was (Tao 3: a launch word is hostile)
+void WaterWind_SetFromLaunch(char const *value, size_t length)
+{
+	int direction = 0, strength = 0, size = 0;
+
+	if (AvPxWaterCard::WindFromLaunchWord(value, length, &direction, &strength, &size))
+	{
+		WaterWind_Set(direction, strength, size);
+	}
+	else
+	{
+		LogString("AvPx water: -renderwaterwind= takes a direction from 0 to 359, a strength from 0 to 100 and a sea's size from 0 to 1000, like "
+		          "-renderwaterwind=90,50,200, so the wind is left as it was");
 	}
 }
 

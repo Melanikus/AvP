@@ -1,6 +1,8 @@
 // Reads the switches on the command line as whole words. Written 2026-11-04 by Melanikus for the AvP port.
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   the word that follows a switch (for -n), and the -l switch, are read here too, as whole words (LEVEL-SWITCH-1)
+// Modified 2026-12-06 for the AvP port:
+//   a switch's number is read whole here too (CommandLineWholeNumber)
 //
 // The game's usual way of looking for a switch, strstr, also finds it inside a longer word. So asking for -dev that way would also say
 // yes to -developer, or to a folder called c:\games-dev. For a switch as short as -n or -w, any longer switch that started with those
@@ -117,6 +119,56 @@ inline const char *CommandLineFindSwitch(const char *commandLine, const char *na
 	}
 
 	return 0;
+}
+
+// The most CommandLineWholeNumber reads: nine digits, more than any switch takes, and it fits in a long on every machine
+long const kCommandLineMostNumber = 999999999;
+
+// A switch's number: the digits straight after its '=', as in -shadowlights=12, read whole. Gives back true only when there is at
+// least one digit, nothing but digits up to the end of the word (a space, a tab or the end of the line), and the number is no more
+// than kCommandLineMostNumber; *number is then that number. Anything else gives back false with *number at 0, so that the caller
+// refuses the switch and says so:
+//   - "-renderair=" (no digit at all);
+//   - "-renderair=3x" or "-renderair=3.5" (more after the digits);
+//   - "-renderair=-1" or "-renderair=+1" (a sign isn't a digit);
+//   - a number too big.
+// The command line comes from outside the game (Tao 3). strtol, which the older switches use, reads "3x" as 3 and "" as 0, so each of
+// those checks by hand where its number ended. This does that check once, for every switch that uses it.
+inline bool CommandLineWholeNumber(const char *digits, long *number)
+{
+	if (number)
+	{
+		*number = 0;
+	}
+
+	if (!digits || !number || *digits < '0' || *digits > '9')
+	{
+		return false;
+	}
+
+	long value = 0;
+	const char *at = digits;
+
+	for (; *at >= '0' && *at <= '9'; at++)
+	{
+		long const digit = *at - '0';
+
+		// checked before the digit is added, so the number never goes past the most, nor past what a long holds
+		if (value > (kCommandLineMostNumber - digit) / 10)
+		{
+			return false;
+		}
+
+		value = value * 10 + digit;
+	}
+
+	if (*at != 0 && !CommandLineIsGap(*at))
+	{
+		return false;
+	}
+
+	*number = value;
+	return true;
 }
 
 // What CommandLineWordAfter found

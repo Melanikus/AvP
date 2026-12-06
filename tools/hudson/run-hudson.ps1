@@ -36,7 +36,7 @@ Asking the relays' list for access, as a player does, in a run of its own with n
 
   powershell -ExecutionPolicy Bypass -File tools\hudson\run-hudson.ps1 -GameFolder C:\Games\AvP-test -Level derelict -Frames 6000 -Relay -ServersLine "127.0.0.1:8443:27500 <fingerprint> Local" -Access request
 
-The window goes on the second screen, where it covers nothing anyone's using, and the game does that itself from the moment the window is made. -Screen main leaves it on the main screen, which is for comparing the two. With no second screen, it stays on the main one, and the log says so. The log's "the window is at" line says where it went. -WindowSlot and -WindowsTogether are for several games at once, and run-net-pair.ps1 sets them.
+The window goes on the second screen, where it covers nothing anyone's using, and the game does that itself from the moment the window is made. -Screen main leaves it on the main screen, which is for comparing the two. -Screen away puts it past the outer edge of every screen, so nobody sees it, and its pictures and films still record (it can't go with -Show, -WindowSlot or -WindowsTogether; added 2026-12-05 for the AvP port). With no second screen, it stays on the main one, and the log says so. The log's "the window is at" line says where it went. -WindowSlot and -WindowsTogether are for several games at once, and run-net-pair.ps1 sets them.
 
 A run with -WhileInUse makes a film of itself, an mp4 kept with the run's other files, and the film= line of hudson-result.txt says where. -Record pictures keeps a film as well. -NoFilm or -Record numbers stops it. A film's pictures slow the frames, so a run that measures time has none, and -Record video, which asks for one by name, needs -TimingsDontMatter and -WhileInUse. Nothing deletes a film: one left behind by a run that was cut short goes to runs\films-left-behind when the next run clears the way.
 
@@ -132,10 +132,12 @@ param(
     [string]$Combat = '',
     [string]$Static = '',
     [string]$ShadowSwitches = '',
-    [string]$RenderSwitches = '', # the game's own render seam switches (3dc/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck
+    [string]$RenderSwitches = '', # the game's own render seam switches (3dc/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
     [switch]$HoldFire,     # in a watched fight he never fires, so that the alien reaches him
+    [int]$LookSun = 0,     # he looks at the sun and follows it for this many seconds, 1 to 600, by night too (the horizon over it), before the run ends: at the end of a walk, or with no walk from where the level starts him (looksun=)
+    [switch]$Still,        # on a walk (-WalkFrom, -WalkTo) or with -LookSun, the level's own aliens and other creatures are kept still, so none kills him before the pictures (still=yes)
     [string]$Every = '',    # seconds between the aliens of -Together, like 0.5, as a level's generator sends them. Left out, they all come at once
     [int]$Together = 0,     # 2 to 8: a watched fight has this many aliens at once, a few metres apart, each followed once a second. Needs -Watch alien
     [ValidateSet('', 'side', 'eyes')][string]$WatchFrom = '', # where a watched fight is filmed from: side (beside the alien, as without it) or eyes (his own eyes, turned to the alien)
@@ -155,7 +157,7 @@ param(
     [switch]$WhileInUse,
     [switch]$Show,
     [string]$Size = '',
-    [ValidateSet('second', 'main')][string]$Screen = 'second',
+    [ValidateSet('second', 'main', 'away')][string]$Screen = 'second',
     [ValidateRange(0, 3)][int]$WindowSlot = 0,
     [ValidateRange(1, 4)][int]$WindowsTogether = 1,
     [ValidateRange(-1, 1)][int]$WindowBig = -1,
@@ -176,6 +178,8 @@ param(
     [int]$DieAt = 0,       # he dies this many seconds in, once in the run, and "presses a key" three seconds later
     [int]$SayAt = 0,       # with -Net host: one chat line to the other player this many seconds after the smoke test, once in the run (added 2026-12-03)
     [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
+    [int]$CrouchAt = 0,    # crouchat=: from this many seconds after his first frame (1 to 600) he holds crouch and stays crouched, for a crouched eye's view (added 2026-12-05 for the AvP port)
+    [int]$WalkLook = 0,    # walklook=: once he's at -WalkTo, he looks this many seconds (6 to 600) before the run ends, not 6, to watch what he sees there for longer (added 2026-12-05 for the AvP port)
     [string]$Difficulty = '', # easy, medium or hard, in single player or for a campaign
     [switch]$Meets,        # the log says what the player meets when the level starts, for comparing runs
     [switch]$LevelFilms,   # a level's own films play, which a run otherwise skips
@@ -521,7 +525,9 @@ if ($ShadowSwitches -and $ShadowSwitches -notmatch '^-shadow[a-z]+(=\d+)?( -shad
 $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # The render seam's switches (3dc/render_seam.h), such as -rendercompare=120. Only those, for the same reason
 # (added 2026-12-03 for the AvP port)
-if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+)?( -render[a-z]+(=\d+)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+# Since 2026-12-05 (modified for the AvP port) a switch's number may be several, whole numbers with a comma between each and nothing else, for
+# -renderwaterwind=90,50,200 and -rendersunat=270,55; the game checks each one's numbers itself
+if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+(,\d+)*)?( -render[a-z]+(=\d+(,\d+)*)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The ways are on in every run since the flip (2026-11-11), and the game has no -alienways any more: -AlienWays only lets these through
 $alienWaysSwitch = ''
@@ -586,6 +592,8 @@ if ($Species) { $arguments += " species=$Species" }
 if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
 if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
+if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
+if ($WalkLook -gt 0) { $arguments += " walklook=$WalkLook" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }
 if ($Meets) { $arguments += " meets=yes" }
 if ($LevelFilms) { $arguments += " levelfilms=yes" }
@@ -597,6 +605,7 @@ if ($Siege) { $arguments += " siege=$Siege" }
 if ($SiegeFrom) { $arguments += " siegefrom=$SiegeFrom" }
 if ($SiegeFar) { $arguments += " siegefar=$SiegeFar" }
 if ($Screen -eq 'main') { $arguments += " screen=main" }
+if ($Screen -eq 'away') { $arguments += " screen=away" }
 if ($Screen -eq 'second' -and $WindowsTogether -gt 1) { $arguments += " windowslot=$WindowSlot windowsof=$WindowsTogether" }
 if ($Screen -eq 'second' -and $WindowsTogether -eq 2 -and $WindowBig -ge 0) { $arguments += " windowbig=$WindowBig" }
 if ($FilmSkip -gt 0) { $arguments += " filmskip=$FilmSkip" }
@@ -674,6 +683,8 @@ if ($Combat) { $arguments += " combat=$Combat" }
 if ($Aliens -gt 0) { $arguments += " aliens=$Aliens" }
 if ($Watch) { $arguments += " watch=$Watch" }
 if ($HoldFire) { $arguments += " holdfire=yes" }
+if ($Still) { $arguments += " still=yes" }
+if ($LookSun -gt 0) { $arguments += " looksun=$LookSun" }
 if ($WatchFrom) { $arguments += " watchfrom=$WatchFrom" }
 if ($Together -gt 0) { $arguments += " together=$Together" }
 if ($Every) { $arguments += " every=$Every" }
