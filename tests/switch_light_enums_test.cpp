@@ -94,16 +94,27 @@ static std::string ReadSourceFile(char const *name)
 }
 
 // Can a T be made with braces from a number, T{0}? For an enum, only when it has a type of its own (C++17 [dcl.init.list]/3). Asked
-// so that a no is an answer, not a build that stops.
-template <typename T, typename = void>
-struct BracesTakeANumber : std::false_type
+// so that a no is an answer, not a build that stops: the first BracesTakeANumberAsked is left out when T{ 0 } can't be written, and
+// then the second, which takes anything, answers. The first is chosen whenever it's there, because 0 is an int, and an int is a closer
+// match than "anything". Written as two functions, not as a struct and a partial specialisation of it on std::void_t, because a test
+// written that way was the one file Snyk Code, one of the scanners every change has to pass, couldn't read (December 2026).
+template <typename T>
+static auto BracesTakeANumberAsked(int) -> decltype(T{ 0 }, true)
 {
-};
+	return true;
+}
 
 template <typename T>
-struct BracesTakeANumber<T, std::void_t<decltype(T{ 0 })>> : std::true_type
+static bool BracesTakeANumberAsked(...)
 {
-};
+	return false;
+}
+
+template <typename T>
+static bool BracesTakeANumber()
+{
+	return BracesTakeANumberAsked<T>(0);
+}
 
 // The two kinds of enum, to show the question above tells them apart on this compiler
 enum EnumWithNoTypeOfItsOwn
@@ -120,7 +131,7 @@ enum EnumHeldInAnInt : int
 template <typename Enum>
 static void CheckHeldInAnInt(char const *name)
 {
-	Check(BracesTakeANumber<Enum>::value,
+	Check(BracesTakeANumber<Enum>(),
 		std::string(name) + " is held in an int (\": int\"), so every int is one of its values and making it from any number is defined");
 	Check(std::is_same<typename std::underlying_type<Enum>::type, int>::value && sizeof(Enum) == sizeof(int) && alignof(Enum) == alignof(int),
 		std::string("and its size and alignment are an int's, so nothing that holds one moves"));
@@ -130,7 +141,7 @@ static void TestEachIsHeldInAnInt()
 {
 	puts("Each of the six, made from any number:");
 
-	Check(BracesTakeANumber<EnumHeldInAnInt>::value && !BracesTakeANumber<EnumWithNoTypeOfItsOwn>::value,
+	Check(BracesTakeANumber<EnumHeldInAnInt>() && !BracesTakeANumber<EnumWithNoTypeOfItsOwn>(),
 		"the question works here: an enum held in an int can be made with braces from a number, one with no type of its own can't");
 
 	CheckHeldInAnInt<BSWITCH_MODE>("BSWITCH_MODE (bh_binary_switch.h), a switch's mode,");
