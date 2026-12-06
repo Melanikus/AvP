@@ -13,6 +13,7 @@
 #include "gamedef.h"
 #include "bh_types.h"
 #include "bh_binary_switch.h"
+#include "water_rings.h"   // its moving part's frame begins (added 2026-12-05 for the AvP port)
 #include "dynblock.h"
 #include "dynamics.h"
 #include "pldghost.h"
@@ -273,6 +274,11 @@ void BinarySwitchBehaveFun(STRATEGYBLOCK* sbptr)
 	bs_bhv = (BINARY_SWITCH_BEHAV_BLOCK*)sbptr->SBdataptr;
 	GLOBALASSERT((bs_bhv->bhvr_type == I_BehaviourBinarySwitch));
   	dptr = sbptr->SBdptr;
+
+	// ITS FRAME BEGINS, before its track moves it (added 2026-12-05 for the AvP port): a switch's moving part is static, so the dynamics never make its
+	// PrevPosition its Position; without this, once its track took it from its start it "moved" on every frame, and rang on the water on every
+	// frame where its start and its place were on two sides of it, moving or not (water_rings.h). One with no shape has no dynamics: nothing
+	WaterRings_StaticFrameBegins(sbptr->DynPtr);
 
 	/*
 	if(AvP.Network!=I_No_Network) return;

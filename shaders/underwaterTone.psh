@@ -1,0 +1,83 @@
+// UNDER THE WATER, WITH THE WATER'S COLOUR FROM THE PLACE: how the screen looks when the eye is in AvPx's water, or the water's line crosses the
+// eye. Written 2026-12-05 for the AvP port. underwater.psh is the same look with a fixed colour, for cards with shader model 2 only: this one
+// is too long for model 2 (win32/shader_model.h). See underwater_view.cpp for when each is drawn and where every number comes from.
+//
+// The game copies the finished frame (the level, the people and the gun, before the HUD) and draws it back through this. Each pixel is
+// either above the water's line or below it:
+// - above: the frame as it was;
+// - below: the frame read a little to the side, moving (the wobble), tinted the water's colour, and fading into the water's own colour
+//   with how far away the thing seen is (the murk);
+// - on the line itself: a thin bright line, the water's edge against the glass of the eye.
+// Where the line is: the screen is drawn in narrow strips side by side, and for each strip's four corners the game works out how far below
+// the drawn water's surface that place on the nearest slice of the view is, in the game's units (a corner above the water has less than 0).
+// Across one strip this changes evenly, so each pixel's own is worked out from its strip's four here, and the line takes the wave's shape
+// across the screen, strip by strip.
+
+sampler2D Scene      : register(s3);   // the frame, copied
+sampler2D SceneDepth : register(s4);   // how far away the solid thing at each pixel is (the game's depth picture), when the frame has one
+sampler2D Place      : register(s5);   // the place's tone: the frame halved down to a few pixels each way and eased over time
+
+float4 Under : register(c0);   // how far below the water each corner of this strip is: x top left, y top right, z bottom left, w bottom right
+float4 Look  : register(c1);   // x: how soft the line's edge is, in the same units; y: how much of the look is shown, 0 to 1 (eased in and
+                               // out by the game, so a wave passing the eye for one frame doesn't flash); z: how far the wobble moves the
+                               // picture, as a share of the screen; w: the wobble's time, in turns
+float4 Murk  : register(c2);   // red, green, blue: the water's fixed colour (the tint's, or a vision mode's); w: how far one sees in it, in the
+                               // game's units
+float4 Edge  : register(c3);   // x: how far away the things in this draw are: less than 0 to read each pixel's from the depth picture;
+                               // y: how bright the line on the water's edge is; z: how wide that line is, in the same units as Under;
+                               // w: how many wobbles there are across the screen
+float4 Strip : register(c4);   // x: where this strip starts across the screen, 0 to 1; y: how many strips fit across it (1 over its width)
+float4 ToneMix : register(c5); // x: 1 when what is behind the water counts; y: 1 when the water's own picture counts; z: how much of the
+                               // fixed colour is added on top (the tint); w: how much of the tone far things fade into
+float4 PictureTone : register(c6);   // red, green, blue: the water's own picture's average colour; w: how bright it is under the place's light
+
+struct PS_INPUT
+{
+    float2 Screen : TEXCOORD0;   // 0, 0 at the top left, 1, 1 at the bottom right
+};
+
+static const float kTurn = 6.28318530718f;
+static const float kHueBrightness = 0.75f;   // what is seen under the water is multiplied by the tone's hue at this brightness
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    // how far below the water this pixel is, from its strip's four corners'
+    float across = saturate((In.Screen.x - Strip.x) * Strip.y);
+    float top = lerp(Under.x, Under.y, across);
+    float bottom = lerp(Under.z, Under.w, across);
+    float under = lerp(top, bottom, In.Screen.y);
+
+    // 0 above the line, 1 below it, with a soft edge a few pixels wide; times how much of the look is shown
+    float below = saturate(under / Look.x + 0.5f) * Look.y;
+
+    // the frame as it was, and read a little to the side for the water
+    float3 clear = tex2D(Scene, In.Screen).rgb;
+    float2 wobble = Look.z * float2(sin((In.Screen.y * Edge.w + Look.w) * kTurn), cos((In.Screen.x * Edge.w + Look.w * 0.7f) * kTurn));
+    float3 wet = tex2D(Scene, In.Screen + wobble).rgb;
+
+    // how far away the thing seen here is: from the depth picture (0 or less there is nothing drawn, and 1 is its empty value: far), or this
+    // draw's own distance when there is no picture or the pixel is the gun's
+    float seen = tex2D(SceneDepth, In.Screen).r;
+    float far = Murk.w * 4.0f;
+    float picture = seen > 1.0f ? seen : far;
+    float distance = Edge.x < 0.0f ? picture : Edge.x;
+
+    // THE TONE: what is behind the water as lit, and the water's own picture lit by the place's brightness, averaged (those that count), with
+    // the tint added on top; with neither, the fixed colour. Its hue tints what is seen, and it is what far things fade into
+    float3 place = tex2D(Place, In.Screen).rgb;
+    float counted = ToneMix.x + ToneMix.y;
+    float3 lit = PictureTone.rgb * dot(place, float3(0.299f, 0.587f, 0.114f)) * PictureTone.w;
+    float3 tone = (place * ToneMix.x + lit * ToneMix.y) / max(counted, 1.0f) + Murk.rgb * ToneMix.z;
+    float3 hue = tone / max(max(tone.r, tone.g), max(tone.b, 0.001f)) * kHueBrightness;
+    float3 seenTint = counted > 0.0f ? hue : Murk.rgb;
+    float3 farColour = (counted > 0.0f ? tone : Murk.rgb) * ToneMix.w;
+
+    // the murk: 0 right at the eye, nearly all the water's colour past how far one sees
+    float murk = 1.0f - exp(-distance / Murk.w);
+    wet = lerp(wet * seenTint, farColour, murk);
+
+    // the line on the water's edge: brightest where under is 0, none past its width either way
+    float edge = saturate(1.0f - abs(under) / Edge.z) * Edge.y * Look.y;
+
+    return float4(lerp(clear, wet, below) + edge, 1.0f);
+}

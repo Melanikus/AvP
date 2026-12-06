@@ -827,6 +827,10 @@ static bool Holds(const std::vector<std::string> &names, std::initializer_list<c
 	return false;
 }
 
+// How much statement text RawWrites has copied and read, in characters: TestTheSweepsWork counts it, so the sweep's work is checked by
+// what it does and not by a clock, which a busy machine slows
+static size_t statementWork = 0;
+
 // The lines in text that write a file without plain_write.h (kWriteNames, each by its rule, and a D3DX picture saved straight to a file:
 // D3DXSave...ToFile, never ...ToFileInMemory)
 static std::vector<size_t> RawWrites(const std::string &text)
@@ -850,37 +854,49 @@ static std::vector<size_t> RawWrites(const std::string &text)
 		}
 
 		std::string const name = code.substr(at, end - at);
+		bool const savesAPicture = name.compare(0, 8, "D3DXSave") == 0;
+		const WriteName *write = 0;
+
+		for (const WriteName &one : kWriteNames)
+		{
+			write = name == one.name ? &one : write;
+		}
+
+		// Only a write's name has the statement after it read. Reading it after every name made the sweep's work grow as the square of a
+		// long stretch with no ';' in it: the game's old data tables are such stretches (env_info.cpp has one of 147,534 characters, and
+		// secstats.cpp, tables.cpp and equipment.cpp have long ones too), and those four files took 98 of the test's 108 seconds. A long
+		// stretch full of write names (a table of { fopen, _wfopen, ... }) would still cost the square, each name reading to the same far ';';
+		// there is none in the game today: the whole sweep of every source file takes about a second
+		if (!savesAPicture && !write)
+		{
+			at = end;
+			continue;
+		}
+
 		size_t const statementEnd = code.find(';', end);
 		std::string const call = code.substr(end, statementEnd == std::string::npos ? std::string::npos : statementEnd - end);
+		statementWork += call.size();
 		std::vector<std::string> const words = NamesIn(call);
 		bool writes = false;
 
-		if (name.compare(0, 8, "D3DXSave") == 0)
+		if (savesAPicture)
 		{
 			writes = name.find("ToFile") != std::string::npos && name.find("InMemory") == std::string::npos;
 		}
-		else
+		else if (write)
 		{
-			for (const WriteName &one : kWriteNames)
+			bool const modeWrites = call.find("\"w") != std::string::npos || call.find("\"a") != std::string::npos || call.find("+\"") != std::string::npos;
+
+			switch (write->rule)
 			{
-				if (name != one.name)
-				{
-					continue;
-				}
-
-				bool const modeWrites = call.find("\"w") != std::string::npos || call.find("\"a") != std::string::npos || call.find("+\"") != std::string::npos;
-
-				switch (one.rule)
-				{
-				case WriteRule::Mode: writes = modeWrites; break;
-				case WriteRule::Reopen: writes = modeWrites && call.find("CONOUT$") == std::string::npos && call.find("CONIN$") == std::string::npos; break;
-				case WriteRule::OpenFlags: writes = Holds(words, { "_O_WRONLY", "_O_RDWR", "_O_CREAT", "_O_TRUNC", "_O_APPEND", "O_WRONLY", "O_RDWR", "O_CREAT",
-					"O_TRUNC", "O_APPEND" }); break;
-				case WriteRule::Access: writes = Holds(words, { "GENERIC_WRITE", "GENERIC_ALL", "FILE_WRITE_DATA", "FILE_APPEND_DATA", "FILE_WRITE_ATTRIBUTES",
-					"FILE_WRITE_EA", "DELETE", "WRITE_DAC", "WRITE_OWNER", "MAXIMUM_ALLOWED", "CREATE_ALWAYS", "CREATE_NEW", "OPEN_ALWAYS", "TRUNCATE_EXISTING" }); break;
-				case WriteRule::OpenFile: writes = Holds(words, { "OF_CREATE", "OF_WRITE", "OF_READWRITE", "OF_DELETE" }); break;
-				case WriteRule::Always: writes = true; break;
-				}
+			case WriteRule::Mode: writes = modeWrites; break;
+			case WriteRule::Reopen: writes = modeWrites && call.find("CONOUT$") == std::string::npos && call.find("CONIN$") == std::string::npos; break;
+			case WriteRule::OpenFlags: writes = Holds(words, { "_O_WRONLY", "_O_RDWR", "_O_CREAT", "_O_TRUNC", "_O_APPEND", "O_WRONLY", "O_RDWR", "O_CREAT",
+				"O_TRUNC", "O_APPEND" }); break;
+			case WriteRule::Access: writes = Holds(words, { "GENERIC_WRITE", "GENERIC_ALL", "FILE_WRITE_DATA", "FILE_APPEND_DATA", "FILE_WRITE_ATTRIBUTES",
+				"FILE_WRITE_EA", "DELETE", "WRITE_DAC", "WRITE_OWNER", "MAXIMUM_ALLOWED", "CREATE_ALWAYS", "CREATE_NEW", "OPEN_ALWAYS", "TRUNCATE_EXISTING" }); break;
+			case WriteRule::OpenFile: writes = Holds(words, { "OF_CREATE", "OF_WRITE", "OF_READWRITE", "OF_DELETE" }); break;
+			case WriteRule::Always: writes = true; break;
 			}
 		}
 
@@ -893,6 +909,34 @@ static std::vector<size_t> RawWrites(const std::string &text)
 	}
 
 	return lines;
+}
+
+// The sweep's work grows as the code does, not as its square. The game's old data tables are long stretches of names with no ';' in them
+// (env_info.cpp has one of 147,534 characters, with 16,061 names in it), and a sweep that read the rest of such a stretch again for every
+// name in it took 52 seconds on that one file, and the whole test near its time limit. Here a table of 2,000 names must cost no more than
+// its own length.
+static void TestTheSweepsWork()
+{
+	puts("the sweep's work, on a long table with no ';' in it");
+
+	std::string table = "static int const kTable[] =\n{\n";
+
+	for (int i = 0; i < 2000; i++)
+	{
+		table += "\tNAME_" + std::to_string(i) + ",\n";
+	}
+
+	table += "};\n";
+
+	statementWork = 0;
+	Check(RawWrites(table).empty(), "a table of 2,000 names is no write");
+	Check(statementWork <= table.size(), "and the sweep's work on it is no more than the table's own length, not that length once for every name in it");
+
+	std::string const withAWrite = table + "FILE *f = fopen(\"x.txt\", \"w\");\n";
+	statementWork = 0;
+	std::vector<size_t> const found = RawWrites(withAWrite);
+	Check(found.size() == 1 && found[0] == 2004, "a write after the table is still found, on its own line");
+	Check(statementWork <= withAWrite.size(), "and the work is still no more than the code's own length");
 }
 
 // The sweep itself, on code made up here (Frost's SHOULD 2 on d42cc944): each way of writing a file it must find, and each way it must
@@ -1036,6 +1080,7 @@ int main()
 	TestFileStream(base);
 	TestLinks(base);
 	TestTheSweepItself();
+	TestTheSweepsWork();
 	TestTheGameUsesIt();
 
 	::RemoveDirectoryA(base.c_str());

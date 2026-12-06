@@ -49,6 +49,40 @@ void ShadowsCommand(char *words);
 void LightingCommand(char *words);
 void ShadowAmbientCommand(char *words);
 
+// AvPx's water as its triangles' lines (d3d_render.cpp, THE WATER'S WIRE IN THE GAME; added 2026-12-05 for the AvP port): the console's WATERWIRE, and
+// on from the start with the launch word -renderwaterwire (winmain.cpp)
+void WaterWireCommand(char *words);
+void WaterWire_Set(bool on);
+
+// The wind on AvPx's water, the game's own (d3d_render.cpp, THE WIND ON THE WATER, FOR NOW; added 2026-12-05 for the AvP port): it blows on every
+// surface whose record carries no wind of its own (a record has carried one since layout 6), and turned off it turns off every surface's, its own
+// too. The console's WATERWIND, and from the start the launch word -renderwaterwind (winmain.cpp: toward 90 degrees at strength 50).
+// On from the start as it is (toward 90 at 50); off with WATERWIND OFF, or from the start with the launch word -renderwaterwindoff. Its sea's size, 0
+// to 1000 (0 from the start: the sea as it was), since 2026-12-05 for the AvP port
+void WaterWindCommand(char *words);
+// Sets the wind as WATERWIND does: toward direction, 0 to 359 degrees, at strength 0 to 100 (0: no wind), its sea's size 0 to
+// AvPxWaterCard::kMostSeaSize. A wind that can't be is taken as none, and the log says so
+void WaterWind_Set(int direction, int strength, int size);
+// The launch word -renderwaterwind=<direction>,<strength>,<size> (since 2026-12-05 for the AvP port): value is what follows its '=', length letters
+void WaterWind_SetFromLaunch(char const *value, size_t length);
+
+// The sun and the sky's look, from the console (3dc/sun_light.h; added 2026-12-05 for the AvP port): SUN, SUNTIME, SUNDAY, SUNSHOW,
+// AIR, PULSAR, BLACKHOLE, LATTICE, DOTS, SKY, SKYCLOUDS and SKYSTARS. A level can carry its own sun as well (the AVPXSUNS record,
+// sun_settings.h), but not the sky's colour, clouds or stars. For everyone: they only change how this machine draws the level. See
+// d3d_render.cpp.
+void SunCommand(char *words);
+void SunTimeCommand(char *words);
+void SunDayCommand(char *words);
+void SunShowCommand(char *words);
+void AirCommand(char *words);
+void PulsarCommand(char *words);
+void BlackHoleCommand(char *words);
+void LatticeCommand(char *words);
+void DotsCommand(char *words);
+void SkyCommand(char *words);
+void SkyCloudsCommand(char *words);
+void SkyStarsCommand(char *words);
+
 // How long the shoulder lamp takes to catch up with the view, for this run of the game. See shoulder_lamp.h.
 void LampFollowCommand(char *words);
 
@@ -262,6 +296,136 @@ inline bool SwitchWords_LightingAsk(char const *words, int *asked)
 		return false;
 	}
 
+	return true;
+}
+
+// LATTICE (added 2026-12-06 for the AvP port): how thick a shielded world's lattice is, and whether it is the mirror kind (sun_light.h, HOW
+// THICK A LATTICE IS). What the words asked for: refused, a thickness, or the mirror.
+enum LatticeAsked
+{
+	kLatticeRefused,     // words it doesn't know: the number is left as it was
+	kLatticeThickness,   // the number is the thickness in hundredths, 0 to kLatticeMostHundredths, or -1 for OFF: none asked for, so as thick as its star needs
+	kLatticeMirror       // the number is 1 for MIRROR (a white overcast with no disc) and 0 for MIRROR OFF
+};
+
+int const kLatticeMostHundredths = 300;   // sun_light.h's kThickestLattice (3), in hundredths
+
+// The thickness is one whole number of one to three digits and nothing else, so "ABC", "-1", "1E2" or "12 3" is refused, never read as some
+// other number. MIRROR OFF takes one or more spaces between its two words. Nothing at all is refused too: there is no thickness to switch to
+inline int SwitchWords_LatticeAsk(char const *words, int *number)
+{
+	if (!words)
+	{
+		return kLatticeRefused;
+	}
+
+	char const *start;
+	size_t length;
+	SwitchWords_Trim(words, &start, &length);
+
+	if (SwitchWords_Are(start, length, "OFF"))
+	{
+		*number = -1;
+		return kLatticeThickness;
+	}
+
+	if (SwitchWords_Are(start, length, "MIRROR"))
+	{
+		*number = 1;
+		return kLatticeMirror;
+	}
+
+	// MIRROR, at least one space, then OFF. The words end with no space (they were trimmed), so what follows the spaces is never empty
+	if (length > 6 && SwitchWords_Are(start, 6, "MIRROR") && SwitchWords_IsSpace(start[6]))
+	{
+		size_t at = 6;
+
+		while (at < length && SwitchWords_IsSpace(start[at]))
+		{
+			at++;
+		}
+
+		if (SwitchWords_Are(start + at, length - at, "OFF"))
+		{
+			*number = 0;
+			return kLatticeMirror;
+		}
+
+		return kLatticeRefused;
+	}
+
+	if (length < 1 || length > 3)
+	{
+		return kLatticeRefused;
+	}
+
+	int hundredths = 0;
+
+	for (size_t at = 0; at < length; at++)
+	{
+		if (start[at] < '0' || start[at] > '9')
+		{
+			return kLatticeRefused;
+		}
+
+		hundredths = hundredths * 10 + (start[at] - '0');
+	}
+
+	if (hundredths > kLatticeMostHundredths)
+	{
+		return kLatticeRefused;
+	}
+
+	*number = hundredths;
+	return kLatticeThickness;
+}
+
+// DOTS (added 2026-12-06 for the AvP port): how big the CDSE-QDOT lattice's dots are, 0 to kDotsMost, or OFF (sun_light.h, DOTS THAT
+// TUNE A SKY). The size is one whole number of one to three digits and nothing else, as LATTICE's thickness is, so "ABC", "-1", "1E2" or
+// "12 3" is refused, never read as some other number, and so is nothing at all. Gives back true with the size in number, or -1 for OFF;
+// false for words it doesn't know, and then number is left as it was.
+int const kDotsMost = 100;   // sun_light.h's SunSums::kLargestDots
+
+inline bool SwitchWords_DotsAsk(char const *words, int *number)
+{
+	if (!words)
+	{
+		return false;
+	}
+
+	char const *start;
+	size_t length;
+	SwitchWords_Trim(words, &start, &length);
+
+	if (SwitchWords_Are(start, length, "OFF"))
+	{
+		*number = -1;
+		return true;
+	}
+
+	if (length < 1 || length > 3)
+	{
+		return false;
+	}
+
+	int dots = 0;
+
+	for (size_t at = 0; at < length; at++)
+	{
+		if (start[at] < '0' || start[at] > '9')
+		{
+			return false;
+		}
+
+		dots = dots * 10 + (start[at] - '0');
+	}
+
+	if (dots > kDotsMost)
+	{
+		return false;
+	}
+
+	*number = dots;
 	return true;
 }
 

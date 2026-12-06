@@ -64,6 +64,7 @@
 #include "chunk_textures.h"
 #include "kshape.h"
 #include "pixel_lights.h"
+#include "sun_light.h"
 #include "shoulder_lamp.h"
 #include "other_lamps.h"
 #include "lamp_pick.h"
@@ -5275,6 +5276,208 @@ int SkyColour_R = 200;
 int SkyColour_G = 200;
 int SkyColour_B = 200; 
 
+// One corner of the sky's colour and how much it shows: the sky's colour in a plain view, green through the image intensifier, blue in
+// the predator's modes, as the game has always had it (made one function 2026-12-06 for the AvP port, for the dome below)
+static void SkyCornerColour(RENDERVERTEX *corner, int alpha)
+{
+	switch (CurrentVisionMode) {
+		default:
+		case VISION_MODE_NORMAL: {
+			corner->R = SkyColour_R;
+			corner->G = SkyColour_G;
+			corner->B = SkyColour_B;
+			break;
+		}
+
+		case VISION_MODE_IMAGEINTENSIFIER: {
+			corner->R = 0;
+			corner->G = 255;
+			corner->B = 0;
+			break;
+		}
+
+		case VISION_MODE_PRED_THERMAL:
+		case VISION_MODE_PRED_SEEALIENS:
+		case VISION_MODE_PRED_SEEPREDTECH: {
+			corner->R = 0;
+			corner->G = 0;
+			corner->B = 255;
+			break;
+		}
+	}
+
+	corner->A = alpha;
+}
+
+// THE SKY AS A DOME (asked for 2026-12-06: "make our clouds, sky a huge dome not a flat plane"; added for the AvP port). The game lays
+// its clouds on a flat sheet 1000 units over the eye (kSkyHeight), and a flat sheet runs away to a thin line at the horizon. On a frame
+// lit per pixel the sheet is bent into a shell round the world instead, so the clouds curve down to meet the horizon; Gouraud is the
+// classic look and keeps the flat sheet. The shell is the one sunPass.fxh lays the banks in a lattice on (THE SKY IS A DOME there), so
+// the two agree: along a look whose height over the horizon has the sine up, the shell is t = sqrt(k*k*up*up + 2*k + 1) - k*up heights
+// of the layer away, k being kDomeRadius (1 straight up, 3 at the horizon), and the picture is read where the flat sheet has it for the
+// look's two ground parts times t, so straight overhead the two skies are the same. Like the sheet it moves with the eye and never turns
+// with it, so nothing swims as the player turns.
+// ITS PIECES: kDomeRings rings round the eye, cut by kDomeSpokes spokes, every piece flat. Ring r's sine is (1 - r / kDomeRings) squared,
+// so the rings are close together low down and far apart overhead: low down the picture's place moves fastest as a look comes down to
+// the horizon, so that is where a flat piece reads it most off. Where a piece isn't the shell the picture is read a little off: at most
+// 0.98 texels of the finest of the three layers with these 16 rings and 64 spokes, 6.7 degrees over the horizon. For comparison, with
+// the rings evenly spaced in the sine: 24 rings and 48 spokes, 1.95 texels; 12 and 24, 7.41 (all measured on the shell's own sums,
+// scratch, 2026-12-06).
+// THE CORNERS IT TAKES: the frame's one list holds 40,960 corners. Each corner of the dome is shared by the pieces that meet at it (one
+// mesh a layer, D3D_SkyMesh_Output), so a layer is 1 + 16 x 64 = 1,025 corners and the three layers 3,075: fewer than the flat sheet's
+// 5,292 (21 x 21 pieces of 4 corners, three layers). Drawn as pieces of 4 corners each, 24 rings and 48 spokes took 13,824, the list
+// filled on the Colony's roof, and the weapon and arms, drawn last, went to the card early and were see-through to the sun (found
+// 2026-12-06, "early flush" in the log).
+static float const kDomeRadius = 4.0f;   // the world's radius in heights of the cloud layer; sunPass.fxh's kDomeRadius is the same
+static int const kDomeRings = 16;
+static int const kDomeSpokes = 64;
+static int const kDomeCorners = 1 + kDomeRings * kDomeSpokes;                       // straight up, then each ring's: 1,025
+static int const kDomeTriangles = kDomeSpokes + (kDomeRings - 1) * kDomeSpokes * 2;  // one round the top for each spoke, two a piece below: 1,984
+static int const kSkyHeight = 1000;      // how high the cloud layer is over the eye, as the flat sheet in RenderSky has it
+static uint32_t const kSkyDriftHeld = 0x3FFFFFFFu;   // the low 30 bits of the drift the dome reads its picture with (HELD TO 30 BITS, below)
+
+static_assert(kDomeCorners <= 65536, "the card is given the dome's corner numbers as 16-bit numbers");
+
+// The dome's corners and triangles. Corner 0 is straight up; corner 1 + (r - 1) * kDomeSpokes + s is ring r's (1 to kDomeRings, the last
+// on the horizon) on spoke s (0 to kDomeSpokes - 1, round the eye)
+struct SkyDomeMesh
+{
+	VECTORCH corners[kDomeCorners];             // from the eye, in the game's units with y down, as the game has it
+	uint16_t triangles[kDomeTriangles * 3];     // three corner numbers each
+};
+
+// A corner's number: the callers give a ring of 0 to kDomeRings and a spoke of 0 to kDomeSpokes, which is spoke 0 again
+static int SkyDomeCornerNumber(int ring, int spoke)
+{
+	return (ring <= 0) ? 0 : 1 + (ring - 1) * kDomeSpokes + spoke % kDomeSpokes;
+}
+
+// One triangle into the table, if it has room (it always has: kDomeTriangles counts the triangles made below)
+static void SkyDomeTriangle(SkyDomeMesh &dome, int &numbers, int a, int b, int c)
+{
+	if (numbers < 0 || numbers > kDomeTriangles * 3 - 3)
+	{
+		return;
+	}
+
+	dome.triangles[numbers++] = (uint16_t)a;
+	dome.triangles[numbers++] = (uint16_t)b;
+	dome.triangles[numbers++] = (uint16_t)c;
+}
+
+// The dome, worked out the first time: it never changes
+static SkyDomeMesh const &SkyDome()
+{
+	static SkyDomeMesh dome;
+	static bool made = false;
+
+	if (!made)
+	{
+		// straight up the shell is one height of the layer away: t = sqrt(16 + 9) - 4 = 1
+		dome.corners[0].vx = 0;
+		dome.corners[0].vy = -kSkyHeight;
+		dome.corners[0].vz = 0;
+
+		for (int r = 1; r <= kDomeRings; r++)
+		{
+			// the sine of the ring's height, under 1 down to 0, and its cosine: the root is never of a negative, as the sine is 0 to 1. The
+			// root in t is of 2 * kDomeRadius + 1 at the least
+			float const share = 1.0f - (float)r / (float)kDomeRings;
+			float const up = share * share;
+			float const level = sqrtf(1.0f - up * up);
+			float const away = sqrtf(kDomeRadius * kDomeRadius * up * up + 2.0f * kDomeRadius + 1.0f) - kDomeRadius * up;
+
+			for (int s = 0; s < kDomeSpokes; s++)
+			{
+				float const round = 6.2831853f * (float)s / (float)kDomeSpokes;
+				VECTORCH &corner = dome.corners[SkyDomeCornerNumber(r, s)];
+
+				corner.vx = (int)lrintf(kSkyHeight * away * level * cosf(round));
+				corner.vy = (int)lrintf(-kSkyHeight * away * up);
+				corner.vz = (int)lrintf(kSkyHeight * away * level * sinf(round));
+			}
+		}
+
+		// Each piece's corners in the order the flat sheet gives its own, (r, s), (r, s + 1), (r + 1, s + 1), (r + 1, s), and cut into two
+		// triangles the way the card is given a piece of 4 (the first three corners, then the first, third and fourth), so it faces the eye
+		// the same way. Round the top the first two corners are both straight up, so only the second triangle is there
+		int numbers = 0;
+
+		for (int r = 0; r < kDomeRings; r++)
+		{
+			for (int s = 0; s < kDomeSpokes; s++)
+			{
+				int const a = SkyDomeCornerNumber(r, s), b = SkyDomeCornerNumber(r, s + 1);
+				int const c = SkyDomeCornerNumber(r + 1, s + 1), d = SkyDomeCornerNumber(r + 1, s);
+
+				if (r > 0)
+				{
+					SkyDomeTriangle(dome, numbers, a, b, c);
+				}
+
+				SkyDomeTriangle(dome, numbers, a, c, d);
+			}
+		}
+
+		made = true;
+	}
+
+	return dome;
+}
+
+// The dome, for each of the sky's layers, drawn as the flat sheet's pieces are (RenderSky), as one mesh a layer
+static void RenderSkyAsADome(POLYHEADER *header)
+{
+	SkyDomeMesh const &dome = SkyDome();
+	static RENDERVERTEX corners[kDomeCorners];
+
+	// where each corner is in the view: the same for the three layers, so worked out once a frame
+	for (int c = 0; c < kDomeCorners; c++)
+	{
+		VECTORCH place = { dome.corners[c].vx + Global_VDB_Ptr->VDB_World.vx, dome.corners[c].vy + Global_VDB_Ptr->VDB_World.vy,
+			dome.corners[c].vz + Global_VDB_Ptr->VDB_World.vz };
+
+		TranslatePointIntoViewspace(&place);
+		corners[c].X = place.vx;
+		corners[c].Y = place.vy;
+		corners[c].Z = place.vz;
+	}
+
+	int alpha = 255;
+
+	for (int o = 0; o < OCTAVES; o++)
+	{
+		// The picture where the flat sheet has it for a corner's ground parts: the sheet's piece x runs from 2048 x - 1024 to 2048 x + 1024
+		// across and its picture from u + size x to u + size (x + 1), size being 65536 * 128 for the first layer and twice the last for each
+		// one after (16.16 texels), which is 4096 a unit for the first and twice the last for each after.
+		// HELD TO 30 BITS (2026-12-06): u and v drift for as long as the level runs, and after about 45 minutes at the fastest drift they
+		// wrap round past the largest int. A corner's sum must never wrap on its own: with one corner of a piece wrapped and the others not,
+		// the card spreads the picture hundreds of times over across that piece, a stripe of noise. So the drift is taken to its low 30
+		// bits, 0 to 16,384 texels: that is 128 widths of the picture (128 texels a side), so what is dropped moves the picture by whole
+		// widths, which shows nothing. And the sum is made in 64 bits: 16,384 a unit on the finest layer times -1,976 (the horizon's -3,000
+		// plus 1,024) at the least, and under 2^30 plus 16,384 times 4,024 at the most, so it is always well inside an int
+		int64_t const perUnit = (int64_t)4096 << o;
+		int64_t const uHeld = (int64_t)((uint32_t)u[o] & kSkyDriftHeld);
+		int64_t const vHeld = (int64_t)((uint32_t)v[o] & kSkyDriftHeld);
+
+		float const skyLeft = SunLight_SkyLeft();
+
+		for (int c = 0; c < kDomeCorners; c++)
+		{
+			SkyCornerColour(&corners[c], alpha);
+			// under a star left a share of its light, the sky's picture is left the same share (sun_light.h, SunLight_SetSkyLeft)
+			corners[c].R = (unsigned char)((float)corners[c].R * skyLeft);
+			corners[c].G = (unsigned char)((float)corners[c].G * skyLeft);
+			corners[c].B = (unsigned char)((float)corners[c].B * skyLeft);
+			corners[c].U = (int)(uHeld + perUnit * (dome.corners[c].vx + 1024));
+			corners[c].V = (int)(vHeld + perUnit * (dome.corners[c].vz + 1024));
+		}
+
+		D3D_SkyMesh_Output(header, corners, (uint32_t)kDomeCorners, dome.triangles, (uint32_t)(kDomeTriangles * 3));
+		alpha /= 2;
+	}
+}
+
 void RenderSky(void)
 {
 	POLYHEADER fakeHeader;
@@ -5302,6 +5505,14 @@ void RenderSky(void)
 	for (o = 0; o < OCTAVES; o++) {
 		u[o] += MUL_FIXED(du[o], NormalFrameTime);
 		v[o] += MUL_FIXED(dv[o], NormalFrameTime);
+	}
+
+	// on a frame lit per pixel, the sky is a dome (THE SKY AS A DOME, above); Gouraud keeps the flat sheet below
+	if (LightingReallyDrawn() != kLightingGouraud)
+	{
+		RenderSkyAsADome(&fakeHeader);
+		mainList->AddCommand(kCommandZWriteEnable);   // as the flat sheet's end does
+		return;
 	}
 
 	for (int x = -10; x <= 10; x++)
@@ -5333,34 +5544,7 @@ void RenderSky(void)
 					VerticesBuffer[i].X = translatedPts[i].vx;
 					VerticesBuffer[i].Y = translatedPts[i].vy;
 					VerticesBuffer[i].Z = translatedPts[i].vz;
-
-					switch (CurrentVisionMode) {
-						default:
-						case VISION_MODE_NORMAL: {
-							VerticesBuffer[i].R = SkyColour_R;
-							VerticesBuffer[i].G = SkyColour_G;
-							VerticesBuffer[i].B = SkyColour_B;
-							break;
-						}
-
-						case VISION_MODE_IMAGEINTENSIFIER: {
-							VerticesBuffer[i].R = 0;
-							VerticesBuffer[i].G = 255;
-							VerticesBuffer[i].B = 0;
-							break;
-						}
-
-						case VISION_MODE_PRED_THERMAL:
-						case VISION_MODE_PRED_SEEALIENS:
-						case VISION_MODE_PRED_SEEPREDTECH: {
-							VerticesBuffer[i].R = 0;
-							VerticesBuffer[i].G = 0;
-							VerticesBuffer[i].B = 255;
-							break;
-						}
-					}
-
-					VerticesBuffer[i].A = t;
+					SkyCornerColour(&VerticesBuffer[i], t);
 					VerticesBuffer[0].U = (u[o] + size * x);
 					VerticesBuffer[0].V = (v[o] + size * z);
 					VerticesBuffer[1].U = (u[o] + size * x);
@@ -6933,6 +7117,187 @@ bool ToyShadows_LightIsByPixel(const LIGHTBLOCK *light)
 	}
 
 	return false;
+}
+
+// THE WATER'S LIGHTS (added 2026-12-05 for the AvP port, a PROOF; asked for as "if we have pixel shader selected in AVPx it should render water with it, if they go
+// to gouraud drawn as now"). AvPx's water can be seen through, so it isn't in the surface pictures the light passes read, and no light is baked into it as into
+// a wall: lightWater.psh lights it on its own, a tile at a time, from this table (AvPxWater_DrawOnCard, d3d_render.cpp). Every light that lights the walls
+// beside it counts, each the way it lights them (lightShapes.fxh's shapes): the level's own lights, baked into the walls, with the bake's shape; the game's live
+// lights left in its own lighting, with its straight fade; and the lights added per pixel this frame, as they were chosen (a flare's own look, the player's lamp's
+// cone). Each one's numbers are the light list's (ToyShadows_ChooseLights, above): its place in the shaders' space, from this frame's view, and its colour
+// times its brightness, held as the list holds them (a range at most kToyMostRange, a live brightness from 0 to 8). Nothing here comes from a level file that
+// the list doesn't already hold the same way.
+namespace
+{
+	float const kWaterShapeBaked = 0.0f;   // lightShapes.fxh's kShapeBaked, kShapeGame, kShapeFlare and kShapeCone
+	float const kWaterShapeGame = 1.0f;
+	float const kWaterShapeFlare = 2.0f;
+	float const kWaterShapeCone = 3.0f;
+	int const kWaterLightsWeighed = 256;   // the most lights weighed for one tile: any past them are left out, and counted
+
+	struct WaterLightFound
+	{
+		float place[4];    // x y z in the shaders' space, and one over its range
+		float colour[4];   // red green blue times its brightness, and its shape
+		float score;       // how strong it is at the tile: its brightest colour, less as the tile is further into its reach
+	};
+
+	// How far a point in the world is from the box (its least x y z, then its most), the real distance: 0 inside it
+	double WaterBoxDistance(const float world[3], const int box[6])
+	{
+		double sum = 0.0;
+
+		for (int axis = 0; axis < 3; axis++)
+		{
+			double const below = (double)box[axis] - (double)world[axis];
+			double const above = (double)world[axis] - (double)box[axis + 3];
+			double const out = below > 0.0 ? below : (above > 0.0 ? above : 0.0);
+
+			sum += out * out;
+		}
+
+		return sqrt(sum);
+	}
+}
+
+// box: the tile's least x y z and most x y z in the world, where its corners can be. places and colours: four numbers a light (WaterLightFound). The strongest
+// at the box go first: past mostLights the rest go without, and *leftOut says how many. lampAim: the player's own lamp's aim (LampAim, lightShapes.fxh) when its
+// cone is in the table; four 0s when it isn't. Gives back how many lights are in the table
+int ToyShadows_WaterLights(const int box[6], float *places, float *colours, int mostLights, int *leftOut, float *lampAim)
+{
+	static WaterLightFound found[kWaterLightsWeighed];   // only the drawing thread asks, once a tile
+	int count = 0;
+	int past = 0;
+
+	lampAim[0] = lampAim[1] = lampAim[2] = lampAim[3] = 0.0f;
+
+	// one light, if it reaches the box and gives any light: world, its place in the world; view, its place in the shaders' space
+	auto const add = [&](const float world[3], const float view[3], float range, const float colour[3], float shape)
+	{
+		float const brightest = colour[0] > colour[1] ? (colour[0] > colour[2] ? colour[0] : colour[2]) : (colour[1] > colour[2] ? colour[1] : colour[2]);
+		double const howFar = WaterBoxDistance(world, box);
+
+		if (!(range > 0.0f) || !(brightest > 0.0f) || howFar >= (double)range)
+		{
+			return;
+		}
+
+		if (count == kWaterLightsWeighed)
+		{
+			past++;
+			return;
+		}
+
+		WaterLightFound &light = found[count++];
+
+		light.place[0] = view[0];
+		light.place[1] = view[1];
+		light.place[2] = view[2];
+		light.place[3] = 1.0f / range;
+		light.colour[0] = colour[0];
+		light.colour[1] = colour[1];
+		light.colour[2] = colour[2];
+		light.colour[3] = shape;
+		light.score = brightest * (float)(1.0 - howFar / (double)range);
+	};
+
+	// The lights added per pixel this frame, from the list as chosen (the others on it are in the game's lighting, and are found below as the walls get them).
+	// Their places from this frame's view, as the water's corners are (water.vsh's c0)
+	for (int i = 0; i < toyNumChosen && i < kToyMostLights; i++)
+	{
+		const float *light = &toyChosenLights[i * kToyLightFloats];
+
+		if (light[7] != 2.0f)
+		{
+			continue;
+		}
+
+		float view[3];
+
+		TranslatePoint(&light[kToyLightWorld], view, ViewMatrix);
+		view[1] = -view[1];
+
+		// a flare's own look, the player's own lamp's cone (its aim from where he looks: 0 last); another marine's lamp is lit as a live light here
+		bool const ownLamp = light[8] == 2.0f && light[kToyLightAim + 3] == 0.0f;
+		float const shape = light[8] == 0.0f ? kWaterShapeFlare : (ownLamp ? kWaterShapeCone : kWaterShapeGame);
+
+		if (ownLamp)
+		{
+			memcpy(lampAim, &light[kToyLightAim], 4 * sizeof(float));
+		}
+
+		add(&light[kToyLightWorld], view, light[3], &light[4], shape);
+	}
+
+	// Every other light: the level's own (baked into the walls) and the live ones the game lights the walls with, as the list would hold them
+	auto const gameLight = [&](const LIGHTBLOCK *light)
+	{
+		if (!ToyLightIsLit(light) || ToyShadows_LightIsByPixel(light))
+		{
+			return;
+		}
+
+		float const world[3] = { (float)light->LightWorld.vx, (float)light->LightWorld.vy, (float)light->LightWorld.vz };
+		float view[3];
+
+		TranslatePoint(world, view, ViewMatrix);
+		view[1] = -view[1];
+
+		float const range = (float)((light->LightRange < kToyMostRange) ? light->LightRange : kToyMostRange);
+		bool const baked = (light->LightFlags & LFlag_PreLitSource) != 0;
+		float weight = ToyFraction(light->LightBright);
+
+		// A live light at what it really adds to a wall, as the game works it out (and a flare held to its cap: ToyHoldFlaresToTheirCap): its brightness
+		// over its range times its range, held from 0 to 8
+		if (!baked)
+		{
+			double const real = (double)light->BrightnessOverRange * (double)light->LightRange / 65536.0 / 65536.0;
+
+			weight = real < 0.0 ? 0.0f : (real > 8.0 ? 8.0f : (float)real);
+		}
+
+		float const colour[3] = { weight * ToyFraction(light->RedScale), weight * ToyFraction(light->GreenScale), weight * ToyFraction(light->BlueScale) };
+
+		add(world, view, range, colour, baked ? kWaterShapeBaked : kWaterShapeGame);
+	};
+
+	for (int i = 0; i < NumActiveLightElements; i++)
+	{
+		gameLight(&LightElementStorage[i].LightBlock);
+	}
+
+	for (int i = 0; i < NumActiveBlocks; i++)
+	{
+		DISPLAYBLOCK const *block = ActiveBlockList[i];
+
+		for (int j = 0; j < block->ObNumLights; j++)
+		{
+			gameLight(block->ObLights[j]);
+		}
+	}
+
+	// The strongest first, as many as there is room for
+	int const kept = count < mostLights ? count : mostLights;
+
+	for (int k = 0; k < kept; k++)
+	{
+		int best = k;
+
+		for (int j = k + 1; j < count; j++)
+		{
+			best = found[j].score > found[best].score ? j : best;
+		}
+
+		WaterLightFound const chosen = found[best];
+
+		found[best] = found[k];
+		found[k] = chosen;
+		memcpy(&places[k * 4], chosen.place, sizeof(chosen.place));
+		memcpy(&colours[k * 4], chosen.colour, sizeof(chosen.colour));
+	}
+
+	*leftOut = past + (count - kept);
+	return kept;
 }
 
 // Gives the world's x, y and z directions in the space the light list uses, three numbers each. A light's positions are set out

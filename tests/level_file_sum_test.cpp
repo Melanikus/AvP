@@ -20,6 +20,8 @@
 //   for and adds what it got to the sum; the custom maps list uses the loader's own largest size.
 // - A model's name: a file that holds a hierarchy has to give its own name in its level environment, and one with none is refused; a
 //   file with no hierarchy needs no name (added 2026-11-14 by Melanikus for the AvP port).
+// - What a level sets aside: the memory a level's decals, lists of texture coordinates and texture names make the loader set aside
+//   is held to 64 MB for the whole level, however many chunks it's spread over (added 2026-12-06 for the AvP port).
 //
 // WHAT IT CAN'T SHOW: a file of 4 GB or more, whose size's lower 32 bits look small. Making one would fill the disk of the computer
 // running the tests. The rule's own check below covers that size, and the source check shows the loader reads all 64 bits.
@@ -539,6 +541,121 @@ static void TestTheUnpackedSize(const std::string &folder)
 	remove(tinyFile.c_str());
 }
 
+// WHAT ONE LEVEL MAY SET ASIDE (chunk.hpp, SetAsideForTheLevel). Three kinds of chunk make lists whose sizes the file gives, and each
+// takes more memory than the file does: a decal 1 byte long in the file is kept as a whole decal of 60 bytes (AVPDECAL), a list of
+// texture coordinates with no corners takes 4 bytes in the file and 36 in memory (SHPUVCRD), and each texture name, even an empty one,
+// is a block of memory of its own (SHPTEXFN). A level can hold any number of these chunks, so a limit on each chunk wouldn't hold the
+// level: what they all set aside is held to 64 MB for the level. The most any of the game's own levels sets aside is 1,217,592 bytes
+// (Vaults, measured 2026-12-06). Added 2026-12-06 for the AvP port.
+static void TestWhatALevelSetsAside(const std::string &folder)
+{
+	printf("What a level sets aside for its lists:\n");
+
+	long long const most = 64LL << 20;
+
+	// A decal chunk of count decals, each 1 byte long in the file, which the chunk keeps as 60 bytes each
+	auto const decals = [](long long count)
+	{
+		Bytes body;
+
+		PutNumber(body, (unsigned int)count);
+		PutNumber(body, 1);
+		body.resize(body.size() + (size_t)count, 0);
+
+		return MakeChunk("AVPDECAL", body);
+	};
+
+	// A shape's chunk of count lists of texture coordinates, each with no corners: only its count of 0, 4 bytes
+	auto const lists = [](long long count)
+	{
+		Bytes body;
+
+		PutNumber(body, (unsigned int)count);
+		body.resize(body.size() + 4 * (size_t)count, 0);
+
+		return MakeChunk("SHPUVCRD", body);
+	};
+
+	// A shape's chunk of count texture names, each empty: only the zero that ends it, 1 byte
+	auto const names = [](long long count)
+	{
+		Bytes body;
+
+		PutNumber(body, (unsigned int)count);
+		body.resize(body.size() + (size_t)count, 0);
+
+		return MakeChunk("SHPTEXFN", body);
+	};
+
+	// A shape the loader takes, holding these chunks: first its heading (SHPHEAD1), 68 bytes of zeros, which make it shape number 0,
+	// with no points and no polygons
+	auto const shape = [](const Bytes &holds)
+	{
+		return MakeChunk("REBSHAPE", Joined(MakeChunk("SHPHEAD1", Bytes(68, 0)), holds));
+	};
+
+	// Writes a level of these chunks after its level environment, loads it, and deletes it. Gives back whether it loaded, and keeps the
+	// lines it added to the log.
+	std::vector<std::string> lines;
+
+	auto const load = [&folder, &lines](const Bytes &chunks)
+	{
+		std::string const file = folder + "SetsAside.rif";
+		size_t const linesBefore = errorLines.size();
+		LevelFileSum got;
+
+		Write(file, MakeChunk("REBINFF2", Joined(Environment(), chunks)));
+
+		bool const loaded = Loads(file, &got);
+
+		remove(file.c_str());
+		lines.assign(errorLines.begin() + linesBefore, errorLines.end());
+
+		return loaded;
+	};
+
+	// The one line the log gets when what of the level needs bytes, and had were set aside for the level already
+	auto const refusedOnce = [&lines, most](const char *what, long long bytes, long long had)
+	{
+		std::string const line = std::string("level: ") + what + " need " + std::to_string(bytes) + " bytes of memory, which with the " +
+		                         std::to_string(had) + " already set aside for the level is more than the " + std::to_string(most) +
+		                         " one level may have, so the level is refused";
+
+		return lines.size() == 1 && lines[0] == line;
+	};
+
+	long long const mostDecals = most / 60;
+	long long const mostLists = most / 36;
+
+	Check(load(decals(mostDecals)) && lines.empty(), "a level whose decals take 67,108,860 bytes, the most whole decals in 64 MB, loads");
+	Check(load(decals(mostDecals)) && lines.empty(), "and so does the next level the same, so what's set aside is counted for each level");
+	Check(!load(decals(mostDecals + 1)) && refusedOnce("an AVPDECAL chunk's decals", (mostDecals + 1) * 60, 0),
+	      "one decal more is refused, and the log says why, once");
+	Check(!load(Joined(Joined(decals(600000), decals(600000)), decals(600000))) &&
+	      refusedOnce("an AVPDECAL chunk's decals", 36000000, 36000000),
+	      "three decal chunks of 36,000,000 bytes each, each one less than 64 MB, are refused together at the second, said once");
+
+	Check(load(shape(lists(mostLists))) && lines.empty(), "a shape whose lists of texture coordinates take 67,108,860 bytes loads");
+	Check(!load(shape(lists(mostLists + 1))) && refusedOnce("a SHPUVCRD chunk's lists of texture coordinates", (mostLists + 1) * 36, 0),
+	      "one list more is refused, and the log says why, once");
+
+	// Each name costs a place in the shape's list of names (4 bytes in the game, which is 32-bit), then its own block: its 1 byte, and
+	// 16 for what the memory system keeps with every block. With one name more than 64 MB has room for, the list and all but the last
+	// name come to exactly 64 MB.
+	long long const place = (long long)sizeof(char *);
+	long long const mostNames = most / (place + 17);
+	long long const listOfOneMore = place * (mostNames + 1);
+
+	Check(load(shape(names(mostNames))) && lines.empty(), "a shape whose texture names take 67,108,860 bytes loads");
+	Check(!load(shape(names(mostNames + 1))) && refusedOnce("a SHPTEXFN chunk's texture names", 17, listOfOneMore + 17 * ((most - listOfOneMore) / 17)),
+	      "one name more is refused at its last name, when exactly 64 MB is set aside, and the log says why, once");
+
+	Check(!load(Joined(decals(mostDecals), shape(lists(1)))) && refusedOnce("a SHPUVCRD chunk's lists of texture coordinates", 36, mostDecals * 60),
+	      "decals and lists of texture coordinates are counted together");
+	Check(!load(shape(Joined(lists(mostLists), names(1)))) && refusedOnce("a SHPTEXFN chunk's texture names", 17, mostLists * 36 + place),
+	      "and so are lists of texture coordinates and texture names: the list of one name fits in exactly 64 MB, its name doesn't");
+}
+
 // A file that holds a hierarchy is a model, and has to give its own name in its level environment (RIFFNAME), as all 18 of the game's
 // own models do. A file with no hierarchy needs none. Added 2026-11-14 by Melanikus for the AvP port.
 static void TestAModelGivesItsName(const std::string &folder)
@@ -691,6 +808,7 @@ int main()
 	TestTheSha256();
 	TestTheLoader(folder);
 	TestTheUnpackedSize(folder);
+	TestWhatALevelSetsAside(folder);
 	TestAModelGivesItsName(folder);
 	TestTheGameUsesIt();
 

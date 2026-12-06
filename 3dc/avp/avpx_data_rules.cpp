@@ -19,6 +19,51 @@ namespace AvPxRules
 		return value;
 	}
 
+	// THE VERSION'S TWO HALVES (avpx_data_rules.h, THE RECORDS' FUTURE; added 2026-12-05 for the AvP port). Taken from the version's bits as an unsigned
+	// number, so a version with its top bit set gives a breaking number, not a negative one
+	int LayoutOf(int version)
+	{
+		return (int)((unsigned int)version & 0xFFFFu);
+	}
+
+	int BreakingOf(int version)
+	{
+		return (int)((unsigned int)version >> 16);
+	}
+
+	std::string VersionWhy(int version, int bytes, int firstBytes)
+	{
+		if (version < 1)
+		{
+			return "version " + std::to_string(version) + " is below 1";
+		}
+
+		if (BreakingOf(version) > kNewestBreaking)
+		{
+			return "version " + std::to_string(version) + " has breaking number " + std::to_string(BreakingOf(version)) + ", newer than this AvPx reads ("
+			       + std::to_string(kNewestBreaking) + "): it would be drawn wrong here";
+		}
+
+		// with breaking number 0, a version of at least 1 is a layout of at least 1 (its low 16 bits)
+		if (bytes < firstBytes)
+		{
+			return "it is " + std::to_string(bytes) + " bytes, shorter than the " + std::to_string(firstBytes) + " every version has";
+		}
+
+		return std::string();
+	}
+
+	bool FieldIn(int bytes, int layout, int at, int width, int since)
+	{
+		// at and width are this file's own constants, never the file's; bytes - width can't overflow (bytes is at least 0)
+		return layout >= since && at >= 0 && width > 0 && at <= bytes - width;
+	}
+
+	int FieldOr(char const *body, int bytes, int layout, int at, int since, int byDefault)
+	{
+		return FieldIn(bytes, layout, at, 4, since) ? IntAt(body, at) : byDefault;
+	}
+
 	std::string Shown(char const *name)
 	{
 		std::string shown;
@@ -116,6 +161,10 @@ namespace AvPxRules
 			{
 				one.kind = 'C';   // carries: a track object that carries its riders
 			}
+			else if (!memcmp(here, "AVPXSUNS", 8))
+			{
+				one.kind = 'S';   // the level's own sun (sun_settings.h; added 2026-12-06 for the AvP port)
+			}
 			else
 			{
 				one.why = "a kind this AvPx doesn't read";
@@ -148,25 +197,33 @@ namespace AvPxRules
 		return bound;
 	}
 
+	// One more of the log's words for a record, joined to those before by "; " (added 2026-12-05 for the AvP port)
+	static void WaterSays(std::string *held, std::string const &words)
+	{
+		*held += (held->empty() ? "" : "; ") + words;
+	}
+
+	// A number as the log shows a set of boxes or a colour: 0x, then 8 hex digits (added 2026-12-05 for the AvP port)
+	static std::string Hex8(int value)
+	{
+		char text[16];
+
+		snprintf(text, sizeof(text), "0x%08X", (unsigned)value);
+		return text;
+	}
+
 	std::string WaterRecordWhy(int version, char const *body, int bytes, int surfacesSoFar, int mostSurfaces, WaterRecord *out)
 	{
-		if (version < 1)
+		// Version 1's 160 bytes at least; version 2 adds its four numbers, version 3 its height and the reserved numbers. A newer layout is read for
+		// the fields this AvPx knows (THE RECORDS' FUTURE, avpx_data_rules.h; added 2026-12-05 for the AvP port)
+		std::string const versionWhy = VersionWhy(version, bytes, kWaterBodyBytes);
+
+		if (!versionWhy.empty())
 		{
-			return "version " + std::to_string(version) + " is below 1";
+			return versionWhy;
 		}
 
-		if (version > 2)
-		{
-			return "version " + std::to_string(version) + " is newer than this AvPx reads (2)";
-		}
-
-		// Version 2 is version 1's 160 bytes and then its four numbers (added 2026-12-04 for the AvP port)
-		int const exact = version == 1 ? kWaterBodyBytes : kWaterBodyBytesV2;
-
-		if (bytes != exact)
-		{
-			return "it is " + std::to_string(bytes) + " bytes, and version " + std::to_string(version) + " is exactly " + std::to_string(exact);
-		}
+		int const layout = LayoutOf(version);
 
 		if (surfacesSoFar >= mostSurfaces)
 		{
@@ -235,18 +292,133 @@ namespace AvPxRules
 		out->stock = stock;
 		out->name = stock ? std::string() : std::string(name, length);
 
-		// Version 2's four numbers: each 0 for stock's, else held within its bounds (the log says so, and the record is kept). Version 1 keeps stock's
-		out->square = kWaterSquare;
-		out->spread = out->fade = out->swell = 100;
+		// Version 2's four numbers: each 0 for stock's, else held within its bounds (the log says so, and the record is kept). A record without one (version
+		// 1, or cut short) reads 0, its stock value: quad_size 500 units, the three percents 100
 		out->held.clear();
+		out->square = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterBodyBytes, 2, 0), kWaterSquare, kWaterLeastSquare, kWaterMostSquare, "quad_size",
+		                              " units", &out->held);
+		out->spread = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterBodyBytes + 4, 2, 0), 100, kWaterLeastPercent, kWaterMostPercent, "ripple_spread", "%",
+		                              &out->held);
+		out->fade = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterBodyBytes + 8, 2, 0), 100, kWaterLeastPercent, kWaterMostPercent, "ripple_fade", "%",
+		                            &out->held);
+		out->swell = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterBodyBytes + 12, 2, 0), 100, kWaterLeastPercent, kWaterMostPercent, "swell_speed", "%",
+		                             &out->held);
 
-		if (version == 2)
+		// Version 3's height: 0 for stock's 100%, else held within the same bounds (added 2026-12-04 for the AvP port)
+		out->height = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterBodyBytesV2, 3, 0), 100, kWaterLeastPercent, kWaterMostPercent, "height", "%",
+		                              &out->held);
+
+		// Layout 4's floor, in the first of version 3's reserved numbers (added 2026-12-05 for the AvP port): 0, or an older layout, for 800 units
+		// (kWaterFloorDepth), else held from 1 unit to kFarthest
+		out->floorDepth = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterFloorAt, 4, 0), kWaterFloorDepth, kWaterLeastFloor, kWaterMostFloor,
+		                                  "floor_depth", " units", &out->held);
+
+		// Layout 5's shape, in the next two (added 2026-12-05 for the AvP port): sharpness 0, or an older layout, for 100% (the sine itself), else held
+		// from 25 to 400%; ring_edge 0, or an older layout, for none, else held from 1 to 100%
+		out->sharpness = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterSharpnessAt, 5, 0), 100, kWaterLeastPercent, kWaterMostPercent, "sharpness",
+		                                 "%", &out->held);
+		out->ringEdge = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterRingEdgeAt, 5, 0), 0, kWaterLeastRingEdge, kWaterMostRingEdge, "ring_edge",
+		                                "%", &out->held);
+
+		// Layout 6's wind, in the next two (added 2026-12-05 for the AvP port): its strength 0, or an older layout, or a record cut short before it, is
+		// no wind of its own (the game's own then), and its direction isn't read. A direction outside 0 to 359 or a strength outside 1 to 100
+		// can't be real (Tao 3): it is no wind of its own either, the record is kept, and windWhy gives the log's words (the rain's own rule
+		// for its wind, RainRecordWhy). Its sea's size, next, goes with it
+		int const toward = FieldOr(body, bytes, layout, kWaterWindDirectionAt, 6, 0);
+		int const strength = FieldOr(body, bytes, layout, kWaterWindStrengthAt, 6, 0);
+
+		out->windDirection = 0;
+		out->windStrength = 0;
+		out->windWhy.clear();
+
+		if (strength != 0)
 		{
-			out->square = WaterNumberHeld(IntAt(body, kWaterBodyBytes), kWaterSquare, kWaterLeastSquare, kWaterMostSquare, "quad_size", " units", &out->held);
-			out->spread = WaterNumberHeld(IntAt(body, kWaterBodyBytes + 4), 100, kWaterLeastPercent, kWaterMostPercent, "ripple_spread", "%", &out->held);
-			out->fade = WaterNumberHeld(IntAt(body, kWaterBodyBytes + 8), 100, kWaterLeastPercent, kWaterMostPercent, "ripple_fade", "%", &out->held);
-			out->swell = WaterNumberHeld(IntAt(body, kWaterBodyBytes + 12), 100, kWaterLeastPercent, kWaterMostPercent, "swell_speed", "%", &out->held);
+			if (toward < 0 || toward > kWaterMostWindDirection || strength < 1 || strength > kWaterMostWindStrength)
+			{
+				out->windWhy = "its wind (toward " + std::to_string(toward) + " degrees, strength " + std::to_string(strength) + ") isn't a direction of 0 to "
+				               + std::to_string(kWaterMostWindDirection) + " and a strength of 1 to " + std::to_string(kWaterMostWindStrength)
+				               + ": it has no wind";
+			}
+			else
+			{
+				out->windDirection = toward;
+				out->windStrength = strength;
+			}
 		}
+
+		// Layout 6's sea size, in the next one (added 2026-12-05 for the AvP port): read only with a wind of its own, as it is that wind's sea. 0, an
+		// older layout or a record cut short before it is the sea as it was; past 0 to 1000 can't be real (Tao 3): the sea as it was, and the log
+		// says so
+		int const size = out->windStrength ? FieldOr(body, bytes, layout, kWaterWindSizeAt, 6, 0) : 0;
+
+		out->windSize = size >= 0 && size <= kWaterMostWindSize ? size : 0;
+
+		if (out->windSize != size)
+		{
+			WaterSays(&out->held, "wind_size " + std::to_string(size) + " isn't 0 to " + std::to_string(kWaterMostWindSize) + ": the sea as it was, 0");
+		}
+
+		// Layout 6's colour, in the last two (added 2026-12-05 for the AvP port): its boxes, then its tint and, in the 8 bytes layout 6 adds, the
+		// tint's amount; the tint and amount are read only with SET (kWaterColourSet). 0, an older layout or a record cut short before its boxes is
+		// the defaults. Boxes without SET can't be real (Tao 3): the defaults, and the log says so; a box past SET is a later setting's: left out,
+		// and the log says so. A tint whose top byte isn't 0 can't be real: the default tint, and the log says so; the amount is held from 0 to
+		// 100, and the log says so. A tint or an amount the record doesn't reach is its default
+		int const flags = FieldOr(body, bytes, layout, kWaterColourFlagsAt, 6, 0);
+		int const known = kWaterColourFromPicture | kWaterColourFromBehind | kWaterColourFromTint | kWaterColourSet;
+		bool const set = (flags & kWaterColourSet) != 0;
+
+		out->colourFromPicture = !set || (flags & kWaterColourFromPicture) != 0;
+		out->colourFromBehind = !set || (flags & kWaterColourFromBehind) != 0;
+		out->colourFromTint = !set || (flags & kWaterColourFromTint) != 0;
+		out->tintRed = kWaterTintRed;
+		out->tintGreen = kWaterTintGreen;
+		out->tintBlue = kWaterTintBlue;
+		out->tintAmount = kWaterTintAmount;
+
+		if (flags != 0 && !set)
+		{
+			WaterSays(&out->held, "colour_flags " + Hex8(flags) + " has no SET (0x8): the colour's defaults");
+		}
+		else if (set && (flags & ~known) != 0)
+		{
+			WaterSays(&out->held, "colour_flags " + Hex8(flags) + " has boxes this AvPx doesn't know (" + Hex8(flags & ~known) + "): left out");
+		}
+
+		if (set && FieldIn(bytes, layout, kWaterTintColourAt, 4, 6))
+		{
+			int const tint = IntAt(body, kWaterTintColourAt);
+
+			if (((unsigned)tint >> 24) == 0)
+			{
+				out->tintRed = (tint >> 16) & 0xFF;
+				out->tintGreen = (tint >> 8) & 0xFF;
+				out->tintBlue = tint & 0xFF;
+			}
+			else
+			{
+				WaterSays(&out->held, "tint_colour " + Hex8(tint) + " isn't 0x00RRGGBB: the default tint, " + std::to_string(kWaterTintRed) + " "
+				                      + std::to_string(kWaterTintGreen) + " " + std::to_string(kWaterTintBlue));
+			}
+		}
+
+		if (set && FieldIn(bytes, layout, kWaterTintAmountAt, 4, 6))
+		{
+			int const amount = IntAt(body, kWaterTintAmountAt);
+			int const bound = amount < 0 ? 0 : kWaterMostTintAmount;
+
+			out->tintAmount = amount >= 0 && amount <= kWaterMostTintAmount ? amount : bound;
+
+			if (out->tintAmount != amount)
+			{
+				WaterSays(&out->held, "tint_amount " + std::to_string(amount) + (amount < 0 ? "% is below " : "% is past ") + std::to_string(bound)
+				                      + "%: held at " + std::to_string(bound) + "%");
+			}
+		}
+
+		// Layout 6's view distance, the 8 bytes' other number (added 2026-12-05 for the AvP port): 0, an older layout or a record cut short before it
+		// is 6000 units, 6 metres, today's; any other is held from 500 to 100,000 units, and the log says so
+		out->viewDistance = WaterNumberHeld(FieldOr(body, bytes, layout, kWaterViewDistanceAt, 6, 0), kWaterViewDistance, kWaterLeastViewDistance,
+		                                    kWaterMostViewDistance, "view_distance", " units", &out->held);
 
 		return std::string();
 	}
@@ -325,14 +497,13 @@ namespace AvPxRules
 
 	std::string FallRecordWhy(int version, char const *body, int bytes, int fallsSoFar, int mostFalls, FallRecord *out)
 	{
-		if (version > 1)
-		{
-			return "version " + std::to_string(version) + " is newer than this AvPx reads (1)";
-		}
+		// Version 1's 180 bytes at least: a newer layout is read for version 1's fields, all this AvPx knows (THE RECORDS' FUTURE, avpx_data_rules.h; added
+		// 2026-12-05 for the AvP port)
+		std::string const versionWhy = VersionWhy(version, bytes, kFallBodyBytes);
 
-		if (bytes != kFallBodyBytes)
+		if (!versionWhy.empty())
 		{
-			return "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kFallBodyBytes);
+			return versionWhy;
 		}
 
 		if (fallsSoFar >= mostFalls)
@@ -479,18 +650,16 @@ namespace AvPxRules
 	std::string RainRecordWhy(int version, char const *body, int bytes, int modulesSoFar, int mostModules, int mostIndex, std::vector<int> const &earlier,
 	                          RainRecord *out)
 	{
-		if (version != 1 && version != 2 && version != 3)
+		// Version 1's 72 bytes at least; version 2 adds its intensity, version 3 its wind (wind per room). A newer layout is read for the fields this AvPx
+		// knows (THE RECORDS' FUTURE, avpx_data_rules.h; added 2026-12-05 for the AvP port)
+		std::string const versionWhy = VersionWhy(version, bytes, kRainBodyBytes);
+
+		if (!versionWhy.empty())
 		{
-			return "version " + std::to_string(version) + " is newer than this AvPx reads (3)";
+			return versionWhy;
 		}
 
-		// Version 2 is version 1's 72 bytes and then its intensity; version 3 is version 2's and then its wind (wind per room)
-		int const exact = version == 1 ? kRainBodyBytes : (version == 2 ? kRainBodyBytesV2 : kRainBodyBytesV3);
-
-		if (bytes != exact)
-		{
-			return "it is " + std::to_string(bytes) + " bytes, and version " + std::to_string(version) + " is exactly " + std::to_string(exact);
-		}
+		int const layout = LayoutOf(version);
 
 		if (modulesSoFar >= mostModules)
 		{
@@ -536,8 +705,9 @@ namespace AvPxRules
 		made.name.assign(name, length);
 
 		// Version 2's intensity, in hundredths of a drop per 100 square metres (the editor writes 1 to 10000, 244 by default). Below 1 is no rain at all, so
-		// the record is left out; past 10000 it is held at 10000 and kept, and the log says so. Version 1 keeps 0: Colony's density, exactly as before
-		if (version >= 2)
+		// the record is left out; past 10000 it is held at 10000 and kept, and the log says so. A record without one (version 1, or cut short) keeps 0, its
+		// stock value: Colony's density, exactly as before
+		if (FieldIn(bytes, layout, kRainBodyBytes, 4, 2))
 		{
 			int const intensity = IntAt(body, kRainBodyBytes);
 
@@ -557,8 +727,9 @@ namespace AvPxRules
 		}
 
 		// Version 3's wind: a direction of 0 to 359 degrees and a lean of 0 to kRainMostLean. A number that can't be real (Tao 3) makes the rain fall
-		// straight down: the record is kept, and the log says so
-		if (version == 3)
+		// straight down: the record is kept, and the log says so. A record without both (versions 1 and 2, or cut short) keeps their stock values, direction 90
+		// and lean -1: AvPx's own drift, as before
+		if (FieldIn(bytes, layout, kRainBodyBytesV2, 8, 3))
 		{
 			int const direction = IntAt(body, kRainBodyBytesV2), lean = IntAt(body, kRainBodyBytesV2 + 4);
 
@@ -597,14 +768,13 @@ namespace AvPxRules
 	std::string RideRecordWhy(int version, char const *body, int bytes, int ridesSoFar, int mostRides, int mostIndex, std::vector<int> const &earlier,
 	                          RideRecord *out)
 	{
-		if (version != 1)
-		{
-			return "version " + std::to_string(version) + " is newer than this AvPx reads (1)";
-		}
+		// Version 1's 72 bytes at least: a newer layout is read for version 1's fields, all this AvPx knows (THE RECORDS' FUTURE, avpx_data_rules.h; added
+		// 2026-12-05 for the AvP port)
+		std::string const versionWhy = VersionWhy(version, bytes, kRideBodyBytes);
 
-		if (bytes != kRideBodyBytes)
+		if (!versionWhy.empty())
 		{
-			return "it is " + std::to_string(bytes) + " bytes, and version 1 is exactly " + std::to_string(kRideBodyBytes);
+			return versionWhy;
 		}
 
 		if (ridesSoFar >= mostRides)
