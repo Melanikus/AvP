@@ -10,6 +10,9 @@
 //   a network game that plays the same as single player loads every model the level asks for, because each machine has to draw them
 // Modified 2026-11-07 by Melanikus for the AvP port:
 //   so is our own file of the MelPyth guns' versions of four stock marine guns
+// Modified 2026-12-06 for the AvP port:
+//   the generators' extra data is found once for the level (Generator_Lookups, avp_chunk.hpp), where each question walked every
+//   chunk beside it
 #include "npcsetup.h"
 #include "ourasert.h"
 #include "list_tem.hpp"
@@ -327,6 +330,8 @@ void InitNPCs(RIFFHANDLE h)
 	
 	if (soc)
 	{
+		// every generator's extra data, found once for the level, not once a question (avp_chunk.hpp says why)
+		Generator_Lookups const lookups(soc);
 		List<Chunk *> cl;
 		soc->lookup_child("AVPGENER",cl);
 		for (LIF<Chunk *> cli(&cl); !cli.done(); cli.next())

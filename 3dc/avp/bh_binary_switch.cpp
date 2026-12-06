@@ -6,6 +6,8 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a walk-in box is also set off by a player near a sleeping NPC it wakes (near_wake.h), and a switch that goes on or off with a target
 //   that isn't in the level says so in the log (link_misses.h) (#130)
+// Modified 2026-12-06 for the AvP port:
+//   a switch starts with the mode and state it goes back to after a move, and its request, as a switch that never moved has them
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -257,6 +259,14 @@ void* BinarySwitchBehaveInit(void* bhdata, STRATEGYBLOCK* sbptr)
 			Update_Track_Position(bs_bhv->bs_track);
 		}
 	}
+
+	// What a switch moving along its track goes back to when the track stops (I_bswitch_moving, in BinarySwitchBehaveFun). Only a move
+	// wrote these, so a switch a level file starts moving, with a track, read them on its first frame before anything had written them,
+	// from a block AllocateMem leaves as the memory was, and could send its targets a request. They start as a switch that has never
+	// moved has them: its own mode and state, and -1, no request.
+	bs_bhv->mode_store = bs_bhv->bs_mode;
+	bs_bhv->new_state = bs_bhv->state;
+	bs_bhv->new_request = -1;
 
 	bs_bhv->TimeUntilNetSynchAllowed=0;
 

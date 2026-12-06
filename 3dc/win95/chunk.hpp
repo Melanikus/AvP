@@ -10,6 +10,8 @@
 //   added CopyNameFromChunk and CopyOptionalNameFromChunk, so that a name is only read as far as the end of its chunk
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
 //   added the "holding at least" registrations, so that a kind of chunk that always reads a fixed set of fields is never made from a chunk too small to hold them
+//   added the "only one" registration, so that a second chunk of a kind its parent holds only one of (a shape's lists) is kept as plain bytes,
+//   and the level is refused (2026-12-06)
 //   removed CHUNK_EXTRACT_ARRAY, which sized a list from a count in the file with no check: only code in a comment used it
 //   added CheckPlace, which refuses a level that gives a place farther than 2^24 millimetres from its middle
 //   added CheckRadius, which refuses a shape's radius that isn't a real number from 0 to 2^24
@@ -194,6 +196,10 @@ public:
 	const char * identifier;
 
 	int error_code;
+
+	// How many times the level was refused while this file was read (RefuseTheLevel, chunk.cpp). Like error_code, it's kept on the file's
+	// outermost chunk, and every other chunk's stays 0. (Added 2026-12-06 for the AvP port.)
+	unsigned long refusals;
 
 	// this allows chunks with children to trap miscellaneous chunks
 	// that shouldn't be miscellaneous !!!
@@ -554,6 +560,21 @@ inline void CheckRadius(float radius)
 	}
 }
 
+// The most lines one file writes in the level's log to say why it's refused (RefuseTheLevel, chunk.cpp, which the checks below that
+// name their chunk go through). An error line goes to disk the moment it's written (logString.cpp), and the chunks a file holds go on
+// being read after one is refused, so a file of many bad chunks wrote a line for every one, and the game waited for every write. Past
+// this, a file's refusals are counted and not written, and when the file is let go one more line says how many there were
+// (Chunk::~Chunk). A file refused for a reason or two still writes every line. The game's own levels are refused for none. (Added
+// 2026-12-06 for the AvP port.)
+static int const MostRefusalLinesPerFile = 20;
+
+// Refuses the level being read, and writes the line it's given, which says why, in the level's log, unless the file has already written
+// MostRefusalLinesPerFile of them. The file is found from where, one of its chunks, or is Parent_File when where is 0. A check that
+// refuses the level for one chunk, while the file's other chunks go on being read, goes through this, so the most lines holds for it;
+// a refusal that stops the file's reading at once writes its one line itself (mishchnk.cpp). (Added 2026-12-05 for the AvP port; in
+// this header, and the most lines, 2026-12-06.)
+void RefuseTheLevel(Chunk * where, char const * line);
+
 // The most pieces one break can make. A shape that breaks (glass, a light, a crate) throws its pieces, each made as many times as its
 // count says, and every piece takes one of the game's display blocks (750 in all) for the second or so it lives. So each count has to be
 // from 0 to this, and so do all of a shape's own pieces together (SHPFRAGS) and all of a fragment type's (FRAGTYPE). The most in the
@@ -777,6 +798,39 @@ static Chunk * RifCreateClassObject ## tokenClassName ##_## nLine (Chunk_With_Ch
 
 #define _RIF_IMPLEMENT_DYNCREATE_PARENT_LEAST_LINE(idChunk,tokenClassName,idParent,parentClassName,leastBytes,nLine) \
 static Chunk * RifCreateClassObject ## tokenClassName ##_## nLine (Chunk_With_Children* parent,const char* data) { \
+	Chunk * const tooSmall = KeepIfItHoldsTooLittle(parent,data,leastBytes); \
+	if (tooSmall) return tooSmall; \
+	Chunk * pChunk = new tokenClassName((parentClassName*)parent,data+12,(*(int *) (data + 8))-12); \
+	return pChunk; \
+} \
+ class RegisterRifChunkClass ## tokenClassName ##_## nLine { \
+	public: RegisterRifChunkClass ## tokenClassName ##_## nLine () { \
+		Chunk::Register(idChunk ,idParent,RifCreateClassObject ## tokenClassName ##_## nLine); \
+	} \
+} rifcc ## tokenClassName ##_## nLine;
+
+/*
+The kinds of chunk a parent holds only one of: a shape's lists (its points, polygons, normals, texture coordinates and texture names),
+in a shape, a part of a shape (a sub-shape) or an animation frame. Each one's constructor puts its list in the parent's place for it,
+so a second one would put its own list in place of the first one's, which would then never be given back, and the checks made once
+the file is read would count a list the parent no longer has. So a second chunk of such a kind in the same parent never reaches its
+constructor: it's kept as plain bytes instead, and the level is refused. None of the 31,871 shapes and sub-shapes in the game's own
+levels has two, and none of them has an animation. leastBytes is as in the "holding at least" registrations above, and 0 for a kind
+that has no least. tests/chunk_memory_test.cpp reads each kind twice and checks that all its memory comes back. (Added 2026-12-06 for
+the AvP port.)
+*/
+
+// Does parent already hold a chunk of this one's kind? If it does, this refuses the level and gives back the chunk kept as plain bytes,
+// and if not it gives back 0.
+Chunk * KeepIfItsParentHasOne(Chunk_With_Children * parent, const char * data);
+
+#define RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE(idChunk,tokenClassName,idParent,parentClassName,leastBytes) _RIF_IMPLEMENT_DYNCREATE_PARENT_ONE_LINE_EX(idChunk,tokenClassName,idParent,parentClassName,leastBytes,__LINE__)
+#define _RIF_IMPLEMENT_DYNCREATE_PARENT_ONE_LINE_EX(idChunk,tokenClassName,idParent,parentClassName,leastBytes,nLine) _RIF_IMPLEMENT_DYNCREATE_PARENT_ONE_LINE(idChunk,tokenClassName,idParent,parentClassName,leastBytes,nLine)
+
+#define _RIF_IMPLEMENT_DYNCREATE_PARENT_ONE_LINE(idChunk,tokenClassName,idParent,parentClassName,leastBytes,nLine) \
+static Chunk * RifCreateClassObject ## tokenClassName ##_## nLine (Chunk_With_Children* parent,const char* data) { \
+	Chunk * const second = KeepIfItsParentHasOne(parent,data); \
+	if (second) return second; \
 	Chunk * const tooSmall = KeepIfItHoldsTooLittle(parent,data,leastBytes); \
 	if (tooSmall) return tooSmall; \
 	Chunk * pChunk = new tokenClassName((parentClassName*)parent,data+12,(*(int *) (data + 8))-12); \

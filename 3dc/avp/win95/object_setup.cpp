@@ -25,6 +25,9 @@
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   three asserts on a level message's number are gone: they said under 450, but 450 is the last real message, so a Debug build
 //   stopped on a good level. The number is checked when the level is read (CheckMessageNumber, strategy_chunk.cpp)
+// Modified 2026-12-06 for the AvP port:
+//   the generators' setup finds each one's extra data and ID once for the level (Generator_Lookups, avp_chunk.hpp), where each
+//   question walked every chunk beside it, so a level of many generators took a time that grew with the square of their number
 // Modified 2026-12-01 by Melanikus for the AvP port:
 //   a particle generator's data chunk is checked before it's used, where only an assert stood (one that does nothing in a release build)
 //   a placed hierarchy's strategy is checked to be the hierarchy kind before it's used, where only an assert stood (one that does
@@ -3229,6 +3232,8 @@ void setup_generators (Environment_Data_Chunk * envd)
 	if (soc)
 	{
 		{
+			// every generator's extra data and ID, found once for the level, not once a question (avp_chunk.hpp says why)
+			Generator_Lookups const lookups(soc);
 			List<Chunk *> cl;
 			soc->lookup_child("AVPGENER",cl);
 			for (LIF<Chunk *> cli(&cl); !cli.done(); cli.next())

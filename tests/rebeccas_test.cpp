@@ -939,9 +939,11 @@ static bool ShapeIsAccepted(char const * end)
 	return accepted;
 }
 
-// 13. A chunk of points or polygons replaces the shape's list as it's read, while the checks look at the first one. So a
-// second chunk could leave the shape with a shorter list than the one that was checked. Each header here agrees with the
-// first chunk, not the last. And a shape with no chunk of points has no list of points, so it can't claim to have any.
+// 13. A shape keeps one chunk of points and one of polygons. Until 2026-12-06 a second chunk replaced the shape's list as it
+// was read, while the checks looked at the first one, so it could leave the shape with a shorter list than the one that was
+// checked; now it's kept as plain bytes and the level refused as it's read, and the checks count it too. Each header here
+// agrees with the first chunk, not the last. And a shape with no chunk of points has no list of points, so it can't claim to
+// have any.
 static void TestRepeatedAndMissingChunks()
 {
 	puts("13. repeated and missing chunks");
@@ -963,8 +965,8 @@ static void TestRepeatedAndMissingChunks()
 	end = PutShapeHeader(end, 4, 2);
 	Check(!ShapeIsAccepted(end), "a shape with two chunks of polygons is refused");
 
-	// With this check gone, the shape above would go on to read past the end of its short list, so what happened next would be
-	// down to chance. Here the second chunk is the longer one, so nothing else can refuse the shape, and this check is shown to work.
+	// Here the second chunk is the longer one, so neither its list nor a short one can refuse the shape: only the rule that a shape
+	// holds one chunk of polygons does.
 	end = PutPoints(wholeShape, 4);
 	end = PutPolygons(end, 1, triangle);
 	end = PutPolygons(end, 2, triangle);
