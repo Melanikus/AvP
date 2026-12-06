@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   while its chunks finish loading, a file keeps its objects sorted by name, for each section of a hierarchy to find its object in
+//   (find_object_while_loading)
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a file chunk read from a file keeps that file's size and MD5 sum, for the log (level_file_sum.h)
 // Modified 2026-11-06 by Melanikus for the AvP port:
@@ -84,6 +87,8 @@ class Object_Chunk;
 class Shape_Chunk;
 class Dummy_Object_Chunk;
 class Environment_Data_Chunk;
+// A file's objects sorted by name, while its chunks finish loading (mishchnk.cpp). (Added 2026-12-06 for the AvP port.)
+struct Objects_By_Name;
 
 class File_Chunk : public Chunk_With_Children
 {
@@ -106,6 +111,13 @@ public:
 	// in post_input_processing
 
 	virtual void post_input_processing();
+
+	// While this file's chunks finish loading (post_input_processing): found is the first of its objects with this name, in the order
+	// of its list, as a walk of the list would find it, or 0 if none has it, and the answer is true. At any other time the answer is
+	// false and found is 0: the file has no sorted list then, and the caller walks the list itself. For each section of a hierarchy,
+	// which names its object (Object_Hierarchy_Data_Chunk::find_object_for_this_section, hierarchy_chunk.cpp). (Added 2026-12-06 for
+	// the AvP port.)
+	bool find_object_while_loading (const char * name, Object_Chunk * & found) const;
 
 	// copy string when constructed
 	// to this variable
@@ -142,6 +154,10 @@ private:
 	Object_Chunk** object_array;
 
 	void build_object_array();
+
+	// The file's objects sorted by name, only while its chunks finish loading, or none (mishchnk.cpp). (Added 2026-12-06 for the AvP
+	// port.)
+	Objects_By_Name const * objects_by_name_while_loading;
 };
 
 ///////////////////////////////////////////////

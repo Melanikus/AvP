@@ -1,5 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
+//   while its chunks finish loading, a file keeps its objects sorted by name, and each section of a hierarchy finds its object there by
+//   one search, not a walk of the file's whole list (find_object_while_loading)
 //   a packed level is held to the sizes a level file may be by what its package says it unpacks to, before anything is unpacked,
 //   and the log says why when it's refused (level_file_sum.h, A PACKED LEVEL IS HELD TO THE SAME SIZES UNPACKED)
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
@@ -36,7 +38,9 @@
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   a file that holds a hierarchy has to give its own name
 
+#include <algorithm>  // std::stable_sort and std::lower_bound, for Objects_By_Name (added 2026-12-06 for the AvP port)
 #include <string>
+#include <vector>
 #include "chunk.hpp"
 #include "chunk_type.hpp"
 #include "mishchnk.hpp"
@@ -124,7 +128,7 @@ Children for File_Chunk :
 */
 
 File_Chunk::File_Chunk(const char * file_name)
-: Chunk_With_Children (NULL, "REBINFF2"), version_chunk (0)
+: Chunk_With_Children (NULL, "REBINFF2"), version_chunk (0), objects_by_name_while_loading (0)
 {
 // Load in whole chunk and traverse
 	char rifIsCompressed = FALSE;
@@ -364,7 +368,7 @@ File_Chunk::File_Chunk(const char * file_name)
 }
 
 File_Chunk::File_Chunk()
-: Chunk_With_Children (NULL, "REBINFF2")
+: Chunk_With_Children (NULL, "REBINFF2"), objects_by_name_while_loading (0)
 {
 // Empty File chunk
 	// It joins this chunk's children as it's made, and ~Chunk_With_Children deletes it with the rest
@@ -428,6 +432,56 @@ BOOL File_Chunk::write_file (const char * fname)
 }
 
 // the file_chunk must link all of its shapes & objects together
+
+// A file's objects, sorted by name, while its chunks finish loading (File_Chunk::find_object_while_loading). Objects of the same name
+// keep the order of the file's list, so the first of them here is the first a walk of the list finds. An object's name is set as it is
+// made, and no chunk's post_input_processing changes it, or makes or deletes an object, so the list holds while it's used (checked
+// 2026-12-06: the game's only other writer of a name, update_my_chunkobject, has no caller, and the editor never calls it). (Added
+// 2026-12-06 for the AvP port.)
+struct Objects_By_Name
+{
+	explicit Objects_By_Name (List<Object_Chunk *> & objects)
+	{
+		for (LIF<Object_Chunk *> each(&objects); !each.done(); each.next())
+		{
+			by_name.push_back (each());
+		}
+
+		std::stable_sort (by_name.begin(), by_name.end(), named_before);
+	}
+
+	static bool named_before (Object_Chunk const * a, Object_Chunk const * b)
+	{
+		return strcmp (a->object_data.o_name, b->object_data.o_name) < 0;
+	}
+
+	static bool named_before_this (Object_Chunk const * object, const char * name)
+	{
+		return strcmp (object->object_data.o_name, name) < 0;
+	}
+
+	std::vector<Object_Chunk *> by_name;
+};
+
+bool File_Chunk::find_object_while_loading (const char * name, Object_Chunk * & found) const
+{
+	found = 0;
+
+	if (!objects_by_name_while_loading)
+	{
+		return false;
+	}
+
+	std::vector<Object_Chunk *> const & by_name = objects_by_name_while_loading->by_name;
+	auto const first = std::lower_bound (by_name.begin(), by_name.end(), name, Objects_By_Name::named_before_this);
+
+	if (first != by_name.end() && strcmp ((*first)->object_data.o_name, name) == 0)
+	{
+		found = *first;
+	}
+
+	return true;
+}
 
 void File_Chunk::post_input_processing()
 {
@@ -518,6 +572,29 @@ void File_Chunk::post_input_processing()
 	}
 
 	delete[] shape_array;
+
+	// Each section of a hierarchy names its object, and finds it in this list, sorted by name once, while the chunks finish loading
+	// (find_object_while_loading): walking the file's whole list for each section, N sections took N x N steps. The file holds the
+	// list only for as long as its chunks finish loading, and lets it go however that ends, so it's never asked for once it's gone.
+	// (Added 2026-12-06 for the AvP port.)
+	Objects_By_Name const objects_by_name (objlist);
+
+	struct Held
+	{
+		File_Chunk & file;
+
+		Held (File_Chunk & holder, Objects_By_Name const & list) : file (holder)
+		{
+			file.objects_by_name_while_loading = &list;
+		}
+
+		~Held ()
+		{
+			file.objects_by_name_while_loading = 0;
+		}
+	};
+
+	Held const held (*this, objects_by_name);
 
 	Chunk_With_Children::post_input_processing();
 
