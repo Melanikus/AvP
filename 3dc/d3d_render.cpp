@@ -12,6 +12,7 @@
 //   reached the pictures (SurfacePicturesMayBeDrawnThisFrame)
 //   such a list puts its walls into the surface pictures before it goes, after its solid polygons and before its see-through ones, and the
 //   frame's later drawings add to them (KeepTheWallsOfAnEarlyDrawing), so the sun's pass no longer takes those walls for the sky
+//   the gun and the hands are lit by the sun, a first look (THE SUN ON THE GUN)
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
 //   the level editor's world lines: up to kEditorWorldLinesMost (524288, was 4096), drawn from a vertex buffer of their own with the view and projection on the card (DrawEditorWorldLines)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
@@ -208,6 +209,9 @@ static const char kThisFile[] = "3dc/d3d_render.cpp";
 
 bool frustumCull = false;
 bool gunLayer = false;
+// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look): set when a polygon of the gun goes on weaponList on a frame the sun
+// lights the gun, so the list is drawn with lightGunSun.psh, which reads the corners' facing; cleared with the list
+static bool gunListFacesTheSun = false;
 
 #define FMV_ON 0
 #define FMV_SIZE 128
@@ -581,6 +585,7 @@ static bool LockExecuteBuffer()
 	coronaList->Reset();
 	decalList->Reset();
 	weaponList->Reset();
+	gunListFacesTheSun = false;
 
 	// reset counters and indexes
 	vb = 0;
@@ -771,6 +776,9 @@ static void EarlyFlush_Say()
 static void ToyShadows_Draw();
 static void DrawTheSun();
 static bool SunIsDrawnThisFrame();
+static bool GunSunIsLitThisFrame();
+static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);
+static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device);
 static void DrawOutlinesOverTheSolids();
 static void DrawTheSelectedInGreen();
 static void DrawTheKeptMarks();
@@ -1239,8 +1247,18 @@ static bool ExecuteBuffer()
 	// draw player weapon
 	if (weaponList->GetSize())
 	{
+		// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look): on a frame the sun lights the gun, it is drawn with lightGun.vsh and
+		// lightGunSun.psh, and the sun's numbers and pictures go on the card first (GunSun_PutOnTheCard); on every other, as it always was
+		bool const gunInTheSun = gunListFacesTheSun && d3d.lightGunSunEffect != kNullEffectID;
+		effectID_t const gunEffect = gunInTheSun ? d3d.lightGunSunEffect : d3d.mainEffect;
+
+		if (gunInTheSun)
+		{
+			GunSun_PutOnTheCard(d3d.lpD3DDevice);
+		}
+
 		// set main shaders to active
-		d3d.effectSystem->SetActive(d3d.mainEffect);
+		d3d.effectSystem->SetActive(gunEffect);
 
 		R_MATRIX matWorldViewProj;
 
@@ -1252,12 +1270,17 @@ static bool ExecuteBuffer()
 			matWorldViewProj = /*d3d.matView **/ d3d.matProjection;
 		}
 
-		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &matWorldViewProj);
+		d3d.effectSystem->SetVertexShaderConstant(gunEffect, 0, CONST_MATRIX, &matWorldViewProj);
 
 		R_ClearZBuffer();
 
 		// draw our main list (level geometry, player weapon etc)
 		weaponList->Draw();
+
+		if (gunInTheSun)
+		{
+			GunSun_TakeOffTheCard(d3d.lpD3DDevice);
+		}
 	}
 
 	// UNDER THE WATER (added 2026-12-05 for the AvP port): over the world and the gun, under the HUD, on a frame's last drawing only, and not in
@@ -2364,6 +2387,14 @@ void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDER
 	WriteSurfaceNormals(inputPolyPtr, shapePolygon);
 	NoteCornersForNormalLines(renderVerticesPtr, RenderPolygon.NumberOfVertices, RenderPolygon.TranslucencyMode);
 
+	// THE SUN ON THE GUN (a first look): on a frame the sun lights the gun, its list is drawn with lightGunSun.psh, and a solid polygon of the
+	// gun carries how squarely each corner faces the sun in its specular colour's alpha, which the game never used (always 0). Every other
+	// polygon keeps 0 there, because pixel.psh adds that alpha to the picture's own
+	bool const gunInTheSun = gunLayer && GunSunIsLitThisFrame();
+	bool const facesTheSun = gunInTheSun && RenderPolygon.TranslucencyMode == TRANSLUCENCY_OFF;
+
+	gunListFacesTheSun = gunListFacesTheSun || gunInTheSun;
+
 	for (uint32_t i = 0; i < RenderPolygon.NumberOfVertices; i++)
 	{
 		RENDERVERTEX *vertices = &renderVerticesPtr[i];
@@ -2377,7 +2408,7 @@ void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDER
 //		mainVertex[vb].specular = RGBA_MAKE(vertices->SpecularR, vertices->SpecularG, vertices->SpecularB, /*255*/0);
 
 		mainVertex[vb].color = RGBA_MAKE(GammaValues[vertices->R], GammaValues[vertices->G], GammaValues[vertices->B], vertices->A);
-		mainVertex[vb].specular = RGBA_MAKE(GammaValues[vertices->SpecularR], GammaValues[vertices->SpecularG], GammaValues[vertices->SpecularB], /*255*/0);
+		mainVertex[vb].specular = RGBA_MAKE(GammaValues[vertices->SpecularR], GammaValues[vertices->SpecularG], GammaValues[vertices->SpecularB], facesTheSun ? vertices->SunFacing : 0);
 
 		// The middle of the texel the corner names, as the 1999 Direct3D code had it: see texel_centre.h (#148)
 		mainVertex[vb].u = TexelCentre(vertices->U, 1.0f, RecipW);
@@ -6133,6 +6164,7 @@ void ThisFramesRenderingHasFinished()
 		coronaList->Reset();
 		decalList->Reset();
 		weaponList->Reset();
+		gunListFacesTheSun = false;
 
 		// The same for the shadow pass, which would otherwise never run to forget them. The next frame that opens would cast shadows from this one's polygons too, and
 		// what it keeps points at shapes, which are gone if the level ends while frames can't start.
@@ -9843,6 +9875,97 @@ static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 
 	savedCardSettings->Apply();
 	return got;
+}
+
+// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun"). The sun's pass
+// over the screen lights only what is in the surface pictures, and the gun and the hands are drawn after it, on a depth of their own, in
+// none of them. So on a frame the sun lights the gun they are drawn with lightGun.vsh and lightGunSun.psh, which add the sun's light the
+// way the sun's own pass adds it to a wall (shaders/lightGunSun.psh says how). That frame is one the sun is drawn (SunIsDrawnThisFrame), in
+// normal vision (the other visions light the gun their own way), with the two shaders there; a folder or a card without them draws the gun
+// as it always was. Its numbers go in lightSun.psh's own registers, c1 to c10 (SunLight_ForThisFrame), and its two pictures on samplers 4
+// and 5, read point by point to their edges, as the water reads them (THE SUN ON THE WATER); everything is put back after the gun
+int const kGunSunConstants = 1;
+int const kGunSunSamplers[2] = { 4, 5 };
+static DWORD gunSunSamplerWas[2][5] = { { 0 } };
+static bool gunSunPicturesOn = false;
+static D3DSAMPLERSTATETYPE const kGunSunSamplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+static DWORD const kGunSunSamplerReading[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+
+static bool GunSunIsLitThisFrame()
+{
+	return SunIsDrawnThisFrame() && CurrentVisionMode == VISION_MODE_NORMAL && d3d.lightGunSunEffect != kNullEffectID;
+}
+
+// For kshape.cpp's GunSunFacing: the way to the sun in the world, one unit long, when the sun lights the gun this frame; false, and nothing
+// written, when it doesn't
+bool GunSun_WayInTheWorld(float *way)
+{
+	if (!way || !GunSunIsLitThisFrame())
+	{
+		return false;
+	}
+
+	SunLight_WayNow(way);
+	return true;
+}
+
+// Puts the sun's numbers and pictures on the card for lightGunSun.psh. With no pictures this frame (SunForTheWater), its colour is 0, so the
+// shader adds nothing and reads no picture, and the gun is drawn as it always was. A black hole's colour is 0 too: it lights nothing
+static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device)
+{
+	float numbers[kSunNumbers] = { 0.0f };
+	IDirect3DTexture9 *shadows = 0, *sky = 0;
+
+	gunSunPicturesOn = SunForTheWater(device, numbers, &shadows, &sky) && shadows && sky;
+
+	if (!gunSunPicturesOn)
+	{
+		for (int i = 0; i < kSunNumbers; i++)
+		{
+			numbers[i] = 0.0f;
+		}
+	}
+
+	device->SetPixelShaderConstantF(kGunSunConstants, numbers, kSunNumbers / 4);
+
+	if (!gunSunPicturesOn)
+	{
+		return;
+	}
+
+	IDirect3DTexture9 *const pictures[2] = { shadows, sky };
+
+	for (int k = 0; k < 2; k++)
+	{
+		device->SetTexture(kGunSunSamplers[k], pictures[k]);
+
+		for (int n = 0; n < 5; n++)
+		{
+			device->GetSamplerState(kGunSunSamplers[k], kGunSunSamplerStates[n], &gunSunSamplerWas[k][n]);
+			device->SetSamplerState(kGunSunSamplers[k], kGunSunSamplerStates[n], kGunSunSamplerReading[n]);
+		}
+	}
+}
+
+// Takes the pictures off again, and puts the two samplers back as they were
+static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device)
+{
+	if (!gunSunPicturesOn)
+	{
+		return;
+	}
+
+	for (int k = 0; k < 2; k++)
+	{
+		device->SetTexture(kGunSunSamplers[k], NULL);
+
+		for (int n = 0; n < 5; n++)
+		{
+			device->SetSamplerState(kGunSunSamplers[k], kGunSunSamplerStates[n], gunSunSamplerWas[k][n]);
+		}
+	}
+
+	gunSunPicturesOn = false;
 }
 
 // Other marines' lamp beams: see lamp_volume.h. Each is a faint shape, its light at its corners. The walls hide it where they're nearer, and it

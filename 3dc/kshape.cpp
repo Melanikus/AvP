@@ -49,6 +49,8 @@
 //   reported by Bobblen). See texture_animation.h
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
 //   a display block with no shape behind its number is drawn as nothing (AddShape), and so is a part of a model (AddHierarchicalShape)
+// Modified 2026-12-06 for the AvP port:
+//   each corner of the gun and the hands says how squarely it faces the sun (GunSunFacing; a first look), for d3d_render.cpp's THE SUN ON THE GUN
 #include "3dc.h"
 #include "surface_normals.h"
 #include "static_scene.h"
@@ -275,6 +277,55 @@ static VECTORCH LocalCameraZAxis;
 
 static int ObjectCounter;
 
+// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun"). The sun lights
+// the walls in a pass over the screen, from the surface pictures, and the gun and the hands are drawn after that pass and are in none of
+// those pictures, so the sun never reached them. Their corners are lit here, by the game's own lights. GunSunFacing says, for each corner of
+// the gun and the hands, how squarely it faces the sun: 0 when it is edge on or faces away, 255 when it faces the sun square on. It is worked
+// out the way the game's own light is for a lamp: the corner's normal against the way to the sun, both in the object's own space (the way
+// is turned by WToLMat, as a lamp's place is in view.cpp LightSourcesInRangeOfObject). d3d_render.cpp's THE SUN ON THE GUN hands it to
+// lightGunSun.psh, which adds the sun. It is 0 on a frame the sun doesn't light the gun (GunSun_WayInTheWorld), and for a shape with no
+// corner normals.
+extern bool gunLayer;                                // d3d_render.cpp: the gun's and the hands' polygons are being drawn
+extern bool GunSun_WayInTheWorld(float *way);        // d3d_render.cpp: the way to the sun, when it lights the gun this frame
+
+static int gunSunStamp = -1;          // the object (ObjectCounter) the way below was turned for
+static bool gunSunLightsIt = false;   // the sun lights the gun on this object's frame
+static VECTORCH gunSunWay;            // the way to the sun in this object's own space, ONE_FIXED long
+
+static unsigned char GunSunFacing(VECTORCH const *normal)
+{
+	if (gunSunStamp != ObjectCounter)
+	{
+		float way[3];
+
+		gunSunStamp = ObjectCounter;
+		gunSunLightsIt = GunSun_WayInTheWorld(way);
+
+		if (gunSunLightsIt)
+		{
+			gunSunWay.vx = (int)(way[0] * (float)ONE_FIXED);
+			gunSunWay.vy = (int)(way[1] * (float)ONE_FIXED);
+			gunSunWay.vz = (int)(way[2] * (float)ONE_FIXED);
+			RotateVector(&gunSunWay, &WToLMat);
+		}
+	}
+
+	if (!gunSunLightsIt || !normal)
+	{
+		return 0;
+	}
+
+	// both ONE_FIXED long, so this is ONE_FIXED square on
+	int const facing = MUL_FIXED(normal->vx, gunSunWay.vx) + MUL_FIXED(normal->vy, gunSunWay.vy) + MUL_FIXED(normal->vz, gunSunWay.vz);
+
+	if (facing <= 0)
+	{
+		return 0;
+	}
+
+	return (facing >= ONE_FIXED) ? 255 : (unsigned char)((facing * 255) / ONE_FIXED);
+}
+
 const int kNumStars = 500;
 
 // starfield rendering
@@ -297,6 +348,7 @@ extern void InitialiseLightIntensityStamps(void)
 	} while (i);
 
 	ObjectCounter = 0;
+	gunSunStamp = -1;   // the counter starts again, so a way turned for an old object is never used for a new one
 }
 
 
@@ -2035,6 +2087,7 @@ static void VertexIntensity_Standard_Opt(RENDERVERTEX *renderVertexPtr)
 		renderVertexPtr->SpecularR = ColourIntensityArray[vertexNumber].SpecularR;
 		renderVertexPtr->SpecularG = ColourIntensityArray[vertexNumber].SpecularG;
 		renderVertexPtr->SpecularB = ColourIntensityArray[vertexNumber].SpecularB;
+		renderVertexPtr->SunFacing = ColourIntensityArray[vertexNumber].SunFacing;
 		return;
 	}
 
@@ -2197,6 +2250,12 @@ static void VertexIntensity_Standard_Opt(RENDERVERTEX *renderVertexPtr)
 
 	renderVertexPtr->SpecularB = specularB;
 	ColourIntensityArray[vertexNumber].SpecularB = specularB;
+
+	// THE SUN ON THE GUN (GunSunFacing, above): how squarely this corner faces the sun, for the gun and the hands only
+	unsigned char const sunFacing = gunLayer ? GunSunFacing(Global_ShapeVNormals ? Global_ShapeVNormals + vertexNumber : 0) : 0;
+
+	renderVertexPtr->SunFacing = sunFacing;
+	ColourIntensityArray[vertexNumber].SunFacing = sunFacing;
 }
 
 static void VertexIntensity_FullBright(RENDERVERTEX *renderVertexPtr)

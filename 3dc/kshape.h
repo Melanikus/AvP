@@ -30,6 +30,10 @@ typedef struct
 	/* fog component */
 	unsigned char Fog;
 
+	// how squarely the corner faces the sun, 0 (edge on, or away) to 255 (square on). Only the gun's and the hands' corners, on a frame the
+	// sun lights them (kshape.cpp GunSunFacing); 0 on every other (added 2026-12-06 for the AvP port; a first look)
+	unsigned char SunFacing;
+
 } RENDERVERTEX;
 
 typedef struct
@@ -49,6 +53,9 @@ typedef struct
 
 	/* fog component */
 	unsigned char Fog;
+
+	// the corner's SunFacing, kept with its light (added 2026-12-06 for the AvP port)
+	unsigned char SunFacing;
 
 } COLOURINTENSITIES;
 

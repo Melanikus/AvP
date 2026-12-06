@@ -15,6 +15,8 @@
 //   Global_ShapePoints is declared as what it holds, a list of VECTORCH
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   clipping leaves corners out rather than write past the end of its lists
+// Modified 2026-12-06 for the AvP port:
+//   a corner made by clipping faces the sun as much as the two corners it lies between say (kshape.h SunFacing)
 
 #if 1
 
@@ -359,7 +361,8 @@ static void Clip_NoteCornersLeftOut(void)
 			outputVerticesPtr->B = curVertexPtr->B + MUL_FIXED(lambda,nextVertexPtr->B-curVertexPtr->B); \
 			outputVerticesPtr->SpecularR = curVertexPtr->SpecularR + MUL_FIXED(lambda,nextVertexPtr->SpecularR-curVertexPtr->SpecularR); \
 			outputVerticesPtr->SpecularG = curVertexPtr->SpecularG + MUL_FIXED(lambda,nextVertexPtr->SpecularG-curVertexPtr->SpecularG); \
-			outputVerticesPtr->SpecularB = curVertexPtr->SpecularB + MUL_FIXED(lambda,nextVertexPtr->SpecularB-curVertexPtr->SpecularB);
+			outputVerticesPtr->SpecularB = curVertexPtr->SpecularB + MUL_FIXED(lambda,nextVertexPtr->SpecularB-curVertexPtr->SpecularB); \
+			outputVerticesPtr->SunFacing = curVertexPtr->SunFacing + MUL_FIXED(lambda,nextVertexPtr->SunFacing-curVertexPtr->SunFacing);
 
 /* the texture position and the colour, for textured polygons */
 #define Clip_OutputUVI \
