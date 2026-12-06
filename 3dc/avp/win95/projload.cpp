@@ -3,6 +3,8 @@
 //   LoadModuleData, the Debug build's half of the level editor's Link with AVP, is in its own file now, module_link_game.cpp
 //   copy_rif_data: with -keeprif, a module with no links of its own gets its list from AllocateMem, as a module with links does, because
 //   Link with AVP frees a module's list when it gives it new links
+//   build_hierarchy: a sequence's frames come in their places from get_frames_by_place, which checks each place, instead of each going
+//   straight into the place it names; a model whose sections can't be built stops the game
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
@@ -741,6 +743,14 @@ void Global_Hierarchy_Store::add_hierarchy (List <Object_ShapeNum_Pair *> & osnp
 		time_list.delete_first_entry();
 	}
 
+	// A model whose sections can't all be built (build_hierarchy gave back 0) goes no further. The check as the level is read
+	// (can_be_built, hierarchy_chunk.cpp) refuses such a file first, so this is only a second line, and it stops the game as for a
+	// model that isn't in the file.
+	if (!hd->hierarchy_root)
+	{
+		Stop_On_Bad_Model(riffname, hd->hierarchy_name, NULL);
+	}
+
 	hd->hierarchy_root->flags |= section_is_master_root;
 
 	// a model without the parts the game needs goes no further
@@ -1223,21 +1233,17 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 				seqa_p->sequence_id = GetSequenceID (oashc->sequence_number, oashc->sub_sequence_number);
 				seqa_p->Time = get_time_from_sequence_id(seqa_p->sequence_id);
 
-				List <Object_Animation_Sequence_Frame_Chunk	*> f_list;
-				seqi()->get_frames(&f_list);
+				// The frames in their places: frame_array[n] is the frame whose place is n. A level with a place outside the list or taken
+				// twice, or a sequence with no frames, was refused as it was read (can_be_built, hierarchy_chunk.cpp). This asks again, with
+				// the same check, rather than rely on that: a section it can't build isn't built, as a section inside it that can't be isn't.
+				std::vector <Object_Animation_Sequence_Frame_Chunk *> frame_array;
 
-				GLOBALASSERT (f_list.size());
-
-				int num_frames=f_list.size();
-				Object_Animation_Sequence_Frame_Chunk ** frame_array= new Object_Animation_Sequence_Frame_Chunk*[num_frames];
-				
-				LIF<Object_Animation_Sequence_Frame_Chunk *> fli(&f_list);
-
-				for (; !fli.done(); fli.next())
+				if (!seqi()->get_frames_by_place(&frame_array) || frame_array.empty())
 				{
-					GLOBALASSERT(fli()->frame_ref_no<num_frames);
-					frame_array[fli()->frame_ref_no]=fli();
+					return 0;
 				}
+
+				int num_frames = (int)frame_array.size();
 				KEYFRAME_DATA ** next_frame_ptr=&seqa_p->first_frame;
 				KEYFRAME_DATA * delta_frame=0;
 
@@ -1342,8 +1348,6 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 					kfd->Next_Frame=seqa_p->first_frame;
 				}
 				seqa_p->last_frame = kfd;
-
-				delete[] frame_array;
 
 				if (delta_frame)
 				{

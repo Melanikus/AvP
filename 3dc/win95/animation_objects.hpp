@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a sequence gives its frames in their places, with the check that refuses a place outside the list or taken twice
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code and declarations only the level editor used: the game itself never runs them
 //   a sequence starts with no frames, so one a broken list never reached is safe to free
@@ -10,6 +12,8 @@
 
 #include "chunk.hpp"
 #include "chunk_type.hpp"
+
+#include <vector>
 
 class Object_Animation_Sequence_Header_Chunk;
 class Object_Animation_Sequence_Frame_Chunk;
@@ -52,6 +56,10 @@ public:
 	Object_Animation_Sequence_Header_Chunk * get_header();
 	
 	void get_frames(List <Object_Animation_Sequence_Frame_Chunk	*>* );
+
+	// The frames in their places: (*placed)[n] is the frame whose place (frame_ref_no) is n. False if a place is outside the list or
+	// taken twice. The game builds a model's sequences from this, so that it never puts a frame in a place nobody checked. See the .cpp.
+	bool get_frames_by_place(std::vector <Object_Animation_Sequence_Frame_Chunk *> * placed);
 
 	// Refuses the level unless every frame has a place of its own. See the .cpp.
 	virtual void post_input_processing();

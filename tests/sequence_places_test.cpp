@@ -13,6 +13,12 @@
 //   list.
 // And the check as the level is read still refuses the same three.
 //
+// The game builds a model's sequences from the same frames (build_hierarchy, projload.cpp). It used to put each frame straight into the
+// place the frame names, leaning on the same check. It now asks the sequence for its frames in their places (get_frames_by_place, the
+// same FramesByPlace). Each sequence here is asked that too: the two that can be played give their frames in place order, and the three
+// that can't give none. The last check reads projload.cpp to see that it does so: it asks get_frames_by_place, and indexes nothing by a
+// frame's frame_ref_no itself. /FC in the .args makes __FILE__ this file's whole path, so it can find projload.cpp.
+//
 // HOW IT SEES A WRITE OUTSIDE A LIST
 //
 // A C++ program may supply its own new[] and delete[], and then all of it uses those. The ones below put 16 bytes of a known value on each
@@ -29,8 +35,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <fstream>
 #include <memory>
 #include <new>
+#include <sstream>
+#include <string>
 
 #include "chunk.hpp"
 #include "mishchnk.hpp"
@@ -185,6 +194,49 @@ static size_t PutSequence(char * where, int const * places, int const * starts, 
 	return (size_t)(at - where);
 }
 
+// One of the game's source files, from the repository this test is in. Empty if it can't be read.
+static std::string ReadSourceFile(char const * name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	if (tests == std::string::npos)
+	{
+		return "";
+	}
+
+	std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+	std::stringstream all;
+	all << file.rdbuf();
+	return all.str();
+}
+
+// How many times the words are in the text
+static int TimesIn(std::string const & text, char const * words)
+{
+	int count = 0;
+
+	for (std::string::size_type at = text.find(words); at != std::string::npos; at = text.find(words, at + 1))
+	{
+		count++;
+	}
+
+	return count;
+}
+
+// The game's model building (build_hierarchy, projload.cpp) gets each sequence's frames in their places from get_frames_by_place, and
+// indexes no list by a frame's own frame_ref_no
+static void ModelBuildingUsesThePlaces()
+{
+	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	int const asked = TimesIn(loader, "get_frames_by_place(");
+	int const byOwnPlace = TimesIn(loader, "frame_ref_no");
+	char what[300];
+	snprintf(what, sizeof(what), "the game's model building (projload.cpp) asks get_frames_by_place (%d times) and uses no frame_ref_no "
+		"itself (%d found)", asked, byOwnPlace);
+	Check(!loader.empty() && asked > 0 && byOwnPlace == 0, what);
+}
+
 int main()
 {
 	puts("The sequence places test");
@@ -218,12 +270,22 @@ int main()
 		Check(played == row.played, row.what);
 		Check(guardsWritten == before, "  and nothing is written outside a list");
 
+		// the game's model building asks for the frames in their places
+		std::vector <Object_Animation_Sequence_Frame_Chunk *> placed;
+		bool const inPlace = sequence->get_frames_by_place(&placed);
+		bool const inOrder = placed.size() == 2 && placed[0] && placed[0]->frame_ref_no == 0 && placed[1] && placed[1]->frame_ref_no == 1;
+		Check(inPlace == row.played && (!inPlace || inOrder),
+		      row.played ? "  and the game's model building gets its frames in place order" : "  and the game's model building gets no frames from it");
+
 		// the check as the level is read refuses the same ones
 		sequence->post_input_processing();
 		Check((file.error_code == 0) == row.played, row.played ? "  and the check as the level is read takes it" : "  and the check as the level is read refuses it");
 
 		Parent_File = 0;
 	}
+
+	// the game's model building, read from its source
+	ModelBuildingUsesThePlaces();
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
