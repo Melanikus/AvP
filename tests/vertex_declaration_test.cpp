@@ -114,6 +114,17 @@ int main()
 
 	Check(releases == beforeTwice + 1 && releasesOfTheSame == 0, "let go of, then destroyed: the card lets go of it once, never twice");
 
+	// THE WATER'S STREAM (added 2026-12-05 for the AvP port): a second list of vertices counts its places from its own start, and four 16-bit whole
+	// numbers (SHORT4) take 8 bytes, so what follows them on that list starts 8 in
+	{
+		VertexDeclaration declaration;
+		declaration.Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+		declaration.Add(1, VDTYPE_SHORT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+		declaration.Add(1, VDTYPE_FLOAT1, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
+		Check(declaration.elements.size() == 3 && declaration.elements[1].stream == 1 && declaration.elements[1].offset == 0 &&
+		      declaration.elements[2].offset == 8, "four 16-bit numbers on a second list: at its start, 8 bytes long");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

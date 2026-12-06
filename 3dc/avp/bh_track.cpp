@@ -15,6 +15,7 @@
 #include "gamedef.h"
 #include "bh_types.h"
 #include "bh_track.h"
+#include "water_rings.h"   // a static track object's frame begins (added 2026-12-05 for the AvP port)
 #include "pldnet.h"
 #include "net_checks.h"
 #include "level_numbers.h"
@@ -220,6 +221,12 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 	GLOBALASSERT((to_bhv->bhvr_type == I_BehaviourTrackObject));
 	GLOBALASSERT(to_bhv->to_track);
 	track=to_bhv->to_track;
+
+	// ITS FRAME BEGINS, before its track moves it (added 2026-12-05 for the AvP port): a static track object's PrevPosition is where it stands
+	// now, as the dynamics make it for everything they move (they leave a static thing alone). Before this it kept the place it had when the
+	// level was made, so from the moment its track took it from its start it had "moved" on every frame, and one whose start and place were
+	// on two sides of the water rang on every frame, moving or not (water_rings.h). A carrying track isn't static: the dynamics keep its own
+	WaterRings_StaticFrameBegins(sbptr->DynPtr);
 
 	// Broken in a network game, where it stays on the list of strategies but does nothing more. See TrackObjectIsDamaged.
 	if (to_bhv->broken)

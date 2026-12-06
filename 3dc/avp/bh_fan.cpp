@@ -10,6 +10,7 @@
 #include "bh_types.h"
 #include "track.h"
 #include "bh_fan.h"
+#include "water_rings.h"   // its frame begins (added 2026-12-05 for the AvP port)
 #include "dynamics.h"
 #include "weapons.h"
 #include "io.h"
@@ -83,6 +84,11 @@ void FanBehaveFun(STRATEGYBLOCK* sbptr)
 	f_bhv = (FAN_BEHAV_BLOCK*)sbptr->SBdataptr;
 	GLOBALASSERT((f_bhv->bhvr_type == I_BehaviourFan));
 	GLOBALASSERT(f_bhv->track);
+
+	// ITS FRAME BEGINS, before its track moves it (added 2026-12-05 for the AvP port): a fan is static, so the dynamics never make its
+	// PrevPosition its Position; without this, once its track took it from its start it "moved" on every frame, and rang on the water on every
+	// frame where its start and its place were on two sides of it, moving or not (water_rings.h).
+	WaterRings_StaticFrameBegins(sbptr->DynPtr);
 
 //	textprint("I am a fan\n");
 	if(f_bhv->state==fan_state_go)
