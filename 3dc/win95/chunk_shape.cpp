@@ -31,6 +31,8 @@
 //   a texture coordinate has to be a real number no further than an animated corner's can be
 //   an outside shape, and a skin in an animated shape's alternate textures, have to have a name
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
+//   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
+//   in chunk.hpp (2026-12-06)
 
 #include <stdio.h>
 #include <math.h>
@@ -1368,8 +1370,9 @@ RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPUVCRD",Shape_UV_Coord_Chunk,"SUBSHAPE
 
 // How many lists of texture coordinates a chunk says it holds, which sizes the list the game makes. Each list takes at least 4
 // bytes, so a count that couldn't fit in the chunk can't be real, and the level is refused. Turned into an unsigned number, a
-// negative count becomes a huge one, so the same test refuses those too.
-static int count_uv_lists (const char * uvdata, size_t uvsize)
+// negative count becomes a huge one, so the same test refuses those too. shape is the shape the lists are for. (Modified 2026-12-06
+// for the AvP port: what the lists take is counted against what one level may set aside.)
+static int count_uv_lists (Chunk_With_Children * shape, const char * uvdata, size_t uvsize)
 {
 	size_t const count_bytes = sizeof(int);
 	size_t const smallest_list = sizeof(int);
@@ -1385,6 +1388,14 @@ static int count_uv_lists (const char * uvdata, size_t uvsize)
 	if ((size_t) count > (uvsize - count_bytes) / smallest_list)
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		return 0;
+	}
+
+	// A list takes 36 bytes in memory however few corners it has in the file, so what they all take is counted against what one level
+	// may set aside (SetAsideForTheLevel, chunk.hpp). If it's more than the level has left, the level is refused, and the shape has no
+	// lists.
+	if (!SetAsideForTheLevel (shape, (long long) count * (long long) sizeof(ChunkUV_List), "a SHPUVCRD chunk's lists of texture coordinates"))
+	{
 		return 0;
 	}
 
@@ -1454,7 +1465,7 @@ static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata,
 // from buffer
 Shape_UV_Coord_Chunk::Shape_UV_Coord_Chunk (Shape_Chunk * parent, const char * uvdata, size_t uvsize)
 : Chunk (parent, "SHPUVCRD"),
-uv_data (NULL), num_uvs (count_uv_lists (uvdata, uvsize))
+uv_data (NULL), num_uvs (count_uv_lists (parent, uvdata, uvsize))
 {
 	parent->shape_data_store->uv_list = num_uvs ? new ChunkUV_List[num_uvs] : 0;
 	*((ChunkUV_List**) &uv_data) = parent->shape_data_store->uv_list;
@@ -1466,7 +1477,7 @@ uv_data (NULL), num_uvs (count_uv_lists (uvdata, uvsize))
 
 Shape_UV_Coord_Chunk::Shape_UV_Coord_Chunk (Shape_Sub_Shape_Chunk * parent, const char * uvdata, size_t uvsize)
 : Chunk (parent, "SHPUVCRD"),
-uv_data (NULL), num_uvs (count_uv_lists (uvdata, uvsize))
+uv_data (NULL), num_uvs (count_uv_lists (parent, uvdata, uvsize))
 {
 	parent->shape_data_store->uv_list = num_uvs ? new ChunkUV_List[num_uvs] : 0;
 	*((ChunkUV_List**) &uv_data) = parent->shape_data_store->uv_list;
@@ -1537,10 +1548,31 @@ size_t Shape_UV_Coord_Chunk::size_chunk ()
 
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SHPTEXFN",Shape_Texture_Filenames_Chunk,"REBSHAPE",Shape_Chunk,4)
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SHPTEXFN",Shape_Texture_Filenames_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,4)
+
+// What the memory system keeps with every block of memory it hands out, as counted for a texture name: each name, however short, is a
+// block of its own (SetAsideForTheLevel, chunk.hpp). (Added 2026-12-06 for the AvP port.)
+static long long const texture_name_block_bytes = 16;
+
+// How many texture names a SHPTEXFN chunk says it holds. Each takes at least the 1 byte of the zero that ends it, so a count that
+// couldn't fit in the chunk can't be real, and the level is refused. The shape's list of them is counted against what one level may set
+// aside (SetAsideForTheLevel, chunk.hpp), and if it's more than the level has left, the level is refused too. Either way this gives
+// back 0, so the shape has no names. shape is the shape they're for. (Added 2026-12-06 for the AvP port.)
+static int count_texture_names (Chunk_With_Children * shape, const char * tfndata, size_t tfnsize)
+{
+	int const count = CountIfItFits (*((int *) tfndata), 1, BytesLeftAfter (tfnsize, sizeof(int)));
+
+	if (!SetAsideForTheLevel (shape, (long long) count * (long long) sizeof(char *), "a SHPTEXFN chunk's texture names"))
+	{
+		return 0;
+	}
+
+	return count;
+}
+
 // from buffer
 Shape_Texture_Filenames_Chunk::Shape_Texture_Filenames_Chunk (Shape_Chunk * parent, const char * tfndata, size_t tfnsize)
 : Chunk (parent, "SHPTEXFN"),
-tex_fns (), num_tex_fns (CountIfItFits (*((int *) tfndata), 1, BytesLeftAfter (tfnsize, sizeof(int))))
+tex_fns (), num_tex_fns (count_texture_names (parent, tfndata, tfnsize))
 {
 	int i;
 	char const * const start = tfndata;
@@ -1564,6 +1596,17 @@ tex_fns (), num_tex_fns (CountIfItFits (*((int *) tfndata), 1, BytesLeftAfter (t
 			break;
 		}
 
+		// Each name is a block of memory of its own, so it's counted against what one level may set aside before it's made: its letters,
+		// its ending zero, and what the memory system keeps with the block (count_texture_names, above). If the level has no room left,
+		// it's refused, and the shape only counts the names it has. (Added 2026-12-06 for the AvP port.)
+		int const letters = NameLengthInChunk(tfndata, tfnsize - (size_t)(tfndata - start));
+
+		if (!SetAsideForTheLevel(parent, (letters < 0 ? 0 : letters) + 1 + texture_name_block_bytes, "a SHPTEXFN chunk's texture names"))
+		{
+			parent->shape_data_store->num_texfiles = i;
+			break;
+		}
+
 		size_t length = 0;
 		parent->shape_data_store->texture_fns[i] = CopyNameFromChunk(start, tfnsize, tfndata, &length);
 		tfndata += length + 1;
@@ -1572,7 +1615,7 @@ tex_fns (), num_tex_fns (CountIfItFits (*((int *) tfndata), 1, BytesLeftAfter (t
 
 Shape_Texture_Filenames_Chunk::Shape_Texture_Filenames_Chunk (Shape_Sub_Shape_Chunk * parent, const char * tfndata, size_t tfnsize)
 : Chunk (parent, "SHPTEXFN"),
-tex_fns (), num_tex_fns (CountIfItFits (*((int *) tfndata), 1, BytesLeftAfter (tfnsize, sizeof(int))))
+tex_fns (), num_tex_fns (count_texture_names (parent, tfndata, tfnsize))
 {
 	int i;
 	char const * const start = tfndata;
@@ -1592,6 +1635,17 @@ tex_fns (), num_tex_fns (CountIfItFits (*((int *) tfndata), 1, BytesLeftAfter (t
 		if ((size_t)(tfndata - start) + 1 > tfnsize)
 		{
 			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			parent->shape_data_store->num_texfiles = i;
+			break;
+		}
+
+		// Each name is a block of memory of its own, so it's counted against what one level may set aside before it's made: its letters,
+		// its ending zero, and what the memory system keeps with the block (count_texture_names, above). If the level has no room left,
+		// it's refused, and the shape only counts the names it has. (Added 2026-12-06 for the AvP port.)
+		int const letters = NameLengthInChunk(tfndata, tfnsize - (size_t)(tfndata - start));
+
+		if (!SetAsideForTheLevel(parent, (letters < 0 ? 0 : letters) + 1 + texture_name_block_bytes, "a SHPTEXFN chunk's texture names"))
+		{
 			parent->shape_data_store->num_texfiles = i;
 			break;
 		}

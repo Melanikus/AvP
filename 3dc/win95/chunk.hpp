@@ -15,6 +15,7 @@
 //   added CheckRadius, which refuses a shape's radius that isn't a real number from 0 to 2^24
 //   CheckRadius and TurnPartFits ask real_numbers.h whether a number is real, so the game has one rule for it
 //   added CheckTurn, which refuses a turn with a part that isn't a real number from -2 to 2
+//   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -282,7 +283,7 @@ public:
 	virtual ~Chunk_With_Children();
 
 	Chunk_With_Children (Chunk_With_Children * parent, const char * identifier)
-		: Chunk (parent, identifier), children (NULL) {}
+		: Chunk (parent, identifier), children (NULL), set_aside_for_the_level (0) {}
 
 	virtual size_t size_chunk ();
 
@@ -343,6 +344,14 @@ protected:
 
 	// points to a doubly linked list
 	Chunk * children;
+
+private:
+
+	// What has been set aside so far for the level whose outermost chunk this is (SetAsideForTheLevel, below). Only the outermost
+	// chunk's count is used. (Added 2026-12-06 for the AvP port.)
+	long long set_aside_for_the_level;
+
+	friend bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
 
 };
 
@@ -560,6 +569,22 @@ bool CheckPieceCount(Chunk * where, long long pieces, char const * what);
 // hold, like a place. The largest in the game's own levels is 1,000,000. what says whose range it is, naming its chunk. (Added 2026-12-05
 // for the AvP port.)
 void CheckSoundRange(Chunk * where, unsigned long range, char const * what);
+
+// WHAT ONE LEVEL MAY SET ASIDE (added 2026-12-06 for the AvP port). Some chunks make lists whose sizes come from counts in the file,
+// and the lists take more memory than the file does: a decal kept from 1 byte of the file takes 60 (AVPDECAL), a list of texture
+// coordinates kept from 4 bytes takes 36 (SHPUVCRD), and every texture name, however short, is a block of memory of its own
+// (SHPTEXFN). A level can hold any number of these chunks, so a limit on each one alone wouldn't hold the level. So each of them asks
+// SetAsideForTheLevel before it sets memory aside, and what the whole level sets aside is held to this. The most any of the game's own
+// levels sets aside this way is 1,217,592 bytes (Vaults, measured 2026-12-06), so 64 MB leaves plenty of room for a real map, and none
+// for a file made to fill the computer's memory.
+static long long const MostSetAsideForALevel = 64LL << 20;
+
+// Says whether bytes more can be set aside for the level that where is part of, and if they can, counts them. where is the chunk the
+// memory is for. The level's total is kept by the outermost chunk of its file (Chunk_With_Children, above), so each file read starts
+// from 0, and the total only grows. When the bytes would take it past MostSetAsideForALevel, the level is refused, and the first time
+// its log says why: what says whose memory it is, naming its chunk. Every later ask for that level is refused too, with no more lines.
+// (Added 2026-12-06 for the AvP port.)
+bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
 
 // A turn, which is how something is turned from where it started, is kept as four fractions, x, y, z and w. Each part of a real turn is
 // from -1 to 1, and one saved by a tool can be a rounding step past that, so each part has to be a real number from -2 to 2. The game
