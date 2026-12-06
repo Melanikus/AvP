@@ -56,7 +56,7 @@ public:
 	// Refuses the level unless every frame has a place of its own. See the .cpp.
 	virtual void post_input_processing();
 
-	// Can the game play this sequence? Only asked once post_input_processing has checked every frame's place. See the .cpp.
+	// Can the game play this sequence? It checks every frame's place itself, as post_input_processing does. See the .cpp.
 	bool can_be_played();
 
 	int get_sequence_time(); //gets time in ms
