@@ -5,6 +5,7 @@
 //   removed the class that read a shape stored in a level as a raw copy of memory
 //   removed the shapes made for the PlayStation and Saturn
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
+//   a morph lists its sub-shapes once while its chunks of frames load, for them to find their sub-shapes in (2026-12-06)
 
 #ifndef _shpchunk_hpp
 #define _shpchunk_hpp 1
@@ -770,17 +771,28 @@ private:
 
 ///////////////////////////////////////////////
 
+class Morph_Sub_Shapes;
+
 class Shape_Morphing_Data_Chunk : public Chunk_With_Children
 {
 public:
 
 	Shape_Morphing_Data_Chunk (Shape_Chunk * parent)
-	: Chunk_With_Children (parent, "SHPMORPH"), parent_shape (parent) {}
+	: Chunk_With_Children (parent, "SHPMORPH"), parent_shape (parent), parent_sub_shape (0), sub_shapes_while_loading (0) {}
 
 	Shape_Chunk * parent_shape;
+
+	// The sub-shape this morph belongs to, or 0 when it belongs to a shape. Until 2026-12-06 the constructor above left it unset, while
+	// the other two set it. Nothing in the game or the editor reads it.
 	Shape_Sub_Shape_Chunk * parent_sub_shape;
 
+	// While this chunk's children finish loading (post_input_processing), its sub-shapes, listed once for all its chunks of frames to
+	// find the sub-shapes their frames name in (Morph_Sub_Shapes, chunk_shape.cpp). None at any other time. (Added 2026-12-06 for the
+	// AvP port.)
+	Morph_Sub_Shapes const * sub_shapes_while_loading;
+
 	virtual void prepare_for_output();
+	virtual void post_input_processing();
 
 	Shape_Morphing_Data_Chunk (Shape_Chunk * parent, const char *, size_t);
 	Shape_Morphing_Data_Chunk (Shape_Sub_Shape_Chunk * parent, const char *, size_t);
