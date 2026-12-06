@@ -30,6 +30,7 @@
 //   an animation frame's polygon normals have to pass the same rule as a shape's own
 //   a texture coordinate has to be a real number no further than an animated corner's can be
 //   an outside shape, and a skin in an animated shape's alternate textures, have to have a name
+//   a morph's sub-shape has to have its header, which holds the number its frames name it by (2026-12-06)
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
 //   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
 //   in chunk.hpp (2026-12-06)
@@ -2570,6 +2571,19 @@ void Shape_Sub_Shape_Chunk::post_input_processing()
 	if (parent && !strcmp(parent->identifier, "ASALTTEX") && !get_shape_name())
 	{
 		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		return;
+	}
+
+	// A morph's sub-shape has to have its header (SUBSHPHD), which holds the number the morph's frames name it by. Writing a level file
+	// starts by numbering a morph's sub-shapes from their headers (Shape_Morphing_Data_Chunk::prepare_for_output), and it read a missing
+	// one as if it were there: the game never writes a level file, but the level editor saves one that way, and a file of 140 bytes
+	// crashed its save. Every one of the 12,035 sub-shapes in the game's own levels has its header. A sub-shape anywhere else (a broken
+	// shape's piece, a skin) is never named by a number, and nothing reads its header, so it is still taken without one. (Added
+	// 2026-12-06 for the AvP port.)
+	if (parent && !strcmp(parent->identifier, "SHPMORPH") && !get_header())
+	{
+		RefuseTheLevel(this, "level: a morph's sub-shape (SUBSHAPE in SHPMORPH) has no header (SUBSHPHD), so it has no number: "
+			"the level is refused");
 		return;
 	}
 
