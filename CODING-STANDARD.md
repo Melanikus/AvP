@@ -83,7 +83,9 @@ Only the three forms above are known to stop the scan, so the rule is only about
 - The step "Refuse the forms Snyk Code can't read (CODING-STANDARD.md, rule 1)", in the job "Release checks on Ubuntu" in
   `.github/workflows/tests.yml`. It reads every C and C++ file in the repository, line by line, and names each line written
   any of these ways, with its file and line number. For the third form it looks for `void_t` then `<`, the one part of that form
-  it can't do without, so any use of `std::void_t` is refused. It reads lines, not code, so a comment written this way is
+  it can't do without, so any use of `std::void_t` is refused. It doesn't look for `std::true_type` or `std::false_type`: the
+  third form's other part, deriving from `std::true_type`, isn't known to stop the scan on its own, so a reviewer checks it,
+  and the next step fails if a file with it can't be read. It reads lines, not code, so a comment written this way is
   refused too (say it another way), and a declaration split over two lines isn't seen.
 - The step "Fail if Snyk Code skipped any C/C++ file" in `.github/workflows/snyk.yml`. It counts the C and C++ files in the
   repository and the files Snyk Code read, and fails if they differ. It catches a file the first check misses, and anything
