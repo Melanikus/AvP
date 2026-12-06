@@ -339,6 +339,7 @@ static std::vector<OneFile> TheFiles()
 		false, false, 0, true });
 	files.push_back({ "a link that branches back, to its own place (1)", LevelName, { 0, 2, 1, 0, 2, 1 }, 0, false, false });
 	files.push_back({ "a link that branches to place -1, below 0", LevelName, { 0, 2, 1, -1, 2, 0 }, 0, false, false });
+	files.push_back({ "a link that branches to place 3, one past the end of its list of 2", LevelName, { 0, 2, 1, 3, 2, 0 }, 0, false, false });
 	files.push_back({ "a link that branches to place 7, past the end of its list of 2", LevelName, { 0, 2, 1, 7, 2, 0 }, 0, false, false });
 	files.push_back({ "a count of links below 0", LevelName, { 0, -1 }, 0, false, false });
 	files.push_back({ "a count of links so big that the size of its list wraps round", LevelName, { 0, CountThatWraps, 1, 0 }, 0, false, false });

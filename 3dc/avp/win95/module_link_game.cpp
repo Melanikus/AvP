@@ -122,7 +122,8 @@ static MODULE * ModuleOfObject(int indexNumber, int listCount)
 }
 
 // Why the modules after the name can't be used, or 0 if they can: each number is read from inside the file, each index number names a
-// module of this level, and the last module ends where the file does
+// module of this level, each count of links fits the file and the level's list of modules, each branch goes forward and no further than
+// the end of its list, and the last module ends where the file does
 static char const * WhyModulesRefused(unsigned char const * bytes, DWORD size, int listCount)
 {
 	DWORD place = NameBytes;
