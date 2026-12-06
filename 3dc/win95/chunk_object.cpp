@@ -22,6 +22,8 @@
 //   a module's amount of echo has to be a real number
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   an item in a module's list of what it can see may have no flags, and a module only the flags a level maker can set
+// Modified 2026-12-06 for the AvP port:
+//   an object's notes are written back without reading past their end
 
 #include <stdint.h>
 #include <string>
@@ -581,8 +583,14 @@ void Object_Notes_Chunk::fill_data_block (char * data_start)
 
 	data_start += 4;
 
-	for (int i = 0; i<((signed) chunk_size-12); i++)
-		data_start[i] = data[i];
+	// The notes hold data_size bytes, and the chunk is rounded up to the next 4 (size_chunk). So the notes are copied, and the rounding
+	// is written as zeros: copying the rounded size read up to 3 bytes past the notes, from whatever memory came after them, and wrote
+	// them into the saved level (changed 2026-12-06 for the AvP port; tests/object_notes_test.cpp)
+	size_t const room = (chunk_size > 12) ? (size_t)chunk_size - 12 : 0;
+	size_t const notes = (data_size < room) ? data_size : room;
+
+	memcpy(data_start, data, notes);
+	memset(data_start + notes, 0, room - notes);
 }
 
 Object_Notes_Chunk::~Object_Notes_Chunk ()
