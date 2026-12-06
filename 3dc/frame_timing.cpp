@@ -151,6 +151,13 @@ void FrameTiming_SetFrameNumber(int frame)
 	thisFrame.frame = frame;
 }
 
+// This frame's number as the log gives it: the shadow pass's, or on a frame with no shadow pass, the one FrameTiming_FrameShown will give it (the
+// frames shown, this one counted). Added 2026-12-05 for the AvP port, so the look under the water's log can say which frame it means
+int FrameTiming_FrameNumber()
+{
+	return thisFrame.frame != 0 ? thisFrame.frame : framesShown + 1;
+}
+
 void FrameTiming_CountPlacesChanged(int places)
 {
 	thisFrame.placesChanged += places;
@@ -279,12 +286,12 @@ static void ReportCardTimes(UINT64 ticksPerSecond)
 		allOfIt += milliseconds;
 	}
 
-	char line[400];
+	char line[512];
 	_snprintf(line, sizeof(line) - 1,
-		"card: %.1f ms: scene %.1f, surface pictures %.1f, light total %.1f, prisms sent %.1f for %d corners, prisms kept %.1f for %d corners, clearing the stencil %.1f, shading %.1f, softening %.1f, dimming %.1f, adding lights %.1f, after %.1f",
+		"card: %.1f ms: scene %.1f, surface pictures %.1f, light total %.1f, prisms sent %.1f for %d corners, prisms kept %.1f for %d corners, clearing the stencil %.1f, shading %.1f, softening %.1f, dimming %.1f, adding lights %.1f, after %.1f, AvPx water %.0f us",
 		allOfIt, stageTotal[kStageScene], stageTotal[kStageSurfacePictures], stageTotal[kStageLightTotal], stageTotal[kStagePrismsSent], cornersSent,
 		stageTotal[kStagePrismsKept], cornersKept, stageTotal[kStageClearing], stageTotal[kStageShading], stageTotal[kStageSoftening], stageTotal[kStageDimming],
-		stageTotal[kStageAddingLights], stageTotal[kStageAfter]);
+		stageTotal[kStageAddingLights], stageTotal[kStageAfter], stageTotal[kStageWater] * 1000.0);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -368,8 +375,9 @@ void FrameTiming_Mark(FrameStage stage)
 		return;
 	}
 
-	// one place is always left for the end of the frame
-	if (marksUsed >= kMostMarks - 1 && stage != kStageAfter)
+	// one place is always left for the end of the frame, and none is ever taken past the last: since 2026-12-05 a frame has a second kStageAfter mark,
+	// before AvPx's water, and two of them could otherwise both take the last place, the second past the end of marks
+	if (marksUsed >= kMostMarks || (marksUsed >= kMostMarks - 1 && stage != kStageAfter))
 	{
 		return;
 	}
