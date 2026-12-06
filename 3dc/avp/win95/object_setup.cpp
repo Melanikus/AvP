@@ -35,6 +35,9 @@
 // Modified 2026-12-06 for the AvP port:
 //   a placed hierarchy sequence's time is the exact sum in whole numbers, held to what an int holds, where a long time made the
 //   real number it was worked out in too big for an int (level_numbers.h)
+// Modified 2026-12-06 for the AvP port:
+//   LevelNameIsAPlacedNpc asks a set of the placed NPCs' names in one step (placed_npc_names.h), where it walked the level's whole list
+//   of what it places for each link that found nothing, which took minutes on a level file with many of both
 #ifdef DAVEW
 	#define DB_LEVEL 1
 #else
@@ -101,6 +104,7 @@
 #include "3dc.h"
 #include "logString.h"
 #include "level_file_name.h"
+#include "placed_npc_names.h"   // the names of the NPCs the level places, asked in one step whether a name is one
 
 extern MAPSETVDB chnk_playcam_vdb;
 extern int GlobalAmbience;
@@ -138,6 +142,7 @@ struct LocationGroupDieRoll
 };
 
 static List <BehaviourBlockData*> Behav_List;
+static PlacedNpcNames placedNpcNames;   // the names of the NPCs in that list, kept as they join it and let go with it
 static List <LocationGroupDieRoll*> DieRoll_List;
 
 const char * light_set_name = "NORMALLT";
@@ -599,18 +604,9 @@ void create_strategies_from_list ()
 
 bool LevelNameIsAPlacedNpc(const char *name)
 {
-	// The level's list keeps every NPC it places, including those this machine leaves out in a network game
-	for(LIF<BehaviourBlockData*> blif(&Behav_List);!blif.done();blif.next())
-	{
-		BehaviourBlockData* bbd=blif();
-
-		if (BehaviourIsAnNpcTheHostRuns(bbd->sb_type) && memcmp(&bbd->id, name, sizeof(bbd->id)) == 0)
-		{
-			return true;
-		}
-	}
-
-	return false;
+	// The level's list keeps every NPC it places, including those this machine leaves out in a network game. Their names are kept in a
+	// set as they join it, so this is one question however much the level places (placed_npc_names.h says why).
+	return placedNpcNames.Has(name);
 }
 
 // object_setup.hpp. Added 2026-12-02 by Melanikus (Frost)
@@ -693,6 +689,12 @@ void AddToBehaviourList(const char* name,const ObjectID &ID,AVP_BEHAVIOUR_TYPE s
 	}
 
 	Behav_List.add_entry(bbd);
+
+	// an NPC's name goes in the set too, the name the list keeps, for LevelNameIsAPlacedNpc
+	if (BehaviourIsAnNpcTheHostRuns(sb_type))
+	{
+		placedNpcNames.Add(&bbd->id);
+	}
 }
 
 void deallocate_behaviour_list()
@@ -891,6 +893,9 @@ void deallocate_behaviour_list()
 		#endif
 		Behav_List.delete_first_entry();
 	}
+
+	// and the NPCs' names with them
+	placedNpcNames.Forget();
 }
 
 static void add_simple_animation (Object_Chunk * ob, int list_pos, MODULE * mod)
