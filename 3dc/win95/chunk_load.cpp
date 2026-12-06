@@ -2,6 +2,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   a sub-shape's animation (a fragment's, a morph frame's or a skin's) is set up from the sub-shape as what it is, a chunk with children,
 //   never cast to a whole shape, which it isn't
+//   a shape's name is added up as an unsigned number, so even a name long enough to run over gives a defined result
 // Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
 //   a level with no list of pictures (no BMPNAMES) has no list of picture numbers to look in: each of its textured polygons is made a line, as one whose picture can't be had
 //   the level editor's count of missing pictures (R_SetEditorCountMissingPictures): each of the level's own pictures that can't be loaded is named in the log and counted, with the
@@ -437,16 +438,20 @@ int ShapeInMSL::HashPtrFunc(SHAPEHEADER *shp)
 	return (int)p;
 }
 
+// Which of the table's lists a shape's name goes in: its letters added up, capitals and small letters alike, and the last 6 bits kept.
+// They're added up as an unsigned number. A level file can hold a name long enough to add up past what a signed int holds (8,421,505
+// letters of 255), and C++ leaves what that does undefined, where an unsigned number just starts again from 0. A name too short to get
+// there, which is every name in the game's own files, goes in the same list either way (tests/level_pictures_test.cpp, 8).
 int ShapeInMSL::HashNameFunc(char const *nam)
 {
-	int v = 0;
+	unsigned int v = 0;
 
 	while (*nam)
 	{
 		v += (unsigned char)toupper(*nam++);
 	}
 
-	return v & SIM_HASH_MASK;
+	return (int)(v & SIM_HASH_MASK);
 }
 
 ShapeInMSL const *ShapeInMSL::GetByMSL(int pos)
