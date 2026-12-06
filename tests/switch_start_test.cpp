@@ -29,7 +29,9 @@
 // HOW IT RUNS
 //
 // tests/build.ps1 compiles this with tests/switch_start_test.args, which builds the two switch files with it, and the program gives back
-// a non-zero result if any check failed.
+// a non-zero result if any check failed. It builds the game's own 3dc/avp/water_rings.cpp too, never a stand-in for it: each switch's
+// frame begins with WaterRings_StaticFrameBegins (water_rings.h), which does nothing to a switch with no dynamics, as every switch here
+// is. (Modified 2026-12-06 for the AvP port: water_rings.cpp built with it, since the switches call it.)
 
 #include "3dc.h"
 #include "inline.h"
