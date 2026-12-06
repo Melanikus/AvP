@@ -4,6 +4,11 @@
 //   (level_log.h FileLogCapHeld)
 //   an AI module's list of neighbours is asked whether a module is in it in one step (ai_module_neighbours.h), where it was walked for
 //   each entry the level file gives, which took minutes with a million entries
+//   LoadModuleData, the Debug build's half of the level editor's Link with AVP, is in its own file now, module_link_game.cpp
+//   copy_rif_data: in a Debug build with -keeprif, a module with no links of its own gets its list from AllocateMem, as a module with
+//   links does, because Link with AVP frees a module's list when it gives it new links
+//   build_hierarchy: a sequence's frames come in their places from get_frames_by_place, which checks each place, instead of each going
+//   straight into the place it names; a model whose sections can't be built stops the game, and says why (Stop_On_Model)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
@@ -690,18 +695,24 @@ Global_Hierarchy_Store::~Global_Hierarchy_Store()
 void ChangeWindowsSize(uint32_t width, uint32_t height);
 SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
 
-// A model file doesn't hold what the game needs from it (the list, and the reasons, are in model_needs.cpp). The game stops
-// here, the way it does for a file that won't load at all. An empty part means the whole model isn't in the file.
-static void Stop_On_Bad_Model(const char * file, const char * hierarchy, const char * part)
+// A model file doesn't hold what the game needs from it. The game stops here, the way it does for a file that won't load at all,
+// and says why.
+static void Stop_On_Model(const char * file, const char * hierarchy, std::string const & why)
 {
 	// the names come from the file, so they can be any length: no fixed-size buffer
-	std::string message = std::string("Error loading model \"") + hierarchy + "\" from file " + file + ": ";
-	message += part ? std::string("it has no part called \"") + part + "\"" : std::string("it isn't in the file");
+	std::string const message = std::string("Error loading model \"") + hierarchy + "\" from file " + file + ": " + why;
 
 	LogErrorString(message);
 	ChangeWindowsSize(1, 1);
 	avp_MessageBox(message.c_str(), MB_OK + MB_SYSTEMMODAL);
 	avp_exit(0x111);
+}
+
+// A part the game needs is missing from the model (the list, and the reasons, are in model_needs.cpp). An empty part means the whole
+// model isn't in the file.
+static void Stop_On_Bad_Model(const char * file, const char * hierarchy, const char * part)
+{
+	Stop_On_Model(file, hierarchy, part ? std::string("it has no part called \"") + part + "\"" : std::string("it isn't in the file"));
 }
 
 void Global_Hierarchy_Store::add_hierarchy (List <Object_ShapeNum_Pair *> & osnp_lst, Object_Hierarchy_Chunk * ohc)
@@ -749,6 +760,15 @@ void Global_Hierarchy_Store::add_hierarchy (List <Object_ShapeNum_Pair *> & osnp
 	{
 		delete time_list.first_entry();
 		time_list.delete_first_entry();
+	}
+
+	// A model whose sections can't all be built goes no further: build_hierarchy gives back 0 when a sequence has no frames, or they
+	// don't fit their places. The check as the level is read (can_be_built, hierarchy_chunk.cpp) refuses such a file first, so this is
+	// only a second line.
+	if (!hd->hierarchy_root)
+	{
+		Stop_On_Model(riffname, hd->hierarchy_name,
+			"a sequence has no frames, or they don't fit their places, so its parts can't all be built");
 	}
 
 	hd->hierarchy_root->flags |= section_is_master_root;
@@ -1233,21 +1253,17 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 				seqa_p->sequence_id = GetSequenceID (oashc->sequence_number, oashc->sub_sequence_number);
 				seqa_p->Time = get_time_from_sequence_id(seqa_p->sequence_id);
 
-				List <Object_Animation_Sequence_Frame_Chunk	*> f_list;
-				seqi()->get_frames(&f_list);
+				// The frames in their places: frame_array[n] is the frame whose place is n. A level with a place outside the list or taken
+				// twice, or a sequence with no frames, was refused as it was read (can_be_built, hierarchy_chunk.cpp). This asks again, with
+				// the same check, rather than rely on that: a section it can't build isn't built, as a section inside it that can't be isn't.
+				std::vector <Object_Animation_Sequence_Frame_Chunk *> frame_array;
 
-				GLOBALASSERT (f_list.size());
-
-				int num_frames=f_list.size();
-				Object_Animation_Sequence_Frame_Chunk ** frame_array= new Object_Animation_Sequence_Frame_Chunk*[num_frames];
-				
-				LIF<Object_Animation_Sequence_Frame_Chunk *> fli(&f_list);
-
-				for (; !fli.done(); fli.next())
+				if (!seqi()->get_frames_by_place(&frame_array) || frame_array.empty())
 				{
-					GLOBALASSERT(fli()->frame_ref_no<num_frames);
-					frame_array[fli()->frame_ref_no]=fli();
+					return 0;
 				}
+
+				int num_frames = (int)frame_array.size();
 				KEYFRAME_DATA ** next_frame_ptr=&seqa_p->first_frame;
 				KEYFRAME_DATA * delta_frame=0;
 
@@ -1352,8 +1368,6 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 					kfd->Next_Frame=seqa_p->first_frame;
 				}
 				seqa_p->last_frame = kfd;
-
-				delete[] frame_array;
 
 				if (delta_frame)
 				{
@@ -2506,7 +2520,19 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 			}
 			else
 			{
-				MainScene.sm_module[i].m_vmptr = (VMODULE *)PoolAllocateMem(sizeof(VMODULE) * (2));
+				// With -keeprif, a Debug build's Link with AVP may give this module links, and frees this list to do it (module_link_game.cpp),
+				// so the list must be the game's own memory then, as a list of links from the level's file is, above. Freeing pool memory
+				// breaks the heap. A Release build has no Link with AVP, so its list stays in the pool, which frees it with the level.
+#if debug
+				if(KeepMainRifFile)
+				{
+					MainScene.sm_module[i].m_vmptr = (VMODULE *)AllocateMem(sizeof(VMODULE) * (2));
+				}
+				else
+#endif
+				{
+					MainScene.sm_module[i].m_vmptr = (VMODULE *)PoolAllocateMem(sizeof(VMODULE) * (2));
+				}
 				if (!MainScene.sm_module[i].m_vmptr)
 				{
 					memoryInitialisationFailure = 1;
@@ -3154,6 +3180,8 @@ void DeallocateLoadedShapeheader(SHAPEHEADER * shp)
 }
 
 
+extern int ModuleArraySize;   // how many places the module list has (view.cpp), set as a level loads (module.cpp)
+
 void DeallocateModules()
 {
 	#if !USE_LEVEL_MEMORY_POOL
@@ -3178,6 +3206,11 @@ void DeallocateModules()
 	#endif
 	MainScene.sm_module=0;
 	MainScene.sm_marray=0;
+
+	// The list's length goes with the list (modified 2026-12-06 for the AvP port). Kept, it said the last level's modules were still there,
+	// and until the next level set it again the game's whole-list search (pvisible.cpp ModuleFromPosition, with no module to start from)
+	// and the level editor's loops over the modules read through a list of 0
+	ModuleArraySize = 0;
 
 
 	#if !USE_LEVEL_MEMORY_POOL
@@ -3257,163 +3290,6 @@ RIFFHANDLE avp_load_rif_non_env(const char *fname)
 {
 	return load_rif_non_env(fname); 
 }
-
-
-#if debug
-
-extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
-
-void LoadModuleData()
-{
-	GLOBALASSERT(env_rif);
-
-	HANDLE file = avp_CreateFile ("avp_rifs/module.bbb", GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_FLAG_RANDOM_ACCESS, 0);
-	unsigned long byteswritten;
-	WriteFile(file,&Global_VDB_Ptr->VDB_World,sizeof(VECTORCH),&byteswritten,0);
-	WriteFile(file,&Global_VDB_Ptr->VDB_Mat,sizeof(MATRIXCH),&byteswritten,0);
-	
-	CloseHandle(file);
-
-	file = avp_CreateFile ("avp_rifs/module.aaa", GENERIC_READ, 0, 0, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, 0);
-
-	if(file==INVALID_HANDLE_VALUE) return;
-
-	if(!env_rif->fc)
-	{
-		CloseHandle(file);
-		NewOnScreenMessage("MODULE UPDATING REQUIRES -KEEPRIF OPTION.");
-		return;
-	}
-
-	int file_size = GetFileSize(file, 0);
-	GLOBALASSERT((file_size % 4)==0);
-	int pos=0;
-	unsigned long bytesread;
-	{
-		// the 60-byte name field; one spare byte, always 0, ends the scans below
-		char name[61] = { 0 };
-		ReadFile(file,name,60,&bytesread,0);
-		
-		int i=0;
-		char* name1=&name[0];
-		while(name[i])
-		{
-			if(name[i]=='/' || name[i]==':')
-			{
-				name1=&name[i+1];
-			}
-			i++;
-		}
-		i=0;
-		char* name2=&env_rif->fc->filename[0];
-		while(env_rif->fc->filename[i])
-		{
-			if(env_rif->fc->filename[i]=='/' || env_rif->fc->filename[i]==':')
-			{
-				name2=&env_rif->fc->filename[i+1];
-			}
-			i++;
-		}
-
-		if(_stricmp(name1,name2))
-		{
-			CloseHandle(file);
-			DeleteFile("avp_rifs/module.aaa");
-			return;
-		}
-	}
-	pos+=60;
-
-	while(pos<file_size)
-	{
-		int obj_index;
-		ReadFile(file,&obj_index,4,&bytesread,0);
-		pos+=4;
-
-		Object_Chunk* obj=env_rif->fc->get_object_by_index(obj_index);
-		GLOBALASSERT(obj);
-		GLOBALASSERT(obj->program_object_index!=-1);
-		MODULE* this_mod=&MainScene.sm_module[obj->program_object_index+2];
-
-		int numlinks;
-		ReadFile(file,&numlinks,4,&bytesread,0);
-		pos+=4;
-
-		if(!numlinks) continue;
-
-		if(this_mod->m_vmptr)
-			DeallocateMem(this_mod->m_vmptr);
-
-		this_mod->m_vmptr = (VMODULE *)AllocateMem(sizeof(VMODULE) * (numlinks+1));
-
-		int vmac_no = 0;
-		int vmod_no = 0;
-		while (vmac_no < numlinks)
-		{
-			int linked_index;
-			int branch_no;
-			ReadFile(file,&linked_index,4,&bytesread,0);
-			ReadFile(file,&branch_no,4,&bytesread,0);
-			pos+=8;
-
-			Object_Chunk* linked_module=env_rif->fc->get_object_by_index(linked_index);
-
-			GLOBALASSERT(linked_module);
-			if (linked_module && linked_module->program_object_index!=-1)
-			{
-				
-				this_mod->m_vmptr[vmod_no].vmod_type = vmtype_vmodule;
-				*((int *)this_mod->m_vmptr[vmod_no].vmod_name) = vmac_no;
-				if (branch_no)
-				{
-					this_mod->m_vmptr[vmod_no].vmod_instr = vmodi_bra_vc;
-				}
-				else
-				{
-					this_mod->m_vmptr[vmod_no].vmod_instr = vmodi_null;
-				}
-
-				this_mod->m_vmptr[vmod_no].vmod_data.vmodidata = branch_no;
-
-				this_mod->m_vmptr[vmod_no].vmod_mref.mref_ptr = &MainScene.sm_module[linked_module->program_object_index+2];
-				this_mod->m_vmptr[vmod_no].vmod_dir.vx = 0;
-				this_mod->m_vmptr[vmod_no].vmod_dir.vy = 0;
-				this_mod->m_vmptr[vmod_no].vmod_dir.vz = 0;
-
-				this_mod->m_vmptr[vmod_no].vmod_angle = 0;
-				this_mod->m_vmptr[vmod_no].vmod_flags = 0;
-				vmod_no ++;
-			}
-
-			vmac_no ++;
-		}
-		for(int j=0;j<vmac_no;j++)
-		{
-			if(this_mod->m_vmptr[j].vmod_data.vmodidata)
-			{
-				int k;
-				for(k=j+1;k<vmod_no;k++)
-				{
-					if(*((int *)this_mod->m_vmptr[k].vmod_name)>=this_mod->m_vmptr[j].vmod_data.vmodidata)
-					{
-						this_mod->m_vmptr[j].vmod_data.vmodidata_ptr=&this_mod->m_vmptr[k];
-						break;
-					}
-				}
-				if(k==vmod_no)
-				{
-					this_mod->m_vmptr[j].vmod_data.vmodidata_ptr=&this_mod->m_vmptr[k];
-				}
-			}
-		}
-		this_mod->m_vmptr[vmod_no].vmod_type = vmtype_term;
-		*((int *)this_mod->m_vmptr[vmod_no].vmod_name) = vmac_no;
-	}
-	
-	CloseHandle(file);
-	DeleteFile("avp_rifs/module.aaa");
-}
-#endif
 
 void setup_preplaced_decals(File_Chunk* fc,Environment_Data_Chunk* edc)
 {
@@ -4788,6 +4664,11 @@ void AvPxData_ForgetLevel()
 
 	AvPxFallCount = 0;
 	rideIndices.clear();   // the last level's AVPXRIDE records (each track object's carriesRiders comes from its own level's list, FALSE unless kept)
+
+	// and what of them was on screen: the frame's marks are set only by a level's HUD pass, so the next level's surfaces and falls would meet
+	// the last level's marks in the frames before its own first pass (d3d_render.cpp)
+	AvPxWater_ForgetMarks();
+	AvPxFall_ForgetSpray();   // the falls' marks, with their spray and ripples, as a read does once its falls are in
 }
 
 void AvPxData_ReadLevel(RIFFHANDLE level)

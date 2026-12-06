@@ -80,8 +80,8 @@ struct Kind
 static Kind const kinds[] =
 {
 	{ "ADJMDLEP", { 0, 0, 0 }, "Adjacent_Module_Entry_Points_Chunk" },
-	{ "AIMODMAS", { "MODULEDT", 0, 0 }, "AI_Module_Master_Chunk" },
-	{ "AIMODSLA", { "MODULEDT", 0, 0 }, "AI_Module_Slave_Chunk" },
+	{ "AIMODMAS", { "RBOBJECT", "MODULEDT", 0 }, "AI_Module_Master_Chunk" },
+	{ "AIMODSLA", { "RBOBJECT", "MODULEDT", 0 }, "AI_Module_Slave_Chunk" },
 	{ "ALTLOCAT", { 0, 0, 0 }, "Object_Alternate_Locations_Chunk" },
 	{ "AMBIENCE", { 0, 0, 0 }, "Lighting_Ambience_Chunk" },
 	{ "ANIFRADT", { "ANIMSEQU", "ANIMFRAM", 0 }, "Anim_Shape_Frame_Data_Chunk" },
@@ -139,7 +139,7 @@ static Kind const kinds[] =
 	{ "MATCHIMG", { 0, 0, 0 }, "Matching_Images_Chunk" },
 	{ "MODACOUS", { 0, 0, 0 }, "Module_Acoustics_Chunk" },
 	{ "MODFLAGS", { 0, 0, 0 }, "Module_Flag_Chunk" },
-	{ "MODULEDT", { 0, 0, 0 }, "Object_Module_Data_Chunk" },
+	{ "MODULEDT", { "RBOBJECT", 0, 0 }, "Object_Module_Data_Chunk" },
 	{ "MODZONE", { 0, 0, 0 }, "Module_Zone_Chunk" },
 	{ "OBANALLS", { 0, 0, 0 }, "Object_Animation_All_Sequence_Chunk" },
 	{ "OBANSEQC", { 0, 0, 0 }, "Object_Animation_Sequence_Chunk" },

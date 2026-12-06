@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -7,6 +10,7 @@
 //   what comes after a name or a list is only read while it's still inside the chunk
 //   where a shape's pieces go has to be inside the level, as CheckPlace in chunk.hpp says
 
+#include <stdint.h>
 #include "chunk_fragments.hpp"
 
 //macro for helping to force inclusion of chunks when using libraries
@@ -73,7 +77,7 @@ Fragment_Type_Data_Chunk::Fragment_Type_Data_Chunk(Chunk_With_Children* const pa
 	char const * const start = data;
 	size_t length = 0;
 	frag_type_name = CopyNameFromChunk(start, chunk_bytes, data, &length);
-	data += (length+4)&~3;
+	StepPastName(start, chunk_bytes, data, length);
 
 	pad1 = ReadFromChunk<int>(start, chunk_bytes, data);
 	pad2 = ReadFromChunk<int>(start, chunk_bytes, data);
@@ -131,7 +135,7 @@ Fragment_Type_Shape_Chunk::Fragment_Type_Shape_Chunk(Chunk_With_Children* const 
 	char const * const start = data;
 	size_t length = 0;
 	name = CopyNameFromChunk(start, chunk_bytes, data, &length);
-	data += (length+4)&~3;
+	StepPastName(start, chunk_bytes, data, length);
 
 	num_fragments = ReadFromChunk<int>(start, chunk_bytes, data);
 	CheckPieceCount(this, num_fragments, "a fragment type's piece (FRGTYPSC)");   // 0 to MostPiecesFromOneBreak (added 2026-12-05 for the AvP port)
@@ -198,9 +202,11 @@ Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk(Chunk_With_Children* const 
 :Chunk(parent,"FRGSOUND")
 {
 	char const * const chunk_start = data;
-	inner_range=*(unsigned long*)data;
+	// The file keeps each as 4 bytes, so each is read as 4 bytes (uint32_t). An unsigned long is 4 bytes in Windows, 32-bit or 64-bit,
+	// but 8 on some other 64-bit systems, where reading one here would take in the next number's bytes too.
+	inner_range=*(uint32_t const *)data;
 	data+=4;
-	outer_range=*(unsigned long*)data;
+	outer_range=*(uint32_t const *)data;
 	data+=4;
 
 	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
@@ -230,9 +236,10 @@ void Fragment_Type_Sound_Chunk::fill_data_block(char* data_start)
 	*((int *) data_start) = chunk_size;
 	data_start += 4;
 	
-	*(unsigned long*)data_start=inner_range;
+	// written as the 4 bytes the file keeps for each (see the reader above)
+	*(uint32_t*)data_start=(uint32_t)inner_range;
 	data_start+=4;
-	*(unsigned long*)data_start=outer_range;
+	*(uint32_t*)data_start=(uint32_t)outer_range;
 	data_start+=4;
 
 	*(int*)data_start=max_volume;

@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   whether a sequence can be played checks its frames' places itself, with the same check as the level is read: FramesByPlace
+//   the game's model building gets a sequence's frames in their places with that check too: get_frames_by_place
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it
 //   counted lists are measured against their chunks before they're made
@@ -13,6 +16,7 @@
 #include "animation_objects.hpp"
 #include "list_tem.hpp"
 #include <math.h>
+#include <vector>
 
 //macro for helping to force inclusion of chunks when using libraries
 FORCE_CHUNK_INCLUDE_IMPLEMENT(animation_objects)
@@ -203,28 +207,41 @@ Object_Animation_Sequence_Header_Chunk * Object_Animation_Sequence_Chunk::get_he
 
 // Each frame says which place it takes in its sequence, and the game puts it straight in that place, in a list just big enough to hold them all. So every
 // number has to be a place in the list, or it would write past the end, and no two can be the same, or a place would be left empty for the game to read.
-void Object_Animation_Sequence_Chunk::post_input_processing()
+// This puts the frames in *placed by their places, and says false when a place is outside the list or taken twice. The check as the level is read and
+// can_be_played both use it, so neither relies on the other having run. (Changed 2026-12-06 for the AvP port: can_be_played wrote each frame's start
+// into its place unchecked, safe only because the level's check had run first.)
+static bool FramesByPlace(List <Object_Animation_Sequence_Frame_Chunk *> & frames, std::vector <Object_Animation_Sequence_Frame_Chunk *> * placed)
 {
-	List <Object_Animation_Sequence_Frame_Chunk *> frames;
-	get_frames(&frames);
+	int const num_places = frames.size();
 
-	int const num_frames = frames.size();
-	bool * const place_taken = new bool [num_frames] ();
+	placed->assign((size_t)num_places, 0);
 
 	for (LIF<Object_Animation_Sequence_Frame_Chunk *> frame(&frames); !frame.done(); frame.next())
 	{
 		int const place = frame()->frame_ref_no;
 
-		if (place < 0 || place >= num_frames || place_taken[place])
+		if (place < 0 || place >= num_places || (*placed)[place])
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-			break;
+			return false;
 		}
 
-		place_taken[place] = true;
+		(*placed)[place] = frame();
 	}
 
-	delete[] place_taken;
+	return true;
+}
+
+void Object_Animation_Sequence_Chunk::post_input_processing()
+{
+	List <Object_Animation_Sequence_Frame_Chunk *> frames;
+	get_frames(&frames);
+
+	std::vector <Object_Animation_Sequence_Frame_Chunk *> placed;
+
+	if (!FramesByPlace(frames, &placed))
+	{
+		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	}
 
 	Chunk_With_Children::post_input_processing();
 }
@@ -265,12 +282,13 @@ bool Object_Animation_Sequence_Chunk::can_be_played()
 		return false;
 	}
 
-	// The file can hold them in any order, and each says which place it takes
-	signed long * const starts = new signed long [num_frames];
+	// The file can hold them in any order, and each says which place it takes. A place outside the list, or one taken twice, refuses the level as it's
+	// read, and this refuses it again rather than rely on that (FramesByPlace)
+	std::vector <Object_Animation_Sequence_Frame_Chunk *> placed;
 
-	for (LIF<Object_Animation_Sequence_Frame_Chunk *> frame(&frames); !frame.done(); frame.next())
+	if (!FramesByPlace(frames, &placed))
 	{
-		starts[frame()->frame_ref_no] = frame()->at_frame_no;
+		return false;
 	}
 
 	bool good = true;
@@ -278,10 +296,8 @@ bool Object_Animation_Sequence_Chunk::can_be_played()
 
 	for (int i = 0; i < num_frames && good; i++)
 	{
-		good = StartTimeFits(starts[i], earliest);
+		good = StartTimeFits(placed[i]->at_frame_no, earliest);
 	}
-
-	delete[] starts;
 
 	return good;
 }
@@ -296,6 +312,15 @@ void Object_Animation_Sequence_Chunk::get_frames(List <Object_Animation_Sequence
 		pList->add_entry((Object_Animation_Sequence_Frame_Chunk *)cli());
 	}
 	
+}
+
+// The frames in their places, with the same check as the level is read (FramesByPlace, above). The game builds a model's sequences from
+// this (build_hierarchy, projload.cpp), and it used to put each frame straight into the place the frame names.
+bool Object_Animation_Sequence_Chunk::get_frames_by_place(std::vector <Object_Animation_Sequence_Frame_Chunk *> * placed)
+{
+	List <Object_Animation_Sequence_Frame_Chunk *> frames;
+	get_frames(&frames);
+	return FramesByPlace(frames, placed);
 }
 
 ////////////////////////////////

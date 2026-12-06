@@ -2,9 +2,13 @@
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   removed the code that read a shape stored in a level as a raw copy of memory
 //   a level file can only ask for so many pictures, so its handle keeps count
+// Modified 2026-12-06 for the AvP port:
+//   added ShapeCopyBytes, what a file's shapes take once copied, and BytesPlus and BytesTimes, the sums it adds them up with
 
 #ifndef _chnkload_hpp
 #define _chnkload_hpp 1
+
+#include <limits.h>   // ULLONG_MAX, where BytesPlus and BytesTimes stop (added 2026-12-06 for the AvP port)
 
 #include "chunk_load.h"
 #include "TextureManager.h"
@@ -59,6 +63,24 @@ extern texID_t load_rif_bitmap (char const * fname, BMPN_Flags flags);
 
 // project specific shape pre processing - usually merge polys
 extern void pre_process_shape (RIFFHANDLE, ChunkShape &, Chunk_With_Children * shape_chunk, int flags);
+
+// HOW MUCH A FILE'S SHAPES TAKE ONCE COPIED (added 2026-12-06 for the AvP port). The most that copying this file's shapes into the
+// game can ask for, in bytes: a copy of each shape for every object that uses it, and one of each shape no object uses. Its comment
+// in chunk_load.cpp says how it's counted. try_load_rif and load_rif_non_env refuse a file whose total is more than
+// MostShapeCopyBytesForALevel (chunk.hpp).
+unsigned long long ShapeCopyBytes(File_Chunk * file);
+
+// A sum and a product of numbers of bytes, for ShapeCopyBytes. One too big to hold stays at the largest number there is, so it's
+// refused like any total past the most, and never comes back round to a small one. (Added 2026-12-06 for the AvP port.)
+inline unsigned long long BytesPlus(unsigned long long a, unsigned long long b)
+{
+	return a > ULLONG_MAX - b ? ULLONG_MAX : a + b;
+}
+
+inline unsigned long long BytesTimes(unsigned long long a, unsigned long long b)
+{
+	return a != 0 && b > ULLONG_MAX / a ? ULLONG_MAX : a * b;
+}
 
 struct _RifHandle : Project_RifHandle
 {
