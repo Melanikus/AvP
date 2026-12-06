@@ -2389,7 +2389,9 @@ void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDER
 
 	// THE SUN ON THE GUN (a first look): on a frame the sun lights the gun, its list is drawn with lightGunSun.psh, and a solid polygon of the
 	// gun carries how squarely each corner faces the sun in its specular colour's alpha, which the game never used (always 0). Every other
-	// polygon keeps 0 there, because pixel.psh adds that alpha to the picture's own
+	// polygon keeps 0 there, because pixel.psh adds that alpha to the picture's own. So a see-through part of the gun (a glow, a muzzle
+	// flash) gets no facing, but it is in the same list: outdoors it still gets the shade's share, and is that much brighter in open
+	// shade. A limit of this first look, for the look on screen to judge
 	bool const gunInTheSun = gunLayer && GunSunIsLitThisFrame();
 	bool const facesTheSun = gunInTheSun && RenderPolygon.TranslucencyMode == TRANSLUCENCY_OFF;
 
@@ -9882,8 +9884,9 @@ static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 // none of them. So on a frame the sun lights the gun they are drawn with lightGun.vsh and lightGunSun.psh, which add the sun's light the
 // way the sun's own pass adds it to a wall (shaders/lightGunSun.psh says how). That frame is one the sun is drawn (SunIsDrawnThisFrame), in
 // normal vision (the other visions light the gun their own way), with the two shaders there; a folder or a card without them draws the gun
-// as it always was. Its numbers go in lightSun.psh's own registers, c1 to c10 (SunLight_ForThisFrame), and its two pictures on samplers 4
-// and 5, read point by point to their edges, as the water reads them (THE SUN ON THE WATER); everything is put back after the gun
+// as it always was. Its numbers go in the sun's pass's own registers, c1 to c10 (shaders/sunPass.fxh; SunLight_ForThisFrame), and its two
+// pictures on samplers 4 and 5, read point by point to their edges, as the water reads them (THE SUN ON THE WATER); everything is put back
+// after the gun
 int const kGunSunConstants = 1;
 int const kGunSunSamplers[2] = { 4, 5 };
 static DWORD gunSunSamplerWas[2][5] = { { 0 } };
