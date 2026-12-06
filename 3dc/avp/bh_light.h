@@ -1,3 +1,6 @@
+// Modified 2026-12-06 for the AvP port:
+//   a placed light's kind and on/off kind are each held in an int, so any number a level or a save gives them is one of their values
+
 typedef enum light_state
 {
 	Light_State_Standard,
@@ -20,14 +23,26 @@ typedef enum light_on_off_state
 
 }LIGHT_ON_OFF_STATE;
 
-typedef enum light_type
+// HELD IN AN INT (added 2026-12-06 for the AvP port; tests/switch_light_enums_test.cpp). A placed light's kind comes from a level file
+// (a PLOBJLIT chunk's light type, object_setup.cpp) or a save, with no check. With no type of its own, the enum's values would be only
+// 0 to 3, the smallest range that holds the names below, and making it from any other number would be undefined in C++: the compiler
+// may assume it never happens. Held in an int, every int is one of its values, so a number the game has no name for falls through every
+// switch on it, as it did in 1999. Its size doesn't change: it was already an int's. The game's own levels give 0, 1 and 2 (surveyed
+// 2026-12-06).
+typedef enum light_type : int
 {
 	Light_Type_Standard,
 	Light_Type_Strobe,
 	Light_Type_Flicker,
 }LIGHT_TYPE;
 
-typedef enum light_on_off_type
+// HELD IN AN INT (added 2026-12-06 for the AvP port; tests/switch_light_enums_test.cpp). A placed light's on/off kind comes from a
+// level file (a PLOBJLIT chunk's on/off type, object_setup.cpp) or a save, with no check. With no type of its own, the enum's values
+// would be only 0 to 3, the smallest range that holds the names below, and making it from any other number would be undefined in C++:
+// the compiler may assume it never happens. Held in an int, every int is one of its values, so a number the game has no name for falls
+// through every switch on it, as it did in 1999. Its size doesn't change: it was already an int's. The game's own levels give 0, 1 and
+// 2 (surveyed 2026-12-06).
+typedef enum light_on_off_type : int
 {
 	Light_OnOff_Type_Standard,
 	Light_OnOff_Type_Fade,
