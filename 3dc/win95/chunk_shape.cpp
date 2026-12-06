@@ -33,9 +33,14 @@
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
 //   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
 //   in chunk.hpp (2026-12-06)
+//   a morph's chunks of frames find their sub-shapes in one list made once for the morph, not by walking its chunks for each frame
+//   (2026-12-06)
 
 #include <stdio.h>
 #include <math.h>
+#include <algorithm>
+#include <memory>
+#include <utility>
 #include <vector>
 
 #include "chunk.hpp"
@@ -2155,7 +2160,7 @@ Children for Shape_Morphing_Data_Chunk :
 
 
 Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk (Shape_Chunk * parent, const char *data, size_t size)
-: Chunk_With_Children (parent, "SHPMORPH"), parent_shape (parent), parent_sub_shape (0)
+: Chunk_With_Children (parent, "SHPMORPH"), parent_shape (parent), parent_sub_shape (0), sub_shapes_while_loading (0)
 {
 	const char * buffer_ptr = data;
 
@@ -2173,7 +2178,7 @@ Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk (Shape_Chunk * parent, cons
 }
 
 Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk (Shape_Sub_Shape_Chunk * parent, const char *data, size_t size)
-: Chunk_With_Children (parent, "SHPMORPH"), parent_shape (0), parent_sub_shape (parent)
+: Chunk_With_Children (parent, "SHPMORPH"), parent_shape (0), parent_sub_shape (parent), sub_shapes_while_loading (0)
 {
 	const char * buffer_ptr = data;
 
@@ -2187,6 +2192,80 @@ Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk (Shape_Sub_Shape_Chunk * pa
 		DynCreate(data);
 		data += *(int *)(data + 8);
 	}
+}
+
+// A morph's sub-shapes, in the order the file gives them, and a quick way to find the first one with a given number from a given place in
+// that order on. Each frame of a chunk of frames (below) names two sub-shapes by their numbers. Each chunk used to list the morph's
+// sub-shapes again, by walking all the morph's chunks, and each frame walked that list, so a morph of N chunks of frames, or of N frames
+// and N sub-shapes, took N x N steps to load; a 32 MB level file can hold hundreds of thousands of them (measured 2026-12-06 with the
+// game's loader: 65,535 chunks of frames in one morph took 26 seconds, and each doubling took four times as long). This lists them once,
+// and keeps each one's number and place sorted by number and then by place, so a look takes a few halvings of that list instead.
+// (Added 2026-12-06 for the AvP port.)
+class Morph_Sub_Shapes
+{
+public:
+
+	explicit Morph_Sub_Shapes (Shape_Morphing_Data_Chunk const * morph)
+	{
+		List<Chunk *> found;
+		morph->lookup_child ("SUBSHAPE", found);
+
+		for (LIF<Chunk *> each(&found); !each.done(); each.next())
+		{
+			Shape_Sub_Shape_Chunk * const sub_shape = (Shape_Sub_Shape_Chunk *) each();
+			Shape_Sub_Shape_Header_Chunk * const header = sub_shape->get_header();
+
+			// One with no header has no number, so it's never found, but it still takes its place in the order
+			if (header)
+			{
+				by_number.push_back (std::make_pair (header->file_id_num, (int) in_order.size()));
+			}
+
+			in_order.push_back (sub_shape);
+		}
+
+		std::sort (by_number.begin(), by_number.end());
+	}
+
+	// How many sub-shapes there are. A place this far along means none was found.
+	int count () const
+	{
+		return (int) in_order.size();
+	}
+
+	Shape_Sub_Shape_Chunk * at (int place) const
+	{
+		return in_order[place];
+	}
+
+	// The first place at or after from whose sub-shape has a header with this number, or count() when there's none
+	int first_numbered (int number, int from) const
+	{
+		std::vector<std::pair<int, int> >::const_iterator const found =
+			std::lower_bound (by_number.begin(), by_number.end(), std::make_pair (number, from));
+
+		return (found != by_number.end() && found->first == number) ? found->second : count();
+	}
+
+private:
+
+	std::vector<Shape_Sub_Shape_Chunk *> in_order;
+
+	// Each sub-shape with a header: its number, and its place in in_order
+	std::vector<std::pair<int, int> > by_number;
+};
+
+// Its chunks of frames find their sub-shapes in one list of them (Morph_Sub_Shapes, above), made here once for all of them, and thrown
+// away when they've finished. While they load, nothing makes or deletes a chunk, or changes a sub-shape's number: no chunk's
+// post_input_processing does (checked 2026-12-06; the code that deletes chunks is the editor's, and writing a file's). (Added 2026-12-06
+// for the AvP port.)
+void Shape_Morphing_Data_Chunk::post_input_processing()
+{
+	Morph_Sub_Shapes const sub_shapes (this);
+
+	sub_shapes_while_loading = &sub_shapes;
+	Chunk_With_Children::post_input_processing();
+	sub_shapes_while_loading = 0;
 }
 
 void Shape_Morphing_Data_Chunk::prepare_for_output()
@@ -2375,21 +2454,28 @@ void Shape_Morphing_Frame_Data_Chunk::prepare_for_output()
 }
 
 
+// Each frame names two sub-shapes by their numbers, found in the morph's list of them (Morph_Sub_Shapes, above): the morph lists them once
+// for all its chunks of frames while they load, and called at any other time, this lists them itself. Which ones are found is as it
+// always was: the first sub-shape is looked for from where the last look stopped, the second from the start of the list, and a frame is
+// made only when both are found. (Changed 2026-12-06 for the AvP port: each chunk listed the sub-shapes again, and each frame walked the
+// list, which took a time that grows with the square of their number; tests/chunk_lookups_test.cpp.)
 void Shape_Morphing_Frame_Data_Chunk::post_input_processing()
 {
-	List<Shape_Sub_Shape_Chunk *> shplist;
-	List<Chunk *> child_lists;
-
 	Shape_Morphing_Data_Chunk * pchnk = (Shape_Morphing_Data_Chunk *) parent;
 
-	pchnk->lookup_child("SUBSHAPE",child_lists);
+	std::unique_ptr<Morph_Sub_Shapes> own_list;
+	Morph_Sub_Shapes const * sub_shapes = pchnk->sub_shapes_while_loading;
 
-	while (child_lists.size()) {
-		shplist.add_entry((Shape_Sub_Shape_Chunk *)child_lists.first_entry());
-		child_lists.delete_first_entry();
+	if (!sub_shapes)
+	{
+		own_list.reset (new Morph_Sub_Shapes (pchnk));
+		sub_shapes = own_list.get();
 	}
 
-	LIF<Shape_Sub_Shape_Chunk *> sl(&shplist);
+	int const none = sub_shapes->count();
+
+	// Where the last look stopped: the next look for a frame's first sub-shape starts here
+	int place = 0;
 
 	for (int i = 0; i<num_frames; i++)
 	{
@@ -2403,14 +2489,11 @@ void Shape_Morphing_Frame_Data_Chunk::post_input_processing()
 		}
 		else
 		{
-			for (; !sl.done(); sl.next()) {
-				if (sl()->get_header())
-					if (sl()->get_header()->file_id_num == frame_store[i])
-						break;
-			}
-			if (!sl.done())
+			place = sub_shapes->first_numbered (frame_store[i], place);
+
+			if (place != none)
 			{
-				sh1a = sl();
+				sh1a = sub_shapes->at (place);
 			}
 		}
 
@@ -2420,14 +2503,11 @@ void Shape_Morphing_Frame_Data_Chunk::post_input_processing()
 		}
 		else
 		{
-			for (sl.restart(); !sl.done(); sl.next()) {
-				if (sl()->get_header())
-					if (sl()->get_header()->file_id_num == frame_store[i+1])
-						break;
-			}
-			if (!sl.done())
+			place = sub_shapes->first_numbered (frame_store[i+1], 0);
+
+			if (place != none)
 			{
-				sh2a = sl();
+				sh2a = sub_shapes->at (place);
 			}
 		}
 		if ((sh1a || sh1b) && (sh2a || sh2b))
