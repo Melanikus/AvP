@@ -21,6 +21,8 @@
 //   an item in a module's list of what it can see may have no flags, and a module only the flags a level maker can set
 // Modified 2026-12-06 for the AvP port:
 //   an object's notes are written back without reading past their end
+//   an object finds its level's name for its ID with one walk of its parent's chunks for all the objects, not one walk each
+//   a level file's objects join their shapes' lists without a walk of the list for each one (assoc_with_shape_first_time)
 
 #include <string>
 #include "chunk.hpp"
@@ -130,6 +132,33 @@ BOOL Object_Chunk::assoc_with_shape (Shape_Chunk * shpch)
 
 	return 1;
 
+}
+
+// assoc_with_shape, for the objects of a level file being read (File_Chunk::post_input_processing), each still with no shape. An
+// object is in a shape's list of objects exactly when its header names that shape: assoc_with_shape and deassoc_with_shape are the
+// only code that changes either, and they change both together. Given another shape than the object's own, deassoc_with_shape would
+// clear the header and leave the object in its shape's list. Its two callers here hand it the object's own shape (assoc_with_shape,
+// and Object_Chunk::destroy, which nothing calls), and the one function that can hand it another, Shape_Chunk::deassoc_with_object,
+// has no caller in the game or the level editor. So an object whose header names no shape is in no list, and it joins its shape's
+// list without the walk assoc_with_shape makes to see whether it's there already. With that walk, N objects of one shape took N x N
+// steps to load (CalculateID below gives the times). An object that already has a shape goes through assoc_with_shape, as before.
+// (Added 2026-12-06 for the AvP port.)
+BOOL Object_Chunk::assoc_with_shape_first_time (Shape_Chunk * shpch)
+{
+	Object_Header_Chunk * obhead = get_header();
+
+	if (!obhead) return 0;
+
+	if (obhead->associated_shape) return assoc_with_shape (shpch);
+
+	Shape_Header_Chunk * shphead = shpch->get_header();
+
+	if (!shphead) return 0;
+
+	obhead->associated_shape = shpch;
+	shphead->associated_objects_store.add_entry(this);
+
+	return 1;
 }
 
 BOOL Object_Chunk::deassoc_with_shape (Shape_Chunk * shpch)
@@ -367,16 +396,20 @@ void Object_Chunk::update_my_chunkobject(ChunkObject & cob)
 	CalculateID();	
 }
 
+// The ID is made from the level's name, the RIFFNAME in the first environment (REBENVDT) beside the object. Every object of a file
+// asks the same two questions, so the answers are remembered by the file and the environment (first_child_named_remembered,
+// chunk.hpp): walking the file's whole list for each object, N objects took N x N steps. With the walk that
+// assoc_with_shape_first_time leaves out, a file of 32,767 objects took 18 seconds to load, and one of 65,535 took 46 (measured
+// 2026-12-06 with the game's loader). (Changed 2026-12-06 for the AvP port.)
 ObjectID Object_Chunk::CalculateID()
 {
 	ObjectID retval={0,0};
-	List<Chunk*> chlist;
-	parent->lookup_child("REBENVDT",chlist);
-	if(!chlist.size()) return retval;
-	((Environment_Data_Chunk*)chlist.first_entry())->lookup_child("RIFFNAME",chlist);
-	if(!chlist.size()) return retval;
+	Chunk * const environment = parent->first_child_named_remembered("REBENVDT");
+	if(!environment) return retval;
+	Chunk * const level_name = ((Environment_Data_Chunk*)environment)->first_child_named_remembered("RIFFNAME");
+	if(!level_name) return retval;
 	// rif name + object name, hashed; both come from the .rif and have no length limit
-	std::string Name(((RIF_Name_Chunk*)chlist.first_entry())->rif_name);
+	std::string Name(((RIF_Name_Chunk*)level_name)->rif_name);
 
 	Name += object_data.o_name;
 	char buffer[16];
