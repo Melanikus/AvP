@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a Debug build no longer stops on what a level file holds: get_env_data takes the first of two level environments, as
+//   lookup_single_child does
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
 //   a level is written the way a saved game is (SaveFile_WriteSafely): written whole and flushed beside the old one, then put in its place
 //   in one step, or the old one is left as it was and write_file says FALSE; the uncompressed way of writing, never built, is gone
@@ -634,9 +637,9 @@ Environment_Data_Chunk * File_Chunk::get_env_data()
 		}
 	}
 
-	// There can be only ONE.
-	assert (e_list.size() < 2);
-	
+	// A level should hold one, and all 93 of the game's own files do, but a file can hold more: the first is used, the one
+	// lookup_single_child (chunk.cpp) gives, and a Debug build doesn't stop over it. An assert is for a mistake in the code, never for
+	// what a file holds.
 	if (e_list.size())
 		return e_list.first_entry();
 	return 0;

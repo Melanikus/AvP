@@ -1,5 +1,6 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
+//   a Debug build no longer stops on what a level file holds: a model's bounding box with bytes after its corners
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   text is copied using its exact measured length, so it always fits; a level with a hierarchy section that
@@ -686,7 +687,9 @@ RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("HIERBBOX",Hierarchy_Bounding_Box_Chunk
 Hierarchy_Bounding_Box_Chunk::Hierarchy_Bounding_Box_Chunk(Chunk_With_Children* parent,const char* data,size_t datasize)
 :Chunk(parent,"HIERBBOX")
 {
-	assert(datasize==2*sizeof(ChunkVectorInt));
+	// Its two corners take 24 bytes, and the registration above refuses fewer. Bytes after them are never read. A file can hold them, so
+	// they stop nothing, not even a Debug build: an assert is for a mistake in the code, never for what a file holds. All 15 of these in
+	// the game's own files are 24 bytes.
 
 	min=*(ChunkVectorInt*)data;
 	data+=sizeof(ChunkVectorInt);

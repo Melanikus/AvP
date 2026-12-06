@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a Debug build no longer stops on what a level file holds: lookup_single_child takes the first of two children of one name, as
+//   every build does
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   chunks can only sit so deep inside chunks, so a level file can't run the game off the end of its stack
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
@@ -429,27 +432,12 @@ unsigned Chunk_With_Children::count_children (char const * class_ident) const
 	return nChildren;
 }
 
+// Gives back the first child of this name, or 0. A file can hold more than one of a name the game asks for one of: 8 of the game's own
+// files hold two hierarchies (OBJCHIER) or more at their top, and File_Chunk asks for one as it loads them (mishchnk.cpp). Every build
+// takes the first. A Debug build used to stop on a second one instead, so it couldn't load those 8 files; an assert is for a mistake in
+// the code, never for what a file holds. (Changed 2026-12-06 for the AvP port.)
 Chunk* Chunk_With_Children::lookup_single_child (const char * class_ident) const
 {
-	#if debug
-	//if debug make sure there is at most one of the required chunk type
-	Chunk * child_ptr = children;
-	Chunk * chunk_found=0;
-	if (children)
-	{
-		while (child_ptr != NULL) 
-		{
-			if (strncmp(class_ident, child_ptr->identifier, 8) == NULL)
-			{
-				assert (!child_ptr->r_u_miscellaneous());
-				assert(!chunk_found); 
-				chunk_found = child_ptr;
-			}
-			child_ptr = child_ptr->next;
-		}
-	}
-	return chunk_found;
-	#else
 	Chunk * child_ptr = children;
 
 	if (children)	
@@ -462,7 +450,6 @@ Chunk* Chunk_With_Children::lookup_single_child (const char * class_ident) const
 			child_ptr = child_ptr->next;
 		}
 	return 0;
-	#endif
 }
 
 // lookup_single_child_of_kind (chunk.hpp) looks at what this finds. Unlike lookup_single_child, it never stops a Debug build on a child

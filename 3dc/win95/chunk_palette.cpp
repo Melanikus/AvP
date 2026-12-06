@@ -1,5 +1,6 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
+//   a Debug build no longer stops on what a level file holds: a palette's table settings with bytes after their blocks
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   the TLTCONFG data in a level file is read without going past its end, text is copied using its exact
@@ -483,9 +484,8 @@ TLT_Config_Chunk::TLT_Config_Chunk (Chunk_With_Children * parent, const char * s
 		listsize--;
 	}
 	
-	// hmm, size_chunk was wrong so allow sizes which were wrong in that way to pass
-	// (and a chunk whose last blocks were dropped above, such as one of those old short chunks, cannot match its size)
-	assert (blocks_dropped || ssize + 12 == size_chunk() || ssize + 12 + (44+name_length+4&~3) - (44+name_length+4&~4) == size_chunk());
+	// Bytes after the blocks are never read. A file can hold them, so they stop nothing, not even a Debug build: an assert is for a
+	// mistake in the code, never for what a file holds. All 24 of these in the game's own files are exactly the size they give.
 }
 
 size_t TLT_Config_Chunk::size_chunk()
