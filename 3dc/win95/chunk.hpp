@@ -20,6 +20,8 @@
 //   file may make (2026-12-06)
 //   added first_child_named_remembered, which walks a chunk's children once for each name it's asked for, until a child joins or
 //   leaves (2026-12-06)
+//   the most chunks one file may make is 524,288, now that the loader looks for a chunk's kin once for each parent or file, not once for
+//   each chunk (2026-12-06)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -612,12 +614,18 @@ bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char cons
 
 // HOW MANY CHUNKS ONE LEVEL MAY HAVE (added 2026-12-06 for the AvP port). Each chunk of a file is made as a piece of memory of its own,
 // however little the file gives it: a chunk can be just its 12-byte header, and is then made as 52 bytes (tests/many_chunks_test.cpp),
-// so a 32 MB level file could make 2.8 million of them, 145 MB. The game's own levels have at most 15,051 (Nost03_M, measured
-// 2026-12-06), so this leaves room for a map four times as big, and the most empty chunks take 3.4 MB. A file that isn't the game's own
-// can come closer: a HUD model found in the game's folder, not one of the game's own files, has 36,339 (measured the same day), more
-// than half the most, and is taken. Past the most, nothing more is made, the level is refused, and its log says why
-// (Chunk_With_Children::DynCreate). The count is kept by the outermost chunk of the file, like what is set aside.
-static int const MostChunksInALevel = 65536;
+// so a 32 MB level file could make 2.8 million of them, 145 MB.
+// The most is 524,288: a level file as big as one may be, 32 MB (kLevelFileMostBytes, level_file_sum.h), with 64 bytes for each chunk.
+// Every one of the 93 files in the game's folder holds more bytes for each chunk than that, unpacked. The fewest: Staff_Hud with 66.2,
+// MelPyth_MarWep with 78.3 and MelPyth_MarHUD with 79.1, three HUD models found in the game's folder that aren't the game's own, and
+// Hangar with 101.2, a level (measured 2026-12-06). So a file made as densely as any of them reaches the most a level file may be
+// before it reaches this. The game's own levels have at most 15,051 chunks (Nost03_M), and the most empty chunks take 26 MB.
+// It was 65,536 while the loader still walked a list once for each chunk to find its kin: 32,768 hierarchies took 60 seconds to load,
+// and each doubling four times as long. Now each such search goes once for each parent or file (tests/chunk_lookups_test.cpp and
+// tests/hierarchy_lookups_test.cpp).
+// Past the most, nothing more is made, the level is refused, and its log says why (Chunk_With_Children::DynCreate). The count is kept
+// by the outermost chunk of the file, like what is set aside.
+static int const MostChunksInALevel = 524288;
 
 // A turn, which is how something is turned from where it started, is kept as four fractions, x, y, z and w. Each part of a real turn is
 // from -1 to 1, and one saved by a tool can be a rounding step past that, so each part has to be a real number from -2 to 2. The game

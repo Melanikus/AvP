@@ -18,7 +18,9 @@
 // 3. The most. A file of exactly MostChunksInALevel chunks is taken. One more chunk is refused, the log says why, and it isn't made, so the
 //    file still holds the most. The count is for the whole file: chunks inside a chunk count too, and the refusal is the same. Each file
 //    counts from 0.
-// 4. What an empty chunk costs: the bytes it asks for are counted, and the most of them stays small (under 8 MB).
+// 4. What an empty chunk costs: the bytes it asks for are counted, and the most of them asks for less than 32 MB, the most a level file
+//    may be. And the most is a level file as big as one may be with 64 bytes for each chunk, fewer than the densest file in the game's
+//    folder holds (66.2, Staff_Hud; chunk.hpp), so a file made as densely reaches the most a level file may be first.
 //
 // The bytes are built in memory. No level file is written or read.
 
@@ -29,6 +31,7 @@
 #include <vector>
 
 #include "chunk.hpp"
+#include "level_file_sum.h"   // kLevelFileMostBytes, the most a level file may be
 #include "mishchnk.hpp"
 
 // The chunk code can open files and stop the game through these, from other parts of the game. This test only gives it bytes in memory.
@@ -372,7 +375,11 @@ static void TestWhatAChunkCosts()
 
 	printf("  each asks for %lld bytes; the most of them, %lld bytes\n", each, atTheMost);
 	Check(each > 0, "an empty chunk asks for memory of its own");
-	Check(atTheMost < (8LL << 20), "the most empty chunks one level may have ask for less than 8 MB");
+	Check(atTheMost < kLevelFileMostBytes, "the most empty chunks one level may have ask for less than 32 MB, the most a level file may be");
+
+	// The densest file in the game's folder holds 66.2 bytes for each chunk, unpacked (chunk.hpp), so the most is set where a file as big as
+	// a level file may be has 64 bytes for each
+	Check(MostChunksInALevel * 64LL == kLevelFileMostBytes, "the most chunks is a level file as big as one may be with 64 bytes for each chunk");
 }
 
 int main()
