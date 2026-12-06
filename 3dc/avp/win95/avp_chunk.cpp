@@ -17,7 +17,10 @@
 //   each of a generator's 15 weights has to be from 0 to 2^24
 //   a particle generator has to hold its data chunk, or the level is refused and the level's log says why (2026-12-01)
 //   a decal chunk's decals are counted against what one level may set aside, SetAsideForTheLevel in chunk.hpp (2026-12-06)
+//   a generator's extra data and ID can be found once for a level's setup, by a Generator_Lookups (avp_chunk.hpp), where asking
+//   each generator walked every chunk beside it each time (2026-12-06)
 #include <string>
+#include <unordered_map>
 #include <limits.h>
 #include "avp_chunk.hpp"
 #include "logstring.h"
@@ -114,20 +117,16 @@ AVP_Generator_Chunk::~AVP_Generator_Chunk ()
 }
 
 
-ObjectID AVP_Generator_Chunk::CalculateID()
+// A generator's ID, from the level's name and the generator's: the two one after the other, hashed (md5), and the hash's first 8
+// bytes with the eighth made 0. Both names come from the level file and have no length limit (the game's own are at most 91
+// characters). CalculateID and Generator_Lookups both work an ID out here, so it's worked out one way. (Moved here from CalculateID
+// 2026-12-06 for the AvP port.)
+static ObjectID GeneratorID(const char * rif_name, const char * generator_name)
 {
 	ObjectID retval={0,0};
-	
-	//get the environment_data_chunk
-	Chunk_With_Children* cwc=((Special_Objects_Chunk *)parent)->parent;
-	
-	List<Chunk*> chlist;
-	cwc->lookup_child("RIFFNAME",chlist);
-	if(!chlist.size()) return retval;
-	// rif name + generator name, hashed; both come from the .rif and have no length limit (stock max 91 characters)
-	std::string Name(((RIF_Name_Chunk*)chlist.first_entry())->rif_name);
+	std::string Name(rif_name);
 
-	Name += name;
+	Name += generator_name;
 	char buffer[16];
 	md5_buffer(Name.c_str(),(unsigned int)Name.size(),&buffer[0]);
 	buffer[7]=0;
@@ -135,8 +134,55 @@ ObjectID AVP_Generator_Chunk::CalculateID()
 	return retval;
 }
 
+// The level's name, as a generator finds it (avp_chunk.hpp). (Moved here from CalculateID 2026-12-06 for the AvP port.)
+const char * AVP_Generator_Chunk::LevelNameFor(Special_Objects_Chunk * special_objects)
+{
+	Chunk_With_Children * const cwc = special_objects->parent;
+
+	if (!cwc)
+	{
+		return 0;
+	}
+
+	List<Chunk*> chlist;
+	cwc->lookup_child("RIFFNAME",chlist);
+	if(!chlist.size()) return 0;
+	return ((RIF_Name_Chunk*)chlist.first_entry())->rif_name;
+}
+
+// The name an extra data chunk is matched to its generator by: its first name chunk's, or none when it has none. (Moved here from
+// get_extra_data_chunk 2026-12-06 for the AvP port.)
+static const char * ExtraDataName(AVP_Generator_Extra_Data_Chunk * agedc)
+{
+	List<Chunk*> chlist2;
+	agedc->lookup_child("AVPGENNM",chlist2);
+	if(!chlist2.size()) return 0;
+	return ((AVP_Generator_Extra_Name_Chunk*)chlist2.first_entry())->name;
+}
+
+ObjectID AVP_Generator_Chunk::CalculateID()
+{
+	// one step while a Generator_Lookups answers for this generator (avp_chunk.hpp)
+	if (looked_up)
+	{
+		return looked_up_id;
+	}
+
+	ObjectID retval={0,0};
+	const char * const rif_name = LevelNameFor((Special_Objects_Chunk *)parent);
+
+	if(!rif_name) return retval;
+	return GeneratorID(rif_name, name);
+}
+
 AVP_Generator_Extra_Data_Chunk* AVP_Generator_Chunk::get_extra_data_chunk()
 {
+	// one step while a Generator_Lookups answers for this generator (avp_chunk.hpp)
+	if (looked_up)
+	{
+		return looked_up_extra_data;
+	}
+
 	List<Chunk*> chlist;
 	parent->lookup_child("AVPGENEX",chlist);
 	if(!chlist.size())return 0;
@@ -144,19 +190,101 @@ AVP_Generator_Extra_Data_Chunk* AVP_Generator_Chunk::get_extra_data_chunk()
 	for(LIF<Chunk*> chlif(&chlist);!chlif.done();chlif.next())
 	{
 		AVP_Generator_Extra_Data_Chunk* agedc=(AVP_Generator_Extra_Data_Chunk*)chlif();
-		List<Chunk*> chlist2;
-		agedc->lookup_child("AVPGENNM",chlist2);
-		if(chlist2.size())
+		const char* ename=ExtraDataName(agedc);
+		if(ename && !strcmp(name,ename))
 		{
-			const char* ename=((AVP_Generator_Extra_Name_Chunk*)chlist2.first_entry())->name;
-			if(!strcmp(name,ename))
-			{
-				return agedc;
-			}
+			return agedc;
 		}
 	}
 	//no extra data chunk found
 	return 0;
+}
+
+Generator_Lookups::Generator_Lookups(Special_Objects_Chunk * special_objects)
+{
+	if (!special_objects)
+	{
+		return;
+	}
+
+	// 1. Each extra data chunk by its name, in one walk. Only the first of a name is kept, as get_extra_data_chunk's walk stops there.
+	std::unordered_map<std::string, AVP_Generator_Extra_Data_Chunk *> by_name;
+	List<Chunk*> extras;
+	special_objects->lookup_child("AVPGENEX", extras);
+
+	for (LIF<Chunk*> each(&extras); !each.done(); each.next())
+	{
+		AVP_Generator_Extra_Data_Chunk * const agedc = (AVP_Generator_Extra_Data_Chunk *)each();
+		const char * const ename = ExtraDataName(agedc);
+
+		if (ename)
+		{
+			by_name.emplace(ename, agedc);
+		}
+	}
+
+	// 2. The level's name, once
+	const char * const rif_name = AVP_Generator_Chunk::LevelNameFor(special_objects);
+
+	// 3. Each generator's answers, all worked out before any generator is told, so that if memory runs out on the way, no generator is
+	//    left answering for a Generator_Lookups that was never made. A generator already answering for another one is left to it,
+	//    and one with no name (only ever made by code, never from a file) to its walk.
+	struct Answers
+	{
+		AVP_Generator_Chunk * generator;
+		AVP_Generator_Extra_Data_Chunk * extra_data;
+		ObjectID id;
+	};
+
+	std::vector<Answers> answers;
+	List<Chunk*> gens;
+	special_objects->lookup_child("AVPGENER", gens);
+
+	for (LIF<Chunk*> each(&gens); !each.done(); each.next())
+	{
+		AVP_Generator_Chunk * const agc = (AVP_Generator_Chunk *)each();
+
+		if (agc->looked_up || !agc->name)
+		{
+			continue;
+		}
+
+		Answers found = { agc, 0, { 0, 0 } };
+		const auto named = by_name.find(agc->name);
+
+		if (named != by_name.end())
+		{
+			found.extra_data = named->second;
+		}
+
+		if (rif_name)
+		{
+			found.id = GeneratorID(rif_name, agc->name);
+		}
+
+		answers.push_back(found);
+	}
+
+	generators.reserve(answers.size());
+
+	for (Answers const & found : answers)
+	{
+		found.generator->looked_up = true;
+		found.generator->looked_up_extra_data = found.extra_data;
+		found.generator->looked_up_id = found.id;
+		generators.push_back(found.generator);
+	}
+}
+
+Generator_Lookups::~Generator_Lookups()
+{
+	for (AVP_Generator_Chunk * const agc : generators)
+	{
+		agc->looked_up = false;
+		agc->looked_up_extra_data = 0;
+		agc->looked_up_id.id1 = 0;
+		agc->looked_up_id.id2 = 0;
+	}
 }
 
 AVP_Generator_Extended_Settings_Chunk* AVP_Generator_Chunk::get_extended_settings()
