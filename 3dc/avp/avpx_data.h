@@ -220,6 +220,11 @@ void AvPxEarlyFlushLines_Forget();
 // When a level's waterfalls are read: every spray drop is made new, so each is born again the first time it is drawn
 void AvPxFall_ForgetSpray();
 
+// At a level's end and the start of every read (AvPxData_ForgetLevel; added 2026-12-06 for the AvP port): no water surface, and none of its
+// modules, is marked as on screen. The marks are set by each frame's HUD pass (AvPxWater_Draw), so until a level's first pass they were the
+// last level's, and the frame's last drawing (AvPxWater_DrawOnCard) drew by them
+void AvPxWater_ForgetMarks();
+
 // When a level's rain is read: AvPx's pool is made again with this many drops (0 to kAvPxRainMostDrops; anything else makes none), every one new,
 // so each is born, at a random height, the first time it is drawn
 void AvPxRain_ForgetDrops(int drops);
