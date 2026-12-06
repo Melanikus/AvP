@@ -16,6 +16,7 @@
 //   a particle generator's turn has to fit, as CheckTurn in chunk.hpp says
 //   each of a generator's 15 weights has to be from 0 to 2^24
 //   a particle generator has to hold its data chunk, or the level is refused and the level's log says why (2026-12-01)
+//   a decal chunk's decals are counted against what one level may set aside, SetAsideForTheLevel in chunk.hpp (2026-12-06)
 #include <string>
 #include <limits.h>
 #include "avp_chunk.hpp"
@@ -706,6 +707,14 @@ AVP_Decal_Chunk::AVP_Decal_Chunk(Chunk_With_Children* parent,const char* data,si
 	}
 
 	decal_size = max(loaded_decal_size, (int)sizeof(AVP_Decal));
+
+	// What the decals take in memory is counted against what one level may set aside (SetAsideForTheLevel, chunk.hpp): a decal 1 byte
+	// long in the file still takes a whole decal here. If it's more than the level has left, the level is refused, and the chunk holds
+	// no decals. (Added 2026-12-06 for the AvP port.)
+	if (!SetAsideForTheLevel(parent, (long long)num_decals * decal_size, "an AVPDECAL chunk's decals"))
+	{
+		num_decals = 0;
+	}
 
 	//allocate buffer for decals , and initialise to zero
 	decal_buffer = new char[num_decals*decal_size];

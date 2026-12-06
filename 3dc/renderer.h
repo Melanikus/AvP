@@ -282,6 +282,13 @@ void R_SetEditorMixed				(bool on);   // the editor's tinted blocks are drawn SO
 void R_SetEditorWater			(bool shown, bool flat);
 // This frame's AvPx water tiles and waterfall sheets, as the draws counted them (0 and 0 when the water is hidden): for the editor's state line
 void R_EditorWaterDrawn			(int *tiles, int *sheets);
+// The level editor's water WIRE (d3d_render.cpp; added 2026-12-05 for the AvP port): the water's own squares drawn again as lines over it, moving with its corners.
+// surface: kEditorWaterWireNone for none, kEditorWaterWireEvery for every surface, else that AvPx surface's index (AvPxWaterSurfaces). While any is asked
+// for, the editor's flat look is off (the corners move with the waves too). Editor only: the game never calls it (no wire)
+enum { kEditorWaterWireNone = -2, kEditorWaterWireEvery = -1 };
+void R_SetEditorWaterWire		(int surface);
+// This frame's wire, as its draws counted it: the tiles, the draws (a tile, or its quarters), and the squares drawn as lines (two triangles each)
+void R_EditorWaterWireDrawn		(int *tiles, int *draws, int *squares);
 // The level editor's AvPx water surfaces and waterfalls, once a frame after its main view's world (d3d_render.cpp): the game does it in its HUD pass, which the
 // editor doesn't run. draw false: none this frame. Editor only: the game never calls it
 void R_EditorWaterFrame			(bool draw);
