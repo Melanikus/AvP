@@ -7,6 +7,8 @@
 //   a walk-in box is also set off by a player near a sleeping NPC it wakes (near_wake.h), and a switch that goes on or off with a target
 //   that isn't in the level says so in the log (link_misses.h) (#130)
 //   set_link_switch_states_off, switched off with #if 0 since 1999, is taken out (#135)
+// Modified 2026-12-06 for the AvP port:
+//   a switch starts with the mode and state it goes back to after a move, and its request, as a switch that never moved has them
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -294,6 +296,15 @@ void* LinkSwitchBehaveInit(void* bhdata, STRATEGYBLOCK* sbptr)
 
 		}
 	}
+
+	// What a switch moving along its track goes back to when the track stops (I_lswitch_moving, in LinkSwitchBehaveFun). Only a move
+	// wrote these, so a switch a level file starts moving, with a track, read them on its first frame before anything had written them,
+	// from a block AllocateMem leaves as the memory was. They start as a switch that has never moved has them: its own mode and state,
+	// and -1, no request. And before its first frame there was no frame with an "on" request, which triggered_last says.
+	ls_bhv->mode_store = ls_bhv->ls_mode;
+	ls_bhv->new_state = ls_bhv->state;
+	ls_bhv->new_request = -1;
+	ls_bhv->triggered_last = FALSE;
 
 	ls_bhv->TimeUntilNetSynchAllowed=0;
 
