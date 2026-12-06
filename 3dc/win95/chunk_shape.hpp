@@ -5,6 +5,7 @@
 //   removed the class that read a shape stored in a level as a raw copy of memory
 //   removed the shapes made for the PlayStation and Saturn
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
+//   an animation that can't be used is thrown away by the function that makes it, once it's whole, not inside its own constructor (2026-12-06)
 
 #ifndef _shpchunk_hpp
 #define _shpchunk_hpp 1
@@ -227,6 +228,11 @@ class Anim_Shape_Sequence_Chunk :public Chunk_With_Children
 //unless the post_input_processing function is called
 	Anim_Shape_Sequence_Chunk(Chunk_With_Children* const parent,const char*,size_t const);
 
+	// Makes an animation from its chunk in a level file, for DynCreate (chunk.cpp), as RIF_IMPLEMENT_DYNCREATE's own function would.
+	// One that can't be used is thrown away here, once it's whole, and this gives back 0. (Added 2026-12-06 for the AvP port: it used
+	// to delete itself inside its own constructor, and DynCreate then gave back the memory it had been in.)
+	static Chunk * MakeFromFile(Chunk_With_Children * parent, const char * data);
+
 	virtual void post_input_processing();
 
 	const ChunkAnimSequence sequence_data;
@@ -240,6 +246,9 @@ class Anim_Shape_Sequence_Chunk :public Chunk_With_Children
 	ChunkAnimSequence *sequence_data_store;
 
 	int ConstructSequenceDataFromChildren();//copies everyting into the sequence_data
+
+	// Whether ConstructSequenceDataFromChildren made a sequence the game can use (MakeFromFile). (Added 2026-12-06 for the AvP port.)
+	bool usable;
 };
 
 ///////////////////////////////////////////////

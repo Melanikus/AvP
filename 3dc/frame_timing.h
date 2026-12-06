@@ -20,6 +20,7 @@ enum FrameStage
 	kStageSoftening,        // blurring the mask and applying it
 	kStageDimming,
 	kStageAddingLights,
+	kStageWater,            // AvPx's water on the card (AvPxWater_DrawOnCard), alone. Added 2026-12-05 for the AvP port
 	kStageAfter,            // glass, particles, the weapon and the display
 	kNumFrameStages
 };
@@ -44,6 +45,7 @@ void FrameTiming_WriteStalls();
 void FrameTiming_SetRoom(const char *room);
 void FrameTiming_SetPolygonsCollected(int polygons);
 void FrameTiming_SetFrameNumber(int frame);   // the number the shadow pass's reports and the tag on the screen use for this frame
+int FrameTiming_FrameNumber();                // this frame's number as the log gives it (added 2026-12-05 for the AvP port)
 void FrameTiming_CountPlacesChanged(int places);
 void FrameTiming_CountKeptGroupsMade();
 
