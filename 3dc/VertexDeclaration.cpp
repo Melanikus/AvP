@@ -94,6 +94,9 @@ void VertexDeclaration::Add(uint16_t stream, VD_TYPE type, VD_METHOD method, VD_
 		case VDTYPE_FLOAT4:
 			elementSize = 16; // sizeof(float) * 4;
 			break;
+		case VDTYPE_SHORT4:
+			elementSize = 8;  // four 16-bit whole numbers (added 2026-12-05 for the AvP port: the water's per-corner stream)
+			break;
 		default:
 			assert (1==0);
 			break;

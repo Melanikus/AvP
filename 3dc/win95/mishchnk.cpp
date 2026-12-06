@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a packed level is held to the sizes a level file may be by what its package says it unpacks to, before anything is unpacked,
+//   and the log says why when it's refused (level_file_sum.h, A PACKED LEVEL IS HELD TO THE SAME SIZES UNPACKED)
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
 //   a level is written the way a saved game is (SaveFile_WriteSafely): written whole and flushed beside the old one, then put in its place
 //   in one step, or the old one is left as it was and write_file says FALSE; the uncompressed way of writing, never built, is gone
@@ -222,6 +225,23 @@ File_Chunk::File_Chunk(const char * file_name)
 		// The rest of the file as it is on disk, still packed: the sum is of the file, not of the level unpacked from it
 		MD5Update(&sum_so_far, (md5byte const *)(buffer+8), file_size-8);
 		Sha256_Add(&sha256_so_far, buffer+8, file_size-8);
+
+		// What the package says the level unpacks to is held to the sizes a level file may be (level_file_sum.h, A PACKED LEVEL IS HELD TO
+		// THE SAME SIZES UNPACKED) before the unpacker sets any memory aside for it. A file too short to hold the package's heading is the
+		// unpacker's to refuse, so the number is read only from a file that holds all of the heading. (Added 2026-12-06 for the AvP port.)
+		if (file_size >= sizeof(HuffmanPackage))
+		{
+			long long const unpacked = ((HuffmanPackage const *)buffer)->UncompressedDataSize;
+
+			if (!LevelFile_SizeIsUsable(unpacked))
+			{
+				LogErrorStringC(LevelFile_UnpackedRefusalLine(file_name, unpacked).c_str());
+				delete[] buffer;
+				error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+				CloseHandle (rif_file);
+				return;
+			}
+		}
 
 		// Every level the game comes with is compressed, so this runs before anything else looks at the file. A decoder that trusted what the
 		// file says could be made to write past the end of its table, or of the memory for the result. This one knows the file's size and checks.

@@ -176,6 +176,11 @@ extern int EffectOfRipples(VECTORCH *point);
 // stock's (added 2026-12-04 for the AvP port; particle.cpp)
 extern void AddRippleAt(int x, int z, int amplitude, int spreadPercent, int fadePercent);
 extern void CheckForObjectsInAvPxWater(int minX, int maxX, int minZ, int maxZ, int averageY, int spreadPercent, int fadePercent);
+// AvPx's surfaces' rings, in their own pool (added 2026-12-04 for the AvP port; particle.cpp): the first AvPxRingsInUse places, oldest first,
+// and how many were left out since AvPx's water line last read it (the pool full: AvPxWaterCard::kMostRings)
+extern RIPPLE AvPxRingStorage[];
+extern int AvPxRingsInUse;
+extern int AvPxRingsLeftOut;
 
 enum MUZZLE_FLASH_ID
 {
