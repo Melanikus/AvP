@@ -20,7 +20,8 @@
 //   1. the question works on this compiler: yes for an enum held in an int, no for one with no type of its own (so check 2 can fail);
 //   2. INANIMATEOBJECT_TYPE is held in an int;
 //   3. its size and alignment are an int's, as they were, so nothing that holds one moves: an object's status, the tools data, a ghost,
-//      and the block a save keeps for an object (pvisible.cpp); the first three's sizes are printed, to compare with the base;
+//      and the block a save keeps for an object. The first three's sizes are printed, to compare with the base. The save's block
+//      (INANIMATE_OBJECT_SAVE_BLOCK) is made inside pvisible.cpp, out of this test's reach, so it isn't measured: this check holds it;
 //   4. the five casts as the game writes them (5 below says where), each carrying numbers outside -1..15, give the same number back:
 //      a level's 16, -17 and the ends of an int, and a message's byte 16 and 255, the game's own -1 among them;
 //   5. those five casts are still written in the game as this test writes them, so 4 tests the game's own.
