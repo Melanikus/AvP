@@ -1,6 +1,8 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
 //   the console's PULSAR takes 100 to 120 turns a minute too, as it says, by reading its number with SunSums::PulsarTurnsFromWords
+//   the shadow pass's report counts the lists drawn early on a frame whose surface pictures may be drawn, and their corners that never
+//   reached the pictures (SurfacePicturesMayBeDrawnThisFrame)
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
 //   the level editor's world lines: up to kEditorWorldLinesMost (524288, was 4096), drawn from a vertex buffer of their own with the view and projection on the card (DrawEditorWorldLines)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
@@ -694,6 +696,11 @@ bool ToyShadows_ShoulderLampIsChosen();
 static int toyEarlyFlushes = 0;     // how often the lists were drawn before the end of a frame, since the last report
 static bool earlyFlushThisFrame = false;
 static long long earlyFlushesEver = 0;   // the same, never set back: AvPx's rain log line gives how many came in its 300 frames, which must be 0
+// THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port; see SurfacePicturesMayBeDrawnThisFrame): since the last report, the
+// lists drawn early on a frame whose surface pictures may be drawn, and how many of their corners never reached the pictures: must be 0
+static int earlyListsOfPictureFrames = 0;
+static unsigned long long cornersDrawnEarlyWithoutPictures = 0;
+static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device);
 
 // WHAT THE FRAME DRAWS AFTER AvPx's MAIN LIST WRITERS (the waterfall sheets; the rain is on the card), measured for the rain's log line. After them
 // (AvPxMainList_NoteTheEnd) the main list's corners, the see-through polygons' corners still to come, and the early flushes so far are noted; the
@@ -999,6 +1006,13 @@ static bool ExecuteBuffer()
 		decalList->Draw();
 
 		ChangeZWriteEnable(ZWRITE_ENABLED);
+	}
+
+	// A LIST DRAWN EARLY on a frame whose surface pictures may be drawn: counted, with its corners, for the shadow pass's report
+	if (!toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(d3d.lpD3DDevice))
+	{
+		earlyListsOfPictureFrames++;
+		cornersDrawnEarlyWithoutPictures += mainList->GetVertexCount();
 	}
 
 	if (toyFinalFlush)
@@ -8166,6 +8180,19 @@ static void ToyLogFrame(const ToyFrameReport &report)
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 
+	// THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port): said only when such a list was drawn since the last report
+	if (earlyListsOfPictureFrames > 0)
+	{
+		char early[240];
+
+		snprintf(early, sizeof(early), "toy-shadows: frame %d: %d lists drawn early on frames whose surface pictures may be drawn; %llu of their "
+		         "corners never reached the pictures (must be 0)", report.frame, earlyListsOfPictureFrames, cornersDrawnEarlyWithoutPictures);
+		LogString(early);
+	}
+
+	earlyListsOfPictureFrames = 0;
+	cornersDrawnEarlyWithoutPictures = 0;
+
 	// What each kind cost. Verts are the real price, and they're added up over every light: a polygon outside all the lights
 	// costs none, however many polygons it belongs with.
 	_snprintf(line, sizeof(line) - 1,
@@ -10288,6 +10315,21 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 		PixelLights_AddLampGlint(device, toyDepthTexture, numbers);
 		savedCardSettings->Apply();
 	}
+}
+
+// THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port). The surface pictures are drawn from what the main list holds
+// (SurfacePictures_Draw), in the frame's last drawing. A list drawn before the end of the frame, because it was full (FlushLists), takes its
+// walls with it, so they never reach the pictures: the sun's pass and the black hole's read a pixel with nothing in the pictures as the sky
+// (lightSun.psh, lightHole.psh) and drew the sky over those walls, and no light or shadow added per pixel reached them. The game never draws
+// a list early (its log says so: must be 0), but the level editor's Strategy view, which can draw the whole level, did on every frame.
+// This says whether the frame's pictures may be drawn at its end: by the shadow pass in the views that darken (ToyShadows_Draw), or for
+// the lamp or the sun (DrawSurfacePicturesForTheLamp), on a card that can, with the polygons' normals written this frame.
+static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
+{
+	bool const shadowPassDrawsThem = ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals;
+	bool const lampOrSunDrawsThem = ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame();
+
+	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && device && ToyPicturesCanRun(device);
 }
 
 // The shoulder lamp lights each wall's own colour, and reads that from the surface pictures. With lights added per pixel they're already there. In Gouraud nothing else draws them, so while the lamp is on this does: the solid polygons once more, into the
