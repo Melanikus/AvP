@@ -158,6 +158,50 @@ static void TestAvPxsTables()
 		"the count is set to 0 in two places only, apart from where it is made: the forgetting, and the level editor's read again of the water");
 }
 
+// THE MODULE LIST'S LENGTH: it goes with the list. DeallocateModules sets the list to 0 (projload.cpp), and its length, ModuleArraySize
+// (view.cpp), stayed as the last level set it. The game's whole-list search (pvisible.cpp ModuleFromPosition, with no module to start from)
+// and the level editor's loops over the modules (scene && m < ModuleArraySize) then read through a list of 0 with no level
+static void TestTheModuleListsLength()
+{
+	puts("The module list's length at a level's end (projload.cpp DeallocateModules):");
+
+	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const deallocate = Between(loader, "void DeallocateModules()", "\n}\n");
+
+	Check(ComesBefore(deallocate, "MainScene.sm_marray=0;", "\n\tModuleArraySize = 0;"),
+		"the list's length is set to 0 with the list: kept, the whole-list search read through a list of 0 with no level");
+	Check(Has(loader, "\nextern int ModuleArraySize;"), "projload.cpp knows the length from view.cpp");
+
+	std::string const search = Between(ReadSourceFile("3dc/avp/pvisible.cpp"), "MODULE* ModuleFromPosition(VECTORCH *position, MODULE* startingModule)", "\n}\n");
+
+	Check(ComesBefore(search, "moduleCounter = ModuleArraySize;", "while (moduleCounter>0)"),
+		"and the whole-list search walks only as many places as the length says, so a length of 0 reads none");
+}
+
+// THE MARKS OF WHAT WAS ON SCREEN: the water's and the waterfalls' go with the level's tables. The game sets them in each frame's HUD pass
+// (d3d_render.cpp AvPxWater_Draw, AvPxFall_Draw), and the water's were never cleared outside it, so the next level's surfaces met the last
+// level's marks in the frames before its own first pass
+static void TestTheMarks()
+{
+	puts("What was on screen at a level's end (projload.cpp AvPxData_ForgetLevel, d3d_render.cpp AvPxWater_ForgetMarks):");
+
+	std::string const forget = Between(ReadSourceFile("3dc/avp/win95/projload.cpp"), "void AvPxData_ForgetLevel()", "\n}\n");
+
+	Check(Has(forget, "\n\tAvPxWater_ForgetMarks();"), "the level's end forgets which water surfaces were on screen");
+	Check(Has(forget, "\n\tAvPxFall_ForgetSpray();"), "and the waterfalls' marks, spray and ripples, as a read does");
+
+	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const marks = Between(render, "void AvPxWater_ForgetMarks()", "\n}\n");
+
+	Check(Has(marks, "for (int s = 0; s < kAvPxWaterMostSurfaces; s++)") && Has(marks, "waterOnScreen[s] = false;") && Has(marks, "waterModulesOnScreen[s].clear();"),
+		"every surface's mark, and its modules' marks, are cleared: not only the last level's count of them");
+
+	std::string const falls = Between(render, "void AvPxFall_ForgetSpray()", "\n}\n");
+
+	Check(Has(falls, "fallOnScreen[i] = false;"), "the waterfalls' forgetting clears their marks");
+	Check(Has(ReadSourceFile("3dc/avp/avpx_data.h"), "\nvoid AvPxWater_ForgetMarks();\n"), "avpx_data.h declares the water's");
+}
+
 // WHY THE FORGETTING IS ENOUGH: the frames between the two levels look at the counts before anything the tables point at
 static void TestWhatTheFramesRead()
 {
@@ -175,6 +219,8 @@ int main()
 	TestThePlayersModule();
 	TestAvPxsTables();
 	TestWhatTheFramesRead();
+	TestTheModuleListsLength();
+	TestTheMarks();
 
 	puts(checksFailed ? "SOME CHECKS FAILED" : "All checks passed");
 	return checksFailed ? 1 : 0;

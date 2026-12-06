@@ -3397,6 +3397,17 @@ static bool waterOnScreen[kAvPxWaterMostSurfaces];   // this frame's: the surfac
 static std::vector<char> waterModulesOnScreen[kAvPxWaterMostSurfaces];   // this frame's, a surface's: 1 for each of its modules on screen, in its
                                                                         // modules' order (AvPxWater_Draw; added 2026-12-05 for the AvP port)
 
+// A level's end, and the start of every read (avpx_data.h; added 2026-12-06 for the AvP port): every surface's mark, not only the last
+// level's count of them, so a surface of the next level is never drawn by a mark the last one left
+void AvPxWater_ForgetMarks()
+{
+	for (int s = 0; s < kAvPxWaterMostSurfaces; s++)
+	{
+		waterOnScreen[s] = false;
+		waterModulesOnScreen[s].clear();
+	}
+}
+
 // A TILE ONLY WHILE A MODULE UNDER IT IS ON SCREEN (added 2026-12-05 for the AvP port, asked for as "we have a bounding box of things we don't
 // need to draw/update which are the visible modules, would that help?"): the game draws a module's walls only while that module is on screen,
 // so water lying only over modules that aren't can't be seen either. A tile over no module at all isn't drawn either, and *overNone says so
