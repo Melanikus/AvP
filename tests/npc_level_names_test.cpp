@@ -3,6 +3,9 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a restart that doesn't empty the list leaves the first run's name to be found, and the game's lines that empty it are read (#126)
 //   a lookup by a name from the level reads the list once at most, and always ends; the game's FindSBWithName is read to see it does so (#131)
+//
+// Modified 2026-12-06 for the AvP port:
+//   a generator's ID is made in GeneratorID now, for CalculateID and Generator_Lookups both, so that's the one read, and the only hash
 
 #include <stdio.h>
 #include <string.h>
@@ -229,7 +232,7 @@ static void TheLastByte()
 	Maker const makers[] = {
 		{ "3dc/win95/chunk_object.cpp", "ObjectID Object_Chunk::CalculateID()" },
 		{ "3dc/win95/chunk_sound.cpp", "ObjectID Sound_Object_Chunk::CalculateID()" },
-		{ "3dc/avp/win95/avp_chunk.cpp", "ObjectID AVP_Generator_Chunk::CalculateID()" },
+		{ "3dc/avp/win95/avp_chunk.cpp", "static ObjectID GeneratorID(const char * rif_name, const char * generator_name)" },
 		{ "3dc/avp/win95/strategy_chunk.cpp", "ObjectID Virtual_Object_Properties_Chunk::CalculateID()" },
 	};
 
@@ -238,6 +241,13 @@ static void TheLastByte()
 		std::string const made = Between(ReadSourceFile(maker.file), maker.function, "\n}\n");
 		Check(Has(made, "\tbuffer[7]=0;\n"), std::string(maker.function) + " ends every id it makes in a 0 byte");
 	}
+
+	// A generator's ID is asked of CalculateID, or of a Generator_Lookups, and both get it from GeneratorID: so it's the only hash there
+	std::string const generators = ReadSourceFile("3dc/avp/win95/avp_chunk.cpp");
+	std::string const generatorID = Between(generators, makers[2].function, "\n}\n");
+	std::string::size_type const hash = generators.find("md5_buffer(");
+	Check(Has(generatorID, "md5_buffer(") && generators.find("md5_buffer(", hash + 1) == std::string::npos,
+		"and avp_chunk.cpp hashes in GeneratorID only, so every ID a generator has is made there");
 
 	std::string const strategies = ReadSourceFile("3dc/avp/strategy_def.cpp");
 	std::string const named = Between(strategies, "void AssignNewSBName(STRATEGYBLOCK *sbPtr)", "\n}\n");

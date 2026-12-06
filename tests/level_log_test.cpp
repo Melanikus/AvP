@@ -9,9 +9,11 @@
 // - the writer, for real, on files and folders made here and taken away afterwards: a new log, its own log written over, someone
 //   else's file, a folder, a second name for another file, a link if this machine lets a test make one, a missing folder, the cap;
 // - the gathering of lines, with its caps;
+// - the cap on what one file makes the game's log say, on a level that repeats one of its lines 20,000 times;
 // - LevelLog_Finish itself, the part the game calls, compiled with stand-ins for the game's log and its save folder;
 // - by reading, that the game really starts and finishes gathering where it loads a level, and that its log hands every line on.
 // Run it from the top of the repository, because that's where the source it reads is found from.
+// Modified 2026-12-06 for the AvP port: the cap on what one file makes the game's log say (TestTheFileCap, and by reading).
 #include "level_log.h"
 
 #include <stdio.h>
@@ -374,6 +376,104 @@ static void TestFinishing()
 	Check(::RemoveDirectoryA(base.c_str()) != 0, "this test's files are gone again");
 }
 
+// ---- The cap on what one file makes the game say ------------------------------------------------------------------------------
+
+// What the game's log does with a line (logString.cpp, LogWriter::Add): it hands it on, and writes it only if it's told it goes in.
+// This says it times over, and gives back how many times it would have been written.
+static int Said(const std::string &line, bool isError, int times)
+{
+	int written = 0;
+
+	for (int i = 0; i < times; i++)
+	{
+		if (LevelLog_NoteLine(line, isError))
+		{
+			written++;
+		}
+	}
+
+	return written;
+}
+
+static void TestTheFileCap()
+{
+	printf("The cap on what one file makes the game say:\n");
+
+	// What the game writes (object_setup.cpp, add_placed_hierarchy) for each sound a level's hierarchy gives an impossible number, as its
+	// log writes an error: a level can repeat it as often as it likes
+	std::string const repeated = "\tError: level file gives a sound an impossible number: 70000\n";
+
+	// THE POSITIVE CONTROL: with no file being copied, nothing is held back, so the lines held back below are the cap's doing
+	Check(Said(repeated, true, 20000) == 20000, "with no file being copied, every line goes in");
+
+	size_t const before = logged.size();
+	{
+		FileLogCapHeld const capped("copying exact.rif");
+		Check(Said("one\n", false, kFileMostLogLines) == kFileMostLogLines, "a file's copy has its first kFileMostLogLines lines written");
+	}
+	Check(logged.size() == before, "and a copy that left nothing out says nothing more");
+
+	{
+		FileLogCapHeld const capped("copying onemore.rif");
+		Check(Said("one\n", false, kFileMostLogLines + 1) == kFileMostLogLines, "the line after them is left out");
+	}
+	Check(logged.size() == before + 1 && Has(logged.back(), "log: 1 more lines said while copying onemore.rif aren't written here"),
+	      "and when the copy ends, one line says so, and what was being copied");
+
+	// THE LEVEL THAT REPEATS ONE, 20,000 times
+	{
+		FileLogCapHeld const capped("copying repeats.rif");
+		Check(Said(repeated, true, 20000) == kFileMostLogLines, "a level that says the same error 20,000 times has only the first kFileMostLogLines written");
+	}
+	Check(Has(logged.back(), ("log: " + std::to_string(20000 - kFileMostLogLines) + " more lines said while copying repeats.rif").c_str()), "and the rest are counted");
+
+	// A copy inside a copy (a model file a level brings in) shares the outer one's count: 3,000 lines, 3,000 more, then 10
+	{
+		FileLogCapHeld const outer("copying outer.rif");
+		Said("a\n", false, 3000);
+		{
+			FileLogCapHeld const inner("copying inner.rif");
+			Check(Said("b\n", false, 3000) == kFileMostLogLines - 3000, "a file brought in by a copy shares its count");
+		}
+		Check(!Has(logged.back(), "inner.rif"), "and says nothing when it ends");
+		Check(Said("c\n", false, 10) == 0, "and the cap still holds for the rest of the outer copy");
+	}
+	Check(Has(logged.back(), ("log: " + std::to_string(6010 - kFileMostLogLines) + " more lines said while copying outer.rif").c_str()),
+	      "which says how many it left out, its own and the brought-in file's");
+
+	Check(Said("after\n", false, 5000) == 5000, "once the copy ends, every line goes in again");
+
+	{
+		FileLogCapHeld const capped("copying next.rif");
+		Check(Said("n\n", false, kFileMostLogLines) == kFileMostLogLines, "and the next copy starts its count again");
+	}
+
+	// An end with no start, which the game never does
+	Check(LevelLog_EndFileCap() == 0 && Said("x\n", false, 5000) == 5000, "an end with no start leaves out nothing, and holds nothing back after it");
+
+	// The level's own log still counts every error, those the cap left out of the game's log too
+	std::string const base = TestFolder() + "_cap";
+	std::string const levels = base + "/avp_rifs";
+	::CreateDirectoryA(base.c_str(), NULL);
+	::CreateDirectoryA(levels.c_str(), NULL);
+	std::string const levelFile = levels + "/capmap.rif";
+	std::string const beside = levels + "/capmap_errorlog.txt";
+	WriteWholeFile(levelFile, "abc");
+
+	LevelLog_StartGathering();
+	{
+		FileLogCapHeld const capped("copying capmap.rif");
+		Said(repeated, true, 20000);
+	}
+	LevelLog_Finish(levels.c_str(), "capmap", levelFile.c_str(), false);
+	Check(Has(ReadWholeFile(beside), "with 20000 things refused"), "the level's own log still counts every error, those left out of the game's log too");
+
+	::DeleteFileA(beside.c_str());
+	::DeleteFileA(levelFile.c_str());
+	::RemoveDirectoryA(levels.c_str());
+	Check(::RemoveDirectoryA(base.c_str()) != 0, "this test's files are gone again");
+}
+
 // ---- By reading ---------------------------------------------------------------------------------------------------------------------
 
 static void TestTheGameUsesIt()
@@ -413,6 +513,41 @@ static void TestTheGameUsesIt()
 	Check(ComesBefore(log, "std::string const written = LogFiles_LeaveOutThePlayer(line, privateThings);", "LevelLog_NoteLine(written, mustGoIn);") && ComesBefore(log, "LevelLog_NoteLine(written, mustGoIn);", "waiting += written;"), "every line the game logs is handed on, with the player already left out");
 	Check(ComesBefore(log, "void WriteErrorToLog(const std::string &logLine)", "writer->Add(logLine, true);"), "and every error, as an error");
 	Check(!Has(log, "LevelLog_NoteLine(logLine") && !Has(log, "LevelLog_NoteLine(line"), "and nothing hands on a line as it came");
+
+	// The game's log writes a line only if it goes in (the cap on what one file makes it say, level_log.h); copying a file holds that cap
+	// from the copy's first step, a model file's copy too, and so does reading a level's AvPx data again for the editor
+	Check(ComesBefore(log, "bool const goesInTheLog = LevelLog_NoteLine(written, mustGoIn);", "if (!goesInTheLog)") &&
+	      ComesBefore(log, "if (!goesInTheLog)", "EnterCriticalSection(&listLock);"), "the game's log writes a line only if it goes in");
+	// and what stands between the two is only the return, so a line that doesn't go in is never written: with that "if" kept and
+	// its return taken out, the game would count every line past the cap and still write it. Spaces, tabs and line ends don't count.
+	std::string const notIn = "if (!goesInTheLog)";
+	size_t const notInAt = log.find(notIn);
+	size_t const listTakenAt = notInAt == std::string::npos ? std::string::npos : log.find("EnterCriticalSection(&listLock);", notInAt);
+	std::string between;
+	if (listTakenAt != std::string::npos)
+	{
+		for (size_t at = notInAt + notIn.size(); at < listTakenAt; at++)
+		{
+			char const letter = log[at];
+			if (letter != ' ' && letter != '\t' && letter != '\r' && letter != '\n')
+			{
+				between += letter;
+			}
+		}
+	}
+	Check(between == "{return;}", "and a line that doesn't go in goes no further: only a return stands between the two");
+	std::string const copying = ReadWholeFile("3dc/avp/win95/projload.cpp");
+	Check(ComesBefore(copying, "BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_interval)", "FileLogCapHeld const capped(std::string(\"copying \")") &&
+	      ComesBefore(copying, "FileLogCapHeld const capped(std::string(\"copying \")", "return(copy_rif_data_as_hierarchy (h,flags,progress_start,progress_interval));"),
+	      "copying a file holds the cap from the copy's first step, a model file's copy too");
+	Check(ComesBefore(copying, "void AvPxData_ReadWaterAgain(char const *data, int bytes)", "FileLogCapHeld const capped(\"reading again the AvPx data of \" + levelFile);") &&
+	      ComesBefore(copying, "FileLogCapHeld const capped(\"reading again the AvPx data of \" + levelFile);", "AvPxRules::Walk(data, bytes)"),
+	      "and so does reading a level's AvPx data again for the editor");
+	// the level's own sun, read again for the editor at each edit, has a record a file can hold as many of as it likes (added 2026-12-06)
+	Check(ComesBefore(copying, "void AvPxData_ReadSkyAgain(char const *data, int bytes)", "FileLogCapHeld const capped(\"reading again the AvPx sun of \" + levelFile);") &&
+	      ComesBefore(copying, "FileLogCapHeld const capped(\"reading again the AvPx sun of \" + levelFile);", "if (found.kind == 'S')") &&
+	      ComesBefore(copying, "FileLogCapHeld const capped(\"reading again the AvPx sun of \" + levelFile);", "the sun read again for the level editor"),
+	      "and so does reading the level's own sun again for the editor, from before its walk to its last line");
 }
 
 int main()
@@ -423,6 +558,7 @@ int main()
 	TestTheWriter();
 	TestGathering();
 	TestFinishing();
+	TestTheFileCap();
 	TestTheGameUsesIt();
 
 	if (checksFailed)
