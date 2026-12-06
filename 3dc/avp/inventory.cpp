@@ -14,6 +14,8 @@ rounds fired etc etc etc*/
 // AvP port by Barry Duncan.
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   the disc is checked before use when it becomes a pickup, because a save file can leave that part out
+// Modified 2026-12-06 for the AvP port:
+//   a gun to pick up whose number isn't in the table of weapons is refused before the number is used, or made a WEAPON_ID
 
 #include "3dc.h"
 #include "inline.h"
@@ -49,7 +51,7 @@ int SlotForThisWeapon(enum WEAPON_ID weaponID);
 #include "marine_classes.h"
 
 static int AbleToPickupAmmo(enum AMMO_ID ammoID);
-static int AbleToPickupWeapon(enum WEAPON_ID weaponID);
+static int AbleToPickupWeapon(int weaponNumber);
 static int AbleToPickupHealth(int healthID);
 static int AbleToPickupArmour(int armourID);
 static int AbleToPickupMTrackerUpgrade(int mtrackerID);
@@ -176,7 +178,7 @@ void MaintainPlayersInventory(void)
 				{
 					case(IOT_Weapon):
 					{
-						if (AbleToPickupWeapon(static_cast<enum WEAPON_ID>(objStatPtr->subType)))
+						if (AbleToPickupWeapon(objStatPtr->subType))
 						{
 							RemovePickedUpObject(collidedWith);	
 						 	/*Message now done in able to pickup function*/
@@ -278,7 +280,7 @@ void MaintainPlayersInventory(void)
 					}
 					if (ghostData->IOType==IOT_Weapon) 
 					{
-						if (AbleToPickupWeapon(static_cast<enum WEAPON_ID>(ghostData->subtype)))
+						if (AbleToPickupWeapon(ghostData->subtype))
 						{
 							AddNetMsg_LocalObjectDestroyed_Request(collidedWith);
 							ghostData->IOType=IOT_Non;
@@ -1076,7 +1078,7 @@ static int AbleToPickupAmmo(enum AMMO_ID ammoID)
 /* fn returns zero if unable to add weapon to inventory,
  eg, of the wrong type */
 
-static int AbleToPickupWeapon(enum WEAPON_ID weaponID)
+static int AbleToPickupWeapon(int weaponNumber)
 {
 	BOOL WillSwitchToThisWeapon = FALSE;
 	int weaponSlot = -1;
@@ -1084,14 +1086,24 @@ static int AbleToPickupWeapon(enum WEAPON_ID weaponID)
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
     GLOBALASSERT(playerStatusPtr);
 
-	LOCALASSERT(weaponID>=0);
+	// The number comes from outside the code: a level's gun to pick up (its ExtraData, object_setup.cpp) or another player's dropped one
+	// (the ghost's subtype, above). Only asserts stood here, which a release build leaves out, and a Predator's or an Alien's empty slots
+	// hold NULL_WEAPON, -1, so a gun numbered -1 found a slot and read TemplateWeapon[-1], the bytes before the table, as a weapon. A number
+	// outside the table is no gun at all. It comes in as a whole number and is made a WEAPON_ID only once it has passed: a number outside
+	// the values an enum can hold, made into that enum, is undefined in C++, and the callers used to do that first (changed 2026-12-06 for
+	// the AvP port; tests/weapon_pickup_number_test.cpp)
+	if (weaponNumber < 0 || weaponNumber >= MAX_NO_OF_WEAPON_TEMPLATES)
+	{
+		return 0;
+	}
+
+	WEAPON_ID const weaponID = static_cast<WEAPON_ID>(weaponNumber);
 
 	if (IsKeptOutOfNetworkGames(weaponID))
 	{
 		return 0;
 	}
-	LOCALASSERT(weaponID<MAX_NO_OF_WEAPON_TEMPLATES);
-	
+
 	switch(AvP.PlayerType)
 	{
 		case I_Marine:

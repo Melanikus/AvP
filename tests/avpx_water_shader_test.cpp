@@ -10,7 +10,8 @@
 // WHAT IT PROVES, for the corners of one tile, with the game's own numbers for everything else:
 // - in the game (c11 0): each corner stands where stock's two waves put it, as it always did;
 // - in the level editor's flat look (c11 1, R_SetEditorWater): every corner stays at the surface's height, while its picture and its see-through are still stock's,
-//   waves and all, so the picture keeps moving; a ripple (the editor's own dip, the game's AddRipple) still moves the corners within its reach, and no other.
+//   waves and all, so the picture keeps moving; a ripple (the editor's own dip, the game's AddRipple) still moves the corners within its reach, and no other;
+// - a ring just born moves no corner of the game's look (each ring comes in as it spreads, since 2026-12-05) and moves the flat look's at once.
 // Needs a device: the test's own hidden window, as the editor's picker test makes one (it runs on GitHub's runners too). With none it fails, and says so.
 
 #include <windows.h>
@@ -78,13 +79,14 @@ static float const kPlaces[][2] = { { 0, 0 }, { 127, 0 }, { 0, 127 }, { 127, 127
 static int const kCorners = (int)(sizeof(kPlaces) / sizeof(kPlaces[0]));
 static float const kSquare = 8.0f;   // the tile's squares, in world units: a corner's place is (column, row) x 8
 
-// A ripple, as water.vsh takes it (avpx_water_card.h RipplesForTile): x, z from the tile's first corner, its radius, its amplitude
+// A ripple, as water.vsh takes it (avpx_water_card.h RipplesForArea): x, z from the tile's first corner, its radius, its amplitude
 struct Ripple
 {
 	float x, z, radius, amplitude;
 };
 
-// The shader run once over the corners: the waves' two turns (Reach.zw: phase and phase / 2 as AvPxWater_DrawOnCard gives them), the editor's flat look, the ripples
+// The shader run once over the corners: the waves' two turns (the first two of Waves, c213 on, with their count in i1: phase and phase / 2 as
+// AvPxWater_DrawOnCard gives them; Reach.zw until 2026-12-05), the editor's flat look, the ripples
 static bool Run(IDirect3DDevice9 *device, IDirect3DVertexBuffer9 *places, IDirect3DVertexBuffer9 *results,
 	float firstWave, float secondWave, bool flat, std::vector<Ripple> const &ripples, std::vector<Corner> *out)
 {
@@ -92,10 +94,16 @@ static bool Run(IDirect3DDevice9 *device, IDirect3DVertexBuffer9 *places, IDirec
 	float const projectionDown[16] = { 1, 0, 0, 0,   0, 1, 0, 0,   0, 0, 1, 0,   0, 0, 0, 1 };
 	float const reachEnd = 127.0f * kSquare;
 	float const tile[4] = { 0.0f, 0.0f, kSquare, 0.0f };
-	float const reach[4] = { reachEnd, reachEnd, firstWave, secondWave };
+	float const reach[4] = { reachEnd, reachEnd, 0.0f, 0.0f };
+	float const waves[2 * 4] = { 1.0f, 1.0f, 32.0f, firstWave, 1.0f, -2.0f, 16.0f, secondWave };   // stock's two, as the game sends them with no wind
+	int const waveCount[4] = { 2, 0, 1, 0 };
 	float const picture[4] = { 0.0f, 0.0f, 1.0f / 256.0f, 1.0f / 256.0f };
 	float const colour[4] = { 1.0f, 1.0f, 1.0f, 0.0f };
 	float const editor[4] = { flat ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+	float const height[4] = { 1.0f, 800.0f, 1.0f, 0.0f };   // stock's height and the default floor, 800 below (c212; added 2026-12-04 for the AvP port,
+	                                                        // the floor since 2026-12-05): nothing here sinks that far. Its shape is today's: the
+	                                                        // sine itself (sharpness 1) and no eased ring edge (0), as the game gives a record
+	                                                        // without layout 5's numbers (modified 2026-12-05 for the AvP port)
 	int const loop[4] = { (int)ripples.size(), 0, 1, 0 };
 
 	bool worked = SUCCEEDED(device->SetVertexShaderConstantF(0, worldToView, 3));
@@ -105,6 +113,9 @@ static bool Run(IDirect3DDevice9 *device, IDirect3DVertexBuffer9 *places, IDirec
 	worked = SUCCEEDED(device->SetVertexShaderConstantF(9, picture, 1)) && worked;
 	worked = SUCCEEDED(device->SetVertexShaderConstantF(10, colour, 1)) && worked;
 	worked = SUCCEEDED(device->SetVertexShaderConstantF(11, editor, 1)) && worked;
+	worked = SUCCEEDED(device->SetVertexShaderConstantF(212, height, 1)) && worked;
+	worked = SUCCEEDED(device->SetVertexShaderConstantF(213, waves, 2)) && worked;
+	worked = SUCCEEDED(device->SetVertexShaderConstantI(1, waveCount, 1)) && worked;
 
 	if (!ripples.empty())
 	{
@@ -143,12 +154,13 @@ static float StockWaves(float firstWave, float secondWave, int c)
 	return (float)(offset < 0 ? ceil(offset) : floor(offset));
 }
 
-// How far a corner is from a ripple, the game's quick way (the longer side and half the shorter), as water.vsh measures it
+// How far a corner is from a ripple, the real distance, as water.vsh measures it since 2026-12-05 (a ring is a circle; it was the game's quick
+// way, the longer side and half the shorter)
 static float RippleDistance(Ripple const &ripple, int c)
 {
-	float const ax = fabsf(kPlaces[c][0] * kSquare - ripple.x), az = fabsf(kPlaces[c][1] * kSquare - ripple.z);
+	float const ax = kPlaces[c][0] * kSquare - ripple.x, az = kPlaces[c][1] * kSquare - ripple.z;
 
-	return (ax > az ? ax : az) + 0.5f * (ax > az ? az : ax);
+	return sqrtf(ax * ax + az * az);
 }
 
 int main()
@@ -223,15 +235,17 @@ int main()
 
 	std::vector<Ripple> const none;
 	std::vector<Ripple> const oneDip = { { 512.0f, 512.0f, 300.0f, 100.0f } };   // the editor's dip: the game's AddRipple(x, z, 100) a moment on, its radius grown to 300
+	// the same dip on the game's look about a second on, grown to 2400: all of it come in (the rings' fade in, waterWaves.fxh RingGrownIn; since 2026-12-05)
+	std::vector<Ripple> const grownDip = { { 512.0f, 512.0f, 2400.0f, 100.0f } };
 	std::vector<Corner> game, gameLater, flatLook, flatLater, flatDipped, gameDipped;
-	float const firstWave = 700.0f, secondWave = 350.0f, laterFirst = 1300.0f, laterSecond = 650.0f;   // the waves' turns at two moments (Reach.zw)
+	float const firstWave = 700.0f, secondWave = 350.0f, laterFirst = 1300.0f, laterSecond = 650.0f;   // the waves' turns at two moments (Waves' w)
 
 	bool const ran = ready && Run(device, places, results, firstWave, secondWave, false, none, &game) &&
 		Run(device, places, results, laterFirst, laterSecond, false, none, &gameLater) &&
 		Run(device, places, results, firstWave, secondWave, true, none, &flatLook) &&
 		Run(device, places, results, laterFirst, laterSecond, true, none, &flatLater) &&
 		Run(device, places, results, firstWave, secondWave, true, oneDip, &flatDipped) &&
-		Run(device, places, results, firstWave, secondWave, false, oneDip, &gameDipped);
+		Run(device, places, results, firstWave, secondWave, false, grownDip, &gameDipped);
 
 	Check(ran, "the device ran it six times (the game's look and the editor's flat one, at two moments, and with a dip)");
 
@@ -292,15 +306,43 @@ int main()
 
 		Check(inReachMoved && outsideFlat, "a dip on the flat look: corners within its reach move, every other stays flat (" + words + ")");
 
-		// ... and in the game the same dip adds to the waves, as before
-		bool gameDip = false;
+		// ... and in the game the same dip adds to the waves, as before, once it has come in: grown to 2400 (above), it moves the corners in its reach
+		// by tens of units (at its amplitude, 100, a quarter of its radius out), never by a cut to a whole unit alone (modified 2026-12-05 for the AvP port;
+		// at 300 it comes in at 0.6%)
+		float mostMoved = 0.0f;
 
 		for (int c = 0; c < kCorners; c++)
 		{
-			gameDip = gameDip || (RippleDistance(oneDip[0], c) < oneDip[0].radius && fabsf(HeightOf(gameDipped[c]) - HeightOf(game[c])) >= 1.0f);
+			if (RippleDistance(grownDip[0], c) < grownDip[0].radius)
+			{
+				mostMoved = fmaxf(mostMoved, fabsf(HeightOf(gameDipped[c]) - HeightOf(game[c])));
+			}
 		}
 
-		Check(gameDip, "and in the game's look the same dip still moves its corners on top of the waves");
+		Check(mostMoved >= 20.0f, "and in the game's look the same dip, grown to 2400, moves its corners on top of the waves (by up to " +
+		      std::to_string((int)lroundf(mostMoved)) + ")");
+
+		// THE RINGS' FADE IN (added 2026-12-05 for the AvP port): in the game's look a ring comes in only as it spreads (waterWaves.fxh RingGrownIn),
+		// none of it at its birth's 200, while the editor's flat look keeps every ring whole, so the dip a double-click makes shows there at once. A
+		// ring just born: on the game's look every corner exactly where the waves alone put it; on the flat look the corners in its reach move
+		std::vector<Ripple> const born = { { 512.0f, 512.0f, 200.0f, 100.0f } };
+		std::vector<Corner> gameBorn, flatBorn;
+		bool const ranBorn = Run(device, places, results, firstWave, secondWave, false, born, &gameBorn) &&
+			Run(device, places, results, firstWave, secondWave, true, born, &flatBorn);
+		bool bornUnseen = ranBorn, bornMovesFlat = false;
+		words.clear();
+
+		for (int c = 0; ranBorn && c < kCorners; c++)
+		{
+			bool const inReach = RippleDistance(born[0], c) < born[0].radius;
+
+			bornUnseen = bornUnseen && fabsf(HeightOf(gameBorn[c]) - HeightOf(game[c])) < 0.05f;
+			bornMovesFlat = bornMovesFlat || (inReach && fabsf(HeightOf(flatBorn[c])) >= 1.0f);
+			words += (c ? ", " : "") + std::string(inReach ? "in " : "out ") + std::to_string((int)lroundf(HeightOf(flatBorn[c])));
+		}
+
+		Check(bornUnseen, "a ring just born (radius 200) on the game's look: every corner exactly where the waves alone put it (it comes in as it spreads)");
+		Check(bornMovesFlat, "the same ring on the editor's flat look: the corners in its reach move at once (whole there: " + words + ")");
 	}
 
 	if (results) results->Release();

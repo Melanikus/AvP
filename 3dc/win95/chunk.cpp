@@ -5,6 +5,7 @@
 //   chunks can only sit so deep inside chunks, so a level file can't run the game off the end of its stack
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
+//   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
 
 #include <string.h>
 #include <stdio.h>    // snprintf, for the refusals' log lines (added 2026-12-05 for the AvP port)
@@ -217,6 +218,36 @@ void CheckSoundRange(Chunk * where, unsigned long range, char const * what)
 	snprintf(line, sizeof(line), "level: %s gives a sound range of %lu millimetres, where 0 to %d can be, so the level is refused", what,
 	         range, FarthestPlace);
 	RefuseTheLevel(where, line);
+}
+
+// What one level may set aside (chunk.hpp, WHAT ONE LEVEL MAY SET ASIDE). (Added 2026-12-06 for the AvP port.)
+bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what)
+{
+	Chunk_With_Children * const root = where ? where->GetRootChunk() : 0;
+
+	if (root && bytes >= 0 && bytes <= MostSetAsideForALevel - root->set_aside_for_the_level)
+	{
+		root->set_aside_for_the_level += bytes;
+		return true;
+	}
+
+	// Only the first refusal says why. The total is then put past the most, so every later ask is refused with no line of its own.
+	if (!root || root->set_aside_for_the_level <= MostSetAsideForALevel)
+	{
+		char line[256];
+
+		snprintf(line, sizeof(line), "level: %s need %lld bytes of memory, which with the %lld already set aside for the level is more than "
+		         "the %lld one level may have, so the level is refused", what, bytes, root ? root->set_aside_for_the_level : 0LL,
+		         MostSetAsideForALevel);
+		RefuseTheLevel(where, line);
+	}
+
+	if (root)
+	{
+		root->set_aside_for_the_level = MostSetAsideForALevel + 1;
+	}
+
+	return false;
 }
 
 Chunk_With_Children * Chunk::GetRootChunk(void)

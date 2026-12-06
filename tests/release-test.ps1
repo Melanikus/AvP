@@ -146,6 +146,8 @@ $notUsedRows = @(
     @{ What = 'one in a nameless namespace'; At = '3dc/new.cpp:3'; Files = @{ '3dc/new.cpp' = "namespace`n{`nvoid Lonely(int x)`n{`n}`n}`n" } },
     @{ What = 'one in a namespace opened on the same line'; At = '3dc/new.cpp:2'; Files = @{ '3dc/new.cpp' = "namespace Stuff {`nvoid Lonely(int x)`n{`n}`n}`n" } },
     @{ What = 'one inside extern "C"'; At = '3dc/new.cpp:2'; Files = @{ '3dc/new.cpp' = "extern `"C`" {`nvoid Lonely(int x)`n{`n}`n}`n" } },
+    @{ What = 'one written indented in a namespace'; At = '3dc/new.cpp:3'; Files = @{ '3dc/new.cpp' = "namespace Stuff`n{`n`tvoid Lonely(int x)`n`t{`n`t}`n}`n" } },
+    @{ What = 'an inline one written indented in a header''s namespace'; At = '3dc/new.h:3'; Files = @{ '3dc/new.h' = "namespace Stuff`n{`n    inline int Lonely(int x)`n    {`n        return x;`n    }`n}`n" } },
     @{ What = 'one below an #if with a brace on each side'; At = '3dc/new.cpp:8'; Files = @{ '3dc/new.cpp' = "#if ONE`nvoid Other(int a) {`n#else`nvoid Other(int a, int b) {`n#endif`n}`n`nvoid Lonely(int x)`n{`n}`n"; '3dc/game.cpp' = (Game-With 'Other(1);') } }
 )
 
@@ -169,6 +171,8 @@ $usedRows = @(
     @{ What = 'a function moved to another file, still called'; Files = @{ '3dc/new.cpp' = "void Stock_Used()`n{`n}`n"; '3dc/game.cpp' = "int main()`n{`n`tStock_Used();`n}`n" } },
     @{ What = 'a declaration with no body yet'; Files = @{ '3dc/new.h' = "void Later(int x);`n" } },
     @{ What = 'a variable set by a call'; Files = @{ '3dc/new.cpp' = "int table = Make(1);`n" } },
+    @{ What = 'a declaration written indented in a namespace'; Files = @{ '3dc/new.h' = "namespace Stuff`n{`n`tvoid Later(int x);`n}`n" } },
+    @{ What = 'a variable set by a call, written indented in a namespace'; Files = @{ '3dc/new.cpp' = "namespace Stuff`n{`n`tint table = Make(1);`n}`n" } },
     @{ What = 'a destructor, which is not called by name'; Files = @{ '3dc/new.cpp' = "Thing::~Thing()`n{`n}`n" } },
     @{ What = 'a note that only looks like code'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Lonely(1);'); '3dc/notes.txt' = "void Looks_Like_Code()`n{`n}`n" } },
     @{ What = 'a function in a test'; Files = @{ 'tests/new_test.cpp' = $lonely } },

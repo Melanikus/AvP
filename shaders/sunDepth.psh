@@ -1,0 +1,27 @@
+// The sun's shadow picture: writes down how far along the sun's rays each wall is. Written 2026-12-05 for the AvP port.
+// See 3dc/sun_light.h. The card's own depth test keeps the nearest wall on each spot, so what stays in the picture is how far each ray
+// got before it met something.
+//
+// A HOLE IN A TEXTURE CASTS NO SHADOW: a cliff top cut out of its texture, the gaps in a grate. The game draws nothing where a texture's
+// alpha is 0 (shaders/surface.psh says how it comes to be exactly that), so the sun's ray goes through there too, and a shadow has the
+// shape of what is seen. The other lights' shadows are built from whole polygons and can't do this.
+struct PS_INPUT
+{
+    float  Along   : TEXCOORD0;    // from 0 to 1, from sunDepth.vsh. The picture is cleared to 1: no wall on that ray
+    float2 Texture : TEXCOORD1;
+};
+
+sampler2D Tex0 : register(s0);    // the polygon's own texture
+
+
+// Name: The sun's shadow picture, pixel shader
+// Type: Pixel shader
+// Desc: Writes the distance along the sun's rays
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    // the same line the game draws by: only an alpha of 0 is a hole
+    clip(tex2D(Tex0, In.Texture).a - 0.002f);
+
+    return float4(In.Along, 0.0f, 0.0f, 1.0f);
+}
