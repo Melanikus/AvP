@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   AVP_Generator_Extra_Data_Chunk::get_generator_chunk is gone: nothing called it, and it took a level's chunks for their kinds unchecked
+//   a particle generator's size counts its name with NameBytesInChunk, the bytes CHUNK_FILL_STRING writes for it (chunk.hpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   names saved into level data are copied by their measured length, an ID's name is built in text that
 //   grows as needed instead of a fixed 100-byte box, and unused code for making new level files was removed;
@@ -323,25 +326,6 @@ children for AVP_Generator_Extra_Data_Chunk :
 */
 
 
-AVP_Generator_Chunk* AVP_Generator_Extra_Data_Chunk::get_generator_chunk()
-{
-	List<Chunk*> chlist;
-	lookup_child("AVPGENNM",chlist);
-	if(!chlist.size()) return 0;
-	const char* name=((AVP_Generator_Extra_Name_Chunk*)chlist.first_entry())->name;
-
-	parent->lookup_child("AVPGENER",chlist);
-	for(LIF<Chunk*> chlif(&chlist);!chlif.done();chlif.next())
-	{
-		AVP_Generator_Chunk* agc=(AVP_Generator_Chunk*)chlif();
-		if(!strcmp(agc->name,name))
-		{
-			return agc;
-		}
-	}
-	//no generator chunk found
-	return 0;
-}
 //////////////////////////////////////////////////////////////////////////////
 
 RIF_IMPLEMENT_DYNCREATE("AVPGENNM",AVP_Generator_Extra_Name_Chunk)
@@ -1039,7 +1023,7 @@ size_t AVP_Particle_Generator_Data_Chunk::size_chunk()
 	chunk_size=12+6*sizeof(int)+sizeof(ObjectID)*2;
 	chunk_size+=sizeof(ChunkVectorInt)+sizeof(ChunkQuat);
 	// (an empty name is read as no name at all, CopyOptionalNameFromChunk: 0 bytes of it, not strlen of a null pointer. Fixed 2026-11-16 for the AvP port: a particle generator, a dummy object or a power cable with no name stopped the program.)
-	chunk_size+=((name ? strlen(name) : 0)+4)&~3;
+	chunk_size+=NameBytesInChunk(name);   // what CHUNK_FILL_STRING writes for it
 	return chunk_size;
 }
 

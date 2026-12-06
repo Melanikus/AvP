@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a Debug build no longer stops on what a level file holds: a shape's centre with bytes after its radius
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed a large amount of code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -30,6 +33,7 @@
 //   an animation frame's polygon normals have to pass the same rule as a shape's own
 //   a texture coordinate has to be a real number no further than an animated corner's can be
 //   an outside shape, and a skin in an animated shape's alternate textures, have to have a name
+//   a morph's sub-shape has to have its header, which holds the number its frames name it by (2026-12-06)
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
 //   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
 //   in chunk.hpp (2026-12-06)
@@ -1346,7 +1350,9 @@ RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SHPCENTR",Shape_Centre_
 Shape_Centre_Chunk::Shape_Centre_Chunk(Chunk_With_Children* parent,const char* data, size_t datasize)
 :Chunk (parent,"SHPCENTR")
 {
-	assert(datasize==16);
+	// Its place and radius take 16 bytes, and the registrations above refuse fewer. Bytes after them are never read. A file can hold
+	// them, so they stop nothing, not even a Debug build: an assert is for a mistake in the code, never for what a file holds. All 29,363
+	// of these in the game's own files are 16 bytes.
 
 	//find parent's chunkshape
 	ChunkShape* cs=0;
@@ -2656,6 +2662,19 @@ void Shape_Sub_Shape_Chunk::post_input_processing()
 		return;
 	}
 
+	// A morph's sub-shape has to have its header (SUBSHPHD), which holds the number the morph's frames name it by. Writing a level file
+	// starts by numbering a morph's sub-shapes from their headers (Shape_Morphing_Data_Chunk::prepare_for_output), and it read a missing
+	// one as if it were there: the game never writes a level file, but the level editor saves one that way, and a file of 140 bytes
+	// crashed its save. Every one of the 12,035 sub-shapes in the game's own levels has its header. A sub-shape anywhere else (a broken
+	// shape's piece, a skin) is never named by a number, and nothing reads its header, so it is still taken without one. (Added
+	// 2026-12-06 for the AvP port.)
+	if (parent && !strcmp(parent->identifier, "SHPMORPH") && !get_header())
+	{
+		RefuseTheLevel(this, "level: a morph's sub-shape (SUBSHAPE in SHPMORPH) has no header (SUBSHPHD), so it has no number: "
+			"the level is refused");
+		return;
+	}
+
 	Chunk_With_Children::post_input_processing();
 }
 
@@ -3049,7 +3068,7 @@ Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* const 
 	char const * const start=data;
 	size_t length=0;
 	frag_type_name=CopyNameFromChunk(start,chunk_bytes,data,&length);
-	data+=(length+4)&~3;
+	StepPastName(start,chunk_bytes,data,length);
 
 	pad1=ReadFromChunk<int>(start,chunk_bytes,data);
 	pad2=ReadFromChunk<int>(start,chunk_bytes,data);

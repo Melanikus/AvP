@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a dummy object's size and its text's count their names with NameBytesInChunk, the bytes CHUNK_FILL_STRING writes for them (chunk.hpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it
 //   a name is only read as far as the end of its chunk
@@ -87,7 +89,7 @@ void Dummy_Object_Data_Chunk::fill_data_block(char* data)
 size_t Dummy_Object_Data_Chunk::size_chunk()
 {
 	chunk_size=12+3*sizeof(ChunkVectorInt)+sizeof(ChunkQuat);
-	chunk_size+=((name ? strlen(name) : 0)+4)&~3;   // (no name is 0 bytes of it: an empty name is read as none, CopyOptionalNameFromChunk)
+	chunk_size+=NameBytesInChunk(name);   // what CHUNK_FILL_STRING writes for it (no name is 0 bytes of it: an empty name is read as none, CopyOptionalNameFromChunk)
 	return chunk_size;
 }
 
@@ -132,9 +134,6 @@ void Dummy_Object_Text_Chunk::set_text(const char* _text)
 size_t Dummy_Object_Text_Chunk::size_chunk()
 {
 	chunk_size=12;
-	if(text)
-		chunk_size+=(strlen(text)+4)&~3;
-	else
-		chunk_size+=4;
+	chunk_size+=NameBytesInChunk(text);   // what CHUNK_FILL_STRING writes for it
 	return chunk_size;
 }

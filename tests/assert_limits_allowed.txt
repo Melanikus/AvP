@@ -84,5 +84,4 @@ win32/d3_func.cpp | assert(registerIndex < vertexShader.constantsArray.size()); 
 3dc/win95/bitmap_names.hpp | assert(v<=MAXVAL_WH); // sensible value | a setter that masks the number into its bits, so going past only loses the top of it
 3dc/win95/chunk_type.cpp | assert(texture_index<=CHUNK_MAX_TEXTUREINDEX); | a setter that masks the number into its bits, so going past only loses the top of it
 3dc/win95/chunk_type.cpp | assert(uv_index <= CHUNK_MAX_UVINDEX); | a setter that masks the number into its bits, so going past only loses the top of it
-3dc/win95/mishchnk.cpp | assert (e_list.size() < 2); | says a file has one environment, and only the first of them is used
 3dc/win95/our_mem.cpp | GLOBALASSERT(__size>0); | a request for no memory, which is harmless

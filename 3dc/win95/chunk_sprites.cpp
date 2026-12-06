@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
 //   a sprite action with no yaws has no pitches or frames, and with no pitches no frames
+//   Sprite_Header_Chunk's constructor that read a sprite file by its name is gone: nothing called it, and it trusted the file's sizes
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
 //   Sprite_Header_Chunk::write_file is gone: nothing called it
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -213,94 +214,6 @@ Children for Sprite_Header_Chunk :
 "SPREXTEN"		Sprite_Extent_Chunk 
 */
 
-
-Sprite_Header_Chunk::Sprite_Header_Chunk(const char * file_name, Chunk_With_Children * parent)
-: Chunk_With_Children(parent,"SPRIHEAD")
-{
-// Load in whole chunk and traverse
-	HANDLE rif_file;
-	DWORD file_size;
-	DWORD file_size_from_file;
-	unsigned long bytes_read;
-	char * buffer;
-	char * buffer_ptr;
-	char id_buffer[9];
-
-	Parent_File = this;
-
-	error_code = 0;
-
-
-	rif_file = avp_CreateFile (file_name, GENERIC_READ, 0, 0, OPEN_EXISTING, 
-					FILE_FLAG_RANDOM_ACCESS, 0);
-
-	if (rif_file == INVALID_HANDLE_VALUE) 
-	{
-		return;
-	}
-
-	file_size = GetFileSize(rif_file, NULL);	
-
-	if (!ReadFile(rif_file, id_buffer, 8, &bytes_read, 0)) 
-	{
-		error_code = CHUNK_FAILED_ON_LOAD;
-		CloseHandle (rif_file);
-		return;
-	}	
-
-	if (strncmp (id_buffer, "SPRIHEAD", 8)) 
-	{
-		error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-		CloseHandle (rif_file);
-		return;
-	}	
-
-	if (!ReadFile(rif_file, &file_size_from_file, 4, &bytes_read, 0))
-	{
-		error_code = CHUNK_FAILED_ON_LOAD;
-		CloseHandle (rif_file);
-		return;
-	}	
-
-	if (file_size != file_size_from_file) 
-	{
-		error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-		CloseHandle (rif_file);
-		return;
-	}	
-
-	buffer = new char[file_size];
-
-	if (!ReadFile(rif_file, buffer, (file_size-12), &bytes_read, 0)) 
-	{
-		error_code = CHUNK_FAILED_ON_LOAD;
-		CloseHandle (rif_file);
-		return;
-	}
-
-	// Process the file
-
-	buffer_ptr = buffer;
-
-	
-	// The start of the first chunk
-
-	while ((buffer_ptr-buffer)< ((signed) file_size-12) && !error_code) 
-	{
-		if (!ChildChunkFits(buffer_ptr, buffer, ((signed) file_size-12))) 
-		{
-			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-			break;
-		}
-
-		DynCreate(buffer_ptr);
-		buffer_ptr += *(int *)(buffer_ptr + 8);
-	}
-
-	delete[] buffer;
-
-	CloseHandle (rif_file);
-}
 
 BOOL Sprite_Header_Chunk::output_chunk(HANDLE & hand)
 {

@@ -1,6 +1,12 @@
 // Chunk library
 
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
+//   added StepInChunk and StepPastName, which step through a chunk by a size read from the file or past a name the way a level file keeps it,
+//   and never past the chunk's end; CHUNK_EXTRACT_STRING uses StepPastName
+//   added NameBytesInChunk and FillNameInChunk: a name a chunk writes takes the bytes its size step counted, all of them written, and
+//   CHUNK_FILL_STRING copies a name by its measured length with FillNameInChunk, no longer with strcpy
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed a group of helper macros that nothing used
 //   added ChildChunkFits, which checks that a child chunk's size from the file can be real
@@ -25,6 +31,8 @@
 //   leaves (2026-12-06)
 //   the most chunks one file may make is 524,288, now that the loader looks for a chunk's kin once for each parent or file, not once for
 //   each chunk (2026-12-06)
+//   added MostShapeCopyBytesForALevel and CheckShapeCopyBytes, which refuse a file whose shapes, copied once for each object that uses
+//   them, would take more memory than one level may have (2026-12-06)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -227,7 +235,6 @@ private:
 	friend class Chunk_With_Children;
 	friend class Sprite_Header_Chunk; // sprite updating needs to scan through all child chunks
 	friend class File_Chunk;
-	friend class RIF_File_Chunk;
 	friend class Shape_Chunk;
 
 	Chunk * next;
@@ -549,6 +556,53 @@ inline char * CopyOptionalNameFromChunk(char const * start, size_t size, char co
 	return copy;
 }
 
+// Steps data on by bytes, inside a level file's chunk, and never past its end: a step that would go past it stops data at the end instead. C++ lets
+// a pointer go no further than just past the end of what it points into, even one that is never read, so every step by a number the file had a say
+// in (a name's length, or the size of something read from it) goes through this or StepPastName. Whatever reads next then finds no room left
+// there, as it would have past the end. start and size are the chunk's own: where its data begins and how many bytes it holds. (Added 2026-12-06
+// for the AvP port.)
+inline void StepInChunk(char const * start, size_t size, char const * & data, size_t bytes)
+{
+	size_t const used = (size_t)(data - start);
+
+	data = (used <= size && bytes <= size - used) ? data + bytes : start + size;
+}
+
+// Steps data past a name CopyNameFromChunk has just read there, length its letters as it gave them: a level file keeps a name as its letters, its
+// zero byte, and up to 3 bytes more, to bring it to a multiple of 4. A name that ends in the chunk's last bytes, or has no zero byte in it, stops
+// data at the chunk's end (StepInChunk). (Added 2026-12-06 for the AvP port.)
+inline void StepPastName(char const * start, size_t size, char const * & data, size_t length)
+{
+	StepInChunk(start, size, data, (length + 4) & ~(size_t)3);
+}
+
+// How many bytes a name takes in a chunk the game writes, the way a level file keeps it: its letters, its zero byte, and up to 3 more
+// zeros to bring it to a multiple of 4. No name takes 4 bytes, all zero, as an empty one does: the reader takes both for no name
+// (CopyOptionalNameFromChunk). A chunk's size step (size_chunk) counts its name with this, and FillNameInChunk writes exactly this
+// many bytes, so the two can't disagree. (Added 2026-12-06 for the AvP port.)
+inline size_t NameBytesInChunk(char const * name)
+{
+	return ((name ? strlen(name) : 0) + 4) & ~(size_t)3;
+}
+
+// Writes a name into the block of a chunk being written, and steps data past it: NameBytesInChunk(name) bytes, the room the chunk's
+// size step counted for it. The letters are copied by their measured length, and every byte after them in that room is written as
+// 0, so a written file holds no byte the game didn't mean to write. (Added 2026-12-06 for the AvP port: CHUNK_FILL_STRING copied
+// with strcpy, which copies up to whatever zero byte it finds, and wrote only the first byte after the letters.)
+inline void FillNameInChunk(char * & data, char const * name)
+{
+	size_t const letters = name ? strlen(name) : 0;
+	size_t const bytes = NameBytesInChunk(name);
+
+	if (letters > 0)
+	{
+		memcpy(data, name, letters);
+	}
+
+	memset(data + letters, 0, bytes - letters);
+	data += bytes;
+}
+
 // The farthest a place in a level can be from the level's middle, along each of x, y and z: 2^24 millimetres, about 16.8 kilometres.
 // Every place a level file gives, and every corner of a box it gives, has to be within this, so that the sums and differences the
 // game makes with places stay whole numbers it can hold. The farthest in the game's own levels is 1,855,168, a light in Breakout.
@@ -634,6 +688,23 @@ static long long const MostSetAsideForALevel = 64LL << 20;
 // (Added 2026-12-06 for the AvP port.)
 bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
 
+// WHAT ONE LEVEL'S SHAPES MAY TAKE ONCE COPIED (added 2026-12-06 for the AvP port). The game draws a level from its own copy of each
+// shape, and makes a copy for every object that uses it, so one shape named by many objects is copied many times: 16,000 objects of
+// one shape of 10,000 points, in a file of 2.9 MB, ask for 1.9 GB, and the game stops when its memory runs out. So before anything
+// is copied, the loader adds up the most the copies can take (ShapeCopyBytes, chunk_load.cpp), and refuses a file whose total is
+// more than this.
+// Why 128 MB: the most any of the game's own levels counts is 9.5 MB (Vaults, whose copies really ask for 5.5 MB; measured 2026-12-06
+// over all 93 level and model files), so this leaves room for a level 13 times as big. The game is a 32-bit program without the
+// large-address switch, so it has 2 GB of memory in all, and the level's textures and Direct3D need theirs from the same 2 GB. The
+// memory pool most of the copies come from leaves unused at most as much as it hands out, plus one 1 MB block, so a level at this
+// most holds at most about 257 MB, an eighth of the 2 GB. And a file made to reach this most copies in under a fifth of a second
+// (measured), so it can't stall the game either.
+static unsigned long long const MostShapeCopyBytesForALevel = 128ULL << 20;
+
+// Says whether a file's shapes, bytes in all once copied (ShapeCopyBytes), fit MostShapeCopyBytesForALevel. When they don't, the file
+// is refused through where, any chunk of it, and its log says why. (Added 2026-12-06 for the AvP port.)
+bool CheckShapeCopyBytes(Chunk * where, unsigned long long bytes);
+
 // HOW MANY CHUNKS ONE LEVEL MAY HAVE (added 2026-12-06 for the AvP port). Each chunk of a file is made as a piece of memory of its own,
 // however little the file gives it: a chunk can be just its 12-byte header, and is then made as 52 bytes (tests/many_chunks_test.cpp),
 // so a 32 MB level file could make 2.8 million of them, 145 MB.
@@ -681,11 +752,11 @@ inline void CheckTurn(Turn const & turn)
 	var=*(type*)data; \
 	data+=sizeof(type);
 
-//read 4 byte aligned string. start and size are the chunk's own: see CopyOptionalNameFromChunk
+//read 4 byte aligned string. start and size are the chunk's own: see CopyOptionalNameFromChunk and StepPastName
 #define CHUNK_EXTRACT_STRING(var,start,size) { \
 	size_t __length=0; \
 	var=CopyOptionalNameFromChunk(start,size,data,&__length); \
-	data+=(__length+4) &~3 ;}
+	StepPastName(start,size,data,__length);}
 
 
 
@@ -703,11 +774,9 @@ inline void CheckTurn(Turn const & turn)
 	*(type*)data=var; \
 	data+=sizeof(type);
 
-//write 4 byte aligned string
+//write 4 byte aligned string: see FillNameInChunk, and NameBytesInChunk for what the chunk's size step counts for it
 #define CHUNK_FILL_STRING(var) \
-	if(var) strcpy(data,var); \
-	else *data=0; \
-	data+=(strlen(data)+4)&~3;
+	FillNameInChunk(data,var);
 
 #define CHUNK_FILL_ARRAY(length,pointer,type){\
 	CHUNK_FILL(length,int) \
