@@ -2974,9 +2974,9 @@ size_t Shape_Fragment_Type_Chunk::size_chunk()
 
 // Class Anim_Shape_Sequence_Chunk functions
 
-// An animation is made from its chunk by MakeFromFile (chunk_shape.hpp), registered here as RIF_IMPLEMENT_DYNCREATE registers its own
-// function, so it can be made inside any chunk. It's the macro's function with one step more: an animation that can't be used is thrown
-// away once it's whole. Deleting it also takes it off its parent's list of children. (Changed 2026-12-06 for the AvP port.)
+// An animation is made from its chunk by MakeFromFile (chunk_shape.hpp), registered below by RIF_IMPLEMENT_DYNCREATE_MADE_BY (chunk.hpp),
+// so it can be made inside any chunk. It's RIF_IMPLEMENT_DYNCREATE's own function with one step more: an animation that can't be used is
+// thrown away once it's whole. Deleting it also takes it off its parent's list of children. (Changed 2026-12-06 for the AvP port.)
 Chunk * Anim_Shape_Sequence_Chunk::MakeFromFile(Chunk_With_Children * parent, const char * data)
 {
 	Anim_Shape_Sequence_Chunk * const made = new Anim_Shape_Sequence_Chunk(parent, data + 12, (*(int *) (data + 8)) - 12);
@@ -2990,10 +2990,7 @@ Chunk * Anim_Shape_Sequence_Chunk::MakeFromFile(Chunk_With_Children * parent, co
 	return made;
 }
 
-class RegisterAnimShapeSequenceChunk
-{
-	public: RegisterAnimShapeSequenceChunk() { Chunk::Register("ANIMSEQU", 0, Anim_Shape_Sequence_Chunk::MakeFromFile); }
-} register_anim_shape_sequence_chunk;
+RIF_IMPLEMENT_DYNCREATE_MADE_BY("ANIMSEQU",Anim_Shape_Sequence_Chunk,Anim_Shape_Sequence_Chunk::MakeFromFile)
 
 /*
 Children for Anim_Shape_Sequence_Chunk :
