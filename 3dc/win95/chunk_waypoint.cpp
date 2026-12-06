@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   text is copied using its exact measured length, so it always fits
 //   a module's master and slave chunks are only made inside a module's data
@@ -120,7 +122,7 @@ Module_Waypoint_Chunk::Module_Waypoint_Chunk(Chunk_With_Children* parent,const c
 				ModuleLink* ml=&cw->ModLinks[j];
 				size_t name_length=0;
 				ml->module_name=CopyNameFromChunk(start,size,data,&name_length);
-				data+=(name_length+4)&~3;
+				StepPastName(start,size,data,name_length);
 				ml->flags=ReadFromChunk<int>(start,size,data);
 			}
 
@@ -407,8 +409,8 @@ void Module_Waypoint_Chunk::TransferWaypointData(Module_Waypoint_Chunk* mwc_from
 }
 ///////////////////////////////////////////////////////////////////////////////
 
-// Both of these treat their parent as a module's data, and its parent as an object, so they can only be made there. All 285 and all
-// 1711 in the game's own levels are.
+// Both of these treat their parent as a module's data, and its parent as an object, so they can only be made there, and a module's data is
+// only made inside an object (chunk_object.cpp). All 285 and all 1711 in the game's own levels are.
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("AIMODMAS",AI_Module_Master_Chunk,"MODULEDT",Object_Module_Data_Chunk)
 
 AI_Module_Master_Chunk::AI_Module_Master_Chunk(Chunk_With_Children* parent,const char* data,size_t)

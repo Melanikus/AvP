@@ -1,4 +1,9 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   Palette_Outdated, FixedPalette_Outdated, IsFixedPalette and RIF_Child_Chunk's GetMD5Val, RemoveMD5Val and GetMD5Chunk are gone:
+//   nothing called them, and they took a level's chunks for their kinds unchecked
+//   a Debug build no longer stops on what a level file holds: a palette's table settings with bytes after their blocks
+//   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   the TLTCONFG data in a level file is read without going past its end, text is copied using its exact
 //   measured length, level file names are kept in a list that grows as needed, and level-editor code was removed
@@ -31,72 +36,6 @@ FORCE_CHUNK_INCLUDE_IMPLEMENT(chunk_palette)
 
 // Class Environment_Palette_Chunk functions
 
-
-void Palette_Outdated(Chunk_With_Children * parent)
-{
-	if (parent)
-	{
-		List<Chunk *> plist;
-		parent->lookup_child("ENVPALET",plist);
-		for (LIF<Chunk *> plit(&plist); !plit.done(); plit.next())
-		{
-			((Environment_Palette_Chunk *)plit())->flags &= ~EnvPalFlag_UpToDate;
-		}
-	}
-}
-
-void FixedPalette_Outdated(Chunk_With_Children * parent)
-{
-	if (parent)
-	{
-		List<Chunk *> plist;
-		parent->lookup_child("PRSETPAL",plist);
-		for (LIF<Chunk *> plit(&plist); !plit.done(); plit.next())
-		{
-			for (LIF<Preset_Palette> findconst(&((Preset_Palette_Chunk *)plit())->pplist); !findconst.done(); findconst.next())
-			{
-				Preset_Palette temp = findconst();
-				if (temp.flags & PrePalFlag_Reserved)
-				{
-					temp.flags &= ~PrePalFlag_UpToDate;
-					findconst.change_current(temp);
-				}
-			}
-		}
-	}
-}
-
-BOOL IsFixedPalette(Chunk_With_Children * parent)
-{
-	if (parent)
-	{
-		List<Chunk *> plist;
-		parent->lookup_child("PRSETPAL",plist);
-		LIF<Chunk *> plit(&plist);
-		for (; !plit.done(); plit.next())
-		{
-			for (LIF<Preset_Palette> findconst(&((Preset_Palette_Chunk *)plit())->pplist); !findconst.done(); findconst.next())
-			{
-				if (findconst().flags & PrePalFlag_Reserved)
-				{
-					return TRUE;
-				}
-			}
-		}
-		parent->lookup_child("SETPALST",plist);
-		for (plit = LIF<Chunk *> (&plist); !plit.done(); plit.next())
-		{
-			for (LIF<Preset_Palette> findconst(&((Preset_Palette_Store_Chunk *)plit())->pplist); !findconst.done(); findconst.next())
-			{
-				if (findconst().flags & PrePalFlag_Reserved)
-				{
-					return TRUE;
-				}
-			}
-		}
-	}
-	return FALSE;
-}
 
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("ENVPALET",Environment_Palette_Chunk,8)
 
@@ -250,7 +189,7 @@ Preset_Palette_Chunk::Preset_Palette_Chunk(Chunk_With_Children * const parent, c
 		}
 
 		Preset_Palette current(sdata, ssize - (sdata - start));
-		sdata += current.size_chunk();
+		StepInChunk(start, ssize, sdata, current.size_chunk());
 		pplist.add_entry(current);
 	}
 }
@@ -504,9 +443,8 @@ TLT_Config_Chunk::TLT_Config_Chunk (Chunk_With_Children * parent, const char * s
 		listsize--;
 	}
 	
-	// hmm, size_chunk was wrong so allow sizes which were wrong in that way to pass
-	// (and a chunk whose last blocks were dropped above, such as one of those old short chunks, cannot match its size)
-	assert (blocks_dropped || ssize + 12 == size_chunk() || ssize + 12 + (44+name_length+4&~3) - (44+name_length+4&~4) == size_chunk());
+	// Bytes after the blocks are never read. A file can hold them, so they stop nothing, not even a Debug build: an assert is for a
+	// mistake in the code, never for what a file holds. All 24 of these in the game's own files are exactly the size they give.
 }
 
 size_t TLT_Config_Chunk::size_chunk()
@@ -628,7 +566,7 @@ Environment_Game_Mode_Header_Chunk::Environment_Game_Mode_Header_Chunk(Chunk_Wit
 	
 	size_t length = 0;
 	mode_identifier = CopyNameFromChunk(chunk_start, chunk_bytes, pdata, &length);
-	pdata += length + 1;
+	StepInChunk(chunk_start, chunk_bytes, pdata, length + 1);   // a name and its zero byte, with nothing to bring it to a multiple of 4
 
 	// A list of names, which ends at an empty one or at the end of the chunk
 	while ((size_t)(pdata - chunk_start) < chunk_bytes && *pdata)
@@ -775,40 +713,6 @@ void RIF_Child_Chunk::fill_data_block(char * data_start)
 
 }
 
-int const * RIF_Child_Chunk::GetMD5Val(BMP_Flags const & rcbmp)
-{
-	Bitmap_MD5_Chunk * md5c = GetMD5Chunk(rcbmp.filename);
-	if (md5c)
-		if (rcbmp.version_num == md5c->version_num)
-			return md5c->md5_val;
-	return 0;
-}
-
-void RIF_Child_Chunk::RemoveMD5Val(char const * bname)
-{
-	Bitmap_MD5_Chunk * md5c = GetMD5Chunk(bname);
-	if (md5c)
-		delete md5c;
-}
-
-Bitmap_MD5_Chunk * RIF_Child_Chunk::GetMD5Chunk(char const * bname)
-{
-	List<Chunk *> chlst;
-	parent->lookup_child("BMPMD5ID",chlst);
-
-	for (LIF<Chunk *> i_chlst(&chlst); !i_chlst.done(); i_chlst.next())
-	{
-		Bitmap_MD5_Chunk * md5c = (Bitmap_MD5_Chunk *)i_chlst();
-
-		if (!strcmp(md5c->bmpname,bname))
-			if (!(md5c->rifname ? rifname ? strcmp(rifname,md5c->rifname) : *md5c->rifname : rifname ? *rifname : 0) &&
-				!(md5c->shapename ? *md5c->shapename : 1))
-				return md5c;
-	}
-
-	return 0;
-}
-
 RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char * sdata, size_t const ssize)
 : Chunk(parent,"RIFCHILD"), egm_parent((Environment_Game_Mode_Chunk * const)parent)
 {
@@ -823,12 +727,12 @@ RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char
 
 	size_t len = 0;
 	rifname = CopyNameFromChunk(start, ssize, sdata, &len);
-	sdata += len+4 &~3;
+	StepPastName(start, ssize, sdata, len);
 
 	version_num = ReadFromChunk<int>(start, ssize, sdata);
 
 	filename = CopyNameFromChunk(start, ssize, sdata, &len);
-	sdata += len+4 &~3;
+	StepPastName(start, ssize, sdata, len);
 
 	size_t const smallest_image = 12;   // two numbers and a name
 	int const listsize = ReadListCount(start, sdata, ssize, smallest_image);
@@ -850,7 +754,7 @@ RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char
 		sdata += 4;
 
 		temp.filename = CopyNameFromChunk(start, ssize, sdata, &len);
-		sdata += len+4 &~3;
+		StepPastName(start, ssize, sdata, len);
 
 		bmps.add_entry(temp);
 	}
@@ -879,7 +783,7 @@ Preset_Palette_Store_Chunk::Preset_Palette_Store_Chunk(Chunk_With_Children * con
 
 	size_t len = 0;
 	rifname = CopyNameFromChunk(start, ssize, sdata, &len);
-	sdata += len + 4 &~3;
+	StepPastName(start, ssize, sdata, len);
 
 	int const pplistsize = ReadListCount(start, sdata, ssize, smallest_palette);
 
@@ -893,7 +797,7 @@ Preset_Palette_Store_Chunk::Preset_Palette_Store_Chunk(Chunk_With_Children * con
 		}
 
 		Preset_Palette current(sdata, ssize - (sdata - start));
-		sdata += current.size_chunk();
+		StepInChunk(start, ssize, sdata, current.size_chunk());
 		pplist.add_entry(current);
 	}
 }

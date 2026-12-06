@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   Palette_Outdated, FixedPalette_Outdated and IsFixedPalette are gone (chunk_palette.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed the declarations of code only the level editor used: the game itself never runs it
 
@@ -107,9 +109,6 @@ enum BMPN_Flags
 #define DEFAULT_BMPN_PRIORITY 6
 
 
-extern void Palette_Outdated(Chunk_With_Children * parent); // decalred here, defined in chunkpal to avoid extra compiler dependencies
-extern void FixedPalette_Outdated(Chunk_With_Children * parent); // decalred here, defined in chunkpal to avoid extra compiler dependencies
-extern BOOL IsFixedPalette(Chunk_With_Children * parent);
 
 
 class BMP_Name

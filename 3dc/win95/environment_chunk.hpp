@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code and declarations only the level editor used: the game itself never runs them
 //   a level's paths each need a number of their own
@@ -34,7 +36,6 @@ private:
 
 	friend class File_Chunk;
 	friend class GodFather_Chunk;
-	friend class RIF_File_Chunk;
 
 
 

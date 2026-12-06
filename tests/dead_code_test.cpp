@@ -10,6 +10,9 @@
 //   - set_link_switch_states_off, switched off with #if 0 since 1999.
 // If one comes back by mistake, a merge say, this fails and names it.
 //
+// The level readers' dead code (2026-12-06) is checked here too: code that read a level, or a file beside it, with no check of what
+// it read, and that nothing called. A reader nobody calls is still one a later change could call, so it went rather than being fixed.
+//
 // WHAT IT TESTS, by reading the game's files with their comments taken out (a change notice may name what was taken out):
 //   - each name that was taken out is in none of the files it was in;
 //   - the morph room's files are gone, from the folder and from the project;
@@ -173,9 +176,64 @@ static void AudioStreamDeadCode()
 	NONE_OF(streaming, "AudioStreaming.h", "GetNumSamplesWritten", "GetWritableBufferSize", "_totalSamplesWritten");
 }
 
+// The level readers' dead code, with unchecked reads: nothing called any of it
+//   - get_generator_chunk and get_sound_chunk, which took a level's chunks for their kinds without asking what they were;
+//   - Palette_Outdated, FixedPalette_Outdated, IsFixedPalette, and RIF_Child_Chunk's GetMD5Val, RemoveMD5Val and GetMD5Chunk, the same;
+//   - Sprite_Header_Chunk's constructor that read a sprite file, and RIF_File_Chunk, which read a level file into another, both
+//     trusting the file's sizes;
+//   - a texture animation made as a copy of another (TEXANIM(TEXANIM*), CopyAnimData and FrameList's copy), whose FrameList took each
+//     frame's picture number as a place in a table without checking it;
+//   - String's substring, whose start with "to the end" for its length wrapped round to a length past the text.
+static void LevelReadersDeadCode()
+{
+	printf("dead_code_test: the level readers' dead code stays out\n");
+
+	std::string const avpChunk = Code("3dc/avp/win95/avp_chunk.cpp", "RIF_IMPLEMENT_DYNCREATE(\"AVPGENNM\",AVP_Generator_Extra_Name_Chunk)");
+	NONE_OF(avpChunk, "avp_chunk.cpp", "get_generator_chunk");
+	std::string const avpChunkHeader = Code("3dc/avp/win95/avp_chunk.hpp", "class AVP_Generator_Extra_Data_Chunk");
+	NONE_OF(avpChunkHeader, "avp_chunk.hpp", "get_generator_chunk");
+
+	std::string const sound = Code("3dc/win95/chunk_sound.cpp", "RIF_IMPLEMENT_DYNCREATE(\"SOUNDEXD\",Sound_Object_Extra_Data_Chunk)");
+	NONE_OF(sound, "chunk_sound.cpp", "get_sound_chunk");
+	std::string const soundHeader = Code("3dc/win95/chunk_sound.hpp", "class Sound_Object_Extra_Data_Chunk : public Chunk_With_Children");
+	NONE_OF(soundHeader, "chunk_sound.hpp", "get_sound_chunk");
+
+	std::string const palette = Code("3dc/win95/chunk_palette.cpp", "RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST(\"ENVPALET\",Environment_Palette_Chunk,8)");
+	NONE_OF(palette, "chunk_palette.cpp", "Palette_Outdated", "IsFixedPalette", "RIF_Child_Chunk::GetMD5");
+	std::string const paletteHeader = Code("3dc/win95/chunk_palette.hpp", "class RIF_Child_Chunk");
+	NONE_OF(paletteHeader, "chunk_palette.hpp", "GetMD5Val", "RemoveMD5Val", "GetMD5Chunk");
+	std::string const bitmapHeader = Code("3dc/win95/bitmap_names.hpp", "class Chunk_With_BMPs");
+	NONE_OF(bitmapHeader, "bitmap_names.hpp", "Palette_Outdated", "IsFixedPalette");
+
+	std::string const sprites = Code("3dc/win95/chunk_sprites.cpp", "RIF_IMPLEMENT_DYNCREATE(\"SPRIHEAD\",Sprite_Header_Chunk)");
+	NONE_OF(sprites, "chunk_sprites.cpp", "Sprite_Header_Chunk::Sprite_Header_Chunk(const char");
+	std::string const spritesHeader = Code("3dc/win95/chunk_sprites.hpp", "class Sprite_Header_Chunk : public Chunk_With_Children");
+	NONE_OF(spritesHeader, "chunk_sprites.hpp", "Sprite_Header_Chunk(const char");
+
+	std::string const files = Code("3dc/win95/mishchnk.cpp", "Environment_Data_Chunk * File_Chunk::get_env_data()");
+	NONE_OF(files, "mishchnk.cpp", "RIF_File_Chunk", "SUBRIFFL");
+	std::string const filesHeader = Code("3dc/win95/mishchnk.hpp", "class File_Chunk");
+	NONE_OF(filesHeader, "mishchnk.hpp", "RIF_File_Chunk");
+	NONE_OF(Code("3dc/win95/chunk.hpp", "class Chunk_With_Children"), "chunk.hpp", "RIF_File_Chunk");
+	NONE_OF(Code("3dc/win95/chunk_object.hpp", "class Object_Chunk"), "chunk_object.hpp", "RIF_File_Chunk");
+	NONE_OF(Code("3dc/win95/chunk_shape.hpp", "class Shape_Chunk"), "chunk_shape.hpp", "RIF_File_Chunk");
+	NONE_OF(Code("3dc/win95/environment_chunk.hpp", "class Environment_Data_Chunk"), "environment_chunk.hpp", "RIF_File_Chunk");
+
+	std::string const animation = Code("3dc/win95/animation_chunk.cpp", "bool TEXANIM::ImagesAreKnown(");
+	NONE_OF(animation, "animation_chunk.cpp", "CopyAnimData", "TEXANIM(TEXANIM", "FrameList(TEXANIM* p,FrameList*");
+	std::string const animationHeader = Code("3dc/win95/animation_chunk.hpp", "struct TEXANIM");
+	NONE_OF(animationHeader, "animation_chunk.hpp", "CopyAnimData", "TEXANIM(TEXANIM", "FrameList(TEXANIM* p,FrameList*");
+
+	std::string const text = Code("3dc/win95/avp_string.cpp", "String::~String()");
+	NONE_OF(text, "avp_string.cpp", "size_t start", "maxlen");
+	std::string const textHeader = Code("3dc/win95/avp_string.hpp", "class String");
+	NONE_OF(textHeader, "avp_string.hpp", "operator () (size_t, size_t)", "_BIGSIZET");
+}
+
 int main()
 {
 	AudioStreamDeadCode();
+	LevelReadersDeadCode();
 	printf("dead_code_test: code that could never run stays out (#135)\n");
 
 	// The xenoborg morph room
