@@ -616,10 +616,11 @@ bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char cons
 // however little the file gives it: a chunk can be just its 12-byte header, and is then made as 52 bytes (tests/many_chunks_test.cpp),
 // so a 32 MB level file could make 2.8 million of them, 145 MB.
 // The most is 524,288: a level file as big as one may be, 32 MB (kLevelFileMostBytes, level_file_sum.h), with 64 bytes for each chunk.
-// Every one of the 93 files in the game's folder holds more bytes for each chunk than that, unpacked. The fewest: Staff_Hud with 66.2,
-// MelPyth_MarWep with 78.3 and MelPyth_MarHUD with 79.1, three HUD models found in the game's folder that aren't the game's own, and
-// Hangar with 101.2, a level (measured 2026-12-06). So a file made as densely as any of them reaches the most a level file may be
-// before it reaches this. The game's own levels have at most 15,051 chunks (Nost03_M), and the most empty chunks take 26 MB.
+// Every one of the 93 files in the game's folder holds more bytes for each chunk than that, unpacked, with its chunks counted as the
+// loader counts them here. The fewest: Staff_Hud with 66.0, MelPyth_MarWep with 78.0 and MelPyth_MarHUD with 78.9, three HUD models
+// found in the game's folder that aren't the game's own, and Hangar with 99.9, a level (measured 2026-12-06). So a file made as densely
+// as any of them reaches the most a level file may be before it reaches this. The game's own levels have at most 15,935 chunks
+// (Nost03_M), and the most empty chunks take 26 MB.
 // It was 65,536 while the loader still walked a list once for each chunk to find its kin: 32,768 hierarchies took 60 seconds to load,
 // and each doubling four times as long. Now each such search goes once for each parent or file (tests/chunk_lookups_test.cpp and
 // tests/hierarchy_lookups_test.cpp).
