@@ -2,6 +2,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   an R6 switch reads and writes all 44 bytes it says it has
 //   a switch's security level has to be 0 to 31, one bit of the player's clearances
+//   so does a placed hierarchy's point number, one bit of a keyframe's flags
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   an ID's name is built in text that grows as needed instead of a fixed 100-byte box
 //   a strategy reads from a copy of its chunk and has to be exactly its own size, and every counted list is measured first
@@ -41,7 +42,9 @@ static void CheckMessageNumber(int number)
 // A number from the file that picks one bit of a 32-bit number, as 1<<number, has to be 0 to 31: a shift by less than 0, or by 32 or more,
 // is undefined in C++. A switch's security level is one: it picks a bit of the player's clearances (ReturnPlayerSecurityClearance,
 // inventory.cpp, whose only check is an assert a release build leaves out). Every one of the 1,174 switches in the game's own levels has
-// level 0, which means it needs none. (Added 2026-12-06 for the AvP port; tests/bit_number_test.cpp)
+// level 0, which means it needs none. A placed hierarchy's point number is another: it picks a bit of a keyframe's flags (object_setup.cpp),
+// and both of the game's own are 0. A track's point numbers aren't bits, only compared with the point it has reached, so they're not held
+// to this. (Added 2026-12-06 for the AvP port; tests/bit_number_test.cpp)
 static void CheckBitNumber(int number)
 {
 	if (number < 0 || number >= 32)
@@ -1629,6 +1632,13 @@ HierarchyStrategy::HierarchyStrategy(const char* data_start,size_t size)
 	data_start+=AvpStrat::GetStrategySize();
 
 	data_start=ReadPointEffects(start,data_start,size,num_point_effects,point_effects);
+
+	// Each point picks one bit of a keyframe's flags, as 1<<point_no (object_setup.cpp), so it has to be 0 to 31 (added 2026-12-06 for the
+	// AvP port; tests/bit_number_test.cpp)
+	for(int i=0;i<num_point_effects;i++)
+	{
+		CheckBitNumber(point_effects[i]->point_no);
+	}
 
 	pad1=*(int*)data_start;
 	data_start+=4;

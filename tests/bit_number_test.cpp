@@ -8,9 +8,15 @@
 // a release build leaves out. A shift by less than 0, or by 32 or more, is undefined in C++. Every one of the 1,174 switches in the
 // game's own 93 level files has level 0, which means it needs no clearance. So a level is refused if a switch's level isn't 0 to 31.
 //
+// A placed hierarchy's point number is the same: each of its points picks one bit of a keyframe's flags, as 1<<point
+// (object_setup.cpp), and both of the game's own are 0. A track's point numbers are only compared with the point it has reached, so a
+// track keeps any (the game's own run from 0 to 4).
+//
 // 1. A binary switch of level 0 and one of level 31 are read with no error.
 // 2. One of level 32 and one of level -1 are refused.
 // 3. The same for a multi switch: 31 is read, 32 and -1 are refused.
+// 4. A hierarchy with a point at 0, and one at 31, is read; one at 32, and one at -1, is refused.
+// 5. A track with a point at 40 is still read.
 // The bytes are built in memory. No level file is written or read.
 
 #include <stdio.h>
@@ -125,6 +131,22 @@ static std::vector<char> MultiSwitch(int level)
 	return bytes;
 }
 
+// A hierarchy or a track (kind) with one point, at this number, that sets nothing off: the list of points, the point's number, a spare
+// number and its empty list of what it sets off, then two spare numbers, 36 bytes in all (HierarchyStrategy, TrackStrategy)
+static std::vector<char> OnePoint(int kind, int point)
+{
+	std::vector<char> bytes = StrategyBytes(kind);
+
+	PutNumber(bytes, 1);
+	PutNumber(bytes, point);
+	PutNumber(bytes, 0);
+	PutNumber(bytes, 0);
+	PutNumber(bytes, 0);
+	PutNumber(bytes, 0);
+
+	return bytes;
+}
+
 // Reads the bytes as an AVPSTRAT chunk of a file of its own, and says whether the file is still whole afterwards
 static bool ReadWithNoError(std::vector<char> const & bytes)
 {
@@ -158,6 +180,15 @@ int main()
 	Check(ReadWithNoError(MultiSwitch(31)), "level 31 is read with no error");
 	Check(!ReadWithNoError(MultiSwitch(32)), "level 32 is refused");
 	Check(!ReadWithNoError(MultiSwitch(-1)), "and so is -1");
+
+	puts("4. a hierarchy with a point at 0, 31, 32 and -1");
+	Check(ReadWithNoError(OnePoint(StratHierarchy, 0)), "a point at 0, as in the game's own levels, is read with no error");
+	Check(ReadWithNoError(OnePoint(StratHierarchy, 31)), "and so is one at 31");
+	Check(!ReadWithNoError(OnePoint(StratHierarchy, 32)), "a point at 32 is refused: 1<<32 is undefined");
+	Check(!ReadWithNoError(OnePoint(StratHierarchy, -1)), "and so is one at -1");
+
+	puts("5. a track with a point at 40");
+	Check(ReadWithNoError(OnePoint(StratTrack, 40)), "a track's point numbers aren't bits, so one at 40 is still read");
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
