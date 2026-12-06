@@ -2,6 +2,7 @@
 
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
+//   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
 //   added StepInChunk and StepPastName, which step through a chunk by a size read from the file or past a name the way a level file keeps it,
 //   and never past the chunk's end; CHUNK_EXTRACT_STRING uses StepPastName
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -216,7 +217,6 @@ private:
 	friend class Chunk_With_Children;
 	friend class Sprite_Header_Chunk; // sprite updating needs to scan through all child chunks
 	friend class File_Chunk;
-	friend class RIF_File_Chunk;
 	friend class Shape_Chunk;
 
 	Chunk * next;

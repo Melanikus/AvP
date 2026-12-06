@@ -15,7 +15,6 @@ class Sprite_Header_Chunk : public Chunk_With_Children
 {
 public:
 	Sprite_Header_Chunk(Chunk_With_Children* const parent,const char*,size_t const);
-	Sprite_Header_Chunk(const char* file_name, Chunk_With_Children * parent = NULL);
 	Sprite_Header_Chunk()
 	: Chunk_With_Children(0,"SPRIHEAD"){}
 	Sprite_Header_Chunk(Chunk_With_Children* parent)

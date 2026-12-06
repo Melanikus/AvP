@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   get_generator_chunk is gone (avp_chunk.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed the declarations of unused code for making new level files
 //   the environment settings keep hold of the block of bytes they live in
@@ -97,8 +99,6 @@ public:
 	{}
 	
 	AVP_Generator_Extra_Data_Chunk (Chunk_With_Children * const parent,const char *, size_t const);
-	
-	AVP_Generator_Chunk* get_generator_chunk();
 };
 
 //Needed so I can match the extra data chunk with the appropriate generator_chunk

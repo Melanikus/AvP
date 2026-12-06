@@ -7,15 +7,12 @@
 
 #include <stddef.h>
 
-//const size_t NPOS = (size_t) -1;
-#define _BIGSIZET ((size_t)-1)
-
 class String
 {
 public:
 	String();
-	String(char const *, size_t = _BIGSIZET);
-	String(String const &, size_t = 0, size_t = _BIGSIZET);
+	String(char const *);
+	String(String const &);
 	String(char, size_t = 1);
 
 	~String();
@@ -30,7 +27,6 @@ public:
     String & operator += (String const &);
     String & operator += (char const *);
 
-    inline String operator () (size_t, size_t) const;
     inline char & operator () (size_t);
     inline char const & operator () (size_t) const;
     inline char & operator [] (size_t);
@@ -111,11 +107,6 @@ private:
 inline String::operator char const * () const
 {
 	return c_str();
-}
-
-inline String String::operator () (size_t start, size_t leng) const
-{
-	return String(*this,start,leng);
 }
 
 inline char & String::operator () (size_t pos)
