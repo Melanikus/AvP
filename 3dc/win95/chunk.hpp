@@ -5,6 +5,8 @@
 //   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
 //   added StepInChunk and StepPastName, which step through a chunk by a size read from the file or past a name the way a level file keeps it,
 //   and never past the chunk's end; CHUNK_EXTRACT_STRING uses StepPastName
+//   added NameBytesInChunk and FillNameInChunk: a name a chunk writes takes the bytes its size step counted, all of them written, and
+//   CHUNK_FILL_STRING copies a name by its measured length with FillNameInChunk, no longer with strcpy
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed a group of helper macros that nothing used
 //   added ChildChunkFits, which checks that a child chunk's size from the file can be real
@@ -574,6 +576,33 @@ inline void StepPastName(char const * start, size_t size, char const * & data, s
 	StepInChunk(start, size, data, (length + 4) & ~(size_t)3);
 }
 
+// How many bytes a name takes in a chunk the game writes, the way a level file keeps it: its letters, its zero byte, and up to 3 more
+// zeros to bring it to a multiple of 4. No name takes 4 bytes, all zero, as an empty one does: the reader takes both for no name
+// (CopyOptionalNameFromChunk). A chunk's size step (size_chunk) counts its name with this, and FillNameInChunk writes exactly this
+// many bytes, so the two can't disagree. (Added 2026-12-06 for the AvP port.)
+inline size_t NameBytesInChunk(char const * name)
+{
+	return ((name ? strlen(name) : 0) + 4) & ~(size_t)3;
+}
+
+// Writes a name into the block of a chunk being written, and steps data past it: NameBytesInChunk(name) bytes, the room the chunk's
+// size step counted for it. The letters are copied by their measured length, and every byte after them in that room is written as
+// 0, so a written file holds no byte the game didn't mean to write. (Added 2026-12-06 for the AvP port: CHUNK_FILL_STRING copied
+// with strcpy, which copies up to whatever zero byte it finds, and wrote only the first byte after the letters.)
+inline void FillNameInChunk(char * & data, char const * name)
+{
+	size_t const letters = name ? strlen(name) : 0;
+	size_t const bytes = NameBytesInChunk(name);
+
+	if (letters > 0)
+	{
+		memcpy(data, name, letters);
+	}
+
+	memset(data + letters, 0, bytes - letters);
+	data += bytes;
+}
+
 // The farthest a place in a level can be from the level's middle, along each of x, y and z: 2^24 millimetres, about 16.8 kilometres.
 // Every place a level file gives, and every corner of a box it gives, has to be within this, so that the sums and differences the
 // game makes with places stay whole numbers it can hold. The farthest in the game's own levels is 1,855,168, a light in Breakout.
@@ -745,11 +774,9 @@ inline void CheckTurn(Turn const & turn)
 	*(type*)data=var; \
 	data+=sizeof(type);
 
-//write 4 byte aligned string
+//write 4 byte aligned string: see FillNameInChunk, and NameBytesInChunk for what the chunk's size step counts for it
 #define CHUNK_FILL_STRING(var) \
-	if(var) strcpy(data,var); \
-	else *data=0; \
-	data+=(strlen(data)+4)&~3;
+	FillNameInChunk(data,var);
 
 #define CHUNK_FILL_ARRAY(length,pointer,type){\
 	CHUNK_FILL(length,int) \

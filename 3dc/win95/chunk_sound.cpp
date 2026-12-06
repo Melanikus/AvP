@@ -2,6 +2,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   Sound_Object_Extra_Data_Chunk::get_sound_chunk is gone: nothing called it, and it took a level's chunks for their kinds unchecked
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
+//   a sound by number's size counts its file's name with NameBytesInChunk, the bytes CHUNK_FILL_STRING writes for it (chunk.hpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -278,10 +279,7 @@ size_t Indexed_Sound_Chunk::size_chunk()
 {
 	chunk_size=12+24;
 	chunk_size+=4+4*num_extra_data;
-	if(wav_name)
-		chunk_size+=(strlen(wav_name)+4)&~3;
-	else
-		chunk_size+=4;
+	chunk_size+=NameBytesInChunk(wav_name);   // what CHUNK_FILL_STRING writes for it
 
 	return chunk_size;
 }
