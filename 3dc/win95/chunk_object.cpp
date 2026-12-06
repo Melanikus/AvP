@@ -136,10 +136,13 @@ BOOL Object_Chunk::assoc_with_shape (Shape_Chunk * shpch)
 
 // assoc_with_shape, for the objects of a level file being read (File_Chunk::post_input_processing), each still with no shape. An
 // object is in a shape's list of objects exactly when its header names that shape: assoc_with_shape and deassoc_with_shape are the
-// only code that changes either, they change both together, and every call of deassoc_with_shape passes the object's own shape. So
-// an object whose header names no shape is in no list, and it joins its shape's list without the walk assoc_with_shape makes to see
-// whether it's there already. With that walk, N objects of one shape took N x N steps to load (CalculateID below gives the times).
-// An object that already has a shape goes through assoc_with_shape, as before. (Added 2026-12-06 for the AvP port.)
+// only code that changes either, and they change both together. Given another shape than the object's own, deassoc_with_shape would
+// clear the header and leave the object in its shape's list. Its two callers here hand it the object's own shape (assoc_with_shape,
+// and Object_Chunk::destroy, which nothing calls), and the one function that can hand it another, Shape_Chunk::deassoc_with_object,
+// has no caller in the game or the level editor. So an object whose header names no shape is in no list, and it joins its shape's
+// list without the walk assoc_with_shape makes to see whether it's there already. With that walk, N objects of one shape took N x N
+// steps to load (CalculateID below gives the times). An object that already has a shape goes through assoc_with_shape, as before.
+// (Added 2026-12-06 for the AvP port.)
 BOOL Object_Chunk::assoc_with_shape_first_time (Shape_Chunk * shpch)
 {
 	Object_Header_Chunk * obhead = get_header();
