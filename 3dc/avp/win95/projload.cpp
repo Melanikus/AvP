@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   copy_rif_data and AvPxData_ReadWaterAgain hold the cap on what one file makes the game's log say (level_log.h FileLogCapHeld)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
@@ -66,6 +68,7 @@
 #include <math.h>
 #include "chunk_waypoint.hpp"
 #include "texture_relief.h"
+#include "level_log.h"   // the cap on what one file makes the game's log say (FileLogCapHeld)
 #include "view_switches.h"
 #include "hierarchy_chunk.hpp"
 #include "animation_objects.hpp"
@@ -1940,6 +1943,10 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 	}
 #endif
 	if (INVALID_RIFFHANDLE == h || !h->fc) return(FALSE);
+
+	// What the copy makes the game say goes in the game's log only up to the cap, until the copy ends (level_log.h FileLogCapHeld): a
+	// file can repeat what makes a line as often as it likes, and the copy goes on after InitNPCs lets a level's file go, below
+	FileLogCapHeld const capped(std::string("copying ") + (h->fc->filename ? h->fc->filename : "a file"));
 
 	if (flags & CCF_LOAD_AS_HIERARCHY_IF_EXISTS)
 	{
@@ -4459,6 +4466,10 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 	AvPxFallCount = 0;
 
 	char const *const file = levelFile.c_str();
+
+	// What its records make the game say goes in the game's log only up to the cap, as in a load (level_log.h FileLogCapHeld): the
+	// editor reads them again at each edit, and a file can hold as many as it likes
+	FileLogCapHeld const capped("reading again the AvPx data of " + levelFile);
 
 	// THE WALK, as the load's (AvPxRules::Walk: each record's own size checked against what is left, a version, a kind this AvPx reads)
 	if (data && bytes > 0)
