@@ -13,12 +13,22 @@
 // 1. Morph frames. A morph (SHPMORPH) holds sub-shapes (SUBSHAPE), each with a number in its header, and chunks of frames (FRMMORPH),
 //    each frame naming two sub-shapes by their numbers. Each chunk of frames listed the morph's sub-shapes again, and for each frame
 //    walked that list to find the two.
-//    a. The time for many chunks of frames: a morph of N chunks of frames beside one sub-shape, then one of 2N. 2N take less than three
-//       times as long as N (one step each would take twice as long, and walking the list four times), and less than a second.
-//    b. The time for many frames and many sub-shapes: one chunk of F frames, each naming a number no sub-shape has, beside F sub-shapes;
-//       then 2F and 2F. The same two checks.
+//    a. The time for many chunks of frames: a morph of Few chunks of frames beside one sub-shape, then one of eight times as many
+//       (Many). Many take less than 24 times as long as Few, and 10 ms more, and less than a second. One step each would take 8 times
+//       as long, and walking the list 64 times. The two sizes are fixed and far apart so that a busy computer can't blur them: between
+//       N and 2N, where a walk takes four times as long, a walk once measured only 2.91 times and passed. The 10 ms are room for other
+//       programs: once each chunk takes one step, Few of them take a fraction of a millisecond.
+//    b. The time for many frames and many sub-shapes: one chunk of Few frames, each naming a number no sub-shape has, beside Few
+//       sub-shapes; then Many and Many. The same two checks.
 //    c. What is found: the frames made from many small morphs, chosen at random, are exactly those of the rule the game has always
 //       kept, written out here step by step (FramesByTheRule).
+//
+// 2. Outside shapes' object names. An outside shape (SHPEXTFL) holds the names of its objects (EXTOBJNM), and each made its full name,
+//    "object@level", from the first level name (RIFFNAME) in the same list, which it found by walking the list.
+//    a. The time: an outside shape of Few object names with its level name after them, then one of Many. The same two checks.
+//    b. What is found: each full name takes the first level name, or "*NotFound*" when there is none, as before.
+//    c. first_child_named_remembered (chunk.hpp), which remembers its answer for the parent it was asked of: its answer is
+//       first_child_named's as children join and leave.
 //
 // The bytes are built in memory. No level file is written or read.
 
@@ -26,6 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <algorithm>
+#include <string>
 #include <vector>
 
 #include "chunk.hpp"
@@ -215,17 +226,23 @@ static double SecondsToFinishLoading(std::vector<char> const & bytes)
 	return best;
 }
 
-static void CheckTwiceAsMany(double forN, double for2N, int n, char const * what)
+// The two sizes each timed check loads (see 1a at the top). Fixed numbers, so the test asks the same of every build whatever the most
+// chunks a file may make; the biggest file here, Many hierarchies of three chunks each, has to fit under that most.
+static int const Few = 2048;
+static int const Many = 8 * Few;
+static_assert(3 * Many + 16 <= MostChunksInALevel, "the test's biggest file has to fit under the most chunks a file may make");
+
+static void CheckEightTimesAsMany(double forFew, double forMany, char const * what)
 {
 	char line[300];
 
-	printf("    %d: %.4f s; %d: %.4f s; %.2f times as long\n", n, forN, 2 * n, for2N, forN > 0 ? for2N / forN : 0);
+	printf("    %d: %.4f s; %d: %.4f s; %.1f times as long\n", Few, forFew, Many, forMany, forFew > 0 ? forMany / forFew : 0);
 
-	snprintf(line, sizeof(line), "%s: twice as many take less than three times as long (walking the list took four)", what);
-	Check(forN > 0 && for2N > 0 && for2N < 3.0 * forN, line);
+	snprintf(line, sizeof(line), "%s: eight times as many take less than 24 times as long, and 10 ms (walking the list took 64)", what);
+	Check(forFew > 0 && forMany > 0 && forMany < 24.0 * forFew + 0.01, line);
 
 	snprintf(line, sizeof(line), "%s: and less than a second", what);
-	Check(for2N >= 0 && for2N < 1.0, line);
+	Check(forMany >= 0 && forMany < 1.0, line);
 }
 
 // ---- 1. Morph frames ----
@@ -264,27 +281,26 @@ static std::vector<char> MorphingShape(std::vector<int> const & subShapes, std::
 
 static void TestManyChunksOfFrames()
 {
-	int const n = MostChunksInALevel / 8;
 	std::vector<int> const oneSubShape(1, 7);
-	std::vector<std::vector<int>> frameChunks(n);
+	std::vector<std::vector<int>> frameChunks(Few);
 
-	double const forN = SecondsToFinishLoading(MorphingShape(oneSubShape, frameChunks, 1));
+	double const forFew = SecondsToFinishLoading(MorphingShape(oneSubShape, frameChunks, 1));
 
-	frameChunks.resize(2 * n);
-	double const for2N = SecondsToFinishLoading(MorphingShape(oneSubShape, frameChunks, 1));
+	frameChunks.resize(Many);
+	double const forMany = SecondsToFinishLoading(MorphingShape(oneSubShape, frameChunks, 1));
 
-	CheckTwiceAsMany(forN, for2N, n, "chunks of frames beside one sub-shape");
+	CheckEightTimesAsMany(forFew, forMany, "chunks of frames beside one sub-shape");
 }
 
 static void TestManyFramesAndSubShapes()
 {
-	// A chunk can hold at most 32,767 frames (Shape_Morphing_Frame_Data_Chunk's constructor), so these counts don't follow the most
-	int const n = 8192;
+	// A chunk can hold at most 32,767 frames (Shape_Morphing_Frame_Data_Chunk's constructor): Many is fewer
+	static_assert(Many <= 32767, "one chunk of frames holds at most 32,767");
 	double seconds[2] = { 0, 0 };
 
-	for (int doubled = 0; doubled < 2; doubled++)
+	for (int more = 0; more < 2; more++)
 	{
-		int const count = doubled ? 2 * n : n;
+		int const count = more ? Many : Few;
 		std::vector<int> subShapes;
 		std::vector<std::vector<int>> frameChunks(1, std::vector<int>(3 * (size_t)count, 999999));
 
@@ -293,10 +309,10 @@ static void TestManyFramesAndSubShapes()
 			subShapes.push_back(i);
 		}
 
-		seconds[doubled] = SecondsToFinishLoading(MorphingShape(subShapes, frameChunks, subShapes.size()));
+		seconds[more] = SecondsToFinishLoading(MorphingShape(subShapes, frameChunks, subShapes.size()));
 	}
 
-	CheckTwiceAsMany(seconds[0], seconds[1], n, "frames naming no sub-shape, beside as many sub-shapes");
+	CheckEightTimesAsMany(seconds[0], seconds[1], "frames naming no sub-shape, beside as many sub-shapes");
 }
 
 // What a frame names: a sub-shape by its place in the morph's list, the morph's own shape, or nothing
@@ -496,9 +512,146 @@ static void TestMorphFrames()
 	TestWhatIsFound();
 }
 
+// ---- 2. Outside shapes' object names ----
+
+// An outside shape (SHPEXTFL) holding count object names (EXTOBJNM, each "obj"), and after them a RIFFNAME for each of these names
+static std::vector<char> OutsideShape(int count, std::vector<char const *> const & rifNames)
+{
+	Bytes file;
+	int const outside = file.Open("SHPEXTFL");
+
+	// a spare number of 4 bytes, then the name and its zero
+	char const objectName[8] = { 0, 0, 0, 0, 'o', 'b', 'j', 0 };
+
+	for (int i = 0; i < count; i++)
+	{
+		file.Put("EXTOBJNM", objectName, (int)sizeof(objectName));
+	}
+
+	for (size_t i = 0; i < rifNames.size(); i++)
+	{
+		std::vector<char> name((strlen(rifNames[i]) + 4) & ~(size_t)3, 0);
+
+		memcpy(name.data(), rifNames[i], strlen(rifNames[i]));
+		file.Put("RIFFNAME", name.data(), (int)name.size());
+	}
+
+	file.Close(outside);
+	return file.bytes;
+}
+
+static void TestManyObjectNames()
+{
+	std::vector<char const *> const oneName(1, "outside");
+
+	double const forFew = SecondsToFinishLoading(OutsideShape(Few, oneName));
+	double const forMany = SecondsToFinishLoading(OutsideShape(Many, oneName));
+
+	CheckEightTimesAsMany(forFew, forMany, "object names in one outside shape, its RIFFNAME after them");
+}
+
+// Each object name of the outside shape in the file of these bytes, as it was made: its object name, "@", and the rif name found
+static std::vector<std::string> NamesMade(std::vector<char> const & bytes)
+{
+	std::vector<std::string> names;
+	File_Chunk file;
+	Parent_File = &file;
+
+	file.DynCreate(bytes.data());
+
+	if (!file.error_code)
+	{
+		file.post_input_processing();
+	}
+
+	Parent_File = 0;
+
+	Chunk_With_Children * const outside = (Chunk_With_Children *)file.lookup_single_child("SHPEXTFL");
+
+	if (file.error_code || !outside)
+	{
+		names.push_back("(refused)");
+		return names;
+	}
+
+	List<Chunk *> made;
+	outside->lookup_child("EXTOBJNM", made);
+
+	for (LIF<Chunk *> each(&made); !each.done(); each.next())
+	{
+		char const * const name = ((Shape_External_Object_Name_Chunk *)each())->shape_name;
+		names.push_back(name ? name : "(none)");
+	}
+
+	return names;
+}
+
+static bool AllAre(std::vector<std::string> const & names, size_t count, char const * name)
+{
+	if (names.size() != count)
+	{
+		return false;
+	}
+
+	for (size_t i = 0; i < names.size(); i++)
+	{
+		if (names[i] != name)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+static void TestObjectNamesFound()
+{
+	std::vector<char const *> twoNames;
+	twoNames.push_back("first");
+	twoNames.push_back("second");
+
+	Check(AllAre(NamesMade(OutsideShape(3, twoNames)), 3, "obj@first"),
+	      "three object names, then two RIFFNAMEs: each is named with the first (obj@first)");
+	Check(AllAre(NamesMade(OutsideShape(2, std::vector<char const *>())), 2, "obj@*NotFound*"),
+	      "two object names and no RIFFNAME: each is named obj@*NotFound*, as before");
+}
+
+// first_child_named_remembered (chunk.hpp) gives first_child_named's answer, and forgets it when a child joins or leaves
+static void TestRememberedAnswers()
+{
+	File_Chunk file;
+	Parent_File = &file;
+
+	Check(file.first_child_named_remembered("RIFFNAME") == 0, "remembered: none asked for, none there");
+
+	RIF_Name_Chunk * const first = new RIF_Name_Chunk(&file, "first");
+	Check(file.first_child_named_remembered("RIFFNAME") == first, "remembered: one joins, and is found");
+
+	RIF_Name_Chunk * const second = new RIF_Name_Chunk(&file, "second");
+	Check(file.first_child_named_remembered("RIFFNAME") == first, "remembered: a second joins, and the first is still the answer");
+
+	delete first;
+	Check(file.first_child_named_remembered("RIFFNAME") == second, "remembered: the first leaves, and the second is the answer");
+
+	delete second;
+	Check(file.first_child_named_remembered("RIFFNAME") == 0 && file.first_child_named("RIFFNAME") == 0,
+	      "remembered: the second leaves, and there's none");
+
+	Parent_File = 0;
+}
+
+static void TestObjectNames()
+{
+	printf("2. Outside shapes' object names:\n");
+	TestManyObjectNames();
+	TestObjectNamesFound();
+	TestRememberedAnswers();
+}
+
 int main()
 {
 	TestMorphFrames();
+	TestObjectNames();
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
