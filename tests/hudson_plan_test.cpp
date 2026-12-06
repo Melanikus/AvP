@@ -284,6 +284,12 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 screen=main windowsof=2 windowbig=1", kHudsonRefusedWindowPartsOnMain);
 	// windowbig= on its own: it's the main screen that refuses it, before windowbig= is asked whether there are two windows
 	Refused("-hudson level=a frames=1 screen=main windowbig=1", kHudsonRefusedWindowPartsOnMain);
+	// screen=away: nothing that shares out the second screen, or brings the window forward, goes with it (added 2026-12-05 for the AvP port)
+	Refused("-hudson level=a frames=1 screen=away windowsof=2", kHudsonRefusedWindowPartsAway);
+	Refused("-hudson level=a frames=1 screen=away windowslot=0", kHudsonRefusedWindowPartsAway);
+	Refused("-hudson level=a frames=1 screen=away windowbig=1", kHudsonRefusedWindowPartsAway);
+	Refused("-hudson level=a frames=1 screen=away machine=shared show=yes", kHudsonRefusedShowAway);
+	Refused("-hudson level=a frames=1 screen=away screen=main", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 windowsof=2 windowbig=2", kHudsonRefusedWindowBig);
 	Refused("-hudson level=a frames=1 windowsof=2 windowbig=-1", kHudsonRefusedWindowBig);
 	Refused("-hudson level=a frames=1 windowsof=2 windowbig=x", kHudsonRefusedWindowBig);
@@ -589,6 +595,24 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && !plan.windowOnMainScreen && plan.windowSlot == 0 && plan.windowsTogether == 1, "a run's window goes on the second screen unless it says otherwise, alone there");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 screen=main", &plan) == 0 && plan.windowOnMainScreen, "screen=main keeps it on the main screen");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 screen=second", &plan) == 0 && !plan.windowOnMainScreen, "and screen=second is the same as saying nothing");
+		// screen=away (added 2026-12-05 for the AvP port)
+		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && !plan.windowAway, "a run's window isn't sent away unless it says so");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 screen=away", &plan) == 0 && plan.windowAway && !plan.windowOnMainScreen, "screen=away sends it past every screen");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 machine=shared screen=away", &plan) == 0 && plan.vsyncOff, "and it doesn't wait for a screen, having none (half the frames if it did)");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 machine=shared screen=second", &plan) == 0 && !plan.vsyncOff, "a window on a screen still waits for it");
+		{
+			int left = 0, top = 0;
+
+			// This machine's two screens: the second, 2560 wide, left of the main one, 2560 wide too (the log's "the window is at -2560 0")
+			HudsonPlan_WindowAway(-2560, 0, 2560, 1936, &left, &top);
+			Check(left == 2560 + 64 && top == 0, "screen=away: the window goes a gap past the right edge of every screen, at their top");
+			HudsonPlan_WindowAway(-1920, -300, 1920, 1936, &left, &top);
+			Check(left == 1920 + 64 && top == -300, "and at the top of the highest screen, not at 0");
+			HudsonPlan_WindowAway(0, 0, 31000, 1936, &left, &top);
+			Check(left == -64 - 1936, "screens reaching near the largest place a window can have: it goes past their left edge instead");
+			HudsonPlan_WindowAway(0, 0, 1920, -5, &left, &top);
+			Check(left == 1920 + 64, "a width that isn't more than 0 counts as none");
+		}
 		Check(HudsonPlan_Read("-hudson level=a frames=1 windowslot=3 windowsof=4", &plan) == 0 && plan.windowSlot == 3 && plan.windowsTogether == 4, "windowslot= and windowsof= are read");
 		{
 			int left = 0, top = 0, width = 1936, height = 1119;
@@ -1155,6 +1179,19 @@ static void TestWallPlans()
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && plan.walkSaid && !plan.lookAtSaid, "a walk doesn't need a place to look at");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1", &plan) == 0 && !plan.walkSaid && !plan.lookAtSaid, "and a run that doesn't say has no walk");
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3", kHudsonRefusedWalkNeedsBoth);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 still=yes", &plan) == 0 && plan.still, "a walk can keep the level's creatures still");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && !plan.still, "and doesn't unless asked");
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 still=no", kHudsonRefusedStillNotYes);
+	Refused("-hudson level=a frames=1 still=yes", kHudsonRefusedStillWithoutWalk);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=90", &plan) == 0 && plan.lookSunSeconds == 90, "at the end of a walk he can follow the sun for a while");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && plan.lookSunSeconds == 0, "and doesn't unless asked");
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=0", kHudsonRefusedLookSun);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=601", kHudsonRefusedLookSun);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=x", kHudsonRefusedLookSun);
+	Refused("-hudson level=a frames=1 looksun=90 looksun=60", kHudsonRefusedAskedTwice);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=90", &plan) == 0 && plan.lookSunSeconds == 90 && !plan.walkSaid, "or follow it with no walk, from where the level starts him");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=90 still=yes", &plan) == 0 && plan.still, "and that can keep the level's creatures still too");
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 still=yes still=yes", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 walkto=1,2,3", kHudsonRefusedWalkNeedsBoth);
 	Refused("-hudson level=a frames=1 lookat=1,2,3", kHudsonRefusedLookAtWithoutWalk);
 	Refused("-hudson level=a frames=1 walkfrom=1,2 walkto=1,2,3", kHudsonRefusedWalkPlaceNotThreeNumbers);
@@ -1164,6 +1201,18 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkto=4,5,6", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 rooms=1 combat=alien walkfrom=1,2,3 walkto=4,5,6", kHudsonRefusedWalkNotAlone);
 	Refused("-hudson level=a frames=1 rooms=1 walkfrom=1,2,3 walkto=4,5,6", kHudsonRefusedWalkNotAlone);
+	// walklook=: how long he looks once he's there (added 2026-12-05 for the AvP port)
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=60", &plan) == 0 && plan.walkLookSeconds == 60, "he can look for longer once he's there");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=6", &plan) == 0 && plan.walkLookSeconds == 6, "as short as the 6 seconds of before");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && plan.walkLookSeconds == 0, "and with nothing said, the 6 seconds of before");
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=5", kHudsonRefusedWalkLookNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=601", kHudsonRefusedWalkLookNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=ten", kHudsonRefusedWalkLookNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=-10", kHudsonRefusedWalkLookNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=10 walklook=10", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 walklook=10", kHudsonRefusedWalkLookWithoutWalk);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=60 looksun=90", kHudsonRefusedWalkLookWithLookSun);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=90 walklook=60", kHudsonRefusedWalkLookWithLookSun);
 	Check(HudsonPlan_Read("-hudson level=a frames=1 machine=shared record=pictures walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && plan.pictures && plan.walkSaid, "a walk can ask for its pictures without rooms=");
 	Refused("-hudson level=a frames=1 machine=shared record=pictures walkfrom=1,2,3", kHudsonRefusedPicturesWithoutRooms);
 	Refused("-hudson level=a frames=1 rooms=1 combat=alien standat=1,2,3 standat=1,2,3", kHudsonRefusedAskedTwice);
@@ -1486,13 +1535,13 @@ static void TestTheRealGame()
 	std::string const game = ReadSourceFile("3dc/avp/game.cpp");
 
 	// a lane probe (lanes=yes, hudson_lanes.h) keeps them still as well (2026-11-19, Frost)
-	std::string const stoppedInARun = Between(game, "if ((!HudsonMarineIsOn && !HudsonLanesAreOn) || HudsonWorldIsLive)", "\n\t}\n");
+	std::string const stoppedInARun = Between(game, "if ((!HudsonMarineIsOn && !HudsonLanesAreOn && !HudsonWalkKeepsStill) || HudsonWorldIsLive)", "\n\t}\n");
 
-	Check(Has(stoppedInARun, "DoHive();") && Has(stoppedInARun, "DoSquad();"), "only a run with a marine, or a lane probe, stops the hive and the squad");
+	Check(Has(stoppedInARun, "DoHive();") && Has(stoppedInARun, "DoSquad();"), "only a run with a marine, a lane probe, or a walk asked to keep them still, stops the hive and the squad");
 
 	std::string const behaviours = Between(ReadSourceFile("3dc/avp/bh_types.cpp"), "void ExecuteBehaviour(STRATEGYBLOCK* sbptr)", "switch(sbptr->I_SBtype)");
 
-	Check(Has(behaviours, "if ((HudsonMarineIsOn || HudsonLanesAreOn) && Hudson_KeepsStill(sbptr))"), "and only such a run keeps anyone still");
+	Check(Has(behaviours, "if ((HudsonMarineIsOn || HudsonLanesAreOn || HudsonWalkKeepsStill) && Hudson_KeepsStill(sbptr))"), "and only such a run keeps anyone still");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "\tif (HudsonLanes_IsTheAlien(block))\n\t{\n\t\treturn false;\n\t}\n") || Has(ReadSourceFile("3dc/avp/hudson.cpp"), "\tif (HudsonLanes_IsTheAlien(block))\r\n\t{\r\n\t\treturn false;\r\n\t}\r\n"), "and a lane probe's own alien is the one thing it lets move");
 
 	std::string const keepsStill = Between(hudson, "bool Hudson_KeepsStill(STRATEGYBLOCK *block)", "void Hudson_EndOfFrame()");
@@ -1566,7 +1615,7 @@ static void TestTheRealGame()
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "not-yet"), "SOURCE: and -SaveAt's help lists it");
 		Check(Has(Between(watchCode, "static void FollowTheNamedThing()", "\n}\n"), "STRATEGYBLOCK const *const thing = HudsonStrategies_Find(plan.follow);"), "SOURCE: and found afresh each time, because a restart makes it again");
 		Check(Has(Between(watchCode, "static void FollowTheNamedThing()", "\n}\n"), "\n\tSTRATEGYBLOCK const *const thing = HudsonStrategies_Find(plan.follow);"), "SOURCE: and found afresh each time, never kept from the first");
-		Check(Has(watchCode, "if (HudsonRunIsOn && plan.walkSaid && !levelHasEnded)\n\t{\n\t\tWalkHim((PLAYER_STATUS *)playerStatus);"), "SOURCE: a walk is the player's own input");
+		Check(Has(watchCode, "if (HudsonRunIsOn && (plan.walkSaid || plan.lookSunSeconds > 0) && !levelHasEnded)\n\t{\n\t\tWalkHim((PLAYER_STATUS *)playerStatus);"), "SOURCE: a walk, or a look at the sun, is the player's own input");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "\t\tstatus->Mvt_InputRequests.Flags.Rqst_Forward = 1;\n\t\tstatus->Mvt_MotionIncrement = ONE_FIXED;"), "SOURCE: facing walkto=, with the forward key, as a person walks: the request and the motion it sets");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "Hudson_FaceThePlace(status, to);"), "SOURCE: and he turns to walkto= every frame");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "bool const there = away <= kWalkCloseEnough;"), "SOURCE: until he's close to it");
@@ -1576,9 +1625,9 @@ static void TestTheRealGame()
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (lastAsked == 0 || now - lastAsked > 1000)\n\t{\n\t\tsawHimOutAt = now;\n\t\tpressedThisTime = false;"), "SOURCE: and a gap in the asking is a new time out");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)"), "SOURCE: which is soon after the start without dieat=");
 		Check(Has(watchCode, "if (plan.walkSaid && plan.dieAtSeconds != 0)\n\t{\n\t\twalkMayStartAt = GetTickCount() + 3000;"), "SOURCE: and after the restart with it");
-		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, \"2s\");"), "SOURCE: a picture 2 seconds after he gets there");
-		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, \"5s\");"), "SOURCE: and 5");
-		Check(Has(watchCode, "else if (plan.walkSaid && walkPictureName[0])\n\t{\n\t\t_snprintf(name, sizeof(name) - 1, \"walk-%s.png\", walkPictureName);"), "SOURCE: named for the walk, and only the walk's");
+		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? \"middle\" : \"2s\");"), "SOURCE: a picture 2 seconds after he gets there, or at the middle of a look at the sun");
+		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? \"low\" : \"5s\");"), "SOURCE: and 5, or with the sun low");
+		Check(Has(watchCode, "else if ((plan.walkSaid || plan.lookSunSeconds > 0) && walkPictureName[0])\n\t{\n\t\t_snprintf(name, sizeof(name) - 1, \"walk-%s.png\", walkPictureName);"), "SOURCE: named for the walk or the look at the sun, and only theirs");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "EndTheLevel(\"the walk is done, and he has looked\", kHudsonExitFinished);"), "SOURCE: and then the run ends");
 		Check(Has(watchCode, "if (!plan.walkSaid)\n\t\t\t{\n\t\t\t\tendAfterLookingAt"), "SOURCE: meets= doesn't end a walk's run before the walk");
 		Check(Has(Between(watchCode, "static void SayWhereHeIsAgainIfItIsTime()", "\n}\n"), "if (plan.meetsAgainSeconds == 0 || saidAlready)"), "SOURCE: meetsagain= reads him again once, only when asked");
@@ -2140,6 +2189,9 @@ static void TestTourAndSharedMachine()
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Flare) { $arguments += \" flare=yes\" }"), "the script can ask for it");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Look) { $arguments += \" look=$Look\" }"), "the script can ask for look=");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Screen -eq 'main') { $arguments += \" screen=main\" }"), "the script can keep the window on the main screen");
+	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Screen -eq 'away') { $arguments += \" screen=away\" }"), "and send it past every screen (added 2026-12-05 for the AvP port)");
+	Check(ComesBefore(Between(ReadSourceFile("3dc/avp/hudson.cpp"), "bool Hudson_PlaceTheWindow(", "void Hudson_SayWhereTheWindowWent()"), "if (plan.windowAway)", "Hudson_FindTheSecondScreen(&area)"),
+		"screen=away is placed before the second screen is looked for, so it never lands there (added 2026-12-05 for the AvP port)");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "\" windowslot=$WindowSlot windowsof=$WindowsTogether\""), "and it says which part of the second screen is this game's");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "'-WindowSlot', $slot, '-WindowsTogether'"), "and the pair gives each game its own part");
 	Check(Has(ReadSourceFile("3dc/avp/win95/win_proj.cpp"), "Hudson_PlaceTheWindow(&startLeft, &startTop, &startWidth, &startHeight);"), "a run's window starts where it's going to stay");
