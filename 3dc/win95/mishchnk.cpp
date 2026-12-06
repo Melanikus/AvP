@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a packed level is held to the sizes a level file may be by what its package says it unpacks to, before anything is unpacked,
+//   and the log says why when it's refused (level_file_sum.h, A PACKED LEVEL IS HELD TO THE SAME SIZES UNPACKED)
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
 //   a level is written the way a saved game is (SaveFile_WriteSafely): written whole and flushed beside the old one, then put in its place
 //   in one step, or the old one is left as it was and write_file says FALSE; the uncompressed way of writing, never built, is gone

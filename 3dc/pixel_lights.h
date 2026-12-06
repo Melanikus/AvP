@@ -26,7 +26,16 @@ HRESULT PixelLights_AddShareToMask(LPDIRECT3DDEVICE9 device, const float *light,
 // For a light added per pixel: adds its light to the picture being drawn on, wherever the mask says it isn't blocked. softWidth and
 // softStaysWideTo say how soft the shadow's edge is: its width in pixels up close, and how far away it stays that wide.
 void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lampSwingSpotPlace);
+
+// The sun's light over the whole screen (sun_light.h; added 2026-12-05 for the AvP port): six lines of four numbers for lightSun.psh's
+// registers c1 to c6, and the sun's shadow picture. Does nothing until the per-pixel lights' own pictures are there.
+void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
+
+// Sends the lamp's look (c26 and c27: LampCone and LampFall in lightShapes.fxh) to the shader that's ready, for a shader drawn outside this file that
+// draws the lamp's cone too: the water lit per pixel (d3d_render.cpp). The same numbers the light shaders here are sent, from the same one place
+// (added 2026-12-05 for the AvP port)
+void PixelLights_SetLampLook(LPDIRECT3DDEVICE9 device);
 
 // LightSourcesInRangeOfObject tells this which lights it left out of the object it's working on, because they're being added per pixel.
 void PixelLights_ForgetLeftOut();

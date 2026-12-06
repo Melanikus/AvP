@@ -16,8 +16,13 @@ folder, which is this game again. release.yml checks the editor's public code ou
 Why from a fixed commit: the 1999 code has plenty of unused functions of its own, and those are a job of their own. This stops any more
 joining them. It runs at a release and not on each pull request, because a function can land in one pull request and its caller in the next.
 
+What it sees: a function written at the top level of a file, or inside a namespace or an extern "C" block, whether its first line starts
+at the very start of the line or after spaces or tabs (a function inside a namespace is usually written indented: until 2026-12-06 those
+were never looked at, so every function in a namespace such as sun_light.h's SunSums passed unseen).
+
 What it can't see, because it reads the text and compiles nothing:
-- functions made by macros, and functions written inside their class;
+- functions made by macros, and functions written inside a class or a struct (their braces put them inside something, as a function's
+  own body is);
 - a function with the same name as something else that's in use, which looks used;
 - a function only it calls, or only another unused function calls. That second one shows up once the first has gone.
 #>
@@ -67,18 +72,19 @@ function Ask-Git([string[]]$words)
     return ,$answer
 }
 
-# How a function starts, in the way this code writes one: at the very start of a line, outside any braces, a type, a name and an opening
-# bracket. The type is optional because a constructor has none.
-$typeAndName = '^(?:[\w:<>,\*&\s]+?[\s\*&])?((?:\w+::)?~?\w+)\s*\('
+# How a function starts, in the way this code writes one: at the start of a line, after any spaces or tabs (one inside a namespace is
+# written indented), outside any braces but a namespace's or an extern "C" block's, a type, a name and an opening bracket. The type is
+# optional because a constructor has none.
+$typeAndName = '^\s*(?:[\w:<>,\*&\s]+?[\s\*&])?((?:\w+::)?~?\w+)\s*\('
 $startOfAFunction = [regex]($typeAndName + '[^;]*$')
 $functionOnOneLine = [regex]($typeAndName + '[^;{]*\)\s*(?:const)?\s*\{.*\}\s*;?\s*(?://.*)?$')
 
 # The end of the part before the body, which may have a comment after it. The group is the brace, if the body opens on this line.
 $endOfTheStart = [regex]'\)\s*(?:const)?\s*(\{)?\s*(?://.*|/\*.*\*/\s*)?$'
 
-# A line starting with one of these isn't a function, though it can look like one
-$startsWithAWord = [regex]'^[A-Za-z_]'
-$neverAFunction = [regex]'^(#|typedef|struct\s+\w+\s*;|class\s+\w+\s*;)'
+# A line starting with one of these, after any spaces or tabs, isn't a function, though it can look like one
+$startsWithAWord = [regex]'^\s*[A-Za-z_]'
+$neverAFunction = [regex]'^\s*(#|typedef|struct\s+\w+\s*;|class\s+\w+\s*;)'
 $notNames = 'if', 'for', 'while', 'switch', 'return', 'else', 'do', 'sizeof', 'case', 'catch', 'defined'
 
 # Braces that wrap whole functions, and so don't put what's inside them "inside a function"
