@@ -1,9 +1,13 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   chunks can only sit so deep inside chunks, so a level file can't run the game off the end of its stack
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
+//   added KeepIfItsParentHasOne: a second chunk of a kind its parent holds only one of is kept as plain bytes, and the level is
+//   refused (2026-12-06)
 //   a chunk joins the end of its parent's list in one step, as the parent keeps its last child, and one file may make at most
 //   MostChunksInALevel chunks (chunk.hpp): walking the list for each new chunk made a file of many tiny chunks take hours (2026-12-06)
 //   added first_child_named_remembered: a chunk walks its children once for each name it's asked for, until a child joins or leaves
@@ -11,6 +15,7 @@
 
 #include <string.h>
 #include <stdio.h>    // snprintf, for the refusals' log lines (added 2026-12-05 for the AvP port)
+#include <limits.h>   // ULONG_MAX: where a file's count of refusals stops (added 2026-12-06 for the AvP port)
 #include <vector>     // Remembered_Children (added 2026-12-06 for the AvP port)
 
 #include "chunk.hpp"
@@ -41,6 +46,17 @@ Chunk * Parent_File;
 
 Chunk::~Chunk()
 {
+	// A file refused more times than it wrote lines for (RefuseTheLevel) says how many more there were, as it's let go. A refused file is
+	// let go as soon as it's been read (try_load_rif, chunk_load.cpp), so this line follows the others. (Added 2026-12-06 for the AvP port.)
+	if (refusals > (unsigned long)MostRefusalLinesPerFile)
+	{
+		char line[192];
+
+		snprintf(line, sizeof(line), "level: %lu more refusals of this file aren't written; a file writes only its first %d",
+		         refusals - (unsigned long)MostRefusalLinesPerFile, MostRefusalLinesPerFile);
+		LogErrorStringC(line);
+	}
+
 	if (parent) {
 		// The parent's last child is now the one before this, or none (added 2026-12-06 for the AvP port)
 		if (parent->last_child == this)
@@ -64,7 +80,7 @@ Chunk::~Chunk()
 }
 
 Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
-: error_code(0)
+: error_code(0), refusals(0)
 {
 	strncpy (identifier_store, _identifier, 8);
 	identifier_store[8] = 0;
@@ -169,16 +185,29 @@ void Chunk::fill_data_block_for_process(char * data_start)
 }
 
 // The checks of a level's numbers that say why in its log (chunk.hpp): the level is refused through its root, the file being read.
-// (Added 2026-12-05 for the AvP port.)
-static void RefuseTheLevel(Chunk * where, char const * line)
+// The file counts its refusals, and writes the lines of only its first MostRefusalLinesPerFile. (Added 2026-12-05 for the AvP port;
+// the count 2026-12-06.)
+void RefuseTheLevel(Chunk * where, char const * line)
 {
-	LogErrorStringC(line);
-
 	Chunk * const root = where ? where->GetRootChunk() : Parent_File;
 
-	if (root)
+	// with no file being read there's nothing to refuse, nor to count against: the line is written, as it always was
+	if (!root)
 	{
-		root->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		LogErrorStringC(line);
+		return;
+	}
+
+	root->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+
+	if (root->refusals < ULONG_MAX)
+	{
+		root->refusals++;
+	}
+
+	if (root->refusals <= (unsigned long)MostRefusalLinesPerFile)
+	{
+		LogErrorStringC(line);
 	}
 }
 
@@ -687,6 +716,43 @@ Chunk * KeepIfItHoldsTooLittle(Chunk_With_Children * parent, const char * data, 
 
 	Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 	return new Miscellaneous_Chunk(parent, data, data + 12, holds);
+}
+
+// A chunk of a kind its parent holds only one of (chunk.hpp, RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE). The parent's children so
+// far are those made before this one, in the file's order, so the first of a kind is made as its kind and any after it are kept as
+// plain bytes. (Added 2026-12-06 for the AvP port.)
+//
+// Looking through the parent's children every time would take a time that grows with the square of their number, and a file can hold
+// hundreds of thousands of these. So once the level is refused, which nothing in it is used after (a refused file is never
+// post-processed, mishchnk.cpp), each one is kept as plain bytes with no look at all. Until then a parent holds at most one of each of
+// its kinds, so it is looked through once for each, and once more for the second of a kind, which refuses the level: the time grows
+// only as the file does. first_child_named stops at the first it finds, and, unlike count_children, doesn't stop a Debug build on one
+// kept as plain bytes.
+Chunk * KeepIfItsParentHasOne(Chunk_With_Children * parent, const char * data)
+{
+	Chunk * const root = parent->GetRootChunk();
+	bool const refused = (Parent_File && Parent_File->error_code != 0) || (root && root->error_code != 0);
+
+	if (!refused)
+	{
+		char kind[9];
+
+		memcpy(kind, data, 8);
+		kind[8] = 0;
+
+		if (!parent->first_child_named(kind))
+		{
+			return 0;
+		}
+
+		char line[160];
+
+		snprintf(line, sizeof(line), "level: a %s chunk holds a second %s chunk, where it can hold only one, so the level is refused",
+		         parent->identifier, kind);
+		RefuseTheLevel(parent, line);
+	}
+
+	return new Miscellaneous_Chunk(parent, data, data + 12, *(int *)(data + 8) - 12);
 }
 
 Chunk* Chunk_With_Children::DynCreate(const char* data)
