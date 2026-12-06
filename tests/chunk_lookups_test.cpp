@@ -28,7 +28,7 @@
 //    a. The time: an outside shape of Few object names with its level name after them, then one of Many. The same two checks.
 //    b. What is found: each full name takes the first level name, or "*NotFound*" when there is none, as before.
 //    c. first_child_named_remembered (chunk.hpp), which remembers its answer for the parent it was asked of: its answer is
-//       first_child_named's as children join and leave.
+//       first_child_named's as children join and leave, and each name asked of one parent has an answer of its own.
 //
 // 3. Objects' IDs and their shapes' lists. Each object (RBOBJECT) makes its ID from its own name and the level's name: the RIFFNAME in
 //    the first environment (REBENVDT) beside it, which it found by walking the file's whole list of chunks. Each object then joins its
@@ -653,6 +653,8 @@ static void TestRememberedAnswers()
 
 	RIF_Name_Chunk * const first = new RIF_Name_Chunk(&file, "first");
 	Check(file.first_child_named_remembered("RIFFNAME") == first, "remembered: one joins, and is found");
+	Check(file.first_child_named_remembered("REBENVDT") == 0 && file.first_child_named_remembered("RIFFNAME") == first,
+	      "remembered: another name asked of the same parent has its own answer, none, and the first name's stays");
 
 	RIF_Name_Chunk * const second = new RIF_Name_Chunk(&file, "second");
 	Check(file.first_child_named_remembered("RIFFNAME") == first, "remembered: a second joins, and the first is still the answer");
