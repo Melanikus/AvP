@@ -29,13 +29,17 @@
 //   6. The longest chain a level can hold, as many objects as there are strategy blocks, each taking the next with it: all are
 //      destroyed, and the game's stack holds out.
 //   7. The game's RequestState hands an object's request to SendRequestToInanimateObject as the stand-in here does.
+//   8. A network game, 1 and 2 again. The host tells the other players once that each object is destroyed, not again when its event
+//      comes back to it: the fix's early return comes before the host's message. And another player, when the host's message comes in,
+//      sends each event once and tells no one.
 //
 // HOW IT RUNS
 //
 // tests/build.ps1 compiles this with pvisible.cpp, and the program gives back a non-zero result if any check failed. It needs no game
 // files. /FC in its settings is how the source file of check 7 is found.
 //
-// RED FIRST: on 4416db6d, checks 1, 2 and 4 fail (the stand-in stops a loop of its own objects), and the others pass.
+// RED FIRST: on 4416db6d, checks 1, 2, 4 and 8 fail (the stand-in stops a loop of its own objects), and the others pass. With the fix's
+// early return moved below the host's message, only 8 fails: the host tells the others twice.
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -103,6 +107,9 @@ static std::vector<STRATEGYBLOCK *> counted;
 static std::vector<int> fragmented;
 static std::vector<int> destroyed;
 static std::vector<int> exploded;
+
+// How many times the host told the other players that each object was destroyed (check 8)
+static std::vector<int> destroyedMessages;
 
 static int Place(STRATEGYBLOCK *sbPtr)
 {
@@ -174,6 +181,11 @@ void HandleEffectsOfExplosion(STRATEGYBLOCK *objectToIgnorePtr, VECTORCH *, int,
 	Count(exploded, objectToIgnorePtr);
 }
 
+void AddNetMsg_InanimateObjectDestroyed(STRATEGYBLOCK *sbPtr)
+{
+	Count(destroyedMessages, sbPtr);
+}
+
 // ---- Everything else pvisible.cpp uses from the rest of the game, doing nothing
 
 AIMODULE *AIModuleArray = 0;
@@ -206,7 +218,6 @@ void ActivateSelfDestructSequence(int) {}
 void AddLightingEffectToObject(DISPLAYBLOCK *, enum LIGHTING_EFFECTS_ID) {}
 void AddNetMsg_CreateWeapon(char *, int, VECTORCH *) {}
 void AddNetMsg_InanimateObjectDamaged(STRATEGYBLOCK *, DAMAGE_PROFILE *, int) {}
-void AddNetMsg_InanimateObjectDestroyed(STRATEGYBLOCK *) {}
 DYNAMICSBLOCK *AllocateDynamicsBlock(enum DYNAMICS_TEMPLATE_ID) { return 0; }
 void AllocateModuleObject(MODULE *) {}
 void AssignNewSBName(STRATEGYBLOCK *) {}
@@ -308,6 +319,7 @@ static void CountThese(std::vector<Thing> &things)
 	fragmented.assign(counted.size(), 0);
 	destroyed.assign(counted.size(), 0);
 	exploded.assign(counted.size(), 0);
+	destroyedMessages.assign(counted.size(), 0);
 	requestDepth = 0;
 	requestDeepest = 0;
 	requestsSent = 0;
@@ -498,6 +510,48 @@ static void TestTheStandInIsTheGames()
 		"hands an object's request to SendRequestToInanimateObject, its lowest bit as on or off and the rest as its extended data, as here");
 }
 
+// Set when the host's message that an object is destroyed has come in, and the damage is the host's (pvisible.cpp)
+extern int InanimateDamageFromNetHost;
+
+static void TestOnTheNetwork(I_NETWORK network, char const *who)
+{
+	printf("8. on a network game, %s\n", who);
+
+	AvP.Network = network;
+	InanimateDamageFromNetHost = network == I_Peer ? 1 : 0;
+	int const messages = network == I_Host ? 1 : 0;
+	std::string const tells = network == I_Host ? "tells the other players once" : "tells no one";
+
+	{
+		std::vector<Thing> things(1);
+		MakeThing(things[0], false);
+		Targets(things[0], things[0]);
+		CountThese(things);
+
+		Shoot(things[0]);
+
+		Check(!requestStopped && requestsSent == 1 && AllAre(destroyedMessages, messages),
+			std::string(who) + ", an object that is its own target: its event is sent once, and it " + tells + " that it is destroyed");
+	}
+
+	{
+		std::vector<Thing> things(2);
+		MakeThing(things[0], false);
+		MakeThing(things[1], false);
+		Targets(things[0], things[1]);
+		Targets(things[1], things[0]);
+		CountThese(things);
+
+		Shoot(things[0]);
+
+		Check(!requestStopped && requestsSent == 2 && AllAre(destroyedMessages, messages),
+			std::string(who) + ", two that are each other's target: each event is sent once, and each " + tells + " that it is destroyed");
+	}
+
+	AvP.Network = I_No_Network;
+	InanimateDamageFromNetHost = 0;
+}
+
 int main()
 {
 	puts("The destroyed event test");
@@ -511,6 +565,8 @@ int main()
 	TestExplodingWithNoTarget();
 	TestTheLongestChain();
 	TestTheStandInIsTheGames();
+	TestOnTheNetwork(I_Host, "the host");
+	TestOnTheNetwork(I_Peer, "another player, when the host's message comes in");
 
 	printf("%s\n", checksFailed ? "SOME CHECKS FAILED" : "all checks passed");
 	return checksFailed ? 1 : 0;
