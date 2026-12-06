@@ -5,7 +5,8 @@
 // got. So a file of 4 GB or more was read as its first few bytes; one of 2 GB to 4 GB gave a size below zero, which asked for more
 // memory than there is and stopped the game; nothing said how big a save may be; and a short read left memory unset that the loader then
 // read as the save. What a save's packed part said it unpacks to was held only by the unpacker's own limit, eight times the packed data.
-// None of these read or wrote outside the memory set aside: the loader's own checks keep it inside.
+// The list of saves (GetHeaderInfoForSaveSlot, menus.cpp) read each save's first block the same way. None of these read or wrote outside
+// the memory set aside: the loader's own checks keep it inside.
 //
 // WHAT IT TESTS
 //
@@ -17,10 +18,11 @@
 //   3. a read has to get every byte: asking for more than the file holds (a read that comes back short) fails, and so does reading a
 //      file opened only for writing;
 //   4. the lines for the log, which never name the file;
-// and, by reading the source, because the loader needs the whole game to run:
+// and, by reading the source, because the loader and the list of saves need the whole game to run:
 //   5. LoadSavedGame takes the size through SaveFile_SizeOf, holds it to SaveFile_SizeIsUsable before it sets memory aside, reads
 //      through SaveFile_ReadAll, and a refused size or a short read is a broken save; GetFileSize and a bare ReadFile are gone;
 //   6. it holds what the packed part says it unpacks to before HuffmanDecompressChecked sets memory aside for it;
+//   7. the list of saves takes each one's size and first block the same way.
 //
 // HOW IT RUNS
 //
@@ -28,7 +30,7 @@
 // repository: that's where it makes its files, and where the source it reads is found from. It needs no game files.
 //
 // RED FIRST: with save_file_read.h holding the old way (the size from GetFileSize as an int, any size but 0 taken, a read taken
-// whatever it got) and savegame.cpp as it was, checks 1, 2, 3, 5 and 6 fail.
+// whatever it got) and savegame.cpp and menus.cpp as they were, checks 1, 2, 3, 5, 6 and 7 fail.
 #include "save_file_read.h"
 
 #include <winioctl.h>
@@ -255,6 +257,23 @@ static void TestTheLoader()
 		"before the unpacker sets any memory aside for it");
 }
 
+static void TestTheListOfSaves()
+{
+	puts("7. the list of saves reads each one's first block the same way");
+
+	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+	std::string const slot = Between(menus, "static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* filename)\n{", "\n}\n");
+
+	Check(Has(menus, "#include \"save_file_read.h\""), "menus.cpp includes save_file_read.h");
+	Check(Has(slot, "long long const file_size = SaveFile_SizeOf(file);") &&
+		Has(slot, "if (file_size < (long long)sizeof(LEVEL_SAVE_BLOCK) || !SaveFile_SizeIsUsable(file_size))"),
+		"a slot's file has its whole size, held to the sizes a save may be, or the slot is listed as empty");
+	Check(Has(slot, "bool const read = SaveFile_ReadAll(file, &block, sizeof(block));") && Has(slot, "if (!read)\n\t{\n\t\treturn;\n\t}") &&
+		ComesBefore(slot, "if (!read)", "block.header.type != SaveBlock_MainHeader"),
+		"its first block is read whole before it's looked at, or the slot is listed as empty");
+	Check(!Has(slot, "GetFileSize(") && !Has(slot, "ReadFile(") && !Has(slot, "bytes_read"), "GetFileSize and the unchecked read are gone");
+}
+
 int main()
 {
 	folder = "save_file_read_test_files_" + std::to_string(::GetCurrentProcessId());
@@ -265,6 +284,7 @@ int main()
 	TestReadingIt();
 	TestTheLines();
 	TestTheLoader();
+	TestTheListOfSaves();
 
 	::DeleteFileA((folder + "/five.sav").c_str());
 	::RemoveDirectoryA(folder.c_str());
