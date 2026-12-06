@@ -12,6 +12,13 @@
 // chunks the bytes a level file would, destroys them, and checks two things: every block came back, and each came back
 // the way it was asked for.
 //
+// A shape's lists are checked the same way (added 2026-12-06). A shape keeps its points, polygons, normals, texture coordinates and
+// texture names in lists of its own (ChunkShape, chunk_type.hpp), made by the chunks that read them (chunk_shape.cpp). The list of
+// texture names came back only name by name, never the list itself; a second chunk of one kind of list put a list of its own in
+// place of the first, which then never came back, and an animation frame's second list the same; and a shape given another shape's
+// lists never gave back the names it had. A shape, a part of a shape (a sub-shape) and an animation are read from bytes as a level
+// file holds them, each in a file of its own, and let go with the file.
+//
 // HOW IT WORKS
 //
 // A C++ program may supply its own new and delete, and then all of it uses those. The ones below ask the computer for a
@@ -26,12 +33,16 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <new>
 #include <vector>
 
 #include "chunk.hpp"
 #include "strategy_chunk.hpp"
 #include "avp_chunk.hpp"
+#include "chunk_type.hpp"
+#include "chunk_shape.hpp"
+#include "mishchnk.hpp"
 
 // The chunk code asks for its lists through the game's memory code, which stops the game through these if the computer
 // runs out of memory. Here that stops the test, and what it says is the last line of the output.
@@ -250,6 +261,262 @@ static void TestTheBookkeeping()
 	blocksMixedUp = mixedUpBefore;
 }
 
+// -----------------------------------------------------------------------------------------------------------------
+// A shape's lists
+// -----------------------------------------------------------------------------------------------------------------
+
+static size_t const ChunkHeaderBytes = 12;
+alignas(int) static char levelBytes[4096];
+
+// Writes a chunk's header and gives back where its data goes. The data starts as all zeros. A chunk that holds chunks gets its size
+// once they're all in (EndChunk).
+static char *PutChunk(char *where, char const *name, size_t dataBytes)
+{
+	int const chunkBytes = (int)(ChunkHeaderBytes + dataBytes);
+
+	memset(where, 0, chunkBytes);
+	memcpy(where, name, 8);
+	memcpy(where + 8, &chunkBytes, sizeof(chunkBytes));
+
+	return where + ChunkHeaderBytes;
+}
+
+static void EndChunk(char *chunk, char const *end)
+{
+	int const chunkBytes = (int)(end - chunk);
+
+	memcpy(chunk + 8, &chunkBytes, sizeof(chunkBytes));
+}
+
+// The six kinds of list a shape keeps
+static char const *const ListKinds[] = { "SHPRAWVT", "SHPVNORM", "SHPPNORM", "SHPPOLYS", "SHPUVCRD", "SHPTEXFN" };
+
+// One chunk of a list of this kind, holding what a real one does, and gives back where the next chunk goes
+static char *PutList(char *where, char const *kind)
+{
+	if (!strcmp(kind, "SHPRAWVT") || !strcmp(kind, "SHPVNORM"))
+	{
+		// four points, or a normal for each, every number 0 (a normal of all 0s is allowed)
+		return PutChunk(where, kind, 48) + 48;
+	}
+
+	if (!strcmp(kind, "SHPPNORM"))
+	{
+		// one polygon's normal
+		return PutChunk(where, kind, 12) + 12;
+	}
+
+	if (!strcmp(kind, "SHPPOLYS"))
+	{
+		// one triangle: its four numbers, then its corners, points 0, 1 and 2, ended by -1
+		int const polygon[9] = { 0, 0, 0, 0, 0, 1, 2, -1, -1 };
+		char *const data = PutChunk(where, kind, sizeof(polygon));
+		memcpy(data, polygon, sizeof(polygon));
+		return data + sizeof(polygon);
+	}
+
+	if (!strcmp(kind, "SHPUVCRD"))
+	{
+		// one list of texture coordinates, 3 corners, each at 0, 0
+		int const counts[2] = { 1, 3 };
+		size_t const corners = 3 * 2 * sizeof(float);
+		char *const data = PutChunk(where, kind, sizeof(counts) + corners);
+		memcpy(data, counts, sizeof(counts));
+		return data + sizeof(counts) + corners;
+	}
+
+	// SHPTEXFN: two texture names, each ended by a 0
+	char const names[] = "a.bmp\0b.bmp";
+	int const count = 2;
+	char *const data = PutChunk(where, kind, sizeof(count) + sizeof(names));
+	memcpy(data, &count, sizeof(count));
+	memcpy(data + sizeof(count), names, sizeof(names));
+	return data + sizeof(count) + sizeof(names);
+}
+
+// What reading levelBytes in a file of its own, as the game reads a level, and then letting it all go, gave back
+struct WhatCameBack
+{
+	int errorCode;   // the file's: not 0 when the level is refused
+	int leftOut;     // blocks not given back
+	int mixedUp;     // blocks given back the wrong way
+};
+
+static WhatCameBack ReadAndLetGo()
+{
+	int const outBefore = blocksOut, mixedUpBefore = blocksMixedUp;
+	WhatCameBack what = { 0, 0, 0 };
+
+	{
+		File_Chunk file;
+		Parent_File = &file;
+		file.DynCreate(levelBytes);
+		what.errorCode = file.error_code;
+		Parent_File = 0;
+	}
+
+	what.leftOut = blocksOut - outBefore;
+	what.mixedUp = blocksMixedUp - mixedUpBefore;
+	return what;
+}
+
+// A shape, or a sub-shape in a shape, with copies chunks of each kind of list. With one, it's read, and all of it comes back. With two,
+// the second can't put a list of its own in place of the first, so it's kept as plain bytes and the level is refused as it's read,
+// and all of it comes back, the first list too.
+static void TestShapeLists()
+{
+	char line[256];
+
+	for (int inSubShape = 0; inSubShape < 2; inSubShape++)
+	{
+		char const *const holder = inSubShape ? "a sub-shape" : "a shape";
+
+		for (char const *const kind : ListKinds)
+		{
+			for (int copies = 1; copies <= 2; copies++)
+			{
+				char *const shape = levelBytes;
+				char *at = PutChunk(shape, "REBSHAPE", 0);
+				char *const subShape = at;
+
+				if (inSubShape)
+				{
+					at = PutChunk(subShape, "SUBSHAPE", 0);
+				}
+
+				for (int i = 0; i < copies; i++)
+				{
+					at = PutList(at, kind);
+				}
+
+				if (inSubShape)
+				{
+					EndChunk(subShape, at);
+				}
+
+				EndChunk(shape, at);
+
+				WhatCameBack const what = ReadAndLetGo();
+
+				if (copies == 1)
+				{
+					snprintf(line, sizeof(line), "%s with a %s chunk is read (error %d), and all its memory comes back the way it was asked for "
+					         "(%d blocks not back, %d the wrong way)", holder, kind, what.errorCode, what.leftOut, what.mixedUp);
+					Check(what.errorCode == 0 && what.leftOut == 0 && what.mixedUp == 0, line);
+				}
+				else
+				{
+					snprintf(line, sizeof(line), "%s with two %s chunks is refused as it's read", holder, kind);
+					Check(what.errorCode != 0, line);
+					snprintf(line, sizeof(line), "  and all its memory comes back, the first list too, the way it was asked for (%d blocks not back, "
+					         "%d the wrong way)", what.leftOut, what.mixedUp);
+					Check(what.leftOut == 0 && what.mixedUp == 0, line);
+				}
+			}
+		}
+	}
+}
+
+// An animation with one frame, whose lists are these. Its data chunk and its frame's each hold 5 numbers and an empty name, so frame
+// 0 of 1. The frame's points list and its normals list are its own, and the animation takes the first of each as it's made.
+static void PutAnimation(char const *const *frameLists, int count)
+{
+	size_t const dataBytes = 24;
+	char *const sequence = levelBytes;
+	char *at = PutChunk(sequence, "ANIMSEQU", 0);
+
+	at = PutChunk(at, "ANISEQDT", dataBytes) + dataBytes;
+
+	char *const frame = at;
+	at = PutChunk(frame, "ANIMFRAM", 0);
+	at = PutChunk(at, "ANIFRADT", dataBytes) + dataBytes;
+
+	for (int i = 0; i < count; i++)
+	{
+		at = PutList(at, frameLists[i]);
+	}
+
+	EndChunk(frame, at);
+	EndChunk(sequence, at);
+}
+
+// A frame with one list of each kind is read and all of it comes back; one with two of a kind is refused, and all of it comes back too
+static void TestAnimationFrameLists()
+{
+	char line[256];
+	char const *const whole[] = { "SHPRAWVT", "SHPPNORM" };
+	char const *const twoPointLists[] = { "SHPRAWVT", "SHPRAWVT", "SHPPNORM" };
+	char const *const twoNormalLists[] = { "SHPRAWVT", "SHPPNORM", "SHPPNORM" };
+
+	PutAnimation(whole, 2);
+	WhatCameBack const read = ReadAndLetGo();
+	snprintf(line, sizeof(line), "an animation frame with a list of points and one of normals is read (error %d), and all its memory comes "
+	         "back the way it was asked for (%d blocks not back, %d the wrong way)", read.errorCode, read.leftOut, read.mixedUp);
+	Check(read.errorCode == 0 && read.leftOut == 0 && read.mixedUp == 0, line);
+
+	char const *const *const twoOfAKind[] = { twoPointLists, twoNormalLists };
+	char const *const which[] = { "points", "normals" };
+
+	for (int i = 0; i < 2; i++)
+	{
+		PutAnimation(twoOfAKind[i], 3);
+		WhatCameBack const what = ReadAndLetGo();
+		snprintf(line, sizeof(line), "an animation frame with two lists of %s is refused as it's read", which[i]);
+		Check(what.errorCode != 0, line);
+		snprintf(line, sizeof(line), "  and all its memory comes back, the second list too, the way it was asked for (%d blocks not back, "
+		         "%d the wrong way)", what.leftOut, what.mixedUp);
+		Check(what.leftOut == 0 && what.mixedUp == 0, line);
+	}
+}
+
+// Gives a shape of its own four points and two texture names, as the game's lists are made
+static void GiveItLists(ChunkShape &shape)
+{
+	char const *const names[] = { "a.bmp", "b.bmp" };
+
+	shape.num_verts = 4;
+	shape.v_list = new ChunkVectorInt[4]();
+	shape.num_texfiles = 2;
+	shape.texture_fns = new char *[2];
+
+	for (int i = 0; i < 2; i++)
+	{
+		shape.texture_fns[i] = new char[strlen(names[i]) + 1];
+		memcpy(shape.texture_fns[i], names[i], strlen(names[i]) + 1);
+	}
+}
+
+// A shape given another shape's lists gives back its own first, names and all; a shape given itself keeps its own lists
+static void TestShapeGivenAnother()
+{
+	int const outBefore = blocksOut, mixedUpBefore = blocksMixedUp;
+
+	{
+		ChunkShape first;
+		ChunkShape second;
+		GiveItLists(first);
+		GiveItLists(second);
+
+		// the first time, second's own lists go back; the second time, the copies it was given
+		second = first;
+		second = first;
+		Check(second.v_list != 0 && second.v_list != first.v_list && second.texture_fns != 0 && second.texture_fns != first.texture_fns &&
+		      second.num_texfiles == 2 && !strcmp(second.texture_fns[1], "b.bmp"), "a shape given another's lists has copies of its own");
+
+		ChunkVectorInt const *const points = first.v_list;
+		char **const names = first.texture_fns;
+		ChunkShape &same = first;
+		first = same;
+		Check(first.v_list == points && first.texture_fns == names && first.num_texfiles == 2 && !strcmp(first.texture_fns[1], "b.bmp"),
+		      "a shape given itself keeps its own lists");
+	}
+
+	char line[256];
+	snprintf(line, sizeof(line), "shapes given another's lists and their own give back all their memory, the way it was asked for (%d "
+	         "blocks not back, %d the wrong way)", blocksOut - outBefore, blocksMixedUp - mixedUpBefore);
+	Check(blocksOut == outBefore && blocksMixedUp == mixedUpBefore, line);
+}
+
 int main()
 {
 	TestTheBookkeeping();
@@ -261,6 +528,10 @@ int main()
 		TestHierarchy(file);
 		TestEnvironmentSettings(file);
 	}
+
+	TestShapeLists();
+	TestAnimationFrameLists();
+	TestShapeGivenAnother();
 
 	printf("%d checks, %d failed\n", checksMade, checksFailed);
 

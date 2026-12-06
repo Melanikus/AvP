@@ -4,6 +4,8 @@
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
+//   added KeepIfItsParentHasOne: a second chunk of a kind its parent holds only one of is kept as plain bytes, and the level is
+//   refused (2026-12-06)
 
 #include <string.h>
 #include <stdio.h>    // snprintf, for the refusals' log lines (added 2026-12-05 for the AvP port)
@@ -624,6 +626,29 @@ Chunk * KeepIfItHoldsTooLittle(Chunk_With_Children * parent, const char * data, 
 
 	Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 	return new Miscellaneous_Chunk(parent, data, data + 12, holds);
+}
+
+// A chunk of a kind its parent holds only one of (chunk.hpp, RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE). The parent's children so
+// far are those made before this one, in the file's order, so the first of a kind is made as its kind and any after it are kept as
+// plain bytes. (Added 2026-12-06 for the AvP port.)
+Chunk * KeepIfItsParentHasOne(Chunk_With_Children * parent, const char * data)
+{
+	char kind[9];
+
+	memcpy(kind, data, 8);
+	kind[8] = 0;
+
+	if (parent->count_children(kind) == 0)
+	{
+		return 0;
+	}
+
+	char line[160];
+
+	snprintf(line, sizeof(line), "level: a %s chunk holds a second %s chunk, where it can hold only one, so the level is refused",
+	         parent->identifier, kind);
+	RefuseTheLevel(parent, line);
+	return new Miscellaneous_Chunk(parent, data, data + 12, *(int *)(data + 8) - 12);
 }
 
 Chunk* Chunk_With_Children::DynCreate(const char* data)

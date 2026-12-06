@@ -35,6 +35,8 @@
 //   in chunk.hpp (2026-12-06)
 //   an animation that can't be used is thrown away by the function that makes it, once it's whole, not inside its own constructor
 //   (2026-12-06)
+//   a shape, a sub-shape or an animation frame holds one chunk of each kind of list: a second is kept as plain bytes, and the level is
+//   refused (2026-12-06)
 
 #include <stdio.h>
 #include <math.h>
@@ -496,8 +498,9 @@ static bool texture_animation_fits_shape (ChunkShape const & shape, Chunk_With_C
 // - Each corner of a polygon is a place in the shape's list of points, and in the lists built from it. A corner past the
 //   end of those lists would read whatever memory comes next. Every corner of all 952940 polygons in the game's own
 //   levels is in range, and all the counts agree.
-// - A chunk of points or polygons replaces the shape's list as it's read, but these checks look at the first one. With two,
-//   they would pass a list the shape no longer has. None of the 30673 shapes in the game's own levels has two.
+// - A shape keeps one chunk of points and one of polygons. A second is kept as plain bytes, and the level refused, as it's read
+//   (RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE, chunk.hpp), and it's still counted here. None of the 30673 shapes in the
+//   game's own levels has two.
 static bool shape_numbers_are_valid (ChunkShape const & shape, Chunk_With_Children const * shape_chunk)
 {
 	if (shape_chunk->count_children ("SHPRAWVT") > 1 || shape_chunk->count_children ("SHPPOLYS") > 1)
@@ -530,7 +533,8 @@ static bool shape_numbers_are_valid (ChunkShape const & shape, Chunk_With_Childr
 		return false;
 	}
 
-	// A second chunk of normals would replace the list, just as a second chunk of points would. None of the game's shapes has one.
+	// A second chunk of normals is refused as it's read, just as a second chunk of points is, and counted here too. None of the game's
+	// shapes has one.
 	if (shape_chunk->count_children ("SHPVNORM") > 1 || shape_chunk->count_children ("SHPPNORM") > 1)
 	{
 		return false;
@@ -902,9 +906,12 @@ BOOL Shape_Chunk::assoc_with_object_list(File_Chunk *fc)
 
 // from buffer
 
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPRAWVT",Shape_Vertex_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPRAWVT",Shape_Vertex_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPRAWVT",Shape_Vertex_Chunk,"ANIMFRAM",Anim_Shape_Frame_Chunk)
+// A shape, a sub-shape or an animation frame holds one list of points, and so one of each list below: a second chunk of the kind is
+// kept as plain bytes and the level is refused (RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE, chunk.hpp). (Added 2026-12-06 for
+// the AvP port.)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPRAWVT",Shape_Vertex_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPRAWVT",Shape_Vertex_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPRAWVT",Shape_Vertex_Chunk,"ANIMFRAM",Anim_Shape_Frame_Chunk,0)
 
 Shape_Vertex_Chunk::Shape_Vertex_Chunk(Shape_Chunk * parent, const char * vtdata , size_t vtsize)
 : Chunk (parent, "SHPRAWVT"), vert_data (NULL),
@@ -1005,8 +1012,8 @@ void Shape_Vertex_Chunk::fill_data_block(char * data_start)
 
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPVNORM",Shape_Vertex_Normal_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPVNORM",Shape_Vertex_Normal_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPVNORM",Shape_Vertex_Normal_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPVNORM",Shape_Vertex_Normal_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
 
 // from buffer
 Shape_Vertex_Normal_Chunk::Shape_Vertex_Normal_Chunk(Shape_Chunk * parent, const char * vtdata , size_t vtsize)
@@ -1080,9 +1087,9 @@ void Shape_Vertex_Normal_Chunk::fill_data_block(char * data_start)
 
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPNORM",Shape_Polygon_Normal_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPNORM",Shape_Polygon_Normal_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPNORM",Shape_Polygon_Normal_Chunk,"ANIMFRAM",Anim_Shape_Frame_Chunk)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPNORM",Shape_Polygon_Normal_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPNORM",Shape_Polygon_Normal_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPNORM",Shape_Polygon_Normal_Chunk,"ANIMFRAM",Anim_Shape_Frame_Chunk,0)
 
 // from buffer
 Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Shape_Chunk * parent, const char * pndata , size_t pnsize)
@@ -1182,8 +1189,8 @@ void Shape_Polygon_Normal_Chunk::fill_data_block(char * data_start)
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
 
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPOLYS",Shape_Polygon_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPOLYS",Shape_Polygon_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPOLYS",Shape_Polygon_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPOLYS",Shape_Polygon_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
 
 // Reads one polygon from a level file. Each takes 36 bytes: four numbers, then five places for its corners, which end
 // with a -1. vert_ind holds 4 corners, so the reading stops there, whatever the file says: going by the -1 alone, a
@@ -1367,8 +1374,8 @@ void Shape_Centre_Chunk::fill_data_block(char * data_start)
 
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPUVCRD",Shape_UV_Coord_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPUVCRD",Shape_UV_Coord_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPUVCRD",Shape_UV_Coord_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPUVCRD",Shape_UV_Coord_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
 
 // How many lists of texture coordinates a chunk says it holds, which sizes the list the game makes. Each list takes at least 4
 // bytes, so a count that couldn't fit in the chunk can't be real, and the level is refused. Turned into an unsigned number, a
@@ -1548,8 +1555,8 @@ size_t Shape_UV_Coord_Chunk::size_chunk ()
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
 
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SHPTEXFN",Shape_Texture_Filenames_Chunk,"REBSHAPE",Shape_Chunk,4)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SHPTEXFN",Shape_Texture_Filenames_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,4)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPTEXFN",Shape_Texture_Filenames_Chunk,"REBSHAPE",Shape_Chunk,4)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPTEXFN",Shape_Texture_Filenames_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,4)
 
 // What the memory system keeps with every block of memory it hands out, as counted for a texture name: each name, however short, is a
 // block of its own (SetAsideForTheLevel, chunk.hpp). (Added 2026-12-06 for the AvP port.)
