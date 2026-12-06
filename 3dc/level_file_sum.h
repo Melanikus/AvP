@@ -29,6 +29,13 @@ static const long long kLevelFileLeastBytes = 12;
 // The largest a level file may be. The largest of the game's own 93 files is 2.6 MB (Vaults, measured 2026-11-08 in the Steam copy),
 // so 32 MB leaves plenty of room for a real map, and none for a file made to fill the computer's memory. The custom maps list uses
 // the same number (custom_maps.cpp), so it never lists a map the loader would refuse.
+//
+// A PACKED LEVEL IS HELD TO THE SAME SIZES UNPACKED (added 2026-12-06 for the AvP port). Its package says how many bytes it unpacks to,
+// and the unpacker alone lets that be eight times its packed data (huffman.cpp: every code is at least one bit long), about 256 MB
+// for a file of 32 MB: a level of zeros packs that small. Everything the loader then sets memory aside for grows with the level
+// unpacked, so the loader holds what a package says to LevelFile_SizeIsUsable too, before it is unpacked, and the custom maps list
+// does the same. The game's own levels are far inside it: the largest unpacks to 5,061,672 bytes (Vaults), and none unpacks to more
+// than 2.51 times its file (measured 2026-12-05 in the Steam copy).
 static const long long kLevelFileMostBytes = 32LL << 20;
 
 // Whether a file of this many bytes may be read as a level. The size is a 64-bit number, so that a file of 4 GB or more can't pass for
@@ -59,6 +66,19 @@ static inline std::string LevelFile_SizeRefusalLine(const char *path, long long 
 	}
 
 	return start + "it's " + size + " bytes, larger than any level the game can use";
+}
+
+// The line for the log when the loader refuses a packed file for what its package says it unpacks to (A PACKED LEVEL IS HELD TO THE
+// SAME SIZES UNPACKED, above). Nothing has been unpacked then: bytes is only what the package says
+static inline std::string LevelFile_UnpackedRefusalLine(const char *path, long long bytes)
+{
+	char size[32];
+
+	snprintf(size, sizeof(size), "%lld", bytes);
+
+	std::string const start = std::string("level: ") + (path ? path : "") + " can't be read: it unpacks to " + size + " bytes, ";
+
+	return start + ((bytes < kLevelFileLeastBytes) ? "too short to be a level" : "larger than any level the game can use");
 }
 
 // What the loader worked out about the file it read. Both are 0 until the whole file has been read, so a file that was refused, or

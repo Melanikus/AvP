@@ -50,7 +50,7 @@
 #include "custom_map_name.h"
 
 size_t const kRifMutateMostFile = 32u << 20;       // the game's own most for a level file (kLevelFileMostBytes, level_file_sum.h)
-size_t const kRifMutateMostUnpacked = 64u << 20;   // and for a custom map unpacked (kCustomMapMostLevelBytes, custom_maps.cpp)
+size_t const kRifMutateMostUnpacked = 32u << 20;   // and for a level unpacked (level_file_sum.h, A PACKED LEVEL IS HELD TO THE SAME SIZES UNPACKED)
 size_t const kRifMutateMostChunks = 4000000;       // chunks in one level: Vaults, the biggest stock one, has about 120,000
 int const kRifMutateMostDepth = 64;                // chunks inside chunks: the stock levels go 7 deep
 size_t const kRifMutateHeader = 12;                // a chunk's name and size
