@@ -7,15 +7,17 @@
 // avp_rifs/module.aaa, and a Debug build of the game, once Shift and F7 have been pressed, reads it every frame and puts its links in place
 // (LoadModuleData, 3dc/avp/win95/module_link_game.cpp). Whoever wrote it, module.aaa comes from outside the game, so nothing in it may be
 // trusted. These checks give the game module.aaa files, right and wrong, and look at what it does with each:
-// - a right file links the module it names to the modules it names, and changes nothing else. Each new link's flags, direction and
-//   angle are 0, as the level loader makes them. A second right file branches from its first link to place 7, past its last link, and
-//   that branch lands on the end of the list. A file for another level changes nothing.
+// - a right file links the module it names to the modules it names, and changes nothing else. Its first link branches to the second.
+//   Each new link's flags, direction and angle are 0, as the level loader makes them. A second right file branches from its first link
+//   to place 2, the end of its list of 2, and that branch lands on the end. A file for another level changes nothing.
 // - a wrong file changes no module at all, fires no assert, says on the screen why it was refused, and is deleted, so it isn't read again
 //   next frame. The wrong files:
 //   - a link to an object that isn't a module, or to an index number no object has;
 //   - a module whose object isn't a module, or whose index number no object has;
 //   - a count of links that runs past the end of the file, one below 0, one so big that the size of its list wraps round, and one
 //     longer than the level's list of modules;
+//   - a link that branches back, to its own place or below 0, or past the end of its list: the level's own lists are held to forward
+//     branches, as far as the end (chunk_object.cpp, VModule_Array_Chunk);
 //   - a file shorter than its name, and files that end part of the way through a module's numbers and through a link's.
 // - a file read while the game runs without -keeprif changes nothing either, the screen says why, and it is left for a game that runs
 //   with -keeprif. In that run the modules' lists are memory AllocMem didn't give out, as the level's pool's is, so freeing one shows.
@@ -311,11 +313,11 @@ struct OneFile
 	char const *level;
 	std::vector<int32_t> numbers;
 	size_t partNumberBytes;   // bytes of one more number, at the end, when the file stops part of the way through it
-	bool rightFile;           // the right file: module 0 linked to 1 and to 2, the second with branch 1
+	bool rightFile;           // the right file: module 0 linked to 1 and to 2, the first link branching to the second (place 1)
 	bool otherLevel;          // a file for another level, which changes nothing and says nothing
 	bool withoutKeepRif;      // read while the game runs without -keeprif, so the lists come from the level's pool (false unless given)
 	size_t cutTo;             // when not 0, the file holds only its first cutTo bytes (0 unless given)
-	bool branchPastEnd;       // the right file's links, the first branching to place 7, past the last (false unless given)
+	bool branchToEnd;         // the right file's links, the first branching to place 2, the end of the list (false unless given)
 };
 
 // (count + 1) * sizeof(VMODULE), with this count, is 2^31 times a size that is even, so a whole number of times 2^32: in 32 bits it is 0
@@ -324,7 +326,7 @@ static int32_t const CountThatWraps = 0x7FFFFFFF;
 static std::vector<OneFile> TheFiles()
 {
 	std::vector<OneFile> files;
-	files.push_back({ "the right file: module 0 linked to modules 1 and 2", LevelName, { 0, 2, 1, 0, 2, 1 }, 0, true, false });
+	files.push_back({ "the right file: module 0 linked to modules 1 and 2", LevelName, { 0, 2, 1, 1, 2, 0 }, 0, true, false });
 	files.push_back({ "a file for another level", "avp_rifs/Other.rif", { 0, 1, 1, 0 }, 0, false, true });
 	files.push_back({ "a link to an object that isn't a module (3)", LevelName, { 0, 2, 1, 0, 3, 0 }, 0, false, false });
 	files.push_back({ "a link to an index number no object has (4)", LevelName, { 0, 1, 4, 0 }, 0, false, false });
@@ -333,14 +335,17 @@ static std::vector<OneFile> TheFiles()
 	files.push_back({ "a count of 3 links, in a file that holds 1", LevelName, { 0, 3, 1, 0 }, 0, false, false });
 	files.push_back({ "a count of 5 links, more than the level's list of 4 modules", LevelName, { 0, 5, 0, 0, 1, 0, 2, 0, 0, 0, 1, 0 }, 0,
 		false, false });
-	files.push_back({ "a right file whose first link branches to place 7, past the last", LevelName, { 0, 2, 1, 7, 2, 0 }, 0, false, false,
-		false, 0, true });
+	files.push_back({ "a right file whose first link branches to place 2, the end of its list", LevelName, { 0, 2, 1, 2, 2, 0 }, 0, false,
+		false, false, 0, true });
+	files.push_back({ "a link that branches back, to its own place (1)", LevelName, { 0, 2, 1, 0, 2, 1 }, 0, false, false });
+	files.push_back({ "a link that branches to place -1, below 0", LevelName, { 0, 2, 1, -1, 2, 0 }, 0, false, false });
+	files.push_back({ "a link that branches to place 7, past the end of its list of 2", LevelName, { 0, 2, 1, 7, 2, 0 }, 0, false, false });
 	files.push_back({ "a count of links below 0", LevelName, { 0, -1 }, 0, false, false });
 	files.push_back({ "a count of links so big that the size of its list wraps round", LevelName, { 0, CountThatWraps, 1, 0 }, 0, false, false });
 	files.push_back({ "a file that ends 2 bytes into a link", LevelName, { 0, 1, 1 }, 2, false, false });
 	files.push_back({ "a file that ends 2 bytes into a module", LevelName, { 0, 0 }, 2, false, false });
 	files.push_back({ "a file of 30 bytes, shorter than its name", LevelName, {}, 0, false, false, false, 30 });
-	files.push_back({ "the right file, read while the game runs without -keeprif", LevelName, { 0, 2, 1, 0, 2, 1 }, 0, false, false, true });
+	files.push_back({ "the right file, read while the game runs without -keeprif", LevelName, { 0, 2, 1, 1, 2, 0 }, 0, false, false, true });
 	return files;
 }
 
@@ -613,7 +618,7 @@ static int RunOneFile(int which, char const *folder)
 		"  the infinite module and the two ends are given no links");
 	Check(KeepsItsOwnLinks(1) && KeepsItsOwnLinks(2), "  modules 1 and 2 keep their own links");
 
-	if (file.rightFile || file.branchPastEnd)
+	if (file.rightFile || file.branchToEnd)
 	{
 		VMODULE const *const links = modules[2].m_vmptr;
 		bool const linked = links && links != ownLinks[0] && links[0].vmod_type == vmtype_vmodule && links[1].vmod_type == vmtype_vmodule &&
@@ -633,13 +638,13 @@ static int RunOneFile(int which, char const *folder)
 
 		if (file.rightFile)
 		{
-			Check(linked && links[0].vmod_instr == vmodi_null && links[1].vmod_instr == vmodi_bra_vc && links[1].vmod_data.vmodidata_ptr == &links[2],
-				"  the link with branch 1 branches, to the end of the list, and the other doesn't");
+			Check(linked && links[0].vmod_instr == vmodi_bra_vc && links[0].vmod_data.vmodidata_ptr == &links[1] && links[1].vmod_instr == vmodi_null,
+				"  the first link branches, to the second, and the second doesn't");
 		}
 		else
 		{
 			Check(linked && links[0].vmod_instr == vmodi_bra_vc && links[0].vmod_data.vmodidata_ptr == &links[2] && links[1].vmod_instr == vmodi_null,
-				"  the branch to place 7, past the last link, lands on the end of the list");
+				"  the branch to place 2 lands on the end of the list");
 		}
 
 		Check(onScreen.empty(), "  nothing is said on the screen");

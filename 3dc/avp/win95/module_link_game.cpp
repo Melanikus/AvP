@@ -10,9 +10,10 @@
 // its branch number. Every number is 4 bytes.
 //
 // module.aaa comes from outside the game, so nothing in it is trusted, even though the level editor writes it. Every read is checked
-// against the file's size, every index number must name a module of this level, and the last module must end where the file does. A file
-// that breaks any of that is refused whole: it changes no module, the screen says why, and it is deleted, so it isn't read again next
-// frame. Until 2026-12-06 such a file could make the game read and write outside its memory.
+// against the file's size, every index number must name a module of this level, every branch must go forward and no further than the end
+// of its list, as a level's own lists must, and the last module must end where the file does. A file that breaks any of that is
+// refused whole: it changes no module, the screen says why, and it is deleted, so it isn't read again next frame. Until 2026-12-06
+// such a file could make the game read and write outside its memory.
 //
 // A module's new links replace its old list, which is freed, so that list must be the game's own memory (AllocateMem), not the level's
 // pool. The level loader makes every module's list that way when a Debug build runs with -keeprif (projload.cpp, copy_rif_data), and
@@ -168,6 +169,14 @@ static char const * WhyModulesRefused(unsigned char const * bytes, DWORD size, i
 			{
 				return "IT LINKS TO A MODULE THIS LEVEL HASN'T GOT";
 			}
+
+			// A branch makes the game jump along the list to the place it names. It goes forward, as far as the end of the list and no
+			// further, as the level's own lists must (chunk_object.cpp, VModule_Array_Chunk): a place after this link's own, and at most
+			// the count of links, which is the end of the list.
+			if (branch != 0 && (branch <= n || branch > linkCount))
+			{
+				return "A LINK BRANCHES BACK, OR PAST THE END OF ITS LIST";
+			}
 		}
 	}
 
@@ -210,20 +219,12 @@ static void PutLinksInPlace(unsigned char const * bytes, DWORD size, int listCou
 			memcpy(links[n].vmod_name, &n, sizeof(int));
 			links[n].vmod_mref.mref_ptr = ModuleOfObject(linkedNumber, listCount);
 
-			// A branch number other than 0 makes the link a branch (vmodi_bra_vc) to the link at that place in the list. A branch only goes
-			// forward: a number at or before the link's own place goes to the next link, and one past the last link goes to the end of the
-			// list, as it did before 2026-12-06.
+			// A branch number other than 0 makes the link a branch (vmodi_bra_vc) to the link at that place in the list.
+			// WhyModulesRefused has held it to a place after this link's own, and at most linkCount, the end of the list.
 			if (branch != 0)
 			{
-				int to = (branch > n + 1) ? branch : n + 1;
-
-				if (to > linkCount)
-				{
-					to = linkCount;
-				}
-
 				links[n].vmod_instr = vmodi_bra_vc;
-				links[n].vmod_data.vmodidata_ptr = &links[to];
+				links[n].vmod_data.vmodidata_ptr = &links[branch];
 			}
 			else
 			{
