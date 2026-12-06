@@ -19,6 +19,10 @@
 // lists never gave back the names it had. A shape, a part of a shape (a sub-shape) and an animation are read from bytes as a level
 // file holds them, each in a file of its own, and let go with the file.
 //
+// And an animation's frames (added 2026-12-06). A frame's chunks make its lists of points and normals, and its name, and the
+// animation takes them as each frame is made. An animation that stops before the last frame, or is thrown away, never took the rest,
+// and nothing gave them back: nor a second data chunk's name, in an animation or in a frame, which the animation never takes.
+//
 // HOW IT WORKS
 //
 // A C++ program may supply its own new and delete, and then all of it uses those. The ones below ask the computer for a
@@ -469,6 +473,89 @@ static void TestAnimationFrameLists()
 	}
 }
 
+// One frame of an animation as a level file holds it: its data chunks (ANIFRADT), each with its frame number, 4 more numbers and the
+// name "f", then its lists
+struct FrameBytes
+{
+	int frameNumber;
+	int dataChunks;
+	char const *const *lists;
+	int listCount;
+};
+
+// An animation: its own data chunks (ANISEQDT), each with 5 numbers and the name "s", then these frames
+static void PutAnimationOf(int sequenceDataChunks, FrameBytes const *frames, int frameCount)
+{
+	size_t const dataBytes = 24;
+	char *const sequence = levelBytes;
+	char *at = PutChunk(sequence, "ANIMSEQU", 0);
+
+	for (int i = 0; i < sequenceDataChunks; i++)
+	{
+		char *const data = PutChunk(at, "ANISEQDT", dataBytes);
+		data[20] = 's';
+		at = data + dataBytes;
+	}
+
+	for (int f = 0; f < frameCount; f++)
+	{
+		char *const frame = at;
+		at = PutChunk(frame, "ANIMFRAM", 0);
+
+		for (int i = 0; i < frames[f].dataChunks; i++)
+		{
+			char *const data = PutChunk(at, "ANIFRADT", dataBytes);
+			memcpy(data, &frames[f].frameNumber, sizeof(int));
+			data[20] = 'f';
+			at = data + dataBytes;
+		}
+
+		for (int i = 0; i < frames[f].listCount; i++)
+		{
+			at = PutList(at, frames[f].lists[i]);
+		}
+
+		EndChunk(frame, at);
+	}
+
+	EndChunk(sequence, at);
+}
+
+// Animations that stop before every frame is made, or are thrown away, or hold a second data chunk: all their memory comes back,
+// the lists and names of the frames never made too
+static void TestAnimationsThatStop()
+{
+	char const *const whole[] = { "SHPRAWVT", "SHPPNORM" };
+	char const *const noNormals[] = { "SHPRAWVT" };
+
+	struct OneAnimation
+	{
+		char const *what;
+		int sequenceDataChunks;
+		FrameBytes frames[2];
+		int frameCount;
+	};
+
+	OneAnimation const animations[] = {
+		{ "an animation whose second frame has the first one's number", 1, { { 0, 1, whole, 2 }, { 0, 1, whole, 2 } }, 2 },
+		{ "an animation whose one frame has no list of normals", 1, { { 0, 1, noNormals, 1 } }, 1 },
+		{ "an animation whose first frame has no list of normals, before a whole one", 1, { { 0, 1, noNormals, 1 }, { 1, 1, whole, 2 } }, 2 },
+		{ "an animation with two data chunks of its own", 2, { { 0, 1, whole, 2 } }, 1 },
+		{ "an animation whose frame has two data chunks", 1, { { 0, 2, whole, 2 } }, 1 },
+	};
+
+	char line[256];
+
+	for (OneAnimation const &animation : animations)
+	{
+		PutAnimationOf(animation.sequenceDataChunks, animation.frames, animation.frameCount);
+		WhatCameBack const what = ReadAndLetGo();
+		snprintf(line, sizeof(line), "%s: all its memory comes back the way it was asked for (%d blocks not back, %d the wrong way)",
+		         animation.what, what.leftOut, what.mixedUp);
+		Check(what.leftOut == 0 && what.mixedUp == 0, line);
+	}
+}
+
 // Gives a shape of its own four points and two texture names, as the game's lists are made
 static void GiveItLists(ChunkShape &shape)
 {
@@ -531,6 +618,7 @@ int main()
 
 	TestShapeLists();
 	TestAnimationFrameLists();
+	TestAnimationsThatStop();
 	TestShapeGivenAnother();
 
 	printf("%d checks, %d failed\n", checksMade, checksFailed);
