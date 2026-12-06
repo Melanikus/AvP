@@ -1,5 +1,6 @@
 // Modified 2026-12-06 for the AvP port:
 //   7: a sub-shape's animation, set up from the sub-shape itself, with no cast to a shape
+//   8: a shape's name long enough to add up past what a signed int holds
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a stand-in for what the memory code now tells the game's sounds
 // Modified 2026-11-08 by Melanikus for the AvP port:
@@ -36,6 +37,10 @@
 //  7. Not about pictures either: a sub-shape (a fragment, a frame of a door's morph, or a skin) can hold an animation too, and the game
 //     copies it as it copies a shape. Its animation is set up from the sub-shape itself, handed on as a chunk with children: it was cast
 //     to a whole shape, which a sub-shape isn't, and C++ leaves what that does undefined. (Added 2026-12-06 for the AvP port.)
+//
+//  8. Not about pictures either: the game finds a loaded shape by its name, through a table sorted by its letters added up. A level file
+//     can hold a name long enough to add up past what a signed int holds, which C++ leaves undefined, so they're added up unsigned.
+//     (Added 2026-12-06 for the AvP port.)
 
 #include <fstream>
 #include <memory>
@@ -1027,6 +1032,65 @@ static void TestASubShapesAnimation()
 		"the game sets the animation up from what holds it, with no cast to a shape");
 }
 
+// ---- 8. a shape's name too long to add up as a signed int ----
+
+void PurgeMSLShapeList();
+
+// The shape of 4 (its animation doesn't matter here), as a shape from another file: its outside part holds only the name of the level it
+// came from (RIFFNAME), which is the name the game finds it by
+static Bytes NamedOutsideShape(std::string const &name)
+{
+	int const points[4][3] = { { 100, 50, 25 }, { -100, -50, -25 }, { 0, 0, 0 }, { 0, 0, 0 } };
+	int const centre[3] = { 0, 0, 0 };
+	Bytes shape = AnimatedShape(points, centre, false);
+
+	Bytes levelName(name.begin(), name.end());
+	levelName.insert(levelName.end(), 4 - levelName.size() % 4, 0);   // an end marker, then enough to reach a multiple of 4 bytes
+
+	Bytes outside;
+	AddPart(outside, "RIFFNAME", levelName);
+	AddPart(shape, "SHPEXTFL", outside);
+	return shape;
+}
+
+static void TestALongShapeName()
+{
+	puts("8. a shape's name too long to add up as a signed int");
+
+	// The game finds a loaded shape by its name, through a table sorted by its letters added up. 8,421,505 letters of 255 add up past the
+	// most a signed int holds, 2,147,483,647, and a level file can hold a name that long (it may unpack to 32 MB). The longest such name in
+	// the game's own files is 26 letters.
+	std::string const name(8421505 + 2, (char)0xFF);
+	LevelFile level;
+	Bytes const bytes = NamedOutsideShape(name);
+
+	Shape_Chunk *const shape = new Shape_Chunk(&level.file, bytes.data(), bytes.size());
+	level.chunks.push_back(std::unique_ptr<Chunk>(shape));
+	shape->post_input_processing();
+
+	Check(level.file.error_code == 0, "a shape from another file, with a name that long, is read");
+
+	// Copied onto the game's list of shapes, as the game copies one. The stand-in for GetMSLPos always gives the first place.
+	SHAPEHEADER *places[1] = { 0 };
+	mainshapelist = places;
+	local_scale = 1;
+	copy_to_mainshapelist(&level.handle, shape, 0);
+
+	std::string oneLetterOff = name;
+	oneLetterOff[oneLetterOff.size() - 1] = (char)0xFE;
+	Check(places[0] && GetLoadedShapeMSL(name.c_str()) == 0 && GetLoadedShapeMSL(oneLetterOff.c_str()) == GLS_NOTINLIST,
+		"the game finds it by that name, and not by a name one letter off");
+
+	PurgeMSLShapeList();
+	mainshapelist = 0;
+
+	// The letters are added up as an unsigned number, which C++ lets start again from 0, where a signed one running over is undefined. On
+	// this compiler a signed one starts again from 0 too, so the run above can't tell the two apart, and the game's own text is checked.
+	std::string const loader = ReadSourceFile("3dc/win95/chunk_load.cpp");
+	std::string const hash = Between(loader, "int ShapeInMSL::HashNameFunc(char const *nam)\n{", "\n}\n");
+	Check(Has(hash, "\tunsigned int v = 0;\n") && !Has(hash, "\tint v = 0;\n"), "the game adds up a shape's name as an unsigned number");
+}
+
 int main()
 {
 	TestTheLimit();
@@ -1036,6 +1100,7 @@ int main()
 	TestNoListOfPictures();
 	TestTheEditorsCount();
 	TestASubShapesAnimation();
+	TestALongShapeName();
 
 	printf("level_pictures_test: %d passed, %d failed\n", passed, failed);
 	printf("%d checks, %d failed\n", passed + failed, failed);   // the words run-units counts (2026-11-29)
