@@ -25,6 +25,8 @@
 //   leaves (2026-12-06)
 //   the most chunks one file may make is 524,288, now that the loader looks for a chunk's kin once for each parent or file, not once for
 //   each chunk (2026-12-06)
+//   added MostShapeCopyBytesForALevel and CheckShapeCopyBytes, which refuse a file whose shapes, copied once for each object that uses
+//   them, would take more memory than one level may have (2026-12-06)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -633,6 +635,23 @@ static long long const MostSetAsideForALevel = 64LL << 20;
 // its log says why: what says whose memory it is, naming its chunk. Every later ask for that level is refused too, with no more lines.
 // (Added 2026-12-06 for the AvP port.)
 bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
+
+// WHAT ONE LEVEL'S SHAPES MAY TAKE ONCE COPIED (added 2026-12-06 for the AvP port). The game draws a level from its own copy of each
+// shape, and makes a copy for every object that uses it, so one shape named by many objects is copied many times: 16,000 objects of
+// one shape of 10,000 points, in a file of 2.9 MB, ask for 1.9 GB, and the game stops when its memory runs out. So before anything
+// is copied, the loader adds up the most the copies can take (ShapeCopyBytes, chunk_load.cpp), and refuses a file whose total is
+// more than this.
+// Why 128 MB: the most any of the game's own levels counts is 9.5 MB (Vaults, whose copies really ask for 5.5 MB; measured 2026-12-06
+// over all 93 level and model files), so this leaves room for a level 13 times as big. The game is a 32-bit program without the
+// large-address switch, so it has 2 GB of memory in all, and the level's textures and Direct3D need theirs from the same 2 GB. The
+// memory pool most of the copies come from leaves unused at most as much as it hands out, plus one 1 MB block, so a level at this
+// most holds at most about 257 MB, an eighth of the 2 GB. And a file made to reach this most copies in under a fifth of a second
+// (measured), so it can't stall the game either.
+static unsigned long long const MostShapeCopyBytesForALevel = 128ULL << 20;
+
+// Says whether a file's shapes, bytes in all once copied (ShapeCopyBytes), fit MostShapeCopyBytesForALevel. When they don't, the file
+// is refused through where, any chunk of it, and its log says why. (Added 2026-12-06 for the AvP port.)
+bool CheckShapeCopyBytes(Chunk * where, unsigned long long bytes);
 
 // HOW MANY CHUNKS ONE LEVEL MAY HAVE (added 2026-12-06 for the AvP port). Each chunk of a file is made as a piece of memory of its own,
 // however little the file gives it: a chunk can be just its 12-byte header, and is then made as 52 bytes (tests/many_chunks_test.cpp),

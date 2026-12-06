@@ -12,6 +12,8 @@
 //   MostChunksInALevel chunks (chunk.hpp): walking the list for each new chunk made a file of many tiny chunks take hours (2026-12-06)
 //   added first_child_named_remembered: a chunk walks its children once for each name it's asked for, until a child joins or leaves
 //   (2026-12-06)
+//   added CheckShapeCopyBytes, which refuses a file whose shapes would take more memory once copied than one level may have
+//   (2026-12-06)
 
 #include <string.h>
 #include <stdio.h>    // snprintf, for the refusals' log lines (added 2026-12-05 for the AvP port)
@@ -267,6 +269,23 @@ bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char cons
 		root->set_aside_for_the_level = MostSetAsideForALevel + 1;
 	}
 
+	return false;
+}
+
+// What one level's shapes may take once copied (chunk.hpp, WHAT ONE LEVEL'S SHAPES MAY TAKE ONCE COPIED). (Added 2026-12-06 for the
+// AvP port.)
+bool CheckShapeCopyBytes(Chunk * where, unsigned long long bytes)
+{
+	if (bytes <= MostShapeCopyBytesForALevel)
+	{
+		return true;
+	}
+
+	char line[256];
+
+	snprintf(line, sizeof(line), "level: its shapes, copied once for each object that uses them, could take %llu bytes of memory, more "
+	         "than the %llu one level may have, so the level is refused", bytes, MostShapeCopyBytesForALevel);
+	RefuseTheLevel(where, line);
 	return false;
 }
 
