@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a Debug build no longer stops on what a level file holds: a model's bounding box with bytes after its corners
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   text is copied using its exact measured length, so it always fits; a level with a hierarchy section that
 //   has no name is refused
@@ -423,7 +426,7 @@ Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set
 	
 	size_t name_length=0;
 	Shape_Set_Name=CopyNameFromChunk(start,size,data,&name_length);
-	data+=(name_length+4)&~3;
+	StepPastName(start,size,data,name_length);
 
 	// two names, which take at least 4 bytes each
 	size_t const smallest_entry=8;
@@ -435,10 +438,10 @@ Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set
 		Replaced_Shape_Details* rsd=new Replaced_Shape_Details;
 		
 		rsd->old_object_name=CopyNameFromChunk(start,size,data,&name_length);
-		data+=(name_length+4)&~3;
+		StepPastName(start,size,data,name_length);
 
 		rsd->new_object_name=CopyNameFromChunk(start,size,data,&name_length);
-		data+=(name_length+4)&~3;
+		StepPastName(start,size,data,name_length);
 
 		Replaced_Shape_List.add_entry(rsd);	
 	}
@@ -540,7 +543,7 @@ Hierarchy_Shape_Set_Collection_Chunk::Hierarchy_Shape_Set_Collection_Chunk(Chunk
 	
 	size_t name_length=0;
 	Set_Collection_Name=CopyNameFromChunk(start,size,data,&name_length);
-	data+=(name_length+4)&~3;
+	StepPastName(start,size,data,name_length);
 
 	int list_length=ReadListCount(start,data,size,sizeof(int));
 
@@ -700,7 +703,9 @@ RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("HIERBBOX",Hierarchy_Bounding_Box_Chunk
 Hierarchy_Bounding_Box_Chunk::Hierarchy_Bounding_Box_Chunk(Chunk_With_Children* parent,const char* data,size_t datasize)
 :Chunk(parent,"HIERBBOX")
 {
-	assert(datasize==2*sizeof(ChunkVectorInt));
+	// Its two corners take 24 bytes, and the registration above refuses fewer. Bytes after them are never read. A file can hold them, so
+	// they stop nothing, not even a Debug build: an assert is for a mistake in the code, never for what a file holds. All 15 of these in
+	// the game's own files are 24 bytes.
 
 	min=*(ChunkVectorInt*)data;
 	data+=sizeof(ChunkVectorInt);

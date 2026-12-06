@@ -1737,6 +1737,7 @@ static void TestChunksInTheWrongPlace()
 		{ "AVPGENER", "a generator inside a shape is left alone" },
 		{ "AIMODMAS", "a module's master chunk inside a shape is left alone" },
 		{ "AIMODSLA", "a module's slave chunk inside a shape is left alone" },
+		{ "MODULEDT", "an object's module data inside a shape is left alone" },
 	};
 
 	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
@@ -4067,6 +4068,51 @@ static void TestNamesStayInTheirChunks()
 		Parent_File = 0;
 	}
 
+	// StepPastName: past a name, its zero byte and the bytes to a multiple of 4, and never past the end of the chunk, even with nothing read there
+	// (added 2026-12-06 for the AvP port). The chunk here is 8 bytes, two names of 3 letters
+	{
+		char const twoNames[] = "abc\0efg";
+		char const * at = twoNames;
+
+		StepPastName(twoNames, 8, at, 3);
+		Check(at == twoNames + 4, "a name of 3 letters is stepped past with its zero byte: 4 bytes");
+
+		at = twoNames;
+		StepPastName(twoNames, 8, at, 4);
+		Check(at == twoNames + 8, "one of 4 letters takes 8: its zero byte, and 3 more to a multiple of 4");
+
+		at = twoNames + 4;
+		StepPastName(twoNames, 8, at, 3);
+		Check(at == twoNames + 8, "a name whose zero byte is the chunk's last byte is stepped past to the chunk's very end");
+
+		at = twoNames + 4;
+		StepPastName(twoNames, 6, at, 0);
+		Check(at == twoNames + 6, "a name with no zero byte in the 2 bytes left (none read, so no letters) stops at the chunk's end, not 2 bytes past it");
+
+		StepPastName(twoNames, 6, at, 0);
+		Check(at == twoNames + 6, "and at the end it stays at the end");
+	}
+
+	// StepInChunk: on by a number of bytes, and never past the end of the chunk (added 2026-12-06 for the AvP port). The chunk is 8 bytes again
+	{
+		char const eightBytes[] = "abc\0efg";
+		char const * at = eightBytes + 2;
+
+		StepInChunk(eightBytes, 8, at, 5);
+		Check(at == eightBytes + 7, "a step that fits inside the chunk is taken as it is");
+
+		StepInChunk(eightBytes, 8, at, 1);
+		Check(at == eightBytes + 8, "one that ends just at the chunk's end is taken too");
+
+		at = eightBytes + 6;
+		StepInChunk(eightBytes, 8, at, 3);
+		Check(at == eightBytes + 8, "one that would go a byte past the end stops at the end");
+
+		at = eightBytes + 6;
+		StepInChunk(eightBytes, 8, at, (size_t)-1);
+		Check(at == eightBytes + 8, "and so does the largest step a size can hold, which can't wrap round to a small one");
+	}
+
 	// placeAt, places and kindAt: see AcceptedWithNoZeroAnywhere (added 2026-11-14)
 	struct NameRow { MakesChunk make; int flagsAt; char const * what; int placeAt = -1; int places = 1; int kindAt = -1; int turnAt = -1; };
 	NameRow const rows[] =
@@ -5426,9 +5472,108 @@ static bool ModulesAccepted(ModuleRole const * roles, size_t howMany)
 	return accepted;
 }
 
+// A slave's module data has to be an object's own: the game hands the object holding it to its master's list (chunk_waypoint.cpp), and the AI
+// setup (projload.cpp) takes every entry there for an object. Module data anywhere else is a chunk nothing reads (section 20), so no slave is
+// made inside it. (Added 2026-12-06 for the AvP port.)
+enum class StrayPlace { None, TopOfTheLevel, InsideModuleData };
+
+// A level with a master (object 5), a slave that names it (object 6), and, where `stray` says, module data that isn't an object's own,
+// holding a second slave that names the master too. Gives back how many entries the master's list holds, and in *notObjects how many of them
+// are neither of the level's two objects; *accepted says whether the level loads
+static size_t MasterListMade(StrayPlace stray, size_t * notObjects, bool * accepted)
+{
+	int const triangle[5] = { 0, 1, 2, -1, -1 };
+	int const shapeNumber = 7;
+	int const firstPointX = 0;
+	int const master = 5;
+	size_t const slaveBytes = ChunkHeaderBytes + sizeof(int);           // a slave chunk naming the master
+	size_t const strayBytes = ChunkHeaderBytes + slaveBytes;            // module data holding one
+
+	File_Chunk file;
+	Parent_File = &file;
+
+	size_t const shapeBytesUsed = BuildShapeData(wholeShape, false, 4, triangle);
+	memcpy(wholeShape + ChunkHeaderBytes + ShapeNumberAt, &shapeNumber, sizeof(shapeNumber));
+	memcpy(wholeShape + ChunkHeaderBytes + ShapeHeaderDataBytes + ChunkHeaderBytes, &firstPointX, sizeof(int));
+	std::unique_ptr<Shape_Chunk> const shape(new Shape_Chunk(&file, wholeShape, shapeBytesUsed));
+
+	// the master: its module data holds a master chunk
+	size_t used = BuildObject(master, shapeNumber);
+	PutChunk(PutChunk(objectBytes + used, "MODULEDT", ChunkHeaderBytes), "AIMODMAS", 0);
+	used += 2 * ChunkHeaderBytes;
+	std::unique_ptr<Object_Chunk> const masterObject(new Object_Chunk(&file, objectBytes, used));
+
+	// the slave: its module data holds a slave chunk, and after it the stray module data when that goes inside
+	size_t const inside = slaveBytes + (stray == StrayPlace::InsideModuleData ? strayBytes : 0);
+	used = BuildObject(6, shapeNumber);
+	char * at = PutChunk(PutChunk(objectBytes + used, "MODULEDT", inside), "AIMODSLA", sizeof(int));
+	memcpy(at, &master, sizeof(int));
+	at += sizeof(int);
+	used += ChunkHeaderBytes + inside;
+
+	if (stray == StrayPlace::InsideModuleData)
+	{
+		memcpy(PutChunk(PutChunk(at, "MODULEDT", slaveBytes), "AIMODSLA", sizeof(int)), &master, sizeof(int));
+	}
+
+	std::unique_ptr<Object_Chunk> const slaveObject(new Object_Chunk(&file, objectBytes, used));
+
+	// at the top of the level, beside its objects: made by the file, which owns it from then on
+	alignas(int) char atTheTop[strayBytes];
+
+	if (stray == StrayPlace::TopOfTheLevel)
+	{
+		memcpy(PutChunk(PutChunk(atTheTop, "MODULEDT", slaveBytes), "AIMODSLA", sizeof(int)), &master, sizeof(int));
+		file.DynCreate(atTheTop);
+	}
+
+	file.post_input_processing();
+	*accepted = (file.error_code == 0);
+
+	// the master's list, found through the chunks the level holds
+	Chunk_With_Children * const masterData = dynamic_cast<Chunk_With_Children *>(masterObject->lookup_single_child("MODULEDT"));
+	AI_Module_Master_Chunk * const masterChunk = masterData ? dynamic_cast<AI_Module_Master_Chunk *>(masterData->lookup_single_child("AIMODMAS")) : 0;
+	size_t listed = 0;
+	*notObjects = 0;
+
+	if (masterChunk)
+	{
+		for (LIF<Object_Chunk *> entry(&masterChunk->ModuleList); !entry.done(); entry.next())
+		{
+			listed++;
+			*notObjects += (entry() != masterObject.get() && entry() != slaveObject.get()) ? 1 : 0;
+		}
+	}
+
+	Parent_File = 0;
+	return listed;
+}
+
 static void TestModuleMasters()
 {
 	puts("50. a module's master and slaves");
+
+	// Module data that isn't an object's own makes no slave. First, with none, the master's list holds its slave's object: the count sees a
+	// real entry
+	{
+		struct StrayRow { StrayPlace stray; char const * what; };
+		StrayRow const rows[] =
+		{
+			{ StrayPlace::None, "a master's list holds the object of the slave that names it, and nothing else" },
+			{ StrayPlace::TopOfTheLevel, "module data at the top of the level, outside every object, makes no slave: the master's list holds only the object's" },
+			{ StrayPlace::InsideModuleData, "module data inside an object's module data makes no slave either" },
+		};
+
+		for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
+		{
+			size_t notObjects = 0;
+			bool accepted = false;
+			size_t const listed = MasterListMade(rows[i].stray, &notObjects, &accepted);
+
+			Check(listed == 1 && notObjects == 0, rows[i].what);
+			Check(accepted, "and the level loads");
+		}
+	}
 
 	// A master, and two slaves that name it. The game's own levels are all like this.
 	{

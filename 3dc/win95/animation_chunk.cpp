@@ -1,3 +1,6 @@
+// Modified 2026-12-06 for the AvP port:
+//   a texture animation can no longer be made as a copy of another (TEXANIM(TEXANIM*), CopyAnimData and the FrameList that copied a
+//   sequence): nothing called them, and the FrameList copy took each frame's picture number as a place in a table, unchecked
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   a chunk of texture animation has to fit its own size and the game's limits before any of it is believed, and an animation can
 //   say whether every picture it shows is a real one
@@ -283,36 +286,6 @@ FrameList::FrameList(TEXANIM* p)
 	UVCoords=0;
 	spare1=spare2=0;
 }
-FrameList::FrameList(TEXANIM* p,FrameList* fl,int* conv)
-{
-	Speed=fl->Speed;
-	Flags=fl->Flags;
-	NumFrames=fl->NumFrames;
-	parent=p;
-	Textures=new int[NumFrames];
-	UVCoords=new int[NumFrames*2*p->NumVerts];
-	spare1=fl->spare1;
-	spare2=fl->spare2;
-	if(conv)
-	{
-		for(int i=0;i<NumFrames;i++)
-		{
-			Textures[i]=conv[fl->Textures[i]];
-		}
-	}
-	else
-	{
-		for(int i=0;i<NumFrames;i++)
-		{
-			Textures[i]=fl->Textures[i];
-		}
-	}
-	for(int i=0;i<NumFrames*2*p->NumVerts;i++)
-	{
-		UVCoords[i]=fl->UVCoords[i];
-	}
-	CurFrame=0;
-}
 FrameList::~FrameList()
 {
 	delete[] Textures;
@@ -328,17 +301,6 @@ TEXANIM::TEXANIM()
 	NumVerts=3;
 	AnimFlags=Identifier=0;
 }
-TEXANIM::TEXANIM(TEXANIM* ta)
-{
-	shape=0;
-	NumSeq=0;
-	CurSeq=-1;
-	Seq=0;
-	NumVerts=3;
-	AnimFlags=Identifier=0;
-	CopyAnimData(ta,0);
-}
-
 TEXANIM::~TEXANIM()
 {
 	for(int i=0;i<NumSeq;i++)
@@ -373,22 +335,3 @@ bool TEXANIM::ImagesAreKnown(int max_index, int const * image_numbers) const
 
 	return true;
 }
-
-void TEXANIM::CopyAnimData(TEXANIM* ta,int*conv)
-{
-	shape=ta->shape;
-	poly=ta->poly;
-	ID=ta->ID;
-	NumSeq=ta->NumSeq;
-	CurSeq=0;
-	Seq=new FrameList*[NumSeq];
-	NumVerts=ta->NumVerts;
-	AnimFlags=ta->AnimFlags;
-	Identifier=ta->Identifier;
-	for(int i=0;i<NumSeq;i++)
-	{
-		Seq[i]=new FrameList(this,ta->Seq[i],conv);	
-	}
-
-}
-

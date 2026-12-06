@@ -2,6 +2,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   while its chunks finish loading, a file keeps its objects sorted by name, for each section of a hierarchy to find its object in
 //   (find_object_while_loading)
+//   RIF_File_Chunk is gone (mishchnk.cpp)
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a file chunk read from a file keeps that file's size and MD5 sum, for the log (level_file_sum.h)
 // Modified 2026-11-06 by Melanikus for the AvP port:
@@ -186,39 +187,12 @@ private:
 
 	friend class File_Chunk;
 	friend class GodFather_Chunk;
-	friend class RIF_File_Chunk;
 
 
 
 	RIF_Version_Num_Chunk	(Chunk_With_Children * parent)
 	:	Chunk (parent,"RIFVERIN"), file_version_no (0)
 	{}
-};
-
-///////////////////////////////////////////////
-
-class RIF_File_Chunk : public Chunk_With_Children
-{
-public:
-
-	// This is a special chunk which does not output itself
-
-	RIF_File_Chunk (Chunk_With_Children * parent, const char * fname);
-
-	size_t size_chunk()
-	{
-		return chunk_size = 0;
-	}
-
-	virtual void post_input_processing();
-
-	BOOL output_chunk (HANDLE & /*h*/){return TRUE;};
-	void fill_data_block (char * /*c*/){};
-
-	void list_objects(List<Object_Chunk *> * pList);
-	void list_shapes(List<Shape_Chunk *> * pList);
-	Environment_Data_Chunk * get_env_data();
-
 };
 
 ///////////////////////////////////////////////
