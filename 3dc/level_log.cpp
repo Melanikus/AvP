@@ -3,6 +3,9 @@
 // LoadRifFile in system.cpp starts gathering before it reads a level, and finishes once the level is read or has failed. Meanwhile the
 // game's log hands every line it writes to LevelLog_NoteLine as well. level_log.h says when a level's log is written, where, and how
 // the name and the file are checked.
+//
+// Modified 2026-12-06 for the AvP port: LevelLog_NoteLine also says whether a line goes in the game's log, and the cap on what
+// one file makes it say is kept here (level_log.h kFileMostLogLines).
 #include "level_log.h"
 #include "logString.h"
 #include "utilities.h"
@@ -39,10 +42,47 @@ void LevelLog_StartGathering()
 	Gathered().Start();
 }
 
-void LevelLog_NoteLine(const std::string &line, bool isError)
+// The cap on what one file makes the game say (level_log.h), kept under the same lock: the game's log is written from other threads too
+static FileLogCap &TheFileCap()
+{
+	static FileLogCap cap = { 0, 0, 0 };
+	return cap;
+}
+
+bool LevelLog_NoteLine(const std::string &line, bool isError)
 {
 	std::lock_guard<std::mutex> hold(GatheredLock());
-	Gathered().Note(line, isError);
+	Gathered().Note(line, isError);   // the level's own log first: it counts every error, even one the cap leaves out of the game's log
+	return TheFileCap().Note();
+}
+
+void LevelLog_StartFileCap()
+{
+	std::lock_guard<std::mutex> hold(GatheredLock());
+	TheFileCap().Start();
+}
+
+int LevelLog_EndFileCap()
+{
+	std::lock_guard<std::mutex> hold(GatheredLock());
+	return TheFileCap().End();
+}
+
+FileLogCapHeld::FileLogCapHeld(const std::string &doing) : what(doing)
+{
+	LevelLog_StartFileCap();
+}
+
+FileLogCapHeld::~FileLogCapHeld()
+{
+	int const leftOut = LevelLog_EndFileCap();
+
+	// Written once the cap has ended, so this line goes in
+	if (leftOut > 0)
+	{
+		LogString("log: " + std::to_string(leftOut) + " more lines said while " + what + " aren't written here; one file writes only its first "
+		          + std::to_string(kFileMostLogLines));
+	}
 }
 
 // The level file's size and its MD5, so a map maker can tell which copy of the level this was about. MD5 is only a fingerprint here,

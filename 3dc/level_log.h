@@ -11,12 +11,15 @@
 // is named after it, and the writer never follows a link, and never writes over a file that isn't one of these logs. The checks and
 // the writer are here, on their own, so that tests/level_log_test.cpp can try them on names and folders of its choosing. level_log.cpp
 // is what the game calls.
+//
+// Modified 2026-12-06 for the AvP port: the cap on what one file makes the game's log say (kFileMostLogLines, below).
 #ifndef LEVEL_LOG_H
 #define LEVEL_LOG_H
 
 #include <windows.h>
 #include <string>
 #include <string.h>
+#include <limits.h>
 
 // The longest file name a level's log can be named after. Real levels' names are far shorter, and this leaves room for the ending
 // and the folder on any path the game uses.
@@ -277,11 +280,100 @@ struct LevelLogLines
 	}
 };
 
+// THE CAP ON WHAT ONE FILE MAKES THE GAME SAY. While a file is copied into the game (projload.cpp copy_rif_data) or its AvPx data is
+// read again for the level editor (AvPxData_ReadWaterAgain), the game's log writes only the first kFileMostLogLines lines, errors too;
+// the rest are counted, and one line at the end says how many. A file can repeat what makes a line as often as it likes (a sound with
+// an impossible number, a hierarchy or a picture that isn't there, an AvPx record left out), and an error goes to the disk as soon as
+// it's said, so without the cap one crafted file could write hundreds of thousands of lines and hold the load up. These lines are said
+// by the copy, which goes on after a level's file is let go (InitNPCs), so the copy holds the cap, not the file. A copy inside a copy
+// (a model file a level brings in) shares the outer one's count. Lines the game's other threads write meanwhile (the music, the films)
+// count too: a load is short. The level's own log, above, still gets every line it has room for, and counts every error, those left
+// out of the game's log too.
+// Measured 2026-12-06, from the 4,411 game logs kept on the machine this was written on: a real load writes at most 325 lines from the
+// file's read to the end of its copy, and a level made for AvPx can rightly write over 1,000 (one for each raining module, up to
+// kAvPxRainMostModules, 1024).
+static const int kFileMostLogLines = 4096;
+
+// The count behind the cap, kept by level_log.cpp under its lock
+struct FileLogCap
+{
+	int copies;    // copies under way, one inside another; 0 = none, and nothing is held back
+	int lines;     // lines written since the outer copy started
+	int leftOut;   // and lines left out
+
+	void Start()
+	{
+		if (copies == 0)
+		{
+			lines = 0;
+			leftOut = 0;
+		}
+
+		copies++;
+	}
+
+	// true when the line goes in the game's log
+	bool Note()
+	{
+		if (copies == 0)
+		{
+			return true;
+		}
+
+		if (lines >= kFileMostLogLines)
+		{
+			if (leftOut < INT_MAX)
+			{
+				leftOut++;
+			}
+
+			return false;
+		}
+
+		lines++;
+		return true;
+	}
+
+	// how many lines were left out, when the outer copy ends; 0 when an inner one ends, and for an end with no start
+	int End()
+	{
+		if (copies == 0)
+		{
+			return 0;
+		}
+
+		copies--;
+		return copies == 0 ? leftOut : 0;
+	}
+};
+
 // The game's side, in level_log.cpp. LoadRifFile starts gathering before it reads a level and finishes when it's done; the game's log
 // hands every line to LevelLog_NoteLine. levelsFolder is where the levels are kept (avp_rifs), levelName the name the level was asked
 // for by, and levelFile the path it was read from.
 void LevelLog_StartGathering();
-void LevelLog_NoteLine(const std::string &line, bool isError);
+// LevelLog_NoteLine also gives back whether the line goes in the game's log: false past the cap on what one file makes it say (above)
+bool LevelLog_NoteLine(const std::string &line, bool isError);
 void LevelLog_Finish(const char *levelsFolder, const char *levelName, const char *levelFile, bool failed);
+
+// THE CAP, as the game holds it. LevelLog_StartFileCap starts it, and LevelLog_EndFileCap ends it and gives back how many lines it left
+// out, once the outer copy ends (0 when an inner one ends, and for an end with no start). FileLogCapHeld does both for as long as it's
+// in scope, and then writes that count, if there is one, as one line in the game's log: copy_rif_data and AvPxData_ReadWaterAgain make
+// one first thing. doing says what was under way ("copying <file>"); it's kept as a copy, because a level's file is let go before its
+// copy ends.
+void LevelLog_StartFileCap();
+int LevelLog_EndFileCap();
+
+class FileLogCapHeld
+{
+public:
+	explicit FileLogCapHeld(const std::string &doing);
+	~FileLogCapHeld();
+
+	FileLogCapHeld(const FileLogCapHeld &) = delete;
+	FileLogCapHeld &operator=(const FileLogCapHeld &) = delete;
+
+private:
+	std::string what;
+};
 
 #endif
