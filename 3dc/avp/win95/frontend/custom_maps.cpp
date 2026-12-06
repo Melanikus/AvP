@@ -25,9 +25,11 @@ extern texID_t MISSING_TEXTURE;
 
 // The largest custom level file that's read, and the largest it may unpack to. The largest stock level is 2.6 MB packed and 5.1 MB
 // unpacked (Vaults, measured 2026-11-07), so these leave plenty of room for a real map and none for a file made to fill memory.
-// The file's limit is the level loader's own, so a map is never listed that the loader would refuse for its size.
+// Both are the level loader's own (level_file_sum.h, A PACKED LEVEL IS HELD TO THE SAME SIZES UNPACKED), so a map is never listed
+// that the loader would refuse for its size. Modified 2026-12-06 for the AvP port: the unpacked limit was 64 MB of its own, and the
+// loader had none.
 static const long long kCustomMapMostFileBytes = kLevelFileMostBytes;
-static const int kCustomMapMostLevelBytes = 64 << 20;
+static const int kCustomMapMostLevelBytes = (int)kLevelFileMostBytes;
 
 // The largest picture shown with a map. It goes between the page's title and its rows, which leaves room for this much
 static const uint32_t kCustomMapPictureMostWide = 200;
