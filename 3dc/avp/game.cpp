@@ -21,7 +21,10 @@
 #include "dynamics.h"
 #include "alien_ways.h"
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
+#include "avpx_water_edges.h"   // AvPx's water: where it meets the level, made at the level's start (added 2026-12-05 for the AvP port)
+#include "avpx_water_stream.h"  // and its per-corner stream, planned and made on the card at the level's start (added 2026-12-05 for the AvP port)
 #include "avpx_data.h"   // AvPx's rain: its buffer on the card, made at the level's start too (Frost 2026-11-30)
+#include "underwater_view.h"   // the look under AvPx's water: each water's own tone again at the level's start (added 2026-12-05 for the AvP port)
 #include "tables.h"
 #include "bh_types.h"
 #include "bh_alien.h"
@@ -272,6 +275,13 @@ void StartGame(void)
 	AvPxRain_BuildRoofs();
 	// and its drops on the card, from those roof maps, while the level loads rather than on the first frame the rain is seen
 	AvPxRain_MakeOnCard();
+	// AvPx's water (avpx_water_edges.h): for each surface, the lines where the level meets it, its calm under roofs and its rooms
+	AvPxWater_BuildEdges();
+	// and its per-corner stream (avpx_water_stream.h): which buffer each of its tiles reads, and those buffers made on the card while the level loads
+	AvPxWater_PlanStream();
+	AvPxWater_MakeStreamOnCard();
+	// and the look under it (underwater_view.h): what the console's UNDERWATERTONE said in the last level let go, so each water's own tone counts
+	Underwater_LevelStarts();
 	InitHive();
 //	InitSquad();
 
@@ -385,7 +395,7 @@ void UpdateGame(void)
 	Call the alien hive management function
 	-------------------------------------------------*/
 	// a Hudson run with a marine keeps everything else still, so nothing new turns up, unless it asked for a fight; and so does a lane probe
-	if ((!HudsonMarineIsOn && !HudsonLanesAreOn) || HudsonWorldIsLive)
+	if ((!HudsonMarineIsOn && !HudsonLanesAreOn && !HudsonWalkKeepsStill) || HudsonWorldIsLive)
 	{
 		DoHive();
 		DoSquad();

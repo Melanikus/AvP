@@ -248,6 +248,7 @@ static const float kHudsonLampWideUp = 200.0f;
 
 #include "echo_sense.h"   // EchoSense_Always: the echo sense's scripted runs stamp their films with the frame and the vision mode
 #include "vision.h"       // CurrentVisionMode
+#include "sun_light.h"    // SunLight_WayNow: looksun= turns him to the sun
 
 extern int MarineEpisodeNamed(const char *name);   // env_info.cpp
 extern int BuiltInEnvironmentNamed(const char *name);   // env_info.cpp
@@ -277,6 +278,7 @@ bool HudsonMarineIsOn = false;
 bool HudsonPeopleStandStill = false;
 int HudsonWayOfDying = -1;
 bool HudsonWorldIsLive = false;
+bool HudsonWalkKeepsStill = false;
 bool HudsonMarineHoldsFire = false;
 bool HudsonLanesAreOn = false;
 
@@ -1104,6 +1106,13 @@ int Hudson_CheckBeforeStarting()
 		ForceLoad_Alien = ForceLoad_Alien || plan.botFight == kHudsonBotFightAlien;
 	}
 
+	// still=yes: he walks through a level, or looks at the sun from where it starts him (looksun= alone), while its own creatures stand still, for
+	// looks that one of them would cut short by killing him
+	HudsonWalkKeepsStill = plan.still;
+
+	// looksun=: a running day or show waits at its first minute until his look at the sun begins (WalkHim lets it go)
+	SunLight_HoldDay(plan.lookSunSeconds > 0);
+
 	// Before the level loads, because this decides which models it loads. A marine level needn't have any marines in it. As an Observer the player has no gun on the screen, and nothing aims at him.
 	if (plan.rooms > 0)
 	{
@@ -1338,11 +1347,48 @@ static bool Hudson_FindTheSecondScreen(RECT *area)
 	return area->right > area->left && area->bottom > area->top;
 }
 
+// Adds one screen's whole rectangle (its taskbar too) to the rectangle around all of them. Written 2026-12-05 for the AvP port.
+static BOOL CALLBACK Hudson_NoteEveryScreen(HMONITOR monitor, HDC, LPRECT, LPARAM every)
+{
+	MONITORINFO info;
+
+	memset(&info, 0, sizeof(info));
+	info.cbSize = sizeof(info);
+
+	if (GetMonitorInfoA(monitor, &info))
+	{
+		RECT *const all = (RECT *)every;
+		RECT const before = *all;
+
+		UnionRect(all, &before, &info.rcMonitor);
+	}
+
+	return TRUE;
+}
+
 bool Hudson_PlaceTheWindow(int *left, int *top, int *width, int *height)
 {
 	if (!HudsonRunIsOn || plan.windowOnMainScreen)
 	{
 		return false;
+	}
+
+	// screen=away: the window is as big as it would be on the main screen, and goes past the outer edge of every screen there is, so
+	// nobody sees it. Pictures and films still record, as they read what the card drew, not the screen. Added 2026-12-05 for the AvP port.
+	if (plan.windowAway)
+	{
+		RECT every = { 0, 0, 0, 0 };
+
+		EnumDisplayMonitors(NULL, NULL, Hudson_NoteEveryScreen, (LPARAM)&every);
+
+		if (every.right <= every.left)
+		{
+			every.right = GetSystemMetrics(SM_CXSCREEN);   // no screen found: the main one is still at 0 0
+		}
+
+		HudsonPlan_WindowPlace(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), 0, 1, left, top, width, height);
+		HudsonPlan_WindowAway(every.left, every.top, every.right, *width, left, top);
+		return true;
 	}
 
 	RECT area = { 0, 0, 0, 0 };
@@ -2129,6 +2175,39 @@ static void Hudson_GunTriesRevolverReloads(PLAYER_STATUS *status, DWORD seconds)
 
 		default:
 			break;
+	}
+}
+
+// crouchat=N (added 2026-12-05 for the AvP port, for the look under AvPx's water: a crouched marine's eye is 1000 above his feet, a standing one's
+// 1750, view.cpp): from N seconds after his first frame he holds crouch, every frame, as a player holding the key. The game crouches only on a press
+// (pmove.cpp: CrouchKeyDebounced is set by a frame without the key), so his frames before N, without it, make the press count
+void Hudson_CrouchInput(void *playerStatus)
+{
+	if (!HudsonRunIsOn || plan.crouchAtSeconds == 0 || levelHasEnded || !playerStatus)
+	{
+		return;
+	}
+
+	static DWORD started = 0;
+	static bool said = false;
+	DWORD const now = GetTickCount();
+
+	if (started == 0)
+	{
+		started = now;
+	}
+
+	if (now - started < (DWORD)plan.crouchAtSeconds * 1000)
+	{
+		return;
+	}
+
+	((PLAYER_STATUS *)playerStatus)->Mvt_InputRequests.Flags.Rqst_Crouch = 1;
+
+	if (!said)
+	{
+		LogString("hudson: crouchat: he crouches now, " + std::to_string(plan.crouchAtSeconds) + " s after his first frame, and stays crouched");
+		said = true;
 	}
 }
 
@@ -5606,7 +5685,8 @@ void Hudson_TakePictureIfDue()
 	{
 		_snprintf(name, sizeof(name) - 1, "combat-%s.png", fightPictureName);
 	}
-	else if (plan.walkSaid && walkPictureName[0])
+	// a walk's own two pictures, or those of a look at the sun with no walk
+	else if ((plan.walkSaid || plan.lookSunSeconds > 0) && walkPictureName[0])
 	{
 		_snprintf(name, sizeof(name) - 1, "walk-%s.png", walkPictureName);
 	}
@@ -11415,8 +11495,10 @@ static void Hudson_RateTestFlame(PLAYER_STATUS *status, STRATEGYBLOCK *me)
 // A WALK (walkfrom=, walkto=, lookat=). #126: a walk-in switch only fires when a player walks into it, so this is the player walking, with the forward
 // key, as a person would. He's put at walkfrom=, turns to face walkto= every frame, and walks until he's within half a metre of it, through whatever
 // the level has on the way. It waits for him to be alive. With dieat=, it waits for the level to start again after he dies, because what's tested is what a restart leaves
-// behind; without it, the walk starts 3 seconds into the level. Once he's there he looks at lookat=, and with record=pictures a picture is taken
-// from his eyes 2 and 5 seconds later. The run ends a second after that. If he isn't there in 30 seconds, the log says where he stuck, and the
+// behind; without it, the walk starts 3 seconds into the level (a look at the sun with no walk starts on the level's first frame: WalkHim). Once
+// he's there he looks at lookat=, and with record=pictures a picture is taken
+// from his eyes 2 and 5 seconds later. The run ends a second after that, or with walklook=N, N seconds after he got there (added 2026-12-05 for the
+// AvP port, to watch a crouched eye at the water's line for longer). If he isn't there in 30 seconds, the log says where he stuck, and the
 // pictures are taken from there.
 enum WalkStage
 {
@@ -11435,14 +11517,47 @@ static const DWORD kWalkWaitAfterAStart = 3000;
 static const DWORD kWalkLongest = 30000;
 static const int kWalkCloseEnough = 500;   // mm, along the ground
 
+// looksun= with no sun on (no -rendersun... launch word and no SUN typed): he still turns to where a sun would stand, which is the default
+// sun's place (sun_light.h HumanSun: 242 degrees round, 37 high) unless a sun was put somewhere and then turned off. The log says so as his
+// look begins, so that a film of an empty sky isn't taken for a look at a sun that was asked for (added 2026-12-06 for the AvP port)
+static void WalkSaysLookSunHasNoSun()
+{
+	if (plan.lookSunSeconds <= 0 || SunLight_IsOn())
+	{
+		return;
+	}
+
+	float way[3];
+	char line[220] = { 0 };
+
+	SunLight_WayNow(way);
+
+	// the way back to degrees round, from +z towards +x as sun_light.h WayToSun turns it
+	int const bearing = ((int)lroundf(atan2f(way[0], way[2]) * 57.29578f) + 360) % 360;
+
+	_snprintf(line, sizeof(line) - 1, "walk: looksun= with no sun on: he faces where a sun would stand, the default sun's place unless one was turned off since: %d degrees round, %d high",
+		bearing, (int)lroundf(SunLight_HeightNow()));
+	LogString(line);
+}
+
 static void WalkHim(PLAYER_STATUS *status)
 {
 	DWORD const now = GetTickCount();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 
+	// A look at the sun with no walk starts at once: he isn't moved, so there is nothing to wait for, and a film of it has him following
+	// the sun from its first frame instead of standing still for its first seconds (changed 2026-12-06 for the AvP port: those seconds
+	// were the 3 a walk waits, and the film showed him stuck in them)
 	if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)
 	{
-		walkMayStartAt = now + kWalkWaitAfterAStart;
+		walkMayStartAt = now + ((plan.lookSunSeconds > 0 && !plan.walkSaid) ? 0 : kWalkWaitAfterAStart);
+	}
+
+	// looksun=: the day waits at its first minute until his look begins, so the film opens at the hour asked for and not at whatever
+	// hour the level took to load
+	if (plan.lookSunSeconds > 0)
+	{
+		SunLight_HoldDay(walkStage == kWalkWaiting || walkStage == kWalkWalking);
 	}
 
 	if (walkStage == kWalkDone || walkMayStartAt == 0 || now < walkMayStartAt || !me || !me->DynPtr || me->SBDamageBlock.Health <= 0 || !status->IsAlive)
@@ -11452,6 +11567,17 @@ static void WalkHim(PLAYER_STATUS *status)
 
 	VECTORCH const to = { plan.walkToX, plan.walkToY, plan.walkToZ };
 	char line[240] = { 0 };
+
+	// looksun= with no walk: he stays where the level starts him, and is "there" at once
+	if (walkStage == kWalkWaiting && !plan.walkSaid)
+	{
+		walkStage = kWalkThere;
+		walkStageSince = now;
+		_snprintf(line, sizeof(line) - 1, "walk: no walk: he stays where the level starts him, at %d %d %d, and follows the sun for %d seconds", me->DynPtr->Position.vx, me->DynPtr->Position.vy, me->DynPtr->Position.vz, plan.lookSunSeconds);
+		LogString(line);
+		WalkSaysLookSunHasNoSun();
+		return;
+	}
 
 	if (walkStage == kWalkWaiting)
 	{
@@ -11493,6 +11619,7 @@ static void WalkHim(PLAYER_STATUS *status)
 			LogString(line);
 			walkStage = kWalkThere;
 			walkStageSince = now;
+			WalkSaysLookSunHasNoSun();
 			return;
 		}
 
@@ -11521,22 +11648,47 @@ static void WalkHim(PLAYER_STATUS *status)
 		Hudson_FaceThePlace(status, look);
 	}
 
+	// looksun=: he looks at the sun instead, and follows it as it moves, for the whole look, so a film has the whole sunrise and the
+	// whole sunset in it and he never stands still in it. Under the horizon he looks at the horizon over it, and through the night he
+	// keeps turning with it (changed 2026-12-06 for the AvP port: he stopped once it was 15 degrees under, about 71 minutes after it set
+	// at latitude 32, and a film that ran on past that showed him stuck for its last seconds)
+	if (plan.lookSunSeconds > 0)
+	{
+		float way[3];
+		float const farOff = 1000000.0f;   // not "far": that word is a macro in this code
+
+		SunLight_WayNow(way);
+
+		VECTORCH const eye = Global_VDB_Ptr->VDB_World;
+		VECTORCH const sun = { at.vx + (int)(way[0] * farOff), eye.vy + (int)(((way[1] < 0.0f) ? way[1] : 0.0f) * farOff), at.vz + (int)(way[2] * farOff) };
+
+		Hudson_FaceThePlace(status, sun);
+	}
+
 	DWORD const since = now - walkStageSince;
 
-	if (plan.pictures && !walkTookTheFirstPicture && since >= 2000)
+	// The two pictures: 2 and 5 seconds into the look, or, in a look at the sun, at its middle and a second and a half before its end
+	// (when the look lasts as long as the daylight of a running day, as the films of the suns do, those are midday and the sun low). A
+	// look under 4 seconds takes its second picture three quarters of the way through, so it always takes both
+	bool const sunLook = plan.lookSunSeconds > 0;
+	DWORD const firstPictureAt = sunLook ? (DWORD)plan.lookSunSeconds * 500 : 2000;
+	DWORD const secondPictureAt = !sunLook ? 5000 : (plan.lookSunSeconds >= 4) ? (DWORD)plan.lookSunSeconds * 1000 - 1500 : (DWORD)plan.lookSunSeconds * 750;
+
+	if (plan.pictures && !walkTookTheFirstPicture && since >= firstPictureAt)
 	{
 		walkTookTheFirstPicture = true;
-		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, "2s");
+		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "middle" : "2s");
 		pictureIsDue = true;
 	}
-	else if (plan.pictures && !walkTookTheSecondPicture && since >= 5000)
+	else if (plan.pictures && !walkTookTheSecondPicture && since >= secondPictureAt)
 	{
 		walkTookTheSecondPicture = true;
-		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, "5s");
+		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "low" : "5s");
 		pictureIsDue = true;
 	}
-	else if (since >= 6000)
+	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : 6000))
 	{
+		// he has looked for looksun='s seconds, or walklook='s, or 6 when neither was said (the plan refuses the two together)
 		walkStage = kWalkDone;
 		EndTheLevel("the walk is done, and he has looked", kHudsonExitFinished);
 	}
@@ -11549,7 +11701,7 @@ void Hudson_NetInput(void *playerStatus)
 		return;
 	}
 
-	if (HudsonRunIsOn && plan.walkSaid && !levelHasEnded)
+	if (HudsonRunIsOn && (plan.walkSaid || plan.lookSunSeconds > 0) && !levelHasEnded)
 	{
 		WalkHim((PLAYER_STATUS *)playerStatus);
 		return;

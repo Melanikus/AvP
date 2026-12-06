@@ -4,6 +4,9 @@
 // Modified 2026-12-02 by Melanikus (Dietrich) for the AvP port:
 //   a track object a level flags to carry its riders (track_carry.h) is moved by the dynamics, and the points it passes are told from
 //   there once its move is kept (TrackObject_NotifyPassedPoints)
+// Modified 2026-12-06 for the AvP port:
+//   a track that can break gets its health times the level's integrity held to what an int holds, where a big integrity ran it
+//   past an int (level_numbers.h)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -12,8 +15,10 @@
 #include "gamedef.h"
 #include "bh_types.h"
 #include "bh_track.h"
+#include "water_rings.h"   // a static track object's frame begins (added 2026-12-05 for the AvP port)
 #include "pldnet.h"
 #include "net_checks.h"
+#include "level_numbers.h"
 
 extern int InanimateDamageFromNetHost;
 #include "dynamics.h"
@@ -135,7 +140,8 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 		sbptr->SBDamageBlock.SB_H_flags=NpcData->StartingStats.SB_H_flags;
 	}
 
-	sbptr->SBDamageBlock.Health*=to_tt->integrity;
+	// times the track's integrity from the level file, held to what an int holds (level_numbers.h says why)
+	sbptr->SBDamageBlock.Health = LevelNumbers_TrackHealth(sbptr->SBDamageBlock.Health, to_tt->integrity);
 	
 	if (to_tt->integrity > 20)
 	{
@@ -215,6 +221,12 @@ void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)
 	GLOBALASSERT((to_bhv->bhvr_type == I_BehaviourTrackObject));
 	GLOBALASSERT(to_bhv->to_track);
 	track=to_bhv->to_track;
+
+	// ITS FRAME BEGINS, before its track moves it (added 2026-12-05 for the AvP port): a static track object's PrevPosition is where it stands
+	// now, as the dynamics make it for everything they move (they leave a static thing alone). Before this it kept the place it had when the
+	// level was made, so from the moment its track took it from its start it had "moved" on every frame, and one whose start and place were
+	// on two sides of the water rang on every frame, moving or not (water_rings.h). A carrying track isn't static: the dynamics keep its own
+	WaterRings_StaticFrameBegins(sbptr->DynPtr);
 
 	// Broken in a network game, where it stays on the list of strategies but does nothing more. See TrackObjectIsDamaged.
 	if (to_bhv->broken)
