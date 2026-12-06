@@ -21,6 +21,8 @@
 // 4. What an empty chunk costs: the bytes it asks for are counted, and the most of them asks for less than 32 MB, the most a level file
 //    may be. And the most is a level file as big as one may be with 64 bytes for each chunk, fewer than the densest file in the game's
 //    folder holds (66.0, Staff_Hud; chunk.hpp), so a file made as densely reaches the most a level file may be first.
+// 5. What is taken is given back: after each of 1 to 4, once its files are let go, every block of memory they and their chunks took has
+//    been given back.
 //
 // The bytes are built in memory. No level file is written or read.
 
@@ -68,10 +70,12 @@ void Sound_ForgetAddressesInside(const void *, size_t)
 {
 }
 
-// Every new in this program comes here, so the bytes the chunks ask for can be counted. The blocks themselves come from malloc.
+// Every new in this program comes here, so the bytes the chunks ask for can be counted, and the blocks not given back yet. The library's
+// own new[] passes the size on to this one, as the language says it does. The blocks themselves come from malloc.
 static long long bytesAsked = 0;
+static long long blocksOut = 0;
 
-static void * Take(size_t size)
+void * operator new(size_t size)
 {
 	void * const block = malloc(size ? size : 1);
 
@@ -81,36 +85,20 @@ static void * Take(size_t size)
 	}
 
 	bytesAsked += (long long)size;
+	blocksOut++;
 	return block;
 }
 
-void * operator new(size_t size)
-{
-	return Take(size);
-}
-
-void * operator new[](size_t size)
-{
-	return Take(size);
-}
-
+// The one way a block is given back: the library's own delete[], and its deletes with a size, pass the block on to this one, as the
+// language says they do. Deleting nothing is allowed, and does nothing.
 void operator delete(void * block) noexcept
 {
-	free(block);
-}
+	if (!block)
+	{
+		return;
+	}
 
-void operator delete[](void * block) noexcept
-{
-	free(block);
-}
-
-void operator delete(void * block, size_t) noexcept
-{
-	free(block);
-}
-
-void operator delete[](void * block, size_t) noexcept
-{
+	blocksOut--;
 	free(block);
 }
 
@@ -382,12 +370,25 @@ static void TestWhatAChunkCosts()
 	Check(MostChunksInALevel * 64LL == kLevelFileMostBytes, "the most chunks is a level file as big as one may be with 64 bytes for each chunk");
 }
 
+// 5. Runs one part of the test, then checks that once its files are let go, every block they took has been given back
+static void GivesBackAll(void (*part)(), char const * what)
+{
+	long long const before = blocksOut;
+
+	part();
+
+	char line[200];
+	snprintf(line, sizeof(line), "%s: once its files are let go, every block they and their chunks took has been given back (%lld still out)",
+	         what, blocksOut - before);
+	Check(blocksOut == before, line);
+}
+
 int main()
 {
-	TestTheListStaysRight();
-	TestTheTime();
-	TestTheMost();
-	TestWhatAChunkCosts();
+	GivesBackAll(TestTheListStaysRight, "the list");
+	GivesBackAll(TestTheTime, "the time");
+	GivesBackAll(TestTheMost, "the most");
+	GivesBackAll(TestWhatAChunkCosts, "the cost");
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
