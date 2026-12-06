@@ -1,4 +1,8 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a save file's size is a 64-bit number, held to the sizes a save may be before any memory is set aside for it, every byte of it has
+//   to be read, and what its packed part says it unpacks to is held the same way (save_file_read.h); where before a file of 4 GB or
+//   more was read as its first few bytes, one of 2 GB to 4 GB stopped the game, and a short read was loaded from bytes never read
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   the M79's grenades go into a save when they are in the air, and a thrown staff goes in too
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -21,6 +25,7 @@
 //   first (SAVE-LEVEL-1)
 #include "3dc.h"
 #include "save_file_write.h"
+#include "save_file_read.h"
 #include "inline.h"
 #include "module.h"
 #include "strategy_def.h"
@@ -677,7 +682,6 @@ void LoadSavedGame()
 	char filename[MAX_PATH];
 	HANDLE file;
 	BOOL terminal_error = FALSE;
-	unsigned int bytes_read;
 
 	if(LoadGameRequest == SAVELOAD_REQUEST_NONE) return;
 
@@ -735,23 +739,37 @@ void LoadSavedGame()
 		return;
 	}
 
-	LoadInfo.BufferSize = GetFileSize(file, 0);
-   	if (!LoadInfo.BufferSize)
+	// The file's whole size, held to the sizes a save may be before any memory is set aside for it, and every byte of it read
+	// (save_file_read.h). A file refused here is a broken save: the player is told it couldn't be loaded, below.
 	{
-		CloseHandle(file);
-		EndLoadGame();
-		return;
+		long long const bytes = SaveFile_SizeOf(file);
+
+		if (!SaveFile_SizeIsUsable(bytes))
+		{
+			LogString(SaveFile_SizeRefusalLine(bytes));
+			terminal_error = TRUE;
+		}
+		else
+		{
+			//allocate buffer , and read file into memory
+			LoadInfo.BufferSize = (int)bytes;
+			LoadInfo.BufferStart = (char*) AllocateMem(LoadInfo.BufferSize);
+
+			if (!SaveFile_ReadAll(file, LoadInfo.BufferStart, (DWORD)LoadInfo.BufferSize))
+			{
+				LogString(SaveFile_ShortReadLine(bytes));
+				terminal_error = TRUE;
+			}
+		}
 	}
 
-	//allocate buffer , and read file into memory
-	LoadInfo.BufferStart = (char*) AllocateMem(LoadInfo.BufferSize);
-	ReadFile(file,LoadInfo.BufferStart,LoadInfo.BufferSize,(LPDWORD)&bytes_read,0);
 	CloseHandle(file);
 
 	LoadInfo.BufferPos = LoadInfo.BufferStart;
 	LoadInfo.BufferSpaceLeft = LoadInfo.BufferSize;
-	
-	// attempt to access level header	
+
+	// attempt to access level header
+	if (!terminal_error)
 	{
 		//read the next header
 		SAVE_BLOCK_HEADER* header = (SAVE_BLOCK_HEADER*) LoadInfo.BufferPos;
@@ -792,19 +810,31 @@ void LoadSavedGame()
 		//the rest of the file is one Huffman package; it must at least hold the package header
 		if (LoadInfo.BufferSpaceLeft >= (int)sizeof(HuffmanPackage) && !strncmp (LoadInfo.BufferPos, "REBCRIF1", 8))
 		{
-			//checked decompression: rejects sizes and code tables that would overrun, never reads past the file
-			char *uncompressedBufferPtr = HuffmanDecompressChecked((HuffmanPackage*)(LoadInfo.BufferPos), LoadInfo.BufferSpaceLeft);
-			if (uncompressedBufferPtr)
+			//what the package says it unpacks to is held to the sizes a save may be, before the unpacker sets memory aside for it
+			//(save_file_read.h)
+			long long const unpacked = ((HuffmanPackage const *)LoadInfo.BufferPos)->UncompressedDataSize;
+
+			if (!SaveFile_SizeIsUsable(unpacked))
 			{
-				LoadInfo.BufferSpaceLeft = ((HuffmanPackage*)LoadInfo.BufferPos)->UncompressedDataSize;
-				DeallocateMem(LoadInfo.BufferStart);
-				LoadInfo.BufferStart=uncompressedBufferPtr;
-				LoadInfo.BufferPos = LoadInfo.BufferStart;
+				LogString(SaveFile_UnpackedRefusalLine(unpacked));
+				terminal_error = TRUE;
 			}
 			else
 			{
-				LogErrorString("LoadSavedGame - the compressed save data is invalid");
-				terminal_error = TRUE;
+				//checked decompression: rejects sizes and code tables that would overrun, never reads past the file
+				char *uncompressedBufferPtr = HuffmanDecompressChecked((HuffmanPackage*)(LoadInfo.BufferPos), LoadInfo.BufferSpaceLeft);
+				if (uncompressedBufferPtr)
+				{
+					LoadInfo.BufferSpaceLeft = ((HuffmanPackage*)LoadInfo.BufferPos)->UncompressedDataSize;
+					DeallocateMem(LoadInfo.BufferStart);
+					LoadInfo.BufferStart=uncompressedBufferPtr;
+					LoadInfo.BufferPos = LoadInfo.BufferStart;
+				}
+				else
+				{
+					LogErrorString("LoadSavedGame - the compressed save data is invalid");
+					terminal_error = TRUE;
+				}
 			}
 		}
 		else
