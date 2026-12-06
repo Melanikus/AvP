@@ -3,6 +3,8 @@
 //   a sub-shape's animation (a fragment's, a morph frame's or a skin's) is set up from the sub-shape as what it is, a chunk with children,
 //   never cast to a whole shape, which it isn't
 //   a shape's name is added up as an unsigned number, so even a name long enough to run over gives a defined result
+//   a file whose shapes, copied once for each object that uses them, would take more memory than one level may have is refused as
+//   it's loaded (ShapeCopyBytes)
 // Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
 //   a level with no list of pictures (no BMPNAMES) has no list of picture numbers to look in: each of its textured polygons is made a line, as one whose picture can't be had
 //   the level editor's count of missing pictures (R_SetEditorCountMissingPictures): each of the level's own pictures that can't be loaded is named in the log and counted, with the
@@ -59,6 +61,7 @@
 #include "mempool.h"
 #include "logstring.h"
 #include "surface_tangent.h"
+#include "surface_normals.h"   // SurfacePolygon, for ShapeCopyBytes (added 2026-12-06 for the AvP port)
 #include <math.h>
 // for log file
 void SetupAnimatedTextures(Shape_Chunk *sc, SHAPEHEADER *shp, Animation_Chunk *ac, Shape_Merge_Data_Chunk *smdc, int local_max_index, int *local_tex_index_nos);
@@ -600,6 +603,313 @@ void PurgeMSLShapeList()
 
 extern unsigned char *TextureLightingTable;
 
+/////////////////////////////////////////
+// HOW MUCH A FILE'S SHAPES TAKE ONCE COPIED (added 2026-12-06 for the AvP port)
+/////////////////////////////////////////
+
+// The game draws a level from its own copy of each shape, made by copy_to_mainshapelist below, and a level gets a copy of a shape for
+// every object that uses it (copy_rif_data, projload.cpp). A model's file gets one for every object too (copy_rif_data_as_hierarchy),
+// and a shape no object uses is copied once. So what the copies take grows as the objects times their shapes, and a small file can
+// ask for far more memory than the game has: 16,000 objects of one shape of 10,000 points, in a file of 2.9 MB, ask for 1.9 GB, and
+// the game stops when its memory runs out.
+//
+// ShapeCopyBytes adds up the most the copies of a file's shapes can ask for, before anything is copied, and the two loaders below
+// refuse a file whose total is more than MostShapeCopyBytesForALevel (chunk.hpp). It follows the copy code step by step. Where a step
+// may or may not be taken, it's counted as taken: a shape copied once in a level (an outside shape) is counted once for each of its
+// objects, as a model's file copies it; a polygon whose picture is missing still gets its texture coordinates; a morph's sub-shape
+// that no frame names is still copied; a shape's polygons are counted before any pairs are merged into one. So the total is never less
+// than what the copies ask for. Every sum and product stops at the largest number there is (BytesPlus and BytesTimes, chunk_load.hpp),
+// so the total never comes back round to a small one.
+//
+// It takes a time that grows only as the file does: each shape is counted once, then taken once for each object that uses it.
+
+// A count from the file. One below 0 is never real, and no copy can be made from it, so it counts as more than can be held.
+static unsigned long long CountFromFile(int count)
+{
+	return count < 0 ? ULLONG_MAX : (unsigned long long)count;
+}
+
+// What the game's lists of its shapes take for each shape copied, beside the shape: its place in the main list of shapes, which grows
+// in blocks and is copied as it grows, and its number in the file's own list of the shapes it made (h->shape_nums)
+static unsigned long long const ListPlaceBytes = 64;
+
+// And for each shape the game can find by its name: an entry in the list of named shapes (ShapeInMSL, which joins two lists of its own),
+// besides its own copy of the name
+static unsigned long long const NamedShapeBytes = 128;
+
+// A shape found by this name: the entry, and the name's letters with the 0 after them. No name, no entry.
+static unsigned long long NamedShapeCopyBytes(char const *name)
+{
+	return name ? BytesPlus(NamedShapeBytes, BytesPlus(strlen(name), 1)) : 0;
+}
+
+// What copy_to_shapeheader asks for, at most, for one copy of this shape, or sub-shape: its header and lists, its texture animation
+// (SetupAnimatedTextures) and its animation (SetupAnimatingShape), and its place in the game's lists
+static unsigned long long ShapeHeaderCopyBytes(ChunkShape const &shape, Chunk_With_Children *shape_chunk)
+{
+	unsigned long long const pointer = sizeof(void *);
+	unsigned long long const points = CountFromFile(shape.num_verts);
+	unsigned long long const polygons = CountFromFile(shape.num_polys);
+
+	// The header, its three lists of lists, its six instructions, and its place in the game's lists
+	unsigned long long bytes = sizeof(SHAPEHEADER) + 3 * pointer + 6 * sizeof(SHAPEINSTR) + ListPlaceBytes;
+
+	// Each point and its normal, three numbers each
+	bytes = BytesPlus(bytes, BytesTimes(points, 2 * 3 * sizeof(int)));
+
+	// Each polygon: its normal, its place in the list of items, its item of 9 numbers, and its surface tangent
+	bytes = BytesPlus(bytes, BytesTimes(polygons, 3 * sizeof(int) + pointer + 9 * sizeof(int) + sizeof(SurfaceTangent)));
+
+	// Each list of texture coordinates: where the copy of it is, and how long it is
+	bytes = BytesPlus(bytes, BytesTimes(CountFromFile(shape.num_uvs), pointer + sizeof(int)));
+
+	// The names of the shape's own texture files: where each one is, one more to end the list, and each name
+	if (shape.num_texfiles != 0)
+	{
+		bytes = BytesPlus(bytes, BytesTimes(BytesPlus(CountFromFile(shape.num_texfiles), 1), pointer));
+
+		for (int i = 0; i < shape.num_texfiles; i++)
+		{
+			bytes = BytesPlus(bytes, shape.texture_fns[i] ? strlen(shape.texture_fns[i]) + 1 : 1);
+		}
+	}
+
+	// A textured polygon gets its own copy of its texture coordinates, two numbers for each corner, even when it shares its list with
+	// another. A list has at most 4 corners (ChunkUV_List), and two polygons merged into one get a list of 4.
+	unsigned long long const mostCorners = sizeof(ChunkUV_List::vert) / sizeof(ChunkUV);
+
+	for (int i = 0; i < shape.num_polys; i++)
+	{
+		if (is_textured(shape.poly_list[i].engine_type) && !(shape.poly_list[i].colour & 0x8000))
+		{
+			bytes = BytesPlus(bytes, mostCorners * 2 * sizeof(int));
+		}
+	}
+
+	// Texture animation (SetupAnimOnTriangle, SetupAnimOnQuad): for each animated polygon, a list of its sequences with one place more at
+	// each end, and for each sequence its header and its frames, one more than it has, each with its coordinates: at most 4 corners of
+	// two numbers
+	Animation_Chunk const *const animation = shape_chunk->lookup_single_child_of_kind<Animation_Chunk>("TEXTANIM");
+
+	if (animation)
+	{
+		for (int i = 0; i < animation->NumPolys; i++)
+		{
+			TEXANIM const *const polygon = animation->AnimList[i];
+
+			if (!polygon)
+			{
+				continue;
+			}
+
+			bytes = BytesPlus(bytes, BytesTimes(BytesPlus(CountFromFile(polygon->NumSeq), 2), pointer));
+
+			for (int s = 0; s < polygon->NumSeq; s++)
+			{
+				FrameList const *const sequence = polygon->Seq[s];
+
+				if (!sequence)
+				{
+					continue;
+				}
+
+				unsigned long long const frames = BytesPlus(CountFromFile(sequence->NumFrames), 1);
+				bytes = BytesPlus(bytes, BytesPlus(sizeof(txanimheader), BytesTimes(frames, sizeof(txanimframe) + 4 * 2 * sizeof(int))));
+			}
+		}
+	}
+
+	// Animation (SetupAnimatingShape): a header, and a place for each sequence up to the highest number. For each sequence with frames,
+	// the normals of its points, and its frames, each with its points and a normal for each of the shape's polygons.
+	List<Chunk *> sequences;
+	shape_chunk->lookup_child("ANIMSEQU", sequences);
+
+	if (sequences.size())
+	{
+		long long places = 0;
+		bytes = BytesPlus(bytes, sizeof(shapeanimationheader));
+
+		for (LIF<Chunk *> each(&sequences); !each.done(); each.next())
+		{
+			Anim_Shape_Sequence_Chunk const *const chunk = dynamic_cast<Anim_Shape_Sequence_Chunk const *>(each());
+
+			if (!chunk)
+			{
+				continue;
+			}
+
+			ChunkAnimSequence const &sequence = chunk->sequence_data;
+			long long const place = (long long)sequence.SequenceNum + 1;
+
+			if (place > places)
+			{
+				places = place;
+			}
+
+			if (sequence.NumFrames == 0)
+			{
+				continue;
+			}
+
+			bytes = BytesPlus(bytes, BytesTimes(CountFromFile(sequence.num_verts), sizeof(VECTORCH)));
+			bytes = BytesPlus(bytes, BytesTimes(CountFromFile(sequence.NumFrames), sizeof(shapeanimationframe)));
+
+			for (int f = 0; f < sequence.NumFrames; f++)
+			{
+				ChunkAnimFrame const *const frame = sequence.Frames[f];
+
+				if (frame)
+				{
+					bytes = BytesPlus(bytes, BytesTimes(BytesPlus(CountFromFile(frame->num_verts), polygons), sizeof(VECTORCH)));
+				}
+			}
+		}
+
+		bytes = BytesPlus(bytes, BytesTimes((unsigned long long)places, sizeof(shapeanimationsequence)));
+	}
+
+	return bytes;
+}
+
+// Every sub-shape (SUBSHAPE) this chunk holds, a copy each. With a name, as a skin has, each is found by it too.
+static unsigned long long SubShapesCopyBytes(Chunk_With_Children *holder, bool named)
+{
+	unsigned long long bytes = 0;
+	List<Chunk *> found;
+	holder->lookup_child("SUBSHAPE", found);
+
+	for (LIF<Chunk *> each(&found); !each.done(); each.next())
+	{
+		Shape_Sub_Shape_Chunk *const subShape = dynamic_cast<Shape_Sub_Shape_Chunk *>(each());
+
+		if (subShape)
+		{
+			bytes = BytesPlus(bytes, ShapeHeaderCopyBytes(subShape->shape_data, subShape));
+
+			if (named)
+			{
+				bytes = BytesPlus(bytes, NamedShapeCopyBytes(subShape->get_shape_name()));
+			}
+		}
+	}
+
+	return bytes;
+}
+
+// What one copy_to_mainshapelist of this shape asks for, at most: the shape itself, found by its name (an outside shape's own, or its
+// object's); its skins (ASALTTEX), when it's animated; its pieces (SHPFRAGS), unless they're of a fragment type, which the game makes
+// once for each type's name; its morph's sub-shapes and frames (SHPMORPH). Then what a level's own shape gets once it's copied: the
+// list of its polygons' facts (SurfaceNormals_PrepareShape, projload.cpp).
+static unsigned long long OneCopyBytes(Shape_Chunk *shape)
+{
+	unsigned long long bytes = ShapeHeaderCopyBytes(shape->shape_data, shape);
+
+	Shape_External_File_Chunk *const outside = shape->lookup_single_child_of_kind<Shape_External_File_Chunk>("SHPEXTFL");
+	bytes = BytesPlus(bytes, outside ? NamedShapeCopyBytes(outside->get_shape_name()) : NamedShapeBytes + sizeof(ChunkObject::o_name));
+
+	bytes = BytesPlus(bytes, BytesTimes(CountFromFile(shape->shape_data.num_polys), sizeof(SurfacePolygon)));
+
+	if (shape->count_children("ANIMSEQU"))
+	{
+		Chunk_With_Children *const skins = shape->lookup_single_child_of_kind<Anim_Shape_Alternate_Texturing_Chunk>("ASALTTEX");
+
+		if (skins)
+		{
+			bytes = BytesPlus(bytes, SubShapesCopyBytes(skins, true));
+		}
+	}
+
+	Shape_Fragments_Chunk *const pieces = shape->lookup_single_child_of_kind<Shape_Fragments_Chunk>("SHPFRAGS");
+
+	if (pieces && !pieces->lookup_single_child("SHPFRGTP"))
+	{
+		unsigned long long const count = pieces->count_children("SUBSHAPE");
+
+		if (count)
+		{
+			bytes = BytesPlus(bytes, sizeof(SHAPEFRAGMENTDESC) + sizeof(SHAPEFRAGMENTSOUND));
+			bytes = BytesPlus(bytes, BytesTimes(BytesPlus(count, 1), sizeof(SHAPEFRAGMENT)));
+			bytes = BytesPlus(bytes, SubShapesCopyBytes(pieces, false));
+		}
+	}
+
+	Shape_Morphing_Data_Chunk *const morph = shape->lookup_single_child_of_kind<Shape_Morphing_Data_Chunk>("SHPMORPH");
+
+	if (morph)
+	{
+		bytes = BytesPlus(bytes, SubShapesCopyBytes(morph, false));
+
+		Shape_Morphing_Frame_Data_Chunk *const frames = morph->lookup_single_child_of_kind<Shape_Morphing_Frame_Data_Chunk>("FRMMORPH");
+
+		if (frames && frames->anim_frames.size())
+		{
+			bytes = BytesPlus(bytes, sizeof(MORPHCTRL) + sizeof(MORPHHEADER));
+			bytes = BytesPlus(bytes, BytesTimes(CountFromFile(frames->anim_frames.size()), sizeof(MORPHFRAME)));
+		}
+	}
+
+	return bytes;
+}
+
+// An object's baked colours (set_up_baked_colours, projload.cpp): a list with a place for each of its shape's points, or each colour
+// if there are more, for whichever of its sets of colours the game lights the level with. The biggest of them is counted.
+static unsigned long long BakedColourBytes(Object_Chunk *object, int shapePoints)
+{
+	unsigned long long most = 0;
+	List<Chunk *> found;
+	object->lookup_child("SHPVTINT", found);
+
+	for (LIF<Chunk *> each(&found); !each.done(); each.next())
+	{
+		Shape_Vertex_Intensities_Chunk const *const colours = dynamic_cast<Shape_Vertex_Intensities_Chunk const *>(each());
+
+		if (colours)
+		{
+			unsigned long long const bytes = BytesTimes(CountFromFile(colours->colour_places_for_shape(shapePoints)), sizeof(EXTRAITEMDATA));
+
+			if (bytes > most)
+			{
+				most = bytes;
+			}
+		}
+	}
+
+	return most;
+}
+
+unsigned long long ShapeCopyBytes(File_Chunk *file)
+{
+	unsigned long long total = 0;
+	List<Shape_Chunk *> shapes;
+	file->list_shapes(&shapes);
+
+	for (LIF<Shape_Chunk *> each(&shapes); !each.done(); each.next())
+	{
+		Shape_Chunk *const shape = each();
+		List<Object_Chunk *> const &objects = shape->list_assoc_objs();
+		unsigned long long const copies = objects.size() ? (unsigned long long)objects.size() : 1;
+
+		total = BytesPlus(total, BytesTimes(copies, OneCopyBytes(shape)));
+
+		for (CLIF<Object_Chunk *> object(&objects); !object.done(); object.next())
+		{
+			total = BytesPlus(total, BakedColourBytes(object(), shape->shape_data.num_verts));
+		}
+	}
+
+	return total;
+}
+
+// A file whose shapes would take more memory once copied than one level may have is refused, as the loader refuses any other: its
+// log says why, and it's given back as refused. One already refused is left as it is. (Added 2026-12-06 for the AvP port.)
+static void RefuseIfTheShapesTakeTooMuch(File_Chunk *file)
+{
+	if (file->error_code == 0)
+	{
+		CheckShapeCopyBytes(file, ShapeCopyBytes(file));
+	}
+}
+
 
 /////////////////////////////////////////
 // Functions which operate on RIFFHANDLEs
@@ -611,6 +921,7 @@ extern unsigned char *TextureLightingTable;
 RIFFHANDLE try_load_rif(const char *fname)
 {
 	File_Chunk *fc = new File_Chunk(fname);
+	RefuseIfTheShapesTakeTooMuch(fc);
 
 	if (fc->error_code != 0)
 	{
@@ -657,6 +968,7 @@ RIFFHANDLE load_rif(const char *fname)
 RIFFHANDLE load_rif_non_env(const char *fname)
 {
 	File_Chunk *fc = new File_Chunk(fname);
+	RefuseIfTheShapesTakeTooMuch(fc);
 
 	if (fc->error_code != 0)
 	{
