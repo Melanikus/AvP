@@ -33,6 +33,8 @@
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
 //   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
 //   in chunk.hpp (2026-12-06)
+//   an animation that can't be used is thrown away by the function that makes it, once it's whole, not inside its own constructor
+//   (2026-12-06)
 
 #include <stdio.h>
 #include <math.h>
@@ -2972,7 +2974,26 @@ size_t Shape_Fragment_Type_Chunk::size_chunk()
 
 // Class Anim_Shape_Sequence_Chunk functions
 
-RIF_IMPLEMENT_DYNCREATE("ANIMSEQU",Anim_Shape_Sequence_Chunk)
+// An animation is made from its chunk by MakeFromFile (chunk_shape.hpp), registered here as RIF_IMPLEMENT_DYNCREATE registers its own
+// function, so it can be made inside any chunk. It's the macro's function with one step more: an animation that can't be used is thrown
+// away once it's whole. Deleting it also takes it off its parent's list of children. (Changed 2026-12-06 for the AvP port.)
+Chunk * Anim_Shape_Sequence_Chunk::MakeFromFile(Chunk_With_Children * parent, const char * data)
+{
+	Anim_Shape_Sequence_Chunk * const made = new Anim_Shape_Sequence_Chunk(parent, data + 12, (*(int *) (data + 8)) - 12);
+
+	if (!made->usable)
+	{
+		delete made;
+		return 0;
+	}
+
+	return made;
+}
+
+class RegisterAnimShapeSequenceChunk
+{
+	public: RegisterAnimShapeSequenceChunk() { Chunk::Register("ANIMSEQU", 0, Anim_Shape_Sequence_Chunk::MakeFromFile); }
+} register_anim_shape_sequence_chunk;
 
 /*
 Children for Anim_Shape_Sequence_Chunk :
@@ -2981,7 +3002,7 @@ Children for Anim_Shape_Sequence_Chunk :
 */
 
 Anim_Shape_Sequence_Chunk::Anim_Shape_Sequence_Chunk(Chunk_With_Children * const parent, const char *data, size_t const size)
-: Chunk_With_Children (parent, "ANIMSEQU")
+: Chunk_With_Children (parent, "ANIMSEQU"), usable (false)
 {
 	sequence_data_store=(ChunkAnimSequence*)&sequence_data;
 
@@ -2998,11 +3019,8 @@ Anim_Shape_Sequence_Chunk::Anim_Shape_Sequence_Chunk(Chunk_With_Children * const
 		DynCreate(data);
 		data += *(int *)(data + 8);
 	}
-	if(!ConstructSequenceDataFromChildren())
-	{
-		//this sequence is no longer valid
-		delete this;
-	}
+	// One that can't be used is thrown away by MakeFromFile, once it's whole (added 2026-12-06 for the AvP port)
+	usable = ConstructSequenceDataFromChildren() != 0;
 }
 
 // An animation's parts are found by their names, while the animation is being made. A part of a known name isn't always made as its
