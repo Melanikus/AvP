@@ -3059,13 +3059,15 @@ Anim_Shape_Sequence_Chunk::Anim_Shape_Sequence_Chunk(Chunk_With_Children * const
 // (lookup_single_child_of_kind, chunk.hpp). Read as its kind, plain bytes were read past their end, and what was found there was kept
 // as the animation's name, which is later given back to the memory code: a pointer the game never made. So each part is taken only if
 // it really is its kind, and one that is named so but isn't throws the animation away, refuses the level, and the log says which part.
-// A part that isn't there at all still only throws the animation away, as before. (Added 2026-12-05 for the AvP port.)
+// A part that isn't there at all still only throws the animation away, as before. (Added 2026-12-05 for the AvP port.) Once the level
+// is refused, a frame's lists are kept as plain bytes too, with no look (KeepIfItsParentHasOne, chunk.cpp), so the log says that can
+// be why; the level's first refusal says the real reason. (Its words changed 2026-12-06 for the AvP port.)
 static int refuse_animation_part (char const * part)
 {
-	char line[200] = { 0 };
+	char line[256] = { 0 };
 
-	snprintf (line, sizeof(line) - 1, "level: an animation (ANIMSEQU) was thrown away: its %s chunk can't be read as one (too small, or too "
-		"deep in the file), so the level is refused", part);
+	snprintf (line, sizeof(line) - 1, "level: an animation (ANIMSEQU) was thrown away: its %s chunk can't be read as one (too small, too "
+		"deep in the file, or the level was already refused), so the level is refused", part);
 	LogErrorStringC (line);
 
 	if (Parent_File)

@@ -21,7 +21,8 @@
 //
 // And the time a shape of many list chunks of one kind takes to read (added 2026-12-06). Every one after the first is kept as plain
 // bytes, and finding whether its shape already had one walked all the shape's chunks each time, so the time grew with the square of
-// their number. It is timed against a shape of as many chunks of a name nothing reads.
+// their number. It is timed against a shape of as many chunks of a name nothing reads. So are as many list chunks after as many chunks
+// nothing reads, the case where each would look past all those for the first of its kind: the look stops once the level is refused.
 //
 // And an animation's frames (added 2026-12-06). A frame's chunks make its lists of points and normals, and its name, and the
 // animation takes them as each frame is made. An animation that stops before the last frame, or is thrown away, never took the rest,
@@ -104,8 +105,9 @@ static int blocksOut = 0;           // blocks taken and not yet given back
 static int blocksMixedUp = 0;       // blocks given back the wrong way
 
 // The blocks come from this space of the test's own, not from malloc, so nothing it hands out is left behind for the computer to
-// tidy up: the space goes with the program. A block given back isn't used again, which a test this short has no need of.
-alignas(16) static unsigned char blockSpace[32 * 1024 * 1024];
+// tidy up: the space goes with the program. A block given back isn't used again, which a test this short has no need of. The timed
+// shapes at the end read 312,000 chunks in all, which take about 45 MB of it, so the space is 64 MB.
+alignas(16) static unsigned char blockSpace[64 * 1024 * 1024];
 static size_t blockSpaceUsed = 0;
 
 static void *TakeBlock(size_t size, AskedWith askedWith)
@@ -611,19 +613,19 @@ static void TestShapeGivenAnother()
 
 // ---- the time a shape of many list chunks takes ----
 
-// A shape holding count chunks with this name, each holding what one list of texture coordinates holds, read in a file of its own and
-// let go. Gives back the seconds that took, the best of three.
-static double SecondsToReadAShapeOf(char const *name, int count)
+// A shape holding first some chunks of a name nothing reads (before of them), then count chunks with this name, each holding what one
+// list of texture coordinates holds, read in a file of its own and let go. Gives back the seconds that took, the best of three.
+static double SecondsToReadAShapeOf(char const *name, int count, int before = 0)
 {
 	char oneList[64];
 	size_t const listBytes = (size_t)(PutList(oneList, "SHPUVCRD") - oneList);
-	std::vector<char> bytes(ChunkHeaderBytes + listBytes * (size_t)count);
+	std::vector<char> bytes(ChunkHeaderBytes + listBytes * (size_t)(before + count));
 	char *at = PutChunk(bytes.data(), "REBSHAPE", 0);
 
-	for (int i = 0; i < count; i++)
+	for (int i = 0; i < before + count; i++)
 	{
 		memcpy(at, oneList, listBytes);
-		memcpy(at, name, 8);
+		memcpy(at, i < before ? "ZZEMPTYZ" : name, 8);
 		at += listBytes;
 	}
 
@@ -666,6 +668,19 @@ static void TestManyListChunks()
 	snprintf(line, sizeof(line), "a shape of %d chunks of texture coordinates is read in about the time of %d chunks nothing reads "
 	         "(%.3f s against %.3f s)", count, count, lists, plain);
 	Check(lists < 2 * plain + 0.02, line);
+
+	// The same, after as many chunks nothing reads: here each list chunk after the second would look past all of those for the first of
+	// its kind, unless it stops once the level is refused (KeepIfItsParentHasOne, chunk.cpp). Against as many chunks nothing reads in
+	// all, so both shapes take the same time to join their chunks to the shape's list. That joining alone takes a time that grows with
+	// the square of the chunks' number until a chunk joins its parent's list in one step; till then the look's own time is too small
+	// against it for this check to see the look taken out.
+	int const after = 16000;
+	double const listsAfter = SecondsToReadAShapeOf("SHPUVCRD", after, after);
+	double const plainAll = SecondsToReadAShapeOf("ZZEMPTYZ", 2 * after);
+
+	snprintf(line, sizeof(line), "a shape of %d chunks nothing reads, then %d of texture coordinates, is read in about the time of %d "
+	         "chunks nothing reads (%.3f s against %.3f s)", after, after, 2 * after, listsAfter, plainAll);
+	Check(listsAfter < 2 * plainAll + 0.02, line);
 }
 
 int main()
