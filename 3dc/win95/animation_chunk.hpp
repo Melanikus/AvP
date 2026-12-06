@@ -30,7 +30,6 @@ struct FrameList
 {
 	~FrameList();
 	FrameList(TEXANIM*);
-	FrameList(TEXANIM* p,FrameList* fl,int* conv);
 	int Speed;
 	int Flags;
 	
@@ -46,7 +45,6 @@ struct FrameList
 #define AnimFlag_NotPlaying 0x00000001
 struct TEXANIM
 {
-	TEXANIM(TEXANIM*);
 	TEXANIM();
 	~TEXANIM();
 
@@ -60,7 +58,6 @@ struct TEXANIM
 	int Identifier;
 	FrameList** Seq;
 
-	void CopyAnimData(TEXANIM* ta,int* conv);
 	bool ImagesAreKnown(int max_index, int const * image_numbers) const;
 };
 

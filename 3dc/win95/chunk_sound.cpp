@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   Sound_Object_Extra_Data_Chunk::get_sound_chunk is gone: nothing called it, and it took a level's chunks for their kinds unchecked
+//   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -75,7 +78,7 @@ Sound_Object_Chunk::Sound_Object_Chunk (Chunk_With_Children * parent, const char
 	data += 4;
 	size_t length = 0;
 	snd_name = CopyNameFromChunk(chunk_start, chunk_bytes, data, &length);
-	data += length + 1;
+	StepInChunk(chunk_start, chunk_bytes, data, length + 1);   // a name and its zero byte, with nothing to bring it to a multiple of 4
 	wav_name = CopyOptionalNameFromChunk(chunk_start, chunk_bytes, data);
 }
 
@@ -177,27 +180,6 @@ Children for Sound_Object_Extra_Data_Chunk :
 "ALTLOCAT"		Object_Alternate_Locations_Chunk
 */
 
-
-Sound_Object_Chunk* Sound_Object_Extra_Data_Chunk::get_sound_chunk()
-{
-	List<Chunk*> chlist;
-
-	lookup_child("SOUNDNAM",chlist);
-	if(!chlist.size()) return 0;
-	const char* name=((Sound_Object_Extra_Name_Chunk*)chlist.first_entry())->name;
-
-	parent->lookup_child("SOUNDEXD",chlist);
-	for(LIF<Chunk*> chlif(&chlist);!chlif.done();chlif.next())
-	{
-		Sound_Object_Chunk* soc=(Sound_Object_Chunk*)chlif();
-		if(!strcmp(soc->snd_name,name))
-		{
-			return soc;
-		}
-	}
-	//no sound chunk found
-	return 0;
-}
 
 /////////////////////////////////////////////////////////////////////////////////////
 RIF_IMPLEMENT_DYNCREATE("SOUNDNAM",Sound_Object_Extra_Name_Chunk)

@@ -708,6 +708,9 @@
     <ClCompile Include="..\..\3dc\avp\win95\module_commands.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\win95\module_link_game.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\avp\win95\mousecentreing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

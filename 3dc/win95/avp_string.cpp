@@ -1,4 +1,8 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   the substring is gone: String(string, start, length), operator () (start, length), and the most String(text, most) would copy;
+//   nothing used them, and a start given with "to the end" for its length wrapped round to a length past the text. A String now
+//   copies all of its text
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   text memory comes from AllocateMem and ReallocMem, which stop the game with a message if there is none left
 #include <string.h>
@@ -14,27 +18,24 @@ String::String()
 {
 }
 
-String::String(char const * str, size_t maxlen)
+String::String(char const * str)
 : rep(0)
 , len(strlen(str))
 , cstring(0)
 {
-	if (len > maxlen) len = maxlen;
 	if (!len) return;
 	rep = (char *)AllocateMem(len*sizeof(char));
 	memcpy(rep,str,len*sizeof(char));
 }
 
-String::String(String const & str, size_t start, size_t leng)
+String::String(String const & str)
 : rep(0)
-, len(leng)
+, len(str.len)
 , cstring(0)
 {
-	if (start>str.len) return;
-	if (start+len>str.len) len=str.len-start;
 	if (!len) return;
 	rep = (char *)AllocateMem(len*sizeof(char));
-	memcpy(rep,&str.rep[start],len*sizeof(char));
+	memcpy(rep,str.rep,len*sizeof(char));
 }
 
 String::String(char c, size_t n)

@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
+//   a module data constructor that was declared and never written is gone (the one made from a file takes any chunk with children)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed the declarations of code only the level editor used: the game itself never runs it; added a
 //   check on the object numbers a level file gives
@@ -149,7 +152,6 @@ private:
 
 	friend class Object_Chunk;
 	friend class Shape_Header_Chunk;
-	friend class RIF_File_Chunk;
 	friend class File_Chunk;
 
 	friend class Environment;
@@ -231,8 +233,6 @@ private:
 	friend class Object_Chunk;
 	friend class AI_Module_Master_Chunk;
 	friend class AI_Module_Slave_Chunk;
-	// constructor from buffer
-	Object_Module_Data_Chunk (Object_Chunk * parent,const char *, size_t);
 
 };
 

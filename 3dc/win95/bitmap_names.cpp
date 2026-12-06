@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -169,7 +171,7 @@ Chunk_With_BMPs::Chunk_With_BMPs (Chunk_With_Children * parent, const char * con
 		BMP_Name bn (bdata);
 
 		size_t filename_length = strlen(bn.filename);
-		bdata += (4-filename_length%4) + filename_length;
+		StepPastName(start, bsize, bdata, filename_length);
 
 		bn.flags = (BMPN_Flags)f;
 		bn.index = j;
@@ -549,14 +551,18 @@ External_Shape_BMPs_Store_Chunk::External_Shape_BMPs_Store_Chunk (Chunk_With_Chi
 : Chunk_With_BMPs (parent, "SHBMPNAM", sdata, ssize)
 {
 	char const * const chunk_start = sdata;
-	sdata += Chunk_With_BMPs::size_chunk() -12;
+	StepInChunk(chunk_start, ssize, sdata, Chunk_With_BMPs::size_chunk() - 12);
 	size_t l1 = 0, l2 = 0;
 	rifname = CopyNameFromChunk(chunk_start, ssize, sdata, &l1);
 	l1++;
-	shapename = CopyNameFromChunk(chunk_start, ssize, sdata+l1, &l2);
+
+	// The second name starts just after the first one's zero byte, and the two together, each with its zero byte, are brought to a multiple of 4
+	char const * shapename_at = sdata;
+	StepInChunk(chunk_start, ssize, shapename_at, l1);
+	shapename = CopyNameFromChunk(chunk_start, ssize, shapename_at, &l2);
 	l2++;
 
-	sdata += l1+l2 +3&~3;
+	StepInChunk(chunk_start, ssize, sdata, (l1 + l2 + 3) & ~(size_t)3);
 
 	flags = (GlobalBMPFlags)(ReadFromChunk<int>(chunk_start, ssize, sdata) & GBF_MASK);
 
@@ -866,7 +872,7 @@ Matching_Images_Chunk::Matching_Images_Chunk(Chunk_With_Children * parent, char 
 		}
 
 		mlist.add_entry_end(datablock);
-		datablock += mlist.last_entry().Size();
+		StepInChunk(datastart, size, datablock, mlist.last_entry().Size());
 	}
 }
 
@@ -924,11 +930,12 @@ Bitmap_MD5_Chunk::Bitmap_MD5_Chunk(Chunk_With_Children * parent, char const * da
 	datablock += 28;
 
 	size_t length = 0;
+	// each name and its zero byte, with nothing to bring them to a multiple of 4
 	bmpname = CopyNameFromChunk(chunk_start, chunk_bytes, datablock, &length);
-	datablock += length + 1;
+	StepInChunk(chunk_start, chunk_bytes, datablock, length + 1);
 
 	rifname = CopyNameFromChunk(chunk_start, chunk_bytes, datablock, &length);
-	datablock += length + 1;
+	StepInChunk(chunk_start, chunk_bytes, datablock, length + 1);
 
 	shapename = CopyNameFromChunk(chunk_start, chunk_bytes, datablock);
 }

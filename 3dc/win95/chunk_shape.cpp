@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a Debug build no longer stops on what a level file holds: a shape's centre with bytes after its radius
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed a large amount of code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -1347,7 +1350,9 @@ RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SHPCENTR",Shape_Centre_
 Shape_Centre_Chunk::Shape_Centre_Chunk(Chunk_With_Children* parent,const char* data, size_t datasize)
 :Chunk (parent,"SHPCENTR")
 {
-	assert(datasize==16);
+	// Its place and radius take 16 bytes, and the registrations above refuse fewer. Bytes after them are never read. A file can hold
+	// them, so they stop nothing, not even a Debug build: an assert is for a mistake in the code, never for what a file holds. All 29,363
+	// of these in the game's own files are 16 bytes.
 
 	//find parent's chunkshape
 	ChunkShape* cs=0;
@@ -3063,7 +3068,7 @@ Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* const 
 	char const * const start=data;
 	size_t length=0;
 	frag_type_name=CopyNameFromChunk(start,chunk_bytes,data,&length);
-	data+=(length+4)&~3;
+	StepPastName(start,chunk_bytes,data,length);
 
 	pad1=ReadFromChunk<int>(start,chunk_bytes,data);
 	pad2=ReadFromChunk<int>(start,chunk_bytes,data);

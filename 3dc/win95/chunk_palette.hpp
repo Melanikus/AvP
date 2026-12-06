@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   RIF_Child_Chunk's GetMD5Val, RemoveMD5Val and GetMD5Chunk are gone (chunk_palette.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   text is copied using its exact measured length, level file names are kept in a list that grows as
 //   needed, and the declarations of code only the level editor used were removed
@@ -732,9 +734,6 @@ public:
 
 	virtual void fill_data_block (char * data_start);
 	
-	int const * GetMD5Val(BMP_Flags const & rcbmp);
-	void RemoveMD5Val(char const * bname);
-	Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname);
 	
 	Environment_Game_Mode_Chunk * const egm_parent;
 	

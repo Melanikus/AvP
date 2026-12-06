@@ -436,6 +436,7 @@
     <ClCompile Include="..\..\3dc\avp\win95\jsndsup.cpp" />
     <ClCompile Include="..\..\3dc\avp\win95\kzsort.cpp" />
     <ClCompile Include="..\..\3dc\avp\win95\module_commands.cpp" />
+    <ClCompile Include="..\..\3dc\avp\win95\module_link_game.cpp" />
     <ClCompile Include="..\..\3dc\avp\win95\mousecentreing.cpp" />
     <ClCompile Include="..\..\3dc\avp\win95\npcsetup.cpp" />
     <ClCompile Include="..\..\3dc\avp\win95\object_setup.cpp" />

@@ -3,6 +3,8 @@
 //   an R6 switch reads and writes all 44 bytes it says it has
 //   a switch's security level has to be 0 to 31, one bit of the player's clearances
 //   so does a placed hierarchy's point number, one bit of a keyframe's flags
+//   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   an ID's name is built in text that grows as needed instead of a fixed 100-byte box
 //   a strategy reads from a copy of its chunk and has to be exactly its own size, and every counted list is measured first
@@ -14,6 +16,7 @@
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   what comes after a name or a list is only read while it's still inside the chunk
 //   every place an object's properties or a strategy's box or camera gives has to be inside the level, as CheckPlace in chunk.hpp says
+#include <stdint.h>
 #include <string>
 #include "strategy_chunk.hpp"
 #include "md5.h"
@@ -328,7 +331,7 @@ Virtual_Object_Properties_Chunk::Virtual_Object_Properties_Chunk(Chunk_With_Chil
 	
 	size_t length = 0;
 	name = CopyNameFromChunk(chunk_start, chunk_bytes, data, &length);
-	data += (length+4)&~3;
+	StepPastName(chunk_start, chunk_bytes, data, length);
 	
 	ID = ReadFromChunk<ObjectID>(chunk_start, chunk_bytes, data);
 
@@ -901,17 +904,19 @@ LightingStrategy::LightingStrategy(const char* data_start,size_t /*size */)
 {
 	data_start+=AvpStrat::GetStrategySize();
 	
-	LightData.type=*(unsigned long*)data_start;
+	// The file keeps each as 4 bytes, so each is read as 4 bytes (uint32_t). An unsigned long is 4 bytes in Windows, 32-bit or 64-bit,
+	// but 8 on some other 64-bit systems, where reading one here would take in the next number's bytes too.
+	LightData.type=*(uint32_t const *)data_start;
 	data_start+=4;
-	LightData.init_state=*(unsigned long*)data_start;
+	LightData.init_state=*(uint32_t const *)data_start;
 	data_start+=4;
-	LightData.fade_up_speed=*(unsigned long*)data_start;
+	LightData.fade_up_speed=*(uint32_t const *)data_start;
 	data_start+=4;
-	LightData.fade_down_speed=*(unsigned long*)data_start;
+	LightData.fade_down_speed=*(uint32_t const *)data_start;
 	data_start+=4;
-	LightData.post_fade_up_delay=*(unsigned long*)data_start;
+	LightData.post_fade_up_delay=*(uint32_t const *)data_start;
 	data_start+=4;
-	LightData.post_fade_down_delay=*(unsigned long*)data_start;
+	LightData.post_fade_down_delay=*(uint32_t const *)data_start;
 	data_start+=4;
 
 	pad1=*(int*)data_start;
@@ -930,17 +935,18 @@ void LightingStrategy::fill_data_block(char* data)
 	AvpStrat::fill_data_block(data);
 	data+=AvpStrat::GetStrategySize();
 	
-	*(unsigned long*)data=LightData.type;
+	// written as the 4 bytes the file keeps for each (see the reader above)
+	*(uint32_t*)data=(uint32_t)LightData.type;
 	data+=4;
-	*(unsigned long*)data=LightData.init_state;
+	*(uint32_t*)data=(uint32_t)LightData.init_state;
 	data+=4;
-	*(unsigned long*)data=LightData.fade_up_speed;
+	*(uint32_t*)data=(uint32_t)LightData.fade_up_speed;
 	data+=4;
-	*(unsigned long*)data=LightData.fade_down_speed;
+	*(uint32_t*)data=(uint32_t)LightData.fade_down_speed;
 	data+=4;
-	*(unsigned long*)data=LightData.post_fade_up_delay;
+	*(uint32_t*)data=(uint32_t)LightData.post_fade_up_delay;
 	data+=4;
-	*(unsigned long*)data=LightData.post_fade_down_delay;
+	*(uint32_t*)data=(uint32_t)LightData.post_fade_down_delay;
 	data+=4;
 	*(int*)data=pad1;
 	data+=4;
