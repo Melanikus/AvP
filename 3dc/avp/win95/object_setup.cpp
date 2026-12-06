@@ -143,6 +143,9 @@ struct LocationGroupDieRoll
 
 static List <BehaviourBlockData*> Behav_List;
 static PlacedNpcNames placedNpcNames;   // the names of the NPCs in that list, kept as they join it and let go with it
+// The set compares a name's bytes, all of them: as many as the name the list keeps, and as a link's name it is asked with
+static_assert(sizeof(BehaviourBlockData::id) == PlacedNpcNames::kNameBytes && SB_NAME_LENGTH == PlacedNpcNames::kNameBytes,
+              "a placed NPC's name is kept and asked whole");
 static List <LocationGroupDieRoll*> DieRoll_List;
 
 const char * light_set_name = "NORMALLT";

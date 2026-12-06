@@ -17,7 +17,8 @@
 //    b. a name placed twice is kept once, and is there;
 //    c. once the list is let go, no name is there, and the next level's names are;
 //    d. many levels of random things placed (NPCs and others, names repeated) and random names asked about: the same answers as TheOldWay.
-// 3. The game uses it, by reading object_setup.cpp: the set is kept beside the level's list; the one place a thing joins the list puts an
+// 3. The game uses it, by reading object_setup.cpp: the set is kept beside the level's list, and the game doesn't build unless a name in it
+//    is as long as the list's and a link's; the one place a thing joins the list puts an
 //    NPC's name in the set, the name the list keeps; the one place the list is let go lets the set go after it; LevelNameIsAPlacedNpc asks
 //    the set and walks nothing; and nothing else changes the list, or what a thing in it is called or is. And by reading bh_types.cpp,
 //    bh_binary_switch.cpp and bh_link_switch.cpp: a switch going on or off asks it the same way the level's start does.
@@ -331,6 +332,8 @@ static void TestTheGameUsesIt()
 	Check(Has(setup, "#include \"placed_npc_names.h\""), "object_setup.cpp reads the header");
 	Check(Has(setup, "static List <BehaviourBlockData*> Behav_List;\nstatic PlacedNpcNames placedNpcNames;"),
 	      "the set is kept beside the level's list");
+	Check(Has(setup, "static_assert(sizeof(BehaviourBlockData::id) == PlacedNpcNames::kNameBytes && SB_NAME_LENGTH == PlacedNpcNames::kNameBytes,"),
+	      "  and the game doesn't build unless a name in it is as long as the list's, and as a link's");
 
 	std::string const add = SourceSlice(setup, "void AddToBehaviourList(", "void deallocate_behaviour_list()", kSliceEndFromOneOn, FailBecause);
 	std::string::size_type const joins = add.find("Behav_List.add_entry(bbd);");
