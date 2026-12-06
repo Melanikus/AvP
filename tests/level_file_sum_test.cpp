@@ -487,6 +487,58 @@ static void TestTheLoader(const std::string &folder)
 	remove(modelNoEnvironmentFile.c_str());
 }
 
+// A packed level may unpack to no more than a level file may be (level_file_sum.h, LevelFile_SizeIsUsable): the package says how much it
+// unpacks to, and the unpacker alone would let that be eight times its packed data, about 256 MB for a file of 32 MB. A level of
+// zeros packs small, so a file of a few MB can say it unpacks to more than 32 MB and still add up. Added 2026-12-06 for the AvP port.
+static void TestTheUnpackedSize(const std::string &folder)
+{
+	printf("What a packed level unpacks to:\n");
+
+	// A whole level of exactly this many bytes unpacked: its heading, a level environment, and one chunk of a kind the game doesn't
+	// know, which it keeps as plain bytes, filling the rest with zeros
+	auto const levelOf = [](long long bytes)
+	{
+		Bytes const environment = Environment();
+
+		return MakeChunk("REBINFF2", Joined(environment, MakeChunk("LONGPART", Bytes((size_t)(bytes - 24 - (long long)environment.size()), 0))));
+	};
+
+	Bytes const most = Packed(levelOf(kLevelFileMostBytes));
+	Bytes const past = Packed(levelOf(kLevelFileMostBytes + 1));
+	Bytes const tiny = Packed(BytesOf("REBIN", 5));
+
+	printf("  (packed: %u bytes for the most a level may be, %u for one byte more)\n", (unsigned int)most.size(), (unsigned int)past.size());
+	Check(LevelFile_SizeIsUsable((long long)past.size()), "the file that unpacks to one byte more is itself small enough to be read as a level");
+
+	std::string const mostFile = folder + "UnpacksToTheMost.rif";
+	std::string const pastFile = folder + "UnpacksPastTheMost.rif";
+	std::string const tinyFile = folder + "UnpacksToFive.rif";
+
+	Write(mostFile, most);
+	Write(pastFile, past);
+	Write(tinyFile, tiny);
+
+	LevelFileSum got;
+	size_t const linesBefore = errorLines.size();
+
+	Check(Loads(mostFile, &got), "a packed level that unpacks to the most a level may be, 32 MB, loads");
+	Check(errorLines.size() == linesBefore, "and writes no error in the log");
+
+	got.bytes = 1;
+	Check(!Loads(pastFile, &got) && got.bytes == 0, "one that unpacks to one byte more is refused, though everything in it adds up, and has no size or sum");
+	Check(errorLines.size() == linesBefore + 1 && errorLines.back() == "level: " + pastFile + " can't be read: it unpacks to 33554433 bytes, larger than any level the game can use",
+		"and the log says why, naming the file and what it would unpack to");
+
+	got.bytes = 1;
+	Check(!Loads(tinyFile, &got) && got.bytes == 0, "one that unpacks to 5 bytes, less than a level's heading, is refused");
+	Check(errorLines.size() == linesBefore + 2 && errorLines.back() == "level: " + tinyFile + " can't be read: it unpacks to 5 bytes, too short to be a level",
+		"and the log says why");
+
+	remove(mostFile.c_str());
+	remove(pastFile.c_str());
+	remove(tinyFile.c_str());
+}
+
 // A file that holds a hierarchy is a model, and has to give its own name in its level environment (RIFFNAME), as all 18 of the game's
 // own models do. A file with no hierarchy needs none. Added 2026-11-14 by Melanikus for the AvP port.
 static void TestAModelGivesItsName(const std::string &folder)
@@ -638,6 +690,7 @@ int main()
 	TestTheRule();
 	TestTheSha256();
 	TestTheLoader(folder);
+	TestTheUnpackedSize(folder);
 	TestAModelGivesItsName(folder);
 	TestTheGameUsesIt();
 
