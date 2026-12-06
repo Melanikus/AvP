@@ -56,6 +56,7 @@
 //   its panels as a quad, and at 2560 x 1440 they filled the 4096 the game had, so letters and boxes were left out. The game draws as it did.
 #include "d3_func.h"
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
+#include "underwater_view.h"   // the look under AvPx's water: its pair of shaders, loaded with the others (added 2026-12-05 for the AvP port)
 #include "device_reset_hooks.h"   // what else lives on the card alone, let go in ReleaseVolatileResources
 #include "hudson.h"
 #include "window_slot.h"
@@ -1476,6 +1477,9 @@ static BYTE VD_TYPEtoD3DDECLTYPE(VD_TYPE type)
 		case VDTYPE_COLOR:
 			d3dType = D3DDECLTYPE_D3DCOLOR;
 			break;
+		case VDTYPE_SHORT4:
+			d3dType = D3DDECLTYPE_SHORT4;   // four 16-bit whole numbers, a type every vs_2_0 card reads (added 2026-12-05 for the AvP port)
+			break;
 		default:
 			assert (1==0);
 			break;
@@ -2879,6 +2883,14 @@ bool InitialiseDirect3D()
 	d3d.waterDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.waterDecl->Create();
 
+	// AvPx's water with its per-corner stream (added 2026-12-05 for the AvP port; avpx_water_stream.h): a corner's place in its tile (stream 0, as in
+	// waterDecl), and its four numbers (stream 1, TEXCOORD1: its distance to the nearest wall, that wall's run per rise, its room and its calm, whole
+	// numbers of 16 bits). The water and the water lit per pixel are drawn with it; the waterfalls keep waterDecl
+	d3d.waterEdgeDecl = new VertexDeclaration;
+	d3d.waterEdgeDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.waterEdgeDecl->Add(1, VDTYPE_SHORT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+	d3d.waterEdgeDecl->Create();
+
 	// AvPx's rain in the world on the card (Frost, 2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
 	// phase, rank and corner, slant); rain.vsh does the rest
 	d3d.rainDecl = new VertexDeclaration;
@@ -2976,7 +2988,13 @@ bool InitialiseDirect3D()
 	d3d.surfaceStaticEffect = d3d.effectSystem->Add("surfaceStatic", "surfaceStatic.vsh", "surface.psh", d3d.surfaceStaticDecl);
 	d3d.surfaceSceneEffect = d3d.effectSystem->Add("surfaceScene", "surfaceScene.vsh", "surfaceScene.psh", d3d.surfaceSceneDecl);
 	d3d.surfaceSceneCompareEffect = d3d.effectSystem->Add("surfaceSceneCompare", "surfaceScene.vsh", "surfaceSceneCompare.psh", d3d.surfaceSceneDecl);
-	d3d.waterEffect = d3d.effectSystem->Add("water", "water.vsh", "pixel.psh", d3d.waterDecl);   // a folder without it: AvPx's water isn't drawn, and the log says so
+	d3d.waterEffect = d3d.effectSystem->Add("water", "water.vsh", "pixel.psh", d3d.waterEdgeDecl);   // a folder without it: AvPx's water isn't drawn, and the log says so
+	// the water lit per pixel (added 2026-12-05 for the AvP port): shader model 3, as the light passes are; a folder or a card without it: the water is drawn as it always was
+	d3d.lightWaterEffect = d3d.effectSystem->Add("lightWater", "lightWater.vsh", "lightWater.psh", d3d.waterEdgeDecl);
+	// and the same with the sun on it (added 2026-12-05 for the AvP port): a folder or a card without it: the lit water takes no sun, as before
+	d3d.lightWaterSunEffect = d3d.effectSystem->Add("lightWaterSun", "lightWater.vsh", "lightWaterSun.psh", d3d.waterEdgeDecl);
+	// the look under AvPx's water (added 2026-12-05 for the AvP port): underwater.vsh with underwater.psh; a folder without them goes without it, and the log says so
+	Underwater_LoadEffect();
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
 	// AvPx's waterfall sheets on the card (Frost, 2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
 	d3d.fallEffect = d3d.effectSystem->Add("waterfall", "waterfall.vsh", "pixel.psh", d3d.waterDecl);
@@ -3003,6 +3021,11 @@ bool InitialiseDirect3D()
 	d3d.lightOneEchoEffect = EchoSense_On ? d3d.effectSystem->Add("lightOneEcho", "shadowBlur.vsh", "lightOneEcho.psh", d3d.mainDecl) : kNullEffectID;
 	d3d.lightOneEchoWavesEffect = EchoSense_On ? d3d.effectSystem->Add("lightOneEchoWaves", "shadowBlur.vsh", "lightOneEchoWaves.psh", d3d.mainDecl) : kNullEffectID;
 	d3d.lightLampShineEffect = d3d.effectSystem->Add("lightLampShine", "shadowBlur.vsh", "lightLampShine.psh", d3d.mainDecl);
+	// The sun (3dc/sun_light.h; added 2026-12-05 for the AvP port): its light on the screen, and its shadow picture of the level's fixed buffer
+	d3d.lightSunEffect = d3d.effectSystem->Add("lightSun", "shadowBlur.vsh", "lightSun.psh", d3d.mainDecl);
+	// the same pass when the star is a black hole (3dc/sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for the AvP port)
+	d3d.lightHoleEffect = d3d.effectSystem->Add("lightHole", "shadowBlur.vsh", "lightHole.psh", d3d.mainDecl);
+	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 
 	// we should bail out if the shaders can't be loaded
@@ -3092,6 +3115,7 @@ void ReleaseDirect3D()
 	delete d3d.surfaceStaticDecl;
 	delete d3d.surfaceSceneDecl;
 	delete d3d.waterDecl;
+	delete d3d.waterEdgeDecl;
 	delete d3d.rainDecl;
 
 	delete d3d.volumeDecl;

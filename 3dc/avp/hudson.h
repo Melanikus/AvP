@@ -38,6 +38,8 @@ extern int HudsonWayOfDying;
 
 // True only in a run that asked for a fight, with combat=. Then nothing in the world is kept still, and a marine can have a target like any other.
 extern bool HudsonWorldIsLive;
+// still=yes: a walk with the level's own creatures kept still (Hudson_KeepsStill)
+extern bool HudsonWalkKeepsStill;
 extern bool HudsonLanesAreOn;   // lanes=yes: the lane probe keeps the level's own NPCs, generators and hive still, all but its one alien (hudson_lanes.h)
 
 // True only in a watched fight with holdfire=yes. Then a marine takes nothing as a target, so the alien being watched gets to him. False in a real game.
@@ -92,6 +94,8 @@ enum HudsonExitCode
 
 // With gun= on the command line, presses the player's keys for this frame. The game calls this straight after reading the real ones. playerStatus is the PLAYER_STATUS. See hudson.cpp.
 void Hudson_GunInput(void *playerStatus);
+// crouchat=N: from N seconds after his first frame he holds crouch, every frame (added 2026-12-05 for the AvP port). pmove.cpp calls it each frame
+void Hudson_CrouchInput(void *playerStatus);
 
 // The first thing the game does: finds out whether this is a run. It has to come before anything that uses the save folder, and that includes the log. If it's a run in a copy of the game that a run must not
 // touch, the game ends here, with nothing written.
@@ -117,6 +121,7 @@ bool Hudson_StaysOutOfTheWay();
 void Hudson_MoveThePlayerTo(const VECTORCH &place);
 
 // A run's window goes on the second screen, where it covers nothing anyone's using, if there is one and the run didn't say screen=main. If so, this changes where it goes and how big it is, and says true. Outside a run it does nothing and says false.
+// With screen=away it goes past the outer edge of every screen, where nobody sees it (added 2026-12-05 for the AvP port).
 bool Hudson_PlaceTheWindow(int *left, int *top, int *width, int *height);
 
 // The log says where a run's window really went. Outside a run it does nothing.

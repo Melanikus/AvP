@@ -2,6 +2,8 @@
 // the AvP port.
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   finding a switch, the word after a switch, and the -l switch (LEVEL-SWITCH-1, SWITCH-WORDS-1)
+// Modified 2026-12-06 for the AvP port:
+//   a switch's number read whole (WholeNumbers)
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It uses no files, no graphics card
 // and none of the game.
@@ -187,6 +189,58 @@ static void TheLoadSwitch()
 	Check(!CommandLineIsLoadWord(0, 2), "no word at all");
 }
 
+// What CommandLineWholeNumber makes of the digits: the number, or -1 when it refuses them. A refusal must also leave the number at 0.
+static long NumberOf(const char *digits)
+{
+	long number = 12345;
+	bool const read = CommandLineWholeNumber(digits, &number);
+
+	if (!read && number != 0)
+	{
+		return -2;
+	}
+
+	return read ? number : -1;
+}
+
+// A switch's number, read whole (added 2026-12-06 for the AvP port: the sun's launch words read "3x" as 3 and "" as 0)
+static void WholeNumbers()
+{
+	Check(NumberOf("3") == 3, "a number alone");
+	Check(NumberOf("0") == 0, "0 is a number");
+	Check(NumberOf("86400") == 86400, "a number of several digits");
+	Check(NumberOf("0530") == 530, "noughts in front are only digits");
+	Check(NumberOf("12 -dev") == 12, "the number ends at a space");
+	Check(NumberOf("12\t-dev") == 12, "or at a tab");
+	Check(NumberOf("999999999") == 999999999, "nine nines is the most");
+
+	Check(NumberOf("") == -1, "no digit at all is refused, not read as 0");
+	Check(NumberOf(" 3") == -1, "a space before the digits is refused");
+	Check(NumberOf("3x") == -1, "a letter after the digits is refused, not read as 3");
+	Check(NumberOf("3.5") == -1, "a fraction is refused");
+	Check(NumberOf("3,5") == -1, "and so is a decimal comma");
+	Check(NumberOf("-1") == -1, "a minus is refused");
+	Check(NumberOf("+1") == -1, "and so is a plus");
+	Check(NumberOf("x3") == -1, "a letter first is refused");
+	Check(NumberOf("1000000000") == -1, "ten digits are past the most");
+	Check(NumberOf("99999999999999999999999") == -1, "and a number past what a long holds is refused, not cut short");
+
+	long number = 7;
+	Check(!CommandLineWholeNumber(0, &number) && number == 0, "no digits at all");
+	Check(!CommandLineWholeNumber("3", 0), "nowhere to put the number");
+
+	// as the launch words read them, straight after the switch's name
+	const char *const line = "-dev -renderair=3x -rendersunday=60";
+	const char *const air = CommandLineFindSwitch(line, "-renderair=");
+	const char *const day = CommandLineFindSwitch(line, "-rendersunday=");
+
+	Check(air && !CommandLineWholeNumber(air + strlen("-renderair="), &number), "-renderair=3x on a line is refused");
+	Check(day && CommandLineWholeNumber(day + strlen("-rendersunday="), &number) && number == 60, "and -rendersunday=60 after it is read");
+	const char *const alone = CommandLineFindSwitch("-renderair=", "-renderair=");
+
+	Check(alone && !CommandLineWholeNumber(alone + strlen("-renderair="), &number), "-renderair= at the end of the line is refused");
+}
+
 int main()
 {
 	WholeWords();
@@ -194,6 +248,7 @@ int main()
 	WordByWord();
 	TheWordAfter();
 	TheLoadSwitch();
+	WholeNumbers();
 
 	if (checksFailed)
 	{
