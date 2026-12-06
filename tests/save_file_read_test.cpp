@@ -10,7 +10,7 @@
 //
 // WHAT IT TESTS
 //
-// save_file_read.h, on real files made here and taken away afterwards:
+// save_file_read.h, on real files made in a folder of the run's own and taken away afterwards:
 //   1. a save's size is the file's whole size as a 64-bit number: for a small file, and for files of 4 GB and more and of 2 GB to 4 GB,
 //      which the old way read as the lower 32 bits (a small number, and one below zero). Those two are sparse files: Windows keeps no
 //      bytes for them, so they take no room on the disk, and Windows takes them away when the test closes them, even if it stops;
@@ -27,7 +27,8 @@
 // HOW IT RUNS
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. Run it from the top of the
-// repository: that's where it makes its files, and where the source it reads is found from. It needs no game files.
+// repository: that's where the source it reads is found from. It makes its files in a folder of its own under Windows' folder for
+// temporary files (GetTempPathA), so a run that stops halfway leaves them there, never in the repository. It needs no game files.
 //
 // RED FIRST: with save_file_read.h holding the old way (the size from GetFileSize as an int, any size but 0 taken, a read taken
 // whatever it got) and savegame.cpp and menus.cpp as they were, checks 1, 2, 3, 5, 6 and 7 fail.
@@ -276,7 +277,13 @@ static void TestTheListOfSaves()
 
 int main()
 {
-	folder = "save_file_read_test_files_" + std::to_string(::GetCurrentProcessId());
+	// A folder of this run's own under Windows' folder for temporary files. GetTempPathA gives that folder's name, which ends with a
+	// '\' and is at most MAX_PATH + 1 letters long, and answers with its length, or 0 if it can't
+	char temporary[MAX_PATH + 2] = {};
+	DWORD const length = ::GetTempPathA(MAX_PATH + 2, temporary);
+
+	Check(length > 0 && length < MAX_PATH + 2, "Windows gives its folder for temporary files, where this run makes a folder of its own");
+	folder = std::string(temporary) + "save_file_read_test_files_" + std::to_string(::GetCurrentProcessId());
 	::CreateDirectoryA(folder.c_str(), NULL);
 
 	TestTheSize();
