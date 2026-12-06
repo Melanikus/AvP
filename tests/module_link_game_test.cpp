@@ -7,17 +7,21 @@
 // avp_rifs/module.aaa, and a Debug build of the game, once Shift and F7 have been pressed, reads it every frame and puts its links in place
 // (LoadModuleData, 3dc/avp/win95/module_link_game.cpp). Whoever wrote it, module.aaa comes from outside the game, so nothing in it may be
 // trusted. These checks give the game module.aaa files, right and wrong, and look at what it does with each:
-// - a right file links the module it names to the modules it names, and changes nothing else. A file for another level changes nothing.
+// - a right file links the module it names to the modules it names, and changes nothing else. Each new link's flags, direction and
+//   angle are 0, as the level loader makes them. A second right file branches from its first link to place 7, past its last link, and
+//   that branch lands on the end of the list. A file for another level changes nothing.
 // - a wrong file changes no module at all, fires no assert, says on the screen why it was refused, and is deleted, so it isn't read again
 //   next frame. The wrong files:
 //   - a link to an object that isn't a module, or to an index number no object has;
 //   - a module whose object isn't a module, or whose index number no object has;
-//   - a count of links that runs past the end of the file, one below 0, and one so big that the size of its list wraps round;
+//   - a count of links that runs past the end of the file, one below 0, one so big that the size of its list wraps round, and one
+//     longer than the level's list of modules;
 //   - a file shorter than its name, and files that end part of the way through a module's numbers and through a link's.
 // - a file read while the game runs without -keeprif changes nothing either, the screen says why, and it is left for a game that runs
 //   with -keeprif. In that run the modules' lists are memory AllocMem didn't give out, as the level's pool's is, so freeing one shows.
-// - the level loader makes every module's list from AllocateMem when the game runs with -keeprif, as new links free the old list. That
-//   is read from its source, projload.cpp.
+// - the level loader makes every module's list from AllocateMem when a Debug build runs with -keeprif, as new links free the old list,
+//   and a Release build keeps a module with no links of its own in the level's pool, as it always did. That is read from its source,
+//   projload.cpp, as a Debug build compiles it.
 // The right file and the file for another level are the controls: the code from before this fix passed both.
 //
 // HOW IT RUNS
@@ -311,6 +315,7 @@ struct OneFile
 	bool otherLevel;          // a file for another level, which changes nothing and says nothing
 	bool withoutKeepRif;      // read while the game runs without -keeprif, so the lists come from the level's pool (false unless given)
 	size_t cutTo;             // when not 0, the file holds only its first cutTo bytes (0 unless given)
+	bool branchPastEnd;       // the right file's links, the first branching to place 7, past the last (false unless given)
 };
 
 // (count + 1) * sizeof(VMODULE), with this count, is 2^31 times a size that is even, so a whole number of times 2^32: in 32 bits it is 0
@@ -325,7 +330,11 @@ static std::vector<OneFile> TheFiles()
 	files.push_back({ "a link to an index number no object has (4)", LevelName, { 0, 1, 4, 0 }, 0, false, false });
 	files.push_back({ "a module whose object isn't a module (3)", LevelName, { 3, 1, 0, 0 }, 0, false, false });
 	files.push_back({ "a module whose index number no object has (4)", LevelName, { 4, 1, 0, 0 }, 0, false, false });
-	files.push_back({ "a count of 1000 links, in a file that holds 1", LevelName, { 0, 1000, 1, 0 }, 0, false, false });
+	files.push_back({ "a count of 3 links, in a file that holds 1", LevelName, { 0, 3, 1, 0 }, 0, false, false });
+	files.push_back({ "a count of 5 links, more than the level's list of 4 modules", LevelName, { 0, 5, 0, 0, 1, 0, 2, 0, 0, 0, 1, 0 }, 0,
+		false, false });
+	files.push_back({ "a right file whose first link branches to place 7, past the last", LevelName, { 0, 2, 1, 7, 2, 0 }, 0, false, false,
+		false, 0, true });
 	files.push_back({ "a count of links below 0", LevelName, { 0, -1 }, 0, false, false });
 	files.push_back({ "a count of links so big that the size of its list wraps round", LevelName, { 0, CountThatWraps, 1, 0 }, 0, false, false });
 	files.push_back({ "a file that ends 2 bytes into a link", LevelName, { 0, 1, 1 }, 2, false, false });
@@ -464,11 +473,13 @@ static std::string ReadSourceFile(char const *name)
 	return all.str();
 }
 
-// The text with every // comment, space, tab and line end taken out
+// The text with every // comment, every line that starts with # (#if debug, #endif), and every space, tab and line end taken out: what a
+// Debug build compiles, when the # lines it reads are #if debug
 static std::string Squeezed(std::string const &text)
 {
 	std::string squeezed;
 	bool inComment = false;
+	bool lineStart = true;
 
 	for (size_t i = 0; i < text.size(); i++)
 	{
@@ -478,7 +489,7 @@ static std::string Squeezed(std::string const &text)
 		{
 			inComment = c != '\n';
 		}
-		else if (c == '/' && i + 1 < text.size() && text[i + 1] == '/')
+		else if ((c == '/' && i + 1 < text.size() && text[i + 1] == '/') || (c == '#' && lineStart))
 		{
 			inComment = true;
 		}
@@ -486,6 +497,8 @@ static std::string Squeezed(std::string const &text)
 		{
 			squeezed += c;
 		}
+
+		lineStart = c == '\n' || (lineStart && (c == ' ' || c == '\t' || c == '\r'));
 	}
 
 	return squeezed;
@@ -520,6 +533,14 @@ static void LoaderListsAreOwnMemory()
 
 	Check(found > 0 && notKept == 0, "  with -keeprif, each of its " + std::to_string(found) + " lists from the pool is made from AllocateMem instead (" +
 		std::to_string(notKept) + " aren't)");
+
+	// A Release build has no Link with AVP, and nothing in it frees a list from AllocateMem when the level ends, so the choice for a
+	// module with no links of its own is inside #if debug: Release keeps that list in the pool, as it always did
+	std::string::size_type const own = loader.find("MainScene.sm_module[i].m_vmptr = (VMODULE *)AllocateMem(sizeof(VMODULE) * (2));");
+	std::string::size_type const opened = own == std::string::npos ? own : loader.rfind("#if debug", own);
+	std::string::size_type const closed = own == std::string::npos ? own : loader.rfind("#endif", own);
+	Check(opened != std::string::npos && (closed == std::string::npos || closed < opened),
+		"  a Release build keeps a module with no links of its own in the pool: the AllocateMem choice for it is inside #if debug");
 }
 
 // One file, in this run: the level is built, the file read as a Debug game reads it, and what it did checked
@@ -592,14 +613,35 @@ static int RunOneFile(int which, char const *folder)
 		"  the infinite module and the two ends are given no links");
 	Check(KeepsItsOwnLinks(1) && KeepsItsOwnLinks(2), "  modules 1 and 2 keep their own links");
 
-	if (file.rightFile)
+	if (file.rightFile || file.branchPastEnd)
 	{
 		VMODULE const *const links = modules[2].m_vmptr;
 		bool const linked = links && links != ownLinks[0] && links[0].vmod_type == vmtype_vmodule && links[1].vmod_type == vmtype_vmodule &&
 			links[2].vmod_type == vmtype_term && links[0].vmod_mref.mref_ptr == &modules[3] && links[1].vmod_mref.mref_ptr == &modules[4];
 		Check(linked, "  module 0 is linked to modules 1 and 2, and to nothing else");
-		Check(linked && links[0].vmod_instr == vmodi_null && links[1].vmod_instr == vmodi_bra_vc && links[1].vmod_data.vmodidata_ptr == &links[2],
-			"  the link with branch 1 branches, to the end of the list, and the other doesn't");
+
+		// new memory here is 0xAB, so a part nobody set shows
+		bool zeroed = linked;
+
+		for (int n = 0; n < 2 && zeroed; n++)
+		{
+			zeroed = links[n].vmod_flags == 0 && links[n].vmod_angle == 0 && links[n].vmod_dir.vx == 0 && links[n].vmod_dir.vy == 0 &&
+				links[n].vmod_dir.vz == 0;
+		}
+
+		Check(zeroed, "  each new link's flags, direction and angle are 0, as the level loader makes them");
+
+		if (file.rightFile)
+		{
+			Check(linked && links[0].vmod_instr == vmodi_null && links[1].vmod_instr == vmodi_bra_vc && links[1].vmod_data.vmodidata_ptr == &links[2],
+				"  the link with branch 1 branches, to the end of the list, and the other doesn't");
+		}
+		else
+		{
+			Check(linked && links[0].vmod_instr == vmodi_bra_vc && links[0].vmod_data.vmodidata_ptr == &links[2] && links[1].vmod_instr == vmodi_null,
+				"  the branch to place 7, past the last link, lands on the end of the list");
+		}
+
 		Check(onScreen.empty(), "  nothing is said on the screen");
 	}
 	else
