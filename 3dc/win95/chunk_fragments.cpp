@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -73,7 +75,7 @@ Fragment_Type_Data_Chunk::Fragment_Type_Data_Chunk(Chunk_With_Children* const pa
 	char const * const start = data;
 	size_t length = 0;
 	frag_type_name = CopyNameFromChunk(start, chunk_bytes, data, &length);
-	data += (length+4)&~3;
+	StepPastName(start, chunk_bytes, data, length);
 
 	pad1 = ReadFromChunk<int>(start, chunk_bytes, data);
 	pad2 = ReadFromChunk<int>(start, chunk_bytes, data);
@@ -131,7 +133,7 @@ Fragment_Type_Shape_Chunk::Fragment_Type_Shape_Chunk(Chunk_With_Children* const 
 	char const * const start = data;
 	size_t length = 0;
 	name = CopyNameFromChunk(start, chunk_bytes, data, &length);
-	data += (length+4)&~3;
+	StepPastName(start, chunk_bytes, data, length);
 
 	num_fragments = ReadFromChunk<int>(start, chunk_bytes, data);
 	CheckPieceCount(this, num_fragments, "a fragment type's piece (FRGTYPSC)");   // 0 to MostPiecesFromOneBreak (added 2026-12-05 for the AvP port)

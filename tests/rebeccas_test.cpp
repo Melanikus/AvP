@@ -4066,6 +4066,31 @@ static void TestNamesStayInTheirChunks()
 		Parent_File = 0;
 	}
 
+	// StepPastName: past a name, its zero byte and the bytes to a multiple of 4, and never past the end of the chunk, even with nothing read there
+	// (added 2026-12-06 for the AvP port). The chunk here is 8 bytes, two names of 3 letters
+	{
+		char const twoNames[] = "abc\0efg";
+		char const * at = twoNames;
+
+		StepPastName(twoNames, 8, at, 3);
+		Check(at == twoNames + 4, "a name of 3 letters is stepped past with its zero byte: 4 bytes");
+
+		at = twoNames;
+		StepPastName(twoNames, 8, at, 4);
+		Check(at == twoNames + 8, "one of 4 letters takes 8: its zero byte, and 3 more to a multiple of 4");
+
+		at = twoNames + 4;
+		StepPastName(twoNames, 8, at, 3);
+		Check(at == twoNames + 8, "a name whose zero byte is the chunk's last byte is stepped past to the chunk's very end");
+
+		at = twoNames + 4;
+		StepPastName(twoNames, 6, at, 0);
+		Check(at == twoNames + 6, "a name with no zero byte in the 2 bytes left (none read, so no letters) stops at the chunk's end, not 2 bytes past it");
+
+		StepPastName(twoNames, 6, at, 0);
+		Check(at == twoNames + 6, "and at the end it stays at the end");
+	}
+
 	// placeAt, places and kindAt: see AcceptedWithNoZeroAnywhere (added 2026-11-14)
 	struct NameRow { MakesChunk make; int flagsAt; char const * what; int placeAt = -1; int places = 1; int kindAt = -1; int turnAt = -1; };
 	NameRow const rows[] =

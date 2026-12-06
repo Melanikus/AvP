@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   a path's list of points is measured against its chunk before it's made
 //   a path's number has to be a place in the list of paths
@@ -29,7 +31,7 @@ AVP_Path_Chunk::AVP_Path_Chunk(Chunk_With_Children* parent,const char* data,size
 	char const * const start = data;
 	size_t name_length=0;
 	PathName=CopyNameFromChunk(start,datasize,data,&name_length);
-	data+=(name_length+4)&~3;
+	StepPastName(start,datasize,data,name_length);
 	
 	PathID=ReadFromChunk<int>(start,datasize,data);
 
