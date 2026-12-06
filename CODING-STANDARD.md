@@ -12,7 +12,7 @@ later, after the hardening work.
 
 ## The rules
 
-### 1. Put `const` first for an enum type, and for a type from inside a template
+### 1. Put `const` first for an enum type, and for a type from inside a template; ask without `std::void_t`
 
 **Why:** Snyk Code, one of the scanners every change has to pass, can't read a declaration that has the word `enum` and then a
 `const` after the type's name. The compiler accepts it, so nothing else would tell you: the scanner just skips the whole file, and
@@ -47,17 +47,44 @@ line in `tests/net_start_test.cpp`, `std::map<...>::iterator const held = ...` w
 read all 651 (commit `93574994`). #58 had hit the same form earlier (`custom_maps_test`, commit `50280bf0`), but that fix changed
 two other forms at the same time, so it only agrees with this.
 
+**The third form,** found in December 2026: a class template partially specialised on `std::void_t<...>`, deriving from
+`std::true_type`. It's the usual way to ask the compiler whether some code can be written, and Snyk Code skips a file with it.
+Ask with two overloaded functions instead. The first exists only when the code can be written, and answers yes. The second takes
+anything, and answers no. A call with `0` picks the first whenever it exists, because `0` is an `int`, and an `int` is a closer
+match than "anything":
+
+```cpp
+template <typename T>                                                   // yes
+static auto BracesTakeANumberAsked(int) -> decltype(T{ 0 }, true) { return true; }
+template <typename T>
+static bool BracesTakeANumberAsked(...) { return false; }
+// and then BracesTakeANumberAsked<T>(0)
+
+template <typename T, typename = void>                                  // no: Snyk Code can't read this file
+struct BracesTakeANumber : std::false_type {};
+template <typename T>
+struct BracesTakeANumber<T, std::void_t<decltype(T{ 0 })>> : std::true_type {};
+```
+
+**How we know:** two scans each read all but one C and C++ file: 1114 of 1115 with `tests/object_type_test.cpp` written the
+"no" way (commit `9c1cb2a9`), and 1115 of 1116 with `tests/switch_light_enums_test.cpp` (commit `c8b23765`). Each time the file
+not read was a `.cpp`, and the test was the one `.cpp` its branch had changed. The next commit on each (`11842b4b` and `08231be6`)
+took out the specialisation and its `std::true_type` and `std::false_type`, changed nothing else, and both scans read every file.
+`alignof` and `std::underlying_type`, new in the same tests, stayed, so Snyk Code reads those. It isn't known which part of the
+form it can't read, the specialisation on `std::void_t` or deriving from `std::true_type`, so write neither.
+
 **What doesn't need it:** `const` after a plain type, a pointer or a template itself is read fine, and the repository is full of
 it: hundreds of lines such as `size_t const nBytesAsked`, `char *const keyName`, `std::vector<int> const numbers` and
 `std::string::size_type const tests`.
-Only the two forms above are known to stop the scan, so the rule is only about them.
+Only the three forms above are known to stop the scan, so the rule is only about them.
 
 **What enforces it:** two checks, and a pull request has to pass both.
 
 - The step "Refuse the forms Snyk Code can't read (CODING-STANDARD.md, rule 1)", in the job "Release checks on Ubuntu" in
   `.github/workflows/tests.yml`. It reads every C and C++ file in the repository, line by line, and names each line written
-  either way, with its file and line number. It reads lines, not code, so a comment written this way is refused too (say it
-  another way), and a declaration split over two lines isn't seen.
+  any of these ways, with its file and line number. For the third form it looks for `void_t` then `<`, the one part of that form
+  it can't do without, so any use of `std::void_t` is refused. It reads lines, not code, so a comment written this way is
+  refused too (say it another way), and a declaration split over two lines isn't seen.
 - The step "Fail if Snyk Code skipped any C/C++ file" in `.github/workflows/snyk.yml`. It counts the C and C++ files in the
   repository and the files Snyk Code read, and fails if they differ. It catches a file the first check misses, and anything
   else Snyk Code can't read, but it doesn't say which file it was.
