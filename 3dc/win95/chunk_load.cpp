@@ -1,4 +1,8 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a sub-shape's animation (a fragment's, a morph frame's or a skin's) is set up from the sub-shape as what it is, a chunk with children,
+//   never cast to a whole shape, which it isn't
+//   a shape's name is added up as an unsigned number, so even a name long enough to run over gives a defined result
 // Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
 //   a level with no list of pictures (no BMPNAMES) has no list of picture numbers to look in: each of its textured polygons is made a line, as one whose picture can't be had
 //   the level editor's count of missing pictures (R_SetEditorCountMissingPictures): each of the level's own pictures that can't be loaded is named in the log and counted, with the
@@ -434,16 +438,20 @@ int ShapeInMSL::HashPtrFunc(SHAPEHEADER *shp)
 	return (int)p;
 }
 
+// Which of the table's lists a shape's name goes in: its letters added up, capitals and small letters alike, and the last 6 bits kept.
+// They're added up as an unsigned number. A level file can hold a name long enough to add up past what a signed int holds (8,421,505
+// letters of 255), and C++ leaves what that does undefined, where an unsigned number just starts again from 0. A name too short to get
+// there, which is every name in the game's own files, goes in the same list either way (tests/level_pictures_test.cpp, 8).
 int ShapeInMSL::HashNameFunc(char const *nam)
 {
-	int v = 0;
+	unsigned int v = 0;
 
 	while (*nam)
 	{
 		v += (unsigned char)toupper(*nam++);
 	}
 
-	return v & SIM_HASH_MASK;
+	return (int)(v & SIM_HASH_MASK);
 }
 
 ShapeInMSL const *ShapeInMSL::GetByMSL(int pos)
@@ -2485,7 +2493,11 @@ void SetupAnimatedTextures(Shape_Chunk *sc, SHAPEHEADER *shp, Animation_Chunk *a
 }
 
 
-void SetupAnimatingShape(Shape_Chunk *sc, SHAPEHEADER *shp, Shape_Merge_Data_Chunk *smdc)
+// Sets up the animation (the ANIMSEQU sequences) in the game's copy of a shape. What holds it can be a shape, or a sub-shape: a fragment, a
+// frame of a door's morph or a skin, which the game copies the same way (copy_to_shapeheader). Only its children are asked for, so it's
+// taken as a chunk with children, which both are. It used to be cast to a whole shape, which a sub-shape isn't, and C++ leaves what that
+// does undefined, even though it seemed to work (tests/level_pictures_test.cpp, 7).
+void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_Data_Chunk *smdc)
 {
 	//create conversion between unmerged poly nos and merged poly nos
 	int *PolyConv = 0;
@@ -2990,6 +3002,8 @@ BOOL copy_to_shapeheader(
 			smdc = (Shape_Merge_Data_Chunk *)pCh;
 		}
 
+		// The one cast to a whole shape left here, and it holds: a sub-shape with texture animation (TEXTANIM) refuses the level
+		// (Shape_Sub_Shape_Chunk::post_input_processing, chunk_shape.cpp), so only a shape gets this far with one
 		SetupAnimatedTextures((Shape_Chunk *)shape, shphd, ac, smdc, local_max_index, local_tex_index_nos);
 	}
 
@@ -3003,7 +3017,7 @@ BOOL copy_to_shapeheader(
 			smdc = (Shape_Merge_Data_Chunk *)pCh;
 		}
 
-		SetupAnimatingShape((Shape_Chunk *)shape, shphd, smdc);
+		SetupAnimatingShape(shape, shphd, smdc);
 	}
 
 	return TRUE;
