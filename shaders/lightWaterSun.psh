@@ -1,0 +1,7 @@
+// AvPx's water lit per pixel, WITH THE SUN (added 2026-12-05 for the AvP port). It is lightWater.psh with its sun lines in: the sun's light,
+// its shadows and its glint on the water (see THE SUN ON THE WATER there). The game draws the lit water with this one only on a frame the sun
+// lights the walls, and with lightWater.psh on every other (AvPxWater_DrawOnCard in 3dc/d3d_render.cpp), so with no sun nothing changes.
+
+#define WATER_WITH_THE_SUN
+
+#include "lightWater.psh"
