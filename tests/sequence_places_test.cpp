@@ -241,8 +241,8 @@ static std::string WithoutSpaces(std::string const & text)
 }
 
 // The game's model building (build_hierarchy, projload.cpp) gets each sequence's frames in their places from get_frames_by_place, and
-// indexes no list by a frame's own frame_ref_no. When the frames don't fit, it builds nothing (it gives back 0), and the model's loader
-// stops the game on that 0, saying why, instead of writing through it.
+// indexes no list by a frame's own frame_ref_no. When there are none, or they don't fit, it builds nothing (it gives back 0), and the
+// model's loader stops the game on that 0, saying why, instead of writing through it.
 static void ModelBuildingUsesThePlaces()
 {
 	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
@@ -257,7 +257,7 @@ static void ModelBuildingUsesThePlaces()
 	Check(TimesIn(squeezed, "if(!seqi()->get_frames_by_place(&frame_array)||frame_array.empty()){return0;}") == 1,
 		"and when a sequence's frames don't fit their places, or there are none, it builds nothing: it gives back 0");
 	Check(TimesIn(squeezed, "if(!hd->hierarchy_root){Stop_On_Model(riffname,hd->hierarchy_name,"
-		"\"asequence'sframesdon'tfittheirplaces") == 1,
+		"\"asequencehasnoframes,ortheydon'tfittheirplaces") == 1,
 		"and the model's loader stops the game on that 0, saying why, before it writes through it");
 }
 
