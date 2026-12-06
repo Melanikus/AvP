@@ -278,11 +278,12 @@ static void TestTheListOfSaves()
 int main()
 {
 	// A folder of this run's own under Windows' folder for temporary files. GetTempPathA gives that folder's name, which ends with a
-	// '\' and is at most MAX_PATH + 1 letters long, and answers with its length, or 0 if it can't
+	// '\' and is at most MAX_PATH + 1 letters long, and answers with its length, or 0 if it can't. The call and the check both take the
+	// buffer's size from sizeof(temporary), so the two can't come apart: an answer as long as the buffer or longer means it didn't fit
 	char temporary[MAX_PATH + 2] = {};
-	DWORD const length = ::GetTempPathA(MAX_PATH + 2, temporary);
+	DWORD const length = ::GetTempPathA((DWORD)sizeof(temporary), temporary);
 
-	Check(length > 0 && length < MAX_PATH + 2, "Windows gives its folder for temporary files, where this run makes a folder of its own");
+	Check(length > 0 && length < sizeof(temporary), "Windows gives its folder for temporary files, where this run makes a folder of its own");
 	folder = std::string(temporary) + "save_file_read_test_files_" + std::to_string(::GetCurrentProcessId());
 	::CreateDirectoryA(folder.c_str(), NULL);
 
