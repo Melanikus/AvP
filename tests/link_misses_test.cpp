@@ -201,9 +201,14 @@ static void TestTheGameUsesIt()
 	Check(Has(Between(ReadSourceFile("3dc/avp/strategy_def.cpp"), "void DestroyAllStrategyBlocks(void)", "void AssignNewSBName("), "LinkMisses_LevelEnds();"),
 		"and that happens whenever every block is destroyed, at a level's end and at a restart");
 
-	std::string const setup = Between(ReadSourceFile("3dc/avp/win95/object_setup.cpp"), "bool LevelNameIsAPlacedNpc(const char *name)", "\n}\n");
-	Check(Has(setup, "for(LIF<BehaviourBlockData*> blif(&Behav_List);!blif.done();blif.next())")
-		&& Has(setup, "if (BehaviourIsAnNpcTheHostRuns(bbd->sb_type) && memcmp(&bbd->id, name, sizeof(bbd->id)) == 0)"),
+	// The NPCs' names are kept in a set as they join the level's list (placed_npc_names.h), and tests/placed_npc_names_test tries its
+	// answers against the walk of the list the game did before
+	std::string const setupFile = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
+	std::string const setup = Between(setupFile, "bool LevelNameIsAPlacedNpc(const char *name)", "\n}\n");
+	std::string const joins = Between(setupFile, "void AddToBehaviourList(", "void deallocate_behaviour_list()");
+	Check(Has(setup, "return placedNpcNames.Has(name);")
+		&& Has(joins, "if (BehaviourIsAnNpcTheHostRuns(sb_type))\n\t{\n\t\tplacedNpcNames.Add(&bbd->id);")
+		&& Has(setupFile, "static_assert(sizeof(BehaviourBlockData::id) == PlacedNpcNames::kNameBytes && SB_NAME_LENGTH == PlacedNpcNames::kNameBytes,"),
 		"a placed NPC is one in the level's own list, made here or not, with the whole name compared");
 
 	std::string const binary = Between(ReadSourceFile("3dc/avp/bh_binary_switch.cpp"), "void BinarySwitchBehaveFun(STRATEGYBLOCK* sbptr)", "\n}\n");
