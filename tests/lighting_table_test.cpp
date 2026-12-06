@@ -13,6 +13,9 @@
 // 2. A table that doesn't fit (8 x 8, in a chunk with room for 4 bytes of it) refuses the level, the log says why, and the chunk
 //    measures 44 bytes, the heading and the numbers it really holds, written back with a width and a number of levels of 0.
 // 3. The same for a width of -1, a number of levels of -1, and 65,536 x 65,536, whose product doesn't fit in a whole number.
+// 4. The lines one file writes to say why it's refused (added 2026-12-06 for the AvP port): a file goes on being read after a table
+//    refuses it, so a file of many tables that don't fit wrote a line for each. A file of MostRefusalLinesPerFile (chunk.hpp) and 12
+//    more writes as many lines as that most, and then one that says how many more there were, as the level's other refusals do.
 // The writer is only run on a chunk that measures 44 bytes: on the old code, a width of -1 would make it write past its block.
 //
 // The bytes are built in memory. No level file is written or read.
@@ -51,11 +54,13 @@ void avp_exit(int code)
 	exit(code);
 }
 
-// The level's log: the last line is kept, so a refusal can be seen to say why
+// The level's log: the last line is kept, so a refusal can be seen to say why, and the lines are counted
 static char lastLogLine[512] = { 0 };
+static int logLines = 0;
 
 void LogErrorStringC(const char * line)
 {
+	logLines++;
 	memset(lastLogLine, 0, sizeof(lastLogLine));
 	snprintf(lastLogLine, sizeof(lastLogLine) - 1, "%s", line ? line : "");
 }
@@ -179,6 +184,45 @@ static void TestATableThatDoesNotFit(int width, int levels, size_t tableBytes, c
 	Check(made.measured == LeastBytes && made.writtenAsExpected && made.widthWritten == 0 && made.levelsWritten == 0, measured);
 }
 
+// 4. The lines one file writes to say why it's refused. Every table that doesn't fit refuses the level, and the file's other chunks
+// go on being read after it
+static void TestManyTablesThatDoNotFit()
+{
+	puts("4. the lines one file writes to say why it's refused");
+
+	int const most = MostRefusalLinesPerFile;
+	int const many = most + 12;
+	int errorCode = 0;
+
+	PutTable(-1, 1, 0);
+	memset(lastLogLine, 0, sizeof(lastLogLine));
+	logLines = 0;
+
+	{
+		File_Chunk file;
+		Parent_File = &file;
+
+		for (int i = 0; i < many; i++)
+		{
+			file.DynCreate(chunkBytes);
+		}
+
+		errorCode = file.error_code;
+		Parent_File = 0;
+	}   // the file is let go here, as the loader lets go of a refused file, and that's when it says how many more there were
+
+	char what[160];
+	char rest[32];
+
+	snprintf(what, sizeof(what), "a file of %d tables that don't fit refuses the level", many);
+	Check(errorCode == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
+	snprintf(what, sizeof(what), "  and writes %d lines and one more, not %d (it wrote %d)", most, many, logLines);
+	Check(logLines == most + 1, what);
+	snprintf(rest, sizeof(rest), "%d more", many - most);
+	snprintf(what, sizeof(what), "  the last of them saying %s weren't written", rest);
+	Check(strstr(lastLogLine, rest) != 0, what);
+}
+
 int main()
 {
 	puts("The lighting table test");
@@ -196,6 +240,8 @@ int main()
 		"and the chunk measures 44 bytes");
 	TestATableThatDoesNotFit(65536, 65536, 0, "65,536 x 65,536, whose product doesn't fit in a whole number, refuses the level",
 		"and the chunk measures 44 bytes");
+
+	TestManyTablesThatDoNotFit();
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 
