@@ -1,6 +1,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   7: a sub-shape's animation, set up from the sub-shape itself, with no cast to a shape
 //   8: a shape's name long enough to add up past what a signed int holds
+//   9: a shape's texture names are the game's shape's own
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a stand-in for what the memory code now tells the game's sounds
 // Modified 2026-11-08 by Melanikus for the AvP port:
@@ -41,12 +42,17 @@
 //  8. Not about pictures either: the game finds a loaded shape by its name, through a table sorted by its letters added up. A level file
 //     can hold a name long enough to add up past what a signed int holds, which C++ leaves undefined, so they're added up unsigned.
 //     (Added 2026-12-06 for the AvP port.)
+//
+//  9. A shape's texture names are the game's shape's own. A level file's shape gives back its names, and the list that held them, when it
+//     goes (ChunkShape, chunk_type.cpp); the game's shape keeps a copy of each name, so nothing it has points into what was given back.
+//     Built with the address sanitizer, a read of memory that was given back stops the test. (Added 2026-12-06 for the AvP port.)
 
 #include <fstream>
 #include <memory>
 #include <sstream>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <string>
 #include <vector>
 
@@ -748,12 +754,9 @@ static void TestAnimatedShapeReach()
 
 // ---- 5. a level with no list of pictures ----
 
-// One triangle with a texture, whose picture number and list of texture coordinates are in its colour, as a level file gives it, made into
-// the game's shape (copy_to_shapeheader). Gives back the polygon's kind and colour as the game has them.
-static void ConvertOneTexturedTriangle(LevelFile &level, unsigned int colour, int *kind, unsigned int *convertedColour)
+// One triangle with a texture, whose picture number and list of texture coordinates are in its colour, as a level file gives it
+static void MakeTexturedTriangle(ChunkShape &triangle, unsigned int colour)
 {
-	ChunkShape triangle;
-
 	triangle.num_verts = 3;
 	triangle.v_list = new ChunkVectorInt[3];
 	triangle.v_normal_list = new ChunkVectorFloat[3];
@@ -797,6 +800,13 @@ static void ConvertOneTexturedTriangle(LevelFile &level, unsigned int colour, in
 		triangle.uv_list[0].vert[i].u = 0;
 		triangle.uv_list[0].vert[i].v = 0;
 	}
+}
+
+// Such a triangle made into the game's shape (copy_to_shapeheader). Gives back the polygon's kind and colour as the game has them.
+static void ConvertOneTexturedTriangle(LevelFile &level, unsigned int colour, int *kind, unsigned int *convertedColour)
+{
+	ChunkShape triangle;
+	MakeTexturedTriangle(triangle, colour);
 
 	SHAPEHEADER *made = 0;
 
@@ -1091,6 +1101,47 @@ static void TestALongShapeName()
 	Check(Has(hash, "\tunsigned int v = 0;\n") && !Has(hash, "\tint v = 0;\n"), "the game adds up a shape's name as an unsigned number");
 }
 
+// ---- 9. a shape's texture names are the game's shape's own ----
+
+// The level file's shape is made into the game's shape, and then let go, as it is once a level's file is let go; then the game's
+// shape's names are read. Twice, as for a level loaded, let go, and loaded again.
+static void TestTextureNamesAreTheGamesOwn()
+{
+	puts("9. a shape's texture names are the game's shape's own");
+
+	char const *const names[] = { "a.bmp", "b.bmp" };
+
+	for (int load = 1; load <= 2; load++)
+	{
+		LevelFile level;
+		level.LoadLevelNames(1);
+
+		SHAPEHEADER *made = 0;
+		ChunkShape *const shape = new ChunkShape;
+
+		MakeTexturedTriangle(*shape, 0);
+		shape->num_texfiles = 2;
+		shape->texture_fns = new char *[2];
+
+		for (int i = 0; i < 2; i++)
+		{
+			shape->texture_fns[i] = new char[strlen(names[i]) + 1];
+			memcpy(shape->texture_fns[i], names[i], strlen(names[i]) + 1);
+		}
+
+		local_scale = 1;
+		copy_to_shapeheader(&level.handle, *shape, made, &level.file, 0, level.handle.max_index, level.handle.tex_index_nos);
+
+		// the level file's shape goes, and its names and their list with it
+		delete shape;
+
+		char const *const *const kept = made ? made->sh_localtextures : 0;
+		Check(kept && kept[0] && !strcmp(kept[0], names[0]) && kept[1] && !strcmp(kept[1], names[1]) && kept[2] == 0,
+		      load == 1 ? "the game's shape keeps both names once the level file's shape has gone"
+		                : "and the same when the level is loaded again");
+	}
+}
+
 int main()
 {
 	TestTheLimit();
@@ -1101,6 +1152,7 @@ int main()
 	TestTheEditorsCount();
 	TestASubShapesAnimation();
 	TestALongShapeName();
+	TestTextureNamesAreTheGamesOwn();
 
 	printf("level_pictures_test: %d passed, %d failed\n", passed, failed);
 	printf("%d checks, %d failed\n", passed + failed, failed);   // the words run-units counts (2026-11-29)
