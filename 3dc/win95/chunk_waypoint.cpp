@@ -407,8 +407,8 @@ void Module_Waypoint_Chunk::TransferWaypointData(Module_Waypoint_Chunk* mwc_from
 }
 ///////////////////////////////////////////////////////////////////////////////
 
-// Both of these treat their parent as a module's data, and its parent as an object, so they can only be made there. All 285 and all
-// 1711 in the game's own levels are.
+// Both of these treat their parent as a module's data, and its parent as an object, so they can only be made there, and a module's data is
+// only made inside an object (chunk_object.cpp). All 285 and all 1711 in the game's own levels are.
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("AIMODMAS",AI_Module_Master_Chunk,"MODULEDT",Object_Module_Data_Chunk)
 
 AI_Module_Master_Chunk::AI_Module_Master_Chunk(Chunk_With_Children* parent,const char* data,size_t)

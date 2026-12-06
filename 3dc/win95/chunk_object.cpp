@@ -19,6 +19,8 @@
 //   a module's amount of echo has to be a real number
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   an item in a module's list of what it can see may have no flags, and a module only the flags a level maker can set
+// Modified 2026-12-06 for the AvP port:
+//   an object's module data is only made inside an object: the module chunks inside it take the chunk holding it for one
 
 #include <string>
 #include "chunk.hpp"
@@ -605,7 +607,11 @@ BOOL Object_Notes_Chunk::output_chunk (HANDLE &hand)
 
 
 ///////////////////////////////////////
-RIF_IMPLEMENT_DYNCREATE("MODULEDT",Object_Module_Data_Chunk)
+// Only made inside an object (RBOBJECT). A module's master and slave chunks inside it take the chunk holding it for an object: a slave hands
+// it to its master's list, and the game's AI setup takes every entry there for one of the level's objects (chunk_waypoint.cpp, projload.cpp).
+// Anywhere else it's a chunk nothing reads, kept as plain bytes, and the level still loads; the game only ever looks for it in an object. All
+// 13,376 in the game's own levels (the 93 files of Steam's avp_rifs and avp_huds) are inside an object. (Changed 2026-12-06 for the AvP port.)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("MODULEDT",Object_Module_Data_Chunk,"RBOBJECT",Object_Chunk)
 
 /*
 Children For Object_Module_Data_Chunk :
