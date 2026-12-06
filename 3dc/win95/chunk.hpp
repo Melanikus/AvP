@@ -195,6 +195,10 @@ public:
 
 	int error_code;
 
+	// How many times the level was refused while this file was read (RefuseTheLevel, chunk.cpp). Like error_code, it's kept on the file's
+	// outermost chunk, and every other chunk's stays 0. (Added 2026-12-06 for the AvP port.)
+	unsigned long refusals;
+
 	// this allows chunks with children to trap miscellaneous chunks
 	// that shouldn't be miscellaneous !!!
 	virtual BOOL r_u_miscellaneous()
@@ -553,6 +557,21 @@ inline void CheckRadius(float radius)
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 	}
 }
+
+// The most lines one file writes in the level's log to say why it's refused (RefuseTheLevel, chunk.cpp, which the checks below that
+// name their chunk go through). An error line goes to disk the moment it's written (logString.cpp), and the chunks a file holds go on
+// being read after one is refused, so a file of many bad chunks wrote a line for every one, and the game waited for every write. Past
+// this, a file's refusals are counted and not written, and when the file is let go one more line says how many there were
+// (Chunk::~Chunk). A file refused for a reason or two still writes every line. The game's own levels are refused for none. (Added
+// 2026-12-06 for the AvP port.)
+static int const MostRefusalLinesPerFile = 20;
+
+// Refuses the level being read, and writes the line it's given, which says why, in the level's log, unless the file has already written
+// MostRefusalLinesPerFile of them. The file is found from where, one of its chunks, or is Parent_File when where is 0. A check that
+// refuses the level for one chunk, while the file's other chunks go on being read, goes through this, so the most lines holds for it;
+// a refusal that stops the file's reading at once writes its one line itself (mishchnk.cpp). (Added 2026-12-05 for the AvP port; in
+// this header, and the most lines, 2026-12-06.)
+void RefuseTheLevel(Chunk * where, char const * line);
 
 // The most pieces one break can make. A shape that breaks (glass, a light, a crate) throws its pieces, each made as many times as its
 // count says, and every piece takes one of the game's display blocks (750 in all) for the second or so it lives. So each count has to be

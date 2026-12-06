@@ -23,6 +23,9 @@
 // 5. A fragment type made in code (SHPFRGTP, an editor's): the two spare numbers it writes are 0. Its maker set one of them from the
 //    other before the other was set, so a file saved with one carried whatever had been in that memory. The test makes it over
 //    memory that isn't 0, so that shows.
+// 6. The lines one file writes to say why it's refused (added 2026-12-06 for the AvP port): a fragment type of MostRefusalLinesPerFile
+//    (chunk.hpp) bad pieces writes a line for each; one of 128 bad pieces writes as many and then one line that says how many more there
+//    were; and the next file writes its own lines again.
 //
 // The bytes are built in memory. No level file is written or read.
 
@@ -56,11 +59,13 @@ void avp_exit(int code)
 	exit(code);
 }
 
-// The level's log: the last line is kept, so a refusal can be seen to say why
+// The level's log: the last line is kept, so a refusal can be seen to say why, and the lines are counted, so a file's can be seen to stop
 static char lastLogLine[512] = { 0 };
+static int logLines = 0;
 
 void LogErrorStringC(const char * line)
 {
+	logLines++;
 	memset(lastLogLine, 0, sizeof(lastLogLine));
 	snprintf(lastLogLine, sizeof(lastLogLine) - 1, "%s", line ? line : "");
 }
@@ -120,6 +125,7 @@ static int Load()
 	Parent_File = &file;
 
 	memset(lastLogLine, 0, sizeof(lastLogLine));
+	logLines = 0;
 	file.DynCreate(levelBytes);
 
 	if (file.error_code == 0)
@@ -337,6 +343,40 @@ static void TestTypeMadeInCode()
 	Parent_File = 0;
 }
 
+// 6. The lines one file writes to say why it's refused. One bad piece of a fragment type writes one line, and the type's pieces go on
+// being read after it, so a type of many bad pieces is many lines
+static void TestRefusalLines()
+{
+	puts("6. the lines one file writes to say why it's refused");
+
+	int const most = MostRefusalLinesPerFile;
+	int const many = (int)(sizeof(counts) / sizeof(counts[0]));   // more bad pieces than the lines a file writes
+	char what[160];
+	char rest[32];
+
+	FillCounts(-1);
+
+	PutTypePieces(counts, most);
+	snprintf(what, sizeof(what), "a fragment type of %d bad pieces refuses the level", most);
+	Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
+	snprintf(what, sizeof(what), "  and writes %d lines, one for each (it wrote %d)", most, logLines);
+	Check(logLines == most, what);
+	Check(strstr(lastLogLine, "FRGTYPSC") != 0, "  the last of them saying which chunk: no line of a count follows");
+
+	PutTypePieces(counts, many);
+	snprintf(what, sizeof(what), "a fragment type of %d bad pieces refuses the level", many);
+	Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
+	snprintf(what, sizeof(what), "  and writes %d lines and one more, not %d (it wrote %d)", most, many, logLines);
+	Check(logLines == most + 1, what);
+	snprintf(rest, sizeof(rest), "%d more", many - most);
+	snprintf(what, sizeof(what), "  the last of them saying %s weren't written", rest);
+	Check(strstr(lastLogLine, rest) != 0, what);
+
+	// the count is each file's own: the file read next writes its line
+	PutTypePieces(counts, 1);
+	Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED && logLines == 1, "the file read next, with one bad piece, writes its one line");
+}
+
 int main()
 {
 	TestOnePiecesCount();
@@ -344,6 +384,7 @@ int main()
 	TestTypePiecesInAll();
 	TestSoundRanges();
 	TestTypeMadeInCode();
+	TestRefusalLines();
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 

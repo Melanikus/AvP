@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   chunks can only sit so deep inside chunks, so a level file can't run the game off the end of its stack
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
@@ -7,6 +9,7 @@
 
 #include <string.h>
 #include <stdio.h>    // snprintf, for the refusals' log lines (added 2026-12-05 for the AvP port)
+#include <limits.h>   // ULONG_MAX: where a file's count of refusals stops (added 2026-12-06 for the AvP port)
 
 #include "chunk.hpp"
 #include "logstring.h"   // LogErrorStringC: the level's log says why a level is refused (added 2026-12-05 for the AvP port)
@@ -36,6 +39,17 @@ Chunk * Parent_File;
 
 Chunk::~Chunk()
 {
+	// A file refused more times than it wrote lines for (RefuseTheLevel) says how many more there were, as it's let go. A refused file is
+	// let go as soon as it's been read (try_load_rif, chunk_load.cpp), so this line follows the others. (Added 2026-12-06 for the AvP port.)
+	if (refusals > (unsigned long)MostRefusalLinesPerFile)
+	{
+		char line[192];
+
+		snprintf(line, sizeof(line), "level: %lu more refusals of this file aren't written; a file writes only its first %d",
+		         refusals - (unsigned long)MostRefusalLinesPerFile, MostRefusalLinesPerFile);
+		LogErrorStringC(line);
+	}
+
 	if (parent) {
 		if (parent->children == this) {
 			parent->children = next;
@@ -52,7 +66,7 @@ Chunk::~Chunk()
 }
 
 Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
-: error_code(0)
+: error_code(0), refusals(0)
 {
 	strncpy (identifier_store, _identifier, 8);
 	identifier_store[8] = 0;
@@ -151,16 +165,29 @@ void Chunk::fill_data_block_for_process(char * data_start)
 }
 
 // The checks of a level's numbers that say why in its log (chunk.hpp): the level is refused through its root, the file being read.
-// (Added 2026-12-05 for the AvP port.)
-static void RefuseTheLevel(Chunk * where, char const * line)
+// The file counts its refusals, and writes the lines of only its first MostRefusalLinesPerFile. (Added 2026-12-05 for the AvP port;
+// the count 2026-12-06.)
+void RefuseTheLevel(Chunk * where, char const * line)
 {
-	LogErrorStringC(line);
-
 	Chunk * const root = where ? where->GetRootChunk() : Parent_File;
 
-	if (root)
+	// with no file being read there's nothing to refuse, nor to count against: the line is written, as it always was
+	if (!root)
 	{
-		root->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		LogErrorStringC(line);
+		return;
+	}
+
+	root->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+
+	if (root->refusals < ULONG_MAX)
+	{
+		root->refusals++;
+	}
+
+	if (root->refusals <= (unsigned long)MostRefusalLinesPerFile)
+	{
+		LogErrorStringC(line);
 	}
 }
 
