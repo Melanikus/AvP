@@ -2,6 +2,8 @@
 // Modified 2026-12-06 for the AvP port:
 //   copy_rif_data, AvPxData_ReadWaterAgain and AvPxData_ReadSkyAgain hold the cap on what one file makes the game's log say
 //   (level_log.h FileLogCapHeld)
+//   an AI module's list of neighbours is asked whether a module is in it in one step (ai_module_neighbours.h), where it was walked for
+//   each entry the level file gives, which took minutes with a million entries
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
@@ -116,6 +118,7 @@
 #include "avpx_water_card.h"   // the card's water tiles (TileAt), for the floor's baked light at their corners (WaterFloorBase)
 #include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
 #include "md5.h"         // and its number is made from its name, as the level's own sounds' are
+#include "ai_module_neighbours.h"   // an AI module's list of neighbours, asked in one step whether a module is in it
 
 // object_setup.cpp's: one object for the level's list, made into the game's own when the level starts (create_strategies_from_list)
 void AddToBehaviourList(const char *name, const ObjectID &ID, AVP_BEHAVIOUR_TYPE sb_type, void *bhdata, int shapeindex,
@@ -2345,6 +2348,9 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 			Set_Progress_Bar_Position((int)(progress_start+progress_interval*.7));
 		}
 
+		// Each AI module's list of the modules next to it is made in this, one list after another (ai_module_neighbours.h)
+		AIModuleNeighbours neighbours(AIModuleArraySize);
+
 		for (i=0; i<mod_pos; i++)
 		{
 			Object_Module_Data_Chunk * omdc = 0;
@@ -2542,7 +2548,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 			AIMODULE* aim=&AIModuleArray[this_ai_module_index];
 
 			//build list of adjacent ai_modules
-			List<int> adjacent_aimodule_list; 
+			neighbours.StartTheNextList();
 
 			if (amc)
 			{
@@ -2557,12 +2563,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 						if(IsARealAIModule(adj_ai_module) && adj_ai_module!=this_ai_module_index)
 						{
 							//make sure not already in list
-							LIF<int> adjlif(&adjacent_aimodule_list);
-							for(;!adjlif.done();adjlif.next())
-							{
-								if(adjlif()==adj_ai_module) break;
-							}
-							if(adjlif.done())
+							if(!neighbours.Has(adj_ai_module))
 							{
 								if(ami().flags & AdjacentModuleFlag_InsideAdjacentModule)
 								{
@@ -2578,7 +2579,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 								ad_aim->alien_only=(ami().flags & AdjacentModuleFlag_Vertical)!=0;
 
 								entry_points[adj_ai_module].add_entry(ad_aim);
-								adjacent_aimodule_list.add_entry(adj_ai_module);
+								neighbours.Add(adj_ai_module);
 							}
 						}
 					}
@@ -2604,12 +2605,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 								if(IsARealAIModule(adj_ai_module) && adj_ai_module!=this_ai_module_index)
 								{
 									//make sure not already in list
-									LIF<int> adjlif(&adjacent_aimodule_list);
-									for(;!adjlif.done();adjlif.next())
-									{
-										if(adjlif()==adj_ai_module) break;
-									}
-									if(adjlif.done())
+									if(!neighbours.Has(adj_ai_module))
 									{
 										if(ami().flags & AdjacentModuleFlag_InsideAdjacentModule)
 										{
@@ -2627,7 +2623,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 										ad_aim->alien_only=(ami().flags & AdjacentModuleFlag_Vertical)!=0;
 
 										entry_points[adj_ai_module].add_entry(ad_aim);
-										adjacent_aimodule_list.add_entry(adj_ai_module);
+										neighbours.Add(adj_ai_module);
 									}
 								}
 							}
@@ -2636,19 +2632,13 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 				}
 			}
 
-			//setup adjacent modules
-			int adj_pos=0;
-			aim->m_link_ptrs=(AIMODULE**)PoolAllocateMem(sizeof(AIMODULE*)*(1+adjacent_aimodule_list.size()));
-			if(adjacent_aimodule_list.size())
+			//setup adjacent modules, in the order they joined the list
+			std::vector<int> const & adjacent_aimodules = neighbours.InOrder();
+			size_t adj_pos=0;
+			aim->m_link_ptrs=(AIMODULE**)PoolAllocateMem(sizeof(AIMODULE*)*(1+adjacent_aimodules.size()));
+			for(; adj_pos<adjacent_aimodules.size(); adj_pos++)
 			{
-			
-				while(adjacent_aimodule_list.size())
-				{
-					aim->m_link_ptrs[adj_pos]=&AIModuleArray[adjacent_aimodule_list.first_entry()];
-					adj_pos++;
-					adjacent_aimodule_list.delete_first_entry();
-					
-				}
+				aim->m_link_ptrs[adj_pos]=&AIModuleArray[adjacent_aimodules[adj_pos]];
 			}
 			aim->m_link_ptrs[adj_pos]=0;
 

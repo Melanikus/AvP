@@ -19,6 +19,12 @@
 //   added CheckTurn, which refuses a turn with a part that isn't a real number from -2 to 2
 //   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
 //   added RIF_IMPLEMENT_DYNCREATE_MADE_BY, the registration for a kind of chunk that has its own function to make it (2026-12-06)
+//   a chunk with children keeps its last child, so a new one joins in one step, and added MostChunksInALevel, the most chunks one
+//   file may make (2026-12-06)
+//   added first_child_named_remembered, which walks a chunk's children once for each name it's asked for, until a child joins or
+//   leaves (2026-12-06)
+//   the most chunks one file may make is 524,288, now that the loader looks for a chunk's kin once for each parent or file, not once for
+//   each chunk (2026-12-06)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -290,7 +296,8 @@ public:
 	virtual ~Chunk_With_Children();
 
 	Chunk_With_Children (Chunk_With_Children * parent, const char * identifier)
-		: Chunk (parent, identifier), children (NULL), set_aside_for_the_level (0) {}
+		: Chunk (parent, identifier), children (NULL), last_child (NULL), set_aside_for_the_level (0), chunks_made_for_the_level (0),
+		  remembered (0) {}
 
 	virtual size_t size_chunk ();
 
@@ -330,6 +337,11 @@ public:
 
 	// The first child of this name, whatever it was made as, plain bytes too. (Added 2026-12-05 for the AvP port.)
 	Chunk * first_child_named (const char *) const;
+
+	// The same answer as first_child_named, but the list is walked only the first time a name is asked for: the answer is kept, and
+	// forgotten when a child joins or leaves the list (Chunk's constructor and destructor). For a question each of many children asks
+	// their parent: walking the whole list for each, N children took N x N steps. (Added 2026-12-06 for the AvP port.)
+	Chunk * first_child_named_remembered (const char *) const;
 	unsigned count_children(char const *) const;
 
 	// Selective output functions, these are similar to the normal ones
@@ -352,11 +364,25 @@ protected:
 	// points to a doubly linked list
 	Chunk * children;
 
+	// The last chunk on that list, or none when it's empty, so a new child joins the end in one step (Chunk's constructor), and
+	// ~Chunk keeps it right. Only chunk.cpp changes the list. (Added 2026-12-06 for the AvP port.)
+	Chunk * last_child;
+
 private:
 
 	// What has been set aside so far for the level whose outermost chunk this is (SetAsideForTheLevel, below). Only the outermost
 	// chunk's count is used. (Added 2026-12-06 for the AvP port.)
 	long long set_aside_for_the_level;
+
+	// How many chunks have been made for the level whose outermost chunk this is (DynCreate, and MostChunksInALevel, below). Only the
+	// outermost chunk's count is used. (Added 2026-12-06 for the AvP port.)
+	int chunks_made_for_the_level;
+
+	// What first_child_named_remembered has found so far, or none (chunk.cpp). Forgotten when a child joins or leaves.
+	// (Added 2026-12-06 for the AvP port.)
+	mutable struct Remembered_Children * remembered;
+
+	void forget_remembered_children ();
 
 	friend bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
 
@@ -607,6 +633,22 @@ static long long const MostSetAsideForALevel = 64LL << 20;
 // its log says why: what says whose memory it is, naming its chunk. Every later ask for that level is refused too, with no more lines.
 // (Added 2026-12-06 for the AvP port.)
 bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char const * what);
+
+// HOW MANY CHUNKS ONE LEVEL MAY HAVE (added 2026-12-06 for the AvP port). Each chunk of a file is made as a piece of memory of its own,
+// however little the file gives it: a chunk can be just its 12-byte header, and is then made as 52 bytes (tests/many_chunks_test.cpp),
+// so a 32 MB level file could make 2.8 million of them, 145 MB.
+// The most is 524,288: a level file as big as one may be, 32 MB (kLevelFileMostBytes, level_file_sum.h), with 64 bytes for each chunk.
+// Every one of the 93 files in the game's folder holds more bytes for each chunk than that, unpacked, with its chunks counted as the
+// loader counts them here. The fewest: Staff_Hud with 66.0, MelPyth_MarWep with 78.0 and MelPyth_MarHUD with 78.9, three HUD models
+// found in the game's folder that aren't the game's own, and Hangar with 99.9, a level (measured 2026-12-06). So a file made as densely
+// as any of them reaches the most a level file may be before it reaches this. The game's own levels have at most 15,935 chunks
+// (Nost03_M), and the most empty chunks take 26 MB.
+// It was 65,536 while the loader still walked a list once for each chunk to find its kin: 32,768 hierarchies took 60 seconds to load,
+// and each doubling four times as long. Now each such search goes once for each parent or file (tests/chunk_lookups_test.cpp and
+// tests/hierarchy_lookups_test.cpp).
+// Past the most, nothing more is made, the level is refused, and its log says why (Chunk_With_Children::DynCreate). The count is kept
+// by the outermost chunk of the file, like what is set aside.
+static int const MostChunksInALevel = 524288;
 
 // A turn, which is how something is turned from where it started, is kept as four fractions, x, y, z and w. Each part of a real turn is
 // from -1 to 1, and one saved by a tool can be a rounding step past that, so each part has to be a real number from -2 to 2. The game

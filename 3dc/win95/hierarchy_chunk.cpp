@@ -12,9 +12,12 @@
 //   every sequence in a hierarchy's first section's long list has to have its header, even beside a compact list
 // Modified 2026-12-01 by Melanikus for the AvP port:
 //   a model's list of detail-level distances gives its distances only when it holds exactly ten
+// Modified 2026-12-06 for the AvP port:
+//   while a file loads, a section finds its object in the file's objects sorted by name, not by walking the file's whole list
 
 #include "hierarchy_chunk.hpp"
 #include "chunk_object.hpp"
+#include "mishchnk.hpp"   // File_Chunk::find_object_while_loading (added 2026-12-06 for the AvP port)
 #include "animation_objects.hpp"
 
 //macro for helping to force inclusion of chunks when using libraries
@@ -292,6 +295,19 @@ void Object_Hierarchy_Data_Chunk::find_object_for_this_section ()
 	if (!ob_name)
 	{
 		root->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		return;
+	}
+
+	// While a file loads, it has its objects sorted by name for this (File_Chunk::find_object_while_loading, mishchnk.cpp): walking the
+	// file's whole list for each section, N sections took N x N steps (measured 2026-12-06 with the game's loader: 16,384 hierarchies
+	// took 14 seconds to load, and 32,768 took 60). At any other time, or in a file whose outermost chunk isn't a level file's, the list
+	// is walked, as it always was. (Changed 2026-12-06 for the AvP port; tests/hierarchy_lookups_test.cpp.)
+	File_Chunk const * const file = dynamic_cast<File_Chunk const *> (root);
+	Object_Chunk * found = 0;
+
+	if (file && file->find_object_while_loading (ob_name, found))
+	{
+		*((Object_Chunk **)&object) = found;
 		return;
 	}
 

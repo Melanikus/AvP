@@ -3,6 +3,8 @@
 //   removed the declarations of code only the level editor used: the game itself never runs it; added a
 //   check on the object numbers a level file gives
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
+// Modified 2026-12-06 for the AvP port:
+//   assoc_with_shape_first_time, for the objects of a level file being read
 
 #ifndef _obchunk_hpp
 #define _obchunk_hpp 1
@@ -66,6 +68,10 @@ public:
 	Shape_Chunk * get_assoc_shape();
 
 	BOOL assoc_with_shape (Shape_Chunk *);
+
+	// assoc_with_shape for an object of a level file being read, which has no shape yet: it joins the shape's list without a walk
+	// of it (chunk_object.cpp says why that is safe)
+	BOOL assoc_with_shape_first_time (Shape_Chunk *);
 
 	BOOL deassoc_with_shape (Shape_Chunk *);
 
