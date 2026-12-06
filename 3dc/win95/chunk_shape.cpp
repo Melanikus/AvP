@@ -37,6 +37,8 @@
 //   (2026-12-06)
 //   a shape, a sub-shape or an animation frame holds one chunk of each kind of list: a second is kept as plain bytes, and the level is
 //   refused (2026-12-06)
+//   an animation frame's lists of points and normals, and an animation's and a frame's names, are given back by their own chunks
+//   when the animation never took them (2026-12-06)
 
 #include <stdio.h>
 #include <math.h>
@@ -963,12 +965,23 @@ Shape_Vertex_Chunk::Shape_Vertex_Chunk(Anim_Shape_Frame_Chunk * parent, const ch
 
 	ChunkVectorInt* v_list = new ChunkVectorInt[num_verts];
 	*(ChunkVectorInt**)&vert_data=v_list;
+	owns_points = true; // until the animation takes it for the frame (added 2026-12-06 for the AvP port)
 
 	for (i=0;i<num_verts;i++)
 	{
 		v_list[i] = *((ChunkVectorInt *) vtdata );
 		CheckPlace(v_list[i]);
 		vtdata+=sizeof(ChunkVectorInt);
+	}
+}
+
+// A frame's list of points the animation never took is given back here (owns_points, chunk_shape.hpp). (Added 2026-12-06 for the
+// AvP port.)
+Shape_Vertex_Chunk::~Shape_Vertex_Chunk()
+{
+	if (owns_points)
+	{
+		delete[] vert_data;
 	}
 }
 
@@ -1132,6 +1145,7 @@ Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Anim_Shape_Frame_Chunk * 
 	
 	ChunkVectorFloat* p_normal_list = new ChunkVectorFloat[num_polys];
 	*((ChunkVectorFloat**) &poly_norm_data) = p_normal_list;
+	owns_normals = true; // until the animation takes it for the frame (added 2026-12-06 for the AvP port)
 	
 	for (i=0;i<num_polys;i++)
 	{
@@ -1145,6 +1159,16 @@ Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Anim_Shape_Frame_Chunk * 
 	if (!normals_are_valid (p_normal_list, num_polys, num_polys))
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	}
+}
+
+// A frame's list of polygon normals the animation never took is given back here (owns_normals, chunk_shape.hpp). (Added 2026-12-06
+// for the AvP port.)
+Shape_Polygon_Normal_Chunk::~Shape_Polygon_Normal_Chunk()
+{
+	if (owns_normals)
+	{
+		delete[] poly_norm_data;
 	}
 }
 
@@ -3065,7 +3089,11 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 	{
 		return 0;
 	}
+	// The animation takes the name here, and each frame's name and lists below, and gives them back from then on (ChunkAnimSequence
+	// and ChunkAnimFrame, chunk_type.cpp); the chunks they came from keep only a look at them, and give back whatever the animation
+	// never took: an animation that stops part way takes only the frames before. (Added 2026-12-06 for the AvP port.)
 	sequence_data_store->name=assdc->name;
+	assdc->owns_name=false;
 	sequence_data_store->SequenceNum=assdc->SequenceNum;
 	sequence_data_store->flags=assdc->flags;
 	sequence_data_store->pad2=assdc->pad2;
@@ -3109,6 +3137,7 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 		if(!spnc) return 0;
 
 		caf->name=asfdc->name;
+		asfdc->owns_name=false;
 		caf->flags=asfdc->flags;
 		caf->num_interp_frames=asfdc->num_interp_frames;
 		caf->pad3=asfdc->pad3;
@@ -3116,9 +3145,11 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 
 		caf->num_verts=svc->num_verts;
 		caf->v_list=(ChunkVectorInt*)svc->vert_data;
+		svc->owns_points=false;
 
 		caf->num_polys=spnc->num_polys;
 		caf->p_normal_list=(ChunkVectorFloat*)spnc->poly_norm_data;
+		spnc->owns_normals=false;
 	}
 	return 1;
 }
@@ -3235,6 +3266,16 @@ Anim_Shape_Sequence_Data_Chunk::Anim_Shape_Sequence_Data_Chunk(Anim_Shape_Sequen
 	pad4=*(int*)data;
 	data+=4;
 	name=CopyNameFromChunk(chunk_start,chunk_bytes,data);
+	owns_name = true; // until the animation takes it (added 2026-12-06 for the AvP port)
+}
+
+// The name the animation never took is given back here (owns_name, chunk_shape.hpp). (Added 2026-12-06 for the AvP port.)
+Anim_Shape_Sequence_Data_Chunk::~Anim_Shape_Sequence_Data_Chunk()
+{
+	if (owns_name)
+	{
+		delete[] name;
+	}
 }
 
 void Anim_Shape_Sequence_Data_Chunk::fill_data_block(char* datastart)
@@ -3286,6 +3327,17 @@ Anim_Shape_Frame_Data_Chunk::Anim_Shape_Frame_Data_Chunk(Anim_Shape_Frame_Chunk*
 	pad4=*(int*)data;
 	data+=4;
 	name=CopyNameFromChunk(chunk_start,chunk_bytes,data);
+	owns_name = true; // until the animation takes it for the frame (added 2026-12-06 for the AvP port)
+}
+
+// The name the animation never took for a frame is given back here (owns_name, chunk_shape.hpp). (Added 2026-12-06 for the AvP
+// port.)
+Anim_Shape_Frame_Data_Chunk::~Anim_Shape_Frame_Data_Chunk()
+{
+	if (owns_name)
+	{
+		delete[] name;
+	}
 }
 
 
