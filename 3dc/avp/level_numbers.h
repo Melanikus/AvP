@@ -51,7 +51,7 @@ inline int LevelNumbers_TrackHealth(int health, int integrity)
 // The same rule gives each of a hierarchy's own sequences its time (projload.cpp, Global_Hierarchy_Store::build_time_list), from the
 // milliseconds in its OBASEQTM chunk. The old line there multiplied in an int, which ran past an int from 32,768 ms either way. It
 // had no real numbers in it, so every time up to 32,767 ms either way gets the same answer as before. No level or model Steam ships
-// has an OBASEQTM; the 5 other models we have use 0 to 6,700 ms.
+// has an OBASEQTM; 3 of the 5 other models we have hold one, from 0 to 6,700 ms.
 inline int LevelNumbers_SequenceTime(int milliseconds, int one_second)
 {
 	return LevelNumbers_HeldToAnInt((long long)milliseconds * one_second / 1000);
