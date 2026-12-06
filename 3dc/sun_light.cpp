@@ -1,0 +1,1165 @@
+// The sun the game is showing: its shadow picture, and its pass over the screen. Written 2026-12-05 for the AvP port.
+// See sun_light.h for what the sun is here, and for the sums.
+//
+// THE SHADOW PICTURE is made from the sun's own list of what casts (sun_casters.h): every still wall of the level, on the card with its
+// corners in the world. It is drawn once with the sun's own view (shaders/sunDepth.vsh), with both sides of every polygon, because a
+// room's ceiling is modelled only from below and the sun meets it from above, and with each polygon's own texture, so that a hole in
+// a texture lets the sun through (shaders/sunDepth.psh). It is made again only when one of three things changes: the
+// sun's direction, the level, or the card's pictures (a new screen size lets them all go).
+//
+// THE SKY PICTURE is a second picture of the same kind, made the same way, but looking STRAIGHT DOWN from above the level instead of
+// along the sun's rays. It answers one question for every place: is there open sky above it? A place under a roof has none, and so is
+// indoors. By day the shade is lit by the sky (sun_light.h, DAYLIGHT IN THE SHADE), and a room has no sky, so only a place that this
+// picture says is under the open sky gets the shade's share of the sun (asked for 2026-12-05: "any indoor module is not affected by sun").
+// The sun itself still comes in through a door, a window or a hole in a roof, as far as its rays reach. This picture doesn't change
+// with the sun, so it is made once for a level.
+//
+// The list is built the first time a sun is drawn on a level. A level whose list can't be built has no shadow picture, and then there
+// is no sun: a sun that lit the inside of every room would be worse than none.
+
+#include "sun_light.h"
+#include "sun_casters.h"
+#include "static_level.h"
+#include "TextureManager.h"
+#include "d3_func.h"
+#include "VertexDeclaration.h"
+#include "logString.h"
+
+#include <stdio.h>
+
+void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of the world for this frame
+
+// pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
+void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
+
+// The picture's side, in texels. Each texel covers the level's width over this, so a 400 m level gets about 10 cm a texel at the first
+// size. The second is tried if the card won't make the first.
+static const int kPictureSides[2] = { 4096, 2048 };
+
+static SunSums::Sun sunNow = { 242, 37, 0, 255, 237, 222 };   // the human sun's place and colour, at no strength: off until asked for
+
+static IDirect3DTexture9 *pictureTexture = 0;
+static IDirect3DSurface9 *pictureSurface = 0;
+static IDirect3DSurface9 *pictureDepth = 0;     // the card's own depth buffer for drawing the picture: it has to be the picture's size
+static int pictureSide = 0;
+static bool pictureFailed = false;
+
+// The sky picture, its depth buffer and its side. As fine as the sun's first size: on a level a kilometre across a texel is then about
+// 27 cm, and a coarser one could not tell a low ceiling from the floor under it (sunLook.fxh allows a place to be a few texels lower than
+// the picture says).
+static const int kSkyPictureSide = 4096;
+static IDirect3DTexture9 *skyTexture = 0;
+static IDirect3DSurface9 *skySurface = 0;
+static IDirect3DSurface9 *skyDepth = 0;
+static int skyMadeForLevel = 0;
+
+// The view straight down that the sky picture was made with
+static float skyLines[12];
+static float skyDeep = 1.0f;
+static float skyAcross = 1.0f;
+
+// What the picture in hand was made from. A picture is good only while all three still match.
+static int madeForLevel = 0;
+static float madeForDirection = -1.0f;
+static float madeForHeight = -1.0f;
+
+// WHERE THE SUN STANDS THIS MOMENT: what was set, or where the running day has brought it (sun_light.h, SunLight_RunDay)
+static float placeDirection = 242.0f;
+static float placeHeight = 37.0f;
+
+// The running day: how many real seconds one day takes (0: the sun stands still), where on the planet, and which minute of the day
+// it was at which moment of the machine's own clock
+static float daySeconds = 0.0f;
+static int dayLatitude = 32;
+static double dayStartMinutes = 0.0;
+static ULONGLONG dayStartedAt = 0;
+static double dayMinutesNow = 0.0;
+static bool dayStartSaid = false;
+
+// The show of suns (sun_light.h): whether it runs, which arc it is on, and whether the day is held at its first minute
+static bool showRuns = false;
+static int showArc = -1;
+static bool dayHeld = false;
+
+static void PutOnShowSun(int which);
+
+// Brings the sun to where the running day has it this moment. It reads the machine's clock and keeps nothing between calls, so it can
+// be asked any number of times a frame.
+static void PlaceTheSunNow()
+{
+	if (daySeconds <= 0.0f)
+	{
+		return;
+	}
+
+	// The day's clock starts the first time the sun is asked for after the day was set going, which is the first frame of a level that
+	// draws it: a day set going by a launch word must not run on while the level loads. A held day starts afresh every time it is asked.
+	if (!dayStartedAt || dayHeld)
+	{
+		dayStartedAt = GetTickCount64();
+
+		// said once for a day, not each time a look holds the day at its first minute (SunLight_HoldDay)
+		if (!dayStartSaid)
+		{
+			dayStartSaid = true;
+			LogString("sun: the running day's clock starts now");
+		}
+	}
+
+	double const secondsGone = (double)(GetTickCount64() - dayStartedAt) / 1000.0;
+
+	double const minutesGone = secondsGone * 1440.0 / (double)daySeconds;
+
+	// The show keeps only the arc from dawn to dusk, and each arc has the next star and air
+	if (showRuns)
+	{
+		double const arcLasts = (double)(SunSums::kShowArcEnds - SunSums::kShowArcStarts);
+		int const arc = (int)(minutesGone / arcLasts) % SunSums::kShowSuns;
+
+		if (arc != showArc)
+		{
+			showArc = arc;
+			PutOnShowSun(arc);
+		}
+
+		dayMinutesNow = (double)SunSums::kShowArcStarts + fmod(minutesGone, arcLasts);
+		SunSums::SunByTheClockExact(dayMinutesNow, dayLatitude, &placeDirection, &placeHeight);
+		return;
+	}
+
+	dayMinutesNow = fmod(dayStartMinutes + minutesGone, 1440.0);
+	SunSums::SunByTheClockExact(dayMinutesNow, dayLatitude, &placeDirection, &placeHeight);
+}
+
+// The sun's view the picture was made with, kept for every frame's pass
+static float sunLines[12];
+static float sunDeep = 1.0f;
+static float sunAcross = 1.0f;
+
+SunSums::Sun SunLight_Now()
+{
+	return sunNow;
+}
+
+void SunLight_Set(const SunSums::Sun &sun)
+{
+	sunNow = sun;
+	placeDirection = (float)sun.direction;
+	placeHeight = (float)sun.height;
+}
+
+// The air of the world being shown, and the sky's look it gave the last frame (sun_light.h, THE AIR OF A WORLD)
+static int airNow = 0;
+static float skyLook[SunSums::kSkyLookNumbers] = { 0 };
+// the star's true width for the frame the sky's look was last made for, in times our sun's: its shadows' edges are as soft
+static float shadowsWidth = 1.0f;
+
+// How thick the lattice is, under 0 for "none asked for" (then as thick as the star needs, ThicknessNow below), and whether it is the
+// mirror kind (sun_light.h, HOW THICK A LATTICE IS)
+static float latticeThick = -1.0f;
+static bool latticeMirror = false;
+static SunSums::Air airShown;
+
+void SunLight_SetLattice(int hundredths)
+{
+	latticeThick = (hundredths < 0) ? -1.0f : SunSums::HeldThickness((float)hundredths / 100.0f);
+}
+
+void SunLight_SetLatticeMirror(bool mirror)
+{
+	latticeMirror = mirror;
+}
+
+static float StarWidthNow();
+
+// The lattice's thickness for the sums. When none was asked for, a compound's lattice is as thick as its cargo can bear (bears,
+// sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR). Any other, an element's, is as thick as its star needs (ruled 2026-12-06: how
+// thick a lattice has to be is worked out here, not picked by the player): 2 for a star that is only a point in a bare sky, the hot
+// ones and the pulsar, whose world then sits ten times closer, and 1 for every other. LATTICE OFF's answer and help say this, and
+// view_switches_test ties them to this function's three ways out, so a new one fails there until the words are looked at again.
+static float ThicknessNow()
+{
+	if (latticeThick >= 0.0f)
+	{
+		return latticeThick;
+	}
+
+	// a compound cargo has the thickness its lattice can bear (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR)
+	float const bears = SunSums::EffectsOf(SunSums::AirOf(airNow).name).bears;
+
+	if (bears > 0.0f)
+	{
+		return SunSums::HeldThickness(bears);
+	}
+
+	return (StarWidthNow() < SunSums::kPinpointUnder) ? 2.0f : 1.0f;
+}
+
+// How big the CDSE-QDOT lattice's dots are, 0 to SunSums::kLargestDots, or -1 for none asked for: the lattice's own colours (sun_light.h,
+// DOTS THAT TUNE A SKY)
+static int dotsNow = -1;
+
+void SunLight_SetDots(int dots)
+{
+	dotsNow = SunSums::HeldDots(dots);
+}
+
+// how much of the level's own sky is left (sun_light.h, SunLight_SetSkyLeft)
+static float skyLeft = 1.0f;
+
+void SunLight_SetSkyLeft(float share)
+{
+	// written so a share that is not a number gets 1
+	skyLeft = (share >= 0.0f && share <= 1.0f) ? share : 1.0f;
+}
+
+float SunLight_SkyLeft()
+{
+	return skyLeft;
+}
+
+// Whether the star is a black hole (sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for the AvP port)
+static bool holeAsked = false;
+
+// The share of the air's own colour left in the sky: the star's share, but none at all at a quarter or less. A tenth of an orange
+// sky is still a brown one behind the stars (asked: "why is the background brown and not black?"), and that little light is a night.
+// Under a black hole it is always night, whatever the share: a hole gives no light (ruled 2026-12-06, "blackholes light up nothing")
+static float AirColourLeft()
+{
+	return (!holeAsked && skyLeft > 0.25f) ? skyLeft : 0.0f;
+}
+
+const SunSums::Air &SunLight_AirNow()
+{
+	// the dots' colour first, so the thickness then works on it as on any lattice's own colours: at thickness 0, no lattice, the sky
+	// is Earth's whatever the dots (sun_light.h, DOTS THAT TUNE A SKY)
+	SunSums::Air tuned;
+
+	SunSums::AirWithDots(SunSums::AirOf(airNow), dotsNow, &tuned);
+	SunSums::AirAtThickness(tuned, ThicknessNow(), latticeMirror, &airShown);
+	return airShown;
+}
+
+void SunLight_SetAir(int which)
+{
+	airNow = (which < 0 || which >= SunSums::kAirs) ? 0 : which;
+}
+
+// How much of the cargo's effects show now (SunSums::CargoShows)
+static float CargoShows()
+{
+	return SunSums::CargoShows(SunSums::AirIsALattice(SunSums::AirOf(airNow)), latticeMirror, ThicknessNow());
+}
+
+void SunLight_SkyFill(int *sky)
+{
+	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(airNow).name);
+
+	SunSums::SkyWithCargo(sunNow, SunLight_HeightNow(), SunLight_AirNow(), does, CargoShows(), sky);
+
+	// under a pulsar the whole sky flashes with it; a cargo with an afterglow holds each flash and fades in its own time
+	// (sun_light.h, A GLOW THAT EACH FLASH REINFORCES)
+	static float glowHeld = 1.0f;
+	static ULONGLONG glowAt = 0;
+	ULONGLONG const now = GetTickCount64();
+
+	glowHeld = SunSums::GlowHeld(glowHeld, SunLight_PulseNow(), (float)(now - glowAt) / 1000.0f, does.afterglow * CargoShows());
+	glowAt = now;
+
+	for (int colour = 0; colour < 3; colour++)
+	{
+		// and under a star left a share of its light, the same share of the sky (sun_light.h, SunLight_SetSkyLeft)
+		sky[colour] = (int)((float)sky[colour] * glowHeld * AirColourLeft());
+	}
+}
+
+const float *SunLight_SkyLook()
+{
+	return skyLook;
+}
+
+// How many times a minute the star turns, 0 for a star that doesn't flash (sun_light.h, A PULSAR FOR A SUN)
+static int pulsarTurns = 0;
+
+void SunLight_SetPulsar(int turnsAMinute)
+{
+	pulsarTurns = SunSums::ClampPulsarTurns(turnsAMinute);
+
+	// a star is a pulsar or a black hole, never both: a pulsar ends the black hole
+	if (pulsarTurns > 0)
+	{
+		holeAsked = false;
+	}
+}
+
+void SunLight_SetHole(bool hole)
+{
+	holeAsked = hole;
+
+	// and a black hole stops a pulsar's flashing
+	if (hole)
+	{
+		pulsarTurns = 0;
+	}
+}
+
+bool SunLight_IsHole()
+{
+	return holeAsked;
+}
+
+// How far through its turn the pulsar is, 0 to 1, by the machine's own clock. Only asked while there is a pulsar.
+static float PulsarTurnedNow()
+{
+	ULONGLONG const oneTurn = 60000 / (ULONGLONG)((pulsarTurns > 0) ? pulsarTurns : 1);
+
+	return (float)(GetTickCount64() % oneTurn) / (float)oneTurn;
+}
+
+static int jetsLook = 1;
+
+void SunLight_SetJetsLook(int which)
+{
+	jetsLook = (which == 2) ? 2 : 1;
+}
+
+// Which kind of bank the clouds in a lattice are drawn with: 1 the game's picture, 2 made in the shader (sun_light.h, SunLight_SetBanksLook)
+static int banksLook = 1;
+
+void SunLight_SetBanksLook(int which)
+{
+	banksLook = (which == 2) ? 2 : 1;
+}
+
+float SunLight_PulseNow()
+{
+	if (pulsarTurns <= 0)
+	{
+		return 1.0f;
+	}
+
+	return SunSums::PulseAt(PulsarTurnedNow());
+}
+
+bool SunLight_IsOn()
+{
+	return sunNow.strength > 0;
+}
+
+float SunLight_HeightNow()
+{
+	PlaceTheSunNow();
+	return placeHeight;
+}
+
+void SunLight_WayNow(float *way)
+{
+	PlaceTheSunNow();
+	SunSums::WayToSun(placeDirection, placeHeight, way);
+}
+
+bool SunLight_LightsNow()
+{
+	return SunLight_IsOn() && SunLight_HeightNow() > -SunSums::kTwilightEnds;
+}
+
+bool SunLight_HidesTheStars()
+{
+	// a star left a quarter of its light or less (SunLight_SetSkyLeft) is no day: the level's stars stay out round it. A black hole gives
+	// no light at all (ruled 2026-12-06): the stars are out round it at every hour
+	return !holeAsked && SunLight_IsOn() && SunLight_SkyLeft() > 0.25f && SunLight_HeightNow() > -SunSums::kTwilightEnds * 0.5f;
+}
+
+void SunLight_RunDay(float secondsADay, int latitude, int startMinutes)
+{
+	// stopping leaves the sun where the day had brought it
+	PlaceTheSunNow();
+
+	// never shorter than the shortest day, and 0 (stopped) for none (sun_light.h, THE SHORTEST DAY; changed 2026-12-06 for the AvP port)
+	daySeconds = SunSums::HeldDaySeconds(secondsADay);
+	dayLatitude = latitude;
+	dayStartMinutes = (double)startMinutes;
+	dayStartedAt = 0;
+	dayStartSaid = false;
+
+	// a day set going by hand ends a show
+	showRuns = false;
+	showArc = -1;
+}
+
+// Gives the sun, the air and the pulsar's turning of one of the show's arcs, and says its name
+static void PutOnShowSun(int which)
+{
+	SunSums::ShowSun const &show = SunSums::ShowSunNumber(which);
+
+	bool const pulsar = show.star == SunSums::kShowPulsar;
+	SunSums::Star const &star = SunSums::StarNumber(pulsar ? 0 : show.star);
+
+	sunNow.red = pulsar ? SunSums::kPulsarRed : star.red;
+	sunNow.green = pulsar ? SunSums::kPulsarGreen : star.green;
+	sunNow.blue = pulsar ? SunSums::kPulsarBlue : star.blue;
+
+	// through the one place that holds the flashes under their limit
+	SunLight_SetPulsar(show.pulsarTurns);
+
+	// every arc of the show is a star, never a black hole
+	SunLight_SetHole(false);
+
+	for (int air = 0; air < SunSums::kAirs; air++)
+	{
+		if (strcmp(SunSums::AirOf(air).name, show.air) == 0)
+		{
+			airNow = air;
+		}
+	}
+
+	LogString(std::string("sun: the show: ") + show.name);
+}
+
+void SunLight_RunShow(float secondsADay)
+{
+	if (secondsADay <= 0.0f)
+	{
+		SunLight_RunDay(0.0f, dayLatitude, 0);
+		return;
+	}
+
+	if (!SunLight_IsOn())
+	{
+		SunLight_Set(SunSums::HumanSun());
+	}
+
+	SunLight_RunDay(secondsADay, 32, SunSums::kShowArcStarts);
+	showRuns = true;
+}
+
+const char *SunLight_ShowName()
+{
+	return (showRuns && showArc >= 0) ? SunSums::ShowSunNumber(showArc).name : 0;
+}
+
+bool SunLight_ShowRuns()
+{
+	return showRuns;
+}
+
+// How wide the star's disc is in the sky, in times our sun's (sun_light.h, HOW BIG A STAR LOOKS): a named star's own width, known by
+// its colour; nothing for a pulsar, which is a point; a black hole's given width (SunSums::kHoleWidth); and our sun's for a colour
+// that is no named star's.
+static float StarWidthNow()
+{
+	// a black hole has no width of its own, so it is given one (sun_light.h, A BLACK HOLE FOR A SUN)
+	if (holeAsked)
+	{
+		return SunSums::kHoleWidth;
+	}
+
+	// any star that flashes is a pulsar, whatever colour it was given
+	if (pulsarTurns > 0)
+	{
+		return 0.0f;
+	}
+
+	for (int which = 0; which < SunSums::kStars; which++)
+	{
+		SunSums::Star const &named = SunSums::StarNumber(which);
+
+		if (named.red == sunNow.red && named.green == sunNow.green && named.blue == sunNow.blue)
+		{
+			return named.width;
+		}
+	}
+
+	return 1.0f;
+}
+
+static bool labelShown = false;
+
+void SunLight_ShowLabel(bool shown)
+{
+	labelShown = shown;
+}
+
+const char *SunLight_Label()
+{
+	static char label[240];
+	char star[60];
+	float bareAway = 0.0f;       // how far a bare world sits from this star, in times our distance from the sun; 0 for a star with no name
+	float acrossKm = 0.0f;
+
+	if (!labelShown || !SunLight_IsOn())
+	{
+		return 0;
+	}
+
+	// the star by its name if its colour is a named one, or else by its colour's three numbers
+	_snprintf(star, sizeof(star) - 1, "%d %d %d", sunNow.red, sunNow.green, sunNow.blue);
+	star[sizeof(star) - 1] = 0;
+
+	for (int which = 0; which < SunSums::kStars; which++)
+	{
+		SunSums::Star const &named = SunSums::StarNumber(which);
+
+		if (named.red == sunNow.red && named.green == sunNow.green && named.blue == sunNow.blue)
+		{
+			_snprintf(star, sizeof(star) - 1, "%s", named.name);
+			star[sizeof(star) - 1] = 0;
+			bareAway = SunSums::StarAway(which);
+			acrossKm = SunSums::StarAcrossKm(named.width, bareAway);
+		}
+	}
+
+	// any star that flashes is a pulsar, whatever colour it was given
+	if (pulsarTurns > 0)
+	{
+		_snprintf(star, sizeof(star) - 1, "A PULSAR");
+		star[sizeof(star) - 1] = 0;
+		bareAway = SunSums::kPulsarAway;
+		acrossKm = SunSums::kPulsarAcrossKm;
+	}
+
+	// a black hole, whatever colour it was given: the huge one, the one shown (sun_light.h, A BLACK HOLE). How wide it is, is its
+	// shadow's width, the black that no light comes back out of
+	if (holeAsked)
+	{
+		SunSums::Hole const &hole = SunSums::HoleOf(SunSums::kHugeHole);
+
+		_snprintf(star, sizeof(star) - 1, "%s", hole.name);
+		star[sizeof(star) - 1] = 0;
+		bareAway = hole.away;
+		acrossKm = SunSums::HoleShadowAcrossKm(hole);
+	}
+
+	// an air whose shield takes some of the star's light is one of the made-up lattices (sun_light.h, THE LATTICE)
+	SunSums::Air const &air = SunSums::AirOf(airNow);
+	bool const lattice = SunSums::AirIsALattice(air);
+	char flashes[40] = "";
+
+	// the label is drawn at twice the font and only if its widest line fits the screen, so its words are kept short: the turns a
+	// minute, and the lattice's thickness, are said in as few words as are clear (shortened 2026-12-06 for the longest compound names)
+	if (pulsarTurns > 0)
+	{
+		_snprintf(flashes, sizeof(flashes) - 1, ", %d A MINUTE", pulsarTurns);
+		flashes[sizeof(flashes) - 1] = 0;
+	}
+
+	char thickness[48] = "";
+
+	if (lattice && latticeMirror)
+	{
+		_snprintf(thickness, sizeof(thickness) - 1, " MIRROR, NO DISC");
+	}
+	else if (lattice)
+	{
+		// the thickness asked for, or with none asked the one the cargo bears or the star needs
+		float const thick = ThicknessNow();
+		// in tenths, with whole numbers only, so the machine's own way of writing a decimal does not come into it
+		int const closerTenths = (int)(SunSums::CloserUnderThickness(thick) * 10.0f + 0.5f);
+
+		_snprintf(thickness, sizeof(thickness) - 1, " THICK %d, %d.%dX CLOSER", (int)(thick * 100.0f + 0.5f), closerTenths / 10, closerTenths % 10);
+	}
+
+	thickness[sizeof(thickness) - 1] = 0;
+	// the second line, for a star with a name: how far away and how wide, in kilometres, each a number times a power of ten, and round a
+	// black hole how fast time runs on the world. Whole numbers only, so the machine's own way of writing a decimal does not come into it.
+	char sizes[80] = "";
+
+	if (bareAway > 0.0f)
+	{
+		int away = 0;
+		int awayPower = 0;
+		int across = 0;
+		int acrossPower = 0;
+		float const closer = lattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
+		char clocks[32] = "";
+
+		// round a black hole, how fast a clock on the world runs against one far away, in hundredths (sun_light.h, A BLACK HOLE,
+		// CLOCKS): 1.00 for a bare world, down to 0.87 under a lattice of thickness 3
+		if (holeAsked)
+		{
+			int const clockHundredths = (int)(SunSums::HoleClockRateAt(SunSums::HoleOf(SunSums::kHugeHole), closer) * 100.0f + 0.5f);
+
+			_snprintf(clocks, sizeof(clocks) - 1, ", TIME RUNS %d.%02dX", clockHundredths / 100, clockHundredths % 100);
+			clocks[sizeof(clocks) - 1] = 0;
+		}
+
+		SunSums::InPowersOfTen(SunSums::StarAwayKm(bareAway, closer), &away, &awayPower);
+		SunSums::InPowersOfTen(acrossKm, &across, &acrossPower);
+		_snprintf(sizes, sizeof(sizes) - 1, "\n%d.%d X 10^%d KM AWAY, %d.%d X 10^%d KM DIAMETER%s", away / 10, away % 10, awayPower, across / 10,
+			across % 10, acrossPower, clocks);
+		sizes[sizeof(sizes) - 1] = 0;
+	}
+
+	_snprintf(label, sizeof(label) - 1, "STAR: %s%s   %s: %s%s%s%s", star, flashes, lattice ? "UPPER ATMOSPHERE" : "AIR", air.name, lattice ? " LATTICE" : "", thickness, sizes);
+	label[sizeof(label) - 1] = 0;
+	return label;
+}
+
+void SunLight_HoldDay(bool held)
+{
+	dayHeld = held;
+}
+
+bool SunLight_DayIsRunning()
+{
+	return daySeconds > 0.0f;
+}
+
+// THE SKY A LEVEL CHOSE (sun_light.h, SunSums::SkyKeeper): this file's own, copied out and back whole
+static SunSums::SkyKeeper skyKeeper;
+
+// The sky as it is now: every field of SkyChoices, copied out of this file's own, by name. A field left out here or in PutChoices would
+// carry one level's own sky into the next level; view_switches_test (TheSkyKeptWhole) fails if either leaves one out.
+static SunSums::SkyChoices ChoicesNow()
+{
+	SunSums::SkyChoices now = {};
+
+	now.sun = sunNow;
+	now.direction = placeDirection;
+	now.height = placeHeight;
+	now.daySeconds = daySeconds;
+	now.dayLatitude = dayLatitude;
+	now.dayStartMinutes = dayStartMinutes;
+	now.dayStartedAt = dayStartedAt;
+	now.showRuns = showRuns;
+	now.showArc = showArc;
+	now.air = airNow;
+	now.latticeThick = latticeThick;
+	now.latticeMirror = latticeMirror;
+	now.dots = dotsNow;
+	now.skyLeft = skyLeft;
+	now.pulsarTurns = pulsarTurns;
+	now.hole = holeAsked;
+	now.jetsLook = jetsLook;
+	now.banksLook = banksLook;
+	now.label = labelShown;
+	return now;
+}
+
+// The sky given back: every field of SkyChoices into this file's own, by name (ChoicesNow says why each one)
+static void PutChoices(SunSums::SkyChoices const &choices)
+{
+	sunNow = choices.sun;
+	placeDirection = choices.direction;
+	placeHeight = choices.height;
+	daySeconds = choices.daySeconds;
+	dayLatitude = choices.dayLatitude;
+	dayStartMinutes = choices.dayStartMinutes;
+	dayStartedAt = choices.dayStartedAt;
+	showRuns = choices.showRuns;
+	showArc = choices.showArc;
+	airNow = choices.air;
+	latticeThick = choices.latticeThick;
+	latticeMirror = choices.latticeMirror;
+	dotsNow = choices.dots;
+	skyLeft = choices.skyLeft;
+	pulsarTurns = choices.pulsarTurns;
+	holeAsked = choices.hole;
+	jetsLook = choices.jetsLook;
+	banksLook = choices.banksLook;
+	labelShown = choices.label;
+}
+
+bool SunLight_GiveBackSky()
+{
+	SunSums::SkyChoices given = {};
+
+	if (!skyKeeper.GiveBack(&given))
+	{
+		return false;
+	}
+
+	PutChoices(given);
+	LogString("sun: the last level's own sky is taken off: the sky is as it was before that level");
+	return true;
+}
+
+void SunLight_KeepSky()
+{
+	skyKeeper.Keep(ChoicesNow());
+}
+
+template <typename Thing>
+static void GiveBack(Thing *&thing)
+{
+	if (thing)
+	{
+		thing->Release();
+		thing = 0;
+	}
+}
+
+void SunLight_Release()
+{
+	GiveBack(pictureSurface);
+	GiveBack(pictureDepth);
+	GiveBack(pictureTexture);
+	GiveBack(skySurface);
+	GiveBack(skyDepth);
+	GiveBack(skyTexture);
+	pictureSide = 0;
+	madeForLevel = 0;
+	skyMadeForLevel = 0;
+
+	// a reset can change what the card can do, so it's worth trying again
+	pictureFailed = false;
+}
+
+// Makes the empty picture and its depth buffer, at the largest side the card gives. false if it gives neither.
+static bool HavePicture(LPDIRECT3DDEVICE9 device)
+{
+	if (pictureSurface && pictureDepth && skySurface && skyDepth)
+	{
+		return true;
+	}
+
+	if (pictureFailed)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < 2; i++)
+	{
+		int const side = kPictureSides[i];
+
+		if (SUCCEEDED(device->CreateTexture(side, side, 1, D3DUSAGE_RENDERTARGET, D3DFMT_R32F, D3DPOOL_DEFAULT, &pictureTexture, NULL))
+			&& SUCCEEDED(pictureTexture->GetSurfaceLevel(0, &pictureSurface))
+			&& SUCCEEDED(device->CreateDepthStencilSurface(side, side, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &pictureDepth, NULL))
+			&& SUCCEEDED(device->CreateTexture(kSkyPictureSide, kSkyPictureSide, 1, D3DUSAGE_RENDERTARGET, D3DFMT_R32F, D3DPOOL_DEFAULT, &skyTexture, NULL))
+			&& SUCCEEDED(skyTexture->GetSurfaceLevel(0, &skySurface))
+			&& SUCCEEDED(device->CreateDepthStencilSurface(kSkyPictureSide, kSkyPictureSide, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &skyDepth, NULL)))
+		{
+			pictureSide = side;
+			return true;
+		}
+
+		SunLight_Release();
+	}
+
+	pictureFailed = true;
+	LogString("sun: the card wouldn't make the shadow picture and the sky picture, so there is no sun until the device resets");
+	return false;
+}
+
+// Draws the whole level into one of the two pictures, seen along lines (SunView's three lines: the sun's view, or the view straight
+// down). Where the card draws to is put back before this returns, whatever happened.
+static bool MakePicture(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *picture, IDirect3DSurface9 *pictureItsDepth, const float *lines, const SunCasterRun *runs, int count)
+{
+	IDirect3DSurface9 *screenWas = 0;
+	IDirect3DSurface9 *depthWas = 0;
+	D3DVIEWPORT9 viewWas;
+
+	if (FAILED(device->GetRenderTarget(0, &screenWas)))
+	{
+		return false;
+	}
+
+	if (FAILED(device->GetDepthStencilSurface(&depthWas)) || FAILED(device->GetViewport(&viewWas)))
+	{
+		GiveBack(screenWas);
+		GiveBack(depthWas);
+		return false;
+	}
+
+	// Setting where to draw also sets the view to the whole of it. White is 1: no wall on that ray.
+	bool worked = SUCCEEDED(device->SetRenderTarget(0, picture)) && SUCCEEDED(device->SetDepthStencilSurface(pictureItsDepth));
+
+	if (worked)
+	{
+		device->Clear(0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFFFFFFFF, 1.0f, 0);
+
+		device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+		device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+		device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+		device->SetRenderState(D3DRS_DEPTHBIAS, 0);
+		device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
+		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+		device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+
+		d3d.effectSystem->SetActive(d3d.sunDepthEffect);
+		device->SetVertexShaderConstantF(0, lines, 3);
+
+		worked = d3d.surfaceStaticDecl->Set();
+		worked = SUCCEEDED(device->SetStreamSource(0, SunCasters_Corners(), 0, sizeof(StaticVertex))) && worked;
+
+		// each run's own texture, read as the game reads it, for the holes in it (sunDepth.psh)
+		device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+		device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+		device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+		device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+
+		for (int i = 0; worked && i < count; i++)
+		{
+			SunCasterRun const &run = runs[i];
+
+			// With no texture set, Direct3D 9 reads every texel as solid black, so a solid run stops the sun everywhere (sunDepth.psh)
+			device->SetTexture(0, run.solid ? NULL : Tex_GetTexture(run.texture));
+			worked = SUCCEEDED(device->DrawPrimitive(D3DPT_TRIANGLELIST, run.firstCorner, run.triangles));
+		}
+	}
+
+	device->SetTexture(0, NULL);
+	device->SetRenderTarget(0, screenWas);
+	device->SetDepthStencilSurface(depthWas);
+	device->SetViewport(&viewWas);
+	GiveBack(screenWas);
+	GiveBack(depthWas);
+
+	return worked;
+}
+
+// Makes sure the sky picture in hand is of this level. false means there is none to use.
+static bool SkyPictureIsGood(LPDIRECT3DDEVICE9 device, int level, const float *low, const float *high, const SunCasterRun *ranges, int count)
+{
+	if (skyMadeForLevel == level)
+	{
+		return true;
+	}
+
+	// straight up is the way to this picture's "sun": the game's y grows downward
+	float const wayUp[3] = { 0.0f, -1.0f, 0.0f };
+
+	SunSums::SunView(wayUp, low, high, skyLines, &skyDeep, &skyAcross);
+
+	if (!MakePicture(device, skySurface, skyDepth, skyLines, ranges, count))
+	{
+		skyMadeForLevel = 0;
+		return false;
+	}
+
+	skyMadeForLevel = level;
+
+	char line[200];
+
+	_snprintf(line, sizeof(line) - 1, "sun: sky picture made, %d x %d, looking straight down; a texel covers %.0f units, and the level is %.0f units tall",
+		kSkyPictureSide, kSkyPictureSide, skyAcross / (float)kSkyPictureSide, skyDeep);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+
+	return true;
+}
+
+// Makes sure the pictures in hand are of this level under this sun. false means there is none to use.
+static bool PictureIsGood(LPDIRECT3DDEVICE9 device)
+{
+	float low[3], high[3];
+	int count = 0;
+
+	// the list of what casts is built now, the first time a sun needs it on this level
+	if (!SunCasters_Ready())
+	{
+		return false;
+	}
+
+	int const level = SunCasters_Box(low, high);
+	SunCasterRun const *const ranges = SunCasters_Runs(&count);
+
+	if (!level || !ranges || d3d.sunDepthEffect == kNullEffectID || !d3d.surfaceStaticDecl || !HavePicture(device))
+	{
+		return false;
+	}
+
+	if (!SkyPictureIsGood(device, level, low, high, ranges, count))
+	{
+		return false;
+	}
+
+	// The picture is drawn as a sun at least a degree up sees it: lower than that every shadow is endless, and under the horizon the
+	// sun's own rays have gone anyway (SunSums::DirectLeft), so nothing reads the picture.
+	float const pictureHeight = (placeHeight < (float)SunSums::kLowestHeight) ? (float)SunSums::kLowestHeight : placeHeight;
+
+	if (madeForLevel == level && madeForDirection == placeDirection && madeForHeight == pictureHeight)
+	{
+		return true;
+	}
+
+	float wayToSun[3];
+
+	SunSums::WayToSun(placeDirection, pictureHeight, wayToSun);
+	SunSums::SunView(wayToSun, low, high, sunLines, &sunDeep, &sunAcross);
+
+	if (!MakePicture(device, pictureSurface, pictureDepth, sunLines, ranges, count))
+	{
+		// once is enough: the picture is tried again when the sun or the level changes
+		static bool told = false;
+
+		if (!told)
+		{
+			LogString("sun: the card refused the sun's casters for the shadow picture, so there is no sun");
+			told = true;
+		}
+
+		madeForLevel = 0;
+		return false;
+	}
+
+	madeForLevel = level;
+	madeForDirection = placeDirection;
+	madeForHeight = pictureHeight;
+
+	// a running day makes the picture again every frame, and says so only now and then (SunLight_ForThisFrame)
+	if (SunLight_DayIsRunning())
+	{
+		return true;
+	}
+
+	char line[320];
+
+	_snprintf(line, sizeof(line) - 1, "sun: shadow picture made, %d x %d, of %d runs of the sun's casters; the sun stands at %.0f degrees, %.0f high; "
+		"the level is %.0f units across as the sun sees it and %.0f deep, so a texel covers %.0f units",
+		pictureSide, pictureSide, count, (double)placeDirection, (double)pictureHeight, sunAcross, sunDeep, sunAcross / (float)pictureSide);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+
+	return true;
+}
+
+bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture)
+{
+	if (!SunLight_LightsNow() || !PictureIsGood(device))
+	{
+		return false;
+	}
+
+	float view[12];
+	float wayToSun[3];
+
+	ToyShadows_ViewMatrix(view);
+	SunSums::WayToSun(placeDirection, placeHeight, wayToSun);
+
+	// lightSun.psh's c1 to c10: the way to the sun, its colour, the three lines to the shadow picture and that picture's sizes, then the
+	// same four for the sky picture
+	SunSums::WayToSunForCamera(view, wayToSun, &numbers[0]);
+	numbers[3] = SunSums::HowLow(placeHeight);   // how low the sun is, 0 to 1: its glow in the sky grows with this (sunPass.fxh)
+
+	// a pulsar's light comes and goes as it turns (SunLight_PulseNow: 1 for any other star)
+	float const pulse = SunLight_PulseNow();
+	float const strength = (float)sunNow.strength / 100.0f * pulse;
+
+	// the sun's own colour, less what the air takes at this height: a low sun is redder and dimmer (sun_light.h, LeftByTheAir)
+	float leftByTheAir[3];
+
+	SunSums::Air const &air = SunLight_AirNow();
+
+	SunSums::LeftByTheAir(placeHeight, air.lossInOneAir, leftByTheAir);
+
+	// TWO LIGHTS IN ONE COLOUR AND ONE SHARE. A surface under the open sky gets the sky's light, and one the sun sees gets its rays
+	// as well. The sky's light is the star's colour times the shade's share, which lasts through dusk. The rays are the star's colour
+	// less what the air takes, times what is left of them as the disc goes under, times the rest of the share. The shaders hold one
+	// colour and one share (sunPass.fxh SunOnTheSurface: colour times (share times sky + (1 - share) times facing times reached)), so
+	// they get the two lights added up as the colour, and how much of that sum is the sky's as the share. With the sun well up that is
+	// what it was before; after sunset the rays are nothing, the share is 1, and the colour fades to nothing: the night with no sun.
+	// the star's colour as it comes through this world's shield, if it has one (SunSums::Air, through)
+	float const star[3] = { (float)sunNow.red / 255.0f * strength * air.through[0], (float)sunNow.green / 255.0f * strength * air.through[1], (float)sunNow.blue / 255.0f * strength * air.through[2] };
+	// dust or haze fills in some of what the shade lacks, and lets less of the rays through (SunSums::Air)
+	float const clearShare = SunSums::ShadeShare(placeHeight);
+	float const share = clearShare + (1.0f - clearShare) * air.shadeMore * SunSums::Twilight(placeHeight);
+	// under a lattice the rays go out as the sun gets low (sun_light.h, HOW THICK A LATTICE IS); the mirror kind has no rays to lose
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	float const leftByTheLattice = (underALattice && !latticeMirror) ? SunSums::LeftByTheLattice(placeHeight, ThicknessNow()) : 1.0f;
+	float const rays = SunSums::DirectLeft(placeHeight) * air.raysKept * (1.0f - share) * leftByTheLattice;
+	float ofTheSky = 0.0f, ofBoth = 0.0f;
+	// A BLACK HOLE LIGHTS NOTHING (ruled 2026-12-06: "blackholes light up nothing", always). Its pass still runs, so the hole and its gas
+	// are drawn on the sky (lightHole.psh, which adds no ring's light on the ground either), but the light it gives every surface and the
+	// water is none: no sunlight, and no sun's shadows, since a shadow is only where that light doesn't reach. Its strength is kept, as
+	// the drawing's: the disc and its glow are as bright as the strength and the share say. A strength of 0 would be no sun, and no pass
+	float const lightGiven = holeAsked ? 0.0f : 1.0f;
+
+	for (int colour = 0; colour < 3; colour++)
+	{
+		float const fromTheSky = star[colour] * share;
+		float const fromTheRays = star[colour] * leftByTheAir[colour] * rays;
+
+		numbers[4 + colour] = (fromTheSky + fromTheRays) * lightGiven;
+		ofTheSky += fromTheSky;
+		ofBoth += fromTheSky + fromTheRays;
+	}
+
+	numbers[7] = (ofBoth > 0.0f) ? ofTheSky / ofBoth : 0.0f;
+
+	// THE SKY'S LOOK for lightSun.psh: which way is up for the camera, and the colours of the horizon, the glow and the disc
+	{
+		float up[3];
+		int overhead[3];
+
+		SunSums::WayToSun(0.0f, 90.0f, up);
+		SunSums::WayToSunForCamera(view, up, &skyLook[0]);
+		SunSums::SkyUnder(sunNow, placeHeight, air.daySky, overhead);
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			overhead[colour] = (int)((float)overhead[colour] * pulse);
+		}
+
+		SunSums::SkyLook(air, star, placeHeight, overhead, skyLook);
+
+		// the star's own size in the sky, and a halo round one that is only a point
+		// from under a lattice the world sits closer, and the star is wider (sun_light.h, HOW THICK A LATTICE IS)
+		float const closer = StarWidthNow() * SunSums::CloserUnderThickness(ThicknessNow());   // the same thickness the label and the light use
+		float const asked = underALattice ? closer : StarWidthNow();
+		float const width = (asked > SunSums::kWidestDisc) ? SunSums::kWidestDisc : asked;
+		// how wide the disc is drawn for that: by the square root, never under the smallest disc or over the widest (sun_light.h,
+		// A DISC IS DRAWN BY THE SQUARE ROOT OF ITS TRUE WIDTH). Written so a width that is not a number gets the smallest
+		float const curved = SunSums::DiscDrawnFor(asked);
+		float const discDrawn = !(curved > SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : (curved > SunSums::kWidestDisc) ? SunSums::kWidestDisc : curved;
+
+		// the disc and its glow go out with the rays, but more slowly, as an eye would still see them; under a mirror there is no
+		// disc, only a brighter patch of cloud where the star is
+		// the disc is not faded here or in the shader (sunPass.fxh, NO FADE ON THE STAR): only the horizon and the banks hide it
+		float const discLeft = latticeMirror && underALattice ? 0.0f : 1.0f;
+
+		skyLook[20] = (underALattice && !latticeMirror) ? ThicknessNow() : 0.0f;
+
+		// what the cargo does in the sky besides its colour, for the shader (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR)
+		{
+			SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(airNow).name);
+			float const shows = CargoShows();
+
+			skyLook[21] = does.iridescence * shows;
+			skyLook[22] = does.sparkle * shows;
+			skyLook[23] = does.acrossSky * shows;
+		}
+
+		// the clouds in the lattice: two level ways for the camera, and how far the clouds have drifted each way, kept under one turn
+		// of their picture so the number stays exact however long the game runs. The clock is Windows' own (GetTickCount64, counted
+		// from when the machine started) taken round every 1000 seconds: in 1000 seconds the clouds drift exactly 12 turns east and
+		// 7 north (kCloudDriftEast, kCloudDriftNorth), whole turns, so nothing jumps when the clock comes round
+		{
+			float east[3], north[3];
+			double const seconds = (double)(GetTickCount64() % 1000000ULL) / 1000.0;
+
+			SunSums::WayToSun(90.0f, 0.0f, east);
+			SunSums::WayToSun(0.0f, 0.0f, north);
+			SunSums::WayToSunForCamera(view, east, &skyLook[24]);
+			SunSums::WayToSunForCamera(view, north, &skyLook[28]);
+			skyLook[27] = (float)fmod(seconds * (double)SunSums::kCloudDriftEast, 1.0);
+			skyLook[31] = (float)fmod(seconds * (double)SunSums::kCloudDriftNorth, 1.0);
+		}
+
+		// HOW THE SKY IS DRAWN (the ninth line, c19): which kind of bank, the second ring if the cargo asks for one (its strength is the
+		// first ring's), and how far the banks made in the shader have drifted, in their squares. Those are worked out from the whole
+		// time since the machine started, in a double, and kept under the shader's repeat, so they are exact and never jump
+		{
+			double const sinceStart = (double)GetTickCount64() / 1000.0;
+
+			skyLook[32] = (float)banksLook;
+			skyLook[33] = SunSums::EffectsOf(SunSums::AirOf(airNow).name).secondRing;
+			skyLook[34] = (float)fmod(sinceStart * (double)SunSums::kMadeBanksDriftEast, SunSums::kMadeBanksRepeat);
+			skyLook[35] = (float)fmod(sinceStart * (double)SunSums::kMadeBanksDriftNorth, SunSums::kMadeBanksRepeat);
+		}
+
+		// THE BLACK HOLE'S LINE (the tenth, c20; added 2026-12-06 for the AvP port): how far its gas has turned, by the machine's own
+		// clock as a pulsar's turn is, the tilt of its ring on the sky, how much brighter it is drawn at night, and how strongly the sky behind it is bent. All 0 for
+		// any other star, so the last is 0 there: no bending
+		skyLook[SunSums::kSkyLookHole] = holeAsked ? SunSums::HoleTurnedAt(GetTickCount64()) : 0.0f;
+		skyLook[SunSums::kSkyLookHole + 1] = holeAsked ? SunSums::kHoleTilt : 0.0f;
+		skyLook[SunSums::kSkyLookHole + 2] = (holeAsked && AirColourLeft() <= 0.0f) ? SunSums::kHoleNightBrighter : 0.0f;
+		skyLook[SunSums::kSkyLookHole + 3] = holeAsked ? SunSums::kHoleBends : 0.0f;
+		float const glowLeft = latticeMirror && underALattice ? 0.35f : powf(leftByTheLattice, 0.2f);
+
+		// the disc's colour also feeds a point star's halo and a pulsar's jets, which reach far from the star: they go out over one
+		// degree once the whole disc is under the horizon, where the disc itself can no longer be seen to change
+		float const drawnWidth = discDrawn;
+		float const sunk = placeHeight + 1.8f * drawnWidth + 1.0f;
+		float const stillUp = (sunk > 1.0f) ? 1.0f : (sunk > 0.0f) ? sunk : 0.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			// the horizon's colour and the glow round the star are the sky's too: left the share the sky is left
+			skyLook[4 + colour] *= AirColourLeft();
+			skyLook[8 + colour] *= glowLeft * skyLeft;
+			skyLook[12 + colour] *= discLeft * stillUp;
+		}
+
+		// a pulsar's jets: the way one of them points, for the camera, and 1 for "draw them"; all 0 for any other star
+		float jet[3] = { 0.0f, 0.0f, 0.0f };
+
+		if (pulsarTurns > 0)
+		{
+			float toStar[3];
+
+			SunSums::WayToSun(placeDirection, placeHeight, toStar);
+			SunSums::JetWay(toStar, PulsarTurnedNow(), jet);
+		}
+
+		SunSums::WayToSunForCamera(view, jet, &skyLook[16]);
+		// The last number: 0 for no jets, or how many times the disc's colour the jets and the star's point are drawn at. The disc's
+		// colour dims between flashes, and this undoes it, so the beams are as bright all the way round as at the flash (PulseAt is
+		// never under kPulseBetween, so nothing is divided by 0). THE BEAMS NEVER DIM (asked for 2026-12-06: "they don't project the
+		// full beams when at 90 degrees"): a beam is longest on the sky when it lies across our view, and that is a quarter turn from
+		// the flash, when the star's light is at its least; drawn in that light the beams were nearly gone just when all of them
+		// could be seen. What flashes is the star's halo, below, and the light on the map.
+		skyLook[19] = (pulsarTurns <= 0) ? 0.0f : 1.0f / SunLight_PulseNow();
+
+		skyLook[15] = discDrawn;
+		shadowsWidth = (width < SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : width;
+		// a point star's halo: 1 for all of it. In the first look a pulsar's halo flashes with its light (the point and the beams are
+		// held steady above, so the halo's share is the flash); in the second look the halo is steady too
+		skyLook[11] = (width < SunSums::kPinpointUnder) ? ((pulsarTurns > 0 && jetsLook != 2) ? SunLight_PulseNow() : 1.0f) : 0.0f;
+	}
+
+	// A running day says where it is every five seconds, so a run's log can be set beside its pictures
+	if (SunLight_DayIsRunning())
+	{
+		static ULONGLONG saidAt = 0;
+		ULONGLONG const now = GetTickCount64();
+
+		if (now - saidAt >= 5000)
+		{
+			char said[240];
+
+			saidAt = now;
+			_snprintf(said, sizeof(said) - 1, "sun: the day runs: %d:%02d, the sun at %.1f degrees, %.1f high; its rays %.2f of full, the sky's share %.2f; colour %.2f %.2f %.2f",
+				(int)(dayMinutesNow / 60.0), (int)dayMinutesNow % 60, (double)placeDirection, (double)placeHeight, (double)SunSums::DirectLeft(placeHeight), (double)share,
+				(double)numbers[4], (double)numbers[5], (double)numbers[6]);
+			said[sizeof(said) - 1] = 0;
+			LogString(said);
+		}
+	}
+
+	SunSums::CameraToSunPicture(view, sunLines, (float)pictureSide, &numbers[8]);
+
+	numbers[20] = 1.0f / (float)pictureSide;
+	numbers[21] = sunAcross / (float)pictureSide;
+	// the star's width as its disc is drawn: its shadows' edges are as soft (shaders/sunLook.fxh, A STAR'S OWN SIZE), but never wider than
+	// sixteen spots can carry (sun_light.h THE WIDEST SHADOW EDGE). Written so a width that is not a number would get the widest, too
+	// the shadows' edges go by the star's true width, not the width its disc is drawn at, so they are as soft as they were
+	float const shadowWidth = shadowsWidth;
+
+	numbers[22] = (shadowWidth <= SunSums::kWidestShadowEdge) ? shadowWidth : SunSums::kWidestShadowEdge;
+	numbers[23] = sunDeep;
+
+	SunSums::CameraToSunPicture(view, skyLines, (float)kSkyPictureSide, &numbers[24]);
+
+	numbers[36] = 1.0f / (float)kSkyPictureSide;
+	numbers[37] = skyAcross / (float)kSkyPictureSide;
+	numbers[38] = 0.0f;
+	numbers[39] = skyDeep;
+
+	// numbers[39] is the last of the kSunNumbers numbers the shaders read (sun_light.h), so every one of them has been written by here. If
+	// kSunNumbers changes, the game won't build until what this writes changes with it (added 2026-12-06 for the AvP port)
+	static_assert(kSunNumbers == 39 + 1, "numbers[39] is the last of the kSunNumbers numbers the shaders read, and the last written here");
+
+	*shadowPicture = pictureTexture;
+	*skyPicture = skyTexture;
+	return true;
+}
+
+void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
+{
+	float numbers[kSunNumbers];
+	IDirect3DTexture9 *shadowPicture = 0;
+	IDirect3DTexture9 *skyPicture = 0;
+
+	if (!depth || d3d.lightSunEffect == kNullEffectID || !SunLight_ForThisFrame(device, numbers, &shadowPicture, &skyPicture))
+	{
+		return;
+	}
+
+	PixelLights_AddSun(device, depth, shadowPicture, skyPicture, numbers, SunLight_SkyLook());
+}
