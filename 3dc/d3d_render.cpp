@@ -3,6 +3,8 @@
 //   the console's PULSAR takes 100 to 120 turns a minute too, as it says, by reading its number with SunSums::PulsarTurnsFromWords
 //   the shadow pass's report counts the lists drawn early on a frame whose surface pictures may be drawn, and their corners that never
 //   reached the pictures (SurfacePicturesMayBeDrawnThisFrame)
+//   such a list puts its walls into the surface pictures before it goes, after its solid polygons and before its see-through ones, and the
+//   frame's later drawings add to them (KeepTheWallsOfAnEarlyDrawing), so the sun's pass no longer takes those walls for the sky
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
 //   the level editor's world lines: up to kEditorWorldLinesMost (524288, was 4096), drawn from a vertex buffer of their own with the view and projection on the card (DrawEditorWorldLines)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
@@ -700,7 +702,9 @@ static long long earlyFlushesEver = 0;   // the same, never set back: AvPx's rai
 // lists drawn early on a frame whose surface pictures may be drawn, and how many of their corners never reached the pictures: must be 0
 static int earlyListsOfPictureFrames = 0;
 static unsigned long long cornersDrawnEarlyWithoutPictures = 0;
+static bool surfacePicturesHoldEarlyWalls = false;   // a list drawn early this frame has put its walls into the surface pictures
 static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device);
+static void KeepTheWallsOfAnEarlyDrawing();
 
 // WHAT THE FRAME DRAWS AFTER AvPx's MAIN LIST WRITERS (the waterfall sheets; the rain is on the card), measured for the rain's log line. After them
 // (AvPxMainList_NoteTheEnd) the main list's corners, the see-through polygons' corners still to come, and the early flushes so far are noted; the
@@ -899,6 +903,11 @@ static bool ExecuteBuffer()
 	// after the shadows, or they'd darken it as if it were part of the wall behind.
 	bool const seeThroughLast = toyFinalFlush && ToyShadowsMode != 0;
 
+	// A list drawn early whose walls go into the surface pictures (KeepTheWallsOfAnEarlyDrawing): its see-through polygons are drawn after
+	// them too, as the frame's last drawing's are after its shadows, or a wall behind glass would be left out of the pictures
+	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(d3d.lpD3DDevice);
+	bool const seeThroughAfter = seeThroughLast || earlyWallsKept;
+
 	// The walls from the fixed buffer go once, after the solid polygons, whichever drawing of the frame gets there first. See static_scene.cpp.
 	bool const wallsAreDue = StaticScene_WallsAreDue();
 
@@ -942,7 +951,7 @@ static bool ExecuteBuffer()
 		d3d.effectSystem->SetVertexShaderConstant(listEffect, 0, CONST_MATRIX, &matWorldViewProj);
 
 		// draw our main list (level geometry, player weapon etc)
-		mainList->Draw((seeThroughLast || wallsAreDue) ? RenderList::kSolid : RenderList::kEverything);
+		mainList->Draw((seeThroughAfter || wallsAreDue) ? RenderList::kSolid : RenderList::kEverything);
 		}
 	}
 
@@ -970,7 +979,7 @@ static bool ExecuteBuffer()
 	{
 		StaticScene_DrawWalls(d3d.lpD3DDevice);
 
-		if (!seeThroughLast && mainList->GetSize())
+		if (!seeThroughAfter && mainList->GetSize())
 		{
 			d3d.effectSystem->SetActive(d3d.mainEffect);
 			d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
@@ -981,7 +990,7 @@ static bool ExecuteBuffer()
 
 	// That way only drew the solid half. A frame's last drawing does the see-through half after the shadows, further down, and any earlier drawing has to do it here, or glass would
 	// go missing from a frame with too many polygons for one list.
-	if (solidsUseHeights && !seeThroughLast && !wallsAreDue && mainList->GetSize())
+	if (solidsUseHeights && !seeThroughAfter && !wallsAreDue && mainList->GetSize())
 	{
 		d3d.effectSystem->SetActive(d3d.mainEffect);
 		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
@@ -1008,11 +1017,17 @@ static bool ExecuteBuffer()
 		ChangeZWriteEnable(ZWRITE_ENABLED);
 	}
 
-	// A LIST DRAWN EARLY on a frame whose surface pictures may be drawn: counted, with its corners, for the shadow pass's report
-	if (!toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(d3d.lpD3DDevice))
+	// A LIST DRAWN EARLY on a frame whose surface pictures may be drawn: counted for the shadow pass's report, and its walls put into the
+	// pictures now, after its solid polygons and before its see-through ones, as the frame's last drawing does (KeepTheWallsOfAnEarlyDrawing)
+	if (earlyWallsKept)
 	{
 		earlyListsOfPictureFrames++;
-		cornersDrawnEarlyWithoutPictures += mainList->GetVertexCount();
+		KeepTheWallsOfAnEarlyDrawing();
+
+		EditorFillForTheWorld(true);
+		d3d.effectSystem->SetActive(d3d.mainEffect);
+		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
+		mainList->Draw(RenderList::kSeeThrough);
 	}
 
 	if (toyFinalFlush)
@@ -5955,6 +5970,7 @@ bool ThisFramesRenderingIsOpen()
 void ThisFramesRenderingHasBegun()
 {
 	surfacePicturesAreFromThisFrame = false;
+	surfacePicturesHoldEarlyWalls = false;   // KeepTheWallsOfAnEarlyDrawing: no list of this frame has been drawn yet
 	backdropClearedThisFrame = false;   // FillTheBackdrop: this frame's first backdrop fills the whole window
 	surfaceNormalsWereWrittenThisFrame = false;
 
@@ -9907,7 +9923,8 @@ static bool ToyMakeTargets(LPDIRECT3DDEVICE9 device)
 // doesn't grow with a surface's slant. In the world it does grow: it's 1.6 units at 10 metres, 56 at 60 and 156 at 100. Depth isn't written here, so of
 // two polygons that both pass, the last drawn wins, and a wider margin lets the wrong one win along the line where two surfaces meet. So far away,
 // the pictures can hold the wrong polygon's normal near a crease. -shadowbiassteps tries a smaller hair. Says false if nothing was drawn.
-static bool ToyDrawPictures(LPDIRECT3DDEVICE9 device, const float *worldAxes, bool useStatic, bool backwards = false)
+// addToWhatIsThere keeps the walls a list drawn early put there this frame (KeepTheWallsOfAnEarlyDrawing) and draws over them.
+static bool ToyDrawPictures(LPDIRECT3DDEVICE9 device, const float *worldAxes, bool useStatic, bool backwards = false, bool addToWhatIsThere = false)
 {
 	ToySetVolumeState(device);
 
@@ -9916,7 +9933,8 @@ static bool ToyDrawPictures(LPDIRECT3DDEVICE9 device, const float *worldAxes, bo
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 	ToySetFloatState(device, D3DRS_DEPTHBIAS, ShadowSurfaceBias);
 
-	bool const drawn = SurfacePictures_Draw(device, toyDepthSurface, worldAxes, Lighting_UsesMaps(LightingNow), useStatic, MainDrawUsesHeights(), backwards);
+	bool const drawn = SurfacePictures_Draw(device, toyDepthSurface, worldAxes, Lighting_UsesMaps(LightingNow), useStatic, MainDrawUsesHeights(), backwards,
+	                                       addToWhatIsThere);
 
 	ToySetFloatState(device, D3DRS_DEPTHBIAS, 0.0f);
 
@@ -10322,14 +10340,65 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 // walls with it, so they never reach the pictures: the sun's pass and the black hole's read a pixel with nothing in the pictures as the sky
 // (lightSun.psh, lightHole.psh) and drew the sky over those walls, and no light or shadow added per pixel reached them. The game never draws
 // a list early (its log says so: must be 0), but the level editor's Strategy view, which can draw the whole level, did on every frame.
-// This says whether the frame's pictures may be drawn at its end: by the shadow pass in the views that darken (ToyShadows_Draw), or for
-// the lamp or the sun (DrawSurfacePicturesForTheLamp), on a card that can, with the polygons' normals written this frame.
+// So such a list puts its walls into the pictures before it goes (KeepTheWallsOfAnEarlyDrawing, below), and the frame's later drawings add
+// to them. This says whether the frame's pictures may be drawn at its end: by the shadow pass in the views that darken (ToyShadows_Draw),
+// or for the lamp or the sun (DrawSurfacePicturesForTheLamp), on a card that can, with the polygons' normals written this frame.
 static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
 {
 	bool const shadowPassDrawsThem = ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals;
 	bool const lampOrSunDrawsThem = ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame();
 
 	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && device && ToyPicturesCanRun(device);
+}
+
+// Puts the walls of a list drawn early into the surface pictures: its solid polygons, drawn the way the frame's last drawing draws them
+// (ToyDrawPictures), once they are in the depth buffer, so that at each pixel only the nearest is kept. The frame's first such list clears
+// the pictures, and every later drawing of the frame, its last too, adds to them (surfacePicturesHoldEarlyWalls). A list whose walls can't
+// be put there is counted in the report's corners that never reached the pictures. The game caches its render states, so everything is
+// put back exactly as it was.
+static void KeepTheWallsOfAnEarlyDrawing()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	IDirect3DSurface9 *screen = 0;
+	D3DVIEWPORT9 viewport;
+	bool kept = false;
+
+	if (SUCCEEDED(device->GetViewport(&viewport)) && SUCCEEDED(device->GetRenderTarget(0, &screen)))
+	{
+		HRESULT const saved = savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
+
+		if (SUCCEEDED(saved))
+		{
+			float worldAxes[9];
+
+			ToyShadows_WorldAxes(worldAxes);
+			device->SetRenderTarget(0, toyDepthSurface);
+			device->SetViewport(&viewport);
+
+			// the frame's first: the distance picture starts at its empty value, far, as the frame's last drawing starts it
+			if (!surfacePicturesHoldEarlyWalls)
+			{
+				device->Clear(0, NULL, D3DCLEAR_TARGET, 0xFFFFFFFF, 1.0f, 0);
+			}
+
+			kept = ToyDrawPictures(device, worldAxes, false, false, surfacePicturesHoldEarlyWalls);
+
+			device->SetRenderTarget(0, screen);
+			device->SetViewport(&viewport);
+			savedCardSettings->Apply();
+		}
+
+		screen->Release();
+	}
+
+	if (kept)
+	{
+		surfacePicturesHoldEarlyWalls = true;
+	}
+	else
+	{
+		cornersDrawnEarlyWithoutPictures += mainList->GetVertexCount();
+	}
 }
 
 // The shoulder lamp lights each wall's own colour, and reads that from the surface pictures. With lights added per pixel they're already there. In Gouraud nothing else draws them, so while the lamp is on this does: the solid polygons once more, into the
@@ -10362,9 +10431,13 @@ static void DrawSurfacePicturesForTheLamp()
 		ToyShadows_WorldAxes(worldAxes);
 		device->SetRenderTarget(0, toyDepthSurface);
 		device->SetViewport(&viewport);
-		device->Clear(0, NULL, D3DCLEAR_TARGET, 0xFFFFFFFF, 1.0f, 0);
+		// a list drawn early this frame has put its walls there already: they are kept, and this adds the rest (KeepTheWallsOfAnEarlyDrawing)
+		if (!surfacePicturesHoldEarlyWalls)
+		{
+			device->Clear(0, NULL, D3DCLEAR_TARGET, 0xFFFFFFFF, 1.0f, 0);
+		}
 
-		surfacePicturesAreFromThisFrame = ToyDrawPictures(device, worldAxes, false);
+		surfacePicturesAreFromThisFrame = ToyDrawPictures(device, worldAxes, false, false, surfacePicturesHoldEarlyWalls);
 
 		device->SetRenderTarget(0, screen);
 		device->SetViewport(&viewport);
@@ -14345,7 +14418,11 @@ static void ToyShadows_Draw()
 	{
 		device->SetRenderTarget(0, toyDepthSurface);
 		device->SetViewport(&viewport);
-		device->Clear(0, NULL, D3DCLEAR_TARGET, 0xFFFFFFFF, 1.0f, 0);
+		// a list drawn early this frame has put its walls there already: they are kept, and this adds the rest (KeepTheWallsOfAnEarlyDrawing)
+		if (!surfacePicturesHoldEarlyWalls)
+		{
+			device->Clear(0, NULL, D3DCLEAR_TARGET, 0xFFFFFFFF, 1.0f, 0);
+		}
 
 		bool const useStatic = ChooseStaticRoute();
 
@@ -14379,7 +14456,7 @@ static void ToyShadows_Draw()
 			}
 		}
 
-		if (ToyDrawPictures(device, worldAxes, useStatic))
+		if (ToyDrawPictures(device, worldAxes, useStatic, false, surfacePicturesHoldEarlyWalls))
 		{
 			surfacePicturesAreFromThisFrame = true;
 			FrameTiming_Mark(kStageSurfacePictures);
