@@ -1,7 +1,8 @@
 // avpx_water_card_test.cpp: THE SUMS AvPx's WATER ON THE CARD MAKES ON THE PROCESSOR (3dc/avp/avpx_water_card.h; Frost, 2026-11-29, C3 of
 // AvP-docs/director/avpx-beta3-proper-code.md). Each sum AvPxWater_DrawOnCard hands water.vsh is tried at its edges: a tile at the surface's
 // far edge, the picture's origin with and without a repeat, a turn of a negative number, and the ripples a tile takes, at their boundaries
-// and past the 200 the card takes.
+// and past the 200 the card takes; and the rings' summed lift at a corner, held as stock held it (THE RINGS' CUT, added 2026-12-05), each ring
+// coming in as it spreads (THE RINGS' FADE IN, added the same day).
 //
 // Each check prints "ok" or "FAILED"; the last line says "<n> checks, <m> failed", and the test gives back 1 when any failed.
 
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "avpx_water_card.h"
+#include "water_sheet_corner.h"   // where a sheet's corner stands, the shader's sum kept for the tests (moved here 2026-12-06)
 #include "avpx_data_rules.h"   // the reader's bounds, which the rings' must agree with (added 2026-12-04 for the AvP port)
 
 static int checks = 0, checksFailed = 0;
@@ -80,7 +82,7 @@ int main()
 			{ 1, 5000, 5000, 100, 0 },            // no radius: left out
 			{ 1, 5000, -100000, 100, 200 },       // far off in z: left out
 		};
-		int const taken = RipplesForTile(edge, 8, tile, 200, out, &past);
+		int const taken = RipplesForArea(edge, 8, tile, tile, 200, out, &past);   // the whole tile as the area
 
 		Check(taken == 3 && past == 0, "3 of 8 taken: the middle one and those 199 short and 199 past, none at exactly its radius, unused or with no radius");
 		Check(out[0] == 5000.0f && out[1] == 5000.0f && out[2] == 200.0f && out[3] == 100.0f, "each as four numbers: x and z from the tile's corner, radius, amplitude");
@@ -88,13 +90,13 @@ int main()
 
 		std::vector<Ripple> many(256, Ripple{ 1, 5000, 5000, 100, 200 });
 		past = 0;
-		int const capped = RipplesForTile(many.data(), (int)many.size(), tile, 200, out, &past);
+		int const capped = RipplesForArea(many.data(), (int)many.size(), tile, tile, 200, out, &past);
 
 		Check(capped == 200 && past == 56, "256 that all reach the tile: 200 taken, the card's most, and 56 counted past it");
 
 		Tile const away = TileAt(100000, 100000, 110000, 110000, 500, 0, 0);
 		past = 0;
-		Check(RipplesForTile(many.data(), (int)many.size(), away, 200, out, &past) == 0 && past == 0, "a tile far from them all takes none, and none is past");
+		Check(RipplesForArea(many.data(), (int)many.size(), away, away, 200, out, &past) == 0 && past == 0, "a tile far from them all takes none, and none is past");
 	}
 
 	printf("A WATERFALL'S SHEET\n");
@@ -255,6 +257,96 @@ int main()
 		Check(SwellPhase(4096, 25) == 1024 && SwellPhase(4096, 400) == 16384 && SwellPhase(4096, 250) == 10240, "25%, 400%, 250%: a quarter, four times, two and a half");
 		Check(SwellPhase(INT_MAX, 400) == 4LL * INT_MAX && SwellPhase(INT_MIN, 400) == 4LL * INT_MIN, "400% of the clock's ends: past 32 bits, still exact");
 		Check(SwellPhase(4096, 1000) == 16384 && SwellPhase(4096, -5) == 1024, "a percent past its bounds is held here too");
+	}
+
+	// THE RINGS' CUT (added 2026-12-05 for the AvP port): the rings' summed lift at a corner held to 256 up or down before the surface's height, the
+	// sea's waves never. The corners are SeaCornerAt's, as the view's waterline reads them. A surface with no wind (stock's two waves), its clock at
+	// 0 and its sharpness 100%: at the corner (0, 0) both waves are exactly 0, and at (1024, 0) both are at their top, 32 + 16 = 48 down. A ring of
+	// radius 4090 is at its full amplitude exactly 1024 from its middle (a quarter of its 4090 steps: a sine of 1) and at minus its amplitude exactly
+	// 3072 from it, so every sum here is exact. (y is down: a lift above 0 is down, as the corner's offset is)
+	printf("THE RINGS' CUT (added 2026-12-05 for the AvP port)\n");
+	{
+		SeaSurface surface = {};
+		surface.square = 1024;
+		surface.sharpness = 100;
+		surface.ringEdge = 0;
+		surface.heightScale = 1.0f;
+		surface.floorDepth = 100000;
+		surface.xMax = 8192;
+		surface.zMax = 8192;
+
+		auto const cornerOffset = [&](std::vector<Ripple> const &rings, long long cx) {
+			SeaCorner corner = {};
+			bool const read = SeaCornerAt(surface, rings.data(), (int)rings.size(), cx, 0, 0, 0, &corner);
+			return read ? corner.offset : -99999.0;
+		};
+
+		std::vector<Ripple> const none;
+		std::vector<Ripple> const crests(20, Ripple{ 1, 1024, 0, 100, 4090 });    // the corner (0, 0) is 1024 from their middle: +100 each
+		std::vector<Ripple> const troughs(20, Ripple{ 1, 3072, 0, 100, 4090 });   // 3072 from it: -100 each
+		std::vector<Ripple> const one(1, Ripple{ 1, 1024, 0, 100, 4090 });
+		std::vector<Ripple> const justUnder(3, Ripple{ 1, 1024, 0, 85, 4090 });   // 255 in all
+
+		Check(cornerOffset(none, 0) == 0.0 && cornerOffset(none, 1) == 48.0, "the waves alone: 0 at (0, 0), 48 at (1024, 0) (the test's own ground)");
+		Check(cornerOffset(crests, 0) == 256.0, "20 rings at their crest, 2000 uncut: held at +256 (" + std::to_string(cornerOffset(crests, 0)) + ")");
+		Check(cornerOffset(troughs, 0) == -256.0, "20 rings at their trough, -2000 uncut: held at -256 (" + std::to_string(cornerOffset(troughs, 0)) + ")");
+		Check(cornerOffset(one, 0) == 100.0, "one ring alone is as it was: 100");
+		Check(cornerOffset(justUnder, 0) == 255.0, "a pile summing to 255 is as it was: 255");
+
+		surface.heightScale = 2.0f;
+		Check(cornerOffset(crests, 0) == 512.0 && cornerOffset(troughs, 0) == -512.0 && cornerOffset(one, 0) == 200.0,
+		      "at the surface's height 200%: the cut is 512 up and down, and one ring 200 (the height comes after the cut)");
+		surface.heightScale = 1.0f;
+
+		// the corner (1024, 0), at the waves' top: 20 rings centred at (0, 0) are 1024 from it
+		std::vector<Ripple> const crestsThere(20, Ripple{ 1, 0, 0, 100, 4090 });
+		Check(cornerOffset(crestsThere, 1) == 304.0, "the waves' 48 and a full pile: 304, the waves added past the rings' 256 and never cut (" +
+		      std::to_string(cornerOffset(crestsThere, 1)) + ")");
+
+		Check(RingsHeld(2000.0) == 256.0 && RingsHeld(-2000.0) == -256.0 && RingsHeld(256.0) == 256.0 && RingsHeld(-255.5) == -255.5 && RingsHeld(0.0) == 0.0,
+		      "RingsHeld itself: past 256 either way held there, 256 and under as they were");
+	}
+
+	// THE RINGS' FADE IN (added 2026-12-05 for the AvP port): a ring comes in by its radius, none of it at its birth's 200, half at 1300, all of it
+	// from 2400 on, and the rings' sum is held after that. Rings a quarter of their radius from the corner (0, 0) are all at the same turn of their
+	// wave (1022.5 of the 4096 steps: a sine just under 1), so with nothing faded each would lift the same; each is tried against that
+	printf("THE RINGS' FADE IN (added 2026-12-05 for the AvP port)\n");
+	{
+		Check(RingGrownIn(200.0) == 0.0 && RingGrownIn(100.0) == 0.0 && RingGrownIn(1300.0) == 0.5 && RingGrownIn(2400.0) == 1.0 &&
+		      RingGrownIn(9000.0) == 1.0, "RingGrownIn: none at the birth's 200 or under, half at 1300, all of it at 2400 and past");
+		Check(RingGrownIn(750.0) == 0.15625 && RingGrownIn(1850.0) == 0.84375,
+		      "a smooth step between: a quarter of the way in, 0.15625; three quarters, 0.84375 (slow at both ends)");
+
+		double const unfaded = 100.0 * sin(0.25 * 4090.0 * kSeaStep);   // a ring of amplitude 100 a quarter of its radius away, as the sum was before
+		Ripple const grown{ 1, 600, 0, 100, 2400 }, older{ 1, 1000, 0, 100, 4000 }, half{ 1, 325, 0, 100, 1300 }, born{ 1, 50, 0, 100, 200 };
+
+		Check(unfaded > 99.99 && RingLiftAt(grown, 0.0, 0.0, 100, 0) == unfaded && RingLiftAt(older, 0.0, 0.0, 100, 0) == unfaded,
+		      "rings of 2400 and 4000: exactly as before the fade (" + std::to_string(RingLiftAt(grown, 0.0, 0.0, 100, 0)) + ")");
+		Check(RingLiftAt(half, 0.0, 0.0, 100, 0) == 0.5 * unfaded, "a ring of 1300: half its lift (" + std::to_string(RingLiftAt(half, 0.0, 0.0, 100, 0)) + ")");
+		Check(RingLiftAt(born, 0.0, 0.0, 100, 0) == 0.0, "a ring just born, of 200: no lift at all");
+
+		SeaSurface surface = {};
+		surface.square = 1024;
+		surface.sharpness = 100;
+		surface.ringEdge = 0;
+		surface.heightScale = 1.0f;
+		surface.floorDepth = 100000;
+		surface.xMax = 8192;
+		surface.zMax = 8192;
+
+		auto const cornerOffset = [&](std::vector<Ripple> const &rings) {
+			SeaCorner corner = {};
+			bool const read = SeaCornerAt(surface, rings.data(), (int)rings.size(), 0, 0, 0, 0, &corner);
+			return read ? corner.offset : -99999.0;
+		};
+
+		Check(cornerOffset(std::vector<Ripple>(8, half)) == 256.0,
+		      "8 rings of 1300, 800 had they all come in, 400 faded and summed: held at 256 all the same (" +
+		      std::to_string(cornerOffset(std::vector<Ripple>(8, half))) + ")");
+		Check(cornerOffset(std::vector<Ripple>(4, half)) == 199.0,
+		      "4 rings of 1300: faded before the hold, 199.9995 cut to a whole 199, where all of them in would be held at 256 (" +
+		      std::to_string(cornerOffset(std::vector<Ripple>(4, half))) + ")");
+		Check(cornerOffset(std::vector<Ripple>(120, born)) == 0.0, "120 rings just born, a wade's worth at a ring a frame: nothing at all");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

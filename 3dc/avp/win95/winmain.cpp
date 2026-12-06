@@ -63,6 +63,8 @@
 #include "texture_relief.h"
 #include "view_settings.h"
 #include "view_switches.h"
+#include "underwater_view.h"   // -renderwaterline (added 2026-12-05 for the AvP port)
+#include "avpx_water_edges.h"   // -renderwaterdump: AvPx's water's edges in the log (added 2026-12-05 for the AvP port)
 #include "light_choice.h"
 #include "static_level.h"
 #include "module.h"
@@ -110,6 +112,8 @@
 #include "new_dynamic_collisions.h"
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
+#include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
+#include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
 
 #if debug
 #define MainTextPrint 1
@@ -639,6 +643,436 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		{
 			RenderSeam_DropCheck = true;
 			LogString("render seam: the seam leaves out every other polygon, so the compare must find a difference (-renderdropcheck)");
+		}
+		// AvPx's water as its triangles' lines from the start, for a run's pictures (added 2026-12-05 for the AvP port); the console's WATERWIRE switches it
+		if (devSwitch("-renderwaterwire"))
+		{
+			WaterWire_Set(true);
+			LogString("AvPx water: drawn as its triangles' lines from the start (-renderwaterwire; the console's WATERWIRE switches it)");
+		}
+		// AvPx's water with wind from the start, toward 90 degrees at strength 50, for a run's pictures (added 2026-12-05 for the AvP port); the
+		// console's WATERWIND changes it (WaterWind_Set logs it)
+		if (devSwitch("-renderwaterwind"))
+		{
+			WaterWind_Set(90, 50, 0);
+		}
+		// with no wind from the start, stock's two waves, for a control (added 2026-12-05 for the AvP port: the wind is on unless asked off)
+		if (devSwitch("-renderwaterwindoff"))
+		{
+			WaterWind_Set(90, 0, 0);
+		}
+		// a human's sun up from the start, for a run's pictures (3dc/sun_light.h; added 2026-12-05 for the AvP port); the console's SUN changes it
+		if (devSwitch("-rendersun"))
+		{
+			SunLight_Set(SunSums::HumanSun());
+			LogString("sun: a human's sun up from the start (-rendersun; the console's SUN changes it)");
+		}
+		// the sun by the clock from the start, -rendersuntime=<HHMMLL>: the hour, the minutes and the latitude north, two digits each, like
+		// -rendersuntime=073032 for half past seven at latitude 32 (the console's SUNTIME, for a run that can't type; added 2026-12-05 for
+		// the AvP port). Anything else, or a time with the sun down, leaves the sun as it was and says so
+		{
+			char const *const timeSwitch = devNumber("-rendersuntime=");
+
+			if (timeSwitch)
+			{
+				char const *const digits = timeSwitch + strlen("-rendersuntime=");
+				char *afterNumber = 0;
+				long const asked = strtol(digits, &afterNumber, 10);
+				bool const sixDigits = afterNumber == digits + 6 && (*afterNumber == 0 || *afterNumber == ' ');
+				int const hour = (int)(asked / 10000), minutes = (int)((asked / 100) % 100), latitude = (int)(asked % 100);
+				int direction = 0, height = 0;
+
+				if (!sixDigits || asked < 0 || hour > 23 || minutes > 59 || latitude > 90)
+				{
+					LogString("sun: -rendersuntime= takes HHMMLL, the hour to 23, the minutes to 59 and the latitude to 90, so the sun is left as it was");
+				}
+				else
+				{
+					SunSums::SunByTheClock(hour * 60 + minutes, latitude, &direction, &height);
+
+					if (height < SunSums::kLowestHeight)
+					{
+						LogString("sun: -rendersuntime= names a time with the sun down, so the sun is left as it was");
+					}
+					else
+					{
+						SunSums::Sun sun = SunSums::HumanSun();
+						char line[160];
+
+						sun.direction = direction;
+						sun.height = (height > SunSums::kHighestHeight) ? SunSums::kHighestHeight : height;
+						SunLight_Set(sun);
+						LevelSky_LaunchWordTook("-rendersuntime=");   // the level's own choice under it is left unused (level_sky.h)
+						_snprintf(line, sizeof(line) - 1, "sun: up from the start by the clock, %d:%02d at latitude %d: at %d degrees, %d high (-rendersuntime)", hour, minutes, latitude, sun.direction, sun.height);
+						line[sizeof(line) - 1] = 0;
+						LogString(line);
+					}
+				}
+			}
+		}
+		// the star's own colour from the start, -rendersuncolour=<RRRGGGBBB>: red, green and blue, three digits each from 000 to 255, like
+		// -rendersuncolour=090255110 for a green star (the colour the console's SUN takes, for a run that can't type; added 2026-12-05 for
+		// the AvP port). It comes after the two words above, so it colours the sun they put up; with neither, it puts up a human's sun in
+		// this colour. Anything else leaves the sun as it was and says so
+		{
+			char const *const colourSwitch = devNumber("-rendersuncolour=");
+
+			if (colourSwitch)
+			{
+				char const *const digits = colourSwitch + strlen("-rendersuncolour=");
+				char *afterNumber = 0;
+				long const asked = strtol(digits, &afterNumber, 10);
+				bool const nineDigits = afterNumber == digits + 9 && (*afterNumber == 0 || *afterNumber == ' ');
+				int const red = (int)(asked / 1000000), green = (int)((asked / 1000) % 1000), blue = (int)(asked % 1000);
+
+				if (!nineDigits || asked < 0 || red > 255 || green > 255 || blue > 255)
+				{
+					LogString("sun: -rendersuncolour= takes RRRGGGBBB, three digits each from 000 to 255, so the sun is left as it was");
+				}
+				else
+				{
+					SunSums::Sun sun = SunLight_Now();
+					char line[160];
+
+					sun.strength = sun.strength ? sun.strength : SunSums::HumanSun().strength;
+					sun.red = red;
+					sun.green = green;
+					sun.blue = blue;
+					SunLight_Set(sun);
+					LevelSky_LaunchWordTook("-rendersuncolour=");   // the level's own choice under it is left unused (level_sky.h)
+					_snprintf(line, sizeof(line) - 1, "sun: the star's colour from the start is %d %d %d, at %d degrees, %d high (-rendersuncolour)", red, green, blue, sun.direction, sun.height);
+					line[sizeof(line) - 1] = 0;
+					LogString(line);
+				}
+			}
+		}
+		// a share of the star's light from the start, -rendersunshare=<1 to 100>, in hundredths (added 2026-12-06 for the AvP port; asked
+		// for: a black hole shown at "10% of its light"). It comes after the words that put a sun up and colour it, and leaves that sun
+		// that share of its strength, never under 1, since 0 is no sun, and the level's own sky the same share of its colour. With no sun up it does nothing and says so; so does anything
+		// that is not a whole number from 1 to 100
+		{
+			char const *const shareSwitch = devNumber("-rendersunshare=");
+
+			if (shareSwitch)
+			{
+				long share = 0;
+				SunSums::Sun sun = SunLight_Now();
+
+				if (!CommandLineWholeNumber(shareSwitch + strlen("-rendersunshare="), &share) || share < 1 || share > 100 || sun.strength <= 0)
+				{
+					LogString("sun: -rendersunshare= takes a whole number from 1 to 100 and needs a sun already up, so the sun is left as it was");
+				}
+				else
+				{
+					int const left = sun.strength * (int)share / 100;
+
+					sun.strength = (left < 1) ? 1 : left;
+					SunLight_Set(sun);
+					SunLight_SetSkyLeft((float)share / 100.0f);
+					LevelSky_LaunchWordTook("-rendersunshare=");   // the level's own choice under it is left unused (level_sky.h)
+					LogString("sun: the star keeps " + std::to_string(share) + " hundredths of its light, strength " + std::to_string(sun.strength) + " (-rendersunshare)");
+				}
+			}
+		}
+		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
+		// 6 barium, 7 lithium, 8 the pulsar's, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,
+		// 15 indium, 16 calcium, then the compounds, 17 ce-yag, 18 sral-eu, 19 ruby, 20 cdse-qdot, 21 han-purple, 22 chlorophyll,
+		// 23 c60-fullerene, 24 tio2-zno, 25 ln-mof, 26 zns-phosphor, 27 csi-hfo2, 28 ingan-ito, 29 o-airglow, 30 n2-aurora, 31 h-alpha,
+		// 32 c2-swan, 33 alo-trail, 34 s2-flame, 35 borate, 36 k-alum-cr (the console's AIR, for a run that can't type; added 2026-12-05
+		// for the AvP port, 13 to 36 on 2026-12-06: the numbers are the places in sun_light.h's table of airs, AirOf, and the answer's
+		// last one is kAirs less one, so it follows the table). Any other number leaves Earth's air and says so, and so does anything
+		// that isn't a whole number, like -renderair=3x or an empty -renderair= (CommandLineWholeNumber; Tao 3, changed 2026-12-06 for
+		// the AvP port)
+		{
+			char const *const airSwitch = devNumber("-renderair=");
+
+			if (airSwitch)
+			{
+				long which = 0;
+
+				if (!CommandLineWholeNumber(airSwitch + strlen("-renderair="), &which) || which >= SunSums::kAirs)
+				{
+					LogString(std::string("sun: -renderair= takes a whole number, 0 to ") + std::to_string(SunSums::kAirs - 1) +
+						" (the console's AIR names them), so the air is left as Earth's");
+				}
+				else
+				{
+					SunLight_SetAir((int)which);
+					LevelSky_LaunchWordTook("-renderair=");   // the level's own choice under it is left unused (level_sky.h)
+					LogString(std::string("sun: the air of the world from the start is ") + SunSums::AirOf((int)which).name + " (-renderair)");
+				}
+			}
+		}
+		// a pulsar for a sun from the start, -renderpulsar=<turns a minute>, 1 to 120 (the console's PULSAR without its change of air,
+		// which -renderair=8 gives; added 2026-12-05 for the AvP port). Anything else, a number that isn't whole included, leaves the star
+		// steady and says so (CommandLineWholeNumber; Tao 3, changed 2026-12-06 for the AvP port)
+		{
+			char const *const pulsarSwitch = devNumber("-renderpulsar=");
+
+			if (pulsarSwitch)
+			{
+				long turns = 0;
+
+				if (!CommandLineWholeNumber(pulsarSwitch + strlen("-renderpulsar="), &turns) || turns < 1 || turns > SunSums::kMostPulsarTurns)
+				{
+					LogString("sun: -renderpulsar= takes the turns a minute as a whole number, 1 to 120, so the star is left steady");
+				}
+				else
+				{
+					SunLight_SetPulsar((int)turns);
+					LevelSky_LaunchWordTook("-renderpulsar=");   // the level's own choice under it is left unused (level_sky.h)
+					LogString("sun: a pulsar from the start, turning " + std::to_string(turns) + " times a minute (-renderpulsar)");
+				}
+			}
+		}
+		// which look a pulsar's jets have, -renderjets=1 or 2 (SunLight_SetJetsLook; added 2026-12-06 for the AvP port). Anything else
+		// leaves the first look and says so
+		{
+			char const *const jetsSwitch = devNumber("-renderjets=");
+
+			if (jetsSwitch)
+			{
+				char const *const digits = jetsSwitch + strlen("-renderjets=");
+
+				// one digit, 1 or 2, and nothing after it
+				if ((digits[0] == '1' || digits[0] == '2') && (digits[1] == 0 || digits[1] == ' '))
+				{
+					SunLight_SetJetsLook(digits[0] - '0');
+					LevelSky_LaunchWordTook("-renderjets=");   // the level's own choice under it is left unused (level_sky.h)
+					LogString(std::string("sun: a pulsar's jets have look ") + digits[0] + " (-renderjets)");
+				}
+				else
+				{
+					LogString("sun: -renderjets= takes 1 or 2, so the jets keep their first look");
+				}
+			}
+		}
+		// a black hole for a sun from the start, -renderhole (the console's BLACKHOLE; sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06
+		// for the AvP port). It is read after -renderpulsar=, and a star is one or the other, so with both the star is the black hole. The
+		// sun itself comes with -rendersun or another of the sun's words
+		if (devSwitch("-renderhole"))
+		{
+			SunLight_SetHole(true);
+			LevelSky_LaunchWordTook("-renderhole");   // the level's own choice under it is left unused (level_sky.h)
+			LogString("sun: a black hole from the start (-renderhole)");
+		}
+		// which kind of bank the clouds in a lattice are, -renderbanks=1 (the game's cloud picture) or 2 (made in the shader), to set side
+		// by side (SunLight_SetBanksLook; added 2026-12-06 for the AvP port). Anything else leaves the picture and says so
+		{
+			char const *const banksSwitch = devNumber("-renderbanks=");
+
+			if (banksSwitch)
+			{
+				char const *const digits = banksSwitch + strlen("-renderbanks=");
+
+				// one digit, 1 or 2, and nothing after it
+				if ((digits[0] == '1' || digits[0] == '2') && (digits[1] == 0 || digits[1] == ' '))
+				{
+					SunLight_SetBanksLook(digits[0] - '0');
+					LevelSky_LaunchWordTook("-renderbanks=");   // the level's own choice under it is left unused (level_sky.h)
+					LogString(std::string("sun: the banks in a lattice are look ") + digits[0] + (digits[0] == '2' ? ", made in the shader" : ", the game's cloud picture") + " (-renderbanks)");
+				}
+				else
+				{
+					LogString("sun: -renderbanks= takes 1 or 2, so the banks stay the game's cloud picture");
+				}
+			}
+		}
+
+		// the sun's label on the screen from the start, -rendersunlabel: what star and what air a film shows (added 2026-12-06 for the
+		// AvP port)
+		if (devSwitch("-rendersunlabel"))
+		{
+			SunLight_ShowLabel(true);
+			LevelSky_LaunchWordTook("-rendersunlabel");   // the level's own choice under it is left unused (level_sky.h)
+			LogString("sun: the star and the air are named on the screen (-rendersunlabel)");
+		}
+
+		// how thick the lattice is from the start, -renderlattice=<hundredths>, 0 to 300: 100 is a world 3.16 times closer to its star,
+		// 200 one ten times closer (sun_light.h, HOW THICK A LATTICE IS; added 2026-12-06 for the AvP port). -renderlatticemirror: the
+		// mirror kind, a white overcast with no disc. Anything that is not a whole number from 0 to 300 leaves the lattice as it was
+		// and says so (CommandLineWholeNumber; Tao 3)
+		{
+			char const *const latticeSwitch = devNumber("-renderlattice=");
+
+			if (latticeSwitch)
+			{
+				long hundredths = 0;
+
+				if (!CommandLineWholeNumber(latticeSwitch + strlen("-renderlattice="), &hundredths) || hundredths < 0 || hundredths > 300)
+				{
+					LogString("sun: -renderlattice= takes a whole number, 0 to 300, so the lattice is left as it was");
+				}
+				else
+				{
+					SunLight_SetLattice((int)hundredths);
+					LevelSky_LaunchWordTook("-renderlattice=");   // the level's own choice under it is left unused (level_sky.h)
+					LogString("sun: the lattice is " + std::to_string(hundredths) + " hundredths thick from the start (-renderlattice)");
+				}
+			}
+
+			if (devSwitch("-renderlatticemirror"))
+			{
+				SunLight_SetLatticeMirror(true);
+				LevelSky_LaunchWordTook("-renderlatticemirror");   // the level's own choice under it is left unused (level_sky.h)
+				LogString("sun: the lattice is the mirror kind, a white overcast with no disc (-renderlatticemirror)");
+			}
+		}
+
+		// how big the CDSE-QDOT lattice's dots are from the start, -renderdots=<size>, 0 to 100: 0 the smallest, a blue sky, 100 the
+		// largest, a red one (sun_light.h, DOTS THAT TUNE A SKY; added 2026-12-06 for the AvP port). Anything that is not a whole number
+		// from 0 to 100 leaves the dots as they were and says so (CommandLineWholeNumber; Tao 3)
+		{
+			char const *const dotsSwitch = devNumber("-renderdots=");
+
+			if (dotsSwitch)
+			{
+				long dots = 0;
+
+				if (!CommandLineWholeNumber(dotsSwitch + strlen("-renderdots="), &dots) || dots > SunSums::kLargestDots)
+				{
+					LogString("sun: -renderdots= takes a whole number, 0 to " + std::to_string(SunSums::kLargestDots) + ", so the dots are left as they were");
+				}
+				else
+				{
+					SunLight_SetDots((int)dots);
+					LevelSky_LaunchWordTook("-renderdots=");   // the level's own choice under it is left unused (level_sky.h)
+					LogString("sun: the CDSE-QDOT lattice's dots are " + std::to_string(dots) + " from the start, about " +
+						std::to_string((int)(SunSums::DotsWavelength((int)dots) + 0.5f)) + " nanometres (-renderdots)");
+				}
+			}
+		}
+
+		// the show of suns from the start, -rendersunshow=<seconds a whole day would last>, 10 to 600 (the console's SUNSHOW, for a run
+		// that can't type; added 2026-12-06 for the AvP port). Anything else, a number that isn't whole included, starts no show and says
+		// so (CommandLineWholeNumber; Tao 3)
+		{
+			char const *const showSwitch = devNumber("-rendersunshow=");
+
+			if (showSwitch)
+			{
+				long seconds = 0;
+
+				if (!CommandLineWholeNumber(showSwitch + strlen("-rendersunshow="), &seconds) || seconds < 10 || seconds > 600)
+				{
+					LogString("sun: -rendersunshow= takes the seconds a whole day would last as a whole number, 10 to 600, so no show is started");
+				}
+				else
+				{
+					SunLight_RunShow((float)seconds);
+					LogString("sun: the show of suns from the start, a day every " + std::to_string(seconds) + " seconds (-rendersunshow)");
+				}
+			}
+		}
+		// a day that runs by itself from the start, -rendersunday=<seconds a day lasts>, 10 to 86400, at latitude 32 from 5 in the
+		// morning (the console's SUNDAY, for a run that can't type; added 2026-12-05 for the AvP port). With -rendersunday=<seconds>
+		// and -rendersunstart=<HHMM> the day starts at that hour instead. Anything else leaves the sun as it was and says so, and so does
+		// a number that isn't whole in either (CommandLineWholeNumber, each word's number read on its own; Tao 3, changed 2026-12-06 for
+		// the AvP port). -rendersunstart= with no -rendersunday= starts nothing, and says it was dropped
+		{
+			char const *const daySwitch = devNumber("-rendersunday=");
+			char const *const startSwitch = devNumber("-rendersunstart=");
+
+			if (daySwitch)
+			{
+				long seconds = 0;
+				long startAsked = 500;
+				bool const secondsGood = CommandLineWholeNumber(daySwitch + strlen("-rendersunday="), &seconds) && seconds >= 10 && seconds <= 86400;
+				bool const startGood = !startSwitch ||
+					(CommandLineWholeNumber(startSwitch + strlen("-rendersunstart="), &startAsked) && startAsked / 100 <= 23 && startAsked % 100 <= 59);
+
+				if (!secondsGood)
+				{
+					LogString("sun: -rendersunday= takes the seconds a day lasts as a whole number, 10 to 86400, so the sun is left as it was");
+				}
+				else if (!startGood)
+				{
+					LogString("sun: -rendersunstart= takes an hour as a whole number HHMM, 0000 to 2359, so the sun is left as it was");
+				}
+				else
+				{
+					if (!SunLight_IsOn())
+					{
+						SunLight_Set(SunSums::HumanSun());
+					}
+
+					SunLight_RunDay((float)seconds, 32, (int)(startAsked / 100) * 60 + (int)(startAsked % 100));
+					LevelSky_LaunchWordTook("-rendersunday=");   // the level's own choices under them are left unused (level_sky.h)
+
+					if (startSwitch)
+					{
+						LevelSky_LaunchWordTook("-rendersunstart=");
+					}
+					LogString("sun: a day that runs by itself from the start, one every " + std::to_string(seconds) + " seconds (-rendersunday)");
+				}
+			}
+			else if (startSwitch)
+			{
+				LogString("sun: -rendersunstart= dropped: it says when -rendersunday='s day starts, and there is no -rendersunday=");
+			}
+		}
+		// the sun up from the start where it is wanted, -rendersunat=<direction>,<height> like -rendersunat=270,55, with a human's sun's strength
+		// and colour, for a run's pictures of a shadow's edge or a glint where the human's sun puts none (added 2026-12-05 for the AvP port).
+		// SunSums::PlaceFromLaunchWord checks the numbers: anything else puts no sun up, and the log says so. The console's SUN changes it
+		{
+			char const *const switchName = "-rendersunat=";
+			char const *const sunSwitch = devNumber(switchName);
+			if (sunSwitch)
+			{
+				char const *at = sunSwitch;
+				char const *start = 0;
+				size_t length = 0;
+				size_t const nameLength = strlen(switchName);
+				bool const found = CommandLineNextWord(&at, &start, &length) && start == sunSwitch && length >= nameLength;
+				SunSums::Sun sun = SunSums::HumanSun();
+				if (found && SunSums::PlaceFromLaunchWord(sunSwitch + nameLength, length - nameLength, &sun.direction, &sun.height))
+				{
+					SunLight_Set(sun);
+					LevelSky_LaunchWordTook("-rendersunat=");   // the level's own choice under it is left unused (level_sky.h)
+					LogString("sun: up from the start at " + std::to_string(sun.direction) + " degrees, " + std::to_string(sun.height) +
+						" high, a human's sun's strength and colour (-rendersunat; the console's SUN changes it)");
+				}
+				else
+				{
+					LogString("sun: -rendersunat= takes <direction>,<height> like -rendersunat=270,55 (0 to 359, 1 to 90), so it puts no sun up");
+				}
+			}
+		}
+		// the bright line on the water's edge at the eye from the start, for test runs (added 2026-12-05 for the AvP port: off unless asked); the
+		// console's UNDERWATERLINE switches it
+		if (devSwitch("-renderwaterline"))
+		{
+			UnderwaterLine_Set(true);
+			LogString("AvPx under the water: the bright line on the water's edge from the start (-renderwaterline; the console's UNDERWATERLINE switches it)");
+		}
+		// the look under the water off from the start (added 2026-12-05 for the AvP port), for a test run's picture of a frame without it; the
+		// console's UNDERWATER switches it back
+		if (devSwitch("-renderunderwateroff"))
+		{
+			Underwater_Set(false);
+			LogString("AvPx under the water: the look off from the start (-renderunderwateroff; the console's UNDERWATER switches it)");
+		}
+		// the wind from the start with its sea's size too, -renderwaterwind=<direction>,<strength>,<size> like -renderwaterwind=90,50,200, for a
+		// run's pictures of a bigger sea (added 2026-12-05 for the AvP port; WaterWind_SetFromLaunch checks the numbers). From PowerShell, put
+		// the word in quotes, so its commas reach the game as they are
+		{
+			char const *const switchName = "-renderwaterwind=";
+			char const *const windSwitch = devNumber(switchName);
+			if (windSwitch)
+			{
+				char const *at = windSwitch;
+				char const *start = 0;
+				size_t length = 0;
+				size_t const nameLength = strlen(switchName);
+				bool const found = CommandLineNextWord(&at, &start, &length) && start == windSwitch && length >= nameLength;
+				WaterWind_SetFromLaunch(found ? windSwitch + nameLength : "", found ? length - nameLength : 0);
+			}
+		}
+		// AvPx's water's edges written to the log as the level starts, for a picture made from the log after a run (added 2026-12-05 for the AvP port)
+		if (devSwitch("-renderwaterdump"))
+		{
+			AvPxWaterEdges_DumpAsked = true;
+			LogString("AvPx water: each surface's edges are written to the log as the level starts (-renderwaterdump)");
 		}
 		char const *compareSwitch = devNumber("-rendercompare=");
 		if (compareSwitch)

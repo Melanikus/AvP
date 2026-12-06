@@ -107,6 +107,9 @@
 #include "bh_track.h"   // AVPXRIDE: a track object that carries its riders (TakeRide), Frost 2026-12-02
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
+#include "sun_light.h"   // the sky a level chose, taken off at the next level's read (SunLight_GiveBackSky; added 2026-12-06 for the AvP port)
+#include "level_sky.h"   // a level's own sun (AVPXSUNS) read and put on, under the launch words (added 2026-12-06 for the AvP port)
+#include "avpx_water_card.h"   // the card's water tiles (TileAt), for the floor's baked light at their corners (WaterFloorBase)
 #include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
 #include "md5.h"         // and its number is made from its name, as the level's own sounds' are
 
@@ -3800,6 +3803,380 @@ namespace
 		}
 	}
 
+	// THE FLOOR'S BAKED LIGHT UNDER THE WATER (added 2026-12-05 for the AvP port, a coarse first version, for the water lit per pixel: lightWater.vsh's
+	// FloorBase). The level's bake (its baked colours, set_up_baked_colours above: one for each point of a shape) lights the floor around a pool and under
+	// it, and the water lit per pixel took none of it. For one module: the mean colour of its floor under the water, that is its polygons that face up
+	// (within 45 degrees) with every corner at or below the surface (y grows down), each weighed by its area seen from above, each one's colour the mean
+	// of its corners'. Gives false when the module has no bake or no such floor. Every number read from the shape is checked before it is used (Tao 3):
+	// a corner list must end at a negative number within kFloorMostCorners (a longer one is left out), each corner must be one of the shape's points
+	// (and so has a colour: the list has a place for every point), and the facing is read only from inside the shape's own list of them
+	int const kFloorMostCorners = 16;
+
+	bool ModuleFloorBake(MODULE const *module, int surfaceY, float colour[3])
+	{
+		SHAPEHEADER const *const shape = module && module->m_mapptr ? GetShapeData(module->m_mapptr->MapShape) : 0;
+
+		if (!shape || !shape->items || !shape->points || !*shape->points || !shape->sh_normals || !*shape->sh_normals || !shape->sh_extraitemdata
+		    || !(shape->shapeflags & ShapeFlag_PreLit) || shape->numpoints <= 0 || shape->numitems <= 0)
+		{
+			return false;
+		}
+
+		VECTORCH const *const points = (const VECTORCH *)*shape->points;
+		long long const placeX = module->m_world.vx, placeY = module->m_world.vy, placeZ = module->m_world.vz;
+		double sum[3] = { 0.0, 0.0, 0.0 };
+		double area = 0.0;
+
+		for (int number = 0; number < shape->numitems; number++)
+		{
+			POLYHEADER const *const polygon = (const POLYHEADER *)shape->items[number];
+
+			if (!polygon)
+			{
+				continue;
+			}
+
+			// Facing up: y goes down, so up is a negative y. A facing is one long at 65536, and 46341 is 65536 times the cosine of 45 degrees. A polygon
+			// drawn from both sides faces up whichever way it was stored
+			int const normalPlace = polygon->PolyNormalIndex;
+
+			if (normalPlace < 0 || (long long)normalPlace + 3 > (long long)shape->numitems * 3)
+			{
+				continue;
+			}
+
+			VECTORCH const &facing = *(const VECTORCH *)(*shape->sh_normals + normalPlace);
+			long long up = -(long long)facing.vy;
+
+			if ((polygon->PolyFlags & iflag_no_bfc) && up < 0)
+			{
+				up = -up;
+			}
+
+			if (up < 46341)
+			{
+				continue;
+			}
+
+			int const *const corners = &polygon->Poly1stPt;
+			double x[kFloorMostCorners], z[kFloorMostCorners];
+			double rgb[3] = { 0.0, 0.0, 0.0 };
+			int count = 0;
+			bool good = true;
+
+			for (; count < kFloorMostCorners; count++)
+			{
+				int const p = corners[count];
+
+				if (p < 0)
+				{
+					break;
+				}
+
+				// not one of the shape's points, or above the surface: not the floor under it
+				if (p >= shape->numpoints || placeY + points[p].vy < surfaceY)
+				{
+					good = false;
+					break;
+				}
+
+				int const baked = shape->sh_extraitemdata[p].EID_VertexI;
+
+				x[count] = (double)(placeX + points[p].vx);
+				z[count] = (double)(placeZ + points[p].vz);
+				rgb[0] += (baked >> 16) & 255;
+				rgb[1] += (baked >> 8) & 255;
+				rgb[2] += baked & 255;
+			}
+
+			if (!good || count < 3 || count == kFloorMostCorners)
+			{
+				continue;
+			}
+
+			// its area seen from above (the shoelace sum: half the sum of each side's cross product), so a big floor counts for more than a small step
+			double twice = 0.0;
+
+			for (int i = 0; i < count; i++)
+			{
+				int const j = i + 1 < count ? i + 1 : 0;
+
+				twice += x[i] * z[j] - x[j] * z[i];
+			}
+
+			double const seen = fabs(twice) * 0.5;
+
+			if (!(seen > 0.0))
+			{
+				continue;
+			}
+
+			for (int c = 0; c < 3; c++)
+			{
+				sum[c] += seen * rgb[c] / (double)count;
+			}
+
+			area += seen;
+		}
+
+		if (!(area > 0.0))
+		{
+			return false;
+		}
+
+		for (int c = 0; c < 3; c++)
+		{
+			colour[c] = (float)(sum[c] / area / 255.0);   // each a byte, so from 0 to 1
+		}
+
+		return true;
+	}
+
+	// THE BASE AT EVERY CORNER OF A SURFACE'S TILES (AvPxWaterSurface::floorBase; added 2026-12-05 for the AvP port, a coarse first version): at each
+	// corner, the mean of ModuleFloorBake over the surface's modules whose box, seen from above, holds it. A corner none of them holds takes the mean
+	// of its neighbours that one holds, and else 0 (no light from below), so a level with no bake or no floor under its water gets 0 everywhere and
+	// its lit water looks as before. The corners are where the card's tiles have them (avpx_water_card.h TileAt). Logged once a surface (number is
+	// its place in the level's list, from 1)
+	void WaterFloorBase(char const *file, int number, AvPxWaterSurface &surface)
+	{
+		surface.floorBase.clear();
+
+		if (surface.tilesX <= 0 || surface.tilesZ <= 0)
+		{
+			return;
+		}
+
+		struct Held
+		{
+			long long xLow, zLow, xHigh, zHigh;
+			float colour[3];
+		};
+
+		std::vector<Held> floors;
+
+		for (MODULE const *const module : surface.modules)
+		{
+			Held held;
+
+			if (module && ModuleFloorBake(module, surface.y, held.colour))
+			{
+				held.xLow = (long long)module->m_world.vx + module->m_minx;
+				held.zLow = (long long)module->m_world.vz + module->m_minz;
+				held.xHigh = (long long)module->m_world.vx + module->m_maxx;
+				held.zHigh = (long long)module->m_world.vz + module->m_maxz;
+				floors.push_back(held);
+			}
+		}
+
+		size_t const cornersX = (size_t)surface.tilesX + 1, cornersZ = (size_t)surface.tilesZ + 1;
+		std::vector<float> base(cornersX * cornersZ * 3, 0.0f);
+		std::vector<char> found(cornersX * cornersZ, 0);
+		size_t fromModules = 0, fromNeighbours = 0;
+
+		for (size_t j = 0; j < cornersZ; j++)
+		{
+			for (size_t i = 0; i < cornersX; i++)
+			{
+				// the corner's place: a tile's first corner, and past the last tile its far one
+				int const tx = (int)(i + 1 < cornersX ? i : i - 1), tz = (int)(j + 1 < cornersZ ? j : j - 1);
+				AvPxWaterCard::Tile const tile = AvPxWaterCard::TileAt(surface.xMin, surface.zMin, surface.xMax, surface.zMax, surface.square, tx, tz);
+				long long const x = i + 1 < cornersX ? tile.x0 : tile.x0 + tile.reachX;
+				long long const z = j + 1 < cornersZ ? tile.z0 : tile.z0 + tile.reachZ;
+				double sum[3] = { 0.0, 0.0, 0.0 };
+				int holders = 0;
+
+				for (Held const &held : floors)
+				{
+					if (x >= held.xLow && x <= held.xHigh && z >= held.zLow && z <= held.zHigh)
+					{
+						for (int c = 0; c < 3; c++)
+						{
+							sum[c] += held.colour[c];
+						}
+
+						holders++;
+					}
+				}
+
+				if (holders)
+				{
+					for (int c = 0; c < 3; c++)
+					{
+						base[(j * cornersX + i) * 3 + c] = (float)(sum[c] / holders);
+					}
+
+					found[j * cornersX + i] = 1;
+					fromModules++;
+				}
+			}
+		}
+
+		// a corner no module holds: its neighbours' mean, from those a module holds (read from found and base, so the order doesn't matter)
+		std::vector<float> filled(base);
+
+		for (size_t j = 0; j < cornersZ; j++)
+		{
+			for (size_t i = 0; i < cornersX; i++)
+			{
+				if (found[j * cornersX + i])
+				{
+					continue;
+				}
+
+				double sum[3] = { 0.0, 0.0, 0.0 };
+				int neighbours = 0;
+
+				for (int dz = -1; dz <= 1; dz++)
+				{
+					for (int dx = -1; dx <= 1; dx++)
+					{
+						long long const ni = (long long)i + dx, nj = (long long)j + dz;
+
+						if ((dx || dz) && ni >= 0 && nj >= 0 && ni < (long long)cornersX && nj < (long long)cornersZ && found[(size_t)nj * cornersX + (size_t)ni])
+						{
+							for (int c = 0; c < 3; c++)
+							{
+								sum[c] += base[((size_t)nj * cornersX + (size_t)ni) * 3 + c];
+							}
+
+							neighbours++;
+						}
+					}
+				}
+
+				if (neighbours)
+				{
+					for (int c = 0; c < 3; c++)
+					{
+						filled[(j * cornersX + i) * 3 + c] = (float)(sum[c] / neighbours);
+					}
+
+					fromNeighbours++;
+				}
+			}
+		}
+
+		double mean[3] = { 0.0, 0.0, 0.0 };
+
+		for (size_t k = 0; k < cornersX * cornersZ; k++)
+		{
+			for (int c = 0; c < 3; c++)
+			{
+				mean[c] += filled[k * 3 + c] / (double)(cornersX * cornersZ);
+			}
+		}
+
+		surface.floorBase.swap(filled);
+
+		LogString("AvPx data, " + std::string(file) + ": water surface " + std::to_string(number) + ": the floor's baked light under it, for the water lit per pixel: "
+		          + std::to_string(floors.size()) + " of its " + std::to_string(surface.modules.size()) + " modules have a baked floor under it; "
+		          + std::to_string(fromModules) + " of its " + std::to_string(cornersX * cornersZ) + " tile corners take theirs, " + std::to_string(fromNeighbours)
+		          + " their neighbours', the rest 0; the corners' mean red " + std::to_string(mean[0]) + ", green " + std::to_string(mean[1]) + ", blue "
+		          + std::to_string(mean[2]) + " (0 to 1)");
+	}
+
+	// THE MODULES UNDER EACH OF A SURFACE'S TILES (AvPxWaterSurface::tileModules; added 2026-12-05 for the AvP port, asked for as "we have a
+	// bounding box of things we don't need to draw/update which are the visible modules, would that help?"): for each tile, the surface's
+	// modules whose box, seen from above, meets the tile's rectangle (touching counts), so the card draws the tile only while one of them is on
+	// screen (d3d_render.cpp AvPxWater_TileModuleOnScreen). The boxes are made as WaterFloorBase makes them, and the tiles are where the card
+	// has them (avpx_water_card.h TileAt). A tile over none of them gets an empty list and isn't drawn: it lies outside every room of the
+	// level (modified 2026-12-05 for the AvP port). The wind's sea moves a corner sideways too, not only up and down (avpx_water_card.h
+	// WindSea), so each tile's rectangle is widened each way by the most any wind can carry a corner at the surface's height and sharpness,
+	// kept in tileModulesReach; the card reads the lists only for a sea that carries its corners no further (modified 2026-12-05 for the AvP
+	// port). Logged once a surface (number is its place in the level's list, from 1)
+	void WaterTileModules(char const *file, int number, AvPxWaterSurface &surface)
+	{
+		surface.tileModulesFrom.clear();
+		surface.tileModules.clear();
+		surface.tileModulesReach = 0;
+
+		if (surface.tilesX <= 0 || surface.tilesZ <= 0)
+		{
+			return;
+		}
+
+		// the most the wind's sea can carry a corner sideways: the largest of every strength's, 1 to 100 (the way it blows doesn't change how
+		// far), at the sea's size 0 and at its most, kMostSeaSize (a bigger sea carries a corner further: the size can change at any time from
+		// the console, so the lists are made for the biggest; modified 2026-12-05 for the AvP port), plus one for the card's rounding. WindSea
+		// gives about 40,000 units at the most (its rise, 10,000 at the most, times the height, 4 at the most); held at a million all the same
+		float const scale = AvPxWaterCard::HeightScale(surface.height);
+		double widest = 0.0;
+
+		for (int strength = 1; strength <= 100; strength++)
+		{
+			double const still = AvPxWaterCard::WindSea(0, strength, 0, surface.square, surface.sharpness, scale).sideways;
+			double const biggest = AvPxWaterCard::WindSea(0, strength, AvPxWaterCard::kMostSeaSize, surface.square, surface.sharpness, scale).sideways;
+			double const sideways = still > biggest ? still : biggest;
+			widest = sideways > widest ? sideways : widest;
+		}
+
+		// a surface's own sea size (layout 6's wind_size) is held to the same 0 to kMostSeaSize by the rules, so these lists cover it too (added
+		// 2026-12-05 for the AvP port)
+		static_assert(AvPxRules::kWaterMostWindSize == AvPxWaterCard::kMostSeaSize, "a record's sea size reaches no further than the console's");
+
+		long long const wide = widest < 1000000.0 ? (long long)ceil(widest) + 1 : 1000001;
+		surface.tileModulesReach = (int)wide;
+
+		struct Held
+		{
+			long long xLow, zLow, xHigh, zHigh;
+		};
+
+		std::vector<Held> boxes;
+
+		for (MODULE const *const module : surface.modules)
+		{
+			Held held = { 1, 1, 0, 0 };   // a missing module meets no tile: its low is past its high
+
+			if (module)
+			{
+				held.xLow = (long long)module->m_world.vx + module->m_minx;
+				held.zLow = (long long)module->m_world.vz + module->m_minz;
+				held.xHigh = (long long)module->m_world.vx + module->m_maxx;
+				held.zHigh = (long long)module->m_world.vz + module->m_maxz;
+			}
+
+			boxes.push_back(held);
+		}
+
+		size_t overNone = 0, most = 0;
+		surface.tileModulesFrom.reserve((size_t)surface.tilesX * (size_t)surface.tilesZ + 1);
+
+		for (int tz = 0; tz < surface.tilesZ; tz++)
+		{
+			for (int tx = 0; tx < surface.tilesX; tx++)
+			{
+				AvPxWaterCard::Tile const tile = AvPxWaterCard::TileAt(surface.xMin, surface.zMin, surface.xMax, surface.zMax, surface.square, tx, tz);
+				size_t const first = surface.tileModules.size();
+
+				surface.tileModulesFrom.push_back((int)first);
+
+				for (size_t m = 0; m < boxes.size(); m++)
+				{
+					Held const &box = boxes[m];
+
+					if (tile.x0 - wide <= box.xHigh && tile.x0 + tile.reachX + wide >= box.xLow && tile.z0 - wide <= box.zHigh
+					    && tile.z0 + tile.reachZ + wide >= box.zLow)
+					{
+						surface.tileModules.push_back((int)m);
+					}
+				}
+
+				size_t const here = surface.tileModules.size() - first;
+				overNone += here == 0 ? 1 : 0;
+				most = here > most ? here : most;
+			}
+		}
+
+		surface.tileModulesFrom.push_back((int)surface.tileModules.size());
+
+		size_t const tiles = (size_t)surface.tilesX * (size_t)surface.tilesZ;
+		LogString("AvPx data, " + std::string(file) + ": water surface " + std::to_string(number) + ": its " + std::to_string(tiles) + " tiles lie over "
+		          + std::to_string(tiles ? (double)surface.tileModules.size() / (double)tiles : 0.0) + " of its " + std::to_string(surface.modules.size())
+		          + " modules a tile, at most " + std::to_string(most) + "; " + std::to_string(overNone) + " over none (never drawn); each tile widened "
+		          + std::to_string(wide) + " units each way for the wind's sideways moves");
+	}
+
 	// A record's picture, after its own checks: AvPx's stock picture by number (made once a level), or the level's own texture by name; -1 when it can't be had
 	int RecordImage(int stock, std::string const &texture)
 	{
@@ -4161,22 +4538,64 @@ namespace
 		surface.rippleSpread = r.spread;       // its rings and its waves, in percents of stock's, 100 by default: held from 25 to 400 by the rules
 		surface.rippleFade = r.fade;
 		surface.swellSpeed = r.swell;
+		surface.height = r.height;             // its waves and rings' height, version 3's, 100 by default, held the same way (added 2026-12-04 for the AvP port)
+		surface.floorDepth = r.floorDepth;     // its floor, layout 4's, 800 units by default, held from 1 to 2^24 (added 2026-12-05 for the AvP port)
+		surface.sharpness = r.sharpness;       // its shape, layout 5's: 100% and none by default, held by the rules (added 2026-12-05 for the AvP port)
+		surface.ringEdge = r.ringEdge;
+		surface.windDirection = r.windDirection;   // its wind, layout 6's: none by default, held real by the rules (added 2026-12-05 for the AvP port)
+		surface.windStrength = r.windStrength;
+		surface.windSize = r.windSize;        // its sea's size, colour and view, layout 6's: the defaults by default, held real by the rules (added
+		surface.colourFromPicture = r.colourFromPicture;   // 2026-12-05 for the AvP port)
+		surface.colourFromBehind = r.colourFromBehind;
+		surface.colourFromTint = r.colourFromTint;
+		surface.tintRed = r.tintRed;
+		surface.tintGreen = r.tintGreen;
+		surface.tintBlue = r.tintBlue;
+		surface.tintAmount = r.tintAmount;
+		surface.viewDistance = r.viewDistance;
 		surface.tilesX = surface.tilesZ = 0;   // set once every record is read
 		AvPxWaterSurfaceCount++;
+
+		// its colour and view, layout 6's, for the log: only when they aren't the defaults, so a level without them logs as before (added 2026-12-05
+		// for the AvP port). The light on it always counts
+		std::string colour;
+
+		if (!r.colourFromPicture || !r.colourFromBehind || !r.colourFromTint || r.tintRed != AvPxRules::kWaterTintRed || r.tintGreen != AvPxRules::kWaterTintGreen
+		    || r.tintBlue != AvPxRules::kWaterTintBlue || r.tintAmount != AvPxRules::kWaterTintAmount || r.viewDistance != AvPxRules::kWaterViewDistance)
+		{
+			colour = std::string(", its colour from the light") + (r.colourFromPicture ? " + its picture" : "") + (r.colourFromBehind ? " + what is behind it" : "")
+			         + (r.colourFromTint ? " + the tint" : "") + ", its tint " + std::to_string(r.tintRed) + " " + std::to_string(r.tintGreen) + " "
+			         + std::to_string(r.tintBlue) + " at " + std::to_string(r.tintAmount) + "%, seen into for " + std::to_string(r.viewDistance) + " units";
+		}
 
 		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): x " + std::to_string(place.xMin)
 		          + ".." + std::to_string(place.xMax) + ", z " + std::to_string(place.zMin) + ".." + std::to_string(place.zMax) + ", y " + std::to_string(r.y)
 		          + (r.stock ? ", AvPx's stock water " + std::to_string(r.stock) + " \"" : ", the level's texture \"") + texture + "\" (image " + std::to_string(image) + ") repeating every "
 		          + (r.repeat ? std::to_string(r.repeat) : std::string("surface")) + ", in " + std::to_string(surface.modules.size()) + " module(s)"
-		          + (r.square != AvPxRules::kWaterSquare || r.spread != 100 || r.fade != 100 || r.swell != 100
+		          + (r.square != AvPxRules::kWaterSquare || r.spread != 100 || r.fade != 100 || r.swell != 100 || r.height != 100
+		              || r.floorDepth != AvPxRules::kWaterFloorDepth || r.sharpness != 100 || r.ringEdge != 0
 		                 ? ", squares of " + std::to_string(r.square) + " units, its rings spreading at " + std::to_string(r.spread) + "% and fading at "
 		                   + std::to_string(r.fade) + "% of stock's, its waves at " + std::to_string(r.swell) + "%"
-		                 : std::string()));
+		                   + ", its waves and rings " + std::to_string(r.height) + "% as high, its troughs stopping "
+		                   + std::to_string(r.floorDepth) + " units below it, their sine to " + std::to_string(r.sharpness) + "% and its rings' edges eased "
+		                   + std::to_string(r.ringEdge) + "%"
+		                 : std::string())
+		          + (r.windStrength ? ", its wind blowing toward " + std::to_string(r.windDirection) + " degrees at strength " + std::to_string(r.windStrength)
+		                              + (r.windSize ? ", its sea's size " + std::to_string(r.windSize) : std::string())
+		                            : std::string())   // its wind, layout 6's: only when it has one, so a level without wind logs as before (added 2026-12-05)
+		          + colour);
 
-		// a version 2 number past its bounds, held at the bound: the record is kept, and the log says so (added 2026-12-04 for the AvP port)
+		// a version 2 number past its bounds, held at the bound: the record is kept, and the log says so (added 2026-12-04 for the AvP port); and
+		// layout 6's sea size, colour and view that can't be real, the same way (modified 2026-12-05 for the AvP port)
 		if (!r.held.empty())
 		{
 			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + r.held + "; kept");
+		}
+
+		// a layout 6 wind that can't be real: no wind, the record kept, and the log says so (added 2026-12-05 for the AvP port)
+		if (!r.windWhy.empty())
+		{
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + r.windWhy + "; kept");
 		}
 	}
 }
@@ -4186,10 +4605,168 @@ void AvPxWater_ReleasePictures()
 	AvPxStockWater_Release();
 }
 
+// A LEVEL'S OWN SUN (level_sky.h; added 2026-12-06 for the AvP port). The launch words that took, as winmain.cpp read them: a level's own
+// choice that one of them sets too is left unused
+static std::vector<std::string> launchWordsTaken;
+
+void LevelSky_LaunchWordTook(const char *word)
+{
+	if (word && word[0])
+	{
+		launchWordsTaken.push_back(word);
+	}
+}
+
+const std::vector<std::string> &LevelSky_LaunchWordsTaken()
+{
+	return launchWordsTaken;
+}
+
+// The level's AVPXSUNS record, as SunSettings::Read gave it, until it is put on once every record is read
+static SunSettings::Settings levelSun;
+static bool levelSunRead = false;
+
+// An AVPXSUNS record: read by SunSettings::Read alone, which takes its bytes as hostile and holds every choice real (a bad one takes its
+// default, and is counted). A level has one: a second is left out, and so is one Read refuses whole
+static void TakeSun(char const *file, int record, char const *body, int bytes)
+{
+	std::string const what = "AVPXSUNS, the level's own sun";
+
+	if (levelSunRead)
+	{
+		LeftOut(file, record, what, "a level has one sun of its own, and it was read already");
+		return;
+	}
+
+	SunSettings::Settings read;
+	SunSettings::Reading const reading = SunSettings::Read(body, bytes, &read);
+
+	if (!reading.read)
+	{
+		LeftOut(file, record, what, reading.why);
+		return;
+	}
+
+	levelSun = read;
+	levelSunRead = true;
+	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + std::to_string(reading.fellBack)
+			  + " of its choices took their default" + (reading.fellBack ? std::string(" (the first: ") + reading.firstBad + ")" : std::string()));
+}
+
+// The level's own sun put on, once every record is read (level_sky.h, PlanFor): the sky as it is kept first (SunLight_KeepSky), to be
+// given back at the next load, then each choice through the sun's own setters, and one line in the log
+static void PutOnTheLevelsSun(char const *file)
+{
+	if (!levelSunRead)
+	{
+		return;
+	}
+
+	LevelSky::Plan const plan = LevelSky::PlanFor(levelSun, LevelSky_LaunchWordsTaken(), SunLight_Now(), SunLight_SkyLeft(), SunLight_ShowRuns());
+
+	if (!plan.putOn)
+	{
+		LogString("AvPx data, " + std::string(file) + ": the level's own sun isn't put on: " + plan.why);
+		return;
+	}
+
+	SunLight_KeepSky();
+
+	// a day or a show from before stopped first, so the sun stands where the level puts it (stopping leaves it where the day had brought it)
+	if (plan.pathSet)
+	{
+		SunLight_RunDay(0.0f, plan.latitude, 0);
+	}
+
+	// a pulsar's turns and a black hole: a star is one or the other, or neither
+	if (plan.starSet)
+	{
+		SunLight_SetHole(plan.hole);
+		SunLight_SetPulsar(plan.hole ? 0 : plan.pulsarTurns);
+	}
+
+	SunSums::Sun sun = SunLight_Now();
+
+	if (plan.starSet)
+	{
+		sun.red = plan.red;
+		sun.green = plan.green;
+		sun.blue = plan.blue;
+	}
+
+	if (plan.strengthSet)
+	{
+		sun.strength = plan.strength;
+	}
+
+	if (plan.pathSet)
+	{
+		sun.direction = plan.direction;
+		sun.height = plan.height;
+	}
+
+	SunLight_Set(sun);
+
+	if (plan.pathSet && plan.dayRuns)
+	{
+		SunLight_RunDay(plan.daySeconds, plan.latitude, plan.startMinutes);
+	}
+
+	if (plan.skyLeftSet)
+	{
+		SunLight_SetSkyLeft(plan.skyLeft);
+	}
+
+	if (plan.airSet)
+	{
+		SunLight_SetAir(plan.air);
+	}
+
+	if (plan.thicknessSet)
+	{
+		SunLight_SetLattice(plan.thickness);
+	}
+
+	if (plan.mirrorSet)
+	{
+		SunLight_SetLatticeMirror(plan.mirror);
+	}
+
+	if (plan.dotsSet)
+	{
+		SunLight_SetDots(plan.dots);
+	}
+
+	if (plan.banksSet)
+	{
+		SunLight_SetBanksLook(plan.banks);
+	}
+
+	if (plan.jetsSet)
+	{
+		SunLight_SetJetsLook(plan.jets);
+	}
+
+	if (plan.labelSet)
+	{
+		SunLight_ShowLabel(plan.label);
+	}
+
+	LogString("AvPx data, " + std::string(file) + ": the level's own sun is on: " + SunSettings::StarWords(levelSun.star) + ", strength " + std::to_string(sun.strength)
+			  + ", " + SunSettings::AirWords(levelSun.air) + ", " + SunSettings::PathWords(levelSun.path) + (plan.night ? " (an hour with the sun down: night, no sun)" : "")
+			  + (plan.overridden.empty() ? std::string() : "; the launch words keep " + plan.overridden)
+			  + (plan.notDrawn.empty() ? std::string() : "; not drawn yet: " + plan.notDrawn));
+}
+
 static void ShareTheFallsAndTiles(char const *file, bool withSounds);   // below: the falls' shares and the card's tiles, after the walk
 
 void AvPxData_ReadLevel(RIFFHANDLE level)
 {
+	// the last level's own sky taken off first, even when this level can't be read: a level with no sky of its own plays with the sky as
+	// it was before that one (sun_light.h, THE SKY A LEVEL CHOSE; added 2026-12-06 for the AvP port)
+	SunLight_GiveBackSky();
+	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads this one's)
+
 	levelPictures.clear();   // the last level's (KeepLevelPictures keeps this one's, below)
 	levelFile = "the level";
 
@@ -4256,6 +4833,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'R': TakeRain(level, file, found.record, found.version, found.body, found.bytes); break;
 				case 'F': TakeFall(file, found.record, found.version, found.body, found.bytes); break;
 				case 'C': TakeRide(level, file, found.record, found.version, found.body, found.bytes); break;
+				case 'S': TakeSun(file, found.record, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}
@@ -4314,6 +4892,9 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	AvPxRain_ForgetDrops(used);
 
 	ShareTheFallsAndTiles(file, true);
+
+	// the level's own sun, if it has one (added 2026-12-06 for the AvP port)
+	PutOnTheLevelsSun(file);
 }
 
 // THE WATERFALLS' SHARES AND THE CARD'S TILES, once the water surfaces and the falls are read: at the load (AvPxData_ReadLevel, withSounds true:
@@ -4437,6 +5018,9 @@ static void ShareTheFallsAndTiles(char const *file, bool withSounds)
 		LogString("AvPx data, " + std::string(file) + ": water surface " + std::to_string(i + 1) + ": " + std::to_string(surface.tilesX) + " x "
 		          + std::to_string(surface.tilesZ) + " tiles on the card, squares of " + std::to_string(surface.square) + " units"
 		          + (one.grown ? " (grown, so that the level's water together is at most " + std::to_string(kAvPxWaterMostTiles) + " tiles)" : ""));
+
+		WaterFloorBase(file, i + 1, surface);   // the floor's baked light at its tiles' corners, now that they are set (added 2026-12-05 for the AvP port)
+		WaterTileModules(file, i + 1, surface);   // the modules under each tile, for the card's test (added 2026-12-05 for the AvP port)
 	}
 }
 
@@ -4476,6 +5060,7 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'F': TakeFall(file, found.record, found.version, found.body, found.bytes); break;
 				case 'R': break;   // the rain stays as the load read it
 				case 'C': break;   // and so do the track objects that carry riders: the game's objects are made already
+				case 'S': break;   // and the level's own sun is AvPxData_ReadSkyAgain's
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}
@@ -4484,6 +5069,31 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 	LogString("AvPx data, " + std::string(file) + ", read again for the level editor: " + std::to_string(AvPxWaterSurfaceCount) + " water surfaces, "
 	          + std::to_string(AvPxFallCount) + " waterfalls (the rain as the load read it)");
 	ShareTheFallsAndTiles(file, false);
+}
+
+// THE LEVEL EDITOR'S READ AGAIN OF THE LEVEL'S OWN SUN (avpx_data.h; added 2026-12-06 for the AvP port): the sun the level put on taken
+// off, then its AVPXSUNS record read and put on as the load does (TakeSun, PutOnTheLevelsSun), from the bytes the editor now holds, which
+// are trusted no more than a file's. A record the walk leaves out is said by AvPxData_ReadWaterAgain's walk, so not again here
+void AvPxData_ReadSkyAgain(char const *data, int bytes)
+{
+	SunLight_GiveBackSky();
+	levelSunRead = false;
+
+	char const *const file = levelFile.c_str();
+
+	if (data && bytes > 0)
+	{
+		for (AvPxRules::Found const &found : AvPxRules::Walk(data, bytes))
+		{
+			if (found.kind == 'S')
+			{
+				TakeSun(file, found.record, found.body, found.bytes);
+			}
+		}
+	}
+
+	LogString("AvPx data, " + std::string(file) + ", the sun read again for the level editor: " + (levelSunRead ? "the level's own" : "none of its own, the sky as it was before the level"));
+	PutOnTheLevelsSun(file);
 }
 
 // A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST (avpx_data.h). Kept after the load's own, in the order added; the first of a name wins, as LevelImage

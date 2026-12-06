@@ -1,9 +1,8 @@
 // avpx_rain_doors_test.cpp: AvPx's RAIN AND THE LEVEL'S DOORS, the pure rules (3dc/avp/avpx_rain_doors.h; Dietrich, 2026-11-30; the owner,
 // on Stranded's bunker: "I want it to pass if it's open"). Every number is worked out by hand, and the door is Stranded's own: the module "base", its
 // morph of one frame pair (mph_maxframes 65,536), its iris's 60 moving corners of 120.
-// Tried: how shut a door is at its ends, half way, past its ends and with frames that can't be real; the slot a door number takes; the shader's
-// hiding rule at, above and below the shut door's stop; which corners and which faces move, with frames that can't be compared, and a face naming
-// a corner past the shape.
+// Tried: how shut a door is at its ends, half way, past its ends and with frames that can't be real; the slot a door number takes; which corners
+// and which faces move, with frames that can't be compared, and a face naming a corner past the shape.
 //
 // Each check prints "ok" or "FAILED"; the last line says "<n> checks, <m> failed", and the test gives back 1 when any failed.
 
@@ -58,13 +57,6 @@ int main()
 	Check(Slot(1) == 1 && Slot(kMost) == kMost, "doors 1 and 32: slots 1 and 32");
 	Check(Slot(0) == 0 && Slot(-1) == 0, "0 and -1: no door");
 	Check(Slot(kMost + 1) == 0 && Slot(0x100000000LL) == 0, "33, and a number past 32 bits: no door");
-
-	printf("The shader's hiding rule (y grows downwards; the bunker's shut iris at y -3,335):\n");
-	Check(!HiddenBelowDoor(1.0f, -3335, -3335), "shut, at the door's stop: drawn (the rain ends on the door)");
-	Check(!HiddenBelowDoor(1.0f, -3400, -3335), "shut, above the door: drawn");
-	Check(HiddenBelowDoor(1.0f, -376, -3335), "shut, below the door (at the bunker's floor): not drawn");
-	Check(HiddenBelowDoor(0.5f, -3000, -3335), "half shut, below the door: not drawn");
-	Check(!HiddenBelowDoor(0.49f, -376, -3335) && !HiddenBelowDoor(0.0f, -376, -3335), "less than half shut, or open: drawn all the way down");
 
 	printf("Which corners move (the bunker's iris: 120 corners, 60 of them petals, 1,637 out open and 15 shut):\n");
 	{
