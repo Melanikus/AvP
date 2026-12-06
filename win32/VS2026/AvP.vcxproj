@@ -702,6 +702,7 @@
     <ClInclude Include="..\..\3dc\avp\paintball.h" />
     <ClInclude Include="..\..\3dc\avp\particle.h" />
     <ClInclude Include="..\..\3dc\avp\pfarlocs.h" />
+    <ClInclude Include="..\..\3dc\avp\placed_npc_names.h" />
     <ClInclude Include="..\..\3dc\avp\ai_module_door.h" />
     <ClInclude Include="..\..\3dc\avp\ai_module_neighbours.h" />
     <ClInclude Include="..\..\3dc\avp\pheromone.h" />
