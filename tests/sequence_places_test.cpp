@@ -224,8 +224,25 @@ static int TimesIn(std::string const & text, char const * words)
 	return count;
 }
 
+// The text with every space, tab and line end taken out
+static std::string WithoutSpaces(std::string const & text)
+{
+	std::string kept;
+
+	for (size_t i = 0; i < text.size(); i++)
+	{
+		if (text[i] != ' ' && text[i] != '\t' && text[i] != '\r' && text[i] != '\n')
+		{
+			kept += text[i];
+		}
+	}
+
+	return kept;
+}
+
 // The game's model building (build_hierarchy, projload.cpp) gets each sequence's frames in their places from get_frames_by_place, and
-// indexes no list by a frame's own frame_ref_no
+// indexes no list by a frame's own frame_ref_no. When the frames don't fit, it builds nothing (it gives back 0), and the model's loader
+// stops the game on that 0, saying why, instead of writing through it.
 static void ModelBuildingUsesThePlaces()
 {
 	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
@@ -235,6 +252,13 @@ static void ModelBuildingUsesThePlaces()
 	snprintf(what, sizeof(what), "the game's model building (projload.cpp) asks get_frames_by_place (%d times) and uses no frame_ref_no "
 		"itself (%d found)", asked, byOwnPlace);
 	Check(!loader.empty() && asked > 0 && byOwnPlace == 0, what);
+
+	std::string const squeezed = WithoutSpaces(loader);
+	Check(TimesIn(squeezed, "if(!seqi()->get_frames_by_place(&frame_array)||frame_array.empty()){return0;}") == 1,
+		"and when a sequence's frames don't fit their places, or there are none, it builds nothing: it gives back 0");
+	Check(TimesIn(squeezed, "if(!hd->hierarchy_root){Stop_On_Model(riffname,hd->hierarchy_name,"
+		"\"asequence'sframesdon'tfittheirplaces") == 1,
+		"and the model's loader stops the game on that 0, saying why, before it writes through it");
 }
 
 int main()

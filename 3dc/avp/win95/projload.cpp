@@ -4,7 +4,7 @@
 //   copy_rif_data: in a Debug build with -keeprif, a module with no links of its own gets its list from AllocateMem, as a module with
 //   links does, because Link with AVP frees a module's list when it gives it new links
 //   build_hierarchy: a sequence's frames come in their places from get_frames_by_place, which checks each place, instead of each going
-//   straight into the place it names; a model whose sections can't be built stops the game
+//   straight into the place it names; a model whose sections can't be built stops the game, and says why (Stop_On_Model)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
@@ -682,18 +682,24 @@ Global_Hierarchy_Store::~Global_Hierarchy_Store()
 void ChangeWindowsSize(uint32_t width, uint32_t height);
 SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
 
-// A model file doesn't hold what the game needs from it (the list, and the reasons, are in model_needs.cpp). The game stops
-// here, the way it does for a file that won't load at all. An empty part means the whole model isn't in the file.
-static void Stop_On_Bad_Model(const char * file, const char * hierarchy, const char * part)
+// A model file doesn't hold what the game needs from it. The game stops here, the way it does for a file that won't load at all,
+// and says why.
+static void Stop_On_Model(const char * file, const char * hierarchy, std::string const & why)
 {
 	// the names come from the file, so they can be any length: no fixed-size buffer
-	std::string message = std::string("Error loading model \"") + hierarchy + "\" from file " + file + ": ";
-	message += part ? std::string("it has no part called \"") + part + "\"" : std::string("it isn't in the file");
+	std::string const message = std::string("Error loading model \"") + hierarchy + "\" from file " + file + ": " + why;
 
 	LogErrorString(message);
 	ChangeWindowsSize(1, 1);
 	avp_MessageBox(message.c_str(), MB_OK + MB_SYSTEMMODAL);
 	avp_exit(0x111);
+}
+
+// A part the game needs is missing from the model (the list, and the reasons, are in model_needs.cpp). An empty part means the whole
+// model isn't in the file.
+static void Stop_On_Bad_Model(const char * file, const char * hierarchy, const char * part)
+{
+	Stop_On_Model(file, hierarchy, part ? std::string("it has no part called \"") + part + "\"" : std::string("it isn't in the file"));
 }
 
 void Global_Hierarchy_Store::add_hierarchy (List <Object_ShapeNum_Pair *> & osnp_lst, Object_Hierarchy_Chunk * ohc)
@@ -743,12 +749,11 @@ void Global_Hierarchy_Store::add_hierarchy (List <Object_ShapeNum_Pair *> & osnp
 		time_list.delete_first_entry();
 	}
 
-	// A model whose sections can't all be built (build_hierarchy gave back 0) goes no further. The check as the level is read
-	// (can_be_built, hierarchy_chunk.cpp) refuses such a file first, so this is only a second line, and it stops the game as for a
-	// model that isn't in the file.
+	// A model whose sections can't all be built goes no further: build_hierarchy gives back 0 when a sequence's frames don't fit their
+	// places. The check as the level is read (can_be_built, hierarchy_chunk.cpp) refuses such a file first, so this is only a second line.
 	if (!hd->hierarchy_root)
 	{
-		Stop_On_Bad_Model(riffname, hd->hierarchy_name, NULL);
+		Stop_On_Model(riffname, hd->hierarchy_name, "a sequence's frames don't fit their places, so its parts can't all be built");
 	}
 
 	hd->hierarchy_root->flags |= section_is_master_root;
