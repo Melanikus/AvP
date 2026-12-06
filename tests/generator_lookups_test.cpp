@@ -29,6 +29,8 @@
 //      - inside one, made for the level each time, the calls setup_generators makes for a generator: one round for 2,048 generators
 //        takes under 0.05 s (a walk left in takes a quarter of a second or more, and fails here rather than running for minutes
 //        below), and 8G take less than 24 times as long as G (plus 0.01 s), and under a second.
+//      Built with the address sanitizer, as tests.yml's sanitizer job builds every test, those two times in seconds are 10 times as
+//      long, and the line says so (SanitizerSlowerBy, below). The ones that compare two times are the same.
 //   5. The game makes one: setup_generators (object_setup.cpp) and InitNPCs (npcsetup.cpp), before their loops over the generators.
 //
 // RED FIRST: on 91fddb8e with this test and the new avp_chunk.hpp and avp_chunk.cpp, 5 fails (the game's setup doesn't make one) and the
@@ -502,6 +504,20 @@ static void TestHowLongTheAnswersLast()
 
 // ---- 4. the time
 
+// The address sanitizer checks every read and write, so built with it (/fsanitize=address, which defines __SANITIZE_ADDRESS__, as
+// tests.yml's sanitizer job builds every test) the calls take about 9 times as long: 8,192 generators for 10 rounds took 0.59 to 1.04 s
+// with it, and 0.07 to 0.10 s without, measured 2026-12-06, the same before and after the level-file changes that came next. With
+// a bound of a second, a run under the sanitizer failed now and then on a busy computer. So with it, the two bounds in seconds below
+// are 10 times as long. A walk left in still fails at once: with the sanitizer, the old walk for the extra data of 2,048 generators
+// takes 8 to 11 s, against the 0.5 s one round of them may take. (Added 2026-12-06 for the AvP port.)
+#if defined(__SANITIZE_ADDRESS__)
+static double const SanitizerSlowerBy = 10;
+static char const * const SanitizerSays = ", 10 times the plain bound, as this was built with the address sanitizer";
+#else
+static double const SanitizerSlowerBy = 1;
+static char const * const SanitizerSays = "";
+#endif
+
 // The calls setup_generators makes for a generator of type 0 (object_setup.cpp), for every generator, as many times as rounds
 static double TimeTheSetupsCalls(MadeLevel const & level, bool lookups, int rounds)
 {
@@ -647,10 +663,13 @@ static void TestTheTime()
 
 		double const once = TimeTheSetupsCalls(first, true, 1);
 
-		Check(once < 0.05, "inside a Generator_Lookups, one round of the setup's calls for 2,048 generators takes under 0.05 s (" +
+		double const mostForOnce = 0.05 * SanitizerSlowerBy;
+
+		Check(once < mostForOnce, "inside a Generator_Lookups, one round of the setup's calls for 2,048 generators takes under " +
+			std::to_string(mostForOnce) + " s" + SanitizerSays + " (" +
 			std::to_string(once) + " s)");
 
-		if (once >= 0.05)
+		if (once >= mostForOnce)
 		{
 			return;
 		}
@@ -669,8 +688,11 @@ static void TestTheTime()
 	double const few = BestOfThree([&] { return TimeTheSetupsCalls(fewer, true, rounds); });
 	double const lots = BestOfThree([&] { return TimeTheSetupsCalls(many, true, rounds); });
 
-	Check(lots < 24 * few + 0.01 && lots < 1.0, "inside a Generator_Lookups made for the level each time, the setup's calls for 8,192 "
-		"generators take less than 24 times as long as for 1,024 (plus 0.01 s), and under a second (" + std::to_string(few) + " s and " +
+	double const mostForMany = 1.0 * SanitizerSlowerBy;
+
+	Check(lots < 24 * few + 0.01 && lots < mostForMany, "inside a Generator_Lookups made for the level each time, the setup's calls for "
+		"8,192 generators take less than 24 times as long as for 1,024 (plus 0.01 s), and under " + std::to_string(mostForMany) + " s" +
+		SanitizerSays + " (" + std::to_string(few) + " s and " +
 		std::to_string(lots) + " s for " + std::to_string(rounds) + " rounds)");
 }
 
