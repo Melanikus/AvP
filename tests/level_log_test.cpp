@@ -518,6 +518,24 @@ static void TestTheGameUsesIt()
 	// from the copy's first step, a model file's copy too, and so does reading a level's AvPx data again for the editor
 	Check(ComesBefore(log, "bool const goesInTheLog = LevelLog_NoteLine(written, mustGoIn);", "if (!goesInTheLog)") &&
 	      ComesBefore(log, "if (!goesInTheLog)", "EnterCriticalSection(&listLock);"), "the game's log writes a line only if it goes in");
+	// and what stands between the two is only the return, so a line that doesn't go in is never written: with that "if" kept and
+	// its return taken out, the game would count every line past the cap and still write it. Spaces, tabs and line ends don't count.
+	std::string const notIn = "if (!goesInTheLog)";
+	size_t const notInAt = log.find(notIn);
+	size_t const listTakenAt = notInAt == std::string::npos ? std::string::npos : log.find("EnterCriticalSection(&listLock);", notInAt);
+	std::string between;
+	if (listTakenAt != std::string::npos)
+	{
+		for (size_t at = notInAt + notIn.size(); at < listTakenAt; at++)
+		{
+			char const letter = log[at];
+			if (letter != ' ' && letter != '\t' && letter != '\r' && letter != '\n')
+			{
+				between += letter;
+			}
+		}
+	}
+	Check(between == "{return;}", "and a line that doesn't go in goes no further: only a return stands between the two");
 	std::string const copying = ReadWholeFile("3dc/avp/win95/projload.cpp");
 	Check(ComesBefore(copying, "BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_interval)", "FileLogCapHeld const capped(std::string(\"copying \")") &&
 	      ComesBefore(copying, "FileLogCapHeld const capped(std::string(\"copying \")", "return(copy_rif_data_as_hierarchy (h,flags,progress_start,progress_interval));"),
