@@ -599,9 +599,10 @@ bool SetAsideForTheLevel(Chunk_With_Children * where, long long bytes, char cons
 // HOW MANY CHUNKS ONE LEVEL MAY HAVE (added 2026-12-06 for the AvP port). Each chunk of a file is made as a piece of memory of its own,
 // however little the file gives it: a chunk can be just its 12-byte header, and is then made as 52 bytes (tests/many_chunks_test.cpp),
 // so a 32 MB level file could make 2.8 million of them, 145 MB. The game's own levels have at most 15,051 (Nost03_M, measured
-// 2026-12-06), so this leaves room for a map four times as big, and the most empty chunks take 3.4 MB. Past it, nothing more is made,
-// the level is refused, and its log says why (Chunk_With_Children::DynCreate). The count is kept by the outermost chunk of the file,
-// like what is set aside.
+// 2026-12-06), so this leaves room for a map four times as big, and the most empty chunks take 3.4 MB. A file that isn't the game's own
+// can come closer: a HUD model found in the game's folder, not one of the game's own files, has 36,339 (measured the same day), more
+// than half the most, and is taken. Past the most, nothing more is made, the level is refused, and its log says why
+// (Chunk_With_Children::DynCreate). The count is kept by the outermost chunk of the file, like what is set aside.
 static int const MostChunksInALevel = 65536;
 
 // A turn, which is how something is turned from where it started, is kept as four fractions, x, y, z and w. Each part of a real turn is
