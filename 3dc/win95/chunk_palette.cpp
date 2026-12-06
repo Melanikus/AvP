@@ -1,5 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
+//   Palette_Outdated, FixedPalette_Outdated, IsFixedPalette and RIF_Child_Chunk's GetMD5Val, RemoveMD5Val and GetMD5Chunk are gone:
+//   nothing called them, and they took a level's chunks for their kinds unchecked
 //   a Debug build no longer stops on what a level file holds: a palette's table settings with bytes after their blocks
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -30,72 +32,6 @@ FORCE_CHUNK_INCLUDE_IMPLEMENT(chunk_palette)
 
 // Class Environment_Palette_Chunk functions
 
-
-void Palette_Outdated(Chunk_With_Children * parent)
-{
-	if (parent)
-	{
-		List<Chunk *> plist;
-		parent->lookup_child("ENVPALET",plist);
-		for (LIF<Chunk *> plit(&plist); !plit.done(); plit.next())
-		{
-			((Environment_Palette_Chunk *)plit())->flags &= ~EnvPalFlag_UpToDate;
-		}
-	}
-}
-
-void FixedPalette_Outdated(Chunk_With_Children * parent)
-{
-	if (parent)
-	{
-		List<Chunk *> plist;
-		parent->lookup_child("PRSETPAL",plist);
-		for (LIF<Chunk *> plit(&plist); !plit.done(); plit.next())
-		{
-			for (LIF<Preset_Palette> findconst(&((Preset_Palette_Chunk *)plit())->pplist); !findconst.done(); findconst.next())
-			{
-				Preset_Palette temp = findconst();
-				if (temp.flags & PrePalFlag_Reserved)
-				{
-					temp.flags &= ~PrePalFlag_UpToDate;
-					findconst.change_current(temp);
-				}
-			}
-		}
-	}
-}
-
-BOOL IsFixedPalette(Chunk_With_Children * parent)
-{
-	if (parent)
-	{
-		List<Chunk *> plist;
-		parent->lookup_child("PRSETPAL",plist);
-		LIF<Chunk *> plit(&plist);
-		for (; !plit.done(); plit.next())
-		{
-			for (LIF<Preset_Palette> findconst(&((Preset_Palette_Chunk *)plit())->pplist); !findconst.done(); findconst.next())
-			{
-				if (findconst().flags & PrePalFlag_Reserved)
-				{
-					return TRUE;
-				}
-			}
-		}
-		parent->lookup_child("SETPALST",plist);
-		for (plit = LIF<Chunk *> (&plist); !plit.done(); plit.next())
-		{
-			for (LIF<Preset_Palette> findconst(&((Preset_Palette_Store_Chunk *)plit())->pplist); !findconst.done(); findconst.next())
-			{
-				if (findconst().flags & PrePalFlag_Reserved)
-				{
-					return TRUE;
-				}
-			}
-		}
-	}
-	return FALSE;
-}
 
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("ENVPALET",Environment_Palette_Chunk,8)
 
@@ -752,40 +688,6 @@ void RIF_Child_Chunk::fill_data_block(char * data_start)
 		data_start += strlen(li().filename)+1 +3 &~3;
 	}
 
-}
-
-int const * RIF_Child_Chunk::GetMD5Val(BMP_Flags const & rcbmp)
-{
-	Bitmap_MD5_Chunk * md5c = GetMD5Chunk(rcbmp.filename);
-	if (md5c)
-		if (rcbmp.version_num == md5c->version_num)
-			return md5c->md5_val;
-	return 0;
-}
-
-void RIF_Child_Chunk::RemoveMD5Val(char const * bname)
-{
-	Bitmap_MD5_Chunk * md5c = GetMD5Chunk(bname);
-	if (md5c)
-		delete md5c;
-}
-
-Bitmap_MD5_Chunk * RIF_Child_Chunk::GetMD5Chunk(char const * bname)
-{
-	List<Chunk *> chlst;
-	parent->lookup_child("BMPMD5ID",chlst);
-
-	for (LIF<Chunk *> i_chlst(&chlst); !i_chlst.done(); i_chlst.next())
-	{
-		Bitmap_MD5_Chunk * md5c = (Bitmap_MD5_Chunk *)i_chlst();
-
-		if (!strcmp(md5c->bmpname,bname))
-			if (!(md5c->rifname ? rifname ? strcmp(rifname,md5c->rifname) : *md5c->rifname : rifname ? *rifname : 0) &&
-				!(md5c->shapename ? *md5c->shapename : 1))
-				return md5c;
-	}
-
-	return 0;
 }
 
 RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char * sdata, size_t const ssize)

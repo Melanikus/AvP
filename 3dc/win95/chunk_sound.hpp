@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   Sound_Object_Extra_Data_Chunk::get_sound_chunk is gone (chunk_sound.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed the declarations of code only the level editor used: the game itself never runs it; added a
 //   check on the sound numbers a level file gives
@@ -78,8 +80,6 @@ class Sound_Object_Extra_Data_Chunk : public Chunk_With_Children
 {
 public:
 	Sound_Object_Extra_Data_Chunk (Chunk_With_Children * const parent,const char *, size_t const);
-	
-	Sound_Object_Chunk* get_sound_chunk();
 };
 	
 //Needed so I can match the extra data chunk with the appropriate sound chunk
