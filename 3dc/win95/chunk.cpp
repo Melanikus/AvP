@@ -8,10 +8,15 @@
 //   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
 //   added KeepIfItsParentHasOne: a second chunk of a kind its parent holds only one of is kept as plain bytes, and the level is
 //   refused (2026-12-06)
+//   a chunk joins the end of its parent's list in one step, as the parent keeps its last child, and one file may make at most
+//   MostChunksInALevel chunks (chunk.hpp): walking the list for each new chunk made a file of many tiny chunks take hours (2026-12-06)
+//   added first_child_named_remembered: a chunk walks its children once for each name it's asked for, until a child joins or leaves
+//   (2026-12-06)
 
 #include <string.h>
 #include <stdio.h>    // snprintf, for the refusals' log lines (added 2026-12-05 for the AvP port)
 #include <limits.h>   // ULONG_MAX: where a file's count of refusals stops (added 2026-12-06 for the AvP port)
+#include <vector>     // Remembered_Children (added 2026-12-06 for the AvP port)
 
 #include "chunk.hpp"
 #include "logstring.h"   // LogErrorStringC: the level's log says why a level is refused (added 2026-12-05 for the AvP port)
@@ -53,6 +58,10 @@ Chunk::~Chunk()
 	}
 
 	if (parent) {
+		// The parent's last child is now the one before this, or none (added 2026-12-06 for the AvP port)
+		if (parent->last_child == this)
+			parent->last_child = previous;
+
 		if (parent->children == this) {
 			parent->children = next;
 			if (next)
@@ -64,6 +73,9 @@ Chunk::~Chunk()
 			if (next)
 				next->previous = previous;
 		}
+
+		// what the parent remembers of its list may have been this one (added 2026-12-06 for the AvP port)
+		parent->forget_remembered_children();
 	}
 }
 
@@ -77,16 +89,22 @@ Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
 	next = NULL;
 	previous = NULL;
 
+	// A new chunk joins the end of its parent's list. The parent keeps its last child, so that's one step however many children it
+	// has. Walking the whole list for each new one took a time that grows with the square of their number: a file of a couple of
+	// million tiny chunks would have taken about 8 hours to load. ~Chunk keeps the last child right. (Changed 2026-12-06 for the AvP
+	// port.)
 	if (parent){
 		if (parent->children) {
-			Chunk * pTail = parent->children;
-			while (pTail->next)
-				pTail = pTail->next;
-			pTail->next = this;
-			previous = pTail;
+			parent->last_child->next = this;
+			previous = parent->last_child;
 		}
 		else
 			parent->children = this;
+
+		parent->last_child = this;
+
+		// what the parent remembers of its list may change with this one: a first of its name (added 2026-12-06 for the AvP port)
+		parent->forget_remembered_children();
 	}
 }
 
@@ -321,6 +339,51 @@ Chunk_With_Children::~Chunk_With_Children()
 {
 	while (children)
 		delete children;
+
+	forget_remembered_children();
+}
+
+// What first_child_named_remembered has found: each name it was asked for, and the first child of that name, or none. Code asks a chunk
+// for only a few names, so a short list is enough. (Added 2026-12-06 for the AvP port.)
+struct Remembered_Children
+{
+	struct Found
+	{
+		char name[8];
+		Chunk * first;
+	};
+
+	std::vector<Found> found;
+};
+
+Chunk * Chunk_With_Children::first_child_named_remembered (const char * class_ident) const
+{
+	if (!remembered)
+	{
+		remembered = new Remembered_Children;
+	}
+
+	for (size_t i = 0; i < remembered->found.size(); i++)
+	{
+		if (strncmp (class_ident, remembered->found[i].name, 8) == 0)
+		{
+			return remembered->found[i].first;
+		}
+	}
+
+	Remembered_Children::Found found;
+
+	strncpy (found.name, class_ident, 8);
+	found.first = first_child_named (class_ident);
+	remembered->found.push_back (found);
+
+	return found.first;
+}
+
+void Chunk_With_Children::forget_remembered_children ()
+{
+	delete remembered;
+	remembered = 0;
 }
 
 size_t Chunk_With_Children::size_chunk ()
@@ -694,6 +757,29 @@ Chunk * KeepIfItsParentHasOne(Chunk_With_Children * parent, const char * data)
 
 Chunk* Chunk_With_Children::DynCreate(const char* data)
 {
+	// Each chunk read from a file is made here, and is counted by the file's outermost chunk, so each file starts from 0. Past the most
+	// chunks one file may make (MostChunksInALevel, chunk.hpp), nothing more is made and the level is refused; only the first chunk past
+	// it says why in the log. Every caller goes on to the next chunk's bytes whatever comes back, so giving back 0 is safe for it.
+	// (Added 2026-12-06 for the AvP port.)
+	Chunk_With_Children * const root = GetRootChunk();
+
+	if (root->chunks_made_for_the_level >= MostChunksInALevel)
+	{
+		if (root->chunks_made_for_the_level == MostChunksInALevel)
+		{
+			char line[256];
+
+			snprintf(line, sizeof(line), "level: the file holds more than the %d chunks one level may have, so the level is refused",
+			         MostChunksInALevel);
+			RefuseTheLevel(this, line);
+			root->chunks_made_for_the_level++;
+		}
+
+		return 0;
+	}
+
+	root->chunks_made_for_the_level++;
+
 	// Past the limit this chunk is kept as plain bytes, so nothing goes any deeper, and the level is refused.
 	if (chunks_being_made >= most_chunks_inside_chunks)
 	{
