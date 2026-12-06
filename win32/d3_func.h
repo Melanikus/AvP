@@ -220,7 +220,10 @@ typedef struct D3DInfo
 	class VertexDeclaration	*surfaceSceneDecl;      // the same buffer with its baked colours: see static_scene.cpp
 	effectID_t				surfaceSceneEffect;
 	class VertexDeclaration	*waterDecl;             // AvPx's water on the card: a corner's place in its tile (AvPxWater_DrawOnCard)
+	class VertexDeclaration	*waterEdgeDecl;         // the same, and the water's per-corner stream as stream 1 (avpx_water_stream.h; water.vsh, lightWater.vsh)
 	effectID_t				waterEffect;            // water.vsh with the main pixel.psh
+	effectID_t				lightWaterEffect;       // the water LIT PER PIXEL: lightWater.vsh with lightWater.psh (added 2026-12-05 for the AvP port; AvPxWater_DrawOnCard)
+	effectID_t				lightWaterSunEffect;    // the same WITH THE SUN: lightWater.vsh with lightWaterSun.psh, on a frame the sun is drawn (added 2026-12-05 for the AvP port)
 	class VertexDeclaration	*rainDecl;              // AvPx's rain in the world: a drop's column and fall (AvPxRain_DrawOnCard)
 	effectID_t				rainEffect;             // rain.vsh with the main pixel.psh
 	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)
@@ -234,6 +237,9 @@ typedef struct D3DInfo
 	effectID_t				lightShareEffect;
 	effectID_t				lightOneEffect;
 	effectID_t				lightLampShineEffect;
+	effectID_t				lightSunEffect;      // the sun's light on the screen (3dc/sun_light.h; added 2026-12-05 for the AvP port)
+	effectID_t				lightHoleEffect;     // the same when the star is a black hole: lightHole.psh (3dc/sun_light.h; added 2026-12-06 for the AvP port)
+	effectID_t				sunDepthEffect;      // the sun's shadow picture, drawn from the level's fixed buffer
 	class IndexBuffer		*mainIB;
 
 	class VertexBuffer		*orthoVB;

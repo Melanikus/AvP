@@ -15,7 +15,7 @@
 // - The roof map gives each cell its stop with every door open, and the stop on a shut door above it, if there is one, with that door's slot.
 // - Each frame, the rain's constants carry how shut each door is (avpx_rain_doors.cpp AvPxRainDoors_Fill), one float4 a door, from c9.
 // - A drop keeps falling to its stop: its fall never changes, so no drop jumps when a door moves. While its door is at least half shut, the part
-//   of its fall below the shut door is not drawn (HiddenBelowDoor): the rain ends on the door, and when the door opens the drops already falling
+//   of its fall below the shut door is not drawn (shaders/rain.vsh): the rain ends on the door, and when the door opens the drops already falling
 //   below it show, as rain would.
 //
 // THE NUMBERS ARE HOSTILE (Tao 3): a door's frames come from the level file, and its frame number from the game and from a saved game. Every one is
@@ -54,13 +54,6 @@ namespace AvPxRainDoors
 	inline int Slot(long long doorNumber)
 	{
 		return doorNumber >= 1 && doorNumber <= kMost ? (int)doorNumber : 0;
-	}
-
-	// The shader's rule, the same sums in C++: a drop at height y (y grows downwards) is not drawn while its door is at least half shut and it is
-	// below the shut door's stop. At the stop itself it is still drawn: it ends on the door
-	inline bool HiddenBelowDoor(float shut, long long y, long long doorStop)
-	{
-		return shut >= 0.5f && y > doorStop;
 	}
 
 	// Which of a door's corners move: one flag for each corner, true where its place in the shut frame differs from its place in the open frame.

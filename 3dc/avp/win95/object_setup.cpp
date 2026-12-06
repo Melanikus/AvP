@@ -29,6 +29,9 @@
 //   a particle generator's data chunk is checked before it's used, where only an assert stood (one that does nothing in a release build)
 //   a placed hierarchy's strategy is checked to be the hierarchy kind before it's used, where only an assert stood (one that does
 //   nothing in a release build)
+// Modified 2026-12-06 for the AvP port:
+//   a placed hierarchy sequence's time is the exact sum in whole numbers, held to what an int holds, where a long time made the
+//   real number it was worked out in too big for an int (level_numbers.h)
 #ifdef DAVEW
 	#define DB_LEVEL 1
 #else
@@ -53,6 +56,7 @@
 #include "pvisible.h"
 #include "object_setup.hpp"
 #include "hierplace.hpp"
+#include "level_numbers.h"
 
 #include "bh_generator.h"
 #include "bh_switch_door.h"
@@ -1138,7 +1142,8 @@ void add_placed_hierarchy(Placed_Hierarchy_Chunk* phc,const char* fname,const ch
 
 		ph_seq->sequence_no=phsc->sequence;
 		ph_seq->sub_sequence_no=phsc->sub_sequence;
-		ph_seq->time=(int)(((float)phsc->time*(float)ONE_FIXED)/1000.0);
+		// the file's milliseconds as the game's parts of a second, held to what an int holds (level_numbers.h says why)
+		ph_seq->time = LevelNumbers_SequenceTime(phsc->time, ONE_FIXED);
 		ph_seq->loop=((phsc->flags & HierarchySequenceFlag_Loop)!=0);
 
 		if(phsc->flags & HierarchySequenceFlag_InitialSequence)

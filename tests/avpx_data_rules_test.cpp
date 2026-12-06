@@ -158,6 +158,15 @@ static std::string RainWhy(std::vector<char> const &body, int soFar = 0, std::ve
 	return AvPxRules::RainRecordWhy(AvPxRules::IntAt(body.data(), 0), body.data(), (int)body.size(), soFar, 1024, 32767, earlier, out ? out : &r);
 }
 
+// AVPXRIDE's record alone (added 2026-12-05 for the AvP port, for THE RECORDS' FUTURE): at most 64 rides, object indices to 32767. Its body is laid out as
+// AVPXRAIN's version 1 (RainBody): version, the object index, the 64-byte name
+static std::string RideWhy(std::vector<char> const &body, int soFar = 0, std::vector<int> const &earlier = {}, AvPxRules::RideRecord *out = nullptr)
+{
+	AvPxRules::RideRecord r;
+
+	return AvPxRules::RideRecordWhy(AvPxRules::IntAt(body.data(), 0), body.data(), (int)body.size(), soFar, 64, 32767, earlier, out ? out : &r);
+}
+
 int main()
 {
 	int const far = AvPxRules::kFarthest;   // 16,777,216
@@ -184,6 +193,13 @@ int main()
 		f = AvPxRules::Walk(kinds.data(), (int)kinds.size());
 		Check(f.size() == 3 && f[0].kind == 'R' && f[1].kind == 'F' && f[2].kind == 0 && f[2].record == 3, "AVPXRAIN, AVPXFALL, then a kind it doesn't know");
 		Says(f.size() == 3 ? f[2].what + ": " + f[2].why : "", "AVPXDUCK: a kind this AvPx doesn't read", "an unknown kind is left out, named");
+
+		// the level's own sun (sun_settings.h, read by projload.cpp's TakeSun; added 2026-12-06 for the AvP port): the walk finds it, and
+		// its body is handed on whole
+		std::vector<char> const sun = Chunk("AVPXSUNS", goodRain);
+
+		f = AvPxRules::Walk(sun.data(), (int)sun.size());
+		Check(f.size() == 1 && f[0].kind == 'S' && f[0].body == sun.data() + 12 && f[0].why.empty(), "one AVPXSUNS: kind S, its body after the heading");
 
 		char const odd[8] = { 'A', 'V', 'P', 'X', (char)0x01, 'W', (char)0xFF, 'R' };
 		std::vector<char> const hostileName = Chunk(odd, goodRain);
@@ -245,16 +261,17 @@ int main()
 		Says(WaterWhy(goodWater, 0, &r), "", "a good surface keeps every rule");
 		Check(r.xMin == -2000 && r.xMax == 2000 && r.zMin == -2000 && r.zMax == 2000 && r.y == 1000 && r.repeat == 0 && r.stock == 4 && r.name.empty(), "its numbers");
 		Check(r.square == 500 && r.spread == 100 && r.fade == 100 && r.swell == 100 && r.held.empty(), "version 1: stock's squares, rings and waves, nothing held");
-		Says(WaterWhy(WaterBody(3, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 3 is newer than this AvPx reads (2)", "version 3");
-		Says(WaterWhy(WaterBody(INT_MAX, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 2147483647 is newer than this AvPx reads (2)", "version INT_MAX");
+		Says(WaterWhy(WaterBody(4, -1, -1, 1, 1, 0, 0, 1, stockName)), "", "version 4, a newer layout: read for the fields this AvPx knows (since 2026-12-05)");
+		Says(WaterWhy(WaterBody(INT_MAX, -1, -1, 1, 1, 0, 0, 1, stockName)),
+		     "version 2147483647 has breaking number 32767, newer than this AvPx reads (0): it would be drawn wrong here", "version INT_MAX: its breaking number 32767");
 		Says(WaterWhy(WaterBody(0, -1, -1, 1, 1, 0, 0, 1, stockName)), "version 0 is below 1", "version 0");
 		Says(WaterWhy(WaterBody(INT_MIN, -1, -1, 1, 1, 0, 0, 1, stockName)), "version -2147483648 is below 1", "version INT_MIN");
 
 		std::vector<char> shortBody(goodWater.begin(), goodWater.end() - 1), longBody = goodWater;
 
 		longBody.push_back(0);
-		Says(WaterWhy(shortBody), "it is 159 bytes, and version 1 is exactly 160", "159 bytes");
-		Says(WaterWhy(longBody), "it is 161 bytes, and version 1 is exactly 160", "161 bytes");
+		Says(WaterWhy(shortBody), "it is 159 bytes, shorter than the 160 every version has", "159 bytes");
+		Says(WaterWhy(longBody), "", "161 bytes: the byte after version 1's fields is skipped (since 2026-12-05)");
 		Says(WaterWhy(goodWater, 64), "a level has at most 64 water surfaces", "the 65th surface");
 		Says(WaterWhy(goodWater, 63), "", "the 64th surface is kept");
 
@@ -333,17 +350,26 @@ int main()
 		WaterWhy(v2(1000, 400, 25, 400), 0, &r);
 		Check(r.square == 1000 && r.spread == 400 && r.held.empty(), "1000 units and 400%: the upper bounds, kept");
 
-		// the sizes: version 2 is exactly 176 bytes, version 1 exactly 160, whatever the other's size
-		std::vector<char> v2Short = v2(0, 0, 0, 0), v2Long = v2(0, 0, 0, 0), v1Long = goodWater;
+		// the sizes (THE RECORDS' FUTURE, since 2026-12-05): a number the record doesn't wholly hold reads stock's, bytes after what this AvPx knows are
+		// skipped, and a version 1 never reads version 2's numbers, whatever its size
+		std::vector<char> v2Short = v2(250, 150, 50, 200), v2Long = v2(250, 150, 50, 200), v1Long = goodWater;
 
 		v2Short.pop_back();
 		v2Long.push_back(0);
-		v1Long.insert(v1Long.end(), 16, 0);
-		Says(WaterWhy(v2Short), "it is 175 bytes, and version 2 is exactly 176", "version 2, 175 bytes");
-		Says(WaterWhy(v2Long), "it is 177 bytes, and version 2 is exactly 176", "version 2, 177 bytes");
-		Says(WaterWhy(WaterBody(2, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName)), "it is 160 bytes, and version 2 is exactly 176",
-		     "version 2 with version 1's size");
-		Says(WaterWhy(v1Long), "it is 176 bytes, and version 1 is exactly 160", "version 1 with version 2's size");
+
+		for (int const v : { 250, 150, 50, 200 })
+		{
+			AddInt(&v1Long, v);
+		}
+
+		Says(WaterWhy(v2Short, 0, &r), "", "version 2, 175 bytes: kept");
+		Check(r.square == 250 && r.spread == 150 && r.fade == 50 && r.swell == 100 && r.held.empty(), "its swell_speed cut short reads stock's 100%, the other three as given");
+		Says(WaterWhy(v2Long, 0, &r), "", "version 2, 177 bytes: kept");
+		Check(r.square == 250 && r.spread == 150 && r.fade == 50 && r.swell == 200 && r.held.empty(), "its four as given, the byte after them skipped");
+		Says(WaterWhy(WaterBody(2, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName), 0, &r), "", "version 2 with version 1's size: kept");
+		Check(r.square == 500 && r.spread == 100 && r.fade == 100 && r.swell == 100 && r.held.empty(), "its four numbers missing: stock's");
+		Says(WaterWhy(v1Long, 0, &r), "", "version 1 with version 2's size: kept");
+		Check(r.square == 500 && r.spread == 100 && r.fade == 100 && r.swell == 100 && r.held.empty(), "a version 1 never reads version 2's numbers: stock's");
 		Says(WaterWhy(v2(0, 0, 0, 0), 64), "a level has at most 64 water surfaces", "version 2: the 65th surface");
 
 		// HOSTILE NUMBERS (Tao 3): each held at its bound, the record kept, the log's words naming the field, what it was and what it is now
@@ -385,6 +411,263 @@ int main()
 		      "all four held at once: each named, in the record's order");
 		WaterWhy(goodWater, 0, &r);
 		Check(r.square == 500 && r.spread == 100 && r.held.empty(), "a version 1 record read after them is stock's again: nothing left over");
+	}
+
+	printf("AVPXWATR VERSION 3: ITS HEIGHT (added 2026-12-04 for the AvP port)\n");
+	{
+		// version 3's body: version 2's, at version 3, then height
+		auto v3 = [&](int spread, int fade, int height)
+		{
+			std::vector<char> b = WaterBody(3, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName);
+
+			for (int const v : { 0, spread, fade, 0, height })
+			{
+				AddInt(&b, v);
+			}
+
+			return b;
+		};
+		AvPxRules::WaterRecord r;
+
+		Says(WaterWhy(v3(0, 0, 0), 0, &r), "", "version 3 with its height 0: kept");
+		Check(r.height == 100 && r.spread == 100 && r.fade == 100 && r.held.empty(), "0 is stock's 100%, nothing held");
+		Says(WaterWhy(v3(200, 25, 300), 0, &r), "", "version 3 at 200%, 25%, height 300%: kept");
+		Check(r.height == 300 && r.spread == 200 && r.fade == 25 && r.held.empty(), "version 2's numbers read as before, and its height as given");
+		WaterWhy(v3(0, 0, 401), 0, &r);
+		Check(r.height == 400 && r.held == "height 401% is past 400%: held at 400%", "a height past 400% held at it: " + r.held);
+		WaterWhy(v3(0, 0, INT_MIN), 0, &r);
+		Check(r.height == 25 && r.held == "height -2147483648% is below 25%: held at 25%", "INT_MIN held at 25%: " + r.held);
+
+		std::vector<char> v3Short = v3(0, 0, 300);
+
+		v3Short.pop_back();
+		Says(WaterWhy(v3Short, 0, &r), "", "version 3, 179 bytes: kept (since 2026-12-05)");
+		Check(r.height == 100 && r.held.empty(), "its height cut short reads stock's 100%");
+
+		std::vector<char> v2Sized = v3(0, 0, 300);
+
+		v2Sized.resize(v2Sized.size() - 4);
+		Says(WaterWhy(v2Sized, 0, &r), "", "version 3 with version 2's size: kept");
+		Check(r.height == 100 && r.held.empty(), "its height missing: stock's 100%");
+		WaterWhy(goodWater, 0, &r);
+		Check(r.height == 100 && r.held.empty(), "a version 1 record read after them is stock's height again");
+	}
+
+	printf("AVPXWATR LAYOUT 6: ITS WIND (added 2026-12-05 for the AvP port)\n");
+	{
+		// layout 6 as the editor writes it: version 3's 212 bytes, the floor, sharpness and ring edge 0 (stock's), then the wind's direction and
+		// strength at body bytes 192 and 196, then 3 reserved numbers
+		auto wind = [&](int version, int toward, int strength)
+		{
+			std::vector<char> b = WaterBody(version, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName);
+
+			for (int const v : { 0, 0, 0, 0, 0, 0, 0, 0, toward, strength, 0, 0, 0 })
+			{
+				AddInt(&b, v);
+			}
+
+			return b;
+		};
+		AvPxRules::WaterRecord r;
+		std::string const notReal = " isn't a direction of 0 to 359 and a strength of 1 to 100: it has no wind";
+
+		Check(AvPxRules::kWaterWindDirectionAt == 192 && AvPxRules::kWaterWindStrengthAt == 196 && wind(6, 0, 0).size() == 212,
+		      "the wind at body bytes 192 and 196, the record still 212 bytes");
+		Says(WaterWhy(wind(6, 135, 40), 0, &r), "", "layout 6, toward 135 at strength 40: kept");
+		Check(r.windDirection == 135 && r.windStrength == 40 && r.windWhy.empty() && r.held.empty(), "both read as given, nothing held");
+		Check(r.floorDepth == 800 && r.sharpness == 100 && r.ringEdge == 0, "the fields before them still stock's");
+		Says(WaterWhy(wind(6, 0, 1), 0, &r), "", "toward 0 at strength 1, the least: kept");
+		Check(r.windDirection == 0 && r.windStrength == 1 && r.windWhy.empty(), "read as given");
+		Says(WaterWhy(wind(6, 359, 100), 0, &r), "", "toward 359 at strength 100, the most: kept");
+		Check(r.windDirection == 359 && r.windStrength == 100 && r.windWhy.empty(), "read as given");
+		Says(WaterWhy(wind(6, 999, 0), 0, &r), "", "strength 0 with a direction of 999: kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy.empty(), "no wind, and its direction isn't read: nothing said");
+
+		// A WIND THAT CAN'T BE REAL (Tao 3): no wind, the record kept, and the log's words
+		Says(WaterWhy(wind(6, 360, 40), 0, &r), "", "toward 360: kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy == "its wind (toward 360 degrees, strength 40)" + notReal, "no wind: " + r.windWhy);
+		Says(WaterWhy(wind(6, -1, 40), 0, &r), "", "toward -1: kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy == "its wind (toward -1 degrees, strength 40)" + notReal, "no wind: " + r.windWhy);
+		Says(WaterWhy(wind(6, 90, 101), 0, &r), "", "strength 101: kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy == "its wind (toward 90 degrees, strength 101)" + notReal, "no wind: " + r.windWhy);
+		Says(WaterWhy(wind(6, 90, -1), 0, &r), "", "strength -1: kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy == "its wind (toward 90 degrees, strength -1)" + notReal, "no wind: " + r.windWhy);
+		Says(WaterWhy(wind(6, INT_MIN, INT_MAX), 0, &r), "", "toward INT_MIN at strength INT_MAX: kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy == "its wind (toward -2147483648 degrees, strength 2147483647)" + notReal,
+		      "no wind: " + r.windWhy);
+
+		// AN OLDER LAYOUT: those bytes were reserved to it, so whatever they hold is no wind
+		Says(WaterWhy(wind(5, 135, 40), 0, &r), "", "layout 5 with the same numbers at 192 and 196: kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy.empty(), "no wind, nothing said");
+		Says(WaterWhy(wind(3, 360, 101), 0, &r), "", "version 3 with numbers there that layout 6 couldn't take: kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy.empty(), "not read, so nothing said");
+
+		// CUT SHORT: a layout 6 record that ends before its strength has no wind
+		std::vector<char> cut = wind(6, 135, 40);
+
+		cut.resize(196);
+		Says(WaterWhy(cut, 0, &r), "", "layout 6 cut to 196 bytes (its direction in, its strength not): kept");
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy.empty(), "its strength missing: no wind");
+
+		// NEWER: layout 7 reads its wind as layout 6 does
+		Says(WaterWhy(wind(7, 135, 40), 0, &r), "", "layout 7, newer: kept");
+		Check(r.windDirection == 135 && r.windStrength == 40 && r.windWhy.empty(), "its wind read as layout 6's");
+
+		// NOTHING LEFT OVER from one record to the next
+		WaterWhy(wind(6, 135, 40), 0, &r);
+		WaterWhy(goodWater, 0, &r);
+		Check(r.windDirection == 0 && r.windStrength == 0 && r.windWhy.empty(), "a version 1 record read after a wind has none");
+		WaterWhy(wind(6, 360, 40), 0, &r);
+		WaterWhy(wind(6, 135, 40), 0, &r);
+		Check(r.windDirection == 135 && r.windStrength == 40 && r.windWhy.empty(), "a real wind read after one that wasn't: its words gone");
+	}
+
+	printf("AVPXWATR LAYOUT 6: ITS SEA'S SIZE, ITS COLOUR, HOW FAR ONE SEES UNDER IT (added 2026-12-05 for the AvP port)\n");
+	{
+		// layout 6 as the editor writes it: version 3's 212 bytes (the floor, sharpness and ring edge 0, stock's; the wind toward 90 at strength;
+		// then the sea's size, the colour's boxes and its tint at body bytes 200, 204 and 208), then the 8 bytes layout 6 adds: the tint's amount
+		// at 212 and the view distance at 216. bytes cuts it short, or makes it longer with zeros
+		auto sea = [&](int version, int strength, int size, int flags, int tint, int amount, int view, int bytes = AvPxRules::kWaterBodyBytesL6)
+		{
+			std::vector<char> b = WaterBody(version, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName);
+
+			for (int const v : { 0, 0, 0, 0, 0, 0, 0, 0, 90, strength, size, flags, tint, amount, view })
+			{
+				AddInt(&b, v);
+			}
+
+			b.resize(bytes);
+			return b;
+		};
+		// the colour's defaults: all three boxes, the tint 120 170 255 at 15%
+		auto stockColour = [](AvPxRules::WaterRecord const &w)
+		{
+			return w.colourFromPicture && w.colourFromBehind && w.colourFromTint && w.tintRed == 120 && w.tintGreen == 170 && w.tintBlue == 255
+			       && w.tintAmount == 15;
+		};
+		AvPxRules::WaterRecord r;
+
+		Check(AvPxRules::kWaterWindSizeAt == 200 && AvPxRules::kWaterColourFlagsAt == 204 && AvPxRules::kWaterTintColourAt == 208
+		      && AvPxRules::kWaterTintAmountAt == 212 && AvPxRules::kWaterViewDistanceAt == 216 && AvPxRules::kWaterBodyBytesL6 == 220
+		      && sea(6, 0, 0, 0, 0, 0, 0).size() == 220, "the size, boxes and tint at body bytes 200, 204 and 208, the amount and view at 212 and 216: 220 bytes");
+
+		// ALL 0: the defaults
+		Says(WaterWhy(sea(6, 40, 0, 0, 0, 0, 0), 0, &r), "", "layout 6, every new field 0: kept");
+		Check(r.windSize == 0 && stockColour(r) && r.viewDistance == 6000 && r.held.empty(),
+		      "the sea as it was, all three boxes, the tint 120 170 255 at 15%, a view of 6000 units, nothing said");
+
+		// THE SEA'S SIZE, with a wind of its own
+		Says(WaterWhy(sea(6, 40, 500, 0, 0, 0, 0), 0, &r), "", "size 500: kept");
+		Check(r.windSize == 500 && r.windStrength == 40 && r.held.empty(), "read as given");
+		Says(WaterWhy(sea(6, 40, 1, 0, 0, 0, 0), 0, &r), "", "size 1, the least past 0: kept");
+		Check(r.windSize == 1 && r.held.empty(), "read as given");
+		Says(WaterWhy(sea(6, 40, 1000, 0, 0, 0, 0), 0, &r), "", "size 1000, the most: kept");
+		Check(r.windSize == 1000 && r.held.empty(), "read as given");
+		Says(WaterWhy(sea(6, 40, 1001, 0, 0, 0, 0), 0, &r), "", "size 1001: kept");
+		Check(r.windSize == 0 && r.windStrength == 40 && r.held == "wind_size 1001 isn't 0 to 1000: the sea as it was, 0", "its wind kept, the sea as it was: " + r.held);
+		Says(WaterWhy(sea(6, 40, -1, 0, 0, 0, 0), 0, &r), "", "size -1: kept");
+		Check(r.windSize == 0 && r.held == "wind_size -1 isn't 0 to 1000: the sea as it was, 0", "the sea as it was: " + r.held);
+		Says(WaterWhy(sea(6, 40, INT_MIN, 0, 0, 0, 0), 0, &r), "", "size INT_MIN: kept");
+		Check(r.windSize == 0 && r.held == "wind_size -2147483648 isn't 0 to 1000: the sea as it was, 0", "the sea as it was: " + r.held);
+		Says(WaterWhy(sea(6, 0, 500, 0, 0, 0, 0), 0, &r), "", "size 500 with no wind of its own: kept");
+		Check(r.windSize == 0 && r.held.empty(), "not read without a wind of its own: nothing said");
+		Says(WaterWhy(sea(6, 101, 5000, 0, 0, 0, 0), 0, &r), "", "size 5000 with a wind that can't be: kept");
+		Check(r.windSize == 0 && r.windStrength == 0 && r.held.empty(), "no wind, so its size isn't read: nothing said of it");
+
+		// THE COLOUR: its boxes, with SET (8)
+		Says(WaterWhy(sea(6, 0, 0, 8 | 1 | 2 | 4, 0x00102030, 40, 0), 0, &r), "", "SET and all three, the tint 0x00102030 at 40%: kept");
+		Check(r.colourFromPicture && r.colourFromBehind && r.colourFromTint && r.tintRed == 0x10 && r.tintGreen == 0x20 && r.tintBlue == 0x30
+		      && r.tintAmount == 40 && r.held.empty(), "read as given, blue in the low byte");
+		Says(WaterWhy(sea(6, 0, 0, 8, 0, 0, 0), 0, &r), "", "SET alone, all three unticked: kept");
+		Check(!r.colourFromPicture && !r.colourFromBehind && !r.colourFromTint && r.tintRed == 0 && r.tintGreen == 0 && r.tintBlue == 0
+		      && r.tintAmount == 0 && r.held.empty(), "the light alone; the tint black at 0%, as written");
+		Says(WaterWhy(sea(6, 0, 0, 8 | 4, 0x00FFFFFF, 100, 0), 0, &r), "", "SET and the tint alone, white at 100%: kept");
+		Check(!r.colourFromPicture && !r.colourFromBehind && r.colourFromTint && r.tintRed == 255 && r.tintGreen == 255 && r.tintBlue == 255
+		      && r.tintAmount == 100 && r.held.empty(), "the tint alone: it is the water's colour");
+		Says(WaterWhy(sea(6, 0, 0, 8 | 1, 0, 0, 0), 0, &r), "", "SET and its picture alone: kept");
+		Check(r.colourFromPicture && !r.colourFromBehind && !r.colourFromTint && r.held.empty(), "its picture alone");
+		Says(WaterWhy(sea(6, 0, 0, 8 | 2, 0, 0, 0), 0, &r), "", "SET and what is behind it alone: kept");
+		Check(!r.colourFromPicture && r.colourFromBehind && !r.colourFromTint && r.held.empty(), "what is behind it alone");
+
+		// A COLOUR THAT CAN'T BE REAL (Tao 3): the record kept, the log's words in held
+		Says(WaterWhy(sea(6, 0, 0, 7, 0x00102030, 40, 0), 0, &r), "", "the three without SET: kept");
+		Check(stockColour(r) && r.held == "colour_flags 0x00000007 has no SET (0x8): the colour's defaults", "the defaults: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, INT_MIN, 0, 0, 0), 0, &r), "", "colour_flags INT_MIN, no SET: kept");
+		Check(stockColour(r) && r.held == "colour_flags 0x80000000 has no SET (0x8): the colour's defaults", "the defaults: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 8 | 16 | 1, 0x00102030, 40, 0), 0, &r), "", "SET, its picture, and bit 4: kept");
+		Check(r.colourFromPicture && !r.colourFromBehind && !r.colourFromTint && r.tintRed == 0x10 && r.tintAmount == 40
+		      && r.held == "colour_flags 0x00000019 has boxes this AvPx doesn't know (0x00000010): left out", "bit 4 left out: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, -1, 0x00102030, 40, 0), 0, &r), "", "colour_flags -1, every bit: kept");
+		Check(r.colourFromPicture && r.colourFromBehind && r.colourFromTint && r.tintRed == 0x10
+		      && r.held == "colour_flags 0xFFFFFFFF has boxes this AvPx doesn't know (0xFFFFFFF0): left out", "the rest left out: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 15, 0x01102030, 40, 0), 0, &r), "", "a tint with a top byte: kept");
+		Check(r.tintRed == 120 && r.tintGreen == 170 && r.tintBlue == 255 && r.tintAmount == 40
+		      && r.held == "tint_colour 0x01102030 isn't 0x00RRGGBB: the default tint, 120 170 255", "the default tint, its amount read: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 15, -1, 40, 0), 0, &r), "", "tint -1: kept");
+		Check(r.tintRed == 120 && r.tintGreen == 170 && r.tintBlue == 255
+		      && r.held == "tint_colour 0xFFFFFFFF isn't 0x00RRGGBB: the default tint, 120 170 255", "the default tint: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 15, 0, 101, 0), 0, &r), "", "tint_amount 101: kept");
+		Check(r.tintAmount == 100 && r.held == "tint_amount 101% is past 100%: held at 100%", "held at 100%: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 15, 0, -1, 0), 0, &r), "", "tint_amount -1: kept");
+		Check(r.tintAmount == 0 && r.held == "tint_amount -1% is below 0%: held at 0%", "held at 0%: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 15, 0, INT_MAX, 0), 0, &r), "", "tint_amount INT_MAX: kept");
+		Check(r.tintAmount == 100 && r.held == "tint_amount 2147483647% is past 100%: held at 100%", "held at 100%: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 0, 0x7F000000, 999, 0), 0, &r), "", "no SET, with a tint and an amount that couldn't be: kept");
+		Check(stockColour(r) && r.held.empty(), "without SET neither is read: the defaults, nothing said");
+
+		// HOW FAR ONE SEES UNDER IT
+		Says(WaterWhy(sea(6, 0, 0, 0, 0, 0, 500), 0, &r), "", "view 500, the least: kept");
+		Check(r.viewDistance == 500 && r.held.empty(), "read as given");
+		Says(WaterWhy(sea(6, 0, 0, 0, 0, 0, 100000), 0, &r), "", "view 100,000, the most: kept");
+		Check(r.viewDistance == 100000 && r.held.empty(), "read as given");
+		Says(WaterWhy(sea(6, 0, 0, 0, 0, 0, 499), 0, &r), "", "view 499: kept");
+		Check(r.viewDistance == 500 && r.held == "view_distance 499 units is below 500 units: held at 500 units", "held at 500: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 0, 0, 0, 100001), 0, &r), "", "view 100,001: kept");
+		Check(r.viewDistance == 100000 && r.held == "view_distance 100001 units is past 100000 units: held at 100000 units", "held at 100,000: " + r.held);
+		Says(WaterWhy(sea(6, 0, 0, 0, 0, 0, INT_MIN), 0, &r), "", "view INT_MIN: kept");
+		Check(r.viewDistance == 500 && r.held == "view_distance -2147483648 units is below 500 units: held at 500 units", "held at 500: " + r.held);
+
+		// EVERY ONE WRONG AT ONCE: each said, in the record's order
+		Says(WaterWhy(sea(6, 40, 1001, 8 | 32, 0x01000000, 101, 1), 0, &r), "", "the size, the boxes, the tint, its amount and the view all wrong: kept");
+		Check(r.held == "wind_size 1001 isn't 0 to 1000: the sea as it was, 0; colour_flags 0x00000028 has boxes this AvPx doesn't know (0x00000020): left out; "
+		                "tint_colour 0x01000000 isn't 0x00RRGGBB: the default tint, 120 170 255; tint_amount 101% is past 100%: held at 100%; "
+		                "view_distance 1 units is below 500 units: held at 500 units", "all five said: " + r.held);
+
+		// AN OLDER LAYOUT: those bytes were reserved to it, or past its end, so whatever they hold is the defaults
+		Says(WaterWhy(sea(5, 40, 1001, 7, -1, 999, 1), 0, &r), "", "layout 5 with numbers there that layout 6 couldn't take: kept");
+		Check(r.windSize == 0 && stockColour(r) && r.viewDistance == 6000 && r.held.empty(), "not read, so the defaults, and nothing said");
+		Says(WaterWhy(sea(3, 40, 500, 15, 0x00102030, 40, 9000), 0, &r), "", "version 3 with good numbers there: kept");
+		Check(r.windSize == 0 && stockColour(r) && r.viewDistance == 6000 && r.held.empty(), "not read: the defaults");
+
+		// CUT SHORT: each field the record doesn't reach is its default
+		Says(WaterWhy(sea(6, 40, 500, 15, 0x00102030, 40, 9000, 212), 0, &r), "", "layout 6 at version 3's 212 bytes: kept");
+		Check(r.windSize == 500 && r.tintRed == 0x10 && r.tintGreen == 0x20 && r.tintBlue == 0x30 && r.tintAmount == 15 && r.viewDistance == 6000
+		      && r.held.empty(), "its size and tint read; the amount and view past its end: 15% and 6000");
+		Says(WaterWhy(sea(6, 40, 500, 15, 0x00102030, 40, 9000, 216), 0, &r), "", "layout 6 cut to 216 bytes: kept");
+		Check(r.tintAmount == 40 && r.viewDistance == 6000 && r.held.empty(), "its amount read; the view past its end: 6000");
+		Says(WaterWhy(sea(6, 40, 500, 8, 0x00102030, 40, 9000, 208), 0, &r), "", "layout 6 cut to 208 bytes (its boxes in, its tint not): kept");
+		Check(!r.colourFromPicture && !r.colourFromBehind && !r.colourFromTint && r.tintRed == 120 && r.tintGreen == 170 && r.tintBlue == 255
+		      && r.tintAmount == 15 && r.held.empty(), "its boxes read; the tint and amount their defaults");
+		Says(WaterWhy(sea(6, 40, 500, 8, 0, 0, 0, 204), 0, &r), "", "layout 6 cut to 204 bytes (its size in, its boxes not): kept");
+		Check(r.windSize == 500 && stockColour(r) && r.held.empty(), "its size read; the colour its defaults");
+		Says(WaterWhy(sea(6, 40, 500, 0, 0, 0, 0, 200), 0, &r), "", "layout 6 cut to 200 bytes (its wind in, its size not): kept");
+		Check(r.windStrength == 40 && r.windSize == 0 && r.held.empty(), "its wind read; the sea as it was");
+		Says(WaterWhy(sea(6, 40, 500, 8, 0, 0, 0, 230), 0, &r), "", "layout 6 at 230 bytes, longer than it needs: kept");
+		Check(r.windSize == 500 && !r.colourFromPicture && r.viewDistance == 6000 && r.held.empty(), "read for its 220 bytes, the rest left alone");
+
+		// NEWER: layout 7 reads them as layout 6 does
+		Says(WaterWhy(sea(7, 40, 500, 8 | 4, 0x00102030, 40, 9000), 0, &r), "", "layout 7, newer: kept");
+		Check(r.windSize == 500 && !r.colourFromPicture && !r.colourFromBehind && r.colourFromTint && r.tintRed == 0x10 && r.tintAmount == 40
+		      && r.viewDistance == 9000 && r.held.empty(), "read as layout 6's");
+
+		// NOTHING LEFT OVER from one record to the next
+		WaterWhy(sea(6, 40, 500, 8, 0x00102030, 40, 9000), 0, &r);
+		WaterWhy(goodWater, 0, &r);
+		Check(r.windSize == 0 && stockColour(r) && r.viewDistance == 6000 && r.held.empty(), "a version 1 record read after them has the defaults");
+		WaterWhy(sea(6, 40, 1001, 7, -1, 999, 1), 0, &r);
+		WaterWhy(sea(6, 40, 500, 8 | 1, 0x00102030, 40, 9000), 0, &r);
+		Check(r.windSize == 500 && r.colourFromPicture && !r.colourFromTint && r.tintRed == 0x10 && r.viewDistance == 9000 && r.held.empty(),
+		      "a good one read after a bad one: its words gone");
 	}
 
 	printf("AVPXWATR: ITS PLACE (the level's box, Drake's trim, the modules)\n");
@@ -457,13 +740,13 @@ int main()
 		Says(FallWhy(goodFall, 0, &r), "", "a good waterfall keeps every rule");
 		Check(r.along == 0 && r.from == -2000 && r.to == 2000 && r.at == 500 && r.top == -1000 && r.bottom == 3000 && r.pours == 1 && r.scroll == 2000 && r.alpha == 192 &&
 		      r.spray == 1 && r.repeat == 4000 && r.stock == 1 && r.name.empty(), "its twelve numbers");
-		Says(FallWhy(FallBody(fallTwelve, stockName, 2)), "version 2 is newer than this AvPx reads (1)", "version 2");
+		Says(FallWhy(FallBody(fallTwelve, stockName, 2)), "", "version 2, a newer layout: read for version 1's fields (since 2026-12-05)");
 
 		std::vector<char> shortBody(goodFall.begin(), goodFall.end() - 1), longBody = goodFall;
 
 		longBody.push_back(0);
-		Says(FallWhy(shortBody), "it is 179 bytes, and version 1 is exactly 180", "179 bytes");
-		Says(FallWhy(longBody), "it is 181 bytes, and version 1 is exactly 180", "181 bytes");
+		Says(FallWhy(shortBody), "it is 179 bytes, shorter than the 180 every version has", "179 bytes");
+		Says(FallWhy(longBody), "", "181 bytes: the byte after version 1's fields is skipped (since 2026-12-05)");
 		Says(FallWhy(goodFall, 16), "a level has at most 16 waterfalls", "the 17th waterfall");
 
 		char const *const places[5] = { "lip_from", "lip_to", "lip_at", "top_y", "bottom_y" };
@@ -595,24 +878,28 @@ int main()
 
 		Says(RainWhy(goodRain, 0, {}, &r), "", "a good rain record keeps every rule");
 		Check(r.index == 7 && r.name == "room" && r.intensity == 0 && r.held.empty(), "its index and name; version 1 has intensity 0 (Colony's density) and nothing held");
-		Says(RainWhy(RainBody(4, 7, Field("room", 64))), "version 4 is newer than this AvPx reads (3)", "version 4 (version 3, wind per room, is read)");
-		Says(RainWhy(RainBody(0, 7, Field("room", 64))), "version 0 is newer than this AvPx reads (3)", "version 0 (the words every reader has always said)");
+		Says(RainWhy(RainBody(4, 7, Field("room", 64)), 0, {}, &r), "", "version 4, a newer layout at version 1's 72 bytes: kept (since 2026-12-05)");
+		Check(r.intensity == 0 && r.windLean == -1 && r.windDirection == 90, "its intensity and wind missing: stock's (Colony's density, AvPx's own drift)");
+		Says(RainWhy(RainBody(0, 7, Field("room", 64))), "version 0 is below 1", "version 0 (the walk's own words, since 2026-12-05)");
 
 		std::vector<char> shortBody(goodRain.begin(), goodRain.end() - 1);
 
-		Says(RainWhy(shortBody), "it is 71 bytes, and version 1 is exactly 72", "71 bytes");
+		Says(RainWhy(shortBody), "it is 71 bytes, shorter than the 72 every version has", "71 bytes");
 		Says(RainWhy(RainBodyV2(7, Field("room", 64), 244)), "", "VERSION 2 (the owner, 2026-11-30: \"Per raining room\"): 76 bytes, intensity 244, kept");
-		Says(RainWhy(RainBody(2, 7, Field("room", 64))), "it is 72 bytes, and version 2 is exactly 76", "version 2 at version 1's 72 bytes");
+		Says(RainWhy(RainBody(2, 7, Field("room", 64)), 0, {}, &r), "", "version 2 at version 1's 72 bytes: kept (since 2026-12-05)");
+		Check(r.intensity == 0, "its intensity missing: stock's 0, Colony's density");
 
 		std::vector<char> longV2 = RainBodyV2(7, Field("room", 64), 244);
 
 		longV2.push_back(0);
-		Says(RainWhy(longV2), "it is 77 bytes, and version 2 is exactly 76", "version 2 a byte long");
+		Says(RainWhy(longV2, 0, {}, &r), "", "version 2 a byte long: kept");
+		Check(r.intensity == 244, "its intensity read, the byte after it skipped");
 
 		std::vector<char> v1Long = goodRain;
 
 		AddInt(&v1Long, 244);
-		Says(RainWhy(v1Long), "it is 76 bytes, and version 1 is exactly 72", "version 1 at version 2's 76 bytes");
+		Says(RainWhy(v1Long, 0, {}, &r), "", "version 1 at version 2's 76 bytes: kept");
+		Check(r.intensity == 0, "a version 1 never reads version 2's intensity: Colony's density");
 
 		// VERSION 3 (the owner, 2026-11-30: wind per room, "30º max"): version 2's 76 bytes, then direction and lean
 		AvPxRules::RainRecord v3;
@@ -634,7 +921,8 @@ int main()
 		std::vector<char> shortV3 = RainBodyV3(7, Field("room", 64), 244, 90, 10);
 
 		shortV3.resize(76);
-		Says(RainWhy(shortV3), "it is 76 bytes, and version 3 is exactly 84", "version 3 at version 2's 76 bytes");
+		Says(RainWhy(shortV3, 0, {}, &v3), "", "version 3 at version 2's 76 bytes: kept (since 2026-12-05)");
+		Check(v3.intensity == 244 && v3.windDirection == 90 && v3.windLean == -1 && v3.windHeld.empty(), "its intensity read, its wind missing: AvPx's own drift");
 
 		AvPxRules::RainRecord v2;
 
@@ -699,6 +987,100 @@ int main()
 		Says(AvPxRules::RainBoxWhy(r, true, Box(0, 0, 0, 0, 1, 1)), "module #7 \"room\"'s box has no width, depth or height, so no rain can fall in it", "no width");
 		Says(AvPxRules::RainBoxWhy(r, true, Box(0, 5, 0, 1, 5, 1)), "module #7 \"room\"'s box has no width, depth or height, so no rain can fall in it", "no height");
 		Says(AvPxRules::RainBoxWhy(r, true, Box(-far, -far, -far, far, far, far)), "", "a box of exactly +-2^24 is kept");
+	}
+
+	printf("THE RECORDS' FUTURE (added 2026-12-05 for the AvP port): A NEWER LAYOUT, THE RESERVED NUMBERS, THE BREAKING NUMBER, A RECORD CUT SHORT OR TOO LONG\n");
+	{
+		// AVPXWATR version 3 as the editor writes it from now on: version 2's 176 bytes, its height, then 8 reserved numbers (0 as written): 212 bytes
+		auto water3 = [&](int version, int height, int reserved)
+		{
+			std::vector<char> b = WaterBody(version, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName);
+
+			for (int const v : { 0, 150, 0, 0, height })
+			{
+				AddInt(&b, v);
+			}
+
+			for (int i = 0; i < 8; i++)
+			{
+				AddInt(&b, reserved);
+			}
+
+			return b;
+		};
+		AvPxRules::WaterRecord w;
+
+		Check(AvPxRules::kWaterBodyBytesV3 == 212 && water3(3, 300, 0).size() == 212, "RESERVED: AVPXWATR version 3 is 212 bytes, its last 8 numbers reserved");
+		Says(WaterWhy(water3(3, 300, 0), 0, &w), "", "version 3 at 212 bytes, its reserved numbers 0: kept");
+		Check(w.height == 300 && w.spread == 150 && w.square == 500 && w.held.empty(), "its height and spread read");
+		Says(WaterWhy(water3(3, 300, 0x7f7f7f7f), 0, &w), "", "its reserved numbers not 0: kept");
+		Check(w.height == 300 && w.spread == 150 && w.square == 500 && w.held.empty(), "and ignored: read the same, nothing held for them");
+
+		// NEWER: a layout this AvPx doesn't know yet is read for the fields it does
+		std::vector<char> water4 = water3(4, 300, 0);
+
+		water4.insert(water4.end(), 8, 'N');
+		Says(WaterWhy(water4, 0, &w), "", "NEWER: AVPXWATR layout 4, 8 bytes longer: kept");
+		Check(w.height == 300 && w.spread == 150 && w.held.empty(), "read for the fields this AvPx knows, the 8 after them skipped");
+		Says(WaterWhy(water3(4, 300, 9), 0, &w), "", "AVPXWATR layout 4 using its reserved numbers, the same 212 bytes: kept");
+		Check(w.height == 300 && w.spread == 150 && w.held.empty(), "read the same");
+
+		std::vector<char> rain4 = RainBodyV3(7, Field("room", 64), 244, 135, 20);
+		AvPxRules::RainRecord rr;
+
+		rain4[0] = 4;
+		AddInt(&rain4, 77);
+		Says(RainWhy(rain4, 0, {}, &rr), "", "AVPXRAIN layout 4, 4 bytes longer: kept");
+		Check(rr.intensity == 244 && rr.windDirection == 135 && rr.windLean == 20 && rr.windHeld.empty(), "its intensity and wind read");
+
+		std::vector<char> fall2 = FallBody(fallTwelve, stockName, 2);
+		AvPxRules::FallRecord fr;
+
+		fall2.insert(fall2.end(), 8, 'N');
+		Says(FallWhy(fall2, 0, &fr), "", "AVPXFALL layout 2, 8 bytes longer: kept");
+		Check(fr.from == -2000 && fr.to == 2000 && fr.alpha == 192 && fr.stock == 1, "its twelve numbers read");
+
+		std::vector<char> ride2 = RainBody(2, 9, Field("track", 64));
+		AvPxRules::RideRecord cr;
+
+		ride2.insert(ride2.end(), 8, 'N');
+		Says(RideWhy(ride2, 0, {}, &cr), "", "AVPXRIDE layout 2, 8 bytes longer: kept");
+		Check(cr.index == 9 && cr.name == "track", "its index and name read");
+
+		// BREAKING: only a breaking number this AvPx doesn't know is refused, whatever the layout. Byte 2 of a record is the low byte of the version's
+		// high 16 bits (little-endian): 1 there is breaking number 1
+		Says(WaterWhy(water3((1 << 16) | 3, 300, 0)), "version 65539 has breaking number 1, newer than this AvPx reads (0): it would be drawn wrong here", "BREAKING: AVPXWATR breaking number 1, layout 3: left out");
+		Says(WaterWhy(WaterBody((1 << 16) | 1, -2000, -2000, 2000, 2000, 1000, 0, 4, stockName)), "version 65537 has breaking number 1, newer than this AvPx reads (0): it would be drawn wrong here", "AVPXWATR breaking number 1, layout 1: left out");
+		rain4[2] = 1;
+		Says(RainWhy(rain4), "version 65540 has breaking number 1, newer than this AvPx reads (0): it would be drawn wrong here", "AVPXRAIN breaking number 1, layout 4: left out");
+		Says(FallWhy(FallBody(fallTwelve, stockName, (1 << 16) | 1)), "version 65537 has breaking number 1, newer than this AvPx reads (0): it would be drawn wrong here", "AVPXFALL breaking number 1, layout 1: left out");
+		Says(RideWhy(RainBody((1 << 16) | 1, 9, Field("track", 64))), "version 65537 has breaking number 1, newer than this AvPx reads (0): it would be drawn wrong here", "AVPXRIDE breaking number 1, layout 1: left out");
+
+		// CUT SHORT: shorter than its version 1, a record is left out; shorter than a newer field, that field reads its stock value
+		std::vector<char> water3Cut = water3(3, 300, 0);
+
+		water3Cut.resize(170);
+		Says(WaterWhy(water3Cut, 0, &w), "", "CUT SHORT: AVPXWATR version 3 cut to 170 bytes: kept");
+		Check(w.spread == 150 && w.square == 500 && w.fade == 100 && w.swell == 100 && w.height == 100 && w.held.empty(),
+		      "its spread read (wholly inside), ripple_fade cut in two and the rest missing: stock's");
+
+		std::vector<char> rideShort = RainBody(1, 9, Field("track", 64));
+
+		rideShort.pop_back();
+		Says(RideWhy(rideShort), "it is 71 bytes, shorter than the 72 every version has", "AVPXRIDE 71 bytes: left out");
+
+		// TOO LONG: a size past AVPXDATA ends the walk, one line (THE WALK, above); a size inside it, however long, is read for what this AvPx knows
+		std::vector<char> waterLong = goodWater;
+
+		waterLong.resize(goodWater.size() + 65536, 'N');
+		Says(WaterWhy(waterLong, 0, &w), "", "TOO LONG: AVPXWATR version 1 with 64 KB after its fields: kept");
+		Check(w.square == 500 && w.spread == 100 && w.height == 100 && w.held.empty(), "a version 1's stock numbers, the 64 KB skipped");
+
+		std::vector<char> const past = Chunk("AVPXWATR", water3(3, 300, 0), 4000);
+		std::vector<AvPxRules::Found> const f = AvPxRules::Walk(past.data(), (int)past.size());
+
+		Check(f.size() == 1 && f[0].kind == 0 && f[0].why == "the record at byte 0 gives a size that can't be real",
+		      "AVPXWATR stating 4000 bytes with 224 there: one line, and the walk ends");
 	}
 
 	printf("THE SHARES (AvPxData_ReadLevel)\n");

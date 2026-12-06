@@ -14,6 +14,10 @@ rounds fired etc etc etc*/
 // AvP port by Barry Duncan.
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   the disc is checked before use when it becomes a pickup, because a save file can leave that part out
+// Modified 2026-12-06 for the AvP port:
+//   a gun to pick up whose number isn't in the table of weapons is refused before the number is used, or made a WEAPON_ID
+//   and ammunition to pick up whose number isn't in the table of ammunition the same, before it's made an AMMO_ID
+//   a pheromone pod is picked up once: it went on into the next kind's case and was removed again, its sound and its event too
 
 #include "3dc.h"
 #include "inline.h"
@@ -48,8 +52,8 @@ int SlotForThisWeapon(enum WEAPON_ID weaponID);
 #include "weapon_m79.h"
 #include "marine_classes.h"
 
-static int AbleToPickupAmmo(enum AMMO_ID ammoID);
-static int AbleToPickupWeapon(enum WEAPON_ID weaponID);
+static int AbleToPickupAmmo(int ammoNumber);
+static int AbleToPickupWeapon(int weaponNumber);
 static int AbleToPickupHealth(int healthID);
 static int AbleToPickupArmour(int armourID);
 static int AbleToPickupMTrackerUpgrade(int mtrackerID);
@@ -176,7 +180,7 @@ void MaintainPlayersInventory(void)
 				{
 					case(IOT_Weapon):
 					{
-						if (AbleToPickupWeapon(static_cast<enum WEAPON_ID>(objStatPtr->subType)))
+						if (AbleToPickupWeapon(objStatPtr->subType))
 						{
 							RemovePickedUpObject(collidedWith);	
 						 	/*Message now done in able to pickup function*/
@@ -186,7 +190,7 @@ void MaintainPlayersInventory(void)
 					}
 					case(IOT_Ammo):
 					{
-						if (AbleToPickupAmmo(static_cast<enum AMMO_ID>(objStatPtr->subType)))
+						if (AbleToPickupAmmo(objStatPtr->subType))
 						{
 							RemovePickedUpObject(collidedWith);
 							NewOnScreenMessage(GetTextString(TemplateAmmo[objStatPtr->subType].ShortName));
@@ -240,6 +244,9 @@ void MaintainPlayersInventory(void)
 					{
 					 	((PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr))->MTrackerType++;	
 						RemovePickedUpObject(collidedWith);						
+						// Picked up once. With no break here the pod went on into the next case, a special pickup's, and was removed
+						// again: its sound played twice and its "picked up" event was sent twice (tests/pickup_once_test.cpp)
+						break;
 					}
 					case IOT_SpecialPickupObject:
 					{
@@ -268,7 +275,7 @@ void MaintainPlayersInventory(void)
 				{
 					if (ghostData->IOType==IOT_Ammo) 
 					{
-						if (AbleToPickupAmmo(static_cast<enum AMMO_ID>(ghostData->subtype)))
+						if (AbleToPickupAmmo(ghostData->subtype))
 						{
 							AddNetMsg_LocalObjectDestroyed_Request(collidedWith);
 							ghostData->IOType=IOT_Non;
@@ -278,7 +285,7 @@ void MaintainPlayersInventory(void)
 					}
 					if (ghostData->IOType==IOT_Weapon) 
 					{
-						if (AbleToPickupWeapon(static_cast<enum WEAPON_ID>(ghostData->subtype)))
+						if (AbleToPickupWeapon(ghostData->subtype))
 						{
 							AddNetMsg_LocalObjectDestroyed_Request(collidedWith);
 							ghostData->IOType=IOT_Non;
@@ -691,12 +698,22 @@ void InitialisePlayersInventory(PLAYER_STATUS *playerStatusPtr)
 /* fn returns zero if unable to add ammo to inventory,
  eg, of the wrong type */
 
-static int AbleToPickupAmmo(enum AMMO_ID ammoID)
+static int AbleToPickupAmmo(int ammoNumber)
 {
 	int weaponSlot = -1;
 
-	LOCALASSERT(ammoID>=0);
-	LOCALASSERT(ammoID<MAX_NO_OF_AMMO_TEMPLATES);
+	// The number comes from outside the code: a level's ammunition to pick up (its ExtraData, object_setup.cpp), another player's
+	// dropped one (the ghost's subtype), or the disc called back from either (above). Only asserts stood here, which a release build
+	// leaves out, and every caller made the number an AMMO_ID first: a number outside the values an enum can hold, made into that enum,
+	// is undefined in C++. An unknown number found no slot and was refused, but a number outside the table is no ammunition at all, so
+	// it's refused here, and only then made an AMMO_ID, as AbleToPickupWeapon does with a gun's (changed 2026-12-06 for the AvP port;
+	// tests/ammo_pickup_number_test.cpp)
+	if (ammoNumber < 0 || ammoNumber >= MAX_NO_OF_AMMO_TEMPLATES)
+	{
+		return 0;
+	}
+
+	AMMO_ID const ammoID = static_cast<AMMO_ID>(ammoNumber);
 
 	if (!SameAsSinglePlayer() && ammoID == AMMO_SNIPER)
 	{
@@ -1076,7 +1093,7 @@ static int AbleToPickupAmmo(enum AMMO_ID ammoID)
 /* fn returns zero if unable to add weapon to inventory,
  eg, of the wrong type */
 
-static int AbleToPickupWeapon(enum WEAPON_ID weaponID)
+static int AbleToPickupWeapon(int weaponNumber)
 {
 	BOOL WillSwitchToThisWeapon = FALSE;
 	int weaponSlot = -1;
@@ -1084,14 +1101,24 @@ static int AbleToPickupWeapon(enum WEAPON_ID weaponID)
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
     GLOBALASSERT(playerStatusPtr);
 
-	LOCALASSERT(weaponID>=0);
+	// The number comes from outside the code: a level's gun to pick up (its ExtraData, object_setup.cpp) or another player's dropped one
+	// (the ghost's subtype, above). Only asserts stood here, which a release build leaves out, and a Predator's or an Alien's empty slots
+	// hold NULL_WEAPON, -1, so a gun numbered -1 found a slot and read TemplateWeapon[-1], the bytes before the table, as a weapon. A number
+	// outside the table is no gun at all. It comes in as a whole number and is made a WEAPON_ID only once it has passed: a number outside
+	// the values an enum can hold, made into that enum, is undefined in C++, and the callers used to do that first (changed 2026-12-06 for
+	// the AvP port; tests/weapon_pickup_number_test.cpp)
+	if (weaponNumber < 0 || weaponNumber >= MAX_NO_OF_WEAPON_TEMPLATES)
+	{
+		return 0;
+	}
+
+	WEAPON_ID const weaponID = static_cast<WEAPON_ID>(weaponNumber);
 
 	if (IsKeptOutOfNetworkGames(weaponID))
 	{
 		return 0;
 	}
-	LOCALASSERT(weaponID<MAX_NO_OF_WEAPON_TEMPLATES);
-	
+
 	switch(AvP.PlayerType)
 	{
 		case I_Marine:
@@ -1882,7 +1909,7 @@ void Recall_Disc(void) {
 				GLOBALASSERT(objStatPtr->typeId==IOT_Ammo);
 				GLOBALASSERT(objStatPtr->subType==AMMO_PRED_DISC);
 
-				if (AbleToPickupAmmo(static_cast<enum AMMO_ID>(objStatPtr->subType)))
+				if (AbleToPickupAmmo(objStatPtr->subType))
 				{
 					RemovePickedUpObject(nearest);
 					playerStatusPtr->FieldCharge-=RecallDisc_Charge;
@@ -1903,7 +1930,7 @@ void Recall_Disc(void) {
 				GLOBALASSERT(ghostData->IOType==IOT_Ammo);
 				GLOBALASSERT(ghostData->subtype==AMMO_PRED_DISC);
 
-				if (AbleToPickupAmmo(static_cast<enum AMMO_ID>(ghostData->subtype)))
+				if (AbleToPickupAmmo(ghostData->subtype))
 				{
 					AddNetMsg_LocalObjectDestroyed_Request(nearest);
 					ghostData->IOType=IOT_Non;

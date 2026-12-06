@@ -18,6 +18,7 @@
 //   CheckRadius and TurnPartFits ask real_numbers.h whether a number is real, so the game has one rule for it
 //   added CheckTurn, which refuses a turn with a part that isn't a real number from -2 to 2
 //   added SetAsideForTheLevel, which holds the memory one level's counts make the loader set aside to 64 MB in all (2026-12-06)
+//   added RIF_IMPLEMENT_DYNCREATE_MADE_BY, the registration for a kind of chunk that has its own function to make it (2026-12-06)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -707,6 +708,23 @@ static Chunk * RifCreateClassObject ## tokenClassName ##_## nLine (Chunk_With_Ch
  class RegisterRifChunkClass ## tokenClassName ##_## nLine { \
 	public: RegisterRifChunkClass ## tokenClassName ##_## nLine () { \
 		Chunk::Register(idChunk ,0,RifCreateClassObject ## tokenClassName ##_## nLine); \
+	} \
+} rifcc ## tokenClassName ##_## nLine;
+
+/*
+The same, for a kind of chunk that has its own function to make it from its chunk in a level file, in place of the one the macro above
+writes. makeFunction is given the parent and the chunk's bytes, as that one is, and gives back the chunk it made, or 0 for none. Such
+a kind is still registered under this family's name, so a reader of the source looking for the kinds the game makes
+(tests/rif_mutate_test.cpp) finds it with the others. Can be created as a child of any chunk. (Added 2026-12-06 for the AvP port.)
+*/
+
+#define RIF_IMPLEMENT_DYNCREATE_MADE_BY(idChunk,tokenClassName,makeFunction) _RIF_IMPLEMENT_DYNCREATE_MADE_BY_LINE_EX(idChunk,tokenClassName,makeFunction,__LINE__)
+#define _RIF_IMPLEMENT_DYNCREATE_MADE_BY_LINE_EX(idChunk,tokenClassName,makeFunction,nLine) _RIF_IMPLEMENT_DYNCREATE_MADE_BY_LINE(idChunk,tokenClassName,makeFunction,nLine)
+
+#define _RIF_IMPLEMENT_DYNCREATE_MADE_BY_LINE(idChunk,tokenClassName,makeFunction,nLine) \
+ class RegisterRifChunkClass ## tokenClassName ##_## nLine { \
+	public: RegisterRifChunkClass ## tokenClassName ##_## nLine () { \
+		Chunk::Register(idChunk ,0,makeFunction); \
 	} \
 } rifcc ## tokenClassName ##_## nLine;
 
