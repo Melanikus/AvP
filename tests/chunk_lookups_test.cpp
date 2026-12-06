@@ -21,7 +21,9 @@
 //    b. The time for many frames and many sub-shapes: one chunk of Few frames, each naming a number no sub-shape has, beside Few
 //       sub-shapes; then Many and Many. The same two checks.
 //    c. What is found: the frames made from many small morphs, chosen at random, are exactly those of the rule the game has always
-//       kept, written out here step by step (FramesByTheRule).
+//       kept, written out here step by step (FramesByTheRule). A morph with a sub-shape that has no header (SUBSHPHD), and so no
+//       number, refuses the level (Shape_Sub_Shape_Chunk::post_input_processing, chunk_shape.cpp): each small morph with one is
+//       refused, and its log line says why, and the frames are compared over the others.
 //
 // 2. Outside shapes' object names. An outside shape (SHPEXTFL) holds the names of its objects (EXTOBJNM), and each made its full name,
 //    "object@level", from the first level name (RIFFNAME) in the same list, which it found by walking the list.
@@ -427,10 +429,14 @@ static int Random(int below)
 
 static void TestWhatIsFound()
 {
-	int const cases = 2000;
+	// 4,000 cases: a morph with a sub-shape with no header is refused, so only the cases with every header make frames to compare, and
+	// the first 2,000 made only 689 frames (the first 2,000 here are the 2,000 this test drew before)
+	int const cases = 4000;
 	int casesWrong = 0;
 	int framesCompared = 0;
 	int filesRefused = 0;
+	int casesWithNoHeader = 0;
+	int refusedForNoHeader = 0;
 
 	for (int c = 0; c < cases; c++)
 	{
@@ -455,6 +461,9 @@ static void TestWhatIsFound()
 		}
 
 		std::vector<char> const bytes = MorphingShape(subShapes, frameChunks, (size_t)Random((int)subShapes.size() + 1));
+		bool const someHasNoHeader = std::find(subShapes.begin(), subShapes.end(), NoHeader) != subShapes.end();
+
+		memset(lastLogLine, 0, sizeof(lastLogLine));
 
 		File_Chunk file;
 		Parent_File = &file;
@@ -466,6 +475,23 @@ static void TestWhatIsFound()
 		}
 
 		Parent_File = 0;
+
+		// one with a sub-shape with no header has to be refused, and its log line has to say that's why
+		if (someHasNoHeader)
+		{
+			casesWithNoHeader++;
+
+			if (file.error_code && strstr(lastLogLine, "SUBSHAPE in SHPMORPH") != NULL)
+			{
+				refusedForNoHeader++;
+			}
+			else if (casesWithNoHeader - refusedForNoHeader <= 3)
+			{
+				printf("    case %d has a sub-shape with no header, and wasn't refused for it\n", c);
+			}
+
+			continue;
+		}
 
 		if (file.error_code)
 		{
@@ -523,12 +549,19 @@ static void TestWhatIsFound()
 	}
 
 	char line[200];
+	int const casesWithHeaders = cases - casesWithNoHeader;
 
-	// The cases are the same every run, and they make 1,370 frames to compare: at least 1,000 shows the comparison wasn't skipped
-	printf("    %d morphs, %d frames compared, %d files refused\n", cases, framesCompared, filesRefused);
-	snprintf(line, sizeof(line), "the frames found in %d small morphs are the rule's (%d not; at least 1,000 frames compared)", cases,
-	         casesWrong);
+	// The cases are the same every run: 2,249 have every sub-shape's header and make 1,437 frames to compare (at least 1,000 shows the
+	// comparison wasn't skipped), and 1,751 have a sub-shape with no header
+	printf("    %d morphs: %d with every header, %d frames compared, %d files refused;\n", cases, casesWithHeaders, framesCompared,
+	       filesRefused);
+	printf("    %d with a sub-shape with no header, %d of them refused for it\n", casesWithNoHeader, refusedForNoHeader);
+	snprintf(line, sizeof(line), "the frames found in %d small morphs with every header are the rule's (%d not, %d refused; at least "
+	         "1,000 frames compared)", casesWithHeaders, casesWrong, filesRefused);
 	Check(casesWrong == 0 && filesRefused == 0 && framesCompared >= 1000, line);
+	snprintf(line, sizeof(line), "each of the %d small morphs with a sub-shape with no header is refused, and its log says why (%d not)",
+	         casesWithNoHeader, casesWithNoHeader - refusedForNoHeader);
+	Check(casesWithNoHeader > 0 && refusedForNoHeader == casesWithNoHeader, line);
 }
 
 static void TestMorphFrames()
