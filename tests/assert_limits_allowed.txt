@@ -44,7 +44,6 @@ win32/d3_func.cpp | assert(registerIndex < vertexShader.constantsArray.size()); 
 # ---- The number is checked, or made, before it gets here
 3dc/avp/hmodel.cpp | GLOBALASSERT(this_keyframe->Sequence_Length > 0); | projload.cpp gives every frame a length of at least 1 as it's read, and none of the 304,817 frames in the stock files has none
 3dc/avp/inventory.cpp | LOCALASSERT(ammoID<MAX_NO_OF_AMMO_TEMPLATES); | the number only goes through a switch, and nothing is indexed by it
-3dc/avp/inventory.cpp | LOCALASSERT(weaponID<MAX_NO_OF_WEAPON_TEMPLATES); | the number only goes through a switch, and nothing is indexed by it
 3dc/avp/pfarlocs.cpp | LOCALASSERT(ThisModuleIndex < ModuleArraySize); | a module number the loader hands out itself
 3dc/avp/pfarlocs.cpp | LOCALASSERT(epHeader->numEntryPoints<(NumAdjacentModules(thisModule))); | a real check just above returns when there are no places left
 3dc/avp/pfarlocs.cpp | LOCALASSERT(locationsIndex < (FAR_GRID_SIZE*FAR_GRID_SIZE)); | the search only runs when there are more valid places than it takes, and nextToTake ends exactly on the last valid one
