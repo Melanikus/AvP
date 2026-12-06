@@ -24,7 +24,8 @@
 //      one that falls into the next shows by name;
 //   3. the way a case is followed, tried on made-up switches: a case with its break removes once, and one whose break is only in a
 //      comment, is an if's, or is a loop's own, falls into the next case and removes twice. Text in quotes isn't code either: a "}" or a
-//      "; break;" in a string, or a '}' in a character, doesn't end a case, and a removal named in a string isn't one.
+//      "; break;" in a string, or a '}' in a character, doesn't end a case, a \" doesn't close a string, and a removal named in a string
+//      isn't one.
 // The test looks for the code as it's written, so a change of spelling, the same in meaning, fails it too: change the text here with it.
 //
 // HOW IT RUNS
@@ -375,6 +376,7 @@ static void TestTheWayACaseIsFollowed()
 		{ "\t\tSay(\"}\");\n", 2, "a \"}\" in a string doesn't end A: twice" },
 		{ "\t\tSay(\"; break;\");\n", 2, "a \"; break;\" in a string doesn't end A: twice" },
 		{ "\t\tif (letter == '}') Note();\n", 2, "a '}' in a character doesn't end A: twice" },
+		{ "\t\tSay(\"\\\"}\");\n", 2, "a \\\" doesn't close a string, so the \"}\" after it doesn't end A: twice" },
 	};
 
 	for (Ending const &ending : endings)
