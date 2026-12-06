@@ -47,6 +47,11 @@ inline int LevelNumbers_TrackHealth(int health, int integrity)
 // those switches, it was off the exact answer by at most 1 part (of the 65,536 in a second) up to 125,000 ms, 6 up to 1,000,000 ms,
 // and 116 up to 16,777,216 ms (about 4 hours 40 minutes). A time of 0 or less means the sequence's own time (hmodel.cpp,
 // InitHModelSequence), and stays 0 or less.
+//
+// The same rule gives each of a hierarchy's own sequences its time (projload.cpp, Global_Hierarchy_Store::build_time_list), from the
+// milliseconds in its OBASEQTM chunk. The old line there multiplied in an int, which ran past an int from 32,768 ms either way. It
+// had no real numbers in it, so every time up to 32,767 ms either way gets the same answer as before. No level or model Steam ships
+// has an OBASEQTM; the 5 other models we have use 0 to 6,700 ms.
 inline int LevelNumbers_SequenceTime(int milliseconds, int one_second)
 {
 	return LevelNumbers_HeldToAnInt((long long)milliseconds * one_second / 1000);
