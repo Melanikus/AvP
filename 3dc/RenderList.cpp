@@ -41,6 +41,9 @@
 //   Draw first asks the render seam (render_seam.h) whether it takes the draw. Without -dev's -rendernew or -rendercompare it never
 //   does, and the list is drawn below exactly as before: this route is the reference the seam is compared with. DrawOpaqueAgain asks the
 //   same for its forward pass (render_seam.h)
+// Modified 2026-12-06 for the AvP port:
+//   an item can be kept (RenderListKeepNow): the level editor's lit looks draw its mark at the end of the frame, after the lights and the sun
+//   (editor_kept_marks.h), so it never joins an item that isn't kept, and the tint pass of each drawing leaves it out. The game never keeps one
 
 #include "RenderList.h"
 #include "TextureManager.h"
@@ -337,6 +340,7 @@ bool RenderList::AddItem(uint32_t numVerts, uint32_t numIndices, texID_t texture
 	Items[listIndex].tinted = RenderListTintNow;
 	Items[listIndex].tintColour = RenderListTintNow ? RenderListTintColour : 0;
 	Items[listIndex].lines = RenderListLinesNow;
+	Items[listIndex].kept = RenderListTintNow && RenderListKeepNow;   // only a marked item is ever kept (editor_kept_marks.h)
 
 	set_layerID        (Items[listIndex].sortKey, layer);
 	set_texID          (Items[listIndex].sortKey, textureID);
@@ -351,7 +355,8 @@ bool RenderList::AddItem(uint32_t numVerts, uint32_t numIndices, texID_t texture
 		(Items[listIndex-1].sortKey == Items[listIndex].sortKey) &&
 		(Items[listIndex-1].tinted == Items[listIndex].tinted) &&
 		(Items[listIndex-1].tintColour == Items[listIndex].tintColour) &&
-		(Items[listIndex-1].lines == Items[listIndex].lines))   // nor a line item with a filled one (the editor's polygons whose picture can't be had)
+		(Items[listIndex-1].lines == Items[listIndex].lines) &&   // nor a line item with a filled one (the editor's polygons whose picture can't be had)
+		(Items[listIndex-1].kept == Items[listIndex].kept))   // nor a kept item with one that isn't: the tint pass would draw a kept mark twice, or lose one
 	{
 		// our new item uses the same states as previous item.
 		listIndex--;
@@ -481,6 +486,7 @@ static void BindThePlainTexture()
 	R_ForgetTexture(0);   // what R_SetTexture remembers about this stage is no longer so
 }
 uint32_t RenderListTintColour = 0xFF00FF00u;
+bool RenderListKeepNow = false;   // set only for a marked polygon of the level editor's lit looks (d3d_render.cpp, EditorMarkKeeping): never in the game
 bool RenderListTintLines = false;
 int RenderListTintedDrawn = 0;   // how many tinted items the last editor green pass drew (for the editor's report)
 
@@ -552,8 +558,9 @@ void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief
 		RenderItem *it = &Items[backwards ? listIndex - 1 - i : i];
 		uint32_t numPrimitives = (it->indexEnd - it->indexStart) / 3;
 
-		// the editor's green pass draws the selected object whatever its see-through mode, so a glass or cut-out object is green too
-		bool const wrongKind = onlyTinted ? !it->tinted : onlyTextured ? get_texID(it->sortKey) == NO_TEXTURE : get_transType(it->sortKey) != TRANSLUCENCY_OFF;
+		// the editor's green pass draws the selected object whatever its see-through mode, so a glass or cut-out object is green too; a kept item's
+		// mark is drawn at the end of the frame instead (editor_kept_marks.h)
+		bool const wrongKind = onlyTinted ? (!it->tinted || it->kept) : onlyTextured ? get_texID(it->sortKey) == NO_TEXTURE : get_transType(it->sortKey) != TRANSLUCENCY_OFF;
 
 		if (get_command(it->sortKey) || !numPrimitives || wrongKind)
 		{
