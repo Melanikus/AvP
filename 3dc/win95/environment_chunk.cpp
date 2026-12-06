@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a set of random textures' size counts its name with NameBytesInChunk, the bytes CHUNK_FILL_STRING writes for it (chunk.hpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -321,7 +323,7 @@ void Random_Texture_ID_Chunk::fill_data_block(char* data)
 size_t Random_Texture_ID_Chunk::size_chunk()
 {
 	chunk_size=12+12+random_types.size()*4;
-	chunk_size+=(strlen(name)+4)&~3;
+	chunk_size+=NameBytesInChunk(name);   // what CHUNK_FILL_STRING writes for it
 	return chunk_size;
 }
 ///////////////////////////////////////
