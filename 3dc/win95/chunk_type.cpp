@@ -7,6 +7,8 @@
 //   the texture file names of a shape are copied using their exact measured length, so they always fit; a
 //   sequence's frame list is no longer shrunk with realloc, because new[] made it and delete[] gives it back
 //   an animation sequence with no point counted in its box gets a box of a single place and a radius of 0 (2026-11-14)
+//   a shape gives back its list of texture names, not only each name, when it goes and when it's given another shape's lists; a
+//   shape given itself keeps its own (2026-12-06)
 
 #include "chunk.hpp"
 #include <math.h>
@@ -435,6 +437,10 @@ ChunkShape::~ChunkShape()
 	delete[] poly_list;
 	delete[] uv_list;
 
+	// The names, each a block of its own, and then the list that held them. The shape owns both. Its SHPTEXFN chunk only points at the
+	// list: it's deleted after this, with the shape's other chunks, and reads nothing as it goes. The game's shape header takes a copy
+	// of each name of its own (copy_to_shapeheader, chunk_load.cpp). (Changed 2026-12-06 for the AvP port: the list itself was never
+	// given back, 4 bytes a name on every load.)
 	if (texture_fns)
 	{
 		for (int i = 0; i < num_texfiles; i++)
@@ -442,6 +448,8 @@ ChunkShape::~ChunkShape()
 			delete[] texture_fns[i];
 		}
 	}
+
+	delete[] texture_fns;
 }
 
 ChunkShape::ChunkShape()
@@ -542,6 +550,13 @@ ChunkShape::ChunkShape(const ChunkShape &shp)
 
 ChunkShape& ChunkShape::operator=(const ChunkShape &shp)
 {
+	// Given itself, a shape keeps what it has: giving its lists back first would leave nothing to copy. (Added 2026-12-06 for the
+	// AvP port.)
+	if (this == &shp)
+	{
+		return *this;
+	}
+
 	delete[] v_list;
 	delete[] v_normal_list;
 	delete[] p_normal_list;
@@ -553,8 +568,9 @@ ChunkShape& ChunkShape::operator=(const ChunkShape &shp)
 	p_normal_list = 0;
 	poly_list = 0;
 	uv_list = 0;
-	texture_fns = 0;
 
+	// The old names, and then their list, go back before the list is forgotten. (Changed 2026-12-06 for the AvP port: the list was
+	// set to 0 first, so neither the names nor the list was ever given back.)
 	if (texture_fns)
 	{
 		for (int i = 0; i < num_texfiles; i++)
@@ -562,6 +578,9 @@ ChunkShape& ChunkShape::operator=(const ChunkShape &shp)
 			delete[] texture_fns[i];
 		}
 	}
+
+	delete[] texture_fns;
+	texture_fns = 0;
 
 	radius = shp.radius;
 	max = shp.max;

@@ -1,3 +1,5 @@
+// Modified 2026-12-06 for the AvP port:
+//   an R6 switch holds all six numbers after its target
 // Modified 2026-11-05 by Melanikus for the AvP port:
 //   removed the chunk for a lift in another level file, which nothing used
 
@@ -723,7 +725,7 @@ class R6SwitchStrategy : public AvpStrat
 	ObjectID TargetID;
 	
 	
-	int spare1,spare2,spare3,spare4;
+	int spare1,spare2,spare3,spare4,spare5,spare6;
 		
 	virtual size_t GetStrategySize();
 	virtual void fill_data_block(char* data);

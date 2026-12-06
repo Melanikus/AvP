@@ -9,6 +9,10 @@
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   what comes after a name or a list is only read while it's still inside the chunk
 //   a colour table is only read from a chunk that holds all of it
+//   a texture lighting table that doesn't fit in its chunk refuses the level, and the chunk is written back as the bytes it holds (2026-12-06)
+//   that refusal is counted with the file's others, so a file of many such tables writes only its first lines (2026-12-06)
+
+#include <stdio.h>    // snprintf, for a refusal's log line (added 2026-12-06 for the AvP port)
 
 #include "chunk_palette.hpp"
 #include "environment_chunk.hpp"
@@ -320,6 +324,25 @@ Environment_TLT_Chunk::Environment_TLT_Chunk (Chunk_With_Children * parent, cons
 		{
 			*tableptr++ = *sdataptr++;
 		}
+	}
+	else
+	{
+		// A table that doesn't fit in its chunk, or a width or a number of levels below 0, can't be real, so the level is refused, and the
+		// log says why. Both numbers become 0, so the chunk is measured and written back as the 44 bytes it really holds: kept as the file
+		// gave them, size_chunk measured 44 + width x levels bytes, and fill_data_block wrote that many zeros, which for a width of -1
+		// meant counting down from -1, far past the end of its block. All 10 tables in the game's own levels fit. (Added 2026-12-06 for
+		// the AvP port.)
+		// The file goes on being read after this, so the refusal goes through RefuseTheLevel (chunk.cpp), as the level's other checks do:
+		// a file of many such tables writes the lines of only its first MostRefusalLinesPerFile, then one saying how many more there were.
+		// It finds the file from this chunk, and so needs no Parent_File. (Added 2026-12-06 for the AvP port.)
+		char line[200] = { 0 };
+
+		snprintf(line, sizeof(line) - 1, "level: a texture lighting table (ENVTXLIT) of %d by %d doesn't fit in the %u bytes its chunk holds, "
+			"so the level is refused", width, num_levels, (unsigned int)ssize);
+		RefuseTheLevel(this, line);
+
+		width = 0;
+		num_levels = 0;
 	}
 	
 }

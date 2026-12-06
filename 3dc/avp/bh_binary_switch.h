@@ -1,3 +1,6 @@
+// Modified 2026-12-06 for the AvP port:
+//   a switch's mode is held in an int, so any number a level or a save gives it is one of its values
+
 #ifndef _bh_binsw_h_
 #define _bh_binsw_h_ 1
 
@@ -15,7 +18,13 @@ extern void BinarySwitchSetSynchData(STRATEGYBLOCK* sbptr,int status);
 // enum to decxribe how the switch works
 // action is always dependent on the SB block of the target
 
-typedef enum binary_switch_mode
+// HELD IN AN INT (added 2026-12-06 for the AvP port; tests/switch_light_enums_test.cpp). A switch's mode comes from a level file (a
+// switch's Mode, object_setup.cpp) or a save, with no check. With no type of its own, the enum's values would be only 0 to 7, the
+// smallest range that holds the names below, and making it from any other number would be undefined in C++: the compiler may assume it
+// never happens. Held in an int, every int is one of its values, so a number the game has no name for falls through every switch on it,
+// as it did in 1999. Its size doesn't change: it was already an int's. The game's own levels give only 0, 1, 2, 4 and 5 (surveyed
+// 2026-12-06).
+typedef enum binary_switch_mode : int
 {
 	I_bswitch_timer,
 	I_bswitch_wait,

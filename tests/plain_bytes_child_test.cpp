@@ -17,6 +17,9 @@
 // 4. A list of images (BMPNAMES) that gives a version number writes it into the version chunk beside it (BMNAMVER) as it is made, one
 //    it finds by name. A version chunk too small for its number is kept as plain bytes, and the number was written into those: into
 //    the plain bytes' own count of how many they are. It isn't, now, and the level is still refused.
+// 5. An animation that can't be used (one with no data chunk) is thrown away as it's made, and the level isn't refused for that. The
+//    function that made it gave back the memory it had been in; it gives back no chunk now, and a whole one as the chunk it is (added
+//    2026-12-06 for the AvP port).
 // Each next to the same chunks whole, which are kept: so the test makes what it means to make.
 //
 // The bytes are built in memory. No level file is written or read.
@@ -273,6 +276,32 @@ static void TestSmallVersionChunk()
 	}
 }
 
+// An animation that can't be used deleted itself inside its own constructor, so the function that made it (DynCreate, through the
+// function its kind is made by) gave back the memory it had been in. Nothing used that, but nothing may: it's thrown away once it's whole
+// now, and making it gives back no chunk. Only the pointer given back is compared; the test never reads through it. (Added 2026-12-06 for
+// the AvP port.)
+static void TestWhatMakingAnAnimationGivesBack()
+{
+	puts("5. what making an animation gives back");
+
+	File_Chunk file;
+	Parent_File = &file;
+
+	// An animation with nothing in it: with no data chunk it can't be used, and it's thrown away, but the level isn't refused for that
+	char * const end = PutChunk(levelBytes, "ANIMSEQU", 0);
+	EndChunk(levelBytes, end);
+
+	Chunk * const empty = file.DynCreate(levelBytes);
+	Check(file.error_code == 0 && file.lookup_single_child("ANIMSEQU") == 0, "an animation with no data chunk is thrown away, and the level isn't refused for it");
+	Check(empty == 0, "and making it gives back no chunk, not the memory it was in");
+
+	PutAnimation(levelBytes, WholeDataBytes, (int)WholeDataBytes);
+	Chunk * const whole = file.DynCreate(levelBytes);
+	Check(whole != 0 && whole == file.lookup_single_child("ANIMSEQU"), "a whole one is given back as the chunk it is, the file's child");
+
+	Parent_File = 0;
+}
+
 int main()
 {
 	puts("The plain bytes child test");
@@ -281,6 +310,7 @@ int main()
 	TestSmallFrameData();
 	TestDeepAnimation();
 	TestSmallVersionChunk();
+	TestWhatMakingAnAnimationGivesBack();
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 

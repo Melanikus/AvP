@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   the list of saves takes each file's whole size, held to the sizes a save may be, and reads its first block whole, or lists the slot
+//   as empty (save_file_read.h); where before a file of 4 GB or more passed on its first few bytes and a short read was looked at
 // Modified 2026-11-05 by Melanikus for the AvP port:
 //   the cheat menu's Start only starts what its sliders are allowed to say
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -90,6 +93,7 @@
 #include "psnd.h"
 #include "savegame.h"
 #include "save_checks.h"
+#include "save_file_read.h"
 #include "networking.h"
 #include "utilities.h"
 #include "tables.h"
@@ -7639,8 +7643,6 @@ void LoadLevelHeader(SAVE_BLOCK_HEADER* header)
 static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* filename)
 {
 	LEVEL_SAVE_BLOCK block;
-	unsigned int file_size;
-	unsigned int bytes_read;
 	HANDLE file;
 
 	save_slot->SlotUsed = 0;
@@ -7653,9 +7655,11 @@ static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* fi
 		return;
 	}
 
-	file_size = GetFileSize(file, 0);
+	// The file's whole size (save_file_read.h): one too small to hold the first block, or larger than any save the game makes, is listed
+	// as empty
+	long long const file_size = SaveFile_SizeOf(file);
 
-	if (file_size < sizeof(LEVEL_SAVE_BLOCK))
+	if (file_size < (long long)sizeof(LEVEL_SAVE_BLOCK) || !SaveFile_SizeIsUsable(file_size))
 	{
 		//obviously not much of a save file then...
 		CloseHandle(file);
@@ -7670,9 +7674,14 @@ static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* fi
 		FileTimeToSystemTime(&localTime, &save_slot->TimeStamp);
 	}
 
-	//load the level header
-	ReadFile(file,&block,sizeof(block),(LPDWORD)&bytes_read,0);
+	//load the level header: all of it, or the slot is listed as empty
+	bool const read = SaveFile_ReadAll(file, &block, sizeof(block));
 	CloseHandle(file);
+
+	if (!read)
+	{
+		return;
+	}
 
 	//a few checks
 	if (block.header.type != SaveBlock_MainHeader ||

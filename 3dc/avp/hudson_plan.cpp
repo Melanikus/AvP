@@ -148,7 +148,7 @@ const char *const kHudsonRefusedFilmMenusWithoutFilm = "film=menus starts the fi
 const char *const kHudsonRefusedPageHoldNotANumber = "pagehold= is a number of seconds";
 const char *const kHudsonRefusedPageHoldOutOfRange = "pagehold= is from 1 to 10 seconds, well inside what the joiner and the list wait for";
 const char *const kHudsonRefusedPageHoldWithoutFilmMenus = "pagehold= holds the menus' pages for the film, so it needs film=menus";
-const char *const kHudsonRefusedPicturesWithoutRooms = "record=pictures means nothing without rooms=, a gun or a walk";
+const char *const kHudsonRefusedPicturesWithoutRooms = "record=pictures means nothing without rooms=, a gun, a walk or looksun=";
 const char *const kHudsonRefusedWallEmpty = "wall= has no name";
 const char *const kHudsonRefusedWallTooLong = "wall= is too long";
 const char *const kHudsonRefusedWallCharacter = "wall= has a character no picture's name has";
@@ -192,7 +192,9 @@ const char *const kHudsonRefusedSaveInANetGame = "save= saves a single-player ga
 const char *const kHudsonRefusedSaveOnACustomMap = "save= saves a campaign level: a save names its level by campaign and episode, so the game saves none on a custom map";
 const char *const kHudsonRefusedSaveInASkirmish = "save= saves a single-player game: class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost) and saves none in";
 const char *const kHudsonRefusedLevelFilmsNotYes = "levelfilms= can only be yes";
-const char *const kHudsonRefusedScreenWord = "screen= is second or main";
+const char *const kHudsonRefusedScreenWord = "screen= is second, main or away";
+const char *const kHudsonRefusedWindowPartsAway = "windowslot= and windowsof= share out the second screen, so they mean nothing with screen=away";   // added 2026-12-05 for the AvP port
+const char *const kHudsonRefusedShowAway = "show=yes puts the window in front for someone to see, so it means nothing with screen=away";   // added 2026-12-05 for the AvP port
 const char *const kHudsonRefusedWindowSlot = "windowslot= is a number from 0 to 3, and less than windowsof=";
 const char *const kHudsonRefusedWindowsOf = "windowsof= is a number from 1 to 4";
 const char *const kHudsonRefusedWindowBig = "windowbig= is the number of the window with the big part of the second screen, and it needs windowsof=2";
@@ -250,6 +252,13 @@ const char *const kHudsonRefusedHoldGroundWithoutPlay = "holdground= has him sta
 // crouchanywhere=yes (added 2026-11-20 by Melanikus (Frost) for the AvP port: shft21's crouch-only walkway, and no duct marked with Airduct off)
 const char *const kHudsonRefusedCrouchAnywhereNotYes = "crouchanywhere= can only be yes";
 const char *const kHudsonRefusedCrouchAnywhereWithoutPlay = "crouchanywhere= lets his way go wherever he fits crouched as he plays, so it needs play=yes";
+// crouchat=N (added 2026-12-05 for the AvP port: a crouched marine's eye, for the look under AvPx's water)
+const char *const kHudsonRefusedCrouchAtNotANumber = "crouchat= isn't a number of seconds from 1 to 600";
+const char *const kHudsonRefusedCrouchAtWithPlay = "crouchat= holds crouch from then on, and play=yes crouches as his way needs, so they can't go together";
+// walklook=N (added 2026-12-05 for the AvP port: a longer look once he has walked, for the look under AvPx's water). Not under 6, so the pictures
+// taken 2 and 5 seconds after he gets there are still taken
+const char *const kHudsonRefusedWalkLookNotANumber = "walklook= isn't a number of seconds from 6 to 600";
+const char *const kHudsonRefusedWalkLookWithoutWalk = "walklook= is how long he looks once he has walked, so it needs walkfrom= and walkto=";
 // watchmost=S (added 2026-11-20 by Melanikus (Frost) for the AvP port: the full Genshd1 run, as long as the level takes)
 // shootwithin= shootdelay= (added 2026-11-20 by Melanikus (Frost) for the AvP port: the owner, "start shooting only if he's less than 4m away with a delay of 500ms")
 const char *const kHudsonRefusedShootWithinOutOfRange = "shootwithin= is how near an alien has to be for him to fire, from 1000 to 20000 mm";
@@ -315,6 +324,10 @@ const char *const kHudsonRefusedAliensOutOfRange = "aliens= is out of its range"
 const char *const kHudsonRefusedAliensWithoutCombat = "aliens= means nothing without combat=";
 const char *const kHudsonRefusedWatchUnknown = "watch= isn't alien";
 const char *const kHudsonRefusedHoldFireNotYes = "holdfire= can only be yes";
+const char *const kHudsonRefusedStillNotYes = "still= can only be yes";
+const char *const kHudsonRefusedLookSun = "looksun= takes the seconds he follows the sun, 1 to 600";
+const char *const kHudsonRefusedStillWithoutWalk = "still= keeps the level's creatures still on a walk or a look at the sun, so it needs walkfrom= and walkto=, or looksun=";
+const char *const kHudsonRefusedWalkLookWithLookSun = "walklook= and looksun= both say how long he looks at the end of his walk: say one of them";
 const char *const kHudsonRefusedPlaceNotThreeNumbers = "alienat= and standat= are three whole numbers with commas between them, x,y,z in mm, as the level has them";
 const char *const kHudsonRefusedWatchWordsWithoutCombat = "watch=, holdfire=, alienat= and standat= are for a fight, so they need combat=alien";
 const char *const kHudsonRefusedHoldFireWithoutWatch = "holdfire= is for watching where an alien goes, so it needs watch=alien: in a fight he isn't watching, an alien nobody hurts is taken away as stalled";
@@ -521,6 +534,40 @@ bool HudsonPlan_NameMatches(const char *levelName, const char *word)
 // Frost: in the chain it was one block too deep once #296 met avpx_main). 0, or why it was refused
 static const char *ReadALaneProbeWord(const char *place, size_t nameLength, const char *value, size_t valueLength, HudsonPlan *plan, bool *seenWatchMost)
 {
+	if (WordIs(place, nameLength, "looksun"))
+	{
+		// looksun=<seconds>: at the end of a walk he follows the sun (read here for the same reason as the rest; added 2026-12-05)
+		if (plan->lookSunSeconds)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->lookSunSeconds) || plan->lookSunSeconds < 1 || plan->lookSunSeconds > 600)
+		{
+			return kHudsonRefusedLookSun;
+		}
+
+		return 0;
+	}
+
+	if (WordIs(place, nameLength, "still"))
+	{
+		// still=yes: on a walk, or a look at the sun with no walk, the level's own creatures are kept still (read here for the same reason as the rest;
+		// added 2026-12-05)
+		if (plan->still)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedStillNotYes;
+		}
+
+		plan->still = true;
+		return 0;
+	}
+
 	if (WordIs(place, nameLength, "supplyopensky"))
 	{
 		// supplyopensky=room,room,...: the open-sky rooms, where the supply gate times out at 30 s (hudson_supply.h; added 2026-11-21 by Melanikus (Frost), Bishop)
@@ -700,6 +747,32 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		if (!ReadNumber(value, valueLength, &plan->saveAtSeconds) || plan->saveAtSeconds < 1 || plan->saveAtSeconds > 3600)
 		{
 			return kHudsonRefusedSaveNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "crouchat"))
+	{
+		// crouchat=N: from N seconds after his first frame he holds crouch (hudson.cpp Hudson_CrouchInput). Added 2026-12-05 for the AvP port
+		if (plan->crouchAtSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->crouchAtSeconds) || plan->crouchAtSeconds < 1 || plan->crouchAtSeconds > 600)
+		{
+			return kHudsonRefusedCrouchAtNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "walklook"))
+	{
+		// walklook=N: once he's at walkto=, the run ends N seconds later, not 6 (hudson.cpp WalkHim). Added 2026-12-05 for the AvP port
+		if (plan->walkLookSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->walkLookSeconds) || plan->walkLookSeconds < 6 || plan->walkLookSeconds > 600)
+		{
+			return kHudsonRefusedWalkLookNotANumber;
 		}
 	}
 
@@ -2367,6 +2440,13 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 			{
 				plan->windowOnMainScreen = true;
 			}
+			else if (WordIs(value, valueLength, "away"))
+			{
+				plan->windowAway = true;   // added 2026-12-05 for the AvP port
+				// and it doesn't wait for a screen, as vsync=off: a window on no screen has none to wait for, and Windows then gives it
+				// about 30 frames a second, not the 60 a run asks for (measured 2026-12-05: 24 to 30 waiting, 55.8 not)
+				plan->vsyncOff = true;
+			}
 			else if (!WordIs(value, valueLength, "second"))
 			{
 				return kHudsonRefusedScreenWord;
@@ -2844,7 +2924,8 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 			WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
-			WordIs(place, nameLength, "save"))
+			WordIs(place, nameLength, "save") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") ||
+			WordIs(place, nameLength, "walklook"))
 		{
 			// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
 			const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
@@ -3340,8 +3421,9 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		plan->navModules = kHudsonMostNavModules;
 	}
 
-	// A walk takes its own two pictures, once it has got where it was going: see "A WALK" in hudson.cpp
-	if (plan->pictures && plan->rooms == 0 && plan->gunSlot == 0 && !(seenWalkFrom && seenWalkTo))
+	// A walk takes its own two pictures, once it has got where it was going, and so does a look at the sun with no walk: see "A WALK"
+	// in hudson.cpp
+	if (plan->pictures && plan->rooms == 0 && plan->gunSlot == 0 && !(seenWalkFrom && seenWalkTo) && plan->lookSunSeconds == 0)
 	{
 		return kHudsonRefusedPicturesWithoutRooms;
 	}
@@ -3508,11 +3590,28 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	}
 
 	plan->walkSaid = seenWalkFrom && seenWalkTo;
+
+	if (plan->still && !plan->walkSaid && !plan->lookSunSeconds)
+	{
+		return kHudsonRefusedStillWithoutWalk;
+	}
+
 	plan->lookAtSaid = seenLookAt;
 
 	if (seenLookAt && !plan->walkSaid)
 	{
 		return kHudsonRefusedLookAtWithoutWalk;
+	}
+
+	if (plan->walkLookSeconds != 0 && !plan->walkSaid)
+	{
+		return kHudsonRefusedWalkLookWithoutWalk;
+	}
+
+	// Both say how long he looks once he has walked; with the two, one would be left unsaid without a word, so the pair is refused
+	if (plan->walkLookSeconds != 0 && plan->lookSunSeconds != 0)
+	{
+		return kHudsonRefusedWalkLookWithLookSun;
 	}
 
 	// A fight needs rooms=1 (above), so rooms > 0 covers a walk with a fight too
@@ -3550,6 +3649,17 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->windowOnMainScreen && (seenWindowSlot || seenWindowsOf || seenWindowBig))
 	{
 		return kHudsonRefusedWindowPartsOnMain;
+	}
+
+	// screen=away puts the window where no screen shows it, so the parts that share out the second screen, and show=yes (which brings the
+	// window forward for someone to see), mean nothing with it (added 2026-12-05 for the AvP port)
+	if (plan->windowAway && (seenWindowSlot || seenWindowsOf || seenWindowBig))
+	{
+		return kHudsonRefusedWindowPartsAway;
+	}
+	if (plan->windowAway && plan->showWindow)
+	{
+		return kHudsonRefusedShowAway;
 	}
 
 	if (seenWindowBig && plan->windowsTogether != 2)
@@ -3811,6 +3921,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->playCrouchAnywhere && !plan->play)
 	{
 		return kHudsonRefusedCrouchAnywhereWithoutPlay;
+	}
+
+	if (plan->crouchAtSeconds != 0 && plan->play)
+	{
+		return kHudsonRefusedCrouchAtWithPlay;
 	}
 
 	if (plan->rearGuard > 0 && !plan->play)
@@ -4111,6 +4226,17 @@ void HudsonPlan_WindowPlace(int areaLeft, int areaTop, int areaWidth, int areaHe
 			*height = partHeight;
 		}
 	}
+}
+
+// Written 2026-12-05 for the AvP port. The gap keeps the window's shadow and frame, which Windows draws a few pixels outside it, off the
+// screens too.
+void HudsonPlan_WindowAway(int everyLeft, int everyTop, int everyRight, int width, int *left, int *top)
+{
+	int const gap = 64;
+	int const farthest = 32767;   // a window's place goes to its own code in 16 bits (WM_MOVE), so it stays inside them
+
+	*top = everyTop;
+	*left = (long long)everyRight + gap + (width > 0 ? width : 0) <= farthest ? everyRight + gap : everyLeft - gap - (width > 0 ? width : 0);
 }
 
 void HudsonPlan_WindowPart(int areaLeft, int areaTop, int areaWidth, int areaHeight, bool big, int *left, int *top, int *width, int *height)
