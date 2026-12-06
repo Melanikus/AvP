@@ -4,3 +4,4 @@
 tests/switch_start_test.cpp
 3dc/avp/bh_binary_switch.cpp
 3dc/avp/bh_link_switch.cpp
+3dc/avp/water_rings.cpp
