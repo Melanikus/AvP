@@ -616,7 +616,7 @@ jobs:
       # either "no" form, and skips all of it. The count in snyk.yml then fails, but it can't say which file, so this names the file and the line.
       # Added 2026-11-07 by Melanikus for the AvP port; the second form added the same day.
       # The third form, added 2026-12-06: a class template partially specialised on std::void_t<...>, deriving from std::true_type. Ask with
-      # two overloaded functions instead (the rule shows how).
+      # two overloaded functions instead (the rule shows how). Which of its two parts Snyk Code can't read isn't known, so both are refused.
       #
       # It reads every C and C++ file git has, of the kinds that count looks at, one line at a time. So a comment written that way is refused too
       # (say it another way), and a declaration split over two lines isn't seen here; the count in snyk.yml still catches that file.
@@ -632,8 +632,9 @@ jobs:
           types='\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|inl|ipp|tpp|inc)$'
           # The first form: "enum", then a type's name, then "const", each a whole word. The second: a type named from inside a template,
           # such as a map's iterator ("...>::iterator"), then "const" as a whole word. The third: "void_t" then "<", the one part of that
-          # specialisation it can't do without, so any use of std::void_t is refused. Any one of them is a line written this way.
-          form='(^|[^A-Za-z0-9_])enum[[:space:]]+[A-Za-z_][A-Za-z0-9_:]*[[:space:]]+const([^A-Za-z0-9_]|$)|>[[:space:]]*(::[A-Za-z_][A-Za-z0-9_]*)+[[:space:]]+const([^A-Za-z0-9_]|$)|void_t[[:space:]]*<'
+          # specialisation it can't do without, so any use of std::void_t is refused; and "true_type" or "false_type" as a whole word, for
+          # its other part. Any one of them is a line written this way.
+          form='(^|[^A-Za-z0-9_])enum[[:space:]]+[A-Za-z_][A-Za-z0-9_:]*[[:space:]]+const([^A-Za-z0-9_]|$)|>[[:space:]]*(::[A-Za-z_][A-Za-z0-9_]*)+[[:space:]]+const([^A-Za-z0-9_]|$)|void_t[[:space:]]*<|(^|[^A-Za-z0-9_])(true|false)_type([^A-Za-z0-9_]|$)'
           looked=0
           found=0
 
@@ -655,7 +656,7 @@ jobs:
               number=${hit%%:*}
               text=${hit#*:}
               echo "Found in ${file//[$'\r\n']/ }, line $number: ${text//$'\r'/}"
-              echo "::error file=$note,line=$number,title=CODING-STANDARD.md rule 1::Put const first: const TYPE name, not enum TYPE const name, and const auto name, not a template's inner type then const. Ask what a type can do with two overloaded functions, not a template specialised on std::void_t. Snyk Code can't read a file with any of these forms, and skips all of it."
+              echo "::error file=$note,line=$number,title=CODING-STANDARD.md rule 1::Put const first: const TYPE name, not enum TYPE const name, and const auto name, not a template's inner type then const. Ask what a type can do with two overloaded functions, not a template specialised on std::void_t or deriving from std::true_type or std::false_type. Snyk Code can't read a file with any of these forms, and skips all of it."
             done <<< "$lines"
           done < <(git ls-files -z | grep -ziE "$types")
 
