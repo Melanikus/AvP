@@ -201,6 +201,11 @@ void CleanUpPheromoneSystem(void)
 	if (Pher_Marines1) DeallocateMem(Pher_Marines1);
 	if (Pher_Marines2) DeallocateMem(Pher_Marines2);
 	#endif
+
+	// The player's module is one of the level's modules, which a level's end frees (Destroy_CurrentEnvironment, just after this). Kept, it
+	// pointed at a freed module until the next level's StartGame, and the next level's loading screen read it: the look under the water
+	// (underwater_view.cpp) asked which module the eye was in, starting from it. Modified 2026-12-06 for the AvP port
+	playerPherModule = (MODULE *)0;
 }
 
 

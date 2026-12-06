@@ -4758,14 +4758,18 @@ static void PutOnTheLevelsSun(char const *file)
 
 static void ShareTheFallsAndTiles(char const *file, bool withSounds);   // below: the falls' shares and the card's tiles, after the walk
 
-void AvPxData_ReadLevel(RIFFHANDLE level)
+// A LEVEL'S AVPX TABLES FORGOTTEN (avpx_data.h; added 2026-12-06 for the AvP port): at a level's end (Destroy_CurrentEnvironment), before
+// anything they point at goes, and again at the start of every level's read. These are the steps AvPxData_ReadLevel began with, moved here.
+// Until then they ran only at the next read, so the frames drawn before it (the next level's loading screen) found the old counts, and the
+// look under the water read the old player's module, freed by then (the level editor crashed on every second level it opened)
+void AvPxData_ForgetLevel()
 {
-	// the last level's own sky taken off first, even when this level can't be read: a level with no sky of its own plays with the sky as
-	// it was before that one (sun_light.h, THE SKY A LEVEL CHOSE; added 2026-12-06 for the AvP port)
+	// the last level's own sky taken off, even when the next level can't be read: a level with no sky of its own plays with the sky as it
+	// was before that one (sun_light.h, THE SKY A LEVEL CHOSE). A second time gives back nothing: the sky was given back already
 	SunLight_GiveBackSky();
-	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads this one's)
+	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
 
-	levelPictures.clear();   // the last level's (KeepLevelPictures keeps this one's, below)
+	levelPictures.clear();   // the last level's (KeepLevelPictures keeps the next one's)
 	levelFile = "the level";
 
 	for (int i = 0; i < kAvPxWaterMostSurfaces; i++)
@@ -4775,7 +4779,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 	AvPxWaterSurfaceCount = 0;
 	AvPxRainModuleCount = 0;
-	AvPxRain_ForgetDrops(0);   // the last level's pool let go of, even when this level has no AVPXDATA
+	AvPxRain_ForgetDrops(0);   // the last level's pool let go of, even when the next level has no AVPXDATA
 
 	for (int i = 0; i < kAvPxFallMost; i++)
 	{
@@ -4783,7 +4787,14 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	}
 
 	AvPxFallCount = 0;
-	rideIndices.clear();   // the last level's AVPXRIDE records (each track object's carriesRiders comes from this level's list, FALSE unless kept)
+	rideIndices.clear();   // the last level's AVPXRIDE records (each track object's carriesRiders comes from its own level's list, FALSE unless kept)
+}
+
+void AvPxData_ReadLevel(RIFFHANDLE level)
+{
+	// the last level's tables forgotten first, even when this level can't be read. A level's end forgot them already; a read with no end
+	// before it (the game's first level) needs this one
+	AvPxData_ForgetLevel();
 
 	// THE POSITIVE CONTROL: one line every time this runs, so a level with no line shows the reader never ran
 	if (level == INVALID_RIFFHANDLE || !level->fc)
