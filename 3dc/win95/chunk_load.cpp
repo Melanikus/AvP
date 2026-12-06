@@ -3002,6 +3002,8 @@ BOOL copy_to_shapeheader(
 			smdc = (Shape_Merge_Data_Chunk *)pCh;
 		}
 
+		// The one cast to a whole shape left here, and it holds: a sub-shape with texture animation (TEXTANIM) refuses the level
+		// (Shape_Sub_Shape_Chunk::post_input_processing, chunk_shape.cpp), so only a shape gets this far with one
 		SetupAnimatedTextures((Shape_Chunk *)shape, shphd, ac, smdc, local_max_index, local_tex_index_nos);
 	}
 
