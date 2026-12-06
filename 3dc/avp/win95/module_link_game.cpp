@@ -15,8 +15,8 @@
 // frame. Until 2026-12-06 such a file could make the game read and write outside its memory.
 //
 // A module's new links replace its old list, which is freed, so that list must be the game's own memory (AllocateMem), not the level's
-// pool. The level loader makes every module's list that way when the game runs with -keeprif (projload.cpp, copy_rif_data), and only
-// then does this read the file.
+// pool. The level loader makes every module's list that way when a Debug build runs with -keeprif (projload.cpp, copy_rif_data), and
+// only then does this read the file.
 
 #include <stdio.h>
 #include <string.h>
@@ -145,6 +145,13 @@ static char const * WhyModulesRefused(unsigned char const * bytes, DWORD size, i
 		if (linkCount < 0 || (DWORD)linkCount > (size - place) / 8)
 		{
 			return "A MODULE'S COUNT OF LINKS DOESN'T FIT THE FILE";
+		}
+
+		// A list may name a module more than once, but none is longer than the level's list of modules. Of the 13,368 lists in the 65
+		// levels Steam's game has, none is longer than its level's count of modules: the closest is 43 links in a level of 47.
+		if (linkCount > listCount)
+		{
+			return "A MODULE HAS MORE LINKS THAN THE LEVEL HAS MODULES";
 		}
 
 		for (int n = 0; n < linkCount; n++)

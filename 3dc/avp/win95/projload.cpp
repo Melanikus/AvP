@@ -1,8 +1,8 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
 //   LoadModuleData, the Debug build's half of the level editor's Link with AVP, is in its own file now, module_link_game.cpp
-//   copy_rif_data: with -keeprif, a module with no links of its own gets its list from AllocateMem, as a module with links does, because
-//   Link with AVP frees a module's list when it gives it new links
+//   copy_rif_data: in a Debug build with -keeprif, a module with no links of its own gets its list from AllocateMem, as a module with
+//   links does, because Link with AVP frees a module's list when it gives it new links
 //   build_hierarchy: a sequence's frames come in their places from get_frames_by_place, which checks each place, instead of each going
 //   straight into the place it names; a model whose sections can't be built stops the game
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
@@ -2492,13 +2492,16 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 			}
 			else
 			{
-				// With -keeprif, Link with AVP may give this module links, and frees this list to do it (module_link_game.cpp), so the list
-				// must be the game's own memory then, as a list of links from the level's file is, above. Freeing pool memory breaks the heap.
+				// With -keeprif, a Debug build's Link with AVP may give this module links, and frees this list to do it (module_link_game.cpp),
+				// so the list must be the game's own memory then, as a list of links from the level's file is, above. Freeing pool memory
+				// breaks the heap. A Release build has no Link with AVP, so its list stays in the pool, which frees it with the level.
+#if debug
 				if(KeepMainRifFile)
 				{
 					MainScene.sm_module[i].m_vmptr = (VMODULE *)AllocateMem(sizeof(VMODULE) * (2));
 				}
 				else
+#endif
 				{
 					MainScene.sm_module[i].m_vmptr = (VMODULE *)PoolAllocateMem(sizeof(VMODULE) * (2));
 				}
