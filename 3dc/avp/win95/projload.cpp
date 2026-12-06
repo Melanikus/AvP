@@ -39,6 +39,9 @@
 // Modified 2026-12-01 by Melanikus for the AvP port:
 //   a model's detail-level distances are used only from a list of exactly ten, where only an assert stood; any other list gives the
 //   game's own distances, and the log says why
+// Modified 2026-12-06 for the AvP port:
+//   a hierarchy's own sequence time (build_time_list) is worked out in 64 bits and held to what an int holds, where a time of
+//   32,768 ms or more ran the multiply past an int (level_numbers.h)
 #define DB_LEVEL 2
 
 #include "3dc.h"
@@ -72,6 +75,7 @@
 #include "sequences.h"
 #include "chunk_fragments.hpp"
 #include "hierplace.hpp"
+#include "level_numbers.h"
 #include "pfarlocs.h"
 #include "progress_bar.h"
 #include "strategy_def.h"
@@ -1430,7 +1434,8 @@ void Global_Hierarchy_Store::build_time_list(Object_Hierarchy_Chunk* ohc)
 		GLOBALASSERT (oashc);
 		
 		int id=GetSequenceID (oashc->sequence_number, oashc->sub_sequence_number);
-		int time=(seqi()->get_sequence_time()*ONE_FIXED)/1000;
+		// the file's milliseconds as the game's parts of a second, held to what an int holds (level_numbers.h says why)
+		int time = LevelNumbers_SequenceTime(seqi()->get_sequence_time(), ONE_FIXED);
 		if(time)
 		{
 			Hierarchy_ID_Time_Pair* id_time = new Hierarchy_ID_Time_Pair;

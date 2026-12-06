@@ -15,6 +15,9 @@
 //   an animation a part of the model doesn't have is skipped, where only an assert stood before
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   an angle worked out while blending two poses stays inside the sine table, whatever timers a save held
+// Modified 2026-12-06 for the AvP port:
+//   a sequence's name (GetSequenceID) is summed on unsigned numbers, so any two numbers from a level file have one, where a
+//   negative or big sub-sequence was undefined (level_numbers.h)
 
 #include "3dc.h"
 #include "io.h"
@@ -38,6 +41,7 @@
 #include "lighting.h"
 #include "bh_weapon.h"
 #include "weapons.h"
+#include "level_numbers.h"
 #include "psnd.h"
 #include "load_shape.h"
 #include "plat_shp.h"
@@ -178,9 +182,10 @@ void QNormalise(QUAT *q)
 }
 
 
+// A sequence's name: its sub-sequence times 65,536, plus its type. Any two numbers have one, a level file's too (level_numbers.h says how)
 int GetSequenceID(int sequence_type, int sub_sequence)
 {
-	return((sub_sequence << 16) + sequence_type);
+	return LevelNumbers_SequenceID(sequence_type, sub_sequence);
 }
 
 SEQUENCE *GetSequencePointer(int sequence_type, int sub_sequence, SECTION *this_section)

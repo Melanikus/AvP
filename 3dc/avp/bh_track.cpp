@@ -4,6 +4,9 @@
 // Modified 2026-12-02 by Melanikus (Dietrich) for the AvP port:
 //   a track object a level flags to carry its riders (track_carry.h) is moved by the dynamics, and the points it passes are told from
 //   there once its move is kept (TrackObject_NotifyPassedPoints)
+// Modified 2026-12-06 for the AvP port:
+//   a track that can break gets its health times the level's integrity held to what an int holds, where a big integrity ran it
+//   past an int (level_numbers.h)
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -15,6 +18,7 @@
 #include "water_rings.h"   // a static track object's frame begins (added 2026-12-05 for the AvP port)
 #include "pldnet.h"
 #include "net_checks.h"
+#include "level_numbers.h"
 
 extern int InanimateDamageFromNetHost;
 #include "dynamics.h"
@@ -136,7 +140,8 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 		sbptr->SBDamageBlock.SB_H_flags=NpcData->StartingStats.SB_H_flags;
 	}
 
-	sbptr->SBDamageBlock.Health*=to_tt->integrity;
+	// times the track's integrity from the level file, held to what an int holds (level_numbers.h says why)
+	sbptr->SBDamageBlock.Health = LevelNumbers_TrackHealth(sbptr->SBDamageBlock.Health, to_tt->integrity);
 	
 	if (to_tt->integrity > 20)
 	{
