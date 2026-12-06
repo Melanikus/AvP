@@ -1,4 +1,8 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   an object that blows up the base reads the damage done to it only when there is one (an exploding one comes back with none)
+//   an object's destroyed event can't bring it back to be destroyed again while the event is being sent: a level could make two objects,
+//   or one, do it with no end, until the game crashed
 // Modified 2026-11-11 by Melanikus (Third) for the AvP port:
 //   a save can't turn the level's walls off for an object; its gravity is as saved, as the game turns it off for some
 //   (Save_RestoreDynamics, save_checks.h)
@@ -10,10 +14,6 @@
 //   in a game that plays as single player every gun and box is there, the host's Allow rows don't count, and what's taken stays gone
 //   a new gun someone has dropped has a shape, unless the host doesn't allow it
 //   guns and ammo of classes that aren't allowed don't appear, and neither do the sniper rifle's in a network game
-// Modified 2026-12-06 for the AvP port:
-//   an object that blows up the base reads the damage done to it only when there is one (an exploding one comes back with none)
-//   an object's destroyed event can't bring it back to be destroyed again while the event is being sent: a level could make two objects,
-//   or one, do it with no end, until the game crashed
 
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
 /*------------------------Patrick 14/1/97-----------------------------
