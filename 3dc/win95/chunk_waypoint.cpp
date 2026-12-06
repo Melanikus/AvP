@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   text is copied using its exact measured length, so it always fits
 //   a module's master and slave chunks are only made inside a module's data
@@ -120,7 +122,7 @@ Module_Waypoint_Chunk::Module_Waypoint_Chunk(Chunk_With_Children* parent,const c
 				ModuleLink* ml=&cw->ModLinks[j];
 				size_t name_length=0;
 				ml->module_name=CopyNameFromChunk(start,size,data,&name_length);
-				data+=(name_length+4)&~3;
+				StepPastName(start,size,data,name_length);
 				ml->flags=ReadFromChunk<int>(start,size,data);
 			}
 

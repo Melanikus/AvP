@@ -1,6 +1,8 @@
 // Chunk library
 
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   added StepPastName, which steps past a name the way a level file keeps it, and never past the end of its chunk; CHUNK_EXTRACT_STRING uses it
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed a group of helper macros that nothing used
 //   added ChildChunkFits, which checks that a child chunk's size from the file can be real
@@ -507,6 +509,19 @@ inline char * CopyOptionalNameFromChunk(char const * start, size_t size, char co
 	return copy;
 }
 
+// Steps data past a name CopyNameFromChunk has just read there, length its letters as it gave them: a level file keeps a name as its letters, its
+// zero byte, and up to 3 bytes more, to bring it to a multiple of 4. Never past the end of the chunk: a name that ends in the chunk's last bytes,
+// or has no zero byte in it, would take data past the end, and C++ lets a pointer go no further than just past the end of what it points into,
+// even one that is never read. Whatever reads next then finds no room left, and the level is refused. start and size are the chunk's own: where its
+// data begins and how many bytes it holds. (Added 2026-12-06 for the AvP port.)
+inline void StepPastName(char const * start, size_t size, char const * & data, size_t length)
+{
+	size_t const used = (size_t)(data - start);
+	size_t const step = (length + 4) & ~(size_t)3;
+
+	data = (used <= size && step <= size - used) ? data + step : start + size;
+}
+
 // The farthest a place in a level can be from the level's middle, along each of x, y and z: 2^24 millimetres, about 16.8 kilometres.
 // Every place a level file gives, and every corner of a box it gives, has to be within this, so that the sums and differences the
 // game makes with places stay whole numbers it can hold. The farthest in the game's own levels is 1,855,168, a light in Breakout.
@@ -592,11 +607,11 @@ inline void CheckTurn(Turn const & turn)
 	var=*(type*)data; \
 	data+=sizeof(type);
 
-//read 4 byte aligned string. start and size are the chunk's own: see CopyOptionalNameFromChunk
+//read 4 byte aligned string. start and size are the chunk's own: see CopyOptionalNameFromChunk and StepPastName
 #define CHUNK_EXTRACT_STRING(var,start,size) { \
 	size_t __length=0; \
 	var=CopyOptionalNameFromChunk(start,size,data,&__length); \
-	data+=(__length+4) &~3 ;}
+	StepPastName(start,size,data,__length);}
 
 
 

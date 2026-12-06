@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   an ID's name is built in text that grows as needed instead of a fixed 100-byte box
 //   a strategy reads from a copy of its chunk and has to be exactly its own size, and every counted list is measured first
@@ -310,7 +312,7 @@ Virtual_Object_Properties_Chunk::Virtual_Object_Properties_Chunk(Chunk_With_Chil
 	
 	size_t length = 0;
 	name = CopyNameFromChunk(chunk_start, chunk_bytes, data, &length);
-	data += (length+4)&~3;
+	StepPastName(chunk_start, chunk_bytes, data, length);
 	
 	ID = ReadFromChunk<ObjectID>(chunk_start, chunk_bytes, data);
 

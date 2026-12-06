@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed a large amount of code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
@@ -2879,7 +2881,7 @@ Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* const 
 	char const * const start=data;
 	size_t length=0;
 	frag_type_name=CopyNameFromChunk(start,chunk_bytes,data,&length);
-	data+=(length+4)&~3;
+	StepPastName(start,chunk_bytes,data,length);
 
 	pad1=ReadFromChunk<int>(start,chunk_bytes,data);
 	pad2=ReadFromChunk<int>(start,chunk_bytes,data);
