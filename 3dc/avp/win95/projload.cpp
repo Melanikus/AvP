@@ -2,6 +2,8 @@
 // Modified 2026-12-06 for the AvP port:
 //   copy_rif_data, AvPxData_ReadWaterAgain and AvPxData_ReadSkyAgain hold the cap on what one file makes the game's log say
 //   (level_log.h FileLogCapHeld)
+//   an AI module's list of neighbours is asked whether a module is in it in one step (ai_module_neighbours.h), where it was walked for
+//   each entry the level file gives, which took minutes with a million entries
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
@@ -116,6 +118,7 @@
 #include "avpx_water_card.h"   // the card's water tiles (TileAt), for the floor's baked light at their corners (WaterFloorBase)
 #include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
 #include "md5.h"         // and its number is made from its name, as the level's own sounds' are
+#include "ai_module_neighbours.h"   // an AI module's list of neighbours, asked in one step whether a module is in it
 
 // object_setup.cpp's: one object for the level's list, made into the game's own when the level starts (create_strategies_from_list)
 void AddToBehaviourList(const char *name, const ObjectID &ID, AVP_BEHAVIOUR_TYPE sb_type, void *bhdata, int shapeindex,
@@ -2345,6 +2348,9 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 			Set_Progress_Bar_Position((int)(progress_start+progress_interval*.7));
 		}
 
+		// Each AI module's list of the modules next to it is made in this, one list after another (ai_module_neighbours.h)
+		AIModuleNeighbours neighbours(AIModuleArraySize);
+
 		for (i=0; i<mod_pos; i++)
 		{
 			Object_Module_Data_Chunk * omdc = 0;
@@ -2542,7 +2548,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 			AIMODULE* aim=&AIModuleArray[this_ai_module_index];
 
 			//build list of adjacent ai_modules
-			List<int> adjacent_aimodule_list; 
+			neighbours.StartTheNextList();
 
 			if (amc)
 			{
@@ -2557,12 +2563,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 						if(IsARealAIModule(adj_ai_module) && adj_ai_module!=this_ai_module_index)
 						{
 							//make sure not already in list
-							LIF<int> adjlif(&adjacent_aimodule_list);
-							for(;!adjlif.done();adjlif.next())
-							{
-								if(adjlif()==adj_ai_module) break;
-							}
-							if(adjlif.done())
+							if(!neighbours.Has(adj_ai_module))
 							{
 								if(ami().flags & AdjacentModuleFlag_InsideAdjacentModule)
 								{
@@ -2578,7 +2579,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 								ad_aim->alien_only=(ami().flags & AdjacentModuleFlag_Vertical)!=0;
 
 								entry_points[adj_ai_module].add_entry(ad_aim);
-								adjacent_aimodule_list.add_entry(adj_ai_module);
+								neighbours.Add(adj_ai_module);
 							}
 						}
 					}
@@ -2604,12 +2605,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 								if(IsARealAIModule(adj_ai_module) && adj_ai_module!=this_ai_module_index)
 								{
 									//make sure not already in list
-									LIF<int> adjlif(&adjacent_aimodule_list);
-									for(;!adjlif.done();adjlif.next())
-									{
-										if(adjlif()==adj_ai_module) break;
-									}
-									if(adjlif.done())
+									if(!neighbours.Has(adj_ai_module))
 									{
 										if(ami().flags & AdjacentModuleFlag_InsideAdjacentModule)
 										{
@@ -2627,7 +2623,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 										ad_aim->alien_only=(ami().flags & AdjacentModuleFlag_Vertical)!=0;
 
 										entry_points[adj_ai_module].add_entry(ad_aim);
-										adjacent_aimodule_list.add_entry(adj_ai_module);
+										neighbours.Add(adj_ai_module);
 									}
 								}
 							}
@@ -2636,19 +2632,13 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 				}
 			}
 
-			//setup adjacent modules
-			int adj_pos=0;
-			aim->m_link_ptrs=(AIMODULE**)PoolAllocateMem(sizeof(AIMODULE*)*(1+adjacent_aimodule_list.size()));
-			if(adjacent_aimodule_list.size())
+			//setup adjacent modules, in the order they joined the list
+			std::vector<int> const & adjacent_aimodules = neighbours.InOrder();
+			size_t adj_pos=0;
+			aim->m_link_ptrs=(AIMODULE**)PoolAllocateMem(sizeof(AIMODULE*)*(1+adjacent_aimodules.size()));
+			for(; adj_pos<adjacent_aimodules.size(); adj_pos++)
 			{
-			
-				while(adjacent_aimodule_list.size())
-				{
-					aim->m_link_ptrs[adj_pos]=&AIModuleArray[adjacent_aimodule_list.first_entry()];
-					adj_pos++;
-					adjacent_aimodule_list.delete_first_entry();
-					
-				}
+				aim->m_link_ptrs[adj_pos]=&AIModuleArray[adjacent_aimodules[adj_pos]];
 			}
 			aim->m_link_ptrs[adj_pos]=0;
 
@@ -4768,14 +4758,18 @@ static void PutOnTheLevelsSun(char const *file)
 
 static void ShareTheFallsAndTiles(char const *file, bool withSounds);   // below: the falls' shares and the card's tiles, after the walk
 
-void AvPxData_ReadLevel(RIFFHANDLE level)
+// A LEVEL'S AVPX TABLES FORGOTTEN (avpx_data.h; added 2026-12-06 for the AvP port): at a level's end (Destroy_CurrentEnvironment), before
+// anything they point at goes, and again at the start of every level's read. These are the steps AvPxData_ReadLevel began with, moved here.
+// Until then they ran only at the next read, so the frames drawn before it (the next level's loading screen) found the old counts, and the
+// look under the water read the old player's module, freed by then (the level editor crashed on every second level it opened)
+void AvPxData_ForgetLevel()
 {
-	// the last level's own sky taken off first, even when this level can't be read: a level with no sky of its own plays with the sky as
-	// it was before that one (sun_light.h, THE SKY A LEVEL CHOSE; added 2026-12-06 for the AvP port)
+	// the last level's own sky taken off, even when the next level can't be read: a level with no sky of its own plays with the sky as it
+	// was before that one (sun_light.h, THE SKY A LEVEL CHOSE). A second time gives back nothing: the sky was given back already
 	SunLight_GiveBackSky();
-	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads this one's)
+	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
 
-	levelPictures.clear();   // the last level's (KeepLevelPictures keeps this one's, below)
+	levelPictures.clear();   // the last level's (KeepLevelPictures keeps the next one's)
 	levelFile = "the level";
 
 	for (int i = 0; i < kAvPxWaterMostSurfaces; i++)
@@ -4785,7 +4779,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 	AvPxWaterSurfaceCount = 0;
 	AvPxRainModuleCount = 0;
-	AvPxRain_ForgetDrops(0);   // the last level's pool let go of, even when this level has no AVPXDATA
+	AvPxRain_ForgetDrops(0);   // the last level's pool let go of, even when the next level has no AVPXDATA
 
 	for (int i = 0; i < kAvPxFallMost; i++)
 	{
@@ -4793,7 +4787,14 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	}
 
 	AvPxFallCount = 0;
-	rideIndices.clear();   // the last level's AVPXRIDE records (each track object's carriesRiders comes from this level's list, FALSE unless kept)
+	rideIndices.clear();   // the last level's AVPXRIDE records (each track object's carriesRiders comes from its own level's list, FALSE unless kept)
+}
+
+void AvPxData_ReadLevel(RIFFHANDLE level)
+{
+	// the last level's tables forgotten first, even when this level can't be read. A level's end forgot them already; a read with no end
+	// before it (the game's first level) needs this one
+	AvPxData_ForgetLevel();
 
 	// THE POSITIVE CONTROL: one line every time this runs, so a level with no line shows the reader never ran
 	if (level == INVALID_RIFFHANDLE || !level->fc)
