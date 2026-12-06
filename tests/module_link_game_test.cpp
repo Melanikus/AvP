@@ -23,7 +23,7 @@
 //   with -keeprif. In that run the modules' lists are memory AllocMem didn't give out, as the level's pool's is, so freeing one shows.
 // - the level loader makes every module's list from AllocateMem when a Debug build runs with -keeprif, as new links free the old list,
 //   and a Release build keeps a module with no links of its own in the level's pool, as it always did. That is read from its source,
-//   projload.cpp, as a Debug build compiles it.
+//   projload.cpp, as a Debug build compiles it; no # line (an #else, an #elif) may stand between the #if debug and that choice.
 // The right file and the file for another level are the controls: the code from before this fix passed both.
 //
 // HOW IT RUNS
@@ -509,6 +509,24 @@ static std::string Squeezed(std::string const &text)
 	return squeezed;
 }
 
+// Whether a line of the text starts with # (spaces and tabs before it allowed): an #else, an #elif, an #if, an #endif, any of them
+static bool HasHashLine(std::string const &text)
+{
+	bool lineStart = true;
+
+	for (char const c : text)
+	{
+		if (lineStart && c == '#')
+		{
+			return true;
+		}
+
+		lineStart = c == '\n' || (lineStart && (c == ' ' || c == '\t' || c == '\r'));
+	}
+
+	return false;
+}
+
 // The level loader (projload.cpp, copy_rif_data) makes each module's list of links from the level's pool or from AllocateMem. With -keeprif
 // every one must be from AllocateMem, as Link with AVP frees a list to replace it. So each list it makes from the pool must be the else of
 // an if(KeepMainRifFile) whose one line makes the list from AllocateMem.
@@ -540,12 +558,14 @@ static void LoaderListsAreOwnMemory()
 		std::to_string(notKept) + " aren't)");
 
 	// A Release build has no Link with AVP, and nothing in it frees a list from AllocateMem when the level ends, so the choice for a
-	// module with no links of its own is inside #if debug: Release keeps that list in the pool, as it always did
+	// module with no links of its own is inside #if debug: Release keeps that list in the pool, as it always did. No # line may stand
+	// between the #if debug and the choice: an #else there would give the choice to Release and the pool back to Debug.
 	std::string::size_type const own = loader.find("MainScene.sm_module[i].m_vmptr = (VMODULE *)AllocateMem(sizeof(VMODULE) * (2));");
 	std::string::size_type const opened = own == std::string::npos ? own : loader.rfind("#if debug", own);
-	std::string::size_type const closed = own == std::string::npos ? own : loader.rfind("#endif", own);
-	Check(opened != std::string::npos && (closed == std::string::npos || closed < opened),
-		"  a Release build keeps a module with no links of its own in the pool: the AllocateMem choice for it is inside #if debug");
+	std::string::size_type const openedEnd = opened == std::string::npos ? opened : loader.find('\n', opened);
+	bool const inside = openedEnd != std::string::npos && openedEnd < own && !HasHashLine(loader.substr(openedEnd, own - openedEnd));
+	Check(inside, "  a Release build keeps a module with no links of its own in the pool: the AllocateMem choice for it is inside #if debug, "
+		"with no # line between them");
 }
 
 // One file, in this run: the level is built, the file read as a Debug game reads it, and what it did checked
