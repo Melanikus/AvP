@@ -5,6 +5,7 @@
 //   a shape's name is added up as an unsigned number, so even a name long enough to run over gives a defined result
 //   a file whose shapes, copied once for each object that uses them, would take more memory than one level may have is refused as
 //   it's loaded (ShapeCopyBytes)
+//   a shape's fragment type is found by its name in a set sorted by name, not by walking the list of all the level's types
 // Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
 //   a level with no list of pictures (no BMPNAMES) has no list of picture numbers to look in: each of its textured polygons is made a line, as one whose picture can't be had
 //   the level editor's count of missing pictures (R_SetEditorCountMissingPictures): each of the level's own pictures that can't be loaded is named in the log and counted, with the
@@ -35,6 +36,7 @@
 //   ShapeMissing_Say: a shape the game asks for by name that no loaded file holds is said in the log, once for each name
 
 #include <stdlib.h>
+#include <map>
 #include <set>
 #include <string>
 #include <avp_string.hpp>
@@ -218,20 +220,37 @@ void Shape_Fragment_Type::Setup_sh_frags(Fragment_Type_Chunk *ftc)
 
 static List<Shape_Fragment_Type *> FragList;
 
+// The same fragment types, by name, so a name finds its type in one search. Each shape copied names its type (ApplyFragTypeToShape),
+// and the level's description of each type looks it up (SetupFragmentType). Both used to walk the whole list, comparing names, so a
+// level of K shapes, each naming a type of its own, took K x K / 2 steps: 131,071 shapes, the most a level's chunks allow, took 99 s,
+// and 907 s with names of 128 letters, in a file of 32 MB (tests/shape_name_lookups_test.cpp). The set is in the order _stricmp gives,
+// the compare the walk made, so a name finds the very type the walk found. A name never has two types: a type is only added for a
+// name no type has. The list and the set change together, in the three functions that change the list. Each key is the type's own
+// copy of its name, which lasts as long as the type does. (Added 2026-12-06 for the AvP port.)
+struct NameOrderWithoutCase
+{
+	bool operator()(char const *a, char const *b) const
+	{
+		return _stricmp(a, b) < 0;
+	}
+};
+
+static std::map<char const *, Shape_Fragment_Type *, NameOrderWithoutCase> fragmentTypesByName;
+
 void ApplyFragTypeToShape(SHAPEHEADER *shp, const char *name)
 {
-	for (LIF<Shape_Fragment_Type *> flif(&FragList); !flif.done(); flif.next())
+	auto const found = fragmentTypesByName.find(name);
+
+	if (found != fragmentTypesByName.end())
 	{
-		if (!_stricmp(flif()->name, name))
-		{
-			flif()->AddShape(shp);
-			return;
-		}
+		found->second->AddShape(shp);
+		return;
 	}
 
 	Shape_Fragment_Type *sft = new Shape_Fragment_Type(name);
 	sft->AddShape(shp);
 	FragList.add_entry(sft);
+	fragmentTypesByName.emplace(sft->name, sft);
 }
 
 void SetupFragmentType(Fragment_Type_Chunk *ftc)
@@ -243,23 +262,14 @@ void SetupFragmentType(Fragment_Type_Chunk *ftc)
 		return;
 	}
 
-	Shape_Fragment_Type *sft = 0;
+	auto const found = fragmentTypesByName.find(name);
 
-	for (LIF<Shape_Fragment_Type *> flif(&FragList); !flif.done(); flif.next())
-	{
-		if (!_stricmp(flif()->name, name))
-		{
-			sft = flif();
-			break;
-		}
-	}
-
-	if (!sft)
+	if (found == fragmentTypesByName.end())
 	{
 		return;
 	}
 
-	sft->Setup_sh_frags(ftc);
+	found->second->Setup_sh_frags(ftc);
 }
 
 void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)
@@ -273,6 +283,7 @@ void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)
 			if (!flif()->shapelist.size())
 			{
 				//no more shapes use this fragment type - so deallocate it
+				fragmentTypesByName.erase(flif()->name);
 				delete flif();
 				flif.delete_current();
 			}
@@ -315,6 +326,8 @@ void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)
 
 void DeallocateAllFragments()
 {
+	fragmentTypesByName.clear();
+
 	while (FragList.size())
 	{
 		Shape_Fragment_Type *frag_type = FragList.first_entry();
