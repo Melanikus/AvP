@@ -6,6 +6,8 @@
 //   removed the shapes made for the PlayStation and Saturn
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
 //   an animation that can't be used is thrown away by the function that makes it, once it's whole, not inside its own constructor (2026-12-06)
+//   an animation frame's lists of points and normals, and an animation's and a frame's names, are given back by their own chunks
+//   when the animation never took them (2026-12-06)
 
 #ifndef _shpchunk_hpp
 #define _shpchunk_hpp 1
@@ -256,6 +258,7 @@ class Anim_Shape_Sequence_Data_Chunk:public Chunk
 {
 	public:
 	Anim_Shape_Sequence_Data_Chunk(Anim_Shape_Sequence_Chunk* const parent,const char*,size_t const);
+	~Anim_Shape_Sequence_Data_Chunk();
 
 	private:
 	friend class Anim_Shape_Sequence_Chunk;
@@ -263,6 +266,11 @@ class Anim_Shape_Sequence_Data_Chunk:public Chunk
 	int SequenceNum;
 	int flags,pad2,pad3,pad4;
 	char* name;
+
+	// Whether name is still this chunk's to give back. The animation takes it (Anim_Shape_Sequence_Chunk::
+	// ConstructSequenceDataFromChildren) and gives it back from then on (ChunkAnimSequence); an animation that stops before that, or a
+	// second of these chunks, never took it. (Added 2026-12-06 for the AvP port.)
+	bool owns_name = false;
 
 	virtual size_t size_chunk();
 
@@ -281,6 +289,7 @@ class Anim_Shape_Frame_Data_Chunk : public Chunk
 {
 	public:
 	Anim_Shape_Frame_Data_Chunk(Anim_Shape_Frame_Chunk* const parent,const char*,size_t const);
+	~Anim_Shape_Frame_Data_Chunk();
 
 	private:
 	friend class Anim_Shape_Frame_Chunk;
@@ -289,6 +298,11 @@ class Anim_Shape_Frame_Data_Chunk : public Chunk
 	int FrameNum;
 	int flags,num_interp_frames,pad3,pad4;
 	char* name;//name of asc file for frame
+
+	// Whether name is still this chunk's to give back. The animation takes it for the frame (Anim_Shape_Sequence_Chunk::
+	// ConstructSequenceDataFromChildren), and the frame gives it back from then on (ChunkAnimFrame); an animation that stops before
+	// this frame, or a second of these chunks in a frame, never took it. (Added 2026-12-06 for the AvP port.)
+	bool owns_name = false;
 
 	virtual size_t size_chunk();
 
@@ -342,11 +356,19 @@ public:
 	Shape_Vertex_Chunk (Shape_Sub_Shape_Chunk * parent, const char * vtdata, size_t vtsize);
 	Shape_Vertex_Chunk (Shape_Chunk * parent, const char * vtdata, size_t vtsize);
 	Shape_Vertex_Chunk (Anim_Shape_Frame_Chunk * parent, const char * vtdata, size_t vtsize);
+	~Shape_Vertex_Chunk ();
 private:
 
 	friend class Shape_Chunk;
 	friend class Shape_Sub_Shape_Chunk;
 	friend class Anim_Shape_Frame_Chunk;
+	friend class Anim_Shape_Sequence_Chunk;
+
+	// Whether vert_data is still this chunk's to give back. Only an animation frame's own list is, until the animation takes it for
+	// the frame (Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren), and the frame gives it back from then on
+	// (ChunkAnimFrame); an animation that stops before this frame never took it. A shape's list is its shape's (ChunkShape), and
+	// one made from data is someone else's. (Added 2026-12-06 for the AvP port.)
+	bool owns_points = false;
 
 
 	// constructor from data
@@ -419,6 +441,7 @@ public:
 	Shape_Polygon_Normal_Chunk (Shape_Sub_Shape_Chunk * parent, const char * pndata, size_t pnsize);
 	Shape_Polygon_Normal_Chunk (Shape_Chunk * parent, const char * pndata, size_t pnsize);
 	Shape_Polygon_Normal_Chunk (Anim_Shape_Frame_Chunk * parent, const char * pndata, size_t pnsize);
+	~Shape_Polygon_Normal_Chunk ();
 
 	virtual size_t size_chunk ()
 	{
@@ -438,6 +461,11 @@ private:
 	friend class Shape_Chunk;
 	friend class Shape_Sub_Shape_Chunk;
 	friend class Anim_Shape_Frame_Chunk;
+	friend class Anim_Shape_Sequence_Chunk;
+
+	// Whether poly_norm_data is still this chunk's to give back: as owns_points in Shape_Vertex_Chunk, above, for the list of
+	// polygon normals. (Added 2026-12-06 for the AvP port.)
+	bool owns_normals = false;
 
 
 

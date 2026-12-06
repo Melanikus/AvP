@@ -35,6 +35,10 @@
 //   in chunk.hpp (2026-12-06)
 //   an animation that can't be used is thrown away by the function that makes it, once it's whole, not inside its own constructor
 //   (2026-12-06)
+//   a shape, a sub-shape or an animation frame holds one chunk of each kind of list: a second is kept as plain bytes, and the level is
+//   refused (2026-12-06)
+//   an animation frame's lists of points and normals, and an animation's and a frame's names, are given back by their own chunks
+//   when the animation never took them (2026-12-06)
 
 #include <stdio.h>
 #include <math.h>
@@ -496,8 +500,9 @@ static bool texture_animation_fits_shape (ChunkShape const & shape, Chunk_With_C
 // - Each corner of a polygon is a place in the shape's list of points, and in the lists built from it. A corner past the
 //   end of those lists would read whatever memory comes next. Every corner of all 952940 polygons in the game's own
 //   levels is in range, and all the counts agree.
-// - A chunk of points or polygons replaces the shape's list as it's read, but these checks look at the first one. With two,
-//   they would pass a list the shape no longer has. None of the 30673 shapes in the game's own levels has two.
+// - A shape keeps one chunk of points and one of polygons. A second is kept as plain bytes, and the level refused, as it's read
+//   (RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE, chunk.hpp), and it's still counted here. None of the 30673 shapes in the
+//   game's own levels has two.
 static bool shape_numbers_are_valid (ChunkShape const & shape, Chunk_With_Children const * shape_chunk)
 {
 	if (shape_chunk->count_children ("SHPRAWVT") > 1 || shape_chunk->count_children ("SHPPOLYS") > 1)
@@ -530,7 +535,8 @@ static bool shape_numbers_are_valid (ChunkShape const & shape, Chunk_With_Childr
 		return false;
 	}
 
-	// A second chunk of normals would replace the list, just as a second chunk of points would. None of the game's shapes has one.
+	// A second chunk of normals is refused as it's read, just as a second chunk of points is, and counted here too. None of the game's
+	// shapes has one.
 	if (shape_chunk->count_children ("SHPVNORM") > 1 || shape_chunk->count_children ("SHPPNORM") > 1)
 	{
 		return false;
@@ -902,9 +908,12 @@ BOOL Shape_Chunk::assoc_with_object_list(File_Chunk *fc)
 
 // from buffer
 
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPRAWVT",Shape_Vertex_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPRAWVT",Shape_Vertex_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPRAWVT",Shape_Vertex_Chunk,"ANIMFRAM",Anim_Shape_Frame_Chunk)
+// A shape, a sub-shape or an animation frame holds one list of points, and so one of each list below: a second chunk of the kind is
+// kept as plain bytes and the level is refused (RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE, chunk.hpp). (Added 2026-12-06 for
+// the AvP port.)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPRAWVT",Shape_Vertex_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPRAWVT",Shape_Vertex_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPRAWVT",Shape_Vertex_Chunk,"ANIMFRAM",Anim_Shape_Frame_Chunk,0)
 
 Shape_Vertex_Chunk::Shape_Vertex_Chunk(Shape_Chunk * parent, const char * vtdata , size_t vtsize)
 : Chunk (parent, "SHPRAWVT"), vert_data (NULL),
@@ -956,12 +965,23 @@ Shape_Vertex_Chunk::Shape_Vertex_Chunk(Anim_Shape_Frame_Chunk * parent, const ch
 
 	ChunkVectorInt* v_list = new ChunkVectorInt[num_verts];
 	*(ChunkVectorInt**)&vert_data=v_list;
+	owns_points = true; // until the animation takes it for the frame (added 2026-12-06 for the AvP port)
 
 	for (i=0;i<num_verts;i++)
 	{
 		v_list[i] = *((ChunkVectorInt *) vtdata );
 		CheckPlace(v_list[i]);
 		vtdata+=sizeof(ChunkVectorInt);
+	}
+}
+
+// A frame's list of points the animation never took is given back here (owns_points, chunk_shape.hpp). (Added 2026-12-06 for the
+// AvP port.)
+Shape_Vertex_Chunk::~Shape_Vertex_Chunk()
+{
+	if (owns_points)
+	{
+		delete[] vert_data;
 	}
 }
 
@@ -1005,8 +1025,8 @@ void Shape_Vertex_Chunk::fill_data_block(char * data_start)
 
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPVNORM",Shape_Vertex_Normal_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPVNORM",Shape_Vertex_Normal_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPVNORM",Shape_Vertex_Normal_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPVNORM",Shape_Vertex_Normal_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
 
 // from buffer
 Shape_Vertex_Normal_Chunk::Shape_Vertex_Normal_Chunk(Shape_Chunk * parent, const char * vtdata , size_t vtsize)
@@ -1080,9 +1100,9 @@ void Shape_Vertex_Normal_Chunk::fill_data_block(char * data_start)
 
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPNORM",Shape_Polygon_Normal_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPNORM",Shape_Polygon_Normal_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPNORM",Shape_Polygon_Normal_Chunk,"ANIMFRAM",Anim_Shape_Frame_Chunk)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPNORM",Shape_Polygon_Normal_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPNORM",Shape_Polygon_Normal_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPNORM",Shape_Polygon_Normal_Chunk,"ANIMFRAM",Anim_Shape_Frame_Chunk,0)
 
 // from buffer
 Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Shape_Chunk * parent, const char * pndata , size_t pnsize)
@@ -1125,6 +1145,7 @@ Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Anim_Shape_Frame_Chunk * 
 	
 	ChunkVectorFloat* p_normal_list = new ChunkVectorFloat[num_polys];
 	*((ChunkVectorFloat**) &poly_norm_data) = p_normal_list;
+	owns_normals = true; // until the animation takes it for the frame (added 2026-12-06 for the AvP port)
 	
 	for (i=0;i<num_polys;i++)
 	{
@@ -1138,6 +1159,16 @@ Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Anim_Shape_Frame_Chunk * 
 	if (!normals_are_valid (p_normal_list, num_polys, num_polys))
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	}
+}
+
+// A frame's list of polygon normals the animation never took is given back here (owns_normals, chunk_shape.hpp). (Added 2026-12-06
+// for the AvP port.)
+Shape_Polygon_Normal_Chunk::~Shape_Polygon_Normal_Chunk()
+{
+	if (owns_normals)
+	{
+		delete[] poly_norm_data;
 	}
 }
 
@@ -1182,8 +1213,8 @@ void Shape_Polygon_Normal_Chunk::fill_data_block(char * data_start)
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
 
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPOLYS",Shape_Polygon_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPPOLYS",Shape_Polygon_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPOLYS",Shape_Polygon_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPOLYS",Shape_Polygon_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
 
 // Reads one polygon from a level file. Each takes 36 bytes: four numbers, then five places for its corners, which end
 // with a -1. vert_ind holds 4 corners, so the reading stops there, whatever the file says: going by the -1 alone, a
@@ -1367,8 +1398,8 @@ void Shape_Centre_Chunk::fill_data_block(char * data_start)
 
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPUVCRD",Shape_UV_Coord_Chunk,"REBSHAPE",Shape_Chunk)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPUVCRD",Shape_UV_Coord_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPUVCRD",Shape_UV_Coord_Chunk,"REBSHAPE",Shape_Chunk,0)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPUVCRD",Shape_UV_Coord_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
 
 // How many lists of texture coordinates a chunk says it holds, which sizes the list the game makes. Each list takes at least 4
 // bytes, so a count that couldn't fit in the chunk can't be real, and the level is refused. Turned into an unsigned number, a
@@ -1548,8 +1579,8 @@ size_t Shape_UV_Coord_Chunk::size_chunk ()
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
 
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SHPTEXFN",Shape_Texture_Filenames_Chunk,"REBSHAPE",Shape_Chunk,4)
-RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SHPTEXFN",Shape_Texture_Filenames_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,4)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPTEXFN",Shape_Texture_Filenames_Chunk,"REBSHAPE",Shape_Chunk,4)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPTEXFN",Shape_Texture_Filenames_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,4)
 
 // What the memory system keeps with every block of memory it hands out, as counted for a texture name: each name, however short, is a
 // block of its own (SetAsideForTheLevel, chunk.hpp). (Added 2026-12-06 for the AvP port.)
@@ -3025,13 +3056,15 @@ Anim_Shape_Sequence_Chunk::Anim_Shape_Sequence_Chunk(Chunk_With_Children * const
 // (lookup_single_child_of_kind, chunk.hpp). Read as its kind, plain bytes were read past their end, and what was found there was kept
 // as the animation's name, which is later given back to the memory code: a pointer the game never made. So each part is taken only if
 // it really is its kind, and one that is named so but isn't throws the animation away, refuses the level, and the log says which part.
-// A part that isn't there at all still only throws the animation away, as before. (Added 2026-12-05 for the AvP port.)
+// A part that isn't there at all still only throws the animation away, as before. (Added 2026-12-05 for the AvP port.) Once the level
+// is refused, a frame's lists are kept as plain bytes too, with no look (KeepIfItsParentHasOne, chunk.cpp), so the log says that can
+// be why; the level's first refusal says the real reason. (Its words changed 2026-12-06 for the AvP port.)
 static int refuse_animation_part (char const * part)
 {
-	char line[200] = { 0 };
+	char line[256] = { 0 };
 
-	snprintf (line, sizeof(line) - 1, "level: an animation (ANIMSEQU) was thrown away: its %s chunk can't be read as one (too small, or too "
-		"deep in the file), so the level is refused", part);
+	snprintf (line, sizeof(line) - 1, "level: an animation (ANIMSEQU) was thrown away: its %s chunk can't be read as one (too small, too "
+		"deep in the file, or the level was already refused), so the level is refused", part);
 	LogErrorStringC (line);
 
 	if (Parent_File)
@@ -3055,7 +3088,11 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 	{
 		return 0;
 	}
+	// The animation takes the name here, and each frame's name and lists below, and gives them back from then on (ChunkAnimSequence
+	// and ChunkAnimFrame, chunk_type.cpp); the chunks they came from keep only a look at them, and give back whatever the animation
+	// never took: an animation that stops part way takes only the frames before. (Added 2026-12-06 for the AvP port.)
 	sequence_data_store->name=assdc->name;
+	assdc->owns_name=false;
 	sequence_data_store->SequenceNum=assdc->SequenceNum;
 	sequence_data_store->flags=assdc->flags;
 	sequence_data_store->pad2=assdc->pad2;
@@ -3099,6 +3136,7 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 		if(!spnc) return 0;
 
 		caf->name=asfdc->name;
+		asfdc->owns_name=false;
 		caf->flags=asfdc->flags;
 		caf->num_interp_frames=asfdc->num_interp_frames;
 		caf->pad3=asfdc->pad3;
@@ -3106,9 +3144,11 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 
 		caf->num_verts=svc->num_verts;
 		caf->v_list=(ChunkVectorInt*)svc->vert_data;
+		svc->owns_points=false;
 
 		caf->num_polys=spnc->num_polys;
 		caf->p_normal_list=(ChunkVectorFloat*)spnc->poly_norm_data;
+		spnc->owns_normals=false;
 	}
 	return 1;
 }
@@ -3225,6 +3265,16 @@ Anim_Shape_Sequence_Data_Chunk::Anim_Shape_Sequence_Data_Chunk(Anim_Shape_Sequen
 	pad4=*(int*)data;
 	data+=4;
 	name=CopyNameFromChunk(chunk_start,chunk_bytes,data);
+	owns_name = true; // until the animation takes it (added 2026-12-06 for the AvP port)
+}
+
+// The name the animation never took is given back here (owns_name, chunk_shape.hpp). (Added 2026-12-06 for the AvP port.)
+Anim_Shape_Sequence_Data_Chunk::~Anim_Shape_Sequence_Data_Chunk()
+{
+	if (owns_name)
+	{
+		delete[] name;
+	}
 }
 
 void Anim_Shape_Sequence_Data_Chunk::fill_data_block(char* datastart)
@@ -3276,6 +3326,17 @@ Anim_Shape_Frame_Data_Chunk::Anim_Shape_Frame_Data_Chunk(Anim_Shape_Frame_Chunk*
 	pad4=*(int*)data;
 	data+=4;
 	name=CopyNameFromChunk(chunk_start,chunk_bytes,data);
+	owns_name = true; // until the animation takes it for the frame (added 2026-12-06 for the AvP port)
+}
+
+// The name the animation never took for a frame is given back here (owns_name, chunk_shape.hpp). (Added 2026-12-06 for the AvP
+// port.)
+Anim_Shape_Frame_Data_Chunk::~Anim_Shape_Frame_Data_Chunk()
+{
+	if (owns_name)
+	{
+		delete[] name;
+	}
 }
 
 
