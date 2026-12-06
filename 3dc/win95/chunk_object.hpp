@@ -3,6 +3,8 @@
 //   removed the declarations of code only the level editor used: the game itself never runs it; added a
 //   check on the object numbers a level file gives
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
+// Modified 2026-12-06 for the AvP port:
+//   a module data constructor that was declared and never written is gone (the one made from a file takes any chunk with children)
 
 #ifndef _obchunk_hpp
 #define _obchunk_hpp 1
@@ -225,8 +227,6 @@ private:
 	friend class Object_Chunk;
 	friend class AI_Module_Master_Chunk;
 	friend class AI_Module_Slave_Chunk;
-	// constructor from buffer
-	Object_Module_Data_Chunk (Object_Chunk * parent,const char *, size_t);
 
 };
 
