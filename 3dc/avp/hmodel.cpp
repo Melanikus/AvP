@@ -38,6 +38,7 @@
 #include "lighting.h"
 #include "bh_weapon.h"
 #include "weapons.h"
+#include "level_numbers.h"
 #include "psnd.h"
 #include "load_shape.h"
 #include "plat_shp.h"
@@ -178,9 +179,10 @@ void QNormalise(QUAT *q)
 }
 
 
+// A sequence's name: its sub-sequence times 65,536, plus its type. Any two numbers have one, a level file's too (level_numbers.h says how)
 int GetSequenceID(int sequence_type, int sub_sequence)
 {
-	return((sub_sequence << 16) + sequence_type);
+	return LevelNumbers_SequenceID(sequence_type, sub_sequence);
 }
 
 SEQUENCE *GetSequencePointer(int sequence_type, int sub_sequence, SECTION *this_section)

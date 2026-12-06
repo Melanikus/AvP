@@ -14,6 +14,7 @@
 #include "bh_track.h"
 #include "pldnet.h"
 #include "net_checks.h"
+#include "level_numbers.h"
 
 extern int InanimateDamageFromNetHost;
 #include "dynamics.h"
@@ -135,7 +136,8 @@ void* TrackObjectBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 		sbptr->SBDamageBlock.SB_H_flags=NpcData->StartingStats.SB_H_flags;
 	}
 
-	sbptr->SBDamageBlock.Health*=to_tt->integrity;
+	// times the track's integrity from the level file, held to what an int holds (level_numbers.h says why)
+	sbptr->SBDamageBlock.Health = LevelNumbers_TrackHealth(sbptr->SBDamageBlock.Health, to_tt->integrity);
 	
 	if (to_tt->integrity > 20)
 	{
