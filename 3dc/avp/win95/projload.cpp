@@ -1,6 +1,8 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
-//   LoadModuleData, the Debug build's half of the level editor's Link with AVP, is in its own file now, module_link_game.cpp, as it was
+//   LoadModuleData, the Debug build's half of the level editor's Link with AVP, is in its own file now, module_link_game.cpp
+//   copy_rif_data: with -keeprif, a module with no links of its own gets its list from AllocateMem, as a module with links does, because
+//   Link with AVP frees a module's list when it gives it new links
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
@@ -2486,7 +2488,16 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 			}
 			else
 			{
-				MainScene.sm_module[i].m_vmptr = (VMODULE *)PoolAllocateMem(sizeof(VMODULE) * (2));
+				// With -keeprif, Link with AVP may give this module links, and frees this list to do it (module_link_game.cpp), so the list
+				// must be the game's own memory then, as a list of links from the level's file is, above. Freeing pool memory breaks the heap.
+				if(KeepMainRifFile)
+				{
+					MainScene.sm_module[i].m_vmptr = (VMODULE *)AllocateMem(sizeof(VMODULE) * (2));
+				}
+				else
+				{
+					MainScene.sm_module[i].m_vmptr = (VMODULE *)PoolAllocateMem(sizeof(VMODULE) * (2));
+				}
 				if (!MainScene.sm_module[i].m_vmptr)
 				{
 					memoryInitialisationFailure = 1;
