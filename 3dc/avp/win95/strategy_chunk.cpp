@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   an R6 switch reads and writes all 44 bytes it says it has
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   an ID's name is built in text that grows as needed instead of a fixed 100-byte box
 //   a strategy reads from a copy of its chunk and has to be exactly its own size, and every counted list is measured first
@@ -1911,11 +1913,15 @@ R6SwitchStrategy::R6SwitchStrategy(const char* data,size_t)
 	CHUNK_EXTRACT(spare2,int);
 	CHUNK_EXTRACT(spare3,int);
 	CHUNK_EXTRACT(spare4,int);
+	CHUNK_EXTRACT(spare5,int);
+	CHUNK_EXTRACT(spare6,int);
 }
 
+// Its three numbers, its target, and six numbers more: 44 bytes, the size every file holds. It used to read and write only four of
+// the six, so a level saved again lost the last 8 bytes (changed 2026-12-06 for the AvP port; tests/r6_switch_test.cpp)
 size_t R6SwitchStrategy::GetStrategySize()
 {
-	return AvpStrat::GetStrategySize()+8*4;
+	return AvpStrat::GetStrategySize()+sizeof(ObjectID)+6*sizeof(int);
 }
 
 void R6SwitchStrategy::fill_data_block(char* data)
@@ -1929,6 +1935,8 @@ void R6SwitchStrategy::fill_data_block(char* data)
 	CHUNK_FILL(spare2,int);
 	CHUNK_FILL(spare3,int);
 	CHUNK_FILL(spare4,int);
+	CHUNK_FILL(spare5,int);
+	CHUNK_FILL(spare6,int);
 }
 
 
