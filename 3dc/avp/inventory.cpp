@@ -17,6 +17,7 @@ rounds fired etc etc etc*/
 // Modified 2026-12-06 for the AvP port:
 //   a gun to pick up whose number isn't in the table of weapons is refused before the number is used, or made a WEAPON_ID
 //   and ammunition to pick up whose number isn't in the table of ammunition the same, before it's made an AMMO_ID
+//   a pheromone pod is picked up once: it went on into the next kind's case and was removed again, its sound and its event too
 
 #include "3dc.h"
 #include "inline.h"
@@ -243,6 +244,9 @@ void MaintainPlayersInventory(void)
 					{
 					 	((PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr))->MTrackerType++;	
 						RemovePickedUpObject(collidedWith);						
+						// Picked up once. With no break here the pod went on into the next case, a special pickup's, and was removed
+						// again: its sound played twice and its "picked up" event was sent twice (tests/pickup_once_test.cpp)
+						break;
 					}
 					case IOT_SpecialPickupObject:
 					{
