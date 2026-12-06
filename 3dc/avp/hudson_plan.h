@@ -281,8 +281,17 @@ struct HudsonPlan
 	                      // run, 1 to 600 (added 2026-12-03, for the two-player test). 0: nothing is said
 	int saveAtSeconds;    // save=: this many seconds in, once in the run, the game is saved as the console's QUICKSAVE saves it (1 to 3600), for trying
 	                      // what saving writes on the real game (Frost 2026-11-23, Bishop 2's card for #294's Hudson round). 0: nothing is saved
+	int crouchAtSeconds;  // crouchat=: from this many seconds after his first frame he holds crouch and stays crouched (1 to 600), as a player holding
+	                      // the key, for a look at what a crouched marine's eye sees (the look under AvPx's water). 0: he never crouches by it.
+	                      // Added 2026-12-05 for the AvP port
+	int walkLookSeconds;  // walklook=: once he's at walkto=, he looks this many seconds before the run ends (6 to 600), so what he sees there (a
+	                      // crouched eye at the water's line, crouchat=) can be watched for longer. 0: 6 seconds, as before. Needs walkfrom= and
+	                      // walkto=. Added 2026-12-05 for the AvP port
 	int difficulty;       // difficulty=: the game's number for it. Medium unless asked.
 	bool windowOnMainScreen; // screen=main: the window stays on the main screen. Otherwise, or with screen=second, it goes on the first screen that isn't the main one, if there is one
+	bool windowAway;      // screen=away: the window goes past every screen, so nobody sees it; pictures and films still record, as they read
+	                      // what the card drew, not the screen (Hudson_PlaceTheWindow). It sets vsyncOff too: on no screen there's none to
+	                      // wait for, and waiting halves the frames. Added 2026-12-05 for the AvP port
 	int windowSlot;       // windowslot=: which part of that screen this game's window has, when several run together, counted from 0
 	int windowsTogether;  // windowsof=: how many games share that screen, from 1 to 4. Unless a run asks, 1
 	int windowBig;        // windowbig=: with two windows, the number of the one that has the big part of the screen, the left three quarters. Unless a run asks, -1, and they share it half and half
@@ -379,6 +388,8 @@ struct HudsonPlan
 	int watchEveryMs;     // every=0.1 to 10 seconds: with together=, the others come one at a time this long apart, as a level's generator sends them. 0 is all at once
 	int watchTogether;    // together=2 to 8: a watched fight has this many aliens at once, made a few metres apart round the first, each with its own line once a second. 0 or 1 is one
 	bool watchFromEyes;   // watchfrom=eyes: in a watched fight, the camera stays at his own eyes, as a player would see the alien come. watchfrom=side is the camera beside the alien, as without it
+	int lookSunSeconds;   // looksun=: he looks at the sun and follows it by day for this many seconds, 1 to 600, before the run ends: at the end of a walk, or with no walk from where the level starts him. 0: he looks at lookat= for six
+	bool still;           // still=yes: on a walk, or a look at the sun with no walk (looksun= alone), the level's own aliens and other creatures are kept still, so a look at the level isn't cut short by one of them killing him
 	bool holdFire;        // holdfire=yes: in a watched fight, he never fires, so that the alien gets to him
 	bool alienAtSaid;     // alienat=x,y,z: the alien is made 300 mm above this place, instead of somewhere in sight of him
 	int alienAtX, alienAtY, alienAtZ;
@@ -602,6 +613,8 @@ extern const char *const kHudsonRefusedScreenWord;
 extern const char *const kHudsonRefusedWindowSlot;
 extern const char *const kHudsonRefusedWindowsOf;
 extern const char *const kHudsonRefusedWindowPartsOnMain;
+extern const char *const kHudsonRefusedWindowPartsAway;   // added 2026-12-05 for the AvP port
+extern const char *const kHudsonRefusedShowAway;          // added 2026-12-05 for the AvP port
 extern const char *const kHudsonRefusedWindowBig;
 extern const char *const kHudsonRefusedLookNotYesOrNo;
 extern const char *const kHudsonRefusedSiegeEmpty;
@@ -649,6 +662,10 @@ extern const char *const kHudsonRefusedHoldGroundNotYes;
 extern const char *const kHudsonRefusedHoldGroundWithoutPlay;
 extern const char *const kHudsonRefusedCrouchAnywhereNotYes;
 extern const char *const kHudsonRefusedCrouchAnywhereWithoutPlay;
+extern const char *const kHudsonRefusedCrouchAtNotANumber;
+extern const char *const kHudsonRefusedCrouchAtWithPlay;
+extern const char *const kHudsonRefusedWalkLookNotANumber;
+extern const char *const kHudsonRefusedWalkLookWithoutWalk;
 extern const char *const kHudsonRefusedWatchMostOutOfRange;
 extern const char *const kHudsonRefusedDieRollOutOfRange;
 extern const char *const kHudsonRefusedWatchMostWithoutWatch;
@@ -735,6 +752,10 @@ extern const char *const kHudsonRefusedAliensOutOfRange;
 extern const char *const kHudsonRefusedAliensWithoutCombat;
 extern const char *const kHudsonRefusedWatchUnknown;
 extern const char *const kHudsonRefusedHoldFireNotYes;
+extern const char *const kHudsonRefusedStillNotYes;
+extern const char *const kHudsonRefusedLookSun;
+extern const char *const kHudsonRefusedStillWithoutWalk;
+extern const char *const kHudsonRefusedWalkLookWithLookSun;
 extern const char *const kHudsonRefusedPlaceNotThreeNumbers;
 extern const char *const kHudsonRefusedWatchWordsWithoutCombat;
 extern const char *const kHudsonRefusedHoldFireWithoutWatch;
@@ -771,6 +792,11 @@ void HudsonPlan_WindowPlace(int areaLeft, int areaTop, int areaWidth, int areaHe
 // height. A window is then fitted into its part by HudsonPlan_WindowPlace, as the only window there. Three quarters of the second screen here is 1280 wide in the game's own numbers,
 // which, because the game isn't told about the screen's 150% scaling, is about 1920 real pixels.
 void HudsonPlan_WindowPart(int areaLeft, int areaTop, int areaWidth, int areaHeight, bool big, int *left, int *top, int *width, int *height);
+
+// screen=away: where a window this wide goes so that no screen shows any of it. everyLeft, everyTop and everyRight are the outer edges of
+// all the screens together. It goes a gap past their right edge, at their top; if that would take it past the largest place Windows can
+// give a window (a 16-bit number), it goes the same gap past their left edge instead. Added 2026-12-05 for the AvP port.
+void HudsonPlan_WindowAway(int everyLeft, int everyTop, int everyRight, int width, int *left, int *top);
 
 // Whether a run may go in this folder. The one way into a refused folder is steam=yes, on a command line with nothing else wrong with it. The user asked for that on 2026-11-05, so that a run can be recorded
 // from their own copy of the game. A run's files all go in its own folder beside the game, wherever that is.

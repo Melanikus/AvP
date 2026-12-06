@@ -8,8 +8,23 @@
 // A reader's checks come in PHASES where the game must look between them (a record's picture is looked up after its own numbers and before its place), so the
 // first rule broken is still the one the log names.
 //
-// HOSTILE BYTES (Tao 3): a record is read only through IntAt (copied out: any byte, any alignment) and only after its size is known to be exact; every place
-// is held within +-kFarthest before any sum is made with it; every sum that could pass 32 bits is done in 64.
+// HOSTILE BYTES (Tao 3): a record is read only through IntAt (copied out: any byte, any alignment), and only inside its own size (VersionWhy, FieldOr); every
+// place is held within +-kFarthest before any sum is made with it; every sum that could pass 32 bits is done in 64.
+//
+// THE RECORDS' FUTURE (added 2026-12-05 for the AvP port, before AvPx and its editor ship together; asked for as "fake-reserve chunk size and order" and
+// "backward compatibility in order/reuse old items"). Every AVPXDATA record keeps these rules, so a level saved by a newer editor still loads in an older AvPx:
+// - ITS SIZE is its chunk heading's. A reader reads the fields it knows and skips the rest by that size, never past the record's end (the walk has already
+//   held that size inside AVPXDATA, with the loader's own test, ChildChunkFits).
+// - ITS FIRST NUMBER, the version, is two numbers: the LAYOUT in its low 16 bits (1, 2, 3...: which fields it has) and the BREAKING number in its high 16
+//   bits (0 so far). A new layout only ever adds fields at the end: a field is never moved, never given another meaning, never used again for something
+//   else. The breaking number is raised only when an AvPx that doesn't know it would draw the record WRONG (not just plainer), and only a breaking number
+//   this AvPx doesn't know is refused.
+// - A NEWER LAYOUT loads here with the fields this AvPx knows, and its newer settings left at stock's. A field past the record's end, or newer than the
+//   record's layout, reads its own stock value (FieldOr; each field's is written beside it). A record shorter than its version 1 (the fields every layout
+//   has and that have no stock value: its place, its name) is left out.
+// - AVPXWATR ends with kWaterReservedInts numbers written as 0, so its next settings fit without a new size; a reader ignores the ones it doesn't know.
+//   Layouts 4 to 6 took all of them, and layout 6 grew the body by 8 bytes as well (modified 2026-12-05 for the AvP port): the next settings grow it again.
+// - The editor writes the OLDEST layout that holds what the level uses, so an older AvPx still shows it (OpenInteng's avpx_water.cpp).
 #pragma once
 
 #include <string>
@@ -21,11 +36,61 @@ namespace AvPxRules
 	int const kNameBytes = 128;                             // AVPXWATR's and AVPXFALL's texture field: a name, a NUL, then zeros
 	int const kWaterBodyBytes = 4 * 8 + kNameBytes;         // 160 (172 with the heading)
 	int const kWaterBodyBytesV2 = kWaterBodyBytes + 4 * 4;  // version 2: 176 (188), version 1's and then quad_size, ripple_spread, ripple_fade, swell_speed
+	int const kWaterReservedInts = 8;                       // version 3's last numbers, written as 0 then: layouts 4 to 6 took them all, below
+	int const kWaterBodyBytesV3 = kWaterBodyBytesV2 + 4 + 4 * kWaterReservedInts;   // version 3: 212 (224), version 2's, then height, then the 8 reserved
 	int const kWaterSquare = 500;                           // quad_size 0 (and version 1): squares of 500 units, half a metre, stock water's own size
 	int const kWaterLeastSquare = 100;                      // and any other quad_size is held from 100 to 1000 units
 	int const kWaterMostSquare = 1000;
-	int const kWaterLeastPercent = 25;                      // ripple_spread, ripple_fade, swell_speed: 0 (and version 1) is stock's 100 percent,
+	int const kWaterLeastPercent = 25;                      // ripple_spread, ripple_fade, swell_speed, height: 0 (and an older version) is stock's 100 percent,
 	int const kWaterMostPercent = 400;                      // any other is held from 25 to 400 (AvPxWaterCard::HeldPercent holds them the same way)
+	// LAYOUT 4 (added 2026-12-05 for the AvP port): floor_depth, in the first of version 3's reserved numbers (body byte 180), so the record keeps its
+	// 212 bytes (224 with the heading) and the other 7 stay reserved
+	int const kWaterFloorAt = kWaterBodyBytesV2 + 4;
+	int const kWaterFloorDepth = 800;                       // floor_depth 0 (and an older layout): a trough stops 800 units below the surface
+	int const kWaterLeastFloor = 1;                         // and any other floor_depth is held from 1 unit to kFarthest
+	int const kWaterMostFloor = kFarthest;
+	// LAYOUT 5 (added 2026-12-05 for the AvP port): the water's SHAPE, in the next two of version 3's reserved numbers (body bytes 184 and 188), so the
+	// record still keeps its 212 bytes (224 with the heading) and the other 5 stay reserved. An AvPx before layout 5 reads such a record for the fields
+	// it knows and draws its waves and rings with today's shape: plainer, never wrong, so the breaking number stays 0
+	int const kWaterSharpnessAt = kWaterFloorAt + 4;        // sharpness: its waves' and rings' sine to this power, in percent (water.vsh's c212 z):
+	                                                        // 0 (and an older layout) is 100, the sine itself; any other is held from
+	                                                        // kWaterLeastPercent to kWaterMostPercent, 25 to 400
+	int const kWaterRingEdgeAt = kWaterFloorAt + 8;         // ring_edge: how much each ring eases to nothing at its rim, in percent (c212 w): 0 (and
+	int const kWaterLeastRingEdge = 1;                      // an older layout) is none, today's; any other is held from 1 to 100
+	int const kWaterMostRingEdge = 100;
+	// LAYOUT 6 (added 2026-12-05 for the AvP port): the WIND on the water, its COLOUR, and HOW FAR ONE SEES UNDER IT. The wind's direction,
+	// strength and sea size and the colour's boxes and tint take the last five of version 3's reserved numbers (body bytes 192 to 211); the tint's
+	// amount and the view distance don't fit, so layout 6 grows the body by 8 bytes, to 220 (232 with the heading). An AvPx before layout 6 reads
+	// such a record for the fields it knows (VersionWhy refuses only a body SHORTER than version 1's) and leaves the rest out: plainer, never wrong,
+	// so the breaking number stays 0. A layout 6 record cut short reads each field it doesn't reach as that field's default
+	int const kWaterWindDirectionAt = kWaterFloorAt + 12;  // wind_direction: the way the wind blows TOWARD, in degrees, 0 to 359, from +z toward +x
+	int const kWaterMostWindDirection = 359;               // (the rain's way, AVPXRAIN version 3); read only while the strength isn't 0
+	int const kWaterWindStrengthAt = kWaterFloorAt + 16;   // wind_strength: 0 (and an older layout) is no wind of its own (the game's own then,
+	int const kWaterMostWindStrength = 100;                // d3d_render.cpp AvPxWater_SurfaceSea); else 1 to 100. A direction or a strength past
+	                                                       // these is no wind of its own, and the log says so
+	int const kWaterWindSizeAt = kWaterFloorAt + 20;       // wind_size: THE SEA'S SIZE, 0 to 1000 (avpx_water_card.h kMostSeaSize: its rise in tens of
+	int const kWaterMostWindSize = 1000;                   // units at strength 100, WindSea). 0 (and an older layout) is the sea as it was. Read only
+	                                                       // with a wind of its own; past 0 to 1000 is 0, and the log says so
+	int const kWaterColourFlagsAt = kWaterFloorAt + 24;    // colour_flags: what the water's colour is made of, boxes that add up (the light on it
+	int const kWaterColourFromPicture = 1;                 // always counts): its own picture,
+	int const kWaterColourFromBehind = 2;                  // what is behind it, as lit,
+	int const kWaterColourFromTint = 4;                    // and a tint over it.
+	int const kWaterColourSet = 8;                         // SET: always written with the other three, so all three unticked (the light alone) isn't
+	                                                       // read as 0. 0 (and an older layout) is all three; not 0 without SET can't be real (Tao 3):
+	                                                       // all three, and the log says so. A bit past SET is for a later setting: ignored, and
+	                                                       // the log says so
+	int const kWaterTintColourAt = kWaterFloorAt + 28;     // tint_colour: 0x00RRGGBB (blue in the low byte), read only with SET; without SET, or with a
+	int const kWaterTintRed = 120;                         // top byte that isn't 0 (the log says so), 120 170 255
+	int const kWaterTintGreen = 170;
+	int const kWaterTintBlue = 255;
+	int const kWaterTintAmountAt = kWaterBodyBytesV3;      // tint_amount: how much the tint counts, in percent, 0 to 100, read only with SET; else
+	int const kWaterTintAmount = 15;                       // 15. Past 0 to 100 is held at the bound, and the log says so
+	int const kWaterMostTintAmount = 100;
+	int const kWaterViewDistanceAt = kWaterBodyBytesV3 + 4;   // view_distance: how far one sees under it, in units (millimetres). 0 (and an older
+	int const kWaterViewDistance = 6000;                   // layout) is 6 metres, today's; any other is held from 500 (half a metre) to 100,000
+	int const kWaterLeastViewDistance = 500;               // (100 metres), and the log says so
+	int const kWaterMostViewDistance = 100000;
+	int const kWaterBodyBytesL6 = kWaterBodyBytesV3 + 8;   // layout 6: 220 bytes (232 with the heading)
 	int const kFallBodyBytes = 13 * 4 + kNameBytes;         // 180 (192)
 	int const kRainNameBytes = 64;
 	int const kRainBodyBytes = 4 + 4 + kRainNameBytes;      // version 1: 72 (84)
@@ -38,8 +103,24 @@ namespace AvPxRules
 	int const kRainMostPool = 1 << 20;                      // RainDrops' pool held at this (the game's is 40,000), so its share sums stay inside 64 bits
 	long long const kRainAreaPerDrop = 41000000;            // Colony's density: 999 drops over its 40,872 square metres (Drake's s1), square units
 
-	// A 4-byte number at a byte offset, copied out, so a record that starts at any byte is read safely
+	// A 4-byte number at a byte offset, copied out, so a record that starts at any byte is read safely. The caller knows the 4 bytes are inside
 	int IntAt(char const *bytes, int at);
+
+	// THE VERSION'S TWO HALVES (THE RECORDS' FUTURE, above; added 2026-12-05 for the AvP port): the layout, its low 16 bits, and the breaking number, its
+	// high 16 bits. kNewestBreaking is the highest breaking number this AvPx draws right
+	int const kNewestBreaking = 0;
+	int LayoutOf(int version);
+	int BreakingOf(int version);
+
+	// Every reader's first check: a version below 1, a breaking number newer than kNewestBreaking, or a record shorter than firstBytes (its version 1, the
+	// fields every layout has) is left out, in these words; "" when the record can be read
+	std::string VersionWhy(int version, int bytes, int firstBytes);
+
+	// A field of width bytes at byte at, added in layout since: true when the record's layout has it and it lies wholly inside the record's bytes
+	bool FieldIn(int bytes, int layout, int at, int width, int since);
+
+	// A 4-byte field, added in layout since: its value when FieldIn, else byDefault (its stock value), so an older or shorter record reads stock's
+	int FieldOr(char const *body, int bytes, int layout, int at, int since, int byDefault);
 
 	// A chunk's 8-letter name as the log can show it: a byte that isn't plain ASCII is written as \xNN
 	std::string Shown(char const *name);
@@ -54,7 +135,8 @@ namespace AvPxRules
 		long long high[3];
 	};
 
-	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, 'C' AVPXRIDE, to be read; 0 when it is
+	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, 'C' AVPXRIDE,
+	// 'S' AVPXSUNS (the level's own sun, sun_settings.h; added 2026-12-06 for the AvP port), to be read; 0 when it is
 	// left out here, and then `what` and `why` are the log's words. A size that can't be real (chunk.hpp's ChildChunkFits, the loader's own test) ends the walk:
 	// nothing after it can be found
 	struct Found
@@ -70,8 +152,8 @@ namespace AvPxRules
 
 	std::vector<Found> Walk(char const *start, int total);
 
-	// AVPXWATR (TakeWater). Phase 1, the record alone: version (1 or 2), size (exactly that version's), the cap, its numbers, its name. *out is the
-	// record when it passes
+	// AVPXWATR (TakeWater). Phase 1, the record alone: its version and size (VersionWhy), the cap, its numbers, its name. *out is the record when it passes.
+	// Each field past version 1 reads 0 when the record doesn't have it (FieldOr), and 0 is that field's stock value (square: 500; the percents: 100)
 	struct WaterRecord
 	{
 		int xMin = 0, zMin = 0, xMax = 0, zMax = 0, y = 0, repeat = 0, stock = 0;
@@ -81,6 +163,30 @@ namespace AvPxRules
 		// record is kept, and held says so
 		int square = kWaterSquare;
 		int spread = 100, fade = 100, swell = 100;
+		// VERSION 3 (added 2026-12-04 for the AvP port): its height, its waves and rings at percent of stock's (water.vsh); 0, or an older
+		// version, keeps stock's 100
+		int height = 100;
+		// LAYOUT 4 (added 2026-12-05 for the AvP port): its floor, how far below the surface a trough may go, in units (water.vsh); 0, or an older
+		// layout, keeps kWaterFloorDepth's 800
+		int floorDepth = kWaterFloorDepth;
+		// LAYOUT 5 (added 2026-12-05 for the AvP port): its shape, the sine's power in percent (100 its own) and its rings' eased edge in percent
+		// (0 none); 0, or an older layout, keeps those
+		int sharpness = 100;
+		int ringEdge = 0;
+		// LAYOUT 6 (added 2026-12-05 for the AvP port): its wind, the way it blows toward (0 to 359 degrees, from +z toward +x) and its strength (1 to
+		// 100); strength 0, or an older layout, is no wind of its own (the game's own then), and its direction then reads 0. A wind that can't be
+		// real is no wind of its own either, the record is kept, and windWhy gives the log's words for it ("" otherwise)
+		int windDirection = 0;
+		int windStrength = 0;
+		std::string windWhy;
+		// LAYOUT 6's sea, colour and view (added 2026-12-05 for the AvP port), each held real here so the game never checks them again, each
+		// default the constant's above: the sea's size with its own wind (0 the sea as it was); what its colour is made of; the tint's red,
+		// green and blue (0 to 255) and how much it counts (0 to 100%); how far one sees under it, in units. Their log words go in held
+		int windSize = 0;
+		bool colourFromPicture = true, colourFromBehind = true, colourFromTint = true;
+		int tintRed = kWaterTintRed, tintGreen = kWaterTintGreen, tintBlue = kWaterTintBlue;
+		int tintAmount = kWaterTintAmount;
+		int viewDistance = kWaterViewDistance;
 		std::string held;            // "", or the log's words for each number held at a bound, joined by "; "
 	};
 
@@ -119,7 +225,7 @@ namespace AvPxRules
 
 	std::string FallPlaceWhy(FallRecord const &r, std::vector<Box> const &boxes, FallPlace *out);
 
-	// AVPXRAIN (TakeRain). Phase 1, the record alone: version (1 or 2), size (exactly that version's), the cap, the object index (0 to mostIndex), the name,
+	// AVPXRAIN (TakeRain). Phase 1, the record alone: its version and size (VersionWhy), the cap, the object index (0 to mostIndex), the name,
 	// version 2's intensity (at least 1; past 10000 held at 10000, its words in held), an index no earlier record named
 	struct RainRecord
 	{
@@ -147,7 +253,7 @@ namespace AvPxRules
 	std::string RainNamed(RainRecord const &r);
 
 	// AVPXRIDE (TakeRide; avpx_ride.h; the record: AvP-docs/review/avpxride-record-frost.md): a track object a mapper flagged to carry its riders, the owner's
-	// riders (AvP #323). Added 2026-12-02 by Melanikus (Frost). Phase 1, the record alone: version 1, exactly kRideBodyBytes, the cap (mostRides), the object
+	// riders (AvP #323). Added 2026-12-02 for the AvP port. Phase 1, the record alone: its version and size (VersionWhy), the cap (mostRides), the object
 	// index (0 to mostIndex), its name (1 to 63 plain letters, a NUL, then zeros), an index no earlier record named
 	int const kRideNameBytes = 64;
 	int const kRideBodyBytes = 4 + 4 + kRideNameBytes;   // version 1: 72 (84 with the heading)

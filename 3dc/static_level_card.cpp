@@ -11,6 +11,7 @@
 
 #include "static_level.h"
 #include "static_scene.h"
+#include "sun_casters.h"
 #include "3dc.h"
 #include "module.h"
 #include "d3_func.h"
@@ -170,6 +171,9 @@ static bool SendIndices()
 	return true;
 }
 
+// Builds the list and sends it to the card, for StaticLevel_BuildThisLevel just below.
+static void BuildTheList();
+
 void StaticLevel_BuildThisLevel()
 {
 	StaticLevel_Release();
@@ -184,6 +188,11 @@ void StaticLevel_BuildThisLevel()
 		return;
 	}
 
+	BuildTheList();
+}
+
+static void BuildTheList()
+{
 	char line[300] = { 0 };
 
 	if (!d3d.lpD3DDevice || !SurfacePictures_CardCanDrawThem(d3d.lpD3DDevice))
@@ -263,6 +272,9 @@ void StaticLevel_BuildThisLevel()
 
 void StaticLevel_Release()
 {
+	// the sun's own list is made from the same shapes, and goes when they do
+	SunCasters_Release();
+
 	FrameTiming_WriteStalls();   // the same moment a level ends, and this is the one place all of them pass
 	Flicker_WriteReport();
 

@@ -17,6 +17,8 @@
 // and fails if the fix is taken away:
 //   1. InanimateObjectIsDamaged reads through damage somewhere (so the check below has something to look at);
 //   2. every one of those reads asks first whether there is a damage at all. With none, nothing went through armour, so the base stays.
+//      The check reads the text, so it takes only one way of asking: "damage && " written just before the read, as in
+//      damage && damage->Penetrative. A read guarded any other way (inside an if, or with damage != NULL) fails it too.
 //
 // HOW IT RUNS
 //

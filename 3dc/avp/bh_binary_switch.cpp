@@ -6,6 +6,8 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a walk-in box is also set off by a player near a sleeping NPC it wakes (near_wake.h), and a switch that goes on or off with a target
 //   that isn't in the level says so in the log (link_misses.h) (#130)
+// Modified 2026-12-06 for the AvP port:
+//   a switch starts with the mode and state it goes back to after a move, and its request, as a switch that never moved has them
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -13,6 +15,7 @@
 #include "gamedef.h"
 #include "bh_types.h"
 #include "bh_binary_switch.h"
+#include "water_rings.h"   // its moving part's frame begins (added 2026-12-05 for the AvP port)
 #include "dynblock.h"
 #include "dynamics.h"
 #include "pldghost.h"
@@ -257,6 +260,14 @@ void* BinarySwitchBehaveInit(void* bhdata, STRATEGYBLOCK* sbptr)
 		}
 	}
 
+	// What a switch moving along its track goes back to when the track stops (I_bswitch_moving, in BinarySwitchBehaveFun). Only a move
+	// wrote these, so a switch a level file starts moving, with a track, read them on its first frame before anything had written them,
+	// from a block AllocateMem leaves as the memory was, and could send its targets a request. They start as a switch that has never
+	// moved has them: its own mode and state, and -1, no request.
+	bs_bhv->mode_store = bs_bhv->bs_mode;
+	bs_bhv->new_state = bs_bhv->state;
+	bs_bhv->new_request = -1;
+
 	bs_bhv->TimeUntilNetSynchAllowed=0;
 
 	return((void*)bs_bhv);
@@ -273,6 +284,11 @@ void BinarySwitchBehaveFun(STRATEGYBLOCK* sbptr)
 	bs_bhv = (BINARY_SWITCH_BEHAV_BLOCK*)sbptr->SBdataptr;
 	GLOBALASSERT((bs_bhv->bhvr_type == I_BehaviourBinarySwitch));
   	dptr = sbptr->SBdptr;
+
+	// ITS FRAME BEGINS, before its track moves it (added 2026-12-05 for the AvP port): a switch's moving part is static, so the dynamics never make its
+	// PrevPosition its Position; without this, once its track took it from its start it "moved" on every frame, and rang on the water on every
+	// frame where its start and its place were on two sides of it, moving or not (water_rings.h). One with no shape has no dynamics: nothing
+	WaterRings_StaticFrameBegins(sbptr->DynPtr);
 
 	/*
 	if(AvP.Network!=I_No_Network) return;

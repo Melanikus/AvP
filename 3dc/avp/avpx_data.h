@@ -35,9 +35,41 @@ struct AvPxWaterSurface
 	int rippleSpread, rippleFade; // how fast its rings spread and fade, in percents of stock's 2400 units and 50 a second, 25 to 400 (the record's
 	                              // ripple_spread and ripple_fade, 100 by default; AddRippleAt). Added 2026-12-04 for the AvP port
 	int swellSpeed;               // how fast its two waves run, in percent of stock's, 25 to 400 (swell_speed, 100 by default; AvPxWaterCard::SwellPhase)
+	int height;                   // how high its waves and rings stand, in percent of stock's, 25 to 400 (the record's height, version 3, 100 by default;
+	                              // water.vsh). Added 2026-12-04 for the AvP port
+	int floorDepth;               // its FLOOR: how far below the surface a trough may go, in units, 1 to 2^24 (the record's floor_depth, layout 4,
+	                              // AvPxRules::kWaterFloorDepth's 800 by default; water.vsh's c212 y). Added 2026-12-05 for the AvP port
+	int sharpness;                // its SHAPE: its waves' and rings' sine to this power, in percent, 25 to 400 (the record's sharpness, layout 5, 100
+	                              // by default: the sine itself; water.vsh's c212 z). Added 2026-12-05 for the AvP port
+	int ringEdge;                 // how much each of its rings eases to nothing at its rim, in percent, 0 to 100 (the record's ring_edge, layout 5,
+	                              // 0 by default: none; water.vsh's c212 w). Added 2026-12-05 for the AvP port
+	int windDirection;            // its WIND: the way it blows toward, 0 to 359 degrees from +z toward +x (the rain's way), and its strength, 1 to 100;
+	int windStrength;             // strength 0 is no wind of its own: the card then uses the console's (the record's wind_direction and wind_strength,
+	                              // layout 6, read and held real by AvPxRules::WaterRecordWhy; d3d_render.cpp AvPxWater_SurfaceSea). Added 2026-12-05
+	                              // for the AvP port
+	int windSize;                 // its wind's SEA SIZE, 0 to 1000 (avpx_water_card.h WindSea; 0 the sea as it was), only with a wind of its own (the
+	                              // record's wind_size, layout 6). Added 2026-12-05 for the AvP port
+	bool colourFromPicture;       // what its COLOUR is made of, boxes that add up (the record's colour_flags, layout 6; all three by default; the light
+	bool colourFromBehind;        // on it always counts): its own picture, what is behind it as lit, and a tint over it;
+	bool colourFromTint;
+	int tintRed, tintGreen, tintBlue;   // the tint, 0 to 255 each (120 170 255 by default),
+	int tintAmount;               // and how much it counts, 0 to 100 percent (15 by default);
+	int viewDistance;             // how far one sees under it, in units (millimetres), 500 to 100,000 (6000 by default). Each held real by
+	                              // AvPxRules::WaterRecordWhy, so nothing that draws them checks them again. Added 2026-12-05 for the AvP port
 	int tilesX, tilesZ;           // how many tiles of kAvPxWaterTileSquares x kAvPxWaterTileSquares squares it is drawn as, across and deep
 	std::vector<struct module const *> modules;   // the modules holding part of it: it is drawn while one of them is on screen. Kept as the modules
 	                                              // themselves, not their numbers: the game numbers its modules (m_index) only after the level is read
+	std::vector<float> floorBase;   // THE FLOOR'S BAKED LIGHT under it at every corner of its tiles: red, green and blue from 0 to 1, x the fastest,
+	                                // (tilesX + 1) x (tilesZ + 1) corners; empty when it has none. Worked out as the level is read (projload.cpp
+	                                // WaterFloorBase), sent four a tile to the water lit per pixel (lightWater.vsh FloorBase). Added 2026-12-05 for the AvP port
+	std::vector<int> tileModulesFrom;   // THE MODULES UNDER EACH OF ITS TILES: tile (tx, tz), number t = tz x tilesX + tx, lies over the modules
+	std::vector<int> tileModules;       // tileModules[tileModulesFrom[t]] to tileModules[tileModulesFrom[t + 1] - 1], each a place in modules above;
+	                                    // tilesX x tilesZ + 1 starts, or none. Worked out as the level is read (projload.cpp WaterTileModules); the card
+	                                    // draws a tile only while one of them is on screen, and never one over none (d3d_render.cpp
+	                                    // AvPxWater_TileModuleOnScreen). Added 2026-12-05 for the AvP port
+	int tileModulesReach;               // how far each way, in units, the tiles' rectangles were widened for those lists: the most the wind's sea can
+	                                    // carry a corner sideways at its height and sharpness (avpx_water_card.h WindSea), plus one. Added 2026-12-05
+	                                    // for the AvP port
 };
 
 extern AvPxWaterSurface AvPxWaterSurfaces[kAvPxWaterMostSurfaces];
@@ -115,6 +147,12 @@ void AvPxData_ReadLevel(struct _RifHandle *level);
 // read it, and so do the falls' sounds. Editor only: the game never calls it. Added 2026-12-01 by Melanikus (Vasquez)
 void AvPxData_ReadWaterAgain(char const *data, int bytes);
 
+// THE LEVEL EDITOR'S READ AGAIN OF THE LEVEL'S OWN SUN, after each edit of it (projload.cpp; added 2026-12-06 for the AvP port): the same
+// AVPXDATA bytes as AvPxData_ReadWaterAgain's. The sun the level put on is taken off (the sky as it was before the level), and its AVPXSUNS
+// record, if it has one, is read by the load's own reader (SunSettings::Read: the editor's bytes are trusted no more than a file's) and put
+// on, under the same launch words. Only the sun: the water, the falls, the rain and the riders are AvPxData_ReadWaterAgain's or the load's
+void AvPxData_ReadSkyAgain(char const *data, int bytes);
+
 // A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST after the load (Texture Map's import, a picker's pick; Frost's NIT 3 on afaa0a1a): its name, as the list
 // names it, and the image it was loaded as, kept with the level's own (projload.cpp KeepLevelPictures), so the read again finds it as a picture of the level's,
 // and a water or a fall that takes it is drawn at once. A name kept already, an image that isn't one (-1 or less), or no name: nothing. Editor only: the game
@@ -138,6 +176,13 @@ void AvPxWater_Draw();
 
 // In the frame's last drawing, after the see-through polygons (ExecuteBuffer): the surfaces marked are drawn on the card (water.vsh)
 void AvPxWater_DrawOnCard();
+
+// THE WATER'S HEIGHT AT A POINT, for the view's waterline (added 2026-12-05 for the AvP port; d3d_render.cpp): surface s's water at world (x, z), in
+// world y, as the card draws it this frame (the wind's sea or stock's two waves, the wind's sideways moves, every ring, at its height, never
+// deeper than its floor); false, with *y untouched, for a surface that isn't one or a point outside its rectangle. And the most its water can
+// stand off its still y this frame, up or down, in *most. Before or after the card draws the frame's water, they read the same clocks
+bool AvPxWater_SeaYAt(int s, double x, double z, double *y);
+bool AvPxWater_SeaMost(int s, double *most);
 
 // Each frame, after the landscape and before the water: which raining modules are on screen (their drops are drawn in the frame's last drawing),
 // and the rain's clock. Never the main list. Its log line, every 300 frames, gives the modules on screen, the drops drawn, the milliseconds and
