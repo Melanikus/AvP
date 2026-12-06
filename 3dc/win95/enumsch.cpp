@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-04 by Melanikus for the AvP port:
 //   a list of enums is measured against its chunk before it's read
 //   a name is only read as far as the end of its chunk
@@ -106,7 +108,7 @@ BMP_Enums_Chunk::BMP_Enums_Chunk(Chunk_With_Children * const parent, char const 
 	size_t len = 0;
 	ctype = CopyOptionalNameFromChunk(start, ssize, sdata, &len);
 
-	sdata += len + 4 &~3;
+	StepPastName(start, ssize, sdata, len);
 
 	int const enlistsize = ReadListCount(start, sdata, ssize, smallest_enum);
 
@@ -127,7 +129,7 @@ BMP_Enums_Chunk::BMP_Enums_Chunk(Chunk_With_Children * const parent, char const 
 		}
 
 		Enum_Constant current(sdata);
-		sdata += current.size_chunk();
+		StepInChunk(start, ssize, sdata, current.size_chunk());
 		enums.add_entry(current);
 	}
 }

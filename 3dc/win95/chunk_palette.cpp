@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   the TLTCONFG data in a level file is read without going past its end, text is copied using its exact
 //   measured length, level file names are kept in a list that grows as needed, and level-editor code was removed
@@ -246,7 +248,7 @@ Preset_Palette_Chunk::Preset_Palette_Chunk(Chunk_With_Children * const parent, c
 		}
 
 		Preset_Palette current(sdata, ssize - (sdata - start));
-		sdata += current.size_chunk();
+		StepInChunk(start, ssize, sdata, current.size_chunk());
 		pplist.add_entry(current);
 	}
 }
@@ -605,7 +607,7 @@ Environment_Game_Mode_Header_Chunk::Environment_Game_Mode_Header_Chunk(Chunk_Wit
 	
 	size_t length = 0;
 	mode_identifier = CopyNameFromChunk(chunk_start, chunk_bytes, pdata, &length);
-	pdata += length + 1;
+	StepInChunk(chunk_start, chunk_bytes, pdata, length + 1);   // a name and its zero byte, with nothing to bring it to a multiple of 4
 
 	// A list of names, which ends at an empty one or at the end of the chunk
 	while ((size_t)(pdata - chunk_start) < chunk_bytes && *pdata)
@@ -800,12 +802,12 @@ RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char
 
 	size_t len = 0;
 	rifname = CopyNameFromChunk(start, ssize, sdata, &len);
-	sdata += len+4 &~3;
+	StepPastName(start, ssize, sdata, len);
 
 	version_num = ReadFromChunk<int>(start, ssize, sdata);
 
 	filename = CopyNameFromChunk(start, ssize, sdata, &len);
-	sdata += len+4 &~3;
+	StepPastName(start, ssize, sdata, len);
 
 	size_t const smallest_image = 12;   // two numbers and a name
 	int const listsize = ReadListCount(start, sdata, ssize, smallest_image);
@@ -827,7 +829,7 @@ RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char
 		sdata += 4;
 
 		temp.filename = CopyNameFromChunk(start, ssize, sdata, &len);
-		sdata += len+4 &~3;
+		StepPastName(start, ssize, sdata, len);
 
 		bmps.add_entry(temp);
 	}
@@ -856,7 +858,7 @@ Preset_Palette_Store_Chunk::Preset_Palette_Store_Chunk(Chunk_With_Children * con
 
 	size_t len = 0;
 	rifname = CopyNameFromChunk(start, ssize, sdata, &len);
-	sdata += len + 4 &~3;
+	StepPastName(start, ssize, sdata, len);
 
 	int const pplistsize = ReadListCount(start, sdata, ssize, smallest_palette);
 
@@ -870,7 +872,7 @@ Preset_Palette_Store_Chunk::Preset_Palette_Store_Chunk(Chunk_With_Children * con
 		}
 
 		Preset_Palette current(sdata, ssize - (sdata - start));
-		sdata += current.size_chunk();
+		StepInChunk(start, ssize, sdata, current.size_chunk());
 		pplist.add_entry(current);
 	}
 }

@@ -4091,6 +4091,26 @@ static void TestNamesStayInTheirChunks()
 		Check(at == twoNames + 6, "and at the end it stays at the end");
 	}
 
+	// StepInChunk: on by a number of bytes, and never past the end of the chunk (added 2026-12-06 for the AvP port). The chunk is 8 bytes again
+	{
+		char const eightBytes[] = "abc\0efg";
+		char const * at = eightBytes + 2;
+
+		StepInChunk(eightBytes, 8, at, 5);
+		Check(at == eightBytes + 7, "a step that fits inside the chunk is taken as it is");
+
+		StepInChunk(eightBytes, 8, at, 1);
+		Check(at == eightBytes + 8, "one that ends just at the chunk's end is taken too");
+
+		at = eightBytes + 6;
+		StepInChunk(eightBytes, 8, at, 3);
+		Check(at == eightBytes + 8, "one that would go a byte past the end stops at the end");
+
+		at = eightBytes + 6;
+		StepInChunk(eightBytes, 8, at, (size_t)-1);
+		Check(at == eightBytes + 8, "and so does the largest step a size can hold, which can't wrap round to a small one");
+	}
+
 	// placeAt, places and kindAt: see AcceptedWithNoZeroAnywhere (added 2026-11-14)
 	struct NameRow { MakesChunk make; int flagsAt; char const * what; int placeAt = -1; int places = 1; int kindAt = -1; int turnAt = -1; };
 	NameRow const rows[] =
