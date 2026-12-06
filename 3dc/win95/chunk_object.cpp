@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-06 for the AvP port:
+//   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
+//   an object's module data is only made inside an object: the module chunks inside it take the chunk holding it for one
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   object headers in level files are read without going past their end, and names and other text are
 //   copied using their exact measured length, so they always fit; code only the level editor used was removed
@@ -24,6 +27,7 @@
 //   an object finds its level's name for its ID with one walk of its parent's chunks for all the objects, not one walk each
 //   a level file's objects join their shapes' lists without a walk of the list for each one (assoc_with_shape_first_time)
 
+#include <stdint.h>
 #include <string>
 #include "chunk.hpp"
 #include "real_numbers.h"
@@ -646,7 +650,11 @@ BOOL Object_Notes_Chunk::output_chunk (HANDLE &hand)
 
 
 ///////////////////////////////////////
-RIF_IMPLEMENT_DYNCREATE("MODULEDT",Object_Module_Data_Chunk)
+// Only made inside an object (RBOBJECT). A module's master and slave chunks inside it take the chunk holding it for an object: a slave hands
+// it to its master's list, and the game's AI setup takes every entry there for one of the level's objects (chunk_waypoint.cpp, projload.cpp).
+// Anywhere else it's a chunk nothing reads, kept as plain bytes, and the level still loads; the game only ever looks for it in an object. All
+// 13,376 in the game's own levels (the 93 files of Steam's avp_rifs and avp_huds) are inside an object. (Changed 2026-12-06 for the AvP port.)
+RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("MODULEDT",Object_Module_Data_Chunk,"RBOBJECT",Object_Chunk)
 
 /*
 Children For Object_Module_Data_Chunk :
@@ -1123,9 +1131,11 @@ Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* const pa
 :Chunk(parent,"TRAKSOUN")
 {
 	char const * const chunk_start = data;
-	inner_range=*(unsigned long*)data;
+	// The file keeps each as 4 bytes, so each is read as 4 bytes (uint32_t). An unsigned long is 4 bytes in Windows, 32-bit or 64-bit,
+	// but 8 on some other 64-bit systems, where reading one here would take in the next number's bytes too.
+	inner_range=*(uint32_t const *)data;
 	data+=4;
-	outer_range=*(unsigned long*)data;
+	outer_range=*(uint32_t const *)data;
 	data+=4;
 
 	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
@@ -1163,9 +1173,10 @@ void Object_Track_Sound_Chunk::fill_data_block(char* data_start)
 	*((int *) data_start) = chunk_size;
 	data_start += 4;
 	
-	*(unsigned long*)data_start=inner_range;
+	// written as the 4 bytes the file keeps for each (see the reader above)
+	*(uint32_t*)data_start=(uint32_t)inner_range;
 	data_start+=4;
-	*(unsigned long*)data_start=outer_range;
+	*(uint32_t*)data_start=(uint32_t)outer_range;
 	data_start+=4;
 
 	*(int*)data_start=max_volume;
