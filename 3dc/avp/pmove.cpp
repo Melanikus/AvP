@@ -299,6 +299,7 @@ void ExecuteFreeMovement(STRATEGYBLOCK* sbPtr)
 	------------------------------------------------------*/ 
 	ReadPlayerGameInput(sbPtr);
 	Hudson_GunInput(sbPtr->SBdataptr);
+	Hudson_CrouchInput(sbPtr->SBdataptr);   // crouchat= (added 2026-12-05 for the AvP port)
 	Hudson_NetInput(sbPtr->SBdataptr);
 	Hudson_PlayInput(sbPtr->SBdataptr);
  

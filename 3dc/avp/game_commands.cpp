@@ -29,6 +29,7 @@
 #include "view_switches.h"
 #include "new_dynamic_collisions.h"
 #include "floor_is_lava.h"
+#include "underwater_view.h"   // UNDERWATER (added 2026-12-05 for the AvP port)
 #include "logString.h"
 
 extern void NewOnScreenMessage(char *messagePtr);
@@ -519,6 +520,99 @@ void CreateGameSpecificConsoleCommands(void)
 		"FLOORISLAVA",
 		"WHETHER ALIENS CLIMB WALLS AND CEILINGS TO REACH YOU: ON OR OFF. OFF MOVES THEM AS IN 1999. ON ITS OWN, SWITCHES IT. FROM THE NEXT LEVEL",
 		FloorIsLavaCommand
+	);
+
+	// A test build's look, there for everyone, as it only changes how this machine draws AvPx's water (added 2026-12-05 for the AvP port). See d3d_render.cpp
+	ConsoleCommand::Make
+	(
+		"WATERWIRE",
+		"WHETHER AVPX'S WATER IS DRAWN AS ITS TRIANGLES' LINES, TO SEE ITS WAVES' SHAPE: ON OR OFF. ON ITS OWN, SWITCHES IT",
+		WaterWireCommand
+	);
+
+	// The wind on AvPx's water, for a look before the level file carries one; for everyone, as it only changes how this machine draws the water
+	// (added 2026-12-05 for the AvP port). See d3d_render.cpp
+	ConsoleCommand::Make
+	(
+		"WATERWIND",
+		"THE WIND ON AVPX'S WATER: THE WAY IT BLOWS TOWARD, 0 TO 359, ITS STRENGTH, 0 TO 100, AND ITS SEA'S SIZE, 0 TO 1000 (ITS HIGHEST RISE IN TENS OF "
+		"UNITS AT STRENGTH 100; 0 AS IT WAS), LIKE 90 50 200; OR OFF. ON ITS OWN, SAYS WHAT IT IS",
+		WaterWindCommand
+	);
+
+	// The sun and the sky's look, from the console; a level can carry its own sun too (AVPXSUNS, sun_settings.h). For everyone, as they
+	// only change how this machine draws the level (added 2026-12-05 for the AvP port). See 3dc/sun_light.h and d3d_render.cpp
+	ConsoleCommand::Make
+	(
+		"SUN",
+		"THE SUN, WHILE LIT PER PIXEL: WHERE IT STANDS, 0 TO 359, HOW HIGH, 1 TO 90, ITS STRENGTH, 0 TO 300, THEN RED GREEN BLUE IF WANTED, "
+		"LIKE 135 50 100; OR ON, OR OFF. ON ITS OWN, SAYS WHAT IT IS",
+		SunCommand
+	);
+	ConsoleCommand::Make
+	(
+		"SUNTIME",
+		"THE SUN BY THE CLOCK: THE HOUR (OR HOUR:MINUTES) AND THE LATITUDE 0 TO 90 (S AFTER IT FOR SOUTH), LIKE 15 32 OR 7:30 32S. "
+		"NORTH IS +Z. A TIME WITH THE SUN DOWN IS NIGHT",
+		SunTimeCommand
+	);
+	ConsoleCommand::Make
+	(
+		"AIR",
+		"THE AIR OF THE WORLD, WHICH COLOURS ITS SKY, SUN AND SUNSET: EARTH, DUST, ICE, METHANE, HELIUM, NEON OR ARGON; OR A SHIELD, BY ITS CARGO: "
+		"SODIUM, POTASSIUM, BARIUM, LITHIUM, PULSAR, COPPER, STRONTIUM, CAESIUM, INDIUM, CALCIUM, CE-YAG, SRAL-EU, RUBY, CDSE-QDOT, HAN-PURPLE, "
+		"CHLOROPHYLL, C60-FULLERENE, TIO2-ZNO, LN-MOF, ZNS-PHOSPHOR, CSI-HFO2, INGAN-ITO, O-AIRGLOW, N2-AURORA, H-ALPHA, C2-SWAN, ALO-TRAIL, "
+		"S2-FLAME, BORATE OR K-ALUM-CR",
+		AirCommand
+	);
+	ConsoleCommand::Make("SUNSHOW", "ONE ARC FROM DAWN TO DUSK UNDER EVERY KIND OF STAR, THEN EVERY AIR: THE SECONDS A WHOLE DAY WOULD LAST, 10 TO 600, LIKE 24. OFF STOPS IT", SunShowCommand);
+	ConsoleCommand::Make("PULSAR", "THE SUN IS A PULSAR UNDER A BLUE SHIELD: HOW MANY TIMES A MINUTE IT TURNS AND FLASHES, 1 TO 120, LIKE 20. OFF STOPS THE FLASHING", PulsarCommand);
+	ConsoleCommand::Make("BLACKHOLE", "THE SUN IS A BLACK HOLE WITH ITS RING OF GAS, WHATEVER ITS COLOUR. OFF MAKES IT A STAR AGAIN", BlackHoleCommand);
+	ConsoleCommand::Make
+	(
+		"LATTICE",
+		"HOW THICK A SHIELDED WORLD'S LATTICE IS, IN HUNDREDTHS, 0 TO 300, LIKE 100: 100 PUTS THE WORLD 3.16 TIMES CLOSER TO ITS STAR, 200 TEN "
+		"TIMES. OFF: AS THICK AS ITS CARGO CAN BEAR, OR WITH NO CARGO AS ITS STAR NEEDS, 200 FOR A STAR THAT IS ONLY A POINT (THE HOT "
+		"ONES, A PULSAR), 100 FOR THE REST. MIRROR: A WHITE OVERCAST WITH NO DISC, AND MIRROR OFF ENDS IT",
+		LatticeCommand
+	);
+	ConsoleCommand::Make
+	(
+		"DOTS",
+		"HOW BIG THE DOTS OF A CDSE-QDOT LATTICE ARE, 0 TO 100, LIKE 50: 0 THE SMALLEST, A BLUE SKY (ABOUT 480 NANOMETRES), 100 THE "
+		"LARGEST, A RED ONE (ABOUT 640). OFF: THE LATTICE'S OWN COLOURS",
+		DotsCommand
+	);
+	ConsoleCommand::Make
+	(
+		"SUNDAY",
+		"A DAY THAT RUNS BY ITSELF: THE SECONDS ONE DAY LASTS, 10 TO 86400, THEN THE LATITUDE 0 TO 90 IF WANTED, LIKE 60 OR 60 32. "
+		"OFF STOPS THE SUN WHERE IT IS",
+		SunDayCommand
+	);
+	ConsoleCommand::Make("SKY", "THE COLOUR BEHIND THE SKY: RED GREEN BLUE, 0 TO 255 EACH, LIKE 135 190 235; OR LEVEL", SkyCommand);
+	ConsoleCommand::Make("SKYCLOUDS", "WHETHER THE SKY HAS ITS MOVING CLOUDS: ON, OFF, OR LEVEL FOR WHAT THE LEVEL HAS", SkyCloudsCommand);
+	ConsoleCommand::Make("SKYSTARS", "WHETHER THE SKY HAS ITS STARS: ON, OFF, OR LEVEL FOR WHAT THE LEVEL HAS", SkyStarsCommand);
+
+	// A test build's look, there for everyone, as it only changes how this machine draws the view in AvPx's water (added 2026-12-05 for the AvP port).
+	// See underwater_view.h. The 1999 cheat with the same idea keeps its own name and its own menu
+	ConsoleCommand::Make
+	(
+		"UNDERWATER",
+		"WHETHER THE VIEW IS TINTED AND MOVES WHEN THE EYE IS IN AVPX'S WATER, OR A WAVE CROSSES IT: ON OR OFF. ON ITS OWN, SWITCHES IT",
+		UnderwaterCommand
+	);
+	ConsoleCommand::Make
+	(
+		"UNDERWATERLINE",
+		"WHETHER A BRIGHT LINE IS DRAWN ON THE WATER'S EDGE WHERE IT CROSSES THE EYE, FOR TEST RUNS: ON OR OFF. ON ITS OWN, SWITCHES IT",
+		UnderwaterLineCommand
+	);
+	ConsoleCommand::Make
+	(
+		"UNDERWATERTONE",
+		"THE COLOUR OF AVPX'S WATER WHEN THE EYE IS IN IT: TEXTURE, BEHIND OR TINT ON OR OFF; TINT R G B PERCENT; DISTANCE IN METRES. ALONE, SAYS THEM",
+		UnderwaterToneCommand
 	);
 
 	// Only do anything with -dev, and they say so without it. See view_switches.h.
