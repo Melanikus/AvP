@@ -23,7 +23,8 @@
 //   2. each kind, followed to its break, removes the object once: one RemovePickedUpObject, never two. Each kind is a line of its own, so
 //      one that falls into the next shows by name;
 //   3. the way a case is followed, tried on made-up switches: a case with its break removes once, and one whose break is only in a
-//      comment, is an if's, or is a loop's own, falls into the next case and removes twice.
+//      comment, is an if's, or is a loop's own, falls into the next case and removes twice. Text in quotes isn't code either: a "}" or a
+//      "; break;" in a string, or a '}' in a character, doesn't end a case, and a removal named in a string isn't one.
 // The test looks for the code as it's written, so a change of spelling, the same in meaning, fails it too: change the text here with it.
 //
 // HOW IT RUNS
@@ -32,7 +33,8 @@
 // settings is how the source files are found.
 //
 // RED FIRST: on 537ea9db, check 2 fails for the pheromone pod (two removals), and passes for the 11 other kinds; 1 and 3 pass. With the
-// fix, but its break written as "// break;" or as "if (0) break;", check 2 fails for the pod again.
+// fix, but its break written as "// break;" or as "if (0) break;", check 2 fails for the pod again. On a764a876, check 3's four
+// checks with quoted text fail: the text inside the quotes was kept, and read as code.
 #include <stdio.h>
 
 #include <fstream>
@@ -103,8 +105,9 @@ static int CountOf(std::string const &text, std::string const &what)
 	return count;
 }
 
-// The text with its comments taken out: from // to the end of the line, and from /* to */ (left as one space). Text in quotes is kept as
-// it is, so a // inside a string isn't taken for a comment.
+// The text with its comments taken out: from // to the end of the line, and from /* to */ (left as one space). What's inside quotes
+// (a string's or a character's) is made spaces, and the quotes stay: so a // inside a string isn't taken for a comment, and a "}", a
+// "break;" or a removal named in one isn't taken for code.
 static std::string WithoutComments(std::string const &text)
 {
 	std::string plain;
@@ -118,17 +121,19 @@ static std::string WithoutComments(std::string const &text)
 
 		if (letter == '"' || letter == '\'')
 		{
-			// Up to the closing quote; a quote after a backslash doesn't close it
+			// Up to the closing quote; a quote after a backslash doesn't close it. Each letter inside becomes a space.
 			plain += text[at++];
 
 			while (at < text.size() && text[at] != letter)
 			{
 				if (text[at] == '\\' && at + 1 < text.size())
 				{
-					plain += text[at++];
+					plain += ' ';
+					at++;
 				}
 
-				plain += text[at++];
+				plain += text[at] == '\n' ? '\n' : ' ';
+				at++;
 			}
 
 			if (at < text.size())
@@ -367,6 +372,9 @@ static void TestTheWayACaseIsFollowed()
 		{ "\t\tif (1) Note(); else break;\n", 2, "an else's break doesn't end A: twice" },
 		{ "\t\tfor (int i = 0; i < 1; i++) { break; }\n", 2, "a loop's own break, after the removal, doesn't end A: twice" },
 		{ "\t\twhile (1) break;\n", 2, "a loop's one statement, a break, doesn't end A: twice" },
+		{ "\t\tSay(\"}\");\n", 2, "a \"}\" in a string doesn't end A: twice" },
+		{ "\t\tSay(\"; break;\");\n", 2, "a \"; break;\" in a string doesn't end A: twice" },
+		{ "\t\tif (letter == '}') Note();\n", 2, "a '}' in a character doesn't end A: twice" },
 	};
 
 	for (Ending const &ending : endings)
@@ -380,6 +388,10 @@ static void TestTheWayACaseIsFollowed()
 		";\n\t}\n\tcase B:\n\t{\n\t\t" + kRemoval + ";\n\t\tbreak;\n\t}\n\tdefault: ;";
 	int const removals = RemovalsIn(loopFirst, "A");
 	Check(removals == 2, "a loop's own break, before the removal, doesn't end A: twice (" + std::to_string(removals) + ")");
+
+	// A removal named in a string isn't one: A, with its break, removes once
+	int const named = RemovalsIn(MadeUpSwitch("\t\tSay(\"" + kRemoval + "\");\n\t\tbreak;\n"), "A");
+	Check(named == 1, "a removal named in a string isn't one: A with its break removes once (" + std::to_string(named) + ")");
 }
 
 int main()
