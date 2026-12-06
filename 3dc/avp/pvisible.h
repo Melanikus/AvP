@@ -2,12 +2,21 @@
   This header file supports	both the object visibility 
   management source, and pickup/inanimate objects....
   -----------------------------------------------------*/
+// Modified 2026-12-06 for the AvP port:
+//   an object's type is held in an int, so any number a level, a save or another player gives it is one of its values
 
 #ifndef _pvisible_h_
 	#define _pvisible_h_ 1
 
   	/* this enum defines the different inanimate object types ... */
-	typedef enum inanimateobject_type
+	// HELD IN AN INT (added 2026-12-06 for the AvP port; tests/object_type_test.cpp). An object's type comes from outside the game:
+	// a level file's number (object_setup.cpp), a save's, or another player's message, where it is a byte (pldghost.cpp,
+	// npc_ghosts.cpp). With no type of its own, the enum's values would be only -16 to 15, the smallest range that holds the names
+	// below, and making it from any other number would be undefined in C++: the compiler may assume it never happens. It happens all
+	// the time: the game's own levels give 3,036 objects type 16, which has no name here, and every switch on the type passes it by,
+	// as it did in 1999; and "no type", -1, is sent as the byte 255. Held in an int, every int is one of its values, so any number is
+	// kept as it is. Its size doesn't change: it was already an int's.
+	typedef enum inanimateobject_type : int
 	{
 		IOT_Non=-1,
 		IOT_Static=0,
