@@ -45,6 +45,7 @@ New sound system
 #include "MusicPlayer.h"
 #include "logString.h"
 #include "savegame.h"   // SaveGame_NoteTheLevel: the level a save records (added 2026-11-10)
+#include "avpx_data.h"   // AvPxData_ForgetLevel: AvPx's tables of the level, forgotten at its end (added 2026-12-06 for the AvP port)
 
 
 // EXTERNS
@@ -528,6 +529,10 @@ int Destroy_CurrentEnvironment(void)
 	TimeStampedMessage("Beginning Destroy_CurrentEnvironment");
 	//CreateLevelMetablocks(AvP.CurrentEnv);
 	TimeStampedMessage("After CreateLevelMetablocks");
+
+	// AvPx's own tables of the level (avpx_data.h): its water, waterfalls, rain and riders name its modules and pictures, which go below.
+	// Forgotten first, so a frame drawn before the next level is read (its loading screen) finds none of them. Added 2026-12-06 for the AvP port
+	AvPxData_ForgetLevel();
 
 	/*----------------------Patrick 14/3/97-----------------------
 	  Clean up AI systems at end of level
