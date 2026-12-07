@@ -296,6 +296,11 @@ void R_SetEditorDrawObjectsOutsideModules	(bool on);   // objects that no module
 void R_SetEditorHiddenBlocks		(const struct displayblock *const *blocks, int count, bool everyPlacedObject, bool everyModule);   // these blocks (and, when asked, every placed object, every module) are not drawn at all (editor only)
 void R_SetEditorHighlightedPolygons	(const struct displayblock *const *blocks, const int *items, int count, unsigned int argb);   // polygon items[i] of blocks[i], each drawn in argb over the level (editor only)
 void R_SetEditorTintedBlocks	(const struct displayblock *const *blocks, const unsigned int *colours, int count);   // up to 256 objects, each in its colour (all green with no colours)
+// The level editor's marks (the tinted blocks above) under AvPx's lighting, its lit looks on Strategy Data > Normal (editor_kept_marks.h). 0: each drawing of the list draws
+// its marks before the frame's lights and sun, as it always has. 1: the marks are kept to the end of the frame and drawn after the lights and the sun, half over the lit
+// block. 2: the same, and each marked block is first drawn again as the unlit view draws it, so it looks as it does with the lighting off. Any other number is 0.
+// Editor only: the game never calls it, so the game's frame is drawn exactly as before. Added 2026-12-06 for the AvP port
+void R_SetEditorTintLook		(int look);
 void R_SetEditorSelectedSection	(const struct section_data *section);   // this hierarchy section (of the model the editor shows) is drawn again in yellow (editor only; null: none)
 void R_SetEditorTurret	(struct section_data *turret, int type, int sub, int timer, int elevation);   // inteng's turret sequence in the Hierarchy view: the sections under `turret` play sequence type.sub at `timer`, `turret` itself is turned by `elevation` degrees (editor only; turret null: none)
 int R_EditorSelectedItemsDrawn	();   // how many list items the last green pass drew, for the editor's report
