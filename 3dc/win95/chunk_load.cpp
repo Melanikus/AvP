@@ -5,6 +5,8 @@
 //   a shape's name is added up as an unsigned number, so even a name long enough to run over gives a defined result
 //   a file whose shapes, copied once for each object that uses them, would take more memory than one level may have is refused as
 //   it's loaded (ShapeCopyBytes)
+//   a shape's fragment type is found by its name in a set sorted by name, not by walking the list of all the level's types
+//   a named shape is found by its name in a set sorted by name, not by walking a list of every name whose letters add up the same
 // Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
 //   a level with no list of pictures (no BMPNAMES) has no list of picture numbers to look in: each of its textured polygons is made a line, as one whose picture can't be had
 //   the level editor's count of missing pictures (R_SetEditorCountMissingPictures): each of the level's own pictures that can't be loaded is named in the log and counted, with the
@@ -35,6 +37,7 @@
 //   ShapeMissing_Say: a shape the game asks for by name that no loaded file holds is said in the log, once for each name
 
 #include <stdlib.h>
+#include <map>
 #include <set>
 #include <string>
 #include <avp_string.hpp>
@@ -218,20 +221,37 @@ void Shape_Fragment_Type::Setup_sh_frags(Fragment_Type_Chunk *ftc)
 
 static List<Shape_Fragment_Type *> FragList;
 
+// The same fragment types, by name, so a name finds its type in one search. Each shape copied names its type (ApplyFragTypeToShape),
+// and the level's description of each type looks it up (SetupFragmentType). Both used to walk the whole list, comparing names, so a
+// level of K shapes, each naming a type of its own, took K x K / 2 steps: 131,071 shapes, the most a level's chunks allow, took 99 s,
+// and 907 s with names of 128 letters, in a file of 32 MB (tests/shape_name_lookups_test.cpp). The set is in the order _stricmp gives,
+// the compare the walk made, so a name finds the very type the walk found. A name never has two types: a type is only added for a
+// name no type has. The list and the set change together, in the three functions that change the list. Each key is the type's own
+// copy of its name, which lasts as long as the type does. (Added 2026-12-06 for the AvP port.)
+struct NameOrderWithoutCase
+{
+	bool operator()(char const *a, char const *b) const
+	{
+		return _stricmp(a, b) < 0;
+	}
+};
+
+static std::map<char const *, Shape_Fragment_Type *, NameOrderWithoutCase> fragmentTypesByName;
+
 void ApplyFragTypeToShape(SHAPEHEADER *shp, const char *name)
 {
-	for (LIF<Shape_Fragment_Type *> flif(&FragList); !flif.done(); flif.next())
+	auto const found = fragmentTypesByName.find(name);
+
+	if (found != fragmentTypesByName.end())
 	{
-		if (!_stricmp(flif()->name, name))
-		{
-			flif()->AddShape(shp);
-			return;
-		}
+		found->second->AddShape(shp);
+		return;
 	}
 
 	Shape_Fragment_Type *sft = new Shape_Fragment_Type(name);
 	sft->AddShape(shp);
 	FragList.add_entry(sft);
+	fragmentTypesByName.emplace(sft->name, sft);
 }
 
 void SetupFragmentType(Fragment_Type_Chunk *ftc)
@@ -243,23 +263,14 @@ void SetupFragmentType(Fragment_Type_Chunk *ftc)
 		return;
 	}
 
-	Shape_Fragment_Type *sft = 0;
+	auto const found = fragmentTypesByName.find(name);
 
-	for (LIF<Shape_Fragment_Type *> flif(&FragList); !flif.done(); flif.next())
-	{
-		if (!_stricmp(flif()->name, name))
-		{
-			sft = flif();
-			break;
-		}
-	}
-
-	if (!sft)
+	if (found == fragmentTypesByName.end())
 	{
 		return;
 	}
 
-	sft->Setup_sh_frags(ftc);
+	found->second->Setup_sh_frags(ftc);
 }
 
 void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)
@@ -273,6 +284,7 @@ void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)
 			if (!flif()->shapelist.size())
 			{
 				//no more shapes use this fragment type - so deallocate it
+				fragmentTypesByName.erase(flif()->name);
 				delete flif();
 				flif.delete_current();
 			}
@@ -315,6 +327,8 @@ void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)
 
 void DeallocateAllFragments()
 {
+	fragmentTypesByName.clear();
+
 	while (FragList.size())
 	{
 		Shape_Fragment_Type *frag_type = FragList.first_entry();
@@ -348,16 +362,19 @@ class ShapeInMSL
 
 		static List<ShapeInMSL const *> hash_msl[];
 		static List<ShapeInMSL const *> hash_ptr[];
-		static List<ShapeInMSL const *> hash_name[];
+
+		// The named shapes, sorted by name (see AddToHashTables)
+		typedef std::multimap<char const *, ShapeInMSL const *, NameOrderWithoutCase> ByName;
+		static ByName by_name;
 
 		static int HashMSLFunc(int);
 		static int HashPtrFunc(SHAPEHEADER *);
-		static int HashNameFunc(char const *);
 
 		int listpos;
 		SHAPEHEADER *shptr;
 		String name;
 		BOOL in_hash_table;
+		ByName::iterator name_place;   // where this one is in by_name, while it's in the tables (in_hash_table)
 
 	public:
 
@@ -404,7 +421,18 @@ void ShapeInMSL::AddToHashTables()
 	}
 
 	hash_ptr[HashPtrFunc(shptr)].add_entry(this);
-	hash_name[HashNameFunc(name)].add_entry(this);
+
+	// The names are kept sorted, in the order _stricmp gives (NameOrderWithoutCase, as the fragment types are), so a name is found in
+	// one search. They used to be in 64 lists, picked by a name's letters added up, and a name was found by walking its list with
+	// _stricmp. A level file chooses its names, so it could put every one in the same list, and each name asked walked them all: every
+	// copy of a placed object's shape is named after the shape's first object (copy_to_mainshapelist), and each piece of a fragment
+	// type asks for its shape by name (Setup_sh_frags), so N copies and S pieces took N x S steps: 131,000 copies and 262,000 pieces,
+	// the most a level's chunks allow, took 1,356 s, in a file of 26 MB (tests/shape_name_lookups_test.cpp). A name can be here more
+	// than once, and the walk found the first one added that is still here; a name added again goes after the ones already here, so
+	// GetByName's first one is still that one. The key is the name's own letters (String::c_str, made once and kept while the name stays
+	// the same). The name only changes in operator =, which takes this one out of the tables first; name_place lets
+	// RemoveFromHashTables take out this very one, never another one of the same name. (Changed 2026-12-06 for the AvP port.)
+	name_place = by_name.emplace(Name(), this);
 	in_hash_table = TRUE;
 }
 
@@ -416,13 +444,13 @@ void ShapeInMSL::RemoveFromHashTables()
 	}
 
 	hash_ptr[HashPtrFunc(shptr)].delete_entry(this);
-	hash_name[HashNameFunc(name)].delete_entry(this);
+	by_name.erase(name_place);
 	in_hash_table = FALSE;
 }
 
 List<ShapeInMSL const *> ShapeInMSL::hash_msl[SIM_HASH_SIZE];
 List<ShapeInMSL const *> ShapeInMSL::hash_ptr[SIM_HASH_SIZE];
-List<ShapeInMSL const *> ShapeInMSL::hash_name[SIM_HASH_SIZE];
+ShapeInMSL::ByName ShapeInMSL::by_name;
 
 int ShapeInMSL::HashMSLFunc(int pos)
 {
@@ -439,22 +467,6 @@ int ShapeInMSL::HashPtrFunc(SHAPEHEADER *shp)
 	}
 
 	return (int)p;
-}
-
-// Which of the table's lists a shape's name goes in: its letters added up, capitals and small letters alike, and the last 6 bits kept.
-// They're added up as an unsigned number. A level file can hold a name long enough to add up past what a signed int holds (8,421,505
-// letters of 255), and C++ leaves what that does undefined, where an unsigned number just starts again from 0. A name too short to get
-// there, which is every name in the game's own files, goes in the same list either way (tests/level_pictures_test.cpp, 8).
-int ShapeInMSL::HashNameFunc(char const *nam)
-{
-	unsigned int v = 0;
-
-	while (*nam)
-	{
-		v += (unsigned char)toupper(*nam++);
-	}
-
-	return (int)(v & SIM_HASH_MASK);
 }
 
 ShapeInMSL const *ShapeInMSL::GetByMSL(int pos)
@@ -483,17 +495,12 @@ ShapeInMSL const *ShapeInMSL::GetByPtr(SHAPEHEADER *shp)
 	return 0;
 }
 
+// The first shape added of this name that is still here, or none (AddToHashTables says why it's the first)
 ShapeInMSL const *ShapeInMSL::GetByName(char const *nam)
 {
-	for (LIF<ShapeInMSL const *> i(&hash_name[HashNameFunc(nam)]); !i.done(); i.next())
-	{
-		if (!_stricmp(i()->name, nam))
-		{
-			return i();
-		}
-	}
+	ByName::const_iterator const first = by_name.lower_bound(nam);
 
-	return 0;
+	return (first != by_name.end() && !_stricmp(first->first, nam)) ? first->second : 0;
 }
 
 ShapeInMSL::ShapeInMSL()
@@ -577,12 +584,9 @@ void ShapeInMSL::PurgeMSLShapeList()
 		{
 			hash_ptr[i].delete_first_entry();
 		}
-
-		while (hash_name[i].size())
-		{
-			hash_name[i].delete_first_entry();
-		}
 	}
+
+	by_name.clear();
 
 	while (msl_shapes.size())
 	{
