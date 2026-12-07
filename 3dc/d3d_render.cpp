@@ -1,7 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-07 for the AvP port:
 //   the shadow pass's report counts too a list drawn early before its frame's surface pictures were due, when they are drawn at the
-//   frame's end after all: its walls never reached them either
+//   frame's end after all: its walls never reached them either. Its label says on which frames that number can truly be above 0
 // Modified 2026-12-06 for the AvP port:
 //   the console's PULSAR takes 100 to 120 turns a minute too, as it says, by reading its number with SunSums::PulsarTurnsFromWords
 //   the shadow pass's report counts the lists drawn early on a frame whose surface pictures may be drawn, and their corners that never
@@ -703,7 +703,12 @@ static bool earlyFlushThisFrame = false;
 static long long earlyFlushesEver = 0;   // the same, never set back: AvPx's rain log line gives how many came in its 300 frames, which must be 0
 // THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port; see SurfacePicturesMayBeDrawnThisFrame): since the last report, the
 // lists drawn early on a frame whose surface pictures may be drawn, and how many of their corners never reached the pictures: must be 0.
-// A list drawn before the frame's pictures were due counts too, when they are drawn after all (earlyListsNotKeptThisFrame, below)
+// A list drawn before the frame's pictures were due counts too, when they are drawn after all (earlyListsNotKeptThisFrame, below).
+// So the corners are above 0, truly, on two kinds of frame, and the report's label names both. One whose pictures are switched on only
+// at its end (the view key at ToyShadows_Draw's start, or a view switch that ViewSwitches_ApplyAsked applies): a list that went before
+// couldn't know. And one with the shoulder lamp on in a view that doesn't darken (the classic look): the lamp is asked for only after
+// the world's lists have gone (MaintainHUD), so SurfacePicturesMayBeDrawnThisFrame says no to every list drawn early, and the lamp's
+// pictures miss their walls, a miss not yet fixed (added 2026-12-07 for the AvP port)
 static int earlyListsOfPictureFrames = 0;
 static unsigned long long cornersDrawnEarlyWithoutPictures = 0;
 static bool surfacePicturesHoldEarlyWalls = false;   // a list drawn early this frame has put its walls into the surface pictures
@@ -8224,13 +8229,15 @@ static void ToyLogFrame(const ToyFrameReport &report)
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 
-	// THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port): said only when such a list was drawn since the last report
+	// THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port): said only when such a list was drawn since the last report. Its
+	// label says on which frames the corners can truly be above 0 (see earlyListsOfPictureFrames); 320 bytes hold it whatever the numbers
 	if (earlyListsOfPictureFrames > 0)
 	{
-		char early[240];
+		char early[320];
 
 		snprintf(early, sizeof(early), "toy-shadows: frame %d: %d lists drawn early on frames whose surface pictures may be drawn; %llu of their "
-		         "corners never reached the pictures (must be 0)", report.frame, earlyListsOfPictureFrames, cornersDrawnEarlyWithoutPictures);
+		         "corners never reached the pictures (must be 0, except on a frame whose pictures were switched on at its end, or with the lamp "
+		         "on in a view that doesn't darken)", report.frame, earlyListsOfPictureFrames, cornersDrawnEarlyWithoutPictures);
 		LogString(early);
 	}
 

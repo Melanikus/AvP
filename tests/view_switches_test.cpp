@@ -824,6 +824,20 @@ static void TheVolumesSwitch()
 	Check(earlyPicturesDrawn != std::string::npos && earlyListsCounted != std::string::npos && earlyPicturesDrawn < earlyListsCounted,
 		"and counted in the shadow pass's report once the frame's pictures are drawn after all");
 	Check(Has(earlyFrameStart, "\tearlyListsNotKeptThisFrame = 0;") && Has(earlyFrameStart, "\tcornersNotKeptThisFrame = 0;"), "and forgotten at each frame's start");
+
+	// The report's label says on which two kinds of frame its corners can truly be above 0, and its line fits the buffer whatever the
+	// numbers: the label, less its three numbers' marks (%d, %d, %llu: 8 letters), plus the longest each can be (11, 11 and 20), plus
+	// the 0 that ends it (added 2026-12-07 for the AvP port)
+	std::string const earlyLabel = "toy-shadows: frame %d: %d lists drawn early on frames whose surface pictures may be drawn; %llu of their "
+		"corners never reached the pictures (must be 0, except on a frame whose pictures were switched on at its end, or with the lamp "
+		"on in a view that doesn't darken)";
+
+	Check(Has(render, "\t\tsnprintf(early, sizeof(early), \"toy-shadows: frame %d: %d lists drawn early on frames whose surface pictures may be drawn; "
+		"%llu of their \"\n\t\t         \"corners never reached the pictures (must be 0, except on a frame whose pictures were switched on at "
+		"its end, or with the lamp \"\n\t\t         \"on in a view that doesn't darken)\", report.frame,"),
+		"the shadow pass's report says on which frames its corners can truly be above 0");
+	Check(Has(render, "\t\tchar early[320];\n\n\t\tsnprintf(early, sizeof(early), ") && earlyLabel.size() - 8 + 11 + 11 + 20 + 1 <= 320,
+		"and its line fits its 320 bytes whatever the numbers");
 	Check(Has(drawsHeights, "SurfaceNormals_UseList();\n\tSurfaceNormals_UseTangents();\n\n\tmainList->Draw(RenderList::kSolid, d3d.surfaceReliefDecl);\n\n\tSurfaceNormals_StopUsingTangents();\n\tSurfaceNormals_StopUsingList();"), "the two lists are attached for that one draw, and taken off straight after");
 	Check(Has(render, "ShadowReportIsDue()) && LightingNow != kLightingRelief;") && Has(render, "UNDERWATER_CHEATMODE || LightingNow == kLightingRelief)"), "and the fixed buffer stays out of this mode");
 
