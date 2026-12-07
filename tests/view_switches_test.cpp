@@ -9,6 +9,7 @@
 //   the sun's launch words and its SUN and SUNTIME (TheSunsWords); LATTICE's words (WordsForTheLattice)
 //   PULSAR's number and a running day's seconds read through sun_light.h (TheSunsWords)
 //   every field of the sky a level chose is copied out and given back (TheSkyKeptWhole)
+//   the lines it reads where a list drawn early keeps its walls in the surface pictures (KeepTheWallsOfAnEarlyDrawing in d3d_render.cpp)
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -602,7 +603,7 @@ static void TheRealGame()
 
 	Check(Has(render, "int LightingNow = kLightingGouraud;"), "with nothing saved, the game starts in Gouraud");
 	Check(Has(render, "int ShadowVolumesOn = 0;"), "with shadows off");
-	Check(Has(render, "SurfacePictures_Draw(device, toyDepthSurface, worldAxes, Lighting_UsesMaps(LightingNow), useStatic, MainDrawUsesHeights(), backwards)"), "the surface pass only asks for the maps when the choice reads them");
+	Check(Has(render, "SurfacePictures_Draw(device, toyDepthSurface, worldAxes, Lighting_UsesMaps(LightingNow), useStatic, MainDrawUsesHeights(), backwards,"), "the surface pass only asks for the maps when the choice reads them");
 	Check(Has(render, "ToyShadowsMode = View_AfterViewKey(ToyShadowsMode, kToyViewCount, kToyViewFinal, switchesWereAllOff);"), "J goes past FINAL when everything is off");
 
 	std::string const addsPerPixel = Between(render, "static bool ViewAddsLightsPerPixel()", "}");
@@ -803,8 +804,9 @@ static void TheVolumesSwitch()
 	Check(Has(usesHeights, "LightingNow == kLightingRelief && ToyShadowsMode == kToyViewFinal && d3d.reliefMainEffect != kNullEffectID && SurfacePictures_ReliefCanRun()"), "the heights are only for Relief, in the real picture, with its shader and maps there");
 	Check(Has(usesHeights, "!MirroringActive") && Has(usesHeights, "!MIRROR_CHEATMODE") && Has(usesHeights, "CurrentVisionMode == VISION_MODE_NORMAL"), "and not when something moves corners or flips the view");
 	Check(Has(buffer, "if (solidsUseHeights)\n\t\t{\n\t\t\tDrawSolidsWithHeights();\n\t\t}\n\t\telse"), "the main draw takes that way only when asked, and the game's own way otherwise");
-	Check(Has(buffer, "mainList->Draw((seeThroughLast || wallsAreDue) ? RenderList::kSolid : RenderList::kEverything);"), "and the game's own way is as it was");
-	Check(Has(buffer, "if (solidsUseHeights && !seeThroughLast && !wallsAreDue && mainList->GetSize())"), "and an early drawing still draws its glass");
+	Check(Has(buffer, "mainList->Draw((seeThroughAfter || wallsAreDue) ? RenderList::kSolid : RenderList::kEverything);") &&
+	      Has(buffer, "bool const seeThroughAfter = seeThroughLast || earlyWallsKept;"), "and the game's own way is as it was");
+	Check(Has(buffer, "if (solidsUseHeights && !seeThroughAfter && !wallsAreDue && mainList->GetSize())"), "and an early drawing still draws its glass");
 	Check(Has(drawsHeights, "SurfaceNormals_UseList();\n\tSurfaceNormals_UseTangents();\n\n\tmainList->Draw(RenderList::kSolid, d3d.surfaceReliefDecl);\n\n\tSurfaceNormals_StopUsingTangents();\n\tSurfaceNormals_StopUsingList();"), "the two lists are attached for that one draw, and taken off straight after");
 	Check(Has(render, "ShadowReportIsDue()) && LightingNow != kLightingRelief;") && Has(render, "UNDERWATER_CHEATMODE || LightingNow == kLightingRelief)"), "and the fixed buffer stays out of this mode");
 

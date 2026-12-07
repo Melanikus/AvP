@@ -5,6 +5,8 @@
 //   before was always empty, so that half could never fail (SOURCE-SLICE-1)
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   its Between is the shared one in source_slice.h, so a marker that isn't there is a failed check of its own (SOURCE-SLICE-1, #128)
+// Modified 2026-12-06 for the AvP port:
+//   the lines it reads where a list drawn early keeps its walls in the surface pictures (KeepTheWallsOfAnEarlyDrawing in d3d_render.cpp)
 #include "shoulder_lamp.h"
 
 #include <cmath>
@@ -793,7 +795,7 @@ static void TestJoiningTheGame()
 
 	Check(Has(render, "if (ToyShadowsMode || ShoulderLamp_CouldBeDrawn())\n\t\t{\n\t\t\tSurfaceNormals_Lock();\n\t\t\tsurfaceNormalsWereWrittenThisFrame = true;"), "the normals are written while the lamp's on, whatever the view is");
 	Check(Has(forTheLamp, "if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !(ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame()))"), "the pictures are only drawn for the lamp or the sun if nothing else has, the normals are good, and the lamp is really asked for");
-	Check(ComesBefore(forTheLamp, "savedCardSettings->Capture()", "ToyDrawPictures(device, worldAxes, false)") && ComesBefore(forTheLamp, "ToyDrawPictures(device, worldAxes, false)", "savedCardSettings->Apply();"), "and the card's settings are put back afterwards, because the game caches them");
+	Check(ComesBefore(forTheLamp, "savedCardSettings->Capture()", "ToyDrawPictures(device, worldAxes, false, false, surfacePicturesHoldEarlyWalls)") && ComesBefore(forTheLamp, "ToyDrawPictures(device, worldAxes, false, false, surfacePicturesHoldEarlyWalls)", "savedCardSettings->Apply();"), "and the card's settings are put back afterwards, because the game caches them");
 	Check(Has(forTheLamp, "device->SetRenderTarget(0, screen);") && Has(forTheLamp, "screen->Release();"), "and the screen is drawn on again");
 	Check(ComesBefore(render, "ToyShadows_Draw();\n\t\tViewSwitches_ApplyAsked();\n\t\tDrawSurfacePicturesForTheLamp();", "// The marine's shoulder lamp, on the finished picture"), "and it comes after the shadow pass, which may have drawn them already, and before the lamp reads them");
 
