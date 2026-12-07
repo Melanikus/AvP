@@ -14,5 +14,4 @@ RELEASING.md says how a release is made.
 
 ## What's in the way
 
-- A level file that is damaged, or built to do harm, can make the game or the editor write outside its own memory while it loads. The fix is being written.
-- A level file built to do harm can make the game stop for minutes, while it loads or while it is played, or run out of memory and end. The fix is being written.
+Nothing.
