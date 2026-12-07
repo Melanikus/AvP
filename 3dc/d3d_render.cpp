@@ -10338,8 +10338,10 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 // THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port). The surface pictures are drawn from what the main list holds
 // (SurfacePictures_Draw), in the frame's last drawing. A list drawn before the end of the frame, because it was full (FlushLists), takes its
 // walls with it, so they never reach the pictures: the sun's pass and the black hole's read a pixel with nothing in the pictures as the sky
-// (lightSun.psh, lightHole.psh) and drew the sky over those walls, and no light or shadow added per pixel reached them. The game never draws
-// a list early (its log says so: must be 0), but the level editor's Strategy view, which can draw the whole level, did on every frame.
+// (lightSun.psh, lightHole.psh) and drew the sky over those walls, and no light or shadow added per pixel reached them. The level editor's
+// Strategy view, which can draw the whole level, did that on every frame. The game's control run drew no list early (its shadow pass
+// reports: 0 early flushes up to frame 1,200 on genshd1), but a game frame whose list fills up while its pictures are due is drawn early
+// the same way, and keeps its walls the same way.
 // So such a list puts its walls into the pictures before it goes (KeepTheWallsOfAnEarlyDrawing, below), and the frame's later drawings add
 // to them. This says whether the frame's pictures may be drawn at its end: by the shadow pass in the views that darken (ToyShadows_Draw),
 // or for the lamp or the sun (DrawSurfacePicturesForTheLamp), on a card that can, with the polygons' normals written this frame.
