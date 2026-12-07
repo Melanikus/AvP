@@ -1,6 +1,8 @@
 // One drawing of the surfaces each frame, for every light to read. Written 2026-11-04 by Melanikus for the AvP port.
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   remembers whether the last drawing used the fixed buffer, for the NORMAL LINES view
+// Modified 2026-12-06 for the AvP port:
+//   SurfacePictures_Draw can add to what the pictures hold (addToWhatIsThere), for a frame whose lists were drawn early
 //
 // To light a pixel you need to know three things about the surface it shows: how far away it is, which way it faces, and what colour its
 // texture is. The slow way is for every light to draw every polygon again to find out. Instead, the frame's solid polygons are drawn once,
@@ -185,7 +187,8 @@ bool SurfacePictures_LastDrawWasFromBuffer()
 
 // useStatic asks for the level's walls to be drawn from the fixed buffer, and only what isn't in it to be drawn the old way. It can be asked for on any frame,
 // and if that route can't draw, the old way draws everything: see surface_static.cpp.
-bool SurfacePictures_Draw(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *depthPicture, const float *worldAxes, bool reliefWanted, bool useStatic, bool marchWanted, bool backwards)
+bool SurfacePictures_Draw(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *depthPicture, const float *worldAxes, bool reliefWanted, bool useStatic, bool marchWanted, bool backwards,
+                          bool addToWhatIsThere)
 {
 	if (!SurfacePictures_Ready(device))
 	{
@@ -193,11 +196,14 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *depthPict
 	}
 
 	// Clearing writes to every picture being drawn on, and the depth picture wants a different value, so these two are cleared alone.
-	// All zeros means "no surface here".
-	device->SetRenderTarget(0, normalSurface);
-	device->Clear(0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
-	device->SetRenderTarget(0, colourSurface);
-	device->Clear(0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
+	// All zeros means "no surface here". Not when this drawing adds to what an earlier one of the frame put there (addToWhatIsThere).
+	if (!addToWhatIsThere)
+	{
+		device->SetRenderTarget(0, normalSurface);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
+		device->SetRenderTarget(0, colourSurface);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
+	}
 
 	device->SetRenderTarget(0, depthPicture);
 	device->SetRenderTarget(1, normalSurface);
