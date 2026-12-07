@@ -8,6 +8,12 @@
 //   -rendersuncolour=RRRGGGBBB    the star's own colour
 //   -rendersunshare=<1 to 100>    a share of the star's light, in hundredths
 //
+// THE ORDER THEY ARE READ IN, so that no word undoes another (fixed 2026-12-07 for the AvP port). The first three PUT A SUN UP, each in
+// place of the one before, so with two of them the later one's place stands: -rendersunat='s over -rendersuntime='s. The last two CHANGE
+// the sun that is up, so they are read after all three and keep what those did. Until 2026-12-07 -rendersunat= was read last of all, after
+// the colour and the share, and put a human's sun up in their place: a run with -rendersunat= and -rendersunshare= lost the share's light,
+// and a colour was lost the same way. Where the words stand on the launch line makes no difference: they are read in this file's order.
+//
 // Nothing here touches the graphics card or the game: Read gives back what the words ask for, and winmain.cpp puts it up. That way a test
 // (tests/sun_launch_words_test.cpp) can try the words, alone and together, with no game running.
 
@@ -93,6 +99,35 @@ namespace SunLaunchWords
 			}
 		}
 
+		// -rendersunat=<direction>,<height> like -rendersunat=270,55: the sun up where it is wanted, with a human's sun's strength and
+		// colour, for a run's pictures of a shadow's edge or a glint where the human's sun puts none (added 2026-12-05 for the AvP port).
+		// It is read here, with the words that put a sun up and before the two that change it, so -rendersuncolour= and -rendersunshare=
+		// change the sun it puts up (moved here 2026-12-07; it was read last, and undid them). SunSums::PlaceFromLaunchWord checks the
+		// numbers: anything else puts no sun up, and the log says so. The console's SUN changes it
+		if (char const *const sunSwitch = find("-rendersunat="))
+		{
+			char const *const switchName = "-rendersunat=";
+			char const *at = sunSwitch;
+			char const *start = 0;
+			size_t length = 0;
+			size_t const nameLength = strlen(switchName);
+			bool const found = CommandLineNextWord(&at, &start, &length) && start == sunSwitch && length >= nameLength;
+			SunSums::Sun sun = SunSums::HumanSun();
+
+			if (found && SunSums::PlaceFromLaunchWord(sunSwitch + nameLength, length - nameLength, &sun.direction, &sun.height))
+			{
+				answer.sun = sun;
+				answer.sunChanged = true;
+				answer.took.push_back("-rendersunat=");
+				answer.lines.push_back("sun: up from the start at " + std::to_string(sun.direction) + " degrees, " + std::to_string(sun.height) +
+					" high, a human's sun's strength and colour (-rendersunat; the console's SUN changes it)");
+			}
+			else
+			{
+				answer.lines.push_back("sun: -rendersunat= takes <direction>,<height> like -rendersunat=270,55 (0 to 359, 1 to 90), so it puts no sun up");
+			}
+		}
+
 		// -rendersuncolour=<RRRGGGBBB>, the star's own colour: red, green and blue, three digits each from 000 to 255, like
 		// -rendersuncolour=090255110 for a green star (the colour the console's SUN takes; added 2026-12-05 for the AvP port). It colours
 		// the sun the words above put up; with none, it puts up a human's sun in this colour. Anything else leaves the sun as it was and
@@ -150,33 +185,6 @@ namespace SunLaunchWords
 				answer.skyLeft = (float)share / 100.0f;
 				answer.took.push_back("-rendersunshare=");
 				answer.lines.push_back("sun: the star keeps " + std::to_string(share) + " hundredths of its light, strength " + std::to_string(sun.strength) + " (-rendersunshare)");
-			}
-		}
-
-		// -rendersunat=<direction>,<height> like -rendersunat=270,55: the sun up where it is wanted, with a human's sun's strength and
-		// colour, for a run's pictures of a shadow's edge or a glint where the human's sun puts none (added 2026-12-05 for the AvP port).
-		// SunSums::PlaceFromLaunchWord checks the numbers: anything else puts no sun up, and the log says so. The console's SUN changes it
-		if (char const *const sunSwitch = find("-rendersunat="))
-		{
-			char const *const switchName = "-rendersunat=";
-			char const *at = sunSwitch;
-			char const *start = 0;
-			size_t length = 0;
-			size_t const nameLength = strlen(switchName);
-			bool const found = CommandLineNextWord(&at, &start, &length) && start == sunSwitch && length >= nameLength;
-			SunSums::Sun sun = SunSums::HumanSun();
-
-			if (found && SunSums::PlaceFromLaunchWord(sunSwitch + nameLength, length - nameLength, &sun.direction, &sun.height))
-			{
-				answer.sun = sun;
-				answer.sunChanged = true;
-				answer.took.push_back("-rendersunat=");
-				answer.lines.push_back("sun: up from the start at " + std::to_string(sun.direction) + " degrees, " + std::to_string(sun.height) +
-					" high, a human's sun's strength and colour (-rendersunat; the console's SUN changes it)");
-			}
-			else
-			{
-				answer.lines.push_back("sun: -rendersunat= takes <direction>,<height> like -rendersunat=270,55 (0 to 359, 1 to 90), so it puts no sun up");
 			}
 		}
 
