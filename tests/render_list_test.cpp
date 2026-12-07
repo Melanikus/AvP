@@ -42,6 +42,7 @@
 
 #include "RenderList.h"
 #include "avpx_list_room.h"
+#include "editor_kept_marks.h"
 #include "console.h"
 #include "logString.h"
 #include "texture_relief.h"
@@ -2688,6 +2689,116 @@ static void CheckDrawsTheCardTakes()
 		&& askingBody.find("!= d3d.lpD3DDevice") == std::string::npos, "SOURCE: and R_MostTrianglesInOneDraw keeps no device of its own and compares none");
 }
 
+// THE LEVEL EDITOR'S KEPT MARKS (editor_kept_marks.h; added 2026-12-06 for the AvP port). Under the editor's lit looks a marked polygon is kept to the end of the
+// frame, and its mark drawn there, after the lights and the sun. Its list item is marked kept, so the tint pass of each drawing leaves it out: a kept item must never
+// join one that isn't (one mark would be drawn twice, or lost), and only a marked item is ever kept. The keeper cuts a polygon into the same triangles the list does,
+// so a polygon drawn again covers the same pixels; joins polygons of one look into one run; and keeps nothing past its room, so a full keeper gives back the old look.
+static void CheckTheEditorsKeptMarks()
+{
+	printf("The level editor's kept marks:\n");
+
+	bool const tintWas = RenderListTintNow;
+	uint32_t const colourWas = RenderListTintColour;
+
+	{
+		TestList t("kept", 10, 100, 100, sizeof(ORTHOVERTEX));
+
+		t.Open();
+		RenderListTintNow = true;
+		RenderListTintColour = 0xFF00FF00u;
+		RenderListKeepNow = true;
+		bool const keptAdded = WriteShape(t, 4, 1);
+		RenderListKeepNow = false;
+		bool const markedAdded = WriteShape(t, 4, 1);
+		bool const secondMarked = WriteShape(t, 4, 1);
+		RenderListTintNow = false;
+		RenderListKeepNow = true;   // asked for, but the polygon isn't marked: never kept, so it joins the plain one after it
+		bool const unmarkedAsked = WriteShape(t, 4, 1);
+		RenderListKeepNow = false;
+		bool const unmarked = WriteShape(t, 4, 1);
+		t.Close();
+
+		drawn.clear();
+		t.list.Draw();
+
+		Check(keptAdded && markedAdded && secondMarked && unmarkedAsked && unmarked && drawn.size() == 3,
+			"a kept marked polygon, two marked ones that aren't kept and two plain ones, all with the same states, are 3 items: the kept one alone, the two "
+			"marked together, the two plain together, as a plain one is never kept (" + std::to_string(drawn.size()) + " drawn)");
+	}
+
+	RenderListTintNow = tintWas;
+	RenderListTintColour = colourWas;
+
+	// the same triangles as CreateIndices, for every count of corners a polygon can come with here and more
+	bool sameTriangles = true;
+	uint32_t countsCompared = 0;
+
+	for (uint32_t corners = 3; corners <= 16; corners++)
+	{
+		TestList t("triangles", 10, 100, 100, sizeof(ORTHOVERTEX));
+
+		t.Open();
+		bool const added = WriteShape(t, corners, 1);
+		uint32_t const numbers = t.indexBuffer.GetSize();
+		t.Close();
+
+		EditorKeptMarks<uint32_t> keeper(1000);
+		EditorKeptMarkLook const look = { 1, 0, 0, 0, 0xFF00FF00u };
+		bool const kept = keeper.Keep(look, corners, [](uint32_t i) { return i; });   // each corner kept as its own number
+		bool same = added && kept && numbers == GetNumIndices(corners) && keeper.Corners().size() == numbers;
+
+		for (uint32_t n = 0; same && n < numbers; n++)
+		{
+			same = keeper.Corners()[n] == t.indices[n];   // the list's first shape: its index numbers are its corner numbers
+		}
+
+		uint32_t three[3];
+
+		same = same && !EditorKeptMarks_Triangle(corners, corners - 2, three);   // and no triangle past the last
+		sameTriangles = sameTriangles && same;
+		countsCompared++;
+	}
+
+	Check(sameTriangles && countsCompared == 14, "a kept polygon of 3 to 16 corners is cut into exactly the triangles the list cuts it into, in the same order");
+
+	// runs: polygons of one look one after another are one run; another look starts another; Forget lets everything go
+	{
+		EditorKeptMarks<uint32_t> keeper(1000);
+		EditorKeptMarkLook const green = { 7, 0, 1, 0, 0xFF00FF00u };
+		EditorKeptMarkLook const red = { 7, 0, 1, 0, 0xFFFF0000u };
+		auto number = [](uint32_t i) { return i; };
+		bool const all = keeper.Keep(green, 4, number) && keeper.Keep(green, 4, number) && keeper.Keep(red, 3, number);
+		std::vector<EditorKeptMarkRun> const runs = keeper.Runs();
+		bool const twoRuns = runs.size() == 2 && runs[0].look == green && runs[0].first == 0 && runs[0].count == 12 && runs[1].look == red
+		                     && runs[1].first == 12 && runs[1].count == 3 && keeper.Corners().size() == 15;
+
+		keeper.Forget();
+		Check(all && twoRuns && keeper.Empty() && keeper.Runs().empty(), "two green quads are one run of 12 corners, a red triangle after them a run of 3, and "
+			"Forget lets them all go");
+	}
+
+	// room: a keeper of 12 corners takes two quads (6 each), then nothing more, and says so; no count of corners wraps its sum round
+	{
+		EditorKeptMarks<uint32_t> keeper(12);
+		EditorKeptMarkLook const look = { 1, 0, 0, 0, 0xFF00FF00u };
+		auto number = [](uint32_t i) { return i; };
+		bool const twoFit = keeper.Keep(look, 4, number) && keeper.Keep(look, 4, number);
+		bool const thirdRefused = !keeper.HasRoomFor(3) && !keeper.Keep(look, 3, number) && keeper.Corners().size() == 12 && keeper.Runs().size() == 1;
+		EditorKeptMarks<uint32_t> empty(1000);
+		bool const tooFew = !empty.HasRoomFor(0) && !empty.HasRoomFor(2) && !empty.Keep(look, 2, number) && empty.Empty();
+		bool const tooMany = !empty.HasRoomFor(1001) && !empty.HasRoomFor(0xFFFFFFFFu) && !empty.HasRoomFor(0x55555557u);
+
+		Check(twoFit && thirdRefused && tooFew && tooMany, "a keeper of 12 corners keeps two quads and refuses a third polygon, keeping nothing of it; fewer than "
+			"3 corners is no polygon; a count past the room, or one whose corners times 3 would wrap round, is refused");
+	}
+
+	// the tint pass of each drawing (DrawOpaqueAgain with onlyTinted, which talks to the card itself, so it isn't run here) leaves a kept item out
+	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("3dc/RenderList.cpp")));
+
+	Check(list.find("bool const wrongKind = onlyTinted ? (!it->tinted || it->kept) :") != std::string::npos,
+		"SOURCE: RenderList.cpp's tint pass leaves out an item that isn't marked, and one that is kept");
+}
+
 int main()
 {
 	CheckAvPxRoomForTheHud();
@@ -2716,6 +2827,7 @@ int main()
 	CheckTheRealWriters();
 	CheckLinesStayApart();
 	CheckTheScreenListsRoom();
+	CheckTheEditorsKeptMarks();
 
 	if (checksFailed)
 	{

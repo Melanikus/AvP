@@ -1,5 +1,9 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
+//   the level editor's marks under AvPx's lighting (R_SetEditorTintLook, editor_kept_marks.h): with a lit look asked, the two writers of the level's polygons keep
+//   each marked polygon to the end of the frame, and DrawTheKeptMarks draws its mark after the lights and the sun (look 2: the block drawn unlit first). The
+//   game never asks for a look, so nothing is kept there and its frame is drawn as before
+// Modified 2026-12-06 for the AvP port:
 //   the console's PULSAR takes 100 to 120 turns a minute too, as it says, by reading its number with SunSums::PulsarTurnsFromWords
 //   the shadow pass's report counts the lists drawn early on a frame whose surface pictures may be drawn, and their corners that never
 //   reached the pictures (SurfacePicturesMayBeDrawnThisFrame)
@@ -143,6 +147,7 @@
 #include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
+#include "editor_kept_marks.h" // the level editor's marks kept to the end of the frame under AvPx's lighting, tried by render_list_test (added 2026-12-06 for the AvP port)
 #include "kshape.h"
 #include "3dc.h"
 #include "inline.h"
@@ -754,7 +759,45 @@ static void DrawTheSun();
 static bool SunIsDrawnThisFrame();
 static void DrawOutlinesOverTheSolids();
 static void DrawTheSelectedInGreen();
+static void DrawTheKeptMarks();
 static void DrawTheTexturedAsPlainLines();
+
+// THE LEVEL EDITOR'S MARKS UNDER AvPx's LIGHTING (R_SetEditorTintLook, renderer.h; editor_kept_marks.h says why). The look the editor asked for: 0 (the game's, and
+// every unlit view), 1 or 2. With 1 or 2, D3D_ZBufferedGouraudTexturedPolygon_Output and D3D_ZBufferedGouraudPolygon_Output keep each marked polygon of the level
+// they write, and DrawTheKeptMarks draws the marks after the lights and the sun. Room for 262,144 corners (about 7 MB): a large level's marks fill a few tens of
+// thousands; any polygon past that isn't kept and keeps its mark the old way.
+static int editorTintLook = 0;
+static uint32_t const kEditorKeptCornersMost = 262144;
+static EditorKeptMarks<D3DLVERTEX> editorKeptMarks(kEditorKeptCornersMost);
+
+void R_SetEditorTintLook(int look)
+{
+	int const asked = (look == 1 || look == 2) ? look : 0;
+
+	if (asked != editorTintLook)
+	{
+		editorKeptMarks.Forget();
+	}
+
+	editorTintLook = asked;
+}
+
+// Set while one polygon is written: whether its item is kept (RenderListKeepNow, which AddItem reads), and back to not kept on every way out of the writer. Only a
+// marked polygon of the level (not the weapon's) is kept, only with a lit look asked, only filled (the line draw modes and a polygon drawn as a line keep the old
+// pass), and only when the keeper has room for it.
+struct EditorMarkKeeping
+{
+	explicit EditorMarkKeeping(bool levelPolygon, uint32_t corners)
+	{
+		RenderListKeepNow = levelPolygon && editorTintLook != 0 && RenderListTintNow && !RenderListLinesNow && WireFrameMode == 0
+		                    && editorKeptMarks.HasRoomFor(corners);
+	}
+
+	~EditorMarkKeeping() { RenderListKeepNow = false; }
+
+	bool Keeps() const { return RenderListKeepNow; }
+};
+
 extern bool EditorFillUntextured;   // RenderList.cpp: the level editor's No Textures fill (R_SetEditorFillUntextured)
 extern int EditorSelectedCount;
 extern const struct section_data *EditorSelectedSection;   // hmodel.cpp: the selected hierarchy section (editor only)
@@ -1039,6 +1082,7 @@ static bool ExecuteBuffer()
 		ViewSwitches_ApplyAsked();
 		DrawSurfacePicturesForTheLamp();
 		DrawTheSun();
+		DrawTheKeptMarks();   // the level editor's marks under AvPx's lighting, after the lights and the sun (R_SetEditorTintLook): none in the game
 	}
 
 	if (seeThroughLast && mainList->GetSize())
@@ -2274,6 +2318,8 @@ void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDER
 	float RecipW = 1.0f / ((float)texWidth * CornerNumbersPerTexel(inputPolyPtr));
 	float RecipH = 1.0f / ((float)texHeight * CornerNumbersPerTexel(inputPolyPtr));
 
+	EditorMarkKeeping const keeping(!gunLayer, RenderPolygon.NumberOfVertices);   // the level editor's lit looks only: never in the game
+
 	if (gunLayer) {
 		if (!weaponList->AddItem(RenderPolygon.NumberOfVertices, textureID, RenderPolygon.TranslucencyMode)) {
 			return;
@@ -2313,6 +2359,27 @@ void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDER
 	} else {
 		mainList->CreateIndices(mainIndex, RenderPolygon.NumberOfVertices);
 	}
+
+	// The level editor's lit looks: the marked polygon kept for its mark at the end of the frame, its corners where they were just written, in the colour the unlit
+	// view gives every corner (full bright: VertexIntensity_FullBright, kshape.cpp, then the same gamma as above)
+	if (keeping.Keeps())
+	{
+		EditorKeptMarkLook const look = { textureID, RenderPolygon.TranslucencyMode, FILTERING_BILINEAR_ON, TEXTURE_WRAP, RenderListTintColour };
+
+		editorKeptMarks.Keep(look, RenderPolygon.NumberOfVertices, [&](uint32_t i) {
+			RENDERVERTEX const *const corner = &renderVerticesPtr[i];
+			D3DLVERTEX kept;
+
+			kept.x = (float)corner->X;
+			kept.y = (float)-corner->Y;
+			kept.z = (float)corner->Z;
+			kept.color = RGBA_MAKE(GammaValues[255], GammaValues[255], GammaValues[255], corner->A);
+			kept.specular = RGBA_MAKE(GammaValues[0], GammaValues[0], GammaValues[0], 0);
+			kept.u = TexelCentre(corner->U, 1.0f, RecipW);
+			kept.v = TexelCentre(corner->V, 1.0f, RecipH);
+			return kept;
+		});
+	}
 }
 
 void D3D_ZBufferedGouraudPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr, int shapePolygon)
@@ -2324,6 +2391,8 @@ void D3D_ZBufferedGouraudPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *
 
 	// Take header information
 	int32_t flags = inputPolyPtr->PolyFlags;
+
+	EditorMarkKeeping const keeping(!gunLayer, RenderPolygon.NumberOfVertices);   // the level editor's lit looks only: never in the game
 
 	if (!mainList->AddItem(RenderPolygon.NumberOfVertices, NO_TEXTURE, RenderPolygon.TranslucencyMode)) {
 		return;
@@ -2362,6 +2431,26 @@ void D3D_ZBufferedGouraudPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *
 	}
 
 	mainList->CreateIndices(mainIndex, RenderPolygon.NumberOfVertices);
+
+	// The level editor's lit looks: the marked polygon kept for its mark at the end of the frame, in the colour the unlit view gives it (full bright, as above)
+	if (keeping.Keeps())
+	{
+		EditorKeptMarkLook const look = { NO_TEXTURE, RenderPolygon.TranslucencyMode, FILTERING_BILINEAR_ON, TEXTURE_WRAP, RenderListTintColour };
+
+		editorKeptMarks.Keep(look, RenderPolygon.NumberOfVertices, [&](uint32_t i) {
+			RENDERVERTEX const *const corner = &renderVerticesPtr[i];
+			D3DLVERTEX kept;
+
+			kept.x = (float)corner->X;
+			kept.y = (float)-corner->Y;
+			kept.z = (float)corner->Z;
+			kept.color = RGBA_MAKE(255, 255, 255, (flags & iflag_transparent) ? corner->A : 255);
+			kept.specular = RGBA_MAKE(0, 0, 0, 0);
+			kept.u = 0.0f;
+			kept.v = 0.0f;
+			return kept;
+		});
+	}
 }
 
 void D3D_PredatorThermalVisionPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr)
@@ -5977,6 +6066,9 @@ void ThisFramesRenderingHasBegun()
 	// A frame always starts outside the stretch of see-through polygons without depth, even if the last one ended inside it (#177)
 	seeThroughWithoutDepth = false;
 
+	// and with no marks kept from an earlier one (R_SetEditorTintLook): a frame that never reached its last drawing would leave them in the wrong places
+	editorKeptMarks.Forget();
+
 	// calls a function to perform d3d_device->Begin();
 	if (R_BeginScene())
 	{
@@ -8788,6 +8880,114 @@ static void DrawTheSelectedInGreen()
 
 	asItWas->Apply();
 	asItWas->Release();
+}
+
+// THE LEVEL EDITOR'S MARKS UNDER AvPx's LIGHTING, drawn (R_SetEditorTintLook, editor_kept_marks.h). In the frame's last drawing, after its lights and its sun: every
+// marked polygon the frame kept. Look 2 first draws each solid one again as the unlit view draws it (its own texture, the full-bright corners kept with it, through
+// the game's own shaders, as the list draws a solid polygon), which covers the lights and the sun on a marked block. Then, for both looks, the marks go over it as the
+// tint pass draws them: each in its colour, half see-through. Both are compared with the depth already there, a hair nearer so a polygon wins against itself, and
+// write none. A state block puts the card back, so the game's record of its settings stays true. Then the keeper empties for the next frame.
+// DEBT: in look 2 a marked see-through polygon gets its mark but isn't drawn again (drawn twice it would show twice as much), so any light on it stays.
+static void DrawTheKeptMarks()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	IDirect3DStateBlock9 *asItWas = 0;
+
+	if (editorKeptMarks.Empty() || !device || FAILED(device->CreateStateBlock(D3DSBT_ALL, &asItWas)))
+	{
+		editorKeptMarks.Forget();
+		return;
+	}
+
+	std::vector<D3DLVERTEX> const &corners = editorKeptMarks.Corners();
+	std::vector<EditorKeptMarkRun> const &runs = editorKeptMarks.Runs();
+	uint32_t const mostTriangles = R_MostTrianglesInOneDraw() ? R_MostTrianglesInOneDraw() : 1;
+
+	// one run's triangles, in as few draws as the card allows
+	auto drawTheRun = [&](const EditorKeptMarkRun &run) {
+		for (uint32_t done = 0; done + 3 <= run.count;)
+		{
+			uint32_t const left = (run.count - done) / 3;
+			uint32_t const triangles = left < mostTriangles ? left : mostTriangles;
+
+			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, triangles, &corners[run.first + done], sizeof(D3DLVERTEX));
+			done += triangles * 3;
+		}
+	};
+
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	d3d.mainDecl->Set();
+
+	device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+	device->SetRenderState(D3DRS_LIGHTING, FALSE);
+	device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+	device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+	device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+	device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+
+	if (editorTintLook == 2)
+	{
+		// a solid polygon as the list draws it: no blending (ChangeTranslucencyMode's TRANSLUCENCY_OFF), and the alpha test d3_func.cpp sets at the start, its
+		// number given the same way, so a texel with no alpha is left out as it was
+		float const alphaRef = 0.5f;
+		DWORD alphaRefAsGiven;
+
+		memcpy(&alphaRefAsGiven, &alphaRef, sizeof(alphaRefAsGiven));
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+		device->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+		device->SetRenderState(D3DRS_ALPHAREF, alphaRefAsGiven);
+		ToySetFloatState(device, D3DRS_DEPTHBIAS, -0.00001f);
+
+		for (const EditorKeptMarkRun &run : runs)
+		{
+			if (run.look.translucency != TRANSLUCENCY_OFF)
+			{
+				continue;
+			}
+
+			DWORD const addressing = (run.look.addressing == TEXTURE_WRAP) ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
+			DWORD const filter = (run.look.filtering == FILTERING_BILINEAR_ON) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+
+			device->SetTexture(0, Tex_GetTexture(run.look.texture));
+			device->SetSamplerState(0, D3DSAMP_ADDRESSU, addressing);
+			device->SetSamplerState(0, D3DSAMP_ADDRESSV, addressing);
+			device->SetSamplerState(0, D3DSAMP_MINFILTER, filter);
+			device->SetSamplerState(0, D3DSAMP_MAGFILTER, filter);
+			drawTheRun(run);
+		}
+	}
+
+	// the marks, as DrawTheSelectedInGreen draws a solid's: the colour alone, half see-through (RenderList.cpp's tint pass gives a solid's mark alpha 0x80)
+	device->SetPixelShader(NULL);
+	device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+	device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TFACTOR);
+	device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+	device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
+	device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+	device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+	ToySetFloatState(device, D3DRS_DEPTHBIAS, -0.00002f);
+
+	extern int RenderListTintedDrawn;
+
+	for (const EditorKeptMarkRun &run : runs)
+	{
+		device->SetRenderState(D3DRS_TEXTUREFACTOR, (run.look.markColour & 0x00FFFFFFu) | 0x80000000u);
+		drawTheRun(run);
+		RenderListTintedDrawn++;   // the editor's report counts the marks drawn here too (R_EditorSelectedItemsDrawn)
+	}
+
+	asItWas->Apply();
+	asItWas->Release();
+	editorKeptMarks.Forget();
 }
 
 // ---- THE LEVEL EDITOR'S THREE ORTHOGRAPHIC VIEWS (renderer.h) ----

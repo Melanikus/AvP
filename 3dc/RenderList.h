@@ -75,6 +75,10 @@ struct RenderItem
 	// the game. Added 2026-11-17 by Melanikus (Frost) for the AvP port.
 	bool lines;
 
+	// A marked item whose polygons the level editor's lit looks keep to the end of the frame (RenderListKeepNow below, editor_kept_marks.h): its mark is drawn
+	// there, after the lights and the sun, so the tint pass of each drawing leaves it out. Always false in the game. Added 2026-12-06 for the AvP port.
+	bool kept;
+
 	// for std::sort - sort on the above sortKey value to allow sorting render states
 	bool operator < (const RenderItem& rhs) const {return sortKey < rhs.sortKey;}
 };
@@ -84,6 +88,7 @@ extern bool RenderListTintNow;
 extern uint32_t RenderListTintColour;   // the colour of what is added while RenderListTintNow is true
 extern bool RenderListTintLines;        // the editor's tint pass draws lines (in the colour as it is) rather than see-through solids (half see-through)
 extern bool RenderListLinesNow;         // true while kshape adds a polygon whose picture isn't known, for the level editor (R_SetEditorDrawPolylines): its items are lines
+extern bool RenderListKeepNow;          // true while a marked polygon is added that the level editor's lit looks keep to the end of the frame (d3d_render.cpp)
 extern bool EditorDrawPolylines;        // R_SetEditorDrawPolylines: kshape draws such polygons (I_Polyline) at all; the game leaves them out
 
 class RenderBackend;   // what any renderer is asked for (render_seam.h)
