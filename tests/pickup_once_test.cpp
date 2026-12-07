@@ -33,8 +33,8 @@
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It needs no game files. /FC in its
 // settings is how the source files are found.
 //
-// RED FIRST: on 537ea9db, check 2 fails for the pheromone pod (two removals), and passes for the 11 other kinds; 1 and 3 pass. With the
-// fix, but its break written as "// break;" or as "if (0) break;", check 2 fails for the pod again. On a764a876, check 3's four
+// RED FIRST: on 124ff98c, check 2 fails for the pheromone pod (two removals), and passes for the 11 other kinds; 1 and 3 pass. With the
+// fix, but its break written as "// break;" or as "if (0) break;", check 2 fails for the pod again. On fe4de97e, check 3's four
 // checks with quoted text fail: the text inside the quotes was kept, and read as code.
 #include <stdio.h>
 

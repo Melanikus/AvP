@@ -1053,7 +1053,7 @@ static void CheckToolAllowance()
 
 	Check(!RimLoader_SayLevelIsFull(), "and the level, which said it already, doesn't say it again");
 
-	// A LEVEL STARTED WHILE A TOOL'S ALLOWANCE LIVES (Drake's review of a45bc636, SHOULD 1): its end must not put the OLD level's count over the NEW level's (if the
+	// A LEVEL STARTED WHILE A TOOL'S ALLOWANCE LIVES (Drake's review of 3f6307a5, SHOULD 1): its end must not put the OLD level's count over the NEW level's (if the
 	// old one's were lower, the new level could open more than its limit). The new level's count stands: everything opened since it started is counted on it.
 	RimLoader_NewLevel();
 
@@ -1473,7 +1473,7 @@ static void CheckIdentity()
 		Check(ic.known && ia != ic, "another file with the very same bytes gives another (its own number on the disk)");
 		Check(!none.Identity().known, "a stream with nothing open has none");
 
-		// one that isn't known says nothing about which file it is, so it must never match (Dietrich on 16c8b639): else a cache keyed by a path and its identity
+		// one that isn't known says nothing about which file it is, so it must never match (Dietrich on d5727cbc): else a cache keyed by a path and its identity
 		// would fall back to the name alone for any file Windows won't describe
 		FileStream alsoNone;
 		FileStreamIdentity const unknown = none.Identity(), alsoUnknown = alsoNone.Identity();

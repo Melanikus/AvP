@@ -283,7 +283,7 @@ static void TestSameFolder(const std::string &base)
 	HANDLE const heldUpper = OpenFolder(base + "\\B");
 	Check(heldUpper != INVALID_HANDLE_VALUE && PlainWrite_SameFolder(heldUpper, inA), "the same folder named in other capitals is the same folder");
 
-	// the fallback (Frost's SHOULD 1 on d42cc944): where Windows can't give the names as they are on the disk, both are asked as they were
+	// the fallback (Frost's SHOULD 1 on c8af6ba2): where Windows can't give the names as they are on the disk, both are asked as they were
 	// opened. That form must tell the two apart as well: the file in b's folder is b's, the file in bc's isn't
 	std::wstring heldOpened, inAOpened, inBOpened;
 	DWORD const howOpened = FILE_NAME_OPENED | VOLUME_NAME_DOS;
@@ -939,7 +939,7 @@ static void TestTheSweepsWork()
 	Check(statementWork <= withAWrite.size(), "and the work is still no more than the code's own length");
 }
 
-// The sweep itself, on code made up here (Frost's SHOULD 2 on d42cc944): each way of writing a file it must find, and each way it must
+// The sweep itself, on code made up here (Frost's SHOULD 2 on c8af6ba2): each way of writing a file it must find, and each way it must
 // not take for one. None of the first kind is in the game today, so this is how the sweep is shown to catch the next one.
 static void TestTheSweepItself()
 {

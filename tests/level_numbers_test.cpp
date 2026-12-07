@@ -31,9 +31,9 @@
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It needs no game files. /FC in its
 // settings is how the game's source files are found.
 //
-// RED FIRST: on 91fddb8e with this test and level_numbers.h added, the three checks of 4 fail, and the others pass. Inside their limits
+// RED FIRST: on b6c66634 with this test and level_numbers.h added, the three checks of 4 fail, and the others pass. Inside their limits
 // the old lines give what the rules give, and the game's own files have no number outside them, so only 4, which reads the game, can
-// tell the old lines from the new. Then on 7ad9f42d with 5 and projload.cpp's check in 4 added, that one check fails, and 5 passes.
+// tell the old lines from the new. Then on b676e8d9 with 5 and projload.cpp's check in 4 added, that one check fails, and 5 passes.
 
 #include <limits.h>
 #include <stdio.h>
@@ -262,7 +262,7 @@ static void TestTheGamesLines()
 		"projload.cpp: a hierarchy's own sequence time is LevelNumbers_SequenceTime's, with the game's ONE_FIXED");
 }
 
-// The old line, projload.cpp at 91fddb8e (build_time_list), all whole numbers: defined for every time it's run with here
+// The old line, projload.cpp at b6c66634 (build_time_list), all whole numbers: defined for every time it's run with here
 static int OldOwnSequenceTime(int milliseconds)
 {
 	return (milliseconds * 65536) / 1000;

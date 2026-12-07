@@ -626,7 +626,7 @@ static void TestChangesThatDontFit()
 	Check(!RifMutate_Make(level, c, &copy), "a package change on a level that isn't packed is refused");
 }
 
-// ---- 6. chunk names a map's name can't hold (Vasquez, on 02dad81d)
+// ---- 6. chunk names a map's name can't hold (Vasquez, on 92c02b0d)
 
 static void TestOddChunkNames()
 {

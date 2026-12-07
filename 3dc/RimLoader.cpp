@@ -78,7 +78,7 @@ RimLoaderToolAllowance::RimLoaderToolAllowance() : levelBytes(bytesThisLevel), l
 
 RimLoaderToolAllowance::~RimLoaderToolAllowance()
 {
-	if (levelsStarted == levelNumber)   // no level began inside it (Drake's review of a45bc636: else the old count would let the new level past its limit)
+	if (levelsStarted == levelNumber)   // no level began inside it (Drake's review of 3f6307a5: else the old count would let the new level past its limit)
 	{
 		bytesThisLevel = levelBytes;          // the level's count, exactly as it was
 		saidLevelIsFull = levelSaidFull;      // and whether it was said to be full

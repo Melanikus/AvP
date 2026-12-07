@@ -160,7 +160,7 @@ static void TestTheGamesFiles()
 	}
 
 	std::string const hudson = StockFlagsGameFile("3dc/avp/hudson.cpp");
-	// Since the debug views (6b57cf9f) the run sets them between the two, and its log line gives their words beside the flags' (Frost 2026-11-21, merging this test
+	// Since the debug views (d2ec60f1) the run sets them between the two, and its log line gives their words beside the flags' (Frost 2026-11-21, merging this test
 	// into frost-saymarks for PR #275): the switch is still turned before the line, and the line is still written by every run
 	size_t const stockAt = hudson.find("\tif (plan.stock)\n\t{\n\t\tStockFlags_AllStock();\n\t}\n");
 	size_t const wordsAt = hudson.find("\tLogString(std::string(\"hudson: \") + StockFlags_Words() + \"; \" + DebugView_Words());");

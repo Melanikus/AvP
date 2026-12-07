@@ -481,14 +481,14 @@ static void TestTheGameUsesIt()
 	printf("Where the game uses it, by reading:\n");
 
 	std::string const system = ReadWholeFile("3dc/avp/win95/system.cpp");
-	// The loading is LoadTheLevel, which both TryLoadRifFile (the editor's) and LoadRifFile (the game's) call with their own way of reading the file (0f00fd2d)
+	// The loading is LoadTheLevel, which both TryLoadRifFile (the editor's) and LoadRifFile (the game's) call with their own way of reading the file (650d4e2d)
 	std::string const loading = system.substr(system.find("static bool LoadTheLevel(") == std::string::npos ? system.size() : system.find("static bool LoadTheLevel("));
 
 	Check(ComesBefore(loading, "LevelLog_StartGathering();", "env_rif = load("), "loading a level starts gathering before it reads the file");
 	Check(ComesBefore(loading, "LevelLog_Finish(GameDataDirName, Env_List[AvP.CurrentEnv]->main, pathMade ? file_and_path : \"\", true);", "return false;"), "a level that can't be loaded has its log written before loading gives up");
 
 	// The game itself still stops on such a level, with the same exit code as always: LoadRifFile is TryLoadRifFile and that one
-	// ending, and nothing else (2026-11-14, so the editor can report a refused level instead of ending; since 0f00fd2d both are LoadTheLevel, the game's with avp_load_rif). The game's own LoadRifFile is
+	// ending, and nothing else (2026-11-14, so the editor can report a refused level instead of ending; since 650d4e2d both are LoadTheLevel, the game's with avp_load_rif). The game's own LoadRifFile is
 	// read from its first line to the "}" that ends it at the start of a line; its only statement is the exit.
 	size_t const gamesStart = system.find("void LoadRifFile()");
 	size_t const gamesEnd = gamesStart == std::string::npos ? std::string::npos : system.find("\n}", gamesStart);

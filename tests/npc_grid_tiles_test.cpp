@@ -908,7 +908,7 @@ static void SayHowLongACold()
 // The room of a node (frost-tiles-3, Bishop: "red first on the peak (59.4 of 64 MB on Temple's first leg)"): the most the tiles held in a
 // wide cold search, for each node they kept. Before: a node took 64 bytes, two lists of its own, an entry in a hash table from its cell, and
 // a list of all nodes that grew by a copy at twice its size. After: 40 bytes, its joins in a pool, and found by its tile. Measured on this
-// world, 32-bit: 376 bytes before (5c65c664), 283 after; the bound, 320, is between. (The rest of the peak is mostly the joins, which are
+// world, 32-bit: 376 bytes before (7c21fd21), 283 after; the bound, 320, is between. (The rest of the peak is mostly the joins, which are
 // the same, and the smoothing's own search. On a made-up 2-million-cell world the peak went from 54.0 MB to 33.5.)
 static void TestTheRoomOfANode()
 {

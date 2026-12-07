@@ -39,7 +39,7 @@
 //   6. The game's own text: a name goes into the set as it goes into the tables, comes out of it by its own place, and the level's end
 //      empties it; GetByName walks no list, and no list picked by a name's letters is left.
 //
-// RED FIRST: on f353d9cc, before the set, part 1's two checks fail (16,384 took 5.8 s, 74.5 times as long as 2,048), part 2 passes, as
+// RED FIRST: on 5863d441, before the set, part 1's two checks fail (16,384 took 5.8 s, 74.5 times as long as 2,048), part 2 passes, as
 // it has to, and part 3's four checks that look for the set fail. With the set: 8.9 times as long, 0.03 s. Four mutants, each caught:
 // the set compared with capitals counting (Glass and GLASS apart); the set not emptied at a level's end (the next level found a type
 // already deleted, and the test crashed); a type let go left in the set (SOLO found it); a type added to the list but not the set.

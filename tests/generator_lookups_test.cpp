@@ -17,7 +17,7 @@
 //      chunks of one name (the first is the one); one with no name chunk (passed over); two generators of one name (both get it); one
 //      with two name chunks (only the first counts); an empty name; an advanced generator with its settings and its other places; and
 //      two RIFFNAMEs (the first is the level's name). For every generator, with a Generator_Lookups and without, the extra data chunk,
-//      the extended settings, the other places and the ID are what the old code gives (copied below from 91fddb8e) and what the level
+//      the extended settings, the other places and the ID are what the old code gives (copied below from b6c66634) and what the level
 //      was made to give. One ID is pinned to its number, worked out apart from the game's code.
 //   2. A level with no RIFFNAME: every ID is 0 both ways, as it was.
 //   3. How long the answers last. While a Generator_Lookups answers, an extra data chunk made after it isn't seen; when it goes, the walk
@@ -33,7 +33,7 @@
 //      long, and the line says so (SanitizerSlowerBy, below). The ones that compare two times are the same.
 //   5. The game makes one: setup_generators (object_setup.cpp) and InitNPCs (npcsetup.cpp), before their loops over the generators.
 //
-// RED FIRST: on 91fddb8e with this test and the new avp_chunk.hpp and avp_chunk.cpp, 5 fails (the game's setup doesn't make one) and the
+// RED FIRST: on b6c66634 with this test and the new avp_chunk.hpp and avp_chunk.cpp, 5 fails (the game's setup doesn't make one) and the
 // rest passes; the old walks are what 4 times without one.
 #include <stdio.h>
 #include <stdlib.h>
@@ -247,7 +247,7 @@ struct MadeLevel
 	}
 };
 
-// ---- the old code, avp_chunk.cpp at 91fddb8e, written with what any code may use
+// ---- the old code, avp_chunk.cpp at b6c66634, written with what any code may use
 
 static AVP_Generator_Extra_Data_Chunk * OldExtraData(Chunk_With_Children * special, char const * name)
 {

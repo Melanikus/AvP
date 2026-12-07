@@ -337,7 +337,7 @@ int main()
 		Check(grid.At(15000, 5000) && !grid.At(-50000, 5000), "the grid finds the rooms over an x, z, and none far outside them");
 	}
 
-	printf("THE COST'S BOUND OFF ITS OWN MAP (Vasquez's MUST on 75801a12, Tao 3: a thousand rooms over one grid cell)\n");
+	printf("THE COST'S BOUND OFF ITS OWN MAP (Vasquez's MUST on db299be0, Tao 3: a thousand rooms over one grid cell)\n");
 	{
 		// Room 0 (x 0 to 10000, all floor) is the drop's own. Rooms 1 to 1000 lie beside it, x 10000 to 20000, each a thin box far below (y 20000 to
 		// 20000 + its number) whose map is one 10 m cell roofed at its top: each holds the drop's x, z off its own map and lies below it, so an
@@ -412,7 +412,7 @@ int main()
 		Check(!LandingOwnedByAnother({ upper, upper }, 0, 5000, -2000, 5000, true) && LandingOwnedByAnother({ upper, upper }, 1, 5000, -2000, 5000, true),
 		      "two boxes over one bottom, nothing below: the first keeps it, the second leaves it (not both)");
 
-		// A CUT CELL (Vasquez on 75801a12): A, x 0 to 10500 (its last cell, 10000 to 11000, cut at 10500: its middle is past A's box), beside B, x 10500
+		// A CUT CELL (Vasquez on db299be0): A, x 0 to 10500 (its last cell, 10000 to 11000, cut at 10500: its middle is past A's box), beside B, x 10500
 		// to 20000, which comes first. Judged at that middle, A gave the cell to B, whose drops never land in A: a strip 0.5 m wide stayed dry
 		Box cutA = box, nextB = box;
 
@@ -442,7 +442,7 @@ int main()
 		Check(!CellLeft(half, { nullptr, &mapA }, 1, 9), "a cell half inside a box that comes first: kept (A's half is A's)");
 		Check(LandingOwnedByAnother(half, 1, 9700, 10000, 5000) && !LandingOwnedByAnother(half, 1, 9300, 10000, 5000), "and a drop of it in B's half is B's, one in A's half A's");
 
-		// THE GRID AND ITS BOUND (Vasquez's SHOULD and MUST on 75801a12): the judge reads only the rooms the grid lists over x, z (in the level's
+		// THE GRID AND ITS BOUND (Vasquez's SHOULD and MUST on db299be0): the judge reads only the rooms the grid lists over x, z (in the level's
 		// order, so the same answer), each taking one read from the bound; with none left, the point is the module's own
 		RoomGrid grid;
 		long long left = 100;
@@ -463,7 +463,7 @@ int main()
 		Check(!LandingOwnedByAnother(half, 1, 9700, 10000, 5000, false, &grid, &left) && left == 0, "with the bound spent: no room read, the point is the module's own");
 	}
 
-	printf("THE OWNER OF A POINT (the measure by area on 2bee7795: two rooms' maps disagree over one spot)\n");
+	printf("THE OWNER OF A POINT (the measure by area on 488508cc: two rooms' maps disagree over one spot)\n");
 	{
 		// The air over a yard (A, x and z 0 to 10000, y -10000 to -2000, first in the level's order) and the yard (B, the same x and z, y -2000 to
 		// 10000). Each map reads its cells at its own middles and from its own sky, so two can disagree over one spot. Here A's map meets a roof at

@@ -45,7 +45,7 @@ static void TestDecide()
 	Check(TrackCarry_Decide(false, true, true, false) == TrackCarryOutcome::Carried, "standing on it, not met (it slides or sinks under): carried");
 	Check(TrackCarry_Decide(false, true, false, false) == TrackCarryOutcome::Stayed, "standing on it, a wall in the way of the track sliding on: it stays, unhurt");
 	Check(TrackCarry_Decide(false, true, false, true) == TrackCarryOutcome::Crushed,
-		"standing on it, and its floor rising into it with no room above (a ceiling): crushed, as a lift squashes (Drake's review of 2c3ea017)");
+		"standing on it, and its floor rising into it with no room above (a ceiling): crushed, as a lift squashes (Drake's review of b4242c99)");
 	Check(TrackCarry_Decide(false, true, true, true) == TrackCarryOutcome::Carried, "standing on it with room for the whole move: carried, whatever the floor does");
 	Check(TrackCarry_Decide(false, false, true, false) == TrackCarryOutcome::Untouched && TrackCarry_Decide(false, false, false, true) == TrackCarryOutcome::Untouched,
 		"neither met nor standing on it: untouched, room or not");

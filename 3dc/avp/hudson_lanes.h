@@ -11,7 +11,7 @@
 // AS 1999's GAME. lanes=yes turns the alien ways off (floorislava=off) and NEWDYNAMICCOLLISIONS off, and changes nothing in the alien's
 // code: everything here only READS what the game's own code left (the alien's state and gravity, the waypoint code's Global_Route and
 // each box's contains_npc / contains_target flags from its last sweep, bh_waypoint.cpp). What AvPx still does differently from
-// Rebellion's 1999 code with those two off (Frost's audit of 2026-11-19, against 3364ee94): pfarlocs.cpp's fourth-corner height fix (#161)
+// Rebellion's 1999 code with those two off (Frost's audit of 2026-11-19, against 8674a888): pfarlocs.cpp's fourth-corner height fix (#161)
 // moves the far aux locations a far alien lands on; pheromone.cpp's door test differs when the door is not its AI module's first module;
 // near_wake.cpp wakes placed sleeping aliens near the player (not this run's alien). The header of hudson-lanes.txt says so too.
 //

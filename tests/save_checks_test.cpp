@@ -860,7 +860,7 @@ static void TestTheLoadersAsk()
 		loaders += CountOf(text, "Save_RestoreDynamics(");
 	}
 
-	// Secondary's read of a23b233f, S1 (added 2026-11-11 by Melanikus (Third) for the AvP port, SAVE-HOSTILE-1): all 28 loaders of a saved
+	// Secondary's read of 662c1e04, S1 (added 2026-11-11 by Melanikus (Third) for the AvP port, SAVE-HOSTILE-1): all 28 loaders of a saved
 	// dynamics block ask, the M79 grenade's too, and no file of the game's own code copies a saved one straight over. Every file is read,
 	// so a loader added later that copies one is found too.
 	Check(loaders == 28, ("all 28 loaders of a saved dynamics block put it back through the check (" + std::to_string(loaders) + ")").c_str());
@@ -1066,7 +1066,7 @@ static void TestTheLoadersHoldPlaces()
 		Check(Has(ReadSourceFile((std::string("3dc/avp/") + d.file + ".cpp").c_str()), d.call), (std::string(d.file) + ": " + d.call).c_str());
 	}
 
-	// Vasquez's review of ad8fc6e8 and the sweep again, every save block member holding a place at any depth: the wanderers' last place, the
+	// Vasquez's review of e3740be2 and the sweep again, every save block member holding a place at any depth: the wanderers' last place, the
 	// xenoborg's beams, the predator's laser sight and the player's weapon slots
 	for (char const *const npc : { "bh_alien", "bh_marine", "bh_predator", "bh_queen", "bh_xeno" })
 	{
