@@ -951,7 +951,9 @@ static void TheSunsWords()
 {
 	std::string const launch = ReadSourceFile("3dc/avp/win95/winmain.cpp");
 	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const sunWords = Between(launch, "// the air of the world from the start, -renderair=", "// the sun up from the start where it is wanted, -rendersunat=");
+	// from -renderair= to the block after -rendersunday=. It ended at -rendersunat= until 2026-12-07, when that word moved with the sun's
+	// other four to sun_launch_words.h (for the AvP port)
+	std::string const sunWords = Between(launch, "// the air of the world from the start, -renderair=", "// the bright line on the water's edge at the eye from the start");
 	// each word, and where winmain.cpp holds what follows it
 	char const *const words[][2] = { { "-renderair=", "airSwitch" }, { "-renderpulsar=", "pulsarSwitch" }, { "-renderlattice=", "latticeSwitch" },
 		{ "-renderdots=", "dotsSwitch" }, { "-rendersunshow=", "showSwitch" }, { "-rendersunday=", "daySwitch" }, { "-rendersunstart=", "startSwitch" } };
