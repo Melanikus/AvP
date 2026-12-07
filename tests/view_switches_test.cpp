@@ -807,6 +807,23 @@ static void TheVolumesSwitch()
 	Check(Has(buffer, "mainList->Draw((seeThroughAfter || wallsAreDue) ? RenderList::kSolid : RenderList::kEverything);") &&
 	      Has(buffer, "bool const seeThroughAfter = seeThroughLast || earlyWallsKept;"), "and the game's own way is as it was");
 	Check(Has(buffer, "if (solidsUseHeights && !seeThroughAfter && !wallsAreDue && mainList->GetSize())"), "and an early drawing still draws its glass");
+
+	// A list drawn early that keeps its walls in the surface pictures (KeepTheWallsOfAnEarlyDrawing) skips the glass above, so it draws its
+	// glass itself, after its walls are kept; and one whose walls weren't kept, on a frame whose pictures are drawn at its end after all,
+	// is counted in the shadow pass's report (added 2026-12-07 for the AvP port)
+	std::string::size_type const earlyPicturesDrawn = buffer.find("\t\tDrawSurfacePicturesForTheLamp();\n");
+	std::string::size_type const earlyListsCounted = buffer.find("\t\tif (surfacePicturesAreFromThisFrame)\n\t\t{\n\t\t\tearlyListsOfPictureFrames += earlyListsNotKeptThisFrame;\n"
+		"\t\t\tcornersDrawnEarlyWithoutPictures += cornersNotKeptThisFrame;\n\t\t}");
+	std::string const earlyFrameStart = Between(render, "void ThisFramesRenderingHasBegun()\n{", "R_BeginScene()");
+
+	Check(Has(buffer, "if (earlyWallsKept)\n\t{\n\t\tearlyListsOfPictureFrames++;\n\t\tKeepTheWallsOfAnEarlyDrawing();\n\n\t\tEditorFillForTheWorld(true);\n"
+		"\t\td3d.effectSystem->SetActive(d3d.mainEffect);\n\t\td3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);\n"
+		"\t\tmainList->Draw(RenderList::kSeeThrough);\n\t}"), "and one that keeps its walls in the surface pictures draws its glass after them");
+	Check(Has(buffer, "if (!toyFinalFlush && !earlyWallsKept && mainList->GetSize())\n\t{\n\t\tearlyListsNotKeptThisFrame++;\n"
+		"\t\tcornersNotKeptThisFrame += mainList->GetVertexCount();\n\t}"), "one whose walls aren't kept is noted, with its corners");
+	Check(earlyPicturesDrawn != std::string::npos && earlyListsCounted != std::string::npos && earlyPicturesDrawn < earlyListsCounted,
+		"and counted in the shadow pass's report once the frame's pictures are drawn after all");
+	Check(Has(earlyFrameStart, "\tearlyListsNotKeptThisFrame = 0;") && Has(earlyFrameStart, "\tcornersNotKeptThisFrame = 0;"), "and forgotten at each frame's start");
 	Check(Has(drawsHeights, "SurfaceNormals_UseList();\n\tSurfaceNormals_UseTangents();\n\n\tmainList->Draw(RenderList::kSolid, d3d.surfaceReliefDecl);\n\n\tSurfaceNormals_StopUsingTangents();\n\tSurfaceNormals_StopUsingList();"), "the two lists are attached for that one draw, and taken off straight after");
 	Check(Has(render, "ShadowReportIsDue()) && LightingNow != kLightingRelief;") && Has(render, "UNDERWATER_CHEATMODE || LightingNow == kLightingRelief)"), "and the fixed buffer stays out of this mode");
 

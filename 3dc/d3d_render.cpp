@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-07 for the AvP port:
+//   the shadow pass's report counts too a list drawn early before its frame's surface pictures were due, when they are drawn at the
+//   frame's end after all: its walls never reached them either
 // Modified 2026-12-06 for the AvP port:
 //   the console's PULSAR takes 100 to 120 turns a minute too, as it says, by reading its number with SunSums::PulsarTurnsFromWords
 //   the shadow pass's report counts the lists drawn early on a frame whose surface pictures may be drawn, and their corners that never
@@ -699,10 +702,16 @@ static int toyEarlyFlushes = 0;     // how often the lists were drawn before the
 static bool earlyFlushThisFrame = false;
 static long long earlyFlushesEver = 0;   // the same, never set back: AvPx's rain log line gives how many came in its 300 frames, which must be 0
 // THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port; see SurfacePicturesMayBeDrawnThisFrame): since the last report, the
-// lists drawn early on a frame whose surface pictures may be drawn, and how many of their corners never reached the pictures: must be 0
+// lists drawn early on a frame whose surface pictures may be drawn, and how many of their corners never reached the pictures: must be 0.
+// A list drawn before the frame's pictures were due counts too, when they are drawn after all (earlyListsNotKeptThisFrame, below)
 static int earlyListsOfPictureFrames = 0;
 static unsigned long long cornersDrawnEarlyWithoutPictures = 0;
 static bool surfacePicturesHoldEarlyWalls = false;   // a list drawn early this frame has put its walls into the surface pictures
+// A list drawn early whose walls were not kept, because the frame's surface pictures were not due when it went
+// (SurfacePicturesMayBeDrawnThisFrame said no): this frame's, and their corners. If the frame's last drawing draws the pictures after all,
+// those walls never reached them, and the report counts them with the rest (added 2026-12-07 for the AvP port)
+static int earlyListsNotKeptThisFrame = 0;
+static unsigned long long cornersNotKeptThisFrame = 0;
 static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device);
 static void KeepTheWallsOfAnEarlyDrawing();
 
@@ -908,6 +917,14 @@ static bool ExecuteBuffer()
 	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(d3d.lpD3DDevice);
 	bool const seeThroughAfter = seeThroughLast || earlyWallsKept;
 
+	// A list drawn early whose walls aren't kept, because the frame's pictures aren't due now: noted, in case they are drawn at the
+	// frame's end after all (the report then counts it, below)
+	if (!toyFinalFlush && !earlyWallsKept && mainList->GetSize())
+	{
+		earlyListsNotKeptThisFrame++;
+		cornersNotKeptThisFrame += mainList->GetVertexCount();
+	}
+
 	// The walls from the fixed buffer go once, after the solid polygons, whichever drawing of the frame gets there first. See static_scene.cpp.
 	bool const wallsAreDue = StaticScene_WallsAreDue();
 
@@ -1038,6 +1055,15 @@ static bool ExecuteBuffer()
 		ToyShadows_Draw();
 		ViewSwitches_ApplyAsked();
 		DrawSurfacePicturesForTheLamp();
+
+		// this frame's lists drawn early whose walls weren't kept: with the pictures drawn after all, those walls aren't in them, so the
+		// shadow pass's report counts them with the rest (its next report, when this frame's was written above)
+		if (surfacePicturesAreFromThisFrame)
+		{
+			earlyListsOfPictureFrames += earlyListsNotKeptThisFrame;
+			cornersDrawnEarlyWithoutPictures += cornersNotKeptThisFrame;
+		}
+
 		DrawTheSun();
 	}
 
@@ -5971,6 +5997,8 @@ void ThisFramesRenderingHasBegun()
 {
 	surfacePicturesAreFromThisFrame = false;
 	surfacePicturesHoldEarlyWalls = false;   // KeepTheWallsOfAnEarlyDrawing: no list of this frame has been drawn yet
+	earlyListsNotKeptThisFrame = 0;   // nor left out of the pictures
+	cornersNotKeptThisFrame = 0;
 	backdropClearedThisFrame = false;   // FillTheBackdrop: this frame's first backdrop fills the whole window
 	surfaceNormalsWereWrittenThisFrame = false;
 
@@ -10339,9 +10367,9 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 // (SurfacePictures_Draw), in the frame's last drawing. A list drawn before the end of the frame, because it was full (FlushLists), takes its
 // walls with it, so they never reach the pictures: the sun's pass and the black hole's read a pixel with nothing in the pictures as the sky
 // (lightSun.psh, lightHole.psh) and drew the sky over those walls, and no light or shadow added per pixel reached them. The level editor's
-// Strategy view, which can draw the whole level, did that on every frame. The game's control run drew no list early (its shadow pass
-// reports: 0 early flushes up to frame 1,200 on genshd1), but a game frame whose list fills up while its pictures are due is drawn early
-// the same way, and keeps its walls the same way.
+// Strategy view, which can draw the whole level, did that on every frame. A run of the game built from avpx_main on 2026-12-06, the black
+// hole's control run on genshd1, drew no list early (its shadow pass reports: 0 early flushes up to frame 1,200), but a game frame whose
+// list fills up while its pictures are due is drawn early the same way, and keeps its walls the same way.
 // So such a list puts its walls into the pictures before it goes (KeepTheWallsOfAnEarlyDrawing, below), and the frame's later drawings add
 // to them. This says whether the frame's pictures may be drawn at its end: by the shadow pass in the views that darken (ToyShadows_Draw),
 // or for the lamp or the sun (DrawSurfacePicturesForTheLamp), on a card that can, with the polygons' normals written this frame.
