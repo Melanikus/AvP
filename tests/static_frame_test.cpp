@@ -6,6 +6,8 @@
 
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   its Between is the shared one in source_slice.h, so a marker that isn't there is a failed check of its own (SOURCE-SLICE-1, #128)
+// Modified 2026-12-06 for the AvP port:
+//   the lines it reads where a list drawn early keeps its walls in the surface pictures (KeepTheWallsOfAnEarlyDrawing in d3d_render.cpp)
 #include <fstream>
 #include <sstream>
 #include <stdio.h>
@@ -532,7 +534,7 @@ static void CheckTheDrawing()
 	Check(Has(surfaceRoutes, "differences.largestColourStep"), "its line says how far a colour moved");
 	Check(Has(sceneRoutes, "differences.largestColourStep"), "and so does the scene's");
 	Check(Has(sceneRoutes, "SayWhereTheyDiffer(\"static scene compare\", frame, \"here\", where);"), "and the scene's says where");
-	Check(Has(render, "useStatic, MainDrawUsesHeights(), backwards);"), "the backwards goes on to the pictures");
+	Check(Has(render, "useStatic, MainDrawUsesHeights(), backwards,"), "the backwards goes on to the pictures");
 	Check(Has(pictures, "mainList->DrawOpaqueAgain(d3d.surfaceDecl, false, false, backwards);"), "and from there to the list");
 	Check(Has(pictures, "mainList->DrawOpaqueAgain(d3d.surfaceReliefDecl, true, march, backwards);"), "with relief pictures too, because normals draws that way and can take the route");
 	Check(Has(list, "RenderItem *it = &Items[backwards ? listIndex - 1 - i : i];"), "the list goes through its items from the end");
