@@ -295,7 +295,7 @@ static void TestSqueeze()
 	Check(TrackCarry_Decide(true, false, true, false) == TrackCarryOutcome::Pushed, "the same alien with room left: pushed, never hurt (the flicker he liked)");
 	bool const riderSolid = TrackCarry_IsSolid(true, true, true, true);
 	Check(!riderSolid && TrackCarry_Decide(false, true, !riderSolid, false) == TrackCarryOutcome::Carried,
-		"two riders carried together through a turn: never solid to each other, both carried (65747754)");
+		"two riders carried together through a turn: never solid to each other, both carried (8f7d21d9)");
 	Check(TrackCarry_IsSolid(true, true, false, true), "a rider that stayed where it is: in the way like anyone");
 	Check(!TrackCarry_IsSolid(true, false, false, true), "a dead body or an inanimate thing: never solid (rule 10)");
 	Check(!TrackCarry_IsSolid(true, true, false, false),

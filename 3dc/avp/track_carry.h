@@ -169,7 +169,7 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count);
 // needs to die if squished"; his pick, "Any squeeze kills"): what is solid for an object's room. Solid: the level, its static objects
 // (props and parked vehicles squash: "Yes, props squash"), and every living body: an alien, a predator, a marine, the player. Never solid:
 // a dead body (rule 10), an inanimate thing, and, for a rider, another rider carried with it this step (they move together: two riders
-// through a turn never squeeze each other, 65747754); a rider that stays where it is is in the way like anyone. So a man the hull pins
+// through a turn never squeeze each other, 8f7d21d9); a rider that stays where it is is in the way like anyone. So a man the hull pins
 // against a living body with no room left is crushed, as against a wall; with room left he isn't (the flicker he liked).
 // movingThing: it moves on its own (not the level, a prop or a parked vehicle); living: a body not dead (and not an inanimate thing);
 // carriedWithHim: moving with this rider this step (TrackCarry_MovesWithHim).

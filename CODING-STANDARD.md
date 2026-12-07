@@ -44,7 +44,7 @@ std::map<std::string, Picture>::const_iterator const found = pictures.find(name)
 
 **How we know:** pull request #56 failed its scan with 650 of 651 C and C++ files read. The one change after that was a single
 line in `tests/net_start_test.cpp`, `std::map<...>::iterator const held = ...` written as `const auto held = ...`, and the next scan
-read all 651 (commit `93574994`). #58 had hit the same form earlier (`custom_maps_test`, commit `642e0ae4`), but that fix changed
+read all 651 (commit `8a382e01`). #58 had hit the same form earlier (`custom_maps_test`, commit `642e0ae4`), but that fix changed
 two other forms at the same time, so it only agrees with this.
 
 **The third form,** found in December 2026: a class template partially specialised on `std::void_t<...>`, deriving from
