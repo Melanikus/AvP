@@ -39,8 +39,9 @@
 //     copies it as it copies a shape. Its animation is set up from the sub-shape itself, handed on as a chunk with children: it was cast
 //     to a whole shape, which a sub-shape isn't, and C++ leaves what that does undefined. (Added 2026-12-06 for the AvP port.)
 //
-//  8. Not about pictures either: the game finds a loaded shape by its name, through a table sorted by its letters added up. A level file
-//     can hold a name long enough to add up past what a signed int holds, which C++ leaves undefined, so they're added up unsigned.
+//  8. Not about pictures either: the game finds a loaded shape by its name. A level file can hold a name long enough to add up past
+//     what a signed int holds, which C++ leaves undefined; the game added a name's letters up to pick one of 64 lists, as an unsigned
+//     number. Now it keeps the names sorted and adds up nothing (shape_name_lookups_test), and such a name is still found by its name.
 //     (Added 2026-12-06 for the AvP port.)
 //
 //  9. A shape's texture names are the game's shape's own. A level file's shape gives back its names, and the list that held them, when it
@@ -1067,7 +1068,7 @@ static void TestALongShapeName()
 {
 	puts("8. a shape's name too long to add up as a signed int");
 
-	// The game finds a loaded shape by its name, through a table sorted by its letters added up. 8,421,505 letters of 255 add up past the
+	// The game finds a loaded shape by its name, once through lists picked by its letters added up. 8,421,505 letters of 255 add up past the
 	// most a signed int holds, 2,147,483,647, and a level file can hold a name that long (it may unpack to 32 MB). The longest such name in
 	// the game's own files is 26 letters.
 	std::string const name(8421505 + 2, (char)0xFF);
@@ -1094,11 +1095,11 @@ static void TestALongShapeName()
 	PurgeMSLShapeList();
 	mainshapelist = 0;
 
-	// The letters are added up as an unsigned number, which C++ lets start again from 0, where a signed one running over is undefined. On
-	// this compiler a signed one starts again from 0 too, so the run above can't tell the two apart, and the game's own text is checked.
+	// The names are kept sorted now, so nothing adds a name's letters up, signed or not. On this compiler a signed sum running over starts
+	// again from 0 as an unsigned one does, so the run above couldn't tell the two apart, and the game's own text is checked.
 	std::string const loader = ReadSourceFile("3dc/win95/chunk_load.cpp");
-	std::string const hash = Between(loader, "int ShapeInMSL::HashNameFunc(char const *nam)\n{", "\n}\n");
-	Check(Has(hash, "\tunsigned int v = 0;\n") && !Has(hash, "\tint v = 0;\n"), "the game adds up a shape's name as an unsigned number");
+	Check(!Has(loader, "HashNameFunc") && Has(loader, "by_name.lower_bound(nam)"),
+		"the game finds a shape's name in its sorted set, and adds up none of its letters");
 }
 
 // ---- 9. a shape's texture names are the game's shape's own ----
