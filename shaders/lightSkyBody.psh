@@ -15,6 +15,8 @@
 // to its star on its face and its dark side's light, and for a STAR what the air leaves of its light (.xyz) and 1 for the second sun (.w);
 // c6 its colour and the day's share; c7 its spin axis, and in .w a STAR's share of the sun's light.
 // Once for the pass: c8 to c11 the sky picture's lines and sizes; c12 to c15 the second sun's picture's, laid out as the sun's c3 to c6.
+// For a body in front of the sun (THE ECLIPSE'S LOOK): c17 to c20 per body; and for the pass, s6 the frame as the sun's pass left it and
+// c21 whether it was copied this frame (THE FRAME UNDER THE BODY).
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY (the planets proof's way). Think of a flat card held square to the way to the body, one unit from
 // the eye. The pixel's look meets that card somewhere; how far that is from the card's middle, across and up, in times the body's radius
@@ -37,6 +39,17 @@ float4 BodyLight  : register(c5);   // .xyz: the way to the star that lights it,
 float4 BodyColour : register(c6);   // .rgb: its colour, 0 to 1 (a planet's already times its star's). .w: how much of the sky's own light lies in front of it, 0 at night to 1 by day
 float4 BodyAxis   : register(c7);   // .xyz: the way its spin axis points, on its face: across, up, and toward the eye
                                     // .w, for a STAR: its share of the sun's light on the map (3dc/second_sun.h), 0 for none. Read only for a star
+// A BODY IN FRONT OF THE SUN HIDES ITS DISC BY DAY (below): c17 and c18, past the c16 the smooth lens's proof has
+float4 SunDisc    : register(c17);  // .xyz: the way to the sun, as the camera sees it. .w: the cosine of its drawn disc's outer edge; 2 for a body not in front of it
+float4 SunDiscIn  : register(c18);  // .x: the cosine of the disc's inner edge, where it is drawn whole; 3 for a body not in front of it
+// THE ECLIPSE'S LOOK (below): c19 and c20, for the body covering the sun most; all 0 for any other
+float4 Eclipse    : register(c19);  // .x THE CORONA's strength, 0 to 1; .y THE DIAMOND RING's; .z the sun's drawn radius on the card;
+                                    // .w how much of the sun it covers, 0 to 1 (THE GLARE)
+float4 SunColour  : register(c20);  // .rgb: the sun's own colour, 0 to 1
+// THE FRAME UNDER THE BODY (below): the frame as the sun's pass left it, read just outside the sun's disc, and c21.x 1 when it was copied this
+// frame (3dc/pixel_lights.cpp, THE FRAME FOR A BODY IN FRONT OF THE SUN)
+sampler2D FrameAfterSun : register(s6);
+float4    FrameCopy     : register(c21);
 
 // THE OTHER STARS' LIGHT ON THE MAP (added 2026-12-08 for the AvP port, star system slice 5; 3dc/second_sun.h says what each star does and
 // works out its share). The sun lights the map in its own pass. THE SECOND SUN, the star giving the most light after it, is lit here exactly as
@@ -89,8 +102,65 @@ static const float kBandsDarker = 0.22f;
 // How much of a body the sky's light in front of it hides by day: all of it. The sky's light by day is the air's own glow between the eye
 // and the body, and behind the body is only dark space, so a body takes nothing of the sky away: its dark side is the sky's own colour, as
 // our Moon's is by day, and only its lit side shows, adding its light. Real. (At 0.85, the first proof drew the dark side as a grey disc
-// darker than the sky.) Not yet done: a sun behind a body by day shows through it, since its light here is the sky's; a later step
+// darker than the sky.)
+// ONLY THE BODY HIDES THE STAR, AND THE STAR IS NEVER DRAWN BLACK (2026-12-08: "where is the brightness 'moon shape' of the sun coming
+// out? Shader bug"). The sun's disc is drawn before the bodies, by the sun's pass. Where a body nearer than the sun covers the sun's drawn
+// disc, it hides all of what is there and shows the sky in its place: the frame as the sun's pass left it, read just outside the sun's disc
+// along the line from its middle (THE FRAME UNDER THE BODY), so the sky and the sun pass's own light round the sun but none of its disc.
+// By day the rest of the body's face lets the sky through (kDayHides), so its face is one even surface and nothing on it marks the star
+// behind it. Only the body's own drawn disc hides the star; the light on the map is measured on the same drawn discs (3dc/eclipse_sums.h,
+// what an eclipse is here), so the bright sliver at the body's edge and the light agree. The disc left showing keeps its own brightness
+// (sun_light.cpp, THE DISC KEEPS ITS OWN BRIGHTNESS UNDER A COVER).
 static const float kDayHides = 1.0f;
+
+// THE ECLIPSE'S LOOK (2026-12-08, asked for with pictures of real eclipses: "they see the this 'aura' hiting our eyes/atmosphere"). Only
+// on the per-pixel lighting (this pass is never drawn on the classic Gouraud look). Its numbers are picked for the look.
+// THE CORONA: at totality, a pale halo of streamers round the star, falling to a tenth by about kCoronaFall of its radius (longer along a
+// streamer), much dimmer than the star, pearly white, with a little more light hugging the disc (kCoronaHug, gone a fifth of its radius
+// out: "last moment, brighter"). The sun's real corona is seen so; A RED GIANT'S OWN CORONA IS WEAK, and this one is drawn FOR THE LOOK.
+// Its streamers are soft and uneven, not petals ("it's bright but not that hard"): their lengths from a noise round the star
+// (CoronaNoise), three sizes of it added, their brightness changed only a little by it.
+// THE CORONA'S SHADE: it is centred on the star, and shows only outside the body in front's own drawn disc, so as the star slides behind,
+// the side where its edge is nearest the body's edge shows brighter and the far side dimmer, and that crosses over as it passes.
+// THE CHROMOSPHERE ("Keep it, made deliberate"): a thin red ring kChromoWide of the star's radius just outside its disc, with the corona and
+// under the same shade, so it shows at the body's edge near the start and end of totality, as a real star's does.
+// THE GLARE (his "aura"): what is left of the disc glares, as the clear sun's glow does: a soft light round the middle of the crescent (it
+// moves from the sun's middle out toward its edge, away from the body's middle, as the cover grows), as strong as the share of the disc
+// showing, fading in as the sun pass's own glow fades out (EclipseSums::GlowKept). It is in the eye and the air, so nothing in front hides it.
+// THE DIAMOND RING: as the cover reaches the whole disc and as it leaves it, the last point of the disc's edge flares, about a second each
+// way at the eclipse test's pace (Eclipse.y): kRingBright times the sun's colour, whitened, in a spot kRingSpot of the disc's radius, in a
+// softer halo kRingHalo wide.
+static const float kCoronaBright = 0.65f;
+static const float kCoronaHug    = 0.35f;
+static const float kCoronaFall   = 1.20f;
+static const float kChromoWide   = 0.05f;
+static const float kChromoBright = 0.90f;
+static const float kGlareBright  = 0.45f;
+static const float kGlareWide    = 0.20f;
+
+// a number from 0 to 1 for each whole number, with no pattern the eye finds: lightSun.psh's MadeRandom sums on a picked mix of it
+float CoronaRandom(float whole)
+{
+    float mixed = whole * 0.1031f + 0.3713f;
+    float once  = frac(mixed * (mixed * 53.17f + 13.71f));
+
+    return frac((once + mixed) * (once * 71.13f + 31.7f));
+}
+
+// THE CORONA'S NOISE round the star: turn is how far round, 0 to 1, and cells how many soft steps the noise takes in one round; it comes
+// back to where it started, so there is no seam
+float CoronaNoise(float turn, float cells)
+{
+    float at    = frac(turn) * cells;
+    float whole = floor(at);
+    float part  = at - whole;
+    float eased = part * part * (3.0f - 2.0f * part);
+
+    return lerp(CoronaRandom(whole), CoronaRandom(fmod(whole + 1.0f, cells)), eased);
+}
+static const float kRingBright   = 3.0f;
+static const float kRingSpot     = 0.10f;
+static const float kRingHalo     = 0.45f;
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
@@ -140,8 +210,58 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         light = BodyColour.rgb * BodyAcross.w * bands * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
     }
 
-    // what is behind it hidden: all of it at night, less by day
-    float hides = inside * (1.0f - kDayHides * BodyColour.w);
+    // what is behind it hidden: all of it at night, less by day; and all of it, day or night, where it is in front of the sun's disc (above),
+    // its soft edge too (hidden by its own fade, that edge left a thin ring showing: THE CHROMOSPHERE is now drawn on purpose instead)
+    float onSunDisc = smoothstep(SunDisc.w - 0.00015f, SunDisc.w, dot(ray, SunDisc.xyz));
+
+    // ONLY THE BODY'S OWN DRAWN DISC HIDES THE STAR (above): where its disc covers the sun's, all of what was there is hidden, and by day its
+    // face there is the sky (underBody, below), never black; with no copy this frame it is its own dark face, as at night
+    float  hideStar = onSunDisc * inside;
+    float  hides    = max(inside * (1.0f - kDayHides * BodyColour.w), hideStar);
+
+    // THE CORONA AND THE DIAMOND RING (above), round the sun's middle: this pixel's place there in the sun's drawn radii, and its angle round
+    // it on the sky, from the sky's up
+    float3 onSun   = ray / max(dot(ray, SunDisc.xyz), 0.01f) - SunDisc.xyz;
+
+    // THE SKY UNDER THE BODY, OVER THE SUN'S DISC (THE FRAME UNDER THE BODY, above): the copy read just outside the disc's drawn edge (1.06
+    // times its outer radius, picked), along the line from the sun's middle through this pixel, so it holds the sky and the sun pass's sky light round
+    // the sun but none of its disc; where that point is on the screen, as lightBend.fxh finds one
+    float  rimCard  = sqrt(saturate(1.0f - SunDisc.w * SunDisc.w)) / max(SunDisc.w, 0.01f) * 1.06f;
+    float3 outward  = (dot(onSun, onSun) > 0.0000001f) ? normalize(onSun) : float3(1.0f, 0.0f, 0.0f);
+    float3 rimRay   = SunDisc.xyz + outward * rimCard;
+    float2 rimView  = rimRay.xy / (max(rimRay.z, 0.001f) * max(Screen.zw, 0.001f));
+    float2 rimPlace = float2(0.5f + 0.5f * rimView.x, 0.5f - 0.5f * rimView.y) + 0.5f * Screen.xy;
+    float3 underBody = tex2Dlod(FrameAfterSun, float4(saturate(rimPlace), 0.0f, 0.0f)).rgb * (FrameCopy.x * BodyColour.w * hideStar);
+    float  sunR    = length(onSun) / max(Eclipse.z, 0.0001f);
+    float3 sunSide = cross(SunDisc.xyz, SkyUp.xyz);
+    sunSide = (dot(sunSide, sunSide) > 0.000001f) ? normalize(sunSide) : float3(1.0f, 0.0f, 0.0f);
+    float  aroundSun = atan2(dot(onSun, cross(sunSide, SunDisc.xyz)), dot(onSun, sunSide));
+    float  turn      = aroundSun / 6.2831853f + 0.5f;
+    float  streamers = 0.55f * CoronaNoise(turn, 9.0f) + 0.30f * CoronaNoise(turn, 23.0f) + 0.15f * CoronaNoise(turn, 51.0f);
+    float  outside   = smoothstep(0.97f, 1.06f, sunR);
+
+    // the body's middle on the sun's card, and THE CORONA'S SHADE (above): the body's own drawn disc (fromMiddle, in its radii), soft-edged
+    float3 bodyOnSun = BodyWay.xyz / max(dot(BodyWay.xyz, SunDisc.xyz), 0.01f) - SunDisc.xyz;
+    float  shaded    = 1.0f - smoothstep(0.96f, 1.04f, fromMiddle);
+    float  corona    = Eclipse.x * outside * (1.0f - shaded) * (kCoronaBright * (0.75f + 0.25f * streamers) *
+                       exp(-(sunR - 1.0f) * 2.3f / (kCoronaFall * (0.5f + 1.1f * streamers))) + kCoronaHug * exp(-(sunR - 1.0f) * 11.5f));
+    float3 pearl     = float3(1.0f, 0.97f, 0.93f);
+    float  chromo    = Eclipse.x * kChromoBright * (1.0f - shaded) * smoothstep(0.985f, 1.005f, sunR) * (1.0f - smoothstep(1.0f + 0.5f * kChromoWide, 1.0f + kChromoWide, sunR));
+
+    // the ring's spot: on the disc's edge, the way from the body's middle through the sun's, where the last of the disc shows
+    float3 away      = (dot(bodyOnSun, bodyOnSun) > 0.0000001f) ? -normalize(bodyOnSun) : sunSide;
+    float  fromSpot  = length(onSun - away * Eclipse.z) / max(Eclipse.z, 0.0001f);
+    float  ringLight = Eclipse.y * (kRingBright * exp(-(fromSpot * fromSpot) / (kRingSpot * kRingSpot)) +
+                       0.6f * exp(-(fromSpot * fromSpot) / (kRingHalo * kRingHalo)));
+    // THE GLARE (above): round the crescent's middle, which moves from the sun's middle toward its edge, away from the body, as the cover
+    // grows (a picked curve of the cover, in the sun's drawn radii), as strong as the share showing, fading in over the first part of it
+    float  cover     = saturate(Eclipse.w);
+    float  fromGlare = length(onSun - away * Eclipse.z * (0.4f * cover + 0.5f * cover * cover)) / max(Eclipse.z, 0.0001f);
+    float  glareIn   = smoothstep(0.0f, 0.15f, cover) * (1.0f - cover);
+    float  glare     = glareIn * (kGlareBright * exp(-(fromGlare * fromGlare) / 0.8f) + kGlareWide * exp(-(fromGlare * fromGlare) / 6.0f));
+
+    float3 eclipseLight = pearl * corona + float3(1.0f, 0.25f, 0.18f) * chromo + lerp(SunColour.rgb, float3(1.0f, 1.0f, 1.0f), 0.6f) * ringLight +
+                          SunColour.rgb * glare;
 
     // THE OTHER STARS' LIGHT ON THE MAP (above): a star with a share, on a pixel where something was drawn. Its alpha there is 0, so it only
     // adds: the texture's colour times the star's light, what the air leaves of it, its share, and how much of it this place gets
@@ -174,5 +294,5 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         onMap = colour.rgb * BodyColour.rgb * BodyLight.xyz * BodyAxis.w * here;
     }
 
-    return float4(light * shown + onMap, hides * shown);
+    return float4((light + eclipseLight + underBody) * shown + onMap, hides * shown);
 }

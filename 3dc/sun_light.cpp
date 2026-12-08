@@ -20,6 +20,7 @@
 #include "sun_light.h"
 #include "sun_casters.h"
 #include "second_sun.h"
+#include "eclipse_sums.h"
 #include "star_system.h"
 #include "static_level.h"
 #include "TextureManager.h"
@@ -109,6 +110,11 @@ static ULONGLONG systemSkyAt = 0;
 static StarSystem::InTheSky systemSky[StarSystem::kMostBodies];
 static int systemSkyCount = 0;
 static double systemSunWidth = 0.0;   // how wide the sun looks, in degrees: its true width on the sky
+static double systemSunCovered = 0.0;   // how much of the sun's disc nearer bodies cover this moment, 0 to 1 (StarSystem::SunCovered)
+// EACH STAR'S COVER (PlaceFromTheSystem): how much of each star's disc nearer bodies cover, 0 to 1, by its place in systemSky (0 for a body
+// that is not a star); and the share of all the stars' light on the map left uncovered, 0 to 1 (1 with nothing covered, or no system)
+static double systemCovered[StarSystem::kMostBodies];
+static double systemStarsLeft = 1.0;
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether the stars but the sun light the map, whether
 // the second sun casts its shadows, and how many times as strongly they light it. As second_sun.h's Words start, unless the launch words
 // say otherwise (SunLight_SetOtherStars)
@@ -117,11 +123,15 @@ static bool secondSunShadows = true;
 static float otherStarsBoost = 1.0f;
 static double systemHours = 0.0;      // the system's hour, for the log
 
+static double DrawnWidthOf(const StarSystem::InTheSky &sky);
+
 // Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
 // inside is on no sky at all: it is taken as far under the horizon, a night
 static void PlaceFromTheSystem()
 {
 	ULONGLONG const now = GetTickCount64();
+
+	bool const starting = !systemStartedAt;   // the system's first frame: the log says the stars' light at load (below)
 
 	if (!systemStartedAt)
 	{
@@ -142,6 +152,18 @@ static void PlaceFromTheSystem()
 	systemSkyCount = StarSystem::SkyAt(systemNow, clock, systemSky, StarSystem::kMostBodies);
 	placeHeight = -90.0f;
 	systemSunWidth = 0.0;
+	systemSunCovered = 0.0;
+
+	// THE COVER IS THE DRAWN ONE (ruled 2026-12-08: "the light on the map follows the same drawn overlap"; eclipse_sums.h): every cover
+	// below is measured with each star at the width it is drawn (DrawnWidthOf), so the share of a star's disc a body hides on the screen is
+	// the share of its light taken, and its totality is when the drawn body covers its drawn disc
+	StarSystem::InTheSky drawnSky[StarSystem::kMostBodies];
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		drawnSky[which] = systemSky[which];
+		drawnSky[which].width = DrawnWidthOf(systemSky[which]);
+	}
 
 	for (int which = 0; which < systemSkyCount; which++)
 	{
@@ -150,7 +172,109 @@ static void PlaceFromTheSystem()
 			placeDirection = (float)systemSky[which].bearing;
 			placeHeight = (float)systemSky[which].height;
 			systemSunWidth = systemSky[which].width;
+
+			// A BODY IN FRONT OF THE SUN DIMS THE MAP'S LIGHT BY THE PART IT COVERS (ruling 3, 2026-12-07): its share of the sun's disc as
+			// drawn (above), from the same sums that place them (StarSystem::SunCovered). The light, the shadows with it, the sky's light on
+			// the map and the glow round the sun take the part left (SunLight_ForThisFrame); and THE SKY DARKENS TOO (ruled 2026-12-08:
+			// "Sky darkens too"): the level's own sky takes it as well (SunLight_SkyLeft)
+			systemSunCovered = StarSystem::SunCovered(drawnSky, systemSkyCount, which);
 		}
+	}
+
+	// EACH STAR'S COVER, AND THE STARS' LIGHT LEFT (asked for 2026-12-08: "You eclipsed only of the two suns"; picked the same day:
+	// "Giant covered, blue left"). Every star's own cover, by the same sums as the sun's (StarSystem::SunCovered measures any star's disc
+	// against the bodies nearer than it), and the share of all the stars' light left: each star's light (the sun's 1, another's its share of
+	// the sun's, SecondSun::ShareOf) while its rays reach the map (SunSums::DirectLeft), less the part covered. The level's sky goes by that
+	// share (SunLight_SkyLeft), so a covered sun with another star still up dims the sky by the light lost, not all of it
+	int sunEntry = -1;
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		sunEntry = (systemSky[which].body == systemSun) ? which : sunEntry;
+	}
+
+	double lights[StarSystem::kMostBodies], covers[StarSystem::kMostBodies], lightLeft = 0.0;
+	int colours[StarSystem::kMostBodies][3];
+	int stars = 0;
+	bool anyCovered = false;
+	std::string shares;
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		systemCovered[which] = 0.0;
+
+		if (systemSky[which].kind != StarSystem::kStar)
+		{
+			continue;
+		}
+
+		systemCovered[which] = (which == sunEntry) ? systemSunCovered : StarSystem::SunCovered(drawnSky, systemSkyCount, which);
+
+		// THE MIXED LIGHT (asked for 2026-12-08: the map's colour as one star or the other is covered): each star's light on the map now
+		// and its own colour, before the air (EclipseSums::StarsLightLeft)
+		StarSystem::Body const &star = systemNow.bodies[systemSky[which].body];
+		double const share = (which == sunEntry) ? 1.0 : (sunEntry >= 0) ? SecondSun::ShareOf(systemNow, systemSky[which], systemSky[sunEntry]) : 0.0;
+
+		lights[stars] = share * (double)SunSums::DirectLeft((float)systemSky[which].height);
+		covers[stars] = systemCovered[which];
+		colours[stars][0] = star.red;
+		colours[stars][1] = star.green;
+		colours[stars][2] = star.blue;
+		lightLeft += lights[stars] * (1.0 - systemCovered[which]);
+		anyCovered = anyCovered || systemCovered[which] > 0.0;
+		stars++;
+	}
+
+	EclipseSums::LightLeft const left = EclipseSums::StarsLightLeft(lights, covers, colours, stars);
+
+	systemStarsLeft = left.share;
+
+	// each star's share of the light on the map now, and their mixed colour with its brightest part at 255
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		if (systemSky[which].kind == StarSystem::kStar)
+		{
+			double const share = (which == sunEntry) ? 1.0 : (sunEntry >= 0) ? SecondSun::ShareOf(systemNow, systemSky[which], systemSky[sunEntry]) : 0.0;
+			double const lightNow = share * (double)SunSums::DirectLeft((float)systemSky[which].height) * (1.0 - systemCovered[which]);
+
+			shares += std::string(shares.empty() ? "" : ", ") + systemNow.bodies[systemSky[which].body].name + " " +
+					  std::to_string((int)((lightLeft > 0.0 ? lightNow / lightLeft : 0.0) * 100.0 + 0.5)) + "%";
+		}
+	}
+
+	std::string const colour = (left.colour[0] + left.colour[1] + left.colour[2] > 0) ? std::to_string(left.colour[0]) + " " + std::to_string(left.colour[1]) +
+		" " + std::to_string(left.colour[2]) : std::string("none");
+
+	if (starting)
+	{
+		LogString("star system: at load, the stars' light on the map: " + shares + "; their mixed colour " + colour + " (each star's own colour by its light, "
+				  "before the air, the brightest part at 255)");
+	}
+
+	// said in the log about once a second while anything covers a star, and once as all come clear again: the sun's line as before, then
+	// each other star's cover and the share of all the stars' light left, which the sky takes
+	static ULONGLONG coverSaidAt = 0;
+	static bool wasCovered = false;
+
+	if ((anyCovered && now - coverSaidAt >= 1000) || (wasCovered && !anyCovered))
+	{
+		std::string others;
+
+		for (int which = 0; which < systemSkyCount; which++)
+		{
+			if (systemSky[which].kind == StarSystem::kStar && which != sunEntry)
+			{
+				others += std::string("; ") + systemNow.bodies[systemSky[which].body].name + " is " + std::to_string((int)(systemCovered[which] * 100.0 + 0.5))
+						  + "% covered, so its light is " + std::to_string((int)((1.0 - systemCovered[which]) * 100.0 + 0.5)) + "%";
+			}
+		}
+
+		coverSaidAt = now;
+		LogString("star system: hour " + std::to_string((long long)systemHours) + "; the sun is " + std::to_string((int)(systemSunCovered * 100.0 + 0.5))
+				  + "% covered by nearer bodies, so its light is " + std::to_string((int)((1.0 - systemSunCovered) * 100.0 + 0.5)) + "%" + others
+				  + "; all the stars' light left " + std::to_string((int)(systemStarsLeft * 100.0 + 0.5)) + "%, and the sky keeps that share; the light on "
+				  "the map now: " + shares + "; its mixed colour " + colour);
+		wasCovered = anyCovered;
 	}
 }
 
@@ -293,18 +417,25 @@ void SunLight_SetSkyLeft(float share)
 
 float SunLight_SkyLeft()
 {
-	return skyLeft;
+	// THE SKY DARKENS TOO (ruled 2026-12-08: "Sky darkens too", for a body in front of a star system's sun): the share times the share of
+	// all the stars' light left uncovered (systemStarsLeft, PlaceFromTheSystem; 1 with no star system on). With one sun, at full cover the
+	// level's sky goes dark and, at a quarter or less, its stars come out (SunLight_HidesTheStars), as in a real total eclipse; with a
+	// second star still up, it dims by the light lost
+	return skyLeft * (float)systemStarsLeft;
 }
 
 // Whether the star is a black hole (sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for the AvP port)
 static bool holeAsked = false;
 
-// The share of the air's own colour left in the sky: the star's share, but none at all at a quarter or less. A tenth of an orange
+// The share of the air's own colour left in the sky: the star's share (less what a body in front of the sun covers: SunLight_SkyLeft),
+// but none at all at a quarter or less. A tenth of an orange
 // sky is still a brown one behind the stars (asked: "why is the background brown and not black?"), and that little light is a night.
 // Under a black hole it is always night, whatever the share: a hole gives no light (ruled 2026-12-06, "blackholes light up nothing")
 static float AirColourLeft()
 {
-	return (!holeAsked && skyLeft > 0.25f) ? skyLeft : 0.0f;
+	// the night rule (a quarter or less is a night) is the star's share's, as the level or a launch word set it; what a body in front of a
+	// star system's sun takes darkens it smoothly, with no flip (ruled 2026-12-08, of an eclipse: "Smooth fade")
+	return (!holeAsked && skyLeft > 0.25f) ? SunLight_SkyLeft() : 0.0f;
 }
 
 const SunSums::Air &SunLight_AirNow()
@@ -786,6 +917,8 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemOn = false;
 	systemSkyCount = 0;
 	systemStartedAt = 0;
+	systemSunCovered = 0.0;
+	systemStarsLeft = 1.0;
 
 	if (!system || StarSystem::SunOf(*system) < 0)
 	{
@@ -1157,8 +1290,10 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	SunSums::WayToSunForCamera(view, wayToSun, &numbers[0]);
 	numbers[3] = SunSums::HowLow(placeHeight);   // how low the sun is, 0 to 1: its glow in the sky grows with this (sunPass.fxh)
 
-	// a pulsar's light comes and goes as it turns (SunLight_PulseNow: 1 for any other star)
-	float const pulse = SunLight_PulseNow();
+	// a pulsar's light comes and goes as it turns (SunLight_PulseNow: 1 for any other star); and a body in front of a star system's sun takes
+	// the part it covers (systemSunCovered: 0 with no system on) from the light, the shadows, the sky's light on the map, and the disc and
+	// its glow, which are all made from this below. The level's own sky takes it through SunLight_SkyLeft
+	float const pulse = SunLight_PulseNow() * (float)(1.0 - systemSunCovered);
 	float const strength = (float)sunNow.strength / 100.0f * pulse;
 
 	// the sun's own colour, less what the air takes at this height: a low sun is redder and dimmer (sun_light.h, LeftByTheAir)
@@ -1217,6 +1352,22 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		}
 
 		SunSums::SkyLook(air, star, placeHeight, overhead, skyLook);
+
+		// THE DISC KEEPS ITS OWN BRIGHTNESS UNDER A COVER (asked for 2026-12-08): a star's surface is as bright per pixel however much of it
+		// is covered, so its disc's colour is made from the strength with no cover in it, and the body in front is drawn over the part it
+		// covers (lightSkyBody.psh, ONLY THE BODY HIDES THE STAR). The light on the map, its shadows and the glow keep the share left (pulse)
+		if (systemSunCovered > 0.0)
+		{
+			float const whole = (float)sunNow.strength / 100.0f * SunLight_PulseNow();
+			float const uncovered[3] = { (float)sunNow.red / 255.0f * whole * air.through[0], (float)sunNow.green / 255.0f * whole * air.through[1],
+				(float)sunNow.blue / 255.0f * whole * air.through[2] };
+			float look[SunSums::kSkyLookNumbers];
+
+			SunSums::SkyLook(air, uncovered, placeHeight, overhead, look);
+			skyLook[12] = look[12];
+			skyLook[13] = look[13];
+			skyLook[14] = look[14];
+		}
 
 		// the star's own size in the sky, and a halo round one that is only a point
 		// from under a lattice the world sits closer, and the star is wider (sun_light.h, HOW THICK A LATTICE IS)
@@ -1281,6 +1432,10 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		skyLook[SunSums::kSkyLookHole + 2] = (holeAsked && AirColourLeft() <= 0.0f) ? SunSums::kHoleNightBrighter : 0.0f;
 		skyLook[SunSums::kSkyLookHole + 3] = holeAsked ? SunSums::kHoleBends : 0.0f;
 		float const glowLeft = latticeMirror && underALattice ? 0.35f : powf(leftByTheLattice, 0.2f);
+		// THE GLARE ROUND THE CRESCENT (asked for 2026-12-08: "they see the this 'aura'"): as a body starts to cover a star system's sun, the
+		// glow round the sun's middle fades out (EclipseSums::GlowKept), and the covering body's pass draws a glare round what is left of the
+		// disc instead (lightSkyBody.psh, THE GLARE), which fades in as this fades out
+		float const glowKept = EclipseSums::GlowKept(systemSunCovered);
 
 		// the disc's colour also feeds a point star's halo and a pulsar's jets, which reach far from the star: they go out over one
 		// degree once the whole disc is under the horizon, where the disc itself can no longer be seen to change
@@ -1292,7 +1447,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		{
 			// the horizon's colour and the glow round the star are the sky's too: left the share the sky is left
 			skyLook[4 + colour] *= AirColourLeft();
-			skyLook[8 + colour] *= glowLeft * skyLeft;
+			skyLook[8 + colour] *= glowLeft * skyLeft * glowKept;
 			skyLook[12 + colour] *= discLeft * stillUp;
 		}
 
@@ -1479,6 +1634,22 @@ static bool SkyPictureForTheStars(LPDIRECT3DDEVICE9 device, float *skyNumbers, I
 	return true;
 }
 
+// HOW WIDE A BODY IS DRAWN, in degrees (EclipseSums::DrawnWidth), from under a lattice wider by how much closer the world sits, as the sun's
+// disc is: a star by the square root of its true width, a planet or a moon at its true width
+static double DrawnWidthOf(const StarSystem::InTheSky &sky)
+{
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	float const closer = underALattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
+
+	return EclipseSums::DrawnWidth(sky.width, sky.kind == StarSystem::kStar, closer);
+}
+
+// How much of the system's sun the bodies in front of it cover on the screen now, 0 to 1 (sun_light.h)
+float SunLight_SunCovered()
+{
+	return systemOn ? (float)systemSunCovered : 0.0f;
+}
+
 // THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh,
 // ported by hand from the planets proof of 2026-12-06, with no pictures). One pass over the screen for each body but the sun, the farthest
 // first, after the sun's pass, which draws the sun itself. Each gets kSkyBodyNumbers numbers (lightSkyBody.psh says what each is), in the
@@ -1562,6 +1733,70 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// over kWidestDisc of ours; a width that is not a number gets the smallest
 	float const closer = underALattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
 
+	// A BODY IN FRONT OF THE SUN (2026-12-08: an eclipse by day showed the sun through the body in front of it): the way to the sun, as the
+	// camera sees it, and the cosines of its drawn disc's inner and outer edges (lightSun.psh's kDiscInsideDegrees and kDiscOutsideDegrees,
+	// 1.5 and 1.8 degrees, times its drawn width; a diffusing lattice spreads the sun's disc a little wider, which this doesn't follow).
+	// Each body nearer than the sun gets them
+	float sunWay[3] = { 0.0f, 0.0f, 0.0f };
+	float sunInside = 3.0f, sunOutside = 2.0f;   // past any cosine: no disc to hide
+	double sunKm = -1.0;
+	// THE ECLIPSE'S LOOK (2026-12-08; lightSkyBody.psh says each): the sun's drawn radius on the card and its own colour; which body covers
+	// it most (the nearest middle among the nearer bodies that touch its drawn disc), and the corona's and the diamond ring's strengths
+	float sunDrawnRadius = 0.0f, sunColour[3] = { 0.0f, 0.0f, 0.0f };
+	int coverBody = -1;
+	float corona = 0.0f, ring = 0.0f;
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		StarSystem::InTheSky const &sky = systemSky[which];
+
+		if (sky.body == systemSun)
+		{
+			// its drawn width in times ours (EclipseSums::DrawnWidth gives degrees across, to the middle of the soft edge each side)
+			double const sunDrawn = EclipseSums::DrawnWidth(sky.width, true, closer) / (2.0 * 1.65);
+
+			SunSums::WayToSunForCamera(view, sky.way, sunWay);
+			sunInside = (float)cos(1.5 * (double)sunDrawn * StarSystem::kDegree);
+			sunOutside = (float)cos(1.8 * (double)sunDrawn * StarSystem::kDegree);
+			sunKm = sky.distanceKm;
+			// the drawn disc's radius is taken half way across its soft edge, 1.65 times its drawn width, as a star body's is below
+			sunDrawnRadius = (float)tan(1.65 * (double)sunDrawn * StarSystem::kDegree);
+			sunColour[0] = (float)systemNow.bodies[sky.body].red / 255.0f;
+			sunColour[1] = (float)systemNow.bodies[sky.body].green / 255.0f;
+			sunColour[2] = (float)systemNow.bodies[sky.body].blue / 255.0f;
+		}
+	}
+
+	int sunAtHere = -1;
+	double coverApart = 1e9;
+
+	for (int other = 0; other < systemSkyCount; other++)
+	{
+		sunAtHere = (systemSky[other].body == systemSun) ? other : sunAtHere;
+	}
+
+	for (int which = 0; which < systemSkyCount && sunAtHere >= 0; which++)
+	{
+		StarSystem::InTheSky const &sky = systemSky[which];
+		StarSystem::InTheSky const &sun = systemSky[sunAtHere];
+		double const dot = (double)sky.way[0] * sun.way[0] + (double)sky.way[1] * sun.way[1] + (double)sky.way[2] * sun.way[2];
+		double const apart = acos(dot > 1.0 ? 1.0 : dot < -1.0 ? -1.0 : dot) / StarSystem::kDegree;
+
+		if (which != sunAtHere && sky.distanceKm < sun.distanceKm && apart < (DrawnWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)
+		{
+			coverApart = apart;
+			coverBody = which;
+		}
+	}
+
+	// THE CORONA shows as the cover reaches the whole disc; THE DIAMOND RING flares as it nears the whole and goes as it gets there, about a
+	// second each way at the eclipse test's pace. Picked. AN ANNULAR ECLIPSE HAS NEITHER: a body narrower than the star never covers it
+	// whole (each at its drawn width), a ring of the star stays round it, and neither is drawn for it (EclipseSums)
+	bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && DrawnWidthOf(systemSky[coverBody]) >= DrawnWidthOf(systemSky[sunAtHere]);
+
+	corona = EclipseSums::CoronaStrength(systemSunCovered, coversWhole);
+	ring = EclipseSums::RingStrength(systemSunCovered, coversWhole);
+
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
 	int count = 0;
 
@@ -1638,6 +1873,8 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			SunSums::LeftByTheAir(height, air.lossInOneAir, leftByTheAir);
 
 			starShare = (share > 0.0) ? (float)share * strength * SunSums::DirectLeft(height) * air.raysKept * leftByTheLattice * otherStarsBoost : 0.0f;
+			// and a body in front of it takes the part it covers, from its light and its shadows (EACH STAR'S COVER, PlaceFromTheSystem)
+			starShare *= (float)(1.0 - systemCovered[which]);
 			lightOnFace[0] = leftByTheAir[0] * air.through[0];
 			lightOnFace[1] = leftByTheAir[1] * air.through[1];
 			lightOnFace[2] = leftByTheAir[2] * air.through[2];
@@ -1670,17 +1907,28 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		// A GAS GIANT HAS BANDS: a planet wider than 50,000 km (ours are 49,000 km and up; the rocky ones 13,000 km and under). Real in kind;
 		// the line between is picked
 		bool const giant = !star && body.sizeKm > 50000;
+		// in front of the sun: nearer than it (above)
+		bool const coversSun = sunKm > 0.0 && sky.distanceKm < sunKm;
+		bool const coversMost = (which == coverBody);
 		float *const line = &lines[count * kSkyBodyNumbers];
 		float const numbers[kSkyBodyNumbers] =
 		{
 			way[0], way[1], way[2], (float)tan(half * StarSystem::kDegree),
-			across[0], across[1], across[2], 1.0f,
+			// how bright it is drawn: a star's disc less the part of it covered (EACH STAR'S COVER), any other body 1
+			across[0], across[1], across[2], star ? (float)(1.0 - systemCovered[which]) : 1.0f,
 			upFace[0], upFace[1], upFace[2], star ? 1.0f : 0.0f,
 			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : 0.0f,
 			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked
 			lightOnFace[0], lightOnFace[1], lightOnFace[2], sunLike ? 1.0f : 0.02f,
 			(float)body.red / 255.0f * lamp[0], (float)body.green / 255.0f * lamp[1], (float)body.blue / 255.0f * lamp[2], dayShare,
 			axisOnFace[0], axisOnFace[1], axisOnFace[2], starShare,
+			// c17 and c18: the sun's disc behind it, for a body in front of the sun (3 and 2: past any cosine, nothing to hide)
+			sunWay[0], sunWay[1], sunWay[2], coversSun ? sunOutside : 2.0f,
+			coversSun ? sunInside : 3.0f, 0.0f, 0.0f, 0.0f,
+			// c19 and c20: for the body covering the sun most, THE CORONA's and THE DIAMOND RING's strengths, the sun's drawn radius on the
+			// card and how much of it is covered (THE GLARE), then the sun's own colour; 0s for any other
+			coversMost ? corona : 0.0f, coversMost ? ring : 0.0f, coversMost ? sunDrawnRadius : 0.0f, coversMost ? (float)systemSunCovered : 0.0f,
+			sunColour[0], sunColour[1], sunColour[2], 0.0f,
 		};
 
 		memcpy(line, numbers, sizeof(numbers));

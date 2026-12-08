@@ -93,6 +93,14 @@ static UINT frameNowWidth = 0;
 static UINT frameNowHeight = 0;
 static D3DFORMAT frameNowFormat = D3DFMT_UNKNOWN;
 static bool frameNowToldNo = false;
+// THE FRAME FOR A BODY IN FRONT OF THE SUN (2026-12-08: an eclipse drew the covered star black): while a body covers
+// a star system's sun (SunLight_SunCovered), the frame is copied, and the bodies' pass reads it where a body hides the sun's disc, so the
+// body's face there is the sky the frame held, as the rest of its face by day. The copy is made AFTER the sun's pass (the same day: a copy
+// from before it lacked the sky light the sun's pass adds round the sun, so the covered disc read darker than the face round it near the
+// contacts), and the shader reads it just outside the disc's edge (lightSkyBody.psh), where there is that sky light but none of the disc.
+// A black hole's own copy, made before its pass for its lens, is used as it is. True for the frame the copy was made in
+static bool frameNowForBodies = false;
+static bool frameNowForBodiesToldNo = false;
 static bool frameNowToldSize = false;
 
 // Lets the copy of the frame go; the next frame that needs it makes it again
@@ -837,6 +845,10 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	// a black hole whose bending is on reads the frame as drawn so far (THE FRAME AS IT IS, above), copied before the pass draws on it
 	bool const copied = hole && skyLook[SunSums::kSkyLookHole + 3] > 0.0f && CopyTheFrameNow(device, totalWidth, totalHeight);
 
+	// and for a body in front of a star system's sun (THE FRAME FOR A BODY IN FRONT OF THE SUN, above): a black hole's copy as it is, or else
+	// one made after the pass, below
+	frameNowForBodies = copied;
+
 	d3d.effectSystem->SetActive(effect);
 	SetScreenConstant(device);
 	device->SetPixelShaderConstantF(1, waysColourPictureLines, 10);
@@ -925,6 +937,20 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	{
 		device->SetTexture(kSamplerHoleGas, NULL);
 	}
+
+	// the copy for a body in front of a star system's sun, made now the sun's pass has drawn (THE FRAME FOR A BODY IN FRONT OF THE SUN,
+	// above). With none, the body's face over the sun's disc is its own dark side: said once
+	if (!frameNowForBodies && SunLight_SunCovered() > 0.0f)
+	{
+		frameNowForBodies = CopyTheFrameNow(device, totalWidth, totalHeight);
+
+		if (!frameNowForBodies && !frameNowForBodiesToldNo)
+		{
+			LogString("sun: an eclipse is drawn without the sky on the body in front of the sun, which shows its own dark side there: the frame "
+					  "couldn't be copied (said once)");
+			frameNowForBodiesToldNo = true;
+		}
+	}
 }
 
 // A STAR SYSTEM'S OTHER BODIES ON THE SKY (sun_light.cpp, which works out their numbers; a proof, added 2026-12-08 for the AvP port, ported
@@ -955,6 +981,23 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	ReadPicture(device, kSamplerSecondSun, secondSunPicture);
 	device->SetPixelShaderConstantF(12, secondSunNumbers, 4);
 
+	// the frame as the sun's pass left it, for a body in front of the sun (THE FRAME FOR A BODY IN FRONT OF THE SUN, above), on the copy's
+	// own sampler, and c21's first number 1 when it was made this frame
+	float const frameCopy[4] = { frameNowForBodies && frameNow ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+
+	if (frameCopy[0] > 0.0f)
+	{
+		device->SetTexture(kSamplerFrameNow, frameNow);
+		R_ForgetTexture(kSamplerFrameNow);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+		device->SetSamplerState(kSamplerFrameNow, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+	}
+
+	device->SetPixelShaderConstantF(21, frameCopy, 1);
+
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 	SetRectangleState(device, false, true);
 	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
@@ -963,12 +1006,21 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 	for (int body = 0; body < count; body++)
 	{
-		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, kSkyBodyNumbers / 4);
+		// its first seven lines to c1 to c7, and its last four, the sun's disc behind it and the eclipse's look, to c17 to c20 (lightSkyBody.psh)
+		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);
+		device->SetPixelShaderConstantF(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
 		DrawRectangle(device);
 	}
 
 	StopReadingPictures(device);
 	device->SetTexture(kSamplerSecondSun, NULL);
+
+	if (frameCopy[0] > 0.0f)
+	{
+		device->SetTexture(kSamplerFrameNow, NULL);
+	}
+
+	frameNowForBodies = false;
 }
 
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.

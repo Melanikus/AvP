@@ -1,0 +1,105 @@
+// eclipse_sums.h: THE ECLIPSE'S SUMS, for a body in front of a star system's sun (star system slice 4; asked for 2026-12-08 with pictures
+// of real eclipses, written that day for the AvP port). Plain sums with nothing of the renderer or the game, so tests/eclipse_test.cpp tries
+// them with no game running; 3dc/sun_light.cpp uses them every frame, and shaders/lightSkyBody.psh draws what they give.
+//
+// WHAT AN ECLIPSE IS HERE. A body nearer than a star hides the part of the star's disc it covers ON THE SCREEN: the star's disc is drawn
+// wider than it is (by the square root of its width, DrawnWidth), a planet or a moon at its true width, and the cover is measured on those
+// drawn discs (StarSystem::SunCovered given the drawn widths). So the bright sliver at the body's edge and the light on the map always agree,
+// and a total eclipse is when the drawn body covers the drawn disc. The star is never drawn black: the body's face is drawn over it.
+
+#pragma once
+
+#include "star_system.h"
+#include "sun_light.h"
+
+namespace EclipseSums
+{
+	// 0 at from or under, 1 at to or over, and a smooth curve between (as a shader's smoothstep). A number that is not a number gives 0
+	inline double SmoothBetween(double from, double to, double x)
+	{
+		double const t = (x - from) / (to - from);
+		double const held = (t > 0.0) ? ((t < 1.0) ? t : 1.0) : 0.0;
+
+		return held * held * (3.0 - 2.0 * held);
+	}
+
+	// HOW WIDE A BODY IS DRAWN, in degrees, from its true width. A star as the sun's disc is: by the square root of its true width
+	// (SunSums::DiscDrawnFor), from under a lattice wider by how much closer the world sits (closer: SunSums::CloserUnderThickness, 1 under
+	// no lattice), never under kSmallestDisc or over kWidestDisc of ours, and to the middle of its soft edge, 1.65 times that each side
+	// (lightSun.psh's disc reaches 1.5 to 1.8). A planet or a moon at its true width. A star whose width is not a number gets the smallest
+	inline double DrawnWidth(double trueWidth, bool star, float closer)
+	{
+		if (!star)
+		{
+			return trueWidth;
+		}
+
+		float const curved = SunSums::DiscDrawnFor((float)(trueWidth / StarSystem::kOurSunDegrees) * closer);
+		float const drawn = !(curved > SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : (curved > SunSums::kWidestDisc) ? SunSums::kWidestDisc : curved;
+
+		return 2.0 * 1.65 * (double)drawn;
+	}
+
+	// THE CORONA: shown as the cover reaches the whole drawn disc, from 98%, and only for a body at least as wide as the star as drawn
+	// (coversWhole): a narrower one never covers it whole, an annular eclipse, with a ring of the star round it and no corona. Picked
+	inline float CoronaStrength(double cover, bool coversWhole)
+	{
+		return coversWhole ? (float)SmoothBetween(0.98, 1.0, cover) : 0.0f;
+	}
+
+	// THE DIAMOND RING: the last point of the disc's edge flares as the cover nears the whole, from 90%, whole from 97.5% to 99%, and gone at
+	// the whole, the corona's moment; the same each way. None in an annular eclipse. Picked
+	inline float RingStrength(double cover, bool coversWhole)
+	{
+		return coversWhole ? (float)(SmoothBetween(0.90, 0.975, cover) * (1.0 - SmoothBetween(0.99, 1.0, cover))) : 0.0f;
+	}
+
+	// THE SUN'S OWN GLOW round its middle, kept while the cover is small and gone by 15%, where the glare round what is left of the disc has
+	// taken over (lightSkyBody.psh, THE GLARE). A cover that is not a number keeps it, as nothing covered. Picked
+	inline float GlowKept(double cover)
+	{
+		return 1.0f - (float)SmoothBetween(0.0, 0.15, cover);
+	}
+
+	// THE STARS' LIGHT LEFT: for count stars, each one's light on the map now (light: its share of the sun's, times what of its rays reach
+	// the map) and how much of it is covered (0 to 1), and its own colour. Gives the share of all their light left uncovered (1 when they give
+	// none: nothing to take), which the level's sky keeps, and the colour that light mixes to, its brightest part at 255 (0s for none).
+	// A light that is not a number, under 0 or past any real one (1e30) counts as none; a cover that is not a number as nothing covered, one over 1 as all of it
+	struct LightLeft
+	{
+		double share;
+		int colour[3];
+	};
+
+	inline LightLeft StarsLightLeft(const double *light, const double *covered, const int (*colours)[3], int count)
+	{
+		LightLeft left = { 1.0, { 0, 0, 0 } };
+		double all = 0.0, kept = 0.0, mixed[3] = { 0.0, 0.0, 0.0 };
+
+		for (int which = 0; which < count && light && covered && colours; which++)
+		{
+			double const one = (light[which] > 0.0 && light[which] < 1e30) ? light[which] : 0.0;
+			double const part = (covered[which] > 0.0) ? ((covered[which] < 1.0) ? covered[which] : 1.0) : 0.0;
+			double const lit = one * (1.0 - part);
+
+			all += one;
+			kept += lit;
+
+			for (int c = 0; c < 3; c++)
+			{
+				mixed[c] += lit * (double)colours[which][c];
+			}
+		}
+
+		left.share = (all > 0.0) ? kept / all : 1.0;
+
+		double const brightest = (mixed[0] > mixed[1]) ? ((mixed[0] > mixed[2]) ? mixed[0] : mixed[2]) : ((mixed[1] > mixed[2]) ? mixed[1] : mixed[2]);
+
+		for (int c = 0; c < 3 && brightest > 0.0; c++)
+		{
+			left.colour[c] = (int)(mixed[c] / brightest * 255.0 + 0.5);
+		}
+
+		return left;
+	}
+}
