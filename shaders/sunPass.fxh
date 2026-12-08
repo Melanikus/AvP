@@ -23,6 +23,8 @@ sampler2D SunPicture : register(s3);    // the sun's shadow picture: how far alo
 
 sampler2D SkyPicture : register(s4);    // the sky picture: how far down from the level's top each spot's first roof or ground is, from 0 to 1
 
+// lightGunSun.psh, the sun on the gun, declares c1 to c10 again, with these meanings (its header says why it can't include this file):
+// a change to them here is made there too. (Added 2026-12-06 for the AvP port.)
 // All in the same space as the light list: the camera's (the eye at 0 0 0). See SunLight_Draw in 3dc/sun_light.cpp.
 float4 SunWay       : register(c1);     // .xyz: the way TO the sun, one unit long. .w: how low the sun is, 0 from 20 degrees up to 1 on the
                                         // horizon (3dc/sun_light.h HowLow)

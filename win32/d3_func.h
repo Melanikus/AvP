@@ -7,6 +7,8 @@
 //   holds the shader for the shoulder lamp
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   the painted lamp's glint has a shader of its own
+// Modified 2026-12-06 for the AvP port:
+//   the gun and the hands with the sun on them have a shader of their own (d3d_render.cpp, THE SUN ON THE GUN)
 #ifdef _WIN32
 
 #ifndef _included_d3_func_h_
@@ -223,6 +225,7 @@ typedef struct D3DInfo
 	class VertexDeclaration	*waterEdgeDecl;         // the same, and the water's per-corner stream as stream 1 (avpx_water_stream.h; water.vsh, lightWater.vsh)
 	effectID_t				waterEffect;            // water.vsh with the main pixel.psh
 	effectID_t				lightWaterEffect;       // the water LIT PER PIXEL: lightWater.vsh with lightWater.psh (added 2026-12-05 for the AvP port; AvPxWater_DrawOnCard)
+	effectID_t				lightGunSunEffect;      // the gun and the hands WITH THE SUN: lightGun.vsh with lightGunSun.psh, on a frame the sun lights them (added 2026-12-06 for the AvP port; d3d_render.cpp THE SUN ON THE GUN)
 	effectID_t				lightWaterSunEffect;    // the same WITH THE SUN: lightWater.vsh with lightWaterSun.psh, on a frame the sun is drawn (added 2026-12-05 for the AvP port)
 	class VertexDeclaration	*rainDecl;              // AvPx's rain in the world: a drop's column and fall (AvPxRain_DrawOnCard)
 	effectID_t				rainEffect;             // rain.vsh with the main pixel.psh
