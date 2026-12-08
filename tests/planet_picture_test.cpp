@@ -8,7 +8,9 @@
 // way a file can be wrong is refused with its own words. The copy into the card: exactly each copy's own rows of blocks are written, at the
 // card's pitch, and not a byte past them. The loader, with files on the disk and a stand-in for the card: a good picture arrives byte for
 // byte; each picture is looked for once a level and said once; the level's allowance of 16 runs out, says so once, and starts again at the
-// level's end; every refusal leaves nothing behind on the card; and the size is asked before a byte of a file is read.
+// level's end; every refusal leaves nothing behind on the card; and the size is asked before a byte of a file is read. Then, read from
+// the game's own source, as only the real game runs it: the star system's drawing asks for each planet's or moon's picture as it draws
+// it and as the level's system is put on, the sky's pass puts it on its sampler, and the shader reads it there.
 //
 // HOW IT RUNS
 //
@@ -664,6 +666,28 @@ static void CheckTheGame()
 	size_t const releaseLevel = level.find("void release_rif_bitmaps()");
 	size_t const planets = (releaseLevel == std::string::npos) ? releaseLevel : level.find("planetPictures.ReleaseAll();", releaseLevel);
 	Check(planets != std::string::npos && planets < level.find("}", releaseLevel), "a level's end lets go of its planet pictures, with its other pictures");
+
+	// THE DRAWING (the star system's bodies on the sky: 3dc/sun_light.cpp, 3dc/pixel_lights.cpp, shaders/lightSkyBody.psh)
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	size_t const draw = sun.find("static void DrawTheSystemsBodies(");
+	size_t const drawEnd = (draw == std::string::npos) ? draw : sun.find("\n}", draw);
+	size_t const asked = (draw == std::string::npos) ? draw : sun.find("planetPictures.For(body.picture)", draw);
+	Check(asked != std::string::npos && asked < drawEnd, "the drawing asks for each body's picture as it draws it");
+
+	size_t const setSystem = sun.find("void SunLight_SetSystem(const StarSystem::System *system)");
+	size_t const warmed = (setSystem == std::string::npos) ? setSystem : sun.find("planetPictures.For(", setSystem);
+	Check(warmed != std::string::npos && warmed < sun.find("\n}", setSystem), "and asks for them as the level's star system is put on, so the first frame reads no file");
+
+	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
+	size_t const pass = lights.find("void PixelLights_AddSkyBodies(");
+	size_t const bound = (pass == std::string::npos) ? pass : lights.find("device->SetTexture(kSamplerBodyPicture, pictures[body]);", pass);
+	size_t const forgot = (pass == std::string::npos) ? pass : lights.find("R_ForgetTexture(kSamplerBodyPicture);", pass);
+	Check(bound != std::string::npos && forgot != std::string::npos && bound < lights.find("\n}", pass) && forgot < lights.find("\n}", pass),
+		"the sky's pass puts each body's picture on its sampler, and tells the game's own texture setter it did");
+
+	std::string const shader = ReadSourceFile("shaders/lightSkyBody.psh");
+	Check(shader.find("sampler2D BodyPicture : register(s3);") != std::string::npos && shader.find("tex2D(BodyPicture, 0.5f + 0.5f * onDisc)") != std::string::npos,
+		"the shader reads the picture on s3, its disc edge to edge on the body's");
 }
 
 int main()

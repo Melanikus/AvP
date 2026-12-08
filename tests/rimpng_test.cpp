@@ -319,6 +319,110 @@ int main()
 		Check(Words(Planet_CheckDds(broken, copies, side, &largestError)) == "it isn't exactly as long as its heading says", "a file the game's check refuses is refused here, with its words");
 	}
 
+	printf("A picture of a disc on black (--disc):\n");
+
+	{
+		// 256 x 192, black with a little noise (0 to 8, as the black round the pictures tried), a disc of radius 50 at 150, 90 in one colour,
+		// and three specks of white in the black
+		PngPicture sky;
+		sky.width = 256;
+		sky.height = 192;
+		sky.rgb.assign((size_t)256 * 192 * 3, 0);
+
+		for (uint32_t y = 0; y < 192; y++)
+		{
+			for (uint32_t x = 0; x < 256; x++)
+			{
+				uint8_t *pixel = &sky.rgb[((size_t)y * 256 + x) * 3];
+				double const dx = x + 0.5 - 150.0, dy = y + 0.5 - 90.0;
+				bool const disc = dx * dx + dy * dy <= 50.0 * 50.0;
+
+				pixel[0] = disc ? 200 : (uint8_t)((x * 7 + y * 3) % 9);
+				pixel[1] = disc ? 100 : (uint8_t)((x * 5 + y) % 9);
+				pixel[2] = disc ? 50 : (uint8_t)((x + y * 11) % 9);
+			}
+		}
+
+		uint32_t const specks[3][2] = { { 10, 10 }, { 250, 180 }, { 5, 150 } };
+
+		for (auto const &speck : specks)
+		{
+			memset(&sky.rgb[((size_t)speck[1] * 256 + speck[0]) * 3], 255, 3);
+		}
+
+		PngPicture disc;
+		Check(Planet_CropToDisc(sky, &disc) == 0 && disc.width == 100 && disc.height == 100, "the disc is found, 100 across, and cut out square: the specks in the black don't count");
+
+		bool const middle = disc.rgb.size() == (size_t)100 * 100 * 3 && disc.rgb[((size_t)50 * 100 + 50) * 3] == 200 && disc.rgb[((size_t)50 * 100 + 50) * 3 + 1] == 100;
+		bool const leftEdge = disc.rgb.size() == (size_t)100 * 100 * 3 && disc.rgb[((size_t)50 * 100 + 0) * 3] == 200 && disc.rgb[((size_t)50 * 100 + 99) * 3] == 200;
+		bool const corner = disc.rgb.size() == (size_t)100 * 100 * 3 && disc.rgb[0] < 9 && disc.rgb[((size_t)99 * 100 + 99) * 3] < 9;
+		Check(middle && leftEdge && corner, "its middle in the middle, its edges at the square's edges, and black in the corners");
+
+		// the same disc half off the picture's left edge: the square goes past it, and what's past it is black
+		PngPicture offEdge = sky;
+
+		for (uint32_t y = 0; y < 192; y++)
+		{
+			for (uint32_t x = 0; x < 256; x++)
+			{
+				double const dx = x + 0.5 - 20.0, dy = y + 0.5 - 90.0;
+				bool const inDisc = dx * dx + dy * dy <= 50.0 * 50.0;
+				uint8_t *pixel = &offEdge.rgb[((size_t)y * 256 + x) * 3];
+				pixel[0] = inDisc ? 200 : 0;
+				pixel[1] = inDisc ? 100 : 0;
+				pixel[2] = inDisc ? 50 : 0;
+			}
+		}
+
+		Check(Planet_CropToDisc(offEdge, &disc) == 0 && disc.width == 100 && disc.height == 100 && disc.rgb[((size_t)50 * 100 + 0) * 3] == 0
+			&& disc.rgb[((size_t)50 * 100 + 35) * 3] == 200 && disc.rgb[((size_t)50 * 100 + 99) * 3] == 0,
+			"a disc past the picture's edge: the square is as tall as the disc, centred on what shows, black past the edge");
+
+		PngPicture dark = sky;
+
+		for (size_t i = 0; i < dark.rgb.size(); i++)
+		{
+			dark.rgb[i] = (uint8_t)(i % 17);
+		}
+
+		Check(Words(Planet_CropToDisc(dark, &disc)) == "there's no disc in it: nothing is brighter than the black round it", "a picture with nothing over 16 has no disc");
+
+		Check(Planet_SideFor(100) == 128 && Planet_SideFor(952) == 1024 && Planet_SideFor(1024) == 1024 && Planet_SideFor(512) == 512 && Planet_SideFor(3) == 4
+			&& Planet_SideFor(2000) == 1024, "the side a cut-out disc is made at: the next power of two up, from 4 to 1024");
+
+		// the whole trip: the picture as a PNG, toplanet --disc, and the game's check
+		std::vector<uint8_t> rgba;
+
+		for (size_t i = 0; i < sky.rgb.size(); i += 3)
+		{
+			rgba.insert(rgba.end(), { sky.rgb[i], sky.rgb[i + 1], sky.rgb[i + 2], 255 });
+		}
+
+		std::vector<uint8_t> const skyPng = MakePng(&rgba[0], 256, 192);
+		std::string const skyName = folder + "/disc.png";
+		std::string const moonName = folder + "/orange-moon.dds";
+		Check(WriteWholeFile(skyName, &skyPng[0], skyPng.size()), "the picture as a PNG");
+		Check(Run({ "toplanet", skyName, moonName, "--disc" }) == 0, "toplanet --disc makes it");
+
+		bytes.clear();
+		uint32_t moonSide = 0;
+		Check(ReadWholeFile(moonName, bytes) && !bytes.empty() && PlanetPicture_Check(&bytes[0], bytes.size(), &moonSide) == 0 && moonSide == 128,
+			"and the game's check takes it, at 128: the disc's 100, up to the next power of two");
+
+		if (moonSide == 128)
+		{
+			uint32_t rgb[3], alpha;
+			Planet_DecodePixel(&bytes[(size_t)PlanetPicture_CopyAt(128, 0) + ((size_t)(64 / 4) * 32 + 64 / 4) * 16], 0, rgb, &alpha);
+			Check(Map_Distance(rgb[0], 200) <= 8 && Map_Distance(rgb[1], 100) <= 8 && Map_Distance(rgb[2], 50) <= 8, "and its middle is the disc's colour");
+		}
+
+		Check(Run({ "toplanet", skyName, moonName, "--disc", "--side", "64" }) == 0 && ReadWholeFile(moonName, bytes) && !bytes.empty() && PlanetPicture_Check(&bytes[0], bytes.size(), &moonSide) == 0
+			&& moonSide == 64, "--side still says the size");
+
+		remove(skyName.c_str());
+		remove(moonName.c_str());
+	}
+
 	printf("What it can't do:\n");
 
 	Check(Run({}) == 1, "with nothing asked, it says how to use it, and gives back a failure");

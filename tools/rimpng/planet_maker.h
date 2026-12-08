@@ -109,6 +109,20 @@ inline char const *Planet_MakeTop(PngPicture const &image, uint32_t wantedSide, 
 	return 0;
 }
 
+// STUBS, so the test's rows for --disc fail first: they come in the next commit
+inline char const *Planet_CropToDisc(PngPicture const &image, PngPicture *disc)
+{
+	(void)image;
+	(void)disc;
+	return "it isn't made yet";
+}
+
+inline uint32_t Planet_SideFor(uint32_t discSide)
+{
+	(void)discSide;
+	return 0;
+}
+
 // Every copy, largest first, each pixel the average of the four above it
 inline std::vector<MapBytes> Planet_MakeAllCopies(MapBytes const &top, uint32_t side)
 {
