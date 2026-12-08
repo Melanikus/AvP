@@ -10589,13 +10589,13 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 // THE LAMP'S PART (modified 2026-12-08 for the AvP port): in a game frame the world's lists go out (AvpShowViews) before the HUD asks for
 // the lamp (MaintainHUD), so "was it asked for?" is still no when a list is drawn early, and with the lamp on in the classic look those
 // walls were never lit. "Could it be drawn?" is known by then: the lamp's switch, which within a frame only its key changes, read while
-// the game is updated before the world is drawn, and whether the player could have one when last asked. It differs from the frame's own
-// answer on two frames:
-// - the player stops being a marine who's alive: the walls are kept for a lamp that isn't drawn, which costs that one frame a drawing
-//   and changes nothing on the screen;
-// - in the classic look, the lamp's key turns the lamp on: the frame's first list was opened (LockExecuteBuffer) before the key was
-//   read, so it has no normals, and if it's drawn early its walls can't be kept, and the shadow pass's report counts them. The lists
-//   opened after it have them, so only that list's walls miss the lamp, on that one frame.
+// the game is updated before the world is drawn, and whether the player could have one when last asked. Two frames are left over:
+// - the player stops being a marine who's alive: this says yes and the frame's own answer is no, so the walls are kept for a lamp that
+//   isn't drawn, which costs that one frame a drawing and changes nothing on the screen;
+// - in the classic look, the lamp's key turns the lamp on: this says yes, as the frame's own answer does, but the frame's first list was
+//   opened (LockExecuteBuffer) before the key was read, with the lamp still off, so it has no normals, and if it's drawn early its walls
+//   can't be kept, and the shadow pass's report counts them. The lists opened after it have them, so only that list's walls miss the
+//   lamp, on that one frame.
 static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
 {
 	bool const shadowPassDrawsThem = ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals;
