@@ -129,6 +129,9 @@ static void TestAsking()
 	Check(ShoulderLamp_FramesDrawn() == before + 1, "and that's counted");
 	Check(!ShoulderLamp_TakeThisFramesAnswer(), "but only once for each time it's asked, so that a menu's frame can't draw it");
 	Check(ShoulderLamp_FramesDrawn() == before + 1, "and that isn't counted");
+	// From a frame's last drawing to the next asking, the world's lists go out (the HUD asks after the views are drawn): it isn't asked
+	// for then, but whether it could be drawn is still known, and a list drawn early goes by that (added 2026-12-08 for the AvP port)
+	Check(!ShoulderLamp_IsAskedForThisFrame() && ShoulderLamp_CouldBeDrawn(), "until it's asked again, it isn't asked for, but it could still be drawn");
 
 	ShoulderLamp_AskForThisFrame(true);
 	ShoulderLamp_TurnOff();
@@ -798,6 +801,20 @@ static void TestJoiningTheGame()
 	Check(ComesBefore(forTheLamp, "savedCardSettings->Capture()", "ToyDrawPictures(device, worldAxes, false, false, surfacePicturesHoldEarlyWalls)") && ComesBefore(forTheLamp, "ToyDrawPictures(device, worldAxes, false, false, surfacePicturesHoldEarlyWalls)", "savedCardSettings->Apply();"), "and the card's settings are put back afterwards, because the game caches them");
 	Check(Has(forTheLamp, "device->SetRenderTarget(0, screen);") && Has(forTheLamp, "screen->Release();"), "and the screen is drawn on again");
 	Check(ComesBefore(render, "ToyShadows_Draw();\n\t\tViewSwitches_ApplyAsked();\n\t\tDrawSurfacePicturesForTheLamp();", "// The marine's shoulder lamp, on the finished picture"), "and it comes after the shadow pass, which may have drawn them already, and before the lamp reads them");
+
+	// A list drawn early keeps its walls in those pictures when the lamp will read them. In a game frame the world's lists go out
+	// before the lamp is asked for, so the list asks whether the lamp could be drawn, which the lamp's key settles before the world is
+	// drawn. Asking whether it was asked for said no to every list drawn early, so with the lamp on in the classic look their walls
+	// were never lit (added 2026-12-08 for the AvP port)
+	std::string const mayBeDrawn = Between(render, "static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)\n{", "// Puts the walls of a list drawn early");
+	std::string const gameFrame = Between(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "case I_GM_Playing:", "ThisFramesRenderingHasFinished();");
+
+	Check(ComesBefore(gameFrame, "AvpShowViews();", "MaintainHUD();"), "a game frame draws the world's lists before the HUD asks for the lamp");
+	Check(ComesBefore(gameFrame, "ThisFramesRenderingHasBegun();", "UpdateGame();") && ComesBefore(gameFrame, "UpdateGame();", "AvpShowViews();"),
+		"and the lamp's key is read while the game is updated, after the frame begins and before the world is drawn");
+	Check(Has(mayBeDrawn, "bool const lampOrSunDrawsThem = ShoulderLamp_CouldBeDrawn() || SunIsDrawnThisFrame();"),
+		"so a list drawn early asks whether the lamp could be drawn");
+	Check(!Has(mayBeDrawn, "ShoulderLamp_IsAskedForThisFrame"), "and not whether it was asked for, which no list drawn early can know yet");
 
 	// The real light
 	std::string const considering = Between(shapes, "static void ConsiderTheShoulderLamp", "// Chooses this frame's lights.");

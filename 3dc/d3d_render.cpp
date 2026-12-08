@@ -1,4 +1,8 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-08 for the AvP port:
+//   a list drawn early keeps its walls for the shoulder lamp when the lamp could be drawn this frame, which is known before the world is
+//   drawn, not when it was asked for, which comes only after (SurfacePicturesMayBeDrawnThisFrame); the report's label says its corners
+//   can be above 0 only on a frame whose pictures were switched on after it began, the lamp's key turning the lamp on among them
 // Modified 2026-12-07 for the AvP port:
 //   the shadow pass's report counts too a list drawn early before its frame's surface pictures were due, when they are drawn at the
 //   frame's end after all: its walls never reached them either. Its label says on which frames that number can truly be above 0
@@ -714,11 +718,13 @@ static long long earlyFlushesEver = 0;   // the same, never set back: AvPx's rai
 // THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port; see SurfacePicturesMayBeDrawnThisFrame): since the last report, the
 // lists drawn early on a frame whose surface pictures may be drawn, and how many of their corners never reached the pictures: must be 0.
 // A list drawn before the frame's pictures were due counts too, when they are drawn after all (earlyListsNotKeptThisFrame, below).
-// So the corners are above 0, truly, on two kinds of frame, and the report's label names both. One whose pictures are switched on only
-// at its end (the view key at ToyShadows_Draw's start, or a view switch that ViewSwitches_ApplyAsked applies): a list that went before
-// couldn't know. And one with the shoulder lamp on in a view that doesn't darken (the classic look): the lamp is asked for only after
-// the world's lists have gone (MaintainHUD), so SurfacePicturesMayBeDrawnThisFrame says no to every list drawn early, and the lamp's
-// pictures miss their walls, a miss not yet fixed (added 2026-12-07 for the AvP port)
+// So the corners are above 0, truly, on one kind of frame, and the report's label names it: one whose pictures are switched on after it
+// began, because a list that went before couldn't know (added 2026-12-07 for the AvP port). That is the view key at ToyShadows_Draw's
+// start, a view switch that ViewSwitches_ApplyAsked applies, or, in a view that doesn't darken (the classic look), the shoulder lamp's
+// key turning the lamp on: the key is read while the game is updated, after the frame's first list was opened without normals, so a
+// first list drawn early can't keep its walls. With the lamp on in that view, every frame was such a frame until a list drawn early
+// asked whether the lamp could be drawn, not whether it was asked for (modified 2026-12-08 for the AvP port; see
+// SurfacePicturesMayBeDrawnThisFrame)
 static int earlyListsOfPictureFrames = 0;
 static unsigned long long cornersDrawnEarlyWithoutPictures = 0;
 static bool surfacePicturesHoldEarlyWalls = false;   // a list drawn early this frame has put its walls into the surface pictures
@@ -8362,8 +8368,8 @@ static void ToyLogFrame(const ToyFrameReport &report)
 		char early[320];
 
 		snprintf(early, sizeof(early), "toy-shadows: frame %d: %d lists drawn early on frames whose surface pictures may be drawn; %llu of their "
-		         "corners never reached the pictures (must be 0, except on a frame whose pictures were switched on at its end, or with the lamp "
-		         "on in a view that doesn't darken)", report.frame, earlyListsOfPictureFrames, cornersDrawnEarlyWithoutPictures);
+		         "corners never reached the pictures (must be 0, except on a frame whose pictures were switched on after it began)",
+		         report.frame, earlyListsOfPictureFrames, cornersDrawnEarlyWithoutPictures);
 		LogString(early);
 	}
 
@@ -10706,10 +10712,20 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 // So such a list puts its walls into the pictures before it goes (KeepTheWallsOfAnEarlyDrawing, below), and the frame's later drawings add
 // to them. This says whether the frame's pictures may be drawn at its end: by the shadow pass in the views that darken (ToyShadows_Draw),
 // or for the lamp or the sun (DrawSurfacePicturesForTheLamp), on a card that can, with the polygons' normals written this frame.
+// THE LAMP'S PART (modified 2026-12-08 for the AvP port): in a game frame the world's lists go out (AvpShowViews) before the HUD asks for
+// the lamp (MaintainHUD), so "was it asked for?" is still no when a list is drawn early, and with the lamp on in the classic look those
+// walls were never lit. "Could it be drawn?" is known by then: the lamp's switch, which within a frame only its key changes, read while
+// the game is updated before the world is drawn, and whether the player could have one when last asked. Two frames are left over:
+// - the player stops being a marine who's alive: this says yes and the frame's own answer is no, so the walls are kept for a lamp that
+//   isn't drawn, which costs that one frame a drawing and changes nothing on the screen;
+// - in the classic look, the lamp's key turns the lamp on: this says yes, as the frame's own answer does, but the frame's first list was
+//   opened (LockExecuteBuffer) before the key was read, with the lamp still off, so it has no normals, and if it's drawn early its walls
+//   can't be kept, and the shadow pass's report counts them. The lists opened after it have them, so only that list's walls miss the
+//   lamp, on that one frame.
 static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
 {
 	bool const shadowPassDrawsThem = ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals;
-	bool const lampOrSunDrawsThem = ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame();
+	bool const lampOrSunDrawsThem = ShoulderLamp_CouldBeDrawn() || SunIsDrawnThisFrame();
 
 	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && device && ToyPicturesCanRun(device);
 }

@@ -1272,6 +1272,12 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
 	float const dayShare = !SunLight_IsOn() ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 
+	// A STAR'S DISC IS DRAWN AS THE SUN'S IS (DrawTheSun): by the square root of its true width (DiscDrawnFor), from under a lattice wider
+	// by how much closer the world sits (CloserUnderThickness, the same thickness the sun's disc uses), and never under kSmallestDisc or
+	// over kWidestDisc of ours; a width that is not a number gets the smallest
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	float const closer = underALattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
+
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
 	int count = 0;
 
@@ -1280,7 +1286,9 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		StarSystem::InTheSky const &sky = systemSky[which];
 		StarSystem::Body const &body = systemNow.bodies[sky.body];
 		bool const star = sky.kind == StarSystem::kStar;
-		double const half = star ? (double)SunSums::DiscDrawnFor((float)(sky.width / StarSystem::kOurSunDegrees)) * 1.65 : sky.width / 2.0;
+		float const curved = star ? SunSums::DiscDrawnFor((float)(sky.width / StarSystem::kOurSunDegrees) * closer) : 0.0f;
+		float const discDrawn = !(curved > SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : (curved > SunSums::kWidestDisc) ? SunSums::kWidestDisc : curved;
+		double const half = star ? (double)discDrawn * 1.65 : sky.width / 2.0;
 
 		// the sun is its own pass's; a body wholly under the horizon isn't drawn, nor one whose half-width is not a number or so wide its
 		// tangent runs away

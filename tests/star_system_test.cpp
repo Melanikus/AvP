@@ -1,21 +1,28 @@
-// star_system_test.cpp: tries the reader of 3dc/star_system.h, a level's star system (its record AVPXSYST), on hostile bytes (Tao 3).
-// Written 2026-12-08 for the AvP port.
+// star_system_test.cpp: tries the reader of 3dc/star_system.h, a level's star system (its record AVPXSYST), on hostile bytes (Tao 3), and
+// its sums on known answers. Written 2026-12-08 for the AvP port.
 //
-// Only the reader: it reads a level's file, so it is tried now. The sums that put the bodies on the sky are a proof to be looked at
-// first, and are tried once they are kept.
+// THE SUMS (TestTheSums): a circle is where layout 1's circle was; a known ellipse is at its closest point, its farthest, and 90 degrees
+// past its closest at the time Kepler's equation gives; a tilted one crosses the flat at its two nodes, at the right distances; the most
+// stretched ellipse the ranges allow is solved to the stated accuracy, and gives a place in range at every clock; a star's light is its
+// width over its distance squared times its heat over our sun's to the fourth; and the map's sun is the brightest star at the clock's
+// start (the near small star of a wide pair, a small hot star over a big cool one, and of two equal ones the nearer).
 //
 // Tried: a good record of four bodies (two stars round the middle, a giant round both, a moon round the giant, the map on the moon),
-// written by Write and read back unchanged; then rows of HOSTILE records, each one rule broken, each naming its reason: too short for its
-// version or its header, a layout of 0, a breaking number newer than this game knows, a header or a body that says a length it can't be,
-// no bodies or too many, bodies past the record's end, a bad name (empty, not ending, a byte after its end, a letter that isn't plain),
-// the system's version under 0, the map past a pole or off its longitude, the clock under 0 or too far on, the pace too slow or too fast,
-// the map on a body it doesn't have, a parent that is the body itself or comes after it, a size, a colour, a circle, a turn, a day, an
-// angle or a tilt out of its range (a float's "not a number" bits among them), a circle of 0 round a body, a circle that doesn't clear its
-// parent (and one that only touches it), a body on a circle that takes no time to go round it, the map on a star, on a body that doesn't
-// spin, or on a body of a kind this game doesn't know, and a system with no star. Each must be LEFT OUT WHOLE, with its words and nothing
-// kept. Then what is read in spite of the unknown: a body of a later kind and one going round it left out and counted, the rest read; a
-// later layout's longer header and bodies stepped over; bytes after the record's end; every length of the good record cut short refused;
-// and 40,000 records of changed and random bytes, each either left out or read with every number in its range.
+// written by Write in layout 2 (each body's heat, farthest point, closest point's angle and picture name) and read back unchanged; then
+// rows of HOSTILE records, each one rule broken, each naming its reason: too short for its version or its header, a layout of 0, a
+// breaking number newer than this game knows, a header or a body that says a length it can't be (for its own layout), no bodies or too
+// many, bodies past the record's end, a bad name (empty, not ending, a byte after its end, a letter that isn't plain), the system's
+// version under 0, the map past a pole or off its longitude, the clock under 0 or too far on, the pace too slow or too fast, the map on a
+// body it doesn't have, a parent that is the body itself or comes after it, a size, a colour, a closest or farthest point, a turn, a
+// day, an angle, a tilt or a heat out of its range (a float's "not a number" bits among them), a farthest point nearer than the closest,
+// a closest point of 0 round a body or with a farthest point over it, a closest point that doesn't clear its parent (and one that only
+// touches it), a body on an orbit that takes no time to go round it, a real turn (Kepler's, as said) under the turn or over 100 times it
+// or not said, a body standing still with a real turn, a planet's or a moon's heat, a bad picture name, the map on a star,
+// on a body that doesn't spin, or on a body of a kind this game doesn't know, and a system with no star. Each must be LEFT OUT WHOLE,
+// with its words and nothing kept. Then what is read in spite of the unknown: a body of a later kind and one going round it left out and
+// counted, the rest read; a layout-1 record read as circles, each star at our sun's heat, no pictures; a later layout's longer header and
+// bodies stepped over; bytes after the record's end; every length of the good record cut short refused; and 40,000 records of changed
+// and random bytes, each either left out or read with every number in its range, its upper bound too.
 //
 // Each check prints "ok" or "FAILED"; the last line says "<n> checks, <m> failed", and the test gives back 1 when any failed.
 
@@ -23,6 +30,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <cmath>
 #include <functional>
 #include <string>
 #include <vector>
@@ -62,18 +70,29 @@ static StarSystem::Body MakeBody(int kind, const char *name, int parent, int siz
 	body.red = red;
 	body.green = green;
 	body.blue = blue;
-	body.radius = radius;
+	body.closest = radius;
+	body.farthest = radius;
 	body.turn = turn;
 	body.day = day;
 	body.startAngle = startAngle;
 	body.tilt = tilt;
 	body.node = node;
 	body.axisTilt = axisTilt;
+	body.heat = (kind == StarSystem::kStar) ? StarSystem::kOurSunHeat : 0;
+	body.realTurn = (radius > 0) ? turn : 0;   // at real speed (a body standing still has none)
 	body.used = true;
 	return body;
 }
 
-// THE GOOD SYSTEM: two stars half a turn apart round the middle, a giant round both, and a moon round the giant that the map stands on
+static void Picture(StarSystem::Body *body, const char *name)
+{
+	memset(body->picture, 0, sizeof(body->picture));
+	memcpy(body->picture, name, strlen(name));
+}
+
+// THE GOOD SYSTEM: two stars half a turn apart round the middle (the second smaller and cooler), a giant round both on a slight ellipse
+// with a picture, going round twice as fast as real, and a moon round the giant that the map stands on, on an ellipse of its own with a
+// picture
 static StarSystem::System GoodSystem()
 {
 	StarSystem::System system;
@@ -91,6 +110,14 @@ static StarSystem::System GoodSystem()
 	system.bodies[1] = MakeBody(StarSystem::kStar, "STAR TWO", -1, 700000, 255, 190, 110, 29500, 114300, 0, 18000, 0, 0, 0);
 	system.bodies[2] = MakeBody(StarSystem::kPlanet, "THE GIANT", -1, 140000, 214, 186, 148, 180000, 910300, 990, 9000, 0, 0, 0);
 	system.bodies[3] = MakeBody(StarSystem::kMoon, "THE MOON", 2, 5268, 150, 140, 130, 1070, 17170, 17170, 0, 800, 0, 0);
+	system.bodies[1].heat = 4400;
+	system.bodies[2].farthest = 190000;
+	system.bodies[2].closestAngle = 4500;
+	system.bodies[2].realTurn = 2 * 910300;   // the giant goes round twice as fast as Kepler's law has it
+	Picture(&system.bodies[2], "gas-giant");
+	system.bodies[3].farthest = 1200;
+	system.bodies[3].closestAngle = 27000;
+	Picture(&system.bodies[3], "moon");
 	return system;
 }
 
@@ -106,8 +133,9 @@ static std::vector<unsigned char> Bytes(const StarSystem::System &system)
 static bool SameBody(const StarSystem::Body &a, const StarSystem::Body &b)
 {
 	return a.kind == b.kind && memcmp(a.name, b.name, StarSystem::kNameBytes) == 0 && a.parent == b.parent && a.sizeKm == b.sizeKm && a.red == b.red
-		&& a.green == b.green && a.blue == b.blue && a.radius == b.radius && a.turn == b.turn && a.day == b.day && a.startAngle == b.startAngle
-		&& a.tilt == b.tilt && a.node == b.node && a.axisTilt == b.axisTilt && a.used == b.used;
+		&& a.green == b.green && a.blue == b.blue && a.closest == b.closest && a.farthest == b.farthest && a.turn == b.turn && a.day == b.day
+		&& a.startAngle == b.startAngle && a.closestAngle == b.closestAngle && a.tilt == b.tilt && a.node == b.node && a.axisTilt == b.axisTilt
+		&& a.heat == b.heat && a.realTurn == b.realTurn && memcmp(a.picture, b.picture, StarSystem::kPictureNameBytes) == 0 && a.used == b.used;
 }
 
 static bool SameSystem(const StarSystem::System &a, const StarSystem::System &b)
@@ -165,14 +193,25 @@ static void TestTheGoodRecord()
 	StarSystem::System read;
 	StarSystem::Reading const reading = StarSystem::Read(bytes.data(), (int)bytes.size(), &read);
 
-	Check(bytes.size() == 488, "four bodies are written in 88 + 4 x 100 = 488 bytes");
-	Check(StarSystem::NumberAt(bytes.data(), 0) == 1, "its version is layout 1, breaking number 0");
+	Check(bytes.size() == 616, "four bodies are written in 88 + 4 x 132 = 616 bytes");
+	Check(StarSystem::NumberAt(bytes.data(), 0) == 2, "its version is layout 2, breaking number 0");
 	Check(reading.read && std::string(reading.why).empty() && reading.leftOut == 0, "it is read, with no words and nothing left out");
 	Check(SameSystem(read, system), "every number and name is read back as written");
-	Check(StarSystem::SunOf(read) == 0, "the widest star is the map's sun");
+	Check(StarSystem::SunOf(read) == 0, "its wider, hotter star is the map's sun");
+
+	// THE REAL TURN, said in the record: the giant's turn is 9,103 hours and its real one 18,206, so it goes round twice as fast as real;
+	// the stars at real speed. And the proof's pair 25 million km apart: a turn of 42.35 hours, 473.4 by Kepler's law, 11.18 times
+	StarSystem::Body pair = read.bodies[0];
+
+	pair.turn = 4235;
+	pair.realTurn = 47340;
+	Check(read.bodies[2].realTurn == 1820600 && StarSystem::RealTurnHours(read.bodies[2]) == 18206.0 && StarSystem::SpeedUp(read.bodies[2]) == 2.0
+	      && StarSystem::SpeedUp(read.bodies[0]) == 1.0, "the giant's real turn read back, 18,206 hours, 2 times faster than real; a star at real speed, 1");
+	Check(fabs(StarSystem::SpeedUp(pair) - 11.178276) < 1e-6 && StarSystem::RealTurnHours(pair) == 473.4,
+	      "a turn of 42.35 hours that Kepler's law has at 473.4: 11.18 times faster than real");
 
 	// Write's own limits
-	std::vector<unsigned char> small(487);
+	std::vector<unsigned char> small(615);
 	StarSystem::System tooMany = system;
 
 	tooMany.count = StarSystem::kMostBodies + 1;
@@ -195,7 +234,7 @@ static void TestHostileRecords()
 	char const *const kVersionWords = "too short to hold its version";
 	char const *const kHeaderWords = "too short to hold its header";
 	char const *const kHeaderLength = "its header says a length this AvPx can't read (under this layout's 88 bytes, or over 1024)";
-	char const *const kBodyLength = "it says a body's length this AvPx can't read (under this layout's 100 bytes, or over 1024)";
+	char const *const kBodyLength = "it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1 and 132 from layout 2, or over 1024)";
 	char const *const kCountWords = "it has no bodies, or more than 16";
 	char const *const kPastEnd = "its bodies run past its end";
 	char const *const kNameWords = "its name is empty, doesn't end inside its 32 bytes, or holds a letter that isn't plain";
@@ -203,11 +242,16 @@ static void TestHostileRecords()
 	char const *const kParentWords = "a body's parent is not the middle or a body listed before it";
 	char const *const kSizeWords = "a body's size is not 1 to 2,000,000,000 kilometres";
 	char const *const kColourWords = "a body's colour is not 0 to 255";
-	char const *const kCircleWords = "a body's circle is under 0, or wider than 2,000,000,000 thousand kilometres";
-	char const *const kClearWords = "a body's circle doesn't clear its parent";
+	char const *const kClosestWords = "a body's closest point is under 0, or farther than 2,000,000,000 thousand kilometres";
+	char const *const kFarthestWords = "a body's farthest point is nearer than its closest, or farther than 2,000,000,000 thousand kilometres";
+	char const *const kClearWords = "a body's closest point doesn't clear its parent";
 	char const *const kTurnWords = "a body's turn or day is under 0, or past 20 million hours";
-	char const *const kAngleWords = "a body's start or node angle is not 0 to 359.99 degrees";
+	char const *const kAngleWords = "a body's start, node or closest point's angle is not 0 to 359.99 degrees";
 	char const *const kTiltWords = "a body's tilt is not 0 to 180 degrees";
+	char const *const kStarHeat = "a star's heat is not 1,000 to 100,000 kelvin";
+	char const *const kOtherHeat = "a planet's or a moon's heat is not 0 (only a star's is read)";
+	char const *const kPictureWords = "a body's picture name is not 1 to 31 of a-z, 0-9 and -, then zeros, or is a device's name";
+	char const *const kRealTurnWords = "a body's real turn is under its turn, over 100 times it, or past 20 million hours";
 	char const *const kUnknownUnder = "the map stands on a body of a kind this AvPx doesn't know, or on one going round such a body";
 	int32_t const kNotANumber = 0x7FC00000;   // a float's "not a number", as bits: 2,143,289,344 as a whole number
 	int const kMoon = BodyAt(3);
@@ -227,7 +271,10 @@ static void TestHostileRecords()
 		{ "a header that says 87 bytes, under this layout's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 87); }, kHeaderLength },
 		{ "a header that says 1025 bytes, over the most", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 1025); }, kHeaderLength },
 		{ "a header that says the least number there is", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, INT_MIN); }, kHeaderLength },
-		{ "a body that says 99 bytes, under this layout's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 99); }, kBodyLength },
+		{ "a body that says 131 bytes, under layout 2's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 131); }, kBodyLength },
+		{ "a layout-2 body that says 100 bytes, layout 1's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 100); }, kBodyLength },
+		{ "a layout-1 record whose body says 99 bytes, under layout 1's", [](std::vector<unsigned char> &b)
+		  { Put(b, 0, 1); Put(b, StarSystem::kBodyBytesAt, 99); }, kBodyLength },
 		{ "a body that says 1025 bytes, over the most", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 1025); }, kBodyLength },
 		{ "a body that says -1 bytes", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, -1); }, kBodyLength },
 		{ "no bodies", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kCountAt, 0); }, kCountWords },
@@ -277,26 +324,86 @@ static void TestHostileRecords()
 		{ "a body's red 256", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRedAt, 256); }, kColourWords },
 		{ "a body's green -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kGreenAt, -1); }, kColourWords },
 		{ "a body's blue the least number there is", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kBlueAt, INT_MIN); }, kColourWords },
-		{ "a circle of -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRadiusAt, -1); }, kCircleWords },
-		{ "a circle one past the most", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRadiusAt, 2000000001); }, kCircleWords },
-		{ "a circle of a float's not-a-number bits", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRadiusAt, kNotANumber); }, kCircleWords },
-		{ "the moon on a circle of 0 round the giant (in its middle)", [=](std::vector<unsigned char> &b) { Put(b, kMoon + StarSystem::kRadiusAt, 0); },
-		  "a body has a circle of 0 round another body: it would stand in its middle" },
-		{ "the moon's circle inside the giant (70,000 km from its middle, the giant 140,000 km wide)", [=](std::vector<unsigned char> &b)
-		  { Put(b, kMoon + StarSystem::kRadiusAt, 70); }, kClearWords },
-		{ "the moon's circle only touching the giant (73,000 km = 70,000 + 3,000)", [=](std::vector<unsigned char> &b)
-		  { Put(b, kMoon + StarSystem::kRadiusAt, 73); Put(b, kMoon + StarSystem::kSizeAt, 6000); }, kClearWords },
+		{ "a closest point of -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kClosestAt, -1); }, kClosestWords },
+		{ "a closest point one past the most", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant + StarSystem::kClosestAt, 2000000001); Put(b, kGiant + StarSystem::kFarthestAt, 2000000001); }, kClosestWords },
+		{ "a closest point of a float's not-a-number bits", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kClosestAt, kNotANumber); },
+		  kClosestWords },
+		{ "a farthest point a thousand km nearer than the closest (179,999 under 180,000)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant + StarSystem::kFarthestAt, 179999); }, kFarthestWords },
+		{ "a farthest point of -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kFarthestAt, -1); }, kFarthestWords },
+		{ "a farthest point one past the most", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kFarthestAt, 2000000001); }, kFarthestWords },
+		{ "a farthest point of a float's not-a-number bits", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kFarthestAt, kNotANumber); },
+		  kFarthestWords },
+		{ "the moon's closest point 0 round the giant (in its middle)", [=](std::vector<unsigned char> &b) { Put(b, kMoon + StarSystem::kClosestAt, 0); },
+		  "a body's closest point is 0 round another body: it would pass through its middle" },
+		{ "a star's closest point 0 round the middle, its farthest 15,500 (through the middle)", [](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(0) + StarSystem::kClosestAt, 0); }, "a body's closest point is 0 but its farthest isn't: it would fall through the middle" },
+		{ "the moon's closest point inside the giant (70,000 km from its middle, the giant 140,000 km wide)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kMoon + StarSystem::kClosestAt, 70); }, kClearWords },
+		{ "the moon's closest point only touching the giant (73,000 km = 70,000 + 3,000)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kMoon + StarSystem::kClosestAt, 73); Put(b, kMoon + StarSystem::kSizeAt, 6000); }, kClearWords },
 		{ "a turn of -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTurnAt, -1); }, kTurnWords },
 		{ "a turn one past the most", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTurnAt, 2000000001); }, kTurnWords },
 		{ "a day of -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kDayAt, -1); }, kTurnWords },
-		{ "a body on a circle with a turn of 0", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTurnAt, 0); },
-		  "a body on a circle takes no time to go round it" },
+		{ "a day one past the most (2,000,000,001 hundredths)", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kDayAt, 2000000001); },
+		  kTurnWords },
+		{ "a body on an orbit with a turn of 0", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTurnAt, 0); },
+		  "a body on an orbit takes no time to go round it" },
+		// a body going round the middle must clear one standing still there, as a body clears its parent: the first star made to stand
+		// still at the middle (1,500,000 km wide), and the giant (140,000 km) going round it 500,000 km out, inside it (an endless night
+		// with nothing said, before); then only touching it (820,000 km = 750,000 + 70,000); then the still body listed AFTER the one
+		// going round it: the second star (700,000 km) still, the first going round it 1,000,000 km out, inside it
+		{ "the giant going round the middle inside a star standing still there", [=](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(0) + StarSystem::kClosestAt, 0); Put(b, BodyAt(0) + StarSystem::kFarthestAt, 0); Put(b, BodyAt(0) + StarSystem::kRealTurnAt, 0);
+		    Put(b, kGiant + StarSystem::kClosestAt, 500); }, "a body going round the middle comes inside a body standing still there" },
+		{ "the giant going round the middle only touching a star standing still there", [=](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(0) + StarSystem::kClosestAt, 0); Put(b, BodyAt(0) + StarSystem::kFarthestAt, 0); Put(b, BodyAt(0) + StarSystem::kRealTurnAt, 0);
+		    Put(b, kGiant + StarSystem::kClosestAt, 820); }, "a body going round the middle comes inside a body standing still there" },
+		{ "a star going round the middle inside a star standing still there, listed after it", [](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(1) + StarSystem::kClosestAt, 0); Put(b, BodyAt(1) + StarSystem::kFarthestAt, 0); Put(b, BodyAt(1) + StarSystem::kRealTurnAt, 0);
+		    Put(b, BodyAt(0) + StarSystem::kClosestAt, 1000); }, "a body going round the middle comes inside a body standing still there" },
+		{ "a real turn one hundredth of an hour under its turn (slowed, not sped up)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant + StarSystem::kRealTurnAt, 910299); }, kRealTurnWords },
+		{ "a real turn one past 100 times its turn (sped up more than 100 times)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant + StarSystem::kRealTurnAt, 91030001); }, kRealTurnWords },
+		{ "a real turn of 0 (not said, which layout 2 must say)", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRealTurnAt, 0); },
+		  kRealTurnWords },
+		{ "a real turn of -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRealTurnAt, -1); }, kRealTurnWords },
+		{ "a real turn of a float's not-a-number bits", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRealTurnAt, kNotANumber); },
+		  kRealTurnWords },
+		{ "a real turn past the most (a turn of 30,000,000 hundredths, its real turn 2,000,000,001, under 100 times it)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant + StarSystem::kTurnAt, 30000000); Put(b, kGiant + StarSystem::kRealTurnAt, 2000000001); }, kRealTurnWords },
+		{ "a star standing still at the middle (closest and farthest 0) with a real turn of 1", [](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(0) + StarSystem::kClosestAt, 0); Put(b, BodyAt(0) + StarSystem::kFarthestAt, 0); Put(b, BodyAt(0) + StarSystem::kRealTurnAt, 1); },
+		  "a body standing still has a real turn: it must be 0" },
 		{ "a start angle of 360 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kStartAngleAt, 36000); }, kAngleWords },
 		{ "a start angle of -0.01", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kStartAngleAt, -1); }, kAngleWords },
 		{ "a node angle of 360 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kNodeAt, 36000); }, kAngleWords },
+		{ "a closest point's angle of 360 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kClosestAngleAt, 36000); }, kAngleWords },
+		{ "a closest point's angle of -0.01", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kClosestAngleAt, -1); }, kAngleWords },
 		{ "a tilt of 180.01 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTiltAt, 18001); }, kTiltWords },
 		{ "a tilt of -0.01", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTiltAt, -1); }, kTiltWords },
 		{ "an axis tilt of 180.01 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kAxisTiltAt, 18001); }, kTiltWords },
+		{ "a star's heat of 999 kelvin, under the least", [](std::vector<unsigned char> &b) { Put(b, BodyAt(0) + StarSystem::kHeatAt, 999); }, kStarHeat },
+		{ "a star's heat of 100,001 kelvin, over the most", [](std::vector<unsigned char> &b) { Put(b, BodyAt(1) + StarSystem::kHeatAt, 100001); }, kStarHeat },
+		{ "a star's heat of 0", [](std::vector<unsigned char> &b) { Put(b, BodyAt(0) + StarSystem::kHeatAt, 0); }, kStarHeat },
+		{ "a star's heat of -5800", [](std::vector<unsigned char> &b) { Put(b, BodyAt(0) + StarSystem::kHeatAt, -5800); }, kStarHeat },
+		{ "a star's heat of a float's not-a-number bits", [=](std::vector<unsigned char> &b) { Put(b, BodyAt(0) + StarSystem::kHeatAt, kNotANumber); }, kStarHeat },
+		{ "the giant's heat 1 kelvin", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kHeatAt, 1); }, kOtherHeat },
+		{ "the giant's heat 5800, a star's", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kHeatAt, 5800); }, kOtherHeat },
+		{ "the moon's heat -1", [=](std::vector<unsigned char> &b) { Put(b, kMoon + StarSystem::kHeatAt, -1); }, kOtherHeat },
+		{ "a picture name with an upper-case letter", [=](std::vector<unsigned char> &b) { b[kGiant + StarSystem::kPictureAt] = 'G'; }, kPictureWords },
+		{ "a picture name with a dot (gas-giant.dds)", [=](std::vector<unsigned char> &b) { memcpy(b.data() + kGiant + StarSystem::kPictureAt, "gas-giant.dds", 13); },
+		  kPictureWords },
+		{ "a picture name that climbs out of its folder (../moon)", [=](std::vector<unsigned char> &b) { memcpy(b.data() + kMoon + StarSystem::kPictureAt, "../moon", 7); },
+		  kPictureWords },
+		{ "a picture name that is a device (nul)", [=](std::vector<unsigned char> &b) { memcpy(b.data() + kMoon + StarSystem::kPictureAt, "nul\0", 4); },
+		  kPictureWords },
+		{ "a picture name with no 0 in its 32 bytes", [=](std::vector<unsigned char> &b) { memset(b.data() + kGiant + StarSystem::kPictureAt, 'g', 32); },
+		  kPictureWords },
+		{ "a picture name empty, with a byte after its 0", [=](std::vector<unsigned char> &b)
+		  { memset(b.data() + kGiant + StarSystem::kPictureAt, 0, 32); b[kGiant + StarSystem::kPictureAt + 31] = 'x'; }, kPictureWords },
 		{ "the map on a star", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kStandsOnAt, 0); }, "the map stands on a star" },
 		{ "the map on a moon that doesn't spin", [=](std::vector<unsigned char> &b) { Put(b, kMoon + StarSystem::kDayAt, 0); },
 		  "the body the map stands on doesn't spin (its day is 0)" },
@@ -355,9 +462,9 @@ static void TestTheUnknownSteppedOver()
 	      "a body of a kind this game doesn't know (4) and a moon going round it: both left out, counted 2, the record still read");
 	Check(firstFour, "and the four bodies it knows are read as written");
 
-	// a later layout: version 2, a header of 120 bytes and bodies of 140, each with numbers this game doesn't know after its own
+	// a later layout: version 3, a header of 120 bytes and bodies of 170, each with numbers this game doesn't know after its own
 	std::vector<unsigned char> const four = Bytes(good);
-	int const header = 120, each = 140;
+	int const header = 120, each = 170;
 	std::vector<unsigned char> longer((size_t)(header + 4 * each), 0xEE);
 
 	memcpy(longer.data(), four.data(), (size_t)StarSystem::kHeaderBytes);
@@ -367,15 +474,46 @@ static void TestTheUnknownSteppedOver()
 		memcpy(longer.data() + header + which * each, four.data() + BodyAt(which), (size_t)StarSystem::kBodyBytes);
 	}
 
-	Put(longer, 0, 2);
+	Put(longer, 0, 3);
 	Put(longer, StarSystem::kHeaderBytesAt, header);
 	Put(longer, StarSystem::kBodyBytesAt, each);
 	reading = StarSystem::Read(longer.data(), (int)longer.size(), &read);
+	Check(reading.read && SameSystem(read, good),
+	      "a later layout (3) with a longer header (120) and longer bodies (170), their new bytes 0xEE: what this layout knows is read as written");
 
-	StarSystem::System expected = good;
+	// A LAYOUT-1 RECORD (the slice-1 proof's maps hold one): its bodies are 100 bytes, and the four numbers at 84 to 99 were spare. It is read
+	// as circles (each farthest point its closest, the closest point's angle 0), each star at our sun's heat, a planet or a moon at 0, and
+	// no pictures. Its spare numbers are never read: 0xEE in them here changes nothing
+	std::vector<unsigned char> first((size_t)(StarSystem::kHeaderBytes + 4 * StarSystem::kLayout1BodyBytes), 0xEE);
 
-	Check(reading.read && SameSystem(read, expected),
-	      "a later layout (2) with a longer header (120) and longer bodies (140), their new bytes 0xEE: what this layout knows is read as written");
+	memcpy(first.data(), four.data(), (size_t)StarSystem::kHeaderBytes);
+
+	for (int which = 0; which < 4; which++)
+	{
+		memcpy(first.data() + StarSystem::kHeaderBytes + which * StarSystem::kLayout1BodyBytes, four.data() + BodyAt(which), 84);
+	}
+
+	Put(first, 0, 1);
+	Put(first, StarSystem::kBodyBytesAt, StarSystem::kLayout1BodyBytes);
+	reading = StarSystem::Read(first.data(), (int)first.size(), &read);
+
+	StarSystem::System circles = good;
+
+	for (int which = 0; which < 4; which++)
+	{
+		StarSystem::Body &one = circles.bodies[which];
+
+		one.farthest = one.closest;
+		one.closestAngle = 0;
+		one.heat = (one.kind == StarSystem::kStar) ? 5800 : 0;
+		one.realTurn = 0;
+		memset(one.picture, 0, sizeof(one.picture));
+	}
+
+	Check(reading.read && SameSystem(read, circles),
+	      "a layout-1 record (bodies of 100 bytes, 0xEE in their spare numbers): read as circles, each star at 5800 kelvin, no real turn said, no pictures");
+	Check(reading.read && StarSystem::SpeedUp(read.bodies[2]) == 0.0 && StarSystem::RealTurnHours(read.bodies[2]) == 0.0,
+	      "and its giant's speed-up and real turn read 0: not said (so a sped-up layout-1 proof is never taken as real)");
 
 	// bytes after the record's end, as the next record's would be
 	std::vector<unsigned char> trailing = four;
@@ -402,7 +540,8 @@ static void TestTheUnknownSteppedOver()
 	}
 
 	Check(refused == (int)four.size() && wrongWords == 0,
-	      "every length of the good record cut short, 0 to 487 bytes: all 488 left out, each for its version, its header, or its bodies past its end");
+	      "every length of the good record cut short, 0 to " + std::to_string(four.size() - 1) + " bytes: all " + std::to_string(four.size())
+	      + " left out, each for its version, its header, or its bodies past its end");
 }
 
 // A record read must hold every number in its range, whatever its bytes were
@@ -410,7 +549,7 @@ static bool AllInRange(const StarSystem::System &system, std::string *wrong)
 {
 	if (system.count < 1 || system.count > StarSystem::kMostBodies || system.standsOn < 0 || system.standsOn >= system.count
 		|| system.latitude < -9000 || system.latitude > 9000 || system.longitude < 0 || system.longitude > 35999 || system.start < 0
-		|| system.pace < StarSystem::kFewestPace || system.pace > StarSystem::kMostPace || system.systemVersion < 0)
+		|| system.start > 2000000000 || system.pace < StarSystem::kFewestPace || system.pace > StarSystem::kMostPace || system.systemVersion < 0)
 	{
 		*wrong = "the header";
 		return false;
@@ -425,17 +564,42 @@ static bool AllInRange(const StarSystem::System &system, std::string *wrong)
 			continue;
 		}
 
+		// every range from both ends, written here as numbers, not as the header's names, so a wrong name there can't pass here
+		bool const star = one.kind == StarSystem::kStar;
 		bool const good = (one.kind >= 1 && one.kind <= 3) && one.parent >= -1 && one.parent < which && (one.parent < 0 || system.bodies[one.parent].used)
-			&& one.sizeKm >= 1 && one.red >= 0 && one.red <= 255 && one.green >= 0 && one.green <= 255 && one.blue >= 0 && one.blue <= 255
-			&& one.radius >= 0 && (one.radius > 0 || one.parent < 0) && one.turn >= 0 && one.day >= 0 && (one.radius == 0 || one.turn > 0)
-			&& one.startAngle >= 0 && one.startAngle <= 35999 && one.node >= 0 && one.node <= 35999 && one.tilt >= 0 && one.tilt <= 18000
-			&& one.axisTilt >= 0 && one.axisTilt <= 18000
-			&& (one.parent < 0 || 2000LL * one.radius > (long long)system.bodies[one.parent].sizeKm + one.sizeKm);
+			&& one.sizeKm >= 1 && one.sizeKm <= 2000000000 && one.red >= 0 && one.red <= 255 && one.green >= 0 && one.green <= 255 && one.blue >= 0
+			&& one.blue <= 255 && one.closest >= 0 && one.closest <= 2000000000 && one.farthest >= one.closest && one.farthest <= 2000000000
+			&& (one.closest > 0 || (one.parent < 0 && one.farthest == 0)) && one.turn >= 0 && one.turn <= 2000000000 && one.day >= 0
+			&& one.day <= 2000000000 && (one.closest == 0 || one.turn > 0) && one.startAngle >= 0 && one.startAngle <= 35999 && one.node >= 0
+			&& one.node <= 35999 && one.closestAngle >= 0 && one.closestAngle <= 35999 && one.tilt >= 0 && one.tilt <= 18000 && one.axisTilt >= 0
+			&& one.axisTilt <= 18000 && (star ? (one.heat >= 1000 && one.heat <= 100000) : one.heat == 0)
+			// a real turn from the turn to 100 times it, or 0: not said (a layout-1 record, which a changed version byte can make)
+			&& (one.closest == 0 ? one.realTurn == 0
+				: (one.realTurn == 0 || (one.realTurn >= one.turn && (long long)one.realTurn <= 100LL * one.turn && one.realTurn <= 2000000000)))
+			&& (StarSystem::NoPicture(one.picture) || StarSystem::PictureNameIsGood(one.picture))
+			&& (one.parent < 0 || 2000LL * one.closest > (long long)system.bodies[one.parent].sizeKm + one.sizeKm);
 
 		if (!good)
 		{
 			*wrong = "body " + std::to_string(which);
 			return false;
+		}
+	}
+
+	// a body going round the middle clears every body standing still there
+	for (int still = 0; still < system.count; still++)
+	{
+		StarSystem::Body const &centre = system.bodies[still];
+
+		for (int round = 0; round < system.count && centre.used && centre.parent < 0 && centre.closest == 0; round++)
+		{
+			StarSystem::Body const &one = system.bodies[round];
+
+			if (one.used && one.parent < 0 && one.closest > 0 && 2000LL * one.closest <= (long long)centre.sizeKm + one.sizeKm)
+			{
+				*wrong = "body " + std::to_string(round) + " inside body " + std::to_string(still) + ", standing still at the middle";
+				return false;
+			}
 		}
 	}
 
@@ -517,7 +681,7 @@ static void TestRandomBytes()
 		}
 
 		// small numbers where small numbers are needed, half the time, so the bodies' own rules are reached
-		Put(bytes, 0, 1);
+		Put(bytes, 0, 2);
 		Put(bytes, StarSystem::kHeaderBytesAt, StarSystem::kHeaderBytes);
 		Put(bytes, StarSystem::kBodyBytesAt, StarSystem::kBodyBytes);
 		Put(bytes, StarSystem::kCountAt, count);
@@ -538,21 +702,39 @@ static void TestRandomBytes()
 			{
 				int const at = BodyAt(which);
 				int const parent = (int)(next() % (unsigned)(which + 1)) - 1;
+				int const kind = 1 + (int)(next() % 4);
+				int const closest = (parent < 0 && (next() & 1u)) ? 0 : (int)(next() % 1000);
+				int const turn = (int)(next() % 100000);
 
-				Put(bytes, at + StarSystem::kKindAt, 1 + (int)(next() % 4));
+				Put(bytes, at + StarSystem::kKindAt, kind);
 				Put(bytes, at + StarSystem::kParentAt, parent);
 				memcpy(bytes.data() + at + StarSystem::kBodyNameAt, "B\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 32);
 				Put(bytes, at + StarSystem::kSizeAt, 1 + (int)(next() % 3000));
 				Put(bytes, at + StarSystem::kRedAt, (int)(next() % 257));
 				Put(bytes, at + StarSystem::kGreenAt, (int)(next() % 256));
 				Put(bytes, at + StarSystem::kBlueAt, (int)(next() % 256));
-				Put(bytes, at + StarSystem::kRadiusAt, (parent < 0 && (next() & 1u)) ? 0 : (int)(next() % 1000));
-				Put(bytes, at + StarSystem::kTurnAt, (int)(next() % 100000));
+				Put(bytes, at + StarSystem::kClosestAt, closest);
+				Put(bytes, at + StarSystem::kTurnAt, turn);
 				Put(bytes, at + StarSystem::kDayAt, (int)(next() % 100000));
 				Put(bytes, at + StarSystem::kStartAngleAt, (int)(next() % 36001));
 				Put(bytes, at + StarSystem::kTiltAt, (int)(next() % 18001));
 				Put(bytes, at + StarSystem::kNodeAt, (int)(next() % 36000));
 				Put(bytes, at + StarSystem::kAxisTiltAt, (int)(next() % 18002));
+
+				// layout 2's numbers: a farthest point from one under the closest, a heat mostly a star's or 0, a picture name or none
+				Put(bytes, at + StarSystem::kFarthestAt, (closest == 0 && (next() & 1u)) ? 0 : closest - 1 + (int)(next() % 1000));
+				Put(bytes, at + StarSystem::kClosestAngleAt, (int)(next() % 36001));
+				Put(bytes, at + StarSystem::kHeatAt, (kind == StarSystem::kStar) ? 999 + (int)(next() % 99003) : ((next() % 16 == 0) ? 1 : 0));
+				// a real turn of 1 to 3 times its turn, now and then 1 under it; 0 for a body standing still
+				Put(bytes, at + StarSystem::kRealTurnAt, (closest > 0) ? turn * (1 + (int)(next() % 3)) - ((next() % 32 == 0) ? 1 : 0) : 0);
+				unsigned char picture[StarSystem::kPictureNameBytes] = {};
+
+				if (next() & 1u)
+				{
+					memcpy(picture, "p-1", 3);
+				}
+
+				memcpy(bytes.data() + at + StarSystem::kPictureAt, picture, sizeof(picture));
 			}
 
 			for (int number = StarSystem::kStandsOnAt; number + 4 <= (int)bytes.size(); number += 4)
@@ -590,12 +772,449 @@ static void TestRandomBytes()
 	Check(read > 0 && read < 20000, "and some are read, some left out (so both ways were tried)");
 }
 
+// A BODY'S PICTURE NAME (layout 2): good names, and hostile ones, each naming its reason. The picture is looked for in one folder as
+// <name>.dds, so a name must be 1 to 31 of a-z, 0-9 and -, then a 0, then zeros: nothing that climbs out of the folder (. / \ :),
+// names another kind of file, or is one of Windows' device names (con, prn, aux, nul, com0-9, lpt0-9), which open a device even
+// with ".dds" after them. All 32 bytes 0 is no picture, which NoPicture says, and is not a name.
+static void TestPictureNames()
+{
+	struct Row
+	{
+		const char *letters;   // the name's letters (a 0 is added after them, and zeros to the end), or 0 for the bytes below
+		int bytes;              // with letters 0: how many of raw[] to use, the rest 0
+		unsigned char raw[32];
+		bool good;
+		const char *why;
+	};
+	static const Row rows[] =
+	{
+		{ "giant", 0, {}, true, "a plain name is good" },
+		{ "gas-giant-2", 0, {}, true, "letters, digits and - are good" },
+		{ "a", 0, {}, true, "one letter is good" },
+		{ "abcdefghijklmnopqrstuvwxyz01234", 0, {}, true, "31 letters, then the 0 in the last byte, is good" },
+		{ "-", 0, {}, true, "a lone - is a plain file name too" },
+		{ "com", 0, {}, true, "com with no digit is not a device: good" },
+		{ "console", 0, {}, true, "a name only starting with con is not a device: good" },
+		{ 0, 32, { 'a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z','0','1','2','3','4','5' }, false,
+		  "32 letters: no 0 to end it inside its 32 bytes" },
+		{ 0, 0, {}, false, "all 0: no picture, not a name" },
+		{ 0, 2, { 0, 'a' }, false, "empty, with a letter after its 0" },
+		{ 0, 7, { 'g','i','a','n','t', 0, 'x' }, false, "a byte after its 0" },
+		{ "Giant", 0, {}, false, "an upper-case letter: two names must never be one file on a case-blind disk" },
+		{ "giant.dds", 0, {}, false, "a dot: it would name another kind of file" },
+		{ "..", 0, {}, false, "two dots: it would climb out of the folder" },
+		{ "a/b", 0, {}, false, "a / : another folder" },
+		{ "a\\b", 0, {}, false, "a \\ : another folder" },
+		{ "c:", 0, {}, false, "a : : another drive, or a file's hidden stream" },
+		{ "gas giant", 0, {}, false, "a space" },
+		{ "gas_giant", 0, {}, false, "a _ (not in the list)" },
+		{ 0, 2, { 'a', 0xE9 }, false, "a byte over 127" },
+		{ 0, 2, { 'a', 9 }, false, "a control byte (a tab)" },
+		{ "con", 0, {}, false, "con: Windows' console device" },
+		{ "prn", 0, {}, false, "prn: a device" },
+		{ "aux", 0, {}, false, "aux: a device" },
+		{ "nul", 0, {}, false, "nul: a device" },
+		{ "com1", 0, {}, false, "com1: a device" },
+		{ "com0", 0, {}, false, "com0: a device" },
+		{ "lpt9", 0, {}, false, "lpt9: a device" },
+	};
+
+	for (const Row &row : rows)
+	{
+		unsigned char field[StarSystem::kPictureNameBytes] = {};
+
+		if (row.letters)
+		{
+			memcpy(field, row.letters, strnlen(row.letters, sizeof(field)));
+		}
+		else
+		{
+			memcpy(field, row.raw, (size_t)row.bytes);
+		}
+
+		Check(StarSystem::PictureNameIsGood(field) == row.good, std::string("picture name: ") + row.why);
+	}
+
+	unsigned char none[StarSystem::kPictureNameBytes] = {};
+	unsigned char one[StarSystem::kPictureNameBytes] = { 'g' };
+
+	Check(StarSystem::NoPicture(none) && !StarSystem::NoPicture(one), "NoPicture: all 32 bytes 0, and only then");
+}
+
+// THE SUMS (layout 2): where a body is on its orbit at a clock, on known answers, and which star is the map's sun.
+// A system of one star standing still at the middle and one planet round it, the map on the planet: a turn of 1,000,000 hundredths of an
+// hour at a pace of 1000, so a whole turn is 1,000,000,000 on the clock. Every system here is one Read accepts (checked first)
+static int const kTestTurn = 1000000;
+static double const kWholeTurn = 1e9;
+static double const kPi = 3.14159265358979323846;
+
+static StarSystem::System Orbiting(int closest, int farthest, int closestAngle, int tilt, int node, int startAngle)
+{
+	StarSystem::System system;
+
+	memset(&system, 0, sizeof(system));
+	Name(system.name, "AN ORBIT");
+	system.count = 2;
+	system.standsOn = 1;
+	system.pace = 1000;
+	system.bodies[0] = MakeBody(StarSystem::kStar, "THE STAR", -1, 1000, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0);
+	system.bodies[1] = MakeBody(StarSystem::kPlanet, "THE PLANET", -1, 1, 100, 100, 100, closest, kTestTurn, 100, startAngle, tilt, node, 0);
+	system.bodies[1].farthest = farthest;
+	system.bodies[1].closestAngle = closestAngle;
+	return system;
+}
+
+static bool Readable(const StarSystem::System &system)
+{
+	std::vector<unsigned char> const bytes = Bytes(system);
+	StarSystem::System read;
+
+	return StarSystem::Read(bytes.data(), (int)bytes.size(), &read).read && SameSystem(read, system);
+}
+
+static StarSystem::Way PlaceAt(const StarSystem::System &system, int64_t clock, int which)
+{
+	StarSystem::Way places[StarSystem::kMostBodies];
+
+	StarSystem::PlacesAt(system, clock, places);
+	return places[which];
+}
+
+static double Off(StarSystem::Way a, StarSystem::Way b)
+{
+	return StarSystem::Length(StarSystem::Minus(a, b));
+}
+
+// How far apart two directions round the flat are, in degrees, 0 to 180
+static double DegreesApart(double a, double b)
+{
+	double d = fmod(fabs(a - b), 360.0);
+
+	return (d > 180.0) ? 360.0 - d : d;
+}
+
+static void TestTheSums()
+{
+	printf("THE SUMS\n");
+
+	// 1. A CIRCLE (its farthest point its closest) is layout 1's circle, wherever its closest point is said to lie: from its node, its start
+	// angle plus the turn so far
+	{
+		StarSystem::System const circle = Orbiting(180000, 180000, 4500, 1300, 2500, 9000);
+		StarSystem::Way along, quarter, square;
+		double worst = 0.0;
+
+		StarSystem::CircleWays(circle.bodies[1], &along, &quarter, &square);
+
+		for (int64_t clock : { (int64_t)0, (int64_t)123456789, (int64_t)500000000, (int64_t)999999999, (int64_t)3700000000LL })
+		{
+			double const angle = (90.0 + 360.0 * StarSystem::TurnedAt(circle, clock, kTestTurn)) * StarSystem::kDegree;
+			StarSystem::Way const was = StarSystem::Plus(StarSystem::Times(along, 180000000.0 * cos(angle)), StarSystem::Times(quarter, 180000000.0 * sin(angle)));
+
+			worst = fmax(worst, Off(PlaceAt(circle, clock, 1), was));
+		}
+
+		Check(Readable(circle) && worst < 0.001, "a circle (180,000,000 km, its closest point's angle 45, tilted 13 about a node at 25) is where layout 1's circle "
+		      "was at 5 clocks, within a metre (" + std::to_string(worst * 1000.0) + " m)");
+	}
+
+	// 2. A KNOWN ELLIPSE: closest 1,000,000 km, farthest 3,000,000 (half its length 2,000,000, stretched 0.5), flat, its closest point on the
+	// x way, there at clock 0. Half a turn on it is at its farthest. At 9.775% of the turn it is 90 degrees past its closest point and
+	// 1,500,000 km out: there its eccentric anomaly is 60 degrees, and Kepler's equation gives the time, pi/3 - 0.5 sin(pi/3) = 0.6142 of a
+	// radian of the turn's 2 pi. A circle would be 35.2 degrees on there
+	{
+		StarSystem::System const ellipse = Orbiting(1000, 3000, 0, 0, 0, 0);
+		double const mean = kPi / 3.0 - 0.5 * sin(kPi / 3.0);
+		int64_t const ninety = (int64_t)llround(mean / (2.0 * kPi) * kWholeTurn);
+
+		Check(Readable(ellipse), "the ellipse 1,000,000 to 3,000,000 km is a record Read accepts");
+		Check(Off(PlaceAt(ellipse, 0, 1), { 1000000.0, 0.0, 0.0 }) < 1.0, "at clock 0 it is at its closest point, 1,000,000 km on the x way (within 1 km)");
+		Check(Off(PlaceAt(ellipse, 500000000, 1), { -3000000.0, 0.0, 0.0 }) < 1.0, "half a turn on it is at its farthest, 3,000,000 km the other way (within 1 km)");
+		Check(Off(PlaceAt(ellipse, ninety, 1), { 0.0, 1500000.0, 0.0 }) < 1.0,
+		      "at " + std::to_string(ninety / 1e7) + "% of the turn it is 90 degrees past its closest point, 1,500,000 km out (within 1 km)");
+		Check(Off(PlaceAt(ellipse, 1000000000, 1), PlaceAt(ellipse, 0, 1)) < 1.0, "a whole turn on it is back at its closest point");
+	}
+
+	// 3. A TILTED ELLIPSE CROSSES THE FLAT AT ITS TWO NODES, rising at the node angle and falling half a turn round the flat from it: the
+	// same ellipse tilted 30 degrees about a node at 40, its closest point 70 degrees past the rising node, at the rising node at clock 0.
+	// There it is 70 degrees before its closest point, 1,500,000 / (1 + 0.5 cos 70) = 1,280,940 km out; at the falling node 110 degrees
+	// past it, 1,500,000 / (1 + 0.5 cos 110) = 1,809,460 km out. Swept in 3,600 steps a turn, from half a step on
+	{
+		StarSystem::System const tilted = Orbiting(1000, 3000, 7000, 3000, 4000, 0);
+		double const rise = 1500000.0 / (1.0 + 0.5 * cos(70.0 * StarSystem::kDegree));
+		double const fall = 1500000.0 / (1.0 + 0.5 * cos(110.0 * StarSystem::kDegree));
+		int rising = 0, falling = 0, wrong = 0;
+		double worstWay = 0.0, worstOut = 0.0;
+		StarSystem::Way before = PlaceAt(tilted, (int64_t)(kWholeTurn / 7200.0), 1);
+
+		for (int step = 1; step <= 3600; step++)
+		{
+			StarSystem::Way const now = PlaceAt(tilted, (int64_t)((step + 0.5) * kWholeTurn / 3600.0), 1);
+
+			if ((before.z < 0.0) != (now.z < 0.0))
+			{
+				// where it crossed, between the two steps, by the part of the step at which z was 0
+				double const part = before.z / (before.z - now.z);
+				StarSystem::Way const at = StarSystem::Plus(before, StarSystem::Times(StarSystem::Minus(now, before), part));
+				double const way = atan2(at.y, at.x) / StarSystem::kDegree;
+				bool const up = now.z > before.z;
+				double const out = StarSystem::Length(at);
+
+				rising += up ? 1 : 0;
+				falling += up ? 0 : 1;
+				worstWay = fmax(worstWay, DegreesApart(way, up ? 40.0 : 220.0));
+				worstOut = fmax(worstOut, fabs(out / (up ? rise : fall) - 1.0));
+				wrong += (DegreesApart(way, up ? 40.0 : 220.0) > 0.2) ? 1 : 0;
+			}
+
+			before = now;
+		}
+
+		Check(Readable(tilted) && rising == 1 && falling == 1 && wrong == 0 && worstOut < 0.005,
+		      "tilted 30 about a node at 40: it crosses the flat twice a turn, rising at 40 and falling at 220 (worst " + std::to_string(worstWay)
+		      + " degrees off), 1,280,940 and 1,809,460 km out (worst " + std::to_string(worstOut * 100.0) + "% off)");
+
+		// FromNode: the point at an angle from the rising node, along the orbit, for the editor's node line: on the flat, on the node line
+		StarSystem::Way const up = StarSystem::FromNode(tilted.bodies[1], 0.0);
+		StarSystem::Way const down = StarSystem::FromNode(tilted.bodies[1], 180.0);
+
+		Check(fabs(up.z) < 1.0 && fabs(down.z) < 1.0 && DegreesApart(atan2(up.y, up.x) / StarSystem::kDegree, 40.0) < 1e-6
+		      && DegreesApart(atan2(down.y, down.x) / StarSystem::kDegree, 220.0) < 1e-6 && fabs(StarSystem::Length(up) - rise) < 1.0
+		      && fabs(StarSystem::Length(down) - fall) < 1.0, "FromNode 0 and 180: on the flat, at 40 and 220, 1,280,940 and 1,809,460 km out (within 1 km)");
+		Check(Off(StarSystem::FromNode(tilted.bodies[1], 0.0), PlaceAt(tilted, 0, 1)) < 1.0, "and at clock 0, with a start angle of 0, the body is at FromNode 0");
+
+		// OrbitOf: its ways one unit long and square to each other, their cross the orbit's own square way, and its two ends on OnOrbit
+		StarSystem::Orbit const orbit = StarSystem::OrbitOf(tilted.bodies[1]);
+		StarSystem::Way along, quarter, square;
+		StarSystem::Way const closest = orbit.closestWay, ahead = orbit.aheadWay;
+		StarSystem::Way const cross = { closest.y * ahead.z - closest.z * ahead.y, closest.z * ahead.x - closest.x * ahead.z, closest.x * ahead.y - closest.y * ahead.x };
+
+		StarSystem::CircleWays(tilted.bodies[1], &along, &quarter, &square);
+		Check(fabs(StarSystem::Length(closest) - 1.0) < 1e-12 && fabs(StarSystem::Length(ahead) - 1.0) < 1e-12 && fabs(StarSystem::DotOf(closest, ahead)) < 1e-12
+		      && Off(cross, square) < 1e-12, "OrbitOf: its two ways one unit long, square, and crossed they are the orbit's square way");
+		Check(fabs(StarSystem::Length(StarSystem::OnOrbit(orbit, 0.0)) - 1000000.0) < 1e-6 && fabs(StarSystem::Length(StarSystem::OnOrbit(orbit, kPi)) - 3000000.0) < 1e-6
+		      && fabs(orbit.e - 0.5) < 1e-15, "OnOrbit at 0 and pi: its closest and farthest points, 1,000,000 and 3,000,000 km; stretched 0.5");
+	}
+
+	// 4. THE MOST STRETCHED ELLIPSE THE RANGES ALLOW: closest 1,000 km, farthest 2,000,000,000,000 km (stretched 1 less a millionth of a
+	// thousandth). The halving must meet its stated accuracy everywhere, even right at the closest point where the sum is flattest: E less
+	// e sin E within 1e-14 of the time asked, and the place within 10 m of where the true E puts it; and give a place that is a number, and
+	// between the closest and the farthest, at every clock
+	{
+		// its numbers worked out here, not taken from the header: how stretched it is, and how far out an E puts it (written as the closest
+		// plus the rest times sin squared of half E, so nothing near 1 is taken from 1)
+		StarSystem::System const extreme = Orbiting(1, 2000000000, 0, 0, 0, 0);
+		StarSystem::Orbit const orbit = StarSystem::OrbitOf(extreme.bodies[1]);
+		double const closestKm = 1000.0, farthestKm = 2e12;
+		double const e = (farthestKm - closestKm) / (farthestKm + closestKm);
+		auto outAt = [&](double around) { double const half = sin(around / 2.0); return closestKm + (farthestKm - closestKm) * half * half; };
+		double worstTime = 0.0, worstPlace = 0.0, worstOut = 0.0;
+		int bad = 0;
+
+		for (int i = 0; i <= 20000; i++)
+		{
+			double const mean = 2.0 * kPi * i / 20001.0;
+			double const around = StarSystem::AroundFor(mean, e);
+
+			worstTime = fmax(worstTime, fabs(around - e * sin(around) - mean));
+		}
+
+		for (double tiny : { 1e-15, 1e-12, 1e-9, 1e-6, 1e-3, 2.0 * kPi - 1e-9 })
+		{
+			double const around = StarSystem::AroundFor(tiny, e);
+
+			worstTime = fmax(worstTime, fabs(around - e * sin(around) - tiny));
+		}
+
+		// known answers: an E, its time by Kepler's equation, and back. E from -pi to pi, so that next to the closest point (E near 0, from
+		// either side) the time is a small number a double holds to its last figure; near 2 pi it would hold only about 16 figures of
+		// 6.28, and the true E for that rounded time would itself be kilometres away on this orbit
+		for (int i = 0; i <= 4000; i++)
+		{
+			double const truth = (i < 2000) ? pow(10.0, -9.0 + 9.0 * i / 2000.0)
+				: (i < 3000) ? -pow(10.0, -9.0 + 9.0 * (i - 2000) / 1000.0) : -kPi + 2.0 * kPi * (i - 3000) / 1000.0;
+			double const found = StarSystem::AroundFor(truth - e * sin(truth), e);
+
+			worstPlace = fmax(worstPlace, Off(StarSystem::OnOrbit(orbit, found), StarSystem::OnOrbit(orbit, truth)));
+			worstOut = fmax(worstOut, fabs(StarSystem::Length(StarSystem::OnOrbit(orbit, truth)) - outAt(truth)) / outAt(truth));
+		}
+
+		// the places, at 10,000 clocks round the turn and at clocks just after its closest point
+		std::vector<int64_t> clocks = { 0, 1, 2, 10, 100, 1000, 10000, 100000, 1000000, 499999999, 500000000, 500000001, 999999999 };
+
+		for (int i = 0; i < 10000; i++)
+		{
+			clocks.push_back((int64_t)(kWholeTurn * i / 10000.0) + 7);
+		}
+
+		for (int64_t clock : clocks)
+		{
+			StarSystem::Way const at = PlaceAt(extreme, clock, 1);
+			double const out = StarSystem::Length(at);
+
+			bad += (!std::isfinite(at.x) || !std::isfinite(at.y) || !std::isfinite(at.z) || !(out >= 1000.0 - 0.01) || !(out <= 2e12 + 0.01)) ? 1 : 0;
+		}
+
+		Check(Readable(extreme) && fabs(orbit.e - e) < 1e-15 && e < 1.0, "the most stretched ellipse, 1,000 km to 2,000,000,000,000 km, is a record Read accepts, "
+		      "and OrbitOf has it stretched " + std::to_string((1.0 - orbit.e) * 1e9) + " thousand-millionths short of 1 (1 asked)");
+		Check(worstTime < 1e-14, "its halving: E - e sin E within 1e-14 of the time at 20,007 times (worst " + std::to_string(worstTime * 1e15) + "e-15)");
+		// just before its closest point is the mirror of just after it: the same x, the opposite y (the time is told in whole numbers on
+		// both sides, TurnedNearestAt)
+		double worstMirror = 0.0;
+
+		for (int64_t step : { (int64_t)1, (int64_t)10, (int64_t)1000, (int64_t)1000000, (int64_t)100000000 })
+		{
+			StarSystem::Way const after = PlaceAt(extreme, step, 1);
+			StarSystem::Way const before = PlaceAt(extreme, (int64_t)kWholeTurn - step, 1);
+
+			worstMirror = fmax(worstMirror, Off(before, { after.x, -after.y, after.z }));
+		}
+
+		Check(worstMirror < 0.01, "just before its closest point is the mirror of just after it, 1 to 100,000,000 clock steps either side, within 10 m (worst "
+		      + std::to_string(worstMirror * 1000.0) + " m)");
+		Check(worstOut < 1e-12 && worstPlace < 0.01, "its places from 4,001 known E, -pi to pi: each as far out as the E says (worst "
+		      + std::to_string(worstOut) + " of it), and the halving's within 10 m of the true E's (worst " + std::to_string(worstPlace * 1000.0) + " m)");
+		Check(bad == 0 && fabs(StarSystem::Length(PlaceAt(extreme, 0, 1)) - 1000.0) < 0.01 && fabs(StarSystem::Length(PlaceAt(extreme, 500000000, 1)) - 2e12) < 0.01,
+		      "at " + std::to_string(clocks.size()) + " clocks, right after its closest point too, a place that is a number, between 1,000 km and "
+		      "2,000,000,000,000 km; at clock 0, 1,000 km out; half a turn on, 2,000,000,000,000 km");
+	}
+
+	// 5. THE LIGHT OF A STAR: its width over its distance, squared, times its heat over our sun's, to the fourth. Our sun from the Earth is
+	// (1,392,700 / 149,600,000) squared; twice as hot, 16 times that; twice as far, a quarter
+	{
+		StarSystem::Body sun = MakeBody(StarSystem::kStar, "OUR SUN", -1, 1392700, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0);
+		double const ours = (1392700.0 / 149600000.0) * (1392700.0 / 149600000.0);
+		double const here = StarSystem::LightOf(sun, 149600000.0);
+		double const farther = StarSystem::LightOf(sun, 299200000.0);
+
+		sun.heat = 11600;
+		Check(fabs(here / ours - 1.0) < 1e-12 && fabs(farther / ours - 0.25) < 1e-12 && fabs(StarSystem::LightOf(sun, 149600000.0) / ours - 16.0) < 1e-12,
+		      "LightOf: our sun from the Earth, from twice as far (a quarter), and twice as hot (16 times)");
+	}
+
+	// 6. THE MAP'S SUN: the brightest star by that light, from where the map is at the clock's start
+	{
+		// a map near the smaller star of a wide pair: the wide one at the middle, the small one 1,500,000,000 km out, the map's planet
+		// 150,000,000 km from the small one. The small one gives it about 20 times the light: it is the sun (the widest was the old rule)
+		StarSystem::System wide;
+
+		memset(&wide, 0, sizeof(wide));
+		Name(wide.name, "A WIDE PAIR");
+		wide.count = 3;
+		wide.standsOn = 2;
+		wide.pace = 1000;
+		wide.bodies[0] = MakeBody(StarSystem::kStar, "THE WIDE STAR", -1, 1500000, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0);
+		wide.bodies[1] = MakeBody(StarSystem::kStar, "THE NEAR STAR", -1, 700000, 255, 200, 150, 1500000, 100000000, 0, 0, 0, 0, 0);
+		wide.bodies[2] = MakeBody(StarSystem::kPlanet, "THE MAP", 1, 5000, 100, 100, 100, 150000, 1000000, 1000, 0, 0, 0, 0);
+		Check(Readable(wide) && StarSystem::SunOf(wide) == 1, "a map near the smaller star of a wide pair: that near star is its sun, not the wide far one");
+
+		// a small hot star (700,000 km, 10,000 K) and a big cool one (1,500,000 km, 3,000 K), a close pair, the map 150,000,000 km off:
+		// the small one gives 27 times the light
+		StarSystem::System hot;
+
+		memset(&hot, 0, sizeof(hot));
+		Name(hot.name, "A HOT AND A COOL STAR");
+		hot.count = 3;
+		hot.standsOn = 2;
+		hot.pace = 1000;
+		hot.bodies[0] = MakeBody(StarSystem::kStar, "THE BIG COOL STAR", -1, 1500000, 255, 150, 100, 1000, 10000, 0, 0, 0, 0, 0);
+		hot.bodies[1] = MakeBody(StarSystem::kStar, "THE SMALL HOT STAR", -1, 700000, 200, 220, 255, 1000, 10000, 0, 18000, 0, 0, 0);
+		hot.bodies[2] = MakeBody(StarSystem::kPlanet, "THE MAP", -1, 5000, 100, 100, 100, 150000, 1000000, 1000, 0, 0, 0, 0);
+		hot.bodies[0].heat = 3000;
+		hot.bodies[1].heat = 10000;
+		Check(Readable(hot) && StarSystem::SunOf(hot) == 1, "a small hot star outshines a big cool one: the small hot one is the sun");
+
+		// two equal stars 100,000,000 km apart, turning in 100 hours, the map 150,000,000 km out: the one nearer the map at the clock's start
+		// is the sun, and a start half their turn later makes it the other
+		StarSystem::System twins;
+
+		memset(&twins, 0, sizeof(twins));
+		Name(twins.name, "TWINS");
+		twins.count = 3;
+		twins.standsOn = 2;
+		twins.pace = 1000;
+		twins.bodies[0] = MakeBody(StarSystem::kStar, "TWIN ONE", -1, 1000000, 255, 255, 255, 50000, 10000, 0, 0, 0, 0, 0);
+		twins.bodies[1] = MakeBody(StarSystem::kStar, "TWIN TWO", -1, 1000000, 255, 255, 255, 50000, 10000, 0, 18000, 0, 0, 0);
+		twins.bodies[2] = MakeBody(StarSystem::kPlanet, "THE MAP", -1, 5000, 100, 100, 100, 150000, 100000000, 1000, 0, 0, 0, 0);
+
+		StarSystem::System later = twins;
+
+		later.start = 5000;
+		Check(Readable(twins) && Readable(later) && StarSystem::SunOf(twins) == 0 && StarSystem::SunOf(later) == 1,
+		      "two equal stars: the one nearer the map at the clock's start is the sun (a start half their turn later: the other)");
+		Check(StarSystem::SunOf(GoodSystem()) == 0, "the good system: its wider, hotter star is the sun");
+	}
+}
+
+// THE STAR KINDS (an editor's picker, StarKindNumber): every row makes a star Read accepts, put in the good system in its first star's
+// place with the row's width (WidthKmOf), heat and colour; and the rows at the table's ends and our own sun hold their numbers
+static const StarSystem::StarKind *KindNamed(const char *start)
+{
+	for (int which = 0; which < StarSystem::kStarKinds; which++)
+	{
+		StarSystem::StarKind const &kind = StarSystem::StarKindNumber(which);
+
+		if (kind.name && strncmp(kind.name, start, strlen(start)) == 0)
+		{
+			return &kind;
+		}
+	}
+
+	return 0;
+}
+
+static void TestStarKinds()
+{
+	printf("THE STAR KINDS\n");
+
+	int good = 0;
+	std::string firstBad;
+
+	for (int which = 0; which < StarSystem::kStarKinds; which++)
+	{
+		StarSystem::StarKind const &kind = StarSystem::StarKindNumber(which);
+		StarSystem::System system = GoodSystem();
+		StarSystem::Body &star = system.bodies[0];
+
+		star.sizeKm = StarSystem::WidthKmOf(kind);
+		star.heat = kind.heat;
+		star.red = kind.red;
+		star.green = kind.green;
+		star.blue = kind.blue;
+
+		bool const ok = kind.name && kind.name[0] && kind.widthSuns > 0.0 && kind.massSuns > 0.0 && Readable(system);
+
+		good += ok ? 1 : 0;
+
+		if (!ok && firstBad.empty())
+		{
+			firstBad = (kind.name && kind.name[0]) ? kind.name : "a row with no name";
+		}
+	}
+
+	Check(StarSystem::kStarKinds == 14 && good == StarSystem::kStarKinds, "every one of the " + std::to_string(StarSystem::kStarKinds)
+	      + " star kinds makes a star Read accepts" + (firstBad.empty() ? "" : " (the first that doesn't: " + firstBad + ")"));
+
+	// our sun: 1,391,400 km (twice the IAU's 695,700), 5,772 K, one sun's mass; the smallest, a white dwarf (Sirius B, 0.0084 of our sun's
+	// width: 11,688 km); and the widest, a red supergiant (Betelgeuse, about 760: 1,057,464,000 km, under the record's 2,000,000,000)
+	StarSystem::StarKind const *const sun = KindNamed("G,");
+	StarSystem::StarKind const *const dwarf = KindNamed("A WHITE DWARF");
+	StarSystem::StarKind const *const supergiant = KindNamed("A RED SUPERGIANT");
+
+	Check(sun && StarSystem::WidthKmOf(*sun) == 1391400 && sun->heat == 5772 && sun->massSuns == 1.0, "our sun's row: 1,391,400 km, 5,772 K, one sun's mass");
+	Check(dwarf && StarSystem::WidthKmOf(*dwarf) == 11688 && supergiant && StarSystem::WidthKmOf(*supergiant) == 1057464000,
+	      "the table's ends: a white dwarf 11,688 km wide, a red supergiant 1,057,464,000 km");
+}
+
 int main()
 {
 	TestTheGoodRecord();
+	TestPictureNames();
 	TestHostileRecords();
 	TestTheUnknownSteppedOver();
 	TestRandomBytes();
+	TestTheSums();
+	TestStarKinds();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
