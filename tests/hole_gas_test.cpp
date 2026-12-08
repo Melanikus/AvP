@@ -644,6 +644,33 @@ static void TestABodyInFrontOfAHole()
 		"under a black hole no sky's light lies in front of a body, at any hour, so a body in front of the hole hides all behind its disc");
 }
 
+// THE PULSAR ON ITS OWN PICTURE COVERS NOTHING (2026-12-08). While the pulsar is drawn on its own picture (sun_light.cpp, THE PULSAR'S OWN
+// LENS), the frame's own drawing of it gives nothing but its light on the map (lightSkyBody.psh, ownDisc 0 on every term of its return
+// line): no disc, no eclipse's light, nothing hidden. The cover is the drawn one (eclipse_sums.h), so it is then 0 wide wherever a body's
+// cover is measured: the stars' covers (drawnSky), the body covering the sun most, and the level's stars behind a body (SunLight_HidesTheStar).
+// It counts as last drawn: SunLight_Draw says each frame whether it is on its own picture, and a cover worked out earlier in a frame reads
+// the frame before's. Each a line as written
+static void TestThePulsarOnItsOwnPictureCoversNothing()
+{
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const body = ReadSourceFile("shaders/lightSkyBody.psh");
+	char const *const sunLines[] = {
+		"return (pulsarLensThisFrame && sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);",
+		"drawnSky[which].width = CoverWidthOf(systemSky[which]);",
+		"double const half = CoverWidthOf(sky) / 2.0;",
+		"CoverWidthOf(sky) > 0.0 && apart < (CoverWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)" };
+	char const *const bodyLines[] = {
+		"return float4((light + eclipseLight + underBody) * (shown * ownDisc) + onMap, hides * (shown * ownDisc));" };
+
+	Check(!sun.empty() && !body.empty(), "3dc/sun_light.cpp and shaders/lightSkyBody.psh are read");
+	CheckLines(sun, sunLines, (int)(sizeof(sunLines) / sizeof(sunLines[0])),
+		"the pulsar on its own picture is 0 wide in every cover and in the stars' mask (lines from 0)");
+	CheckLines(body, bodyLines, (int)(sizeof(bodyLines) / sizeof(bodyLines[0])),
+		"lightSkyBody.psh draws nothing of a star on its own picture but its light on the map: no disc, no eclipse's light, nothing hidden");
+	Check(sun.find("bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && CoverWidthOf(systemSky[coverBody]) >=") != std::string::npos,
+		"a whole cover is measured by the covering body's cover width");
+}
+
 int main()
 {
 	printf("The gas turning round a black hole\n");
@@ -655,6 +682,7 @@ int main()
 	TestNoBlinking();
 	TestTheHoleInAStarSystem();
 	TestABodyInFrontOfAHole();
+	TestThePulsarOnItsOwnPictureCoversNothing();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
