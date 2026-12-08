@@ -251,7 +251,14 @@ static void PlaceFromTheSystem()
 			continue;
 		}
 
+		// EACH STAR'S OWN COVER at the width it is drawn: the pulsar is 0 wide in drawnSky only as a coverer (CoverWidthOf), so a body in
+		// front of it still takes its light. StarSystem::SunCovered never counts the star it measures as one of its coverers, so its own
+		// drawn width goes back in for its own measure and comes out again after, and every other star still sees the pulsar 0 wide
+		double const asCoverer = drawnSky[which].width;
+
+		drawnSky[which].width = DrawnWidthOf(systemSky[which]);
 		systemCovered[which] = (which == sunEntry) ? systemSunCovered : StarSystem::SunCovered(drawnSky, systemSkyCount, which);
+		drawnSky[which].width = asCoverer;
 
 		// THE MIXED LIGHT (asked for 2026-12-08: the map's colour as one star or the other is covered): each star's light on the map now
 		// and its own colour, before the air (EclipseSums::StarsLightLeft)

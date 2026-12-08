@@ -1017,6 +1017,14 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	{
 		if (body == pulsarAt && d3d.skyPulsarEffect == kNullEffectID)
 		{
+			static bool pulsarShaderToldNo = false;
+
+			if (!pulsarShaderToldNo)
+			{
+				pulsarShaderToldNo = true;
+				LogString("sky bodies: the pulsar's shader (lightSkyPulsar.psh) couldn't be made, so the pulsar isn't drawn (said once)");
+			}
+
 			continue;
 		}
 
