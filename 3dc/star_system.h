@@ -182,9 +182,14 @@ namespace StarSystem
 		return true;
 	}
 
-	// A BODY'S PICTURE NAME (layout 2, at kPictureNameAt; the picture is drawn on the body from slice 4): kPictureNameBytes bytes, all 0 for
-	// no picture. A name from a map must never become a path the map chose (Tao 3), so the check comes in the next commit; this stub takes
-	// every name, so the test's hostile rows fail first.
+	// A BODY'S PICTURE NAME (layout 2; the picture is drawn on the body from slice 4): kPictureNameBytes bytes, all 0 for no picture
+	// (NoPicture). The game looks for it in ONE folder, as graphics/AvPx/planets/<name>.dds, so a name from a map must never become a path
+	// the map chose (Tao 3). A good name (PictureNameIsGood) is 1 to 31 of a-z, 0-9 and -, then a 0, then zeros to the end:
+	//   - no . / \ or : so it can't climb out of the folder, reach another drive or a file's hidden stream, or name another kind of file;
+	//   - lower case only, so Windows' case-blind disk can't make two names one file;
+	//   - not one of Windows' device names, con, prn, aux, nul, com0 to com9 and lpt0 to lpt9: those open a device, not a file, even with
+	//     ".dds" after them.
+	// The record's reader checks it, and the picture's loader checks it again before it makes the path, with this same function.
 	int const kPictureNameBytes = 32;
 
 	inline bool NoPicture(const unsigned char *field)
@@ -202,7 +207,50 @@ namespace StarSystem
 
 	inline bool PictureNameIsGood(const unsigned char *field)
 	{
-		(void)field;
+		int end = 0;
+
+		while (end < kPictureNameBytes && field[end] != 0)
+		{
+			unsigned char const letter = field[end];
+
+			if (!((letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '-'))
+			{
+				return false;
+			}
+
+			end++;
+		}
+
+		// empty, or no 0 to end it inside its bytes
+		if (end == 0 || end == kPictureNameBytes)
+		{
+			return false;
+		}
+
+		for (int after = end; after < kPictureNameBytes; after++)
+		{
+			if (field[after] != 0)
+			{
+				return false;
+			}
+		}
+
+		// Windows' device names: three letters alone, or com or lpt with one digit
+		static const char *const kDevices[] = { "con", "prn", "aux", "nul" };
+
+		for (const char *device : kDevices)
+		{
+			if (end == 3 && memcmp(field, device, 3) == 0)
+			{
+				return false;
+			}
+		}
+
+		if (end == 4 && (memcmp(field, "com", 3) == 0 || memcmp(field, "lpt", 3) == 0) && field[3] >= '0' && field[3] <= '9')
+		{
+			return false;
+		}
+
 		return true;
 	}
 
