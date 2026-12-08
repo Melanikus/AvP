@@ -1,5 +1,6 @@
 // A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (3dc/star_system.h). A PROOF, written 2026-12-08 for the AvP port,
-// ported by hand from the planets proof of 2026-12-06 (its lightPlanet.psh), with no picture: a ball of one colour.
+// ported by hand from the planets proof of 2026-12-06 (its lightPlanet.psh). A planet or a moon is a ball of one colour, or with its own
+// picture laid on its disc (3dc/planet_picture.h).
 //
 // It is drawn over the whole screen once for each body, after the sun's pass (lightSun.psh), and reads the same surface pictures
 // (lightShapes.fxh). On a pixel of sky that looks at the body it gives the body's light, and hides what was behind it: all of it at
@@ -18,13 +19,18 @@ struct PS_INPUT
 
 #include "lightShapes.fxh"
 
+// WHAT IT IS GIVEN, IN ONE PLACE. Pictures: s0 to s2, the surface pictures (lightShapes.fxh), and s3, a planet's or a moon's own picture
+// (BodyPicture). Numbers: c1 to c7 for each body, as listed here. Where a number means one thing for a star and another for a planet or a
+// moon, c3.w (1 for a star) says which.
+sampler2D BodyPicture : register(s3);   // a planet's or a moon's own picture: the body seen face-on, its disc touching all four edges. Read only when c7.w says it has one
+
 float4 BodyWay    : register(c1);   // .xyz: the way TO the body, one unit long, as the camera sees it. .w: its radius on the card (the tangent of half its width on the sky)
 float4 BodyAcross : register(c2);   // .xyz: the way across its face, level with the ground. .w: how bright it is drawn, 1 as its colour
 float4 BodyUp     : register(c3);   // .xyz: the way up its face. .w: 1 for a star, 0 for a planet or a moon
 float4 SkyUp      : register(c4);   // .xyz: which way is up, as the camera sees it. .w: 1 for a gas giant's bands, 0 for none
 float4 BodyLight  : register(c5);   // .xyz: the way to the star that lights it, on its face: across, up, and toward the eye, one unit long. .w: how much light its dark side keeps
-float4 BodyColour : register(c6);   // .rgb: its colour, 0 to 1 (a planet's already times its star's). .w: how much of the sky's own light lies in front of it, 0 at night to 1 by day
-float4 BodyAxis   : register(c7);   // .xyz: the way its spin axis points, on its face: across, up, and toward the eye
+float4 BodyColour : register(c6);   // .rgb: its colour, 0 to 1 (a planet's already times its star's; one with its own picture has its star's colour alone, which the picture is times). .w: how much of the sky's own light lies in front of it, 0 at night to 1 by day
+float4 BodyAxis   : register(c7);   // .xyz: the way its spin axis points, on its face: across, up, and toward the eye. .w: for a PLANET OR A MOON, 1 when it has its own picture on s3, 0 when it is drawn in its one colour; for a STAR, not read
 
 // A PLANET OR A MOON IS A BALL (the planets proof's numbers). The side that faces its star is lit, the other nearly dark, and the line
 // between them is soft, kLineSoft wide. The rim is dimmer than the middle (kRimDimmer), as a ball of cloud's is. Real; the numbers are
@@ -78,6 +84,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  toEye  = sqrt(saturate(1.0f - fromMiddle * fromMiddle));
     float3 light;
 
+    // a planet's or a moon's own picture, the body seen face-on: the disc's middle at the picture's middle, its edge at the picture's edges.
+    // Read here, before the branches below, so the card can tell from the pixels round it which of the picture's smaller copies to read
+    float3 picture = tex2D(BodyPicture, 0.5f + 0.5f * onDisc).rgb;
+
     if (BodyUp.w > 0.5f)
     {
         // A STAR: its disc, darker toward its edge, and its glow round it, which only adds
@@ -98,7 +108,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float  north  = dot(spot, BodyAxis.xyz);
         float  bands  = 1.0f - SkyUp.w * kBandsDarker * (0.5f + 0.5f * sin(north * kBands * 3.14159f + 0.8f * sin(north * 23.0f)));
 
-        light = BodyColour.rgb * BodyAcross.w * bands * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
+        // its colour: its own picture times its star's colour where it has one (c7.w), else its one colour
+        float3 surface = BodyColour.rgb * lerp(float3(1.0f, 1.0f, 1.0f), picture, BodyAxis.w);
+
+        light = surface * BodyAcross.w * bands * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
     }
 
     // what is behind it hidden: all of it at night, less by day

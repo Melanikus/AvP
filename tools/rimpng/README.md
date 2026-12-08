@@ -30,7 +30,7 @@ It tells you what's wrong if it can't use a file, and it won't write a map the g
 
 **Turn a picture into a planet's or a moon's picture** (see below):
 
-    rimpng toplanet <picture.png> <name.dds> [--side N]
+    rimpng toplanet <picture.png> <name.dds> [--disc] [--side N]
 
 ## What the game reads, and where
 
@@ -79,7 +79,9 @@ If the game doesn't use a map, `avp_log.txt` says why, in a line that starts `te
 
 ## A planet's or a moon's picture
 
-A level's star system can give each planet and moon a picture name. The game looks for that body's picture as `graphics/AvPx/planets/<name>.dds`, loose in the game's folder, and nowhere else. Nothing draws one on the sky yet: that comes with a later part of the star system.
+A level's star system can give each planet and moon a picture name. The game looks for that body's picture as `graphics/AvPx/planets/<name>.dds`, loose in the game's folder, and nowhere else.
+
+**The game lays the whole picture on the body's disc, edge to edge,** and lights it as a ball: the side facing its star lit, the other dark, the rim dimmer. So the picture should be the body seen face-on, evenly lit, with its disc touching all four edges. A picture of a disc on black, as an image generator makes one, has black round the disc, which would show as a dark ring: `--disc` cuts it down to the square round the disc first. It finds the disc as the rows and columns where at least 1 pixel in 100 is brighter than 16 in any colour, so a few specks in the black don't count. Without `--side`, the cut-out disc is made at the next power of two up from its own width.
 
 - The name is 1 to 31 of a-z, 0-9 and -, and the file is the name with `.dds` after it, such as `rust-moon.dds`. `toplanet` won't write a file named anything else, because the game would never look for it. Windows' device names (`con`, `nul`, `com1` and so on) can't be names.
 - The picture is square, a power of two, from 4 to 1024 a side. `--side N` makes one that size from any picture, shrinking or stretching it.

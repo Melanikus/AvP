@@ -6,7 +6,7 @@
 //   rimpng topng   <folder of pictures> <folder for the PNGs>
 //   rimpng tomap   <map.png> <name_Normal.dds or name_Normal.rim> [--flip-green] [--flip-both] [--side N]
 //   rimpng tomap   <depth.png> <name_Depth.rim>
-//   rimpng toplanet <picture.png> <name.dds> [--side N]
+//   rimpng toplanet <picture.png> <name.dds> [--disc] [--side N]
 //
 // README.md, beside this file, says how to use it. It only ever reads what it's told to read, so give it copies. It never needs the game's own folders.
 //
@@ -631,8 +631,9 @@ static int ToMap(std::string const &from, std::string const &to, MapChoices cons
 	return 0;
 }
 
-// A planet's or a moon's picture from a PNG, read back afterwards with the same check the game uses
-static int ToPlanet(std::string const &from, std::string const &to, uint32_t wantedSide)
+// A planet's or a moon's picture from a PNG, read back afterwards with the same check the game uses. The game lays the picture on the
+// body's disc edge to edge; disc first cuts a picture of a disc on black down to the square round its disc (planet_maker.h, THE DISC)
+static int ToPlanet(std::string const &from, std::string const &to, uint32_t wantedSide, bool disc)
 {
 	std::string name;
 
@@ -664,6 +665,22 @@ static int ToPlanet(std::string const &from, std::string const &to, uint32_t wan
 	{
 		printf("%s can't be used, because %s\n", from.c_str(), problem);
 		return 1;
+	}
+
+	if (disc)
+	{
+		PngPicture cut;
+		problem = Planet_CropToDisc(image, &cut);
+
+		if (problem)
+		{
+			printf("%s can't be cut to its disc, because %s\n", from.c_str(), problem);
+			return 1;
+		}
+
+		printf("  the disc is %u across in the %u x %u picture\n", cut.width, image.width, image.height);
+		image = cut;
+		wantedSide = wantedSide ? wantedSide : Planet_SideFor(image.width);
 	}
 
 	uint32_t side = 0;
@@ -707,12 +724,17 @@ static int RunTool(int argc, char **argv)
 	if (argc >= 4 && command == "toplanet")
 	{
 		uint32_t side = 0;
+		bool disc = false;
 
 		for (int i = 4; i < argc; i++)
 		{
 			std::string const option = argv[i];
 
-			if (option == "--side" && i + 1 < argc)
+			if (option == "--disc")
+			{
+				disc = true;
+			}
+			else if (option == "--side" && i + 1 < argc)
 			{
 				side = (uint32_t)strtoul(argv[++i], 0, 10);
 
@@ -729,7 +751,7 @@ static int RunTool(int argc, char **argv)
 			}
 		}
 
-		return ToPlanet(argv[2], argv[3], side);
+		return ToPlanet(argv[2], argv[3], side, disc);
 	}
 
 	if (argc >= 4 && command == "tomap")
@@ -784,7 +806,8 @@ static int RunTool(int argc, char **argv)
 	printf("rimpng topng   <folder of pictures> <folder for the PNGs>\n");
 	printf("rimpng tomap   <map.png> <name_Normal.dds or name_Normal.rim> [--flip-green] [--flip-both] [--side N]\n");
 	printf("rimpng tomap   <depth.png> <name_Depth.rim>\n");
-	printf("rimpng toplanet <picture.png> <name.dds> [--side N]\n");
+	printf("rimpng toplanet <picture.png> <name.dds> [--disc] [--side N]\n");
+	printf("  --disc: for a picture of a disc on black, cut to the disc, which the game lays on the body edge to edge\n");
 	return 1;
 }
 

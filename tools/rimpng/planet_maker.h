@@ -109,18 +109,103 @@ inline char const *Planet_MakeTop(PngPicture const &image, uint32_t wantedSide, 
 	return 0;
 }
 
-// STUBS, so the test's rows for --disc fail first: they come in the next commit
+// THE DISC (toplanet --disc). The game lays a body's picture on the body's disc edge to edge (planet_picture_file.h). A picture of a planet
+// as one disc on black, as an image generator makes one, has black round its disc, which would show as a dark ring round the body. This
+// cuts the picture down to the square round the disc. A row or a column is part of the disc when at least 1 pixel in 100 of it is brighter
+// than kPlanetDiscDarkest in any colour, so a few specks in the black don't count. Measured on four such pictures: the black round them is
+// never over 8, and the discs come out 952, 978, 943 and 952 of 1024 across, each centred to within a pixel. The square is as wide as the
+// disc is at its widest, round the disc's middle; any of it past the picture's edge is black. Gives back 0 if it found a disc, or words.
+uint8_t const kPlanetDiscDarkest = 16;
+
 inline char const *Planet_CropToDisc(PngPicture const &image, PngPicture *disc)
 {
-	(void)image;
-	(void)disc;
-	return "it isn't made yet";
+	std::vector<uint32_t> rows(image.height, 0), columns(image.width, 0);
+
+	for (uint32_t y = 0; y < image.height; y++)
+	{
+		uint8_t const *pixel = &image.rgb[(size_t)y * image.width * 3];
+
+		for (uint32_t x = 0; x < image.width; x++, pixel += 3)
+		{
+			if (pixel[0] > kPlanetDiscDarkest || pixel[1] > kPlanetDiscDarkest || pixel[2] > kPlanetDiscDarkest)
+			{
+				rows[y]++;
+				columns[x]++;
+			}
+		}
+	}
+
+	int64_t top = -1, bottom = -1, left = -1, right = -1;
+
+	for (uint32_t y = 0; y < image.height; y++)
+	{
+		if ((uint64_t)rows[y] * 100 >= image.width)
+		{
+			top = (top < 0) ? y : top;
+			bottom = y;
+		}
+	}
+
+	for (uint32_t x = 0; x < image.width; x++)
+	{
+		if ((uint64_t)columns[x] * 100 >= image.height)
+		{
+			left = (left < 0) ? x : left;
+			right = x;
+		}
+	}
+
+	if (top < 0 || left < 0)
+	{
+		return "there's no disc in it: nothing is brighter than the black round it";
+	}
+
+	int64_t const across = right - left + 1;
+	int64_t const down = bottom - top + 1;
+	int64_t const side = (across > down) ? across : down;
+
+	// the square's corner, so the disc's box sits in its middle
+	int64_t const fromLeft = left - (side - across) / 2;
+	int64_t const fromTop = top - (side - down) / 2;
+
+	disc->width = (uint32_t)side;
+	disc->height = (uint32_t)side;
+	disc->rgb.assign((size_t)side * side * 3, 0);
+
+	for (int64_t y = 0; y < side; y++)
+	{
+		int64_t const fromY = fromTop + y;
+
+		if (fromY < 0 || fromY >= image.height)
+		{
+			continue;
+		}
+
+		for (int64_t x = 0; x < side; x++)
+		{
+			int64_t const fromX = fromLeft + x;
+
+			if (fromX >= 0 && fromX < image.width)
+			{
+				memcpy(&disc->rgb[((size_t)y * side + x) * 3], &image.rgb[((size_t)fromY * image.width + fromX) * 3], 3);
+			}
+		}
+	}
+
+	return 0;
 }
 
+// The side a cut-out disc is made at, unless one is asked for: the next power of two up from its own, so no detail is lost, from 4 to 1024
 inline uint32_t Planet_SideFor(uint32_t discSide)
 {
-	(void)discSide;
-	return 0;
+	uint32_t side = kReliefMapSmallestSide;
+
+	while (side < discSide && side < kPlanetPictureLargestSide)
+	{
+		side *= 2;
+	}
+
+	return side;
 }
 
 // Every copy, largest first, each pixel the average of the four above it

@@ -20,6 +20,7 @@
 #include "sun_light.h"
 #include "sun_casters.h"
 #include "star_system.h"
+#include "planet_picture.h"
 #include "static_level.h"
 #include "TextureManager.h"
 #include "d3_func.h"
@@ -32,7 +33,7 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
-void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count);
+void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, IDirect3DTexture9 *const *pictures, int count);
 
 // The picture's side, in texels. Each texel covers the level's width over this, so a 400 m level gets about 10 cm a texel at the first
 // size. The second is tried if the card won't make the first.
@@ -692,6 +693,18 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	sunNow.red = star.red;
 	sunNow.green = star.green;
 	sunNow.blue = star.blue;
+
+	// each planet's and moon's own picture read now, as the level is put up, so the first frame that draws one reads no file
+	// (planet_picture.h: a name is looked for once a level, and asked again it gives the same at once). A star has none
+	for (int which = 0; which < systemNow.count; which++)
+	{
+		StarSystem::Body const &body = systemNow.bodies[which];
+
+		if (body.used && body.kind != StarSystem::kStar)
+		{
+			planetPictures.For(body.picture);
+		}
+	}
 }
 
 bool SunLight_SkyBodiesUp()
@@ -1245,7 +1258,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 }
 
 // THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh,
-// ported by hand from the planets proof of 2026-12-06, with no pictures). One pass over the screen for each body but the sun, the farthest
+// ported by hand from the planets proof of 2026-12-06; a planet's or a moon's own picture where it has one, planet_picture.h). One pass over the screen for each body but the sun, the farthest
 // first, after the sun's pass, which draws the sun itself. Each gets kSkyBodyNumbers numbers (lightSkyBody.psh says what each is), in the
 // camera's space. A star's disc is drawn as the sun's pass draws the sun's (sun_light.h, A DISC IS DRAWN BY THE SQUARE ROOT OF ITS TRUE
 // WIDTH; sunPass.fxh's disc of width 1 reaches 1.5 to 1.8 degrees from its middle), so two suns keep their sizes against each other; a
@@ -1273,6 +1286,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float const dayShare = !SunLight_IsOn() ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
+	IDirect3DTexture9 *pictures[StarSystem::kMostBodies];
 	int count = 0;
 
 	for (int which = 0; which < systemSkyCount; which++)
@@ -1344,9 +1358,21 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			lamp[2] = (float)lit.blue / 255.0f;
 		}
 
+		// A PLANET'S OR A MOON'S OWN PICTURE (planet_picture.h), if it has one the game could read: laid on its disc, times the colour of
+		// the star that lights it, in place of its one colour. Asked each frame: after the first ask in a level the answer comes from the
+		// loader's own list, and no texture is kept here past this frame, as the level's end lets them go
+		texID_t const picture = star ? MISSING_TEXTURE : planetPictures.For(body.picture);
+		bool const pictured = picture != MISSING_TEXTURE;
+		float const ownColour[3] =
+		{
+			pictured ? 1.0f : (float)body.red / 255.0f,
+			pictured ? 1.0f : (float)body.green / 255.0f,
+			pictured ? 1.0f : (float)body.blue / 255.0f,
+		};
+
 		// A GAS GIANT HAS BANDS: a planet wider than 50,000 km (ours are 49,000 km and up; the rocky ones 13,000 km and under). Real in kind;
-		// the line between is picked
-		bool const giant = !star && body.sizeKm > 50000;
+		// the line between is picked. A giant with its own picture has the picture's bands
+		bool const giant = !star && !pictured && body.sizeKm > 50000;
 		float *const line = &lines[count * kSkyBodyNumbers];
 		float const numbers[kSkyBodyNumbers] =
 		{
@@ -1356,11 +1382,13 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : 0.0f,
 			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked
 			lightOnFace[0], lightOnFace[1], lightOnFace[2], 0.02f,
-			(float)body.red / 255.0f * lamp[0], (float)body.green / 255.0f * lamp[1], (float)body.blue / 255.0f * lamp[2], dayShare,
-			axisOnFace[0], axisOnFace[1], axisOnFace[2], 0.0f,
+			ownColour[0] * lamp[0], ownColour[1] * lamp[1], ownColour[2] * lamp[2], dayShare,
+			// for a planet or a moon, 1 when it has its own picture (lightSkyBody.psh's list says what this is for a star)
+			axisOnFace[0], axisOnFace[1], axisOnFace[2], pictured ? 1.0f : 0.0f,
 		};
 
 		memcpy(line, numbers, sizeof(numbers));
+		pictures[count] = pictured ? Tex_GetTexture(picture) : 0;
 		count++;
 	}
 
@@ -1387,7 +1415,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		LogString(said + "; " + std::to_string(count) + " drawn besides the sun");
 	}
 
-	PixelLights_AddSkyBodies(device, depth, lines, count);
+	PixelLights_AddSkyBodies(device, depth, lines, pictures, count);
 }
 
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)

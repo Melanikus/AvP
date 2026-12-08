@@ -922,13 +922,16 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 }
 
 // A STAR SYSTEM'S OTHER BODIES ON THE SKY (sun_light.cpp, which works out their numbers; a proof, added 2026-12-08 for the AvP port, ported
-// by hand from the planets proof of 2026-12-06, with no pictures). One pass over the whole screen for each body, after the sun's pass, by
+// by hand from the planets proof of 2026-12-06; a planet's or a moon's own picture where it has one). One pass over the whole screen for each body, after the sun's pass, by
 // shaders/lightSkyBody.psh, which reads the same surface pictures. A body adds its light, and hides what is behind it as far as the
 // shader's alpha says: what is there times (1 - alpha), plus what it gives. Only red, green and blue are written, so the frame's own
 // alpha is left as it is. Not on the new drawing route (-renderseam), which has no sun yet. The caller puts back the card's settings.
-void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count)
+// A planet's or a moon's own picture (planet_picture.h) goes on the totals' sampler, which this pass doesn't read otherwise.
+static const int kSamplerBodyPicture = kSamplerTotals;
+
+void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, IDirect3DTexture9 *const *pictures, int count)
 {
-	if (count <= 0 || !lines || !depth || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
+	if (count <= 0 || !lines || !pictures || !depth || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
 	{
 		return;
 	}
@@ -946,13 +949,26 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
 
+	// a body's own picture: smoothed, and between its smaller copies too, so a small one doesn't shimmer, and held at its edges
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+
 	for (int body = 0; body < count; body++)
 	{
+		// its picture, or none: the shader reads it only for a body whose numbers say it has one
+		device->SetTexture(kSamplerBodyPicture, pictures[body]);
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, kSkyBodyNumbers / 4);
 		DrawRectangle(device);
 	}
 
 	StopReadingPictures(device);
+
+	// the pictures were put on the card directly, so the game's own R_SetTexture, which remembers what it last put on each of the first 8
+	// samplers, is told to forget this one, as the sun's pass does its clouds': otherwise it could skip a texture later, thinking it on
+	R_ForgetTexture(kSamplerBodyPicture);
 }
 
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
