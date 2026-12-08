@@ -1,0 +1,105 @@
+// A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (3dc/star_system.h). A PROOF, written 2026-12-08 for the AvP port,
+// ported by hand from the planets proof of 2026-12-06 (its lightPlanet.psh), with no picture: a ball of one colour.
+//
+// It is drawn over the whole screen once for each body, after the sun's pass (lightSun.psh), and reads the same surface pictures
+// (lightShapes.fxh). On a pixel of sky that looks at the body it gives the body's light, and hides what was behind it: all of it at
+// night, and by day only part, since the sky's own light lies in front of it (the blend: what it gives, plus what is there times one less
+// its alpha; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). On a wall, or a pixel of sky that looks elsewhere, it gives nothing. A body
+// lights nothing on the map here: the second sun's own soft light is a later step.
+//
+// HOW A PIXEL FINDS ITS PLACE ON THE BODY (the planets proof's way). Think of a flat card held square to the way to the body, one unit from
+// the eye. The pixel's look meets that card somewhere; how far that is from the card's middle, across and up, in times the body's radius
+// on the card, is where it is on the body's disc: 0 in the middle, 1 at the edge.
+
+struct PS_INPUT
+{
+    float2 ScreenPlace : VPOS;
+};
+
+#include "lightShapes.fxh"
+
+float4 BodyWay    : register(c1);   // .xyz: the way TO the body, one unit long, as the camera sees it. .w: its radius on the card (the tangent of half its width on the sky)
+float4 BodyAcross : register(c2);   // .xyz: the way across its face, level with the ground. .w: how bright it is drawn, 1 as its colour
+float4 BodyUp     : register(c3);   // .xyz: the way up its face. .w: 1 for a star, 0 for a planet or a moon
+float4 SkyUp      : register(c4);   // .xyz: which way is up, as the camera sees it. .w: 1 for a gas giant's bands, 0 for none
+float4 BodyLight  : register(c5);   // .xyz: the way to the star that lights it, on its face: across, up, and toward the eye, one unit long. .w: how much light its dark side keeps
+float4 BodyColour : register(c6);   // .rgb: its colour, 0 to 1 (a planet's already times its star's). .w: how much of the sky's own light lies in front of it, 0 at night to 1 by day
+float4 BodyAxis   : register(c7);   // .xyz: the way its spin axis points, on its face: across, up, and toward the eye
+
+// A PLANET OR A MOON IS A BALL (the planets proof's numbers). The side that faces its star is lit, the other nearly dark, and the line
+// between them is soft, kLineSoft wide. The rim is dimmer than the middle (kRimDimmer), as a ball of cloud's is. Real; the numbers are
+// picked for the look.
+static const float kLineSoft  = 0.30f;
+static const float kRimDimmer = 0.35f;
+
+// How soft a body's edge is, as a part of its radius: enough to hide the steps of the pixels, no more
+static const float kEdgeSoft = 0.03f;
+
+// A STAR'S EDGE IS DARKER THAN ITS MIDDLE, as our sun's is (limb darkening): at its very edge it gives 1 - kStarEdge of its middle's light.
+// Real: about 0.6 for a star like ours, in the light the eye sees. And round it a glow out to kGlowReach times its radius, kGlowBright of
+// its light at the edge, as an eye or a camera sees a bright light. Picked
+static const float kStarEdge   = 0.6f;
+static const float kGlowReach  = 3.0f;
+static const float kGlowBright = 0.35f;
+
+// A GAS GIANT'S BANDS: lighter and darker bands round it, square to its spin axis, as the belts and zones of ours. Real in kind; how many
+// (kBands from pole to pole), how much darker the dark ones are (kBandsDarker) and their wobble are picked
+static const float kBands       = 7.0f;
+static const float kBandsDarker = 0.22f;
+
+// How much of a body the sky's light in front of it hides by day, at the most: the rest shows a dark side as the sky's colour. Picked
+static const float kDayHides = 0.85f;
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float4 place  = PlaceOnPicture(In.ScreenPlace);
+    float4 colour = tex2Dlod(Colours, place);
+
+    // which way this pixel looks, and how near the body's own way that is
+    float3 ray    = normalize(PositionHere(In.ScreenPlace, 1.0f));
+    float  toward = dot(ray, BodyWay.xyz);
+
+    // where the look meets the card (never divided by less than a hundredth: a look that far off the body draws nothing anyway)
+    float3 onCard = ray / max(toward, 0.01f) - BodyWay.xyz;
+    float2 onDisc = float2(dot(onCard, BodyAcross.xyz), -dot(onCard, BodyUp.xyz)) / max(BodyWay.w, 0.0001f);
+    float  fromMiddle = length(onDisc);
+
+    // drawn only: in front of the eye, on a pixel of sky (an alpha under a half: nothing was drawn there), above the horizon
+    float  inFront = step(0.01f, toward);
+    float  onSky   = step(colour.a, 0.5f);
+    float  above   = smoothstep(-0.01f, 0.01f, dot(ray, SkyUp.xyz));
+    float  shown   = inFront * onSky * above;
+
+    // inside the disc, and how far toward the eye that spot of the ball is: 1 in the middle, 0 at the rim
+    float  inside = 1.0f - smoothstep(1.0f - kEdgeSoft, 1.0f, fromMiddle);
+    float  toEye  = sqrt(saturate(1.0f - fromMiddle * fromMiddle));
+    float3 light;
+
+    if (BodyUp.w > 0.5f)
+    {
+        // A STAR: its disc, darker toward its edge, and its glow round it, which only adds
+        float edge = 1.0f - kStarEdge * (1.0f - toEye);
+        float past = saturate((fromMiddle - 1.0f) / (kGlowReach - 1.0f));
+        float glow = kGlowBright * (1.0f - past) * (1.0f - past);
+
+        light = BodyColour.rgb * BodyAcross.w * (inside * edge + (1.0f - inside) * glow);
+    }
+    else
+    {
+        // A PLANET OR A MOON: which way this spot of the ball faces, how squarely that is to its star, and how near the rim it is
+        float3 spot   = float3(onDisc.x, -onDisc.y, toEye);
+        float  facing = dot(spot, BodyLight.xyz);
+        float  lit    = BodyLight.w + (1.0f - BodyLight.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, facing);
+
+        // a giant's bands, by how far north or south of its equator this spot is (the sine of that, from its axis)
+        float  north  = dot(spot, BodyAxis.xyz);
+        float  bands  = 1.0f - SkyUp.w * kBandsDarker * (0.5f + 0.5f * sin(north * kBands * 3.14159f + 0.8f * sin(north * 23.0f)));
+
+        light = BodyColour.rgb * BodyAcross.w * bands * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
+    }
+
+    // what is behind it hidden: all of it at night, less by day
+    float hides = inside * (1.0f - kDayHides * BodyColour.w);
+
+    return float4(light * shown, hides * shown);
+}

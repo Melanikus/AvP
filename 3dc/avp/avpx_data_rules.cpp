@@ -165,6 +165,10 @@ namespace AvPxRules
 			{
 				one.kind = 'S';   // the level's own sun (sun_settings.h; added 2026-12-06 for the AvP port)
 			}
+			else if (!memcmp(here, "AVPXSYST", 8))
+			{
+				one.kind = 'Y';   // the level's star system (star_system.h; added 2026-12-08 for the AvP port)
+			}
 			else
 			{
 				one.why = "a kind this AvPx doesn't read";

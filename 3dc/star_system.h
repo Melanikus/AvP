@@ -1,0 +1,768 @@
+// star_system.h: A STAR SYSTEM IN THE LEVEL FILE. Its record, AVPXSYST, read as hostile bytes (Tao 3), its writer, and the sums that put
+// each of its bodies on the map's sky. Written 2026-12-08 for the AvP port (asked for 2026-12-06: "a small star system simulation with
+// multiple planets, moons and even a binary stars", "a school science fair" model, not an N-body one).
+//
+// A PROOF FOR NOW: the game takes from it only where its suns and the other bodies stand on the sky (sun_light.cpp, THE STAR SYSTEM). The
+// record's reader is the proper one, since it reads a level's file; the sums are to be looked at first, and get their own tests after.
+//
+// THE MODEL: a mobile of balls on wires, never gravity. Every body goes round its parent (a body listed before it, or the system's middle)
+// on a circle, at a steady speed. A real orbit is an ellipse that speeds up and slows down: the circles are the science fair part. What
+// follows from the circles is real: where each body stands on the sky of the map, how wide it looks, which side of it its star lights.
+// Every number of a system (sizes, distances, how long a turn takes) is the map maker's pick.
+//
+// Plain C++ with nothing of the renderer and no game state, so a unit test and the level editor both build it (tests/star_system_test.cpp).
+#pragma once
+
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+namespace StarSystem
+{
+	// THE RECORD'S LAYOUT. Its body, after the 12-byte heading every AVPXDATA record has (its 8 letters, kRecordName, and its size), is a
+	// header and then each body's numbers, one body after another. Every number is 4 bytes, little-endian, a whole number with its sign;
+	// a name is kNameBytes: its letters, a 0, then zeros to the end. So no float is in the record, and no "not a number" can reach the game.
+	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 1 for this one, and the breaking number in its
+	// high 16, 0. A later layout only adds at the end of the header and at the end of each body (the spare numbers first). The header says
+	// how long it is and how long each body is, so this reader steps over what a later layout added, and reads what it knows.
+	char const kRecordName[] = "AVPXSYST";
+	int const kLayout = 1;
+	int const kNewestBreaking = 0;
+	int const kVersion = kLayout;                // breaking number 0
+	int const kNameBytes = 32;
+
+	// The header, in bytes from the body's start
+	int const kNameAt = 4;               // the system's name
+	int const kSystemVersionAt = 36;     // the system's own version: the editor raises it at every change of a body
+	int const kHeaderBytesAt = 40;       // how long this header is, in bytes
+	int const kBodyBytesAt = 44;         // how long each body is, in bytes
+	int const kCountAt = 48;             // how many bodies
+	int const kStandsOnAt = 52;          // which body the map stands on, from 0: a planet or a moon
+	int const kLatitudeAt = 56;          // where on it, in hundredths of a degree: -9000 (its south pole) to 9000 (its north pole)
+	int const kLongitudeAt = 60;         // and round it, 0 to 35999
+	int const kStartAt = 64;             // the system's clock as a new game starts, in hundredths of a system hour
+	int const kPaceAt = 68;              // how many real milliseconds one system hour lasts
+	int const kHeaderSpareAt = 72;
+	int const kHeaderSpareInts = 4;
+	int const kHeaderBytes = kHeaderSpareAt + 4 * kHeaderSpareInts;   // 88
+
+	// Each body, in bytes from its own start
+	int const kKindAt = 0;               // kStar, kPlanet or kMoon
+	int const kBodyNameAt = 4;
+	int const kParentAt = 36;            // -1: it goes round the system's middle; else a body listed before it
+	int const kSizeAt = 40;              // its width, in kilometres
+	int const kRedAt = 44;               // its colour, 0 to 255 each
+	int const kGreenAt = 48;
+	int const kBlueAt = 52;
+	int const kRadiusAt = 56;            // its circle's radius, in thousands of kilometres. 0: it stands still at the system's middle
+	int const kTurnAt = 60;              // how long one turn round its circle takes, in hundredths of a system hour
+	int const kDayAt = 64;               // how long it takes to spin once, in hundredths of a system hour; 0: it doesn't spin
+	int const kStartAngleAt = 68;        // where on its circle it is when the clock reads 0, in hundredths of a degree from its node line
+	int const kTiltAt = 72;              // how much its circle leans from the system's flat, in hundredths of a degree; over 9000 goes backwards
+	int const kNodeAt = 76;              // the line its circle leans about, round the system's flat, in hundredths of a degree
+	int const kAxisTiltAt = 80;          // how much its spin leans from upright to its own circle, in hundredths of a degree
+	int const kBodySpareAt = 84;
+	int const kBodySpareInts = 4;
+	int const kBodyBytes = kBodySpareAt + 4 * kBodySpareInts;         // 100
+
+	// How long a header or a body may say it is: room for many later layouts, and the most a record can then be is about 17 KB
+	int const kMostHeaderBytes = 1024;
+	int const kMostBodyBytes = 1024;
+	int const kMostBodies = 16;
+
+	// The kinds of body this AvPx knows. A body of another kind is a later layout's: it is left out of the sky, and so is every body that
+	// goes round it, and the rest of the system is still read
+	int const kStar = 1;
+	int const kPlanet = 2;
+	int const kMoon = 3;
+
+	// The ranges. A size and a radius up to two thousand million: a red giant is about a thousand million kilometres wide, and two thousand
+	// million thousands of kilometres is fourteen thousand times our distance from the sun. Two thousand million hundredths of an hour
+	// is about 2,300 years. A pace of 10 milliseconds an hour turns a day of 24 hours in a quarter of a second; 3,600,000 is real time
+	int const kMostSizeKm = 2000000000;
+	int const kMostRadius = 2000000000;
+	int const kMostHundredths = 2000000000;
+	int const kFewestPace = 10;
+	int const kMostPace = 3600000;
+	int const kMostAngle = 35999;
+	int const kMostTilt = 18000;
+	int const kMostLatitude = 9000;
+
+	// Our own sun's width on Earth's sky, in degrees: 1,392,700 km seen from 149,600,000 km. Real. The game's sun is drawn in times this
+	double const kOurSunDegrees = 0.5333;
+
+	struct Body
+	{
+		int kind;
+		char name[kNameBytes];
+		int parent;
+		int sizeKm;
+		int red, green, blue;
+		int radius;
+		int turn;
+		int day;
+		int startAngle;
+		int tilt;
+		int node;
+		int axisTilt;
+		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
+	};
+
+	struct System
+	{
+		char name[kNameBytes];
+		int systemVersion;
+		int count;
+		int standsOn;
+		int latitude;
+		int longitude;
+		int start;
+		int pace;
+		Body bodies[kMostBodies];
+	};
+
+	// What a reading found
+	struct Reading
+	{
+		bool read;           // false: the record is left out whole, and the level plays as if it had none
+		const char *why;     // why it was left out, in the log's words; "" when it was read
+		int leftOut;         // bodies of a kind this AvPx doesn't know, and bodies that go round one: not in the sky
+	};
+
+	// A 4-byte little-endian number at byte `at`, put together a byte at a time, so the body may start at any byte
+	inline int32_t NumberAt(const unsigned char *body, int at)
+	{
+		uint32_t const bits = (uint32_t)body[at] | ((uint32_t)body[at + 1] << 8) | ((uint32_t)body[at + 2] << 16) | ((uint32_t)body[at + 3] << 24);
+		int32_t number = 0;
+
+		memcpy(&number, &bits, sizeof(number));
+		return number;
+	}
+
+	inline void PutNumber(unsigned char *body, int at, int32_t number)
+	{
+		uint32_t bits = 0;
+
+		memcpy(&bits, &number, sizeof(bits));
+		body[at] = (unsigned char)(bits & 255u);
+		body[at + 1] = (unsigned char)((bits >> 8) & 255u);
+		body[at + 2] = (unsigned char)((bits >> 16) & 255u);
+		body[at + 3] = (unsigned char)((bits >> 24) & 255u);
+	}
+
+	// A name is good when it has at least one letter, ends inside its kNameBytes with a 0 and only zeros after it, and every letter is a
+	// plain one (a space to a ~), so it can go into the log and onto the screen as it is
+	inline bool NameIsGood(const unsigned char *field)
+	{
+		int end = 0;
+
+		while (end < kNameBytes && field[end] != 0)
+		{
+			if (field[end] < 32 || field[end] > 126)
+			{
+				return false;
+			}
+
+			end++;
+		}
+
+		if (end == 0 || end == kNameBytes)
+		{
+			return false;
+		}
+
+		for (int after = end; after < kNameBytes; after++)
+		{
+			if (field[after] != 0)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	inline bool Between(int value, int lowest, int highest)
+	{
+		return value >= lowest && value <= highest;
+	}
+
+	// READING, as hostile (Tao 3): the record's body, `bytes` long (its version first), into *system. The record is read whole or LEFT
+	// OUT WHOLE: one broken rule, and *system is all zeros, read is false, and why says which rule, in the log's words. The rules, in the
+	// order they are tried, every count, size and angle before it is used:
+	//   - the record holds its version and its header; its layout isn't 0 and its breaking number isn't newer than this AvPx knows;
+	//   - the header and each body are at least as long as this layout's, and no longer than kMostHeaderBytes and kMostBodyBytes;
+	//   - 1 to kMostBodies bodies, every one of them inside the record (the sum made in 64 bits);
+	//   - the system's name is good (NameIsGood), its version isn't under 0, the map's place is on its body (a latitude from pole to pole,
+	//     a longitude under 360 degrees), the clock's start isn't under 0, and the pace is kFewestPace to kMostPace;
+	//   - the map stands on one of the bodies;
+	//   - each body, in order: a kind this AvPx doesn't know is left out (counted in leftOut), and so is a body that goes round one left
+	//     out. Its parent is the middle (-1) or a body before it, so no loop can be written. Its name is good; its size is 1 to kMostSizeKm;
+	//     its colour 0 to 255; its circle's radius 0 to kMostRadius, and 0 only round the middle; its circle clears its parent (from middle
+	//     to middle, farther than their two half-widths); a body on a circle takes time to go round it; its turn and its day are 0 to
+	//     kMostHundredths; its angles are 0 to kMostAngle, and its tilts 0 to kMostTilt;
+	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star), and it spins (a day over 0);
+	//   - the system has at least one star.
+	// A record longer than it says it needs is a later layout's: the bytes past what this one knows are skipped. Nothing is read outside
+	// body[0] to body[bytes - 1]
+	inline Reading Read(const unsigned char *body, int bytes, System *system)
+	{
+		Reading reading = { false, "", 0 };
+
+		memset(system, 0, sizeof(*system));
+
+		// one broken rule: the whole record left out, and nothing kept of it
+		auto refuse = [&](const char *why)
+		{
+			memset(system, 0, sizeof(*system));
+			reading.read = false;
+			reading.why = why;
+			reading.leftOut = 0;
+			return reading;
+		};
+
+		if (!body || bytes < 4)
+		{
+			return refuse("too short to hold its version");
+		}
+
+		uint32_t const version = (uint32_t)NumberAt(body, 0);
+
+		if ((version & 0xFFFFu) == 0)
+		{
+			return refuse("its layout is 0");
+		}
+
+		if ((version >> 16) > (uint32_t)kNewestBreaking)
+		{
+			return refuse("its breaking number is newer than this AvPx knows");
+		}
+
+		if (bytes < kHeaderBytes)
+		{
+			return refuse("too short to hold its header");
+		}
+
+		int const headerBytes = NumberAt(body, kHeaderBytesAt);
+		int const bodyBytes = NumberAt(body, kBodyBytesAt);
+		int const count = NumberAt(body, kCountAt);
+
+		if (!Between(headerBytes, kHeaderBytes, kMostHeaderBytes))
+		{
+			return refuse("its header says a length this AvPx can't read (under this layout's 88 bytes, or over 1024)");
+		}
+
+		if (!Between(bodyBytes, kBodyBytes, kMostBodyBytes))
+		{
+			return refuse("it says a body's length this AvPx can't read (under this layout's 100 bytes, or over 1024)");
+		}
+
+		if (!Between(count, 1, kMostBodies))
+		{
+			return refuse("it has no bodies, or more than 16");
+		}
+
+		if ((int64_t)headerBytes + (int64_t)count * (int64_t)bodyBytes > (int64_t)bytes)
+		{
+			return refuse("its bodies run past its end");
+		}
+
+		if (!NameIsGood(body + kNameAt))
+		{
+			return refuse("its name is empty, doesn't end inside its 32 bytes, or holds a letter that isn't plain");
+		}
+
+		memcpy(system->name, body + kNameAt, kNameBytes);
+		system->systemVersion = NumberAt(body, kSystemVersionAt);
+		system->count = count;
+		system->standsOn = NumberAt(body, kStandsOnAt);
+		system->latitude = NumberAt(body, kLatitudeAt);
+		system->longitude = NumberAt(body, kLongitudeAt);
+		system->start = NumberAt(body, kStartAt);
+		system->pace = NumberAt(body, kPaceAt);
+
+		if (system->systemVersion < 0)
+		{
+			return refuse("its system's version is under 0");
+		}
+
+		if (!Between(system->latitude, -kMostLatitude, kMostLatitude))
+		{
+			return refuse("the map's latitude is past a pole");
+		}
+
+		if (!Between(system->longitude, 0, kMostAngle))
+		{
+			return refuse("the map's longitude is not 0 to 359.99 degrees");
+		}
+
+		if (!Between(system->start, 0, kMostHundredths))
+		{
+			return refuse("its clock's start is under 0, or past 20 million hours");
+		}
+
+		if (!Between(system->pace, kFewestPace, kMostPace))
+		{
+			return refuse("its pace is not 10 to 3,600,000 milliseconds a system hour");
+		}
+
+		if (!Between(system->standsOn, 0, count - 1))
+		{
+			return refuse("the map stands on a body it doesn't have");
+		}
+
+		int stars = 0;
+
+		for (int which = 0; which < count; which++)
+		{
+			const unsigned char *const at = body + headerBytes + which * bodyBytes;
+			Body &one = system->bodies[which];
+
+			one.kind = NumberAt(at, kKindAt);
+			one.parent = NumberAt(at, kParentAt);
+
+			// a later layout's kind: left out, with everything that goes round it
+			if (one.kind != kStar && one.kind != kPlanet && one.kind != kMoon)
+			{
+				one.used = false;
+				reading.leftOut++;
+				continue;
+			}
+
+			if (one.parent < -1 || one.parent >= which)
+			{
+				return refuse("a body's parent is not the middle or a body listed before it");
+			}
+
+			if (one.parent >= 0 && !system->bodies[one.parent].used)
+			{
+				one.used = false;
+				reading.leftOut++;
+				continue;
+			}
+
+			if (!NameIsGood(at + kBodyNameAt))
+			{
+				return refuse("a body's name is empty, doesn't end inside its 32 bytes, or holds a letter that isn't plain");
+			}
+
+			memcpy(one.name, at + kBodyNameAt, kNameBytes);
+			one.sizeKm = NumberAt(at, kSizeAt);
+			one.red = NumberAt(at, kRedAt);
+			one.green = NumberAt(at, kGreenAt);
+			one.blue = NumberAt(at, kBlueAt);
+			one.radius = NumberAt(at, kRadiusAt);
+			one.turn = NumberAt(at, kTurnAt);
+			one.day = NumberAt(at, kDayAt);
+			one.startAngle = NumberAt(at, kStartAngleAt);
+			one.tilt = NumberAt(at, kTiltAt);
+			one.node = NumberAt(at, kNodeAt);
+			one.axisTilt = NumberAt(at, kAxisTiltAt);
+
+			if (!Between(one.sizeKm, 1, kMostSizeKm))
+			{
+				return refuse("a body's size is not 1 to 2,000,000,000 kilometres");
+			}
+
+			if (!Between(one.red, 0, 255) || !Between(one.green, 0, 255) || !Between(one.blue, 0, 255))
+			{
+				return refuse("a body's colour is not 0 to 255");
+			}
+
+			if (!Between(one.radius, 0, kMostRadius))
+			{
+				return refuse("a body's circle is under 0, or wider than 2,000,000,000 thousand kilometres");
+			}
+
+			if (one.radius == 0 && one.parent >= 0)
+			{
+				return refuse("a body has a circle of 0 round another body: it would stand in its middle");
+			}
+
+			if (one.parent >= 0 && 2000LL * (int64_t)one.radius <= (int64_t)system->bodies[one.parent].sizeKm + (int64_t)one.sizeKm)
+			{
+				return refuse("a body's circle doesn't clear its parent");
+			}
+
+			if (!Between(one.turn, 0, kMostHundredths) || !Between(one.day, 0, kMostHundredths))
+			{
+				return refuse("a body's turn or day is under 0, or past 20 million hours");
+			}
+
+			if (one.radius > 0 && one.turn == 0)
+			{
+				return refuse("a body on a circle takes no time to go round it");
+			}
+
+			if (!Between(one.startAngle, 0, kMostAngle) || !Between(one.node, 0, kMostAngle))
+			{
+				return refuse("a body's start or node angle is not 0 to 359.99 degrees");
+			}
+
+			if (!Between(one.tilt, 0, kMostTilt) || !Between(one.axisTilt, 0, kMostTilt))
+			{
+				return refuse("a body's tilt is not 0 to 180 degrees");
+			}
+
+			one.used = true;
+			stars += (one.kind == kStar) ? 1 : 0;
+		}
+
+		Body const &standsOn = system->bodies[system->standsOn];
+
+		if (!standsOn.used)
+		{
+			return refuse("the map stands on a body of a kind this AvPx doesn't know, or on one going round such a body");
+		}
+
+		if (standsOn.kind == kStar)
+		{
+			return refuse("the map stands on a star");
+		}
+
+		if (standsOn.day <= 0)
+		{
+			return refuse("the body the map stands on doesn't spin (its day is 0)");
+		}
+
+		if (stars == 0)
+		{
+			return refuse("it has no star");
+		}
+
+		reading.read = true;
+		reading.why = "";
+		return reading;
+	}
+
+	// The same, for a body held as chars, as the game's AVPXDATA walk holds it
+	inline Reading Read(const char *body, int bytes, System *system)
+	{
+		return Read(reinterpret_cast<const unsigned char *>(body), bytes, system);
+	}
+
+	// How many bytes Write needs for a system of `count` bodies
+	inline int BytesFor(int count)
+	{
+		return kHeaderBytes + count * kBodyBytes;
+	}
+
+	// WRITING: the record's body for this system, in this layout, into out (room bytes). Gives back how many bytes it wrote, or 0 when the
+	// count is not 0 to kMostBodies or the room is too small. A name is cut to 31 letters. Nothing is checked here: Read does that, on the
+	// bytes, in the game and in the editor alike
+	inline int Write(const System &system, unsigned char *out, int room)
+	{
+		if (!out || system.count < 0 || system.count > kMostBodies || room < BytesFor(system.count))
+		{
+			return 0;
+		}
+
+		int const bytes = BytesFor(system.count);
+
+		memset(out, 0, (size_t)bytes);
+		PutNumber(out, 0, kVersion);
+		memcpy(out + kNameAt, system.name, strnlen(system.name, kNameBytes - 1));
+		PutNumber(out, kSystemVersionAt, system.systemVersion);
+		PutNumber(out, kHeaderBytesAt, kHeaderBytes);
+		PutNumber(out, kBodyBytesAt, kBodyBytes);
+		PutNumber(out, kCountAt, system.count);
+		PutNumber(out, kStandsOnAt, system.standsOn);
+		PutNumber(out, kLatitudeAt, system.latitude);
+		PutNumber(out, kLongitudeAt, system.longitude);
+		PutNumber(out, kStartAt, system.start);
+		PutNumber(out, kPaceAt, system.pace);
+
+		for (int which = 0; which < system.count; which++)
+		{
+			Body const &one = system.bodies[which];
+			unsigned char *const at = out + kHeaderBytes + which * kBodyBytes;
+
+			PutNumber(at, kKindAt, one.kind);
+			memcpy(at + kBodyNameAt, one.name, strnlen(one.name, kNameBytes - 1));
+			PutNumber(at, kParentAt, one.parent);
+			PutNumber(at, kSizeAt, one.sizeKm);
+			PutNumber(at, kRedAt, one.red);
+			PutNumber(at, kGreenAt, one.green);
+			PutNumber(at, kBlueAt, one.blue);
+			PutNumber(at, kRadiusAt, one.radius);
+			PutNumber(at, kTurnAt, one.turn);
+			PutNumber(at, kDayAt, one.day);
+			PutNumber(at, kStartAngleAt, one.startAngle);
+			PutNumber(at, kTiltAt, one.tilt);
+			PutNumber(at, kNodeAt, one.node);
+			PutNumber(at, kAxisTiltAt, one.axisTilt);
+		}
+
+		return bytes;
+	}
+
+	// THE SUMS, only for a system Read gave back as read. Nothing below checks a number again.
+
+	// THE CLOCK. The system's time is kept as a whole number: its hundredths of an hour times the pace, which is the start's hundredths
+	// times the pace plus the real milliseconds gone times 100 (a hundredth of an hour lasts pace / 100 real milliseconds). How far round a
+	// turn of P hundredths a body is, is then that number taken modulo P times the pace, so it stays exact however long the game runs,
+	// and only the last step is a fraction. The real milliseconds are held to 2^40 (about 35 years), so every sum stays inside 64 bits
+	inline int64_t ClockAt(const System &system, uint64_t realMs)
+	{
+		uint64_t const held = (realMs > (1ULL << 40)) ? (1ULL << 40) : realMs;
+
+		return (int64_t)system.start * (int64_t)system.pace + (int64_t)held * 100;
+	}
+
+	// How far round a turn of `hundredths` the clock is, 0 to under 1. A turn of 0 never moves
+	inline double TurnedAt(const System &system, int64_t clock, int hundredths)
+	{
+		if (hundredths <= 0 || system.pace <= 0 || clock < 0)
+		{
+			return 0.0;
+		}
+
+		int64_t const whole = (int64_t)hundredths * (int64_t)system.pace;
+
+		return (double)(clock % whole) / (double)whole;
+	}
+
+	// The system's hour, for the log
+	inline double HoursAt(const System &system, int64_t clock)
+	{
+		return (system.pace > 0) ? (double)clock / (double)system.pace / 100.0 : 0.0;
+	}
+
+	struct Way
+	{
+		double x, y, z;
+	};
+
+	inline Way Plus(Way a, Way b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
+	inline Way Minus(Way a, Way b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+	inline Way Times(Way a, double by) { return { a.x * by, a.y * by, a.z * by }; }
+	// (DotOf, never Dot: the game's own 3dc/win95/inline.h makes Dot a macro, which would take this name's place)
+	inline double DotOf(Way a, Way b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+	inline double Length(Way a) { return sqrt(DotOf(a, a)); }
+
+	double const kDegree = 3.14159265358979323846 / 180.0;
+
+	// A BODY'S CIRCLE, in the system's own frame (x and y on its flat, z up from it): the way from its middle to the circle's start, the way a
+	// quarter turn on, and the way square to its circle. The circle leans by its tilt about the node line, which lies on the flat at the
+	// node angle; a tilt over 90 degrees goes round the other way. These are the usual three of an orbit: node, tilt, and the angle from the node
+	inline void CircleWays(const Body &body, Way *along, Way *quarter, Way *square)
+	{
+		double const node = (double)body.node / 100.0 * kDegree;
+		double const tilt = (double)body.tilt / 100.0 * kDegree;
+
+		*along = { cos(node), sin(node), 0.0 };
+		*quarter = { -sin(node) * cos(tilt), cos(node) * cos(tilt), sin(tilt) };
+		*square = { sin(node) * sin(tilt), -cos(node) * sin(tilt), cos(tilt) };
+	}
+
+	// WHERE EVERY BODY IS, in kilometres from the system's middle, at this clock: its parent's place plus its own point on its circle.
+	// Parents are listed first, so one pass in order finds them all. A body left out is put at the middle and never read
+	inline void PlacesAt(const System &system, int64_t clock, Way *places)
+	{
+		for (int which = 0; which < system.count; which++)
+		{
+			Body const &one = system.bodies[which];
+
+			places[which] = { 0.0, 0.0, 0.0 };
+
+			if (!one.used)
+			{
+				continue;
+			}
+
+			Way const from = (one.parent >= 0) ? places[one.parent] : Way { 0.0, 0.0, 0.0 };
+
+			if (one.radius == 0)
+			{
+				places[which] = from;
+				continue;
+			}
+
+			Way along, quarter, square;
+
+			CircleWays(one, &along, &quarter, &square);
+
+			double const angle = ((double)one.startAngle / 100.0 + 360.0 * TurnedAt(system, clock, one.turn)) * kDegree;
+			double const km = (double)one.radius * 1000.0;
+
+			places[which] = Plus(from, Plus(Times(along, km * cos(angle)), Times(quarter, km * sin(angle))));
+		}
+	}
+
+	// THE MAP'S OWN WAYS at this clock: up from the ground, east and north along it, and where the eye is. The body the map stands on spins
+	// about its axis, which leans from square to its own circle by its axis tilt (about the circle's start way, so it keeps pointing the
+	// same way in space as the body goes round: that gives seasons). It turns by its day, from the map's longitude at clock 0; east is the
+	// way the ground moves, so the stars rise in the east. The eye is on the ground, half the body's width from its middle
+	struct Ground
+	{
+		Way up, east, north;
+		Way eye;
+	};
+
+	inline Ground GroundAt(const System &system, int64_t clock, const Way *places)
+	{
+		Body const &on = system.bodies[system.standsOn];
+		Way along, quarter, square;
+
+		CircleWays(on, &along, &quarter, &square);
+
+		double const lean = (double)on.axisTilt / 100.0 * kDegree;
+		Way const first = along;
+		Way const second = Plus(Times(quarter, cos(lean)), Times(square, sin(lean)));
+		Way const axis = Minus(Times(square, cos(lean)), Times(quarter, sin(lean)));
+
+		double const round = ((double)system.longitude / 100.0 + 360.0 * TurnedAt(system, clock, on.day)) * kDegree;
+		double const latitude = (double)system.latitude / 100.0 * kDegree;
+		Way const out = Plus(Times(first, cos(round)), Times(second, sin(round)));
+
+		Ground ground;
+
+		ground.up = Plus(Times(out, cos(latitude)), Times(axis, sin(latitude)));
+		ground.east = Plus(Times(first, -sin(round)), Times(second, cos(round)));
+		ground.north = Plus(Times(out, -sin(latitude)), Times(axis, cos(latitude)));
+		ground.eye = Plus(places[system.standsOn], Times(ground.up, (double)on.sizeKm / 2.0));
+		return ground;
+	}
+
+	// A way in the system's frame, as the game's world has it (SunSums::WayToSun): x east, y down, z north
+	inline void InTheWorld(const Ground &ground, Way way, float *world)
+	{
+		world[0] = (float)DotOf(way, ground.east);
+		world[1] = (float)-DotOf(way, ground.up);
+		world[2] = (float)DotOf(way, ground.north);
+	}
+
+	// THE SUN OF THE MAP: the widest star, the first of the widest, picked once for a system. It lights the map and casts its shadows (ruled
+	// 2026-12-07: "the brighter one lights the map and casts the shadows"). The width stands for the brightness, as the record has no heat
+	// for a star: a star twice as wide of the same heat is four times as bright. -1 for none
+	inline int SunOf(const System &system)
+	{
+		int sun = -1;
+
+		for (int which = 0; which < system.count; which++)
+		{
+			Body const &one = system.bodies[which];
+
+			if (one.used && one.kind == kStar && (sun < 0 || one.sizeKm > system.bodies[sun].sizeKm))
+			{
+				sun = which;
+			}
+		}
+
+		return sun;
+	}
+
+	// ONE BODY ON THE MAP'S SKY
+	struct InTheSky
+	{
+		int body;            // which, from 0
+		int kind;
+		double bearing;      // round the horizon, 0 to under 360 degrees, from north toward east
+		double height;       // above the horizon, in degrees; under 0 is below it
+		double width;        // how wide it looks, in degrees: twice the angle whose sine is its half-width over its distance. Real
+		double distanceKm;
+		float way[3];        // the way to it in the game's world (x east, y down, z north)
+		int lamp;            // a planet's or a moon's: the star that gives it the most light, from 0; -1 for a star
+		float lightWay[3];   // and the way from it to that star, in the game's world; 0s for a star
+		float axis[3];       // the way its spin axis points, in the game's world
+	};
+
+	// EVERY BODY ON THE MAP'S SKY at this clock, but the one the map stands on and any the eye would be inside: into out (room of them),
+	// the farthest first, so a body drawn later in that order is nearer and covers the ones behind it. Gives back how many
+	inline int SkyAt(const System &system, int64_t clock, InTheSky *out, int room)
+	{
+		Way places[kMostBodies];
+
+		PlacesAt(system, clock, places);
+
+		Ground const ground = GroundAt(system, clock, places);
+		int count = 0;
+
+		for (int which = 0; which < system.count && count < room; which++)
+		{
+			Body const &one = system.bodies[which];
+
+			if (!one.used || which == system.standsOn)
+			{
+				continue;
+			}
+
+			Way const toIt = Minus(places[which], ground.eye);
+			double const distance = Length(toIt);
+			double const half = (double)one.sizeKm / 2.0;
+
+			// the eye inside it, or too close to say: never on the sky (written so a distance that is not a number is left out too)
+			if (!(distance > half * 1.0001))
+			{
+				continue;
+			}
+
+			Way const way = Times(toIt, 1.0 / distance);
+			double const up = DotOf(way, ground.up);
+			InTheSky &sky = out[count];
+
+			sky.body = which;
+			sky.kind = one.kind;
+			sky.height = asin((up > 1.0) ? 1.0 : (up < -1.0) ? -1.0 : up) / kDegree;
+			sky.bearing = atan2(DotOf(way, ground.east), DotOf(way, ground.north)) / kDegree;
+			sky.bearing = (sky.bearing < 0.0) ? sky.bearing + 360.0 : sky.bearing;
+			sky.width = 2.0 * asin(half / distance) / kDegree;
+			sky.distanceKm = distance;
+			InTheWorld(ground, way, sky.way);
+
+			Way along, quarter, square;
+
+			CircleWays(one, &along, &quarter, &square);
+
+			double const lean = (double)one.axisTilt / 100.0 * kDegree;
+
+			InTheWorld(ground, Minus(Times(square, cos(lean)), Times(quarter, sin(lean))), sky.axis);
+
+			sky.lamp = -1;
+			sky.lightWay[0] = sky.lightWay[1] = sky.lightWay[2] = 0.0f;
+
+			// the star that gives it the most light: the most width squared over distance squared
+			if (one.kind != kStar)
+			{
+				double most = 0.0;
+
+				for (int star = 0; star < system.count; star++)
+				{
+					Body const &lamp = system.bodies[star];
+
+					if (!lamp.used || lamp.kind != kStar)
+					{
+						continue;
+					}
+
+					Way const toLamp = Minus(places[star], places[which]);
+					double const apart = Length(toLamp);
+					double const light = (apart > 0.0) ? (double)lamp.sizeKm * (double)lamp.sizeKm / (apart * apart) : 0.0;
+
+					if (light > most)
+					{
+						most = light;
+						sky.lamp = star;
+						InTheWorld(ground, Times(toLamp, 1.0 / apart), sky.lightWay);
+					}
+				}
+			}
+
+			count++;
+		}
+
+		// the farthest first: a few bodies, so the plainest sort
+		for (int i = 1; i < count; i++)
+		{
+			for (int j = i; j > 0 && out[j].distanceKm > out[j - 1].distanceKm; j--)
+			{
+				InTheSky const swap = out[j];
+
+				out[j] = out[j - 1];
+				out[j - 1] = swap;
+			}
+		}
+
+		return count;
+	}
+}

@@ -921,6 +921,40 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	}
 }
 
+// A STAR SYSTEM'S OTHER BODIES ON THE SKY (sun_light.cpp, which works out their numbers; a proof, added 2026-12-08 for the AvP port, ported
+// by hand from the planets proof of 2026-12-06, with no pictures). One pass over the whole screen for each body, after the sun's pass, by
+// shaders/lightSkyBody.psh, which reads the same surface pictures. A body adds its light, and hides what is behind it as far as the
+// shader's alpha says: what is there times (1 - alpha), plus what it gives. Only red, green and blue are written, so the frame's own
+// alpha is left as it is. Not on the new drawing route (-renderseam), which has no sun yet. The caller puts back the card's settings.
+void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count)
+{
+	if (count <= 0 || !lines || !depth || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.skyBodyEffect);
+	SetScreenConstant(device);
+
+	ReadPicture(device, kSamplerDepth, depth);
+	ReadPicture(device, kSamplerNormals, SurfacePictures_Normal());
+	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	SetRectangleState(device, false, true);
+	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+	device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+
+	for (int body = 0; body < count; body++)
+	{
+		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, kSkyBodyNumbers / 4);
+		DrawRectangle(device);
+	}
+
+	StopReadingPictures(device);
+}
+
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
 static LIGHTBLOCK *lightsLeftOut[kToyMostLights];
 static int numLightsLeftOut = 0;
