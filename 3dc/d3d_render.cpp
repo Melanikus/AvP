@@ -9886,10 +9886,6 @@ void ToyShadows_ReleaseTargets()
 	ShadowShoot_ReleaseCardThings();
 }
 
-// THE SUN FOR THE WATER (added 2026-12-05 for the AvP port; AvPxWater_DrawOnCard, THE SUN ON THE WATER): the sun's numbers and its two pictures
-// for this frame (SunLight_ForThisFrame). Asking can make the sun's pictures first, when the sun or the level has changed, and that draws with
-// settings of its own and puts back only where the card draws to. The game keeps its own copy of the settings it has made and would not know,
-// so everything is put back here as it was, as the sun's own pass does (DrawTheSun). false: no sun for the water this frame
 // THE BACKDROP IS PAINTED, NOT CLEARED (2026-12-08). The backdrop, what shows where nothing is drawn, takes the sky's colour, which changes
 // with the sky: through a running day, and smoothly as an eclipse dims it. A clear (IDirect3DDevice9::Clear) asked for a colour not asked
 // for before keeps memory for it, below the game: measured on an NVIDIA card, a new colour every frame grew the game's memory without end,
@@ -9969,6 +9965,7 @@ static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT
 	device->SetRenderState(D3DRS_FOGENABLE, FALSE);
 	device->SetRenderState(D3DRS_LIGHTING, FALSE);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 	device->SetRenderState(D3DRS_DITHERENABLE, FALSE);
 	device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
@@ -9987,6 +9984,10 @@ static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT
 	return true;
 }
 
+// THE SUN FOR THE WATER (added 2026-12-05 for the AvP port; AvPxWater_DrawOnCard, THE SUN ON THE WATER): the sun's numbers and its two pictures
+// for this frame (SunLight_ForThisFrame). Asking can make the sun's pictures first, when the sun or the level has changed, and that draws with
+// settings of its own and puts back only where the card draws to. The game keeps its own copy of the settings it has made and would not know,
+// so everything is put back here as it was, as the sun's own pass does (DrawTheSun). false: no sun for the water this frame
 static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture)
 {
 	if (!SunLight_IsOn() || FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
