@@ -292,7 +292,7 @@ static void TestTheGame()
 	Check(Has(loading, "case SaveBlock_LevelIdentity :\n\t\t\t\tLogString(\"save: not loaded: its level record isn't first, where the game writes it\");\n\t\t\t\tterminal_error = TRUE;"),
 		"a record anywhere but first stops the load");
 
-	std::string const holding = SourceSlice(savegame, "static bool TheSaveIsForThisLevel(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const holding = SourceSlice(savegame, "static bool TheSaveIsForThisLevel(bool customMapSave)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(holding, "header->type != SaveBlock_LevelIdentity)\n\t{\n\t\tLogString(\"save: this save has no level record, as saves made before it don't, so it's loaded as it always was\");\n\t\treturn true;"),
 		"a save with no record, as older saves are, loads as it always did, and the log says so");
 	Check(Has(holding, "if (read != kSaveLevelRead)\n\t{\n\t\tLogString(std::string(\"save: not loaded: \") + SaveLevel_RefusalWords(read));\n\t\treturn false;"),
