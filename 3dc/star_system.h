@@ -109,31 +109,70 @@ namespace StarSystem
 	// Our own sun's width on Earth's sky, in degrees: 1,392,700 km seen from 149,600,000 km. Real. The game's sun is drawn in times this
 	double const kOurSunDegrees = 0.5333;
 
-	// STAR KINDS, for an editor's picker (the names only, answering zeros, so the new rows fail first; the next commit fills them)
+	// STAR KINDS, for an editor's picker (asked for 2026-12-08, the level editor's SKY MAP): one row a kind, each a real star of that kind
+	// or a typical one, with its width in our sun's widths (its radius over ours), its heat at its face in kelvin, its mass in our sun's,
+	// and a colour. THE NUMBERS are published ones as remembered here, rounded: good to about a tenth, and to about a fifth where a row says
+	// "about"; enough to pick a star by, and a named star is worth looking up before it is quoted. THE COLOURS are the game's own star
+	// table's where it has the kind (sun_light.h, StarNumber), and picked where it doesn't, as said. Our sun's 5,772 K is the IAU's
+	// nominal; kOurSunHeat, 5,800, is the round number LightOf measures by. WidthKmOf gives a row's width for the record (a body's sizeKm),
+	// and every row makes a star Read accepts (star_system_test, THE STAR KINDS). A black hole and a neutron star are a later card, with
+	// their own drawing.
 	struct StarKind
 	{
 		const char *name;
-		double widthSuns;
-		int heat;
-		double massSuns;
+		double widthSuns;    // its width in our sun's (kOurSunWidthKm)
+		int heat;            // kelvin, at its face
+		double massSuns;     // its mass in our sun's
 		int red, green, blue;
 	};
 
 	int const kStarKinds = 14;
-	double const kOurSunWidthKm = 1391400.0;
+	double const kOurSunWidthKm = 1391400.0;   // twice the IAU's nominal radius of our sun, 695,700 km
 
 	inline const StarKind &StarKindNumber(int which)
 	{
-		static const StarKind none = { "", 0.0, 0, 0.0, 0, 0, 0 };
+		static const StarKind kinds[kStarKinds] =
+		{
+			// a typical O5 main-sequence star (Martins, Schaerer and Hillier, 2005, their O5 V): about 40,900 K, 11.4 suns, 37 suns' mass
+			{ "O, THE HOTTEST, BLUE (O5 V)",        11.4,  40900, 37.0,     90, 120, 255 },
+			// a typical B5 main-sequence star: about 15,500 K, 3.9 suns, 5 suns' mass (about)
+			{ "B, BLUE-WHITE (B5 V)",               3.9,   15500, 5.0,      130, 165, 255 },
+			// Sirius A (A1 V): 9,940 K, 1.71 suns, 2.06 suns' mass
+			{ "A, WHITE (SIRIUS A)",                1.71,  9940,  2.06,     190, 210, 255 },
+			// Procyon A (F5 IV-V): 6,530 K, 2.05 suns, 1.50 suns' mass
+			{ "F, YELLOW-WHITE (PROCYON A)",        2.05,  6530,  1.50,     255, 250, 235 },
+			// our sun (G2 V; the IAU's nominal numbers)
+			{ "G, OUR SUN",                         1.0,   5772,  1.0,      255, 237, 222 },
+			// Alpha Centauri B (K1 V): 5,260 K, 0.86 suns, 0.91 suns' mass
+			{ "K, ORANGE (ALPHA CENTAURI B)",       0.86,  5260,  0.91,     255, 190, 110 },
+			// Lacaille 8760 (M0 V), a large red dwarf: about 3,800 K, 0.51 suns, 0.60 suns' mass. Its colour picked, between K and M
+			{ "M, A LARGE RED DWARF (LACAILLE 8760)", 0.51, 3800, 0.60,     255, 150, 80 },
+			// Proxima Centauri (M5.5 V), the nearest star: 3,042 K, 0.154 suns, 0.122 suns' mass
+			{ "M, A RED DWARF (PROXIMA CENTAURI)",  0.154, 3042,  0.122,    255, 120, 60 },
+			// Arcturus (K1.5 III), an orange giant: 4,286 K, 25.4 suns, 1.08 suns' mass. Its colour picked, a deeper orange than K's
+			{ "AN ORANGE GIANT (ARCTURUS)",         25.4,  4286,  1.08,     255, 170, 90 },
+			// Gacrux (M3.5 III), a red giant: about 3,600 K, about 84 suns, about 1.5 suns' mass
+			{ "A RED GIANT (GACRUX)",               84.0,  3600,  1.5,      255, 80, 40 },
+			// Betelgeuse (M1-2 Ia), a red supergiant: about 3,600 K, about 760 suns, about 17 suns' mass (its width is uncertain: 640 to 1,000)
+			{ "A RED SUPERGIANT (BETELGEUSE)",      760.0, 3600,  17.0,     255, 80, 40 },
+			// Rigel (B8 Ia), a blue supergiant: about 12,100 K, about 79 suns, about 21 suns' mass. Its colour picked, between B and A
+			{ "A BLUE SUPERGIANT (RIGEL)",          79.0,  12100, 21.0,     160, 185, 255 },
+			// Sirius B, a white dwarf: about 25,000 K, 0.0084 suns (11,700 km: the Earth's size), 1.02 suns' mass
+			{ "A WHITE DWARF (SIRIUS B)",           0.0084, 25000, 1.02,    240, 245, 255 },
+			// a brown dwarf, as Luhman 16 A (L7.5): about 1,300 K, about 0.1 suns, about 0.03 suns' mass: a star too small to burn. Its colour
+			// picked: a deep red, as most of its light is past the red
+			{ "A BROWN DWARF (LUHMAN 16 A)",        0.1,   1300,  0.03,     150, 50, 40 },
+		};
 
-		(void)which;
-		return none;
+		return kinds[(which < 0 || which >= kStarKinds) ? 0 : which];
 	}
 
+	// A row's width in kilometres, for a body's sizeKm: rounded, and never under 1 or over the record's kMostSizeKm
 	inline int WidthKmOf(const StarKind &kind)
 	{
-		(void)kind;
-		return 0;
+		double const km = kind.widthSuns * kOurSunWidthKm + 0.5;
+
+		return !(km >= 1.0) ? 1 : (km >= (double)kMostSizeKm) ? kMostSizeKm : (int)km;
 	}
 
 	struct Body
