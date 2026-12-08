@@ -928,7 +928,7 @@ static void TestTheHelpLines()
 	// text fits whole", with no last word on a line of its own)
 	bool centred = true;
 
-	// Modified 2026-11-10 by Melanikus for the AvP port (a red take-out row, a21cf0ef's row 99): the two gaps, left and right, are held to
+	// Modified 2026-11-10 by Melanikus for the AvP port (a red take-out row, 992d7885's row 99): the two gaps, left and right, are held to
 	// within a pixel of each other either way. The check before allowed any left gap smaller than the right, so a box put at the left
 	// edge passed it.
 	for (int width = -1; width <= 700; width++)

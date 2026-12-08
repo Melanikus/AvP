@@ -4684,7 +4684,7 @@ static void RainWorld_Release()
 }
 
 // The rain's measure for its log line (AvPxRain_Draw). It is made new with each level's pool, so a level's lines count only that level's own
-// frames: the early flushes of the level before, or of the menus between, never land in its first line (Drake's review of 91561fe3, N1)
+// frames: the early flushes of the level before, or of the menus between, never land in its first line (Drake's review of fd324c69, N1)
 struct AvPxRainMeasure
 {
 	int frames = 0;                                  // frames since the last line
@@ -4696,7 +4696,7 @@ struct AvPxRainMeasure
 
 static AvPxRainMeasure rainMeasure;
 
-// THE ROOM AvPx's MAIN LIST WRITERS LEAVE FOR THE REST OF THE FRAME (Drake's Q1 on 91561fe3; Bishop: "A broken feature in the candidate holds the
+// THE ROOM AvPx's MAIN LIST WRITERS LEAVE FOR THE REST OF THE FRAME (Drake's Q1 on fd324c69; Bishop: "A broken feature in the candidate holds the
 // release"). AvPx's waterfall sheets are drawn after the landscape, and the game still adds to the same list after them: the see-through
 // polygons (OutputTranslucentPolyList, right after), then the weapon and the HUD's models (MaintainHUD, hud.cpp: the weapon list shares the main
 // list's corners). Those are the game's own writers, so when they find the list full they draw it out early, and a mid-frame flush draws the
@@ -5465,7 +5465,7 @@ void AvPxFall_DrawOnCard()
 	worked = SUCCEEDED(device->SetIndices(fallGrid.indices)) && worked;
 
 	// As the main list drew a sheet: see-through by its alpha, the picture repeating, both sides, and its depth written, so the water drawn right
-	// after it can't show over it (Drake's NIT 1 on feb58472: set here, not left to what the draws before it happened to leave)
+	// after it can't show over it (Drake's NIT 1 on c5651d2c: set here, not left to what the draws before it happened to leave)
 	DWORD cull = D3DCULL_NONE;
 
 	device->GetRenderState(D3DRS_CULLMODE, &cull);
@@ -5539,7 +5539,7 @@ void AvPxFall_Draw()
 	if (GlobalFrameCounter != lastFrame)
 	{
 		// THE LOG LINE, at the start of the frame after the 300th: each frame's sheets are drawn on the card after this (AvPxFall_DrawOnCard, in its
-		// last drawing), so only now are all 300 frames' card draws counted with their marks (Drake's NIT 2 on feb58472: written at the end of the
+		// last drawing), so only now are all 300 frames' card draws counted with their marks (Drake's NIT 2 on c5651d2c: written at the end of the
 		// 300th, its first line read 0.996667 drawn for 1 on screen)
 		if (measuredFrames == 300)
 		{

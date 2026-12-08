@@ -78,11 +78,11 @@ void ShoulderLamp_SetIntensity(double intensity);
 bool ShoulderLamp_SpotSizeFromWords(const char *words, unsigned int length, double *size);
 bool ShoulderLamp_IntensityFromWords(const char *words, unsigned int length, double *intensity);
 
-// LAMPLOOK. Added 2026-11-11 by Melanikus (Third) for the AvP port, at the owner's ask: since d43e17ec (other marines' lamps, #108), with
+// LAMPLOOK. Added 2026-11-11 by Melanikus (Third) for the AvP port, at the owner's ask: since 63229706 (other marines' lamps, #108), with
 // lights added per pixel and "Lamps cast shadows" on, the player's own lamp is a real light. DrawShoulderLamp then draws nothing of the
 // painted lamp, and its flickering spot with the hot middle, and the cone's haze in the dark, were gone. He hadn't asked for that. How it
 // looks when it could be a real light, for this run of the game (nothing keeps it for the next one):
-// - kShoulderLampLookRealOnly (0): the real light alone, with its shadows, as d43e17ec made it.
+// - kShoulderLampLookRealOnly (0): the real light alone, with its shadows, as 63229706 made it.
 // - kShoulderLampLookBoth (1): the real light with its shadows, and over it the painted spot's flicker and hot middle and the cone's
 //   haze. DrawShoulderLamp says how they're blended so the light isn't doubled (kShoulderLampOverARealLight). It's the default
 //   (kShoulderLampLookAsBuilt): the owner, 2026-11-11, "Restore it, show me", "With shadows".
@@ -110,7 +110,7 @@ bool ShoulderLamp_LookFromWords(const char *words, unsigned int length, int *loo
 // THE LAMP'S LOOK, R-LAMP-1. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port. The owner, 2026-11-11: "We cut too much from
 // range so we no longer see the nice spot in low ligth", then "everything that changed between nov 7 and now is a variable yes? all
 // of them", and "DEfaults from 7th, but all tunable, thats what I want". So every number of the lamp's look that the co-op work of
-// 2026-11-07 (67ae4b50) changed is now one the game sends to the shaders, and a console command changes it, playing alone. The
+// 2026-11-07 (f185db7f) changed is now one the game sends to the shaders, and a console command changes it, playing alone. The
 // numbers as built are the ones from before it (ce293c81, 2026-11-05). For this run of the game only: nothing keeps them for the next.
 // A network game keeps every one as built, like the spot's size: a stronger or wider lamp than the other players have would be
 // cheating. Each command refuses a number outside its limits, and says the limits. Each setter below brings a number outside them to
@@ -128,7 +128,7 @@ bool ShoulderLamp_LookFromWords(const char *words, unsigned int length, int *loo
 // - LAMPSHOULDER: where its cone starts on the screen, across and down, in parts of the screen: (0, 0) is the top left and (1, 1) the
 //   bottom right. Built, it's (1.00, -0.10), just above the top right corner.
 // - LAMPSPOTHALFDISTANCE: how far away, in millimetres, the spot's light on a wall has fallen to half. 0, as built, means it doesn't
-//   fall away at all: on 2026-11-05 it didn't, and that fall was added on 2026-11-06 (a318951a). Otherwise from 1000 to 20000.
+//   fall away at all: on 2026-11-05 it didn't, and that fall was added on 2026-11-06 (22745d52). Otherwise from 1000 to 20000.
 double ShoulderLamp_Strength();
 void ShoulderLamp_SetStrength(double strength);
 double ShoulderLamp_HalfDistance();

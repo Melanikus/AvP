@@ -1207,7 +1207,7 @@ const char *NpcGrid::Build(const std::vector<AlienWaysPolygon> &polygons, const 
 
 	// 7. LINKS ALONG THE JOINS between sheets: along the stretch two polygons share, every half a cell, the nearest cell of each sheet whose
 	// middle is on it, within kNpcGridStep of the point. Modified 2026-11-11 by Melanikus (Third) for the AvP port (#109, corners repel;
-	// Secondary's review of caf17a38, F1): the nearest whose middle is on the joined polygon itself, when there's one that near, and only
+	// Secondary's review of fad5acd8, F1): the nearest whose middle is on the joined polygon itself, when there's one that near, and only
 	// then the sheet's nearest. Where a sheet carries on past the join (a floor running on under a wall, two ramps in one plane over a
 	// gable), its nearest cell could be on the far side, and the join then sorted as the wrong kind (THE KIND OF A JOIN, npc_grid.h): on
 	// Genshd1, in Secondary's copy, 35 inside corners read THROUGH along their whole length. With the joined polygon's own cell first, 1 did,

@@ -152,9 +152,9 @@ namespace AvPxRainWorld
 	// however wide the boxes, at most 4096 cells, each listing the rooms whose box reaches it)
 	int const kRoomGridMost = 64;
 
-	// THE COST'S BOUND (Tao 3; Vasquez's MUST and SHOULD on 75801a12): the room reads one whole make may take, 67.1 million: the overlap rule's
+	// THE COST'S BOUND (Tao 3; Vasquez's MUST and SHOULD on db299be0): the room reads one whole make may take, 67.1 million: the overlap rule's
 	// (PointOwner, FirstBoxHolding) and the drops' walks off their own maps (Others) together. ColonyStormAll, the densest stock level, took 11.4
-	// million under the rule of 2bee7795, two thirds of the 16.7 million first set here, so it was raised fourfold
+	// million under the rule of 488508cc, two thirds of the 16.7 million first set here, so it was raised fourfold
 	long long const kMostRoomReads = 1LL << 26;
 
 	struct RoomGrid
@@ -235,7 +235,7 @@ namespace AvPxRainWorld
 		RoomGrid const *grid = nullptr;
 		int self = -1;   // the walking drop's own room, never read as an other
 
-		// THE COST'S BOUND (Tao 3; Vasquez's MUST on 75801a12): a grid cell can list every raining room, and an off-map step looks at each one it
+		// THE COST'S BOUND (Tao 3; Vasquez's MUST on db299be0): a grid cell can list every raining room, and an off-map step looks at each one it
 		// lists, so a hostile level (a thousand thin rooms over one cell, a raining room leaning into them) would cost about 131,072 drops x 8 tries x
 		// 256 steps x 1,023 rooms at its load. readsLeft (when given) is the room reads left for the whole make, one taken for each room a walk
 		// looks at; at 0 an off-map point is read as no room's (unread, as before the walk read the others), and pastBudget counts those points
@@ -245,7 +245,7 @@ namespace AvPxRainWorld
 
 	// The first room, in the level's order, whose box holds the point (its y from 2 above the box's top, the roof map's own tolerance, to its floor);
 	// -1: none. With a grid, only the rooms it lists over x, z are read: the same answer, as a box that holds x, z reaches that grid cell and each cell
-	// lists its rooms in the level's order. Each room read takes one from *readsLeft when given (Tao 3, Vasquez's SHOULD on 75801a12: a cell's
+	// lists its rooms in the level's order. Each room read takes one from *readsLeft when given (Tao 3, Vasquez's SHOULD on db299be0: a cell's
 	// list can hold every room); with none left, -2: not known
 	inline int FirstBoxHolding(std::vector<Box> const &boxes, long long x, long long y, long long z, RoomGrid const *grid, long long *readsLeft)
 	{
@@ -307,7 +307,7 @@ namespace AvPxRainWorld
 		return here >= 0 ? here : module;
 	}
 
-	// THE OWNER OF A POINT (Frost's measure by area on 2bee7795, 2026-12-01): the raining rooms' maps can disagree over one spot, as each reads its
+	// THE OWNER OF A POINT (Frost's measure by area on 488508cc, 2026-12-01): the raining rooms' maps can disagree over one spot, as each reads its
 	// cells at its own middles and from its own sky. One met a roof's edge there and the next only its floor beside it, and judged each by its own map,
 	// both rained there (1,123 m2 on ColonyStormAll, 58 on StrandedWeather). So over a point, rain lands on the HIGHEST face any raining room's map
 	// meets there (*landing), or, where none meets anything, at the deepest of their bottoms; and that landing belongs to LandingOwner's room (a face
@@ -392,7 +392,7 @@ namespace AvPxRainWorld
 	}
 
 	// A CELL of a room's map is left to another room only when the owner of every point of it the rule reads is another room (PointOwner): the middle
-	// of its part inside the box and that part's four corners (Vasquez on 75801a12: a cell the box cuts has its middle past the box, in the
+	// of its part inside the box and that part's four corners (Vasquez on db299be0: a cell the box cuts has its middle past the box, in the
 	// neighbour's, and judged there it was given away while its drops land at home). A kept cell can still be partly another's: each of its drops is
 	// judged at its own landing place (RainWorld_Make)
 	inline bool CellOwnedByAnother(Others const &o, int module, AvPxRoofMap const &map, int k)

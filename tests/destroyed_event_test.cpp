@@ -38,7 +38,7 @@
 // tests/build.ps1 compiles this with pvisible.cpp, and the program gives back a non-zero result if any check failed. It needs no game
 // files. /FC in its settings is how the source file of check 7 is found.
 //
-// RED FIRST: on 4416db6d, checks 1, 2, 4 and 8 fail (the stand-in stops a loop of its own objects), and the others pass. With the fix's
+// RED FIRST: on 43463d2f, checks 1, 2, 4 and 8 fail (the stand-in stops a loop of its own objects), and the others pass. With the fix's
 // early return moved below the host's message, only 8 fails: the host tells the others twice.
 #include <stdio.h>
 #include <stdlib.h>

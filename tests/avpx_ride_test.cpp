@@ -117,7 +117,7 @@ int main()
 
 		// the same steps through AvPxRide_TurnPoint with two riders named, each 124 out, their turns taken in turn, and every eighth frame turning
 		// nothing (in the game about one frame in eight has no turn, and nothing is called for it): each keeps its own leftover through it all
-		// (Dietrich's run 191214: ae62e9f5 forgot it after such a frame, and the rider drifted out to 133 and ahead of the turn)
+		// (Dietrich's run 191214: a6ea34c1 forgot it after such a frame, and the rider drifted out to 133 and ahead of the turn)
 		VECTORCH named = At(0, 0, 124), other = At(0, 0, 124);
 		int const someone = 0, someoneElse = 0;
 

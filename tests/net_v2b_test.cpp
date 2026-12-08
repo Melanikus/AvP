@@ -589,7 +589,7 @@ static void TestTheGamesHandshake(Run *run)
 	const JsonValue *const fileCode = TextMember(*b, "checkCode");
 	bool const made = NetHandshakeB_CheckCode(run->joinerKeys.transcript, code);
 	// Modified 2026-11-10 by Melanikus for the AvP port: 078265, since B's prologue mixes the host's whole id (SERVER-BLOCKERS item 6,
-	// 14fc5ddb), which changed the transcript and so the code. The file (the server's 2694c87 copy) has had it since then; this line was
+	// 4ee209ba), which changed the transcript and so the code. The file (the server's 2694c87 copy) has had it since then; this line was
 	// left saying the code before it.
 	BCheck(made && fileCode && fileCode->text == code && std::string(code) == "078265", std::string("the check code is the file's, 078265: ") + code);
 

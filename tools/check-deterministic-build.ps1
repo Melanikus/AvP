@@ -213,7 +213,7 @@ if ($projects.Count -eq 0)
 
 # ---- What the solution builds each project as, when the solution is built as Release|Win32. The solution maps its own configuration to each project's,
 # in its ProjectConfigurationPlatforms section: a project mapped to Debug|Win32, which the switches below don't cover, would build without them and
-# still pass the checks below (Dietrich's NIT 1 on 5b07d52b, 2026-12-01). So each C++ project must be built (.Build.0) as Release|Win32
+# still pass the checks below (Dietrich's NIT 1 on f8013cc5, 2026-12-01). So each C++ project must be built (.Build.0) as Release|Win32
 # (.ActiveCfg), each said exactly once, in the solution's one such section.
 $mapped = @{}
 $sections = 0

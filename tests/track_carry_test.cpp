@@ -45,7 +45,7 @@ static void TestDecide()
 	Check(TrackCarry_Decide(false, true, true, false) == TrackCarryOutcome::Carried, "standing on it, not met (it slides or sinks under): carried");
 	Check(TrackCarry_Decide(false, true, false, false) == TrackCarryOutcome::Stayed, "standing on it, a wall in the way of the track sliding on: it stays, unhurt");
 	Check(TrackCarry_Decide(false, true, false, true) == TrackCarryOutcome::Crushed,
-		"standing on it, and its floor rising into it with no room above (a ceiling): crushed, as a lift squashes (Drake's review of 2c3ea017)");
+		"standing on it, and its floor rising into it with no room above (a ceiling): crushed, as a lift squashes (Drake's review of b4242c99)");
 	Check(TrackCarry_Decide(false, true, true, true) == TrackCarryOutcome::Carried, "standing on it with room for the whole move: carried, whatever the floor does");
 	Check(TrackCarry_Decide(false, false, true, false) == TrackCarryOutcome::Untouched && TrackCarry_Decide(false, false, false, true) == TrackCarryOutcome::Untouched,
 		"neither met nor standing on it: untouched, room or not");
@@ -295,7 +295,7 @@ static void TestSqueeze()
 	Check(TrackCarry_Decide(true, false, true, false) == TrackCarryOutcome::Pushed, "the same alien with room left: pushed, never hurt (the flicker he liked)");
 	bool const riderSolid = TrackCarry_IsSolid(true, true, true, true);
 	Check(!riderSolid && TrackCarry_Decide(false, true, !riderSolid, false) == TrackCarryOutcome::Carried,
-		"two riders carried together through a turn: never solid to each other, both carried (65747754)");
+		"two riders carried together through a turn: never solid to each other, both carried (8f7d21d9)");
 	Check(TrackCarry_IsSolid(true, true, false, true), "a rider that stayed where it is: in the way like anyone");
 	Check(!TrackCarry_IsSolid(true, false, false, true), "a dead body or an inanimate thing: never solid (rule 10)");
 	Check(!TrackCarry_IsSolid(true, true, false, false),

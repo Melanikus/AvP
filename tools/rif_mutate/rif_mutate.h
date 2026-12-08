@@ -523,7 +523,7 @@ inline std::string RifMutate_IdForName(char const *id)
 }
 
 // Whether another kind of chunk in the level (another 8-letter name) is written the same way in a map's name: the two kinds' copies would get
-// one name, and one copy would be written over the other. Such a kind gets no copies (Vasquez, on 02dad81d); no stock level has one
+// one name, and one copy would be written over the other. Such a kind gets no copies (Vasquez, on 92c02b0d); no stock level has one
 inline bool RifMutate_IdNameShared(RifMutateLevel const &level, char const *id)
 {
 	for (RifMutateChunk const &other : level.chunks)

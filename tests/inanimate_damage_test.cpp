@@ -25,7 +25,7 @@
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It needs no game files. /FC in its
 // settings is how the source files are found.
 //
-// RED FIRST: on avpx_main d0a58d7f, check 2 fails.
+// RED FIRST: on avpx_main 621d25ae, check 2 fails.
 #include <stdio.h>
 
 #include <fstream>

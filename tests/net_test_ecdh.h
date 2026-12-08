@@ -4,7 +4,7 @@
 // WHY ONLY HERE. Since network version 118 the game keeps no key between runs, so it never makes a key from bytes it is given: every key
 // it uses is a fresh one from the operating system's randomness (net_crypto.h's NetCrypto_EcdhNew). Only a test needs a key from given
 // bytes, to get the very answers its test vectors write down, so the code lives here, and the game the players get has no such call. It
-// was the game's NetCrypto_EcdhFromPrivate until then (git show ec1aacb8:3dc/net_crypto_cng.cpp).
+// was the game's NetCrypto_EcdhFromPrivate until then (git show 92cc8e98:3dc/net_crypto_cng.cpp).
 
 #ifndef NET_TEST_ECDH_H
 #define NET_TEST_ECDH_H

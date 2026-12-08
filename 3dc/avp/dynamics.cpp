@@ -2912,7 +2912,7 @@ static void CarryingTrack_LogPlayer(TrackCarryOutcome outcome, STRATEGYBLOCK con
 // rules: met, it is pushed out of the way, or crushed against a wall with the platform lift's own squash; standing on it, it is carried
 // along and turned with the track. A change too big for the steps is a jump (a track snapping back to its start): it goes there, carrying
 // nothing. A crush holds the track still where it got to, as a platform lift is held, and puts its place on its track back to where the frame
-// began, so the track never runs ahead of where it is and can't jump through what it crushes (Drake's review of 73d30ddb).
+// began, so the track never runs ahead of where it is and can't jump through what it crushes (Drake's review of 697b4504).
 
 // The objects that heard of the track this frame: each hears once however many steps meet it, so 16 steps can't fill the game's 400
 // collision reports. Past this many a contact still counts for the floor, unreported
@@ -3047,7 +3047,7 @@ static CarryingTrackRider *CarryingTrack_Rider(STRATEGYBLOCK const *track, STRAT
 // THE CREATURES' OWN PUSHES (rule 13): each time a mover's own move runs into another mover, the game's collisions note it here
 // (MoveObject's momentum transfer): who pushed whom, which way, in which frame. A carrying track reads them for its riders at its next
 // frame's first step. A ring as long as the list of moving objects, so one busy frame's bumps can't push a rider's note out before it is
-// read (Drake's NOTE on a03e0b9a); the newest notes overwrite the oldest. Strategy blocks are only compared, and a pusher is read only
+// read (Drake's NOTE on f1a835a2); the newest notes overwrite the oldest. Strategy blocks are only compared, and a pusher is read only
 // once it is found in this frame's list of moving objects
 int const kCarryingTrackPushesMost = MAX_NO_OF_DYNAMICS_BLOCKS;
 
@@ -3574,7 +3574,7 @@ static TrackCarryOutcome CarryingTrack_Judge(STRATEGYBLOCK *sbPtr, AvPxRideStep 
 	// a rider with no room, its floor not rising into it: crushed if its vehicle's own walls (not its floors) meet it this step, squeezed
 	// between the vehicle and what stops it (Drake's test 2; rule 12); if nothing meets it, the track only slides from under it
 	// It is made from where his rise with the floor alone takes him, when he has room for it, as it was when the rise moved him before the
-	// test: tested from where he stood, the wall met him on Frost's ramp and he was crushed (run 214513 on a03e0b9a), where 4258aaf2 let the
+	// test: tested from where he stood, the wall met him on Frost's ramp and he was crushed (run 214513 on f1a835a2), where 7e101b94 let the
 	// track slide. His box is shifted by the rise for the test only, and put back
 	if (judged->standing && !room && !floorComes && judged->localLength)
 	{
@@ -3800,7 +3800,7 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 		{
 			// a rider goes the step's whole move, and is turned round the track by the step's turn (avpx_ride.h): both are one move, so a
 			// wall stops the turn too. Rigid: what the track's motion changes is his momentum's, never the carry. Named, so what rounding
-			// leaves over is kept for this rider (Frost's ae62e9f5; on a step the track then holds, under a millimetre is kept for nothing)
+			// leaves over is kept for this rider (Frost's a6ea34c1; on a step the track then holds, under a millimetre is kept for nothing)
 			VECTORCH turned;
 
 			turned.vx = obDyn->Position.vx + move.vx;

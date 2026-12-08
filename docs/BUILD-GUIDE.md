@@ -22,7 +22,7 @@ Nothing here is a rule. It's what worked, and why.
   after are in `License.txt`. Barry Duncan's decoders and his Smacker encoder carry their `COPYING` files in `dependencies/`. The
   libraries vcpkg builds carry their own licences, and `notices/` holds the rest the package ships with.
 
-## 2. What was pinned, as of 2026-12-02 (`avpx_main` at 6308b5be)
+## 2. What was pinned, as of 2026-12-02 (`avpx_main` at 519feb4f)
 
 Everything the build takes from outside is pinned by an exact version and a hash, the compiler by its exact version. These files are the
 source of truth; this table is only their summary.

@@ -22,7 +22,7 @@
 //   4. Everything is written through that one handle.
 //      A NEW file is held with DELETE access too until it is closed (so that one made in the wrong place, step 3, can be taken away through
 //      its own handle): another program may read it meanwhile only if it asks to share deleting (FILE_SHARE_DELETE). Notepad and PowerShell's
-//      Get-Content don't, so they can't open such a file until the game closes it (Frost's nit on d42cc944).
+//      Get-Content don't, so they can't open such a file until the game closes it (Frost's nit on c8af6ba2).
 //
 // WHAT IS GUARDED, AND WHAT ISN'T (Bishop 2 and Frost, 2026-11-23): the folder a file goes in, and the file itself, are judged; the folders
 // above them are followed as they are. That is on purpose: a player may have their Documents moved by a junction, or kept in OneDrive,
@@ -156,7 +156,7 @@ inline bool PlainWrite_FinalPath(HANDLE handle, std::wstring *path, DWORD how = 
 // only a to z, so a Documents path with accents compares right). Asked of the two handles, never of names (plain_write.h, step 3).
 // The names as they are on the disk are asked first; where Windows can't give those (normalizing reads each folder above, and a share
 // may not let the player list one), both are asked again as they were opened, which is still the path after every link, so the compare
-// stays sound (Frost's SHOULD 1 on d42cc944). why (when it isn't): either words that Windows couldn't say where they are, with its error,
+// stays sound (Frost's SHOULD 1 on c8af6ba2). why (when it isn't): either words that Windows couldn't say where they are, with its error,
 // or that the file isn't in the folder.
 inline bool PlainWrite_SameFolder(HANDLE folder, HANDLE file, std::string *why = NULL)
 {

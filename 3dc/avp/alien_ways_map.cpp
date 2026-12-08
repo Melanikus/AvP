@@ -1192,7 +1192,7 @@ void AlienWaysMap::Relax(int node, double costHere, AlienWaysXYZ at, int from)
 	// One more limit: what crossing a floor costs depends on how the way came onto it (CostAcross: at least kAlienWaysLeastFloorStep from a
 	// wall or a ceiling), and each polygon is reached only once, by the first way to get there cheapest. So the way found is the cheapest for
 	// the order the search looked in, and now and then not the very cheapest the map holds. It's always a way that joins up, and it's the
-	// same on every run. (Secondary's read of 4a754a7d.)
+	// same on every run. (Secondary's read of 66ebac46.)
 	guess[node] = costHere + (node == static_cast<int>(Polygons()) ? 0.0 : Distance(at, goalAt));
 
 	if (heapPlace[node] < 0)

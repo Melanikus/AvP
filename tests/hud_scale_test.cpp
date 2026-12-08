@@ -234,7 +234,7 @@ static void TestTheSettingsWord()
 	Check(Reads(longLetters.c_str(), 100, false), "and 200 letters");
 }
 
-// The alien's bar as the game drew it in 1999 (d3d_hud.cpp on main fa4db6c4, lines 790-801): the screen's whole width, a thickness of
+// The alien's bar as the game drew it in 1999 (d3d_hud.cpp on main 1a0b9c75, lines 790-801): the screen's whole width, a thickness of
 // its length / 32, shrinking towards its middle line
 static HUDBar BarIn1999(int width, int height, unsigned int health)
 {
