@@ -120,6 +120,11 @@ bool R_CreateTextureWithCopies(uint32_t, uint32_t, Texture &)
 	return false;
 }
 
+bool R_CreateDxt5TextureWithCopies(uint32_t, uint32_t, Texture &)
+{
+	return false;
+}
+
 bool R_LockTextureCopy(Texture &, uint32_t, uint8_t **, uint32_t *)
 {
 	return false;

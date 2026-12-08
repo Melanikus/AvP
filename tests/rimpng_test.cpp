@@ -292,8 +292,10 @@ int main()
 		Planet_MakeTop(smooth, 0, &side, &top);
 		std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, side);
 		MapBytes const file = Map_MakeDds(copies, side, Planet_EncodeBlock);
-		Check(Planet_CheckDds(file, copies, side, &largestError) == 0 && largestError <= 16,
-			"a smooth picture of every colour: every pixel of every copy within 16 of its colour (" + std::to_string(largestError) + ")");
+		// checked first, on its own line: what's said comes from what it found
+		char const *const said = Planet_CheckDds(file, copies, side, &largestError);
+		Check(said == 0 && largestError <= 16,
+			"a smooth picture of every colour: every pixel of the full-size copy within 16 of its colour (" + (said ? std::string(said) : std::to_string(largestError)) + ")");
 
 		// one colour alone, as 16 bits holds it: back exactly
 		PngPicture flat;

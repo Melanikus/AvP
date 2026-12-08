@@ -469,6 +469,33 @@ static Bytes GoodFile(Bytes (*pack)(Bytes const &))
 	return File({ Part("IHDR", Heading(kWidth, kHeight, 8, 2)), Part("IDAT", Wrapped(pack(rows), rows)) });
 }
 
+// THE PICTURE OF BANDS: 16 x 16, for packing with codes of its own. The heading of a block with codes of its own takes about 80 bytes here,
+// more than the good picture's 39 bytes can need packed (PngRead_MostPacked), so a real packer would never write one for it, and the reader
+// refuses it. This picture can need over 900. Its bands are grey, 4 pixels wide, so each is a run of 12 bytes the same, mostly copies.
+static uint32_t const kBandsSide = 16;
+
+static Bytes BandsRgb()
+{
+	Bytes rgb;
+
+	for (uint32_t y = 0; y < kBandsSide; y++)
+	{
+		for (uint32_t x = 0; x < kBandsSide; x++)
+		{
+			uint8_t const grey = (uint8_t)(30 + 90 * ((x / 4 + y / 4) % 3));
+			rgb.insert(rgb.end(), 3, grey);
+		}
+	}
+
+	return rgb;
+}
+
+static Bytes BandsFile(Bytes (*pack)(Bytes const &))
+{
+	Bytes const rows = Rows(BandsRgb(), kBandsSide, kBandsSide, 3);
+	return File({ Part("IHDR", Heading(kBandsSide, kBandsSide, 8, 2)), Part("IDAT", Wrapped(pack(rows), rows)) });
+}
+
 // What the reader made of a file: its words, or "" with the picture
 static std::string Read(Bytes const &file, PngPicture *picture = 0)
 {
@@ -492,7 +519,9 @@ static void CheckGoodFiles()
 	Bytes const rgb = GoodRgb();
 	Check(ReadsAs(GoodFile(Stored), kWidth, kHeight, rgb), "red, green and blue at 8 bits, in a stored block");
 	Check(ReadsAs(GoodFile(Fixed), kWidth, kHeight, rgb), "the same packed with the fixed codes, with copies of the byte before");
-	Check(ReadsAs(GoodFile(WithOwnCodes), kWidth, kHeight, rgb), "the same packed with codes of its own, with copies of the byte before");
+	Check(ReadsAs(BandsFile(WithOwnCodes), kBandsSide, kBandsSide, BandsRgb()), "16 x 16 in bands, packed with codes of its own, with copies of the byte before");
+	Check(Read(GoodFile(WithOwnCodes)) == "its packed parts are longer than an image of its size can need",
+		"the small picture with codes of its own is refused: their heading alone is more than its 39 bytes can need packed");
 
 	// 16 bits a colour: the first byte of each is the one kept
 	{
@@ -889,14 +918,15 @@ static void CheckThePackedBytes()
 	}
 }
 
-// The heading of a block with these codes of its own, then 1s, wrapped
+// The heading of a block with these codes of its own, then 1s, wrapped, as the picture of bands, which can need that many packed bytes
 static Bytes OwnCodesFile(OwnCodes const &own)
 {
 	BitWriter bits;
 	PutOwnCodesHeading(bits, own);
 	Bytes deflate = bits.Done();
 	deflate.insert(deflate.end(), 8, 0xFF);    // plenty of bits after, so a refusal is for what's in the heading, not for running out
-	return WithPacked(Wrapped(deflate, GoodRows()));
+	Bytes const rows = Rows(BandsRgb(), kBandsSide, kBandsSide, 3);
+	return File({ Part("IHDR", Heading(kBandsSide, kBandsSide, 8, 2)), Part("IDAT", Wrapped(deflate, rows)) });
 }
 
 static void CheckCodesOfItsOwn()
@@ -1153,7 +1183,7 @@ static void CheckDamagedFiles()
 	Bytes const paletteRows = Rows(indices, kWidth, kHeight, 1);
 	std::vector<Bytes> const good =
 	{
-		GoodFile(Stored), GoodFile(Fixed), GoodFile(WithOwnCodes),
+		GoodFile(Stored), GoodFile(Fixed), BandsFile(WithOwnCodes),
 		File({ Part("IHDR", Heading(kWidth, kHeight, 8, 3)), Part("PLTE", palette), Part("IDAT", Wrapped(Fixed(paletteRows), paletteRows)) }),
 	};
 

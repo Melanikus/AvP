@@ -271,13 +271,13 @@ texID_t Tex_CreateTallFontTexture(const std::string &textureName, AVPTEXTURE &Av
 	return textureID;
 }
 
-// A square picture with all its smaller copies. See R_CreateTextureWithCopies.
-texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
+// A square picture with all its smaller copies, made on the card by `make`, and put on the list
+static texID_t Tex_AddWithCopies(const std::string &textureName, uint32_t side, uint32_t levels, bool (*make)(uint32_t, uint32_t, Texture &))
 {
 	Texture newTexture;
 	newTexture.name = textureName;
 
-	if (!R_CreateTextureWithCopies(side, levels, newTexture))
+	if (!make(side, levels, newTexture))
 	{
 		return MISSING_TEXTURE;
 	}
@@ -296,6 +296,18 @@ texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint
 	Tex_CheckMemoryUsage();
 
 	return textureID;
+}
+
+// At four bytes a pixel. See R_CreateTextureWithCopies.
+texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
+{
+	return Tex_AddWithCopies(textureName, side, levels, R_CreateTextureWithCopies);
+}
+
+// In DXT5. See R_CreateDxt5TextureWithCopies.
+texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
+{
+	return Tex_AddWithCopies(textureName, side, levels, R_CreateDxt5TextureWithCopies);
 }
 
 bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch)

@@ -72,6 +72,7 @@ void R_ForgetTexture         (uint32_t stage);
 bool R_LockTexture           (Texture &texture, uint8_t **data, uint32_t *pitch, enum TextureLock lockType);
 bool R_UnlockTexture         (Texture &texture);
 bool R_CreateTextureWithCopies (uint32_t side, uint32_t levels, Texture &texture);
+bool R_CreateDxt5TextureWithCopies (uint32_t side, uint32_t levels, Texture &texture);
 bool R_LockTextureCopy       (Texture &texture, uint32_t level, uint8_t **data, uint32_t *pitch);
 bool R_UnlockTextureCopy     (Texture &texture, uint32_t level);
 bool R_CreateTexture         (uint32_t width, uint32_t height, uint32_t bitsPerPixel, enum TextureUsage usageType, Texture &texture);
