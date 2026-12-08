@@ -526,9 +526,16 @@ bool SunLight_ShowRuns()
 // that is no named star's.
 static float StarWidthNow()
 {
-	// a black hole has no width of its own, so it is given one (sun_light.h, A BLACK HOLE FOR A SUN)
+	// a black hole has no width of its own, so it is given one (sun_light.h, A BLACK HOLE FOR A SUN); in a star system, by how wide its
+	// record's size looks from the map (SunSums::HoleWidthInASystem: twice as far, half as big)
 	if (holeAsked)
 	{
+		if (systemOn)
+		{
+			PlaceTheSunNow();
+			return SunSums::HoleWidthInASystem(systemSunWidth);
+		}
+
 		return SunSums::kHoleWidth;
 	}
 
@@ -705,12 +712,17 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemSun = StarSystem::SunOf(systemNow);
 	systemOn = true;
 
-	// the sun has its star's colour; its strength stays as the level or the launch words put it
+	// the sun has its star's colour; its strength stays as the level or the launch words put it. A BLACK HOLE keeps the colour the level's
+	// own sun record gave it (sun_settings.h, BLACK HOLE: its gas's colour, which the gold standard was drawn in): a body's colour in the
+	// system is a star's, and the record put the hole on before the system (projload.cpp, PutOnTheLevelsSun, then PutOnTheLevelsSystem)
 	StarSystem::Body const &star = systemNow.bodies[systemSun];
 
-	sunNow.red = star.red;
-	sunNow.green = star.green;
-	sunNow.blue = star.blue;
+	if (!holeAsked)
+	{
+		sunNow.red = star.red;
+		sunNow.green = star.green;
+		sunNow.blue = star.blue;
+	}
 }
 
 bool SunLight_SkyBodiesUp()
@@ -1389,7 +1401,9 @@ static bool SkyPictureForTheStars(LPDIRECT3DDEVICE9 device, float *skyNumbers, I
 // camera's space. A star's disc is drawn as the sun's pass draws the sun's (sun_light.h, A DISC IS DRAWN BY THE SQUARE ROOT OF ITS TRUE
 // WIDTH; sunPass.fxh's disc of width 1 reaches 1.5 to 1.8 degrees from its middle), so two suns keep their sizes against each other; a
 // planet or a moon is drawn at its true width.
-static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
+// part (THE BODIES BEHIND A BLACK HOLE, sun_light.h SunSums::DrawnBeforeTheSunsPass): 1 draws only the bodies drawn before the sun's pass,
+// 2 only the others, after it, 0 every body (under any sun but a hole in a star system, SunLight_Draw draws them all after its pass)
+static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, int part)
 {
 	if (!systemOn || !depth || d3d.skyBodyEffect == kNullEffectID)
 	{
@@ -1422,6 +1436,14 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		sunAt = (systemSky[which].body == systemSun) ? which : sunAt;
 	}
 
+	// whether a body is drawn in this part (above): before the sun's pass under a hole when farther than it, else after
+	auto inThisPart = [&](int which)
+	{
+		bool const before = sunAt >= 0 && SunSums::DrawnBeforeTheSunsPass(systemSky[which].distanceKm, systemSky[sunAt].distanceKm, holeAsked);
+
+		return part == 0 || (part == 1) == before;
+	};
+
 	float skyNumbers[16] = {};
 	IDirect3DTexture9 *skyPicture = 0;
 	bool const starsLight = otherStarsLight && sunAt >= 0 && SkyPictureForTheStars(device, skyNumbers, &skyPicture);
@@ -1431,7 +1453,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
 	static ULONGLONG saidAt = 0;
 	ULONGLONG const now = GetTickCount64();
-	bool const sayNow = now - saidAt >= 5000;
+	bool const sayNow = part != 1 && now - saidAt >= 5000;   // said once, from the part after the sun's pass
 	std::string shares;
 
 	// THE SECOND SUN (ruled 2026-12-08: both suns cast shadows): the star but the sun giving the most light (SecondSun::PickIn), while its rays
@@ -1440,7 +1462,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 	float secondSunNumbers[16] = {};
 	IDirect3DTexture9 *secondSunPicture = 0;
-	bool const secondShadows = secondSun >= 0 && SunSums::DirectLeft((float)systemSky[secondSun].height) > 0.0f &&
+	bool const secondShadows = secondSun >= 0 && inThisPart(secondSun) && SunSums::DirectLeft((float)systemSky[secondSun].height) > 0.0f &&
 		SecondSunPicture(device, (float)systemSky[secondSun].bearing, (float)systemSky[secondSun].height,
 			(float)(systemSky[secondSun].width / StarSystem::kOurSunDegrees), secondSunNumbers, &secondSunPicture);
 
@@ -1463,7 +1485,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 		// the sun is its own pass's; a body wholly under the horizon isn't drawn, nor one whose half-width is not a number or so wide its
 		// tangent runs away
-		if (sky.body == systemSun || !(half > 0.0 && half < 80.0) || sky.height < -half - 1.0)
+		if (sky.body == systemSun || !(half > 0.0 && half < 80.0) || sky.height < -half - 1.0 || !inThisPart(which))
 		{
 			continue;
 		}
@@ -1606,11 +1628,22 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	IDirect3DTexture9 *shadowPicture = 0;
 	IDirect3DTexture9 *skyPicture = 0;
 
-	if (depth && d3d.lightSunEffect != kNullEffectID && SunLight_ForThisFrame(device, numbers, &shadowPicture, &skyPicture))
+	bool const sunDrawn = depth && d3d.lightSunEffect != kNullEffectID && SunLight_ForThisFrame(device, numbers, &shadowPicture, &skyPicture);
+
+	// THE BODIES BEHIND A BLACK HOLE (sun_light.h, SunSums::DrawnBeforeTheSunsPass): under a hole in a star system, those farther than it are
+	// drawn first, so they are in the frame its pass bends, and its shadow hides them; the nearer ones after it, over it
+	bool const holeSplit = sunDrawn && systemOn && holeAsked;
+
+	if (holeSplit)
+	{
+		DrawTheSystemsBodies(device, depth, 1);
+	}
+
+	if (sunDrawn)
 	{
 		PixelLights_AddSun(device, depth, shadowPicture, skyPicture, numbers, SunLight_SkyLook());
 	}
 
 	// a star system's other bodies, after the sun's pass, and on a night with no sun's light too
-	DrawTheSystemsBodies(device, depth);
+	DrawTheSystemsBodies(device, depth, holeSplit ? 2 : 0);
 }

@@ -55,6 +55,10 @@ static const float kBendLeastRadius = 0.0001f;
 static const float kBendLeastAhead  = 0.001f;
 static const float kBendLeastSide   = 0.000001f;
 
+// How much of the bend there must be for the pass to show its one bent look (ONE LOOK, NOT TWO, in SkyBentByHole); under it, the frame
+// stays as it is. At that little pull the bent look is the pixel's own sky to well under a pixel, so the edge doesn't show
+static const float kBendLeastShown  = 0.0001f;
+
 // The hole's two ways across the sky, square to the way to it: holeX level with the ground, holeY up the sky. A hole straight overhead
 // has no level way from up (the cross of two ways along one line is nothing), so then east is used: it is level, so it is square to up.
 void HoleAxes(float3 toHole, float3 up, float3 east, out float3 holeX, out float3 holeY)
@@ -108,8 +112,18 @@ float4 SkyBentByHole(float3 ray, float towardHole, float3 holeX, float3 holeY, f
     float3 sky     = tex2Dlod(FrameNow, there).rgb;
     float  wall    = tex2Dlod(Colours, there).a;
 
-    float  shown   = fade * inside * (1.0f - wall) * step(kBendLeastRadius, strength);
+    // ONE LOOK, NOT TWO (2026-12-08, asked: "fix the 'cut line' shader issue"): where the bend fades out, 2 to 4 rings out, only
+    // the PULL fades (pulled, above), and the one bent look is shown whole: at no pull it is the pixel's own sky, so the sky runs on
+    // unbroken. Until now the bent look was mixed with the unbent sky by the same fade, and a line of light crossing that zone showed twice,
+    // a second copy beside the first that came and went at the zone's edges. Past the zone (no pull) the pass leaves the frame as it is
+    // NOTHING WHERE IT CAN'T SEE (2026-12-08, asked: "part of the ray on top of the accretion disk is not applying the shader"). The
+    // copy holds only what the screen shows: where the bent look lands on a wall (a roof in front of the sky behind the hole) or off the
+    // screen, there is nothing to show from behind the hole. Until now the pass then left the pixel as the frame has it, and the frame there
+    // still held the unbent sky, a beam straight where the lens should have moved it. Now the whole reach of the bend is covered (reach),
+    // and only what the bent look truly finds is shown: where it finds nothing, the sky is empty, black under the gold's tenth of a sky
+    float  reach   = step(kBendLeastShown, fade) * step(kBendLeastRadius, strength);
+    float  shown   = reach * inside * (1.0f - wall);
     float  open    = 1.0f - saturate(inShadow) * side;
 
-    return float4(sky * (shown * open), 1.0f - open * (1.0f - shown));
+    return float4(sky * (shown * open), 1.0f - open * (1.0f - reach));
 }

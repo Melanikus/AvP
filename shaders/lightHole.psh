@@ -21,6 +21,7 @@ static const float kGasBright  = 2.6f;
 static const float kLightBent  = 1.15f;
 static const float kHoleGlow     = 0.50f;   // the soft glow at the hole's middle, were it not dark there
 static const float kHoleGlowEnds = 0.30f;   // how fast it fades, for each shadow radius out along the disc
+static const float kGasThick     = 1.5f;    // how much the gas hides what is behind it, at its densest (THE GAS COVERS, below)
 // The gas is hottest at its inner edge and cooler outward. The two colours are those of a body glowing at 3000 K (orange-gold) and
 // at 1500 K (deep orange), as 255, 180, 107 and 255, 109, 0: redder than the heats the huge quiet hole's gas is worked to in
 // sun_light.h (A BLACK HOLE), 4000 K and 2000 K, picked for the look (asked: "more red a bit more like fire").
@@ -46,8 +47,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  toward = dot(ray, SunWay.xyz);
     float  up     = dot(ray, SkyUp.xyz);
 
-    // the ring and the mock suns, over the sky and the walls alike (sunPass.fxh)
-    float3 crystals = CrystalsHere(toward, up);
+    // NO RING OR MOCK SUNS ROUND A BLACK HOLE (2026-12-08): sunPass.fxh's CrystalsHere, the ring and mock suns an icy air throws
+    // round a star, is left out of the hole's pass to make room for the gas that covers what is behind it and the lens that shows nothing
+    // where it can't see (THE GAS COVERS, below; lightBend.fxh, NOTHING WHERE IT CAN'T SEE): 18 of the 512 slots. A STATED LIMIT: a hole under
+    // an icy air shows no ring. Under the gold standard's Earth air the ring was never drawn (SkyUp.w is 0 there), so that look is unchanged
+    float3 crystals = float3(0.0f, 0.0f, 0.0f);
 
     // Nothing drawn here: the sky, which has its own colour, and in it the sun itself. A wall, or anything drawn after this pass (his
     // weapon), hides the disc without being asked, and a hole in a texture shows it.
@@ -97,8 +101,18 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float3 bentRay;
         float4 bentSky = SkyBentByHole(ray, toward, holeX, holeY, shadowWide, Hole.y, Hole.w, inShadow, bentRay);
 
+        // THE GAS COVERS WHAT IS BEHIND IT (2026-12-08, asked of a second image of a beam: "over the acression disk"). The disc's
+        // gas is thick in its own plane, so the sky behind it, bent or not, shows through it only as far as the gas is thin: the bent sky is
+        // taken times one less the gas, and the frame behind is hidden as much. The gas's own light is added as before, so the disc itself
+        // looks as it did (the gold standard); only what lies behind the gas is dimmed by it. BY HOW DENSE IT IS (asked: "shouldn't it be
+        // showing continuously behind the accretion disk?"): the share hidden is one less e to the minus its thickness, the gas's own density
+        // (gas, 0 to 1, densest at its inner edge) times kGasThick. So the dense inner band hides most of what is behind it, the faint outer gas
+        // only a little, and nothing is hidden all or nothing: a beam behind the disc runs on, dimmed. kGasThick is picked: 1.5 hides 78% behind
+        // the densest gas, 43% where it is a third as dense, 19% at a seventh
+        float  covers = 1.0f - exp(-kGasThick * saturate(gas));
+
         // a hole has no jets and no point halo here
-        return float4(DiscColour.rgb * lerp(kGasHot, kGasCool, saturate((onDisc - kGasFrom) / 3.0f)) * (disc * sky.discSeen) + (crystals + GlowColour.rgb * sky.glow + sky.horizon + sky.haze + sky.bankLight) * (1.0f - 0.9f * inShadow) + bentSky.rgb, bentSky.a);
+        return float4(DiscColour.rgb * lerp(kGasHot, kGasCool, saturate((onDisc - kGasFrom) / 3.0f)) * (disc * sky.discSeen) + (crystals + GlowColour.rgb * sky.glow + sky.horizon + sky.haze + sky.bankLight) * (1.0f - 0.9f * inShadow) + bentSky.rgb * (1.0f - covers), 1.0f - (1.0f - bentSky.a) * (1.0f - covers));
     }
 
     // the sun on the surface drawn at this pixel (sunPass.fxh)
