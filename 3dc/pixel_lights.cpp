@@ -448,7 +448,11 @@ static void SetScreenConstant(LPDIRECT3DDEVICE9 device)
 	// pixels into rays across ITS box, not the window: the shaders' sum (lightShapes.fxh PositionHere: across = (x * s.x * 2 - 1) * s.z, up =
 	// (1 - y * s.y * 2) * s.w) gives exactly that with s.x = 1 / (W + 2L), s.z = tanX (W + 2L) / W, and the same down the box. Their reads of
 	// the surface pictures then land elsewhere, so that view's pictures are emptied whole (d3d_render.cpp, as the view's box is cleared)
+	// And a look turned back into a place (lightShapes.fxh PlacesOfLook) lands on that stand-in picture: ViewOnPicture (c200) turns it into the true
+	// picture's and says where the box's own edges are, so a read never lands on the main view drawn round the box (the hole's bend read the main
+	// view's lines into the inset's sky). 1, 1, 1, 1 for every other drawing: the sums are then exactly the game's own
 	int box[4];
+	float view[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 	if (R_EditorLaterViewBox(box))
 	{
@@ -458,9 +462,15 @@ static void SetScreenConstant(LPDIRECT3DDEVICE9 device)
 		screen[1] = 1.0f / down;
 		screen[2] = screen[2] * across / (float)box[2];
 		screen[3] = screen[3] * down / (float)box[3];
+
+		view[0] = across / (float)totalWidth;
+		view[1] = down / (float)totalHeight;
+		view[2] = (float)box[2] / across;
+		view[3] = (float)box[3] / down;
 	}
 
 	device->SetPixelShaderConstantF(0, screen, 1);
+	device->SetPixelShaderConstantF(200, view, 1);   // lightShapes.fxh ViewOnPicture
 }
 
 // Puts a picture where a shader can read it. Every pixel is read exactly, with no blending between neighbours.

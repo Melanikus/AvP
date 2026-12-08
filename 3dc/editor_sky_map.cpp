@@ -10,12 +10,8 @@
 // its own (sun_light.cpp, DrawTheSystemsBodies): the way to the body and its radius on the card, across and up its face, the way to its
 // star and its spin axis on its face. The balls are drawn farthest first, so a nearer one is drawn over a farther one.
 //
-// HOW THE STAR GLOBE IS DRAWN. A sphere of kGlobeRows by kGlobeColumns faces round the eye, seen from inside (asked for: "a 'globe' with no
-// backfacing holding the system"): of its faces, only those turned toward the inside are drawn. Its corners are fixed ways in the world,
-// turned into the camera's view each frame, so its stars keep their places as the camera turns, and it is round the eye, so it never
-// comes nearer as the camera moves. Which way round a face turns on the screen depends on the view (the game's turns up over), so the
-// card's cull is chosen each frame from how one face in front of the eye turns there. It is drawn first, over whatever the view drew
-// before (the sky's colour too), with no depth: everything after it is in front of it. Its stars are made by shaders/editorStarGlobe.psh.
+// THE STAR GLOBE behind them is star_globe.h's: the stars and the gas clouds round the system, which nothing of the editor's is in, so a
+// level set in space can draw the same globe later. Here it is drawn first in the main view's drawing, over the sky's colour.
 //
 // WHAT IS CHECKED (Tao 3: the editor's numbers come from a level file's star system, read by the game's own hostile reader, but they are
 // checked again here before they reach the card). At most kEditorBallsMost balls are kept. A ball with a radius under 1, or any number
@@ -26,7 +22,8 @@
 #include "d3_func.h"
 #include "renderer.h"
 #include "logString.h"
-#include "star_system.h"   // the star kinds' colours, for the globe's stars (StarSystem::StarKindNumber)
+#include "star_globe.h"    // the stars and the gas clouds round the system (StarGlobe_Draw)
+#include "view_ways.h"     // a place or a way of the world into the view
 #include "hole_gas.h"      // a black hole's turning gas, its picture made in code (HoleGas::Make), for editorHoleBall.psh
 #include "editor_sky_map.h"
 
@@ -46,39 +43,9 @@ namespace
 	unsigned int globeSeed = 0;
 
 	effectID_t ballEffect = kNullEffectID;   // editorBall.vsh with editorBall.psh
-	effectID_t globeEffect = kNullEffectID;  // editorBall.vsh with editorStarGlobe.psh
-	bool shadersTried = false;               // both are tried once a card; one that can't be made is said once
-	IDirect3DTexture9 *kindsPicture = 0;     // the star kinds' colours for the globe (MakeTheKindsPicture)
+	bool shadersTried = false;               // tried once a card; one that can't be made is said once
 	IDirect3DTexture9 *holeGasPicture = 0;   // a black hole's turning gas (HoleGasPictureMade)
 	bool holeGasTried = false;               // tried once a card; one that can't be made is said once
-
-	// THE GLOBE'S SIZE: kGlobeRows bands from pole to pole, each cut into kGlobeColumns faces round, two triangles each. Enough that its
-	// faces' straight edges never show: each pixel finds its own way from them (editorBall.vsh), and the stars are made from that way
-	int const kGlobeRows = 24;
-	int const kGlobeColumns = 48;
-
-	// THE GLOBE'S STARS (editorStarGlobe.psh says how they are made). Picked for the look: kGlobeCells cells from the middle of a ball of
-	// one unit to its edge, so about one cell to a degree on the sky, and a star in kGlobeShare of them
-	float const kGlobeCells = 60.0f;
-	float const kGlobeShare = 0.25f;
-
-	// THE STAR KINDS' COLOURS (the globe's Kinds picture, kKindsAcross texels: editorStarGlobe.psh kKindsAcross). Each kind of the game's
-	// table (star_system.h, StarKindNumber) is put in as many texels as how often its stars are among those the eye sees in a night sky:
-	// mostly hot blue-white and white stars and orange giants, which are bright enough to be seen from far off. The red dwarfs, the
-	// commonest stars there are, are too faint to see; a white dwarf and a brown dwarf too. Real in kind; the counts are picked.
-	int const kKindsAcross = 16;
-	int const kKindRows[kKindsAcross] =
-	{
-		0,              // O, the hottest, blue
-		1, 1, 1,        // B, blue-white
-		2, 2, 2,        // A, white
-		3, 3,           // F, yellow-white
-		4, 4,           // G, our sun's kind
-		5,              // K, orange
-		8, 8,           // an orange giant
-		9,              // a red giant
-		11,             // a blue supergiant
-	};
 
 	// THE SQUARE ROUND A BALL: a star's glow reaches kGlowReach times its radius (skyBodyLook.fxh kGlowReach), a planet's or a moon's disc
 	// its radius; the square is a little wider than either (kSquareRoom), so the soft edge is never cut
@@ -134,102 +101,15 @@ namespace
 		return true;
 	}
 
-	// A place of the world into the camera's view (the game's ViewMatrix, then up turned over, as the editor's triangles are), in doubles
+	// A place of the world, and a way, into the camera's view (view_ways.h, on this frame's ViewMatrix)
 	void PlaceIntoView(double x, double y, double z, double out[3])
 	{
-		out[0] = ViewMatrix[0] * x + ViewMatrix[1] * y + ViewMatrix[2] * z + ViewMatrix[3];
-		out[1] = -(ViewMatrix[4] * x + ViewMatrix[5] * y + ViewMatrix[6] * z + ViewMatrix[7]);
-		out[2] = ViewMatrix[8] * x + ViewMatrix[9] * y + ViewMatrix[10] * z + ViewMatrix[11];
+		ViewWays_Place(ViewMatrix, x, y, z, out);
 	}
 
-	// A way of the world into the camera's view: turned only, not moved; made one unit long. False for a way of no length
 	bool WayIntoView(float const way[3], double out[3])
 	{
-		out[0] = ViewMatrix[0] * way[0] + ViewMatrix[1] * way[1] + ViewMatrix[2] * way[2];
-		out[1] = -(ViewMatrix[4] * way[0] + ViewMatrix[5] * way[1] + ViewMatrix[6] * way[2]);
-		out[2] = ViewMatrix[8] * way[0] + ViewMatrix[9] * way[1] + ViewMatrix[10] * way[2];
-
-		double const length = sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
-
-		if (!(length > 1e-9))
-		{
-			return false;
-		}
-
-		out[0] /= length;
-		out[1] /= length;
-		out[2] /= length;
-		return true;
-	}
-
-	// The view's turn undone: the three rows that turn a way of the camera's view back into the world's (the inverse of ViewMatrix's turn,
-	// with up turned over). False when the view's turn has none (it squashes a way to nothing)
-	bool ViewBackToWorld(float rows[3][4])
-	{
-		double const m[3][3] =
-		{
-			{ ViewMatrix[0], ViewMatrix[1], ViewMatrix[2] },
-			{ -ViewMatrix[4], -ViewMatrix[5], -ViewMatrix[6] },
-			{ ViewMatrix[8], ViewMatrix[9], ViewMatrix[10] },
-		};
-		double const det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
-			m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-
-		if (!(fabs(det) > 1e-12))
-		{
-			return false;
-		}
-
-		// each number of the inverse: its cofactor over the determinant, the rows and columns swapped
-		for (int row = 0; row < 3; row++)
-		{
-			for (int column = 0; column < 3; column++)
-			{
-				int const r0 = (column + 1) % 3, r1 = (column + 2) % 3, c0 = (row + 1) % 3, c1 = (row + 2) % 3;
-
-				rows[row][column] = (float)((m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0]) / det);
-			}
-
-			rows[row][3] = 0.0f;
-		}
-
-		return true;
-	}
-
-	// THE STAR KINDS' PICTURE (kKindRows, above): made once a card, on the managed pool, so it outlives a reset
-	bool MakeTheKindsPicture(LPDIRECT3DDEVICE9 device)
-	{
-		if (kindsPicture)
-		{
-			return true;
-		}
-
-		if (FAILED(device->CreateTexture(kKindsAcross, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &kindsPicture, NULL)) || !kindsPicture)
-		{
-			kindsPicture = 0;
-			return false;
-		}
-
-		D3DLOCKED_RECT locked;
-
-		if (FAILED(kindsPicture->LockRect(0, &locked, NULL, 0)) || !locked.pBits)
-		{
-			kindsPicture->Release();
-			kindsPicture = 0;
-			return false;
-		}
-
-		D3DCOLOR *const texels = (D3DCOLOR *)locked.pBits;
-
-		for (int at = 0; at < kKindsAcross; at++)
-		{
-			StarSystem::StarKind const &kind = StarSystem::StarKindNumber(kKindRows[at]);
-
-			texels[at] = D3DCOLOR_ARGB(255, kind.red & 255, kind.green & 255, kind.blue & 255);
-		}
-
-		kindsPicture->UnlockRect(0);
-		return true;
+		return ViewWays_Way(ViewMatrix, way, out);
 	}
 
 	// A BLACK HOLE'S GAS PICTURE (3dc/hole_gas.h, shaders/holeGas.fxh): made the first time a hole is drawn on this card, on the managed pool
@@ -287,31 +167,25 @@ namespace
 		return holeGasPicture;
 	}
 
-	// Both shaders, tried once a card; false when the balls' can't be made (the editor then draws its plain solids)
+	// The balls' shader, tried once a card; false when it can't be made (the editor then draws its plain solids)
 	bool ShadersMade()
 	{
 		if (!shadersTried && d3d.effectSystem && d3d.mainDecl)
 		{
 			shadersTried = true;
 			ballEffect = d3d.effectSystem->Add("editorBall", "editorBall.vsh", "editorBall.psh", d3d.mainDecl);
-			globeEffect = d3d.effectSystem->Add("editorStarGlobe", "editorBall.vsh", "editorStarGlobe.psh", d3d.mainDecl);
 
 			if (ballEffect == kNullEffectID)
 			{
 				LogString("the level editor's Sky Map: its balls' shader (editorBall.vsh, editorBall.psh) couldn't be made, so its plain solids are drawn");
-			}
-
-			if (globeEffect == kNullEffectID)
-			{
-				LogString("the level editor's Sky Map: its star globe's shader (editorStarGlobe.psh) couldn't be made, so it has no stars round it");
 			}
 		}
 
 		return ballEffect != kNullEffectID;
 	}
 
-	// The card's settings both drawings share: the game's projection on the shared vertex shader, the main list's corners, no fixed-function
-	// texture stages, no fog, no lighting, no stencil or scissor, every colour written
+	// The balls' settings on the card: the game's projection on their vertex shader, the main list's corners, no fixed-function texture
+	// stages, no fog, no lighting, no stencil or scissor, every colour written
 	void CommonSettings(LPDIRECT3DDEVICE9 device, effectID_t effect)
 	{
 		d3d.effectSystem->SetActive(effect);
@@ -340,128 +214,7 @@ namespace
 		return made;
 	}
 
-	// THE STAR GLOBE (above)
-	void DrawTheGlobe(LPDIRECT3DDEVICE9 device)
-	{
-		if (globeEffect == kNullEffectID || !MakeTheKindsPicture(device))
-		{
-			return;
-		}
-
-		float toWorld[3][4];
-
-		if (!ViewBackToWorld(toWorld))
-		{
-			return;
-		}
-
-		// its radius: between the projection's nearest and farthest, so no corner is cut off by either (their geometric middle). The
-		// projection's depth is _33 + _43 / z, so its nearest is -_43 / _33 and its farthest _43 / (1 - _33)
-		double const a = d3d.matProjection._33, b = d3d.matProjection._43;
-		double const nearest = (a != 0.0) ? -b / a : 0.0, farthest = (a != 1.0) ? b / (1.0 - a) : 0.0;
-
-		if (!(nearest > 0.0 && farthest > nearest))
-		{
-			return;
-		}
-
-		double const radius = sqrt(nearest * farthest);
-
-		// its corners: fixed ways in the world (x east, y down, z north, as the level's), turned into the view, at its radius round the eye
-		static std::vector<D3DLVERTEX> vertices;
-		vertices.clear();
-		vertices.reserve((size_t)kGlobeRows * kGlobeColumns * 6);
-
-		auto cornerAt = [&](int row, int column, double out[3])
-		{
-			double const down = 3.14159265358979 * (double)row / (double)kGlobeRows;            // from the top pole
-			double const round = 6.28318530717959 * (double)column / (double)kGlobeColumns;
-			float const way[3] = { (float)(sin(down) * cos(round)), (float)-cos(down), (float)(sin(down) * sin(round)) };
-			double inView[3];
-
-			if (!WayIntoView(way, inView))
-			{
-				inView[0] = inView[1] = 0.0;
-				inView[2] = 1.0;
-			}
-
-			out[0] = inView[0] * radius;
-			out[1] = inView[1] * radius;
-			out[2] = inView[2] * radius;
-		};
-
-		// the cull: from how the first face wholly in front of the eye turns on the screen (above). The card culls by how a face turns as it is
-		// seen on the screen, up being up there, as in the projection's own x and y; on those, the sign of the cross of three corners says it
-		DWORD cull = D3DCULL_NONE;
-
-		for (int row = 0; row < kGlobeRows; row++)
-		{
-			for (int column = 0; column < kGlobeColumns; column++)
-			{
-				double c[4][3];
-
-				cornerAt(row, column, c[0]);
-				cornerAt(row + 1, column, c[1]);
-				cornerAt(row + 1, column + 1, c[2]);
-				cornerAt(row, column + 1, c[3]);
-
-				// two triangles: 0, 1, 2 and 0, 2, 3
-				int const faces[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
-
-				for (int face = 0; face < 2; face++)
-				{
-					double const *p0 = c[faces[face][0]], *p1 = c[faces[face][1]], *p2 = c[faces[face][2]];
-
-					vertices.push_back(Corner(p0));
-					vertices.push_back(Corner(p1));
-					vertices.push_back(Corner(p2));
-
-					if (cull == D3DCULL_NONE && p0[2] > nearest && p1[2] > nearest && p2[2] > nearest)
-					{
-						double const x0 = p0[0] / p0[2] * d3d.matProjection._11, y0 = p0[1] / p0[2] * d3d.matProjection._22;
-						double const x1 = p1[0] / p1[2] * d3d.matProjection._11, y1 = p1[1] / p1[2] * d3d.matProjection._22;
-						double const x2 = p2[0] / p2[2] * d3d.matProjection._11, y2 = p2[1] / p2[2] * d3d.matProjection._22;
-						double const turn = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-
-						// counterclockwise as seen is kept by culling the clockwise faces (D3DCULL_CW); and the other way round. A face
-						// seen edge-on (no turn) says nothing: the next one is asked
-						cull = (turn > 1e-12) ? D3DCULL_CW : (turn < -1e-12) ? D3DCULL_CCW : D3DCULL_NONE;
-					}
-				}
-			}
-		}
-
-		// one pixel's width on the sky at the screen's middle: the projection's _22 is one over the tangent of half the view's height
-		D3DVIEWPORT9 viewport;
-
-		if (FAILED(device->GetViewport(&viewport)) || viewport.Height == 0 || !(d3d.matProjection._22 > 0.0f))
-		{
-			return;
-		}
-
-		float const pixel = 2.0f / (d3d.matProjection._22 * (float)viewport.Height);
-		float const globe[4] = { (float)(globeSeed & 0xFFFFu) / 65536.0f, kGlobeCells, kGlobeShare, pixel };
-
-		CommonSettings(device, globeEffect);
-		device->SetPixelShaderConstantF(0, globe, 1);
-		device->SetPixelShaderConstantF(1, &toWorld[0][0], 3);
-		device->SetTexture(0, kindsPicture);
-		device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
-		device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
-		device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-		device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
-		device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-
-		// over whatever was there, with no depth: everything after it is in front of it
-		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
-		device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
-		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-		device->SetRenderState(D3DRS_CULLMODE, cull);
-
-		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(vertices.size() / 3), vertices.data(), sizeof(D3DLVERTEX));
-	}
-
-	// THE CARD'S TIME FOR THE GLOBE AND THE BALLS (a proof's measure, 2026-12-08: the globe's shader takes 369 steps a pixel, over the whole
+	// THE CARD'S TIME FOR THE GLOBE AND THE BALLS (a proof's measure, 2026-12-08: the globe's shader takes 449 steps a pixel, over the whole
 	// view). Once every kTimedEvery milliseconds the drawing is timed on the card with timestamp queries and waited for there and then, at
 	// most kLongestWait (a short stall, once in that time); the log says the average once every kSaidEvery. The queries are made and let go
 	// within the drawing, so nothing of this is on the card between frames, and a reset finds nothing of it
@@ -861,7 +614,7 @@ bool R_EditorSkyMapDrawable()
 
 void EditorSkyMap_Draw(int linesSlot)
 {
-	if (linesSlot != 0 || (!globeOn && balls.empty()) || !d3d.lpD3DDevice || !ShadersMade())
+	if (linesSlot != 0 || (!globeOn && balls.empty()) || !d3d.lpD3DDevice)
 	{
 		return;
 	}
@@ -879,7 +632,7 @@ void EditorSkyMap_Draw(int linesSlot)
 
 	if (globeOn)
 	{
-		DrawTheGlobe(device);
+		StarGlobe_Draw(device, globeSeed);
 	}
 
 	if (timing)
@@ -887,7 +640,7 @@ void EditorSkyMap_Draw(int linesSlot)
 		timer.marks[1]->Issue(D3DISSUE_END);
 	}
 
-	if (!balls.empty())
+	if (!balls.empty() && ShadersMade())
 	{
 		DrawTheBalls(device);
 	}
@@ -904,11 +657,7 @@ void EditorSkyMap_Draw(int linesSlot)
 
 void EditorSkyMap_LetGo()
 {
-	if (kindsPicture)
-	{
-		kindsPicture->Release();
-		kindsPicture = 0;
-	}
+	StarGlobe_LetGo();
 
 	if (holeGasPicture)
 	{
@@ -917,9 +666,7 @@ void EditorSkyMap_LetGo()
 	}
 
 	holeGasTried = false;
-
 	ballEffect = kNullEffectID;
-	globeEffect = kNullEffectID;
 	shadersTried = false;
 	activeEffect = kNullEffectID;
 

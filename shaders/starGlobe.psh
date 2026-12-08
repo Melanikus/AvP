@@ -1,0 +1,146 @@
+// starGlobe.psh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (3dc/star_globe.h says how it is drawn).
+// Written 2026-12-08 for the AvP port; the gas clouds and the sparser, whiter stars added the same day ("Do you see how Aliens movie space
+// looks like, with the gas cloud-looking stuff in the back", and "Match the film").
+//
+// The globe is round the eye, so it never comes nearer as the eye moves, and its stars and clouds keep their places as the view turns.
+// Nothing is read from a picture of the sky: everything is made here from the way each pixel looks, and from the system's own number (from
+// its name), so each system has its own sky, the same every frame, every run and on every card.
+//
+// THE GAS CLOUDS. A STYLE, CHOSEN, NOT WHAT AN EYE WOULD SEE: real clouds of gas between the stars look like this only in long-exposure
+// photographs (and in films); to the eye in space they are far too faint to see. Here they are soft blue to violet clouds over a nearly
+// black sky, with brighter streaks along them and darker lanes across them, and the stars drawn over them. Their colours and brightness are
+// matched by measure to the deep navy of the films' space (its clouds' blue mostly a fifth to a third of full, next to no red).
+// How they are made: the noise volume (3dc/star_globe.cpp: random numbers in a small cube of texels, made from a fixed seed, smoothed
+// between texels by the card), read in
+// four layers each twice as fine as the one before, each turned off the cube's lines so no grid shows. The look is squeezed across one
+// way of the sky (kStreakSqueeze), so the clouds run in long streaks, and bent by a slower layer of the same noise, so they are wispy.
+// Where the clouds are, the densest lanes darken them and the stars behind. Every number in this part is picked for the look.
+//
+// THE STARS. The way the pixel looks is a point on a ball of one unit; Globe.y cells across each way from its middle cut space into little
+// cubes, and the cubes the ball passes through are the sky's cells. A cell holds a star or not, and the star's place in it, its brightness
+// and its kind come from numbers made from the cell's place and the system's number (Globe.x). A pixel looks at the eight cells round the
+// nearest corner of its cube, so a star near a cell's edge is drawn whole. The stars are few, and nearly white: each takes only a little of
+// its kind's colour (kTint), from the game's own table of real kinds of star (3dc/star_system.h, StarKindNumber; the Kinds picture,
+// 3dc/star_globe.cpp, says how often each comes), so the clouds carry the colour. Many faint and a few bright, as the night sky has.
+
+float4    Globe      : register(c0);   // .x: the system's own number, 0 to 1. .y: cells from the ball's middle to its edge. .z: the share of
+                                       // cells that hold a star. .w: one pixel's width on the sky, in radians, at the screen's middle
+float4    ToWorld[3] : register(c1);   // the eye's view turned back into the world's ways, a row each (x, y and z of the world)
+float4    Clouds     : register(c4);   // .xyz: where in the noise this system's clouds are (from its number), in texels. .w: how bright they are
+sampler2D Kinds      : register(s0);   // the star kinds' colours, kKindsAcross texels, each kind in as many as how often it comes
+sampler3D Noise      : register(s1);   // the noise volume, kNoiseTexels each way, wrapped at its edges, smoothed between texels
+
+static const float kKindsAcross   = 16.0f;   // the Kinds picture's width (3dc/star_globe.cpp kKindsAcross)
+static const float kInCell        = 0.7f;    // a star stays this far inside its cell's middle, so it is never cut at the cell's edge
+static const float kFaintest      = 9.0f;    // the brightness is a number 0 to 1 to this power: many faint stars, few bright
+static const float kBrightest     = 1.4f;    // and times this
+static const float kWidePixels    = 0.5f;    // a faint star's width on the screen, in pixels (the soft spot's spread)
+static const float kWiderBright   = 0.8f;    // how much wider a bright star is drawn, in pixels, as an eye sees a bright light
+static const float kTint          = 0.25f;   // how much of its kind's colour a star takes: the rest is white
+
+static const float  kNoiseTexels   = 32.0f;                               // the noise volume's size each way (3dc/star_globe.cpp kNoiseTexels)
+static const float  kCloudSize     = 3.0f;                                // the largest clouds: texels of noise for one unit of the way
+static const float3 kStreakAcross  = float3(0.36f, 0.80f, 0.48f);         // the way of the sky the clouds are squeezed across (one unit long)
+static const float  kStreakSqueeze = 2.6f;                                // how much: the streaks are that many times longer than wide
+static const float  kBend          = 1.6f;                                // how far the slow layer bends the look, in texels
+static const float  kCloudsFrom    = 0.34f;                               // the noise's value where the clouds begin
+static const float  kCloudsFull    = 0.82f;                               // and where they are at their fullest
+static const float3 kCloudDeep     = float3(0.004f, 0.030f, 0.150f);      // the thin clouds' colour: a deep blue
+static const float3 kCloudBright   = float3(0.006f, 0.065f, 0.300f);      // the full clouds' colour
+static const float3 kCloudViolet   = float3(0.045f, 0.040f, 0.290f);      // the violet some of them lean to
+static const float3 kSpaceColour   = float3(0.000f, 0.004f, 0.018f);      // the sky between the clouds: nearly black, a touch of blue
+static const float  kStreakBright  = 0.30f;                               // how much brighter the streaks along the clouds are
+static const float  kLaneDark      = 0.75f;                               // how much the darkest lanes take away, of the clouds and the stars
+
+// Three numbers 0 to 1 for a place, with no pattern the eye finds (a mix of the place's numbers with picked ones, folded into 0 to 1)
+float3 MadeRandom(float3 place)
+{
+    float3 mixed = frac(place * float3(0.1031f, 0.1030f, 0.0973f) + Globe.x);
+
+    mixed += dot(mixed, mixed.yxz + 33.33f);
+
+    return frac((mixed.xxy + mixed.yxx) * mixed.zyx);
+}
+
+// The noise at a place, in texels: 0 to 1, soft (the card smooths between the volume's texels)
+float NoiseAt(float3 place)
+{
+    return tex3Dlod(Noise, float4(place / kNoiseTexels, 0.0f)).r;
+}
+
+// Four layers of the noise, each twice as fine and half as strong as the one before, each turned off the cube's lines by a fixed turn
+// (the layers' own picked ways), so no grid of the volume shows: 0 to about 1
+float Layers(float3 place)
+{
+    float sum = 0.5f * NoiseAt(place);
+
+    place = float3(place.y + place.z * 0.6f, place.z - place.x * 0.6f, place.x + place.y * 0.6f) * 2.03f + 17.1f;
+    sum += 0.25f * NoiseAt(place);
+    place = float3(place.z + place.y * 0.6f, place.x - place.z * 0.6f, place.y + place.x * 0.6f) * 2.01f + 31.7f;
+    sum += 0.125f * NoiseAt(place);
+    place = float3(place.y - place.x * 0.6f, place.z + place.y * 0.6f, place.x - place.z * 0.6f) * 1.97f + 7.3f;
+    sum += 0.0625f * NoiseAt(place);
+
+    return sum / 0.9375f;
+}
+
+// The eight corners of a cube, from 0, 0, 0
+static const float3 kCorner[8] =
+{
+    float3(0.0f, 0.0f, 0.0f), float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(1.0f, 1.0f, 0.0f),
+    float3(0.0f, 0.0f, 1.0f), float3(1.0f, 0.0f, 1.0f), float3(0.0f, 1.0f, 1.0f), float3(1.0f, 1.0f, 1.0f),
+};
+
+struct PS_INPUT
+{
+    float3 Look : TEXCOORD0;   // the way this pixel looks, in the eye's view (starGlobe.vsh); any length
+};
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    // the way in the world, as a point on the ball of one unit
+    float3 look = normalize(In.Look);
+    float3 way  = normalize(float3(dot(ToWorld[0].xyz, look), dot(ToWorld[1].xyz, look), dot(ToWorld[2].xyz, look)));
+
+    // THE GAS CLOUDS (above): the look in the noise, squeezed across the streaks' way, bent by the slow layer, then the four layers; the
+    // clouds where those are high enough; the streaks where the clouds' noise is near a middle value of their own; the lanes where it is highest
+    float3 place  = way * kCloudSize + Clouds.xyz;
+    float3 inCloud = place + kStreakAcross * (dot(place, kStreakAcross) * (kStreakSqueeze - 1.0f));
+    float  slow   = NoiseAt(inCloud * 0.5f + 11.0f);
+
+    inCloud += kStreakAcross * ((slow - 0.5f) * kBend * 2.0f) + float3(slow, -slow, slow) * kBend;
+
+    float  dense  = Layers(inCloud);
+    float  cloud  = smoothstep(kCloudsFrom, kCloudsFull, dense);
+    float  streak = 1.0f - saturate(abs(dense - 0.62f) * 9.0f);
+    float  lane   = smoothstep(0.80f, 0.92f, dense) * cloud;
+    float3 hue    = lerp(kCloudBright, kCloudViolet, saturate(slow * 1.6f - 0.5f));
+    float3 light  = kSpaceColour + lerp(kCloudDeep, hue, cloud) * cloud * (1.0f + kStreakBright * streak) * (1.0f - kLaneDark * lane);
+
+    // THE STARS (above), over the clouds, dimmed in their dark lanes
+    float3 first = floor(way * Globe.y - 0.5f);
+    float3 stars = float3(0.0f, 0.0f, 0.0f);
+
+    [unroll] for (int corner = 0; corner < 8; corner++)
+    {
+        float3 cell    = first + kCorner[corner];
+        float3 numbers = MadeRandom(cell);
+        // three more from the same three, mixed again (a second MadeRandom costs the card as many steps again)
+        float3 more    = frac(numbers.yzx * 37.17f + numbers.zxy * 11.13f);
+
+        // the star's way: its place in the cell, on the ball of one unit, and how far off this pixel's way that is, in pixels
+        float3 star    = normalize(cell + 0.5f + (more - 0.5f) * kInCell);
+        float  off     = length(way - star) / max(Globe.w, 0.000001f);
+
+        // whether the cell holds one, how bright it is, how wide, and its colour: white, with a little of its kind's
+        float  holds   = step(1.0f - Globe.z, numbers.x);
+        float  bright  = holds * kBrightest * pow(numbers.y, kFaintest);
+        float  wide    = kWidePixels + kWiderBright * bright;
+        float3 kind    = tex2Dlod(Kinds, float4((floor(numbers.z * kKindsAcross) + 0.5f) / kKindsAcross, 0.5f, 0.0f, 0.0f)).rgb;
+        float3 colour  = lerp(float3(1.0f, 1.0f, 1.0f), kind, kTint);
+
+        stars += colour * bright * exp(-(off * off) / (wide * wide));
+    }
+
+    return float4(light + stars * (1.0f - kLaneDark * lane), 1.0f);
+}

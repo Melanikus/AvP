@@ -322,8 +322,8 @@ struct EditorBall
 	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is)
 };
 void R_SetEditorBalls			(const EditorBall *balls, int count);
-// ITS STAR GLOBE: a sphere round the eye, seen from inside, its stars made by its own shader (shaders/editorStarGlobe.psh) in the colours of
-// real kinds of star; seed (the editor makes it from the system's name) gives each system its own sky, the same every frame. Drawn first in
+// ITS STAR GLOBE: the stars and the gas clouds round the system, on a sphere round the eye seen from inside (star_globe.h, which nothing of
+// the editor's is in); seed (the editor makes it from the system's name) gives each system its own sky, the same every frame. Drawn first in
 // the main view's drawing, over whatever was there, the sky's colour too, with no depth. on false: none
 void R_SetEditorStarGlobe		(bool on, unsigned int seed);
 // Whether the balls' shader could be made on this card (it is tried here the first time): false, and the editor draws its plain solids
