@@ -590,9 +590,79 @@ static void TestRandomBytes()
 	Check(read > 0 && read < 20000, "and some are read, some left out (so both ways were tried)");
 }
 
+// A BODY'S PICTURE NAME (layout 2): good names, and hostile ones, each naming its reason. The picture is looked for in one folder as
+// <name>.dds, so a name must be 1 to 31 of a-z, 0-9 and -, then a 0, then zeros: nothing that climbs out of the folder (. / \ :),
+// names another kind of file, or is one of Windows' device names (con, prn, aux, nul, com0-9, lpt0-9), which open a device even
+// with ".dds" after them. All 32 bytes 0 is no picture, which NoPicture says, and is not a name.
+static void TestPictureNames()
+{
+	struct Row
+	{
+		const char *letters;   // the name's letters (a 0 is added after them, and zeros to the end), or 0 for the bytes below
+		int bytes;              // with letters 0: how many of raw[] to use, the rest 0
+		unsigned char raw[32];
+		bool good;
+		const char *why;
+	};
+	static const Row rows[] =
+	{
+		{ "giant", 0, {}, true, "a plain name is good" },
+		{ "gas-giant-2", 0, {}, true, "letters, digits and - are good" },
+		{ "a", 0, {}, true, "one letter is good" },
+		{ "abcdefghijklmnopqrstuvwxyz01234", 0, {}, true, "31 letters, then the 0 in the last byte, is good" },
+		{ "-", 0, {}, true, "a lone - is a plain file name too" },
+		{ "com", 0, {}, true, "com with no digit is not a device: good" },
+		{ "console", 0, {}, true, "a name only starting with con is not a device: good" },
+		{ 0, 32, { 'a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z','0','1','2','3','4','5' }, false,
+		  "32 letters: no 0 to end it inside its 32 bytes" },
+		{ 0, 0, {}, false, "all 0: no picture, not a name" },
+		{ 0, 2, { 0, 'a' }, false, "empty, with a letter after its 0" },
+		{ 0, 7, { 'g','i','a','n','t', 0, 'x' }, false, "a byte after its 0" },
+		{ "Giant", 0, {}, false, "an upper-case letter: two names must never be one file on a case-blind disk" },
+		{ "giant.dds", 0, {}, false, "a dot: it would name another kind of file" },
+		{ "..", 0, {}, false, "two dots: it would climb out of the folder" },
+		{ "a/b", 0, {}, false, "a / : another folder" },
+		{ "a\\b", 0, {}, false, "a \\ : another folder" },
+		{ "c:", 0, {}, false, "a : : another drive, or a file's hidden stream" },
+		{ "gas giant", 0, {}, false, "a space" },
+		{ "gas_giant", 0, {}, false, "a _ (not in the list)" },
+		{ 0, 2, { 'a', 0xE9 }, false, "a byte over 127" },
+		{ 0, 2, { 'a', 9 }, false, "a control byte (a tab)" },
+		{ "con", 0, {}, false, "con: Windows' console device" },
+		{ "prn", 0, {}, false, "prn: a device" },
+		{ "aux", 0, {}, false, "aux: a device" },
+		{ "nul", 0, {}, false, "nul: a device" },
+		{ "com1", 0, {}, false, "com1: a device" },
+		{ "com0", 0, {}, false, "com0: a device" },
+		{ "lpt9", 0, {}, false, "lpt9: a device" },
+	};
+
+	for (const Row &row : rows)
+	{
+		unsigned char field[StarSystem::kPictureNameBytes] = {};
+
+		if (row.letters)
+		{
+			memcpy(field, row.letters, strnlen(row.letters, sizeof(field)));
+		}
+		else
+		{
+			memcpy(field, row.raw, (size_t)row.bytes);
+		}
+
+		Check(StarSystem::PictureNameIsGood(field) == row.good, std::string("picture name: ") + row.why);
+	}
+
+	unsigned char none[StarSystem::kPictureNameBytes] = {};
+	unsigned char one[StarSystem::kPictureNameBytes] = { 'g' };
+
+	Check(StarSystem::NoPicture(none) && !StarSystem::NoPicture(one), "NoPicture: all 32 bytes 0, and only then");
+}
+
 int main()
 {
 	TestTheGoodRecord();
+	TestPictureNames();
 	TestHostileRecords();
 	TestTheUnknownSteppedOver();
 	TestRandomBytes();

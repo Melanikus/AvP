@@ -182,6 +182,30 @@ namespace StarSystem
 		return true;
 	}
 
+	// A BODY'S PICTURE NAME (layout 2, at kPictureNameAt; the picture is drawn on the body from slice 4): kPictureNameBytes bytes, all 0 for
+	// no picture. A name from a map must never become a path the map chose (Tao 3), so the check comes in the next commit; this stub takes
+	// every name, so the test's hostile rows fail first.
+	int const kPictureNameBytes = 32;
+
+	inline bool NoPicture(const unsigned char *field)
+	{
+		for (int at = 0; at < kPictureNameBytes; at++)
+		{
+			if (field[at] != 0)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	inline bool PictureNameIsGood(const unsigned char *field)
+	{
+		(void)field;
+		return true;
+	}
+
 	inline bool Between(int value, int lowest, int highest)
 	{
 		return value >= lowest && value <= highest;
