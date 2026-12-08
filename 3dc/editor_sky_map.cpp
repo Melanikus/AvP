@@ -376,6 +376,124 @@ namespace
 		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(vertices.size() / 3), vertices.data(), sizeof(D3DLVERTEX));
 	}
 
+	// THE CARD'S TIME FOR THE GLOBE AND THE BALLS (a proof's measure, 2026-12-08: the globe's shader takes 369 steps a pixel, over the whole
+	// view). Once every kTimedEvery milliseconds the drawing is timed on the card with timestamp queries and waited for there and then, at
+	// most kLongestWait (a short stall, once in that time); the log says the average once every kSaidEvery. The queries are made and let go
+	// within the drawing, so nothing of this is on the card between frames, and a reset finds nothing of it
+	DWORD const kTimedEvery = 2000;
+	DWORD const kSaidEvery = 10000;
+	DWORD const kLongestWait = 200;
+
+	struct CardTimer
+	{
+		IDirect3DQuery9 *disjoint = 0;   // whether the card's clock jumped while timing (then the times are thrown away)
+		IDirect3DQuery9 *frequency = 0;  // the card's clock's ticks a second
+		IDirect3DQuery9 *marks[3] = {};  // its clock at the start, after the globe, after the balls
+	};
+
+	DWORD lastTimed = 0, lastSaid = 0;
+	double globeMsSum = 0.0, ballsMsSum = 0.0;
+	int timedCount = 0;
+
+	void LetGoOfTimer(CardTimer *timer)
+	{
+		IDirect3DQuery9 **const all[5] = { &timer->disjoint, &timer->frequency, &timer->marks[0], &timer->marks[1], &timer->marks[2] };
+
+		for (IDirect3DQuery9 **one : all)
+		{
+			if (*one)
+			{
+				(*one)->Release();
+				*one = 0;
+			}
+		}
+	}
+
+	// The timer started, when it is time to time a drawing and the card has the queries; false (and nothing made) otherwise
+	bool StartTimer(LPDIRECT3DDEVICE9 device, CardTimer *timer)
+	{
+		DWORD const now = GetTickCount();
+
+		if (lastTimed != 0 && now - lastTimed < kTimedEvery)
+		{
+			return false;
+		}
+
+		lastTimed = now;
+
+		if (FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMPDISJOINT, &timer->disjoint)) || FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &timer->frequency)) ||
+			FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &timer->marks[0])) || FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &timer->marks[1])) ||
+			FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &timer->marks[2])))
+		{
+			LetGoOfTimer(timer);
+			return false;
+		}
+
+		timer->disjoint->Issue(D3DISSUE_BEGIN);
+		timer->marks[0]->Issue(D3DISSUE_END);
+		return true;
+	}
+
+	// One query's answer, waited for at most until the deadline; false when it didn't come
+	template <typename Answer> bool Wait(IDirect3DQuery9 *query, Answer *answer, DWORD deadline)
+	{
+		for (;;)
+		{
+			HRESULT const got = query->GetData(answer, sizeof(Answer), D3DGETDATA_FLUSH);
+
+			if (got == S_OK)
+			{
+				return true;
+			}
+
+			if (got != S_FALSE || (LONG)(GetTickCount() - deadline) > 0)
+			{
+				return false;
+			}
+		}
+	}
+
+	// The timer ended: its answers read, added up, and said in the log once every kSaidEvery; the queries let go either way
+	void EndTimer(CardTimer *timer, LPDIRECT3DDEVICE9 device)
+	{
+		timer->frequency->Issue(D3DISSUE_END);
+		timer->disjoint->Issue(D3DISSUE_END);
+
+		DWORD const deadline = GetTickCount() + kLongestWait;
+		BOOL jumped = TRUE;
+		UINT64 ticks = 0, at[3] = { 0, 0, 0 };
+		bool const answered = Wait(timer->marks[0], &at[0], deadline) && Wait(timer->marks[1], &at[1], deadline) && Wait(timer->marks[2], &at[2], deadline) &&
+			Wait(timer->frequency, &ticks, deadline) && Wait(timer->disjoint, &jumped, deadline);
+
+		LetGoOfTimer(timer);
+
+		if (answered && !jumped && ticks > 0 && at[1] >= at[0] && at[2] >= at[1])
+		{
+			globeMsSum += (double)(at[1] - at[0]) * 1000.0 / (double)ticks;
+			ballsMsSum += (double)(at[2] - at[1]) * 1000.0 / (double)ticks;
+			timedCount++;
+		}
+
+		DWORD const now = GetTickCount();
+
+		if (timedCount > 0 && (lastSaid == 0 || now - lastSaid >= kSaidEvery))
+		{
+			D3DVIEWPORT9 viewport = {};
+
+			device->GetViewport(&viewport);
+
+			char said[200];
+
+			_snprintf(said, sizeof(said) - 1, "the level editor's Sky Map on the card: the star globe %.2f ms, the balls %.2f ms, in a view %lu by %lu (the average of %d drawings timed)",
+				globeMsSum / timedCount, ballsMsSum / timedCount, (unsigned long)viewport.Width, (unsigned long)viewport.Height, timedCount);
+			said[sizeof(said) - 1] = 0;
+			LogString(said);
+			lastSaid = now;
+			globeMsSum = ballsMsSum = 0.0;
+			timedCount = 0;
+		}
+	}
+
 	// One ball's numbers in the camera's view, for drawing farthest first
 	struct BallInView
 	{
@@ -606,14 +724,28 @@ void EditorSkyMap_Draw(int linesSlot)
 		return;
 	}
 
+	CardTimer timer;
+	bool const timing = StartTimer(device, &timer);
+
 	if (globeOn)
 	{
 		DrawTheGlobe(device);
 	}
 
+	if (timing)
+	{
+		timer.marks[1]->Issue(D3DISSUE_END);
+	}
+
 	if (!balls.empty())
 	{
 		DrawTheBalls(device);
+	}
+
+	if (timing)
+	{
+		timer.marks[2]->Issue(D3DISSUE_END);
+		EndTimer(&timer, device);
 	}
 
 	asItWas->Apply();
