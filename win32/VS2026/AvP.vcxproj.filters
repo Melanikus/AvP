@@ -75,6 +75,9 @@
     <ClCompile Include="..\..\3dc\echo_sense.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\editor_sky_map.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\FastFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

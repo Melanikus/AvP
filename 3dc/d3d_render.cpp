@@ -206,6 +206,7 @@
 #include "lamp_volume.h"
 #include "render_seam.h"   // RenderSeam_FlickerSeconds
 #include "echo_sense.h"    // the Alien's echo mode (echo_sense.h)
+#include "editor_sky_map.h"   // the level editor's Sky Map as a little model of the star system (EditorSkyMap_Draw)
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -1157,6 +1158,11 @@ static bool ExecuteBuffer()
 
 	// The world is drawn: what follows (particles, coronas, the weapon, the HUD, the editor's panels) is drawn solid, as the game draws it
 	EditorFillForTheWorld(false);
+
+	// The level editor's Sky Map as a little model of the star system, its star globe and its balls (editor_sky_map.h), in the drawing of the
+	// main view's lines: before the editor's triangles and lines, which pass behind and in front of the balls. Nothing set in the game, so
+	// nothing here runs there
+	EditorSkyMap_Draw(toyFinalFlush ? editorFinalLinesSlot : editorLinesThisFlush);
 
 	// The developer's view of the normals. Only in a frame's last drawing, when the whole level is in the depth buffer, which is what lets a wall hide them, and ahead of the weapon, which clears it.
 	if (toyFinalFlush && NormalLinesOn)

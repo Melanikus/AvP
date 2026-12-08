@@ -299,6 +299,32 @@ void R_EditorWaterWireDrawn		(int *tiles, int *draws, int *squares);
 // The level editor's AvPx water surfaces and waterfalls, once a frame after its main view's world (d3d_render.cpp): the game does it in its HUD pass, which the
 // editor doesn't run. draw false: none this frame. Editor only: the game never calls it
 void R_EditorWaterFrame			(bool draw);
+// THE LEVEL EDITOR'S SKY MAP AS A LITTLE MODEL OF THE STAR SYSTEM (3dc/editor_sky_map.h; added 2026-12-08 for the AvP port). EDITOR ONLY: the
+// game never calls these, and with nothing set no game drawing changes.
+// ITS BALLS: each body of the system as a ball with its own look, as the sky draws a body (shaders/skyBodyLook.fxh): a star glowing in its
+// colour, a planet or a moon lit on the side that faces the star that lights it, a gas giant with its bands. Drawn in the main view's
+// drawing (the one that draws slot 0's lines), after the world and before the editor's triangles and lines, farthest first, each disc
+// with the depth of its round face, so the editor's lines pass behind and in front of it. Up to kEditorBallsMost (more are left out);
+// count 0 none. A ball with a radius under 1, or a number that isn't one, is left out whole.
+static const int kEditorBallsMost = 64;
+enum { kEditorBallStar = 0, kEditorBallPlanet = 1, kEditorBallGiant = 2 };
+struct EditorBall
+{
+	int x, y, z;                // its middle, in the level's own world places (millimetres)
+	int radius;                 // in millimetres, 1 or more
+	int look;                   // kEditorBallStar, kEditorBallPlanet (a planet or a moon) or kEditorBallGiant (a gas giant: its bands)
+	unsigned int colour;        // its colour (ARGB, the alpha unused): a planet's or a moon's already times the colour of the star that lights it
+	float toLamp[3];            // a planet's or a moon's: the way from it to the star that lights it, in the world (any length); 0s: lit all round
+	float darkSide;             // how much light its dark side keeps, 0 to 1
+	float axis[3];              // the way its spin axis points, in the world (any length); 0s for none
+};
+void R_SetEditorBalls			(const EditorBall *balls, int count);
+// ITS STAR GLOBE: a sphere round the eye, seen from inside, its stars made by its own shader (shaders/editorStarGlobe.psh) in the colours of
+// real kinds of star; seed (the editor makes it from the system's name) gives each system its own sky, the same every frame. Drawn first in
+// the main view's drawing, over whatever was there, the sky's colour too, with no depth. on false: none
+void R_SetEditorStarGlobe		(bool on, unsigned int seed);
+// Whether the balls' shader could be made on this card (it is tried here the first time): false, and the editor draws its plain solids
+bool R_EditorSkyMapDrawable		(void);
 void R_SetEditorDrawObjectsOutsideModules	(bool on);   // objects that no module holds are drawn after the modules (a file of models has no module: the game draws an object with the module that holds it and leaves the rest out) (editor only; the game never calls it)
 void R_SetEditorHiddenBlocks		(const struct displayblock *const *blocks, int count, bool everyPlacedObject, bool everyModule);   // these blocks (and, when asked, every placed object, every module) are not drawn at all (editor only)
 void R_SetEditorHighlightedPolygons	(const struct displayblock *const *blocks, const int *items, int count, unsigned int argb);   // polygon items[i] of blocks[i], each drawn in argb over the level (editor only)

@@ -1,0 +1,65 @@
+// editorBall.psh: THE LEVEL EDITOR'S SKY MAP: ONE BODY OF THE STAR SYSTEM AS A LITTLE BALL, in the editor's view of the whole system
+// (3dc/editor_sky_map.h). Written 2026-12-08 for the AvP port.
+//
+// It is drawn on a square facing the camera round the body's place, and gives the body's own look, as the sky draws it (skyBodyLook.fxh):
+// a star's disc, darker toward its edge, and its glow; a planet's or a moon's ball, lit on the side that faces its star, with a giant's
+// bands. The place on the body is found from the way the pixel looks exactly as the sky's pass finds it (skyBody.fxh BodyOnDisc); only
+// that way comes from the square's corners (editorBall.vsh) instead of the surface pictures. The body's registers, c1 to c7, are the
+// sky's (skyBody.fxh), worked out for the editor's camera (3dc/editor_sky_map.cpp); c8 and c9 are this shader's own, for the depth.
+//
+// ITS DEPTH IS ITS ROUND FACE'S: each pixel is given the depth of the place where its look meets the ball, so an orbit drawn through the
+// body goes behind its far half and over its near half, as round a real ball. Outside its disc a planet or a moon gives nothing and draws
+// nothing, not even its depth, so it hides no line.
+// A STAR'S GLOW IS A SECOND DRAWING (Part.x 1; 3dc/editor_sky_map.cpp draws every disc first, then every star's glow): only the pixels
+// round its disc, out to its glow's reach (skyBodyLook.fxh kGlowReach), which only add light, compared with the depth of the place along
+// the look nearest the star's middle but writing none, so a line behind the star still shows through its glow.
+
+#include "lightShapes.fxh"   // skyBody.fxh's FindTheBodyHere names the surface pictures; nothing of them is read here
+#include "skyBody.fxh"
+#include "skyBodyLook.fxh"
+
+float4 Ball      : register(c8);   // .xyz: the ball's middle in the camera's view, in millimetres (the eye at 0, 0, 0). .w: its radius
+float4 DepthSums : register(c9);   // .x and .y: the projection's depth: a place in the view at z is at x + y / z (d3d.matProjection's _33 and _43)
+float4 Part      : register(c10);  // .x: 0 for the ball's disc, 1 for a star's glow round it (above)
+
+struct PS_INPUT
+{
+    float3 Look : TEXCOORD0;   // the way this pixel looks, in the camera's view (editorBall.vsh); any length
+};
+
+struct PS_OUTPUT
+{
+    float4 Colour : COLOR0;
+    float  Depth  : DEPTH;
+};
+
+PS_OUTPUT ps_main(in PS_INPUT In)
+{
+    PS_OUTPUT Out;
+
+    // which way this pixel looks, how near the body's own way that is, and where that look meets the body's disc (skyBody.fxh)
+    float3 ray        = normalize(In.Look);
+    float  toward     = dot(ray, BodyWay.xyz);
+    float2 onDisc     = BodyOnDisc(ray, toward);
+    float  fromMiddle = length(onDisc);
+    float  inside     = InsideTheDisc(fromMiddle);
+
+    // the disc: its pixels only (a planet or a moon draws nothing else). The glow: only the pixels wholly outside the disc, out to its reach
+    float disc = step(Part.x, 0.5f);
+
+    clip((disc > 0.5f) ? inside - 0.0001f : min(0.0001f - inside, kGlowReach - fromMiddle));
+
+    // the body's own look at this place on it (skyBodyLook.fxh), the disc hiding what is behind it: the blend is what it gives, plus what is
+    // there times one less its alpha, as on the sky by night. The glow's alpha is 0: it only adds
+    Out.Colour = float4(BodyLook(onDisc, fromMiddle, inside), inside * disc);
+
+    // where the look meets the ball's face: of the two places along it at the ball's radius from its middle, the nearer. Where it misses the
+    // ball (its soft edge, and the glow), the place along it nearest the middle
+    float along = dot(ray, Ball.xyz);
+    float apart = dot(Ball.xyz, Ball.xyz) - along * along;
+    float meets = along - sqrt(max(Ball.w * Ball.w - apart, 0.0f));
+
+    Out.Depth = saturate(DepthSums.x + DepthSums.y / max(ray.z * meets, 1.0f));
+
+    return Out;
+}

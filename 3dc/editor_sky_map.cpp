@@ -1,0 +1,634 @@
+// editor_sky_map.cpp: see editor_sky_map.h, and renderer.h for what the editor gives (R_SetEditorBalls, R_SetEditorStarGlobe,
+// R_EditorSkyMapDrawable). Written 2026-12-08 for the AvP port.
+//
+// HOW A BALL IS DRAWN. The editor gives each body's middle and radius in the level's world, its look, its colour, the way to the star that
+// lights it and its spin axis. Here its middle is turned into the camera's view (the game's ViewMatrix with up turned over, as the
+// editor's triangles are: d3d_render.cpp, DrawEditorWorldTriangles), and a square facing the camera is put round it, wide enough to hold
+// its disc on the screen and a star's glow. On that square shaders/editorBall.psh finds, for each pixel, where its look meets the body, as
+// the sky's pass finds it for a body on the sky (shaders/skyBody.fxh), and gives the body's own look there (shaders/skyBodyLook.fxh). The
+// numbers it reads are the sky's, c1 to c7 (lightSkyBody.psh's list), worked out for this camera the way the sky's pass works them out for
+// its own (sun_light.cpp, DrawTheSystemsBodies): the way to the body and its radius on the card, across and up its face, the way to its
+// star and its spin axis on its face. The balls are drawn farthest first, so a nearer one is drawn over a farther one.
+//
+// HOW THE STAR GLOBE IS DRAWN. A sphere of kGlobeRows by kGlobeColumns faces round the eye, seen from inside (asked for: "a 'globe' with no
+// backfacing holding the system"): of its faces, only those turned toward the inside are drawn. Its corners are fixed ways in the world,
+// turned into the camera's view each frame, so its stars keep their places as the camera turns, and it is round the eye, so it never
+// comes nearer as the camera moves. Which way round a face turns on the screen depends on the view (the game's turns up over), so the
+// card's cull is chosen each frame from how one face in front of the eye turns there. It is drawn first, over whatever the view drew
+// before (the sky's colour too), with no depth: everything after it is in front of it. Its stars are made by shaders/editorStarGlobe.psh.
+//
+// WHAT IS CHECKED (Tao 3: the editor's numbers come from a level file's star system, read by the game's own hostile reader, but they are
+// checked again here before they reach the card). At most kEditorBallsMost balls are kept. A ball with a radius under 1, or any number
+// that isn't one (not a number, or infinite), is left out whole. A ball the eye is inside or nearly so, or behind the eye, is not drawn
+// that frame. Every setting this changes on the card is put back afterwards (a state block of everything, as the editor's triangles do).
+
+#include "3dc.h"
+#include "d3_func.h"
+#include "renderer.h"
+#include "logString.h"
+#include "star_system.h"   // the star kinds' colours, for the globe's stars (StarSystem::StarKindNumber)
+#include "editor_sky_map.h"
+
+#include <math.h>
+#include <string.h>
+
+#include <algorithm>
+#include <vector>
+
+extern float ViewMatrix[12];   // the camera's view of the level for this frame, set once by TranslationSetup (kshape.cpp)
+
+namespace
+{
+	std::vector<EditorBall> balls;           // R_SetEditorBalls' last list, each checked
+	bool globeOn = false;                    // R_SetEditorStarGlobe's
+	unsigned int globeSeed = 0;
+
+	effectID_t ballEffect = kNullEffectID;   // editorBall.vsh with editorBall.psh
+	effectID_t globeEffect = kNullEffectID;  // editorBall.vsh with editorStarGlobe.psh
+	bool shadersTried = false;               // both are tried once a card; one that can't be made is said once
+	IDirect3DTexture9 *kindsPicture = 0;     // the star kinds' colours for the globe (MakeTheKindsPicture)
+
+	// THE GLOBE'S SIZE: kGlobeRows bands from pole to pole, each cut into kGlobeColumns faces round, two triangles each. Enough that its
+	// faces' straight edges never show: each pixel finds its own way from them (editorBall.vsh), and the stars are made from that way
+	int const kGlobeRows = 24;
+	int const kGlobeColumns = 48;
+
+	// THE GLOBE'S STARS (editorStarGlobe.psh says how they are made). Picked for the look: kGlobeCells cells from the middle of a ball of
+	// one unit to its edge, so about one cell to a degree on the sky, and a star in kGlobeShare of them
+	float const kGlobeCells = 60.0f;
+	float const kGlobeShare = 0.25f;
+
+	// THE STAR KINDS' COLOURS (the globe's Kinds picture, kKindsAcross texels: editorStarGlobe.psh kKindsAcross). Each kind of the game's
+	// table (star_system.h, StarKindNumber) is put in as many texels as how often its stars are among those the eye sees in a night sky:
+	// mostly hot blue-white and white stars and orange giants, which are bright enough to be seen from far off. The red dwarfs, the
+	// commonest stars there are, are too faint to see; a white dwarf and a brown dwarf too. Real in kind; the counts are picked.
+	int const kKindsAcross = 16;
+	int const kKindRows[kKindsAcross] =
+	{
+		0,              // O, the hottest, blue
+		1, 1, 1,        // B, blue-white
+		2, 2, 2,        // A, white
+		3, 3,           // F, yellow-white
+		4, 4,           // G, our sun's kind
+		5,              // K, orange
+		8, 8,           // an orange giant
+		9,              // a red giant
+		11,             // a blue supergiant
+	};
+
+	// THE SQUARE ROUND A BALL: a star's glow reaches kGlowReach times its radius (skyBodyLook.fxh kGlowReach), a planet's or a moon's disc
+	// its radius; the square is a little wider than either (kSquareRoom), so the soft edge is never cut
+	float const kGlowReach = 3.0f;
+	float const kSquareRoom = 1.1f;
+
+	// A ball whose disc would cover more than this half-angle round the eye's look at it (in radians, about 75 degrees) is too near to draw
+	float const kNearestHalfAngle = 1.3f;
+
+	// THE TWO PARTS OF A BALL (editorBall.psh, c10.x): its disc, which hides what is behind it and has its round face's depth; and a star's
+	// glow round its disc, which only adds light and has no depth of its own, so a line behind a star still shows through its glow
+	float const kTheDisc = 0.0f;
+	float const kTheGlow = 1.0f;
+
+	bool AllNumbers(EditorBall const &ball)
+	{
+		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2] };
+
+		for (float one : each)
+		{
+			if (!isfinite(one))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// A place of the world into the camera's view (the game's ViewMatrix, then up turned over, as the editor's triangles are), in doubles
+	void PlaceIntoView(double x, double y, double z, double out[3])
+	{
+		out[0] = ViewMatrix[0] * x + ViewMatrix[1] * y + ViewMatrix[2] * z + ViewMatrix[3];
+		out[1] = -(ViewMatrix[4] * x + ViewMatrix[5] * y + ViewMatrix[6] * z + ViewMatrix[7]);
+		out[2] = ViewMatrix[8] * x + ViewMatrix[9] * y + ViewMatrix[10] * z + ViewMatrix[11];
+	}
+
+	// A way of the world into the camera's view: turned only, not moved; made one unit long. False for a way of no length
+	bool WayIntoView(float const way[3], double out[3])
+	{
+		out[0] = ViewMatrix[0] * way[0] + ViewMatrix[1] * way[1] + ViewMatrix[2] * way[2];
+		out[1] = -(ViewMatrix[4] * way[0] + ViewMatrix[5] * way[1] + ViewMatrix[6] * way[2]);
+		out[2] = ViewMatrix[8] * way[0] + ViewMatrix[9] * way[1] + ViewMatrix[10] * way[2];
+
+		double const length = sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
+
+		if (!(length > 1e-9))
+		{
+			return false;
+		}
+
+		out[0] /= length;
+		out[1] /= length;
+		out[2] /= length;
+		return true;
+	}
+
+	// The view's turn undone: the three rows that turn a way of the camera's view back into the world's (the inverse of ViewMatrix's turn,
+	// with up turned over). False when the view's turn has none (it squashes a way to nothing)
+	bool ViewBackToWorld(float rows[3][4])
+	{
+		double const m[3][3] =
+		{
+			{ ViewMatrix[0], ViewMatrix[1], ViewMatrix[2] },
+			{ -ViewMatrix[4], -ViewMatrix[5], -ViewMatrix[6] },
+			{ ViewMatrix[8], ViewMatrix[9], ViewMatrix[10] },
+		};
+		double const det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+			m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+
+		if (!(fabs(det) > 1e-12))
+		{
+			return false;
+		}
+
+		// each number of the inverse: its cofactor over the determinant, the rows and columns swapped
+		for (int row = 0; row < 3; row++)
+		{
+			for (int column = 0; column < 3; column++)
+			{
+				int const r0 = (column + 1) % 3, r1 = (column + 2) % 3, c0 = (row + 1) % 3, c1 = (row + 2) % 3;
+
+				rows[row][column] = (float)((m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0]) / det);
+			}
+
+			rows[row][3] = 0.0f;
+		}
+
+		return true;
+	}
+
+	// THE STAR KINDS' PICTURE (kKindRows, above): made once a card, on the managed pool, so it outlives a reset
+	bool MakeTheKindsPicture(LPDIRECT3DDEVICE9 device)
+	{
+		if (kindsPicture)
+		{
+			return true;
+		}
+
+		if (FAILED(device->CreateTexture(kKindsAcross, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &kindsPicture, NULL)) || !kindsPicture)
+		{
+			kindsPicture = 0;
+			return false;
+		}
+
+		D3DLOCKED_RECT locked;
+
+		if (FAILED(kindsPicture->LockRect(0, &locked, NULL, 0)) || !locked.pBits)
+		{
+			kindsPicture->Release();
+			kindsPicture = 0;
+			return false;
+		}
+
+		D3DCOLOR *const texels = (D3DCOLOR *)locked.pBits;
+
+		for (int at = 0; at < kKindsAcross; at++)
+		{
+			StarSystem::StarKind const &kind = StarSystem::StarKindNumber(kKindRows[at]);
+
+			texels[at] = D3DCOLOR_ARGB(255, kind.red & 255, kind.green & 255, kind.blue & 255);
+		}
+
+		kindsPicture->UnlockRect(0);
+		return true;
+	}
+
+	// Both shaders, tried once a card; false when the balls' can't be made (the editor then draws its plain solids)
+	bool ShadersMade()
+	{
+		if (!shadersTried && d3d.effectSystem && d3d.mainDecl)
+		{
+			shadersTried = true;
+			ballEffect = d3d.effectSystem->Add("editorBall", "editorBall.vsh", "editorBall.psh", d3d.mainDecl);
+			globeEffect = d3d.effectSystem->Add("editorStarGlobe", "editorBall.vsh", "editorStarGlobe.psh", d3d.mainDecl);
+
+			if (ballEffect == kNullEffectID)
+			{
+				LogString("the level editor's Sky Map: its balls' shader (editorBall.vsh, editorBall.psh) couldn't be made, so its plain solids are drawn");
+			}
+
+			if (globeEffect == kNullEffectID)
+			{
+				LogString("the level editor's Sky Map: its star globe's shader (editorStarGlobe.psh) couldn't be made, so it has no stars round it");
+			}
+		}
+
+		return ballEffect != kNullEffectID;
+	}
+
+	// The card's settings both drawings share: the game's projection on the shared vertex shader, the main list's corners, no fixed-function
+	// texture stages, no fog, no lighting, no stencil or scissor, every colour written
+	void CommonSettings(LPDIRECT3DDEVICE9 device, effectID_t effect)
+	{
+		d3d.effectSystem->SetActive(effect);
+		d3d.effectSystem->SetVertexShaderConstant(effect, 0, CONST_MATRIX, &d3d.matProjection);
+		d3d.mainDecl->Set();
+
+		device->SetRenderState(D3DRS_LIGHTING, FALSE);
+		device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+		device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+	}
+
+	D3DLVERTEX Corner(double const at[3])
+	{
+		D3DLVERTEX made;
+
+		made.x = (float)at[0];
+		made.y = (float)at[1];
+		made.z = (float)at[2];
+		made.color = 0xFFFFFFFFu;
+		made.specular = 0;
+		made.u = 0.0f;
+		made.v = 0.0f;
+		return made;
+	}
+
+	// THE STAR GLOBE (above)
+	void DrawTheGlobe(LPDIRECT3DDEVICE9 device)
+	{
+		if (globeEffect == kNullEffectID || !MakeTheKindsPicture(device))
+		{
+			return;
+		}
+
+		float toWorld[3][4];
+
+		if (!ViewBackToWorld(toWorld))
+		{
+			return;
+		}
+
+		// its radius: between the projection's nearest and farthest, so no corner is cut off by either (their geometric middle). The
+		// projection's depth is _33 + _43 / z, so its nearest is -_43 / _33 and its farthest _43 / (1 - _33)
+		double const a = d3d.matProjection._33, b = d3d.matProjection._43;
+		double const nearest = (a != 0.0) ? -b / a : 0.0, farthest = (a != 1.0) ? b / (1.0 - a) : 0.0;
+
+		if (!(nearest > 0.0 && farthest > nearest))
+		{
+			return;
+		}
+
+		double const radius = sqrt(nearest * farthest);
+
+		// its corners: fixed ways in the world (x east, y down, z north, as the level's), turned into the view, at its radius round the eye
+		static std::vector<D3DLVERTEX> vertices;
+		vertices.clear();
+		vertices.reserve((size_t)kGlobeRows * kGlobeColumns * 6);
+
+		auto cornerAt = [&](int row, int column, double out[3])
+		{
+			double const down = 3.14159265358979 * (double)row / (double)kGlobeRows;            // from the top pole
+			double const round = 6.28318530717959 * (double)column / (double)kGlobeColumns;
+			float const way[3] = { (float)(sin(down) * cos(round)), (float)-cos(down), (float)(sin(down) * sin(round)) };
+			double inView[3];
+
+			if (!WayIntoView(way, inView))
+			{
+				inView[0] = inView[1] = 0.0;
+				inView[2] = 1.0;
+			}
+
+			out[0] = inView[0] * radius;
+			out[1] = inView[1] * radius;
+			out[2] = inView[2] * radius;
+		};
+
+		// the cull: from how the first face wholly in front of the eye turns on the screen (above). The screen's turn of three corners, on the
+		// projection's x and y (its y up), is the sign of their cross; the card's y runs down, so a turn one way here is the other there
+		DWORD cull = D3DCULL_NONE;
+
+		for (int row = 0; row < kGlobeRows; row++)
+		{
+			for (int column = 0; column < kGlobeColumns; column++)
+			{
+				double c[4][3];
+
+				cornerAt(row, column, c[0]);
+				cornerAt(row + 1, column, c[1]);
+				cornerAt(row + 1, column + 1, c[2]);
+				cornerAt(row, column + 1, c[3]);
+
+				// two triangles: 0, 1, 2 and 0, 2, 3
+				int const faces[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
+
+				for (int face = 0; face < 2; face++)
+				{
+					double const *p0 = c[faces[face][0]], *p1 = c[faces[face][1]], *p2 = c[faces[face][2]];
+
+					vertices.push_back(Corner(p0));
+					vertices.push_back(Corner(p1));
+					vertices.push_back(Corner(p2));
+
+					if (cull == D3DCULL_NONE && p0[2] > nearest && p1[2] > nearest && p2[2] > nearest)
+					{
+						double const x0 = p0[0] / p0[2] * d3d.matProjection._11, y0 = p0[1] / p0[2] * d3d.matProjection._22;
+						double const x1 = p1[0] / p1[2] * d3d.matProjection._11, y1 = p1[1] / p1[2] * d3d.matProjection._22;
+						double const x2 = p2[0] / p2[2] * d3d.matProjection._11, y2 = p2[1] / p2[2] * d3d.matProjection._22;
+						double const turn = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+
+						// counterclockwise with y up is clockwise on the card, which D3DCULL_CCW keeps; and the other way round. A face
+						// seen edge-on (no turn) says nothing: the next one is asked
+						cull = (turn > 1e-12) ? D3DCULL_CCW : (turn < -1e-12) ? D3DCULL_CW : D3DCULL_NONE;
+					}
+				}
+			}
+		}
+
+		// one pixel's width on the sky at the screen's middle: the projection's _22 is one over the tangent of half the view's height
+		D3DVIEWPORT9 viewport;
+
+		if (FAILED(device->GetViewport(&viewport)) || viewport.Height == 0 || !(d3d.matProjection._22 > 0.0f))
+		{
+			return;
+		}
+
+		float const pixel = 2.0f / (d3d.matProjection._22 * (float)viewport.Height);
+		float const globe[4] = { (float)(globeSeed & 0xFFFFu) / 65536.0f, kGlobeCells, kGlobeShare, pixel };
+
+		CommonSettings(device, globeEffect);
+		device->SetPixelShaderConstantF(0, globe, 1);
+		device->SetPixelShaderConstantF(1, &toWorld[0][0], 3);
+		device->SetTexture(0, kindsPicture);
+		device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+		device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+		device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+		device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+		device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+
+		// over whatever was there, with no depth: everything after it is in front of it
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+		device->SetRenderState(D3DRS_CULLMODE, cull);
+
+		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(vertices.size() / 3), vertices.data(), sizeof(D3DLVERTEX));
+	}
+
+	// One ball's numbers in the camera's view, for drawing farthest first
+	struct BallInView
+	{
+		double middle[3];
+		double distance;
+		EditorBall const *ball;
+	};
+
+	// One ball's square, with its numbers (below)
+	void DrawOneBall(LPDIRECT3DDEVICE9 device, BallInView const &one);
+
+	// THE BALLS (above)
+	void DrawTheBalls(LPDIRECT3DDEVICE9 device)
+	{
+		std::vector<BallInView> inView;
+
+		for (EditorBall const &ball : balls)
+		{
+			BallInView one;
+
+			PlaceIntoView((double)ball.x, (double)ball.y, (double)ball.z, one.middle);
+			one.distance = sqrt(one.middle[0] * one.middle[0] + one.middle[1] * one.middle[1] + one.middle[2] * one.middle[2]);
+			one.ball = &ball;
+
+			// in front of the eye, and the eye well outside it (its disc no wider than kNearestHalfAngle round the look at it)
+			if (one.middle[2] > 0.0 && one.distance > (double)ball.radius / sin(kNearestHalfAngle))
+			{
+				inView.push_back(one);
+			}
+		}
+
+		if (inView.empty())
+		{
+			return;
+		}
+
+		std::sort(inView.begin(), inView.end(), [](BallInView const &a, BallInView const &b) { return a.distance > b.distance; });
+
+		CommonSettings(device, ballEffect);
+		device->SetTexture(0, NULL);
+
+		// what it gives, plus what is there times one less its alpha (the sky's own blend for a body); its round face's depth, compared and
+		// written, so the editor's lines after it pass behind and in front of it as round a ball
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+		device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+		device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+		device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+		device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+		device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+		device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+
+		float const depthSums[4] = { d3d.matProjection._33, d3d.matProjection._43, 0.0f, 0.0f };
+
+		device->SetPixelShaderConstantF(9, depthSums, 1);
+
+		// every ball's disc, farthest first, then every star's glow, which only adds, compared with the discs' depth but writing none
+		for (int part = 0; part < 2; part++)
+		{
+			float const which[4] = { part == 0 ? kTheDisc : kTheGlow, 0.0f, 0.0f, 0.0f };
+
+			device->SetPixelShaderConstantF(10, which, 1);
+
+			if (part == 1)
+			{
+				device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+			}
+
+			for (BallInView const &one : inView)
+			{
+				if (part == 0 || one.ball->look == kEditorBallStar)
+				{
+					DrawOneBall(device, one);
+				}
+			}
+		}
+	}
+
+	// One ball's square, with its numbers (DrawTheBalls, above)
+	void DrawOneBall(LPDIRECT3DDEVICE9 device, BallInView const &one)
+	{
+		EditorBall const &ball = *one.ball;
+		bool const star = ball.look == kEditorBallStar;
+		double const way[3] = { one.middle[0] / one.distance, one.middle[1] / one.distance, one.middle[2] / one.distance };
+		double const radius = (double)ball.radius;
+
+		// its radius on the card: the tangent of the half-angle its disc covers round the look at it (the sky's c1.w)
+		double const halfAngle = asin(radius / one.distance);
+		double const onCard = tan(halfAngle);
+
+		// up its face: the camera's up, less its part along the way to the body, made one unit long; across it: square to both (as the
+		// sky's pass makes them, with the camera's up for the sky's). A body straight above or below the eye takes the view's ahead
+		double up[3] = { 0.0, 1.0, 0.0 };
+		double along = up[1] * way[1];
+
+		if (fabs(along) > 0.999)
+		{
+			up[0] = 0.0;
+			up[1] = 0.0;
+			up[2] = 1.0;
+			along = way[2];
+		}
+
+		double upFace[3] = { up[0] - way[0] * along, up[1] - way[1] * along, up[2] - way[2] * along };
+		double const upLength = sqrt(upFace[0] * upFace[0] + upFace[1] * upFace[1] + upFace[2] * upFace[2]);
+
+		if (!(upLength > 1e-6))
+		{
+			return;
+		}
+
+		upFace[0] /= upLength;
+		upFace[1] /= upLength;
+		upFace[2] /= upLength;
+
+		double const across[3] =
+		{
+			upFace[1] * way[2] - upFace[2] * way[1],
+			upFace[2] * way[0] - upFace[0] * way[2],
+			upFace[0] * way[1] - upFace[1] * way[0],
+		};
+
+		// a way on its face: across, up, and toward the eye (the sky's onFace)
+		auto onFace = [&](double const w[3], float out[3])
+		{
+			out[0] = (float)(w[0] * across[0] + w[1] * across[1] + w[2] * across[2]);
+			out[1] = (float)(w[0] * upFace[0] + w[1] * upFace[1] + w[2] * upFace[2]);
+			out[2] = (float)-(w[0] * way[0] + w[1] * way[1] + w[2] * way[2]);
+		};
+
+		float lightOnFace[3] = { 0.0f, 0.0f, 0.0f }, axisOnFace[3] = { 0.0f, 0.0f, 0.0f };
+		double lampWay[3], axisWay[3];
+
+		// a body with no star to light it is lit all round, at its dark side's light (a share of 1 there)
+		bool const lit = !star && WayIntoView(ball.toLamp, lampWay);
+		float const darkSide = lit ? (ball.darkSide < 0.0f ? 0.0f : (ball.darkSide > 1.0f ? 1.0f : ball.darkSide)) : 1.0f;
+
+		if (lit)
+		{
+			onFace(lampWay, lightOnFace);
+		}
+
+		if (WayIntoView(ball.axis, axisWay))
+		{
+			onFace(axisWay, axisOnFace);
+		}
+
+		// the sky's c1 to c7 (lightSkyBody.psh's list), then this shader's c8: the ball's middle in the view and its radius
+		float const numbers[8][4] =
+		{
+			{ (float)way[0], (float)way[1], (float)way[2], (float)onCard },
+			{ (float)across[0], (float)across[1], (float)across[2], 1.0f },
+			{ (float)upFace[0], (float)upFace[1], (float)upFace[2], star ? 1.0f : 0.0f },
+			{ (float)up[0], (float)up[1], (float)up[2], ball.look == kEditorBallGiant ? 1.0f : 0.0f },
+			{ lightOnFace[0], lightOnFace[1], lightOnFace[2], darkSide },
+			// the sky's own light in front of it: none, in space (the sky's night)
+			{ (float)((ball.colour >> 16) & 255u) / 255.0f, (float)((ball.colour >> 8) & 255u) / 255.0f, (float)(ball.colour & 255u) / 255.0f, 0.0f },
+			{ axisOnFace[0], axisOnFace[1], axisOnFace[2], 0.0f },
+			{ (float)one.middle[0], (float)one.middle[1], (float)one.middle[2], (float)radius },
+		};
+
+		device->SetPixelShaderConstantF(1, &numbers[0][0], 8);
+
+		// the square round it, facing the camera, at its middle's depth. The look at its disc's edge (or its glow's) is reach off the
+		// look at its middle, as the shader measures it on the card (kGlowReach of its radius there for a star's glow); the body is
+		// offMiddle off the view's own ahead. On the square's plane, the farthest that look lands from the body's middle is on the side
+		// away from the view's middle: tan(offMiddle + reach) less tan(offMiddle), times the plane's distance ahead. Held under 83 degrees
+		double const reach = atan((star ? kGlowReach : 1.0) * onCard);
+		double const offMiddle = acos(way[2] < 1.0 ? way[2] : 1.0);
+		double const outer = (offMiddle + reach < 1.45) ? offMiddle + reach : 1.45;
+		double const half = kSquareRoom * one.middle[2] * (tan(outer) - tan(offMiddle < outer ? offMiddle : outer));
+		double const corners[4][3] =
+		{
+			{ one.middle[0] - half, one.middle[1] - half, one.middle[2] },
+			{ one.middle[0] + half, one.middle[1] - half, one.middle[2] },
+			{ one.middle[0] + half, one.middle[1] + half, one.middle[2] },
+			{ one.middle[0] - half, one.middle[1] + half, one.middle[2] },
+		};
+		D3DLVERTEX const square[4] = { Corner(corners[0]), Corner(corners[1]), Corner(corners[2]), Corner(corners[3]) };
+
+		device->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, square, sizeof(D3DLVERTEX));
+	}
+}
+
+void R_SetEditorBalls(const EditorBall *list, int count)
+{
+	balls.clear();
+
+	if (!list || count <= 0)
+	{
+		return;
+	}
+
+	int const kept = count < kEditorBallsMost ? count : kEditorBallsMost;
+
+	for (int i = 0; i < kept; i++)
+	{
+		if (list[i].radius >= 1 && AllNumbers(list[i]))
+		{
+			balls.push_back(list[i]);
+		}
+	}
+}
+
+void R_SetEditorStarGlobe(bool on, unsigned int seed)
+{
+	globeOn = on;
+	globeSeed = seed;
+}
+
+bool R_EditorSkyMapDrawable()
+{
+	return ShadersMade();
+}
+
+void EditorSkyMap_Draw(int linesSlot)
+{
+	if (linesSlot != 0 || (!globeOn && balls.empty()) || !d3d.lpD3DDevice || !ShadersMade())
+	{
+		return;
+	}
+
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	IDirect3DStateBlock9 *asItWas = 0;
+
+	if (FAILED(device->CreateStateBlock(D3DSBT_ALL, &asItWas)) || !asItWas)
+	{
+		return;
+	}
+
+	if (globeOn)
+	{
+		DrawTheGlobe(device);
+	}
+
+	if (!balls.empty())
+	{
+		DrawTheBalls(device);
+	}
+
+	asItWas->Apply();
+	asItWas->Release();
+}
+
+void EditorSkyMap_LetGo()
+{
+	if (kindsPicture)
+	{
+		kindsPicture->Release();
+		kindsPicture = 0;
+	}
+
+	ballEffect = kNullEffectID;
+	globeEffect = kNullEffectID;
+	shadersTried = false;
+}

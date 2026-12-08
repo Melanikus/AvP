@@ -12,11 +12,13 @@
 // once. Those are told apart by the start of the file's name. The debug views' ("debug", Drake 2026-11-20: the normals view) need 3 for
 // ddx and ddy, and both halves of a pair are given it, as a card won't join a model 2 pixel shader to a model 3 vertex shader. The look under
 // AvPx's water with the water's colour from the place ("underwaterTone", added 2026-12-05 for the AvP port) needs 3 for its length; the plain
-// look ("underwater") and the tone's ease ("underwaterEase") stay at 2, so a card with model 2 only still draws the plain look.
+// look ("underwater") and the tone's ease ("underwaterEase") stay at 2, so a card with model 2 only still draws the plain look. The level
+// editor's own ("editor", added 2026-12-08 for the AvP port: its Sky Map's balls and star globe, 3dc/editor_sky_map.h) need 3 for their
+// length, for the depth a ball's pixel gives, and for the sky's body shaders they share.
 inline bool ShaderNeedsModel3(const std::string &fileName)
 {
 	return fileName.compare(0, 6, "shadow") == 0 || fileName.compare(0, 7, "surface") == 0 || fileName.compare(0, 5, "light") == 0 || fileName.compare(0, 6, "relief") == 0 ||
-		fileName.compare(0, 5, "debug") == 0 || fileName.compare(0, 14, "underwaterTone") == 0;
+		fileName.compare(0, 5, "debug") == 0 || fileName.compare(0, 14, "underwaterTone") == 0 || fileName.compare(0, 6, "editor") == 0;
 }
 
 #endif

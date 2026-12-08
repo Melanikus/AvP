@@ -1,0 +1,80 @@
+// editorStarGlobe.psh: THE LEVEL EDITOR'S SKY MAP: THE STARS ROUND THE SYSTEM, on a globe seen from inside (3dc/editor_sky_map.h; asked for
+// on 2026-12-08: "background should be star field (a 'globe' with no backfacing holding the system (a skybox for the solar system, instead
+// of the whatever star color we get)"). Written 2026-12-08 for the AvP port.
+//
+// The globe is round the eye, so it never comes nearer as the camera moves, and its stars keep their places in the world as the camera
+// turns. Between them is black space. No picture of the sky is read: the stars are made here, from the way each pixel looks.
+//
+// HOW THE STARS ARE MADE. The way the pixel looks, in the world, is a point on a ball of one unit; Globe.y cells across each way from its
+// middle cut space into little cubes, and the cubes the ball passes through are the sky's cells. A cell holds a star or not, and the star's
+// place in it, its brightness and its kind come from numbers made from the cell's place and the system's own number (Globe.x, from its name:
+// each system its own sky, the same every frame). A pixel looks at the eight cells round the nearest corner of its cube, so a star near a
+// cell's edge is drawn whole.
+// REAL AND PICKED: the colours are those of real kinds of star, the game's own table (3dc/star_system.h, StarKindNumber; the Kinds picture,
+// 3dc/editor_sky_map.cpp, says how often each comes). Many faint stars and few bright ones, as the night sky has; how many, how bright and
+// how wide are picked for the look.
+
+float4    Globe      : register(c0);   // .x: the system's own number, 0 to 1. .y: cells from the ball's middle to its edge. .z: the share of
+                                       // cells that hold a star. .w: one pixel's width on the sky, in radians, at the screen's middle
+float4    ToWorld[3] : register(c1);   // the camera's view turned back into the world's ways, a row each (x, y and z of the world)
+sampler2D Kinds      : register(s0);   // the star kinds' colours, kKindsAcross texels, each kind in as many as how often it comes
+
+static const float kKindsAcross   = 16.0f;   // the Kinds picture's width (3dc/editor_sky_map.cpp kKindsAcross)
+static const float kInCell        = 0.7f;    // a star stays this far inside its cell's middle, so it is never cut at the cell's edge
+static const float kFaintest      = 8.0f;    // the brightness is a number 0 to 1 to this power: many faint stars, few bright
+static const float kBrightest     = 1.6f;    // and times this
+static const float kWidePixels    = 0.55f;   // a faint star's width on the screen, in pixels (the soft spot's spread)
+static const float kWiderBright   = 0.9f;    // how much wider a bright star is drawn, in pixels, as an eye sees a bright light
+
+// Three numbers 0 to 1 for a place, with no pattern the eye finds (a mix of the place's numbers with picked ones, folded into 0 to 1)
+float3 MadeRandom(float3 place)
+{
+    float3 mixed = frac(place * float3(0.1031f, 0.1030f, 0.0973f) + Globe.x);
+
+    mixed += dot(mixed, mixed.yxz + 33.33f);
+
+    return frac((mixed.xxy + mixed.yxx) * mixed.zyx);
+}
+
+// The eight corners of a cube, from 0, 0, 0
+static const float3 kCorner[8] =
+{
+    float3(0.0f, 0.0f, 0.0f), float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(1.0f, 1.0f, 0.0f),
+    float3(0.0f, 0.0f, 1.0f), float3(1.0f, 0.0f, 1.0f), float3(0.0f, 1.0f, 1.0f), float3(1.0f, 1.0f, 1.0f),
+};
+
+struct PS_INPUT
+{
+    float3 Look : TEXCOORD0;   // the way this pixel looks, in the camera's view (editorBall.vsh); any length
+};
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    // the way in the world, as a point on the ball of one unit, and in cells
+    float3 look  = normalize(In.Look);
+    float3 way   = normalize(float3(dot(ToWorld[0].xyz, look), dot(ToWorld[1].xyz, look), dot(ToWorld[2].xyz, look)));
+    float3 first = floor(way * Globe.y - 0.5f);
+    float3 light = float3(0.0f, 0.0f, 0.0f);
+
+    [unroll] for (int corner = 0; corner < 8; corner++)
+    {
+        float3 cell    = first + kCorner[corner];
+        float3 numbers = MadeRandom(cell);
+        // three more from the same three, mixed again (a second MadeRandom costs the card as many steps again)
+        float3 more    = frac(numbers.yzx * 37.17f + numbers.zxy * 11.13f);
+
+        // the star's way: its place in the cell, on the ball of one unit, and how far off this pixel's way that is, in pixels
+        float3 star    = normalize(cell + 0.5f + (more - 0.5f) * kInCell);
+        float  off     = length(way - star) / max(Globe.w, 0.000001f);
+
+        // whether the cell holds one, how bright it is, how wide, and its kind's colour
+        float  holds   = step(1.0f - Globe.z, numbers.x);
+        float  bright  = holds * kBrightest * pow(numbers.y, kFaintest);
+        float  wide    = kWidePixels + kWiderBright * bright;
+        float3 colour  = tex2Dlod(Kinds, float4((floor(numbers.z * kKindsAcross) + 0.5f) / kKindsAcross, 0.5f, 0.0f, 0.0f)).rgb;
+
+        light += colour * bright * exp(-(off * off) / (wide * wide));
+    }
+
+    return float4(light, 1.0f);
+}
