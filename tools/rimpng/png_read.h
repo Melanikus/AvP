@@ -481,8 +481,10 @@ inline uint32_t PngRead_Big32(uint8_t const *bytes)
 //
 // The packed parts are gathered in memory before they're unpacked, so without a limit a small image could make this hold as many of them as
 // its file has. zlib, which nearly every PNG writer packs with, never makes more than its own bound for any of its settings (deflateBound:
-// each byte, an eighth and a sixty-fourth more, and 5), and a stored block, the most any packer falls back to, makes less. With the wrapper's
-// 6 (its two bytes at the start and its check number at the end), that's the most a file's packed parts may hold for its image's size.
+// each byte, an eighth and a sixty-fourth more, and 5), and a stored block, the most any packer falls back to, makes less. A packer that
+// uses only the fixed codes, as some small ones do, fits too: at most 9 bits a byte, the eighth, and about 10 bits a block, which the
+// sixty-fourth and the 5 cover for blocks of about 80 bytes or more. Only data cut into tiny blocks goes past it. With the wrapper's 6 (its
+// two bytes at the start and its check number at the end), that's the most a file's packed parts may hold for its image's size.
 inline uint64_t PngRead_MostPacked(uint64_t unpackedBytes)
 {
 	return unpackedBytes + ((unpackedBytes + 7) >> 3) + ((unpackedBytes + 63) >> 6) + 5 + 6;
