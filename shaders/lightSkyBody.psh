@@ -3,8 +3,8 @@
 //
 // It is drawn over the whole screen once for each body, after the sun's pass (lightSun.psh), and reads the same surface pictures
 // (lightShapes.fxh). On a pixel of sky that looks at the body it gives the body's light, and hides what was behind it: all of it at
-// night, and by day only part, since the sky's own light lies in front of it (the blend: what it gives, plus what is there times one less
-// its alpha; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). On a wall, or a pixel of sky that looks elsewhere, it gives nothing. A body
+// night, less through twilight, and nothing by day, since the sky's own light lies in front of it (kDayHides; the blend: what it gives,
+// plus what is there times one less its alpha; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). On a wall, or a pixel of sky that looks elsewhere, it gives nothing. A body
 // lights nothing on the map here: the second sun's own soft light is a later step.
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY (the planets proof's way). Think of a flat card held square to the way to the body, one unit from
@@ -47,8 +47,11 @@ static const float kGlowBright = 0.35f;
 static const float kBands       = 7.0f;
 static const float kBandsDarker = 0.22f;
 
-// How much of a body the sky's light in front of it hides by day, at the most: the rest shows a dark side as the sky's colour. Picked
-static const float kDayHides = 0.85f;
+// How much of a body the sky's light in front of it hides by day: all of it. The sky's light by day is the air's own glow between the eye
+// and the body, and behind the body is only dark space, so a body takes nothing of the sky away: its dark side is the sky's own colour, as
+// our Moon's is by day, and only its lit side shows, adding its light. Real. (At 0.85, the first proof drew the dark side as a grey disc
+// darker than the sky.) Not yet done: a sun behind a body by day shows through it, since its light here is the sky's; a later step
+static const float kDayHides = 1.0f;
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
