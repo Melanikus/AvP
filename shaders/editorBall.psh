@@ -21,6 +21,15 @@
 float4 Ball      : register(c8);   // .xyz: the ball's middle in the camera's view, in millimetres (the eye at 0, 0, 0). .w: its radius
 float4 DepthSums : register(c9);   // .x and .y: the projection's depth: a place in the view at z is at x + y / z (d3d.matProjection's _33 and _43)
 float4 Part      : register(c10);  // .x: 0 for the ball's disc, 1 for a star's glow round it (above)
+float4 Extra     : register(c11);  // a planet's or a moon's air (A RIM OF AIR, below): .rgb its rim's colour, 0 to 1. .w how strong, 0 for no air
+
+// A RIM OF AIR (added 2026-12-08 for the AvP port, a proof: a planet or a moon whose star system names its air). The lit air round a world
+// seen from space: a thin glow just outside its edge, in its air's colour, brightest on the side that faces its star and faint on the
+// far side. Drawn in the glow part only, which only adds. All three numbers are picked for the look: how fast it fades outward (in the
+// ball's radii), where it is gone (the host's square reaches past it), and what the far side keeps
+static const float kRimThick = 0.035f;
+static const float kRimGone  = 0.15f;
+static const float kRimDark  = 0.2f;
 
 struct PS_INPUT
 {
@@ -52,6 +61,18 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     // the body's own look at this place on it (skyBodyLook.fxh), the disc hiding what is behind it: the blend is what it gives, plus what is
     // there times one less its alpha, as on the sky by night. The glow's alpha is 0: it only adds
     Out.Colour = float4(BodyLook(onDisc, fromMiddle, inside), inside * disc);
+
+    // A RIM OF AIR (above): a planet or a moon only (a star's BodyUp.w is 1), in the glow part only. Which way from the middle this pixel is,
+    // across and up the face (BodyOnDisc counts down it), against the way to its star on the face (BodyLight, as BodyLook's lit side); a
+    // body with no star to light it (BodyLight 0) has it all round
+    float2 onFace  = float2(onDisc.x, -onDisc.y) / max(fromMiddle, 0.001f);
+    float  lampLen = length(BodyLight.xy);
+    float  facing  = (lampLen > 0.001f) ? dot(onFace, BodyLight.xy / lampLen) : 1.0f;
+    float  past    = max(fromMiddle - 1.0f, 0.0f);
+    float  rim     = (1.0f - BodyUp.w) * (1.0f - disc) * Extra.w * exp(-past / kRimThick) * (1.0f - smoothstep(0.6f * kRimGone, kRimGone, past)) *
+                     lerp(kRimDark, 1.0f, saturate(0.5f + 0.5f * facing));
+
+    Out.Colour.rgb += Extra.rgb * rim;
 
     // where the look meets the ball's face: of the two places along it at the ball's radius from its middle, the nearer. Where it misses the
     // ball (its soft edge, and the glow), the place along it nearest the middle

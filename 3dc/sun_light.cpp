@@ -23,6 +23,7 @@
 #include "second_sun.h"
 #include "eclipse_sums.h"
 #include "star_system.h"
+#include "level_sky.h"       // the launch words that took (LevelSky_LaunchWordsTaken): -renderair= wins over the home's air
 #include "static_level.h"
 #include "TextureManager.h"
 #include "d3_func.h"
@@ -423,6 +424,31 @@ void SunLight_Set(const SunSums::Sun &sun)
 
 // The air of the world being shown, and the sky's look it gave the last frame (sun_light.h, THE AIR OF A WORLD)
 static int airNow = 0;
+// THE AIR OF THE WORLD THE MAP STANDS ON (sun_light.h, SunSums::AirOfTheHome; added 2026-12-08 for the AvP port, a proof on the editor's
+// line): the home body's own air while a star system is on and its home names one, -1 for none. It is kept apart from airNow, the level's
+// own, so the sky kept and given back (ChoicesNow, PutChoices) is the level's as before; SunLight_SetSystem sets it, and any air asked for
+// afterwards (SunLight_SetAir: the console's AIR) clears it, so the last word wins
+static int homeAir = -1;
+
+// The air the sky is drawn with: the home's while it is set, else the level's own; the show of suns keeps its own arcs' air
+static int AirInUse()
+{
+	return (homeAir >= 0 && !showRuns) ? homeAir : airNow;
+}
+
+// Whether the launch words named the air (-renderair=, level_sky.h): then it wins over the home's, as it does over the level's own
+static bool AirAskedByLaunchWords()
+{
+	for (std::string const &word : LevelSky_LaunchWordsTaken())
+	{
+		if (word == "-renderair=")
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
 static float skyLook[SunSums::kSkyLookNumbers] = { 0 };
 // the star's true width for the frame the sky's look was last made for, in times our sun's: its shadows' edges are as soft
 static float shadowsWidth = 1.0f;
@@ -458,7 +484,7 @@ static float ThicknessNow()
 	}
 
 	// a compound cargo has the thickness its lattice can bear (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR)
-	float const bears = SunSums::EffectsOf(SunSums::AirOf(airNow).name).bears;
+	float const bears = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name).bears;
 
 	if (bears > 0.0f)
 	{
@@ -515,7 +541,7 @@ const SunSums::Air &SunLight_AirNow()
 	// is Earth's whatever the dots (sun_light.h, DOTS THAT TUNE A SKY)
 	SunSums::Air tuned;
 
-	SunSums::AirWithDots(SunSums::AirOf(airNow), dotsNow, &tuned);
+	SunSums::AirWithDots(SunSums::AirOf(AirInUse()), dotsNow, &tuned);
 	SunSums::AirAtThickness(tuned, ThicknessNow(), latticeMirror, &airShown);
 	return airShown;
 }
@@ -523,17 +549,18 @@ const SunSums::Air &SunLight_AirNow()
 void SunLight_SetAir(int which)
 {
 	airNow = (which < 0 || which >= SunSums::kAirs) ? 0 : which;
+	homeAir = -1;
 }
 
 // How much of the cargo's effects show now (SunSums::CargoShows)
 static float CargoShows()
 {
-	return SunSums::CargoShows(SunSums::AirIsALattice(SunSums::AirOf(airNow)), latticeMirror, ThicknessNow());
+	return SunSums::CargoShows(SunSums::AirIsALattice(SunSums::AirOf(AirInUse())), latticeMirror, ThicknessNow());
 }
 
 void SunLight_SkyFill(int *sky)
 {
-	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(airNow).name);
+	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
 
 	SunSums::SkyWithCargo(sunNow, SunLight_HeightNow(), SunLight_AirNow(), does, CargoShows(), sky);
 
@@ -934,7 +961,7 @@ const char *SunLight_Label()
 	}
 
 	// an air whose shield takes some of the star's light is one of the made-up lattices (sun_light.h, THE LATTICE)
-	SunSums::Air const &air = SunSums::AirOf(airNow);
+	SunSums::Air const &air = SunSums::AirOf(AirInUse());
 	bool const lattice = SunSums::AirIsALattice(air);
 	char flashes[40] = "";
 
@@ -1019,6 +1046,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemSunCovered = 0.0;
 	systemStarsLeft = 1.0;
 	systemPulsar = -1;
+	homeAir = -1;
 
 	if (!system || StarSystem::SunOf(*system) < 0)
 	{
@@ -1052,6 +1080,15 @@ void SunLight_SetSystem(const StarSystem::System *system)
 		sunNow.red = star.red;
 		sunNow.green = star.green;
 		sunNow.blue = star.blue;
+	}
+
+	// THE AIR OF THE WORLD THE MAP STANDS ON (SunSums::AirOfTheHome): its own air in place of the sun record's, unless the launch words named
+	// one. StarSystem::Read held standsOn to one of the bodies and airKind to 0 or the list's numbers, so the system is trusted here
+	homeAir = SunSums::AirOfTheHome(systemNow.bodies[systemNow.standsOn].airKind, AirAskedByLaunchWords());
+
+	if (homeAir >= 0)
+	{
+		LogString(std::string("sun: the air of the world the map stands on, ") + SunSums::AirOf(homeAir).name + ", in place of the level's own");
 	}
 }
 
@@ -1544,7 +1581,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	float const clearShare = SunSums::ShadeShare(placeHeight);
 	float const share = clearShare + (1.0f - clearShare) * air.shadeMore * SunSums::Twilight(placeHeight);
 	// under a lattice the rays go out as the sun gets low (sun_light.h, HOW THICK A LATTICE IS); the mirror kind has no rays to lose
-	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
 	float const leftByTheLattice = (underALattice && !latticeMirror) ? SunSums::LeftByTheLattice(placeHeight, ThicknessNow()) : 1.0f;
 	float const rays = SunSums::DirectLeft(placeHeight) * air.raysKept * (1.0f - share) * leftByTheLattice;
 	float ofTheSky = 0.0f, ofBoth = 0.0f;
@@ -1617,7 +1654,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 
 		// what the cargo does in the sky besides its colour, for the shader (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR)
 		{
-			SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(airNow).name);
+			SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
 			float const shows = CargoShows();
 
 			skyLook[21] = does.iridescence * shows;
@@ -1648,7 +1685,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 			double const sinceStart = (double)GetTickCount64() / 1000.0;
 
 			skyLook[32] = (float)banksLook;
-			skyLook[33] = SunSums::EffectsOf(SunSums::AirOf(airNow).name).secondRing;
+			skyLook[33] = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name).secondRing;
 			skyLook[34] = (float)fmod(sinceStart * (double)SunSums::kMadeBanksDriftEast, SunSums::kMadeBanksRepeat);
 			skyLook[35] = (float)fmod(sinceStart * (double)SunSums::kMadeBanksDriftNorth, SunSums::kMadeBanksRepeat);
 		}
@@ -1867,7 +1904,7 @@ static bool SkyPictureForTheStars(LPDIRECT3DDEVICE9 device, float *skyNumbers, I
 // disc is: a star by the square root of its true width, a planet or a moon at its true width
 static double DrawnWidthOf(const StarSystem::InTheSky &sky)
 {
-	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
 	float const closer = underALattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
 
 	return EclipseSums::DrawnWidth(sky.width, sky.kind == StarSystem::kStar, closer);
@@ -2173,7 +2210,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 	bool const starsLight = part != 3 && otherStarsLight && sunAt >= 0 && starsSky.made;
 	SunSums::Air const &air = SunLight_AirNow();
-	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
 	float const strength = (float)sunNow.strength / 100.0f;
 	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
 	static ULONGLONG saidAt = 0;
