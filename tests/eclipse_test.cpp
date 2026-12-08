@@ -119,12 +119,56 @@ static void LightLeft()
 	Check(Near(left.share, 1.0), "hostile: a light that is not a number, or under 0, counts as none");
 }
 
+// A BODY HIDES THE LEVEL'S STARS BEHIND ITS DISC: every star of the night sky is farther than any body, so a star whose way is within the
+// body's drawn half-width of the way to the body is behind it, and is not drawn
+static void WayOff(double degrees, float length, float *way)
+{
+	double const off = degrees * 3.14159265358979 / 180.0;
+
+	way[0] = (float)sin(off) * length;
+	way[1] = 0.0f;
+	way[2] = (float)cos(off) * length;
+}
+
+static void HidesTheStar()
+{
+	float const body[3] = { 0.0f, 0.0f, 1.0f };
+	float star[3];
+
+	WayOff(4.0, 1.0f, star);
+	Check(EclipseSums::HidesTheStar(star, body, 5.0), "a star 4 degrees from a body's middle, inside its drawn half-width of 5, is hidden");
+	WayOff(6.0, 1.0f, star);
+	Check(!EclipseSums::HidesTheStar(star, body, 5.0), "one 6 degrees from it, past its edge, is not");
+	WayOff(4.0, 65536.0f, star);
+	Check(EclipseSums::HidesTheStar(star, body, 5.0), "a way of any length counts by its direction (the starfield's are 65536 long)");
+
+	float const farBody[3] = { 0.0f, 0.0f, 3.0f };
+
+	WayOff(4.0, 1.0f, star);
+	Check(EclipseSums::HidesTheStar(star, farBody, 5.0), "and so does the body's");
+	WayOff(180.0, 1.0f, star);
+	Check(!EclipseSums::HidesTheStar(star, body, 5.0), "a star on the other side of the sky is not hidden");
+	WayOff(0.0, 1.0f, star);
+	Check(!EclipseSums::HidesTheStar(star, body, 0.0), "a body with no width hides nothing");
+
+	float const notANumber[3] = { (float)kNotANumber, 0.0f, 1.0f };
+	float const none[3] = { 0.0f, 0.0f, 0.0f };
+
+	Check(!EclipseSums::HidesTheStar(notANumber, body, 5.0) && !EclipseSums::HidesTheStar(star, notANumber, 5.0),
+		  "hostile: a way with a part that is not a number hides nothing");
+	Check(!EclipseSums::HidesTheStar(none, body, 5.0) && !EclipseSums::HidesTheStar(star, none, 5.0), "hostile: a way of no length hides nothing");
+	Check(!EclipseSums::HidesTheStar(star, body, kNotANumber) && !EclipseSums::HidesTheStar(star, body, -5.0),
+		  "hostile: a half-width that is not a number, or under 0, hides nothing");
+	Check(!EclipseSums::HidesTheStar(0, body, 5.0) && !EclipseSums::HidesTheStar(star, 0, 5.0), "hostile: no way at all hides nothing");
+}
+
 int main()
 {
 	DrawnWidths();
 	CoronaAndRing();
 	GlowKept();
 	LightLeft();
+	HidesTheStar();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return checksFailed ? 1 : 0;
