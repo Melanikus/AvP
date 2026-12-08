@@ -436,6 +436,90 @@ void SunLight_WayNow(float *way)
 	SunSums::WayToSun(placeDirection, placeHeight, way);
 }
 
+// THE MIDDLE A STAR SYSTEM GOES ROUND (sun_light.h): the system's own sums at this frame's clock, the same the sky is drawn from
+// (StarSystem::PlacesAt and GroundAt): the way from the eye to the system's middle, in the world
+bool SunLight_WayToSystemMiddle(float *way)
+{
+	if (!systemOn)
+	{
+		return false;
+	}
+
+	PlaceTheSunNow();
+
+	int64_t const clock = StarSystem::ClockAt(systemNow, GetTickCount64() - systemStartedAt);
+	StarSystem::Way places[StarSystem::kMostBodies];
+
+	StarSystem::PlacesAt(systemNow, clock, places);
+
+	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	StarSystem::Way const toMiddle = StarSystem::Minus({ 0.0, 0.0, 0.0 }, ground.eye);
+	double const length = StarSystem::Length(toMiddle);
+
+	if (!(length > 0.0))
+	{
+		return false;
+	}
+
+	StarSystem::InTheWorld(ground, StarSystem::Times(toMiddle, 1.0 / length), way);
+	return true;
+}
+
+void SunLight_WayToSystemMiddle_Check(const float *aim, char *line, int room)
+{
+	float middle[3];
+
+	if (!line || room <= 0)
+	{
+		return;
+	}
+
+	line[0] = 0;
+
+	if (!SunLight_WayToSystemMiddle(middle))
+	{
+		_snprintf(line, room - 1, "no star system is on");
+		line[room - 1] = 0;
+		return;
+	}
+
+	auto apart = [](const float *a, const float *b)
+	{
+		double const dot = (double)a[0] * b[0] + (double)a[1] * b[1] + (double)a[2] * b[2];
+
+		return acos(dot > 1.0 ? 1.0 : dot < -1.0 ? -1.0 : dot) / StarSystem::kDegree;
+	};
+
+	int used = _snprintf(line, room - 1, "the aim %.2f degrees off the middle", apart(aim, middle));
+	double fromMiddle[2] = { 0.0, 0.0 };
+	int stars = 0;
+
+	for (int which = 0; which < systemSkyCount && used >= 0 && used < room - 1; which++)
+	{
+		StarSystem::InTheSky const &sky = systemSky[which];
+
+		if (sky.kind != StarSystem::kStar)
+		{
+			continue;
+		}
+
+		double const off = apart(sky.way, middle);
+		int const more = _snprintf(line + used, room - 1 - used, "; %s %.2f from the middle, %.2f from the aim", systemNow.bodies[sky.body].name, off,
+			apart(sky.way, aim));
+
+		used = (more < 0) ? room - 1 : used + more;
+		fromMiddle[(stars < 2) ? stars : 1] = off;
+		stars++;
+	}
+
+	if (stars == 2 && used >= 0 && used < room - 1 && fromMiddle[0] + fromMiddle[1] > 0.0)
+	{
+		_snprintf(line + used, room - 1 - used, "; the first's share of the two from the middle %.3f", fromMiddle[0] / (fromMiddle[0] + fromMiddle[1]));
+	}
+
+	line[room - 1] = 0;
+}
+
 bool SunLight_LightsNow()
 {
 	return SunLight_IsOn() && SunLight_HeightNow() > -SunSums::kTwilightEnds;

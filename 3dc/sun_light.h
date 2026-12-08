@@ -1920,6 +1920,14 @@ float SunLight_HeightNow();
 // The way TO the sun this moment, one unit long, in the world (the game's y grows downward): three numbers
 void SunLight_WayNow(float *way);
 
+// THE MIDDLE A STAR SYSTEM GOES ROUND (added 2026-12-08 for the AvP port, for Hudson's looksystem=pair: every binary's test faces it): the
+// way from the eye to the system's middle, the point its bodies on the middle go round (a pair's centre of mass), as this frame's sums
+// have it, one unit long, in the world. False when no system is on. And the look's check, into line (room bytes): how far aim (one unit
+// long, in the world) is off that middle, and each star's distance from the middle and from aim, in degrees, with the first star's share
+// of the two from the middle (which is the OTHER star's share of the mass)
+bool SunLight_WayToSystemMiddle(float *way);
+void SunLight_WayToSystemMiddle_Check(const float *aim, char *line, int room);
+
 // Does the sun or its dusk light anything this moment? Not when it is off, and not at night (kTwilightEnds degrees under the horizon).
 bool SunLight_LightsNow();
 
