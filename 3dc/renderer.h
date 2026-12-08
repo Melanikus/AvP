@@ -307,16 +307,19 @@ void R_EditorWaterFrame			(bool draw);
 // with the depth of its round face, so the editor's lines pass behind and in front of it. Up to kEditorBallsMost (more are left out);
 // count 0 none. A ball with a radius under 1, or a number that isn't one, is left out whole.
 static const int kEditorBallsMost = 64;
-enum { kEditorBallStar = 0, kEditorBallPlanet = 1, kEditorBallGiant = 2 };
+// Its look: each kind is drawn by its own shader (editor_sky_map.cpp says which); a pulsar's and a black hole's are their own
+enum { kEditorBallStar = 0, kEditorBallPlanet = 1, kEditorBallGiant = 2, kEditorBallPulsar = 3, kEditorBallHole = 4, kEditorBallLooks = 5 };
 struct EditorBall
 {
 	int x, y, z;                // its middle, in the level's own world places (millimetres)
 	int radius;                 // in millimetres, 1 or more
-	int look;                   // kEditorBallStar, kEditorBallPlanet (a planet or a moon) or kEditorBallGiant (a gas giant: its bands)
+	int look;                   // kEditorBallStar, kEditorBallPlanet (a planet or a moon), kEditorBallGiant (a gas giant: its bands), kEditorBallPulsar or kEditorBallHole
 	unsigned int colour;        // its colour (ARGB, the alpha unused): a planet's or a moon's already times the colour of the star that lights it
 	float toLamp[3];            // a planet's or a moon's: the way from it to the star that lights it, in the world (any length); 0s: lit all round
 	float darkSide;             // how much light its dark side keeps, 0 to 1
 	float axis[3];              // the way its spin axis points, in the world (any length); 0s for none
+	float reach = 0.0f;         // how far its drawing reaches from its middle, in its radii (a star's glow, a pulsar's beams, a black hole's gas); under 1: its look's own
+	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is)
 };
 void R_SetEditorBalls			(const EditorBall *balls, int count);
 // ITS STAR GLOBE: a sphere round the eye, seen from inside, its stars made by its own shader (shaders/editorStarGlobe.psh) in the colours of

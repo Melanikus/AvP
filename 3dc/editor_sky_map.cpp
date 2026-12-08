@@ -33,6 +33,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 extern float ViewMatrix[12];   // the camera's view of the level for this frame, set once by TranslationSetup (kshape.cpp)
@@ -89,9 +90,35 @@ namespace
 	float const kTheDisc = 0.0f;
 	float const kTheGlow = 1.0f;
 
+	// THE KINDS (renderer.h kEditorBallStar to kEditorBallHole): which pixel shader draws each (with editorBall.vsh), whether it has a glow
+	// drawn as the second part, and how far its drawing reaches from its middle, in its radii, when the ball gives none (EditorBall::reach).
+	// A kind with a shader of its own reads the same registers as editorBall.psh, c1 to c10, and its own four numbers in c11 (EditorBall::
+	// extra). Its shader is made the first time a ball of its kind is drawn; one that can't be made is said once in the log, and its balls
+	// are drawn by editorBall.psh with the numbers they were given
+	struct Kind
+	{
+		char const *name;    // the effect's name
+		char const *pixel;   // its pixel shader's file
+		bool glows;          // its glow is drawn as the second part (kTheGlow)
+		float reach;         // in its radii
+	};
+
+	Kind const kKinds[kEditorBallLooks] =
+	{
+		{ "editorBall", "editorBall.psh", true, kGlowReach },          // a star: its glow (skyBodyLook.fxh kGlowReach)
+		{ "editorBall", "editorBall.psh", false, 1.0f },                // a planet or a moon
+		{ "editorBall", "editorBall.psh", false, 1.0f },                // a gas giant
+		{ "editorPulsarBall", "editorPulsarBall.psh", true, kGlowReach },  // a pulsar: a star, with its beams (its own shader)
+		{ "editorHoleBall", "editorHoleBall.psh", false, 1.0f },        // a black hole: its shadow, its ring and its gas (its own shader)
+	};
+
+	effectID_t kindEffect[kEditorBallLooks] = { kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID };
+	bool kindTried[kEditorBallLooks] = {};
+
 	bool AllNumbers(EditorBall const &ball)
 	{
-		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2] };
+		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2], ball.reach,
+			ball.extra[0], ball.extra[1], ball.extra[2], ball.extra[3] };
 
 		for (float one : each)
 		{
@@ -502,6 +529,32 @@ namespace
 		EditorBall const *ball;
 	};
 
+	effectID_t activeEffect = kNullEffectID;   // the effect set on the card for the balls (DrawTheBalls, DrawOneBall)
+
+	// A kind's effect (THE KINDS, above): the plain ball's for a kind drawn by editorBall.psh, or for one whose own can't be made
+	effectID_t EffectFor(int look)
+	{
+		Kind const &kind = kKinds[look];
+
+		if (strcmp(kind.pixel, "editorBall.psh") == 0)
+		{
+			return ballEffect;
+		}
+
+		if (!kindTried[look])
+		{
+			kindTried[look] = true;
+			kindEffect[look] = d3d.effectSystem->Add(kind.name, "editorBall.vsh", kind.pixel, d3d.mainDecl);
+
+			if (kindEffect[look] == kNullEffectID)
+			{
+				LogString(std::string("the level editor's Sky Map: the shader ") + kind.pixel + " couldn't be made, so its balls are drawn as plain balls (said once)");
+			}
+		}
+
+		return (kindEffect[look] != kNullEffectID) ? kindEffect[look] : ballEffect;
+	}
+
 	// One ball's square, with its numbers (below)
 	void DrawOneBall(LPDIRECT3DDEVICE9 device, BallInView const &one);
 
@@ -534,6 +587,7 @@ namespace
 
 		CommonSettings(device, ballEffect);
 		device->SetTexture(0, NULL);
+		activeEffect = ballEffect;
 
 		// what it gives, plus what is there times one less its alpha (the sky's own blend for a body); its round face's depth, compared and
 		// written, so the editor's lines after it pass behind and in front of it as round a ball
@@ -564,7 +618,7 @@ namespace
 
 			for (BallInView const &one : inView)
 			{
-				if (part == 0 || one.ball->look == kEditorBallStar)
+				if (part == 0 || kKinds[one.ball->look].glows)
 				{
 					DrawOneBall(device, one);
 				}
@@ -576,7 +630,18 @@ namespace
 	void DrawOneBall(LPDIRECT3DDEVICE9 device, BallInView const &one)
 	{
 		EditorBall const &ball = *one.ball;
-		bool const star = ball.look == kEditorBallStar;
+		Kind const &kind = kKinds[ball.look];
+		bool const star = ball.look == kEditorBallStar || ball.look == kEditorBallPulsar;
+
+		// its kind's shader (THE KINDS, above), set only when it is not the one set already, with the projection it needs
+		effectID_t const effect = EffectFor(ball.look);
+
+		if (effect != activeEffect)
+		{
+			d3d.effectSystem->SetActive(effect);
+			d3d.effectSystem->SetVertexShaderConstant(effect, 0, CONST_MATRIX, &d3d.matProjection);
+			activeEffect = effect;
+		}
 		double const way[3] = { one.middle[0] / one.distance, one.middle[1] / one.distance, one.middle[2] / one.distance };
 		double const radius = (double)ball.radius;
 
@@ -636,10 +701,17 @@ namespace
 			onFace(lampWay, lightOnFace);
 		}
 
-		if (WayIntoView(ball.axis, axisWay))
+		bool const axisKnown = WayIntoView(ball.axis, axisWay);
+
+		if (axisKnown)
 		{
 			onFace(axisWay, axisOnFace);
 		}
+
+		// A PULSAR, as the sky gives one to lightSkyPulsar.psh (sun_light.cpp, THE PULSAR): its axis is the way one of its beams points (the
+		// other opposite), given in c7.xyz AS THE CAMERA SEES IT, not on its face; and its beams' size in c4.w (EditorBall::extra[0], 0: none)
+		bool const pulsar = ball.look == kEditorBallPulsar;
+		float const beam[3] = { axisKnown ? (float)axisWay[0] : 0.0f, axisKnown ? (float)axisWay[1] : 0.0f, axisKnown ? (float)axisWay[2] : 0.0f };
 
 		// the sky's c1 to c7 (lightSkyBody.psh's list), then this shader's c8: the ball's middle in the view and its radius
 		float const numbers[8][4] =
@@ -647,21 +719,22 @@ namespace
 			{ (float)way[0], (float)way[1], (float)way[2], (float)onCard },
 			{ (float)across[0], (float)across[1], (float)across[2], 1.0f },
 			{ (float)upFace[0], (float)upFace[1], (float)upFace[2], star ? 1.0f : 0.0f },
-			{ (float)up[0], (float)up[1], (float)up[2], ball.look == kEditorBallGiant ? 1.0f : 0.0f },
+			{ (float)up[0], (float)up[1], (float)up[2], ball.look == kEditorBallGiant ? 1.0f : (pulsar ? ball.extra[0] : 0.0f) },
 			{ lightOnFace[0], lightOnFace[1], lightOnFace[2], darkSide },
 			// the sky's own light in front of it: none, in space (the sky's night)
 			{ (float)((ball.colour >> 16) & 255u) / 255.0f, (float)((ball.colour >> 8) & 255u) / 255.0f, (float)(ball.colour & 255u) / 255.0f, 0.0f },
-			{ axisOnFace[0], axisOnFace[1], axisOnFace[2], 0.0f },
+			{ pulsar ? beam[0] : axisOnFace[0], pulsar ? beam[1] : axisOnFace[1], pulsar ? beam[2] : axisOnFace[2], 0.0f },
 			{ (float)one.middle[0], (float)one.middle[1], (float)one.middle[2], (float)radius },
 		};
 
 		device->SetPixelShaderConstantF(1, &numbers[0][0], 8);
+		device->SetPixelShaderConstantF(11, ball.extra, 1);
 
 		// the square round it, facing the camera, at its middle's depth. The look at its disc's edge (or its glow's) is reach off the
 		// look at its middle, as the shader measures it on the card (kGlowReach of its radius there for a star's glow); the body is
 		// offMiddle off the view's own ahead. On the square's plane, the farthest that look lands from the body's middle is on the side
 		// away from the view's middle: tan(offMiddle + reach) less tan(offMiddle), times the plane's distance ahead. Held under 83 degrees
-		double const reach = atan((star ? kGlowReach : 1.0) * onCard);
+		double const reach = atan((ball.reach >= 1.0f ? (double)ball.reach : (double)kind.reach) * onCard);
 		double const offMiddle = acos(way[2] < 1.0 ? way[2] : 1.0);
 		double const outer = (offMiddle + reach < 1.45) ? offMiddle + reach : 1.45;
 		double const half = kSquareRoom * one.middle[2] * (tan(outer) - tan(offMiddle < outer ? offMiddle : outer));
@@ -691,7 +764,8 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 
 	for (int i = 0; i < kept; i++)
 	{
-		if (list[i].radius >= 1 && AllNumbers(list[i]))
+		// a kind this file knows, a radius of 1 or more, every number a number, and a reach no more than a thousand radii
+		if (list[i].look >= 0 && list[i].look < kEditorBallLooks && list[i].radius >= 1 && AllNumbers(list[i]) && list[i].reach <= 1000.0f)
 		{
 			balls.push_back(list[i]);
 		}
@@ -763,4 +837,11 @@ void EditorSkyMap_LetGo()
 	ballEffect = kNullEffectID;
 	globeEffect = kNullEffectID;
 	shadersTried = false;
+	activeEffect = kNullEffectID;
+
+	for (int look = 0; look < kEditorBallLooks; look++)
+	{
+		kindEffect[look] = kNullEffectID;
+		kindTried[look] = false;
+	}
 }
