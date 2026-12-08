@@ -1,8 +1,11 @@
-// star_system_test.cpp: tries the reader of 3dc/star_system.h, a level's star system (its record AVPXSYST), on hostile bytes (Tao 3).
-// Written 2026-12-08 for the AvP port.
+// star_system_test.cpp: tries the reader of 3dc/star_system.h, a level's star system (its record AVPXSYST), on hostile bytes (Tao 3), and
+// its sums on known answers. Written 2026-12-08 for the AvP port.
 //
-// Only the reader: it reads a level's file, so it is tried now. The sums that put the bodies on the sky are a proof to be looked at
-// first, and are tried once they are kept.
+// THE SUMS (TestTheSums): a circle is where layout 1's circle was; a known ellipse is at its closest point, its farthest, and 90 degrees
+// past its closest at the time Kepler's equation gives; a tilted one crosses the flat at its two nodes, at the right distances; the most
+// stretched ellipse the ranges allow is solved to the stated accuracy, and gives a place in range at every clock; a star's light is its
+// width over its distance squared times its heat over our sun's to the fourth; and the map's sun is the brightest star at the clock's
+// start (the near small star of a wide pair, a small hot star over a big cool one, and of two equal ones the nearer).
 //
 // Tried: a good record of four bodies (two stars round the middle, a giant round both, a moon round the giant, the map on the moon),
 // written by Write in layout 2 (each body's heat, farthest point, closest point's angle and picture name) and read back unchanged; then
@@ -26,6 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <cmath>
 #include <functional>
 #include <string>
 #include <vector>
@@ -189,7 +193,7 @@ static void TestTheGoodRecord()
 	Check(StarSystem::NumberAt(bytes.data(), 0) == 2, "its version is layout 2, breaking number 0");
 	Check(reading.read && std::string(reading.why).empty() && reading.leftOut == 0, "it is read, with no words and nothing left out");
 	Check(SameSystem(read, system), "every number and name is read back as written");
-	Check(StarSystem::SunOf(read) == 0, "the widest star is the map's sun");
+	Check(StarSystem::SunOf(read) == 0, "its wider, hotter star is the map's sun");
 
 	// Write's own limits
 	std::vector<unsigned char> small(615);
@@ -768,6 +772,294 @@ static void TestPictureNames()
 	Check(StarSystem::NoPicture(none) && !StarSystem::NoPicture(one), "NoPicture: all 32 bytes 0, and only then");
 }
 
+// THE SUMS (layout 2): where a body is on its orbit at a clock, on known answers, and which star is the map's sun.
+// A system of one star standing still at the middle and one planet round it, the map on the planet: a turn of 1,000,000 hundredths of an
+// hour at a pace of 1000, so a whole turn is 1,000,000,000 on the clock. Every system here is one Read accepts (checked first)
+static int const kTestTurn = 1000000;
+static double const kWholeTurn = 1e9;
+static double const kPi = 3.14159265358979323846;
+
+static StarSystem::System Orbiting(int closest, int farthest, int closestAngle, int tilt, int node, int startAngle)
+{
+	StarSystem::System system;
+
+	memset(&system, 0, sizeof(system));
+	Name(system.name, "AN ORBIT");
+	system.count = 2;
+	system.standsOn = 1;
+	system.pace = 1000;
+	system.bodies[0] = MakeBody(StarSystem::kStar, "THE STAR", -1, 1000, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0);
+	system.bodies[1] = MakeBody(StarSystem::kPlanet, "THE PLANET", -1, 1, 100, 100, 100, closest, kTestTurn, 100, startAngle, tilt, node, 0);
+	system.bodies[1].farthest = farthest;
+	system.bodies[1].closestAngle = closestAngle;
+	return system;
+}
+
+static bool Readable(const StarSystem::System &system)
+{
+	std::vector<unsigned char> const bytes = Bytes(system);
+	StarSystem::System read;
+
+	return StarSystem::Read(bytes.data(), (int)bytes.size(), &read).read && SameSystem(read, system);
+}
+
+static StarSystem::Way PlaceAt(const StarSystem::System &system, int64_t clock, int which)
+{
+	StarSystem::Way places[StarSystem::kMostBodies];
+
+	StarSystem::PlacesAt(system, clock, places);
+	return places[which];
+}
+
+static double Off(StarSystem::Way a, StarSystem::Way b)
+{
+	return StarSystem::Length(StarSystem::Minus(a, b));
+}
+
+// How far apart two directions round the flat are, in degrees, 0 to 180
+static double DegreesApart(double a, double b)
+{
+	double d = fmod(fabs(a - b), 360.0);
+
+	return (d > 180.0) ? 360.0 - d : d;
+}
+
+static void TestTheSums()
+{
+	printf("THE SUMS\n");
+
+	// 1. A CIRCLE (its farthest point its closest) is layout 1's circle, wherever its closest point is said to lie: from its node, its start
+	// angle plus the turn so far
+	{
+		StarSystem::System const circle = Orbiting(180000, 180000, 4500, 1300, 2500, 9000);
+		StarSystem::Way along, quarter, square;
+		double worst = 0.0;
+
+		StarSystem::CircleWays(circle.bodies[1], &along, &quarter, &square);
+
+		for (int64_t clock : { (int64_t)0, (int64_t)123456789, (int64_t)500000000, (int64_t)999999999, (int64_t)3700000000LL })
+		{
+			double const angle = (90.0 + 360.0 * StarSystem::TurnedAt(circle, clock, kTestTurn)) * StarSystem::kDegree;
+			StarSystem::Way const was = StarSystem::Plus(StarSystem::Times(along, 180000000.0 * cos(angle)), StarSystem::Times(quarter, 180000000.0 * sin(angle)));
+
+			worst = fmax(worst, Off(PlaceAt(circle, clock, 1), was));
+		}
+
+		Check(Readable(circle) && worst < 0.001, "a circle (180,000,000 km, its closest point's angle 45, tilted 13 about a node at 25) is where layout 1's circle "
+		      "was at 5 clocks, within a metre (" + std::to_string(worst * 1000.0) + " m)");
+	}
+
+	// 2. A KNOWN ELLIPSE: closest 1,000,000 km, farthest 3,000,000 (half its length 2,000,000, stretched 0.5), flat, its closest point on the
+	// x way, there at clock 0. Half a turn on it is at its farthest. At 9.775% of the turn it is 90 degrees past its closest point and
+	// 1,500,000 km out: there its eccentric anomaly is 60 degrees, and Kepler's equation gives the time, pi/3 - 0.5 sin(pi/3) = 0.6142 of a
+	// radian of the turn's 2 pi. A circle would be 35.2 degrees on there
+	{
+		StarSystem::System const ellipse = Orbiting(1000, 3000, 0, 0, 0, 0);
+		double const mean = kPi / 3.0 - 0.5 * sin(kPi / 3.0);
+		int64_t const ninety = (int64_t)llround(mean / (2.0 * kPi) * kWholeTurn);
+
+		Check(Readable(ellipse), "the ellipse 1,000,000 to 3,000,000 km is a record Read accepts");
+		Check(Off(PlaceAt(ellipse, 0, 1), { 1000000.0, 0.0, 0.0 }) < 1.0, "at clock 0 it is at its closest point, 1,000,000 km on the x way (within 1 km)");
+		Check(Off(PlaceAt(ellipse, 500000000, 1), { -3000000.0, 0.0, 0.0 }) < 1.0, "half a turn on it is at its farthest, 3,000,000 km the other way (within 1 km)");
+		Check(Off(PlaceAt(ellipse, ninety, 1), { 0.0, 1500000.0, 0.0 }) < 1.0,
+		      "at " + std::to_string(ninety / 1e7) + "% of the turn it is 90 degrees past its closest point, 1,500,000 km out (within 1 km)");
+		Check(Off(PlaceAt(ellipse, 1000000000, 1), PlaceAt(ellipse, 0, 1)) < 1.0, "a whole turn on it is back at its closest point");
+	}
+
+	// 3. A TILTED ELLIPSE CROSSES THE FLAT AT ITS TWO NODES, rising at the node angle and falling half a turn round the flat from it: the
+	// same ellipse tilted 30 degrees about a node at 40, its closest point 70 degrees past the rising node, at the rising node at clock 0.
+	// There it is 70 degrees before its closest point, 1,500,000 / (1 + 0.5 cos 70) = 1,280,940 km out; at the falling node 110 degrees
+	// past it, 1,500,000 / (1 + 0.5 cos 110) = 1,809,460 km out. Swept in 3,600 steps a turn, from half a step on
+	{
+		StarSystem::System const tilted = Orbiting(1000, 3000, 7000, 3000, 4000, 0);
+		double const rise = 1500000.0 / (1.0 + 0.5 * cos(70.0 * StarSystem::kDegree));
+		double const fall = 1500000.0 / (1.0 + 0.5 * cos(110.0 * StarSystem::kDegree));
+		int rising = 0, falling = 0, wrong = 0;
+		double worstWay = 0.0, worstOut = 0.0;
+		StarSystem::Way before = PlaceAt(tilted, (int64_t)(kWholeTurn / 7200.0), 1);
+
+		for (int step = 1; step <= 3600; step++)
+		{
+			StarSystem::Way const now = PlaceAt(tilted, (int64_t)((step + 0.5) * kWholeTurn / 3600.0), 1);
+
+			if ((before.z < 0.0) != (now.z < 0.0))
+			{
+				// where it crossed, between the two steps, by the part of the step at which z was 0
+				double const part = before.z / (before.z - now.z);
+				StarSystem::Way const at = StarSystem::Plus(before, StarSystem::Times(StarSystem::Minus(now, before), part));
+				double const way = atan2(at.y, at.x) / StarSystem::kDegree;
+				bool const up = now.z > before.z;
+				double const out = StarSystem::Length(at);
+
+				rising += up ? 1 : 0;
+				falling += up ? 0 : 1;
+				worstWay = fmax(worstWay, DegreesApart(way, up ? 40.0 : 220.0));
+				worstOut = fmax(worstOut, fabs(out / (up ? rise : fall) - 1.0));
+				wrong += (DegreesApart(way, up ? 40.0 : 220.0) > 0.2) ? 1 : 0;
+			}
+
+			before = now;
+		}
+
+		Check(Readable(tilted) && rising == 1 && falling == 1 && wrong == 0 && worstOut < 0.005,
+		      "tilted 30 about a node at 40: it crosses the flat twice a turn, rising at 40 and falling at 220 (worst " + std::to_string(worstWay)
+		      + " degrees off), 1,280,940 and 1,809,460 km out (worst " + std::to_string(worstOut * 100.0) + "% off)");
+
+		// FromNode: the point at an angle from the rising node, along the orbit, for the editor's node line: on the flat, on the node line
+		StarSystem::Way const up = StarSystem::FromNode(tilted.bodies[1], 0.0);
+		StarSystem::Way const down = StarSystem::FromNode(tilted.bodies[1], 180.0);
+
+		Check(fabs(up.z) < 1.0 && fabs(down.z) < 1.0 && DegreesApart(atan2(up.y, up.x) / StarSystem::kDegree, 40.0) < 1e-6
+		      && DegreesApart(atan2(down.y, down.x) / StarSystem::kDegree, 220.0) < 1e-6 && fabs(StarSystem::Length(up) - rise) < 1.0
+		      && fabs(StarSystem::Length(down) - fall) < 1.0, "FromNode 0 and 180: on the flat, at 40 and 220, 1,280,940 and 1,809,460 km out (within 1 km)");
+		Check(Off(StarSystem::FromNode(tilted.bodies[1], 0.0), PlaceAt(tilted, 0, 1)) < 1.0, "and at clock 0, with a start angle of 0, the body is at FromNode 0");
+
+		// OrbitOf: its ways one unit long and square to each other, their cross the orbit's own square way, and its two ends on OnOrbit
+		StarSystem::Orbit const orbit = StarSystem::OrbitOf(tilted.bodies[1]);
+		StarSystem::Way along, quarter, square;
+		StarSystem::Way const closest = orbit.closestWay, ahead = orbit.aheadWay;
+		StarSystem::Way const cross = { closest.y * ahead.z - closest.z * ahead.y, closest.z * ahead.x - closest.x * ahead.z, closest.x * ahead.y - closest.y * ahead.x };
+
+		StarSystem::CircleWays(tilted.bodies[1], &along, &quarter, &square);
+		Check(fabs(StarSystem::Length(closest) - 1.0) < 1e-12 && fabs(StarSystem::Length(ahead) - 1.0) < 1e-12 && fabs(StarSystem::DotOf(closest, ahead)) < 1e-12
+		      && Off(cross, square) < 1e-12, "OrbitOf: its two ways one unit long, square, and crossed they are the orbit's square way");
+		Check(fabs(StarSystem::Length(StarSystem::OnOrbit(orbit, 0.0)) - 1000000.0) < 1e-6 && fabs(StarSystem::Length(StarSystem::OnOrbit(orbit, kPi)) - 3000000.0) < 1e-6
+		      && fabs(orbit.e - 0.5) < 1e-15, "OnOrbit at 0 and pi: its closest and farthest points, 1,000,000 and 3,000,000 km; stretched 0.5");
+	}
+
+	// 4. THE MOST STRETCHED ELLIPSE THE RANGES ALLOW: closest 1,000 km, farthest 2,000,000,000,000 km (stretched 1 less a millionth of a
+	// thousandth). The halving must meet its stated accuracy everywhere, even right at the closest point where the sum is flattest: E less
+	// e sin E within 1e-14 of the time asked, and the place within 10 m of where the true E puts it; and give a place that is a number, and
+	// between the closest and the farthest, at every clock
+	{
+		// its numbers worked out here, not taken from the header: how stretched it is, and how far out an E puts it (written as the closest
+		// plus the rest times sin squared of half E, so nothing near 1 is taken from 1)
+		StarSystem::System const extreme = Orbiting(1, 2000000000, 0, 0, 0, 0);
+		StarSystem::Orbit const orbit = StarSystem::OrbitOf(extreme.bodies[1]);
+		double const closestKm = 1000.0, farthestKm = 2e12;
+		double const e = (farthestKm - closestKm) / (farthestKm + closestKm);
+		auto outAt = [&](double around) { double const half = sin(around / 2.0); return closestKm + (farthestKm - closestKm) * half * half; };
+		double worstTime = 0.0, worstPlace = 0.0, worstOut = 0.0;
+		int bad = 0;
+
+		for (int i = 0; i <= 20000; i++)
+		{
+			double const mean = 2.0 * kPi * i / 20001.0;
+			double const around = StarSystem::AroundFor(mean, e);
+
+			worstTime = fmax(worstTime, fabs(around - e * sin(around) - mean));
+		}
+
+		for (double tiny : { 1e-15, 1e-12, 1e-9, 1e-6, 1e-3, 2.0 * kPi - 1e-9 })
+		{
+			double const around = StarSystem::AroundFor(tiny, e);
+
+			worstTime = fmax(worstTime, fabs(around - e * sin(around) - tiny));
+		}
+
+		// known answers: an E, its time by Kepler's equation, and back
+		for (int i = 0; i <= 4000; i++)
+		{
+			double const truth = (i < 2000) ? pow(10.0, -9.0 + 9.0 * i / 2000.0) : 2.0 * kPi * (i - 2000) / 2000.0;
+			double const found = StarSystem::AroundFor(truth - e * sin(truth), e);
+
+			worstPlace = fmax(worstPlace, Off(StarSystem::OnOrbit(orbit, found), StarSystem::OnOrbit(orbit, truth)));
+			worstOut = fmax(worstOut, fabs(StarSystem::Length(StarSystem::OnOrbit(orbit, truth)) - outAt(truth)) / outAt(truth));
+		}
+
+		// the places, at 10,000 clocks round the turn and at clocks just after its closest point
+		std::vector<int64_t> clocks = { 0, 1, 2, 10, 100, 1000, 10000, 100000, 1000000, 499999999, 500000000, 500000001, 999999999 };
+
+		for (int i = 0; i < 10000; i++)
+		{
+			clocks.push_back((int64_t)(kWholeTurn * i / 10000.0) + 7);
+		}
+
+		for (int64_t clock : clocks)
+		{
+			StarSystem::Way const at = PlaceAt(extreme, clock, 1);
+			double const out = StarSystem::Length(at);
+
+			bad += (!std::isfinite(at.x) || !std::isfinite(at.y) || !std::isfinite(at.z) || !(out >= 1000.0 - 0.01) || !(out <= 2e12 + 0.01)) ? 1 : 0;
+		}
+
+		Check(Readable(extreme) && fabs(orbit.e - e) < 1e-15 && e < 1.0, "the most stretched ellipse, 1,000 km to 2,000,000,000,000 km, is a record Read accepts, "
+		      "and OrbitOf has it stretched " + std::to_string((1.0 - orbit.e) * 1e9) + " thousand-millionths short of 1 (1 asked)");
+		Check(worstTime < 1e-14, "its halving: E - e sin E within 1e-14 of the time at 20,007 times (worst " + std::to_string(worstTime * 1e15) + "e-15)");
+		Check(worstOut < 1e-12 && worstPlace < 0.01, "its places from 4,001 known E, 1e-9 to 2 pi: each as far out as the E says (worst "
+		      + std::to_string(worstOut) + " of it), and the halving's within 10 m of the true E's (worst " + std::to_string(worstPlace * 1000.0) + " m)");
+		Check(bad == 0 && fabs(StarSystem::Length(PlaceAt(extreme, 0, 1)) - 1000.0) < 0.01 && fabs(StarSystem::Length(PlaceAt(extreme, 500000000, 1)) - 2e12) < 0.01,
+		      "at " + std::to_string(clocks.size()) + " clocks, right after its closest point too, a place that is a number, between 1,000 km and "
+		      "2,000,000,000,000 km; at clock 0, 1,000 km out; half a turn on, 2,000,000,000,000 km");
+	}
+
+	// 5. THE LIGHT OF A STAR: its width over its distance, squared, times its heat over our sun's, to the fourth. Our sun from the Earth is
+	// (1,392,700 / 149,600,000) squared; twice as hot, 16 times that; twice as far, a quarter
+	{
+		StarSystem::Body sun = MakeBody(StarSystem::kStar, "OUR SUN", -1, 1392700, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0);
+		double const ours = (1392700.0 / 149600000.0) * (1392700.0 / 149600000.0);
+		double const here = StarSystem::LightOf(sun, 149600000.0);
+		double const farther = StarSystem::LightOf(sun, 299200000.0);
+
+		sun.heat = 11600;
+		Check(fabs(here / ours - 1.0) < 1e-12 && fabs(farther / ours - 0.25) < 1e-12 && fabs(StarSystem::LightOf(sun, 149600000.0) / ours - 16.0) < 1e-12,
+		      "LightOf: our sun from the Earth, from twice as far (a quarter), and twice as hot (16 times)");
+	}
+
+	// 6. THE MAP'S SUN: the brightest star by that light, from where the map is at the clock's start
+	{
+		// a map near the smaller star of a wide pair: the wide one at the middle, the small one 1,500,000,000 km out, the map's planet
+		// 150,000,000 km from the small one. The small one gives it about 20 times the light: it is the sun (the widest was the old rule)
+		StarSystem::System wide;
+
+		memset(&wide, 0, sizeof(wide));
+		Name(wide.name, "A WIDE PAIR");
+		wide.count = 3;
+		wide.standsOn = 2;
+		wide.pace = 1000;
+		wide.bodies[0] = MakeBody(StarSystem::kStar, "THE WIDE STAR", -1, 1500000, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0);
+		wide.bodies[1] = MakeBody(StarSystem::kStar, "THE NEAR STAR", -1, 700000, 255, 200, 150, 1500000, 100000000, 0, 0, 0, 0, 0);
+		wide.bodies[2] = MakeBody(StarSystem::kPlanet, "THE MAP", 1, 5000, 100, 100, 100, 150000, 1000000, 1000, 0, 0, 0, 0);
+		Check(Readable(wide) && StarSystem::SunOf(wide) == 1, "a map near the smaller star of a wide pair: that near star is its sun, not the wide far one");
+
+		// a small hot star (700,000 km, 10,000 K) and a big cool one (1,500,000 km, 3,000 K), a close pair, the map 150,000,000 km off:
+		// the small one gives 27 times the light
+		StarSystem::System hot;
+
+		memset(&hot, 0, sizeof(hot));
+		Name(hot.name, "A HOT AND A COOL STAR");
+		hot.count = 3;
+		hot.standsOn = 2;
+		hot.pace = 1000;
+		hot.bodies[0] = MakeBody(StarSystem::kStar, "THE BIG COOL STAR", -1, 1500000, 255, 150, 100, 1000, 10000, 0, 0, 0, 0, 0);
+		hot.bodies[1] = MakeBody(StarSystem::kStar, "THE SMALL HOT STAR", -1, 700000, 200, 220, 255, 1000, 10000, 0, 18000, 0, 0, 0);
+		hot.bodies[2] = MakeBody(StarSystem::kPlanet, "THE MAP", -1, 5000, 100, 100, 100, 150000, 1000000, 1000, 0, 0, 0, 0);
+		hot.bodies[0].heat = 3000;
+		hot.bodies[1].heat = 10000;
+		Check(Readable(hot) && StarSystem::SunOf(hot) == 1, "a small hot star outshines a big cool one: the small hot one is the sun");
+
+		// two equal stars 100,000,000 km apart, turning in 100 hours, the map 150,000,000 km out: the one nearer the map at the clock's start
+		// is the sun, and a start half their turn later makes it the other
+		StarSystem::System twins;
+
+		memset(&twins, 0, sizeof(twins));
+		Name(twins.name, "TWINS");
+		twins.count = 3;
+		twins.standsOn = 2;
+		twins.pace = 1000;
+		twins.bodies[0] = MakeBody(StarSystem::kStar, "TWIN ONE", -1, 1000000, 255, 255, 255, 50000, 10000, 0, 0, 0, 0, 0);
+		twins.bodies[1] = MakeBody(StarSystem::kStar, "TWIN TWO", -1, 1000000, 255, 255, 255, 50000, 10000, 0, 18000, 0, 0, 0);
+		twins.bodies[2] = MakeBody(StarSystem::kPlanet, "THE MAP", -1, 5000, 100, 100, 100, 150000, 100000000, 1000, 0, 0, 0, 0);
+
+		StarSystem::System later = twins;
+
+		later.start = 5000;
+		Check(Readable(twins) && Readable(later) && StarSystem::SunOf(twins) == 0 && StarSystem::SunOf(later) == 1,
+		      "two equal stars: the one nearer the map at the clock's start is the sun (a start half their turn later: the other)");
+		Check(StarSystem::SunOf(GoodSystem()) == 0, "the good system: its wider, hotter star is the sun");
+	}
+}
+
 int main()
 {
 	TestTheGoodRecord();
@@ -775,6 +1067,7 @@ int main()
 	TestHostileRecords();
 	TestTheUnknownSteppedOver();
 	TestRandomBytes();
+	TestTheSums();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;

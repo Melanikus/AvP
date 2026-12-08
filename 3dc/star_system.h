@@ -698,6 +698,50 @@ namespace StarSystem
 		*square = { sin(node) * sin(tilt), -cos(node) * sin(tilt), cos(tilt) };
 	}
 
+	// A BODY'S ORBIT: the names only, with answers that are wrong on purpose, so the sums' new tests fail first; the sums come in the next
+	// commit
+	int const kKeplerSteps = 50;
+
+	struct Orbit
+	{
+		double a;
+		double e;
+		double b;
+		double closestKm;
+		double farthestKm;
+		Way closestWay;
+		Way aheadWay;
+	};
+
+	inline Orbit OrbitOf(const Body &body)
+	{
+		Orbit orbit;
+
+		(void)body;
+		memset(&orbit, 0, sizeof(orbit));
+		return orbit;
+	}
+
+	inline double AroundFor(double mean, double e)
+	{
+		(void)e;
+		return mean;
+	}
+
+	inline Way OnOrbit(const Orbit &orbit, double around)
+	{
+		(void)orbit;
+		(void)around;
+		return { 0.0, 0.0, 0.0 };
+	}
+
+	inline Way FromNode(const Body &body, double degrees)
+	{
+		(void)body;
+		(void)degrees;
+		return { 0.0, 0.0, 0.0 };
+	}
+
 	// WHERE EVERY BODY IS, in kilometres from the system's middle, at this clock: its parent's place plus its own point on its circle.
 	// Parents are listed first, so one pass in order finds them all. A body left out is put at the middle and never read
 	inline void PlacesAt(const System &system, int64_t clock, Way *places)
@@ -773,6 +817,12 @@ namespace StarSystem
 		world[0] = (float)DotOf(way, ground.east);
 		world[1] = (float)-DotOf(way, ground.up);
 		world[2] = (float)DotOf(way, ground.north);
+	}
+
+	// A STAR'S LIGHT: the name only, by width alone for now (the next commit adds the heat)
+	inline double LightOf(const Body &star, double distanceKm)
+	{
+		return (distanceKm > 0.0) ? ((double)star.sizeKm / distanceKm) * ((double)star.sizeKm / distanceKm) : 0.0;
 	}
 
 	// THE SUN OF THE MAP: the widest star, the first of the widest, picked once for a system. It lights the map and casts its shadows (ruled
