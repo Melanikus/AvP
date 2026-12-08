@@ -679,6 +679,25 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 		"the bodies' shader holds nothing of the pulsar: no own picture, no beams, no small ball");
 }
 
+// THE PULSAR IS STILL COVERED (2026-12-08). The pulsar is 0 wide only as a coverer: a body in front of it still takes its light, as it takes
+// any star's ("each star's cover"). Its own cover is measured with its drawn width put back for that one measure (StarSystem::SunCovered
+// never counts the star it measures as one of its own coverers), so every other star still sees it 0 wide. And when the pulsar's own shader
+// can't be made, the pulsar isn't drawn, and the log says so once. Lines as written
+static void TestThePulsarIsStillCovered()
+{
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
+
+	Check(!sun.empty() && !lights.empty(), "sun_light.cpp and pixel_lights.cpp are read");
+	Check(sun.find("double const asCoverer = drawnSky[which].width;\r\n\r\n\t\tdrawnSky[which].width = DrawnWidthOf(systemSky[which]);\r\n"
+			"\t\tsystemCovered[which] = (which == sunEntry) ? systemSunCovered : StarSystem::SunCovered(drawnSky, systemSkyCount, which);\r\n"
+			"\t\tdrawnSky[which].width = asCoverer;") != std::string::npos,
+		"each star's own cover is measured at its drawn width, the pulsar's too, and it is 0 wide again for every other star's");
+	Check(lights.find("LogString(\"sky bodies: the pulsar's shader (lightSkyPulsar.psh) couldn't be made, so the pulsar isn't drawn (said once)\");")
+			!= std::string::npos,
+		"a pulsar left undrawn for want of its shader is said in the log, once");
+}
+
 int main()
 {
 	printf("The gas turning round a black hole\n");
@@ -691,6 +710,7 @@ int main()
 	TestTheHoleInAStarSystem();
 	TestABodyInFrontOfAHole();
 	TestThePulsarHasItsOwnShaderAndCoversNothing();
+	TestThePulsarIsStillCovered();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
