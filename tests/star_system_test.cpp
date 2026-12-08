@@ -16,7 +16,8 @@
 // body it doesn't have, a parent that is the body itself or comes after it, a size, a colour, a closest or farthest point, a turn, a
 // day, an angle, a tilt or a heat out of its range (a float's "not a number" bits among them), a farthest point nearer than the closest,
 // a closest point of 0 round a body or with a farthest point over it, a closest point that doesn't clear its parent (and one that only
-// touches it), a body on an orbit that takes no time to go round it, a planet's or a moon's heat, a bad picture name, the map on a star,
+// touches it), a body on an orbit that takes no time to go round it, a real turn (Kepler's, as said) under the turn or over 100 times it
+// or not said, a body standing still with a real turn, a planet's or a moon's heat, a bad picture name, the map on a star,
 // on a body that doesn't spin, or on a body of a kind this game doesn't know, and a system with no star. Each must be LEFT OUT WHOLE,
 // with its words and nothing kept. Then what is read in spite of the unknown: a body of a later kind and one going round it left out and
 // counted, the rest read; a layout-1 record read as circles, each star at our sun's heat, no pictures; a later layout's longer header and
@@ -78,6 +79,7 @@ static StarSystem::Body MakeBody(int kind, const char *name, int parent, int siz
 	body.node = node;
 	body.axisTilt = axisTilt;
 	body.heat = (kind == StarSystem::kStar) ? StarSystem::kOurSunHeat : 0;
+	body.realTurn = (radius > 0) ? turn : 0;   // at real speed (a body standing still has none)
 	body.used = true;
 	return body;
 }
@@ -89,7 +91,8 @@ static void Picture(StarSystem::Body *body, const char *name)
 }
 
 // THE GOOD SYSTEM: two stars half a turn apart round the middle (the second smaller and cooler), a giant round both on a slight ellipse
-// with a picture, and a moon round the giant that the map stands on, on an ellipse of its own with a picture
+// with a picture, going round twice as fast as real, and a moon round the giant that the map stands on, on an ellipse of its own with a
+// picture
 static StarSystem::System GoodSystem()
 {
 	StarSystem::System system;
@@ -110,6 +113,7 @@ static StarSystem::System GoodSystem()
 	system.bodies[1].heat = 4400;
 	system.bodies[2].farthest = 190000;
 	system.bodies[2].closestAngle = 4500;
+	system.bodies[2].realTurn = 2 * 910300;   // the giant goes round twice as fast as Kepler's law has it
 	Picture(&system.bodies[2], "gas-giant");
 	system.bodies[3].farthest = 1200;
 	system.bodies[3].closestAngle = 27000;
@@ -131,7 +135,7 @@ static bool SameBody(const StarSystem::Body &a, const StarSystem::Body &b)
 	return a.kind == b.kind && memcmp(a.name, b.name, StarSystem::kNameBytes) == 0 && a.parent == b.parent && a.sizeKm == b.sizeKm && a.red == b.red
 		&& a.green == b.green && a.blue == b.blue && a.closest == b.closest && a.farthest == b.farthest && a.turn == b.turn && a.day == b.day
 		&& a.startAngle == b.startAngle && a.closestAngle == b.closestAngle && a.tilt == b.tilt && a.node == b.node && a.axisTilt == b.axisTilt
-		&& a.heat == b.heat && memcmp(a.picture, b.picture, StarSystem::kPictureNameBytes) == 0 && a.used == b.used;
+		&& a.heat == b.heat && a.realTurn == b.realTurn && memcmp(a.picture, b.picture, StarSystem::kPictureNameBytes) == 0 && a.used == b.used;
 }
 
 static bool SameSystem(const StarSystem::System &a, const StarSystem::System &b)
@@ -195,6 +199,17 @@ static void TestTheGoodRecord()
 	Check(SameSystem(read, system), "every number and name is read back as written");
 	Check(StarSystem::SunOf(read) == 0, "its wider, hotter star is the map's sun");
 
+	// THE REAL TURN, said in the record: the giant's turn is 9,103 hours and its real one 18,206, so it goes round twice as fast as real;
+	// the stars at real speed. And the proof's pair 25 million km apart: a turn of 42.35 hours, 473.4 by Kepler's law, 11.18 times
+	StarSystem::Body pair = read.bodies[0];
+
+	pair.turn = 4235;
+	pair.realTurn = 47340;
+	Check(read.bodies[2].realTurn == 1820600 && StarSystem::RealTurnHours(read.bodies[2]) == 18206.0 && StarSystem::SpeedUp(read.bodies[2]) == 2.0
+	      && StarSystem::SpeedUp(read.bodies[0]) == 1.0, "the giant's real turn read back, 18,206 hours, 2 times faster than real; a star at real speed, 1");
+	Check(fabs(StarSystem::SpeedUp(pair) - 11.178276) < 1e-6 && StarSystem::RealTurnHours(pair) == 473.4,
+	      "a turn of 42.35 hours that Kepler's law has at 473.4: 11.18 times faster than real");
+
 	// Write's own limits
 	std::vector<unsigned char> small(615);
 	StarSystem::System tooMany = system;
@@ -236,6 +251,7 @@ static void TestHostileRecords()
 	char const *const kStarHeat = "a star's heat is not 1,000 to 100,000 kelvin";
 	char const *const kOtherHeat = "a planet's or a moon's heat is not 0 (only a star's is read)";
 	char const *const kPictureWords = "a body's picture name is not 1 to 31 of a-z, 0-9 and -, then zeros, or is a device's name";
+	char const *const kRealTurnWords = "a body's real turn is under its turn, over 100 times it, or past 20 million hours";
 	char const *const kUnknownUnder = "the map stands on a body of a kind this AvPx doesn't know, or on one going round such a body";
 	int32_t const kNotANumber = 0x7FC00000;   // a float's "not a number", as bits: 2,143,289,344 as a whole number
 	int const kMoon = BodyAt(3);
@@ -334,6 +350,20 @@ static void TestHostileRecords()
 		  kTurnWords },
 		{ "a body on an orbit with a turn of 0", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTurnAt, 0); },
 		  "a body on an orbit takes no time to go round it" },
+		{ "a real turn one hundredth of an hour under its turn (slowed, not sped up)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant + StarSystem::kRealTurnAt, 910299); }, kRealTurnWords },
+		{ "a real turn one past 100 times its turn (sped up more than 100 times)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant + StarSystem::kRealTurnAt, 91030001); }, kRealTurnWords },
+		{ "a real turn of 0 (not said, which layout 2 must say)", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRealTurnAt, 0); },
+		  kRealTurnWords },
+		{ "a real turn of -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRealTurnAt, -1); }, kRealTurnWords },
+		{ "a real turn of a float's not-a-number bits", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kRealTurnAt, kNotANumber); },
+		  kRealTurnWords },
+		{ "a real turn past the most (a turn of 30,000,000 hundredths, its real turn 2,000,000,001, under 100 times it)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant + StarSystem::kTurnAt, 30000000); Put(b, kGiant + StarSystem::kRealTurnAt, 2000000001); }, kRealTurnWords },
+		{ "a star standing still at the middle (closest and farthest 0) with a real turn of 1", [](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(0) + StarSystem::kClosestAt, 0); Put(b, BodyAt(0) + StarSystem::kFarthestAt, 0); Put(b, BodyAt(0) + StarSystem::kRealTurnAt, 1); },
+		  "a body standing still has a real turn: it must be 0" },
 		{ "a start angle of 360 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kStartAngleAt, 36000); }, kAngleWords },
 		{ "a start angle of -0.01", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kStartAngleAt, -1); }, kAngleWords },
 		{ "a node angle of 360 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kNodeAt, 36000); }, kAngleWords },
@@ -463,11 +493,14 @@ static void TestTheUnknownSteppedOver()
 		one.farthest = one.closest;
 		one.closestAngle = 0;
 		one.heat = (one.kind == StarSystem::kStar) ? 5800 : 0;
+		one.realTurn = 0;
 		memset(one.picture, 0, sizeof(one.picture));
 	}
 
 	Check(reading.read && SameSystem(read, circles),
-	      "a layout-1 record (bodies of 100 bytes, 0xEE in their spare numbers): read as circles, each star at 5800 kelvin, no pictures");
+	      "a layout-1 record (bodies of 100 bytes, 0xEE in their spare numbers): read as circles, each star at 5800 kelvin, no real turn said, no pictures");
+	Check(reading.read && StarSystem::SpeedUp(read.bodies[2]) == 0.0 && StarSystem::RealTurnHours(read.bodies[2]) == 0.0,
+	      "and its giant's speed-up and real turn read 0: not said (so a sped-up layout-1 proof is never taken as real)");
 
 	// bytes after the record's end, as the next record's would be
 	std::vector<unsigned char> trailing = four;
@@ -527,6 +560,9 @@ static bool AllInRange(const StarSystem::System &system, std::string *wrong)
 			&& one.day <= 2000000000 && (one.closest == 0 || one.turn > 0) && one.startAngle >= 0 && one.startAngle <= 35999 && one.node >= 0
 			&& one.node <= 35999 && one.closestAngle >= 0 && one.closestAngle <= 35999 && one.tilt >= 0 && one.tilt <= 18000 && one.axisTilt >= 0
 			&& one.axisTilt <= 18000 && (star ? (one.heat >= 1000 && one.heat <= 100000) : one.heat == 0)
+			// a real turn from the turn to 100 times it, or 0: not said (a layout-1 record, which a changed version byte can make)
+			&& (one.closest == 0 ? one.realTurn == 0
+				: (one.realTurn == 0 || (one.realTurn >= one.turn && (long long)one.realTurn <= 100LL * one.turn && one.realTurn <= 2000000000)))
 			&& (StarSystem::NoPicture(one.picture) || StarSystem::PictureNameIsGood(one.picture))
 			&& (one.parent < 0 || 2000LL * one.closest > (long long)system.bodies[one.parent].sizeKm + one.sizeKm);
 
@@ -638,6 +674,7 @@ static void TestRandomBytes()
 				int const parent = (int)(next() % (unsigned)(which + 1)) - 1;
 				int const kind = 1 + (int)(next() % 4);
 				int const closest = (parent < 0 && (next() & 1u)) ? 0 : (int)(next() % 1000);
+				int const turn = (int)(next() % 100000);
 
 				Put(bytes, at + StarSystem::kKindAt, kind);
 				Put(bytes, at + StarSystem::kParentAt, parent);
@@ -647,7 +684,7 @@ static void TestRandomBytes()
 				Put(bytes, at + StarSystem::kGreenAt, (int)(next() % 256));
 				Put(bytes, at + StarSystem::kBlueAt, (int)(next() % 256));
 				Put(bytes, at + StarSystem::kClosestAt, closest);
-				Put(bytes, at + StarSystem::kTurnAt, (int)(next() % 100000));
+				Put(bytes, at + StarSystem::kTurnAt, turn);
 				Put(bytes, at + StarSystem::kDayAt, (int)(next() % 100000));
 				Put(bytes, at + StarSystem::kStartAngleAt, (int)(next() % 36001));
 				Put(bytes, at + StarSystem::kTiltAt, (int)(next() % 18001));
@@ -658,6 +695,8 @@ static void TestRandomBytes()
 				Put(bytes, at + StarSystem::kFarthestAt, (closest == 0 && (next() & 1u)) ? 0 : closest - 1 + (int)(next() % 1000));
 				Put(bytes, at + StarSystem::kClosestAngleAt, (int)(next() % 36001));
 				Put(bytes, at + StarSystem::kHeatAt, (kind == StarSystem::kStar) ? 999 + (int)(next() % 99003) : ((next() % 16 == 0) ? 1 : 0));
+				// a real turn of 1 to 3 times its turn, now and then 1 under it; 0 for a body standing still
+				Put(bytes, at + StarSystem::kRealTurnAt, (closest > 0) ? turn * (1 + (int)(next() % 3)) - ((next() % 32 == 0) ? 1 : 0) : 0);
 				unsigned char picture[StarSystem::kPictureNameBytes] = {};
 
 				if (next() & 1u)

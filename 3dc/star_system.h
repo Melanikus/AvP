@@ -70,8 +70,8 @@ namespace StarSystem
 	int const kHeatAt = 84;              // a star's heat at its face, in kelvin (our sun's is 5800); 0 for a planet or a moon
 	int const kFarthestAt = 88;          // the farthest it goes from its parent, in thousands of kilometres; the same as the closest: a circle
 	int const kClosestAngleAt = 92;      // where on its orbit its closest point is, in hundredths of a degree from its rising node
-	int const kBodySpareAt = 96;
-	int const kBodySpareInts = 1;
+	int const kRealTurnAt = 96;          // how long one turn would take by Kepler's law, in hundredths of a system hour, as the map maker
+	                                     // worked it out (the record holds no masses, so nothing here can): see RealTurnHours, below
 	int const kPictureAt = 100;          // the name of the picture drawn on it (PictureNameIsGood, below): all 0 for none
 	int const kPictureNameBytes = 32;
 	int const kLayout1BodyBytes = 100;
@@ -126,6 +126,7 @@ namespace StarSystem
 		int node;
 		int axisTilt;
 		int heat;
+		int realTurn;
 		unsigned char picture[kPictureNameBytes];   // all 0 for none
 		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
 	};
@@ -272,6 +273,21 @@ namespace StarSystem
 		}
 
 		return true;
+	}
+
+	// A BODY'S REAL TURN (layout 2): the names only, answering 0, so the new rows fail first; the next commit gives them their sums
+	int const kMostSpeedUp = 100;
+
+	inline double RealTurnHours(const Body &body)
+	{
+		(void)body;
+		return 0.0;
+	}
+
+	inline double SpeedUp(const Body &body)
+	{
+		(void)body;
+		return 0.0;
 	}
 
 	inline bool Between(int value, int lowest, int highest)
