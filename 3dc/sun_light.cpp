@@ -177,7 +177,8 @@ static void PlaceFromTheSystem()
 			// drawn (above), from the same sums that place them (StarSystem::SunCovered). The light, the shadows with it, the sky's light on
 			// the map and the glow round the sun take the part left (SunLight_ForThisFrame); and THE SKY DARKENS TOO (ruled 2026-12-08:
 			// "Sky darkens too"): the level's own sky takes it as well (SunLight_SkyLeft)
-			systemSunCovered = StarSystem::SunCovered(drawnSky, systemSkyCount, which);
+			// and none under a black hole, which has no eclipse (EclipseSums::SunCoverShown)
+			systemSunCovered = EclipseSums::SunCoverShown(StarSystem::SunCovered(drawnSky, systemSkyCount, which), SunLight_IsHole());
 		}
 	}
 
@@ -1779,7 +1780,8 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// A BODY IN FRONT OF THE SUN (2026-12-08: an eclipse by day showed the sun through the body in front of it): the way to the sun, as the
 	// camera sees it, and the cosines of its drawn disc's inner and outer edges (lightSun.psh's kDiscInsideDegrees and kDiscOutsideDegrees,
 	// 1.5 and 1.8 degrees, times its drawn width; a diffusing lattice spreads the sun's disc a little wider, which this doesn't follow).
-	// Each body nearer than the sun gets them
+	// Each body nearer than the sun gets them. Under a black hole none does: a hole has no eclipse (EclipseSums::SunCoverShown), and its
+	// shadow is drawn by its own pass, so the body is drawn over it as over the sky
 	float sunWay[3] = { 0.0f, 0.0f, 0.0f };
 	float sunInside = 3.0f, sunOutside = 2.0f;   // past any cosine: no disc to hide
 	double sunKm = -1.0;
@@ -1793,7 +1795,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
 
-		if (sky.body == systemSun)
+		if (sky.body == systemSun && !holeAsked)
 		{
 			// its drawn width in times ours (EclipseSums::DrawnWidth gives degrees across, to the middle of the soft edge each side)
 			double const sunDrawn = EclipseSums::DrawnWidth(sky.width, true, closer) / (2.0 * 1.65);
@@ -1818,7 +1820,8 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		sunAtHere = (systemSky[other].body == systemSun) ? other : sunAtHere;
 	}
 
-	for (int which = 0; which < systemSkyCount && sunAtHere >= 0; which++)
+	// and none covers a black hole (above)
+	for (int which = 0; which < systemSkyCount && sunAtHere >= 0 && !holeAsked; which++)
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
 		StarSystem::InTheSky const &sun = systemSky[sunAtHere];

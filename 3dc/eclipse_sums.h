@@ -61,6 +61,15 @@ namespace EclipseSums
 		return 1.0f - (float)SmoothBetween(0.0, 0.15, cover);
 	}
 
+	// A BLACK HOLE HAS NO ECLIPSE (2026-12-08: under a hole for a sun, the glare round a body crossing it lit the hole's black shadow). A
+	// hole's shadow is no disc of light to cover, and a hole gives no light to take. So the cover of the sun as the eclipse uses it (the
+	// light, the sky, the glare, the corona and the ring) is the cover worked out (StarSystem::SunCovered) held to 0 to 1, none for one
+	// that is not a number, and none at all under a black hole
+	inline double SunCoverShown(double cover, bool sunIsAHole)
+	{
+		return (!sunIsAHole && cover > 0.0) ? ((cover < 1.0) ? cover : 1.0) : 0.0;
+	}
+
 	// THE STARS' LIGHT LEFT: for count stars, each one's light on the map now (light: its share of the sun's, times what of its rays reach
 	// the map) and how much of it is covered (0 to 1), and its own colour. Gives the share of all their light left uncovered (1 when they give
 	// none: nothing to take), which the level's sky keeps, and the colour that light mixes to, its brightest part at 255 (0s for none).
