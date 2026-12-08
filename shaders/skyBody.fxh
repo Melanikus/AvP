@@ -1,7 +1,7 @@
 // skyBody.fxh: WHAT A STAR SYSTEM'S BODY'S TWO PASSES SHARE (2026-12-08, THE ECLIPSE'S LOOK AS ONE PASS). lightSkyBody.psh draws each body
-// on the sky; lightSkyEclipse.psh draws the eclipse's look, once a frame, for the body covering the sun most, straight after that body's own
-// pass (3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). Both read the same numbers for that body and find where each pixel is for it the
-// same way, here, so the two can never disagree about where the body or the sun is.
+// on the sky; lightSkyEclipse.psh draws the eclipse's look straight after the own pass of each body on the sun's disc (the covering-most
+// one with the whole look; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). Both read the same numbers for that body and find where each
+// pixel is for it the same way, here, so the two can never disagree about where the body or the sun is.
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY (the planets proof's way). Think of a flat card held square to the way to the body, one unit from
 // the eye. The pixel's look meets that card somewhere; how far that is from the card's middle, across and up, in times the body's radius

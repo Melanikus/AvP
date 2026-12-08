@@ -17,8 +17,8 @@
 // c6 its colour and the day's share; c7 its spin axis, and in .w a STAR's share of the sun's light.
 // Once for the pass: c8 to c11 the sky picture's lines and sizes; c12 to c15 the second sun's picture's, laid out as the sun's c3 to c6.
 // For a body in front of the sun: c17 and c18 per body, the sun's disc behind it, where the body hides the star. THE ECLIPSE'S LOOK is drawn
-// by its own pass, lightSkyEclipse.psh, once a frame for the body covering the sun most (its registers there: c19 to c21 and s6, sent for
-// every body). The registers for one body, and where a pixel is for it, are in skyBody.fxh, which both read.
+// by its own pass, lightSkyEclipse.psh, after the body covering the sun most and any other on the sun's disc (its registers there: c19
+// to c21 and s6, sent for every body). The registers for one body, and where a pixel is for it, are in skyBody.fxh, which both read.
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY: skyBody.fxh.
 
@@ -163,6 +163,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         onMap = colour.rgb * BodyColour.rgb * BodyLight.xyz * BodyAxis.w * here;
     }
 
-    // THE ECLIPSE'S LOOK, for the body covering the sun most, is added by its own pass straight after this one (lightSkyEclipse.psh)
+    // THE ECLIPSE'S LOOK, and the sky on this body's face over the sun's disc, are added by their own pass straight after this one when the
+    // body is on the sun's disc (lightSkyEclipse.psh)
     return float4(light * shown + onMap, hides * shown);
 }

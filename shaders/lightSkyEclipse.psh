@@ -1,16 +1,16 @@
-// THE ECLIPSE'S LOOK: the corona, the chromosphere, the diamond ring, the glare and the sky on a body's face over the sun's disc, for the body
-// covering a star system's sun most (3dc/eclipse_sums.h, CoveringBody). Written 2026-12-08 for the AvP port; its own pass since the same day
-// (THE ECLIPSE'S LOOK AS ONE PASS): before, it was in lightSkyBody.psh, run in every body's pass over the whole screen though only one body
-// ever used it.
+// THE ECLIPSE'S LOOK: the corona, the chromosphere, the diamond ring and the glare, for the body covering a star system's sun most
+// (3dc/eclipse_sums.h, CoveringBody), and the sky on a body's face over the sun's disc, for it and any other body on that disc. Written
+// 2026-12-08 for the AvP port; its own pass since the same day: before, it was in lightSkyBody.psh, run in every body's pass over the whole
+// screen though only the bodies on the sun's disc ever used it.
 //
-// HOW IT IS DRAWN (3dc/pixel_lights.cpp, PixelLights_AddSkyBodies): over the whole screen, once a frame, straight after the covering body's
-// own pass and before any nearer body's, with that body's numbers still on the card, and ADDED to the frame (the blend ONE / ONE): it gives
-// light and hides nothing.
+// HOW IT IS DRAWN (3dc/pixel_lights.cpp, PixelLights_AddSkyBodies): over the whole screen, straight after the own pass of each body it is for
+// (EclipseSums::LookPassAfter) and before any nearer body's, with that body's numbers still on the card, and ADDED to the frame (the blend
+// ONE / ONE): it gives light and hides nothing. For any but the covering-most body c19 is 0, so it adds only the sky on its face.
 // WHY THAT GIVES WHAT ONE PASS GAVE: the body's pass is drawn with the blend ONE / INVSRCALPHA, what it gives plus what is there times
 // (1 - its alpha), its light not times its alpha. Before, one pass gave (light + underBody + eclipseLight) * shown with alpha hides * shown:
-//     frame = (light + underBody + eclipseLight) * shown + frame * (1 - hides * shown)
-// Now the body's pass gives light * shown with the same alpha, and this pass adds (underBody + eclipseLight) * shown after it:
-//     frame = light * shown + frame * (1 - hides * shown)  +  (underBody + eclipseLight) * shown
+//     frame = (light + underBody + eclipseLight) * shown + onMap + frame * (1 - hides * shown)
+// Now the body's pass gives light * shown + onMap with the same alpha, and this pass adds (underBody + eclipseLight) * shown after it:
+//     frame = light * shown + onMap + frame * (1 - hides * shown)  +  (underBody + eclipseLight) * shown
 // the same sum, because the body's light is added as it is and not times its alpha. Only the frame's own rounding, between the two
 // writes, can differ by the last step, where both give light.
 //
@@ -25,7 +25,7 @@ struct PS_INPUT
 #include "lightShapes.fxh"
 #include "skyBody.fxh"
 
-// THE ECLIPSE'S LOOK (below): c19 and c20, for the body covering the sun most; all 0 for any other
+// THE ECLIPSE'S LOOK (below): c19 and c20, for the body covering the sun most; all 0 for any other (it then adds only the sky on its face)
 float4 Eclipse    : register(c19);  // .x THE CORONA's strength, 0 to 1; .y THE DIAMOND RING's; .z the sun's drawn radius on the card;
                                     // .w how much of the sun it covers, 0 to 1 (THE GLARE)
 float4 SunColour  : register(c20);  // .rgb: the sun's own colour, 0 to 1
@@ -101,7 +101,7 @@ float SkyOnScreen(float2 place)
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
-    // where this pixel is, for the body covering the sun most (skyBody.fxh): the same place, disc and sun's disc its own pass found
+    // where this pixel is, for the body this pass follows (skyBody.fxh): the same place, disc and sun's disc its own pass found
     BodyHere here = FindTheBodyHere(In.ScreenPlace);
     float3 ray        = here.ray;
     float  fromMiddle = here.fromMiddle;
