@@ -30,12 +30,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <array>
 #include <cmath>
 #include <functional>
 #include <string>
 #include <vector>
 
 #include "star_system.h"
+#include "star_system_layout2.h"   // layout 2's reader as it shipped, kept so layout 3 is proved not breaking (TestLayout3)
 
 static int checksDone = 0;
 static int checksFailed = 0;
@@ -440,11 +442,11 @@ static void TestTheUnknownSteppedOver()
 {
 	printf("THE UNKNOWN, stepped over\n");
 
-	// a body of a later kind (a comet, say: kind 4) going round the giant, and a body going round it
+	// a body of a later kind (a comet, say: kind 6; 4 and 5 are layout 3's black hole and pulsar) going round the giant, and a body going round it
 	StarSystem::System later = GoodSystem();
 
 	later.count = 6;
-	later.bodies[4] = MakeBody(4, "A LATER KIND", 2, 10, 200, 200, 200, 2000, 100, 0, 0, 0, 0, 0);
+	later.bodies[4] = MakeBody(6, "A LATER KIND", 2, 10, 200, 200, 200, 2000, 100, 0, 0, 0, 0, 0);
 	later.bodies[5] = MakeBody(StarSystem::kMoon, "ROUND THE LATER KIND", 4, 5, 100, 100, 100, 1, 100, 0, 0, 0, 0, 0);
 
 	std::vector<unsigned char> const bytes = Bytes(later);
@@ -459,10 +461,10 @@ static void TestTheUnknownSteppedOver()
 	}
 
 	Check(reading.read && reading.leftOut == 2 && !read.bodies[4].used && !read.bodies[5].used,
-	      "a body of a kind this game doesn't know (4) and a moon going round it: both left out, counted 2, the record still read");
+	      "a body of a kind this game doesn't know (6) and a moon going round it: both left out, counted 2, the record still read");
 	Check(firstFour, "and the four bodies it knows are read as written");
 
-	// a later layout: version 3, a header of 120 bytes and bodies of 170, each with numbers this game doesn't know after its own
+	// a later layout: version 4, a header of 120 bytes and bodies of 170, each with numbers this game doesn't know after its own
 	std::vector<unsigned char> const four = Bytes(good);
 	int const header = 120, each = 170;
 	std::vector<unsigned char> longer((size_t)(header + 4 * each), 0xEE);
@@ -474,12 +476,12 @@ static void TestTheUnknownSteppedOver()
 		memcpy(longer.data() + header + which * each, four.data() + BodyAt(which), (size_t)StarSystem::kBodyBytes);
 	}
 
-	Put(longer, 0, 3);
+	Put(longer, 0, 4);
 	Put(longer, StarSystem::kHeaderBytesAt, header);
 	Put(longer, StarSystem::kBodyBytesAt, each);
 	reading = StarSystem::Read(longer.data(), (int)longer.size(), &read);
 	Check(reading.read && SameSystem(read, good),
-	      "a later layout (3) with a longer header (120) and longer bodies (170), their new bytes 0xEE: what this layout knows is read as written");
+	      "a later layout (4) with a longer header (120) and longer bodies (170), their new bytes 0xEE: what this layout knows is read as written");
 
 	// A LAYOUT-1 RECORD (the slice-1 proof's maps hold one): its bodies are 100 bytes, and the four numbers at 84 to 99 were spare. It is read
 	// as circles (each farthest point its closest, the closest point's angle 0), each star at our sun's heat, a planet or a moon at 0, and
@@ -1247,6 +1249,232 @@ static void TestSunCovered()
 	      "two bodies covering its two sides, not overlapping each other there: the two lenses added (within 0.02)");
 }
 
+// LAYOUT 3 (2026-12-08; the table agreed that day, AvP-docs/tools/vasquez/star/layout3-table-20261208.txt): a body 148 bytes, its four new numbers at 132
+// to 147 (a pulsar's turns a minute and its beams, a planet's or a moon's air and its tint), and two new kinds: the BLACK HOLE (4), which is the sun, one at
+// most, round the middle, lighting nothing; and the PULSAR (5), one at most, never the sun. The numbers are this file's own, so the rows run on a layout-2
+// reader too (red), and match the reader's own once it knows them (static_assert in TestLayout3)
+int const k3BodyBytes = 148;
+int const k3PulseTurnsAt = 132;
+int const k3BeamsAt = 136;
+int const k3AirKindAt = 140;
+int const k3AirTintAt = 144;
+int const k3BlackHole = 4;
+int const k3Pulsar = 5;
+
+// A system's record in layout 3: what Write gives (any layout from 2), each body's first 132 bytes kept and the four new numbers put after them
+static std::vector<unsigned char> Layout3(const StarSystem::System &system, const std::vector<std::array<int32_t, 4>> &extras)
+{
+	std::vector<unsigned char> const written = Bytes(system);
+	int const header = StarSystem::NumberAt(written.data(), StarSystem::kHeaderBytesAt);
+	int const each = StarSystem::NumberAt(written.data(), StarSystem::kBodyBytesAt);
+	std::vector<unsigned char> out((size_t)(header + system.count * k3BodyBytes), 0);
+
+	memcpy(out.data(), written.data(), (size_t)header);
+
+	for (int which = 0; which < system.count; which++)
+	{
+		memcpy(out.data() + header + which * k3BodyBytes, written.data() + header + which * each, (size_t)(each < 132 ? each : 132));
+
+		for (int i = 0; i < 4 && which < (int)extras.size(); i++)
+		{
+			Put(out, header + which * k3BodyBytes + k3PulseTurnsAt + 4 * i, extras[(size_t)which][(size_t)i]);
+		}
+	}
+
+	Put(out, 0, 3);
+	Put(out, StarSystem::kBodyBytesAt, k3BodyBytes);
+	return out;
+}
+
+// Where body `which` starts in a layout-3 record from Layout3
+static int Body3(int which)
+{
+	return StarSystem::kHeaderBytes + which * k3BodyBytes;
+}
+
+// THE HOLE SYSTEM: the good system with its first star a black hole (heat 0: it lights nothing) and its second a pulsar (60 turns a minute, its beams on),
+// the giant with an air (1, EARTH) and the moon the map stands on with an air and a tint
+static std::vector<unsigned char> HoleRecord()
+{
+	std::vector<unsigned char> bytes = Layout3(GoodSystem(), { { 0, 0, 0, 0 }, { 60, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 3, 0x00336699 } });
+
+	Put(bytes, Body3(0) + StarSystem::kKindAt, k3BlackHole);
+	Put(bytes, Body3(0) + StarSystem::kHeatAt, 0);
+	Put(bytes, Body3(1) + StarSystem::kKindAt, k3Pulsar);
+	return bytes;
+}
+
+static void TestLayout3()
+{
+	printf("LAYOUT 3: the black hole, the pulsar, the air\n");
+
+	StarSystem::System read;
+	StarSystem::Reading reading;
+
+	// NOT BREAKING: today's reader (layout 2's, kept as it shipped: star_system_layout2.h) reads a layout-3 record. It steps over each body's 16 new bytes,
+	// and leaves out a body of a kind it doesn't know (4, 5) with whatever goes round it
+	{
+		StarSystemLayout2::System old;
+		std::vector<unsigned char> const known = Layout3(GoodSystem(), { { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 3, 0x00336699 } });
+		StarSystemLayout2::Reading const knownRead = StarSystemLayout2::Read(known.data(), (int)known.size(), &old);
+
+		Check(knownRead.read && knownRead.leftOut == 0 && old.count == 4 && old.bodies[2].sizeKm == 140000 && old.bodies[3].day == 17170,
+		      "layout 2's reader reads a layout-3 record of known kinds (with airs), every body as written: its new bytes stepped over");
+
+		std::vector<unsigned char> pulsar = known;
+
+		Put(pulsar, Body3(1) + StarSystem::kKindAt, k3Pulsar);
+		Put(pulsar, Body3(1) + k3PulseTurnsAt, 60);
+		Put(pulsar, Body3(1) + k3BeamsAt, 1);
+
+		StarSystemLayout2::Reading const pulsarRead = StarSystemLayout2::Read(pulsar.data(), (int)pulsar.size(), &old);
+
+		Check(pulsarRead.read && pulsarRead.leftOut == 1 && !old.bodies[1].used && old.bodies[0].used,
+		      "layout 2's reader reads one with a pulsar: the pulsar left out (counted 1), its star and the rest read: an old game shows the system without it");
+
+		std::vector<unsigned char> const hole = HoleRecord();
+		StarSystemLayout2::Reading const holeRead = StarSystemLayout2::Read(hole.data(), (int)hole.size(), &old);
+
+		Check(!holeRead.read && std::string(holeRead.why) == "it has no star",
+		      "and one whose sun is a black hole and whose other star is a pulsar: refused whole in its own words (it has no star), nothing read wrongly");
+	}
+
+	// THE HOLE SYSTEM, read by this reader
+	{
+		std::vector<unsigned char> const hole = HoleRecord();
+
+		reading = StarSystem::Read(hole.data(), (int)hole.size(), &read);
+		Check(reading.read && reading.leftOut == 0 && read.bodies[0].used && read.bodies[1].used,
+		      "a black hole and a pulsar are read, nothing left out");
+		Check(reading.read && read.bodies[0].kind == k3BlackHole && read.bodies[1].kind == k3Pulsar, "with their kinds, 4 and 5");
+		Check(reading.read && StarSystem::SunOf(read) == 0, "the black hole is the map's sun");
+
+		// a pulsar never a sun, a hole always: with the pulsar made a bright ordinary star, the hole is still the sun
+		std::vector<unsigned char> bright = hole;
+
+		Put(bright, Body3(1) + StarSystem::kKindAt, StarSystem::kStar);
+		Put(bright, Body3(1) + k3PulseTurnsAt, 0);
+		Put(bright, Body3(1) + k3BeamsAt, 0);
+		Put(bright, Body3(1) + StarSystem::kHeatAt, 40000);
+		reading = StarSystem::Read(bright.data(), (int)bright.size(), &read);
+		Check(reading.read && StarSystem::SunOf(read) == 0, "beside a star far brighter at the map, the black hole is still the sun");
+
+		// A HOLE LIGHTS NOTHING (the 12-06 ruling, sun_light.cpp: "blackholes light up nothing"): no planet or moon in the sky has the hole as its lamp
+		StarSystem::InTheSky sky[StarSystem::kMostBodies];
+		int const shown = reading.read ? StarSystem::SkyAt(read, StarSystem::ClockAt(read, 0), sky, StarSystem::kMostBodies) : 0;
+		bool neverTheHole = shown > 0;
+
+		for (int i = 0; i < shown; i++)
+		{
+			neverTheHole = neverTheHole && sky[i].lamp != 0;
+		}
+
+		Check(neverTheHole, "no body in the sky is lit by the black hole: its lamp is the star, never the hole");
+	}
+
+	// RULES, each refused whole with its words
+	struct Row
+	{
+		const char *reason;
+		std::function<void(std::vector<unsigned char> &)> make;
+		const char *why;
+	};
+
+	char const *const kPulseWords = "a pulsar's turns are not 1 to 120 a minute, or its beams not 0 or 1";
+	char const *const kOnlyPulsar = "a body that isn't a pulsar has turns or beams: they must be 0";
+	char const *const kAirWords = "a body's air is not 0 (not said) to 37, or its tint not 0 to 0xFFFFFF";
+	char const *const kAirOnStar = "a star, a black hole or a pulsar has an air or a tint: they must be 0";
+	char const *const kTintNoAir = "a body's air tint is said with no air: it must be 0";
+	char const *const kSecondPulsar = "a system has one pulsar at most";
+	char const *const kSecondHole = "a system has one black hole at most: it is the sun";
+	char const *const kHoleRound = "a black hole goes round the middle, as the system's sun, never round a body";
+	char const *const kHoleHeat = "a black hole's heat is not 0: it lights nothing";
+	char const *const kStandsOnHole = "the map stands on a black hole or a pulsar";
+	char const *const kNoSun = "it has no star or black hole";
+	int const kGiant3 = Body3(2);
+	int const kMoon3 = Body3(3);
+
+	std::vector<Row> const rows =
+	{
+		{ "a pulsar's turns 0", [](std::vector<unsigned char> &b) { Put(b, Body3(1) + k3PulseTurnsAt, 0); }, kPulseWords },
+		{ "a pulsar's turns 121 (past the flashing limit)", [](std::vector<unsigned char> &b) { Put(b, Body3(1) + k3PulseTurnsAt, 121); }, kPulseWords },
+		{ "a pulsar's turns -1", [](std::vector<unsigned char> &b) { Put(b, Body3(1) + k3PulseTurnsAt, -1); }, kPulseWords },
+		{ "a pulsar's beams 2", [](std::vector<unsigned char> &b) { Put(b, Body3(1) + k3BeamsAt, 2); }, kPulseWords },
+		{ "a pulsar's beams -1", [](std::vector<unsigned char> &b) { Put(b, Body3(1) + k3BeamsAt, -1); }, kPulseWords },
+		{ "a planet with turns", [=](std::vector<unsigned char> &b) { Put(b, kGiant3 + k3PulseTurnsAt, 60); }, kOnlyPulsar },
+		{ "a black hole with beams", [](std::vector<unsigned char> &b) { Put(b, Body3(0) + k3BeamsAt, 1); }, kOnlyPulsar },
+		{ "an air of -1", [=](std::vector<unsigned char> &b) { Put(b, kGiant3 + k3AirKindAt, -1); }, kAirWords },
+		{ "an air of 38 (past the 37 airs)", [=](std::vector<unsigned char> &b) { Put(b, kGiant3 + k3AirKindAt, 38); }, kAirWords },
+		{ "a tint of -1", [=](std::vector<unsigned char> &b) { Put(b, kMoon3 + k3AirTintAt, -1); }, kAirWords },
+		{ "a tint past 0xFFFFFF (a top byte)", [=](std::vector<unsigned char> &b) { Put(b, kMoon3 + k3AirTintAt, 0x01000000); }, kAirWords },
+		{ "a tint with no air", [=](std::vector<unsigned char> &b) { Put(b, kGiant3 + k3AirKindAt, 0); Put(b, kGiant3 + k3AirTintAt, 0x00102030); }, kTintNoAir },
+		{ "a pulsar with an air", [](std::vector<unsigned char> &b) { Put(b, Body3(1) + k3AirKindAt, 1); }, kAirOnStar },
+		{ "a black hole with a tint", [](std::vector<unsigned char> &b) { Put(b, Body3(0) + k3AirKindAt, 1); Put(b, Body3(0) + k3AirTintAt, 5); }, kAirOnStar },
+		{ "a second pulsar (the giant)", [=](std::vector<unsigned char> &b)
+		  { Put(b, kGiant3 + StarSystem::kKindAt, k3Pulsar); Put(b, kGiant3 + StarSystem::kHeatAt, 4000); Put(b, kGiant3 + k3PulseTurnsAt, 30);
+		    Put(b, kGiant3 + k3AirKindAt, 0); }, kSecondPulsar },
+		{ "a second black hole (the pulsar made one)", [](std::vector<unsigned char> &b)
+		  { Put(b, Body3(1) + StarSystem::kKindAt, k3BlackHole); Put(b, Body3(1) + StarSystem::kHeatAt, 0); Put(b, Body3(1) + k3PulseTurnsAt, 0);
+		    Put(b, Body3(1) + k3BeamsAt, 0); }, kSecondHole },
+		{ "a black hole's heat 100", [](std::vector<unsigned char> &b) { Put(b, Body3(0) + StarSystem::kHeatAt, 100); }, kHoleHeat },
+		{ "the map on the pulsar", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kStandsOnAt, 1); Put(b, Body3(1) + StarSystem::kDayAt, 100); }, kStandsOnHole },
+		{ "the map on the black hole", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kStandsOnAt, 0); Put(b, Body3(0) + StarSystem::kDayAt, 100); }, kStandsOnHole },
+		{ "a pulsar and no star or hole (the hole made a planet)", [](std::vector<unsigned char> &b)
+		  { Put(b, Body3(0) + StarSystem::kKindAt, StarSystem::kPlanet); }, kNoSun },
+	};
+
+	for (Row const &row : rows)
+	{
+		std::vector<unsigned char> bytes = HoleRecord();
+
+		row.make(bytes);
+		reading = StarSystem::Read(bytes.data(), (int)bytes.size(), &read);
+		Check(!reading.read && std::string(reading.why) == row.why && NothingKept(read), std::string("refused whole: ") + row.reason + " (" + row.why + ")");
+	}
+
+	// A BLACK HOLE ROUND A BODY: a star at the middle, the hole going round it, refused (the hole made body 1 round the star 0)
+	{
+		StarSystem::System starFirst = GoodSystem();
+
+		starFirst.bodies[0].closest = 0;
+		starFirst.bodies[0].farthest = 0;
+		starFirst.bodies[0].turn = 0;
+		starFirst.bodies[0].realTurn = 0;
+		starFirst.bodies[1].parent = 0;
+		starFirst.bodies[1].closest = 30000;
+		starFirst.bodies[1].farthest = 30000;
+
+		std::vector<unsigned char> bytes = Layout3(starFirst, {});
+
+		Put(bytes, Body3(1) + StarSystem::kKindAt, k3BlackHole);
+		Put(bytes, Body3(1) + StarSystem::kHeatAt, 0);
+		reading = StarSystem::Read(bytes.data(), (int)bytes.size(), &read);
+		Check(!reading.read && std::string(reading.why) == kHoleRound, std::string("refused whole: a black hole going round a star (") + kHoleRound + ")");
+	}
+
+	// READ: the limits themselves, a planet round the hole, the most airs and tint
+	{
+		std::vector<unsigned char> edges = HoleRecord();
+
+		Put(edges, Body3(1) + k3PulseTurnsAt, 120);
+		Put(edges, Body3(1) + k3BeamsAt, 0);
+		Put(edges, kMoon3 + k3AirKindAt, 37);
+		Put(edges, kMoon3 + k3AirTintAt, 0x00FFFFFF);
+		reading = StarSystem::Read(edges.data(), (int)edges.size(), &read);
+		Check(reading.read, "a pulsar of 120 turns with its beams off, and a moon of the 37th air with the tint 0xFFFFFF: read");
+
+		Put(edges, Body3(1) + k3PulseTurnsAt, 1);
+		reading = StarSystem::Read(edges.data(), (int)edges.size(), &read);
+		Check(reading.read, "a pulsar of 1 turn a minute: read");
+
+		std::vector<unsigned char> round = HoleRecord();
+
+		Put(round, kGiant3 + StarSystem::kParentAt, 0);
+		reading = StarSystem::Read(round.data(), (int)round.size(), &read);
+		Check(reading.read && read.bodies[2].parent == 0, "a planet going round the black hole, its sun, is read");
+	}
+}
+
 int main()
 {
 	TestTheGoodRecord();
@@ -1257,6 +1485,7 @@ int main()
 	TestTheSums();
 	TestStarKinds();
 	TestSunCovered();
+	TestLayout3();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
