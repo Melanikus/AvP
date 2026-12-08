@@ -136,7 +136,7 @@ param(
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
     [switch]$HoldFire,     # in a watched fight he never fires, so that the alien reaches him
-    [int]$LookSun = 0,     # he looks at the sun and follows it for this many seconds, 1 to 600, by night too (the horizon over it), before the run ends: at the end of a walk, or with no walk from where the level starts him (looksun=)
+    [int]$LookSun = 0,     # he looks at the sun and follows it for this many seconds, 1 to 1800, by night too (the horizon over it), before the run ends: at the end of a walk, or with no walk from where the level starts him (looksun=)
     [string]$LookSystem = '',   # looksystem=pair: -LookSun follows the middle the level's star system's two stars go round, not the sun ("All tests for binaries must face the gravity midpoint")
     [switch]$Still,        # on a walk (-WalkFrom, -WalkTo) or with -LookSun, the level's own aliens and other creatures are kept still, so none kills him before the pictures (still=yes)
     [string]$Every = '',    # seconds between the aliens of -Together, like 0.5, as a level's generator sends them. Left out, they all come at once
