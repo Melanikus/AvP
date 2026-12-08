@@ -678,6 +678,10 @@ static void CheckTheGame()
 	size_t const warmed = (setSystem == std::string::npos) ? setSystem : sun.find("planetPictures.For(", setSystem);
 	Check(warmed != std::string::npos && warmed < sun.find("\n}", setSystem), "and asks for them as the level's star system is put on, so the first frame reads no file");
 
+	// the body the map stands on is never on its own sky, so a picture named on it would cost a try and its bytes, and never be drawn
+	size_t const skipped = (setSystem == std::string::npos) ? setSystem : sun.find("which != systemNow.standsOn", setSystem);
+	Check(skipped != std::string::npos && skipped < warmed, "but not for the body the map stands on, which is never on its own sky");
+
 	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
 	size_t const pass = lights.find("void PixelLights_AddSkyBodies(");
 	size_t const bound = (pass == std::string::npos) ? pass : lights.find("device->SetTexture(kSamplerBodyPicture, pictures[body]);", pass);
@@ -686,8 +690,13 @@ static void CheckTheGame()
 		"the sky's pass puts each body's picture on its sampler, and tells the game's own texture setter it did");
 
 	std::string const shader = ReadSourceFile("shaders/lightSkyBody.psh");
-	Check(shader.find("sampler2D BodyPicture : register(s3);") != std::string::npos && shader.find("tex2D(BodyPicture, 0.5f + 0.5f * onDisc)") != std::string::npos,
+	Check(shader.find("sampler2D BodyPicture : register(s3);") != std::string::npos && shader.find("tex2D(BodyPicture, 0.5f + 0.5f * onPicture)") != std::string::npos,
 		"the shader reads the picture on s3, its disc edge to edge on the body's");
+
+	// its top along the body's north: the way the spin axis points on its face (c7.xy, across and up), as a giant's drawn bands follow it
+	Check(shader.find("float2 north = (axisLength > 0.001f) ? BodyAxis.xy / axisLength : float2(0.0f, 1.0f);") != std::string::npos
+		&& shader.find("float2 onPicture = float2(north.y * onDisc.x + north.x * onDisc.y, -north.x * onDisc.x + north.y * onDisc.y);") != std::string::npos,
+		"and turns it so its top lies along the way the body's spin axis points on its face, or the sky's up for a body seen pole-on");
 }
 
 int main()
