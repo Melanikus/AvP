@@ -285,7 +285,7 @@ static void TestTheGame()
 	// A load reads it before any block can change the level, and goes on only for this level and this copy of it
 	std::string const loading = SourceSlice(savegame, "void LoadSavedGame()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const unpacked = loading.find("LoadInfo.BufferPos = LoadInfo.BufferStart;");
-	size_t const held = loading.find("if (!terminal_error && !TheSaveIsForThisLevel())\n\t{\n\t\tterminal_error = TRUE;\n\t}");
+	size_t const held = loading.find("if (!terminal_error && !TheSaveIsForThisLevel(save_slot->CustomMapName[0] != 0))\n\t{\n\t\tterminal_error = TRUE;\n\t}");
 	size_t const blocks = loading.find("while(LoadInfo.BufferSpaceLeft && !terminal_error)");
 	Check(unpacked != std::string::npos && held != std::string::npos && blocks != std::string::npos && unpacked < held && held < blocks,
 		"a load is held to the record once the body is unpacked, and before any of its blocks are loaded");
@@ -308,7 +308,7 @@ static void TestTheGame()
 
 	// Each level is noted as it loads, from the loader's own size and sum
 	size_t const sumLine = system.find("LogString(LevelFileSum_Line(file_and_path, avp_rif_file_sum(env_rif)));");
-	size_t const noted = system.find("LevelFileSum const levelSum = avp_rif_file_sum(env_rif);\n\t\tSaveGame_NoteTheLevel(Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);");
+	size_t const noted = system.find("SaveGame_NoteTheLevel(CustomMaps_Playing() ? kSaveLevelCustomMapName : Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);");
 	Check(sumLine != std::string::npos && noted != std::string::npos && sumLine < noted && noted < system.find("copy_rif_data(env_rif, CCF_ENVIRONMENT"),
 		"each level is noted as it loads: its name from the game's list, and the loader's own size and sum, with no second sum");
 	std::string const noting = SourceSlice(savegame, "void SaveGame_NoteTheLevel(const char *name, unsigned int fileBytes, const unsigned char sum[16])\n{", "\n}\n",

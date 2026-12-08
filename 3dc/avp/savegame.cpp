@@ -483,9 +483,16 @@ static void SaveLevelIdentity(void)
 // at all (a save made before saves had one, which loads as it always did). A record that's refused as it's read, one of another level or
 // another copy of this one, or one on a level with no record of its own to compare it with, stops the load. A record is used up here, so
 // the blocks after it load as before.
-static bool TheSaveIsForThisLevel(void)
+static bool TheSaveIsForThisLevel(bool customMapSave)
 {
 	SAVE_BLOCK_HEADER const *const header = (SAVE_BLOCK_HEADER const *)LoadInfo.BufferPos;
+
+	// A custom map's save (AvP #419; added 2026-12-08 for the AvP port) is never one made before records: it always has one, or isn't loaded
+	if (customMapSave && (LoadInfo.BufferSpaceLeft < (int)sizeof(SAVE_BLOCK_HEADER) || header->type != SaveBlock_LevelIdentity))
+	{
+		LogString("save: not loaded: a custom map's save always has a level record first, and this one has none");
+		return false;
+	}
 
 	if (LoadInfo.BufferSpaceLeft < (int)sizeof(SAVE_BLOCK_HEADER) || header->type != SaveBlock_LevelIdentity)
 	{
@@ -870,7 +877,7 @@ void LoadSavedGame()
 
 	// The level record, first in the body, before any block can change the level (added 2026-11-10 by Melanikus for the AvP port,
 	// SAVE-HOSTILE-1 part c): a save for another level, or another copy of this one, isn't loaded
-	if (!terminal_error && !TheSaveIsForThisLevel())
+	if (!terminal_error && !TheSaveIsForThisLevel(save_slot->CustomMapName[0] != 0))
 	{
 		terminal_error = TRUE;
 	}

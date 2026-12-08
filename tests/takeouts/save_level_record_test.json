@@ -109,8 +109,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/savegame.cpp",
-					"from": "if (!terminal_error && !TheSaveIsForThisLevel())",
-					"to": "if (false && !TheSaveIsForThisLevel())"
+					"from": "if (!terminal_error && !TheSaveIsForThisLevel(save_slot->CustomMapName[0] != 0))",
+					"to": "if (false && !TheSaveIsForThisLevel(save_slot->CustomMapName[0] != 0))"
 				}
 			]
 		},
@@ -194,7 +194,7 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/system.cpp",
-					"from": "\t\tSaveGame_NoteTheLevel(Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);\n",
+					"from": "\t\tSaveGame_NoteTheLevel(CustomMaps_Playing() ? kSaveLevelCustomMapName : Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);\n",
 					"to": ""
 				}
 			]
