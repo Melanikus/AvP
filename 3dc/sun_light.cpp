@@ -98,6 +98,28 @@ static int systemSkyCount = 0;
 static double systemSunWidth = 0.0;   // how wide the sun looks, in degrees: its true width on the sky
 static double systemHours = 0.0;      // the system's hour, for the log
 
+// A PROOF, NEVER MERGED (2026-12-08, for the level editor's Sky Map: one clock for its map of the orbits and its sky). The steps added to the
+// system's running clock (SunLight_SystemClockSet), and the clock held still (SunLight_SystemClockHold) at systemClockHeldAt. A system put on
+// starts with neither, so the game's own clock is as it was
+static int64_t systemClockAdded = 0;
+static bool systemClockHeld = false;
+static int64_t systemClockHeldAt = 0;
+static int64_t const kSystemClockMost = (int64_t)1 << 53;   // the clock is kept under this, so a double counts every step of it exactly
+
+// The system's clock at the machine's clock now: its own (ClockAt, from the moment it started; 0 before it has) plus the steps added, or where it
+// is held; always 0 to under kSystemClockMost
+static int64_t SystemClockAt(ULONGLONG now)
+{
+	if (systemClockHeld)
+	{
+		return systemClockHeldAt;
+	}
+
+	int64_t const running = StarSystem::ClockAt(systemNow, systemStartedAt ? now - systemStartedAt : 0) + systemClockAdded;
+
+	return (running < 0) ? 0 : (running >= kSystemClockMost ? kSystemClockMost - 1 : running);
+}
+
 // Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
 // inside is on no sky at all: it is taken as far under the horizon, a night
 static void PlaceFromTheSystem()
@@ -116,7 +138,7 @@ static void PlaceFromTheSystem()
 		return;
 	}
 
-	int64_t const clock = StarSystem::ClockAt(systemNow, now - systemStartedAt);
+	int64_t const clock = SystemClockAt(now);
 
 	systemSkyAt = now;
 	systemHours = StarSystem::HoursAt(systemNow, clock);
@@ -676,6 +698,9 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemOn = false;
 	systemSkyCount = 0;
 	systemStartedAt = 0;
+	systemClockAdded = 0;
+	systemClockHeld = false;
+	systemClockHeldAt = 0;
 
 	if (!system || StarSystem::SunOf(*system) < 0)
 	{
@@ -697,6 +722,70 @@ void SunLight_SetSystem(const StarSystem::System *system)
 bool SunLight_SkyBodiesUp()
 {
 	return systemOn;
+}
+
+// A PROOF, NEVER MERGED (2026-12-08): the system's one clock, read, set and held (sun_light.h)
+int64_t SunLight_SystemClockNow()
+{
+	return systemOn ? SystemClockAt(GetTickCount64()) : 0;
+}
+
+void SunLight_SystemClockSet(int64_t clock)
+{
+	if (!systemOn)
+	{
+		return;
+	}
+
+	ULONGLONG const now = GetTickCount64();
+
+	// the clock starts now if no frame has started it yet, so what is set here is what the first frame reads
+	if (!systemStartedAt)
+	{
+		systemStartedAt = now;
+		LogString("sun: the star system's clock starts now");
+	}
+
+	int64_t const wanted = (clock < 0) ? 0 : (clock >= kSystemClockMost ? kSystemClockMost - 1 : clock);
+
+	if (systemClockHeld)
+	{
+		systemClockHeldAt = wanted;
+	}
+	else
+	{
+		systemClockAdded = wanted - StarSystem::ClockAt(systemNow, now - systemStartedAt);
+	}
+
+	systemSkyAt = 0;   // the sky worked out again at the next frame, at the clock set
+}
+
+void SunLight_SystemClockHold(bool held)
+{
+	if (!systemOn || held == systemClockHeld)
+	{
+		return;
+	}
+
+	int64_t const at = SystemClockAt(GetTickCount64());
+
+	systemClockHeld = held;
+
+	if (held)
+	{
+		systemClockHeldAt = at;
+	}
+	else
+	{
+		SunLight_SystemClockSet(at);   // let run again from where it was held
+	}
+
+	systemSkyAt = 0;
+}
+
+bool SunLight_SystemClockHeld()
+{
+	return systemOn && systemClockHeld;
 }
 
 // A PROOF, NEVER MERGED (2026-12-08, the level editor's "From the ground" view, sun_light.h): the sky the sun's pass placed last, read only

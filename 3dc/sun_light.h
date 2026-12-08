@@ -21,6 +21,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 namespace SunSums
@@ -1953,6 +1954,16 @@ namespace StarSystem
 
 int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours);
 const char *SunLight_SystemBodyName(int body, int *length);
+
+// A PROOF, NEVER MERGED (2026-12-08, for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
+// in its own steps (star_system.h ClockAt): SunLight_SystemClockNow reads it this moment (0 with no system on); SunLight_SystemClockSet makes it
+// read clock from now on, running on from there (or held there, if held); SunLight_SystemClockHold holds it still (true) or lets it run on
+// from where it was held (false); SunLight_SystemClockHeld says whether it is held. Always 0 to under 2^53. A system put on
+// (SunLight_SetSystem) starts its clock again, running, as the game always has.
+int64_t SunLight_SystemClockNow();
+void SunLight_SystemClockSet(int64_t clock);
+void SunLight_SystemClockHold(bool held);
+bool SunLight_SystemClockHeld();
 
 // THE SUN FOR ANOTHER SHADER. Anything drawn outside the surface pictures (the water, which is seen through) can't be lit by the sun's
 // pass over the screen, so its own shader has to do the sun's sum itself. This gives it what that sum needs for this frame: the same
