@@ -28,8 +28,9 @@ float4 Ball      : register(c8);   // .xyz: the ball's middle in the camera's vi
 float4 DepthSums : register(c9);   // .x and .y: the projection's depth: a place in the view at z is at x + y / z (d3d.matProjection's _33 and _43)
 float4 Part      : register(c10);  // .x: 0 for the shadow, 1 for the light round it (above)
 float4 Extra     : register(c11);  // .x: how far the gas has turned, 0 to under 1. .y: the disc's tilt, its rise for one unit across (the sky's
-                                   // Hole.y). .z: how much brighter than its own the disc is drawn (the sky's Hole.z). .w: the shadow's radius
-                                   // as a share of the ball's, more than 0 and at most 1
+                                   // Hole.y). .z: how many times its colour the disc is drawn, less 1: the sky's DiscColour strength and its
+                                   // night's Hole.z in one (sky_map_balls.cpp). .w: the shadow's radius as a share of the ball's, more than 0
+                                   // and at most 1
 
 // Where the glow has faded out, in shadow radii: picked, past the gas's outer edge (kGasTo, 5.6); 3dc/editor_sky_map.cpp's square reaches
 // beyond it
@@ -55,10 +56,11 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     float  toward = dot(ray, BodyWay.xyz);
     float2 onBall = BodyOnDisc(ray, toward);
 
-    // the same place round the hole, in shadow radii, up being up (BodyOnDisc counts down the face, so its second number is turned over:
-    // without it the near half of the disc crossed the shadow's top, seen 2026-12-08), with the disc's tilt in it as the sky's
+    // the same place round the hole, in shadow radii, with the disc's tilt in it as the sky's. In the editor's view (its up turned over)
+    // BodyOnDisc counts across to the left and down the face, a half turn from the sky's, so both numbers are turned back: checked against
+    // the gold standard's film, 2026-12-08 (the near half low across the shadow, the disc rising to the right, its brighter side on the right)
     float  share  = clamp(Extra.w, 0.01f, 1.0f);
-    float2 onHole = float2(onBall.x, -onBall.y) / share;
+    float2 onHole = -onBall / share;
     onHole.y += Extra.y * onHole.x;
 
     // the hole's own look here (holeLook.fxh); every look at the ball is toward it
