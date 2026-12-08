@@ -1192,4 +1192,100 @@ namespace StarSystem
 
 		return count;
 	}
+
+	// HOW MUCH OF A SUN IS COVERED (ruling 3, 2026-12-07: "a moon in front of a sun dims the map's light by the part it covers"): the part
+	// of the sun's disc on the sky (sky[sunEntry], at its true width) that bodies NEARER than it cover, 0 to 1. Found by looking: a grid of
+	// kCoverSamples by kCoverSamples points is laid across the sun's disc, on the flat square to the way to it (where a circle round that way
+	// stays a circle), and each point inside the disc counts as covered when it lies on any nearer body's disc, so two bodies over the same
+	// part count it once. Good to about one point in a hundred at the edges (star_system_test, HOW MUCH OF A SUN IS COVERED). A body that
+	// can't reach the disc (its middle farther off than the two half-widths added) is passed over first, so a sky with nothing near its sun
+	// costs nothing.
+	int const kCoverSamples = 96;
+
+	inline double SunCovered(const InTheSky *sky, int count, int sunEntry)
+	{
+		if (!sky || sunEntry < 0 || sunEntry >= count)
+		{
+			return 0.0;
+		}
+
+		InTheSky const &sun = sky[sunEntry];
+		double const sunRadius = sun.width / 2.0 * kDegree;
+
+		if (!(sunRadius > 0.0 && sunRadius < 1.5))
+		{
+			return 0.0;
+		}
+
+		auto wayOf = [](const InTheSky &body) { return Way { body.way[0], body.way[1], body.way[2] }; };
+		auto apart = [](Way a, Way b) { double const dot = DotOf(a, b); return acos(dot > 1.0 ? 1.0 : dot < -1.0 ? -1.0 : dot); };
+		Way const toSun = wayOf(sun);
+
+		// the nearer bodies that reach its disc: their ways, and the cosine of their half-widths
+		Way nearWays[kMostBodies];
+		double nearReach[kMostBodies];
+		int nearCount = 0;
+
+		for (int which = 0; which < count && nearCount < kMostBodies; which++)
+		{
+			InTheSky const &body = sky[which];
+			double const radius = body.width / 2.0 * kDegree;
+
+			if (which == sunEntry || !(body.distanceKm < sun.distanceKm) || !(radius > 0.0) || !(apart(wayOf(body), toSun) < sunRadius + radius))
+			{
+				continue;
+			}
+
+			nearWays[nearCount] = wayOf(body);
+			nearReach[nearCount] = cos(radius);
+			nearCount++;
+		}
+
+		if (nearCount == 0)
+		{
+			return 0.0;
+		}
+
+		// two ways across the sun's disc, square to the way to it and to each other
+		Way const helper = (fabs(toSun.y) < 0.9) ? Way { 0.0, 1.0, 0.0 } : Way { 1.0, 0.0, 0.0 };
+		Way across = { helper.y * toSun.z - helper.z * toSun.y, helper.z * toSun.x - helper.x * toSun.z, helper.x * toSun.y - helper.y * toSun.x };
+
+		across = Times(across, 1.0 / Length(across));
+
+		Way const up = { toSun.y * across.z - toSun.z * across.y, toSun.z * across.x - toSun.x * across.z, toSun.x * across.y - toSun.y * across.x };
+		double const flatRadius = tan(sunRadius);
+		int inside = 0, covered = 0;
+
+		for (int row = 0; row < kCoverSamples; row++)
+		{
+			for (int column = 0; column < kCoverSamples; column++)
+			{
+				double const x = (column + 0.5) / kCoverSamples * 2.0 - 1.0;
+				double const y = (row + 0.5) / kCoverSamples * 2.0 - 1.0;
+
+				if (x * x + y * y > 1.0)
+				{
+					continue;
+				}
+
+				inside++;
+
+				Way point = Plus(toSun, Plus(Times(across, x * flatRadius), Times(up, y * flatRadius)));
+
+				point = Times(point, 1.0 / Length(point));
+
+				// (each, never "near": the game's own code makes near a macro, as it does far, min and max)
+				for (int each = 0; each < nearCount; each++)
+				{
+					if (DotOf(point, nearWays[each]) > nearReach[each])
+					{
+						covered++;
+						break;
+					}
+				}
+			}
+		}
+
+		return (inside > 0) ? (double)covered / (double)inside : 0.0;
+	}
 }

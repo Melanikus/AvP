@@ -150,4 +150,7 @@ void D3D_Rectangle(int x0, int y0, int x1, int y1, int r, int g, int b, int a);
 
 extern void InitForceField();
 
+// How bright the level's stars are drawn, 0 to 1: as asked at the console (SKYSTARS), or as the sun leaves them (d3d_render.cpp)
+float SkyLook_StarsShown();
+
 #endif
