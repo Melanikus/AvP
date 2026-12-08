@@ -1931,7 +1931,7 @@ void SunLight_KeepSky();
 // its sun (StarSystem::SunOf, the widest star) has that star's colour and stands where the system's clock puts it on the map's sky, and
 // its disc is as wide as the star looks from there; the system's other bodies are drawn on the sky after the sun's pass (SunLight_Draw),
 // on a night with the sun down too. The system's clock starts at the first frame that asks where the sun is. The system is copied, so
-// the caller's may go. A null, or a system with no star, takes it off: the sun then stands where it was put last.
+// the caller's may go. It must be one StarSystem::Read gave back as read: Read checks every number, and nothing here checks one again. A null, or a system with no star, takes it off: the sun then stands where it was put last.
 // SunLight_SkyBodiesUp says whether a system is on.
 namespace StarSystem
 {

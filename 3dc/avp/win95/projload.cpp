@@ -4685,6 +4685,42 @@ static void PutOnTheLevelsSystem(char const *file)
 	SunLight_SetSystem(&levelSystem);
 	LogString("AvPx data, " + std::string(file) + ": the level's star system is on: \"" + levelSystem.name + "\", its sun \""
 			  + levelSystem.bodies[StarSystem::SunOf(levelSystem)].name + "\", one system hour lasting " + std::to_string(levelSystem.pace) + " ms");
+
+	// A TURN SPED UP IS SAID, never hidden (star_system.h, A BODY'S REAL TURN): once, as the level starts, for every body that goes round
+	// faster than Kepler's law has it, and once when a layout-1 record says nothing of it
+	bool notSaid = false;
+
+	for (int which = 0; which < levelSystem.count; which++)
+	{
+		StarSystem::Body const &one = levelSystem.bodies[which];
+		double const speedUp = StarSystem::SpeedUp(one);
+
+		if (!one.used || one.closest == 0)
+		{
+			continue;
+		}
+
+		if (speedUp == 0.0)
+		{
+			notSaid = true;
+			continue;
+		}
+
+		if (speedUp > 1.0)
+		{
+			char said[200] = { 0 };
+
+			_snprintf(said, sizeof(said) - 1, "\" goes round %.2f times faster than real (Kepler's law: %.2f hours a turn; set: %.2f)", speedUp,
+				StarSystem::RealTurnHours(one), (double)one.turn / 100.0);
+			LogString("AvPx data, " + std::string(file) + ": the level's star system: \"" + one.name + said);
+		}
+	}
+
+	if (notSaid)
+	{
+		LogString("AvPx data, " + std::string(file) + ": the level's star system: how fast its bodies go round against Kepler's law is not said "
+				  "(a layout-1 record)");
+	}
 }
 
 static void ShareTheFallsAndTiles(char const *file, bool withSounds);   // below: the falls' shares and the card's tiles, after the walk
