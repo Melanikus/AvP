@@ -104,11 +104,11 @@ float4 SkyBentByHole(float3 ray, float towardHole, float3 holeX, float3 holeY, f
     // is read at
     float  ahead   = max(bentRay.z, kBendLeastAhead);
     float2 onView  = bentRay.xy / (ahead * max(Screen.zw, kBendLeastAhead));
-    float2 place   = float2(0.5f + 0.5f * onView.x, 0.5f - 0.5f * onView.y) + 0.5f * Screen.xy;
-    float  inside  = saturate(min(min(place.x, 1.0f - place.x), min(place.y, 1.0f - place.y)) / kBendEdge) * step(kBendLeastAhead, bentRay.z);
+    float4 places  = PlacesOfLook(onView);   // .xy where to read, .zw on the view's own box (lightShapes.fxh)
+    float  inside  = saturate(min(min(places.z, 1.0f - places.z), min(places.w, 1.0f - places.w)) / kBendEdge) * step(kBendLeastAhead, bentRay.z);
 
     // the frame there, and whether a wall is there. The place is kept on the picture whatever it is
-    float4 there   = float4(saturate(place), 0.0f, 0.0f);
+    float4 there   = float4(saturate(places.xy), 0.0f, 0.0f);
     float3 sky     = tex2Dlod(FrameNow, there).rgb;
     float  wall    = tex2Dlod(Colours, there).a;
 

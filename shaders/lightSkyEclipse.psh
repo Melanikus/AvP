@@ -83,20 +83,21 @@ static const float kRingBright   = 3.0f;
 static const float kRingSpot     = 0.10f;
 static const float kRingHalo     = 0.45f;
 
-// WHERE A POINT ON THE SUN'S CARD IS ON THE SCREEN (as lightBend.fxh finds one): its place on the screen's pictures, 0 to 1 across each way
-float2 ScreenPlaceOfCard(float3 cardRay)
+// WHERE A POINT ON THE SUN'S CARD IS ON THE SCREEN (as lightBend.fxh finds one): .xy its place on the screen's pictures, .zw on the view's own box,
+// each 0 to 1 across each way (lightShapes.fxh PlacesOfLook)
+float4 ScreenPlaceOfCard(float3 cardRay)
 {
     float2 view = cardRay.xy / (max(cardRay.z, 0.001f) * max(Screen.zw, 0.001f));
 
-    return float2(0.5f + 0.5f * view.x, 0.5f - 0.5f * view.y) + 0.5f * Screen.xy;
+    return PlacesOfLook(view);
 }
 
-// 1 where a place is on the screen and the frame there is sky (nothing drawn there: Colours' alpha under a half, as onSky), else 0
-float SkyOnScreen(float2 place)
+// 1 where a place is on the view and the frame there is sky (nothing drawn there: Colours' alpha under a half, as onSky), else 0
+float SkyOnScreen(float4 places)
 {
-    float onScreen = step(0.0f, place.x) * step(place.x, 1.0f) * step(0.0f, place.y) * step(place.y, 1.0f);
+    float onScreen = step(0.0f, places.z) * step(places.z, 1.0f) * step(0.0f, places.w) * step(places.w, 1.0f);
 
-    return onScreen * step(tex2Dlod(Colours, float4(saturate(place), 0.0f, 0.0f)).a, 0.5f);
+    return onScreen * step(tex2Dlod(Colours, float4(saturate(places.xy), 0.0f, 0.0f)).a, 0.5f);
 }
 
 float4 ps_main(in PS_INPUT In) : COLOR0
@@ -117,16 +118,16 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the sun but none of its disc; where that point is on the screen, as lightBend.fxh finds one
     float  rimCard  = sqrt(saturate(1.0f - SunDisc.w * SunDisc.w)) / max(SunDisc.w, 0.01f) * 1.06f;
     float3 outward  = (dot(onSun, onSun) > 0.0000001f) ? normalize(onSun) : float3(1.0f, 0.0f, 0.0f);
-    float2 rimPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * rimCard);
+    float4 rimPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * rimCard);
 
     // the rim point counts only where it is on the screen and the frame there is sky: a low sun beside a wall or a ridge, or a rim point off
     // the screen, would else put that colour on the body's face. Else the point half as far again out; where neither is sky, no copy: the
     // body's own face there, as at night (a review's SHOULD, 2026-12-08)
-    float2 farPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * (rimCard * 1.5f));
+    float4 farPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * (rimCard * 1.5f));
     float  rimSky   = SkyOnScreen(rimPlace);
     float  farSky   = (1.0f - rimSky) * SkyOnScreen(farPlace);
-    float3 rimColour = tex2Dlod(FrameAfterSun, float4(saturate(rimPlace), 0.0f, 0.0f)).rgb * rimSky +
-                       tex2Dlod(FrameAfterSun, float4(saturate(farPlace), 0.0f, 0.0f)).rgb * farSky;
+    float3 rimColour = tex2Dlod(FrameAfterSun, float4(saturate(rimPlace.xy), 0.0f, 0.0f)).rgb * rimSky +
+                       tex2Dlod(FrameAfterSun, float4(saturate(farPlace.xy), 0.0f, 0.0f)).rgb * farSky;
     float3 underBody = rimColour * (FrameCopy.x * BodyColour.w * hideStar);
     float  sunR    = length(onSun) / max(Eclipse.z, 0.0001f);
     float3 sunSide = cross(SunDisc.xyz, SkyUp.xyz);
