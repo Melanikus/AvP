@@ -70,6 +70,46 @@ namespace EclipseSums
 		return (!sunIsAHole && cover > 0.0) ? ((cover < 1.0) ? cover : 1.0) : 0.0;
 	}
 
+	// THE BODY THAT GETS THE ECLIPSE'S LOOK (2026-12-08). The look (lightSkyEclipse.psh: the corona, the chromosphere, the diamond ring, the
+	// glare and the sky under the body) is drawn by its own pass, once a frame, for one body: of the bodies on the sky, the one nearer than the
+	// sun whose disc as it covers reaches the sun's drawn disc (their half widths added), with its middle nearest the sun's. Each body as the
+	// sky's list has it (StarSystem::SkyAt, the farthest first): how far its middle is from the sun's, in degrees; how wide it covers, in
+	// degrees (as it is drawn, and 0 for one that covers nothing, as a star system's pulsar); how far off it is, in km. On a tie the first in
+	// the list wins, the farther, and the list's order is the same every frame, so the pick is too. sunAt is the sun's own place in the list,
+	// sunWidth its drawn width and sunKm its distance. -1 for none. A body whose numbers are not numbers, or endless, is passed over; a sun
+	// whose are, or one outside the list, gives none
+	struct CoverCandidate
+	{
+		double apart;
+		double coverWidth;
+		double distanceKm;
+	};
+
+	inline int CoveringBody(const CoverCandidate *bodies, int count, int sunAt, double sunWidth, double sunKm)
+	{
+		if (!bodies || sunAt < 0 || sunAt >= count || !(sunWidth > 0.0 && sunWidth < 1e30) || !(sunKm > 0.0 && sunKm < 1e300))
+		{
+			return -1;
+		}
+
+		int best = -1;
+
+		for (int which = 0; which < count; which++)
+		{
+			CoverCandidate const &body = bodies[which];
+			// every test written so a number that isn't one fails it
+			bool const reaches = which != sunAt && body.distanceKm < sunKm && body.coverWidth > 0.0 && body.coverWidth < 1e30 && body.apart >= 0.0 &&
+				body.apart < (body.coverWidth + sunWidth) / 2.0;
+
+			if (reaches && (best < 0 || body.apart < bodies[best].apart))
+			{
+				best = which;
+			}
+		}
+
+		return best;
+	}
+
 	// THE STARS' LIGHT LEFT: for count stars, each one's light on the map now (light: its share of the sun's, times what of its rays reach
 	// the map) and how much of it is covered (0 to 1), and its own colour. Gives the share of all their light left uncovered (1 when they give
 	// none: nothing to take), which the level's sky keeps, and the colour that light mixes to, its brightest part at 255 (0s for none).

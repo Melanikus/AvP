@@ -36,7 +36,7 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt);
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, int eclipseAt);
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
@@ -2103,26 +2103,29 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	}
 
 	int sunAtHere = -1;
-	double coverApart = 1e9;
 
 	for (int other = 0; other < systemSkyCount; other++)
 	{
 		sunAtHere = (systemSky[other].body == systemSun) ? other : sunAtHere;
 	}
 
-	// and none covers a black hole (above)
-	for (int which = 0; which < systemSkyCount && sunAtHere >= 0 && !holeAsked; which++)
+	// THE BODY COVERING THE SUN MOST, which gets the eclipse's look (EclipseSums::CoveringBody): each body's distance from the sun on the sky,
+	// how wide it covers (CoverWidthOf: 0 for the pulsar) and how far off it is; and none covers a black hole (above)
+	EclipseSums::CoverCandidate candidates[StarSystem::kMostBodies];
+
+	for (int which = 0; which < systemSkyCount && sunAtHere >= 0; which++)
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
 		StarSystem::InTheSky const &sun = systemSky[sunAtHere];
 		double const dot = (double)sky.way[0] * sun.way[0] + (double)sky.way[1] * sun.way[1] + (double)sky.way[2] * sun.way[2];
 		double const apart = acos(dot > 1.0 ? 1.0 : dot < -1.0 ? -1.0 : dot) / StarSystem::kDegree;
 
-		if (which != sunAtHere && sky.distanceKm < sun.distanceKm && CoverWidthOf(sky) > 0.0 && apart < (CoverWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)
-		{
-			coverApart = apart;
-			coverBody = which;
-		}
+		candidates[which] = { apart, CoverWidthOf(sky), sky.distanceKm };
+	}
+
+	if (sunAtHere >= 0 && !holeAsked)
+	{
+		coverBody = EclipseSums::CoveringBody(candidates, systemSkyCount, sunAtHere, DrawnWidthOf(systemSky[sunAtHere]), systemSky[sunAtHere].distanceKm);
 	}
 
 	// THE CORONA shows as the cover reaches the whole disc; THE DIAMOND RING flares as it nears the whole and goes as it gets there, about a
@@ -2136,6 +2139,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
 	int count = 0;
 	int pulsarAt = -1;   // which of them is the pulsar, drawn by its own shader (PixelLights_AddSkyBodies)
+	int eclipseAt = -1;  // and which is the body covering the sun most, after whose pass the eclipse's look is drawn (lightSkyEclipse.psh)
 
 	for (int which = 0; which < systemSkyCount; which++)
 	{
@@ -2294,6 +2298,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 		memcpy(line, numbers, sizeof(numbers));
 		pulsarAt = pulsar ? count : pulsarAt;
+		eclipseAt = coversMost ? count : eclipseAt;
 		count++;
 	}
 
@@ -2323,7 +2328,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// THE PULSAR'S OWN LENS (above): c16 says whether this is the pulsar's own picture, and the least radius it is drawn at there
 	float const ownPicture[4] = { part == 3 ? 1.0f : 0.0f, part == 3 ? kPulsarLeastPixels : 0.0f, 0.0f, 0.0f };
 
-	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarAt);
+	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarAt, eclipseAt);
 }
 
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)

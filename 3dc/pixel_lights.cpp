@@ -969,9 +969,15 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // least radius it is drawn at (lightSkyPulsar.psh, OwnPicture); all 0 for every other drawing.
 // A STAR SYSTEM'S PULSAR is drawn by its own shader, lightSkyPulsar.psh, and every other body by lightSkyBody.psh: pulsarAt is which of the
 // count bodies is the pulsar, -1 for none. The two read the same registers, and the card keeps them between shaders, so only the shader is
-// changed for it. A pulsar whose shader couldn't be made is not drawn
+// changed for it. A pulsar whose shader couldn't be made is not drawn.
+// THE ECLIPSE'S LOOK AS ONE PASS (2026-12-08): eclipseAt is which body covers the sun most, -1 for none. Straight after that body's own pass
+// and before any nearer one, with its numbers still on the card, lightSkyEclipse.psh draws the eclipse's look over the whole screen, ADDED
+// to the frame (the blend ONE / ONE). The bodies' passes are drawn ONE / INVSRCALPHA (below): what a body gives is added as it is, not times
+// its alpha, so its light plus what is there times (1 - its alpha), and then the look added, is the same sum the one pass of light and look
+// together gave (lightSkyEclipse.psh says it in full). Only that body's numbers are read by it; a look whose shader couldn't be made is not
+// drawn, and the log says so once
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt)
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, int eclipseAt)
 {
 	if (count <= 0 || !lines || !depth || !skyNumbers || !secondSunNumbers || !ownPicture || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
 	{
@@ -1034,6 +1040,28 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);
 		device->SetPixelShaderConstantF(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
 		DrawRectangle(device);
+
+		// THE ECLIPSE'S LOOK, once, after the body covering the sun most (above): added, then the bodies' own blend back for the next
+		if (body == eclipseAt)
+		{
+			if (d3d.skyEclipseEffect == kNullEffectID)
+			{
+				static bool eclipseShaderToldNo = false;
+
+				if (!eclipseShaderToldNo)
+				{
+					eclipseShaderToldNo = true;
+					LogString("sky bodies: the eclipse's shader (lightSkyEclipse.psh) couldn't be made, so the eclipse's look isn't drawn (said once)");
+				}
+			}
+			else
+			{
+				d3d.effectSystem->SetActive(d3d.skyEclipseEffect);
+				device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+				DrawRectangle(device);
+				device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+			}
+		}
 	}
 
 	StopReadingPictures(device);

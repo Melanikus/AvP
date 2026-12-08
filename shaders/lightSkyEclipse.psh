@@ -1,0 +1,164 @@
+// THE ECLIPSE'S LOOK: the corona, the chromosphere, the diamond ring, the glare and the sky on a body's face over the sun's disc, for the body
+// covering a star system's sun most (3dc/eclipse_sums.h, CoveringBody). Written 2026-12-08 for the AvP port; its own pass since the same day
+// (THE ECLIPSE'S LOOK AS ONE PASS): before, it was in lightSkyBody.psh, run in every body's pass over the whole screen though only one body
+// ever used it.
+//
+// HOW IT IS DRAWN (3dc/pixel_lights.cpp, PixelLights_AddSkyBodies): over the whole screen, once a frame, straight after the covering body's
+// own pass and before any nearer body's, with that body's numbers still on the card, and ADDED to the frame (the blend ONE / ONE): it gives
+// light and hides nothing.
+// WHY THAT GIVES WHAT ONE PASS GAVE: the body's pass is drawn with the blend ONE / INVSRCALPHA, what it gives plus what is there times
+// (1 - its alpha), its light not times its alpha. Before, one pass gave (light + underBody + eclipseLight) * shown with alpha hides * shown:
+//     frame = (light + underBody + eclipseLight) * shown + frame * (1 - hides * shown)
+// Now the body's pass gives light * shown with the same alpha, and this pass adds (underBody + eclipseLight) * shown after it:
+//     frame = light * shown + frame * (1 - hides * shown)  +  (underBody + eclipseLight) * shown
+// the same sum, because the body's light is added as it is and not times its alpha. Only the frame's own rounding, between the two
+// writes, can differ by the last step, where both give light.
+//
+// THE REGISTERS: the body's own, c1 to c7 and c17 and c18 (skyBody.fxh), and c19 to c21 and s6 (below), sent for every body and read here
+// only; the surface pictures s0 to s2 (lightShapes.fxh).
+
+struct PS_INPUT
+{
+    float2 ScreenPlace : VPOS;
+};
+
+#include "lightShapes.fxh"
+#include "skyBody.fxh"
+
+// THE ECLIPSE'S LOOK (below): c19 and c20, for the body covering the sun most; all 0 for any other
+float4 Eclipse    : register(c19);  // .x THE CORONA's strength, 0 to 1; .y THE DIAMOND RING's; .z the sun's drawn radius on the card;
+                                    // .w how much of the sun it covers, 0 to 1 (THE GLARE)
+float4 SunColour  : register(c20);  // .rgb: the sun's own colour, 0 to 1
+// THE FRAME UNDER THE BODY (below): the frame as the sun's pass left it, read just outside the sun's disc, and c21.x 1 when it was copied this
+// frame (3dc/pixel_lights.cpp, THE FRAME FOR A BODY IN FRONT OF THE SUN)
+sampler2D FrameAfterSun : register(s6);
+float4    FrameCopy     : register(c21);
+
+// THE ECLIPSE'S LOOK (2026-12-08, asked for with pictures of real eclipses: "they see the this 'aura' hiting our eyes/atmosphere"). Only
+// on the per-pixel lighting (this pass is never drawn on the classic Gouraud look). Its numbers are picked for the look.
+// THE CORONA: at totality, a pale halo of streamers round the star, falling to a tenth by about kCoronaFall of its radius (longer along a
+// streamer), much dimmer than the star, pearly white, with a little more light hugging the disc (kCoronaHug, gone a fifth of its radius
+// out: "last moment, brighter"). The sun's real corona is seen so; A RED GIANT'S OWN CORONA IS WEAK, and this one is drawn FOR THE LOOK.
+// Its streamers are soft and uneven, not petals ("it's bright but not that hard"): their lengths from a noise round the star
+// (CoronaNoise), three sizes of it added, their brightness changed only a little by it.
+// THE CORONA'S SHADE: it is centred on the star, and shows only outside the body in front's own drawn disc, so as the star slides behind,
+// the side where its edge is nearest the body's edge shows brighter and the far side dimmer, and that crosses over as it passes.
+// THE CHROMOSPHERE ("Keep it, made deliberate"): a thin red ring kChromoWide of the star's radius just outside its disc, with the corona and
+// under the same shade, so it shows at the body's edge near the start and end of totality, as a real star's does.
+// THE GLARE (his "aura"): what is left of the disc glares, as the clear sun's glow does: a soft light round the middle of the crescent (it
+// moves from the sun's middle out toward its edge, away from the body's middle, as the cover grows), as strong as the share of the disc
+// showing, fading in as the sun pass's own glow fades out (EclipseSums::GlowKept). It is in the eye and the air, so nothing in front hides it.
+// THE DIAMOND RING: as the cover reaches the whole disc and as it leaves it, the last point of the disc's edge flares, about a second each
+// way at the eclipse test's pace (Eclipse.y): kRingBright times the sun's colour, whitened, in a spot kRingSpot of the disc's radius, in a
+// softer halo kRingHalo wide.
+static const float kCoronaBright = 0.65f;
+static const float kCoronaHug    = 0.35f;
+static const float kCoronaFall   = 1.20f;
+static const float kChromoWide   = 0.05f;
+static const float kChromoBright = 0.90f;
+static const float kGlareBright  = 0.45f;
+static const float kGlareWide    = 0.20f;
+
+// a number from 0 to 1 for each whole number, with no pattern the eye finds: lightSun.psh's MadeRandom sums on a picked mix of it
+float CoronaRandom(float whole)
+{
+    float mixed = whole * 0.1031f + 0.3713f;
+    float once  = frac(mixed * (mixed * 53.17f + 13.71f));
+
+    return frac((once + mixed) * (once * 71.13f + 31.7f));
+}
+
+// THE CORONA'S NOISE round the star: turn is how far round, 0 to 1, and cells how many soft steps the noise takes in one round; it comes
+// back to where it started, so there is no seam
+float CoronaNoise(float turn, float cells)
+{
+    float at    = frac(turn) * cells;
+    float whole = floor(at);
+    float part  = at - whole;
+    float eased = part * part * (3.0f - 2.0f * part);
+
+    return lerp(CoronaRandom(whole), CoronaRandom(fmod(whole + 1.0f, cells)), eased);
+}
+static const float kRingBright   = 3.0f;
+static const float kRingSpot     = 0.10f;
+static const float kRingHalo     = 0.45f;
+
+// WHERE A POINT ON THE SUN'S CARD IS ON THE SCREEN (as lightBend.fxh finds one): its place on the screen's pictures, 0 to 1 across each way
+float2 ScreenPlaceOfCard(float3 cardRay)
+{
+    float2 view = cardRay.xy / (max(cardRay.z, 0.001f) * max(Screen.zw, 0.001f));
+
+    return float2(0.5f + 0.5f * view.x, 0.5f - 0.5f * view.y) + 0.5f * Screen.xy;
+}
+
+// 1 where a place is on the screen and the frame there is sky (nothing drawn there: Colours' alpha under a half, as onSky), else 0
+float SkyOnScreen(float2 place)
+{
+    float onScreen = step(0.0f, place.x) * step(place.x, 1.0f) * step(0.0f, place.y) * step(place.y, 1.0f);
+
+    return onScreen * step(tex2Dlod(Colours, float4(saturate(place), 0.0f, 0.0f)).a, 0.5f);
+}
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    // where this pixel is, for the body covering the sun most (skyBody.fxh): the same place, disc and sun's disc its own pass found
+    BodyHere here = FindTheBodyHere(In.ScreenPlace);
+    float3 ray        = here.ray;
+    float  fromMiddle = here.fromMiddle;
+    float  shown      = here.shown;
+    float  hideStar   = here.hideStar;
+
+    // THE CORONA AND THE DIAMOND RING (above), round the sun's middle: this pixel's place there in the sun's drawn radii, and its angle round
+    // it on the sky, from the sky's up
+    float3 onSun   = ray / max(dot(ray, SunDisc.xyz), 0.01f) - SunDisc.xyz;
+
+    // THE SKY UNDER THE BODY, OVER THE SUN'S DISC (THE FRAME UNDER THE BODY, above): the copy read just outside the disc's drawn edge (1.06
+    // times its outer radius, picked), along the line from the sun's middle through this pixel, so it holds the sky and the sun pass's sky light round
+    // the sun but none of its disc; where that point is on the screen, as lightBend.fxh finds one
+    float  rimCard  = sqrt(saturate(1.0f - SunDisc.w * SunDisc.w)) / max(SunDisc.w, 0.01f) * 1.06f;
+    float3 outward  = (dot(onSun, onSun) > 0.0000001f) ? normalize(onSun) : float3(1.0f, 0.0f, 0.0f);
+    float2 rimPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * rimCard);
+
+    // the rim point counts only where it is on the screen and the frame there is sky: a low sun beside a wall or a ridge, or a rim point off
+    // the screen, would else put that colour on the body's face. Else the point half as far again out; where neither is sky, no copy: the
+    // body's own face there, as at night (a review's SHOULD, 2026-12-08)
+    float2 farPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * (rimCard * 1.5f));
+    float  rimSky   = SkyOnScreen(rimPlace);
+    float  farSky   = (1.0f - rimSky) * SkyOnScreen(farPlace);
+    float3 rimColour = tex2Dlod(FrameAfterSun, float4(saturate(rimPlace), 0.0f, 0.0f)).rgb * rimSky +
+                       tex2Dlod(FrameAfterSun, float4(saturate(farPlace), 0.0f, 0.0f)).rgb * farSky;
+    float3 underBody = rimColour * (FrameCopy.x * BodyColour.w * hideStar);
+    float  sunR    = length(onSun) / max(Eclipse.z, 0.0001f);
+    float3 sunSide = cross(SunDisc.xyz, SkyUp.xyz);
+    sunSide = (dot(sunSide, sunSide) > 0.000001f) ? normalize(sunSide) : float3(1.0f, 0.0f, 0.0f);
+    // at the sun's exact middle there is no way round it (atan2(0, 0) can be not a number, and 0 times that is not a number): 0 there
+    float  aroundSun = (dot(onSun, onSun) > 0.0000001f) ? atan2(dot(onSun, cross(sunSide, SunDisc.xyz)), dot(onSun, sunSide)) : 0.0f;
+    float  turn      = aroundSun / 6.2831853f + 0.5f;
+    float  streamers = 0.55f * CoronaNoise(turn, 9.0f) + 0.30f * CoronaNoise(turn, 23.0f) + 0.15f * CoronaNoise(turn, 51.0f);
+    float  outside   = smoothstep(0.97f, 1.06f, sunR);
+
+    // the body's middle on the sun's card, and THE CORONA'S SHADE (above): the body's own drawn disc (fromMiddle, in its radii), soft-edged
+    float3 bodyOnSun = BodyWay.xyz / max(dot(BodyWay.xyz, SunDisc.xyz), 0.01f) - SunDisc.xyz;
+    float  shaded    = 1.0f - smoothstep(0.96f, 1.04f, fromMiddle);
+    float  corona    = Eclipse.x * outside * (1.0f - shaded) * (kCoronaBright * (0.75f + 0.25f * streamers) *
+                       exp(-(sunR - 1.0f) * 2.3f / (kCoronaFall * (0.5f + 1.1f * streamers))) + kCoronaHug * exp(-(sunR - 1.0f) * 11.5f));
+    float3 pearl     = float3(1.0f, 0.97f, 0.93f);
+    float  chromo    = Eclipse.x * kChromoBright * (1.0f - shaded) * smoothstep(0.985f, 1.005f, sunR) * (1.0f - smoothstep(1.0f + 0.5f * kChromoWide, 1.0f + kChromoWide, sunR));
+
+    // the ring's spot: on the disc's edge, the way from the body's middle through the sun's, where the last of the disc shows
+    float3 away      = (dot(bodyOnSun, bodyOnSun) > 0.0000001f) ? -normalize(bodyOnSun) : sunSide;
+    float  fromSpot  = length(onSun - away * Eclipse.z) / max(Eclipse.z, 0.0001f);
+    float  ringLight = Eclipse.y * (kRingBright * exp(-(fromSpot * fromSpot) / (kRingSpot * kRingSpot)) +
+                       0.6f * exp(-(fromSpot * fromSpot) / (kRingHalo * kRingHalo)));
+    // THE GLARE (above): round the crescent's middle, which moves from the sun's middle toward its edge, away from the body, as the cover
+    // grows (a picked curve of the cover, in the sun's drawn radii), as strong as the share showing, fading in over the first part of it
+    float  cover     = saturate(Eclipse.w);
+    float  fromGlare = length(onSun - away * Eclipse.z * (0.4f * cover + 0.5f * cover * cover)) / max(Eclipse.z, 0.0001f);
+    float  glareIn   = smoothstep(0.0f, 0.15f, cover) * (1.0f - cover);
+    float  glare     = glareIn * (kGlareBright * exp(-(fromGlare * fromGlare) / 0.8f) + kGlareWide * exp(-(fromGlare * fromGlare) / 6.0f));
+
+    float3 eclipseLight = pearl * corona + float3(1.0f, 0.25f, 0.18f) * chromo + lerp(SunColour.rgb, float3(1.0f, 1.0f, 1.0f), 0.6f) * ringLight +
+                          SunColour.rgb * glare;
+
+    return float4((eclipseLight + underBody) * shown, 0.0f);
+}
