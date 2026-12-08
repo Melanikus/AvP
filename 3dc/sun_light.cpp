@@ -1401,16 +1401,25 @@ static bool SkyPictureForTheStars(LPDIRECT3DDEVICE9 device, float *skyNumbers, I
 // camera's space. A star's disc is drawn as the sun's pass draws the sun's (sun_light.h, A DISC IS DRAWN BY THE SQUARE ROOT OF ITS TRUE
 // WIDTH; sunPass.fxh's disc of width 1 reaches 1.5 to 1.8 degrees from its middle), so two suns keep their sizes against each other; a
 // planet or a moon is drawn at its true width.
+// THE OTHER STARS' SKY PICTURE FOR THIS FRAME (SkyPictureForTheStars): made, its sixteen numbers for this frame's view, and the picture
+struct StarsSky
+{
+	bool made = false;
+	float numbers[16] = {};
+	IDirect3DTexture9 *picture = 0;
+};
+
 // part (THE BODIES BEHIND A BLACK HOLE, sun_light.h SunSums::DrawnBeforeTheSunsPass): 1 draws only the bodies drawn before the sun's pass,
-// 2 only the others, after it, 0 every body (under any sun but a hole in a star system, SunLight_Draw draws them all after its pass)
-static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, int part)
+// 2 only the others, after it, 0 every body (under any sun but a hole in a star system, SunLight_Draw draws them all after its pass).
+// ONE SKY FOR EVERY PART: SunLight_Draw works the sky out (PlaceTheSunNow) and gets the other stars' sky picture (starsSky) once a frame,
+// before any part, so every part reads the same clock and the same picture. Else a body crossing the hole's distance between two parts
+// could be drawn in both, or in neither, for that frame
+static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, int part, const StarsSky &starsSky)
 {
 	if (!systemOn || !depth || d3d.skyBodyEffect == kNullEffectID)
 	{
 		return;
 	}
-
-	PlaceTheSunNow();
 
 	float view[12];
 	float up[3], upForCamera[3];
@@ -1444,9 +1453,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		return part == 0 || (part == 1) == before;
 	};
 
-	float skyNumbers[16] = {};
-	IDirect3DTexture9 *skyPicture = 0;
-	bool const starsLight = otherStarsLight && sunAt >= 0 && SkyPictureForTheStars(device, skyNumbers, &skyPicture);
+	bool const starsLight = otherStarsLight && sunAt >= 0 && starsSky.made;
 	SunSums::Air const &air = SunLight_AirNow();
 	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
 	float const strength = (float)sunNow.strength / 100.0f;
@@ -1619,7 +1626,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		LogString(std::string("star system: the other stars' light: ") + (!otherStarsLight ? "off (-rendersecondsunoff)" : !starsLight ? "none (no sky picture)" : (otherStarsBoost != 1.0f ? "under the open sky, " + std::to_string((int)otherStarsBoost) + " times as strong (-rendersecondsunboost)" : std::string("under the open sky"))) + shares);
 	}
 
-	PixelLights_AddSkyBodies(device, depth, lines, count, skyPicture, skyNumbers, secondSunPicture, secondSunNumbers);
+	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers);
 }
 
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
@@ -1634,9 +1641,18 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	// drawn first, so they are in the frame its pass bends, and its shadow hides them; the nearer ones after it, over it
 	bool const holeSplit = sunDrawn && systemOn && holeAsked;
 
+	// ONE SKY FOR EVERY PART (DrawTheSystemsBodies): the sky worked out, and the other stars' sky picture got, once a frame
+	StarsSky starsSky;
+
+	if (systemOn)
+	{
+		PlaceTheSunNow();
+		starsSky.made = otherStarsLight && SkyPictureForTheStars(device, starsSky.numbers, &starsSky.picture);
+	}
+
 	if (holeSplit)
 	{
-		DrawTheSystemsBodies(device, depth, 1);
+		DrawTheSystemsBodies(device, depth, 1, starsSky);
 	}
 
 	if (sunDrawn)
@@ -1645,5 +1661,5 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	}
 
 	// a star system's other bodies, after the sun's pass, and on a night with no sun's light too
-	DrawTheSystemsBodies(device, depth, holeSplit ? 2 : 0);
+	DrawTheSystemsBodies(device, depth, holeSplit ? 2 : 0, starsSky);
 }

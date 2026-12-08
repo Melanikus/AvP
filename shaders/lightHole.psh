@@ -101,7 +101,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float3 bentRay;
         float4 bentSky = SkyBentByHole(ray, toward, holeX, holeY, shadowWide, Hole.y, Hole.w, inShadow, bentRay);
 
-        // THE GAS COVERS WHAT IS BEHIND IT (2026-12-08, asked of a second image of a beam: "over the acression disk"). The disc's
+        // THE GAS COVERS WHAT IS BEHIND IT (2026-12-08, asked of a second image of a beam: "over the acression disk", trimmed). The disc's
         // gas is thick in its own plane, so the sky behind it, bent or not, shows through it only as far as the gas is thin: the bent sky is
         // taken times one less the gas, and the frame behind is hidden as much. The gas's own light is added as before, so the disc itself
         // looks as it did (the gold standard); only what lies behind the gas is dimmed by it. BY HOW DENSE IT IS (asked: "shouldn't it be
