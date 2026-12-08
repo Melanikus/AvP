@@ -14,4 +14,5 @@ RELEASING.md says how a release is made.
 
 ## What's in the way
 
-Nothing.
+- The release's check for new functions refuses two in 3dc/star_system.h, StarKindNumber and WidthKmOf (the table of star kinds),
+  because no code calls them yet. It clears when the editor's Star System picker, or the game, uses them.
