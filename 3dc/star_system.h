@@ -109,6 +109,33 @@ namespace StarSystem
 	// Our own sun's width on Earth's sky, in degrees: 1,392,700 km seen from 149,600,000 km. Real. The game's sun is drawn in times this
 	double const kOurSunDegrees = 0.5333;
 
+	// STAR KINDS, for an editor's picker (the names only, answering zeros, so the new rows fail first; the next commit fills them)
+	struct StarKind
+	{
+		const char *name;
+		double widthSuns;
+		int heat;
+		double massSuns;
+		int red, green, blue;
+	};
+
+	int const kStarKinds = 14;
+	double const kOurSunWidthKm = 1391400.0;
+
+	inline const StarKind &StarKindNumber(int which)
+	{
+		static const StarKind none = { "", 0.0, 0, 0.0, 0, 0, 0 };
+
+		(void)which;
+		return none;
+	}
+
+	inline int WidthKmOf(const StarKind &kind)
+	{
+		(void)kind;
+		return 0;
+	}
+
 	struct Body
 	{
 		int kind;

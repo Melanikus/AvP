@@ -1116,6 +1116,66 @@ static void TestTheSums()
 	}
 }
 
+// THE STAR KINDS (an editor's picker, StarKindNumber): every row makes a star Read accepts, put in the good system in its first star's
+// place with the row's width (WidthKmOf), heat and colour; and the rows at the table's ends and our own sun hold their numbers
+static const StarSystem::StarKind *KindNamed(const char *start)
+{
+	for (int which = 0; which < StarSystem::kStarKinds; which++)
+	{
+		StarSystem::StarKind const &kind = StarSystem::StarKindNumber(which);
+
+		if (kind.name && strncmp(kind.name, start, strlen(start)) == 0)
+		{
+			return &kind;
+		}
+	}
+
+	return 0;
+}
+
+static void TestStarKinds()
+{
+	printf("THE STAR KINDS\n");
+
+	int good = 0;
+	std::string firstBad;
+
+	for (int which = 0; which < StarSystem::kStarKinds; which++)
+	{
+		StarSystem::StarKind const &kind = StarSystem::StarKindNumber(which);
+		StarSystem::System system = GoodSystem();
+		StarSystem::Body &star = system.bodies[0];
+
+		star.sizeKm = StarSystem::WidthKmOf(kind);
+		star.heat = kind.heat;
+		star.red = kind.red;
+		star.green = kind.green;
+		star.blue = kind.blue;
+
+		bool const ok = kind.name && kind.name[0] && kind.widthSuns > 0.0 && kind.massSuns > 0.0 && Readable(system);
+
+		good += ok ? 1 : 0;
+
+		if (!ok && firstBad.empty())
+		{
+			firstBad = (kind.name && kind.name[0]) ? kind.name : "a row with no name";
+		}
+	}
+
+	Check(StarSystem::kStarKinds == 14 && good == StarSystem::kStarKinds, "every one of the " + std::to_string(StarSystem::kStarKinds)
+	      + " star kinds makes a star Read accepts" + (firstBad.empty() ? "" : " (the first that doesn't: " + firstBad + ")"));
+
+	// our sun: 1,391,400 km (twice the IAU's 695,700), 5,772 K, one sun's mass; the smallest, a white dwarf (Sirius B, 0.0084 of our sun's
+	// width: 11,688 km); and the widest, a red supergiant (Betelgeuse, about 760: 1,057,464,000 km, under the record's 2,000,000,000)
+	StarSystem::StarKind const *const sun = KindNamed("G,");
+	StarSystem::StarKind const *const dwarf = KindNamed("A WHITE DWARF");
+	StarSystem::StarKind const *const supergiant = KindNamed("A RED SUPERGIANT");
+
+	Check(sun && StarSystem::WidthKmOf(*sun) == 1391400 && sun->heat == 5772 && sun->massSuns == 1.0, "our sun's row: 1,391,400 km, 5,772 K, one sun's mass");
+	Check(dwarf && StarSystem::WidthKmOf(*dwarf) == 11688 && supergiant && StarSystem::WidthKmOf(*supergiant) == 1057464000,
+	      "the table's ends: a white dwarf 11,688 km wide, a red supergiant 1,057,464,000 km");
+}
+
 int main()
 {
 	TestTheGoodRecord();
@@ -1124,6 +1184,7 @@ int main()
 	TestTheUnknownSteppedOver();
 	TestRandomBytes();
 	TestTheSums();
+	TestStarKinds();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
