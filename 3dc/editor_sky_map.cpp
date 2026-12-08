@@ -305,8 +305,8 @@ namespace
 			out[2] = inView[2] * radius;
 		};
 
-		// the cull: from how the first face wholly in front of the eye turns on the screen (above). The screen's turn of three corners, on the
-		// projection's x and y (its y up), is the sign of their cross; the card's y runs down, so a turn one way here is the other there
+		// the cull: from how the first face wholly in front of the eye turns on the screen (above). The card culls by how a face turns as it is
+		// seen on the screen, up being up there, as in the projection's own x and y; on those, the sign of the cross of three corners says it
 		DWORD cull = D3DCULL_NONE;
 
 		for (int row = 0; row < kGlobeRows; row++)
@@ -338,9 +338,9 @@ namespace
 						double const x2 = p2[0] / p2[2] * d3d.matProjection._11, y2 = p2[1] / p2[2] * d3d.matProjection._22;
 						double const turn = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
 
-						// counterclockwise with y up is clockwise on the card, which D3DCULL_CCW keeps; and the other way round. A face
+						// counterclockwise as seen is kept by culling the clockwise faces (D3DCULL_CW); and the other way round. A face
 						// seen edge-on (no turn) says nothing: the next one is asked
-						cull = (turn > 1e-12) ? D3DCULL_CCW : (turn < -1e-12) ? D3DCULL_CW : D3DCULL_NONE;
+						cull = (turn > 1e-12) ? D3DCULL_CW : (turn < -1e-12) ? D3DCULL_CCW : D3DCULL_NONE;
 					}
 				}
 			}
