@@ -31,8 +31,11 @@ void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 // registers c1 to c6, and the sun's shadow picture. Does nothing until the per-pixel lights' own pictures are there.
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 // A star system's other bodies on the sky (sun_light.cpp, THE STAR SYSTEM'S OTHER BODIES ON THE SKY; a proof, added 2026-12-08 for the AvP
-// port): count bodies, each kSkyBodyNumbers numbers (sun_light.h) for lightSkyBody.psh's registers c1 to c7, drawn in that order.
-void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count);
+// port): count bodies, each kSkyBodyNumbers numbers (sun_light.h) for lightSkyBody.psh's registers c1 to c7, drawn in that order. A star
+// after the second sun lights what is under the open sky: the sky picture and its sixteen numbers, c8 to c11. The second sun casts its own
+// shadows: its shadow picture and sixteen numbers, c12 to c15, or no picture (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5).
+void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers);
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
 
 // Sends the lamp's look (c26 and c27: LampCone and LampFall in lightShapes.fxh) to the shader that's ready, for a shader drawn outside this file that
