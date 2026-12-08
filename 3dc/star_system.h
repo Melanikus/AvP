@@ -28,9 +28,8 @@ namespace StarSystem
 	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 3 for this one, and the breaking number in its
 	// high 16, 0. A later layout only adds at the end of the header and at the end of each body (the spare numbers first). The header says
 	// how long it is and how long each body is, so this reader steps over what a later layout added, and reads what it knows. It reads
-	// layout 1 too (the first proof's maps): a body of 100 bytes, read as a circle, a star at our sun's heat, with no picture; and layout 2 (132
-	// bytes a body), whose layout-3 numbers are read as 0. LAYOUT 3 (2026-12-08) added the black hole and the pulsar as kinds and four numbers to a
-	// body; layout 2's reader reads a layout-3 record, leaving out the bodies of the two new kinds (tests/star_system_layout2.h keeps it to prove so).
+	// layout 3 and every later one, never an older one: a record of layout 1 or 2 is updated to layout 3 first (Update, below the writer). LAYOUT 3
+	// (2026-12-08) added the black hole and the pulsar as kinds, and four numbers to a body.
 	char const kRecordName[] = "AVPXSYST";
 	int const kLayout = 3;
 	int const kNewestBreaking = 0;
@@ -402,8 +401,8 @@ namespace StarSystem
 	// READING, as hostile (Tao 3): the record's body, `bytes` long (its version first), into *system. The record is read whole or LEFT
 	// OUT WHOLE: one broken rule, and *system is all zeros, read is false, and why says which rule, in the log's words. The rules, in the
 	// order they are tried, every count, size and angle before it is used:
-	//   - the record holds its version and its header; its layout isn't 0 and its breaking number isn't newer than this AvPx knows;
-	//   - the header and each body are at least as long as the record's own layout's (a body 100 bytes in layout 1, 132 in layout 2, 148 from 3), and
+	//   - the record holds its version and its header; its layout is 3 or later and its breaking number isn't newer than this AvPx knows;
+	//   - the header and each body are at least as long as layout 3's (a body 148 bytes), and
 	//     no longer than kMostHeaderBytes and kMostBodyBytes;
 	//   - 1 to kMostBodies bodies, every one of them inside the record (the sum made in 64 bits);
 	//   - the system's name is good (NameIsGood), its version isn't under 0, the map's place is on its body (a latitude from pole to pole,
@@ -450,14 +449,15 @@ namespace StarSystem
 
 		uint32_t const version = (uint32_t)NumberAt(body, 0);
 
-		if ((version & 0xFFFFu) == 0)
-		{
-			return refuse("its layout is 0");
-		}
-
 		if ((version >> 16) > (uint32_t)kNewestBreaking)
 		{
 			return refuse("its breaking number is newer than this AvPx knows");
+		}
+
+		// LAYOUT 3 AND LATER ONLY: an older record is updated first (Update, below), as the game and the editor do as they read a level
+		if ((version & 0xFFFFu) < (uint32_t)kLayout)
+		{
+			return refuse("its layout is older than 3: it has to be updated first (StarSystem::Update)");
 		}
 
 		if (bytes < kHeaderBytes)
@@ -469,20 +469,15 @@ namespace StarSystem
 		int const bodyBytes = NumberAt(body, kBodyBytesAt);
 		int const count = NumberAt(body, kCountAt);
 
-		// layout 1 has none of layout 2's numbers; layout 2 and every later one have them all
-		bool const firstLayout = (version & 0xFFFFu) == 1;
 
 		if (!Between(headerBytes, kHeaderBytes, kMostHeaderBytes))
 		{
 			return refuse("its header says a length this AvPx can't read (under this layout's 88 bytes, or over 1024)");
 		}
 
-		// layout 3 has every number of layout 2 and its own four; a body's layout is the record's
-		bool const thirdLayout = (version & 0xFFFFu) >= 3;
-
-		if (!Between(bodyBytes, firstLayout ? kLayout1BodyBytes : (thirdLayout ? kBodyBytes : kLayout2BodyBytes), kMostBodyBytes))
+		if (!Between(bodyBytes, kBodyBytes, kMostBodyBytes))
 		{
-			return refuse("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1, 132 for layout 2 and 148 from layout 3, or over 1024)");
+			return refuse("it says a body's length this AvPx can't read (under layout 3's 148 bytes, or over 1024)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -595,30 +590,15 @@ namespace StarSystem
 			one.node = NumberAt(at, kNodeAt);
 			one.axisTilt = NumberAt(at, kAxisTiltAt);
 
-			// layout 2's numbers; a layout-1 body has a circle (its farthest point its closest, so where the closest lies changes
-			// nothing), a star at our sun's heat, and no picture. Its four spare numbers are never read
-			if (firstLayout)
-			{
-				one.farthest = one.closest;
-				one.closestAngle = 0;
-				one.heat = (one.kind == kStar) ? kOurSunHeat : 0;   // a layout-1 record holds stars, planets and moons only
-				one.realTurn = 0;
-				memset(one.picture, 0, sizeof(one.picture));
-			}
-			else
-			{
-				one.farthest = NumberAt(at, kFarthestAt);
-				one.closestAngle = NumberAt(at, kClosestAngleAt);
-				one.heat = NumberAt(at, kHeatAt);
-				one.realTurn = NumberAt(at, kRealTurnAt);
-				memcpy(one.picture, at + kPictureAt, kPictureNameBytes);
-			}
-
-			// layout 3's numbers; every earlier body's are 0 (not said)
-			one.pulseTurns = thirdLayout ? NumberAt(at, kPulseTurnsAt) : 0;
-			one.beams = thirdLayout ? NumberAt(at, kBeamsAt) : 0;
-			one.airKind = thirdLayout ? NumberAt(at, kAirKindAt) : 0;
-			one.airTint = thirdLayout ? NumberAt(at, kAirTintAt) : 0;
+			one.farthest = NumberAt(at, kFarthestAt);
+			one.closestAngle = NumberAt(at, kClosestAngleAt);
+			one.heat = NumberAt(at, kHeatAt);
+			one.realTurn = NumberAt(at, kRealTurnAt);
+			memcpy(one.picture, at + kPictureAt, kPictureNameBytes);
+			one.pulseTurns = NumberAt(at, kPulseTurnsAt);
+			one.beams = NumberAt(at, kBeamsAt);
+			one.airKind = NumberAt(at, kAirKindAt);
+			one.airTint = NumberAt(at, kAirTintAt);
 
 			if (!Between(one.sizeKm, 1, kMostSizeKm))
 			{
@@ -666,8 +646,8 @@ namespace StarSystem
 				return refuse("a body on an orbit takes no time to go round it");
 			}
 
-			// the real turn (layout 2 and later; a layout-1 body's is 0, not said): from the turn to kMostSpeedUp times it, the sum in 64 bits
-			if (!firstLayout && one.closest > 0
+			// the real turn: from the turn to kMostSpeedUp times it, the sum in 64 bits
+			if (one.closest > 0
 				&& !(one.realTurn >= one.turn && (int64_t)one.realTurn <= (int64_t)kMostSpeedUp * (int64_t)one.turn && one.realTurn <= kMostHundredths))
 			{
 				return refuse("a body's real turn is under its turn, over 100 times it, or past 20 million hours");
@@ -868,6 +848,119 @@ namespace StarSystem
 		}
 
 		return bytes;
+	}
+
+	// UPDATING AN OLD RECORD (2026-12-08, asked that day: "We just update the chunks if possible/clear them if outdated"). The only place the older layouts
+	// are known: Read takes layout 3 and later. A record of layout 1 or 2, its body as it is in the level, is written into out (room bytes) in layout 3:
+	// its header's numbers as they were (a longer header's own numbers dropped), each body's numbers as they were, and what the old layout didn't hold as
+	// that layout was always read: for layout 1, a circle (its farthest point its closest), a star at our sun's heat (a planet's or a moon's 0) and no
+	// picture, and its real turn, which layout 1 never said, taken as its turn (at real speed: a layout-2 record must say one); for both, layout 3's
+	// four numbers 0 (not said). The old bytes are hostile: their lengths, count and end are checked before
+	// one is copied (nothing is read outside body[0] to body[bytes - 1]); every number is then the reader's to judge (the caller reads what this wrote).
+	struct Updating
+	{
+		bool done;           // false: nothing written, why says why
+		const char *why;
+		int bytes;           // how many bytes were written
+		int fromLayout;      // the layout it was
+	};
+
+	inline Updating Update(const unsigned char *body, int bytes, unsigned char *out, int room)
+	{
+		Updating updating = { false, "", 0, 0 };
+
+		auto cant = [&](const char *why)
+		{
+			updating.done = false;
+			updating.why = why;
+			updating.bytes = 0;
+			return updating;
+		};
+
+		if (!body || !out || bytes < 4)
+		{
+			return cant("too short to hold its version");
+		}
+
+		uint32_t const version = (uint32_t)NumberAt(body, 0);
+		int const layout = (int)(version & 0xFFFFu);
+
+		if ((version >> 16) != 0)
+		{
+			return cant("its breaking number is not 0");
+		}
+
+		if (layout != 1 && layout != 2)
+		{
+			return cant(layout >= kLayout ? "it is this layout or a later one already: nothing to update" : "its layout is 0");
+		}
+
+		if (bytes < kHeaderBytes)
+		{
+			return cant("too short to hold its header");
+		}
+
+		int const headerBytes = NumberAt(body, kHeaderBytesAt);
+		int const bodyBytes = NumberAt(body, kBodyBytesAt);
+		int const count = NumberAt(body, kCountAt);
+		int const least = (layout == 1) ? kLayout1BodyBytes : kLayout2BodyBytes;
+
+		if (!Between(headerBytes, kHeaderBytes, kMostHeaderBytes))
+		{
+			return cant("its header says a length this AvPx can't read (under 88 bytes, or over 1024)");
+		}
+
+		if (!Between(bodyBytes, least, kMostBodyBytes))
+		{
+			return cant("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1 and 132 for layout 2, or over 1024)");
+		}
+
+		if (!Between(count, 1, kMostBodies))
+		{
+			return cant("it has no bodies, or more than 16");
+		}
+
+		if ((int64_t)headerBytes + (int64_t)count * (int64_t)bodyBytes > (int64_t)bytes)
+		{
+			return cant("its bodies run past its end");
+		}
+
+		if (room < BytesFor(count))
+		{
+			return cant("there is no room to write it");
+		}
+
+		int const made = BytesFor(count);
+
+		memset(out, 0, (size_t)made);
+		memcpy(out, body, (size_t)kHeaderBytes);
+		PutNumber(out, 0, kVersion);
+		PutNumber(out, kHeaderBytesAt, kHeaderBytes);
+		PutNumber(out, kBodyBytesAt, kBodyBytes);
+
+		for (int which = 0; which < count; which++)
+		{
+			const unsigned char *const from = body + headerBytes + which * bodyBytes;
+			unsigned char *const to = out + kHeaderBytes + which * kBodyBytes;
+
+			if (layout == 1)
+			{
+				// every number layout 1 has, kind to axis tilt (its four spare numbers after them never read); then as layout 1 was always read
+				memcpy(to, from, (size_t)kHeatAt);
+				PutNumber(to, kHeatAt, (NumberAt(from, kKindAt) == kStar) ? kOurSunHeat : 0);
+				PutNumber(to, kFarthestAt, NumberAt(from, kClosestAt));
+				PutNumber(to, kRealTurnAt, (NumberAt(from, kClosestAt) > 0) ? NumberAt(from, kTurnAt) : 0);
+			}
+			else
+			{
+				memcpy(to, from, (size_t)kLayout2BodyBytes);
+			}
+		}
+
+		updating.done = true;
+		updating.bytes = made;
+		updating.fromLayout = layout;
+		return updating;
 	}
 
 	// THE SUMS, only for a system Read gave back as read. Nothing below checks a number again.
@@ -1185,6 +1278,66 @@ namespace StarSystem
 		}
 
 		return sun;
+	}
+
+	// FOLDING A LEVEL'S OWN BLACK HOLE INTO ITS SYSTEM (2026-12-08). Before layout 3 a system's sun was made a black hole by the level's own sun
+	// record (AVPXSUNS, its star BLACK HOLE). Now the hole is a body kind, so on a map with a system that sun becomes a body of kind kBlackHole (its
+	// heat 0: it lights nothing), and the caller changes only the sun record's star field, from BLACK HOLE to the default (sun_settings.h kOurSun). Its
+	// hole fields (the ring's tilt, the gas's turns, how strongly it bends) stay: they still shape the hole's look, and a body has no numbers of its own
+	// for them. Possible only when the sun is clear: the brightest star at the clock's start (SunOf) with no other as bright, going round the middle
+	// (as a black hole must). Gives back "" when folded, else why it can't, with the system unchanged. A system for Read to judge again after
+	inline const char *FoldTheHole(System *system)
+	{
+		Way places[kMostBodies];
+		int64_t const clock = ClockAt(*system, 0);
+
+		PlacesAt(*system, clock, places);
+
+		Ground const ground = GroundAt(*system, clock, places);
+		int sun = -1, asBright = 0;
+		double most = 0.0;
+
+		for (int which = 0; which < system->count; which++)
+		{
+			Body const &one = system->bodies[which];
+
+			if (!one.used || one.kind != kStar)
+			{
+				continue;
+			}
+
+			double const light = LightOf(one, Length(Minus(places[which], ground.eye)));
+
+			if (sun < 0 || light > most)
+			{
+				sun = which;
+				most = light;
+				asBright = 0;
+			}
+			else if (light == most)
+			{
+				asBright++;
+			}
+		}
+
+		if (sun < 0)
+		{
+			return "the system has no star to be its black hole";
+		}
+
+		if (asBright > 0)
+		{
+			return "two stars are as bright as each other: which one is the black hole isn't clear";
+		}
+
+		if (system->bodies[sun].parent != -1)
+		{
+			return "its sun goes round another body, and a black hole goes round the middle";
+		}
+
+		system->bodies[sun].kind = kBlackHole;
+		system->bodies[sun].heat = 0;
+		return "";
 	}
 
 	// ONE BODY ON THE MAP'S SKY

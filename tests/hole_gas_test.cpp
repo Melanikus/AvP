@@ -623,8 +623,9 @@ static void TestTheHoleInAStarSystem()
 	std::string::size_type const to = (from == std::string::npos) ? std::string::npos : sun.find("\n}", from);
 	std::string const setSystem = (to == std::string::npos) ? std::string() : sun.substr(from, to - from);
 
-	Check(setSystem.find("if (!holeAsked)") != std::string::npos,
-		"SunLight_SetSystem gives the sun its star's colour only when it is not a black hole, which keeps the level's own sun record's");
+	Check(setSystem.find("if (!holeAsked || holeByRecord)") != std::string::npos,
+		"SunLight_SetSystem gives the sun its body's colour unless it is a black hole the level's own sun record asked for, which keeps that record's (a hole of"
+		" the record's own kind has its gas's colour as its body's: layout 3)");
 }
 
 // A BODY IN FRONT OF A BLACK HOLE HIDES ALL BEHIND ITS DISC (2026-12-08). The sky under a hole is a night at every hour (sun_light.cpp,
