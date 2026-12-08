@@ -1421,6 +1421,34 @@ int main()
 
 		f = AvPxRules::Walk(empty.data(), (int)empty.size());
 		Check(f.empty(), "a packed record of 0 items gives nothing");
+
+		// THE PACKER (the editor's, at its next save): what it makes, the walk gives back as the same bodies, in their order, byte for byte
+		std::vector<std::vector<char> > const bodies = { rainA, rainB, RainBody(1, 99, Field("OLDROOM", 64)) };
+		std::vector<char> made;
+		std::string why;
+
+		Check(AvPxRules::PackKind(bodies, &made, &why) && why.empty() && AvPxRules::IntAt(made.data(), 0) == AvPxRules::kPackedVersion && AvPxRules::IntAt(made.data(), 4) == 3,
+		      "three rain bodies packed: the packed version and a count of 3");
+		std::vector<char> const roundTrip = Chunk("AVPXRAIN", made);
+
+		f = AvPxRules::Walk(roundTrip.data(), (int)roundTrip.size());
+		bool same = f.size() == bodies.size();
+
+		for (size_t i = 0; same && i < bodies.size(); i++)
+		{
+			same = f[i].kind == 'R' && f[i].item == (int)i + 1 && f[i].bytes == (int)bodies[i].size() && !memcmp(f[i].body, bodies[i].data(), bodies[i].size());
+		}
+
+		Check(same, "packed and walked: the same three bodies, versions 2, 3 and 1, in their order, byte for byte");
+		Check(made.size() == 8 + 3 * 3 + rainA.size() + rainB.size() + bodies[2].size(), "and nothing more than the count, the three prefixes and the bodies");
+
+		// what it refuses: a body with no version, one past 65,535 bytes, more items than a record holds
+		made.clear();
+		Check(!AvPxRules::PackKind({ rainA, std::vector<char>(3, 0) }, &made, &why) && why == "item 2 is 3 bytes: 4 to 65535" && made.empty(), "a 3-byte body: refused, nothing made");
+		Check(!AvPxRules::PackKind({ std::vector<char>(65536, 0) }, &made, &why) && why == "item 1 is 65536 bytes: 4 to 65535" && made.empty(), "a 65,536-byte body: refused");
+		Check(!AvPxRules::PackKind(std::vector<std::vector<char> >(4097, rainA), &made, &why) && why == "4097 items: a record holds 4096 at most" && made.empty(),
+		      "4,097 items: refused");
+		Check(AvPxRules::PackKind({}, &made, &why) && made.size() == 8 && AvPxRules::IntAt(made.data(), 4) == 0, "no items: a record of 0 items (the editor writes none then)");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

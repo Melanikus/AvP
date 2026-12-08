@@ -154,6 +154,33 @@ namespace AvPxRules
 
 	std::vector<Found> Walk(char const *start, int total);
 
+	// ONE RECORD PER KIND (added 2026-12-08 for the AvP port; AvP #401, AVP_OpenInteng #150: "Merge anyway"). A level holds one record of each kind that
+	// has items (AVPXRAIN, AVPXWATR, AVPXFALL, AVPXRIDE), not one record per item. Its body:
+	//   - its version, kPackedVersion: breaking number 1, layout 1. An AvPx before this one draws none of its items (its readers refuse breaking number
+	//     1, and say so in the log): it would read the item count as a room's number, so it must not read it at all (THE RECORDS' FUTURE);
+	//   - the item count, 0 to kPackedMostItems;
+	//   - each item: its length (2 bytes, little-endian), its form (1 byte), and its bytes. Form kPackedItemAsIs is TODAY'S RECORD'S BODY AS IT IS, its own
+	//     version first, so each item keeps the layout it was written with (a level mixes AVPXRAIN's versions 2 and 3: a room with no wind of its own
+	//     is version 2). A later form (a compacted item, if ever asked for) is left out here by its length, in words.
+	// THE WALK gives each item of such a record as if it were a record of its own: the same kind, its own version, its body byte for byte (Found::item
+	// its place, from 1; Found::record the packed record's). So today's readers (TakeWater, TakeRain, TakeFall, TakeRide and their rules here) judge
+	// every item, and a level gives the same tables packed or not. A per-item record, as every level before this has them, is read as it always was,
+	// for ever: released AvPx and editor builds wrote them. A record of another kind (AVPXSUNS, AVPXSYST) is never unpacked, whatever its version, and
+	// an item holding a packed record is given as it is (its reader refuses its breaking number): nothing is unpacked twice.
+	// HOSTILE BYTES (Tao 3): a packed record with no item count, or a count past 0 to kPackedMostItems, is left out whole; an item that runs past the
+	// record ends it (the items before it are kept, as the walk itself ends at a size that can't be real); an item with no version, or of a form this
+	// AvPx doesn't read, is left out and the next is found by its length; bytes after the last item are said. Each in the log's words (Found::why)
+	int const kPackedBreaking = 1;
+	int const kPackedVersion = (kPackedBreaking << 16) | 1;
+	int const kPackedItemAsIs = 1;
+	int const kPackedMostItems = 4096;            // past every kind's own cap (rain's 1024 modules); each kind's reader keeps its own
+	int const kPackedItemMostBytes = 65535;       // an item's length is 2 bytes
+
+	// PACKING (the level editor's, at its next save; and the tests'): a kind's item bodies (today's records' bodies, each with its own version) into one
+	// packed record's body, in their order. False, with *why, and nothing made, when there are more than kPackedMostItems, or a body is under 4 bytes (no
+	// version) or over kPackedItemMostBytes
+	bool PackKind(std::vector<std::vector<char> > const &bodies, std::vector<char> *out, std::string *why);
+
 	// AVPXWATR (TakeWater). Phase 1, the record alone: its version and size (VersionWhy), the cap, its numbers, its name. *out is the record when it passes.
 	// Each field past version 1 reads 0 when the record doesn't have it (FieldOr), and 0 is that field's stock value (square: 500; the percents: 100)
 	struct WaterRecord

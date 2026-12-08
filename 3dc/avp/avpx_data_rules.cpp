@@ -102,6 +102,125 @@ namespace AvPxRules
 		return shown;
 	}
 
+	// ONE RECORD PER KIND (avpx_data_rules.h): a packed record's items, each given as if it were a record of its own, into found
+	static void UnpackItems(Found const &packed, std::vector<Found> *found)
+	{
+		char const *const body = packed.body;
+		int const bytes = packed.bytes;
+
+		auto leftOut = [&](int item, std::string const &why)
+		{
+			Found one;
+
+			one.record = packed.record;
+			one.item = item;
+			one.what = packed.what;
+			one.why = why;
+			found->push_back(one);
+		};
+
+		if (bytes < 8)
+		{
+			leftOut(0, "its item count is missing");
+			return;
+		}
+
+		int const count = IntAt(body, 4);
+
+		if (count < 0 || count > kPackedMostItems)
+		{
+			leftOut(0, "its item count " + std::to_string(count) + " is not from 0 to " + std::to_string(kPackedMostItems));
+			return;
+		}
+
+		int at = 8;
+
+		for (int item = 1; item <= count; item++)
+		{
+			// its length and form, then its bytes, each wholly inside the record (at is never past bytes here)
+			int const length = (bytes - at >= 3) ? ((unsigned char)body[at] | ((unsigned char)body[at + 1] << 8)) : 0;
+
+			if (bytes - at < 3 || length > bytes - at - 3)
+			{
+				leftOut(item, "item " + std::to_string(item) + " runs past the record");
+				return;
+			}
+
+			int const form = (unsigned char)body[at + 2];
+			char const *const itemBody = body + at + 3;
+
+			at += 3 + length;
+
+			if (form != kPackedItemAsIs)
+			{
+				leftOut(item, "item " + std::to_string(item) + " is of a form this AvPx doesn't read (" + std::to_string(form) + ")");
+				continue;
+			}
+
+			if (length < 4)
+			{
+				leftOut(item, "item " + std::to_string(item) + " has no version");
+				continue;
+			}
+
+			Found one;
+
+			one.record = packed.record;
+			one.item = item;
+			one.kind = packed.kind;
+			one.what = packed.what;
+			one.body = itemBody;
+			one.bytes = length;
+			one.version = IntAt(itemBody, 0);
+			found->push_back(one);
+		}
+
+		if (at < bytes)
+		{
+			leftOut(0, std::to_string(bytes - at) + " bytes after its last item");
+		}
+	}
+
+	bool PackKind(std::vector<std::vector<char> > const &bodies, std::vector<char> *out, std::string *why)
+	{
+		if (bodies.size() > (size_t)kPackedMostItems)
+		{
+			*why = std::to_string(bodies.size()) + " items: a record holds " + std::to_string(kPackedMostItems) + " at most";
+			return false;
+		}
+
+		std::vector<char> made;
+		auto addInt = [&made](int value)
+		{
+			char raw[4];
+
+			memcpy(raw, &value, 4);
+			made.insert(made.end(), raw, raw + 4);
+		};
+
+		addInt(kPackedVersion);
+		addInt((int)bodies.size());
+
+		for (size_t i = 0; i < bodies.size(); i++)
+		{
+			std::vector<char> const &one = bodies[i];
+
+			if (one.size() < 4 || one.size() > (size_t)kPackedItemMostBytes)
+			{
+				*why = "item " + std::to_string(i + 1) + " is " + std::to_string(one.size()) + " bytes: 4 to " + std::to_string(kPackedItemMostBytes);
+				return false;
+			}
+
+			made.push_back((char)(one.size() & 0xff));
+			made.push_back((char)((one.size() >> 8) & 0xff));
+			made.push_back((char)kPackedItemAsIs);
+			made.insert(made.end(), one.begin(), one.end());
+		}
+
+		*out = made;
+		return true;
+	}
+
 	std::vector<Found> Walk(char const *start, int total)
 	{
 		std::vector<Found> found;
@@ -172,6 +291,15 @@ namespace AvPxRules
 			else
 			{
 				one.why = "a kind this AvPx doesn't read";
+			}
+
+			// ONE RECORD PER KIND (avpx_data_rules.h): a packed record of a kind that has items gives its items, never itself
+			bool const packedKind = one.kind == 'W' || one.kind == 'R' || one.kind == 'F' || one.kind == 'C';
+
+			if (packedKind && BreakingOf(one.version) == kPackedBreaking && LayoutOf(one.version) == 1)
+			{
+				UnpackItems(one, &found);
+				continue;
 			}
 
 			found.push_back(one);
