@@ -9887,16 +9887,20 @@ void ToyShadows_ReleaseTargets()
 }
 
 // THE BACKDROP IS PAINTED, NOT CLEARED (2026-12-08). The backdrop, what shows where nothing is drawn, takes the sky's colour, which changes
-// with the sky: through a running day, and smoothly as an eclipse dims it. A clear (IDirect3DDevice9::Clear) asked for a colour not asked
-// for before keeps memory for it, below the game: measured on an NVIDIA card, a new colour every frame grew the game's memory without end,
-// about 0.7 MB a minute under a moving eclipse, while one colour, or two in turn every frame, grew nothing (the eclipse's leak runs,
-// 2026-12-08). So the clear is to black, the one colour always, and the colour is painted over it
-// as one flat rectangle with no picture, drawn as anything else is, its colour only numbers sent with its corners.
+// with the sky: through a running day, and in steps as an eclipse dims it. Clearing the window to that colour every frame
+// (IDirect3DDevice9::Clear) grew the game's memory, below the game's own code. Measured on an NVIDIA RTX 4070 Laptop GPU, driver
+// 32.0.16.1074 (the eclipse's leak runs, 2026-12-08): the sky's own colour, held for many frames and then stepping, climbed 0.72 to 0.78 MB
+// a minute under a moving eclipse and 0.28 under a day's drifting sky; one colour always, two in turn every frame, or a new colour every
+// frame grew nothing. What the driver does is not known, and this doesn't depend on it: the clear is to black, the one colour always, and
+// the colour is painted over it as one flat rectangle with no picture, drawn as anything else is, its colour only numbers sent with its
+// corners.
 // box: that rectangle on the screen, or NULL for all the clear would have filled (the viewport). It writes the colour's red, green, blue
 // and alpha, as the clear did, and nothing else: no depth, no blend, no fog. The card's settings are put back as they were, since the game
 // keeps its own copy of them and wouldn't know. False, with nothing done, when the colour is black (the clear alone is that), there is
-// nothing to fill, or the settings can't be kept (said once): the caller then clears in the colour, as before
+// nothing to fill, or the settings can't be kept (said once): the caller then clears in the colour, as before. A draw the card refuses
+// clears in the colour here, also said once, so a log with neither line shows the paint ran
 static bool backdropPaintToldNo = false;
+static bool backdropDrawToldNo = false;
 
 static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT *box)
 {
@@ -9975,10 +9979,16 @@ static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT
 
 	savedCardSettings->Apply();
 
-	// a card that wouldn't draw it gets the colour cleared, as before, so the backdrop is still right
+	// a card that wouldn't draw it gets the colour cleared, as before, so the backdrop is still right (said once)
 	if (FAILED(drawn))
 	{
 		device->Clear(box ? 1 : 0, box, D3DCLEAR_TARGET, (D3DCOLOR)colour, 1.0f, 0);
+
+		if (!backdropDrawToldNo)
+		{
+			LogString("sky: the card wouldn't draw the backdrop's rectangle, so it is cleared in its colour instead (said once)");
+			backdropDrawToldNo = true;
+		}
 	}
 
 	return true;
