@@ -695,12 +695,13 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	sunNow.blue = star.blue;
 
 	// each planet's and moon's own picture read now, as the level is put up, so the first frame that draws one reads no file
-	// (planet_picture.h: a name is looked for once a level, and asked again it gives the same at once). A star has none
+	// (planet_picture.h: a name is looked for once a level, and asked again it gives the same at once). A star has none, and the body the
+	// map stands on is never on its own sky (StarSystem::SkyAt), so its picture would cost a try and its bytes and never be drawn
 	for (int which = 0; which < systemNow.count; which++)
 	{
 		StarSystem::Body const &body = systemNow.bodies[which];
 
-		if (body.used && body.kind != StarSystem::kStar)
+		if (which != systemNow.standsOn && body.used && body.kind != StarSystem::kStar)
 		{
 			planetPictures.For(body.picture);
 		}

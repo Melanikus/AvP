@@ -13,7 +13,7 @@
 // about 22 MB, and a body on the sky never covers more of the screen than that.
 //
 // HOW IT'S DRAWN: the whole picture on the body's disc, edge to edge (shaders/lightSkyBody.psh), so a picture is the body seen face-on with
-// its disc touching all four edges. There's no number in the record for how much of the picture the disc fills: tools/rimpng's toplanet
+// its disc touching all four edges, and its top is the body's north: the picture turns with the way its spin axis points on the sky. There's no number in the record for how much of the picture the disc fills: tools/rimpng's toplanet
 // --disc cuts a picture of a disc on black down to the disc before it packs it.
 //
 // THE FILE'S SIZE IS CHECKED BEFORE A BYTE OF IT IS READ: 1024 with its copies is 1,398,256 bytes, and no longer file can pass. Since a file

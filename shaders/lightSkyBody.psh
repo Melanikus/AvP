@@ -22,7 +22,7 @@ struct PS_INPUT
 // WHAT IT IS GIVEN, IN ONE PLACE. Pictures: s0 to s2, the surface pictures (lightShapes.fxh), and s3, a planet's or a moon's own picture
 // (BodyPicture). Numbers: c1 to c7 for each body, as listed here. Where a number means one thing for a star and another for a planet or a
 // moon, c3.w (1 for a star) says which.
-sampler2D BodyPicture : register(s3);   // a planet's or a moon's own picture: the body seen face-on, its disc touching all four edges. Read only when c7.w says it has one
+sampler2D BodyPicture : register(s3);   // a planet's or a moon's own picture: the body seen face-on, its disc touching all four edges, its top the body's north. Read only when c7.w says it has one
 
 float4 BodyWay    : register(c1);   // .xyz: the way TO the body, one unit long, as the camera sees it. .w: its radius on the card (the tangent of half its width on the sky)
 float4 BodyAcross : register(c2);   // .xyz: the way across its face, level with the ground. .w: how bright it is drawn, 1 as its colour
@@ -84,9 +84,15 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  toEye  = sqrt(saturate(1.0f - fromMiddle * fromMiddle));
     float3 light;
 
-    // a planet's or a moon's own picture, the body seen face-on: the disc's middle at the picture's middle, its edge at the picture's edges.
-    // Read here, before the branches below, so the card can tell from the pixels round it which of the picture's smaller copies to read
-    float3 picture = tex2D(BodyPicture, 0.5f + 0.5f * onDisc).rgb;
+    // a planet's or a moon's own picture, the body seen face-on: the disc's middle at the picture's middle, its edge at the picture's edges,
+    // and the picture's top at the body's north: turned by the way its spin axis points on its face (c7.xy, across and up), so a giant's
+    // bands lie square to its axis, as its drawn bands do. A body seen pole-on has no north on its face, and keeps the sky's up. onDisc's
+    // across grows to the right and its up grows downward, as a picture's do. Read here, before the branches below, so the card can tell
+    // from the pixels round it which of the picture's smaller copies to read
+    float  axisLength = length(BodyAxis.xy);
+    float2 north = (axisLength > 0.001f) ? BodyAxis.xy / axisLength : float2(0.0f, 1.0f);
+    float2 onPicture = float2(north.y * onDisc.x + north.x * onDisc.y, -north.x * onDisc.x + north.y * onDisc.y);
+    float3 picture = tex2D(BodyPicture, 0.5f + 0.5f * onPicture).rgb;
 
     if (BodyUp.w > 0.5f)
     {
