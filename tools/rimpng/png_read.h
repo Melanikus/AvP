@@ -477,6 +477,14 @@ inline uint32_t PngRead_Big32(uint8_t const *bytes)
 	return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) | ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
+// ---- How many packed bytes an image can need. A STUB, so the test's rows for the limit fail first: the limit comes in the next commit.
+
+inline uint64_t PngRead_MostPacked(uint64_t unpackedBytes)
+{
+	(void)unpackedBytes;
+	return 0;
+}
+
 // ---- Undoing the filters. Each row of a PNG says which sum was taken off it to make it pack better. Each is worked from the pixel to the left and the row above.
 
 inline uint8_t PngRead_Paeth(int left, int up, int upLeft)

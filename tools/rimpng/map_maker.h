@@ -315,7 +315,11 @@ inline void Map_PutLittle32(MapBytes &to, size_t at, uint32_t value)
 	to[at + 3] = (uint8_t)(value >> 24);
 }
 
-inline MapBytes Map_MakeDds(std::vector<MapBytes> const &copies, uint32_t side)
+// How one block of 4 x 4 pixels is packed into its 16 bytes: Map_EncodeBlock for a relief map's arrows, Planet_EncodeBlock (planet_maker.h) for a
+// planet's colours
+typedef void (*MapEncodeBlock)(uint8_t const *pixels, uint32_t levelSide, uint32_t blockX, uint32_t blockY, uint8_t *block);
+
+inline MapBytes Map_MakeDds(std::vector<MapBytes> const &copies, uint32_t side, MapEncodeBlock encode = Map_EncodeBlock)
 {
 	MapBytes file((size_t)kReliefMapDdsHeadingBytes + (size_t)ReliefMap_DxtBytes(side), 0);
 
@@ -342,7 +346,7 @@ inline MapBytes Map_MakeDds(std::vector<MapBytes> const &copies, uint32_t side)
 		{
 			for (uint32_t blockX = 0; blockX < blocks; blockX++, place += 16)
 			{
-				Map_EncodeBlock(&copies[level][0], levelSide, blockX, blockY, &file[place]);
+				encode(&copies[level][0], levelSide, blockX, blockY, &file[place]);
 			}
 		}
 	}

@@ -4,12 +4,15 @@
 //
 // That the tool still builds, because the automatic checks build this with it, and nothing else would notice if it stopped. Then a whole trip through it, the way someone making a map would go:
 // a picture to a PNG, and the PNG to a map, which is then checked with the same code the game checks it with. And what it does when it's asked for something it can't do, or runs out of memory.
+// The same trip for a planet's or a moon's picture (planet_maker.h): its file name must be a body's picture name, its copies are averages,
+// and every pixel of every copy comes back near its colour, through the game's own check.
 //
 // HOW IT RUNS
 //
 // tests/build.ps1 compiles this with the tool's own source, which leaves its main out when RIMPNG_TEST is set. The program gives back a non-zero result if anything failed.
 
 #include "rimpng.cpp"
+#include "planet_maker.h"
 
 #include <new>
 
@@ -23,6 +26,12 @@ static void Check(bool passed, std::string const &what)
 	{
 		checksFailed++;
 	}
+}
+
+// A function's words, or "" for none, so a comparison never reads from nothing
+static std::string Words(char const *said)
+{
+	return said ? said : "";
 }
 
 // Runs the tool as if from the command line
@@ -167,6 +176,147 @@ int main()
 	problem = bytes.empty() ? kMapNoHeading : ReliefMap_FindRimParts(&bytes[0], bytes.size(), &rim);
 	Check(problem == kMapFine && rim.side == 8, "and the game's own check takes that too");
 
+	printf("A planet's picture:\n");
+
+	std::string const planet = folder + "/blue-moon.dds";
+	Check(Run({ "toplanet", png, planet }) == 0, "a PNG becomes a planet's picture");
+	bytes.clear();
+	Check(ReadWholeFile(planet, bytes), "which is there");
+
+	uint32_t planetSide = 0;
+	char const *planetProblem = bytes.empty() ? "it's empty" : PlanetPicture_Check(&bytes[0], bytes.size(), &planetSide);
+	Check(planetProblem == 0 && planetSide == 8, "and the game's own check takes it, at its own size");
+
+	{
+		// the picture was 128, 128, 255 everywhere: five bits of red and blue and six of green come within 4 of that
+		bool allNear = planetProblem == 0;
+
+		for (uint32_t level = 0; allNear && level < ReliefMap_Levels(8); level++)
+		{
+			uint32_t const levelSide = ReliefMap_LevelSide(8, level);
+			uint32_t const across = ReliefMap_DxtRows(levelSide);
+
+			for (uint32_t y = 0; allNear && y < levelSide; y++)
+			{
+				for (uint32_t x = 0; allNear && x < levelSide; x++)
+				{
+					uint32_t rgb[3], alpha;
+					Planet_DecodePixel(&bytes[(size_t)PlanetPicture_CopyAt(8, level) + ((size_t)(y / 4) * across + x / 4) * 16], (y % 4) * 4 + x % 4, rgb, &alpha);
+					allNear = alpha == 255 && Map_Distance(rgb[0], 128) <= 4 && Map_Distance(rgb[1], 128) <= 2 && Map_Distance(rgb[2], 255) <= 4;
+				}
+			}
+		}
+
+		Check(allNear, "every copy comes back as its colour, within what 16 bits a colour can hold, with alpha 255");
+	}
+
+	std::string name = "unchanged";
+	Check(Planet_NameFromPath("out/rust-moon.dds", &name) && name == "rust-moon", "the file's own name is the body's picture name: out/rust-moon.dds is rust-moon");
+	Check(Planet_NameFromPath("C:\\planets\\gas-giant-2.dds", &name) && name == "gas-giant-2", "after a backslash too");
+
+	std::string const longest(31, 'z');
+	Check(Planet_NameFromPath(longest + ".dds", &name) && name == longest, "31 letters are taken");
+
+	char const *const notNames[] = { "Moon.dds", "nul.dds", "com1.dds", "moon.DDS", "moon.png", ".dds", "a.b.dds", "a b.dds", "moon.dds/" };
+
+	for (char const *path : notNames)
+	{
+		name = "unchanged";
+		Check(!Planet_NameFromPath(path, &name) && name == "unchanged", std::string(path) + " isn't a body's picture name, so the game would never look for it");
+	}
+
+	Check(!Planet_NameFromPath(std::string(32, 'z') + ".dds", &name), "nor are 32 letters");
+
+	Check(Run({ "toplanet", png, folder + "/Red-Moon.dds" }) == 1 && !ReadWholeFile(folder + "/Red-Moon.dds", bytes), "a file named as no picture name can be is refused, and nothing is written");
+	Check(Run({ "toplanet", png, folder + "/nul.dds" }) == 1, "and a name Windows keeps for a device");
+	Check(Run({ "toplanet", folder + "/not-there.png", planet }) == 1, "a PNG that isn't there fails");
+	Check(Run({ "toplanet", png, planet, "--side", "2048" }) == 1, "a side over 1024 is refused");
+	Check(Run({ "toplanet", png, planet, "--side", "nonsense" }) == 1, "and a side that isn't a number");
+	Check(Run({ "toplanet", png, planet, "--flip-green" }) == 1, "and an option it doesn't take");
+
+	{
+		// a picture twice as wide as it's tall, made square at 16
+		PngPicture wide;
+		wide.width = 32;
+		wide.height = 16;
+		wide.rgb.assign((size_t)32 * 16 * 3, 200);
+		uint32_t side = 0;
+		MapBytes top;
+		Check(Words(Planet_MakeTop(wide, 0, &side, &top)) == "it isn't square", "a picture that isn't square is refused as it is");
+		Check(Planet_MakeTop(wide, 16, &side, &top) == 0 && side == 16 && top.size() == 16 * 16 * 4 && top[0] == 200 && top[3] == 255, "and made square with a side asked for");
+		Check(Words(Planet_MakeTop(wide, 2048, &side, &top)) == "its side is over 1024", "but not over 1024");
+		Check(Words(Planet_MakeTop(wide, 24, &side, &top)) == "its side isn't a power of two", "nor at a side that isn't a power of two");
+	}
+
+	{
+		// the smaller copies are averages: a 4 x 4 of four squares of colour becomes those four, then their average
+		MapBytes top((size_t)4 * 4 * 4, 255);
+		uint8_t const corners[4][3] = { { 0, 0, 0 }, { 200, 0, 0 }, { 0, 100, 0 }, { 0, 0, 40 } };
+
+		for (uint32_t y = 0; y < 4; y++)
+		{
+			for (uint32_t x = 0; x < 4; x++)
+			{
+				memcpy(&top[(y * 4 + x) * 4], corners[(y / 2) * 2 + x / 2], 3);
+			}
+		}
+
+		std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, 4);
+		bool good = copies.size() == 3 && copies[1].size() == 16 && copies[2].size() == 4;
+
+		for (int corner = 0; good && corner < 4; corner++)
+		{
+			good = memcmp(&copies[1][corner * 4], corners[corner], 3) == 0 && copies[1][corner * 4 + 3] == 255;
+		}
+
+		Check(good && copies[2][0] == 50 && copies[2][1] == 25 && copies[2][2] == 10 && copies[2][3] == 255, "each smaller copy is the average of the one above it, rounded");
+	}
+
+	{
+		// a smooth picture of every colour: each block's colours come back close
+		PngPicture smooth;
+		smooth.width = smooth.height = 64;
+
+		for (uint32_t y = 0; y < 64; y++)
+		{
+			for (uint32_t x = 0; x < 64; x++)
+			{
+				smooth.rgb.push_back((uint8_t)(x * 4));
+				smooth.rgb.push_back((uint8_t)(255 - y * 4));
+				smooth.rgb.push_back((uint8_t)((x + y) * 2));
+			}
+		}
+
+		uint32_t side = 0, largestError = 999;
+		MapBytes top;
+		Planet_MakeTop(smooth, 0, &side, &top);
+		std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, side);
+		MapBytes const file = Map_MakeDds(copies, side, Planet_EncodeBlock);
+		Check(Planet_CheckDds(file, copies, side, &largestError) == 0 && largestError <= 16,
+			"a smooth picture of every colour: every pixel of every copy within 16 of its colour (" + std::to_string(largestError) + ")");
+
+		// one colour alone, as 16 bits holds it: back exactly
+		PngPicture flat;
+		flat.width = flat.height = 4;
+		flat.rgb.assign(4 * 4 * 3, 0);
+
+		for (size_t i = 0; i < flat.rgb.size(); i += 3)
+		{
+			flat.rgb[i] = 0xFF;
+			flat.rgb[i + 1] = 0x82;
+			flat.rgb[i + 2] = 0x08;
+		}
+
+		Planet_MakeTop(flat, 0, &side, &top);
+		std::vector<MapBytes> const flatCopies = Planet_MakeAllCopies(top, side);
+		Check(Planet_CheckDds(Map_MakeDds(flatCopies, side, Planet_EncodeBlock), flatCopies, side, &largestError) == 0 && largestError == 0, "a colour 16 bits holds exactly comes back exactly");
+
+		// a file the check refuses is refused here too
+		MapBytes broken = file;
+		broken.pop_back();
+		Check(Words(Planet_CheckDds(broken, copies, side, &largestError)) == "it isn't exactly as long as its heading says", "a file the game's check refuses is refused here, with its words");
+	}
+
 	printf("What it can't do:\n");
 
 	Check(Run({}) == 1, "with nothing asked, it says how to use it, and gives back a failure");
@@ -207,6 +357,7 @@ int main()
 	remove(png.c_str());
 	remove(normalMap.c_str());
 	remove(depthMap.c_str());
+	remove(planet.c_str());
 	remove(largeName.c_str());
 	_rmdir(folder.c_str());
 
