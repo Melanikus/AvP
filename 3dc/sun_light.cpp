@@ -1991,9 +1991,12 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 	// HOW MUCH OF THE SKY'S OWN LIGHT IS IN FRONT OF A BODY: by day the air between the eye and a body glows, so its dark side shows the
 	// sky's colour, as our Moon's does by day, and its lit side adds to it; by night nothing is in front, and it hides the stars behind
-	// it. From the sun's height through twilight, 0 at its end to 1 as far over the horizon. Real in kind; the numbers are picked
+	// it. From the sun's height through twilight, 0 at its end to 1 as far over the horizon. Real in kind; the numbers are picked.
+	// Under a black hole, none at any hour: its sky is a night whatever its height (AirColourLeft, SunLight_HidesTheStars), so a body in
+	// front of the hole hides all behind its disc, the hole's shadow and gas and the stars (tests/hole_gas_test.cpp, A BODY IN FRONT OF A
+	// BLACK HOLE). Gone by the height alone, a hole high in the sky made every body there see-through
 	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
-	float const dayShare = !SunLight_IsOn() ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
+	float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 
 	// THE OTHER STARS' LIGHT ON THE MAP (second_sun.h says what each star does; lightSkyBody.psh draws it; added 2026-12-08 for the AvP port,
 	// star system slice 5). Each star's light is the sun's strength (as the level or the launch words put it) times its share of the sun's light
