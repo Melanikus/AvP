@@ -1776,6 +1776,38 @@ static double InnerEdgeOfTheRing(double spin)
 	return 3.0 + two - sqrt((under > 0.0) ? under : 0.0);
 }
 
+// A BLACK HOLE IN A STAR SYSTEM IS DRAWN TO ITS DISTANCE (sun_light.h): kHoleWidth at the calibration, the square of the ratio away from it
+// (its size on the screen goes by the ratio itself: twice as far, half as big), held to a sixteenth to sixteen times kHoleWidth, and a size
+// that is not a number, or none, drawn at the calibration's
+static void TestTheHoleDrawnToItsDistance()
+{
+	float const atCalibration = SunSums::HoleWidthInASystem(SunSums::kHoleCalibrationDegrees);
+	float const halfAsWide = SunSums::HoleWidthInASystem(SunSums::kHoleCalibrationDegrees / 2.0);
+	float const twiceAsWide = SunSums::HoleWidthInASystem(SunSums::kHoleCalibrationDegrees * 2.0);
+
+	Check(atCalibration == SunSums::kHoleWidth, "a hole as wide on the sky as the calibration is drawn kHoleWidth wide, as the gold standard was");
+	Check(fabsf(halfAsWide - SunSums::kHoleWidth / 4.0f) < 1.0e-5f && fabsf(twiceAsWide - SunSums::kHoleWidth * 4.0f) < 1.0e-5f,
+		"half as wide on the sky: a quarter of the width, half the size on the screen; twice as wide: four times, twice the size");
+	Check(fabsf(SunSums::HoleWidthInASystem(SunSums::kHoleCalibrationDegrees / 100.0) - SunSums::kHoleWidth / 16.0f) < 1.0e-5f &&
+		fabsf(SunSums::HoleWidthInASystem(SunSums::kHoleCalibrationDegrees * 100.0) - SunSums::kHoleWidth * 16.0f) < 1.0e-5f,
+		"held to a quarter to four times the calibration's size on the screen: a sixteenth to sixteen times its width");
+	Check(SunSums::HoleWidthInASystem(NAN) == SunSums::kHoleWidth && SunSums::HoleWidthInASystem(INFINITY) == SunSums::kHoleWidth &&
+		SunSums::HoleWidthInASystem(0.0) == SunSums::kHoleWidth && SunSums::HoleWidthInASystem(-8.5) == SunSums::kHoleWidth,
+		"a size that is not a number, not finite, none or under 0 draws the hole at the calibration's width");
+}
+
+// THE BODIES BEHIND A BLACK HOLE ARE DRAWN BEFORE ITS PASS (sun_light.h): only under a hole, only a body farther than it; a distance that is
+// not a number is drawn after the pass, as every body was before
+static void TestTheBodiesBehindTheHole()
+{
+	Check(SunSums::DrawnBeforeTheSunsPass(2.0e8, 1.0e8, true), "under a hole, a body farther than it is drawn before its pass, so its lens bends it");
+	Check(!SunSums::DrawnBeforeTheSunsPass(0.5e8, 1.0e8, true) && !SunSums::DrawnBeforeTheSunsPass(1.0e8, 1.0e8, true),
+		"a body nearer than the hole, or at its distance, is drawn after its pass, over it");
+	Check(!SunSums::DrawnBeforeTheSunsPass(2.0e8, 1.0e8, false), "under any other sun every body is drawn after its pass, as before");
+	Check(!SunSums::DrawnBeforeTheSunsPass(NAN, 1.0e8, true) && !SunSums::DrawnBeforeTheSunsPass(2.0e8, NAN, true),
+		"a distance that is not a number is drawn after the pass");
+}
+
 // A BLACK HOLE'S SUMS AND ITS LABEL. G M / c^2 for our sun is 1.477 km, and a hole that doesn't turn has a shadow 2 sqrt(27) of those
 // across: 153 km for ten suns. A clock circling at 6 round a hole that doesn't turn runs at sqrt(1 - 3/6), at the inner edge round
 // one at spin 0.99 at a sixth, far out as a far clock does, and faster the further out it is; with no orbit there, or no number, it
@@ -2553,6 +2585,8 @@ int main()
 	TestTheDotsAir();
 	TestTheSunByTheClock();
 	TestTheHolesGas();
+	TestTheHoleDrawnToItsDistance();
+	TestTheBodiesBehindTheHole();
 	TestTheSkyKept();
 	TestTheShortestDay();
 	TestTheSkyWithNoNumber();
