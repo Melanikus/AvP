@@ -143,6 +143,7 @@ namespace AvPxRules
 	struct Found
 	{
 		int record = 0;              // from 1
+		int item = 0;                // ONE RECORD PER KIND (AvP #401): its place in a packed record, from 1; 0 for a record of its own
 		char kind = 0;
 		int version = 0;
 		char const *body = nullptr;  // after the 12-byte heading
