@@ -22,11 +22,12 @@ namespace StarSystem
 	// THE RECORD'S LAYOUT. Its body, after the 12-byte heading every AVPXDATA record has (its 8 letters, kRecordName, and its size), is a
 	// header and then each body's numbers, one body after another. Every number is 4 bytes, little-endian, a whole number with its sign;
 	// a name is kNameBytes: its letters, a 0, then zeros to the end. So no float is in the record, and no "not a number" can reach the game.
-	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 1 for this one, and the breaking number in its
+	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 2 for this one, and the breaking number in its
 	// high 16, 0. A later layout only adds at the end of the header and at the end of each body (the spare numbers first). The header says
-	// how long it is and how long each body is, so this reader steps over what a later layout added, and reads what it knows.
+	// how long it is and how long each body is, so this reader steps over what a later layout added, and reads what it knows. It reads
+	// layout 1 too (the first proof's maps): a body of 100 bytes, read as a circle, a star at our sun's heat, with no picture.
 	char const kRecordName[] = "AVPXSYST";
-	int const kLayout = 1;
+	int const kLayout = 2;
 	int const kNewestBreaking = 0;
 	int const kVersion = kLayout;                // breaking number 0
 	int const kNameBytes = 32;
@@ -279,16 +280,19 @@ namespace StarSystem
 	// OUT WHOLE: one broken rule, and *system is all zeros, read is false, and why says which rule, in the log's words. The rules, in the
 	// order they are tried, every count, size and angle before it is used:
 	//   - the record holds its version and its header; its layout isn't 0 and its breaking number isn't newer than this AvPx knows;
-	//   - the header and each body are at least as long as this layout's, and no longer than kMostHeaderBytes and kMostBodyBytes;
+	//   - the header and each body are at least as long as the record's own layout's (a body 100 bytes in layout 1, 132 from layout 2), and
+	//     no longer than kMostHeaderBytes and kMostBodyBytes;
 	//   - 1 to kMostBodies bodies, every one of them inside the record (the sum made in 64 bits);
 	//   - the system's name is good (NameIsGood), its version isn't under 0, the map's place is on its body (a latitude from pole to pole,
 	//     a longitude under 360 degrees), the clock's start isn't under 0, and the pace is kFewestPace to kMostPace;
 	//   - the map stands on one of the bodies;
 	//   - each body, in order: a kind this AvPx doesn't know is left out (counted in leftOut), and so is a body that goes round one left
 	//     out. Its parent is the middle (-1) or a body before it, so no loop can be written. Its name is good; its size is 1 to kMostSizeKm;
-	//     its colour 0 to 255; its circle's radius 0 to kMostRadius, and 0 only round the middle; its circle clears its parent (from middle
-	//     to middle, farther than their two half-widths); a body on a circle takes time to go round it; its turn and its day are 0 to
-	//     kMostHundredths; its angles are 0 to kMostAngle, and its tilts 0 to kMostTilt;
+	//     its colour 0 to 255; its closest point 0 to kMostRadius, and its farthest from its closest to kMostRadius; a closest point of 0
+	//     only round the middle, and only with a farthest of 0 (it stands still there); its closest point clears its parent (from middle
+	//     to middle, farther than their two half-widths); a body on an orbit takes time to go round it; its turn and its day are 0 to
+	//     kMostHundredths; its angles are 0 to kMostAngle, and its tilts 0 to kMostTilt; a star's heat is kLeastHeat to kMostHeat, and a
+	//     planet's or a moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood);
 	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star), and it spins (a day over 0);
 	//   - the system has at least one star.
 	// A record longer than it says it needs is a later layout's: the bytes past what this one knows are skipped. Nothing is read outside
@@ -335,14 +339,17 @@ namespace StarSystem
 		int const bodyBytes = NumberAt(body, kBodyBytesAt);
 		int const count = NumberAt(body, kCountAt);
 
+		// layout 1 has none of layout 2's numbers; layout 2 and every later one have them all
+		bool const firstLayout = (version & 0xFFFFu) == 1;
+
 		if (!Between(headerBytes, kHeaderBytes, kMostHeaderBytes))
 		{
 			return refuse("its header says a length this AvPx can't read (under this layout's 88 bytes, or over 1024)");
 		}
 
-		if (!Between(bodyBytes, kBodyBytes, kMostBodyBytes))
+		if (!Between(bodyBytes, firstLayout ? kLayout1BodyBytes : kBodyBytes, kMostBodyBytes))
 		{
-			return refuse("it says a body's length this AvPx can't read (under this layout's 100 bytes, or over 1024)");
+			return refuse("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1 and 132 from layout 2, or over 1024)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -447,6 +454,23 @@ namespace StarSystem
 			one.node = NumberAt(at, kNodeAt);
 			one.axisTilt = NumberAt(at, kAxisTiltAt);
 
+			// layout 2's numbers; a layout-1 body has a circle (its farthest point its closest, so where the closest lies changes
+			// nothing), a star at our sun's heat, and no picture. Its four spare numbers are never read
+			if (firstLayout)
+			{
+				one.farthest = one.closest;
+				one.closestAngle = 0;
+				one.heat = (one.kind == kStar) ? kOurSunHeat : 0;
+				memset(one.picture, 0, sizeof(one.picture));
+			}
+			else
+			{
+				one.farthest = NumberAt(at, kFarthestAt);
+				one.closestAngle = NumberAt(at, kClosestAngleAt);
+				one.heat = NumberAt(at, kHeatAt);
+				memcpy(one.picture, at + kPictureAt, kPictureNameBytes);
+			}
+
 			if (!Between(one.sizeKm, 1, kMostSizeKm))
 			{
 				return refuse("a body's size is not 1 to 2,000,000,000 kilometres");
@@ -459,17 +483,28 @@ namespace StarSystem
 
 			if (!Between(one.closest, 0, kMostRadius))
 			{
-				return refuse("a body's circle is under 0, or wider than 2,000,000,000 thousand kilometres");
+				return refuse("a body's closest point is under 0, or farther than 2,000,000,000 thousand kilometres");
+			}
+
+			if (!Between(one.farthest, one.closest, kMostRadius))
+			{
+				return refuse("a body's farthest point is nearer than its closest, or farther than 2,000,000,000 thousand kilometres");
 			}
 
 			if (one.closest == 0 && one.parent >= 0)
 			{
-				return refuse("a body has a circle of 0 round another body: it would stand in its middle");
+				return refuse("a body's closest point is 0 round another body: it would pass through its middle");
+			}
+
+			// a closest point of 0 is a body standing still at the middle: so its farthest is 0 too
+			if (one.closest == 0 && one.farthest > 0)
+			{
+				return refuse("a body's closest point is 0 but its farthest isn't: it would fall through the middle");
 			}
 
 			if (one.parent >= 0 && 2000LL * (int64_t)one.closest <= (int64_t)system->bodies[one.parent].sizeKm + (int64_t)one.sizeKm)
 			{
-				return refuse("a body's circle doesn't clear its parent");
+				return refuse("a body's closest point doesn't clear its parent");
 			}
 
 			if (!Between(one.turn, 0, kMostHundredths) || !Between(one.day, 0, kMostHundredths))
@@ -479,17 +514,32 @@ namespace StarSystem
 
 			if (one.closest > 0 && one.turn == 0)
 			{
-				return refuse("a body on a circle takes no time to go round it");
+				return refuse("a body on an orbit takes no time to go round it");
 			}
 
-			if (!Between(one.startAngle, 0, kMostAngle) || !Between(one.node, 0, kMostAngle))
+			if (!Between(one.startAngle, 0, kMostAngle) || !Between(one.node, 0, kMostAngle) || !Between(one.closestAngle, 0, kMostAngle))
 			{
-				return refuse("a body's start or node angle is not 0 to 359.99 degrees");
+				return refuse("a body's start, node or closest point's angle is not 0 to 359.99 degrees");
 			}
 
 			if (!Between(one.tilt, 0, kMostTilt) || !Between(one.axisTilt, 0, kMostTilt))
 			{
 				return refuse("a body's tilt is not 0 to 180 degrees");
+			}
+
+			if (one.kind == kStar && !Between(one.heat, kLeastHeat, kMostHeat))
+			{
+				return refuse("a star's heat is not 1,000 to 100,000 kelvin");
+			}
+
+			if (one.kind != kStar && one.heat != 0)
+			{
+				return refuse("a planet's or a moon's heat is not 0 (only a star's is read)");
+			}
+
+			if (!NoPicture(one.picture) && !PictureNameIsGood(one.picture))
+			{
+				return refuse("a body's picture name is not 1 to 31 of a-z, 0-9 and -, then zeros, or is a device's name");
 			}
 
 			one.used = true;
@@ -579,6 +629,11 @@ namespace StarSystem
 			PutNumber(at, kTiltAt, one.tilt);
 			PutNumber(at, kNodeAt, one.node);
 			PutNumber(at, kAxisTiltAt, one.axisTilt);
+			PutNumber(at, kHeatAt, one.heat);
+			PutNumber(at, kFarthestAt, one.farthest);
+			PutNumber(at, kClosestAngleAt, one.closestAngle);
+			// the picture's name as it is, all its bytes: Read judges it
+			memcpy(at + kPictureAt, one.picture, kPictureNameBytes);
 		}
 
 		return bytes;
