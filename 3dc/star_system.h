@@ -1192,4 +1192,13 @@ namespace StarSystem
 
 		return count;
 	}
+
+	// HOW MUCH OF A SUN IS COVERED (the name only, answering 0, so the new rows fail first; the next commit gives it its sums)
+	inline double SunCovered(const InTheSky *sky, int count, int sunEntry)
+	{
+		(void)sky;
+		(void)count;
+		(void)sunEntry;
+		return 0.0;
+	}
 }
