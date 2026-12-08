@@ -418,13 +418,30 @@ bool PixelLights_Ready(LPDIRECT3DDEVICE9 device)
 
 // Tells the shaders what they need to turn a pixel into a place: see PositionHere in lightShapes.fxh. The projection is read every time,
 // because zooming changes it.
+bool R_EditorLaterViewBox(int box[4]);   // d3d_render.cpp (renderer.h): A PROOF, NEVER MERGED, the ground inset
 static void SetScreenConstant(LPDIRECT3DDEVICE9 device)
 {
-	float const screen[4] =
+	float screen[4] =
 	{
 		1.0f / (float)totalWidth, 1.0f / (float)totalHeight,
 		1.0f / d3d.matProjection._11, 1.0f / d3d.matProjection._22,
 	};
+
+	// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): a view drawn after the main one, into a box at (L, T) W by H, turns its
+	// pixels into rays across ITS box, not the window: the shaders' sum (lightShapes.fxh PositionHere: across = (x * s.x * 2 - 1) * s.z, up =
+	// (1 - y * s.y * 2) * s.w) gives exactly that with s.x = 1 / (W + 2L), s.z = tanX (W + 2L) / W, and the same down the box. Their reads of
+	// the surface pictures then land elsewhere, so that view's pictures are emptied whole (d3d_render.cpp R_EditorClearBox)
+	int box[4];
+
+	if (R_EditorLaterViewBox(box))
+	{
+		float const across = (float)box[2] + 2.0f * (float)box[0], down = (float)box[3] + 2.0f * (float)box[1];
+
+		screen[0] = 1.0f / across;
+		screen[1] = 1.0f / down;
+		screen[2] = screen[2] * across / (float)box[2];
+		screen[3] = screen[3] * down / (float)box[3];
+	}
 
 	device->SetPixelShaderConstantF(0, screen, 1);
 }

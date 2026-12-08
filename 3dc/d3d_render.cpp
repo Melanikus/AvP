@@ -704,6 +704,7 @@ static void DrawEditorOrthoViews();
 static bool editorOrthoOn = false;
 static bool editorMainBoxOn = false;   // R_SetEditorMainViewport: the world is drawn into a box of the window
 static int editorMainBox[4] = { 0, 0, 0, 0 };
+static bool editorLaterViewThisFrame = false;   // A PROOF, NEVER MERGED: R_EditorClearBox said a view is drawn after the main one this frame (R_EditorLaterViewBox)
 static bool backdropClearedThisFrame = false;   // FillTheBackdrop: the frame's first backdrop cleared the whole window; a later view's clears only its box
 void LampBeams_Forget();
 static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot);
@@ -6109,6 +6110,7 @@ void ThisFramesRenderingHasBegun()
 {
 	surfacePicturesAreFromThisFrame = false;
 	surfacePicturesHoldEarlyWalls = false;   // KeepTheWallsOfAnEarlyDrawing: no list of this frame has been drawn yet
+	editorLaterViewThisFrame = false;   // (A PROOF, NEVER MERGED: R_EditorLaterViewBox)
 	earlyListsNotKeptThisFrame = 0;   // nor left out of the pictures
 	cornersNotKeptThisFrame = 0;
 	backdropClearedThisFrame = false;   // FillTheBackdrop: this frame's first backdrop fills the whole window
@@ -9360,6 +9362,8 @@ void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 		return;
 	}
 
+	editorLaterViewThisFrame = true;   // (A PROOF, NEVER MERGED: the view drawn next is a later one, R_EditorLaterViewBox)
+
 	D3DVIEWPORT9 whole;
 
 	if (FAILED(device->GetViewport(&whole)))
@@ -9673,14 +9677,19 @@ static void EmptyThePicturesInBox(LPDIRECT3DDEVICE9 device, const D3DRECT &box, 
 		return;
 	}
 
+	// THE WHOLE PICTURES, not only the box: the later view's shaders read them at places worked out with that view's own screen numbers
+	// (pixel_lights.cpp SetScreenConstant, R_EditorLaterViewBox), which aren't the window's, so a read can land anywhere on them; and nothing
+	// reads the main view's walls after its early drawing (the frame's one sun pass is the later view's). (box is kept for the call's shape.)
+	(void)box;
+
 	if (SUCCEEDED(SurfacePictures_Normal()->GetSurfaceLevel(0, &normalPicture)) && SUCCEEDED(SurfacePictures_Colour()->GetSurfaceLevel(0, &colourPicture)))
 	{
 		device->SetRenderTarget(0, toyDepthSurface);
-		device->Clear(1, &box, D3DCLEAR_TARGET, 0xFFFFFFFF, 1.0f, 0);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0xFFFFFFFF, 1.0f, 0);
 		device->SetRenderTarget(0, normalPicture);
-		device->Clear(1, &box, D3DCLEAR_TARGET, 0, 1.0f, 0);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
 		device->SetRenderTarget(0, colourPicture);
-		device->Clear(1, &box, D3DCLEAR_TARGET, 0, 1.0f, 0);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
 	}
 
 	if (normalPicture)
@@ -12492,6 +12501,22 @@ void R_SetEditorWorldTriangles(const EditorWorldTriangle *triangles, int count)
 
 // A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; renderer.h): the triangles of slot 0 (R_SetEditorWorldTriangles) or slot 1 (a view drawn after the
 // main one). Any other slot is refused and changes nothing
+// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; renderer.h): the box of the view drawn after the main one, while it is drawn
+bool R_EditorLaterViewBox(int box[4])
+{
+	if (!editorLaterViewThisFrame || !editorMainBoxOn || editorMainBox[2] <= 0 || editorMainBox[3] <= 0)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < 4; i++)
+	{
+		box[i] = editorMainBox[i];
+	}
+
+	return true;
+}
+
 void R_SetEditorWorldTrianglesSlot(int slot, const EditorWorldTriangle *triangles, int count)
 {
 	if (slot == 0)

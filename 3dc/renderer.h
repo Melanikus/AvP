@@ -249,6 +249,9 @@ void R_EditorClearBox			(int x, int y, int width, int height, unsigned int colou
 // view's walls, so a view drawn there finds no surface of the main view's. And the world's triangles in two slots, as the lines: slot 0 is R_SetEditorWorldTriangles'
 // own, drawn with the drawing that draws slot 0's lines; slot 1 is for a view drawn after the main view, drawn with that view (R_SetEditorFinalLinesSlot(1)).
 void R_SetEditorWorldTrianglesSlot	(int slot, const EditorWorldTriangle *triangles, int count);
+// A PROOF, NEVER MERGED: while a view drawn after the main one (R_EditorClearBox before it) is drawn into its box, that box (x, y, width, height in pixels):
+// the per-pixel lights turn its pixels into rays by it (pixel_lights.cpp SetScreenConstant). false otherwise
+bool R_EditorLaterViewBox		(int box[4]);
 // The level editor's Untextured: every polygon of the level is drawn with one plain texel of the colour given (ARGB), so it is as the level's light makes it,
 // whatever the draw mode. Off (false) draws the textures as the game does. Only the editor sets it. Added 2026-11-15 by Melanikus (Dietrich) for the AvP port.
 void R_SetEditorUntextured		(bool on, unsigned int colour);
