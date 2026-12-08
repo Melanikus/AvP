@@ -135,8 +135,12 @@ static float otherStarsBoost = 1.0f;
 // from the moment the system's clock starts, so its beams stand where the clock says, and flashes its light on the map as a pulsar sun does
 static bool pulsarAsked = false;
 static std::string pulsarName;
-static int systemPulsarTurns = PulsarStandIn::kDefaultTurns;
+static int pulsarStandInTurns = PulsarStandIn::kDefaultTurns;   // the launch words' turns a minute
+static int systemPulsarTurns = PulsarStandIn::kDefaultTurns;    // the pulsar's on the sky now: the record's own, or the launch words'
 static int systemPulsar = -1;
+// LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams, which takes the
+// place of the launch words; and whether its beams are drawn (false: the pulsar alone, no beams). The launch words stay for a record with no pulsar
+static bool systemPulsarBeams = true;
 static_assert(PulsarStandIn::kMostTurns == SunSums::kMostPulsarTurns, "the stand-in's most turns is a pulsar sun's");
 
 // THE PULSAR'S BEAMS TO ITS DISTANCE (asked for 2026-12-08: "everything could be twice as far"). A pulsar sun's beams are a fixed length on the
@@ -211,7 +215,7 @@ static void PlaceFromTheSystem()
 
 	systemSkyAt = now;
 	systemHours = StarSystem::HoursAt(systemNow, clock);
-	systemSkyCount = StarSystem::SkyAt(systemNow, clock, systemSky, StarSystem::kMostBodies);
+	systemSkyCount = StarSystem::SkyAt(systemNow, clock, systemSky, StarSystem::kMostBodies);   // a black hole (its kind) is never a lamp: it lights nothing
 	placeHeight = -90.0f;
 	systemSunWidth = 0.0;
 	systemSunCovered = 0.0;
@@ -497,6 +501,9 @@ float SunLight_SkyLeft()
 
 // Whether the star is a black hole (sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for the AvP port)
 static bool holeAsked = false;
+// LAYOUT 3 (2026-12-08): the black hole asked by the star system's record (its sun of kind kBlackHole), not by the level's own sun record: given back
+// when a system without one is put on, and never when the level's own sun record asked for it (SunLight_SetHole takes it as its own)
+static bool holeByRecord = false;
 
 // The share of the air's own colour left in the sky: the star's share (less what a body in front of the sun covers: SunLight_SkyLeft),
 // but none at all at a quarter or less. A tenth of an orange
@@ -575,6 +582,7 @@ void SunLight_SetPulsar(int turnsAMinute)
 void SunLight_SetHole(bool hole)
 {
 	holeAsked = hole;
+	holeByRecord = false;   // the level's own sun record's from now on
 
 	// and a black hole stops a pulsar's flashing
 	if (hole)
@@ -1036,8 +1044,46 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemSun = StarSystem::SunOf(systemNow);
 	systemOn = true;
 
-	// THE PULSAR (above): the body the launch words name, checked against this system's own bodies (pulsar_stand_in.h, PulsarIn)
-	if (pulsarAsked)
+	// A BLACK HOLE BY THE RECORD (layout 3): its sun of kind kBlackHole is drawn as the level's own sun record's BLACK HOLE is (it lights nothing,
+	// its gas, its lens); a hole only an earlier system's record asked for is given back
+	if (holeByRecord)
+	{
+		holeAsked = false;
+		holeByRecord = false;
+	}
+
+	if (systemNow.bodies[systemSun].kind == StarSystem::kBlackHole)
+	{
+		holeAsked = true;
+		holeByRecord = true;
+		pulsarTurns = 0;   // a black hole doesn't flash (SunLight_SetHole)
+		LogString("sun: the star system's sun is the black hole \"" + std::string(systemNow.bodies[systemSun].name,
+			strnlen(systemNow.bodies[systemSun].name, sizeof(systemNow.bodies[systemSun].name))) + "\" (its record's own kind)");
+	}
+
+	// THE PULSAR (above): the record's own (layout 3: a body of kind kPulsar, its turns and beams as Read took them, 1 to 120 and 0 or 1), else the body
+	// the launch words name, checked against this system's own bodies (pulsar_stand_in.h, PulsarIn)
+	int recordPulsar = -1;
+
+	for (int which = 0; which < systemNow.count && recordPulsar < 0; which++)
+	{
+		recordPulsar = (systemNow.bodies[which].used && systemNow.bodies[which].kind == StarSystem::kPulsar) ? which : -1;
+	}
+
+	systemPulsarBeams = true;
+	systemPulsarTurns = pulsarStandInTurns;
+
+	if (recordPulsar >= 0)
+	{
+		StarSystem::Body const &pulsar = systemNow.bodies[recordPulsar];
+
+		systemPulsar = recordPulsar;
+		systemPulsarTurns = pulsar.pulseTurns;
+		systemPulsarBeams = pulsar.beams != 0;
+		LogString("sun: the star system's pulsar is \"" + std::string(pulsar.name, strnlen(pulsar.name, sizeof(pulsar.name))) + "\" (its record's own kind), turning "
+			+ std::to_string(systemPulsarTurns) + " times a minute, its beams " + (systemPulsarBeams ? "on" : "off"));
+	}
+	else if (pulsarAsked)
 	{
 		PulsarStandIn::Words words;
 		std::string why;
@@ -1054,7 +1100,10 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	// system is a star's, and the record put the hole on before the system (projload.cpp, PutOnTheLevelsSun, then PutOnTheLevelsSystem)
 	StarSystem::Body const &star = systemNow.bodies[systemSun];
 
-	if (!holeAsked)
+	// A BLACK HOLE OF THE RECORD'S OWN KIND (layout 3) has its gas's colour as its own: the record's colour is the gas's (projload.cpp FoldTheLevelsHole
+	// gives a folded hole the gas's colour the sun record gave it). Only a black hole the level's own sun record asked for (a map without a system)
+	// keeps that record's colour
+	if (!holeAsked || holeByRecord)
 	{
 		sunNow.red = star.red;
 		sunNow.green = star.green;
@@ -1179,8 +1228,9 @@ void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns)
 {
 	pulsarAsked = asked && name != 0;
 	pulsarName = pulsarAsked ? std::string(name) : std::string();
-	// written so turns that are not 1 to the most are the default
-	systemPulsarTurns = (turns >= 1 && turns <= PulsarStandIn::kMostTurns) ? turns : PulsarStandIn::kDefaultTurns;
+	// written so turns that are not 1 to the most are the default; used for a system whose record has no pulsar of its own
+	pulsarStandInTurns = (turns >= 1 && turns <= PulsarStandIn::kMostTurns) ? turns : PulsarStandIn::kDefaultTurns;
+	systemPulsarTurns = pulsarStandInTurns;
 }
 
 void SunLight_SetOtherStars(bool light, bool shadows, float boost)
@@ -2074,7 +2124,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		SunSums::JetWay(sky.way, PulsarTurnedAt(now), beamWorld);
 		SunSums::WayToSunForCamera(view, sky.way, wayCam);
 		SunSums::WayToSunForCamera(view, beamWorld, beamCam);
-		beamsSize = PulsarBeamsSize(sky.distanceKm);
+		beamsSize = systemPulsarBeams ? PulsarBeamsSize(sky.distanceKm) : 0.0f;   // 0: no beams (layout 3, its record's beams off)
 
 		double const away = (double)beamCam[0] * wayCam[0] + (double)beamCam[1] * wayCam[1] + (double)beamCam[2] * wayCam[2];
 		double const acrossX = beamCam[0] - wayCam[0] * away, acrossY = beamCam[1] - wayCam[1] * away, acrossZ = beamCam[2] - wayCam[2] * away;
@@ -2424,7 +2474,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			across[0], across[1], across[2], star ? (float)(1.0 - systemCovered[which]) : 1.0f,
 			upFace[0], upFace[1], upFace[2], star ? 1.0f : 0.0f,
 			// a giant's bands; the pulsar's beams' size, but none on its own picture (THE PULSAR'S OWN LENS: lightLensBody.psh draws them)
-			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : (pulsar && part != 3) ? PulsarBeamsSize(sky.distanceKm) : 0.0f,
+			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : (pulsar && part != 3 && systemPulsarBeams) ? PulsarBeamsSize(sky.distanceKm) : 0.0f,
 			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked. 2 more for the pulsar while it is on its own
 			// picture, in the frame's own drawing (THE PULSAR'S OWN LENS)
 			lightOnFace[0], lightOnFace[1], lightOnFace[2], (sunLike ? 1.0f : 0.02f) + ((pulsarLensThisFrame && pulsar && part != 3) ? 2.0f : 0.0f),
