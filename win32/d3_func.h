@@ -245,6 +245,7 @@ typedef struct D3DInfo
 	effectID_t				skyBodyEffect;       // a star system's other bodies on the sky, a proof: lightSkyBody.psh (3dc/star_system.h; added 2026-12-08 for the AvP port)
 	effectID_t				lensBodyEffect;      // THE PULSAR'S OWN LENS: the pulsar's own picture bent round the hole, lightLensBody.psh (3dc/sun_light.cpp)
 	effectID_t				skyPulsarEffect;     // a star system's pulsar on the sky, in every drawing of it: lightSkyPulsar.psh (3dc/sun_light.cpp)
+	effectID_t				skyEclipseEffect;    // THE ECLIPSE'S LOOK, drawn after the body covering the sun most and any other on its disc: lightSkyEclipse.psh (3dc/pixel_lights.cpp)
 	effectID_t				sunDepthEffect;      // the sun's shadow picture, drawn from the level's fixed buffer
 	class IndexBuffer		*mainIB;
 

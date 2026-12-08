@@ -173,6 +173,74 @@ static void BlackHoleHasNoEclipse()
 	Check(EclipseSums::SunCoverShown(kNotANumber, false) == 0.0, "hostile: a cover that is not a number is none");
 }
 
+// THE BODY THAT GETS THE ECLIPSE'S LOOK, drawn by its own pass once a frame: of the bodies on the sky, the one nearer than the sun whose
+// disc as it covers reaches the sun's drawn disc, with its middle nearest the sun's; on a tie the first in the list, the same every time;
+// none for a body that covers nothing (the pulsar, 0 wide as a coverer) or numbers that are not real ones
+static double const kInfinite = std::numeric_limits<double>::infinity();
+
+static void CoveringBody()
+{
+	// the sun is the first in each list: 6 degrees wide as drawn, a billion km off. Each row: how far its middle is from the sun's
+	// (degrees), how wide it covers, how far off it is (km)
+	double const sunWidth = 6.0, sunKm = 1.0e9;
+	EclipseSums::CoverCandidate const one[2] = { { 0.0, 6.0, sunKm }, { 2.0, 7.5, 1.0e6 } };
+	EclipseSums::CoverCandidate const farther[2] = { { 0.0, 6.0, sunKm }, { 2.0, 7.5, 2.0e9 } };
+	EclipseSums::CoverCandidate const clear[2] = { { 0.0, 6.0, sunKm }, { 6.8, 7.5, 1.0e6 } };
+	EclipseSums::CoverCandidate const two[3] = { { 0.0, 6.0, sunKm }, { 3.0, 7.5, 5.0e6 }, { 1.0, 0.5, 1.0e5 } };
+	EclipseSums::CoverCandidate const tie[3] = { { 0.0, 6.0, sunKm }, { 1.5, 7.5, 5.0e6 }, { 1.5, 7.5, 1.0e6 } };
+	EclipseSums::CoverCandidate const pulsar[2] = { { 0.0, 6.0, sunKm }, { 0.0, 0.0, 1.0e6 } };
+
+	Check(EclipseSums::CoveringBody(one, 2, 0, sunWidth, sunKm) == 1, "a body nearer than the sun whose disc reaches the sun's gets the eclipse's look");
+	Check(EclipseSums::CoveringBody(farther, 2, 0, sunWidth, sunKm) == -1, "one farther than the sun doesn't");
+	Check(EclipseSums::CoveringBody(clear, 2, 0, sunWidth, sunKm) == -1, "nor one whose disc doesn't reach the sun's (6.8 degrees apart, 6.75 reach)");
+	Check(EclipseSums::CoveringBody(two, 3, 0, sunWidth, sunKm) == 2, "of two that reach it, the one whose middle is nearest the sun's, however small");
+
+	int const first = EclipseSums::CoveringBody(tie, 3, 0, sunWidth, sunKm);
+
+	Check(first == 1 && EclipseSums::CoveringBody(tie, 3, 0, sunWidth, sunKm) == first,
+		  "on a tie, the first in the list (the farther: the sky's list is the farthest first), the same every frame");
+	Check(EclipseSums::CoveringBody(pulsar, 2, 0, sunWidth, sunKm) == -1, "the pulsar, 0 wide as a coverer, never gets it, even dead in front of the sun");
+	Check(EclipseSums::CoveringBody(one, 2, 1, sunWidth, sunKm) == -1, "the sun itself never: with the body counted as the sun, nothing is in front");
+
+	EclipseSums::CoverCandidate const notApart[2] = { { 0.0, 6.0, sunKm }, { kNotANumber, 7.5, 1.0e6 } };
+	EclipseSums::CoverCandidate const notWide[2] = { { 0.0, 6.0, sunKm }, { 2.0, kNotANumber, 1.0e6 } };
+	EclipseSums::CoverCandidate const notOff[2] = { { 0.0, 6.0, sunKm }, { 2.0, 7.5, kNotANumber } };
+	EclipseSums::CoverCandidate const endlessApart[2] = { { 0.0, 6.0, sunKm }, { kInfinite, 7.5, 1.0e6 } };
+	EclipseSums::CoverCandidate const endlessWide[2] = { { 0.0, 6.0, sunKm }, { 2.0, kInfinite, 1.0e6 } };
+	EclipseSums::CoverCandidate const beside[3] = { { 0.0, 6.0, sunKm }, { kNotANumber, kInfinite, kNotANumber }, { 2.0, 7.5, 1.0e6 } };
+
+	Check(EclipseSums::CoveringBody(notApart, 2, 0, sunWidth, sunKm) == -1 && EclipseSums::CoveringBody(notWide, 2, 0, sunWidth, sunKm) == -1 &&
+			EclipseSums::CoveringBody(notOff, 2, 0, sunWidth, sunKm) == -1,
+		  "hostile: a body whose distance from the sun, width or distance off is not a number is passed over");
+	Check(EclipseSums::CoveringBody(endlessApart, 2, 0, sunWidth, sunKm) == -1 && EclipseSums::CoveringBody(endlessWide, 2, 0, sunWidth, sunKm) == -1,
+		  "hostile: an endless distance from the sun or an endless width is passed over");
+	Check(EclipseSums::CoveringBody(beside, 3, 0, sunWidth, sunKm) == 2, "hostile: and a real body beside such a one still gets it");
+	Check(EclipseSums::CoveringBody(one, 2, 0, kNotANumber, sunKm) == -1 && EclipseSums::CoveringBody(one, 2, 0, kInfinite, sunKm) == -1 &&
+			EclipseSums::CoveringBody(one, 2, 0, 0.0, sunKm) == -1 && EclipseSums::CoveringBody(one, 2, 0, sunWidth, kNotANumber) == -1,
+		  "hostile: a sun whose width is not a number, endless or none, or whose distance is not a number, gives no body the look");
+	Check(EclipseSums::CoveringBody(one, 2, 2, sunWidth, sunKm) == -1 && EclipseSums::CoveringBody(one, 2, -1, sunWidth, sunKm) == -1 &&
+			EclipseSums::CoveringBody(0, 2, 0, sunWidth, sunKm) == -1 && EclipseSums::CoveringBody(one, -1, 0, sunWidth, sunKm) == -1,
+		  "hostile: a sun out of the list, no list, or a count under 0 gives none");
+}
+
+// THE LOOK'S PASS AFTER EVERY BODY ON THE SUN'S DISC: the sky on a body's face over the sun's disc (underBody) is drawn by the look's pass, so
+// it follows the body covering the sun most, and every other body in front of the sun whose disc reaches the sun's drawn disc. Where they
+// can't share a pixel it would add nothing, and isn't drawn. Numbers that are not numbers draw it: it adds only what the one pass did
+static void LookPassAfter()
+{
+	// a body 8 degrees wide (4 its half), the sun reaching 3 degrees from its middle as drawn
+	Check(EclipseSums::LookPassAfter(true, true, 0.5, 4.0, 3.0), "the body covering the sun most has it");
+	Check(EclipseSums::LookPassAfter(false, true, 5.0, 4.0, 3.0), "and so does a second body in front of the sun whose disc reaches the sun's (5 < 4 + 3)");
+	Check(EclipseSums::LookPassAfter(false, true, 6.99, 4.0, 3.0), "however little: 6.99 degrees apart");
+	Check(!EclipseSums::LookPassAfter(false, true, 7.0, 4.0, 3.0), "not one whose disc only touches the sun's from outside (7 = 4 + 3): no pixel is on both");
+	Check(!EclipseSums::LookPassAfter(false, true, 20.0, 4.0, 3.0), "nor one in front of the sun but well clear of it");
+	Check(!EclipseSums::LookPassAfter(false, false, 0.5, 4.0, 3.0), "nor one not in front of the sun (behind it, or under a black hole: no sun's disc to hide)");
+	Check(EclipseSums::LookPassAfter(false, true, kNotANumber, 4.0, 3.0) && EclipseSums::LookPassAfter(false, true, 5.0, kNotANumber, 3.0) &&
+			EclipseSums::LookPassAfter(false, true, 5.0, 4.0, kNotANumber),
+		  "hostile: a body in front of the sun whose numbers are not numbers has it: it adds only what the one pass did");
+	Check(EclipseSums::LookPassAfter(false, true, kInfinite, 4.0, kInfinite), "hostile: and endless ones too");
+}
+
 int main()
 {
 	DrawnWidths();
@@ -181,6 +249,8 @@ int main()
 	LightLeft();
 	HidesTheStar();
 	BlackHoleHasNoEclipse();
+	CoveringBody();
+	LookPassAfter();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return checksFailed ? 1 : 0;

@@ -969,9 +969,16 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // least radius it is drawn at (lightSkyPulsar.psh, OwnPicture); all 0 for every other drawing.
 // A STAR SYSTEM'S PULSAR is drawn by its own shader, lightSkyPulsar.psh, and every other body by lightSkyBody.psh: pulsarAt is which of the
 // count bodies is the pulsar, -1 for none. The two read the same registers, and the card keeps them between shaders, so only the shader is
-// changed for it. A pulsar whose shader couldn't be made is not drawn
+// changed for it. A pulsar whose shader couldn't be made is not drawn.
+// THE ECLIPSE'S LOOK AS ITS OWN PASS (2026-12-08): lookAfter has one bit for each body after whose pass lightSkyEclipse.psh draws the look:
+// the body covering the sun most, with the whole look, and any other in front of the sun whose disc reaches the sun's, its look's numbers
+// 0, for the sky on its face over the sun's disc (EclipseSums::LookPassAfter). Straight after that body's own pass and before any nearer
+// one, with its numbers still on the card, over the whole screen, ADDED to the frame (the blend ONE / ONE). The bodies' passes are drawn
+// ONE / INVSRCALPHA (below): what a body gives (its light, and a star's light on the map) is added as it is, not times its alpha, so that
+// plus what is there times (1 - its alpha), and then the look added, is the same sum the one pass of all of it together gave
+// (lightSkyEclipse.psh says it in full). A look whose shader couldn't be made is not drawn, and the log says so once
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt)
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, unsigned int lookAfter)
 {
 	if (count <= 0 || !lines || !depth || !skyNumbers || !secondSunNumbers || !ownPicture || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
 	{
@@ -1009,6 +1016,11 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 	SetRectangleState(device, false, true);
+	// the blend's sum a plain add and sRGB writing off, whatever an earlier pass left: a body's light and then the eclipse's look added
+	// give the one pass's sum only so (a pass probe on the card, 2026-12-08: with them left reversed and on, the two differed by up to 6
+	// steps where the frame was dark). The caller puts them back with the card's other settings
+	device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
 	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
 	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
@@ -1034,6 +1046,28 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);
 		device->SetPixelShaderConstantF(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
 		DrawRectangle(device);
+
+		// THE ECLIPSE'S LOOK after this body, if its bit is set (above): added, then the bodies' own blend back for the next
+		if (body < 32 && (lookAfter & (1u << body)) != 0)
+		{
+			if (d3d.skyEclipseEffect == kNullEffectID)
+			{
+				static bool eclipseShaderToldNo = false;
+
+				if (!eclipseShaderToldNo)
+				{
+					eclipseShaderToldNo = true;
+					LogString("sky bodies: the eclipse's shader (lightSkyEclipse.psh) couldn't be made, so the eclipse's look isn't drawn (said once)");
+				}
+			}
+			else
+			{
+				d3d.effectSystem->SetActive(d3d.skyEclipseEffect);
+				device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+				DrawRectangle(device);
+				device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+			}
+		}
 	}
 
 	StopReadingPictures(device);
