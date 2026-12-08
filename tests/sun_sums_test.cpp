@@ -39,6 +39,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <fstream>
+#include <sstream>
+#include <string>
+
 #include "sun_light.h"
 #include "star_system.h"   // layout 3's airs are the game's own: kMostAir is SunSums::kAirs (below)
 
@@ -2557,6 +2561,65 @@ static void TestTheClocksWords()
 		"letter but S or N after it, a third number, and junk, and leaves both as they were", wrong.said);
 }
 
+// THE AIR OF THE WORLD THE MAP STANDS ON (sun_light.h, SunSums::AirOfTheHome; added 2026-12-08). The record's numbers are the agreed table's
+// (1 EARTH ... 5 SODIUM ... 37 K-ALUM-CR, AirOf taking the number less 1): a home that says none, or a number the record can't hold, keeps
+// the level's own air, and so does any home once the launch words named an air
+static void TestTheAirOfTheHome()
+{
+	Check(SunSums::AirOfTheHome(0, false) == -1, "a home that says no air keeps the level's own: the sky of today");
+	Check(SunSums::AirOfTheHome(5, false) == 4 && strcmp(SunSums::AirOf(SunSums::AirOfTheHome(5, false)).name, "SODIUM") == 0,
+		"a home of air 5 has the sky of SODIUM, the table's fifth");
+	Check(SunSums::AirOfTheHome(1, false) == 0 && strcmp(SunSums::AirOf(0).name, "EARTH") == 0, "air 1 is EARTH, the first");
+	Check(SunSums::AirOfTheHome(SunSums::kAirs, false) == SunSums::kAirs - 1 && strcmp(SunSums::AirOf(SunSums::kAirs - 1).name, "K-ALUM-CR") == 0,
+		"the last air the record can name is the table's last, K-ALUM-CR");
+	Check(SunSums::AirOfTheHome(5, true) == -1, "an air named by the launch words (-renderair=) wins over the home's");
+	Check(SunSums::AirOfTheHome(SunSums::kAirs + 1, false) == -1 && SunSums::AirOfTheHome(-1, false) == -1 && SunSums::AirOfTheHome(INT_MIN, false) == -1,
+		"a number past the list, under 1 or the least there is names no air: the level's own stands");
+}
+
+// THE SKY READS THE AIR IN USE (sun_light.cpp, AirInUse; added 2026-12-08). Every look of the sky at the air goes through the one place,
+// which gives the level's own air (airNow, the one the sky is kept and given back with) whenever no home's air is set, so a level whose
+// home says none draws the sky it drew before; the console's AIR clears the home's, and a star system put on, or taken off, sets it again.
+// Lines as written, as the hole's are held (hole_gas_test): a change to one is looked at here again
+static std::string ReadSourceFile(char const *name)
+{
+	// /FC in this test's settings makes __FILE__ the whole path of this file, so the repository's top is found from it
+	std::string path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	if (tests == std::string::npos)
+	{
+		return "";
+	}
+
+	std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+	std::stringstream all;
+
+	all << file.rdbuf();
+	return all.str();
+}
+
+static void TestTheSkyReadsTheAirInUse()
+{
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string::size_type const setAir = sun.find("void SunLight_SetAir(int which)");
+	std::string::size_type const setAirEnds = (setAir == std::string::npos) ? std::string::npos : sun.find("\n}", setAir);
+	std::string const setAirBody = (setAirEnds == std::string::npos) ? std::string() : sun.substr(setAir, setAirEnds - setAir);
+	std::string::size_type const setSystem = sun.find("void SunLight_SetSystem(const StarSystem::System *system)");
+	std::string::size_type const setSystemEnds = (setSystem == std::string::npos) ? std::string::npos : sun.find("\n}", setSystem);
+	std::string const setSystemBody = (setSystemEnds == std::string::npos) ? std::string() : sun.substr(setSystem, setSystemEnds - setSystem);
+
+	Check(!sun.empty(), "3dc/sun_light.cpp is read");
+	Check(sun.find("AirOf(airNow)") == std::string::npos && sun.find("AirOf(AirInUse())") != std::string::npos,
+		"every look of the sky at the air is at the air in use, none at the level's own straight");
+	Check(sun.find("return (homeAir >= 0 && !showRuns) ? homeAir : airNow;") != std::string::npos,
+		"the air in use is the level's own whenever no home's air is set (and the show of suns keeps its own)");
+	Check(setAirBody.find("homeAir = -1;") != std::string::npos, "an air asked for (the console's AIR, the level's record) clears the home's");
+	Check(setSystemBody.find("homeAir = -1;") != std::string::npos &&
+		setSystemBody.find("homeAir = SunSums::AirOfTheHome(systemNow.bodies[systemNow.standsOn].airKind, AirAskedByLaunchWords());") != std::string::npos,
+		"a star system put on sets the home's air from the body the map stands on, and one taken off clears it");
+}
+
 int main()
 {
 	TestTheFlashingIsSlowEnough();
@@ -2601,6 +2664,8 @@ int main()
 	TestTheSunsPlace();
 	TestTheColoursWords();
 	TestTheClocksWords();
+	TestTheAirOfTheHome();
+	TestTheSkyReadsTheAirInUse();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
