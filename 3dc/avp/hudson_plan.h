@@ -389,6 +389,7 @@ struct HudsonPlan
 	int watchTogether;    // together=2 to 8: a watched fight has this many aliens at once, made a few metres apart round the first, each with its own line once a second. 0 or 1 is one
 	bool watchFromEyes;   // watchfrom=eyes: in a watched fight, the camera stays at his own eyes, as a player would see the alien come. watchfrom=side is the camera beside the alien, as without it
 	int lookSunSeconds;   // looksun=: he looks at the sun and follows it by day for this many seconds, 1 to 600, before the run ends: at the end of a walk, or with no walk from where the level starts him. 0: he looks at lookat= for six
+	bool lookSystemPair;  // looksystem=pair (added 2026-12-08 for the AvP port): looksun= follows the middle the level's star system's two stars go round, not the sun ("All tests for binaries must face the gravity midpoint")
 	bool still;           // still=yes: on a walk, or a look at the sun with no walk (looksun= alone), the level's own aliens and other creatures are kept still, so a look at the level isn't cut short by one of them killing him
 	bool holdFire;        // holdfire=yes: in a watched fight, he never fires, so that the alien gets to him
 	bool alienAtSaid;     // alienat=x,y,z: the alien is made 300 mm above this place, instead of somewhere in sight of him
@@ -754,6 +755,8 @@ extern const char *const kHudsonRefusedWatchUnknown;
 extern const char *const kHudsonRefusedHoldFireNotYes;
 extern const char *const kHudsonRefusedStillNotYes;
 extern const char *const kHudsonRefusedLookSun;
+extern const char *const kHudsonRefusedLookSystem;
+extern const char *const kHudsonRefusedLookSystemWithoutLookSun;
 extern const char *const kHudsonRefusedStillWithoutWalk;
 extern const char *const kHudsonRefusedWalkLookWithLookSun;
 extern const char *const kHudsonRefusedPlaceNotThreeNumbers;

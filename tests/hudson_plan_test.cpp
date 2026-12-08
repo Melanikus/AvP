@@ -1191,6 +1191,16 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 looksun=90 looksun=60", kHudsonRefusedAskedTwice);
 	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=90", &plan) == 0 && plan.lookSunSeconds == 90 && !plan.walkSaid, "or follow it with no walk, from where the level starts him");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=90 still=yes", &plan) == 0 && plan.still, "and that can keep the level's creatures still too");
+	// looksystem=pair (added 2026-12-08): the look follows the middle a star system's pair goes round instead of the sun ("All tests for binaries
+	// must face the gravity midpoint")
+	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=90 looksystem=pair", &plan) == 0 && plan.lookSystemPair && plan.lookSunSeconds == 90,
+		"the look at the sun can follow the middle a star system's pair goes round instead (looksystem=pair)");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=90", &plan) == 0 && !plan.lookSystemPair, "and doesn't unless asked");
+	Refused("-hudson level=a frames=1 looksystem=pair", kHudsonRefusedLookSystemWithoutLookSun);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksystem=pair", kHudsonRefusedLookSystemWithoutLookSun);
+	Refused("-hudson level=a frames=1 looksun=90 looksystem=sun", kHudsonRefusedLookSystem);
+	Refused("-hudson level=a frames=1 looksun=90 looksystem=pairs", kHudsonRefusedLookSystem);
+	Refused("-hudson level=a frames=1 looksun=90 looksystem=pair looksystem=pair", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 still=yes still=yes", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 walkto=1,2,3", kHudsonRefusedWalkNeedsBoth);
 	Refused("-hudson level=a frames=1 lookat=1,2,3", kHudsonRefusedLookAtWithoutWalk);

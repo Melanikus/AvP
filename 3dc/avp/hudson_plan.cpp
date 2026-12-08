@@ -326,6 +326,8 @@ const char *const kHudsonRefusedWatchUnknown = "watch= isn't alien";
 const char *const kHudsonRefusedHoldFireNotYes = "holdfire= can only be yes";
 const char *const kHudsonRefusedStillNotYes = "still= can only be yes";
 const char *const kHudsonRefusedLookSun = "looksun= takes the seconds he follows the sun, 1 to 600";
+const char *const kHudsonRefusedLookSystem = "looksystem= can only be pair: the middle a star system's two stars go round";
+const char *const kHudsonRefusedLookSystemWithoutLookSun = "looksystem= says what looksun= follows, so it needs looksun=";
 const char *const kHudsonRefusedStillWithoutWalk = "still= keeps the level's creatures still on a walk or a look at the sun, so it needs walkfrom= and walkto=, or looksun=";
 const char *const kHudsonRefusedWalkLookWithLookSun = "walklook= and looksun= both say how long he looks at the end of his walk: say one of them";
 const char *const kHudsonRefusedPlaceNotThreeNumbers = "alienat= and standat= are three whole numbers with commas between them, x,y,z in mm, as the level has them";
