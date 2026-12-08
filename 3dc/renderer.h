@@ -252,6 +252,9 @@ void R_SetEditorWorldTrianglesSlot	(int slot, const EditorWorldTriangle *triangl
 // A PROOF, NEVER MERGED: while a view drawn after the main one (R_EditorClearBox before it) is drawn into its box, that box (x, y, width, height in pixels):
 // the per-pixel lights turn its pixels into rays by it (pixel_lights.cpp SetScreenConstant). false otherwise
 bool R_EditorLaterViewBox		(int box[4]);
+// A PROOF, NEVER MERGED (2026-12-08): how many frames the sun's label (sun_light.h SunLight_Label, DrawTheSunsLabel) has been drawn in since the start, for a tool
+// that must never show it; held at a billion
+int R_SunLabelFramesDrawn		();
 // The level editor's Untextured: every polygon of the level is drawn with one plain texel of the colour given (ARGB), so it is as the level's light makes it,
 // whatever the draw mode. Off (false) draws the textures as the game does. Only the editor sets it. Added 2026-11-15 by Melanikus (Dietrich) for the AvP port.
 void R_SetEditorUntextured		(bool on, unsigned int colour);
