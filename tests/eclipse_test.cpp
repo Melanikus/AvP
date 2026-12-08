@@ -162,6 +162,17 @@ static void HidesTheStar()
 	Check(!EclipseSums::HidesTheStar(0, body, 5.0) && !EclipseSums::HidesTheStar(star, 0, 5.0), "hostile: no way at all hides nothing");
 }
 
+// A BLACK HOLE HAS NO ECLIPSE: the cover of the sun as the eclipse uses it is the cover worked out, held to 0 to 1, and none at all under
+// a black hole, whose shadow is no disc of light to cover
+static void BlackHoleHasNoEclipse()
+{
+	Check(Near(EclipseSums::SunCoverShown(0.42, false), 0.42), "a star 42% covered is 42% covered");
+	Check(EclipseSums::SunCoverShown(0.42, true) == 0.0, "a black hole a body crosses is covered by none: no glare, corona or ring round it");
+	Check(EclipseSums::SunCoverShown(1.0, true) == 0.0, "not even wholly");
+	Check(EclipseSums::SunCoverShown(1.5, false) == 1.0 && EclipseSums::SunCoverShown(-0.2, false) == 0.0, "a cover past 1 is held to 1, one under 0 to 0");
+	Check(EclipseSums::SunCoverShown(kNotANumber, false) == 0.0, "hostile: a cover that is not a number is none");
+}
+
 int main()
 {
 	DrawnWidths();
@@ -169,6 +180,7 @@ int main()
 	GlowKept();
 	LightLeft();
 	HidesTheStar();
+	BlackHoleHasNoEclipse();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return checksFailed ? 1 : 0;
