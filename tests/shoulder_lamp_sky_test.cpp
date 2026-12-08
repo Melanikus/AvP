@@ -331,6 +331,7 @@ int main()
 		{
 			// UNDER THE SPOT: where the spot brightens with no pictures to say what is a surface (as it always did), more than a hundredth
 			int skyUnder = 0, wallUnder = 0, skyBrightened = 0, wallNotBrightened = 0, wallNotAsBefore = 0, skyNotHaze = 0, wallNoMore = 0, wallColourOverALight = 0;
+			int skyHazed = 0;
 			float mostOnSky = 0.0f, mostOffHaze = 0.0f, mostColourOverALight = 0.0f;
 
 			for (int y = 0; y < kSide; y++)
@@ -350,6 +351,7 @@ int main()
 						skyBrightened += Most(brightened, x, y) > 0.0f ? 1 : 0;
 						mostOffHaze = fmaxf(mostOffHaze, MostApart(added, haze, x, y));
 						skyNotHaze += MostApart(added, haze, x, y) > 0.0001f ? 1 : 0;
+						skyHazed += Most(haze, x, y) > 0.001f ? 1 : 0;
 					}
 					else if (under)
 					{
@@ -376,6 +378,7 @@ int main()
 				std::to_string(wallUnder - wallNotBrightened) + " of " + std::to_string(wallUnder) + " brightened, " + std::to_string(wallNotAsBefore) + " differ");
 			snprintf(numbers, sizeof(numbers), "%d sky pixels differ from the haze alone, the most by %.5f", skyNotHaze, mostOffHaze);
 			Check(skyNotHaze == 0, std::string("the adding puts only the cone's haze on the sky, the beam lit in the air, as with no spot at all: ") + numbers);
+			Check(skyHazed > 0, "and the haze is there on the sky, where the cone crosses it: " + std::to_string(skyHazed) + " sky pixels");
 			Check(wallUnder > 0 && wallNoMore == 0, "and more on the wall under the spot, its glow and the wall's own colour: " + std::to_string(wallUnder - wallNoMore) + " of " +
 				std::to_string(wallUnder));
 			snprintf(numbers, sizeof(numbers), "%d pixels differ from a black wall's, the most by %.5f", wallColourOverALight, mostColourOverALight);

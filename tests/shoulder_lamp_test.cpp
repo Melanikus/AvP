@@ -605,9 +605,13 @@ static void TestTheSpot()
 
 	// There's no number in the shader for whether there are pictures any more: an empty stage reads as black. Swing.zw is where the cone starts now
 	// (LAMPSHOULDER, R-LAMP-1), and that's the only thing it's used for. (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port.)
+	// (Modified 2026-12-08 for the AvP port, AvP #403: there's one number again that says whether there are pictures, Middle.z, for where the spot may
+	// light; it isn't in Swing.)
 	Check(CountOf(shader, "Swing.z") == CountOf(shader, "Swing.zw") && CountOf(shader, "= Swing.zw;") == 1 && Has(shader, "float2 start = Swing.zw;"),
-		"the shader has nothing left that asks if there are pictures: Swing's last two are only where the cone starts");
-	Check(Has(drawing, "else\n\t{\n\t\t// An empty stage reads as black") && Has(drawing, "device->SetTexture(3, NULL);\n\t\tdevice->SetTexture(4, NULL);\n\t}\n\n\tChangeTranslucencyMode(TRANSLUCENCY_GLOWING);"), "so with none from this frame, the stages are made empty before it draws");
+		"Swing's last two are only where the cone starts");
+	Check(Has(drawing, "IDirect3DTexture9 *const pictures[2] = { onSurfacesOnly ? SurfacePictures_Colour() : NULL, onWalls ? toyDepthTexture : NULL };")
+		&& ComesBefore(drawing, "device->SetTexture(3 + i, pictures[i]);", "ChangeTranslucencyMode(TRANSLUCENCY_BRIGHTEN);"),
+		"so with none from this frame, the stages are made empty before it draws; the colour picture of this frame goes to every drawing of it, the distances only with the walls' colour");
 
 	ShoulderLamp_PutSpotBack();
 }
@@ -768,13 +772,25 @@ static void TestJoiningTheGame()
 	Check(Has(drawing, "onWalls = (!isARealLight || fullOver) && surfacePicturesAreFromThisFrame && SurfacePictures_Colour() && toyDepthTexture"), "walls are only lit from surface pictures of this frame");
 	Check(Has(render, "void ThisFramesRenderingHasBegun()\n{\n\tsurfacePicturesAreFromThisFrame = false;"), "which is forgotten at the start of each frame");
 	Check(Has(render, "surfacePicturesAreFromThisFrame = true;\n\t\t\tFrameTiming_Mark(kStageSurfacePictures);"), "and only set when they've been drawn");
-	Check(Has(drawing, "device->SetTexture(3 + i, pictures[i]);") && Has(drawing, "if (onWalls)\n\t{\n\t\tdevice->SetTexture(3, NULL);\n\t\tdevice->SetTexture(4, NULL);\n"), "and it gives back the textures it borrows");
+	Check(Has(drawing, "device->SetTexture(3 + i, pictures[i]);") && Has(drawing, "// The stages it borrowed, given back empty\n\tdevice->SetTexture(3, NULL);\n\tdevice->SetTexture(4, NULL);\n"),
+		"and it gives back the textures it borrows");
 
 	// The user's ruling: it follows where he's looking, on a robot arm, and doesn't wiggle
 	std::string const painted = ReadSourceFile("shaders/shoulderLamp.psh");
 	std::string const shapesOfLight = ReadSourceFile("shaders/lightShapes.fxh");
 
-	Check(Has(painted, "float2 aim = (kAim + Swing.xy * kFollowing) * wide;"), "the spot goes where the lamp is aimed");
+	Check(Has(painted, "float2 aim = Middle.xy;") && Has(painted, "float4 Middle : register(c4);")
+		&& Has(drawing, "ShoulderLamp_PaintedMiddle(aim[0], aim[1], wide, middle);\n\tmiddle[2] = onSurfacesOnly ? 0.0f : 1.0f;\n\tdevice->SetPixelShaderConstantF(4, middle, 1);"),
+		"the spot goes where the lamp is aimed: the game sends its middle, from the same aim (modified 2026-12-08 for the AvP port)");
+
+	// WHERE THE SPOT MAY LIGHT (AvP #403; added 2026-12-08 for the AvP port): only where this frame's colour picture shows a surface, never the sky and
+	// the sun, planets and stars in it; everywhere with no pictures. What the shader then does with it is run on a device in shoulder_lamp_sky_test.
+	Check(Has(drawing, "bool const onSurfacesOnly = surfacePicturesAreFromThisFrame && SurfacePictures_Colour();") && Has(drawing, "middle[2] = onSurfacesOnly ? 0.0f : 1.0f;"),
+		"SOURCE: the spot is told to light only surfaces when this frame's colour picture is there, and everything when it isn't");
+	Check(Has(drawing, "float const add[4] = { strength, 1.0f, onWalls ? 1.0f : 0.0f, wide };") && Has(painted, "float3 onWall = surface.rgb * kOnWalls * Lamp.z / (1.0f + howFar * howFar);"),
+		"SOURCE: and the walls' own colour is added only with onWalls, so not over the real light, now the colour picture is there for the mask");
+	Check(Has(painted, "spot *= saturate(surface.a + Middle.z);") && ComesBefore(painted, "spot *= saturate(surface.a + Middle.z);", "return float4(lerp(kBrighten * spot,")
+		&& !Has(painted, "haze *"), "SOURCE: the shader keeps the spot to the surfaces, and leaves the cone's haze over the sky: the beam lit in the air");
 	// The line from the shoulder to the aim is worked out by the game now, from the same aim (R-LAMP-1; modified 2026-11-14 by Melanikus (Dietrich))
 	Check(Has(painted, "float2 beam = Beam.xy;") && Has(render, "ShoulderLamp_PaintedBeam(aim[0], aim[1], wide, beam);"), "and the cone still starts at his shoulder and ends there, so the beam swings like an arm");
 	Check(Has(shapesOfLight, "normalize(lerp(float3(LampAim.x * kLampAimsAt, -LampAim.y * kLampAimsAt, kLampAimsAt) - light.xyz, LampAim.xyz, LampAim.w))"), "and the real light aims the same way, or another marine's lamp its own way");
@@ -1114,6 +1130,18 @@ static void TestTheLampsLook()
 	Check(fabs(beam[0] + 0.8f) < 0.00001f && fabs(beam[1] - 0.6f) < 0.00001f && fabs(beam[2] - 1.0f) < 0.0001f && beam[3] == 0.0f, "the painted cone's line goes from the shoulder to the aim, and the shader is told one over its length squared");
 	ShoulderLamp_PaintedBeam(0.1f, -0.2f, 1.6f, beam);
 	Check(fabs(beam[0] - ((0.5f + 0.1f) * 1.6f - 1.6f)) < 0.00001f && fabs(beam[1] - (0.5f - 0.2f + 0.1f)) < 0.00001f, "and it follows the aim as the robot arm moves it");
+
+	// The spot's middle (added 2026-12-08 for the AvP port): where the line ends, as built and as the arm moves the aim, and no switch of its own
+	float middle[4];
+
+	ShoulderLamp_PaintedMiddle(0.0f, 0.0f, 1.6f, middle);
+	Check(fabs(middle[0] - 0.8f) < 0.00001f && fabs(middle[1] - 0.5f) < 0.00001f && middle[2] == 0.0f && middle[3] == 0.0f,
+		"the spot's middle is the middle of the screen, measured across in screen heights: (0.8, 0.5) on a screen 1.6 times as wide as it's high");
+	ShoulderLamp_PaintedMiddle(0.1f, -0.2f, 1.6f, middle);
+	ShoulderLamp_PaintedBeam(0.1f, -0.2f, 1.6f, beam);
+	Check(fabs(middle[0] - ((float)kShoulderLampShoulderAcross * 1.6f + beam[0])) < 0.00001f && fabs(middle[1] - ((float)kShoulderLampShoulderDown + beam[1])) < 0.00001f,
+		"and it follows the aim, where the cone's line ends");
+
 	ShoulderLamp_SetShoulder(0.5, 0.5);
 	ShoulderLamp_PaintedBeam(0.0f, 0.0f, 1.6f, beam);
 	Check(beam[0] == 0.0f && beam[1] == 0.0f && std::isfinite(beam[2]) && fabs(beam[2] * (float)kShoulderLampShortestBeam - 1.0f) < 0.001f,
@@ -1201,8 +1229,8 @@ static void TestTheLampsLook()
 	Check(!Has(painted, "kShoulder =") && !Has(painted, "kShoulder *") && Has(painted, "float2 start = Swing.zw;"), "SOURCE: the painted cone starts where the game says, with no fixed place left");
 	Check(Has(painted, "float4 Beam : register(c3);") && Has(painted, "float2 beam = Beam.xy;") && Has(painted, "float along = saturate(dot(here - start, beam) * Beam.z);"),
 		"SOURCE: the cone's line comes from the game, with one over its length squared, so the full shader doesn't divide at all");
-	Check(Has(painted, "static const float2 kAim = float2(0.50f, 0.50f);") && kShoulderLampPaintedAim == 0.5 && Has(painted, "static const float kFollowing = 1.0f;") && kShoulderLampPaintedFollowing == 1.0,
-		"SOURCE: and the game works out the line from the same aim the shader puts the spot at, so the cone ends at the spot");
+	Check(!Has(painted, "static const float2 kAim") && !Has(painted, "static const float kFollowing") && Has(painted, "float2 aim = Middle.xy;"),
+		"SOURCE: and the shader keeps no copy of the aim: the game sends the spot's middle, from the same aim as the line, so the cone ends at the spot (modified 2026-12-08 for the AvP port)");
 	Check(Has(Between(ReadSourceFile("3dc/d3d_render.cpp"), "static void DrawShoulderLamp()\n{", "template <class T> static void ToyRelease"), "ShoulderLamp_PaintedBeam(aim[0], aim[1], wide, beam);\n\tdevice->SetPixelShaderConstantF(3, beam, 1);"),
 		"SOURCE: and the drawing sends it, from the same aim and shoulder it sends in Swing");
 	Check(!Has(painted, "kHalfDistance") && Has(painted, "float howFar = tex2D(SurfaceDistance, In.Place).r * Spot.w;"), "SOURCE: the spot's fall is the game's, by a multiplication, and 0 is none");
