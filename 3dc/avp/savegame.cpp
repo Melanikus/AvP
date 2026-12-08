@@ -383,8 +383,10 @@ static BOOL SaveGameAllowed()
 	if(!playerStatusPtr->IsAlive) return FALSE;
 	if(playerStatusPtr->MyFaceHugger) return FALSE;
 
-	// A save names its level by campaign and episode, so one made on a custom map would load a stock level instead
-	if (CustomMaps_Playing())
+	// A custom map saves its name in the save's first block (savegame.h, LEVEL_SAVE_BLOCK_CUSTOM; AvP #419, modified 2026-12-08 for the AvP port:
+	// a custom map saved nothing, because a save named its level by campaign and episode only). One played with no name kept (with others) still
+	// saves nothing
+	if (CustomMaps_Playing() && !CustomMaps_PlayingName()[0])
 	{
 		NewOnScreenMessage(GetTextString(TEXTSTRING_SAVEGAME_NOTALLOWED));
 		return FALSE;
@@ -656,6 +658,21 @@ BOOL ValidateLevelForLoadGameRequest(SAVE_SLOT_HEADER* save_slot)
 		return FALSE;
 	}
 
+	// A CUSTOM MAP'S SAVE loads on its own map only, and a stock save never on a custom map: otherwise the save's own level is started first,
+	// through the menus (CheckForLoadGame). Its level record then holds the load to that very file (AvP #419; added 2026-12-08 for the AvP port)
+	if (save_slot->CustomMapName[0] || CustomMaps_Playing())
+	{
+		bool const itsOwnMap = save_slot->CustomMapName[0] && _stricmp(save_slot->CustomMapName, CustomMaps_PlayingName()) == 0;
+
+		if (!itsOwnMap)
+		{
+			LogString("save: the save's own level is loaded first, because this level is another map");
+			return FALSE;
+		}
+
+		return AvP.Network == I_No_Network;
+	}
+
 	switch(save_slot->Species)
 	{
 		case I_Marine :
@@ -674,6 +691,14 @@ BOOL ValidateLevelForLoadGameRequest(SAVE_SLOT_HEADER* save_slot)
 	if(AvP.Network != I_No_Network) return FALSE;
 
 	return TRUE;
+}
+
+// How many loads have ended well since the game started, for Hudson's loadat= (added 2026-12-08 for the AvP port, AvP #419)
+static int savesLoaded = 0;
+
+int SaveGame_LoadsDone(void)
+{
+	return savesLoaded;
 }
 
 void LoadSavedGame()
@@ -1027,6 +1052,8 @@ void LoadSavedGame()
 
 	if(!terminal_error)
 	{
+		savesLoaded++;
+		LogString("save: loaded");
 		NewOnScreenMessage(GetTextString(TEXTSTRING_SAVEGAME_GAMELOADED));
 		DisplaySavesLeft();
 	}

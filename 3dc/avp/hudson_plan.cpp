@@ -189,7 +189,7 @@ const char *const kHudsonRefusedSayAtNotANumber = "say= isn't a number of second
 const char *const kHudsonRefusedSayAtWithoutHost = "say= is the host's chat line to the other player, so it needs net=host";
 const char *const kHudsonRefusedSaveNotANumber = "save= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedSaveInANetGame = "save= saves a single-player game: the game saves none in a network game (savegame.cpp, SaveGameAllowed)";
-const char *const kHudsonRefusedSaveOnACustomMap = "save= saves a campaign level: a save names its level by campaign and episode, so the game saves none on a custom map";
+const char *const kHudsonRefusedLoadAtWithoutSave = "loadat= loads the save save= made: it needs save=, and a time after save='s, up to 3600 seconds";
 const char *const kHudsonRefusedSaveInASkirmish = "save= saves a single-player game: class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost) and saves none in";
 const char *const kHudsonRefusedLevelFilmsNotYes = "levelfilms= can only be yes";
 const char *const kHudsonRefusedScreenWord = "screen= is second, main or away";
@@ -770,6 +770,20 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		if (!ReadNumber(value, valueLength, &plan->saveAtSeconds) || plan->saveAtSeconds < 1 || plan->saveAtSeconds > 3600)
 		{
 			return kHudsonRefusedSaveNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "loadat"))
+	{
+		// loadat=: this many seconds in, the save save= made is loaded as the console's QUICKLOAD loads it (hudson.cpp, LoadIfItIsTime; AvP #419,
+		// added 2026-12-08 for the AvP port). Its time is checked against save='s once the whole line is read
+		if (plan->loadAtSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->loadAtSeconds) || plan->loadAtSeconds < 1 || plan->loadAtSeconds > 3600)
+		{
+			return kHudsonRefusedLoadAtWithoutSave;
 		}
 	}
 	else if (WordIs(place, nameLength, "crouchat"))
@@ -3315,9 +3329,10 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedSaveInANetGame;
 	}
 
-	if (plan->saveAtSeconds != 0 && plan->customMap[0] != 0)
+	// (A custom map saves since AvP #419, 2026-12-08: its name is in the save. save= is no longer refused there.)
+	if (plan->loadAtSeconds != 0 && (plan->saveAtSeconds == 0 || plan->loadAtSeconds <= plan->saveAtSeconds))
 	{
-		return kHudsonRefusedSaveOnACustomMap;
+		return kHudsonRefusedLoadAtWithoutSave;
 	}
 
 	// class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost: AvP.Network = I_Host), so

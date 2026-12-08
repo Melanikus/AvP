@@ -256,7 +256,8 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 save=5 save=5", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=invasion frames=5 machine=shared net=host save=5", kHudsonRefusedSaveInANetGame);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join save=5", kHudsonRefusedSaveInANetGame);
-	Refused("-hudson level=derelict frames=5 custommap=My_map save=5", kHudsonRefusedSaveOnACustomMap);
+	Refused("-hudson level=derelict frames=5 custommap=My_map save=5 loadat=5", kHudsonRefusedLoadAtWithoutSave);
+	Refused("-hudson level=derelict frames=5 loadat=9", kHudsonRefusedLoadAtWithoutSave);
 	// Drake's MUST 1 on f3b96f12: class= and listplace= start a skirmish, which the game plays as a network game (AvP.Network = I_Host), so it saves none
 	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun save=5", kHudsonRefusedSaveInASkirmish);
 	Refused("-hudson level=a frames=1 listplace=13 save=5", kHudsonRefusedSaveInASkirmish);
@@ -1618,8 +1619,9 @@ static void TestTheRealGame()
 		// Drake's SHOULD 2 and nit on f3b96f12: "written" means a file of the game's own shape (its first block as SaveLevelHeader makes it), with no
 		// clock compared (the run's clear empties User_Profiles first, so a save there is this run's); SHOULD 1: a run that ends before save='s time
 		// says not-yet, never not-asked
-		Check(Has(saveCode, "block.header.type == SaveBlock_MainHeader && block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, \"AVPSAVE0\", 8) == 0"),
-			"SOURCE: a save is written only when its first block is the game's own, checked as the loader checks it");
+		Check(Has(saveCode, "((block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, \"AVPSAVE0\", 8) == 0) ||") &&
+			Has(saveCode, "(block.header.size == (int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM) && strncmp(block.AvP_Save_String, \"AVPSAVE1\", 8) == 0));"),
+			"SOURCE: a save is written only when its first block is the game's own, a stock level's or a custom map's (AvP #419), checked as the loader checks it");
 		Check(!Has(saveCode, "CompareFileTime"), "SOURCE: and no clock is compared");
 		// The result names the save by its last part only, never the player's folders (their Windows user name): the game's path is written with '/', and
 		// the first version looked only for '\\', so the whole path went into hudson-result.txt (found 2026-12-01 re-proving #296)

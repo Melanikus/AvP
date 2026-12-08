@@ -392,6 +392,10 @@ typedef struct
 
 	SYSTEMTIME		TimeStamp;
 
+	// A save made on a custom map: the map's name (LEVEL_SAVE_BLOCK_CUSTOM), checked by custom_map_name.h's rule as the slot is read; "" for a
+	// stock level's save. Added 2026-12-08 for the AvP port (AvP #419)
+	char			CustomMapName[40];
+
 } SAVE_SLOT_HEADER;
 
 #define NUMBER_OF_SAVE_SLOTS 8
