@@ -1015,6 +1015,11 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 	SetRectangleState(device, false, true);
+	// the blend's sum a plain add and sRGB writing off, whatever an earlier pass left: a body's light and then the eclipse's look added
+	// give the one pass's sum only so (a pass probe on the card, 2026-12-08: with them left reversed and on, the two differed by up to 6
+	// steps where the frame was dark). The caller puts them back with the card's other settings
+	device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
 	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
 	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
