@@ -164,6 +164,7 @@ static float PulsarBeamsSize(double distanceKm)
 static double systemHours = 0.0;      // the system's hour, for the log
 
 static double DrawnWidthOf(const StarSystem::InTheSky &sky);
+static double CoverWidthOf(const StarSystem::InTheSky &sky);
 
 // Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
 // inside is on no sky at all: it is taken as far under the horizon, a night
@@ -202,7 +203,7 @@ static void PlaceFromTheSystem()
 	for (int which = 0; which < systemSkyCount; which++)
 	{
 		drawnSky[which] = systemSky[which];
-		drawnSky[which].width = DrawnWidthOf(systemSky[which]);
+		drawnSky[which].width = CoverWidthOf(systemSky[which]);
 		systemDrawnHalf[which] = drawnSky[which].width / 2.0;
 	}
 
@@ -1849,6 +1850,16 @@ static double const kHoleDiscInsideDegrees = 1.5;
 static double const kHoleShadowOfDisc = 2.20;
 static bool pulsarLensThisFrame = false;   // the pulsar is on its own picture this frame (SunLight_Draw): parts 1 and 2 leave its disc out
 
+// HOW WIDE A BODY COVERS, in degrees: as wide as it is drawn (DrawnWidthOf; THE COVER IS THE DRAWN ONE), but 0 for the pulsar while it is on
+// its own picture, since the frame's own drawing of it then gives nothing but its light on the map (lightSkyBody.psh, ownDisc): no disc, no
+// eclipse's light, nothing hidden. So it covers no star, is never the body covering the sun most, and hides none of the level's stars
+// (SunLight_HidesTheStar). It counts as last drawn: SunLight_Draw says each frame whether the pulsar is on its own picture, and a cover
+// worked out earlier in a frame reads the frame before's, which differs only on the first frame of a level and after the card is reset
+static double CoverWidthOf(const StarSystem::InTheSky &sky)
+{
+	return (pulsarLensThisFrame && sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);
+}
+
 // lightLensBody.psh's numbers for this frame, kPulsarLensNumbers of them, into lens: the hole's way and its shadow's radius in radians (c1),
 // the sky's up and the shadow's slant (c2), one level way and how strongly the sky is bent (c3), f, how much the shadow and gas hide the
 // pulsar's ball, and the seconds since the system's clock started, kept under 1000 (c4), the way to the pulsar and its beams' size (c5),
@@ -2101,7 +2112,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		double const dot = (double)sky.way[0] * sun.way[0] + (double)sky.way[1] * sun.way[1] + (double)sky.way[2] * sun.way[2];
 		double const apart = acos(dot > 1.0 ? 1.0 : dot < -1.0 ? -1.0 : dot) / StarSystem::kDegree;
 
-		if (which != sunAtHere && sky.distanceKm < sun.distanceKm && apart < (DrawnWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)
+		if (which != sunAtHere && sky.distanceKm < sun.distanceKm && CoverWidthOf(sky) > 0.0 && apart < (CoverWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)
 		{
 			coverApart = apart;
 			coverBody = which;
@@ -2111,7 +2122,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// THE CORONA shows as the cover reaches the whole disc; THE DIAMOND RING flares as it nears the whole and goes as it gets there, about a
 	// second each way at the eclipse test's pace. Picked. AN ANNULAR ECLIPSE HAS NEITHER: a body narrower than the star never covers it
 	// whole (each at its drawn width), a ring of the star stays round it, and neither is drawn for it (EclipseSums)
-	bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && DrawnWidthOf(systemSky[coverBody]) >= DrawnWidthOf(systemSky[sunAtHere]);
+	bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && CoverWidthOf(systemSky[coverBody]) >= DrawnWidthOf(systemSky[sunAtHere]);
 
 	corona = EclipseSums::CoronaStrength(systemSunCovered, coversWhole);
 	ring = EclipseSums::RingStrength(systemSunCovered, coversWhole);

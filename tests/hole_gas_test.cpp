@@ -656,8 +656,8 @@ static void TestThePulsarOnItsOwnPictureCoversNothing()
 	std::string const body = ReadSourceFile("shaders/lightSkyBody.psh");
 	char const *const sunLines[] = {
 		"return (pulsarLensThisFrame && sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);",
-		"drawnSky[which].width = CoverWidthOf(systemSky[which]);",
-		"double const half = CoverWidthOf(sky) / 2.0;",
+		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\r\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
+		"double const half = systemDrawnHalf[which];",
 		"CoverWidthOf(sky) > 0.0 && apart < (CoverWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)" };
 	char const *const bodyLines[] = {
 		"return float4((light + eclipseLight + underBody) * (shown * ownDisc) + onMap, hides * (shown * ownDisc));" };
