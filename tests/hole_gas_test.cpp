@@ -644,31 +644,39 @@ static void TestABodyInFrontOfAHole()
 		"under a black hole no sky's light lies in front of a body, at any hour, so a body in front of the hole hides all behind its disc");
 }
 
-// THE PULSAR ON ITS OWN PICTURE COVERS NOTHING (2026-12-08). While the pulsar is drawn on its own picture (sun_light.cpp, THE PULSAR'S OWN
-// LENS), the frame's own drawing of it gives nothing but its light on the map (lightSkyBody.psh, ownDisc 0 on every term of its return
-// line): no disc, no eclipse's light, nothing hidden. The cover is the drawn one (eclipse_sums.h), so it is then 0 wide wherever a body's
-// cover is measured: the stars' covers (drawnSky), the body covering the sun most, and the level's stars behind a body (SunLight_HidesTheStar).
-// It counts as last drawn: SunLight_Draw says each frame whether it is on its own picture, and a cover worked out earlier in a frame reads
-// the frame before's. Each a line as written
-static void TestThePulsarOnItsOwnPictureCoversNothing()
+// THE PULSAR HAS ITS OWN SHADER, AND COVERS NOTHING (2026-12-08). The bodies' shader, lightSkyBody.psh, with the eclipse's look in it, and
+// the pulsar's disc, beams, small ball and own picture together were past the card's 512 steps, so the pulsar is drawn by a shader of its
+// own, lightSkyPulsar.psh, in every drawing of it, and lightSkyBody.psh holds none of it. That shader has no eclipse's look: the pulsar, a
+// star about 20 km across, hides no disc behind it and draws no eclipse's light. The cover is the drawn one (eclipse_sums.h), so the pulsar
+// is 0 wide wherever a cover is measured: the stars' covers (drawnSky, and the stars' mask's halves from them), the body covering the sun
+// most, and whether that cover is whole. Each a line as written
+static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 {
 	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
+	std::string const card = ReadSourceFile("win32/d3_func.cpp");
 	std::string const body = ReadSourceFile("shaders/lightSkyBody.psh");
+	std::string const pulsar = ReadSourceFile("shaders/lightSkyPulsar.psh");
 	char const *const sunLines[] = {
-		"return (pulsarLensThisFrame && sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);",
+		"return (sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);",
 		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\r\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
 		"double const half = systemDrawnHalf[which];",
-		"CoverWidthOf(sky) > 0.0 && apart < (CoverWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)" };
-	char const *const bodyLines[] = {
-		"return float4((light + eclipseLight + underBody) * (shown * ownDisc) + onMap, hides * (shown * ownDisc));" };
+		"CoverWidthOf(sky) > 0.0 && apart < (CoverWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)",
+		"bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && CoverWidthOf(systemSky[coverBody]) >=" };
 
-	Check(!sun.empty() && !body.empty(), "3dc/sun_light.cpp and shaders/lightSkyBody.psh are read");
-	CheckLines(sun, sunLines, (int)(sizeof(sunLines) / sizeof(sunLines[0])),
-		"the pulsar on its own picture is 0 wide in every cover and in the stars' mask (lines from 0)");
-	CheckLines(body, bodyLines, (int)(sizeof(bodyLines) / sizeof(bodyLines[0])),
-		"lightSkyBody.psh draws nothing of a star on its own picture but its light on the map: no disc, no eclipse's light, nothing hidden");
-	Check(sun.find("bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && CoverWidthOf(systemSky[coverBody]) >=") != std::string::npos,
-		"a whole cover is measured by the covering body's cover width");
+	Check(!sun.empty() && !lights.empty() && !card.empty() && !body.empty() && !pulsar.empty(),
+		"sun_light.cpp, pixel_lights.cpp, d3_func.cpp, lightSkyBody.psh and lightSkyPulsar.psh are read");
+	CheckLines(sun, sunLines, (int)(sizeof(sunLines) / sizeof(sunLines[0])), "the pulsar is 0 wide in every cover and in the stars' mask (lines from 0)");
+	Check(card.find("d3d.skyPulsarEffect = d3d.effectSystem->Add(\"lightSkyPulsar\", \"shadowBlur.vsh\", \"lightSkyPulsar.psh\", d3d.mainDecl);")
+			!= std::string::npos,
+		"the card loads the pulsar's own shader");
+	Check(lights.find("d3d.effectSystem->SetActive((body == pulsarAt) ? d3d.skyPulsarEffect : d3d.skyBodyEffect);") != std::string::npos,
+		"the bodies' pass draws the pulsar with its own shader and every other body with the bodies' shader");
+	Check(pulsar.find("return float4(light * (shown * ownDisc) + onMap, hides * (shown * ownDisc));") != std::string::npos &&
+			pulsar.find("SunDisc") == std::string::npos && pulsar.find("eclipseLight") == std::string::npos,
+		"the pulsar's shader draws its disc, beams and light on the map, and no eclipse's look");
+	Check(body.find("OwnPicture") == std::string::npos && body.find("kJetLength") == std::string::npos && body.find("BallNoise") == std::string::npos,
+		"the bodies' shader holds nothing of the pulsar: no own picture, no beams, no small ball");
 }
 
 int main()
@@ -682,7 +690,7 @@ int main()
 	TestNoBlinking();
 	TestTheHoleInAStarSystem();
 	TestABodyInFrontOfAHole();
-	TestThePulsarOnItsOwnPictureCoversNothing();
+	TestThePulsarHasItsOwnShaderAndCoversNothing();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
