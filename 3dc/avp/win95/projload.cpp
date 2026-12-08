@@ -4733,8 +4733,8 @@ static void FoldTheLevelsHole(char const *file)
 
 	levelSystem = checked;
 	levelSun.star = SunSettings::kOurSun;
-	LogString("AvPx data, " + std::string(file) + ": the level's own black hole is its star system's sun now, ""
-			  + std::string(levelSystem.bodies[StarSystem::SunOf(levelSystem)].name) + "" (the sun record's star the default, its hole's look kept)");
+	LogString("AvPx data, " + std::string(file) + ": the level's own black hole is its star system's sun now, \""
+			  + std::string(levelSystem.bodies[StarSystem::SunOf(levelSystem)].name) + "\" (the sun record's star the default, its hole's look kept)");
 }
 
 // The level's star system put on, after its own sun (PutOnTheLevelsSun): the sky as it is kept first (SunLight_KeepSky; only the first keep
