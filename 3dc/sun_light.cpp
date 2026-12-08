@@ -114,6 +114,9 @@ static double systemSunCovered = 0.0;   // how much of the sun's disc nearer bod
 // EACH STAR'S COVER (PlaceFromTheSystem): how much of each star's disc nearer bodies cover, 0 to 1, by its place in systemSky (0 for a body
 // that is not a star); and the share of all the stars' light on the map left uncovered, 0 to 1 (1 with nothing covered, or no system)
 static double systemCovered[StarSystem::kMostBodies];
+// each body's half-width as drawn, in degrees (DrawnWidthOf), worked out once a frame with the cover (PlaceFromTheSystem), for the stars'
+// mask (SunLight_HidesTheStar), which asks it for each of the level's stars
+static double systemDrawnHalf[StarSystem::kMostBodies];
 static double systemStarsLeft = 1.0;
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether the stars but the sun light the map, whether
 // the second sun casts its shadows, and how many times as strongly they light it. As second_sun.h's Words start, unless the launch words
@@ -163,6 +166,7 @@ static void PlaceFromTheSystem()
 	{
 		drawnSky[which] = systemSky[which];
 		drawnSky[which].width = DrawnWidthOf(systemSky[which]);
+		systemDrawnHalf[which] = drawnSky[which].width / 2.0;
 	}
 
 	for (int which = 0; which < systemSkyCount; which++)
@@ -1682,7 +1686,7 @@ bool SunLight_HidesTheStar(const float *way)
 	for (int which = 0; systemOn && which < systemSkyCount; which++)
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
-		double const half = DrawnWidthOf(sky) / 2.0;
+		double const half = systemDrawnHalf[which];
 
 		// the bodies the bodies' pass draws (DrawTheSystemsBodies): not the sun, which is its own pass's, nor one wholly under the horizon
 		if (sky.body != systemSun && half < 80.0 && !(sky.height < -half - 1.0) && EclipseSums::HidesTheStar(way, sky.way, half))
