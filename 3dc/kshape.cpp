@@ -5733,6 +5733,19 @@ void CreateStarArray(void)
 #endif
 }
 
+// A star's colour (0xAARRGGBB) with its red, green and blue taken down to a share of what they are, 0 to 1. Stars are drawn glowing (added
+// to what is behind them: PARTICLE_STAR, TRANSLUCENCY_GLOWING), so that share of each colour is that share of the star (added 2026-12-08,
+// a look proof: an eclipse fades the stars in)
+static unsigned int StarColourShown(unsigned int colour, float shown)
+{
+	float const share = (shown > 0.0f) ? ((shown < 1.0f) ? shown : 1.0f) : 0.0f;
+	unsigned int const red = (unsigned int)((float)((colour >> 16) & 0xffu) * share);
+	unsigned int const green = (unsigned int)((float)((colour >> 8) & 0xffu) * share);
+	unsigned int const blue = (unsigned int)((float)(colour & 0xffu) * share);
+
+	return (colour & 0xff000000u) | (red << 16) | (green << 8) | blue;
+}
+
 void RenderStarfield()
 {
 	int sizeX;
@@ -5740,12 +5753,14 @@ void RenderStarfield()
 	sizeX = 256;
 	//  sizeY = MUL_FIXED(sizeX,87381);
 	sizeY = sizeX;
+	// as bright as the sky leaves them this moment (d3d_render.cpp, SkyLook_StarsShown)
+	float const shown = SkyLook_StarsShown();
 
 	for (int i = 0; i < kNumStars; i++) {
 		VECTORCH position = StarArray[i].Position;
 		PARTICLE particle;
 		particle.ParticleID = PARTICLE_STAR;
-		particle.Colour = StarArray[i].Colour;
+		particle.Colour = StarColourShown((unsigned int)StarArray[i].Colour, shown);
 		position.vx += Global_VDB_Ptr->VDB_World.vx;
 		position.vy += Global_VDB_Ptr->VDB_World.vy;
 		position.vz += Global_VDB_Ptr->VDB_World.vz;

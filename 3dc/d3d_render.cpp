@@ -5770,6 +5770,13 @@ static bool SkyLook_Shows(int asked, bool levelHasIt, bool showsByDay)
 	return levelHasIt && (showsByDay || !SunLight_HidesTheStars());
 }
 
+// How bright the level's stars are drawn, 0 to 1 (kshape.cpp, RenderStarfield): all of them when SKYSTARS asked for them at the console,
+// or else as much as the sun leaves them (SunLight_StarsShow: an eclipse fades them in; added 2026-12-08, a look proof)
+float SkyLook_StarsShown()
+{
+	return (skyStarsAsked >= 0) ? 1.0f : SunLight_StarsShow();
+}
+
 static void FillTheBackdrop(int colour)
 {
 	if (backdropClearedThisFrame && editorMainBoxOn && d3d.lpD3DDevice)

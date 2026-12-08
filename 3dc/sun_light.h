@@ -1942,6 +1942,12 @@ bool SunLight_LightsNow();
 // quarter of its light or less (SunLight_SetSkyLeft): that is a night with a dim star in it, and the level's stars show behind it.
 bool SunLight_HidesTheStars();
 
+// How much of the level's stars show this moment, 0 to 1 (a look proof, 2026-12-08: his "Smooth fade" of an eclipse, the stars fading in
+// as the sky darkens). All of them at night, with the sun off, and under a black hole. By day none, until a body in front of a star
+// system's sun leaves a quarter of the stars' light or less (SunLight_SkyLeft); from there they come out smoothly as the light goes, all
+// of them with none left. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright (d3d_render.cpp, SkyLook_StarsShown).
+float SunLight_StarsShow();
+
 // A DAY THAT RUNS BY ITSELF: the sun goes round by the clock, one whole day in this many seconds of real time, at this latitude,
 // starting at this minute after midnight. 0 seconds stops it where it is. The sun keeps its strength and colour. SunLight_DayIsRunning
 // says whether a day is running, the show of suns' too: the show is a running day (SunLight_RunShow).

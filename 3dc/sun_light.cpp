@@ -656,11 +656,29 @@ bool SunLight_LightsNow()
 	return SunLight_IsOn() && SunLight_HeightNow() > -SunSums::kTwilightEnds;
 }
 
+float SunLight_StarsShow()
+{
+	// all of them at night: with no sun, with the sun half way through dusk or lower, and under a black hole, which gives no light at all
+	// (ruled 2026-12-06): the stars are out round it at every hour
+	if (holeAsked || !SunLight_IsOn() || !(SunLight_HeightNow() > -SunSums::kTwilightEnds * 0.5f))
+	{
+		return 1.0f;
+	}
+
+	// by day none, while a quarter of the stars' light or more is left (SunLight_SkyLeft); below that they come out as the light goes, on a
+	// smoothstep, all of them with none left (ruled 2026-12-08, of an eclipse: "Smooth fade", the stars fading in as the sky darkens). A
+	// share that isn't a number reads as none gone
+	float const gone = 1.0f - SunLight_SkyLeft() / 0.25f;
+	float const t = (gone > 0.0f) ? ((gone < 1.0f) ? gone : 1.0f) : 0.0f;
+
+	return t * t * (3.0f - 2.0f * t);
+}
+
 bool SunLight_HidesTheStars()
 {
-	// a star left a quarter of its light or less (SunLight_SetSkyLeft) is no day: the level's stars stay out round it. A black hole gives
-	// no light at all (ruled 2026-12-06): the stars are out round it at every hour
-	return !holeAsked && SunLight_IsOn() && SunLight_SkyLeft() > 0.25f && SunLight_HeightNow() > -SunSums::kTwilightEnds * 0.5f;
+	// a star left a quarter of its light or less (SunLight_SetSkyLeft) is no day: the level's stars come out round it, as much as
+	// SunLight_StarsShow says
+	return SunLight_StarsShow() <= 0.0f;
 }
 
 void SunLight_RunDay(float secondsADay, int latitude, int startMinutes)
