@@ -485,6 +485,8 @@ struct EditorLineSlot;
 static void DrawEditorWorldLines(EditorLineSlot &slot);
 static void DrawEditorWorldTriangles();
 static std::vector<EditorWorldTriangle> editorWorldTriangles;   // R_SetEditorWorldTriangles: the level editor's filled flat triangles in the 3D view (empty in the game)
+static std::vector<EditorWorldTriangle> editorWorldTrianglesLater;   // A PROOF, NEVER MERGED: R_SetEditorWorldTrianglesSlot(1, ...), for a view drawn after the main one
+static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups);
 // THE LEVEL EDITOR'S LINES, ONE LIST A VIEW (Frost 2026-11-21, the owner's live plot: "I want to see the modules updating on the map as they are build and the little image
 // should show progress as volumes are being placed on it"). Slot 0 is R_SetEditorWorldLines' own list, as before; slot 1 is a second list for a view drawn after the main view
 // (the plot's inset). Each slot keeps its own copy on the card, so one slot's lines changing never sends the other's again. A drawing gives lines only to the slot asked for:
@@ -730,6 +732,7 @@ static int earlyListsNotKeptThisFrame = 0;
 static unsigned long long cornersNotKeptThisFrame = 0;
 static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device);
 static void KeepTheWallsOfAnEarlyDrawing();
+static void EmptyThePicturesInBox(LPDIRECT3DDEVICE9 device, const D3DRECT &box, const D3DVIEWPORT9 &whole);   // (A PROOF, NEVER MERGED: R_EditorClearBox)
 
 // WHAT THE FRAME DRAWS AFTER AvPx's MAIN LIST WRITERS (the waterfall sheets; the rain is on the card), measured for the rain's log line. After them
 // (AvPxMainList_NoteTheEnd) the main list's corners, the see-through polygons' corners still to come, and the early flushes so far are noted; the
@@ -1160,9 +1163,18 @@ static bool ExecuteBuffer()
 	}
 
 	// The level editor's filled triangles in the world (R_SetEditorWorldTriangles): in the frame's last drawing too, before its lines. Empty in the game, so nothing here runs there.
-	if (toyFinalFlush && !editorWorldTriangles.empty())
+	// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): the triangles go with the lines' slot, as the lines do. Slot 0's (R_SetEditorWorldTriangles'
+	// own) with the drawing that draws slot 0's lines: the frame's last drawing, as before, or the main view's own early drawing when a view is drawn after it; slot 1's
+	// (R_SetEditorWorldTrianglesSlot) with that later view. With no view after the main one the frame's last drawing draws slot 0, so nothing changes.
+	int const trianglesSlot = toyFinalFlush ? editorFinalLinesSlot : editorLinesThisFlush;
+
+	if (trianglesSlot == 0 && !editorWorldTriangles.empty())
 	{
 		DrawEditorWorldTriangles();
+	}
+	else if (trianglesSlot == 1 && !editorWorldTrianglesLater.empty())
+	{
+		DrawEditorTrianglesOf(editorWorldTrianglesLater, false);
 	}
 
 	// The level editor's own lines in the world: the frame's last drawing draws editorFinalLinesSlot's (0, R_SetEditorWorldLines' own list, as before), and an
@@ -9368,6 +9380,15 @@ void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 	D3DRECT const box = { (LONG)left, (LONG)top, (LONG)right, (LONG)bottom };
 
 	device->Clear(1, &box, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, colour, 1.0f, 0);
+
+	// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): the surface pictures emptied in the box too, when this frame's already hold the walls of the
+	// main view's early drawing (KeepTheWallsOfAnEarlyDrawing): all zeros in the normal and colour pictures is "no surface here", and the depth picture's empty value is
+	// far (surface_pictures.cpp). Otherwise the view drawn here after the main one would find the main view's walls in its box, and its sun pass would light them
+	// there, in place of its own sky (EmptyThePicturesInBox, below, after the depth picture's surface)
+	if (surfacePicturesHoldEarlyWalls)
+	{
+		EmptyThePicturesInBox(device, box, whole);
+	}
 }
 
 void R_SetEditorOrtho(const EditorOrtho *settings)
@@ -9640,6 +9661,42 @@ static IDirect3DTexture9 *toyDepthTexture = 0;
 static IDirect3DSurface9 *toyMaskSurface = 0;
 static IDirect3DSurface9 *toyDepthSurface = 0;
 static bool toyTargetsFailed = false;
+
+// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; R_EditorClearBox): the surface pictures emptied in a box of the window: all zeros in the normal
+// and colour pictures ("no surface here") and far in the depth picture (surface_pictures.cpp). Setting a render target resets the viewport, so it is put back as it was
+static void EmptyThePicturesInBox(LPDIRECT3DDEVICE9 device, const D3DRECT &box, const D3DVIEWPORT9 &whole)
+{
+	IDirect3DSurface9 *screen = 0, *normalPicture = 0, *colourPicture = 0;
+
+	if (!toyDepthSurface || !SurfacePictures_Normal() || !SurfacePictures_Colour() || FAILED(device->GetRenderTarget(0, &screen)))
+	{
+		return;
+	}
+
+	if (SUCCEEDED(SurfacePictures_Normal()->GetSurfaceLevel(0, &normalPicture)) && SUCCEEDED(SurfacePictures_Colour()->GetSurfaceLevel(0, &colourPicture)))
+	{
+		device->SetRenderTarget(0, toyDepthSurface);
+		device->Clear(1, &box, D3DCLEAR_TARGET, 0xFFFFFFFF, 1.0f, 0);
+		device->SetRenderTarget(0, normalPicture);
+		device->Clear(1, &box, D3DCLEAR_TARGET, 0, 1.0f, 0);
+		device->SetRenderTarget(0, colourPicture);
+		device->Clear(1, &box, D3DCLEAR_TARGET, 0, 1.0f, 0);
+	}
+
+	if (normalPicture)
+	{
+		normalPicture->Release();
+	}
+
+	if (colourPicture)
+	{
+		colourPicture->Release();
+	}
+
+	device->SetRenderTarget(0, screen);
+	device->SetViewport(&whole);
+	screen->Release();
+}
 
 // The look under AvPx's water (underwater_view.h; added 2026-12-05 for the AvP port), given the depth picture when it is this frame's, as the
 // shoulder lamp reads it
@@ -12433,17 +12490,45 @@ void R_SetEditorWorldTriangles(const EditorWorldTriangle *triangles, int count)
 	}
 }
 
+// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; renderer.h): the triangles of slot 0 (R_SetEditorWorldTriangles) or slot 1 (a view drawn after the
+// main one). Any other slot is refused and changes nothing
+void R_SetEditorWorldTrianglesSlot(int slot, const EditorWorldTriangle *triangles, int count)
+{
+	if (slot == 0)
+	{
+		R_SetEditorWorldTriangles(triangles, count);
+	}
+	else if (slot == 1)
+	{
+		editorWorldTrianglesLater.clear();
+
+		if (triangles && count > 0)
+		{
+			editorWorldTrianglesLater.assign(triangles, triangles + (count < 65536 ? count : 65536));
+		}
+	}
+}
+
 // The level editor's filled triangles (R_SetEditorWorldTriangles): the same sums and the same card settings as DrawEditorWorldLines, with a triangle list in place of the line list
 static void DrawEditorWorldTriangles()
+{
+	DrawEditorTrianglesOf(editorWorldTriangles, true);
+}
+
+// (A PROOF, NEVER MERGED, 2026-12-08: the same for either slot's list; only slot 0's triangles are counted in occlusion groups, R_EditorTriangleGroupPixels)
+static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups)
 {
 	static std::vector<D3DLVERTEX> vertices;
 	vertices.clear();
 
-	CollectEditorGroupQueries();
-
-	for (size_t i = 0; i < editorWorldTriangles.size(); i++)
+	if (countGroups)
 	{
-		EditorWorldTriangle const &triangle = editorWorldTriangles[i];
+		CollectEditorGroupQueries();
+	}
+
+	for (size_t i = 0; i < triangles.size(); i++)
+	{
+		EditorWorldTriangle const &triangle = triangles[i];
 		int const at[3][3] = { { triangle.x0, triangle.y0, triangle.z0 }, { triangle.x1, triangle.y1, triangle.z1 }, { triangle.x2, triangle.y2, triangle.z2 } };
 
 		for (int corner = 0; corner < 3; corner++)
@@ -12510,17 +12595,17 @@ static void DrawEditorWorldTriangles()
 
 	for (size_t first = 0; first < total; )
 	{
-		int const group = editorWorldTriangles[first].group;
+		int const group = triangles[first].group;
 		size_t last = first + 1;
 
-		while (last < total && (group < 0 ? editorWorldTriangles[last].group < 0 : editorWorldTriangles[last].group == group))
+		while (last < total && (group < 0 ? triangles[last].group < 0 : triangles[last].group == group))
 		{
 			last++;
 		}
 
 		IDirect3DQuery9 *query = 0;
 
-		if (group >= 0 && SUCCEEDED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &query)))
+		if (countGroups && group >= 0 && SUCCEEDED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &query)))
 		{
 			query->Issue(D3DISSUE_BEGIN);
 		}

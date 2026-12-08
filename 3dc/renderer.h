@@ -245,6 +245,10 @@ void R_SetEditorFinalLinesSlot	(int slot);
 // Clears this box of the window now (x, y, width, height in pixels), colour (ARGB) AND depth, so a view drawn after the main view isn't hidden by the main view's walls.
 // Only in an open frame, only inside the window. For the live plot: the main view flushed with its lines, then this box cleared, then the inset drawn into it.
 void R_EditorClearBox			(int x, int y, int width, int height, unsigned int colour);
+// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): R_EditorClearBox also empties the surface pictures in the box when they already hold the main
+// view's walls, so a view drawn there finds no surface of the main view's. And the world's triangles in two slots, as the lines: slot 0 is R_SetEditorWorldTriangles'
+// own, drawn with the drawing that draws slot 0's lines; slot 1 is for a view drawn after the main view, drawn with that view (R_SetEditorFinalLinesSlot(1)).
+void R_SetEditorWorldTrianglesSlot	(int slot, const EditorWorldTriangle *triangles, int count);
 // The level editor's Untextured: every polygon of the level is drawn with one plain texel of the colour given (ARGB), so it is as the level's light makes it,
 // whatever the draw mode. Off (false) draws the textures as the game does. Only the editor sets it. Added 2026-11-15 by Melanikus (Dietrich) for the AvP port.
 void R_SetEditorUntextured		(bool on, unsigned int colour);
