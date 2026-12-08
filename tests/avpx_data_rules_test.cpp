@@ -201,6 +201,12 @@ int main()
 		f = AvPxRules::Walk(sun.data(), (int)sun.size());
 		Check(f.size() == 1 && f[0].kind == 'S' && f[0].body == sun.data() + 12 && f[0].why.empty(), "one AVPXSUNS: kind S, its body after the heading");
 
+		// the level's star system (star_system.h, read by projload.cpp's TakeSystem; added 2026-12-08 for the AvP port): the same
+		std::vector<char> const system = Chunk("AVPXSYST", goodRain);
+
+		f = AvPxRules::Walk(system.data(), (int)system.size());
+		Check(f.size() == 1 && f[0].kind == 'Y' && f[0].body == system.data() + 12 && f[0].why.empty(), "one AVPXSYST: kind Y, its body after the heading");
+
 		char const odd[8] = { 'A', 'V', 'P', 'X', (char)0x01, 'W', (char)0xFF, 'R' };
 		std::vector<char> const hostileName = Chunk(odd, goodRain);
 

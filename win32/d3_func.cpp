@@ -3025,6 +3025,9 @@ bool InitialiseDirect3D()
 	d3d.lightSunEffect = d3d.effectSystem->Add("lightSun", "shadowBlur.vsh", "lightSun.psh", d3d.mainDecl);
 	// the same pass when the star is a black hole (3dc/sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for the AvP port)
 	d3d.lightHoleEffect = d3d.effectSystem->Add("lightHole", "shadowBlur.vsh", "lightHole.psh", d3d.mainDecl);
+	// a star system's other bodies on the sky, a proof (3dc/star_system.h; added 2026-12-08 for the AvP port). Its file's name starts "light",
+	// so it is made as shader model 3 (shader_model.h)
+	d3d.skyBodyEffect = d3d.effectSystem->Add("lightSkyBody", "shadowBlur.vsh", "lightSkyBody.psh", d3d.mainDecl);
 	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 

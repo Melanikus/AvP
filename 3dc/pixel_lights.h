@@ -30,6 +30,9 @@ void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 // The sun's light over the whole screen (sun_light.h; added 2026-12-05 for the AvP port): six lines of four numbers for lightSun.psh's
 // registers c1 to c6, and the sun's shadow picture. Does nothing until the per-pixel lights' own pictures are there.
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
+// A star system's other bodies on the sky (sun_light.cpp, THE STAR SYSTEM'S OTHER BODIES ON THE SKY; a proof, added 2026-12-08 for the AvP
+// port): count bodies, each kSkyBodyNumbers numbers (sun_light.h) for lightSkyBody.psh's registers c1 to c7, drawn in that order.
+void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count);
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
 
 // Sends the lamp's look (c26 and c27: LampCone and LampFall in lightShapes.fxh) to the shader that's ready, for a shader drawn outside this file that

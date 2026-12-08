@@ -13535,10 +13535,12 @@ void WaterWindCommand(char *words)
 
 // IS THERE A SUN THIS FRAME? Only when one is up and the frame is the finished view lit per pixel. Never in Gouraud: that is the classic
 // look, and it keeps no depth effects (the surface pictures can be there in Gouraud too, drawn for the shoulder lamp, so that they are
-// there is not the test).
+// there is not the test). A STAR SYSTEM'S OTHER BODIES (star_system.h; a proof, added 2026-12-08 for the AvP port) are drawn with the
+// sun's pass, after the sun, so with a system on it is run on a night with no sun's light too, and then draws only them. The water's
+// sun (SunForTheWater) still needs the sun's own numbers, which a night doesn't give, so by night the water is drawn as before
 static bool SunIsDrawnThisFrame()
 {
-	return SunLight_LightsNow() && ToyShadowsMode == kToyViewFinal && LightingNow != kLightingGouraud;
+	return (SunLight_LightsNow() || SunLight_SkyBodiesUp()) && ToyShadowsMode == kToyViewFinal && LightingNow != kLightingGouraud;
 }
 
 // THE SUN'S PASS (sun_light.h; added 2026-12-05 for the AvP port): after every other light, on a frame lit per pixel, from the frame's

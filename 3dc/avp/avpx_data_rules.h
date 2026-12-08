@@ -136,7 +136,8 @@ namespace AvPxRules
 	};
 
 	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, 'C' AVPXRIDE,
-	// 'S' AVPXSUNS (the level's own sun, sun_settings.h; added 2026-12-06 for the AvP port), to be read; 0 when it is
+	// 'S' AVPXSUNS (the level's own sun, sun_settings.h; added 2026-12-06 for the AvP port), 'Y' AVPXSYST (the level's star system,
+	// star_system.h; added 2026-12-08 for the AvP port), to be read; 0 when it is
 	// left out here, and then `what` and `why` are the log's words. A size that can't be real (chunk.hpp's ChildChunkFits, the loader's own test) ends the walk:
 	// nothing after it can be found
 	struct Found

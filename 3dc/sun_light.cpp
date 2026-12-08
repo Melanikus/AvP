@@ -19,6 +19,7 @@
 
 #include "sun_light.h"
 #include "sun_casters.h"
+#include "star_system.h"
 #include "static_level.h"
 #include "TextureManager.h"
 #include "d3_func.h"
@@ -31,6 +32,7 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
+void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count);
 
 // The picture's side, in texels. Each texel covers the level's width over this, so a 400 m level gets about 10 cm a texel at the first
 // size. The second is tried if the card won't make the first.
@@ -83,10 +85,67 @@ static bool dayHeld = false;
 
 static void PutOnShowSun(int which);
 
+// THE STAR SYSTEM (sun_light.h; star_system.h; a proof, added 2026-12-08 for the AvP port): the level's, while one is on; its sun's number
+// in it; the machine's clock when the system's own clock started (0: not yet, at the first frame that asks where the sun is); and its sky as
+// last worked out, with the machine's clock it was worked out for, so it is worked out at most once each time that clock moves on
+static bool systemOn = false;
+static StarSystem::System systemNow;
+static int systemSun = -1;
+static ULONGLONG systemStartedAt = 0;
+static ULONGLONG systemSkyAt = 0;
+static StarSystem::InTheSky systemSky[StarSystem::kMostBodies];
+static int systemSkyCount = 0;
+static double systemSunWidth = 0.0;   // how wide the sun looks, in degrees: its true width on the sky
+static double systemHours = 0.0;      // the system's hour, for the log
+
+// Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
+// inside is on no sky at all: it is taken as far under the horizon, a night
+static void PlaceFromTheSystem()
+{
+	ULONGLONG const now = GetTickCount64();
+
+	if (!systemStartedAt)
+	{
+		systemStartedAt = now;
+		systemSkyAt = 0;
+		LogString("sun: the star system's clock starts now");
+	}
+
+	if (systemSkyAt == now && systemSkyCount > 0)
+	{
+		return;
+	}
+
+	int64_t const clock = StarSystem::ClockAt(systemNow, now - systemStartedAt);
+
+	systemSkyAt = now;
+	systemHours = StarSystem::HoursAt(systemNow, clock);
+	systemSkyCount = StarSystem::SkyAt(systemNow, clock, systemSky, StarSystem::kMostBodies);
+	placeHeight = -90.0f;
+	systemSunWidth = 0.0;
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		if (systemSky[which].body == systemSun)
+		{
+			placeDirection = (float)systemSky[which].bearing;
+			placeHeight = (float)systemSky[which].height;
+			systemSunWidth = systemSky[which].width;
+		}
+	}
+}
+
 // Brings the sun to where the running day has it this moment. It reads the machine's clock and keeps nothing between calls, so it can
 // be asked any number of times a frame.
 static void PlaceTheSunNow()
 {
+	// a level's star system says where its sun stands, before any day
+	if (systemOn)
+	{
+		PlaceFromTheSystem();
+		return;
+	}
+
 	if (daySeconds <= 0.0f)
 	{
 		return;
@@ -460,6 +519,13 @@ static float StarWidthNow()
 		return 0.0f;
 	}
 
+	// a star system's sun is as wide as it looks from the map, in times our sun's (star_system.h)
+	if (systemOn)
+	{
+		PlaceTheSunNow();
+		return (float)(systemSunWidth / StarSystem::kOurSunDegrees);
+	}
+
 	for (int which = 0; which < SunSums::kStars; which++)
 	{
 		SunSums::Star const &named = SunSums::StarNumber(which);
@@ -603,6 +669,34 @@ void SunLight_HoldDay(bool held)
 bool SunLight_DayIsRunning()
 {
 	return daySeconds > 0.0f;
+}
+
+void SunLight_SetSystem(const StarSystem::System *system)
+{
+	systemOn = false;
+	systemSkyCount = 0;
+	systemStartedAt = 0;
+
+	if (!system || StarSystem::SunOf(*system) < 0)
+	{
+		return;
+	}
+
+	systemNow = *system;
+	systemSun = StarSystem::SunOf(systemNow);
+	systemOn = true;
+
+	// the sun has its star's colour; its strength stays as the level or the launch words put it
+	StarSystem::Body const &star = systemNow.bodies[systemSun];
+
+	sunNow.red = star.red;
+	sunNow.green = star.green;
+	sunNow.blue = star.blue;
+}
+
+bool SunLight_SkyBodiesUp()
+{
+	return systemOn;
 }
 
 // THE SKY A LEVEL CHOSE (sun_light.h, SunSums::SkyKeeper): this file's own, copied out and back whole
@@ -902,8 +996,8 @@ static bool PictureIsGood(LPDIRECT3DDEVICE9 device)
 	madeForDirection = placeDirection;
 	madeForHeight = pictureHeight;
 
-	// a running day makes the picture again every frame, and says so only now and then (SunLight_ForThisFrame)
-	if (SunLight_DayIsRunning())
+	// a running day makes the picture again every frame, and says so only now and then (SunLight_ForThisFrame); so does a star system's clock
+	if (SunLight_DayIsRunning() || systemOn)
 	{
 		return true;
 	}
@@ -1150,16 +1244,171 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	return true;
 }
 
+// THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh,
+// ported by hand from the planets proof of 2026-12-06, with no pictures). One pass over the screen for each body but the sun, the farthest
+// first, after the sun's pass, which draws the sun itself. Each gets kSkyBodyNumbers numbers (lightSkyBody.psh says what each is), in the
+// camera's space. A star's disc is drawn as the sun's pass draws the sun's (sun_light.h, A DISC IS DRAWN BY THE SQUARE ROOT OF ITS TRUE
+// WIDTH; sunPass.fxh's disc of width 1 reaches 1.5 to 1.8 degrees from its middle), so two suns keep their sizes against each other; a
+// planet or a moon is drawn at its true width.
+static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
+{
+	if (!systemOn || !depth || d3d.skyBodyEffect == kNullEffectID)
+	{
+		return;
+	}
+
+	PlaceTheSunNow();
+
+	float view[12];
+	float up[3], upForCamera[3];
+
+	ToyShadows_ViewMatrix(view);
+	SunSums::WayToSun(0.0f, 90.0f, up);
+	SunSums::WayToSunForCamera(view, up, upForCamera);
+
+	// HOW MUCH OF THE SKY'S OWN LIGHT IS IN FRONT OF A BODY: by day the air between the eye and a body glows, so its dark side shows the
+	// sky's colour, as our Moon's does by day, and its lit side adds to it; by night nothing is in front, and it hides the stars behind
+	// it. From the sun's height through twilight, 0 at its end to 1 as far over the horizon. Real in kind; the numbers are picked
+	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
+	float const dayShare = !SunLight_IsOn() ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
+
+	// A STAR'S DISC IS DRAWN AS THE SUN'S IS (DrawTheSun): by the square root of its true width (DiscDrawnFor), from under a lattice wider
+	// by how much closer the world sits (CloserUnderThickness, the same thickness the sun's disc uses), and never under kSmallestDisc or
+	// over kWidestDisc of ours; a width that is not a number gets the smallest
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	float const closer = underALattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
+
+	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
+	int count = 0;
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		StarSystem::InTheSky const &sky = systemSky[which];
+		StarSystem::Body const &body = systemNow.bodies[sky.body];
+		bool const star = sky.kind == StarSystem::kStar;
+		float const curved = star ? SunSums::DiscDrawnFor((float)(sky.width / StarSystem::kOurSunDegrees) * closer) : 0.0f;
+		float const discDrawn = !(curved > SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : (curved > SunSums::kWidestDisc) ? SunSums::kWidestDisc : curved;
+		double const half = star ? (double)discDrawn * 1.65 : sky.width / 2.0;
+
+		// the sun is its own pass's; a body wholly under the horizon isn't drawn, nor one whose half-width is not a number or so wide its
+		// tangent runs away
+		if (sky.body == systemSun || !(half > 0.0 && half < 80.0) || sky.height < -half - 1.0)
+		{
+			continue;
+		}
+
+		float way[3], light[3], axis[3];
+
+		SunSums::WayToSunForCamera(view, sky.way, way);
+		SunSums::WayToSunForCamera(view, sky.lightWay, light);
+		SunSums::WayToSunForCamera(view, sky.axis, axis);
+
+		// up the body's face: the sky's up, less its part along the way to the body, made one unit long. A body straight overhead has no
+		// such way, and is left out this frame
+		float const along = upForCamera[0] * way[0] + upForCamera[1] * way[1] + upForCamera[2] * way[2];
+		float upFace[3] = { upForCamera[0] - way[0] * along, upForCamera[1] - way[1] * along, upForCamera[2] - way[2] * along };
+		float const length = sqrtf(upFace[0] * upFace[0] + upFace[1] * upFace[1] + upFace[2] * upFace[2]);
+
+		if (!(length > 0.001f))
+		{
+			continue;
+		}
+
+		upFace[0] /= length;
+		upFace[1] /= length;
+		upFace[2] /= length;
+
+		// across its face: square to both
+		float const across[3] =
+		{
+			upFace[1] * way[2] - upFace[2] * way[1],
+			upFace[2] * way[0] - upFace[0] * way[2],
+			upFace[0] * way[1] - upFace[1] * way[0],
+		};
+
+		// a way on its face: across, up, and toward the eye
+		auto onFace = [&](const float *w, float *out)
+		{
+			out[0] = w[0] * across[0] + w[1] * across[1] + w[2] * across[2];
+			out[1] = w[0] * upFace[0] + w[1] * upFace[1] + w[2] * upFace[2];
+			out[2] = -(w[0] * way[0] + w[1] * way[1] + w[2] * way[2]);
+		};
+
+		float lightOnFace[3], axisOnFace[3];
+
+		onFace(light, lightOnFace);
+		onFace(axis, axisOnFace);
+
+		// its colour: a star's own; a planet's or a moon's times the colour of the star that lights it, so under an orange star it is
+		// warmer. Real. The star that lights it is the one giving it the most light (StarSystem::SkyAt)
+		float lamp[3] = { 1.0f, 1.0f, 1.0f };
+
+		if (!star && sky.lamp >= 0)
+		{
+			StarSystem::Body const &lit = systemNow.bodies[sky.lamp];
+
+			lamp[0] = (float)lit.red / 255.0f;
+			lamp[1] = (float)lit.green / 255.0f;
+			lamp[2] = (float)lit.blue / 255.0f;
+		}
+
+		// A GAS GIANT HAS BANDS: a planet wider than 50,000 km (ours are 49,000 km and up; the rocky ones 13,000 km and under). Real in kind;
+		// the line between is picked
+		bool const giant = !star && body.sizeKm > 50000;
+		float *const line = &lines[count * kSkyBodyNumbers];
+		float const numbers[kSkyBodyNumbers] =
+		{
+			way[0], way[1], way[2], (float)tan(half * StarSystem::kDegree),
+			across[0], across[1], across[2], 1.0f,
+			upFace[0], upFace[1], upFace[2], star ? 1.0f : 0.0f,
+			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : 0.0f,
+			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked
+			lightOnFace[0], lightOnFace[1], lightOnFace[2], 0.02f,
+			(float)body.red / 255.0f * lamp[0], (float)body.green / 255.0f * lamp[1], (float)body.blue / 255.0f * lamp[2], dayShare,
+			axisOnFace[0], axisOnFace[1], axisOnFace[2], 0.0f,
+		};
+
+		memcpy(line, numbers, sizeof(numbers));
+		count++;
+	}
+
+	// where every body is, every five seconds, so a run's log can be set beside its film
+	static ULONGLONG saidAt = 0;
+	ULONGLONG const now = GetTickCount64();
+
+	if (now - saidAt >= 5000)
+	{
+		saidAt = now;
+
+		std::string said = "star system: hour " + std::to_string((long long)systemHours);
+
+		for (int which = 0; which < systemSkyCount; which++)
+		{
+			char one[160];
+
+			_snprintf(one, sizeof(one) - 1, "; %s at %.1f degrees, %.1f high, %.2f wide", systemNow.bodies[systemSky[which].body].name, systemSky[which].bearing,
+				systemSky[which].height, systemSky[which].width);
+			one[sizeof(one) - 1] = 0;
+			said += one;
+		}
+
+		LogString(said + "; " + std::to_string(count) + " drawn besides the sun");
+	}
+
+	PixelLights_AddSkyBodies(device, depth, lines, count);
+}
+
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 {
 	float numbers[kSunNumbers];
 	IDirect3DTexture9 *shadowPicture = 0;
 	IDirect3DTexture9 *skyPicture = 0;
 
-	if (!depth || d3d.lightSunEffect == kNullEffectID || !SunLight_ForThisFrame(device, numbers, &shadowPicture, &skyPicture))
+	if (depth && d3d.lightSunEffect != kNullEffectID && SunLight_ForThisFrame(device, numbers, &shadowPicture, &skyPicture))
 	{
-		return;
+		PixelLights_AddSun(device, depth, shadowPicture, skyPicture, numbers, SunLight_SkyLook());
 	}
 
-	PixelLights_AddSun(device, depth, shadowPicture, skyPicture, numbers, SunLight_SkyLook());
+	// a star system's other bodies, after the sun's pass, and on a night with no sun's light too
+	DrawTheSystemsBodies(device, depth);
 }

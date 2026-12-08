@@ -120,6 +120,7 @@
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "sun_light.h"   // the sky a level chose, taken off at the next level's read (SunLight_GiveBackSky; added 2026-12-06 for the AvP port)
 #include "level_sky.h"   // a level's own sun (AVPXSUNS) read and put on, under the launch words (added 2026-12-06 for the AvP port)
+#include "star_system.h"   // a level's star system (AVPXSYST), read as hostile bytes (added 2026-12-08 for the AvP port)
 #include "avpx_water_card.h"   // the card's water tiles (TileAt), for the floor's baked light at their corners (WaterFloorBase)
 #include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
 #include "md5.h"         // and its number is made from its name, as the level's own sounds' are
@@ -4632,6 +4633,96 @@ static void PutOnTheLevelsSun(char const *file)
 			  + (plan.notDrawn.empty() ? std::string() : "; not drawn yet: " + plan.notDrawn));
 }
 
+// A LEVEL'S STAR SYSTEM (star_system.h; a proof, added 2026-12-08 for the AvP port). The level's AVPXSYST record, as StarSystem::Read gave it,
+// until it is put on once every record is read
+static StarSystem::System levelSystem;
+static bool levelSystemRead = false;
+
+// An AVPXSYST record: read by StarSystem::Read alone, which takes its bytes as hostile and leaves the whole record out at the first rule it
+// breaks, with that rule's words. A level has one: a second is left out
+static void TakeSystem(char const *file, int record, char const *body, int bytes)
+{
+	std::string const what = "AVPXSYST, the level's star system";
+
+	if (levelSystemRead)
+	{
+		LeftOut(file, record, what, "a level has one star system, and it was read already");
+		return;
+	}
+
+	StarSystem::Reading const reading = StarSystem::Read(body, bytes, &levelSystem);
+
+	if (!reading.read)
+	{
+		LeftOut(file, record, what, reading.why);
+		return;
+	}
+
+	levelSystemRead = true;
+	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, \"" + levelSystem.name + "\", "
+			  + std::to_string(levelSystem.count) + " bodies, the map on \"" + levelSystem.bodies[levelSystem.standsOn].name + "\""
+			  + (reading.leftOut ? ", " + std::to_string(reading.leftOut) + " of a kind this AvPx doesn't know left out of the sky" : std::string()));
+}
+
+// The level's star system put on, after its own sun (PutOnTheLevelsSun): the sky as it is kept first (SunLight_KeepSky; only the first keep
+// after the last level's sky was given back counts, so a level with its own sun too keeps the sky from before both), then a sun put up if
+// none is on (the human sun's strength: the system says where its star stands and what colour it is, not how strong its light is), and
+// then the system, which from now on says where the sun stands (sun_light.cpp, THE STAR SYSTEM)
+static void PutOnTheLevelsSystem(char const *file)
+{
+	if (!levelSystemRead)
+	{
+		return;
+	}
+
+	SunLight_KeepSky();
+
+	if (!SunLight_IsOn())
+	{
+		SunLight_Set(SunSums::HumanSun());
+	}
+
+	SunLight_SetSystem(&levelSystem);
+	LogString("AvPx data, " + std::string(file) + ": the level's star system is on: \"" + levelSystem.name + "\", its sun \""
+			  + levelSystem.bodies[StarSystem::SunOf(levelSystem)].name + "\", one system hour lasting " + std::to_string(levelSystem.pace) + " ms");
+
+	// A TURN SPED UP IS SAID, never hidden (star_system.h, A BODY'S REAL TURN): once, as the level starts, for every body that goes round
+	// faster than Kepler's law has it, and once when a layout-1 record says nothing of it
+	bool notSaid = false;
+
+	for (int which = 0; which < levelSystem.count; which++)
+	{
+		StarSystem::Body const &one = levelSystem.bodies[which];
+		double const speedUp = StarSystem::SpeedUp(one);
+
+		if (!one.used || one.closest == 0)
+		{
+			continue;
+		}
+
+		if (speedUp == 0.0)
+		{
+			notSaid = true;
+			continue;
+		}
+
+		if (speedUp > 1.0)
+		{
+			char said[200] = { 0 };
+
+			_snprintf(said, sizeof(said) - 1, "\" goes round %.2f times faster than real (Kepler's law: %.2f hours a turn; set: %.2f)", speedUp,
+				StarSystem::RealTurnHours(one), (double)one.turn / 100.0);
+			LogString("AvPx data, " + std::string(file) + ": the level's star system: \"" + one.name + said);
+		}
+	}
+
+	if (notSaid)
+	{
+		LogString("AvPx data, " + std::string(file) + ": the level's star system: how fast its bodies go round against Kepler's law is not said "
+				  "(a layout-1 record)");
+	}
+}
+
 static void ShareTheFallsAndTiles(char const *file, bool withSounds);   // below: the falls' shares and the card's tiles, after the walk
 
 // A LEVEL'S AVPX TABLES FORGOTTEN (avpx_data.h; added 2026-12-06 for the AvP port): at a level's end (Destroy_CurrentEnvironment), before
@@ -4644,6 +4735,8 @@ void AvPxData_ForgetLevel()
 	// was before that one (sun_light.h, THE SKY A LEVEL CHOSE). A second time gives back nothing: the sky was given back already
 	SunLight_GiveBackSky();
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
+	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
+	SunLight_SetSystem(0);
 
 	levelPictures.clear();   // the last level's (KeepLevelPictures keeps the next one's)
 	levelFile = "the level";
@@ -4724,6 +4817,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'F': TakeFall(file, found.record, found.version, found.body, found.bytes); break;
 				case 'C': TakeRide(level, file, found.record, found.version, found.body, found.bytes); break;
 				case 'S': TakeSun(file, found.record, found.body, found.bytes); break;
+				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}
@@ -4783,8 +4877,9 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 	ShareTheFallsAndTiles(file, true);
 
-	// the level's own sun, if it has one (added 2026-12-06 for the AvP port)
+	// the level's own sun, if it has one (added 2026-12-06 for the AvP port), then its star system, if it has one (added 2026-12-08)
 	PutOnTheLevelsSun(file);
+	PutOnTheLevelsSystem(file);
 }
 
 // THE WATERFALLS' SHARES AND THE CARD'S TILES, once the water surfaces and the falls are read: at the load (AvPxData_ReadLevel, withSounds true:
@@ -4955,6 +5050,7 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'R': break;   // the rain stays as the load read it
 				case 'C': break;   // and so do the track objects that carry riders: the game's objects are made already
 				case 'S': break;   // and the level's own sun is AvPxData_ReadSkyAgain's
+				case 'Y': break;   // and so is its star system
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}
@@ -4972,6 +5068,8 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 {
 	SunLight_GiveBackSky();
 	levelSunRead = false;
+	levelSystemRead = false;
+	SunLight_SetSystem(0);
 
 	char const *const file = levelFile.c_str();
 
@@ -4987,11 +5085,16 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 			{
 				TakeSun(file, found.record, found.body, found.bytes);
 			}
+			else if (found.kind == 'Y')
+			{
+				TakeSystem(file, found.record, found.body, found.bytes);
+			}
 		}
 	}
 
 	LogString("AvPx data, " + std::string(file) + ", the sun read again for the level editor: " + (levelSunRead ? "the level's own" : "none of its own, the sky as it was before the level"));
 	PutOnTheLevelsSun(file);
+	PutOnTheLevelsSystem(file);
 }
 
 // A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST (avpx_data.h). Kept after the load's own, in the order added; the first of a name wins, as LevelImage

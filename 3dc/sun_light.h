@@ -1927,6 +1927,20 @@ void SunLight_HoldDay(bool held);
 bool SunLight_GiveBackSky();
 void SunLight_KeepSky();
 
+// THE STAR SYSTEM (star_system.h; a proof, added 2026-12-08 for the AvP port). SunLight_SetSystem puts a level's star system on: from then
+// its sun (StarSystem::SunOf, the widest star) has that star's colour and stands where the system's clock puts it on the map's sky, and
+// its disc is as wide as the star looks from there; the system's other bodies are drawn on the sky after the sun's pass (SunLight_Draw),
+// on a night with the sun down too. The system's clock starts at the first frame that asks where the sun is. The system is copied, so
+// the caller's may go. It must be one StarSystem::Read gave back as read: Read checks every number, and nothing here checks one again. A null, or a system with no star, takes it off: the sun then stands where it was put last.
+// SunLight_SkyBodiesUp says whether a system is on.
+namespace StarSystem
+{
+	struct System;
+}
+
+void SunLight_SetSystem(const StarSystem::System *system);
+bool SunLight_SkyBodiesUp();
+
 // THE SUN FOR ANOTHER SHADER. Anything drawn outside the surface pictures (the water, which is seen through) can't be lit by the sun's
 // pass over the screen, so its own shader has to do the sun's sum itself. This gives it what that sum needs for this frame: the same
 // kSunNumbers numbers shaders/lightSun.psh reads at its c1 to c10 (ten sets of four: the way to the sun, its colour with the shade's
@@ -1941,6 +1955,10 @@ bool SunLight_ForThisFrame(IDirect3DDevice9 *device, float *numbers, IDirect3DTe
 // The sky's look for the frame SunLight_ForThisFrame last answered for: SunSums::kSkyLookNumbers numbers for lightSun.psh's and
 // lightHole.psh's c11 to c20.
 const float *SunLight_SkyLook();
+
+// How many numbers each body of a star system takes for shaders/lightSkyBody.psh: seven lines of four, its c1 to c7 (sun_light.cpp works
+// them out, pixel_lights.cpp PixelLights_AddSkyBodies sends them; added 2026-12-08 for the AvP port)
+static const int kSkyBodyNumbers = 7 * 4;
 
 // Adds the sun's light to the frame. depth is the frame's picture of how far away each pixel is; the other two surface pictures must be
 // this frame's. It changes the card's settings and puts back only where the card draws to: the caller saves and restores the rest.
