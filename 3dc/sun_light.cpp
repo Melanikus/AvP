@@ -19,6 +19,7 @@
 
 #include "sun_light.h"
 #include "sun_casters.h"
+#include "second_sun.h"
 #include "star_system.h"
 #include "static_level.h"
 #include "TextureManager.h"
@@ -32,7 +33,8 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
-void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count);
+void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers);
 
 // The picture's side, in texels. Each texel covers the level's width over this, so a 400 m level gets about 10 cm a texel at the first
 // size. The second is tried if the card won't make the first.
@@ -59,6 +61,17 @@ static int skyMadeForLevel = 0;
 static float skyLines[12];
 static float skyDeep = 1.0f;
 static float skyAcross = 1.0f;
+
+// THE SECOND SUN'S SHADOW PICTURE (added 2026-12-08 for the AvP port, star system slice 5; ruled the same day: "We want both suns to cast shadows"). The
+// second brightest star of a star system draws its own picture, as the sun's is drawn, the same size, and it borrows the sun's picture's depth
+// buffer to draw it (MakePicture clears both before every drawing, and the two are drawn one after the other). Its view, as sunLines is the
+// sun's
+static IDirect3DTexture9 *secondTexture = 0;
+static IDirect3DSurface9 *secondSurface = 0;
+static bool secondFailed = false;
+static float secondLines[12];
+static float secondDeep = 1.0f;
+static float secondAcross = 1.0f;
 
 // What the picture in hand was made from. A picture is good only while all three still match.
 static int madeForLevel = 0;
@@ -96,6 +109,12 @@ static ULONGLONG systemSkyAt = 0;
 static StarSystem::InTheSky systemSky[StarSystem::kMostBodies];
 static int systemSkyCount = 0;
 static double systemSunWidth = 0.0;   // how wide the sun looks, in degrees: its true width on the sky
+// THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether the stars but the sun light the map, whether
+// the second sun casts its shadows, and how many times as strongly they light it. As second_sun.h's Words start, unless the launch words
+// say otherwise (SunLight_SetOtherStars)
+static bool otherStarsLight = true;
+static bool secondSunShadows = true;
+static float otherStarsBoost = 1.0f;
 static double systemHours = 0.0;      // the system's hour, for the log
 
 // Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
@@ -699,6 +718,14 @@ bool SunLight_SkyBodiesUp()
 	return systemOn;
 }
 
+void SunLight_SetOtherStars(bool light, bool shadows, float boost)
+{
+	otherStarsLight = light;
+	secondSunShadows = shadows;
+	// written so a boost that is not a number is 1 too
+	otherStarsBoost = (boost >= 1.0f && boost <= 100.0f) ? boost : 1.0f;
+}
+
 // THE SKY A LEVEL CHOSE (sun_light.h, SunSums::SkyKeeper): this file's own, copied out and back whole
 static SunSums::SkyKeeper skyKeeper;
 
@@ -791,6 +818,9 @@ void SunLight_Release()
 	GiveBack(skySurface);
 	GiveBack(skyDepth);
 	GiveBack(skyTexture);
+	GiveBack(secondSurface);
+	GiveBack(secondTexture);
+	secondFailed = false;
 	pictureSide = 0;
 	madeForLevel = 0;
 	skyMadeForLevel = 0;
@@ -1244,6 +1274,115 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	return true;
 }
 
+// The second sun's picture made, once the sun's own picture and its depth buffer are there. false: the card won't make it, said once
+static bool HaveSecondPicture(LPDIRECT3DDEVICE9 device)
+{
+	if (secondSurface)
+	{
+		return true;
+	}
+
+	if (secondFailed || !pictureSide)
+	{
+		return false;
+	}
+
+	if (SUCCEEDED(device->CreateTexture(pictureSide, pictureSide, 1, D3DUSAGE_RENDERTARGET, D3DFMT_R32F, D3DPOOL_DEFAULT, &secondTexture, NULL))
+		&& SUCCEEDED(secondTexture->GetSurfaceLevel(0, &secondSurface)))
+	{
+		return true;
+	}
+
+	GiveBack(secondSurface);
+	GiveBack(secondTexture);
+	secondFailed = true;
+	LogString("sun: the card wouldn't make the second sun's shadow picture, so it gives the soft light instead until the device resets");
+	return false;
+}
+
+// THE SECOND SUN'S SHADOWS THIS FRAME: its picture drawn again from where it stands (bearing and height, as the sun's place is), and its
+// sixteen numbers for lightSkyBody.psh's c12 to c15, laid out as the sun's c3 to c6 (SunLight_ForThisFrame's numbers[8] to [23]). width is
+// how wide it looks, in times our sun's: its shadows' edges are as soft. false: no picture this frame
+static bool SecondSunPicture(LPDIRECT3DDEVICE9 device, float bearing, float height, float width, float *numbers, IDirect3DTexture9 **picture)
+{
+	float low[3], high[3];
+	int count = 0;
+
+	if (!SunCasters_Ready())
+	{
+		return false;
+	}
+
+	int const level = SunCasters_Box(low, high);
+	SunCasterRun const *const ranges = SunCasters_Runs(&count);
+
+	if (!level || !ranges || d3d.sunDepthEffect == kNullEffectID || !d3d.surfaceStaticDecl || !HavePicture(device) || !HaveSecondPicture(device))
+	{
+		return false;
+	}
+
+	// drawn as a star at least a degree up sees it, as the sun's is (PictureIsGood)
+	float const pictureHeight = (height < (float)SunSums::kLowestHeight) ? (float)SunSums::kLowestHeight : height;
+	float wayToIt[3];
+
+	SunSums::WayToSun(bearing, pictureHeight, wayToIt);
+	SunSums::SunView(wayToIt, low, high, secondLines, &secondDeep, &secondAcross);
+
+	if (!MakePicture(device, secondSurface, pictureDepth, secondLines, ranges, count))
+	{
+		return false;
+	}
+
+	float view[12];
+
+	ToyShadows_ViewMatrix(view);
+	SunSums::CameraToSunPicture(view, secondLines, (float)pictureSide, &numbers[0]);
+
+	numbers[12] = 1.0f / (float)pictureSide;
+	numbers[13] = secondAcross / (float)pictureSide;
+	numbers[14] = (width < SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : (width <= SunSums::kWidestShadowEdge) ? width : SunSums::kWidestShadowEdge;
+	numbers[15] = secondDeep;
+	*picture = secondTexture;
+	return true;
+}
+
+// THE SKY PICTURE FOR THE OTHER STARS' LIGHT (added 2026-12-08 for the AvP port, star system slice 5). Every star after the second sun lights
+// only what is under the open sky (ruled 2026-12-08), read from the picture taken straight down that the sun's shade reads. The sun's pass makes that picture
+// the first time the sun lights (PictureIsGood); a night lit by another star alone has to make it too, so it is made here as well, once a
+// level (SkyPictureIsGood). Then its numbers for this frame's view, as SunLight_ForThisFrame's numbers[24] to [39]: lightSkyBody.psh's c8
+// to c11. false: no picture, and then no star but the sun lights anything
+static bool SkyPictureForTheStars(LPDIRECT3DDEVICE9 device, float *skyNumbers, IDirect3DTexture9 **sky)
+{
+	float low[3], high[3];
+	int count = 0;
+
+	if (!SunCasters_Ready())
+	{
+		return false;
+	}
+
+	int const level = SunCasters_Box(low, high);
+	SunCasterRun const *const ranges = SunCasters_Runs(&count);
+
+	if (!level || !ranges || d3d.sunDepthEffect == kNullEffectID || !d3d.surfaceStaticDecl || !HavePicture(device) ||
+		!SkyPictureIsGood(device, level, low, high, ranges, count))
+	{
+		return false;
+	}
+
+	float view[12];
+
+	ToyShadows_ViewMatrix(view);
+	SunSums::CameraToSunPicture(view, skyLines, (float)kSkyPictureSide, &skyNumbers[0]);
+
+	skyNumbers[12] = 1.0f / (float)kSkyPictureSide;
+	skyNumbers[13] = skyAcross / (float)kSkyPictureSide;
+	skyNumbers[14] = 0.0f;
+	skyNumbers[15] = skyDeep;
+	*sky = skyTexture;
+	return true;
+}
+
 // THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh,
 // ported by hand from the planets proof of 2026-12-06, with no pictures). One pass over the screen for each body but the sun, the farthest
 // first, after the sun's pass, which draws the sun itself. Each gets kSkyBodyNumbers numbers (lightSkyBody.psh says what each is), in the
@@ -1272,10 +1411,42 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
 	float const dayShare = !SunLight_IsOn() ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 
+	// THE OTHER STARS' LIGHT ON THE MAP (second_sun.h says what each star does; lightSkyBody.psh draws it; added 2026-12-08 for the AvP port,
+	// star system slice 5). Each star's light is the sun's strength (as the level or the launch words put it) times its share of the sun's light
+	// (SecondSun::ShareOf), less what this world's air and lattice take at its height, as the sun's rays are (SunLight_ForThisFrame). Only with
+	// the sun in the map's sky, to measure by, and the sky picture, which says what is under the open sky
+	int sunAt = -1;
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		sunAt = (systemSky[which].body == systemSun) ? which : sunAt;
+	}
+
+	float skyNumbers[16] = {};
+	IDirect3DTexture9 *skyPicture = 0;
+	bool const starsLight = otherStarsLight && sunAt >= 0 && SkyPictureForTheStars(device, skyNumbers, &skyPicture);
+	SunSums::Air const &air = SunLight_AirNow();
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	float const strength = (float)sunNow.strength / 100.0f;
+	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
+	static ULONGLONG saidAt = 0;
+	ULONGLONG const now = GetTickCount64();
+	bool const sayNow = now - saidAt >= 5000;
+	std::string shares;
+
+	// THE SECOND SUN (ruled 2026-12-08: both suns cast shadows): the star but the sun giving the most light (SecondSun::PickIn), while its rays
+	// reach the map. It is lit as the sun's rays are, with its own shadow picture (SecondSunPicture); every star after it keeps the soft light
+	int const secondSun = (starsLight && secondSunShadows) ? SecondSun::PickIn(systemNow, systemSky, systemSkyCount, systemSun) : -1;
+
+	float secondSunNumbers[16] = {};
+	IDirect3DTexture9 *secondSunPicture = 0;
+	bool const secondShadows = secondSun >= 0 && SunSums::DirectLeft((float)systemSky[secondSun].height) > 0.0f &&
+		SecondSunPicture(device, (float)systemSky[secondSun].bearing, (float)systemSky[secondSun].height,
+			(float)(systemSky[secondSun].width / StarSystem::kOurSunDegrees), secondSunNumbers, &secondSunPicture);
+
 	// A STAR'S DISC IS DRAWN AS THE SUN'S IS (DrawTheSun): by the square root of its true width (DiscDrawnFor), from under a lattice wider
 	// by how much closer the world sits (CloserUnderThickness, the same thickness the sun's disc uses), and never under kSmallestDisc or
 	// over kWidestDisc of ours; a width that is not a number gets the smallest
-	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
 	float const closer = underALattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
 
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
@@ -1339,6 +1510,37 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		onFace(light, lightOnFace);
 		onFace(axis, axisOnFace);
 
+		// a star's light on the map: its share (c7.w), and what the air leaves of each colour at its height (c5.xyz, which a star has no
+		// other use for: no star lights it). A planet or a moon gives none
+		float starShare = 0.0f;
+		bool sunLike = false;   // the second sun: lit as the sun's rays are, with its own shadows (c5.w 1, which a star has no other use for)
+
+		if (star && starsLight)
+		{
+			double const share = SecondSun::ShareOf(systemNow, sky, systemSky[sunAt]);
+			float const height = (float)sky.height;
+			float const leftByTheLattice = (underALattice && !latticeMirror) ? SunSums::LeftByTheLattice(height, ThicknessNow()) : 1.0f;
+			float leftByTheAir[3];
+
+			SunSums::LeftByTheAir(height, air.lossInOneAir, leftByTheAir);
+
+			starShare = (share > 0.0) ? (float)share * strength * SunSums::DirectLeft(height) * air.raysKept * leftByTheLattice * otherStarsBoost : 0.0f;
+			lightOnFace[0] = leftByTheAir[0] * air.through[0];
+			lightOnFace[1] = leftByTheAir[1] * air.through[1];
+			lightOnFace[2] = leftByTheAir[2] * air.through[2];
+			sunLike = secondShadows && which == secondSun;
+
+			if (sayNow)
+			{
+				char one[160];
+
+				_snprintf(one, sizeof(one) - 1, "; %s at %d K: %.3f of the sun's light, %.3f on the map, %s", body.name, body.heat, share, (double)starShare,
+					sunLike ? "its own shadows" : "soft, under the open sky");
+				one[sizeof(one) - 1] = 0;
+				shares += one;
+			}
+		}
+
 		// its colour: a star's own; a planet's or a moon's times the colour of the star that lights it, so under an orange star it is
 		// warmer. Real. The star that lights it is the one giving it the most light (StarSystem::SkyAt)
 		float lamp[3] = { 1.0f, 1.0f, 1.0f };
@@ -1363,20 +1565,17 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			upFace[0], upFace[1], upFace[2], star ? 1.0f : 0.0f,
 			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : 0.0f,
 			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked
-			lightOnFace[0], lightOnFace[1], lightOnFace[2], 0.02f,
+			lightOnFace[0], lightOnFace[1], lightOnFace[2], sunLike ? 1.0f : 0.02f,
 			(float)body.red / 255.0f * lamp[0], (float)body.green / 255.0f * lamp[1], (float)body.blue / 255.0f * lamp[2], dayShare,
-			axisOnFace[0], axisOnFace[1], axisOnFace[2], 0.0f,
+			axisOnFace[0], axisOnFace[1], axisOnFace[2], starShare,
 		};
 
 		memcpy(line, numbers, sizeof(numbers));
 		count++;
 	}
 
-	// where every body is, every five seconds, so a run's log can be set beside its film
-	static ULONGLONG saidAt = 0;
-	ULONGLONG const now = GetTickCount64();
-
-	if (now - saidAt >= 5000)
+	// where every body is, and what the stars give the map (sayNow, above)
+	if (sayNow)
 	{
 		saidAt = now;
 
@@ -1393,9 +1592,12 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		}
 
 		LogString(said + "; " + std::to_string(count) + " drawn besides the sun");
+		LogString(std::string("star system: the second sun's shadows: ") + (!secondSunShadows ? "off (-rendersecondsunshadowsoff)" : secondShadows ?
+			std::string("on, ") + systemNow.bodies[systemSky[secondSun].body].name : secondSun >= 0 ? std::string("no picture this frame") : std::string("no second star")));
+		LogString(std::string("star system: the other stars' light: ") + (!otherStarsLight ? "off (-rendersecondsunoff)" : !starsLight ? "none (no sky picture)" : (otherStarsBoost != 1.0f ? "under the open sky, " + std::to_string((int)otherStarsBoost) + " times as strong (-rendersecondsunboost)" : std::string("under the open sky"))) + shares);
 	}
 
-	PixelLights_AddSkyBodies(device, depth, lines, count);
+	PixelLights_AddSkyBodies(device, depth, lines, count, skyPicture, skyNumbers, secondSunPicture, secondSunNumbers);
 }
 
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)

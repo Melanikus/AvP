@@ -1940,6 +1940,11 @@ namespace StarSystem
 
 void SunLight_SetSystem(const StarSystem::System *system);
 bool SunLight_SkyBodiesUp();
+// THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether every star of the system but the sun lights
+// the map, whether the second sun casts its own shadows (when it doesn't, it gives the soft light of the stars after it), and how many times
+// as strongly they light it, 1 to 100 (anything else, or a number that isn't one, is 1). All three as they start unless second_sun.h's
+// launch words, for a test run's controls, say otherwise (winmain.cpp).
+void SunLight_SetOtherStars(bool light, bool shadows, float boost);
 
 // THE SUN FOR ANOTHER SHADER. Anything drawn outside the surface pictures (the water, which is seen through) can't be lit by the sun's
 // pass over the screen, so its own shader has to do the sun's sum itself. This gives it what that sum needs for this frame: the same

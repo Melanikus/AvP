@@ -4,8 +4,17 @@
 // It is drawn over the whole screen once for each body, after the sun's pass (lightSun.psh), and reads the same surface pictures
 // (lightShapes.fxh). On a pixel of sky that looks at the body it gives the body's light, and hides what was behind it: all of it at
 // night, less through twilight, and nothing by day, since the sky's own light lies in front of it (kDayHides; the blend: what it gives,
-// plus what is there times one less its alpha; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). On a wall, or a pixel of sky that looks elsewhere, it gives nothing. A body
-// lights nothing on the map here: the second sun's own soft light is a later step.
+// plus what is there times one less its alpha; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). On a pixel of sky that looks elsewhere it
+// gives nothing. On a wall, a planet or a moon gives nothing; a star but the sun gives its light on the map (THE OTHER STARS' LIGHT ON THE
+// MAP, below; added 2026-12-08 for the AvP port, star system slice 5).
+//
+// THE REGISTERS, one list for every part of this pass (agreed 2026-12-08: whoever adds to the pass adds their lines here, so it stays whole).
+// Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s4 the sky picture; s8 the second sun's shadow picture.
+// Per body, c1 to c7 (3dc/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 its way and its radius on the card; c2 across its face
+// and how bright it is drawn; c3 up its face, and .w 1 for a star; c4 the sky's up and a giant's bands; c5 for a planet or a moon the way
+// to its star on its face and its dark side's light, and for a STAR what the air leaves of its light (.xyz) and 1 for the second sun (.w);
+// c6 its colour and the day's share; c7 its spin axis, and in .w a STAR's share of the sun's light.
+// Once for the pass: c8 to c11 the sky picture's lines and sizes; c12 to c15 the second sun's picture's, laid out as the sun's c3 to c6.
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY (the planets proof's way). Think of a flat card held square to the way to the body, one unit from
 // the eye. The pixel's look meets that card somewhere; how far that is from the card's middle, across and up, in times the body's radius
@@ -23,8 +32,38 @@ float4 BodyAcross : register(c2);   // .xyz: the way across its face, level with
 float4 BodyUp     : register(c3);   // .xyz: the way up its face. .w: 1 for a star, 0 for a planet or a moon
 float4 SkyUp      : register(c4);   // .xyz: which way is up, as the camera sees it. .w: 1 for a gas giant's bands, 0 for none
 float4 BodyLight  : register(c5);   // .xyz: the way to the star that lights it, on its face: across, up, and toward the eye, one unit long. .w: how much light its dark side keeps
+                                    // For a star (it has no star lighting it): .xyz is what the air leaves of its light on the map, each colour 0 to 1;
+                                    // .w is 1 for the second sun, lit as the sun's rays are with its own shadows (below), else under 1
 float4 BodyColour : register(c6);   // .rgb: its colour, 0 to 1 (a planet's already times its star's). .w: how much of the sky's own light lies in front of it, 0 at night to 1 by day
 float4 BodyAxis   : register(c7);   // .xyz: the way its spin axis points, on its face: across, up, and toward the eye
+                                    // .w, for a STAR: its share of the sun's light on the map (3dc/second_sun.h), 0 for none. Read only for a star
+
+// THE OTHER STARS' LIGHT ON THE MAP (added 2026-12-08 for the AvP port, star system slice 5; 3dc/second_sun.h says what each star does and
+// works out its share). The sun lights the map in its own pass. THE SECOND SUN, the star giving the most light after it, is lit here exactly as
+// the sun's rays are, with its own shadow picture (THE SECOND SUN CASTS SHADOWS, below). EVERY OTHER STAR adds a soft light with no shadows,
+// only to what is under the open sky: read from the sky picture, the same picture taken straight down, and the same sixteen spots, as the
+// sun's pass uses for the shade (sunLook.fxh SkyOpenSpots). Both pictures' numbers are sent once for the pass
+#include "sunLook.fxh"
+
+sampler2D SkyPicture : register(s4);    // the sky picture: how far down from the level's top each spot's first roof or ground is, from 0 to 1
+float4 ToSky[3]      : register(c8);    // from a place to the sky picture: across it and down it from 0 to 1, and down from 0 to 1
+float4 Sky           : register(c11);   // .x: one texel of the sky picture, as a distance on it. .y: how many world units a texel covers.
+                                        // .w: how many world units ToSky's "down" covers from 0 to 1
+
+// SOFT: the light wraps round a surface past where it stops facing the star, so there is no hard line between the lit side and the dark
+// one, as under a light that comes from a wide part of the sky. kSoftWrap is how far: a surface turned square away from the star still
+// gets nothing, one edge-on gets kSoftWrap / (1 + kSoftWrap) of it. Picked. A surface with no direction of its own gets kNoDirectionSoft
+static const float kSoftWrap        = 0.5f;
+static const float kNoDirectionSoft = 0.5f;
+
+// THE SECOND SUN CASTS SHADOWS (added 2026-12-08 for the AvP port; ruled the same day: "We want both suns to cast shadows", and
+// "like the main sun"). The second brightest star is lit exactly as the sun's rays are (sunPass.fxh SunOnTheSurface): as squarely as a
+// surface faces it, where its own shadow picture says its ray reached, with no soft wrap and no open-sky test, since its picture already holds
+// the roofs. Its picture and numbers, laid out as the sun's (sunPass.fxh SunPicture, ToPicture and Picture; 3dc/sun_light.cpp SecondSunPicture)
+sampler2D SecondSunShadows : register(s8);     // its shadow picture: how far along its ray each spot's first wall is, from 0 to 1
+float4    ToSecondSun[3]   : register(c12);    // from a place to that picture: across it and down it from 0 to 1, and along the rays from 0 to 1
+float4    SecondSunPicture : register(c15);    // .x one texel of it as a distance on it, .y the world units a texel covers, .z the star's width in
+                                               // times our sun's (its shadows' edges are as soft), .w the world units its "along" covers
 
 // A PLANET OR A MOON IS A BALL (the planets proof's numbers). The side that faces its star is lit, the other nearly dark, and the line
 // between them is soft, kLineSoft wide. The rim is dimmer than the middle (kRimDimmer), as a ball of cloud's is. Real; the numbers are
@@ -104,5 +143,36 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // what is behind it hidden: all of it at night, less by day
     float hides = inside * (1.0f - kDayHides * BodyColour.w);
 
-    return float4(light * shown, hides * shown);
+    // THE OTHER STARS' LIGHT ON THE MAP (above): a star with a share, on a pixel where something was drawn. Its alpha there is 0, so it only
+    // adds: the texture's colour times the star's light, what the air leaves of it, its share, and how much of it this place gets
+    float3 onMap = float3(0.0f, 0.0f, 0.0f);
+
+    if (BodyUp.w > 0.5f && BodyAxis.w > 0.0f && colour.a >= 0.5f)
+    {
+        float3 position = PositionHere(In.ScreenPlace, tex2Dlod(Depth, place).r);
+        float3 normal   = NormalHere(place);
+        float  turned   = dot(normal, BodyWay.xyz);
+        float  here;
+
+        if (BodyLight.w > 0.5f)
+        {
+            // the second sun: as the sun's rays, plain facing and its own shadows
+            float  facing  = (dot(normal, normal) == 0.0f) ? kNoDirectionSoft : saturate(turned);
+            float  reached = SunReachedSpots(SecondSunShadows, ToSecondSun, SecondSunPicture, position, normal, facing);
+
+            here = facing * (reached / 16.0f);
+        }
+        else
+        {
+            // every other star: soft, under the open sky
+            float  facing = (dot(normal, normal) == 0.0f) ? kNoDirectionSoft : saturate((turned + kSoftWrap) / (1.0f + kSoftWrap));
+            float  open   = SkyOpenSpots(SkyPicture, ToSky, Sky, position, normal);
+
+            here = facing * (open / 16.0f);
+        }
+
+        onMap = colour.rgb * BodyColour.rgb * BodyLight.xyz * BodyAxis.w * here;
+    }
+
+    return float4(light * shown + onMap, hides * shown);
 }

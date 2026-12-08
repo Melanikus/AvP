@@ -181,6 +181,12 @@ static bool CopyTheFrameNow(LPDIRECT3DDEVICE9 device, UINT width, UINT height)
 // exactly as bright as it is without a picture (white would make it three times as bright, and no picture at all reads as 0.15 of it
 // on most cards). If even that can't be made, the log says so once.
 static const int kSamplerHoleGas = kSamplerFrameNow + 1;
+
+// THE SECOND SUN'S SHADOW PICTURE in the stars' pass (PixelLights_AddSkyBodies; added 2026-12-08 for the AvP port, star system slice 5): a
+// sampler of its own, 8, past the eight the game's R_SetTexture keeps track of (d3_func.cpp kMaxTextureStages), so putting the picture on
+// it never leaves that list wrong. It is taken off again after the pass, since the picture is drawn on again next frame (StopReadingPictures
+// clears only the first kNumSamplers)
+static const int kSamplerSecondSun = 8;
 static const uint32_t kHoleGasPlain = 0xFF800000u;   // alpha 255, red 128, green 0, blue 0: no streaks and no knots
 static IDirect3DTexture9 *holeGasPicture = 0;
 static bool holeGasTried = false;
@@ -926,9 +932,14 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // shaders/lightSkyBody.psh, which reads the same surface pictures. A body adds its light, and hides what is behind it as far as the
 // shader's alpha says: what is there times (1 - alpha), plus what it gives. Only red, green and blue are written, so the frame's own
 // alpha is left as it is. Not on the new drawing route (-renderseam), which has no sun yet. The caller puts back the card's settings.
-void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count)
+// THE OTHER STARS' LIGHT ON THE MAP (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5). Every star after the second sun
+// lights what is under the open sky, so the pass reads the sky picture, with its sixteen numbers (c8 to c11); with no sky picture the caller
+// gives every star a share of 0. The second sun casts its own shadows: its shadow picture on kSamplerSecondSun, with its sixteen numbers
+// (c12 to c15), read by the one star the caller marks as lit like the sun; none (0) when no star casts shadows this frame
+void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers)
 {
-	if (count <= 0 || !lines || !depth || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
+	if (count <= 0 || !lines || !depth || !skyNumbers || !secondSunNumbers || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
 	{
 		return;
 	}
@@ -939,6 +950,10 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	ReadPicture(device, kSamplerDepth, depth);
 	ReadPicture(device, kSamplerNormals, SurfacePictures_Normal());
 	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerMask, skyPicture);
+	device->SetPixelShaderConstantF(8, skyNumbers, 4);
+	ReadPicture(device, kSamplerSecondSun, secondSunPicture);
+	device->SetPixelShaderConstantF(12, secondSunNumbers, 4);
 
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 	SetRectangleState(device, false, true);
@@ -953,6 +968,7 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	}
 
 	StopReadingPictures(device);
+	device->SetTexture(kSamplerSecondSun, NULL);
 }
 
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
