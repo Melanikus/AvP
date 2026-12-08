@@ -2961,7 +2961,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 			WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
-			WordIs(place, nameLength, "save") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
+			WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
 			WordIs(place, nameLength, "walklook"))
 		{
 			// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
