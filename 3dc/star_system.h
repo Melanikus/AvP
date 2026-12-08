@@ -54,16 +54,24 @@ namespace StarSystem
 	int const kRedAt = 44;               // its colour, 0 to 255 each
 	int const kGreenAt = 48;
 	int const kBlueAt = 52;
-	int const kRadiusAt = 56;            // its circle's radius, in thousands of kilometres. 0: it stands still at the system's middle
-	int const kTurnAt = 60;              // how long one turn round its circle takes, in hundredths of a system hour
+	int const kClosestAt = 56;           // the closest it comes to its parent, in thousands of kilometres (layout 1: its circle's radius).
+	                                     // 0: it stands still at the system's middle
+	int const kTurnAt = 60;              // how long one turn round its orbit takes, in hundredths of a system hour
 	int const kDayAt = 64;               // how long it takes to spin once, in hundredths of a system hour; 0: it doesn't spin
-	int const kStartAngleAt = 68;        // where on its circle it is when the clock reads 0, in hundredths of a degree from its node line
-	int const kTiltAt = 72;              // how much its circle leans from the system's flat, in hundredths of a degree; over 9000 goes backwards
-	int const kNodeAt = 76;              // the line its circle leans about, round the system's flat, in hundredths of a degree
-	int const kAxisTiltAt = 80;          // how much its spin leans from upright to its own circle, in hundredths of a degree
-	int const kBodySpareAt = 84;
-	int const kBodySpareInts = 4;
-	int const kBodyBytes = kBodySpareAt + 4 * kBodySpareInts;         // 100
+	int const kStartAngleAt = 68;        // where on its orbit it is when the clock reads 0, in hundredths of a degree from its rising node
+	int const kTiltAt = 72;              // how much its orbit leans from the system's flat, in hundredths of a degree; over 9000 goes backwards
+	int const kNodeAt = 76;              // the line its orbit leans about, round the system's flat, in hundredths of a degree
+	int const kAxisTiltAt = 80;          // how much its spin leans from upright to its own orbit, in hundredths of a degree
+	// layout 2 from here; layout 1 had 4 spare numbers in their place and ended at kLayout1BodyBytes
+	int const kHeatAt = 84;              // a star's heat at its face, in kelvin (our sun's is 5800); 0 for a planet or a moon
+	int const kFarthestAt = 88;          // the farthest it goes from its parent, in thousands of kilometres; the same as the closest: a circle
+	int const kClosestAngleAt = 92;      // where on its orbit its closest point is, in hundredths of a degree from its rising node
+	int const kBodySpareAt = 96;
+	int const kBodySpareInts = 1;
+	int const kPictureAt = 100;          // the name of the picture drawn on it (PictureNameIsGood, below): all 0 for none
+	int const kPictureNameBytes = 32;
+	int const kLayout1BodyBytes = 100;
+	int const kBodyBytes = kPictureAt + kPictureNameBytes;            // 132
 
 	// How long a header or a body may say it is: room for many later layouts, and the most a record can then be is about 17 KB
 	int const kMostHeaderBytes = 1024;
@@ -88,6 +96,12 @@ namespace StarSystem
 	int const kMostTilt = 18000;
 	int const kMostLatitude = 9000;
 
+	// A star's heat, in kelvin: from a cool brown dwarf's 1,000 to a white dwarf's 100,000 (our sun's face is 5,800). A star of a layout-1
+	// record, which has no heat, is read as our sun's
+	int const kLeastHeat = 1000;
+	int const kMostHeat = 100000;
+	int const kOurSunHeat = 5800;
+
 	// Our own sun's width on Earth's sky, in degrees: 1,392,700 km seen from 149,600,000 km. Real. The game's sun is drawn in times this
 	double const kOurSunDegrees = 0.5333;
 
@@ -98,13 +112,17 @@ namespace StarSystem
 		int parent;
 		int sizeKm;
 		int red, green, blue;
-		int radius;
+		int closest;
+		int farthest;
 		int turn;
 		int day;
 		int startAngle;
+		int closestAngle;
 		int tilt;
 		int node;
 		int axisTilt;
+		int heat;
+		unsigned char picture[kPictureNameBytes];   // all 0 for none
 		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
 	};
 
@@ -190,8 +208,6 @@ namespace StarSystem
 	//   - not one of Windows' device names, con, prn, aux, nul, com0 to com9 and lpt0 to lpt9: those open a device, not a file, even with
 	//     ".dds" after them.
 	// The record's reader checks it, and the picture's loader checks it again before it makes the path, with this same function.
-	int const kPictureNameBytes = 32;
-
 	inline bool NoPicture(const unsigned char *field)
 	{
 		for (int at = 0; at < kPictureNameBytes; at++)
@@ -423,7 +439,7 @@ namespace StarSystem
 			one.red = NumberAt(at, kRedAt);
 			one.green = NumberAt(at, kGreenAt);
 			one.blue = NumberAt(at, kBlueAt);
-			one.radius = NumberAt(at, kRadiusAt);
+			one.closest = NumberAt(at, kClosestAt);
 			one.turn = NumberAt(at, kTurnAt);
 			one.day = NumberAt(at, kDayAt);
 			one.startAngle = NumberAt(at, kStartAngleAt);
@@ -441,17 +457,17 @@ namespace StarSystem
 				return refuse("a body's colour is not 0 to 255");
 			}
 
-			if (!Between(one.radius, 0, kMostRadius))
+			if (!Between(one.closest, 0, kMostRadius))
 			{
 				return refuse("a body's circle is under 0, or wider than 2,000,000,000 thousand kilometres");
 			}
 
-			if (one.radius == 0 && one.parent >= 0)
+			if (one.closest == 0 && one.parent >= 0)
 			{
 				return refuse("a body has a circle of 0 round another body: it would stand in its middle");
 			}
 
-			if (one.parent >= 0 && 2000LL * (int64_t)one.radius <= (int64_t)system->bodies[one.parent].sizeKm + (int64_t)one.sizeKm)
+			if (one.parent >= 0 && 2000LL * (int64_t)one.closest <= (int64_t)system->bodies[one.parent].sizeKm + (int64_t)one.sizeKm)
 			{
 				return refuse("a body's circle doesn't clear its parent");
 			}
@@ -461,7 +477,7 @@ namespace StarSystem
 				return refuse("a body's turn or day is under 0, or past 20 million hours");
 			}
 
-			if (one.radius > 0 && one.turn == 0)
+			if (one.closest > 0 && one.turn == 0)
 			{
 				return refuse("a body on a circle takes no time to go round it");
 			}
@@ -556,7 +572,7 @@ namespace StarSystem
 			PutNumber(at, kRedAt, one.red);
 			PutNumber(at, kGreenAt, one.green);
 			PutNumber(at, kBlueAt, one.blue);
-			PutNumber(at, kRadiusAt, one.radius);
+			PutNumber(at, kClosestAt, one.closest);
 			PutNumber(at, kTurnAt, one.turn);
 			PutNumber(at, kDayAt, one.day);
 			PutNumber(at, kStartAngleAt, one.startAngle);
@@ -644,7 +660,7 @@ namespace StarSystem
 
 			Way const from = (one.parent >= 0) ? places[one.parent] : Way { 0.0, 0.0, 0.0 };
 
-			if (one.radius == 0)
+			if (one.closest == 0)
 			{
 				places[which] = from;
 				continue;
@@ -655,7 +671,7 @@ namespace StarSystem
 			CircleWays(one, &along, &quarter, &square);
 
 			double const angle = ((double)one.startAngle / 100.0 + 360.0 * TurnedAt(system, clock, one.turn)) * kDegree;
-			double const km = (double)one.radius * 1000.0;
+			double const km = (double)one.closest * 1000.0;
 
 			places[which] = Plus(from, Plus(Times(along, km * cos(angle)), Times(quarter, km * sin(angle))));
 		}
