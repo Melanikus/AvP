@@ -14,6 +14,8 @@
 //  - Runs the same polygons through a copy of how clipping worked before it had a limit, with lists long enough for anything. Where that never went past nine, the real clippers must
 //    give exactly the same corners, which shows nothing changes up to nine. Where it did, it shows the polygons in this test really do reach the problem.
 //  - Checks the same limit on the other clippers, and that the game's log hears about it only once.
+//  - Checks a corner made by a cut faces the sun as much as the two corners it lies between (kshape.h SunFacing, the sun on the gun),
+//    by looking at it directly: the copy of the old clipping uses the game's own Clip_OutputI, so comparing the two can't show it.
 //
 // clip_test.cpp runs these checks as the game builds today. clip_on_test.cpp runs them with the switch USE_FRUSTUM_CULL turned on, which is how a level file's polygons would get
 // here if that were ever done. The switch has to be set before the game's frustum.cpp is read, so each test sets it (or not) and then includes this file.
@@ -409,6 +411,46 @@ static int RunTheClipChecks()
 		Check(most <= maxpolypts, "now it stops at nine");
 		Check(WatchesUntouched(), "and nothing past the end of either list changed");
 		Check(logLines == 1, "and the game's log heard about it");
+	}
+
+	// THE SUN ON THE GUN (kshape.h SunFacing): a corner made by a cut faces the sun as much as the two it lies between. The cuts copy each
+	// number of a corner one by one (Clip_OutputI), and the reference here uses the same, so only a direct look can show one left out
+	fprintf(report, "A corner made by a cut faces the sun as its two corners do:\n");
+
+	{
+		// half in front of the near plane and half behind it, the front corners facing the sun 200 and the back ones 220, and the list
+		// the cut writes into filled with 7 first, so a cut corner that wasn't given a facing shows
+		RENDERVERTEX quad[4];
+		SetCorner(quad[0], -100, -100, ZCLIPPINGVALUE - 500);
+		SetCorner(quad[1], 100, -100, ZCLIPPINGVALUE - 500);
+		SetCorner(quad[2], 100, 100, ZCLIPPINGVALUE + 500);
+		SetCorner(quad[3], -100, 100, ZCLIPPINGVALUE + 500);
+		quad[0].SunFacing = quad[1].SunFacing = 200;
+		quad[2].SunFacing = quad[3].SunFacing = 220;
+
+		RENDERVERTEX cut[8];
+
+		for (int c = 0; c < 8; c++)
+		{
+			memset(&cut[c], 0, sizeof(cut[c]));
+			cut[c].SunFacing = 7;
+		}
+
+		// How many corners come out depends on the build (with USE_FRUSTUM_CULL off, the old first-corner rule keeps the two behind the
+		// plane as well), so only the facings are checked: each between its two corners', and a made corner halfway, at 210, as the plane is
+		int const count = ReferenceCutZ(quad, 4, cut);
+		bool between = count >= 3 && count <= 8;
+		int halfway = 0;
+		std::string said = std::to_string(count) + " corners:";
+
+		for (int c = 0; c < count && c < 8; c++)
+		{
+			between = between && cut[c].SunFacing >= 200 && cut[c].SunFacing <= 220;
+			halfway += (cut[c].SunFacing == 210) ? 1 : 0;
+			said += " " + std::to_string(cut[c].SunFacing);
+		}
+
+		Check(between && halfway == 2, "cut at the near plane: each corner facing the sun between 200 and 220, and the two made there 210, halfway, as the plane is (" + said + ")");
 	}
 
 	fprintf(report, "Made-up polygons, through the five cuts the trail uses:\n");

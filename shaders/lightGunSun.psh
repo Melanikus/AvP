@@ -1,0 +1,67 @@
+// THE SUN ON THE GUN AND THE HANDS (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun").
+// The sun lights the walls in a pass over the screen (lightSun.psh), from the surface pictures, and the gun and the hands are drawn after
+// that pass, on a depth of their own, in none of those pictures, so the sun never reached them. This is the game's own pixel.psh with the
+// sun's sum added, the same sum the pass does for a wall (sunPass.fxh, SunOnTheSurface): the texture's colour times the sun's colour,
+// times the shade's share where the sky is open, plus the rest where the sun's ray reaches, as much as the surface faces the sun.
+//
+// WHERE THE GUN STANDS: at the eye. The gun is held there, so whether it is in the sun, in the shade under the open sky, or under a roof is
+// read from the sun's own two pictures at the camera's own place, by sunLook.fxh's own sums, the same for every pixel of the gun. For the
+// sun's picture the eye is taken as a place facing the sun square on: lifted a texel and a half toward the sun, into the open air it stands
+// in, and with no lean (sunLook.fxh, A WIDER STAR'S SPOTS: a place square to the sun has none). A place with no direction would have the
+// compiler work the lean out as a division by 0. For the sky's picture it has no direction, and isn't lifted.
+// WHICH WAY IT FACES: per corner, in the specular colour's alpha (3dc/kshape.cpp GunSunFacing), which the game never used.
+// With no sun this frame the sun's colour is 0, and nothing is added. A black hole's colour is 0 too: it lights nothing. See
+// 3dc/d3d_render.cpp, THE SUN ON THE GUN.
+// NOT ADDED: the ring round the star and its mock suns (sunPass.fxh, CrystalsHere, from c11 up), which the pass also lays over the walls
+// under the open sky. The gun gets only the sun's own light.
+
+#include "sunLook.fxh"
+
+struct PS_INPUT
+{
+    float4 Diffuse  : COLOR0;      // the game's own light at the corner, as pixel.psh has it
+    float4 Specular : COLOR1;      // .rgb: the game's own shine, added as pixel.psh adds it. .a: how squarely the corner faces the sun, 0 to 1
+    float2 Texture  : TEXCOORD0;
+};
+
+sampler2D Tex0       : register(s0);   // the gun's own picture
+sampler2D SunShadows : register(s4);   // the sun's shadow picture: how far along its ray each spot's first wall is, from 0 to 1
+sampler2D SunSky     : register(s5);   // the sky picture: how far down from the level's top each spot's first roof or ground is, from 0 to 1
+
+// the sun's numbers, in the pass's own registers, c1 to c10, with their meanings there (sunPass.fxh; set by 3dc/sun_light.h,
+// SunLight_ForThisFrame), all in the camera's space. They are declared again here, not included: sunPass.fxh brings lightShapes.fxh,
+// whose s0 to s2 would take the gun's own picture's s0, its two pictures are on s3 and s4 where these are on s4 and s5, and its PS_INPUT
+// is the pass's. A change to them there is made here too.
+float4 SunWay       : register(c1);   // .xyz: the way TO the sun, one unit long (the eye's look-up in the sun's picture faces it)
+float4 SunColour    : register(c2);   // .rgb: the sun's colour times its strength. .w: the shade's share, 0 to 1
+float4 ToPicture[3] : register(c3);   // from a place to the shadow picture
+float4 Picture      : register(c6);   // the shadow picture's sizes, and the star's width in .z
+float4 ToSky[3]     : register(c7);   // the same three lines, to the sky picture
+float4 Sky          : register(c10);  // the same sizes, of the sky picture
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float4 texel  = tex2D(Tex0, In.Texture);
+    float4 colour = texel * In.Diffuse;
+
+    // the game's own shine, as pixel.psh adds it; but not its alpha, which here is the facing, not light
+    colour.rgb += In.Specular.rgb;
+
+    [branch] if (any(SunColour.rgb > 0.0f))
+    {
+        float3 eye         = float3(0.0f, 0.0f, 0.0f);   // the camera's own place, in the camera's space
+        float3 noDirection = float3(0.0f, 0.0f, 0.0f);   // for the sky: the eye is on no surface, so it isn't lifted
+
+        // how many of sixteen spots round the eye the sun's ray reaches, and how many have the open sky above (sunLook.fxh)
+        float reached = SunReachedSpots(SunShadows, ToPicture, Picture, eye, SunWay.xyz, 1.0f);
+        float open    = SkyOpenSpots(SunSky, ToSky, Sky, eye, noDirection);
+
+        // the pass's own sum (sunPass.fxh, SunOnTheSurface): the shade's share under the open sky, and the rest of the sun where it is
+        // faced and reached
+        float sunHere = SunColour.w * (open / 16.0f) + (1.0f - SunColour.w) * In.Specular.a * (reached / 16.0f);
+
+        colour.rgb += texel.rgb * SunColour.rgb * sunHere;
+    }
+
+    return colour;
+}
