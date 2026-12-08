@@ -1978,6 +1978,11 @@ bool SunLight_ShowRuns();
 void SunLight_ShowLabel(bool shown);
 const char *SunLight_Label();
 
+// A PROOF, NEVER MERGED (2026-12-08): the label never shown from now on, whatever asks for it later (a level's own sun as it is read, the sky kept and
+// given back): SunLight_Label gives 0 for the rest of the run. For a tool that draws the game's frames but is no film, called once as it starts, before
+// any level is read, so not one frame shows it
+void SunLight_NeverShowLabel();
+
 // Holds a running day or show at its first minute (true) until it is let go (false): a filmed look at the sun starts its day when the
 // look begins, not when the level began to load.
 void SunLight_HoldDay(bool held);

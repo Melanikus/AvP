@@ -877,10 +877,17 @@ static float StarWidthNow()
 }
 
 static bool labelShown = false;
+static bool labelNeverShown = false;   // A PROOF, NEVER MERGED (2026-12-08): SunLight_NeverShowLabel, for a tool that must never show it
 
 void SunLight_ShowLabel(bool shown)
 {
 	labelShown = shown;
+}
+
+void SunLight_NeverShowLabel()
+{
+	labelNeverShown = true;
+	labelShown = false;
 }
 
 const char *SunLight_Label()
@@ -890,7 +897,7 @@ const char *SunLight_Label()
 	float bareAway = 0.0f;       // how far a bare world sits from this star, in times our distance from the sun; 0 for a star with no name
 	float acrossKm = 0.0f;
 
-	if (!labelShown || !SunLight_IsOn())
+	if (labelNeverShown || !labelShown || !SunLight_IsOn())
 	{
 		return 0;
 	}
