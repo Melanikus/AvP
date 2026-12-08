@@ -2,12 +2,15 @@
 // each of its bodies on the map's sky. Written 2026-12-08 for the AvP port (asked for 2026-12-06: "a small star system simulation with
 // multiple planets, moons and even a binary stars", "a school science fair" model, not an N-body one).
 //
-// A PROOF FOR NOW: the game takes from it only where its suns and the other bodies stand on the sky (sun_light.cpp, THE STAR SYSTEM). The
-// record's reader is the proper one, since it reads a level's file; the sums are to be looked at first, and get their own tests after.
+// The game takes from it where its suns and the other bodies stand on the sky (sun_light.cpp, THE STAR SYSTEM). The record's reader and
+// the sums are tried in tests/star_system_test.cpp: the reader on hostile bytes, the sums on known answers.
 //
 // THE MODEL: a mobile of balls on wires, never gravity. Every body goes round its parent (a body listed before it, or the system's middle)
-// on a circle, at a steady speed. A real orbit is an ellipse that speeds up and slows down: the circles are the science fair part. What
-// follows from the circles is real: where each body stands on the sky of the map, how wide it looks, which side of it its star lights.
+// on an ellipse with its parent at one of its two focus points, faster when nearer and slower when farther, so that the line from its
+// parent sweeps equal areas in equal times (Kepler's first two laws, real; a circle is the ellipse whose closest and farthest points are
+// one). Each orbit keeps its shape and its lean for ever: no body pulls on another, so nothing drifts, as it would in a real system over
+// many turns. How long a turn takes is the map maker's pick: the record holds no masses, so nothing works it out from them. What follows
+// from the orbits is real: where each body stands on the sky of the map, how wide it looks, which side of it its star lights.
 // Every number of a system (sizes, distances, how long a turn takes) is the map maker's pick.
 //
 // Plain C++ with nothing of the renderer and no game state, so a unit test and the level editor both build it (tests/star_system_test.cpp).
@@ -665,6 +668,22 @@ namespace StarSystem
 		return (double)(clock % whole) / (double)whole;
 	}
 
+	// How far round a turn of `whole` clock steps the clock is, from -1/2 to 1/2, with the turn starting at the clock's `startStep`: as
+	// TurnedAt, but a turn more than half gone is told as the part still to come, below 0. Worked out in whole numbers, so it stays exact
+	// on both sides of the turn's start, which is a body's closest point (where a long thin orbit's sums need it most): a double near 1
+	// holds only about 16 figures, and 1 less it would lose them
+	inline double TurnedNearestAt(int64_t clock, int64_t startStep, int64_t whole)
+	{
+		if (whole <= 0 || clock < 0 || startStep < 0)
+		{
+			return 0.0;
+		}
+
+		int64_t const gone = (clock % whole + startStep % whole) % whole;
+
+		return (2 * gone > whole) ? -(double)(whole - gone) / (double)whole : (double)gone / (double)whole;
+	}
+
 	// The system's hour, for the log
 	inline double HoursAt(const System &system, int64_t clock)
 	{
@@ -683,7 +702,8 @@ namespace StarSystem
 	inline double DotOf(Way a, Way b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 	inline double Length(Way a) { return sqrt(DotOf(a, a)); }
 
-	double const kDegree = 3.14159265358979323846 / 180.0;
+	double const kPi = 3.14159265358979323846;
+	double const kDegree = kPi / 180.0;
 
 	// A BODY'S CIRCLE, in the system's own frame (x and y on its flat, z up from it): the way from its middle to the circle's start, the way a
 	// quarter turn on, and the way square to its circle. The circle leans by its tilt about the node line, which lies on the flat at the
@@ -698,52 +718,105 @@ namespace StarSystem
 		*square = { sin(node) * sin(tilt), -cos(node) * sin(tilt), cos(tilt) };
 	}
 
-	// A BODY'S ORBIT: the names only, with answers that are wrong on purpose, so the sums' new tests fail first; the sums come in the next
-	// commit
-	int const kKeplerSteps = 50;
-
+	// A BODY'S ORBIT: an ellipse with its parent at one focus point, lying in the plane of its circle's ways above (CircleWays), turned in
+	// that plane so its closest point lies its closest point's angle past the rising node. Its numbers, in kilometres:
 	struct Orbit
 	{
-		double a;
-		double e;
-		double b;
+		double a;            // half its longest width: its closest and farthest distances added and halved
+		double e;            // how stretched it is: 0 a circle, nearer 1 longer and thinner (the farthest less the closest, over the two added)
+		double b;            // half its shortest width: the root of the closest times the farthest
 		double closestKm;
 		double farthestKm;
-		Way closestWay;
-		Way aheadWay;
+		Way closestWay;      // from its parent toward its closest point, one unit long
+		Way aheadWay;        // a quarter turn on from that, the way it goes round, one unit long (crossed with closestWay: square to the orbit)
 	};
 
 	inline Orbit OrbitOf(const Body &body)
 	{
+		Way along, quarter, square;
+
+		CircleWays(body, &along, &quarter, &square);
+
+		double const turned = (double)body.closestAngle / 100.0 * kDegree;
 		Orbit orbit;
 
-		(void)body;
-		memset(&orbit, 0, sizeof(orbit));
+		orbit.closestKm = (double)body.closest * 1000.0;
+		orbit.farthestKm = (double)body.farthest * 1000.0;
+		orbit.a = (orbit.closestKm + orbit.farthestKm) / 2.0;
+		orbit.e = (orbit.a > 0.0) ? (orbit.farthestKm - orbit.closestKm) / (orbit.farthestKm + orbit.closestKm) : 0.0;
+		orbit.b = sqrt(orbit.closestKm * orbit.farthestKm);
+		orbit.closestWay = Plus(Times(along, cos(turned)), Times(quarter, sin(turned)));
+		orbit.aheadWay = Plus(Times(along, -sin(turned)), Times(quarter, cos(turned)));
 		return orbit;
 	}
 
-	inline double AroundFor(double mean, double e)
-	{
-		(void)e;
-		return mean;
-	}
-
+	// WHERE ON ITS ORBIT, by E (the "eccentric anomaly": the angle, at the ellipse's middle, of the point on the circle round the ellipse
+	// that stands over the body). E = 0 is its closest point and pi its farthest; E from 0 to 2 pi draws the whole ellipse, evenly enough
+	// to draw. The point, from its parent: a (cos E - e) along the closest way and b sin E along the ahead way. The first is written as
+	// the closest distance less 2 a sin squared (E / 2), the same sum, so that nothing near 1 is taken from 1 on a long thin ellipse
 	inline Way OnOrbit(const Orbit &orbit, double around)
 	{
-		(void)orbit;
-		(void)around;
-		return { 0.0, 0.0, 0.0 };
+		double const half = sin(around / 2.0);
+
+		return Plus(Times(orbit.closestWay, orbit.closestKm - 2.0 * orbit.a * half * half), Times(orbit.aheadWay, orbit.b * sin(around)));
 	}
 
+	// E for the point an angle past the closest point (the "true anomaly", in radians, as seen from the parent): the tangent of half E is
+	// the root of the closest over the farthest times the tangent of half the angle. A circle gives the angle itself
+	inline double AroundPast(const Orbit &orbit, double past)
+	{
+		return 2.0 * atan2(sqrt(orbit.closestKm) * sin(past / 2.0), sqrt(orbit.farthestKm) * cos(past / 2.0));
+	}
+
+	// The point on a body's orbit this many degrees past its rising node, from its parent: 0 is the rising node and 180 the falling one,
+	// both on the system's flat, which is the node line's two ends. The editor draws them; its start angle is where it is at clock 0
 	inline Way FromNode(const Body &body, double degrees)
 	{
-		(void)body;
-		(void)degrees;
-		return { 0.0, 0.0, 0.0 };
+		Orbit const orbit = OrbitOf(body);
+
+		return OnOrbit(orbit, AroundPast(orbit, (degrees - (double)body.closestAngle / 100.0) * kDegree));
 	}
 
-	// WHERE EVERY BODY IS, in kilometres from the system's middle, at this clock: its parent's place plus its own point on its circle.
-	// Parents are listed first, so one pass in order finds them all. A body left out is put at the middle and never read
+	// KEPLER'S EQUATION, M = E - e sin E. The part of its turn gone by, as an angle (M, the "mean anomaly", 0 to 2 pi), and how far round
+	// its ellipse it is (E) are tied by it: that is the equal areas in equal times. Given M, E is found by HALVING: E - e sin E only grows
+	// as E grows (its slope, 1 - e cos E, is never under 1 - e, which is over 0), and E is never more than e from M (sin E is never past
+	// 1 either way), so the answer lies between M - e and M + e. Each step halves that span, keeping the half that holds it. Always
+	// kKeplerSteps steps, so it can neither run away nor take longer on a hard orbit; the span ends 2e / 2^50 wide, under 2 x 10^-15 of a
+	// radian, and E - e sin E then lands within 2 x 10^-15 of M. On a very stretched ellipse near its closest point the sum is flattest,
+	// so there a rounding of M itself, in its last figure, moves E far more: M must come as exactly as it can, small on both sides of
+	// the closest point, as PlacesAt gives it (TurnedNearestAt, whole numbers). The stated accuracy is then the place: within 10 m on the
+	// most stretched orbit the record allows (star_system_test, the most stretched ellipse, 1.2 m measured; with M told from 0 to 2 pi
+	// instead, its place one clock step before its closest point missed the mirror of the one after it by 542 m). A circle (e 0) gives M
+	// itself
+	int const kKeplerSteps = 50;
+
+	inline double AroundFor(double mean, double e)
+	{
+		double low = mean - e;
+		double high = mean + e;
+
+		for (int step = 0; step < kKeplerSteps; step++)
+		{
+			double const middle = 0.5 * (low + high);
+
+			if (middle - e * sin(middle) < mean)
+			{
+				low = middle;
+			}
+			else
+			{
+				high = middle;
+			}
+		}
+
+		return 0.5 * (low + high);
+	}
+
+	// WHERE EVERY BODY IS, in kilometres from the system's middle, at this clock: its parent's place plus its own point on its orbit.
+	// Where it starts is its start angle past its rising node, so its start angle less its closest point's angle past its closest point;
+	// that gives its E there and, by Kepler's equation, the part of its turn already gone by at clock 0. Then the clock's own part of its
+	// turn is added (TurnedNearestAt), and the E for that is where it is now. Parents are listed first, so one pass in order finds them all. A
+	// body left out is put at the middle and never read
 	inline void PlacesAt(const System &system, int64_t clock, Way *places)
 	{
 		for (int which = 0; which < system.count; which++)
@@ -765,14 +838,20 @@ namespace StarSystem
 				continue;
 			}
 
-			Way along, quarter, square;
+			// the start, as the clock step its turn would read had it started at its closest point (rounded to a whole step: a hundredth of
+			// a real millisecond), so all the time from there on is whole numbers (TurnedNearestAt) and the part of its turn is exact near
+			// its closest point. Read made sure a body on an orbit has a turn, and the pace is at least 10
+			Orbit const orbit = OrbitOf(one);
+			double const startAround = AroundPast(orbit, ((double)one.startAngle - (double)one.closestAngle) / 100.0 * kDegree);
+			double startMean = fmod(startAround - orbit.e * sin(startAround), 2.0 * kPi);
 
-			CircleWays(one, &along, &quarter, &square);
+			startMean = (startMean < 0.0) ? startMean + 2.0 * kPi : startMean;
 
-			double const angle = ((double)one.startAngle / 100.0 + 360.0 * TurnedAt(system, clock, one.turn)) * kDegree;
-			double const km = (double)one.closest * 1000.0;
+			int64_t const whole = (int64_t)one.turn * (int64_t)system.pace;
+			int64_t const startStep = (whole > 0) ? (int64_t)llround(startMean / (2.0 * kPi) * (double)whole) % whole : 0;
+			double const mean = 2.0 * kPi * TurnedNearestAt(clock, startStep, whole);
 
-			places[which] = Plus(from, Plus(Times(along, km * cos(angle)), Times(quarter, km * sin(angle))));
+			places[which] = Plus(from, OnOrbit(orbit, AroundFor(mean, orbit.e)));
 		}
 	}
 
@@ -819,26 +898,52 @@ namespace StarSystem
 		world[2] = (float)DotOf(way, ground.north);
 	}
 
-	// A STAR'S LIGHT: the name only, by width alone for now (the next commit adds the heat)
+	// A STAR'S LIGHT where it shines, a number to compare stars by: its width over its distance, squared (how much of the sky it fills),
+	// times its heat over our sun's to the fourth (how bright each bit of its face is: Stefan and Boltzmann's law). Real, for stars that
+	// shine as hot balls do. Our sun from the Earth is (1,392,700 / 149,600,000) squared, 0.0000867. 0 for a distance that is 0 or not a
+	// number
 	inline double LightOf(const Body &star, double distanceKm)
 	{
-		return (distanceKm > 0.0) ? ((double)star.sizeKm / distanceKm) * ((double)star.sizeKm / distanceKm) : 0.0;
+		if (!(distanceKm > 0.0))
+		{
+			return 0.0;
+		}
+
+		double const fills = (double)star.sizeKm / distanceKm;
+		double const face = (double)star.heat / (double)kOurSunHeat;
+
+		return fills * fills * face * face * face * face;
 	}
 
-	// THE SUN OF THE MAP: the widest star, the first of the widest, picked once for a system. It lights the map and casts its shadows (ruled
-	// 2026-12-07: "the brighter one lights the map and casts the shadows"). The width stands for the brightness, as the record has no heat
-	// for a star: a star twice as wide of the same heat is four times as bright. -1 for none
+	// THE SUN OF THE MAP: the star that gives the map the most light (LightOf) where the map is as the clock starts (ClockAt with no time
+	// gone), the first of the brightest; picked once for a system, as it starts, and kept. It lights the map and casts its shadows (ruled
+	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none
 	inline int SunOf(const System &system)
 	{
+		Way places[kMostBodies];
+		int64_t const clock = ClockAt(system, 0);
+
+		PlacesAt(system, clock, places);
+
+		Ground const ground = GroundAt(system, clock, places);
 		int sun = -1;
+		double most = 0.0;
 
 		for (int which = 0; which < system.count; which++)
 		{
 			Body const &one = system.bodies[which];
 
-			if (one.used && one.kind == kStar && (sun < 0 || one.sizeKm > system.bodies[sun].sizeKm))
+			if (!one.used || one.kind != kStar)
+			{
+				continue;
+			}
+
+			double const light = LightOf(one, Length(Minus(places[which], ground.eye)));
+
+			if (sun < 0 || light > most)
 			{
 				sun = which;
+				most = light;
 			}
 		}
 
@@ -914,7 +1019,7 @@ namespace StarSystem
 			sky.lamp = -1;
 			sky.lightWay[0] = sky.lightWay[1] = sky.lightWay[2] = 0.0f;
 
-			// the star that gives it the most light: the most width squared over distance squared
+			// the star that gives it the most light (LightOf)
 			if (one.kind != kStar)
 			{
 				double most = 0.0;
@@ -930,7 +1035,7 @@ namespace StarSystem
 
 					Way const toLamp = Minus(places[star], places[which]);
 					double const apart = Length(toLamp);
-					double const light = (apart > 0.0) ? (double)lamp.sizeKm * (double)lamp.sizeKm / (apart * apart) : 0.0;
+					double const light = LightOf(lamp, apart);
 
 					if (light > most)
 					{

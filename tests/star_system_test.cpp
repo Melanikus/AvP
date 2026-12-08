@@ -957,10 +957,13 @@ static void TestTheSums()
 			worstTime = fmax(worstTime, fabs(around - e * sin(around) - tiny));
 		}
 
-		// known answers: an E, its time by Kepler's equation, and back
+		// known answers: an E, its time by Kepler's equation, and back. E from -pi to pi, so that next to the closest point (E near 0, from
+		// either side) the time is a small number a double holds to its last figure; near 2 pi it would hold only about 16 figures of
+		// 6.28, and the true E for that rounded time would itself be kilometres away on this orbit
 		for (int i = 0; i <= 4000; i++)
 		{
-			double const truth = (i < 2000) ? pow(10.0, -9.0 + 9.0 * i / 2000.0) : 2.0 * kPi * (i - 2000) / 2000.0;
+			double const truth = (i < 2000) ? pow(10.0, -9.0 + 9.0 * i / 2000.0)
+				: (i < 3000) ? -pow(10.0, -9.0 + 9.0 * (i - 2000) / 1000.0) : -kPi + 2.0 * kPi * (i - 3000) / 1000.0;
 			double const found = StarSystem::AroundFor(truth - e * sin(truth), e);
 
 			worstPlace = fmax(worstPlace, Off(StarSystem::OnOrbit(orbit, found), StarSystem::OnOrbit(orbit, truth)));
@@ -986,7 +989,21 @@ static void TestTheSums()
 		Check(Readable(extreme) && fabs(orbit.e - e) < 1e-15 && e < 1.0, "the most stretched ellipse, 1,000 km to 2,000,000,000,000 km, is a record Read accepts, "
 		      "and OrbitOf has it stretched " + std::to_string((1.0 - orbit.e) * 1e9) + " thousand-millionths short of 1 (1 asked)");
 		Check(worstTime < 1e-14, "its halving: E - e sin E within 1e-14 of the time at 20,007 times (worst " + std::to_string(worstTime * 1e15) + "e-15)");
-		Check(worstOut < 1e-12 && worstPlace < 0.01, "its places from 4,001 known E, 1e-9 to 2 pi: each as far out as the E says (worst "
+		// just before its closest point is the mirror of just after it: the same x, the opposite y (the time is told in whole numbers on
+		// both sides, TurnedNearestAt)
+		double worstMirror = 0.0;
+
+		for (int64_t step : { (int64_t)1, (int64_t)10, (int64_t)1000, (int64_t)1000000, (int64_t)100000000 })
+		{
+			StarSystem::Way const after = PlaceAt(extreme, step, 1);
+			StarSystem::Way const before = PlaceAt(extreme, (int64_t)kWholeTurn - step, 1);
+
+			worstMirror = fmax(worstMirror, Off(before, { after.x, -after.y, after.z }));
+		}
+
+		Check(worstMirror < 0.01, "just before its closest point is the mirror of just after it, 1 to 100,000,000 clock steps either side, within 10 m (worst "
+		      + std::to_string(worstMirror * 1000.0) + " m)");
+		Check(worstOut < 1e-12 && worstPlace < 0.01, "its places from 4,001 known E, -pi to pi: each as far out as the E says (worst "
 		      + std::to_string(worstOut) + " of it), and the halving's within 10 m of the true E's (worst " + std::to_string(worstPlace * 1000.0) + " m)");
 		Check(bad == 0 && fabs(StarSystem::Length(PlaceAt(extreme, 0, 1)) - 1000.0) < 0.01 && fabs(StarSystem::Length(PlaceAt(extreme, 500000000, 1)) - 2e12) < 0.01,
 		      "at " + std::to_string(clocks.size()) + " clocks, right after its closest point too, a place that is a number, between 1,000 km and "
