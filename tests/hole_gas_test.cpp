@@ -661,7 +661,7 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 		"return (sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);",
 		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\r\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
 		"double const half = systemDrawnHalf[which];",
-		"CoverWidthOf(sky) > 0.0 && apart < (CoverWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)",
+		"candidates[which] = { apart, CoverWidthOf(sky), sky.distanceKm };",
 		"bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && CoverWidthOf(systemSky[coverBody]) >=" };
 
 	Check(!sun.empty() && !lights.empty() && !card.empty() && !body.empty() && !pulsar.empty(),
