@@ -8,8 +8,10 @@
 //
 // THE GAS CLOUDS. A STYLE, CHOSEN, NOT WHAT AN EYE WOULD SEE: real clouds of gas between the stars look like this only in long-exposure
 // photographs (and in films); to the eye in space they are far too faint to see. Here they are soft blue to violet clouds over a nearly
-// black sky, with brighter streaks along them and darker lanes across them, and the stars drawn over them. How they are made: the noise
-// volume (3dc/star_globe.cpp: random numbers in a small cube of texels, made from a fixed seed, smoothed between texels by the card), read in
+// black sky, with brighter streaks along them and darker lanes across them, and the stars drawn over them. Their colours and brightness are
+// matched by measure to the deep navy of the films' space (its clouds' blue mostly a fifth to a third of full, next to no red).
+// How they are made: the noise volume (3dc/star_globe.cpp: random numbers in a small cube of texels, made from a fixed seed, smoothed
+// between texels by the card), read in
 // four layers each twice as fine as the one before, each turned off the cube's lines so no grid shows. The look is squeezed across one
 // way of the sky (kStreakSqueeze), so the clouds run in long streaks, and bent by a slower layer of the same noise, so they are wispy.
 // Where the clouds are, the densest lanes darken them and the stars behind. Every number in this part is picked for the look.
@@ -41,13 +43,13 @@ static const float  kCloudSize     = 3.0f;                                // the
 static const float3 kStreakAcross  = float3(0.36f, 0.80f, 0.48f);         // the way of the sky the clouds are squeezed across (one unit long)
 static const float  kStreakSqueeze = 2.6f;                                // how much: the streaks are that many times longer than wide
 static const float  kBend          = 1.6f;                                // how far the slow layer bends the look, in texels
-static const float  kCloudsFrom    = 0.42f;                               // the noise's value where the clouds begin
-static const float  kCloudsFull    = 0.78f;                               // and where they are at their fullest
-static const float3 kCloudDeep     = float3(0.020f, 0.040f, 0.180f);      // the thin clouds' colour: a deep blue
-static const float3 kCloudBright   = float3(0.090f, 0.150f, 0.520f);      // the full clouds' colour
-static const float3 kCloudViolet   = float3(0.200f, 0.090f, 0.420f);      // the violet some of them lean to
-static const float3 kSpaceColour   = float3(0.004f, 0.006f, 0.020f);      // the sky between the clouds: nearly black, a touch of blue
-static const float  kStreakBright  = 0.55f;                               // how much brighter the streaks along the clouds are
+static const float  kCloudsFrom    = 0.34f;                               // the noise's value where the clouds begin
+static const float  kCloudsFull    = 0.82f;                               // and where they are at their fullest
+static const float3 kCloudDeep     = float3(0.004f, 0.030f, 0.150f);      // the thin clouds' colour: a deep blue
+static const float3 kCloudBright   = float3(0.006f, 0.065f, 0.300f);      // the full clouds' colour
+static const float3 kCloudViolet   = float3(0.045f, 0.040f, 0.290f);      // the violet some of them lean to
+static const float3 kSpaceColour   = float3(0.000f, 0.004f, 0.018f);      // the sky between the clouds: nearly black, a touch of blue
+static const float  kStreakBright  = 0.30f;                               // how much brighter the streaks along the clouds are
 static const float  kLaneDark      = 0.75f;                               // how much the darkest lanes take away, of the clouds and the stars
 
 // Three numbers 0 to 1 for a place, with no pattern the eye finds (a mix of the place's numbers with picked ones, folded into 0 to 1)
