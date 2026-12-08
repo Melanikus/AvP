@@ -1285,9 +1285,19 @@ namespace StarSystem
 	// heat 0: it lights nothing), and the caller changes only the sun record's star field, from BLACK HOLE to the default (sun_settings.h kOurSun). Its
 	// hole fields (the ring's tilt, the gas's turns, how strongly it bends) stay: they still shape the hole's look, and a body has no numbers of its own
 	// for them. Possible only when the sun is clear: the brightest star at the clock's start (SunOf) with no other as bright, going round the middle
-	// (as a black hole must). Gives back "" when folded, else why it can't, with the system unchanged. A system for Read to judge again after
+	// (as a black hole must). A system whose sun is a black hole already (layout 3) has nothing to fold: the sun record's BLACK HOLE only says so
+	// again, and "" is given back with the system unchanged (the caller still makes the sun record's star the default). Gives back "" when folded,
+	// else why it can't, with the system unchanged. A system for Read to judge again after
 	inline const char *FoldTheHole(System *system)
 	{
+		for (int which = 0; which < system->count; which++)
+		{
+			if (system->bodies[which].used && system->bodies[which].kind == kBlackHole)
+			{
+				return "";
+			}
+		}
+
 		Way places[kMostBodies];
 		int64_t const clock = ClockAt(*system, 0);
 

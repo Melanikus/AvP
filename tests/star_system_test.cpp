@@ -1702,6 +1702,16 @@ static void TestTheUpdater()
 		none.bodies[1].heat = 0;
 
 		Check(std::string(StarSystem::FoldTheHole(&none)) == "the system has no star to be its black hole", "no star: can't fold");
+
+		// a layout-3 system whose sun is a black hole already, its other star a pulsar (no ordinary star at all): nothing to fold, never "can't"
+		// (found 2026-12-08 by the Sky Map scene on a layout-3 map whose sun record still said BLACK HOLE: the whole system had been cleared)
+		std::vector<unsigned char> const holeBytes = HoleRecord();
+		StarSystem::System already;
+		StarSystem::Reading const alreadyRead = StarSystem::Read(holeBytes.data(), (int)holeBytes.size(), &already);
+		StarSystem::System const alreadyBefore = already;
+
+		Check(alreadyRead.read && std::string(StarSystem::FoldTheHole(&already)).empty() && SameSystem(already, alreadyBefore),
+		      "a system whose sun is a black hole already: nothing to fold, the system unchanged");
 	}
 }
 
