@@ -16,6 +16,7 @@
 //   reached the pictures (SurfacePicturesMayBeDrawnThisFrame)
 //   such a list puts its walls into the surface pictures before it goes, after its solid polygons and before its see-through ones, and the
 //   frame's later drawings add to them (KeepTheWallsOfAnEarlyDrawing), so the sun's pass no longer takes those walls for the sky
+//   the gun and the hands are lit by the sun, a first look (THE SUN ON THE GUN)
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
 //   the level editor's world lines: up to kEditorWorldLinesMost (524288, was 4096), drawn from a vertex buffer of their own with the view and projection on the card (DrawEditorWorldLines)
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
@@ -212,6 +213,9 @@ static const char kThisFile[] = "3dc/d3d_render.cpp";
 
 bool frustumCull = false;
 bool gunLayer = false;
+// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look): set when a polygon of the gun goes on weaponList on a frame the sun
+// lights the gun, so the list is drawn with lightGunSun.psh, which reads the corners' facing; cleared with the list
+static bool gunListFacesTheSun = false;
 
 #define FMV_ON 0
 #define FMV_SIZE 128
@@ -587,6 +591,7 @@ static bool LockExecuteBuffer()
 	coronaList->Reset();
 	decalList->Reset();
 	weaponList->Reset();
+	gunListFacesTheSun = false;
 
 	// reset counters and indexes
 	vb = 0;
@@ -781,6 +786,9 @@ static void EarlyFlush_Say()
 static void ToyShadows_Draw();
 static void DrawTheSun();
 static bool SunIsDrawnThisFrame();
+static bool GunSunIsLitThisFrame();
+static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);
+static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device);
 static void DrawOutlinesOverTheSolids();
 static void DrawTheSelectedInGreen();
 static void DrawTheKeptMarks();
@@ -1258,8 +1266,18 @@ static bool ExecuteBuffer()
 	// draw player weapon
 	if (weaponList->GetSize())
 	{
+		// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look): on a frame the sun lights the gun, it is drawn with lightGun.vsh and
+		// lightGunSun.psh, and the sun's numbers and pictures go on the card first (GunSun_PutOnTheCard); on every other, as it always was
+		bool const gunInTheSun = gunListFacesTheSun && d3d.lightGunSunEffect != kNullEffectID;
+		effectID_t const gunEffect = gunInTheSun ? d3d.lightGunSunEffect : d3d.mainEffect;
+
+		if (gunInTheSun)
+		{
+			GunSun_PutOnTheCard(d3d.lpD3DDevice);
+		}
+
 		// set main shaders to active
-		d3d.effectSystem->SetActive(d3d.mainEffect);
+		d3d.effectSystem->SetActive(gunEffect);
 
 		R_MATRIX matWorldViewProj;
 
@@ -1271,12 +1289,17 @@ static bool ExecuteBuffer()
 			matWorldViewProj = /*d3d.matView **/ d3d.matProjection;
 		}
 
-		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &matWorldViewProj);
+		d3d.effectSystem->SetVertexShaderConstant(gunEffect, 0, CONST_MATRIX, &matWorldViewProj);
 
 		R_ClearZBuffer();
 
 		// draw our main list (level geometry, player weapon etc)
 		weaponList->Draw();
+
+		if (gunInTheSun)
+		{
+			GunSun_TakeOffTheCard(d3d.lpD3DDevice);
+		}
 	}
 
 	// UNDER THE WATER (added 2026-12-05 for the AvP port): over the world and the gun, under the HUD, on a frame's last drawing only, and not in
@@ -2383,6 +2406,16 @@ void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDER
 	WriteSurfaceNormals(inputPolyPtr, shapePolygon);
 	NoteCornersForNormalLines(renderVerticesPtr, RenderPolygon.NumberOfVertices, RenderPolygon.TranslucencyMode);
 
+	// THE SUN ON THE GUN (a first look): on a frame the sun lights the gun, its list is drawn with lightGunSun.psh, and a solid polygon of the
+	// gun carries how squarely each corner faces the sun in its specular colour's alpha, which the game never used (always 0). Every other
+	// polygon keeps 0 there, because pixel.psh adds that alpha to the picture's own. So a see-through part of the gun (a glow, a muzzle
+	// flash) gets no facing, but it is in the same list: outdoors it still gets the shade's share, and is that much brighter in open
+	// shade. A limit of this first look, for the look on screen to judge
+	bool const gunInTheSun = gunLayer && GunSunIsLitThisFrame();
+	bool const facesTheSun = gunInTheSun && RenderPolygon.TranslucencyMode == TRANSLUCENCY_OFF;
+
+	gunListFacesTheSun = gunListFacesTheSun || gunInTheSun;
+
 	for (uint32_t i = 0; i < RenderPolygon.NumberOfVertices; i++)
 	{
 		RENDERVERTEX *vertices = &renderVerticesPtr[i];
@@ -2396,7 +2429,7 @@ void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDER
 //		mainVertex[vb].specular = RGBA_MAKE(vertices->SpecularR, vertices->SpecularG, vertices->SpecularB, /*255*/0);
 
 		mainVertex[vb].color = RGBA_MAKE(GammaValues[vertices->R], GammaValues[vertices->G], GammaValues[vertices->B], vertices->A);
-		mainVertex[vb].specular = RGBA_MAKE(GammaValues[vertices->SpecularR], GammaValues[vertices->SpecularG], GammaValues[vertices->SpecularB], /*255*/0);
+		mainVertex[vb].specular = RGBA_MAKE(GammaValues[vertices->SpecularR], GammaValues[vertices->SpecularG], GammaValues[vertices->SpecularB], facesTheSun ? vertices->SunFacing : 0);
 
 		// The middle of the texel the corner names, as the 1999 Direct3D code had it: see texel_centre.h (#148)
 		mainVertex[vb].u = TexelCentre(vertices->U, 1.0f, RecipW);
@@ -5750,18 +5783,36 @@ static bool SkyLook_Shows(int asked, bool levelHasIt, bool showsByDay)
 	return levelHasIt && (showsByDay || !SunLight_HidesTheStars());
 }
 
+// How bright the level's stars are drawn, 0 to 1 (kshape.cpp, RenderStarfield): all of them when SKYSTARS asked for them at the console,
+// or else as much as the sun leaves them (SunLight_StarsShow: an eclipse fades them in; added 2026-12-08, a look proof)
+float SkyLook_StarsShown()
+{
+	return (skyStarsAsked >= 0) ? 1.0f : SunLight_StarsShow();
+}
+
+// THE BACKDROP IS PAINTED, NOT CLEARED (PaintTheBackdrop, below, says why): false when it wasn't, so the caller clears in the colour
+static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT *box);
+
 static void FillTheBackdrop(int colour)
 {
 	if (backdropClearedThisFrame && editorMainBoxOn && d3d.lpD3DDevice)
 	{
 		D3DRECT const box = { editorMainBox[0], editorMainBox[1], editorMainBox[0] + editorMainBox[2], editorMainBox[1] + editorMainBox[3] };
 
-		d3d.lpD3DDevice->Clear(1, &box, D3DCLEAR_TARGET, (D3DCOLOR)colour, 1.0f, 0);
+		if (!PaintTheBackdrop(d3d.lpD3DDevice, colour, &box))
+		{
+			d3d.lpD3DDevice->Clear(1, &box, D3DCLEAR_TARGET, (D3DCOLOR)colour, 1.0f, 0);
+		}
+
 		return;
 	}
 
 	backdropClearedThisFrame = true;
-	ColourFillBackBuffer(colour);
+
+	if (!d3d.lpD3DDevice || !PaintTheBackdrop(d3d.lpD3DDevice, colour, NULL))
+	{
+		ColourFillBackBuffer(colour);
+	}
 }
 
 void D3D_DrawBackdrop(void)
@@ -6153,6 +6204,7 @@ void ThisFramesRenderingHasFinished()
 		coronaList->Reset();
 		decalList->Reset();
 		weaponList->Reset();
+		gunListFacesTheSun = false;
 
 		// The same for the shadow pass, which would otherwise never run to forget them. The next frame that opens would cast shadows from this one's polygons too, and
 		// what it keeps points at shapes, which are gone if the level ends while frames can't start.
@@ -9900,6 +9952,114 @@ void ToyShadows_ReleaseTargets()
 	ShadowShoot_ReleaseCardThings();
 }
 
+// THE BACKDROP IS PAINTED, NOT CLEARED (2026-12-08). The backdrop, what shows where nothing is drawn, takes the sky's colour, which changes
+// with the sky: through a running day, and in steps as an eclipse dims it. Clearing the window to that colour every frame
+// (IDirect3DDevice9::Clear) grew the game's memory, below the game's own code. Measured on an NVIDIA RTX 4070 Laptop GPU, driver
+// 32.0.16.1074 (the eclipse's leak runs, 2026-12-08): the sky's own colour, held for many frames and then stepping, climbed 0.72 to 0.78 MB
+// a minute under a moving eclipse and 0.28 under a day's drifting sky; one colour always, two in turn every frame, or a new colour every
+// frame grew nothing. What the driver does is not known, and this doesn't depend on it: the clear is to black, the one colour always, and
+// the colour is painted over it as one flat rectangle with no picture, drawn as anything else is, its colour only numbers sent with its
+// corners.
+// box: that rectangle on the screen, or NULL for all the clear would have filled (the viewport). It writes the colour's red, green, blue
+// and alpha, as the clear did, and nothing else: no depth, no blend, no fog. The card's settings are put back as they were, since the game
+// keeps its own copy of them and wouldn't know. False, with nothing done, when the colour is black (the clear alone is that), there is
+// nothing to fill, or the settings can't be kept (said once): the caller then clears in the colour, as before. A draw the card refuses
+// clears in the colour here, also said once, so a log with neither line shows the paint ran
+static bool backdropPaintToldNo = false;
+static bool backdropDrawToldNo = false;
+
+static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT *box)
+{
+	D3DVIEWPORT9 view = {};
+
+	if (!device || colour == 0 || FAILED(device->GetViewport(&view)))
+	{
+		return false;
+	}
+
+	float const left = box ? (float)box->x1 : (float)view.X;
+	float const top = box ? (float)box->y1 : (float)view.Y;
+	float const right = box ? (float)box->x2 : (float)view.X + (float)view.Width;
+	float const bottom = box ? (float)box->y2 : (float)view.Y + (float)view.Height;
+
+	if (!(right > left && bottom > top))
+	{
+		return false;
+	}
+
+	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
+	{
+		if (!backdropPaintToldNo)
+		{
+			LogString("sky: the card's settings couldn't be kept to paint the backdrop, so it is cleared in its colour instead (said once)");
+			backdropPaintToldNo = true;
+		}
+
+		return false;
+	}
+
+	// black first: the one colour the clear is ever asked for here (with a box, that part of the screen only)
+	device->Clear(box ? 1 : 0, box, D3DCLEAR_TARGET, 0, 1.0f, 0);
+
+	// a pixel's middle is on its whole number (Direct3D 9), so the edges are half a pixel before: the rectangle covers those pixels exactly
+	struct BackdropCorner
+	{
+		float x, y, z, rhw;
+		DWORD colour;
+	};
+
+	BackdropCorner const corners[4] =
+	{
+		{ left - 0.5f, top - 0.5f, 0.0f, 1.0f, (DWORD)colour },
+		{ right - 0.5f, top - 0.5f, 0.0f, 1.0f, (DWORD)colour },
+		{ left - 0.5f, bottom - 0.5f, 0.0f, 1.0f, (DWORD)colour },
+		{ right - 0.5f, bottom - 0.5f, 0.0f, 1.0f, (DWORD)colour },
+	};
+
+	// the corners' colour as it is, alpha too, onto every pixel of the rectangle: no shader, no picture, nothing tested, mixed or fogged
+	device->SetVertexShader(NULL);
+	device->SetPixelShader(NULL);
+	device->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+	device->SetTexture(0, NULL);
+	device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+	device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+	device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+	device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+	device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	device->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+	device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+	device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+	device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+	device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+	device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+	device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+	device->SetRenderState(D3DRS_LIGHTING, FALSE);
+	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	device->SetRenderState(D3DRS_DITHERENABLE, FALSE);
+	device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+	device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_ALPHA);
+
+	HRESULT const drawn = device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(BackdropCorner));
+
+	savedCardSettings->Apply();
+
+	// a card that wouldn't draw it gets the colour cleared, as before, so the backdrop is still right (said once)
+	if (FAILED(drawn))
+	{
+		device->Clear(box ? 1 : 0, box, D3DCLEAR_TARGET, (D3DCOLOR)colour, 1.0f, 0);
+
+		if (!backdropDrawToldNo)
+		{
+			LogString("sky: the card wouldn't draw the backdrop's rectangle, so it is cleared in its colour instead (said once)");
+			backdropDrawToldNo = true;
+		}
+	}
+
+	return true;
+}
+
 // THE SUN FOR THE WATER (added 2026-12-05 for the AvP port; AvPxWater_DrawOnCard, THE SUN ON THE WATER): the sun's numbers and its two pictures
 // for this frame (SunLight_ForThisFrame). Asking can make the sun's pictures first, when the sun or the level has changed, and that draws with
 // settings of its own and puts back only where the card draws to. The game keeps its own copy of the settings it has made and would not know,
@@ -9915,6 +10075,98 @@ static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 
 	savedCardSettings->Apply();
 	return got;
+}
+
+// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun"). The sun's pass
+// over the screen lights only what is in the surface pictures, and the gun and the hands are drawn after it, on a depth of their own, in
+// none of them. So on a frame the sun lights the gun they are drawn with lightGun.vsh and lightGunSun.psh, which add the sun's light the
+// way the sun's own pass adds it to a wall (shaders/lightGunSun.psh says how). That frame is one the sun is drawn (SunIsDrawnThisFrame), in
+// normal vision (the other visions light the gun their own way), with the two shaders there; a folder or a card without them draws the gun
+// as it always was. Its numbers go in the sun's pass's own registers, c1 to c10 (shaders/sunPass.fxh; SunLight_ForThisFrame), and its two
+// pictures on samplers 4 and 5, read point by point to their edges, as the water reads them (THE SUN ON THE WATER); everything is put back
+// after the gun
+int const kGunSunConstants = 1;
+int const kGunSunSamplers[2] = { 4, 5 };
+static DWORD gunSunSamplerWas[2][5] = { { 0 } };
+static bool gunSunPicturesOn = false;
+static D3DSAMPLERSTATETYPE const kGunSunSamplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+static DWORD const kGunSunSamplerReading[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+
+static bool GunSunIsLitThisFrame()
+{
+	return SunIsDrawnThisFrame() && CurrentVisionMode == VISION_MODE_NORMAL && d3d.lightGunSunEffect != kNullEffectID;
+}
+
+// For kshape.cpp's GunSunFacing: the way to the sun in the world, one unit long, when the sun lights the gun this frame; false, and nothing
+// written, when it doesn't
+bool GunSun_WayInTheWorld(float *way)
+{
+	if (!way || !GunSunIsLitThisFrame())
+	{
+		return false;
+	}
+
+	SunLight_WayNow(way);
+	return true;
+}
+
+// Puts the sun's numbers and pictures on the card for lightGunSun.psh. With no pictures this frame (SunForTheWater), its colour is 0, so the
+// shader adds nothing and reads no picture, and the gun is drawn as it always was. A black hole's colour is 0 too: it lights nothing
+static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device)
+{
+	float numbers[kSunNumbers] = { 0.0f };
+	IDirect3DTexture9 *shadows = 0, *sky = 0;
+
+	gunSunPicturesOn = SunForTheWater(device, numbers, &shadows, &sky) && shadows && sky;
+
+	if (!gunSunPicturesOn)
+	{
+		for (int i = 0; i < kSunNumbers; i++)
+		{
+			numbers[i] = 0.0f;
+		}
+	}
+
+	device->SetPixelShaderConstantF(kGunSunConstants, numbers, kSunNumbers / 4);
+
+	if (!gunSunPicturesOn)
+	{
+		return;
+	}
+
+	IDirect3DTexture9 *const pictures[2] = { shadows, sky };
+
+	for (int k = 0; k < 2; k++)
+	{
+		device->SetTexture(kGunSunSamplers[k], pictures[k]);
+
+		for (int n = 0; n < 5; n++)
+		{
+			device->GetSamplerState(kGunSunSamplers[k], kGunSunSamplerStates[n], &gunSunSamplerWas[k][n]);
+			device->SetSamplerState(kGunSunSamplers[k], kGunSunSamplerStates[n], kGunSunSamplerReading[n]);
+		}
+	}
+}
+
+// Takes the pictures off again, and puts the two samplers back as they were
+static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device)
+{
+	if (!gunSunPicturesOn)
+	{
+		return;
+	}
+
+	for (int k = 0; k < 2; k++)
+	{
+		device->SetTexture(kGunSunSamplers[k], NULL);
+
+		for (int n = 0; n < 5; n++)
+		{
+			device->SetSamplerState(kGunSunSamplers[k], kGunSunSamplerStates[n], gunSunSamplerWas[k][n]);
+		}
+	}
+
+	gunSunPicturesOn = false;
 }
 
 // Other marines' lamp beams: see lamp_volume.h. Each is a faint shape, its light at its corners. The walls hide it where they're nearer, and it

@@ -49,6 +49,10 @@
 //   reported by Bobblen). See texture_animation.h
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
 //   a display block with no shape behind its number is drawn as nothing (AddShape), and so is a part of a model (AddHierarchicalShape)
+// Modified 2026-12-06 for the AvP port:
+//   each corner of the gun and the hands says how squarely it faces the sun (GunSunFacing; a first look), for d3d_render.cpp's THE SUN ON THE GUN
+// Modified 2026-12-08 for the AvP port:
+//   GunSunFacing's sum is gun_sun.h's GunSun_Facing, the same sum, so a test can reach it (tests/gun_sun_test.cpp)
 #include "3dc.h"
 #include "surface_normals.h"
 #include "static_scene.h"
@@ -63,6 +67,7 @@
 #include "gamedef.h"
 #include "chunk_textures.h"
 #include "kshape.h"
+#include "gun_sun.h"
 #include "pixel_lights.h"
 #include "sun_light.h"
 #include "shoulder_lamp.h"
@@ -275,6 +280,48 @@ static VECTORCH LocalCameraZAxis;
 
 static int ObjectCounter;
 
+// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun"). The sun lights
+// the walls in a pass over the screen, from the surface pictures, and the gun and the hands are drawn after that pass and are in none of
+// those pictures, so the sun never reached them. Their corners are lit here, by the game's own lights. GunSunFacing says, for each corner of
+// the gun and the hands, how squarely it faces the sun: 0 when it is edge on or faces away, 255 when it faces the sun square on. It is worked
+// out the way the game's own light is for a lamp: the corner's normal against the way to the sun, both in the object's own space (the way
+// is turned by WToLMat, as a lamp's place is in view.cpp LightSourcesInRangeOfObject). d3d_render.cpp's THE SUN ON THE GUN hands it to
+// lightGunSun.psh, which adds the sun. It is 0 on a frame the sun doesn't light the gun (GunSun_WayInTheWorld), and for a shape with no
+// corner normals.
+extern bool gunLayer;                                // d3d_render.cpp: the gun's and the hands' polygons are being drawn
+extern bool GunSun_WayInTheWorld(float *way);        // d3d_render.cpp: the way to the sun, when it lights the gun this frame
+
+static int gunSunStamp = -1;          // the object (ObjectCounter) the way below was turned for
+static bool gunSunLightsIt = false;   // the sun lights the gun on this object's frame
+static VECTORCH gunSunWay;            // the way to the sun in this object's own space, ONE_FIXED long
+
+static unsigned char GunSunFacing(VECTORCH const *normal)
+{
+	if (gunSunStamp != ObjectCounter)
+	{
+		float way[3];
+
+		gunSunStamp = ObjectCounter;
+		gunSunLightsIt = GunSun_WayInTheWorld(way);
+
+		if (gunSunLightsIt)
+		{
+			gunSunWay.vx = (int)(way[0] * (float)ONE_FIXED);
+			gunSunWay.vy = (int)(way[1] * (float)ONE_FIXED);
+			gunSunWay.vz = (int)(way[2] * (float)ONE_FIXED);
+			RotateVector(&gunSunWay, &WToLMat);
+		}
+	}
+
+	if (!gunSunLightsIt || !normal)
+	{
+		return 0;
+	}
+
+	// both ONE_FIXED long (gun_sun.h)
+	return GunSun_Facing(normal->vx, normal->vy, normal->vz, gunSunWay.vx, gunSunWay.vy, gunSunWay.vz);
+}
+
 const int kNumStars = 500;
 
 // starfield rendering
@@ -297,6 +344,7 @@ extern void InitialiseLightIntensityStamps(void)
 	} while (i);
 
 	ObjectCounter = 0;
+	gunSunStamp = -1;   // the counter starts again, so a way turned for an old object is never used for a new one
 }
 
 
@@ -2035,6 +2083,7 @@ static void VertexIntensity_Standard_Opt(RENDERVERTEX *renderVertexPtr)
 		renderVertexPtr->SpecularR = ColourIntensityArray[vertexNumber].SpecularR;
 		renderVertexPtr->SpecularG = ColourIntensityArray[vertexNumber].SpecularG;
 		renderVertexPtr->SpecularB = ColourIntensityArray[vertexNumber].SpecularB;
+		renderVertexPtr->SunFacing = ColourIntensityArray[vertexNumber].SunFacing;
 		return;
 	}
 
@@ -2197,6 +2246,12 @@ static void VertexIntensity_Standard_Opt(RENDERVERTEX *renderVertexPtr)
 
 	renderVertexPtr->SpecularB = specularB;
 	ColourIntensityArray[vertexNumber].SpecularB = specularB;
+
+	// THE SUN ON THE GUN (GunSunFacing, above): how squarely this corner faces the sun, for the gun and the hands only
+	unsigned char const sunFacing = gunLayer ? GunSunFacing(Global_ShapeVNormals ? Global_ShapeVNormals + vertexNumber : 0) : 0;
+
+	renderVertexPtr->SunFacing = sunFacing;
+	ColourIntensityArray[vertexNumber].SunFacing = sunFacing;
 }
 
 static void VertexIntensity_FullBright(RENDERVERTEX *renderVertexPtr)
@@ -5678,6 +5733,19 @@ void CreateStarArray(void)
 #endif
 }
 
+// A star's colour (0xAARRGGBB) with its red, green and blue taken down to a share of what they are, 0 to 1. Stars are drawn glowing (added
+// to what is behind them: PARTICLE_STAR, TRANSLUCENCY_GLOWING), so that share of each colour is that share of the star (added 2026-12-08,
+// a look proof: an eclipse fades the stars in)
+static unsigned int StarColourShown(unsigned int colour, float shown)
+{
+	float const share = (shown > 0.0f) ? ((shown < 1.0f) ? shown : 1.0f) : 0.0f;
+	unsigned int const red = (unsigned int)((float)((colour >> 16) & 0xffu) * share);
+	unsigned int const green = (unsigned int)((float)((colour >> 8) & 0xffu) * share);
+	unsigned int const blue = (unsigned int)((float)(colour & 0xffu) * share);
+
+	return (colour & 0xff000000u) | (red << 16) | (green << 8) | blue;
+}
+
 void RenderStarfield()
 {
 	int sizeX;
@@ -5685,12 +5753,24 @@ void RenderStarfield()
 	sizeX = 256;
 	//  sizeY = MUL_FIXED(sizeX,87381);
 	sizeY = sizeX;
+	// as bright as the sky leaves them this moment (d3d_render.cpp, SkyLook_StarsShown)
+	float const shown = SkyLook_StarsShown();
 
 	for (int i = 0; i < kNumStars; i++) {
 		VECTORCH position = StarArray[i].Position;
+
+		// A BODY HIDES THE STARS BEHIND IT (sun_light.h, SunLight_HidesTheStar; added 2026-12-08): every star here is farther than any body
+		// of a star system on the sky, so one behind a body's disc isn't drawn. Else, at an eclipse that brings the stars out by day, a body's
+		// face, which lets the air behind it through, would let them through too. The way to the star is its place round the eye
+		float const way[3] = { (float)position.vx, (float)position.vy, (float)position.vz };
+
+		if (SunLight_HidesTheStar(way)) {
+			continue;
+		}
+
 		PARTICLE particle;
 		particle.ParticleID = PARTICLE_STAR;
-		particle.Colour = StarArray[i].Colour;
+		particle.Colour = StarColourShown((unsigned int)StarArray[i].Colour, shown);
 		position.vx += Global_VDB_Ptr->VDB_World.vx;
 		position.vy += Global_VDB_Ptr->VDB_World.vy;
 		position.vz += Global_VDB_Ptr->VDB_World.vz;

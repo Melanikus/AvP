@@ -136,7 +136,8 @@ param(
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
     [switch]$HoldFire,     # in a watched fight he never fires, so that the alien reaches him
-    [int]$LookSun = 0,     # he looks at the sun and follows it for this many seconds, 1 to 600, by night too (the horizon over it), before the run ends: at the end of a walk, or with no walk from where the level starts him (looksun=)
+    [int]$LookSun = 0,     # he looks at the sun and follows it for this many seconds, 1 to 1800, by night too (the horizon over it), before the run ends: at the end of a walk, or with no walk from where the level starts him (looksun=)
+    [string]$LookSystem = '',   # looksystem=pair: -LookSun follows the middle the level's star system's two stars go round, not the sun ("All tests for binaries must face the gravity midpoint")
     [switch]$Still,        # on a walk (-WalkFrom, -WalkTo) or with -LookSun, the level's own aliens and other creatures are kept still, so none kills him before the pictures (still=yes)
     [string]$Every = '',    # seconds between the aliens of -Together, like 0.5, as a level's generator sends them. Left out, they all come at once
     [int]$Together = 0,     # 2 to 8: a watched fight has this many aliens at once, a few metres apart, each followed once a second. Needs -Watch alien
@@ -527,7 +528,9 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # (added 2026-12-03 for the AvP port)
 # Since 2026-12-05 (modified for the AvP port) a switch's number may be several, whole numbers with a comma between each and nothing else, for
 # -renderwaterwind=90,50,200 and -rendersunat=270,55; the game checks each one's numbers itself
-if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+(,\d+)*)?( -render[a-z]+(=\d+(,\d+)*)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+# Since 2026-12-08 (modified for the AvP port) one switch takes a name, -rendersystempulsar=NAME (3dc/pulsar_stand_in.h): letters, digits
+# and _ only, 1 to 31 of them, which the game checks again against the star system's own bodies
+if ($RenderSwitches -and $RenderSwitches -notmatch '^(-rendersystempulsar=[A-Za-z0-9_]{1,31}|-render[a-z]+(=\d+(,\d+)*)?)( (-rendersystempulsar=[A-Za-z0-9_]{1,31}|-render[a-z]+(=\d+(,\d+)*)?))*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The ways are on in every run since the flip (2026-11-11), and the game has no -alienways any more: -AlienWays only lets these through
 $alienWaysSwitch = ''
@@ -685,6 +688,7 @@ if ($Watch) { $arguments += " watch=$Watch" }
 if ($HoldFire) { $arguments += " holdfire=yes" }
 if ($Still) { $arguments += " still=yes" }
 if ($LookSun -gt 0) { $arguments += " looksun=$LookSun" }
+if ($LookSystem) { $arguments += " looksystem=$LookSystem" }
 if ($WatchFrom) { $arguments += " watchfrom=$WatchFrom" }
 if ($Together -gt 0) { $arguments += " together=$Together" }
 if ($Every) { $arguments += " every=$Every" }

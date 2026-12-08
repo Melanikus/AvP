@@ -11657,7 +11657,32 @@ static void WalkHim(PLAYER_STATUS *status)
 		float way[3];
 		float const farOff = 1000000.0f;   // not "far": that word is a macro in this code
 
-		SunLight_WayNow(way);
+		// looksystem=pair: the middle the star system's two stars go round, from its own sums, in place of the sun ("All tests for binaries
+		// must face the gravity midpoint"); with no system on, the sun as before
+		if (!plan.lookSystemPair || !SunLight_WayToSystemMiddle(way))
+		{
+			SunLight_WayNow(way);
+		}
+
+		// its check, once a second: the camera's aim against the middle, and each star from the middle and from the aim (sun_light.cpp)
+		static DWORD lookSystemSaidAt = 0;
+
+		if (plan.lookSystemPair && now - lookSystemSaidAt >= 1000)
+		{
+			float const forward[3] = { (float)Global_VDB_Ptr->VDB_Mat.mat13, (float)Global_VDB_Ptr->VDB_Mat.mat23, (float)Global_VDB_Ptr->VDB_Mat.mat33 };
+			float const length = sqrtf(forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2]);
+			char check[400] = { 0 };
+
+			lookSystemSaidAt = now;
+
+			if (length > 0.0f)
+			{
+				float const aim[3] = { forward[0] / length, forward[1] / length, forward[2] / length };
+
+				SunLight_WayToSystemMiddle_Check(aim, check, (int)sizeof(check));
+				LogString(std::string("looksystem: ") + check);
+			}
+		}
 
 		VECTORCH const eye = Global_VDB_Ptr->VDB_World;
 		VECTORCH const sun = { at.vx + (int)(way[0] * farOff), eye.vy + (int)(((way[1] < 0.0f) ? way[1] : 0.0f) * farOff), at.vz + (int)(way[2] * farOff) };

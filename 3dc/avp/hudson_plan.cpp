@@ -325,7 +325,9 @@ const char *const kHudsonRefusedAliensWithoutCombat = "aliens= means nothing wit
 const char *const kHudsonRefusedWatchUnknown = "watch= isn't alien";
 const char *const kHudsonRefusedHoldFireNotYes = "holdfire= can only be yes";
 const char *const kHudsonRefusedStillNotYes = "still= can only be yes";
-const char *const kHudsonRefusedLookSun = "looksun= takes the seconds he follows the sun, 1 to 600";
+const char *const kHudsonRefusedLookSun = "looksun= takes the seconds he follows the sun, 1 to 1800";
+const char *const kHudsonRefusedLookSystem = "looksystem= can only be pair: the middle a star system's two stars go round";
+const char *const kHudsonRefusedLookSystemWithoutLookSun = "looksystem= says what looksun= follows, so it needs looksun=";
 const char *const kHudsonRefusedStillWithoutWalk = "still= keeps the level's creatures still on a walk or a look at the sun, so it needs walkfrom= and walkto=, or looksun=";
 const char *const kHudsonRefusedWalkLookWithLookSun = "walklook= and looksun= both say how long he looks at the end of his walk: say one of them";
 const char *const kHudsonRefusedPlaceNotThreeNumbers = "alienat= and standat= are three whole numbers with commas between them, x,y,z in mm, as the level has them";
@@ -537,16 +539,37 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 	if (WordIs(place, nameLength, "looksun"))
 	{
 		// looksun=<seconds>: at the end of a walk he follows the sun (read here for the same reason as the rest; added 2026-12-05)
+		// 1 to 1800, half an hour: raised from 600 on 2026-12-08, so a memory run of 20 minutes or more faces the sun, or a star system's
+		// pair's middle (looksystem=pair), all the way. A run with no walk ends when its look ends, so the look is the run's length
 		if (plan->lookSunSeconds)
 		{
 			return kHudsonRefusedAskedTwice;
 		}
 
-		if (!ReadNumber(value, valueLength, &plan->lookSunSeconds) || plan->lookSunSeconds < 1 || plan->lookSunSeconds > 600)
+		if (!ReadNumber(value, valueLength, &plan->lookSunSeconds) || plan->lookSunSeconds < 1 || plan->lookSunSeconds > 1800)
 		{
 			return kHudsonRefusedLookSun;
 		}
 
+		return 0;
+	}
+
+	if (WordIs(place, nameLength, "looksystem"))
+	{
+		// looksystem=pair (added 2026-12-08 for the AvP port): looksun= follows the middle the level's star system's two stars go round
+		// instead of the sun, so a film shows them both going round it ("All tests for binaries must face the gravity midpoint"; sun_light.h,
+		// SunLight_WayToSystemMiddle)
+		if (plan->lookSystemPair)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "pair"))
+		{
+			return kHudsonRefusedLookSystem;
+		}
+
+		plan->lookSystemPair = true;
 		return 0;
 	}
 
@@ -2924,7 +2947,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 			WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
-			WordIs(place, nameLength, "save") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") ||
+			WordIs(place, nameLength, "save") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
 			WordIs(place, nameLength, "walklook"))
 		{
 			// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
@@ -3612,6 +3635,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->walkLookSeconds != 0 && plan->lookSunSeconds != 0)
 	{
 		return kHudsonRefusedWalkLookWithLookSun;
+	}
+
+	if (plan->lookSystemPair && plan->lookSunSeconds == 0)
+	{
+		return kHudsonRefusedLookSystemWithoutLookSun;
 	}
 
 	// A fight needs rooms=1 (above), so rooms > 0 covers a walk with a fight too

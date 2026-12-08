@@ -593,6 +593,39 @@ namespace SunSums
 
 	static_assert(kHoleTurnsAMinute >= 1 && kHoleTurnsAMinute <= kMostPulsarTurns, "the gas turns at least once a minute, and no faster than a pulsar may flash");
 
+	// A BLACK HOLE IN A STAR SYSTEM IS DRAWN TO ITS DISTANCE (asked for 2026-12-08: "put this blackhole 50% smaller (further away) ... everything
+	// could be twice as far"). A hole for a sun is drawn kHoleWidth wide whatever its distance. In a star system its record gives it a size, so
+	// it is drawn by how wide that size looks from the map, against a PICKED CALIBRATION, kHoleCalibrationDegrees: a hole that looks that wide
+	// is drawn kHoleWidth wide, exactly as the gold standard was (the first proof map's hole looked 8.5 degrees wide). A disc is drawn by the
+	// square root of its width (DiscDrawnFor), so the width goes by the square of the ratio, and the hole's size on the screen by the ratio
+	// itself: twice as far, half as big. The ratio is held to a quarter to four times, so a record's size can never draw the hole as a dot or
+	// fill the sky with it; a size that is not a number, none, under 0 or not finite draws it at the calibration's width
+	double const kHoleCalibrationDegrees = 8.5;
+	double const kHoleLeastRatio = 0.25;
+	double const kHoleMostRatio = 4.0;
+
+	inline float HoleWidthInASystem(double degrees)
+	{
+		if (!(degrees > 0.0) || !(degrees < 1.0e30))
+		{
+			return kHoleWidth;
+		}
+
+		double const ratio = degrees / kHoleCalibrationDegrees;
+		double const held = (ratio < kHoleLeastRatio) ? kHoleLeastRatio : (ratio > kHoleMostRatio) ? kHoleMostRatio : ratio;
+
+		return kHoleWidth * (float)(held * held);
+	}
+
+	// THE BODIES BEHIND A BLACK HOLE ARE DRAWN BEFORE ITS PASS (2026-12-08). A black hole's pass bends the frame as drawn so far and hides what
+	// lies behind its shadow (lightHole.psh, lightBend.fxh). So under a hole, a body farther than it is drawn first, into the frame its pass
+	// bends and hides, and every nearer body after it, over it: a painter's order, with the hole at its own distance. Under any other sun every
+	// body is drawn after its pass, as before. A distance that is not a number is drawn after the pass
+	inline bool DrawnBeforeTheSunsPass(double bodyKm, double sunKm, bool sunIsAHole)
+	{
+		return sunIsAHole && bodyKm > sunKm;
+	}
+
 	// How far the gas round a black hole has turned at this many milliseconds on a clock: 0 to just under 1. A turn takes
 	// 60000 / kHoleTurnsAMinute milliseconds, rounded down to a whole number, so the turn is the clock's remainder over it, and comes
 	// round to exactly 0 however long the clock has run. The largest remainder over the turn is under 1 as a float too: 59,999 over
@@ -1844,6 +1877,17 @@ float SunLight_PulseNow();
 void SunLight_SetHole(bool hole);
 bool SunLight_IsHole();
 
+// How much of a star system's sun the bodies in front of it cover on the screen this moment, 0 to 1 (each star at the width it is drawn):
+// while over 0, the frame is copied after the sun's pass, so a body in front of the sun shows the sky there, never a black star
+// (3dc/pixel_lights.cpp, PixelLights_AddSun and PixelLights_AddSkyBodies; added 2026-12-08)
+float SunLight_SunCovered();
+
+// Whether a body of a star system on the sky hides a star of the level's night sky at this way from the eye (the game's world: x east,
+// y down, z north; any length), each body at the width the bodies' pass draws it (DrawTheSystemsBodies; added 2026-12-08). The starfield
+// leaves such a star out (kshape.cpp, RenderStarfield), so a body by day, whose face lets the air behind it through, never lets the stars
+// through as an eclipse brings them out. False with no star system on, and for a way that is no way (EclipseSums::HidesTheStar)
+bool SunLight_HidesTheStar(const float *way);
+
 // Which of the two looks a pulsar's jets have (asked for 2026-12-06: "if making a change make an alt version"). 1, the first: the
 // beams and the star's point stay at full brightness through the whole turn, and the halo round the point flashes with the star's
 // light (changed 2026-12-06: until then the beams dimmed too, and were nearly gone when they lay across the view). 2: the halo is
@@ -1873,7 +1917,9 @@ void SunLight_SetDots(int dots);
 // black hole at "10% of its light" over a night of stars). The level's sky is a picture with a colour of its own, which no star
 // changes; a star left a tenth of its light over that sky is a dim star in broad day. So a look that asks for a share of the
 // star's light (-rendersunshare) leaves the sky's picture the same share, on the dome only (per-pixel frames; the Gouraud sheet
-// is the classic look and is not touched). 1, all of it, unless asked; a share that is not a number counts as 1.
+// is the classic look and is not touched). 1, all of it, unless asked; a share that is not a number counts as 1. SunLight_SkyLeft gives
+// that share less the part of the sun a star system's nearer bodies cover this moment (ruled 2026-12-08: "Sky darkens too"), so the sky
+// goes dark in a total eclipse and its stars come out.
 void SunLight_SetSkyLeft(float share);
 float SunLight_SkyLeft();
 
@@ -1888,12 +1934,27 @@ float SunLight_HeightNow();
 // The way TO the sun this moment, one unit long, in the world (the game's y grows downward): three numbers
 void SunLight_WayNow(float *way);
 
+// THE MIDDLE A STAR SYSTEM GOES ROUND (added 2026-12-08 for the AvP port, for Hudson's looksystem=pair: every binary's test faces it): the
+// way from the eye to the system's middle, the point its bodies on the middle go round (a pair's centre of mass), as this frame's sums
+// have it, one unit long, in the world. False when no system is on. And the look's check, into line (room bytes): how far aim (one unit
+// long, in the world) is off that middle, and each star's distance from the middle and from aim, in degrees, with the first star's share
+// of the two from the middle (which is the OTHER star's share of the mass)
+bool SunLight_WayToSystemMiddle(float *way);
+void SunLight_WayToSystemMiddle_Check(const float *aim, char *line, int room);
+
 // Does the sun or its dusk light anything this moment? Not when it is off, and not at night (kTwilightEnds degrees under the horizon).
 bool SunLight_LightsNow();
 
 // Are the stars out of sight this moment? By day and in early dusk; they come out half way through dusk. Never under a star left a
 // quarter of its light or less (SunLight_SetSkyLeft): that is a night with a dim star in it, and the level's stars show behind it.
 bool SunLight_HidesTheStars();
+
+// How much of the level's stars show this moment, 0 to 1 (a look proof, 2026-12-08: his "Smooth fade" of an eclipse, the stars fading in
+// as the sky darkens). All of them at night, with the sun off, under a black hole, and under a star whose own share is a quarter or less
+// (SunLight_SetSkyLeft: that little light is a night). By day none, until a body in front of a star
+// system's sun leaves a quarter of the stars' light or less (SunLight_SkyLeft); from there they come out smoothly as the light goes, all
+// of them with none left. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright (d3d_render.cpp, SkyLook_StarsShown).
+float SunLight_StarsShow();
 
 // A DAY THAT RUNS BY ITSELF: the sun goes round by the clock, one whole day in this many seconds of real time, at this latitude,
 // starting at this minute after midnight. 0 seconds stops it where it is. The sun keeps its strength and colour. SunLight_DayIsRunning
@@ -1941,6 +2002,15 @@ namespace StarSystem
 
 void SunLight_SetSystem(const StarSystem::System *system);
 bool SunLight_SkyBodiesUp();
+// THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether every star of the system but the sun lights
+// the map, whether the second sun casts its own shadows (when it doesn't, it gives the soft light of the stars after it), and how many times
+// as strongly they light it, 1 to 100 (anything else, or a number that isn't one, is 1). All three as they start unless second_sun.h's
+// launch words, for a test run's controls, say otherwise (winmain.cpp).
+void SunLight_SetOtherStars(bool light, bool shadows, float boost);
+// THE PULSAR'S STAND-IN (pulsar_stand_in.h; added 2026-12-08 for the AvP port): the name of the star system's body that is the pulsar, as
+// the launch words give it (asked false for none), and how many times a minute it turns. Matched against each system as it is put on
+// (SunLight_SetSystem); a turns not 1 to the most is the default
+void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns);
 
 // A PROOF, NEVER MERGED (2026-12-08, for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
 // last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyAt's
@@ -1980,9 +2050,10 @@ bool SunLight_ForThisFrame(IDirect3DDevice9 *device, float *numbers, IDirect3DTe
 // lightHole.psh's c11 to c20.
 const float *SunLight_SkyLook();
 
-// How many numbers each body of a star system takes for shaders/lightSkyBody.psh: seven lines of four, its c1 to c7 (sun_light.cpp works
-// them out, pixel_lights.cpp PixelLights_AddSkyBodies sends them; added 2026-12-08 for the AvP port)
-static const int kSkyBodyNumbers = 7 * 4;
+// How many numbers each body of a star system takes for shaders/lightSkyBody.psh: eleven lines of four, its c1 to c7 and then its c17 to
+// c20, the sun's disc behind it and the eclipse's look (sun_light.cpp works them out, pixel_lights.cpp PixelLights_AddSkyBodies sends them;
+// added 2026-12-08 for the AvP port, the last four the same day for an eclipse)
+static const int kSkyBodyNumbers = 11 * 4;
 
 // Adds the sun's light to the frame. depth is the frame's picture of how far away each pixel is; the other two surface pictures must be
 // this frame's. It changes the card's settings and puts back only where the card draws to: the caller saves and restores the rest.

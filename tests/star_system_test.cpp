@@ -1206,6 +1206,47 @@ static void TestStarKinds()
 	      "the table's ends: a white dwarf 11,688 km wide, a red supergiant 1,057,464,000 km");
 }
 
+// HOW MUCH OF A SUN A NEARER BODY COVERS (SunCovered; ruling 3: "a moon in front of a sun dims the map's light by the part it covers"):
+// known answers. A sun 1 degree across, straight ahead; bodies set by how far their middle is from the sun's and how wide they are, nearer
+// or farther than it. Two equal discs whose middles are one radius apart overlap 2 acos(1/2) - (sqrt 3)/2 of a radius squared, 0.3910 of
+// either disc (the lens's area); a disc a fifth as wide inside the sun covers (1/5)^2 = 0.04 of it
+static StarSystem::InTheSky SkyBody(int body, double offDegrees, double width, double distanceKm)
+{
+	StarSystem::InTheSky sky;
+
+	memset(&sky, 0, sizeof(sky));
+	sky.body = body;
+	sky.kind = (body == 0) ? StarSystem::kStar : StarSystem::kMoon;
+	sky.width = width;
+	sky.distanceKm = distanceKm;
+	sky.way[0] = (float)sin(offDegrees * StarSystem::kDegree);
+	sky.way[1] = 0.0f;
+	sky.way[2] = (float)cos(offDegrees * StarSystem::kDegree);
+	return sky;
+}
+
+static void TestSunCovered()
+{
+	printf("HOW MUCH OF A SUN IS COVERED\n");
+
+	StarSystem::InTheSky const sun = SkyBody(0, 0.0, 1.0, 1e8);
+	double const lens = (2.0 * acos(0.5) - sqrt(3.0) / 2.0) / kPi;
+	auto covered = [&](std::vector<StarSystem::InTheSky> bodies)
+	{
+		bodies.insert(bodies.begin(), sun);
+		return StarSystem::SunCovered(bodies.data(), (int)bodies.size(), 0);
+	};
+
+	Check(covered({ SkyBody(1, 5.0, 0.5, 1e6) }) == 0.0, "a body 5 degrees off, half a degree wide: none of the sun covered");
+	Check(fabs(covered({ SkyBody(1, 0.0, 2.0, 1e6) }) - 1.0) < 1e-9, "a body twice as wide, straight in front of it: all of it");
+	Check(fabs(covered({ SkyBody(1, 0.5, 1.0, 1e6) }) - lens) < 0.01, "a body as wide, its middle one radius off: " + std::to_string(lens) + " of it, the lens (within 0.01)");
+	Check(fabs(covered({ SkyBody(1, 0.5, 1.0, 1e6), SkyBody(2, 0.5, 1.0, 2e6) }) - lens) < 0.01, "two such bodies over the same part: counted once");
+	Check(fabs(covered({ SkyBody(1, 0.2, 0.2, 1e6) }) - 0.04) < 0.003, "a body a fifth as wide, wholly on it: 0.04 of it (within 0.003)");
+	Check(covered({ SkyBody(1, 0.0, 2.0, 2e8) }) == 0.0, "a body wider than it but farther away, behind it: none covered");
+	Check(fabs(covered({ SkyBody(1, -0.5, 1.0, 1e6), SkyBody(2, 0.5, 1.0, 1e6) }) - 2.0 * lens) < 0.02,
+	      "two bodies covering its two sides, not overlapping each other there: the two lenses added (within 0.02)");
+}
+
 int main()
 {
 	TestTheGoodRecord();
@@ -1215,6 +1256,7 @@ int main()
 	TestRandomBytes();
 	TestTheSums();
 	TestStarKinds();
+	TestSunCovered();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;

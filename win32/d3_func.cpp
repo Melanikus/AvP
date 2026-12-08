@@ -54,6 +54,8 @@
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   the screen list's buffers hold 65536 corners, 16384 quads, the most its 16-bit index numbers reach: the level editor draws every letter of
 //   its panels as a quad, and at 2560 x 1440 they filled the 4096 the game had, so letters and boxes were left out. The game draws as it did.
+// Modified 2026-12-06 for the AvP port:
+//   the gun and the hands with the sun on them load a pair of shaders of their own (d3d_render.cpp, THE SUN ON THE GUN)
 #include "d3_func.h"
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "underwater_view.h"   // the look under AvPx's water: its pair of shaders, loaded with the others (added 2026-12-05 for the AvP port)
@@ -2993,6 +2995,9 @@ bool InitialiseDirect3D()
 	d3d.lightWaterEffect = d3d.effectSystem->Add("lightWater", "lightWater.vsh", "lightWater.psh", d3d.waterEdgeDecl);
 	// and the same with the sun on it (added 2026-12-05 for the AvP port): a folder or a card without it: the lit water takes no sun, as before
 	d3d.lightWaterSunEffect = d3d.effectSystem->Add("lightWaterSun", "lightWater.vsh", "lightWaterSun.psh", d3d.waterEdgeDecl);
+	// the gun and the hands with the sun on them (added 2026-12-06 for the AvP port; a first look): the main layout, the gun's own; a folder or a card
+	// without them: the gun takes no sun, as before
+	d3d.lightGunSunEffect = d3d.effectSystem->Add("lightGunSun", "lightGun.vsh", "lightGunSun.psh", d3d.mainDecl);
 	// the look under AvPx's water (added 2026-12-05 for the AvP port): underwater.vsh with underwater.psh; a folder without them goes without it, and the log says so
 	Underwater_LoadEffect();
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
@@ -3028,6 +3033,12 @@ bool InitialiseDirect3D()
 	// a star system's other bodies on the sky, a proof (3dc/star_system.h; added 2026-12-08 for the AvP port). Its file's name starts "light",
 	// so it is made as shader model 3 (shader_model.h)
 	d3d.skyBodyEffect = d3d.effectSystem->Add("lightSkyBody", "shadowBlur.vsh", "lightSkyBody.psh", d3d.mainDecl);
+	// THE PULSAR'S OWN LENS (3dc/sun_light.cpp): the pulsar's own picture bent round the hole; made as shader model 3, as above
+	d3d.lensBodyEffect = d3d.effectSystem->Add("lightLensBody", "shadowBlur.vsh", "lightLensBody.psh", d3d.mainDecl);
+	// A STAR SYSTEM'S PULSAR (3dc/sun_light.cpp): drawn by a shader of its own in every drawing of it; made as shader model 3, as above
+	d3d.skyPulsarEffect = d3d.effectSystem->Add("lightSkyPulsar", "shadowBlur.vsh", "lightSkyPulsar.psh", d3d.mainDecl);
+	// THE ECLIPSE'S LOOK (3dc/pixel_lights.cpp): drawn after the body covering the sun most and any other on its disc; made as shader model 3, as above
+	d3d.skyEclipseEffect = d3d.effectSystem->Add("lightSkyEclipse", "shadowBlur.vsh", "lightSkyEclipse.psh", d3d.mainDecl);
 	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 
