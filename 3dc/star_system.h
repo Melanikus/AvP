@@ -275,19 +275,22 @@ namespace StarSystem
 		return true;
 	}
 
-	// A BODY'S REAL TURN (layout 2): the names only, answering 0, so the new rows fail first; the next commit gives them their sums
+	// A BODY'S REAL TURN (layout 2): a map maker may speed a turn up for the look ("cheat real universe for effect", asked for
+	// 2026-12-08), but the record must say by how much, so it is never taken for real. The record holds how long one turn would take by
+	// Kepler's law (realTurn), as the map maker worked it out: no masses are in it, so nothing here can. From its turn to kMostSpeedUp
+	// times its turn: sped up 1 to 100 times, never slowed. 0 for a body standing still, and 0 for a layout-1 body: not said.
 	int const kMostSpeedUp = 100;
 
+	// How long one turn would take by Kepler's law, in system hours; 0: not said
 	inline double RealTurnHours(const Body &body)
 	{
-		(void)body;
-		return 0.0;
+		return (double)body.realTurn / 100.0;
 	}
 
+	// How many times faster than real it goes round: 1 at real speed; 0: not said (or it doesn't go round)
 	inline double SpeedUp(const Body &body)
 	{
-		(void)body;
-		return 0.0;
+		return (body.realTurn > 0 && body.turn > 0) ? (double)body.realTurn / (double)body.turn : 0.0;
 	}
 
 	inline bool Between(int value, int lowest, int highest)
@@ -310,7 +313,8 @@ namespace StarSystem
 	//     its colour 0 to 255; its closest point 0 to kMostRadius, and its farthest from its closest to kMostRadius; a closest point of 0
 	//     only round the middle, and only with a farthest of 0 (it stands still there); its closest point clears its parent (from middle
 	//     to middle, farther than their two half-widths); a body on an orbit takes time to go round it; its turn and its day are 0 to
-	//     kMostHundredths; its angles are 0 to kMostAngle, and its tilts 0 to kMostTilt; a star's heat is kLeastHeat to kMostHeat, and a
+	//     kMostHundredths; its real turn (layout 2) is its turn to kMostSpeedUp times it, and 0 for a body standing still; its angles are
+	//     0 to kMostAngle, and its tilts 0 to kMostTilt; a star's heat is kLeastHeat to kMostHeat, and a
 	//     planet's or a moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood);
 	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star), and it spins (a day over 0);
 	//   - the system has at least one star.
@@ -480,6 +484,7 @@ namespace StarSystem
 				one.farthest = one.closest;
 				one.closestAngle = 0;
 				one.heat = (one.kind == kStar) ? kOurSunHeat : 0;
+				one.realTurn = 0;
 				memset(one.picture, 0, sizeof(one.picture));
 			}
 			else
@@ -487,6 +492,7 @@ namespace StarSystem
 				one.farthest = NumberAt(at, kFarthestAt);
 				one.closestAngle = NumberAt(at, kClosestAngleAt);
 				one.heat = NumberAt(at, kHeatAt);
+				one.realTurn = NumberAt(at, kRealTurnAt);
 				memcpy(one.picture, at + kPictureAt, kPictureNameBytes);
 			}
 
@@ -534,6 +540,18 @@ namespace StarSystem
 			if (one.closest > 0 && one.turn == 0)
 			{
 				return refuse("a body on an orbit takes no time to go round it");
+			}
+
+			// the real turn (layout 2 and later; a layout-1 body's is 0, not said): from the turn to kMostSpeedUp times it, the sum in 64 bits
+			if (!firstLayout && one.closest > 0
+				&& !(one.realTurn >= one.turn && (int64_t)one.realTurn <= (int64_t)kMostSpeedUp * (int64_t)one.turn && one.realTurn <= kMostHundredths))
+			{
+				return refuse("a body's real turn is under its turn, over 100 times it, or past 20 million hours");
+			}
+
+			if (one.closest == 0 && one.realTurn != 0)
+			{
+				return refuse("a body standing still has a real turn: it must be 0");
 			}
 
 			if (!Between(one.startAngle, 0, kMostAngle) || !Between(one.node, 0, kMostAngle) || !Between(one.closestAngle, 0, kMostAngle))
@@ -651,6 +669,7 @@ namespace StarSystem
 			PutNumber(at, kHeatAt, one.heat);
 			PutNumber(at, kFarthestAt, one.farthest);
 			PutNumber(at, kClosestAngleAt, one.closestAngle);
+			PutNumber(at, kRealTurnAt, one.realTurn);
 			// the picture's name as it is, all its bytes: Read judges it
 			memcpy(at + kPictureAt, one.picture, kPictureNameBytes);
 		}
