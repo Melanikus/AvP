@@ -27,6 +27,7 @@
 #include "renderer.h"
 #include "logString.h"
 #include "star_system.h"   // the star kinds' colours, for the globe's stars (StarSystem::StarKindNumber)
+#include "hole_gas.h"      // a black hole's turning gas, its picture made in code (HoleGas::Make), for editorHoleBall.psh
 #include "editor_sky_map.h"
 
 #include <math.h>
@@ -48,6 +49,8 @@ namespace
 	effectID_t globeEffect = kNullEffectID;  // editorBall.vsh with editorStarGlobe.psh
 	bool shadersTried = false;               // both are tried once a card; one that can't be made is said once
 	IDirect3DTexture9 *kindsPicture = 0;     // the star kinds' colours for the globe (MakeTheKindsPicture)
+	IDirect3DTexture9 *holeGasPicture = 0;   // a black hole's turning gas (HoleGasPictureMade)
+	bool holeGasTried = false;               // tried once a card; one that can't be made is said once
 
 	// THE GLOBE'S SIZE: kGlobeRows bands from pole to pole, each cut into kGlobeColumns faces round, two triangles each. Enough that its
 	// faces' straight edges never show: each pixel finds its own way from them (editorBall.vsh), and the stars are made from that way
@@ -109,7 +112,7 @@ namespace
 		{ "editorBall", "editorBall.psh", false, 1.0f },                // a planet or a moon
 		{ "editorBall", "editorBall.psh", false, 1.0f },                // a gas giant
 		{ "editorPulsarBall", "editorPulsarBall.psh", true, kGlowReach },  // a pulsar: a star, with its beams (its own shader)
-		{ "editorHoleBall", "editorHoleBall.psh", false, 1.0f },        // a black hole: its shadow, its ring and its gas (its own shader)
+		{ "editorHoleBall", "editorHoleBall.psh", true, 4.0f },         // a black hole: its shadow, then its ring, gas and glow as its second part (its own shader)
 	};
 
 	effectID_t kindEffect[kEditorBallLooks] = { kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID };
@@ -227,6 +230,61 @@ namespace
 
 		kindsPicture->UnlockRect(0);
 		return true;
+	}
+
+	// A BLACK HOLE'S GAS PICTURE (3dc/hole_gas.h, shaders/holeGas.fxh): made the first time a hole is drawn on this card, on the managed pool
+	// as the sky's own is (pixel_lights.cpp, HoleGasPicture, whose making this copies: a picture of its own here, let go with this file's
+	// shaders, EditorSkyMap_LetGo). If it can't be made, a picture of one texel stands in, red 128 and alpha 255, which holeGas.fxh reads as
+	// the gas as bright as it is without a picture, as the sky's does; if even that can't be, the log says so once, and the gas reads faint
+	IDirect3DTexture9 *PictureOf(LPDIRECT3DDEVICE9 device, UINT width, UINT height, std::vector<uint32_t> const &texels)
+	{
+		IDirect3DTexture9 *picture = 0;
+		D3DLOCKED_RECT locked = {};
+
+		if (width == 0 || height == 0 || texels.size() != (size_t)width * height ||
+			FAILED(device->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &picture, NULL)) || !picture)
+		{
+			return 0;
+		}
+
+		// each row as the card lays it out: a row can take more room than its texels (its pitch), never less
+		if (FAILED(picture->LockRect(0, &locked, NULL, 0)) || !locked.pBits || locked.Pitch < 0 || (UINT)locked.Pitch < width * sizeof(uint32_t))
+		{
+			picture->Release();
+			return 0;
+		}
+
+		for (UINT row = 0; row < height; row++)
+		{
+			memcpy((unsigned char *)locked.pBits + (size_t)row * (size_t)locked.Pitch, &texels[(size_t)row * width], width * sizeof(uint32_t));
+		}
+
+		picture->UnlockRect(0);
+		return picture;
+	}
+
+	IDirect3DTexture9 *HoleGasPictureMade(LPDIRECT3DDEVICE9 device)
+	{
+		if (!holeGasTried)
+		{
+			std::vector<uint32_t> texels;
+
+			holeGasTried = true;
+			HoleGas::Make(texels);
+			holeGasPicture = PictureOf(device, (UINT)HoleGas::kAround, (UINT)HoleGas::kAcross, texels);
+
+			if (!holeGasPicture)
+			{
+				holeGasPicture = PictureOf(device, 1, 1, std::vector<uint32_t>(1, 0xFF800000u));
+			}
+
+			if (!holeGasPicture)
+			{
+				LogString("the level editor's Sky Map: the card couldn't make the picture of a black hole's gas, so its gas is drawn faint (said once)");
+			}
+		}
+
+		return holeGasPicture;
 	}
 
 	// Both shaders, tried once a card; false when the balls' can't be made (the editor then draws its plain solids)
@@ -711,6 +769,10 @@ namespace
 		// A PULSAR, as the sky gives one to lightSkyPulsar.psh (sun_light.cpp, THE PULSAR): its axis is the way one of its beams points (the
 		// other opposite), given in c7.xyz AS THE CAMERA SEES IT, not on its face; and its beams' size in c4.w (EditorBall::extra[0], 0: none)
 		bool const pulsar = ball.look == kEditorBallPulsar;
+
+		// A BLACK HOLE drawn by the plain ball's shader (its own couldn't be made: EffectFor) is drawn black, a dark ball, never a lit one
+		bool const holeAsPlain = ball.look == kEditorBallHole && effect == ballEffect;
+		unsigned int const colour = holeAsPlain ? 0u : ball.colour;
 		float const beam[3] = { axisKnown ? (float)axisWay[0] : 0.0f, axisKnown ? (float)axisWay[1] : 0.0f, axisKnown ? (float)axisWay[2] : 0.0f };
 
 		// the sky's c1 to c7 (lightSkyBody.psh's list), then this shader's c8: the ball's middle in the view and its radius
@@ -722,13 +784,27 @@ namespace
 			{ (float)up[0], (float)up[1], (float)up[2], ball.look == kEditorBallGiant ? 1.0f : (pulsar ? ball.extra[0] : 0.0f) },
 			{ lightOnFace[0], lightOnFace[1], lightOnFace[2], darkSide },
 			// the sky's own light in front of it: none, in space (the sky's night)
-			{ (float)((ball.colour >> 16) & 255u) / 255.0f, (float)((ball.colour >> 8) & 255u) / 255.0f, (float)(ball.colour & 255u) / 255.0f, 0.0f },
+			{ (float)((colour >> 16) & 255u) / 255.0f, (float)((colour >> 8) & 255u) / 255.0f, (float)(colour & 255u) / 255.0f, 0.0f },
 			{ pulsar ? beam[0] : axisOnFace[0], pulsar ? beam[1] : axisOnFace[1], pulsar ? beam[2] : axisOnFace[2], 0.0f },
 			{ (float)one.middle[0], (float)one.middle[1], (float)one.middle[2], (float)radius },
 		};
 
 		device->SetPixelShaderConstantF(1, &numbers[0][0], 8);
 		device->SetPixelShaderConstantF(11, ball.extra, 1);
+
+		// A BLACK HOLE's gas picture on s7, where holeGas.fxh reads it, wrapped round the disc and held across it, as the sky's (pixel_lights.cpp
+		// puts it there the same way). The state block put back after the balls (EditorSkyMap_Draw) takes it off again
+		if (ball.look == kEditorBallHole && !holeAsPlain)
+		{
+			int const kHoleGasSampler = 7;
+
+			device->SetTexture(kHoleGasSampler, HoleGasPictureMade(device));
+			device->SetSamplerState(kHoleGasSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kHoleGasSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kHoleGasSampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+			device->SetSamplerState(kHoleGasSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+			device->SetSamplerState(kHoleGasSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+		}
 
 		// the square round it, facing the camera, at its middle's depth. The look at its disc's edge (or its glow's) is reach off the
 		// look at its middle, as the shader measures it on the card (kGlowReach of its radius there for a star's glow); the body is
@@ -833,6 +909,14 @@ void EditorSkyMap_LetGo()
 		kindsPicture->Release();
 		kindsPicture = 0;
 	}
+
+	if (holeGasPicture)
+	{
+		holeGasPicture->Release();
+		holeGasPicture = 0;
+	}
+
+	holeGasTried = false;
 
 	ballEffect = kNullEffectID;
 	globeEffect = kNullEffectID;
