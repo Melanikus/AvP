@@ -626,6 +626,78 @@ static void TestTheHoleInAStarSystem()
 		"SunLight_SetSystem gives the sun its star's colour only when it is not a black hole, which keeps the level's own sun record's");
 }
 
+// A BODY IN FRONT OF A BLACK HOLE HIDES ALL BEHIND ITS DISC (2026-12-08). The sky under a hole is a night at every hour (sun_light.cpp,
+// AirColourLeft and SunLight_HidesTheStars), so no sky's glow lies in front of a body there. DrawTheSystemsBodies gives lightSkyBody.psh
+// that share of the sky's light in front of a body (its dayShare, c6.w), and the shader hides less of what is behind the body the more of
+// it there is (kDayHides). Gone by the hole's height alone, a hole high in the sky made every body there see-through: the hole's gas and
+// shadow, and the stars, showed through a body in front of them. So under a hole the share is 0 at every hour: a line as written
+static void TestABodyInFrontOfAHole()
+{
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string::size_type const from = sun.find("static void DrawTheSystemsBodies(");
+	std::string::size_type const to = (from == std::string::npos) ? std::string::npos : sun.find("\n}", from);
+	std::string const bodies = (to == std::string::npos) ? std::string() : sun.substr(from, to - from);
+
+	Check(!bodies.empty(), "sun_light.cpp's DrawTheSystemsBodies is read");
+	Check(bodies.find("float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;")
+			!= std::string::npos,
+		"under a black hole no sky's light lies in front of a body, at any hour, so a body in front of the hole hides all behind its disc");
+}
+
+// THE PULSAR HAS ITS OWN SHADER, AND COVERS NOTHING (2026-12-08). The bodies' shader, lightSkyBody.psh, with the eclipse's look in it, and
+// the pulsar's disc, beams, small ball and own picture together were past the card's 512 steps, so the pulsar is drawn by a shader of its
+// own, lightSkyPulsar.psh, in every drawing of it, and lightSkyBody.psh holds none of it. That shader has no eclipse's look: the pulsar, a
+// star about 20 km across, hides no disc behind it and draws no eclipse's light. The cover is the drawn one (eclipse_sums.h), so the pulsar
+// is 0 wide wherever a cover is measured: the stars' covers (drawnSky, and the stars' mask's halves from them), the body covering the sun
+// most, and whether that cover is whole. Each a line as written
+static void TestThePulsarHasItsOwnShaderAndCoversNothing()
+{
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
+	std::string const card = ReadSourceFile("win32/d3_func.cpp");
+	std::string const body = ReadSourceFile("shaders/lightSkyBody.psh");
+	std::string const pulsar = ReadSourceFile("shaders/lightSkyPulsar.psh");
+	char const *const sunLines[] = {
+		"return (sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);",
+		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\r\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
+		"double const half = systemDrawnHalf[which];",
+		"CoverWidthOf(sky) > 0.0 && apart < (CoverWidthOf(sky) + DrawnWidthOf(sun)) / 2.0 && apart < coverApart)",
+		"bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && CoverWidthOf(systemSky[coverBody]) >=" };
+
+	Check(!sun.empty() && !lights.empty() && !card.empty() && !body.empty() && !pulsar.empty(),
+		"sun_light.cpp, pixel_lights.cpp, d3_func.cpp, lightSkyBody.psh and lightSkyPulsar.psh are read");
+	CheckLines(sun, sunLines, (int)(sizeof(sunLines) / sizeof(sunLines[0])), "the pulsar is 0 wide in every cover and in the stars' mask (lines from 0)");
+	Check(card.find("d3d.skyPulsarEffect = d3d.effectSystem->Add(\"lightSkyPulsar\", \"shadowBlur.vsh\", \"lightSkyPulsar.psh\", d3d.mainDecl);")
+			!= std::string::npos,
+		"the card loads the pulsar's own shader");
+	Check(lights.find("d3d.effectSystem->SetActive((body == pulsarAt) ? d3d.skyPulsarEffect : d3d.skyBodyEffect);") != std::string::npos,
+		"the bodies' pass draws the pulsar with its own shader and every other body with the bodies' shader");
+	Check(pulsar.find("return float4(light * (shown * ownDisc) + onMap, hides * (shown * ownDisc));") != std::string::npos &&
+			pulsar.find("SunDisc") == std::string::npos && pulsar.find("eclipseLight") == std::string::npos,
+		"the pulsar's shader draws its disc, beams and light on the map, and no eclipse's look");
+	Check(body.find("OwnPicture") == std::string::npos && body.find("kJetLength") == std::string::npos && body.find("BallNoise") == std::string::npos,
+		"the bodies' shader holds nothing of the pulsar: no own picture, no beams, no small ball");
+}
+
+// THE PULSAR IS STILL COVERED (2026-12-08). The pulsar is 0 wide only as a coverer: a body in front of it still takes its light, as it takes
+// any star's ("each star's cover"). Its own cover is measured with its drawn width put back for that one measure (StarSystem::SunCovered
+// never counts the star it measures as one of its own coverers), so every other star still sees it 0 wide. And when the pulsar's own shader
+// can't be made, the pulsar isn't drawn, and the log says so once. Lines as written
+static void TestThePulsarIsStillCovered()
+{
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
+
+	Check(!sun.empty() && !lights.empty(), "sun_light.cpp and pixel_lights.cpp are read");
+	Check(sun.find("double const asCoverer = drawnSky[which].width;\r\n\r\n\t\tdrawnSky[which].width = DrawnWidthOf(systemSky[which]);\r\n"
+			"\t\tsystemCovered[which] = (which == sunEntry) ? systemSunCovered : StarSystem::SunCovered(drawnSky, systemSkyCount, which);\r\n"
+			"\t\tdrawnSky[which].width = asCoverer;") != std::string::npos,
+		"each star's own cover is measured at its drawn width, the pulsar's too, and it is 0 wide again for every other star's");
+	Check(lights.find("LogString(\"sky bodies: the pulsar's shader (lightSkyPulsar.psh) couldn't be made, so the pulsar isn't drawn (said once)\");")
+			!= std::string::npos,
+		"a pulsar left undrawn for want of its shader is said in the log, once");
+}
+
 int main()
 {
 	printf("The gas turning round a black hole\n");
@@ -636,6 +708,9 @@ int main()
 	TestTheWayItGoes();
 	TestNoBlinking();
 	TestTheHoleInAStarSystem();
+	TestABodyInFrontOfAHole();
+	TestThePulsarHasItsOwnShaderAndCoversNothing();
+	TestThePulsarIsStillCovered();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;

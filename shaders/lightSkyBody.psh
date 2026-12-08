@@ -7,6 +7,7 @@
 // plus what is there times one less its alpha; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). On a pixel of sky that looks elsewhere it
 // gives nothing. On a wall, a planet or a moon gives nothing; a star but the sun gives its light on the map (THE OTHER STARS' LIGHT ON THE
 // MAP, below; added 2026-12-08 for the AvP port, star system slice 5).
+// A star system's pulsar is drawn by lightSkyPulsar.psh instead, in every drawing of it (3dc/pixel_lights.cpp picks the shader for each body).
 //
 // THE REGISTERS, one list for every part of this pass (agreed 2026-12-08: whoever adds to the pass adds their lines here, so it stays whole).
 // Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s4 the sky picture; s8 the second sun's shadow picture.

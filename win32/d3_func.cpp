@@ -3033,6 +3033,10 @@ bool InitialiseDirect3D()
 	// a star system's other bodies on the sky, a proof (3dc/star_system.h; added 2026-12-08 for the AvP port). Its file's name starts "light",
 	// so it is made as shader model 3 (shader_model.h)
 	d3d.skyBodyEffect = d3d.effectSystem->Add("lightSkyBody", "shadowBlur.vsh", "lightSkyBody.psh", d3d.mainDecl);
+	// THE PULSAR'S OWN LENS (3dc/sun_light.cpp): the pulsar's own picture bent round the hole; made as shader model 3, as above
+	d3d.lensBodyEffect = d3d.effectSystem->Add("lightLensBody", "shadowBlur.vsh", "lightLensBody.psh", d3d.mainDecl);
+	// A STAR SYSTEM'S PULSAR (3dc/sun_light.cpp): drawn by a shader of its own in every drawing of it; made as shader model 3, as above
+	d3d.skyPulsarEffect = d3d.effectSystem->Add("lightSkyPulsar", "shadowBlur.vsh", "lightSkyPulsar.psh", d3d.mainDecl);
 	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 
