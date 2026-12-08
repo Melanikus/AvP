@@ -12377,6 +12377,9 @@ static void DrawTheStatusLineOfHudsonsPlay()
 // counter"): the star and the air on the screen now (SunLight_Label), in white letters 18 pixels tall on a black box at the top left,
 // so that a film says which sun it shows. Nothing unless -dev -rendersunlabel asked for it. With Hudson's play's line on as well, the
 // label goes under it.
+// A PROOF, NEVER MERGED (2026-12-08, for the level editor, which never shows the label: renderer.h R_SunLabelFramesDrawn): the frames the label was drawn in
+static int sunLabelFramesDrawn = 0;
+
 static void DrawTheSunsLabel()
 {
 	char const *const said = SunLight_Label();
@@ -12385,6 +12388,8 @@ static void DrawTheSunsLabel()
 	{
 		return;
 	}
+
+	sunLabelFramesDrawn = (sunLabelFramesDrawn < 1000000000) ? sunLabelFramesDrawn + 1 : sunLabelFramesDrawn;
 
 	char text[240];
 	int characters = 0;
@@ -12760,6 +12765,11 @@ void R_SetEditorWorldTriangles(const EditorWorldTriangle *triangles, int count)
 // A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; renderer.h): the triangles of slot 0 (R_SetEditorWorldTriangles) or slot 1 (a view drawn after the
 // main one). Any other slot is refused and changes nothing
 // A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; renderer.h): the box of the view drawn after the main one, while it is drawn
+int R_SunLabelFramesDrawn()
+{
+	return sunLabelFramesDrawn;
+}
+
 bool R_EditorLaterViewBox(int box[4])
 {
 	if (!editorLaterViewThisFrame || !editorMainBoxOn || editorMainBox[2] <= 0 || editorMainBox[3] <= 0)
