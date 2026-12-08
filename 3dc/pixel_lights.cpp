@@ -430,7 +430,7 @@ static void SetScreenConstant(LPDIRECT3DDEVICE9 device)
 	// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): a view drawn after the main one, into a box at (L, T) W by H, turns its
 	// pixels into rays across ITS box, not the window: the shaders' sum (lightShapes.fxh PositionHere: across = (x * s.x * 2 - 1) * s.z, up =
 	// (1 - y * s.y * 2) * s.w) gives exactly that with s.x = 1 / (W + 2L), s.z = tanX (W + 2L) / W, and the same down the box. Their reads of
-	// the surface pictures then land elsewhere, so that view's pictures are emptied whole (d3d_render.cpp R_EditorClearBox)
+	// the surface pictures then land elsewhere, so that view's pictures are emptied whole (d3d_render.cpp, as the view's box is cleared)
 	int box[4];
 
 	if (R_EditorLaterViewBox(box))
