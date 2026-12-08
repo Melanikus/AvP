@@ -96,6 +96,12 @@ namespace StarSystem
 	int const kMostHundredths = 2000000000;
 	int const kFewestPace = 10;
 	int const kMostPace = 3600000;
+
+	// THE CLOCK'S WHOLE NUMBERS MUST FIT A DOUBLE EXACTLY: a turn's whole, at most kMostHundredths times kMostPace (7.2 x 10^15), is turned
+	// into a double in TurnedNearestAt, which holds whole numbers exactly only up to 2^53 (9.0 x 10^15). Raising either limit past that
+	// would quietly lose the exactness near a closest point, so the build refuses it here
+	static_assert((int64_t)kMostHundredths * (int64_t)kMostPace < ((int64_t)1 << 53), "a turn's whole must fit a double exactly (TurnedNearestAt)");
+
 	int const kMostAngle = 35999;
 	int const kMostTilt = 18000;
 	int const kMostLatitude = 9000;
@@ -129,6 +135,8 @@ namespace StarSystem
 	int const kStarKinds = 14;
 	double const kOurSunWidthKm = 1391400.0;   // twice the IAU's nominal radius of our sun, 695,700 km
 
+	// Row which, 0 to kStarKinds - 1. An index outside that gives row 0, the O star, rather than nothing: a caller checks its index first,
+	// so a bad one is never taken for a pick
 	inline const StarKind &StarKindNumber(int which)
 	{
 		static const StarKind kinds[kStarKinds] =
@@ -378,10 +386,12 @@ namespace StarSystem
 	//     out. Its parent is the middle (-1) or a body before it, so no loop can be written. Its name is good; its size is 1 to kMostSizeKm;
 	//     its colour 0 to 255; its closest point 0 to kMostRadius, and its farthest from its closest to kMostRadius; a closest point of 0
 	//     only round the middle, and only with a farthest of 0 (it stands still there); its closest point clears its parent (from middle
-	//     to middle, farther than their two half-widths); a body on an orbit takes time to go round it; its turn and its day are 0 to
-	//     kMostHundredths; its real turn (layout 2) is its turn to kMostSpeedUp times it, and 0 for a body standing still; its angles are
+	//     to middle, farther than their two half-widths); its turn and its day are 0 to kMostHundredths; a body on an orbit takes time to go
+	//     round it; its real turn (layout 2) is its turn to kMostSpeedUp times it, and 0 for a body standing still; its angles are
 	//     0 to kMostAngle, and its tilts 0 to kMostTilt; a star's heat is kLeastHeat to kMostHeat, and a
 	//     planet's or a moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood);
+	//   - every body going round the middle clears every body standing still there, by the same sum as a parent (once all are read, as
+	//     either may come first);
 	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star), and it spins (a day over 0);
 	//   - the system has at least one star.
 	// A record longer than it says it needs is a later layout's: the bytes past what this one knows are skipped. Nothing is read outside
@@ -647,6 +657,24 @@ namespace StarSystem
 
 			one.used = true;
 			stars += (one.kind == kStar) ? 1 : 0;
+		}
+
+		// A BODY GOING ROUND THE MIDDLE CLEARS EVERY BODY STANDING STILL THERE, by the same sum a body clears its parent with (from middle to
+		// middle, farther than their two half-widths): a planet going round inside a sun at the middle would put the map in an endless night
+		// with nothing said. Checked once every body is read, as the one standing still may be listed before or after the one going round it
+		for (int still = 0; still < count; still++)
+		{
+			Body const &centre = system->bodies[still];
+
+			for (int round = 0; round < count && centre.used && centre.parent < 0 && centre.closest == 0; round++)
+			{
+				Body const &one = system->bodies[round];
+
+				if (one.used && one.parent < 0 && one.closest > 0 && 2000LL * (int64_t)one.closest <= (int64_t)centre.sizeKm + (int64_t)one.sizeKm)
+				{
+					return refuse("a body going round the middle comes inside a body standing still there");
+				}
+			}
 		}
 
 		Body const &standsOn = system->bodies[system->standsOn];
