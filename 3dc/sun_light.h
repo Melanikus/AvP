@@ -2025,6 +2025,11 @@ namespace StarSystem
 int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours);
 const char *SunLight_SystemBodyName(int body, int *length);
 
+// A PROOF, NEVER MERGED (2026-12-08, for the level editor's Sky Map: the pulsar's own ball, with its beams). Which body of the system on is
+// its pulsar, as the sky draws it (the stand-in's name, matched when the system was put on: SunLight_SetPulsarStandIn), -1 for none or with
+// no system on; and in *turned how far through its turn it is this moment, 0 to under 1, as the sky's beams stand (0 with none). Read only
+int SunLight_SystemPulsarNow(float *turned);
+
 // A PROOF, NEVER MERGED (2026-12-08, for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
 // in its own steps (star_system.h ClockAt): SunLight_SystemClockNow reads it this moment (0 with no system on); SunLight_SystemClockSet makes it
 // read clock from now on, running on from there (or held there, if held); SunLight_SystemClockHold holds it still (true) or lets it run on

@@ -1155,6 +1155,19 @@ const char *SunLight_SystemBodyName(int body, int *length)
 	return name;
 }
 
+// A PROOF, NEVER MERGED (2026-12-08, the level editor's Sky Map: the pulsar's ball, sun_light.h): the pulsar the sky draws, read only
+int SunLight_SystemPulsarNow(float *turned)
+{
+	int const pulsar = systemOn ? systemPulsar : -1;
+
+	if (turned)
+	{
+		*turned = (pulsar >= 0) ? PulsarTurnedAt(GetTickCount64()) : 0.0f;
+	}
+
+	return pulsar;
+}
+
 void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns)
 {
 	pulsarAsked = asked && name != 0;
