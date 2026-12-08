@@ -107,7 +107,7 @@ namespace
 		}
 
 		// The game only ever writes a plain file here. A link of any kind (a symbolic link, or another "reparse point") was put there by
-		// something else, so it's refused as a link, whatever it points at (Primary's read of caddf2d1, Tao 3).
+		// something else, so it's refused as a link, whatever it points at (Primary's read of 8b0dcf55, Tao 3).
 		BY_HANDLE_FILE_INFORMATION about;
 
 		if (!GetFileInformationByHandle(file, &about))

@@ -257,7 +257,7 @@ static void TestBadPlans()
 	Refused("-hudson level=invasion frames=5 machine=shared net=host save=5", kHudsonRefusedSaveInANetGame);
 	Refused("-hudson level=invasion frames=5 machine=shared net=join save=5", kHudsonRefusedSaveInANetGame);
 	Refused("-hudson level=derelict frames=5 custommap=My_map save=5", kHudsonRefusedSaveOnACustomMap);
-	// Drake's MUST 1 on e381dcf3: class= and listplace= start a skirmish, which the game plays as a network game (AvP.Network = I_Host), so it saves none
+	// Drake's MUST 1 on f3b96f12: class= and listplace= start a skirmish, which the game plays as a network game (AvP.Network = I_Host), so it saves none
 	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun save=5", kHudsonRefusedSaveInASkirmish);
 	Refused("-hudson level=a frames=1 listplace=13 save=5", kHudsonRefusedSaveInASkirmish);
 	Refused("-hudson level=a frames=1 levelfilms=no", kHudsonRefusedLevelFilmsNotYes);
@@ -1602,7 +1602,7 @@ static void TestTheRealGame()
 		Check(Has(watchCode, "fprintf(file, \"save=%s save_file=%s\\n\", saveSaid, saveFileName[0] ? saveFileName : \"none\");"), "SOURCE: the result says what came of it");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SaveAt -gt 0) { $arguments += \" save=$SaveAt\" }"), "SOURCE: the script can ask for save=");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "Copy-Item -LiteralPath $save.FullName -Destination $kept"), "SOURCE: and keeps the save file with the run");
-		// Drake's SHOULD 2 and nit on e381dcf3: "written" means a file of the game's own shape (its first block as SaveLevelHeader makes it), with no
+		// Drake's SHOULD 2 and nit on f3b96f12: "written" means a file of the game's own shape (its first block as SaveLevelHeader makes it), with no
 		// clock compared (the run's clear empties User_Profiles first, so a save there is this run's); SHOULD 1: a run that ends before save='s time
 		// says not-yet, never not-asked
 		Check(Has(saveCode, "block.header.type == SaveBlock_MainHeader && block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, \"AVPSAVE0\", 8) == 0"),

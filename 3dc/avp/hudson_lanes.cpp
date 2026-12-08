@@ -4,7 +4,7 @@
 // Nothing here changes what the alien does: it reads the alien's blocks, the waypoint code's globals and each box's flags as the game's
 // own code left them at the end of the frame. The one alien is the only thing using the waypoint code (everything else that moves is
 // kept still), so Global_Route is its route. The rows (D1 ... D20, S3) are those of AvP-docs\engine\inteng\reassess\alien-drop-audit.md
-// (Vasquez, 2026-11-19), whose line numbers are at 71638d0d.
+// (Vasquez, 2026-11-19), whose line numbers are at e313fe68.
 
 #include "3dc.h"
 #include "plain_write.h"   // a file is written only through PlainWrite_FOpen, never through a link (card 6, Tao 1)

@@ -26,7 +26,7 @@
 // this test's run, are what count.)
 //
 // Modified 2026-11-08 by Melanikus for the AvP port:
-//   the ways as Fifth's climbing rules make them (alien-ways 4a754a7d). Every world's way at price 1 is checked whole now: with a climb costing
+//   the ways as Fifth's climbing rules make them (alien-ways 66ebac46). Every world's way at price 1 is checked whole now: with a climb costing
 //   more than the floor beside a wall's foot, none of them ties any more
 
 #include <math.h>

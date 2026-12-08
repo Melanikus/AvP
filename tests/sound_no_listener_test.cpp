@@ -52,7 +52,7 @@
 extern int LoadWavFile(int soundNum, const std::string &fileName);
 
 // openal_stream.cpp's (the sound streams): PlatEndSoundSys asks every stream to let go of its source first. This test plays no stream, so there is
-// none to let go of (Modified 2026-12-01 by Melanikus (Vasquez), on avpx_main 24e9961e: Dietrich's #330 added the call)
+// none to let go of (Modified 2026-12-01 by Melanikus (Vasquez), on avpx_main 2c59de7f: Dietrich's #330 added the call)
 void AudioStream_LetGoOfSources()
 {
 }

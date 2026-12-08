@@ -395,7 +395,7 @@ static void TestTheHostsWait()
 		CountOf(menus, "ShowWhyTheHostFailed(") == 4, "the line is the game's words, then a why that's only ever Net_HostFailedWhy's or Net_ServerState's");
 
 	// The five hosts only a run makes put the why in their log lines (modified 2026-11-11 by Melanikus for the AvP port: the fifth is
-	// hostrow='s, a Hudson host through the Multiplayer page's Start row, 4d09d91c, which this count was never moved for)
+	// hostrow='s, a Hudson host through the Multiplayer page's Start row, 5c8e8d53, which this count was never moved for)
 	Check(CountOf(menus, "HostFailedForARun(\"") == 5 && Has(menus, "return why ? std::string(what) + \", because \" + why : std::string(what);"),
 		"the five hosts only a run makes say why in their log lines");
 

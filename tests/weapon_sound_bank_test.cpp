@@ -428,7 +428,7 @@ static void TestWiring()
 	const std::string project = ReadSource("3dc/avp/psndproj.cpp");
 	Check(project.find("SoundBank_CheckWholeFile(") != std::string::npos, "the game checks the whole file");
 	Check(project.find("LoadNewWeaponSounds();") != std::string::npos, "the game loads the new sounds");
-	// Where the game reads its own sounds. Main changed that line to check what it read (39230231), so the check names the line as it is now.
+	// Where the game reads its own sounds. Main changed that line to check what it read (4134ce73), so the check names the line as it is now.
 	// It has to be found first: for a line that isn't there, find gives back a number bigger than any place, and this would fail for the wrong reason.
 	const std::string::size_type gamesOwn = project.find("if (!ExtractWavFile(soundIndex, fStream))");
 	Check(gamesOwn != std::string::npos && project.find("LoadNewWeaponSounds();") > gamesOwn, "the new sounds load after the game's own, so the game's own win");

@@ -246,7 +246,7 @@ static void TestJoiningTheGame()
 	std::string const network = Between(render, "static void KeepDeveloperToolsOutOfNetworkGames()\n{", "\n}\n");
 	Check(Has(network, "LogString(\"alien ways view: this is a network game, so the aliens' ways aren't drawn\");"), "a network game says once in the log that the ways aren't drawn");
 
-	// Modified 2026-11-11 by Melanikus (Third): fd9da61a marks a kept way (the owner's ask, the view keeps each alien's last way, dimmed)
+	// Modified 2026-11-11 by Melanikus (Third): 5e986741 marks a kept way (the owner's ask, the view keeps each alien's last way, dimmed)
 	Check(Has(ways, "struct AlienWaysShown\n{\n\tconst AlienWaysPoint *points;\n\tint count;\n\tint heading;\n\tbool kept;") && Has(ways, "size_t AlienWays_WaysToShow(AlienWaysShown *out, size_t most);"), "the alien ways code gives the ways in the shape the view reads");
 	Check(Has(draw, "\tAlienWaysView_Thicken(&ends, kAlienWaysViewAside);\n") && Has(draw, "if (ends.empty())\n\t{\n\t\treturn;\n\t}\n\n\t// Every line about three pixels wide"),
 		"every way's lines are thickened, kept ways too, once they're all in the list (added 2026-11-11 by Melanikus (Third), the owner's ask)");

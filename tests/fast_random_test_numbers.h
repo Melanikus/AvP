@@ -1,6 +1,6 @@
 // The numbers the game's random number generators have always given, which tests/fast_random_test.cpp holds the fresh ones to.
-// Printed by today's own code (3dc/maths.cpp at main 52ef4d4e, built word for word by tests/random_probe_test.cpp on the branch
-// probe-random 5c7f3e45, never merged) in GitHub's Tests run 42506371117 (green); PO saved the log's lines word for word.
+// Printed by today's own code (3dc/maths.cpp at main a79fa1ba, built word for word by tests/random_probe_test.cpp on the branch
+// probe-random 112efe59, never merged) in GitHub's Tests run 42506371117 (green); PO saved the log's lines word for word.
 // A script copied them here from that log's RANDOM-PROBE lines.
 // Not worked out by hand. Written 2026-11-08 by Melanikus for the AvP port (issue #121).
 

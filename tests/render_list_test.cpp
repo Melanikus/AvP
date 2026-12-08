@@ -1144,11 +1144,11 @@ static void CheckWhatGetsDrawn()
 	}
 }
 
-// A WATERFALL'S SHEET, AS AvPxFall_DrawSheet WROTE IT AT 7af50331: cols x rows squares, (cols + 1) x (rows + 1) corners, room asked for all its
+// A WATERFALL'S SHEET, AS AvPxFall_DrawSheet WROTE IT AT be0ea2c1: cols x rows squares, (cols + 1) x (rows + 1) corners, room asked for all its
 // index numbers, then two triangles a square, (i, i + 1, below) and (i + 1, below + 1, below), with below = i + cols + 1. Added 2026-12-01 by
 // Melanikus (Dietrich): the owner's three pictures of a waterfall with squares missing (alpha.0 waits on it). The sheets are on the card now
 // (AvPxFall_DrawOnCard), and this is any mesh that writes its own triangles: it is added with its own index count, 6 a square (Frost, the
-// same day). At 7af50331 the sheet was added by its corners alone, and given a fan's count
+// same day). At be0ea2c1 the sheet was added by its corners alone, and given a fan's count
 static bool WriteSheet(TestList &t, int cols, int rows)
 {
 	uint32_t const corners = (uint32_t)((cols + 1) * (rows + 1));
@@ -1181,7 +1181,7 @@ static bool WriteSheet(TestList &t, int cols, int rows)
 
 // EVERY SQUARE OF A SHEET IS DRAWN: each grid a waterfall's sheet can have, 1 x 1 to 15 x 15 squares (avpx_water_card.h SheetGridFor: at most
 // kSheetMostSquares a side), written into a list of its own and drawn; the list draws all 2 x cols x rows of its triangles, and nothing past what was
-// written. At 7af50331 a shape added by its corners alone was given a fan's index numbers, (corners - 2) x 3, so a sheet drew (cols - 1) x (rows - 1)
+// written. At be0ea2c1 a shape added by its corners alone was given a fan's index numbers, (corners - 2) x 3, so a sheet drew (cols - 1) x (rows - 1)
 // triangles too few, all but the grids one square wide or tall and 15 x 15 (whose 256 corners hit the stock mesh's count)
 static void CheckSheetsDrawWhole()
 {
@@ -1954,7 +1954,7 @@ static SourceFindings ReadTheWriters(std::string const &source)
 		}
 	}
 
-	// AN AvPx MAIN LIST CHECK LEAVES THE REST OF THE FRAME ITS ROOM (Drake's Q1 on 91561fe3; the Colony storm, 2026-11-30: AvPx's rain filled the
+	// AN AvPx MAIN LIST CHECK LEAVES THE REST OF THE FRAME ITS ROOM (Drake's Q1 on fd324c69; the Colony storm, 2026-11-30: AvPx's rain filled the
 	// list to its last corner and the game's own writers after it, the see-through polygons and the weapon, flushed early 6 times in 300 frames).
 	// Each mainList->Check( in a function named "AvPx" asks for its own corners plus keep (AvPxMainList_RoomToLeave), on the same line
 	for (SourceFunction const &function : functions)
@@ -2000,7 +2000,7 @@ static SourceFindings ReadTheWriters(std::string const &source)
 	// AvPx's WATERFALLS ARE ON THE CARD (the owner, 2026-12-01: alpha.0 waits until "the waterfall is fixed and drawn on the GPU"): its sheets are drawn
 	// from one grid on the card by its own shader, as the water's tiles are, so no function of the waterfall's ("AvPxFall_...") writes the main list,
 	// or hands a shape to one of the game's own main list writers. Its spray drops are particles, never the main list's. (Added 2026-12-01 by
-	// Melanikus (Dietrich): at 7af50331 AvPxFall_DrawSheet wrote each sheet into the main list with a fan's index count, (corners - 2) x 3, so a
+	// Melanikus (Dietrich): at be0ea2c1 AvPxFall_DrawSheet wrote each sheet into the main list with a fan's index count, (corners - 2) x 3, so a
 	// cols x rows sheet drew (cols - 1) x (rows - 1) fewer triangles than its squares have: the owner's three pictures.)
 	for (SourceFunction const &function : functions)
 	{
@@ -2025,7 +2025,7 @@ static SourceFindings ReadTheWriters(std::string const &source)
 
 	// EACH FRAME'S SHEET MARKS ARE TAKEN BEFORE ANYTHING CAN RETURN (Frost's NIT 2 on Vasquez's 789f932c, 2026-12-01): AvPxFall_DrawOnCard draws the
 	// sheets AvPxFall_Draw marked this frame and clears the marks, so that a frame that marks none (a menu's or a film's, which run no HUD pass; the level
-	// editor's with its water hidden) draws none. At 55998e3b it cleared them only on its way out after drawing, so a frame it returned from early (no
+	// editor's with its water hidden) draws none. At d2765dbb it cleared them only on its way out after drawing, so a frame it returned from early (no
 	// device, no waterfall shader, a card that wouldn't make the grid) left them, and the next frame that marked none drew them. So the marks are
 	// cleared before its first return
 	for (SourceFunction const &function : functions)
@@ -2511,7 +2511,7 @@ static bool WriteMesh(TestList &t, texID_t picture)
 // glass, 228 of glass, then the Predator's weapon, about 1,680: 20,892 in all, past the 20,480 the main list was made with (kMaxVertices*5). The
 // list was drawn early to make room (an early flush), so the walls went out before their lamp pass and their shadows (the 11-29 dark walls).
 // d3_func.cpp makes the main list, and the surface normals that go with each of its corners, with kMainListCorners now, 40,960, and its index
-// list with kMainListIndices, 6 numbers a corner (Drake's review of 17126b6c: the stock meshes ask 5.3 a corner, so with the old 138,240 a frame of
+// list with kMainListIndices, 6 numbers a corner (Drake's review of 6194efb2: the stock meshes ask 5.3 a corner, so with the old 138,240 a frame of
 // them ran out of index numbers at 102 meshes, 26,112 corners). Both read there, and two frames written into a list of the sizes read: the measured
 // one, with room left over; and one of nothing but meshes, which now fills every corner before the index numbers run out
 static void CheckTheMainListsRoom()
@@ -2599,7 +2599,7 @@ static void CheckTheMainListsRoom()
 	m.Close();
 }
 
-// DRAWS THE CARD CAN TAKE (Bishop's ruling on 633bfe2e, 2026-11-30): the main list's 245,760 index numbers let one batch of same-picture meshes pass
+// DRAWS THE CARD CAN TAKE (Bishop's ruling on 8b647cfc, 2026-11-30): the main list's 245,760 index numbers let one batch of same-picture meshes pass
 // 65,535 triangles (150 water meshes in a row: 67,500), more than an old card takes in one draw (its D3DCAPS9 MaxPrimitiveCount). The old 138,240
 // numbers held at most 46,080. So RenderList draws a batch in parts of at most the card's count, each a whole number of triangles, as the game's
 // other draws do (d3d_render.cpp, static_level_card.cpp). With the card's count set to 65,535: no draw over it, and every triangle drawn once, in order
@@ -2663,7 +2663,7 @@ static void CheckDrawsTheCardTakes()
 	Check(parts == 3 && list.find("R_MostTrianglesInOneDraw()") != std::string::npos, "SOURCE: and DrawWholeTriangles, which asks the card's count, draws both batch draws, "
 		+ std::to_string(parts) + " times named");
 
-	// THE CARD'S COUNT IS ASKED AFRESH FOR EACH DEVICE (Drake's NIT on d2bb59cb, Bishop's ruling): a device is never told apart by its address, which a
+	// THE CARD'S COUNT IS ASKED AFRESH FOR EACH DEVICE (Drake's NIT on 751c421f, Bishop's ruling): a device is never told apart by its address, which a
 	// new one can reuse (a laptop that moves from a big card to a small one would keep the big card's count, and an item over the small one's would go
 	// undrawn). d3_func.cpp forgets the count where it makes the device, after its last CreateDevice, and where it releases it, right after the
 	// release; and R_MostTrianglesInOneDraw keeps no device of its own to compare with. Each place's text is read letter by letter, a fixed most

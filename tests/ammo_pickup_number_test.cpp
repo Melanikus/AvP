@@ -29,7 +29,7 @@
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It needs no game files. /FC in its
 // settings is how the source files are found.
 //
-// RED FIRST: on e4ad033a the function's marker and checks 1-3 fail (it took an AMMO_ID), and check 4 fails on its own.
+// RED FIRST: on 1208d850 the function's marker and checks 1-3 fail (it took an AMMO_ID), and check 4 fails on its own.
 #include <stdio.h>
 
 #include <fstream>

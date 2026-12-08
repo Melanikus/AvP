@@ -307,7 +307,7 @@ namespace
 {
 	// WHAT EACH RIDER'S ROUNDING LEFT OVER: one entry a rider, named by the caller, kept for as long as the table has room. It must outlive frames
 	// in which its track doesn't turn: the game's track turns in steps of 1/2048 of a turn (track.cpp's slerp reads a 4096-step sine table), so at
-	// 60 frames a second about one frame in eight has no step, and TurnPoint isn't called in it. ae62e9f5 kept an entry only for the frame it was
+	// 60 frames a second about one frame in eight has no step, and TurnPoint isn't called in it. a6ea34c1 kept an entry only for the frame it was
 	// used in and the next, so the leftover was lost about every eighth frame: in Dietrich's run 191214 a rider 124 out drifted to 133 out and ran
 	// 2 to 3 degrees ahead of the turn. When all kMostKept entries are in use, the one used longest ago is taken for a new rider. A rider that rides
 	// again after a while finds a leftover from before, which is less than a unit on each axis, so it is never more than that out

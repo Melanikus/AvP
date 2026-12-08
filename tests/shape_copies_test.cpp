@@ -27,7 +27,7 @@
 //      copy_rif_data adds to a level's shape) of a 3-object level asks the game's pool for no more than its count. (Every one of the
 //      game's 93 level and model files was measured the same way when the most was set: chunk.hpp.)
 //
-// RED FIRST: on 216d44a6 with this change but without its two calls in the loaders (so both load every file, as they did), the 12
+// RED FIRST: on 88217a12 with this change but without its two calls in the loaders (so both load every file, as they did), the 12
 // checks that the three made-up levels past the most are refused, by each loader, with the line in the log, fail, and the rest pass.
 //
 // HOW IT RUNS: tests/build.ps1 builds it from shape_copies_test.args. Every check prints a line, and the program gives back 0 only if they

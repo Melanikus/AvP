@@ -1,5 +1,5 @@
 // avpx_list_room.h: HOW MUCH ROOM AvPx's RAIN AND WATERFALL SHEETS LEAVE IN THE MAIN LIST FOR WHAT THE FRAME DRAWS AFTER THEM (Frost, 2026-11-30;
-// Drake's Q1 on 91561fe3, Bishop's order). A pure sum, so render_list_test can try it at its edges.
+// Drake's Q1 on fd324c69, Bishop's order). A pure sum, so render_list_test can try it at its edges.
 //
 // WHY: AvPx's rain and waterfall sheets go into the main list after the landscape (d3d_render.cpp PostLandscapeRendering). After them the game
 // still adds the see-through polygons, then the weapon and the HUD's models (MaintainHUD, hud.cpp). Those are the game's own writers: when they

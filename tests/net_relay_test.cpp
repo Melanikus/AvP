@@ -1,6 +1,6 @@
 // The test of the game's side of the relay (3dc/net_relay.h). Written 2026-11-08 by Melanikus for the AvP port.
 // Modified 2026-11-08 by Melanikus for the AvP port: PROTOCOL.md 7014de1 (the pass, the rule that a field a kind doesn't use is 0, and the
-// echoes that pick a relay); and two checks GitHub's run of dc83d6ee found wrong in this test, not in the code: the host's hellos were
+// echoes that pick a relay); and two checks GitHub's run of 7c3354c0 found wrong in this test, not in the code: the host's hellos were
 // counted with its 15 s keep, which falls due at the same moment, and 64 bytes of A's fail the magic before the version.
 // Modified 2026-11-08 by Melanikus for the AvP port: the relay's shared test vectors (tests/vectors/relay-v1.json), and a pass time's limit.
 //

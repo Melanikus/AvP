@@ -1462,7 +1462,7 @@ bool AlienWays_PounceIsOurs(STRATEGYBLOCK *alien)
 // THE SLIDE's checks of its end (Secondary's review, S5): whether the alien's box, with its foot at end, is clear of the level and of
 // anything else. The box is CE_ALIEN's crouched (extents.cpp): 450 mm round, 900 tall from its foot, up. Rays go from its middle to each of
 // its faces and corners, and each must reach that far with nothing in the way. Added 2026-11-11 by Melanikus (Third) for the AvP port.
-// Modified 2026-11-11 by Melanikus (Third), #109 (Secondary's read of a923cf1f, P2): to the middles of its 12 edges too, 26 rays in all.
+// Modified 2026-11-11 by Melanikus (Third), #109 (Secondary's read of 92a91eb8, P2): to the middles of its 12 edges too, 26 rays in all.
 // A push puts the box close to more faces than before, so a polygon slipping in between two rays is likelier, and an edge's middle is
 // where a face's ray and a corner's are furthest apart.
 // Modified 2026-11-11 by Melanikus (Third), #109 (PUSH CLEAR, alien_ways_guide.h): it gives the rays stopped short, each with its way, how

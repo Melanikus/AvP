@@ -308,7 +308,7 @@ void NearAlienBehaviour(STRATEGYBLOCK *sbPtr)
 	// Modified 2026-11-08 by Melanikus for the AvP port: an alien on its way keeps going on a frame its state didn't ask (#109).
 	// A hunting alien that finds no next module by the marine scent goes to Wander for a frame, and Wander sends it straight back to Hunt.
 	// On the Hunt frame nothing asks the alien ways for its way, so its speed stays at the 0 it was given above, and its grip goes. A step
-	// onto another surface needs it to cling for a few frames running, so it never got made: Sixth's 4b40b6cd film had 23 of those stuck.
+	// onto another surface needs it to cling for a few frames running, so it never got made: Sixth's 37e6ba96 film had 23 of those stuck.
 	// So when its state didn't ask this frame, the guide drives it along the way it already has, for as long as the guide keeps it (half a
 	// second since it last asked, alien_ways_guide.h), and it keeps hold of what it's on. Its state still decides everything else, as in
 	// 1999: this only stops it standing still and letting go between two frames that both want it on its way.

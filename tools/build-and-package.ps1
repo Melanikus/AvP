@@ -254,7 +254,7 @@ Copy-Item -Path (Join-Path $openalPortFolder '*') -Destination (Join-Path $opena
 Copy-Item -LiteralPath 'vcpkg-overlay-triplets\x86-windows.cmake' -Destination (Join-Path $openalSourceFolder 'port\triplet-x86-windows.cmake')
 
 # (Removed 2026-12-01 by Melanikus (Dietrich) for the AvP port, AvP issue #343: libsmackerenc's source in licences/sources/libsmackerenc, and
-# with it the encoder's DLL, its licence and its line below. 088e2765 put them here on 2026-11-18 for Open Inteng's package to take, but Open
+# with it the encoder's DLL, its licence and its line below. 03d16d8c put them here on 2026-11-18 for Open Inteng's package to take, but Open
 # Inteng has built the encoder into its own program since its alpha.4, and nothing loads the DLL. The owner, 2026-12-01: "Ship beta.3 as
 # built, remove in beta.4", which is alpha.1 now. The encoder's own folder, dependencies/libsmackerenc, stays: tests/smacker_encoder_test and
 # Open Inteng build from its source.)
