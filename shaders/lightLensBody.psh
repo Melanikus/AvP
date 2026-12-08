@@ -1,0 +1,224 @@
+// lightLensBody.psh: THE PULSAR'S OWN LENS (2026-12-08; 3dc/sun_light.cpp, THE PULSAR'S OWN LENS). The pulsar of the black hole
+// and pulsar pair, bent round the hole by its OWN lens and added to the frame, over the sky. Asked: "the curve jumps from a straight line to
+// bent in 1 frame ... I would expect a linear transfer". Two parts:
+//   - THE BALL (its disc and glow) is drawn on a picture of its own (lightSkyBody.psh, OwnPicture), and that picture is bent here, read once
+//     where the bend says, with the pulsar's own distance behind the hole (Body.x).
+//   - ITS TWO BEAMS are drawn HERE, as a line, each point of it at its own distance behind the hole (asked: "I want the transtion from behind
+//     it to the front", "That's where we see it sucks": with one distance for the whole pulsar, a beam was hidden behind the hole in one frame
+//     and drawn over it, straight, the next). A beam that points away from us goes deeper behind the hole along its length, one that points
+//     at us comes out in front of it.
+//
+// WHAT IS REAL. Light from a source behind a hole is bent by an amount that goes as the square root of how far behind the hole the source is:
+// a source at the hole's own distance is not bent at all, and the bending grows smoothly as it goes farther behind. WHAT IS PICKED: a point's
+// ring is the hole's own ring (lightBend.fxh, the ring of the far sky) times the square root of its f, how far behind the hole it is over the
+// most the pulsar reaches on the map (3dc/sun_light.cpp): so the pulsar at its farthest is bent as the far sky is, the look already asked for,
+// and at the hole's distance not at all. The real ring would be smaller still (at most about half of it on the far map it was first drawn on). The bend here never
+// fades out with the distance from the hole, as real bending doesn't (the far sky's, lightBend.fxh, fades so its read stays on the screen).
+//
+// HOW THE BEAMS ARE FOUND. The lens works backwards: from each sky pixel, to the place behind the hole its light came from. A beam is a
+// straight line in space, so along it, its distance behind the hole, and so its f, changes evenly. The place a pixel sees is its own look
+// pulled toward the hole by its f (the point-lens sum, as lightBend.fxh's SkyBentByHole): its look times (1 - pull * f), where pull is the
+// bend at f 1 for this pixel. Which point of the beam that is depends on that point's own f, so it is one small sum with one unknown, the
+// place along the line: solved three times, for a point in front of the hole (f 0, not bent), between (f growing along the beam), and past
+// the farthest (f 1), and the one that agrees with its own f is kept. Then the beam's light at that point (sunPass.fxh's A PULSAR'S JETS: its
+// numbers, as lightSkyBody.psh draws them), hidden by the hole's shadow and its gas as far as that point is behind the hole.
+//
+// What is behind the hole is hidden by its shadow, and covered by the gas by its density, with lightHole.psh's sums and numbers (copied
+// here). What this pass gives is added to the frame: STATED LIMIT, it hides nothing behind it (the hole's disc when the pulsar is in
+// front of it, or the sky). The ball keeps one distance for all of it (it is small: one is right for it).
+
+struct PS_INPUT
+{
+    float2 ScreenPlace : VPOS;
+};
+
+#include "lightShapes.fxh"
+
+sampler2D BodyPicture : register(s8);   // the pulsar's ball on its own picture, the screen's size, nothing else in it
+
+float4 HoleWay    : register(c1);   // .xyz: the way TO the hole, one unit long, as the camera sees it. .w: the hole's shadow's radius, in radians
+float4 HoleUp     : register(c2);   // .xyz: which way is up, as the camera sees it. .w: the shadow's slant (lightHole.psh's Hole.y)
+float4 HoleEast   : register(c3);   // .xyz: one level way, for the hole's axes when it is straight overhead. .w: how strongly the sky is bent (Hole.w)
+float4 Body       : register(c4);   // .x: the pulsar's f, 0 to 1. .y: how much the hole's shadow and gas hide its ball: 0 in front, 1 just behind. .z: the seconds since the system's clock started, kept under 1000 (THE STREAMING EDGE)
+float4 BeamWay    : register(c5);   // .xyz: the way TO the pulsar, as the camera sees it. .w: its beams' size to its distance, 1 at its calibration; 0: no beams
+float4 BeamAxis   : register(c6);   // .xyz: the way one of its beams points, as the camera sees it. .w: how much f grows for each shadow radius along that beam on the sky
+float4 BeamColour : register(c7);   // .rgb: the pulsar's colour, 0 to 1. .w: its f before it is held to 0 to 1 (under 0 in front of the hole, over 1 past the most)
+
+// lightBend.fxh's numbers, copied here: the ring of the far sky, in shadow radii, how strongly it may be bent at the most, and the
+// least a sum divides by
+static const float kBodyBendRing     = 2.0f;
+static const float kBodyBendStrongest = 4.0f;
+static const float kBodyBendEdge     = 0.03f;
+static const float kBodyLeast        = 0.0001f;
+
+// lightHole.psh's numbers for the shadow and the gas, copied here
+static const float kBodyHoleFlat  = 0.17f;
+static const float kBodyGasFrom   = 1.3f;
+static const float kBodyGasTo     = 5.6f;
+static const float kBodyLightBent = 1.15f;
+static const float kBodyGasThick  = 1.5f;
+
+// how far behind the hole a point must be (f) for the shadow and gas to hide it all: they hide from nothing at f 0 to all of it here
+// (3dc/pulsar_stand_in.h, PulsarStandIn::kCoverRamp: the same number)
+static const float kBodyCoverRamp = 0.05f;
+
+// sunPass.fxh's A PULSAR'S JETS, its numbers (as lightSkyBody.psh draws them): how long a jet is (in the pulsar's distances from the eye,
+// times its size, BeamWay.w), how thin at the star, and how bright its core is
+static const float kBeamLength = 0.6f;
+static const float kBeamThin   = 0.003f;
+static const float kBeamBright = 1.5f;
+
+// THE JETS AS CONES (picked 2026-12-08, from the look asked for: "make them look like relativistic jets in 3d, even if small and far", and the
+// picture chosen: two narrow glowing cones, a white-hot core along each axis fading to a blue-violet sheath, the one toward us wider and
+// brighter, the one away thinner and dimmer). All picked for the look:
+//   - kConeTan: how fast a jet widens, the tangent of its half angle: 0.105 is 6 degrees, a cone 12 degrees across.
+//   - kCoreSharp: how narrow the white core is: its light falls to a third (one over e) a quarter of the way out to the cone's edge.
+//   - kSheathBright and kSheath: the sheath's light against the core's, and its colour, a lavender blue-violet (0.62, 0.55, 1.0).
+//   - kJetEndsFrom, kJetEndsAt: the jet fades out whole from this many of its lengths to this many (its light already falls along it).
+//   - THE STREAMING EDGE: a small noise moves the cone's edge in and out by up to kChurnDeep of its width, kChurnAlong cells for each pulsar
+//     distance along it, kChurnAcross across it, and streams outward at kChurnFlow pulsar distances a second (Body.z is the seconds).
+//   - RELATIVISTIC BEAMING (real: a jet's light is thrown forward, so the one coming at us is much brighter than the one going away, by its
+//     Doppler factor to the third or fourth power): here a MODEST factor, stated weaker than real: its light times (1 + kBeaming times how
+//     much it points at us), from 1.6 straight at us to 0.4 straight away.
+static const float  kConeTan      = 0.105f;
+static const float  kCoreSharp    = 16.0f;
+static const float  kSheathBright = 0.5f;
+static const float3 kSheath       = float3(0.62f, 0.55f, 1.0f);
+static const float  kJetEndsFrom  = 2.0f;
+static const float  kJetEndsAt    = 4.0f;
+static const float  kChurnDeep    = 0.6f;
+static const float  kChurnAlong   = 40.0f;
+static const float  kChurnAcross  = 3.0f;
+static const float  kChurnFlow    = 0.06f;
+static const float  kBeaming      = 0.6f;
+
+// The noise at a place, 0 to 1 with no pattern the eye finds: its square's four corners' numbers, blended on a smooth curve. lightSkyBody.psh's
+// BallNoise (the 12-06 kept star's MadeRandom sums), copied here
+float JetNoise(float2 place)
+{
+    float2 corner  = floor(place);
+    float2 inside  = place - corner;
+    float2 eased   = inside * inside * (3.0f - 2.0f * inside);
+    float4 mixed   = (corner.x + float4(0.0f, 1.0f, 0.0f, 1.0f)) * 0.1031f + (corner.y + float4(0.0f, 0.0f, 1.0f, 1.0f)) * 0.3713f;
+    float4 once    = frac(mixed * (mixed * 53.17f + 13.71f));
+    float4 numbers = frac((once + mixed) * (once * 71.13f + 31.7f));
+
+    return lerp(lerp(numbers.x, numbers.y, eased.x), lerp(numbers.z, numbers.w, eased.x), eased.y);
+}
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float4 place  = PlaceOnPicture(In.ScreenPlace);
+    float4 colour = tex2Dlod(Colours, place);
+
+    // only over the sky: a wall in front hides the sky behind it
+    if (colour.a >= 0.5f)
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    float3 ray    = normalize(PositionHere(In.ScreenPlace, 1.0f));
+    float  toward = dot(ray, HoleWay.xyz);
+    float  side   = step(0.0f, toward);
+
+    // the hole's two ways across the sky (lightBend.fxh HoleAxes)
+    float3 across = cross(HoleWay.xyz, HoleUp.xyz);
+    across = (dot(across, across) > 0.000001f) ? across : cross(HoleWay.xyz, HoleEast.xyz);
+    float3 holeX = normalize(across);
+    float3 holeY = cross(holeX, HoleWay.xyz);
+
+    // where the look is round the hole, in shadow radii: raw as it is on the sky, onHole on the shadow's slant (the bend is worked out on the
+    // slant, as lightBend.fxh does, so its strongest is at the shadow's edge; it moves the raw look by the same share)
+    float  radius = max(HoleWay.w, kBodyLeast);
+    float2 raw    = float2(dot(ray, holeX), dot(ray, holeY)) / radius;
+    float2 onHole = float2(raw.x, raw.y + HoleUp.w * raw.x);
+    float  far2   = dot(onHole, onHole);
+
+    // THE BEND AT f 1 for this pixel: the share of its look it is pulled toward the hole, the far sky's ring squared over its distance squared.
+    // A point at f is pulled by pull * f (its ring is the far sky's times the square root of f: its square, times f)
+    float  pull   = clamp(HoleEast.w, 0.0f, kBodyBendStrongest) * kBodyBendRing * kBodyBendRing / max(far2, 1.0f) * side;
+
+    // ---- THE BALL: its own picture, read once where the pulsar's own f says
+    float  pulled  = pull * saturate(Body.x);
+    float2 movedRaw = -raw * pulled;
+    float3 bentRay = normalize(ray + (holeX * movedRaw.x + holeY * movedRaw.y) * radius);
+    float  ahead   = max(bentRay.z, 0.001f);
+    float2 onView  = bentRay.xy / (ahead * max(Screen.zw, 0.001f));
+    float2 there   = float2(0.5f + 0.5f * onView.x, 0.5f - 0.5f * onView.y) + 0.5f * Screen.xy;
+    float  inside  = saturate(min(min(there.x, 1.0f - there.x), min(there.y, 1.0f - there.y)) / kBodyBendEdge) * step(0.001f, bentRay.z);
+    float3 ball    = tex2Dlod(BodyPicture, float4(saturate(there), 0.0f, 0.0f)).rgb * inside;
+
+    // ---- THE BEAMS, each point at its own distance behind the hole (HOW THE BEAMS ARE FOUND, above). The pulsar and its beam's way on the
+    // hole's sky, in shadow radii; s is the place along the beam from the pulsar, in shadow radii on the sky, plus toward the beam BeamAxis
+    // points and minus toward the other; f along it is BeamColour.w + BeamAxis.w * s
+    float2 pulsar   = float2(dot(BeamWay.xyz, holeX), dot(BeamWay.xyz, holeY)) / radius;
+    float3 beamSky  = BeamAxis.xyz - BeamWay.xyz * dot(BeamAxis.xyz, BeamWay.xyz);
+    float  shows    = length(beamSky);
+    float2 alongWay = float2(dot(beamSky, holeX), dot(beamSky, holeY));
+    alongWay = alongWay / max(length(alongWay), kBodyLeast);
+    float  fAt      = BeamColour.w;
+    float  slope    = BeamAxis.w;
+
+    // the three answers: in front (not bent), between (the place's own f pulls it: one sum, its share solved), past the farthest (pulled whole)
+    float  sFront   = dot(raw - pulsar, alongWay);
+    float  sFar     = dot(raw * (1.0f - pull) - pulsar, alongWay);
+    float  under    = 1.0f + pull * slope * dot(raw, alongWay);
+    float  sBetween = dot(raw * (1.0f - pull * fAt) - pulsar, alongWay) / ((abs(under) > kBodyLeast) ? under : kBodyLeast);
+    float  fBetween = fAt + slope * sBetween;
+
+    // the one that agrees with its own f: between, if its f is between 0 and 1; else in front if its f is 0 or less; else the farthest
+    float  useFront = step(fAt + slope * sFront, 0.0f);
+    float  useBetween = step(0.0f, fBetween) * step(fBetween, 1.0f);
+    float  s        = (useBetween > 0.5f) ? sBetween : ((useFront > 0.5f) ? sFront : sFar);
+    float  f        = saturate(fAt + slope * s);
+
+    // the place on the sky behind the hole this pixel sees, and how far it is from the beam's line, across it and along it
+    float2 seen     = raw * (1.0f - pull * f) - pulsar;
+    float  along    = dot(seen, alongWay);
+    float  off      = length(seen - alongWay * along);
+
+    // THE JET THERE, A CONE (THE JETS AS CONES, above). Which jet: the one BeamAxis points along (along over 0) or the other; how much it
+    // points away from us (+) or at us (-). How far out along its axis this point is, in the pulsar's distances from the eye: its place on
+    // the sky over how much the axis shows across the sky (a jet pointing at us shows little, so a short way on the sky is far out along it).
+    // That point is (1 + outAlong * awayNow) of the pulsar's distances from the eye, so the cone's width there, on the sky, is its width in space
+    // over that: the jet coming at us is nearer, so wider; the one going away farther, so thinner. (On the card, in radians: shadow radii
+    // times the radius)
+    float  awayNow  = dot(BeamAxis.xyz, BeamWay.xyz) * ((along >= 0.0f) ? 1.0f : -1.0f);
+    float  alongOn  = abs(along) * radius;
+    float  offOn    = off * radius;
+    float  outAlong = alongOn / max(shows, 0.05f);
+    float  nearer   = max(1.0f + outAlong * awayNow, 0.2f);
+    float  halfWide = max((kBeamThin * BeamWay.w + outAlong * kConeTan) / nearer, 1e-6f);
+    float  fromAxis = offOn / halfWide;   // 0 on its axis, 1 at the cone's edge
+
+    // its soft, streaming edge: the noise, fixed along the jet and across it, flowing outward with time, moves the edge in and out
+    float  churn    = JetNoise(float2((outAlong - Body.z * kChurnFlow) * kChurnAlong, fromAxis * kChurnAcross + ((along >= 0.0f) ? 0.0f : 7.3f)));
+    float  edge     = fromAxis * (1.0f + kChurnDeep * (churn - 0.5f));
+    float  sheath   = exp(-2.0f * edge * edge);
+    float  core     = exp(-kCoreSharp * fromAxis * fromAxis);
+
+    // brightest at the star, falling along it and fading out whole at its far end; brighter coming at us (beaming, above)
+    float  length1  = kBeamLength * BeamWay.w + kBodyLeast;
+    float  falls    = exp(-outAlong / length1) * (1.0f - smoothstep(kJetEndsFrom * length1, kJetEndsAt * length1, outAlong));
+    float  beaming  = 1.0f - kBeaming * clamp(awayNow, -1.0f, 1.0f);
+    float  jetsOn   = step(kBodyLeast, BeamWay.w) * kBeamBright * falls * beaming;
+    float3 beams    = jetsOn * (BeamColour.rgb * core + kSheath * (kSheathBright * sheath * (1.0f - core)));
+
+    // ---- HIDDEN BEHIND THE HOLE: the shadow, and the gas by its density (lightHole.psh's sums), where this pixel looks
+    float  holeR    = max(length(onHole), 0.001f);
+    float  inShadow = (1.0f - smoothstep(0.97f, 1.03f, holeR)) * side;
+    float  farSide  = saturate(0.5f + 2.0f * onHole.y / holeR);
+    float2 onPlane  = onHole * (1.0f - kBodyLightBent * farSide / (holeR * holeR));
+    float  onDisc   = length(float2(onPlane.x, onPlane.y / kBodyHoleFlat));
+    float  gas      = smoothstep(kBodyGasFrom - 0.3f, kBodyGasFrom, onDisc) * exp(-(onDisc - kBodyGasFrom) / 1.5f) *
+                      (1.0f - smoothstep(kBodyGasTo - 1.0f, kBodyGasTo, onDisc)) * (1.0f - inShadow * farSide);
+    float  covers   = 1.0f - exp(-kBodyGasThick * saturate(gas));
+
+    // the ball as far as the pulsar is behind (Body.y); each beam point as far as it is (its own f, over the same ramp)
+    float  ballBehind = saturate(Body.y);
+    float  beamBehind = smoothstep(0.0f, kBodyCoverRamp, f);
+    float3 light      = ball * (1.0f - inShadow * ballBehind) * (1.0f - covers * ballBehind) +
+                        beams * (1.0f - inShadow * beamBehind) * (1.0f - covers * beamBehind);
+
+    return float4(light, 0.0f);
+}

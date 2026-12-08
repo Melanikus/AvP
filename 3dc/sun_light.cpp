@@ -19,6 +19,7 @@
 
 #include "sun_light.h"
 #include "sun_casters.h"
+#include "pulsar_stand_in.h"
 #include "second_sun.h"
 #include "eclipse_sums.h"
 #include "star_system.h"
@@ -35,7 +36,10 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers);
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture);
+bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
+void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
+void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
 
 // The picture's side, in texels. Each texel covers the level's width over this, so a 400 m level gets about 10 cm a texel at the first
 // size. The second is tried if the card won't make the first.
@@ -124,6 +128,39 @@ static double systemStarsLeft = 1.0;
 static bool otherStarsLight = true;
 static bool secondSunShadows = true;
 static float otherStarsBoost = 1.0f;
+
+// THE PULSAR (added 2026-12-08 for the AvP port; pulsar_stand_in.h says why a launch word names it for now): the words as winmain.cpp read
+// them (SunLight_SetPulsarStandIn), the body of the system they name (-1 for none; worked out again each time a system is put on, by
+// SunLight_SetSystem), and how many times a minute it turns. It throws two beams (sun_light.h, A PULSAR'S JETS; lightSkyBody.psh), turning
+// from the moment the system's clock starts, so its beams stand where the clock says, and flashes its light on the map as a pulsar sun does
+static bool pulsarAsked = false;
+static std::string pulsarName;
+static int systemPulsarTurns = PulsarStandIn::kDefaultTurns;
+static int systemPulsar = -1;
+static_assert(PulsarStandIn::kMostTurns == SunSums::kMostPulsarTurns, "the stand-in's most turns is a pulsar sun's");
+
+// THE PULSAR'S BEAMS TO ITS DISTANCE (asked for 2026-12-08: "everything could be twice as far"). A pulsar sun's beams are a fixed length on the
+// sky; a system's pulsar's are as long and as thin as they look from the map, against a PICKED CALIBRATION, kPulsarBeamsCalibrationKm: a
+// pulsar that far away has them as a pulsar sun does (the first map's pulsar, about 56,000,000 km away, as first drawn). Twice as far, half
+// as long; held to a quarter to four times
+static double const kPulsarBeamsCalibrationKm = 56000000.0;
+
+// How far through its turn the pulsar is at this machine's clock (GetTickCount64), 0 to under 1, from when the system's clock started
+static float PulsarTurnedAt(ULONGLONG now)
+{
+	double const minutes = (systemStartedAt && now >= systemStartedAt) ? (double)(now - systemStartedAt) / 60000.0 : 0.0;
+	double const turns = minutes * (double)systemPulsarTurns;
+
+	return (float)(turns - floor(turns));
+}
+
+// Its beams' size on the sky against a pulsar sun's, to its distance (above); a distance that is not a number takes the smallest
+static float PulsarBeamsSize(double distanceKm)
+{
+	double const ratio = kPulsarBeamsCalibrationKm / distanceKm;
+
+	return (float)(!(ratio > 0.25) ? 0.25 : (ratio > 4.0) ? 4.0 : ratio);
+}
 static double systemHours = 0.0;      // the system's hour, for the log
 
 static double DrawnWidthOf(const StarSystem::InTheSky &sky);
@@ -949,6 +986,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemStartedAt = 0;
 	systemSunCovered = 0.0;
 	systemStarsLeft = 1.0;
+	systemPulsar = -1;
 
 	if (!system || StarSystem::SunOf(*system) < 0)
 	{
@@ -958,6 +996,19 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemNow = *system;
 	systemSun = StarSystem::SunOf(systemNow);
 	systemOn = true;
+
+	// THE PULSAR (above): the body the launch words name, checked against this system's own bodies (pulsar_stand_in.h, PulsarIn)
+	if (pulsarAsked)
+	{
+		PulsarStandIn::Words words;
+		std::string why;
+
+		words.asked = true;
+		words.name = pulsarName;
+		systemPulsar = PulsarStandIn::PulsarIn(systemNow, systemSun, words, &why);
+		LogString((systemPulsar >= 0) ? "sun: the star system's pulsar is \"" + pulsarName + "\", turning " + std::to_string(systemPulsarTurns) + " times a minute" :
+			"sun: no pulsar in this star system: " + why);
+	}
 
 	// the sun has its star's colour; its strength stays as the level or the launch words put it. A BLACK HOLE keeps the colour the level's
 	// own sun record gave it (sun_settings.h, BLACK HOLE: its gas's colour, which the gold standard was drawn in): a body's colour in the
@@ -975,6 +1026,14 @@ void SunLight_SetSystem(const StarSystem::System *system)
 bool SunLight_SkyBodiesUp()
 {
 	return systemOn;
+}
+
+void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns)
+{
+	pulsarAsked = asked && name != 0;
+	pulsarName = pulsarAsked ? std::string(name) : std::string();
+	// written so turns that are not 1 to the most are the default
+	systemPulsarTurns = (turns >= 1 && turns <= PulsarStandIn::kMostTurns) ? turns : PulsarStandIn::kDefaultTurns;
 }
 
 void SunLight_SetOtherStars(bool light, bool shadows, float boost)
@@ -1704,6 +1763,204 @@ bool SunLight_HidesTheStar(const float *way)
 // camera's space. A star's disc is drawn as the sun's pass draws the sun's (sun_light.h, A DISC IS DRAWN BY THE SQUARE ROOT OF ITS TRUE
 // WIDTH; sunPass.fxh's disc of width 1 reaches 1.5 to 1.8 degrees from its middle), so two suns keep their sizes against each other; a
 // planet or a moon is drawn at its true width.
+// THE PULSAR'S BEAMS AGAINST THE HOLE, said in the log every half second, for a film to be set beside: how near the line of its two beams
+// passes the sun's middle on the sky, in degrees and in the hole's ring radii (lightBend.fxh: a ring kBendRing, 2, shadow radii out; the
+// shadow kHoleShadow, 2.2, times the disc's radius as drawn, kDiscInsideDegrees, 1.5, times its width: the shaders' own numbers, copied
+// here), how far along the line from the pulsar that nearest place is, and whether the pulsar is behind the sun or in front. On the sky the
+// two beams lie on one half circle, from the way one beam points, through the pulsar, to the way the other points
+static void SayThePulsarsBeams(const StarSystem::InTheSky &sun, const StarSystem::InTheSky &pulsar, const float *jet, float turned, double hours)
+{
+	double const h[3] = { sun.way[0], sun.way[1], sun.way[2] };
+	double const p[3] = { pulsar.way[0], pulsar.way[1], pulsar.way[2] };
+	double const pj = jet[0] * p[0] + jet[1] * p[1] + jet[2] * p[2];
+	double side[3] = { jet[0] - p[0] * pj, jet[1] - p[1] * pj, jet[2] - p[2] * pj };
+	double const sideLength = sqrt(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+
+	if (!(sideLength > 1e-9))
+	{
+		return;
+	}
+
+	for (int i = 0; i < 3; i++)
+	{
+		side[i] /= sideLength;
+	}
+
+	double const degree = StarSystem::kDegree;
+	double const onP = h[0] * p[0] + h[1] * p[1] + h[2] * p[2];
+	double const onSide = h[0] * side[0] + h[1] * side[1] + h[2] * side[2];
+	double const along = atan2(onSide, onP);                                    // where the sun's nearest place on the circle is, from the pulsar
+	double const toJet = acos(pj < -1.0 ? -1.0 : pj > 1.0 ? 1.0 : pj);          // the beam's far end, the way it points, and the other's
+	double const inPlane = sqrt(onP * onP + onSide * onSide);
+	double apart = acos(inPlane > 1.0 ? 1.0 : inPlane);                       // the sun from the circle
+
+	if (along > toJet || along < toJet - 3.14159265358979)
+	{
+		apart = 3.14159265358979;   // past either end of the beams: never near them
+	}
+
+	float const *const look = SunLight_SkyLook();
+	double const ring = 2.0 * 2.2 * 1.5 * (double)look[15] * degree;
+	bool const behind = pulsar.distanceKm > sun.distanceKm;
+	char said[280];
+	SYSTEMTIME clock;
+
+	// the machine's clock, as the film stamps it in its corner, so a time here is a place in the film
+	GetLocalTime(&clock);
+	_snprintf(said, sizeof(said) - 1, "star system: the pulsar's beams at %02d:%02d:%02d.%03d: hour %.2f, turned %.3f; the beams' line passes %.2f degrees from"
+		" the sun (%.2f ring radii), %.1f degrees from the pulsar; the pulsar %s the sun, %.1f degrees from it", clock.wHour, clock.wMinute, clock.wSecond,
+		clock.wMilliseconds, hours, (double)turned, apart / degree, ring > 0.0 ? apart / ring : -1.0, along / degree, behind ? "behind" : "in front of",
+		acos(onP > 1.0 ? 1.0 : onP < -1.0 ? -1.0 : onP) / degree);
+	said[sizeof(said) - 1] = 0;
+	LogString(said);
+}
+
+// THE PULSAR'S OWN LENS (added 2026-12-08 for the AvP port, as seen and asked for: "the curve jumps from a straight line to bent in 1 frame
+// ... I would expect a linear transfer"; ruled the same day: "f = D_ls / (its largest D_ls on this map), sqrt growth from 0 at the hole, the
+// full ring at its farthest", one picture and one lens pass, never bent twice, the gas cover turned on by f). Drawn among the bodies behind
+// a black hole (THE BODIES BEHIND A BLACK HOLE), a pulsar would be bent with the whole far sky's ring, and in front of it not at all: at the
+// moment the two stood at one distance, its beams jumped from straight to bent. So while the sun is a black hole and the card can make it,
+// the pulsar's ball is drawn on a picture of its own (pixel_lights.cpp, PixelLights_BodyPictureBegin; part 3 of DrawTheSystemsBodies), never
+// in the frame the hole's pass bends, and its own pass (lightLensBody.psh) bends that picture by the pulsar's OWN ring and adds it to the
+// frame, after the hole's pass and before the bodies nearer than the hole:
+//   - f: how far behind the hole the pulsar is along our line of sight to the hole, over the most it reaches in one turn of the pair along
+//     that same line (pulsar_stand_in.h, MostBehindKm: from the pair's own orbits, worked out again once a second as the line of sight moves
+//     slowly). The pair may be seen at a tilt, so that most can be less than their distance apart; f still reaches 1 at its farthest.
+//   - its ring: the far sky's (lightBend.fxh, 2 shadow radii) times the square root of f: none at the hole's own distance, the far sky's at
+//     its farthest. Real in kind (a lens bends the light of a source by the square root of how far behind it the source is); the scale is
+//     picked, so that at its farthest it is bent exactly as the far sky is.
+//   - how much the hole's shadow and gas hide it: none in front, rising smoothly to all of it over the first PulsarStandIn::kCoverRamp.
+// ITS BEAMS AT THEIR OWN DEPTH (asked, of the pulsar coming out from behind the hole: "I want the transtion from behind it to the front"):
+// with one distance for the whole pulsar, a beam was hidden behind the hole in one frame and drawn over it, straight, the next. So the beams
+// are not on its picture: lightLensBody.psh draws them as a line, each point at its own distance behind the hole (the pulsar's, plus as much
+// as the beam points away from us along it; pulsar_stand_in.h, BeamSlope), bent by its own f and hidden by its own f, as 12-degree cones
+// with a white core and a lavender sheath, wider where nearer, the one coming at us a little brighter (lightLensBody.psh, THE JETS AS CONES).
+// THE PULSAR AS A BALL (asked: "I want to see the pulsar (even if oversized, as no less than a radius of 6 pixel balls)"): on its own picture
+// it is drawn no smaller than kPulsarLeastPixels pixels in radius (lightSkyBody.psh, OwnPicture), oversized on purpose: from the map its true
+// width is a point.
+// The pulsar's light on the map is drawn where it was (parts 1 and 2), its disc and beams left out there (lightSkyBody.psh: c5.w 2 more).
+// STATED LIMITS: its ball keeps one distance for all of it (it is small); and the pulsar is added over the frame, so it never hides what lies
+// behind it (the hole's disc when the pulsar is in front of it, or the sky).
+static int const kPulsarLensNumbers = 7 * 4;     // lightLensBody.psh's c1 to c7 (PulsarLensNumbers)
+static float const kPulsarLeastPixels = 6.0f;
+// the shaders' own numbers for the hole's shadow, copied here: its disc's radius in degrees as drawn at a width of 1 (sunPass.fxh
+// kDiscInsideDegrees), and the shadow's size against it (lightHole.psh kHoleShadow)
+static double const kHoleDiscInsideDegrees = 1.5;
+static double const kHoleShadowOfDisc = 2.20;
+static bool pulsarLensThisFrame = false;   // the pulsar is on its own picture this frame (SunLight_Draw): parts 1 and 2 leave its disc out
+
+// lightLensBody.psh's numbers for this frame, kPulsarLensNumbers of them, into lens: the hole's way and its shadow's radius in radians (c1),
+// the sky's up and the shadow's slant (c2), one level way and how strongly the sky is bent (c3), f, how much the shadow and gas hide the
+// pulsar's ball, and the seconds since the system's clock started, kept under 1000 (c4), the way to the pulsar and its beams' size (c5),
+// the way one beam points and how much f grows along it (c6), the pulsar's colour and its f before it is held to 0 to 1 (c7). From the sun's
+// pass's own numbers (its way, sunPass.fxh c1) and the sky's look (SkyUp c11, DiscColour c14, CloudEast c17, Hole c20). False when the
+// system has no pulsar, or the hole has no distance
+static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
+{
+	if (systemPulsar < 0 || systemSun < 0 || !systemStartedAt)
+	{
+		return false;
+	}
+
+	ULONGLONG const now = GetTickCount64();
+	int64_t const clock = StarSystem::ClockAt(systemNow, now - systemStartedAt);
+	StarSystem::Way places[StarSystem::kMostBodies];
+
+	StarSystem::PlacesAt(systemNow, clock, places);
+
+	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	StarSystem::Way const toHole = StarSystem::Minus(places[systemSun], ground.eye);
+	double const holeKm = sqrt(StarSystem::DotOf(toHole, toHole));
+
+	if (!(holeKm > 0.0))
+	{
+		return false;
+	}
+
+	StarSystem::Way const sight = StarSystem::Times(toHole, 1.0 / holeKm);
+	double const behindKm = PulsarStandIn::BehindKm(systemNow, clock, systemPulsar, systemSun, sight);
+
+	// the most it reaches behind the hole, along this line of sight, over one turn of it (above), worked out again once a second
+	static ULONGLONG mostAt = 0;
+	static double mostKm = 0.0;
+
+	if (!mostAt || now - mostAt >= 1000)
+	{
+		mostKm = PulsarStandIn::MostBehindKm(systemNow, clock, systemPulsar, systemSun, sight);
+		mostAt = now;
+	}
+
+	double const f = PulsarStandIn::F(behindKm, mostKm);
+	double const hidden = PulsarStandIn::Hidden(f);
+	float const *const look = SunLight_SkyLook();
+	double const shadowRadians = kHoleShadowOfDisc * kHoleDiscInsideDegrees * (double)look[15] * StarSystem::kDegree;
+
+	// ITS BEAMS AT THEIR OWN DEPTH (above): the way to the pulsar and the way one beam points, as the camera sees them, as its own drawing has
+	// them (DrawTheSystemsBodies), its beams' size to its distance, and how much f grows along a beam. None while the pulsar is under the
+	// horizon, as its own drawing has none
+	float view[12];
+	float wayCam[3] = { 0.0f, 0.0f, 0.0f }, beamCam[3] = { 0.0f, 0.0f, 0.0f };
+	float beamsSize = 0.0f, slope = 0.0f;
+
+	ToyShadows_ViewMatrix(view);
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		StarSystem::InTheSky const &sky = systemSky[which];
+
+		if (sky.body != systemPulsar || !(sky.distanceKm > 0.0) || sky.height < -1.0)
+		{
+			continue;
+		}
+
+		float beamWorld[3];
+
+		SunSums::JetWay(sky.way, PulsarTurnedAt(now), beamWorld);
+		SunSums::WayToSunForCamera(view, sky.way, wayCam);
+		SunSums::WayToSunForCamera(view, beamWorld, beamCam);
+		beamsSize = PulsarBeamsSize(sky.distanceKm);
+
+		double const away = (double)beamCam[0] * wayCam[0] + (double)beamCam[1] * wayCam[1] + (double)beamCam[2] * wayCam[2];
+		double const acrossX = beamCam[0] - wayCam[0] * away, acrossY = beamCam[1] - wayCam[1] * away, acrossZ = beamCam[2] - wayCam[2] * away;
+		double const shows = sqrt(acrossX * acrossX + acrossY * acrossY + acrossZ * acrossZ);
+
+		slope = (float)PulsarStandIn::BeamSlope(away, shows, sky.distanceKm, shadowRadians, mostKm);
+	}
+
+	StarSystem::Body const &star = systemNow.bodies[systemPulsar];
+	float const numbers[kPulsarLensNumbers] =
+	{
+		sunNumbers[0], sunNumbers[1], sunNumbers[2], (float)shadowRadians,
+		look[0], look[1], look[2], look[SunSums::kSkyLookHole + 1],
+		look[24], look[25], look[26], look[SunSums::kSkyLookHole + 3],
+		(float)f, (float)hidden, (float)fmod((double)(now - systemStartedAt) / 1000.0, 1000.0), 0.0f,
+		wayCam[0], wayCam[1], wayCam[2], beamsSize,
+		beamCam[0], beamCam[1], beamCam[2], slope,
+		(float)star.red / 255.0f, (float)star.green / 255.0f, (float)star.blue / 255.0f, (float)PulsarStandIn::FBefore(behindKm, mostKm),
+	};
+
+	memcpy(lens, numbers, sizeof(numbers));
+
+	// every half second, the log says how far behind the hole the pulsar is and what its lens does, by the machine's clock as the film stamps it
+	static ULONGLONG saidAt = 0;
+
+	if (now - saidAt >= 500)
+	{
+		char said[280];
+		SYSTEMTIME at;
+
+		saidAt = now;
+		GetLocalTime(&at);
+		_snprintf(said, sizeof(said) - 1, "star system: the pulsar's lens at %02d:%02d:%02d.%03d: hour %.2f; the pulsar %.0f km behind the hole, of %.0f at the most"
+			" this turn along this line of sight: f %.3f, its ring %.2f shadow radii, hidden by the hole's shadow and gas %.2f", at.wHour, at.wMinute,
+			at.wSecond, at.wMilliseconds, systemHours, behindKm, mostKm, f, 2.0 * sqrt(f), hidden);
+		said[sizeof(said) - 1] = 0;
+		LogString(said);
+	}
+
+	return true;
+}
+
 // THE OTHER STARS' SKY PICTURE FOR THIS FRAME (SkyPictureForTheStars): made, its sixteen numbers for this frame's view, and the picture
 struct StarsSky
 {
@@ -1713,7 +1970,8 @@ struct StarsSky
 };
 
 // part (THE BODIES BEHIND A BLACK HOLE, sun_light.h SunSums::DrawnBeforeTheSunsPass): 1 draws only the bodies drawn before the sun's pass,
-// 2 only the others, after it, 0 every body (under any sun but a hole in a star system, SunLight_Draw draws them all after its pass).
+// 2 only the others, after it, 0 every body (under any sun but a hole in a star system, SunLight_Draw draws them all after its pass); 3 only
+// the pulsar, on its own picture, with no light on the map (THE PULSAR'S OWN LENS, above).
 // ONE SKY FOR EVERY PART: SunLight_Draw works the sky out (PlaceTheSunNow) and gets the other stars' sky picture (starsSky) once a frame,
 // before any part, so every part reads the same clock and the same picture. Else a body crossing the hole's distance between two parts
 // could be drawn in both, or in neither, for that frame
@@ -1751,24 +2009,32 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// whether a body is drawn in this part (above): before the sun's pass under a hole when farther than it, else after
 	auto inThisPart = [&](int which)
 	{
+		if (part == 3)
+		{
+			return systemSky[which].body == systemPulsar;
+		}
+
 		bool const before = sunAt >= 0 && SunSums::DrawnBeforeTheSunsPass(systemSky[which].distanceKm, systemSky[sunAt].distanceKm, holeAsked);
 
 		return part == 0 || (part == 1) == before;
 	};
 
-	bool const starsLight = otherStarsLight && sunAt >= 0 && starsSky.made;
+	bool const starsLight = part != 3 && otherStarsLight && sunAt >= 0 && starsSky.made;
 	SunSums::Air const &air = SunLight_AirNow();
 	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
 	float const strength = (float)sunNow.strength / 100.0f;
 	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
 	static ULONGLONG saidAt = 0;
 	ULONGLONG const now = GetTickCount64();
-	bool const sayNow = part != 1 && now - saidAt >= 5000;   // said once, from the part after the sun's pass
+	bool const sayNow = part != 1 && part != 3 && now - saidAt >= 5000;   // said once, from the part after the sun's pass
 	std::string shares;
 
 	// THE SECOND SUN (ruled 2026-12-08: both suns cast shadows): the star but the sun giving the most light (SecondSun::PickIn), while its rays
 	// reach the map. It is lit as the sun's rays are, with its own shadow picture (SecondSunPicture); every star after it keeps the soft light
 	int const secondSun = (starsLight && secondSunShadows) ? SecondSun::PickIn(systemNow, systemSky, systemSkyCount, systemSun) : -1;
+
+	// THE PULSAR (above): how far through its turn it is, from the system's clock
+	float const pulsarTurned = PulsarTurnedAt(now);
 
 	float secondSunNumbers[16] = {};
 	IDirect3DTexture9 *secondSunPicture = 0;
@@ -1930,6 +2196,9 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			lightOnFace[2] = leftByTheAir[2] * air.through[2];
 			sunLike = secondShadows && which == secondSun;
 
+			// the pulsar flashes on the map as a pulsar sun does (SunSums::PulseAt)
+			starShare *= (sky.body == systemPulsar) ? SunSums::PulseAt(pulsarTurned) : 1.0f;
+
 			if (sayNow)
 			{
 				char one[160];
@@ -1938,6 +2207,25 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 					sunLike ? "its own shadows" : "soft, under the open sky");
 				one[sizeof(one) - 1] = 0;
 				shares += one;
+			}
+		}
+
+		// THE PULSAR (above): the way one of its beams points (SunSums::JetWay, from the way to it and how far through its turn it is), as the
+		// camera sees it, in c7.xyz, with its beams' size in c4.w: a star uses neither. And, every half second, how near its beams pass the sun
+		bool const pulsar = sky.body == systemPulsar;
+		float jetWorld[3] = { 0.0f, 0.0f, 0.0f }, jetForCamera[3] = { 0.0f, 0.0f, 0.0f };
+
+		if (pulsar)
+		{
+			SunSums::JetWay(sky.way, pulsarTurned, jetWorld);
+			SunSums::WayToSunForCamera(view, jetWorld, jetForCamera);
+
+			static ULONGLONG beamsSaidAt = 0;
+
+			if (sunAt >= 0 && part != 3 && now - beamsSaidAt >= 500)
+			{
+				beamsSaidAt = now;
+				SayThePulsarsBeams(systemSky[sunAt], sky, jetWorld, pulsarTurned, systemHours);
 			}
 		}
 
@@ -1967,11 +2255,13 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			// how bright it is drawn: a star's disc less the part of it covered (EACH STAR'S COVER), any other body 1
 			across[0], across[1], across[2], star ? (float)(1.0 - systemCovered[which]) : 1.0f,
 			upFace[0], upFace[1], upFace[2], star ? 1.0f : 0.0f,
-			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : 0.0f,
-			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked
-			lightOnFace[0], lightOnFace[1], lightOnFace[2], sunLike ? 1.0f : 0.02f,
+			// a giant's bands; the pulsar's beams' size, but none on its own picture (THE PULSAR'S OWN LENS: lightLensBody.psh draws them)
+			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : (pulsar && part != 3) ? PulsarBeamsSize(sky.distanceKm) : 0.0f,
+			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked. 2 more for the pulsar while it is on its own
+			// picture, in the frame's own drawing (THE PULSAR'S OWN LENS)
+			lightOnFace[0], lightOnFace[1], lightOnFace[2], (sunLike ? 1.0f : 0.02f) + ((pulsarLensThisFrame && pulsar && part != 3) ? 2.0f : 0.0f),
 			(float)body.red / 255.0f * lamp[0], (float)body.green / 255.0f * lamp[1], (float)body.blue / 255.0f * lamp[2], dayShare,
-			axisOnFace[0], axisOnFace[1], axisOnFace[2], starShare,
+			pulsar ? jetForCamera[0] : axisOnFace[0], pulsar ? jetForCamera[1] : axisOnFace[1], pulsar ? jetForCamera[2] : axisOnFace[2], starShare,
 			// c17 and c18: the sun's disc behind it, for a body in front of the sun (3 and 2: past any cosine, nothing to hide)
 			sunWay[0], sunWay[1], sunWay[2], coversSun ? sunOutside : 2.0f,
 			coversSun ? sunInside : 3.0f, 0.0f, 0.0f, 0.0f,
@@ -2008,7 +2298,10 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		LogString(std::string("star system: the other stars' light: ") + (!otherStarsLight ? "off (-rendersecondsunoff)" : !starsLight ? "none (no sky picture)" : (otherStarsBoost != 1.0f ? "under the open sky, " + std::to_string((int)otherStarsBoost) + " times as strong (-rendersecondsunboost)" : std::string("under the open sky"))) + shares);
 	}
 
-	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers);
+	// THE PULSAR'S OWN LENS (above): c16 says whether this is the pulsar's own picture, and the least radius it is drawn at there
+	float const ownPicture[4] = { part == 3 ? 1.0f : 0.0f, part == 3 ? kPulsarLeastPixels : 0.0f, 0.0f, 0.0f };
+
+	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture);
 }
 
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
@@ -2023,13 +2316,27 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	// drawn first, so they are in the frame its pass bends, and its shadow hides them; the nearer ones after it, over it
 	bool const holeSplit = sunDrawn && systemOn && holeAsked;
 
-	// ONE SKY FOR EVERY PART (DrawTheSystemsBodies): the sky worked out, and the other stars' sky picture got, once a frame
+	// ONE SKY FOR EVERY PART (DrawTheSystemsBodies): the sky worked out, and the other stars' sky picture got, once a frame, before the
+	// pulsar's own picture is drawn on (getting the sky picture can draw on a picture of its own, the first time in a level)
 	StarsSky starsSky;
 
 	if (systemOn)
 	{
 		PlaceTheSunNow();
 		starsSky.made = otherStarsLight && SkyPictureForTheStars(device, starsSky.numbers, &starsSky.picture);
+	}
+
+	// THE PULSAR'S OWN LENS (above): the pulsar first, on its own picture; then it is left out of the frame's own drawing, and its own pass
+	// bends it round the hole and adds it, after the hole's pass and before the bodies nearer than the hole
+	float lens[kPulsarLensNumbers];
+
+	pulsarLensThisFrame = false;
+
+	if (holeSplit && d3d.lensBodyEffect != kNullEffectID && PulsarLensNumbers(numbers, lens) && PixelLights_BodyPictureBegin(device))
+	{
+		DrawTheSystemsBodies(device, depth, 3, starsSky);
+		PixelLights_BodyPictureEnd(device);
+		pulsarLensThisFrame = true;
 	}
 
 	if (holeSplit)
@@ -2040,6 +2347,11 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	if (sunDrawn)
 	{
 		PixelLights_AddSun(device, depth, shadowPicture, skyPicture, numbers, SunLight_SkyLook());
+	}
+
+	if (pulsarLensThisFrame)
+	{
+		PixelLights_LensBody(device, lens);
 	}
 
 	// a star system's other bodies, after the sun's pass, and on a night with no sun's light too

@@ -297,10 +297,13 @@ static void ReleaseWavePicture()
 	}
 }
 
+static void ReleaseBodyPicture();   // THE PULSAR'S OWN LENS's picture (after PixelLights_AddSkyBodies, below)
+
 void PixelLights_Release()
 {
 	ReleaseWavePicture();
 	ReleaseFrameNow();
+	ReleaseBodyPicture();
 	ReleaseHoleGas();
 
 	if (totalSurface)
@@ -961,11 +964,13 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // THE OTHER STARS' LIGHT ON THE MAP (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5). Every star after the second sun
 // lights what is under the open sky, so the pass reads the sky picture, with its sixteen numbers (c8 to c11); with no sky picture the caller
 // gives every star a share of 0. The second sun casts its own shadows: its shadow picture on kSamplerSecondSun, with its sixteen numbers
-// (c12 to c15), read by the one star the caller marks as lit like the sun; none (0) when no star casts shadows this frame
+// (c12 to c15), read by the one star the caller marks as lit like the sun; none (0) when no star casts shadows this frame.
+// THE PULSAR'S OWN LENS (below): ownPicture, four numbers for c16, says whether this is the pulsar's own picture and the
+// least radius it is drawn at (lightSkyBody.psh, OwnPicture); all 0 for every other drawing
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers)
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture)
 {
-	if (count <= 0 || !lines || !depth || !skyNumbers || !secondSunNumbers || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
+	if (count <= 0 || !lines || !depth || !skyNumbers || !secondSunNumbers || !ownPicture || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
 	{
 		return;
 	}
@@ -980,6 +985,7 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	device->SetPixelShaderConstantF(8, skyNumbers, 4);
 	ReadPicture(device, kSamplerSecondSun, secondSunPicture);
 	device->SetPixelShaderConstantF(12, secondSunNumbers, 4);
+	device->SetPixelShaderConstantF(16, ownPicture, 1);
 
 	// the frame as the sun's pass left it, for a body in front of the sun (THE FRAME FOR A BODY IN FRONT OF THE SUN, above), on the copy's
 	// own sampler, and c21's first number 1 when it was made this frame
@@ -1021,6 +1027,143 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	}
 
 	frameNowForBodies = false;
+}
+
+// THE PULSAR'S OWN LENS (2026-12-08; 3dc/sun_light.cpp, THE PULSAR'S OWN LENS). The pulsar of a star system whose sun is a black hole is
+// drawn on a picture of its own, the screen's size and the frame's kind, between PixelLights_BodyPictureBegin and PixelLights_BodyPictureEnd,
+// and then bent round the hole by its own pass, PixelLights_LensBody (shaders/lightLensBody.psh), which reads that picture on sampler 8 (the
+// second sun's, free by then: the stars' pass takes its picture off when it ends) and adds what it gives to the frame. The picture lives on
+// the card alone, so PixelLights_Release lets it go with the frame's copy, and the next frame that needs it makes it again. While it is drawn
+// on, the screen drawn on before is held, with its view, and both are put back at the end
+static const int kSamplerBodyPicture = kSamplerSecondSun;
+static IDirect3DTexture9 *bodyPicture = 0;
+static UINT bodyPictureWidth = 0;
+static UINT bodyPictureHeight = 0;
+static D3DFORMAT bodyPictureFormat = D3DFMT_UNKNOWN;
+static IDirect3DSurface9 *bodyPictureScreen = 0;
+static D3DVIEWPORT9 bodyPictureView;
+static bool bodyPictureToldNo = false;
+
+// Lets the pulsar's own picture go; the next frame that needs it makes it again
+static void ReleaseBodyPicture()
+{
+	if (bodyPicture)
+	{
+		bodyPicture->Release();
+		bodyPicture = 0;
+	}
+}
+
+bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device)
+{
+	if (bodyPictureScreen || RenderSeam_New || d3d.lensBodyEffect == kNullEffectID || !totalSurface)
+	{
+		return false;
+	}
+
+	IDirect3DSurface9 *screen = 0;
+	D3DSURFACE_DESC size = {};
+
+	if (FAILED(device->GetRenderTarget(0, &screen)) || !screen)
+	{
+		return false;
+	}
+
+	// the frame must be the size the lights were made at, as for the frame's copy (CopyTheFrameNow), and its view known, to put back
+	bool done = SUCCEEDED(screen->GetDesc(&size)) && size.Width == totalWidth && size.Height == totalHeight && SUCCEEDED(device->GetViewport(&bodyPictureView));
+
+	if (done && (!bodyPicture || bodyPictureWidth != size.Width || bodyPictureHeight != size.Height || bodyPictureFormat != size.Format))
+	{
+		ReleaseBodyPicture();
+		done = SUCCEEDED(device->CreateTexture(size.Width, size.Height, 1, D3DUSAGE_RENDERTARGET, size.Format, D3DPOOL_DEFAULT, &bodyPicture, NULL)) && bodyPicture;
+
+		if (done)
+		{
+			bodyPictureWidth = size.Width;
+			bodyPictureHeight = size.Height;
+			bodyPictureFormat = size.Format;
+		}
+		else
+		{
+			ReleaseBodyPicture();
+		}
+	}
+
+	IDirect3DSurface9 *into = 0;
+
+	done = done && bodyPicture && SUCCEEDED(bodyPicture->GetSurfaceLevel(0, &into)) && into && SUCCEEDED(device->SetRenderTarget(0, into));
+
+	if (into)
+	{
+		into->Release();
+	}
+
+	if (!done)
+	{
+		screen->Release();
+
+		if (!bodyPictureToldNo)
+		{
+			LogString("sun: the card couldn't make or draw on the pulsar's own picture, so it isn't bent by its own lens (said once)");
+			bodyPictureToldNo = true;
+		}
+
+		return false;
+	}
+
+	// going over to a picture sets the view to the whole of it: it is cleared to nothing, then the screen's own view is put back, as for the
+	// lamp beams' picture (d3d_render.cpp)
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	device->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_ARGB(0, 0, 0, 0), 1.0f, 0);
+	device->SetViewport(&bodyPictureView);
+	bodyPictureScreen = screen;
+	return true;
+}
+
+void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device)
+{
+	if (!bodyPictureScreen)
+	{
+		return;
+	}
+
+	device->SetRenderTarget(0, bodyPictureScreen);
+	device->SetViewport(&bodyPictureView);
+	bodyPictureScreen->Release();
+	bodyPictureScreen = 0;
+}
+
+// numbers: twenty-eight, for lightLensBody.psh's c1 to c7 (sun_light.cpp PulsarLensNumbers says what each is). Only red, green and blue are
+// written, added to what is there, so the frame's own alpha is left as it is. The caller puts back the card's settings
+void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers)
+{
+	if (!numbers || !bodyPicture || bodyPictureScreen || RenderSeam_New || d3d.lensBodyEffect == kNullEffectID || !totalSurface)
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.lensBodyEffect);
+	SetScreenConstant(device);
+	device->SetPixelShaderConstantF(1, numbers, 7);
+
+	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+
+	// the pulsar's picture, smoothed (it is read between its pixels, where the bend moves the look) and held at its edges
+	device->SetTexture(kSamplerBodyPicture, bodyPicture);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	device->SetSamplerState(kSamplerBodyPicture, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	SetRectangleState(device, false, true);
+	device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+
+	DrawRectangle(device);
+
+	StopReadingPictures(device);
+	device->SetTexture(kSamplerBodyPicture, NULL);
 }
 
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.

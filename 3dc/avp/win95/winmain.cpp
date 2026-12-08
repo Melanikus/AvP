@@ -114,6 +114,7 @@
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
+#include "pulsar_stand_in.h"    // the star system's pulsar's stand-in launch words (pulsar_stand_in.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
 
@@ -669,6 +670,18 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			SecondSun::Words const words = SecondSun::Read(devNumber);
 
 			SunLight_SetOtherStars(words.light, words.shadows, words.boost);
+
+			for (const std::string &line : words.lines)
+			{
+				LogString(line);
+			}
+		}
+		// THE STAR SYSTEM'S PULSAR'S STAND-IN'S LAUNCH WORDS, -rendersystempulsar= and -rendersystempulsarturns=: read in 3dc/pulsar_stand_in.h,
+		// which says what each does and why they stand in for now, and put up here (added 2026-12-08 for the AvP port)
+		{
+			PulsarStandIn::Words const words = PulsarStandIn::Read(devNumber);
+
+			SunLight_SetPulsarStandIn(words.asked, words.name.c_str(), words.turns);
 
 			for (const std::string &line : words.lines)
 			{
