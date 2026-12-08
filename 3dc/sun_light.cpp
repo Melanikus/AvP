@@ -1675,6 +1675,24 @@ float SunLight_SunCovered()
 	return systemOn ? (float)systemSunCovered : 0.0f;
 }
 
+// Whether a body of the star system hides a star of the level's night sky at this way from the eye (sun_light.h)
+bool SunLight_HidesTheStar(const float *way)
+{
+	for (int which = 0; systemOn && which < systemSkyCount; which++)
+	{
+		StarSystem::InTheSky const &sky = systemSky[which];
+		double const half = DrawnWidthOf(sky) / 2.0;
+
+		// the bodies the bodies' pass draws (DrawTheSystemsBodies): not the sun, which is its own pass's, nor one wholly under the horizon
+		if (sky.body != systemSun && half < 80.0 && !(sky.height < -half - 1.0) && EclipseSums::HidesTheStar(way, sky.way, half))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 // THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh,
 // ported by hand from the planets proof of 2026-12-06, with no pictures). One pass over the screen for each body but the sun, the farthest
 // first, after the sun's pass, which draws the sun itself. Each gets kSkyBodyNumbers numbers (lightSkyBody.psh says what each is), in the

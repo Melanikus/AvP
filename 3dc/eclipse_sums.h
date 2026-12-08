@@ -102,4 +102,24 @@ namespace EclipseSums
 
 		return left;
 	}
+
+	// A BODY HIDES A STAR OF THE LEVEL'S NIGHT SKY BEHIND IT: every one of those stars is farther than any body, so one whose way from the
+	// eye is within the body's drawn half-width (degrees) of the way to the body is behind its disc. Each way in the game's world, of any
+	// length: only its direction counts. A way of no length or with a part that is not a number, no way at all, or a half-width that is
+	// not a number, 0 or less, or past a half turn hides nothing, so the star is drawn
+	inline bool HidesTheStar(const float *starWay, const float *bodyWay, double halfDegrees)
+	{
+		if (!starWay || !bodyWay || !(halfDegrees > 0.0 && halfDegrees < 180.0))
+		{
+			return false;
+		}
+
+		double const along = (double)starWay[0] * bodyWay[0] + (double)starWay[1] * bodyWay[1] + (double)starWay[2] * bodyWay[2];
+		double const starLong = (double)starWay[0] * starWay[0] + (double)starWay[1] * starWay[1] + (double)starWay[2] * starWay[2];
+		double const bodyLong = (double)bodyWay[0] * bodyWay[0] + (double)bodyWay[1] * bodyWay[1] + (double)bodyWay[2] * bodyWay[2];
+		double const lengths = sqrt(starLong * bodyLong);
+
+		// a length that is not a number fails the first test, and an along that is not a number the last
+		return lengths > 0.0 && lengths < 1e300 && along / lengths > cos(halfDegrees * 3.14159265358979 / 180.0);
+	}
 }

@@ -1881,6 +1881,12 @@ bool SunLight_IsHole();
 // (3dc/pixel_lights.cpp, PixelLights_AddSun and PixelLights_AddSkyBodies; added 2026-12-08)
 float SunLight_SunCovered();
 
+// Whether a body of a star system on the sky hides a star of the level's night sky at this way from the eye (the game's world: x east,
+// y down, z north; any length), each body at the width the bodies' pass draws it (DrawTheSystemsBodies; added 2026-12-08). The starfield
+// leaves such a star out (kshape.cpp, RenderStarfield), so a body by day, whose face lets the air behind it through, never lets the stars
+// through as an eclipse brings them out. False with no star system on, and for a way that is no way (EclipseSums::HidesTheStar)
+bool SunLight_HidesTheStar(const float *way);
+
 // Which of the two looks a pulsar's jets have (asked for 2026-12-06: "if making a change make an alt version"). 1, the first: the
 // beams and the star's point stay at full brightness through the whole turn, and the halo round the point flashes with the star's
 // light (changed 2026-12-06: until then the beams dimmed too, and were nearly gone when they lay across the view). 2: the halo is

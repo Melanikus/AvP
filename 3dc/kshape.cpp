@@ -5758,6 +5758,16 @@ void RenderStarfield()
 
 	for (int i = 0; i < kNumStars; i++) {
 		VECTORCH position = StarArray[i].Position;
+
+		// A BODY HIDES THE STARS BEHIND IT (sun_light.h, SunLight_HidesTheStar; added 2026-12-08): every star here is farther than any body
+		// of a star system on the sky, so one behind a body's disc isn't drawn. Else, at an eclipse that brings the stars out by day, a body's
+		// face, which lets the air behind it through, would let them through too. The way to the star is its place round the eye
+		float const way[3] = { (float)position.vx, (float)position.vy, (float)position.vz };
+
+		if (SunLight_HidesTheStar(way)) {
+			continue;
+		}
+
 		PARTICLE particle;
 		particle.ParticleID = PARTICLE_STAR;
 		particle.Colour = StarColourShown((unsigned int)StarArray[i].Colour, shown);
