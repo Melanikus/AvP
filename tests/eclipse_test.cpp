@@ -223,6 +223,24 @@ static void CoveringBody()
 		  "hostile: a sun out of the list, no list, or a count under 0 gives none");
 }
 
+// THE LOOK'S PASS AFTER EVERY BODY ON THE SUN'S DISC: the sky on a body's face over the sun's disc (underBody) is drawn by the look's pass, so
+// it follows the body covering the sun most, and every other body in front of the sun whose disc reaches the sun's drawn disc. Where they
+// can't share a pixel it would add nothing, and isn't drawn. Numbers that are not numbers draw it: it adds only what the one pass did
+static void LookPassAfter()
+{
+	// a body 8 degrees wide (4 its half), the sun reaching 3 degrees from its middle as drawn
+	Check(EclipseSums::LookPassAfter(true, true, 0.5, 4.0, 3.0), "the body covering the sun most has it");
+	Check(EclipseSums::LookPassAfter(false, true, 5.0, 4.0, 3.0), "and so does a second body in front of the sun whose disc reaches the sun's (5 < 4 + 3)");
+	Check(EclipseSums::LookPassAfter(false, true, 6.99, 4.0, 3.0), "however little: 6.99 degrees apart");
+	Check(!EclipseSums::LookPassAfter(false, true, 7.0, 4.0, 3.0), "not one whose disc only touches the sun's from outside (7 = 4 + 3): no pixel is on both");
+	Check(!EclipseSums::LookPassAfter(false, true, 20.0, 4.0, 3.0), "nor one in front of the sun but well clear of it");
+	Check(!EclipseSums::LookPassAfter(false, false, 0.5, 4.0, 3.0), "nor one not in front of the sun (behind it, or under a black hole: no sun's disc to hide)");
+	Check(EclipseSums::LookPassAfter(false, true, kNotANumber, 4.0, 3.0) && EclipseSums::LookPassAfter(false, true, 5.0, kNotANumber, 3.0) &&
+			EclipseSums::LookPassAfter(false, true, 5.0, 4.0, kNotANumber),
+		  "hostile: a body in front of the sun whose numbers are not numbers has it: it adds only what the one pass did");
+	Check(EclipseSums::LookPassAfter(false, true, kInfinite, 4.0, kInfinite), "hostile: and endless ones too");
+}
+
 int main()
 {
 	DrawnWidths();
@@ -232,6 +250,7 @@ int main()
 	HidesTheStar();
 	BlackHoleHasNoEclipse();
 	CoveringBody();
+	LookPassAfter();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return checksFailed ? 1 : 0;
