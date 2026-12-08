@@ -51,6 +51,8 @@
 //   a display block with no shape behind its number is drawn as nothing (AddShape), and so is a part of a model (AddHierarchicalShape)
 // Modified 2026-12-06 for the AvP port:
 //   each corner of the gun and the hands says how squarely it faces the sun (GunSunFacing; a first look), for d3d_render.cpp's THE SUN ON THE GUN
+// Modified 2026-12-08 for the AvP port:
+//   GunSunFacing's sum is gun_sun.h's GunSun_Facing, the same sum, so a test can reach it (tests/gun_sun_test.cpp)
 #include "3dc.h"
 #include "surface_normals.h"
 #include "static_scene.h"
@@ -65,6 +67,7 @@
 #include "gamedef.h"
 #include "chunk_textures.h"
 #include "kshape.h"
+#include "gun_sun.h"
 #include "pixel_lights.h"
 #include "sun_light.h"
 #include "shoulder_lamp.h"
@@ -315,15 +318,8 @@ static unsigned char GunSunFacing(VECTORCH const *normal)
 		return 0;
 	}
 
-	// both ONE_FIXED long, so this is ONE_FIXED square on
-	int const facing = MUL_FIXED(normal->vx, gunSunWay.vx) + MUL_FIXED(normal->vy, gunSunWay.vy) + MUL_FIXED(normal->vz, gunSunWay.vz);
-
-	if (facing <= 0)
-	{
-		return 0;
-	}
-
-	return (facing >= ONE_FIXED) ? 255 : (unsigned char)((facing * 255) / ONE_FIXED);
+	// both ONE_FIXED long (gun_sun.h)
+	return GunSun_Facing(normal->vx, normal->vy, normal->vz, gunSunWay.vx, gunSunWay.vy, gunSunWay.vz);
 }
 
 const int kNumStars = 500;
