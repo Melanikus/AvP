@@ -36,7 +36,7 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture);
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt);
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
@@ -131,7 +131,7 @@ static float otherStarsBoost = 1.0f;
 
 // THE PULSAR (added 2026-12-08 for the AvP port; pulsar_stand_in.h says why a launch word names it for now): the words as winmain.cpp read
 // them (SunLight_SetPulsarStandIn), the body of the system they name (-1 for none; worked out again each time a system is put on, by
-// SunLight_SetSystem), and how many times a minute it turns. It throws two beams (sun_light.h, A PULSAR'S JETS; lightSkyBody.psh), turning
+// SunLight_SetSystem), and how many times a minute it turns. It throws two beams (sun_light.h, A PULSAR'S JETS; lightSkyPulsar.psh), turning
 // from the moment the system's clock starts, so its beams stand where the clock says, and flashes its light on the map as a pulsar sun does
 static bool pulsarAsked = false;
 static std::string pulsarName;
@@ -1758,7 +1758,7 @@ bool SunLight_HidesTheStar(const float *way)
 	return false;
 }
 
-// THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh,
+// THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh (the pulsar by lightSkyPulsar.psh),
 // ported by hand from the planets proof of 2026-12-06, with no pictures). One pass over the screen for each body but the sun, the farthest
 // first, after the sun's pass, which draws the sun itself. Each gets kSkyBodyNumbers numbers (lightSkyBody.psh says what each is), in the
 // camera's space. A star's disc is drawn as the sun's pass draws the sun's (sun_light.h, A DISC IS DRAWN BY THE SQUARE ROOT OF ITS TRUE
@@ -1837,9 +1837,9 @@ static void SayThePulsarsBeams(const StarSystem::InTheSky &sun, const StarSystem
 // as the beam points away from us along it; pulsar_stand_in.h, BeamSlope), bent by its own f and hidden by its own f, as 12-degree cones
 // with a white core and a lavender sheath, wider where nearer, the one coming at us a little brighter (lightLensBody.psh, THE JETS AS CONES).
 // THE PULSAR AS A BALL (asked: "I want to see the pulsar (even if oversized, as no less than a radius of 6 pixel balls)"): on its own picture
-// it is drawn no smaller than kPulsarLeastPixels pixels in radius (lightSkyBody.psh, OwnPicture), oversized on purpose: from the map its true
+// it is drawn no smaller than kPulsarLeastPixels pixels in radius (lightSkyPulsar.psh, OwnPicture), oversized on purpose: from the map its true
 // width is a point.
-// The pulsar's light on the map is drawn where it was (parts 1 and 2), its disc and beams left out there (lightSkyBody.psh: c5.w 2 more).
+// The pulsar's light on the map is drawn where it was (parts 1 and 2), its disc and beams left out there (lightSkyPulsar.psh: c5.w 2 more).
 // STATED LIMITS: its ball keeps one distance for all of it (it is small); and the pulsar is added over the frame, so it never hides what lies
 // behind it (the hole's disc when the pulsar is in front of it, or the sky).
 static int const kPulsarLensNumbers = 7 * 4;     // lightLensBody.psh's c1 to c7 (PulsarLensNumbers)
@@ -1850,14 +1850,13 @@ static double const kHoleDiscInsideDegrees = 1.5;
 static double const kHoleShadowOfDisc = 2.20;
 static bool pulsarLensThisFrame = false;   // the pulsar is on its own picture this frame (SunLight_Draw): parts 1 and 2 leave its disc out
 
-// HOW WIDE A BODY COVERS, in degrees: as wide as it is drawn (DrawnWidthOf; THE COVER IS THE DRAWN ONE), but 0 for the pulsar while it is on
-// its own picture, since the frame's own drawing of it then gives nothing but its light on the map (lightSkyBody.psh, ownDisc): no disc, no
-// eclipse's light, nothing hidden. So it covers no star, is never the body covering the sun most, and hides none of the level's stars
-// (SunLight_HidesTheStar). It counts as last drawn: SunLight_Draw says each frame whether the pulsar is on its own picture, and a cover
-// worked out earlier in a frame reads the frame before's, which differs only on the first frame of a level and after the card is reset
+// HOW WIDE A BODY COVERS, in degrees: as wide as it is drawn (DrawnWidthOf; THE COVER IS THE DRAWN ONE), but 0 for the star system's pulsar,
+// at every hour: it is drawn by a shader of its own, lightSkyPulsar.psh, which has no eclipse's look (a star about 20 km across hides no
+// sun's disc behind it). So it covers no star, is never the body covering the sun most, and hides none of the level's stars
+// (SunLight_HidesTheStar, through systemDrawnHalf)
 static double CoverWidthOf(const StarSystem::InTheSky &sky)
 {
-	return (pulsarLensThisFrame && sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);
+	return (sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);
 }
 
 // lightLensBody.psh's numbers for this frame, kPulsarLensNumbers of them, into lens: the hole's way and its shadow's radius in radians (c1),
@@ -2129,6 +2128,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
 	int count = 0;
+	int pulsarAt = -1;   // which of them is the pulsar, drawn by its own shader (PixelLights_AddSkyBodies)
 
 	for (int which = 0; which < systemSkyCount; which++)
 	{
@@ -2286,6 +2286,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		};
 
 		memcpy(line, numbers, sizeof(numbers));
+		pulsarAt = pulsar ? count : pulsarAt;
 		count++;
 	}
 
@@ -2315,7 +2316,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// THE PULSAR'S OWN LENS (above): c16 says whether this is the pulsar's own picture, and the least radius it is drawn at there
 	float const ownPicture[4] = { part == 3 ? 1.0f : 0.0f, part == 3 ? kPulsarLeastPixels : 0.0f, 0.0f, 0.0f };
 
-	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture);
+	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarAt);
 }
 
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
@@ -2346,7 +2347,8 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 
 	pulsarLensThisFrame = false;
 
-	if (holeSplit && d3d.lensBodyEffect != kNullEffectID && PulsarLensNumbers(numbers, lens) && PixelLights_BodyPictureBegin(device))
+	if (holeSplit && d3d.lensBodyEffect != kNullEffectID && d3d.skyPulsarEffect != kNullEffectID && PulsarLensNumbers(numbers, lens) &&
+		PixelLights_BodyPictureBegin(device))
 	{
 		DrawTheSystemsBodies(device, depth, 3, starsSky);
 		PixelLights_BodyPictureEnd(device);

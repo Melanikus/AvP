@@ -35,9 +35,10 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // behind it and an eclipse's look), drawn in that order. A star
 // after the second sun lights what is under the open sky: the sky picture and its sixteen numbers, c8 to c11. The second sun casts its own
 // shadows: its shadow picture and sixteen numbers, c12 to c15, or no picture (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5).
-// ownPicture: four numbers for c16 (THE PULSAR'S OWN LENS, pixel_lights.cpp), all 0 but on the pulsar's own picture.
+// ownPicture: four numbers for c16 (THE PULSAR'S OWN LENS, pixel_lights.cpp), all 0 but on the pulsar's own picture. pulsarAt: which body
+// is the star system's pulsar, drawn by its own shader (lightSkyPulsar.psh), -1 for none.
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture);
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt);
 // THE PULSAR'S OWN LENS (pixel_lights.cpp): the pulsar's own picture, drawn on between Begin (false: not this frame) and End,
 // then bent round the hole and added to the frame by PixelLights_LensBody, with lightLensBody.psh's twenty-eight numbers (c1 to c7)
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);

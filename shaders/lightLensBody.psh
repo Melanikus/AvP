@@ -1,7 +1,7 @@
 // lightLensBody.psh: THE PULSAR'S OWN LENS (2026-12-08; 3dc/sun_light.cpp, THE PULSAR'S OWN LENS). The pulsar of the black hole
 // and pulsar pair, bent round the hole by its OWN lens and added to the frame, over the sky. Asked: "the curve jumps from a straight line to
 // bent in 1 frame ... I would expect a linear transfer". Two parts:
-//   - THE BALL (its disc and glow) is drawn on a picture of its own (lightSkyBody.psh, OwnPicture), and that picture is bent here, read once
+//   - THE BALL (its disc and glow) is drawn on a picture of its own (lightSkyPulsar.psh, OwnPicture), and that picture is bent here, read once
 //     where the bend says, with the pulsar's own distance behind the hole (Body.x).
 //   - ITS TWO BEAMS are drawn HERE, as a line, each point of it at its own distance behind the hole (asked: "I want the transtion from behind
 //     it to the front", "That's where we see it sucks": with one distance for the whole pulsar, a beam was hidden behind the hole in one frame
@@ -21,7 +21,7 @@
 // bend at f 1 for this pixel. Which point of the beam that is depends on that point's own f, so it is one small sum with one unknown, the
 // place along the line: solved three times, for a point in front of the hole (f 0, not bent), between (f growing along the beam), and past
 // the farthest (f 1), and the one that agrees with its own f is kept. Then the beam's light at that point (sunPass.fxh's A PULSAR'S JETS: its
-// numbers, as lightSkyBody.psh draws them), hidden by the hole's shadow and its gas as far as that point is behind the hole.
+// numbers, as lightSkyPulsar.psh draws them), hidden by the hole's shadow and its gas as far as that point is behind the hole.
 //
 // What is behind the hole is hidden by its shadow, and covered by the gas by its density, with lightHole.psh's sums and numbers (copied
 // here). What this pass gives is added to the frame: STATED LIMIT, it hides nothing behind it (the hole's disc when the pulsar is in
@@ -62,7 +62,7 @@ static const float kBodyGasThick  = 1.5f;
 // (3dc/pulsar_stand_in.h, PulsarStandIn::kCoverRamp: the same number)
 static const float kBodyCoverRamp = 0.05f;
 
-// sunPass.fxh's A PULSAR'S JETS, its numbers (as lightSkyBody.psh draws them): how long a jet is (in the pulsar's distances from the eye,
+// sunPass.fxh's A PULSAR'S JETS, its numbers (as lightSkyPulsar.psh draws them): how long a jet is (in the pulsar's distances from the eye,
 // times its size, BeamWay.w), how thin at the star, and how bright its core is
 static const float kBeamLength = 0.6f;
 static const float kBeamThin   = 0.003f;
@@ -92,7 +92,7 @@ static const float  kChurnAcross  = 3.0f;
 static const float  kChurnFlow    = 0.06f;
 static const float  kBeaming      = 0.6f;
 
-// The noise at a place, 0 to 1 with no pattern the eye finds: its square's four corners' numbers, blended on a smooth curve. lightSkyBody.psh's
+// The noise at a place, 0 to 1 with no pattern the eye finds: its square's four corners' numbers, blended on a smooth curve. lightSkyPulsar.psh's
 // BallNoise (the 12-06 kept star's MadeRandom sums), copied here
 float JetNoise(float2 place)
 {

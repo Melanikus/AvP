@@ -7,6 +7,7 @@
 // plus what is there times one less its alpha; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). On a pixel of sky that looks elsewhere it
 // gives nothing. On a wall, a planet or a moon gives nothing; a star but the sun gives its light on the map (THE OTHER STARS' LIGHT ON THE
 // MAP, below; added 2026-12-08 for the AvP port, star system slice 5).
+// A star system's pulsar is drawn by lightSkyPulsar.psh instead, in every drawing of it (3dc/pixel_lights.cpp picks the shader for each body).
 //
 // THE REGISTERS, one list for every part of this pass (agreed 2026-12-08: whoever adds to the pass adds their lines here, so it stays whole).
 // Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s4 the sky picture; s8 the second sun's shadow picture.
@@ -17,7 +18,6 @@
 // Once for the pass: c8 to c11 the sky picture's lines and sizes; c12 to c15 the second sun's picture's, laid out as the sun's c3 to c6.
 // For a body in front of the sun (THE ECLIPSE'S LOOK): c17 to c20 per body; and for the pass, s6 the frame as the sun's pass left it and
 // c21 whether it was copied this frame (THE FRAME UNDER THE BODY).
-// For each drawing, c16 (THE SMOOTH LENS, below): .x 1 on the pulsar's own picture; .y the least radius, in pixels, a star is drawn at there.
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY (the planets proof's way). Think of a flat card held square to the way to the body, one unit from
 // the eye. The pixel's look meets that card somewhere; how far that is from the card's middle, across and up, in times the body's radius
@@ -67,14 +67,6 @@ float4 Sky           : register(c11);   // .x: one texel of the sky picture, as 
 // SOFT: the light wraps round a surface past where it stops facing the star, so there is no hard line between the lit side and the dark
 // one, as under a light that comes from a wide part of the sky. kSoftWrap is how far: a surface turned square away from the star still
 // gets nothing, one edge-on gets kSoftWrap / (1 + kSoftWrap) of it. Picked. A surface with no direction of its own gets kNoDirectionSoft
-// A PULSAR'S TWO BEAMS, for a star that throws them (2026-12-08; 3dc/sun_light.cpp, THE PULSAR, and
-// THE BLACK HOLE AND PULSAR PAIR): sunPass.fxh's A PULSAR'S JETS, its numbers copied. For such a star, BodyAxis.xyz is the way one beam
-// points, as the camera sees it, and SkyUp.w how strongly they are drawn (0: none). Two thin streaks out of the star, opposite each other
-static const float kJetLength = 0.6f;
-static const float kJetThin   = 0.003f;
-static const float kJetWidens = 0.03f;
-static const float kJetBright = 1.5f;
-
 static const float kSoftWrap        = 0.5f;
 static const float kNoDirectionSoft = 0.5f;
 
@@ -86,15 +78,6 @@ sampler2D SecondSunShadows : register(s8);     // its shadow picture: how far al
 float4    ToSecondSun[3]   : register(c12);    // from a place to that picture: across it and down it from 0 to 1, and along the rays from 0 to 1
 float4    SecondSunPicture : register(c15);    // .x one texel of it as a distance on it, .y the world units a texel covers, .z the star's width in
                                                // times our sun's (its shadows' edges are as soft), .w the world units its "along" covers
-
-// THE PULSAR'S OWN LENS (2026-12-08; 3dc/sun_light.cpp, THE PULSAR'S OWN LENS): the pulsar of a star system whose sun is a black hole is
-// drawn into a picture of its own, then bent by its own lens pass (lightLensBody.psh), so it is never in the frame the hole's pass bends.
-// OwnPicture.x is 1 on that drawing: the body is drawn whatever is in front of the sky (the roof is in front of the screen, not of space)
-// and lights nothing on the map. A star's BodyLight.w carries 2 more on the frame's own drawing of that pulsar: its disc and beams are
-// left to its own picture there, and only its light on the map is drawn
-float4    OwnPicture       : register(c16);
-// OwnPicture.y: the least radius, in pixels, a star is drawn at on that picture (A STAR TOO SMALL TO SEE IS A SMALL BALL, below): 3dc/sun_light.cpp
-// sends 6 for the pulsar's own picture and 0 on every other drawing, so every other body is drawn as before
 
 // A PLANET OR A MOON IS A BALL (the planets proof's numbers). The side that faces its star is lit, the other nearly dark, and the line
 // between them is soft, kLineSoft wide. The rim is dimmer than the middle (kRimDimmer), as a ball of cloud's is. Real; the numbers are
@@ -111,32 +94,6 @@ static const float kEdgeSoft = 0.03f;
 static const float kStarEdge   = 0.6f;
 static const float kGlowReach  = 3.0f;
 static const float kGlowBright = 0.35f;
-
-// A STAR TOO SMALL TO SEE IS A SMALL BALL (asked for 2026-12-08, of the black hole's pulsar: "increast the pulsar to make the star visible as
-// a little ball, right now I see a too bright line"). A pulsar is about 20 km across: from a planet, a point thousands of times smaller than a
-// pixel, so only its beams showed, a line. On the picture where it is drawn on its own (THE SMOOTH LENS, above), its disc is drawn no smaller
-// than OwnPicture.y pixels in radius, 6 at 1280 by 720: OVERSIZED, and said so, as a camera's glare makes a bright point look larger than it
-// is. Its edge is then a pixel soft (kEdgeSoft of 6 pixels would be a fifth of one, a stair-stepped edge). And it keeps the look of 12-06's
-// kept star shader (e71ee4b5's lightSun.psh, THE CELLS ON A STAR'S FACE): a ball, darker toward its edge, with a fine noise on its face that
-// changes a few pixels' colour, kBallCellsDeep of its light from the brightest spot to the darkest. Here the noise is fixed to the face and
-// turns with the beams, as the star turns. kBallCells is how many cells from its middle to its edge. The noise's numbers are picked
-static const float kBallCells     = 4.0f;
-static const float kBallCellsDeep = 0.25f;
-
-// The noise at a place: its square's four corners' numbers, blended on a smooth curve (as smoothstep's). Each corner's number, 0 to 1 with
-// no pattern the eye finds, is lightSun.psh's MadeRandom sums on a picked mix of the corner's two whole numbers; the four are worked out at
-// once, on the card's four numbers at a time, and with no sin, which costs the card many steps
-float BallNoise(float2 place)
-{
-    float2 corner  = floor(place);
-    float2 inside  = place - corner;
-    float2 eased   = inside * inside * (3.0f - 2.0f * inside);
-    float4 mixed   = (corner.x + float4(0.0f, 1.0f, 0.0f, 1.0f)) * 0.1031f + (corner.y + float4(0.0f, 0.0f, 1.0f, 1.0f)) * 0.3713f;
-    float4 once    = frac(mixed * (mixed * 53.17f + 13.71f));
-    float4 numbers = frac((once + mixed) * (once * 71.13f + 31.7f));
-
-    return lerp(lerp(numbers.x, numbers.y, eased.x), lerp(numbers.z, numbers.w, eased.x), eased.y);
-}
 
 // A GAS GIANT'S BANDS: lighter and darker bands round it, square to its spin axis, as the belts and zones of ours. Real in kind; how many
 // (kBands from pole to pole), how much darker the dark ones are (kBandsDarker) and their wobble are picked
@@ -231,29 +188,19 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 ray    = normalize(PositionHere(In.ScreenPlace, 1.0f));
     float  toward = dot(ray, BodyWay.xyz);
 
-    // how big the body is drawn on the card: its own radius, or on a star's own picture the least radius sent (A STAR TOO SMALL TO SEE IS A
-    // SMALL BALL, above), from one pixel's width on the card (lightShapes.fxh PositionHere); ball is 1 for that drawing
-    float  onePixel = 2.0f * Screen.x * Screen.z;
-    float  radius   = max(max(BodyWay.w, OwnPicture.y * onePixel), 0.0001f);
-    float  ball     = step(0.5f, OwnPicture.y);
-
     // where the look meets the card (never divided by less than a hundredth: a look that far off the body draws nothing anyway)
     float3 onCard = ray / max(toward, 0.01f) - BodyWay.xyz;
-    float2 onDisc = float2(dot(onCard, BodyAcross.xyz), -dot(onCard, BodyUp.xyz)) / radius;
+    float2 onDisc = float2(dot(onCard, BodyAcross.xyz), -dot(onCard, BodyUp.xyz)) / max(BodyWay.w, 0.0001f);
     float  fromMiddle = length(onDisc);
 
     // drawn only: in front of the eye, on a pixel of sky (an alpha under a half: nothing was drawn there), above the horizon
     float  inFront = step(0.01f, toward);
-    float  onSky   = max(step(colour.a, 0.5f), OwnPicture.x);
-
-    // THE SMOOTH LENS (above): a star whose disc and beams are drawn in a picture of their own is not drawn here
-    float  ownDisc = 1.0f - BodyUp.w * step(1.5f, BodyLight.w);
+    float  onSky   = step(colour.a, 0.5f);
     float  above   = smoothstep(-0.01f, 0.01f, dot(ray, SkyUp.xyz));
     float  shown   = inFront * onSky * above;
 
     // inside the disc, and how far toward the eye that spot of the ball is: 1 in the middle, 0 at the rim
-    float  soft   = max(kEdgeSoft, ball * onePixel / radius);
-    float  inside = 1.0f - smoothstep(1.0f - soft, 1.0f, fromMiddle);
+    float  inside = 1.0f - smoothstep(1.0f - kEdgeSoft, 1.0f, fromMiddle);
     float  toEye  = sqrt(saturate(1.0f - fromMiddle * fromMiddle));
     float3 light;
 
@@ -264,25 +211,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float past = saturate((fromMiddle - 1.0f) / (kGlowReach - 1.0f));
         float glow = kGlowBright * (1.0f - past) * (1.0f - past);
 
-        // a pulsar's two beams (above): how far this pixel is along their line on the sky from the star, and how far off it
-        float3 jetOnSky = BodyAxis.xyz - BodyWay.xyz * dot(BodyAxis.xyz, BodyWay.xyz);
-        float  jetShows = length(jetOnSky);
-        float3 fromStar = ray - BodyWay.xyz * toward;
-        float  along    = dot(fromStar, jetOnSky / max(jetShows, 0.0001f));
-        float  offJet   = length(fromStar - jetOnSky / max(jetShows, 0.0001f) * along);
-        // SkyUp.w for a pulsar: its beams' size on the sky to its distance, 1 at its calibration (sun_light.cpp, THE PULSAR'S BEAMS TO ITS DISTANCE; THE PAIR TWICE AS
-        // FAR, HALF AS BIG): as long and as thin at the star, in proportion; 0 for no beams
-        float  jetWide  = kJetThin * SkyUp.w + kJetWidens * abs(along);
-        float  jets     = step(0.0001f, SkyUp.w) * kJetBright * exp(-(offJet * offJet) / (jetWide * jetWide)) * exp(-abs(along) / (kJetLength * SkyUp.w * jetShows + 0.0001f));
-
-        // a small ball's face (A STAR TOO SMALL TO SEE IS A SMALL BALL, above): the noise on the disc, turned so its "up" is the way the
-        // beams point on the sky (straight right while a beam points at the eye), 1 on average; 1 on every other drawing
-        float2 beamOnDisc = float2(dot(jetOnSky, BodyAcross.xyz), -dot(jetOnSky, BodyUp.xyz));
-        float2 turnTo     = (dot(beamOnDisc, beamOnDisc) > 0.000001f) ? normalize(beamOnDisc) : float2(1.0f, 0.0f);
-        float2 onFace     = float2(turnTo.y * onDisc.x - turnTo.x * onDisc.y, dot(onDisc, turnTo)) * kBallCells;
-        float  cells      = 1.0f + ball * kBallCellsDeep * (BallNoise(onFace + 17.37f) - 0.5f);
-
-        light = BodyColour.rgb * BodyAcross.w * (inside * edge * cells + (1.0f - inside) * glow + jets);
+        light = BodyColour.rgb * BodyAcross.w * (inside * edge + (1.0f - inside) * glow);
     }
     else
     {
@@ -363,14 +292,14 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // adds: the texture's colour times the star's light, what the air leaves of it, its share, and how much of it this place gets
     float3 onMap = float3(0.0f, 0.0f, 0.0f);
 
-    if (BodyUp.w > 0.5f && BodyAxis.w > 0.0f && colour.a >= 0.5f && OwnPicture.x < 0.5f)
+    if (BodyUp.w > 0.5f && BodyAxis.w > 0.0f && colour.a >= 0.5f)
     {
         float3 position = PositionHere(In.ScreenPlace, tex2Dlod(Depth, place).r);
         float3 normal   = NormalHere(place);
         float  turned   = dot(normal, BodyWay.xyz);
         float  here;
 
-        if (fmod(BodyLight.w, 2.0f) > 0.5f)
+        if (BodyLight.w > 0.5f)
         {
             // the second sun: as the sun's rays, plain facing and its own shadows
             float  facing  = (dot(normal, normal) == 0.0f) ? kNoDirectionSoft : saturate(turned);
@@ -390,7 +319,5 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         onMap = colour.rgb * BodyColour.rgb * BodyLight.xyz * BodyAxis.w * here;
     }
 
-    // a star drawn on a picture of its own (ownDisc 0, THE SMOOTH LENS) gives nothing here but its light on the map: no disc, no eclipse's
-    // light and nothing hidden, so it never cuts into a disc behind it
-    return float4((light + eclipseLight + underBody) * (shown * ownDisc) + onMap, hides * (shown * ownDisc));
+    return float4((light + eclipseLight + underBody) * shown + onMap, hides * shown);
 }

@@ -966,9 +966,12 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // gives every star a share of 0. The second sun casts its own shadows: its shadow picture on kSamplerSecondSun, with its sixteen numbers
 // (c12 to c15), read by the one star the caller marks as lit like the sun; none (0) when no star casts shadows this frame.
 // THE PULSAR'S OWN LENS (below): ownPicture, four numbers for c16, says whether this is the pulsar's own picture and the
-// least radius it is drawn at (lightSkyBody.psh, OwnPicture); all 0 for every other drawing
+// least radius it is drawn at (lightSkyPulsar.psh, OwnPicture); all 0 for every other drawing.
+// A STAR SYSTEM'S PULSAR is drawn by its own shader, lightSkyPulsar.psh, and every other body by lightSkyBody.psh: pulsarAt is which of the
+// count bodies is the pulsar, -1 for none. The two read the same registers, and the card keeps them between shaders, so only the shader is
+// changed for it. A pulsar whose shader couldn't be made is not drawn
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture)
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt)
 {
 	if (count <= 0 || !lines || !depth || !skyNumbers || !secondSunNumbers || !ownPicture || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
 	{
@@ -1012,6 +1015,13 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 	for (int body = 0; body < count; body++)
 	{
+		if (body == pulsarAt && d3d.skyPulsarEffect == kNullEffectID)
+		{
+			continue;
+		}
+
+		d3d.effectSystem->SetActive((body == pulsarAt) ? d3d.skyPulsarEffect : d3d.skyBodyEffect);
+
 		// its first seven lines to c1 to c7, and its last four, the sun's disc behind it and the eclipse's look, to c17 to c20 (lightSkyBody.psh)
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);
 		device->SetPixelShaderConstantF(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
