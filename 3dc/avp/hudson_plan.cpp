@@ -325,7 +325,7 @@ const char *const kHudsonRefusedAliensWithoutCombat = "aliens= means nothing wit
 const char *const kHudsonRefusedWatchUnknown = "watch= isn't alien";
 const char *const kHudsonRefusedHoldFireNotYes = "holdfire= can only be yes";
 const char *const kHudsonRefusedStillNotYes = "still= can only be yes";
-const char *const kHudsonRefusedLookSun = "looksun= takes the seconds he follows the sun, 1 to 600";
+const char *const kHudsonRefusedLookSun = "looksun= takes the seconds he follows the sun, 1 to 1800";
 const char *const kHudsonRefusedLookSystem = "looksystem= can only be pair: the middle a star system's two stars go round";
 const char *const kHudsonRefusedLookSystemWithoutLookSun = "looksystem= says what looksun= follows, so it needs looksun=";
 const char *const kHudsonRefusedStillWithoutWalk = "still= keeps the level's creatures still on a walk or a look at the sun, so it needs walkfrom= and walkto=, or looksun=";
@@ -539,12 +539,14 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 	if (WordIs(place, nameLength, "looksun"))
 	{
 		// looksun=<seconds>: at the end of a walk he follows the sun (read here for the same reason as the rest; added 2026-12-05)
+		// 1 to 1800, half an hour: raised from 600 on 2026-12-08, so a memory run of 20 minutes or more faces the sun, or a star system's
+		// pair's middle (looksystem=pair), all the way. A run with no walk ends when its look ends, so the look is the run's length
 		if (plan->lookSunSeconds)
 		{
 			return kHudsonRefusedAskedTwice;
 		}
 
-		if (!ReadNumber(value, valueLength, &plan->lookSunSeconds) || plan->lookSunSeconds < 1 || plan->lookSunSeconds > 600)
+		if (!ReadNumber(value, valueLength, &plan->lookSunSeconds) || plan->lookSunSeconds < 1 || plan->lookSunSeconds > 1800)
 		{
 			return kHudsonRefusedLookSun;
 		}

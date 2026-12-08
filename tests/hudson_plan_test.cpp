@@ -1186,7 +1186,10 @@ static void TestWallPlans()
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=90", &plan) == 0 && plan.lookSunSeconds == 90, "at the end of a walk he can follow the sun for a while");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && plan.lookSunSeconds == 0, "and doesn't unless asked");
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=0", kHudsonRefusedLookSun);
-	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=601", kHudsonRefusedLookSun);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=1", &plan) == 0 && plan.lookSunSeconds == 1, "a look can be as short as one second");
+	// up to 30 minutes (raised from 10 on 2026-12-08), so a memory run of 20 minutes or more faces the sun, or a pair's middle, all the way
+	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=1800", &plan) == 0 && plan.lookSunSeconds == 1800, "a look can last as long as 1800 seconds");
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=1801", kHudsonRefusedLookSun);
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 looksun=x", kHudsonRefusedLookSun);
 	Refused("-hudson level=a frames=1 looksun=90 looksun=60", kHudsonRefusedAskedTwice);
 	Check(HudsonPlan_Read("-hudson level=a frames=1 looksun=90", &plan) == 0 && plan.lookSunSeconds == 90 && !plan.walkSaid, "or follow it with no walk, from where the level starts him");
