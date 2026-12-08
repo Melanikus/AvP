@@ -589,6 +589,43 @@ static void TestNoBlinking()
 	Check(worst < 0.10, "no large part of the hole brightens and dims by a tenth as the gas turns, so it can't flash at any speed", said);
 }
 
+// THE HOLE AS A STAR SYSTEM'S SUN (2026-12-08; the hole of the black hole and pulsar proof, made proper). Three lines of
+// the hole's lens and gas, and its colour kept:
+//   - lightBend.fxh, ONE LOOK, NOT TWO and NOTHING WHERE IT CAN'T SEE: only the pull fades out, the one bent look is shown whole, and
+//     where it lands on a wall or off the screen nothing is shown, over the whole reach of the bend.
+//   - lightHole.psh, THE GAS COVERS WHAT IS BEHIND IT, by its density; and no ring of ice round a hole (a stated limit).
+//   - sun_light.cpp SunLight_SetSystem: under a black hole the sun keeps the colour the level's own sun record gave it (its gas's), not
+//     its body's in the system.
+// Each a line as written, as this test's others are: a change to one is looked at here again.
+static void TestTheHoleInAStarSystem()
+{
+	std::string const bend = ReadSourceFile("shaders/lightBend.fxh");
+	std::string const hole = ReadSourceFile("shaders/lightHole.psh");
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	char const *const bendLines[] = {
+		"float  reach   = step(kBendLeastShown, fade) * step(kBendLeastRadius, strength);",
+		"float  shown   = reach * inside * (1.0f - wall);",
+		"float  open    = 1.0f - saturate(inShadow) * side;",
+		"return float4(sky * (shown * open), 1.0f - open * (1.0f - reach));" };
+	char const *const holeLines[] = {
+		"float3 crystals = float3(0.0f, 0.0f, 0.0f);",
+		"float  covers = 1.0f - exp(-kGasThick * saturate(gas));",
+		"bentSky.rgb * (1.0f - covers), 1.0f - (1.0f - bentSky.a) * (1.0f - covers));" };
+
+	Check(!bend.empty() && !hole.empty() && !sun.empty(), "shaders/lightBend.fxh, shaders/lightHole.psh and 3dc/sun_light.cpp are read");
+	CheckLines(bend, bendLines, (int)(sizeof(bendLines) / sizeof(bendLines[0])),
+		"lightBend.fxh shows one bent look, and nothing where it can't see (lines from 0)");
+	CheckLines(hole, holeLines, (int)(sizeof(holeLines) / sizeof(holeLines[0])),
+		"lightHole.psh's gas covers what is behind it by its density, with no ring of ice (lines from 0)");
+
+	std::string::size_type const from = sun.find("void SunLight_SetSystem(");
+	std::string::size_type const to = (from == std::string::npos) ? std::string::npos : sun.find("\n}", from);
+	std::string const setSystem = (to == std::string::npos) ? std::string() : sun.substr(from, to - from);
+
+	Check(setSystem.find("if (!holeAsked)") != std::string::npos,
+		"SunLight_SetSystem gives the sun its star's colour only when it is not a black hole, which keeps the level's own sun record's");
+}
+
 int main()
 {
 	printf("The gas turning round a black hole\n");
@@ -598,6 +635,7 @@ int main()
 	TestTheRings();
 	TestTheWayItGoes();
 	TestNoBlinking();
+	TestTheHoleInAStarSystem();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;

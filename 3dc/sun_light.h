@@ -592,6 +592,39 @@ namespace SunSums
 
 	static_assert(kHoleTurnsAMinute >= 1 && kHoleTurnsAMinute <= kMostPulsarTurns, "the gas turns at least once a minute, and no faster than a pulsar may flash");
 
+	// A BLACK HOLE IN A STAR SYSTEM IS DRAWN TO ITS DISTANCE (asked for 2026-12-08: "put this blackhole 50% smaller (further away) ... everything
+	// could be twice as far"). A hole for a sun is drawn kHoleWidth wide whatever its distance. In a star system its record gives it a size, so
+	// it is drawn by how wide that size looks from the map, against a PICKED CALIBRATION, kHoleCalibrationDegrees: a hole that looks that wide
+	// is drawn kHoleWidth wide, exactly as the gold standard was (the first proof map's hole looked 8.5 degrees wide). A disc is drawn by the
+	// square root of its width (DiscDrawnFor), so the width goes by the square of the ratio, and the hole's size on the screen by the ratio
+	// itself: twice as far, half as big. The ratio is held to a quarter to four times, so a record's size can never draw the hole as a dot or
+	// fill the sky with it; a size that is not a number, none, under 0 or not finite draws it at the calibration's width
+	double const kHoleCalibrationDegrees = 8.5;
+	double const kHoleLeastRatio = 0.25;
+	double const kHoleMostRatio = 4.0;
+
+	inline float HoleWidthInASystem(double degrees)
+	{
+		if (!(degrees > 0.0) || !(degrees < 1.0e30))
+		{
+			return kHoleWidth;
+		}
+
+		double const ratio = degrees / kHoleCalibrationDegrees;
+		double const held = (ratio < kHoleLeastRatio) ? kHoleLeastRatio : (ratio > kHoleMostRatio) ? kHoleMostRatio : ratio;
+
+		return kHoleWidth * (float)(held * held);
+	}
+
+	// THE BODIES BEHIND A BLACK HOLE ARE DRAWN BEFORE ITS PASS (2026-12-08). A black hole's pass bends the frame as drawn so far and hides what
+	// lies behind its shadow (lightHole.psh, lightBend.fxh). So under a hole, a body farther than it is drawn first, into the frame its pass
+	// bends and hides, and every nearer body after it, over it: a painter's order, with the hole at its own distance. Under any other sun every
+	// body is drawn after its pass, as before. A distance that is not a number is drawn after the pass
+	inline bool DrawnBeforeTheSunsPass(double bodyKm, double sunKm, bool sunIsAHole)
+	{
+		return sunIsAHole && bodyKm > sunKm;
+	}
+
 	// How far the gas round a black hole has turned at this many milliseconds on a clock: 0 to just under 1. A turn takes
 	// 60000 / kHoleTurnsAMinute milliseconds, rounded down to a whole number, so the turn is the clock's remainder over it, and comes
 	// round to exactly 0 however long the clock has run. The largest remainder over the turn is under 1 as a float too: 59,999 over
