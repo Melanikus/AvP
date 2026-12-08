@@ -699,6 +699,37 @@ bool SunLight_SkyBodiesUp()
 	return systemOn;
 }
 
+// A PROOF, NEVER MERGED (2026-12-08, the level editor's "From the ground" view, sun_light.h): the sky the sun's pass placed last, read only
+int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours)
+{
+	int const count = (!systemOn || !out || room <= 0) ? 0 : (systemSkyCount < room ? systemSkyCount : room);
+
+	for (int which = 0; which < count; which++)
+	{
+		out[which] = systemSky[which];
+	}
+
+	if (hours)
+	{
+		*hours = systemHours;
+	}
+
+	return count;
+}
+
+const char *SunLight_SystemBodyName(int body, int *length)
+{
+	bool const known = systemOn && body >= 0 && body < systemNow.count;
+	char const *const name = known ? systemNow.bodies[body].name : "";
+
+	if (length)
+	{
+		*length = known ? (int)strnlen(name, sizeof(systemNow.bodies[body].name)) : 0;
+	}
+
+	return name;
+}
+
 // THE SKY A LEVEL CHOSE (sun_light.h, SunSums::SkyKeeper): this file's own, copied out and back whole
 static SunSums::SkyKeeper skyKeeper;
 

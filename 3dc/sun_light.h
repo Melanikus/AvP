@@ -1941,6 +1941,19 @@ namespace StarSystem
 void SunLight_SetSystem(const StarSystem::System *system);
 bool SunLight_SkyBodiesUp();
 
+// A PROOF, NEVER MERGED (2026-12-08, for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
+// last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyAt's
+// list (the farthest first) into out and the system's hour into *hours, and gives back how many (0 with no system on, or before the first
+// frame that drew it). SunLight_SystemBodyName gives a body's name as the record holds it (not always ended: its length in *length), or ""
+// with length 0 for a number the system has no body for.
+namespace StarSystem
+{
+	struct InTheSky;
+}
+
+int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours);
+const char *SunLight_SystemBodyName(int body, int *length);
+
 // THE SUN FOR ANOTHER SHADER. Anything drawn outside the surface pictures (the water, which is seen through) can't be lit by the sun's
 // pass over the screen, so its own shader has to do the sun's sum itself. This gives it what that sum needs for this frame: the same
 // kSunNumbers numbers shaders/lightSun.psh reads at its c1 to c10 (ten sets of four: the way to the sun, its colour with the shade's
