@@ -257,16 +257,18 @@ static void SourceOfTheGame()
 	Check(Has(winmain, "if (CommandLineLoadAsks(command_line, each.letter))\n\t\t\t{\n\t\t\t\t*each.load = TRUE;"), "SOURCE: each letter asked for loads its kind");
 	Check(Has(winmain, "if (int const notRead = CommandLineLoadWordsNotRead(command_line))"), "SOURCE: a word that only looks like -l is said in the log");
 
-	// No other switch the game reads would be taken for -l, since -l takes letters straight after it
+	// No other switch the game reads would be taken for -l, since -l takes letters straight after it. The switches are read in winmain.cpp,
+	// and the sun's five in sun_launch_words.h, which winmain.cpp calls (moved there 2026-12-07 for the AvP port)
+	std::string const switches = winmain + ReadSourceFile("3dc/sun_launch_words.h");
 	std::vector<std::string> names;
 
-	for (std::string::size_type place = winmain.find("\"-"); place != std::string::npos; place = winmain.find("\"-", place + 1))
+	for (std::string::size_type place = switches.find("\"-"); place != std::string::npos; place = switches.find("\"-", place + 1))
 	{
-		std::string::size_type const end = winmain.find('"', place + 1);
+		std::string::size_type const end = switches.find('"', place + 1);
 
 		if (end != std::string::npos)
 		{
-			names.push_back(winmain.substr(place + 1, end - place - 1));
+			names.push_back(switches.substr(place + 1, end - place - 1));
 		}
 	}
 

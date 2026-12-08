@@ -1,10 +1,12 @@
 // sun_settings_test.cpp: tries 3dc/sun_settings.h, the list of what a level can choose about its sun, and its record AVPXSUNS read as
 // hostile bytes (Tao 3). Added 2026-12-06 for the AvP port.
+// Modified 2026-12-07 for the AvP port:
+//   a launch word may be read in sun_launch_words.h too, where the sun's own five are read now
 //
 // Tried: THE TABLE (each key once and found by RowByKey; the choices' places, taken by byte, each right after the one before but for the
 // one unused number, and the last ending where the spare numbers start; the rows page by page, STAR, AIR, DAY, each page's own; each
 // default inside its range, a pick's words, each short enough for a name field and named once, and every launch word a choice names one
-// that winmain.cpp reads); THE DEFAULTS against the game's own (the human sun, the black hole's numbers) and the films'; THE BYTES of a
+// that the game reads, in winmain.cpp or sun_launch_words.h); THE DEFAULTS against the game's own (the human sun, the black hole's numbers) and the films'; THE BYTES of a
 // record of defaults, against a body written out by hand here, so a byte that moves fails this test; records written and read back
 // unchanged; and the reader on HOSTILE bytes: a record too short to hold its version, of layout 0, of a breaking number this game doesn't
 // know, cut short (in the spare numbers, in a number, in a name, down to its version), longer than it knows, and then for each choice
@@ -118,6 +120,8 @@ static void TestTheTable()
 	int lastPage = SunSettings::kStarPage;
 	std::string onPage[SunSettings::kPages];
 	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	// the sun's own five launch words are read in sun_launch_words.h, which winmain.cpp calls (moved there 2026-12-07 for the AvP port)
+	std::string const sunWords = ReadSourceFile("3dc/sun_launch_words.h");
 
 	for (int which = 0; which < SunSettings::kRows; which++)
 	{
@@ -163,7 +167,8 @@ static void TestTheTable()
 			which);
 		applies.Note(row.forStars != 0 && row.forPaths != 0, "a choice for no star or no path, row", which);
 
-		// every launch word it names, "-renderair=" and the like apart by ", ", is one winmain.cpp reads, as a quoted word
+		// every launch word it names, "-renderair=" and the like apart by ", ", is one the game reads, as a quoted word in winmain.cpp or
+		// in sun_launch_words.h
 		std::string const named = row.launchWords ? row.launchWords : "";
 		std::string::size_type from = 0;
 
@@ -171,9 +176,10 @@ static void TestTheTable()
 		{
 			std::string::size_type const end = named.find(", ", from);
 			std::string const word = named.substr(from, (end == std::string::npos) ? std::string::npos : end - from);
+			std::string const quoted = "\"" + word + "\"";
 
-			launches.Note(word.compare(0, 7, "-render") == 0 && winmain.find("\"" + word + "\"") != std::string::npos,
-				"a launch word winmain.cpp doesn't read, row", which);
+			launches.Note(word.compare(0, 7, "-render") == 0 && (winmain.find(quoted) != std::string::npos || sunWords.find(quoted) != std::string::npos),
+				"a launch word neither winmain.cpp nor sun_launch_words.h reads, row", which);
 			from = (end == std::string::npos) ? named.size() : end + 2;
 		}
 	}
@@ -219,7 +225,8 @@ static void TestTheTable()
 	Check(!words.any, "every pick's words are said and said once, and a name the record holds fits its field with its 0", words.said);
 	Check(!lowests.any, "only the thickness and the dots have a lowest that is 'none asked for', with its words", lowests.said);
 	Check(!applies.any, "every choice applies to some star and some path", applies.said);
-	Check(winmain.size() > 1000 && !launches.any, "every launch word a choice names is one winmain.cpp reads (-renderair= and the rest)", launches.said);
+	Check(winmain.size() > 1000 && sunWords.size() > 1000 && !launches.any,
+		"every launch word a choice names is one the game reads, in winmain.cpp or sun_launch_words.h (-renderair= and the rest)", launches.said);
 
 	// the star's words: no sun, the nine kinds as sun_light.h names them, then the pulsar, the black hole and a colour of its own
 	bool kinds = SunSettings::kStarChoices == 13 && strcmp(SunSettings::StarWords(SunSettings::kNoSun), "NO SUN") == 0 &&
