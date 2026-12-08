@@ -44,6 +44,7 @@
 #include <string>
 
 #include "sun_light.h"
+#include "star_system.h"   // layout 3's airs are the game's own: kMostAir is SunSums::kAirs (below)
 
 static int checksDone = 0;
 static int checksFailed = 0;
@@ -81,6 +82,10 @@ struct FirstWrong
 // ---- The pulsar
 
 // THE FLASHING IS SLOW ENOUGH. A turn has one flash (the next check), so the fastest flashing is kMostPulsarTurns over 60 a second.
+// LAYOUT 3 of a star system (star_system.h, 2026-12-08): a planet's air is 1 to kMostAir, the game's airs in their table's order, so the two counts
+// must be the one count
+static_assert(StarSystem::kMostAir == SunSums::kAirs, "a star system's airs are the game's own: kMostAir is SunSums::kAirs");
+
 static void TestTheFlashingIsSlowEnough()
 {
 	float const mostASecond = (float)SunSums::kMostPulsarTurns / 60.0f;
