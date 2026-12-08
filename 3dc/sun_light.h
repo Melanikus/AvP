@@ -637,6 +637,17 @@ namespace SunSums
 		return (float)(milliseconds % oneTurn) / (float)oneTurn;
 	}
 
+	// THE AIR OF THE WORLD THE MAP STANDS ON (added 2026-12-08 for the AvP port; a proof on the level editor's line, AVPXSYST layout 3). A star
+	// system's planet or moon can name its own air (star_system.h, Body::airKind: 0 when none is said, 1 to kAirs for AirOf(airKind - 1), the
+	// record's own numbering, which StarSystem::Read holds to those). The sky takes the air of the body the map stands on in place of the air
+	// the level's sun record gives, unless the launch words named one (-renderair=, which wins over the level's own choices, as it always
+	// has). With none said, or a number past the list, it keeps the level's own air: the sky of today. The lattice's thickness is always the
+	// sun record's. Gives back the air (0 to kAirs - 1), or -1 for "the level's own air stands"
+	inline int AirOfTheHome(int homeAirKind, bool airByLaunchWords)
+	{
+		return (!airByLaunchWords && homeAirKind >= 1 && homeAirKind <= kAirs) ? homeAirKind - 1 : -1;
+	}
+
 	inline const Air &AirOf(int which)
 	{
 		static const Air airs[kAirs] =

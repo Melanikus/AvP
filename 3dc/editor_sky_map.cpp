@@ -429,7 +429,10 @@ namespace
 
 			for (BallInView const &one : inView)
 			{
-				if (part == 0 || kKinds[one.ball->look].glows)
+				// a planet or a moon with an air (EditorBall::extra[3] over 0: editorBall.psh, A RIM OF AIR) has its rim in the glow part too
+				bool const airRim = (one.ball->look == kEditorBallPlanet || one.ball->look == kEditorBallGiant) && one.ball->extra[3] > 0.0f;
+
+				if (part == 0 || kKinds[one.ball->look].glows || airRim)
 				{
 					DrawOneBall(device, one);
 				}
@@ -543,7 +546,10 @@ namespace
 		};
 
 		device->SetPixelShaderConstantF(1, &numbers[0][0], 8);
-		device->SetPixelShaderConstantF(11, ball.extra, 1);
+		// its kind's own four numbers; none for a hole drawn by the plain shader, which would read them as an air's rim (editorBall.psh)
+		float const noNumbers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+		device->SetPixelShaderConstantF(11, holeAsPlain ? noNumbers : ball.extra, 1);
 
 		// A BLACK HOLE's gas picture on s7, where holeGas.fxh reads it, wrapped round the disc and held across it, as the sky's (pixel_lights.cpp
 		// puts it there the same way). The state block put back after the balls (EditorSkyMap_Draw) takes it off again
