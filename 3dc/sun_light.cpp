@@ -665,6 +665,13 @@ float SunLight_StarsShow()
 		return 1.0f;
 	}
 
+	// and all of them under a star whose own share (as the level or a launch word set it, SunLight_SetSkyLeft) is a quarter or less: that
+	// little light is a night, as it was before the fade (the 12-06 look: a dim star, a pulsar, -rendersunshare=10)
+	if (!(skyLeft > 0.25f))
+	{
+		return 1.0f;
+	}
+
 	// by day none, while a quarter of the stars' light or more is left (SunLight_SkyLeft); below that they come out as the light goes, on a
 	// smoothstep, all of them with none left (ruled 2026-12-08, of an eclipse: "Smooth fade", the stars fading in as the sky darkens). A
 	// share that isn't a number reads as none gone

@@ -1943,7 +1943,8 @@ bool SunLight_LightsNow();
 bool SunLight_HidesTheStars();
 
 // How much of the level's stars show this moment, 0 to 1 (a look proof, 2026-12-08: his "Smooth fade" of an eclipse, the stars fading in
-// as the sky darkens). All of them at night, with the sun off, and under a black hole. By day none, until a body in front of a star
+// as the sky darkens). All of them at night, with the sun off, under a black hole, and under a star whose own share is a quarter or less
+// (SunLight_SetSkyLeft: that little light is a night). By day none, until a body in front of a star
 // system's sun leaves a quarter of the stars' light or less (SunLight_SkyLeft); from there they come out smoothly as the light goes, all
 // of them with none left. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright (d3d_render.cpp, SkyLook_StarsShown).
 float SunLight_StarsShow();
