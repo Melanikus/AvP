@@ -28,7 +28,7 @@ What it can't see, because it reads the text and compiles nothing:
 #>
 param(
     [string]$Repository = '',
-    [string]$Since = '51d22c033cc15f0fc73efc70bfba571644fc1d36',
+    [string]$Since = '38d2c5a8a0dfd8a61221bb5a518f29f47c63ae15',
     [string]$Editor = ''
 )
 

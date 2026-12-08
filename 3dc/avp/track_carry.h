@@ -20,7 +20,7 @@
 //    on its track put back to where the frame began so it never runs ahead of where it is. Standing on
 //    the track (looked for first, so its own vehicle's walls never push it), it is CARRIED by the track's own move; if a wall stops that, it
 //    STAYS where it is, unhurt (the track slides from under it), unless the floor it stands on rises into it with no room even for that
-//    (floorComes: a ceiling above), which CRUSHES it as a lift does (Drake's review of 2c3ea017). Neither: untouched.
+//    (floorComes: a ceiling above), which CRUSHES it as a lift does (Drake's review of b4242c99). Neither: untouched.
 // 3. HOW FAR A PUSH GOES (TrackCarry_Push): what was left of the track's move when the sweep met the object, plus the dynamics' collision
 //    granularity, along the track's own direction (the platform lift's own sum, only up and down there).
 // 4. HOW HARD A CRUSH IS (TrackCarry_CrushScale): the game's own squash, the platform lift's (bh_platform_lift.cpp, SquashingSomething): the
@@ -41,7 +41,7 @@ int const kTrackCarryAboardMm = 2000;
 // How long a jump from the track may last and still be a landing back on it (rule 9: the velocity it handed him taken back out), in the
 // game's time, 65536 a second: a second and a half. And how young the track is while anything in the air above it is aboard (rule 5:
 // riders placed aboard as the level loads drop onto its floor in its first second). Anything else in the air keeps its own motion: an
-// alien leaping over a moving platform isn't dragged with it (Drake's review of ce7fb927)
+// alien leaping over a moving platform isn't dragged with it (Drake's review of 9ad05699)
 int const kTrackCarryAboardTime = 65536 * 3 / 2;
 int const kTrackCarryStartTime = 65536;
 
@@ -95,7 +95,7 @@ int TrackCarry_CrushScale(int normalFrameTime);
 // Rule 5: whether an object in the air above one of the track's floors (within kTrackCarryAboardMm) is carried with it: only in the track's
 // first second (trackTime, the track's time since the level began, under kTrackCarryStartTime), so riders placed aboard as the level loads
 // drop onto its floor with it. Anyone else in the air keeps his own motion: one who jumps flies by the velocity rule 9 hands him at
-// takeoff, and an alien leaping over a moving platform it never stood on isn't dragged (Drake's review of ce7fb927)
+// takeoff, and an alien leaping over a moving platform it never stood on isn't dragged (Drake's review of 9ad05699)
 bool TrackCarry_AboardInTheAir(bool airborne, bool aboveFloor, int64_t trackTime);
 
 // Rule 6, MOMENTUM (the owner, 2026-12-02: "Real world: keep momentum"): a rider standing on the track moves with it, and what the track's
@@ -169,7 +169,7 @@ bool TrackCarry_StepHappens(TrackCarryOutcome outcomes[], int count);
 // needs to die if squished"; his pick, "Any squeeze kills"): what is solid for an object's room. Solid: the level, its static objects
 // (props and parked vehicles squash: "Yes, props squash"), and every living body: an alien, a predator, a marine, the player. Never solid:
 // a dead body (rule 10), an inanimate thing, and, for a rider, another rider carried with it this step (they move together: two riders
-// through a turn never squeeze each other, 65747754); a rider that stays where it is is in the way like anyone. So a man the hull pins
+// through a turn never squeeze each other, 8f7d21d9); a rider that stays where it is is in the way like anyone. So a man the hull pins
 // against a living body with no room left is crushed, as against a wall; with room left he isn't (the flicker he liked).
 // movingThing: it moves on its own (not the level, a prop or a parked vehicle); living: a body not dead (and not an inanimate thing);
 // carriedWithHim: moving with this rider this step (TrackCarry_MovesWithHim).
@@ -184,7 +184,7 @@ bool TrackCarry_IsSolid(bool movingThing, bool living, bool carriedWithHim, bool
 // own axes) placed at "at" and turned by "turn" (the game's matrix by rows, 65536 long: a point's place in the world is at + x row 1 +
 // y row 2 + z row 3, as RotateVector does). Not the box its step sweeps for the collision code, a cube as far every way as the shape's
 // largest reach (about 4.5 m for the trolley): a guard standing under the ramp, his middle 859 mm below the trolley's floor, counted as
-// inside it and solid, and the player was crushed again (Drake's R5 on 13c47737, run 220012)
+// inside it and solid, and the player was crushed again (Drake's R5 on 6e3bc8cd, run 220012)
 bool TrackCarry_InsideTurnedBox(int32_t const point[3], int32_t const localMin[3], int32_t const localMax[3], int32_t const turn[9],
 	int32_t const at[3]);
 
@@ -228,7 +228,7 @@ bool TrackCarry_MovesWithHim(bool carriedThisStep, bool flyingFromThisVehicle, i
 // the vehicle's walls: an alien shoving him against a wall of the level is as in 1999, no damage. While he has room he isn't hurt (the
 // flicker he liked), and a dead pusher pins nobody. It never holds the vehicle (Bishop's call, from the owner's "a corpse can never stall
 // a dropship": the vehicle isn't what squeezes him). pusherLiving: the creature that pushed him is alive and not an inanimate thing;
-// riderLiving: he is alive (a body is never crushed again: rule 10; Drake's MUST on a03e0b9a, run 214309, armour 12 -> 11 after his
+// riderLiving: he is alive (a body is never crushed again: rule 10; Drake's MUST on f1a835a2, run 214309, armour 12 -> 11 after his
 // death); riderOfThisVehicle: he stands on this vehicle; vehicleWallInReach: one of its walls stops him within the collision granularity
 // along the push
 bool TrackCarry_CreaturePins(bool pusherLiving, bool riderLiving, bool riderOfThisVehicle, bool vehicleWallInReach);

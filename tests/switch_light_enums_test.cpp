@@ -30,7 +30,7 @@
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It needs no game files. /FC in its
 // settings is how the source files are found.
 //
-// RED FIRST: on 91fddb8e, 2 fails for each of the six, and the others pass: a compiler that makes nothing of the undefined case gives the
+// RED FIRST: on b6c66634, 2 fails for each of the six, and the others pass: a compiler that makes nothing of the undefined case gives the
 // numbers back all the same, which is why 2 asks the compiler itself.
 #include <limits.h>
 #include <stdio.h>

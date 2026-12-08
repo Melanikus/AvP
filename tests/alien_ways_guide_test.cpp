@@ -2013,7 +2013,7 @@ static void NoBetterThanToday()
 	Check(!islands.Steer(&apart, Ask(Alien(1), { 500, 0, 500 }, { 6500, 0, 500 }, 2), &towards), "and the alien isn't guided");
 }
 
-// Where a search starts: on the kind of surface the alien is standing on, by its down (Secondary's note on 79a00e7c)
+// Where a search starts: on the kind of surface the alien is standing on, by its down (Secondary's note on 0cb84e33)
 static void StartsOnItsOwnKind()
 {
 	printf("Where a search starts\n");
@@ -2559,7 +2559,7 @@ static void SourceOfTheGame()
 		&& Has(endBox, "hit.inBy = reach - static_cast<double>(LOS_Lambda);"),
 		"SOURCE: the end box's clear by rays from its middle to its faces and corners, the alien itself left out, and each ray stopped short "
 		"says how far short and what it met");
-	// Secondary's read of a923cf1f, P2 (added 2026-11-11 by Melanikus (Third) for the AvP port, #109): its 12 edges' middles too, 26 rays
+	// Secondary's read of 92a91eb8, P2 (added 2026-11-11 by Melanikus (Third) for the AvP port, #109): its 12 edges' middles too, 26 rays
 	Check(Has(ways, "static int const kEndBoxRays = 26;\n") && Has(endBox,
 		"\t\t{ 1, -1, 0 }, { -1, -1, 0 }, { 0, -1, 1 }, { 0, -1, -1 }, { 1, 1, 0 }, { -1, 1, 0 }, { 0, 1, 1 }, { 0, 1, -1 },\n\t\t{ 1, 0, 1 }, { 1, 0, -1 }, { -1, 0, 1 }, { -1, 0, -1 },\n"),
 		"SOURCE: the end box's rays go to its 12 edges' middles too, 26 in all");
@@ -2603,7 +2603,7 @@ static void SourceOfTheGame()
 	// refused (added 2026-11-11 by Melanikus (Third) for the AvP port, #109)
 	Check(Has(guideCode, "if (fromCell != kNpcGridNoCell && toCell != kNpcGridNoCell && grid->JoinOf(fromCell, toCell) == kNpcGridJoinThrough)"),
 		"SOURCE: a slide's end pushed onto a face hidden behind the one it set off from is refused");
-	// Secondary's read of a923cf1f, P3 (added 2026-11-11 by Melanikus (Third) for the AvP port, #109): the pushed point's cell is on its
+	// Secondary's read of 92a91eb8, P3 (added 2026-11-11 by Melanikus (Third) for the AvP port, #109): the pushed point's cell is on its
 	// point's own face, the nearest of any face only when that isn't known
 	Check(Has(guideCode, "uint32_t const onItsFace = pointCell != kNpcGridNoCell ? grid->CellOver(grid->SheetOf(pointCell), pushed.x, pushed.y, pushed.z) : kNpcGridNoCell;")
 		&& Has(guideCode, "uint32_t const toCell = onItsFace != kNpcGridNoCell ? onItsFace : grid->NearestCell(pushed.x, pushed.y, pushed.z, kNpcGridAlien, kNpcGridReach);"),
@@ -2652,7 +2652,7 @@ static void SourceOfTheGame()
 	Check(Has(would, "wouldHaveLines >= kAlienWaysMostWouldHaveLines"), "SOURCE: and has a most for each level");
 
 	std::string const guidedNow = Between(ways, "bool AlienWays_GuidedThisFrame(STRATEGYBLOCK *alien)", "size_t AlienWays_WaysToShow(");
-	// Modified 2026-11-11 by Melanikus (Third): fd9da61a puts a found way's places between the polygons and the line's end, so the two are
+	// Modified 2026-11-11 by Melanikus (Third): 5e986741 puts a found way's places between the polygons and the line's end, so the two are
 	// checked in order, not side by side
 	Check(ComesBefore(ways, "\tdetails += polygons;\n", "\tLogString(std::string(text) + details);\n") && Has(ways, "polygons = line.onGrid ? \". Cells:\" : \". Polygons:\";"),
 		"SOURCE: a search's line lists the polygons its way is on, or the grid's cells on a way found on the grid");

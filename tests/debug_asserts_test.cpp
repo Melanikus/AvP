@@ -20,7 +20,7 @@
 // the C library's on. The game's asserts call GlobalAssertFired, which the game has in dxlog.cpp; this test has its own, below, which counts
 // the assert and says which it was, then lets the code go on. The first check fires one on purpose, to show the counting works. The C
 // library's asserts can't be counted: one stops this whole test, with "Assertion failed" and the assert, and that is a failure too. So the
-// one check that could reach one (two hierarchies at the top, which chunk.cpp's lookup_single_child stopped on) comes last. At 55b37524,
+// one check that could reach one (two hierarchies at the top, which chunk.cpp's lookup_single_child stopped on) comes last. At 16c28345,
 // the code before this fix, every check with extra bytes or a second chunk fails, and the last one stops the test.
 //
 // The bytes are built in memory. No level file is written or read.

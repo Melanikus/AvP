@@ -274,7 +274,7 @@ static int ReadOne(std::string const &own, std::string const &run, std::string c
 	_mkdir((scratch + "\\avp_rifs").c_str());
 	_mkdir(custom.c_str());
 	std::string const placed = custom + "\\" + name + ".rif";
-	// "not read: <why>" when the page's read can't run: the run counts that copy as stopped, never as clean (Vasquez, on 02dad81d)
+	// "not read: <why>" when the page's read can't run: the run counts that copy as stopped, never as clean (Vasquez, on 92c02b0d)
 	std::string menu;
 
 	if (!CopyFileA(copy.c_str(), placed.c_str(), FALSE))
@@ -498,7 +498,7 @@ int main(int argc, char **argv)
 			bool const report = text.find("ERROR: AddressSanitizer") != std::string::npos;
 
 			// the Custom maps page's read ran only when its line says "listed" or "not listed". "not read: <why>", or no line at all, is a check
-			// that didn't run: the copy is stopped, never clean (Vasquez's MUST on 02dad81d, Tao 1)
+			// that didn't run: the copy is stopped, never clean (Vasquez's MUST on 92c02b0d, Tao 1)
 			bool const menuRan = menu.compare(0, 6, "listed") == 0 || menu.compare(0, 10, "not listed") == 0;
 			std::string const menuWords = menuRan ? std::string() : "the Custom maps page's read didn't run (" + (menu.empty() ? std::string("no line from it") : menu) + ")";
 

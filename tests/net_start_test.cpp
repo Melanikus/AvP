@@ -3532,7 +3532,7 @@ static void TestTheGameUsesThis()
 	Check(Has(pldnet, "NetCopyPlayerName(messagePtr->players[i].name, netGameData.playerData[i].name, NET_PLAYERNAMELENGTH);"), "the host's description of the game has each player's name");
 	Check(Has(pldnet, "NetCopyPlayerName(netGameData.playerData[i].name, messagePtr->players[i].name, NET_PLAYERNAMELENGTH);"), "and that's where a client gets it, with an end");
 	Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.h"), "unsigned char startFlag;\n\tchar name[NET_PLAYERNAMELENGTH];\n} GAMEDESCRIPTION_PLAYERDATA;"), "there's room for it in the message");
-	// (116 since #175 PR 3a, 00ddb399, which left this line at 114: modified 2026-11-10; 117 since the open servers' PASSWORD, modified
+	// (116 since #175 PR 3a, 850a5cd5, which left this line at 114: modified 2026-11-10; 117 since the open servers' PASSWORD, modified
 	// 2026-12-02; 118 since no approval and no kept identity, modified 2026-12-03)
 	Check(Has(ReadSourceFile("3dc/networking.h"), "const int kMultiplayerVersion = 118;"), "and an older game can tell this one isn't what it speaks");
 

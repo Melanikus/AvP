@@ -236,8 +236,8 @@ int const kAlienWaysMostSlideMs = 1500;           // ms
 // and nothing can hold the re-plan's way back. On top of that, no slide starts while a re-plan's search is waiting, and a re-plan's way
 // clears the refused point.
 
-// THE SLIDE'S END, CLEAR. Added 2026-11-11 by Melanikus (Third) for the AvP port (#109; Secondary's re-review of 94421180, S5b, and PO's
-// ruling). On the slide's first film (94421180 at SHED06, 3 runs) 10 of its 13 slides were refused, each as its box at the end "wouldn't be
+// THE SLIDE'S END, CLEAR. Added 2026-11-11 by Melanikus (Third) for the AvP port (#109; Secondary's re-review of 0379bda5, S5b, and PO's
+// ruling). On the slide's first film (0379bda5 at SHED06, 3 runs) 10 of its 13 slides were refused, each as its box at the end "wouldn't be
 // clear of the level". The end was exactly as far out from its face as the box reaches (450 mm from a wall, 900 under a ceiling, 0 over
 // a floor), so the ray from the box's middle to that face met it right at its reach, and a millimetre of rounding refused it or not, at
 // random. Near a corner, the box went into the other face too, by 0.15 to 0.3 m (Secondary's geometry of the owner's snags).

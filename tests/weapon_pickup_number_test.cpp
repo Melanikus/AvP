@@ -27,7 +27,7 @@
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It needs no game files. /FC in its
 // settings is how the source files are found.
 //
-// RED FIRST: on avpx_main fee71433 all four checks fail, and so does the function's own marker (it took a WEAPON_ID). Check 4 reads the
+// RED FIRST: on avpx_main 52463859 all four checks fail, and so does the function's own marker (it took a WEAPON_ID). Check 4 reads the
 // callers outside that marker, and fails there on its own.
 #include <stdio.h>
 

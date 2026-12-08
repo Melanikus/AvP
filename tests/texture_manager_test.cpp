@@ -28,10 +28,10 @@
 // tests/build.ps1 compiles it with the manager's own TextureManager.cpp (and the RimLoader and FileStream it reads pictures with). The program gives back a
 // non-zero result if anything failed.
 //
-// RED FIRST: on avpx_main bb7d2b29, (A), (B), (C) and (D) all fail. On 17ec47d9 with TextureUsage_RenderTarget only named (its red), (E) and (F) fail.
+// RED FIRST: on avpx_main 3703b4da, (A), (B), (C) and (D) all fail. On 90e45543 with TextureUsage_RenderTarget only named (its red), (E) and (F) fail.
 // (G) fails with Tex_GetNamesAndIDs numbering each texture by its place among the valid ones, as the video screens did (the FMV index card's red).
-// (H) stops the program at its first row on avpx_main 655c30ef: the standard library's bounds check catches the read past the list's end. Its rows
-// for the four that hand back what's in the slot, and for Tex_Release, stop it at Tex_GetDimensions on ed6bf2ba (the locks' fix).
+// (H) stops the program at its first row on avpx_main d1afeff2: the standard library's bounds check catches the read past the list's end. Its rows
+// for the four that hand back what's in the slot, and for Tex_Release, stop it at Tex_GetDimensions on 0ab63983 (the locks' fix).
 
 #include <stdio.h>
 #include <string>

@@ -101,7 +101,7 @@ extern FakeNetGameData netGameData;
 extern int LobbiedGame;
 
 // menus.h. Modified 2026-11-08 by Melanikus for the AvP port: a game from the relays' list, as menus.h has it (relay_list_text.h's sizes)
-// Modified 2026-11-09 by Melanikus for the AvP port: the games page's columns, as menus.h has them (Fourth's 357ba55a)
+// Modified 2026-11-09 by Melanikus for the AvP port: the games page's columns, as menus.h has them (Fourth's 562cf963)
 #include "relay_list_text.h"
 
 typedef struct

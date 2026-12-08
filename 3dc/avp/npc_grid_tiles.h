@@ -37,7 +37,7 @@
 // THE SMOOTHING runs to its end inside the Work call that finds the goal, past that call's looksAllowed: it looks at no more than the cells of
 // the tiles the way went through (64 each: a way through 500 tiles, 32,000 cells), and its looks are counted.
 //
-// THE RULES are npc_grid's own (NpcGrid::Work, read at avpx_main 66c0c68a), move for move:
+// THE RULES are npc_grid's own (NpcGrid::Work, read at avpx_main fcba1bbc), move for move:
 //   - on a sheet, to any of the 8 cells beside it, the body's flag on (kNpcGridStands for a marine, kNpcGridClings for an alien); a diagonal
 //     needs both cells beside it too, or the body cuts a corner; it costs a cell (sqrt(2) cells for a diagonal) times the price of the cell
 //     it LEAVES; a marine doesn't go up a steep floor;

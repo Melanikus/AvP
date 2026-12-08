@@ -266,7 +266,7 @@ static void SourceOfTheGame()
 	Check(Has(destroy, "AlienWays_LevelEnd();\n\tKillFarModuleLocs();"), "SOURCE: a level's end stops the build and lets the map go, with the other AI's");
 	Check(CountOf(game, "AlienWays_LevelStart();") == 1 && CountOf(system, "AlienWays_LevelStart();") == 0, "SOURCE: and the build is started from a game's start only");
 
-	// A restart makes every alien again: their ways and claims go, and the map stays (Secondary's read of 9e8c30fb)
+	// A restart makes every alien again: their ways and claims go, and the map stays (Secondary's read of b17fda98)
 	std::string const restart = Between(system, "void RestartLevel()", "create_strategies_from_list();");
 	Check(Has(restart, "DestroyAllStrategyBlocks();") && Has(restart, "AlienWays_LevelRestarts();")
 		&& restart.find("DestroyAllStrategyBlocks();") < restart.find("AlienWays_LevelRestarts();"),

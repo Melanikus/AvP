@@ -42,6 +42,7 @@
 
 #include "RenderList.h"
 #include "avpx_list_room.h"
+#include "editor_kept_marks.h"
 #include "console.h"
 #include "logString.h"
 #include "texture_relief.h"
@@ -1143,11 +1144,11 @@ static void CheckWhatGetsDrawn()
 	}
 }
 
-// A WATERFALL'S SHEET, AS AvPxFall_DrawSheet WROTE IT AT 7af50331: cols x rows squares, (cols + 1) x (rows + 1) corners, room asked for all its
+// A WATERFALL'S SHEET, AS AvPxFall_DrawSheet WROTE IT AT be0ea2c1: cols x rows squares, (cols + 1) x (rows + 1) corners, room asked for all its
 // index numbers, then two triangles a square, (i, i + 1, below) and (i + 1, below + 1, below), with below = i + cols + 1. Added 2026-12-01 by
 // Melanikus (Dietrich): the owner's three pictures of a waterfall with squares missing (alpha.0 waits on it). The sheets are on the card now
 // (AvPxFall_DrawOnCard), and this is any mesh that writes its own triangles: it is added with its own index count, 6 a square (Frost, the
-// same day). At 7af50331 the sheet was added by its corners alone, and given a fan's count
+// same day). At be0ea2c1 the sheet was added by its corners alone, and given a fan's count
 static bool WriteSheet(TestList &t, int cols, int rows)
 {
 	uint32_t const corners = (uint32_t)((cols + 1) * (rows + 1));
@@ -1180,7 +1181,7 @@ static bool WriteSheet(TestList &t, int cols, int rows)
 
 // EVERY SQUARE OF A SHEET IS DRAWN: each grid a waterfall's sheet can have, 1 x 1 to 15 x 15 squares (avpx_water_card.h SheetGridFor: at most
 // kSheetMostSquares a side), written into a list of its own and drawn; the list draws all 2 x cols x rows of its triangles, and nothing past what was
-// written. At 7af50331 a shape added by its corners alone was given a fan's index numbers, (corners - 2) x 3, so a sheet drew (cols - 1) x (rows - 1)
+// written. At be0ea2c1 a shape added by its corners alone was given a fan's index numbers, (corners - 2) x 3, so a sheet drew (cols - 1) x (rows - 1)
 // triangles too few, all but the grids one square wide or tall and 15 x 15 (whose 256 corners hit the stock mesh's count)
 static void CheckSheetsDrawWhole()
 {
@@ -1953,7 +1954,7 @@ static SourceFindings ReadTheWriters(std::string const &source)
 		}
 	}
 
-	// AN AvPx MAIN LIST CHECK LEAVES THE REST OF THE FRAME ITS ROOM (Drake's Q1 on 91561fe3; the Colony storm, 2026-11-30: AvPx's rain filled the
+	// AN AvPx MAIN LIST CHECK LEAVES THE REST OF THE FRAME ITS ROOM (Drake's Q1 on fd324c69; the Colony storm, 2026-11-30: AvPx's rain filled the
 	// list to its last corner and the game's own writers after it, the see-through polygons and the weapon, flushed early 6 times in 300 frames).
 	// Each mainList->Check( in a function named "AvPx" asks for its own corners plus keep (AvPxMainList_RoomToLeave), on the same line
 	for (SourceFunction const &function : functions)
@@ -1999,7 +2000,7 @@ static SourceFindings ReadTheWriters(std::string const &source)
 	// AvPx's WATERFALLS ARE ON THE CARD (the owner, 2026-12-01: alpha.0 waits until "the waterfall is fixed and drawn on the GPU"): its sheets are drawn
 	// from one grid on the card by its own shader, as the water's tiles are, so no function of the waterfall's ("AvPxFall_...") writes the main list,
 	// or hands a shape to one of the game's own main list writers. Its spray drops are particles, never the main list's. (Added 2026-12-01 by
-	// Melanikus (Dietrich): at 7af50331 AvPxFall_DrawSheet wrote each sheet into the main list with a fan's index count, (corners - 2) x 3, so a
+	// Melanikus (Dietrich): at be0ea2c1 AvPxFall_DrawSheet wrote each sheet into the main list with a fan's index count, (corners - 2) x 3, so a
 	// cols x rows sheet drew (cols - 1) x (rows - 1) fewer triangles than its squares have: the owner's three pictures.)
 	for (SourceFunction const &function : functions)
 	{
@@ -2024,7 +2025,7 @@ static SourceFindings ReadTheWriters(std::string const &source)
 
 	// EACH FRAME'S SHEET MARKS ARE TAKEN BEFORE ANYTHING CAN RETURN (Frost's NIT 2 on Vasquez's 789f932c, 2026-12-01): AvPxFall_DrawOnCard draws the
 	// sheets AvPxFall_Draw marked this frame and clears the marks, so that a frame that marks none (a menu's or a film's, which run no HUD pass; the level
-	// editor's with its water hidden) draws none. At 55998e3b it cleared them only on its way out after drawing, so a frame it returned from early (no
+	// editor's with its water hidden) draws none. At d2765dbb it cleared them only on its way out after drawing, so a frame it returned from early (no
 	// device, no waterfall shader, a card that wouldn't make the grid) left them, and the next frame that marked none drew them. So the marks are
 	// cleared before its first return
 	for (SourceFunction const &function : functions)
@@ -2510,7 +2511,7 @@ static bool WriteMesh(TestList &t, texID_t picture)
 // glass, 228 of glass, then the Predator's weapon, about 1,680: 20,892 in all, past the 20,480 the main list was made with (kMaxVertices*5). The
 // list was drawn early to make room (an early flush), so the walls went out before their lamp pass and their shadows (the 11-29 dark walls).
 // d3_func.cpp makes the main list, and the surface normals that go with each of its corners, with kMainListCorners now, 40,960, and its index
-// list with kMainListIndices, 6 numbers a corner (Drake's review of 17126b6c: the stock meshes ask 5.3 a corner, so with the old 138,240 a frame of
+// list with kMainListIndices, 6 numbers a corner (Drake's review of 6194efb2: the stock meshes ask 5.3 a corner, so with the old 138,240 a frame of
 // them ran out of index numbers at 102 meshes, 26,112 corners). Both read there, and two frames written into a list of the sizes read: the measured
 // one, with room left over; and one of nothing but meshes, which now fills every corner before the index numbers run out
 static void CheckTheMainListsRoom()
@@ -2598,7 +2599,7 @@ static void CheckTheMainListsRoom()
 	m.Close();
 }
 
-// DRAWS THE CARD CAN TAKE (Bishop's ruling on 633bfe2e, 2026-11-30): the main list's 245,760 index numbers let one batch of same-picture meshes pass
+// DRAWS THE CARD CAN TAKE (Bishop's ruling on 8b647cfc, 2026-11-30): the main list's 245,760 index numbers let one batch of same-picture meshes pass
 // 65,535 triangles (150 water meshes in a row: 67,500), more than an old card takes in one draw (its D3DCAPS9 MaxPrimitiveCount). The old 138,240
 // numbers held at most 46,080. So RenderList draws a batch in parts of at most the card's count, each a whole number of triangles, as the game's
 // other draws do (d3d_render.cpp, static_level_card.cpp). With the card's count set to 65,535: no draw over it, and every triangle drawn once, in order
@@ -2662,7 +2663,7 @@ static void CheckDrawsTheCardTakes()
 	Check(parts == 3 && list.find("R_MostTrianglesInOneDraw()") != std::string::npos, "SOURCE: and DrawWholeTriangles, which asks the card's count, draws both batch draws, "
 		+ std::to_string(parts) + " times named");
 
-	// THE CARD'S COUNT IS ASKED AFRESH FOR EACH DEVICE (Drake's NIT on d2bb59cb, Bishop's ruling): a device is never told apart by its address, which a
+	// THE CARD'S COUNT IS ASKED AFRESH FOR EACH DEVICE (Drake's NIT on 751c421f, Bishop's ruling): a device is never told apart by its address, which a
 	// new one can reuse (a laptop that moves from a big card to a small one would keep the big card's count, and an item over the small one's would go
 	// undrawn). d3_func.cpp forgets the count where it makes the device, after its last CreateDevice, and where it releases it, right after the
 	// release; and R_MostTrianglesInOneDraw keeps no device of its own to compare with. Each place's text is read letter by letter, a fixed most
@@ -2686,6 +2687,116 @@ static void CheckDrawsTheCardTakes()
 	Check(forgets == 3, "SOURCE: those two places, and the forgetting itself: ForgetMostTrianglesInOneDraw named 3 times, " + std::to_string(forgets));
 	Check(!askingBody.empty() && askingBody.find("IDirect3DDevice9") == std::string::npos && askingBody.find("lpD3DDevice !=") == std::string::npos
 		&& askingBody.find("!= d3d.lpD3DDevice") == std::string::npos, "SOURCE: and R_MostTrianglesInOneDraw keeps no device of its own and compares none");
+}
+
+// THE LEVEL EDITOR'S KEPT MARKS (editor_kept_marks.h; added 2026-12-06 for the AvP port). Under the editor's lit looks a marked polygon is kept to the end of the
+// frame, and its mark drawn there, after the lights and the sun. Its list item is marked kept, so the tint pass of each drawing leaves it out: a kept item must never
+// join one that isn't (one mark would be drawn twice, or lost), and only a marked item is ever kept. The keeper cuts a polygon into the same triangles the list does,
+// so a polygon drawn again covers the same pixels; joins polygons of one look into one run; and keeps nothing past its room, so a full keeper gives back the old look.
+static void CheckTheEditorsKeptMarks()
+{
+	printf("The level editor's kept marks:\n");
+
+	bool const tintWas = RenderListTintNow;
+	uint32_t const colourWas = RenderListTintColour;
+
+	{
+		TestList t("kept", 10, 100, 100, sizeof(ORTHOVERTEX));
+
+		t.Open();
+		RenderListTintNow = true;
+		RenderListTintColour = 0xFF00FF00u;
+		RenderListKeepNow = true;
+		bool const keptAdded = WriteShape(t, 4, 1);
+		RenderListKeepNow = false;
+		bool const markedAdded = WriteShape(t, 4, 1);
+		bool const secondMarked = WriteShape(t, 4, 1);
+		RenderListTintNow = false;
+		RenderListKeepNow = true;   // asked for, but the polygon isn't marked: never kept, so it joins the plain one after it
+		bool const unmarkedAsked = WriteShape(t, 4, 1);
+		RenderListKeepNow = false;
+		bool const unmarked = WriteShape(t, 4, 1);
+		t.Close();
+
+		drawn.clear();
+		t.list.Draw();
+
+		Check(keptAdded && markedAdded && secondMarked && unmarkedAsked && unmarked && drawn.size() == 3,
+			"a kept marked polygon, two marked ones that aren't kept and two plain ones, all with the same states, are 3 items: the kept one alone, the two "
+			"marked together, the two plain together, as a plain one is never kept (" + std::to_string(drawn.size()) + " drawn)");
+	}
+
+	RenderListTintNow = tintWas;
+	RenderListTintColour = colourWas;
+
+	// the same triangles as CreateIndices, for every count of corners a polygon can come with here and more
+	bool sameTriangles = true;
+	uint32_t countsCompared = 0;
+
+	for (uint32_t corners = 3; corners <= 16; corners++)
+	{
+		TestList t("triangles", 10, 100, 100, sizeof(ORTHOVERTEX));
+
+		t.Open();
+		bool const added = WriteShape(t, corners, 1);
+		uint32_t const numbers = t.indexBuffer.GetSize();
+		t.Close();
+
+		EditorKeptMarks<uint32_t> keeper(1000);
+		EditorKeptMarkLook const look = { 1, 0, 0, 0, 0xFF00FF00u };
+		bool const kept = keeper.Keep(look, corners, [](uint32_t i) { return i; });   // each corner kept as its own number
+		bool same = added && kept && numbers == GetNumIndices(corners) && keeper.Corners().size() == numbers;
+
+		for (uint32_t n = 0; same && n < numbers; n++)
+		{
+			same = keeper.Corners()[n] == t.indices[n];   // the list's first shape: its index numbers are its corner numbers
+		}
+
+		uint32_t three[3];
+
+		same = same && !EditorKeptMarks_Triangle(corners, corners - 2, three);   // and no triangle past the last
+		sameTriangles = sameTriangles && same;
+		countsCompared++;
+	}
+
+	Check(sameTriangles && countsCompared == 14, "a kept polygon of 3 to 16 corners is cut into exactly the triangles the list cuts it into, in the same order");
+
+	// runs: polygons of one look one after another are one run; another look starts another; Forget lets everything go
+	{
+		EditorKeptMarks<uint32_t> keeper(1000);
+		EditorKeptMarkLook const green = { 7, 0, 1, 0, 0xFF00FF00u };
+		EditorKeptMarkLook const red = { 7, 0, 1, 0, 0xFFFF0000u };
+		auto number = [](uint32_t i) { return i; };
+		bool const all = keeper.Keep(green, 4, number) && keeper.Keep(green, 4, number) && keeper.Keep(red, 3, number);
+		std::vector<EditorKeptMarkRun> const runs = keeper.Runs();
+		bool const twoRuns = runs.size() == 2 && runs[0].look == green && runs[0].first == 0 && runs[0].count == 12 && runs[1].look == red
+		                     && runs[1].first == 12 && runs[1].count == 3 && keeper.Corners().size() == 15;
+
+		keeper.Forget();
+		Check(all && twoRuns && keeper.Empty() && keeper.Runs().empty(), "two green quads are one run of 12 corners, a red triangle after them a run of 3, and "
+			"Forget lets them all go");
+	}
+
+	// room: a keeper of 12 corners takes two quads (6 each), then nothing more, and says so; no count of corners wraps its sum round
+	{
+		EditorKeptMarks<uint32_t> keeper(12);
+		EditorKeptMarkLook const look = { 1, 0, 0, 0, 0xFF00FF00u };
+		auto number = [](uint32_t i) { return i; };
+		bool const twoFit = keeper.Keep(look, 4, number) && keeper.Keep(look, 4, number);
+		bool const thirdRefused = !keeper.HasRoomFor(3) && !keeper.Keep(look, 3, number) && keeper.Corners().size() == 12 && keeper.Runs().size() == 1;
+		EditorKeptMarks<uint32_t> empty(1000);
+		bool const tooFew = !empty.HasRoomFor(0) && !empty.HasRoomFor(2) && !empty.Keep(look, 2, number) && empty.Empty();
+		bool const tooMany = !empty.HasRoomFor(1001) && !empty.HasRoomFor(0xFFFFFFFFu) && !empty.HasRoomFor(0x55555557u);
+
+		Check(twoFit && thirdRefused && tooFew && tooMany, "a keeper of 12 corners keeps two quads and refuses a third polygon, keeping nothing of it; fewer than "
+			"3 corners is no polygon; a count past the room, or one whose corners times 3 would wrap round, is refused");
+	}
+
+	// the tint pass of each drawing (DrawOpaqueAgain with onlyTinted, which talks to the card itself, so it isn't run here) leaves a kept item out
+	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("3dc/RenderList.cpp")));
+
+	Check(list.find("bool const wrongKind = onlyTinted ? (!it->tinted || it->kept) :") != std::string::npos,
+		"SOURCE: RenderList.cpp's tint pass leaves out an item that isn't marked, and one that is kept");
 }
 
 int main()
@@ -2716,6 +2827,7 @@ int main()
 	CheckTheRealWriters();
 	CheckLinesStayApart();
 	CheckTheScreenListsRoom();
+	CheckTheEditorsKeptMarks();
 
 	if (checksFailed)
 	{

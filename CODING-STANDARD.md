@@ -44,7 +44,7 @@ std::map<std::string, Picture>::const_iterator const found = pictures.find(name)
 
 **How we know:** pull request #56 failed its scan with 650 of 651 C and C++ files read. The one change after that was a single
 line in `tests/net_start_test.cpp`, `std::map<...>::iterator const held = ...` written as `const auto held = ...`, and the next scan
-read all 651 (commit `93574994`). #58 had hit the same form earlier (`custom_maps_test`, commit `50280bf0`), but that fix changed
+read all 651 (commit `8a382e01`). #58 had hit the same form earlier (`custom_maps_test`, commit `642e0ae4`), but that fix changed
 two other forms at the same time, so it only agrees with this.
 
 **The third form,** found in December 2026: a class template partially specialised on `std::void_t<...>`, deriving from
@@ -67,8 +67,8 @@ struct BracesTakeANumber<T, std::void_t<decltype(T{ 0 })>> : std::true_type {};
 ```
 
 **How we know:** two scans each read all but one C and C++ file: 1114 of 1115 with `tests/object_type_test.cpp` written the
-"no" way (commit `9c1cb2a9`), and 1115 of 1116 with `tests/switch_light_enums_test.cpp` (commit `c8b23765`). Each time the file
-not read was a `.cpp`, and the test was the one `.cpp` its branch had changed. The next commit on each (`11842b4b` and `08231be6`)
+"no" way (commit `fcbb53ab`), and 1115 of 1116 with `tests/switch_light_enums_test.cpp` (commit `d489f943`). Each time the file
+not read was a `.cpp`, and the test was the one `.cpp` its branch had changed. The next commit on each (`f48b96f8` and `c147bb0c`)
 took out the specialisation and its `std::true_type` and `std::false_type`, changed nothing else, and both scans read every file.
 `alignof` and `std::underlying_type`, new in the same tests, stayed, so Snyk Code reads those. It isn't known which part of the
 form it can't read, the specialisation on `std::void_t` or deriving from `std::true_type`, so write neither.

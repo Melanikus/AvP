@@ -19,7 +19,7 @@
 // (ASAN_OPTIONS handle_segv=0, for the copy alone), so it ends as it does in a plain build, with 0xC0000005 and no box, and says nothing this
 // test's run could take for its own. A build without the sanitizer reads no ASAN_OPTIONS. (Added 2026-12-01 by Melanikus (Drake), PR #331.)
 //
-// RED FIRST: on drake-fmvindex 3b76c512, before every_test.h said so, 1 fails and 2 is not run. Under the sanitizer, on b9203bae, before the
+// RED FIRST: on drake-fmvindex c41ef4fc, before every_test.h said so, 1 fails and 2 is not run. Under the sanitizer, on dabf204b, before the
 // copy was told so, 2's code is the sanitizer's and its report is read as this test's.
 
 #include <windows.h>
