@@ -350,6 +350,19 @@ static void TestHostileRecords()
 		  kTurnWords },
 		{ "a body on an orbit with a turn of 0", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTurnAt, 0); },
 		  "a body on an orbit takes no time to go round it" },
+		// a body going round the middle must clear one standing still there, as a body clears its parent: the first star made to stand
+		// still at the middle (1,500,000 km wide), and the giant (140,000 km) going round it 500,000 km out, inside it (an endless night
+		// with nothing said, before); then only touching it (820,000 km = 750,000 + 70,000); then the still body listed AFTER the one
+		// going round it: the second star (700,000 km) still, the first going round it 1,000,000 km out, inside it
+		{ "the giant going round the middle inside a star standing still there", [=](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(0) + StarSystem::kClosestAt, 0); Put(b, BodyAt(0) + StarSystem::kFarthestAt, 0); Put(b, BodyAt(0) + StarSystem::kRealTurnAt, 0);
+		    Put(b, kGiant + StarSystem::kClosestAt, 500); }, "a body going round the middle comes inside a body standing still there" },
+		{ "the giant going round the middle only touching a star standing still there", [=](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(0) + StarSystem::kClosestAt, 0); Put(b, BodyAt(0) + StarSystem::kFarthestAt, 0); Put(b, BodyAt(0) + StarSystem::kRealTurnAt, 0);
+		    Put(b, kGiant + StarSystem::kClosestAt, 820); }, "a body going round the middle comes inside a body standing still there" },
+		{ "a star going round the middle inside a star standing still there, listed after it", [](std::vector<unsigned char> &b)
+		  { Put(b, BodyAt(1) + StarSystem::kClosestAt, 0); Put(b, BodyAt(1) + StarSystem::kFarthestAt, 0); Put(b, BodyAt(1) + StarSystem::kRealTurnAt, 0);
+		    Put(b, BodyAt(0) + StarSystem::kClosestAt, 1000); }, "a body going round the middle comes inside a body standing still there" },
 		{ "a real turn one hundredth of an hour under its turn (slowed, not sped up)", [=](std::vector<unsigned char> &b)
 		  { Put(b, kGiant + StarSystem::kRealTurnAt, 910299); }, kRealTurnWords },
 		{ "a real turn one past 100 times its turn (sped up more than 100 times)", [=](std::vector<unsigned char> &b)
@@ -570,6 +583,23 @@ static bool AllInRange(const StarSystem::System &system, std::string *wrong)
 		{
 			*wrong = "body " + std::to_string(which);
 			return false;
+		}
+	}
+
+	// a body going round the middle clears every body standing still there
+	for (int still = 0; still < system.count; still++)
+	{
+		StarSystem::Body const &centre = system.bodies[still];
+
+		for (int round = 0; round < system.count && centre.used && centre.parent < 0 && centre.closest == 0; round++)
+		{
+			StarSystem::Body const &one = system.bodies[round];
+
+			if (one.used && one.parent < 0 && one.closest > 0 && 2000LL * one.closest <= (long long)centre.sizeKm + one.sizeKm)
+			{
+				*wrong = "body " + std::to_string(round) + " inside body " + std::to_string(still) + ", standing still at the middle";
+				return false;
+			}
 		}
 	}
 
