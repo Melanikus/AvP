@@ -616,6 +616,15 @@ void ShapePipeline(SHAPEHEADER *shapePtr)
 								break;
 							}
 
+							// a Predator weapon placed as a pick-up glows as his ammunition does (AvP #430; added 2026-12-08 for the AvP port)
+							case IOT_Weapon: {
+								if (objStatPtr->subType >= WEAPON_PRED_PISTOL && objStatPtr->subType <= WEAPON_PRED_MEDICOMP) {
+									useVision = true;
+								}
+
+								break;
+							}
+
 							default:
 								break;
 						}

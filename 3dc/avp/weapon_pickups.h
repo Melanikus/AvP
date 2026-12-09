@@ -25,8 +25,22 @@ enum PlacedPickup
 	kPlacedPickup_M79FireGrenades,
 	kPlacedPickup_M79FragGrenades,
 	kPlacedPickup_SniperRounds,
-	kPlacedPickup_RevolverRounds
+	kPlacedPickup_RevolverRounds,
+
+	// the Predator's weapons (AvP #430; added 2026-12-08 for the AvP port)
+	kPlacedPickup_PredPistol,
+	kPlacedPickup_PredSpeargun,
+	kPlacedPickup_PredCaster,
+	kPlacedPickup_PredDisc,
+	kPlacedPickup_PredMedicomp
 };
+
+// Whether a placed pick-up is one of the Predator's weapons (AvP #430). Only a Predator can take one (inventory.cpp, AbleToPickupWeapon: a
+// Marine or an Alien has no slot for it), and it glows in his vision, as his ammunition does (kshape.cpp)
+inline bool PlacedPickup_WeaponIsThePredators(int pickup)
+{
+	return pickup >= kPlacedPickup_PredPistol && pickup <= kPlacedPickup_PredMedicomp;
+}
 
 // Does this name start with this word?
 inline bool PlacedPickup_NameStartsWith(const char *name, const char *word)
@@ -51,6 +65,14 @@ inline PlacedPickup PlacedPickup_FromName(const char *name)
 	if (PlacedPickup_NameStartsWith(name, "AM79")) return kPlacedPickup_M79Grenades;
 	if (PlacedPickup_NameStartsWith(name, "ASNIPER")) return kPlacedPickup_SniperRounds;
 	if (PlacedPickup_NameStartsWith(name, "AREVOLVER")) return kPlacedPickup_RevolverRounds;
+
+	// THE PREDATOR'S WEAPONS (AvP #430; added 2026-12-08 for the AvP port): never the wristblade, which every Predator has. In Steam's AvP
+	// such an object is a data tape: it's drawn, and touching it makes it vanish with the pick-up sound, giving nothing, as the M79's does
+	if (PlacedPickup_NameStartsWith(name, "WPPISTOL")) return kPlacedPickup_PredPistol;
+	if (PlacedPickup_NameStartsWith(name, "WPSPEAR")) return kPlacedPickup_PredSpeargun;
+	if (PlacedPickup_NameStartsWith(name, "WPCASTER")) return kPlacedPickup_PredCaster;
+	if (PlacedPickup_NameStartsWith(name, "WPDISC")) return kPlacedPickup_PredDisc;
+	if (PlacedPickup_NameStartsWith(name, "WPMEDI")) return kPlacedPickup_PredMedicomp;
 
 	return kPlacedPickup_None;
 }
