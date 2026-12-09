@@ -201,6 +201,44 @@ static std::string RideWhy(std::vector<char> const &body, int soFar = 0, std::ve
 	return AvPxRules::RideRecordWhy(AvPxRules::IntAt(body.data(), 0), body.data(), (int)body.size(), soFar, 64, 32767, earlier, out ? out : &r);
 }
 
+// AVPXPRNT's item, version 1 (added 2026-12-09 for the AvP port, AvP #430): its version, the child's index and 64-byte name, the parent's index and
+// 64-byte name field (given as bytes, so a test can put anything there), the place (3 whole numbers) and the turn (x, y, z, w)
+static std::vector<char> ParentBody(int child, std::string const &childName, int parent, std::vector<char> const &parentField, int const place[3],
+                                    float const turn[4])
+{
+	std::vector<char> b;
+
+	AddInt(&b, 1);
+	AddInt(&b, child);
+	std::vector<char> const childField = Field(childName, AvPxRules::kParentNameBytes);
+
+	b.insert(b.end(), childField.begin(), childField.end());
+	AddInt(&b, parent);
+	b.insert(b.end(), parentField.begin(), parentField.end());
+
+	for (int i = 0; i < 3; i++)
+	{
+		AddInt(&b, place[i]);
+	}
+
+	for (int i = 0; i < 4; i++)
+	{
+		int bits;
+
+		memcpy(&bits, &turn[i], 4);
+		AddInt(&b, bits);
+	}
+
+	return b;
+}
+
+static std::string ParentWhy(std::vector<char> const &body, std::vector<AvPxRules::ParentRecord> const &earlier = {}, AvPxRules::ParentRecord *out = nullptr)
+{
+	AvPxRules::ParentRecord r;
+
+	return AvPxRules::ParentRecordWhy(AvPxRules::IntAt(body.data(), 0), body.data(), (int)body.size(), (int)earlier.size(), 1024, 32767, earlier, out ? out : &r);
+}
+
 int main()
 {
 	int const far = AvPxRules::kFarthest;   // 16,777,216
@@ -1504,6 +1542,67 @@ int main()
 		Check(!AvPxRules::PackKind(std::vector<std::vector<char> >(4097, rainA), &made, &why) && why == "4097 items: a record holds 4096 at most" && made.empty(),
 		      "4,097 items: refused");
 		Check(AvPxRules::PackKind({}, &made, &why) && made.size() == 8 && AvPxRules::IntAt(made.data(), 4) == 0, "no items: a record of 0 items (the editor writes none then)");
+	}
+
+	// AVPXPRNT, PARENT NONE (added 2026-12-09 for the AvP port, AvP #430): a placed object with NO parent, put once where its link stores it. Its parent
+	// index is kParentNone (-1) and its parent name field is 64 zero bytes; its place and turn are its own in the level. A placed sound always has a
+	// parent. Each rule at its edge, and the links it may be in
+	{
+		int const place[3] = { 1000, -200, 3000 };
+		float const noTurn[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+		std::vector<char> const zeros(AvPxRules::kParentNameBytes, 0);
+		AvPxRules::ParentRecord r;
+
+		// a link with a parent, as before: kept
+		Says(ParentWhy(ParentBody(3, "SCREEN", 2, Field("TROLLEY", AvPxRules::kParentNameBytes), place, noTurn)), "", "a link with a parent: kept");
+
+		// parent none: kept, read back as one
+		Says(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, zeros, place, noTurn), {}, &r), "", "parent none, its name field all zeros: kept");
+		Check(r.parentIndex == AvPxRules::kParentNone && r.parentName.empty() && r.childIndex == 5 && r.childName == "WPDISC1" &&
+		      r.place[0] == 1000 && r.place[1] == -200 && r.place[2] == 3000, "and read back: no parent, its child, its own place");
+		Says(AvPxRules::ParentNamed(r), "object #5 \"WPDISC1\" with no parent (put once where its link stores it)", "the log names it so");
+
+		// its parent name field must be all zeros: one byte set anywhere is refused
+		std::string const notZeros = "a link with no parent (its parent index -1) has a parent name field of 64 zero bytes";
+		std::vector<char> named = Field("TROLLEY", AvPxRules::kParentNameBytes);
+
+		Says(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, named, place, noTurn)), notZeros, "parent none with a parent name: refused");
+
+		std::vector<char> lastByte = zeros;
+
+		lastByte[AvPxRules::kParentNameBytes - 1] = 1;
+		Says(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, lastByte, place, noTurn)), notZeros, "parent none, its name field's last byte 1: refused");
+
+		// a placed sound always has a parent
+		Says(ParentWhy(ParentBody(AvPxRules::kParentChildIsASound, "hum", AvPxRules::kParentNone, zeros, place, noTurn)),
+		     "a placed sound always has a parent: a link with no parent is for a placed object", "a placed sound with no parent: refused");
+
+		// no other negative parent index
+		Says(ParentWhy(ParentBody(5, "WPDISC1", -2, zeros, place, noTurn)), "its parent's object index -2 is not from 0 to 32767 (or -1, no parent)",
+		     "a parent index of -2: refused");
+
+		// its own place within the loader's limit, as any link's
+		int const far[3] = { AvPxRules::kParentMostPlace + 1, 0, 0 };
+		int const edge[3] = { -AvPxRules::kParentMostPlace, AvPxRules::kParentMostPlace, 0 };
+
+		Says(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, zeros, edge, noTurn)), "", "parent none at the place's limit: kept");
+		Check(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, zeros, far, noTurn)).find("past 16777216 units") != std::string::npos,
+		      "parent none one past the place's limit: refused");
+
+		// a child named by an earlier link (none or not) is kept by the first only
+		AvPxRules::ParentRecord first;
+
+		ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, zeros, place, noTurn), {}, &first);
+		Check(ParentWhy(ParentBody(5, "WPDISC1", 2, Field("TROLLEY", AvPxRules::kParentNameBytes), place, noTurn), { first }).find("from an earlier link") !=
+		      std::string::npos, "a child with no parent named again by a later link: the later one refused");
+
+		// ONE LEVEL ONLY: a link whose parent is a child with no parent is left out; the link with no parent itself is kept
+		AvPxRules::ParentRecord carried;
+
+		ParentWhy(ParentBody(6, "SCREEN", 5, Field("WPDISC1", AvPxRules::kParentNameBytes), place, noTurn), {}, &carried);
+		std::vector<std::string> const chains = AvPxRules::ParentChainsWhy({ first, carried });
+
+		Check(chains.size() == 2 && chains[0].empty() && !chains[1].empty(), "a link on a child with no parent: left out (one level only); the none link kept");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

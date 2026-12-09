@@ -338,6 +338,7 @@ namespace AvPxRules
 	int const kParentPlaceAt = 4 + 4 + kParentNameBytes + 4 + kParentNameBytes;     // 140
 	int const kParentBodyBytes = kParentPlaceAt + 3 * 4 + 4 * 4;                     // version 1: 168 (180 with the heading)
 	int const kParentChildIsASound = -1;
+	int const kParentNone = -1;                 // the parent index of a link with no parent (AvP #430): its child is put once where the link stores it
 	int const kParentMostPlace = 1 << 24;
 
 	struct ParentRecord
