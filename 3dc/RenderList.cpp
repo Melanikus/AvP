@@ -44,6 +44,8 @@
 // Modified 2026-12-06 for the AvP port:
 //   an item can be kept (RenderListKeepNow): the level editor's lit looks draw its mark at the end of the frame, after the lights and the sun
 //   (editor_kept_marks.h), so it never joins an item that isn't kept, and the tint pass of each drawing leaves it out. The game never keeps one
+// Modified 2026-12-09 for the AvP port:
+//   the level editor's plain polygons painted white (R_SetEditorPlainWhite, kshape.cpp), on the screens where inteng paints every level shape white
 
 #include "RenderList.h"
 #include "TextureManager.h"
@@ -509,6 +511,14 @@ bool EditorDrawPolylines = false;
 void R_SetEditorDrawPolylines(bool on)
 {
 	EditorDrawPolylines = on;
+}
+
+// The level editor's plain polygons painted white (R_SetEditorPlainWhite, renderer.h): kshape.cpp draws the level's plain polygon white instead of in its own colour
+bool EditorPlainWhite = false;
+
+void R_SetEditorPlainWhite(bool on)
+{
+	EditorPlainWhite = on;
 }
 
 // An item the No Textures fill draws filled: a solid polygon with no texture of its own (the game's untextured polygons are added with NO_TEXTURE)

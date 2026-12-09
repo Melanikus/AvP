@@ -34,6 +34,8 @@
 //   the level editor's world lines: up to kEditorWorldLinesMost, 524288 (it was 4096)
 // Modified 2026-11-21 by Melanikus (Frost) for the AvP port:
 //   the level editor's views for the live plot: R_SetEditorWorldLinesSlot, R_EditorFlushWorldWithLines, R_SetEditorFinalLinesSlot, R_EditorClearBox
+// Modified 2026-12-09 for the AvP port:
+//   the level editor's plain polygons painted white: R_SetEditorPlainWhite
 
 #ifndef _renderer_h_
 #define _renderer_h_
@@ -280,6 +282,12 @@ void R_SetEditorPreferBmp		(bool on);
 // pictures at all, and how many names were past the 4096 one file may ask for (not loaded, not named: the log says once that there are too many).
 // Only the editor sets them: the game draws and logs as it always did.
 void R_SetEditorDrawPolylines	(bool on);
+// The level editor's PLAIN POLYGONS PAINTED WHITE (added 2026-12-09 for the AvP port). A plain polygon has no texture (the file's kinds 2 / 3); the editor draws it in
+// its own colour word, read as 0xRRGGBB (kshape.cpp). Inteng's screens that load no textures (the hub, Module Linking, Adjacent Modules, Path, Waypoint) and Strategy
+// Data's No Textures paint every level shape white (FUN_0046da70), plain polygons too. R_SetEditorPlainWhite(true) draws the level's plain polygons white there, times
+// the light as before. Without it, 0x7fff, the colour word Rebellion's own files give them, shows BLUE (0, 127, 255) on those screens. The editor's tints are drawn
+// in a pass of their own and keep their colours. False: each in its own colour, as before. Only the editor sets it; the game never draws a plain polygon that way.
+void R_SetEditorPlainWhite	(bool on);
 void R_SetEditorCountMissingPictures	(bool on);
 void R_EditorMissingPictures	(int *picturesMissing, int *polygonsWithoutPicture, bool *noPictureList, int *picturesPastLimit);
 // The extent in the world of everything the three views draw, from the polygons of the display blocks in play: false when there is none yet

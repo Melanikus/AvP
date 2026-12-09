@@ -53,6 +53,8 @@
 //   each corner of the gun and the hands says how squarely it faces the sun (GunSunFacing; a first look), for d3d_render.cpp's THE SUN ON THE GUN
 // Modified 2026-12-08 for the AvP port:
 //   GunSunFacing's sum is gun_sun.h's GunSun_Facing, the same sum, so a test can reach it (tests/gun_sun_test.cpp)
+// Modified 2026-12-09 for the AvP port:
+//   the level editor's plain polygon is white on the screens where inteng paints every level shape white (R_SetEditorPlainWhite), not in its own colour
 #include "3dc.h"
 #include "surface_normals.h"
 #include "static_scene.h"
@@ -437,6 +439,7 @@ void ChooseLightingModel(DISPLAYBLOCK *dispPtr)
 extern bool RenderListTintNow;
 extern bool RenderListLinesNow;    // RenderList.cpp: the level editor's line mark for a polygon whose picture isn't known
 extern bool EditorDrawPolylines;   // RenderList.cpp: R_SetEditorDrawPolylines
+extern bool EditorPlainWhite;      // RenderList.cpp: R_SetEditorPlainWhite
 extern unsigned int RenderListTintColour;
 extern unsigned int EditorHighlightColour;
 extern int EditorHighlightedCount;
@@ -1365,7 +1368,10 @@ static void GouraudPolygon_Construct(POLYHEADER *polyPtr)
 	// The level editor's plain polygon (not one of its lines): its own colour, times the light unless it has iflag_nolight (inteng's kinds 2 / 3)
 	bool const editorColour = EditorDrawPolylines && !RenderListLinesNow;
 	bool const editorUnlit = editorColour && (polyPtr->PolyFlags & iflag_nolight) != 0;
-	int const plainR = (polyPtr->PolyColour >> 16) & 0xff, plainG = (polyPtr->PolyColour >> 8) & 0xff, plainB = polyPtr->PolyColour & 0xff;
+	// White on the screens where inteng paints every level shape white (R_SetEditorPlainWhite, renderer.h): there its own colour would show 0x7fff, Rebellion's usual word, as blue
+	int const plainR = EditorPlainWhite ? 255 : (polyPtr->PolyColour >> 16) & 0xff;
+	int const plainG = EditorPlainWhite ? 255 : (polyPtr->PolyColour >> 8) & 0xff;
+	int const plainB = EditorPlainWhite ? 255 : polyPtr->PolyColour & 0xff;
 
 	do {
 		renderVerticesPtr->X = RotatedPts[*VertexNumberPtr].vx;
