@@ -41,3 +41,8 @@ bool CustomMaps_SizeAndSum(int which, unsigned int *size, unsigned char sum[16])
 // cleared as a stock level is.
 void CustomMaps_SetPlaying(bool playing);
 bool CustomMaps_Playing(void);
+
+// The name of the custom map being played, as CustomMaps_SetLevelToLoad last put it in LevelName: "" when none is (a stock level, or a custom
+// map played with others, which is never started that way). A save made on it names it (savegame.cpp, AvP #419; added 2026-12-08 for the AvP
+// port). Never longer than custom_map_name.h's kCustomMapNameMost letters, and always one that passed its rule.
+const char *CustomMaps_PlayingName(void);

@@ -281,6 +281,9 @@ struct HudsonPlan
 	                      // run, 1 to 600 (added 2026-12-03, for the two-player test). 0: nothing is said
 	int saveAtSeconds;    // save=: this many seconds in, once in the run, the game is saved as the console's QUICKSAVE saves it (1 to 3600), for trying
 	                      // what saving writes on the real game (Frost 2026-11-23, Bishop 2's card for #294's Hudson round). 0: nothing is saved
+	int loadAtSeconds;    // loadat=: this many seconds in, once in the run, the save save= made is loaded as the console's QUICKLOAD loads it (after
+	                      // save='s time, up to 3600), for trying a save's round trip, a custom map's included (AvP #419; added 2026-12-08 for the
+	                      // AvP port). 0: nothing is loaded
 	int crouchAtSeconds;  // crouchat=: from this many seconds after his first frame he holds crouch and stays crouched (1 to 600), as a player holding
 	                      // the key, for a look at what a crouched marine's eye sees (the look under AvPx's water). 0: he never crouches by it.
 	                      // Added 2026-12-05 for the AvP port
@@ -607,7 +610,7 @@ extern const char *const kHudsonRefusedSayAtNotANumber;
 extern const char *const kHudsonRefusedSayAtWithoutHost;
 extern const char *const kHudsonRefusedSaveNotANumber;
 extern const char *const kHudsonRefusedSaveInANetGame;
-extern const char *const kHudsonRefusedSaveOnACustomMap;
+extern const char *const kHudsonRefusedLoadAtWithoutSave;
 extern const char *const kHudsonRefusedSaveInASkirmish;
 extern const char *const kHudsonRefusedLevelFilmsNotYes;
 extern const char *const kHudsonRefusedScreenWord;

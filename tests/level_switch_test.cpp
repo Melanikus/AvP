@@ -239,7 +239,7 @@ static void SourceOfTheGame()
 
 	// The save side of -n (SAVE-LEVEL-1)
 	std::string const saves = ReadSourceFile("3dc/avp/savegame.cpp");
-	std::string const allowed = Between(saves, "if (CustomMaps_Playing())", "//cheating?");
+	std::string const allowed = Between(saves, "if (CustomMaps_Playing() && !CustomMaps_PlayingName()[0])", "//cheating?");
 	std::string const validate = Between(saves, "BOOL ValidateLevelForLoadGameRequest(", "void LoadSavedGame()");
 	Check(Has(allowed, "if (PlayingLevelFromSwitch)\n\t{\n\t\tNewOnScreenMessage(GetTextString(TEXTSTRING_SAVEGAME_NOTALLOWED));\n\t\tLogString("), "SOURCE: no saving on -n's level, said on the screen and in the log");
 	Check(Has(validate, "if (PlayingLevelFromSwitch)\n\t{\n\t\tLogString(\"save: the save's own level is loaded first, because this level is the one -n named\");\n\t\treturn FALSE;\n\t}"),

@@ -78,6 +78,21 @@ typedef struct level_save_block
 
 }LEVEL_SAVE_BLOCK;
 
+// A SAVE MADE ON A CUSTOM MAP (AvP #419; added 2026-12-08 for the AvP port): the same first block, with the map's name after it, its string
+// "AVPSAVE1" and its header's size this block's. The load page reads it to say which map the save is of, and a load starts that map by its
+// name, looked up on the list of maps in avp_rifs/Custom (never used to build a path). The save's level record (SaveBlock_LevelIdentity) holds
+// the map file's size and MD5, so the load is held to that very file. An AvPx before this one lists such a slot as empty (its size and string
+// aren't a stock save's), so it never loads one; but it may save over it.
+typedef struct level_save_block_custom
+{
+	LEVEL_SAVE_BLOCK level;
+	char CustomMapName[40];   // custom_map_name.h's rule: 1 to 39 letters, ended with a 0 inside these 40 bytes
+
+}LEVEL_SAVE_BLOCK_CUSTOM;
+
+// How many loads have ended well since the game started (Hudson's loadat=; added 2026-12-08 for the AvP port)
+int SaveGame_LoadsDone(void);
+
 
 #define COPYELEMENT_LOAD(element) SAVELOAD_BEHAV->element = SAVELOAD_BLOCK->element;
 #define COPYELEMENT_SAVE(element) SAVELOAD_BLOCK->element = SAVELOAD_BEHAV->element;
