@@ -1,10 +1,11 @@
-// holeGas.fxh: the gas turning round a black hole, for lightHole.psh. Written 2026-12-06 for the AvP port.
+// holeGas.fxh: the gas turning round a black hole, for holeLook.fxh (the hole's own look, lightHole.psh's and the level editor's Sky
+// Map's). Written 2026-12-06 for the AvP port.
 //
 // The gas is a picture made in code (3dc/hole_gas.h says what is in it and why), put on sampler s7 (s6 is the copy of the frame the
 // sky's bending reads). HoleGasHere gives how bright the gas is at one pixel of the disc, about 1 on average, from nearly black in its
 // gaps to nearly twice as bright in its streaks and more in its knots: the gas's light is multiplied by it. It reads the picture once.
 //
-// WHERE ON THE DISC A PIXEL IS. lightHole.psh has already found where this pixel's look, bent round the hole, meets the disc: bent.x
+// WHERE ON THE DISC A PIXEL IS. holeLook.fxh has already found where this pixel's look, bent round the hole, meets the disc: bent.x
 // across and bent.y / kHoleFlat deep (far side up), on the disc's own flat plane, and onDisc, how far that is from the middle. The
 // picture is read round the disc by the angle there, and out across it from where the gas starts (kGasFrom) to where it ends
 // (kGasTo), so its streaks run all the way out. The near half in front of the hole and the far half in its arch are read the same
@@ -15,7 +16,7 @@
 // times: by the law the planets keep (Kepler's third), a ring twice as far out goes round 2.8 times slower: the ring's middle over the
 // outside ring's middle, to the power -1.5, times the outside ring's turns, rounded to a whole number. From the inside out that is 21,
 // 15, 12, 9, 8, 6, 5, 5, 4, 4, 3 and 3 times a turn, one turn every 30 seconds. The gas slides toward a larger angle: across the
-// front from left to right, over the top from right to left, so it comes toward us on the left, the side lightHole.psh's beam
+// front from left to right, over the top from right to left, so it comes toward us on the left, the side holeLook.fxh's beam
 // makes brighter.
 //
 // Real versus picked: the law of the speeds is real; rounding them to whole numbers, the outside ring's 3 turns, how many rings there
@@ -31,8 +32,8 @@ static const float kGasOuterTurns  = 3.0f;      // how many times the outside ri
 static const float kGasStreak      = 0.85f;     // how strong the streaks are: 0.85 makes the gas from 0.15 to 1.85 as bright
 static const float kGasKnot        = 1.2f;      // how much a full knot adds
 
-// bent and onDisc: lightHole.psh's, the pixel's place on the disc's plane (bent.y not yet divided by kHoleFlat) and how far out it is.
-// turned: how far the gas has turned, 0 to under 1 (Hole.x). Needs lightHole.psh's kHoleFlat and kGasFrom
+// bent and onDisc: holeLook.fxh's, the pixel's place on the disc's plane (bent.y not yet divided by kHoleFlat) and how far out it is.
+// turned: how far the gas has turned, 0 to under 1 (the sky's Hole.x). Needs holeLook.fxh's kHoleFlat and kGasFrom
 float HoleGasHere(float2 bent, float onDisc, float turned)
 {
     float  around = atan2(bent.y / kHoleFlat, bent.x) * 0.15915494f;

@@ -245,6 +245,16 @@ void R_SetEditorFinalLinesSlot	(int slot);
 // Clears this box of the window now (x, y, width, height in pixels), colour (ARGB) AND depth, so a view drawn after the main view isn't hidden by the main view's walls.
 // Only in an open frame, only inside the window. For the live plot: the main view flushed with its lines, then this box cleared, then the inset drawn into it.
 void R_EditorClearBox			(int x, int y, int width, int height, unsigned int colour);
+// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): R_EditorClearBox also empties the surface pictures in the box when they already hold the main
+// view's walls, so a view drawn there finds no surface of the main view's. And the world's triangles in two slots, as the lines: slot 0 is R_SetEditorWorldTriangles'
+// own, drawn with the drawing that draws slot 0's lines; slot 1 is for a view drawn after the main view, drawn with that view (R_SetEditorFinalLinesSlot(1)).
+void R_SetEditorWorldTrianglesSlot	(int slot, const EditorWorldTriangle *triangles, int count);
+// A PROOF, NEVER MERGED: while a view drawn after the main one (R_EditorClearBox before it) is drawn into its box, that box (x, y, width, height in pixels):
+// the per-pixel lights turn its pixels into rays by it (pixel_lights.cpp SetScreenConstant). false otherwise
+bool R_EditorLaterViewBox		(int box[4]);
+// A PROOF, NEVER MERGED (2026-12-08): how many frames the sun's label (sun_light.h SunLight_Label, DrawTheSunsLabel) has been drawn in since the start, for a tool
+// that must never show it; held at a billion
+int R_SunLabelFramesDrawn		();
 // The level editor's Untextured: every polygon of the level is drawn with one plain texel of the colour given (ARGB), so it is as the level's light makes it,
 // whatever the draw mode. Off (false) draws the textures as the game does. Only the editor sets it. Added 2026-11-15 by Melanikus (Dietrich) for the AvP port.
 void R_SetEditorUntextured		(bool on, unsigned int colour);
@@ -292,6 +302,35 @@ void R_EditorWaterWireDrawn		(int *tiles, int *draws, int *squares);
 // The level editor's AvPx water surfaces and waterfalls, once a frame after its main view's world (d3d_render.cpp): the game does it in its HUD pass, which the
 // editor doesn't run. draw false: none this frame. Editor only: the game never calls it
 void R_EditorWaterFrame			(bool draw);
+// THE LEVEL EDITOR'S SKY MAP AS A LITTLE MODEL OF THE STAR SYSTEM (3dc/editor_sky_map.h; added 2026-12-08 for the AvP port). EDITOR ONLY: the
+// game never calls these, and with nothing set no game drawing changes.
+// ITS BALLS: each body of the system as a ball with its own look, as the sky draws a body (shaders/skyBodyLook.fxh): a star glowing in its
+// colour, a planet or a moon lit on the side that faces the star that lights it, a gas giant with its bands. Drawn in the main view's
+// drawing (the one that draws slot 0's lines), after the world and before the editor's triangles and lines, farthest first, each disc
+// with the depth of its round face, so the editor's lines pass behind and in front of it. Up to kEditorBallsMost (more are left out);
+// count 0 none. A ball with a radius under 1, or a number that isn't one, is left out whole.
+static const int kEditorBallsMost = 64;
+// Its look: each kind is drawn by its own shader (editor_sky_map.cpp says which); a pulsar's and a black hole's are their own
+enum { kEditorBallStar = 0, kEditorBallPlanet = 1, kEditorBallGiant = 2, kEditorBallPulsar = 3, kEditorBallHole = 4, kEditorBallLooks = 5 };
+struct EditorBall
+{
+	int x, y, z;                // its middle, in the level's own world places (millimetres)
+	int radius;                 // in millimetres, 1 or more
+	int look;                   // kEditorBallStar, kEditorBallPlanet (a planet or a moon), kEditorBallGiant (a gas giant: its bands), kEditorBallPulsar or kEditorBallHole
+	unsigned int colour;        // its colour (ARGB, the alpha unused): a planet's or a moon's already times the colour of the star that lights it
+	float toLamp[3];            // a planet's or a moon's: the way from it to the star that lights it, in the world (any length); 0s: lit all round
+	float darkSide;             // how much light its dark side keeps, 0 to 1
+	float axis[3];              // the way its spin axis points, in the world (any length); 0s for none
+	float reach = 0.0f;         // how far its drawing reaches from its middle, in its radii (a star's glow, a pulsar's beams, a black hole's gas); under 1: its look's own
+	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is)
+};
+void R_SetEditorBalls			(const EditorBall *balls, int count);
+// ITS STAR GLOBE: the stars and the gas clouds round the system, on a sphere round the eye seen from inside (star_globe.h, which nothing of
+// the editor's is in); seed (the editor makes it from the system's name) gives each system its own sky, the same every frame. Drawn first in
+// the main view's drawing, over whatever was there, the sky's colour too, with no depth. on false: none
+void R_SetEditorStarGlobe		(bool on, unsigned int seed);
+// Whether the balls' shader could be made on this card (it is tried here the first time): false, and the editor draws its plain solids
+bool R_EditorSkyMapDrawable		(void);
 void R_SetEditorDrawObjectsOutsideModules	(bool on);   // objects that no module holds are drawn after the modules (a file of models has no module: the game draws an object with the module that holds it and leaves the rest out) (editor only; the game never calls it)
 void R_SetEditorHiddenBlocks		(const struct displayblock *const *blocks, int count, bool everyPlacedObject, bool everyModule);   // these blocks (and, when asked, every placed object, every module) are not drawn at all (editor only)
 void R_SetEditorHighlightedPolygons	(const struct displayblock *const *blocks, const int *items, int count, unsigned int argb);   // polygon items[i] of blocks[i], each drawn in argb over the level (editor only)
