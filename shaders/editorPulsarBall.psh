@@ -13,10 +13,12 @@
 // ITS BEAMS ARE TO THE BALL'S SIZE. On the sky c4.w is the beams' size on the sky itself; here it is in the ball's radius on the card
 // (c1.w), so the beams are as long, next to the ball, however near or far the camera is: kJetLength (pulsarLook.fxh) times c4.w of its
 // radii. The editor says how many (sky_map_balls.cpp, which reaches its drawing far enough for them).
-// THE BALL HIDES THE PART OF A BEAM BEHIND IT (asked for 2026-12-08: in the first stills both beams ran straight across its face). On the
-// sky the pulsar is far smaller than its beams and both are drawn over it; this ball is big beside them, so a beam is drawn over its disc
-// only where it is in front of the ball: out of the ball, on the beam that leans toward the eye. Off the disc both beams are drawn whole.
-// The beams' light is pulsarLook.fxh's own: the look with its beams, less the look without them, so the sky and this ball can't differ.
+// THE BALL IS DRAWN OVER ITS BEAMS (asked for 2026-12-08: in the first stills both beams ran straight across its face, and "I should've
+// asked for the star to be drawn on top, not make 2 separate beams"). On the sky the pulsar is far smaller than its beams and both are
+// drawn over it; this ball is big beside them, so on its disc it hides both beams, and off its disc they are drawn whole: one continuous
+// beam through the ball, thinnest near it and opening outward, as the sky's. (For a while a beam leaning toward the eye was drawn over the
+// disc from where it left the ball, and each beam seemed to start at one of the ball's poles: taken back.) The beams' light is
+// pulsarLook.fxh's own: the look with its beams, less the look without them, so the sky and this ball can't differ.
 // ITS GLOW AND ITS BEAMS ARE THE SECOND DRAWING (Part.x 1): only the pixels wholly outside its disc, as far as the square reaches (the
 // beams reach past the glow), which only add light, compared with the depth of the place along the look nearest its middle but writing
 // none, so a line behind the pulsar still shows through its glow and its beams.
@@ -58,19 +60,8 @@ PS_OUTPUT ps_main(in PS_INPUT In)
 
     clip((disc > 0.5f) ? inside - 0.0001f : 0.0001f - inside);
 
-    // THE BALL HIDES THE PART OF A BEAM BEHIND IT (above). Which beam passes nearest this pixel: the one on its side of the ball's middle
-    // along their line on the sky (alongSky's sign, measured as pulsarLook.fxh measures it). A beam's point that shows here is inside the
-    // ball where it is nearer the middle on the sky than the ball's radius times how much of the beam shows across the view (jetShows);
-    // out of the ball it is in front of the ball's face if its beam leans toward the eye, and behind the ball if it leans away. So over the
-    // disc (inside) a beam is drawn only out of the ball and leaning toward the eye, its start over kEdgeSoft of the ball's radius; off the
-    // disc it is drawn whole. A beam square across the view shows only off the disc: every point of it over the disc is inside the ball
-    float3 jetOnSky  = BodyAxis.xyz - BodyWay.xyz * dot(BodyAxis.xyz, BodyWay.xyz);
-    float  jetShows  = length(jetOnSky);
-    float  alongSky  = dot(ray - BodyWay.xyz * toward, jetOnSky / max(jetShows, 0.0001f));
-    float  leansNear = step(0.0f, -sign(alongSky) * dot(BodyAxis.xyz, BodyWay.xyz));
-    float  inBall    = jetShows * BodyWay.w;
-    float  outOfBall = smoothstep(inBall * (1.0f - kEdgeSoft), inBall + 0.000001f, abs(alongSky));
-    float  beamShown = 1.0f - inside * (1.0f - leansNear * outOfBall);
+    // THE BALL IS DRAWN OVER ITS BEAMS (above): on its disc no beam shows, its soft edge letting them through as it fades; off it they show whole
+    float  beamShown = 1.0f - inside;
 
     // the pulsar's own look at this place (pulsarLook.fxh), with the cells on its face (a ball, as on the sky's own picture of it): without
     // its beams, and their light added where they show (above). The disc hides what is behind it: the blend is what it gives, plus what is
