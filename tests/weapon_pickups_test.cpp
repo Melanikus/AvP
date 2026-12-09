@@ -33,6 +33,18 @@ static void TestNames()
 	Check(PlacedPickup_FromName("ASNIPER") == kPlacedPickup_SniperRounds, "sniper rounds");
 	Check(PlacedPickup_FromName("AREVOLVER") == kPlacedPickup_RevolverRounds, "revolver rounds");
 
+	// THE PREDATOR'S WEAPONS (AvP #430; added 2026-12-08 for the AvP port): a map can place them, by the same rule
+	Check(PlacedPickup_FromName("WPPISTOL") == kPlacedPickup_PredPistol, "the Predator's plasma pistol");
+	Check(PlacedPickup_FromName("WPSPEAR") == kPlacedPickup_PredSpeargun, "the Predator's speargun");
+	Check(PlacedPickup_FromName("WPCASTER") == kPlacedPickup_PredCaster, "the Predator's plasma caster");
+	Check(PlacedPickup_FromName("WPDISC") == kPlacedPickup_PredDisc, "the Predator's disc");
+	Check(PlacedPickup_FromName("WPMEDI") == kPlacedPickup_PredMedicomp, "the Predator's medicomp");
+	Check(PlacedPickup_FromName("WPDISC_ROOF") == kPlacedPickup_PredDisc && PlacedPickup_FromName("WPSPEAR2") == kPlacedPickup_PredSpeargun, "with anything after, as the others");
+	Check(PlacedPickup_FromName("WP") == kPlacedPickup_None && PlacedPickup_FromName("WPBLADE") == kPlacedPickup_None && PlacedPickup_FromName("wpdisc") == kPlacedPickup_None,
+		"and nothing else: no wristblade, which every Predator has, and small letters don't count");
+	Check(PlacedPickup_WeaponIsThePredators(kPlacedPickup_PredDisc) && PlacedPickup_WeaponIsThePredators(kPlacedPickup_PredPistol) &&
+		!PlacedPickup_WeaponIsThePredators(kPlacedPickup_M79) && !PlacedPickup_WeaponIsThePredators(kPlacedPickup_None), "and only these are the Predator's");
+
 	// A map's objects need different names, so anything may follow the word
 	Check(PlacedPickup_FromName("WM7901") == kPlacedPickup_M79, "the M79, with a number after");
 	Check(PlacedPickup_FromName("AM79_B") == kPlacedPickup_M79Grenades, "grenades, with letters after");

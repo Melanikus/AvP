@@ -25,8 +25,21 @@ enum PlacedPickup
 	kPlacedPickup_M79FireGrenades,
 	kPlacedPickup_M79FragGrenades,
 	kPlacedPickup_SniperRounds,
-	kPlacedPickup_RevolverRounds
+	kPlacedPickup_RevolverRounds,
+
+	// the Predator's weapons (AvP #430; added 2026-12-08 for the AvP port)
+	kPlacedPickup_PredPistol,
+	kPlacedPickup_PredSpeargun,
+	kPlacedPickup_PredCaster,
+	kPlacedPickup_PredDisc,
+	kPlacedPickup_PredMedicomp
 };
+
+// Whether a placed pick-up is one of the Predator's weapons (AvP #430)
+inline bool PlacedPickup_WeaponIsThePredators(int pickup)
+{
+	return false;
+}
 
 // Does this name start with this word?
 inline bool PlacedPickup_NameStartsWith(const char *name, const char *word)
