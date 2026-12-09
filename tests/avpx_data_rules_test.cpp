@@ -1387,10 +1387,10 @@ int main()
 		Check(f.size() == 3 && f[0].kind == 0 && f[0].why == "item 1 has no version" && f[1].kind == 0 && f[1].why == "item 2 is of a form this AvPx doesn't read (2)" &&
 		      f[2].kind == 'R' && f[2].item == 3, "a 3-byte item and an item of form 2: both left out, the third read");
 
-		// bytes after the last item: the items are kept, the rest said
+		// bytes after the last item that aren't its padding: the items are kept, the rest said
 		std::vector<char> tail = PackedByHand(packed, 1, { AsIs(rainA) });
 
-		tail.insert(tail.end(), { 0, 0, 0 });
+		tail.insert(tail.end(), { 1, 2, 3 });
 		std::vector<char> const tailed = Chunk("AVPXRAIN", tail);
 
 		f = AvPxRules::Walk(tailed.data(), (int)tailed.size());
@@ -1440,7 +1440,62 @@ int main()
 		}
 
 		Check(same, "packed and walked: the same three bodies, versions 2, 3 and 1, in their order, byte for byte");
-		Check(made.size() == 8 + 3 * 3 + rainA.size() + rainB.size() + bodies[2].size(), "and nothing more than the count, the three prefixes and the bodies");
+		size_t const unpadded = 8 + 3 * 3 + rainA.size() + rainB.size() + bodies[2].size();
+
+		Check(made.size() == (unpadded + 3) / 4 * 4, "and nothing more than the count, the three prefixes, the bodies and 0 to 3 bytes of padding");
+
+		// PADDING (added 2026-12-08 for the AvP port): every AVPXDATA record is a multiple of 4 bytes (the level editor refuses to write one that
+		// isn't), so the packer pads its body with 0 to 3 zero bytes, and the walk takes up to 3 zero bytes after the last item silently
+		for (int length = 4; length <= 7; length++)
+		{
+			std::vector<char> one(length, 0);
+
+			one[0] = 1;   // a version 1
+			made.clear();
+			Check(AvPxRules::PackKind({ one }, &made, &why) && made.size() % 4 == 0 && made.size() - (8 + 3 + length) <= 3,
+			      "an item of " + std::to_string(length) + " bytes: the packed body is a multiple of 4, padded by at most 3 bytes");
+
+			bool zeros = true;
+
+			for (size_t i = 8 + 3 + length; i < made.size(); i++)
+			{
+				zeros = zeros && made[i] == 0;
+			}
+
+			std::vector<char> const padded = Chunk("AVPXRAIN", made);
+
+			f = AvPxRules::Walk(padded.data(), (int)padded.size());
+			Check(zeros && f.size() == 1 && f[0].kind == 'R' && f[0].bytes == length, "and its padding is zeros the walk takes without a word");
+		}
+
+		for (int pad = 0; pad <= 3; pad++)
+		{
+			std::vector<char> body = PackedByHand(packed, 1, { AsIs(rainA) });
+
+			body.insert(body.end(), pad, 0);
+			std::vector<char> const zeroed = Chunk("AVPXRAIN", body);
+
+			f = AvPxRules::Walk(zeroed.data(), (int)zeroed.size());
+			Check(f.size() == 1 && f[0].kind == 'R', std::to_string(pad) + " zero bytes after the last item: padding, no word");
+
+			if (pad > 0)
+			{
+				body.back() = 5;
+				std::vector<char> const marked = Chunk("AVPXRAIN", body);
+
+				f = AvPxRules::Walk(marked.data(), (int)marked.size());
+				Check(f.size() == 2 && f[0].kind == 'R' && f[1].kind == 0 && f[1].why == std::to_string(pad) + " bytes after its last item",
+				      std::to_string(pad) + " bytes after the last item, one not zero: not padding, said");
+			}
+		}
+
+		std::vector<char> four = PackedByHand(packed, 1, { AsIs(rainA) });
+
+		four.insert(four.end(), 4, 0);
+		std::vector<char> const fourZeros = Chunk("AVPXRAIN", four);
+
+		f = AvPxRules::Walk(fourZeros.data(), (int)fourZeros.size());
+		Check(f.size() == 2 && f[1].kind == 0 && f[1].why == "4 bytes after its last item", "4 zero bytes after the last item: more than padding, said");
 
 		// what it refuses: a body with no version, one past 65,535 bytes, more items than a record holds
 		made.clear();
