@@ -34,12 +34,16 @@ namespace
 		STRATEGYBLOCK *child = nullptr;  // 0 until bound, and again once dropped: then nothing is ever done with it
 		STRATEGYBLOCK *parent = nullptr;
 		bool turns = false;              // whether the child has a turn of its own (a placed sound has a place only)
+		bool none = false;               // no parent (AvP #430): put once at the level's start, then let be
 	};
 
 	std::vector<Link> links;
 
 	// The children of the bound links, sorted, for AvPxParent_IsChild: a carrying track asks it for everything it meets, each step
 	std::vector<STRATEGYBLOCK const *> children;
+
+	// The objects the level's links put once with no parent, by index and name (AvPxParent_SetNoParentChildren)
+	std::vector<std::pair<int, std::string> > noParentChildren;
 
 	void SortChildren()
 	{
@@ -158,13 +162,68 @@ namespace
 	}
 }
 
+namespace
+{
+	// A link with NO PARENT (AvP #430): the child put once where the link stores it, its own place and turn in the level, in the room that place is
+	// in, as Place puts a child that follows; then let be (it is never bound, so the follow pass, a track's riders and a pick-up's gravity leave
+	// it as the game's own). Not put, in words, when the game made no object from it, when it is of a kind that has no dynamics block of its own
+	// to put (a placed sound always has a parent: avpx_data_rules.h), or when its place is in no room or in the storage cube's cage
+	bool PutOnce(Link const &one, STRATEGYBLOCK *child)
+	{
+		VECTORCH place = one.offset;
+		MODULE *const room = child ? ModuleFromPosition(&place, nullptr) : nullptr;
+		std::string why;
+
+		if (!child)
+		{
+			why = "the game made no object from it (one it leaves out at this difficulty or for this species?)";
+		}
+		else if (KindOf(child) != Kind::Dynamics)
+		{
+			why = "it is of a kind that can't be put once yet (behaviour " + std::to_string((int)child->I_SBtype)
+			      + "; for now video screens, pick-ups and placed lights)";
+		}
+		else if (!room)
+		{
+			why = "its stored place, " + std::to_string(place.vx) + " " + std::to_string(place.vy) + " " + std::to_string(place.vz) + ", is in no room";
+		}
+		else if (room->name && strcmp(room->name, "AVPXCAGE") == 0)
+		{
+			why = "its stored place is in the storage cube's cage, which no player ever reaches";
+		}
+
+		if (!why.empty())
+		{
+			LogString("AvPx data, Set Parent: " + one.named + ": " + why + "; it stays where the level placed it");
+			return false;
+		}
+
+		DYNAMICSBLOCK *const dyn = child->DynPtr;
+
+		dyn->OrientMat = one.turn;
+		MatrixToEuler(&dyn->OrientMat, &dyn->OrientEuler);
+		dyn->Position = place;
+		dyn->PrevPosition = place;
+		dyn->PrevOrientMat = dyn->OrientMat;
+		dyn->PrevOrientEuler = dyn->OrientEuler;
+		dyn->LinVelocity.vx = dyn->LinVelocity.vy = dyn->LinVelocity.vz = 0;
+		dyn->LinImpulse.vx = dyn->LinImpulse.vy = dyn->LinImpulse.vz = 0;
+		child->containingModule = room;
+		ToDisplay(child);
+
+		LogString("AvPx data, Set Parent: " + one.named + ": put once at " + std::to_string(place.vx) + " " + std::to_string(place.vy) + " "
+		          + std::to_string(place.vz) + ", now in room " + (room->name ? room->name : "(no name)"));
+		return true;
+	}
+}
+
 void AvPxParent_Forget()
 {
 	links.clear();
 	children.clear();
 }
 
-bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH const &place, MATRIXCH const &turn, std::string const &named)
+bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH const &place, MATRIXCH const &turn, bool noParent, std::string const &named)
 {
 	if ((int)links.size() >= kAvPxParentMost)
 	{
@@ -177,6 +236,7 @@ bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH cons
 	memcpy(one.parentId, parentId, SB_NAME_LENGTH);
 	one.offset = place;
 	one.turn = turn;
+	one.none = noParent;
 	one.named = named;
 	links.push_back(one);
 	return true;
@@ -185,6 +245,8 @@ bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH cons
 void AvPxParent_BindAtLevelStart()
 {
 	int bound = 0;
+	int noParent = 0;   // links with no parent (AvP #430), and how many of them were put
+	int put = 0;
 
 	for (Link &one : links)
 	{
@@ -196,6 +258,14 @@ void AvPxParent_BindAtLevelStart()
 		memcpy(parentId, one.parentId, SB_NAME_LENGTH);
 
 		STRATEGYBLOCK *const child = NumActiveStBlocks ? FindSBWithName(childId) : nullptr;
+
+		if (one.none)
+		{
+			noParent++;
+			put += PutOnce(one, child) ? 1 : 0;
+			continue;
+		}
+
 		STRATEGYBLOCK *const parent = NumActiveStBlocks ? FindSBWithName(parentId) : nullptr;
 		std::string why;
 
@@ -251,7 +321,8 @@ void AvPxParent_BindAtLevelStart()
 
 	if (!links.empty())
 	{
-		LogString("AvPx data, Set Parent: " + std::to_string(bound) + " of " + std::to_string(links.size()) + " links follow their track objects");
+		LogString("AvPx data, Set Parent: " + std::to_string(bound) + " of " + std::to_string((int)links.size() - noParent) + " links follow their track objects"
+		          + (noParent ? "; " + std::to_string(put) + " of " + std::to_string(noParent) + " with no parent put once" : std::string()));
 	}
 }
 
@@ -285,6 +356,26 @@ void AvPxParent_Gone(STRATEGYBLOCK const *sb)
 	{
 		SortChildren();
 	}
+}
+
+void AvPxParent_SetNoParentChildren(std::vector<std::pair<int, std::string> > const &children)
+{
+	noParentChildren = children;
+}
+
+bool AvPxParent_HasNoParent(int index, char const *name, size_t nameBytes)
+{
+	size_t const length = name ? strnlen(name, nameBytes) : 0;
+
+	for (std::pair<int, std::string> const &one : noParentChildren)
+	{
+		if (one.first == index && one.second.size() == length && memcmp(one.second.data(), name, length) == 0)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 bool AvPxParent_IsChild(STRATEGYBLOCK const *sb)

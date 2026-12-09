@@ -1960,6 +1960,12 @@ struct Adjacent_AIModule_EP
 };
 
 // copies all shapes and objects etc
+// the objects a level's links put once with no parent (AvP #430; read below, beside TakeParent)
+namespace
+{
+	void ReadNoParentChildren(RIFFHANDLE level);
+}
+
 BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_interval)
 {
 #if 0
@@ -1988,6 +1994,18 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
  //////////////////////////
 
 	set_local_scale(h,flags);
+
+	// THE OBJECTS PUT ONCE WITH NO PARENT (added 2026-12-09 for the AvP port, AvP #430): known before this file's objects are made, so
+	// object_setup.cpp makes one of the Predator's weapons from a data tape only when a link names it. Read from the level's own file; any other
+	// file (a HUD, an NPC's model) has none
+	if (flags & CCF_ENVIRONMENT)
+	{
+		ReadNoParentChildren(h);
+	}
+	else
+	{
+		AvPxParent_SetNoParentChildren({});
+	}
 
 	/*find this rif's sound directory*/
 	Rif_Sound_Directory=0;
@@ -4285,8 +4303,9 @@ namespace
 		int item;
 		char childId[SB_NAME_LENGTH];
 		char parentId[SB_NAME_LENGTH];
-		VECTORCH place;      // its stored place from its parent, in the game's units
+		VECTORCH place;      // its stored place from its parent, in the game's units (no parent: its own place in the level)
 		MATRIXCH turn;       // and its stored turn, as the game's matrix
+		bool none = false;   // no parent (AvP #430): put once where it is stored
 	};
 
 	std::vector<ParentKept> parentsKept;
@@ -4343,6 +4362,51 @@ namespace
 	// An AVPXPRNT item (avpx_data_rules.h's phases): the link alone; then its two ends as the level has them, the child a placed object that isn't a
 	// module (or one of the level's placed sounds), the parent a track object the game made. A link that keeps every rule is kept for the
 	// one-level rule, in a game played alone only: a network game plays as stock (single player first)
+	// The objects the level's links put once with NO PARENT (AvP #430), read at the start of the level's copy, before its objects are made, for
+	// avpx_parent.h AvPxParent_HasNoParent: the same walk and the same record rules as TakeParent below (the first AVPXDATA, packed items, a
+	// child named once), so a link TakeParent would refuse names nothing here either
+	void ReadNoParentChildren(RIFFHANDLE level)
+	{
+		std::vector<std::pair<int, std::string> > children;
+		std::vector<AvPxRules::ParentRecord> earlier;
+		List<Chunk *> found;
+
+		level->fc->lookup_child("AVPXDATA", found);
+
+		for (LIF<Chunk *> each(&found); !each.done(); each.next())
+		{
+			if (!each()->r_u_miscellaneous())
+			{
+				break;
+			}
+
+			Miscellaneous_Chunk const *const ghost = (Miscellaneous_Chunk const *)each();
+
+			for (AvPxRules::Found const &one : AvPxRules::Walk(ghost->data, (signed int)ghost->data_size))
+			{
+				AvPxRules::ParentRecord link;
+
+				if (one.kind != 'P' || one.item == 0 ||
+				    !AvPxRules::ParentRecordWhy(one.version, one.body, one.bytes, (int)earlier.size(), kAvPxParentMost, Object_Chunk::Max_Index_Num, earlier,
+				                                &link).empty())
+				{
+					continue;
+				}
+
+				earlier.push_back(link);
+
+				if (link.parentIndex == AvPxRules::kParentNone)
+				{
+					children.push_back(std::make_pair(link.childIndex, link.childName));
+				}
+			}
+
+			break;   // a level has one AVPXDATA: the first is the one read (AvPxData_ReadLevel)
+		}
+
+		AvPxParent_SetNoParentChildren(children);
+	}
+
 	void TakeParent(RIFFHANDLE level, char const *file, int record, int item, int version, char const *body, int bytes)
 	{
 		std::string const what = "AVPXPRNT, a placed object that follows a track object" + (item > 0 ? ", item " + std::to_string(item) : std::string());
@@ -4409,8 +4473,15 @@ namespace
 			return;
 		}
 
+		// NO PARENT (kParentNone, AvP #430; avpx_data_rules.h): nothing to find; the stored place and turn are the child's own in the level
+		if (link.parentIndex == AvPxRules::kParentNone)
+		{
+			kept.none = true;
+			memset(kept.parentId, 0, SB_NAME_LENGTH);
+		}
+
 		// the parent: a track object as the game makes one (TakeRide's test), and made
-		Object_Chunk *const parent = ObjectWithIndex(level, link.parentIndex);
+		Object_Chunk *const parent = kept.none ? 0 : ObjectWithIndex(level, link.parentIndex);
 		Object_Header_Chunk *const header = parent ? parent->get_header() : 0;
 		int const flags = header ? header->flags : 0;
 		Chunk *const project = parent ? parent->lookup_single_child("OBJPRJDT") : 0;
@@ -4421,16 +4492,19 @@ namespace
 		TRACK_OBJECT_TOOLS_TEMPLATE *const made = isTrackObject
 		                                          ? (TRACK_OBJECT_TOOLS_TEMPLATE *)BehaviourList_Data(parent->object_data.ID, I_BehaviourTrackObject) : 0;
 
-		why = AvPxRules::ParentEndWhy("its parent", link.parentIndex, link.parentName, parent != 0, parent ? parent->object_data.o_name : 0,
-		                              OBJECT_NAME_BYTES, made && made->track, "a track object the game made (strategy 72 or 80, with a track it could set up)");
-
-		if (!why.empty())
+		if (!kept.none)
 		{
-			LeftOut(file, record, what, AvPxRules::ParentNamed(link) + ": " + why);
-			return;
-		}
+			why = AvPxRules::ParentEndWhy("its parent", link.parentIndex, link.parentName, parent != 0, parent ? parent->object_data.o_name : 0,
+			                              OBJECT_NAME_BYTES, made && made->track, "a track object the game made (strategy 72 or 80, with a track it could set up)");
 
-		memcpy(kept.parentId, &parent->object_data.ID, SB_NAME_LENGTH);
+			if (!why.empty())
+			{
+				LeftOut(file, record, what, AvPxRules::ParentNamed(link) + ": " + why);
+				return;
+			}
+
+			memcpy(kept.parentId, &parent->object_data.ID, SB_NAME_LENGTH);
+		}
 
 		// its stored place from its parent, in the game's units (times the level's scale, 0.5 to 1, as every place the level gives,
 		// object_setup.cpp), and its stored turn made a matrix as the game makes a placed object's: the quaternion's x, y and z negated, to a
@@ -5109,6 +5183,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 		std::vector<std::string> const chains = AvPxRules::ParentChainsWhy(links);
 		int follow = 0;
+		int once = 0;   // links with no parent, put once (AvP #430)
 
 		for (size_t i = 0; i < parentsKept.size(); i++)
 		{
@@ -5119,15 +5194,20 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 			{
 				LeftOut(file, one.record, what, AvPxRules::ParentNamed(one.link) + ": " + chains[i]);
 			}
-			else if (AvPxParent_Add(one.childId, one.parentId, one.place, one.turn, AvPxRules::ParentNamed(one.link)))
+			else if (AvPxParent_Add(one.childId, one.parentId, one.place, one.turn, one.none, AvPxRules::ParentNamed(one.link)))
 			{
-				follow++;
+				(one.none ? once : follow)++;
 			}
 		}
 
 		if (follow)
 		{
 			LogString("AvPx data, " + std::string(file) + ": " + std::to_string(follow) + " placed objects follow a track object (Set Parent)");
+		}
+
+		if (once)
+		{
+			LogString("AvPx data, " + std::string(file) + ": " + std::to_string(once) + " placed objects with no parent are put once where their links store them");
 		}
 	}
 

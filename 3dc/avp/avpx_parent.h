@@ -18,12 +18,19 @@
 // whose child or parent the game lets go of (a pick-up picked up, a screen destroyed) is dropped at that moment (AvPxParent_Gone, from
 // strategy_def.cpp), so nothing is ever moved through a strategy block that is gone.
 //
+// NO PARENT (added 2026-12-09 for the AvP port, AvP #430: a pick-up only AvPx shows, as the Predator's weapons): a link with no parent stores the
+// child's own place and turn in the level. At the level's start the child is put there once, in the room that place is in (never the storage
+// cube's cage, and never outside every room: then it stays where the level placed it, in words), and is then let be: it is no child for the
+// follow pass or a track's riders, and a pick-up keeps its own gravity.
+//
 // SINGLE PLAYER, for now: in a network game projload.cpp keeps no link, and everything stays where the level placed it.
 //
 // Needs 3dc.h first (VECTORCH, MATRIXCH), and strategy_def.h (STRATEGYBLOCK), as the game's other headers do.
 #pragma once
 
 #include <string>
+#include <utility>
+#include <vector>
 
 // The most links a level keeps (avpx_data_rules.h ParentRecordWhy's cap): one per placed object at most, and far past any level the game ships
 int const kAvPxParentMost = 1024;
@@ -33,8 +40,9 @@ void AvPxParent_Forget();
 
 // A link the level's AVPXPRNT record kept (projload.cpp TakeParent): the child's and the parent's names as the game names their strategy blocks
 // (their object IDs, SB_NAME_LENGTH bytes each), the child's place from its parent in the parent's own frame (the game's units) and its turn
-// in the parent's own frame (the game's matrix), and the link as the log names it. False when kAvPxParentMost are kept already
-bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH const &place, MATRIXCH const &turn, std::string const &named);
+// in the parent's own frame (the game's matrix), and the link as the log names it. noParent: a link with no parent (parentId unused), its place
+// and turn the child's own in the level. False when kAvPxParentMost are kept already
+bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH const &place, MATRIXCH const &turn, bool noParent, std::string const &named);
 
 // At the level's start, once its strategy blocks are made and named (game.cpp, after AssignAllSBNames): each link's two strategy blocks found,
 // its kind checked, and the child put at its offset from its parent. A link that can't follow is dropped, in the log's words
@@ -48,3 +56,12 @@ void AvPxParent_Gone(STRATEGYBLOCK const *sb);
 
 // Whether a strategy block follows a parent: a carrying track's step never takes it as a rider (dynamics.cpp)
 bool AvPxParent_IsChild(STRATEGYBLOCK const *sb);
+
+// THE OBJECTS PUT ONCE WITH NO PARENT, known before the level's objects are made (added 2026-12-09 for the AvP port, AvP #430): projload.cpp reads
+// them from the level's AVPXPRNT links (index and name, by the same record rules as the links themselves) at the start of the level's copy, and
+// object_setup.cpp asks, so a data tape becomes one of the Predator's weapons only when such a link names it (a name alone is never enough: a
+// stock map's tape stays a tape). Each level's read replaces the last one's
+void AvPxParent_SetNoParentChildren(std::vector<std::pair<int, std::string> > const &children);
+
+// Whether a placed object (its index, and its name field nameBytes long, ended by a NUL or its end) is one a link puts once with no parent
+bool AvPxParent_HasNoParent(int index, char const *name, size_t nameBytes);
