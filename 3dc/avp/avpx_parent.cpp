@@ -70,6 +70,7 @@ namespace
 		{
 			case I_BehaviourVideoScreen:
 			case I_BehaviourInanimateObject:
+			case I_BehaviourPlacedLight:   // its light goes where its display block goes (avpx_parent.h)
 				return sb->DynPtr ? Kind::Dynamics : Kind::None;
 
 			case I_BehaviourPlacedSound:
@@ -217,7 +218,7 @@ void AvPxParent_BindAtLevelStart()
 		else if (KindOf(child) == Kind::None)
 		{
 			why = "the child is of a kind that doesn't follow yet (behaviour " + std::to_string((int)child->I_SBtype)
-			      + "; for now video screens, pick-ups and placed sounds)";
+			      + "; for now video screens, pick-ups, placed lights and placed sounds)";
 		}
 
 		if (!why.empty())
@@ -228,9 +229,9 @@ void AvPxParent_BindAtLevelStart()
 
 		one.turns = KindOf(child) == Kind::Dynamics;
 
-		// A pick-up stays where it is bolted: no gravity (the dynamics then leave it alone, dynamics.cpp ObjectDynamics), and Place holds its
-		// velocity at 0
-		if (child->I_SBtype == I_BehaviourInanimateObject)
+		// A child that isn't static (a pick-up, a placed light made to move) stays where it is bolted: no gravity (a pick-up's dynamics then leave
+		// it alone, dynamics.cpp ObjectDynamics), and Place holds its velocity at 0 and puts it back after the dynamics every frame
+		if (one.turns && !child->DynPtr->IsStatic)
 		{
 			child->DynPtr->GravityOn = 0;
 		}

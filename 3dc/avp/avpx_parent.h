@@ -11,7 +11,10 @@
 //
 // WHAT FOLLOWS (this proof, 2026-12-08: shown first, the rest in the long hours after it is seen): a video screen (it keeps playing), a
 // pick-up (its gravity off and its velocity held at 0, so it stays where it is bolted, and never one of the track's riders: dynamics.cpp asks
-// AvPxParent_IsChild), and a placed sound (a playing sound moves with it). Any other kind is left out at the level's start, in words. A link
+// AvPxParent_IsChild), a placed sound (a playing sound moves with it) and a PLACED LIGHT (a PLOBJLIT object: its light's place is its display
+// block's, every frame, view.cpp UpdateObjectLights, and it is never prelit, object_setup.cpp setup_placed_light_data; the level editor leaves a
+// parented one out of the light it bakes into the rooms). A light of the level's light set (prelit into its room) is no placed object, so a
+// link can't name it. Any other kind is left out at the level's start, in words. A link
 // whose child or parent the game lets go of (a pick-up picked up, a screen destroyed) is dropped at that moment (AvPxParent_Gone, from
 // strategy_def.cpp), so nothing is ever moved through a strategy block that is gone.
 //
