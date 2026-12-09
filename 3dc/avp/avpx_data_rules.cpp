@@ -175,7 +175,16 @@ namespace AvPxRules
 			found->push_back(one);
 		}
 
-		if (at < bytes)
+		// up to 3 zero bytes after the last item are the record's padding: every AVPXDATA record is a multiple of 4 bytes (the level editor
+		// refuses to write one that isn't; PackKind pads), so they are taken without a word. Anything else after the last item is said
+		bool padding = bytes - at <= 3;
+
+		for (int i = at; padding && i < bytes; i++)
+		{
+			padding = body[i] == 0;
+		}
+
+		if (at < bytes && !padding)
 		{
 			leftOut(0, std::to_string(bytes - at) + " bytes after its last item");
 		}
@@ -215,6 +224,12 @@ namespace AvPxRules
 			made.push_back((char)((one.size() >> 8) & 0xff));
 			made.push_back((char)kPackedItemAsIs);
 			made.insert(made.end(), one.begin(), one.end());
+		}
+
+		// padded with zero bytes to a multiple of 4, as every AVPXDATA record is (the walk takes them as padding)
+		while (made.size() % 4)
+		{
+			made.push_back(0);
 		}
 
 		*out = made;
