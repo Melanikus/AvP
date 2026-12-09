@@ -333,7 +333,11 @@ namespace AvPxRules
 	// kParentChildIsASound), both names (1 to 63 plain ASCII bytes, a NUL, then only zeros), the place (each part from -kParentMostPlace to
 	// kParentMostPlace, the loader's own limit for a place, chunk.hpp CheckPlace), the turn (each part a real number from -2 to 2, the loader's
 	// TurnPartFits, and the four a turn: their squares adding to 1, give or take 2%, so it never stretches what it turns), a child that isn't
-	// its own parent, and a child no earlier link named (the first link is kept)
+	// its own parent, and a child no earlier link named (the first link is kept).
+	// PARENT NONE (added 2026-12-09 for the AvP port, AvP #430: a pick-up that only AvPx shows, as the Predator's weapons): a parent index of
+	// kParentNone and a parent name field of 64 zero bytes say the child has NO parent. Its stored place and turn are then its own in the level,
+	// in the level's units and frame as a placed object's (OBJHEAD1), and the game puts it there once, as the level starts (avpx_parent.h); the
+	// level file keeps it in the storage cube's cage, so Steam's AvP never shows it. A placed sound always has a parent
 	int const kParentNameBytes = 64;
 	int const kParentPlaceAt = 4 + 4 + kParentNameBytes + 4 + kParentNameBytes;     // 140
 	int const kParentBodyBytes = kParentPlaceAt + 3 * 4 + 4 * 4;                     // version 1: 168 (180 with the heading)

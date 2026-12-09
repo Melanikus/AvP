@@ -1119,9 +1119,18 @@ namespace AvPxRules
 			       + std::to_string(kParentChildIsASound) + ", a placed sound)";
 		}
 
-		if (r.parentIndex < 0 || r.parentIndex > mostIndex)
+		// no parent (kParentNone, AvP #430): the child is put once where the link stores it; only a placed object may have none
+		bool const none = r.parentIndex == kParentNone;
+
+		if (!none && (r.parentIndex < 0 || r.parentIndex > mostIndex))
 		{
-			return "its parent's object index " + std::to_string(r.parentIndex) + " is not from 0 to " + std::to_string(mostIndex);
+			return "its parent's object index " + std::to_string(r.parentIndex) + " is not from 0 to " + std::to_string(mostIndex) + " (or "
+			       + std::to_string(kParentNone) + ", no parent)";
+		}
+
+		if (none && r.childIndex == kParentChildIsASound)
+		{
+			return "a placed sound always has a parent: a link with no parent is for a placed object";
 		}
 
 		if (!NameField(body + 8, &r.childName))
@@ -1129,7 +1138,23 @@ namespace AvPxRules
 			return "its child's name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros";
 		}
 
-		if (!NameField(body + 4 + 4 + kParentNameBytes + 4, &r.parentName))
+		if (none)
+		{
+			// no parent, no name: the field is 64 zero bytes, so it is written only one way
+			char field[kParentNameBytes];
+
+			memcpy(field, body + 4 + 4 + kParentNameBytes + 4, sizeof(field));
+
+			for (char const c : field)
+			{
+				if (c)
+				{
+					return "a link with no parent (its parent index " + std::to_string(kParentNone) + ") has a parent name field of "
+					       + std::to_string(kParentNameBytes) + " zero bytes";
+				}
+			}
+		}
+		else if (!NameField(body + 4 + 4 + kParentNameBytes + 4, &r.parentName))
 		{
 			return "its parent's name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros";
 		}
@@ -1229,6 +1254,13 @@ namespace AvPxRules
 
 		for (size_t i = 0; i < links.size(); i++)
 		{
+			// a link with no parent follows nothing (AvP #430): nothing to chain to. A link whose parent is the child of a link with no parent is
+			// still left out below: one level only
+			if (links[i].parentIndex == kParentNone)
+			{
+				continue;
+			}
+
 			for (size_t j = 0; j < links.size(); j++)
 			{
 				if (links[j].childIndex != kParentChildIsASound && links[j].childIndex == links[i].parentIndex)
@@ -1248,6 +1280,11 @@ namespace AvPxRules
 	{
 		std::string const child = r.childIndex == kParentChildIsASound ? "placed sound \"" + r.childName + "\""
 		                                                               : "object #" + std::to_string(r.childIndex) + " \"" + r.childName + "\"";
+
+		if (r.parentIndex == kParentNone)
+		{
+			return child + " with no parent (put once where its link stores it)";
+		}
 
 		return child + " on track object #" + std::to_string(r.parentIndex) + " \"" + r.parentName + "\"";
 	}
