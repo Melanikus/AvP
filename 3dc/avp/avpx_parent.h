@@ -1,0 +1,50 @@
+// avpx_parent.h: SET PARENT, a placed object that follows a track object, as if it were bolted on. Written 2026-12-08 for the AvP
+// port. As asked for on 2026-12-08: "I would make the trolley, put a screen/smoke effects/whatever aligned to it and set 'parent' and pick up the
+// carrying track object and everything on it works but gets carried/rotated with it", and "They'll act just like they would static, just you move
+// them around". The record: AVPXDATA's AVPXPRNT, one link per item (avpx_data_rules.h ParentRecordWhy), read by projload.cpp TakeParent.
+//
+// HOW IT FOLLOWS. Each link stores the child's place and turn from its parent as the parent stands at its track's start (its OFFSET; the
+// storage cube asked for: in the level file the child may stand far away, so where the level placed it says nothing). When the level starts,
+// the child is put at its offset from its parent, and each frame after the dynamics have moved everything (game.cpp, after ObjectDynamics),
+// again from wherever its parent is now: turned with it as the game's particle generator is with a parent object (bh_particle_generator.cpp),
+// and in the room its new place is in, so it is drawn from the next room once the parent has carried it out of its first one.
+//
+// WHAT FOLLOWS (this proof, 2026-12-08: shown first, the rest in the long hours after it is seen): a video screen (it keeps playing), a
+// pick-up (its gravity off and its velocity held at 0, so it stays where it is bolted, and never one of the track's riders: dynamics.cpp asks
+// AvPxParent_IsChild), a placed sound (a playing sound moves with it) and a PLACED LIGHT (a PLOBJLIT object: its light's place is its display
+// block's, every frame, view.cpp UpdateObjectLights, and it is never prelit, object_setup.cpp setup_placed_light_data; the level editor leaves a
+// parented one out of the light it bakes into the rooms). A light of the level's light set (prelit into its room) is no placed object, so a
+// link can't name it. Any other kind is left out at the level's start, in words. A link
+// whose child or parent the game lets go of (a pick-up picked up, a screen destroyed) is dropped at that moment (AvPxParent_Gone, from
+// strategy_def.cpp), so nothing is ever moved through a strategy block that is gone.
+//
+// SINGLE PLAYER, for now: in a network game projload.cpp keeps no link, and everything stays where the level placed it.
+//
+// Needs 3dc.h first (VECTORCH, MATRIXCH), and strategy_def.h (STRATEGYBLOCK), as the game's other headers do.
+#pragma once
+
+#include <string>
+
+// The most links a level keeps (avpx_data_rules.h ParentRecordWhy's cap): one per placed object at most, and far past any level the game ships
+int const kAvPxParentMost = 1024;
+
+// The last level's links let go of: at every level read (projload.cpp AvPxData_ForgetLevel), before anything else
+void AvPxParent_Forget();
+
+// A link the level's AVPXPRNT record kept (projload.cpp TakeParent): the child's and the parent's names as the game names their strategy blocks
+// (their object IDs, SB_NAME_LENGTH bytes each), the child's place from its parent in the parent's own frame (the game's units) and its turn
+// in the parent's own frame (the game's matrix), and the link as the log names it. False when kAvPxParentMost are kept already
+bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH const &place, MATRIXCH const &turn, std::string const &named);
+
+// At the level's start, once its strategy blocks are made and named (game.cpp, after AssignAllSBNames): each link's two strategy blocks found,
+// its kind checked, and the child put at its offset from its parent. A link that can't follow is dropped, in the log's words
+void AvPxParent_BindAtLevelStart();
+
+// Each frame, after ObjectDynamics: every child put at its offset from its parent
+void AvPxParent_Follow();
+
+// A strategy block about to be let go of (strategy_def.cpp DestroyActiveStrategyBlock): every link it is in is dropped
+void AvPxParent_Gone(STRATEGYBLOCK const *sb);
+
+// Whether a strategy block follows a parent: a carrying track's step never takes it as a rider (dynamics.cpp)
+bool AvPxParent_IsChild(STRATEGYBLOCK const *sb);

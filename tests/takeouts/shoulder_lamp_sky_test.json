@@ -1,0 +1,64 @@
+{
+	"copy": [
+		"3dc",
+		"tests",
+		"win32",
+		"shaders"
+	],
+	"libraries": [
+		"vcpkg_installed/x86-windows/bin/D3DX9_43.dll",
+		"vcpkg_installed/x86-windows/bin/D3DCompiler_43.dll"
+	],
+	"rows": [
+		{
+			"name": "the spot lights the sky again",
+			"changes": [
+				{
+					"file": "shaders/shoulderLamp.psh",
+					"from": "spot *= saturate(surface.a + Middle.z);",
+					"to": "spot *= 1.0f;"
+				}
+			]
+		},
+		{
+			"name": "with no pictures the spot lights nothing",
+			"changes": [
+				{
+					"file": "shaders/shoulderLamp.psh",
+					"from": "spot *= saturate(surface.a + Middle.z);",
+					"to": "spot *= saturate(surface.a);"
+				}
+			]
+		},
+		{
+			"name": "over the real light the walls' own colour is added",
+			"changes": [
+				{
+					"file": "shaders/shoulderLamp.psh",
+					"from": "float3 onWall = surface.rgb * kOnWalls * Lamp.z / (1.0f + howFar * howFar);",
+					"to": "float3 onWall = surface.rgb * kOnWalls / (1.0f + howFar * howFar);"
+				}
+			]
+		},
+		{
+			"name": "the haze is kept off the sky too",
+			"changes": [
+				{
+					"file": "shaders/shoulderLamp.psh",
+					"from": "(kGlow + onWall) * spot + haze, Lamp.y)",
+					"to": "(kGlow + onWall) * spot + haze * surface.a, Lamp.y)"
+				}
+			]
+		},
+		{
+			"name": "the spot is not where the game says",
+			"changes": [
+				{
+					"file": "shaders/shoulderLamp.psh",
+					"from": "float2 aim = Middle.xy;",
+					"to": "float2 aim = Middle.yx * 0.5f;"
+				}
+			]
+		}
+	]
+}

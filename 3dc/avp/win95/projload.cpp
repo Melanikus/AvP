@@ -124,6 +124,8 @@
 #include "avpx_water_card.h"   // the card's water tiles (TileAt), for the floor's baked light at their corners (WaterFloorBase)
 #include "bh_sounds.h"   // a waterfall's own sound is a placed sound of the level's own kind (SOUND_TOOLS_TEMPLATE)
 #include "md5.h"         // and its number is made from its name, as the level's own sounds' are
+#include "chunk_sound.hpp"   // AVPXPRNT: a placed sound that follows a track object is found by its name (TakeParent; added 2026-12-08 for the AvP port)
+#include "avpx_parent.h"     // and the links kept go to Set Parent (avpx_parent.h)
 #include "ai_module_neighbours.h"   // an AI module's list of neighbours, asked in one step whether a module is in it
 
 // object_setup.cpp's: one object for the level's list, made into the game's own when the level starts (create_strategies_from_list)
@@ -4270,6 +4272,196 @@ namespace
 		          + ", " + std::to_string(sections.size()) + " sections, carries its riders");
 	}
 
+	// AVPXPRNT: SET PARENT, a placed object that follows a track object (avpx_parent.h; asked for on 2026-12-08). Every link phase 1 kept this
+	// load, for a second link of the same child (the first is kept); and the ones phase 2 kept too, each with its two strategy blocks' names (the
+	// objects' IDs, as the game names their strategy blocks) and where it came from, for the one-level rule once every record is read
+	// (AvPxRules::ParentChainsWhy). Added 2026-12-08 for the AvP port
+	std::vector<AvPxRules::ParentRecord> parentLinks;
+
+	struct ParentKept
+	{
+		AvPxRules::ParentRecord link;
+		int record;
+		int item;
+		char childId[SB_NAME_LENGTH];
+		char parentId[SB_NAME_LENGTH];
+		VECTORCH place;      // its stored place from its parent, in the game's units
+		MATRIXCH turn;       // and its stored turn, as the game's matrix
+	};
+
+	std::vector<ParentKept> parentsKept;
+
+	// The object with that index in the level's own list; 0 for none
+	Object_Chunk *ObjectWithIndex(RIFFHANDLE level, int index)
+	{
+		List<Object_Chunk *> objects;
+		level->fc->list_objects(&objects);
+
+		for (LIF<Object_Chunk *> each(&objects); !each.done(); each.next())
+		{
+			if (each()->object_data.index_num == index)
+			{
+				return each();
+			}
+		}
+
+		return 0;
+	}
+
+	// The level's placed sound with that name (SPECLOBJ's SOUNDOB2 chunks, as setup_sounds reads them; the first, if two share it); 0 for none. A
+	// SOUNDOB2 the loader couldn't read as a sound is kept as plain bytes, and is never taken for one
+	Sound_Object_Chunk *SoundWithName(RIFFHANDLE level, std::string const &name)
+	{
+		Chunk *const special = level->envd ? level->envd->lookup_single_child("SPECLOBJ") : 0;
+
+		if (!special || special->r_u_miscellaneous())
+		{
+			return 0;
+		}
+
+		List<Chunk *> sounds;
+		((Special_Objects_Chunk *)special)->lookup_child("SOUNDOB2", sounds);
+
+		for (LIF<Chunk *> each(&sounds); !each.done(); each.next())
+		{
+			if (each()->r_u_miscellaneous())
+			{
+				continue;
+			}
+
+			Sound_Object_Chunk *const sound = (Sound_Object_Chunk *)each();
+
+			if (sound->snd_name && name == sound->snd_name)
+			{
+				return sound;
+			}
+		}
+
+		return 0;
+	}
+
+	// An AVPXPRNT item (avpx_data_rules.h's phases): the link alone; then its two ends as the level has them, the child a placed object that isn't a
+	// module (or one of the level's placed sounds), the parent a track object the game made. A link that keeps every rule is kept for the
+	// one-level rule, in a game played alone only: a network game plays as stock (single player first)
+	void TakeParent(RIFFHANDLE level, char const *file, int record, int item, int version, char const *body, int bytes)
+	{
+		std::string const what = "AVPXPRNT, a placed object that follows a track object" + (item > 0 ? ", item " + std::to_string(item) : std::string());
+
+		// born packed: its links come only as the items of one packed record (ONE RECORD PER KIND); a link in a record of its own was never written
+		if (item == 0)
+		{
+			LeftOut(file, record, what, "a Set Parent link comes only as an item of a packed AVPXPRNT record");
+			return;
+		}
+
+		AvPxRules::ParentRecord link;
+		std::string why = AvPxRules::ParentRecordWhy(version, body, bytes, (int)parentLinks.size(), kAvPxParentMost, Object_Chunk::Max_Index_Num,
+		                                             parentLinks, &link);
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, why);
+			return;
+		}
+
+		parentLinks.push_back(link);
+
+		ParentKept kept;
+
+		kept.link = link;
+		kept.record = record;
+		kept.item = item;
+
+		// the child: one of the level's placed sounds, by its name; or the object with its index, a placed object that isn't a module
+		if (link.childIndex == AvPxRules::kParentChildIsASound)
+		{
+			Sound_Object_Chunk *const sound = SoundWithName(level, link.childName);
+
+			why = AvPxRules::ParentEndWhy("its child", link.childIndex, link.childName, sound != 0, sound ? sound->snd_name : 0,
+			                              sound ? (int)strlen(sound->snd_name) : 0, true, "");
+
+			if (sound)
+			{
+				ObjectID const id = sound->CalculateID();
+
+				memcpy(kept.childId, &id, SB_NAME_LENGTH);
+			}
+		}
+		else
+		{
+			Object_Chunk *const child = ObjectWithIndex(level, link.childIndex);
+			Object_Header_Chunk *const header = child ? child->get_header() : 0;
+			int const flags = header ? header->flags : 0;
+			bool const placed = (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT);
+
+			why = AvPxRules::ParentEndWhy("its child", link.childIndex, link.childName, child != 0, child ? child->object_data.o_name : 0,
+			                              OBJECT_NAME_BYTES, placed, "a placed object (a module never follows)");
+
+			if (child)
+			{
+				memcpy(kept.childId, &child->object_data.ID, SB_NAME_LENGTH);
+			}
+		}
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, AvPxRules::ParentNamed(link) + ": " + why);
+			return;
+		}
+
+		// the parent: a track object as the game makes one (TakeRide's test), and made
+		Object_Chunk *const parent = ObjectWithIndex(level, link.parentIndex);
+		Object_Header_Chunk *const header = parent ? parent->get_header() : 0;
+		int const flags = header ? header->flags : 0;
+		Chunk *const project = parent ? parent->lookup_single_child("OBJPRJDT") : 0;
+		Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
+		AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
+		bool const isTrackObject = parent && (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT)
+		                           && parent->lookup_single_child("OBJTRAK2") && kind && (kind->StrategyType == StratTrack || kind->StrategyType == StratTrackDestruct);
+		TRACK_OBJECT_TOOLS_TEMPLATE *const made = isTrackObject
+		                                          ? (TRACK_OBJECT_TOOLS_TEMPLATE *)BehaviourList_Data(parent->object_data.ID, I_BehaviourTrackObject) : 0;
+
+		why = AvPxRules::ParentEndWhy("its parent", link.parentIndex, link.parentName, parent != 0, parent ? parent->object_data.o_name : 0,
+		                              OBJECT_NAME_BYTES, made && made->track, "a track object the game made (strategy 72 or 80, with a track it could set up)");
+
+		if (!why.empty())
+		{
+			LeftOut(file, record, what, AvPxRules::ParentNamed(link) + ": " + why);
+			return;
+		}
+
+		memcpy(kept.parentId, &parent->object_data.ID, SB_NAME_LENGTH);
+
+		// its stored place from its parent, in the game's units (times the level's scale, 0.5 to 1, as every place the level gives,
+		// object_setup.cpp), and its stored turn made a matrix as the game makes a placed object's: the quaternion's x, y and z negated, to a
+		// matrix, to angles (object_setup.cpp), then the object's own set-up, angles to a matrix, transposed (pvisible.cpp InitInanimateObject,
+		// bh_videoscreen.cpp). Phase 1 held each part to the loader's limits, so none of this can overflow
+		kept.place.vx = (int)(link.place[0] * local_scale);
+		kept.place.vy = (int)(link.place[1] * local_scale);
+		kept.place.vz = (int)(link.place[2] * local_scale);
+
+		QUAT q;
+		EULER angles;
+
+		q.quatx = (int)-(link.turn[0] * ONE_FIXED);
+		q.quaty = (int)-(link.turn[1] * ONE_FIXED);
+		q.quatz = (int)-(link.turn[2] * ONE_FIXED);
+		q.quatw = (int)(link.turn[3] * ONE_FIXED);
+		QuatToMat(&q, &kept.turn);
+		MatrixToEuler(&kept.turn, &angles);
+		CreateEulerMatrix(&angles, &kept.turn);
+		TransposeMatrixCH(&kept.turn);
+
+		if (AvP.Network != I_No_Network)
+		{
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + AvPxRules::ParentNamed(link)
+			          + ": a network game, so it stays where the level placed it (single player first)");
+			return;
+		}
+
+		parentsKept.push_back(kept);
+	}
+
 	// An AVPXFALL record: one waterfall, kept in AvPxFalls when every check passes. Which water its foot lands in, and its spray drops, are
 	// found once every record is read (AvPxData_ReadLevel). The checks are avpx_data_rules.h's, in their phases: the record, its picture, its place
 	void TakeFall(char const *file, int record, int version, char const *body, int bytes)
@@ -4830,6 +5022,9 @@ void AvPxData_ForgetLevel()
 
 	AvPxFallCount = 0;
 	rideIndices.clear();   // the last level's AVPXRIDE records (each track object's carriesRiders comes from its own level's list, FALSE unless kept)
+	parentLinks.clear();   // and its Set Parent links (AVPXPRNT), here and in avpx_parent
+	parentsKept.clear();
+	AvPxParent_Forget();
 
 	// and what of them was on screen: the frame's marks are set only by a level's HUD pass, so the next level's surfaces and falls would meet
 	// the last level's marks in the frames before its own first pass (d3d_render.cpp)
@@ -4891,6 +5086,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'C': TakeRide(level, file, found.record, found.version, found.body, found.bytes); break;
 				case 'S': TakeSun(file, found.record, found.body, found.bytes); break;
 				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
+				case 'P': TakeParent(level, file, found.record, found.item, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}
@@ -4899,6 +5095,40 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	if (!rideIndices.empty())
 	{
 		LogString("AvPx data, " + std::string(file) + ": " + std::to_string(rideIndices.size()) + " track objects carry riders");
+	}
+
+	// SET PARENT, once every link is read: one level only (a link whose parent follows another track object is left out, whatever the order),
+	// and the rest go to avpx_parent, which binds them once the game has made the level's objects (game.cpp)
+	{
+		std::vector<AvPxRules::ParentRecord> links;
+
+		for (ParentKept const &one : parentsKept)
+		{
+			links.push_back(one.link);
+		}
+
+		std::vector<std::string> const chains = AvPxRules::ParentChainsWhy(links);
+		int follow = 0;
+
+		for (size_t i = 0; i < parentsKept.size(); i++)
+		{
+			ParentKept const &one = parentsKept[i];
+			std::string const what = "AVPXPRNT, a placed object that follows a track object, item " + std::to_string(one.item);
+
+			if (!chains[i].empty())
+			{
+				LeftOut(file, one.record, what, AvPxRules::ParentNamed(one.link) + ": " + chains[i]);
+			}
+			else if (AvPxParent_Add(one.childId, one.parentId, one.place, one.turn, AvPxRules::ParentNamed(one.link)))
+			{
+				follow++;
+			}
+		}
+
+		if (follow)
+		{
+			LogString("AvPx data, " + std::string(file) + ": " + std::to_string(follow) + " placed objects follow a track object (Set Parent)");
+		}
 	}
 
 	// The drops, shared out: each raining module gets its own intensity (version 1: Colony's density) for its x, z area, at least one drop, and
@@ -5126,6 +5356,7 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'C': break;   // and so do the track objects that carry riders: the game's objects are made already
 				case 'S': break;   // and the level's own sun is AvPxData_ReadSkyAgain's
 				case 'Y': break;   // and so is its star system
+				case 'P': break;   // and the Set Parent links stay as the load read them: the game's objects are made already
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
 		}

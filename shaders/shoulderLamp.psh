@@ -18,8 +18,10 @@
 // game, because the compiler can't work it out beforehand. So measure before adding anything: tests/shader_test.cpp is the one that counts, and it prints the number.
 // (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: R-LAMP-1's shoulder place cost 7 sums here, more than there was room for, so the game works out the beam
 // and one over its length squared, and sends them in Beam. That took it from 70 back to 62, where it was 63.)
+// (Modified 2026-12-08 for the AvP port, AvP #403: the spot lights only what the surface pictures show is a surface, never the sky. The game now sends where the spot's
+// middle is, in Middle, which this worked out from copies of the game's own numbers: that saved the 3 sums the mask costs, so it's still at 62.)
 //
-// THIS GOES WITH THE GAME. It reads the numbers in Spot, so a game too old to send them draws no spot at all. Copy this file and the exe together.
+// THIS GOES WITH THE GAME. It reads the numbers in Spot and Middle, so a game too old to send them draws no spot at all. Copy this file and the exe together.
 //
 // ---- HOW IT LOOKS. All of it is these numbers. The game reads this file as it starts, so changing one needs no rebuild, only a restart.
 // Places on the screen go from (0, 0) at the top left to (1, 1) at the bottom right. Sizes are parts of the screen's height.
@@ -27,9 +29,9 @@
 // Where the cone starts comes from the game, in Swing.zw: the LAMPSHOULDER command, playing alone (R-LAMP-1, 3dc/shoulder_lamp.h). As built it's just above the top right
 // corner, (1.00, -0.10). (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: it was fixed here, at (1.05, 0.25).)
 
-// Where it's aimed, and so where the spot is: the middle of the screen, which is what he's looking at. The game works out the beam from the same place, so this has to be
-// kShoulderLampPaintedAim in 3dc/shoulder_lamp.h, which is where a change has to go as well.
-static const float2 kAim = float2(0.50f, 0.50f);
+// Where it's aimed, and so where the spot is, comes from the game too, in Middle: the middle of the screen, which is what he's looking at, moved as the robot arm follows
+// (kShoulderLampPaintedAim and kShoulderLampPaintedFollowing in 3dc/shoulder_lamp.h, which is where a change goes; they need a rebuild). (Modified 2026-12-08 for the AvP
+// port: they were copied here, as kAim and kFollowing.)
 
 // THE SPOT'S SIZE AS BUILT: how far it reaches from its middle, unless the LAMPSPOTSIZE command says otherwise. The spot's edges are worked out for this size, and a different one
 // is the same shape seen nearer or further. This has to be the same number as kShoulderLampSpotSize in shoulder_lamp.h, which is where a change has to go as well.
@@ -64,10 +66,6 @@ static const float3 kOnWalls = float3(1.1f, 1.02f, 0.88f);
 // alone (R-LAMP-1). It's what makes near walls brighter than far ones. As built it's 0, and the light doesn't fall away at all, as on 2026-11-05. (Modified 2026-11-14 by
 // Melanikus (Dietrich) for the AvP port: it was fixed here, at 7000.)
 
-// The lamp is on a little robot arm, and follows where he's looking a moment behind him. This is how much of that shows, from 0 for a spot that never leaves the middle of the screen, to 1 for all of it. How fast it follows, and how far behind it can get, are in 3dc/shoulder_lamp.h, and those need a rebuild.
-// The game works out the beam with this too, so it has to be kShoulderLampPaintedFollowing in 3dc/shoulder_lamp.h. (Modified 2026-11-14 by Melanikus (Dietrich).)
-static const float kFollowing = 1.0f;
-
 // ---- THE REST WORKS FROM THOSE
 
 struct PS_INPUT
@@ -76,14 +74,17 @@ struct PS_INPUT
     float2 Place   : TEXCOORD0;   // how far across and down the screen, each from 0 to 1
 };
 
-sampler2D SurfaceColour : register(s3);     // what colour each wall really is, with no light on it. Where nothing was drawn it's black, so that adds nothing
+sampler2D SurfaceColour : register(s3);     // what colour each wall really is, with no light on it, and alpha 1 where a surface is. Where nothing was drawn it's all 0
 sampler2D SurfaceDistance : register(s4);   // how far away it is
 
-// .x is how strong the lamp is at this moment, which is where the flicker comes in. .y is 0 to brighten and 1 to add. .w is how wide the screen is for its height.
+// .x is how strong the lamp is at this moment, which is where the flicker comes in. .y is 0 to brighten and 1 to add. .z is how much of each wall's own colour the spot
+// adds: 1, or 0 over the real light, which lights the walls itself (LAMPLOOK 1). .w is how wide the screen is for its height. (Modified 2026-12-08 for the AvP port: .z was 0,
+// and the game left the colour picture out to leave the walls' colour out; it needs the picture now, for where the surfaces are.)
 float4 Lamp : register(c0);
 
 // .xy is how far the lamp's aim is from the middle of the screen, as a place on the screen. .zw is where the cone starts, already measured in screen heights across, the way
 // "here" is below: LAMPSHOULDER. (Modified 2026-11-14 by Melanikus (Dietrich): .zw was 0.)
+// .xy isn't read here any more: the game sends the spot's middle itself, in Middle. (Modified 2026-12-08 for the AvP port.)
 float4 Swing : register(c1);
 
 // What the LAMPSPOTSIZE and LAMPINTENSITY commands ask for: see ShoulderLamp_SpotNumbers. .x is the spot's size now, which is also how wide the cone is where it arrives.
@@ -95,6 +96,12 @@ float4 Spot : register(c2);
 // one over that line's length squared. The game never takes that length as less than a ten-thousandth of the screen, so a shoulder put where the aim is can't make this
 // divide by nothing. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port (R-LAMP-1).
 float4 Beam : register(c3);
+
+// THE SPOT'S MIDDLE AND WHAT IT MAY LIGHT, from the game (ShoulderLamp_PaintedMiddle in 3dc/shoulder_lamp.h). .xy is where the spot's middle is, measured as "here" is.
+// .z is 0 when the surface pictures are this frame's, and then the spot lights only where they show a surface: never the sky, nor the sun, the planets and the stars in it,
+// which are drawn before the lamp and are no surface at all (AvP #403: the spot brightened them up to 4 times). It's 1 when there are no pictures to say so (a card that
+// can't draw them), and then the spot lights everything, as it always did. .w is 0. Added 2026-12-08 for the AvP port.
+float4 Middle : register(c4);
 
 // 1 well inside the edge, 0 outside it, and a slope between
 float Inside(float distance, float edge)
@@ -108,7 +115,7 @@ float4 ps_main(in PS_INPUT In) : COLOR
     float2 wide = float2(Lamp.w, 1.0f);
     float2 here = In.Place * wide;
     float2 start = Swing.zw;
-    float2 aim = (kAim + Swing.xy * kFollowing) * wide;
+    float2 aim = Middle.xy;
     float2 beam = Beam.xy;
 
     // The cone. How far along the line from the shoulder to the spot this pixel is, from 0 to 1, and so how far it is from that line.
@@ -120,10 +127,15 @@ float4 ps_main(in PS_INPUT In) : COLOR
     float fromAim = distance(here, aim) * Spot.y;
     float spot = lerp(Inside(fromAim, kSizeAtFarEnd), Inside(fromAim, kSizeAtFarEnd * kMiddleSize), kLightInTheMiddle) * Spot.z;
 
-    // The wall's own colour, less the further away it is. With no pictures to read, DrawShoulderLamp leaves these stages empty, which reads as black, and black adds nothing.
+    // The wall's own colour, less the further away it is, and only as much of it as Lamp.z says. With no pictures to read, DrawShoulderLamp leaves these stages empty, which
+    // reads as black, and black adds nothing.
     float4 surface = tex2D(SurfaceColour, In.Place);
     float howFar = tex2D(SurfaceDistance, In.Place).r * Spot.w;
-    float3 onWall = surface.rgb * kOnWalls / (1.0f + howFar * howFar);
+    float3 onWall = surface.rgb * kOnWalls * Lamp.z / (1.0f + howFar * howFar);
+
+    // The spot only where a surface is (the colour picture's alpha), unless Middle.z says there's no picture to tell: see Middle. The cone's haze isn't in the spot, so it
+    // stays over the sky as well: it's the beam lit in the air between him and whatever is behind it.
+    spot *= saturate(surface.a + Middle.z);
 
     // Only the spot lights anything. All the cone ever does is add its haze, and the haze is left out of how strong the spot is, so that LAMPINTENSITY can't turn the cone into night vision.
     return float4(lerp(kBrighten * spot, (kGlow + onWall) * spot + haze, Lamp.y) * Lamp.x, 1.0f);

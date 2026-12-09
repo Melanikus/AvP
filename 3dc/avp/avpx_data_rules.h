@@ -137,12 +137,13 @@ namespace AvPxRules
 
 	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, 'C' AVPXRIDE,
 	// 'S' AVPXSUNS (the level's own sun, sun_settings.h; added 2026-12-06 for the AvP port), 'Y' AVPXSYST (the level's star system,
-	// star_system.h; added 2026-12-08 for the AvP port), to be read; 0 when it is
+	// star_system.h; added 2026-12-08 for the AvP port), 'P' AVPXPRNT (Set Parent, avpx_parent.h; added 2026-12-08 for the AvP port), to be read; 0 when it is
 	// left out here, and then `what` and `why` are the log's words. A size that can't be real (chunk.hpp's ChildChunkFits, the loader's own test) ends the walk:
 	// nothing after it can be found
 	struct Found
 	{
 		int record = 0;              // from 1
+		int item = 0;                // ONE RECORD PER KIND (AvP #401): its place in a packed record, from 1; 0 for a record of its own
 		char kind = 0;
 		int version = 0;
 		char const *body = nullptr;  // after the 12-byte heading
@@ -152,6 +153,35 @@ namespace AvPxRules
 	};
 
 	std::vector<Found> Walk(char const *start, int total);
+
+	// ONE RECORD PER KIND (added 2026-12-08 for the AvP port; AvP #401, AVP_OpenInteng #150: "Merge anyway"). A level holds one record of each kind that
+	// has items (AVPXRAIN, AVPXWATR, AVPXFALL, AVPXRIDE, and AVPXPRNT, which is born packed), not one record per item. Its body:
+	//   - its version, kPackedVersion: breaking number 1, layout 1. An AvPx before this one draws none of its items (its readers refuse breaking number
+	//     1, and say so in the log): it would read the item count as a room's number, so it must not read it at all (THE RECORDS' FUTURE);
+	//   - the item count, 0 to kPackedMostItems;
+	//   - each item: its length (2 bytes, little-endian), its form (1 byte), and its bytes. Form kPackedItemAsIs is TODAY'S RECORD'S BODY AS IT IS, its own
+	//     version first, so each item keeps the layout it was written with (a level mixes AVPXRAIN's versions 2 and 3: a room with no wind of its own
+	//     is version 2). A later form (a compacted item, if ever asked for) is left out here by its length, in words.
+	// THE WALK gives each item of such a record as if it were a record of its own: the same kind, its own version, its body byte for byte (Found::item
+	// its place, from 1; Found::record the packed record's). So today's readers (TakeWater, TakeRain, TakeFall, TakeRide and their rules here) judge
+	// every item, and a level gives the same tables packed or not. A per-item record, as every level before this has them, is read as it always was,
+	// for ever: released AvPx and editor builds wrote them. A record of another kind (AVPXSUNS, AVPXSYST) is never unpacked, whatever its version, and
+	// an item holding a packed record is given as it is (its reader refuses its breaking number): nothing is unpacked twice.
+	// HOSTILE BYTES (Tao 3): a packed record with no item count, or a count past 0 to kPackedMostItems, is left out whole; an item that runs past the
+	// record ends it (the items before it are kept, as the walk itself ends at a size that can't be real); an item with no version, or of a form this
+	// AvPx doesn't read, is left out and the next is found by its length; bytes after the last item are said, but for up to 3 zero bytes, the
+	// record's padding (every AVPXDATA record is a multiple of 4 bytes: the level editor refuses to write one that isn't). Each in the log's
+	// words (Found::why)
+	int const kPackedBreaking = 1;
+	int const kPackedVersion = (kPackedBreaking << 16) | 1;
+	int const kPackedItemAsIs = 1;
+	int const kPackedMostItems = 4096;            // past every kind's own cap (rain's 1024 modules); each kind's reader keeps its own
+	int const kPackedItemMostBytes = 65535;       // an item's length is 2 bytes
+
+	// PACKING (the level editor's, at its next save; and the tests'): a kind's item bodies (today's records' bodies, each with its own version) into one
+	// packed record's body, in their order, padded with 0 to 3 zero bytes to a multiple of 4. False, with *why, and nothing made, when there are more
+	// than kPackedMostItems, or a body is under 4 bytes (no version) or over kPackedItemMostBytes
+	bool PackKind(std::vector<std::vector<char> > const &bodies, std::vector<char> *out, std::string *why);
 
 	// AVPXWATR (TakeWater). Phase 1, the record alone: its version and size (VersionWhy), the cap, its numbers, its name. *out is the record when it passes.
 	// Each field past version 1 reads 0 when the record doesn't have it (FieldOr), and 0 is that field's stock value (square: 500; the percents: 100)
@@ -288,6 +318,54 @@ namespace AvPxRules
 
 	// "track object #<index> \"<name>\"": how the log names a ride record once its name is read
 	std::string RideNamed(RideRecord const &r);
+
+	// AVPXPRNT (TakeParent; avpx_parent.h): SET PARENT, a placed object that follows a track object, as asked for on 2026-12-08 ("I would make the
+	// trolley, put a screen/smoke effects/whatever aligned to it and set 'parent' and pick up the carrying track object and everything on it works
+	// but gets carried/rotated with it"). Added 2026-12-08 for the AvP port. BORN PACKED: its links come only as the items of one packed record
+	// (ONE RECORD PER KIND above). Each item is one link, version 1 of 168 bytes: its version; the child's object index, or kParentChildIsASound for
+	// one of the level's placed sounds (they are a list of their own, with no index: named by their name alone); the child's name (64 bytes); the
+	// parent's object index; the parent's name (64 bytes); then the child's PLACE AND TURN FROM ITS PARENT, stored, as its parent stands at its
+	// track's start (the storage cube asked for on 2026-12-08: in the level file a carried object may stand far from where it is carried, in a box of
+	// its own, so its place there says nothing): the place as three whole numbers in the level's units (as a placed object's, OBJHEAD1, before the
+	// level's scale), in the parent's own frame; the turn as four fractions x, y, z, w (as a placed object's), the child's turn in the parent's
+	// own frame. The game reads only these: the child is put there from its parent, and kept there.
+	// Phase 1, the item alone: its version and size (VersionWhy), the cap (mostLinks), both indices (0 to mostIndex; the child's may be
+	// kParentChildIsASound), both names (1 to 63 plain ASCII bytes, a NUL, then only zeros), the place (each part from -kParentMostPlace to
+	// kParentMostPlace, the loader's own limit for a place, chunk.hpp CheckPlace), the turn (each part a real number from -2 to 2, the loader's
+	// TurnPartFits, and the four a turn: their squares adding to 1, give or take 2%, so it never stretches what it turns), a child that isn't
+	// its own parent, and a child no earlier link named (the first link is kept)
+	int const kParentNameBytes = 64;
+	int const kParentPlaceAt = 4 + 4 + kParentNameBytes + 4 + kParentNameBytes;     // 140
+	int const kParentBodyBytes = kParentPlaceAt + 3 * 4 + 4 * 4;                     // version 1: 168 (180 with the heading)
+	int const kParentChildIsASound = -1;
+	int const kParentMostPlace = 1 << 24;
+
+	struct ParentRecord
+	{
+		int childIndex = 0;          // kParentChildIsASound: a placed sound
+		std::string childName;       // 1 to 63 plain letters
+		int parentIndex = 0;
+		std::string parentName;
+		int place[3] = { 0, 0, 0 };            // from its parent, in its parent's own frame, in the level's units
+		float turn[4] = { 0, 0, 0, 1 };        // x, y, z, w, in its parent's own frame
+	};
+
+	std::string ParentRecordWhy(int version, char const *body, int bytes, int linksSoFar, int mostLinks, int mostIndex,
+	                            std::vector<ParentRecord> const &earlier, ParentRecord *out);
+
+	// Phase 2, one end of a link (role: "its child" or "its parent") against what the level has for it (its object list, or its placed sounds for a
+	// sound): found; its name field (objectBytes long, ended by a NUL or its end); and whether it is the kind that end must be (wanted: that kind in
+	// words, for the log)
+	std::string ParentEndWhy(char const *role, int index, std::string const &name, bool found, char const *objectName, int objectBytes, bool rightKind,
+	                         char const *wanted);
+
+	// ONE LEVEL ONLY (asked for on 2026-12-08: a carrying track can't itself be carried; no chains, no loops), once every link is read: a link whose
+	// parent is the child of any link is left out (its why, in words; "" for a link kept). So no kept link's parent follows anything, whatever
+	// the order of the links
+	std::vector<std::string> ParentChainsWhy(std::vector<ParentRecord> const &links);
+
+	// "object #<i> \"<name>\" on track object #<j> \"<name>\"" ("placed sound \"<name>\" on ..." for a sound): how the log names a link
+	std::string ParentNamed(ParentRecord const &r);
 
 	// THE SHARES, once every record is read (AvPxData_ReadLevel). Rain: each raining module's drops for its x, z area at its own intensity (0: version 1,
 	// Colony's density exactly), at least one. When the level would need more than mostDrops, one drop is kept for every module first and the rest shared alike

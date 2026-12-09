@@ -179,6 +179,7 @@ param(
     [int]$DieAt = 0,       # he dies this many seconds in, once in the run, and "presses a key" three seconds later
     [int]$SayAt = 0,       # with -Net host: one chat line to the other player this many seconds after the smoke test, once in the run (added 2026-12-03)
     [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
+    [int]$LoadAt = 0,      # loadat=: this many seconds in (after -SaveAt's, up to 3600), once in the run, the save -SaveAt made is loaded as the console's QUICKLOAD loads it; the result's load= line says what came of it (AvP #419, added 2026-12-08 for the AvP port)
     [int]$CrouchAt = 0,    # crouchat=: from this many seconds after his first frame (1 to 600) he holds crouch and stays crouched, for a crouched eye's view (added 2026-12-05 for the AvP port)
     [int]$WalkLook = 0,    # walklook=: once he's at -WalkTo, he looks this many seconds (6 to 600) before the run ends, not 6, to watch what he sees there for longer (added 2026-12-05 for the AvP port)
     [string]$Difficulty = '', # easy, medium or hard, in single player or for a campaign
@@ -595,6 +596,7 @@ if ($Species) { $arguments += " species=$Species" }
 if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
 if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
+if ($LoadAt -gt 0) { $arguments += " loadat=$LoadAt" }
 if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
 if ($WalkLook -gt 0) { $arguments += " walklook=$WalkLook" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }

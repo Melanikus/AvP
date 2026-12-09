@@ -45,6 +45,8 @@ New sound system
 #include "MusicPlayer.h"
 #include "logString.h"
 #include "savegame.h"   // SaveGame_NoteTheLevel: the level a save records (added 2026-11-10)
+#include "save_level_record.h"   // kSaveLevelCustomMapName (AvP #419, 2026-12-08)
+#include "custom_maps.h"   // CustomMaps_Playing: a custom map's record names it kSaveLevelCustomMapName (AvP #419, 2026-12-08)
 #include "avpx_data.h"   // AvPxData_ForgetLevel: AvPx's tables of the level, forgotten at its end (added 2026-12-06 for the AvP port)
 
 
@@ -487,7 +489,11 @@ static bool LoadTheLevel(RIFFHANDLE (*load)(const char *))
 	// 2026-11-10 by Melanikus for the AvP port, SAVE-HOSTILE-1 part c)
 	{
 		LevelFileSum const levelSum = avp_rif_file_sum(env_rif);
-		SaveGame_NoteTheLevel(Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);
+
+		// A custom map's level is "Custom/<its name>", which a record can't hold (a '/', and a name of up to 39 letters with spaces): its record
+		// names it kSaveLevelCustomMapName, and its file's size and MD5 hold a load to that very file. Which map it is, the save's first block says
+		// (savegame.h, LEVEL_SAVE_BLOCK_CUSTOM). AvP #419; modified 2026-12-08 for the AvP port: a custom map's save had no record at all
+		SaveGame_NoteTheLevel(CustomMaps_Playing() ? kSaveLevelCustomMapName : Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);
 	}
 
 	copy_rif_data(env_rif, CCF_ENVIRONMENT, PBAR_LEVEL_START+PBAR_LEVEL_INTERVAL*.4, PBAR_LEVEL_INTERVAL*.6);

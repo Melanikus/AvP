@@ -381,8 +381,8 @@
 			"changes": [
 				{
 					"file": "3dc/d3d_render.cpp",
-					"from": "if (onWalls)\n\t{\n\t\tdevice->SetTexture(3, NULL);",
-					"to": "if (onWalls)\n\t{\n\t\t;"
+					"from": "// The stages it borrowed, given back empty\n\tdevice->SetTexture(3, NULL);",
+					"to": "// The stages it borrowed, given back empty\n\t;"
 				}
 			]
 		},
@@ -831,8 +831,8 @@
 			"changes": [
 				{
 					"file": "shaders/shoulderLamp.psh",
-					"from": "float2 aim = (kAim + Swing.xy * kFollowing) * wide;",
-					"to": "float2 aim = kAim * wide;"
+					"from": "float2 aim = Middle.xy;",
+					"to": "float2 aim = float2(0.5f * Lamp.w, 0.5f);"
 				}
 			]
 		},
@@ -1501,8 +1501,8 @@
 			"changes": [
 				{
 					"file": "3dc/d3d_render.cpp",
-					"from": "\t\tdevice->SetTexture(3, NULL);\n\t\tdevice->SetTexture(4, NULL);\n\t}\n\n\tChangeTranslucencyMode(TRANSLUCENCY_GLOWING);",
-					"to": "\t}\n\n\tChangeTranslucencyMode(TRANSLUCENCY_GLOWING);"
+					"from": "IDirect3DTexture9 *const pictures[2] = { onSurfacesOnly ? SurfacePictures_Colour() : NULL, onWalls ? toyDepthTexture : NULL };",
+					"to": "IDirect3DTexture9 *const pictures[2] = { SurfacePictures_Colour(), toyDepthTexture };"
 				}
 			]
 		},

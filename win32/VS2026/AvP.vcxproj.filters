@@ -843,6 +843,9 @@
     <ClCompile Include="..\..\3dc\avp\avpx_data_rules.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\avpx_parent.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\3dc\avp\avpx_rain_roofs_level.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

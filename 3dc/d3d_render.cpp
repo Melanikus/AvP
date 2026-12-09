@@ -9824,6 +9824,12 @@ static void DrawShoulderLamp()
 	// Only when they're from this frame: a picture left from an earlier one would show the lamp on walls that aren't there any more
 	bool const onWalls = (!isARealLight || fullOver) && surfacePicturesAreFromThisFrame && SurfacePictures_Colour() && toyDepthTexture;
 
+	// WHERE THE SPOT MAY LIGHT (AvP #403; added 2026-12-08 for the AvP port): only where this frame's colour picture shows a surface, by its alpha, so
+	// never the sky, nor the sun, the planets and the stars drawn in it, which the spot brightened up to 4 times. Over the real light too, where the
+	// picture is read for that alone. With no pictures from this frame there's nothing to say what's a surface, and the spot lights everything, as it
+	// always did.
+	bool const onSurfacesOnly = surfacePicturesAreFromThisFrame && SurfacePictures_Colour();
+
 	// A network game keeps these as built. KeepDeveloperToolsOutOfNetworkGames sees to that, but ToyShadows_Draw leaves before it on a card with no stencil, so it's asked again here, where the numbers are used.
 	// It comes before any of them is sent, the shoulder's place included. (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: it was after the aim, which
 	// held nothing a command could change until R-LAMP-1.)
@@ -9848,11 +9854,34 @@ static void DrawShoulderLamp()
 	ShoulderLamp_PaintedBeam(aim[0], aim[1], wide, beam);
 	device->SetPixelShaderConstantF(3, beam, 1);
 
+	// Where the spot's middle is, from the same aim, where the line ends, and where it may light (onSurfacesOnly): the shader's Middle
+	float middle[4];
+
+	ShoulderLamp_PaintedMiddle(aim[0], aim[1], wide, middle);
+	middle[2] = onSurfacesOnly ? 0.0f : 1.0f;
+	device->SetPixelShaderConstantF(4, middle, 1);
+
 	// How big and how strong the spot is. See LAMPSPOTSIZE and LAMPINTENSITY.
 	float spot[4];
 
 	ShoulderLamp_SpotNumbers(spot);
 	device->SetPixelShaderConstantF(2, spot, 1);
+
+	// The pictures it reads, on stages the game's own drawing doesn't use, so that what it remembers about its textures stays true: the colour picture
+	// whenever it's this frame's (onSurfacesOnly), for every drawing below, and how far away each pixel is only when the walls' own colour is added
+	// (onWalls). An empty stage reads as black, and black adds nothing. (Modified 2026-12-08 for the AvP port: both were given only to the adding,
+	// and only with onWalls.)
+	IDirect3DTexture9 *const pictures[2] = { onSurfacesOnly ? SurfacePictures_Colour() : NULL, onWalls ? toyDepthTexture : NULL };
+
+	for (DWORD i = 0; i < 2; i++)
+	{
+		device->SetTexture(3 + i, pictures[i]);
+		device->SetSamplerState(3 + i, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+		device->SetSamplerState(3 + i, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+		device->SetSamplerState(3 + i, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+		device->SetSamplerState(3 + i, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+		device->SetSamplerState(3 + i, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+	}
 
 	// Each drawing of this can at most double a pixel, and these rooms are dark enough that twice nothing much is still nothing much, so it brightens twice.
 	// Over the real light (LAMPLOOK 1) it brightens once, at kShoulderLampOverARealLight of that, so the spot's flicker and its hot middle show on what
@@ -9871,41 +9900,21 @@ static void DrawShoulderLamp()
 		device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(ORTHOVERTEX));
 	}
 
-	// This one adds, rather than multiplies, so it shows on black
-	float const add[4] = { strength, 1.0f, 0.0f, wide };
+	// This one adds, rather than multiplies, so it shows on black. Its third number is how much of each wall's own colour it adds: none over the real
+	// light, which lights the walls itself (onWalls is false for a real light, but at LAMPLOOK 3). (Modified 2026-12-08 for the AvP port: it was 0, and
+	// the colour picture was left out instead, which the spot needs now for where the surfaces are.)
+	float const add[4] = { strength, 1.0f, onWalls ? 1.0f : 0.0f, wide };
 
 	device->SetPixelShaderConstantF(0, add, 1);
-
-	if (onWalls)
-	{
-		// Stages the game's own drawing doesn't use, so that what it remembers about its textures stays true
-		IDirect3DTexture9 *const pictures[2] = { SurfacePictures_Colour(), toyDepthTexture };
-
-		for (DWORD i = 0; i < 2; i++)
-		{
-			device->SetTexture(3 + i, pictures[i]);
-			device->SetSamplerState(3 + i, D3DSAMP_MINFILTER, D3DTEXF_POINT);
-			device->SetSamplerState(3 + i, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
-			device->SetSamplerState(3 + i, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-			device->SetSamplerState(3 + i, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
-			device->SetSamplerState(3 + i, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-		}
-	}
-	else
-	{
-		// An empty stage reads as black, and black adds nothing, which is how the shader leaves walls out when there are no pictures from this frame
-		device->SetTexture(3, NULL);
-		device->SetTexture(4, NULL);
-	}
-
 	ChangeTranslucencyMode(TRANSLUCENCY_GLOWING);
 	device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(ORTHOVERTEX));
 
+	// The stages it borrowed, given back empty
+	device->SetTexture(3, NULL);
+	device->SetTexture(4, NULL);
+
 	if (onWalls)
 	{
-		device->SetTexture(3, NULL);
-		device->SetTexture(4, NULL);
-
 		// The wet glint needs to know which way each pixel faces, which only the pictures can say
 		if (SurfacePictures_Normal())
 		{
