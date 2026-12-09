@@ -169,7 +169,9 @@ namespace AvPxRules
 	// an item holding a packed record is given as it is (its reader refuses its breaking number): nothing is unpacked twice.
 	// HOSTILE BYTES (Tao 3): a packed record with no item count, or a count past 0 to kPackedMostItems, is left out whole; an item that runs past the
 	// record ends it (the items before it are kept, as the walk itself ends at a size that can't be real); an item with no version, or of a form this
-	// AvPx doesn't read, is left out and the next is found by its length; bytes after the last item are said. Each in the log's words (Found::why)
+	// AvPx doesn't read, is left out and the next is found by its length; bytes after the last item are said, but for up to 3 zero bytes, the
+	// record's padding (every AVPXDATA record is a multiple of 4 bytes: the level editor refuses to write one that isn't). Each in the log's
+	// words (Found::why)
 	int const kPackedBreaking = 1;
 	int const kPackedVersion = (kPackedBreaking << 16) | 1;
 	int const kPackedItemAsIs = 1;
@@ -177,8 +179,8 @@ namespace AvPxRules
 	int const kPackedItemMostBytes = 65535;       // an item's length is 2 bytes
 
 	// PACKING (the level editor's, at its next save; and the tests'): a kind's item bodies (today's records' bodies, each with its own version) into one
-	// packed record's body, in their order. False, with *why, and nothing made, when there are more than kPackedMostItems, or a body is under 4 bytes (no
-	// version) or over kPackedItemMostBytes
+	// packed record's body, in their order, padded with 0 to 3 zero bytes to a multiple of 4. False, with *why, and nothing made, when there are more
+	// than kPackedMostItems, or a body is under 4 bytes (no version) or over kPackedItemMostBytes
 	bool PackKind(std::vector<std::vector<char> > const &bodies, std::vector<char> *out, std::string *why);
 
 	// AVPXWATR (TakeWater). Phase 1, the record alone: its version and size (VersionWhy), the cap, its numbers, its name. *out is the record when it passes.
