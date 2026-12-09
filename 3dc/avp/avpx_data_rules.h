@@ -137,7 +137,7 @@ namespace AvPxRules
 
 	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, 'C' AVPXRIDE,
 	// 'S' AVPXSUNS (the level's own sun, sun_settings.h; added 2026-12-06 for the AvP port), 'Y' AVPXSYST (the level's star system,
-	// star_system.h; added 2026-12-08 for the AvP port), to be read; 0 when it is
+	// star_system.h; added 2026-12-08 for the AvP port), 'P' AVPXPRNT (Set Parent, avpx_parent.h; added 2026-12-08 for the AvP port), to be read; 0 when it is
 	// left out here, and then `what` and `why` are the log's words. A size that can't be real (chunk.hpp's ChildChunkFits, the loader's own test) ends the walk:
 	// nothing after it can be found
 	struct Found
@@ -155,7 +155,7 @@ namespace AvPxRules
 	std::vector<Found> Walk(char const *start, int total);
 
 	// ONE RECORD PER KIND (added 2026-12-08 for the AvP port; AvP #401, AVP_OpenInteng #150: "Merge anyway"). A level holds one record of each kind that
-	// has items (AVPXRAIN, AVPXWATR, AVPXFALL, AVPXRIDE), not one record per item. Its body:
+	// has items (AVPXRAIN, AVPXWATR, AVPXFALL, AVPXRIDE, and AVPXPRNT, which is born packed), not one record per item. Its body:
 	//   - its version, kPackedVersion: breaking number 1, layout 1. An AvPx before this one draws none of its items (its readers refuse breaking number
 	//     1, and say so in the log): it would read the item count as a room's number, so it must not read it at all (THE RECORDS' FUTURE);
 	//   - the item count, 0 to kPackedMostItems;
@@ -316,6 +316,54 @@ namespace AvPxRules
 
 	// "track object #<index> \"<name>\"": how the log names a ride record once its name is read
 	std::string RideNamed(RideRecord const &r);
+
+	// AVPXPRNT (TakeParent; avpx_parent.h): SET PARENT, a placed object that follows a track object, as asked for on 2026-12-08 ("I would make the
+	// trolley, put a screen/smoke effects/whatever aligned to it and set 'parent' and pick up the carrying track object and everything on it works
+	// but gets carried/rotated with it"). Added 2026-12-08 for the AvP port. BORN PACKED: its links come only as the items of one packed record
+	// (ONE RECORD PER KIND above). Each item is one link, version 1 of 168 bytes: its version; the child's object index, or kParentChildIsASound for
+	// one of the level's placed sounds (they are a list of their own, with no index: named by their name alone); the child's name (64 bytes); the
+	// parent's object index; the parent's name (64 bytes); then the child's PLACE AND TURN FROM ITS PARENT, stored, as its parent stands at its
+	// track's start (the storage cube asked for on 2026-12-08: in the level file a carried object may stand far from where it is carried, in a box of
+	// its own, so its place there says nothing): the place as three whole numbers in the level's units (as a placed object's, OBJHEAD1, before the
+	// level's scale), in the parent's own frame; the turn as four fractions x, y, z, w (as a placed object's), the child's turn in the parent's
+	// own frame. The game reads only these: the child is put there from its parent, and kept there.
+	// Phase 1, the item alone: its version and size (VersionWhy), the cap (mostLinks), both indices (0 to mostIndex; the child's may be
+	// kParentChildIsASound), both names (1 to 63 plain ASCII bytes, a NUL, then only zeros), the place (each part from -kParentMostPlace to
+	// kParentMostPlace, the loader's own limit for a place, chunk.hpp CheckPlace), the turn (each part a real number from -2 to 2, the loader's
+	// TurnPartFits, and the four a turn: their squares adding to 1, give or take 2%, so it never stretches what it turns), a child that isn't
+	// its own parent, and a child no earlier link named (the first link is kept)
+	int const kParentNameBytes = 64;
+	int const kParentPlaceAt = 4 + 4 + kParentNameBytes + 4 + kParentNameBytes;     // 140
+	int const kParentBodyBytes = kParentPlaceAt + 3 * 4 + 4 * 4;                     // version 1: 168 (180 with the heading)
+	int const kParentChildIsASound = -1;
+	int const kParentMostPlace = 1 << 24;
+
+	struct ParentRecord
+	{
+		int childIndex = 0;          // kParentChildIsASound: a placed sound
+		std::string childName;       // 1 to 63 plain letters
+		int parentIndex = 0;
+		std::string parentName;
+		int place[3] = { 0, 0, 0 };            // from its parent, in its parent's own frame, in the level's units
+		float turn[4] = { 0, 0, 0, 1 };        // x, y, z, w, in its parent's own frame
+	};
+
+	std::string ParentRecordWhy(int version, char const *body, int bytes, int linksSoFar, int mostLinks, int mostIndex,
+	                            std::vector<ParentRecord> const &earlier, ParentRecord *out);
+
+	// Phase 2, one end of a link (role: "its child" or "its parent") against what the level has for it (its object list, or its placed sounds for a
+	// sound): found; its name field (objectBytes long, ended by a NUL or its end); and whether it is the kind that end must be (wanted: that kind in
+	// words, for the log)
+	std::string ParentEndWhy(char const *role, int index, std::string const &name, bool found, char const *objectName, int objectBytes, bool rightKind,
+	                         char const *wanted);
+
+	// ONE LEVEL ONLY (asked for on 2026-12-08: a carrying track can't itself be carried; no chains, no loops), once every link is read: a link whose
+	// parent is the child of any link is left out (its why, in words; "" for a link kept). So no kept link's parent follows anything, whatever
+	// the order of the links
+	std::vector<std::string> ParentChainsWhy(std::vector<ParentRecord> const &links);
+
+	// "object #<i> \"<name>\" on track object #<j> \"<name>\"" ("placed sound \"<name>\" on ..." for a sound): how the log names a link
+	std::string ParentNamed(ParentRecord const &r);
 
 	// THE SHARES, once every record is read (AvPxData_ReadLevel). Rain: each raining module's drops for its x, z area at its own intensity (0: version 1,
 	// Colony's density exactly), at least one. When the level would need more than mostDrops, one drop is kept for every module first and the rest shared alike

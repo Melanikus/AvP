@@ -33,6 +33,7 @@
 #include "npc_level_names.h"
 #include "sb_name_numbers.h"
 #include "near_wake_game.h"
+#include "avpx_parent.h"   // Set Parent's links let go of with the strategy blocks they name (added 2026-12-08 for the AvP port)
 
 #include <string.h>
 
@@ -174,6 +175,10 @@ int DestroyActiveStrategyBlock(STRATEGYBLOCK* sb)
 
 	if(sb) 
 	{
+		// AvPx's Set Parent (avpx_parent.h): every link that names it is dropped now, before it goes back to the free list, so the follow pass
+		// never moves a strategy block made later in its place
+		AvPxParent_Gone(sb);
+
 		for(i = 0; i < NumActiveStBlocks && j!=0; i++) 
 		{
 
@@ -537,6 +542,9 @@ void RemoveDestroyedStrategyBlocks(void)
 
 void DestroyAllStrategyBlocks(void)
 {
+	// the level ends: Set Parent's links are let go of first, so each strategy block that goes has none to drop (avpx_parent.h)
+	AvPxParent_Forget();
+
 	int i = 0;
 	int a = NumActiveStBlocks;
 
