@@ -43,10 +43,10 @@
 //   same for its forward pass (render_seam.h)
 // Modified 2026-12-06 for the AvP port:
 //   an item can be kept (RenderListKeepNow): the level editor's lit looks draw its mark at the end of the frame, after the lights and the sun
+//   (editor_kept_marks.h), so it never joins an item that isn't kept, and the tint pass of each drawing leaves it out. The game never keeps one
 // Modified 2026-12-09 for the AvP port:
 //   after the level editor's Untextured, the stage gets back the list's last picture even when that is the white NO_TEXTURE one (a level drawn
 //   as lines): it was left with no picture while the record said the white one, and the editor's panels' boxes came out black
-//   (editor_kept_marks.h), so it never joins an item that isn't kept, and the tint pass of each drawing leaves it out. The game never keeps one
 
 #include "RenderList.h"
 #include "TextureManager.h"
