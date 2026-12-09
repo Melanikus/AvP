@@ -238,10 +238,13 @@ void AvPxParent_BindAtLevelStart()
 
 		one.child = child;
 		one.parent = parent;
-		Place(one);   // where it belongs from the first frame
+		Place(one);   // where it belongs from the first frame, out of the storage cube's cage if the level parked it there
 		bound++;
+
+		MODULE const *const room = child->containingModule;
+
 		LogString("AvPx data, Set Parent: " + one.named + ": follows it, " + std::to_string(one.offset.vx) + " " + std::to_string(one.offset.vy) + " "
-		          + std::to_string(one.offset.vz) + " from it in its own frame");
+		          + std::to_string(one.offset.vz) + " from it in its own frame, now in room " + (room && room->name ? room->name : "(none)"));
 	}
 
 	SortChildren();
