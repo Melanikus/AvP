@@ -286,7 +286,9 @@ void R_SetEditorDrawPolylines	(bool on);
 // its own colour word, read as 0xRRGGBB (kshape.cpp). Inteng's screens that load no textures (the hub, Module Linking, Adjacent Modules, Path, Waypoint) and Strategy
 // Data's No Textures paint every level shape white (FUN_0046da70), plain polygons too. R_SetEditorPlainWhite(true) draws the level's plain polygons white there, times
 // the light as before. Without it, 0x7fff, the colour word Rebellion's own files give them, shows BLUE (0, 127, 255) on those screens. The editor's tints are drawn
-// in a pass of their own and keep their colours. False: each in its own colour, as before. Only the editor sets it; the game never draws a plain polygon that way.
+// in a pass of their own and keep their colours: Waypoint's GREEN module (one whose MODULEDT holds a WAYPOINT chunk: R-11, FUN_00588e60) is one of them, drawn
+// over the white by the editor's tint (its waypoint_mode.h, UpdateModuleTints), so white plain polygons there are right.
+// False: each in its own colour, as before. Only the editor sets it; the game never draws a plain polygon that way.
 void R_SetEditorPlainWhite	(bool on);
 void R_SetEditorCountMissingPictures	(bool on);
 void R_EditorMissingPictures	(int *picturesMissing, int *polygonsWithoutPicture, bool *noPictureList, int *picturesPastLimit);
