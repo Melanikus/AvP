@@ -4842,7 +4842,29 @@ static void TakeSystem(char const *file, int record, char const *body, int bytes
 		return;
 	}
 
-	StarSystem::Reading const reading = StarSystem::Read(body, bytes, &levelSystem);
+	// AN OLDER LAYOUT (1 or 2; layout 3 from 2026-12-08) is updated first (StarSystem::Update, the only place older layouts are known), then read as
+	// any record is. One that can't be updated is left out, with its words
+	static unsigned char updated[StarSystem::kHeaderBytes + StarSystem::kMostBodies * StarSystem::kBodyBytes];
+	char const *readFrom = body;
+	int readBytes = bytes;
+
+	if (body && bytes >= 4 && ((uint32_t)StarSystem::NumberAt(reinterpret_cast<const unsigned char *>(body), 0) & 0xFFFFu) < (uint32_t)StarSystem::kLayout)
+	{
+		StarSystem::Updating const updating = StarSystem::Update(reinterpret_cast<const unsigned char *>(body), bytes, updated, (int)sizeof(updated));
+
+		if (!updating.done)
+		{
+			LeftOut(file, record, what, std::string("an older layout that can't be updated: ") + updating.why);
+			return;
+		}
+
+		readFrom = reinterpret_cast<char const *>(updated);
+		readBytes = updating.bytes;
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): layout " + std::to_string(updating.fromLayout)
+				  + ", updated to layout 3 as it is read");
+	}
+
+	StarSystem::Reading const reading = StarSystem::Read(readFrom, readBytes, &levelSystem);
 
 	if (!reading.read)
 	{
@@ -4854,6 +4876,57 @@ static void TakeSystem(char const *file, int record, char const *body, int bytes
 	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, \"" + levelSystem.name + "\", "
 			  + std::to_string(levelSystem.count) + " bodies, the map on \"" + levelSystem.bodies[levelSystem.standsOn].name + "\""
 			  + (reading.leftOut ? ", " + std::to_string(reading.leftOut) + " of a kind this AvPx doesn't know left out of the sky" : std::string()));
+}
+
+// A LEVEL'S OWN BLACK HOLE FOLDED INTO ITS STAR SYSTEM (2026-12-08; star_system.h FoldTheHole). Before layout 3 a system's sun was made a black hole
+// by the level's own sun record (its star BLACK HOLE); now the hole is a body kind, so the system's sun becomes a body of kind kBlackHole and the sun
+// record's star field becomes the default (kOurSun). Its hole fields (the ring's tilt, the gas's turns, how strongly it bends) stay: they shape the
+// hole's look, and a body has no numbers of its own for them. The folded system is judged by the reader again, as every system the game takes. When
+// it can't be folded (no clear sun, or a sun going round a body), the system is left out, with its words: the map plays as one without a system,
+// its own sun record (the black hole) driving the sky as before. Before the sun and the system are put on
+static void FoldTheLevelsHole(char const *file)
+{
+	if (!levelSystemRead || !levelSunRead || levelSun.star != SunSettings::kBlackHole)
+	{
+		return;
+	}
+
+	StarSystem::System folded = levelSystem;
+	std::string why = StarSystem::FoldTheHole(&folded);
+
+	// the hole's gas's colour, as the sun record gives it while its star is BLACK HOLE (LevelSky::PlanFor), is the hole body's colour from now on
+	// (a black hole's colour in a system is its gas's: star_system.h kBlackHole); only then is the record's star made the default
+	LevelSky::Plan const gas = LevelSky::PlanFor(levelSun, LevelSky_LaunchWordsTaken(), SunLight_Now(), SunLight_SkyLeft(), SunLight_ShowRuns());
+	int const hole = StarSystem::SunOf(folded);
+
+	if (why.empty() && gas.starSet && hole >= 0)
+	{
+		folded.bodies[hole].red = gas.red;
+		folded.bodies[hole].green = gas.green;
+		folded.bodies[hole].blue = gas.blue;
+	}
+	static unsigned char again[StarSystem::kHeaderBytes + StarSystem::kMostBodies * StarSystem::kBodyBytes];
+	StarSystem::System checked = {};
+
+	if (why.empty())
+	{
+		int const wrote = StarSystem::Write(folded, again, (int)sizeof(again));
+		StarSystem::Reading const reading = StarSystem::Read(again, wrote, &checked);
+
+		why = (wrote > 0 && reading.read) ? std::string() : std::string(reading.why);
+	}
+
+	if (!why.empty())
+	{
+		levelSystemRead = false;
+		LogString("AvPx data, " + std::string(file) + ": its star system is left out: the level's own black hole can't be its sun: " + why);
+		return;
+	}
+
+	levelSystem = checked;
+	levelSun.star = SunSettings::kOurSun;
+	LogString("AvPx data, " + std::string(file) + ": the level's own black hole is its star system's sun now, \""
+			  + std::string(levelSystem.bodies[StarSystem::SunOf(levelSystem)].name) + "\" (the sun record's star the default, its hole's look kept)");
 }
 
 // The level's star system put on, after its own sun (PutOnTheLevelsSun): the sky as it is kept first (SunLight_KeepSky; only the first keep
@@ -5107,7 +5180,9 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 
 	ShareTheFallsAndTiles(file, true);
 
-	// the level's own sun, if it has one (added 2026-12-06 for the AvP port), then its star system, if it has one (added 2026-12-08)
+	// the level's own sun, if it has one (added 2026-12-06 for the AvP port), then its star system, if it has one (added 2026-12-08); a black hole the
+	// sun record asked for, folded into the system first (layout 3)
+	FoldTheLevelsHole(file);
 	PutOnTheLevelsSun(file);
 	PutOnTheLevelsSystem(file);
 }

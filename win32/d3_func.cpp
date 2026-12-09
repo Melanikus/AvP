@@ -81,6 +81,7 @@
 #include "render_seam.h"
 #include "one_pixel_picture.h"
 #include "echo_sense.h"
+#include "editor_sky_map.h"   // EditorSkyMap_LetGo: the level editor's Sky Map's shaders and picture, let go with the card
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -3145,6 +3146,7 @@ void ReleaseDirect3D()
 	RenderListDeInit();
 
 	delete d3d.effectSystem;
+	EditorSkyMap_LetGo();   // the level editor's Sky Map's shaders went with it, and its picture goes before the device (editor_sky_map.h)
 
 	// release device
 	SAFE_RELEASE(d3d.lpD3DDevice);

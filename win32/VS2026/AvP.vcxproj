@@ -480,6 +480,7 @@
     <ClCompile Include="..\..\3dc\debug_view.cpp" />
     <ClCompile Include="..\..\3dc\device_reset_hooks.cpp" />
     <ClCompile Include="..\..\3dc\echo_sense.cpp" />
+    <ClCompile Include="..\..\3dc\editor_sky_map.cpp" />
     <ClCompile Include="..\..\3dc\FastFile.cpp" />
     <ClCompile Include="..\..\3dc\FileStream.cpp" />
     <ClCompile Include="..\..\3dc\FmvCutscenes.cpp" />
@@ -539,6 +540,7 @@
     <ClCompile Include="..\..\3dc\shadow_reach.cpp" />
     <ClCompile Include="..\..\3dc\static_level.cpp" />
     <ClCompile Include="..\..\3dc\static_level_card.cpp" />
+    <ClCompile Include="..\..\3dc\star_globe.cpp" />
     <ClCompile Include="..\..\3dc\sun_casters.cpp" />
     <ClCompile Include="..\..\3dc\sun_light.cpp" />
     <ClCompile Include="..\..\3dc\frame_timing.cpp" />
@@ -787,6 +789,9 @@
     <ClInclude Include="..\..\3dc\coop_lobby.h" />
     <ClInclude Include="..\..\3dc\custom_map_name.h" />
     <ClInclude Include="..\..\3dc\echo_sense.h" />
+    <ClInclude Include="..\..\3dc\editor_sky_map.h" />
+    <ClInclude Include="..\..\3dc\star_globe.h" />
+    <ClInclude Include="..\..\3dc\view_ways.h" />
     <ClInclude Include="..\..\3dc\level_switch.h" />
     <ClInclude Include="..\..\3dc\reverb_choice.h" />
     <ClInclude Include="..\..\3dc\level_kind.h" />

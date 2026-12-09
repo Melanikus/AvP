@@ -154,8 +154,9 @@ static void TestWhatItHolds()
 	Check(edgesKept, "the picture's own inside and outside rows keep their streaks");
 }
 
-// THE SHADER'S NUMBERS: holeGas.fxh's own and those it takes from lightHole.psh, read from their lines there, so the test works with
-// the shader as it is drawn.
+// THE SHADER'S NUMBERS: holeGas.fxh's own and those it takes from holeLook.fxh (the hole's own look, lightHole.psh's and the level
+// editor's Sky Map's; moved there out of lightHole.psh on 2026-12-08), read from their lines there, so the test works with the shader as
+// it is drawn.
 struct GasNumbers
 {
 	double rings = 12.0;
@@ -270,7 +271,7 @@ static void CheckLines(std::string const &text, char const *const *lines, int co
 static void TestTheShaderAsDrawn()
 {
 	std::string const gas = ReadSourceFile("shaders/holeGas.fxh");
-	std::string const hole = ReadSourceFile("shaders/lightHole.psh");
+	std::string const hole = ReadSourceFile("shaders/holeLook.fxh");
 	Named const gasNumbers[] = { { "kGasRings", (double)HoleGas::kRings }, { "kGasRings", kGas.rings }, { "kGasRingsUnder", kGas.ringsUnder },
 		{ "kGasAcross", kGas.across }, { "kGasOuterAt", kGas.outerAt }, { "kGasOuterTurns", kGas.outerTurns }, { "kGasStreak", kGas.streak },
 		{ "kGasKnot", kGas.knot } };
@@ -284,7 +285,7 @@ static void TestTheShaderAsDrawn()
 		"float  turns  = floor(kGasOuterTurns * pow((kGasFrom + (ring + 0.5f) / (kGasRings * kGasAcross)) / kGasOuterAt, -1.5f) + 0.5f);",
 		"float4 gas    = tex2Dlod(HoleGas, float4(around - turned * turns, across, 0.0f, 0.0f));",
 		"return dot(gas, float4(2.0f * kGasStreak, kGasKnot, 0.0f, 1.0f - kGasStreak * (256.0f / 255.0f)));" };
-	// lightHole.psh's lines that ShapeAt below copies, to weigh each place on the hole by its light as the shader draws it
+	// holeLook.fxh's lines that ShapeAt below copies, to weigh each place on the hole by its light as the shader draws it
 	char const *const holeLines[] = {
 		"float  holeR  = max(length(onHole), 0.001f);",
 		"float  farSide = saturate(0.5f + 2.0f * onHole.y / holeR);",
@@ -301,13 +302,13 @@ static void TestTheShaderAsDrawn()
 		"static const float3 kGasCool = float3(1.0f, 0.427f, 0.000f);",
 		"lerp(kGasHot, kGasCool, saturate((onDisc - kGasFrom) / 3.0f))" };
 
-	Check(!gas.empty() && !hole.empty(), "shaders/holeGas.fxh and shaders/lightHole.psh are read");
+	Check(!gas.empty() && !hole.empty(), "shaders/holeGas.fxh and shaders/holeLook.fxh are read");
 	CheckNumbers(gas, gasNumbers, (int)(sizeof(gasNumbers) / sizeof(gasNumbers[0])),
 		"holeGas.fxh's numbers are this test's, and its rings are hole_gas.h's kRings (numbers counted from 0 as listed here)");
-	CheckNumbers(hole, holeNumbers, (int)(sizeof(holeNumbers) / sizeof(holeNumbers[0])), "the numbers it takes from lightHole.psh are this test's");
+	CheckNumbers(hole, holeNumbers, (int)(sizeof(holeNumbers) / sizeof(holeNumbers[0])), "the numbers it takes from holeLook.fxh are this test's");
 	CheckLines(gas, gasLines, (int)(sizeof(gasLines) / sizeof(gasLines[0])), "holeGas.fxh's six working lines are the ones this test copies (lines from 0)");
 	CheckLines(hole, holeLines, (int)(sizeof(holeLines) / sizeof(holeLines[0])),
-		"lightHole.psh's shape is the one this test weighs the hole by (lines from 0; a new shape needs this test's ShapeAt and its measure again)");
+		"holeLook.fxh's shape is the one this test weighs the hole by (lines from 0; a new shape needs this test's ShapeAt and its measure again)");
 	Check(fabs(kGas.ringsUnder - (kGas.rings - 0.001)) < 1e-9 && fabs(kGas.outerAt - (kHole.gasFrom + (kGas.rings - 0.5) / kGas.rings / kGas.across)) < 1e-3,
 		"kGasRingsUnder is a hair under kGasRings, and kGasOuterAt is the outside ring's middle");
 	Check(fabs(kHole.gasFrom + 1.0 / kGas.across - kHole.gasTo) < 0.01,
@@ -360,7 +361,7 @@ static double SmoothStep(double from, double to, double v)
 	return t * t * (3.0 - 2.0 * t);
 }
 
-// A place on the hole as lightHole.psh draws it (the lines held above): where its look meets the disc, how much light stays as it is
+// A place on the hole as holeLook.fxh draws it (the lines held above): where its look meets the disc, how much light stays as it is
 // there (the rim and the arch under) and how much is the gas's, all in the brightness of the disc's colour there
 struct Shape
 {
@@ -622,8 +623,9 @@ static void TestTheHoleInAStarSystem()
 	std::string::size_type const to = (from == std::string::npos) ? std::string::npos : sun.find("\n}", from);
 	std::string const setSystem = (to == std::string::npos) ? std::string() : sun.substr(from, to - from);
 
-	Check(setSystem.find("if (!holeAsked)") != std::string::npos,
-		"SunLight_SetSystem gives the sun its star's colour only when it is not a black hole, which keeps the level's own sun record's");
+	Check(setSystem.find("if (!holeAsked || holeByRecord)") != std::string::npos,
+		"SunLight_SetSystem gives the sun its body's colour unless it is a black hole the level's own sun record asked for, which keeps that record's (a hole of"
+		" the record's own kind has its gas's colour as its body's: layout 3)");
 }
 
 // A BODY IN FRONT OF A BLACK HOLE HIDES ALL BEHIND ITS DISC (2026-12-08). The sky under a hole is a night at every hour (sun_light.cpp,
