@@ -43,6 +43,9 @@
 //   same for its forward pass (render_seam.h)
 // Modified 2026-12-06 for the AvP port:
 //   an item can be kept (RenderListKeepNow): the level editor's lit looks draw its mark at the end of the frame, after the lights and the sun
+// Modified 2026-12-09 for the AvP port:
+//   after the level editor's Untextured, the stage gets back the list's last picture even when that is the white NO_TEXTURE one (a level drawn
+//   as lines): it was left with no picture while the record said the white one, and the editor's panels' boxes came out black
 //   (editor_kept_marks.h), so it never joins an item that isn't kept, and the tint pass of each drawing leaves it out. The game never keeps one
 // Modified 2026-12-09 for the AvP port:
 //   the level editor's plain polygons painted white (R_SetEditorPlainWhite, kshape.cpp), on the screens where inteng paints every level shape white
@@ -828,19 +831,13 @@ void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)
 	}
 
 	// The level editor's Untextured bound its one plain picture over this list's items. What is drawn next, such as the editor's panels' boxes (a plain colour, no picture of their own),
-	// must not be left holding it: with a black plain colour they would come out black. So the stage goes back to what the game's own record says it holds, the last picture the list set,
-	// and the game then changes it the way it always does (R_SetTexture only acts when the picture is not the one it remembers).
+	// must not be left holding it: with a black plain colour they would come out black. So the stage is given back the last picture the list set, which is what the game's own record
+	// says it holds, and the game then changes it the way it always does (R_SetTexture only acts when the picture is not the one it remembers). When the list's last polygon had no
+	// picture of its own (a level drawn as lines, its pictures missing), that is the white NO_TEXTURE picture: the stage once got NO picture then, while the record said the white one,
+	// so the panels' boxes after it, which ask for the white one, sampled nothing and came out black (2026-12-09). The forget makes R_SetTexture give it whatever it is (d3_func.cpp).
 	if (plainWasBound)
 	{
 		R_ForgetTexture(0);
-
-		if (plainOverPicture != NO_TEXTURE)
-		{
-			R_SetTexture(0, plainOverPicture);
-		}
-		else
-		{
-			d3d.lpD3DDevice->SetTexture(0, NULL);
-		}
+		R_SetTexture(0, plainOverPicture);
 	}
 }
