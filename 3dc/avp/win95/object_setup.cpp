@@ -2407,8 +2407,44 @@ static void add_newsimpleobject(Object_Chunk * ob, int list_pos, AVP_Strategy_Ch
 				tdio->typeId = IOT_Ammo;
 				tdio->subType = AMMO_REVOLVER;
 				break;
+			// the Predator's weapons (AvP #430; added 2026-12-08 for the AvP port)
+			case kPlacedPickup_PredPistol:
+				tdio->typeId = IOT_Weapon;
+				tdio->subType = WEAPON_PRED_PISTOL;
+				break;
+			case kPlacedPickup_PredSpeargun:
+				tdio->typeId = IOT_Weapon;
+				tdio->subType = WEAPON_PRED_RIFLE;
+				break;
+			case kPlacedPickup_PredCaster:
+				tdio->typeId = IOT_Weapon;
+				tdio->subType = WEAPON_PRED_SHOULDERCANNON;
+				break;
+			case kPlacedPickup_PredDisc:
+				tdio->typeId = IOT_Weapon;
+				tdio->subType = WEAPON_PRED_DISC;
+				break;
+			case kPlacedPickup_PredMedicomp:
+				tdio->typeId = IOT_Weapon;
+				tdio->subType = WEAPON_PRED_MEDICOMP;
+				break;
 			default:
 				break;
+		}
+
+		// the level's log says each Predator weapon it holds, by the object's name: from a map, so read only inside its bytes, and only letters,
+		// digits, '_' and '-' go into the log as they are (anything else as '_')
+		if (PlacedPickup_WeaponIsThePredators(PlacedPickup_FromName(ob->object_data.o_name)))
+		{
+			std::string name(ob->object_data.o_name, strnlen(ob->object_data.o_name, sizeof(ob->object_data.o_name)));
+
+			for (char &letter : name)
+			{
+				unsigned char const c = (unsigned char)letter;
+				letter = ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') ? letter : '_';
+			}
+
+			LogString(std::string("pick-up: the Predator's weapon ") + std::to_string(tdio->subType) + " is placed, as the object " + name);
 		}
 	}
 
