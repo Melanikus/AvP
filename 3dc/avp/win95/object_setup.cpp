@@ -38,6 +38,10 @@
 // Modified 2026-12-06 for the AvP port:
 //   LevelNameIsAPlacedNpc asks a set of the placed NPCs' names in one step (placed_npc_names.h), where it walked the level's whole list
 //   of what it places for each link that found nothing, which took minutes on a level file with many of both
+// Modified 2026-12-09 for the AvP port:
+//   a data tape named as one of the Predator's weapons becomes that weapon only when a link of the level puts it once with no parent
+//   (avpx_parent.h AvPxParent_HasNoParent, AvP #430): the editor makes such a link and keeps the tape in its storage cube, so Steam's
+//   AvP never draws it; a name alone is never enough, so a stock map's tape stays a tape
 #ifdef DAVEW
 	#define DB_LEVEL 1
 #else
@@ -53,6 +57,7 @@
 #include "gamedef.h"
 #include "bh_types.h"
 #include "weapon_pickups.h"
+#include "avpx_parent.h"   // AvPxParent_HasNoParent: a Predator weapon's tape needs its link (AvP #430)
 #include "environment_chunk.hpp"
 #include "chunk_object.hpp"
 #include "chunk_light.hpp"
@@ -2373,7 +2378,20 @@ static void add_newsimpleobject(Object_Chunk * ob, int list_pos, AVP_Strategy_Ch
 
 	if (tdio->typeId == IOT_DataTape)
 	{
-		switch (PlacedPickup_FromName(ob->object_data.o_name))
+		PlacedPickup kind = PlacedPickup_FromName(ob->object_data.o_name);
+
+		// A PREDATOR WEAPON NEEDS ITS LINK: the tape becomes the weapon only when a link of the level puts it once with no parent (the editor's
+		// Predator Pick-up makes one, and keeps the tape in its storage cube, so Steam's AvP never draws it). A name alone is never enough: a
+		// tape of a map not made so stays the data tape it is, and the log says why
+		bool const predatorsWithNoLink = PlacedPickup_WeaponIsThePredators(kind) &&
+			!AvPxParent_HasNoParent(ob->object_data.index_num, ob->object_data.o_name, sizeof(ob->object_data.o_name));
+
+		if (predatorsWithNoLink)
+		{
+			kind = kPlacedPickup_None;
+		}
+
+		switch (kind)
 		{
 			case kPlacedPickup_M79:
 				tdio->typeId = IOT_Weapon;
@@ -2434,7 +2452,7 @@ static void add_newsimpleobject(Object_Chunk * ob, int list_pos, AVP_Strategy_Ch
 
 		// the level's log says each Predator weapon it holds, by the object's name: from a map, so read only inside its bytes, and only letters,
 		// digits, '_' and '-' go into the log as they are (anything else as '_')
-		if (PlacedPickup_WeaponIsThePredators(PlacedPickup_FromName(ob->object_data.o_name)))
+		if (PlacedPickup_WeaponIsThePredators(kind) || predatorsWithNoLink)
 		{
 			std::string name(ob->object_data.o_name, strnlen(ob->object_data.o_name, sizeof(ob->object_data.o_name)));
 
@@ -2444,7 +2462,14 @@ static void add_newsimpleobject(Object_Chunk * ob, int list_pos, AVP_Strategy_Ch
 				letter = ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') ? letter : '_';
 			}
 
-			LogString(std::string("pick-up: the Predator's weapon ") + std::to_string(tdio->subType) + " is placed, as the object " + name);
+			if (predatorsWithNoLink)
+			{
+				LogString("pick-up: the object " + name + " is named as one of the Predator's weapons but stays a data tape: no link of the level puts it once with no parent");
+			}
+			else
+			{
+				LogString(std::string("pick-up: the Predator's weapon ") + std::to_string(tdio->subType) + " is placed, as the object " + name);
+			}
 		}
 	}
 
