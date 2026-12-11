@@ -56,6 +56,9 @@
 //   its panels as a quad, and at 2560 x 1440 they filled the 4096 the game had, so letters and boxes were left out. The game draws as it did.
 // Modified 2026-12-06 for the AvP port:
 //   the gun and the hands with the sun on them load a pair of shaders of their own (d3d_render.cpp, THE SUN ON THE GUN)
+// Modified 2026-12-09 for the AvP port:
+//   R_ForgetTexture leaves a stage's record at "not known" (kTextureNotKnown, an id no picture has), where it left NO_TEXTURE, the white
+//   picture's own id: a forgotten stage then asked for the white picture was never given it, and kept what other code had put there
 #include "d3_func.h"
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "underwater_view.h"   // the look under AvPx's water: its pair of shaders, loaded with the others (added 2026-12-05 for the AvP port)
@@ -213,6 +216,10 @@ void ToggleWireframe();
 
 const int kMaxTextureStages = 8;
 std::vector<texID_t> setTextureArray;
+// What the record above says of a stage when it can't say what the card holds there (R_ForgetTexture): an id no picture has. A picture's id is
+// its place in the texture manager's list, which never reaches the largest number a size_t holds, so R_SetTexture always gives that stage the
+// picture it is asked for next, the white NO_TEXTURE one too.
+static texID_t const kTextureNotKnown = (texID_t)-1;
 
 // should really not be here, use MARINE_FOV from vision.cpp instead
 const int kDefaultFOV = 75;
@@ -776,12 +783,15 @@ bool R_SetTexture(uint32_t stage, texID_t textureID)
 	return true;
 }
 
-// For a stage that other code draws with directly, past R_SetTexture, so what R_SetTexture remembers about it can't be trusted.
+// For a stage that other code draws with directly, past R_SetTexture, so what R_SetTexture remembers about it can't be trusted: the record says
+// "not known", and the next R_SetTexture on that stage gives the card its picture, whatever it is. It once said NO_TEXTURE, the white picture's
+// own id, so a stage asked for the white picture next was never given it: over a level drawn as lines the level editor's Untextured left the
+// stage with no picture at all, and the panels' boxes, which ask for the white one, came out black (2026-12-09).
 void R_ForgetTexture(uint32_t stage)
 {
 	if (stage < kMaxTextureStages)
 	{
-		setTextureArray[stage] = NO_TEXTURE;
+		setTextureArray[stage] = kTextureNotKnown;
 	}
 }
 
