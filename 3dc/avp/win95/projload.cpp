@@ -4364,9 +4364,16 @@ namespace
 	// one-level rule, in a game played alone only: a network game plays as stock (single player first)
 	// The objects the level's links put once with NO PARENT (AvP #430), read at the start of the level's copy, before its objects are made, for
 	// avpx_parent.h AvPxParent_HasNoParent: the same walk and the same record rules as TakeParent below (the first AVPXDATA, packed items, a
-	// child named once), so a link TakeParent would refuse names nothing here either
+	// child named once), so a link TakeParent would refuse names nothing here either. In a network game TakeParent keeps no link (single player
+	// first), so none is read here either: a data tape then stays a data tape, as in Steam's AvP
 	void ReadNoParentChildren(RIFFHANDLE level)
 	{
+		if (AvP.Network != I_No_Network)
+		{
+			AvPxParent_SetNoParentChildren({});
+			return;
+		}
+
 		std::vector<std::pair<int, std::string> > children;
 		std::vector<AvPxRules::ParentRecord> earlier;
 		List<Chunk *> found;

@@ -60,7 +60,8 @@ bool AvPxParent_IsChild(STRATEGYBLOCK const *sb);
 // THE OBJECTS PUT ONCE WITH NO PARENT, known before the level's objects are made (added 2026-12-09 for the AvP port, AvP #430): projload.cpp reads
 // them from the level's AVPXPRNT links (index and name, by the same record rules as the links themselves) at the start of the level's copy, and
 // object_setup.cpp asks, so a data tape becomes one of the Predator's weapons only when such a link names it (a name alone is never enough: a
-// stock map's tape stays a tape). Each level's read replaces the last one's
+// stock map's tape stays a tape). Each level's read replaces the last one's: every file the game copies sets it (the level's own file reads it,
+// any other file sets none), so AvPxParent_Forget needn't clear it. In a network game it is always empty (no link is kept there)
 void AvPxParent_SetNoParentChildren(std::vector<std::pair<int, std::string> > const &children);
 
 // Whether a placed object (its index, and its name field nameBytes long, ended by a NUL or its end) is one a link puts once with no parent
