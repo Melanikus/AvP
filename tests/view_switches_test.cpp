@@ -10,6 +10,8 @@
 //   PULSAR's number and a running day's seconds read through sun_light.h (TheSunsWords)
 //   every field of the sky a level chose is copied out and given back (TheSkyKeptWhole)
 //   the lines it reads where a list drawn early keeps its walls in the surface pictures (KeepTheWallsOfAnEarlyDrawing in d3d_render.cpp)
+// Modified 2026-12-09 for the AvP port:
+//   LATTICE OFF's tie reads the cargo of the air in use (AirInUse in sun_light.cpp: the air of the world the map stands on, or the level's own)
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1242,7 +1244,8 @@ static void WordsForTheLattice()
 	// OFF's answer and help say what no thickness means: as thick as a compound's cargo can bear, or with no cargo as thick as the star
 	// needs, 2 (200 hundredths) for a star that is only a point and 1 for the rest. They are tied to the whole of the rule that does it,
 	// ThicknessNow: its three ways out, in that order, and no other. A new way out fails here, so the words are looked at again (the
-	// cargo's way came in on 2026-12-06 while this tie checked only the last line, and the words went stale without a red)
+	// cargo's way came in on 2026-12-06 while this tie checked only the last line, and the words went stale without a red). The cargo is the
+	// one of the air in use (AirInUse: the air of the world the map stands on when it stands on one, or the level's own), so OFF's words hold
 	std::string const sunCode = ReadSourceFile("3dc/sun_light.cpp");
 	std::string const rule = Between(sunCode, "static float ThicknessNow()", "\n}\n");
 	std::string::size_type const asked = rule.find("return latticeThick;");
@@ -1258,7 +1261,7 @@ static void WordsForTheLattice()
 	}
 
 	Check(asked != std::string::npos && cargo != std::string::npos && star != std::string::npos && asked < cargo && cargo < star &&
-		CountOf(rule, "return ") == 3 && Has(rule, "SunSums::EffectsOf(SunSums::AirOf(airNow).name).bears"),
+		CountOf(rule, "return ") == 3 && Has(rule, "SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name).bears"),
 		"SOURCE: with none asked for, a lattice is as thick as its cargo bears, or with no cargo 2 for a point star and 1 for any other: "
 		"those three ways out, in that order, and no other");
 	Check(Has(word, off) && strlen(off) <= 99 &&
