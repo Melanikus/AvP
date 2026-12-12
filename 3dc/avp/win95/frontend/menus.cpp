@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-11 for the AvP port:
+//   a custom map's save whose map is gone says so where the help line is, on the page that's up, until the page changes (AvP #419);
+//   before, the load was refused with only a line in the log, and the player saw nothing happen
 // Modified 2026-12-06 for the AvP port:
 //   the list of saves takes each file's whole size, held to the sizes a save may be, and reads its first block whole, or lists the slot
 //   as empty (save_file_read.h); where before a file of 4 GB or more passed on its first few bytes and a short read was looked at
@@ -464,6 +467,11 @@ JOYSTICK_CONTROL_METHODS PlayerJoystickControlMethods;
 static void RenderScrollyMenu();
 static void RenderHelpString();
 static void CheckForLoadGame();
+
+// The words a load the menus just refused leaves where the help line is, in its place, on the page that's up, until the page changes
+// (SetupNewMenu). TEXTSTRING_BLANK: none. Set when a custom map's save can't be loaded because its map is gone (CheckForLoadGame; AvP #419,
+// added 2026-12-11 for the AvP port): the player is looking at the load page, or at the first page when a load in a level ended it first.
+static enum TEXTSTRING_ID loadRefusedWords = TEXTSTRING_BLANK;
 
 static void UpdateMultiplayerConfigurationMenu();
 
@@ -2553,6 +2561,7 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 {
 	enum AVPMENU_ID previousMenuID = AvPMenus.CurrentMenu;
 	AvPMenus.CurrentMenu = menuID;
+	loadRefusedWords = TEXTSTRING_BLANK;   // a refused load's words stay only on the page they were said on
 
 	/* set pointer to the start of the menu's element data */
 	AvPMenus.MenuElements = AvPMenusData[menuID].MenuElements; // could use default
@@ -4013,6 +4022,19 @@ static char *TextFieldShows(AVPMENU_ELEMENT *elementPtr)
 static void RenderHelpString()
 {
 	AVPMENU_ELEMENT *elementPtr = &AvPMenus.MenuElements[AvPMenus.CurrentlySelectedElement];
+
+	// A LOAD JUST REFUSED says why, in the help line's place at the bottom of the screen, on any page that draws one (loadRefusedWords)
+	if (loadRefusedWords != TEXTSTRING_BLANK)
+	{
+		RECT area;
+
+		area.left   = MENU_LEFTXEDGE;
+		area.right  = MENU_RIGHTXEDGE;
+		area.top    = 420;
+		area.bottom = 480;
+		RenderSmallFontString_Wrapped(GetTextString(loadRefusedWords), &area, BRIGHTNESS_OF_HIGHLIGHTED_ELEMENT, 0, 0);
+		return;
+	}
 
 	if (elementPtr->HelpString!=TEXTSTRING_BLANK/* && AvPMenus.MenusState != MENUSSTATE_INGAMEMENUS*/)
 	{
@@ -7764,7 +7786,8 @@ static void CheckForLoadGame()
 		SAVE_SLOT_HEADER* save_slot = &SaveGameSlot[LoadGameRequest];
 
 		// A CUSTOM MAP'S SAVE (AvP #419; added 2026-12-08 for the AvP port): its map is started as the Custom maps page starts one, found by its
-		// name on the list of maps in avp_rifs/Custom (looked for again if it isn't on the list there is); a map that's gone refuses the load
+		// name on the list of maps in avp_rifs/Custom (looked for again if it isn't on the list there is); a map that's gone refuses the load,
+		// and the menus say so in the help line's place (loadRefusedWords; added 2026-12-11), as well as the log
 		if (save_slot->SlotUsed && save_slot->CustomMapName[0])
 		{
 			int which = CustomMaps_Named(save_slot->CustomMapName, sizeof(save_slot->CustomMapName));
@@ -7778,6 +7801,7 @@ static void CheckForLoadGame()
 			if (which < 0 || !CustomMaps_SetLevelToLoad(which))
 			{
 				LogString(std::string("save: not loaded: its custom map, ") + save_slot->CustomMapName + ", isn't in avp_rifs/Custom (or no longer passes its checks)");
+				loadRefusedWords = TEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE;
 				LoadGameRequest = SAVELOAD_REQUEST_NONE;
 				return;
 			}

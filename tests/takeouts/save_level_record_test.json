@@ -198,6 +198,46 @@
 					"to": ""
 				}
 			]
+		},
+		{
+			"name": "SOURCE: a custom map's save whose map is gone leaves no words",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"from": "\t\t\t\tloadRefusedWords = TEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE;\n",
+					"to": ""
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the refused load's words are never drawn",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"from": "\tif (loadRefusedWords != TEXTSTRING_BLANK)\n\t{\n\t\tRECT area;",
+					"to": "\tif (false)\n\t{\n\t\tRECT area;"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the refused load's words stay on every page after",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"from": "\tloadRefusedWords = TEXTSTRING_BLANK;   // a refused load's words stay only on the page they were said on\n",
+					"to": ""
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the gone map's words are empty",
+			"changes": [
+				{
+					"file": "3dc/avp/language.cpp",
+					"from": "\t\"Not loaded: this save's custom map isn't in avp_rifs/Custom any more, or can't be read.\",\n",
+					"to": "\t\"\",\n"
+				}
+			]
 		}
 	]
 }
