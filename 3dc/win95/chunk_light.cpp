@@ -5,6 +5,7 @@
 //   counted lists are measured against their chunks before they're made
 //   a light's times have to be ones that don't wrap round
 //   a light has to reach somewhere: a range of 0 or less refuses the level
+//   a light's range outside 1 to 2^28 is put at the nearer end, and the level loads, with the log saying so (R-RIF-2, 2026-11-14)
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   one of a level's lights has to be inside the level, as CheckPlace in chunk.hpp says
 //   a light scale's six numbers have to be real numbers no bigger than 2^24 either way
@@ -114,17 +115,32 @@ void Light_Chunk::fill_data_block ( char * data_start)
 }
 
 // A light's range is how far it reaches, in millimetres. The game lights only what's nearer than that, and divides the light's
-// brightness by it. A range of 0 or less would be a light that reaches nothing, so the level is refused instead. The shortest in the
-// game's own levels is 900 for one of a level's lights, and 100 for a placed light. (Added 2026-11-14 by Melanikus for the AvP port.)
-// The longest a range may be is 2^28 millimetres, about 268 kilometres, so that the sums the game makes with it stay whole numbers it
-// can hold. The longest in the game's own levels is 1,024,900. (Added 2026-11-14.)
+// brightness by it. It has to be from 1 millimetre, the shortest that reaches anything, to 2^28 millimetres, about 268 kilometres,
+// so that the sums the game makes with it stay whole numbers it can hold. The shortest in the game's own levels is 900 for one of a
+// level's lights and 100 for a placed light, and the longest 1,024,900. (Added 2026-11-14 by Melanikus for the AvP port.)
+//
+// A range outside that is put at the nearer end, and the level loads (R-RIF-2, ruled 2026-11-14: "We'll default the bad values
+// to their most likely meaning (max/min) and load the map"). So a light of range 0 or less, which some community maps have, reaches
+// 1 millimetre, and one past the longest reaches the longest. The log says which, where, and what it was (ReportFixedValue, chunk.hpp).
+static int const ShortestLightRange = 1;
 static int const LongestLightRange = 1 << 28;
 
-static void CheckLightRange(int range)
+static void FixLightRange(int & range, const char * at, const char * what)
 {
-	if (range <= 0 || range > LongestLightRange)
+	int const was = range;
+
+	if (range < ShortestLightRange)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		range = ShortestLightRange;
+	}
+	else if (range > LongestLightRange)
+	{
+		range = LongestLightRange;
+	}
+
+	if (range != was)
+	{
+		ReportFixedValue(what, at, was, range);
 	}
 }
 
@@ -146,8 +162,8 @@ Light_Chunk::Light_Chunk(Chunk_With_Children * parent, const char * data, size_t
 	light.spread = *((int *) data);
 	data += 4;
 	light.range = *((int *) data);
+	FixLightRange(light.range, data, "a light's range");
 	data += 4;
-	CheckLightRange(light.range);
 
 	light.colour = *((int *) data);
 	data += 4;
@@ -374,7 +390,7 @@ Placed_Object_Light_Chunk::Placed_Object_Light_Chunk(Chunk_With_Children * paren
 	light=*(Placed_Object_Light_Data*) data;
 	data+=sizeof(Placed_Object_Light_Data);
 
-	CheckLightRange(light.range);
+	FixLightRange(light.range, start + offsetof(Placed_Object_Light_Data, range), "a placed light's range");
 
 	// A light's times are in thousandths of a second, and the game multiplies each one by 65536. A bigger number than this wraps round, and a light whose times
 	// all came to nothing would change state for ever, which would hang the game. The largest in the game's own levels is 10,000.
