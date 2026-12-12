@@ -5,8 +5,8 @@
 // off, and the game then sends 0 (sun_light.cpp); the level editor's Sky Map works out the look without its beams on every pixel of its
 // ball (editorPulsarBall.psh). A beam is as wide, at a place, as kJetThin times the size plus kJetWidens times how far along the beam's line
 // the place is, and the beam's light falls away with how far off that line the place is, over that width, squared. Looking straight at the
-// star's middle, both are 0, and 0 over 0 is not a number: a step() of the size times it is still not a number, so the pixel's colour isn't
-// one either.
+// star's middle, both are 0, and 0 over 0 in IEEE numbers, as some cards make it, is not a number: a step() of the size times it is still
+// not a number, so the pixel's colour isn't one either.
 //
 // WHAT IT PROVES, each from one pixel drawn into a picture of floating-point numbers and read back:
 // - a number that isn't one, handed to a shader as it is, comes back as it is (the control of the measure: the picture and the read back
