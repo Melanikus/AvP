@@ -15,6 +15,9 @@
 // - a folder with a level's name.
 // Each must be listed, or left out with the right words in the log, once however often the list is made. The pictures come from a
 // stand-in for the game's picture reader, so one can be too big without making a real picture.
+// Added 2026-12-12 for the AvP port: a map checked once isn't read again while the game runs, unless its file changed (the Custom maps
+// page read every map each time it opened, 1.9 s with a player's 207 maps). The stand-in for the game's file opening counts the maps
+// opened.
 //
 // HOW IT RUNS
 //
@@ -26,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <atomic>
 #include <map>
 #include <string>
 #include <vector>
@@ -80,9 +84,14 @@ extern "C" void *AllocMem(size_t size)
 	return memory;
 }
 
+// How many times the game's code opened a map's file, to check it or to sum it (custom_maps.cpp opens nothing else through avp_fopen).
+// Counted so that two threads can count at once.
+static std::atomic<int> mapFilesOpened(0);
+
 // The game opens its files by a path from its own folder. The test works from inside its own folder, so this is the plain fopen.
 FILE *avp_fopen(const char *name, const char *mode)
 {
+	mapFilesOpened++;
 	return fopen(name, mode);
 }
 
@@ -206,7 +215,8 @@ static Bytes Packed(const Bytes &level)
 	return out;
 }
 
-static const char *const kFiles[] = { "Ab.rif", "A_b.rif", "Gamma.rif", "Delta.rif", "Short.rif", "Huge.rif", "Bigpack.rif", "a.b.rif" };
+static const char *const kFiles[] = { "Ab.rif", "A_b.rif", "Gamma.rif", "Delta.rif", "Short.rif", "Huge.rif", "Bigpack.rif", "a.b.rif",
+	"Epsilon.rif", "Zeta.rif", "Eta.rif" };
 
 // The folder is made beside the program, wherever that is (the program's own path is the first thing it's given), and the test
 // works from inside it, as the game works from inside its own folder.
@@ -394,6 +404,34 @@ static void TestPictures()
 	Check(releases[11] == 1 && releases[12] == 1, "forgetting the pictures lets go of each shown one, once");
 }
 
+// THE SESSION'S CHECKS (added 2026-12-12 for the AvP port): the Custom maps page read and unpacked every map each time it opened, and stood
+// still 1.9 s with a player's 207 maps (measured 2026-12-12). A map checked once isn't read again while the game runs, unless its file
+// changed: another size or time of writing.
+static void TestTheSessionsChecks()
+{
+	puts("A map checked once isn't read again while the game runs:");
+
+	CustomMaps_Find();
+	mapFilesOpened = 0;
+	CustomMaps_Find();
+
+	Check(mapFilesOpened == 0 && CustomMaps_Count() == 2,
+	      "making the list again reads no map, and finds the same two (" + std::to_string(mapFilesOpened.load()) + " opened)");
+
+	// Gamma, a multiplayer map, becomes one for single player, packed: another size
+	Write("avp_rifs\\Custom\\Gamma.rif", Packed(Level(false)));
+	mapFilesOpened = 0;
+	CustomMaps_Find();
+
+	Check(mapFilesOpened == 1 && CustomMaps_Count() == 3 && CustomMaps_Named("Gamma", 6) >= 0,
+	      "a map whose file changed is read again, alone, and listed as it is now (" + std::to_string(mapFilesOpened.load()) + " opened)");
+
+	Write("avp_rifs\\Custom\\Gamma.rif", Level(true));
+	CustomMaps_Find();
+
+	Check(CustomMaps_Count() == 2 && CustomMaps_Named("Gamma", 6) == -1, "and changed back, it's left out again");
+}
+
 int main(int argc, char **argv)
 {
 	(void)argc;
@@ -404,6 +442,7 @@ int main(int argc, char **argv)
 	TestNamesAndLoading();
 	TestSizeAndSum();
 	TestPictures();
+	TestTheSessionsChecks();
 
 	Check(!CustomMaps_Playing(), "nothing is being played until a map is started");
 	CustomMaps_SetPlaying(true);
