@@ -4,6 +4,9 @@
 //   decodes to fewer bytes than it claims; the room for compressed data allows for data that grows when compressed;
 //   the memory for compressing a save comes from AllocateMem, which stops the game with a message if there is none left;
 //   the decoder picks its table entry as an int, which is what the table holds
+// Modified 2026-12-12 for the AvP port:
+//   the decoder's table is its own for each decode, never one shared by all, so two decodes can run at once (the custom maps
+//   page checks maps on a worker while the game may unpack a level of its own)
 #include "stdio.h"
 #include "stdlib.h"
 #include "string.h"
@@ -419,9 +422,11 @@ lpstart:        val  = *source++;
 
 
 /* KJL 17:16:24 17/09/98 - Decompression */
-static int DecodeTable[1<<MAX_DEPTH];
+// The decoding table has one int for each possible code, 1 << MAX_DEPTH of them (8 KB). Each decode makes its own, on its own stack,
+// so nothing is shared between two decodes running at once (it was one static table for all, which two threads would both write).
+static int const DecodeTableSize = 1 << MAX_DEPTH;
 
-static void MakeHuffmanDecodeTable(const int *depth, int depthmax, const unsigned char *list);
+static void MakeHuffmanDecodeTable(const int *depth, int depthmax, const unsigned char *list, int *outtbl);
 static int HuffmanDecode(unsigned char *dest, const int *source, const int *sourceEnd, const int *table, int length);
 
 
@@ -439,11 +444,11 @@ static int HuffmanDecode(unsigned char *dest, const int *source, const int *sour
 	- UncompressedDataSize is negative or larger than the data could hold (every code is at least one bit long,
 	  so n bytes of data decode to at most 8 * n bytes);
 	- the code lengths are negative or do not fill the code space (sum of CodelengthCount[n] << (MAX_DEPTH-1-n)
-	  below 1 << MAX_DEPTH): MakeHuffmanDecodeTable would then run past CodelengthCount and past DecodeTable;
+	  below 1 << MAX_DEPTH): MakeHuffmanDecodeTable would then run past CodelengthCount and past the decoding table;
 	- the data decodes to fewer than UncompressedDataSize bytes (it reaches a code with no symbol first): the rest
 	  of the buffer would be uninitialised, so it is freed.
-	The first four are checked before anything is changed. After them DecodeTable has been rebuilt, which is
-	harmless (every decode rebuilds it first); nothing else outlives a NULL result.
+	The first four are checked before anything is changed. The decoding table is this call's own, so nothing outlives a
+	NULL result.
 	A package written by HuffmanCompression passes all five (its code is a complete Huffman code, and its data holds
 	every symbol). The decoder never reads past the end of the package (it reads zero bits there, which only ever
 	fill the look-ahead after the last code).
@@ -452,6 +457,7 @@ extern char *HuffmanDecompressChecked(const HuffmanPackage *inpackage, int packa
 {
 	unsigned char *uncompressedData = NULL;
 	long long codeSpace = 0;
+	int decodeTable[DecodeTableSize];   // this decode's own (see DecodeTableSize)
 	long long dataBytes;
 
 	if (!inpackage || packageSize < (int)sizeof(HuffmanPackage))
@@ -485,14 +491,14 @@ extern char *HuffmanDecompressChecked(const HuffmanPackage *inpackage, int packa
 	}
 
 	// Step 1: Make the decoding table
-	MakeHuffmanDecodeTable(inpackage->CodelengthCount, MAX_DEPTH, inpackage->ByteAssignment);
+	MakeHuffmanDecodeTable(inpackage->CodelengthCount, MAX_DEPTH, inpackage->ByteAssignment, decodeTable);
 
 	// Step 2: Decode data, reading no further than the end of the package
 	uncompressedData = (unsigned char*)AllocateMemory((size_t)inpackage->UncompressedDataSize+HUFFMAN_SPARE_BYTES);
 	if (uncompressedData)
 	{
 		const int *source = (const int*)(inpackage+1);
-		int decoded = HuffmanDecode(uncompressedData,source,source+(size_t)(dataBytes/4),DecodeTable,inpackage->UncompressedDataSize);
+		int decoded = HuffmanDecode(uncompressedData,source,source+(size_t)(dataBytes/4),decodeTable,inpackage->UncompressedDataSize);
 		if (decoded != inpackage->UncompressedDataSize)
 		{
 			free(uncompressedData);
@@ -505,13 +511,12 @@ extern char *HuffmanDecompressChecked(const HuffmanPackage *inpackage, int packa
 	return (char*)uncompressedData;
 }
 
-static void MakeHuffmanDecodeTable(const int *depth, int depthmax, const unsigned char *list)
+static void MakeHuffmanDecodeTable(const int *depth, int depthmax, const unsigned char *list, int *outtbl)
 {
     int thisdepth, depthbit, repcount, repspace, lenbits, temp, count;
 	int *outp;
     int o = 0;
     const unsigned char *p;
-	int *outtbl = DecodeTable;
 
     lenbits   = 0;
     repcount  = 1 << depthmax;

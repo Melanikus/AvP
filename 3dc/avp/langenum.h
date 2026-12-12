@@ -1594,6 +1594,8 @@ enum TEXTSTRING_ID
 
 	TEXTSTRING_RENDERING_HUDSIZE,
 	TEXTSTRING_RENDERING_HUDSIZE_HELP,
+
+	TEXTSTRING_CUSTOMMAPS_LOOKING,                 // the Custom maps page's map row while its list is still being made (added 2026-12-12)
 	MAX_NO_OF_TEXTSTRINGS
 };
 

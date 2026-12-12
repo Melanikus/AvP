@@ -2,6 +2,10 @@
 // Bobblen (the custom single-player maps follow Bobblen's avp-forever, rewritten).
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   the largest file listed is the largest the level loader reads, one number for both (level_file_sum.h)
+// Modified 2026-12-12 for the AvP port:
+//   a map checked once isn't read again while the game runs, unless its file changed (its size or time of writing); and the Custom maps
+//   page's list is made while the page is up, the maps not checked yet on a thread of their own (custom_maps.h, THE LIST MADE WHILE THE PAGE
+//   IS UP). Opening the page stood still for 1.9 s with 207 maps before, each time
 
 #include "3dc.h"
 #include "custom_maps.h"
@@ -17,7 +21,12 @@
 #include <stdio.h>
 
 #include <algorithm>
+#include <atomic>
+#include <map>
+#include <mutex>
 #include <string>
+#include <system_error>
+#include <thread>
 #include <vector>
 
 extern char LevelName[MAX_PATH];
@@ -169,17 +178,69 @@ static bool ByName(const CustomMapEntry &a, const CustomMapEntry &b)
 	return _stricmp(a.name, b.name) < 0;
 }
 
-void CustomMaps_Find(void)
-{
-	CustomMaps_ForgetPictures();
-	customMaps.clear();
+// ---- THE SESSION'S CHECKS, AND THE LIST MADE WHILE THE PAGE IS UP (added 2026-12-12 for the AvP port; custom_maps.h says why)
+//
+// WHO TOUCHES WHAT. The checking thread only ever touches its own list of files to check (filled before it starts, and never touched by the
+// game's thread while it runs) and the checks it hands back, under a lock that's held only to add one or to take them all. It reads and checks
+// each file with CheckTheMap, the same code CustomMaps_Find runs, which touches nothing but the check it's given (the unpacker keeps no table
+// between two unpackings: huffman.cpp). It never writes the log, the list or a picture: the game's thread does that, as it takes the checks.
+//
+//      game's thread                                      the checking thread
+//      -------------                                      -------------------
+//      StartFinding: looks in the folder; the maps
+//      checked before go on the list; the rest -- starts --> reads and checks each, one at a time
+//      KeepFinding, each frame: takes the checks  <-------- hands each check back, under the lock
+//      made since, says the ones left out, puts the            |
+//      ones for single player on the list                     says it's done, last
+//
+//      CheckAhead, as the main menus come up: the same thread for the maps not checked yet, with no list made; StartFinding
+//      or Find takes its checks
+//
+//      a new StartFinding or Find, or the game's end: asks it to stop after the map it's on, and waits for it
+//
+// IF NO THREAD CAN BE STARTED, the maps are checked there and then, as CustomMaps_Find does.
 
+// One .rif file found in the folder, and what checking it found
+struct CustomMapCheck
+{
+	char name[kCustomMapNameMost + 1];   // its name, checked against the rule (custom_map_name.h)
+	long long fileBytes;                 // its size and its time of writing, as the folder's listing gave them: the same name, size and time
+	__time64_t written;                  // are taken for the same file
+	LevelKind kind;                      // what it is, once checked
+	const char *why;                     // why it's left out, when it can't be used: words that never change, never a copy
+};
+
+// Reads one map and tells what it is. Touches nothing but the check it's given, so it can run on the checking thread.
+static void CheckTheMap(CustomMapCheck *check)
+{
+	std::vector<unsigned char> level;
+	const char *why = "";
+
+	check->kind = kLevelKindUnreadable;
+	check->why = "";
+
+	if (!ReadLevel(std::string("avp_rifs/Custom/") + check->name + ".rif", level, &why))
+	{
+		check->why = why;
+		return;
+	}
+
+	LevelKindRefusal refusal = kLevelRefusedNot;
+
+	check->kind = LevelKind_Of(level.data(), level.size(), &refusal);
+	check->why = check->kind == kLevelKindUnreadable ? RefusalWords(refusal) : "";
+}
+
+// The folder's .rif files, each with its checked name, its size and its time of writing. A file whose name breaks the rule is said, and left out.
+static std::vector<CustomMapCheck> LookInTheFolder(void)
+{
+	std::vector<CustomMapCheck> files;
 	struct __finddata64_t found;
 	intptr_t const search = _findfirst64("avp_rifs/Custom/*.rif", &found);
 
 	if (search == -1)
 	{
-		return;
+		return files;
 	}
 
 	do
@@ -189,50 +250,316 @@ void CustomMaps_Find(void)
 			continue;
 		}
 
-		CustomMapEntry entry;
+		CustomMapCheck file;
 
 		// The file name ends within its own room in the found data, as the C library promises, and is checked against the rule anyway
-		if (!CustomMapName_FromFileName(found.name, sizeof(found.name), entry.name, sizeof(entry.name)))
+		if (!CustomMapName_FromFileName(found.name, sizeof(found.name), file.name, sizeof(file.name)))
 		{
 			found.name[sizeof(found.name) - 1] = 0;
 			SayLeftOut(found.name, "its name breaks the rule for a map's name (see custom_map_name.h)");
 			continue;
 		}
 
-		std::vector<unsigned char> level;
-		const char *why = "";
-
-		if (!ReadLevel(std::string("avp_rifs/Custom/") + entry.name + ".rif", level, &why))
-		{
-			SayLeftOut(entry.name, why);
-			continue;
-		}
-
-		LevelKindRefusal refusal = kLevelRefusedNot;
-		LevelKind const kind = LevelKind_Of(level.data(), level.size(), &refusal);
-
-		if (kind == kLevelKindUnreadable)
-		{
-			SayLeftOut(entry.name, RefusalWords(refusal));
-			continue;
-		}
-
-		if (kind == kLevelKindMultiplayer)
-		{
-			continue; // a multiplayer map, which is listed where multiplayer maps are, and isn't worth a line here
-		}
-
-		entry.picture = MISSING_TEXTURE;
-		entry.pictureTried = false;
-		entry.sumTried = false;
-		entry.sumIsGood = false;
-		customMaps.push_back(entry);
+		file.fileBytes = found.size;
+		file.written = found.time_write;
+		file.kind = kLevelKindUnreadable;
+		file.why = "";
+		files.push_back(file);
 	}
 	while (_findnext64(search, &found) == 0);
 
 	_findclose(search);
 
+	return files;
+}
+
+// THE SESSION'S CHECKS: each map checked while the game runs, by its name in capitals (Windows takes Map.rif and map.rif for one file). Only
+// the game's thread touches them. Never written to a file: a new run of the game checks every map again.
+static std::map<std::string, CustomMapCheck> checksThisSession;
+
+static std::string SessionKey(const char *name)
+{
+	std::string key(name);
+
+	for (size_t i = 0; i < key.size(); i++)
+	{
+		key[i] = CustomMapName_Upper(key[i]);
+	}
+
+	return key;
+}
+
+// Fills in what the file was found to be, when it was checked before in this run of the game and hasn't changed since (the same size and
+// time of writing). False for one never checked, or changed.
+static bool CheckedBefore(CustomMapCheck *file)
+{
+	std::map<std::string, CustomMapCheck>::const_iterator const found = checksThisSession.find(SessionKey(file->name));
+
+	if (found == checksThisSession.end() || found->second.fileBytes != file->fileBytes || found->second.written != file->written)
+	{
+		return false;
+	}
+
+	file->kind = found->second.kind;
+	file->why = found->second.why;
+
+	return true;
+}
+
+static void KeepTheCheck(const CustomMapCheck &check)
+{
+	checksThisSession[SessionKey(check.name)] = check;
+}
+
+// A checked map goes on the list when it's made for single player. One that can't be used is said in the log, once however often it's checked.
+static void ListTheMap(const CustomMapCheck &check)
+{
+	if (check.kind == kLevelKindUnreadable)
+	{
+		SayLeftOut(check.name, check.why);
+		return;
+	}
+
+	if (check.kind == kLevelKindMultiplayer)
+	{
+		return; // a multiplayer map, which is listed where multiplayer maps are, and isn't worth a line here
+	}
+
+	CustomMapEntry entry;
+
+	memcpy(entry.name, check.name, sizeof(entry.name));
+	entry.picture = MISSING_TEXTURE;
+	entry.pictureTried = false;
+	entry.sumTried = false;
+	entry.sumIsGood = false;
+	customMaps.push_back(entry);
+}
+
+// THE CHECKING THREAD, and everything it touches, in one: at the game's end its going stops the thread, and waits for it, before any of its
+// parts are let go.
+class CustomMapsChecker
+{
+public:
+	CustomMapsChecker() : stop(false), done(false) {}
+
+	~CustomMapsChecker()
+	{
+		Stop();
+	}
+
+	// Starts checking these files on a thread of its own, after stopping one that's running. False when no thread can be had: nothing is checked
+	bool Start(const std::vector<CustomMapCheck> &files)
+	{
+		Stop();
+		toCheck = files;
+		done.store(false, std::memory_order_release);
+
+		try
+		{
+			thread = std::thread(&CustomMapsChecker::Run, this);
+			return true;
+		}
+		catch (const std::system_error &)
+		{
+			toCheck.clear();
+			done.store(true, std::memory_order_release);
+			return false;
+		}
+	}
+
+	// Asks the thread to stop after the map it's checking, and waits for it to end. Its checks wait to be taken. Safe at any time, as often as wanted.
+	void Stop()
+	{
+		stop.store(true, std::memory_order_release);
+
+		if (thread.joinable())
+		{
+			thread.join();
+		}
+
+		stop.store(false, std::memory_order_release);
+		toCheck.clear();
+	}
+
+	// The checks made since the last time, in the order they were made
+	std::vector<CustomMapCheck> TakeTheChecks()
+	{
+		std::vector<CustomMapCheck> taken;
+		std::lock_guard<std::mutex> hold(lock);
+
+		taken.swap(checked);
+
+		return taken;
+	}
+
+	// Whether the thread is still checking
+	bool Running() const
+	{
+		return thread.joinable() && !done.load(std::memory_order_acquire);
+	}
+
+	// Whether the thread is still checking, or has checks not taken yet
+	bool Busy()
+	{
+		if (Running())
+		{
+			return true;
+		}
+
+		std::lock_guard<std::mutex> hold(lock);
+
+		return !checked.empty();
+	}
+
+private:
+	void Run()
+	{
+		for (size_t i = 0; i < toCheck.size() && !stop.load(std::memory_order_acquire); i++)
+		{
+			CustomMapCheck check = toCheck[i];
+
+			CheckTheMap(&check);
+
+			std::lock_guard<std::mutex> hold(lock);
+
+			checked.push_back(check);
+		}
+
+		// Last of all, so that every check is handed back before the game's thread can see it's done
+		done.store(true, std::memory_order_release);
+	}
+
+	std::vector<CustomMapCheck> toCheck;   // the thread's own while it runs
+	std::vector<CustomMapCheck> checked;   // handed back, under the lock
+	std::mutex lock;
+	std::thread thread;
+	std::atomic<bool> stop;
+	std::atomic<bool> done;
+};
+
+static CustomMapsChecker checker;
+
+// Stops the checking thread, and keeps what it checked for the session. None of it goes on the list: the list is made again after this.
+static void StopChecking(void)
+{
+	checker.Stop();
+
+	std::vector<CustomMapCheck> const taken = checker.TakeTheChecks();
+
+	for (size_t i = 0; i < taken.size(); i++)
+	{
+		KeepTheCheck(taken[i]);
+	}
+}
+
+void CustomMaps_Find(void)
+{
+	StopChecking();
+	CustomMaps_ForgetPictures();
+	customMaps.clear();
+
+	std::vector<CustomMapCheck> files = LookInTheFolder();
+
+	for (size_t i = 0; i < files.size(); i++)
+	{
+		if (!CheckedBefore(&files[i]))
+		{
+			CheckTheMap(&files[i]);
+			KeepTheCheck(files[i]);
+		}
+
+		ListTheMap(files[i]);
+	}
+
 	std::sort(customMaps.begin(), customMaps.end(), ByName);
+}
+
+void CustomMaps_StartFinding(void)
+{
+	StopChecking();
+	CustomMaps_ForgetPictures();
+	customMaps.clear();
+
+	std::vector<CustomMapCheck> files = LookInTheFolder();
+	std::vector<CustomMapCheck> toCheck;
+
+	for (size_t i = 0; i < files.size(); i++)
+	{
+		if (CheckedBefore(&files[i]))
+		{
+			ListTheMap(files[i]);
+		}
+		else
+		{
+			toCheck.push_back(files[i]);
+		}
+	}
+
+	// No thread to be had: they're checked here, as CustomMaps_Find does
+	if (!toCheck.empty() && !checker.Start(toCheck))
+	{
+		for (size_t i = 0; i < toCheck.size(); i++)
+		{
+			CheckTheMap(&toCheck[i]);
+			KeepTheCheck(toCheck[i]);
+			ListTheMap(toCheck[i]);
+		}
+	}
+
+	std::sort(customMaps.begin(), customMaps.end(), ByName);
+}
+
+bool CustomMaps_KeepFinding(void)
+{
+	std::vector<CustomMapCheck> const taken = checker.TakeTheChecks();
+	size_t const listed = customMaps.size();
+
+	for (size_t i = 0; i < taken.size(); i++)
+	{
+		KeepTheCheck(taken[i]);
+		ListTheMap(taken[i]);
+	}
+
+	if (customMaps.size() == listed)
+	{
+		return false;
+	}
+
+	std::sort(customMaps.begin(), customMaps.end(), ByName);
+
+	return true;
+}
+
+bool CustomMaps_StillFinding(void)
+{
+	return checker.Busy();
+}
+
+void CustomMaps_CheckAhead(void)
+{
+	if (checker.Running())
+	{
+		return;
+	}
+
+	StopChecking();
+
+	std::vector<CustomMapCheck> files = LookInTheFolder();
+	std::vector<CustomMapCheck> toCheck;
+
+	for (size_t i = 0; i < files.size(); i++)
+	{
+		if (!CheckedBefore(&files[i]))
+		{
+			toCheck.push_back(files[i]);
+		}
+	}
+
+	// No thread to be had: none is checked ahead, and the page checks them as it opens
+	if (!toCheck.empty())
+	{
+		checker.Start(toCheck);
+	}
 }
 
 // Reads the whole file a piece at a time, and stops at the most a level may be: a file can have grown since the list was made.

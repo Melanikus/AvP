@@ -1,4 +1,8 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   the Custom maps page comes up at once and its list fills while it is up (custom_maps.h, THE LIST MADE WHILE THE PAGE IS UP); before,
+//   the page stood still while every map was read, 1.9 s with 207 maps, each time it opened; and the maps are checked from the moment
+//   the main menus come up
 // Modified 2026-12-11 for the AvP port:
 //   a custom map's save whose map is gone says so where the help line is, on the page that's up, until the page changes (AvP #419);
 //   before, the load was refused with only a line in the log, and the player saw nothing happen
@@ -319,8 +323,12 @@ extern int CustomMapSpecies;
 extern int CustomMapDifficulty;
 extern texID_t MISSING_TEXTURE; // d3_func.cpp: what a picture that can't be read gives back
 
-// The names the Custom maps page's map row shows, as the row wants them: the list's own names, or one line saying there are none
+// The names the Custom maps page's map row shows, as the row wants them: the list's own names, or one line saying they're still being looked
+// for or that there are none. They point into the list, so they're made again each time it changes (MakeTheCustomMapRow).
 static std::vector<char *> customMapRowNames;
+static bool customMapRowWhileLooking = false;   // the row was made while maps were still being checked
+static void MakeTheCustomMapRow(void);
+static void CustomMapsPage_Frame(void);
 static void RenderKeyConfigurationMenu(void);
 static void RenderUserProfileSelectMenu(void);
 static void RenderLoadGameMenu(void);
@@ -1389,6 +1397,10 @@ int AvP_MainMenus(void)
 	
 	TimeStampedMessage("start of menus");
 
+	// The custom maps not checked yet in this run of the game, or changed since, are checked from now, on a thread of their own, so the
+	// Custom maps page has them all when it opens (custom_maps.h; added 2026-12-12)
+	CustomMaps_CheckAhead();
+
 	// start background FMV
 	StartMenuBackgroundFmv();
 
@@ -2168,6 +2180,12 @@ extern void AvP_UpdateMenus(void)
 	// A host waiting for the server, and the line under the rows (added 2026-11-10, PO's rulings Q3 and Q4)
 	HostWaitFrame();
 
+	// The Custom maps page's list fills while it is up: the maps checked since the last frame join it (added 2026-12-12)
+	if (AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_CUSTOMMAPS)
+	{
+		CustomMapsPage_Frame();
+	}
+
 	// The host page adds up each line's players from the find's games, when they come (added 2026-11-11, in place of the Host on row)
 	if (AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_HOST_ON)
 	{
@@ -2680,24 +2698,12 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 
 		case AVPMENU_CUSTOMMAPS:
 		{
-			// Found afresh each time the page opens, so a map added while the game runs shows up
-			CustomMaps_Find();
-
-			customMapRowNames.clear();
-
-			for (int i = 0; i < CustomMaps_Count(); i++)
-			{
-				customMapRowNames.push_back(const_cast<char *>(CustomMaps_Name(i)));
-			}
-
-			if (customMapRowNames.empty())
-			{
-				customMapRowNames.push_back(GetTextString(TEXTSTRING_CUSTOMMAPS_NONE));
-			}
+			// Found afresh each time the page opens, so a map added while the game runs shows up. The page comes up at once: the maps
+			// checked before are listed now, and the rest join the list as they're checked (CustomMapsPage_Frame)
+			CustomMaps_StartFinding();
+			MakeTheCustomMapRow();
 
 			AVPMENU_ELEMENT *const mapRow = &AvPMenus.MenuElements[0];
-			mapRow->TextSliderStringPointer = customMapRowNames.data();
-			mapRow->MaxSliderValue = (int)customMapRowNames.size() - 1;
 
 			// The last choice stays, if it's still one of them
 			if (CustomMapToPlay < 0 || CustomMapToPlay > mapRow->MaxSliderValue)
@@ -3300,6 +3306,55 @@ static void RenderMenu(void)
 			DrawAvPMenuGfx(coopPicture, MENU_CENTREX, kMenuPictureTop, ONE_FIXED, AVPMENUFORMAT_CENTREJUSTIFIED);
 		}
 	}
+}
+
+// The Custom maps page's map row: the list's names, or one line saying the maps are still being looked for, or that there are none
+static void MakeTheCustomMapRow(void)
+{
+	customMapRowNames.clear();
+
+	for (int i = 0; i < CustomMaps_Count(); i++)
+	{
+		customMapRowNames.push_back(const_cast<char *>(CustomMaps_Name(i)));
+	}
+
+	customMapRowWhileLooking = CustomMaps_StillFinding();
+
+	if (customMapRowNames.empty())
+	{
+		customMapRowNames.push_back(GetTextString(customMapRowWhileLooking ? TEXTSTRING_CUSTOMMAPS_LOOKING : TEXTSTRING_CUSTOMMAPS_NONE));
+	}
+
+	AVPMENU_ELEMENT *const mapRow = &AvPMenus.MenuElements[0];
+	mapRow->TextSliderStringPointer = customMapRowNames.data();
+	mapRow->MaxSliderValue = (int)customMapRowNames.size() - 1;
+}
+
+// Each frame of the Custom maps page: the maps checked since the last frame join the list, and the row is made again when the list changed, or
+// when the last maps have been checked (its "Looking for maps..." becomes "None found"). The chosen map stays chosen by its name: maps
+// joining the list can move its number.
+static void CustomMapsPage_Frame(void)
+{
+	// The usual frame, once every map is checked and the row says so: nothing to do
+	if (!customMapRowWhileLooking && !CustomMaps_StillFinding())
+	{
+		return;
+	}
+
+	const char *const chosen = CustomMaps_Name(CustomMapToPlay);
+	std::string const chosenName = chosen ? chosen : "";
+	bool const listChanged = CustomMaps_KeepFinding();
+
+	if (!listChanged && CustomMaps_StillFinding() == customMapRowWhileLooking)
+	{
+		return;
+	}
+
+	MakeTheCustomMapRow();
+
+	int const place = chosenName.empty() ? -1 : CustomMaps_Named(chosenName.c_str(), chosenName.size() + 1);
+
+	CustomMapToPlay = place >= 0 ? place : 0;
 }
 
 // The chosen custom map's own picture, under the title. A map with none shows nothing there. custom_maps.cpp keeps a picture
