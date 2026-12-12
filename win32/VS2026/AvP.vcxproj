@@ -152,6 +152,7 @@
            (DEP) refuses to run memory that holds data. Neither changes what the game does. -->
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
       <DataExecutionPrevention>true</DataExecutionPrevention>
+      <LargeAddressAware>true</LargeAddressAware>   <!-- 4 GB of addresses, as the Release build: see the words there -->
       <TargetMachine>MachineX86</TargetMachine>
     </Link>
     <Bscmake>
@@ -248,6 +249,10 @@
            (DEP) refuses to run memory that holds data. Neither changes what the game does. -->
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
       <DataExecutionPrevention>true</DataExecutionPrevention>
+      <!-- LargeAddressAware (added 2026-12-12 for the AvP port): on 64-bit Windows this 32-bit program may use 4 GB of addresses, not 2 GB, so
+           a big level, with its pictures and sounds, has twice the room before memory runs out. An address from 2 GB up is below 0 when read as a
+           signed int, so code must never keep an address in an int, or compare two addresses as ints. -->
+      <LargeAddressAware>true</LargeAddressAware>
       <TargetMachine>MachineX86</TargetMachine>
     </Link>
     <Bscmake>
