@@ -695,8 +695,9 @@ inline void FixPlacePart(int & part, int farthest, const char * at, const char *
 
 // Like CheckPlace's rule, but a place farther out than farthest along any of x, y and z is put at farthest on that axis, and the level
 // loads (R-RIF-2, ruled 2026-11-14: "We'll default the bad values to their most likely meaning (max/min) and load the map").
-// It's for the places the ruling names, each with the bound its own uses need: a level's light (chunk_light.cpp says why its bound is
-// 2^25). Every other place still refuses the level through CheckPlace. at is where the place's bytes start in the level being read;
+// It's for the places we chose to hold, each with the bound its own uses need: a level's light (chunk_light.cpp says why its bound is
+// 2^25), and an area switch's box and where a fragment type's pieces start, at FarthestPlace (strategy_chunk.cpp, chunk_fragments.cpp;
+// 2026-12-12, R-RIF-2 item 7). Every other place still refuses the level through CheckPlace. at is where the place's bytes start in the level being read;
 // x, y and z follow one another there as they do in the place itself, so each one's bytes are found the same way. (Added 2026-11-14
 // by Melanikus.)
 template <class Place>

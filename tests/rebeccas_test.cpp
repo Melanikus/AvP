@@ -5059,6 +5059,15 @@ static void TestPlaces()
 			continue;
 		}
 
+		// Nor is an area switch's box, or where a fragment type's pieces start: each is put at the farthest, and the level loads, the log
+		// saying so (checked below). (Changed 2026-12-12 for R-RIF-2 item 7: five maps of the community's pack have them far out.)
+		if (rows[i].accepted == AreaSwitchBottomAccepted || rows[i].accepted == AreaSwitchTopAccepted || rows[i].accepted == PiecesAccepted)
+		{
+			Check(rows[i].accepted(PlaceAt(sign * past[0], sign * past[1], sign * past[2])),
+				(what + " a millimetre past the farthest loads, put at the farthest").c_str());
+			continue;
+		}
+
 		Check(!rows[i].accepted(PlaceAt(sign * past[0], sign * past[1], sign * past[2])),
 			(what + " a millimetre past the farthest is refused: it would be outside the level").c_str());
 	}
@@ -5115,6 +5124,38 @@ static void TestPlaces()
 			"a file of 25 lights past 2^25 writes 20 lines of them, and one more that says the rest aren't written");
 		Check(logLines == MostHeldLinesPerLevel + 2 && logLastLine.find("level file: 25 values held and pieces left out in all") == 0,
 			"  and, let go, one that says there were 25 in all");
+	}
+
+	// An area switch as a community map, EscapeB.RIF, has one, its 80 bytes as the file gives them: 8 short of its kind's 88, with no
+	// spare numbers at its end, and its box's least corner at z 1,886,743,401 and its most at x 1,230,122,546. It loads, the box put
+	// at the farthest, and the log says so: one line for each corner held, and one for the bytes short. An area switch 4 or 12 bytes
+	// short is still refused: only the two spare numbers may be missing. (Added 2026-12-12 for R-RIF-2 item 7.)
+	{
+		int const escape[20] = { StratAreaSwitch, 0, 0, 0, 1, 0, 0, 1, 614042684, 5844193, 1, 0, 0, (int)0x80000000,
+		                         11403648, 18874, 1886743401, 1230122546, 77, 16777216 };
+
+		ForgetTheLog();
+		Check(StrategyAccepted((char const *)escape, sizeof(escape)) && logLines == 3 && logLastLine.find("is 8 bytes short") != std::string::npos,
+		      "an area switch 8 bytes short with its box far out, as EscapeB.RIF has one, loads, and the log says so in three lines");
+
+		alignas(int) static char area[128];
+		int const kind = StratAreaSwitch;
+		size_t const full = StrategySizeOfKind(StratAreaSwitch);
+
+		memset(area, 0, sizeof(area));
+		memcpy(area, &kind, sizeof(kind));
+		Check(!StrategyAccepted(area, full - 4) && !StrategyAccepted(area, full - 12), "an area switch 4 or 12 bytes short is still refused");
+	}
+
+	// Where a fragment type's pieces start, a millimetre past the farthest: put at it, and the log says so once (added 2026-12-12)
+	{
+		alignas(int) static char piece[64];
+
+		memset(piece, 0, sizeof(piece));
+		PutPlace(piece + 8, PlaceAt(0, farthest + 1, 0));
+		ForgetTheLog();
+		Check(ChunkAccepted(MakeChunk<Fragment_Type_Shape_Chunk>, piece, 32) && LoggedOneFix("is now 16777216"),
+		      "where a fragment type's pieces start, a millimetre past the farthest, loads put at it, and the log says so once");
 	}
 }
 
