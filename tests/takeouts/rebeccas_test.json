@@ -642,7 +642,7 @@
 		{"name":"TURNS: a track's first turn isn't looked at","changes":[{"file":"3dc/win95/chunk_object.cpp","from":"\t\tCheckTurn(sections[i].quat_start);\n","to":""}]},
 		{"name":"TURNS: a track's last turn isn't looked at","changes":[{"file":"3dc/win95/chunk_object.cpp","from":"\t\tCheckTurn(sections[i].quat_end);\n","to":""}]},
 		{"name":"TURNS: an object's other turns aren't looked at","changes":[{"file":"3dc/win95/chunk_object.cpp","from":"\t\tCheckTurn(locations[i].orientation);\n","to":""}]},
-		{"name":"TURNS: a particle generator's turn isn't looked at","changes":[{"file":"3dc/avp/win95/avp_chunk.cpp","from":"\tCheckTurn(orientation);\n","to":""}]},
+		{"name":"TURNS: a particle generator's turn isn't looked at","changes":[{"file":"3dc/avp/win95/avp_chunk.cpp","from":"\tFixTurn(orientation, data - sizeof(ChunkQuat), \"a particle generator's turn\");\n","to":""}]},
 		{"name":"TURNS: a dummy object's turn isn't looked at","changes":[{"file":"3dc/win95/chunk_dummy.cpp","from":"\tCheckTurn(orientation);\n","to":""}]},
 		{"name":"TURNS: a hierarchy frame's turn isn't looked at","changes":[{"file":"3dc/win95/animation_objects.cpp","from":"\t\t\tCheckTurn(seq->frames[j].orientation);\n","to":""}]},
 		{"name":"TURNS: an animation frame's turn isn't looked at","changes":[{"file":"3dc/win95/animation_objects.cpp","from":"\tCheckPlace(transform);\n\tCheckTurn(orientation);\n","to":"\tCheckPlace(transform);\n"}]},

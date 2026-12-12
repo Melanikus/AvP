@@ -35,12 +35,15 @@
 //   them, would take more memory than one level may have (2026-12-06)
 //   added ReportFixedValue, which writes to the log a value the reader put inside what's safe (R-RIF-2), and where it was
 //   added FixPlace, which puts a place past FarthestPlace at it, along each axis, and says so (R-RIF-2: a level's light)
+//   added FixTurn, which puts a turn's parts where they're safe, and makes one of next to no length no turn (R-RIF-2: a particle
+//   generator's turn)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
 
 	#include <string.h>
 	#include <type_traits>
+	#include <math.h>
 	#include "real_numbers.h"
 	#include "3dc.h"
 	#include "mem3dc.h" // for debug new and delete
@@ -804,6 +807,88 @@ inline void CheckTurn(Turn const & turn)
 	if (!TurnPartFits(turn.x) || !TurnPartFits(turn.y) || !TurnPartFits(turn.z) || !TurnPartFits(turn.w))
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	}
+}
+
+// One part of a turn, put where it's safe, with the log saying so if it moved. NaN points no way at all, so its nearest meaning is 0.
+// Endless, or a real number past -2 or 2, goes to -2 or 2 by its sign. NaN and endless are told by their bits (real_numbers.h), as the
+// game's fast arithmetic isn't promised to compare them properly; only a real number is compared. (Added 2026-11-14 by Melanikus for
+// the AvP port, R-RIF-2.)
+inline void FixTurnPart(float & part, const char * at, const char * what)
+{
+	float const was = part;
+
+	if (IsNaN(part))
+	{
+		part = 0.0f;
+	}
+	else if (IsNaNOrEndless(part))
+	{
+		unsigned int bits;
+		memcpy(&bits, &part, sizeof(bits));
+		part = (bits >> 31) ? -2.0f : 2.0f;
+	}
+	else if (part < -2.0f)
+	{
+		part = -2.0f;
+	}
+	else if (part > 2.0f)
+	{
+		part = 2.0f;
+	}
+
+	unsigned int wasBits, nowBits;
+	memcpy(&wasBits, &was, sizeof(wasBits));
+	memcpy(&nowBits, &part, sizeof(nowBits));
+
+	// Compared as bits, so a NaN that became 0 counts as a change
+	if (wasBits != nowBits)
+	{
+		ReportFixedValue(what, at, was, part);
+	}
+}
+
+// The same rule as CheckTurn's, but each part that doesn't fit is put where it's safe (FixTurnPart), and the level loads (R-RIF-2,
+// ruled 2026-11-14: "We'll default the bad values to their most likely meaning (max/min) and load the map"). Then a turn whose
+// length is next to nothing, which two community maps' particle generators have, can't say which way anything faces, so it becomes no
+// turn at all: x, y and z 0 and w 1. "Next to nothing" is a length below a millionth: every part is a real number from -2 to 2 by then,
+// so the sum of their squares is too, and comparing it is safe. It's for the turns the ruling names, a particle generator's; every
+// other turn still refuses the level through CheckTurn. at is where the turn's bytes start in the level being read; its parts follow
+// one another there as they do in the turn itself. (Added 2026-11-14 by Melanikus for the AvP port.)
+template <class Turn>
+inline void FixTurn(Turn & turn, const char * at, const char * what)
+{
+	static_assert(std::is_same<decltype(turn.x), float>::value && std::is_same<decltype(turn.y), float>::value &&
+		std::is_same<decltype(turn.z), float>::value && std::is_same<decltype(turn.w), float>::value,
+		"FixTurn is for a turn kept as four floats");
+
+	const char * const start = (const char *)&turn;
+	char part[96];
+
+	_snprintf(part, sizeof(part) - 1, "%s, its x", what);
+	part[sizeof(part) - 1] = 0;
+	FixTurnPart(turn.x, at + ((const char *)&turn.x - start), part);
+	_snprintf(part, sizeof(part) - 1, "%s, its y", what);
+	part[sizeof(part) - 1] = 0;
+	FixTurnPart(turn.y, at + ((const char *)&turn.y - start), part);
+	_snprintf(part, sizeof(part) - 1, "%s, its z", what);
+	part[sizeof(part) - 1] = 0;
+	FixTurnPart(turn.z, at + ((const char *)&turn.z - start), part);
+	_snprintf(part, sizeof(part) - 1, "%s, its w", what);
+	part[sizeof(part) - 1] = 0;
+	FixTurnPart(turn.w, at + ((const char *)&turn.w - start), part);
+
+	double const lengthSquared = (double)turn.x * turn.x + (double)turn.y * turn.y + (double)turn.z * turn.z + (double)turn.w * turn.w;
+
+	if (lengthSquared < 1e-12)
+	{
+		_snprintf(part, sizeof(part) - 1, "%s, its length, made no turn", what);
+		part[sizeof(part) - 1] = 0;
+		ReportFixedValue(part, at, sqrt(lengthSquared), 1.0);
+		turn.x = 0.0f;
+		turn.y = 0.0f;
+		turn.z = 0.0f;
+		turn.w = 1.0f;
 	}
 }
 
