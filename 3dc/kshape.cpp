@@ -9,6 +9,8 @@
 // Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
 //   the level editor's lines (R_SetEditorDrawPolylines): a polygon the level loader made a line, because its picture can't be had (I_Polyline), is drawn as white lines, the way
 //   inteng draws it, where the game leaves it out. The game never sets it
+// Modified 2026-11-14 by Melanikus for the AvP port:
+//   a point's light from the lights around it is only worked out for a light whose range is above 0, so it never divides by 0
 // Modified 2026-11-07 by Melanikus for the AvP port:
 //   two commented-out calls to DecalWithinFrustum are gone, with the function (see frustum.cpp)
 //   the shoulder lamp's place on the light list carries its own aim, and whether it was a real light is worked out again each frame
@@ -5914,7 +5916,10 @@ int LightIntensityAtPoint(VECTORCH *pointPtr)
 				disp.vz -= pointPtr->vz;
 				dist = Approximate3dMagnitude(&disp);
 
-				if (dist < lptr->LightRange) {
+				// It divides by the light's range, so only for a range above 0. A level that loads can still have a light of range 0 here: a
+				// level at a scale below 1 makes a range of 1 into 0 (R-RIF-2; the bounds trace, 2026-11-14), and such a light reaches nothing.
+				// It's asked first, so the division never depends on the distance being what it should be. (Added 2026-11-14 by Melanikus.)
+				if (lptr->LightRange > 0 && dist < lptr->LightRange) {
 					intensity += WideMulNarrowDiv(lptr->LightBright, lptr->LightRange - dist, lptr->LightRange);
 				}
 			}

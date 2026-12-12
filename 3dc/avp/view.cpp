@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-11-14 by Melanikus for the AvP port:
+//   a light whose range is 0 or less has no brightness over its range, and nothing is divided by it
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   angles from a save file are kept between 0 and 4095 before a sine or cosine lookup, and an object's light
 //   list has room for every light;
@@ -841,8 +843,10 @@ void UpdateObjectLights(DISPLAYBLOCK *dptr)
 		{
 			CopyVector(&dptr->ObWorld, &lptr->LightWorld);
      	}
-		LOCALASSERT(lptr->LightRange!=0);
-		lptr->BrightnessOverRange = DIV_FIXED(MUL_FIXED(lptr->LightBright,LightScale),lptr->LightRange);
+		// A light whose range is 0 or less reaches nothing, so it has no brightness over its range, and nothing is divided by it. A level
+		// that loads can have one: a level at a scale below 1 makes a range of 1 into 0 (R-RIF-2; the bounds trace, 2026-11-14). So it isn't
+		// a mistake to assert on any more. (Changed 2026-11-14 by Melanikus for the AvP port: it divided, and asserted in a debug build.)
+		lptr->BrightnessOverRange = (lptr->LightRange > 0) ? DIV_FIXED(MUL_FIXED(lptr->LightBright,LightScale),lptr->LightRange) : 0;
 	}
 }
 
