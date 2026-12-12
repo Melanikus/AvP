@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
-//   added LevelScaleLeast and LevelScaleMost, the least and most scale a level may give, held as it's read
+//   added LevelScaleLeast and LevelScaleMost, the least and most scale a level may give, held as it's read, and LevelScaleWithin, the
+//   one rule that holds it, for the reader and the level editor
 // Modified 2026-12-06 for the AvP port:
 //   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -91,6 +92,20 @@ constexpr double LevelScaleMost = 16.0;
 
 static_assert(2.0 * FarthestPlace * LevelScaleMost <= 536870912.0 && 2.0 * FarthestPlace / LevelScaleLeast <= 536870912.0,
               "a light's place at the most or the least scale has to stay within 2^29");
+
+// A real scale above 0, held from LevelScaleLeast to LevelScaleMost; any other is given back as it is, for whoever asks to refuse it.
+// The reader holds the scale a level gives with this (environment_chunk.cpp), and the level editor holds with it a scale it reads from
+// its own copy of a level's bytes, so the two can't disagree. Whether it's a real number is told from its bits (real_numbers.h), as
+// the game's fast arithmetic (/fp:fast) isn't promised to compare NaN properly. (Added 2026-12-12 for the AvP port.)
+inline double LevelScaleWithin(double scale)
+{
+	if (!IsRealNumber(scale) || !(scale > 0.0))
+	{
+		return scale;
+	}
+
+	return scale > LevelScaleMost ? LevelScaleMost : (scale < LevelScaleLeast ? LevelScaleLeast : scale);
+}
 
 class Environment_Scale_Chunk : public Chunk
 {

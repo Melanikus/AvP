@@ -168,17 +168,10 @@ static double LevelScaleHeld(const char * sdata)
 {
 	double const read = *((double const *) sdata);
 
-	// Whether it's NaN or endless is told from its bits (real_numbers.h), because the game is built with the compiler's fast rules for
-	// fractions (/fp:fast), under which a comparison isn't promised to treat NaN as it should. Only a real number is then compared. One
-	// that isn't a real number above 0 is given back as it is, for the constructor to refuse.
-	if (!IsRealNumber(read) || !(read > 0.0))
-	{
-		return read;
-	}
+	// one that isn't a real number above 0 is given back as it is, for the constructor to refuse (LevelScaleWithin, environment_chunk.hpp)
+	double const held = LevelScaleWithin(read);
 
-	double const held = read > LevelScaleMost ? LevelScaleMost : (read < LevelScaleLeast ? LevelScaleLeast : read);
-
-	if (held != read)
+	if (IsRealNumber(read) && held != read)
 	{
 		ReportFixedValue("a level's scale (ENVSDSCL)", sdata, read, held);
 	}
