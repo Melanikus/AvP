@@ -183,10 +183,18 @@ namespace
 		}
 	};
 
-	// The shader <fileName> compiled: from the source's text when one is set (D3DXCompileShader, the in-memory form of the call below), else from its file as always
+	// The shader <fileName> compiled: from the source's text when one is set (D3DXCompileShader, the in-memory form of the call below), else from its file as always.
+	//
+	// Its constant table (where each of the shader's settings goes) is then asked for on its own, with D3DXCONSTTABLE_LARGEADDRESSAWARE (added
+	// 2026-12-12 for the AvP port). WHY: the game may use 4 GB of addresses, not 2 (Large Address Aware). D3DX hands out a "handle" for each setting,
+	// and a handle may also be a setting's name; D3DX tells the two apart by the top bit of the address. So a table that lands above 2 GB gave handles
+	// D3DX itself then read as names, and the game crashed in GetConstantDesc (a test build that kept every address below 2 GB taken did, every run).
+	// With the flag a handle is always a handle, and a name can't be used in its place: the game never does, it asks for each setting by its number.
 	HRESULT CompileTheShader(const std::string &fileName, const std::string &actualPath, const char *entry, const char *profile, LPD3DXBUFFER *code, LPD3DXBUFFER *errors,
 		LPD3DXCONSTANTTABLE *constants)
 	{
+		HRESULT compiled = E_FAIL;
+
 		if (shaderTextSource)
 		{
 			const char *text = nullptr;
@@ -200,10 +208,38 @@ namespace
 
 			TextSourceInclude include;
 
-			return D3DXCompileShader(text, (UINT)length, NULL, &include, entry, profile, 0, code, errors, constants);
+			compiled = D3DXCompileShader(text, (UINT)length, NULL, &include, entry, profile, 0, code, errors, NULL);
+		}
+		else
+		{
+			compiled = D3DXCompileShaderFromFile(actualPath.c_str(), NULL, NULL, entry, profile, 0, code, errors, NULL);
 		}
 
-		return D3DXCompileShaderFromFile(actualPath.c_str(), NULL, NULL, entry, profile, 0, code, errors, constants);
+		if (FAILED(compiled) || !constants)
+		{
+			return compiled;
+		}
+
+		*constants = NULL;
+
+		HRESULT const table = (*code && (*code)->GetBufferPointer()) ?
+			D3DXGetShaderConstantTableEx((const DWORD *)(*code)->GetBufferPointer(), D3DXCONSTTABLE_LARGEADDRESSAWARE, constants) : E_FAIL;
+
+		if (FAILED(table) || !*constants)
+		{
+			// no table: the shader isn't used, as when it doesn't compile (the caller then sees the failure)
+			LogErrorString("No constant table for the shader '" + fileName + "'", __LINE__, kThisFile);
+
+			if (*code)
+			{
+				(*code)->Release();
+				*code = NULL;
+			}
+
+			return FAILED(table) ? table : E_FAIL;
+		}
+
+		return S_OK;
 	}
 }
 std::string videoModeDescription;
