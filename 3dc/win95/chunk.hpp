@@ -409,7 +409,7 @@ private:
 
 extern Chunk * Parent_File;
 
-// R-RIF-2 (ruled 2026-11-14): a value a level gives that's outside what's safe is put inside it at the reader, before anything
+// R-RIF-2 (RULINGS.md, 2026-11-14): a value a level gives that's outside what's safe is put inside it at the reader, before anything
 // uses it, and the map loads. Each such fix goes to the game's log, which the level's own log gathers (level_log.h), so whoever made
 // the level can see it: the field, where it is in the level, the value it had and the one it has now.
 //
@@ -852,9 +852,10 @@ inline void FixRealNumberWithin(float & value, float furthest, const char * at, 
 // object_setup.cpp) and adds other distances to it as it plays the sound (openal_audio.cpp), so a range has to stay one the game can
 // hold, like a place. The largest in the game's own levels is 1,000,000. A range is kept as a whole number with no sign, so it's never
 // below 0 (a negative number in the file reads as a huge one). One farther than FarthestPlace is put at FarthestPlace, before anything
-// uses it, and the level loads, with the log saying so: R-RIF-2 item 8 (RULINGS.md), ruled 2026-11-14, "We'll default the bad values to
-// their most likely meaning (max/min) and load the map", as narrowed 2026-12-12: the ruling gave 2^28, and the tighter bound the reader
-// has held a range to since 2026-12-05 (CheckSoundRange, which refused the level) is kept, as code since may count on it. at is where
+// uses it, and the level loads, with the log saying so. Loading with the value clamped is R-RIF-2's rule (RULINGS.md, 2026-11-14:
+// "We'll default the bad values to their most likely meaning (max/min) and load the map"). The bound is not from those words: item 8
+// was added from the bounds trace on 2026-11-14 at 2^28, and narrowed on 2026-12-12 to the bound the reader has held a range to since
+// 2026-12-05 (CheckSoundRange, which refused the level), as code since may count on it. at is where
 // the range's bytes are in the level being read; what says whose range it is, naming its chunk. (Added 2026-11-14 by Melanikus; at
 // FarthestPlace, in CheckSoundRange's place, since 2026-12-12.)
 inline void FixSoundRange(unsigned long & range, const char * at, const char * what)

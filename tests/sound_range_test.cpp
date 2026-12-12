@@ -10,7 +10,7 @@
 // level loads. A range is kept as a whole number with no sign, so -1 in the file reads as 4294967295, and is held too.
 //
 // 1-4. Each kind in turn (SOUNDOB2, INDSOUND, TRAKSOUN, FRGSOUND): an inner range one past FarthestPlace loads as FarthestPlace, and the
-//    log says so once, naming the kind, and so does an outer one; 2^28, the bound first ruled, and -1 load as FarthestPlace too; the
+//    log says so once, naming the kind, and so does an outer one; 2^28, the bound first written, and -1 load as FarthestPlace too; the
 //    game's own largest, 1,000,000, and FarthestPlace itself load as they are, with nothing logged.
 // 5. At the level's scale (level_scale.h): a sound's range of FarthestPlace at a scale of 10 is held to FarthestPlace, and logged; a
 //    light's range is held to 2^28 only, as before; a sound's range of 1,000,000 at a scale of 0.45 is 450,000, with nothing logged.
@@ -184,7 +184,7 @@ int main()
 
 		loaded = RangesLoadAs(kind, 1000, 1u << 28, &inner, &outer);
 		Check(loaded && outer == farthest && LoggedOnce("was 268435456 and is now 16777216"),
-			(name + ": 2^28, the bound first ruled, loads as FarthestPlace too").c_str());
+			(name + ": 2^28, the bound first written, loads as FarthestPlace too").c_str());
 
 		loaded = RangesLoadAs(kind, 1000, 0xffffffffu, &inner, &outer);
 		Check(loaded && outer == farthest && LoggedOnce("is now 16777216"), (name + ": and so does -1 in the file, read as 4294967295").c_str());

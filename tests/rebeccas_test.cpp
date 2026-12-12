@@ -3733,7 +3733,7 @@ static bool LightRangeAccepted(bool placed, int range)
 	return ChunkAccepted(MakeChunk<Light_Chunk>, bytes, sizeof(Light_Data));
 }
 
-// The range the same light has once its chunk is read, or -1 if the chunk is refused. R-RIF-2 (ruled 2026-11-14) puts a range
+// The range the same light has once its chunk is read, or -1 if the chunk is refused. R-RIF-2 (RULINGS.md, 2026-11-14) puts a range
 // outside 1..2^28 at the nearer end, and the level loads. The log is forgotten first, so a check can read what this one said. (Added
 // 2026-11-14 by Melanikus.)
 static int LightRangeLoadsAs(bool placed, int range)
@@ -5127,7 +5127,7 @@ static bool OtherTurnAccepted(ChunkQuat const & turn)
 
 static bool ParticleTurnAccepted(ChunkQuat const & turn) { return TurnInChunkAccepted(MakeChunk<AVP_Particle_Generator_Data_Chunk>, 72, 52, turn); }
 
-// The turn a particle generator has once its chunk is read, and whether the chunk loaded. R-RIF-2 (ruled 2026-11-14) puts each part
+// The turn a particle generator has once its chunk is read, and whether the chunk loaded. R-RIF-2 (RULINGS.md, 2026-11-14) puts each part
 // where it's safe: not a number becomes 0, endless or past 2 becomes 2 by its sign, and a turn of next to no length becomes no turn. The
 // log is forgotten first. (Added 2026-11-14 by Melanikus.)
 static bool ParticleTurnLoadsAs(ChunkQuat const & turn, ChunkQuat * now)
@@ -5237,7 +5237,7 @@ static void TestTurns()
 		Check(rows[i].accepted(TurnOf(0.0f, 0.0f, 0.0f, 1.0f)), (what + " of no turn at all is accepted").c_str());
 		Check(rows[i].accepted(TurnOf(2.0f, -2.0f, 2.0f, -2.0f)), (what + " with every part as far as it can be is accepted").c_str());
 
-		// A particle generator's turn is the one R-RIF-2 (ruled 2026-11-14) puts where it's safe, and the level loads; every other
+		// A particle generator's turn is the one R-RIF-2 (RULINGS.md, 2026-11-14) puts where it's safe, and the level loads; every other
 		// turn still refuses the level. (Changed 2026-11-14 by Melanikus: the particle generator's was refused too.)
 		if (rows[i].accepted == ParticleTurnAccepted)
 		{
