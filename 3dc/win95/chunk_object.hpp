@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a module's data takes out an AI slave chunk that found no master, once its chunks' own steps have run (R-RIF-2)
 // Modified 2026-12-06 for the AvP port:
 //   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
 //   a module data constructor that was declared and never written is gone (the one made from a file takes any chunk with children)
@@ -227,6 +229,9 @@ public:
 	{}
 	// constructor from buffer
 	Object_Module_Data_Chunk (Chunk_With_Children * parent,const char *, size_t);
+
+	// runs its chunks' own steps, then takes out an AI slave chunk that found no master. See the function itself.
+	virtual void post_input_processing();
 
 private:
 

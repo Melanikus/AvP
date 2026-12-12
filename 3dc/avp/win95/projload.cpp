@@ -1,5 +1,6 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
+//   the note on IsARealAIModule says how the reader now treats a slave whose master isn't a master (R-RIF-2)
 //   a placed object's place from its parent, at the level's scale, is held as every place the level gives is (ScaledWithin, level_scale.h)
 // Modified 2026-12-06 for the AvP port:
 //   copy_rif_data, AvPxData_ReadWaterAgain and AvPxData_ReadSkyAgain hold the cap on what one file makes the game's log say
@@ -176,8 +177,9 @@ static int *aimodule_indeces; //array parallel to o_chunk_array
 
 // Is this number a real place in AIModuleArray? Place 0 is kept empty, so real places go from 1 up to the array's size. A module the
 // setup below gives no place keeps -1, so every number taken from aimodule_indeces is asked about here before it's used as a place in
-// AIModuleArray or in the list of ways in beside it. The reader already refuses a level that would leave a module at -1 (a slave whose
-// master isn't a master: AI_Module_Slave_Chunk, chunk_waypoint.cpp). This is so that no other way to -1 can ever reach those arrays.
+// AIModuleArray or in the list of ways in beside it. The reader already leaves no module at -1 that way: a slave whose master isn't a
+// master has its link left out, so its module is a plain one with a place of its own (AI_Module_Slave_Chunk, chunk_waypoint.cpp; since
+// 2026-12-12, R-RIF-2: the level was refused). This is so that no other way to -1 can ever reach those arrays.
 // Added 2026-11-14 by Melanikus for the AvP port.
 static bool IsARealAIModule(int index)
 {

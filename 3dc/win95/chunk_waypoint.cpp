@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a module's AI slave chunk that names no master has its link left out, and the level loads, with the log saying so (R-RIF-2): it
+//   was refused
 // Modified 2026-12-06 for the AvP port:
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -552,16 +555,21 @@ void AI_Module_Slave_Chunk::fill_data_block(char* data_start)
 
 // A slave module shares its master's room in the AI. The game gives a slave its place there only through its master's list, and a
 // module left with no place is still linked to by the modules beside it (the AI setup in projload.cpp). So a slave has to name a module
-// that is a master, with a master chunk of its own, and isn't a slave itself. A level where one doesn't is refused. All 1,711 slaves in
+// that is a master, with a master chunk of its own, and isn't a slave itself. A link to anything else is left out. All 1,711 slaves in
 // the game's own levels name such a master, and none of their 285 masters is a slave. A link that leads to a slave is fine, and stays so:
 // 5,331 in the game's own levels do. Modified 2026-11-14 by Melanikus for the AvP port.
+// A slave that names anything else was refused with its level. Now its link is left out (R-RIF-2): this marks it (NoMaster) and the log
+// says why, and its module's data then takes the chunk out (Object_Module_Data_Chunk::post_input_processing, chunk_object.cpp), so the
+// module is what every module with no slave chunk is, an AI room of its own, and never a module with no place. A community map has one:
+// SUBWAY2 Crash Site's only slave names a number two objects give, the module it reads as having no master chunk (measured 2026-12-12).
+// It is never joined to that module instead: the two are about 148 m apart. (Modified 2026-12-12 for the AvP port.)
 void AI_Module_Slave_Chunk::post_input_processing()
 {
 	File_Chunk* fc=(File_Chunk*)GetRootChunk();
 	if(!strcmp(fc->identifier,"REBINFF2"))
 	{
 		// No such object, an object that isn't a module, a module with no master chunk, and a master that is a slave itself all leave
-		// the list empty or the module wrong, and each refuses the level
+		// the list empty or the module wrong: each has its link left out, below
 		Object_Chunk* oc=fc->get_object_by_index(MasterModuleIndex);
 		Object_Module_Data_Chunk* omdc=oc ? (Object_Module_Data_Chunk*)oc->lookup_single_child("MODULEDT") : 0;
 
@@ -571,9 +579,18 @@ void AI_Module_Slave_Chunk::post_input_processing()
 			omdc->lookup_child("AIMODMAS",chlist);
 		}
 
-		if(!chlist.size() || omdc->lookup_single_child("AIMODSLA"))
+		char const * const why = !oc ? "no object has that number" : !omdc ? "that object has no module data"
+			: !chlist.size() ? "its module data has no master chunk" : omdc->lookup_single_child("AIMODSLA") ? "it is a slave itself" : 0;
+
+		if(why)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			int const mine = get_my_object_chunk()->object_data.index_num;
+			char line[300] = { 0 };
+
+			snprintf(line, sizeof(line) - 1, "module %d named %d as its AI master, but %d isn't one (%s); the link is left out, and module %d "
+				"is an AI room of its own", mine, MasterModuleIndex, MasterModuleIndex, why, mine);
+			ReportRepaired(line);
+			NoMaster = true;
 			return;
 		}
 

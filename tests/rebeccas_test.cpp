@@ -6036,20 +6036,127 @@ static void TestGeneratorWeights()
 
 // 50. A module's master and slave chunks. A slave module shares its master's room in the AI, and the game gives it a place there only
 // through its master. A module left with no place would still be linked to by the modules beside it, so a slave has to name a module that
-// is a master and isn't a slave itself, or the level is refused. projload.cpp's own check that no such place is used is in
+// is a master and isn't a slave itself. projload.cpp's own check that no such place is used is in
 // ai_module_places_test. (Added 2026-11-14 by Melanikus for the AvP port.)
+// A slave that names anything else refused its level. Now that one link is left out, the log says so once, and the module is an AI room
+// of its own (R-RIF-2; a community map, SUBWAY2 Crash Site, has one). Each row also replays the game's AI setup on the level, to show its
+// three steps still agree on every module's place. (Added 2026-12-12 for the AvP port.)
 
 // One module of a test level: its object number, whether it has module data at all, and in it a master chunk, a slave chunk naming
-// another module by its number (or -1 for none), or both
-struct ModuleRole { int number; bool hasModuleData; bool master; int slaveOf; };
+// another module by its number (or -1 for none), or both; and the number of a module it lists as beside it (0 for none), so a row can
+// show a module is still reached from beside it (that last added 2026-12-12)
+struct ModuleRole { int number; bool hasModuleData; bool master; int slaveOf; int neighbour; };
 
-// Gives a level these modules, all of one shape that fits its box (as in section 34), and says whether the level would be accepted
-static bool ModulesAccepted(ModuleRole const * roles, size_t howMany)
+// What a test level's modules came to once it was read: how many slave chunks are left in them, and the places the game's AI setup gives
+// them (AIPlacesAgree): whether its steps agree, how many rooms it builds, each module's place, and how many neighbours it was given.
+// (Added 2026-12-12 for the AvP port.)
+struct ModulesRead { int slaveChunksLeft; bool placesAgree; int rooms; int placeOf[4]; int neighbours; };
+
+// A module's data, or none
+static Chunk_With_Children * ModuleDataOf(Object_Chunk * module)
+{
+	return dynamic_cast<Chunk_With_Children *>(module->lookup_single_child("MODULEDT"));
+}
+
+// The game's AI setup (projload.cpp), replayed on a test level's modules in their order. It counts the rooms, builds them, then lists each
+// room's neighbours, and each of the three steps asks one question of a module: does its module data hold a slave chunk? A module that
+// does gets no room of its own, only its master's, through the master's list; every other module gets one. ai_module_places_test checks
+// projload.cpp still asks that one question in all three. Says whether the steps agree: as many rooms built as counted, every module in a
+// real place (1 up to the count: place 0 is kept empty), and every module a neighbour list names in one too. (Added 2026-12-12 for the AvP
+// port, R-RIF-2.)
+static bool AIPlacesAgree(File_Chunk & file, std::unique_ptr<Object_Chunk> const * modules, size_t howMany, ModulesRead & read)
+{
+	// the count, AIModuleArraySize
+	int count = 1;
+
+	for (size_t i = 0; i < howMany; i++)
+	{
+		Chunk_With_Children * const data = ModuleDataOf(modules[i].get());
+		count += (!data || !data->lookup_single_child("AIMODSLA")) ? 1 : 0;
+	}
+
+	// the rooms: a master's takes the modules in its list too
+	int built = 1;
+
+	for (size_t i = 0; i < howMany; i++)
+	{
+		read.placeOf[i] = -1;
+	}
+
+	for (size_t i = 0; i < howMany; i++)
+	{
+		Chunk_With_Children * const data = ModuleDataOf(modules[i].get());
+
+		if (data && data->lookup_single_child("AIMODSLA"))
+		{
+			continue;
+		}
+
+		AI_Module_Master_Chunk * const master = data ? dynamic_cast<AI_Module_Master_Chunk *>(data->lookup_single_child("AIMODMAS")) : 0;
+		read.placeOf[i] = built;
+
+		if (master)
+		{
+			for (LIF<Object_Chunk *> entry(&master->ModuleList); !entry.done(); entry.next())
+			{
+				for (size_t j = 0; j < howMany; j++)
+				{
+					read.placeOf[j] = (modules[j].get() == entry()) ? built : read.placeOf[j];
+				}
+			}
+		}
+
+		built++;
+	}
+
+	bool agree = (built == count);
+
+	for (size_t i = 0; i < howMany; i++)
+	{
+		agree = agree && read.placeOf[i] >= 1 && read.placeOf[i] < count;
+	}
+
+	// the neighbours: every module a list names is in a real place
+	read.neighbours = 0;
+
+	for (size_t i = 0; i < howMany; i++)
+	{
+		Chunk_With_Children * const data = ModuleDataOf(modules[i].get());
+		Adjacent_Module_Entry_Points_Chunk * const list = data ? dynamic_cast<Adjacent_Module_Entry_Points_Chunk *>(data->lookup_single_child("ADJMDLEP")) : 0;
+
+		if (!list)
+		{
+			continue;
+		}
+
+		for (LIF<Adjacent_Module> beside(&list->adjacent_modules_list); !beside.done(); beside.next())
+		{
+			Object_Chunk const * const module = file.get_object_by_index(beside().object_index);
+			int place = -1;
+
+			for (size_t j = 0; j < howMany; j++)
+			{
+				place = (modules[j].get() == module) ? read.placeOf[j] : place;
+			}
+
+			agree = agree && place >= 1 && place < count;
+			read.neighbours++;
+		}
+	}
+
+	read.rooms = built - 1;
+	return agree;
+}
+
+// Gives a level these modules, all of one shape that fits its box (as in section 34), and says whether the level would be accepted; with
+// `read`, also what its modules came to (ModulesRead; added 2026-12-12)
+static bool ModulesAccepted(ModuleRole const * roles, size_t howMany, ModulesRead * read = 0)
 {
 	int const triangle[5] = { 0, 1, 2, -1, -1 };
 	int const shapeNumber = 7;
 	int const firstPointX = 0;
 
+	ForgetTheLog();
 	File_Chunk file;
 	Parent_File = &file;
 
@@ -6059,15 +6166,21 @@ static bool ModulesAccepted(ModuleRole const * roles, size_t howMany)
 	std::unique_ptr<Shape_Chunk> const shape(new Shape_Chunk(&file, wholeShape, shapeBytesUsed));
 
 	std::unique_ptr<Object_Chunk> modules[4];
+	size_t const room = sizeof(modules) / sizeof(modules[0]);
+	size_t const made = howMany < room ? howMany : room;
 
-	for (size_t i = 0; i < howMany && i < sizeof(modules) / sizeof(modules[0]); i++)
+	// a list of one neighbour: how many (1), then the module's number, no flags, and its way in at 0,0,0
+	size_t const neighbourBytes = ChunkHeaderBytes + 3 * sizeof(int) + sizeof(ChunkVectorInt);
+
+	for (size_t i = 0; i < made; i++)
 	{
 		ModuleRole const &role = roles[i];
 		size_t used = BuildObject(role.number, shapeNumber);
 
 		if (role.hasModuleData)
 		{
-			size_t const inside = (role.master ? ChunkHeaderBytes : 0) + (role.slaveOf >= 0 ? ChunkHeaderBytes + sizeof(int) : 0);
+			size_t const inside = (role.master ? ChunkHeaderBytes : 0) + (role.slaveOf >= 0 ? ChunkHeaderBytes + sizeof(int) : 0)
+				+ (role.neighbour ? neighbourBytes : 0);
 			char * at = PutChunk(objectBytes + used, "MODULEDT", inside);
 
 			if (role.master)
@@ -6079,6 +6192,15 @@ static bool ModulesAccepted(ModuleRole const * roles, size_t howMany)
 			{
 				at = PutChunk(at, "AIMODSLA", sizeof(int));
 				memcpy(at, &role.slaveOf, sizeof(int));
+				at += sizeof(int);
+			}
+
+			if (role.neighbour)
+			{
+				int const one = 1;
+				at = PutChunk(at, "ADJMDLEP", neighbourBytes - ChunkHeaderBytes);
+				memcpy(at, &one, sizeof(int));
+				memcpy(at + sizeof(int), &role.neighbour, sizeof(int));
 			}
 
 			used += ChunkHeaderBytes + inside;
@@ -6090,6 +6212,26 @@ static bool ModulesAccepted(ModuleRole const * roles, size_t howMany)
 	file.post_input_processing();
 
 	bool const accepted = (file.error_code == 0);
+
+	if (read)
+	{
+		read->slaveChunksLeft = 0;
+
+		for (size_t i = 0; i < made; i++)
+		{
+			Chunk_With_Children * const data = ModuleDataOf(modules[i].get());
+			List<Chunk *> slaves;
+
+			if (data)
+			{
+				data->lookup_child("AIMODSLA", slaves);
+			}
+
+			read->slaveChunksLeft += slaves.size();
+		}
+
+		read->placesAgree = AIPlacesAgree(file, modules, made, *read);
+	}
 
 	for (size_t i = 0; i < sizeof(modules) / sizeof(modules[0]); i++)
 	{
@@ -6204,32 +6346,66 @@ static void TestModuleMasters()
 		}
 	}
 
-	// A master, and two slaves that name it. The game's own levels are all like this.
+	// A master, and two slaves that name it. The game's own levels are all like this. The last slave lists the other as beside it, as a
+	// link that leads to a slave may (the game's own levels have 5,331).
 	{
-		ModuleRole const roles[] = { { 5, true, true, -1 }, { 6, true, false, 5 }, { 8, true, false, 5 } };
-		Check(ModulesAccepted(roles, 3), "a master and the slaves that name it are accepted");
+		ModuleRole const roles[] = { { 5, true, true, -1 }, { 6, true, false, 5 }, { 8, true, false, 5, 6 } };
+		ModulesRead read = {};
+		Check(ModulesAccepted(roles, 3, &read), "a master and the slaves that name it are accepted");
+		Check(read.slaveChunksLeft == 2 && logLines == 0, "and both links stay, with nothing in the log");
+		Check(read.placesAgree && read.rooms == 1 && read.placeOf[0] == 1 && read.placeOf[1] == 1 && read.placeOf[2] == 1 && read.neighbours == 1,
+			"the game's AI setup gives the three one room, the master's");
 	}
 
 	// Modules that are neither, and a master with no slaves, are as they always were
 	{
 		ModuleRole const roles[] = { { 5, true, false, -1 }, { 6, false, false, -1 }, { 8, true, true, -1 } };
-		Check(ModulesAccepted(roles, 3), "a module that is neither, one with no module data, and a master with no slaves are accepted");
+		ModulesRead read = {};
+		Check(ModulesAccepted(roles, 3, &read), "a module that is neither, one with no module data, and a master with no slaves are accepted");
+		Check(read.slaveChunksLeft == 0 && logLines == 0 && read.placesAgree && read.rooms == 3,
+			"with nothing in the log, and the game's AI setup gives each a room of its own");
 	}
 
-	struct BadRow { ModuleRole roles[3]; size_t howMany; char const * what; };
-	BadRow const rows[] =
+	// A slave that names anything but a master. The level loads, that one link is left out, the log says why once, and the module is an AI
+	// room of its own, which a module beside it still reaches. These levels were refused until 2026-12-12 (R-RIF-2). The third row is
+	// SUBWAY2 Crash Site's: a slave naming a module with no master chunk. In the fourth, the master that is a slave itself keeps its own
+	// link to its master: only the link that fails is left out.
+	struct LeftOutRow { ModuleRole roles[3]; size_t howMany; size_t leftOut; int slavesLeft; char const * why; char const * what; };
+	LeftOutRow const rows[] =
 	{
-		{ { { 5, true, true, -1 }, { 6, true, false, 9 } }, 2, "a slave naming no object at all is refused" },
-		{ { { 5, false, false, -1 }, { 6, true, false, 5 } }, 2, "a slave naming an object that isn't a module is refused" },
-		{ { { 5, true, false, -1 }, { 6, true, false, 5 } }, 2, "a slave naming a module that isn't a master is refused" },
-		{ { { 7, true, true, -1 }, { 5, true, true, 7 }, { 6, true, false, 5 } }, 3, "a slave naming a master that is a slave itself is refused" },
-		{ { { 6, true, true, 6 } }, 1, "a module that is its own master and its own slave is refused" },
-		{ { { 6, true, false, 6 } }, 1, "a slave naming itself is refused" },
+		{ { { 5, true, true, -1, 6 }, { 6, true, false, 9 } }, 2, 1, 0, "no object has that number", "a slave naming no object at all" },
+		{ { { 5, false, false, -1 }, { 6, true, false, 5, 5 } }, 2, 1, 0, "that object has no module data", "a slave naming an object that isn't a module" },
+		{ { { 5, true, false, -1, 6 }, { 6, true, false, 5 } }, 2, 1, 0, "its module data has no master chunk", "a slave naming a module that isn't a master" },
+		{ { { 7, true, true, -1 }, { 5, true, true, 7, 6 }, { 6, true, false, 5 } }, 3, 2, 1, "it is a slave itself", "a slave naming a master that is a slave itself" },
+		{ { { 6, true, true, 6 } }, 1, 0, 0, "it is a slave itself", "a module that is its own master and its own slave" },
+		{ { { 6, true, false, 6 } }, 1, 0, 0, "its module data has no master chunk", "a slave naming itself" },
 	};
 
 	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
 	{
-		Check(!ModulesAccepted(rows[i].roles, rows[i].howMany), rows[i].what);
+		LeftOutRow const &row = rows[i];
+		std::string const what = row.what;
+		int const leftOut = row.roles[row.leftOut].number;
+		std::string const says = "module " + std::to_string(leftOut) + " named " + std::to_string(row.roles[row.leftOut].slaveOf) + " as its AI master, but "
+			+ std::to_string(row.roles[row.leftOut].slaveOf) + " isn't one (" + row.why + "); the link is left out, and module " + std::to_string(leftOut)
+			+ " is an AI room of its own";
+		ModulesRead read = {};
+
+		Check(ModulesAccepted(row.roles, row.howMany, &read), (what + ": the level loads").c_str());
+		Check(read.slaveChunksLeft == row.slavesLeft && LoggedOneFix(says.c_str()), (what + ": that link is left out, and the log says why, once").c_str());
+
+		// the module's room is its own, and each neighbour named is reached
+		int sharing = 0;
+		int neighboursGiven = 0;
+
+		for (size_t j = 0; j < row.howMany; j++)
+		{
+			sharing += (read.placeOf[j] == read.placeOf[row.leftOut]) ? 1 : 0;
+			neighboursGiven += (row.roles[j].hasModuleData && row.roles[j].neighbour) ? 1 : 0;
+		}
+
+		Check(read.placesAgree && sharing == 1 && read.neighbours == neighboursGiven,
+			(what + ": the game's AI setup gives that module a room of its own, and every place it gives, a neighbour's too, is a real one").c_str());
 	}
 }
 
