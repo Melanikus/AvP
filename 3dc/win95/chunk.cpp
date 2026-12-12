@@ -920,6 +920,30 @@ void Chunk::Register(const char* idChunk,const char* idParent, Chunk * (* pfnCre
 static int const most_chunks_inside_chunks = 64;
 static int chunks_being_made = 0;
 
+namespace
+{
+	// One chunk being made, counted in chunks_being_made for as long as this is alive: one more when it's made, one less when it goes,
+	// however the making ends. A making can end with a throw: when the computer has no memory left to give, "new" throws (bad_alloc),
+	// in this chunk's own making or in any chunk inside it, and the level editor catches it and goes on running. Until 2026-12-12 the
+	// count went back down only after a making that came back, so every throw left it one higher for good, and after 64 of them every
+	// chunk of every file read later was kept as plain bytes and the file refused, until the program was started again.
+	struct OneChunkBeingMade
+	{
+		OneChunkBeingMade()
+		{
+			chunks_being_made++;
+		}
+
+		~OneChunkBeingMade()
+		{
+			chunks_being_made--;
+		}
+
+		OneChunkBeingMade(OneChunkBeingMade const &) = delete;
+		OneChunkBeingMade & operator=(OneChunkBeingMade const &) = delete;
+	};
+}
+
 Chunk * KeepIfItHoldsTooLittle(Chunk_With_Children * parent, const char * data, int leastBytes)
 {
 	int const holds = *(int *)(data + 8) - 12;
@@ -1022,11 +1046,9 @@ Chunk* Chunk_With_Children::DynCreate(const char* data)
 		RifRegEntry const * pEntry = g_pRifRegister->Contains(test);
 		if (pEntry)
 		{
-			chunks_being_made++;
-			Chunk * const made = pEntry->m_pfnCreate(this,data);
-			chunks_being_made--;
+			OneChunkBeingMade const counted;   // counted until the making ends, however it ends
 
-			return made;
+			return pEntry->m_pfnCreate(this,data);
 		}
 	}
 	return new Miscellaneous_Chunk(this,data,(data + 12), (*(int *) (data + 8))-12);
