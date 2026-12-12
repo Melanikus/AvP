@@ -168,7 +168,7 @@ static float PulsarBeamsSize(double distanceKm)
 }
 static double systemHours = 0.0;      // the system's hour, for the log
 
-// A PROOF, NEVER MERGED (2026-12-08, for the level editor's Sky Map: one clock for its map of the orbits and its sky). The steps added to the
+// Added 2026-12-08 for the AvP port (for the level editor's Sky Map: one clock for its map of the orbits and its sky). The steps added to the
 // system's running clock (SunLight_SystemClockSet), and the clock held still (SunLight_SystemClockHold) at systemClockHeldAt. A system put on
 // starts with neither, so the game's own clock is as it was
 static int64_t systemClockAdded = 0;
@@ -912,7 +912,7 @@ static float StarWidthNow()
 }
 
 static bool labelShown = false;
-static bool labelNeverShown = false;   // A PROOF, NEVER MERGED (2026-12-08): SunLight_NeverShowLabel, for a tool that must never show it
+static bool labelNeverShown = false;   // Added 2026-12-08 for the AvP port: SunLight_NeverShowLabel, for a tool that must never show it
 
 void SunLight_ShowLabel(bool shown)
 {
@@ -1153,7 +1153,7 @@ bool SunLight_SkyBodiesUp()
 	return systemOn;
 }
 
-// A PROOF, NEVER MERGED (2026-12-08): the system's one clock, read, set and held (sun_light.h)
+// Added 2026-12-08 for the AvP port: the system's one clock, read, set and held (sun_light.h)
 int64_t SunLight_SystemClockNow()
 {
 	return systemOn ? SystemClockAt(GetTickCount64()) : 0;
@@ -1217,7 +1217,7 @@ bool SunLight_SystemClockHeld()
 	return systemOn && systemClockHeld;
 }
 
-// A PROOF, NEVER MERGED (2026-12-08, the level editor's "From the ground" view, sun_light.h): the sky the sun's pass placed last, read only
+// Added 2026-12-08 for the AvP port (the level editor's "From the ground" view, sun_light.h): the sky the sun's pass placed last, read only
 int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours)
 {
 	int const count = (!systemOn || !out || room <= 0) ? 0 : (systemSkyCount < room ? systemSkyCount : room);
@@ -1328,6 +1328,7 @@ static void PutChoices(SunSums::SkyChoices const &choices)
 	skyLeft = choices.skyLeft;
 	pulsarTurns = choices.pulsarTurns;
 	holeAsked = choices.hole;
+	holeByRecord = false;   // a sky given back is never a record's hole: the sun record that asked for one went with its level (added 2026-12-11 for the AvP port)
 	jetsLook = choices.jetsLook;
 	banksLook = choices.banksLook;
 	labelShown = choices.label;

@@ -5488,6 +5488,9 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 	}
 
 	LogString("AvPx data, " + std::string(file) + ", the sun read again for the level editor: " + (levelSunRead ? "the level's own" : "none of its own, the sky as it was before the level"));
+	// the level's own black hole folded into its star system first, as the load does (added 2026-12-11 for the AvP port): without it the editor's game
+	// view showed such a system unfolded, while the game plays it folded
+	FoldTheLevelsHole(file);
 	PutOnTheLevelsSun(file);
 	PutOnTheLevelsSystem(file);
 }

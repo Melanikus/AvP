@@ -626,6 +626,27 @@ static void TestTheHoleInAStarSystem()
 	Check(setSystem.find("if (!holeAsked || holeByRecord)") != std::string::npos,
 		"SunLight_SetSystem gives the sun its body's colour unless it is a black hole the level's own sun record asked for, which keeps that record's (a hole of"
 		" the record's own kind has its gas's colour as its body's: layout 3)");
+
+	// A SKY GIVEN BACK IS NEVER A RECORD'S HOLE (added 2026-12-11 for the AvP port): a level's end gives the sky back (PutChoices), then takes its system
+	// off (SunLight_SetSystem(0), which returns before its own clear). So the sky given back says the hole is no record's: else, after a level whose
+	// system's sun is a black hole, a later level's system took away a black hole the player had asked for
+	std::string::size_type const putFrom = sun.find("static void PutChoices(");
+	std::string::size_type const putTo = (putFrom == std::string::npos) ? std::string::npos : sun.find("\n}", putFrom);
+	std::string const putChoices = (putTo == std::string::npos) ? std::string() : sun.substr(putFrom, putTo - putFrom);
+
+	Check(putChoices.find("holeByRecord = false;") != std::string::npos, "the sky given back (PutChoices) is never a black hole a level's own sun record asked for");
+
+	// THE EDITOR'S READ AGAIN FOLDS THE HOLE AS THE LOAD DOES (added 2026-12-11 for the AvP port): the editor reads a level's sun again when it first
+	// sees the level and at each edit of its sun record (projload.cpp AvPxData_ReadSkyAgain). A level whose own sun record is a BLACK HOLE and that
+	// has a star system is folded there too, before the sun is put on, so the editor's game view shows the system the game plays
+	std::string const load = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string::size_type const againFrom = load.find("void AvPxData_ReadSkyAgain(char const *data, int bytes)");
+	std::string::size_type const againTo = (againFrom == std::string::npos) ? std::string::npos : load.find("\n}", againFrom);
+	std::string const again = (againTo == std::string::npos) ? std::string() : load.substr(againFrom, againTo - againFrom);
+	std::string::size_type const folds = again.find("FoldTheLevelsHole(file);"), putsTheSun = again.find("PutOnTheLevelsSun(file);");
+
+	Check(!again.empty() && folds != std::string::npos && putsTheSun != std::string::npos && folds < putsTheSun,
+		"the editor's read again of a level's sun folds its black hole into its star system before the sun is put on, as the load does");
 }
 
 // A BODY IN FRONT OF A BLACK HOLE HIDES ALL BEHIND ITS DISC (2026-12-08). The sky under a hole is a night at every hour (sun_light.cpp,

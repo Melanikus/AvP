@@ -10,7 +10,7 @@ sampler2D Colours : register(s2);    // each pixel's texture colour. An alpha of
 
 // x y: one pixel, as a distance on a picture. z w: how far sideways and upwards the view widens with each unit of distance
 float4 Screen : register(c0);
-// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; pixel_lights.cpp SetScreenConstant). A view drawn into a box after the main one
+// Added 2026-12-08 for the AvP port (the level editor's ground inset; pixel_lights.cpp SetScreenConstant). A view drawn into a box after the main one
 // gets Screen's numbers made for rays across ITS box, as if the box sat in the middle of a stand-in picture W + 2L wide (and H + 2T tall), so a
 // look turned back into a place (PlacesOfLook) lands on that stand-in picture, not the true one. .xy turns a place on the stand-in picture into
 // the true picture's (W + 2L over the window's width, and down the same); .zw is the box's half-size as a look counts it (W over W + 2L, and down).

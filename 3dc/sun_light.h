@@ -1989,7 +1989,7 @@ bool SunLight_ShowRuns();
 void SunLight_ShowLabel(bool shown);
 const char *SunLight_Label();
 
-// A PROOF, NEVER MERGED (2026-12-08): the label never shown from now on, whatever asks for it later (a level's own sun as it is read, the sky kept and
+// Added 2026-12-08 for the AvP port: the label never shown from now on, whatever asks for it later (a level's own sun as it is read, the sky kept and
 // given back): SunLight_Label gives 0 for the rest of the run. For a tool that draws the game's frames but is no film, called once as it starts, before
 // any level is read, so not one frame shows it
 void SunLight_NeverShowLabel();
@@ -2028,7 +2028,7 @@ void SunLight_SetOtherStars(bool light, bool shadows, float boost);
 // (SunLight_SetSystem); a turns not 1 to the most is the default
 void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns);
 
-// A PROOF, NEVER MERGED (2026-12-08, for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
+// Added 2026-12-08 for the AvP port (for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
 // last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyAt's
 // list (the farthest first) into out and the system's hour into *hours, and gives back how many (0 with no system on, or before the first
 // frame that drew it). SunLight_SystemBodyName gives a body's name as the record holds it (not always ended: its length in *length), or ""
@@ -2047,7 +2047,7 @@ const char *SunLight_SystemBodyName(int body, int *length);
 // no system on; and in *turned how far through its turn it is this moment, 0 to under 1, as the sky's beams stand (0 with none). Read only
 int SunLight_SystemPulsarNow(float *turned);
 
-// A PROOF, NEVER MERGED (2026-12-08, for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
+// Added 2026-12-08 for the AvP port (for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
 // in its own steps (star_system.h ClockAt): SunLight_SystemClockNow reads it this moment (0 with no system on); SunLight_SystemClockSet makes it
 // read clock from now on, running on from there (or held there, if held); SunLight_SystemClockHold holds it still (true) or lets it run on
 // from where it was held (false); SunLight_SystemClockHeld says whether it is held. Always 0 to under 2^53. A system put on
