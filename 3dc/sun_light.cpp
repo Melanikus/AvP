@@ -1328,6 +1328,7 @@ static void PutChoices(SunSums::SkyChoices const &choices)
 	skyLeft = choices.skyLeft;
 	pulsarTurns = choices.pulsarTurns;
 	holeAsked = choices.hole;
+	holeByRecord = false;   // a sky given back is never a record's hole: the sun record that asked for one went with its level (added 2026-12-11 for the AvP port)
 	jetsLook = choices.jetsLook;
 	banksLook = choices.banksLook;
 	labelShown = choices.label;
