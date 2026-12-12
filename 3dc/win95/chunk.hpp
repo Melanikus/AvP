@@ -42,9 +42,12 @@
 //   added FixSoundRange, which puts a sound's range past FarthestPlace there, and says so (R-RIF-2), in place of CheckSoundRange, which
 //   refused the level (2026-12-12)
 //   added ReportLeftOut, which writes to the log a piece of a level left out as the level loads, and where it was (R-RIF-2) (2026-12-12)
+//   added ReportRepaired, which writes to the log a piece of a level the loader repaired as the level loads (R-RIF-2) (2026-12-12)
 //   a name with no end inside its chunk says so in the log as the level is refused (RefuseNameWithNoEnd): it said nothing (2026-12-12)
-//   added MostHeldLinesPerLevel: a level writes that many lines of values held and pieces left out, and then says how many more there
-//   were (2026-12-12)
+//   added MostHeldLinesPerLevel: a level writes that many lines of values held, and then says how many more there were; and
+//   MostLeftOutLinesPerLevel, the same for pieces left out or repaired, counted apart so the values held never keep them from the
+//   log (2026-12-12)
+//   added PiecesLeftOutOrRepaired, how many pieces a file's load left out or repaired, for the level editor (2026-12-12)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -433,12 +436,34 @@ void ReportFixedValue(const char * what, const void * at, double was, double now
 // says what is wrong with it and what the game does in its place. (Added 2026-12-12 for the AvP port.)
 void ReportLeftOut(const char * what, const void * at, const char * why);
 
-// The most lines one level writes in its log with ReportFixedValue and ReportLeftOut. A level can hold many values: a community map,
-// LabsB.RIF, wrote 24,244 such lines each time it loaded, and a file made to could write one for every value it gives, each line going
-// to disk as it's written (logString.cpp). Past this, the rest are counted and not written: one line says so, and when the level's
-// file is let go (Chunk::~Chunk) one more says how many there were in all. The count starts again with each file made (a chunk with
-// no parent). The bound is ours, chosen 2026-12-12 for R-RIF-2, the same as MostRefusalLinesPerFile. (Added 2026-12-12 for the AvP port.)
+// Writes to the log a piece of the level the loader repaired, as the level loads with it (R-RIF-2): "level file: " and what, which says
+// in plain words what was wrong and what it is now (the code's own words, with numbers, never text from the level). (Added 2026-12-12
+// for the AvP port.)
+void ReportRepaired(const char * what);
+
+// The most lines one level writes in its log with ReportFixedValue, one for each value held. A level can hold many values: a
+// community map, LabsB.RIF, wrote 24,244 such lines each time it loaded, and a file made to could write one for every value it gives,
+// each line going to disk as it's written (logString.cpp). Past this, the rest are counted and not written: one line says so, and when
+// the level's file is let go (Chunk::~Chunk) one more says how many there were in all. The count starts again with each file made (a
+// chunk with no parent). The bound is ours, chosen 2026-12-12 for R-RIF-2, the same as MostRefusalLinesPerFile. (Added 2026-12-12
+// for the AvP port.)
 static int const MostHeldLinesPerLevel = 20;
+
+// The most lines one level writes with ReportLeftOut and ReportRepaired, one for each piece left out or repaired. They're counted
+// apart from the values held, so a level's many values held never keep them from its log: what a level loads without, or with
+// repaired, is said there. With one count for both, three community maps (BreakoutB, NostromoB and SUBWAY2 Crash Site) wrote 20
+// lines of values held first, and no line of what was repaired or left out (measured 2026-12-12). Past this, as above: one line says
+// so, and one more, as the file is let go, how many there were in all. With both counts a level writes at most 40 of these lines,
+// one more for each count that's passed, and one more for each as its file is let go: 44 in all. The bound is ours, chosen 2026-12-12
+// for R-RIF-2, so that what a level is loaded without is always in its log. (Added 2026-12-12 for the AvP port.)
+static int const MostLeftOutLinesPerLevel = 20;
+
+// How many pieces the load of file left out or repaired (ReportLeftOut, ReportRepaired), all of them, the ones the log didn't write
+// too. It's counted for the file made last (a chunk with no parent, Chunk::Chunk), so it's 0 for any other, and 0 once another file is
+// made. The level editor asks it right after its own load of a level: a level the game repaired can't be paired with its file's bytes
+// one for one, and the editor then holds the level as the game made it (level_file.cpp in AVP_OpenInteng). Nothing here changes a
+// count. (Added 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+unsigned long PiecesLeftOutOrRepaired(Chunk const * file);
 
 // A chunk's children sit one after another inside it. Each child starts with a 12-byte header, an 8-byte name and then
 // its own size, and that size counts the header. All of this comes from the file, so before a child is used the

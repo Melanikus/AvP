@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
 //   a shape's number may be up to 2^30 - 1, where it was 65,535: a community map numbers its shapes past it (R-RIF-2 item 7)
+//   a chunk of texture coordinates' list and count are no longer const: a shape's repair of a shared list gives it a longer list (R-RIF-2)
 // Modified 2026-12-06 for the AvP port:
 //   its two friends RIF_File_Chunk are gone with their class (mishchnk.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -628,9 +629,12 @@ public:
 
 	virtual void fill_data_block (char * data_start);
 
-	const ChunkUV_List * const uv_data;
+	// The shape's own list and count (ChunkShape::uv_list and num_uvs), which this chunk writes to a file. Not const: when a still polygon
+	// shares an animated polygon's list, the shape is given a longer list with a copy of it, and so is this chunk, both at once
+	// (give_still_polygons_their_own_lists, chunk_shape.cpp). (Changed 2026-12-12 for the AvP port, R-RIF-2.)
+	const ChunkUV_List * uv_data;
 
-	const int num_uvs;
+	int num_uvs;
 
 private:
 
