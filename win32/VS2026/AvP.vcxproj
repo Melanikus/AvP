@@ -615,6 +615,10 @@
     <ClCompile Include="..\d3_enumerate.cpp" />
     <ClCompile Include="..\d3_func.cpp" />
     <ClCompile Include="..\di_func.cpp" />
+    <!-- shader_built_in_data.h, which this includes, is written into this build's own folder by the BakeShaders target below -->
+    <ClCompile Include="..\shader_built_in.cpp">
+      <AdditionalIncludeDirectories>$(IntDir.TrimEnd('\'));%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\3dc\avp\ai_sight.h" />
@@ -922,6 +926,7 @@
     <ClInclude Include="..\..\3dc\win95\shpanim.h" />
     <ClInclude Include="..\d3_enumerate.h" />
     <ClInclude Include="..\d3_func.h" />
+    <ClInclude Include="..\shader_built_in.h" />
     <ClInclude Include="..\shader_model.h" />
     <ClInclude Include="..\resource.h" />
   </ItemGroup>
@@ -979,5 +984,22 @@
        file isn't there. -->
   <Target Name="CopyShaderCompiler" AfterTargets="Build">
     <Copy SourceFiles="$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DCompiler_43.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- The shaders, compiled into the game while it's built (added 2026-12-12 for the AvP port; tools/shader_bake/shader_bake.cpp says why
+       and how). First the program that does it is built, with this build's configuration, in its own folder. Then it compiles every
+       shader of the shaders folder with the D3DX the game ships, and writes shader_built_in_data.h into this build's folder for
+       win32/shader_built_in.cpp. It runs again only when a shader or the program has changed. A shader that doesn't compile, or whose
+       code isn't byte for byte what the game's own call (D3DXCompileShaderFromFile) gives, stops the build. -->
+  <PropertyGroup>
+    <ShaderBakeProgram>$(MSBuildProjectDirectory)\..\..\tools\shader_bake\$(Platform)\$(Configuration)\shader_bake.exe</ShaderBakeProgram>
+  </PropertyGroup>
+  <ItemGroup>
+    <BakeShaderSource Include="..\..\shaders\*.vsh;..\..\shaders\*.psh;..\..\shaders\*.fxh" />
+  </ItemGroup>
+  <Target Name="BuildShaderBake" BeforeTargets="ClCompile">
+    <MSBuild Projects="..\..\tools\shader_bake\shader_bake.vcxproj" Targets="Build" Properties="Configuration=$(Configuration);Platform=$(Platform);BakeD3dxIncludes=$(VcpkgInstalledDir)$(VcpkgTriplet)\include\dxsdk-d3dx" />
+  </Target>
+  <Target Name="BakeShaders" AfterTargets="BuildShaderBake" BeforeTargets="ClCompile" Inputs="@(BakeShaderSource);$(ShaderBakeProgram)" Outputs="$(IntDir)shader_built_in_data.h">
+    <Exec Command="&quot;$(ShaderBakeProgram)&quot; &quot;$(VcpkgInstalledDir)$(VcpkgTriplet)\bin&quot; &quot;$(MSBuildProjectDirectory)\..\..\shaders&quot; &quot;$(IntDir)shader_built_in_data.h&quot;" />
   </Target>
 </Project>

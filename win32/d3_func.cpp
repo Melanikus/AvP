@@ -56,6 +56,9 @@
 //   its panels as a quad, and at 2560 x 1440 they filled the 4096 the game had, so letters and boxes were left out. The game draws as it did.
 // Modified 2026-12-06 for the AvP port:
 //   the gun and the hands with the sun on them load a pair of shaders of their own (d3d_render.cpp, THE SUN ON THE GUN)
+// Modified 2026-12-12 for the AvP port:
+//   a shader the game was built with is taken from the game itself (shader_built_in.h), not compiled at the start, when every file it was
+//   made from is still the same; a changed one is compiled from its text, as before
 // Modified 2026-12-09 for the AvP port:
 //   R_ForgetTexture leaves a stage's record at "not known" (kTextureNotKnown, an id no picture has), where it left NO_TEXTURE, the white
 //   picture's own id: a forgotten stage then asked for the white picture was never given it, and kept what other code had put there
@@ -72,6 +75,8 @@
 #include "surface_pictures.h"
 #include "texture_relief.h"
 #include "shader_model.h"
+#include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
+#include "sha256_stream.h"
 #include "fmvCutscenes.h"
 #include "chunk_load.hpp" // c++ header which ignores class definitions/member functions if __cplusplus is not defined ?
 #include "logString.h"
@@ -156,6 +161,16 @@ void R_SetShaderTextSource(R_ShaderTextSource source)
 	shaderTextSource = source;
 }
 
+// R_SetBuiltInShaders (renderer.h): none in the level editor; the game's own start gives the list its build made (shader_built_in.h)
+static const BuiltInShader *builtInShaders = nullptr;
+static size_t builtInShaderCount = 0;
+
+void R_SetBuiltInShaders(const BuiltInShader *shaders, size_t count)
+{
+	builtInShaders = shaders;
+	builtInShaderCount = shaders ? count : 0;
+}
+
 namespace
 {
 	// #include "x.fxh" in a shader compiled from text: served by the same source, as D3DX's own handler reads it beside a shader file. Nothing from the disk.
@@ -183,6 +198,107 @@ namespace
 		}
 	};
 
+	// The biggest shader file the game reads to check it against its built-in copy. The biggest it has is about 40 KB; a file past this isn't
+	// the one the game was built with, so its shader is compiled from its text, as D3DX reads it.
+	size_t const kMostShaderFileBytes = 4 * 1024 * 1024;
+
+	// The bytes of <name>, a shader or a file one includes, as the compile would read them: the source's text when one is set, else the file
+	// shaders/<name>, read whole if it's a plain file on a disk no bigger than kMostShaderFileBytes. False when there are none to be had.
+	bool ReadShaderBytes(const char *name, std::vector<char> *bytes)
+	{
+		if (shaderTextSource)
+		{
+			const char *text = nullptr;
+			size_t length = 0;
+
+			if (!shaderTextSource(name, &text, &length) || !text || length > kMostShaderFileBytes)
+			{
+				return false;
+			}
+
+			bytes->assign(text, text + length);
+			return true;
+		}
+
+		HANDLE const file = CreateFileA((shaderPath + name).c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+
+		if (file == INVALID_HANDLE_VALUE)
+		{
+			return false;
+		}
+
+		LARGE_INTEGER size = {};
+		bool read = GetFileType(file) == FILE_TYPE_DISK && GetFileSizeEx(file, &size) && size.QuadPart >= 0 && (unsigned long long)size.QuadPart <= kMostShaderFileBytes;
+
+		if (read)
+		{
+			bytes->assign((size_t)size.QuadPart, 0);
+			DWORD got = 0;
+			read = bytes->empty() || (ReadFile(file, &(*bytes)[0], (DWORD)bytes->size(), &got, NULL) && got == bytes->size());
+		}
+
+		CloseHandle(file);
+		return read;
+	}
+
+	// The shader <fileName>'s code, taken from the game itself (shader_built_in.h) and not compiled, when the game was built with it for this
+	// profile and every file it was made from is still the same, by SHA-256: its own file and each one it includes. The code is then exactly
+	// what compiling those files gives (tools/shader_bake proves that, byte for byte, every time the game is built). False, with nothing made,
+	// when there's no such shader or a file has changed: the caller then compiles it from its text, as the game always did, and the log says why.
+	bool TakeTheBuiltInShader(const std::string &fileName, const char *profile, LPD3DXBUFFER *code)
+	{
+		const BuiltInShader *shader = nullptr;
+
+		for (size_t i = 0; i < builtInShaderCount && !shader; i++)
+		{
+			if (fileName == builtInShaders[i].name && strcmp(profile, builtInShaders[i].profile) == 0)
+			{
+				shader = &builtInShaders[i];
+			}
+		}
+
+		if (!shader)
+		{
+			if (builtInShaderCount)
+			{
+				LogString("shader " + fileName + ": the game wasn't built with it, so it's compiled from its text");
+			}
+
+			return false;
+		}
+
+		std::vector<char> bytes;
+
+		for (size_t f = 0; f < shader->fileCount; f++)
+		{
+			unsigned char sum[32];
+			Sha256Stream stream;
+			bool const got = ReadShaderBytes(shader->files[f].name, &bytes);
+
+			if (got)
+			{
+				Sha256_Start(&stream);
+				Sha256_Add(&stream, bytes.empty() ? nullptr : &bytes[0], bytes.size());
+				Sha256_Finish(&stream, sum);
+			}
+
+			if (!got || memcmp(sum, shader->files[f].sha256, sizeof(sum)) != 0)
+			{
+				LogString("shader " + fileName + ": " + shader->files[f].name + " isn't the file the game was built with, so it's compiled from its text");
+				return false;
+			}
+		}
+
+		if (shader->codeBytes > 0xffffffffu || FAILED(D3DXCreateBuffer((DWORD)shader->codeBytes, code)) || !*code || !(*code)->GetBufferPointer())
+		{
+			return false;
+		}
+
+		memcpy((*code)->GetBufferPointer(), shader->code, shader->codeBytes);
+		LogString("shader " + fileName + ": built in, unchanged");
+		return true;
+	}
+
 	// The shader <fileName> compiled: from the source's text when one is set (D3DXCompileShader, the in-memory form of the call below), else from its file as always.
 	//
 	// Its constant table (where each of the shader's settings goes) is then asked for on its own, with D3DXCONSTTABLE_LARGEADDRESSAWARE (added
@@ -195,7 +311,11 @@ namespace
 	{
 		HRESULT compiled = E_FAIL;
 
-		if (shaderTextSource)
+		if (TakeTheBuiltInShader(fileName, profile, code))
+		{
+			compiled = S_OK;   // the code the game was built with, for files that haven't changed
+		}
+		else if (shaderTextSource)
 		{
 			const char *text = nullptr;
 			size_t length = 0;
