@@ -47,6 +47,7 @@
 //   added MostHeldLinesPerLevel: a level writes that many lines of values held, and then says how many more there were; and
 //   MostLeftOutLinesPerLevel, the same for pieces left out or repaired, counted apart so the values held never keep them from the
 //   log (2026-12-12)
+//   added PiecesLeftOutOrRepaired, how many pieces a file's load left out or repaired, for the level editor (2026-12-12)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -456,6 +457,13 @@ static int const MostHeldLinesPerLevel = 20;
 // one more for each count that's passed, and one more for each as its file is let go: 44 in all. The bound is ours, chosen 2026-12-12
 // for R-RIF-2, so that what a level is loaded without is always in its log. (Added 2026-12-12 for the AvP port.)
 static int const MostLeftOutLinesPerLevel = 20;
+
+// How many pieces the load of file left out or repaired (ReportLeftOut, ReportRepaired), all of them, the ones the log didn't write
+// too. It's counted for the file made last (a chunk with no parent, Chunk::Chunk), so it's 0 for any other, and 0 once another file is
+// made. The level editor asks it right after its own load of a level: a level the game repaired can't be paired with its file's bytes
+// one for one, and the editor then holds the level as the game made it (level_file.cpp in AVP_OpenInteng). Nothing here changes a
+// count. (Added 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+unsigned long PiecesLeftOutOrRepaired(Chunk const * file);
 
 // A chunk's children sit one after another inside it. Each child starts with a 12-byte header, an 8-byte name and then
 // its own size, and that size counts the header. All of this comes from the file, so before a child is used the
