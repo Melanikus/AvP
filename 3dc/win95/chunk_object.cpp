@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a track's sound's ranges past FarthestPlace are put there, and the level loads, saying so (R-RIF-2): they refused it
+//   a module's data takes out an AI slave chunk that found no master, and the module is an AI room of its own (R-RIF-2): it was refused
 // Modified 2026-12-06 for the AvP port:
 //   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
 //   an object's module data is only made inside an object: the module chunks inside it take the chunk holding it for one
@@ -34,6 +37,7 @@
 #include "chunk_type.hpp"
 #include "mishchnk.hpp"
 #include "chunk_object.hpp"
+#include "chunk_waypoint.hpp"   // AI_Module_Slave_Chunk: a module's data takes out one that found no master
 #include "chunk_shape.hpp"
 #include "environment_chunk.hpp"
 #include "md5.h"
@@ -687,6 +691,30 @@ Object_Module_Data_Chunk::Object_Module_Data_Chunk (Chunk_With_Children * parent
 	
 }
 
+// Each chunk inside runs its own step first. An AI slave chunk whose master isn't a master says so then (NoMaster; the log has already said
+// why, AI_Module_Slave_Chunk::post_input_processing, chunk_waypoint.cpp), and only after that walk is over is it taken out, here: a chunk
+// can't be taken out of the list while the walk still holds it. Nothing keeps it: it was never put in a master's list. The module is
+// then what every module with no slave chunk is, an AI room of its own (the AI setup, projload.cpp), and a save writes it without the
+// link. A slave chunk too small to read is kept as plain bytes (not a slave chunk at all, so dynamic_cast gives none) and has refused the
+// level already, so it's left as it is. (Added 2026-12-12 for the AvP port, R-RIF-2: the level was refused.)
+void Object_Module_Data_Chunk::post_input_processing()
+{
+	Chunk_With_Children::post_input_processing();
+
+	List<Chunk *> slaves;
+	lookup_child("AIMODSLA", slaves);
+
+	for (LIF<Chunk *> slave(&slaves); !slave.done(); slave.next())
+	{
+		AI_Module_Slave_Chunk const * const link = dynamic_cast<AI_Module_Slave_Chunk const *>(slave());
+
+		if (link && link->NoMaster)
+		{
+			delete slave();
+		}
+	}
+}
+
 ///////////////////////////////////////
 RIF_IMPLEMENT_DYNCREATE("VMDARRAY",VModule_Array_Chunk)
 
@@ -1134,13 +1162,11 @@ Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* const pa
 	// The file keeps each as 4 bytes, so each is read as 4 bytes (uint32_t). An unsigned long is 4 bytes in Windows, 32-bit or 64-bit,
 	// but 8 on some other 64-bit systems, where reading one here would take in the next number's bytes too.
 	inner_range=*(uint32_t const *)data;
+	FixSoundRange(inner_range, data, "a track's sound's inner range (TRAKSOUN)");
 	data+=4;
 	outer_range=*(uint32_t const *)data;
+	FixSoundRange(outer_range, data, "a track's sound's outer range (TRAKSOUN)");
 	data+=4;
-
-	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
-	CheckSoundRange(this, inner_range, "a track's sound (TRAKSOUN)");
-	CheckSoundRange(this, outer_range, "a track's sound (TRAKSOUN)");
 
 	max_volume=*(int*)data;
 	data+=4;

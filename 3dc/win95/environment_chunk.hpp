@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   added LevelScaleLeast and LevelScaleMost, the least and most scale a level may give, held as it's read, and LevelScaleWithin, the
+//   one rule that holds it, for the reader and the level editor
 // Modified 2026-12-06 for the AvP port:
 //   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -79,6 +82,31 @@ private:
 	
 ///////////////////////////////////////////////
 
+// The least and the most a level's scale may be: the reader holds the scale a file gives to these (environment_chunk.cpp). The
+// bound is ours, chosen 2026-12-12 for R-RIF-2, not from its words: a light's place, up to 2^25 (twice FarthestPlace, chunk.hpp), times
+// 16 is 2^29, a quarter of the most a whole number holds, which leaves room for the sums the game and the level editor make with it;
+// and the level editor divides by the scale too, where 1/16 does the same. The game's own levels use 0.8 or 0.9, and the community's
+// maps 0.45 to 10, inside it. (Added 2026-12-12 for the AvP port.)
+constexpr double LevelScaleLeast = 1.0 / 16.0;
+constexpr double LevelScaleMost = 16.0;
+
+static_assert(2.0 * FarthestPlace * LevelScaleMost <= 536870912.0 && 2.0 * FarthestPlace / LevelScaleLeast <= 536870912.0,
+              "a light's place at the most or the least scale has to stay within 2^29");
+
+// A real scale above 0, held from LevelScaleLeast to LevelScaleMost; any other is given back as it is, for whoever asks to refuse it.
+// The reader holds the scale a level gives with this (environment_chunk.cpp), and the level editor holds with it a scale it reads from
+// its own copy of a level's bytes, so the two can't disagree. Whether it's a real number is told from its bits (real_numbers.h), as
+// the game's fast arithmetic (/fp:fast) isn't promised to compare NaN properly. (Added 2026-12-12 for the AvP port.)
+inline double LevelScaleWithin(double scale)
+{
+	if (!IsRealNumber(scale) || !(scale > 0.0))
+	{
+		return scale;
+	}
+
+	return scale > LevelScaleMost ? LevelScaleMost : (scale < LevelScaleLeast ? LevelScaleLeast : scale);
+}
+
 class Environment_Scale_Chunk : public Chunk
 {
 
@@ -90,7 +118,7 @@ public:
 	scale (_scale)
 	{}
 	
-	// constructor from buffer: the scale is checked there (environment_chunk.cpp)
+	// constructor from buffer: the scale is checked and held there (environment_chunk.cpp)
 	Environment_Scale_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize);
 	
 	virtual size_t size_chunk ()

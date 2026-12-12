@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a placed sound's and a sound by number's ranges past FarthestPlace are put there, and the level loads (R-RIF-2)
 // Modified 2026-12-06 for the AvP port:
 //   Sound_Object_Extra_Data_Chunk::get_sound_chunk is gone: nothing called it, and it took a level's chunks for their kinds unchecked
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
@@ -60,13 +62,11 @@ Sound_Object_Chunk::Sound_Object_Chunk (Chunk_With_Children * parent, const char
 	data += sizeof(ChunkVectorInt);
 
 	inner_range = *((int *)data);
+	FixSoundRange(inner_range, data, "a placed sound's inner range (SOUNDOB2)");
 	data += 4;
 	outer_range = *((int *)data);
+	FixSoundRange(outer_range, data, "a placed sound's outer range (SOUNDOB2)");
 	data += 4;
-
-	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
-	CheckSoundRange(this, inner_range, "a placed sound (SOUNDOB2)");
-	CheckSoundRange(this, outer_range, "a placed sound (SOUNDOB2)");
 	max_volume = *((int *)data);
 	data += 4;
 	pitch = *((int *)data);
@@ -222,10 +222,12 @@ Indexed_Sound_Chunk::Indexed_Sound_Chunk(Chunk_With_Children* parent,const char*
 	char const * const start = data;
 	CHUNK_EXTRACT(index,int)
 	CHUNK_EXTRACT_STRING(wav_name,start,size)
+	char const * const inner_at = data;
 	inner_range=ReadFromChunk<int>(start,size,data);
+	FixSoundRange(inner_range, inner_at, "a sound by number's inner range (INDSOUND)");
+	char const * const outer_at = data;
 	outer_range=ReadFromChunk<int>(start,size,data);
-	CheckSoundRange(this, inner_range, "a sound by number (INDSOUND)");   // each range no farther than FarthestPlace (chunk.hpp; added
-	CheckSoundRange(this, outer_range, "a sound by number (INDSOUND)");   // 2026-12-05 for the AvP port)
+	FixSoundRange(outer_range, outer_at, "a sound by number's outer range (INDSOUND)");
 	max_volume=ReadFromChunk<int>(start,size,data);
 	pitch=ReadFromChunk<int>(start,size,data);
 	flags=ReadFromChunk<int>(start,size,data);

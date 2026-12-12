@@ -98,7 +98,11 @@ typedef enum {
 extern int maxshapes;
 #define maxstblocks 1000
 
-#define maxrotpts 10000
+// The most points one shape may have: the lists a shape's points are turned, lit and clipped in (RotatedPts and the others sized by this)
+// hold this many, and a level file's shape with more is refused (chunk_shape.cpp). The game's own biggest shape has 2,421 points; a
+// community map's (FearFactory.rif) has 16,040, so it's 16,384, where it was 10,000. Our bound, chosen 2026-12-12 for R-RIF-2 item 7:
+// the five lists take 53 bytes a point, 868 KB in all. (Changed 2026-12-12 for the AvP port.)
+#define maxrotpts 16384
 
 //tuning for morph sizes
 #define maxmorphPts 1024

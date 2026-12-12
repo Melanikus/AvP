@@ -1,4 +1,11 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   CheckSoundRange is gone: a sound's range past FarthestPlace is put there by FixSoundRange (chunk.hpp), and the level loads (R-RIF-2)
+//   added ReportRepaired, for a piece of a level the loader repaired as the level loads (R-RIF-2)
+//   added ReportLeftOut, for a piece of a level left out as the level loads (R-RIF-2), and RefuseNameWithNoEnd, which says in the
+//   log why a name refused the level; ReportFixedValue finds a place in the level the way they do (PlaceInLevel)
+//   a level writes the first MostHeldLinesPerLevel lines of values held and, counted apart, the first MostLeftOutLinesPerLevel of
+//   pieces left out or repaired, and then how many there were in all
 // Modified 2026-12-06 for the AvP port:
 //   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 //   a Debug build no longer stops on what a level file holds: lookup_single_child takes the first of two children of one name, as
@@ -38,7 +45,147 @@
 char * users_name = "Player";
 
 #include "hash_tem.hpp"
+#include "logstring.h"
+#include <stdint.h>
+
 Chunk * Parent_File;
+
+// R-RIF-2: see chunk.hpp. Only File_Chunk's own read sets these.
+const char * Level_Being_Read = 0;
+size_t Level_Being_Read_Bytes = 0;
+
+// How many lines the level has had of values held (WriteHeldLine), and apart from them of pieces left out or repaired
+// (WriteLeftOutLine), and the file they're counted for: its outermost chunk, the last chunk made with no parent (Chunk::Chunk).
+// (Added 2026-12-12 for the AvP port; the second count added the same day, R-RIF-2.)
+static unsigned long Held_Lines = 0;
+static unsigned long Left_Out_Lines = 0;
+static Chunk const * Held_Lines_File = 0;
+
+// Writes one line and counts it in count, unless the level has written most of them already; the first one past says the rest of
+// them (kinds, in plain words) aren't written. (Added 2026-12-12 for the AvP port.)
+static void WriteCountedLine(const char * line, unsigned long & count, int most, const char * kinds)
+{
+	if (count < ULONG_MAX)
+	{
+		count++;
+	}
+
+	if (count <= (unsigned long)most)
+	{
+		LogErrorStringC(line);
+	}
+	else if (count == (unsigned long)most + 1)
+	{
+		char more[192];
+
+		snprintf(more, sizeof(more), "level file: more %s than one level writes (%d); the rest aren't written", kinds, most);
+		LogErrorStringC(more);
+	}
+}
+
+// One line of a value held (ReportFixedValue), counted with the others up to MostHeldLinesPerLevel (chunk.hpp)
+static void WriteHeldLine(const char * line)
+{
+	WriteCountedLine(line, Held_Lines, MostHeldLinesPerLevel, "values are held");
+}
+
+// One line of a piece left out or repaired (ReportLeftOut, ReportRepaired), counted apart from the values held, up to
+// MostLeftOutLinesPerLevel (chunk.hpp), so they never keep it from the log. (Added 2026-12-12 for the AvP port, R-RIF-2.)
+static void WriteLeftOutLine(const char * line)
+{
+	WriteCountedLine(line, Left_Out_Lines, MostLeftOutLinesPerLevel, "pieces are left out or repaired");
+}
+
+// As a level's file is let go: how many lines of one kind it had in all, when the log wrote only the first most of them
+static void WriteCountedTotal(unsigned long count, int most, const char * kinds)
+{
+	if (count > (unsigned long)most)
+	{
+		char line[192];
+
+		snprintf(line, sizeof(line), "level file: %lu %s in all; the log wrote the first %d", count, kinds, most);
+		LogErrorStringC(line);
+	}
+}
+// Writes where at is in the level being read into place, which holds bytes: "byte N", or "an unknown place". (Moved out of
+// ReportFixedValue 2026-12-12 for the AvP port, for the other lines that say where in a level something is.)
+static void PlaceInLevel(const void * at, char * place, size_t bytes)
+{
+	// The place is worked out only for bytes inside the level being read, compared as addresses, so a pointer from anywhere else is
+	// never turned into a place. The level's first 12 bytes are its heading, which the loader reads before the rest.
+	uintptr_t const start = (uintptr_t)Level_Being_Read;
+	uintptr_t const field = (uintptr_t)at;
+
+	if (Level_Being_Read && field >= start && field - start < Level_Being_Read_Bytes)
+	{
+		_snprintf(place, bytes - 1, "byte %llu", (unsigned long long)(field - start) + 12ull);
+	}
+	else
+	{
+		_snprintf(place, bytes - 1, "an unknown place");
+	}
+
+	place[bytes - 1] = 0;
+}
+
+void ReportFixedValue(const char * what, const void * at, double was, double now)
+{
+	char place[64];
+
+	PlaceInLevel(at, place, sizeof(place));
+
+	// A value held as the level is set up (at the level's scale, level_scale.h) is no longer in the file's bytes: no place is given
+	char line[300];
+
+	if (at)
+	{
+		_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, was %.9g and is now %.9g, the nearest value that's safe",
+			what ? what : "a value", place, was, now);
+	}
+	else
+	{
+		_snprintf(line, sizeof(line) - 1, "level file: %s was %.9g and is now %.9g, the nearest value that's safe", what ? what : "a value",
+			was, now);
+	}
+
+	line[sizeof(line) - 1] = 0;
+	WriteHeldLine(line);
+}
+
+// A piece of the level left out as it loads (chunk.hpp). (Added 2026-12-12 for the AvP port.)
+void ReportLeftOut(const char * what, const void * at, const char * why)
+{
+	char place[64];
+	char line[300];
+
+	PlaceInLevel(at, place, sizeof(place));
+	_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, %s", what ? what : "a piece", place,
+		why ? why : "is left out");
+	line[sizeof(line) - 1] = 0;
+	WriteLeftOutLine(line);
+}
+
+// A piece of the level the loader repaired as it loads (chunk.hpp). (Added 2026-12-12 for the AvP port.)
+void ReportRepaired(const char * what)
+{
+	char line[400];
+
+	_snprintf(line, sizeof(line) - 1, "level file: %s", what ? what : "a piece was repaired");
+	line[sizeof(line) - 1] = 0;
+	WriteLeftOutLine(line);
+}
+
+// A name with no zero byte before its chunk ends (CopyNameFromChunk, chunk.hpp): the level is refused through the file being read,
+// as it was, and the log says why. (Added 2026-12-12 for the AvP port.)
+void RefuseNameWithNoEnd(const void * at)
+{
+	char place[64];
+	char line[200];
+
+	PlaceInLevel(at, place, sizeof(place));
+	snprintf(line, sizeof(line), "level file: a name, at %s of the level, has no end before its chunk's, so the level is refused", place);
+	RefuseTheLevel(0, line);
+}
 
 // Non class functions ( only one as yet )
 
@@ -59,6 +206,15 @@ Chunk::~Chunk()
 		snprintf(line, sizeof(line), "level: %lu more refusals of this file aren't written; a file writes only its first %d",
 		         refusals - (unsigned long)MostRefusalLinesPerFile, MostRefusalLinesPerFile);
 		LogErrorStringC(line);
+	}
+
+	// The level's file, let go, says how many values it held in all, and then how many pieces it left out or repaired, for each kind
+	// it wrote only the first of (WriteHeldLine, WriteLeftOutLine). (Added 2026-12-12 for the AvP port.)
+	if (this == Held_Lines_File)
+	{
+		WriteCountedTotal(Held_Lines, MostHeldLinesPerLevel, "values held");
+		WriteCountedTotal(Left_Out_Lines, MostLeftOutLinesPerLevel, "pieces left out or repaired");
+		Held_Lines_File = 0;
 	}
 
 	if (parent) {
@@ -86,6 +242,15 @@ Chunk::~Chunk()
 Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
 : error_code(0), refusals(0)
 {
+	// A chunk with no parent is a file's outermost: its level's lines of values held, and of pieces left out or repaired, are counted
+	// from here (WriteHeldLine, WriteLeftOutLine; added 2026-12-12 for the AvP port)
+	if (!_parent)
+	{
+		Held_Lines = 0;
+		Left_Out_Lines = 0;
+		Held_Lines_File = this;
+	}
+
 	strncpy (identifier_store, _identifier, 8);
 	identifier_store[8] = 0;
 	identifier = identifier_store;
@@ -228,20 +393,6 @@ bool CheckPieceCount(Chunk * where, long long pieces, char const * what)
 	         MostPiecesFromOneBreak);
 	RefuseTheLevel(where, line);
 	return false;
-}
-
-void CheckSoundRange(Chunk * where, unsigned long range, char const * what)
-{
-	if (range <= (unsigned long)FarthestPlace)
-	{
-		return;
-	}
-
-	char line[256];
-
-	snprintf(line, sizeof(line), "level: %s gives a sound range of %lu millimetres, where 0 to %d can be, so the level is refused", what,
-	         range, FarthestPlace);
-	RefuseTheLevel(where, line);
 }
 
 // What one level may set aside (chunk.hpp, WHAT ONE LEVEL MAY SET ASIDE). (Added 2026-12-06 for the AvP port.)

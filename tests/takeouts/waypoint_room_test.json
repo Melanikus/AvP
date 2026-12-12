@@ -70,8 +70,8 @@
 			"changes": [
 				{
 					"file": "3dc/waypoint_room.h",
-					"from": "if (!WaypointNumberIsFinite(exact) || !(exact > -2147483649.0 && exact < 2147483648.0))",
-					"to": "if (!WaypointNumberIsFinite(exact))"
+					"from": "\telse if (exact > kWaypointCornerMost)\n\t{\n\t\texact = kWaypointCornerMost;\n\t}\n\telse if (exact < -kWaypointCornerMost)\n\t{\n\t\texact = -kWaypointCornerMost;\n\t}\n",
+					"to": ""
 				}
 			]
 		},
@@ -136,12 +136,42 @@
 			]
 		},
 		{
-			"name": "a corner times the scale is rounded on y",
+			"name": "the level setup doesn't hold a corner's y",
 			"changes": [
 				{
-					"file": "3dc/win95/chunk_type.cpp",
-					"from": "v.y =(int) (a.y * s);",
-					"to": "v.y =(int) (a.y * s + 0.5);"
+					"file": "3dc/win95/level_scale.h",
+					"from": "held.y = (decltype(held.y))ScaledHeld(vector.y * scale, (double)most, what);",
+					"to": "held.y = (decltype(held.y))(vector.y * scale);"
+				}
+			]
+		},
+		{
+			"name": "an endless corner is refused, not held by its sign",
+			"changes": [
+				{
+					"file": "3dc/waypoint_room.h",
+					"from": "exact = (bits >> 63) ? -(double)kWaypointCornerMost : (double)kWaypointCornerMost;",
+					"to": "return false;"
+				}
+			]
+		},
+		{
+			"name": "'not a number' is held by its sign, not refused",
+			"changes": [
+				{
+					"file": "3dc/waypoint_room.h",
+					"from": "\t\tif (bits & 0x000FFFFFFFFFFFFFull)\n\t\t{\n\t\t\treturn false;\n\t\t}\n",
+					"to": ""
+				}
+			]
+		},
+		{
+			"name": "the waypoint bound isn't checked against the setup's as the game builds",
+			"changes": [
+				{
+					"file": "3dc/win95/chunk_waypoint.cpp",
+					"from": "static_assert(kWaypointCornerMost == kScaledPlaceMost, \"waypoint_room.h's corner bound has to be level_scale.h's place bound\");\n",
+					"to": ""
 				}
 			]
 		}

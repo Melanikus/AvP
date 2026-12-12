@@ -33,12 +33,27 @@
 //   each chunk (2026-12-06)
 //   added MostShapeCopyBytesForALevel and CheckShapeCopyBytes, which refuse a file whose shapes, copied once for each object that uses
 //   them, would take more memory than one level may have (2026-12-06)
+//   added ReportFixedValue, which writes to the log a value the reader put inside what's safe (R-RIF-2), and where it was
+//   added FixPlace, which puts a place past the bound it's given at it, along each axis, and says so (R-RIF-2: a level's light)
+//   added FixTurn, which puts a turn's parts where they're safe, and makes one of next to no length no turn (R-RIF-2: a particle
+//   generator's turn)
+//   added FixRealNumberWithin, the one rule for putting a float a level gives where it's safe (R-RIF-2: a turn's parts, a texture
+//   corner's u and v)
+//   added FixSoundRange, which puts a sound's range past FarthestPlace there, and says so (R-RIF-2), in place of CheckSoundRange, which
+//   refused the level (2026-12-12)
+//   added ReportLeftOut, which writes to the log a piece of a level left out as the level loads, and where it was (R-RIF-2) (2026-12-12)
+//   added ReportRepaired, which writes to the log a piece of a level the loader repaired as the level loads (R-RIF-2) (2026-12-12)
+//   a name with no end inside its chunk says so in the log as the level is refused (RefuseNameWithNoEnd): it said nothing (2026-12-12)
+//   added MostHeldLinesPerLevel: a level writes that many lines of values held, and then says how many more there were; and
+//   MostLeftOutLinesPerLevel, the same for pieces left out or repaired, counted apart so the values held never keep them from the
+//   log (2026-12-12)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
 
 	#include <string.h>
 	#include <type_traits>
+	#include <math.h>
 	#include "real_numbers.h"
 	#include "3dc.h"
 	#include "mem3dc.h" // for debug new and delete
@@ -400,6 +415,48 @@ private:
 
 extern Chunk * Parent_File;
 
+// R-RIF-2 (RULINGS.md, 2026-11-14): a value a level gives that's outside what's safe is put inside it at the reader, before anything
+// uses it, and the map loads. Each such fix goes to the game's log, which the level's own log gathers (level_log.h), so whoever made
+// the level can see it: the field, where it is in the level, the value it had and the one it has now.
+//
+// Where it is: File_Chunk sets Level_Being_Read to the level's bytes while it reads them (the level after its 12-byte heading, unpacked
+// if the file was packed), and Level_Being_Read_Bytes to how many there are, and puts both back to 0 when it's done. A place is then
+// given as the byte of the level it's at, counted from the level's start, heading included. A chunk read on its own (as tests make
+// them) has no level around it, so its place is said to be unknown.
+extern const char * Level_Being_Read;
+extern size_t Level_Being_Read_Bytes;
+
+// Writes one fix to the log. what names the field in plain words (the editor's own, never anything from the level); at is where the
+// field's bytes are in the level being read, or 0 for a value held as the level is set up, which has no place in the file (level_scale.h).
+void ReportFixedValue(const char * what, const void * at, double was, double now);
+
+// Writes to the log a piece of the level that is left out, as the level loads without it (R-RIF-2). what names the piece in plain words
+// (the code's own, never anything from the level); at is where its bytes are in the level being read, as for ReportFixedValue; and why
+// says what is wrong with it and what the game does in its place. (Added 2026-12-12 for the AvP port.)
+void ReportLeftOut(const char * what, const void * at, const char * why);
+
+// Writes to the log a piece of the level the loader repaired, as the level loads with it (R-RIF-2): "level file: " and what, which says
+// in plain words what was wrong and what it is now (the code's own words, with numbers, never text from the level). (Added 2026-12-12
+// for the AvP port.)
+void ReportRepaired(const char * what);
+
+// The most lines one level writes in its log with ReportFixedValue, one for each value held. A level can hold many values: a
+// community map, LabsB.RIF, wrote 24,244 such lines each time it loaded, and a file made to could write one for every value it gives,
+// each line going to disk as it's written (logString.cpp). Past this, the rest are counted and not written: one line says so, and when
+// the level's file is let go (Chunk::~Chunk) one more says how many there were in all. The count starts again with each file made (a
+// chunk with no parent). The bound is ours, chosen 2026-12-12 for R-RIF-2, the same as MostRefusalLinesPerFile. (Added 2026-12-12
+// for the AvP port.)
+static int const MostHeldLinesPerLevel = 20;
+
+// The most lines one level writes with ReportLeftOut and ReportRepaired, one for each piece left out or repaired. They're counted
+// apart from the values held, so a level's many values held never keep them from its log: what a level loads without, or with
+// repaired, is said there. With one count for both, three community maps (BreakoutB, NostromoB and SUBWAY2 Crash Site) wrote 20
+// lines of values held first, and no line of what was repaired or left out (measured 2026-12-12). Past this, as above: one line says
+// so, and one more, as the file is let go, how many there were in all. With both counts a level writes at most 40 of these lines,
+// one more for each count that's passed, and one more for each as its file is let go: 44 in all. The bound is ours, chosen 2026-12-12
+// for R-RIF-2, so that what a level is loaded without is always in its log. (Added 2026-12-12 for the AvP port.)
+static int const MostLeftOutLinesPerLevel = 20;
+
 // A chunk's children sit one after another inside it. Each child starts with a 12-byte header, an 8-byte name and then
 // its own size, and that size counts the header. All of this comes from the file, so before a child is used the
 // loaders ask this function whether it can be real: there must be room left for a header, the size must at least hold
@@ -501,6 +558,11 @@ inline int NameLengthInChunk(char const * name, size_t bytes_left)
 // and how many bytes it holds. name is where in it the name begins. A name ends at a zero byte, and this only looks for one inside the chunk, so it never goes on
 // into whatever comes after. If there isn't one, the file is refused, and the name comes back empty, so the code after this needs no special case. length, if it's
 // asked for, gets how long the name is, not counting its zero byte.
+//
+// A refused name says so in the level's log, with where it begins (RefuseNameWithNoEnd, chunk.cpp). It said nothing, so a level refused
+// for a name gave no reason anywhere. (Changed 2026-12-12 for the AvP port.)
+void RefuseNameWithNoEnd(const void * at);
+
 inline char * CopyNameFromChunk(char const * start, size_t size, char const * name, size_t * length = 0)
 {
 	size_t const used = (size_t)(name - start);
@@ -508,7 +570,7 @@ inline char * CopyNameFromChunk(char const * start, size_t size, char const * na
 
 	if (found < 0)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseNameWithNoEnd(name);
 	}
 
 	size_t const bytes = found < 0 ? 0 : (size_t)found;
@@ -627,6 +689,54 @@ inline void CheckPlace(Place const & place)
 	}
 }
 
+// One number of a place, put at farthest, or at minus it, if it's farther out, with the log saying so. at is where the number's bytes
+// are in the level being read. (Added 2026-11-14 by Melanikus for the AvP port, R-RIF-2.)
+inline void FixPlacePart(int & part, int farthest, const char * at, const char * what)
+{
+	int const was = part;
+
+	if (part < -farthest)
+	{
+		part = -farthest;
+	}
+	else if (part > farthest)
+	{
+		part = farthest;
+	}
+
+	if (part != was)
+	{
+		ReportFixedValue(what, at, was, part);
+	}
+}
+
+// Like CheckPlace's rule, but a place farther out than farthest along any of x, y and z is put at farthest on that axis, and the level
+// loads (R-RIF-2, ruled 2026-11-14: "We'll default the bad values to their most likely meaning (max/min) and load the map").
+// It's for the places we chose to hold, each with the bound its own uses need: a level's light (chunk_light.cpp says why its bound is
+// 2^25), and an area switch's box and where a fragment type's pieces start, at FarthestPlace (strategy_chunk.cpp, chunk_fragments.cpp;
+// 2026-12-12, R-RIF-2 item 7). Every other place still refuses the level through CheckPlace. at is where the place's bytes start in the level being read;
+// x, y and z follow one another there as they do in the place itself, so each one's bytes are found the same way. (Added 2026-11-14
+// by Melanikus.)
+template <class Place>
+inline void FixPlace(Place & place, int farthest, const char * at, const char * what)
+{
+	static_assert(std::is_same<decltype(place.x), int>::value && std::is_same<decltype(place.y), int>::value && std::is_same<decltype(place.z), int>::value,
+		"FixPlace is for a place kept as three ints");
+
+	const char * const start = (const char *)&place;
+	char axis[96];
+
+	_snprintf(axis, sizeof(axis) - 1, "%s, along x", what);
+	axis[sizeof(axis) - 1] = 0;
+	FixPlacePart(place.x, farthest, at + ((const char *)&place.x - start), axis);
+	_snprintf(axis, sizeof(axis) - 1, "%s, along y", what);
+	axis[sizeof(axis) - 1] = 0;
+	FixPlacePart(place.y, farthest, at + ((const char *)&place.y - start), axis);
+	_snprintf(axis, sizeof(axis) - 1, "%s, along z", what);
+	axis[sizeof(axis) - 1] = 0;
+	FixPlacePart(place.z, farthest, at + ((const char *)&place.z - start), axis);
+}
+
 // A shape's radius is how far its points reach from its middle. The file keeps it as a fraction, and the game makes a whole number of it
 // and adds it to other distances, so it has to be a real number from 0 up to FarthestPlace. The largest in the game's own levels is
 // 1,520,512.6. Whether it's a real number, and not endless or not a number at all, is told from its bits (real_numbers.h): the game is
@@ -665,12 +775,6 @@ static int const MostPiecesFromOneBreak = 100;
 // True when a number of pieces from one break (one count, or a shape's or a type's in all) is from 0 to MostPiecesFromOneBreak. When it
 // isn't, the level is refused, and its log says why: what says whose number it is, naming its chunk. (Added 2026-12-05 for the AvP port.)
 bool CheckPieceCount(Chunk * where, long long pieces, char const * what);
-
-// Refuses the level, and its log says why, when a sound's range (how far off it starts to fade, or how far off it's heard) is farther
-// than FarthestPlace. The sound code keeps a range as a whole number and adds other distances to it, so it has to stay one the game can
-// hold, like a place. The largest in the game's own levels is 1,000,000. what says whose range it is, naming its chunk. (Added 2026-12-05
-// for the AvP port.)
-void CheckSoundRange(Chunk * where, unsigned long range, char const * what);
 
 // WHAT ONE LEVEL MAY SET ASIDE (added 2026-12-06 for the AvP port). Some chunks make lists whose sizes come from counts in the file,
 // and the lists take more memory than the file does: a decal kept from 1 byte of the file takes 60 (AVPDECAL), a list of texture
@@ -741,6 +845,115 @@ inline void CheckTurn(Turn const & turn)
 	if (!TurnPartFits(turn.x) || !TurnPartFits(turn.y) || !TurnPartFits(turn.z) || !TurnPartFits(turn.w))
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	}
+}
+
+// A float a level gives, put where it's safe, with the log saying so if it moved (R-RIF-2). NaN points no way at all, so its nearest
+// meaning is 0. Endless, or a real number past furthest either way, goes to furthest or minus it, by its sign. NaN and endless are told
+// by their bits (real_numbers.h), as the game's fast arithmetic isn't promised to compare them properly; only a real number is
+// compared. (Added 2026-11-14 by Melanikus for the AvP port; it was FixTurnPart's own, and is now the one rule for every such float.)
+inline void FixRealNumberWithin(float & value, float furthest, const char * at, const char * what)
+{
+	float const was = value;
+
+	if (IsNaN(value))
+	{
+		value = 0.0f;
+	}
+	else if (IsNaNOrEndless(value))
+	{
+		unsigned int bits;
+		memcpy(&bits, &value, sizeof(bits));
+		value = (bits >> 31) ? -furthest : furthest;
+	}
+	else if (value < -furthest)
+	{
+		value = -furthest;
+	}
+	else if (value > furthest)
+	{
+		value = furthest;
+	}
+
+	unsigned int wasBits, nowBits;
+	memcpy(&wasBits, &was, sizeof(wasBits));
+	memcpy(&nowBits, &value, sizeof(nowBits));
+
+	// Compared as bits, so a NaN that became 0 counts as a change
+	if (wasBits != nowBits)
+	{
+		ReportFixedValue(what, at, was, value);
+	}
+}
+
+// How far a sound may reach, its inner and its outer range (how far off it starts to fade, and how far off it's heard), in millimetres:
+// FarthestPlace, 2^24, about 16.8 kilometres. The game makes a whole number of a range times the level's scale (projload.cpp,
+// object_setup.cpp) and adds other distances to it as it plays the sound (openal_audio.cpp), so a range has to stay one the game can
+// hold, like a place. The largest in the game's own levels is 1,000,000. A range is kept as a whole number with no sign, so it's never
+// below 0 (a negative number in the file reads as a huge one). One farther than FarthestPlace is put at FarthestPlace, before anything
+// uses it, and the level loads, with the log saying so. Loading with the value clamped is R-RIF-2's rule (RULINGS.md, 2026-11-14:
+// "We'll default the bad values to their most likely meaning (max/min) and load the map"). The bound is not from those words: item 8
+// was added from the bounds trace on 2026-11-14 at 2^28, and narrowed on 2026-12-12 to the bound the reader has held a range to since
+// 2026-12-05 (CheckSoundRange, which refused the level), as code since may count on it. at is where
+// the range's bytes are in the level being read; what says whose range it is, naming its chunk. (Added 2026-11-14 by Melanikus; at
+// FarthestPlace, in CheckSoundRange's place, since 2026-12-12.)
+inline void FixSoundRange(unsigned long & range, const char * at, const char * what)
+{
+	if (range > (unsigned long)FarthestPlace)
+	{
+		unsigned long const was = range;
+		range = (unsigned long)FarthestPlace;
+		ReportFixedValue(what, at, (double)was, (double)range);
+	}
+}
+
+// One part of a turn, from -2 to 2 (R-RIF-2). (Added 2026-11-14 by Melanikus for the AvP port.)
+inline void FixTurnPart(float & part, const char * at, const char * what)
+{
+	FixRealNumberWithin(part, 2.0f, at, what);
+}
+
+// The same rule as CheckTurn's, but each part that doesn't fit is put where it's safe (FixTurnPart), and the level loads (R-RIF-2,
+// ruled 2026-11-14: "We'll default the bad values to their most likely meaning (max/min) and load the map"). Then a turn whose
+// length is next to nothing, which two community maps' particle generators have, can't say which way anything faces, so it becomes no
+// turn at all: x, y and z 0 and w 1. "Next to nothing" is a length below a millionth: every part is a real number from -2 to 2 by then,
+// so the sum of their squares is too, and comparing it is safe. It's for the turns the ruling names, a particle generator's; every
+// other turn still refuses the level through CheckTurn. at is where the turn's bytes start in the level being read; its parts follow
+// one another there as they do in the turn itself. (Added 2026-11-14 by Melanikus for the AvP port.)
+template <class Turn>
+inline void FixTurn(Turn & turn, const char * at, const char * what)
+{
+	static_assert(std::is_same<decltype(turn.x), float>::value && std::is_same<decltype(turn.y), float>::value &&
+		std::is_same<decltype(turn.z), float>::value && std::is_same<decltype(turn.w), float>::value,
+		"FixTurn is for a turn kept as four floats");
+
+	const char * const start = (const char *)&turn;
+	char part[96];
+
+	_snprintf(part, sizeof(part) - 1, "%s, its x", what);
+	part[sizeof(part) - 1] = 0;
+	FixTurnPart(turn.x, at + ((const char *)&turn.x - start), part);
+	_snprintf(part, sizeof(part) - 1, "%s, its y", what);
+	part[sizeof(part) - 1] = 0;
+	FixTurnPart(turn.y, at + ((const char *)&turn.y - start), part);
+	_snprintf(part, sizeof(part) - 1, "%s, its z", what);
+	part[sizeof(part) - 1] = 0;
+	FixTurnPart(turn.z, at + ((const char *)&turn.z - start), part);
+	_snprintf(part, sizeof(part) - 1, "%s, its w", what);
+	part[sizeof(part) - 1] = 0;
+	FixTurnPart(turn.w, at + ((const char *)&turn.w - start), part);
+
+	double const lengthSquared = (double)turn.x * turn.x + (double)turn.y * turn.y + (double)turn.z * turn.z + (double)turn.w * turn.w;
+
+	if (lengthSquared < 1e-12)
+	{
+		_snprintf(part, sizeof(part) - 1, "%s, its length, made no turn", what);
+		part[sizeof(part) - 1] = 0;
+		ReportFixedValue(part, at, sqrt(lengthSquared), 1.0);
+		turn.x = 0.0f;
+		turn.y = 0.0f;
+		turn.z = 0.0f;
+		turn.w = 1.0f;
 	}
 }
 

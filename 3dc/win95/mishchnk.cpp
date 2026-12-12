@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a refused shape says in the level's log which it is and why; objects are joined to shapes through a list of the shapes sorted
+//   by number, counted with what one level may set aside, where a list had a place for every number up to the highest (R-RIF-2)
 // Modified 2026-12-06 for the AvP port:
 //   while its chunks finish loading, a file keeps its objects sorted by name, and each section of a hierarchy finds its object there by
 //   one search, not a walk of the file's whole list (find_object_while_loading)
@@ -17,6 +20,7 @@
 //   that the loader read exactly the bytes it wrote; the game's MD5 and its log line are as they were
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   a file with no level environment is refused, a level or a model alike
+//   while a level's chunks are read, a value a reader puts inside what's safe can be said by its place in the level (R-RIF-2)
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a level file's size is read as a 64-bit number, and a file too short to hold a level's heading, or larger than any level the
 //   game can use, is refused before any memory is set aside for it, and the log says why; every read has to get all the bytes it
@@ -44,6 +48,7 @@
 //   a file's objects join their shapes' lists without a walk of the list for each one
 
 #include <algorithm>  // std::stable_sort and std::lower_bound, for Objects_By_Name (added 2026-12-06 for the AvP port)
+#include <stdio.h>    // snprintf, for a refused shape's line in the level's log (added 2026-12-12 for the AvP port)
 #include <string>
 #include <vector>
 #include "chunk.hpp"
@@ -316,6 +321,21 @@ File_Chunk::File_Chunk(const char * file_name)
 	// Process the RIF
 	// The start of the first chunk
 
+	// While the chunks are read, a value a reader puts inside what's safe can be said by its place in the level (R-RIF-2, chunk.hpp). The
+	// two are put back to nothing once the chunks are read, below, and by this guard when the constructor ends any other way, a throw
+	// for want of memory too, so a later fix never names a place in bytes already given back. (The guard added 2026-12-12.)
+	struct NoLevelBeingReadAtTheEnd
+	{
+		~NoLevelBeingReadAtTheEnd()
+		{
+			Level_Being_Read = 0;
+			Level_Being_Read_Bytes = 0;
+		}
+	} noLevelBeingReadAtTheEnd;
+
+	Level_Being_Read = buffer;
+	Level_Being_Read_Bytes = file_size - 12;
+
 	while ((buffer_ptr-buffer)< ((signed) file_size-12) && !error_code)
 	{
 		if (!ChildChunkFits(buffer_ptr, buffer, ((signed)file_size-12)))
@@ -327,6 +347,9 @@ File_Chunk::File_Chunk(const char * file_name)
 		DynCreate(buffer_ptr);
 		buffer_ptr += *(int *)(buffer_ptr + 8);
 	}
+
+	Level_Being_Read = 0;
+	Level_Being_Read_Bytes = 0;
 
 	/* KJL 17:59:42 19/09/98 - release the memory holding the rif */
 	if (rifIsCompressed)
@@ -488,6 +511,29 @@ bool File_Chunk::find_object_while_loading (const char * name, Object_Chunk * & 
 	return true;
 }
 
+// A shape's number and the shape, for the list that joins objects to their shapes (File_Chunk::post_input_processing). (Added
+// 2026-12-12 for the AvP port.)
+typedef std::pair<int, Shape_Chunk *> Numbered_Shape;
+
+static bool Numbered_Before(Numbered_Shape const & a, Numbered_Shape const & b)
+{
+	return a.first < b.first;
+}
+
+// The shape numbered number in a list sorted by number, the last of two or more with it, or 0 when no shape has it
+static Shape_Chunk * Shape_Numbered(std::vector<Numbered_Shape> const & sorted, int number)
+{
+	const auto after =
+		std::upper_bound(sorted.begin(), sorted.end(), Numbered_Shape(number, (Shape_Chunk *) 0), Numbered_Before);
+
+	if (after == sorted.begin() || (after - 1)->first != number)
+	{
+		return 0;
+	}
+
+	return (after - 1)->second;
+}
+
 void File_Chunk::post_input_processing()
 {
 	List<Shape_Chunk *> shplist;
@@ -516,8 +562,6 @@ void File_Chunk::post_input_processing()
 	// names a shape in its own file. Anything else means the file is damaged, so the whole level is refused: error_code
 	// makes load_rif stop with its error message. Leaving out just the bad object wouldn't be safe, because the code that
 	// builds the level relies on every object having a shape.
-	int highest_shape_number = 0;
-
 	LIF<Shape_Chunk *> sli(&shplist);
 	for (; !sli.done(); sli.next())
 	{
@@ -525,25 +569,54 @@ void File_Chunk::post_input_processing()
 
 		if (!shape_header || !shape_header->file_id_num_is_valid() || !sli()->numbers_are_valid())
 		{
-			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			// the level's log says which shape and why (added 2026-12-12 for the AvP port: it said nothing)
+			char line[220];
+
+			if (!shape_header)
+			{
+				snprintf(line, sizeof(line), "level file: a shape has no header, so the level is refused");
+			}
+			else if (!shape_header->file_id_num_is_valid())
+			{
+				snprintf(line, sizeof(line), "level file: a shape is numbered %d, where 0 to %d can be, so the level is refused",
+				         shape_header->file_id_num, Shape_Header_Chunk::Max_File_Id_Num);
+			}
+			else
+			{
+				snprintf(line, sizeof(line), "level file: shape %d's numbers don't fit its own lists (numbers_are_valid, chunk_shape.cpp), so the "
+				         "level is refused", shape_header->file_id_num);
+			}
+
+			RefuseTheLevel(this, line);
 			return;
 		}
 
 		// a normal longer than one is made one long, never refused, and the log says which shape (chunk_shape.cpp: Tao 3)
 		sli()->make_long_normals_one_long(shape_header->file_id_num);
 
-		highest_shape_number = max (highest_shape_number,shape_header->file_id_num);
 		Shape_Chunk::max_id = max (Shape_Chunk::max_id,shape_header->file_id_num);
 	}
 
-	// a list with a place for every number up to the highest; the () makes every place start empty, so a number
-	// that no shape uses reads as "no shape", not as whatever was in that memory before
-	Shape_Chunk** shape_array=new Shape_Chunk*[highest_shape_number+1]();
+	// The shapes sorted by number, each with its shape, so an object finds its own by halving the list (Shape_Numbered). A number
+	// can be up to Max_File_Id_Num, and a community map's run to 15,287,738, so the list that had a place for every number up to the
+	// highest would have been too big; this one takes one place a shape, counted (in a number that can't overflow: the shapes are
+	// chunks, at most MostChunksInALevel) with what one level may set aside. A number no shape has reads as no shape, as a gap did.
+	// (Changed 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+	if (!SetAsideForTheLevel(this, (long long)shplist.size() * (long long)sizeof(Numbered_Shape), "the list that joins objects to their shapes"))
+	{
+		return;
+	}
+
+	std::vector<Numbered_Shape> shapes_by_number;
+	shapes_by_number.reserve((size_t)shplist.size());
 
 	for(sli.restart();!sli.done();sli.next())
 	{
-		shape_array[sli()->get_header()->file_id_num]=sli();
+		shapes_by_number.push_back(Numbered_Shape(sli()->get_header()->file_id_num, sli()));
 	}
+
+	// stable, so two shapes with one number stay in the file's order, and the last is the one found, as the old list had it
+	std::stable_sort(shapes_by_number.begin(), shapes_by_number.end(), Numbered_Before);
 
 	for (LIF<Object_Chunk *> ol(&objlist); !ol.done(); ol.next())
 	{
@@ -551,33 +624,30 @@ void File_Chunk::post_input_processing()
 
 		// Only an object number too big for the object list is refused. A negative one is allowed: the original tools
 		// could leave -1 on an object that had no number yet, and build_object_array leaves those out of its list.
-		if (!object_header || ol()->object_data.index_num > Object_Chunk::Max_Index_Num || object_header->shape_id_no < 0 ||
-			object_header->shape_id_no > highest_shape_number || !shape_array[object_header->shape_id_no])
+		Shape_Chunk * const shape = object_header ? Shape_Numbered(shapes_by_number, object_header->shape_id_no) : 0;
+
+		if (!object_header || ol()->object_data.index_num > Object_Chunk::Max_Index_Num || !shape)
 		{
 			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-			delete[] shape_array;
 			return;
 		}
 
 		// a module's box with an axis the wrong way round, as inteng's save writes after turning a module, is read the right way round first (put_box_right_way_round)
 		if (ol()->lookup_single_child ("MODULEDT"))
 		{
-			shape_array[object_header->shape_id_no]->put_box_right_way_round();
+			shape->put_box_right_way_round();
 		}
 
-		if (ol()->lookup_single_child ("MODULEDT") && !shape_array[object_header->shape_id_no]->points_fit_box())
+		if (ol()->lookup_single_child ("MODULEDT") && !shape->points_fit_box())
 		{
-			LogErrorStringC(shape_array[object_header->shape_id_no]->box_refusal_line(object_header->shape_id_no).c_str());   // the level's log says why (it was silent)
+			LogErrorStringC(shape->box_refusal_line(object_header->shape_id_no).c_str());   // the level's log says why (it was silent)
 			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-			delete[] shape_array;
 			return;
 		}
 
 		// no object has a shape yet, so each joins its shape's list without a walk of the list (chunk_object.cpp)
-		ol()->assoc_with_shape_first_time(shape_array[object_header->shape_id_no]);
+		ol()->assoc_with_shape_first_time(shape);
 	}
-
-	delete[] shape_array;
 
 	// Each section of a hierarchy names its object, and finds it in this list, sorted by name once, while the chunks finish loading
 	// (find_object_while_loading): walking the file's whole list for each section, N sections took N x N steps. The file holds the

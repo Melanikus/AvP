@@ -17,6 +17,7 @@
 //   level, as CheckPlace in chunk.hpp says
 //   a particle generator has to be one of the four kinds there are
 //   a particle generator's turn has to fit, as CheckTurn in chunk.hpp says
+//   a particle generator's turn is put where it's safe, and the level loads, with the log saying so (R-RIF-2, FixTurn; 2026-11-14)
 //   each of a generator's 15 weights has to be from 0 to 2^24
 //   a particle generator has to hold its data chunk, or the level is refused and the level's log says why (2026-12-01)
 //   a decal chunk's decals are counted against what one level may set aside, SetAsideForTheLevel in chunk.hpp (2026-12-06)
@@ -990,7 +991,7 @@ AVP_Particle_Generator_Data_Chunk::AVP_Particle_Generator_Data_Chunk(Chunk_With_
 	CHUNK_EXTRACT(location,ChunkVectorInt)
 	CheckPlace(location);
 	CHUNK_EXTRACT(orientation,ChunkQuat)
-	CheckTurn(orientation);
+	FixTurn(orientation, data - sizeof(ChunkQuat), "a particle generator's turn");
 	CHUNK_EXTRACT_STRING(name,chunk_start,chunk_bytes);
 }
 
