@@ -21,6 +21,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 namespace SunSums
@@ -634,6 +635,17 @@ namespace SunSums
 		unsigned long long const oneTurn = 60000ULL / (unsigned long long)kHoleTurnsAMinute;
 
 		return (float)(milliseconds % oneTurn) / (float)oneTurn;
+	}
+
+	// THE AIR OF THE WORLD THE MAP STANDS ON (added 2026-12-08 for the AvP port; a proof on the level editor's line, AVPXSYST layout 3). A star
+	// system's planet or moon can name its own air (star_system.h, Body::airKind: 0 when none is said, 1 to kAirs for AirOf(airKind - 1), the
+	// record's own numbering, which StarSystem::Read holds to those). The sky takes the air of the body the map stands on in place of the air
+	// the level's sun record gives, unless the launch words named one (-renderair=, which wins over the level's own choices, as it always
+	// has). With none said, or a number past the list, it keeps the level's own air: the sky of today. The lattice's thickness is always the
+	// sun record's. Gives back the air (0 to kAirs - 1), or -1 for "the level's own air stands"
+	inline int AirOfTheHome(int homeAirKind, bool airByLaunchWords)
+	{
+		return (!airByLaunchWords && homeAirKind >= 1 && homeAirKind <= kAirs) ? homeAirKind - 1 : -1;
 	}
 
 	inline const Air &AirOf(int which)
@@ -1977,6 +1989,11 @@ bool SunLight_ShowRuns();
 void SunLight_ShowLabel(bool shown);
 const char *SunLight_Label();
 
+// Added 2026-12-08 for the AvP port: the label never shown from now on, whatever asks for it later (a level's own sun as it is read, the sky kept and
+// given back): SunLight_Label gives 0 for the rest of the run. For a tool that draws the game's frames but is no film, called once as it starts, before
+// any level is read, so not one frame shows it
+void SunLight_NeverShowLabel();
+
 // Holds a running day or show at its first minute (true) until it is let go (false): a filmed look at the sun starts its day when the
 // look begins, not when the level began to load.
 void SunLight_HoldDay(bool held);
@@ -2010,6 +2027,35 @@ void SunLight_SetOtherStars(bool light, bool shadows, float boost);
 // the launch words give it (asked false for none), and how many times a minute it turns. Matched against each system as it is put on
 // (SunLight_SetSystem); a turns not 1 to the most is the default
 void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns);
+
+// Added 2026-12-08 for the AvP port (for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
+// last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyAt's
+// list (the farthest first) into out and the system's hour into *hours, and gives back how many (0 with no system on, or before the first
+// frame that drew it). SunLight_SystemBodyName gives a body's name as the record holds it (not always ended: its length in *length), or ""
+// with length 0 for a number the system has no body for.
+namespace StarSystem
+{
+	struct InTheSky;
+}
+
+int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours);
+const char *SunLight_SystemBodyName(int body, int *length);
+
+// Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's own ball, with its beams). Which body of the system on is
+// its pulsar, as the sky draws it (the record's own, a body of kind kPulsar, or else the stand-in's name matched when the system was put on:
+// SunLight_SetPulsarStandIn), -1 for none or with
+// no system on; and in *turned how far through its turn it is this moment, 0 to under 1, as the sky's beams stand (0 with none). Read only
+int SunLight_SystemPulsarNow(float *turned);
+
+// Added 2026-12-08 for the AvP port (for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
+// in its own steps (star_system.h ClockAt): SunLight_SystemClockNow reads it this moment (0 with no system on); SunLight_SystemClockSet makes it
+// read clock from now on, running on from there (or held there, if held); SunLight_SystemClockHold holds it still (true) or lets it run on
+// from where it was held (false); SunLight_SystemClockHeld says whether it is held. Always 0 to under 2^53. A system put on
+// (SunLight_SetSystem) starts its clock again, running, as the game always has.
+int64_t SunLight_SystemClockNow();
+void SunLight_SystemClockSet(int64_t clock);
+void SunLight_SystemClockHold(bool held);
+bool SunLight_SystemClockHeld();
 
 // THE SUN FOR ANOTHER SHADER. Anything drawn outside the surface pictures (the water, which is seen through) can't be lit by the sun's
 // pass over the screen, so its own shader has to do the sun's sum itself. This gives it what that sum needs for this frame: the same

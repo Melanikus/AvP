@@ -10,6 +10,8 @@
 //   level, and loads nothing when it's another level or another copy (PO's ruling, 2026-11-10); a save with no record loads as before; a
 //   record anywhere but first stops the load; the block's number is the last, so older saves keep theirs; and system.cpp notes each
 //   level as it loads, from the loader's own size and sum.
+// - By reading the game's source too (AvP #419; added 2026-12-11 for the AvP port): a custom map's save whose map is gone isn't loaded,
+//   and the menus say why where the help line is, on the page that's up, until the page changes; the words are the game's own text.
 //
 // HOW IT RUNS
 //
@@ -285,14 +287,14 @@ static void TestTheGame()
 	// A load reads it before any block can change the level, and goes on only for this level and this copy of it
 	std::string const loading = SourceSlice(savegame, "void LoadSavedGame()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const unpacked = loading.find("LoadInfo.BufferPos = LoadInfo.BufferStart;");
-	size_t const held = loading.find("if (!terminal_error && !TheSaveIsForThisLevel())\n\t{\n\t\tterminal_error = TRUE;\n\t}");
+	size_t const held = loading.find("if (!terminal_error && !TheSaveIsForThisLevel(save_slot->CustomMapName[0] != 0))\n\t{\n\t\tterminal_error = TRUE;\n\t}");
 	size_t const blocks = loading.find("while(LoadInfo.BufferSpaceLeft && !terminal_error)");
 	Check(unpacked != std::string::npos && held != std::string::npos && blocks != std::string::npos && unpacked < held && held < blocks,
 		"a load is held to the record once the body is unpacked, and before any of its blocks are loaded");
 	Check(Has(loading, "case SaveBlock_LevelIdentity :\n\t\t\t\tLogString(\"save: not loaded: its level record isn't first, where the game writes it\");\n\t\t\t\tterminal_error = TRUE;"),
 		"a record anywhere but first stops the load");
 
-	std::string const holding = SourceSlice(savegame, "static bool TheSaveIsForThisLevel(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	std::string const holding = SourceSlice(savegame, "static bool TheSaveIsForThisLevel(bool customMapSave)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(holding, "header->type != SaveBlock_LevelIdentity)\n\t{\n\t\tLogString(\"save: this save has no level record, as saves made before it don't, so it's loaded as it always was\");\n\t\treturn true;"),
 		"a save with no record, as older saves are, loads as it always did, and the log says so");
 	Check(Has(holding, "if (read != kSaveLevelRead)\n\t{\n\t\tLogString(std::string(\"save: not loaded: \") + SaveLevel_RefusalWords(read));\n\t\treturn false;"),
@@ -308,12 +310,55 @@ static void TestTheGame()
 
 	// Each level is noted as it loads, from the loader's own size and sum
 	size_t const sumLine = system.find("LogString(LevelFileSum_Line(file_and_path, avp_rif_file_sum(env_rif)));");
-	size_t const noted = system.find("LevelFileSum const levelSum = avp_rif_file_sum(env_rif);\n\t\tSaveGame_NoteTheLevel(Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);");
+	size_t const noted = system.find("SaveGame_NoteTheLevel(CustomMaps_Playing() ? kSaveLevelCustomMapName : Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);");
 	Check(sumLine != std::string::npos && noted != std::string::npos && sumLine < noted && noted < system.find("copy_rif_data(env_rif, CCF_ENVIRONMENT"),
 		"each level is noted as it loads: its name from the game's list, and the loader's own size and sum, with no second sum");
 	std::string const noting = SourceSlice(savegame, "void SaveGame_NoteTheLevel(const char *name, unsigned int fileBytes, const unsigned char sum[16])\n{", "\n}\n",
 		kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(noting, "levelLoadedHasRecord = SaveLevel_Make(name, fileBytes, sum, &levelLoaded);"), "and the record it makes is what saves record and loads are held to");
+
+	// A CUSTOM MAP'S SAVE WHOSE MAP IS GONE (AvP #419; added 2026-12-11 for the AvP port). The menus look for the map when the load starts
+	// (CheckForLoadGame): from the load page, or from the first page when a load in a level ended that level first. The load is refused,
+	// the log says why, as before, and now the menus say it too, where the player is looking: in the help line's place, on the page that's up.
+	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const texts = ReadSource("3dc/avp/langenum.h");
+	std::string const language = ReadSource("3dc/avp/language.cpp");
+	Check(menus.size() > 100000 && texts.size() > 10000 && language.size() > 10000, "menus.cpp, langenum.h and language.cpp were found and read");
+
+	std::string const starting = SourceSlice(menus, "static void CheckForLoadGame()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(starting, "\", isn't in avp_rifs/Custom (or no longer passes its checks)\");\n\t\t\t\tloadRefusedWords = TEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE;\n"
+		"\t\t\t\tLoadGameRequest = SAVELOAD_REQUEST_NONE;\n\t\t\t\treturn;"),
+		"a custom map's save whose map is gone isn't loaded, the log says why, and the menus keep the words that say it");
+	std::string const helping = SourceSlice(menus, "static void RenderHelpString()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const asked = helping.find("if (loadRefusedWords != TEXTSTRING_BLANK)\n\t{\n");
+	size_t const drawn = helping.find("RenderSmallFontString_Wrapped(GetTextString(loadRefusedWords), &area, BRIGHTNESS_OF_HIGHLIGHTED_ELEMENT, 0, 0);\n\t\treturn;\n\t}");
+	size_t const help = helping.find("if (elementPtr->HelpString!=TEXTSTRING_BLANK");
+	Check(asked != std::string::npos && drawn != std::string::npos && help != std::string::npos && asked < drawn && drawn < help,
+		"the words are drawn where the help line goes, in its place, before the page's own help, on any page that draws a help line");
+	std::string const paging = SourceSlice(menus, "static void SetupNewMenu(enum AVPMENU_ID menuID)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(paging, "\tAvPMenus.CurrentMenu = menuID;\n\tloadRefusedWords = TEXTSTRING_BLANK;"), "and they're gone once the page changes");
+
+	// Both ways in say them on the page that is up. From the load page, the page stays, and the loop looks at the load in the same frame.
+	// From a level, the load ended the level first: the menus' start sets up the first page BEFORE the loop, so that page's clearing comes
+	// first, and in the loop the load is looked at AFTER the frame's keys are acted on (AvP_UpdateMenus), so no page set up in that frame
+	// clears the words the load just left
+	std::string const menusStart = SourceSlice(menus, "int AvP_MainMenus(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const firstPage = menusStart.find("\t\telse\n\t\t{\n\t\t\tSetupNewMenu(AVPMENU_MAIN);\n\t\t}\n\t\tAvPMenus.MenusState = MENUSSTATE_MAINMENUS;");
+	size_t const loopAt = menusStart.find("while (AvPMenus.MenusState == MENUSSTATE_MAINMENUS && bRunning)");
+	size_t const keys = loopAt == std::string::npos ? std::string::npos : menusStart.find("\t\tAvP_UpdateMenus();\n", loopAt);
+	size_t const loadLooked = loopAt == std::string::npos ? std::string::npos : menusStart.find("\t\tCheckForLoadGame();\n", loopAt);
+	Check(firstPage != std::string::npos && loopAt != std::string::npos && keys != std::string::npos && loadLooked != std::string::npos &&
+		firstPage < loopAt && keys < loadLooked,
+		"so on the load page and on the first page alike: the first page is set up before the menus' loop, and each frame looks at the load after the page has acted");
+
+	// The words: the text table is in the order of the ids (language.cpp's static_assert holds them to one each), so an id and its text
+	// stand at the same place in both, here straight after the Custom maps page's Start help
+	Check(Has(texts, "\tTEXTSTRING_CUSTOMMAPS_START_HELP,\n\tTEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE,") &&
+		Has(language, "A save made on it loads only with this same map file.\",\n\t\"The save wasn't loaded: its custom map isn't in avp_rifs/Custom any more, or can't be read.\",\n"),
+		"and they say it plainly, naming no save on the screen (on the first page none is, and on the load page the lit one may be another): \""
+		"The save wasn't loaded: its custom map isn't in avp_rifs/Custom any more, or can't be read.\"");
+	Check(Has(language, "\t\"Start the map. Finishing it unlocks nothing and counts towards no campaign. A save made on it loads only with this same map file.\",\n") &&
+		!Has(language, "save on a custom map yet"), "the Custom maps page's Start help says what a save made on the map does, no longer that there's none");
 }
 
 int main()

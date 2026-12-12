@@ -171,6 +171,13 @@ void ShoulderLamp_SpotNumbers(float *four);
 // shader divide by nothing. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port (R-LAMP-1).
 void ShoulderLamp_PaintedBeam(float aimAcross, float aimDown, float wide, float *four);
 
+// What shaders/shoulderLamp.psh reads as Middle: .xy is where the spot's middle is, measured across in screen heights as the shader measures every
+// place: where it's aimed (kShoulderLampPaintedAim), moved by aimAcross and aimDown as much as kShoulderLampPaintedFollowing shows, which is where
+// ShoulderLamp_PaintedBeam's line ends. .z and .w are 0: the drawing sets .z to 1 when there are no surface pictures to say what's a surface, and
+// the spot then lights everything (DrawShoulderLamp in d3d_render.cpp). Added 2026-12-08 for the AvP port (AvP #403): the shader worked this out
+// itself, from copies of the same two numbers, and the sums that saves pay for its mask.
+void ShoulderLamp_PaintedMiddle(float aimAcross, float aimDown, float wide, float *four);
+
 // What the light shaders read in their two registers for the lamp's look (shaders/lightShapes.fxh: LampCone at c26, LampFall at c27):
 // the cone's inside and outside, the spill's strength and the lamp's strength; then one over its half-distance squared, and three
 // spare 0s. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
@@ -246,8 +253,9 @@ double const kShoulderLampSpotHalfDistance = 0.0;               // 0: the spot's
 double const kShoulderLampFewestSpotHalfDistance = 1000.0;
 double const kShoulderLampMostSpotHalfDistance = 20000.0;
 
-// THE PAINTED CONE'S LINE (ShoulderLamp_PaintedBeam). The first two have to be kAim and kFollowing in shaders/shoulderLamp.psh, which works out where
-// the spot is from the same two: if they differed, the cone wouldn't end at the spot.
+// THE PAINTED SPOT'S MIDDLE AND ITS CONE'S LINE (ShoulderLamp_PaintedMiddle, ShoulderLamp_PaintedBeam), both from the first two, so the cone
+// always ends at the spot. (Modified 2026-12-08 for the AvP port: shaders/shoulderLamp.psh had copies of them, kAim and kFollowing, which had
+// to be the same numbers; it's sent the middle now.)
 double const kShoulderLampPaintedAim = 0.5;                     // where it's aimed, across and down: the middle of the screen
 double const kShoulderLampPaintedFollowing = 1.0;               // how much of the robot arm's following shows
 double const kShoulderLampShortestBeam = 0.00000001;            // the least the line's length squared is taken as: a ten-thousandth of the screen, squared

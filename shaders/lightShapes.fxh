@@ -10,6 +10,12 @@ sampler2D Colours : register(s2);    // each pixel's texture colour. An alpha of
 
 // x y: one pixel, as a distance on a picture. z w: how far sideways and upwards the view widens with each unit of distance
 float4 Screen : register(c0);
+// Added 2026-12-08 for the AvP port (the level editor's ground inset; pixel_lights.cpp SetScreenConstant). A view drawn into a box after the main one
+// gets Screen's numbers made for rays across ITS box, as if the box sat in the middle of a stand-in picture W + 2L wide (and H + 2T tall), so a
+// look turned back into a place (PlacesOfLook) lands on that stand-in picture, not the true one. .xy turns a place on the stand-in picture into
+// the true picture's (W + 2L over the window's width, and down the same); .zw is the box's half-size as a look counts it (W over W + 2L, and down).
+// Every other drawing, the game's own among them, has 1, 1, 1, 1, and the sums below are then exactly as they were.
+float4 ViewOnPicture : register(c200);
 
 // The shapes a light's brightness can take on its way out from the light.
 static const float kShapeBaked = 0.0f;    // the game's bake: a cosine fade, and only on surfaces facing the light
@@ -135,4 +141,18 @@ float LightShape(float4 light, float shape, float3 position, float3 normal)
     }
 
     return (1.0f - reach * reach) * ((turned > 0.0f) ? slant : pastTheEdge);
+}
+
+// A LOOK TURNED BACK INTO A PLACE (PositionHere the other way round, as lightBend.fxh, lightLensBody.psh and lightSkyEclipse.psh find one).
+// onView: the look across the view, -1 to 1 (its x and y over its z, over Screen's .zw). Gives back .xy, where to read the screen's pictures (0 to 1
+// over the true picture, with the half pixel a picture's pixel is read at), and .zw, the place on the view's own box (0 to 1 across it), which says
+// whether the look is on the view at all: in the game the whole screen, both the same; in a box drawn after the main view, the box alone, so a
+// read never lands on the main view drawn round it
+float4 PlacesOfLook(float2 onView)
+{
+    float2 onBox        = onView / max(ViewOnPicture.zw, 0.001f);
+    float2 boxPlace     = float2(0.5f + 0.5f * onBox.x, 0.5f - 0.5f * onBox.y) + 0.5f * Screen.xy;
+    float2 picturePlace = (float2(0.5f + 0.5f * onView.x, 0.5f - 0.5f * onView.y) + 0.5f * Screen.xy) * ViewOnPicture.xy;
+
+    return float4(picturePlace, boxPlace);
 }

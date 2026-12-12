@@ -26,6 +26,24 @@ float4 SunDiscIn  : register(c18);  // .x: the cosine of the disc's inner edge, 
 // How soft a body's edge is, as a part of its radius: enough to hide the steps of the pixels, no more
 static const float kEdgeSoft = 0.03f;
 
+// WHERE A LOOK MEETS THE BODY'S DISC, for a look one unit long whose nearness to the body's own way is toward: across and up, in times its
+// radius (the planets proof's way, above). The sky's passes find their look from the surface pictures (FindTheBodyHere, below); the level
+// editor's Sky Map finds it from the corners of the ball it draws for the body (editorBall.psh). Both find the place on the body here, so
+// the sky and the editor can never disagree about where a body is or how wide
+float2 BodyOnDisc(float3 ray, float toward)
+{
+    // where the look meets the card (never divided by less than a hundredth: a look that far off the body draws nothing anyway)
+    float3 onCard = ray / max(toward, 0.01f) - BodyWay.xyz;
+
+    return float2(dot(onCard, BodyAcross.xyz), -dot(onCard, BodyUp.xyz)) / max(BodyWay.w, 0.0001f);
+}
+
+// Inside the disc: 1 in it, 0 out of it, soft over its last kEdgeSoft (fromMiddle: how far from its middle, in its radii)
+float InsideTheDisc(float fromMiddle)
+{
+    return 1.0f - smoothstep(1.0f - kEdgeSoft, 1.0f, fromMiddle);
+}
+
 // WHERE A PIXEL IS, FOR THE BODY: the lines both passes used to have, each as it was
 struct BodyHere
 {
@@ -51,10 +69,8 @@ BodyHere FindTheBodyHere(float2 screenPlace)
     here.ray    = normalize(PositionHere(screenPlace, 1.0f));
     here.toward = dot(here.ray, BodyWay.xyz);
 
-    // where the look meets the card (never divided by less than a hundredth: a look that far off the body draws nothing anyway)
-    float3 onCard = here.ray / max(here.toward, 0.01f) - BodyWay.xyz;
-
-    here.onDisc     = float2(dot(onCard, BodyAcross.xyz), -dot(onCard, BodyUp.xyz)) / max(BodyWay.w, 0.0001f);
+    // where the look meets the body's disc (BodyOnDisc, above)
+    here.onDisc     = BodyOnDisc(here.ray, here.toward);
     here.fromMiddle = length(here.onDisc);
 
     // drawn only: in front of the eye, on a pixel of sky (an alpha under a half: nothing was drawn there), above the horizon
@@ -64,8 +80,8 @@ BodyHere FindTheBodyHere(float2 screenPlace)
 
     here.shown = inFront * onSky * above;
 
-    // inside the disc: 1 in it, 0 out of it, soft over its edge
-    here.inside = 1.0f - smoothstep(1.0f - kEdgeSoft, 1.0f, here.fromMiddle);
+    // inside the disc: 1 in it, 0 out of it, soft over its edge (InsideTheDisc, above)
+    here.inside = InsideTheDisc(here.fromMiddle);
 
     // ONLY THE BODY'S OWN DRAWN DISC HIDES THE STAR (lightSkyBody.psh): where it is in front of the sun's disc, its soft edge too
     float onSunDisc = smoothstep(SunDisc.w - 0.00015f, SunDisc.w, dot(here.ray, SunDisc.xyz));

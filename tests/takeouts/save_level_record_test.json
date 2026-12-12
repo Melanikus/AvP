@@ -109,8 +109,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/savegame.cpp",
-					"from": "if (!terminal_error && !TheSaveIsForThisLevel())",
-					"to": "if (false && !TheSaveIsForThisLevel())"
+					"from": "if (!terminal_error && !TheSaveIsForThisLevel(save_slot->CustomMapName[0] != 0))",
+					"to": "if (false && !TheSaveIsForThisLevel(save_slot->CustomMapName[0] != 0))"
 				}
 			]
 		},
@@ -194,8 +194,58 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/system.cpp",
-					"from": "\t\tSaveGame_NoteTheLevel(Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);\n",
+					"from": "\t\tSaveGame_NoteTheLevel(CustomMaps_Playing() ? kSaveLevelCustomMapName : Env_List[AvP.CurrentEnv]->main, levelSum.bytes, levelSum.md5);\n",
 					"to": ""
+				}
+			]
+		},
+		{
+			"name": "SOURCE: a custom map's save whose map is gone leaves no words",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"from": "\t\t\t\tloadRefusedWords = TEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE;\n",
+					"to": ""
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the refused load's words are never drawn",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"from": "\tif (loadRefusedWords != TEXTSTRING_BLANK)\n\t{\n\t\tRECT area;",
+					"to": "\tif (false)\n\t{\n\t\tRECT area;"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the refused load's words stay on every page after",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"from": "\tloadRefusedWords = TEXTSTRING_BLANK;   // a refused load's words stay only on the page they were said on\n",
+					"to": ""
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the gone map's words are empty",
+			"changes": [
+				{
+					"file": "3dc/avp/language.cpp",
+					"from": "\t\"The save wasn't loaded: its custom map isn't in avp_rifs/Custom any more, or can't be read.\",\n",
+					"to": "\t\"\",\n"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the menus look at the load before the page has acted",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"from": "\t\tAvP_UpdateMenus();\n\n\t\tShowMenuFrameRate();\n",
+					"to": "\t\tShowMenuFrameRate();\n"
 				}
 			]
 		}

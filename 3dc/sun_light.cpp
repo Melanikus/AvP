@@ -23,6 +23,7 @@
 #include "second_sun.h"
 #include "eclipse_sums.h"
 #include "star_system.h"
+#include "level_sky.h"       // the launch words that took (LevelSky_LaunchWordsTaken): -renderair= wins over the home's air
 #include "static_level.h"
 #include "TextureManager.h"
 #include "d3_func.h"
@@ -135,8 +136,12 @@ static float otherStarsBoost = 1.0f;
 // from the moment the system's clock starts, so its beams stand where the clock says, and flashes its light on the map as a pulsar sun does
 static bool pulsarAsked = false;
 static std::string pulsarName;
-static int systemPulsarTurns = PulsarStandIn::kDefaultTurns;
+static int pulsarStandInTurns = PulsarStandIn::kDefaultTurns;   // the launch words' turns a minute
+static int systemPulsarTurns = PulsarStandIn::kDefaultTurns;    // the pulsar's on the sky now: the record's own, or the launch words'
 static int systemPulsar = -1;
+// LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams, which takes the
+// place of the launch words; and whether its beams are drawn (false: the pulsar alone, no beams). The launch words stay for a record with no pulsar
+static bool systemPulsarBeams = true;
 static_assert(PulsarStandIn::kMostTurns == SunSums::kMostPulsarTurns, "the stand-in's most turns is a pulsar sun's");
 
 // THE PULSAR'S BEAMS TO ITS DISTANCE (asked for 2026-12-08: "everything could be twice as far"). A pulsar sun's beams are a fixed length on the
@@ -163,6 +168,27 @@ static float PulsarBeamsSize(double distanceKm)
 }
 static double systemHours = 0.0;      // the system's hour, for the log
 
+// Added 2026-12-08 for the AvP port (for the level editor's Sky Map: one clock for its map of the orbits and its sky). The steps added to the
+// system's running clock (SunLight_SystemClockSet), and the clock held still (SunLight_SystemClockHold) at systemClockHeldAt. A system put on
+// starts with neither, so the game's own clock is as it was
+static int64_t systemClockAdded = 0;
+static bool systemClockHeld = false;
+static int64_t systemClockHeldAt = 0;
+static int64_t const kSystemClockMost = (int64_t)1 << 53;   // the clock is kept under this, so a double counts every step of it exactly
+
+// The system's clock at the machine's clock now: its own (ClockAt, from the moment it started; 0 before it has) plus the steps added, or where it
+// is held; always 0 to under kSystemClockMost
+static int64_t SystemClockAt(ULONGLONG now)
+{
+	if (systemClockHeld)
+	{
+		return systemClockHeldAt;
+	}
+
+	int64_t const running = StarSystem::ClockAt(systemNow, systemStartedAt ? now - systemStartedAt : 0) + systemClockAdded;
+
+	return (running < 0) ? 0 : (running >= kSystemClockMost ? kSystemClockMost - 1 : running);
+}
 static double DrawnWidthOf(const StarSystem::InTheSky &sky);
 static double CoverWidthOf(const StarSystem::InTheSky &sky);
 
@@ -186,11 +212,11 @@ static void PlaceFromTheSystem()
 		return;
 	}
 
-	int64_t const clock = StarSystem::ClockAt(systemNow, now - systemStartedAt);
+	int64_t const clock = SystemClockAt(now);
 
 	systemSkyAt = now;
 	systemHours = StarSystem::HoursAt(systemNow, clock);
-	systemSkyCount = StarSystem::SkyAt(systemNow, clock, systemSky, StarSystem::kMostBodies);
+	systemSkyCount = StarSystem::SkyAt(systemNow, clock, systemSky, StarSystem::kMostBodies);   // a black hole (its kind) is never a lamp: it lights nothing
 	placeHeight = -90.0f;
 	systemSunWidth = 0.0;
 	systemSunCovered = 0.0;
@@ -402,6 +428,31 @@ void SunLight_Set(const SunSums::Sun &sun)
 
 // The air of the world being shown, and the sky's look it gave the last frame (sun_light.h, THE AIR OF A WORLD)
 static int airNow = 0;
+// THE AIR OF THE WORLD THE MAP STANDS ON (sun_light.h, SunSums::AirOfTheHome; added 2026-12-08 for the AvP port, a proof on the editor's
+// line): the home body's own air while a star system is on and its home names one, -1 for none. It is kept apart from airNow, the level's
+// own, so the sky kept and given back (ChoicesNow, PutChoices) is the level's as before; SunLight_SetSystem sets it, and any air asked for
+// afterwards (SunLight_SetAir: the console's AIR) clears it, so the last word wins
+static int homeAir = -1;
+
+// The air the sky is drawn with: the home's while it is set, else the level's own; the show of suns keeps its own arcs' air
+static int AirInUse()
+{
+	return (homeAir >= 0 && !showRuns) ? homeAir : airNow;
+}
+
+// Whether the launch words named the air (-renderair=, level_sky.h): then it wins over the home's, as it does over the level's own
+static bool AirAskedByLaunchWords()
+{
+	for (std::string const &word : LevelSky_LaunchWordsTaken())
+	{
+		if (word == "-renderair=")
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
 static float skyLook[SunSums::kSkyLookNumbers] = { 0 };
 // the star's true width for the frame the sky's look was last made for, in times our sun's: its shadows' edges are as soft
 static float shadowsWidth = 1.0f;
@@ -437,7 +488,7 @@ static float ThicknessNow()
 	}
 
 	// a compound cargo has the thickness its lattice can bear (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR)
-	float const bears = SunSums::EffectsOf(SunSums::AirOf(airNow).name).bears;
+	float const bears = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name).bears;
 
 	if (bears > 0.0f)
 	{
@@ -476,6 +527,9 @@ float SunLight_SkyLeft()
 
 // Whether the star is a black hole (sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for the AvP port)
 static bool holeAsked = false;
+// LAYOUT 3 (2026-12-08): the black hole asked by the star system's record (its sun of kind kBlackHole), not by the level's own sun record: given back
+// when a system without one is put on, and never when the level's own sun record asked for it (SunLight_SetHole takes it as its own)
+static bool holeByRecord = false;
 
 // The share of the air's own colour left in the sky: the star's share (less what a body in front of the sun covers: SunLight_SkyLeft),
 // but none at all at a quarter or less. A tenth of an orange
@@ -494,7 +548,7 @@ const SunSums::Air &SunLight_AirNow()
 	// is Earth's whatever the dots (sun_light.h, DOTS THAT TUNE A SKY)
 	SunSums::Air tuned;
 
-	SunSums::AirWithDots(SunSums::AirOf(airNow), dotsNow, &tuned);
+	SunSums::AirWithDots(SunSums::AirOf(AirInUse()), dotsNow, &tuned);
 	SunSums::AirAtThickness(tuned, ThicknessNow(), latticeMirror, &airShown);
 	return airShown;
 }
@@ -502,17 +556,18 @@ const SunSums::Air &SunLight_AirNow()
 void SunLight_SetAir(int which)
 {
 	airNow = (which < 0 || which >= SunSums::kAirs) ? 0 : which;
+	homeAir = -1;
 }
 
 // How much of the cargo's effects show now (SunSums::CargoShows)
 static float CargoShows()
 {
-	return SunSums::CargoShows(SunSums::AirIsALattice(SunSums::AirOf(airNow)), latticeMirror, ThicknessNow());
+	return SunSums::CargoShows(SunSums::AirIsALattice(SunSums::AirOf(AirInUse())), latticeMirror, ThicknessNow());
 }
 
 void SunLight_SkyFill(int *sky)
 {
-	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(airNow).name);
+	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
 
 	SunSums::SkyWithCargo(sunNow, SunLight_HeightNow(), SunLight_AirNow(), does, CargoShows(), sky);
 
@@ -554,6 +609,7 @@ void SunLight_SetPulsar(int turnsAMinute)
 void SunLight_SetHole(bool hole)
 {
 	holeAsked = hole;
+	holeByRecord = false;   // the level's own sun record's from now on
 
 	// and a black hole stops a pulsar's flashing
 	if (hole)
@@ -628,7 +684,7 @@ bool SunLight_WayToSystemMiddle(float *way)
 
 	PlaceTheSunNow();
 
-	int64_t const clock = StarSystem::ClockAt(systemNow, GetTickCount64() - systemStartedAt);
+	int64_t const clock = SystemClockAt(GetTickCount64());   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
 	StarSystem::Way places[StarSystem::kMostBodies];
 
 	StarSystem::PlacesAt(systemNow, clock, places);
@@ -856,10 +912,17 @@ static float StarWidthNow()
 }
 
 static bool labelShown = false;
+static bool labelNeverShown = false;   // Added 2026-12-08 for the AvP port: SunLight_NeverShowLabel, for a tool that must never show it
 
 void SunLight_ShowLabel(bool shown)
 {
 	labelShown = shown;
+}
+
+void SunLight_NeverShowLabel()
+{
+	labelNeverShown = true;
+	labelShown = false;
 }
 
 const char *SunLight_Label()
@@ -869,7 +932,7 @@ const char *SunLight_Label()
 	float bareAway = 0.0f;       // how far a bare world sits from this star, in times our distance from the sun; 0 for a star with no name
 	float acrossKm = 0.0f;
 
-	if (!labelShown || !SunLight_IsOn())
+	if (labelNeverShown || !labelShown || !SunLight_IsOn())
 	{
 		return 0;
 	}
@@ -913,7 +976,7 @@ const char *SunLight_Label()
 	}
 
 	// an air whose shield takes some of the star's light is one of the made-up lattices (sun_light.h, THE LATTICE)
-	SunSums::Air const &air = SunSums::AirOf(airNow);
+	SunSums::Air const &air = SunSums::AirOf(AirInUse());
 	bool const lattice = SunSums::AirIsALattice(air);
 	char flashes[40] = "";
 
@@ -992,9 +1055,13 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemOn = false;
 	systemSkyCount = 0;
 	systemStartedAt = 0;
+	systemClockAdded = 0;
+	systemClockHeld = false;
+	systemClockHeldAt = 0;
 	systemSunCovered = 0.0;
 	systemStarsLeft = 1.0;
 	systemPulsar = -1;
+	homeAir = -1;
 
 	if (!system || StarSystem::SunOf(*system) < 0)
 	{
@@ -1005,8 +1072,46 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemSun = StarSystem::SunOf(systemNow);
 	systemOn = true;
 
-	// THE PULSAR (above): the body the launch words name, checked against this system's own bodies (pulsar_stand_in.h, PulsarIn)
-	if (pulsarAsked)
+	// A BLACK HOLE BY THE RECORD (layout 3): its sun of kind kBlackHole is drawn as the level's own sun record's BLACK HOLE is (it lights nothing,
+	// its gas, its lens); a hole only an earlier system's record asked for is given back
+	if (holeByRecord)
+	{
+		holeAsked = false;
+		holeByRecord = false;
+	}
+
+	if (systemNow.bodies[systemSun].kind == StarSystem::kBlackHole)
+	{
+		holeAsked = true;
+		holeByRecord = true;
+		pulsarTurns = 0;   // a black hole doesn't flash (SunLight_SetHole)
+		LogString("sun: the star system's sun is the black hole \"" + std::string(systemNow.bodies[systemSun].name,
+			strnlen(systemNow.bodies[systemSun].name, sizeof(systemNow.bodies[systemSun].name))) + "\" (its record's own kind)");
+	}
+
+	// THE PULSAR (above): the record's own (layout 3: a body of kind kPulsar, its turns and beams as Read took them, 1 to 120 and 0 or 1), else the body
+	// the launch words name, checked against this system's own bodies (pulsar_stand_in.h, PulsarIn)
+	int recordPulsar = -1;
+
+	for (int which = 0; which < systemNow.count && recordPulsar < 0; which++)
+	{
+		recordPulsar = (systemNow.bodies[which].used && systemNow.bodies[which].kind == StarSystem::kPulsar) ? which : -1;
+	}
+
+	systemPulsarBeams = true;
+	systemPulsarTurns = pulsarStandInTurns;
+
+	if (recordPulsar >= 0)
+	{
+		StarSystem::Body const &pulsar = systemNow.bodies[recordPulsar];
+
+		systemPulsar = recordPulsar;
+		systemPulsarTurns = pulsar.pulseTurns;
+		systemPulsarBeams = pulsar.beams != 0;
+		LogString("sun: the star system's pulsar is \"" + std::string(pulsar.name, strnlen(pulsar.name, sizeof(pulsar.name))) + "\" (its record's own kind), turning "
+			+ std::to_string(systemPulsarTurns) + " times a minute, its beams " + (systemPulsarBeams ? "on" : "off"));
+	}
+	else if (pulsarAsked)
 	{
 		PulsarStandIn::Words words;
 		std::string why;
@@ -1023,11 +1128,23 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	// system is a star's, and the record put the hole on before the system (projload.cpp, PutOnTheLevelsSun, then PutOnTheLevelsSystem)
 	StarSystem::Body const &star = systemNow.bodies[systemSun];
 
-	if (!holeAsked)
+	// A BLACK HOLE OF THE RECORD'S OWN KIND (layout 3) has its gas's colour as its own: the record's colour is the gas's (projload.cpp FoldTheLevelsHole
+	// gives a folded hole the gas's colour the sun record gave it). Only a black hole the level's own sun record asked for (a map without a system)
+	// keeps that record's colour
+	if (!holeAsked || holeByRecord)
 	{
 		sunNow.red = star.red;
 		sunNow.green = star.green;
 		sunNow.blue = star.blue;
+	}
+
+	// THE AIR OF THE WORLD THE MAP STANDS ON (SunSums::AirOfTheHome): its own air in place of the sun record's, unless the launch words named
+	// one. StarSystem::Read held standsOn to one of the bodies and airKind to 0 or the list's numbers, so the system is trusted here
+	homeAir = SunSums::AirOfTheHome(systemNow.bodies[systemNow.standsOn].airKind, AirAskedByLaunchWords());
+
+	if (homeAir >= 0)
+	{
+		LogString(std::string("sun: the air of the world the map stands on, ") + SunSums::AirOf(homeAir).name + ", in place of the level's own");
 	}
 }
 
@@ -1036,12 +1153,121 @@ bool SunLight_SkyBodiesUp()
 	return systemOn;
 }
 
+// Added 2026-12-08 for the AvP port: the system's one clock, read, set and held (sun_light.h)
+int64_t SunLight_SystemClockNow()
+{
+	return systemOn ? SystemClockAt(GetTickCount64()) : 0;
+}
+
+void SunLight_SystemClockSet(int64_t clock)
+{
+	if (!systemOn)
+	{
+		return;
+	}
+
+	ULONGLONG const now = GetTickCount64();
+
+	// the clock starts now if no frame has started it yet, so what is set here is what the first frame reads
+	if (!systemStartedAt)
+	{
+		systemStartedAt = now;
+		LogString("sun: the star system's clock starts now");
+	}
+
+	int64_t const wanted = (clock < 0) ? 0 : (clock >= kSystemClockMost ? kSystemClockMost - 1 : clock);
+
+	if (systemClockHeld)
+	{
+		systemClockHeldAt = wanted;
+	}
+	else
+	{
+		systemClockAdded = wanted - StarSystem::ClockAt(systemNow, now - systemStartedAt);
+	}
+
+	systemSkyAt = 0;   // the sky worked out again at the next frame, at the clock set
+}
+
+void SunLight_SystemClockHold(bool held)
+{
+	if (!systemOn || held == systemClockHeld)
+	{
+		return;
+	}
+
+	int64_t const at = SystemClockAt(GetTickCount64());
+
+	systemClockHeld = held;
+
+	if (held)
+	{
+		systemClockHeldAt = at;
+	}
+	else
+	{
+		SunLight_SystemClockSet(at);   // let run again from where it was held
+	}
+
+	systemSkyAt = 0;
+}
+
+bool SunLight_SystemClockHeld()
+{
+	return systemOn && systemClockHeld;
+}
+
+// Added 2026-12-08 for the AvP port (the level editor's "From the ground" view, sun_light.h): the sky the sun's pass placed last, read only
+int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours)
+{
+	int const count = (!systemOn || !out || room <= 0) ? 0 : (systemSkyCount < room ? systemSkyCount : room);
+
+	for (int which = 0; which < count; which++)
+	{
+		out[which] = systemSky[which];
+	}
+
+	if (hours)
+	{
+		*hours = systemHours;
+	}
+
+	return count;
+}
+
+const char *SunLight_SystemBodyName(int body, int *length)
+{
+	bool const known = systemOn && body >= 0 && body < systemNow.count;
+	char const *const name = known ? systemNow.bodies[body].name : "";
+
+	if (length)
+	{
+		*length = known ? (int)strnlen(name, sizeof(systemNow.bodies[body].name)) : 0;
+	}
+
+	return name;
+}
+
+// Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's ball, sun_light.h): the pulsar the sky draws, read only
+int SunLight_SystemPulsarNow(float *turned)
+{
+	int const pulsar = systemOn ? systemPulsar : -1;
+
+	if (turned)
+	{
+		*turned = (pulsar >= 0) ? PulsarTurnedAt(GetTickCount64()) : 0.0f;
+	}
+
+	return pulsar;
+}
+
 void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns)
 {
 	pulsarAsked = asked && name != 0;
 	pulsarName = pulsarAsked ? std::string(name) : std::string();
-	// written so turns that are not 1 to the most are the default
-	systemPulsarTurns = (turns >= 1 && turns <= PulsarStandIn::kMostTurns) ? turns : PulsarStandIn::kDefaultTurns;
+	// written so turns that are not 1 to the most are the default; used for a system whose record has no pulsar of its own
+	pulsarStandInTurns = (turns >= 1 && turns <= PulsarStandIn::kMostTurns) ? turns : PulsarStandIn::kDefaultTurns;
+	systemPulsarTurns = pulsarStandInTurns;
 }
 
 void SunLight_SetOtherStars(bool light, bool shadows, float boost)
@@ -1102,6 +1328,7 @@ static void PutChoices(SunSums::SkyChoices const &choices)
 	skyLeft = choices.skyLeft;
 	pulsarTurns = choices.pulsarTurns;
 	holeAsked = choices.hole;
+	holeByRecord = false;   // a sky given back is never a record's hole: the sun record that asked for one went with its level (added 2026-12-11 for the AvP port)
 	jetsLook = choices.jetsLook;
 	banksLook = choices.banksLook;
 	labelShown = choices.label;
@@ -1412,7 +1639,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	float const clearShare = SunSums::ShadeShare(placeHeight);
 	float const share = clearShare + (1.0f - clearShare) * air.shadeMore * SunSums::Twilight(placeHeight);
 	// under a lattice the rays go out as the sun gets low (sun_light.h, HOW THICK A LATTICE IS); the mirror kind has no rays to lose
-	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
 	float const leftByTheLattice = (underALattice && !latticeMirror) ? SunSums::LeftByTheLattice(placeHeight, ThicknessNow()) : 1.0f;
 	float const rays = SunSums::DirectLeft(placeHeight) * air.raysKept * (1.0f - share) * leftByTheLattice;
 	float ofTheSky = 0.0f, ofBoth = 0.0f;
@@ -1485,7 +1712,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 
 		// what the cargo does in the sky besides its colour, for the shader (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR)
 		{
-			SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(airNow).name);
+			SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
 			float const shows = CargoShows();
 
 			skyLook[21] = does.iridescence * shows;
@@ -1516,7 +1743,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 			double const sinceStart = (double)GetTickCount64() / 1000.0;
 
 			skyLook[32] = (float)banksLook;
-			skyLook[33] = SunSums::EffectsOf(SunSums::AirOf(airNow).name).secondRing;
+			skyLook[33] = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name).secondRing;
 			skyLook[34] = (float)fmod(sinceStart * (double)SunSums::kMadeBanksDriftEast, SunSums::kMadeBanksRepeat);
 			skyLook[35] = (float)fmod(sinceStart * (double)SunSums::kMadeBanksDriftNorth, SunSums::kMadeBanksRepeat);
 		}
@@ -1735,7 +1962,7 @@ static bool SkyPictureForTheStars(LPDIRECT3DDEVICE9 device, float *skyNumbers, I
 // disc is: a star by the square root of its true width, a planet or a moon at its true width
 static double DrawnWidthOf(const StarSystem::InTheSky &sky)
 {
-	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
 	float const closer = underALattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
 
 	return EclipseSums::DrawnWidth(sky.width, sky.kind == StarSystem::kStar, closer);
@@ -1880,7 +2107,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 	}
 
 	ULONGLONG const now = GetTickCount64();
-	int64_t const clock = StarSystem::ClockAt(systemNow, now - systemStartedAt);
+	int64_t const clock = SystemClockAt(now);   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
 	StarSystem::Way places[StarSystem::kMostBodies];
 
 	StarSystem::PlacesAt(systemNow, clock, places);
@@ -1935,7 +2162,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		SunSums::JetWay(sky.way, PulsarTurnedAt(now), beamWorld);
 		SunSums::WayToSunForCamera(view, sky.way, wayCam);
 		SunSums::WayToSunForCamera(view, beamWorld, beamCam);
-		beamsSize = PulsarBeamsSize(sky.distanceKm);
+		beamsSize = systemPulsarBeams ? PulsarBeamsSize(sky.distanceKm) : 0.0f;   // 0: no beams (layout 3, its record's beams off)
 
 		double const away = (double)beamCam[0] * wayCam[0] + (double)beamCam[1] * wayCam[1] + (double)beamCam[2] * wayCam[2];
 		double const acrossX = beamCam[0] - wayCam[0] * away, acrossY = beamCam[1] - wayCam[1] * away, acrossZ = beamCam[2] - wayCam[2] * away;
@@ -2041,7 +2268,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 	bool const starsLight = part != 3 && otherStarsLight && sunAt >= 0 && starsSky.made;
 	SunSums::Air const &air = SunLight_AirNow();
-	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(airNow));
+	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
 	float const strength = (float)sunNow.strength / 100.0f;
 	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
 	static ULONGLONG saidAt = 0;
@@ -2285,7 +2512,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			across[0], across[1], across[2], star ? (float)(1.0 - systemCovered[which]) : 1.0f,
 			upFace[0], upFace[1], upFace[2], star ? 1.0f : 0.0f,
 			// a giant's bands; the pulsar's beams' size, but none on its own picture (THE PULSAR'S OWN LENS: lightLensBody.psh draws them)
-			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : (pulsar && part != 3) ? PulsarBeamsSize(sky.distanceKm) : 0.0f,
+			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : (pulsar && part != 3 && systemPulsarBeams) ? PulsarBeamsSize(sky.distanceKm) : 0.0f,
 			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked. 2 more for the pulsar while it is on its own
 			// picture, in the frame's own drawing (THE PULSAR'S OWN LENS)
 			lightOnFace[0], lightOnFace[1], lightOnFace[2], (sunLike ? 1.0f : 0.02f) + ((pulsarLensThisFrame && pulsar && part != 3) ? 2.0f : 0.0f),

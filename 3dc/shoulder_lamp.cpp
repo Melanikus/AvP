@@ -575,6 +575,15 @@ void ShoulderLamp_PaintedBeam(float aimAcross, float aimDown, float wide, float 
 	four[3] = 0.0f;
 }
 
+void ShoulderLamp_PaintedMiddle(float aimAcross, float aimDown, float wide, float *four)
+{
+	// The same sums as the beam's end, above
+	four[0] = (float)((kShoulderLampPaintedAim + aimAcross * kShoulderLampPaintedFollowing) * wide);
+	four[1] = (float)(kShoulderLampPaintedAim + aimDown * kShoulderLampPaintedFollowing);
+	four[2] = 0.0f;
+	four[3] = 0.0f;
+}
+
 void ShoulderLamp_LightNumbers(float *eight)
 {
 	eight[0] = (float)coneInside;

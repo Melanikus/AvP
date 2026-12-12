@@ -1,5 +1,6 @@
 // The level editor's views for the live plot (renderer.h): world lines per view, a view drawn after the main view, and its box cleared of depth as well as colour.
 // Written 2026-11-21 by Melanikus (Frost) for the AvP port.
+// Modified 2026-12-11 for the AvP port: R_SetEditorMainViewport refuses a box starting left of or above the window.
 //
 // WHY (the owner, 2026-11-21): "I want to see the modules updating on the map as they are build and the little image should show progress as volumes are being placed
 // on it". While Alien auto waypoint plots, the editor draws its main view with the waypoint lines of every module written so far, then a small inset view drawn AFTER
@@ -12,6 +13,7 @@
 // - a drawing gives lines only to the slot it was asked for: the frame's last drawing to R_SetEditorFinalLinesSlot's (0 at the start, as before), an
 //   R_EditorFlushWorldWithLines drawing to its own, and the game's own early drawings (a full list) to none;
 // - R_EditorClearBox clears colour AND depth, only in an open frame, only inside the window's viewport;
+// - R_SetEditorMainViewport refuses a box starting left of or above the window, as the per-pixel lights divide by its width plus twice its left;
 // - THE GAME IS UNCHANGED: none of its own files names the new calls, so its lines stay empty and its drawings take the same paths.
 // Run it from the top of the repository, because that's where the source it reads is found from.
 
@@ -143,6 +145,14 @@ int main()
 	Check(Has(clear, "if (!frameIsOpen || !device || width <= 0 || height <= 0)"), "R_EditorClearBox does nothing outside an open frame, or for an empty box");
 	Check(Has(clear, "D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER"), "it clears colour AND depth, so the main view's walls can't hide the view drawn after it");
 	Check(Has(clear, "GetViewport(&whole)") && Has(clear, "device->Clear(1, &box,"), "one box, kept inside the window's viewport");
+
+	// the 3D view's box: one starting left of or above the window is refused, as off, as one under 16 by 12 is (added 2026-12-11 for the AvP port): the
+	// per-pixel lights turn a view's pixels into rays by dividing by the box's width plus twice its left, and its height plus twice its top
+	// (pixel_lights.cpp SetScreenConstant), which a negative x or y could make 0
+	std::string const mainBox = SourceSlice(render, "void R_SetEditorMainViewport(bool on, int x, int y, int width, int height)\n{", "\n}\n", kSliceEndAfterTheStart,
+		FailedSlice);
+	Check(Has(mainBox, "if (on && x >= 0 && y >= 0 && width >= 16 && height >= 12)"),
+		"R_SetEditorMainViewport refuses a box starting left of or above the window (x or y under 0), as off, as it refuses one under 16 by 12");
 
 	// the game is unchanged: none of its own files names the new calls
 	const char *const newCalls[4] = { "R_SetEditorWorldLinesSlot", "R_EditorFlushWorldWithLines", "R_SetEditorFinalLinesSlot", "R_EditorClearBox" };

@@ -32,6 +32,9 @@
 //   the page of games found's Search box and Refresh row, and their help
 // Modified 2026-11-10 by Melanikus for the AvP port (the owner's ruling for beta.2: "Everything over nyc3"):
 //   the Host row's words went with the game at home, and neither Find games' help nor a host's no-answer line offers this network any more
+// Modified 2026-12-11 for the AvP port:
+//   the Custom maps page's Start help says a save made on the map loads only with that same map file (AvP #419), where it said there were
+//   no saves on a custom map yet; and the words the menus show when such a save isn't loaded because its map is gone
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -122,7 +125,8 @@ static char OurTextStrings[][200] =
 	"Play as",
 	"Who you play. A map made for one of them may not suit the others.",
 	"How hard the map is.",
-	"Start the map. Finishing it unlocks nothing and counts towards no campaign. You can't save on a custom map yet.",
+	"Start the map. Finishing it unlocks nothing and counts towards no campaign. A save made on it loads only with this same map file.",
+	"The save wasn't loaded: its custom map isn't in avp_rifs/Custom any more, or can't be read.",
 	"Co-op campaign",
 	"Play a campaign with friends. Others can join as soon as you open this page, and you start when everyone is here.",
 	"Which campaign to play. You can all play one of the three, or a custom map made for single player.",

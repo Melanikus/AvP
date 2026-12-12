@@ -16,6 +16,8 @@
 // Modified 2026-11-09 by Melanikus for the AvP port:
 //   the Join page's "Find Games" row and its help, and the page of games found's Search box and Refresh row, after everything
 //   language.txt holds
+// Modified 2026-12-11 for the AvP port:
+//   the words the menus show when a custom map's save isn't loaded because its map is gone (AvP #419), after everything language.txt holds
 #ifndef _langenum_h_
 #define _langenum_h_ 1
 /* KJL 17:05:36 05/01/97
@@ -1448,6 +1450,7 @@ enum TEXTSTRING_ID
 	TEXTSTRING_CUSTOMMAPS_SPECIES_HELP,
 	TEXTSTRING_CUSTOMMAPS_DIFFICULTY_HELP,
 	TEXTSTRING_CUSTOMMAPS_START_HELP,
+	TEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE,           // a custom map's save not loaded, because its map is gone (the menus' CheckForLoadGame)
 	TEXTSTRING_COOP_TITLE,
 	TEXTSTRING_COOP_TITLE_HELP,
 	TEXTSTRING_COOP_CAMPAIGN_HELP,

@@ -63,6 +63,7 @@
 #include "..\3dc\FileStream.h"
 #include "console.h"
 #include "ConfigFile.h"
+#include "avpx_parent.h"   // Set Parent: placed objects that follow a track object (added 2026-12-08 for the AvP port)
 
 // extern Varibles
 extern int VideoMode;
@@ -258,6 +259,9 @@ void StartGame(void)
 	
 	create_strategies_from_list();
 	AssignAllSBNames();
+	// AvPx's Set Parent (avpx_parent.h): each link's two objects found now they are made and named, and the child's offset from its parent taken
+	// from where the level placed the two
+	AvPxParent_BindAtLevelStart();
 	
 	SetupVision();
 	/*-------------- Patrick 11/1/97 ----------------
@@ -427,6 +431,9 @@ void UpdateGame(void)
 	}
 
 	ObjectDynamics();
+
+	// AvPx's Set Parent (avpx_parent.h): each child put at its offset from where its track object is now, after the dynamics have moved it
+	AvPxParent_Follow();
 
 	/* netgame support */
 	if (AvP.Network != I_No_Network) {

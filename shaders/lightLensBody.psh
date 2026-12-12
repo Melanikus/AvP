@@ -144,9 +144,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 bentRay = normalize(ray + (holeX * movedRaw.x + holeY * movedRaw.y) * radius);
     float  ahead   = max(bentRay.z, 0.001f);
     float2 onView  = bentRay.xy / (ahead * max(Screen.zw, 0.001f));
-    float2 there   = float2(0.5f + 0.5f * onView.x, 0.5f - 0.5f * onView.y) + 0.5f * Screen.xy;
-    float  inside  = saturate(min(min(there.x, 1.0f - there.x), min(there.y, 1.0f - there.y)) / kBodyBendEdge) * step(0.001f, bentRay.z);
-    float3 ball    = tex2Dlod(BodyPicture, float4(saturate(there), 0.0f, 0.0f)).rgb * inside;
+    float4 places  = PlacesOfLook(onView);   // .xy where to read, .zw on the view's own box (lightShapes.fxh)
+    float  inside  = saturate(min(min(places.z, 1.0f - places.z), min(places.w, 1.0f - places.w)) / kBodyBendEdge) * step(0.001f, bentRay.z);
+    float3 ball    = tex2Dlod(BodyPicture, float4(saturate(places.xy), 0.0f, 0.0f)).rgb * inside;
 
     // ---- THE BEAMS, each point at its own distance behind the hole (HOW THE BEAMS ARE FOUND, above). The pulsar and its beam's way on the
     // hole's sky, in shadow radii; s is the place along the beam from the pulsar, in shadow radii on the sky, plus toward the beam BeamAxis

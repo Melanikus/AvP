@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-11 for the AvP port:
+//   a custom map's save whose map is gone says so where the help line is, on the page that's up, until the page changes (AvP #419);
+//   before, the load was refused with only a line in the log, and the player saw nothing happen
 // Modified 2026-12-06 for the AvP port:
 //   the list of saves takes each file's whole size, held to the sizes a save may be, and reads its first block whole, or lists the slot
 //   as empty (save_file_read.h); where before a file of 4 GB or more passed on its first few bytes and a short read was looked at
@@ -74,6 +77,7 @@
 #include "view_settings.h"
 #include "env_info.h"
 #include "custom_maps.h"
+#include "custom_map_name.h"   // kCustomMapNameMost and the rule a custom save's name is read by (AvP #419)
 #include "coop_menu.h"
 #include "level_lists.h"
 #include "io.h"
@@ -463,6 +467,11 @@ JOYSTICK_CONTROL_METHODS PlayerJoystickControlMethods;
 static void RenderScrollyMenu();
 static void RenderHelpString();
 static void CheckForLoadGame();
+
+// The words a load the menus just refused leaves where the help line is, in its place, on the page that's up, until the page changes
+// (SetupNewMenu). TEXTSTRING_BLANK: none. Set when a custom map's save can't be loaded because its map is gone (CheckForLoadGame; AvP #419,
+// added 2026-12-11 for the AvP port): the player is looking at the load page, or at the first page when a load in a level ended it first.
+static enum TEXTSTRING_ID loadRefusedWords = TEXTSTRING_BLANK;
 
 static void UpdateMultiplayerConfigurationMenu();
 
@@ -2552,6 +2561,7 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 {
 	enum AVPMENU_ID previousMenuID = AvPMenus.CurrentMenu;
 	AvPMenus.CurrentMenu = menuID;
+	loadRefusedWords = TEXTSTRING_BLANK;   // a refused load's words stay only on the page they were said on
 
 	/* set pointer to the start of the menu's element data */
 	AvPMenus.MenuElements = AvPMenusData[menuID].MenuElements; // could use default
@@ -3922,7 +3932,8 @@ static void RenderLoadGameMenu(void)
 			RenderText(buffer, MENU_LEFTXEDGE+30, y, elementPtr->Brightness, AVPMENUFORMAT_LEFTJUSTIFIED);
 			
 			// size-limited: see the note where buffer is declared
-			_snprintf(buffer, sizeof(buffer) - 1, "%s", GetTextString(static_cast<enum TEXTSTRING_ID>(textID+slotPtr->Episode)));
+			// a custom map's save says the map's name, where a stock save says its episode's (AvP #419; added 2026-12-08 for the AvP port)
+			_snprintf(buffer, sizeof(buffer) - 1, "%s", slotPtr->CustomMapName[0] ? slotPtr->CustomMapName : GetTextString(static_cast<enum TEXTSTRING_ID>(textID+slotPtr->Episode)));
 			buffer[sizeof(buffer) - 1] = '\0';
 			RenderText(buffer, MENU_CENTREX, y, elementPtr->Brightness, AVPMENUFORMAT_CENTREJUSTIFIED);
 
@@ -4011,6 +4022,19 @@ static char *TextFieldShows(AVPMENU_ELEMENT *elementPtr)
 static void RenderHelpString()
 {
 	AVPMENU_ELEMENT *elementPtr = &AvPMenus.MenuElements[AvPMenus.CurrentlySelectedElement];
+
+	// A LOAD JUST REFUSED says why, in the help line's place at the bottom of the screen, on any page that draws one (loadRefusedWords)
+	if (loadRefusedWords != TEXTSTRING_BLANK)
+	{
+		RECT area;
+
+		area.left   = MENU_LEFTXEDGE;
+		area.right  = MENU_RIGHTXEDGE;
+		area.top    = 420;
+		area.bottom = 480;
+		RenderSmallFontString_Wrapped(GetTextString(loadRefusedWords), &area, BRIGHTNESS_OF_HIGHLIGHTED_ELEMENT, 0, 0);
+		return;
+	}
 
 	if (elementPtr->HelpString!=TEXTSTRING_BLANK/* && AvPMenus.MenusState != MENUSSTATE_INGAMEMENUS*/)
 	{
@@ -7592,16 +7616,32 @@ extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr)
 ** Loading and saving main level info **
 **------------------------------------*/
 
+static_assert(sizeof(((LEVEL_SAVE_BLOCK_CUSTOM *)0)->CustomMapName) == kCustomMapNameMost + 1, "a custom save holds a custom map's longest name and its end");
+static_assert(sizeof(((SAVE_SLOT_HEADER *)0)->CustomMapName) == sizeof(((LEVEL_SAVE_BLOCK_CUSTOM *)0)->CustomMapName), "a slot holds the name its save holds");
+
 void SaveLevelHeader()
 {
-	LEVEL_SAVE_BLOCK* block = (LEVEL_SAVE_BLOCK*) GetPointerForSaveBlock(sizeof(LEVEL_SAVE_BLOCK));
+	// On a custom map, its own block: the same numbers, then the map's name (savegame.h, LEVEL_SAVE_BLOCK_CUSTOM; AvP #419, added 2026-12-08 for
+	// the AvP port)
+	const char *const customName = CustomMaps_PlayingName();
+	bool const custom = customName[0] != 0;
+	int const blockSize = custom ? (int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM) : (int)sizeof(LEVEL_SAVE_BLOCK);
+	LEVEL_SAVE_BLOCK* block = (LEVEL_SAVE_BLOCK*) GetPointerForSaveBlock(blockSize);
 
 	//fill in the header
 	block->header.type = SaveBlock_MainHeader;
-	block->header.size = sizeof(*block);
+	block->header.size = blockSize;
 
 	//fill in the main block
-	strncpy(block->AvP_Save_String,"AVPSAVE0",8);
+	strncpy(block->AvP_Save_String, custom ? "AVPSAVE1" : "AVPSAVE0", 8);
+
+	if (custom)
+	{
+		LEVEL_SAVE_BLOCK_CUSTOM *const withName = (LEVEL_SAVE_BLOCK_CUSTOM *)block;
+
+		memset(withName->CustomMapName, 0, sizeof(withName->CustomMapName));
+		strncpy(withName->CustomMapName, customName, sizeof(withName->CustomMapName) - 1);
+	}
 
 	block->Species = AvP.PlayerType;
 
@@ -7632,7 +7672,8 @@ void LoadLevelHeader(SAVE_BLOCK_HEADER* header)
 {
 	LEVEL_SAVE_BLOCK* block =(LEVEL_SAVE_BLOCK*) header;
 
-	if(block->header.size!=sizeof(*block)) return;
+	// a stock save's block, or a custom map's (its numbers the same, the name after them; the loader has checked the file holds header.size)
+	if(block->header.size!=sizeof(*block) && block->header.size!=(int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM)) return;
 
 	AvP.ElapsedHours = block->ElapsedTime_Hours;
 	AvP.ElapsedMinutes = block->ElapsedTime_Minutes;
@@ -7646,6 +7687,7 @@ static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* fi
 	HANDLE file;
 
 	save_slot->SlotUsed = 0;
+	save_slot->CustomMapName[0] = 0;
 
 	file = avp_CreateFile(filename, GENERIC_READ, 0, 0, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, 0);
 
@@ -7676,6 +7718,19 @@ static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* fi
 
 	//load the level header: all of it, or the slot is listed as empty
 	bool const read = SaveFile_ReadAll(file, &block, sizeof(block));
+
+	// A CUSTOM MAP'S SAVE (savegame.h, LEVEL_SAVE_BLOCK_CUSTOM; AvP #419, added 2026-12-08 for the AvP port): "AVPSAVE1", its header's size
+	// that block's, and the file long enough to hold it; then its name, read whole, which must keep to custom_map_name.h's rule inside its 40
+	// bytes. Anything else lists the slot as empty, as a stock save that fails its checks is.
+	bool const custom = read && block.header.type == SaveBlock_MainHeader && !strncmp(block.AvP_Save_String, "AVPSAVE1", 8);
+	char customName[sizeof(save_slot->CustomMapName)] = { 0 };
+	bool customRead = false;
+
+	if (custom && block.header.size == (int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM) && file_size >= (long long)sizeof(LEVEL_SAVE_BLOCK_CUSTOM))
+	{
+		customRead = SaveFile_ReadAll(file, customName, sizeof(customName)) && CustomMapName_IsSafe(customName, sizeof(customName));
+	}
+
 	CloseHandle(file);
 
 	if (!read)
@@ -7683,10 +7738,15 @@ static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* fi
 		return;
 	}
 
+	if (custom && !customRead)
+	{
+		LogString("save: a custom map's save slot has a name or a size the game doesn't write, so it's listed as empty");
+		return;
+	}
+
 	//a few checks
 	if (block.header.type != SaveBlock_MainHeader ||
-		block.header.size != sizeof(block) ||
-		strncmp(block.AvP_Save_String,"AVPSAVE0",8))
+		(!custom && (block.header.size != sizeof(block) || strncmp(block.AvP_Save_String,"AVPSAVE0",8))))
 	{
 		//no good.
 		return;
@@ -7711,6 +7771,11 @@ static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* fi
 	save_slot->ElapsedTime_Seconds = (block.ElapsedTime_Seconds >> 16);
 	save_slot->Difficulty = block.Difficulty;
 	save_slot->SavesLeft = block.NumberOfSavesLeft;
+
+	if (custom)
+	{
+		memcpy(save_slot->CustomMapName, customName, sizeof(save_slot->CustomMapName));
+	}
 }
 
 
@@ -7718,7 +7783,38 @@ static void CheckForLoadGame()
 {
 	if (LoadGameRequest >=0 && LoadGameRequest<NUMBER_OF_SAVE_SLOTS)
 	{
-		SAVE_SLOT_HEADER* save_slot = &SaveGameSlot[LoadGameRequest];	
+		SAVE_SLOT_HEADER* save_slot = &SaveGameSlot[LoadGameRequest];
+
+		// A CUSTOM MAP'S SAVE (AvP #419; added 2026-12-08 for the AvP port): its map is started as the Custom maps page starts one, found by its
+		// name on the list of maps in avp_rifs/Custom (looked for again if it isn't on the list there is); a map that's gone refuses the load,
+		// and the menus say so in the help line's place (loadRefusedWords; added 2026-12-11), as well as the log
+		if (save_slot->SlotUsed && save_slot->CustomMapName[0])
+		{
+			int which = CustomMaps_Named(save_slot->CustomMapName, sizeof(save_slot->CustomMapName));
+
+			if (which < 0)
+			{
+				CustomMaps_Find();
+				which = CustomMaps_Named(save_slot->CustomMapName, sizeof(save_slot->CustomMapName));
+			}
+
+			if (which < 0 || !CustomMaps_SetLevelToLoad(which))
+			{
+				LogString(std::string("save: not loaded: its custom map, ") + save_slot->CustomMapName + ", isn't in avp_rifs/Custom (or no longer passes its checks)");
+				loadRefusedWords = TEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE;
+				LoadGameRequest = SAVELOAD_REQUEST_NONE;
+				return;
+			}
+
+			AvP.PlayerType = static_cast<I_PLAYER_TYPE>(save_slot->Species);
+			AvP.Difficulty = static_cast<I_HARDANUFF>(save_slot->Difficulty);
+			CustomMaps_SetPlaying(true);
+			CustomMaps_ForgetPictures();
+			LogString(std::string("save: the save's custom map, ") + save_slot->CustomMapName + ", is started for it");
+			AvPMenus.MenusState = MENUSSTATE_STARTGAME;
+			return;
+		}
+
 		if (save_slot->SlotUsed)
 		{
 			AvP.PlayerType = static_cast<I_PLAYER_TYPE>(save_slot->Species);

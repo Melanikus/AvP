@@ -390,6 +390,8 @@ static long flaresThrown = 0;
 // save= (SaveIfItIsTime): what came of the save, and the save file's name (its last part only: the folders are the player's), for the result
 static const char *saveSaid = "not-yet";
 static char saveFileName[MAX_PATH] = { 0 };
+// loadat= (LoadIfItIsTime): what came of the load, for the result (AvP #419; added 2026-12-08 for the AvP port)
+static const char *loadSaid = "not-yet";
 static int wantedX = 0;
 static int wantedZ = 0;
 static int framesInThisStage = 0;
@@ -658,6 +660,12 @@ static void WriteResult(const char *howItEnded, int code)
 		if (plan.saveAtSeconds != 0)
 		{
 			fprintf(file, "save=%s save_file=%s\n", saveSaid, saveFileName[0] ? saveFileName : "none");
+		}
+
+		// loadat=: whether the game loaded that save (LoadIfItIsTime), only in a run that asked
+		if (plan.loadAtSeconds != 0)
+		{
+			fprintf(file, "load=%s\n", loadSaid);
 		}
 
 		// Always, like the lamp's. shadow_light_frames says whether it means anything: with shadows off, the shadow pass never ran.
@@ -6287,8 +6295,10 @@ static void SaveIfItIsTime()
 		DWORD got = 0;
 
 		there = true;
-		theGamesOwn = ReadFile(saved, &block, sizeof(block), &got, NULL) && got == sizeof(block) &&
-			block.header.type == SaveBlock_MainHeader && block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, "AVPSAVE0", 8) == 0;
+		// a stock level's first block, or a custom map's (AVPSAVE1, the map's name after the same numbers: AvP #419, 2026-12-08)
+		theGamesOwn = ReadFile(saved, &block, sizeof(block), &got, NULL) && got == sizeof(block) && block.header.type == SaveBlock_MainHeader &&
+			((block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, "AVPSAVE0", 8) == 0) ||
+			 (block.header.size == (int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM) && strncmp(block.AvP_Save_String, "AVPSAVE1", 8) == 0));
 		CloseHandle(saved);
 	}
 
@@ -6296,6 +6306,58 @@ static void SaveIfItIsTime()
 
 	saveSaid = newFileLeft ? "new-file-left" : !there ? "not-written" : theGamesOwn ? "written" : "not-a-save";
 	LogString(std::string("hudson: save: ") + saveSaid + ", " + saveFileName);
+}
+
+// loadat= (AvP #419; added 2026-12-08 for the AvP port): that many seconds in, once in the run, the game is asked to load the first slot the way
+// the console's QUICKLOAD asks (game_commands.cpp), which save= wrote. The game's own frame carries it out (LoadSavedGame): on the same map it
+// starts the level again and loads the save onto it, its level record held to the map's very file. The answers:
+//   loaded      the load ended well (SaveGame_LoadsDone counted it)
+//   not-loaded  asked and carried out, and it didn't end well: the log's "save:" lines say why
+//   asked       asked, and the run ended before the game carried it out
+//   not-yet     the run ended before loadat='s time
+extern void QuickLoad();
+
+static void LoadIfItIsTime()
+{
+	static DWORD started = 0;
+	static int stage = 0;   // 0: waiting for its time; 1: asked; 2: said what came of it
+	static int loadsBefore = 0;
+
+	if (plan.loadAtSeconds == 0 || stage == 2)
+	{
+		return;
+	}
+
+	DWORD const now = GetTickCount();
+
+	if (started == 0)
+	{
+		started = now;
+	}
+
+	if (stage == 0)
+	{
+		if (now - started < (DWORD)plan.loadAtSeconds * 1000)
+		{
+			return;
+		}
+
+		loadsBefore = SaveGame_LoadsDone();
+		QuickLoad();
+		stage = 1;
+		loadSaid = "asked";
+		LogString("hudson: load: the game is asked to load the first slot now, as the console's QUICKLOAD asks (loadat=)");
+		return;
+	}
+
+	if (LoadGameRequest != SAVELOAD_REQUEST_NONE)
+	{
+		return;
+	}
+
+	stage = 2;
+	loadSaid = SaveGame_LoadsDone() > loadsBefore ? "loaded" : "not-loaded";
+	LogString(std::string("hudson: load: ") + loadSaid);
 }
 
 // meetsagain=: with meets=yes, where he is and the room he's in are said a second time, that many seconds after the first frame's
@@ -6857,6 +6919,7 @@ void Hudson_EndOfFrame()
 	ReachTheEndIfItIsTime();
 	SayWhereHeIsAgainIfItIsTime();
 	SaveIfItIsTime();
+	LoadIfItIsTime();
 
 	// After dying, in single player or in the mode that plays like it: the same lines, for comparing with the first
 	if (levelStartedAgain)

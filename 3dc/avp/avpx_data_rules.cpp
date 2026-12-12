@@ -102,6 +102,140 @@ namespace AvPxRules
 		return shown;
 	}
 
+	// ONE RECORD PER KIND (avpx_data_rules.h): a packed record's items, each given as if it were a record of its own, into found
+	static void UnpackItems(Found const &packed, std::vector<Found> *found)
+	{
+		char const *const body = packed.body;
+		int const bytes = packed.bytes;
+
+		auto leftOut = [&](int item, std::string const &why)
+		{
+			Found one;
+
+			one.record = packed.record;
+			one.item = item;
+			one.what = packed.what;
+			one.why = why;
+			found->push_back(one);
+		};
+
+		if (bytes < 8)
+		{
+			leftOut(0, "its item count is missing");
+			return;
+		}
+
+		int const count = IntAt(body, 4);
+
+		if (count < 0 || count > kPackedMostItems)
+		{
+			leftOut(0, "its item count " + std::to_string(count) + " is not from 0 to " + std::to_string(kPackedMostItems));
+			return;
+		}
+
+		int at = 8;
+
+		for (int item = 1; item <= count; item++)
+		{
+			// its length and form, then its bytes, each wholly inside the record (at is never past bytes here)
+			int const length = (bytes - at >= 3) ? ((unsigned char)body[at] | ((unsigned char)body[at + 1] << 8)) : 0;
+
+			if (bytes - at < 3 || length > bytes - at - 3)
+			{
+				leftOut(item, "item " + std::to_string(item) + " runs past the record");
+				return;
+			}
+
+			int const form = (unsigned char)body[at + 2];
+			char const *const itemBody = body + at + 3;
+
+			at += 3 + length;
+
+			if (form != kPackedItemAsIs)
+			{
+				leftOut(item, "item " + std::to_string(item) + " is of a form this AvPx doesn't read (" + std::to_string(form) + ")");
+				continue;
+			}
+
+			if (length < 4)
+			{
+				leftOut(item, "item " + std::to_string(item) + " has no version");
+				continue;
+			}
+
+			Found one;
+
+			one.record = packed.record;
+			one.item = item;
+			one.kind = packed.kind;
+			one.what = packed.what;
+			one.body = itemBody;
+			one.bytes = length;
+			one.version = IntAt(itemBody, 0);
+			found->push_back(one);
+		}
+
+		// up to 3 zero bytes after the last item are the record's padding: every AVPXDATA record is a multiple of 4 bytes (the level editor
+		// refuses to write one that isn't; PackKind pads), so they are taken without a word. Anything else after the last item is said
+		bool padding = bytes - at <= 3;
+
+		for (int i = at; padding && i < bytes; i++)
+		{
+			padding = body[i] == 0;
+		}
+
+		if (at < bytes && !padding)
+		{
+			leftOut(0, std::to_string(bytes - at) + " bytes after its last item");
+		}
+	}
+
+	bool PackKind(std::vector<std::vector<char> > const &bodies, std::vector<char> *out, std::string *why)
+	{
+		if (bodies.size() > (size_t)kPackedMostItems)
+		{
+			*why = std::to_string(bodies.size()) + " items: a record holds " + std::to_string(kPackedMostItems) + " at most";
+			return false;
+		}
+
+		std::vector<char> made;
+		auto addInt = [&made](int value)
+		{
+			char raw[4];
+
+			memcpy(raw, &value, 4);
+			made.insert(made.end(), raw, raw + 4);
+		};
+
+		addInt(kPackedVersion);
+		addInt((int)bodies.size());
+
+		for (size_t i = 0; i < bodies.size(); i++)
+		{
+			std::vector<char> const &one = bodies[i];
+
+			if (one.size() < 4 || one.size() > (size_t)kPackedItemMostBytes)
+			{
+				*why = "item " + std::to_string(i + 1) + " is " + std::to_string(one.size()) + " bytes: 4 to " + std::to_string(kPackedItemMostBytes);
+				return false;
+			}
+
+			made.push_back((char)(one.size() & 0xff));
+			made.push_back((char)((one.size() >> 8) & 0xff));
+			made.push_back((char)kPackedItemAsIs);
+			made.insert(made.end(), one.begin(), one.end());
+		}
+
+		// padded with zero bytes to a multiple of 4, as every AVPXDATA record is (the walk takes them as padding)
+		while (made.size() % 4)
+		{
+			made.push_back(0);
+		}
+
+		*out = made;
+		return true;
+	}
+
 	std::vector<Found> Walk(char const *start, int total)
 	{
 		std::vector<Found> found;
@@ -169,9 +303,22 @@ namespace AvPxRules
 			{
 				one.kind = 'Y';   // the level's star system (star_system.h; added 2026-12-08 for the AvP port)
 			}
+			else if (!memcmp(here, "AVPXPRNT", 8))
+			{
+				one.kind = 'P';   // Set Parent: a placed object that follows a track object (avpx_parent.h; added 2026-12-08 for the AvP port)
+			}
 			else
 			{
 				one.why = "a kind this AvPx doesn't read";
+			}
+
+			// ONE RECORD PER KIND (avpx_data_rules.h): a packed record of a kind that has items gives its items, never itself
+			bool const packedKind = one.kind == 'W' || one.kind == 'R' || one.kind == 'F' || one.kind == 'C' || one.kind == 'P';
+
+			if (packedKind && BreakingOf(one.version) == kPackedBreaking && LayoutOf(one.version) == 1)
+			{
+				UnpackItems(one, &found);
+				continue;
 			}
 
 			found.push_back(one);
@@ -910,6 +1057,236 @@ namespace AvPxRules
 	std::string RideNamed(RideRecord const &r)
 	{
 		return "track object #" + std::to_string(r.index) + " \"" + r.name + "\"";
+	}
+
+	// A 64-byte name field as a record holds it: 1 to 63 plain ASCII bytes, a NUL, then only zeros, so one name is written only one way. The field
+	// is copied out first (any byte, any alignment). False when it isn't such a name. Added 2026-12-08 for the AvP port, for AVPXPRNT
+	static bool NameField(char const *at, std::string *name)
+	{
+		char field[kParentNameBytes];
+
+		memcpy(field, at, sizeof(field));
+
+		int length = 0;
+
+		while (length < (int)sizeof(field) && field[length])
+		{
+			length++;
+		}
+
+		bool plain = length > 0 && length < (int)sizeof(field);
+
+		for (int i = 0; plain && i < (int)sizeof(field); i++)
+		{
+			unsigned char const c = (unsigned char)field[i];
+
+			plain = i < length ? (c >= 0x20 && c < 0x7f) : c == 0;
+		}
+
+		if (plain)
+		{
+			name->assign(field, length);
+		}
+
+		return plain;
+	}
+
+	// AVPXPRNT (avpx_data_rules.h). Added 2026-12-08 for the AvP port
+	std::string ParentRecordWhy(int version, char const *body, int bytes, int linksSoFar, int mostLinks, int mostIndex,
+	                            std::vector<ParentRecord> const &earlier, ParentRecord *out)
+	{
+		// Version 1's 168 bytes at least (kParentBodyBytes): a newer layout is read for version 1's fields (THE RECORDS' FUTURE)
+		std::string const versionWhy = VersionWhy(version, bytes, kParentBodyBytes);
+
+		if (!versionWhy.empty())
+		{
+			return versionWhy;
+		}
+
+		if (linksSoFar >= mostLinks)
+		{
+			return "a level has at most " + std::to_string(mostLinks) + " Set Parent links";
+		}
+
+		ParentRecord r;
+
+		r.childIndex = IntAt(body, 4);
+		r.parentIndex = IntAt(body, 4 + 4 + kParentNameBytes);
+
+		if (r.childIndex != kParentChildIsASound && (r.childIndex < 0 || r.childIndex > mostIndex))
+		{
+			return "its child's object index " + std::to_string(r.childIndex) + " is not from 0 to " + std::to_string(mostIndex) + " (or "
+			       + std::to_string(kParentChildIsASound) + ", a placed sound)";
+		}
+
+		// no parent (kParentNone, AvP #430): the child is put once where the link stores it; only a placed object may have none
+		bool const none = r.parentIndex == kParentNone;
+
+		if (!none && (r.parentIndex < 0 || r.parentIndex > mostIndex))
+		{
+			return "its parent's object index " + std::to_string(r.parentIndex) + " is not from 0 to " + std::to_string(mostIndex) + " (or "
+			       + std::to_string(kParentNone) + ", no parent)";
+		}
+
+		if (none && r.childIndex == kParentChildIsASound)
+		{
+			return "a placed sound always has a parent: a link with no parent is for a placed object";
+		}
+
+		if (!NameField(body + 8, &r.childName))
+		{
+			return "its child's name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros";
+		}
+
+		if (none)
+		{
+			// no parent, no name: the field is 64 zero bytes, so it is written only one way
+			char field[kParentNameBytes];
+
+			memcpy(field, body + 4 + 4 + kParentNameBytes + 4, sizeof(field));
+
+			for (char const c : field)
+			{
+				if (c)
+				{
+					return "a link with no parent (its parent index " + std::to_string(kParentNone) + ") has a parent name field of "
+					       + std::to_string(kParentNameBytes) + " zero bytes";
+				}
+			}
+		}
+		else if (!NameField(body + 4 + 4 + kParentNameBytes + 4, &r.parentName))
+		{
+			return "its parent's name isn't 1 to 63 plain ASCII bytes, a NUL and then only zeros";
+		}
+
+		for (int i = 0; i < 3; i++)
+		{
+			r.place[i] = IntAt(body, kParentPlaceAt + 4 * i);
+
+			if (r.place[i] < -kParentMostPlace || r.place[i] > kParentMostPlace)
+			{
+				return "its place from its parent has " + std::to_string(r.place[i]) + ", past " + std::to_string(kParentMostPlace) + " units";
+			}
+		}
+
+		double squares = 0;
+
+		for (int i = 0; i < 4; i++)
+		{
+			int const bits = IntAt(body, kParentPlaceAt + 12 + 4 * i);
+
+			memcpy(&r.turn[i], &bits, 4);
+
+			if (!TurnPartFits(r.turn[i]))
+			{
+				return std::string("its turn's ") + "xyzw"[i] + " isn't a real number from -2 to 2";
+			}
+
+			squares += (double)r.turn[i] * r.turn[i];
+		}
+
+		if (squares < 0.98 || squares > 1.02)
+		{
+			char sum[32];
+
+			snprintf(sum, sizeof(sum), "%.3f", squares);
+			return std::string("its turn isn't a turn: its four parts' squares add to ") + sum + ", not 1";
+		}
+
+		if (r.childIndex == r.parentIndex)
+		{
+			return "object #" + std::to_string(r.childIndex) + " can't be its own parent";
+		}
+
+		// a child follows one parent: the first link that names it is kept. A sound is the same sound by its name, an object by its index
+		for (ParentRecord const &e : earlier)
+		{
+			bool const same = r.childIndex == kParentChildIsASound ? e.childIndex == kParentChildIsASound && e.childName == r.childName
+			                                                       : e.childIndex == r.childIndex;
+
+			if (same)
+			{
+				return ParentNamed(r) + ": its child follows " + ParentNamed(e) + " already, from an earlier link";
+			}
+		}
+
+		if (out)
+		{
+			*out = r;
+		}
+
+		return std::string();
+	}
+
+	std::string ParentEndWhy(char const *role, int index, std::string const &name, bool found, char const *objectName, int objectBytes, bool rightKind,
+	                         char const *wanted)
+	{
+		std::string const which = index == kParentChildIsASound ? "placed sound \"" + name + "\"" : "object #" + std::to_string(index);
+
+		if (!found)
+		{
+			return std::string(role) + ", " + which + (index == kParentChildIsASound ? "" : " \"" + name + "\"") + ", is not in this map (renamed or deleted?)";
+		}
+
+		int objectLength = 0;
+
+		while (objectName && objectLength < objectBytes && objectName[objectLength])
+		{
+			objectLength++;
+		}
+
+		if (!objectName || objectLength != (int)name.size() || memcmp(objectName, name.data(), name.size()))
+		{
+			return std::string(role) + ", " + which + ", is \"" + Plain(objectName ? objectName : "", objectLength) + "\", not \"" + name + "\" (renamed?)";
+		}
+
+		if (!rightKind)
+		{
+			return std::string(role) + ", " + which + (index == kParentChildIsASound ? "" : " \"" + name + "\"") + ", is not " + wanted;
+		}
+
+		return std::string();
+	}
+
+	std::vector<std::string> ParentChainsWhy(std::vector<ParentRecord> const &links)
+	{
+		std::vector<std::string> why(links.size());
+
+		for (size_t i = 0; i < links.size(); i++)
+		{
+			// a link with no parent follows nothing (AvP #430): nothing to chain to. A link whose parent is the child of a link with no parent is
+			// still left out below: one level only
+			if (links[i].parentIndex == kParentNone)
+			{
+				continue;
+			}
+
+			for (size_t j = 0; j < links.size(); j++)
+			{
+				if (links[j].childIndex != kParentChildIsASound && links[j].childIndex == links[i].parentIndex)
+				{
+					why[i] = "its parent, track object #" + std::to_string(links[i].parentIndex) + " \"" + links[i].parentName
+					         + "\", follows track object #" + std::to_string(links[j].parentIndex) + " \"" + links[j].parentName
+					         + "\" itself: a carried track carries nothing (one level only)";
+					break;
+				}
+			}
+		}
+
+		return why;
+	}
+
+	std::string ParentNamed(ParentRecord const &r)
+	{
+		std::string const child = r.childIndex == kParentChildIsASound ? "placed sound \"" + r.childName + "\""
+		                                                               : "object #" + std::to_string(r.childIndex) + " \"" + r.childName + "\"";
+
+		if (r.parentIndex == kParentNone)
+		{
+			return child + " with no parent (put once where its link stores it)";
+		}
+
+		return child + " on track object #" + std::to_string(r.parentIndex) + " \"" + r.parentName + "\"";
 	}
 
 	std::string RainObjectWhy(RainRecord const &r, bool found, bool isModule, char const *objectName, int objectBytes)

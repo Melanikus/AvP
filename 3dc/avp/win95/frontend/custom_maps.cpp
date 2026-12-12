@@ -53,6 +53,7 @@ struct CustomMapEntry
 
 static std::vector<CustomMapEntry> customMaps;
 static bool playingACustomMap = false;
+static char playingName[kCustomMapNameMost + 1] = { 0 };   // CustomMaps_PlayingName: the one CustomMaps_SetLevelToLoad last started
 
 // Each thing is said once, so a map that's broken stays one line in the log however often the menu opens
 static std::vector<std::string> mapsAlreadySaidLeftOut;
@@ -340,6 +341,10 @@ bool CustomMaps_SetLevelToLoad(int which)
 	_snprintf(LevelName, MAX_PATH - 1, "Custom/%s", name);
 	LevelName[MAX_PATH - 1] = 0;
 
+	// and kept, for a save made on it to name it (CustomMaps_PlayingName); the list's names all passed the rule, so it fits
+	strncpy(playingName, name, kCustomMapNameMost);
+	playingName[kCustomMapNameMost] = 0;
+
 	return true;
 }
 
@@ -404,9 +409,20 @@ void CustomMaps_ForgetPictures(void)
 void CustomMaps_SetPlaying(bool playing)
 {
 	playingACustomMap = playing;
+
+	// nothing played: no name kept, so a custom map played with others later (started without SetLevelToLoad) never takes this one's
+	if (!playing)
+	{
+		playingName[0] = 0;
+	}
 }
 
 bool CustomMaps_Playing(void)
 {
 	return playingACustomMap;
+}
+
+const char *CustomMaps_PlayingName(void)
+{
+	return playingACustomMap ? playingName : "";
 }

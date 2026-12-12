@@ -43,6 +43,7 @@ you should have seen the previous versions. */
 #include "bh_track.h"
 #include "track_carry.h"
 #include "avpx_ride.h"
+#include "avpx_parent.h"   // a Set Parent child is bolted on, never a rider (added 2026-12-08 for the AvP port)
 #include "avpx_data_rules.h"
 #include "bh_fan.h"
 #include "detaillevels.h"
@@ -3665,8 +3666,10 @@ static bool CarryingTrack_Step(STRATEGYBLOCK *sbPtr, AvPxRideStep const *step, b
 		bool standing = false;
 
 		// what the step can touch: not the track itself, and only what moves on its own with a box of its own (the player, the aliens, the
-		// marines; a static object, a lift or another track never is)
-		if (obstaclePtr == sbPtr || !obDyn || obDyn->IsStatic || obDyn->OnlyCollideWithObjects || obDyn->DynamicsType != DYN_TYPE_NRBB_COLLISIONS)
+		// marines; a static object, a lift or another track never is). Nor a Set Parent child (avpx_parent.h): it is bolted to its track object,
+		// which puts it in place after the dynamics, so it is never carried, pushed or crushed
+		if (obstaclePtr == sbPtr || !obDyn || obDyn->IsStatic || obDyn->OnlyCollideWithObjects || obDyn->DynamicsType != DYN_TYPE_NRBB_COLLISIONS
+		    || AvPxParent_IsChild(obstaclePtr))
 		{
 			continue;
 		}

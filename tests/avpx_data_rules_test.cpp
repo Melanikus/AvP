@@ -59,6 +59,40 @@ static std::vector<char> Join(std::vector<std::vector<char> > const &parts)
 	return all;
 }
 
+// ONE RECORD PER KIND (added 2026-12-08 for the AvP port; AvP #401): a packed record's body made by hand, so the walk's unpacking is tested on bytes
+// that don't come from its own packer: the version given, the item count given, then each item as its length (2 bytes, little-endian), its form (1
+// byte) and its bytes. Each item's length and form are given, so a test can lie in either
+struct HandItem
+{
+	int length;
+	int form;
+	std::vector<char> bytes;
+};
+
+static std::vector<char> PackedByHand(int version, int count, std::vector<HandItem> const &items)
+{
+	std::vector<char> b;
+
+	AddInt(&b, version);
+	AddInt(&b, count);
+
+	for (HandItem const &one : items)
+	{
+		b.push_back((char)(one.length & 0xff));
+		b.push_back((char)((one.length >> 8) & 0xff));
+		b.push_back((char)one.form);
+		b.insert(b.end(), one.bytes.begin(), one.bytes.end());
+	}
+
+	return b;
+}
+
+// One item as the packer writes it: its true length, form 1 (today's body as it is)
+static HandItem AsIs(std::vector<char> const &body)
+{
+	return HandItem{ (int)body.size(), 1, body };
+}
+
 // A name field of `bytes`: the name, then zeros
 static std::vector<char> Field(std::string const &name, int bytes)
 {
@@ -165,6 +199,44 @@ static std::string RideWhy(std::vector<char> const &body, int soFar = 0, std::ve
 	AvPxRules::RideRecord r;
 
 	return AvPxRules::RideRecordWhy(AvPxRules::IntAt(body.data(), 0), body.data(), (int)body.size(), soFar, 64, 32767, earlier, out ? out : &r);
+}
+
+// AVPXPRNT's item, version 1 (added 2026-12-09 for the AvP port, AvP #430): its version, the child's index and 64-byte name, the parent's index and
+// 64-byte name field (given as bytes, so a test can put anything there), the place (3 whole numbers) and the turn (x, y, z, w)
+static std::vector<char> ParentBody(int child, std::string const &childName, int parent, std::vector<char> const &parentField, int const place[3],
+                                    float const turn[4])
+{
+	std::vector<char> b;
+
+	AddInt(&b, 1);
+	AddInt(&b, child);
+	std::vector<char> const childField = Field(childName, AvPxRules::kParentNameBytes);
+
+	b.insert(b.end(), childField.begin(), childField.end());
+	AddInt(&b, parent);
+	b.insert(b.end(), parentField.begin(), parentField.end());
+
+	for (int i = 0; i < 3; i++)
+	{
+		AddInt(&b, place[i]);
+	}
+
+	for (int i = 0; i < 4; i++)
+	{
+		int bits;
+
+		memcpy(&bits, &turn[i], 4);
+		AddInt(&b, bits);
+	}
+
+	return b;
+}
+
+static std::string ParentWhy(std::vector<char> const &body, std::vector<AvPxRules::ParentRecord> const &earlier = {}, AvPxRules::ParentRecord *out = nullptr)
+{
+	AvPxRules::ParentRecord r;
+
+	return AvPxRules::ParentRecordWhy(AvPxRules::IntAt(body.data(), 0), body.data(), (int)body.size(), (int)earlier.size(), 1024, 32767, earlier, out ? out : &r);
 }
 
 int main()
@@ -1283,6 +1355,254 @@ int main()
 
 		AvPxRules::WaterTilesInBudget(&none, 127, 4096);
 		Check(none.empty(), "no water: nothing to do");
+	}
+
+	// ONE RECORD PER KIND (AvP #401): a record of a kind the walk unpacks (AVPXRAIN, AVPXWATR, AVPXFALL, AVPXRIDE) whose version has breaking number 1
+	// and layout 1 holds that kind's items: the walk gives each one as if it were its own record, its body byte for byte, so today's readers judge
+	// it. Every way its bytes can lie leaves out what can't be trusted, in words
+	{
+		int const packed = (1 << 16) | 1;
+		std::vector<char> const rainA = RainBodyV2(12, Field("ROOM12", 64), 244);
+		std::vector<char> const rainB = RainBodyV3(31, Field("ROOM31", 64), 100000, 135, 30);
+		std::vector<char> const record = Chunk("AVPXRAIN", PackedByHand(packed, 2, { AsIs(rainA), AsIs(rainB) }));
+		std::vector<AvPxRules::Found> f = AvPxRules::Walk(record.data(), (int)record.size());
+
+		Check(f.size() == 2 && f[0].kind == 'R' && f[1].kind == 'R' && f[0].record == 1 && f[1].record == 1 && f[0].item == 1 && f[1].item == 2,
+		      "a packed AVPXRAIN of two rooms: two rain items, both of record 1, items 1 and 2");
+		Check(f.size() == 2 && f[0].version == 2 && f[1].version == 3 && f[0].bytes == (int)rainA.size() && f[1].bytes == (int)rainB.size() &&
+		      !memcmp(f[0].body, rainA.data(), rainA.size()) && !memcmp(f[1].body, rainB.data(), rainB.size()),
+		      "each item is its own body byte for byte, with its own version: version 2 and version 3 together, as a level mixes them");
+		Check(f.size() == 2 && RainWhy(std::vector<char>(f[1].body, f[1].body + f[1].bytes)).empty(), "and today's rain reader takes the item as it is");
+
+		// the other three kinds unpack the same way, and a level's records of every kind together keep their own order
+		std::vector<char> const water = WaterBody(1, 0, 0, 1000, 1000, 0, 1, 0, Field("water", 128));
+		std::vector<char> const fall = FallBody({ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, Field("fall", 128));
+		std::vector<char> const ride = RainBody(1, 7, Field("TRACK7", 64));
+		std::vector<char> const kinds = Join({ Chunk("AVPXWATR", PackedByHand(packed, 1, { AsIs(water) })), Chunk("AVPXFALL", PackedByHand(packed, 1, { AsIs(fall) })),
+		                                        Chunk("AVPXRIDE", PackedByHand(packed, 1, { AsIs(ride) })), record });
+
+		f = AvPxRules::Walk(kinds.data(), (int)kinds.size());
+		Check(f.size() == 5 && f[0].kind == 'W' && f[1].kind == 'F' && f[2].kind == 'C' && f[3].kind == 'R' && f[4].kind == 'R' && f[3].record == 4 &&
+		      f[0].bytes == (int)water.size() && !memcmp(f[0].body, water.data(), water.size()) && f[1].bytes == (int)fall.size() && f[2].bytes == (int)ride.size(),
+		      "packed water, a packed fall, a packed ride and the packed rain, in the file's order, each item its own body");
+
+		// a packed record with no item count: left out, in words
+		std::vector<char> noCount;
+
+		AddInt(&noCount, packed);
+		std::vector<char> const bare = Chunk("AVPXRAIN", noCount);
+
+		f = AvPxRules::Walk(bare.data(), (int)bare.size());
+		Says(f.size() == 1 && f[0].kind == 0 ? f[0].why : "(not left out)", "its item count is missing", "a packed record with no item count is left out");
+
+		// an item count that can't be real: below 0, or past the most a record holds
+		for (int count : { -1, 4097, 2000000000 })
+		{
+			std::vector<char> const lying = Chunk("AVPXRAIN", PackedByHand(packed, count, { AsIs(rainA) }));
+
+			f = AvPxRules::Walk(lying.data(), (int)lying.size());
+			Says(f.size() == 1 && f[0].kind == 0 ? f[0].why : "(not left out)", "its item count " + std::to_string(count) + " is not from 0 to 4096",
+			     "an item count of " + std::to_string(count) + ": the record is left out");
+		}
+
+		// an item that runs past the record: the items before it are kept, nothing after it can be found
+		std::vector<char> const tooLong = Chunk("AVPXRAIN", PackedByHand(packed, 2, { AsIs(rainA), HandItem{ (int)rainB.size() + 1, 1, rainB } }));
+
+		f = AvPxRules::Walk(tooLong.data(), (int)tooLong.size());
+		Check(f.size() == 2 && f[0].kind == 'R' && f[1].kind == 0 && f[1].why == "item 2 runs past the record", "an item longer than what is left: the one before is kept, it is left out");
+
+		// fewer items than the count says: the same
+		std::vector<char> const fewer = Chunk("AVPXRAIN", PackedByHand(packed, 3, { AsIs(rainA), AsIs(rainB) }));
+
+		f = AvPxRules::Walk(fewer.data(), (int)fewer.size());
+		Check(f.size() == 3 && f[0].kind == 'R' && f[1].kind == 'R' && f[2].kind == 0 && f[2].why == "item 3 runs past the record",
+		      "a count of 3 over two items: both kept, the third missing");
+
+		// an item too short to hold a version, and an item of a form this AvPx doesn't read: each left out, the walk goes on by its length
+		std::vector<char> const odd = Chunk("AVPXRAIN", PackedByHand(packed, 3, { HandItem{ 3, 1, { 1, 0, 0 } }, HandItem{ (int)rainA.size(), 2, rainA }, AsIs(rainB) }));
+
+		f = AvPxRules::Walk(odd.data(), (int)odd.size());
+		Check(f.size() == 3 && f[0].kind == 0 && f[0].why == "item 1 has no version" && f[1].kind == 0 && f[1].why == "item 2 is of a form this AvPx doesn't read (2)" &&
+		      f[2].kind == 'R' && f[2].item == 3, "a 3-byte item and an item of form 2: both left out, the third read");
+
+		// bytes after the last item that aren't its padding: the items are kept, the rest said
+		std::vector<char> tail = PackedByHand(packed, 1, { AsIs(rainA) });
+
+		tail.insert(tail.end(), { 1, 2, 3 });
+		std::vector<char> const tailed = Chunk("AVPXRAIN", tail);
+
+		f = AvPxRules::Walk(tailed.data(), (int)tailed.size());
+		Check(f.size() == 2 && f[0].kind == 'R' && f[1].kind == 0 && f[1].why == "3 bytes after its last item", "three bytes after the last item: the item kept, they said");
+
+		// a packed item holding a packed record is not unpacked again: today's reader refuses its breaking number
+		std::vector<char> const inner = PackedByHand(packed, 1, { AsIs(rainA) });
+		std::vector<char> const nested = Chunk("AVPXRAIN", PackedByHand(packed, 1, { AsIs(inner) }));
+
+		f = AvPxRules::Walk(nested.data(), (int)nested.size());
+		Check(f.size() == 1 && f[0].kind == 'R' && f[0].version == packed && !RainWhy(std::vector<char>(f[0].body, f[0].body + f[0].bytes)).empty(),
+		      "a packed record inside an item: given as it is, and today's rain reader leaves it out");
+
+		// a breaking number 1 on a kind that is never packed (the sun, the star system) is that record's own: given as it is
+		std::vector<char> const sun = Chunk("AVPXSUNS", PackedByHand(packed, 0, {}));
+
+		f = AvPxRules::Walk(sun.data(), (int)sun.size());
+		Check(f.size() == 1 && f[0].kind == 'S' && f[0].item == 0 && f[0].version == packed, "AVPXSUNS with breaking number 1: not unpacked");
+
+		// a per-item record, as every level before this has them: as before, item 0
+		std::vector<char> const old = Chunk("AVPXRAIN", rainB);
+
+		f = AvPxRules::Walk(old.data(), (int)old.size());
+		Check(f.size() == 1 && f[0].kind == 'R' && f[0].item == 0 && f[0].body == old.data() + 12 && f[0].bytes == (int)rainB.size(), "a per-item AVPXRAIN: as it always was");
+
+		// a packed record with no items: nothing at all
+		std::vector<char> const empty = Chunk("AVPXRAIN", PackedByHand(packed, 0, {}));
+
+		f = AvPxRules::Walk(empty.data(), (int)empty.size());
+		Check(f.empty(), "a packed record of 0 items gives nothing");
+
+		// THE PACKER (the editor's, at its next save): what it makes, the walk gives back as the same bodies, in their order, byte for byte
+		std::vector<std::vector<char> > const bodies = { rainA, rainB, RainBody(1, 99, Field("OLDROOM", 64)) };
+		std::vector<char> made;
+		std::string why;
+
+		Check(AvPxRules::PackKind(bodies, &made, &why) && why.empty() && AvPxRules::IntAt(made.data(), 0) == AvPxRules::kPackedVersion && AvPxRules::IntAt(made.data(), 4) == 3,
+		      "three rain bodies packed: the packed version and a count of 3");
+		std::vector<char> const roundTrip = Chunk("AVPXRAIN", made);
+
+		f = AvPxRules::Walk(roundTrip.data(), (int)roundTrip.size());
+		bool same = f.size() == bodies.size();
+
+		for (size_t i = 0; same && i < bodies.size(); i++)
+		{
+			same = f[i].kind == 'R' && f[i].item == (int)i + 1 && f[i].bytes == (int)bodies[i].size() && !memcmp(f[i].body, bodies[i].data(), bodies[i].size());
+		}
+
+		Check(same, "packed and walked: the same three bodies, versions 2, 3 and 1, in their order, byte for byte");
+		size_t const unpadded = 8 + 3 * 3 + rainA.size() + rainB.size() + bodies[2].size();
+
+		Check(made.size() == (unpadded + 3) / 4 * 4, "and nothing more than the count, the three prefixes, the bodies and 0 to 3 bytes of padding");
+
+		// PADDING (added 2026-12-08 for the AvP port): every AVPXDATA record is a multiple of 4 bytes (the level editor refuses to write one that
+		// isn't), so the packer pads its body with 0 to 3 zero bytes, and the walk takes up to 3 zero bytes after the last item silently
+		for (int length = 4; length <= 7; length++)
+		{
+			std::vector<char> one(length, 0);
+
+			one[0] = 1;   // a version 1
+			made.clear();
+			Check(AvPxRules::PackKind({ one }, &made, &why) && made.size() % 4 == 0 && made.size() - (8 + 3 + length) <= 3,
+			      "an item of " + std::to_string(length) + " bytes: the packed body is a multiple of 4, padded by at most 3 bytes");
+
+			bool zeros = true;
+
+			for (size_t i = 8 + 3 + length; i < made.size(); i++)
+			{
+				zeros = zeros && made[i] == 0;
+			}
+
+			std::vector<char> const padded = Chunk("AVPXRAIN", made);
+
+			f = AvPxRules::Walk(padded.data(), (int)padded.size());
+			Check(zeros && f.size() == 1 && f[0].kind == 'R' && f[0].bytes == length, "and its padding is zeros the walk takes without a word");
+		}
+
+		for (int pad = 0; pad <= 3; pad++)
+		{
+			std::vector<char> body = PackedByHand(packed, 1, { AsIs(rainA) });
+
+			body.insert(body.end(), pad, 0);
+			std::vector<char> const zeroed = Chunk("AVPXRAIN", body);
+
+			f = AvPxRules::Walk(zeroed.data(), (int)zeroed.size());
+			Check(f.size() == 1 && f[0].kind == 'R', std::to_string(pad) + " zero bytes after the last item: padding, no word");
+
+			if (pad > 0)
+			{
+				body.back() = 5;
+				std::vector<char> const marked = Chunk("AVPXRAIN", body);
+
+				f = AvPxRules::Walk(marked.data(), (int)marked.size());
+				Check(f.size() == 2 && f[0].kind == 'R' && f[1].kind == 0 && f[1].why == std::to_string(pad) + " bytes after its last item",
+				      std::to_string(pad) + " bytes after the last item, one not zero: not padding, said");
+			}
+		}
+
+		std::vector<char> four = PackedByHand(packed, 1, { AsIs(rainA) });
+
+		four.insert(four.end(), 4, 0);
+		std::vector<char> const fourZeros = Chunk("AVPXRAIN", four);
+
+		f = AvPxRules::Walk(fourZeros.data(), (int)fourZeros.size());
+		Check(f.size() == 2 && f[1].kind == 0 && f[1].why == "4 bytes after its last item", "4 zero bytes after the last item: more than padding, said");
+
+		// what it refuses: a body with no version, one past 65,535 bytes, more items than a record holds
+		made.clear();
+		Check(!AvPxRules::PackKind({ rainA, std::vector<char>(3, 0) }, &made, &why) && why == "item 2 is 3 bytes: 4 to 65535" && made.empty(), "a 3-byte body: refused, nothing made");
+		Check(!AvPxRules::PackKind({ std::vector<char>(65536, 0) }, &made, &why) && why == "item 1 is 65536 bytes: 4 to 65535" && made.empty(), "a 65,536-byte body: refused");
+		Check(!AvPxRules::PackKind(std::vector<std::vector<char> >(4097, rainA), &made, &why) && why == "4097 items: a record holds 4096 at most" && made.empty(),
+		      "4,097 items: refused");
+		Check(AvPxRules::PackKind({}, &made, &why) && made.size() == 8 && AvPxRules::IntAt(made.data(), 4) == 0, "no items: a record of 0 items (the editor writes none then)");
+	}
+
+	// AVPXPRNT, PARENT NONE (added 2026-12-09 for the AvP port, AvP #430): a placed object with NO parent, put once where its link stores it. Its parent
+	// index is kParentNone (-1) and its parent name field is 64 zero bytes; its place and turn are its own in the level. A placed sound always has a
+	// parent. Each rule at its edge, and the links it may be in
+	{
+		int const place[3] = { 1000, -200, 3000 };
+		float const noTurn[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+		std::vector<char> const zeros(AvPxRules::kParentNameBytes, 0);
+		AvPxRules::ParentRecord r;
+
+		// a link with a parent, as before: kept
+		Says(ParentWhy(ParentBody(3, "SCREEN", 2, Field("TROLLEY", AvPxRules::kParentNameBytes), place, noTurn)), "", "a link with a parent: kept");
+
+		// parent none: kept, read back as one
+		Says(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, zeros, place, noTurn), {}, &r), "", "parent none, its name field all zeros: kept");
+		Check(r.parentIndex == AvPxRules::kParentNone && r.parentName.empty() && r.childIndex == 5 && r.childName == "WPDISC1" &&
+		      r.place[0] == 1000 && r.place[1] == -200 && r.place[2] == 3000, "and read back: no parent, its child, its own place");
+		Says(AvPxRules::ParentNamed(r), "object #5 \"WPDISC1\" with no parent (put once where its link stores it)", "the log names it so");
+
+		// its parent name field must be all zeros: one byte set anywhere is refused
+		std::string const notZeros = "a link with no parent (its parent index -1) has a parent name field of 64 zero bytes";
+		std::vector<char> named = Field("TROLLEY", AvPxRules::kParentNameBytes);
+
+		Says(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, named, place, noTurn)), notZeros, "parent none with a parent name: refused");
+
+		std::vector<char> lastByte = zeros;
+
+		lastByte[AvPxRules::kParentNameBytes - 1] = 1;
+		Says(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, lastByte, place, noTurn)), notZeros, "parent none, its name field's last byte 1: refused");
+
+		// a placed sound always has a parent
+		Says(ParentWhy(ParentBody(AvPxRules::kParentChildIsASound, "hum", AvPxRules::kParentNone, zeros, place, noTurn)),
+		     "a placed sound always has a parent: a link with no parent is for a placed object", "a placed sound with no parent: refused");
+
+		// no other negative parent index
+		Says(ParentWhy(ParentBody(5, "WPDISC1", -2, zeros, place, noTurn)), "its parent's object index -2 is not from 0 to 32767 (or -1, no parent)",
+		     "a parent index of -2: refused");
+
+		// its own place within the loader's limit, as any link's
+		int const far[3] = { AvPxRules::kParentMostPlace + 1, 0, 0 };
+		int const edge[3] = { -AvPxRules::kParentMostPlace, AvPxRules::kParentMostPlace, 0 };
+
+		Says(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, zeros, edge, noTurn)), "", "parent none at the place's limit: kept");
+		Check(ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, zeros, far, noTurn)).find("past 16777216 units") != std::string::npos,
+		      "parent none one past the place's limit: refused");
+
+		// a child named by an earlier link (none or not) is kept by the first only
+		AvPxRules::ParentRecord first;
+
+		ParentWhy(ParentBody(5, "WPDISC1", AvPxRules::kParentNone, zeros, place, noTurn), {}, &first);
+		Check(ParentWhy(ParentBody(5, "WPDISC1", 2, Field("TROLLEY", AvPxRules::kParentNameBytes), place, noTurn), { first }).find("from an earlier link") !=
+		      std::string::npos, "a child with no parent named again by a later link: the later one refused");
+
+		// ONE LEVEL ONLY: a link whose parent is a child with no parent is left out; the link with no parent itself is kept
+		AvPxRules::ParentRecord carried;
+
+		ParentWhy(ParentBody(6, "SCREEN", 5, Field("WPDISC1", AvPxRules::kParentNameBytes), place, noTurn), {}, &carried);
+		std::vector<std::string> const chains = AvPxRules::ParentChainsWhy({ first, carried });
+
+		Check(chains.size() == 2 && chains[0].empty() && !chains[1].empty(), "a link on a child with no parent: left out (one level only); the none link kept");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

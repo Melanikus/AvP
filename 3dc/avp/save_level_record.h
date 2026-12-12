@@ -31,6 +31,10 @@
 size_t const kSaveLevelNameBytes = 32;   // the longest level name the game has is 16 letters ("hadleyshope_coop")
 size_t const kSaveLevelSumBytes = 16;    // MD5
 
+// The name a custom map's record has (system.cpp; AvP #419, added 2026-12-08 for the AvP port): no stock level has it, and it keeps to the
+// letters below. The map itself is named in the save's first block, and its file's size and MD5 are this record's
+char const *const kSaveLevelCustomMapName = "custom-map";
+
 // The record, exactly as it's stored in the save after its block's header. Only bytes, so it's the same on every machine and compiler.
 struct SaveLevelRecord
 {
