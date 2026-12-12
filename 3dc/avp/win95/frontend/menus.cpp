@@ -1550,6 +1550,10 @@ int AvP_MainMenus(void)
 		}
 	}
 
+	// The menus are closing, for a level or for the game's end: the custom maps' checking thread stops after the map it's on, and is waited
+	// for, so no map is read beside the level (custom_maps.h; added 2026-12-12). CustomMaps_CheckAhead starts it again as the menus come back.
+	CustomMaps_StopChecking();
+
 	if (AvPMenus.MenusState == MENUSSTATE_OUTSIDEMENUS)
 	{
 		// Don't bother showing credits if we are just exiting in order to start a game

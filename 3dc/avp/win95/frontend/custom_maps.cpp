@@ -196,7 +196,8 @@ static bool ByName(const CustomMapEntry &a, const CustomMapEntry &b)
 //      CheckAhead, as the main menus come up: the same thread for the maps not checked yet, with no list made; StartFinding
 //      or Find takes its checks
 //
-//      a new StartFinding or Find, or the game's end: asks it to stop after the map it's on, and waits for it
+//      a new StartFinding or Find, the main menus closing (StopChecking), or the game's end: asks it to stop after the map it's on,
+//      and waits for it
 //
 // IF NO THREAD CAN BE STARTED, the maps are checked there and then, as CustomMaps_Find does.
 
@@ -560,6 +561,11 @@ void CustomMaps_CheckAhead(void)
 	{
 		checker.Start(toCheck);
 	}
+}
+
+void CustomMaps_StopChecking(void)
+{
+	StopChecking();
 }
 
 // Reads the whole file a piece at a time, and stops at the most a level may be: a file can have grown since the list was made.

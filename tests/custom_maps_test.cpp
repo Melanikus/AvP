@@ -95,6 +95,13 @@ static std::atomic<int> mapFilesOpened(0);
 FILE *avp_fopen(const char *name, const char *mode)
 {
 	mapFilesOpened++;
+
+	// A slow disk, for the maps named so: the checking thread is still at them when the menus close (TestTheMenusClosing)
+	if (std::string(name).find("Slow") != std::string::npos)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(40));
+	}
+
 	return fopen(name, mode);
 }
 
@@ -515,6 +522,48 @@ static void TestThePageList()
 	Check(CustomMaps_Count() == 2, "and the maps taken away are gone from the next list");
 }
 
+// THE MENUS CLOSING FOR A LEVEL (added 2026-12-12): the thread checking ahead is stopped, and nothing is read while the level plays; the page,
+// opened again, checks the rest
+static void TestTheMenusClosing()
+{
+	char const *const slow[] = { "Slow1.rif", "Slow2.rif", "Slow3.rif", "Slow4.rif", "Slow5.rif", "Slow6.rif", "Slow7.rif", "Slow8.rif" };
+	int const slowCount = (int)(sizeof(slow) / sizeof(slow[0]));
+	int const before = CustomMaps_Count();
+
+	for (int i = 0; i < slowCount; i++)
+	{
+		Write(std::string("avp_rifs\\Custom\\") + slow[i], Level(false));
+	}
+
+	mapFilesOpened = 0;
+	CustomMaps_CheckAhead();
+	WaitForOpened(1);
+
+	// the menus close for a level, while the thread is at its first map
+	CustomMaps_StopChecking();
+
+	int const atTheStart = mapFilesOpened.load();
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(400));
+
+	Check(mapFilesOpened.load() == atTheStart && atTheStart < slowCount && !CustomMaps_StillFinding(),
+	      "the menus closing for a level stop the checking: no map is read while the level plays (" + std::to_string(atTheStart) +
+	      " opened as it started, " + std::to_string(mapFilesOpened.load()) + " after 0.4 s)");
+
+	CustomMaps_StartFinding();
+	KeepFindingUntilDone();
+
+	Check(CustomMaps_Count() == before + slowCount && CustomMaps_Named("Slow8", 6) >= 0 && !CustomMaps_StillFinding(),
+	      "and the page, opened after the level, lists them all (" + std::to_string(CustomMaps_Count()) + " listed)");
+
+	for (int i = 0; i < slowCount; i++)
+	{
+		remove((std::string("avp_rifs\\Custom\\") + slow[i]).c_str());
+	}
+
+	CustomMaps_Find();
+}
+
 int main(int argc, char **argv)
 {
 	(void)argc;
@@ -527,6 +576,7 @@ int main(int argc, char **argv)
 	TestPictures();
 	TestTheSessionsChecks();
 	TestThePageList();
+	TestTheMenusClosing();
 
 	Check(!CustomMaps_Playing(), "nothing is being played until a map is started");
 	CustomMaps_SetPlaying(true);

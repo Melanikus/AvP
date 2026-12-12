@@ -28,6 +28,9 @@ void CustomMaps_Find(void);
 // - CustomMaps_StillFinding: whether maps are still being checked, or checked and not yet added.
 // - CustomMaps_CheckAhead: the main menus call it as they come up. It looks in the folder and checks the maps not checked yet on the same
 //   thread, with no list made, so the page has them all when it opens. Nothing happens while the thread is still checking.
+// - CustomMaps_StopChecking: the main menus call it as they close, for a level or for the game's end (added 2026-12-12). The thread stops
+//   after the map it's on, and is waited for, so no map is read, and none of its bytes held, while a level plays. What it checked is kept
+//   for the session; CustomMaps_CheckAhead starts it again for the rest as the menus come back, and CustomMaps_StartFinding as the page opens.
 // THE SESSION'S CHECKS: what a map was found to be is kept while the game runs, with its file's size and time of writing (to the second,
 // as the C library's listing gives it), and a file with the same name, size and time isn't read again. Nothing is kept between runs of the
 // game, and playing a map still reads and checks it whole.
@@ -35,6 +38,7 @@ void CustomMaps_StartFinding(void);
 bool CustomMaps_KeepFinding(void);
 bool CustomMaps_StillFinding(void);
 void CustomMaps_CheckAhead(void);
+void CustomMaps_StopChecking(void);
 
 // How many were found, and each one's name: NULL for a number that isn't one of them
 int CustomMaps_Count(void);
