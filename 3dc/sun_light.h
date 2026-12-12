@@ -2041,8 +2041,9 @@ namespace StarSystem
 int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours);
 const char *SunLight_SystemBodyName(int body, int *length);
 
-// A PROOF, NEVER MERGED (2026-12-08, for the level editor's Sky Map: the pulsar's own ball, with its beams). Which body of the system on is
-// its pulsar, as the sky draws it (the stand-in's name, matched when the system was put on: SunLight_SetPulsarStandIn), -1 for none or with
+// Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's own ball, with its beams). Which body of the system on is
+// its pulsar, as the sky draws it (the record's own, a body of kind kPulsar, or else the stand-in's name matched when the system was put on:
+// SunLight_SetPulsarStandIn), -1 for none or with
 // no system on; and in *turned how far through its turn it is this moment, 0 to under 1, as the sky's beams stand (0 with none). Read only
 int SunLight_SystemPulsarNow(float *turned);
 

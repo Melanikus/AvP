@@ -72,7 +72,9 @@ float3 PulsarLook(float3 ray, float toward, float2 onDisc, float fromMiddle, flo
     float  offJet   = length(fromStar - jetOnSky / max(jetShows, 0.0001f) * along);
     // beams: on the sky (SkyUp.w) its beams' size to its distance, 1 at its calibration (sun_light.cpp, THE PULSAR'S BEAMS TO ITS DISTANCE;
     // THE PAIR TWICE AS FAR, HALF AS BIG): as long and as thin at the star, in proportion; 0 for no beams
-    float  jetWide  = kJetThin * beams + kJetWidens * abs(along);
+    // never under a millionth (modified 2026-12-11 for the AvP port): with no beams a beam is 0 wide at the star's middle, and the beam's
+    // light below would be 0 over 0 there, no number at all (pulsar_look_test)
+    float  jetWide  = max(kJetThin * beams + kJetWidens * abs(along), 0.000001f);
     float  jets     = step(0.0001f, beams) * kJetBright * exp(-(offJet * offJet) / (jetWide * jetWide)) * exp(-abs(along) / (kJetLength * beams * jetShows + 0.0001f));
 
     // a small ball's face (A STAR TOO SMALL TO SEE IS A SMALL BALL, above): the noise on the disc, turned so its "up" is the way the

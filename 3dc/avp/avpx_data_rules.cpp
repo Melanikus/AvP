@@ -1095,7 +1095,7 @@ namespace AvPxRules
 	std::string ParentRecordWhy(int version, char const *body, int bytes, int linksSoFar, int mostLinks, int mostIndex,
 	                            std::vector<ParentRecord> const &earlier, ParentRecord *out)
 	{
-		// Version 1's 140 bytes at least: a newer layout is read for version 1's fields (THE RECORDS' FUTURE)
+		// Version 1's 168 bytes at least (kParentBodyBytes): a newer layout is read for version 1's fields (THE RECORDS' FUTURE)
 		std::string const versionWhy = VersionWhy(version, bytes, kParentBodyBytes);
 
 		if (!versionWhy.empty())

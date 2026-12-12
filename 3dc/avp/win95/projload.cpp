@@ -4359,12 +4359,11 @@ namespace
 		return 0;
 	}
 
-	// An AVPXPRNT item (avpx_data_rules.h's phases): the link alone; then its two ends as the level has them, the child a placed object that isn't a
-	// module (or one of the level's placed sounds), the parent a track object the game made. A link that keeps every rule is kept for the
-	// one-level rule, in a game played alone only: a network game plays as stock (single player first)
 	// The objects the level's links put once with NO PARENT (AvP #430), read at the start of the level's copy, before its objects are made, for
 	// avpx_parent.h AvPxParent_HasNoParent: the same walk and the same record rules as TakeParent below (the first AVPXDATA, packed items, a
-	// child named once), so a link TakeParent would refuse names nothing here either. In a network game TakeParent keeps no link (single player
+	// child named once, ParentRecordWhy). TakeParent's checks of the link's ends in the level (the child found, a placed object) aren't made
+	// here: AvPxParent_HasNoParent matches an object the level makes by its index AND its name, so a link whose child isn't there matches
+	// nothing. In a network game TakeParent keeps no link (single player
 	// first), so none is read here either: a data tape then stays a data tape, as in Steam's AvP
 	void ReadNoParentChildren(RIFFHANDLE level)
 	{
@@ -4414,6 +4413,9 @@ namespace
 		AvPxParent_SetNoParentChildren(children);
 	}
 
+	// An AVPXPRNT item (avpx_data_rules.h's phases): the link alone; then its two ends as the level has them, the child a placed object that isn't a
+	// module (or one of the level's placed sounds), the parent a track object the game made. A link that keeps every rule is kept for the
+	// one-level rule, in a game played alone only: a network game plays as stock (single player first)
 	void TakeParent(RIFFHANDLE level, char const *file, int record, int item, int version, char const *body, int bytes)
 	{
 		std::string const what = "AVPXPRNT, a placed object that follows a track object" + (item > 0 ? ", item " + std::to_string(item) : std::string());

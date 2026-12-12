@@ -1248,7 +1248,7 @@ const char *SunLight_SystemBodyName(int body, int *length)
 	return name;
 }
 
-// A PROOF, NEVER MERGED (2026-12-08, the level editor's Sky Map: the pulsar's ball, sun_light.h): the pulsar the sky draws, read only
+// Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's ball, sun_light.h): the pulsar the sky draws, read only
 int SunLight_SystemPulsarNow(float *turned)
 {
 	int const pulsar = systemOn ? systemPulsar : -1;

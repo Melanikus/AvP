@@ -9,7 +9,7 @@
 // again from wherever its parent is now: turned with it as the game's particle generator is with a parent object (bh_particle_generator.cpp),
 // and in the room its new place is in, so it is drawn from the next room once the parent has carried it out of its first one.
 //
-// WHAT FOLLOWS (this proof, 2026-12-08: shown first, the rest in the long hours after it is seen): a video screen (it keeps playing), a
+// WHAT FOLLOWS (2026-12-08): a video screen (it keeps playing), a
 // pick-up (its gravity off and its velocity held at 0, so it stays where it is bolted, and never one of the track's riders: dynamics.cpp asks
 // AvPxParent_IsChild), a placed sound (a playing sound moves with it) and a PLACED LIGHT (a PLOBJLIT object: its light's place is its display
 // block's, every frame, view.cpp UpdateObjectLights, and it is never prelit, object_setup.cpp setup_placed_light_data; the level editor leaves a
