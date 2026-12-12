@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   removed code only the level editor used: the game itself never runs it; the count of baked colours in a
 //   level file is checked against the size of its chunk
@@ -284,7 +286,7 @@ Shape_Vertex_Intensities_Chunk::Shape_Vertex_Intensities_Chunk(Chunk_With_Childr
 
 	if (count < 0 || (size_t)count > (size - fixed_part) / sizeof(int))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a shape's list of light (SHPVTINT)", data, "is below 0, or more than its chunk holds");
 		return;
 	}
 
@@ -367,7 +369,7 @@ Light_Scale_Chunk::Light_Scale_Chunk(Chunk_With_Children* parent,const char* dat
 	{
 		if (!IsRealNumberFrom(numbers[i], -16777216.0f, 16777216.0f))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a light scale's number (LITSCALE)", 0, "isn't a real number from -2^24 to 2^24");
 			numbers[i] = 0;
 		}
 	}
@@ -443,7 +445,7 @@ Placed_Object_Light_Chunk::Placed_Object_Light_Chunk(Chunk_With_Children * paren
 	{
 		if(light_times[time]<0 || light_times[time]>most_light_time)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a light's time (PLOBJLIT)", 0, "is outside 0 to 32767 thousandths of a second");
 		}
 	}
 

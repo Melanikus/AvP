@@ -48,6 +48,8 @@
 //   MostLeftOutLinesPerLevel, the same for pieces left out or repaired, counted apart so the values held never keep them from the
 //   log (2026-12-12)
 //   added PiecesLeftOutOrRepaired, how many pieces a file's load left out or repaired, for the level editor (2026-12-12)
+//   every check here that refuses a level says why in its log, and where (RefuseTheLevelFor, RefuseChildChunk, RefusePlace): a level
+//   refused by them gave no reason anywhere (2026-12-12)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -441,6 +443,21 @@ void ReportLeftOut(const char * what, const void * at, const char * why);
 // for the AvP port.)
 void ReportRepaired(const char * what);
 
+// Refuses the level being read, and says why in its log, through RefuseTheLevel (below): "level file: " what, then ", at byte N of the
+// level" when at is in the level being read, then why, then ", so the level is refused". what names the piece and why says what is
+// wrong with it, both in plain words: the code's own, never text from the level, and never what a level past the limit would do.
+// where is one of the file's chunks, or 0 for the file being read (Parent_File). Every check that refuses a level goes through this or
+// RefuseTheLevel, so no level is refused without a reason in its log. (Added 2026-12-12 for the AvP port.)
+void RefuseTheLevelFor(Chunk * where, const char * what, const void * at, const char * why);
+
+// A chunk inside another that doesn't fit in it (ChildChunkFits, below): the level is refused, and its log says so, with where the
+// chunk starts. parent_id is the outer chunk's kind, from the code that reads it. (Added 2026-12-12 for the AvP port.)
+void RefuseChildChunk(const char * parent_id, const void * at);
+
+// A place farther out than FarthestPlace (CheckPlace, below): the level is refused, and its log gives the place's three numbers.
+// (Added 2026-12-12 for the AvP port.)
+void RefusePlace(long long x, long long y, long long z);
+
 // The most lines one level writes in its log with ReportFixedValue, one for each value held. A level can hold many values: a
 // community map, LabsB.RIF, wrote 24,244 such lines each time it loaded, and a file made to could write one for every value it gives,
 // each line going to disk as it's written (logString.cpp). Past this, the rest are counted and not written: one line says so, and when
@@ -502,11 +519,12 @@ inline size_t BytesLeftAfter(size_t size, size_t used)
 
 // Gives back a count from the file if it fits in what's left of its chunk. If it doesn't, the level is refused, and this gives back 0, so the chunk goes
 // on with an empty list. A real count always fits, because the items it counts are in the chunk.
-inline int CountIfItFits(int count, size_t item_bytes, size_t bytes_left)
+// at is where the count's bytes are in the level, for the log's line, or 0. (at added 2026-12-12 for the AvP port.)
+inline int CountIfItFits(int count, size_t item_bytes, size_t bytes_left, const void * at = 0)
 {
 	if (!CountFitsChunk(count, item_bytes, bytes_left))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a list's count", at, "is below 0, or more than what's left of its chunk holds");
 		return 0;
 	}
 
@@ -523,14 +541,15 @@ inline int ReadListCount(char const * start, char const * & data, size_t size, s
 
 	if (used + sizeof(int) > size)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a list's count", data, "runs past the end of its chunk");
 		return 0;
 	}
 
+	char const * const count_at = data;
 	int const count = *(int *)data;
 	data += sizeof(int);
 
-	return CountIfItFits(count, item_bytes, size - used - sizeof(int));
+	return CountIfItFits(count, item_bytes, size - used - sizeof(int), count_at);
 }
 
 // Reads one number, or anything else of a fixed size, from a level file's chunk, and moves data on past it. start and size are the chunk's own. This is for what comes after a name or a
@@ -543,7 +562,7 @@ inline Type ReadFromChunk(char const * start, size_t size, char const * & data)
 
 	if (used > size || size - used < sizeof(Type))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a number", data, "runs past the end of its chunk");
 		return Type();
 	}
 
@@ -693,7 +712,7 @@ inline void CheckPlace(Place const & place)
 		place.y < -FarthestPlace || place.y > FarthestPlace ||
 		place.z < -FarthestPlace || place.z > FarthestPlace)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefusePlace((long long)place.x, (long long)place.y, (long long)place.z);
 	}
 }
 
@@ -754,7 +773,7 @@ inline void CheckRadius(float radius)
 {
 	if (!IsRealNumberFrom(radius, 0.0f, (float)FarthestPlace))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a shape's radius", 0, "isn't a real number from 0 to 2^24 millimetres (FarthestPlace)");
 	}
 }
 
@@ -852,7 +871,7 @@ inline void CheckTurn(Turn const & turn)
 
 	if (!TurnPartFits(turn.x) || !TurnPartFits(turn.y) || !TurnPartFits(turn.z) || !TurnPartFits(turn.w))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a turn (four numbers)", 0, "has a part that isn't a real number from -2 to 2");
 	}
 }
 
@@ -1185,7 +1204,7 @@ chunk_class::chunk_class(Chunk_With_Children * const parent, char const * __data
 	const char * __buffer_ptr = __data;\
 	while ((__data-__buffer_ptr)< (signed) __size) {\
 		if (!ChildChunkFits(__data, __buffer_ptr, (signed) __size)) {\
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;\
+			RefuseChildChunk(id, __data);\
 			break;\
 		}\
 		\
@@ -1204,7 +1223,7 @@ chunk_class::chunk_class(Chunk_With_Children * const parent,char const * __data,
 	const char * __buffer_ptr = __data;\
 	while ((__data-__buffer_ptr)< (signed) __size) {\
 		if (!ChildChunkFits(__data, __buffer_ptr, (signed) __size)) {\
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;\
+			RefuseChildChunk(id, __data);\
 			break;\
 		}\
 		\

@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   names saved into level data are copied, and stepped past, by the length measured from the name
 //   itself, and unused code for making new level files was removed;
@@ -33,7 +35,7 @@ void Placed_Hierarchy_Chunk::post_input_processing()
 	// without one refuses the level. All 3 in the game's own levels have exactly one. Added 2026-11-14 by Melanikus for the AvP port.
 	if (!get_data_chunk())
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a placed hierarchy (PLACHIER)", 0, "holds no data chunk (PLACHIDT), which every placed hierarchy must hold");
 	}
 
 	Chunk * const strategy = lookup_single_child ("AVPSTRAT");
@@ -44,7 +46,7 @@ void Placed_Hierarchy_Chunk::post_input_processing()
 
 		if (kept && kept->StrategyType != StratHierarchy)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a placed hierarchy's strategy (PLACHIER)", 0, "isn't a hierarchy's strategy");
 		}
 	}
 
@@ -104,7 +106,7 @@ Placed_Hierarchy_Data_Chunk::Placed_Hierarchy_Data_Chunk(Chunk_With_Children* pa
 
 	if (name_length < 0)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a placed hierarchy's name (PLACHIDT)", data, "has no end before its chunk's");
 		return;
 	}
 
@@ -113,7 +115,7 @@ Placed_Hierarchy_Data_Chunk::Placed_Hierarchy_Data_Chunk(Chunk_With_Children* pa
 
 	if (chunk_bytes < name_bytes + numbers_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a placed hierarchy's data (PLACHIDT)", data, "is smaller than its name and its numbers");
 		return;
 	}
 
@@ -122,7 +124,7 @@ Placed_Hierarchy_Data_Chunk::Placed_Hierarchy_Data_Chunk(Chunk_With_Children* pa
 
 	if (!CountFitsChunk(extra_count, sizeof(int), bytes_left) || (size_t)extra_count * sizeof(int) != bytes_left)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a placed hierarchy's list of extra numbers (PLACHIDT)", data, "doesn't fill exactly what's left of its chunk");
 		return;
 	}
 
@@ -255,7 +257,7 @@ Placed_Hierarchy_Sequence_Chunk::Placed_Hierarchy_Sequence_Chunk(Chunk_With_Chil
 
 	if (chunk_bytes < numbers_bytes + 2 * count_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a placed hierarchy's sequence (PLHISEQU)", data, "is smaller than its numbers and its two counts");
 		return;
 	}
 
@@ -264,7 +266,7 @@ Placed_Hierarchy_Sequence_Chunk::Placed_Hierarchy_Sequence_Chunk(Chunk_With_Chil
 
 	if (!CountFitsChunk(sound_count, sizeof(Timed_Sound_Description), room_for_lists))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a placed hierarchy's list of sounds (PLHISEQU)", data, "is below 0, or more than what's left of its chunk holds");
 		return;
 	}
 
@@ -274,7 +276,7 @@ Placed_Hierarchy_Sequence_Chunk::Placed_Hierarchy_Sequence_Chunk(Chunk_With_Chil
 
 	if (!CountFitsChunk(extra_count, sizeof(int), bytes_left) || (size_t)extra_count * sizeof(int) != bytes_left)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a placed hierarchy's list of extra numbers (PLHISEQU)", data, "doesn't fill exactly what's left of its chunk");
 		return;
 	}
 

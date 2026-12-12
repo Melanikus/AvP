@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-04 by Melanikus for the AvP port:
@@ -38,7 +40,7 @@ AVP_Path_Chunk::AVP_Path_Chunk(Chunk_With_Children* parent,const char* data,size
 	// This is used as a place in the list of paths, so a negative one would write in front of the list, and a bigger one would only ask for a bigger list.
 	if(PathID<0 || PathID>=MostPathNumbers)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a path's number (AVPPATH2)", 0, "is outside 0 to the most paths a level may have (MostPathNumbers)");
 	}
 
 	flags=ReadFromChunk<int>(start,datasize,data);

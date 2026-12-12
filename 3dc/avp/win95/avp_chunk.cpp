@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing; a particle
+//   generator with no data chunk says so through it, so its line is counted with the file's others
 // Modified 2026-12-06 for the AvP port:
 //   AVP_Generator_Extra_Data_Chunk::get_generator_chunk is gone: nothing called it, and it took a level's chunks for their kinds unchecked
 //   a particle generator's size counts its name with NameBytesInChunk, the bytes CHUNK_FILL_STRING writes for it (chunk.hpp)
@@ -390,7 +393,7 @@ AVP_Generator_Extended_Settings_Chunk::AVP_Generator_Extended_Settings_Chunk(Chu
 
 	if (chunk_bytes < settings_bytes + sizeof(int))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a generator's settings (GENEXSET)", data, "are smaller than their numbers and the size of their weights");
 		return;
 	}
 
@@ -408,7 +411,7 @@ AVP_Generator_Extended_Settings_Chunk::AVP_Generator_Extended_Settings_Chunk(Chu
 	// a negative size turns into a huge number here, so it fails too
 	if ((size_t) weight_bytes != chunk_bytes - settings_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a generator's weights (GENEXSET)", data, "aren't the size that's left of their chunk");
 		return;
 	}
 
@@ -431,7 +434,7 @@ AVP_Generator_Extended_Settings_Chunk::AVP_Generator_Extended_Settings_Chunk(Chu
 	{
 		if (weight[i] < 0 || weight[i] > (1 << 24))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a generator's weight (GENEXSET)", 0, "is outside 0 to 2^24");
 		}
 	}
 }
@@ -498,7 +501,7 @@ Global_Generator_Data_Chunk::Global_Generator_Data_Chunk(Chunk_With_Children* pa
 	// the code that loads a level's models and the code that sets up its generators both choose by this, and anything else leaves them disagreeing
 	if(EnemyGenerated!=Generate_Aliens && EnemyGenerated!=Generate_Marines)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "the level's generators' kind of enemy (GLOGENDC)", data - 4, "is neither aliens nor marines");
 	}
 
 	MaxNPCSOnLevel=*(int*)data;
@@ -929,8 +932,7 @@ void AVP_Particle_Generator_Chunk::post_input_processing()
 {
 	if (!get_data_chunk())
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-		LogErrorStringC("the level was refused: a particle generator (PARGENER) holds no data chunk (PARGENDA); every particle generator must hold one (avp_chunk.cpp)");
+		RefuseTheLevelFor(0, "a particle generator (PARGENER)", 0, "holds no data chunk (PARGENDA), which every particle generator must hold");
 	}
 
 	Chunk_With_Children::post_input_processing();
@@ -976,7 +978,7 @@ AVP_Particle_Generator_Data_Chunk::AVP_Particle_Generator_Data_Chunk(Chunk_With_
 
 	if (type < 0 || type >= kinds_of_particle_generator)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a particle generator's kind (PARGENDA)", chunk_start, "is outside 0 to 3, the four kinds there are");
 	}
 
 	CHUNK_EXTRACT(flags,int)
@@ -1046,7 +1048,7 @@ Rainbow6_Generator_Extra_Data_Chunk::Rainbow6_Generator_Extra_Data_Chunk(Chunk_W
 
 	if (chunk_bytes < numbers_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a generator's extra data (R6GENDAT)", data, "is smaller than its numbers");
 		return;
 	}
 
@@ -1054,7 +1056,7 @@ Rainbow6_Generator_Extra_Data_Chunk::Rainbow6_Generator_Extra_Data_Chunk(Chunk_W
 
 	if (!CountFitsChunk(count, sizeof(int), chunk_bytes - numbers_bytes))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a generator's list of extra numbers (R6GENDAT)", data, "is below 0, or more than what's left of its chunk holds");
 		return;
 	}
 

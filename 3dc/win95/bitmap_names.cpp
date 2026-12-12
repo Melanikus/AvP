@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -135,7 +137,7 @@ Chunk_With_BMPs::Chunk_With_BMPs (Chunk_With_Children * parent, const char * con
 		// names can be longer than the smallest, so they can use up the room that the count was measured against
 		if ((size_t)(bdata - start) + smallest_image > bsize)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "an image in a list of images", bdata, "runs past the end of its chunk");
 			break;
 		}
 
@@ -150,7 +152,7 @@ Chunk_With_BMPs::Chunk_With_BMPs (Chunk_With_Children * parent, const char * con
 		// than there is. The loader reads a polygon's number from 15 bits (copy_to_shapeheader), so 32767 is the most any polygon can use. The game's own levels go up to 73.
 		if (j < 0 || j > 32767)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "an image's number in a list of images", bdata - 4, "is outside 0 to 32767, the numbers a polygon can give");
 			j = 0;
 		}
 
@@ -164,7 +166,7 @@ Chunk_With_BMPs::Chunk_With_BMPs (Chunk_With_Children * parent, const char * con
 		// BMP_Name measures its name by looking for its end, so that has to be inside the chunk
 		if (NameLengthInChunk(bdata, bsize - (size_t)(bdata - start)) < 0)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "an image's name in a list of images", bdata, "has no end before its chunk's");
 			break;
 		}
 
@@ -861,13 +863,13 @@ Matching_Images_Chunk::Matching_Images_Chunk(Chunk_With_Children * parent, char 
 		// names can be longer than the smallest, so they can use up the room that the count was measured against
 		if ((size_t)(datablock - datastart) + smallest_match > size)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a set of matching images (MATCHIMG)", datablock, "runs past the end of its chunk");
 			break;
 		}
 
 		if (!MatchingImagesEndInChunk(datablock, size - (size_t)(datablock - datastart)))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a set of matching images (MATCHIMG)", datablock, "runs past the end of its chunk");
 			break;
 		}
 

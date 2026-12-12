@@ -1,5 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
+//   a file refused as it's opened or read says why in the level's log (SayWhyTheFileCantBeRead), and so does every refusal
+//   once its chunks are read (RefuseTheLevelFor, chunk.hpp): they said nothing
 //   a refused shape says in the level's log which it is and why; objects are joined to shapes through a list of the shapes sorted
 //   by number, counted with what one level may set aside, where a list had a place for every number up to the highest (R-RIF-2)
 // Modified 2026-12-06 for the AvP port:
@@ -137,6 +139,14 @@ Children for File_Chunk :
 
 */
 
+// A level file refused before its chunks are read says why in the log, the way level_file_sum.h's lines do: "level: ", the file's
+// path, " can't be read: " and why. why is the code's own words, never anything from the file. (Added 2026-12-12 for the AvP port:
+// these refusals said nothing.)
+static void SayWhyTheFileCantBeRead(const char * path, const char * why)
+{
+	LogErrorStringC((std::string("level: ") + (path ? path : "") + " can't be read: " + why).c_str());
+}
+
 File_Chunk::File_Chunk(const char * file_name)
 : Chunk_With_Children (NULL, "REBINFF2"), version_chunk (0), objects_by_name_while_loading (0)
 {
@@ -166,6 +176,10 @@ File_Chunk::File_Chunk(const char * file_name)
 
 	if (rif_file == INVALID_HANDLE_VALUE)
 	{
+		char why[64];
+
+		snprintf(why, sizeof(why), "it can't be opened (Windows error %lu)", (unsigned long)GetLastError());
+		SayWhyTheFileCantBeRead(file_name, why);
 		error_code = CHUNK_FAILED_ON_LOAD;
 		return;
 	}
@@ -201,6 +215,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	// isn't what it said it was.
 	if (!ReadFile(rif_file, id_buffer, 8, &bytes_read, 0) || bytes_read != 8)
 	{
+		SayWhyTheFileCantBeRead(file_name, "its first 8 bytes couldn't be read");
 		error_code = CHUNK_FAILED_ON_LOAD;
 		CloseHandle (rif_file);
 		return;
@@ -216,6 +231,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	}
 	else if (strncmp (id_buffer, "REBINFF2", 8))
 	{
+		SayWhyTheFileCantBeRead(file_name, "it doesn't start the way a level file does (REBINFF2, or REBCRIF1 packed)");
 		error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 		CloseHandle (rif_file);
 		return;
@@ -230,6 +246,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	{
 		if (!ReadFile(rif_file, buffer+8, (file_size-8), &bytes_read, 0) || bytes_read != file_size-8)
 		{
+			SayWhyTheFileCantBeRead(file_name, "the rest of it couldn't be read");
 			delete[] buffer;
 			error_code = CHUNK_FAILED_ON_LOAD;
 			CloseHandle (rif_file);
@@ -263,6 +280,7 @@ File_Chunk::File_Chunk(const char * file_name)
 
 		if (!uncompressedData)
 		{
+			SayWhyTheFileCantBeRead(file_name, "its packed level can't be unpacked whole");
 			delete[] buffer;
 			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 			CloseHandle (rif_file);
@@ -279,6 +297,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	{
 		if (!ReadFile(rif_file, &file_size_from_file, 4, &bytes_read, 0) || bytes_read != 4)
 		{
+			SayWhyTheFileCantBeRead(file_name, "the size it gives couldn't be read");
 			delete[] buffer;
 			error_code = CHUNK_FAILED_ON_LOAD;
 			CloseHandle (rif_file);
@@ -291,6 +310,7 @@ File_Chunk::File_Chunk(const char * file_name)
 
 		if (file_size != file_size_from_file)
 		{
+			SayWhyTheFileCantBeRead(file_name, "the size it gives isn't its size on disk");
 			delete[] buffer;
 			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 			CloseHandle (rif_file);
@@ -301,6 +321,7 @@ File_Chunk::File_Chunk(const char * file_name)
 
 		if (!ReadFile(rif_file, buffer, (file_size-12), &bytes_read, 0) || bytes_read != file_size-12)
 		{
+			SayWhyTheFileCantBeRead(file_name, "the rest of it couldn't be read");
 			delete[] buffer;
 			error_code = CHUNK_FAILED_ON_LOAD;
 			CloseHandle (rif_file);
@@ -340,7 +361,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	{
 		if (!ChildChunkFits(buffer_ptr, buffer, ((signed)file_size-12)))
 		{
-			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("REBINFF2", buffer_ptr);
 			break;
 		}
 
@@ -370,7 +391,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	// hold exactly one. Added 2026-11-14 by Melanikus for the AvP port.
 	if (!error_code && !lookup_single_child ("REBENVDT"))
 	{
-		error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(this, "the file", 0, "holds no level environment (REBENVDT), which every level and model must hold");
 	}
 
 	// After a failed load the tree is only part of a level, and this step relies on all of it being there. load_rif
@@ -390,7 +411,7 @@ File_Chunk::File_Chunk(const char * file_name)
 
 		if (!environment || environment->r_u_miscellaneous() || !((Chunk_With_Children *) environment)->lookup_single_child ("RIFFNAME"))
 		{
-			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(this, "a model (a file with a hierarchy, OBJCHIER)", 0, "gives no name in its level environment (RIFFNAME)");
 		}
 	}
 }
@@ -628,7 +649,8 @@ void File_Chunk::post_input_processing()
 
 		if (!object_header || ol()->object_data.index_num > Object_Chunk::Max_Index_Num || !shape)
 		{
-			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(this, "an object (RBOBJECT)", 0,
+				"has no header, a number past the most an object may have (Max_Index_Num), or a shape number no shape in the file has");
 			return;
 		}
 
@@ -684,7 +706,7 @@ void File_Chunk::post_input_processing()
 		{
 			if (!((Object_Hierarchy_Chunk *)hierarchy())->can_be_built())
 			{
-				error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+				RefuseTheLevelFor(this, "a hierarchy (OBJCHIER)", 0, "can't be built: it holds other than one section, a sequence in that section has no header, or the section isn't whole");
 				return;
 			}
 		}
@@ -895,7 +917,7 @@ GodFather_Chunk::GodFather_Chunk(char * buffer, size_t size)
 	{
 		if (!ChildChunkFits(buffer_ptr, buffer, ((signed)size-12))) 
 		{
-			error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("REBINFF2", buffer_ptr);
 			break;
 		}
 

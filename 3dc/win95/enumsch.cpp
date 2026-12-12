@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 // Modified 2026-11-04 by Melanikus for the AvP port:
@@ -117,14 +119,14 @@ BMP_Enums_Chunk::BMP_Enums_Chunk(Chunk_With_Children * const parent, char const 
 		// names can be longer than the smallest, so they can use up the room that the count was measured against
 		if ((size_t)(sdata - start) + smallest_enum > ssize)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a name in a list of image names (BMPENUMS)", sdata, "runs past the end of its chunk");
 			break;
 		}
 
 		// An enum measures its name by looking for its end, 8 bytes in, so that has to be inside the chunk
 		if (NameLengthInChunk(sdata + 8, ssize - ((size_t)(sdata - start) + 8)) < 0)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a name in a list of image names (BMPENUMS)", sdata, "has no end before its chunk's");
 			break;
 		}
 

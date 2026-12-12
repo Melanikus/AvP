@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a Debug build no longer stops on what a level file holds: a model's bounding box with bytes after its corners
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
@@ -297,7 +299,7 @@ void Object_Hierarchy_Data_Chunk::find_object_for_this_section ()
 	// sections in the game's own files have a name.
 	if (!ob_name)
 	{
-		root->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(this, "a section of a hierarchy", 0, "has no name, which every section must have");
 		return;
 	}
 

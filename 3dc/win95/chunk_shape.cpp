@@ -1,5 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing; the
+//   refusals that wrote their own line go through RefuseTheLevel, so they're counted with the file's others
 //   a shape may have up to 16,384 points (maxrotpts, system.h), where it was 10,000: a community map's shape has 16,040
 //   a new shape or sub-shape is never numbered past Max_File_Id_Num: it's left unnumbered, and the log says so
 //   a polygon with no texture animation that shares its list of texture coordinates with an animated one gets a copy of that list,
@@ -115,7 +117,7 @@ Shape_Chunk::Shape_Chunk(Chunk_With_Children * parent, const char *data, size_t 
 	{
 		if (!ChildChunkFits(data, buffer_ptr, (signed)size))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("REBSHAPE", data);
 			break;
 		}
 
@@ -932,9 +934,7 @@ void Shape_Chunk::post_input_processing()
 
 		snprintf (line, sizeof(line) - 1, "level: a shape (REBSHAPE) inside a %.8s chunk has numbers that don't agree (its points, polygons, "
 			"normals or their corners), so the level is refused", parent ? parent->identifier : "(no)");
-		LogErrorStringC (line);
-
-		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevel (this, line);
 		return;
 	}
 
@@ -1344,7 +1344,7 @@ Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Anim_Shape_Frame_Chunk * 
 	// count; that the count is the shape's own number of polygons is checked once the whole file is read, in animation_matches_shape.
 	if (!normals_are_valid (p_normal_list, num_polys, num_polys))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "an animation frame's polygon normals (SHPPNORM)", 0, "aren't real numbers no longer than one");
 	}
 }
 
@@ -1429,7 +1429,7 @@ static void read_polygon (ChunkPoly & poly, const char * record)
 
 	if (poly.num_verts < fewest_corners || corners[poly.num_verts] != -1)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a polygon", record, "has fewer than 3 corners, or more than its list holds");
 	}
 
 	// The loader sets this flag itself on a polygon with texture animation (iflag_txanim), and the game then reads the polygon's list of texture coordinates
@@ -1438,7 +1438,7 @@ static void read_polygon (ChunkPoly & poly, const char * record)
 
 	if (poly.flags & flag_only_the_loader_sets)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a polygon", record, "has a flag only the loader sets");
 	}
 }
 
@@ -1600,7 +1600,7 @@ static int count_uv_lists (Chunk_With_Children * shape, const char * uvdata, siz
 
 	if (uvsize < count_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a shape's texture corners (SHPUVCRD)", uvdata, "are smaller than their count");
 		return 0;
 	}
 
@@ -1608,7 +1608,7 @@ static int count_uv_lists (Chunk_With_Children * shape, const char * uvdata, siz
 
 	if ((size_t) count > (uvsize - count_bytes) / smallest_list)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a shape's count of texture corner lists (SHPUVCRD)", uvdata, "is more than its chunk holds");
 		return 0;
 	}
 
@@ -1659,7 +1659,7 @@ static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata,
 	{
 		if ((size_t) (end - uvdata) < sizeof(int))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a shape's list of texture corners (SHPUVCRD)", uvdata, "runs past the end of its chunk");
 			return;
 		}
 
@@ -1671,7 +1671,7 @@ static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata,
 		// corners multiplied by it, so a huge number can't wrap round.
 		if (corners < 0 || (size_t) (end - uvdata) / sizeof(ChunkUV) < (size_t) corners)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a shape's list of texture corners (SHPUVCRD)", corners_at, "gives more corners than its chunk holds");
 			return;
 		}
 
@@ -1833,7 +1833,7 @@ tex_fns (), num_tex_fns (count_texture_names (parent, tfndata, tfnsize))
 		// reads every name it counts.
 		if ((size_t)(tfndata - start) + 1 > tfnsize)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a shape's texture name (SHPTEXFN)", tfndata, "runs past the end of its chunk");
 			parent->shape_data_store->num_texfiles = i;
 			break;
 		}
@@ -1876,7 +1876,7 @@ tex_fns (), num_tex_fns (count_texture_names (parent, tfndata, tfnsize))
 		// reads every name it counts.
 		if ((size_t)(tfndata - start) + 1 > tfnsize)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a shape's texture name (SHPTEXFN)", tfndata, "runs past the end of its chunk");
 			parent->shape_data_store->num_texfiles = i;
 			break;
 		}
@@ -2014,7 +2014,7 @@ Shape_Header_Chunk::Shape_Header_Chunk (Shape_Chunk * parent, const char * hdata
 		// a name can take more than the one byte the count was measured with
 		if ((size_t)(hdata - start) + 1 > hsize)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a name in a shape's header (SHPHEAD1)", hdata, "runs past the end of its chunk");
 			break;
 		}
 
@@ -2263,7 +2263,7 @@ void Shape_External_File_Chunk::post_input_processing()
 	// has one. (Added 2026-11-14 by Melanikus for the AvP port.)
 	if (!get_shape_name())
 	{
-		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(this, "an outside shape (SHPEXTFL)", 0, "has no name, which every outside shape must have");
 	}
 }
 
@@ -2421,7 +2421,7 @@ Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk (Shape_Chunk * parent, cons
 	{
 		if (!ChildChunkFits(data, buffer_ptr, (signed)size))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("SHPMORPH", data);
 			break;
 		}
 
@@ -2439,7 +2439,7 @@ Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk (Shape_Sub_Shape_Chunk * pa
 	{
 		if (!ChildChunkFits(data, buffer_ptr, (signed)size))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("SHPMORPH", data);
 			break;
 		}
 		DynCreate(data);
@@ -2581,7 +2581,7 @@ Shape_Morphing_Frame_Data_Chunk::Shape_Morphing_Frame_Data_Chunk (Shape_Morphing
 
 	if (size < numbers_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a shape's morph frames (FRMMORPH)", data, "are smaller than their three numbers");
 		return;
 	}
 
@@ -2595,7 +2595,7 @@ Shape_Morphing_Frame_Data_Chunk::Shape_Morphing_Frame_Data_Chunk (Shape_Morphing
 	// These numbers are wide enough that the sum can't wrap round, and a negative count turns into a huge number, so it's refused too.
 	if (count > most_frames || (unsigned long long) count * bytes_for_each_frame != size - numbers_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a shape's count of morph frames (FRMMORPH)", data - 4, "is over 32767, or isn't the size of its frames");
 		return;
 	}
 
@@ -2835,7 +2835,7 @@ Shape_Sub_Shape_Chunk::Shape_Sub_Shape_Chunk(Chunk_With_Children * parent, const
 	{
 		if (!ChildChunkFits(data, buffer_ptr, (signed)size)) 
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("SUBSHAPE", data);
 			break;
 		}
 
@@ -2858,7 +2858,7 @@ void Shape_Sub_Shape_Chunk::post_input_processing()
 {
 	if (!shape_numbers_are_valid (shape_data, this) || count_children ("TEXTANIM"))
 	{
-		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(this, "a sub-shape (SUBSHAPE)", 0, "has numbers that don't agree (its points, polygons, normals or corners), or holds a texture animation, which a sub-shape can't");
 		return;
 	}
 
@@ -2877,7 +2877,7 @@ void Shape_Sub_Shape_Chunk::post_input_processing()
 	// with none is refused. No level of the game's own has a skin. (Added 2026-11-14 by Melanikus for the AvP port.)
 	if (parent && !strcmp(parent->identifier, "ASALTTEX") && !get_shape_name())
 	{
-		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(this, "a skin (SUBSHAPE)", 0, "has no name, which every skin must have");
 		return;
 	}
 
@@ -3361,7 +3361,7 @@ Anim_Shape_Sequence_Chunk::Anim_Shape_Sequence_Chunk(Chunk_With_Children * const
 	{
 		if (!ChildChunkFits(data, buffer_ptr, (signed)size))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("ANIMSEQU", data);
 			break;
 		}
 
@@ -3386,12 +3386,7 @@ static int refuse_animation_part (char const * part)
 
 	snprintf (line, sizeof(line) - 1, "level: an animation (ANIMSEQU) was thrown away: its %s chunk can't be read as one (too small, too "
 		"deep in the file, or the level was already refused), so the level is refused", part);
-	LogErrorStringC (line);
-
-	if (Parent_File)
-	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-	}
+	RefuseTheLevel (0, line);
 
 	return 0;
 }
@@ -3499,9 +3494,8 @@ void Anim_Shape_Sequence_Chunk::post_input_processing()
 
 	if (shape_data && !sequence_data_store->UpdateNormalsAndExtents(shape_data,poly_not_in_bb))
 	{
-		LogErrorStringC ("level: an animation (ANIMSEQU) doesn't fit its shape (a corner past the shape's points, or a frame with too few "
-			"normals or too many points), so the level is refused");
-		GetRootChunk()->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevel (this, "level: an animation (ANIMSEQU) doesn't fit its shape (a corner past the shape's points, or a frame with too "
+			"few normals or too many points), so the level is refused");
 		return;
 	}
 
@@ -3557,7 +3551,7 @@ Anim_Shape_Frame_Chunk::Anim_Shape_Frame_Chunk(Anim_Shape_Sequence_Chunk *const 
 	{
 		if (!ChildChunkFits(data, buffer_ptr, (signed)size))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("ANIMFRAM", data);
 			break;
 		}
 		DynCreate(data);
@@ -3708,7 +3702,7 @@ Anim_Shape_Alternate_Texturing_Chunk::Anim_Shape_Alternate_Texturing_Chunk(Chunk
 	{
 		if (!ChildChunkFits(data, buffer_ptr, (signed)size))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("ASALTTEX", data);
 			break;
 		}
 		DynCreate(data);

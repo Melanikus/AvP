@@ -1,5 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
+//   added RefuseTheLevelFor, RefuseChildChunk and RefusePlace: every check that refuses a level says why in its log, and where
+//   (chunk.hpp); KeepIfItHoldsTooLittle and a chunk too deep inside chunks say so too: they said nothing
 //   CheckSoundRange is gone: a sound's range past FarthestPlace is put there by FixSoundRange (chunk.hpp), and the level loads (R-RIF-2)
 //   added ReportRepaired, for a piece of a level the loader repaired as the level loads (R-RIF-2)
 //   added ReportLeftOut, for a piece of a level left out as the level loads (R-RIF-2), and RefuseNameWithNoEnd, which says in the
@@ -114,16 +116,19 @@ static void WriteCountedTotal(unsigned long count, int most, const char * kinds)
 		LogErrorStringC(line);
 	}
 }
-// Writes where at is in the level being read into place, which holds bytes: "byte N", or "an unknown place". (Moved out of
-// ReportFixedValue 2026-12-12 for the AvP port, for the other lines that say where in a level something is.)
-static void PlaceInLevel(const void * at, char * place, size_t bytes)
+// Writes where at is in the level being read into place, which holds bytes: "byte N", or "an unknown place", and says whether it was
+// found. (Moved out of ReportFixedValue 2026-12-12 for the AvP port, for the other lines that say where in a level something is; the
+// answer added the same day, for RefuseTheLevelFor.)
+static bool PlaceInLevel(const void * at, char * place, size_t bytes)
 {
 	// The place is worked out only for bytes inside the level being read, compared as addresses, so a pointer from anywhere else is
 	// never turned into a place. The level's first 12 bytes are its heading, which the loader reads before the rest.
 	uintptr_t const start = (uintptr_t)Level_Being_Read;
 	uintptr_t const field = (uintptr_t)at;
 
-	if (Level_Being_Read && field >= start && field - start < Level_Being_Read_Bytes)
+	bool const found = Level_Being_Read && field >= start && field - start < Level_Being_Read_Bytes;
+
+	if (found)
 	{
 		_snprintf(place, bytes - 1, "byte %llu", (unsigned long long)(field - start) + 12ull);
 	}
@@ -133,6 +138,7 @@ static void PlaceInLevel(const void * at, char * place, size_t bytes)
 	}
 
 	place[bytes - 1] = 0;
+	return found;
 }
 
 void ReportFixedValue(const char * what, const void * at, double was, double now)
@@ -192,6 +198,52 @@ void RefuseNameWithNoEnd(const void * at)
 	PlaceInLevel(at, place, sizeof(place));
 	snprintf(line, sizeof(line), "level file: a name, at %s of the level, has no end before its chunk's, so the level is refused", place);
 	RefuseTheLevel(0, line);
+}
+
+// A level refused for one reason, said in its log with where it is (chunk.hpp). (Added 2026-12-12 for the AvP port.)
+void RefuseTheLevelFor(Chunk * where, const char * what, const void * at, const char * why)
+{
+	Chunk * const root = where ? where->GetRootChunk() : Parent_File;
+
+	// A file that has written all the lines it may is only counted (RefuseTheLevel), so its line isn't made
+	if (root && root->refusals >= (unsigned long)MostRefusalLinesPerFile)
+	{
+		RefuseTheLevel(where, "");
+		return;
+	}
+
+	char place[64];
+	char line[400];
+
+	if (PlaceInLevel(at, place, sizeof(place)))
+	{
+		snprintf(line, sizeof(line), "level file: %s, at %s of the level, %s, so the level is refused", what ? what : "a piece", place,
+		         why ? why : "can't be read");
+	}
+	else
+	{
+		snprintf(line, sizeof(line), "level file: %s %s, so the level is refused", what ? what : "a piece", why ? why : "can't be read");
+	}
+
+	RefuseTheLevel(where, line);
+}
+
+// A chunk that doesn't fit in the one it's in (chunk.hpp). (Added 2026-12-12 for the AvP port.)
+void RefuseChildChunk(const char * parent_id, const void * at)
+{
+	char what[64];
+
+	snprintf(what, sizeof(what), "a chunk inside a %.8s chunk", parent_id ? parent_id : "(no)");
+	RefuseTheLevelFor(0, what, at, "is smaller than its own 12-byte heading, or runs past the end of the chunk it's in");
+}
+
+// A place farther out than FarthestPlace (chunk.hpp). (Added 2026-12-12 for the AvP port.)
+void RefusePlace(long long x, long long y, long long z)
+{
+	char what[96];
+
+	snprintf(what, sizeof(what), "a place (%lld, %lld, %lld)", x, y, z);
+	RefuseTheLevelFor(0, what, 0, "is farther from the level's middle than 2^24 millimetres (FarthestPlace) along an axis");
 }
 
 // Non class functions ( only one as yet )
@@ -877,7 +929,7 @@ Chunk * KeepIfItHoldsTooLittle(Chunk_With_Children * parent, const char * data, 
 		return 0;
 	}
 
-	Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+	RefuseTheLevelFor(0, "a chunk", data, "is smaller than what its kind always reads, and is kept as plain bytes");
 	return new Miscellaneous_Chunk(parent, data, data + 12, holds);
 }
 
@@ -946,7 +998,11 @@ Chunk* Chunk_With_Children::DynCreate(const char* data)
 	// Past the limit this chunk is kept as plain bytes, so nothing goes any deeper, and the level is refused.
 	if (chunks_being_made >= most_chunks_inside_chunks)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		char why[128];
+
+		snprintf(why, sizeof(why), "sits deeper inside other chunks than the %d a level may nest, and is kept as plain bytes",
+		         most_chunks_inside_chunks);
+		RefuseTheLevelFor(0, "a chunk", data, why);
 		return new Miscellaneous_Chunk(this,data,(data + 12), (*(int *) (data + 8))-12);
 	}
 

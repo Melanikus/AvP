@@ -1,5 +1,6 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 //   a level's scale is held from 1/16 to 16 as it's read, and the level loads, with the log saying so (R-RIF-2; the bound is ours,
 //   2026-12-12); one that isn't a real number above 0 refuses the level, and now the log says so
 // Modified 2026-12-06 for the AvP port:
@@ -227,7 +228,7 @@ Environment_Acoustics_Chunk::Environment_Acoustics_Chunk(Chunk_With_Children* pa
 	// the comparison can give. Told from its bits (real_numbers.h). (Added 2026-11-14 by Melanikus for the AvP port.)
 	if (!IsRealNumber(reverb))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "the level's amount of echo (ENVACOUS)", data - 4, "isn't a real number");
 	}
 }
 
@@ -303,7 +304,7 @@ Random_Texture_ID_Chunk::Random_Texture_ID_Chunk(Chunk_With_Children* parent,con
 	// levels has a name. (Added 2026-11-14 by Melanikus for the AvP port.)
 	if (!name)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a set of random textures (RANTEXID)", start, "has no name, which every set must have");
 	}
 	
 	int type;
@@ -374,7 +375,7 @@ void Special_Objects_Chunk::post_input_processing()
 
 		if (number_taken[number])
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a path's number (AVPPATH2)", 0, "is given to two paths");
 		}
 
 		number_taken[number] = true;

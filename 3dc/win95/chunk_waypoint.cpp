@@ -1,5 +1,6 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 //   a module's AI slave chunk that names no master has its link left out, and the level loads, with the log saying so (R-RIF-2): it
 //   was refused
 // Modified 2026-12-06 for the AvP port:
@@ -78,7 +79,7 @@ Module_Waypoint_Chunk::Module_Waypoint_Chunk(Chunk_With_Children* parent,const c
 			// a waypoint's own lists can use up the room that the count was measured against
 			if((size_t)(data - start) + smallest_waypoint > size)
 			{
-				Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+				RefuseTheLevelFor(0, "a waypoint (WAYPOINT)", data, "runs past the end of its chunk");
 				break;
 			}
 
@@ -162,7 +163,7 @@ Module_Waypoint_Chunk::Module_Waypoint_Chunk(Chunk_With_Children* parent,const c
 			{
 				if(cw->WayLinks[j].index<0 || cw->WayLinks[j].index>=list_size)
 				{
-					Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+					RefuseTheLevelFor(0, "a waypoint's link (WAYPOINT)", 0, "leads to a place outside its list of waypoints");
 				}
 			}
 		}
@@ -228,7 +229,7 @@ void Module_Waypoint_Chunk::post_input_processing()
 
 		if(!roomOnEveryAxis)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a waypoint (WAYPOINT)", 0, "has no room to stand in along an axis");
 			return;
 		}
 	}
