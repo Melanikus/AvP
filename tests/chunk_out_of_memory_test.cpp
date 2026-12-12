@@ -21,14 +21,16 @@
 //    good, so after 64 of them every chunk of every later file was kept as plain bytes and every file refused, until the program
 //    started again.) Once the file is let go, every block it took has been given back.
 // 2. A load that runs out of memory part way through leaves its file free, and gives back its memory (mishchnk.cpp, File_Chunk's
-//    constructor, which opens the file for itself alone, reads it whole, and makes the level's chunks from it). A small level, and a
-//    packed one that unpacks to 2 MB, are each loaded once with memory to spare, counting the blocks the load asks for. Then the load is
+//    constructor, which opens the file for itself alone, reads it whole, makes the level's chunks from it, and joins each object to its
+//    shape). A small level, and a packed one that unpacks to 2 MB, each with one shape and one object of it, are each loaded once with
+//    memory to spare, counting the blocks the load asks for. Then the load is
 //    made again once for each of those blocks, with that block refused, each time from a copy of the file of its own, so a copy left open
 //    can't spoil the next load. After each: nothing holds the copy (it opens with no sharing at all, which Windows refuses while any other
 //    handle on it is open), and every block the load took has been given back. For the packed level, the program's private bytes don't
 //    grow by the unpacked level either: that one comes from malloc (huffman.cpp), which the test's "new" doesn't see. (Until 2026-12-12 a
 //    throw in the load left the file open until the program ended, so it couldn't be opened again or deleted, and left the memory holding
-//    its bytes and its name taken.) At the end every copy is deleted, which a copy still held would refuse.
+//    its bytes and its name taken; and a throw while the objects were joined to their shapes left the list of shapes by number taken.) At
+//    the end every copy is deleted, which a copy still held would refuse.
 //
 // Part 1 builds its bytes in memory. Part 2 writes its files in a folder of its own, which it makes inside the folder it runs in and names
 // by its own process number, and deletes them all at the end, each by its own name.
@@ -50,6 +52,8 @@
 #include <vector>
 
 #include "chunk.hpp"
+#include "chunk_object.hpp"
+#include "chunk_shape.hpp"
 #include "mishchnk.hpp"
 #include "huffman.hpp"
 
@@ -246,19 +250,36 @@ static Bytes MakeChunk(const char *name, const Bytes &body)
 	return out;
 }
 
-// A level the loader takes whole: its version, a level environment with nothing in it (every file the game loads has to hold one), and
-// `plain` bytes in a chunk of a kind the game doesn't know, which it keeps as plain bytes
+// A level the loader takes whole: its version, a level environment with nothing in it (every file the game loads has to hold one), a shape
+// and an object of that shape, and `plain` bytes in a chunk of a kind the game doesn't know, which it keeps as plain bytes.
+// - The shape (REBSHAPE) is its heading (SHPHEAD1) alone: 68 bytes of zeros, which make it shape number 0, with no points and no polygons.
+// - The object (RBOBJECT) is its heading (OBJHEAD1): 60 bytes of numbers, all 0 but two, then its name. Its index is -1 (none yet, as the
+//   original tools could leave it), and the number of its shape is 0.
+// The load joins each object to its shape once every chunk is made (File_Chunk::post_input_processing), and that asks for memory of its own.
 static Bytes Level(size_t plain)
 {
 	Bytes version;
 
 	PutNumber(version, 1);
 
+	Bytes objectHeading;
+	char const name[8] = "OOMTEST";   // its 7 letters and an end, 8 bytes: a name is kept in whole 4-byte steps
+
+	objectHeading.resize(48, 0);
+	PutNumber(objectHeading, (unsigned int)-1);   // at 48: its index, -1
+	objectHeading.resize(56, 0);
+	PutNumber(objectHeading, 0);                  // at 56: the number of its shape
+	objectHeading.insert(objectHeading.end(), name, name + sizeof(name));
+
 	Bytes body = MakeChunk("RIFVERIN", version);
 	Bytes const environment = MakeChunk("REBENVDT", Bytes());
+	Bytes const shape = MakeChunk("REBSHAPE", MakeChunk("SHPHEAD1", Bytes(68, 0)));
+	Bytes const object = MakeChunk("RBOBJECT", MakeChunk("OBJHEAD1", objectHeading));
 	Bytes const kept = MakeChunk("OOMTESTX", Bytes(plain, 0));
 
 	body.insert(body.end(), environment.begin(), environment.end());
+	body.insert(body.end(), shape.begin(), shape.end());
+	body.insert(body.end(), object.begin(), object.end());
 	body.insert(body.end(), kept.begin(), kept.end());
 
 	return MakeChunk("REBINFF2", body);
@@ -327,12 +348,15 @@ struct Loaded
 	bool made;           // the file chunk was made (the load came back, the level taken or refused)
 	int error;           // its error, when made
 	long long asked;     // the blocks it asked for
+	size_t shapes;       // when made: its shapes,
+	size_t objects;      // its objects,
+	bool joined;         // and whether its one object was joined to its one shape
 };
 
 // One load of path, with the block at `refuse` among those it asks for refused (-1: none)
 static Loaded LoadRefusing(const std::string &path, long long refuse)
 {
-	Loaded loaded = { false, false, 0, 0 };
+	Loaded loaded = { false, false, 0, 0, 0, 0, false };
 	File_Chunk *file = 0;
 
 	blocksAsked = 0;
@@ -354,6 +378,18 @@ static Loaded LoadRefusing(const std::string &path, long long refuse)
 	{
 		loaded.made = true;
 		loaded.error = file->error_code;
+
+		{
+			List<Chunk *> shapes, objects;
+
+			file->lookup_child("REBSHAPE", shapes);
+			file->lookup_child("RBOBJECT", objects);
+			loaded.shapes = (size_t)shapes.size();
+			loaded.objects = (size_t)objects.size();
+			loaded.joined = shapes.size() == 1 && objects.size() == 1 &&
+			                (Chunk *)((Object_Chunk *)objects.first_entry())->get_assoc_shape() == shapes.first_entry();
+		}
+
 		delete file;
 	}
 
@@ -376,6 +412,9 @@ static void Sweep(const std::string &folder, const char *kind, const Bytes &byte
 	Check(written && first.made && !first.threw && first.error == 0 && first.asked > 0 && firstLeft == 0,
 	      std::string(kind) + " level (" + std::to_string(bytes.size()) + " bytes), loaded with memory to spare: taken whole (error " +
 	      std::to_string(first.error) + "), asking for " + std::to_string(first.asked) + " blocks, " + std::to_string(firstLeft) + " of them still out after");
+	Check(first.shapes == 1 && first.objects == 1 && first.joined,
+	      std::string(kind) + ": its " + std::to_string(first.shapes) + " shape and " + std::to_string(first.objects) + " object are loaded, the object " +
+	      (first.joined ? "joined" : "NOT joined") + " to its shape (so the sweep refuses the blocks of the joining too)");
 
 	long long const loads = first.asked;
 	long long threw = 0, held = 0, leftBlocks = 0, notCopied = 0;

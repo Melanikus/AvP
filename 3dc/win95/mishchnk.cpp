@@ -236,9 +236,10 @@ File_Chunk::File_Chunk(const char * file_name)
 
 	strcpy (filename, file_name);
 
-	// A load that ends with a throw (above) never reaches ~File_Chunk, so what it would give back is given back here: the file's name, and the
-	// list of its objects. A load that ends any other way, made or refused, keeps them for ~File_Chunk as before. The throw is seen by
-	// std::uncaught_exceptions(), the number of throws on their way out right now: more than when this was made means this load ends with one.
+	// A load that ends with a throw (see A LOAD GIVES BACK WHAT IT HOLDS, above this constructor) never reaches ~File_Chunk, so what it would
+	// give back is given back here: the file's name, and the list of its objects. A load that ends any other way, made or refused, keeps
+	// them for ~File_Chunk as before. The throw is seen by std::uncaught_exceptions(), the number of throws on their way out right now: more
+	// than when this was made means this load ends with one.
 	struct GivenBackIfThrown
 	{
 		File_Chunk & file;
