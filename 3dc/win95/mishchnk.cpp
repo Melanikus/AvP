@@ -317,7 +317,18 @@ File_Chunk::File_Chunk(const char * file_name)
 	// Process the RIF
 	// The start of the first chunk
 
-	// While the chunks are read, a value a reader puts inside what's safe can be said by its place in the level (R-RIF-2, chunk.hpp)
+	// While the chunks are read, a value a reader puts inside what's safe can be said by its place in the level (R-RIF-2, chunk.hpp). The
+	// two are put back to nothing once the chunks are read, below, and by this guard when the constructor ends any other way, a throw
+	// for want of memory too, so a later fix never names a place in bytes already given back. (The guard added 2026-12-12.)
+	struct NoLevelBeingReadAtTheEnd
+	{
+		~NoLevelBeingReadAtTheEnd()
+		{
+			Level_Being_Read = 0;
+			Level_Being_Read_Bytes = 0;
+		}
+	} noLevelBeingReadAtTheEnd;
+
 	Level_Being_Read = buffer;
 	Level_Being_Read_Bytes = file_size - 12;
 
