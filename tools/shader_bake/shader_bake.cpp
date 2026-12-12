@@ -43,7 +43,7 @@
 
 namespace
 {
-	// The folder this program is in, with a backslash on the end, from Windows itself (the same form of the path the command line gave before). Its
+	// The folder this program is in, with a backslash on the end, from Windows itself. Its
 	// project puts it in tools\shader_bake\<platform>\<configuration>\ (shader_bake.vcxproj, OutDir), so the repository's top is four folders up.
 	// Empty if Windows can't say, or the path is longer than MAX_PATH.
 	std::string OwnFolder()
