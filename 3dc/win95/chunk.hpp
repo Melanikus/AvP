@@ -42,6 +42,7 @@
 //   added FixSoundRange, which puts a sound's range past FarthestPlace there, and says so (R-RIF-2), in place of CheckSoundRange, which
 //   refused the level (2026-12-12)
 //   added ReportLeftOut, which writes to the log a piece of a level left out as the level loads, and where it was (R-RIF-2) (2026-12-12)
+//   added ReportRepaired, which writes to the log a piece of a level the loader repaired as the level loads (R-RIF-2) (2026-12-12)
 //   a name with no end inside its chunk says so in the log as the level is refused (RefuseNameWithNoEnd): it said nothing (2026-12-12)
 //   added MostHeldLinesPerLevel: a level writes that many lines of values held and pieces left out, and then says how many more there
 //   were (2026-12-12)
@@ -433,7 +434,13 @@ void ReportFixedValue(const char * what, const void * at, double was, double now
 // says what is wrong with it and what the game does in its place. (Added 2026-12-12 for the AvP port.)
 void ReportLeftOut(const char * what, const void * at, const char * why);
 
-// The most lines one level writes in its log with ReportFixedValue and ReportLeftOut. A level can hold many values: a community map,
+// Writes to the log a piece of the level the loader repaired, as the level loads with it (R-RIF-2): "level file: " and what, which says
+// in plain words what was wrong and what it is now (the code's own words, with numbers, never text from the level). (Added 2026-12-12
+// for the AvP port.)
+void ReportRepaired(const char * what);
+
+// The most lines one level writes in its log with ReportFixedValue, ReportLeftOut and ReportRepaired.
+// A level can hold many values: a community map,
 // LabsB.RIF, wrote 24,244 such lines each time it loaded, and a file made to could write one for every value it gives, each line going
 // to disk as it's written (logString.cpp). Past this, the rest are counted and not written: one line says so, and when the level's
 // file is let go (Chunk::~Chunk) one more says how many there were in all. The count starts again with each file made (a chunk with

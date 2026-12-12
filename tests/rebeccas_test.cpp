@@ -2120,6 +2120,45 @@ static bool ShapeIsAcceptedAtTheWall(char const * end, int * objectNamesKept = 0
 	return accepted;
 }
 
+// Writes into wholeShape a shape of four textured triangles, the first one animated, and gives back where it ends (R-RIF-2, 2026-12-12).
+// The second and fourth have no animation and use list 0, the animated one's list; the third has list 1 of its own. Their pictures
+// are 5, 5, 5 and 7. The shape has this many lists of this many corners, and the corners of lists 0 and 1 are numbered (1, 2, 3 ... and
+// 11, 12, 13 ...), so a copy can be told apart from another list.
+static char * PutShapeSharingAList(int lists, int cornersInEach)
+{
+	int const triangle[5] = { 0, 1, 2, -1, -1 };
+	int const polygons = 4;
+	unsigned int const colours[polygons] = { 0x00000005u, 0x00000005u, 0x00010005u, 0x00000007u };
+	int const kind = I_3dTexturedPolygon;
+
+	char * end = PutShapeHeader(wholeShape, 4, polygons);
+	end = PutPoints(end, 4);
+	end = PutPolygons(end, polygons, triangle);
+
+	for (int i = 0; i < polygons; i++)
+	{
+		memcpy(end - (polygons - i) * 36, &kind, sizeof(kind));
+		memcpy(end - (polygons - i) * 36 + 12, &colours[i], sizeof(colours[i]));
+	}
+
+	end = PutNormals(end, 4, polygons);
+
+	char * const listChunk = end;
+	size_t const listBytes = sizeof(int) + 2 * sizeof(float) * (size_t)cornersInEach;
+	end = PutUVLists(end, lists, cornersInEach);
+
+	for (int list = 0; list < 2 && list < lists; list++)
+	{
+		for (int i = 0; i < 2 * cornersInEach; i++)
+		{
+			float const number = (float)(10 * list + i + 1);
+			memcpy(listChunk + ChunkHeaderBytes + sizeof(int) + list * listBytes + sizeof(int) + i * sizeof(float), &number, sizeof(number));
+		}
+	}
+
+	return PutAnimation(end, 0, 1);
+}
+
 // 31. A chunk of texture animation is lists inside lists, and every count comes from the level file. The game then uses its numbers to reach
 // into the shape's lists, and writes there. So the chunk has to fit its own size, and its numbers have to fit the shape it's in.
 static void TestTextureAnimation()
@@ -2370,12 +2409,13 @@ static void TestTextureAnimation()
 		Check(ShapeIsAccepted(data + (listEnd - list)) == row.accepted, row.what);
 	}
 
-	// An animation replaces its polygon's list of texture coordinates, so a polygon that isn't animated can't be using the same one.
+	// An animation replaces its polygon's list of texture coordinates, so a polygon that isn't animated can't be using the same one. Since
+	// 2026-12-12 (R-RIF-2) such a polygon is given a copy of the list, and the level loads: it was refused (the rows after these).
 	struct SharingRow { unsigned int secondColour; bool accepted; char const * what; };
 	SharingRow const sharingRows[] =
 	{
 		{ 0x00010000, true,  "a polygon with a list of its own is accepted beside an animated one" },
-		{ 0x00000000, false, "a polygon sharing an animated polygon's list is refused" },
+		{ 0x00000000, true,  "a polygon sharing an animated polygon's list is accepted: it's given a copy of the list" },
 	};
 
 	for (size_t i = 0; i < sizeof(sharingRows) / sizeof(sharingRows[0]); i++)
@@ -2393,6 +2433,91 @@ static void TestTextureAnimation()
 		end = PutUVLists(end, 2, 3);
 
 		Check(ShapeIsAccepted(PutAnimation(end, 0, 1)) == sharingRows[i].accepted, sharingRows[i].what);
+	}
+
+	// THE COPY (R-RIF-2, 2026-12-12). Three community maps (BreakoutB, NostromoB, SUBWAY2 Crash Site) have still triangles on an animated
+	// triangle's list, and were refused for it. Each such list is now copied once, at the end of the shape's lists, and its still
+	// polygons are given the copy (give_still_polygons_their_own_lists, chunk_shape.cpp). The loader checks a shape at the top of the file
+	// twice, so the second must add nothing; and an editor's save writes the file from the shape's chunk of lists, so that chunk must hold
+	// the copy too, or the saved file would have fewer lists than its polygons use.
+	{
+		File_Chunk file;
+		Parent_File = &file;
+
+		char * end = PutShapeSharingAList(2, 3);
+		std::unique_ptr<Shape_Chunk> const shapeOwner(new Shape_Chunk(&file, wholeShape, end - wholeShape));
+		Shape_Chunk * shape = shapeOwner.get();
+
+		ForgetTheLog();
+		file.post_input_processing();
+
+		ChunkShape const & data = shape->shape_data;
+		Shape_UV_Coord_Chunk const * lists = (Shape_UV_Coord_Chunk const *) shape->lookup_single_child("SHPUVCRD");
+		bool const loaded = file.error_code == 0 && data.num_uvs == 3 && data.num_polys == 4;
+		bool sameCorners = loaded && data.uv_list[2].num_verts == 3;
+
+		for (int corner = 0; sameCorners && corner < 3; corner++)
+		{
+			sameCorners = data.uv_list[2].vert[corner].u == data.uv_list[0].vert[corner].u
+				&& data.uv_list[2].vert[corner].v == data.uv_list[0].vert[corner].v;
+		}
+
+		Check(loaded, "a shape with two still polygons on an animated polygon's list loads, with one list more (one copy for the two)");
+		Check(loaded && data.poly_list[1].colour == 0x00020005u && data.poly_list[3].colour == 0x00020007u,
+		      "  both still polygons use the copy, list 2, and keep their pictures");
+		Check(loaded && data.poly_list[0].colour == 0x00000005u && data.poly_list[2].colour == 0x00010005u,
+		      "  the animated polygon keeps its list, and so does a still polygon with a list of its own");
+		Check(sameCorners && data.uv_list[0].vert[0].u == 1.0f && data.uv_list[1].vert[0].u == 11.0f,
+		      "  the copy has the corners of the list it was made from");
+		Check(lists && lists->uv_data == data.uv_list && lists->num_uvs == 3, "  the shape's chunk of lists holds the same, longer list");
+		Check(LoggedOneFix("2 polygons with no texture animation shared list 0 ") && logLastLine.find("they use a copy of it, list 2") != std::string::npos,
+		      "  the log says so once, though the loader checks the shape twice");
+
+		Check(shape->numbers_are_valid() && data.num_uvs == 3 && lists && lists->num_uvs == 3 && logLines == 1,
+		      "checking the shape a third time copies nothing, and writes nothing");
+
+		// An editor's save, then the saved shape read back: three lists, the still polygons on the copy, nothing left to repair.
+		size_t const savedBytes = shape->size_chunk();
+		char * saved = shape->make_data_block_from_chunk();
+		int savedCount = -1;
+		bool readBackRight = false;
+
+		if (saved && savedBytes > ChunkHeaderBytes)
+		{
+			File_Chunk savedFile;
+			Parent_File = &savedFile;
+			ForgetTheLog();
+
+			std::unique_ptr<Shape_Chunk> const readBack(new Shape_Chunk(&savedFile, saved + ChunkHeaderBytes, savedBytes - ChunkHeaderBytes));
+			savedFile.post_input_processing();
+
+			ChunkShape const & again = readBack->shape_data;
+			Shape_UV_Coord_Chunk const * savedLists = (Shape_UV_Coord_Chunk const *) readBack->lookup_single_child("SHPUVCRD");
+
+			savedCount = savedLists ? savedLists->num_uvs : -1;
+			readBackRight = savedFile.error_code == 0 && logLines == 0 && again.num_uvs == 3 && again.poly_list[1].colour == 0x00020005u
+				&& again.uv_list[2].num_verts == 3 && again.uv_list[2].vert[0].u == 1.0f;
+			Parent_File = &file;
+		}
+
+		delete [] saved;
+
+		Check(savedCount == 3 && readBackRight, "a save writes the copy: the saved shape reads back with 3 lists, the copy in use, nothing to repair");
+		Parent_File = 0;
+	}
+
+	// The copy's number has to fit where a polygon keeps it, the top 16 bits of its colour, which the checks read as a signed number: 32767
+	// at most (the bound is ours, 2026-12-12, R-RIF-2). Lists of no corners keep the chunk small: a still polygon may use an empty list.
+	struct FarCopyRow { int lists; bool accepted; char const * what; };
+	FarCopyRow const farCopyRows[] =
+	{
+		{ 32767, true,  "a copy numbered 32767, the most a list's number can be, is made, and the level loads" },
+		{ 32768, false, "a copy that would be numbered 32768 isn't made, and the level is refused, as before" },
+	};
+
+	for (size_t i = 0; i < sizeof(farCopyRows) / sizeof(farCopyRows[0]); i++)
+	{
+		Check(ShapeIsAccepted(PutShapeSharingAList(farCopyRows[i].lists, 0)) == farCopyRows[i].accepted, farCopyRows[i].what);
 	}
 
 	// A sub-shape isn't a Shape_Chunk, which is what the game takes the holder of this chunk to be.

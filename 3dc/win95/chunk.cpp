@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
 //   CheckSoundRange is gone: a sound's range past FarthestPlace is put there by FixSoundRange (chunk.hpp), and the level loads (R-RIF-2)
+//   added ReportRepaired, for a piece of a level the loader repaired as the level loads (R-RIF-2)
 //   added ReportLeftOut, for a piece of a level left out as the level loads (R-RIF-2), and RefuseNameWithNoEnd, which says in the
 //   log why a name refused the level; ReportFixedValue finds a place in the level the way they do (PlaceInLevel)
 //   a level writes the first MostHeldLinesPerLevel lines of values held and pieces left out, and then how many there were in all
@@ -134,6 +135,16 @@ void ReportLeftOut(const char * what, const void * at, const char * why)
 	PlaceInLevel(at, place, sizeof(place));
 	_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, %s", what ? what : "a piece", place,
 		why ? why : "is left out");
+	line[sizeof(line) - 1] = 0;
+	WriteHeldLine(line);
+}
+
+// A piece of the level the loader repaired as it loads (chunk.hpp). (Added 2026-12-12 for the AvP port.)
+void ReportRepaired(const char * what)
+{
+	char line[400];
+
+	_snprintf(line, sizeof(line) - 1, "level file: %s", what ? what : "a piece was repaired");
 	line[sizeof(line) - 1] = 0;
 	WriteHeldLine(line);
 }
