@@ -115,7 +115,7 @@ static std::vector<uint8_t> MakeSound(size_t count)
 	return pcm;
 }
 
-static bool WriteFile(std::string const &path, uint8_t const *bytes, size_t count)
+static bool WriteSmackerTestFile(std::string const &path, uint8_t const *bytes, size_t count)
 {
 	FILE *const out = fopen(path.c_str(), "wb");
 
@@ -313,7 +313,7 @@ static void TestMessageVideo(std::string const &folder)
 
 	std::string const path = folder + "\\message_test.smk";
 
-	Check(WriteFile(path, smk.data(), smk.size()), "written to a file");
+	Check(WriteSmackerTestFile(path, smk.data(), smk.size()), "written to a file");
 
 	Played const p = Play(path, true);
 
@@ -361,7 +361,7 @@ static void TestManyColours(std::string const &folder)
 
 	std::string const path = folder + "\\many_colours.smk";
 
-	Check(WriteFile(path, smk.data(), smk.size()), "written to a file");
+	Check(WriteSmackerTestFile(path, smk.data(), smk.size()), "written to a file");
 
 	Played const p = Play(path, false);
 	bool soundInAFrame = false;
@@ -427,7 +427,7 @@ static void TestBigAndSmall(std::string const &folder)
 
 		std::string const path = folder + "\\big.smk";
 
-		WriteFile(path, smk.data(), smk.size());
+		WriteSmackerTestFile(path, smk.data(), smk.size());
 
 		Played const p = Play(path, true);
 		size_t exact = 0;
@@ -461,7 +461,7 @@ static void TestBigAndSmall(std::string const &folder)
 
 		std::string const path = folder + "\\small.smk";
 
-		WriteFile(path, smk.data(), smk.size());
+		WriteSmackerTestFile(path, smk.data(), smk.size());
 
 		Played const p = Play(path, false);
 
@@ -826,7 +826,7 @@ static void TestStreamRefusals(std::string const &folder)
 		std::wstring const theirs = path + L".frames.tmp";
 		uint8_t const mark[5] = { 'T', 'H', 'E', 'I', 'R' };
 
-		WriteFile(folder + "\\refused.smk.frames.tmp", mark, sizeof(mark));
+		WriteSmackerTestFile(folder + "\\refused.smk.frames.tmp", mark, sizeof(mark));
 
 		SmackerStream *stream = notNull;
 		int const result = Smacker_Begin(&good, path.c_str(), &stream);

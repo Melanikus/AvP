@@ -738,7 +738,7 @@ static void TestTheReader()
 		std::string const text = sample.text;
 		KatParser parser(text);
 		KatFile file;
-		bool const read = parser.ReadFile(file);
+		bool const read = parser.ReadKatFile(file);
 		KemCheck(read == sample.good, std::string("the known-answer reader ") + (sample.good ? "reads " : "refuses ") + sample.what +
 		                                  (read ? "" : " (" + parser.Why() + ")"));
 	}
