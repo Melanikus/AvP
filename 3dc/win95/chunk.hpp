@@ -34,6 +34,7 @@
 //   added MostShapeCopyBytesForALevel and CheckShapeCopyBytes, which refuse a file whose shapes, copied once for each object that uses
 //   them, would take more memory than one level may have (2026-12-06)
 //   added ReportFixedValue, which writes to the log a value the reader put inside what's safe (R-RIF-2), and where it was
+//   added FixPlace, which puts a place past FarthestPlace at it, along each axis, and says so (R-RIF-2: a level's light)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -641,6 +642,52 @@ inline void CheckPlace(Place const & place)
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 	}
+}
+
+// One number of a place, put at FarthestPlace, or at minus it, if it's farther out, with the log saying so. at is where the number's
+// bytes are in the level being read. (Added 2026-11-14 by Melanikus for the AvP port, R-RIF-2.)
+inline void FixPlacePart(int & part, const char * at, const char * what)
+{
+	int const was = part;
+
+	if (part < -FarthestPlace)
+	{
+		part = -FarthestPlace;
+	}
+	else if (part > FarthestPlace)
+	{
+		part = FarthestPlace;
+	}
+
+	if (part != was)
+	{
+		ReportFixedValue(what, at, was, part);
+	}
+}
+
+// The same rule as CheckPlace's, but a place farther out than FarthestPlace along any of x, y and z is put at FarthestPlace on that
+// axis, and the level loads (R-RIF-2, ruled 2026-11-14: "We'll default the bad values to their most likely meaning (max/min) and
+// load the map"). It's for the places the ruling names: a level's light, which two community maps put 5% past it. Every other place
+// still refuses the level through CheckPlace. at is where the place's bytes start in the level being read; x, y and z follow one
+// another there as they do in the place itself, so each one's bytes are found the same way. (Added 2026-11-14 by Melanikus.)
+template <class Place>
+inline void FixPlace(Place & place, const char * at, const char * what)
+{
+	static_assert(std::is_same<decltype(place.x), int>::value && std::is_same<decltype(place.y), int>::value && std::is_same<decltype(place.z), int>::value,
+		"FixPlace is for a place kept as three ints");
+
+	const char * const start = (const char *)&place;
+	char axis[96];
+
+	_snprintf(axis, sizeof(axis) - 1, "%s, along x", what);
+	axis[sizeof(axis) - 1] = 0;
+	FixPlacePart(place.x, at + ((const char *)&place.x - start), axis);
+	_snprintf(axis, sizeof(axis) - 1, "%s, along y", what);
+	axis[sizeof(axis) - 1] = 0;
+	FixPlacePart(place.y, at + ((const char *)&place.y - start), axis);
+	_snprintf(axis, sizeof(axis) - 1, "%s, along z", what);
+	axis[sizeof(axis) - 1] = 0;
+	FixPlacePart(place.z, at + ((const char *)&place.z - start), axis);
 }
 
 // A shape's radius is how far its points reach from its middle. The file keeps it as a fraction, and the game makes a whole number of it

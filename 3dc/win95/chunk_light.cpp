@@ -8,6 +8,7 @@
 //   a light's range outside 1 to 2^28 is put at the nearer end, and the level loads, with the log saying so (R-RIF-2, 2026-11-14)
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   one of a level's lights has to be inside the level, as CheckPlace in chunk.hpp says
+//   a level's light past the level along an axis is put at its edge, and the level loads, with the log saying so (R-RIF-2, FixPlace)
 //   a light scale's six numbers have to be real numbers no bigger than 2^24 either way
 //   the two ways of applying a light scale, which nothing called, are gone (2026-11-14)
 
@@ -151,7 +152,7 @@ Light_Chunk::Light_Chunk(Chunk_With_Children * parent, const char * data, size_t
 	data += 4;
 
 	light.location = *((ChunkVectorInt *) data);
-	CheckPlace(light.location);
+	FixPlace(light.location, data, "a light's place");
 	data += sizeof(ChunkVectorInt);
 	
 	light.orientation = *((ChunkMatrix *) data);
