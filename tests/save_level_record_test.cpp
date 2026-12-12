@@ -10,6 +10,8 @@
 //   level, and loads nothing when it's another level or another copy (PO's ruling, 2026-11-10); a save with no record loads as before; a
 //   record anywhere but first stops the load; the block's number is the last, so older saves keep theirs; and system.cpp notes each
 //   level as it loads, from the loader's own size and sum.
+// - By reading the game's source too (AvP #419; added 2026-12-11 for the AvP port): a custom map's save whose map is gone isn't loaded,
+//   and the menus say why where the help line is, on the page that's up, until the page changes; the words are the game's own text.
 //
 // HOW IT RUNS
 //
@@ -314,6 +316,35 @@ static void TestTheGame()
 	std::string const noting = SourceSlice(savegame, "void SaveGame_NoteTheLevel(const char *name, unsigned int fileBytes, const unsigned char sum[16])\n{", "\n}\n",
 		kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(noting, "levelLoadedHasRecord = SaveLevel_Make(name, fileBytes, sum, &levelLoaded);"), "and the record it makes is what saves record and loads are held to");
+
+	// A CUSTOM MAP'S SAVE WHOSE MAP IS GONE (AvP #419; added 2026-12-11 for the AvP port). The menus look for the map when the load starts
+	// (CheckForLoadGame): from the load page, or from the first page when a load in a level ended that level first. The load is refused,
+	// the log says why, as before, and now the menus say it too, where the player is looking: in the help line's place, on the page that's up.
+	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const texts = ReadSource("3dc/avp/langenum.h");
+	std::string const language = ReadSource("3dc/avp/language.cpp");
+	Check(menus.size() > 100000 && texts.size() > 10000 && language.size() > 10000, "menus.cpp, langenum.h and language.cpp were found and read");
+
+	std::string const starting = SourceSlice(menus, "static void CheckForLoadGame()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(starting, "\", isn't in avp_rifs/Custom (or no longer passes its checks)\");\n\t\t\t\tloadRefusedWords = TEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE;\n"
+		"\t\t\t\tLoadGameRequest = SAVELOAD_REQUEST_NONE;\n\t\t\t\treturn;"),
+		"a custom map's save whose map is gone isn't loaded, the log says why, and the menus keep the words that say it");
+	std::string const helping = SourceSlice(menus, "static void RenderHelpString()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const asked = helping.find("if (loadRefusedWords != TEXTSTRING_BLANK)\n\t{\n");
+	size_t const drawn = helping.find("RenderSmallFontString_Wrapped(GetTextString(loadRefusedWords), &area, BRIGHTNESS_OF_HIGHLIGHTED_ELEMENT, 0, 0);\n\t\treturn;\n\t}");
+	size_t const help = helping.find("if (elementPtr->HelpString!=TEXTSTRING_BLANK");
+	Check(asked != std::string::npos && drawn != std::string::npos && help != std::string::npos && asked < drawn && drawn < help,
+		"the words are drawn where the help line goes, in its place, before any page's own help (so on the load page and the first page alike)");
+	std::string const paging = SourceSlice(menus, "static void SetupNewMenu(enum AVPMENU_ID menuID)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(paging, "\tAvPMenus.CurrentMenu = menuID;\n\tloadRefusedWords = TEXTSTRING_BLANK;"), "and they're gone once the page changes");
+
+	// The words: the text table is in the order of the ids (language.cpp's static_assert holds them to one each), so an id and its text
+	// stand at the same place in both, here straight after the Custom maps page's Start help
+	Check(Has(texts, "\tTEXTSTRING_CUSTOMMAPS_START_HELP,\n\tTEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE,") &&
+		Has(language, "A save made on it loads only with this same map file.\",\n\t\"Not loaded: this save's custom map isn't in avp_rifs/Custom any more, or can't be read.\",\n"),
+		"and they say it plainly: \"Not loaded: this save's custom map isn't in avp_rifs/Custom any more, or can't be read.\"");
+	Check(Has(language, "\t\"Start the map. Finishing it unlocks nothing and counts towards no campaign. A save made on it loads only with this same map file.\",\n") &&
+		!Has(language, "save on a custom map yet"), "the Custom maps page's Start help says what a save made on the map does, no longer that there's none");
 }
 
 int main()
