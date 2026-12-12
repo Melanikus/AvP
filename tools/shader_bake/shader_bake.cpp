@@ -6,8 +6,10 @@
 // folder, and they still win: the game uses a built-in shader only when every file it was made from is still the same, byte for byte
 // (win32/d3_func.cpp, TakeTheBuiltInShader). A shader someone changed is compiled from its text, as it always was.
 //
-// HOW: the game's build (win32/VS2026/AvP.vcxproj, target BakeShaders) runs this with three folders' names:
-//     shader_bake.exe <the folder with D3DX9_43.dll> <the shaders folder> <the header to write>
+// HOW: the game's build (win32/VS2026/AvP.vcxproj, target BakeShaders) runs it with no arguments. It works from its own folder, which its project
+// gives it (tools\shader_bake\<platform>\<configuration>\): D3DX9_43.dll and D3DCompiler_43.dll beside it, which the build copies there first;
+// the repository's shaders folder, four folders up; and the header it writes beside it, which the build then copies into its own folder. No path
+// comes from outside the program, so nothing handed to it can point it at another DLL or another file.
 // For each .vsh and .psh in the shaders folder, in name order, it:
 //   1. compiles the text with D3DX's own D3DXCompileShader, with the same entry, profile and flags as the game (vs_main or ps_main;
 //      win32/shader_model.h for the profile; no flags), and notes each file the shader includes;
@@ -18,8 +20,9 @@
 //      compiles into the game.
 // It stops the build (exit 1, and says why) when a shader doesn't compile, when the two codes differ, or when a file can't be read.
 //
-// D3DX isn't linked: it's loaded from the folder given, by its full path, so the build uses the very copy the game ships (vcpkg's
-// dxsdk-d3dx), never another one that happens to be on this computer. D3DX then loads D3DCompiler_43.dll from the same folder.
+// D3DX isn't linked: it's loaded from beside the program, by its full path, so the build uses the very copy the game ships (vcpkg's
+// dxsdk-d3dx, copied there by the build), never another one that happens to be on this computer. D3DX then loads D3DCompiler_43.dll from the
+// same folder.
 //
 // Nothing here is hostile input in the usual sense: the shaders are the repository's own. Still, a name the compiler asks to include
 // is taken only if it's a plain file name in the shaders folder (no folder, no drive, no ".."), and every file is read whole, once,
@@ -40,6 +43,25 @@
 
 namespace
 {
+	// The folder this program is in, with a backslash on the end, from Windows itself (the same form of the path the command line gave before). Its
+	// project puts it in tools\shader_bake\<platform>\<configuration>\ (shader_bake.vcxproj, OutDir), so the repository's top is four folders up.
+	// Empty if Windows can't say, or the path is longer than MAX_PATH.
+	std::string OwnFolder()
+	{
+		char path[MAX_PATH + 1];
+		DWORD const length = GetModuleFileNameA(NULL, path, sizeof(path));
+
+		// A path that fills the whole buffer was cut short
+		if (length == 0 || length >= sizeof(path))
+		{
+			return std::string();
+		}
+
+		std::string const whole(path, length);
+		size_t const slash = whole.find_last_of('\\');
+		return slash == std::string::npos ? std::string() : whole.substr(0, slash + 1);
+	}
+
 	// The biggest shader file this takes. The biggest the game has is about 40 KB; this is room for far more, and a file past it isn't a shader.
 	size_t const kMostShaderFileBytes = 4 * 1024 * 1024;
 
@@ -323,20 +345,27 @@ namespace
 	}
 }
 
-int main(int argc, char **argv)
+int main(int argc, char **)
 {
-	if (argc != 4)
+	if (argc != 1)
 	{
-		fprintf(stderr, "shader_bake: give the folder with D3DX9_43.dll, the shaders folder and the header to write\n");
+		fprintf(stderr, "shader_bake: takes no arguments: it works from its own folder (shader_bake.cpp, HOW)\n");
 		return 1;
 	}
 
-	std::string const d3dxFolder = argv[1];
-	std::string const folder = argv[2];
-	std::string const header = argv[3];
+	std::string const own = OwnFolder();
+
+	if (own.empty())
+	{
+		fprintf(stderr, "shader_bake: can't tell which folder it's in\n");
+		return 1;
+	}
+
+	std::string const folder = own + "..\\..\\..\\..\\shaders";
+	std::string const header = own + "shader_built_in_data.h";
 
 	// The full path, and the folder's own copy of D3DCompiler_43.dll for D3DX (LOAD_WITH_ALTERED_SEARCH_PATH: its own folder first)
-	std::string const d3dxPath = d3dxFolder + "\\D3DX9_43.dll";
+	std::string const d3dxPath = own + "D3DX9_43.dll";
 	HMODULE const d3dx = LoadLibraryExA(d3dxPath.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 	CompileText const compileText = d3dx ? (CompileText)GetProcAddress(d3dx, "D3DXCompileShader") : NULL;
 	CompileFile const compileFile = d3dx ? (CompileFile)GetProcAddress(d3dx, "D3DXCompileShaderFromFileA") : NULL;
