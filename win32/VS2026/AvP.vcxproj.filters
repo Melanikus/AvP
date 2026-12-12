@@ -51,6 +51,9 @@
     <ClCompile Include="..\d3_func.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\shader_built_in.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\Di_func.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1956,6 +1959,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\d3_func.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shader_built_in.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shader_model.h">
