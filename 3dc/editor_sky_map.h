@@ -7,7 +7,7 @@
 #pragma once
 
 // Called by each drawing of a frame (d3d_render.cpp), after the world and before the editor's own triangles and lines, with the slot of
-// the editor's lines that drawing draws (renderer.h, R_SetEditorWorldLinesSlot; -1 for none). In the drawing of slot 0, the main view's,
+// the editor's lines that drawing draws (renderer.h, the editor's slots of lines; -1 for none). In the drawing of slot 0, the main view's,
 // it draws the star globe and then the balls; in any other, nothing
 void EditorSkyMap_Draw(int linesSlot);
 
