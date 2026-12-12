@@ -12,6 +12,7 @@
 #include "psnd.h"
 #include "pvisible.h"
 #include "logstring.h"
+#include "chunk_object_name.hpp"   // OBJECT_NAME_BYTES: how long a room's name can be (RoomName)
 #include "avpx_parent.h"
 
 #include <string.h>
@@ -164,6 +165,26 @@ namespace
 
 namespace
 {
+	// A ROOM'S NAME for a log line, read no further than a room's name can reach. The loader copies each room's name from its object
+	// chunk's name (chunk_load.cpp, MainScene.sm_module[...].name), and that name always ends within OBJECT_NAME_BYTES (CopyObjectName,
+	// chunk_object_name.hpp): 63 characters at most. So the name is copied into a buffer of its own up to its end or its 63rd character,
+	// whichever comes first, and the zero byte that ends it is written after it there.
+	// A room that is missing, or has no name, gives the words "none" asks for.
+	std::string RoomName(MODULE const *room, char const *none)
+	{
+		if (!room || !room->name)
+		{
+			return none;
+		}
+
+		char text[OBJECT_NAME_BYTES];
+		size_t const length = strnlen(room->name, OBJECT_NAME_BYTES - 1);
+
+		memcpy(text, room->name, length);
+		text[length] = '\0';
+		return text;
+	}
+
 	// A link with NO PARENT (AvP #430): the child put once where the link stores it, its own place and turn in the level, in the room that place is
 	// in, as Place puts a child that follows; then let be (it is never bound, so the follow pass, a track's riders and a pick-up's gravity leave
 	// it as the game's own). Not put, in words, when the game made no object from it, when it is of a kind that has no dynamics block of its own
@@ -212,7 +233,7 @@ namespace
 		ToDisplay(child);
 
 		LogString("AvPx data, Set Parent: " + one.named + ": put once at " + std::to_string(place.vx) + " " + std::to_string(place.vy) + " "
-		          + std::to_string(place.vz) + ", now in room " + (room->name ? room->name : "(no name)"));
+		          + std::to_string(place.vz) + ", now in room " + RoomName(room, "(no name)"));
 		return true;
 	}
 }
@@ -314,7 +335,7 @@ void AvPxParent_BindAtLevelStart()
 		MODULE const *const room = child->containingModule;
 
 		LogString("AvPx data, Set Parent: " + one.named + ": follows it, " + std::to_string(one.offset.vx) + " " + std::to_string(one.offset.vy) + " "
-		          + std::to_string(one.offset.vz) + " from it in its own frame, now in room " + (room && room->name ? room->name : "(none)"));
+		          + std::to_string(one.offset.vz) + " from it in its own frame, now in room " + RoomName(room, "(none)"));
 	}
 
 	SortChildren();
