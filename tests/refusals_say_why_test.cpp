@@ -51,7 +51,9 @@ static std::string Top()
 	return tests == std::string::npos ? std::string() : path.substr(0, tests);
 }
 
-static std::string ReadFile(std::string const &path)
+// Its name is its own on purpose (renamed from ReadFile 2026-12-12 for the AvP port): Snyk Code joins functions by name across the whole
+// repository, so a helper named like a Windows call turns every one of the game's Windows ReadFile calls into this one
+static std::string RefusalsTestFileText(std::string const &path)
 {
 	std::ifstream file(path.c_str(), std::ios::binary);
 	std::stringstream all;
@@ -195,7 +197,7 @@ int main()
 
 			sourceFiles++;
 			std::string const name = walk->path().lexically_relative(std::filesystem::path(top)).generic_string();
-			LookIn(ReadFile(walk->path().string()), name, &found);
+			LookIn(RefusalsTestFileText(walk->path().string()), name, &found);
 		}
 
 		Check(!error, std::string("the walk of ") + folder + " went through to its end");
