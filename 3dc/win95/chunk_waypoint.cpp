@@ -18,6 +18,10 @@
 #include "chunk_waypoint.hpp"
 #include "environment_chunk.hpp"
 #include "waypoint_room.h"
+#include "level_scale.h"
+
+// The waypoint check holds a corner at the level's scale exactly as the level setup does, so the two bounds have to be one number
+static_assert(kWaypointCornerMost == kScaledPlaceMost, "waypoint_room.h's corner bound has to be level_scale.h's place bound");
 
 //macro for helping to force inclusion of chunks when using libraries
 FORCE_CHUNK_INCLUDE_IMPLEMENT(chunk_waypoint)

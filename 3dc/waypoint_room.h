@@ -5,8 +5,9 @@
 // place, plus a random number cut down to fit the room: what's left over after dividing it by the room. Dividing needs a room of 1 or more.
 //
 // The room comes from the box's three corners in the level file, its lowest, its highest and its centre, in two steps:
-// - the level setup (copy_rif_data, projload.cpp) scales each one by the level's scale and keeps the whole number (ChunkVectorInt's
-//   operator*, chunk_type.cpp), then keeps the lowest and the highest as how far they are from the centre, and takes 1 off the highest;
+// - the level setup (copy_rif_data, projload.cpp) scales each one by the level's scale, holds it within 2^24 either way and keeps the
+//   whole number (ScaledVectorWithin, level_scale.h; R-RIF-2, 2026-11-14), then keeps the lowest and the highest as how far they are
+//   from the centre, and takes 1 off the highest;
 // - GetTargetPositionInWaypoint takes three quarters of each, as (x * 3) >> 2, and the room is the highest's three quarters take away the
 //   lowest's. It adds the centre to both first, which makes no difference to what one takes away from the other.
 // The game's sums are on 32-bit whole numbers, which wrap round past the largest one, and these sums do the same, so they come out the same.
@@ -39,15 +40,38 @@ inline bool WaypointNumberIsFinite(double number)
 	return ((bits >> 52) & 0x7FF) != 0x7FF;
 }
 
-// One corner's number at the level's scale, as the level setup keeps it: the number times the scale, with what's after the point cut off.
-// False, with nothing kept, if the answer isn't a whole number the game can hold, 32 bits with a sign. No level the game allows comes near.
+// How far either way the level setup holds a corner at the level's scale: level_scale.h's kScaledPlaceMost, 2^24. It's written again
+// here, as this file has nothing of the game's in it; chunk_waypoint.cpp makes sure at compile time that the two are the same number.
+static const int kWaypointCornerMost = 1 << 24;
+
+// One corner's number at the level's scale, as the level setup keeps it (ScaledVectorWithin, level_scale.h): the number times the scale,
+// held within kWaypointCornerMost either way, with what's after the point cut off. An answer so large that a double calls it endless is
+// held by its sign, as the setup holds it. False, with nothing kept, only if the answer isn't a number at all, which only a scale that
+// isn't one can make. (Changed 2026-11-14 by Melanikus for the AvP port, R-RIF-2: it refused an answer a whole number can't hold, as
+// the setup made a whole number of it as it was.)
 inline bool WaypointScaledCorner(int corner, double scale, int32_t *scaled)
 {
-	double const exact = corner * scale;
+	double exact = corner * scale;
+	uint64_t bits;
+	memcpy(&bits, &exact, sizeof(bits));
 
-	if (!WaypointNumberIsFinite(exact) || !(exact > -2147483649.0 && exact < 2147483648.0))
+	if (((bits >> 52) & 0x7FF) == 0x7FF)
 	{
-		return false;
+		// "Not a number" has a fraction bit set; endless has none
+		if (bits & 0x000FFFFFFFFFFFFFull)
+		{
+			return false;
+		}
+
+		exact = (bits >> 63) ? -(double)kWaypointCornerMost : (double)kWaypointCornerMost;
+	}
+	else if (exact > kWaypointCornerMost)
+	{
+		exact = kWaypointCornerMost;
+	}
+	else if (exact < -kWaypointCornerMost)
+	{
+		exact = -kWaypointCornerMost;
 	}
 
 	*scaled = (int32_t)exact;

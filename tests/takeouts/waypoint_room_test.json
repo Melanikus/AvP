@@ -70,8 +70,8 @@
 			"changes": [
 				{
 					"file": "3dc/waypoint_room.h",
-					"from": "if (!WaypointNumberIsFinite(exact) || !(exact > -2147483649.0 && exact < 2147483648.0))",
-					"to": "if (!WaypointNumberIsFinite(exact))"
+					"from": "\telse if (exact > kWaypointCornerMost)\n\t{\n\t\texact = kWaypointCornerMost;\n\t}\n\telse if (exact < -kWaypointCornerMost)\n\t{\n\t\texact = -kWaypointCornerMost;\n\t}\n",
+					"to": ""
 				}
 			]
 		},
