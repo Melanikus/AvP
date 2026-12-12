@@ -683,6 +683,12 @@
 		{"name":"DETAIL DISTANCES: a list of any length gives its distances for ten detail levels","changes":[{"file":"3dc/win95/hierarchy_chunk.cpp","from":"\tif (num_detail_levels != 10)\n\t{\n\t\treturn 0;\n\t}\n\n\treturn distance_array;\n","to":"\treturn distance_array;\n"}]},
 		{"name":"DETAIL DISTANCES: a list of fewer than ten gives its distances","changes":[{"file":"3dc/win95/hierarchy_chunk.cpp","from":"\tif (num_detail_levels != 10)\n","to":"\tif (num_detail_levels > 10)\n"}]},
 		{"name":"PLACED STRATEGY: a placed hierarchy gives any kind of strategy as the hierarchy kind","changes":[{"file":"3dc/avp/win95/hierplace.cpp","from":"\tif (!kept || kept->StrategyType != StratHierarchy)\n\t{\n\t\treturn 0;\n\t}\n","to":""}]},
-		{"name":"PLACED STRATEGY: a placed hierarchy's strategy held as plain bytes is read as the hierarchy kind","changes":[{"file":"3dc/avp/win95/hierplace.cpp","from":"\tif (!strategy || strategy->r_u_miscellaneous())\n","to":"\tif (!strategy)\n"}]}
+		{"name":"PLACED STRATEGY: a placed hierarchy's strategy held as plain bytes is read as the hierarchy kind","changes":[{"file":"3dc/avp/win95/hierplace.cpp","from":"\tif (!strategy || strategy->r_u_miscellaneous())\n","to":"\tif (!strategy)\n"}]},
+		{"name":"R-RIF-2 LOG: a light's range put inside what's safe isn't logged","changes":[{"file":"3dc/win95/chunk_light.cpp","from":"\t\tReportFixedValue(what, at, was, range);\n","to":""}]},
+		{"name":"R-RIF-2 LOG: a texture list cut to 4 corners isn't logged","changes":[{"file":"3dc/win95/chunk_shape.cpp","from":"\t\t\tReportFixedValue(\"a texture list's number of corners (a polygon has 4 at most)\", corners_at, corners, kept);\n","to":""}]},
+		{"name":"R-RIF-2 LOG: a float put inside what's safe (a turn's part, a texture corner's u or v) isn't logged","changes":[{"file":"3dc/win95/chunk.hpp","from":"\tif (wasBits != nowBits)\n\t{\n\t\tReportFixedValue(what, at, was, value);\n","to":"\tif (wasBits != nowBits)\n\t{\n"}]},
+		{"name":"R-RIF-2 FLOATS: a turn's part or a texture corner that isn't a number becomes 1, not 0","changes":[{"file":"3dc/win95/chunk.hpp","from":"\tif (IsNaN(value))\n\t{\n\t\tvalue = 0.0f;\n","to":"\tif (IsNaN(value))\n\t{\n\t\tvalue = 1.0f;\n"}]},
+		{"name":"R-RIF-2 FLOATS: an endless value goes to the plus bound whatever its sign","changes":[{"file":"3dc/win95/chunk.hpp","from":"value = (bits >> 31) ? -furthest : furthest;","to":"value = furthest;"}]},
+		{"name":"R-RIF-2 TURNS: a turn of next to no length is kept as it is","changes":[{"file":"3dc/win95/chunk.hpp","from":"if (lengthSquared < 1e-12)","to":"if (false)"}]}
 	]
 }

@@ -101,13 +101,32 @@ void avp_exit(int code)
 	exit(code);
 }
 
-// The last line the level loader wrote to the log, so a row can read what it said (test 17: a long normal made one long)
+// The last line the level loader wrote to the log, so a row can read what it said (test 17: a long normal made one long). Also the
+// same line kept whole, and how many lines the log has had since ForgetTheLog: a value the reader puts inside what's safe is written
+// there (ReportFixedValue, chunk.cpp; R-RIF-2), so a check can read what was said and that it was said once. (The count and the whole
+// line added 2026-11-14 by Melanikus for the AvP port.)
 static char lastLogLine[512] = { 0 };
+static std::string logLastLine;
+static int logLines = 0;
 
 void LogErrorStringC(const char *line)
 {
 	memset(lastLogLine, 0, sizeof(lastLogLine));
 	snprintf(lastLogLine, sizeof(lastLogLine) - 1, "%s", line ? line : "");
+	logLastLine = line ? line : "";
+	logLines++;
+}
+
+static void ForgetTheLog()
+{
+	logLastLine.clear();
+	logLines = 0;
+}
+
+// Whether exactly one fix was logged since ForgetTheLog, and its line says this
+static bool LoggedOneFix(const char *says)
+{
+	return logLines == 1 && logLastLine.find("level file: ") == 0 && logLastLine.find(says) != std::string::npos;
 }
 
 // The memory code tells the game's sounds about memory that's about to go. There are no sounds in this test.
@@ -1225,7 +1244,7 @@ static void TestTextureCoordinates()
 		{  4,          0,  0, true,  "a chunk with no lists is accepted" },
 		{  8,          1,  0, true,  "an empty list is accepted" },
 		{ 40,          1,  4, true,  "a list with 4 corners is accepted" },
-		{ 48,          1,  5, false, "a list with 5 corners is refused" },
+		{ 48,          1,  5, true,  "a list with 5 corners is accepted: it keeps its first 4 (R-RIF-2)" },
 		{  8,          1, -1, false, "a negative number of corners is refused" },
 		{  8,          1,  3, false, "a list that runs past the end of the chunk is refused" },
 		{ 16,          2,  1, false, "a list with no room for its number of corners is refused" },
@@ -1263,9 +1282,15 @@ static void TestTextureCoordinates()
 		size_t const bytes = BuildShapeData(wholeShape, true, 4, triangle);
 		char * end = PutUVLists(wholeShape + bytes, 1, 5);
 
+		ForgetTheLog();
 		std::unique_ptr<Shape_Sub_Shape_Chunk> const made(new Shape_Sub_Shape_Chunk(&file, wholeShape, end - wholeShape));
 
-		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, "a sub-shape's list with 5 corners is refused");
+		// R-RIF-2 (ruled 2026-11-14: "We'll default the bad values to their most likely meaning (max/min) and load the map"): a
+		// polygon has 4 corners at most, so the list keeps its first 4, and the fix is logged. (Changed 2026-11-14 by Melanikus:
+		// this was refused.)
+		Check(file.error_code == 0 && made->shape_data.num_uvs == 1 && made->shape_data.uv_list[0].num_verts == 4,
+			"a sub-shape's list with 5 corners is accepted, and keeps its first 4 (R-RIF-2)");
+		Check(LoggedOneFix("a texture list's number of corners") && LoggedOneFix("was 5 and is now 4"), "and the log says so, once");
 		Parent_File = 0;
 	}
 
@@ -3708,6 +3733,42 @@ static bool LightRangeAccepted(bool placed, int range)
 	return ChunkAccepted(MakeChunk<Light_Chunk>, bytes, sizeof(Light_Data));
 }
 
+// The range the same light has once its chunk is read, or -1 if the chunk is refused. R-RIF-2 (ruled 2026-11-14) puts a range
+// outside 1..2^28 at the nearer end, and the level loads. The log is forgotten first, so a check can read what this one said. (Added
+// 2026-11-14 by Melanikus.)
+static int LightRangeLoadsAs(bool placed, int range)
+{
+	alignas(int) static char bytes[128];
+	size_t const size = placed ? sizeof(Placed_Object_Light_Data) + sizeof(int) : sizeof(Light_Data);
+
+	memset(bytes, 0, sizeof(bytes));
+	PutNumber(bytes, placed ? offsetof(Placed_Object_Light_Data, range) : offsetof(Light_Data, range), range);
+
+	File_Chunk file;
+	Parent_File = &file;
+	ForgetTheLog();
+
+	char * const atTheWall = MemoryEndingAtAWall(size + SpareAfterChunk);
+	memcpy(atTheWall, bytes, size);
+	memset(atTheWall + size, 0, SpareAfterChunk);
+
+	int now = -1;
+
+	if (placed)
+	{
+		std::unique_ptr<Placed_Object_Light_Chunk> const made(new Placed_Object_Light_Chunk(&file, atTheWall, size));
+		now = file.error_code == 0 ? made->light.range : -1;
+	}
+	else
+	{
+		std::unique_ptr<Light_Chunk> const made(new Light_Chunk(&file, atTheWall, size));
+		now = file.error_code == 0 ? made->light.range : -1;
+	}
+
+	Parent_File = 0;
+	return now;
+}
+
 // A level's scale, the one number its ENVSDSCL chunk holds. (Added 2026-11-14.)
 static bool ScaleAccepted(double scale)
 {
@@ -3862,31 +3923,42 @@ static void TestNumbersUsedAsPlaces()
 		Check(LightRangeAccepted(placed, placed ? 100 : 900), (which + " with the game's own shortest range is accepted").c_str());
 		Check(LightRangeAccepted(placed, 1024900), (which + " with the game's own longest range is accepted").c_str());
 		Check(LightRangeAccepted(placed, 1 << 28), (which + " with the longest range there is, 2^28 millimetres, is accepted").c_str());
-		Check(!LightRangeAccepted(placed, (1 << 28) + 1), (which + " with a range one past the longest is refused").c_str());
-		Check(!LightRangeAccepted(placed, 0x7fffffff), (which + " with the longest range a number holds is refused").c_str());
-		Check(!LightRangeAccepted(placed, 0), (which + " with a range of nothing is refused: it would reach nowhere").c_str());
-		Check(!LightRangeAccepted(placed, -1), (which + " with a negative range is refused").c_str());
-		Check(!LightRangeAccepted(placed, (int)0x80000000), (which + " with the most negative range is refused").c_str());
+		// R-RIF-2 (ruled 2026-11-14: "We'll default the bad values to their most likely meaning (max/min) and load the map"): a
+		// range outside 1..2^28 is put at the nearer end, the level loads, and the log says so. A range of 1 lights next to nothing,
+		// as 0 did, and every division by a range is guarded (the bounds trace of 2026-11-14, section 4). (Changed 2026-11-14
+		// by Melanikus: these were refused.)
+		Check(LightRangeLoadsAs(placed, (1 << 28) + 1) == (1 << 28) && LoggedOneFix("was 268435457 and is now 268435456"),
+			(which + " with a range one past the longest loads, held to the longest, and the log says so").c_str());
+		Check(LightRangeLoadsAs(placed, 0x7fffffff) == (1 << 28) && LoggedOneFix("is now 268435456"),
+			(which + " with the longest range a number holds loads, held to the longest").c_str());
+		Check(LightRangeLoadsAs(placed, 0) == 1 && LoggedOneFix("was 0 and is now 1"),
+			(which + " with a range of nothing loads with the shortest, a millimetre, which lights next to nothing").c_str());
+		Check(LightRangeLoadsAs(placed, -1) == 1 && LoggedOneFix("was -1 and is now 1"), (which + " with a negative range loads with the shortest").c_str());
+		Check(LightRangeLoadsAs(placed, (int)0x80000000) == 1 && LoggedOneFix("is now 1"),
+			(which + " with the most negative range loads with the shortest").c_str());
+		Check(LightRangeLoadsAs(placed, 1 << 28) == (1 << 28) && logLines == 0 && LightRangeLoadsAs(placed, 1) == 1 && logLines == 0,
+			(which + " with a range inside 1..2^28 keeps it, and nothing is logged").c_str());
 	}
 
-	// A level's scale multiplies every place and distance in it, and each answer is turned back into a whole number, so it has to keep every
-	// whole number a whole number: from 0.5 to 1. The game's own levels use 0.8 and 0.9, or none. (Added 2026-11-14 by Melanikus for the AvP port.)
+	// A level's scale multiplies every place and distance in it. Any real scale above 0 is taken, and every value it multiplies is held to
+	// its bound at a scale of 1 as the level is set up (level_scale.h); 0, a negative scale, NaN and endless mean nothing and refuse the
+	// level. The game's own levels use 0.8 and 0.9, or none; community maps use 0.45 to 10. (Added 2026-11-14 by Melanikus for the AvP
+	// port. Changed 2026-11-14 by Melanikus for R-RIF-2: the scale had to be from 0.5 to 1.)
 	{
 		double const notANumber = std::numeric_limits<double>::quiet_NaN();
 		double const endless = std::numeric_limits<double>::infinity();
 
 		Check(ScaleAccepted(1.0), "a level at its own size is accepted");
 		Check(ScaleAccepted(0.8) && ScaleAccepted(0.9), "the scales the game's own levels use are accepted");
-		Check(ScaleAccepted(0.5), "a level at half its size, the smallest scale, is accepted");
-		Check(!ScaleAccepted(0.4999), "a scale under a half is refused");
-		Check(!ScaleAccepted(1.0001), "a scale over 1 is refused");
-		Check(!ScaleAccepted(2.0), "a level at twice its size is refused");
+		Check(ScaleAccepted(0.5), "a level at half its size is accepted");
+		Check(ScaleAccepted(0.45) && ScaleAccepted(10.0), "the smallest and largest scales community maps use, 0.45 and 10, are accepted (R-RIF-2)");
+		Check(ScaleAccepted(0.4999) && ScaleAccepted(1.0001) && ScaleAccepted(2.0), "a scale under a half, over 1, or twice the size is accepted (R-RIF-2)");
+		Check(ScaleAccepted(1e300), "a huge but real scale is accepted: every value it multiplies is held as the level is set up (R-RIF-2)");
 		Check(!ScaleAccepted(0.0), "a scale of nothing is refused");
 		Check(!ScaleAccepted(-1.0), "a negative scale is refused");
 		Check(!ScaleAccepted(notANumber), "a scale that isn't a number is refused");
 		Check(!ScaleAccepted(endless), "an endless scale is refused");
 		Check(!ScaleAccepted(-endless), "an endlessly negative scale is refused");
-		Check(!ScaleAccepted(1e300), "a huge scale is refused");
 	}
 
 	Check(ImageIndexAccepted(0), "the first image's index is accepted");
@@ -4646,6 +4718,38 @@ static bool LevelLightAccepted(ChunkVectorInt const & place)
 	return ChunkAccepted(MakeChunk<Light_Chunk>, bytes, sizeof(Light_Data));
 }
 
+// The place one of a level's lights has once its chunk is read, and whether the chunk loaded. The log is forgotten first, so a check can
+// read what this one said. (Added 2026-11-14 by Melanikus for R-RIF-2.)
+static bool LevelLightLoadsAs(ChunkVectorInt const & place, ChunkVectorInt * now)
+{
+	alignas(int) static char bytes[128];
+	size_t const size = sizeof(Light_Data);
+
+	memset(bytes, 0, sizeof(bytes));
+	PutNumber(bytes, offsetof(Light_Data, range), 10000);
+	PutPlace(bytes + offsetof(Light_Data, location), place);
+
+	File_Chunk file;
+	Parent_File = &file;
+	ForgetTheLog();
+
+	char * const atTheWall = MemoryEndingAtAWall(size + SpareAfterChunk);
+	memcpy(atTheWall, bytes, size);
+	memset(atTheWall + size, 0, SpareAfterChunk);
+
+	std::unique_ptr<Light_Chunk> const made(new Light_Chunk(&file, atTheWall, size));
+	bool const loaded = file.error_code == 0;
+	*now = made->light.location;
+
+	Parent_File = 0;
+	return loaded;
+}
+
+static bool SamePlace(ChunkVectorInt const & a, int x, int y, int z)
+{
+	return a.x == x && a.y == y && a.z == z;
+}
+
 // These keep their place first, and end with an empty name, so their size is their numbers and a zero byte, rounded up to whole numbers.
 static bool SoundAccepted(ChunkVectorInt const & place) { return PlaceInChunkAccepted(MakeChunk<Sound_Object_Chunk>, 44, 0, place); }
 static bool GeneratorAccepted(ChunkVectorInt const & place) { return PlaceInChunkAccepted(MakeChunk<AVP_Generator_Chunk>, 32, 0, place); }
@@ -4816,8 +4920,34 @@ static void TestPlaces()
 
 		Check(rows[i].accepted(PlaceAt(0, 0, 0)), (what + " at the level's middle is accepted").c_str());
 		Check(rows[i].accepted(PlaceAt(farthest, -farthest, farthest)), (what + " at the farthest a place can be is accepted").c_str());
+
+		// One of a level's lights isn't refused past the level: it's put at its own, wider edge, and the level loads (its own checks
+		// follow). (Changed 2026-11-14 by Melanikus for R-RIF-2.)
+		if (rows[i].accepted == LevelLightAccepted)
+		{
+			continue;
+		}
+
 		Check(!rows[i].accepted(PlaceAt(sign * past[0], sign * past[1], sign * past[2])),
 			(what + " a millimetre past the farthest is refused: it would be outside the level").c_str());
+	}
+
+	// One of a level's lights may be as far as 2^25 along each axis, as far as a module's box reaches. Past that, the
+	// axis is put at 2^25, the level loads, and the log says so once (b23d903f). Inside it, nothing changes and nothing is logged.
+	// (Added 2026-11-14 by Melanikus for R-RIF-2.)
+	{
+		int const farthestLight = 1 << 25;
+		ChunkVectorInt now;
+
+		Check(LevelLightLoadsAs(PlaceAt(farthest + 1, -(farthest + 1), 0), &now) && SamePlace(now, farthest + 1, -(farthest + 1), 0) && logLines == 0,
+			"one of a level's lights just past 2^24, where other places stop, loads unchanged, with nothing logged");
+		Check(LevelLightLoadsAs(PlaceAt(farthestLight, -farthestLight, farthestLight), &now)
+			&& SamePlace(now, farthestLight, -farthestLight, farthestLight) && logLines == 0,
+			"one at 2^25 along every axis loads unchanged, with nothing logged");
+		Check(LevelLightLoadsAs(PlaceAt(farthestLight + 1, 0, 0), &now) && SamePlace(now, farthestLight, 0, 0) && LoggedOneFix("is now 33554432"),
+			"one a millimetre past 2^25 loads, put at 2^25, and the log says so once");
+		Check(LevelLightLoadsAs(PlaceAt(0, (int)0x80000000, 0), &now) && SamePlace(now, 0, -farthestLight, 0) && LoggedOneFix("is now -33554432"),
+			"one as far the other way as a number holds loads, put at -2^25");
 	}
 }
 
@@ -4996,6 +5126,38 @@ static bool OtherTurnAccepted(ChunkQuat const & turn)
 }
 
 static bool ParticleTurnAccepted(ChunkQuat const & turn) { return TurnInChunkAccepted(MakeChunk<AVP_Particle_Generator_Data_Chunk>, 72, 52, turn); }
+
+// The turn a particle generator has once its chunk is read, and whether the chunk loaded. R-RIF-2 (ruled 2026-11-14) puts each part
+// where it's safe: not a number becomes 0, endless or past 2 becomes 2 by its sign, and a turn of next to no length becomes no turn. The
+// log is forgotten first. (Added 2026-11-14 by Melanikus.)
+static bool ParticleTurnLoadsAs(ChunkQuat const & turn, ChunkQuat * now)
+{
+	alignas(int) static char bytes[128];
+	size_t const size = 72;
+
+	memset(bytes, 0, sizeof(bytes));
+	PutTurn(bytes + 52, turn);
+
+	File_Chunk file;
+	Parent_File = &file;
+	ForgetTheLog();
+
+	char * const atTheWall = MemoryEndingAtAWall(size + SpareAfterChunk);
+	memcpy(atTheWall, bytes, size);
+	memset(atTheWall + size, 0, SpareAfterChunk);
+
+	std::unique_ptr<AVP_Particle_Generator_Data_Chunk> const made(new AVP_Particle_Generator_Data_Chunk(&file, atTheWall, size));
+	bool const loaded = file.error_code == 0;
+	*now = made->orientation;
+
+	Parent_File = 0;
+	return loaded;
+}
+
+static bool SameTurn(ChunkQuat const & a, float x, float y, float z, float w)
+{
+	return a.x == x && a.y == y && a.z == z && a.w == w;
+}
 static bool DummyTurnAccepted(ChunkQuat const & turn) { return TurnInChunkAccepted(MakeChunk<Dummy_Object_Data_Chunk>, 56, 36, turn); }
 static bool PlacedHierarchyTurnAccepted(ChunkQuat const & turn) { return TurnInChunkAccepted(MakeChunk<Placed_Hierarchy_Data_Chunk>, 48, 20, turn); }
 static bool AnimationFrameTurnAccepted(ChunkQuat const & turn) { return TurnInChunkAccepted(MakeChunk<Object_Animation_Sequence_Frame_Chunk>, 44, 0, turn); }
@@ -5074,8 +5236,34 @@ static void TestTurns()
 
 		Check(rows[i].accepted(TurnOf(0.0f, 0.0f, 0.0f, 1.0f)), (what + " of no turn at all is accepted").c_str());
 		Check(rows[i].accepted(TurnOf(2.0f, -2.0f, 2.0f, -2.0f)), (what + " with every part as far as it can be is accepted").c_str());
+
+		// A particle generator's turn is the one R-RIF-2 (ruled 2026-11-14) puts where it's safe, and the level loads; every other
+		// turn still refuses the level. (Changed 2026-11-14 by Melanikus: the particle generator's was refused too.)
+		if (rows[i].accepted == ParticleTurnAccepted)
+		{
+			continue;
+		}
+
 		Check(!rows[i].accepted(TurnOf(past[0], past[1], past[2], past[3])), (what + " with a part just past 2 is refused: no turn is that far").c_str());
 		Check(!rows[i].accepted(TurnOf(broken[0], broken[1], broken[2], broken[3])), (what + " with a part that isn't a number is refused").c_str());
+	}
+
+	// A particle generator's turn, put where it's safe (R-RIF-2), with each fix logged
+	{
+		ChunkQuat now;
+
+		Check(ParticleTurnLoadsAs(TurnOf(-justPast, 0.0f, 0.0f, 1.0f), &now) && SameTurn(now, -2.0f, 0.0f, 0.0f, 1.0f) && LoggedOneFix("its x"),
+			"a particle generator's turn with a part just past -2 loads, that part held to -2, and the log says so");
+		Check(ParticleTurnLoadsAs(TurnOf(0.0f, notANumber, 0.0f, 1.0f), &now) && SameTurn(now, 0.0f, 0.0f, 0.0f, 1.0f) && LoggedOneFix("its y"),
+			"one with a part that isn't a number loads, that part made 0");
+		Check(ParticleTurnLoadsAs(TurnOf(0.0f, 0.0f, endless, 1.0f), &now) && SameTurn(now, 0.0f, 0.0f, 2.0f, 1.0f),
+			"one with an endless part loads, that part held to 2");
+		Check(ParticleTurnLoadsAs(TurnOf(0.0f, 0.0f, 0.0f, -endless), &now) && SameTurn(now, 0.0f, 0.0f, 0.0f, -2.0f),
+			"one with an endlessly negative part loads, that part held to -2");
+		Check(ParticleTurnLoadsAs(TurnOf(1.0e-30f, 0.0f, 0.0f, 0.0f), &now) && SameTurn(now, 0.0f, 0.0f, 0.0f, 1.0f) && LoggedOneFix("made no turn"),
+			"one of next to no length, as two community maps have, loads as no turn at all");
+		Check(ParticleTurnLoadsAs(TurnOf(0.0f, 0.0f, 0.0f, 1.0f), &now) && SameTurn(now, 0.0f, 0.0f, 0.0f, 1.0f) && logLines == 0,
+			"and a turn already safe keeps every part, with nothing logged");
 	}
 }
 
@@ -5257,32 +5445,79 @@ static bool TextureCoordinateAccepted(bool subShape, float u, float v)
 	return subShape ? SubShapeIsAccepted(end - wholeShape) : ShapeIsAccepted(end);
 }
 
+// The u and v a shape's second corner has once the shape is read, and whether it loaded. R-RIF-2 (ruled 2026-11-14: "We'll default
+// the bad values to their most likely meaning (max/min) and load the map"): a u or v past 2^24 either way is put at
+// 2^24 by its sign, NaN becomes 0, and each fix is logged. The log is forgotten first. (Added 2026-11-14 by Melanikus.)
+static bool TextureCoordinateLoadsAs(float u, float v, float * nowU, float * nowV)
+{
+	size_t const bytes = BuildShapeData(wholeShape, false, 4, PlaceTriangle);
+	char * const data = PutChunk(wholeShape + bytes, "SHPUVCRD", 2 * sizeof(int) + 3 * 2 * sizeof(float));
+	int const lists = 1;
+	int const corners = 3;
+	float const place[2] = { u, v };
+
+	memcpy(data, &lists, sizeof(lists));
+	memcpy(data + sizeof(int), &corners, sizeof(corners));
+	memcpy(data + 2 * sizeof(int) + 2 * sizeof(float), place, sizeof(place));
+
+	size_t const allBytes = (data + 2 * sizeof(int) + 3 * 2 * sizeof(float)) - wholeShape;
+	char * atTheWall = MemoryEndingAtAWall(allBytes);
+	memcpy(atTheWall, wholeShape, allBytes);
+
+	File_Chunk file;
+	Parent_File = &file;
+	ForgetTheLog();
+
+	std::unique_ptr<Shape_Chunk> const made(new Shape_Chunk(&file, atTheWall, allBytes));
+	bool const loaded = file.error_code == 0 && made->shape_data.num_uvs == 1 && made->shape_data.uv_list[0].num_verts == 3;
+
+	if (loaded)
+	{
+		*nowU = made->shape_data.uv_list[0].vert[1].u;
+		*nowV = made->shape_data.uv_list[0].vert[1].v;
+	}
+
+	Parent_File = 0;
+	return loaded;
+}
+
 static void TestTextureCoordinateNumbers()
 {
 	puts("46. a texture coordinate's numbers");
 
-	float const furthest = 16383.0f;
+	// An ordinary corner may be 2^24 texels either way (FurthestTexel, chunk_shape.cpp): the game makes a whole number of it once, as it
+	// builds the shape. Only an animated polygon's frames keep the narrower 16383 (texture_animation.h), and they're checked on their own.
+	// (Changed 2026-11-14 by Melanikus for R-RIF-2: the bound was 16383, and past it the level was refused.)
+	float const furthest = 16777216.0f;
 	float const notANumber = std::numeric_limits<float>::quiet_NaN();
 	float const endless = std::numeric_limits<float>::infinity();
-	unsigned int const justPastBits = 0x467FFC01u;   // the next float after 16383
+	unsigned int const justPastBits = 0x4B800001u;   // the next float after 2^24, 16777218
 	unsigned int const negativeNotANumberBits = 0xFFC00000u;
 	float justPast;
 	float negativeNotANumber;
 	memcpy(&justPast, &justPastBits, sizeof(justPast));
 	memcpy(&negativeNotANumber, &negativeNotANumberBits, sizeof(negativeNotANumber));
+	float u = 0.0f, v = 0.0f;
 
 	Check(TextureCoordinateAccepted(false, 127.0f, 127.0f), "a corner at 127, 127, as most in the game's own levels are, is accepted");
 	Check(TextureCoordinateAccepted(false, -1800.0f, -4715.0f) && TextureCoordinateAccepted(false, 3857.0f, 3081.0f), "and so are the furthest in them, either way");
 	Check(TextureCoordinateAccepted(false, 0.5f, 63.25f), "and a place between whole texels");
-	Check(TextureCoordinateAccepted(false, furthest, -furthest), "and the furthest a corner can be, 16383 texels either way");
-	Check(!TextureCoordinateAccepted(false, justPast, 0.0f), "a u just past 16383 is refused: no corner can be that far");
-	Check(!TextureCoordinateAccepted(false, 0.0f, -justPast), "and a v just past it the other way");
-	Check(!TextureCoordinateAccepted(false, notANumber, 0.0f), "a u that isn't a number is refused");
-	Check(!TextureCoordinateAccepted(false, 0.0f, notANumber), "and a v");
-	Check(!TextureCoordinateAccepted(false, negativeNotANumber, 0.0f), "and one that isn't a number with its sign bit set");
-	Check(!TextureCoordinateAccepted(false, endless, 0.0f) && !TextureCoordinateAccepted(false, 0.0f, -endless), "and endless either way");
+	Check(TextureCoordinateLoadsAs(16384.0f, -2673928.0f, &u, &v) && u == 16384.0f && v == -2673928.0f && logLines == 0,
+		"a corner past the old 16383, and the widest tiling real maps use, 2,673,928, load unchanged, with nothing logged (R-RIF-2)");
+	Check(TextureCoordinateLoadsAs(furthest, -furthest, &u, &v) && u == furthest && v == -furthest && logLines == 0,
+		"and the furthest a corner can be, 2^24 texels either way, loads unchanged");
+	Check(TextureCoordinateLoadsAs(justPast, 0.0f, &u, &v) && u == furthest && v == 0.0f && LoggedOneFix("a texture corner's u"),
+		"a u just past 2^24 loads, put at 2^24, and the log says so once");
+	Check(TextureCoordinateLoadsAs(0.0f, -justPast, &u, &v) && u == 0.0f && v == -furthest && LoggedOneFix("a texture corner's v"),
+		"and a v just past it the other way, put at -2^24");
+	Check(TextureCoordinateLoadsAs(notANumber, 0.0f, &u, &v) && u == 0.0f && v == 0.0f && LoggedOneFix("a texture corner's u"),
+		"a u that isn't a number loads as 0, and the log says so");
+	Check(TextureCoordinateLoadsAs(0.0f, negativeNotANumber, &u, &v) && u == 0.0f && v == 0.0f && LoggedOneFix("a texture corner's v"),
+		"and a v that isn't a number with its sign bit set");
+	Check(TextureCoordinateLoadsAs(endless, 0.0f, &u, &v) && u == furthest && TextureCoordinateLoadsAs(0.0f, -endless, &u, &v) && v == -furthest,
+		"and endless either way loads at the bound by its sign");
 	Check(TextureCoordinateAccepted(true, 127.0f, 127.0f), "a sub-shape's corner at 127, 127 is accepted");
-	Check(!TextureCoordinateAccepted(true, notANumber, 0.0f), "and one that isn't a number is refused");
+	Check(TextureCoordinateAccepted(true, notANumber, 0.0f), "and one that isn't a number loads too, made 0 (R-RIF-2)");
 }
 
 // 47. A light scale: its mode, then six fractions (the prelight's multiplier, the level it starts above and what it adds, then the same three
@@ -5825,7 +6060,9 @@ static void TestWaypointRooms()
 	{
 		WaypointBox const huge = BoxWithAnAxis(0, -10, 2000000000, 0);
 		Check(!WaypointsAccepted(&huge, 1, NoScaleGiven, 1.0), "a corner too big for the game's whole numbers is refused, at scale 1");
-		Check(!WaypointsAccepted(&RoomyBox, 1, ScaleGiven, 1.5), "and a level scale over 1, which could make one too big, is refused, even with a roomy waypoint");
+		// A level scale over 1 is taken now: the setup holds each corner at the level's scale within 2^24, and the reader works the room
+		// out the same way (waypoint_room.h). (Changed 2026-11-14 by Melanikus for R-RIF-2: it was refused.)
+		Check(WaypointsAccepted(&RoomyBox, 1, ScaleGiven, 1.5), "and a level scale over 1 with a roomy waypoint is accepted, its corners held at that scale (R-RIF-2)");
 	}
 
 	// From one far corner of the level to the other, with its centre at its lowest corner, so its top corner is as far from its centre as a
