@@ -1,6 +1,8 @@
 // The fragment bounds test: a level can't make one break throw more pieces than the game can hold, can't give a sound a range the sound
 // code can't add up, and a fragment type made in code writes no bytes it never set.
 // Written 2026-12-05 for the AvP port.
+// Modified 2026-12-12 by Melanikus for the AvP port:
+//   4: a sound's range past FarthestPlace loads, held to it, where it refused the level (R-RIF-2; sound_range_test checks the value)
 //
 // WHAT IT TESTS
 //
@@ -19,7 +21,8 @@
 // 1. One piece's count, in FRAGDATA and in FRGTYPSC: 0 and 100 are kept; 101 and -1 refuse the level, and the log says which chunk.
 // 2. A shape's own pieces in all (SHPFRAGS): 100 pieces of one each are kept, 101 refuse; so do two pieces of 60 each.
 // 3. A fragment type's pieces in all (FRAGTYPE): four pieces of 25 each are kept; four of 26 each refuse.
-// 4. The four sound chunks: ranges of FarthestPlace are kept; one past it, or the largest number the file can give, refuses.
+// 4. The four sound chunks: ranges of FarthestPlace are kept; one past it, or the largest number the file can give, loads, held to
+//    FarthestPlace, and the log says which chunk.
 // 5. A fragment type made in code (SHPFRGTP, an editor's): the two spare numbers it writes are 0. Its maker set one of them from the
 //    other before the other was set, so a file saved with one carried whatever had been in that memory. The test makes it over
 //    memory that isn't 0, so that shows.
@@ -303,13 +306,13 @@ static void TestSoundRanges()
 		Check(Load() == 0, what);
 
 		PutSound(kind, farthest + 1, farthest);
-		snprintf(what, sizeof(what), "%s with its inner range at %u refuses the level", kind.name, farthest + 1);
-		Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
+		snprintf(what, sizeof(what), "%s with its inner range at %u loads, held to FarthestPlace", kind.name, farthest + 1);
+		Check(Load() == 0, what);
 		Check(strstr(lastLogLine, kind.name) != 0, "  and the level's log says which chunk");
 
 		PutSound(kind, 0, 0xFFFFFFFFu);
-		snprintf(what, sizeof(what), "%s with its outer range at 4294967295 refuses the level", kind.name);
-		Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
+		snprintf(what, sizeof(what), "%s with its outer range at 4294967295 loads, held to FarthestPlace too", kind.name);
+		Check(Load() == 0, what);
 	}
 }
 
