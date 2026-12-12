@@ -582,7 +582,7 @@
 		{"name":"PLACES: a track's last pivot isn't looked at","changes":[{"file":"3dc/win95/chunk_object.cpp","from":"\t\tCheckPlace(sections[i].pivot_end);\n","to":""}]},
 		{"name":"PLACES: an object's place on its track isn't looked at","changes":[{"file":"3dc/win95/chunk_object.cpp","from":"\t\tCheckPlace(sections[i].object_offset);\n","to":""}]},
 		{"name":"PLACES: an object's other places aren't looked at","changes":[{"file":"3dc/win95/chunk_object.cpp","from":"\t\tCheckPlace(locations[i].position);\n","to":""}]},
-		{"name":"PLACES: a level's light's place isn't looked at","changes":[{"file":"3dc/win95/chunk_light.cpp","from":"\tFixPlace(light.location, data, \"a light's place\");\n","to":""}]},
+		{"name":"PLACES: a level's light's place isn't looked at","changes":[{"file":"3dc/win95/chunk_light.cpp","from":"\tFixPlace(light.location, FarthestLevelLight, data, \"a light's place\");\n","to":""}]},
 		{"name":"PLACES: a sound's place isn't looked at","changes":[{"file":"3dc/win95/chunk_sound.cpp","from":"\tCheckPlace(position);\n","to":""}]},
 		{"name":"PLACES: a generator's place isn't looked at","changes":[{"file":"3dc/avp/win95/avp_chunk.cpp","from":"\tlocation = *((ChunkVectorInt*) data);\n\tCheckPlace(location);\n","to":"\tlocation = *((ChunkVectorInt*) data);\n"}]},
 		{"name":"PLACES: the player's start isn't looked at","changes":[{"file":"3dc/avp/win95/avp_chunk.cpp","from":"\tCHUNK_EXTRACT(moduleID,ObjectID)\n\tCheckPlace(location);\n","to":"\tCHUNK_EXTRACT(moduleID,ObjectID)\n"}]},

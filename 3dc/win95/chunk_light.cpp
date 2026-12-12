@@ -8,7 +8,7 @@
 //   a light's range outside 1 to 2^28 is put at the nearer end, and the level loads, with the log saying so (R-RIF-2, 2026-11-14)
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   one of a level's lights has to be inside the level, as CheckPlace in chunk.hpp says
-//   a level's light past the level along an axis is put at its edge, and the level loads, with the log saying so (R-RIF-2, FixPlace)
+//   a level's light past 2^25 along an axis is put there, and the level loads, with the log saying so (R-RIF-2, FixPlace)
 //   a light scale's six numbers have to be real numbers no bigger than 2^24 either way
 //   the two ways of applying a light scale, which nothing called, are gone (2026-11-14)
 
@@ -145,6 +145,13 @@ static void FixLightRange(int & range, const char * at, const char * what)
 	}
 }
 
+// How far a level's light may be from the level's middle along each of x, y and z: 2^25 millimetres, about 33.5 kilometres (the bounds trace's
+// bounds, 2026-11-14). A level's light is used only when its place, at the level's scale, is inside a module's box (object_setup.cpp),
+// and module boxes reach 2^25; what it's used for then works in fractions, or within the light's range and an object's size
+// (view.cpp, kshape.cpp). So 2^25 adds no new size anywhere. A light farther out along an axis is put at 2^25 on it (FixPlace,
+// chunk.hpp). The farthest in the game's own levels is 1,855,168, in Breakout; two community maps have lights 17.6 and 19.8 km out.
+static int const FarthestLevelLight = 1 << 25;
+
 Light_Chunk::Light_Chunk(Chunk_With_Children * parent, const char * data, size_t const /*size*/)
 : Chunk (parent, "STDLIGHT")
 {
@@ -152,7 +159,7 @@ Light_Chunk::Light_Chunk(Chunk_With_Children * parent, const char * data, size_t
 	data += 4;
 
 	light.location = *((ChunkVectorInt *) data);
-	FixPlace(light.location, data, "a light's place");
+	FixPlace(light.location, FarthestLevelLight, data, "a light's place");
 	data += sizeof(ChunkVectorInt);
 	
 	light.orientation = *((ChunkMatrix *) data);
