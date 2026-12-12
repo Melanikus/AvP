@@ -293,7 +293,7 @@ static std::string SessionKey(const char *name)
 // time of writing). False for one never checked, or changed.
 static bool CheckedBefore(CustomMapCheck *file)
 {
-	std::map<std::string, CustomMapCheck>::const_iterator const found = checksThisSession.find(SessionKey(file->name));
+	const auto found = checksThisSession.find(SessionKey(file->name));   // const first (CODING-STANDARD.md rule 1): Snyk Code reads this form
 
 	if (found == checksThisSession.end() || found->second.fileBytes != file->fileBytes || found->second.written != file->written)
 	{
