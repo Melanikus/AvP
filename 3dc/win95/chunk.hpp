@@ -39,6 +39,8 @@
 //   generator's turn)
 //   added FixRealNumberWithin, the one rule for putting a float a level gives where it's safe (R-RIF-2: a turn's parts, a texture
 //   corner's u and v)
+//   added FixSoundRange, which puts a sound's range past FarthestPlace there, and says so (R-RIF-2), in place of CheckSoundRange, which
+//   refused the level (2026-12-12)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -735,12 +737,6 @@ static int const MostPiecesFromOneBreak = 100;
 // isn't, the level is refused, and its log says why: what says whose number it is, naming its chunk. (Added 2026-12-05 for the AvP port.)
 bool CheckPieceCount(Chunk * where, long long pieces, char const * what);
 
-// Refuses the level, and its log says why, when a sound's range (how far off it starts to fade, or how far off it's heard) is farther
-// than FarthestPlace. The sound code keeps a range as a whole number and adds other distances to it, so it has to stay one the game can
-// hold, like a place. The largest in the game's own levels is 1,000,000. what says whose range it is, naming its chunk. (Added 2026-12-05
-// for the AvP port.)
-void CheckSoundRange(Chunk * where, unsigned long range, char const * what);
-
 // WHAT ONE LEVEL MAY SET ASIDE (added 2026-12-06 for the AvP port). Some chunks make lists whose sizes come from counts in the file,
 // and the lists take more memory than the file does: a decal kept from 1 byte of the file takes 60 (AVPDECAL), a list of texture
 // coordinates kept from 4 bytes takes 36 (SHPUVCRD), and every texture name, however short, is a block of memory of its own
@@ -848,6 +844,26 @@ inline void FixRealNumberWithin(float & value, float furthest, const char * at, 
 	if (wasBits != nowBits)
 	{
 		ReportFixedValue(what, at, was, value);
+	}
+}
+
+// How far a sound may reach, its inner and its outer range (how far off it starts to fade, and how far off it's heard), in millimetres:
+// FarthestPlace, 2^24, about 16.8 kilometres. The game makes a whole number of a range times the level's scale (projload.cpp,
+// object_setup.cpp) and adds other distances to it as it plays the sound (openal_audio.cpp), so a range has to stay one the game can
+// hold, like a place. The largest in the game's own levels is 1,000,000. A range is kept as a whole number with no sign, so it's never
+// below 0 (a negative number in the file reads as a huge one). One farther than FarthestPlace is put at FarthestPlace, before anything
+// uses it, and the level loads, with the log saying so: R-RIF-2 item 8 (RULINGS.md), ruled 2026-11-14, "We'll default the bad values to
+// their most likely meaning (max/min) and load the map", as narrowed 2026-12-12: the ruling gave 2^28, and the tighter bound the reader
+// has held a range to since 2026-12-05 (CheckSoundRange, which refused the level) is kept, as code since may count on it. at is where
+// the range's bytes are in the level being read; what says whose range it is, naming its chunk. (Added 2026-11-14 by Melanikus; at
+// FarthestPlace, in CheckSoundRange's place, since 2026-12-12.)
+inline void FixSoundRange(unsigned long & range, const char * at, const char * what)
+{
+	if (range > (unsigned long)FarthestPlace)
+	{
+		unsigned long const was = range;
+		range = (unsigned long)FarthestPlace;
+		ReportFixedValue(what, at, (double)was, (double)range);
 	}
 }
 

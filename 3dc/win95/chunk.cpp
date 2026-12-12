@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   CheckSoundRange is gone: a sound's range past FarthestPlace is put there by FixSoundRange (chunk.hpp), and the level loads (R-RIF-2)
 // Modified 2026-12-06 for the AvP port:
 //   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 //   a Debug build no longer stops on what a level file holds: lookup_single_child takes the first of two children of one name, as
@@ -256,20 +258,6 @@ bool CheckPieceCount(Chunk * where, long long pieces, char const * what)
 	         MostPiecesFromOneBreak);
 	RefuseTheLevel(where, line);
 	return false;
-}
-
-void CheckSoundRange(Chunk * where, unsigned long range, char const * what)
-{
-	if (range <= (unsigned long)FarthestPlace)
-	{
-		return;
-	}
-
-	char line[256];
-
-	snprintf(line, sizeof(line), "level: %s gives a sound range of %lu millimetres, where 0 to %d can be, so the level is refused", what,
-	         range, FarthestPlace);
-	RefuseTheLevel(where, line);
 }
 
 // What one level may set aside (chunk.hpp, WHAT ONE LEVEL MAY SET ASIDE). (Added 2026-12-06 for the AvP port.)

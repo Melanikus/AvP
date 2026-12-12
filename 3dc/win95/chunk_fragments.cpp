@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a break's sound's ranges past FarthestPlace are put there, and the level loads, saying so (R-RIF-2): they refused it
 // Modified 2026-12-06 for the AvP port:
 //   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
@@ -205,13 +207,11 @@ Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk(Chunk_With_Children* const 
 	// The file keeps each as 4 bytes, so each is read as 4 bytes (uint32_t). An unsigned long is 4 bytes in Windows, 32-bit or 64-bit,
 	// but 8 on some other 64-bit systems, where reading one here would take in the next number's bytes too.
 	inner_range=*(uint32_t const *)data;
+	FixSoundRange(inner_range, data, "a break's sound's inner range (FRGSOUND)");
 	data+=4;
 	outer_range=*(uint32_t const *)data;
+	FixSoundRange(outer_range, data, "a break's sound's outer range (FRGSOUND)");
 	data+=4;
-
-	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
-	CheckSoundRange(this, inner_range, "a break's sound (FRGSOUND)");
-	CheckSoundRange(this, outer_range, "a break's sound (FRGSOUND)");
 
 	max_volume=*(int*)data;
 	data+=4;
