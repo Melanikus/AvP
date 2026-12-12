@@ -13,9 +13,28 @@
 
 #include "TextureManager.h"
 
-// Finds the custom maps made for single player, sorted by name. Each call finds them afresh, so a map added while the game runs shows
-// up the next time the menu is opened.
+// Finds the custom maps made for single player, sorted by name, the whole list before it returns. Each call looks in the folder afresh, so a
+// map added while the game runs shows up the next time the menu is opened. A map checked before while the game runs, whose file has the same
+// size and time of writing, isn't read again (see THE SESSION'S CHECKS below).
 void CustomMaps_Find(void);
+
+// THE LIST MADE WHILE THE PAGE IS UP (added 2026-12-12 for the AvP port). Each map is read whole and unpacked to tell what it is, which is
+// slow: 207 maps, 315 MB, took 1.9 s (measured 2026-12-12), and the page stood still that long each time it opened. So the Custom maps page
+// uses these two in place of CustomMaps_Find:
+// - CustomMaps_StartFinding looks in the folder (a few ms), and puts every map checked before on the list at once. The rest are read and
+//   checked on a thread of their own.
+// - CustomMaps_KeepFinding, called each frame the page is up, adds the maps checked since. True when the list changed: the maps' numbers may
+//   have moved, and the names CustomMaps_Name gave may have moved in memory, so anything holding them asks again.
+// - CustomMaps_StillFinding: whether maps are still being checked, or checked and not yet added.
+// - CustomMaps_CheckAhead: the main menus call it as they come up. It looks in the folder and checks the maps not checked yet on the same
+//   thread, with no list made, so the page has them all when it opens. Nothing happens while the thread is still checking.
+// THE SESSION'S CHECKS: what a map was found to be is kept while the game runs, with its file's size and time of writing (to the second,
+// as the C library's listing gives it), and a file with the same name, size and time isn't read again. Nothing is kept between runs of the
+// game, and playing a map still reads and checks it whole.
+void CustomMaps_StartFinding(void);
+bool CustomMaps_KeepFinding(void);
+bool CustomMaps_StillFinding(void);
+void CustomMaps_CheckAhead(void);
 
 // How many were found, and each one's name: NULL for a number that isn't one of them
 int CustomMaps_Count(void);

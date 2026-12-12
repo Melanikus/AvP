@@ -15,6 +15,10 @@
 // - a folder with a level's name.
 // Each must be listed, or left out with the right words in the log, once however often the list is made. The pictures come from a
 // stand-in for the game's picture reader, so one can be too big without making a real picture.
+// Added 2026-12-12 for the AvP port: a map checked once isn't read again while the game runs, unless its file changed (the Custom maps
+// page read every map each time it opened, 1.9 s with a player's 207 maps). The stand-in for the game's file opening counts the maps
+// opened. And the page's own way: the maps checked before listed at once, the rest as the checking thread checks them, and the main
+// menus' check ahead.
 //
 // HOW IT RUNS
 //
@@ -26,8 +30,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <atomic>
+#include <chrono>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "custom_maps.h"
@@ -80,9 +87,14 @@ extern "C" void *AllocMem(size_t size)
 	return memory;
 }
 
+// How many times the game's code opened a map's file, to check it or to sum it (custom_maps.cpp opens nothing else through avp_fopen).
+// Counted so that two threads can count at once.
+static std::atomic<int> mapFilesOpened(0);
+
 // The game opens its files by a path from its own folder. The test works from inside its own folder, so this is the plain fopen.
 FILE *avp_fopen(const char *name, const char *mode)
 {
+	mapFilesOpened++;
 	return fopen(name, mode);
 }
 
@@ -206,7 +218,8 @@ static Bytes Packed(const Bytes &level)
 	return out;
 }
 
-static const char *const kFiles[] = { "Ab.rif", "A_b.rif", "Gamma.rif", "Delta.rif", "Short.rif", "Huge.rif", "Bigpack.rif", "a.b.rif" };
+static const char *const kFiles[] = { "Ab.rif", "A_b.rif", "Gamma.rif", "Delta.rif", "Short.rif", "Huge.rif", "Bigpack.rif", "a.b.rif",
+	"Epsilon.rif", "Zeta.rif", "Eta.rif" };
 
 // The folder is made beside the program, wherever that is (the program's own path is the first thing it's given), and the test
 // works from inside it, as the game works from inside its own folder.
@@ -394,6 +407,114 @@ static void TestPictures()
 	Check(releases[11] == 1 && releases[12] == 1, "forgetting the pictures lets go of each shown one, once");
 }
 
+// THE SESSION'S CHECKS (added 2026-12-12 for the AvP port): the Custom maps page read and unpacked every map each time it opened, and stood
+// still 1.9 s with a player's 207 maps (measured 2026-12-12). A map checked once isn't read again while the game runs, unless its file
+// changed: another size or time of writing.
+static void TestTheSessionsChecks()
+{
+	puts("A map checked once isn't read again while the game runs:");
+
+	CustomMaps_Find();
+	mapFilesOpened = 0;
+	CustomMaps_Find();
+
+	Check(mapFilesOpened == 0 && CustomMaps_Count() == 2,
+	      "making the list again reads no map, and finds the same two (" + std::to_string(mapFilesOpened.load()) + " opened)");
+
+	// Gamma, a multiplayer map, becomes one for single player, packed: another size
+	Write("avp_rifs\\Custom\\Gamma.rif", Packed(Level(false)));
+	mapFilesOpened = 0;
+	CustomMaps_Find();
+
+	Check(mapFilesOpened == 1 && CustomMaps_Count() == 3 && CustomMaps_Named("Gamma", 6) >= 0,
+	      "a map whose file changed is read again, alone, and listed as it is now (" + std::to_string(mapFilesOpened.load()) + " opened)");
+
+	Write("avp_rifs\\Custom\\Gamma.rif", Level(true));
+	CustomMaps_Find();
+
+	Check(CustomMaps_Count() == 2 && CustomMaps_Named("Gamma", 6) == -1, "and changed back, it's left out again");
+}
+
+// Takes the maps the checking thread has checked, as the page does each frame (here each millisecond), until it's done, for at most
+// 10 s: true when the list changed
+static bool KeepFindingUntilDone()
+{
+	bool changed = false;
+
+	for (int frame = 0; frame < 10000 && CustomMaps_StillFinding(); frame++)
+	{
+		changed = CustomMaps_KeepFinding() || changed;
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+
+	return CustomMaps_KeepFinding() || changed;
+}
+
+// Waits, for at most 10 s, until the game's code has opened this many map files: the checking thread has begun its last map, which a stop
+// lets it finish
+static void WaitForOpened(int opened)
+{
+	for (int wait = 0; wait < 10000 && mapFilesOpened < opened; wait++)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+}
+
+// THE LIST MADE WHILE THE PAGE IS UP (added 2026-12-12 for the AvP port; custom_maps.h): the maps checked before are listed at once, the
+// rest join the list as the checking thread checks them, and the main menus check the new ones ahead
+static void TestThePageList()
+{
+	puts("The Custom maps page's list, made while the page is up:");
+
+	CustomMaps_Find();
+	mapFilesOpened = 0;
+	CustomMaps_StartFinding();
+
+	Check(mapFilesOpened == 0 && CustomMaps_Count() == 2 && !CustomMaps_StillFinding(),
+	      "with every map checked before, the whole list is there at once, and no map is read");
+
+	// A new map: listed once the thread has checked it, and the list says it changed
+	Write("avp_rifs\\Custom\\Epsilon.rif", Level(false));
+	mapFilesOpened = 0;
+	CustomMaps_StartFinding();
+
+	bool const changed = KeepFindingUntilDone();
+
+	Check(changed && CustomMaps_Count() == 3 && CustomMaps_Named("Epsilon", 8) == 2 && !CustomMaps_StillFinding(),
+	      "a map not checked yet joins the list, in its place by name, once the thread has checked it");
+	Check(mapFilesOpened == 1, "and only it is read (" + std::to_string(mapFilesOpened.load()) + " opened)");
+	Check(!KeepFindingUntilDone(), "with nothing more to check, the list doesn't change");
+
+	// A Find while the thread checks: it stops the thread after the map it's on, keeps what it checked, and gives the whole list
+	Write("avp_rifs\\Custom\\Zeta.rif", Level(false));
+	mapFilesOpened = 0;
+	CustomMaps_StartFinding();
+	CustomMaps_Find();
+
+	Check(CustomMaps_Count() == 4 && CustomMaps_Named("Zeta", 5) >= 0 && !CustomMaps_StillFinding() && mapFilesOpened == 1,
+	      "a Find while the thread checks gives the whole list, each map read once (" + std::to_string(mapFilesOpened.load()) + " opened)");
+
+	// Checked ahead, as the main menus come up: the list is left as it is, and the page then has the new map at once
+	Write("avp_rifs\\Custom\\Eta.rif", Level(false));
+	mapFilesOpened = 0;
+	CustomMaps_CheckAhead();
+
+	Check(CustomMaps_Count() == 4, "checking ahead leaves the list as it is");
+
+	WaitForOpened(1);
+	CustomMaps_StartFinding();
+
+	Check(CustomMaps_Count() == 5 && CustomMaps_Named("Eta", 4) >= 0 && !CustomMaps_StillFinding() && mapFilesOpened == 1,
+	      "and the page lists the map checked ahead at once, read once (" + std::to_string(mapFilesOpened.load()) + " opened)");
+
+	remove("avp_rifs\\Custom\\Epsilon.rif");
+	remove("avp_rifs\\Custom\\Zeta.rif");
+	remove("avp_rifs\\Custom\\Eta.rif");
+	CustomMaps_Find();
+
+	Check(CustomMaps_Count() == 2, "and the maps taken away are gone from the next list");
+}
+
 int main(int argc, char **argv)
 {
 	(void)argc;
@@ -404,6 +525,8 @@ int main(int argc, char **argv)
 	TestNamesAndLoading();
 	TestSizeAndSum();
 	TestPictures();
+	TestTheSessionsChecks();
+	TestThePageList();
 
 	Check(!CustomMaps_Playing(), "nothing is being played until a map is started");
 	CustomMaps_SetPlaying(true);
