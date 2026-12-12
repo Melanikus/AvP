@@ -610,7 +610,7 @@ void HandleLightElementSystem(void)
 				break;
 		}
 
-		lightPtr->BrightnessOverRange = DIV_FIXED(MUL_FIXED(lightPtr->LightBright,LightScale),lightPtr->LightRange);
+		lightPtr->BrightnessOverRange = BrightnessOverRangeHeld(MUL_FIXED(lightPtr->LightBright,LightScale), lightPtr->LightRange);
 		
 		if (lightElementPtr->LifeTime<=0)
 		{
