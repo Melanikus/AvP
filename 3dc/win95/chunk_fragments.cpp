@@ -1,6 +1,8 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
 //   a break's sound's ranges past FarthestPlace are put there, and the level loads, saying so (R-RIF-2): they refused it
+//   a break's sound with no file name is no sound, and the level loads, saying so (R-RIF-2): it refused it, and the writer writes
+//   no name as 4 zero bytes, as NameBytesInChunk and FillNameInChunk (chunk.hpp) do for every name
 // Modified 2026-12-06 for the AvP port:
 //   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
@@ -220,8 +222,19 @@ Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk(Chunk_With_Children* const 
 	pad=*(int*)data;
 	data+=4;
 
-	wav_name=CopyNameFromChunk(chunk_start,chunk_bytes,data);
+	// A level file can end the chunk here, with no file name at all: maps the community made have a break's sound of 20 bytes, its
+	// numbers and nothing after them. Its name was copied as one that has to be there, which refused the level. Here no name is no
+	// sound: GetSoundForMainRif (object_setup.cpp) loads none for it, and a break plays a sound only when one loaded (bh_debris.cpp).
+	// Reading it so is our choice for R-RIF-2 (RULINGS.md, 2026-11-14: "We'll default the bad values to their most likely meaning
+	// (max/min) and load the map"), made 2026-12-12; the words don't say what a missing name means. (Changed 2026-12-12.)
+	wav_name=CopyOptionalNameFromChunk(chunk_start,chunk_bytes,data);
 
+	// The log says so only when the chunk ended before any name, the case that refused the level: an empty name, as the writer below
+	// writes for none, is a sound left blank, and loads as it always did.
+	if (!wav_name && chunk_bytes <= 20)
+	{
+		ReportLeftOut("a break's sound (FRGSOUND)", chunk_start, "has no file name, so the break plays no sound");
+	}
 }
 
 Fragment_Type_Sound_Chunk::~Fragment_Type_Sound_Chunk()
@@ -249,14 +262,15 @@ void Fragment_Type_Sound_Chunk::fill_data_block(char* data_start)
 	*(int*)data_start=pad;
 	data_start+=4;
 
-	memcpy(data_start,wav_name,strlen(wav_name)+1);
+	// no name is written as 4 zero bytes, which the reader takes for no name (changed 2026-12-12: strlen of no name stopped the program)
+	FillNameInChunk(data_start,wav_name);
 
 }
 
 size_t Fragment_Type_Sound_Chunk::size_chunk()
 {
 	chunk_size=12+20;
-	chunk_size+=(strlen(wav_name)+4)&~3;
+	chunk_size+=NameBytesInChunk(wav_name);   // what FillNameInChunk writes for it, 4 bytes for no name (changed 2026-12-12)
 	return chunk_size;
 }
 

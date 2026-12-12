@@ -55,7 +55,7 @@ public:
 	size_t size_chunk ();
 	void fill_data_block (char * data_start);
 	
-	char* wav_name;
+	char* wav_name;   // 0 for no sound: a level can give none (added 2026-12-12 for the AvP port)
 	unsigned long inner_range;
 	unsigned long outer_range;
 	int max_volume;

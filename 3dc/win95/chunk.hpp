@@ -41,6 +41,8 @@
 //   corner's u and v)
 //   added FixSoundRange, which puts a sound's range past FarthestPlace there, and says so (R-RIF-2), in place of CheckSoundRange, which
 //   refused the level (2026-12-12)
+//   added ReportLeftOut, which writes to the log a piece of a level left out as the level loads, and where it was (R-RIF-2) (2026-12-12)
+//   a name with no end inside its chunk says so in the log as the level is refused (RefuseNameWithNoEnd): it said nothing (2026-12-12)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -424,6 +426,11 @@ extern size_t Level_Being_Read_Bytes;
 // field's bytes are in the level being read, or 0 for a value held as the level is set up, which has no place in the file (level_scale.h).
 void ReportFixedValue(const char * what, const void * at, double was, double now);
 
+// Writes to the log a piece of the level that is left out, as the level loads without it (R-RIF-2). what names the piece in plain words
+// (the code's own, never anything from the level); at is where its bytes are in the level being read, as for ReportFixedValue; and why
+// says what is wrong with it and what the game does in its place. (Added 2026-12-12 for the AvP port.)
+void ReportLeftOut(const char * what, const void * at, const char * why);
+
 // A chunk's children sit one after another inside it. Each child starts with a 12-byte header, an 8-byte name and then
 // its own size, and that size counts the header. All of this comes from the file, so before a child is used the
 // loaders ask this function whether it can be real: there must be room left for a header, the size must at least hold
@@ -525,6 +532,11 @@ inline int NameLengthInChunk(char const * name, size_t bytes_left)
 // and how many bytes it holds. name is where in it the name begins. A name ends at a zero byte, and this only looks for one inside the chunk, so it never goes on
 // into whatever comes after. If there isn't one, the file is refused, and the name comes back empty, so the code after this needs no special case. length, if it's
 // asked for, gets how long the name is, not counting its zero byte.
+//
+// A refused name says so in the level's log, with where it begins (RefuseNameWithNoEnd, chunk.cpp). It said nothing, so a level refused
+// for a name gave no reason anywhere. (Changed 2026-12-12 for the AvP port.)
+void RefuseNameWithNoEnd(const void * at);
+
 inline char * CopyNameFromChunk(char const * start, size_t size, char const * name, size_t * length = 0)
 {
 	size_t const used = (size_t)(name - start);
@@ -532,7 +544,7 @@ inline char * CopyNameFromChunk(char const * start, size_t size, char const * na
 
 	if (found < 0)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseNameWithNoEnd(name);
 	}
 
 	size_t const bytes = found < 0 ? 0 : (size_t)found;

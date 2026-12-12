@@ -14,6 +14,9 @@
 //    game's own largest, 1,000,000, and FarthestPlace itself load as they are, with nothing logged.
 // 5. At the level's scale (level_scale.h): a sound's range of FarthestPlace at a scale of 10 is held to FarthestPlace, and logged; a
 //    light's range is held to 2^28 only, as before; a sound's range of 1,000,000 at a scale of 0.45 is 450,000, with nothing logged.
+// 6. A break's sound (FRGSOUND) of 20 bytes, its numbers and no file name after them, as ten maps in the community's pack give it
+//    (FuryB.RIF and TheRut.rif among them), loads with no sound, and the log says so once; written back, it is 36 bytes, the same 20
+//    and no name as 4 zero bytes; and read again, it loads with no sound and nothing logged. It refused the level. (Added 2026-12-12.)
 // The bytes are built in memory. No level file is written or read.
 
 #include <stdio.h>
@@ -207,6 +210,43 @@ int main()
 	ForgetTheLog();
 	Check(ScaledSoundRangeWithin(1000000.0, 0.45, "a sound's range, at the level's scale") == 450000ul && lines == 0,
 		"a sound's range of 1,000,000 at a scale of 0.45 is 450,000, with nothing logged");
+
+	puts("6. a break's sound with no file name");
+	{
+		// its ranges 5000 and 40000, a loudness of 127, a pitch and a spare number of 0, and the chunk ends: 20 bytes, 64 of padding after
+		std::vector<char> data(20 + 64, 0);
+		uint32_t const numbers[] = { 5000, 40000, 127, 0, 0 };
+
+		memcpy(&data[0], numbers, sizeof(numbers));
+		ForgetTheLog();
+
+		File_Chunk file;
+		Parent_File = &file;
+
+		std::unique_ptr<Fragment_Type_Sound_Chunk> const sound(new Fragment_Type_Sound_Chunk(&file, &data[0], 20));
+		Check(file.error_code == 0 && !sound->wav_name && sound->inner_range == 5000 && sound->outer_range == 40000 &&
+		      LoggedOnce("a break's sound (FRGSOUND)") && LoggedOnce("has no file name, so the break plays no sound"),
+		      "20 bytes with no file name load, with no sound and its numbers as the file gives them, and the log says so once");
+
+		// written back: the 12-byte heading, the same 20 bytes, and 4 zero bytes for no name
+		size_t const size = sound->size_chunk();
+		std::unique_ptr<char[]> const written(sound->make_data_block_from_chunk());
+		char const noName[4] = {};
+		bool const back = size == 36 && written && memcmp(&written[0], "FRGSOUND", 8) == 0 && memcmp(&written[12], &data[0], 20) == 0 &&
+		                  memcmp(&written[32], noName, 4) == 0;
+
+		Check(back, "written back, it is 36 bytes: the same 20, and no name as 4 zero bytes");
+
+		if (back)
+		{
+			ForgetTheLog();
+
+			std::unique_ptr<Fragment_Type_Sound_Chunk> const again(new Fragment_Type_Sound_Chunk(&file, &written[12], 24));
+			Check(file.error_code == 0 && !again->wav_name && lines == 0, "and read again, it loads with no sound, and nothing logged");
+		}
+
+		Parent_File = 0;
+	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;

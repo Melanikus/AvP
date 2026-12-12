@@ -1,6 +1,8 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
 //   CheckSoundRange is gone: a sound's range past FarthestPlace is put there by FixSoundRange (chunk.hpp), and the level loads (R-RIF-2)
+//   added ReportLeftOut, for a piece of a level left out as the level loads (R-RIF-2), and RefuseNameWithNoEnd, which says in the
+//   log why a name refused the level; ReportFixedValue finds a place in the level the way they do (PlaceInLevel)
 // Modified 2026-12-06 for the AvP port:
 //   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 //   a Debug build no longer stops on what a level file holds: lookup_single_child takes the first of two children of one name, as
@@ -49,19 +51,32 @@ Chunk * Parent_File;
 const char * Level_Being_Read = 0;
 size_t Level_Being_Read_Bytes = 0;
 
-void ReportFixedValue(const char * what, const void * at, double was, double now)
+// Writes where at is in the level being read into place, which holds bytes: "byte N", or "an unknown place". (Moved out of
+// ReportFixedValue 2026-12-12 for the AvP port, for the other lines that say where in a level something is.)
+static void PlaceInLevel(const void * at, char * place, size_t bytes)
 {
 	// The place is worked out only for bytes inside the level being read, compared as addresses, so a pointer from anywhere else is
 	// never turned into a place. The level's first 12 bytes are its heading, which the loader reads before the rest.
-	char place[64] = "an unknown place";
 	uintptr_t const start = (uintptr_t)Level_Being_Read;
 	uintptr_t const field = (uintptr_t)at;
 
 	if (Level_Being_Read && field >= start && field - start < Level_Being_Read_Bytes)
 	{
-		_snprintf(place, sizeof(place) - 1, "byte %llu", (unsigned long long)(field - start) + 12ull);
-		place[sizeof(place) - 1] = 0;
+		_snprintf(place, bytes - 1, "byte %llu", (unsigned long long)(field - start) + 12ull);
 	}
+	else
+	{
+		_snprintf(place, bytes - 1, "an unknown place");
+	}
+
+	place[bytes - 1] = 0;
+}
+
+void ReportFixedValue(const char * what, const void * at, double was, double now)
+{
+	char place[64];
+
+	PlaceInLevel(at, place, sizeof(place));
 
 	// A value held as the level is set up (at the level's scale, level_scale.h) is no longer in the file's bytes: no place is given
 	char line[300];
@@ -79,6 +94,31 @@ void ReportFixedValue(const char * what, const void * at, double was, double now
 
 	line[sizeof(line) - 1] = 0;
 	LogErrorStringC(line);
+}
+
+// A piece of the level left out as it loads (chunk.hpp). (Added 2026-12-12 for the AvP port.)
+void ReportLeftOut(const char * what, const void * at, const char * why)
+{
+	char place[64];
+	char line[300];
+
+	PlaceInLevel(at, place, sizeof(place));
+	_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, %s", what ? what : "a piece", place,
+		why ? why : "is left out");
+	line[sizeof(line) - 1] = 0;
+	LogErrorStringC(line);
+}
+
+// A name with no zero byte before its chunk ends (CopyNameFromChunk, chunk.hpp): the level is refused through the file being read,
+// as it was, and the log says why. (Added 2026-12-12 for the AvP port.)
+void RefuseNameWithNoEnd(const void * at)
+{
+	char place[64];
+	char line[200];
+
+	PlaceInLevel(at, place, sizeof(place));
+	snprintf(line, sizeof(line), "level file: a name, at %s of the level, has no end before its chunk's, so the level is refused", place);
+	RefuseTheLevel(0, line);
 }
 
 // Non class functions ( only one as yet )
