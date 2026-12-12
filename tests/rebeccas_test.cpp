@@ -50,6 +50,7 @@
 #include <string.h>
 #include <string>
 #include <limits>
+#include <vector>
 
 #include "chunk.hpp"
 #include "chunk_type.hpp"
@@ -5078,6 +5079,42 @@ static void TestPlaces()
 			"one a millimetre past 2^25 loads, put at 2^25, and the log says so once");
 		Check(LevelLightLoadsAs(PlaceAt(0, (int)0x80000000, 0), &now) && SamePlace(now, 0, -farthestLight, 0) && LoggedOneFix("is now -33554432"),
 			"one as far the other way as a number holds loads, put at -2^25");
+	}
+
+	// A level writes the first MostHeldLinesPerLevel lines of values held, then one that says the rest aren't written, and when its file
+	// is let go, how many there were. A community map, LabsB.RIF, wrote 24,244 such lines each time it loaded. Here one file has 25
+	// lights past 2^25, one value held each. (Added 2026-12-12 for the AvP port.)
+	{
+		int const lights = MostHeldLinesPerLevel + 5;
+		int linesWhileRead = 0;
+		bool saidTheRestArentWritten = false;
+
+		{
+			File_Chunk file;
+			Parent_File = &file;
+			ForgetTheLog();
+
+			std::vector<std::unique_ptr<Light_Chunk>> made;
+			alignas(int) static char bytes[128];
+
+			for (int i = 0; i < lights; i++)
+			{
+				memset(bytes, 0, sizeof(bytes));
+				PutNumber(bytes, offsetof(Light_Data, range), 10000);
+				PutPlace(bytes + offsetof(Light_Data, location), PlaceAt((1 << 25) + 1 + i, 0, 0));
+				made.emplace_back(new Light_Chunk(&file, bytes, sizeof(Light_Data)));
+			}
+
+			linesWhileRead = logLines;
+			saidTheRestArentWritten = logLastLine.find("the rest aren't written") != std::string::npos;
+			made.clear();
+			Parent_File = 0;
+		}
+
+		Check(linesWhileRead == MostHeldLinesPerLevel + 1 && saidTheRestArentWritten,
+			"a file of 25 lights past 2^25 writes 20 lines of them, and one more that says the rest aren't written");
+		Check(logLines == MostHeldLinesPerLevel + 2 && logLastLine.find("level file: 25 values held and pieces left out in all") == 0,
+			"  and, let go, one that says there were 25 in all");
 	}
 }
 

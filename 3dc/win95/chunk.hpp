@@ -43,6 +43,8 @@
 //   refused the level (2026-12-12)
 //   added ReportLeftOut, which writes to the log a piece of a level left out as the level loads, and where it was (R-RIF-2) (2026-12-12)
 //   a name with no end inside its chunk says so in the log as the level is refused (RefuseNameWithNoEnd): it said nothing (2026-12-12)
+//   added MostHeldLinesPerLevel: a level writes that many lines of values held and pieces left out, and then says how many more there
+//   were (2026-12-12)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -430,6 +432,13 @@ void ReportFixedValue(const char * what, const void * at, double was, double now
 // (the code's own, never anything from the level); at is where its bytes are in the level being read, as for ReportFixedValue; and why
 // says what is wrong with it and what the game does in its place. (Added 2026-12-12 for the AvP port.)
 void ReportLeftOut(const char * what, const void * at, const char * why);
+
+// The most lines one level writes in its log with ReportFixedValue and ReportLeftOut. A level can hold many values: a community map,
+// LabsB.RIF, wrote 24,244 such lines each time it loaded, and a file made to could write one for every value it gives, each line going
+// to disk as it's written (logString.cpp). Past this, the rest are counted and not written: one line says so, and when the level's
+// file is let go (Chunk::~Chunk) one more says how many there were in all. The count starts again with each file made (a chunk with
+// no parent). The bound is ours, chosen 2026-12-12 for R-RIF-2, the same as MostRefusalLinesPerFile. (Added 2026-12-12 for the AvP port.)
+static int const MostHeldLinesPerLevel = 20;
 
 // A chunk's children sit one after another inside it. Each child starts with a 12-byte header, an 8-byte name and then
 // its own size, and that size counts the header. All of this comes from the file, so before a child is used the
