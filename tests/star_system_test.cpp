@@ -1271,7 +1271,7 @@ static void TestSunCovered()
 	      "two bodies covering its two sides, not overlapping each other there: the two lenses added (within 0.02)");
 }
 
-// LAYOUT 3 (2026-12-08; the table agreed that day, AvP-docs/tools/vasquez/star/layout3-table-20261208.txt): a body 148 bytes, its four new numbers at 132
+// LAYOUT 3 (2026-12-08; the table agreed that day): a body 148 bytes, its four new numbers at 132
 // to 147 (a pulsar's turns a minute and its beams, a planet's or a moon's air and its tint), and two new kinds: the BLACK HOLE (4), which is the sun, one at
 // most, round the middle, lighting nothing; and the PULSAR (5), one at most, never the sun. The numbers are this file's own, so the rows run on a layout-2
 // reader too (red), and match the reader's own once it knows them (static_assert in TestLayout3)

@@ -36,6 +36,8 @@
 //   the level editor's views for the live plot: R_SetEditorWorldLinesSlot, R_EditorFlushWorldWithLines, R_SetEditorFinalLinesSlot, R_EditorClearBox
 // Modified 2026-12-09 for the AvP port:
 //   the level editor's plain polygons painted white: R_SetEditorPlainWhite
+// Modified 2026-12-11 for the AvP port:
+//   the level editor's 3D view: R_SetEditorMainViewport refuses a box starting left of or above the window
 
 #ifndef _renderer_h_
 #define _renderer_h_
@@ -230,6 +232,8 @@ int R_EditorTriangleGroupPixels(int group);
 // The level editor's 3D view in a box of the window, not the whole of it (the bottom right quarter of the three-view layout): the world's drawings go into
 // that box of the window (x, y, width, height in pixels), with the projection's aspect made the box's own; the screen lists (HUD, panels) still go over the whole
 // window. Off (on false) puts the game's own projection back. Only the editor sets it. Added 2026-11-15 by Melanikus (Dietrich) for the AvP port.
+// A box under 16 by 12, or starting left of or above the window (x or y under 0), is taken as off: the per-pixel lights divide by the box's width plus
+// twice its left (pixel_lights.cpp SetScreenConstant). (Modified 2026-12-11 for the AvP port.)
 void R_SetEditorMainViewport	(bool on, int x, int y, int width, int height);
 // Editor-only: draws everything waiting in the lists NOW, into the box set by R_SetEditorMainViewport, and starts them again (the frame stays open). The editor's split screen draws each extra
 // camera's world this way inside one frame, then the main view as usual. Does nothing when no frame is open.
@@ -247,14 +251,14 @@ void R_SetEditorFinalLinesSlot	(int slot);
 // Clears this box of the window now (x, y, width, height in pixels), colour (ARGB) AND depth, so a view drawn after the main view isn't hidden by the main view's walls.
 // Only in an open frame, only inside the window. For the live plot: the main view flushed with its lines, then this box cleared, then the inset drawn into it.
 void R_EditorClearBox			(int x, int y, int width, int height, unsigned int colour);
-// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): R_EditorClearBox also empties the surface pictures in the box when they already hold the main
+// Added 2026-12-08 for the AvP port (the level editor's ground inset): R_EditorClearBox also empties the surface pictures, whole, when they already hold the main
 // view's walls, so a view drawn there finds no surface of the main view's. And the world's triangles in two slots, as the lines: slot 0 is R_SetEditorWorldTriangles'
 // own, drawn with the drawing that draws slot 0's lines; slot 1 is for a view drawn after the main view, drawn with that view (R_SetEditorFinalLinesSlot(1)).
 void R_SetEditorWorldTrianglesSlot	(int slot, const EditorWorldTriangle *triangles, int count);
-// A PROOF, NEVER MERGED: while a view drawn after the main one (R_EditorClearBox before it) is drawn into its box, that box (x, y, width, height in pixels):
+// Added 2026-12-08 for the AvP port, for the level editor's ground inset: while a view drawn after the main one (R_EditorClearBox before it) is drawn into its box, that box (x, y, width, height in pixels):
 // the per-pixel lights turn its pixels into rays by it (pixel_lights.cpp SetScreenConstant). false otherwise
 bool R_EditorLaterViewBox		(int box[4]);
-// A PROOF, NEVER MERGED (2026-12-08): how many frames the sun's label (sun_light.h SunLight_Label, DrawTheSunsLabel) has been drawn in since the start, for a tool
+// Added 2026-12-08 for the AvP port: how many frames the sun's label (sun_light.h SunLight_Label, DrawTheSunsLabel) has been drawn in since the start, for a tool
 // that must never show it; held at a billion
 int R_SunLabelFramesDrawn		();
 // The level editor's Untextured: every polygon of the level is drawn with one plain texel of the colour given (ARGB), so it is as the level's light makes it,

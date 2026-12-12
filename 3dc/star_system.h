@@ -77,7 +77,7 @@ namespace StarSystem
 	int const kPictureNameBytes = 32;
 	int const kLayout1BodyBytes = 100;
 	int const kLayout2BodyBytes = kPictureAt + kPictureNameBytes;     // 132
-	// layout 3 from here (2026-12-08, the table agreed that day: AvP-docs/tools/vasquez/star/layout3-table-20261208.txt). Each is 0 for every kind it
+	// layout 3 from here (2026-12-08, the table agreed that day). Each is 0 for every kind it
 	// isn't said for (Read refuses anything else), and a layout-2 body reads all four as 0
 	int const kPulseTurnsAt = 132;       // a pulsar's turns a minute, kFewestPulseTurns to kMostPulseTurns
 	int const kBeamsAt = 136;            // a pulsar's beams: 0 off, 1 on

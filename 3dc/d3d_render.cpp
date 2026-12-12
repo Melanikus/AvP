@@ -1,4 +1,8 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-11 for the AvP port:
+//   the level editor's box for its 3D view is refused when it starts left of or above the window (R_SetEditorMainViewport): the per-pixel
+//   lights divide by the box's width plus twice its left (pixel_lights.cpp SetScreenConstant); the surface pictures' emptying for a view
+//   drawn after the main one is named for what it does, the whole pictures (EmptyThePictures)
 // Modified 2026-12-08 for the AvP port:
 //   a list drawn early keeps its walls for the shoulder lamp when the lamp could be drawn this frame, which is known before the world is
 //   drawn, not when it was asked for, which comes only after (SurfacePicturesMayBeDrawnThisFrame); the report's label says its corners
@@ -490,7 +494,7 @@ struct EditorLineSlot;
 static void DrawEditorWorldLines(EditorLineSlot &slot);
 static void DrawEditorWorldTriangles();
 static std::vector<EditorWorldTriangle> editorWorldTriangles;   // R_SetEditorWorldTriangles: the level editor's filled flat triangles in the 3D view (empty in the game)
-static std::vector<EditorWorldTriangle> editorWorldTrianglesLater;   // A PROOF, NEVER MERGED: R_SetEditorWorldTrianglesSlot(1, ...), for a view drawn after the main one
+static std::vector<EditorWorldTriangle> editorWorldTrianglesLater;   // added 2026-12-08 for the AvP port, for the level editor's ground inset: R_SetEditorWorldTrianglesSlot(1, ...), for a view drawn after the main one
 static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups);
 // THE LEVEL EDITOR'S LINES, ONE LIST A VIEW (Frost 2026-11-21, the owner's live plot: "I want to see the modules updating on the map as they are build and the little image
 // should show progress as volumes are being placed on it"). Slot 0 is R_SetEditorWorldLines' own list, as before; slot 1 is a second list for a view drawn after the main view
@@ -710,7 +714,7 @@ static void DrawEditorOrthoViews();
 static bool editorOrthoOn = false;
 static bool editorMainBoxOn = false;   // R_SetEditorMainViewport: the world is drawn into a box of the window
 static int editorMainBox[4] = { 0, 0, 0, 0 };
-static bool editorLaterViewThisFrame = false;   // A PROOF, NEVER MERGED: R_EditorClearBox said a view is drawn after the main one this frame (R_EditorLaterViewBox)
+static bool editorLaterViewThisFrame = false;   // added 2026-12-08 for the AvP port, for the level editor's ground inset: R_EditorClearBox said a view is drawn after the main one this frame (R_EditorLaterViewBox)
 static bool backdropClearedThisFrame = false;   // FillTheBackdrop: the frame's first backdrop cleared the whole window; a later view's clears only its box
 void LampBeams_Forget();
 static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot);
@@ -739,7 +743,7 @@ static int earlyListsNotKeptThisFrame = 0;
 static unsigned long long cornersNotKeptThisFrame = 0;
 static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device);
 static void KeepTheWallsOfAnEarlyDrawing();
-static void EmptyThePicturesInBox(LPDIRECT3DDEVICE9 device, const D3DRECT &box, const D3DVIEWPORT9 &whole);   // (A PROOF, NEVER MERGED: R_EditorClearBox)
+static void EmptyThePictures(LPDIRECT3DDEVICE9 device, const D3DVIEWPORT9 &whole);   // (added 2026-12-08 for the AvP port, for the level editor's ground inset: R_EditorClearBox)
 
 // WHAT THE FRAME DRAWS AFTER AvPx's MAIN LIST WRITERS (the waterfall sheets; the rain is on the card), measured for the rain's log line. After them
 // (AvPxMainList_NoteTheEnd) the main list's corners, the see-through polygons' corners still to come, and the early flushes so far are noted; the
@@ -1178,7 +1182,7 @@ static bool ExecuteBuffer()
 	}
 
 	// The level editor's filled triangles in the world (R_SetEditorWorldTriangles): in the frame's last drawing too, before its lines. Empty in the game, so nothing here runs there.
-	// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): the triangles go with the lines' slot, as the lines do. Slot 0's (R_SetEditorWorldTriangles'
+	// Added 2026-12-08 for the AvP port (the level editor's ground inset): the triangles go with the lines' slot, as the lines do. Slot 0's (R_SetEditorWorldTriangles'
 	// own) with the drawing that draws slot 0's lines: the frame's last drawing, as before, or the main view's own early drawing when a view is drawn after it; slot 1's
 	// (R_SetEditorWorldTrianglesSlot) with that later view. With no view after the main one the frame's last drawing draws slot 0, so nothing changes.
 	int const trianglesSlot = toyFinalFlush ? editorFinalLinesSlot : editorLinesThisFlush;
@@ -6167,7 +6171,7 @@ void ThisFramesRenderingHasBegun()
 {
 	surfacePicturesAreFromThisFrame = false;
 	surfacePicturesHoldEarlyWalls = false;   // KeepTheWallsOfAnEarlyDrawing: no list of this frame has been drawn yet
-	editorLaterViewThisFrame = false;   // (A PROOF, NEVER MERGED: R_EditorLaterViewBox)
+	editorLaterViewThisFrame = false;   // (added 2026-12-08 for the AvP port, for the level editor's ground inset: R_EditorLaterViewBox)
 	earlyListsNotKeptThisFrame = 0;   // nor left out of the pictures
 	cornersNotKeptThisFrame = 0;
 	backdropClearedThisFrame = false;   // FillTheBackdrop: this frame's first backdrop fills the whole window
@@ -9356,7 +9360,10 @@ void R_SetEditorMainViewport(bool on, int x, int y, int width, int height)
 {
 	bool const was = editorMainBoxOn;
 
-	if (on && width >= 16 && height >= 12)
+	// A box starting left of or above the window is refused too, as off (Modified 2026-12-11 for the AvP port): the per-pixel lights turn a view's
+	// pixels into rays across its box by dividing by the box's width plus twice its left, and its height plus twice its top (pixel_lights.cpp
+	// SetScreenConstant), which a negative x or y could make 0
+	if (on && x >= 0 && y >= 0 && width >= 16 && height >= 12)
 	{
 		editorMainBoxOn = true;
 		editorMainBox[0] = x;
@@ -9420,7 +9427,7 @@ void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 		return;
 	}
 
-	editorLaterViewThisFrame = true;   // (A PROOF, NEVER MERGED: the view drawn next is a later one, R_EditorLaterViewBox)
+	editorLaterViewThisFrame = true;   // (added 2026-12-08 for the AvP port, for the level editor's ground inset: the view drawn next is a later one, R_EditorLaterViewBox)
 
 	D3DVIEWPORT9 whole;
 
@@ -9443,13 +9450,13 @@ void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 
 	device->Clear(1, &box, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, colour, 1.0f, 0);
 
-	// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset): the surface pictures emptied in the box too, when this frame's already hold the walls of the
+	// Added 2026-12-08 for the AvP port (the level editor's ground inset): the surface pictures emptied too, whole, when this frame's already hold the walls of the
 	// main view's early drawing (KeepTheWallsOfAnEarlyDrawing): all zeros in the normal and colour pictures is "no surface here", and the depth picture's empty value is
 	// far (surface_pictures.cpp). Otherwise the view drawn here after the main one would find the main view's walls in its box, and its sun pass would light them
-	// there, in place of its own sky (EmptyThePicturesInBox, below, after the depth picture's surface)
+	// there, in place of its own sky (EmptyThePictures, below, after the depth picture's surface)
 	if (surfacePicturesHoldEarlyWalls)
 	{
-		EmptyThePicturesInBox(device, box, whole);
+		EmptyThePictures(device, whole);
 	}
 }
 
@@ -9724,9 +9731,9 @@ static IDirect3DSurface9 *toyMaskSurface = 0;
 static IDirect3DSurface9 *toyDepthSurface = 0;
 static bool toyTargetsFailed = false;
 
-// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; R_EditorClearBox): the surface pictures emptied in a box of the window: all zeros in the normal
+// Added 2026-12-08 for the AvP port (the level editor's ground inset; R_EditorClearBox): the surface pictures emptied, whole: all zeros in the normal
 // and colour pictures ("no surface here") and far in the depth picture (surface_pictures.cpp). Setting a render target resets the viewport, so it is put back as it was
-static void EmptyThePicturesInBox(LPDIRECT3DDEVICE9 device, const D3DRECT &box, const D3DVIEWPORT9 &whole)
+static void EmptyThePictures(LPDIRECT3DDEVICE9 device, const D3DVIEWPORT9 &whole)
 {
 	IDirect3DSurface9 *screen = 0, *normalPicture = 0, *colourPicture = 0;
 
@@ -9735,11 +9742,9 @@ static void EmptyThePicturesInBox(LPDIRECT3DDEVICE9 device, const D3DRECT &box, 
 		return;
 	}
 
-	// THE WHOLE PICTURES, not only the box: the later view's shaders read them at places worked out with that view's own screen numbers
+	// THE WHOLE PICTURES, not only the view's box: the later view's shaders read them at places worked out with that view's own screen numbers
 	// (pixel_lights.cpp SetScreenConstant, R_EditorLaterViewBox), which aren't the window's, so a read can land anywhere on them; and nothing
-	// reads the main view's walls after its early drawing (the frame's one sun pass is the later view's). (box is kept for the call's shape.)
-	(void)box;
-
+	// reads the main view's walls after its early drawing (the frame's one sun pass is the later view's)
 	if (SUCCEEDED(SurfacePictures_Normal()->GetSurfaceLevel(0, &normalPicture)) && SUCCEEDED(SurfacePictures_Colour()->GetSurfaceLevel(0, &colourPicture)))
 	{
 		device->SetRenderTarget(0, toyDepthSurface);
@@ -12386,7 +12391,7 @@ static void DrawTheStatusLineOfHudsonsPlay()
 // counter"): the star and the air on the screen now (SunLight_Label), in white letters 18 pixels tall on a black box at the top left,
 // so that a film says which sun it shows. Nothing unless -dev -rendersunlabel asked for it. With Hudson's play's line on as well, the
 // label goes under it.
-// A PROOF, NEVER MERGED (2026-12-08, for the level editor, which never shows the label: renderer.h R_SunLabelFramesDrawn): the frames the label was drawn in
+// Added 2026-12-08 for the AvP port (for the level editor, which never shows the label: renderer.h R_SunLabelFramesDrawn): the frames the label was drawn in
 static int sunLabelFramesDrawn = 0;
 
 static void DrawTheSunsLabel()
@@ -12771,14 +12776,12 @@ void R_SetEditorWorldTriangles(const EditorWorldTriangle *triangles, int count)
 	}
 }
 
-// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; renderer.h): the triangles of slot 0 (R_SetEditorWorldTriangles) or slot 1 (a view drawn after the
-// main one). Any other slot is refused and changes nothing
-// A PROOF, NEVER MERGED (2026-12-08, the level editor's ground inset; renderer.h): the box of the view drawn after the main one, while it is drawn
 int R_SunLabelFramesDrawn()
 {
 	return sunLabelFramesDrawn;
 }
 
+// Added 2026-12-08 for the AvP port (the level editor's ground inset; renderer.h): the box of the view drawn after the main one, while it is drawn
 bool R_EditorLaterViewBox(int box[4])
 {
 	if (!editorLaterViewThisFrame || !editorMainBoxOn || editorMainBox[2] <= 0 || editorMainBox[3] <= 0)
@@ -12794,6 +12797,8 @@ bool R_EditorLaterViewBox(int box[4])
 	return true;
 }
 
+// Added 2026-12-08 for the AvP port (the level editor's ground inset; renderer.h): the triangles of slot 0 (R_SetEditorWorldTriangles) or slot 1 (a view drawn after the
+// main one). Any other slot is refused and changes nothing
 void R_SetEditorWorldTrianglesSlot(int slot, const EditorWorldTriangle *triangles, int count)
 {
 	if (slot == 0)
@@ -12817,7 +12822,7 @@ static void DrawEditorWorldTriangles()
 	DrawEditorTrianglesOf(editorWorldTriangles, true);
 }
 
-// (A PROOF, NEVER MERGED, 2026-12-08: the same for either slot's list; only slot 0's triangles are counted in occlusion groups, R_EditorTriangleGroupPixels)
+// (added 2026-12-08 for the AvP port, for the level editor's ground inset: the same for either slot's list; only slot 0's triangles are counted in occlusion groups, R_EditorTriangleGroupPixels)
 static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups)
 {
 	static std::vector<D3DLVERTEX> vertices;
