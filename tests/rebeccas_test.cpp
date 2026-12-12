@@ -464,6 +464,97 @@ static void TestObjectsAndShapes()
 		Check(file.get_object_by_index(0) == 0, "and it stays out of the list of objects by number");
 	}
 
+	// A community map (DM_Corridor.rif) numbers its 58 shapes up to 15,287,738, past the 65,535 the loader took: a level whose shape
+	// is numbered that loads, joined up; the first number past 2^30 - 1 is refused, and the log says which shape. (Added 2026-12-12.)
+	{
+		File_Chunk file;
+		Parent_File = &file;
+
+		BuildShape(15287738);
+		std::unique_ptr<Shape_Chunk> const shapeOwner(new Shape_Chunk(&file, shapeBytes, sizeof(shapeBytes)));
+		Shape_Chunk * shape = shapeOwner.get();
+		size_t const bytes = BuildObject(5, 15287738);
+		std::unique_ptr<Object_Chunk> const objectOwner(new Object_Chunk(&file, objectBytes, bytes));
+		Object_Chunk * object = objectOwner.get();
+		file.post_input_processing();
+
+		Check(file.error_code == 0 && object->get_assoc_shape() == shape, "a shape numbered 15,287,738, as a community map has it, is accepted and joined");
+	}
+
+	{
+		File_Chunk file;
+		Parent_File = &file;
+		ForgetTheLog();
+
+		BuildShape(1 << 30);
+		std::unique_ptr<Shape_Chunk> const made(new Shape_Chunk(&file, shapeBytes, sizeof(shapeBytes)));
+		size_t const bytes = BuildObject(5, 1 << 30);
+		std::unique_ptr<Object_Chunk> const made2(new Object_Chunk(&file, objectBytes, bytes));
+		file.post_input_processing();
+
+		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED && LoggedOneFix("a shape is numbered 1073741824, where 0 to 1073741823 can be"),
+		      "a shape numbered 2^30 is refused, and the log says which");
+	}
+
+	// Two shapes with one number: the object is joined to the last in the file, as the list with a place for every number had it
+	// (added 2026-12-12)
+	{
+		File_Chunk file;
+		Parent_File = &file;
+
+		BuildShape(9);
+		std::unique_ptr<Shape_Chunk> const first(new Shape_Chunk(&file, shapeBytes, sizeof(shapeBytes)));
+		std::unique_ptr<Shape_Chunk> const last(new Shape_Chunk(&file, shapeBytes, sizeof(shapeBytes)));
+		size_t const bytes = BuildObject(5, 9);
+		std::unique_ptr<Object_Chunk> const objectOwner(new Object_Chunk(&file, objectBytes, bytes));
+		file.post_input_processing();
+
+		Check(file.error_code == 0 && objectOwner->get_assoc_shape() == last.get(), "of two shapes with one number, the object is joined to the last");
+	}
+
+	// A new shape is numbered one past the level's highest, but never past 2^30 - 1: there, it's left unnumbered and the log says so,
+	// so the number never goes past the largest an int holds (added 2026-12-12). The highest is set by loading a level with it.
+	{
+		int const most = Shape_Header_Chunk::Max_File_Id_Num;
+		int numbered[2] = { 0, 0 };
+		int lines[2] = { 0, 0 };
+
+		for (int round = 0; round < 2; round++)
+		{
+			// the level's highest: 2^30 - 2 in the first round, 2^30 - 1 in the second
+			File_Chunk loaded;
+			Parent_File = &loaded;
+			BuildShape(most - 1 + round);
+			std::unique_ptr<Shape_Chunk> const highest(new Shape_Chunk(&loaded, shapeBytes, sizeof(shapeBytes)));
+			loaded.post_input_processing();
+
+			// a new shape, unnumbered (-1), made ready to be written; its number is read back from what it writes
+			File_Chunk saved;
+			Parent_File = &saved;
+			ForgetTheLog();
+			BuildShape(-1);
+			std::unique_ptr<Shape_Chunk> const fresh(new Shape_Chunk(&saved, shapeBytes, sizeof(shapeBytes)));
+			Shape_Header_Chunk * const header = fresh->get_header();
+			alignas(int) char written[128];
+
+			memset(written, 0, sizeof(written));
+			header->prepare_for_output();
+
+			if (header->size_chunk() <= sizeof(written))
+			{
+				header->fill_data_block(written);
+				memcpy(&numbered[round], written + ChunkHeaderBytes + ShapeNumberAt, sizeof(int));
+			}
+
+			lines[round] = logLines;
+			Parent_File = 0;
+		}
+
+		Check(numbered[0] == most && lines[0] == 0, "a new shape, when the level's highest is 2^30 - 2, is numbered 2^30 - 1");
+		Check(numbered[1] == -1 && lines[1] == 1 && logLastLine.find("a new shape is left unnumbered") != std::string::npos,
+		      "  and when it's 2^30 - 1, the new shape is left unnumbered, and the log says so");
+	}
+
 	struct BadLevel { int objectNumber; int shapeItNames; int shapeNumber; char const * what; };
 	BadLevel const badLevels[] =
 	{
@@ -652,7 +743,7 @@ static void TestBakedColours()
 }
 
 // Room for the data of a whole shape: its header, its points and its polygons, laid out as in a level file. The biggest
-// one here has 10001 points, at 12 bytes each, with a normal for each point, also 12 bytes. The biggest chunk of morph frames
+// one here has 16385 points, at 12 bytes each, with a normal for each point, also 12 bytes. The biggest chunk of morph frames
 // here has 32768 frames, also at 12 bytes each.
 alignas(int) static char wholeShape[500000];
 
@@ -825,8 +916,8 @@ static void TestSubShapes()
 	SubShapeRow const rows[] =
 	{
 		{     4, triangle,  true,  "a sub-shape with sensible numbers is accepted" },
-		{ 10000, triangle,  true,  "a sub-shape with as many points as the game can hold is accepted" },
-		{ 10001, triangle,  false, "a sub-shape with one point too many is refused" },
+		{ 16384, triangle,  true,  "a sub-shape with as many points as the game can hold is accepted" },
+		{ 16385, triangle,  false, "a sub-shape with one point too many is refused" },
 		{     4, badCorner, false, "a sub-shape with a corner past its last point is refused" },
 	};
 
@@ -999,12 +1090,12 @@ static void TestRepeatedAndMissingChunks()
 	end = PutShapeHeader(wholeShape, 0, 0);
 	Check(ShapeIsAccepted(end), "an empty shape that claims nothing is accepted");
 
-	// The game's list of points holds 10000.
+	// The game's list of points holds 16384 (maxrotpts, system.h; it held 10000 until 2026-12-12, R-RIF-2 item 7).
 	struct PointCount { int points; bool accepted; char const * what; };
 	PointCount const pointCounts[] =
 	{
-		{ 10000, true,  "a shape with as many points as the game can hold is accepted" },
-		{ 10001, false, "one point too many is refused" },
+		{ 16384, true,  "a shape with as many points as the game can hold is accepted" },
+		{ 16385, false, "one point too many is refused" },
 	};
 
 	for (size_t i = 0; i < sizeof(pointCounts) / sizeof(pointCounts[0]); i++)
