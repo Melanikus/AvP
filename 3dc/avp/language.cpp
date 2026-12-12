@@ -126,7 +126,7 @@ static char OurTextStrings[][200] =
 	"Who you play. A map made for one of them may not suit the others.",
 	"How hard the map is.",
 	"Start the map. Finishing it unlocks nothing and counts towards no campaign. A save made on it loads only with this same map file.",
-	"Not loaded: this save's custom map isn't in avp_rifs/Custom any more, or can't be read.",
+	"The save wasn't loaded: its custom map isn't in avp_rifs/Custom any more, or can't be read.",
 	"Co-op campaign",
 	"Play a campaign with friends. Others can join as soon as you open this page, and you start when everyone is here.",
 	"Which campaign to play. You can all play one of the three, or a custom map made for single player.",

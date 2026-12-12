@@ -234,8 +234,18 @@
 			"changes": [
 				{
 					"file": "3dc/avp/language.cpp",
-					"from": "\t\"Not loaded: this save's custom map isn't in avp_rifs/Custom any more, or can't be read.\",\n",
+					"from": "\t\"The save wasn't loaded: its custom map isn't in avp_rifs/Custom any more, or can't be read.\",\n",
 					"to": "\t\"\",\n"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the menus look at the load before the page has acted",
+			"changes": [
+				{
+					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"from": "\t\tAvP_UpdateMenus();\n\n\t\tShowMenuFrameRate();\n",
+					"to": "\t\tShowMenuFrameRate();\n"
 				}
 			]
 		}

@@ -334,15 +334,29 @@ static void TestTheGame()
 	size_t const drawn = helping.find("RenderSmallFontString_Wrapped(GetTextString(loadRefusedWords), &area, BRIGHTNESS_OF_HIGHLIGHTED_ELEMENT, 0, 0);\n\t\treturn;\n\t}");
 	size_t const help = helping.find("if (elementPtr->HelpString!=TEXTSTRING_BLANK");
 	Check(asked != std::string::npos && drawn != std::string::npos && help != std::string::npos && asked < drawn && drawn < help,
-		"the words are drawn where the help line goes, in its place, before any page's own help (so on the load page and the first page alike)");
+		"the words are drawn where the help line goes, in its place, before the page's own help, on any page that draws a help line");
 	std::string const paging = SourceSlice(menus, "static void SetupNewMenu(enum AVPMENU_ID menuID)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(paging, "\tAvPMenus.CurrentMenu = menuID;\n\tloadRefusedWords = TEXTSTRING_BLANK;"), "and they're gone once the page changes");
+
+	// Both ways in say them on the page that is up. From the load page, the page stays, and the loop looks at the load in the same frame.
+	// From a level, the load ended the level first: the menus' start sets up the first page BEFORE the loop, so that page's clearing comes
+	// first, and in the loop the load is looked at AFTER the frame's keys are acted on (AvP_UpdateMenus), so no page set up in that frame
+	// clears the words the load just left
+	std::string const menusStart = SourceSlice(menus, "int AvP_MainMenus(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
+	size_t const firstPage = menusStart.find("\t\telse\n\t\t{\n\t\t\tSetupNewMenu(AVPMENU_MAIN);\n\t\t}\n\t\tAvPMenus.MenusState = MENUSSTATE_MAINMENUS;");
+	size_t const loopAt = menusStart.find("while (AvPMenus.MenusState == MENUSSTATE_MAINMENUS && bRunning)");
+	size_t const keys = loopAt == std::string::npos ? std::string::npos : menusStart.find("\t\tAvP_UpdateMenus();\n", loopAt);
+	size_t const loadLooked = loopAt == std::string::npos ? std::string::npos : menusStart.find("\t\tCheckForLoadGame();\n", loopAt);
+	Check(firstPage != std::string::npos && loopAt != std::string::npos && keys != std::string::npos && loadLooked != std::string::npos &&
+		firstPage < loopAt && keys < loadLooked,
+		"so on the load page and on the first page alike: the first page is set up before the menus' loop, and each frame looks at the load after the page has acted");
 
 	// The words: the text table is in the order of the ids (language.cpp's static_assert holds them to one each), so an id and its text
 	// stand at the same place in both, here straight after the Custom maps page's Start help
 	Check(Has(texts, "\tTEXTSTRING_CUSTOMMAPS_START_HELP,\n\tTEXTSTRING_CUSTOMMAPS_SAVE_MAP_GONE,") &&
-		Has(language, "A save made on it loads only with this same map file.\",\n\t\"Not loaded: this save's custom map isn't in avp_rifs/Custom any more, or can't be read.\",\n"),
-		"and they say it plainly: \"Not loaded: this save's custom map isn't in avp_rifs/Custom any more, or can't be read.\"");
+		Has(language, "A save made on it loads only with this same map file.\",\n\t\"The save wasn't loaded: its custom map isn't in avp_rifs/Custom any more, or can't be read.\",\n"),
+		"and they say it plainly, naming no save on the screen (on the first page none is, and on the load page the lit one may be another): \""
+		"The save wasn't loaded: its custom map isn't in avp_rifs/Custom any more, or can't be read.\"");
 	Check(Has(language, "\t\"Start the map. Finishing it unlocks nothing and counts towards no campaign. A save made on it loads only with this same map file.\",\n") &&
 		!Has(language, "save on a custom map yet"), "the Custom maps page's Start help says what a save made on the map does, no longer that there's none");
 }
