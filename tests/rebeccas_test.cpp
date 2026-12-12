@@ -5293,6 +5293,8 @@ static void TestPlaces()
 		bool firstPieceWritten = false;
 		int linesWithPieces = 0;
 		bool saidTheRestOfThePiecesArentWritten = false;
+		unsigned long piecesCounted = 0;
+		unsigned long piecesOfAnotherChunk = 1;
 
 		{
 			File_Chunk file;
@@ -5330,6 +5332,8 @@ static void TestPlaces()
 			linesWithPieces = logLines;
 			saidTheRestOfThePiecesArentWritten =
 				logLastLine.find("level file: more pieces are left out or repaired than one level writes (20); the rest aren't written") == 0;
+			piecesCounted = PiecesLeftOutOrRepaired(&file);
+			piecesOfAnotherChunk = PiecesLeftOutOrRepaired(made[0].get()) + PiecesLeftOutOrRepaired(nullptr);
 			made.clear();
 			Parent_File = 0;
 		}
@@ -5341,6 +5345,32 @@ static void TestPlaces()
 		Check(logLines == linesWithPieces + 2 && logLineBefore.find("level file: 25 values held in all; the log wrote the first 20") == 0 &&
 			logLastLine.find("level file: 25 pieces left out or repaired in all; the log wrote the first 20") == 0,
 			"  and, let go, one that says there were 25 values held in all, then one that says 25 pieces");
+		Check(piecesCounted == (unsigned long)pieces && piecesOfAnotherChunk == 0,
+			"  and the level editor's count of them (PiecesLeftOutOrRepaired) is all 25 for that file, though the log wrote 20, and 0 for any other chunk");
+	}
+
+	// The count is the last file's: once another file is made, the one before counts 0, and so does the new one until its own load
+	// leaves out or repairs a piece. The level editor asks it right after its own load. (Added 2026-12-12 for R-RIF-2 item 7.)
+	{
+		unsigned long firstsOwn = 0;
+		unsigned long firstsOnceAnotherIsMade = 1;
+		unsigned long newOnesOwn = 1;
+
+		{
+			File_Chunk first;
+			Parent_File = &first;
+			ForgetTheLog();
+			ReportLeftOut("a test piece", 0, "is left out");
+			firstsOwn = PiecesLeftOutOrRepaired(&first);
+
+			File_Chunk second;
+			firstsOnceAnotherIsMade = PiecesLeftOutOrRepaired(&first);
+			newOnesOwn = PiecesLeftOutOrRepaired(&second);
+			Parent_File = 0;
+		}
+
+		Check(firstsOwn == 1 && firstsOnceAnotherIsMade == 0 && newOnesOwn == 0,
+			"a file with one piece left out counts 1; once another file is made, it counts 0, and so does the new one");
 	}
 
 	// An area switch as a community map, EscapeB.RIF, has one, its 80 bytes as the file gives them: 8 short of its kind's 88, with no

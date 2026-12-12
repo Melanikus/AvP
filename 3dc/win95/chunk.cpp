@@ -6,6 +6,7 @@
 //   log why a name refused the level; ReportFixedValue finds a place in the level the way they do (PlaceInLevel)
 //   a level writes the first MostHeldLinesPerLevel lines of values held and, counted apart, the first MostLeftOutLinesPerLevel of
 //   pieces left out or repaired, and then how many there were in all
+//   added PiecesLeftOutOrRepaired, which tells the level editor how many pieces a file's load left out or repaired (R-RIF-2 item 7)
 // Modified 2026-12-06 for the AvP port:
 //   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 //   a Debug build no longer stops on what a level file holds: lookup_single_child takes the first of two children of one name, as
@@ -60,6 +61,12 @@ size_t Level_Being_Read_Bytes = 0;
 static unsigned long Held_Lines = 0;
 static unsigned long Left_Out_Lines = 0;
 static Chunk const * Held_Lines_File = 0;
+
+// How many pieces the load of this file left out or repaired (chunk.hpp). (Added 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+unsigned long PiecesLeftOutOrRepaired(Chunk const * file)
+{
+	return (file && file == Held_Lines_File) ? Left_Out_Lines : 0;
+}
 
 // Writes one line and counts it in count, unless the level has written most of them already; the first one past says the rest of
 // them (kinds, in plain words) aren't written. (Added 2026-12-12 for the AvP port.)
