@@ -63,9 +63,20 @@ void ReportFixedValue(const char * what, const void * at, double was, double now
 		place[sizeof(place) - 1] = 0;
 	}
 
+	// A value held as the level is set up (at the level's scale, level_scale.h) is no longer in the file's bytes: no place is given
 	char line[300];
-	_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, was %.9g and is now %.9g, the nearest value that's safe",
-		what ? what : "a value", place, was, now);
+
+	if (at)
+	{
+		_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, was %.9g and is now %.9g, the nearest value that's safe",
+			what ? what : "a value", place, was, now);
+	}
+	else
+	{
+		_snprintf(line, sizeof(line) - 1, "level file: %s was %.9g and is now %.9g, the nearest value that's safe", what ? what : "a value",
+			was, now);
+	}
+
 	line[sizeof(line) - 1] = 0;
 	LogErrorStringC(line);
 }

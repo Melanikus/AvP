@@ -421,7 +421,7 @@ extern const char * Level_Being_Read;
 extern size_t Level_Being_Read_Bytes;
 
 // Writes one fix to the log. what names the field in plain words (the editor's own, never anything from the level); at is where the
-// field's bytes are in the level being read.
+// field's bytes are in the level being read, or 0 for a value held as the level is set up, which has no place in the file (level_scale.h).
 void ReportFixedValue(const char * what, const void * at, double was, double now);
 
 // A chunk's children sit one after another inside it. Each child starts with a 12-byte header, an 8-byte name and then

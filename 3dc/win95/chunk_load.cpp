@@ -12,6 +12,8 @@
 //   the level editor's count of missing pictures (R_SetEditorCountMissingPictures): each of the level's own pictures that can't be loaded is named in the log and counted, with the
 //   polygons made lines for it. The game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
+//   every value the level's scale multiplies is held to the bound it has at a scale of 1 (R-RIF-2, level_scale.h)
+// Modified 2026-11-14 by Melanikus for the AvP port:
 //   a level file can be loaded on a "try" path (try_load_rif), which gives a refused file back as INVALID_RIFFHANDLE with nothing
 //   shown, for the map editor; load_rif, the game's, still shows its message and stops the game at the same place
 // Modified 2026-11-06 by Melanikus for the AvP port:
@@ -44,6 +46,7 @@
 
 #include "list_tem.hpp"
 #include "chunk_load.hpp"
+#include "level_scale.h"
 #include "texture_animation.h"
 #include "oechunk.h"
 #include "strategy_def.h"
@@ -212,8 +215,8 @@ void Shape_Fragment_Type::Setup_sh_frags(Fragment_Type_Chunk *ftc)
 		Fragment_Type_Sound_Chunk *ftsoc = (Fragment_Type_Sound_Chunk *) pChunk;
 		sh_fragdesc->sh_fragsound = (SHAPEFRAGMENTSOUND *)PoolAllocateMem(sizeof(SHAPEFRAGMENTSOUND));
 		sh_fragdesc->sh_fragsound->sound_loaded = GetSoundForMainRif(ftsoc->wav_name);
-		sh_fragdesc->sh_fragsound->inner_range = (unsigned long)(ftsoc->inner_range * local_scale);
-		sh_fragdesc->sh_fragsound->outer_range = (unsigned long)(ftsoc->outer_range * local_scale);
+		sh_fragdesc->sh_fragsound->inner_range = (unsigned long)ScaledRangeWithin(ftsoc->inner_range, local_scale, "a sound's range, at the level's scale");
+		sh_fragdesc->sh_fragsound->outer_range = (unsigned long)ScaledRangeWithin(ftsoc->outer_range, local_scale, "a sound's range, at the level's scale");
 		sh_fragdesc->sh_fragsound->pitch = ftsoc->pitch;
 		sh_fragdesc->sh_fragsound->max_volume = ftsoc->max_volume;
 	}
@@ -1459,9 +1462,9 @@ CTM_ReturnType copy_to_mainshapelist(RIFFHANDLE h, Shape_Chunk *tmpshp, int flag
 
 					if (sflc)
 					{
-						mainshapelist[main_shape_num]->sh_fragdesc->sh_frags[fragpos].x_offset = (int)(sflc->frag_loc.x * local_scale);
-						mainshapelist[main_shape_num]->sh_fragdesc->sh_frags[fragpos].y_offset = (int)(sflc->frag_loc.y * local_scale);
-						mainshapelist[main_shape_num]->sh_fragdesc->sh_frags[fragpos].z_offset = (int)(sflc->frag_loc.z * local_scale);
+						mainshapelist[main_shape_num]->sh_fragdesc->sh_frags[fragpos].x_offset = ScaledWithin(sflc->frag_loc.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+						mainshapelist[main_shape_num]->sh_fragdesc->sh_frags[fragpos].y_offset = ScaledWithin(sflc->frag_loc.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+						mainshapelist[main_shape_num]->sh_fragdesc->sh_frags[fragpos].z_offset = ScaledWithin(sflc->frag_loc.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 					}
 					else
 					{
@@ -1480,8 +1483,8 @@ CTM_ReturnType copy_to_mainshapelist(RIFFHANDLE h, Shape_Chunk *tmpshp, int flag
 				{
 					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound = (SHAPEFRAGMENTSOUND *)PoolAllocateMem(sizeof(SHAPEFRAGMENTSOUND));
 					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->sound_loaded = GetSoundForMainRif(ftsoc->wav_name);
-					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->inner_range = (unsigned long)(ftsoc->inner_range * local_scale);
-					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->outer_range = (unsigned long)(ftsoc->outer_range * local_scale);
+					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->inner_range = (unsigned long)ScaledRangeWithin(ftsoc->inner_range, local_scale, "a sound's range, at the level's scale");
+					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->outer_range = (unsigned long)ScaledRangeWithin(ftsoc->outer_range, local_scale, "a sound's range, at the level's scale");
 					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->pitch = ftsoc->pitch;
 					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->max_volume = ftsoc->max_volume;
 				}
@@ -2452,9 +2455,9 @@ void copy_to_module(Object_Chunk *ob, int mod_pos, int shplst_pos)
 
 #endif
 	Map->MapShape = shplst_pos;
-	Map->MapWorld.vx = (int)(ob->object_data.location.x * local_scale);
-	Map->MapWorld.vy = (int)(ob->object_data.location.y * local_scale);
-	Map->MapWorld.vz = (int)(ob->object_data.location.z * local_scale);
+	Map->MapWorld.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	Map->MapWorld.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	Map->MapWorld.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 }
 
 #endif
@@ -2913,12 +2916,12 @@ void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_
 		}
 
 		shapeanimationsequence *sas = &sah->anim_sequences[cas->SequenceNum];
-		sas->max_x = (int)((cas->max.x - Centre.x) * local_scale);
-		sas->min_x = (int)((cas->min.x - Centre.x) * local_scale);
-		sas->max_y = (int)((cas->max.y - Centre.y) * local_scale);
-		sas->min_y = (int)((cas->min.y - Centre.y) * local_scale);
-		sas->max_z = (int)((cas->max.z - Centre.z) * local_scale);
-		sas->min_z = (int)((cas->min.z - Centre.z) * local_scale);
+		sas->max_x = ScaledWithin((cas->max.x - Centre.x), local_scale, kScaledSpanMost, "a box's corner, at the level's scale");
+		sas->min_x = ScaledWithin((cas->min.x - Centre.x), local_scale, kScaledSpanMost, "a box's corner, at the level's scale");
+		sas->max_y = ScaledWithin((cas->max.y - Centre.y), local_scale, kScaledSpanMost, "a box's corner, at the level's scale");
+		sas->min_y = ScaledWithin((cas->min.y - Centre.y), local_scale, kScaledSpanMost, "a box's corner, at the level's scale");
+		sas->max_z = ScaledWithin((cas->max.z - Centre.z), local_scale, kScaledSpanMost, "a box's corner, at the level's scale");
+		sas->min_z = ScaledWithin((cas->min.z - Centre.z), local_scale, kScaledSpanMost, "a box's corner, at the level's scale");
 		int x = max(-sas->min_x, sas->max_x);
 		int y = max(-sas->min_y, sas->max_y);
 		int z = max(-sas->min_z, sas->max_z);
@@ -2949,9 +2952,9 @@ void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_
 
 			for (int j = 0; j < caf->num_verts; j++)
 			{
-				saf->vertices[j * 3] = (int)((caf->v_list[j].x - Centre.x) * local_scale);
-				saf->vertices[j * 3 + 1] = (int)((caf->v_list[j].y - Centre.y) * local_scale);
-				saf->vertices[j * 3 + 2] = (int)((caf->v_list[j].z - Centre.z) * local_scale);
+				saf->vertices[j * 3] = ScaledWithin((caf->v_list[j].x - Centre.x), local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
+				saf->vertices[j * 3 + 1] = ScaledWithin((caf->v_list[j].y - Centre.y), local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
+				saf->vertices[j * 3 + 2] = ScaledWithin((caf->v_list[j].z - Centre.z), local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
 			}
 
 			saf->item_normals = (int *) PoolAllocateMem(sizeof(VECTORCH) * shp->numitems);
@@ -3084,13 +3087,13 @@ BOOL copy_to_shapeheader(
 	// header data (note shapeheader is calloced)
 	shphd->numpoints = cshp_ptr->num_verts;
 	shphd->numitems = cshp_ptr->num_polys;
-	shphd->shaperadius = (int)(cshp_ptr->radius * local_scale);
-	shphd->shapemaxx = (int)(cshp_ptr->max.x * local_scale);
-	shphd->shapeminx = (int)(cshp_ptr->min.x * local_scale);
-	shphd->shapemaxy = (int)(cshp_ptr->max.y * local_scale);
-	shphd->shapeminy = (int)(cshp_ptr->min.y * local_scale);
-	shphd->shapemaxz = (int)(cshp_ptr->max.z * local_scale);
-	shphd->shapeminz = (int)(cshp_ptr->min.z * local_scale);
+	shphd->shaperadius = ScaledWithin(cshp_ptr->radius, local_scale, kScaledPlaceMost, "a shape's radius, at the level's scale");
+	shphd->shapemaxx = ScaledWithin(cshp_ptr->max.x, local_scale, kScaledPlaceMost, "a shape's size, at the level's scale");
+	shphd->shapeminx = ScaledWithin(cshp_ptr->min.x, local_scale, kScaledPlaceMost, "a shape's size, at the level's scale");
+	shphd->shapemaxy = ScaledWithin(cshp_ptr->max.y, local_scale, kScaledPlaceMost, "a shape's size, at the level's scale");
+	shphd->shapeminy = ScaledWithin(cshp_ptr->min.y, local_scale, kScaledPlaceMost, "a shape's size, at the level's scale");
+	shphd->shapemaxz = ScaledWithin(cshp_ptr->max.z, local_scale, kScaledPlaceMost, "a shape's size, at the level's scale");
+	shphd->shapeminz = ScaledWithin(cshp_ptr->min.z, local_scale, kScaledPlaceMost, "a shape's size, at the level's scale");
 	// AllocateMem arrays
 	shphd->points = (int **) PoolAllocateMem(sizeof(int *));
 	*(shphd->points) = (int *) PoolAllocateMem(sizeof(int) * shphd->numpoints * 3);
@@ -3132,15 +3135,15 @@ BOOL copy_to_shapeheader(
 		object_float.y = (double)object->location.y;
 		object_float.z = (double)object->location.z;
 		VECTORCH object_int;
-		object_int.vx = (int)(object_float.x * local_scale);
-		object_int.vy = (int)(object_float.y * local_scale);
-		object_int.vz = (int)(object_float.z * local_scale);
+		object_int.vx = ScaledWithin(object_float.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		object_int.vy = ScaledWithin(object_float.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		object_int.vz = ScaledWithin(object_float.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 		for (i = 0; i < shphd->numpoints; i++)
 		{
-			tptr[i * 3] = (int)((cshp_ptr->v_list[i].x + object_float.x) * local_scale);
-			tptr[i * 3 + 1] = (int)((cshp_ptr->v_list[i].y + object_float.y) * local_scale);
-			tptr[i * 3 + 2] = (int)((cshp_ptr->v_list[i].z + object_float.z) * local_scale);
+			tptr[i * 3] = ScaledWithin((cshp_ptr->v_list[i].x + object_float.x), local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
+			tptr[i * 3 + 1] = ScaledWithin((cshp_ptr->v_list[i].y + object_float.y), local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
+			tptr[i * 3 + 2] = ScaledWithin((cshp_ptr->v_list[i].z + object_float.z), local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
 			tptr[i * 3] -= object_int.vx;
 			tptr[i * 3 + 1] -= object_int.vy;
 			tptr[i * 3 + 2] -= object_int.vz;
@@ -3150,9 +3153,9 @@ BOOL copy_to_shapeheader(
 	{
 		for (i = 0; i < shphd->numpoints; i++)
 		{
-			tptr[i * 3] = (int)(cshp_ptr->v_list[i].x * local_scale);
-			tptr[i * 3 + 1] = (int)(cshp_ptr->v_list[i].y * local_scale);
-			tptr[i * 3 + 2] = (int)(cshp_ptr->v_list[i].z * local_scale);
+			tptr[i * 3] = ScaledWithin(cshp_ptr->v_list[i].x, local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
+			tptr[i * 3 + 1] = ScaledWithin(cshp_ptr->v_list[i].y, local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
+			tptr[i * 3 + 2] = ScaledWithin(cshp_ptr->v_list[i].z, local_scale, kScaledSpanMost, "a shape's point, at the level's scale");
 		}
 	}
 

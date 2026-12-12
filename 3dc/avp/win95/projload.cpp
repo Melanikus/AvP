@@ -12,6 +12,8 @@
 // Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
 //   load_rif_bitmap: the level editor's Prefer .BMP over .RIM (R_SetEditorPreferBmp) tries the picture as a .bmp first; the game never sets it
 // Modified 2026-11-14 by Melanikus for the AvP port:
+//   every value the level's scale multiplies is held to the bound it has at a scale of 1 (R-RIF-2, level_scale.h)
+// Modified 2026-11-14 by Melanikus for the AvP port:
 //   avp_try_load_rif: a level file the loader refuses comes back as INVALID_RIFFHANDLE, with nothing shown (chunk_load.cpp)
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a handle can be asked for the size and MD5 sum of the file it was loaded from (level_file_sum.h)
@@ -60,6 +62,7 @@
 #include "module.h"
 #include "list_tem.hpp"
 #include "chunk_load.hpp"
+#include "level_scale.h"
 #include "projload.hpp"
 #include "gamedef.h"
 #include "chunk_shape.hpp"
@@ -199,9 +202,9 @@ void setup_start_position(RIFFHANDLE h)
 	}
 	if (start_chunk)
 	{
-		PlayerStartLocation.vx = (int)(start_chunk->location.x * local_scale);
-		PlayerStartLocation.vy = (int)(start_chunk->location.y * local_scale);
-		PlayerStartLocation.vz = (int)(start_chunk->location.z * local_scale);
+		PlayerStartLocation.vx = ScaledWithin(start_chunk->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		PlayerStartLocation.vy = ScaledWithin(start_chunk->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		PlayerStartLocation.vz = ScaledWithin(start_chunk->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 		PlayerStartMat.mat11 = start_chunk->orientation.mat11;
 		PlayerStartMat.mat12 = start_chunk->orientation.mat12;
@@ -579,8 +582,8 @@ Global_Hierarchy_Store::Global_Hierarchy_Store (RIFFHANDLE h)
 				sound_array[index].sound_loaded = 0;
 			}
 
-			sound_array[index].s3d.inner_range = (int)(isc->inner_range*local_scale);
-			sound_array[index].s3d.outer_range = (int)(isc->outer_range*local_scale);
+			sound_array[index].s3d.inner_range = (int)ScaledRangeWithin(isc->inner_range, local_scale, "a sound's range, at the level's scale");
+			sound_array[index].s3d.outer_range = (int)ScaledRangeWithin(isc->outer_range, local_scale, "a sound's range, at the level's scale");
 			sound_array[index].s3d.velocity=ZeroVector;
 			sound_array[index].s3d.position=ZeroVector;
 
@@ -1126,9 +1129,9 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 
 					VECTORCH offset;
 					
-					offset.vx = (int)(frame->transform.x * local_scale);
-					offset.vy = (int)(frame->transform.y * local_scale);
-					offset.vz = (int)(frame->transform.z * local_scale);
+					offset.vx = ScaledWithin(frame->transform.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+					offset.vy = ScaledWithin(frame->transform.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+					offset.vz = ScaledWithin(frame->transform.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 					SetKeyFrameOffset(kfd,&offset);
 					
@@ -1321,9 +1324,9 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 
 					VECTORCH offset;
 
-					offset.vx = (int)(frame->transform.x * local_scale);
-					offset.vy = (int)(frame->transform.y * local_scale);
-					offset.vz = (int)(frame->transform.z * local_scale);
+					offset.vx = ScaledWithin(frame->transform.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+					offset.vy = ScaledWithin(frame->transform.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+					offset.vz = ScaledWithin(frame->transform.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 					SetKeyFrameOffset(kfd,&offset);
 
@@ -2325,7 +2328,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 
 			AIMODULE* aim=&AIModuleArray[ai_mod_pos];
 			aim->m_index=ai_mod_pos;
-			aim->m_world=o_chunk_array[i]->object_data.location*local_scale;
+			aim->m_world=ScaledVectorWithin(o_chunk_array[i]->object_data.location, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 			aim->m_link_ptrs=0;
 			if(ammc)
@@ -2400,12 +2403,12 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 				Object_Chunk* oc=o_chunk_array[i];
 				Shape_Chunk* sc=oc->get_assoc_shape();
 				
-				mod->m_world=oc->object_data.location*local_scale;
+				mod->m_world=ScaledVectorWithin(oc->object_data.location, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 				
 				//extents calculated in this way so that if there are no gaps in the extents when stored as doubles ,
 				//there shouldn't be any gaps after they have been converted to ints.
-				VECTORCH world_min=(oc->object_data.location+sc->shape_data.min)*local_scale;
-				VECTORCH world_max=(oc->object_data.location+sc->shape_data.max)*local_scale;
+				VECTORCH world_min=ScaledVectorWithin((oc->object_data.location+sc->shape_data.min), local_scale, kScaledSpanMost, "a box's corner, at the level's scale");
+				VECTORCH world_max=ScaledVectorWithin((oc->object_data.location+sc->shape_data.max), local_scale, kScaledSpanMost, "a box's corner, at the level's scale");
 
 				mod->m_maxx=world_max.vx - mod->m_world.vx;
 				mod->m_maxy=world_max.vy - mod->m_world.vy;
@@ -2621,7 +2624,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 									continue;
 								}
 								Adjacent_AIModule_EP* ad_aim=new Adjacent_AIModule_EP;
-								ad_aim->entry_point=ami().entry_point*local_scale;
+								ad_aim->entry_point=ScaledVectorWithin(ami().entry_point, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 								ad_aim->aimodule_index=this_ai_module_index;
 								ad_aim->alien_only=(ami().flags & AdjacentModuleFlag_Vertical)!=0;
 
@@ -2665,7 +2668,7 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 										}
 										
 										Adjacent_AIModule_EP* ad_aim=new Adjacent_AIModule_EP;
-										ad_aim->entry_point=(ami().entry_point)*local_scale;
+										ad_aim->entry_point=ScaledVectorWithin((ami().entry_point), local_scale, kScaledPlaceMost, "a place, at the level's scale");
 										ad_aim->aimodule_index=this_ai_module_index;
 										ad_aim->alien_only=(ami().flags & AdjacentModuleFlag_Vertical)!=0;
 
@@ -2704,11 +2707,11 @@ BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_in
 					WAYPOINT_VOLUME* wv=&wh->first_waypoint[j];
 					ChunkWaypoint* cw=&mwc->AlienWaypoints[j];
 
-					VECTORCH ObCentre=o_chunk_array[i]->object_data.location*local_scale;
-					wv->centre=cw->centre*local_scale;
-					wv->min_extents=cw->min*local_scale;
+					VECTORCH ObCentre=ScaledVectorWithin(o_chunk_array[i]->object_data.location, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+					wv->centre=ScaledVectorWithin(cw->centre, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+					wv->min_extents=ScaledVectorWithin(cw->min, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 					SubVector(&wv->centre,&wv->min_extents);
-					wv->max_extents=cw->max*local_scale;
+					wv->max_extents=ScaledVectorWithin(cw->max, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 					SubVector(&wv->centre,&wv->max_extents);
 					wv->max_extents.vx--;
 					wv->max_extents.vy--;

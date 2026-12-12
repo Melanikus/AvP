@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-11-14 by Melanikus for the AvP port:
+//   every value the level's scale multiplies is held to the bound it has at a scale of 1 (R-RIF-2, level_scale.h)
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   in a campaign, something with several possible places is in the same one on every machine
 //   a map can place pickups of the new guns and their ammunition: see weapon_pickups.h
@@ -53,6 +55,7 @@
 
 #include "list_tem.hpp"
 #include "chunk_load.hpp"
+#include "level_scale.h"
 #include "strategy_def.h"
 #include "gamedef.h"
 #include "bh_types.h"
@@ -201,8 +204,8 @@ void setup_track_sound(Indexed_Sound_Chunk* s_chunk,TRACK_SOUND** ts)
 		TRACK_SOUND* sound=(TRACK_SOUND*)PoolAllocateMem(sizeof(TRACK_SOUND));
 
 		sound->sound_loaded=ls;
-		sound->inner_range = (unsigned)(s_chunk->inner_range*local_scale);
-		sound->outer_range = (unsigned)(s_chunk->outer_range*local_scale);
+		sound->inner_range = (unsigned)ScaledRangeWithin(s_chunk->inner_range, local_scale, "a sound's range, at the level's scale");
+		sound->outer_range = (unsigned)ScaledRangeWithin(s_chunk->outer_range, local_scale, "a sound's range, at the level's scale");
 		sound->pitch=s_chunk->pitch;
 		sound->max_volume=s_chunk->max_volume;
 		sound->activ_no=SOUND_NOACTIVEINDEX;
@@ -257,8 +260,8 @@ void setup_track_sound(Object_Chunk* oc,TRACK_SOUND** start_sound,TRACK_SOUND** 
 			TRACK_SOUND* sound=(TRACK_SOUND*)PoolAllocateMem(sizeof(TRACK_SOUND));
 
 			sound->sound_loaded=ls;
-			sound->inner_range = (unsigned)(otsc->inner_range*local_scale);
-			sound->outer_range = (unsigned)(otsc->outer_range*local_scale);
+			sound->inner_range = (unsigned)ScaledRangeWithin(otsc->inner_range, local_scale, "a sound's range, at the level's scale");
+			sound->outer_range = (unsigned)ScaledRangeWithin(otsc->outer_range, local_scale, "a sound's range, at the level's scale");
 			sound->pitch=otsc->pitch;
 			sound->max_volume=otsc->max_volume;
 			sound->activ_no=SOUND_NOACTIVEINDEX;
@@ -341,9 +344,9 @@ TRACK_CONTROLLER* setup_track_controller(Object_Chunk* oc)
 
 
 		
-		tsd->pivot_start=cts->pivot_start*local_scale;
-		tsd->pivot_travel=(cts->pivot_end-cts->pivot_start)*local_scale;
-		tsd->object_offset=cts->object_offset*local_scale;
+		tsd->pivot_start=ScaledVectorWithin(cts->pivot_start, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		tsd->pivot_travel=ScaledVectorWithin((cts->pivot_end-cts->pivot_start), local_scale, kScaledSpanMost, "a distance between two places, at the level's scale");
+		tsd->object_offset=ScaledVectorWithin(cts->object_offset, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 		tsd->time_for_section=cts->time_for_section;
 	}
@@ -663,7 +666,7 @@ void AddToBehaviourList(const char* name,const ObjectID &ID,AVP_BEHAVIOUR_TYPE s
 		bbd->alt_euler=(EULER*) PoolAllocateMem(bbd->num_locations*sizeof(EULER));
 		for(int i=0;i<loc_chunk->num_locations;i++)
 		{
-			bbd->alt_vector[i]=loc_chunk->locations[i].position*local_scale;
+			bbd->alt_vector[i]=ScaledVectorWithin(loc_chunk->locations[i].position, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 			
 			QUAT q;
 
@@ -930,9 +933,9 @@ static void add_default_object(Object_Chunk * ob, int list_pos)
 
 	TOOLS_DATA_INANIMATEOBJECT* tdio =(TOOLS_DATA_INANIMATEOBJECT*) PoolAllocateMem(sizeof(TOOLS_DATA_INANIMATEOBJECT));
 	
-	tdio->position.vx = (int)(ob->object_data.location.x * local_scale);
-	tdio->position.vy = (int)(ob->object_data.location.y * local_scale);
-	tdio->position.vz = (int)(ob->object_data.location.z * local_scale);
+	tdio->position.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdio->position.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdio->position.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -975,9 +978,9 @@ static void add_trackobject(Object_Chunk* ob, int list_pos,AVP_Strategy_Chunk* a
 	
 	*(ObjectID*)&tott->nameID[0]=ob->object_data.ID;
 
-	tott->position.vx = (int)(ob->object_data.location.x * local_scale);
-	tott->position.vy = (int)(ob->object_data.location.y * local_scale);
-	tott->position.vz = (int)(ob->object_data.location.z * local_scale);
+	tott->position.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tott->position.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tott->position.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -1095,8 +1098,8 @@ void add_placed_hierarchy(Placed_Hierarchy_Chunk* phc,const char* fname,const ch
 
 			PLACED_HIERARCHY_SOUND* phs=&phtt->sounds[isc->index];
 
-			phs->inner_range = (unsigned)(isc->inner_range*local_scale);
-			phs->outer_range = (unsigned)(isc->outer_range*local_scale);
+			phs->inner_range = (unsigned)ScaledRangeWithin(isc->inner_range, local_scale, "a sound's range, at the level's scale");
+			phs->outer_range = (unsigned)ScaledRangeWithin(isc->outer_range, local_scale, "a sound's range, at the level's scale");
 			phs->pitch=isc->pitch;
 			phs->max_volume=isc->max_volume;
 			phs->playing=0;
@@ -1274,9 +1277,9 @@ void add_placed_hierarchy(Placed_Hierarchy_Chunk* phc,const char* fname,const ch
 
 	*(ObjectID*) &phtt->nameID[0]=data->id;
 
-	phtt->position.vx = (int)(data->location.x * local_scale);
-	phtt->position.vy = (int)(data->location.y * local_scale);
-	phtt->position.vz = (int)(data->location.z * local_scale);
+	phtt->position.vx = ScaledWithin(data->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	phtt->position.vy = ScaledWithin(data->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	phtt->position.vz = ScaledWithin(data->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -1349,9 +1352,9 @@ static void add_fan(Object_Chunk* ob, int list_pos,AVP_Strategy_Chunk* asc)
 	
 	*(ObjectID*)&ftt->nameID[0]=ob->object_data.ID;
 
-	ftt->position.vx = (int)(ob->object_data.location.x * local_scale);
-	ftt->position.vy = (int)(ob->object_data.location.y * local_scale);
-	ftt->position.vz = (int)(ob->object_data.location.z * local_scale);
+	ftt->position.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	ftt->position.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	ftt->position.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -1405,9 +1408,9 @@ static void add_linkswitch(const char* name,AVP_Strategy_Chunk* asc,const Object
 	
 	if(oc) //switch has a shape
 	{
-		lstt->position.vx = (int)(oc->object_data.location.x * local_scale);
-		lstt->position.vy = (int)(oc->object_data.location.y * local_scale);
-		lstt->position.vz = (int)(oc->object_data.location.z * local_scale);
+		lstt->position.vx = ScaledWithin(oc->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		lstt->position.vy = ScaledWithin(oc->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		lstt->position.vz = ScaledWithin(oc->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 	
 
 		QUAT q;
@@ -1491,9 +1494,9 @@ static void add_multitarget_linkswitch(const char* name,AVP_Strategy_Chunk* asc,
 	
 	if(oc) //switch has a shape
 	{
-		lstt->position.vx = (int)(oc->object_data.location.x * local_scale);
-		lstt->position.vy = (int)(oc->object_data.location.y * local_scale);
-		lstt->position.vz = (int)(oc->object_data.location.z * local_scale);
+		lstt->position.vx = ScaledWithin(oc->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		lstt->position.vy = ScaledWithin(oc->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		lstt->position.vz = ScaledWithin(oc->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 	
 
 		QUAT q;
@@ -1536,8 +1539,8 @@ static void add_multitarget_linkswitch(const char* name,AVP_Strategy_Chunk* asc,
 	{
 		//switch can be triggered by walking into a ceartain area
 		AreaSwitchStrategy* ass=(AreaSwitchStrategy*)mss;
-		lstt->trigger_volume_min=ass->trigger_min*local_scale;
-		lstt->trigger_volume_max=ass->trigger_max*local_scale;
+		lstt->trigger_volume_min=ScaledVectorWithin(ass->trigger_min, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		lstt->trigger_volume_max=ScaledVectorWithin(ass->trigger_max, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 		lstt->switch_flags=SwitchFlag_UseTriggerVolume;
 	}
 	else
@@ -1607,9 +1610,9 @@ static void add_binswitch (const char* name,AVP_Strategy_Chunk* asc,const Object
 	
 	if(oc)//switch has a shape
 	{
-		bstt->position.vx = (int)(oc->object_data.location.x * local_scale);
-		bstt->position.vy = (int)(oc->object_data.location.y * local_scale);
-		bstt->position.vz = (int)(oc->object_data.location.z * local_scale);
+		bstt->position.vx = ScaledWithin(oc->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		bstt->position.vy = ScaledWithin(oc->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		bstt->position.vz = ScaledWithin(oc->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	
 		bstt->trigger_volume_min.vx=bstt->trigger_volume_max.vx=0;
@@ -1698,9 +1701,9 @@ static void add_multiswitch (const char* name,AVP_Strategy_Chunk* asc,const Obje
 	
 	if(oc) //switch has a shape
 	{
-		bstt->position.vx = (int)(oc->object_data.location.x * local_scale);
-		bstt->position.vy = (int)(oc->object_data.location.y * local_scale);
-		bstt->position.vz = (int)(oc->object_data.location.z * local_scale);
+		bstt->position.vx = ScaledWithin(oc->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		bstt->position.vy = ScaledWithin(oc->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		bstt->position.vz = ScaledWithin(oc->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 			
 		QUAT q;
@@ -1742,8 +1745,8 @@ static void add_multiswitch (const char* name,AVP_Strategy_Chunk* asc,const Obje
 	{
 		//switch can be triggered by walking into a ceartain area
 		AreaSwitchStrategy* ass=(AreaSwitchStrategy*)mss;
-		bstt->trigger_volume_min=ass->trigger_min*local_scale;
-		bstt->trigger_volume_max=ass->trigger_max*local_scale;
+		bstt->trigger_volume_min=ScaledVectorWithin(ass->trigger_min, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		bstt->trigger_volume_max=ScaledVectorWithin(ass->trigger_max, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 		bstt->switch_flags=SwitchFlag_UseTriggerVolume;
 	}
 	else
@@ -1794,9 +1797,9 @@ static void add_platlift (Object_Chunk * ob, int list_pos, AVP_Strategy_Chunk * 
 
 	PLATFORMLIFT_TOOLS_TEMPLATE* ptt=(PLATFORMLIFT_TOOLS_TEMPLATE*) PoolAllocateMem(sizeof(PLATFORMLIFT_TOOLS_TEMPLATE));
 	
-	ptt->position.vx = (int)(ob->object_data.location.x * local_scale);
-	ptt->position.vy = (int)(ob->object_data.location.y * local_scale);
-	ptt->position.vz = (int)(ob->object_data.location.z * local_scale);
+	ptt->position.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	ptt->position.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	ptt->position.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -1821,7 +1824,7 @@ static void add_platlift (Object_Chunk * ob, int list_pos, AVP_Strategy_Chunk * 
 	{
 		if(otc->num_sections==1)
 		{
-			ptt->travel = (int)((otc->sections[0].pivot_end.y-otc->sections[0].pivot_start.y)*local_scale);
+			ptt->travel = ScaledWithin((otc->sections[0].pivot_end.y-otc->sections[0].pivot_start.y), local_scale, kScaledSpanMost, "a distance between two places, at the level's scale");
 		}
 	}
 	else
@@ -1851,8 +1854,8 @@ static void add_deathvolume(const char* name,AVP_Strategy_Chunk* asc,ObjectID ID
 	
 	DEATH_VOLUME_TOOLS_TEMPLATE* dvtt=(DEATH_VOLUME_TOOLS_TEMPLATE*) PoolAllocateMem(sizeof(DEATH_VOLUME_TOOLS_TEMPLATE));
 
-	dvtt->volume_min=dvs->volume_min*local_scale;
-	dvtt->volume_max=dvs->volume_max*local_scale;
+	dvtt->volume_min=ScaledVectorWithin(dvs->volume_min, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	dvtt->volume_max=ScaledVectorWithin(dvs->volume_max, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 	if(dvs->flags & DeathVolumeFlag_StartsOn)
 		dvtt->active=1;
 	else
@@ -1923,9 +1926,9 @@ static void add_placed_light(Object_Chunk* ob,int list_pos,AVP_Strategy_Chunk* a
 
 	TOOLS_DATA_PLACEDLIGHT* pltd=(TOOLS_DATA_PLACEDLIGHT*) PoolAllocateMem(sizeof(TOOLS_DATA_PLACEDLIGHT));
 	
-	pltd->position.vx = (int)(ob->object_data.location.x * local_scale);
-	pltd->position.vy = (int)(ob->object_data.location.y * local_scale);
-	pltd->position.vz = (int)(ob->object_data.location.z * local_scale);
+	pltd->position.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	pltd->position.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	pltd->position.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -2238,9 +2241,9 @@ static void add_videoscreen(Object_Chunk * ob, int list_pos, AVP_Strategy_Chunk 
 	
 	TOOLS_DATA_VIDEO_SCREEN* tdvs=(TOOLS_DATA_VIDEO_SCREEN*) PoolAllocateMem(sizeof(TOOLS_DATA_VIDEO_SCREEN));
 	
-	tdvs->position.vx = (int)(ob->object_data.location.x * local_scale);
-	tdvs->position.vy = (int)(ob->object_data.location.y * local_scale);
-	tdvs->position.vz = (int)(ob->object_data.location.z * local_scale);
+	tdvs->position.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdvs->position.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdvs->position.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -2291,9 +2294,9 @@ static void add_newsimpleobject(Object_Chunk * ob, int list_pos, AVP_Strategy_Ch
 	
 	TOOLS_DATA_INANIMATEOBJECT* tdio=(TOOLS_DATA_INANIMATEOBJECT*) PoolAllocateMem(sizeof(TOOLS_DATA_INANIMATEOBJECT));
 	
-	tdio->position.vx = (int)(ob->object_data.location.x * local_scale);
-	tdio->position.vy = (int)(ob->object_data.location.y * local_scale);
-	tdio->position.vz = (int)(ob->object_data.location.z * local_scale);
+	tdio->position.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdio->position.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdio->position.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -2492,9 +2495,9 @@ static void add_simpleobject(Object_Chunk * ob, int list_pos, AVP_Strategy_Chunk
 	
 	TOOLS_DATA_INANIMATEOBJECT* tdio=(TOOLS_DATA_INANIMATEOBJECT*) PoolAllocateMem(sizeof(TOOLS_DATA_INANIMATEOBJECT));
 	
-	tdio->position.vx = (int)(ob->object_data.location.x * local_scale);
-	tdio->position.vy = (int)(ob->object_data.location.y * local_scale);
-	tdio->position.vz = (int)(ob->object_data.location.z * local_scale);
+	tdio->position.vx = ScaledWithin(ob->object_data.location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdio->position.vy = ScaledWithin(ob->object_data.location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdio->position.vz = ScaledWithin(ob->object_data.location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	QUAT q;
 
@@ -2635,9 +2638,9 @@ void deal_with_placed_object(Object_Chunk * ob, int shape1, int /*AnimationShape
 static void add_alien(AVP_Generator_Chunk * agc)
 {
 	TOOLS_DATA_ALIEN* tda=(TOOLS_DATA_ALIEN*) PoolAllocateMem(sizeof(TOOLS_DATA_ALIEN));
-	tda->position.vx = (int)(agc->location.x * local_scale);
-	tda->position.vy = (int)(agc->location.y * local_scale);
-	tda->position.vz = (int)(agc->location.z * local_scale);
+	tda->position.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tda->position.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tda->position.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 	
 	//tda->shapeIndex = GetLoadedShapeMSL("Alien");
 	tda->shapeIndex = 0;
@@ -2714,9 +2717,9 @@ static void add_marine(AVP_Generator_Chunk * agc)
 {
 	TOOLS_DATA_MARINE* tdm=(TOOLS_DATA_MARINE*) PoolAllocateMem(sizeof(TOOLS_DATA_MARINE));
 
-	tdm->position.vx = (int)(agc->location.x * local_scale);
-	tdm->position.vy = (int)(agc->location.y * local_scale);
-	tdm->position.vz = (int)(agc->location.z * local_scale);
+	tdm->position.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdm->position.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdm->position.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 	
 	EULER euler;
 	euler.EulerX=0;
@@ -2872,9 +2875,9 @@ static void add_marine(AVP_Generator_Chunk * agc)
 static void add_predator(AVP_Generator_Chunk * agc)
 {
 	TOOLS_DATA_PREDATOR* tdp=(TOOLS_DATA_PREDATOR*) PoolAllocateMem(sizeof(TOOLS_DATA_PREDATOR));
-	tdp->position.vx = (int)(agc->location.x * local_scale);
-	tdp->position.vy = (int)(agc->location.y * local_scale);
-	tdp->position.vz = (int)(agc->location.z * local_scale);
+	tdp->position.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdp->position.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdp->position.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 	
 	#if 0
 	switch (agc->textureID)
@@ -3014,9 +3017,9 @@ static void add_queen(AVP_Generator_Chunk * agc)
 {
 	
 	TOOLS_DATA_QUEEN* tdq=(TOOLS_DATA_QUEEN*) PoolAllocateMem(sizeof(TOOLS_DATA_QUEEN));
-	tdq->position.vx = (int)(agc->location.x * local_scale);
-	tdq->position.vy = (int)(agc->location.y * local_scale);
-	tdq->position.vz = (int)(agc->location.z * local_scale);
+	tdq->position.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdq->position.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdq->position.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	tdq->shapeIndex = 0;
 
@@ -3070,9 +3073,9 @@ static void add_hugger(AVP_Generator_Chunk * agc)
 
 	TOOLS_DATA_FACEHUGGER* tdfh =(TOOLS_DATA_FACEHUGGER*) PoolAllocateMem(sizeof(TOOLS_DATA_FACEHUGGER));
 
-	tdfh->position.vx = (int)(agc->location.x * local_scale);
-	tdfh->position.vy = (int)(agc->location.y * local_scale);
-	tdfh->position.vz = (int)(agc->location.z * local_scale);
+	tdfh->position.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdfh->position.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdfh->position.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	//tdfh->shapeIndex = GetLoadedShapeMSL("Facehug");
 	tdfh->shapeIndex = 0;
@@ -3126,9 +3129,9 @@ static void add_hugger(AVP_Generator_Chunk * agc)
 static void add_autogun(AVP_Generator_Chunk * agc)
 {
 	AUTOGUN_TOOLS_TEMPLATE* att=(AUTOGUN_TOOLS_TEMPLATE*) PoolAllocateMem(sizeof(AUTOGUN_TOOLS_TEMPLATE));
-	att->position.vx = (int)(agc->location.x * local_scale);
-	att->position.vy = (int)(agc->location.y * local_scale);
-	att->position.vz = (int)(agc->location.z * local_scale);
+	att->position.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	att->position.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	att->position.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 	
 	att->shapenum = 0;
 
@@ -3190,9 +3193,9 @@ static void add_xenoborg(AVP_Generator_Chunk * agc)
 	
 	TOOLS_DATA_XENO* tdx=(TOOLS_DATA_XENO*) PoolAllocateMem(sizeof(TOOLS_DATA_XENO));
 	
-	tdx->position.vx = (int)(agc->location.x * local_scale);
-	tdx->position.vy = (int)(agc->location.y * local_scale);
-	tdx->position.vz = (int)(agc->location.z * local_scale);
+	tdx->position.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdx->position.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	tdx->position.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 	tdx->shapeIndex = 0;
 
@@ -3388,9 +3391,9 @@ void setup_generators (Environment_Data_Chunk * envd)
 						GENERATOR_BLOCK* tdg = (GENERATOR_BLOCK*) PoolAllocateMem(sizeof(GENERATOR_BLOCK));
 						memset(tdg,0,sizeof(GENERATOR_BLOCK));
 						
-						tdg->Position.vx = (int)(agc->location.x * local_scale);
-						tdg->Position.vy = (int)(agc->location.y * local_scale);
-						tdg->Position.vz = (int)(agc->location.z * local_scale);
+						tdg->Position.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+						tdg->Position.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+						tdg->Position.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 						tdg->Active=!(agc->flags & AVPGENFLAG_GENERATORINACTIVE);
 
 						tdg->GenerationRate=1;
@@ -3551,9 +3554,9 @@ void setup_generators (Environment_Data_Chunk * envd)
 				}
 
 				MULTIPLAYER_START start_pos;
-				start_pos.location.vx = (int)(agc->location.x * local_scale);
-				start_pos.location.vy = (int)(agc->location.y * local_scale);
-				start_pos.location.vz = (int)(agc->location.z * local_scale);
+				start_pos.location.vx = ScaledWithin(agc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+				start_pos.location.vy = ScaledWithin(agc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+				start_pos.location.vz = ScaledWithin(agc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 				start_pos.orientation.EulerX=0;
 				start_pos.orientation.EulerY=agc->orientation & 4095;
@@ -3700,9 +3703,9 @@ void setup_light_data (LIGHTBLOCK * lPtr, Light_Chunk * lc)
 
 	lPtr->LightType = LightType_PerVertex;
 
-	lPtr->LightWorld.vx = (int)(lc->light.location.x * local_scale);
-	lPtr->LightWorld.vy = (int)(lc->light.location.y * local_scale);
-	lPtr->LightWorld.vz = (int)(lc->light.location.z * local_scale);
+	lPtr->LightWorld.vx = ScaledWithin(lc->light.location.x, local_scale, kScaledSpanMost, "a light's place, at the level's scale");
+	lPtr->LightWorld.vy = ScaledWithin(lc->light.location.y, local_scale, kScaledSpanMost, "a light's place, at the level's scale");
+	lPtr->LightWorld.vz = ScaledWithin(lc->light.location.z, local_scale, kScaledSpanMost, "a light's place, at the level's scale");
 	
 	lPtr->LightBright = (int)(lc->light.brightness * 1.0);
 	lPtr->LightBrightStore = (int)(lc->light.brightness * 1.0);
@@ -3712,7 +3715,7 @@ void setup_light_data (LIGHTBLOCK * lPtr, Light_Chunk * lc)
 	lPtr->GreenScale = ((lc->light.colour>>8)&255)*257;
 	lPtr->BlueScale = ((lc->light.colour)&255)*257;
 
-	lPtr->LightRange = (int)((lc->light.range * 1.0) * local_scale);
+	lPtr->LightRange = (int)ScaledRangeWithin((lc->light.range * 1.0), local_scale, "a light's range, at the level's scale");
 
 	if (lc->light.local_light_flags & LOFlag_NoPreLight)
 	{
@@ -3748,7 +3751,7 @@ void setup_placed_light_data (LIGHTBLOCK * lPtr, Placed_Object_Light_Chunk * lc)
 	lPtr->GreenScale = ((lc->light.up_colour>>8)&255)*257;
 	lPtr->BlueScale = ((lc->light.up_colour)&255)*257;
 
-	lPtr->LightRange = (int)((lc->light.range * 1.0) * local_scale);
+	lPtr->LightRange = (int)ScaledRangeWithin((lc->light.range * 1.0), local_scale, "a light's range, at the level's scale");
 	
 }
 
@@ -3988,12 +3991,12 @@ void setup_sounds (Environment_Data_Chunk *envd)
 
 			SOUND_TOOLS_TEMPLATE *stt = (SOUND_TOOLS_TEMPLATE*) PoolAllocateMem(sizeof(SOUND_TOOLS_TEMPLATE));
 			
-			stt->position.vx = (int)(snd->position.x * local_scale);
-			stt->position.vy = (int)(snd->position.y * local_scale);
-			stt->position.vz = (int)(snd->position.z * local_scale);
+			stt->position.vx = ScaledWithin(snd->position.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+			stt->position.vy = ScaledWithin(snd->position.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+			stt->position.vz = ScaledWithin(snd->position.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 			
-			stt->inner_range = (unsigned)(snd->inner_range * local_scale);
-			stt->outer_range = (unsigned)(snd->outer_range * local_scale);
+			stt->inner_range = (unsigned)ScaledRangeWithin(snd->inner_range, local_scale, "a sound's range, at the level's scale");
+			stt->outer_range = (unsigned)ScaledRangeWithin(snd->outer_range, local_scale, "a sound's range, at the level's scale");
 			stt->max_volume = snd->max_volume;
 			stt->pitch = snd->pitch;
 
@@ -4035,9 +4038,9 @@ void setup_cables(Environment_Data_Chunk * envd)
 
 		POWER_CABLE_TOOLS_TEMPLATE* tdpc=(POWER_CABLE_TOOLS_TEMPLATE*) PoolAllocateMem(sizeof(POWER_CABLE_TOOLS_TEMPLATE));
 
-		tdpc->position.vx = (int)(appc->location.x * local_scale);
-		tdpc->position.vy = (int)(appc->location.y * local_scale);
-		tdpc->position.vz = (int)(appc->location.z * local_scale);
+		tdpc->position.vx = ScaledWithin(appc->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		tdpc->position.vy = ScaledWithin(appc->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		tdpc->position.vz = ScaledWithin(appc->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 		if(appc->flags & PowerCableFlag_UseDefaultSettings)
 		{
@@ -4083,9 +4086,9 @@ void setup_particle_generators(Environment_Data_Chunk * envd)
 
 		PARTICLE_GENERATOR_TOOLS_TEMPLATE* part_temp=(PARTICLE_GENERATOR_TOOLS_TEMPLATE*) PoolAllocateMem(sizeof(PARTICLE_GENERATOR_TOOLS_TEMPLATE));
 
-		part_temp->position.vx = (int)(data_chunk->location.x * local_scale);
-		part_temp->position.vy = (int)(data_chunk->location.y * local_scale);
-		part_temp->position.vz = (int)(data_chunk->location.z * local_scale);
+		part_temp->position.vx = ScaledWithin(data_chunk->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		part_temp->position.vy = ScaledWithin(data_chunk->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+		part_temp->position.vz = ScaledWithin(data_chunk->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 
 		*(ObjectID*)&part_temp->nameID[0]=data_chunk->id;
 		*(ObjectID*)&part_temp->parentID[0]=data_chunk->parent_id;
