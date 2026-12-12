@@ -30,7 +30,7 @@
 			"changes": [
 				{
 					"file": "3dc/win95/chunk_shape.cpp",
-					"from": "\t\t\tif (!IsRealNumberFrom(lists[i].vert[j].u, -furthest, furthest) || !IsRealNumberFrom(lists[i].vert[j].v, -furthest, furthest))\n\t\t\t{\n\t\t\t\tParent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;\n\t\t\t\treturn;\n\t\t\t}\n",
+					"from": "\t\t\tFixRealNumberWithin(lists[i].vert[j].u, FurthestTexel, corner_at + offsetof(ChunkUV, u), \"a texture corner's u\");\n\t\t\tFixRealNumberWithin(lists[i].vert[j].v, FurthestTexel, corner_at + offsetof(ChunkUV, v), \"a texture corner's v\");\n",
 					"to": ""
 				}
 			]
@@ -40,8 +40,8 @@
 			"changes": [
 				{
 					"file": "3dc/win95/chunk_shape.cpp",
-					"from": "\t\t\tif (!IsRealNumberFrom(lists[i].vert[j].u, -furthest, furthest) || !IsRealNumberFrom(lists[i].vert[j].v, -furthest, furthest))\n",
-					"to": "\t\t\tif (!IsRealNumberFrom(lists[i].vert[j].v, -furthest, furthest))\n"
+					"from": "\t\t\tFixRealNumberWithin(lists[i].vert[j].u, FurthestTexel, corner_at + offsetof(ChunkUV, u), \"a texture corner's u\");\n",
+					"to": ""
 				}
 			]
 		},
@@ -50,8 +50,8 @@
 			"changes": [
 				{
 					"file": "3dc/win95/chunk_shape.cpp",
-					"from": "\t\t\tif (!IsRealNumberFrom(lists[i].vert[j].u, -furthest, furthest) || !IsRealNumberFrom(lists[i].vert[j].v, -furthest, furthest))\n",
-					"to": "\t\t\tif (!IsRealNumberFrom(lists[i].vert[j].u, -furthest, furthest))\n"
+					"from": "\t\t\tFixRealNumberWithin(lists[i].vert[j].v, FurthestTexel, corner_at + offsetof(ChunkUV, v), \"a texture corner's v\");\n",
+					"to": ""
 				}
 			]
 		},
@@ -60,8 +60,8 @@
 			"changes": [
 				{
 					"file": "3dc/win95/chunk_shape.cpp",
-					"from": "\t\t\tfloat const furthest = (float)kTextureAnimationFurthestTexel;\n",
-					"to": "\t\t\tfloat const furthest = (float)(kTextureAnimationFurthestTexel - 1);\n"
+					"from": "static float const FurthestTexel = 16777216.0f;\n",
+					"to": "static float const FurthestTexel = 16777215.0f;\n"
 				}
 			]
 		},
@@ -69,9 +69,9 @@
 			"name": "TEXTURES: a bad texture coordinate doesn't refuse the level",
 			"changes": [
 				{
-					"file": "3dc/win95/chunk_shape.cpp",
-					"from": "\t\t\tif (!IsRealNumberFrom(lists[i].vert[j].u, -furthest, furthest) || !IsRealNumberFrom(lists[i].vert[j].v, -furthest, furthest))\n\t\t\t{\n\t\t\t\tParent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;\n",
-					"to": "\t\t\tif (!IsRealNumberFrom(lists[i].vert[j].u, -furthest, furthest) || !IsRealNumberFrom(lists[i].vert[j].v, -furthest, furthest))\n\t\t\t{\n"
+					"file": "3dc/win95/chunk.hpp",
+					"from": "\tif (IsNaN(value))\n\t{\n\t\tvalue = 0.0f;\n\t}\n\telse if (IsNaNOrEndless(value))\n",
+					"to": "\tif (IsNaNOrEndless(value))\n"
 				}
 			]
 		},

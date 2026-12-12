@@ -37,6 +37,8 @@
 //   added FixPlace, which puts a place past FarthestPlace at it, along each axis, and says so (R-RIF-2: a level's light)
 //   added FixTurn, which puts a turn's parts where they're safe, and makes one of next to no length no turn (R-RIF-2: a particle
 //   generator's turn)
+//   added FixRealNumberWithin, the one rule for putting a float a level gives where it's safe (R-RIF-2: a turn's parts, a texture
+//   corner's u and v)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -810,42 +812,48 @@ inline void CheckTurn(Turn const & turn)
 	}
 }
 
-// One part of a turn, put where it's safe, with the log saying so if it moved. NaN points no way at all, so its nearest meaning is 0.
-// Endless, or a real number past -2 or 2, goes to -2 or 2 by its sign. NaN and endless are told by their bits (real_numbers.h), as the
-// game's fast arithmetic isn't promised to compare them properly; only a real number is compared. (Added 2026-11-14 by Melanikus for
-// the AvP port, R-RIF-2.)
-inline void FixTurnPart(float & part, const char * at, const char * what)
+// A float a level gives, put where it's safe, with the log saying so if it moved (R-RIF-2). NaN points no way at all, so its nearest
+// meaning is 0. Endless, or a real number past furthest either way, goes to furthest or minus it, by its sign. NaN and endless are told
+// by their bits (real_numbers.h), as the game's fast arithmetic isn't promised to compare them properly; only a real number is
+// compared. (Added 2026-11-14 by Melanikus for the AvP port; it was FixTurnPart's own, and is now the one rule for every such float.)
+inline void FixRealNumberWithin(float & value, float furthest, const char * at, const char * what)
 {
-	float const was = part;
+	float const was = value;
 
-	if (IsNaN(part))
+	if (IsNaN(value))
 	{
-		part = 0.0f;
+		value = 0.0f;
 	}
-	else if (IsNaNOrEndless(part))
+	else if (IsNaNOrEndless(value))
 	{
 		unsigned int bits;
-		memcpy(&bits, &part, sizeof(bits));
-		part = (bits >> 31) ? -2.0f : 2.0f;
+		memcpy(&bits, &value, sizeof(bits));
+		value = (bits >> 31) ? -furthest : furthest;
 	}
-	else if (part < -2.0f)
+	else if (value < -furthest)
 	{
-		part = -2.0f;
+		value = -furthest;
 	}
-	else if (part > 2.0f)
+	else if (value > furthest)
 	{
-		part = 2.0f;
+		value = furthest;
 	}
 
 	unsigned int wasBits, nowBits;
 	memcpy(&wasBits, &was, sizeof(wasBits));
-	memcpy(&nowBits, &part, sizeof(nowBits));
+	memcpy(&nowBits, &value, sizeof(nowBits));
 
 	// Compared as bits, so a NaN that became 0 counts as a change
 	if (wasBits != nowBits)
 	{
-		ReportFixedValue(what, at, was, part);
+		ReportFixedValue(what, at, was, value);
 	}
+}
+
+// One part of a turn, from -2 to 2 (R-RIF-2). (Added 2026-11-14 by Melanikus for the AvP port.)
+inline void FixTurnPart(float & part, const char * at, const char * what)
+{
+	FixRealNumberWithin(part, 2.0f, at, what);
 }
 
 // The same rule as CheckTurn's, but each part that doesn't fit is put where it's safe (FixTurnPart), and the level loads (R-RIF-2,

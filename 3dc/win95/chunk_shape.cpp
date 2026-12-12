@@ -35,6 +35,7 @@
 //   an outside shape, and a skin in an animated shape's alternate textures, have to have a name
 //   a morph's sub-shape has to have its header, which holds the number its frames name it by (2026-12-06)
 //   a texture list with more corners than a polygon has keeps its first 4, and the level loads, with the log saying so (R-RIF-2)
+//   a texture corner's u and v are put where they're safe, real and within 2^24, and the level loads, with the log saying so (R-RIF-2)
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
 //   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
 //   in chunk.hpp (2026-12-06)
@@ -1455,6 +1456,14 @@ static int count_uv_lists (Chunk_With_Children * shape, const char * uvdata, siz
 // is stepped past, so the next list is read from its own place; the level loads, and the log says so (R-RIF-2, ruled 2026-11-14:
 // "We'll default the bad values to their most likely meaning (max/min) and load the map"; one community map has a list of 7). All
 // 951735 lists in the game's own levels have 3 or 4 corners or none, and all 30671 chunks hold exactly what they say.
+// How far either way a texture corner's u or v may be, in texels: 2^24 (the bounds trace, 2026-11-14). The game makes a whole number of
+// each once, as it builds the shape (copy_to_shapeheader, chunk_load.cpp), and after that only copies it, and adds to it and multiplies
+// it as a fraction as it draws (d3d_render.cpp, texel_centre.h). 2^24 is exact as a float, is the static level's own bound
+// (static_level.cpp, kMostTextureCoordinate), and holds the widest tiling value real maps use (2,673,928) six times over. An animated
+// polygon takes its corners from its animation's frames instead, which have their own, narrower bound (texture_animation.h). Written
+// as the number itself: (float)INT_MAX would round up to 2^31, which a whole number can't hold.
+static float const FurthestTexel = 16777216.0f;
+
 static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata, size_t uvsize)
 {
 	size_t const most_corners = sizeof(lists[0].vert) / sizeof(lists[0].vert[0]);
@@ -1503,19 +1512,17 @@ static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata,
 
 		for (int j = 0; j < kept; j++)
 		{
+			const char * const corner_at = uvdata;
 			lists[i].vert[j] = *((ChunkUV *) uvdata);
 			uvdata += sizeof(ChunkUV);
 
-			// A corner's place on its picture is in texels, and the game makes a whole number of it, so each of u and v has to be a real
-			// number no further either way than an animated corner's can be (texture_animation.h). The furthest in the game's own levels
-			// is 4,715. Whether it's a real number is told from its bits (real_numbers.h). (Added 2026-11-14 by Melanikus for the AvP port.)
-			float const furthest = (float)kTextureAnimationFurthestTexel;
-
-			if (!IsRealNumberFrom(lists[i].vert[j].u, -furthest, furthest) || !IsRealNumberFrom(lists[i].vert[j].v, -furthest, furthest))
-			{
-				Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-				return;
-			}
+			// A corner's place on its picture, u and v, in texels, has to be a real number within FurthestTexel either way. One that's not
+			// is put where it's safe, before anything uses it, and the level loads, with the log saying so (R-RIF-2, ruled 2026-11-14:
+			// "We'll default the bad values to their most likely meaning (max/min) and load the map"): NaN, which points no way at all,
+			// becomes 0, and endless, or past the bound, the bound by its sign. Whether it's a real number is told from its bits
+			// (FixRealNumberWithin, chunk.hpp). The furthest in the game's own levels is 4,715. (Added 2026-11-14 by Melanikus.)
+			FixRealNumberWithin(lists[i].vert[j].u, FurthestTexel, corner_at + offsetof(ChunkUV, u), "a texture corner's u");
+			FixRealNumberWithin(lists[i].vert[j].v, FurthestTexel, corner_at + offsetof(ChunkUV, v), "a texture corner's v");
 		}
 
 		// The corners past the 4 kept: inside the chunk, as checked above, and never read
