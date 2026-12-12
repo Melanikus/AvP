@@ -3769,6 +3769,30 @@ static int LightRangeLoadsAs(bool placed, int range)
 	return now;
 }
 
+// The scale a level's ENVSDSCL chunk is read as, or -1 when the level is refused. The log is forgotten first, so a check can read what
+// this one said. (Added 2026-12-12.)
+static double ScaleReadAs(double scale)
+{
+	alignas(double) static char bytes[16];
+
+	memset(bytes, 0, sizeof(bytes));
+	memcpy(bytes, &scale, sizeof(scale));
+
+	File_Chunk file;
+	Parent_File = &file;
+	ForgetTheLog();
+
+	char * const atTheWall = MemoryEndingAtAWall(sizeof(scale) + SpareAfterChunk);
+	memcpy(atTheWall, bytes, sizeof(scale));
+	memset(atTheWall + sizeof(scale), 0, SpareAfterChunk);
+
+	std::unique_ptr<Environment_Scale_Chunk> const made(new Environment_Scale_Chunk(&file, atTheWall, sizeof(scale)));
+	double const now = file.error_code == 0 ? made->scale : -1.0;
+
+	Parent_File = 0;
+	return now;
+}
+
 // A level's scale, the one number its ENVSDSCL chunk holds. (Added 2026-11-14.)
 static bool ScaleAccepted(double scale)
 {
@@ -3940,10 +3964,12 @@ static void TestNumbersUsedAsPlaces()
 			(which + " with a range inside 1..2^28 keeps it, and nothing is logged").c_str());
 	}
 
-	// A level's scale multiplies every place and distance in it. Any real scale above 0 is taken, and every value it multiplies is held to
-	// its bound at a scale of 1 as the level is set up (level_scale.h); 0, a negative scale, NaN and endless mean nothing and refuse the
-	// level. The game's own levels use 0.8 and 0.9, or none; community maps use 0.45 to 10. (Added 2026-11-14 by Melanikus for the AvP
-	// port. Changed 2026-11-14 by Melanikus for R-RIF-2: the scale had to be from 0.5 to 1.)
+	// A level's scale multiplies every place and distance in it. A real scale above 0 is taken, held from 1/16 to 16 as it's read, with
+	// the log saying so (environment_chunk.hpp), and every value it multiplies is held to its bound at a scale of 1 as the level is set up
+	// (level_scale.h); 0, a negative scale, NaN and endless mean nothing and refuse the level, with the log saying so. The game's own
+	// levels use 0.8 and 0.9, or none; community maps use 0.45 to 10. (Added 2026-11-14 by Melanikus for the AvP port. Changed
+	// 2026-11-14 by Melanikus for R-RIF-2: the scale had to be from 0.5 to 1. Changed 2026-12-12: the scale itself is held, and a refusal
+	// says why; the bound 1/16 to 16 is ours.)
 	{
 		double const notANumber = std::numeric_limits<double>::quiet_NaN();
 		double const endless = std::numeric_limits<double>::infinity();
@@ -3959,6 +3985,19 @@ static void TestNumbersUsedAsPlaces()
 		Check(!ScaleAccepted(notANumber), "a scale that isn't a number is refused");
 		Check(!ScaleAccepted(endless), "an endless scale is refused");
 		Check(!ScaleAccepted(-endless), "an endlessly negative scale is refused");
+
+		Check(ScaleReadAs(0.45) == 0.45 && logLines == 0 && ScaleReadAs(10.0) == 10.0 && logLines == 0,
+		      "the community's smallest and largest scales, 0.45 and 10, are read as they are, with nothing logged");
+		Check(ScaleReadAs(16.0) == 16.0 && logLines == 0 && ScaleReadAs(1.0 / 16.0) == 1.0 / 16.0 && logLines == 0,
+		      "16 and 1/16 themselves are read as they are, with nothing logged");
+		Check(ScaleReadAs(1e300) == 16.0 && LoggedOneFix("a level's scale (ENVSDSCL)") && LoggedOneFix("was 1e+300 and is now 16,"),
+		      "a huge but real scale is read as 16, and the log says so once");
+		Check(ScaleReadAs(16.5) == 16.0 && LoggedOneFix("was 16.5 and is now 16,"), "and so is one just past 16");
+		Check(ScaleReadAs(1e-300) == 1.0 / 16.0 && LoggedOneFix("was 1e-300 and is now 0.0625,"), "a tiny scale is read as 1/16, and the log says so once");
+		Check(ScaleReadAs(0.06) == 1.0 / 16.0 && LoggedOneFix("was 0.06 and is now 0.0625,"), "and so is one just under 1/16");
+		Check(ScaleReadAs(0.0) == -1.0 && LoggedOneFix("a level's scale (ENVSDSCL) isn't a real number above 0, so the level is refused"),
+		      "a scale of nothing is refused, and the log says why");
+		Check(ScaleReadAs(notANumber) == -1.0 && LoggedOneFix("isn't a real number above 0"), "and so is one that isn't a number");
 	}
 
 	Check(ImageIndexAccepted(0), "the first image's index is accepted");

@@ -1,13 +1,15 @@
 // A level's scale, and every value it multiplies held to the bound that value has at a scale of 1. Written 2026-11-14 by Melanikus for
-// the AvP port (R-RIF-2).
+// the AvP port (R-RIF-2). Changed 2026-12-12: the scale itself is held from 1/16 to 16 as it's read (environment_chunk.cpp), and the
+// words of R-RIF-2 are told apart from how they're applied here.
 //
 // WHY. A level can give a scale (ENVSDSCL, environment_chunk.cpp) that the game multiplies every place, size and distance in it by, as it
 // sets the level up, turning each answer back into a whole number. The game's own levels use 0.8, 0.9 or none (1); community maps use 0.45
-// to 10. A whole number can't hold every place times 10, and turning a number it can't hold into one isn't defined. So until now the scale
-// had to be from 0.5 to 1. It was ruled (R-RIF-2, 2026-11-14): "We'll default the bad values to their most likely meaning (max/min)
-// and load the map". So any real scale above 0 is taken, and every value it multiplies is held, after the multiply, to the bound it has
-// at a scale of 1 (the bounds trace's reading of every use, 2026-11-14). Nothing at run time is then ever larger than a level at a scale of 1 allows,
-// so the rest of the game needs no new limits.
+// to 10. A whole number can't hold every place times 10, and turning a number it can't hold into one isn't defined. So until 2026-11-14
+// the scale had to be from 0.5 to 1. R-RIF-2 (RULINGS.md, 2026-11-14) says: "We'll default the bad values to their most likely
+// meaning (max/min) and load the map". How it's applied here is ours: every value the scale multiplies is held, after the multiply, to
+// the bound it has at a scale of 1 (the bounds trace's reading of every use, 2026-11-14), and since 2026-12-12 the scale itself is held
+// from 1/16 to 16 as it's read (LevelScaleLeast and LevelScaleMost, environment_chunk.hpp). Nothing at run time is then ever larger
+// than a level at a scale of 1 allows, so the rest of the game needs no new limits.
 //
 // HOW. Each product is worked out as a double, which holds it closely enough, and is put within its bound before it becomes a whole
 // number, so the conversion is always defined. A product so large that a double calls it endless is told by its bits (real_numbers.h),

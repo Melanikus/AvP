@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   added LevelScaleLeast and LevelScaleMost, the least and most scale a level may give, held as it's read
 // Modified 2026-12-06 for the AvP port:
 //   the friend RIF_File_Chunk is gone with its class (mishchnk.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -79,6 +81,17 @@ private:
 	
 ///////////////////////////////////////////////
 
+// The least and the most a level's scale may be: the reader holds the scale a file gives to these (environment_chunk.cpp). The
+// bound is ours, chosen 2026-12-12 for R-RIF-2, not from its words: a light's place, up to 2^25 (twice FarthestPlace, chunk.hpp), times
+// 16 is 2^29, a quarter of the most a whole number holds, which leaves room for the sums the game and the level editor make with it;
+// and the level editor divides by the scale too, where 1/16 does the same. The game's own levels use 0.8 or 0.9, and the community's
+// maps 0.45 to 10, inside it. (Added 2026-12-12 for the AvP port.)
+constexpr double LevelScaleLeast = 1.0 / 16.0;
+constexpr double LevelScaleMost = 16.0;
+
+static_assert(2.0 * FarthestPlace * LevelScaleMost <= 536870912.0 && 2.0 * FarthestPlace / LevelScaleLeast <= 536870912.0,
+              "a light's place at the most or the least scale has to stay within 2^29");
+
 class Environment_Scale_Chunk : public Chunk
 {
 
@@ -90,7 +103,7 @@ public:
 	scale (_scale)
 	{}
 	
-	// constructor from buffer: the scale is checked there (environment_chunk.cpp)
+	// constructor from buffer: the scale is checked and held there (environment_chunk.cpp)
 	Environment_Scale_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize);
 	
 	virtual size_t size_chunk ()

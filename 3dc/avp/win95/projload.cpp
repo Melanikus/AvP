@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a placed object's place from its parent, at the level's scale, is held as every place the level gives is (ScaledWithin, level_scale.h)
 // Modified 2026-12-06 for the AvP port:
 //   copy_rif_data, AvPxData_ReadWaterAgain and AvPxData_ReadSkyAgain hold the cap on what one file makes the game's log say
 //   (level_log.h FileLogCapHeld)
@@ -4518,13 +4520,13 @@ namespace
 			memcpy(kept.parentId, &parent->object_data.ID, SB_NAME_LENGTH);
 		}
 
-		// its stored place from its parent, in the game's units (times the level's scale, 0.5 to 1, as every place the level gives,
-		// object_setup.cpp), and its stored turn made a matrix as the game makes a placed object's: the quaternion's x, y and z negated, to a
+		// its stored place from its parent, in the game's units (times the level's scale, and held within 2^24 either way, as every place
+		// the level gives is: level_scale.h), and its stored turn made a matrix as the game makes a placed object's: the quaternion's x, y and z negated, to a
 		// matrix, to angles (object_setup.cpp), then the object's own set-up, angles to a matrix, transposed (pvisible.cpp InitInanimateObject,
 		// bh_videoscreen.cpp). Phase 1 held each part to the loader's limits, so none of this can overflow
-		kept.place.vx = (int)(link.place[0] * local_scale);
-		kept.place.vy = (int)(link.place[1] * local_scale);
-		kept.place.vz = (int)(link.place[2] * local_scale);
+		kept.place.vx = ScaledWithin(link.place[0], local_scale, kScaledPlaceMost, "a placed object's place from its parent, at the level's scale");
+		kept.place.vy = ScaledWithin(link.place[1], local_scale, kScaledPlaceMost, "a placed object's place from its parent, at the level's scale");
+		kept.place.vz = ScaledWithin(link.place[2], local_scale, kScaledPlaceMost, "a placed object's place from its parent, at the level's scale");
 
 		QUAT q;
 		EULER angles;
