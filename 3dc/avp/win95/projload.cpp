@@ -4097,6 +4097,66 @@ namespace
 		return LevelImage(texture.c_str());
 	}
 
+	// THE KINDS OF OBJECT A RECORD NAMES (added 2026-12-12 for the AvP port), each as the game makes it: the tests TakeRain, TakeRide and
+	// TakeParent always made, moved here so a record's object is chosen by the same test it is then checked with.
+	// A module made as one by this load: the module flag set, the placed-object flag clear, and copy_rif_data's own number for it
+	bool IsModuleOfThisLoad(Object_Chunk *object)
+	{
+		Object_Header_Chunk *const header = object->get_header();
+		int const flags = header ? header->flags : 0;
+
+		return (flags & OBJECT_FLAG_MODULE_OBJECT) && !(flags & OBJECT_FLAG_PLACED_OBJECT) && object->program_object_index >= 0;
+	}
+
+	// A placed object that isn't a module
+	bool IsPlacedObject(Object_Chunk *object)
+	{
+		Object_Header_Chunk *const header = object->get_header();
+		int const flags = header ? header->flags : 0;
+
+		return (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT);
+	}
+
+	// A track object as the game makes one: a placed object, not a module, with a track and a track object's strategy (object_setup.cpp
+	// deal_with_placed_object: OBJPRJDT > AVPSTRAT, kinds 72 and 80 go to add_trackobject)
+	bool IsTrackObject(Object_Chunk *object)
+	{
+		Chunk *const project = object->lookup_single_child("OBJPRJDT");
+		Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
+		AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
+
+		return IsPlacedObject(object) && object->lookup_single_child("OBJTRAK2") && kind && (kind->StrategyType == StratTrack || kind->StrategyType == StratTrackDestruct);
+	}
+
+	// The object a record names, in the level's own list: of the objects with its number (more than one object can have it), the one of the
+	// kind the record wants, and of two or more of that kind, the one with the record's name (AvPxRules::ObjectForRecord). 0 when the level has
+	// no object with that number, or, with *why saying so, when the name can't tell which one is meant
+	Object_Chunk *ObjectForRecord(RIFFHANDLE level, int index, std::string const &name, bool (*isKind)(Object_Chunk *), char const *kinds, std::string *why)
+	{
+		List<Object_Chunk *> objects;
+		level->fc->list_objects(&objects);
+		std::vector<Object_Chunk *> numbered;
+		std::vector<AvPxRules::NumberedObject> seen;
+
+		for (LIF<Object_Chunk *> each(&objects); !each.done(); each.next())
+		{
+			if (each()->object_data.index_num == index)
+			{
+				AvPxRules::NumberedObject one;
+
+				one.rightKind = isKind(each());
+				one.name = each()->object_data.o_name;
+				one.nameBytes = OBJECT_NAME_BYTES;
+				numbered.push_back(each());
+				seen.push_back(one);
+			}
+		}
+
+		int const at = AvPxRules::ObjectForRecord(seen, index, name, kinds, why);
+
+		return at >= 0 ? numbered[at] : 0;
+	}
+
 	// An AVPXRAIN record: one module that rains, kept in AvPxRainModules when every check passes. Its drops are shared out once every
 	// record is read (AvPxData_ReadLevel). The checks are avpx_data_rules.h's; the level's objects and modules are looked at here
 	void TakeRain(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
@@ -4118,23 +4178,16 @@ namespace
 			return;
 		}
 
-		// The object with that index, in the level's own list
-		List<Object_Chunk *> objects;
-		level->fc->list_objects(&objects);
-		Object_Chunk *object = 0;
+		// The module with that index and the record's name, in the level's own list (a placed object may have the same number)
+		Object_Chunk *const object = ObjectForRecord(level, rain.index, rain.name, IsModuleOfThisLoad, "modules", &why);
 
-		for (LIF<Object_Chunk *> each(&objects); !each.done() && !object; each.next())
+		if (!why.empty())
 		{
-			if (each()->object_data.index_num == rain.index)
-			{
-				object = each();
-			}
+			LeftOut(file, record, what, why);
+			return;
 		}
 
-		// A module, made as one by this load: the module flag set, the placed-object flag clear, and copy_rif_data's own number for it
-		Object_Header_Chunk *const header = object ? object->get_header() : 0;
-		int const flags = header ? header->flags : 0;
-		bool const isModule = object && (flags & OBJECT_FLAG_MODULE_OBJECT) && !(flags & OBJECT_FLAG_PLACED_OBJECT) && object->program_object_index >= 0;
+		bool const isModule = object && IsModuleOfThisLoad(object);
 
 		why = AvPxRules::RainObjectWhy(rain, object != 0, isModule, object ? object->object_data.o_name : "", OBJECT_NAME_BYTES);
 
@@ -4232,28 +4285,16 @@ namespace
 			return;
 		}
 
-		// The object with that index, in the level's own list
-		List<Object_Chunk *> objects;
-		level->fc->list_objects(&objects);
-		Object_Chunk *object = 0;
+		// The track object with that index and the record's name, in the level's own list (another object may have the same number)
+		Object_Chunk *const object = ObjectForRecord(level, ride.index, ride.name, IsTrackObject, "track objects", &why);
 
-		for (LIF<Object_Chunk *> each(&objects); !each.done() && !object; each.next())
+		if (!why.empty())
 		{
-			if (each()->object_data.index_num == ride.index)
-			{
-				object = each();
-			}
+			LeftOut(file, record, what, why);
+			return;
 		}
 
-		// A track object as the game makes one: a placed object, not a module, with a track and a track object's strategy (object_setup.cpp
-		// deal_with_placed_object: OBJPRJDT > AVPSTRAT, kinds 72 and 80 go to add_trackobject)
-		Object_Header_Chunk *const header = object ? object->get_header() : 0;
-		int const flags = header ? header->flags : 0;
-		Chunk *const project = object ? object->lookup_single_child("OBJPRJDT") : 0;
-		Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
-		AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
-		bool const isTrackObject = object && (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT)
-		                           && object->lookup_single_child("OBJTRAK2") && kind && (kind->StrategyType == StratTrack || kind->StrategyType == StratTrackDestruct);
+		bool const isTrackObject = object && IsTrackObject(object);
 		TRACK_OBJECT_TOOLS_TEMPLATE *const made = isTrackObject
 		                                          ? (TRACK_OBJECT_TOOLS_TEMPLATE *)BehaviourList_Data(object->object_data.ID, I_BehaviourTrackObject) : 0;
 
@@ -4323,23 +4364,6 @@ namespace
 	};
 
 	std::vector<ParentKept> parentsKept;
-
-	// The object with that index in the level's own list; 0 for none
-	Object_Chunk *ObjectWithIndex(RIFFHANDLE level, int index)
-	{
-		List<Object_Chunk *> objects;
-		level->fc->list_objects(&objects);
-
-		for (LIF<Object_Chunk *> each(&objects); !each.done(); each.next())
-		{
-			if (each()->object_data.index_num == index)
-			{
-				return each();
-			}
-		}
-
-		return 0;
-	}
 
 	// The level's placed sound with that name (SPECLOBJ's SOUNDOB2 chunks, as setup_sounds reads them; the first, if two share it); 0 for none. A
 	// SOUNDOB2 the loader couldn't read as a sound is kept as plain bytes, and is never taken for one
@@ -4476,13 +4500,11 @@ namespace
 		}
 		else
 		{
-			Object_Chunk *const child = ObjectWithIndex(level, link.childIndex);
-			Object_Header_Chunk *const header = child ? child->get_header() : 0;
-			int const flags = header ? header->flags : 0;
-			bool const placed = (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT);
+			Object_Chunk *const child = ObjectForRecord(level, link.childIndex, link.childName, IsPlacedObject, "placed objects", &why);
 
-			why = AvPxRules::ParentEndWhy("its child", link.childIndex, link.childName, child != 0, child ? child->object_data.o_name : 0,
-			                              OBJECT_NAME_BYTES, placed, "a placed object (a module never follows)");
+			why = !why.empty() ? "its child, " + why
+			                   : AvPxRules::ParentEndWhy("its child", link.childIndex, link.childName, child != 0, child ? child->object_data.o_name : 0,
+			                                             OBJECT_NAME_BYTES, child && IsPlacedObject(child), "a placed object (a module never follows)");
 
 			if (child)
 			{
@@ -4504,21 +4526,17 @@ namespace
 		}
 
 		// the parent: a track object as the game makes one (TakeRide's test), and made
-		Object_Chunk *const parent = kept.none ? 0 : ObjectWithIndex(level, link.parentIndex);
-		Object_Header_Chunk *const header = parent ? parent->get_header() : 0;
-		int const flags = header ? header->flags : 0;
-		Chunk *const project = parent ? parent->lookup_single_child("OBJPRJDT") : 0;
-		Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
-		AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
-		bool const isTrackObject = parent && (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT)
-		                           && parent->lookup_single_child("OBJTRAK2") && kind && (kind->StrategyType == StratTrack || kind->StrategyType == StratTrackDestruct);
+		Object_Chunk *const parent = kept.none ? 0 : ObjectForRecord(level, link.parentIndex, link.parentName, IsTrackObject, "track objects", &why);
+		bool const isTrackObject = parent && IsTrackObject(parent);
 		TRACK_OBJECT_TOOLS_TEMPLATE *const made = isTrackObject
 		                                          ? (TRACK_OBJECT_TOOLS_TEMPLATE *)BehaviourList_Data(parent->object_data.ID, I_BehaviourTrackObject) : 0;
 
 		if (!kept.none)
 		{
-			why = AvPxRules::ParentEndWhy("its parent", link.parentIndex, link.parentName, parent != 0, parent ? parent->object_data.o_name : 0,
-			                              OBJECT_NAME_BYTES, made && made->track, "a track object the game made (strategy 72 or 80, with a track it could set up)");
+			why = !why.empty() ? "its parent, " + why
+			                   : AvPxRules::ParentEndWhy("its parent", link.parentIndex, link.parentName, parent != 0, parent ? parent->object_data.o_name : 0,
+			                                             OBJECT_NAME_BYTES, made && made->track,
+			                                             "a track object the game made (strategy 72 or 80, with a track it could set up)");
 
 			if (!why.empty())
 			{

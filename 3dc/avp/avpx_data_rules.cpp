@@ -1293,6 +1293,70 @@ namespace AvPxRules
 		return child + " on track object #" + std::to_string(r.parentIndex) + " \"" + r.parentName + "\"";
 	}
 
+	// Whether an object's name field (bytes long, ended by a NUL or its end, never read past it) holds exactly that name
+	static bool FieldHoldsName(char const *field, int bytes, std::string const &name)
+	{
+		int length = 0;
+
+		while (field && length < bytes && field[length])
+		{
+			length++;
+		}
+
+		return field && length == (int)name.size() && !memcmp(field, name.data(), name.size());
+	}
+
+	int ObjectForRecord(std::vector<NumberedObject> const &objects, int index, std::string const &recordName, char const *kinds, std::string *why)
+	{
+		why->clear();
+
+		if (objects.empty())
+		{
+			return -1;
+		}
+
+		std::vector<int> ofTheKind;
+
+		for (int i = 0; i < (int)objects.size(); i++)
+		{
+			if (objects[i].rightKind)
+			{
+				ofTheKind.push_back(i);
+			}
+		}
+
+		if (ofTheKind.empty())
+		{
+			return 0;
+		}
+
+		if (ofTheKind.size() == 1)
+		{
+			return ofTheKind[0];
+		}
+
+		int named = 0;
+		int chosen = -1;
+
+		for (int const at : ofTheKind)
+		{
+			if (FieldHoldsName(objects[at].name, objects[at].nameBytes, recordName))
+			{
+				named++;
+				chosen = at;
+			}
+		}
+
+		if (named == 1)
+		{
+			return chosen;
+		}
+
+		*why = std::to_string(ofTheKind.size()) + " " + kinds + " are numbered #" + std::to_string(index) + ", and " +
+		       (named == 0 ? std::string("none of them is") : std::to_string(named) + " of them are") + " named \"" + recordName + "\"";
+		return -1;
+	}
+
 	std::string RainObjectWhy(RainRecord const &r, bool found, bool isModule, char const *objectName, int objectBytes)
 	{
 		if (!found)
