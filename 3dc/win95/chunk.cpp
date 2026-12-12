@@ -4,7 +4,8 @@
 //   added ReportRepaired, for a piece of a level the loader repaired as the level loads (R-RIF-2)
 //   added ReportLeftOut, for a piece of a level left out as the level loads (R-RIF-2), and RefuseNameWithNoEnd, which says in the
 //   log why a name refused the level; ReportFixedValue finds a place in the level the way they do (PlaceInLevel)
-//   a level writes the first MostHeldLinesPerLevel lines of values held and pieces left out, and then how many there were in all
+//   a level writes the first MostHeldLinesPerLevel lines of values held and, counted apart, the first MostLeftOutLinesPerLevel of
+//   pieces left out or repaired, and then how many there were in all
 // Modified 2026-12-06 for the AvP port:
 //   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 //   a Debug build no longer stops on what a level file holds: lookup_single_child takes the first of two children of one name, as
@@ -53,34 +54,59 @@ Chunk * Parent_File;
 const char * Level_Being_Read = 0;
 size_t Level_Being_Read_Bytes = 0;
 
-// How many lines of values held and pieces left out the level has had (WriteHeldLine), and the file they're counted for: its
-// outermost chunk, the last chunk made with no parent (Chunk::Chunk). (Added 2026-12-12 for the AvP port.)
+// How many lines the level has had of values held (WriteHeldLine), and apart from them of pieces left out or repaired
+// (WriteLeftOutLine), and the file they're counted for: its outermost chunk, the last chunk made with no parent (Chunk::Chunk).
+// (Added 2026-12-12 for the AvP port; the second count added the same day, R-RIF-2.)
 static unsigned long Held_Lines = 0;
+static unsigned long Left_Out_Lines = 0;
 static Chunk const * Held_Lines_File = 0;
 
-// Writes one line of a value held or a piece left out, unless the level has written MostHeldLinesPerLevel of them (chunk.hpp); the
-// first one past says the rest aren't written. (Added 2026-12-12 for the AvP port.)
-static void WriteHeldLine(const char * line)
+// Writes one line and counts it in count, unless the level has written most of them already; the first one past says the rest of
+// them (kinds, in plain words) aren't written. (Added 2026-12-12 for the AvP port.)
+static void WriteCountedLine(const char * line, unsigned long & count, int most, const char * kinds)
 {
-	if (Held_Lines < ULONG_MAX)
+	if (count < ULONG_MAX)
 	{
-		Held_Lines++;
+		count++;
 	}
 
-	if (Held_Lines <= (unsigned long)MostHeldLinesPerLevel)
+	if (count <= (unsigned long)most)
 	{
 		LogErrorStringC(line);
 	}
-	else if (Held_Lines == (unsigned long)MostHeldLinesPerLevel + 1)
+	else if (count == (unsigned long)most + 1)
 	{
 		char more[192];
 
-		snprintf(more, sizeof(more), "level file: more values are held and pieces left out than one level writes (%d); the rest aren't written",
-		         MostHeldLinesPerLevel);
+		snprintf(more, sizeof(more), "level file: more %s than one level writes (%d); the rest aren't written", kinds, most);
 		LogErrorStringC(more);
 	}
 }
 
+// One line of a value held (ReportFixedValue), counted with the others up to MostHeldLinesPerLevel (chunk.hpp)
+static void WriteHeldLine(const char * line)
+{
+	WriteCountedLine(line, Held_Lines, MostHeldLinesPerLevel, "values are held");
+}
+
+// One line of a piece left out or repaired (ReportLeftOut, ReportRepaired), counted apart from the values held, up to
+// MostLeftOutLinesPerLevel (chunk.hpp), so they never keep it from the log. (Added 2026-12-12 for the AvP port, R-RIF-2.)
+static void WriteLeftOutLine(const char * line)
+{
+	WriteCountedLine(line, Left_Out_Lines, MostLeftOutLinesPerLevel, "pieces are left out or repaired");
+}
+
+// As a level's file is let go: how many lines of one kind it had in all, when the log wrote only the first most of them
+static void WriteCountedTotal(unsigned long count, int most, const char * kinds)
+{
+	if (count > (unsigned long)most)
+	{
+		char line[192];
+
+		snprintf(line, sizeof(line), "level file: %lu %s in all; the log wrote the first %d", count, kinds, most);
+		LogErrorStringC(line);
+	}
+}
 // Writes where at is in the level being read into place, which holds bytes: "byte N", or "an unknown place". (Moved out of
 // ReportFixedValue 2026-12-12 for the AvP port, for the other lines that say where in a level something is.)
 static void PlaceInLevel(const void * at, char * place, size_t bytes)
@@ -136,7 +162,7 @@ void ReportLeftOut(const char * what, const void * at, const char * why)
 	_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, %s", what ? what : "a piece", place,
 		why ? why : "is left out");
 	line[sizeof(line) - 1] = 0;
-	WriteHeldLine(line);
+	WriteLeftOutLine(line);
 }
 
 // A piece of the level the loader repaired as it loads (chunk.hpp). (Added 2026-12-12 for the AvP port.)
@@ -146,7 +172,7 @@ void ReportRepaired(const char * what)
 
 	_snprintf(line, sizeof(line) - 1, "level file: %s", what ? what : "a piece was repaired");
 	line[sizeof(line) - 1] = 0;
-	WriteHeldLine(line);
+	WriteLeftOutLine(line);
 }
 
 // A name with no zero byte before its chunk ends (CopyNameFromChunk, chunk.hpp): the level is refused through the file being read,
@@ -182,19 +208,12 @@ Chunk::~Chunk()
 		LogErrorStringC(line);
 	}
 
-	// The level's file, let go, says how many values it held and pieces it left out in all, when it wrote only the first
-	// MostHeldLinesPerLevel of them (WriteHeldLine). (Added 2026-12-12 for the AvP port.)
+	// The level's file, let go, says how many values it held in all, and then how many pieces it left out or repaired, for each kind
+	// it wrote only the first of (WriteHeldLine, WriteLeftOutLine). (Added 2026-12-12 for the AvP port.)
 	if (this == Held_Lines_File)
 	{
-		if (Held_Lines > (unsigned long)MostHeldLinesPerLevel)
-		{
-			char line[192];
-
-			snprintf(line, sizeof(line), "level file: %lu values held and pieces left out in all; the log wrote the first %d",
-			         Held_Lines, MostHeldLinesPerLevel);
-			LogErrorStringC(line);
-		}
-
+		WriteCountedTotal(Held_Lines, MostHeldLinesPerLevel, "values held");
+		WriteCountedTotal(Left_Out_Lines, MostLeftOutLinesPerLevel, "pieces left out or repaired");
 		Held_Lines_File = 0;
 	}
 
@@ -223,11 +242,12 @@ Chunk::~Chunk()
 Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
 : error_code(0), refusals(0)
 {
-	// A chunk with no parent is a file's outermost: its level's lines of values held are counted from here (WriteHeldLine; added
-	// 2026-12-12 for the AvP port)
+	// A chunk with no parent is a file's outermost: its level's lines of values held, and of pieces left out or repaired, are counted
+	// from here (WriteHeldLine, WriteLeftOutLine; added 2026-12-12 for the AvP port)
 	if (!_parent)
 	{
 		Held_Lines = 0;
+		Left_Out_Lines = 0;
 		Held_Lines_File = this;
 	}
 

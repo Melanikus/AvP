@@ -108,12 +108,14 @@ void avp_exit(int code)
 // line added 2026-11-14 by Melanikus for the AvP port.)
 static char lastLogLine[512] = { 0 };
 static std::string logLastLine;
+static std::string logLineBefore;   // the line before the last (added 2026-12-12: a file let go writes two counts, one after the other)
 static int logLines = 0;
 
 void LogErrorStringC(const char *line)
 {
 	memset(lastLogLine, 0, sizeof(lastLogLine));
 	snprintf(lastLogLine, sizeof(lastLogLine) - 1, "%s", line ? line : "");
+	logLineBefore = logLastLine;
 	logLastLine = line ? line : "";
 	logLines++;
 }
@@ -121,6 +123,7 @@ void LogErrorStringC(const char *line)
 static void ForgetTheLog()
 {
 	logLastLine.clear();
+	logLineBefore.clear();
 	logLines = 0;
 }
 
@@ -5279,10 +5282,17 @@ static void TestPlaces()
 	// A level writes the first MostHeldLinesPerLevel lines of values held, then one that says the rest aren't written, and when its file
 	// is let go, how many there were. A community map, LabsB.RIF, wrote 24,244 such lines each time it loaded. Here one file has 25
 	// lights past 2^25, one value held each. (Added 2026-12-12 for the AvP port.)
+	// Pieces left out or repaired are counted apart, up to MostLeftOutLinesPerLevel, so the values held never keep them from the log:
+	// with one count, BreakoutB, NostromoB and SUBWAY2 Crash Site wrote 20 lines of values held and none of what was repaired or left
+	// out (measured 2026-12-12). Here the same file then has 25 pieces, left out and repaired in turn. (Added 2026-12-12, R-RIF-2.)
 	{
 		int const lights = MostHeldLinesPerLevel + 5;
+		int const pieces = MostLeftOutLinesPerLevel + 5;
 		int linesWhileRead = 0;
 		bool saidTheRestArentWritten = false;
+		bool firstPieceWritten = false;
+		int linesWithPieces = 0;
+		bool saidTheRestOfThePiecesArentWritten = false;
 
 		{
 			File_Chunk file;
@@ -5301,15 +5311,36 @@ static void TestPlaces()
 			}
 
 			linesWhileRead = logLines;
-			saidTheRestArentWritten = logLastLine.find("the rest aren't written") != std::string::npos;
+			saidTheRestArentWritten = logLastLine.find("level file: more values are held than one level writes (20); the rest aren't written") == 0;
+
+			for (int i = 0; i < pieces; i++)
+			{
+				if (i % 2)
+				{
+					ReportRepaired("a test piece was repaired");
+				}
+				else
+				{
+					ReportLeftOut("a test piece", 0, "is left out");
+				}
+
+				firstPieceWritten = firstPieceWritten || (i == 0 && logLines == linesWhileRead + 1 && logLastLine.find("a test piece") != std::string::npos);
+			}
+
+			linesWithPieces = logLines;
+			saidTheRestOfThePiecesArentWritten =
+				logLastLine.find("level file: more pieces are left out or repaired than one level writes (20); the rest aren't written") == 0;
 			made.clear();
 			Parent_File = 0;
 		}
 
 		Check(linesWhileRead == MostHeldLinesPerLevel + 1 && saidTheRestArentWritten,
 			"a file of 25 lights past 2^25 writes 20 lines of them, and one more that says the rest aren't written");
-		Check(logLines == MostHeldLinesPerLevel + 2 && logLastLine.find("level file: 25 values held and pieces left out in all") == 0,
-			"  and, let go, one that says there were 25 in all");
+		Check(firstPieceWritten && linesWithPieces == linesWhileRead + MostLeftOutLinesPerLevel + 1 && saidTheRestOfThePiecesArentWritten,
+			"then 25 pieces left out or repaired: 20 lines of them, the first among them, though 20 values held came first, and one that says the rest aren't written");
+		Check(logLines == linesWithPieces + 2 && logLineBefore.find("level file: 25 values held in all; the log wrote the first 20") == 0 &&
+			logLastLine.find("level file: 25 pieces left out or repaired in all; the log wrote the first 20") == 0,
+			"  and, let go, one that says there were 25 values held in all, then one that says 25 pieces");
 	}
 
 	// An area switch as a community map, EscapeB.RIF, has one, its 80 bytes as the file gives them: 8 short of its kind's 88, with no
