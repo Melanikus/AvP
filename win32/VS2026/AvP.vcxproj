@@ -999,7 +999,7 @@
   <Target Name="BuildShaderBake" BeforeTargets="ClCompile">
     <MSBuild Projects="..\..\tools\shader_bake\shader_bake.vcxproj" Targets="Build" Properties="Configuration=$(Configuration);Platform=$(Platform);BakeD3dxIncludes=$(VcpkgInstalledDir)$(VcpkgTriplet)\include\dxsdk-d3dx" />
   </Target>
-  <Target Name="BakeShaders" AfterTargets="BuildShaderBake" BeforeTargets="ClCompile" Inputs="@(BakeShaderSource);$(ShaderBakeProgram)" Outputs="$(IntDir)shader_built_in_data.h">
+  <Target Name="BakeShaders" AfterTargets="BuildShaderBake" BeforeTargets="ClCompile" Inputs="@(BakeShaderSource);$(ShaderBakeProgram);$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DX9_43.dll;$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DCompiler_43.dll" Outputs="$(IntDir)shader_built_in_data.h">
     <Exec Command="&quot;$(ShaderBakeProgram)&quot; &quot;$(VcpkgInstalledDir)$(VcpkgTriplet)\bin&quot; &quot;$(MSBuildProjectDirectory)\..\..\shaders&quot; &quot;$(IntDir)shader_built_in_data.h&quot;" />
   </Target>
 </Project>

@@ -289,12 +289,23 @@ namespace
 			}
 		}
 
-		if (shader->codeBytes > 0xffffffffu || FAILED(D3DXCreateBuffer((DWORD)shader->codeBytes, code)) || !*code || !(*code)->GetBufferPointer())
+		// The buffer is handed back only once it holds the code, so a false answer never leaves one in *code for the caller to lose
+		LPD3DXBUFFER made = nullptr;
+
+		if (shader->codeBytes > 0xffffffffu || FAILED(D3DXCreateBuffer((DWORD)shader->codeBytes, &made)) || !made)
 		{
 			return false;
 		}
 
-		memcpy((*code)->GetBufferPointer(), shader->code, shader->codeBytes);
+		// A buffer with no room in it can't happen, but if it did, it's let go here
+		if (!made->GetBufferPointer())
+		{
+			made->Release();
+			return false;
+		}
+
+		memcpy(made->GetBufferPointer(), shader->code, shader->codeBytes);
+		*code = made;
 		LogString("shader " + fileName + ": built in, unchanged");
 		return true;
 	}

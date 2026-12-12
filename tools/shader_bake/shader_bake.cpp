@@ -1,10 +1,10 @@
 // shader_bake: builds the game's shaders into the game. Written 2026-12-12 by Melanikus for the AvP port.
 //
-// WHY: the game used to compile every shader from its text each time it started, which took two to four seconds of every start (measured
-// 2026-12-12: 2.6 to 3.8 s of a 3.4 to 4.7 s start). Compiling them once, while the game is built, and keeping the compiled code inside
-// AvPx.exe takes that away. The text files stay in the shaders folder, and they still win: the game uses a built-in shader only when
-// every file it was made from is still the same, byte for byte (win32/d3_func.cpp, TakeTheBuiltInShader). A shader someone changed is
-// compiled from its text, as it always was.
+// WHY: the game used to compile every shader from its text each time it started, which took most of every start (measured 2026-12-12
+// in 5 timed runs: 3.5 to 5.2 s of a 4.9 to 7.5 s start to the menus; built in, the shaders took 0.01 to 0.05 s). Compiling them
+// once, while the game is built, and keeping the compiled code inside AvPx.exe takes that away. The text files stay in the shaders
+// folder, and they still win: the game uses a built-in shader only when every file it was made from is still the same, byte for byte
+// (win32/d3_func.cpp, TakeTheBuiltInShader). A shader someone changed is compiled from its text, as it always was.
 //
 // HOW: the game's build (win32/VS2026/AvP.vcxproj, target BakeShaders) runs this with three folders' names:
 //     shader_bake.exe <the folder with D3DX9_43.dll> <the shaders folder> <the header to write>
