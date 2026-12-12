@@ -3,6 +3,7 @@
 //   CheckSoundRange is gone: a sound's range past FarthestPlace is put there by FixSoundRange (chunk.hpp), and the level loads (R-RIF-2)
 //   added ReportLeftOut, for a piece of a level left out as the level loads (R-RIF-2), and RefuseNameWithNoEnd, which says in the
 //   log why a name refused the level; ReportFixedValue finds a place in the level the way they do (PlaceInLevel)
+//   a level writes the first MostHeldLinesPerLevel lines of values held and pieces left out, and then how many there were in all
 // Modified 2026-12-06 for the AvP port:
 //   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 //   a Debug build no longer stops on what a level file holds: lookup_single_child takes the first of two children of one name, as
@@ -51,6 +52,34 @@ Chunk * Parent_File;
 const char * Level_Being_Read = 0;
 size_t Level_Being_Read_Bytes = 0;
 
+// How many lines of values held and pieces left out the level has had (WriteHeldLine), and the file they're counted for: its
+// outermost chunk, the last chunk made with no parent (Chunk::Chunk). (Added 2026-12-12 for the AvP port.)
+static unsigned long Held_Lines = 0;
+static Chunk const * Held_Lines_File = 0;
+
+// Writes one line of a value held or a piece left out, unless the level has written MostHeldLinesPerLevel of them (chunk.hpp); the
+// first one past says the rest aren't written. (Added 2026-12-12 for the AvP port.)
+static void WriteHeldLine(const char * line)
+{
+	if (Held_Lines < ULONG_MAX)
+	{
+		Held_Lines++;
+	}
+
+	if (Held_Lines <= (unsigned long)MostHeldLinesPerLevel)
+	{
+		LogErrorStringC(line);
+	}
+	else if (Held_Lines == (unsigned long)MostHeldLinesPerLevel + 1)
+	{
+		char more[192];
+
+		snprintf(more, sizeof(more), "level file: more values are held and pieces left out than one level writes (%d); the rest aren't written",
+		         MostHeldLinesPerLevel);
+		LogErrorStringC(more);
+	}
+}
+
 // Writes where at is in the level being read into place, which holds bytes: "byte N", or "an unknown place". (Moved out of
 // ReportFixedValue 2026-12-12 for the AvP port, for the other lines that say where in a level something is.)
 static void PlaceInLevel(const void * at, char * place, size_t bytes)
@@ -93,7 +122,7 @@ void ReportFixedValue(const char * what, const void * at, double was, double now
 	}
 
 	line[sizeof(line) - 1] = 0;
-	LogErrorStringC(line);
+	WriteHeldLine(line);
 }
 
 // A piece of the level left out as it loads (chunk.hpp). (Added 2026-12-12 for the AvP port.)
@@ -106,7 +135,7 @@ void ReportLeftOut(const char * what, const void * at, const char * why)
 	_snprintf(line, sizeof(line) - 1, "level file: %s, at %s of the level, %s", what ? what : "a piece", place,
 		why ? why : "is left out");
 	line[sizeof(line) - 1] = 0;
-	LogErrorStringC(line);
+	WriteHeldLine(line);
 }
 
 // A name with no zero byte before its chunk ends (CopyNameFromChunk, chunk.hpp): the level is refused through the file being read,
@@ -142,6 +171,22 @@ Chunk::~Chunk()
 		LogErrorStringC(line);
 	}
 
+	// The level's file, let go, says how many values it held and pieces it left out in all, when it wrote only the first
+	// MostHeldLinesPerLevel of them (WriteHeldLine). (Added 2026-12-12 for the AvP port.)
+	if (this == Held_Lines_File)
+	{
+		if (Held_Lines > (unsigned long)MostHeldLinesPerLevel)
+		{
+			char line[192];
+
+			snprintf(line, sizeof(line), "level file: %lu values held and pieces left out in all; the log wrote the first %d",
+			         Held_Lines, MostHeldLinesPerLevel);
+			LogErrorStringC(line);
+		}
+
+		Held_Lines_File = 0;
+	}
+
 	if (parent) {
 		// The parent's last child is now the one before this, or none (added 2026-12-06 for the AvP port)
 		if (parent->last_child == this)
@@ -167,6 +212,14 @@ Chunk::~Chunk()
 Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
 : error_code(0), refusals(0)
 {
+	// A chunk with no parent is a file's outermost: its level's lines of values held are counted from here (WriteHeldLine; added
+	// 2026-12-12 for the AvP port)
+	if (!_parent)
+	{
+		Held_Lines = 0;
+		Held_Lines_File = this;
+	}
+
 	strncpy (identifier_store, _identifier, 8);
 	identifier_store[8] = 0;
 	identifier = identifier_store;

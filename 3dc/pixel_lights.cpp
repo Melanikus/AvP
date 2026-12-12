@@ -1312,15 +1312,15 @@ void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber)
 		int const g = MUL_FIXED(amount, light->GreenScale);
 		int const b = MUL_FIXED(amount, light->BlueScale);
 
-		red += r;
-		green += g;
-		blue += b;
+		red = LightSumHeld(red, r);
+		green = LightSumHeld(green, g);
+		blue = LightSumHeld(blue, b);
 
 		if (!(light->LightFlags & LFlag_PreLitSource) && !(light->LightFlags & LFlag_NoSpecular))
 		{
-			glowRed += r;
-			glowGreen += g;
-			glowBlue += b;
+			glowRed = LightSumHeld(glowRed, r);
+			glowGreen = LightSumHeld(glowGreen, g);
+			glowBlue = LightSumHeld(glowBlue, b);
 		}
 	}
 

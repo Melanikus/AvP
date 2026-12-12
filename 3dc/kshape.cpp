@@ -1719,10 +1719,10 @@ static void VertexIntensity_Pred_Thermal(RENDERVERTEX *renderVertexPtr)
 					idot = WideMulNarrowDiv(idot, dotproduct, distanceToLight);
 				}
 
-				redI += idot;
+				redI = LightSumHeld(redI, idot);
 
 				if (lptr->LightFlags & LFlag_Thermal) {
-					specular += idot;
+					specular = LightSumHeld(specular, idot);
 				}
 			}
 		}
@@ -1806,10 +1806,10 @@ static void VertexIntensity_Pred_SeeAliens(RENDERVERTEX *renderVertexPtr)
 
 			if (distanceToLight < lptr->LightRange) {
 				int idot = MUL_FIXED(lptr->LightRange - distanceToLight, lptr->BrightnessOverRange);
-				redI += idot;
+				redI = LightSumHeld(redI, idot);
 
 				if (lptr->LightFlags & LFlag_Electrical) {
-					specular += idot;
+					specular = LightSumHeld(specular, idot);
 				}
 			}
 		}
@@ -1891,7 +1891,7 @@ static void VertexIntensity_Pred_SeePredatorTech(RENDERVERTEX *renderVertexPtr)
 
 			if (distanceToLight < lptr->LightRange) {
 				int idot = MUL_FIXED(lptr->LightRange - distanceToLight, lptr->BrightnessOverRange);
-				redI += idot;
+				redI = LightSumHeld(redI, idot);
 			}
 		}
 	}
@@ -2015,7 +2015,7 @@ static void VertexIntensity_ImageIntensifier(RENDERVERTEX *renderVertexPtr)
 					LOCALASSERT(idot >= 0);
 				}
 
-				specular += idot;
+				specular = LightSumHeld(specular, idot);
 			}
 		}
 	}
@@ -2191,15 +2191,15 @@ static void VertexIntensity_Standard_Opt(RENDERVERTEX *renderVertexPtr)
 				r = MUL_FIXED(idot, lptr->RedScale);
 				g = MUL_FIXED(idot, lptr->GreenScale);
 				b = MUL_FIXED(idot, lptr->BlueScale);
-				redI += r;
-				greenI += g;
-				blueI += b;
+				redI = LightSumHeld(redI, r);
+				greenI = LightSumHeld(greenI, g);
+				blueI = LightSumHeld(blueI, b);
 
 				if (!(lptr->LightFlags & LFlag_PreLitSource)
 				    && !(lptr->LightFlags & LFlag_NoSpecular)) {
-					specularR += r;
-					specularG += g;
-					specularB += b;
+					specularR = LightSumHeld(specularR, r);
+					specularG = LightSumHeld(specularG, g);
+					specularB = LightSumHeld(specularB, b);
 				}
 			}
 		}
@@ -2391,15 +2391,15 @@ static void VertexIntensity_DiscoInferno(RENDERVERTEX *renderVertexPtr)
 				r = MUL_FIXED(idot, lptr->RedScale);
 				g = MUL_FIXED(idot, lptr->GreenScale);
 				b = MUL_FIXED(idot, lptr->BlueScale);
-				redI += r;
-				greenI += g;
-				blueI += b;
+				redI = LightSumHeld(redI, r);
+				greenI = LightSumHeld(greenI, g);
+				blueI = LightSumHeld(blueI, b);
 
 				if (!(lptr->LightFlags & LFlag_PreLitSource)
 				    && !(lptr->LightFlags & LFlag_NoSpecular)) {
-					specularR += r;
-					specularG += g;
-					specularB += b;
+					specularR = LightSumHeld(specularR, r);
+					specularG = LightSumHeld(specularG, g);
+					specularB = LightSumHeld(specularB, b);
 				}
 			}
 		}
@@ -2590,15 +2590,15 @@ static void VertexIntensity_Underwater(RENDERVERTEX *renderVertexPtr)
 				r = MUL_FIXED(idot, lptr->RedScale);
 				g = MUL_FIXED(idot, lptr->GreenScale);
 				b = MUL_FIXED(idot, lptr->BlueScale);
-				redI += r;
-				greenI += g;
-				blueI += b;
+				redI = LightSumHeld(redI, r);
+				greenI = LightSumHeld(greenI, g);
+				blueI = LightSumHeld(blueI, b);
 
 				if (!(lptr->LightFlags & LFlag_PreLitSource)
 				    && !(lptr->LightFlags & LFlag_NoSpecular)) {
-					specularR += r;
-					specularG += g;
-					specularB += b;
+					specularR = LightSumHeld(specularR, r);
+					specularG = LightSumHeld(specularG, g);
+					specularB = LightSumHeld(specularB, b);
 				}
 			}
 		}
@@ -5920,7 +5920,7 @@ int LightIntensityAtPoint(VECTORCH *pointPtr)
 				// level at a scale below 1 makes a range of 1 into 0 (R-RIF-2; the bounds trace, 2026-11-14), and such a light reaches nothing.
 				// It's asked first, so the division never depends on the distance being what it should be. (Added 2026-11-14 by Melanikus.)
 				if (lptr->LightRange > 0 && dist < lptr->LightRange) {
-					intensity += WideMulNarrowDiv(lptr->LightBright, lptr->LightRange - dist, lptr->LightRange);
+					intensity = LightSumHeld(intensity, WideMulNarrowDiv(lptr->LightBright, lptr->LightRange - dist, lptr->LightRange));
 				}
 			}
 		}
@@ -6449,7 +6449,7 @@ static void ToyHoldFlaresToTheirCap()
 
 			if (light->LightBright > cap && light->LightRange > 0)
 			{
-				light->BrightnessOverRange = DIV_FIXED(MUL_FIXED(cap, LightScale), light->LightRange);
+				light->BrightnessOverRange = BrightnessOverRangeHeld(MUL_FIXED(cap, LightScale), light->LightRange); // held: mathline.cpp
 			}
 		}
 	}

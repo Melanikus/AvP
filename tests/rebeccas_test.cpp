@@ -50,6 +50,7 @@
 #include <string.h>
 #include <string>
 #include <limits>
+#include <vector>
 
 #include "chunk.hpp"
 #include "chunk_type.hpp"
@@ -464,6 +465,97 @@ static void TestObjectsAndShapes()
 		Check(file.get_object_by_index(0) == 0, "and it stays out of the list of objects by number");
 	}
 
+	// A community map (DM_Corridor.rif) numbers its 58 shapes up to 15,287,738, past the 65,535 the loader took: a level whose shape
+	// is numbered that loads, joined up; the first number past 2^30 - 1 is refused, and the log says which shape. (Added 2026-12-12.)
+	{
+		File_Chunk file;
+		Parent_File = &file;
+
+		BuildShape(15287738);
+		std::unique_ptr<Shape_Chunk> const shapeOwner(new Shape_Chunk(&file, shapeBytes, sizeof(shapeBytes)));
+		Shape_Chunk * shape = shapeOwner.get();
+		size_t const bytes = BuildObject(5, 15287738);
+		std::unique_ptr<Object_Chunk> const objectOwner(new Object_Chunk(&file, objectBytes, bytes));
+		Object_Chunk * object = objectOwner.get();
+		file.post_input_processing();
+
+		Check(file.error_code == 0 && object->get_assoc_shape() == shape, "a shape numbered 15,287,738, as a community map has it, is accepted and joined");
+	}
+
+	{
+		File_Chunk file;
+		Parent_File = &file;
+		ForgetTheLog();
+
+		BuildShape(1 << 30);
+		std::unique_ptr<Shape_Chunk> const made(new Shape_Chunk(&file, shapeBytes, sizeof(shapeBytes)));
+		size_t const bytes = BuildObject(5, 1 << 30);
+		std::unique_ptr<Object_Chunk> const made2(new Object_Chunk(&file, objectBytes, bytes));
+		file.post_input_processing();
+
+		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED && LoggedOneFix("a shape is numbered 1073741824, where 0 to 1073741823 can be"),
+		      "a shape numbered 2^30 is refused, and the log says which");
+	}
+
+	// Two shapes with one number: the object is joined to the last in the file, as the list with a place for every number had it
+	// (added 2026-12-12)
+	{
+		File_Chunk file;
+		Parent_File = &file;
+
+		BuildShape(9);
+		std::unique_ptr<Shape_Chunk> const first(new Shape_Chunk(&file, shapeBytes, sizeof(shapeBytes)));
+		std::unique_ptr<Shape_Chunk> const last(new Shape_Chunk(&file, shapeBytes, sizeof(shapeBytes)));
+		size_t const bytes = BuildObject(5, 9);
+		std::unique_ptr<Object_Chunk> const objectOwner(new Object_Chunk(&file, objectBytes, bytes));
+		file.post_input_processing();
+
+		Check(file.error_code == 0 && objectOwner->get_assoc_shape() == last.get(), "of two shapes with one number, the object is joined to the last");
+	}
+
+	// A new shape is numbered one past the level's highest, but never past 2^30 - 1: there, it's left unnumbered and the log says so,
+	// so the number never goes past the largest an int holds (added 2026-12-12). The highest is set by loading a level with it.
+	{
+		int const most = Shape_Header_Chunk::Max_File_Id_Num;
+		int numbered[2] = { 0, 0 };
+		int lines[2] = { 0, 0 };
+
+		for (int round = 0; round < 2; round++)
+		{
+			// the level's highest: 2^30 - 2 in the first round, 2^30 - 1 in the second
+			File_Chunk loaded;
+			Parent_File = &loaded;
+			BuildShape(most - 1 + round);
+			std::unique_ptr<Shape_Chunk> const highest(new Shape_Chunk(&loaded, shapeBytes, sizeof(shapeBytes)));
+			loaded.post_input_processing();
+
+			// a new shape, unnumbered (-1), made ready to be written; its number is read back from what it writes
+			File_Chunk saved;
+			Parent_File = &saved;
+			ForgetTheLog();
+			BuildShape(-1);
+			std::unique_ptr<Shape_Chunk> const fresh(new Shape_Chunk(&saved, shapeBytes, sizeof(shapeBytes)));
+			Shape_Header_Chunk * const header = fresh->get_header();
+			alignas(int) char written[128];
+
+			memset(written, 0, sizeof(written));
+			header->prepare_for_output();
+
+			if (header->size_chunk() <= sizeof(written))
+			{
+				header->fill_data_block(written);
+				memcpy(&numbered[round], written + ChunkHeaderBytes + ShapeNumberAt, sizeof(int));
+			}
+
+			lines[round] = logLines;
+			Parent_File = 0;
+		}
+
+		Check(numbered[0] == most && lines[0] == 0, "a new shape, when the level's highest is 2^30 - 2, is numbered 2^30 - 1");
+		Check(numbered[1] == -1 && lines[1] == 1 && logLastLine.find("a new shape is left unnumbered") != std::string::npos,
+		      "  and when it's 2^30 - 1, the new shape is left unnumbered, and the log says so");
+	}
+
 	struct BadLevel { int objectNumber; int shapeItNames; int shapeNumber; char const * what; };
 	BadLevel const badLevels[] =
 	{
@@ -652,7 +744,7 @@ static void TestBakedColours()
 }
 
 // Room for the data of a whole shape: its header, its points and its polygons, laid out as in a level file. The biggest
-// one here has 10001 points, at 12 bytes each, with a normal for each point, also 12 bytes. The biggest chunk of morph frames
+// one here has 16385 points, at 12 bytes each, with a normal for each point, also 12 bytes. The biggest chunk of morph frames
 // here has 32768 frames, also at 12 bytes each.
 alignas(int) static char wholeShape[500000];
 
@@ -825,8 +917,8 @@ static void TestSubShapes()
 	SubShapeRow const rows[] =
 	{
 		{     4, triangle,  true,  "a sub-shape with sensible numbers is accepted" },
-		{ 10000, triangle,  true,  "a sub-shape with as many points as the game can hold is accepted" },
-		{ 10001, triangle,  false, "a sub-shape with one point too many is refused" },
+		{ 16384, triangle,  true,  "a sub-shape with as many points as the game can hold is accepted" },
+		{ 16385, triangle,  false, "a sub-shape with one point too many is refused" },
 		{     4, badCorner, false, "a sub-shape with a corner past its last point is refused" },
 	};
 
@@ -999,12 +1091,12 @@ static void TestRepeatedAndMissingChunks()
 	end = PutShapeHeader(wholeShape, 0, 0);
 	Check(ShapeIsAccepted(end), "an empty shape that claims nothing is accepted");
 
-	// The game's list of points holds 10000.
+	// The game's list of points holds 16384 (maxrotpts, system.h; it held 10000 until 2026-12-12, R-RIF-2 item 7).
 	struct PointCount { int points; bool accepted; char const * what; };
 	PointCount const pointCounts[] =
 	{
-		{ 10000, true,  "a shape with as many points as the game can hold is accepted" },
-		{ 10001, false, "one point too many is refused" },
+		{ 16384, true,  "a shape with as many points as the game can hold is accepted" },
+		{ 16385, false, "one point too many is refused" },
 	};
 
 	for (size_t i = 0; i < sizeof(pointCounts) / sizeof(pointCounts[0]); i++)
@@ -3793,6 +3885,40 @@ static double ScaleReadAs(double scale)
 	return now;
 }
 
+// A light with this brightness and a range of 10 metres, every other number 0, read by the game's own reader: a placed light (PLOBJLIT), or
+// one of a level's lights (STDLIGHT). Gives back whether the level would load, and in *read the brightness the light is read with.
+// (Written 2026-11-14 for a light's brightness held to 0 to 2^17 as it's read; brought over 2026-12-12.)
+static bool LightReadWithBrightness(bool placed, int brightness, int * read)
+{
+	alignas(int) static char bytes[128];
+
+	memset(bytes, 0, sizeof(bytes));
+	size_t const size = placed ? sizeof(Placed_Object_Light_Data) + sizeof(int) : sizeof(Light_Data);
+	PutNumber(bytes, placed ? offsetof(Placed_Object_Light_Data, range) : offsetof(Light_Data, range), 10000);
+	PutNumber(bytes, placed ? offsetof(Placed_Object_Light_Data, brightness) : offsetof(Light_Data, brightness), brightness);
+
+	File_Chunk file;
+	Parent_File = &file;
+
+	char * atTheWall = MemoryEndingAtAWall(size + SpareAfterChunk);
+	memcpy(atTheWall, bytes, size);
+	memset(atTheWall + size, 0, SpareAfterChunk);
+
+	// The chunk is the file's, and is deleted with it
+	if (placed)
+	{
+		*read = (new Placed_Object_Light_Chunk(&file, atTheWall, size))->light.brightness;
+	}
+	else
+	{
+		*read = (new Light_Chunk(&file, atTheWall, size))->light.brightness;
+	}
+
+	bool const accepted = (file.error_code == 0);
+	Parent_File = 0;
+	return accepted;
+}
+
 // A level's scale, the one number its ENVSDSCL chunk holds. (Added 2026-11-14.)
 static bool ScaleAccepted(double scale)
 {
@@ -3962,6 +4088,33 @@ static void TestNumbersUsedAsPlaces()
 			(which + " with the most negative range loads with the shortest").c_str());
 		Check(LightRangeLoadsAs(placed, 1 << 28) == (1 << 28) && logLines == 0 && LightRangeLoadsAs(placed, 1) == 1 && logLines == 0,
 			(which + " with a range inside 1..2^28 keeps it, and nothing is logged").c_str());
+	}
+
+	// A light's brightness is held to 0 to 2^17 as it's read, and the level loads, the log saying so once. 65536 is "1", and 2^17, "2", is the
+	// brightest in the game's own levels and in every community map surveyed. Below 0 it can't be: the lighting shifts it to the left
+	// (DIV_FIXED, mathline.cpp:346), and a flare's colour too (particle.cpp:2815-2821). (Written 2026-11-14; brought over 2026-12-12.)
+	for (int kind = 0; kind < 2; kind++)
+	{
+		bool const placed = (kind == 0);
+		std::string const which = placed ? "a placed light" : "one of a level's lights";
+		struct { int given; int wanted; char const * reason; } const brightnesses[] = {
+			{ 0, 0, " with no brightness is read so: it lights nothing" },
+			{ 65536, 65536, " at a brightness of 1 is read so" },
+			{ 1 << 17, 1 << 17, " at the brightest in the game's own levels, 2, is read so" },
+			{ (1 << 17) + 1, 1 << 17, " one past 2 is read at 2, so the lighting's sums stay whole numbers it can hold" },
+			{ 0x7fffffff, 1 << 17, " at the brightest a number holds is read at 2" },
+			{ -1, 0, " below 0 is read at 0: the lighting shifts it to the left, which a number below 0 can't be" },
+			{ (int)0x80000000, 0, " at the most negative brightness is read at 0" },
+		};
+
+		for (auto const & b : brightnesses)
+		{
+			int read = -12345;
+			ForgetTheLog();
+			bool const loads = LightReadWithBrightness(placed, b.given, &read);
+			bool const logged = (b.given == b.wanted) ? logLines == 0 : LoggedOneFix(("is now " + std::to_string(b.wanted)).c_str());
+			Check(loads && read == b.wanted && logged, (which + b.reason + ", and the level loads, the log saying so when it's held").c_str());
+		}
 	}
 
 	// A level's scale multiplies every place and distance in it. A real scale above 0 is taken, held from 1/16 to 16 as it's read, with
@@ -4967,6 +5120,15 @@ static void TestPlaces()
 			continue;
 		}
 
+		// Nor is an area switch's box, or where a fragment type's pieces start: each is put at the farthest, and the level loads, the log
+		// saying so (checked below). (Changed 2026-12-12 for R-RIF-2 item 7: five maps of the community's pack have them far out.)
+		if (rows[i].accepted == AreaSwitchBottomAccepted || rows[i].accepted == AreaSwitchTopAccepted || rows[i].accepted == PiecesAccepted)
+		{
+			Check(rows[i].accepted(PlaceAt(sign * past[0], sign * past[1], sign * past[2])),
+				(what + " a millimetre past the farthest loads, put at the farthest").c_str());
+			continue;
+		}
+
 		Check(!rows[i].accepted(PlaceAt(sign * past[0], sign * past[1], sign * past[2])),
 			(what + " a millimetre past the farthest is refused: it would be outside the level").c_str());
 	}
@@ -4987,6 +5149,74 @@ static void TestPlaces()
 			"one a millimetre past 2^25 loads, put at 2^25, and the log says so once");
 		Check(LevelLightLoadsAs(PlaceAt(0, (int)0x80000000, 0), &now) && SamePlace(now, 0, -farthestLight, 0) && LoggedOneFix("is now -33554432"),
 			"one as far the other way as a number holds loads, put at -2^25");
+	}
+
+	// A level writes the first MostHeldLinesPerLevel lines of values held, then one that says the rest aren't written, and when its file
+	// is let go, how many there were. A community map, LabsB.RIF, wrote 24,244 such lines each time it loaded. Here one file has 25
+	// lights past 2^25, one value held each. (Added 2026-12-12 for the AvP port.)
+	{
+		int const lights = MostHeldLinesPerLevel + 5;
+		int linesWhileRead = 0;
+		bool saidTheRestArentWritten = false;
+
+		{
+			File_Chunk file;
+			Parent_File = &file;
+			ForgetTheLog();
+
+			std::vector<std::unique_ptr<Light_Chunk>> made;
+			alignas(int) static char bytes[128];
+
+			for (int i = 0; i < lights; i++)
+			{
+				memset(bytes, 0, sizeof(bytes));
+				PutNumber(bytes, offsetof(Light_Data, range), 10000);
+				PutPlace(bytes + offsetof(Light_Data, location), PlaceAt((1 << 25) + 1 + i, 0, 0));
+				made.emplace_back(new Light_Chunk(&file, bytes, sizeof(Light_Data)));
+			}
+
+			linesWhileRead = logLines;
+			saidTheRestArentWritten = logLastLine.find("the rest aren't written") != std::string::npos;
+			made.clear();
+			Parent_File = 0;
+		}
+
+		Check(linesWhileRead == MostHeldLinesPerLevel + 1 && saidTheRestArentWritten,
+			"a file of 25 lights past 2^25 writes 20 lines of them, and one more that says the rest aren't written");
+		Check(logLines == MostHeldLinesPerLevel + 2 && logLastLine.find("level file: 25 values held and pieces left out in all") == 0,
+			"  and, let go, one that says there were 25 in all");
+	}
+
+	// An area switch as a community map, EscapeB.RIF, has one, its 80 bytes as the file gives them: 8 short of its kind's 88, with no
+	// spare numbers at its end, and its box's least corner at z 1,886,743,401 and its most at x 1,230,122,546. It loads, the box put
+	// at the farthest, and the log says so: one line for each corner held, and one for the bytes short. An area switch 4 or 12 bytes
+	// short is still refused: only the two spare numbers may be missing. (Added 2026-12-12 for R-RIF-2 item 7.)
+	{
+		int const escape[20] = { StratAreaSwitch, 0, 0, 0, 1, 0, 0, 1, 614042684, 5844193, 1, 0, 0, (int)0x80000000,
+		                         11403648, 18874, 1886743401, 1230122546, 77, 16777216 };
+
+		ForgetTheLog();
+		Check(StrategyAccepted((char const *)escape, sizeof(escape)) && logLines == 3 && logLastLine.find("is 8 bytes short") != std::string::npos,
+		      "an area switch 8 bytes short with its box far out, as EscapeB.RIF has one, loads, and the log says so in three lines");
+
+		alignas(int) static char area[128];
+		int const kind = StratAreaSwitch;
+		size_t const full = StrategySizeOfKind(StratAreaSwitch);
+
+		memset(area, 0, sizeof(area));
+		memcpy(area, &kind, sizeof(kind));
+		Check(!StrategyAccepted(area, full - 4) && !StrategyAccepted(area, full - 12), "an area switch 4 or 12 bytes short is still refused");
+	}
+
+	// Where a fragment type's pieces start, a millimetre past the farthest: put at it, and the log says so once (added 2026-12-12)
+	{
+		alignas(int) static char piece[64];
+
+		memset(piece, 0, sizeof(piece));
+		PutPlace(piece + 8, PlaceAt(0, farthest + 1, 0));
+		ForgetTheLog();
+		Check(ChunkAccepted(MakeChunk<Fragment_Type_Shape_Chunk>, piece, 32) && LoggedOneFix("is now 16777216"),
+		      "where a fragment type's pieces start, a millimetre past the farthest, loads put at it, and the log says so once");
 	}
 }
 

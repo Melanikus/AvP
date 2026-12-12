@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a shape may have up to 16,384 points (maxrotpts, system.h), where it was 10,000: a community map's shape has 16,040
+//   a new shape or sub-shape is never numbered past Max_File_Id_Num: it's left unnumbered, and the log says so
 // Modified 2026-12-06 for the AvP port:
 //   a Debug build no longer stops on what a level file holds: a shape's centre with bytes after its radius
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
@@ -506,7 +509,7 @@ static bool texture_animation_fits_shape (ChunkShape const & shape, Chunk_With_C
 // Checks the numbers that say how big a shape is, all of which come from the level file.
 // - Each time a shape is drawn, its points are copied into RotatedPts, a list of a fixed size, with no other check on how
 //   many there are, so a shape with too many would be written past the end of that list. The biggest shape in the game's
-//   own levels has 2421 points.
+//   own levels has 2421 points; a community map's (FearFactory.rif) has 16,040, and the list holds 16,384 (maxrotpts, system.h).
 // - The header gives counts of its own, which have to agree with the points and polygons really in the file. If they
 //   didn't, the code that loops on those counts would run past the end of the shape's lists.
 // - Each corner of a polygon is a place in the shape's list of points, and in the lists built from it. A corner past the
@@ -1949,7 +1952,20 @@ void Shape_Header_Chunk::prepare_for_output()
 
 	char * str;
 
-	if (file_id_num == -1) file_id_num = ++(Shape_Chunk::max_id);
+	// A new shape is numbered one past the level's highest (Shape_Chunk::max_id), never past Max_File_Id_Num: there, it's left
+	// unnumbered, the log says so, and a level saved with it is refused as it's read, saying which shape. So the number never
+	// goes past the largest an int holds. (Added 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+	if (file_id_num == -1)
+	{
+		if (Shape_Chunk::max_id < Max_File_Id_Num)
+		{
+			file_id_num = ++(Shape_Chunk::max_id);
+		}
+		else
+		{
+			LogErrorStringC ("level: a new shape is left unnumbered: the level's highest shape number is already the most a shape can have");
+		}
+	}
 
 	while (object_names_store.size()) 
 	{
@@ -2348,9 +2364,18 @@ void Shape_Morphing_Data_Chunk::prepare_for_output()
 
 	for (cli.restart(); !cli.done(); cli.next())
 	{
+		// as a new shape is (Shape_Header_Chunk::prepare_for_output): never numbered past Max_File_Id_Num, as a sub-shape's number
+		// from the file can be anything (added 2026-12-12 for the AvP port, R-RIF-2 item 7)
 		if (((Shape_Sub_Shape_Chunk *)cli())->get_header()->file_id_num == -1)
 		{
-			((Shape_Sub_Shape_Chunk *)cli())->get_header()->file_id_num = ++max_id;
+			if (max_id < Shape_Header_Chunk::Max_File_Id_Num)
+			{
+				((Shape_Sub_Shape_Chunk *)cli())->get_header()->file_id_num = ++max_id;
+			}
+			else
+			{
+				LogErrorStringC ("level: a new sub-shape is left unnumbered: its shape's highest is already the most a shape can have");
+			}
 		}
 	}
 	Chunk_With_Children::prepare_for_output();

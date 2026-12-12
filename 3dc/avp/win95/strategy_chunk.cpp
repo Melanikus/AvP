@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   an area switch 8 bytes short reads its two spare numbers as 0, and an area switch's box past FarthestPlace is put there; the
+//   level loads, and the log says so (R-RIF-2): both refused it
 // Modified 2026-12-06 for the AvP port:
 //   an R6 switch reads and writes all 44 bytes it says it has
 //   a switch's security level has to be 0 to 31, one bit of the player's clearances
@@ -29,6 +32,11 @@ RIF_IMPLEMENT_DYNCREATE("AVPSTRAT",AVP_Strategy_Chunk)
 // How many spare bytes follow a strategy's copy of its chunk. The strategies read a fixed set of numbers with no look at the chunk's size, and the
 // longest set of them is a good deal shorter than this.
 static size_t const StrategySpareBytes = 512;
+
+// Where the strategy being read starts in the level, after its two numbers, while AVP_Strategy_Chunk reads it, and 0 otherwise: the
+// strategies read from a copy, and a value they hold is said in the log where its bytes are in the level. (Added 2026-12-12 for the
+// AvP port.)
+static const char * StrategyInLevel = 0;
 
 // A message's number from the file. The game adds it to the first of the level messages, and then goes straight to that place in a table of text. So it has
 // to be one of the 450 places there are. 0 is allowed, because it can mean no message at all.
@@ -85,6 +93,8 @@ AVP_Strategy_Chunk::AVP_Strategy_Chunk(Chunk_With_Children* parent,const char* d
 	char * const copy=new char[strategy_bytes+StrategySpareBytes];
 	memcpy(copy,data,strategy_bytes);
 	memset(copy+strategy_bytes,0,StrategySpareBytes);
+	char const * const in_level=data;
+	StrategyInLevel=in_level;
 	data=copy;
 
 	int type=*((int*)data);
@@ -210,8 +220,17 @@ AVP_Strategy_Chunk::AVP_Strategy_Chunk(Chunk_With_Children* parent,const char* d
 	}
 
 	delete[] copy;
+	StrategyInLevel=0;
 
-	if(Strategy->GetStrategySize()!=strategy_bytes)
+	// An area switch 8 bytes short: five maps of the community's pack have them (DerelictB, EscapeB, OrbitalB, WaterfallB and SUBWAY 3
+	// missile depot). Only its two spare numbers, at its end, are missing: it read them from the copy's spare bytes, all 0, and
+	// everything else from the chunk's own. The level loads, and the log says so. Reading them as 0 is ours, chosen 2026-12-12 for
+	// R-RIF-2 item 7; it refused the level. Written back, the switch has its two spare numbers. Any other size still refuses it.
+	if(type==StratAreaSwitch && Strategy->GetStrategySize()==strategy_bytes+8)
+	{
+		ReportLeftOut("an area switch (strategy kind 68)",in_level,"is 8 bytes short, so its two spare numbers, at its end, are read as 0");
+	}
+	else if(Strategy->GetStrategySize()!=strategy_bytes)
 	{
 		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 	}
@@ -1085,12 +1104,23 @@ AreaSwitchStrategy::AreaSwitchStrategy(const char* data_start,size_t size)
 {
 	data_start+=MultiSwitchStrategy::GetStrategySize();
 	
+	// Where the box's corners are in the level, for the log: in the chunk's own bytes when they fit there, else in the copy, which
+	// the log calls an unknown place (added 2026-12-12 for the AvP port)
+	size_t const corners_from_start=MultiSwitchStrategy::GetStrategySize();
+	const char * const corners_at=(StrategyInLevel && corners_from_start+2*sizeof(ChunkVectorInt)<=size)
+		? StrategyInLevel+corners_from_start : data_start;
+
 	trigger_min=*(ChunkVectorInt*)data_start;
 	data_start+=sizeof(ChunkVectorInt);	
 	trigger_max=*(ChunkVectorInt*)data_start;
 	data_start+=sizeof(ChunkVectorInt);	
-	CheckPlace(trigger_min);
-	CheckPlace(trigger_max);
+
+	// The box's corners are held to FarthestPlace, and the level loads, the log saying so (FixPlace, chunk.hpp). Five maps of the
+	// community's pack have area switches whose corners are far past it, some at the farthest a number goes; our reading, not
+	// measured, is that those boxes never fired in the retail game. Holding them is ours, chosen 2026-12-12 for R-RIF-2 item 7;
+	// they refused the level.
+	FixPlace(trigger_min,FarthestPlace,corners_at,"an area switch's box (strategy kind 68), its least corner");
+	FixPlace(trigger_max,FarthestPlace,corners_at+sizeof(ChunkVectorInt),"an area switch's box (strategy kind 68), its most corner");
 	
 	area_pad1=*(int*)data_start;
 	data_start+=4;

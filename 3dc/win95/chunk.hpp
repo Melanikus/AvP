@@ -43,6 +43,8 @@
 //   refused the level (2026-12-12)
 //   added ReportLeftOut, which writes to the log a piece of a level left out as the level loads, and where it was (R-RIF-2) (2026-12-12)
 //   a name with no end inside its chunk says so in the log as the level is refused (RefuseNameWithNoEnd): it said nothing (2026-12-12)
+//   added MostHeldLinesPerLevel: a level writes that many lines of values held and pieces left out, and then says how many more there
+//   were (2026-12-12)
 
 #ifndef _chunk_hpp
 #define _chunk_hpp
@@ -431,6 +433,13 @@ void ReportFixedValue(const char * what, const void * at, double was, double now
 // says what is wrong with it and what the game does in its place. (Added 2026-12-12 for the AvP port.)
 void ReportLeftOut(const char * what, const void * at, const char * why);
 
+// The most lines one level writes in its log with ReportFixedValue and ReportLeftOut. A level can hold many values: a community map,
+// LabsB.RIF, wrote 24,244 such lines each time it loaded, and a file made to could write one for every value it gives, each line going
+// to disk as it's written (logString.cpp). Past this, the rest are counted and not written: one line says so, and when the level's
+// file is let go (Chunk::~Chunk) one more says how many there were in all. The count starts again with each file made (a chunk with
+// no parent). The bound is ours, chosen 2026-12-12 for R-RIF-2, the same as MostRefusalLinesPerFile. (Added 2026-12-12 for the AvP port.)
+static int const MostHeldLinesPerLevel = 20;
+
 // A chunk's children sit one after another inside it. Each child starts with a 12-byte header, an 8-byte name and then
 // its own size, and that size counts the header. All of this comes from the file, so before a child is used the
 // loaders ask this function whether it can be real: there must be room left for a header, the size must at least hold
@@ -686,8 +695,9 @@ inline void FixPlacePart(int & part, int farthest, const char * at, const char *
 
 // Like CheckPlace's rule, but a place farther out than farthest along any of x, y and z is put at farthest on that axis, and the level
 // loads (R-RIF-2, ruled 2026-11-14: "We'll default the bad values to their most likely meaning (max/min) and load the map").
-// It's for the places the ruling names, each with the bound its own uses need: a level's light (chunk_light.cpp says why its bound is
-// 2^25). Every other place still refuses the level through CheckPlace. at is where the place's bytes start in the level being read;
+// It's for the places we chose to hold, each with the bound its own uses need: a level's light (chunk_light.cpp says why its bound is
+// 2^25), and an area switch's box and where a fragment type's pieces start, at FarthestPlace (strategy_chunk.cpp, chunk_fragments.cpp;
+// 2026-12-12, R-RIF-2 item 7). Every other place still refuses the level through CheckPlace. at is where the place's bytes start in the level being read;
 // x, y and z follow one another there as they do in the place itself, so each one's bytes are found the same way. (Added 2026-11-14
 // by Melanikus.)
 template <class Place>

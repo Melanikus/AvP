@@ -62,6 +62,8 @@ int DIV_FIXED(int a, int b);
 
 int NarrowDivide(LONGLONGCH *a, int b);
 int WideMulNarrowDiv(int a, int b, int c);
+int BrightnessOverRangeHeld(int brightness, int range);
+int LightSumHeld(int sum, int share);
 void RotateVector_ASM(VECTORCH *v, MATRIXCH *m);
 void RotateAndCopyVector_ASM(VECTORCH *v1, VECTORCH *v2, MATRIXCH *m);
 

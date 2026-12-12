@@ -21,7 +21,8 @@
 // - A model's name: a file that holds a hierarchy has to give its own name in its level environment, and one with none is refused; a
 //   file with no hierarchy needs no name (added 2026-11-14 by Melanikus for the AvP port).
 // - What a level sets aside: the memory a level's decals, lists of texture coordinates and texture names make the loader set aside
-//   is held to 64 MB for the whole level, however many chunks it's spread over (added 2026-12-06 for the AvP port).
+//   is held to 64 MB for the whole level, however many chunks it's spread over (added 2026-12-06 for the AvP port), with each shape's
+//   place in the list that joins objects to their shapes (added 2026-12-12 for the AvP port, R-RIF-2 item 7).
 //
 // WHAT IT CAN'T SHOW: a file of 4 GB or more, whose size's lower 32 bits look small. Making one would fill the disk of the computer
 // running the tests. The rule's own check below covers that size, and the source check shows the loader reads all 64 bits.
@@ -627,6 +628,12 @@ static void TestWhatALevelSetsAside(const std::string &folder)
 	long long const mostDecals = most / 60;
 	long long const mostLists = most / 36;
 
+	// A shape also takes a place in the list that joins objects to their shapes, counted when the list is made, after the shape's own
+	// lists (mishchnk.cpp): 8 bytes in the game, which is 32-bit. So a level of one shape loads 8 bytes short of 64 MB at most. (Added
+	// 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+	long long const joinPlace = (long long)sizeof(std::pair<int, void *>);
+	long long const mostListsWithJoin = (most - joinPlace) / 36;
+
 	Check(load(decals(mostDecals)) && lines.empty(), "a level whose decals take 67,108,860 bytes, the most whole decals in 64 MB, loads");
 	Check(load(decals(mostDecals)) && lines.empty(), "and so does the next level the same, so what's set aside is counted for each level");
 	Check(!load(decals(mostDecals + 1)) && refusedOnce("an AVPDECAL chunk's decals", (mostDecals + 1) * 60, 0),
@@ -635,7 +642,10 @@ static void TestWhatALevelSetsAside(const std::string &folder)
 	      refusedOnce("an AVPDECAL chunk's decals", 36000000, 36000000),
 	      "three decal chunks of 36,000,000 bytes each, each one less than 64 MB, are refused together at the second, said once");
 
-	Check(load(shape(lists(mostLists))) && lines.empty(), "a shape whose lists of texture coordinates take 67,108,860 bytes loads");
+	Check(load(shape(lists(mostListsWithJoin))) && lines.empty(),
+	      "a shape whose lists of texture coordinates take 67,108,824 bytes, with 8 for its place in the join list, loads");
+	Check(!load(shape(lists(mostLists))) && refusedOnce("the list that joins objects to their shapes", joinPlace, mostLists * 36),
+	      "lists of 67,108,860 bytes leave no room for its 8: refused as the join list is made, and the log says why, once");
 	Check(!load(shape(lists(mostLists + 1))) && refusedOnce("a SHPUVCRD chunk's lists of texture coordinates", (mostLists + 1) * 36, 0),
 	      "one list more is refused, and the log says why, once");
 
@@ -645,8 +655,10 @@ static void TestWhatALevelSetsAside(const std::string &folder)
 	long long const place = (long long)sizeof(char *);
 	long long const mostNames = most / (place + 17);
 	long long const listOfOneMore = place * (mostNames + 1);
+	long long const mostNamesWithJoin = (most - joinPlace) / (place + 17);
 
-	Check(load(shape(names(mostNames))) && lines.empty(), "a shape whose texture names take 67,108,860 bytes loads");
+	Check(load(shape(names(mostNamesWithJoin))) && lines.empty(),
+	      "a shape whose texture names take 67,108,839 bytes, with 8 for its place in the join list, loads");
 	Check(!load(shape(names(mostNames + 1))) && refusedOnce("a SHPTEXFN chunk's texture names", 17, listOfOneMore + 17 * ((most - listOfOneMore) / 17)),
 	      "one name more is refused at its last name, when exactly 64 MB is set aside, and the log says why, once");
 
