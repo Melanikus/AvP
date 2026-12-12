@@ -3885,6 +3885,40 @@ static double ScaleReadAs(double scale)
 	return now;
 }
 
+// A light with this brightness and a range of 10 metres, every other number 0, read by the game's own reader: a placed light (PLOBJLIT), or
+// one of a level's lights (STDLIGHT). Gives back whether the level would load, and in *read the brightness the light is read with.
+// (Written 2026-11-14 for a light's brightness held to 0 to 2^17 as it's read; brought over 2026-12-12.)
+static bool LightReadWithBrightness(bool placed, int brightness, int * read)
+{
+	alignas(int) static char bytes[128];
+
+	memset(bytes, 0, sizeof(bytes));
+	size_t const size = placed ? sizeof(Placed_Object_Light_Data) + sizeof(int) : sizeof(Light_Data);
+	PutNumber(bytes, placed ? offsetof(Placed_Object_Light_Data, range) : offsetof(Light_Data, range), 10000);
+	PutNumber(bytes, placed ? offsetof(Placed_Object_Light_Data, brightness) : offsetof(Light_Data, brightness), brightness);
+
+	File_Chunk file;
+	Parent_File = &file;
+
+	char * atTheWall = MemoryEndingAtAWall(size + SpareAfterChunk);
+	memcpy(atTheWall, bytes, size);
+	memset(atTheWall + size, 0, SpareAfterChunk);
+
+	// The chunk is the file's, and is deleted with it
+	if (placed)
+	{
+		*read = (new Placed_Object_Light_Chunk(&file, atTheWall, size))->light.brightness;
+	}
+	else
+	{
+		*read = (new Light_Chunk(&file, atTheWall, size))->light.brightness;
+	}
+
+	bool const accepted = (file.error_code == 0);
+	Parent_File = 0;
+	return accepted;
+}
+
 // A level's scale, the one number its ENVSDSCL chunk holds. (Added 2026-11-14.)
 static bool ScaleAccepted(double scale)
 {
@@ -4054,6 +4088,33 @@ static void TestNumbersUsedAsPlaces()
 			(which + " with the most negative range loads with the shortest").c_str());
 		Check(LightRangeLoadsAs(placed, 1 << 28) == (1 << 28) && logLines == 0 && LightRangeLoadsAs(placed, 1) == 1 && logLines == 0,
 			(which + " with a range inside 1..2^28 keeps it, and nothing is logged").c_str());
+	}
+
+	// A light's brightness is held to 0 to 2^17 as it's read, and the level loads, the log saying so once. 65536 is "1", and 2^17, "2", is the
+	// brightest in the game's own levels and in every community map surveyed. Below 0 it can't be: the lighting shifts it to the left
+	// (DIV_FIXED, mathline.cpp:346), and a flare's colour too (particle.cpp:2815-2821). (Written 2026-11-14; brought over 2026-12-12.)
+	for (int kind = 0; kind < 2; kind++)
+	{
+		bool const placed = (kind == 0);
+		std::string const which = placed ? "a placed light" : "one of a level's lights";
+		struct { int given; int wanted; char const * reason; } const brightnesses[] = {
+			{ 0, 0, " with no brightness is read so: it lights nothing" },
+			{ 65536, 65536, " at a brightness of 1 is read so" },
+			{ 1 << 17, 1 << 17, " at the brightest in the game's own levels, 2, is read so" },
+			{ (1 << 17) + 1, 1 << 17, " one past 2 is read at 2, so the lighting's sums stay whole numbers it can hold" },
+			{ 0x7fffffff, 1 << 17, " at the brightest a number holds is read at 2" },
+			{ -1, 0, " below 0 is read at 0: the lighting shifts it to the left, which a number below 0 can't be" },
+			{ (int)0x80000000, 0, " at the most negative brightness is read at 0" },
+		};
+
+		for (auto const & b : brightnesses)
+		{
+			int read = -12345;
+			ForgetTheLog();
+			bool const loads = LightReadWithBrightness(placed, b.given, &read);
+			bool const logged = (b.given == b.wanted) ? logLines == 0 : LoggedOneFix(("is now " + std::to_string(b.wanted)).c_str());
+			Check(loads && read == b.wanted && logged, (which + b.reason + ", and the level loads, the log saying so when it's held").c_str());
+		}
 	}
 
 	// A level's scale multiplies every place and distance in it. A real scale above 0 is taken, held from 1/16 to 16 as it's read, with

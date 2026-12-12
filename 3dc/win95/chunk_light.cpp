@@ -11,6 +11,8 @@
 //   a level's light past 2^25 along an axis is put there, and the level loads, with the log saying so (R-RIF-2, FixPlace)
 //   a light scale's six numbers have to be real numbers no bigger than 2^24 either way
 //   the two ways of applying a light scale, which nothing called, are gone (2026-11-14)
+//   a light's brightness outside 0 to 2^17 is put at the nearer end, and the level loads, with the log saying so (R-RIF-2; written
+//   2026-11-14, brought over 2026-12-12)
 
 #include "chunk.hpp"
 #include "chunk_light.hpp"
@@ -145,6 +147,36 @@ static void FixLightRange(int & range, const char * at, const char * what)
 	}
 }
 
+// How bright a light may be: from 0 to 2^17, in the game's fixed-point numbers, where 65536 is "1". So 2^17 is twice that, which is the
+// brightest light in the game's own levels (Invasion) and in every community map surveyed: of 40,209 lights, none is brighter, and none
+// is below 0 (surveyed 2026-11-14; again 2026-12-12: of the 44,333 lights in the 422 files R-RIF-2 is checked on, none is outside it,
+// and the brightest is exactly 2^17). It's never below 0 because the lighting divides by the light's range with DIV_FIXED, which shifts
+// its number to the left (mathline.cpp:346), and a flare's colour is shifted to the left too (particle.cpp:2815-2821); neither can be
+// done to a number below 0. A brightness outside 0 to 2^17 is put at the nearer end, and the level loads (R-RIF-2), with the log
+// saying which, where and what it was (ReportFixedValue, chunk.hpp). The bound is ours, chosen 2026-11-14 from that survey. (Written
+// 2026-11-14 for the AvP port; brought over 2026-12-12.)
+static int const DimmestLight = 0;
+static int const BrightestLight = 1 << 17;
+
+static void FixLightBrightness(int & brightness, const char * at, const char * what)
+{
+	int const was = brightness;
+
+	if (brightness < DimmestLight)
+	{
+		brightness = DimmestLight;
+	}
+	else if (brightness > BrightestLight)
+	{
+		brightness = BrightestLight;
+	}
+
+	if (brightness != was)
+	{
+		ReportFixedValue(what, at, was, brightness);
+	}
+}
+
 // How far a level's light may be from the level's middle along each of x, y and z: 2^25 millimetres, about 33.5 kilometres (the bounds trace's
 // bounds, 2026-11-14). A level's light is used only when its place, at the level's scale, is inside a module's box (object_setup.cpp),
 // and module boxes reach 2^25; what it's used for then works in fractions, or within the light's range and an object's size
@@ -166,6 +198,7 @@ Light_Chunk::Light_Chunk(Chunk_With_Children * parent, const char * data, size_t
 	data += sizeof(ChunkMatrix);
 
 	light.brightness = *((int *) data);
+	FixLightBrightness(light.brightness, data, "a light's brightness");
 	data += 4;
 	light.spread = *((int *) data);
 	data += 4;
@@ -399,6 +432,7 @@ Placed_Object_Light_Chunk::Placed_Object_Light_Chunk(Chunk_With_Children * paren
 	data+=sizeof(Placed_Object_Light_Data);
 
 	FixLightRange(light.range, start + offsetof(Placed_Object_Light_Data, range), "a placed light's range");
+	FixLightBrightness(light.brightness, start + offsetof(Placed_Object_Light_Data, brightness), "a placed light's brightness");
 
 	// A light's times are in thousandths of a second, and the game multiplies each one by 65536. A bigger number than this wraps round, and a light whose times
 	// all came to nothing would change state for ever, which would hang the game. The largest in the game's own levels is 10,000.
