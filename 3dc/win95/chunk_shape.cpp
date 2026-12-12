@@ -34,6 +34,7 @@
 //   a texture coordinate has to be a real number no further than an animated corner's can be
 //   an outside shape, and a skin in an animated shape's alternate textures, have to have a name
 //   a morph's sub-shape has to have its header, which holds the number its frames name it by (2026-12-06)
+//   a texture list with more corners than a polygon has keeps its first 4, and the level loads, with the log saying so (R-RIF-2)
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
 //   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
 //   in chunk.hpp (2026-12-06)
@@ -1448,9 +1449,12 @@ static int count_uv_lists (Chunk_With_Children * shape, const char * uvdata, siz
 }
 
 // Reads the lists of texture coordinates from a level file. Each is a number of corners, then two numbers for each corner.
-// A list has 4 places, so going by the file's number alone, a list with more would be written past the end of its places. So
-// that number has to fit the places, and everything read has to be inside the chunk, or the level is refused. All 951735 lists
-// in the game's own levels have 3 or 4 corners or none, and all 30671 chunks hold exactly what they say.
+// A list has 4 places, as a polygon has 4 corners at most, so going by the file's number alone, a list with more would be written
+// past the end of its places. Everything the file says a list holds has to be inside the chunk, and a number of corners below 0 can't
+// mean anything, so either refuses the level. A list with more than 4 keeps its first 4, the corners a polygon can use, and the rest
+// is stepped past, so the next list is read from its own place; the level loads, and the log says so (R-RIF-2, ruled 2026-11-14:
+// "We'll default the bad values to their most likely meaning (max/min) and load the map"; one community map has a list of 7). All
+// 951735 lists in the game's own levels have 3 or 4 corners or none, and all 30671 chunks hold exactly what they say.
 static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata, size_t uvsize)
 {
 	size_t const most_corners = sizeof(lists[0].vert) / sizeof(lists[0].vert[0]);
@@ -1477,18 +1481,27 @@ static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata,
 		}
 
 		int const corners = *((int *) uvdata);
+		const char * const corners_at = uvdata;
 		uvdata += sizeof(int);
 
-		// Turned into an unsigned number, a negative count of corners becomes a huge one, so this refuses those too.
-		if ((size_t) corners > most_corners || (size_t) (end - uvdata) < corners * sizeof(ChunkUV))
+		// Every corner the file says is there has to be inside the chunk. The room left is divided by a corner's size, rather than the
+		// corners multiplied by it, so a huge number can't wrap round.
+		if (corners < 0 || (size_t) (end - uvdata) / sizeof(ChunkUV) < (size_t) corners)
 		{
 			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 			return;
 		}
 
-		lists[i].num_verts = corners;
+		int const kept = (size_t) corners > most_corners ? (int) most_corners : corners;
 
-		for (int j = 0; j < corners; j++)
+		if (kept != corners)
+		{
+			ReportFixedValue("a texture list's number of corners (a polygon has 4 at most)", corners_at, corners, kept);
+		}
+
+		lists[i].num_verts = kept;
+
+		for (int j = 0; j < kept; j++)
 		{
 			lists[i].vert[j] = *((ChunkUV *) uvdata);
 			uvdata += sizeof(ChunkUV);
@@ -1504,6 +1517,9 @@ static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata,
 				return;
 			}
 		}
+
+		// The corners past the 4 kept: inside the chunk, as checked above, and never read
+		uvdata += (size_t) (corners - kept) * sizeof(ChunkUV);
 	}
 }
 
