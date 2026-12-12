@@ -215,8 +215,8 @@ void Shape_Fragment_Type::Setup_sh_frags(Fragment_Type_Chunk *ftc)
 		Fragment_Type_Sound_Chunk *ftsoc = (Fragment_Type_Sound_Chunk *) pChunk;
 		sh_fragdesc->sh_fragsound = (SHAPEFRAGMENTSOUND *)PoolAllocateMem(sizeof(SHAPEFRAGMENTSOUND));
 		sh_fragdesc->sh_fragsound->sound_loaded = GetSoundForMainRif(ftsoc->wav_name);
-		sh_fragdesc->sh_fragsound->inner_range = (unsigned long)ScaledRangeWithin(ftsoc->inner_range, local_scale, "a sound's range, at the level's scale");
-		sh_fragdesc->sh_fragsound->outer_range = (unsigned long)ScaledRangeWithin(ftsoc->outer_range, local_scale, "a sound's range, at the level's scale");
+		sh_fragdesc->sh_fragsound->inner_range = (unsigned long)ScaledSoundRangeWithin(ftsoc->inner_range, local_scale, "a sound's range, at the level's scale");
+		sh_fragdesc->sh_fragsound->outer_range = (unsigned long)ScaledSoundRangeWithin(ftsoc->outer_range, local_scale, "a sound's range, at the level's scale");
 		sh_fragdesc->sh_fragsound->pitch = ftsoc->pitch;
 		sh_fragdesc->sh_fragsound->max_volume = ftsoc->max_volume;
 	}
@@ -1483,8 +1483,10 @@ CTM_ReturnType copy_to_mainshapelist(RIFFHANDLE h, Shape_Chunk *tmpshp, int flag
 				{
 					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound = (SHAPEFRAGMENTSOUND *)PoolAllocateMem(sizeof(SHAPEFRAGMENTSOUND));
 					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->sound_loaded = GetSoundForMainRif(ftsoc->wav_name);
-					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->inner_range = (unsigned long)ScaledRangeWithin(ftsoc->inner_range, local_scale, "a sound's range, at the level's scale");
-					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->outer_range = (unsigned long)ScaledRangeWithin(ftsoc->outer_range, local_scale, "a sound's range, at the level's scale");
+					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->inner_range = (unsigned long)ScaledSoundRangeWithin(ftsoc->inner_range, local_scale,
+						"a sound's range, at the level's scale");
+					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->outer_range = (unsigned long)ScaledSoundRangeWithin(ftsoc->outer_range, local_scale,
+						"a sound's range, at the level's scale");
 					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->pitch = ftsoc->pitch;
 					mainshapelist[main_shape_num]->sh_fragdesc->sh_fragsound->max_volume = ftsoc->max_volume;
 				}

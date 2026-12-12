@@ -582,8 +582,8 @@ Global_Hierarchy_Store::Global_Hierarchy_Store (RIFFHANDLE h)
 				sound_array[index].sound_loaded = 0;
 			}
 
-			sound_array[index].s3d.inner_range = (int)ScaledRangeWithin(isc->inner_range, local_scale, "a sound's range, at the level's scale");
-			sound_array[index].s3d.outer_range = (int)ScaledRangeWithin(isc->outer_range, local_scale, "a sound's range, at the level's scale");
+			sound_array[index].s3d.inner_range = (int)ScaledSoundRangeWithin(isc->inner_range, local_scale, "a sound's range, at the level's scale");
+			sound_array[index].s3d.outer_range = (int)ScaledSoundRangeWithin(isc->outer_range, local_scale, "a sound's range, at the level's scale");
 			sound_array[index].s3d.velocity=ZeroVector;
 			sound_array[index].s3d.position=ZeroVector;
 

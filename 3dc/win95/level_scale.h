@@ -25,7 +25,9 @@ enum
 	                              // corner, a shape's radius and size (CheckPlace's own bound, chunk.hpp)
 	kScaledSpanMost = 1 << 25,    // a shape's point with its object's place, a module's or an animation's box, a distance between two
 	                              // places, a level's light (chunk_light.cpp)
-	kScaledRangeMost = 1 << 28    // a light's range, a sound's inner and outer ranges
+	kScaledSoundRangeMost = 1 << 24,   // a sound's inner and outer ranges: FarthestPlace, as FixSoundRange holds them as they're read
+	                                   // (chunk.hpp; R-RIF-2 item 8 as narrowed 2026-12-12)
+	kScaledRangeMost = 1 << 28    // a light's range
 };
 
 // A product, put within most either way, with the log saying so if it moved
@@ -63,10 +65,18 @@ inline int ScaledWithin(double value, double scale, int most, const char * what)
 	return (int)ScaledHeld(value * scale, (double)most, what);
 }
 
-// A range times the scale, held from 0 to kScaledRangeMost
+// A light's range times the scale, held from 0 to kScaledRangeMost
 inline unsigned long ScaledRangeWithin(double range, double scale, const char * what)
 {
 	double const kept = ScaledHeld(range * scale, (double)kScaledRangeMost, what);
+	return kept < 0.0 ? 0ul : (unsigned long)kept;
+}
+
+// A sound's range times the scale, held from 0 to kScaledSoundRangeMost (added 2026-12-12: a sound's range at a scale of 1 is held to
+// FarthestPlace as it's read, so it's held to the same after the multiply)
+inline unsigned long ScaledSoundRangeWithin(double range, double scale, const char * what)
+{
+	double const kept = ScaledHeld(range * scale, (double)kScaledSoundRangeMost, what);
 	return kept < 0.0 ? 0ul : (unsigned long)kept;
 }
 

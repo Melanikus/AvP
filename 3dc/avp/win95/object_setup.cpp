@@ -204,8 +204,8 @@ void setup_track_sound(Indexed_Sound_Chunk* s_chunk,TRACK_SOUND** ts)
 		TRACK_SOUND* sound=(TRACK_SOUND*)PoolAllocateMem(sizeof(TRACK_SOUND));
 
 		sound->sound_loaded=ls;
-		sound->inner_range = (unsigned)ScaledRangeWithin(s_chunk->inner_range, local_scale, "a sound's range, at the level's scale");
-		sound->outer_range = (unsigned)ScaledRangeWithin(s_chunk->outer_range, local_scale, "a sound's range, at the level's scale");
+		sound->inner_range = (unsigned)ScaledSoundRangeWithin(s_chunk->inner_range, local_scale, "a sound's range, at the level's scale");
+		sound->outer_range = (unsigned)ScaledSoundRangeWithin(s_chunk->outer_range, local_scale, "a sound's range, at the level's scale");
 		sound->pitch=s_chunk->pitch;
 		sound->max_volume=s_chunk->max_volume;
 		sound->activ_no=SOUND_NOACTIVEINDEX;
@@ -260,8 +260,8 @@ void setup_track_sound(Object_Chunk* oc,TRACK_SOUND** start_sound,TRACK_SOUND** 
 			TRACK_SOUND* sound=(TRACK_SOUND*)PoolAllocateMem(sizeof(TRACK_SOUND));
 
 			sound->sound_loaded=ls;
-			sound->inner_range = (unsigned)ScaledRangeWithin(otsc->inner_range, local_scale, "a sound's range, at the level's scale");
-			sound->outer_range = (unsigned)ScaledRangeWithin(otsc->outer_range, local_scale, "a sound's range, at the level's scale");
+			sound->inner_range = (unsigned)ScaledSoundRangeWithin(otsc->inner_range, local_scale, "a sound's range, at the level's scale");
+			sound->outer_range = (unsigned)ScaledSoundRangeWithin(otsc->outer_range, local_scale, "a sound's range, at the level's scale");
 			sound->pitch=otsc->pitch;
 			sound->max_volume=otsc->max_volume;
 			sound->activ_no=SOUND_NOACTIVEINDEX;
@@ -1098,8 +1098,8 @@ void add_placed_hierarchy(Placed_Hierarchy_Chunk* phc,const char* fname,const ch
 
 			PLACED_HIERARCHY_SOUND* phs=&phtt->sounds[isc->index];
 
-			phs->inner_range = (unsigned)ScaledRangeWithin(isc->inner_range, local_scale, "a sound's range, at the level's scale");
-			phs->outer_range = (unsigned)ScaledRangeWithin(isc->outer_range, local_scale, "a sound's range, at the level's scale");
+			phs->inner_range = (unsigned)ScaledSoundRangeWithin(isc->inner_range, local_scale, "a sound's range, at the level's scale");
+			phs->outer_range = (unsigned)ScaledSoundRangeWithin(isc->outer_range, local_scale, "a sound's range, at the level's scale");
 			phs->pitch=isc->pitch;
 			phs->max_volume=isc->max_volume;
 			phs->playing=0;
@@ -3995,8 +3995,8 @@ void setup_sounds (Environment_Data_Chunk *envd)
 			stt->position.vy = ScaledWithin(snd->position.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 			stt->position.vz = ScaledWithin(snd->position.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
 			
-			stt->inner_range = (unsigned)ScaledRangeWithin(snd->inner_range, local_scale, "a sound's range, at the level's scale");
-			stt->outer_range = (unsigned)ScaledRangeWithin(snd->outer_range, local_scale, "a sound's range, at the level's scale");
+			stt->inner_range = (unsigned)ScaledSoundRangeWithin(snd->inner_range, local_scale, "a sound's range, at the level's scale");
+			stt->outer_range = (unsigned)ScaledSoundRangeWithin(snd->outer_range, local_scale, "a sound's range, at the level's scale");
 			stt->max_volume = snd->max_volume;
 			stt->pitch = snd->pitch;
 
