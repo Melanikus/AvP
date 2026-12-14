@@ -265,6 +265,24 @@ static bool systemClockHeld = false;
 static int64_t systemClockHeldAt = 0;
 static int64_t const kSystemClockMost = (int64_t)1 << 53;   // the clock is kept under this, so a double counts every step of it exactly
 
+// Added 2026-12-14 for the AvP port (a test run's still pictures of the sky, SunLight_SkyDriftHold). What drifts in the sky by the machine's
+// own clock as it is drawn: the clouds, the made banks, a black hole's gas and the aurora's curtains. They read the clock through SkyDriftNow,
+// which gives skyDriftHeldAt (milliseconds of that clock) while skyDriftHeld. The game never holds it, so for a player nothing changes
+static bool skyDriftHeld = false;
+static ULONGLONG skyDriftHeldAt = 0;
+
+// The machine's clock as the sky's drifts read it: its own, or where a test run holds it
+static ULONGLONG SkyDriftNow()
+{
+	return skyDriftHeld ? skyDriftHeldAt : GetTickCount64();
+}
+
+void SunLight_SkyDriftHold(int64_t ms)
+{
+	skyDriftHeld = ms >= 0;
+	skyDriftHeldAt = skyDriftHeld ? (ULONGLONG)ms : 0;
+}
+
 // The system's clock at the machine's clock now: its own (ClockAt, from the moment it started; 0 before it has) plus the steps added, or where it
 // is held; always 0 to under kSystemClockMost
 static int64_t SystemClockAt(ULONGLONG now)
@@ -2418,7 +2436,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// 7 north (kCloudDriftEast, kCloudDriftNorth), whole turns, so nothing jumps when the clock comes round
 		{
 			float east[3], north[3];
-			double const seconds = (double)(GetTickCount64() % 1000000ULL) / 1000.0;
+			double const seconds = (double)(SkyDriftNow() % 1000000ULL) / 1000.0;
 
 			SunSums::WayToSun(90.0f, 0.0f, east);
 			SunSums::WayToSun(0.0f, 0.0f, north);
@@ -2432,7 +2450,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// first ring's), and how far the banks made in the shader have drifted, in their squares. Those are worked out from the whole
 		// time since the machine started, in a double, and kept under the shader's repeat, so they are exact and never jump
 		{
-			double const sinceStart = (double)GetTickCount64() / 1000.0;
+			double const sinceStart = (double)SkyDriftNow() / 1000.0;
 
 			skyLook[32] = (float)banksLook;
 			skyLook[33] = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name).secondRing;
@@ -2443,7 +2461,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// THE BLACK HOLE'S LINE (the tenth, c20; added 2026-12-06 for the AvP port): how far its gas has turned, by the machine's own
 		// clock as a pulsar's turn is, the tilt of its ring on the sky, how much brighter it is drawn at night, and how strongly the sky behind it is bent. All 0 for
 		// any other star, so the last is 0 there: no bending
-		skyLook[SunSums::kSkyLookHole] = holeAsked ? SunSums::HoleTurnedAt(GetTickCount64()) : 0.0f;
+		skyLook[SunSums::kSkyLookHole] = holeAsked ? SunSums::HoleTurnedAt(SkyDriftNow()) : 0.0f;
 		skyLook[SunSums::kSkyLookHole + 1] = holeAsked ? SunSums::kHoleTilt : 0.0f;
 		skyLook[SunSums::kSkyLookHole + 2] = (holeAsked && AirColourLeft() <= 0.0f) ? SunSums::kHoleNightBrighter : 0.0f;
 		skyLook[SunSums::kSkyLookHole + 3] = holeAsked ? SunSums::kHoleBends : 0.0f;
@@ -3349,7 +3367,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 	// a second black hole's own numbers (lightSkyHoleBody.psh): its gas turned by the machine's clock and its disc tilted as the sun hole's,
 	// brighter at night, and its shadow's share of its drawn half-width
-	float const holeNumbers[4] = { SunSums::HoleTurnedAt(GetTickCount64()), SunSums::kHoleTilt, AirColourLeft() <= 0.0f ? SunSums::kHoleNightBrighter : 0.0f,
+	float const holeNumbers[4] = { SunSums::HoleTurnedAt(SkyDriftNow()), SunSums::kHoleTilt, AirColourLeft() <= 0.0f ? SunSums::kHoleNightBrighter : 0.0f,
 		(float)(1.0 / kHoleGlowEndRadii) };
 
 	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarsAt, lookAfter,
@@ -3450,7 +3468,7 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 
 	// the clock the curtains drift by, taken round every 1000 seconds (lightSkyAurora.psh, THE CURTAINS' DRIFT), a whole number of times
 	// faster under a surge, so its round still joins up
-	float const seconds = (float)((GetTickCount64() * (ULONGLONG)surge.faster) % 1000000ULL) / 1000.0f;
+	float const seconds = (float)((SkyDriftNow() * (ULONGLONG)surge.faster) % 1000000ULL) / 1000.0f;
 	float const degree = 3.14159265f / 180.0f;
 	float const numbers[32] =
 	{

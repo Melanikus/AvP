@@ -2430,6 +2430,11 @@ void SunLight_SystemClockSet(int64_t clock);
 void SunLight_SystemClockHold(bool held);
 bool SunLight_SystemClockHeld();
 
+// Added 2026-12-14 for the AvP port, FOR A TEST RUN ONLY (the level editor's scene verb sky-drift-ms): what drifts in the sky by the machine's
+// own clock (the clouds, the made banks, a black hole's gas, the aurora's curtains) drawn as it is at ms milliseconds of that clock, and held
+// there, so a picture of it is the same every run; a number under 0 lets it drift on with the machine's clock again. The game never calls it
+void SunLight_SkyDriftHold(int64_t ms);
+
 // THE SUN FOR ANOTHER SHADER. Anything drawn outside the surface pictures (the water, which is seen through) can't be lit by the sun's
 // pass over the screen, so its own shader has to do the sun's sum itself. This gives it what that sum needs for this frame: the same
 // kSunNumbers numbers shaders/lightSun.psh reads at its c1 to c10 (ten sets of four: the way to the sun, its colour with the shade's
