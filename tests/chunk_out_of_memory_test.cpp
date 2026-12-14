@@ -476,8 +476,10 @@ static void TestALoadLeavesNothingBehind(const std::string &folder)
 	Sweep(folder, "plain", Level(100), &copies, &plainGrowth);
 	Sweep(folder, "packed", Packed(Level(unpacked)), &copies, &packedGrowth);
 
-	// Less than half the level unpacked: one load left holding it would add all of it, and a sweep refuses a block after the unpacking many times
-	Check(packedGrowth >= 0 && packedGrowth < (long long)unpacked / 2, "packed: over its loads, the program's private bytes grew " + std::to_string(packedGrowth / 1024) +
+	// Less than half the level unpacked: one load left holding it would add all of it, and a sweep refuses a block after the unpacking many times.
+	// Only a rise is checked: the growth may be under 0, as the program gives back memory of its own while the loads run (-44 to -356 KB seen), and
+	// memory falling is no load keeping the level
+	Check(packedGrowth < (long long)unpacked / 2, "packed: over its loads, the program's private bytes grew " + std::to_string(packedGrowth / 1024) +
 	      " KB, less than half the level unpacked (" + std::to_string(unpacked / 1024) + " KB), so no load kept the unpacked level");
 
 	// Every copy deleted by its own name: a copy a load still held couldn't be
