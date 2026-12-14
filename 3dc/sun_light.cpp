@@ -308,7 +308,7 @@ static void PlaceFromTheSystem()
 	}
 
 	double lights[StarSystem::kMostBodies], covers[StarSystem::kMostBodies], lightLeft = 0.0;
-	double outCovers[StarSystem::kMostBodies];
+	double outLights[StarSystem::kMostBodies], outCovers[StarSystem::kMostBodies];
 	double const fullDecades = EclipseSums::StarsFullDecades();
 	int colours[StarSystem::kMostBodies][3];
 	int stars = 0;
@@ -372,6 +372,9 @@ static void PlaceFromTheSystem()
 			outDepth = (depth > outDepth) ? depth : outDepth;
 		}
 
+		// weighed by the dusk light the star still gives the sky (SunSums::Twilight), not its direct rays, which go 1.5 degrees under: so a
+		// star setting while covered keeps the stars out through its dusk, with no dip as its rays go
+		outLights[stars] = share * (double)SunSums::Twilight((float)systemSky[which].height);
 		outCovers[stars] = 1.0 - EclipseSums::StarsOutLightLeft(outDepth, fullDecades);
 
 		// THE PROBE (systemStarsBehind): of the nearer bodies, the one this star is deepest behind, by drawn half-widths in degrees: the
@@ -427,7 +430,7 @@ static void PlaceFromTheSystem()
 	EclipseSums::LightLeft const left = EclipseSums::StarsLightLeft(lights, covers, colours, stars);
 
 	systemStarsLeft = left.share;
-	systemStarsOutLeft = EclipseSums::StarsLightLeft(lights, outCovers, colours, stars).share;
+	systemStarsOutLeft = EclipseSums::StarsLightLeft(outLights, outCovers, colours, stars).share;
 
 	// each star's share of the light on the map now, and their mixed colour with its brightest part at 255
 	for (int which = 0; which < systemSkyCount; which++)
