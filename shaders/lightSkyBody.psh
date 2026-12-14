@@ -10,7 +10,8 @@
 // A star system's pulsar is drawn by lightSkyPulsar.psh instead, in every drawing of it (3dc/pixel_lights.cpp picks the shader for each body).
 //
 // THE REGISTERS, one list for every part of this pass (agreed 2026-12-08: whoever adds to the pass adds their lines here, so it stays whole).
-// Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s4 the sky picture; s8 the second sun's shadow picture.
+// Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s3 a planet's or a moon's picture and s5 its clouds' (since 2026-12-14); s4 the sky
+// picture; s8 the second sun's shadow picture.
 // Per body, c1 to c7 (3dc/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 its way and its radius on the card; c2 across its face
 // and how bright it is drawn; c3 up its face, and .w 1 for a star; c4 the sky's up and a giant's bands; c5 for a planet or a moon the way
 // to its star on its face and its dark side's light, and for a STAR what the air leaves of its light (.xyz) and 1 for the second sun (.w);
@@ -19,6 +20,7 @@
 // For a body in front of the sun: c17 and c18 per body, the sun's disc behind it, where the body hides the star. THE ECLIPSE'S LOOK is drawn
 // by its own pass, lightSkyEclipse.psh, after the body covering the sun most and any other on the sun's disc (its registers there: c19
 // to c21 and s6, sent for every body). The registers for one body, and where a pixel is for it, are in skyBody.fxh, which both read.
+// A planet's or a moon's picture, air, clouds and halo: c22 to c27 per body (since 2026-12-14; listed where they are declared, below).
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY: skyBody.fxh.
 
@@ -61,6 +63,18 @@ float4    SecondSunPicture : register(c15);    // .x one texel of it as a distan
 // skyBodyLook.fxh, which the level editor's Sky Map draws its balls with too
 #include "skyBodyLook.fxh"
 
+// A PLANET'S OR A MOON'S PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (added 2026-12-14 for the AvP port, a proof; relayed that day: "To see the
+// images of the planets from the preview"): what the editor's Sky Map balls wear, worn here too (skyBodyLook.fxh BodyWears says what each
+// number is). Per body, c22 to c27 (3dc/sun_light.cpp DrawTheSystemsBodies), 0s for a star or a body with none of them
+sampler2D BodyWrap  : register(s3);   // its picture, wrapped round it (2:1: longitude across, latitude down)
+sampler2D CloudWrap : register(s5);   // its clouds' picture, laid out as the picture: how cloudy each place is, in its red
+float4 WrapMiddle : register(c22);    // the way its picture's middle column faces, on its face; .w 1 when it has a picture on s3
+float4 WrapEast   : register(c23);    // a quarter turn east of that
+float4 AirClear   : register(c24);    // its air's clear sky's colour; .w 1 for an air
+float4 AirLoss    : register(c25);    // what one thickness of its air takes of red, green and blue; .w what its haze lets through
+float4 Clouds     : register(c26);    // its clouds' colour; .w 1 when it has a clouds' picture on s5
+float4 AirMore    : register(c27);    // .x how far its clouds have gone round east (its wind), .y how bright its haze's halo is
+
 // How much of a body the sky's light in front of it hides by day: all of it. The sky's light by day is the air's own glow between the eye
 // and the body, and behind the body is only dark space, so a body takes nothing of the sky away: its dark side is the sky's own colour, as
 // our Moon's is by day, and only its lit side shows, adding its light. Real. (At 0.85, the first proof drew the dark side as a grey disc
@@ -88,6 +102,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // the body's own look at this place on it (skyBodyLook.fxh)
     float3 light = BodyLook(onDisc, fromMiddle, inside);
+
+    // its picture, its air, its clouds and its halo (above): its air over its disc, its halo round it
+    light = BodyWears(light, onDisc, fromMiddle, inside, 1.0f, 1.0f, WrapMiddle, WrapEast, BodyWrap, CloudWrap, AirClear, AirLoss, Clouds, AirMore);
 
     // what is behind it hidden: all of it at night, less by day; and all of it, day or night, where its own drawn disc is in front of the
     // sun's (here.hideStar, skyBody.fxh), its soft edge too. By day its face there shows the sky: lightSkyEclipse.psh adds it (underBody)

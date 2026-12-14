@@ -1360,6 +1360,36 @@ namespace StarSystem
 		return "";
 	}
 
+	// WHERE A PLANET'S OR A MOON'S PICTURE'S MIDDLE COLUMN FACES NOW, and a quarter turn east of that (moved here 2026-12-14 for the AvP port from
+	// the editor's sky_map_balls.cpp WrapWays, so its Sky Map and the game's sky turn a picture the same way): two ways square to its axis, in
+	// the system's frame, turned round the axis by how far through its day the clock is (TurnedAt; a body whose day is 0, as a moon's is,
+	// turns once each time round its orbit, so it keeps one face to what it goes round). The column at the start of its day is the
+	// system's x made square to the axis, or its y for an axis that nearly lies along x. false for no axis
+	inline bool WrapWaysOf(const System &system, int64_t clock, int body, Way axis, Way *middle, Way *east)
+	{
+		double const length = sqrt(DotOf(axis, axis));
+
+		if (!(length > 1e-9) || body < 0 || body >= kMostBodies)
+		{
+			return false;
+		}
+
+		Way const a = Times(axis, 1.0 / length);
+		Way const from = { fabs(a.x) > 0.9 ? 0.0 : 1.0, fabs(a.x) > 0.9 ? 1.0 : 0.0, 0.0 };
+		Way start = Minus(from, Times(a, DotOf(from, a)));
+
+		start = Times(start, 1.0 / sqrt(DotOf(start, start)));
+
+		Way const quarter = { a.y * start.z - a.z * start.y, a.z * start.x - a.x * start.z, a.x * start.y - a.y * start.x };
+		Body const &one = system.bodies[body];
+		double const turned = 2.0 * 3.14159265358979 * TurnedAt(system, clock, one.day > 0 ? one.day : one.turn);
+		double const c = cos(turned), s = sin(turned);
+
+		*middle = Plus(Times(start, c), Times(quarter, s));
+		*east = Minus(Times(quarter, c), Times(start, s));
+		return true;
+	}
+
 	// ONE BODY ON THE MAP'S SKY
 	struct InTheSky
 	{
@@ -1373,6 +1403,8 @@ namespace StarSystem
 		int lamp;            // a planet's or a moon's: the star that gives it the most light, from 0; -1 for a star
 		float lightWay[3];   // and the way from it to that star, in the game's world; 0s for a star
 		float axis[3];       // the way its spin axis points, in the game's world
+		float middle[3];     // a planet's or a moon's: the way its picture's middle column faces now, in the game's world (WrapWaysOf, added
+		float east[3];       // 2026-12-14), and a quarter turn east of it; 0s for none
 	};
 
 	// EVERY BODY ON THE MAP'S SKY at this clock, but the one the map stands on and any the eye would be inside: into out (room of them),
@@ -1424,7 +1456,20 @@ namespace StarSystem
 
 			double const lean = (double)one.axisTilt / 100.0 * kDegree;
 
-			InTheWorld(ground, Minus(Times(square, cos(lean)), Times(quarter, sin(lean))), sky.axis);
+			Way const spin = Minus(Times(square, cos(lean)), Times(quarter, sin(lean)));
+
+			InTheWorld(ground, spin, sky.axis);
+
+			// its picture's ways (WrapWaysOf): a planet's or a moon's, 0s for any other
+			Way middle = { 0.0, 0.0, 0.0 }, east = { 0.0, 0.0, 0.0 };
+
+			if ((one.kind == kPlanet || one.kind == kMoon) && !WrapWaysOf(system, clock, which, spin, &middle, &east))
+			{
+				middle = east = Way{ 0.0, 0.0, 0.0 };
+			}
+
+			InTheWorld(ground, middle, sky.middle);
+			InTheWorld(ground, east, sky.east);
 
 			sky.lamp = -1;
 			sky.lightWay[0] = sky.lightWay[1] = sky.lightWay[2] = 0.0f;

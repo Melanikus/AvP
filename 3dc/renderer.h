@@ -355,6 +355,8 @@ struct EditorBall
 	// round, and how bright its haze's slightest halo is, 0 to 1, 0 for none. A planet or a moon with an air only
 	float cloudTurn = 0.0f;
 	float haze = 0.0f;
+	// which body of the star system it is, from 0, -1 for none (added 2026-12-14: the sky's pass asks for its pictures by it, R_EditorSkyBodyWears)
+	int body = -1;
 	// ITS PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port, a proof: Sky Map's planets and moons wearing a picture each): which of
 	// R_SetEditorBallWrap's pictures, -1 for none (drawn by its colour, as before); and two ways in the world, square to its axis and to each
 	// other, one long: where its picture's middle column (longitude 0) faces now, which turns with its spin, and a quarter turn east of that.
@@ -364,6 +366,10 @@ struct EditorBall
 	float wrapEast[3] = {};
 };
 void R_SetEditorBalls			(const EditorBall *balls, int count);
+// THE EDITOR'S PICTURES FOR THE SKY'S PASS (added 2026-12-14 for the AvP port, a proof: the ground view wears what Sky Map's balls wear):
+// for body `body` of the star system, the picture and the clouds' picture its ball has (each 0 for none) and how far its clouds have gone
+// round by its wind. false when no ball of the editor's is that body (the game, which has none, then has none of its pictures)
+bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn);
 // A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port, a proof): number 0 to kEditorBallWrapsMost - 1; texels ARGB, row by row
 // from the top (the body's north pole) down, the left edge at longitude -180 degrees; the width twice the height, a power of 2 from 2 to
 // 2048. Anything else is refused (false) and that number has no picture. texels null lets that number's picture go (true). The editor

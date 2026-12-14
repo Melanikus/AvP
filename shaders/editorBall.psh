@@ -38,9 +38,7 @@ sampler2D CloudWrap : register(s5); // its clouds' picture, laid out as the pict
 // want the halo"): its air is drawn over its face instead (THE AIR SEEN FROM SPACE, skyBodyLook.fxh).
 // THE SLIGHTEST HALO came back the same day for a hazy air only (relayed: "if the air is foggy like we see from the ground add the slightest
 // foggy halo"): a faint glow just outside the edge, as bright as the host says (AirMore.y, from the game's own haze number for that air), out to
-// kHaloReach of its radius, brighter on the side its star lights. Drawn in the glow part (Part.x 1), only adding light. kHaloReach is ours,
-// picked for the proof
-static const float kHaloReach = 1.12f;
+// kHaloReach of its radius (skyBodyLook.fxh), brighter on the side its star lights. Drawn in the glow part (Part.x 1), only adding light
 
 struct PS_INPUT
 {
@@ -73,52 +71,10 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     // there times one less its alpha, as on the sky by night. The glow's alpha is 0: it only adds
     Out.Colour = float4(BodyLook(onDisc, fromMiddle, inside), inside * disc);
 
-    // A PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port, a proof): a planet or a moon that wears one shows its picture at the
-    // place on the ball this pixel sees, instead of its colour (and a giant's bands), lit as BodyLook lights a ball: the side facing its
-    // star lit, the line between soft, the rim dimmer. Its latitude is from its axis (BodyAxis), its longitude from its picture's middle
-    // column, which the host turns with its spin. The steps across the screen are worked out for every pixel, outside any branch, and the
-    // smaller of the two ways of counting the column is kept, so the seam where the picture's two edges meet draws no line
-    float  toEye    = sqrt(saturate(1.0f - fromMiddle * fromMiddle));
-    float3 spot     = float3(onDisc.x, -onDisc.y, toEye);
-    float  sunward  = dot(spot, BodyLight.xyz);
-    float  lit      = BodyLight.w + (1.0f - BodyLight.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, sunward);
-    float3 middle   = WrapMiddle.xyz / max(length(WrapMiddle.xyz), 0.0001f);
-    float3 east     = WrapEast.xyz / max(length(WrapEast.xyz), 0.0001f);
-    float3 north    = BodyAxis.xyz / max(length(BodyAxis.xyz), 0.0001f);
-    float  turnedTo = atan2(dot(spot, east), dot(spot, middle));
-    float2 at       = float2(turnedTo / 6.2831853f + 0.5f, 0.5f - asin(clamp(dot(spot, north), -1.0f, 1.0f)) / 3.1415927f);
-    float2 atToo    = float2(frac(at.x + 0.5f), at.y);
-    float2 stepX    = ddx(at);
-    float2 stepY    = ddy(at);
-    float2 stepXToo = ddx(atToo);
-    float2 stepYToo = ddy(atToo);
-
-    stepX.x = (abs(stepX.x) < abs(stepXToo.x)) ? stepX.x : stepXToo.x;
-    stepY.x = (abs(stepY.x) < abs(stepYToo.x)) ? stepY.x : stepYToo.x;
-
-    float  shade   = BodyAcross.w * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
-    float3 picture = tex2Dgrad(BodyWrap, at, stepX, stepY).rgb * shade;
-    float  wears   = step(0.5f, WrapMiddle.w) * (1.0f - BodyUp.w);
-
-    Out.Colour.rgb = lerp(Out.Colour.rgb, picture, wears);
-
-    // THE AIR SEEN FROM SPACE (skyBodyLook.fxh; added 2026-12-14): a planet or a moon with an air (Extra.w), over its picture or its colour, its
-    // clouds read where its picture is (the same longitude and latitude, so they go round with it). One with no clouds' picture has its clear
-    // sky alone. A star's BodyUp.w is 1: none
-    // its WIND (added 2026-12-14): the clouds read AirMore.x of a round west of here, so what was there has blown east to here. The picture
-    // wraps round (the host reads it WRAP across), and the steps are the same, so the seam still draws no line
-    float  cloud   = tex2Dgrad(CloudWrap, float2(at.x - AirMore.x, at.y), stepX, stepY).r * step(0.5f, Clouds.w);
-    float4 air     = float4(Extra.rgb, Extra.w * (1.0f - BodyUp.w) * disc);
-
-    Out.Colour.rgb = BodyUnderAir(Out.Colour.rgb, shade, toEye, cloud, air, AirLoss, Clouds.rgb);
-
-    // THE SLIGHTEST HALO (above): outside the disc only, in the glow part, fading to nothing at kHaloReach, lit as the rim below it is
-    float  past    = saturate((fromMiddle - 1.0f) / (kHaloReach - 1.0f));
-    float3 rim     = float3(onDisc.x, -onDisc.y, 0.0f) / max(fromMiddle, 0.0001f);
-    float  rimLit  = BodyLight.w + (1.0f - BodyLight.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, dot(rim, BodyLight.xyz));
-    float  halo    = AirMore.y * (1.0f - past) * (1.0f - past) * (1.0f - inside) * (1.0f - disc) * (1.0f - BodyUp.w) * step(0.5f, Extra.w);
-
-    Out.Colour.rgb += Extra.rgb * BodyAcross.w * rimLit * halo;
+    // ITS PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (skyBodyLook.fxh BodyWears, which the sky's pass wears too since 2026-12-14): its air
+    // over the disc part only, its halo in the glow part only
+    Out.Colour.rgb = BodyWears(Out.Colour.rgb, onDisc, fromMiddle, inside, disc, 1.0f - disc, WrapMiddle, WrapEast, BodyWrap, CloudWrap, Extra,
+        AirLoss, Clouds, AirMore);
 
     // where the look meets the ball's face: of the two places along it at the ball's radius from its middle, the nearer. Where it misses the
     // ball (its soft edge, and the glow), the place along it nearest the middle

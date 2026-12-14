@@ -648,6 +648,60 @@ namespace SunSums
 		return (!airByLaunchWords && homeAirKind >= 1 && homeAirKind <= kAirs) ? homeAirKind - 1 : -1;
 	}
 
+	// A PLANET'S OR A MOON'S AIR AS ITS BALL WEARS IT (added 2026-12-14 for the AvP port, a proof: skyBodyLook.fxh BodyWears; the one sum the
+	// game's sky and the editor's Sky Map both use). airKind as the star system's record holds it (0 none, 1 to kAirs), tint 0x00RRGGBB (0: the
+	// air's own day sky). Into clear (its clear sky's colour, 0 to 1, and 1 for an air), loss (what one thickness takes of red, green and
+	// blue, and what its haze lets through: lossInOneAir and raysKept), clouds (their colour; .w is left 0, the caller says whether it has a
+	// picture) and *haze (how bright its halo is). All 0 for no air, or an airKind past the list.
+	// Ours, picked for the proof: the clouds are white, kCloudTinted of the way toward the air's colour; the halo is kHaloBright times how much
+	// the air's dust or haze fills in the shade on the ground (shadeMore: 0 for a clear air, 0.10 for most, 0.55 at the most).
+	// THE WIND: its clouds go round it east at windKmh along its middle, a round of pi times its width: CloudTurnOf gives how far round, 0
+	// to under 1, at that many hours. kWindByDefault for a body whose wind isn't said (the record has none yet): ours, a strong jet stream
+	float const kCloudTinted = 0.5f;
+	float const kHaloBright = 0.5f;
+	int const kWindByDefault = 150;
+
+	inline const Air &AirOf(int which);
+
+	inline void AirLookOf(int airKind, int tint, float clear[4], float loss[4], float clouds[4], float *haze)
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			clear[i] = loss[i] = clouds[i] = 0.0f;
+		}
+
+		*haze = 0.0f;
+
+		if (airKind < 1 || airKind > kAirs)
+		{
+			return;
+		}
+
+		Air const &air = AirOf(airKind - 1);
+		bool const tinted = tint != 0;
+
+		clear[0] = (float)(tinted ? (tint >> 16) & 255 : air.daySky[0]) / 255.0f;
+		clear[1] = (float)(tinted ? (tint >> 8) & 255 : air.daySky[1]) / 255.0f;
+		clear[2] = (float)(tinted ? tint & 255 : air.daySky[2]) / 255.0f;
+		clear[3] = 1.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			loss[colour] = air.lossInOneAir[colour];
+			clouds[colour] = 1.0f - kCloudTinted + kCloudTinted * clear[colour];
+		}
+
+		loss[3] = air.raysKept;
+		*haze = kHaloBright * air.shadeMore;
+	}
+
+	inline float CloudTurnOf(double windKmh, double hours, double sizeKm)
+	{
+		double const rounds = windKmh * hours / (3.14159265358979 * (sizeKm > 1.0 ? sizeKm : 1.0));
+
+		return (rounds == rounds) ? (float)(rounds - floor(rounds)) : 0.0f;   // a number that is no number (NaN) gives 0
+	}
+
 	inline const Air &AirOf(int which)
 	{
 		static const Air airs[kAirs] =
@@ -2075,7 +2129,7 @@ const float *SunLight_SkyLook();
 // How many numbers each body of a star system takes for shaders/lightSkyBody.psh: eleven lines of four, its c1 to c7 and then its c17 to
 // c20, the sun's disc behind it and the eclipse's look (sun_light.cpp works them out, pixel_lights.cpp PixelLights_AddSkyBodies sends them;
 // added 2026-12-08 for the AvP port, the last four the same day for an eclipse)
-static const int kSkyBodyNumbers = 11 * 4;
+static const int kSkyBodyNumbers = 17 * 4;   // 11 lines until 2026-12-14, when a planet's or a moon's picture, air, clouds and halo added 6 (c22 to c27)
 
 // Adds the sun's light to the frame. depth is the frame's picture of how far away each pixel is; the other two surface pictures must be
 // this frame's. It changes the card's settings and puts back only where the card draws to: the caller saves and restores the rest.

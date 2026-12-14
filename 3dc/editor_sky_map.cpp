@@ -663,6 +663,31 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 	}
 }
 
+bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn)
+{
+	if (!device || !wrap || !clouds || !cloudTurn || body < 0)
+	{
+		return false;
+	}
+
+	*wrap = 0;
+	*clouds = 0;
+	*cloudTurn = 0.0f;
+
+	for (EditorBall const &ball : balls)
+	{
+		if (ball.body == body)
+		{
+			*wrap = (ball.wrap >= 0) ? WrapPictureMade(device, ball.wrap) : 0;
+			*clouds = (ball.cloud >= 0) ? WrapPictureMade(device, ball.cloud) : 0;
+			*cloudTurn = ball.cloudTurn;
+			return true;
+		}
+	}
+
+	return false;
+}
+
 bool R_SetEditorBallWrap(int number, const unsigned int *texels, int width, int height)
 {
 	if (number < 0 || number >= kEditorBallWrapsMost)

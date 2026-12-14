@@ -37,7 +37,8 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, unsigned int lookAfter);
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, unsigned int lookAfter,
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds);
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
@@ -2368,6 +2369,8 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	ring = EclipseSums::RingStrength(systemSunCovered, coversWhole);
 
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
+	IDirect3DTexture9 *wraps[StarSystem::kMostBodies] = {};    // a planet's or a moon's picture and its clouds' (THE PICTURE AND THE AIR, below)
+	IDirect3DTexture9 *clouds[StarSystem::kMostBodies] = {};
 	int count = 0;
 	int pulsarAt = -1;   // which of them is the pulsar, drawn by its own shader (PixelLights_AddSkyBodies)
 	unsigned int lookAfter = 0;   // and after which of them the eclipse's look's pass is drawn, one bit each (lightSkyEclipse.psh; below)
@@ -2504,6 +2507,31 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		// in front of the sun: nearer than it (above)
 		bool const coversSun = sunKm > 0.0 && sky.distanceKm < sunKm;
 		bool const coversMost = (which == coverBody);
+
+		// THE PICTURE AND THE AIR (added 2026-12-14 for the AvP port, a proof: skyBodyLook.fxh BodyWears): a planet's or a moon's picture
+		// and clouds' picture where the editor gives them (R_EditorSkyBodyWears; the game has none yet), its picture's ways on its face, and
+		// its air's numbers by the game's own sum (SunSums::AirLookOf), with its wind's turn: the editor's, else kWindByDefault's
+		float wrapMiddle[4] = {}, wrapEast[4] = {}, airClear[4] = {}, airLoss[4] = {}, cloudLook[4] = {}, airMore[4] = {};
+
+		if (!star && !pulsar)
+		{
+			IDirect3DTexture9 *wrap = 0, *cloudPicture = 0;
+			float cloudTurn = SunSums::CloudTurnOf((double)SunSums::kWindByDefault, systemHours, (double)body.sizeKm);
+			float middleWay[3], eastWay[3];
+
+			R_EditorSkyBodyWears(device, sky.body, &wrap, &cloudPicture, &cloudTurn);
+			SunSums::WayToSunForCamera(view, sky.middle, middleWay);
+			SunSums::WayToSunForCamera(view, sky.east, eastWay);
+			onFace(middleWay, wrapMiddle);
+			onFace(eastWay, wrapEast);
+			wrapMiddle[3] = wrap ? 1.0f : 0.0f;
+			SunSums::AirLookOf(body.airKind, body.airTint, airClear, airLoss, cloudLook, &airMore[1]);
+			cloudLook[3] = (cloudPicture && airClear[3] > 0.5f) ? 1.0f : 0.0f;
+			airMore[0] = cloudTurn;
+			wraps[count] = wrap;
+			clouds[count] = cloudPicture;
+		}
+
 		float *const line = &lines[count * kSkyBodyNumbers];
 		float const numbers[kSkyBodyNumbers] =
 		{
@@ -2525,6 +2553,13 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			// card and how much of it is covered (THE GLARE), then the sun's own colour; 0s for any other
 			coversMost ? corona : 0.0f, coversMost ? ring : 0.0f, coversMost ? sunDrawnRadius : 0.0f, coversMost ? (float)systemSunCovered : 0.0f,
 			sunColour[0], sunColour[1], sunColour[2], 0.0f,
+			// c22 to c27: a planet's or a moon's picture, air, clouds and halo (THE PICTURE AND THE AIR, above); 0s for any other
+			wrapMiddle[0], wrapMiddle[1], wrapMiddle[2], wrapMiddle[3],
+			wrapEast[0], wrapEast[1], wrapEast[2], 0.0f,
+			airClear[0], airClear[1], airClear[2], airClear[3],
+			airLoss[0], airLoss[1], airLoss[2], airLoss[3],
+			cloudLook[0], cloudLook[1], cloudLook[2], cloudLook[3],
+			airMore[0], airMore[1], 0.0f, 0.0f,
 		};
 
 		memcpy(line, numbers, sizeof(numbers));
@@ -2561,7 +2596,8 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// THE PULSAR'S OWN LENS (above): c16 says whether this is the pulsar's own picture, and the least radius it is drawn at there
 	float const ownPicture[4] = { part == 3 ? 1.0f : 0.0f, part == 3 ? kPulsarLeastPixels : 0.0f, 0.0f, 0.0f };
 
-	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarAt, lookAfter);
+	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarAt, lookAfter,
+		wraps, clouds);
 }
 
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)

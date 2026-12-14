@@ -1005,9 +1005,14 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // plus what is there times (1 - its alpha), and then the look added, is the same sum the one pass of all of it together gave
 // (lightSkyEclipse.psh says it in full). A look whose shader couldn't be made is not drawn, and the log says so once
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, unsigned int lookAfter)
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, unsigned int lookAfter,
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds)
 {
-	if (count <= 0 || !lines || !depth || !skyNumbers || !secondSunNumbers || !ownPicture || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
+	// A PLANET'S OR A MOON'S PICTURE AND ITS CLOUDS' (added 2026-12-14 for the AvP port; lightSkyBody.psh BodyWrap and CloudWrap): on s3 and s5,
+	// which this pass reads nothing else from, smoothed, wrapped round across and held at the poles
+	int const kSamplerBodyWrap = 3, kSamplerCloudWrap = 5;
+
+	if (count <= 0 || !lines || !wraps || !clouds || !depth || !skyNumbers || !secondSunNumbers || !ownPicture || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
 	{
 		return;
 	}
@@ -1072,6 +1077,20 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 		// its first seven lines to c1 to c7, and its last four, the sun's disc behind it and the eclipse's look, to c17 to c20 (lightSkyBody.psh)
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);
 		device->SetPixelShaderConstantF(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
+		// and c22 to c27, its picture's, air's, clouds' and halo's numbers, with its two pictures (above)
+		device->SetPixelShaderConstantF(22, lines + body * kSkyBodyNumbers + 11 * 4, 6);
+
+		int const samplers[2] = { kSamplerBodyWrap, kSamplerCloudWrap };
+
+		for (int sampler : samplers)
+		{
+			device->SetTexture(sampler, (sampler == kSamplerBodyWrap) ? wraps[body] : clouds[body]);
+			device->SetSamplerState(sampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(sampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(sampler, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+			device->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+		}
 		DrawRectangle(device);
 
 		// THE ECLIPSE'S LOOK after this body, if its bit is set (above): added, then the bodies' own blend back for the next
@@ -1099,6 +1118,11 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 	StopReadingPictures(device);
 	device->SetTexture(kSamplerSecondSun, NULL);
+
+	// the two pictures were put on the card directly, so the game's own R_SetTexture, which remembers what it last put on each of the first 8
+	// samplers, is told to forget them (StopReadingPictures took them off)
+	R_ForgetTexture(kSamplerBodyWrap);
+	R_ForgetTexture(kSamplerCloudWrap);
 
 	if (frameCopy[0] > 0.0f)
 	{
