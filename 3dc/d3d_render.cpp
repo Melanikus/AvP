@@ -13052,7 +13052,7 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 			made.x = ViewMatrix[0] * x + ViewMatrix[1] * y + ViewMatrix[2] * z + ViewMatrix[3];
 			made.y = -(ViewMatrix[4] * x + ViewMatrix[5] * y + ViewMatrix[6] * z + ViewMatrix[7]);
 			made.z = ViewMatrix[8] * x + ViewMatrix[9] * y + ViewMatrix[10] * z + ViewMatrix[11];
-			made.color = triangle.colour | 0xFF000000u;
+			made.color = triangle.group == kEditorSeeThroughGroup ? triangle.colour : (triangle.colour | 0xFF000000u);   // a see-through one keeps its alpha
 			made.specular = RGBA_MAKE(0, 0, 0, 0);
 			made.u = (triangle.picture >= 0) ? onPicture[corner][0] : 0.0f;
 			made.v = (triangle.picture >= 0) ? onPicture[corner][1] : 0.0f;
@@ -13089,6 +13089,8 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 	device->SetRenderState(D3DRS_FOGENABLE, FALSE);
 	device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 	device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);       // used by a see-through run only (kEditorSeeThroughGroup)
+	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 	device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
@@ -13143,6 +13145,8 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 
 		// a solid model's own run writes its depth (renderer.h kEditorSolidGroup); the others are drawn without
 		device->SetRenderState(D3DRS_ZWRITEENABLE, group == kEditorSolidGroup ? TRUE : FALSE);
+		// a see-through model's run is blended by its own alpha (kEditorSeeThroughGroup); every other run is drawn opaque
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, group == kEditorSeeThroughGroup ? TRUE : FALSE);
 
 		if (countGroups && group >= 0 && SUCCEEDED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &query)))
 		{
