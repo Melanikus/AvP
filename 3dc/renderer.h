@@ -229,6 +229,10 @@ void R_SetEditorWorldLines		(const EditorWorldLine *lines, int count);
 // A SOLID MODEL'S triangles (Modified 2026-12-14 for the AvP port: the level editor's ships on Sky Map drew their far side over their near one): with this
 // group they write their depth, so the model hides itself. Any other group is drawn against the depth, writing none
 int const kEditorSolidGroup = -2;
+// A SEE-THROUGH MODEL'S triangles (added 2026-12-14 for the AvP port: the level editor's ship hull, lining its rooms up, "transparent"): with
+// this group they are blended by their own alpha (the colour's top byte: 0 none of it, 255 all of it) over what is behind them, against the
+// depth and writing none. The caller sorts them far to near, so the nearer ones are laid over the farther
+int const kEditorSeeThroughGroup = -3;
 
 struct EditorWorldTriangle
 {
