@@ -4958,7 +4958,7 @@ static void TakeSystem(char const *file, int record, char const *body, int bytes
 		readFrom = reinterpret_cast<char const *>(updated);
 		readBytes = updating.bytes;
 		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): layout " + std::to_string(updating.fromLayout)
-				  + ", updated to layout 3 as it is read");
+				  + ", updated to layout " + std::to_string(StarSystem::kLayout) + " as it is read");
 	}
 
 	StarSystem::Reading const reading = StarSystem::Read(readFrom, readBytes, &levelSystem);
