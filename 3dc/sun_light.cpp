@@ -2481,7 +2481,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// front of the hole hides all behind its disc, the hole's shadow and gas and the stars (tests/hole_gas_test.cpp, A BODY IN FRONT OF A
 	// BLACK HOLE). Gone by the height alone, a hole high in the sky made every body there see-through
 	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
-	float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
+	float const dayShare = (!SunLight_IsOn() || holeAsked || HomeShipNow() >= 0) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 
 	// THE OTHER STARS' LIGHT ON THE MAP (second_sun.h says what each star does; lightSkyBody.psh draws it; added 2026-12-08 for the AvP port,
 	// star system slice 5). Each star's light is the sun's strength (as the level or the launch words put it) times its share of the sun's light
@@ -3287,10 +3287,11 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 	}
 
 	// the sun's way from the ship, and its light: plain white for this proof, with a little kept on the dark side so its shape shows;
+	// (a ship as the home has no day's sky in front of anything: dayShare is 0 there, as under a black hole)
 	// and how much of the day's sky lies in front of it, as in front of the sky's bodies (DrawTheSystemsBodies, dayShare): through twilight
 	// from 0 at its end to 1 as far over the horizon, and none under a black hole, whose sky is a night at any height
 	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
-	float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
+	float const dayShare = (!SunLight_IsOn() || holeAsked || HomeShipNow() >= 0) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 	float *const p = now->pixel;
 	Way const toSun = Minus(places[systemSun], at);
 	double const sunDistance = Length(toSun);
