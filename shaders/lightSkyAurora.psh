@@ -5,13 +5,19 @@
 // frame (the blend ONE / ONE): it gives light and hides nothing, so the stars and the bodies show through it, as they do through a real one.
 // Only on pixels of sky (nothing drawn there), never on the ground or a wall.
 //
-// HOW A PIXEL FINDS ITS AURORA. The light lives on a shell round the world, from its lower edge to its top (aurora_sums.h, kFringeKm to
-// kTopKm). The pixel's look leaves the eye, which stands on the ground, and meets the shell at three heights: the lower edge, the middle and
-// the top. At each, how far that place is from the nearer pole says how much of the oval's light is there, and each height adds its own
-// colour. So low on the sky, where the look runs a long way before it climbs, the top meets the oval at a different place from the edge and
-// the colours part in layers, red over green, as a real one's do; and overhead they lie one over another.
+// HOW A PIXEL FINDS ITS AURORA. The light lives in a shell round the world, from its lower edge to its top (aurora_sums.h, kFringeKm to
+// kTopKm), and a real aurora glows all the way up it. So the pixel's look, which leaves the eye on the ground, gathers the light of every
+// place it passes in the shell, from where it goes in at the lower edge to where it comes out at the top: kSteps places along that, each
+// with how much of the oval's light is there, its height's colour and its height's brightness. Low on the sky the look runs a long way
+// through the shell, so the aurora is brighter there, as a real one is near the horizon.
+// (Changed 2026-12-14, a fix: it was the light at only three heights, the lower edge, the middle and the top, and low on the sky those three
+// met the oval at three heights on the screen, so it showed as three bands across the sky; relayed that day: "I see but they look like
+// bands".)
 // THE CURTAINS (ours, picked for the look): the oval's light changes round the pole in fine rays and slower folds, which drift slowly with the
-// clock. The same round-the-pole place at all three heights gives the same ray, so the rays hang straight down the shell, along the field.
+// clock, and across it in a few thin sheets. The same round-the-pole place at every height gives the same ray, so the rays hang straight
+// down the shell, along the field, and a sheet seen along its length is a curtain: a sharp lower edge, fading up.
+// The look was inspired by nimitz's Shadertoy "Auroras" (XtGGRt): its ideas, a march up through the curtains' heights with the steps
+// growing with height and a dither against banding; no code taken from it.
 // The night side is brighter (the oval there is wider and lower too, aurora_sums.h): at noon a quarter of its midnight light.
 
 struct PS_INPUT
@@ -30,8 +36,8 @@ float4 Middle   : register(c5);   // .rgb: its middle's colour. .w: how far on t
 float4 Fringe   : register(c6);   // .rgb: its lower edge's colour. .w: how far the oval's light reaches each side, in radians (to a third)
 float4 PoleSide : register(c7);   // .xyz: square to both the pole and Noon, so a place's way round the pole can be told
 
-// The heights the look meets the shell at, in km, as aurora_sums.h has them (kFringeKm, kMiddleKm, kTopKm), and how bright each height's
-// colour is drawn (ours, picked for the look: the green middle brightest, as on Earth)
+// The shell's heights, in km, as aurora_sums.h has them (kFringeKm, kMiddleKm, kTopKm): each one's colour is its register's, the colours
+// between blended; and how bright each height's colour is drawn (ours, picked for the look: the green middle brightest, as on Earth)
 static const float kFringeKm     = 100.0f;
 static const float kMiddleKm     = 150.0f;
 static const float kTopKm        = 250.0f;
@@ -39,20 +45,50 @@ static const float kFringeBright = 0.55f;
 static const float kMiddleBright = 1.00f;
 static const float kTopBright    = 0.45f;
 
+// HOW THE LIGHT GOES UP THE SHELL (ours, picked for the look, Earth's in kind): none under the lower edge, rising over kEdgeSoftKm to its
+// brightest just above it, then falling to about a third every kFadeKm higher
+static const float kEdgeSoftKm = 8.0f;
+static const float kFadeKm     = 70.0f;
+
+// THE GATHERING: kSteps places along the look in the shell, close together near the lower edge, where the light is, and farther apart
+// higher up (the place a share u of the way through the steps is u squared of the way through the shell), each a little off its even spot
+// by a number of the pixel's own (so the steps make no lines of their own on the sky), and each place's light blended half and half with
+// the place before's. Each counts for the km it stands for over kStepKm: a look straight up through the shell gathers about what the
+// three heights used to give
+static const int   kSteps  = 24;
+static const float kStepKm = 25.0f;
+
+// THE SHEETS: how many across the oval's light (cosine waves over its width, kSheetsAcross radians for each of its widths each side), how
+// thin (the wave to this power), and how much light is left between them
+static const float kSheetsAcross = 4.0f;
+static const float kSheetsSharp  = 12.0f;
+static const float kSheetsGap    = 0.05f;
+
+// THE RAYS: how many of each of three waves round the pole (whole numbers, no two in step), how sharp (to this power), the light left between
+// them, and how much brighter the streaks are drawn so the curtain's light, on the whole, stays about what it was
+static const float kRaysA     = 97.0f;
+static const float kRaysB     = 173.0f;
+static const float kRaysC     = 251.0f;
+static const float kRaysSharp = 3.0f;
+static const float kRaysFloor = 0.15f;
+static const float kRaysLift  = 2.0f;
+static const float kRaysApart = 2.39996f;   // the golden angle, in radians: no two sheets' rays start alike
+
 // THE CURTAINS' DRIFT: the clock comes round every 1000 seconds, so each wave turns a whole number of times in that, and nothing jumps when
 // it comes round. kTurnsTo1000 is one turn in 1000 seconds, in radians a second
 static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 
-// How much of the oval's light is where the look meets the shell heightKm up. ray: the look, one unit long; rise: how much of the look
-// points up (its dot with up), times the world's radius, as the shell's sum needs it
-float OvalAt(float3 ray, float rise, float heightKm)
+// How far along the look, in km, it meets the shell heightKm up. rise: how much of the look points up (its dot with up), times the world's
+// radius. The eye is the world's radius from its middle, the shell heightKm farther; the square root never goes under 0 for an eye under
+// the shell, held there all the same
+float AlongTo(float rise, float heightKm)
 {
-    // where the look meets the shell: the eye is the world's radius from its middle, the shell heightKm farther. The square root never
-    // goes under 0 for an eye under the shell; held there all the same
-    float  radius = SkyUp.w;
-    float  along  = -rise + sqrt(max(rise * rise + heightKm * (2.0f * radius + heightKm), 0.0f));
-    float3 there  = (SkyUp.xyz * radius + ray * along) / (radius + heightKm);
+    return -rise + sqrt(max(rise * rise + heightKm * (2.0f * SkyUp.w + heightKm), 0.0f));
+}
 
+// How much of the oval's light is at a place in the shell. there: the place, from the world's middle, one unit long
+float OvalAt(float3 there)
+{
     // how far that place is from the nearer pole (the north or the south: each has its oval), in radians, and its way round the pole
     float  toPole   = dot(there, Pole.xyz);
     float  fromPole = acos(saturate(abs(toPole)));
@@ -70,8 +106,21 @@ float OvalAt(float3 ray, float rise, float heightKm)
     float  off  = (fromPole - oval) / max(Fringe.w, 0.0001f);
     float  band = exp(-off * off);
 
-    // its rays: fine changes round the pole, drifting
-    float  rays = 0.55f + 0.25f * sin(turn * 41.0f + clock * kTurnsTo1000 * 40.0f) + 0.20f * sin(turn * 97.0f - clock * kTurnsTo1000 * 65.0f);
+    // its sheets across it, which bend a little as they go round
+    float  across = off * kSheetsAcross + 1.5f * sin(turn * 7.0f + clock * kTurnsTo1000 * 5.0f);
+    float  sheet  = pow(0.5f + 0.5f * cos(across), kSheetsSharp);
+    float  which  = floor(across / 6.2831853f + 0.5f);   // which sheet this is: each has its own rays (below), so a ray stays in its sheet
+
+    band *= kSheetsGap + (1.0f - kSheetsGap) * sheet;
+
+    // its rays: thin streaks round the pole, three waves of whole numbers of turns round it (so they meet up all the way round) that never
+    // fall into step, sharpened so most of it is dark between bright streaks; each wave drifts its own way with the clock, so the rays
+    // shimmer and slide. Each sheet's waves start at their own place (kRaysApart times its number), so its rays are its own: a ray then
+    // runs only up its own sheet, along the field, never on along the ground toward the pole
+    float  start = which * kRaysApart;
+    float  waves = sin(turn * kRaysA + clock * kTurnsTo1000 * 60.0f + start) + sin(turn * kRaysB - clock * kTurnsTo1000 * 90.0f + start * 2.0f) +
+                   sin(turn * kRaysC + clock * kTurnsTo1000 * 130.0f + start * 3.0f);
+    float  rays  = kRaysFloor + (1.0f - kRaysFloor) * kRaysLift * pow(saturate(0.5f + 0.35f * waves), kRaysSharp);
 
     return band * rays * (0.25f + 0.75f * night);
 }
@@ -89,9 +138,38 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  above = smoothstep(-0.01f, 0.02f, up);
     float  rise  = up * SkyUp.w;
 
-    float3 light = Fringe.rgb * (kFringeBright * OvalAt(ray, rise, kFringeKm)) +
-                   Middle.rgb * (kMiddleBright * OvalAt(ray, rise, kMiddleKm)) +
-                   Top.rgb    * (kTopBright    * OvalAt(ray, rise, kTopKm));
+    // THE GATHERING: from where the look goes into the shell to where it comes out, kSteps places, each moved by the pixel's own number
+    // (0 to 1, a pattern too fine for the eye: the screen place's mix that makes neighbours differ most)
+    float  into   = AlongTo(rise, kFringeKm);
+    float  across = AlongTo(rise, kTopKm) - into;
+    float  own    = frac(52.9829189f * frac(dot(In.ScreenPlace, float2(0.06711056f, 0.00583715f))));
+    float3 light  = 0.0f;
+    float  before = -1.0f;
+
+    [loop] for (int i = 0; i < kSteps; i++)
+    {
+        float  share  = ((float)i + own) / (float)kSteps;
+        float  along  = into + across * share * share;
+        float  stepKm = across * 2.0f * share / (float)kSteps;   // the km this place stands for: how fast u squared grows, times a step
+        float3 at     = SkyUp.xyz * SkyUp.w + ray * along;
+        float  middle = sqrt(dot(at, at));
+        float  height = middle - SkyUp.w;
+
+        // the height's colour: the lower edge's to the middle's, then the middle's to the top's
+        float3 colour = (height < kMiddleKm) ?
+                        lerp(Fringe.rgb * kFringeBright, Middle.rgb * kMiddleBright, saturate((height - kFringeKm) / (kMiddleKm - kFringeKm))) :
+                        lerp(Middle.rgb * kMiddleBright, Top.rgb * kTopBright, saturate((height - kMiddleKm) / (kTopKm - kMiddleKm)));
+
+        // the height's brightness (HOW THE LIGHT GOES UP THE SHELL)
+        float  rising = saturate((height - kFringeKm) / kEdgeSoftKm);
+        float  bright = rising * exp(-max(height - kFringeKm - kEdgeSoftKm, 0.0f) / kFadeKm);
+
+        float  here   = OvalAt(at / middle);
+        float  blended = (before < 0.0f) ? here : 0.5f * (here + before);
+
+        before = here;
+        light += colour * (bright * blended * stepKm / kStepKm);
+    }
 
     return float4(light * (Noon.w * above), 0.0f);
 }
