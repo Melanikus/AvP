@@ -2510,6 +2510,10 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		skyLook[11] = (width < SunSums::kPinpointUnder) ? ((pulsarTurns > 0 && jetsLook != 2) ? SunLight_PulseNow() : 1.0f) : 0.0f;
 	}
 
+	// the edges of the sun's disc, from the lattice's thickness and the disc's drawn width as they are now (SunSums::DiscEdges): every
+	// frame, so the line is never left from an older sky
+	SunSums::DiscEdges(skyLook[20], skyLook[15], &skyLook[SunSums::kSkyLookDisc]);
+
 	// A running day says where it is every five seconds, so a run's log can be set beside its pictures
 	if (SunLight_DayIsRunning())
 	{

@@ -901,8 +901,8 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	d3d.effectSystem->SetActive(effect);
 	SetScreenConstant(device);
 	device->SetPixelShaderConstantF(1, waysColourPictureLines, 10);
-	// the sky's look, c11 to c20, four numbers to a line: up, the horizon, the glow, the disc, the jets, the lattice, the clouds' two
-	// ways, how the sky is drawn, the black hole. Its length is sun_light.h's, so a line added there is sent here too
+	// the sky's look, c11 to c21, four numbers to a line: up, the horizon, the glow, the disc, the jets, the lattice, the clouds' two
+	// ways, how the sky is drawn, the black hole, the disc's edges. Its length is sun_light.h's, so a line added there is sent here too
 	device->SetPixelShaderConstantF(11, skyLook, SunSums::kSkyLookNumbers / 4);
 
 	// a black hole with no copy of the frame this frame is drawn with its bending off: its line sent again with the last number 0

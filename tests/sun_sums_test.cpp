@@ -536,6 +536,29 @@ static void TestHowBigAStarLooks()
 		"the smallest disc drawn is over 0 and under the line for a halo, and that line is under our sun's width");
 }
 
+// THE EDGES OF THE SUN'S DISC (sun_light.h, DiscEdges; worked out once a frame for lightSun.psh since 2026-12-14). With no lattice our
+// sun's disc fades from 1.5 to 1.8 degrees out, as the shader did it; a thick lattice spreads it all it can (a share of 1) and no
+// further; a thickness that is not a number spreads it not at all; and the last number is 1 / (1.0000001 - the outer edge), never a
+// division by 0, even with no width.
+static void TestTheDiscsEdges()
+{
+	float const degree = 3.14159265358979f / 180.0f;
+	float plain[4] = {}, thick[4] = {}, notANumber[4] = {}, none[4] = {};
+
+	SunSums::DiscEdges(0.0f, 1.0f, plain);
+	SunSums::DiscEdges(10.0f, 1.0f, thick);
+	SunSums::DiscEdges(NAN, 1.0f, notANumber);
+	SunSums::DiscEdges(0.0f, 0.0f, none);
+
+	Check(plain[0] == 0.0f && fabsf(plain[1] - cosf(1.8f * degree)) < 1e-7f && fabsf(plain[2] - cosf(1.5f * degree)) < 1e-7f,
+		"with no lattice our sun's disc fades from 1.5 to 1.8 degrees out");
+	Check(thick[0] == 1.0f && fabsf(thick[1] - cosf(1.8f * 1.6f * degree)) < 1e-7f && fabsf(thick[2] - cosf(1.5f * 0.6f * degree)) < 1e-7f,
+		"a thick lattice spreads the disc all it can and no further: from 0.6 of the inner edge to 1.6 of the outer");
+	Check(notANumber[0] == 0.0f && notANumber[1] == plain[1] && notANumber[2] == plain[2], "a thickness that is not a number spreads nothing");
+	Check(isfinite(none[3]) && none[3] > 0.0f && fabsf(plain[3] * (1.0000001f - plain[1]) - 1.0f) < 1e-3f,
+		"the last number is 1 / (1.0000001 - the outer edge), and stays a number with no width");
+}
+
 // THE WIDTHS ARE THE REAL ONES (ruled 2026-12-06: "real thing"; a squashed list, every star a disc, was tried and ruled out). For the
 // same daylight a star's width goes as (our sun's heat / the star's heat) squared, with the typical heats sun_light.h gives each kind,
 // here in the table's order. The table rounds them: each within 5 percent.
@@ -2892,6 +2915,7 @@ int main()
 	TestEveryArcNamesAStar();
 	TestTheShowPairsEachStar();
 	TestHowBigAStarLooks();
+	TestTheDiscsEdges();
 	TestTheWidthsAreTheRealOnes();
 	TestDiscDrawnByTheRoot();
 	TestTheWidestShadowEdge();
