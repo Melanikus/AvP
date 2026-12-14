@@ -2382,10 +2382,8 @@ namespace StarSystem
 }
 
 void SunLight_SetSystem(const StarSystem::System *system);
-// Added 2026-12-14 for the AvP port: the level editor's Sky Map puts the system on again at every step of a grip's drag. Between
-// SunLight_SetSystemQuietly(true) and (false), putting a system on and starting its clock write none of their "sun:" lines; the editor
-// writes a line of its own when the drag ends.
-void SunLight_SetSystemQuietly(bool quiet);
+// Putting a system on, and starting its clock, write their "sun:" lines through sun_light_quiet.h, which can keep them out of the log for a
+// while (added 2026-12-14 for the AvP port: the level editor puts the system on at every step of a grip's drag)
 // THE SHIPS READ AGAIN (added 2026-12-14 for the AvP port): the level's ships (AvPxData_Ships) changed without its star system, so they go
 // to the card again before the next frame draws them (an edit of one in the level editor, AvPxData_ReadShipsAgain)
 void SunLight_ShipsChanged();
