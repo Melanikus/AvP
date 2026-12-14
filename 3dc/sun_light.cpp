@@ -982,11 +982,40 @@ bool SunLight_LightsNow()
 // How much of the stars a lone pulsar sun's full flash hides (SunLight_StarsShow): half, the pick relayed 2026-12-14 ("Half stay")
 static float const kPulsarFlashHidesStars = 0.5f;
 
+// THE NIGHT SKY'S LIGHT this moment, for what shows only by night: the stars (SunLight_StarsShow) and the aurora (AuroraShow), one sum for
+// both. Until 2026-12-14 each kept its own copy, and the aurora's had no lone pulsar sun in it, so under one the aurora and the shield's
+// threads never showed (its height counted as day). -1 for a night at any hour; else the light in the sky, 0 (night) to 1 (day):
+//   - a night with no sun, and under a black hole, which gives no light at all (ruled 2026-12-06): the stars are out round it at every hour;
+//   - under a lone pulsar sun, the light is its beams' flash on the air, and nothing between flashes;
+//   - a night under a star whose own share (as the level or a launch word set it, SunLight_SetSkyLeft) is a quarter or less: that little
+//     light is a night, as it was before the fade (the 12-06 look: a dim star, a pulsar, -rendersunshare=10);
+//   - else the dusk's light at the sun's height times the stars' light left by the covers that count for the stars.
+static double NightSkyLight()
+{
+	if (holeAsked || !SunLight_IsOn())
+	{
+		return -1.0;
+	}
+
+	if (systemOn && pulsarIsSun)
+	{
+		return (double)PulsarSunFlashNow();
+	}
+
+	if (!(skyLeft > 0.25f))
+	{
+		return -1.0;
+	}
+
+	return (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;
+}
+
 float SunLight_StarsShow()
 {
-	// all of them with no sun, and under a black hole, which gives no light at all (ruled 2026-12-06): the stars are out round it at every
-	// hour
-	if (holeAsked || !SunLight_IsOn())
+	double const light = NightSkyLight();
+
+	// all of them on a night at any hour (NightSkyLight)
+	if (light < 0.0)
 	{
 		return 1.0f;
 	}
@@ -995,23 +1024,13 @@ float SunLight_StarsShow()
 	// day: "Half stay"; it was none at a full flash)
 	if (systemOn && pulsarIsSun)
 	{
-		return 1.0f - kPulsarFlashHidesStars * PulsarSunFlashNow();
+		return 1.0f - kPulsarFlashHidesStars * (float)light;   // light is the flash here (NightSkyLight)
 	}
 
-	// and all of them under a star whose own share (as the level or a launch word set it, SunLight_SetSkyLeft) is a quarter or less: that
-	// little light is a night, as it was before the fade (the 12-06 look: a dim star, a pulsar, -rendersunshare=10)
-	if (!(skyLeft > 0.25f))
-	{
-		return 1.0f;
-	}
-
-	// else by the one sum (eclipse_sums.h THE NIGHT SKY'S STARS COME OUT): the light left in the sky, the dusk's light at the sun's height
-	// times the stars' light left by the covers that count for the stars, and as much of the stars as that light leaves (StarsShownFor):
-	// none by day, all of them 3 degrees under, and in the day from a star whole behind a body, all of them 10% of its radius further in.
-	// Until 2026-12-14 they came out at a step 3 degrees under, and at any cover that left a quarter of the light, so they came out
-	// while a crescent of the sun still showed
-	double const light = (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;
-
+	// else by the one sum (eclipse_sums.h THE NIGHT SKY'S STARS COME OUT): as much of the stars as the light in the sky leaves
+	// (StarsShownFor): none by day, all of them 3 degrees under, and in the day from a star whole behind a body, all of them 10% of its
+	// radius further in. Until 2026-12-14 they came out at a step 3 degrees under, and at any cover that left a quarter of the light, so
+	// they came out while a crescent of the sun still showed
 	return (float)EclipseSums::StarsShownFor(light, EclipseSums::StarsFullDecades());
 }
 
@@ -1666,8 +1685,131 @@ static void GiveBack(Thing *&thing)
 	}
 }
 
+// THE AURORA'S TIME ON THE CARD (asked for 2026-12-14: how long the aurora's pass takes, owed since its proof). Around each aurora pass the
+// card is asked for its clock before and after (timestamp queries), with no waiting: the answers are read on a later frame, once they have
+// come in, so timing never holds a frame up. A frame whose timer still waits for its answer goes untimed. Every kAuroraTimesLogged
+// answers, the log says the average and the most, in milliseconds. A clock that changed speed meanwhile spoils an answer, and it is left
+// out. The queries are given back with the sun's pictures (SunLight_Release), when the screen changes; a card that has no such queries
+// is timed never, and asked again after the next change
+static int const kAuroraTimers = 4;
+static int const kAuroraTimesLogged = 300;
+
+struct AuroraTimer
+{
+	IDirect3DQuery9 *clockChanged;
+	IDirect3DQuery9 *clockSpeed;
+	IDirect3DQuery9 *started;
+	IDirect3DQuery9 *ended;
+	bool asked;
+};
+
+static AuroraTimer auroraTimers[kAuroraTimers] = {};
+static bool auroraTimersFailed = false;
+static int auroraTimerNext = 0;
+static double auroraMsAdded = 0.0;
+static double auroraMsMost = 0.0;
+static int auroraMsCount = 0;
+
+static void GiveBackTheAuroraTimers()
+{
+	for (AuroraTimer &timer : auroraTimers)
+	{
+		GiveBack(timer.clockChanged);
+		GiveBack(timer.clockSpeed);
+		GiveBack(timer.started);
+		GiveBack(timer.ended);
+		timer.asked = false;
+	}
+
+	auroraTimersFailed = false;
+	auroraTimerNext = 0;
+}
+
+// The answers that have come in, added up; never waits
+static void ReadTheAuroraTimers()
+{
+	for (AuroraTimer &timer : auroraTimers)
+	{
+		BOOL changed = TRUE;
+		UINT64 speed = 0, started = 0, ended = 0;
+
+		if (!timer.asked || timer.clockChanged->GetData(&changed, sizeof(changed), 0) != S_OK ||
+			timer.clockSpeed->GetData(&speed, sizeof(speed), 0) != S_OK || timer.started->GetData(&started, sizeof(started), 0) != S_OK ||
+			timer.ended->GetData(&ended, sizeof(ended), 0) != S_OK)
+		{
+			continue;
+		}
+
+		timer.asked = false;
+
+		if (changed || speed == 0 || ended < started)
+		{
+			continue;
+		}
+
+		double const ms = (double)(ended - started) * 1000.0 / (double)speed;
+
+		auroraMsAdded += ms;
+		auroraMsMost = (ms > auroraMsMost) ? ms : auroraMsMost;
+		auroraMsCount++;
+
+		if (auroraMsCount >= kAuroraTimesLogged)
+		{
+			char said[160] = { 0 };
+
+			_snprintf(said, sizeof(said) - 1, "sun: the aurora's pass on the card, %.3f ms on average and %.3f ms at most, over %d frames",
+				auroraMsAdded / (double)auroraMsCount, auroraMsMost, auroraMsCount);
+			LogString(said);
+			auroraMsAdded = 0.0;
+			auroraMsMost = 0.0;
+			auroraMsCount = 0;
+		}
+	}
+}
+
+// A timer started for this aurora pass, or 0 for an untimed one
+static AuroraTimer *StartAnAuroraTimer(LPDIRECT3DDEVICE9 device)
+{
+	ReadTheAuroraTimers();
+
+	AuroraTimer &timer = auroraTimers[auroraTimerNext];
+
+	if (auroraTimersFailed || timer.asked)
+	{
+		return 0;
+	}
+
+	if (!timer.started && (FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMPDISJOINT, &timer.clockChanged)) ||
+		FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &timer.clockSpeed)) || FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &timer.started)) ||
+		FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &timer.ended)) || !timer.clockChanged || !timer.clockSpeed || !timer.started || !timer.ended))
+	{
+		GiveBackTheAuroraTimers();
+		auroraTimersFailed = true;
+		return 0;
+	}
+
+	timer.clockChanged->Issue(D3DISSUE_BEGIN);
+	timer.started->Issue(D3DISSUE_END);
+	return &timer;
+}
+
+static void EndTheAuroraTimer(AuroraTimer *timer)
+{
+	if (!timer)
+	{
+		return;
+	}
+
+	timer->ended->Issue(D3DISSUE_END);
+	timer->clockSpeed->Issue(D3DISSUE_END);
+	timer->clockChanged->Issue(D3DISSUE_END);
+	timer->asked = true;
+	auroraTimerNext = (auroraTimerNext + 1) % kAuroraTimers;
+}
+
 void SunLight_Release()
 {
+	GiveBackTheAuroraTimers();
 	GiveBack(pictureSurface);
 	GiveBack(pictureDepth);
 	GiveBack(pictureTexture);
@@ -2927,18 +3069,12 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 }
 
 // HOW MUCH OF THE AURORA SHOWS this moment, 0 to 1, for an aurora this strong (aurora_sums.h, AuroraSums::ShownFor): the night sky's own light,
-// as SunLight_StarsShow reads it, with its same nights (no sun, a black hole, a star left a quarter of its light or less), and the aurora's
-// own sum on it. Kept in step with SunLight_StarsShow by hand: a change to what light that reads is made here too
+// the stars' own (NightSkyLight), and the aurora's own sum on it: all of it on a night at any hour
 static float AuroraShow(float strength)
 {
-	if (holeAsked || !SunLight_IsOn() || !(skyLeft > 0.25f))
-	{
-		return 1.0f;
-	}
+	double const light = NightSkyLight();
 
-	double const light = (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;
-
-	return (float)AuroraSums::ShownFor(light, strength);
+	return (light < 0.0) ? 1.0f : (float)AuroraSums::ShownFor(light, strength);
 }
 
 // THE AURORA over the world the map stands on (aurora_sums.h says what it is and which worlds have one; added 2026-12-14 for the AvP port, a
@@ -3042,7 +3178,11 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 		surge.threadsThin, surge.threadsFrom, surge.threadsFlicker, 0.0f,
 	};
 
+	// (timed: THE AURORA'S TIME ON THE CARD)
+	AuroraTimer *const timer = StartAnAuroraTimer(device);
+
 	PixelLights_AddAurora(device, numbers);
+	EndTheAuroraTimer(timer);
 }
 
 // A LEVEL'S SHIPS IN THE SKY (ship_record.h; added 2026-12-14 for the AvP port, a proof). Each ship the level holds (AvPxData_Ships) is a
