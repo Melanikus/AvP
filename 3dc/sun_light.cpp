@@ -781,18 +781,23 @@ void SunLight_SkyFill(int *sky)
 	SunSums::SkyWithCargo(sunNow, (systemOn && pulsarIsSun) ? 90.0f : SunLight_HeightNow(), SunLight_AirNow(), does, CargoShows(), sky);
 
 	// under a pulsar the whole sky flashes with it; a cargo with an afterglow holds each flash and fades in its own time
-	// (sun_light.h, A GLOW THAT EACH FLASH REINFORCES)
+	// (sun_light.h, A GLOW THAT EACH FLASH REINFORCES). Under a lone pulsar sun the flash is its beams' on the air (AirColourLeft),
+	// held the same way since 2026-12-14 (asked that day, of the glowing airs: "glow longer"), so a glowing air keeps glowing between
+	// two sweeps of the beams; an air with no afterglow just follows the flash, as before
 	static float glowHeld = 1.0f;
 	static ULONGLONG glowAt = 0;
 	ULONGLONG const now = GetTickCount64();
+	bool const lonePulsar = systemOn && pulsarIsSun;
 
-	glowHeld = SunSums::GlowHeld(glowHeld, SunLight_PulseNow(), (float)(now - glowAt) / 1000.0f, does.afterglow * CargoShows());
+	glowHeld = SunSums::GlowHeld(glowHeld, lonePulsar ? AirColourLeft() : SunLight_PulseNow(), (float)(now - glowAt) / 1000.0f,
+		does.afterglow * CargoShows());
 	glowAt = now;
 
 	for (int colour = 0; colour < 3; colour++)
 	{
-		// and under a star left a share of its light, the same share of the sky (sun_light.h, SunLight_SetSkyLeft)
-		sky[colour] = (int)((float)sky[colour] * glowHeld * AirColourLeft());
+		// and under a star left a share of its light, the same share of the sky (sun_light.h, SunLight_SetSkyLeft); under a lone
+		// pulsar the held flash above is that share
+		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : AirColourLeft()));
 	}
 }
 
