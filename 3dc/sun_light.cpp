@@ -140,6 +140,9 @@ static double systemStarsLeft = 1.0;
 // THE STARS BEHIND A BODY, A PROOF'S PROBE (added 2026-12-14, SunLight_StarsOutWords): for each star whose light reaches the map, the
 // nearer body it is deepest behind, in words, as PlaceFromTheSystem last found it
 static std::string systemStarsBehind;
+// THE STARS' LIGHT LEFT AS THE NIGHT SKY'S STARS COUNT IT (2026-12-14, eclipse_sums.h THE NIGHT SKY'S STARS COME OUT): the share of the
+// stars' light on the map left when only the covers that count for the stars take any (EclipseSums::StarsOutLightLeft), 1 with none
+static double systemStarsOutLeft = 1.0;
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether the stars but the sun light the map, whether
 // the second sun casts its shadows, and how many times as strongly they light it. As second_sun.h's Words start, unless the launch words
 // say otherwise (SunLight_SetOtherStars)
@@ -305,6 +308,8 @@ static void PlaceFromTheSystem()
 	}
 
 	double lights[StarSystem::kMostBodies], covers[StarSystem::kMostBodies], lightLeft = 0.0;
+	double outCovers[StarSystem::kMostBodies];
+	double const fullDecades = EclipseSums::StarsFullDecades();
 	int colours[StarSystem::kMostBodies][3];
 	int stars = 0;
 	bool anyCovered = false;
@@ -343,12 +348,37 @@ static void PlaceFromTheSystem()
 		lightLeft += lights[stars] * (1.0 - systemCovered[which]);
 		anyCovered = anyCovered || systemCovered[which] > 0.0;
 
+		// THE NIGHT SKY'S STARS BEHIND A BODY (eclipse_sums.h): of the bodies nearer than this star, the one it is deepest behind among
+		// those that count (EclipseSums::StarsOutDepth: whole behind, and at most a tenth of its drawn area), by drawn half-widths in
+		// degrees; the share of its light the stars' rule counts as left goes in as a cover (1 - left), so the share left is weighed by
+		// each star's light as the eclipse's own is (EclipseSums::StarsLightLeft)
+		double const starHalf = DrawnWidthOf(systemSky[which]) / 2.0;
+		double outDepth = -1.0;
+
+		for (int body = 0; body < systemSkyCount; body++)
+		{
+			double const half = drawnSky[body].width / 2.0;
+
+			if (body == which || !(systemSky[body].distanceKm < systemSky[which].distanceKm) || !(half > 0.0))
+			{
+				continue;
+			}
+
+			double const dot = (double)systemSky[body].way[0] * systemSky[which].way[0] + (double)systemSky[body].way[1] * systemSky[which].way[1]
+				+ (double)systemSky[body].way[2] * systemSky[which].way[2];
+			double const apart = acos(dot > 1.0 ? 1.0 : dot < -1.0 ? -1.0 : dot) / StarSystem::kDegree;
+			double const depth = EclipseSums::StarsOutDepth(apart, starHalf, half);
+
+			outDepth = (depth > outDepth) ? depth : outDepth;
+		}
+
+		outCovers[stars] = 1.0 - EclipseSums::StarsOutLightLeft(outDepth, fullDecades);
+
 		// THE PROBE (systemStarsBehind): of the nearer bodies, the one this star is deepest behind, by drawn half-widths in degrees: the
 		// gap between their middles, how deep the star's nearest edge is inside the body's edge (under 0 while any of it shows), and
 		// whether the star's drawn area is a tenth of the body's or less
 		if (lights[stars] > 0.0 && systemStarsBehind.size() < 600)
 		{
-			double const starHalf = DrawnWidthOf(systemSky[which]) / 2.0;
 			double bestDepth = -1e9, bestHalf = 0.0, bestApart = 0.0;
 			int best = -1;
 
@@ -379,9 +409,9 @@ static void PlaceFromTheSystem()
 
 			if (best >= 0)
 			{
-				_snprintf_s(words, sizeof(words), _TRUNCATE, "%s%s %.0f%% covered, by %s: its half %.3f, the star's %.3f (area %.3f of it), apart %.3f, depth %.3f",
+				_snprintf_s(words, sizeof(words), _TRUNCATE, "%s%s %.0f%% covered, by %s: its half %.3f, the star's %.3f (area %.3f of it), apart %.3f, depth %.3f; counted %.3f radii, light left %.4f",
 					systemStarsBehind.empty() ? "" : "; ", star.name, systemCovered[which] * 100.0, systemNow.bodies[systemSky[best].body].name, bestHalf,
-					starHalf, (starHalf / bestHalf) * (starHalf / bestHalf), bestApart, bestDepth);
+					starHalf, (starHalf / bestHalf) * (starHalf / bestHalf), bestApart, bestDepth, outDepth, 1.0 - outCovers[stars]);
 			}
 			else
 			{
@@ -397,6 +427,7 @@ static void PlaceFromTheSystem()
 	EclipseSums::LightLeft const left = EclipseSums::StarsLightLeft(lights, covers, colours, stars);
 
 	systemStarsLeft = left.share;
+	systemStarsOutLeft = EclipseSums::StarsLightLeft(lights, outCovers, colours, stars).share;
 
 	// each star's share of the light on the map now, and their mixed colour with its brightest part at 255
 	for (int which = 0; which < systemSkyCount; which++)
@@ -613,8 +644,8 @@ float SunLight_SkyLeft()
 {
 	// THE SKY DARKENS TOO (ruled 2026-12-08: "Sky darkens too", for a body in front of a star system's sun): the share times the share of
 	// all the stars' light left uncovered (systemStarsLeft, PlaceFromTheSystem; 1 with no star system on). With one sun, at full cover the
-	// level's sky goes dark and, at a quarter or less, its stars come out (SunLight_HidesTheStars), as in a real total eclipse; with a
-	// second star still up, it dims by the light lost
+	// level's sky goes dark, as in a real total eclipse; with a second star still up, it dims by the light lost. The stars come out only
+	// behind a body many times the star's size (SunLight_StarsShow, since 2026-12-14)
 	return skyLeft * (float)systemStarsLeft;
 }
 
@@ -857,9 +888,9 @@ bool SunLight_LightsNow()
 
 float SunLight_StarsShow()
 {
-	// all of them at night: with no sun, with the sun half way through dusk or lower, and under a black hole, which gives no light at all
-	// (ruled 2026-12-06): the stars are out round it at every hour
-	if (holeAsked || !SunLight_IsOn() || !(SunLight_HeightNow() > -SunSums::kTwilightEnds * 0.5f))
+	// all of them with no sun, and under a black hole, which gives no light at all (ruled 2026-12-06): the stars are out round it at every
+	// hour
+	if (holeAsked || !SunLight_IsOn())
 	{
 		return 1.0f;
 	}
@@ -871,13 +902,18 @@ float SunLight_StarsShow()
 		return 1.0f;
 	}
 
-	// by day none, while a quarter of the stars' light or more is left (SunLight_SkyLeft); below that they come out as the light goes, on a
-	// smoothstep, all of them with none left (ruled 2026-12-08, of an eclipse: "Smooth fade", the stars fading in as the sky darkens). A
-	// share that isn't a number reads as none gone
-	float const gone = 1.0f - SunLight_SkyLeft() / 0.25f;
-	float const t = (gone > 0.0f) ? ((gone < 1.0f) ? gone : 1.0f) : 0.0f;
+	// else by the one sum (eclipse_sums.h THE NIGHT SKY'S STARS COME OUT): the light left in the sky, the dusk's light at the sun's height
+	// times the stars' light left by the covers that count for the stars, and as much of the stars as that light leaves (StarsShownFor):
+	// none by day, all of them 3 degrees under, and in the day only behind a body many times the star's drawn size. Until 2026-12-14 they
+	// came out at a step 3 degrees under, and at any cover that left a quarter of the light, so a moon the sun's size flashed them out
+	double const light = (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;
 
-	return t * t * (3.0f - 2.0f * t);
+	return (float)EclipseSums::StarsShownFor(light, EclipseSums::StarsFullDecades());
+}
+
+float SunLight_StarsThroughTheAir()
+{
+	return (homeAir >= 0 && !showRuns) ? SunSums::StarsThroughTheAir(SunSums::AirOf(homeAir)) : 1.0f;
 }
 
 char const *SunLight_StarsOutWords()
@@ -885,8 +921,8 @@ char const *SunLight_StarsOutWords()
 	static char words[900];
 	float const height = SunLight_IsOn() ? SunLight_HeightNow() : -90.0f;
 
-	_snprintf_s(words, sizeof(words), _TRUNCATE, "shown %.3f; height %.2f, dusk light %.4f; stars' light left %.4f, sky left %.4f; %s",
-		SunLight_StarsShow(), height, SunSums::Twilight(height), systemStarsLeft, SunLight_SkyLeft(),
+	_snprintf_s(words, sizeof(words), _TRUNCATE, "shown %.3f, the air lets %.4f through; height %.2f, dusk light %.4f; stars' light left %.4f, as the stars count it %.4f, sky left %.4f; %s",
+		SunLight_StarsShow(), SunLight_StarsThroughTheAir(), height, SunSums::Twilight(height), systemStarsLeft, systemStarsOutLeft, SunLight_SkyLeft(),
 		systemStarsBehind.empty() ? "no star's light reaches the map" : systemStarsBehind.c_str());
 	return words;
 }
@@ -1165,6 +1201,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemSunCovered = 0.0;
 	systemBodiesOverlap = false;
 	systemStarsLeft = 1.0;
+	systemStarsOutLeft = 1.0;
 	systemPulsar = -1;
 	homeAir = -1;
 
