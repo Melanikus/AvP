@@ -917,9 +917,22 @@ float SunLight_StarsShow()
 
 float SunLight_StarsThroughTheAir()
 {
-	// the air the sky is drawn with (AirInUse: the home's, a launch word's, or the level's own when the home names none), so the stars dim
-	// by the air the player sees them through; none on a level with no star system, whose night is as it always was
-	return systemOn ? SunSums::StarsThroughTheAir(SunSums::AirOf(AirInUse())) : 1.0f;
+	// none on a level with no star system, whose night is as it always was
+	if (!systemOn)
+	{
+		return 1.0f;
+	}
+
+	// none under a home that names no air of its own (the editor's VACUUM, airKind 0; StarSystem::Read holds standsOn to one of the bodies),
+	// unless the launch words named one: there is no air to dim them (the lead's answer, 2026-12-14, from his words "if the planet doesn't
+	// have a thick atmosphere I want to see the stars"). Its sky is still drawn with the level's own air (AirOfTheHome), a known limit
+	if (systemNow.bodies[systemNow.standsOn].airKind == 0 && !AirAskedByLaunchWords())
+	{
+		return 1.0f;
+	}
+
+	// else the air the sky is drawn with (AirInUse: the home's, or a launch word's), so the stars dim by the air the player sees them through
+	return SunSums::StarsThroughTheAir(SunSums::AirOf(AirInUse()));
 }
 
 char const *SunLight_StarsOutWords()
