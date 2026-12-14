@@ -83,7 +83,10 @@ static const float kDayHides = 1.0f;
 // body covers the sun, or two bodies' discs meet, sun_light.h SunLight_BodiesOverlap), a body hides ALL of what is behind its disc and gives
 // back, from the copy, the share of it it let through before: the sky and its glow, with no body in them. Where nothing was drawn behind it
 // the two are the same, so its look by day, through twilight and at night is unchanged; where a farther body was, it is gone. The copy is
-// read at this pixel's own place (the same place as the surface pictures; the copy is the frame's size). Over the sun's disc the eclipse's
+// the whole frame, so it is read at this pixel's place on the whole frame: place times ViewOnPicture's .xy (lightShapes.fxh). In the game
+// that is 1 and the place is the surface pictures' own; in the level editor's ground inset it turns the inset's stand-in picture into the
+// window's (read on the stand-in, the first try showed the main Sky Map view's black space and stars through the inset's bodies, and a black
+// ring round an eclipse). Over the sun's disc the eclipse's
 // pass gives the sky as before (hideStar is in both alphas, so none of the copy, which holds the sun's disc, is given back there)
 sampler2D FrameAfterSun : register(s6);
 float4    FrameCopy     : register(c21);
@@ -110,7 +113,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // A NEARER BODY HIDES A FARTHER ONE (above): with the copy, all of what is behind the disc, and the share let through by day given back
     // from the copy; with none, as before
     float  hides    = (FrameCopy.x > 0.5f) ? max(inside, hideStar) : hidesDay;
-    float3 skyBack  = (hides - hidesDay) * tex2Dlod(FrameAfterSun, place).rgb;
+    float3 skyBack  = (hides - hidesDay) * tex2Dlod(FrameAfterSun, float4(place.xy * ViewOnPicture.xy, 0.0f, 0.0f)).rgb;
 
     // THE OTHER STARS' LIGHT ON THE MAP (above): a star with a share, on a pixel where something was drawn. Its alpha there is 0, so it only
     // adds: the texture's colour times the star's light, what the air leaves of it, its share, and how much of it this place gets
