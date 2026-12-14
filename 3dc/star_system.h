@@ -1349,6 +1349,40 @@ namespace StarSystem
 		return fills * fills * face * face * face * face;
 	}
 
+	// THE STAR THAT LIGHTS A PLACE: the star or pulsar that gives that place the most light (LightOf), its number, and the way to it from
+	// the place, one long; -1 and a way of 0s when none does (no star, or every one at the place itself). A black hole lights nothing (its
+	// heat is 0), so it is never the one. A planet's or a moon's lamp on the sky (SkyAt), and a ship's (sun_light.cpp, ShipNumbersFor)
+	inline int LampAt(const System &system, const Way *places, Way at, Way *toLamp)
+	{
+		int lamp = -1;
+		double most = 0.0;
+
+		*toLamp = Way{ 0.0, 0.0, 0.0 };
+
+		for (int star = 0; star < system.count && star < kMostBodies; star++)
+		{
+			Body const &one = system.bodies[star];
+
+			if (!one.used || (one.kind != kStar && one.kind != kPulsar))
+			{
+				continue;
+			}
+
+			Way const way = Minus(places[star], at);
+			double const apart = Length(way);
+			double const light = LightOf(one, apart);
+
+			if (light > most)
+			{
+				most = light;
+				lamp = star;
+				*toLamp = Times(way, 1.0 / apart);
+			}
+		}
+
+		return lamp;
+	}
+
 	// THE SUN OF THE MAP: the star that gives the map the most light (LightOf) where the map is as the clock starts (ClockAt with no time
 	// gone), the first of the brightest; picked once for a system, as it starts, and kept. It lights the map and casts its shadows (ruled
 	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none
@@ -1606,27 +1640,13 @@ namespace StarSystem
 			// (its heat is 0), so it is never a lamp
 			if (one.kind == kPlanet || one.kind == kMoon)
 			{
-				double most = 0.0;
+				Way toLamp;
 
-				for (int star = 0; star < system.count; star++)
+				sky.lamp = LampAt(system, places, places[which], &toLamp);
+
+				if (sky.lamp >= 0)
 				{
-					Body const &lamp = system.bodies[star];
-
-					if (!lamp.used || (lamp.kind != kStar && lamp.kind != kPulsar))
-					{
-						continue;
-					}
-
-					Way const toLamp = Minus(places[star], places[which]);
-					double const apart = Length(toLamp);
-					double const light = LightOf(lamp, apart);
-
-					if (light > most)
-					{
-						most = light;
-						sky.lamp = star;
-						InTheWorld(ground, Times(toLamp, 1.0 / apart), sky.lightWay);
-					}
+					InTheWorld(ground, toLamp, sky.lightWay);
 				}
 			}
 

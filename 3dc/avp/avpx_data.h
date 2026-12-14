@@ -161,8 +161,10 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes);
 // on, under the same launch words. Only the sun: the water, the falls, the rain and the riders are AvPxData_ReadWaterAgain's or the load's
 void AvPxData_ReadSkyAgain(char const *data, int bytes);
 
-// THE LEVEL EDITOR'S READ AGAIN OF THE LEVEL'S SHIPS ALONE (projload.cpp; added 2026-12-14): the same AVPXDATA bytes as AvPxData_ReadSkyAgain's, but only the ships
-// are forgotten and read again (a ship's home mark changed: ship_record.h layout 2), by the load's own reader and checks. Editor only: the game never calls it
+// THE LEVEL EDITOR'S READ AGAIN OF THE LEVEL'S SHIPS, after an edit of one (projload.cpp; added 2026-12-14 for the AvP port): the same
+// AVPXDATA bytes as AvPxData_ReadWaterAgain's. The ships the level had are forgotten, and its AVPXSHIP records read as the load reads them
+// (ShipRecord::Read: the editor's bytes are trusted no more than a file's) and held to the star system as it is now. Only the ships: the sun
+// and the star system stay on as they are, their clock running on. Editor only: the game never calls it
 void AvPxData_ReadShipsAgain(char const *data, int bytes);
 
 // THE LEVEL'S SHIPS IN THE SKY (AVPXSHIP, ship_record.h; added 2026-12-14 for the AvP port): each one read and kept within the level's
