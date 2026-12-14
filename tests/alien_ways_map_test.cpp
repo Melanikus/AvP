@@ -94,7 +94,7 @@ static AlienWaysPolygon Square(int x, int y, int z, int side)
 }
 
 // A grid of floor squares side by side, across by across. Each square's corners lie on its neighbours' corners, so a big grid touches in many
-// thousands of places, and the room the build keeps for touches has to grow several times.
+// thousands of places.
 static std::vector<AlienWaysPolygon> Grid(int across, int side)
 {
 	std::vector<AlienWaysPolygon> world;
@@ -105,6 +105,22 @@ static std::vector<AlienWaysPolygon> Grid(int across, int side)
 		{
 			world.push_back(Square(i * side, 0, k * side, side));
 		}
+	}
+
+	return world;
+}
+
+// Pairs of floor triangles, each pair touching in exactly one place: the second triangle's first corner lies in the middle of the first one's
+// first edge. Every other corner is at least 35 cm from the other triangle, and the pairs are 10 m apart, 40 to a row.
+static std::vector<AlienWaysPolygon> Pairs(int pairs)
+{
+	std::vector<AlienWaysPolygon> world;
+
+	for (int k = 0; k < pairs; k++)
+	{
+		int const x = (k % 40) * 10000, z = (k / 40) * 10000;
+		world.push_back(Polygon({ { x, 0, z }, { x + 1000, 0, z }, { x, 0, z + 1000 } }, kUp));
+		world.push_back(Polygon({ { x + 500, 0, z }, { x + 500, 0, z - 1000 }, { x + 1500, 0, z - 1000 } }, kUp));
 	}
 
 	return world;
@@ -662,10 +678,6 @@ static void Limits()
 	AlienWaysMap usual;
 	Check(usual.Build(world) == nullptr && usual.Joins() > 0 && usual.EdgeSteps() > 0 && usual.CornerTests() > 0 && usual.BytesWhileBuilding() > 0,
 		"the corridor builds with the usual limits, and counts what it did");
-	// The memory counted while building has to include the room made for touches, which grows 1,024 at a time, 20 bytes each (five numbers). Everything
-	// else the corridor needs while building comes to about 2 KB, so without them the count would be far under 20,480. This doesn't come from the
-	// code being tested, so it catches a count that's been left out.
-	Check(usual.BytesWhileBuilding() >= 1024 * 20, "the room for touches is counted while building");
 
 	OneLimit("polygons", &AlienWaysLimits::mostPolygons, 13, world, "the level has more polygons than the map takes");
 	OneLimit("edge steps", &AlienWaysLimits::mostEdgeSteps, usual.EdgeSteps(), world, "the polygons' edges are too long to join them up");
@@ -674,14 +686,40 @@ static void Limits()
 	OneLimit("memory kept", &AlienWaysLimits::mostBytesKept, usual.BytesKept(), world, "the map would keep more memory than it may");
 	OneLimit("memory while building", &AlienWaysLimits::mostBytesBuilding, usual.BytesWhileBuilding(), world, "building the map would need more memory than it may have");
 
-	// While the room for touches is copied into a bigger room, the old room is still held as well. A grid of 1,600 squares touches in tens of
-	// thousands of places, so its room grows several times, and the top of the last copy is the most the build ever holds. That's what's
-	// counted: it builds with exactly that ceiling, and is refused one byte under it. (Secondary's review, F3.)
+	// A grid of 1,600 squares touches in tens of thousands of places, all kept in one room made for exactly that many: it builds with exactly
+	// what it counted while building as its ceiling, and is refused one byte under it
 	std::vector<AlienWaysPolygon> const grid = Grid(40, 1000);
 	AlienWaysMap gridMap;
 	Check(gridMap.Build(grid) == nullptr && gridMap.Polygons() == 1600, "a grid of 1,600 floor squares builds with the usual limits");
-	OneLimit("memory while building, with the room for touches grown many times", &AlienWaysLimits::mostBytesBuilding, gridMap.BytesWhileBuilding(), grid,
+	OneLimit("memory while building, a grid touching in tens of thousands of places", &AlienWaysLimits::mostBytesBuilding, gridMap.BytesWhileBuilding(), grid,
 		"building the map would need more memory than it may have");
+
+	// Touches just past where the room for them used to double: 1,025 pairs of triangles, each pair touching once. A room that grew was made for
+	// 1,024 touches, then 2,048, holding both while the first 1,024 were copied across. It's made for exactly 1,025 now, so what the build needs
+	// is what it makes, added up, in bytes: one a polygon looked at (2,050), 36 a corner (6,150 corners: three numbers, 12 bytes, and a box
+	// entry, 24), 4 for each polygon kept and one more (2,051) twice, once for where its corners start and once for where its joins go, 20 a
+	// touch (1,025) and 8 a join (1,025).
+	std::vector<AlienWaysPolygon> const pairs = Pairs(1025);
+	size_t const need = 2050 + 6150 * 36 + 2051 * 4 + 1025 * 20 + 1025 * 8 + 2051 * 4;
+	AlienWaysMap pairsMap;
+	Check(pairsMap.Build(pairs) == nullptr && pairsMap.Polygons() == 2050 && pairsMap.Joins() == 1025, "1,025 pairs of triangles build with the usual limits, joined once each");
+	Check(pairsMap.BytesWhileBuilding() == need, "what it held while building is what it made, added up: " + std::to_string(pairsMap.BytesWhileBuilding()) + " bytes, "
+		+ std::to_string(need) + " added up here");
+	OneLimit("memory while building, room for exactly 1,025 touches", &AlienWaysLimits::mostBytesBuilding, need, pairs, "building the map would need more memory than it may have");
+
+	// Both walks count their steps against the ceiling. A triangle has two edges a metre long, 3 steps each (at 0, 0.5 and 1 m), and one of 1.41 m,
+	// 4 steps: 10 a triangle, 20 a pair, on each walk.
+	Check(pairsMap.EdgeSteps() == 2 * 1025 * 20, "both walks count their edge steps: " + std::to_string(pairsMap.EdgeSteps()) + ", 41,000 counted here");
+
+	// A ceiling a byte short of the room for the touches is refused there, before that room is made, with the same words. What comes after the
+	// touches (8 a join, and 4 for each polygon kept and one more) is left off the ceiling, so it's the touches' room that passes it.
+	AlienWaysLimits touchesShort = AlienWays_UsualLimits();
+	touchesShort.mostBytesBuilding = need - 1025 * 8 - 2051 * 4 - 1;
+	AlienWaysMap shortMap;
+	shortMap.LowerLimitsForATest(touchesShort);
+	const char *const refused = shortMap.Build(pairs);
+	Check(Says(refused, "building the map would need more memory than it may have") && !shortMap.Ready() && shortMap.Joins() == 0 && shortMap.BytesKept() == 0,
+		std::string("a byte short of the room for the touches, it's refused and keeps nothing: \"") + (refused ? refused : "(nothing)") + "\"");
 
 	// Corners piled into one place: 20 triangles meeting at one corner put 20 corners in its box
 	OneLimit("corners in one place", &AlienWaysLimits::mostCornersInOnePlace, 20, Fan(20), "too many corners lie close together in one place");
@@ -698,8 +736,8 @@ static void Stopping()
 	std::vector<AlienWaysPolygon> const world = Corridor(10, 1000);
 	char const *const stopped = "the build was asked to stop";
 
-	// The build looks at the stop once at its start, once in its first look at the polygons, once for each polygon while joining them up (13
-	// here), and once for each join it makes. So these stop it in each of those parts.
+	// The build looks at the stop once at its start, once in its first look at the polygons, once for each polygon on each of the two walks that
+	// find where they touch (13 here, so 26), and once for each join it makes. So these stop it in each of those parts.
 	for (size_t look : { 1u, 2u, 3u, 10u, 20u, 30u })
 	{
 		AlienWaysMap map;

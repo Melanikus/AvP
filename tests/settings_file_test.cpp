@@ -29,7 +29,7 @@ static std::filesystem::path Top()
 	return std::filesystem::path(__FILE__).parent_path().parent_path();
 }
 
-static std::string ReadFile(std::filesystem::path const &path)
+static std::string SettingsTestFileText(std::filesystem::path const &path)
 {
 	std::ifstream file(path, std::ios::binary);
 	std::stringstream all;
@@ -39,8 +39,8 @@ static std::string ReadFile(std::filesystem::path const &path)
 
 int main()
 {
-	std::string const render = ReadFile(Top() / "win32" / "d3_func.cpp");
-	std::string const utilities = ReadFile(Top() / "3dc" / "utilities.cpp");
+	std::string const render = SettingsTestFileText(Top() / "win32" / "d3_func.cpp");
+	std::string const utilities = SettingsTestFileText(Top() / "3dc" / "utilities.cpp");
 
 	Check(render.find("shaderPath") != std::string::npos, "this test is reading the file that uses the shaders' folder");
 	Check(render.find("\"ShaderPath\"") == std::string::npos, "the shaders' folder doesn't come from the settings file");
@@ -55,7 +55,7 @@ int main()
 	// file beside bin\, read by its own hostile reader (3dc/servers_cfg.cpp), and nothing in it is ever a path.
 	std::set<std::string> const allowed = { "ConfigFile.cpp", "ConfigFile.h", "view_settings.cpp" };
 	int filesLookedAt = 0;
-	std::string const relayList = ReadFile(Top() / "3dc" / "relay_list.cpp");
+	std::string const relayList = SettingsTestFileText(Top() / "3dc" / "relay_list.cpp");
 
 	// (Modified 2026-11-11 by Melanikus for the AvP port: every line's own state, as the one server's name went, rule J)
 	Check(relayList.find("bool RelayList_LineNow(int place, RelayListLineNow *out)") != std::string::npos, "this test is reading the file that finds the relay servers");
@@ -75,7 +75,7 @@ int main()
 
 			filesLookedAt++;
 
-			if (ReadFile(entry.path()).find("Config_GetString(") != std::string::npos)
+			if (SettingsTestFileText(entry.path()).find("Config_GetString(") != std::string::npos)
 			{
 				std::string const name = entry.path().filename().string();
 
