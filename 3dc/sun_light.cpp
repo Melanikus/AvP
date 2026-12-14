@@ -3386,7 +3386,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 
 		char line[300];
 
-		_snprintf_s(line, sizeof(line), _TRUNCATE, "%s\"%s\" %s bearing %.2f, height %.2f, %.3f degrees wide, %s the body it goes round, %lu pixels shown",
+		_snprintf_s(line, sizeof(line), _TRUNCATE, "%sthe ship %s %s bearing %.2f, height %.2f, %.3f degrees wide, %s the body it goes round, %lu pixels shown",
 			i ? "; " : "", ships[i].name, placed ? "drawn at" : "not drawn,", numbers[i].bearing, numbers[i].height, numbers[i].degrees,
 			numbers[i].fartherThanItsBody ? "farther than" : "nearer than", placed ? (unsigned long)onCard.pixels : 0ul);
 		shipWords += line;
