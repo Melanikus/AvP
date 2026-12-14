@@ -1653,6 +1653,33 @@ static void TestLayout3()
 		reading = ReadLayout3(bytes, &read);
 		Check(reading.read && read.bodies[0].kind == k3BlackHole && read.bodies[1].kind == k3BlackHole && StarSystem::SunOf(read) == 0,
 			"two black holes are read, the first the sun");
+
+		// and written again at layout 6 (a planet's or a moon's cloud strength, 2026-12-14; the two changes to the reader met in one merge), with a planet's
+		// clouds at 250: the two holes, the sun and every body come back the same
+		StarSystem::System again = {};
+		int planet = -1;
+
+		for (int i = 0; i < read.count && planet < 0; i++)
+		{
+			planet = (read.bodies[i].kind == StarSystem::kPlanet) ? i : -1;
+		}
+
+		if (planet >= 0)
+		{
+			read.bodies[planet].cloudStrength = 250;
+		}
+
+		std::vector<unsigned char> const six = Bytes(read);
+		StarSystem::Reading const back = StarSystem::Read(six.empty() ? 0 : six.data(), (int)six.size(), &again);
+		bool same = back.read && planet >= 0 && again.count == read.count;
+
+		for (int i = 0; same && i < read.count; i++)
+		{
+			same = SameBody(read.bodies[i], again.bodies[i]);
+		}
+
+		Check(same && again.bodies[0].kind == k3BlackHole && again.bodies[1].kind == k3BlackHole && again.bodies[planet].cloudStrength == 250
+			&& StarSystem::SunOf(again) == 0, "two black holes written at layout 6 with a planet's cloud strength read back the same, the first the sun");
 	}
 
 	// A BLACK HOLE ROUND A BODY: a star at the middle, the hole going round it, refused (the hole made body 1 round the star 0)
