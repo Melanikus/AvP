@@ -31,6 +31,7 @@
 
 #include "planet_picture.h"
 #include "planet_picture_file.h"
+#include "star_picture_nearest.h"
 #include "star_system.h"
 #include "FastFile.h"
 #include "FileStream.h"
@@ -321,14 +322,24 @@ static void CheckTheName()
 
 	std::string fileName = "unchanged";
 	Check(!PlanetPicture_FileName(&Field("")[0], &fileName) && fileName == "unchanged", "no picture: no file, and nothing made");
-	Check(PlanetPicture_FileName(&Field("moon")[0], &fileName) && fileName == "graphics/AvPx/planets/moon.dds", "\"moon\" is graphics/AvPx/planets/moon.dds");
-	Check(PlanetPicture_FileName(&Field("gas-giant-2")[0], &fileName) && fileName == "graphics/AvPx/planets/gas-giant-2.dds", "\"gas-giant-2\" is taken");
+	Check(PlanetPicture_FileName(&Field("m1")[0], &fileName) && fileName == "graphics/AvPx/planets/m1.dds", "\"m1\" is graphics/AvPx/planets/m1.dds");
 
+	// ONLY OUR OWN NAMES (star_picture_nearest.h, Tao 3): each picture the game ships gives its file, and the file's name is made from our copy
+	bool everyOne = StarPictureNearest::kShippedCount == 10;
+
+	for (int i = 0; i < StarPictureNearest::kShippedCount; i++)
+	{
+		char const *const ours = StarPictureNearest::kShippedNames[i];
+		everyOne = everyOne && StarPictureNearest::ShippedName(&Field(ours)[0]) == ours && PlanetPicture_FileName(&Field(ours)[0], &fileName)
+			&& fileName == std::string("graphics/AvPx/planets/") + ours + ".dds";
+	}
+
+	Check(everyOne, "each of the 10 pictures the game ships, p1 to p5, m1 to m4 and c1, gives its file, by our own copy of its name");
+
+	// each of these must make no file at all, and leave the name as it was: names that aren't good, and good names that aren't ours
 	std::string const longest(31, 'z');
-	Check(PlanetPicture_FileName(&Field(longest.c_str())[0], &fileName) && fileName == "graphics/AvPx/planets/" + longest + ".dds", "31 letters are taken");
-
-	// each of these must make no file at all, and leave the name as it was
-	char const *const refused[] = { "../moon", "..", "a/b", "a\\b", "c:moon", "moon.dds", "Moon", "a b", "nul", "com1", "lpt9", "con", "aux", "prn" };
+	char const *const refused[] = { "../moon", "..", "a/b", "a\\b", "c:moon", "moon.dds", "Moon", "a b", "nul", "com1", "lpt9", "con", "aux", "prn",
+		"moon", "gas-giant-2", "p6", "m0", "c2", "p1-1", "p", "P1", longest.c_str() };
 
 	for (char const *letters : refused)
 	{
@@ -340,7 +351,7 @@ static void CheckTheName()
 	std::string const tooLong(32, 'z');
 	Check(!PlanetPicture_FileName(&Field(tooLong.c_str(), 32)[0], &fileName) && fileName == "unchanged", "32 letters, with no 0 to end them, are refused");
 
-	std::vector<unsigned char> field = Field("moon");
+	std::vector<unsigned char> field = Field("m1");
 	field[20] = 'x';
 	fileName = "unchanged";
 	Check(!PlanetPicture_FileName(&field[0], &fileName) && fileName == "unchanged", "a letter after the name's end is refused");
@@ -350,7 +361,7 @@ static void CheckTheName()
 	fileName = "unchanged";
 	Check(!PlanetPicture_FileName(&field[0], &fileName) && fileName == "unchanged", "a name that starts with its end, with a letter after, is refused");
 
-	// every byte there is, in every place, alone: only a-z, 0-9 and - are taken, and only from the first place on with no gap
+	// every byte there is, in every place, alone: none is one of our names, so none makes a file
 	int wrong = 0;
 
 	for (int place = 0; place < StarSystem::kPictureNameBytes; place++)
@@ -359,13 +370,40 @@ static void CheckTheName()
 		{
 			std::vector<unsigned char> one(StarSystem::kPictureNameBytes, 0);
 			one[place] = (unsigned char)byte;
-			bool const letter = (byte >= 'a' && byte <= 'z') || (byte >= '0' && byte <= '9') || byte == '-';
-			bool const taken = PlanetPicture_FileName(&one[0], &fileName);
-			wrong += (taken != (letter && place == 0)) ? 1 : 0;
+			wrong += PlanetPicture_FileName(&one[0], &fileName) ? 1 : 0;
 		}
 	}
 
-	Check(wrong == 0, "each byte from 1 to 255 alone, at each of the 32 places: only a-z, 0-9 and -, and only at the first, make a file");
+	Check(wrong == 0, "each byte from 1 to 255 alone, at each of the 32 places: none makes a file");
+
+	// A BODY'S PICTURE (StarPictureNearest::PictureOf): its record's name only when it is ours; any other name is as no name, and a planet or a
+	// moon then wears a type's picture, never the record's bytes
+	StarSystem::Body body = {};
+	body.kind = StarSystem::kPlanet;
+	body.sizeKm = 139820;
+	body.red = 210;
+	body.green = 170;
+	body.blue = 130;
+	unsigned char wears[StarSystem::kPictureNameBytes];
+	memcpy(body.picture, &Field("p2")[0], StarSystem::kPictureNameBytes);
+	StarPictureNearest::PictureOf(body, wears);
+	Check(memcmp(wears, &Field("p2")[0], StarSystem::kPictureNameBytes) == 0, "a planet whose record names p2 wears p2");
+
+	bool neverTheirs = true;
+
+	for (char const *letters : { "", "moon", "../p1", "p6", "nul" })
+	{
+		memcpy(body.picture, &Field(letters)[0], StarSystem::kPictureNameBytes);
+		StarPictureNearest::PictureOf(body, wears);
+		neverTheirs = neverTheirs && StarPictureNearest::ShippedName(wears) != 0;
+	}
+
+	Check(neverTheirs, "a planet with no name, or a name that isn't ours, wears one of ours");
+
+	body.kind = StarSystem::kStar;
+	memcpy(body.picture, &Field("p2")[0], StarSystem::kPictureNameBytes);
+	StarPictureNearest::PictureOf(body, wears);
+	Check(StarSystem::NoPicture(wears), "a star wears none, whatever its record says");
 }
 
 static void CheckTheFile()
@@ -639,20 +677,20 @@ static void CheckTheLoader()
 
 	StartAgain();
 	Bytes const moon = GoodWrap(32);
-	WriteFile("moon.dds", moon);
+	WriteFile("m1.dds", moon);
 
-	texID_t const first = planetPictures.For(&Field("moon")[0]);
+	texID_t const first = planetPictures.For(&Field("m1")[0]);
 	Check(first != MISSING_TEXTURE && ArrivedWhole(first, moon), "a good 32 x 16 arrives byte for byte in each of its 6 copies, at the card's pitch, with nothing past a row");
-	Check(pictures.size() == 1 && PictureFor(first).name == "graphics/AvPx/planets/moon.dds" && PictureFor(first).width == 32 && PictureFor(first).height == 16,
+	Check(pictures.size() == 1 && PictureFor(first).name == "graphics/AvPx/planets/m1.dds" && PictureFor(first).width == 32 && PictureFor(first).height == 16,
 		"as one DXT5 texture of 32 x 16, named for its file");
 	Check(locks == 6 && unlocks == 6, "each copy locked once and let go once");
-	Check(LogCount("planet pictures: using graphics/AvPx/planets/moon.dds, 32 x 16, with 6 copies and " + std::to_string(moon.size()) + " bytes") == 1, "and the log says so");
+	Check(LogCount("planet pictures: using graphics/AvPx/planets/m1.dds, 32 x 16, with 6 copies and " + std::to_string(moon.size()) + " bytes") == 1, "and the log says so");
 
 	int const looked = filesLookedFor;
-	Check(planetPictures.For(&Field("moon")[0]) == first && pictures.size() == 1 && filesLookedFor == looked && locks == 6, "asked again: the same picture, with nothing looked for or read");
+	Check(planetPictures.For(&Field("m1")[0]) == first && pictures.size() == 1 && filesLookedFor == looked && locks == 6, "asked again: the same picture, with nothing looked for or read");
 
-	WriteFile("ice-giant.dds", GoodWrap(2048));
-	texID_t const largest = planetPictures.For(&Field("ice-giant")[0]);
+	WriteFile("p5.dds", GoodWrap(2048));
+	texID_t const largest = planetPictures.For(&Field("p5")[0]);
 	Check(largest != MISSING_TEXTURE && largest != first && ArrivedWhole(largest, GoodWrap(2048)), "a good 2048 x 1024 arrives whole too");
 
 	// no picture
@@ -661,53 +699,53 @@ static void CheckTheLoader()
 
 	// the refusals, each said once, with nothing left on the card
 	StartAgain();
-	WriteFile("dxt1.dds", [] { Bytes file = GoodWrap(32); memcpy(&file[84], "DXT1", 4); return file; }());
+	WriteFile("p1.dds", [] { Bytes file = GoodWrap(32); memcpy(&file[84], "DXT1", 4); return file; }());
 	Bytes tooLong = GoodWrap(2048);
 	tooLong.push_back(0);
-	WriteFile("too-long.dds", tooLong);
-	WriteFile("empty.dds", Bytes());
-	WriteFile("square.dds", GoodDds(64));
+	WriteFile("p2.dds", tooLong);
+	WriteFile("m2.dds", Bytes());
+	WriteFile("m3.dds", GoodDds(64));
 
 	for (int time = 0; time < 3; time++)
 	{
-		Check(planetPictures.For(&Field("dxt1")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("too-long")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("not-there")[0]) == MISSING_TEXTURE
-			&& planetPictures.For(&Field("empty")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("square")[0]) == MISSING_TEXTURE,
+		Check(planetPictures.For(&Field("p1")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("p2")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("p3")[0]) == MISSING_TEXTURE
+			&& planetPictures.For(&Field("m2")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("m3")[0]) == MISSING_TEXTURE,
 			"time " + std::to_string(time + 1) + ": a DXT1 file, one a byte too long, one not there, an empty one and a square one give no picture");
 	}
 
-	Check(LogCount("planet pictures: graphics/AvPx/planets/dxt1.dds isn't used, because it isn't DXT5") == 1, "the DXT1 one is said once, with why");
-	Check(LogCount("planet pictures: graphics/AvPx/planets/too-long.dds isn't used, because it's longer than a planet's picture can be") == 1, "the one too long is said once, with why");
-	Check(LogCount("planet pictures: graphics/AvPx/planets/not-there.dds isn't used, because it isn't there") == 1 && errorsAFileWouldWrite == 0,
+	Check(LogCount("planet pictures: graphics/AvPx/planets/p1.dds isn't used, because it isn't DXT5") == 1, "the DXT1 one is said once, with why");
+	Check(LogCount("planet pictures: graphics/AvPx/planets/p2.dds isn't used, because it's longer than a planet's picture can be") == 1, "the one too long is said once, with why");
+	Check(LogCount("planet pictures: graphics/AvPx/planets/p3.dds isn't used, because it isn't there") == 1 && errorsAFileWouldWrite == 0,
 		"the one not there is said once, and the game's own error for a missing file is never written");
-	Check(LogCount("planet pictures: graphics/AvPx/planets/empty.dds isn't used, because it's shorter than its heading") == 1, "the empty one is said once, with why");
-	Check(LogCount("planet pictures: graphics/AvPx/planets/square.dds isn't used, because it isn't twice as wide as it is high") == 1, "the square one is said once, with why");
+	Check(LogCount("planet pictures: graphics/AvPx/planets/m2.dds isn't used, because it's shorter than its heading") == 1, "the empty one is said once, with why");
+	Check(LogCount("planet pictures: graphics/AvPx/planets/m3.dds isn't used, because it isn't twice as wide as it is high") == 1, "the square one is said once, with why");
 	Check(pictures.empty() && filesLookedFor == 5, "nothing was made on the card, and each was looked for once");
 
 	// names that aren't good: refused before any path is made from them
 	StartAgain();
 
-	for (char const *letters : { "nul", "com1", "../moon", "Moon" })
+	for (char const *letters : { "nul", "com1", "../moon", "Moon", "moon" })
 	{
 		Check(planetPictures.For(&Field(letters)[0]) == MISSING_TEXTURE && planetPictures.For(&Field(letters)[0]) == MISSING_TEXTURE, std::string("\"") + letters + "\" gives no picture, asked twice");
 	}
 
 	Check(filesLookedFor == 0 && pictures.empty(), "and nothing was looked for on the disk or made on the card");
-	Check(LogCount("planet pictures: a body's picture isn't used, because its picture name is not 1 to 31 letters of a-z, 0-9 and -") == 4, "each said once, without the name");
+	Check(LogCount("planet pictures: a body's picture isn't used, because its picture name isn't one of the planet pictures the game has") == 5, "each said once, without the name");
 
 	// the card
 	StartAgain();
 	createsToFail = 1;
-	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && LogCount("because the graphics card can't make a DXT5 texture 32 x 16 with smaller copies") == 1,
+	Check(planetPictures.For(&Field("m1")[0]) == MISSING_TEXTURE && LogCount("because the graphics card can't make a DXT5 texture 32 x 16 with smaller copies") == 1,
 		"a card that can't make it: no picture, said once");
 
 	StartAgain();
 	lockToFail = 2;
-	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && pictures.size() == 1 && !pictures[0].alive && releases == 1 && locks == 2 && unlocks == 2
+	Check(planetPictures.For(&Field("m1")[0]) == MISSING_TEXTURE && pictures.size() == 1 && !pictures[0].alive && releases == 1 && locks == 2 && unlocks == 2
 		&& LogCount("because the graphics card wouldn't let it be written") == 1, "a card that won't lock the third copy: the texture let go, every lock undone, said once");
 
 	StartAgain();
 	pitchShortBy = kExtraPitch + 1;
-	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && pictures.size() == 1 && !pictures[0].alive && releases == 1 && locks == 1 && unlocks == 1
+	Check(planetPictures.For(&Field("m1")[0]) == MISSING_TEXTURE && pictures.size() == 1 && !pictures[0].alive && releases == 1 && locks == 1 && unlocks == 1
 		&& LogCount("because the graphics card made rows shorter than the picture's") == 1, "a card whose rows are a byte short: nothing written, the texture let go, said once");
 
 	{
@@ -732,22 +770,22 @@ static void CheckTheLoader()
 		planetPictures.For(&Field(("gone-" + std::to_string(i)).c_str())[0]);
 	}
 
-	Check(filesLookedFor == 16 && LogCount("isn't used, because it isn't there") == 16, "16 names looked for, none there");
-	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && filesLookedFor == 16 && pictures.empty(), "the 17th isn't looked for, though its file is good");
-	Check(planetPictures.For(&Field("ice-giant")[0]) == MISSING_TEXTURE && filesLookedFor == 16, "nor the 18th");
+	Check(filesLookedFor == 0 && LogCount("isn't one of the planet pictures the game has") == 16, "16 names tried, none of them ours, and no file looked for");
+	Check(planetPictures.For(&Field("m1")[0]) == MISSING_TEXTURE && filesLookedFor == 0 && pictures.empty(), "the 17th isn't looked for, though its file is good");
+	Check(planetPictures.For(&Field("p5")[0]) == MISSING_TEXTURE && filesLookedFor == 0, "nor the 18th");
 	Check(LogCount("planet pictures: no more are read in this level, because it has looked for 16 of them") == 1, "and that is said once");
-	Check(planetPictures.For(&Field("gone-3")[0]) == MISSING_TEXTURE && filesLookedFor == 16, "a name already looked for gives what it gave, without looking again");
+	Check(planetPictures.For(&Field("gone-3")[0]) == MISSING_TEXTURE && filesLookedFor == 0, "a name already tried gives what it gave, without trying again");
 
 	planetPictures.ReleaseAll();
 	logLines.clear();
-	texID_t const again = planetPictures.For(&Field("moon")[0]);
+	texID_t const again = planetPictures.For(&Field("m1")[0]);
 	Check(again != MISSING_TEXTURE && ArrivedWhole(again, moon), "at the level's end the allowance starts again: the good one is read");
 
 	// the level's end lets go of every picture made, and only those
 	StartAgain();
-	texID_t const one = planetPictures.For(&Field("moon")[0]);
-	texID_t const two = planetPictures.For(&Field("ice-giant")[0]);
-	planetPictures.For(&Field("not-there")[0]);
+	texID_t const one = planetPictures.For(&Field("m1")[0]);
+	texID_t const two = planetPictures.For(&Field("p5")[0]);
+	planetPictures.For(&Field("p3")[0]);
 	planetPictures.ReleaseAll();
 	Check(one != MISSING_TEXTURE && two != MISSING_TEXTURE && !PictureFor(one).alive && !PictureFor(two).alive && releases == 2, "the level's end lets go of the two pictures made, and nothing else");
 	planetPictures.ReleaseAll();
@@ -799,7 +837,7 @@ static void CheckTheGame()
 	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
 	size_t const draw = sun.find("static void DrawTheSystemsBodies(");
 	size_t const drawEnd = (draw == std::string::npos) ? draw : sun.find("\n}", draw);
-	size_t const asked = (draw == std::string::npos) ? draw : sun.find("planetPictures.For(body.picture)", draw);
+	size_t const asked = (draw == std::string::npos) ? draw : sun.find("StarPictureNearest::PictureOf(body, wears);", draw);
 	Check(asked != std::string::npos && asked < drawEnd, "the drawing asks for each body's picture as it draws it");
 
 	size_t const setSystem = sun.find("void SunLight_SetSystem(const StarSystem::System *system)");
