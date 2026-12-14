@@ -542,6 +542,7 @@
     <ClCompile Include="..\..\3dc\underwater_view.cpp" />
     <ClCompile Include="..\..\3dc\pixel_lights.cpp" />
     <ClCompile Include="..\..\3dc\pixel_look.cpp" />
+    <ClCompile Include="..\..\3dc\planet_picture.cpp" />
     <ClCompile Include="..\..\3dc\shadow_reach.cpp" />
     <ClCompile Include="..\..\3dc\static_level.cpp" />
     <ClCompile Include="..\..\3dc\static_level_card.cpp" />

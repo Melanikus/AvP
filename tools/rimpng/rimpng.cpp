@@ -6,6 +6,7 @@
 //   rimpng topng   <folder of pictures> <folder for the PNGs>
 //   rimpng tomap   <map.png> <name_Normal.dds or name_Normal.rim> [--flip-green] [--flip-both] [--side N]
 //   rimpng tomap   <depth.png> <name_Depth.rim>
+//   rimpng toplanet <picture.png> <name.dds> [--width N]
 //
 // README.md, beside this file, says how to use it. It only ever reads what it's told to read, so give it copies. It never needs the game's own folders.
 //
@@ -28,6 +29,7 @@
 #include "relief_map_file.h"
 #include "png_read.h"
 #include "map_maker.h"
+#include "planet_maker.h"
 
 // ---- What the game's file reader asks of the rest of the game. These files are ordinary files, never inside a fastfile.
 
@@ -629,9 +631,107 @@ static int ToMap(std::string const &from, std::string const &to, MapChoices cons
 	return 0;
 }
 
+// A planet's or a moon's picture from a PNG, read back afterwards with the same check the game uses. The game wraps the picture round the
+// body's ball, longitude across and latitude down, so it's twice as wide as high: as the PNG is, or made wantedWidth x wantedWidth / 2
+static int ToPlanet(std::string const &from, std::string const &to, uint32_t wantedWidth)
+{
+	std::string name;
+
+	// the game looks for a body's picture by the body's picture name alone, so the file has to be named for it
+	if (!Planet_NameFromPath(to, &name))
+	{
+		printf("A planet's picture has to be named for the body's picture name, with .dds after it: 1 to 31 of a-z, 0-9 and -, such as rust-moon.dds: %s\n", to.c_str());
+		return 1;
+	}
+
+	std::vector<uint8_t> bytes;
+
+	if (!ReadWholeFile(from, bytes))
+	{
+		printf("Couldn't read %s\n", from.c_str());
+		return 1;
+	}
+
+	if (bytes.empty())
+	{
+		printf("%s is empty\n", from.c_str());
+		return 1;
+	}
+
+	PngPicture image;
+	char const *problem = Png_Read(&bytes[0], bytes.size(), &image);
+
+	if (problem)
+	{
+		printf("%s can't be used, because %s\n", from.c_str(), problem);
+		return 1;
+	}
+
+	uint32_t width = 0, height = 0;
+	MapBytes top;
+	problem = Planet_MakeTop(image, wantedWidth, &width, &height, &top);
+
+	if (problem)
+	{
+		printf("%s is %u x %u and can't be used as it is, because %s. --width N makes it N x N/2: 512, 1024 or 2048, say.\n", from.c_str(), image.width, image.height, problem);
+		return 1;
+	}
+
+	std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, width, height);
+	MapBytes const file = Planet_MakeDds(copies, width, height);
+	uint32_t largestError = 0;
+	problem = Planet_CheckDds(file, copies, width, height, &largestError);
+
+	if (problem)
+	{
+		printf("What was made didn't pass the game's checks, so nothing was written, because %s\n", problem);
+		return 1;
+	}
+
+	MakeFoldersFor(to);
+
+	if (!WriteWholeFile(to, &file[0], file.size()))
+	{
+		printf("Couldn't write %s\n", to.c_str());
+		return 1;
+	}
+
+	printf("%s: %u x %u, %u bytes, for a body whose picture name is %s\n", to.c_str(), width, height, (unsigned)file.size(), name.c_str());
+	printf("  packing moved a colour of the full-size copy by at most %u out of 255\n", largestError);
+	return 0;
+}
+
 static int RunTool(int argc, char **argv)
 {
 	std::string const command = (argc > 1) ? argv[1] : "";
+
+	if (argc >= 4 && command == "toplanet")
+	{
+		uint32_t width = 0;
+
+		for (int i = 4; i < argc; i++)
+		{
+			std::string const option = argv[i];
+
+			if (option == "--width" && i + 1 < argc)
+			{
+				width = (uint32_t)strtoul(argv[++i], 0, 10);
+
+				if (width == 0)
+				{
+					printf("--width needs a number: 512, 1024 or 2048, say\n");
+					return 1;
+				}
+			}
+			else
+			{
+				printf("I don't know %s\n", option.c_str());
+				return 1;
+			}
+		}
+
+		return ToPlanet(argv[2], argv[3], width);
+	}
 
 	if (argc >= 4 && command == "tomap")
 	{
@@ -685,6 +785,8 @@ static int RunTool(int argc, char **argv)
 	printf("rimpng topng   <folder of pictures> <folder for the PNGs>\n");
 	printf("rimpng tomap   <map.png> <name_Normal.dds or name_Normal.rim> [--flip-green] [--flip-both] [--side N]\n");
 	printf("rimpng tomap   <depth.png> <name_Depth.rim>\n");
+	printf("rimpng toplanet <picture.png> <name.dds> [--width N]\n");
+	printf("  a planet's or a moon's picture, wrapped round it: longitude across, latitude down, twice as wide as high, 4 x 2 to 2048 x 1024\n");
 	return 1;
 }
 

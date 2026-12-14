@@ -24,6 +24,8 @@
 #include "eclipse_sums.h"
 #include "star_system.h"
 #include "level_sky.h"       // the launch words that took (LevelSky_LaunchWordsTaken): -renderair= wins over the home's air
+#include "planet_picture.h"   // a planet's or a moon's own picture (THE PICTURE AND THE AIR)
+#include "star_picture_nearest.h"   // the picture a planet or a moon of no type wears: its nearest type's (THE PICTURE AND THE AIR)
 #include "static_level.h"
 #include "TextureManager.h"
 #include "d3_func.h"
@@ -47,6 +49,11 @@ void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
 // for body `body` of the star system, the picture and the clouds' picture its ball has (each 0 for none) and how far its clouds have gone
 // round by its wind. false when no ball of the editor's is that body (the game, which has none, then has none of its pictures)
 bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn);
+
+// THE CLOUDS' PICTURE every planet's or moon's air wears in the game: graphics/AvPx/planets/c1.dds, read and checked as a body's own picture is
+// (planet_picture.h), so it counts as one of the level's 16. One for every air is ours (2026-12-14), as the editor's Sky Map wears it; c1, the
+// thick overcast, is the one picked from four (relayed that day: "I liked c1-overcast-thick.png")
+static unsigned char const kCloudWrapName[StarSystem::kPictureNameBytes] = { 'c', '1' };
 
 // The picture's side, in texels. Each texel covers the level's width over this, so a 400 m level gets about 10 cm a texel at the first
 // size. The second is tried if the card won't make the first.
@@ -1178,6 +1185,27 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	if (homeAir >= 0)
 	{
 		LogString(std::string("sun: the air of the world the map stands on, ") + SunSums::AirOf(homeAir).name + ", in place of the level's own");
+	}
+
+	// each planet's and moon's own picture read now, as the level is put up, so the first frame that draws one reads no file
+	// (planet_picture.h: a name is looked for once a level, and asked again it gives the same at once). A star has none, and the body the
+	// map stands on is never on its own sky (StarSystem::SkyAt), so its picture would cost a try and its bytes and never be drawn
+	for (int which = 0; which < systemNow.count; which++)
+	{
+		StarSystem::Body const &body = systemNow.bodies[which];
+
+		if (which != systemNow.standsOn && body.used && body.kind != StarSystem::kStar)
+		{
+			unsigned char wears[StarSystem::kPictureNameBytes];
+			StarPictureNearest::PictureOf(body, wears);
+			planetPictures.For(wears);
+
+			// and the clouds' picture, once, for the first body on the sky with an air (THE PICTURE AND THE AIR)
+			if (body.airKind != 0)
+			{
+				planetPictures.For(kCloudWrapName);
+			}
+		}
 	}
 }
 
@@ -2539,6 +2567,15 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			lamp[2] = (float)lit.blue / 255.0f;
 		}
 
+		// A PLANET'S OR A MOON'S PICTURE (planet_picture.h): its record's name when that is one of the pictures the game ships, else the
+		// picture of the type nearest it by size and colour (star_picture_nearest.h, the same function the editor's Sky Map asks), worn round
+		// it as the editor wears a picture (THE PICTURE AND THE AIR, below), in place of its colour. Asked each frame: after the first ask in a
+		// level the answer comes from the loader's own list, and no texture is kept here past this frame, as the level's end lets them go
+		unsigned char wears[StarSystem::kPictureNameBytes];
+		StarPictureNearest::PictureOf(body, wears);
+		texID_t const picture = star ? MISSING_TEXTURE : planetPictures.For(wears);
+		bool const pictured = picture != MISSING_TEXTURE;
+
 		// A GAS GIANT HAS BANDS: a planet wider than 50,000 km (ours are 49,000 km and up; the rocky ones 13,000 km and under). Real in kind;
 		// the line between is picked
 		bool const giant = !star && body.sizeKm > 50000;
@@ -2547,7 +2584,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		bool const coversMost = (which == coverBody);
 
 		// THE PICTURE AND THE AIR (added 2026-12-14 for the AvP port, a proof: skyBodyLook.fxh BodyWears): a planet's or a moon's picture
-		// and clouds' picture where the editor gives them (R_EditorSkyBodyWears; the game has none yet), its picture's ways on its face, and
+		// and clouds' picture where the editor gives them (R_EditorSkyBodyWears), else its record's own picture, its picture's ways on its face, and
 		// its air's numbers by the game's own sum (SunSums::AirLookOf), with its wind's turn: the editor's, else kWindByDefault's
 		float wrapMiddle[4] = {}, wrapEast[4] = {}, airClear[4] = {}, airLoss[4] = {}, cloudLook[4] = {}, airMore[4] = {};
 
@@ -2558,12 +2595,21 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			float middleWay[3], eastWay[3];
 
 			R_EditorSkyBodyWears(device, sky.body, &wrap, &cloudPicture, &cloudTurn);
+			// the game: the record's own picture (planet_picture.h), the editor gives none
+			wrap = (!wrap && pictured) ? Tex_GetTexture(picture) : wrap;
 			SunSums::WayToSunForCamera(view, sky.middle, middleWay);
 			SunSums::WayToSunForCamera(view, sky.east, eastWay);
 			onFace(middleWay, wrapMiddle);
 			onFace(eastWay, wrapEast);
 			wrapMiddle[3] = wrap ? 1.0f : 0.0f;
 			SunSums::AirLookOf(body.airKind, body.airTint, airClear, airLoss, cloudLook, &airMore[1]);
+			// the game's clouds: the one clouds' picture every air wears, as the editor's Sky Map does (kCloudWrapName, above)
+			if (!cloudPicture && airClear[3] > 0.5f)
+			{
+				texID_t const cloudWrap = planetPictures.For(kCloudWrapName);
+				cloudPicture = (cloudWrap != MISSING_TEXTURE) ? Tex_GetTexture(cloudWrap) : 0;
+			}
+
 			cloudLook[3] = (cloudPicture && airClear[3] > 0.5f) ? 1.0f : 0.0f;
 			airMore[0] = cloudTurn;
 			wraps[count] = wrap;

@@ -85,6 +85,7 @@
 #include <math.h>
 #include "chunk_waypoint.hpp"
 #include "texture_relief.h"
+#include "planet_picture.h"
 #include "level_log.h"   // the cap on what one file makes the game's log say (FileLogCapHeld)
 #include "view_switches.h"
 #include "hierarchy_chunk.hpp"
@@ -3029,6 +3030,7 @@ texID_t load_rif_bitmap(char const * fname, BMPN_Flags flags)
 void release_rif_bitmaps()
 {
 	textureRelief.ReleaseAll();
+	planetPictures.ReleaseAll();
 
 	for (size_t i = 0; i < ingameTextureList.size(); i++)
 	{
