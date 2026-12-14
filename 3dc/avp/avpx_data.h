@@ -10,6 +10,8 @@
 
 #include <vector>
 
+#include "ship_record.h"   // a level's ships in the sky (AvPxData_Ships)
+
 // The most water surfaces a level can have; past this, the rest are left out
 int const kAvPxWaterMostSurfaces = 64;
 
@@ -158,6 +160,11 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes);
 // record, if it has one, is read by the load's own reader (SunSettings::Read: the editor's bytes are trusted no more than a file's) and put
 // on, under the same launch words. Only the sun: the water, the falls, the rain and the riders are AvPxData_ReadWaterAgain's or the load's
 void AvPxData_ReadSkyAgain(char const *data, int bytes);
+
+// THE LEVEL'S SHIPS IN THE SKY (AVPXSHIP, ship_record.h; added 2026-12-14 for the AvP port): each one read and kept within the level's
+// limits, its parent a body of the level's star system that its orbit clears, in the records' order; empty with none, or with no star
+// system. For the sky's drawing: their places and facing from ShipRecord::OffsetKm and FacingFor, at the sky's clock
+std::vector<ShipRecord::Ship> const &AvPxData_Ships();
 
 // A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST after the load (Texture Map's import, a picker's pick; Frost's NIT 3 on afaa0a1a): its name, as the list
 // names it, and the image it was loaded as, kept with the level's own (projload.cpp KeepLevelPictures), so the read again finds it as a picture of the level's,

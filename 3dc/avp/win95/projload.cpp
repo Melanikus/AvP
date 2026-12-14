@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-14 for the AvP port:
+//   a level's ships in the sky (AVPXSHIP, 3dc/ship_record.h) are read, held to the level's limits and to their star system, and kept for the
+//   sky's drawing (AvPxData_Ships)
 // Modified 2026-12-12 for the AvP port:
 //   the note on IsARealAIModule says how the reader now treats a slave whose master isn't a master (R-RIF-2)
 //   a placed object's place from its parent, at the level's scale, is held as every place the level gives is (ScaledWithin, level_scale.h)
@@ -5082,6 +5085,97 @@ static void PutOnTheLevelsSystem(char const *file)
 	}
 }
 
+// A LEVEL'S SHIPS IN THE SKY (ship_record.h; added 2026-12-14 for the AvP port): each AVPXSHIP record, as ShipRecord::Read gave it,
+// kept within the level's limits; then, once the star system is on, each ship held to the body it orbits
+static std::vector<ShipRecord::Ship> levelShips;
+static std::vector<int> levelShipRecords;   // each kept ship's record number, for the log
+static long long levelShipBytes = 0, levelShipTriangles = 0;
+static char const *const kShipWhat = "AVPXSHIP, a ship in the sky";
+
+static void ForgetTheShips()
+{
+	std::vector<ShipRecord::Ship>().swap(levelShips);
+	levelShipRecords.clear();
+	levelShipBytes = 0;
+	levelShipTriangles = 0;
+}
+
+// An AVPXSHIP record: read by ShipRecord::Read alone, which takes its bytes as hostile; a ship past the level's limits is left out
+static void TakeShip(char const *file, int record, char const *body, int bytes)
+{
+	if ((int)levelShips.size() >= ShipRecord::kMostShips)
+	{
+		LeftOut(file, record, kShipWhat, "a level has at most " + std::to_string(ShipRecord::kMostShips) + " ships in its sky");
+		return;
+	}
+
+	ShipRecord::Ship ship = {};
+	ShipRecord::Reading const reading = ShipRecord::Read(body, bytes, &ship);
+
+	if (!reading.read)
+	{
+		LeftOut(file, record, kShipWhat, reading.why);
+		return;
+	}
+
+	long long const triangles = (long long)ship.corners.size() / 3;
+
+	if (levelShipBytes + bytes > ShipRecord::kMostAllBytes || levelShipTriangles + triangles > ShipRecord::kMostAllTriangles)
+	{
+		LeftOut(file, record, kShipWhat, "with it the level's ships would be past " + std::to_string(ShipRecord::kMostAllBytes) + " bytes or "
+			+ std::to_string(ShipRecord::kMostAllTriangles) + " triangles together");
+		return;
+	}
+
+	levelShipBytes += bytes;
+	levelShipTriangles += triangles;
+	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + kShipWhat + "): read, \"" + ship.name + "\", "
+		+ std::to_string(ship.points.size() / 3) + " points, " + std::to_string(triangles) + " triangles, picture " + std::to_string(ship.width)
+		+ " x " + std::to_string(ship.height));
+	levelShips.push_back(std::move(ship));
+	levelShipRecords.push_back(record);
+}
+
+// Each ship held to the body it orbits, after the star system is on (PutOnTheLevelsSystem): one that no longer fits it is left out
+static void CheckTheShips(char const *file)
+{
+	for (size_t i = 0; i < levelShips.size(); )
+	{
+		ShipRecord::Ship const &ship = levelShips[i];
+		std::string why;
+
+		if (!levelSystemRead)
+		{
+			why = "the level has no star system for it to be in";
+		}
+		else if (ship.parent >= levelSystem.count || !levelSystem.bodies[ship.parent].used
+			|| strncmp(levelSystem.bodies[ship.parent].name, ship.parentName, StarSystem::kNameBytes) != 0)
+		{
+			why = std::string("the body it orbits, \"") + ship.parentName + "\", isn't at its place in the star system";
+		}
+		else if ((double)ship.closestKm <= (double)levelSystem.bodies[ship.parent].sizeKm / 2.0 + ShipRecord::RadiusMm(ship) / 1000000.0)
+		{
+			why = "its orbit doesn't clear the body it goes round";
+		}
+
+		if (why.empty())
+		{
+			LogString("AvPx data, " + std::string(file) + ": the ship \"" + ship.name + "\" goes round \"" + ship.parentName + "\"");
+			i++;
+			continue;
+		}
+
+		LeftOut(file, levelShipRecords[i], kShipWhat, why);
+		levelShips.erase(levelShips.begin() + (std::ptrdiff_t)i);
+		levelShipRecords.erase(levelShipRecords.begin() + (std::ptrdiff_t)i);
+	}
+}
+
+std::vector<ShipRecord::Ship> const &AvPxData_Ships()
+{
+	return levelShips;
+}
+
 static void ShareTheFallsAndTiles(char const *file, bool withSounds);   // below: the falls' shares and the card's tiles, after the walk
 
 // A LEVEL'S AVPX TABLES FORGOTTEN (avpx_data.h; added 2026-12-06 for the AvP port): at a level's end (Destroy_CurrentEnvironment), before
@@ -5095,6 +5189,7 @@ void AvPxData_ForgetLevel()
 	SunLight_GiveBackSky();
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
 	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
+	ForgetTheShips();          // and its ships (TakeShip reads the next one's)
 	SunLight_SetSystem(0);
 
 	levelPictures.clear();   // the last level's (KeepLevelPictures keeps the next one's)
@@ -5180,6 +5275,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'C': TakeRide(level, file, found.record, found.version, found.body, found.bytes); break;
 				case 'S': TakeSun(file, found.record, found.body, found.bytes); break;
 				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
+				case 'H': TakeShip(file, found.record, found.body, found.bytes); break;
 				case 'P': TakeParent(level, file, found.record, found.item, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
@@ -5285,6 +5381,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	FoldTheLevelsHole(file);
 	PutOnTheLevelsSun(file);
 	PutOnTheLevelsSystem(file);
+	CheckTheShips(file);
 }
 
 // THE WATERFALLS' SHARES AND THE CARD'S TILES, once the water surfaces and the falls are read: at the load (AvPxData_ReadLevel, withSounds true:
@@ -5476,6 +5573,7 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 	levelSunRead = false;
 	levelSystemRead = false;
 	SunLight_SetSystem(0);
+	ForgetTheShips();
 
 	char const *const file = levelFile.c_str();
 
@@ -5495,6 +5593,10 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 			{
 				TakeSystem(file, found.record, found.body, found.bytes);
 			}
+			else if (found.kind == 'H')
+			{
+				TakeShip(file, found.record, found.body, found.bytes);
+			}
 		}
 	}
 
@@ -5504,6 +5606,7 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 	FoldTheLevelsHole(file);
 	PutOnTheLevelsSun(file);
 	PutOnTheLevelsSystem(file);
+	CheckTheShips(file);
 }
 
 // A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST (avpx_data.h). Kept after the load's own, in the order added; the first of a name wins, as LevelImage
