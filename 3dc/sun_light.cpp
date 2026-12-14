@@ -174,8 +174,11 @@ static int systemPulsar = -1;
 // A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; "The 20k pulsar isn't
 // supposed to give light, its beams just flash the atmosphere/shield, that's ok"; "if the pulsar is not aimed at the planet/close to its rays
 // you just see the beacon spinning on a stary sky (much like the blackhole)"): whether the system's sun is its pulsar (StarSystem::SunOf, with
-// no star and no black hole). Then there is no sun's pass and no daylight: the pulsar is drawn by the bodies' pass, its beacon and beams,
-// with no light on the map, and the air shows its colour only as its beams flash it (PulsarSunFlashNow)
+// no star and no black hole). Then there is no daylight: the pulsar is drawn by the bodies' pass, its beacon and beams, with no light on the
+// map, and the air shows its colour only as its beams flash it (PulsarSunFlashNow). THE SKY UNDER IT (changed 2026-12-14, the picks relayed
+// that day: "Full sun pass", "Sky only, no map light"): the sun's pass runs as under any star, for the sky alone (its haze, its horizon's
+// glow, the lattice's and the air's glow, the beams' glow, the banks, and its own disc and halo round the pulsar), and lights nothing on
+// the map (SunLight_ForThisFrame)
 static bool pulsarIsSun = false;
 // LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams, which takes the
 // place of the launch words; and whether its beams are drawn (false: the pulsar alone, no beams). The launch words stay for a record with no pulsar
@@ -976,6 +979,9 @@ bool SunLight_LightsNow()
 	return SunLight_IsOn() && SunLight_HeightNow() > -SunSums::kTwilightEnds;
 }
 
+// How much of the stars a lone pulsar sun's full flash hides (SunLight_StarsShow): half, the pick relayed 2026-12-14 ("Half stay")
+static float const kPulsarFlashHidesStars = 0.5f;
+
 float SunLight_StarsShow()
 {
 	// all of them with no sun, and under a black hole, which gives no light at all (ruled 2026-12-06): the stars are out round it at every
@@ -985,10 +991,11 @@ float SunLight_StarsShow()
 		return 1.0f;
 	}
 
-	// and round a lone pulsar sun, but while a flash of its beams lights the air
+	// and round a lone pulsar sun, and half of them still while a flash of its beams lights the air (changed 2026-12-14, the pick relayed that
+	// day: "Half stay"; it was none at a full flash)
 	if (systemOn && pulsarIsSun)
 	{
-		return 1.0f - PulsarSunFlashNow();
+		return 1.0f - kPulsarFlashHidesStars * PulsarSunFlashNow();
 	}
 
 	// and all of them under a star whose own share (as the level or a launch word set it, SunLight_SetSkyLeft) is a quarter or less: that
@@ -1895,8 +1902,8 @@ static bool PictureIsGood(LPDIRECT3DDEVICE9 device)
 
 bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture)
 {
-	// a lone pulsar sun gives no light, so no sun's pass at all: the night's frame, and the bodies' pass draws the pulsar (SunIsDrawnThisFrame)
-	if (!SunLight_LightsNow() || !PictureIsGood(device) || (systemOn && pulsarIsSun))
+	// a lone pulsar sun runs the pass too, for the sky only (A LONE PULSAR AS THE SUN; its light on the map is none, below)
+	if (!SunLight_LightsNow() || !PictureIsGood(device))
 	{
 		return false;
 	}
@@ -1958,6 +1965,13 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	}
 
 	numbers[7] = (ofBoth > 0.0f) ? ofTheSky / ofBoth : 0.0f;
+
+	// a lone pulsar sun lights nothing on the map, neither by its rays nor by the sky (A LONE PULSAR AS THE SUN): the walls, the ground, the
+	// water and the gun get none of it; the sky above them is drawn as under any star
+	if (systemOn && pulsarIsSun)
+	{
+		numbers[4] = numbers[5] = numbers[6] = 0.0f;
+	}
 
 	// THE SKY'S LOOK for lightSun.psh: which way is up for the camera, and the colours of the horizon, the glow and the disc
 	{
