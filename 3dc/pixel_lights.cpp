@@ -969,15 +969,16 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	}
 
 	// the copy for a body in front of a star system's sun, made now the sun's pass has drawn (THE FRAME FOR A BODY IN FRONT OF THE SUN,
-	// above). With none, the body's face over the sun's disc is its own dark side: said once
-	if (!frameNowForBodies && SunLight_SunCovered() > 0.0f)
+	// above), and for a body in front of another (since 2026-12-14: lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE). With none, the
+	// body's face over the sun's disc is its own dark side, and by day a farther body shows through a nearer one: said once
+	if (!frameNowForBodies && (SunLight_SunCovered() > 0.0f || SunLight_BodiesOverlap()))
 	{
 		frameNowForBodies = CopyTheFrameNow(device, totalWidth, totalHeight);
 
 		if (!frameNowForBodies && !frameNowForBodiesToldNo)
 		{
-			LogString("sun: an eclipse is drawn without the sky on the body in front of the sun, which shows its own dark side there: the frame "
-					  "couldn't be copied (said once)");
+			LogString("sun: a body in front of the sun or of another body is drawn without the sky the frame held behind it (its own dark side "
+					  "over the sun, and by day a farther body through it): the frame couldn't be copied (said once)");
 			frameNowForBodiesToldNo = true;
 		}
 	}
