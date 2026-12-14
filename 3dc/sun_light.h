@@ -2336,6 +2336,13 @@ void SunLight_SetSystem(const StarSystem::System *system);
 // to the card again before the next frame draws them (an edit of one in the level editor, AvPxData_ReadShipsAgain)
 void SunLight_ShipsChanged();
 bool SunLight_SkyBodiesUp();
+// THE SYSTEM THE SKY HOLDS NOW (added 2026-12-14 for the AvP port): the star system SunLight_SetSystem put on, as the game draws it, or null with
+// none on. The level editor puts a system it built on the sky itself, with no read of the level's record, so this is the one that tells which bodies
+// the sky has (AvPxData_ReadShipsAgain holds the ships to it). The pointer is good until the next SunLight_SetSystem
+const StarSystem::System *SunLight_SystemInUse();
+// THE HOME SHIP AS THE GAME HOLDS IT (added 2026-12-14 for the AvP port): the name of the level's home ship while the sky draws from it (a ship
+// the game kept, marked as the home, going round a body of the system on), else an empty text. The level editor's harness says it
+const char *SunLight_HomeShipName();
 // THE NEBULA FROM A SHIP (added 2026-12-14 for the AvP port, asked that day: "Siren me when this is fixed and the nebula shows from the ship"):
 // with a ship as the map's home and a star system on, Sky Map's globe of stars and gas clouds round the system (star_globe.h) drawn as the
 // sky's backdrop, behind everything, its colours only. True when drawn: then it is the sky's stars, and the game's own starfield is not drawn
