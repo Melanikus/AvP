@@ -806,7 +806,9 @@ static float CargoShows()
 	return SunSums::CargoShows(SunSums::AirIsALattice(SunSums::AirOf(AirInUse())), latticeMirror, ThicknessNow());
 }
 
-void SunLight_SkyFill(int *sky)
+// The sky's colour this frame with share: the share of the air's own colour left (SunLight_SkyFill gives AirColourLeft, the clouds their
+// own, SunLight_CloudLight). Under a lone pulsar sun the share is its held flash instead, whatever is given
+static void SkyFillWithShare(int *sky, float share)
 {
 	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
 
@@ -830,8 +832,13 @@ void SunLight_SkyFill(int *sky)
 	{
 		// and under a star left a share of its light, the same share of the sky (sun_light.h, SunLight_SetSkyLeft); under a lone
 		// pulsar the held flash above is that share
-		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : AirColourLeft()));
+		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : share));
 	}
+}
+
+void SunLight_SkyFill(int *sky)
+{
+	SkyFillWithShare(sky, AirColourLeft());
 }
 
 // The light the clouds were last given, for the probe (SunLight_CloudLightWords)
@@ -852,7 +859,11 @@ void SunLight_CloudLight(int *light)
 	}
 	else
 	{
-		SunLight_SkyFill(light);
+		// THE SKY'S CLOUDS IN A DAY ECLIPSE (sun_light.h, SunLight_CloudsLeft; reported 2026-12-14, relayed: "Our clouds dissappear during a
+		// day eclipse"): the sky's colour as the star leaves it, but what a body in front of it takes only until the stars come out, as
+		// just after sunset. The sky's own share (AirColourLeft) is 0 when the star is all covered, and clouds in that colour were none
+		// again; the night rule (a quarter or less of the star's light is a night) stays the sky's
+		SkyFillWithShare(light, (skyLeft > 0.25f) ? SunLight_CloudsLeft() : 0.0f);
 	}
 
 	for (int colour = 0; colour < 3; colour++)

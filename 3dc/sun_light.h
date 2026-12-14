@@ -2227,7 +2227,8 @@ float SunLight_CloudsLeft();
 void SunLight_SkyFill(int *sky);
 
 // The light the sky's clouds are seen in this frame, red green blue, 0 to 255 each (kshape.cpp, THE CLOUDS TAKE THE SKY'S COLOUR): the
-// sky's own colour (SunLight_SkyFill), but under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black
+// sky's own colour (SunLight_SkyFill), but with the clouds' own share of a covered star's light (SunLight_CloudsLeft: in a day eclipse,
+// as just after sunset once the stars are out), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black
 void SunLight_CloudLight(int *light);
 
 // A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b" or
