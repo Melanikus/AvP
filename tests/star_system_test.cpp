@@ -139,7 +139,7 @@ static bool SameBody(const StarSystem::Body &a, const StarSystem::Body &b)
 		&& a.startAngle == b.startAngle && a.closestAngle == b.closestAngle && a.tilt == b.tilt && a.node == b.node && a.axisTilt == b.axisTilt
 		&& a.heat == b.heat && a.realTurn == b.realTurn && memcmp(a.picture, b.picture, StarSystem::kPictureNameBytes) == 0 && a.used == b.used
 		&& a.pulseTurns == b.pulseTurns && a.beams == b.beams && a.airKind == b.airKind && a.airTint == b.airTint
-		&& a.tidalLock == b.tidalLock;
+		&& a.tidalLock == b.tidalLock && a.field == b.field && a.fieldStrength == b.fieldStrength;
 }
 
 static bool SameSystem(const StarSystem::System &a, const StarSystem::System &b)
@@ -197,8 +197,8 @@ static void TestTheGoodRecord()
 	StarSystem::System read;
 	StarSystem::Reading const reading = StarSystem::Read(bytes.data(), (int)bytes.size(), &read);
 
-	Check(bytes.size() == 696, "four bodies are written in 88 + 4 x 152 = 696 bytes (layout 4)");
-	Check(StarSystem::NumberAt(bytes.data(), 0) == 4, "its version is layout 4, breaking number 0");
+	Check(bytes.size() == 728, "four bodies are written in 88 + 4 x 160 = 728 bytes (layout 5)");
+	Check(StarSystem::NumberAt(bytes.data(), 0) == 5, "its version is layout 5, breaking number 0");
 	Check(reading.read && std::string(reading.why).empty() && reading.leftOut == 0, "it is read, with no words and nothing left out");
 	Check(SameSystem(read, system), "every number and name is read back as written");
 	Check(StarSystem::SunOf(read) == 0, "its wider, hotter star is the map's sun");
@@ -236,10 +236,10 @@ static void TestHostileRecords()
 	printf("HOSTILE RECORDS, each left out whole with its words\n");
 
 	char const *const kVersionWords = "too short to hold its version";
-	char const *const kOlderWords = "its layout is older than 4: it has to be updated first (StarSystem::Update)";
+	char const *const kOlderWords = "its layout is older than 5: it has to be updated first (StarSystem::Update)";
 	char const *const kHeaderWords = "too short to hold its header";
 	char const *const kHeaderLength = "its header says a length this AvPx can't read (under this layout's 88 bytes, or over 1024)";
-	char const *const kBodyLength = "it says a body's length this AvPx can't read (under layout 4's 152 bytes, or over 1024)";
+	char const *const kBodyLength = "it says a body's length this AvPx can't read (under layout 5's 160 bytes, or over 1024)";
 	char const *const kCountWords = "it has no bodies, or more than 16";
 	char const *const kPastEnd = "its bodies run past its end";
 	char const *const kNameWords = "its name is empty, doesn't end inside its 32 bytes, or holds a letter that isn't plain";
@@ -278,7 +278,8 @@ static void TestHostileRecords()
 		{ "a header that says 87 bytes, under this layout's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 87); }, kHeaderLength },
 		{ "a header that says 1025 bytes, over the most", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 1025); }, kHeaderLength },
 		{ "a header that says the least number there is", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, INT_MIN); }, kHeaderLength },
-		{ "a body that says 151 bytes, under layout 4's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 151); }, kBodyLength },
+		{ "a body that says 159 bytes, under layout 5's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 159); }, kBodyLength },
+		{ "a body that says 152 bytes, layout 4's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 152); }, kBodyLength },
 		{ "a body that says 148 bytes, layout 3's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 148); }, kBodyLength },
 		{ "a layout-3 body that says 132 bytes, layout 2's", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 132); }, kBodyLength },
 		{ "a body that says 1025 bytes, over the most", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kBodyBytesAt, 1025); }, kBodyLength },
@@ -469,7 +470,7 @@ static void TestTheUnknownSteppedOver()
 	      "a body of a kind this game doesn't know (6) and a moon going round it: both left out, counted 2, the record still read");
 	Check(firstFour, "and the four bodies it knows are read as written");
 
-	// a later layout: version 4, a header of 120 bytes and bodies of 170, each with numbers this game doesn't know after its own
+	// a later layout: version 6, a header of 120 bytes and bodies of 170, each with numbers this game doesn't know after its own
 	std::vector<unsigned char> const four = Bytes(good);
 	int const header = 120, each = 170;
 	std::vector<unsigned char> longer((size_t)(header + 4 * each), 0xEE);
@@ -481,12 +482,12 @@ static void TestTheUnknownSteppedOver()
 		memcpy(longer.data() + header + which * each, four.data() + BodyAt(which), (size_t)StarSystem::kBodyBytes);
 	}
 
-	Put(longer, 0, 4);
+	Put(longer, 0, 6);
 	Put(longer, StarSystem::kHeaderBytesAt, header);
 	Put(longer, StarSystem::kBodyBytesAt, each);
 	reading = StarSystem::Read(longer.data(), (int)longer.size(), &read);
 	Check(reading.read && SameSystem(read, good),
-	      "a later layout (4) with a longer header (120) and longer bodies (170), their new bytes 0xEE: what this layout knows is read as written");
+	      "a later layout (6) with a longer header (120) and longer bodies (170), their new bytes 0xEE: what this layout knows is read as written");
 
 	// A LAYOUT-1 RECORD (the slice-1 proof's maps hold one): its bodies are 100 bytes, and the four numbers at 84 to 99 were spare. UPDATED
 	// (StarSystem::Update) it reads as circles (each farthest point its closest, the closest point's angle 0), each star at our sun's heat, a planet
@@ -507,8 +508,8 @@ static void TestTheUnknownSteppedOver()
 	StarSystem::Updating const firstUpdating = StarSystem::Update(first.data(), (int)first.size(), firstUpdated.data(), (int)firstUpdated.size());
 
 	reading = StarSystem::Read(firstUpdated.data(), firstUpdating.bytes, &read);
-	Check(firstUpdating.done && firstUpdating.fromLayout == 1 && firstUpdating.bytes == StarSystem::BytesFor(4) && StarSystem::NumberAt(firstUpdated.data(), 0) == 4,
-	      "a layout-1 record is updated to layout 4 (version 4, 88 + 4 x 152 bytes)");
+	Check(firstUpdating.done && firstUpdating.fromLayout == 1 && firstUpdating.bytes == StarSystem::BytesFor(4) && StarSystem::NumberAt(firstUpdated.data(), 0) == 5,
+	      "a layout-1 record is updated to layout 5 (version 5, 88 + 4 x 160 bytes)");
 
 	StarSystem::System circles = good;
 
@@ -597,6 +598,9 @@ static bool AllInRange(const StarSystem::System &system, std::string *wrong)
 			&& one.airKind >= 0 && one.airKind <= 37 && one.airTint >= 0 && one.airTint <= 0x00FFFFFF && (!starKind || (one.airKind == 0 && one.airTint == 0))
 			&& (one.airKind != 0 || one.airTint == 0) && (one.kind != 4 || one.parent == -1)
 			&& (one.tidalLock == 0 || (one.tidalLock == 1 && (one.kind == 2 || one.kind == 3) && one.closest > 0))
+			// layout 5 (2026-12-14): a field 0 or 1 and its strength 0 to 10,000, both 0 on any kind but a planet or a moon, and on, at least 1
+			&& one.field >= 0 && one.field <= 1 && one.fieldStrength >= 0 && one.fieldStrength <= 10000
+			&& (one.kind == 2 || one.kind == 3 || (one.field == 0 && one.fieldStrength == 0)) && (one.field == 0 || one.fieldStrength >= 1)
 			&& (one.parent < 0 || 2000LL * one.closest > (long long)system.bodies[one.parent].sizeKm + one.sizeKm);
 
 		if (!good)
@@ -769,6 +773,11 @@ static void TestRandomBytes()
 				bool const lockable = kind == StarSystem::kPlanet || kind == StarSystem::kMoon;
 
 				Put(bytes, at + StarSystem::kTidalLockAt, lockable ? ((next() % 16 == 0) ? 2 : (int)(next() & 1u)) : ((next() % 32 == 0) ? 1 : 0));
+
+				// layout 5's field: a planet's or a moon's 0 or 1 (now and then 2), its strength mostly 1 to 10,000 (now and then 0 or one past);
+				// every other kind's 0 but now and then 1
+				Put(bytes, at + StarSystem::kFieldAt, lockable ? ((next() % 16 == 0) ? 2 : (int)(next() & 1u)) : ((next() % 32 == 0) ? 1 : 0));
+				Put(bytes, at + StarSystem::kFieldStrengthAt, lockable ? ((next() % 16 == 0) ? (int)(next() % 2u) * 10001 : 1 + (int)(next() % 10000)) : 0);
 			}
 
 			for (int number = StarSystem::kStandsOnAt; number + 4 <= (int)bytes.size(); number += 4)
@@ -1453,11 +1462,11 @@ static void TestLayout3()
 	static_assert(k3BodyBytes == StarSystem::kLayout3BodyBytes && k3PulseTurnsAt == StarSystem::kPulseTurnsAt && k3BeamsAt == StarSystem::kBeamsAt
 	              && k3AirKindAt == StarSystem::kAirKindAt && k3AirTintAt == StarSystem::kAirTintAt, "layout 3's places, as the reader has them");
 	static_assert(k3BlackHole == StarSystem::kBlackHole && k3Pulsar == StarSystem::kPulsar, "layout 3's kinds, as the reader has them");
-	static_assert(StarSystem::kMostPulseTurns == 120 && StarSystem::kLayout == 4 && StarSystem::kLayout2BodyBytes == 132, "the flashing limit and the layouts");
+	static_assert(StarSystem::kMostPulseTurns == 120 && StarSystem::kLayout == 5 && StarSystem::kLayout2BodyBytes == 132, "the flashing limit and the layouts");
 
 	// THE SEAM with every writer (the editor builds whole records with Write: star_edit, and the home and pulsar picks read what Write made)
 	{
-		// Write writes layout 4 (since 2026-12-14), each body 152 bytes, layout 3's four new numbers as the Body holds them
+		// Write writes layout 5 (since 2026-12-14), each body 160 bytes, layout 3's four new numbers as the Body holds them
 		StarSystem::System four = GoodSystem();
 
 		four.bodies[1].kind = k3Pulsar;
@@ -1470,8 +1479,8 @@ static void TestLayout3()
 		StarSystem::System back;
 		StarSystem::Reading const backRead = StarSystem::Read(written.data(), (int)written.size(), &back);
 
-		Check(written.size() == (size_t)(StarSystem::kHeaderBytes + 4 * 152) && StarSystem::NumberAt(written.data(), StarSystem::kBodyBytesAt) == 152
-		      && StarSystem::NumberAt(written.data(), 0) == 4, "Write writes layout 4: version 4, each body 152 bytes");
+		Check(written.size() == (size_t)(StarSystem::kHeaderBytes + 4 * 160) && StarSystem::NumberAt(written.data(), StarSystem::kBodyBytesAt) == 160
+		      && StarSystem::NumberAt(written.data(), 0) == 5, "Write writes layout 5: version 5, each body 160 bytes");
 		Check(backRead.read && SameSystem(back, four), "a pulsar's turns and beams and a moon's air and tint, written and read back as they were");
 
 		// a body made fresh (zeroed: memset, as MakeBody does, or Body{}, as the editor's Add does) says 0 for all four
@@ -1491,7 +1500,7 @@ static void TestLayout3()
 		Check(madeRead.read && back.bodies[2].pulseTurns == 0 && back.bodies[2].beams == 0 && back.bodies[2].airKind == 0 && back.bodies[2].airTint == 0
 		      && StarSystem::NumberAt(made.data(), BodyAt(2) + StarSystem::kAirKindAt) == 0, "a body made fresh is written and read with the four at 0 (not said)");
 
-		// a layout-2 record (as an older map holds one), UPDATED, read, written again and read: layout 4, nothing lost
+		// a layout-2 record (as an older map holds one), UPDATED, read, written again and read: layout 5, nothing lost
 		std::vector<unsigned char> const three = Bytes(GoodSystem());
 		std::vector<unsigned char> two((size_t)(StarSystem::kHeaderBytes + 4 * 132), 0);
 
@@ -1515,8 +1524,8 @@ static void TestLayout3()
 		StarSystem::Reading const againRead = StarSystem::Read(rewritten.data(), (int)rewritten.size(), &again);
 
 		Check(twoRead.read && SameSystem(fromTwo, GoodSystem()), "updated, a layout-2 record reads as written, its four new numbers 0");
-		Check(againRead.read && SameSystem(again, fromTwo) && StarSystem::NumberAt(rewritten.data(), 0) == 4 && rewritten.size() == 696,
-		      "written again it is layout 4 (696 bytes), and read back the same: nothing lost");
+		Check(againRead.read && SameSystem(again, fromTwo) && StarSystem::NumberAt(rewritten.data(), 0) == 5 && rewritten.size() == 728,
+		      "written again it is layout 5 (728 bytes), and read back the same: nothing lost");
 	}
 
 	StarSystem::System read;
@@ -1691,7 +1700,7 @@ static void TestTheUpdater()
 	};
 
 	char const *const kHeaderWords = "its header says a length this AvPx can't read (under 88 bytes, or over 1024)";
-	char const *const kBodyWords = "it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1, 132 for layout 2 and 148 for layout 3, or over 1024)";
+	char const *const kBodyWords = "it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1, 132 for layout 2, 148 for layout 3 and 152 for layout 4, or over 1024)";
 	char const *const kCountWords = "it has no bodies, or more than 16";
 
 	std::vector<Row> const rows =
@@ -1699,7 +1708,7 @@ static void TestTheUpdater()
 		{ "3 bytes", [](std::vector<unsigned char> &b) { b.resize(3); }, "too short to hold its version", 0 },
 		{ "a breaking number of 1", [](std::vector<unsigned char> &b) { Put(b, 0, 0x00010002); }, "its breaking number is not 0", 0 },
 		{ "a layout of 0", [](std::vector<unsigned char> &b) { Put(b, 0, 0); }, "its layout is 0", 0 },
-		{ "a layout of 4 (nothing to update)", [](std::vector<unsigned char> &b) { Put(b, 0, 4); }, "it is this layout or a later one already: nothing to update", 0 },
+		{ "a layout of 5 (nothing to update)", [](std::vector<unsigned char> &b) { Put(b, 0, 5); }, "it is this layout or a later one already: nothing to update", 0 },
 		{ "87 bytes", [](std::vector<unsigned char> &b) { b.resize(87); }, "too short to hold its header", 0 },
 		{ "a header of 87", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 87); }, kHeaderWords, 0 },
 		{ "a header of 1025", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 1025); }, kHeaderWords, 0 },
@@ -1952,10 +1961,10 @@ static void TestTidalLock()
 	StarSystem::System read;
 	StarSystem::Reading const reading = StarSystem::Read(bytes.data(), (int)bytes.size(), &read);
 
-	Check(bytes.size() == 696 && StarSystem::NumberAt(bytes.data(), 0) == 4 && StarSystem::NumberAt(bytes.data(), StarSystem::kBodyBytesAt) == 152,
-	      "a locked moon is written in layout 4: 88 + 4 x 152 = 696 bytes (it is " + std::to_string(bytes.size()) + ")");
-	Check(bytes.size() == 696 && StarSystem::NumberAt(bytes.data(), header + moon * 152 + 148) == 1
-	      && StarSystem::NumberAt(bytes.data(), header + giant * 152 + 148) == 0, "its lock is 1 at its byte 148, the giant's 0");
+	Check(bytes.size() == 728 && StarSystem::NumberAt(bytes.data(), 0) == 5 && StarSystem::NumberAt(bytes.data(), StarSystem::kBodyBytesAt) == 160,
+	      "a locked moon is written in layout 5: 88 + 4 x 160 = 728 bytes (it is " + std::to_string(bytes.size()) + ")");
+	Check(bytes.size() == 728 && StarSystem::NumberAt(bytes.data(), header + moon * 160 + 148) == 1
+	      && StarSystem::NumberAt(bytes.data(), header + giant * 160 + 148) == 0, "its lock is 1 at its byte 148, the giant's 0");
 	Check(reading.read && read.bodies[moon].tidalLock == 1 && read.bodies[giant].tidalLock == 0 && SameSystem(read, locked),
 	      "and it is read back as written, the lock with it");
 
@@ -1968,8 +1977,8 @@ static void TestTidalLock()
 	StarSystem::System notUpdated;
 	StarSystem::Reading const threeReading = StarSystem::Read(three.data(), (int)three.size(), &notUpdated);
 
-	Check(updating.done && updating.fromLayout == 3 && updating.bytes == 696 && StarSystem::NumberAt(made.data(), 0) == 4,
-	      std::string("a layout-3 record is updated to layout 4 (") + (updating.why ? updating.why : "") + ")");
+	Check(updating.done && updating.fromLayout == 3 && updating.bytes == 728 && StarSystem::NumberAt(made.data(), 0) == 5,
+	      std::string("a layout-3 record is updated to layout 5 (") + (updating.why ? updating.why : "") + ")");
 	Check(updatedReading.read && SameSystem(updated, GoodSystem()), "every lock 0 and every other number as it was");
 	Check(!threeReading.read && std::string(threeReading.why).find("updated first") != std::string::npos,
 	      std::string("the reader leaves a layout-3 record to be updated first (") + (threeReading.why ? threeReading.why : "") + ")");
@@ -1989,9 +1998,9 @@ static void TestTidalLock()
 		std::vector<unsigned char> hostile = Bytes(GoodSystem());
 		StarSystem::System hostileRead;
 
-		if (hostile.size() == 696)
+		if (hostile.size() == 728)
 		{
-			Put(hostile, header + bad.body * 152 + 148, bad.lock);
+			Put(hostile, header + bad.body * 160 + 148, bad.lock);
 		}
 
 		StarSystem::Reading const hostileReading = StarSystem::Read(hostile.data(), (int)hostile.size(), &hostileRead);
@@ -2005,14 +2014,14 @@ static void TestTidalLock()
 		std::vector<unsigned char> still = Bytes(GoodSystem());
 		StarSystem::System stillRead;
 
-		if (still.size() == 696)
+		if (still.size() == 728)
 		{
 			for (int at : { StarSystem::kClosestAt, StarSystem::kFarthestAt, StarSystem::kTurnAt, StarSystem::kRealTurnAt })
 			{
-				Put(still, header + giant * 152 + at, 0);
+				Put(still, header + giant * 160 + at, 0);
 			}
 
-			Put(still, header + giant * 152 + 148, 1);
+			Put(still, header + giant * 160 + 148, 1);
 		}
 
 		StarSystem::Reading const stillReading = StarSystem::Read(still.data(), (int)still.size(), &stillRead);
