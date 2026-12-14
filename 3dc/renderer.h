@@ -235,12 +235,23 @@ struct EditorWorldTriangle
 	int x0, y0, z0, x1, y1, z1, x2, y2, z2;
 	unsigned int colour;
 	int group = -1;   // -1: none (the default, so a builder that forgets it never makes a group). A group of triangles that follow one another with the same number (0 or more) is drawn inside an occlusion query (R_EditorTriangleGroupPixels says how many of its pixels were seen)
+	// A PICTURE ON IT (added 2026-12-14 for the AvP port; relayed that day about a ship on Sky Map, one colour to a triangle: "Also no textures ?"): -1 for none, the
+	// triangle in its one colour (the default, so every builder before this one draws as it did), or the number of a picture given by R_SetEditorPicture, laid on the
+	// triangle by its corners' places on it (u across, v down: 0 to 1 over the picture, repeated past its edges), each pixel the picture's colour times the triangle's
+	int picture = -1;
+	float u0 = 0.0f, v0 = 0.0f, u1 = 0.0f, v1 = 0.0f, u2 = 0.0f, v2 = 0.0f;
 };
 void R_SetEditorWorldTriangles	(const EditorWorldTriangle *triangles, int count);
 // The level editor's lit and textured views (added 2026-12-14 for the AvP port: "I want to be able to see the sky outside from inside the ship's
 // rif in other modes"): on, the sky is drawn behind the level from any room, sky module or not, and where there is no star system on, Sky Map's
 // globe of stars in the starfield's place. Only the editor sets it; off, the game draws its sky as it always has
 void R_SetEditorSkyBehind(bool on);
+// THE EDITOR'S PICTURES for its triangles (EditorWorldTriangle picture; added 2026-12-14 for the AvP port). Picture number 0 to kEditorMostPictures - 1: width by height
+// ARGB pixels, the top row first, each side 1 to kEditorPictureMostSide. A copy is kept here and sent to the card only when it changes, so it can be given every frame.
+// No pixels (null, or a side of 0 or less) takes the picture away. false, and nothing changed, for a number or a size out of range. EDITOR ONLY: the game never calls it
+int const kEditorMostPictures = 64;
+int const kEditorPictureMostSide = 2048;
+bool R_SetEditorPicture		(int number, const unsigned int *argb, int width, int height);
 // How many pixels of the triangle group with this number were drawn (passed the depth test) in the last frame whose answer has come back: 0 is "hidden" (by the level, or off the screen), -1 is "not known (yet)".
 // One frame late. Editor only: the game never sets a group, so it never asks.
 int R_EditorTriangleGroupPixels(int group);
