@@ -49,6 +49,11 @@ void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
 // round by its wind. false when no ball of the editor's is that body (the game, which has none, then has none of its pictures)
 bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn);
 
+// THE CLOUDS' PICTURE every planet's or moon's air wears in the game: graphics/AvPx/planets/c1.dds, read and checked as a body's own picture is
+// (planet_picture.h), so it counts as one of the level's 16. One for every air is ours (2026-12-14), as the editor's Sky Map wears it; c1, the
+// thick overcast, is the one picked from four (relayed that day: "I liked c1-overcast-thick.png")
+static unsigned char const kCloudWrapName[StarSystem::kPictureNameBytes] = { 'c', '1' };
+
 // The picture's side, in texels. Each texel covers the level's width over this, so a 400 m level gets about 10 cm a texel at the first
 // size. The second is tried if the card won't make the first.
 static const int kPictureSides[2] = { 4096, 2048 };
@@ -1164,6 +1169,12 @@ void SunLight_SetSystem(const StarSystem::System *system)
 		if (which != systemNow.standsOn && body.used && body.kind != StarSystem::kStar)
 		{
 			planetPictures.For(body.picture);
+
+			// and the clouds' picture, once, for the first body on the sky with an air (THE PICTURE AND THE AIR)
+			if (body.airKind != 0)
+			{
+				planetPictures.For(kCloudWrapName);
+			}
 		}
 	}
 }
@@ -2553,6 +2564,13 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			onFace(eastWay, wrapEast);
 			wrapMiddle[3] = wrap ? 1.0f : 0.0f;
 			SunSums::AirLookOf(body.airKind, body.airTint, airClear, airLoss, cloudLook, &airMore[1]);
+			// the game's clouds: the one clouds' picture every air wears, as the editor's Sky Map does (kCloudWrapName, above)
+			if (!cloudPicture && airClear[3] > 0.5f)
+			{
+				texID_t const cloudWrap = planetPictures.For(kCloudWrapName);
+				cloudPicture = (cloudWrap != MISSING_TEXTURE) ? Tex_GetTexture(cloudWrap) : 0;
+			}
+
 			cloudLook[3] = (cloudPicture && airClear[3] > 0.5f) ? 1.0f : 0.0f;
 			airMore[0] = cloudTurn;
 			wraps[count] = wrap;
