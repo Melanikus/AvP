@@ -95,12 +95,12 @@
 			]
 		},
 		{
-			"name": "the memory for more touches isn't counted",
+			"name": "the room for the touches isn't counted",
 			"changes": [
 				{
 					"file": "3dc/avp/alien_ways_map.cpp",
-					"from": "if (!Count(more * sizeof(Touch), &bytesBuilding, limits.mostBytesBuilding) ||",
-					"to": "if (false && !Count(more * sizeof(Touch), &bytesBuilding, limits.mostBytesBuilding) ||"
+					"from": "|| !Count(touchesFound * sizeof(Touch), &bytesBuilding, limits.mostBytesBuilding))",
+					"to": "|| false)"
 				}
 			]
 		},
@@ -441,26 +441,6 @@
 					"file": "3dc/avp/alien_ways_map.cpp",
 					"from": "guess[node] = costHere + (node == static_cast<int>(Polygons()) ? 0.0 : Distance(at, goalAt));",
 					"to": "guess[node] = costHere + (node == static_cast<int>(Polygons()) ? 0.0 : Distance(at, goalAt) * price);"
-				}
-			]
-		},
-		{
-			"name": "the top of the touches' copy isn't checked against the building ceiling (F3)",
-			"changes": [
-				{
-					"file": "3dc/avp/alien_ways_map.cpp",
-					"from": " || old > limits.mostBytesBuilding - bytesBuilding)",
-					"to": ")"
-				}
-			]
-		},
-		{
-			"name": "the top of the touches' copy isn't kept as the most the build needed (F3)",
-			"changes": [
-				{
-					"file": "3dc/avp/alien_ways_map.cpp",
-					"from": "\t\t\t\t\tbytesBuildingTop = std::max(bytesBuildingTop, bytesBuilding + old);\n",
-					"to": ""
 				}
 			]
 		},
