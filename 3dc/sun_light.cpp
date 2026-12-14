@@ -23,6 +23,7 @@
 #include "second_sun.h"
 #include "eclipse_sums.h"
 #include "aurora_sums.h"     // THE AURORA (DrawTheAurora)
+#include "star_globe.h"      // THE NEBULA FROM A SHIP (SunLight_DrawTheNebula)
 #include "star_system.h"
 #include "level_sky.h"       // the launch words that took (LevelSky_LaunchWordsTaken): -renderair= wins over the home's air
 #include "planet_picture.h"   // a planet's or a moon's own picture (THE PICTURE AND THE AIR)
@@ -1530,6 +1531,11 @@ void SunLight_SetSystem(const StarSystem::System *system)
 			}
 		}
 	}
+}
+
+bool SunLight_DrawTheNebula(IDirect3DDevice9 *device)
+{
+	return systemOn && device && HomeShipNow() >= 0 && StarGlobe_Draw(device, StarSystem::GlobeSeedOf(systemNow), true);
 }
 
 bool SunLight_SkyBodiesUp()

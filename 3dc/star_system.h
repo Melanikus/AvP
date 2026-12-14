@@ -1382,6 +1382,21 @@ namespace StarSystem
 		return lamp;
 	}
 
+	// THE SYSTEM'S OWN NUMBER (moved 2026-12-14 from the level editor's Sky Map, SkyMapBalls_Seed, so the game's sky round a ship draws the
+	// same stars and gas clouds as Sky Map draws round the system: star_globe.h): FNV-1a over the bytes of its name, the same every run
+	inline uint32_t GlobeSeedOf(const System &system)
+	{
+		uint32_t seed = 2166136261u;
+		size_t const length = strnlen(system.name, sizeof(system.name));
+
+		for (size_t i = 0; i < length; i++)
+		{
+			seed = (seed ^ (uint8_t)system.name[i]) * 16777619u;
+		}
+
+		return seed;
+	}
+
 	// THE SUN OF THE MAP: the star that gives the map the most light (LightOf) where the map is as the clock starts (ClockAt with no time
 	// gone), the first of the brightest; picked once for a system, as it starts, and kept. It lights the map and casts its shadows (ruled
 	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none. eye: where the

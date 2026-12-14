@@ -2291,6 +2291,11 @@ void SunLight_SetSystem(const StarSystem::System *system);
 // to the card again before the next frame draws them (an edit of one in the level editor, AvPxData_ReadShipsAgain)
 void SunLight_ShipsChanged();
 bool SunLight_SkyBodiesUp();
+// THE NEBULA FROM A SHIP (added 2026-12-14 for the AvP port, asked that day: "Siren me when this is fixed and the nebula shows from the ship"):
+// with a ship as the map's home and a star system on, Sky Map's globe of stars and gas clouds round the system (star_globe.h) drawn as the
+// sky's backdrop, behind everything, its colours only. True when drawn: then it is the sky's stars, and the game's own starfield is not drawn
+// over it (d3d_render.cpp D3D_DrawBackdrop). False with no ship home, no system, or a globe that couldn't be drawn: the sky as it was
+bool SunLight_DrawTheNebula(IDirect3DDevice9 *device);
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether every star of the system but the sun lights
 // the map, whether the second sun casts its own shadows (when it doesn't, it gives the soft light of the stars after it), and how many times
 // as strongly they light it, 1 to 100 (anything else, or a number that isn't one, is 1). All three as they start unless second_sun.h's
