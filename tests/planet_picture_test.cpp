@@ -325,7 +325,7 @@ static void CheckTheName()
 	Check(PlanetPicture_FileName(&Field("m1")[0], &fileName) && fileName == "graphics/AvPx/planets/m1.dds", "\"m1\" is graphics/AvPx/planets/m1.dds");
 
 	// ONLY OUR OWN NAMES (star_picture_nearest.h, Tao 3): each picture the game ships gives its file, and the file's name is made from our copy
-	bool everyOne = StarPictureNearest::kShippedCount == 10;
+	bool everyOne = StarPictureNearest::kShippedCount == 42;
 
 	for (int i = 0; i < StarPictureNearest::kShippedCount; i++)
 	{
@@ -334,7 +334,7 @@ static void CheckTheName()
 			&& fileName == std::string("graphics/AvPx/planets/") + ours + ".dds";
 	}
 
-	Check(everyOne, "each of the 10 pictures the game ships, p1 to p5, m1 to m4 and c1, gives its file, by our own copy of its name");
+	Check(everyOne, "each of the 42 pictures the game ships (p1 to p5, m1 to m4, the 31 of the kinds of several, c1 and c4) gives its file, by our own copy of its name");
 
 	// each of these must make no file at all, and leave the name as it was: names that aren't good, and good names that aren't ours
 	std::string const longest(31, 'z');

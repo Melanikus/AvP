@@ -5836,32 +5836,52 @@ static void FillTheBackdrop(int colour)
 	}
 }
 
+static bool EditorLaterViewIsAllSky();   // below, beside the level editor's hidden blocks
+
+// THE BACKDROP'S WAY (a proof, added 2026-12-14): what the last D3D_DrawBackdrop did, in words, so a test or the editor can say whether a
+// view's sky reached the level's clouds (RenderSky) or its stars, or why not. Only ever one of the words below
+static char const *backdropWay = "not drawn yet";
+
+char const *D3D_BackdropWay()
+{
+	return backdropWay;
+}
+
 void D3D_DrawBackdrop(void)
 {
+	backdropWay = "a cheat's own";
+
 	if (TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE)
 		return;
 
 	// AvPx's echo mode for the Alien (echo_sense.h): black behind everything, every frame, and no sky or stars, so only what a sound lights shows
 	if (EchoSense_IsShowing())
 	{
+		backdropWay = "echo";
 		FillTheBackdrop(0);
 		return;
 	}
 
 	if (WireFrameMode)
 	{
+		backdropWay = "wire frame";
    		FillTheBackdrop(0);
 		return;
 	}
 	else if (ShowDebuggingText.Tears)
 	{
+		backdropWay = "tears";
 		FillTheBackdrop((63<<5));
 		return;
 	}
 
-	bool needToDrawBackdrop = false;
+	// THE LEVEL EDITOR'S GROUND INSET IS ALL SKY (added 2026-12-14 for the AvP port, his report of the inset all black but the sun: "why is
+	// the sky black on sun like planet and earth like atmosphere?"): a view drawn after the main one that hides every room is the home's sky
+	// seen from its ground, so its backdrop is painted whatever room its eye stands in. Below, the game's own rule: only while a room with sky
+	// is seen, as it always was (our choice, so a player's view in a closed room stays as the level has it)
+	bool needToDrawBackdrop = EditorLaterViewIsAllSky();
 
-	int numOfObjects = NumActiveBlocks;
+	int numOfObjects = needToDrawBackdrop ? 0 : NumActiveBlocks;
 	while (numOfObjects--)
 	{
 		DISPLAYBLOCK *objectPtr = ActiveBlockList[numOfObjects];
@@ -5879,14 +5899,17 @@ void D3D_DrawBackdrop(void)
 		// them, or else the moving clouds. The console can give the sky a colour and switch the stars and the clouds each on its own, and a
 		// sun switched on gives a day's sky unless one was typed. The colour is only for a plain view: a vision mode keeps its own black.
 		FillTheBackdrop(CurrentVisionMode == VISION_MODE_NORMAL ? SkyLook_Colour() : 0);
+		backdropWay = "sky, plain";
 
 		if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0, false))
 		{
+			backdropWay = "sky, stars";
 			RenderStarfield();
 		}
 
 		if (SkyLook_Shows(skyCloudsAsked, !LevelHasStars, true))
 		{
+			backdropWay = (backdropWay[5] == 's') ? "sky, stars and clouds" : "sky, clouds";
 	  		RenderSky();
 		}
 		return;
@@ -5895,9 +5918,12 @@ void D3D_DrawBackdrop(void)
 	// if the player is outside the environment, clear the screen!
 	if (!playerPherModule)
 	{
+		backdropWay = "no sky module seen; outside the level";
 		FillTheBackdrop(0);
 		return;
 	}
+
+	backdropWay = "no sky module seen; inside the level";
 
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
 
@@ -8846,6 +8872,13 @@ void R_SetEditorHiddenBlocks(const struct displayblock *const *blocks, int count
 
 	std::sort(editorHiddenBlocks.begin(), editorHiddenBlocks.end());
 	EditorHiddenCount = (int)editorHiddenBlocks.size() + (everyPlacedObject ? 1 : 0) + (everyModule ? 1 : 0);
+}
+
+// True while the view drawn is a later one (the level editor's ground inset: R_EditorClearBox) and every room is hidden in it (R_SetEditorHiddenBlocks):
+// what it shows is the sky alone (D3D_DrawBackdrop). Never in the game, which draws no later view
+static bool EditorLaterViewIsAllSky()
+{
+	return editorLaterViewThisFrame && editorHideEveryModule;
 }
 
 bool EditorBlockIsHidden(const DISPLAYBLOCK *block)

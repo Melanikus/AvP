@@ -78,7 +78,7 @@ enum
 
 // The sun's pass reads one picture more, on the sampler after the last of those: the game's cloud picture (lightSun.psh)
 static const int kSamplerSunClouds = kNumSamplers;
-extern texID_t CloudyImageNumber;   // avp/win95/d3d_hud.cpp
+texID_t SkyCloudsPicture();   // avp/win95/d3d_hud.cpp: THE SKY'S CLOUDS, ours (d3d_hud.h)
 
 // THE FRAME AS IT IS, FOR A BLACK HOLE'S BENDING (added 2026-12-06 for the AvP port). A black hole bends the light of the sky behind it
 // (shaders/lightBend.fxh): a pixel near it shows what lies a little way off across the sky. The surface pictures can't give that, as a
@@ -900,11 +900,11 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	ReadPicture(device, kSamplerTotals, sunPicture);
 	ReadPicture(device, kSamplerMask, skyPicture);
 
-	// the game's own cloud picture for the clouds in a lattice (sunPass.fxh, CLOUDS IN THE LATTICE): tiled and smoothed. It is an
+	// the sky's cloud picture (d3d_hud.h THE SKY'S CLOUDS: ours) for the clouds in a lattice (sunPass.fxh, CLOUDS IN THE LATTICE): tiled and smoothed. It is an
 	// ordinary texture, never drawn on, so it can stay on its sampler after the pass. It is put on the card directly, so the game's
 	// own R_SetTexture, which remembers what it last put on each of the first 8 samplers (kMaxTextureStages), this one among them,
 	// is told to forget this one: otherwise it could skip a texture later, thinking it was already on
-	device->SetTexture(kSamplerSunClouds, Tex_GetTexture(CloudyImageNumber));
+	device->SetTexture(kSamplerSunClouds, Tex_GetTexture(SkyCloudsPicture()));
 	R_ForgetTexture(kSamplerSunClouds);
 	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
 	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);

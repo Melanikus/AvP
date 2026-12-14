@@ -59,6 +59,15 @@ extern texID_t SpecialFXImageNumber;
 extern texID_t SmokyImageNumber;
 extern texID_t ChromeImageNumber;
 extern texID_t CloudyImageNumber;
+
+// THE SKY'S CLOUDS (added 2026-12-14 for the AvP port): a level with no stars draws moving clouds (kshape.cpp RenderSky, and the sun pass's
+// clouds in a lattice, pixel_lights.cpp). AvPx draws OUR picture there, made for it (tools/rimpng tosky, sky_maker.h), by this one name of
+// ours: nothing from a level or a player names it. The game's own cloudy.RIM keeps its other uses (mirrors, waterfalls, explosions, trails).
+// If our file isn't there, the sky's clouds are the game's own cloudy.RIM, as before (ours, 2026-12-14). SkyCloudsPicture: the one to draw
+char const kSkyCloudsFile[] = "graphics/AvPx/sky/clouds.rim";
+extern texID_t SkyCloudsImageNumber;   // ours, or MISSING_TEXTURE when its file isn't there
+texID_t SkyCloudsPicture();
+char const *SkyClouds_From();          // in words, for the editor's state line: which picture the sky's clouds are
 extern texID_t BurningImageNumber;
 extern texID_t HUDFontsImageNumber;
 extern texID_t PredatorVisionChangeImageNumber;
