@@ -98,7 +98,7 @@ static bool Same(ShipRecord::Ship const &a, ShipRecord::Ship const &b)
 		&& a.apparent == b.apparent && a.home == b.home && a.stepMm == b.stepMm && a.width == b.width && a.height == b.height && a.points == b.points
 		&& a.corners == b.corners && a.places == b.places && a.palette == b.palette && a.pixels == b.pixels
 		&& a.roomsRoll == b.roomsRoll && a.roomsPitch == b.roomsPitch && a.roomsYaw == b.roomsYaw && a.roomsX == b.roomsX && a.roomsY == b.roomsY
-		&& a.roomsZ == b.roomsZ;
+		&& a.roomsZ == b.roomsZ && (a.size == 0 ? 1000 : a.size) == (b.size == 0 ? 1000 : b.size);
 }
 
 // left out, with these words in the reason
@@ -149,6 +149,10 @@ static void TestTheReader()
 	Broken(ShipRecord::kRoomsXAt, 10000001, "middle", "the rooms' middle past 10 km along x");
 	Broken(ShipRecord::kRoomsZAt, -10000001, "middle", "the rooms' middle past 10 km along -z");
 	Broken(ShipRecord::kRoomsYAt, -2147483647 - 1, "middle", "the rooms' middle at the least number there is");
+	Broken(ShipRecord::kSizeAt, 99, "size", "a size under a tenth");
+	Broken(ShipRecord::kSizeAt, 10001, "size", "a size over ten times");
+	Broken(ShipRecord::kSizeAt, 0, "size", "a size of 0");
+	Broken(ShipRecord::kHeaderBytesAt, 168, "header", "a layout 3 header without its size");
 	Broken(ShipRecord::kHeaderBytesAt, 141, "header", "a header not a multiple of 4");
 	Broken(ShipRecord::kHeaderBytesAt, 2000000000, "header", "a header past the record");
 	Broken(ShipRecord::kNameAt, 0, "name", "no name");
@@ -257,6 +261,7 @@ static void TestTheReader()
 		turned.roomsX = 10000000;
 		turned.roomsY = -2500;
 		turned.roomsZ = -10000000;
+		turned.size = 10000;
 		std::vector<unsigned char> const turnedBytes = Bytes(turned);
 		ShipRecord::Ship turnedRead = {};
 		ShipRecord::Reading const turnedReading = ShipRecord::Read(turnedBytes.data(), (int)turnedBytes.size(), &turnedRead);
@@ -269,11 +274,13 @@ static void TestTheReader()
 		ShipRecord::Ship secondRead = {};
 		secondRead.roomsYaw = 7;
 		secondRead.roomsX = 7;
+		secondRead.size = 7;
 		ShipRecord::Reading const secondReading = ShipRecord::Read(second.data(), (int)second.size(), &secondRead);
-		Check(secondReading.read && Same(homeShip, secondRead), std::string("a layout 2 record is read, its rooms unturned at the model's middle (") + secondReading.why + ")");
+		Check(secondReading.read && Same(homeShip, secondRead) && secondRead.size == 1000,
+			std::string("a layout 2 record is read, its rooms unturned at the model's middle, at its size as made (") + secondReading.why + ")");
 
 		std::vector<unsigned char> secondLong = second;
-		secondLong.insert(secondLong.begin() + ShipRecord::kLayout2HeaderBytes, 24, 0x5A);
+		secondLong.insert(secondLong.begin() + ShipRecord::kLayout2HeaderBytes, ShipRecord::kHeaderBytes - ShipRecord::kLayout2HeaderBytes, 0x5A);
 		StarSystem::PutNumber(secondLong.data(), ShipRecord::kHeaderBytesAt, ShipRecord::kHeaderBytes);
 		ShipRecord::Ship secondLongRead = {};
 		Check(ShipRecord::Read(secondLong.data(), (int)secondLong.size(), &secondLongRead).read && Same(homeShip, secondLongRead),
@@ -328,6 +335,8 @@ static void TestTheReader()
 		{
 			fine = fine && mm >= -10000000 && mm <= 10000000;
 		}
+
+		fine = fine && got.size >= 100 && got.size <= 10000;
 
 		for (unsigned short corner : got.corners)
 		{
@@ -554,6 +563,14 @@ static void TestTheSums()
 		Check(moved.x == 5.0 && moved.y == 994.0 && moved.z == -2993.0,
 			"the rooms rolled 90: the level's east goes to the belly, exactly, then the middle is added: "
 			+ std::to_string(moved.x) + ", " + std::to_string(moved.y) + ", " + std::to_string(moved.z));
+
+		// THE SIZE: the radius and the step grow with it; 0 (a Ship made in code) is the size as made
+		ShipRecord::Ship grown = home;
+		grown.size = 1500;
+		ShipRecord::Ship asMade = home;
+		asMade.size = 0;
+		Check(fabs(ShipRecord::RadiusMm(grown) - 1.5 * ShipRecord::RadiusMm(asMade)) < 1e-6 && ShipRecord::MmPerStep(grown) == 1.5 * home.stepMm
+			&& ShipRecord::MmPerStep(asMade) == (double)home.stepMm, "the size 1.5: the radius and a step's millimetres 1.5 times the size as made");
 
 		ShipRecord::Ship notQuarter = home;
 		notQuarter.roomsYaw = 4500;

@@ -28,6 +28,10 @@
 // turn is refused. Then where the rooms' middle (the level's 0, 0, 0) sits in the model, in millimetres along the model's x, y and z.
 // All six at 0 is how layouts 1 and 2 put the rooms: the level's east the model's right, its up away from the belly, its north the nose,
 // its middle the model's middle (RoomsToModel). A record of layout 1 or 2 reads them as 0.
+// Then the ship's size, in thousandths of the size its points and step make (asked for as "Grow the ship to fit": a map's rooms can be
+// longer than the model), so the hull can be grown or shrunk round its middle to hold them; the rooms themselves never change. Every sum
+// of the hull's size takes it (MmPerStep): its radius, so its size in the sky, and where its points are drawn. A record of layout 1 or 2
+// reads it as 1000, the size as made.
 //
 // THE MODEL'S OWN WAYS are a shape file's: x, y down, z, with its nose toward -z (the side Blender's front view looks at), so its right
 // side is toward -x. With its three angles at 0 a ship flies nose first with its belly (+y) toward its parent, and so keeps the same
@@ -82,7 +86,8 @@ namespace ShipRecord
 	int const kRoomsXAt = 156;           // and where the level's middle is in the model, in millimetres
 	int const kRoomsYAt = 160;
 	int const kRoomsZAt = 164;
-	int const kHeaderBytes = 168;
+	int const kSizeAt = 168;             // and the ship's size, in thousandths of the size as made (MmPerStep)
+	int const kHeaderBytes = 172;
 
 	// One ship's limits. The points and triangles are a shape file's (the game refuses a shape with more); the picture is the largest
 	// the editor's imports make
@@ -95,6 +100,7 @@ namespace ShipRecord
 	int const kMostHalfTurn = 18000;     // the facing's angles: -180 to 180 degrees
 	int const kQuarterTurn = 9000;       // the rooms' turns are whole quarter turns: -180, -90, 0, 90 or 180 degrees
 	int const kMostRoomsMm = 10000000;   // the rooms' middle is at most 10 km from the model's, along each axis
+	int const kLeastSize = 100, kMostSize = 10000, kSizeAsMade = 1000;   // the size: a tenth to ten times the size as made
 	int const kLeastApparent = 1, kMostApparent = 4500;
 	int const kDefaultApparent = 100;    // 1 degree, about 16 pixels (chosen 2026-12-14: "1 degree, ~16 px")
 	int const kMostStep = 100000;
@@ -116,6 +122,7 @@ namespace ShipRecord
 		int home;                        // 1: the map stands on this ship (layout 2), else 0
 		int roomsRoll, roomsPitch, roomsYaw; // the level's rooms in the model (layout 3, RoomsToModel), else 0
 		int roomsX, roomsY, roomsZ;
+		int size;                        // thousandths of the size as made (layout 3), else 1000; 0 in a Ship made in code is taken as 1000
 		int stepMm;
 		int width, height;
 		std::vector<int16_t> points;     // x, y, z for each point, in steps
@@ -213,6 +220,11 @@ namespace ShipRecord
 				{
 					return refuse("its rooms' middle is too far from the model's");
 				}
+			}
+
+			if (!StarSystem::Between(number(kSizeAt), kLeastSize, kMostSize))
+			{
+				return refuse("its size is not a tenth to ten times its size as made");
 			}
 		}
 
@@ -319,6 +331,7 @@ namespace ShipRecord
 		ship->roomsX = (layout >= 3) ? number(kRoomsXAt) : 0;
 		ship->roomsY = (layout >= 3) ? number(kRoomsYAt) : 0;
 		ship->roomsZ = (layout >= 3) ? number(kRoomsZAt) : 0;
+		ship->size = (layout >= 3) ? number(kSizeAt) : kSizeAsMade;
 		ship->stepMm = number(kStepAt);
 		ship->width = width;
 		ship->height = height;
@@ -392,6 +405,7 @@ namespace ShipRecord
 		put(kRoomsXAt, ship.roomsX);
 		put(kRoomsYAt, ship.roomsY);
 		put(kRoomsZAt, ship.roomsZ);
+		put(kSizeAt, ship.size == 0 ? kSizeAsMade : ship.size);
 
 		auto halves = [](unsigned char *to, const auto &list) {
 			for (size_t i = 0; i < list.size(); i++)
@@ -427,7 +441,14 @@ namespace ShipRecord
 		return -1;
 	}
 
-	// The model's farthest point from its own middle, in millimetres
+	// MILLIMETRES IN ONE STEP OF A POINT, the ship's size taken in (layout 3): every sum of where the hull's points are, or how big it is, uses
+	// this. A size of 0 (a Ship made in code) is the size as made
+	inline double MmPerStep(const Ship &ship)
+	{
+		return (double)ship.stepMm * (ship.size == 0 ? (double)kSizeAsMade : (double)ship.size) / (double)kSizeAsMade;
+	}
+
+	// The model's farthest point from its own middle, in millimetres, at its size
 	inline double RadiusMm(const Ship &ship)
 	{
 		double most = 0.0;
@@ -439,7 +460,7 @@ namespace ShipRecord
 			most = square > most ? square : most;
 		}
 
-		return sqrt(most) * ship.stepMm;
+		return sqrt(most) * MmPerStep(ship);
 	}
 
 	// How wide the ship is drawn, in degrees of sky, seen from this far: its true width, but never less than its apparent size
