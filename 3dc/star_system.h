@@ -442,8 +442,8 @@ namespace StarSystem
 	//     0 to kMostAngle, and its tilts kLeastTilt to kMostTilt; a star's heat (and a pulsar's) is kLeastHeat to kMostHeat, and a black hole's, a
 	//     planet's or a moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood); a pulsar's turns are 1 to 120 and
 	//     its beams 0 or 1, and every other kind's are 0; its air is 0 to kMostAir and its tint 0 to kMostTint, both 0 for a star, a black hole
-	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); one black hole and one pulsar
-	//     at most;
+	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); one black hole at most, and
+	//     any number of pulsars (changed 2026-12-14 from one at most);
 	//   - every body going round the middle clears every body standing still there, by the same sum as a parent (once all are read, as
 	//     either may come first);
 	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star, a black hole or a pulsar), and it
@@ -781,10 +781,9 @@ namespace StarSystem
 				return refuse("a system has one black hole at most: it is the sun");
 			}
 
-			if (pulsars > 1)
-			{
-				return refuse("a system has one pulsar at most");
-			}
+			// ANY NUMBER OF PULSARS (changed 2026-12-14; it was one at most). Asked that day, 07:02 (process-log.md line 5391): "Pulsar,
+			// blackholes, stars are all the same right, just different shaders, there should be no rule preventing any of them single or in
+			// pairs...". The sky draws each one turning at its own rate (sun_light.cpp, THE PULSARS)
 		}
 
 		// A BODY GOING ROUND THE MIDDLE CLEARS EVERY BODY STANDING STILL THERE, by the same sum a body clears its parent with (from middle to
@@ -1383,10 +1382,26 @@ namespace StarSystem
 		return lamp;
 	}
 
+	// THE SYSTEM'S OWN NUMBER (moved 2026-12-14 from the level editor's Sky Map, SkyMapBalls_Seed, so the game's sky round a ship draws the
+	// same stars and gas clouds as Sky Map draws round the system: star_globe.h): FNV-1a over the bytes of its name, the same every run
+	inline uint32_t GlobeSeedOf(const System &system)
+	{
+		uint32_t seed = 2166136261u;
+		size_t const length = strnlen(system.name, sizeof(system.name));
+
+		for (size_t i = 0; i < length; i++)
+		{
+			seed = (seed ^ (uint8_t)system.name[i]) * 16777619u;
+		}
+
+		return seed;
+	}
+
 	// THE SUN OF THE MAP: the star that gives the map the most light (LightOf) where the map is as the clock starts (ClockAt with no time
 	// gone), the first of the brightest; picked once for a system, as it starts, and kept. It lights the map and casts its shadows (ruled
-	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none
-	inline int SunOf(const System &system)
+	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none. eye: where the
+	// map is, in the system's frame, when it is not on the body it stands on (a ship as the home: ship_record.h HomeGroundAt); null for the body's
+	inline int SunOf(const System &system, const Way *eye = nullptr)
 	{
 		// a black hole is the sun whenever the system has one (layout 3: it may be nothing else), however bright its stars are
 		for (int which = 0; which < system.count; which++)
@@ -1402,7 +1417,7 @@ namespace StarSystem
 
 		PlacesAt(system, clock, places);
 
-		Ground const ground = GroundAt(system, clock, places);
+		Way const where = eye ? *eye : GroundAt(system, clock, places).eye;
 		int sun = -1;
 		double most = 0.0;
 
@@ -1415,7 +1430,7 @@ namespace StarSystem
 				continue;
 			}
 
-			double const light = LightOf(one, Length(Minus(places[which], ground.eye)));
+			double const light = LightOf(one, Length(Minus(places[which], where)));
 
 			if (sun < 0 || light > most)
 			{
@@ -1425,10 +1440,24 @@ namespace StarSystem
 		}
 
 		// A LONE PULSAR (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"): with no star and no black hole,
-		// the pulsar is the sun. Beside a star it never is: about 20 km across, it gives next to no light
-		for (int which = 0; which < system.count && sun < 0; which++)
+		// the pulsar is the sun. Beside a star it never is: about 20 km across, it gives next to no light. With two or more and no star (2026-12-14:
+		// a system may have any number of pulsars), the one giving the map the most light, the first of the brightest, as among stars
+		for (int which = 0; which < system.count && (sun < 0 || system.bodies[sun].kind == kPulsar); which++)
 		{
-			sun = (system.bodies[which].used && system.bodies[which].kind == kPulsar) ? which : -1;
+			Body const &one = system.bodies[which];
+
+			if (!one.used || one.kind != kPulsar)
+			{
+				continue;
+			}
+
+			double const light = LightOf(one, Length(Minus(places[which], where)));
+
+			if (sun < 0 || light > most)
+			{
+				sun = which;
+				most = light;
+			}
 		}
 
 		return sun;

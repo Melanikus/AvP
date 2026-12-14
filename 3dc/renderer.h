@@ -226,6 +226,10 @@ void R_SetEditorWorldLines		(const EditorWorldLine *lines, int count);
 // in the same last drawing of a frame as the lines (R_SetEditorWorldLines), a little before them, compared with the level's depth (a wall hides one behind it) and not written into it, with the same
 // small pull toward the camera so a triangle lying in a wall's own plane shows over it. EDITOR ONLY: the game never calls this, and with no triangles set no game draw path does anything different.
 // Added 2026-11-16 by Melanikus (Drake) for the AvP port (the level editor's light markers and Stability faces, which inteng draws as filled flat polygons).
+// A SOLID MODEL'S triangles (Modified 2026-12-14 for the AvP port: the level editor's ships on Sky Map drew their far side over their near one): with this
+// group they write their depth, so the model hides itself. Any other group is drawn against the depth, writing none
+int const kEditorSolidGroup = -2;
+
 struct EditorWorldTriangle
 {
 	int x0, y0, z0, x1, y1, z1, x2, y2, z2;

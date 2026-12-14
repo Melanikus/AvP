@@ -19,6 +19,7 @@
 #ifndef SUN_LIGHT_H
 #define SUN_LIGHT_H
 
+#include <float.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -618,6 +619,57 @@ namespace SunSums
 	// Then 11, twelve times (asked: "white glow at night"): the hot inner gas is past full in all three colours and shows white, while
 	// the cooler outer gas, with no blue in it, stays the colour of fire
 	float const kHoleNightBrighter = 11.0f;
+
+	// THE CLOUDS UNDER A BLACK HOLE (added 2026-12-14 for the AvP port; reported that day, relayed: "Also I see no clouds when picking other
+	// atmospheres?", then "It's the blackhole, if I switch to 2 stars or star+ pulsar I see clouds again"). A hole lights nothing on the map
+	// (ruled 2026-12-06: "blackholes light up nothing"), so the sky under it is black. The clouds take the sky's colour (kshape.cpp, THE
+	// CLOUDS TAKE THE SKY'S COLOUR), so they went black too, and since they are ADDED over the sky, black clouds are no clouds at all.
+	// So the clouds are seen in the glow of the hole's gas instead (our choice, 2026-12-14: they are high in the sky, as the gas is): the
+	// colour of the gas half way out on its disc (kHoleGasMiddle: the middle of holeLook.fxh's kGasHot and kGasCool) times the hole's own
+	// colour, its brightest part kHoleLightsClouds of full, and only while the hole is up. The map itself still gets no light from it.
+	float const kHoleLightsClouds = 0.5f;
+
+	// THE CLOUDS IN A DAY ECLIPSE, DIM (reported 2026-12-14, relayed: "Our clouds dissappear during a day eclipse"; asked that day, of how
+	// they should look then: "Dim"). The clouds take the sky's colour as the star leaves it (SunLight_CloudLight), but a body in front of
+	// the star takes from them only down to kEclipseCloudsLeast of the uncovered sky's light, reached when it is all covered: so a total
+	// eclipse leaves them dim, never gone. A quarter is our pick (2026-12-14): the night rule's own edge, where a sky turns to night.
+	float const kEclipseCloudsLeast = 0.25f;
+
+	// The share of the uncovered sky's light the clouds keep with starsLeft of the stars' light left uncovered, 0 to 1: kEclipseCloudsLeast
+	// all covered, 1 none, straight between. A starsLeft that is not a number counts as none covered
+	inline float CloudsInAnEclipse(float starsLeft)
+	{
+		float const left = (starsLeft >= 0.0f) ? ((starsLeft < 1.0f) ? starsLeft : 1.0f) : (starsLeft < 0.0f) ? 0.0f : 1.0f;
+
+		return kEclipseCloudsLeast + (1.0f - kEclipseCloudsLeast) * left;
+	}
+	float const kHoleGasMiddle[3] = { 1.0f, 0.5665f, 0.21f };
+
+	// The light on the clouds under a black hole, red green blue, 0 to 255 each (THE CLOUDS UNDER A BLACK HOLE, above). holeColour: the
+	// hole's disc colour, three numbers of 0 or more (only their hue counts here); up: how much of the hole is up, 0 to 1 (0 when it has
+	// set). A colour with no light in it, or numbers that are not numbers, give no light
+	inline void HoleCloudLight(const float *holeColour, float up, int *light)
+	{
+		float lit[3];
+		float brightest = 0.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			// written so a value that is not a number counts as none
+			lit[colour] = (holeColour[colour] > 0.0f) ? holeColour[colour] * kHoleGasMiddle[colour] : 0.0f;
+			brightest = (lit[colour] > brightest) ? lit[colour] : brightest;
+		}
+
+		float const upKept = (up > 1.0f) ? 1.0f : (up > 0.0f) ? up : 0.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			// a colour past any real one (brightest is infinite) gives none too: lit / brightest is not a number there
+			float const share = (brightest > 0.0f && brightest <= FLT_MAX) ? lit[colour] / brightest : 0.0f;
+
+			light[colour] = (int)(255.0f * kHoleLightsClouds * upKept * share + 0.5f);
+		}
+	}
 
 	static_assert(kHoleTurnsAMinute >= 1 && kHoleTurnsAMinute <= kMostPulsarTurns, "the gas turns at least once a minute, and no faster than a pulsar may flash");
 
@@ -2189,6 +2241,15 @@ float SunLight_CloudsLeft();
 // with what the lattice's cargo adds (SunSums::CargoEffects: its own light, its afterglow) and a pulsar's flashing.
 void SunLight_SkyFill(int *sky);
 
+// The light the sky's clouds are seen in this frame, red green blue, 0 to 255 each (kshape.cpp, THE CLOUDS TAKE THE SKY'S COLOUR): the
+// sky's own colour (SunLight_SkyFill), but in a day eclipse never under SunSums::kEclipseCloudsLeast of the uncovered sky's (THE CLOUDS IN
+// A DAY ECLIPSE, DIM), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black
+void SunLight_CloudLight(int *light);
+
+// A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b" or
+// "from the hole's gas r g b"
+char const *SunLight_CloudLightWords();
+
 // Where the sun stands this moment, in degrees above the horizon: what was set, or where the running day has brought it. It can be
 // under the horizon (negative) while a day runs.
 float SunLight_HeightNow();
@@ -2291,6 +2352,11 @@ void SunLight_SetSystem(const StarSystem::System *system);
 // to the card again before the next frame draws them (an edit of one in the level editor, AvPxData_ReadShipsAgain)
 void SunLight_ShipsChanged();
 bool SunLight_SkyBodiesUp();
+// THE NEBULA FROM A SHIP (added 2026-12-14 for the AvP port, asked that day: "Siren me when this is fixed and the nebula shows from the ship"):
+// with a ship as the map's home and a star system on, Sky Map's globe of stars and gas clouds round the system (star_globe.h) drawn as the
+// sky's backdrop, behind everything, its colours only. True when drawn: then it is the sky's stars, and the game's own starfield is not drawn
+// over it (d3d_render.cpp D3D_DrawBackdrop). False with no ship home, no system, or a globe that couldn't be drawn: the sky as it was
+bool SunLight_DrawTheNebula(IDirect3DDevice9 *device);
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether every star of the system but the sun lights
 // the map, whether the second sun casts its own shadows (when it doesn't, it gives the soft light of the stars after it), and how many times
 // as strongly they light it, 1 to 100 (anything else, or a number that isn't one, is 1). All three as they start unless second_sun.h's
@@ -2325,11 +2391,22 @@ namespace ShipRecord
 
 bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *height, double *distanceKm);
 
+// Which body of the star system is the map's sun now (the star that gives the map the most light where the map is: from the home ship's place when the
+// level has one), its number in the system; -1 when no star system is on the sky. The level editor's harness says it (added 2026-12-14)
+int SunLight_SystemSunBody();
+
 // Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's own ball, with its beams). Which body of the system on is
 // its pulsar, as the sky draws it (the record's own, a body of kind kPulsar, or else the stand-in's name matched when the system was put on:
 // SunLight_SetPulsarStandIn), -1 for none or with
 // no system on; and in *turned how far through its turn it is this moment, 0 to under 1, as the sky's beams stand (0 with none). Read only
 int SunLight_SystemPulsarNow(float *turned);
+// THE PULSARS (added 2026-12-14 for the AvP port: a system may have any number of pulsars): whether a body of the system on is drawn as a
+// pulsar, and in *turned how far through its own turn it is this moment, 0 to under 1, as the sky's beams stand; false, and 0, for any other
+// body or with no system on. For the level editor's Sky Map, read only
+bool SunLight_PulsarTurnedOf(int body, float *turned);
+// A proof probe (added 2026-12-14; the state line's skypulsars): every pulsar the sky draws, in the record's order, as "<name> main|other,
+// turning <n> a minute, turned <0 to 1>, beams on|off, lean <tilt>, at bearing <b> height <h>" joined by "; ", or "none"
+char const *SunLight_PulsarsWords();
 
 // Added 2026-12-08 for the AvP port (for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
 // in its own steps (star_system.h ClockAt): SunLight_SystemClockNow reads it this moment (0 with no system on); SunLight_SystemClockSet makes it

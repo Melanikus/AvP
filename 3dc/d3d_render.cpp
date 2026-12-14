@@ -5849,6 +5849,35 @@ char const *D3D_BackdropWay()
 	return backdropWay;
 }
 
+// THE NEBULA FROM A SHIP, in the level editor's box when its 3D view is drawn into one (R_SetEditorMainViewport): the world's viewport is set
+// to the box only when the lists are drawn, so here the globe is drawn through the box's viewport, and the whole one is put back
+static bool DrawTheNebulaBackdrop()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	D3DVIEWPORT9 whole;
+	bool const inABox = editorMainBoxOn && device && SUCCEEDED(device->GetViewport(&whole));
+
+	if (inABox)
+	{
+		D3DVIEWPORT9 box = whole;
+
+		box.X = (DWORD)editorMainBox[0];
+		box.Y = (DWORD)editorMainBox[1];
+		box.Width = (DWORD)editorMainBox[2];
+		box.Height = (DWORD)editorMainBox[3];
+		device->SetViewport(&box);
+	}
+
+	bool const drawn = SunLight_DrawTheNebula(device);
+
+	if (inABox)
+	{
+		device->SetViewport(&whole);
+	}
+
+	return drawn;
+}
+
 void D3D_DrawBackdrop(void)
 {
 	backdropWay = "a cheat's own";
@@ -5907,7 +5936,15 @@ void D3D_DrawBackdrop(void)
 		FillTheBackdrop(CurrentVisionMode == VISION_MODE_NORMAL ? SkyLook_Colour() : 0);
 		backdropWay = "sky, plain";
 
-		if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0 || SunLight_SkyBodiesUp(), false))
+		// THE NEBULA FROM A SHIP (sun_light.h SunLight_DrawTheNebula; added 2026-12-14): with a ship as the home, Sky Map's globe of stars
+		// and gas clouds is the backdrop, and its stars are the sky's: the game's own starfield is not drawn over them (our choice: one set of
+		// stars, the globe's, as Sky Map shows them); and no clouds over it: a ship is in space, under no sky of the level's
+		if (DrawTheNebulaBackdrop())
+		{
+			backdropWay = "sky, nebula";
+			return;
+		}
+		else if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0 || SunLight_SkyBodiesUp(), false))
 		{
 			backdropWay = "sky, stars";
 			RenderStarfield();
@@ -12955,12 +12992,15 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 		int const group = triangles[first].group;
 		size_t last = first + 1;
 
-		while (last < total && (group < 0 ? triangles[last].group < 0 : triangles[last].group == group))
+		while (last < total && triangles[last].group == group)
 		{
 			last++;
 		}
 
 		IDirect3DQuery9 *query = 0;
+
+		// a solid model's own run writes its depth (renderer.h kEditorSolidGroup); the others are drawn without
+		device->SetRenderState(D3DRS_ZWRITEENABLE, group == kEditorSolidGroup ? TRUE : FALSE);
 
 		if (countGroups && group >= 0 && SUCCEEDED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &query)))
 		{

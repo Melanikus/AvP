@@ -196,7 +196,8 @@ namespace
 	}
 
 	// THE GLOBE (above), its settings on the card already kept by the caller (StarGlobe_Draw)
-	bool DrawIt(LPDIRECT3DDEVICE9 device, unsigned int seed)
+	// colourOnly: StarGlobe_Draw's (star_globe.h)
+	bool DrawIt(LPDIRECT3DDEVICE9 device, unsigned int seed, bool colourOnly)
 	{
 		float toWorld[3][4];
 
@@ -325,7 +326,7 @@ namespace
 		device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 		device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
 		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
-		device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, colourOnly ? (D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE) : 0xF);
 		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
 		device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
@@ -335,7 +336,7 @@ namespace
 	}
 }
 
-bool StarGlobe_Draw(IDirect3DDevice9 *device, unsigned int seed)
+bool StarGlobe_Draw(IDirect3DDevice9 *device, unsigned int seed, bool colourOnly)
 {
 	if (!device || !ShaderMade() || !MakeTheKindsPicture(device) || !MakeTheNoise(device))
 	{
@@ -349,7 +350,7 @@ bool StarGlobe_Draw(IDirect3DDevice9 *device, unsigned int seed)
 		return false;
 	}
 
-	bool const drawn = DrawIt(device, seed);
+	bool const drawn = DrawIt(device, seed, colourOnly);
 
 	asItWas->Apply();
 	asItWas->Release();
