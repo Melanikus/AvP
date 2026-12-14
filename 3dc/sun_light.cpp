@@ -3228,7 +3228,11 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 		v[16 + line * 4 + 3] = 0.0f;
 	}
 
-	// the sun's way from the ship, and its light: plain white for this proof, with a little kept on the dark side so its shape shows
+	// the sun's way from the ship, and its light: plain white for this proof, with a little kept on the dark side so its shape shows;
+	// and how much of the day's sky lies in front of it, as in front of the sky's bodies (DrawTheSystemsBodies, dayShare): through twilight
+	// from 0 at its end to 1 as far over the horizon, and none under a black hole, whose sky is a night at any height
+	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
+	float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 	float *const p = now->pixel;
 	Way const toSun = Minus(places[systemSun], at);
 	double const sunDistance = Length(toSun);
@@ -3244,7 +3248,7 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 	p[6] = sunWay[2];
 	p[7] = 0.08f;
 	p[8] = p[9] = p[10] = 1.0f;
-	p[11] = 0.0f;
+	p[11] = dayShare;
 	p[12] = skyUp[0];
 	p[13] = skyUp[1];
 	p[14] = skyUp[2];
@@ -3379,7 +3383,12 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 		device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 		device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
-		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		// what it gives, plus what is there times one less its alpha: by day the sky's glow in front of it (lightSkyShip.psh)
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+		device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+		device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+		device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+		device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
 		device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 		device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
 		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);

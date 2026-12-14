@@ -4,11 +4,14 @@
 // Each pixel of the ship's model gives its own picture's colour, lit by the star the system's sun is, from the way the sun is from the ship.
 // It is drawn only where the eye sees the sky: on a pixel where nothing of the level was drawn (the frame's colours, alpha under a half, as
 // the bodies of the sky are, skyBody.fxh), above the horizon, and not behind the body it goes round when it is farther than that body.
+// BY DAY the air between the eye and the ship glows, as it does in front of the sky's bodies (lightSkyBody.psh, kDayHides): the ship hides
+// none of the sky's light behind it, and its lit side adds to it, so its dark side is the sky's own colour, as our Moon's is by day. At
+// night it hides all behind it. The blend: what it gives, plus what is there times one less its alpha (sun_light.cpp DrawTheShips).
 //   s2: the frame's colours (lightShapes.fxh's Colours): an alpha of 1 where the level was drawn, 0 where the sky shows
 //   s3: the ship's own picture, its colours from its palette, repeated past its edges
 //   c0: .xy one pixel of the frame's pictures, as a distance on them
 //   c1: .xyz the way to the sun from the ship, in the camera's space; .w how much light the ship's dark side still has
-//   c2: .rgb the sun's light on it
+//   c2: .rgb the sun's light on it; .w how much of the day's sky lies in front of it, 0 at night to 1 by day
 //   c3: .xyz the sky's up, in the camera's space
 //   c4: .xyz the way to the body it goes round, in the camera's space; .w the cosine of that body's half-width on the sky, or 2 while the
 //       ship is nearer than it (no pixel then is behind it)
@@ -49,5 +52,5 @@ float4 ps_main(in PS_INPUT In, float2 screenPlace : VPOS) : COLOR0
     float  facing = (square > 0.0f) ? saturate(dot(In.Normal, SunWay.xyz) * rsqrt(square)) : 0.0f;
     float3 colour = tex2D(Picture, In.Texture).rgb;
 
-    return float4(colour * (SunWay.w + facing * SunLight.rgb), 1.0f);
+    return float4(colour * (SunWay.w + facing * SunLight.rgb), 1.0f - SunLight.w);
 }
