@@ -639,6 +639,16 @@ jobs:
           found=0
 
           # git gives the names with a zero byte after each, so a name with a space or a line end in it stays whole
+          # git's list written to a file first, and its exit read: read straight from git, a list cut short by a git that failed part-way
+          # passed, the files after the cut never looked in (found 2026-12-14). Then the C and C++ files picked from it, grep's exit read too
+          # (0 some, 1 none: the count below fails that, more: it couldn't read)
+          all=$(mktemp)
+          list=$(mktemp)
+          if ! git ls-files -z > "$all"; then echo "::error::git couldn't list the repository's files"; exit 1; fi
+          said=0
+          grep -ziE -- "$types" "$all" > "$list" || said=$?
+          if [ "$said" -gt 1 ]; then echo "::error::Couldn't pick the C and C++ files from git's list"; exit 1; fi
+
           while IFS= read -r -d '' file; do
             looked=$((looked + 1))
 
@@ -658,7 +668,7 @@ jobs:
               echo "Found in ${file//[$'\r\n']/ }, line $number: ${text//$'\r'/}"
               echo "::error file=$note,line=$number,title=CODING-STANDARD.md rule 1::Put const first: const TYPE name, not enum TYPE const name, and const auto name, not a template's inner type then const. Ask what a type can do with two overloaded functions, not a template specialised on std::void_t or deriving from std::true_type or std::false_type. Snyk Code can't read a file with any of these forms, and skips all of it."
             done <<< "$lines"
-          done < <(git ls-files -z | grep -ziE "$types")
+          done < "$list"
 
           # Nothing to look in would mean this looked at nothing, not that all is well
           if [ "$looked" -eq 0 ]; then echo "::error::No C or C++ files were found to look in"; exit 1; fi
@@ -698,6 +708,16 @@ jobs:
 
           # git gives the names with a zero byte after each, so a name with a space or a line end in it stays whole, and a name is never
           # read as part of a line (a file named "a:1:return b.cpp" can't make a definition look like a call)
+          # git's list written to a file first, and its exit read: read straight from git, a list cut short by a git that failed part-way
+          # passed, the files after the cut never looked in (found 2026-12-14). Then the C and C++ files picked from it, grep's exit read too
+          # (0 some, 1 none: the count below fails that, more: it couldn't read)
+          all=$(mktemp)
+          list=$(mktemp)
+          if ! git ls-files -z > "$all"; then echo "::error::git couldn't list the repository's files"; exit 1; fi
+          said=0
+          grep -ziE -- "$types" "$all" > "$list" || said=$?
+          if [ "$said" -gt 1 ]; then echo "::error::Couldn't pick the C and C++ files from git's list"; exit 1; fi
+
           while IFS= read -r -d '' file; do
             looked=$((looked + 1))
 
@@ -720,7 +740,7 @@ jobs:
               echo "Found in ${file//[$'\r\n']/ }, line $number: ${text//$'\r'/}"
               echo "::error file=$note,line=$number,title=Snyk Code joins functions by name::A function of ours is named like a Windows file call (ReadFile, WriteFile, CreateFile, DeleteFile, CopyFile or MoveFile), so Snyk Code reads every Windows call of that name as a call of this one. Give it a name of its own, one used nowhere else."
             done <<< "$lines"
-          done < <(git ls-files -z | grep -ziE "$types")
+          done < "$list"
 
           # Nothing to look in would mean this looked at nothing, not that all is well
           if [ "$looked" -eq 0 ]; then echo "::error::No C or C++ files were found to look in"; exit 1; fi

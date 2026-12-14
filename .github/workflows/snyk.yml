@@ -62,11 +62,22 @@ jobs:
       # Scanners can be told to look away with a comment or a settings file. We fix findings, so none of those may exist.
       - name: Fail if anything tells a scanner to look away
         run: |
-          found=$(git grep -n -i -E 'deepcode ignore|snyk:ignore|lgtm\[|codeql\[' -- . ':!.github' || true)
-          files=$(git ls-files | grep -E '(^|/)\.(snyk|dcignore)$' || true)
-          if [ -n "$found$files" ]; then
-            echo "$found"
-            echo "$files"
+          # git grep and git ls-files are each read for a failure (since 2026-12-14: "|| true" hid one, and the step passed); the list with -z, as
+          # git quotes an unusual name without it and the ending check never matched ("m\303\251/.snyk"); each line printed starts with words of ours
+          said=0
+          found=$(git grep -n -i -E 'deepcode ignore|snyk:ignore|lgtm\[|codeql\[' -- . ':!.github') || said=$?
+          if [ "$said" -gt 1 ]; then echo "::error::git grep couldn't look through the files"; exit 1; fi
+          all=$(mktemp)
+          list=$(mktemp)
+          if ! git ls-files -z > "$all"; then echo "::error::git couldn't list the repository's files"; exit 1; fi
+          ignoreListed=0   # grep: 0 when an ignore file is listed
+          grep -zE '(^|/)\.(snyk|dcignore)$' "$all" > "$list" || ignoreListed=$?
+          if [ "$ignoreListed" -gt 1 ]; then echo "::error::Couldn't look through git's list of files"; exit 1; fi
+          if [ -n "$found" ] || [ "$ignoreListed" -eq 0 ]; then
+            if [ -n "$found" ]; then
+              while IFS= read -r line; do echo "Told to look away: ${line//$'\r'/}"; done <<< "$found"
+            fi
+            while IFS= read -r -d '' f; do echo "A scanner's ignore file: ${f//[$'\r\n']/ }"; done < "$list"
             echo "::error::Something in the repository suppresses a scanner"
             exit 1
           fi
@@ -94,7 +105,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           types='\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|inl|ipp|tpp|inc)$'
-          tracked=$(git ls-files | grep -ciE "$types" || true)
+          # from git's -z list, its exit read (since 2026-12-14: a quoted unusual name wasn't counted, and a failed git counted 0 or a short list)
+          all=$(mktemp)
+          if ! git ls-files -z > "$all"; then echo "::error::git couldn't list the repository's files"; exit 1; fi
+          list=$(mktemp)
+          said=0
+          grep -ziE -- "$types" "$all" > "$list" || said=$?
+          if [ "$said" -gt 1 ]; then echo "::error::Couldn't pick the C and C++ files from git's list"; exit 1; fi
+          tracked=$(tr -cd '\0' < "$list" | wc -c)   # one zero byte after each name
           analysed=$(jq --arg types "$types" '[.runs[0].properties.coverage[]? | select(.type == "SUPPORTED" and (.lang | ascii_downcase | test($types))) | .files] | add // 0' snyk-code.sarif)
           unparsed=$(jq '[.runs[0].properties.coverage[]? | select(.type != "SUPPORTED") | .files] | add // 0' snyk-code.sarif)
           echo "C/C++ files tracked by git: $tracked, analysed by Snyk: $analysed, not analysed: $unparsed"
@@ -129,7 +147,16 @@ jobs:
       - name: Fail if precompiled code is in the repository
         shell: bash
         run: |
-          found=$(git ls-files | grep -iE '\.(dll|lib|exp|exe|obj|o|a|so|dylib|pdb|ilk|ocx|sys|zip|7z|rar|cab|gz|tgz|bz2|xz|zst|tar|msi|jar)$' || true)
+          # git's list written to a file first, its exit read (since 2026-12-14: read straight from git, a list cut short passed), with -z: git
+          # quotes an unusual name without it, and the ending check never matched ("caf\303\251.dll")
+          all=$(mktemp)
+          named=$(mktemp)
+          if ! git ls-files -z > "$all"; then echo "::error::git couldn't list the repository's files"; exit 1; fi
+          said=0
+          grep -ziE '\.(dll|lib|exp|exe|obj|o|a|so|dylib|pdb|ilk|ocx|sys|zip|7z|rar|cab|gz|tgz|bz2|xz|zst|tar|msi|jar)$' "$all" > "$named" || said=$?
+          if [ "$said" -gt 1 ]; then echo "::error::Couldn't look through git's list of files"; exit 1; fi
+          found=""
+          while IFS= read -r -d '' file; do found="$found"$'\n'"Precompiled code (by its name): ${file//[$'\r\n']/ }"; done < "$named"
           while IFS= read -r -d '' file; do
             [ -f "$file" ] || continue
             signature=$(head -c 8 -- "$file" | od -An -tx1 | tr -d ' \n')
@@ -154,8 +181,8 @@ jobs:
               28b52ffd*)                               ;; # zstd
               *) [ "$tar_mark" = 7573746172 ] || continue ;;
             esac
-            found="$found"$'\n'"$file"
-          done < <(git ls-files -z)
+            found="$found"$'\n'"Precompiled code (by its first bytes): ${file//[$'\r\n']/ }"
+          done < "$all"
           if [ -n "$found" ]; then
             echo "$found"
             echo "::error::Precompiled code, or an archive that could hold it, is in the repository"
