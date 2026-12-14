@@ -4,8 +4,9 @@
 // trusted (Tao 3). This is all sums on bytes already in memory, with nothing of the game and no graphics card, so a test can throw anything at
 // it. The game (planet_picture.cpp) and tools/rimpng both use it, so a picture the tool makes passes the same checks in the game.
 //
-// WHERE: graphics/AvPx/planets/<name>.dds, in that one folder. <name> is the body's picture name, and it's used only if star_system.h's
-// PictureNameIsGood takes it: 1 to 31 of a-z, 0-9 and -, so it can only ever name a file in that folder.
+// WHERE: graphics/AvPx/planets/<name>.dds, in that one folder. <name> is one of the pictures the game ships (star_picture_nearest.h
+// kShippedNames, since 2026-12-14): a body's picture name only selects one of them, and the path is made from our own copy of the name,
+// never from the record's bytes. A name must first pass star_system.h's PictureNameIsGood (1 to 31 of a-z, 0-9 and -) as well.
 //
 // HOW IT'S DRAWN (since 2026-12-14): wrapped round the body's ball, as the level editor's Sky Map wraps one (shaders/skyBodyLook.fxh,
 // BodyWears): longitude across, from 180 degrees west at the left edge round to 180 east at the right, and latitude down, the north pole
@@ -28,6 +29,7 @@
 #include <string>
 
 #include "relief_map_file.h"
+#include "star_picture_nearest.h"
 #include "star_system.h"
 
 uint32_t const kPlanetPictureSmallestWidth = 4;
@@ -39,9 +41,9 @@ uint64_t const kPlanetPictureMostFileBytes = 2796368;
 
 char const kPlanetPictureFolder[] = "graphics/AvPx/planets/";
 
-// The file a body's picture name names (StarSystem::kPictureNameBytes bytes, as its record holds them), or false when the body has no picture
-// or its name isn't a good one. The record's reader checked the name already. It's checked again here, with the same function, because this is
-// where it becomes a path.
+// The file a body's picture name names (StarSystem::kPictureNameBytes bytes, as its record holds them), or false when the body has no picture,
+// its name isn't a good one, or it isn't one of the pictures the game ships. The record's reader checked the name already. It's checked again
+// here, with the same function, because this is where a path is made: from our own copy of the name (StarPictureNearest::ShippedName).
 inline bool PlanetPicture_FileName(unsigned char const *nameField, std::string *fileName)
 {
 	if (StarSystem::NoPicture(nameField) || !StarSystem::PictureNameIsGood(nameField))
@@ -49,8 +51,14 @@ inline bool PlanetPicture_FileName(unsigned char const *nameField, std::string *
 		return false;
 	}
 
-	// a good name ends with a 0 inside its bytes, so it can be read as words
-	*fileName = std::string(kPlanetPictureFolder) + reinterpret_cast<char const *>(nameField) + ".dds";
+	char const *const ours = StarPictureNearest::ShippedName(nameField);
+
+	if (!ours)
+	{
+		return false;
+	}
+
+	*fileName = std::string(kPlanetPictureFolder) + ours + ".dds";
 	return true;
 }
 

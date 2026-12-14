@@ -136,12 +136,12 @@ namespace StarPictureNearest
 
 		for (int i = 1; i < count; i++)
 		{
-			double const far = FarFrom(body, types[i]);
+			double const howFar = FarFrom(body, types[i]);
 
-			if (far < nearestFar)
+			if (howFar < nearestFar)
 			{
 				nearest = i;
-				nearestFar = far;
+				nearestFar = howFar;
 			}
 		}
 

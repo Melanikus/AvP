@@ -50,11 +50,11 @@ texID_t PlanetPictures::For(unsigned char const *nameField)
 
 	std::string fileName;
 
-	// The record's reader refuses a record with a name that isn't good, so this is only reached by a caller that skipped that reader.
-	// The name is never written into the log: it isn't words that can be trusted.
+	// The sky asks only with our own names (StarPictureNearest::PictureOf), so this is only reached by a caller that skipped it. The name is
+	// never written into the log: it isn't words that can be trusted.
 	if (!PlanetPicture_FileName(nameField, &fileName))
 	{
-		LogString("planet pictures: a body's picture isn't used, because its picture name is not 1 to 31 letters of a-z, 0-9 and -");
+		LogString("planet pictures: a body's picture isn't used, because its picture name isn't one of the planet pictures the game has");
 	}
 	else
 	{
