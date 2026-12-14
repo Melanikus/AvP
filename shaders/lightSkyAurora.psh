@@ -113,9 +113,9 @@ static const float kRidgeACell     = 3.0f;    // about how much the ridge climbs
 static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spans the threads fade, to none at twice that: past it they
                                               // would be finer than a pixel and only grey the sky
 // THE THREADS' COLOUR: an electric arc's, a hot core in a coloured glow, its own whatever the air (asked 2026-12-14, above). PROOF: one of
-// three to pick from, this one a white core in a cyan glow
-static const float3 kArcCore       = float3(2.00f, 2.00f, 2.00f);
-static const float3 kArcGlow       = float3(0.15f, 1.35f, 1.50f);
+// three to pick from, this one an ice-blue core in an electric blue glow
+static const float3 kArcCore       = float3(1.60f, 1.85f, 2.00f);
+static const float3 kArcGlow       = float3(0.20f, 0.60f, 1.50f);
 
 // A number with no pattern the eye finds, 0 to 1, for four corners at once: x and y each corner's, z the same for all four. Each way is
 // first made a fraction of its own (frac of a whole number times a small one), so the numbers stay small and keep their digits however
