@@ -653,7 +653,8 @@ static void TestTheHoleInAStarSystem()
 // AirColourLeft and SunLight_HidesTheStars), so no sky's glow lies in front of a body there. DrawTheSystemsBodies gives lightSkyBody.psh
 // that share of the sky's light in front of a body (its dayShare, c6.w), and the shader hides less of what is behind the body the more of
 // it there is (kDayHides). Gone by the hole's height alone, a hole high in the sky made every body there see-through: the hole's gas and
-// shadow, and the stars, showed through a body in front of them. So under a hole the share is 0 at every hour: a line as written
+// shadow, and the stars, showed through a body in front of them. So under a hole the share is 0 at every hour: a line as written (the hole asked
+// first; a lone pulsar sun, 2026-12-14, gives only its flash)
 static void TestABodyInFrontOfAHole()
 {
 	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
@@ -662,7 +663,7 @@ static void TestABodyInFrontOfAHole()
 	std::string const bodies = (to == std::string::npos) ? std::string() : sun.substr(from, to - from);
 
 	Check(!bodies.empty(), "sun_light.cpp's DrawTheSystemsBodies is read");
-	Check(bodies.find("float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;")
+	Check(bodies.find("float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : pulsarIsSun ? PulsarSunFlashNow() : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;")
 			!= std::string::npos,
 		"under a black hole no sky's light lies in front of a body, at any hour, so a body in front of the hole hides all behind its disc");
 }
