@@ -5836,25 +5836,39 @@ static void FillTheBackdrop(int colour)
 	}
 }
 
+// THE BACKDROP'S WAY (a proof, added 2026-12-14): what the last D3D_DrawBackdrop did, in words, so a test or the editor can say whether a
+// view's sky reached the level's clouds (RenderSky) or its stars, or why not. Only ever one of the words below
+static char const *backdropWay = "not drawn yet";
+
+char const *D3D_BackdropWay()
+{
+	return backdropWay;
+}
+
 void D3D_DrawBackdrop(void)
 {
+	backdropWay = "a cheat's own";
+
 	if (TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE)
 		return;
 
 	// AvPx's echo mode for the Alien (echo_sense.h): black behind everything, every frame, and no sky or stars, so only what a sound lights shows
 	if (EchoSense_IsShowing())
 	{
+		backdropWay = "echo";
 		FillTheBackdrop(0);
 		return;
 	}
 
 	if (WireFrameMode)
 	{
+		backdropWay = "wire frame";
    		FillTheBackdrop(0);
 		return;
 	}
 	else if (ShowDebuggingText.Tears)
 	{
+		backdropWay = "tears";
 		FillTheBackdrop((63<<5));
 		return;
 	}
@@ -5879,14 +5893,17 @@ void D3D_DrawBackdrop(void)
 		// them, or else the moving clouds. The console can give the sky a colour and switch the stars and the clouds each on its own, and a
 		// sun switched on gives a day's sky unless one was typed. The colour is only for a plain view: a vision mode keeps its own black.
 		FillTheBackdrop(CurrentVisionMode == VISION_MODE_NORMAL ? SkyLook_Colour() : 0);
+		backdropWay = "sky, plain";
 
 		if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0, false))
 		{
+			backdropWay = "sky, stars";
 			RenderStarfield();
 		}
 
 		if (SkyLook_Shows(skyCloudsAsked, !LevelHasStars, true))
 		{
+			backdropWay = (backdropWay[5] == 's') ? "sky, stars and clouds" : "sky, clouds";
 	  		RenderSky();
 		}
 		return;
@@ -5895,9 +5912,12 @@ void D3D_DrawBackdrop(void)
 	// if the player is outside the environment, clear the screen!
 	if (!playerPherModule)
 	{
+		backdropWay = "no sky module seen; outside the level";
 		FillTheBackdrop(0);
 		return;
 	}
+
+	backdropWay = "no sky module seen; inside the level";
 
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
 
