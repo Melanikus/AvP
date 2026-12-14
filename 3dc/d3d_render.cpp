@@ -176,6 +176,8 @@
 #include "d3d_render.h"
 #include "pixel_lights.h"
 #include "sun_light.h"
+#include "star_globe.h"    // StarGlobe_Draw: the level editor's views of a level with no star system (D3D_DrawBackdrop)
+#include "star_system.h"   // StarSystem::GlobeSeedOf
 #include "pixel_look.h"
 #include "light_reach.h"
 #include "shadow_reach.h"
@@ -5849,9 +5851,17 @@ char const *D3D_BackdropWay()
 	return backdropWay;
 }
 
+static bool editorSkyBehind = false;   // R_SetEditorSkyBehind (renderer.h)
+
+void R_SetEditorSkyBehind(bool on)
+{
+	editorSkyBehind = on;
+}
+
 // THE NEBULA FROM A SHIP, in the level editor's box when its 3D view is drawn into one (R_SetEditorMainViewport): the world's viewport is set
-// to the box only when the lists are drawn, so here the globe is drawn through the box's viewport, and the whole one is put back
-static bool DrawTheNebulaBackdrop()
+// to the box only when the lists are drawn, so here the globe is drawn through the box's viewport, and the whole one is put back. With
+// noSystem (the level editor's views of a level with no star system), Sky Map's globe for one with no name
+static bool DrawTheNebulaBackdrop(bool noSystem = false)
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	D3DVIEWPORT9 whole;
@@ -5868,7 +5878,7 @@ static bool DrawTheNebulaBackdrop()
 		device->SetViewport(&box);
 	}
 
-	bool const drawn = SunLight_DrawTheNebula(device);
+	bool const drawn = noSystem ? (device && StarGlobe_Draw(device, StarSystem::GlobeSeedOf(StarSystem::System{}), true)) : SunLight_DrawTheNebula(device);
 
 	if (inABox)
 	{
@@ -5910,7 +5920,7 @@ void D3D_DrawBackdrop(void)
 	// the sky black on sun like planet and earth like atmosphere?"): a view drawn after the main one that hides every room is the home's sky
 	// seen from its ground, so its backdrop is painted whatever room its eye stands in. Below, the game's own rule: only while a room with sky
 	// is seen, as it always was (our choice, so a player's view in a closed room stays as the level has it)
-	bool needToDrawBackdrop = EditorLaterViewIsAllSky();
+	bool needToDrawBackdrop = editorSkyBehind || EditorLaterViewIsAllSky();
 
 	int numOfObjects = needToDrawBackdrop ? 0 : NumActiveBlocks;
 	while (numOfObjects--)
@@ -5942,6 +5952,12 @@ void D3D_DrawBackdrop(void)
 		if (DrawTheNebulaBackdrop())
 		{
 			backdropWay = "sky, nebula";
+			return;
+		}
+		// the level editor's view of a level with no star system: Sky Map's globe, as Sky Map shows the space the system will be made in
+		else if (editorSkyBehind && !SunLight_SkyBodiesUp() && DrawTheNebulaBackdrop(true))
+		{
+			backdropWay = "sky, globe";
 			return;
 		}
 		else if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0 || SunLight_SkyBodiesUp(), false))
