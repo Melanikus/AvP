@@ -1129,6 +1129,20 @@ namespace SunSums
 		return (thick > kHaloThinnest) ? thick : kHaloThinnest;
 	}
 
+	// HOW MUCH OF THE NIGHT SKY'S STARS AN AIR LETS THROUGH, 0 to 1 (added 2026-12-14 for the AvP port). Asked that day, relayed by the
+	// lead, in his words: "if the planet doesn't have a thick atmosphere I want to see the stars, I want them to "always be there" no matter
+	// the atmosphere at night, thicker/colored atmospheres might not not show them at all but that's ok". The sum is OURS (2026-12-14): a
+	// tenth for each thickness the air's halo has (HaloThicknessOf: a lattice by what it bears, any other by the rays its haze keeps), times
+	// the mean of what its shield lets through (ours: a coloured lattice takes more). Earth's air keeps 0.89, dust 0.60, a sodium lattice
+	// about 0.08, the thickest lattices next to none
+	inline float StarsThroughTheAir(const Air &air)
+	{
+		float const colour = (air.through[0] + air.through[1] + air.through[2]) / 3.0f;
+		float const kept = powf(10.0f, -HaloThicknessOf(air)) * colour;
+
+		return (kept > 0.0f) ? ((kept < 1.0f) ? kept : 1.0f) : 0.0f;
+	}
+
 	// The halo's colour (.rgb, 0 to 1) and how far it reaches (.w, in the body's radii) into look, and how bright it is into *bright, 0 to
 	// 1. airKind and tint as AirLookOf takes them. All 0 for no air, or an airKind past the list
 	inline void HaloLookOf(int airKind, int tint, float look[4], float *bright)
@@ -2088,16 +2102,26 @@ void SunLight_WayToSystemMiddle_Check(const float *aim, char *line, int room);
 // Does the sun or its dusk light anything this moment? Not when it is off, and not at night (kTwilightEnds degrees under the horizon).
 bool SunLight_LightsNow();
 
-// Are the stars out of sight this moment? By day and in early dusk; they come out half way through dusk. Never under a star left a
-// quarter of its light or less (SunLight_SetSkyLeft): that is a night with a dim star in it, and the level's stars show behind it.
+// Are the stars out of sight this moment? By day, until the sun is down; from there they fade in through the dusk (SunLight_StarsShow).
+// Never under a star left a quarter of its light or less (SunLight_SetSkyLeft): that is a night with a dim star in it, and the level's
+// stars show behind it.
 bool SunLight_HidesTheStars();
 
-// How much of the level's stars show this moment, 0 to 1 (a look proof, 2026-12-08: his "Smooth fade" of an eclipse, the stars fading in
-// as the sky darkens). All of them at night, with the sun off, under a black hole, and under a star whose own share is a quarter or less
-// (SunLight_SetSkyLeft: that little light is a night). By day none, until a body in front of a star
-// system's sun leaves a quarter of the stars' light or less (SunLight_SkyLeft); from there they come out smoothly as the light goes, all
-// of them with none left. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright (d3d_render.cpp, SkyLook_StarsShown).
+// How much of the level's stars show this moment, 0 to 1. All of them with the sun off, under a black hole, and under a star whose own
+// share is a quarter or less (SunLight_SetSkyLeft: that little light is a night). Else by one sum (2026-12-14, eclipse_sums.h THE NIGHT
+// SKY'S STARS COME OUT): none by day, coming out as the dusk's light goes and all of them 3 degrees under, and in the day from the
+// moment a star is whole behind a body, all of them 10% of its radius further in. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright, times what
+// the air lets through (d3d_render.cpp, SkyLook_StarsShown; SunLight_StarsThroughTheAir).
 float SunLight_StarsShow();
+
+// How much of the night sky's stars the air the sky is drawn with lets through, 0 to 1 (SunSums::StarsThroughTheAir), while a star system
+// is on: the home's air, a launch word's, or the level's own when the home names none. 1 with no star system on
+float SunLight_StarsThroughTheAir();
+
+// A PROOF'S PROBE (added 2026-12-14): the numbers the stars' rule reads, in words: how much of them show, the sun's height and its dusk's
+// light, the stars' light left and the sky's, and for each star whose light reaches the map the nearer body it is deepest behind (both
+// drawn half-widths in degrees, the gap, the share of the body's drawn area the star's is, and how deep it is behind the body's edge)
+char const *SunLight_StarsOutWords();
 
 // A DAY THAT RUNS BY ITSELF: the sun goes round by the clock, one whole day in this many seconds of real time, at this latitude,
 // starting at this minute after midnight. 0 seconds stops it where it is. The sun keeps its strength and colour. SunLight_DayIsRunning
