@@ -45,8 +45,8 @@ int CustomMaps_StartFindingKeeping(int chosen);
 
 // The page's choice kept as a name of its own (added 2026-12-14). The list is made again by other pages too (the co-op host page, a saved
 // game's load: CustomMaps_Find), so the list as the page left it may be another list by the time it opens again, and the number it holds
-// then names another map. The page says its choice by calling this each frame its list is whole: the name at this number is kept, here,
-// where no other list can change it. A number that isn't one of the list leaves what was kept as it was. CustomMaps_StartFindingKeeping
+// then names another map. The name at the number given is kept, here, where no other list can change it (the page says the player's own
+// moves of its slider with CustomMaps_ChoiceIs, below, which calls this). A number that isn't one of the list leaves what was kept as it was. CustomMaps_StartFindingKeeping
 // then looks for the kept name, and only for want of one takes the name at the number it is given. A kept name that the new list doesn't
 // have, once its checking is done, is let go: the map is gone.
 void CustomMaps_RememberChoice(int which);
