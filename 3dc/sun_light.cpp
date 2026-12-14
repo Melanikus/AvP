@@ -645,7 +645,7 @@ float SunLight_SkyLeft()
 	// THE SKY DARKENS TOO (ruled 2026-12-08: "Sky darkens too", for a body in front of a star system's sun): the share times the share of
 	// all the stars' light left uncovered (systemStarsLeft, PlaceFromTheSystem; 1 with no star system on). With one sun, at full cover the
 	// level's sky goes dark, as in a real total eclipse; with a second star still up, it dims by the light lost. The stars come out only
-	// once the star is whole behind a body and 5% of its radius further in (SunLight_StarsShow, since 2026-12-14)
+	// once the star is whole behind a body, all of them 10% of its radius further in (SunLight_StarsShow, since 2026-12-14)
 	return skyLeft * (float)systemStarsLeft;
 }
 
@@ -904,7 +904,7 @@ float SunLight_StarsShow()
 
 	// else by the one sum (eclipse_sums.h THE NIGHT SKY'S STARS COME OUT): the light left in the sky, the dusk's light at the sun's height
 	// times the stars' light left by the covers that count for the stars, and as much of the stars as that light leaves (StarsShownFor):
-	// none by day, all of them 3 degrees under, and in the day only with a star whole behind a body and 5% of its radius further in.
+	// none by day, all of them 3 degrees under, and in the day from a star whole behind a body, all of them 10% of its radius further in.
 	// Until 2026-12-14 they came out at a step 3 degrees under, and at any cover that left a quarter of the light, so they came out
 	// while a crescent of the sun still showed
 	double const light = (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;

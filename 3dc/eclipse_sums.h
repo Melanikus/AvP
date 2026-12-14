@@ -179,20 +179,18 @@ namespace EclipseSums
 	// the lead, in his words: "light from the sun* is an inverse function of the star's brightness", and, of a still where the stars were
 	// out beside a bright crescent of the sun: "I meant the stas should show after the sun is 10% (let's do 5%) behind the planet, stars are
 	// showing when the cool halo effect is still showing/disk is showing the inverse light of star rules apply only on sunrise/sunset and
-	// when the sun is fully behind (and 5% in) the planet". What the sums below make of that is OURS (the lead's reading and ours,
-	// 2026-12-14), each part named where it is written:
-	// - no stars while any of the star's drawn disc shows (his); a star counts as behind a body only when its drawn disc is whole inside
-	//   the body's drawn disc, and kStarsOutStartsIn of the body's drawn radius further in (his "5% in"; read as a share of the body's
-	//   radius, the lead's reading; drawn sizes, as the player sees them, the lead's pick). A moon about the sun's size can then never
-	//   reach it, so a lunar eclipse never brings the stars out;
-	// - past that, they come out as the cover goes deeper, all of them at kStarsOutDeepest of the radius deep (ours, the lead's pick of
-	//   one fade in the body's radius, so it scales with any pair, a small moon or a huge giant);
+	// when the sun is fully behind (and 5% in) the planet", and then: "the stars should go fom 0 to 100% the moment they enter the disk (0%)
+	// and when they cross the 5% in (let's change to 10%) the are at 100% brightness". What the sums below make of that is OURS (the lead's
+	// reading and ours, 2026-12-14), each part named where it is written:
+	// - no stars while any of the star's drawn disc shows (his); they start the moment its drawn disc is whole inside the body's drawn disc
+	//   (his "enter the disk (0%)", read as whole cover, the lead's reading), and are all out kStarsOutDeepest of the body's drawn radius
+	//   further in (his "10%", read as a share of the body's radius, the lead's reading; drawn sizes, as the player sees them, the lead's
+	//   pick), on the same smoothstep as the dusk's (ours);
 	// - the sunset and the eclipse are one sum: the light left in the sky (the dusk's light, SunSums::Twilight, times the stars' light the
 	//   covers that count leave) gives how much of the stars show (StarsShownFor), as the inverse of that light. All of them show where the
 	//   dusk has lost as many decades as it has 3 degrees under (StarsFullDecades; the lead's pick of a fade "from 0 at the edge to full at
 	//   3 degrees deep", which made the old step at 3 degrees under a fade)
-	double const kStarsOutStartsIn = 0.05;   // how far inside the body's edge the star's far edge is before any star shows (his "5% in")
-	double const kStarsOutDeepest = 0.5;     // how deep, in the body's drawn radius, the cover alone takes the stars all the way out (ours)
+	double const kStarsOutDeepest = 0.10;   // how deep, in the body's drawn radius, the cover alone takes the stars all the way out (his "10%")
 
 	// How many decades of light the dusk has lost where all the stars show: 3 degrees under, half way to night (ours; about 1.3)
 	inline double StarsFullDecades()
@@ -216,17 +214,17 @@ namespace EclipseSums
 		return (depth >= 0.0) ? depth : -1.0;
 	}
 
-	// The share of a star's light the stars' rule counts as left behind that cover: all of it until the star is kStarsOutStartsIn deep (a
-	// depth under that, or not a number), and less the deeper it is from there, by fullDecades decades at kStarsOutDeepest of the radius
-	// deep and no more, so the cover alone fades the stars in as the dusk does (the same decades over the same smoothstep in StarsShownFor)
+	// The share of a star's light the stars' rule counts as left behind that cover: all of it while any of its disc shows (a depth under 0,
+	// or not a number), and less the deeper it is, by fullDecades decades at kStarsOutDeepest of the radius deep and no more, so the cover
+	// alone fades the stars in as the dusk does (the same decades over the same smoothstep in StarsShownFor)
 	inline double StarsOutLightLeft(double depthInRadii, double fullDecades)
 	{
-		if (!(depthInRadii > kStarsOutStartsIn) || !(fullDecades > 0.0 && fullDecades < 1e30))
+		if (!(depthInRadii > 0.0) || !(fullDecades > 0.0 && fullDecades < 1e30))
 		{
 			return 1.0;
 		}
 
-		double const part = (depthInRadii - kStarsOutStartsIn) / (kStarsOutDeepest - kStarsOutStartsIn);
+		double const part = depthInRadii / kStarsOutDeepest;
 
 		return pow(10.0, -fullDecades * ((part < 1.0) ? part : 1.0));
 	}
