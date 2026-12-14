@@ -1078,8 +1078,8 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 		// its first seven lines to c1 to c7, and its last four, the sun's disc behind it and the eclipse's look, to c17 to c20 (lightSkyBody.psh)
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);
 		device->SetPixelShaderConstantF(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
-		// and c22 to c28, its picture's, air's, clouds' and halo's numbers, with its two pictures (above)
-		device->SetPixelShaderConstantF(22, lines + body * kSkyBodyNumbers + 11 * 4, 7);
+		// and c28 to c34, its picture's, air's, clouds' and halo's numbers, with its two pictures (above); past the lamp's c25 to c27
+		device->SetPixelShaderConstantF(28, lines + body * kSkyBodyNumbers + 11 * 4, 7);
 
 		int const samplers[2] = { kSamplerBodyWrap, kSamplerCloudWrap };
 

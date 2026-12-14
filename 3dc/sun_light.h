@@ -2199,7 +2199,7 @@ const float *SunLight_SkyLook();
 // How many numbers each body of a star system takes for shaders/lightSkyBody.psh: eleven lines of four, its c1 to c7 and then its c17 to
 // c20, the sun's disc behind it and the eclipse's look (sun_light.cpp works them out, pixel_lights.cpp PixelLights_AddSkyBodies sends them;
 // added 2026-12-08 for the AvP port, the last four the same day for an eclipse)
-static const int kSkyBodyNumbers = 18 * 4;   // 11 lines until 2026-12-14, when a planet's or a moon's picture, air, clouds and halo added 7 (c22 to c28)
+static const int kSkyBodyNumbers = 18 * 4;   // 11 lines until 2026-12-14, when a planet's or a moon's picture, air, clouds and halo added 7 (c28 to c34)
 
 // Adds the sun's light to the frame. depth is the frame's picture of how far away each pixel is; the other two surface pictures must be
 // this frame's. It changes the card's settings and puts back only where the card draws to: the caller saves and restores the rest.

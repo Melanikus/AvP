@@ -2638,7 +2638,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			// card and how much of it is covered (THE GLARE), then the sun's own colour; 0s for any other
 			coversMost ? corona : 0.0f, coversMost ? ring : 0.0f, coversMost ? sunDrawnRadius : 0.0f, coversMost ? (float)systemSunCovered : 0.0f,
 			sunColour[0], sunColour[1], sunColour[2], 0.0f,
-			// c22 to c28: a planet's or a moon's picture, air, clouds and halo (THE PICTURE AND THE AIR, above); 0s for any other
+			// c28 to c34: a planet's or a moon's picture, air, clouds and halo (THE PICTURE AND THE AIR, above); 0s for any other
 			wrapMiddle[0], wrapMiddle[1], wrapMiddle[2], wrapMiddle[3],
 			wrapEast[0], wrapEast[1], wrapEast[2], 0.0f,
 			airClear[0], airClear[1], airClear[2], airClear[3],

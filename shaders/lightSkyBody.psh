@@ -21,7 +21,7 @@
 // sun's pass left it, and whether it was copied (A NEARER BODY HIDES A FARTHER ONE, below; lightSkyEclipse.psh reads the same two). THE ECLIPSE'S LOOK is drawn
 // by its own pass, lightSkyEclipse.psh, after the body covering the sun most and any other on the sun's disc (its registers there: c19
 // to c21 and s6, sent for every body). The registers for one body, and where a pixel is for it, are in skyBody.fxh, which both read.
-// A planet's or a moon's picture, air, clouds and halo: c22 to c27 per body (since 2026-12-14; listed where they are declared, below).
+// A planet's or a moon's picture, air, clouds and halo: c28 to c34 per body (since 2026-12-14; listed where they are declared, below).
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY: skyBody.fxh.
 
@@ -66,16 +66,17 @@ float4    SecondSunPicture : register(c15);    // .x one texel of it as a distan
 
 // A PLANET'S OR A MOON'S PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (added 2026-12-14 for the AvP port, a proof; relayed that day: "To see the
 // images of the planets from the preview"): what the editor's Sky Map balls wear, worn here too (skyBodyLook.fxh BodyWears says what each
-// number is). Per body, c22 to c27 (3dc/sun_light.cpp DrawTheSystemsBodies), 0s for a star or a body with none of them
+// number is). Per body, c28 to c34 (3dc/sun_light.cpp DrawTheSystemsBodies), 0s for a star or a body with none of them
 sampler2D BodyWrap  : register(s3);   // its picture, wrapped round it (2:1: longitude across, latitude down)
 sampler2D CloudWrap : register(s5);   // its clouds' picture, laid out as the picture: how cloudy each place is, in its red
-float4 WrapMiddle : register(c22);    // the way its picture's middle column faces, on its face; .w 1 when it has a picture on s3
-float4 WrapEast   : register(c23);    // a quarter turn east of that
-float4 AirClear   : register(c24);    // its air's clear sky's colour; .w 1 for an air
-float4 AirLoss    : register(c25);    // what one thickness of its air takes of red, green and blue; .w what its haze lets through
-float4 Clouds     : register(c26);    // its clouds' colour; .w 1 when it has a clouds' picture on s5
-float4 AirMore    : register(c27);    // .x how far its clouds have gone round east (its wind), .y how bright its haze's halo is
-float4 HaloLook   : register(c28);    // its halo's colour, and (.w) how far it reaches in its radii (added 2026-12-14: sun_light.h HaloLookOf)
+// c28 on, past the lamp's c25 to c27 (lightShapes.fxh, included above: the two shared them until the move of 2026-12-14)
+float4 WrapMiddle : register(c28);    // the way its picture's middle column faces, on its face; .w 1 when it has a picture on s3
+float4 WrapEast   : register(c29);    // a quarter turn east of that
+float4 AirClear   : register(c30);    // its air's clear sky's colour; .w 1 for an air
+float4 AirLoss    : register(c31);    // what one thickness of its air takes of red, green and blue; .w what its haze lets through
+float4 Clouds     : register(c32);    // its clouds' colour; .w 1 when it has a clouds' picture on s5
+float4 AirMore    : register(c33);    // .x how far its clouds have gone round east (its wind), .y how bright its haze's halo is
+float4 HaloLook   : register(c34);    // its halo's colour, and (.w) how far it reaches in its radii (added 2026-12-14: sun_light.h HaloLookOf)
 
 // How much of a body the sky's light in front of it hides by day: all of it. The sky's light by day is the air's own glow between the eye
 // and the body, and behind the body is only dark space, so a body takes nothing of the sky away: its dark side is the sky's own colour, as
