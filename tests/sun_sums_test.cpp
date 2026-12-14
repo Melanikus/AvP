@@ -2680,6 +2680,54 @@ static void TestTheBodysFace()
 	Check(!SunSums::BodyFace(notANumber, up, north, upFace, across), "a way that is not a number has no face");
 }
 
+// A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; "The 20k pulsar isn't
+// supposed to give light, its beams just flash the atmosphere/shield, that's ok"; "if the pulsar is not aimed at the planet/close to its rays
+// you just see the beacon spinning on a stary sky (much like the blackhole)"). Its beams sweep this world when its lean (its beam axis tilt,
+// JetWay) is 0, and pass that many degrees off it as the lean grows: SunSums::BeamDirectness is 1 at lean 0, 0 from kBeamMisses degrees
+// either way, smoothly between. The air flashes by that times the flash (PulseAt's part above kPulseBetween): nothing between two flashes
+static void TestTheLonePulsarsFlash()
+{
+	Check(fabsf(SunSums::BeamDirectness(0.0f) - 1.0f) < 1e-6f, "a pulsar leaning 0 sweeps this world full on: directness 1");
+	Check(SunSums::BeamDirectness(10.0f) == 0.0f && SunSums::BeamDirectness(-10.0f) == 0.0f && SunSums::BeamDirectness(40.0f) == 0.0f
+		&& SunSums::BeamDirectness(180.0f) == 0.0f && SunSums::BeamDirectness(-180.0f) == 0.0f, "leaning 10 degrees or more either way, its beams miss this world: 0");
+	Check(fabsf(SunSums::BeamDirectness(5.0f) - 0.5f) < 1e-4f && fabsf(SunSums::BeamDirectness(-5.0f) - 0.5f) < 1e-4f, "half way, 5 degrees either way: a half");
+
+	bool smooth = true;
+	float before = 1.0f;
+	char wrong[96] = "";
+
+	for (float lean = 0.0f; lean <= 12.0f; lean += 0.25f)
+	{
+		float const now = SunSums::BeamDirectness(lean);
+
+		if ((now > before + 1e-6f || before - now > 0.06f || now < 0.0f || now > 1.0f) && smooth)
+		{
+			smooth = false;
+			snprintf(wrong, sizeof(wrong), "at lean %.2f: %.4f after %.4f", (double)lean, (double)now, (double)before);
+		}
+
+		before = now;
+	}
+
+	Check(smooth, "the directness falls from 1 to 0 smoothly, never rising, no step over 0.06 a quarter degree", wrong);
+	Check(SunSums::BeamDirectness(NAN) == 0.0f, "a lean that is not a number sweeps nothing");
+
+	// the air's flash: full at the flash's top when the beams sweep this world, nothing between two flashes, nothing when they miss
+	Check(fabsf(SunSums::PulsarAirFlash(0.0f, SunSums::kPulseRise) - 1.0f) < 1e-4f, "the air flashes full at the top of the flash, leaning 0");
+	Check(SunSums::PulsarAirFlash(0.0f, 0.0f) < 1e-4f, "as a flash starts the air is dark: no glow between flashes");
+	Check(SunSums::PulsarAirFlash(0.0f, 0.9f) < 0.01f, "late in the turn, long after the flash, the air is dark again");
+	Check(fabsf(SunSums::PulsarAirFlash(5.0f, SunSums::kPulseRise) - 0.5f) < 1e-3f, "leaning 5, the air flashes half as bright");
+
+	bool dark = true;
+
+	for (float turned = 0.0f; turned < 1.0f; turned += 0.01f)
+	{
+		dark = dark && SunSums::PulsarAirFlash(20.0f, turned) == 0.0f;
+	}
+
+	Check(dark, "leaning 20, its beams miss this world: the air never flashes (a beacon on a starry sky)");
+}
+
 static void TestTheAirOfTheHome()
 {
 	Check(SunSums::AirOfTheHome(0, false) == -1, "a home that says no air keeps the level's own: the sky of today");
@@ -2784,6 +2832,7 @@ int main()
 	TestTheAirOfTheHome();
 	TestTheSkyReadsTheAirInUse();
 	TestTheBodysFace();
+	TestTheLonePulsarsFlash();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;

@@ -568,6 +568,33 @@ namespace SunSums
 		return kPulseBetween + (1.0f - kPulseBetween) * flash;
 	}
 
+	// HOW DIRECTLY A PULSAR'S BEAMS SWEEP THIS WORLD, 0 to 1, from the pulsar's lean (its beam axis tilt in degrees, JetWay: at 0 a beam
+	// passes straight through this world once a turn, and lean degrees off it as the lean grows). In the sums a beam is only a line, so
+	// how wide it sweeps is picked (2026-12-14, with the magnetic shield's aurora reading the same number): 1 at lean 0, 0 from
+	// kBeamMisses degrees either way, falling smoothly between (a smoothstep: a half at half way, level at both ends). A lean that is not a
+	// number sweeps nothing
+	float const kBeamMisses = 10.0f;
+
+	inline float BeamDirectness(float lean)
+	{
+		float const off = fabsf(lean) / kBeamMisses;
+
+		if (!(off < 1.0f))
+		{
+			return 0.0f;
+		}
+
+		return 1.0f - off * off * (3.0f - 2.0f * off);
+	}
+
+	// A PULSAR SUN'S FLASH ON THE AIR, 0 to 1 (asked 2026-12-14: "The 20k pulsar isn't supposed to give light, its beams just flash the
+	// atmosphere/shield"): how directly its beams sweep this world (BeamDirectness, by its lean) times the flash, PulseAt's part above
+	// kPulseBetween: 1 at the flash's top, nothing between two flashes. turned is how far through its turn the pulsar is, 0 to 1
+	inline float PulsarAirFlash(float lean, float turned)
+	{
+		return BeamDirectness(lean) * (PulseAt(turned) - kPulseBetween) / (1.0f - kPulseBetween);
+	}
+
 	// A BLACK HOLE FOR A SUN (asked for 2026-12-06 with a picture of one and its ring of gas, "Can I haz?"; added for the AvP port). The
 	// star is a black hole with a ring of glowing gas round it, drawn by its own shader, lightHole.psh, in place of lightSun.psh. It has
 	// no width of its own, so it is given kHoleWidth: lightHole.psh draws its dark shadow kHoleShadow (2.20) times the radius of the
@@ -2174,6 +2201,10 @@ char const *SunLight_StarsOutWords();
 // degrees), how wide, whether it is farther than the body it goes round, and how many pixels of it the card counted shown in a recent
 // frame. "no ship drawn" when there is none, or no frame has drawn the sky's ships yet
 char const *SunLight_SkyShipsWords();
+
+// A PROOF'S PROBE (added 2026-12-14): a lone pulsar as the system's sun, in words: its name and turns, its lean and how directly its beams
+// sweep this world (SunSums::BeamDirectness), the air's flash this moment and the stars shown; "no pulsar sun" without one
+char const *SunLight_PulsarSunWords();
 
 // A DAY THAT RUNS BY ITSELF: the sun goes round by the clock, one whole day in this many seconds of real time, at this latitude,
 // starting at this minute after midnight. 0 seconds stops it where it is. The sun keeps its strength and colour. SunLight_DayIsRunning

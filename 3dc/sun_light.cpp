@@ -171,6 +171,12 @@ static std::string pulsarName;
 static int pulsarStandInTurns = PulsarStandIn::kDefaultTurns;   // the launch words' turns a minute
 static int systemPulsarTurns = PulsarStandIn::kDefaultTurns;    // the pulsar's on the sky now: the record's own, or the launch words'
 static int systemPulsar = -1;
+// A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; "The 20k pulsar isn't
+// supposed to give light, its beams just flash the atmosphere/shield, that's ok"; "if the pulsar is not aimed at the planet/close to its rays
+// you just see the beacon spinning on a stary sky (much like the blackhole)"): whether the system's sun is its pulsar (StarSystem::SunOf, with
+// no star and no black hole). Then there is no sun's pass and no daylight: the pulsar is drawn by the bodies' pass, its beacon and beams,
+// with no light on the map, and the air shows its colour only as its beams flash it (PulsarSunFlashNow)
+static bool pulsarIsSun = false;
 // LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams, which takes the
 // place of the launch words; and whether its beams are drawn (false: the pulsar alone, no beams). The launch words stay for a record with no pulsar
 static bool systemPulsarBeams = true;
@@ -189,6 +195,18 @@ static float PulsarTurnedAt(ULONGLONG now)
 	double const turns = minutes * (double)systemPulsarTurns;
 
 	return (float)(turns - floor(turns));
+}
+
+// A LONE PULSAR SUN'S FLASH ON THE AIR this moment, 0 to 1 (SunSums::PulsarAirFlash): as directly as its beams sweep this world, by its lean
+// (its beam axis tilt), at the same point of its turn its beams are drawn at. 0 with no pulsar sun
+static float PulsarSunFlashNow()
+{
+	if (!pulsarIsSun || systemPulsar < 0)
+	{
+		return 0.0f;
+	}
+
+	return SunSums::PulsarAirFlash((float)systemNow.bodies[systemPulsar].axisTilt / 100.0f, PulsarTurnedAt(GetTickCount64()));
 }
 
 // Its beams' size on the sky against a pulsar sun's, to its distance (above); a distance that is not a number takes the smallest
@@ -222,6 +240,14 @@ static int64_t SystemClockAt(ULONGLONG now)
 	return (running < 0) ? 0 : (running >= kSystemClockMost ? kSystemClockMost - 1 : running);
 }
 static double DrawnWidthOf(const StarSystem::InTheSky &sky);
+
+// A PULSAR IS DRAWN AS A STAR (2026-12-14): its disc at a star's drawn width, and its own shader's look (lightSkyPulsar.psh draws its beacon
+// only for a body it is told is a star, c3.w). Since layout 3 the record's pulsar is a body of its own kind, kPulsar, where the launch
+// words' stand-in is a kStar; asked only "a star?", the record's pulsar was drawn with no light at all on the map's sky
+static bool DrawnAsAStar(int kind)
+{
+	return kind == StarSystem::kStar || kind == StarSystem::kPulsar;
+}
 static double CoverWidthOf(const StarSystem::InTheSky &sky);
 
 // Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
@@ -686,6 +712,12 @@ float SunLight_CloudsLeft()
 // Under a black hole it is always night, whatever the share: a hole gives no light (ruled 2026-12-06, "blackholes light up nothing")
 static float AirColourLeft()
 {
+	// under a lone pulsar sun, only its flash (PulsarSunFlashNow): a night between flashes, and when its beams miss this world
+	if (systemOn && pulsarIsSun)
+	{
+		return PulsarSunFlashNow();
+	}
+
 	// the night rule (a quarter or less is a night) is the star's share's, as the level or a launch word set it; what a body in front of a
 	// star system's sun takes darkens it smoothly, with no flip (ruled 2026-12-08, of an eclipse: "Smooth fade")
 	return (!holeAsked && skyLeft > 0.25f) ? SunLight_SkyLeft() : 0.0f;
@@ -718,7 +750,8 @@ void SunLight_SkyFill(int *sky)
 {
 	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
 
-	SunSums::SkyWithCargo(sunNow, SunLight_HeightNow(), SunLight_AirNow(), does, CargoShows(), sky);
+	// under a lone pulsar sun the flash lights the air in its own colour wherever the pulsar stands: a high sun's sky, times the flash below
+	SunSums::SkyWithCargo(sunNow, (systemOn && pulsarIsSun) ? 90.0f : SunLight_HeightNow(), SunLight_AirNow(), does, CargoShows(), sky);
 
 	// under a pulsar the whole sky flashes with it; a cargo with an afterglow holds each flash and fades in its own time
 	// (sun_light.h, A GLOW THAT EACH FLASH REINFORCES)
@@ -920,6 +953,12 @@ float SunLight_StarsShow()
 		return 1.0f;
 	}
 
+	// and round a lone pulsar sun, but while a flash of its beams lights the air
+	if (systemOn && pulsarIsSun)
+	{
+		return 1.0f - PulsarSunFlashNow();
+	}
+
 	// and all of them under a star whose own share (as the level or a launch word set it, SunLight_SetSkyLeft) is a quarter or less: that
 	// little light is a night, as it was before the fade (the 12-06 look: a dim star, a pulsar, -rendersunshare=10)
 	if (!(skyLeft > 0.25f))
@@ -955,6 +994,24 @@ float SunLight_StarsThroughTheAir()
 
 	// else the air the sky is drawn with (AirInUse: the home's, or a launch word's), so the stars dim by the air the player sees them through
 	return SunSums::StarsThroughTheAir(SunSums::AirOf(AirInUse()));
+}
+
+char const *SunLight_PulsarSunWords()
+{
+	static char words[300];
+
+	if (!systemOn || !pulsarIsSun || systemPulsar < 0)
+	{
+		return "no pulsar sun";
+	}
+
+	StarSystem::Body const &pulsar = systemNow.bodies[systemPulsar];
+	float const lean = (float)pulsar.axisTilt / 100.0f;
+
+	_snprintf_s(words, sizeof(words), _TRUNCATE, "%.*s is the sun, turning %d a minute: lean %.2f, sweeps %.2f; its light on the map none; the air's flash now %.3f, the stars shown %.3f",
+		(int)strnlen(pulsar.name, sizeof(pulsar.name)), pulsar.name, systemPulsarTurns, (double)lean, (double)SunSums::BeamDirectness(lean),
+		(double)PulsarSunFlashNow(), (double)SunLight_StarsShow());
+	return words;
 }
 
 char const *SunLight_StarsOutWords()
@@ -1244,6 +1301,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemStarsLeft = 1.0;
 	systemStarsOutLeft = 1.0;
 	systemPulsar = -1;
+	pulsarIsSun = false;
 	homeAir = -1;
 	ShipsGoToTheCardAgain();   // a level's ships go to the card again with its system (DrawTheShips)
 
@@ -1255,6 +1313,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemNow = *system;
 	systemSun = StarSystem::SunOf(systemNow);
 	systemOn = true;
+	pulsarIsSun = systemNow.bodies[systemSun].kind == StarSystem::kPulsar;
 
 	// A BLACK HOLE BY THE RECORD (layout 3): its sun of kind kBlackHole is drawn as the level's own sun record's BLACK HOLE is (it lights nothing,
 	// its gas, its lens); a hole only an earlier system's record asked for is given back
@@ -1804,7 +1863,8 @@ static bool PictureIsGood(LPDIRECT3DDEVICE9 device)
 
 bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture)
 {
-	if (!SunLight_LightsNow() || !PictureIsGood(device))
+	// a lone pulsar sun gives no light, so no sun's pass at all: the night's frame, and the bodies' pass draws the pulsar (SunIsDrawnThisFrame)
+	if (!SunLight_LightsNow() || !PictureIsGood(device) || (systemOn && pulsarIsSun))
 	{
 		return false;
 	}
@@ -2171,7 +2231,7 @@ static double DrawnWidthOf(const StarSystem::InTheSky &sky)
 	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
 	float const closer = underALattice ? SunSums::CloserUnderThickness(ThicknessNow()) : 1.0f;
 
-	return EclipseSums::DrawnWidth(sky.width, sky.kind == StarSystem::kStar, closer);
+	return EclipseSums::DrawnWidth(sky.width, DrawnAsAStar(sky.kind), closer);
 }
 
 // How much of the system's sun the bodies in front of it cover on the screen now, 0 to 1 (sun_light.h)
@@ -2454,7 +2514,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// front of the hole hides all behind its disc, the hole's shadow and gas and the stars (tests/hole_gas_test.cpp, A BODY IN FRONT OF A
 	// BLACK HOLE). Gone by the height alone, a hole high in the sky made every body there see-through
 	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
-	float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
+	float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : pulsarIsSun ? PulsarSunFlashNow() : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 
 	// THE OTHER STARS' LIGHT ON THE MAP (second_sun.h says what each star does; lightSkyBody.psh draws it; added 2026-12-08 for the AvP port,
 	// star system slice 5). Each star's light is the sun's strength (as the level or the launch words put it) times its share of the sun's light
@@ -2529,7 +2589,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
 
-		if (sky.body == systemSun && !holeAsked)
+		if (sky.body == systemSun && !holeAsked && !pulsarIsSun)
 		{
 			// its drawn width in times ours (EclipseSums::DrawnWidth gives degrees across, to the middle of the soft edge each side)
 			double const sunDrawn = EclipseSums::DrawnWidth(sky.width, true, closer) / (2.0 * 1.65);
@@ -2592,14 +2652,14 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
 		StarSystem::Body const &body = systemNow.bodies[sky.body];
-		bool const star = sky.kind == StarSystem::kStar;
+		bool const star = DrawnAsAStar(sky.kind);   // the pulsar too (DrawnAsAStar)
 		float const curved = star ? SunSums::DiscDrawnFor((float)(sky.width / StarSystem::kOurSunDegrees) * closer) : 0.0f;
 		float const discDrawn = !(curved > SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : (curved > SunSums::kWidestDisc) ? SunSums::kWidestDisc : curved;
 		double const half = star ? (double)discDrawn * 1.65 : sky.width / 2.0;
 
 		// the sun is its own pass's; a body wholly under the horizon isn't drawn, nor one whose half-width is not a number or so wide its
 		// tangent runs away
-		if (sky.body == systemSun || !(half > 0.0 && half < 80.0) || sky.height < -half - 1.0 || !inThisPart(which))
+		if ((sky.body == systemSun && !pulsarIsSun) || !(half > 0.0 && half < 80.0) || sky.height < -half - 1.0 || !inThisPart(which))
 		{
 			continue;
 		}
@@ -2653,8 +2713,10 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			lightOnFace[2] = leftByTheAir[2] * air.through[2];
 			sunLike = secondShadows && which == secondSun;
 
-			// the pulsar flashes on the map as a pulsar sun does (SunSums::PulseAt)
+			// the launch words' stand-in pulsar flashes on the map as a pulsar sun does (SunSums::PulseAt); the record's own pulsar (kind
+			// kPulsar) gives the map none, the sun or not: its beams flash the air only (PulsarSunFlashNow), and it gave none before it was drawn
 			starShare *= (sky.body == systemPulsar) ? SunSums::PulseAt(pulsarTurned) : 1.0f;
+			starShare = (sky.kind == StarSystem::kPulsar) ? 0.0f : starShare;
 
 			if (sayNow)
 			{
