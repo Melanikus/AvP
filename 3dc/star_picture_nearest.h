@@ -34,12 +34,55 @@
 
 namespace StarPictureNearest
 {
-	// Every picture the game ships, graphics/AvPx/planets/<name>.dds: the planets' types, the moons', and the clouds every air wears
+	// Every picture the game ships, graphics/AvPx/planets/<name>.dds, 512 x 256 (the size picked 2026-12-14), one line each
 	char const *const kShippedNames[] =
 	{
-		"p1", "p2", "p3", "p4", "p5",
-		"m1", "m2", "m3", "m4",
+		// the planets' types (the editor's kPlanetLooks)
+		"p1",
+		"p2",
+		"p3",
+		"p4",
+		"p5",
+		// the moons' types (kMoonLooks)
+		"m1",
+		"m2",
+		"m3",
+		"m4",
+		// the kinds of several pictures each (the editor's Picture drop-down)
+		"ice-volcanic-1",
+		"ice-volcanic-2",
+		"ice-volcanic-3",
+		"ice-volcanic-4",
+		"methane-oceans-1",
+		"methane-oceans-2",
+		"methane-oceans-3",
+		"methane-oceans-4",
+		"iron-moon-1",
+		"iron-moon-2",
+		"iron-moon-3",
+		"iron-moon-4",
+		"streaked-ice-1",
+		"streaked-ice-2",
+		"streaked-ice-3",
+		"streaked-ice-4",
+		"sulphur-venus-1",
+		"sulphur-venus-2",
+		"sulphur-venus-3",
+		"sulphur-venus-4",
+		"eyeball-world-1",
+		"eyeball-world-2",
+		"eyeball-world-3",
+		"eyeball-world-4",
+		"carbon-tar-1",
+		"carbon-tar-2",
+		"carbon-tar-3",
+		"carbon-tar-4",
+		"salt-flats-1",
+		"salt-flats-2",
+		"salt-flats-3",
+		// the clouds an air wears
 		"c1",
+		"c4",
 	};
 
 	int const kShippedCount = (int)(sizeof(kShippedNames) / sizeof(kShippedNames[0]));

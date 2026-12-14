@@ -3042,6 +3042,8 @@ void release_rif_bitmaps()
 	Tex_Release(SmokyImageNumber);
 	Tex_Release(ChromeImageNumber);
 	Tex_Release(CloudyImageNumber);
+	Tex_Release(SkyCloudsImageNumber);
+	SkyCloudsImageNumber = MISSING_TEXTURE;
 	Tex_Release(BurningImageNumber);
 	Tex_Release(HUDFontsImageNumber);
 	Tex_Release(PredatorVisionChangeImageNumber);

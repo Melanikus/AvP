@@ -78,6 +78,17 @@ texID_t SpecialFXImageNumber;
 texID_t SmokyImageNumber;
 texID_t ChromeImageNumber;
 texID_t CloudyImageNumber;
+texID_t SkyCloudsImageNumber = MISSING_TEXTURE;
+
+texID_t SkyCloudsPicture()
+{
+	return (SkyCloudsImageNumber != MISSING_TEXTURE) ? SkyCloudsImageNumber : CloudyImageNumber;
+}
+
+char const *SkyClouds_From()
+{
+	return (SkyCloudsImageNumber != MISSING_TEXTURE) ? kSkyCloudsFile : (CloudyImageNumber != MISSING_TEXTURE) ? "graphics/Common/cloudy.RIM" : "none";
+}
 texID_t BurningImageNumber;
 texID_t HUDFontsImageNumber;
 texID_t PredatorVisionChangeImageNumber;
@@ -345,6 +356,7 @@ void LoadCommonTextures(void)
 	HUDFontsImageNumber  = Tex_CreateFromRIM("graphics/Common/HUDfonts.RIM");
 	SpecialFXImageNumber = Tex_CreateFromRIM("graphics/Common/partclfx.RIM", kEffectsSheetCell);
 	CloudyImageNumber    = Tex_CreateFromRIM("graphics/Common/cloudy.RIM");
+	SkyCloudsImageNumber = Tex_CreateFromRIM(kSkyCloudsFile);   // THE SKY'S CLOUDS (d3d_hud.h): ours
 	BurningImageNumber   = Tex_CreateFromRIM("graphics/Common/burn.RIM");
 
 	if (!strcmp(LevelName,"invasion_a"))

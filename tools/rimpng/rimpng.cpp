@@ -30,6 +30,7 @@
 #include "png_read.h"
 #include "map_maker.h"
 #include "planet_maker.h"
+#include "sky_maker.h"
 
 // ---- What the game's file reader asks of the rest of the game. These files are ordinary files, never inside a fastfile.
 
@@ -701,6 +702,77 @@ static int ToPlanet(std::string const &from, std::string const &to, uint32_t wan
 	return 0;
 }
 
+// The sky's cloud picture from a PNG (sky_maker.h): grey, side x side, its edges joined, written as a .rim and read back by the game's own
+// RimLoader before it is kept
+static int ToSky(std::string const &from, std::string const &to, uint32_t side)
+{
+	std::vector<uint8_t> bytes;
+
+	if (!ReadWholeFile(from, bytes) || bytes.empty())
+	{
+		printf("Couldn't read %s\n", from.c_str());
+		return 1;
+	}
+
+	PngPicture image;
+	char const *problem = Png_Read(&bytes[0], bytes.size(), &image);
+
+	if (problem)
+	{
+		printf("%s can't be used, because %s\n", from.c_str(), problem);
+		return 1;
+	}
+
+	std::vector<uint8_t> grey;
+	problem = Sky_MakeGrey(image, side, &grey);
+
+	if (problem)
+	{
+		printf("%s is %u x %u and can't be made a %u x %u cloud picture, because %s\n", from.c_str(), image.width, image.height, side, side, problem);
+		return 1;
+	}
+
+	uint32_t const moved = Sky_JoinEdges(&grey, side);
+	MapBytes const file = Sky_MakeRim(grey, side);
+	MakeFoldersFor(to);
+
+	if (!WriteWholeFile(to, &file[0], file.size()))
+	{
+		printf("Couldn't write %s\n", to.c_str());
+		return 1;
+	}
+
+	// read back as the game reads it: every pixel its grey, in blue, green and red alike
+	RimLoader picture;
+	RimLoader_NewLevel();
+	uint32_t width = 0, height = 0;
+	bool same = picture.Open(to);
+
+	if (same)
+	{
+		picture.GetDimensions(width, height);
+		same = width == side && height == side;
+	}
+
+	std::vector<uint8_t> pixels((size_t)side * side * 4);
+	same = same && picture.Decode(&pixels[0], side * 4);
+
+	for (size_t i = 0; same && i < grey.size(); i++)
+	{
+		same = pixels[i * 4] == grey[i] && pixels[i * 4 + 1] == grey[i] && pixels[i * 4 + 2] == grey[i];
+	}
+
+	if (!same)
+	{
+		remove(to.c_str());
+		printf("What was made didn't come back the same through the game's own reader, so nothing was kept\n");
+		return 1;
+	}
+
+	printf("%s: %u x %u cloud picture, %u bytes; joining its edges moved a pixel by at most %u out of 255\n", to.c_str(), side, side, (unsigned)file.size(), moved);
+	return 0;
+}
+
 static int RunTool(int argc, char **argv)
 {
 	std::string const command = (argc > 1) ? argv[1] : "";
@@ -731,6 +803,22 @@ static int RunTool(int argc, char **argv)
 		}
 
 		return ToPlanet(argv[2], argv[3], width);
+	}
+
+	if ((argc == 4 || argc == 6) && command == "tosky")
+	{
+		uint32_t side = kSkyDefaultSide;
+
+		if (argc == 6)
+		{
+			if (std::string(argv[4]) != "--side" || (side = (uint32_t)strtoul(argv[5], 0, 10)) == 0)
+			{
+				printf("rimpng tosky <picture.png> <clouds.rim> [--side N]: N is 128 unless said\n");
+				return 1;
+			}
+		}
+
+		return ToSky(argv[2], argv[3], side);
 	}
 
 	if (argc >= 4 && command == "tomap")
@@ -786,6 +874,8 @@ static int RunTool(int argc, char **argv)
 	printf("rimpng tomap   <map.png> <name_Normal.dds or name_Normal.rim> [--flip-green] [--flip-both] [--side N]\n");
 	printf("rimpng tomap   <depth.png> <name_Depth.rim>\n");
 	printf("rimpng toplanet <picture.png> <name.dds> [--width N]\n");
+	printf("rimpng tosky   <picture.png> <clouds.rim> [--side N]\n");
+	printf("  the sky's cloud picture, grey on black, square, its edges joined so it tiles: 128 x 128 unless said\n");
 	printf("  a planet's or a moon's picture, wrapped round it: longitude across, latitude down, twice as wide as high, 4 x 2 to 2048 x 1024\n");
 	return 1;
 }

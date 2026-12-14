@@ -32,6 +32,10 @@ It tells you what's wrong if it can't use a file, and it won't write a map the g
 
     rimpng toplanet <picture.png> <name.dds> [--width N]
 
+**Turn a picture into the sky's cloud picture** (grey on black, square; its edges are joined so it tiles without a seam; 128 x 128 unless asked, and AvPx's own is 256; see sky_maker.h). The game draws it from graphics/AvPx/sky/clouds.rim:
+
+    rimpng tosky <picture.png> <clouds.rim> [--side N]
+
 ## What the game reads, and where
 
 Put the map beside the picture it belongs to, with the ending added to its name, loose in the game's folder:

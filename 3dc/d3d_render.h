@@ -95,6 +95,7 @@ extern int DrawFilledOutlinesLit;
 extern float DrawFilledOutlinesDepthBias;
 
 extern void D3D_DrawBackdrop();
+char const *D3D_BackdropWay();   // what the last D3D_DrawBackdrop did, in words (a proof, 2026-12-14)
 extern void PostLandscapeRendering();
 extern void D3D_DrawWaterTest(MODULE *testModulePtr);
 

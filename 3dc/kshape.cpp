@@ -5525,9 +5525,10 @@ static void RenderSkyAsADome(POLYHEADER *header)
 		// HELD TO 30 BITS (2026-12-06): u and v drift for as long as the level runs, and after about 45 minutes at the fastest drift they
 		// wrap round past the largest int. A corner's sum must never wrap on its own: with one corner of a piece wrapped and the others not,
 		// the card spreads the picture hundreds of times over across that piece, a stripe of noise. So the drift is taken to its low 30
-		// bits, 0 to 16,384 texels: that is 128 widths of the picture (128 texels a side), so what is dropped moves the picture by whole
-		// widths, which shows nothing. And the sum is made in 64 bits: 16,384 a unit on the finest layer times -1,976 (the horizon's -3,000
-		// plus 1,024) at the least, and under 2^30 plus 16,384 times 4,024 at the most, so it is always well inside an int
+		// bits, 0 to 16,384 texels: that is 128 widths of the game's own picture (128 texels a side) and 64 of ours (256, d3d_hud.h
+		// THE SKY'S CLOUDS; any picture a power of two up to 16,384 a side divides it), so what is dropped moves the picture by whole widths,
+		// which shows nothing. And the sum is made in 64 bits: 16,384 a unit on the finest layer times -1,976 (the horizon's -3,000 plus
+		// 1,024) at the least, and under 2^30 plus 16,384 times 4,024 at the most, so it is always well inside an int
 		int64_t const perUnit = (int64_t)4096 << o;
 		int64_t const uHeld = (int64_t)((uint32_t)u[o] & kSkyDriftHeld);
 		int64_t const vHeld = (int64_t)((uint32_t)v[o] & kSkyDriftHeld);
@@ -5571,7 +5572,7 @@ void RenderSky(void)
 
 	// set render states and texture
 	fakeHeader.PolyFlags  = iflag_transparent;
-	fakeHeader.PolyColour = CloudyImageNumber;
+	fakeHeader.PolyColour = SkyCloudsPicture();   // THE SKY'S CLOUDS (d3d_hud.h): ours, by its fixed name
 	RenderPolygon.TranslucencyMode = TRANSLUCENCY_GLOWING;
 
 	for (o = 0; o < OCTAVES; o++) {
