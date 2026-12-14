@@ -2202,6 +2202,10 @@ char const *SunLight_StarsOutWords();
 // frame. "no ship drawn" when there is none, or no frame has drawn the sky's ships yet
 char const *SunLight_SkyShipsWords();
 
+// A PROOF'S PROBE (added 2026-12-14): a lone pulsar as the system's sun, in words: its name and turns, its lean and how directly its beams
+// sweep this world (SunSums::BeamDirectness), the air's flash this moment and the stars shown; "no pulsar sun" without one
+char const *SunLight_PulsarSunWords();
+
 // A DAY THAT RUNS BY ITSELF: the sun goes round by the clock, one whole day in this many seconds of real time, at this latitude,
 // starting at this minute after midnight. 0 seconds stops it where it is. The sun keeps its strength and colour. SunLight_DayIsRunning
 // says whether a day is running, the show of suns' too: the show is a running day (SunLight_RunShow).
