@@ -42,6 +42,11 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
+// editor_sky_map.cpp (declared here, as renderer.h knows no card types):
+// THE EDITOR'S PICTURES FOR THE SKY'S PASS (added 2026-12-14 for the AvP port, a proof: the ground view wears what Sky Map's balls wear):
+// for body `body` of the star system, the picture and the clouds' picture its ball has (each 0 for none) and how far its clouds have gone
+// round by its wind. false when no ball of the editor's is that body (the game, which has none, then has none of its pictures)
+bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn);
 
 // The picture's side, in texels. Each texel covers the level's width over this, so a 400 m level gets about 10 cm a texel at the first
 // size. The second is tried if the card won't make the first.

@@ -366,10 +366,6 @@ struct EditorBall
 	float wrapEast[3] = {};
 };
 void R_SetEditorBalls			(const EditorBall *balls, int count);
-// THE EDITOR'S PICTURES FOR THE SKY'S PASS (added 2026-12-14 for the AvP port, a proof: the ground view wears what Sky Map's balls wear):
-// for body `body` of the star system, the picture and the clouds' picture its ball has (each 0 for none) and how far its clouds have gone
-// round by its wind. false when no ball of the editor's is that body (the game, which has none, then has none of its pictures)
-bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn);
 // A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port, a proof): number 0 to kEditorBallWrapsMost - 1; texels ARGB, row by row
 // from the top (the body's north pole) down, the left edge at longitude -180 degrees; the width twice the height, a power of 2 from 2 to
 // 2048. Anything else is refused (false) and that number has no picture. texels null lets that number's picture go (true). The editor

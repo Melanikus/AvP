@@ -663,6 +663,7 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 	}
 }
 
+// R_EditorSkyBodyWears: declared in sun_light.cpp, its one caller (renderer.h knows no card types)
 bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn)
 {
 	if (!device || !wrap || !clouds || !cloudTurn || body < 0)
