@@ -36,11 +36,18 @@ float4 Middle   : register(c5);   // .rgb: its middle's colour. .w: how far on t
 float4 Fringe   : register(c6);   // .rgb: its lower edge's colour. .w: how far the oval's light reaches each side, in radians (to a third)
 float4 PoleSide : register(c7);   // .xyz: square to both the pole and Noon, so a place's way round the pole can be told
 
-// The shell's heights, in km, as aurora_sums.h has them (kFringeKm, kMiddleKm, kTopKm): each one's colour is its register's, the colours
+// THE KNOBS (ours, named so a form row can set them later, if he asks; relayed 2026-12-14, from the ideas of a Godot port of the look:
+// brightness, speed and height). kBrightness: the whole aurora's light times this. kSpeed: how many times faster everything drifts (a whole
+// number, so the clock's round still joins up). kReachKm: how high the curtains reach, the shell's top, in km (aurora_sums.h's kTopKm); the
+// top's colour is there
+static const float kBrightness = 1.0f;
+static const float kSpeed      = 1.0f;
+static const float kReachKm    = 250.0f;
+
+// The shell's heights, in km, as aurora_sums.h has them (kFringeKm, kMiddleKm, kTopKm as kReachKm): each one's colour is its register's, the colours
 // between blended; and how bright each height's colour is drawn (ours, picked for the look: the green middle brightest, as on Earth)
 static const float kFringeKm     = 100.0f;
 static const float kMiddleKm     = 150.0f;
-static const float kTopKm        = 250.0f;
 static const float kFringeBright = 0.55f;
 static const float kMiddleBright = 1.00f;
 static const float kTopBright    = 0.45f;
@@ -55,23 +62,24 @@ static const float kFadeKm     = 70.0f;
 // by a number of the pixel's own (so the steps make no lines of their own on the sky), and each place's light blended half and half with
 // the place before's. Each counts for the km it stands for over kStepKm: a look straight up through the shell gathers about what the
 // three heights used to give
-static const int   kSteps  = 24;
+static const int   kSteps  = 40;
 static const float kStepKm = 25.0f;
 
-// THE SHEETS: how many across the oval's light (cosine waves over its width, kSheetsAcross radians for each of its widths each side), how
-// thin (the wave to this power), and how much light is left between them
-static const float kSheetsAcross = 4.0f;
+// THE SHEETS, long ribbons that wind along the oval (changed 2026-12-14, relayed that day: "They should have a bit more continuity like
+// gadot's shader, but looking good"): how many across the oval's light (cosine waves over its width, kSheetsAcross radians for each of its
+// widths each side), how thin (the wave to this power), and how much light is left between them
+static const float kSheetsAcross = 3.0f;
 static const float kSheetsSharp  = 12.0f;
 static const float kSheetsGap    = 0.05f;
 
-// THE RAYS: how many of each of three waves round the pole (whole numbers, no two in step), how sharp (to this power), the light left between
-// them, and how much brighter the streaks are drawn so the curtain's light, on the whole, stays about what it was
+// THE RAYS, soft streaks inside a ribbon: how many of each of two waves round the pole (whole numbers, not in step), how sharp (to this
+// power), the light left between them, and how much brighter the streaks are drawn so the ribbon's light, on the whole, stays about what
+// it was
 static const float kRaysA     = 97.0f;
 static const float kRaysB     = 173.0f;
-static const float kRaysC     = 251.0f;
-static const float kRaysSharp = 3.0f;
-static const float kRaysFloor = 0.15f;
-static const float kRaysLift  = 2.0f;
+static const float kRaysSharp = 2.5f;
+static const float kRaysFloor = 0.35f;
+static const float kRaysLift  = 2.4f;
 static const float kRaysApart = 2.39996f;   // the golden angle, in radians: no two sheets' rays start alike
 
 // THE CURTAINS' DRIFT: the clock comes round every 1000 seconds, so each wave turns a whole number of times in that, and nothing jumps when
@@ -100,26 +108,26 @@ float OvalAt(float3 there)
     float  oval  = lerp(Middle.w, Top.w, night);
 
     // its folds: the oval wanders a little toward and away from the pole as it goes round, slowly
-    float  clock = Pole.w;
+    float  clock = Pole.w * kSpeed;
     oval += Fringe.w * 0.6f * sin(turn * 5.0f + clock * kTurnsTo1000 * 3.0f) + Fringe.w * 0.3f * sin(turn * 11.0f - clock * kTurnsTo1000 * 7.0f);
 
     float  off  = (fromPole - oval) / max(Fringe.w, 0.0001f);
     float  band = exp(-off * off);
 
-    // its sheets across it, which bend a little as they go round
-    float  across = off * kSheetsAcross + 1.5f * sin(turn * 7.0f + clock * kTurnsTo1000 * 5.0f);
+    // its sheets across it, which wind and fold slowly as they go round
+    float  across = off * kSheetsAcross + 2.5f * sin(turn * 5.0f + clock * kTurnsTo1000 * 4.0f) +
+                    1.2f * sin(turn * 13.0f - clock * kTurnsTo1000 * 9.0f);
     float  sheet  = pow(0.5f + 0.5f * cos(across), kSheetsSharp);
     float  which  = floor(across / 6.2831853f + 0.5f);   // which sheet this is: each has its own rays (below), so a ray stays in its sheet
 
     band *= kSheetsGap + (1.0f - kSheetsGap) * sheet;
 
-    // its rays: thin streaks round the pole, three waves of whole numbers of turns round it (so they meet up all the way round) that never
-    // fall into step, sharpened so most of it is dark between bright streaks; each wave drifts its own way with the clock, so the rays
+    // its rays: soft streaks round the pole, two waves of whole numbers of turns round it (so they meet up all the way round) that never
+    // fall into step, a little sharpened, with light left between them; each wave drifts its own way with the clock, so the rays
     // shimmer and slide. Each sheet's waves start at their own place (kRaysApart times its number), so its rays are its own: a ray then
     // runs only up its own sheet, along the field, never on along the ground toward the pole
     float  start = which * kRaysApart;
-    float  waves = sin(turn * kRaysA + clock * kTurnsTo1000 * 60.0f + start) + sin(turn * kRaysB - clock * kTurnsTo1000 * 90.0f + start * 2.0f) +
-                   sin(turn * kRaysC + clock * kTurnsTo1000 * 130.0f + start * 3.0f);
+    float  waves = sin(turn * kRaysA + clock * kTurnsTo1000 * 60.0f + start) + sin(turn * kRaysB - clock * kTurnsTo1000 * 90.0f + start * 2.0f);
     float  rays  = kRaysFloor + (1.0f - kRaysFloor) * kRaysLift * pow(saturate(0.5f + 0.35f * waves), kRaysSharp);
 
     return band * rays * (0.25f + 0.75f * night);
@@ -141,7 +149,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // THE GATHERING: from where the look goes into the shell to where it comes out, kSteps places, each moved by the pixel's own number
     // (0 to 1, a pattern too fine for the eye: the screen place's mix that makes neighbours differ most)
     float  into   = AlongTo(rise, kFringeKm);
-    float  across = AlongTo(rise, kTopKm) - into;
+    float  across = AlongTo(rise, kReachKm) - into;
     float  own    = frac(52.9829189f * frac(dot(In.ScreenPlace, float2(0.06711056f, 0.00583715f))));
     float3 light  = 0.0f;
     float  before = -1.0f;
@@ -158,7 +166,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         // the height's colour: the lower edge's to the middle's, then the middle's to the top's
         float3 colour = (height < kMiddleKm) ?
                         lerp(Fringe.rgb * kFringeBright, Middle.rgb * kMiddleBright, saturate((height - kFringeKm) / (kMiddleKm - kFringeKm))) :
-                        lerp(Middle.rgb * kMiddleBright, Top.rgb * kTopBright, saturate((height - kMiddleKm) / (kTopKm - kMiddleKm)));
+                        lerp(Middle.rgb * kMiddleBright, Top.rgb * kTopBright, saturate((height - kMiddleKm) / (kReachKm - kMiddleKm)));
 
         // the height's brightness (HOW THE LIGHT GOES UP THE SHELL)
         float  rising = saturate((height - kFringeKm) / kEdgeSoftKm);
@@ -171,5 +179,5 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         light += colour * (bright * blended * stepKm / kStepKm);
     }
 
-    return float4(light * (Noon.w * above), 0.0f);
+    return float4(light * (Noon.w * kBrightness * above), 0.0f);
 }
