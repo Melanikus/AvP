@@ -683,7 +683,7 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 	std::string const body = ReadSourceFile("shaders/lightSkyBody.psh");
 	std::string const pulsar = ReadSourceFile("shaders/lightSkyPulsar.psh");
 	char const *const sunLines[] = {
-		"return (sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);",
+		"return IsSkyPulsar(sky.body) ? 0.0 : DrawnWidthOf(sky);",
 		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\r\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
 		"double const half = systemDrawnHalf[which];",
 		"candidates[which] = { apart, CoverWidthOf(sky), sky.distanceKm };",
@@ -695,7 +695,7 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 	Check(card.find("d3d.skyPulsarEffect = d3d.effectSystem->Add(\"lightSkyPulsar\", \"shadowBlur.vsh\", \"lightSkyPulsar.psh\", d3d.mainDecl);")
 			!= std::string::npos,
 		"the card loads the pulsar's own shader");
-	Check(lights.find("d3d.effectSystem->SetActive((body == pulsarAt) ? d3d.skyPulsarEffect : d3d.skyBodyEffect);") != std::string::npos,
+	Check(lights.find("d3d.effectSystem->SetActive(pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);") != std::string::npos,
 		"the bodies' pass draws the pulsar with its own shader and every other body with the bodies' shader");
 	Check(pulsar.find("return float4(light * (shown * ownDisc) + onMap, hides * (shown * ownDisc));") != std::string::npos &&
 			pulsar.find("SunDisc") == std::string::npos && pulsar.find("eclipseLight") == std::string::npos,

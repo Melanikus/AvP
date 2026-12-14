@@ -2330,6 +2330,13 @@ bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *
 // SunLight_SetPulsarStandIn), -1 for none or with
 // no system on; and in *turned how far through its turn it is this moment, 0 to under 1, as the sky's beams stand (0 with none). Read only
 int SunLight_SystemPulsarNow(float *turned);
+// THE PULSARS (added 2026-12-14 for the AvP port: a system may have any number of pulsars): whether a body of the system on is drawn as a
+// pulsar, and in *turned how far through its own turn it is this moment, 0 to under 1, as the sky's beams stand; false, and 0, for any other
+// body or with no system on. For the level editor's Sky Map, read only
+bool SunLight_PulsarTurnedOf(int body, float *turned);
+// A proof probe (added 2026-12-14; the state line's skypulsars): every pulsar the sky draws, in the record's order, as "<name> main|other,
+// turning <n> a minute, turned <0 to 1>, beams on|off, lean <tilt>, at bearing <b> height <h>" joined by "; ", or "none"
+char const *SunLight_PulsarsWords();
 
 // Added 2026-12-08 for the AvP port (for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
 // in its own steps (star_system.h ClockAt): SunLight_SystemClockNow reads it this moment (0 with no system on); SunLight_SystemClockSet makes it
