@@ -842,8 +842,18 @@ static float CargoShows()
 	return SunSums::CargoShows(SunSums::AirIsALattice(SunSums::AirOf(AirInUse())), latticeMirror, ThicknessNow());
 }
 
-void SunLight_SkyFill(int *sky)
+// The sky's colour this frame with share: the share of the air's own colour left (SunLight_SkyFill gives AirColourLeft, the clouds their
+// own, SunLight_CloudLight). Under a lone pulsar sun the share is its held flash instead, whatever is given
+static void SkyFillWithShare(int *sky, float share)
 {
+	// FROM A SHIP THERE IS NO AIR (asked that day: space with an atmosphere after Set home on the ship): the sky's fill is the day sky of the air of the record's own
+	// home body (AirInUse), a planet the ship is not on; a ship's sky is black, whatever that planet's air was set to
+	if (HomeShipNow() >= 0)
+	{
+		sky[0] = sky[1] = sky[2] = 0;
+		return;
+	}
+
 	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
 
 	// under a lone pulsar sun the flash lights the air in its own colour wherever the pulsar stands: a high sun's sky, times the flash below
@@ -866,8 +876,13 @@ void SunLight_SkyFill(int *sky)
 	{
 		// and under a star left a share of its light, the same share of the sky (sun_light.h, SunLight_SetSkyLeft); under a lone
 		// pulsar the held flash above is that share
-		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : AirColourLeft()));
+		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : share));
 	}
+}
+
+void SunLight_SkyFill(int *sky)
+{
+	SkyFillWithShare(sky, AirColourLeft());
 }
 
 // The light the clouds were last given, for the probe (SunLight_CloudLightWords)
@@ -888,7 +903,10 @@ void SunLight_CloudLight(int *light)
 	}
 	else
 	{
-		SunLight_SkyFill(light);
+		// THE CLOUDS IN A DAY ECLIPSE, DIM (sun_light.h): the sky's colour as the star leaves it, but a body in front of it takes from the
+		// clouds only down to kEclipseCloudsLeast. The sky's own share (AirColourLeft) is 0 when the star is all covered, and clouds in that
+		// colour were none; the night rule (a quarter or less of the star's light is a night) stays the sky's
+		SkyFillWithShare(light, (skyLeft > 0.25f) ? skyLeft * SunSums::CloudsInAnEclipse((float)systemStarsLeft) : 0.0f);
 	}
 
 	for (int colour = 0; colour < 3; colour++)
@@ -2799,7 +2817,8 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
 
-		if (sky.body != systemPulsar || !(sky.distanceKm > 0.0) || sky.height < -1.0)
+		// (a ship as the home has no horizon: its pulsar has beams wherever it is on the sky)
+		if (sky.body != systemPulsar || !(sky.distanceKm > 0.0) || (HomeShipNow() < 0 && sky.height < -1.0))
 		{
 			continue;
 		}

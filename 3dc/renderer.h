@@ -237,6 +237,10 @@ struct EditorWorldTriangle
 	int group = -1;   // -1: none (the default, so a builder that forgets it never makes a group). A group of triangles that follow one another with the same number (0 or more) is drawn inside an occlusion query (R_EditorTriangleGroupPixels says how many of its pixels were seen)
 };
 void R_SetEditorWorldTriangles	(const EditorWorldTriangle *triangles, int count);
+// The level editor's lit and textured views (added 2026-12-14 for the AvP port: "I want to be able to see the sky outside from inside the ship's
+// rif in other modes"): on, the sky is drawn behind the level from any room, sky module or not, and where there is no star system on, Sky Map's
+// globe of stars in the starfield's place. Only the editor sets it; off, the game draws its sky as it always has
+void R_SetEditorSkyBehind(bool on);
 // How many pixels of the triangle group with this number were drawn (passed the depth test) in the last frame whose answer has come back: 0 is "hidden" (by the level, or off the screen), -1 is "not known (yet)".
 // One frame late. Editor only: the game never sets a group, so it never asks.
 int R_EditorTriangleGroupPixels(int group);
