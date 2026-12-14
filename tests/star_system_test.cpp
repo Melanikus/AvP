@@ -238,7 +238,7 @@ static void TestHostileRecords()
 	printf("HOSTILE RECORDS, each left out whole with its words\n");
 
 	char const *const kVersionWords = "too short to hold its version";
-	char const *const kOlderWords = "its layout is older than 5: it has to be updated first (StarSystem::Update)";
+	char const *const kOlderWords = "its layout is older than 6: it has to be updated first (StarSystem::Update)";
 	char const *const kHeaderWords = "too short to hold its header";
 	char const *const kHeaderLength = "its header says a length this AvPx can't read (under this layout's 88 bytes, or over 1024)";
 	char const *const kBodyLength = "it says a body's length this AvPx can't read (under layout 6's 164 bytes, or over 1024)";
@@ -1765,7 +1765,7 @@ static void TestTheUpdater()
 		{ "3 bytes", [](std::vector<unsigned char> &b) { b.resize(3); }, "too short to hold its version", 0 },
 		{ "a breaking number of 1", [](std::vector<unsigned char> &b) { Put(b, 0, 0x00010002); }, "its breaking number is not 0", 0 },
 		{ "a layout of 0", [](std::vector<unsigned char> &b) { Put(b, 0, 0); }, "its layout is 0", 0 },
-		{ "a layout of 5 (nothing to update)", [](std::vector<unsigned char> &b) { Put(b, 0, 5); }, "it is this layout or a later one already: nothing to update", 0 },
+		{ "a layout of 6 (nothing to update)", [](std::vector<unsigned char> &b) { Put(b, 0, 6); }, "it is this layout or a later one already: nothing to update", 0 },
 		{ "87 bytes", [](std::vector<unsigned char> &b) { b.resize(87); }, "too short to hold its header", 0 },
 		{ "a header of 87", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 87); }, kHeaderWords, 0 },
 		{ "a header of 1025", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 1025); }, kHeaderWords, 0 },
