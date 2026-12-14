@@ -224,6 +224,33 @@ static int64_t SystemClockAt(ULONGLONG now)
 static double DrawnWidthOf(const StarSystem::InTheSky &sky);
 static double CoverWidthOf(const StarSystem::InTheSky &sky);
 
+// A SHIP AS THE HOME (ship_record.h, layout 2: a ship marked as the home): the level's home ship, its place among the level's ships, while its
+// parent is still a body of the system the sky draws; -1 for none, and then the map stands on its body as it always did
+static int HomeShipNow()
+{
+	std::vector<ShipRecord::Ship> const &ships = AvPxData_Ships();
+	int const home = ShipRecord::HomeIndex(ships);
+
+	return (home >= 0 && ships[(size_t)home].parent >= 0 && ships[(size_t)home].parent < systemNow.count && systemNow.bodies[ships[(size_t)home].parent].used) ? home : -1;
+}
+
+// The map's own ways at this clock: the home ship's (ShipRecord::HomeGroundAt: up away from its belly, north its nose, east its right), else the body's
+static StarSystem::Ground GroundNow(int64_t clock, const StarSystem::Way *places)
+{
+	int const home = HomeShipNow();
+
+	return (home >= 0) ? ShipRecord::HomeGroundAt(AvPxData_Ships()[(size_t)home], systemNow, clock, places) : StarSystem::GroundAt(systemNow, clock, places);
+}
+
+// Every body on the map's sky at this clock (StarSystem::SkyFrom): from the home ship with none left out, else from the body the map stands on
+static int SkyNow(int64_t clock, StarSystem::InTheSky *out, int room)
+{
+	StarSystem::Way places[StarSystem::kMostBodies];
+
+	StarSystem::PlacesAt(systemNow, clock, places);
+	return StarSystem::SkyFrom(systemNow, clock, places, GroundNow(clock, places), HomeShipNow() >= 0 ? -1 : systemNow.standsOn, out, room);
+}
+
 // Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
 // inside is on no sky at all: it is taken as far under the horizon, a night
 static void PlaceFromTheSystem()
@@ -248,7 +275,7 @@ static void PlaceFromTheSystem()
 
 	systemSkyAt = now;
 	systemHours = StarSystem::HoursAt(systemNow, clock);
-	systemSkyCount = StarSystem::SkyAt(systemNow, clock, systemSky, StarSystem::kMostBodies);   // a black hole (its kind) is never a lamp: it lights nothing
+	systemSkyCount = SkyNow(clock, systemSky, StarSystem::kMostBodies);   // a black hole (its kind) is never a lamp: it lights nothing
 	placeHeight = -90.0f;
 	systemSunWidth = 0.0;
 	systemSunCovered = 0.0;
@@ -838,7 +865,7 @@ bool SunLight_WayToSystemMiddle(float *way)
 
 	StarSystem::PlacesAt(systemNow, clock, places);
 
-	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
 	StarSystem::Way const toMiddle = StarSystem::Minus({ 0.0, 0.0, 0.0 }, ground.eye);
 	double const length = StarSystem::Length(toMiddle);
 
@@ -2324,7 +2351,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 
 	StarSystem::PlacesAt(systemNow, clock, places);
 
-	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
 	StarSystem::Way const toHole = StarSystem::Minus(places[systemSun], ground.eye);
 	double const holeKm = sqrt(StarSystem::DotOf(toHole, toHole));
 
@@ -3328,7 +3355,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 	int64_t const clock = SystemClockAt(GetTickCount64());
 	StarSystem::Way places[StarSystem::kMostBodies];
 	StarSystem::PlacesAt(systemNow, clock, places);
-	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
 
 	float view[12];
 	float up[3], skyUp[3];
@@ -3340,10 +3367,11 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 	// each ship where it is now, the farthest drawn first
 	std::vector<std::pair<double, size_t> > order;
 	std::vector<ShipNow> numbers(ships.size());
+	int const homeShip = HomeShipNow();   // the eye is inside it: it is not drawn
 
 	for (size_t i = 0; i < ships.size(); i++)
 	{
-		if (shipsOnCard[i].triangles > 0 && ShipNumbersFor(ships[i], places, ground, clock, view, skyUp, &numbers[i]))
+		if ((int)i != homeShip && shipsOnCard[i].triangles > 0 && ShipNumbersFor(ships[i], places, ground, clock, view, skyUp, &numbers[i]))
 		{
 			order.push_back(std::make_pair(-numbers[i].distanceKm, i));
 		}

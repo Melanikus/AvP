@@ -12,8 +12,14 @@
 //   - the triangles, 3 x 16 bits each: the numbers of their points; padded to 4 bytes;
 //   - the texture places, 3 x (u, v) x 16 bits for each triangle, in sixteenths of a texel (past the picture's edge it repeats);
 //   - the picture: 256 colours of 3 bytes (red, green, blue), then a byte a pixel, the top row first, padded to 4 bytes.
-// The version's low 16 bits are the layout, 1 for this one, its high 16 the breaking number, 0. A later layout only adds, at the end
+// The version's low 16 bits are the layout, 2 for this one, its high 16 the breaking number, 0. A later layout only adds, at the end
 // of the header (which says its own length) or after the picture, and this reader steps over it.
+//
+// LAYOUT 2 (2026-12-14) adds one header number, kHomeAt: 1 when the map stands on this ship (a ship as the home: asked for as "when on ship we
+// show the compass ribbon but no ground so you can look down"), else 0. A level has one home ship at most (HomeIndex: the first marked; any
+// other is read as not the home). A layout 1 record has no such number and is not the home. The star system's own home (its body and its place on
+// it) stays as it was, so stock AvP and an AvPx from before this see a level with a ship home as they saw it, the map on that body.
+// The home ship's own ways are the map's: up away from its belly, north along its nose, east to its right (HomeGroundAt).
 //
 // THE MODEL'S OWN WAYS are a shape file's: x, y down, z, with its nose toward -z (the side Blender's front view looks at), so its right
 // side is toward -x. With its three angles at 0 a ship flies nose first with its belly (+y) toward its parent, and so keeps the same
@@ -33,7 +39,7 @@
 namespace ShipRecord
 {
 	char const kRecordName[] = "AVPXSHIP";
-	int const kLayout = 1;
+	int const kLayout = 2;
 	int const kNewestBreaking = 0;
 	int const kVersion = kLayout;                // breaking number 0
 
@@ -59,7 +65,9 @@ namespace ShipRecord
 	int const kTrianglesAt = 128;
 	int const kWidthAt = 132;            // the picture's size
 	int const kHeightAt = 136;
-	int const kHeaderBytes = 140;
+	int const kLayout1HeaderBytes = 140;   // a layout 1 record's header
+	int const kHomeAt = 140;             // layout 2: 1 when the map stands on this ship, else 0
+	int const kHeaderBytes = 144;
 
 	// One ship's limits. The points and triangles are a shape file's (the game refuses a shape with more); the picture is the largest
 	// the editor's imports make
@@ -88,6 +96,7 @@ namespace ShipRecord
 		int closestKm, farthestKm, turn, startAngle, tilt, node, closestAngle;
 		int yaw, pitch, roll;
 		int apparent;
+		int home;                        // 1: the map stands on this ship (layout 2), else 0
 		int stepMm;
 		int width, height;
 		std::vector<int16_t> points;     // x, y, z for each point, in steps
@@ -134,7 +143,7 @@ namespace ShipRecord
 
 		int const version = StarSystem::NumberAt(at, kVersionAt);
 
-		if (version < 1 || (version & 0xFFFF) < kLayout)
+		if (version < 1 || (version & 0xFFFF) < 1)
 		{
 			return refuse("its version gives no layout from 1 up");
 		}
@@ -149,7 +158,7 @@ namespace ShipRecord
 			return refuse("it has more bytes than one ship may");
 		}
 
-		if (bytes < kHeaderBytes)
+		if (bytes < kLayout1HeaderBytes)
 		{
 			return refuse("it is too short for its header");
 		}
@@ -157,9 +166,16 @@ namespace ShipRecord
 		auto number = [at](int where) { return StarSystem::NumberAt(at, where); };
 		int const header = number(kHeaderBytesAt);
 
-		if (header < kHeaderBytes || header % 4 != 0 || header > bytes)
+		int const layout = version & 0xFFFF;
+
+		if (header < (layout >= 2 ? kHeaderBytes : kLayout1HeaderBytes) || header % 4 != 0 || header > bytes)
 		{
 			return refuse("its header says a length it can't have");
+		}
+
+		if (layout >= 2 && !StarSystem::Between(number(kHomeAt), 0, 1))
+		{
+			return refuse("its home mark is neither 0 nor 1");
 		}
 
 		if (!StarSystem::NameIsGood(at + kNameAt))
@@ -258,6 +274,7 @@ namespace ShipRecord
 		ship->pitch = number(kPitchAt);
 		ship->roll = number(kRollAt);
 		ship->apparent = number(kApparentAt);
+		ship->home = (layout >= 2) ? number(kHomeAt) : 0;
 		ship->stepMm = number(kStepAt);
 		ship->width = width;
 		ship->height = height;
@@ -294,7 +311,7 @@ namespace ShipRecord
 		if (!out || ship.points.size() != points * 3 || ship.corners.size() != triangles * 3 || ship.places.size() != triangles * 6
 			|| points > (size_t)kMostPoints || triangles > (size_t)kMostTriangles || ship.palette.size() != (size_t)kPaletteBytes
 			|| !StarSystem::Between(ship.width, 1, kMostSide) || !StarSystem::Between(ship.height, 1, kMostSide)
-			|| ship.pixels.size() != (size_t)ship.width * ship.height)
+			|| ship.pixels.size() != (size_t)ship.width * ship.height || !StarSystem::Between(ship.home, 0, 1))
 		{
 			return false;
 		}
@@ -324,6 +341,7 @@ namespace ShipRecord
 		put(kTrianglesAt, (int)triangles);
 		put(kWidthAt, ship.width);
 		put(kHeightAt, ship.height);
+		put(kHomeAt, ship.home);
 
 		auto halves = [](unsigned char *to, const auto &list) {
 			for (size_t i = 0; i < list.size(); i++)
@@ -343,6 +361,20 @@ namespace ShipRecord
 		memcpy(place, ship.palette.data(), kPaletteBytes);
 		memcpy(place + kPaletteBytes, ship.pixels.data(), ship.pixels.size());
 		return true;
+	}
+
+	// THE HOME SHIP of a level's ships: the first one marked as the home (a level has one at most), -1 for none
+	inline int HomeIndex(const std::vector<Ship> &ships)
+	{
+		for (size_t i = 0; i < ships.size(); i++)
+		{
+			if (ships[i].home == 1)
+			{
+				return (int)i;
+			}
+		}
+
+		return -1;
 	}
 
 	// The model's farthest point from its own middle, in millimetres
@@ -448,5 +480,31 @@ namespace ShipRecord
 		};
 
 		return { place(1.0, 0.0, 0.0), place(0.0, 1.0, 0.0), place(0.0, 0.0, 1.0) };
+	}
+
+	// THE MAP'S OWN WAYS ON THE HOME SHIP at this clock (the ship's, as StarSystem::GroundAt is the body's): the eye at the ship's middle, up
+	// away from its belly, north along its nose and east to its right, its three angles (yaw, pitch, roll) turning them with the model. The
+	// model's axes are FacingFor's: its right is -x, its belly +y, its nose -z. places are the bodies' (StarSystem::PlacesAt). A parent past the
+	// system's bodies gives the middle's ways, never a read past the list
+	inline StarSystem::Ground HomeGroundAt(const Ship &home, const StarSystem::System &system, int64_t clock, const StarSystem::Way *places)
+	{
+		using namespace StarSystem;
+		Way motion = { 0.0, 0.0, 1.0 };
+		Way parentAt = { 0.0, 0.0, 0.0 };
+
+		if (home.parent >= 0 && home.parent < system.count && home.parent < kMostBodies)
+		{
+			parentAt = places[home.parent];
+		}
+
+		Way const at = Plus(parentAt, OffsetKm(home, system, clock, &motion));
+		Facing const facing = FacingFor(home, Minus(parentAt, at), motion);
+		Ground ground;
+
+		ground.up = Times(facing.y, -1.0);
+		ground.east = Times(facing.x, -1.0);
+		ground.north = Times(facing.z, -1.0);
+		ground.eye = at;
+		return ground;
 	}
 }
