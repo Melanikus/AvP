@@ -1653,10 +1653,18 @@ char const *SunLight_PulsarsWords()
 			height = (systemSky[which].body == body) ? systemSky[which].height : height;
 		}
 
+		// its name as the level file has it, a double quote made a single one (the state line quotes a field with double quotes)
+		std::string name(one.name, strnlen(one.name, sizeof(one.name)));
+
+		for (char &c : name)
+		{
+			c = (c == '"') ? '\'' : c;
+		}
+
 		char line[200];
 
-		_snprintf_s(line, sizeof(line), _TRUNCATE, "%s%.*s %s, turning %d a minute, turned %.3f, beams %s, lean %.2f, at bearing %.2f height %.2f",
-			words.empty() ? "" : "; ", (int)strnlen(one.name, sizeof(one.name)), one.name, body == systemPulsar ? "main" : "other", PulsarTurnsOf(body),
+		_snprintf_s(line, sizeof(line), _TRUNCATE, "%s%s %s, turning %d a minute, turned %.3f, beams %s, lean %.2f, at bearing %.2f height %.2f",
+			words.empty() ? "" : "; ", name.c_str(), body == systemPulsar ? "main" : "other", PulsarTurnsOf(body),
 			(double)PulsarTurnedOf(body, GetTickCount64()), PulsarBeamsOf(body) ? "on" : "off", (double)one.axisTilt / 100.0, bearing, height);
 		words += line;
 	}
