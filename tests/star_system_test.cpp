@@ -250,7 +250,7 @@ static void TestHostileRecords()
 	char const *const kClearWords = "a body's closest point doesn't clear its parent";
 	char const *const kTurnWords = "a body's turn or day is under 0, or past 20 million hours";
 	char const *const kAngleWords = "a body's start, node or closest point's angle is not 0 to 359.99 degrees";
-	char const *const kTiltWords = "a body's tilt is not 0 to 180 degrees";
+	char const *const kTiltWords = "a body's tilt is not -180 to 180 degrees";
 	char const *const kStarHeat = "a star's heat is not 1,000 to 100,000 kelvin";
 	char const *const kOtherHeat = "a planet's or a moon's heat is not 0 (only a star's is read)";
 	char const *const kPictureWords = "a body's picture name is not 1 to 31 of a-z, 0-9 and -, then zeros, or is a device's name";
@@ -386,8 +386,9 @@ static void TestHostileRecords()
 		{ "a closest point's angle of 360 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kClosestAngleAt, 36000); }, kAngleWords },
 		{ "a closest point's angle of -0.01", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kClosestAngleAt, -1); }, kAngleWords },
 		{ "a tilt of 180.01 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTiltAt, 18001); }, kTiltWords },
-		{ "a tilt of -0.01", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTiltAt, -1); }, kTiltWords },
+		{ "a tilt of -180.01 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kTiltAt, -18001); }, kTiltWords },
 		{ "an axis tilt of 180.01 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kAxisTiltAt, 18001); }, kTiltWords },
+		{ "an axis tilt of -180.01 degrees", [=](std::vector<unsigned char> &b) { Put(b, kGiant + StarSystem::kAxisTiltAt, -18001); }, kTiltWords },
 		{ "a star's heat of 999 kelvin, under the least", [](std::vector<unsigned char> &b) { Put(b, BodyAt(0) + StarSystem::kHeatAt, 999); }, kStarHeat },
 		{ "a star's heat of 100,001 kelvin, over the most", [](std::vector<unsigned char> &b) { Put(b, BodyAt(1) + StarSystem::kHeatAt, 100001); }, kStarHeat },
 		{ "a star's heat of 0", [](std::vector<unsigned char> &b) { Put(b, BodyAt(0) + StarSystem::kHeatAt, 0); }, kStarHeat },
@@ -583,7 +584,7 @@ static bool AllInRange(const StarSystem::System &system, std::string *wrong)
 			&& one.blue <= 255 && one.closest >= 0 && one.closest <= 2000000000 && one.farthest >= one.closest && one.farthest <= 2000000000
 			&& (one.closest > 0 || (one.parent < 0 && one.farthest == 0)) && one.turn >= 0 && one.turn <= 2000000000 && one.day >= 0
 			&& one.day <= 2000000000 && (one.closest == 0 || one.turn > 0) && one.startAngle >= 0 && one.startAngle <= 35999 && one.node >= 0
-			&& one.node <= 35999 && one.closestAngle >= 0 && one.closestAngle <= 35999 && one.tilt >= 0 && one.tilt <= 18000 && one.axisTilt >= 0
+			&& one.node <= 35999 && one.closestAngle >= 0 && one.closestAngle <= 35999 && one.tilt >= -18000 && one.tilt <= 18000 && one.axisTilt >= -18000
 			&& one.axisTilt <= 18000 && (star ? (one.heat >= 1000 && one.heat <= 100000) : one.heat == 0)
 			// a real turn from the turn to 100 times it, or 0: not said (a layout-1 record, which a changed version byte can make)
 			&& (one.closest == 0 ? one.realTurn == 0
@@ -732,9 +733,9 @@ static void TestRandomBytes()
 				Put(bytes, at + StarSystem::kTurnAt, turn);
 				Put(bytes, at + StarSystem::kDayAt, (int)(next() % 100000));
 				Put(bytes, at + StarSystem::kStartAngleAt, (int)(next() % 36001));
-				Put(bytes, at + StarSystem::kTiltAt, (int)(next() % 18001));
+				Put(bytes, at + StarSystem::kTiltAt, (int)(next() % 36003) - 18001);
 				Put(bytes, at + StarSystem::kNodeAt, (int)(next() % 36000));
-				Put(bytes, at + StarSystem::kAxisTiltAt, (int)(next() % 18002));
+				Put(bytes, at + StarSystem::kAxisTiltAt, (int)(next() % 36003) - 18001);
 
 				// layout 2's numbers: a farthest point from one under the closest, a heat mostly a star's or 0, a picture name or none
 				Put(bytes, at + StarSystem::kFarthestAt, (closest == 0 && (next() & 1u)) ? 0 : closest - 1 + (int)(next() % 1000));
@@ -1170,6 +1171,98 @@ static void TestTheSums()
 	}
 }
 
+// MINUS TILTS (2026-12-14): an orbit's tilt and a body's axis tilt are -180 to 180 degrees, kept as the person set them, never turned into
+// their plus twins. The ask, as the team's order of that day quotes it: "I can do +/- 180 inclination (even if they're quivalent/mirror/don't
+// make much sense, this is for humans to deal better with the interface)". A minus orbit tilt is the same orbit as the plus one with its node
+// and both its angles from the node turned half a turn; a minus axis tilt leans the axis the other way about the circle's start way, which no
+// plus number gives
+static void TestMinusTilts()
+{
+	printf("MINUS TILTS\n");
+
+	// 1. READ BACK AS WRITTEN: the good system with its giant's orbit tilted -45 and the moon the map stands on leaning -23.44, then both at -180
+	{
+		StarSystem::System system = GoodSystem();
+
+		system.bodies[2].tilt = -4500;
+		system.bodies[3].axisTilt = -2344;
+		Check(Readable(system), "an orbit tilted -45 and an axis leaning -23.44: read back as written");
+		system.bodies[2].tilt = -18000;
+		system.bodies[3].axisTilt = -18000;
+		Check(Readable(system), "and both at -180: read back as written");
+	}
+
+	// 2. THE SAME ORBIT: tilted -30 about a node at 40, its closest point 70 past the node and its start 10, is tilted +30 about 220 with its
+	// angles 250 and 190: the same place at every clock over a whole turn (the game's PlacesAt); and its plane's square way is the plus one's
+	// mirrored round the up way (x and y turned over), as CircleWays gives it
+	{
+		StarSystem::System const minus = Orbiting(1000, 3000, 7000, -3000, 4000, 1000);
+		StarSystem::System const twin = Orbiting(1000, 3000, 25000, 3000, 22000, 19000);
+		StarSystem::System const plus = Orbiting(1000, 3000, 7000, 3000, 4000, 1000);
+		double worst = 0.0;
+
+		for (int step = 0; step <= 720; step++)
+		{
+			int64_t const clock = (int64_t)(step * kWholeTurn / 720.0);
+			double const off = Off(PlaceAt(minus, clock, 1), PlaceAt(twin, clock, 1));
+
+			worst = (off > worst) ? off : worst;
+		}
+
+		Check(Readable(minus) && Readable(twin) && worst < 0.001,
+		      "tilted -30 about a node at 40 is the orbit of +30 about 220, its angles turned half a turn: the same place over a whole turn (worst "
+		      + std::to_string(worst) + " km)");
+
+		StarSystem::Way along, quarter, squareMinus, squarePlus;
+
+		StarSystem::CircleWays(minus.bodies[1], &along, &quarter, &squareMinus);
+		StarSystem::CircleWays(plus.bodies[1], &along, &quarter, &squarePlus);
+		Check(fabs(squareMinus.x + squarePlus.x) < 1e-12 && fabs(squareMinus.y + squarePlus.y) < 1e-12 && fabs(squareMinus.z - squarePlus.z) < 1e-12
+		      && fabs(squarePlus.x) > 0.1, "and its plane leans the other way: its square way is +30's with x and y turned over");
+	}
+
+	// 3. THE AXIS LEANS THE OTHER WAY: the map at the pole (latitude 90) of a planet leaning -23.44 sees up along its axis, which is the square way
+	// times cos 23.44 PLUS the quarter way times sin 23.44 (GroundAt: square cos lean less quarter sin lean); +23.44 gives the minus of the
+	// quarter part. Its orbit tilted 10 about a node at 20, at three clocks
+	{
+		StarSystem::System minus = Orbiting(180000, 180000, 0, 1000, 2000, 0);
+
+		minus.latitude = 9000;
+		minus.bodies[1].axisTilt = -2344;
+
+		StarSystem::System plus = minus;
+
+		plus.bodies[1].axisTilt = 2344;
+
+		StarSystem::Way along, quarter, square;
+
+		StarSystem::CircleWays(minus.bodies[1], &along, &quarter, &square);
+
+		double const lean = 23.44 * StarSystem::kDegree;
+		StarSystem::Way const wantMinus = StarSystem::Plus(StarSystem::Times(square, cos(lean)), StarSystem::Times(quarter, sin(lean)));
+		StarSystem::Way const wantPlus = StarSystem::Minus(StarSystem::Times(square, cos(lean)), StarSystem::Times(quarter, sin(lean)));
+		double worst = 0.0;
+
+		for (int64_t clock : { (int64_t)0, (int64_t)123456789, (int64_t)777777777 })
+		{
+			StarSystem::Way placesMinus[StarSystem::kMostBodies], placesPlus[StarSystem::kMostBodies];
+
+			StarSystem::PlacesAt(minus, clock, placesMinus);
+			StarSystem::PlacesAt(plus, clock, placesPlus);
+
+			double const offMinus = Off(StarSystem::GroundAt(minus, clock, placesMinus).up, wantMinus);
+			double const offPlus = Off(StarSystem::GroundAt(plus, clock, placesPlus).up, wantPlus);
+
+			worst = (offMinus > worst) ? offMinus : worst;
+			worst = (offPlus > worst) ? offPlus : worst;
+		}
+
+		Check(Readable(minus) && Readable(plus) && worst < 1e-12 && Off(wantMinus, wantPlus) > 0.5,
+		      "an axis leaning -23.44 leans the other way about the circle's start way from +23.44: the pole's up is each one's axis (worst "
+		      + std::to_string(worst) + ")");
+	}
+}
+
 // THE STAR KINDS (an editor's picker, StarKindNumber): every row makes a star Read accepts, put in the good system in its first star's
 // place with the row's width (WidthKmOf), heat and colour; and the rows at the table's ends and our own sun hold their numbers
 static const StarSystem::StarKind *KindNamed(const char *start)
@@ -1186,6 +1279,7 @@ static const StarSystem::StarKind *KindNamed(const char *start)
 
 	return 0;
 }
+
 
 static void TestStarKinds()
 {
@@ -1723,6 +1817,7 @@ int main()
 	TestTheUnknownSteppedOver();
 	TestRandomBytes();
 	TestTheSums();
+	TestMinusTilts();
 	TestStarKinds();
 	TestSunCovered();
 	TestLayout3();

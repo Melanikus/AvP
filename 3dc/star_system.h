@@ -64,9 +64,12 @@ namespace StarSystem
 	int const kTurnAt = 60;              // how long one turn round its orbit takes, in hundredths of a system hour
 	int const kDayAt = 64;               // how long it takes to spin once, in hundredths of a system hour; 0: it doesn't spin
 	int const kStartAngleAt = 68;        // where on its orbit it is when the clock reads 0, in hundredths of a degree from its rising node
-	int const kTiltAt = 72;              // how much its orbit leans from the system's flat, in hundredths of a degree; over 9000 goes backwards
+	int const kTiltAt = 72;              // how much its orbit leans from the system's flat, in hundredths of a degree, -18000 to 18000: past
+	                                     // 9000 either way it goes backwards. A minus tilt is the plus one's orbit with its node and its angles
+	                                     // from the node turned half a turn; it is kept as the person set it (see kLeastTilt)
 	int const kNodeAt = 76;              // the line its orbit leans about, round the system's flat, in hundredths of a degree
-	int const kAxisTiltAt = 80;          // how much its spin leans from upright to its own orbit, in hundredths of a degree
+	int const kAxisTiltAt = 80;          // how much its spin leans from upright to its own orbit, in hundredths of a degree, -18000 to 18000:
+	                                     // a minus lean goes the other way about its circle's start way (GroundAt)
 	// layout 2 from here; layout 1 had 4 spare numbers in their place and ended at kLayout1BodyBytes
 	int const kHeatAt = 84;              // a star's heat at its face, in kelvin (our sun's is 5800); 0 for a planet or a moon
 	int const kFarthestAt = 88;          // the farthest it goes from its parent, in thousands of kilometres; the same as the closest: a circle
@@ -119,6 +122,12 @@ namespace StarSystem
 
 	int const kMostAngle = 35999;
 	int const kMostTilt = 18000;
+	// A TILT MAY BE UNDER 0 (2026-12-14), an orbit's and an axis's: -180 to 180 degrees, as the person set it in the editor, never turned into its
+	// plus twin. The ask, as the team's order of that day quotes it: "I want the planet's tilt to be independent of its orbit's tilt and work the
+	// same way, I can do +/- 180 inclination (even if they're quivalent/mirror/don't make much sense, this is for humans to deal better with the
+	// interface)". The sums take a minus tilt as it is (cos and sin of it). An AvPx built before this change leaves the whole system out for it
+	// (projload.cpp LeftOut) and the level plays without its system; Steam's AvP never reads the record
+	int const kLeastTilt = -kMostTilt;
 	int const kMostLatitude = 9000;
 
 	// A star's heat, in kelvin: from a cool brown dwarf's 1,000 to a white dwarf's 100,000 (our sun's face is 5,800). A star of a layout-1
@@ -414,7 +423,7 @@ namespace StarSystem
 	//     only round the middle, and only with a farthest of 0 (it stands still there); its closest point clears its parent (from middle
 	//     to middle, farther than their two half-widths); its turn and its day are 0 to kMostHundredths; a body on an orbit takes time to go
 	//     round it; its real turn (layout 2) is its turn to kMostSpeedUp times it, and 0 for a body standing still; its angles are
-	//     0 to kMostAngle, and its tilts 0 to kMostTilt; a star's heat (and a pulsar's) is kLeastHeat to kMostHeat, and a black hole's, a
+	//     0 to kMostAngle, and its tilts kLeastTilt to kMostTilt; a star's heat (and a pulsar's) is kLeastHeat to kMostHeat, and a black hole's, a
 	//     planet's or a moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood); a pulsar's turns are 1 to 120 and
 	//     its beams 0 or 1, and every other kind's are 0; its air is 0 to kMostAir and its tint 0 to kMostTint, both 0 for a star, a black hole
 	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); one black hole and one pulsar
@@ -663,9 +672,9 @@ namespace StarSystem
 				return refuse("a body's start, node or closest point's angle is not 0 to 359.99 degrees");
 			}
 
-			if (!Between(one.tilt, 0, kMostTilt) || !Between(one.axisTilt, 0, kMostTilt))
+			if (!Between(one.tilt, kLeastTilt, kMostTilt) || !Between(one.axisTilt, kLeastTilt, kMostTilt))
 			{
-				return refuse("a body's tilt is not 0 to 180 degrees");
+				return refuse("a body's tilt is not -180 to 180 degrees");
 			}
 
 			if ((one.kind == kStar || one.kind == kPulsar) && !Between(one.heat, kLeastHeat, kMostHeat))
