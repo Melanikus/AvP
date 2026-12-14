@@ -5836,6 +5836,8 @@ static void FillTheBackdrop(int colour)
 	}
 }
 
+static bool EditorLaterViewIsAllSky();   // below, beside the level editor's hidden blocks
+
 void D3D_DrawBackdrop(void)
 {
 	if (TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE)
@@ -5859,9 +5861,13 @@ void D3D_DrawBackdrop(void)
 		return;
 	}
 
-	bool needToDrawBackdrop = false;
+	// THE LEVEL EDITOR'S GROUND INSET IS ALL SKY (added 2026-12-14 for the AvP port, his report of the inset all black but the sun: "why is
+	// the sky black on sun like planet and earth like atmosphere?"): a view drawn after the main one that hides every room is the home's sky
+	// seen from its ground, so its backdrop is painted whatever room its eye stands in. Below, the game's own rule: only while a room with sky
+	// is seen, as it always was (our choice, so a player's view in a closed room stays as the level has it)
+	bool needToDrawBackdrop = EditorLaterViewIsAllSky();
 
-	int numOfObjects = NumActiveBlocks;
+	int numOfObjects = needToDrawBackdrop ? 0 : NumActiveBlocks;
 	while (numOfObjects--)
 	{
 		DISPLAYBLOCK *objectPtr = ActiveBlockList[numOfObjects];
@@ -8846,6 +8852,13 @@ void R_SetEditorHiddenBlocks(const struct displayblock *const *blocks, int count
 
 	std::sort(editorHiddenBlocks.begin(), editorHiddenBlocks.end());
 	EditorHiddenCount = (int)editorHiddenBlocks.size() + (everyPlacedObject ? 1 : 0) + (everyModule ? 1 : 0);
+}
+
+// True while the view drawn is a later one (the level editor's ground inset: R_EditorClearBox) and every room is hidden in it (R_SetEditorHiddenBlocks):
+// what it shows is the sky alone (D3D_DrawBackdrop). Never in the game, which draws no later view
+static bool EditorLaterViewIsAllSky()
+{
+	return editorLaterViewThisFrame && editorHideEveryModule;
 }
 
 bool EditorBlockIsHidden(const DISPLAYBLOCK *block)
