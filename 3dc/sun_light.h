@@ -2384,8 +2384,9 @@ namespace StarSystem
 void SunLight_SetSystem(const StarSystem::System *system);
 // Putting a system on, and starting its clock, write their "sun:" lines through sun_light_quiet.h, which can keep them out of the log for a
 // while (added 2026-12-14 for the AvP port: the level editor puts the system on at every step of a grip's drag)
-// THE SHIPS READ AGAIN (added 2026-12-14 for the AvP port): the level's ships (AvPxData_Ships) changed without its star system, so they go
-// to the card again before the next frame draws them (an edit of one in the level editor, AvPxData_ReadShipsAgain)
+// THE SHIPS CHANGED (added 2026-12-14 for the AvP port): the level's ships (AvPxData_Ships) were forgotten or read again (a level's read, or an
+// edit of one in the level editor, AvPxData_ReadShipsAgain), so they go to the card again before the next frame draws them. Putting a star
+// system on keeps the ships on the card: it doesn't change the list
 void SunLight_ShipsChanged();
 bool SunLight_SkyBodiesUp();
 // THE SYSTEM THE SKY HOLDS NOW (added 2026-12-14 for the AvP port): the star system SunLight_SetSystem put on, as the game draws it, or null with

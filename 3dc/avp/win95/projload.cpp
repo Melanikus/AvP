@@ -5116,6 +5116,7 @@ static void ForgetTheShips()
 	levelShipRecords.clear();
 	levelShipBytes = 0;
 	levelShipTriangles = 0;
+	SunLight_ShipsChanged();   // the card's copy goes too (only here and at a read again: putting the system on again keeps it)
 }
 
 // An AVPXSHIP record: read by ShipRecord::Read alone, which takes its bytes as hostile; a ship past the level's limits is left out

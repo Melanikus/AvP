@@ -1519,7 +1519,6 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemPulsar = -1;
 	pulsarIsSun = false;
 	homeAir = -1;
-	ShipsGoToTheCardAgain();   // a level's ships go to the card again with its system (DrawTheShips)
 
 	if (!system || SunForTheMap(*system) < 0)
 	{
