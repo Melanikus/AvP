@@ -568,19 +568,31 @@ namespace SunSums
 		return kPulseBetween + (1.0f - kPulseBetween) * flash;
 	}
 
-	// HOW DIRECTLY A PULSAR'S BEAMS SWEEP THIS WORLD, 0 to 1, from the pulsar's lean (its beam axis tilt, degrees: JetWay). Today every lean
-	// counts as a full sweep
+	// HOW DIRECTLY A PULSAR'S BEAMS SWEEP THIS WORLD, 0 to 1, from the pulsar's lean (its beam axis tilt in degrees, JetWay: at 0 a beam
+	// passes straight through this world once a turn, and lean degrees off it as the lean grows). In the sums a beam is only a line, so
+	// how wide it sweeps is picked (2026-12-14, with the magnetic shield's aurora reading the same number): 1 at lean 0, 0 from
+	// kBeamMisses degrees either way, falling smoothly between (a smoothstep: a half at half way, level at both ends). A lean that is not a
+	// number sweeps nothing
+	float const kBeamMisses = 10.0f;
+
 	inline float BeamDirectness(float lean)
 	{
-		(void)lean;
-		return 1.0f;
+		float const off = fabsf(lean) / kBeamMisses;
+
+		if (!(off < 1.0f))
+		{
+			return 0.0f;
+		}
+
+		return 1.0f - off * off * (3.0f - 2.0f * off);
 	}
 
-	// A PULSAR SUN'S FLASH ON THE AIR, 0 to 1, by its lean and how far through its turn it is (turned, 0 to 1). Today: the light's own
-	// PulseAt, whatever the lean
+	// A PULSAR SUN'S FLASH ON THE AIR, 0 to 1 (asked 2026-12-14: "The 20k pulsar isn't supposed to give light, its beams just flash the
+	// atmosphere/shield"): how directly its beams sweep this world (BeamDirectness, by its lean) times the flash, PulseAt's part above
+	// kPulseBetween: 1 at the flash's top, nothing between two flashes. turned is how far through its turn the pulsar is, 0 to 1
 	inline float PulsarAirFlash(float lean, float turned)
 	{
-		return BeamDirectness(lean) * PulseAt(turned);
+		return BeamDirectness(lean) * (PulseAt(turned) - kPulseBetween) / (1.0f - kPulseBetween);
 	}
 
 	// A BLACK HOLE FOR A SUN (asked for 2026-12-06 with a picture of one and its ring of gas, "Can I haz?"; added for the AvP port). The
