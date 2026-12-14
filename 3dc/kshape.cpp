@@ -5533,7 +5533,8 @@ static void RenderSkyAsADome(POLYHEADER *header)
 		int64_t const uHeld = (int64_t)((uint32_t)u[o] & kSkyDriftHeld);
 		int64_t const vHeld = (int64_t)((uint32_t)v[o] & kSkyDriftHeld);
 
-		float const skyLeft = SunLight_SkyLeft();
+		// (the clouds' own share: in a day eclipse, as at dusk once the stars are out; sun_light.h THE SKY'S CLOUDS IN A DAY ECLIPSE)
+		float const skyLeft = SunLight_CloudsLeft();
 
 		for (int c = 0; c < kDomeCorners; c++)
 		{

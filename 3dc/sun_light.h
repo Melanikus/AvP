@@ -2120,6 +2120,13 @@ void SunLight_SetDots(int dots);
 void SunLight_SetSkyLeft(float share);
 float SunLight_SkyLeft();
 
+// THE SKY'S CLOUDS IN A DAY ECLIPSE (added 2026-12-14, his report that day: "Our clouds dissappear during a day eclipse and show as soon as
+// the sun sets"). The share of the sky's cloud picture drawn (kshape.cpp, the dome): the star's share (SunLight_SetSkyLeft), and the part of
+// the sun the bodies cover dims it only until the stars come out, by their one sum (SunLight_StarsShow): from there the clouds are as they are
+// just after sunset, so a total eclipse looks like dusk (our reading, the lead's and ours, 2026-12-14). With no eclipse, at night and under a
+// dim star it is the star's share, as before
+float SunLight_CloudsLeft();
+
 // The colour to fill the sky with this frame, red green blue, 0 to 255 each: the sky under this star and air (SunSums::SkyUnder),
 // with what the lattice's cargo adds (SunSums::CargoEffects: its own light, its afterglow) and a pulsar's flashing.
 void SunLight_SkyFill(int *sky);

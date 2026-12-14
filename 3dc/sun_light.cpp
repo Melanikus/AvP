@@ -670,6 +670,16 @@ static bool holeAsked = false;
 // when a system without one is put on, and never when the level's own sun record asked for it (SunLight_SetHole takes it as its own)
 static bool holeByRecord = false;
 
+float SunLight_CloudsLeft()
+{
+	// covered: dimmed by the light the covers leave, back up to none taken as the stars come out (sun_light.h, THE SKY'S CLOUDS IN A DAY
+	// ECLIPSE). StarsShow is 1 at night, under a hole and under a dim star, and 0 by day with no eclipse, so those are as they were
+	float const shown = SunLight_StarsShow();
+	float const covers = (float)systemStarsLeft;
+
+	return skyLeft * (covers + (1.0f - covers) * shown);
+}
+
 // The share of the air's own colour left in the sky: the star's share (less what a body in front of the sun covers: SunLight_SkyLeft),
 // but none at all at a quarter or less. A tenth of an orange
 // sky is still a brown one behind the stars (asked: "why is the background brown and not black?"), and that little light is a night.
