@@ -128,7 +128,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // A point counts only where it is on the screen and the frame there is sky: a low sun beside a wall or a ridge, or a point off the screen,
     // would else put that colour on the body's face. Else the point half as far again out; where neither is sky, the point isn't counted, and
     // with none counted, no copy: the body's own face there, as at night (a review's SHOULD, 2026-12-08). Read only where it is used, on the
-    // body over the sun's disc: kRingPoints times four reads a pixel
+    // body over the sun's disc: kRingPoints times four reads a pixel. A real loop, not written out kRingPoints times: written out it was
+    // 1260 slots of the 512 a shader model 3 card has to give (tests/shader_test.cpp; changed 2026-12-14)
     float  rimCard   = sqrt(saturate(1.0f - SunDisc.w * SunDisc.w)) / max(SunDisc.w, 0.01f) * 1.25f;
     float  underUsed = FrameCopy.x * BodyColour.w * hideStar;
     float3 underBody = float3(0.0f, 0.0f, 0.0f);
@@ -141,7 +142,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float3 ringSum  = float3(0.0f, 0.0f, 0.0f);
         float  counted  = 0.0f;
 
-        [unroll] for (int which = 0; which < kRingPoints; which++)
+        [loop] for (int which = 0; which < kRingPoints; which++)
         {
             float  turn     = 6.2831853f * ((float)which + 0.5f) / (float)kRingPoints;
             float3 outward  = cos(turn) * ringSide + sin(turn) * ringUp;
