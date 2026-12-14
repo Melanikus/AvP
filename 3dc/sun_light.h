@@ -2298,6 +2298,17 @@ namespace StarSystem
 int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours);
 const char *SunLight_SystemBodyName(int body, int *length);
 
+// Added 2026-12-14 for the level editor's Sky Map (its ground view aimed at a ship): where a ship is on the map's sky now, its bearing
+// (0 north, 90 east) and height in degrees and its distance in kilometres, by the system on and its clock as the sky draws them
+// (ShipRecord::OnTheSky). The ship is the caller's own record, so the editor's list and the game's need not be the same. False with no
+// system on, or a ship the sky can't place (the body it goes round isn't one of this system's)
+namespace ShipRecord
+{
+	struct Ship;
+}
+
+bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *height, double *distanceKm);
+
 // Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's own ball, with its beams). Which body of the system on is
 // its pulsar, as the sky draws it (the record's own, a body of kind kPulsar, or else the stand-in's name matched when the system was put on:
 // SunLight_SetPulsarStandIn), -1 for none or with

@@ -411,6 +411,44 @@ namespace ShipRecord
 		return OnOrbit(orbit, around);
 	}
 
+	// WHERE A SHIP IS ON THE MAP'S SKY at this clock (added 2026-12-14, so the editor's ground view can aim at it): its bearing round the
+	// horizon (0 north, 90 east), its height over it, both in degrees, and its distance from the eye in kilometres, by the same sums the
+	// sky draws it with (avpx sun_light.cpp, ShipNumbersFor). False when the body it goes round isn't one of the system's, or it is on the eye
+	struct OnSky
+	{
+		double bearing, height, distanceKm;
+	};
+
+	inline bool OnTheSky(const Ship &ship, const StarSystem::System &system, int64_t clock, const StarSystem::Way *places,
+		const StarSystem::Ground &ground, OnSky *out)
+	{
+		using namespace StarSystem;
+
+		// the body it goes round, a number from the record (hostile): one of the system's, and still used
+		if (!out || !places || ship.parent < 0 || ship.parent >= system.count || ship.parent >= kMostBodies || !system.bodies[ship.parent].used)
+		{
+			return false;
+		}
+
+		Way const at = Plus(places[ship.parent], OffsetKm(ship, system, clock, nullptr));
+		Way const fromEye = Minus(at, ground.eye);
+		double const distance = Length(fromEye);
+
+		if (!(distance > 0.0))
+		{
+			return false;
+		}
+
+		// its way from the eye along the ground's east, up and north (InTheWorld's axes, kept in doubles)
+		Way const way = Times(fromEye, 1.0 / distance);
+		double const east = DotOf(way, ground.east), up = DotOf(way, ground.up), north = DotOf(way, ground.north);
+
+		out->bearing = fmod(atan2(east, north) / kDegree + 360.0, 360.0);
+		out->height = atan2(up, sqrt(east * east + north * north)) / kDegree;
+		out->distanceKm = distance;
+		return true;
+	}
+
 	// Where the model's own x, y and z axes point, in the system's frame
 	struct Facing
 	{

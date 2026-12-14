@@ -271,6 +271,60 @@ static StarSystem::Way Turned(ShipRecord::Facing const &f, double x, double y, d
 	return StarSystem::Plus(StarSystem::Times(f.x, x), StarSystem::Plus(StarSystem::Times(f.y, y), StarSystem::Times(f.z, z)));
 }
 
+// WHERE A SHIP IS ON THE MAP'S SKY (ShipRecord::OnTheSky), for the ground view to aim at: its bearing (0 north, 90 east), height and
+// distance from the eye. The ground here is made by hand: up the system's z, east its x, north its y; the ship goes round body 0 at the
+// middle, 5000 km out, starting on +x and moving toward +y (TestTheSums)
+static void TestTheShipOnTheSky()
+{
+	StarSystem::System system = {};
+	system.pace = 1000;
+	system.count = 1;
+	system.bodies[0].used = true;
+
+	ShipRecord::Ship ship = Good();
+	ship.parent = 0;
+	ship.closestKm = ship.farthestKm = 5000;
+	ship.turn = 400;
+	ship.startAngle = ship.tilt = ship.node = ship.closestAngle = 0;
+
+	StarSystem::Way const places[1] = { { 0.0, 0.0, 0.0 } };
+	StarSystem::Ground ground = {};
+	ground.up = { 0.0, 0.0, 1.0 };
+	ground.east = { 1.0, 0.0, 0.0 };
+	ground.north = { 0.0, 1.0, 0.0 };
+	ground.eye = { 0.0, 0.0, 0.0 };
+
+	long long const whole = 400LL * 1000LL;
+	ShipRecord::OnSky sky = {};
+
+	Check(ShipRecord::OnTheSky(ship, system, 0, places, ground, &sky) && fabs(sky.bearing - 90.0) < 1e-6 && fabs(sky.height) < 1e-6 &&
+		fabs(sky.distanceKm - 5000.0) < 1e-6, "a ship on +x, the eye at the middle: due east, on the horizon, 5000 km off");
+	Check(ShipRecord::OnTheSky(ship, system, whole / 4, places, ground, &sky) && fabs(sky.bearing) < 1e-6 && fabs(sky.height) < 1e-6,
+		"a quarter turn on, on +y: due north");
+	Check(ShipRecord::OnTheSky(ship, system, whole / 2, places, ground, &sky) && fabs(sky.bearing - 270.0) < 1e-6,
+		"half a turn on, on -x: due west, never a minus bearing");
+
+	ground.eye = { 5000.0, 0.0, -5000.0 };
+	Check(ShipRecord::OnTheSky(ship, system, 0, places, ground, &sky) && fabs(sky.height - 90.0) < 1e-6 && fabs(sky.distanceKm - 5000.0) < 1e-6,
+		"the eye straight under it: overhead");
+
+	ground.eye = { 0.0, 0.0, 5000.0 };
+	Check(ShipRecord::OnTheSky(ship, system, 0, places, ground, &sky) && fabs(sky.height + 45.0) < 1e-6 && fabs(sky.bearing - 90.0) < 1e-6,
+		"the eye above its orbit: 45 degrees down, to the east");
+
+	// none on the sky: the eye on it, a parent that isn't a body of the system (hostile: the record names it), none at all
+	ground.eye = { 5000.0, 0.0, 0.0 };
+	Check(!ShipRecord::OnTheSky(ship, system, 0, places, ground, &sky), "the eye on the ship: not on its sky");
+	ground.eye = { 0.0, 0.0, 0.0 };
+	ship.parent = 1;
+	Check(!ShipRecord::OnTheSky(ship, system, 0, places, ground, &sky), "a parent past the system's bodies: not placed");
+	ship.parent = -1;
+	Check(!ShipRecord::OnTheSky(ship, system, 0, places, ground, &sky), "a parent of -1: not placed");
+	ship.parent = 0;
+	system.bodies[0].used = false;
+	Check(!ShipRecord::OnTheSky(ship, system, 0, places, ground, &sky), "a parent no longer used: not placed");
+}
+
 static void TestTheSums()
 {
 	StarSystem::System system = {};
@@ -335,6 +389,7 @@ int main()
 	setvbuf(stdout, NULL, _IONBF, 0);
 	TestTheReader();
 	TestTheSums();
+	TestTheShipOnTheSky();
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
