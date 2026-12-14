@@ -1270,6 +1270,35 @@ void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers)
 	device->SetTexture(kSamplerBodyPicture, NULL);
 }
 
+// THE AURORA (3dc/aurora_sums.h; sun_light.cpp, DrawTheAurora; added 2026-12-14 for the AvP port, a proof): one pass over the whole screen,
+// by shaders/lightSkyAurora.psh, after the star system's bodies, ADDED to the frame (the blend ONE / ONE): it gives light and hides nothing.
+// The shader draws only on pixels of sky, from the surface pictures' colours. Only red, green and blue are written. The caller puts back the
+// card's settings, as for the bodies
+void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers)
+{
+	if (!numbers || RenderSeam_New || d3d.skyAuroraEffect == kNullEffectID || !totalSurface)
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.skyAuroraEffect);
+	SetScreenConstant(device);
+	device->SetPixelShaderConstantF(1, numbers, 7);
+
+	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	SetRectangleState(device, false, true);
+	// a plain add and sRGB writing off, whatever an earlier pass left (as PixelLights_AddSkyBodies does)
+	device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+	device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+
+	DrawRectangle(device);
+
+	StopReadingPictures(device);
+}
+
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
 static LIGHTBLOCK *lightsLeftOut[kToyMostLights];
 static int numLightsLeftOut = 0;

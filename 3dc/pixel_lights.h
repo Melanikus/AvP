@@ -47,6 +47,9 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
+// THE AURORA (3dc/aurora_sums.h, sun_light.cpp DrawTheAurora): its pass over the whole screen, on the sky only, added to the frame, with
+// lightSkyAurora.psh's twenty-eight numbers (c1 to c7)
+void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers);
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
 
 // Sends the lamp's look (c26 and c27: LampCone and LampFall in lightShapes.fxh) to the shader that's ready, for a shader drawn outside this file that
