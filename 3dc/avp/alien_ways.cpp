@@ -778,9 +778,12 @@ static void TellHowTheBuildWent()
 	if (state == kAlienWaysReady)
 	{
 		AlienWaysMap &map = theBuild.Map();
+		// And the most it held while building, against its ceiling, so the next ceiling can be set from the game's own numbers
+		char building[64];
+		snprintf(building, sizeof(building), "%.1f MB at most while building", static_cast<double>(map.BytesWhileBuilding()) / (1024.0 * 1024.0));
 		LogString("alien ways: the map is ready after " + std::to_string(theBuild.Milliseconds()) + " ms, " + where + ": "
 			+ std::to_string(map.Polygons()) + " polygons (" + std::to_string(map.PolygonsLeftOut()) + " left out as scenery), "
-			+ std::to_string(map.Joins()) + " joins, " + std::to_string(map.BytesKept() / 1024) + " KB kept");
+			+ std::to_string(map.Joins()) + " joins, " + std::to_string(map.BytesKept() / 1024) + " KB kept, " + building);
 	}
 	else if (state == kAlienWaysRefused)
 	{
