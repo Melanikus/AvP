@@ -22,6 +22,7 @@
 #include "pulsar_stand_in.h"
 #include "second_sun.h"
 #include "eclipse_sums.h"
+#include "aurora_sums.h"     // THE AURORA (DrawTheAurora)
 #include "star_system.h"
 #include "level_sky.h"       // the launch words that took (LevelSky_LaunchWordsTaken): -renderair= wins over the home's air
 #include "planet_picture.h"   // a planet's or a moon's own picture (THE PICTURE AND THE AIR)
@@ -44,6 +45,7 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
+void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers);
 // editor_sky_map.cpp (declared here, as renderer.h knows no card types):
 // THE EDITOR'S PICTURES FOR THE SKY'S PASS (added 2026-12-14 for the AvP port, a proof: the ground view wears what Sky Map's balls wear):
 // for body `body` of the star system, the picture and the clouds' picture its ball has (each 0 for none) and how far its clouds have gone
@@ -2807,6 +2809,99 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		wraps, clouds);
 }
 
+// HOW MUCH OF THE AURORA SHOWS this moment, 0 to 1, for an aurora this strong (aurora_sums.h, AuroraSums::ShownFor): the night sky's own light,
+// as SunLight_StarsShow reads it, with its same nights (no sun, a black hole, a star left a quarter of its light or less), and the aurora's
+// own sum on it. Kept in step with SunLight_StarsShow by hand: a change to what light that reads is made here too
+static float AuroraShow(float strength)
+{
+	if (holeAsked || !SunLight_IsOn() || !(skyLeft > 0.25f))
+	{
+		return 1.0f;
+	}
+
+	double const light = (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;
+
+	return (float)AuroraSums::ShownFor(light, strength);
+}
+
+// THE AURORA over the world the map stands on (aurora_sums.h says what it is and which worlds have one; added 2026-12-14 for the AvP port, a
+// proof, the calm ovals): lightSkyAurora.psh's numbers for this frame, every way turned for the camera, and its pass. Only in a star system,
+// only on a world with a field, and only as much as the night lets it show (AuroraShow).
+// THE WAYS: the map's north is the way to its world's spin pole along the ground (star_system.h, GroundAt), so the pole, from the world's
+// middle, is the way at bearing 0 as high as the map is from the equator (its latitude). Noon is the way to the star with the pole's part
+// taken out; with the star on the pole, any way square to it does
+static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
+{
+	if (!systemOn || d3d.skyAuroraEffect == kNullEffectID || systemNow.standsOn < 0 || systemNow.standsOn >= systemNow.count)
+	{
+		return;
+	}
+
+	StarSystem::Body const &home = systemNow.bodies[systemNow.standsOn];
+
+	if (!AuroraSums::HasField(home.day, home.airKind) || !(home.sizeKm > 0))
+	{
+		return;
+	}
+
+	AuroraSums::Look const &look = AuroraSums::LookOf(AirInUse());
+	float const bright = AuroraShow(AuroraSums::kCalm) * look.strength * AuroraSums::kCalmBright;
+
+	if (!(bright > 0.0f))
+	{
+		return;
+	}
+
+	float view[12];
+	float up[3], pole[3], star[3];
+
+	ToyShadows_ViewMatrix(view);
+	SunSums::WayToSun(0.0f, 90.0f, up);
+	SunSums::WayToSun(0.0f, (float)systemNow.latitude / 100.0f, pole);
+	SunLight_WayNow(star);
+
+	float const onPole = star[0] * pole[0] + star[1] * pole[1] + star[2] * pole[2];
+	float noon[3] = { star[0] - pole[0] * onPole, star[1] - pole[1] * onPole, star[2] - pole[2] * onPole };
+	float noonLength = sqrtf(noon[0] * noon[0] + noon[1] * noon[1] + noon[2] * noon[2]);
+
+	if (!(noonLength > 0.001f))
+	{
+		// the star on the pole, or no way to it: the way square to the pole along the ground's east, which is (1, 0, 0) in the world
+		noon[0] = 1.0f;
+		noon[1] = 0.0f;
+		noon[2] = 0.0f;
+		noonLength = 1.0f;
+	}
+
+	noon[0] /= noonLength;
+	noon[1] /= noonLength;
+	noon[2] /= noonLength;
+
+	float const side[3] = { pole[1] * noon[2] - pole[2] * noon[1], pole[2] * noon[0] - pole[0] * noon[2], pole[0] * noon[1] - pole[1] * noon[0] };
+	float upCam[3], poleCam[3], noonCam[3], sideCam[3];
+
+	SunSums::WayToSunForCamera(view, up, upCam);
+	SunSums::WayToSunForCamera(view, pole, poleCam);
+	SunSums::WayToSunForCamera(view, noon, noonCam);
+	SunSums::WayToSunForCamera(view, side, sideCam);
+
+	// the clock the curtains drift by, taken round every 1000 seconds (lightSkyAurora.psh, THE CURTAINS' DRIFT)
+	float const seconds = (float)(GetTickCount64() % 1000000ULL) / 1000.0f;
+	float const degree = 3.14159265f / 180.0f;
+	float const numbers[28] =
+	{
+		upCam[0], upCam[1], upCam[2], (float)home.sizeKm / 2.0f,
+		poleCam[0], poleCam[1], poleCam[2], seconds,
+		noonCam[0], noonCam[1], noonCam[2], bright,
+		(float)look.top[0] / 255.0f, (float)look.top[1] / 255.0f, (float)look.top[2] / 255.0f, AuroraSums::kOvalMidnight * degree,
+		(float)look.middle[0] / 255.0f, (float)look.middle[1] / 255.0f, (float)look.middle[2] / 255.0f, AuroraSums::kOvalNoon * degree,
+		(float)look.fringe[0] / 255.0f, (float)look.fringe[1] / 255.0f, (float)look.fringe[2] / 255.0f, AuroraSums::kOvalHalfWide * degree,
+		sideCam[0], sideCam[1], sideCam[2], 0.0f,
+	};
+
+	PixelLights_AddAurora(device, numbers);
+}
+
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 {
 	float numbers[kSunNumbers];
@@ -2860,4 +2955,10 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 
 	// a star system's other bodies, after the sun's pass, and on a night with no sun's light too
 	DrawTheSystemsBodies(device, depth, holeSplit ? 2 : 0, starsSky);
+
+	// the aurora, in the air in front of them all (DrawTheAurora)
+	if (depth)
+	{
+		DrawTheAurora(device);
+	}
 }

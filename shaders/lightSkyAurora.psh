@@ -1,0 +1,97 @@
+// lightSkyAurora.psh: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD, on the sky (written 2026-12-14 for the AvP port, a proof). 3dc/aurora_sums.h
+// says what an aurora is, which worlds have one and where its numbers come from; 3dc/sun_light.cpp (DrawTheAurora) works them out each frame.
+//
+// HOW IT IS DRAWN (3dc/pixel_lights.cpp, PixelLights_AddAurora): one pass over the whole screen after the star system's bodies, ADDED to the
+// frame (the blend ONE / ONE): it gives light and hides nothing, so the stars and the bodies show through it, as they do through a real one.
+// Only on pixels of sky (nothing drawn there), never on the ground or a wall.
+//
+// HOW A PIXEL FINDS ITS AURORA. The light lives on a shell round the world, from its lower edge to its top (aurora_sums.h, kFringeKm to
+// kTopKm). The pixel's look leaves the eye, which stands on the ground, and meets the shell at three heights: the lower edge, the middle and
+// the top. At each, how far that place is from the nearer pole says how much of the oval's light is there, and each height adds its own
+// colour. So low on the sky, where the look runs a long way before it climbs, the top meets the oval at a different place from the edge and
+// the colours part in layers, red over green, as a real one's do; and overhead they lie one over another.
+// THE CURTAINS (ours, picked for the look): the oval's light changes round the pole in fine rays and slower folds, which drift slowly with the
+// clock. The same round-the-pole place at all three heights gives the same ray, so the rays hang straight down the shell, along the field.
+// The night side is brighter (the oval there is wider and lower too, aurora_sums.h): at noon a quarter of its midnight light.
+
+struct PS_INPUT
+{
+    float2 ScreenPlace : VPOS;
+};
+
+#include "lightShapes.fxh"
+
+// THE REGISTERS (3dc/sun_light.cpp, DrawTheAurora), every way as the camera sees it, one unit long
+float4 SkyUp    : register(c1);   // .xyz: which way is up. .w: the world's radius, in km
+float4 Pole     : register(c2);   // .xyz: the way to the field's north pole, from the world's middle. .w: the clock, in seconds, 0 to under 1000
+float4 Noon     : register(c3);   // .xyz: square to the pole, toward the star: round the pole, the noon side. .w: how bright the aurora is drawn
+float4 Top      : register(c4);   // .rgb: its top's colour, 0 to 1. .w: how far the oval is from the pole on the night side, in radians
+float4 Middle   : register(c5);   // .rgb: its middle's colour. .w: how far on the day side, in radians
+float4 Fringe   : register(c6);   // .rgb: its lower edge's colour. .w: how far the oval's light reaches each side, in radians (to a third)
+float4 PoleSide : register(c7);   // .xyz: square to both the pole and Noon, so a place's way round the pole can be told
+
+// The heights the look meets the shell at, in km, as aurora_sums.h has them (kFringeKm, kMiddleKm, kTopKm), and how bright each height's
+// colour is drawn (ours, picked for the look: the green middle brightest, as on Earth)
+static const float kFringeKm     = 100.0f;
+static const float kMiddleKm     = 150.0f;
+static const float kTopKm        = 250.0f;
+static const float kFringeBright = 0.55f;
+static const float kMiddleBright = 1.00f;
+static const float kTopBright    = 0.45f;
+
+// THE CURTAINS' DRIFT: the clock comes round every 1000 seconds, so each wave turns a whole number of times in that, and nothing jumps when
+// it comes round. kTurnsTo1000 is one turn in 1000 seconds, in radians a second
+static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
+
+// How much of the oval's light is where the look meets the shell heightKm up. ray: the look, one unit long; rise: how much of the look
+// points up (its dot with up), times the world's radius, as the shell's sum needs it
+float OvalAt(float3 ray, float rise, float heightKm)
+{
+    // where the look meets the shell: the eye is the world's radius from its middle, the shell heightKm farther. The square root never
+    // goes under 0 for an eye under the shell; held there all the same
+    float  radius = SkyUp.w;
+    float  along  = -rise + sqrt(max(rise * rise + heightKm * (2.0f * radius + heightKm), 0.0f));
+    float3 there  = (SkyUp.xyz * radius + ray * along) / (radius + heightKm);
+
+    // how far that place is from the nearer pole (the north or the south: each has its oval), in radians, and its way round the pole
+    float  toPole   = dot(there, Pole.xyz);
+    float  fromPole = acos(saturate(abs(toPole)));
+    float3 roundIt  = there - Pole.xyz * toPole;
+    float  turn     = atan2(dot(roundIt, PoleSide.xyz), dot(roundIt, Noon.xyz));
+
+    // the night side: 0 at noon, 1 at midnight; there the oval is farther from the pole, and brighter
+    float  night = 0.5f - 0.5f * cos(turn);
+    float  oval  = lerp(Middle.w, Top.w, night);
+
+    // its folds: the oval wanders a little toward and away from the pole as it goes round, slowly
+    float  clock = Pole.w;
+    oval += Fringe.w * 0.6f * sin(turn * 5.0f + clock * kTurnsTo1000 * 3.0f) + Fringe.w * 0.3f * sin(turn * 11.0f - clock * kTurnsTo1000 * 7.0f);
+
+    float  off  = (fromPole - oval) / max(Fringe.w, 0.0001f);
+    float  band = exp(-off * off);
+
+    // its rays: fine changes round the pole, drifting
+    float  rays = 0.55f + 0.25f * sin(turn * 41.0f + clock * kTurnsTo1000 * 40.0f) + 0.20f * sin(turn * 97.0f - clock * kTurnsTo1000 * 65.0f);
+
+    return band * rays * (0.25f + 0.75f * night);
+}
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    // only on sky: where nothing was drawn (the colours' alpha a half or under, as the sky's passes count it)
+    float4 place = PlaceOnPicture(In.ScreenPlace);
+
+    clip(0.5f - tex2Dlod(Colours, place).a);
+
+    // which way this pixel looks, and how far above the horizon (none under it)
+    float3 ray   = normalize(PositionHere(In.ScreenPlace, 1.0f));
+    float  up    = dot(ray, SkyUp.xyz);
+    float  above = smoothstep(-0.01f, 0.02f, up);
+    float  rise  = up * SkyUp.w;
+
+    float3 light = Fringe.rgb * (kFringeBright * OvalAt(ray, rise, kFringeKm)) +
+                   Middle.rgb * (kMiddleBright * OvalAt(ray, rise, kMiddleKm)) +
+                   Top.rgb    * (kTopBright    * OvalAt(ray, rise, kTopKm));
+
+    return float4(light * (Noon.w * above), 0.0f);
+}
