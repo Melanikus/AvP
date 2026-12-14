@@ -47,6 +47,20 @@ namespace
 	IDirect3DTexture9 *holeGasPicture = 0;   // a black hole's turning gas (HoleGasPictureMade)
 	bool holeGasTried = false;               // tried once a card; one that can't be made is said once
 
+	// THE PICTURES WRAPPED ROUND BALLS (R_SetEditorBallWrap; added 2026-12-12 for the AvP port): each one's texels as given, and
+	// its picture on the card, made the first time a ball wears it (WrapPictureMade) with every smaller copy down to 1 texel, so a small
+	// ball reads its picture smoothly. One that can't be made is said once, and its balls are drawn by their colour
+	struct Wrap
+	{
+		std::vector<uint32_t> texels;
+		UINT width = 0;
+		UINT height = 0;
+		IDirect3DTexture9 *picture = 0;
+		bool tried = false;
+	};
+
+	Wrap wraps[kEditorBallWrapsMost];
+
 	// THE SQUARE ROUND A BALL: a star's glow reaches kGlowReach times its radius (skyBodyLook.fxh kGlowReach), a planet's or a moon's disc
 	// its radius; the square is a little wider than either (kSquareRoom), so the soft edge is never cut
 	float const kGlowReach = 3.0f;
@@ -88,7 +102,8 @@ namespace
 	bool AllNumbers(EditorBall const &ball)
 	{
 		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2], ball.reach,
-			ball.extra[0], ball.extra[1], ball.extra[2], ball.extra[3] };
+			ball.extra[0], ball.extra[1], ball.extra[2], ball.extra[3], ball.wrapMiddle[0], ball.wrapMiddle[1], ball.wrapMiddle[2], ball.wrapEast[0],
+			ball.wrapEast[1], ball.wrapEast[2] };
 
 		for (float one : each)
 		{
@@ -165,6 +180,85 @@ namespace
 		}
 
 		return holeGasPicture;
+	}
+
+	// A WRAPPED PICTURE ON THE CARD, with all its smaller copies: each copy is the one above it with every 2 x 2 texels averaged (2 x 1 once
+	// its height is down to 1). 0 when there is none, or the card can't make it (said once)
+	IDirect3DTexture9 *WrapPictureMade(LPDIRECT3DDEVICE9 device, int number)
+	{
+		Wrap &wrap = wraps[number];
+
+		if (wrap.tried || wrap.width == 0)
+		{
+			return wrap.picture;
+		}
+
+		wrap.tried = true;
+
+		IDirect3DTexture9 *picture = 0;
+
+		if (FAILED(device->CreateTexture(wrap.width, wrap.height, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &picture, NULL)) || !picture)
+		{
+			LogString("the level editor's Sky Map: the card couldn't make a planet's picture, so its balls are drawn by their colour (said once)");
+			return 0;
+		}
+
+		std::vector<uint32_t> level = wrap.texels;
+		UINT width = wrap.width, height = wrap.height;
+		DWORD const copies = picture->GetLevelCount();
+
+		for (DWORD copy = 0; copy < copies; copy++)
+		{
+			D3DLOCKED_RECT locked = {};
+
+			// each row as the card lays it out: a row can take more room than its texels (its pitch), never less
+			if (FAILED(picture->LockRect(copy, &locked, NULL, 0)) || !locked.pBits || locked.Pitch < 0 || (UINT)locked.Pitch < width * sizeof(uint32_t))
+			{
+				picture->Release();
+				LogString("the level editor's Sky Map: the card couldn't fill a planet's picture, so its balls are drawn by their colour (said once)");
+				return 0;
+			}
+
+			for (UINT row = 0; row < height; row++)
+			{
+				memcpy((unsigned char *)locked.pBits + (size_t)row * (size_t)locked.Pitch, &level[(size_t)row * width], width * sizeof(uint32_t));
+			}
+
+			picture->UnlockRect(copy);
+
+			// the next copy, half as wide and half as high (a side already 1 stays 1), each texel the average of the 2 x 2 (or 2 x 1) above it
+			UINT const nextWidth = width > 1 ? width / 2 : 1;
+			UINT const nextHeight = height > 1 ? height / 2 : 1;
+			std::vector<uint32_t> next((size_t)nextWidth * nextHeight);
+
+			for (UINT y = 0; y < nextHeight; y++)
+			{
+				for (UINT x = 0; x < nextWidth; x++)
+				{
+					UINT const left = width > 1 ? 2 * x : 0, right = width > 1 ? 2 * x + 1 : 0;
+					UINT const top = height > 1 ? 2 * y : 0, bottom = height > 1 ? 2 * y + 1 : 0;
+					uint32_t const four[4] = { level[(size_t)top * width + left], level[(size_t)top * width + right], level[(size_t)bottom * width + left],
+						level[(size_t)bottom * width + right] };
+					uint32_t made = 0;
+
+					for (int shift = 0; shift < 32; shift += 8)
+					{
+						uint32_t const sum = ((four[0] >> shift) & 255u) + ((four[1] >> shift) & 255u) + ((four[2] >> shift) & 255u) + ((four[3] >> shift) & 255u);
+
+						made |= ((sum + 2u) / 4u) << shift;
+					}
+
+					next[(size_t)y * nextWidth + x] = made;
+				}
+			}
+
+			level.swap(next);
+			width = nextWidth;
+			height = nextHeight;
+		}
+
+		wrap.picture = picture;
+		return picture;
 	}
 
 	// The balls' shader, tried once a card; false when it can't be made (the editor then draws its plain solids)
@@ -433,6 +527,31 @@ namespace
 
 		device->SetPixelShaderConstantF(11, holeAsPlain ? noNumbers : ball.extra, 1);
 
+		// ITS PICTURE WRAPPED ROUND IT (R_SetEditorBallWrap; a planet or a moon drawn by editorBall.psh only): on s3, the sampler the sky's list
+		// gives a body's picture, tiled round and held at the poles, read through its smaller copies; c12 and c13 the ways its picture's middle
+		// column and a quarter turn east of that face, on its face as its axis is, and c12.w 1 when it wears one. The state block put back
+		// after the balls (EditorSkyMap_Draw) takes the picture off again
+		IDirect3DTexture9 *const wrapPicture = (effect == ballEffect && !star && ball.wrap >= 0) ? WrapPictureMade(device, ball.wrap) : 0;
+		double wrapMiddleWay[3], wrapEastWay[3];
+		float wrapNumbers[2][4] = {};
+
+		if (wrapPicture && WayIntoView(ball.wrapMiddle, wrapMiddleWay) && WayIntoView(ball.wrapEast, wrapEastWay))
+		{
+			int const kWrapSampler = 3;
+
+			onFace(wrapMiddleWay, wrapNumbers[0]);
+			onFace(wrapEastWay, wrapNumbers[1]);
+			wrapNumbers[0][3] = 1.0f;
+			device->SetTexture(kWrapSampler, wrapPicture);
+			device->SetSamplerState(kWrapSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kWrapSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kWrapSampler, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kWrapSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+			device->SetSamplerState(kWrapSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+		}
+
+		device->SetPixelShaderConstantF(12, &wrapNumbers[0][0], 2);
+
 		// A BLACK HOLE's gas picture on s7, where holeGas.fxh reads it, wrapped round the disc and held across it, as the sky's (pixel_lights.cpp
 		// puts it there the same way). The state block put back after the balls (EditorSkyMap_Draw) takes it off again
 		if (ball.look == kEditorBallHole && !holeAsPlain)
@@ -485,8 +604,47 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 		if (list[i].look >= 0 && list[i].look < kEditorBallLooks && list[i].radius >= 1 && AllNumbers(list[i]) && list[i].reach <= 1000.0f)
 		{
 			balls.push_back(list[i]);
+
+			// a picture number this file doesn't hold is none
+			if (balls.back().wrap < 0 || balls.back().wrap >= kEditorBallWrapsMost)
+			{
+				balls.back().wrap = -1;
+			}
 		}
 	}
+}
+
+bool R_SetEditorBallWrap(int number, const unsigned int *texels, int width, int height)
+{
+	if (number < 0 || number >= kEditorBallWrapsMost)
+	{
+		return false;
+	}
+
+	Wrap &wrap = wraps[number];
+
+	if (wrap.picture)
+	{
+		wrap.picture->Release();
+	}
+
+	wrap = Wrap();
+
+	if (!texels)
+	{
+		return true;
+	}
+
+	// a power of 2 from 2 to 2048 wide, half as high
+	if (width < 2 || width > 2048 || (width & (width - 1)) != 0 || height != width / 2)
+	{
+		return false;
+	}
+
+	wrap.texels.assign(texels, texels + (size_t)width * (size_t)height);
+	wrap.width = (UINT)width;
+	wrap.height = (UINT)height;
+	return true;
 }
 
 void R_SetEditorStarGlobe(bool on, unsigned int seed)
@@ -540,6 +698,19 @@ void EditorSkyMap_LetGo()
 	}
 
 	holeGasTried = false;
+
+	// the wrapped pictures' copies on the card go, their texels stay, so the next card makes them again
+	for (Wrap &wrap : wraps)
+	{
+		if (wrap.picture)
+		{
+			wrap.picture->Release();
+			wrap.picture = 0;
+		}
+
+		wrap.tried = false;
+	}
+
 	ballEffect = kNullEffectID;
 	shadersTried = false;
 	activeEffect = kNullEffectID;

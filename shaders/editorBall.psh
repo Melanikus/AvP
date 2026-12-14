@@ -22,6 +22,10 @@ float4 Ball      : register(c8);   // .xyz: the ball's middle in the camera's vi
 float4 DepthSums : register(c9);   // .x and .y: the projection's depth: a place in the view at z is at x + y / z (d3d.matProjection's _33 and _43)
 float4 Part      : register(c10);  // .x: 0 for the ball's disc, 1 for a star's glow round it (above)
 float4 Extra     : register(c11);  // a planet's or a moon's air (A RIM OF AIR, below): .rgb its rim's colour, 0 to 1. .w how strong, 0 for no air
+float4 WrapMiddle : register(c12); // a planet's or a moon's picture (A PICTURE WRAPPED ROUND IT, below): .xyz the way its middle column faces now,
+                                   // on its face (across, up, toward the eye). .w 1 when it wears one, 0 when not
+float4 WrapEast   : register(c13); // .xyz a quarter turn east of that, the same way
+sampler2D BodyWrap : register(s3); // the picture: longitude across, -180 degrees at its left edge; latitude down, the north pole at its top
 
 // A RIM OF AIR (added 2026-12-08 for the AvP port, a proof: a planet or a moon whose star system names its air). The lit air round a world
 // seen from space: a thin glow just outside its edge, in its air's colour, brightest on the side that faces its star and faint on the
@@ -61,6 +65,34 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     // the body's own look at this place on it (skyBodyLook.fxh), the disc hiding what is behind it: the blend is what it gives, plus what is
     // there times one less its alpha, as on the sky by night. The glow's alpha is 0: it only adds
     Out.Colour = float4(BodyLook(onDisc, fromMiddle, inside), inside * disc);
+
+    // A PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port): a planet or a moon that wears one shows its picture at the
+    // place on the ball this pixel sees, instead of its colour (and a giant's bands), lit as BodyLook lights a ball: the side facing its
+    // star lit, the line between soft, the rim dimmer. Its latitude is from its axis (BodyAxis), its longitude from its picture's middle
+    // column, which the host turns with its spin. The steps across the screen are worked out for every pixel, outside any branch, and the
+    // smaller of the two ways of counting the column is kept, so the seam where the picture's two edges meet draws no line
+    float  toEye    = sqrt(saturate(1.0f - fromMiddle * fromMiddle));
+    float3 spot     = float3(onDisc.x, -onDisc.y, toEye);
+    float  sunward  = dot(spot, BodyLight.xyz);
+    float  lit      = BodyLight.w + (1.0f - BodyLight.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, sunward);
+    float3 middle   = WrapMiddle.xyz / max(length(WrapMiddle.xyz), 0.0001f);
+    float3 east     = WrapEast.xyz / max(length(WrapEast.xyz), 0.0001f);
+    float3 north    = BodyAxis.xyz / max(length(BodyAxis.xyz), 0.0001f);
+    float  turnedTo = atan2(dot(spot, east), dot(spot, middle));
+    float2 at       = float2(turnedTo / 6.2831853f + 0.5f, 0.5f - asin(clamp(dot(spot, north), -1.0f, 1.0f)) / 3.1415927f);
+    float2 atToo    = float2(frac(at.x + 0.5f), at.y);
+    float2 stepX    = ddx(at);
+    float2 stepY    = ddy(at);
+    float2 stepXToo = ddx(atToo);
+    float2 stepYToo = ddy(atToo);
+
+    stepX.x = (abs(stepX.x) < abs(stepXToo.x)) ? stepX.x : stepXToo.x;
+    stepY.x = (abs(stepY.x) < abs(stepYToo.x)) ? stepY.x : stepYToo.x;
+
+    float3 picture = tex2Dgrad(BodyWrap, at, stepX, stepY).rgb * BodyAcross.w * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
+    float  wears   = step(0.5f, WrapMiddle.w) * (1.0f - BodyUp.w);
+
+    Out.Colour.rgb = lerp(Out.Colour.rgb, picture, wears);
 
     // A RIM OF AIR (above): a planet or a moon only (a star's BodyUp.w is 1), in the glow part only. Which way from the middle this pixel is,
     // across and up the face (BodyOnDisc counts down it), against the way to its star on the face (BodyLight, as BodyLook's lit side); a
