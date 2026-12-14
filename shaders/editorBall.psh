@@ -74,8 +74,10 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     Out.Colour = float4(BodyLook(onDisc, fromMiddle, inside), inside * disc);
 
     // ITS PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (skyBodyLook.fxh BodyWears, which the sky's pass wears too since 2026-12-14): its air
-    // over the disc part only, its halo in the glow part only
-    Out.Colour.rgb = BodyWears(Out.Colour.rgb, onDisc, fromMiddle, inside, disc, 1.0f - disc, WrapMiddle, WrapEast, BodyWrap, CloudWrap, Extra,
+    // over the disc part only. Its halo in both: the glow part draws it wholly outside the disc, and the disc part across its own soft edge,
+    // where BodyWears weighs it by how little of the pixel the disc covers (until 2026-12-14 the disc part left it out, and a thin dark ring
+    // of bare sky sat between the ball and its halo)
+    Out.Colour.rgb = BodyWears(Out.Colour.rgb, onDisc, fromMiddle, inside, disc, 1.0f, WrapMiddle, WrapEast, BodyWrap, CloudWrap, Extra,
         AirLoss, Clouds, AirMore, HaloLook);
 
     // where the look meets the ball's face: of the two places along it at the ball's radius from its middle, the nearer. Where it misses the
