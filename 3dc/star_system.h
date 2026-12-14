@@ -442,8 +442,8 @@ namespace StarSystem
 	//     0 to kMostAngle, and its tilts kLeastTilt to kMostTilt; a star's heat (and a pulsar's) is kLeastHeat to kMostHeat, and a black hole's, a
 	//     planet's or a moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood); a pulsar's turns are 1 to 120 and
 	//     its beams 0 or 1, and every other kind's are 0; its air is 0 to kMostAir and its tint 0 to kMostTint, both 0 for a star, a black hole
-	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); one black hole at most, and
-	//     any number of pulsars (changed 2026-12-14 from one at most);
+	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); any number of black holes and
+	//     of pulsars (changed 2026-12-14 from one of each at most: the sun is the first hole, SunOf);
 	//   - every body going round the middle clears every body standing still there, by the same sum as a parent (once all are read, as
 	//     either may come first);
 	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star, a black hole or a pulsar), and it
@@ -776,12 +776,7 @@ namespace StarSystem
 			holes += (one.kind == kBlackHole) ? 1 : 0;
 			pulsars += (one.kind == kPulsar) ? 1 : 0;
 
-			if (holes > 1)
-			{
-				return refuse("a system has one black hole at most: it is the sun");
-			}
-
-			// ANY NUMBER OF PULSARS (changed 2026-12-14; it was one at most). Asked that day, 07:02 (process-log.md line 5391): "Pulsar,
+			// ANY NUMBER OF PULSARS AND OF BLACK HOLES (changed 2026-12-14; it was one of each at most). Asked that day, 07:02 (process-log.md line 5391): "Pulsar,
 			// blackholes, stars are all the same right, just different shaders, there should be no rule preventing any of them single or in
 			// pairs...". The sky draws each one turning at its own rate (sun_light.cpp, THE PULSARS)
 		}

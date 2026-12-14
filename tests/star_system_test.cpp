@@ -1593,7 +1593,6 @@ static void TestLayout3()
 	char const *const kAirWords = "a body's air is not 0 (not said) to 37, or its tint not 0 to 0xFFFFFF";
 	char const *const kAirOnStar = "a star, a black hole or a pulsar has an air or a tint: they must be 0";
 	char const *const kTintNoAir = "a body's air tint is said with no air: it must be 0";
-	char const *const kSecondHole = "a system has one black hole at most: it is the sun";
 	char const *const kHoleRound = "a black hole goes round the middle, as the system's sun, never round a body";
 	char const *const kHoleHeat = "a black hole's heat is not 0: it lights nothing";
 	char const *const kStandsOnHole = "the map stands on a black hole or a pulsar";
@@ -1617,9 +1616,6 @@ static void TestLayout3()
 		{ "a tint with no air", [=](std::vector<unsigned char> &b) { Put(b, kGiant3 + k3AirKindAt, 0); Put(b, kGiant3 + k3AirTintAt, 0x00102030); }, kTintNoAir },
 		{ "a pulsar with an air", [](std::vector<unsigned char> &b) { Put(b, Body3(1) + k3AirKindAt, 1); }, kAirOnStar },
 		{ "a black hole with a tint", [](std::vector<unsigned char> &b) { Put(b, Body3(0) + k3AirKindAt, 1); Put(b, Body3(0) + k3AirTintAt, 5); }, kAirOnStar },
-		{ "a second black hole (the pulsar made one)", [](std::vector<unsigned char> &b)
-		  { Put(b, Body3(1) + StarSystem::kKindAt, k3BlackHole); Put(b, Body3(1) + StarSystem::kHeatAt, 0); Put(b, Body3(1) + k3PulseTurnsAt, 0);
-		    Put(b, Body3(1) + k3BeamsAt, 0); }, kSecondHole },
 		{ "a black hole's heat 100", [](std::vector<unsigned char> &b) { Put(b, Body3(0) + StarSystem::kHeatAt, 100); }, kHoleHeat },
 		{ "the map on the pulsar", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kStandsOnAt, 1); Put(b, Body3(1) + StarSystem::kDayAt, 100); }, kStandsOnHole },
 		{ "the map on the black hole", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kStandsOnAt, 0); Put(b, Body3(0) + StarSystem::kDayAt, 100); }, kStandsOnHole },
@@ -1635,6 +1631,20 @@ static void TestLayout3()
 		row.make(bytes);
 		reading = ReadLayout3(bytes, &read);
 		Check(!reading.read && std::string(reading.why) == row.why && NothingKept(read), std::string("refused whole: ") + row.reason + " (" + row.why + ")");
+	}
+
+	// TWO BLACK HOLES ARE READ (the pulsar made one), and the map's sun is the first of them. Asked 2026-12-14: "Pulsar, blackholes,
+	// stars are all the same right, just different shaders, there should be no rule preventing any of them single or in pairs"
+	{
+		std::vector<unsigned char> bytes = HoleRecord();
+
+		Put(bytes, Body3(1) + StarSystem::kKindAt, k3BlackHole);
+		Put(bytes, Body3(1) + StarSystem::kHeatAt, 0);
+		Put(bytes, Body3(1) + k3PulseTurnsAt, 0);
+		Put(bytes, Body3(1) + k3BeamsAt, 0);
+		reading = ReadLayout3(bytes, &read);
+		Check(reading.read && read.bodies[0].kind == k3BlackHole && read.bodies[1].kind == k3BlackHole && StarSystem::SunOf(read) == 0,
+			"two black holes are read, the first the sun");
 	}
 
 	// A BLACK HOLE ROUND A BODY: a star at the middle, the hole going round it, refused (the hole made body 1 round the star 0)
