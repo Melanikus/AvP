@@ -3732,6 +3732,24 @@ void R_EditorWaterDrawn(int *tiles, int *sheets)
 	}
 }
 
+// THE LEVEL EDITOR'S GLASS (renderer.h; added 2026-12-14 for the AvP port). The game draws the level's see-through polygons (its glass: iflag_transparent,
+// half strength over what is behind it, kshape.cpp) only from OutputTranslucentPolyList, in its HUD's particle pass (hud.cpp MaintainHUD -> particle.cpp
+// HandleParticleSystem), which the editor never runs: so the editor drew no glass at all, and the sky through a window was twice as bright as the game's
+// (measured 2026-12-14 at the Sulaco's front window: the game's sky 0.49 to 0.51 of the editor's, with the game's shadow pass off). The editor calls this
+// after each view's world (AvpShowViews), before that view's lists are drawn: the list holds that view's glass then (kzsort.cpp clears it as a view
+// starts). Drawn as the game draws it, with no depth written (D3D_SeeThroughWithoutDepth_Begin and _End), and with no particles: the editor runs none.
+// Then the list is emptied, so nothing draws it twice. The game never calls it
+extern void OutputTranslucentPolyListWithoutParticles(void);
+extern void ClearTranslucentPolyList(void);
+
+void R_EditorSeeThroughFrame()
+{
+	D3D_SeeThroughWithoutDepth_Begin();
+	OutputTranslucentPolyListWithoutParticles();
+	D3D_SeeThroughWithoutDepth_End();
+	ClearTranslucentPolyList();
+}
+
 // THE LEVEL EDITOR'S ONCE-A-FRAME WATER (renderer.h). The game reaches AvPxFall_Draw and AvPxWater_Draw only from PostLandscapeRendering, in its HUD's particle
 // pass (hud.cpp MaintainHUD -> particle.cpp HandleParticleSystem), which the editor never runs: so the editor drew no AvPx water surface and no waterfall at all
 // (measured 2026-12-01: 0 tiles and 0 sheets on every frame of OpenInteng's 12 water scenarios). The editor calls this instead, once a frame, after its main
@@ -8599,8 +8617,9 @@ static unsigned int ToyAskCard(IDirect3DQuery9 *countQuery)
 	return counted;
 }
 
-// One flat colour over the whole screen. The blend and stencil settings decide what that does.
-static HRESULT ToyDrawScreenQuad(LPDIRECT3DDEVICE9 device, DWORD colour)
+// One flat colour over the whole screen. The blend and stencil settings decide what that does. depth: where the quad is in the depth
+// buffer's own numbers, 0 the nearest and 1 the farthest; it only counts when the caller has the depth test on (ToyDimWorld)
+static HRESULT ToyDrawScreenQuad(LPDIRECT3DDEVICE9 device, DWORD colour, float depth = 0.0f)
 {
 	struct ToyScreenVertex
 	{
@@ -8613,10 +8632,10 @@ static HRESULT ToyDrawScreenQuad(LPDIRECT3DDEVICE9 device, DWORD colour)
 
 	ToyScreenVertex const quad[4] =
 	{
-		{ 0.0f, 0.0f, 0.0f, 1.0f, colour },
-		{ w,    0.0f, 0.0f, 1.0f, colour },
-		{ 0.0f, h,    0.0f, 1.0f, colour },
-		{ w,    h,    0.0f, 1.0f, colour },
+		{ 0.0f, 0.0f, depth, 1.0f, colour },
+		{ w,    0.0f, depth, 1.0f, colour },
+		{ 0.0f, h,    depth, 1.0f, colour },
+		{ w,    h,    depth, 1.0f, colour },
 	};
 
 	device->SetVertexShader(NULL);
@@ -8626,6 +8645,11 @@ static HRESULT ToyDrawScreenQuad(LPDIRECT3DDEVICE9 device, DWORD colour)
 }
 
 // Everything drawn so far, turned down together. Particles, the weapon and the HUD come after this, so they keep their brightness.
+// THE SKY KEEPS ITS BRIGHTNESS (added 2026-12-14 for the AvP port; our fix, so the game's sky is as bright as the level editor's, which
+// draws no shadow pass: measured, AvPx's sky was 0.70 of its own Gouraud sky, the same view). The world is turned down so that the places a
+// light reaches stand out, and the sky is no such place: it is light itself. Every part of the sky is drawn with no depth (D3D_DrawBackdrop:
+// the globe of stars round a ship, the 1999 stars and clouds), so its pixels still hold the depth the frame was cleared to, the farthest
+// there is (1.0). The quad is put at that farthest depth and kept only where what is already there is nearer: over the level, never the sky
 static void ToyDimWorld(LPDIRECT3DDEVICE9 device)
 {
 	int const level = ToyShadowsWorld * 255 / 100;
@@ -8633,12 +8657,14 @@ static void ToyDimWorld(LPDIRECT3DDEVICE9 device)
 	ToySetVolumeState(device);
 	device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
 	device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
-	device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+	device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+	device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+	device->SetRenderState(D3DRS_ZFUNC, D3DCMP_GREATER);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 	device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
 	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
 	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
-	ToyDrawScreenQuad(device, D3DCOLOR_ARGB(255, level, level, level));
+	ToyDrawScreenQuad(device, D3DCOLOR_ARGB(255, level, level, level), 1.0f);
 }
 
 static HRESULT ToyDarkenStencilledPixels(LPDIRECT3DDEVICE9 device, DWORD shade, IDirect3DQuery9 *countQuery, unsigned int *pixels)

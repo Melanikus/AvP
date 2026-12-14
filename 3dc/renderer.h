@@ -331,6 +331,9 @@ void R_EditorWaterWireDrawn		(int *tiles, int *draws, int *squares);
 // The level editor's AvPx water surfaces and waterfalls, once a frame after its main view's world (d3d_render.cpp): the game does it in its HUD pass, which the
 // editor doesn't run. draw false: none this frame. Editor only: the game never calls it
 void R_EditorWaterFrame			(bool draw);
+// The level editor's GLASS (the level's see-through polygons), after each of its views' worlds (d3d_render.cpp): the game draws them in its HUD pass,
+// which the editor doesn't run. Editor only: the game never calls it
+void R_EditorSeeThroughFrame		(void);
 // THE LEVEL EDITOR'S SKY MAP AS A LITTLE MODEL OF THE STAR SYSTEM (3dc/editor_sky_map.h; added 2026-12-08 for the AvP port). EDITOR ONLY: the
 // game never calls these, and with nothing set no game drawing changes.
 // ITS BALLS: each body of the system as a ball with its own look, as the sky draws a body (shaders/skyBodyLook.fxh): a star glowing in its

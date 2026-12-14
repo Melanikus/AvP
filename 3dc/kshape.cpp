@@ -4422,7 +4422,10 @@ void AddToTranslucentPolyList(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVert
 	CurrentNumberOfTranslucentPolygons++;
 }
 
-void OutputTranslucentPolyList(void)
+// The see-through polygons waiting (the level's glass, AddToTranslucentPolyList), the farthest first. withParticles: as the game draws them, each
+// with the particles further away than it drawn just before it, and the rest of the particles after the last. Modified 2026-12-14 for the AvP
+// port: split from OutputTranslucentPolyList, unchanged for the game, so the level editor can draw the same glass with no particles
+static void OutputTheSeeThroughPolygons(bool withParticles)
 {
 	int i = CurrentNumberOfTranslucentPolygons;
 
@@ -4436,14 +4439,30 @@ void OutputTranslucentPolyList(void)
 			}
 		}
 
-		RenderAllParticlesFurtherAwayThan(TranslucentPolygons[maxFound].MaxZ);
+		if (withParticles) {
+			RenderAllParticlesFurtherAwayThan(TranslucentPolygons[maxFound].MaxZ);
+		}
+
 		RenderPolygon.NumberOfVertices = TranslucentPolygons[maxFound].NumberOfVertices;
 		RenderPolygon.TranslucencyMode = TRANSLUCENCY_NORMAL;
 		D3D_ZBufferedGouraudTexturedPolygon_Output(&TranslucentPolygonHeaders[maxFound], TranslucentPolygons[maxFound].Vertices);
 		TranslucentPolygons[maxFound].MaxZ = 0;
 	}
 
-	RenderAllParticlesFurtherAwayThan(-0x7fffffff);
+	if (withParticles) {
+		RenderAllParticlesFurtherAwayThan(-0x7fffffff);
+	}
+}
+
+void OutputTranslucentPolyList(void)
+{
+	OutputTheSeeThroughPolygons(true);
+}
+
+// The same glass with no particles: for the level editor, which runs no particles (d3d_render.cpp R_EditorSeeThroughFrame). The game never calls it
+void OutputTranslucentPolyListWithoutParticles(void)
+{
+	OutputTheSeeThroughPolygons(false);
 }
 
 EULER CubeOrient = {0, 0, 0};
