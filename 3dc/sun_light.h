@@ -652,9 +652,8 @@ namespace SunSums
 	// game's sky and the editor's Sky Map both use). airKind as the star system's record holds it (0 none, 1 to kAirs), tint 0x00RRGGBB (0: the
 	// air's own day sky). Into clear (its clear sky's colour, 0 to 1, and 1 for an air), loss (what one thickness takes of red, green and
 	// blue, and what its haze lets through: lossInOneAir and raysKept), clouds (their colour; .w is left 0, the caller says whether it has a
-	// picture) and *haze (how bright its halo is). All 0 for no air, or an airKind past the list.
-	// Ours, picked for the proof: the clouds are white, kCloudTinted of the way toward the air's colour; the halo is kHaloBright times how much
-	// the air's dust or haze fills in the shade on the ground (shadeMore: 0 for a clear air, 0.10 for most, 0.55 at the most).
+	// picture) and *haze (how bright its halo is: HaloLookOf, THE HALO OF ITS AIR, below). All 0 for no air, or an airKind past the list.
+	// Ours, picked for the proof: the clouds are white, kCloudTinted of the way toward the air's colour.
 	// THE WIND: its clouds go round it east at windKmh along its middle, a round of pi times its width: CloudTurnOf gives how far round, 0
 	// to under 1, at that many hours. kWindByDefault for a body whose wind isn't said (the record has none yet): ours, a strong jet stream
 	float const kCloudTinted = 0.5f;
@@ -662,6 +661,7 @@ namespace SunSums
 	int const kWindByDefault = 150;
 
 	inline const Air &AirOf(int which);
+	inline void HaloLookOf(int airKind, int tint, float look[4], float *bright);   // THE HALO OF ITS AIR, below
 
 	inline void AirLookOf(int airKind, int tint, float clear[4], float loss[4], float clouds[4], float *haze)
 	{
@@ -692,7 +692,9 @@ namespace SunSums
 		}
 
 		loss[3] = air.raysKept;
-		*haze = kHaloBright * air.shadeMore;
+
+		float halo[4];
+		HaloLookOf(airKind, tint, halo, haze);
 	}
 
 	inline float CloudTurnOf(double windKmh, double hours, double sizeKm)
@@ -1087,6 +1089,71 @@ namespace SunSums
 	inline bool AirIsALattice(const Air &air)
 	{
 		return air.through[0] < 1.0f || air.through[1] < 1.0f || air.through[2] < 1.0f;
+	}
+
+	// THE HALO OF ITS AIR, SEEN FROM SPACE (added 2026-12-14 for the AvP port; asked that day, relayed: "our shader creates actual fog right,
+	// that should be scaled down and reflect on the planets"). The fog the ground sees is the lattice's haze (sunPass.fxh THE LATTICE'S HAZE):
+	// as thick as the lattice is, in tenfolds, and lit by the air's horizon. Seen from space, the edge of a ball looks through the most of its
+	// air, so a ball wears that fog as a halo just outside its edge:
+	//   - ITS THICKNESS, in tenfolds: a lattice's is the one the ground's haze takes with none asked (sun_light.cpp ThicknessNow): what its
+	//     cargo bears, else 1 (the ground's 2 under a star that is only a point isn't known for a ball here). An air that is no lattice has
+	//     no haze on the ground; its fog is what its dust or haze takes of the rays (raysKept), counted the same way: -log10 of what is kept,
+	//     so DUST (0.60) is 0.22 and ICE (0.85) 0.07. A clear air (all kept) still gets kHaloThinnest, a hair-line, as Earth's thin blue
+	//     edge is seen from space.
+	//   - ITS COLOUR: the air's horizon by day, the colour the ground's haze is lit with; or the air's tint, as its clear sky takes it.
+	//   - HOW BRIGHT: what the ground's haze sum hides at the horizon, kHaloEyeSees as the ground's kEyeSees and the horizon's look through
+	//     kHaloLimbCrossed times the layer (LatticeCrossed at 0 degrees), times kHaloBright: a thin air faint, a lattice nearly full. Never
+	//     under kHaloFaintest of kHaloBright, so a thin air's hair-line is still seen (at 0.015 and no floor, EARTH's was not, in the first stills)
+	//   - HOW FAR: out to 1 + kHaloLeast + kHaloByThick x its thickness, in its radii: a thin air a hair-line, the thickest (3) a quarter of
+	//     its radius. The real layer is far thinner than any of these (80 km on a world of 6,371): scaled up to be seen, ours.
+	// Ours, picked 2026-12-14 for the look: kHaloThinnest, kHaloLeast, kHaloByThick, kHaloFaintest and kHaloBright.
+	float const kHaloThinnest = 0.05f;
+	float const kHaloLeast = 0.03f;
+	float const kHaloFaintest = 0.4f;
+	float const kHaloByThick = 0.08f;
+	float const kHaloEyeSees = 0.35f;
+	float const kHaloLimbCrossed = 6.4f;
+
+	inline float HaloThicknessOf(const Air &air)
+	{
+		if (AirIsALattice(air))
+		{
+			float const bears = EffectsOf(air.name).bears;
+
+			return (bears > 0.0f) ? HeldThickness(bears) : 1.0f;
+		}
+
+		float const kept = (air.raysKept > 0.001f) ? ((air.raysKept < 1.0f) ? air.raysKept : 1.0f) : 0.001f;
+		float const thick = -log10f(kept);
+
+		return (thick > kHaloThinnest) ? thick : kHaloThinnest;
+	}
+
+	// The halo's colour (.rgb, 0 to 1) and how far it reaches (.w, in the body's radii) into look, and how bright it is into *bright, 0 to
+	// 1. airKind and tint as AirLookOf takes them. All 0 for no air, or an airKind past the list
+	inline void HaloLookOf(int airKind, int tint, float look[4], float *bright)
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			look[i] = 0.0f;
+		}
+
+		*bright = 0.0f;
+
+		if (airKind < 1 || airKind > kAirs)
+		{
+			return;
+		}
+
+		Air const &air = AirOf(airKind - 1);
+		float const thick = HaloThicknessOf(air);
+		bool const tinted = tint != 0;
+
+		look[0] = (float)(tinted ? (tint >> 16) & 255 : air.horizonByDay[0]) / 255.0f;
+		look[1] = (float)(tinted ? (tint >> 8) & 255 : air.horizonByDay[1]) / 255.0f;
+		look[2] = (float)(tinted ? tint & 255 : air.horizonByDay[2]) / 255.0f;
+		look[3] = 1.0f + kHaloLeast + kHaloByThick * thick;
+		*bright = kHaloBright * (kHaloFaintest + (1.0f - kHaloFaintest) * (1.0f - powf(10.0f, -thick * kHaloEyeSees * (kHaloLimbCrossed - 1.0f))));
 	}
 
 	// The air of a world under this lattice at this thickness, or under its mirror kind. Thickness 1 gives the lattice as its row has
@@ -2140,7 +2207,7 @@ const float *SunLight_SkyLook();
 // How many numbers each body of a star system takes for shaders/lightSkyBody.psh: eleven lines of four, its c1 to c7 and then its c17 to
 // c20, the sun's disc behind it and the eclipse's look (sun_light.cpp works them out, pixel_lights.cpp PixelLights_AddSkyBodies sends them;
 // added 2026-12-08 for the AvP port, the last four the same day for an eclipse)
-static const int kSkyBodyNumbers = 17 * 4;   // 11 lines until 2026-12-14, when a planet's or a moon's picture, air, clouds and halo added 6 (c22 to c27)
+static const int kSkyBodyNumbers = 18 * 4;   // 11 lines until 2026-12-14, when a planet's or a moon's picture, air, clouds and halo added 7 (c28 to c34)
 
 // Adds the sun's light to the frame. depth is the frame's picture of how far away each pixel is; the other two surface pictures must be
 // this frame's. It changes the card's settings and puts back only where the card draws to: the caller saves and restores the rest.

@@ -572,6 +572,11 @@ namespace
 
 		device->SetPixelShaderConstantF(16, airMore, 1);
 
+		// ITS HALO (EditorBall::haloLook; added 2026-12-14): c19, its colour and its reach, 0s for every ball but a planet or a moon with an air
+		float const haloLook[4] = { airy ? ball.haloLook[0] : 0.0f, airy ? ball.haloLook[1] : 0.0f, airy ? ball.haloLook[2] : 0.0f, airy ? ball.haloLook[3] : 0.0f };
+
+		device->SetPixelShaderConstantF(19, haloLook, 1);
+
 		// A BLACK HOLE's gas picture on s7, where holeGas.fxh reads it, wrapped round the disc and held across it, as the sky's (pixel_lights.cpp
 		// puts it there the same way). The state block put back after the balls (EditorSkyMap_Draw) takes it off again
 		if (ball.look == kEditorBallHole && !holeAsPlain)

@@ -86,6 +86,68 @@ struct FirstWrong
 // must be the one count
 static_assert(StarSystem::kMostAir == SunSums::kAirs, "a star system's airs are the game's own: kMostAir is SunSums::kAirs");
 
+// The airKind (1 up, as a star system's record holds it) of the air of this name
+static int AirKindNamed(const char *name)
+{
+	for (int i = 0; i < SunSums::kAirs; i++)
+	{
+		if (strcmp(SunSums::AirOf(i).name, name) == 0)
+		{
+			return i + 1;
+		}
+	}
+
+	return 0;
+}
+
+// THE HALO OF ITS AIR, SEEN FROM SPACE (SunSums::HaloLookOf): the air's own fog scaled down to its ball (asked 2026-12-14, relayed: "our shader
+// creates actual fog right, that should be scaled down and reflect on the planets"). Its colour is the fog's: the air's horizon by day, as the
+// ground's haze is (sunPass.fxh THE LATTICE'S HAZE), or its tint; and a thicker air has a wider, brighter halo. In thickness: EARTH (all the
+// rays kept) is thinner than ICE (0.85), than DUST (0.60), than a lattice of an element (SODIUM, 1 tenfold), than the lattice that bears the
+// most (TIO2-ZNO, 3)
+static void TestTheHaloFollowsTheFog()
+{
+	char const *const thinToThick[] = { "EARTH", "ICE", "DUST", "SODIUM", "TIO2-ZNO" };
+	float lastReach = 1.0f, lastBright = 0.0f;
+	bool wider = true, brighter = true, found = true;
+
+	for (char const *name : thinToThick)
+	{
+		int const kind = AirKindNamed(name);
+		float look[4] = {}, bright = 0.0f;
+
+		found = found && kind > 0;
+		SunSums::HaloLookOf(kind, 0, look, &bright);
+		wider = wider && look[3] > lastReach;
+		brighter = brighter && bright > lastBright;
+		lastReach = look[3];
+		lastBright = bright;
+	}
+
+	Check(found, "the five airs of the halo's test are all on the list");
+	Check(wider, "a thicker air's halo reaches farther: EARTH, ICE, DUST, SODIUM, TIO2-ZNO");
+	Check(brighter, "and is brighter, every one past 0");
+	Check(lastReach > 1.0f && lastReach < 1.5f, "the thickest reaches past its edge and under half its radius again");
+
+	float look[4] = {}, bright = 0.0f;
+	SunSums::Air const &dust = SunSums::AirOf(AirKindNamed("DUST") - 1);
+	SunSums::HaloLookOf(AirKindNamed("DUST"), 0, look, &bright);
+	bool colour = true;
+
+	for (int i = 0; i < 3; i++)
+	{
+		colour = colour && fabsf(look[i] - (float)dust.horizonByDay[i] / 255.0f) < 0.001f;
+	}
+
+	Check(colour, "its colour is the air's horizon by day, as the ground's haze is lit");
+	SunSums::HaloLookOf(AirKindNamed("DUST"), 0x00336699, look, &bright);
+	Check(fabsf(look[0] - 0x33 / 255.0f) < 0.001f && fabsf(look[1] - 0x66 / 255.0f) < 0.001f && fabsf(look[2] - 0x99 / 255.0f) < 0.001f, "a tinted air's halo is its tint");
+	SunSums::HaloLookOf(0, 0, look, &bright);
+	Check(look[0] == 0.0f && look[3] == 0.0f && bright == 0.0f, "no air: no halo");
+	SunSums::HaloLookOf(SunSums::kAirs + 1, 0, look, &bright);
+	Check(look[3] == 0.0f && bright == 0.0f, "an air past the list: no halo");
+}
+
 static void TestTheFlashingIsSlowEnough()
 {
 	float const mostASecond = (float)SunSums::kMostPulsarTurns / 60.0f;
@@ -2660,6 +2722,7 @@ int main()
 	TestTheSkyWithNoNumber();
 	TestThePulsarsWords();
 	TestTheNumbersInWords();
+	TestTheHaloFollowsTheFog();
 	TestTheSunsWords();
 	TestTheSunsPlace();
 	TestTheColoursWords();

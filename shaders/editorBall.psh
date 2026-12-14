@@ -31,14 +31,16 @@ float4 AirLoss    : register(c14); // its air (added 2026-12-14): .rgb what one 
 float4 Clouds     : register(c15); // its clouds (added 2026-12-14): .rgb their colour, 0 to 1. .w 1 when it has a clouds' picture on s5
 float4 AirMore    : register(c16); // its wind and its haze (added 2026-12-14): .x how far its clouds have gone round it east, 0 to under 1 of a round;
                                    // .y how bright its haze's halo is (THE SLIGHTEST HALO, below), 0 for none
+float4 HaloLook   : register(c19); // its halo (added 2026-12-14): .rgb its colour, .w how far it reaches in its radii (sun_light.h HaloLookOf)
 sampler2D BodyWrap : register(s3); // the picture: longitude across, -180 degrees at its left edge; latitude down, the north pole at its top
 sampler2D CloudWrap : register(s5); // its clouds' picture, laid out as the picture: how cloudy each place is in its red, 0 to 1
 
 // A RIM OF AIR, the glow drawn outside a planet's or a moon's edge from 2026-12-08, was taken out on 2026-12-14 (relayed that day: "And I don't
 // want the halo"): its air is drawn over its face instead (THE AIR SEEN FROM SPACE, skyBodyLook.fxh).
 // THE SLIGHTEST HALO came back the same day for a hazy air only (relayed: "if the air is foggy like we see from the ground add the slightest
-// foggy halo"): a faint glow just outside the edge, as bright as the host says (AirMore.y, from the game's own haze number for that air), out to
-// kHaloReach of its radius (skyBodyLook.fxh), brighter on the side its star lights. Drawn in the glow part (Part.x 1), only adding light
+// foggy halo"): a faint glow just outside the edge, as bright as the host says (AirMore.y), out to HaloLook.w of its radius, in HaloLook's
+// colour: since that evening the air's own fog scaled down to its ball (sun_light.h HaloLookOf). Brighter on the side its star lights. Drawn
+// in the glow part (Part.x 1), only adding light
 
 struct PS_INPUT
 {
@@ -65,7 +67,7 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     // the disc: its pixels only (a planet or a moon draws nothing else). The glow: only the pixels wholly outside the disc, out to its reach
     float disc = step(Part.x, 0.5f);
 
-    clip((disc > 0.5f) ? inside - 0.0001f : min(0.0001f - inside, ((BodyUp.w > 0.5f) ? kGlowReach : kHaloReach) - fromMiddle));
+    clip((disc > 0.5f) ? inside - 0.0001f : min(0.0001f - inside, ((BodyUp.w > 0.5f) ? kGlowReach : HaloLook.w) - fromMiddle));
 
     // the body's own look at this place on it (skyBodyLook.fxh), the disc hiding what is behind it: the blend is what it gives, plus what is
     // there times one less its alpha, as on the sky by night. The glow's alpha is 0: it only adds
@@ -74,7 +76,7 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     // ITS PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (skyBodyLook.fxh BodyWears, which the sky's pass wears too since 2026-12-14): its air
     // over the disc part only, its halo in the glow part only
     Out.Colour.rgb = BodyWears(Out.Colour.rgb, onDisc, fromMiddle, inside, disc, 1.0f - disc, WrapMiddle, WrapEast, BodyWrap, CloudWrap, Extra,
-        AirLoss, Clouds, AirMore);
+        AirLoss, Clouds, AirMore, HaloLook);
 
     // where the look meets the ball's face: of the two places along it at the ball's radius from its middle, the nearer. Where it misses the
     // ball (its soft edge, and the glow), the place along it nearest the middle

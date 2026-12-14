@@ -356,6 +356,9 @@ struct EditorBall
 	// round, and how bright its haze's slightest halo is, 0 to 1, 0 for none. A planet or a moon with an air only
 	float cloudTurn = 0.0f;
 	float haze = 0.0f;
+	// ITS HALO (added 2026-12-14, a proof; editorBall.psh HaloLook): its colour, 0 to 1, and how far it reaches in its radii (sun_light.h
+	// SunSums::HaloLookOf: the air's own fog scaled down to its ball). A planet or a moon with an air only
+	float haloLook[4] = {};
 	// which body of the star system it is, from 0, -1 for none (added 2026-12-14: the sky's pass asks for its pictures by it, R_EditorSkyBodyWears)
 	int body = -1;
 	// ITS PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port, a proof: Sky Map's planets and moons wearing a picture each): which of

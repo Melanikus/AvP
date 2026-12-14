@@ -2586,7 +2586,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		// THE PICTURE AND THE AIR (added 2026-12-14 for the AvP port, a proof: skyBodyLook.fxh BodyWears): a planet's or a moon's picture
 		// and clouds' picture where the editor gives them (R_EditorSkyBodyWears), else its record's own picture, its picture's ways on its face, and
 		// its air's numbers by the game's own sum (SunSums::AirLookOf), with its wind's turn: the editor's, else kWindByDefault's
-		float wrapMiddle[4] = {}, wrapEast[4] = {}, airClear[4] = {}, airLoss[4] = {}, cloudLook[4] = {}, airMore[4] = {};
+		float wrapMiddle[4] = {}, wrapEast[4] = {}, airClear[4] = {}, airLoss[4] = {}, cloudLook[4] = {}, airMore[4] = {}, haloLook[4] = {};
 
 		if (!star && !pulsar)
 		{
@@ -2603,6 +2603,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			onFace(eastWay, wrapEast);
 			wrapMiddle[3] = wrap ? 1.0f : 0.0f;
 			SunSums::AirLookOf(body.airKind, body.airTint, airClear, airLoss, cloudLook, &airMore[1]);
+			SunSums::HaloLookOf(body.airKind, body.airTint, haloLook, &airMore[1]);   // its halo: the air's own fog, scaled down (THE HALO OF ITS AIR)
 			// the game's clouds: the one clouds' picture every air wears, as the editor's Sky Map does (kCloudWrapName, above)
 			if (!cloudPicture && airClear[3] > 0.5f)
 			{
@@ -2637,13 +2638,14 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			// card and how much of it is covered (THE GLARE), then the sun's own colour; 0s for any other
 			coversMost ? corona : 0.0f, coversMost ? ring : 0.0f, coversMost ? sunDrawnRadius : 0.0f, coversMost ? (float)systemSunCovered : 0.0f,
 			sunColour[0], sunColour[1], sunColour[2], 0.0f,
-			// c22 to c27: a planet's or a moon's picture, air, clouds and halo (THE PICTURE AND THE AIR, above); 0s for any other
+			// c28 to c34: a planet's or a moon's picture, air, clouds and halo (THE PICTURE AND THE AIR, above); 0s for any other
 			wrapMiddle[0], wrapMiddle[1], wrapMiddle[2], wrapMiddle[3],
 			wrapEast[0], wrapEast[1], wrapEast[2], 0.0f,
 			airClear[0], airClear[1], airClear[2], airClear[3],
 			airLoss[0], airLoss[1], airLoss[2], airLoss[3],
 			cloudLook[0], cloudLook[1], cloudLook[2], cloudLook[3],
 			airMore[0], airMore[1], 0.0f, 0.0f,
+			haloLook[0], haloLook[1], haloLook[2], haloLook[3],
 		};
 
 		memcpy(line, numbers, sizeof(numbers));
