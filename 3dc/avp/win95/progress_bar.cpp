@@ -256,6 +256,14 @@ void Game_Has_Loaded()
 			RenderStringCentred(GetTextString(TEXTSTRING_INGAME_PRESSANYKEYTOCONTINUE), ScreenDescriptorBlock.SDB_Width/2, ((ScreenDescriptorBlock.SDB_Height - ScreenDescriptorBlock.SDB_SafeZoneHeightOffset)*23)/24-9, 0xffffffff);
 		}
 
+		// A RUN'S PICTURE OF THIS SCREEN (added 2026-12-14 for the AvP port, when a star system's sky colour filled it): Hudson presses its
+		// key at once, so this screen lasts one frame in a run. That frame is saved as pictures\press-any-key.png, so a run can show what a
+		// player waits on here. Outside a run this does nothing (Hudson_PictureThisFrame)
+		if (!keyHasBeenPressed)
+		{
+			Hudson_PictureThisFrame("press-any-key.png");
+		}
+
 		// In a co-op campaign: the level just finished, above the next one's name, and who's still to press a key, above the bar
 		if (startsTogether)
 		{
