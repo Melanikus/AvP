@@ -59,8 +59,8 @@ Added 2026-12-14 for the AvP port. About 7.4 MB in all.
 - `graphics/AvPx/sky/clouds.rim`: the sky's cloud picture, 256 x 256, grey on black. AvPx draws it instead of the game's own
   `cloudy.RIM`, which is Rebellion's and can't be shipped.
 
-**Where they came from.** Each one was first made by **Meshy AI** (meshy.ai, its nano-banana-2 model), on Melanikus's account, from
-words alone: no picture of Rebellion's, or of anyone else's, was sent to it. Then our tools made each into what the game reads (below).
+**Where they came from.** Planet and cloud pictures: made with Meshy AI (meshy.ai, its nano-banana-2 model) for AvPx, from words
+alone: no picture of Rebellion's, or of anyone else's, was sent to it. Then our tools made each into what the game reads (below).
 
 | Files | Made | What was asked for |
 |---|---|---|
