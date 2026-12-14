@@ -337,7 +337,7 @@ static Bytes LevelFile(int objects, int points, int polygons)
 }
 
 // The made-up levels' two shapes: the most points a shape may have (maxrotpts), and as many as one of the game's own module shapes
-static int const mostPoints = 10000;
+static int const mostPoints = 16384;
 static int const levelPoints = 315;
 static int const levelPolygons = 100;
 

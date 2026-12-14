@@ -112,11 +112,11 @@ struct AlienWaysLimits
 {
 	size_t mostPolygons;            // 200,000 (39,354)
 	size_t mostCornersInOnePlace;   // 4,096 corners in one of the metre boxes the joining sorts them into (1,004, on temple_m)
-	size_t mostEdgeSteps;           // 10,000,000: each edge is walked in steps of half a metre, to find what touches it (742,611, on temple)
-	size_t mostCornerTests;         // 100,000,000: how many times a corner is tested against an edge, in all (10,634,886, on temple_m)
+	size_t mostEdgeSteps;           // 10,000,000: each edge is walked in steps of half a metre, to find what touches it, twice (742,611 a walk, on temple)
+	size_t mostCornerTests;         // 100,000,000: how many times a corner is tested against an edge, in all, both walks (10,634,886 a walk, on temple_m)
 	size_t mostJoins;               // 1,000,000 (189,256)
 	size_t mostBytesKept;           // 32 MB (8 MB): everything the map keeps, its search's room included
-	size_t mostBytesBuilding;       // 64 MB: the lists it makes while building, which it lets go of when it's done
+	size_t mostBytesBuilding;       // 64 MB: the lists it makes while building, which it lets go of when it's done (21.7 MB, on temple: an upper bound, 2026-12-12)
 };
 
 AlienWaysLimits AlienWays_UsualLimits();
@@ -268,7 +268,7 @@ public:
 	size_t Joins() const { return stretchA.size(); }
 	size_t PolygonsLeftOut() const { return leftOut; }
 	size_t BytesKept() const { return bytesKept; }
-	size_t BytesWhileBuilding() const { return bytesBuildingUsed; }   // the most the last build that worked held against its building ceiling, at its top
+	size_t BytesWhileBuilding() const { return bytesBuildingUsed; }   // what the last build that worked counted against its building ceiling: all it made while building, added up
 	size_t EdgeSteps() const { return edgeSteps; }
 	size_t CornerTests() const { return cornerTests; }
 	AlienWaysKind KindOf(int polygon) const { return static_cast<AlienWaysKind>(kind[polygon]); }
@@ -356,7 +356,7 @@ private:
 	void LetGo();
 	bool Stopping();
 	bool Count(size_t bytes, size_t *total, size_t most);
-	const char *JoinEdge(int polygon, AlienWaysXYZ a, AlienWaysXYZ b);
+	const char *JoinEdge(int polygon, AlienWaysXYZ a, AlienWaysXYZ b, bool keep, size_t *found);
 	double PriceOf(int node) const;
 	double CostAcross(int node, AlienWaysXYZ from, AlienWaysXYZ to) const;
 	AlienWaysXYZ LiftOnWall(int node, AlienWaysXYZ p) const;
@@ -373,7 +373,7 @@ private:
 	AlienWaysLimits limits;
 	std::atomic<bool> stopAsked;
 	size_t stopAtLook, stopLooks;
-	size_t leftOut, bytesKept, bytesBuilding, bytesBuildingTop, bytesBuildingUsed, edgeSteps, cornerTests;
+	size_t leftOut, bytesKept, bytesBuilding, bytesBuildingUsed, edgeSteps, cornerTests;
 
 	// Which map number each polygon handed to Build became, or -1
 	std::vector<int> mapNumber;

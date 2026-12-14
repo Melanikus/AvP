@@ -1,4 +1,10 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a break's sound's ranges past FarthestPlace are put there, and the level loads, saying so (R-RIF-2): they refused it
+//   a break's sound with no file name is no sound, and the level loads, saying so (R-RIF-2): it refused it, and the writer writes
+//   no name as 4 zero bytes, as NameBytesInChunk and FillNameInChunk (chunk.hpp) do for every name
+//   a fragment type's piece with a count no break can make is left out, and one whose place is past FarthestPlace is put there; the
+//   level loads, and the log says so (R-RIF-2): both refused it
 // Modified 2026-12-06 for the AvP port:
 //   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
@@ -137,10 +143,23 @@ Fragment_Type_Shape_Chunk::Fragment_Type_Shape_Chunk(Chunk_With_Children* const 
 	name = CopyNameFromChunk(start, chunk_bytes, data, &length);
 	StepPastName(start, chunk_bytes, data, length);
 
+	char const * const count_at = data;
 	num_fragments = ReadFromChunk<int>(start, chunk_bytes, data);
-	CheckPieceCount(this, num_fragments, "a fragment type's piece (FRGTYPSC)");   // 0 to MostPiecesFromOneBreak (added 2026-12-05 for the AvP port)
+
+	// A count no break can make, below 0 or past MostPiecesFromOneBreak (chunk.hpp), leaves this piece out: it makes no pieces, and the
+	// log says so. Five maps of the community's pack have such pieces (DerelictB, EscapeB, GatewayB, InvasionB and SulacoB, with counts
+	// past a thousand million). Leaving the piece out is ours, chosen 2026-12-12 for R-RIF-2 item 7; it refused the level. (The count
+	// was checked from 2026-12-05 for the AvP port.)
+	if (num_fragments < 0 || num_fragments > MostPiecesFromOneBreak)
+	{
+		ReportLeftOut("a fragment type's piece (FRGTYPSC)", count_at, "gives a count of pieces no break can make, so it makes none");
+		num_fragments = 0;
+	}
+
+	// where the pieces start, held to FarthestPlace, the log saying so (FixPlace, chunk.hpp); ours, as the count above
+	char const * const location_at = data;
 	location = ReadFromChunk<ChunkVectorInt>(start, chunk_bytes, data);
-	CheckPlace(location);
+	FixPlace(location, FarthestPlace, location_at, "a fragment type's piece's place (FRGTYPSC)");
 
 	pad1 = ReadFromChunk<int>(start, chunk_bytes, data);
 	pad2 = ReadFromChunk<int>(start, chunk_bytes, data);
@@ -205,13 +224,11 @@ Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk(Chunk_With_Children* const 
 	// The file keeps each as 4 bytes, so each is read as 4 bytes (uint32_t). An unsigned long is 4 bytes in Windows, 32-bit or 64-bit,
 	// but 8 on some other 64-bit systems, where reading one here would take in the next number's bytes too.
 	inner_range=*(uint32_t const *)data;
+	FixSoundRange(inner_range, data, "a break's sound's inner range (FRGSOUND)");
 	data+=4;
 	outer_range=*(uint32_t const *)data;
+	FixSoundRange(outer_range, data, "a break's sound's outer range (FRGSOUND)");
 	data+=4;
-
-	// each range no farther than FarthestPlace (chunk.hpp; added 2026-12-05 for the AvP port)
-	CheckSoundRange(this, inner_range, "a break's sound (FRGSOUND)");
-	CheckSoundRange(this, outer_range, "a break's sound (FRGSOUND)");
 
 	max_volume=*(int*)data;
 	data+=4;
@@ -220,8 +237,19 @@ Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk(Chunk_With_Children* const 
 	pad=*(int*)data;
 	data+=4;
 
-	wav_name=CopyNameFromChunk(chunk_start,chunk_bytes,data);
+	// A level file can end the chunk here, with no file name at all: maps the community made have a break's sound of 20 bytes, its
+	// numbers and nothing after them. Its name was copied as one that has to be there, which refused the level. Here no name is no
+	// sound: GetSoundForMainRif (object_setup.cpp) loads none for it, and a break plays a sound only when one loaded (bh_debris.cpp).
+	// Reading it so is our choice for R-RIF-2 (RULINGS.md, 2026-11-14: "We'll default the bad values to their most likely meaning
+	// (max/min) and load the map"), made 2026-12-12; the words don't say what a missing name means. (Changed 2026-12-12.)
+	wav_name=CopyOptionalNameFromChunk(chunk_start,chunk_bytes,data);
 
+	// The log says so only when the chunk ended before any name, the case that refused the level: an empty name, as the writer below
+	// writes for none, is a sound left blank, and loads as it always did.
+	if (!wav_name && chunk_bytes <= 20)
+	{
+		ReportLeftOut("a break's sound (FRGSOUND)", chunk_start, "has no file name, so the break plays no sound");
+	}
 }
 
 Fragment_Type_Sound_Chunk::~Fragment_Type_Sound_Chunk()
@@ -249,14 +277,15 @@ void Fragment_Type_Sound_Chunk::fill_data_block(char* data_start)
 	*(int*)data_start=pad;
 	data_start+=4;
 
-	memcpy(data_start,wav_name,strlen(wav_name)+1);
+	// no name is written as 4 zero bytes, which the reader takes for no name (changed 2026-12-12: strlen of no name stopped the program)
+	FillNameInChunk(data_start,wav_name);
 
 }
 
 size_t Fragment_Type_Sound_Chunk::size_chunk()
 {
 	chunk_size=12+20;
-	chunk_size+=(strlen(wav_name)+4)&~3;
+	chunk_size+=NameBytesInChunk(wav_name);   // what FillNameInChunk writes for it, 4 bytes for no name (changed 2026-12-12)
 	return chunk_size;
 }
 

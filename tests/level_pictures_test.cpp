@@ -1,3 +1,5 @@
+// Modified 2026-12-12 by Melanikus for the AvP port:
+//   the textured triangle has its size (its radius, its box and its centre), as a level file's shape has it
 // Modified 2026-12-06 for the AvP port:
 //   7: a sub-shape's animation, set up from the sub-shape itself, with no cast to a shape
 //   8: a shape's name long enough to add up past what a signed int holds
@@ -760,6 +762,22 @@ static void MakeTexturedTriangle(ChunkShape &triangle, unsigned int colour)
 {
 	triangle.num_verts = 3;
 	triangle.v_list = new ChunkVectorInt[3];
+
+	// Its size, as a level file's shape has it: (0,0,0), (100,0,0) and (0,100,0) are at most 100 from 0, in a box from (0,0,0) to
+	// (100,100,0), whose centre is (50,50,0), 70.7 from the farthest. A shape made here has no size of its own until it's given one, and
+	// the level setup holds each of these at the level's scale, writing to the log when one is past its bound (R-RIF-2), so a size
+	// left as whatever the memory held could add a line to the log the checks count. (Added 2026-12-12 by Melanikus.)
+	triangle.radius = 100.0f;
+	triangle.max.x = 100;
+	triangle.max.y = 100;
+	triangle.max.z = 0;
+	triangle.min.x = 0;
+	triangle.min.y = 0;
+	triangle.min.z = 0;
+	triangle.centre.x = 50;
+	triangle.centre.y = 50;
+	triangle.centre.z = 0;
+	triangle.radius_about_centre = 70.7f;
 	triangle.v_normal_list = new ChunkVectorFloat[3];
 
 	for (int i = 0; i < 3; i++)

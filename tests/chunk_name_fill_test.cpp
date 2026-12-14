@@ -1,5 +1,7 @@
 // The chunk name fill test: a chunk that writes a name writes exactly the bytes its size step counted for it, every one of them.
 // Written 2026-12-06 for the AvP port.
+// Modified 2026-12-12 by Melanikus for the AvP port:
+//   a particle generator's turn is no turn, (0,0,0,1), as its reader keeps one of next to no length (R-RIF-2, FixTurn)
 //
 // WHAT IT TESTS
 //
@@ -88,7 +90,8 @@ static void Check(bool passed, std::string const & what)
 static size_t const ChunkHeaderBytes = 12;
 
 // A kind of chunk that writes a name: where the name sits among its numbers, all of which are written here as 0 (a 0 fits each of them:
-// a particle generator of kind 0, places and turns of 0, a sound's ranges of 0, a list of none)
+// a particle generator of kind 0, places and turns of 0, a sound's ranges of 0, a list of none; a particle generator's turn is the one
+// that isn't, see ChunkData)
 struct Kind
 {
 	char const * id;              // its name in a level file
@@ -129,6 +132,16 @@ static std::vector<char> ChunkData(Kind const & kind, size_t letters)
 	for (size_t i = 0; i < letters; i++)
 	{
 		data[kind.bytesBefore + i] = (char)('a' + i);
+	}
+
+	// A particle generator's turn of all zeros has next to no length, and its reader makes it no turn, (0,0,0,1), saying so (R-RIF-2,
+	// FixTurn in chunk.hpp), so it would be written back as no turn, not as the zeros it was read from. Its turn here is no turn itself:
+	// the turn is the last 16 bytes of the 68, and its w the last 4.
+	if (memcmp(kind.id, "PARGENDA", 8) == 0)
+	{
+		float const noTurn = 1.0f;
+
+		memcpy(&data[64], &noTurn, sizeof(noTurn));
 	}
 
 	return data;

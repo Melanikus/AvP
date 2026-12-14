@@ -14,5 +14,10 @@ RELEASING.md says how a release is made.
 
 ## What's in the way
 
-- The release's check for new functions refuses two in 3dc/star_system.h, StarKindNumber and WidthKmOf (the table of star kinds),
-  because no code calls them yet. It clears when the editor's Star System picker, or the game, uses them.
+- The release's check for new functions refuses 16, because nothing on the game's main or the editor's main calls them yet:
+  R_SetEditorPlainWhite (3dc/RenderList.cpp), PackKind (3dc/avp/avpx_data_rules.cpp), R_SunLabelFramesDrawn and
+  R_SetEditorWorldTrianglesSlot (3dc/d3d_render.cpp), R_SetEditorBalls, R_SetEditorStarGlobe and R_EditorSkyMapDrawable
+  (3dc/editor_sky_map.cpp), WidthKmOf and FromNode (3dc/star_system.h), and SunLight_NeverShowLabel, SunLight_SystemClockNow,
+  SunLight_SystemClockHold, SunLight_SystemClockHeld, SunLight_SystemSkyNow, SunLight_SystemBodyName and SunLight_SystemPulsarNow
+  (3dc/sun_light.cpp). The editor's newer code calls every one of them: its Sky Map (src/host/star_edit.cpp, sky_map_balls.cpp and the
+  rest) and the pieces that came with it. That code isn't on the editor's main yet. It clears when it gets there.

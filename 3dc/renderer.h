@@ -122,6 +122,12 @@ bool R_CreatePixelShader  (const std::string &fileName, r_PixelShader &pixelShad
 // none, which fails that shader as a missing file does. No file is read then; the compile is the same call in its in-memory form, with the same entry, profile and flags.
 typedef bool (*R_ShaderTextSource)(const char *name, const char **text, size_t *length);
 void R_SetShaderTextSource(R_ShaderTextSource source);
+// Shaders compiled while the game was built (win32/shader_built_in.h, added 2026-12-12 for the AvP port). Unset, as the level editor leaves it: every
+// shader is compiled from its text, as above. Set only by the game's own start (winmain.cpp), to the list its build made: a shader with that list's
+// name and profile whose files are all still the ones it was made from, by SHA-256, takes its code from the list and isn't compiled. Any other is
+// compiled from its text, as always, so a shader someone changed still works.
+struct BuiltInShader;
+void R_SetBuiltInShaders(const BuiltInShader *shaders, size_t count);
 bool R_SetPixelShader     (r_PixelShader &pixelShader);
 void R_ReleasePixelShader (r_PixelShader &pixelShader);
 bool R_SetPixelShaderConstant (r_PixelShader &pixelShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData);
@@ -337,8 +343,21 @@ struct EditorBall
 	float axis[3];              // the way its spin axis points, in the world (any length); 0s for none
 	float reach = 0.0f;         // how far its drawing reaches from its middle, in its radii (a star's glow, a pulsar's beams, a black hole's gas); under 1: its look's own
 	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is)
+	// ITS PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port: Sky Map's planets and moons wearing a picture each): which of
+	// R_SetEditorBallWrap's pictures, -1 for none (drawn by its colour, as before); and two ways in the world, square to its axis and to each
+	// other, one long: where its picture's middle column (longitude 0) faces now, which turns with its spin, and a quarter turn east of that.
+	// A planet or a moon only, drawn by editorBall.psh
+	int wrap = -1;
+	float wrapMiddle[3] = {};
+	float wrapEast[3] = {};
 };
 void R_SetEditorBalls			(const EditorBall *balls, int count);
+// A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port): number 0 to kEditorBallWrapsMost - 1; texels ARGB, row by row
+// from the top (the body's north pole) down, the left edge at longitude -180 degrees; the width twice the height, a power of 2 from 2 to
+// 2048. Anything else is refused (false) and that number has no picture. texels null lets that number's picture go (true). The editor
+// checks the file a picture comes from before it gets here; the sizes are checked again here
+static const int kEditorBallWrapsMost = 16;
+bool R_SetEditorBallWrap		(int number, const unsigned int *texels, int width, int height);
 // ITS STAR GLOBE: the stars and the gas clouds round the system, on a sphere round the eye seen from inside (star_globe.h, which nothing of
 // the editor's is in); seed (the editor makes it from the system's name) gives each system its own sky, the same every frame. Drawn first in
 // the main view's drawing, over whatever was there, the sky's colour too, with no depth. on false: none

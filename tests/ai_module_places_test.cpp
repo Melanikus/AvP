@@ -3,9 +3,11 @@
 //
 // WHY: when the loader sets up the AI (projload.cpp), each module gets a place in AIModuleArray, kept in aimodule_indeces. A module it
 // gives no place keeps -1. Used as a place, -1 is the memory just before the array: before AIModuleArray, and before the list of ways
-// into each module that's made beside it, which would write there. The level reader refuses the levels known to leave a module at -1
-// (a slave module whose master isn't a master: rebeccas_test, section 50). This checks the other half, so that no way to -1, known or
-// not, can reach the arrays: every number read from aimodule_indeces is checked by IsARealAIModule before it's used.
+// into each module that's made beside it, which would write there. The level reader leaves out the one link known to leave a module at
+// -1 (a slave module's, when its master isn't a master), so that module gets a place of its own (rebeccas_test, section 50; until
+// 2026-12-12 the level was refused). This checks the other half, so that no way to -1, known or not, can reach the arrays: every
+// number read from aimodule_indeces is checked by IsARealAIModule before it's used. It also checks the three steps that count the
+// places, give them and link them still ask one question of a module, so they agree on which modules get a place (added 2026-12-12).
 //
 // HOW: projload.cpp needs the whole game, so this reads its source, as several of these tests do. It finds every place aimodule_indeces
 // is read, as opposed to written, and checks the very next thing done with that number is to ask IsARealAIModule. A new read with no
@@ -135,6 +137,27 @@ int main()
 		std::string::size_type const first = loader.find(link);
 		Check(first != std::string::npos && loader.find(link, first + 1) != std::string::npos,
 			"both link readers check the other module's place, and still leave out a link to itself");
+	}
+
+	// The count of places, the places and the links each ask one question of a module: does its module data hold a slave chunk? One that
+	// does gets no place of its own. Asked the same way in all three, they agree on which modules get a place, so the places given are as
+	// many as were counted. rebeccas_test (section 50) replays the three on test levels, and that replay holds only while they ask this.
+	// (Added 2026-12-12 for the AvP port, R-RIF-2.)
+	{
+		std::string const asked = "omdc->lookup_single_child(\"AIMODSLA\")";
+		int times = 0;
+
+		for (std::string::size_type at = loader.find(asked); at != std::string::npos; at = loader.find(asked, at + 1))
+		{
+			times++;
+		}
+
+		std::string const counted = "if(!" + asked + ")\n\t\t\t\t\t\t\t\t\tAIModuleArraySize++;";
+		std::string const passedBy = "if(" + asked + ")continue;\n\t\t\t\tammc=(AI_Module_Master_Chunk*)omdc->lookup_single_child(\"AIMODMAS\");";
+		std::string::size_type const places = loader.find(passedBy);
+
+		Check(times == 3 && Has(loader, counted.c_str()) && places != std::string::npos && loader.find(passedBy, places + 1) != std::string::npos,
+			"the count of places, the places and the links all pass by a module whose module data holds a slave chunk, asked the same way");
 	}
 
 	printf("%s: %d checks, %d failed\n", failures ? "SOME CHECKS FAILED" : "All checks passed", checks, failures);
