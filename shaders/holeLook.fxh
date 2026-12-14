@@ -66,6 +66,9 @@ HoleLook HoleLookAt(float2 onHole, float toward, float turned, float brighter)
     float  onDisc = length(float2(bent.x, bent.y / kHoleFlat));
     float  gas    = smoothstep(kGasFrom - 0.3f, kGasFrom, onDisc) * exp(-(onDisc - kGasFrom) / 1.5f) * (1.0f - smoothstep(kGasTo - 1.0f, kGasTo, onDisc));
     gas *= 1.0f - inShadow * step(0.0f, onHole.y);
+    // none on a look away from the hole (fixed 2026-12-14, asked of "a ghost lbackhole"): onHole is the same for a look and its opposite, so the
+    // gas, which hides what is behind it (lightHole.psh covers), drew a dark ring half a turn from the hole. The rest here was already kept to that side
+    gas *= step(0.0f, toward);
     float  offRim = (holeR - 1.04f) / 0.03f;
     float  offUnder = (holeR - 1.2f) / 0.07f;
     float  beam   = 1.0f - 0.5f * clamp(bent.x / max(onDisc, 0.001f), -1.0f, 1.0f);
