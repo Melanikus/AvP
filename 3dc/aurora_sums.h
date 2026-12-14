@@ -19,14 +19,14 @@
 
 namespace AuroraSums
 {
-	// WHICH WORLDS HAVE A FIELD (ours, agreed by the lead 2026-12-14 for the proof; a number of its own in the star system's record only if
-	// he asks to set it world by world). The record has no field. A real world's field comes from its turning, molten middle, so here a
-	// planet or a moon has one when it spins (its day, in hundredths of an hour, isn't 0), and an aurora needs air to glow: its air must be
-	// said (airKind 1 to kAirs; 0 is VACUUM in the level editor, no air). Its magnetic poles are its spin's poles (Earth's are about 10
-	// degrees off; ours sit on them, so the north on the map is the way to the field's pole too)
-	inline bool HasField(int dayHundredths, int airKind)
+	// WHICH WORLDS HAVE AN AURORA: those whose record says a magnetic field (star_system.h, layout 5, set world by world in the level editor,
+	// asked 2026-12-14: "We need to turn on "magnetic field" on planets and moons ... and magnetic field strenght"), with an air to glow in: its
+	// air must be said (airKind 1 to kAirs; 0 is VACUUM in the level editor, no air). A body starts with a field when it spins and has an air
+	// (StarSystem::FieldWhenNotSaid), as every such body had one before the record said it. Its magnetic poles are its spin's poles (Earth's
+	// are about 10 degrees off; ours sit on them, so the north on the map is the way to the field's pole too)
+	inline bool HasField(int field, int airKind)
 	{
-		return dayHundredths != 0 && airKind >= 1 && airKind <= SunSums::kAirs;
+		return field != 0 && airKind >= 1 && airKind <= SunSums::kAirs;
 	}
 
 	// WHERE THE OVAL IS (Earth's, real in kind, the numbers ours, picked for the look): a ring round each pole, kOvalMidnight degrees from
@@ -41,6 +41,24 @@ namespace AuroraSums
 	float const kFringeKm = 100.0f;
 	float const kMiddleKm = 150.0f;
 	float const kTopKm = 250.0f;
+
+	// HOW THE FIELD'S STRENGTH MOVES THE OVAL (real in kind; the sum and its limit ours, 2026-12-14). A stronger field holds the star's wind off
+	// farther, so the field lines that lead it down reach the ground nearer the poles. Along a magnet's field (a dipole) the line from L of
+	// the world's radii out over its equator meets the ground where sin^2(its angle from the pole) = 1 / L, and how far the field holds the
+	// wind off goes as its strength to the 1/3; so the sine of the oval's angle from the pole goes as the strength to the -1/6. Earth's
+	// field (100 hundredths) keeps the ovals' numbers above; a tenth of it takes the midnight oval from 23 to about 35 degrees, ten times it
+	// to about 15. Never past kOvalMost degrees from the pole; a strength of 0 or less counts as 1
+	float const kOvalMost = 60.0f;
+
+	inline float OvalFromPole(float earthDegrees, int strengthHundredths)
+	{
+		float const degree = 3.14159265f / 180.0f;
+		float const share = (float)((strengthHundredths > 0) ? strengthHundredths : 1) / 100.0f;
+		float const sine = sinf(earthDegrees * degree) * powf(share, -1.0f / 6.0f);
+		float const most = sinf(kOvalMost * degree);
+
+		return asinf((sine < most) ? sine : most) / degree;
+	}
 
 	// HOW STRONG A CALM AURORA IS (ours, picked for the look): kCalm, 0 to 1, is how strong it counts in ShownFor (below), and kCalmBright how
 	// bright it is drawn at its brightest, its colours times this. A calm one on Earth is about as bright as the Milky Way; a strong one

@@ -2848,7 +2848,7 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 
 	StarSystem::Body const &home = systemNow.bodies[systemNow.standsOn];
 
-	if (!AuroraSums::HasField(home.day, home.airKind) || !(home.sizeKm > 0))
+	if (!AuroraSums::HasField(home.field, home.airKind) || !(home.sizeKm > 0))
 	{
 		return;
 	}
@@ -2902,8 +2902,8 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 		upCam[0], upCam[1], upCam[2], (float)home.sizeKm / 2.0f,
 		poleCam[0], poleCam[1], poleCam[2], seconds,
 		noonCam[0], noonCam[1], noonCam[2], bright,
-		(float)look.top[0] / 255.0f, (float)look.top[1] / 255.0f, (float)look.top[2] / 255.0f, AuroraSums::kOvalMidnight * degree,
-		(float)look.middle[0] / 255.0f, (float)look.middle[1] / 255.0f, (float)look.middle[2] / 255.0f, AuroraSums::kOvalNoon * degree,
+		(float)look.top[0] / 255.0f, (float)look.top[1] / 255.0f, (float)look.top[2] / 255.0f, AuroraSums::OvalFromPole(AuroraSums::kOvalMidnight, home.fieldStrength) * degree,
+		(float)look.middle[0] / 255.0f, (float)look.middle[1] / 255.0f, (float)look.middle[2] / 255.0f, AuroraSums::OvalFromPole(AuroraSums::kOvalNoon, home.fieldStrength) * degree,
 		(float)look.fringe[0] / 255.0f, (float)look.fringe[1] / 255.0f, (float)look.fringe[2] / 255.0f, AuroraSums::kOvalHalfWide * degree,
 		sideCam[0], sideCam[1], sideCam[2], 0.0f,
 	};
