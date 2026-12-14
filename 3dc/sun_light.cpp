@@ -982,11 +982,40 @@ bool SunLight_LightsNow()
 // How much of the stars a lone pulsar sun's full flash hides (SunLight_StarsShow): half, the pick relayed 2026-12-14 ("Half stay")
 static float const kPulsarFlashHidesStars = 0.5f;
 
+// THE NIGHT SKY'S LIGHT this moment, for what shows only by night: the stars (SunLight_StarsShow) and the aurora (AuroraShow), one sum for
+// both. Until 2026-12-14 each kept its own copy, and the aurora's had no lone pulsar sun in it, so under one the aurora and the shield's
+// threads never showed (its height counted as day). -1 for a night at any hour; else the light in the sky, 0 (night) to 1 (day):
+//   - a night with no sun, and under a black hole, which gives no light at all (ruled 2026-12-06): the stars are out round it at every hour;
+//   - under a lone pulsar sun, the light is its beams' flash on the air, and nothing between flashes;
+//   - a night under a star whose own share (as the level or a launch word set it, SunLight_SetSkyLeft) is a quarter or less: that little
+//     light is a night, as it was before the fade (the 12-06 look: a dim star, a pulsar, -rendersunshare=10);
+//   - else the dusk's light at the sun's height times the stars' light left by the covers that count for the stars.
+static double NightSkyLight()
+{
+	if (holeAsked || !SunLight_IsOn())
+	{
+		return -1.0;
+	}
+
+	if (systemOn && pulsarIsSun)
+	{
+		return (double)PulsarSunFlashNow();
+	}
+
+	if (!(skyLeft > 0.25f))
+	{
+		return -1.0;
+	}
+
+	return (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;
+}
+
 float SunLight_StarsShow()
 {
-	// all of them with no sun, and under a black hole, which gives no light at all (ruled 2026-12-06): the stars are out round it at every
-	// hour
-	if (holeAsked || !SunLight_IsOn())
+	double const light = NightSkyLight();
+
+	// all of them on a night at any hour (NightSkyLight)
+	if (light < 0.0)
 	{
 		return 1.0f;
 	}
@@ -995,23 +1024,13 @@ float SunLight_StarsShow()
 	// day: "Half stay"; it was none at a full flash)
 	if (systemOn && pulsarIsSun)
 	{
-		return 1.0f - kPulsarFlashHidesStars * PulsarSunFlashNow();
+		return 1.0f - kPulsarFlashHidesStars * (float)light;   // light is the flash here (NightSkyLight)
 	}
 
-	// and all of them under a star whose own share (as the level or a launch word set it, SunLight_SetSkyLeft) is a quarter or less: that
-	// little light is a night, as it was before the fade (the 12-06 look: a dim star, a pulsar, -rendersunshare=10)
-	if (!(skyLeft > 0.25f))
-	{
-		return 1.0f;
-	}
-
-	// else by the one sum (eclipse_sums.h THE NIGHT SKY'S STARS COME OUT): the light left in the sky, the dusk's light at the sun's height
-	// times the stars' light left by the covers that count for the stars, and as much of the stars as that light leaves (StarsShownFor):
-	// none by day, all of them 3 degrees under, and in the day from a star whole behind a body, all of them 10% of its radius further in.
-	// Until 2026-12-14 they came out at a step 3 degrees under, and at any cover that left a quarter of the light, so they came out
-	// while a crescent of the sun still showed
-	double const light = (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;
-
+	// else by the one sum (eclipse_sums.h THE NIGHT SKY'S STARS COME OUT): as much of the stars as the light in the sky leaves
+	// (StarsShownFor): none by day, all of them 3 degrees under, and in the day from a star whole behind a body, all of them 10% of its
+	// radius further in. Until 2026-12-14 they came out at a step 3 degrees under, and at any cover that left a quarter of the light, so
+	// they came out while a crescent of the sun still showed
 	return (float)EclipseSums::StarsShownFor(light, EclipseSums::StarsFullDecades());
 }
 
@@ -2927,18 +2946,12 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 }
 
 // HOW MUCH OF THE AURORA SHOWS this moment, 0 to 1, for an aurora this strong (aurora_sums.h, AuroraSums::ShownFor): the night sky's own light,
-// as SunLight_StarsShow reads it, with its same nights (no sun, a black hole, a star left a quarter of its light or less), and the aurora's
-// own sum on it. Kept in step with SunLight_StarsShow by hand: a change to what light that reads is made here too
+// the stars' own (NightSkyLight), and the aurora's own sum on it: all of it on a night at any hour
 static float AuroraShow(float strength)
 {
-	if (holeAsked || !SunLight_IsOn() || !(skyLeft > 0.25f))
-	{
-		return 1.0f;
-	}
+	double const light = NightSkyLight();
 
-	double const light = (double)SunSums::Twilight(SunLight_HeightNow()) * systemStarsOutLeft;
-
-	return (float)AuroraSums::ShownFor(light, strength);
+	return (light < 0.0) ? 1.0f : (float)AuroraSums::ShownFor(light, strength);
 }
 
 // THE AURORA over the world the map stands on (aurora_sums.h says what it is and which worlds have one; added 2026-12-14 for the AvP port, a
