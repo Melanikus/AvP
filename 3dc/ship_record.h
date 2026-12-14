@@ -1,0 +1,452 @@
+// ship_record.h: A SHIP IN A LEVEL'S SKY. Its record, AVPXSHIP, read as hostile bytes (Tao 3), its writer, and the sums that put it on
+// its orbit and say which way it faces. Written 2026-12-14 for the AvP port (asked for as "add a shape": a shape file that orbits a
+// chosen star, planet or moon, keeps the same face to it, and is drawn in the sky).
+//
+// WHY THE SHIP IS IN THE LEVEL. The game never opens a shape file, so the shape's points, triangles and picture are copied into this
+// record, inside the level's AVPXDATA. Only AvPx reads it: stock AvP skips AVPXDATA, and an AvPx from before this leaves out a record of
+// a kind it doesn't know. One record holds one ship, and everything about it.
+//
+// THE LAYOUT. After the 12-byte heading every AVPXDATA record has: a header of 4-byte little-endian whole numbers (a name is
+// StarSystem::kNameBytes: its letters, a 0, then zeros), then:
+//   - the points, 3 x 16 bits each (x, y, z), in steps of kStepAt millimetres, padded to 4 bytes;
+//   - the triangles, 3 x 16 bits each: the numbers of their points; padded to 4 bytes;
+//   - the texture places, 3 x (u, v) x 16 bits for each triangle, in sixteenths of a texel (past the picture's edge it repeats);
+//   - the picture: 256 colours of 3 bytes (red, green, blue), then a byte a pixel, the top row first, padded to 4 bytes.
+// The version's low 16 bits are the layout, 1 for this one, its high 16 the breaking number, 0. A later layout only adds, at the end
+// of the header (which says its own length) or after the picture, and this reader steps over it.
+//
+// THE MODEL'S OWN WAYS are a shape file's: x, y down, z, with its nose toward -z (the side Blender's front view looks at), so its right
+// side is toward -x. With its three angles at 0 a ship flies nose first with its belly (+y) toward its parent, and so keeps the same
+// face to it all the way round, turning once an orbit. A triangle's outer side is the side (p1 - p0) x (p2 - p0) points to.
+//
+// ITS SIZE IN THE SKY is its true size, but never less than its apparent size, which the map maker can change: a ship is far too small
+// to see at its true size from the ground.
+//
+// Plain C++ with nothing of the renderer and no game state, so a unit test, the level editor and the game all build it
+// (tests/ship_record_test.cpp).
+#pragma once
+
+#include <vector>
+
+#include "star_system.h"
+
+namespace ShipRecord
+{
+	char const kRecordName[] = "AVPXSHIP";
+	int const kLayout = 1;
+	int const kNewestBreaking = 0;
+	int const kVersion = kLayout;                // breaking number 0
+
+	// The header, in bytes from the body's start
+	int const kVersionAt = 0;
+	int const kHeaderBytesAt = 4;        // how long this header is, in bytes
+	int const kNameAt = 8;
+	int const kParentAt = 40;            // the body it orbits: its place in the star system's list, from 0
+	int const kParentNameAt = 44;        // and that body's name, so a list that changed under the ship is noticed
+	int const kClosestKmAt = 76;         // the closest and farthest it comes to the parent's middle, in kilometres
+	int const kFarthestKmAt = 80;
+	int const kTurnAt = 84;              // how long one orbit takes, in hundredths of a system hour
+	int const kStartAngleAt = 88;        // where on its orbit it is at clock 0, in hundredths of a degree from its rising node
+	int const kTiltAt = 92;              // the orbit's lean and node, and where its closest point is, as a body's (star_system.h)
+	int const kNodeAt = 96;
+	int const kClosestAngleAt = 100;
+	int const kYawAt = 104;              // which face it keeps to its parent: nose right, nose up, right side down, hundredths of a degree
+	int const kPitchAt = 108;
+	int const kRollAt = 112;
+	int const kApparentAt = 116;         // the least width it is drawn at, in hundredths of a degree of sky
+	int const kStepAt = 120;             // millimetres in one step of a point
+	int const kPointsAt = 124;
+	int const kTrianglesAt = 128;
+	int const kWidthAt = 132;            // the picture's size
+	int const kHeightAt = 136;
+	int const kHeaderBytes = 140;
+
+	// One ship's limits. The points and triangles are a shape file's (the game refuses a shape with more); the picture is the largest
+	// the editor's imports make
+	int const kLeastPoints = 3, kMostPoints = 10000;
+	int const kMostTriangles = 32768;
+	int const kLeastSide = 16, kMostSide = 512;
+	int const kPaletteBytes = 768;
+	int const kMostKm = 2000000000;
+	int const kMostTurn = 2000000000;
+	int const kMostHalfTurn = 18000;     // the facing's angles: -180 to 180 degrees
+	int const kLeastApparent = 1, kMostApparent = 4500;
+	int const kDefaultApparent = 100;    // 1 degree, about 16 pixels (chosen 2026-12-14: "1 degree, ~16 px")
+	int const kMostStep = 100000;
+	int const kMostRecordBytes = 1024 * 1024;   // the biggest ship the limits above make is under 913,000 bytes
+
+	// A level's limits, held where the level is read. A ship past one is left out, with a log line:
+	int const kMostShips = 8;                        // the sky draws every ship in every frame
+	int const kMostAllTriangles = 65536;             // and this is all they may cost it together
+	int const kMostAllBytes = 4 * 1024 * 1024;       // their records' bytes together: a level is loaded, and passed between players, whole
+
+	struct Ship
+	{
+		char name[StarSystem::kNameBytes];
+		int parent;
+		char parentName[StarSystem::kNameBytes];
+		int closestKm, farthestKm, turn, startAngle, tilt, node, closestAngle;
+		int yaw, pitch, roll;
+		int apparent;
+		int stepMm;
+		int width, height;
+		std::vector<int16_t> points;     // x, y, z for each point, in steps
+		std::vector<uint16_t> corners;   // 3 for each triangle
+		std::vector<int16_t> places;     // u, v for each corner, in sixteenths of a texel
+		std::vector<uint8_t> palette;    // 768 bytes
+		std::vector<uint8_t> pixels;     // width x height, each a colour's number
+	};
+
+	struct Reading
+	{
+		bool read;           // false: the record is left out whole
+		const char *why;     // why, in the log's words; "" when it was read
+	};
+
+	inline long long Padded(long long bytes)
+	{
+		return (bytes + 3) / 4 * 4;
+	}
+
+	// The bytes a record of layout 1 needs for these counts
+	inline long long BytesFor(int points, int triangles, int width, int height)
+	{
+		return kHeaderBytes + Padded((long long)points * 6) + Padded((long long)triangles * 6) + (long long)triangles * 12 + kPaletteBytes
+			+ Padded((long long)width * height);
+	}
+
+	inline int HalfWordAt(const unsigned char *at)
+	{
+		int const word = at[0] | (at[1] << 8);
+		return word >= 0x8000 ? word - 0x10000 : word;
+	}
+
+	// THE ONE READER. body[0] to body[bytes - 1] and nothing else is read; *ship is written only when the whole record keeps every rule
+	inline Reading Read(const void *body, int bytes, Ship *ship)
+	{
+		auto refuse = [](const char *why) { return Reading { false, why }; };
+		const unsigned char *const at = static_cast<const unsigned char *>(body);
+
+		if (!at || !ship || bytes < 4)
+		{
+			return refuse("it is too short for its version");
+		}
+
+		int const version = StarSystem::NumberAt(at, kVersionAt);
+
+		if (version < 1 || (version & 0xFFFF) < kLayout)
+		{
+			return refuse("its version gives no layout from 1 up");
+		}
+
+		if ((version >> 16) > kNewestBreaking)
+		{
+			return refuse("it is a newer ship than this AvPx can read");
+		}
+
+		if (bytes > kMostRecordBytes)
+		{
+			return refuse("it has more bytes than one ship may");
+		}
+
+		if (bytes < kHeaderBytes)
+		{
+			return refuse("it is too short for its header");
+		}
+
+		auto number = [at](int where) { return StarSystem::NumberAt(at, where); };
+		int const header = number(kHeaderBytesAt);
+
+		if (header < kHeaderBytes || header % 4 != 0 || header > bytes)
+		{
+			return refuse("its header says a length it can't have");
+		}
+
+		if (!StarSystem::NameIsGood(at + kNameAt))
+		{
+			return refuse("its name is not a good one");
+		}
+
+		if (!StarSystem::Between(number(kParentAt), 0, StarSystem::kMostBodies - 1) || !StarSystem::NameIsGood(at + kParentNameAt))
+		{
+			return refuse("its parent is no body's place and name");
+		}
+
+		if (!StarSystem::Between(number(kClosestKmAt), 1, kMostKm) || !StarSystem::Between(number(kFarthestKmAt), number(kClosestKmAt), kMostKm))
+		{
+			return refuse("its orbit's closest and farthest points are not two it can have");
+		}
+
+		if (!StarSystem::Between(number(kTurnAt), 1, kMostTurn))
+		{
+			return refuse("the time it takes to turn once round its orbit is out of range");
+		}
+
+		if (!StarSystem::Between(number(kStartAngleAt), 0, StarSystem::kMostAngle) || !StarSystem::Between(number(kNodeAt), 0, StarSystem::kMostAngle)
+			|| !StarSystem::Between(number(kClosestAngleAt), 0, StarSystem::kMostAngle)
+			|| !StarSystem::Between(number(kTiltAt), StarSystem::kLeastTilt, StarSystem::kMostTilt))
+		{
+			return refuse("an angle of its orbit is out of range");
+		}
+
+		if (!StarSystem::Between(number(kYawAt), -kMostHalfTurn, kMostHalfTurn) || !StarSystem::Between(number(kPitchAt), -kMostHalfTurn, kMostHalfTurn)
+			|| !StarSystem::Between(number(kRollAt), -kMostHalfTurn, kMostHalfTurn))
+		{
+			return refuse("its facing has an angle out of range");
+		}
+
+		if (!StarSystem::Between(number(kApparentAt), kLeastApparent, kMostApparent))
+		{
+			return refuse("its apparent size is out of range");
+		}
+
+		if (!StarSystem::Between(number(kStepAt), 1, kMostStep))
+		{
+			return refuse("the step between its points' places is out of range");
+		}
+
+		int const points = number(kPointsAt), triangles = number(kTrianglesAt), width = number(kWidthAt), height = number(kHeightAt);
+
+		if (!StarSystem::Between(points, kLeastPoints, kMostPoints))
+		{
+			return refuse("it says a count of points it can't have");
+		}
+
+		if (!StarSystem::Between(triangles, 1, kMostTriangles))
+		{
+			return refuse("it says a count of triangles it can't have");
+		}
+
+		if (!StarSystem::Between(width, kLeastSide, kMostSide) || width % 16 != 0 || !StarSystem::Between(height, kLeastSide, kMostSide))
+		{
+			return refuse("its picture's size is not one it can have");
+		}
+
+		// every count is in range, so these sums are small
+		long long const need = BytesFor(points, triangles, width, height) - kHeaderBytes + header;
+
+		if (bytes < need)
+		{
+			return refuse("it is shorter than its counts need");
+		}
+
+		const unsigned char *const pointBytes = at + header;
+		const unsigned char *const cornerBytes = pointBytes + Padded((long long)points * 6);
+		const unsigned char *const placeBytes = cornerBytes + Padded((long long)triangles * 6);
+		const unsigned char *const paletteBytes = placeBytes + (long long)triangles * 12;
+		const unsigned char *const pixelBytes = paletteBytes + kPaletteBytes;
+
+		for (int i = 0; i < triangles * 3; i++)
+		{
+			if ((HalfWordAt(cornerBytes + 2 * i) & 0xFFFF) >= points)
+			{
+				return refuse("a triangle's corner is past its points");
+			}
+		}
+
+		memcpy(ship->name, at + kNameAt, StarSystem::kNameBytes);
+		ship->parent = number(kParentAt);
+		memcpy(ship->parentName, at + kParentNameAt, StarSystem::kNameBytes);
+		ship->closestKm = number(kClosestKmAt);
+		ship->farthestKm = number(kFarthestKmAt);
+		ship->turn = number(kTurnAt);
+		ship->startAngle = number(kStartAngleAt);
+		ship->tilt = number(kTiltAt);
+		ship->node = number(kNodeAt);
+		ship->closestAngle = number(kClosestAngleAt);
+		ship->yaw = number(kYawAt);
+		ship->pitch = number(kPitchAt);
+		ship->roll = number(kRollAt);
+		ship->apparent = number(kApparentAt);
+		ship->stepMm = number(kStepAt);
+		ship->width = width;
+		ship->height = height;
+		ship->points.resize((size_t)points * 3);
+		ship->corners.resize((size_t)triangles * 3);
+		ship->places.resize((size_t)triangles * 6);
+
+		for (size_t i = 0; i < ship->points.size(); i++)
+		{
+			ship->points[i] = (int16_t)HalfWordAt(pointBytes + 2 * i);
+		}
+
+		for (size_t i = 0; i < ship->corners.size(); i++)
+		{
+			ship->corners[i] = (uint16_t)(HalfWordAt(cornerBytes + 2 * i) & 0xFFFF);
+		}
+
+		for (size_t i = 0; i < ship->places.size(); i++)
+		{
+			ship->places[i] = (int16_t)HalfWordAt(placeBytes + 2 * i);
+		}
+
+		ship->palette.assign(paletteBytes, paletteBytes + kPaletteBytes);
+		ship->pixels.assign(pixelBytes, pixelBytes + (size_t)width * height);
+		return { true, "" };
+	}
+
+	// The record's bytes for a ship. It judges nothing but that the lists fit each other: the reader is the judge, so a writer reads back
+	// what it wrote before keeping it. False when the lists don't fit
+	inline bool Write(const Ship &ship, std::vector<unsigned char> *out)
+	{
+		size_t const points = ship.points.size() / 3, triangles = ship.corners.size() / 3;
+
+		if (!out || ship.points.size() != points * 3 || ship.corners.size() != triangles * 3 || ship.places.size() != triangles * 6
+			|| points > (size_t)kMostPoints || triangles > (size_t)kMostTriangles || ship.palette.size() != (size_t)kPaletteBytes
+			|| !StarSystem::Between(ship.width, 1, kMostSide) || !StarSystem::Between(ship.height, 1, kMostSide)
+			|| ship.pixels.size() != (size_t)ship.width * ship.height)
+		{
+			return false;
+		}
+
+		out->assign((size_t)BytesFor((int)points, (int)triangles, ship.width, ship.height), 0);
+		unsigned char *const at = out->data();
+		auto put = [at](int where, int value) { StarSystem::PutNumber(at, where, value); };
+
+		put(kVersionAt, kVersion);
+		put(kHeaderBytesAt, kHeaderBytes);
+		memcpy(at + kNameAt, ship.name, StarSystem::kNameBytes);
+		put(kParentAt, ship.parent);
+		memcpy(at + kParentNameAt, ship.parentName, StarSystem::kNameBytes);
+		put(kClosestKmAt, ship.closestKm);
+		put(kFarthestKmAt, ship.farthestKm);
+		put(kTurnAt, ship.turn);
+		put(kStartAngleAt, ship.startAngle);
+		put(kTiltAt, ship.tilt);
+		put(kNodeAt, ship.node);
+		put(kClosestAngleAt, ship.closestAngle);
+		put(kYawAt, ship.yaw);
+		put(kPitchAt, ship.pitch);
+		put(kRollAt, ship.roll);
+		put(kApparentAt, ship.apparent);
+		put(kStepAt, ship.stepMm);
+		put(kPointsAt, (int)points);
+		put(kTrianglesAt, (int)triangles);
+		put(kWidthAt, ship.width);
+		put(kHeightAt, ship.height);
+
+		auto halves = [](unsigned char *to, const auto &list) {
+			for (size_t i = 0; i < list.size(); i++)
+			{
+				to[2 * i] = (unsigned char)((uint16_t)list[i] & 255u);
+				to[2 * i + 1] = (unsigned char)((uint16_t)list[i] >> 8);
+			}
+		};
+		unsigned char *place = at + kHeaderBytes;
+
+		halves(place, ship.points);
+		place += Padded((long long)points * 6);
+		halves(place, ship.corners);
+		place += Padded((long long)triangles * 6);
+		halves(place, ship.places);
+		place += (long long)triangles * 12;
+		memcpy(place, ship.palette.data(), kPaletteBytes);
+		memcpy(place + kPaletteBytes, ship.pixels.data(), ship.pixels.size());
+		return true;
+	}
+
+	// The model's farthest point from its own middle, in millimetres
+	inline double RadiusMm(const Ship &ship)
+	{
+		double most = 0.0;
+
+		for (size_t i = 0; i + 2 < ship.points.size(); i += 3)
+		{
+			double const x = ship.points[i], y = ship.points[i + 1], z = ship.points[i + 2];
+			double const square = x * x + y * y + z * z;
+			most = square > most ? square : most;
+		}
+
+		return sqrt(most) * ship.stepMm;
+	}
+
+	// How wide the ship is drawn, in degrees of sky, seen from this far: its true width, but never less than its apparent size
+	inline double DrawnDegrees(const Ship &ship, double distanceKm)
+	{
+		double const radiusKm = RadiusMm(ship) / 1000000.0;
+		double const trueDegrees = (distanceKm > radiusKm) ? 2.0 * asin(radiusKm / distanceKm) / StarSystem::kDegree : 180.0;
+		double const least = (double)ship.apparent / 100.0;
+
+		return trueDegrees > least ? trueDegrees : least;
+	}
+
+	// WHERE IT IS, from its parent's middle, in kilometres and in the system's frame (star_system.h: x and y on its flat, z up), at this
+	// clock: as a body is put on its orbit (StarSystem::PlacesAt), with its distances in kilometres. *motion, when asked for, is the way
+	// it is flying, one unit long
+	inline StarSystem::Way OffsetKm(const Ship &ship, const StarSystem::System &system, int64_t clock, StarSystem::Way *motion)
+	{
+		using namespace StarSystem;
+		Body lean = {};
+		lean.node = ship.node;
+		lean.tilt = ship.tilt;
+
+		Way along, quarter, square;
+		CircleWays(lean, &along, &quarter, &square);
+
+		double const turned = (double)ship.closestAngle / 100.0 * kDegree;
+		Orbit orbit = {};
+		orbit.closestKm = (double)ship.closestKm;
+		orbit.farthestKm = (double)ship.farthestKm;
+		orbit.a = (orbit.closestKm + orbit.farthestKm) / 2.0;
+		orbit.e = (orbit.a > 0.0) ? (orbit.farthestKm - orbit.closestKm) / (orbit.farthestKm + orbit.closestKm) : 0.0;
+		orbit.b = sqrt(orbit.closestKm * orbit.farthestKm);
+		orbit.closestWay = Plus(Times(along, cos(turned)), Times(quarter, sin(turned)));
+		orbit.aheadWay = Plus(Times(along, -sin(turned)), Times(quarter, cos(turned)));
+
+		double const startAround = AroundPast(orbit, ((double)ship.startAngle - (double)ship.closestAngle) / 100.0 * kDegree);
+		double startMean = fmod(startAround - orbit.e * sin(startAround), 2.0 * kPi);
+		startMean = (startMean < 0.0) ? startMean + 2.0 * kPi : startMean;
+
+		int64_t const whole = (system.pace > 0 && ship.turn > 0) ? (int64_t)ship.turn * (int64_t)system.pace : 0;
+		int64_t const startStep = (whole > 0) ? (int64_t)llround(startMean / (2.0 * kPi) * (double)whole) % whole : 0;
+		double const around = AroundFor(2.0 * kPi * TurnedNearestAt(clock, startStep, whole), orbit.e);
+
+		if (motion)
+		{
+			Way const way = Plus(Times(orbit.closestWay, -orbit.a * sin(around)), Times(orbit.aheadWay, orbit.b * cos(around)));
+			double const length = Length(way);
+			*motion = (length > 0.0) ? Times(way, 1.0 / length) : orbit.aheadWay;
+		}
+
+		return OnOrbit(orbit, around);
+	}
+
+	// Where the model's own x, y and z axes point, in the system's frame
+	struct Facing
+	{
+		StarSystem::Way x, y, z;
+	};
+
+	// THE SAME FACE TO THE PARENT: down is toward the parent, the nose the way it flies (the part of it square to down), and then the
+	// three angles turn it from there: roll about the nose, pitch about the right, yaw about down. A turn, never a mirror image
+	inline Facing FacingFor(const Ship &ship, StarSystem::Way toParent, StarSystem::Way motion)
+	{
+		using namespace StarSystem;
+		auto cross = [](Way a, Way b) { return Way { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; };
+		auto unit = [](Way a, Way otherwise) {
+			double const length = Length(a);
+			return (length > 1e-9) ? Times(a, 1.0 / length) : otherwise;
+		};
+
+		Way const down = unit(toParent, { 0.0, 0.0, -1.0 });
+		Way const spare = fabs(down.z) < 0.9 ? cross(down, { 0.0, 0.0, 1.0 }) : cross(down, { 1.0, 0.0, 0.0 });
+		Way const nose = unit(Minus(motion, Times(down, DotOf(motion, down))), unit(spare, { 1.0, 0.0, 0.0 }));
+		Way const right = cross(down, nose);
+
+		double const yaw = (double)ship.yaw / 100.0 * kDegree;
+		double const pitch = (double)ship.pitch / 100.0 * kDegree;
+		double const roll = (double)ship.roll / 100.0 * kDegree;
+
+		auto place = [&](double x, double y, double z) {
+			double const r = -x, d = y, f = -z;   // the model's right, belly and nose
+
+			double const r1 = r * cos(roll) - d * sin(roll), d1 = r * sin(roll) + d * cos(roll);
+			double const d2 = d1 * cos(pitch) - f * sin(pitch), f2 = d1 * sin(pitch) + f * cos(pitch);
+			double const r3 = r1 * cos(yaw) + f2 * sin(yaw), f3 = -r1 * sin(yaw) + f2 * cos(yaw);
+
+			return Plus(Times(right, r3), Plus(Times(down, d2), Times(nose, f3)));
+		};
+
+		return { place(1.0, 0.0, 0.0), place(0.0, 1.0, 0.0), place(0.0, 0.0, 1.0) };
+	}
+}
