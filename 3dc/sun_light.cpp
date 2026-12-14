@@ -2115,6 +2115,10 @@ static bool PictureIsGood(LPDIRECT3DDEVICE9 device)
 
 bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture)
 {
+	// the light on the clouds under a black hole is made below each frame the pass runs; on a frame it does not (at night: the hole has set),
+	// none, so the day's light is never kept (sun_light.h, THE CLOUDS UNDER A BLACK HOLE)
+	holeCloudLight[0] = holeCloudLight[1] = holeCloudLight[2] = 0;
+
 	// a lone pulsar sun runs the pass too, for the sky only (A LONE PULSAR AS THE SUN; its light on the map is none, below)
 	if (!SunLight_LightsNow() || !PictureIsGood(device))
 	{
@@ -2297,14 +2301,11 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		float const horizonLeft = (HomeShipNow() >= 0) ? 0.0f : 1.0f;
 
 		// the clouds under a black hole are seen in its gas's glow while it is up (sun_light.h, THE CLOUDS UNDER A BLACK HOLE): the disc's
-		// colour before what sets it is taken off below, and how much of it is up as its own number
+		// colour before what sets it is taken off below, and how much of it is up and not behind a body as its own number (a body
+		// in front of it hides its glow, as one in front of a star takes the sky's light)
 		if (holeAsked)
 		{
-			SunSums::HoleCloudLight(&skyLook[12], discLeft * stillUp, holeCloudLight);
-		}
-		else
-		{
-			holeCloudLight[0] = holeCloudLight[1] = holeCloudLight[2] = 0;
+			SunSums::HoleCloudLight(&skyLook[12], discLeft * stillUp * (float)(1.0 - systemSunCovered), holeCloudLight);
 		}
 
 		for (int colour = 0; colour < 3; colour++)
