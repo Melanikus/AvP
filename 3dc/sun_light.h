@@ -2099,6 +2099,11 @@ bool SunLight_HidesTheStars();
 // of them with none left. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright (d3d_render.cpp, SkyLook_StarsShown).
 float SunLight_StarsShow();
 
+// A PROOF'S PROBE (added 2026-12-14): the numbers the stars' rule reads, in words: how much of them show, the sun's height and its dusk's
+// light, the stars' light left and the sky's, and for each star whose light reaches the map the nearer body it is deepest behind (both
+// drawn half-widths in degrees, the gap, the share of the body's drawn area the star's is, and how deep it is behind the body's edge)
+char const *SunLight_StarsOutWords();
+
 // A DAY THAT RUNS BY ITSELF: the sun goes round by the clock, one whole day in this many seconds of real time, at this latitude,
 // starting at this minute after midnight. 0 seconds stops it where it is. The sun keeps its strength and colour. SunLight_DayIsRunning
 // says whether a day is running, the show of suns' too: the show is a running day (SunLight_RunShow).
