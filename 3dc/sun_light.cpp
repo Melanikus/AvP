@@ -3591,6 +3591,31 @@ char const *SunLight_SkyShipsWords()
 	return shipWords.empty() ? "no ship drawn" : shipWords.c_str();
 }
 
+// Where a ship is on the map's sky now (sun_light.h): the clock, the places and the ground the ships are drawn with (DrawTheShips)
+bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *height, double *distanceKm)
+{
+	if (!systemOn || !bearing || !height || !distanceKm)
+	{
+		return false;
+	}
+
+	int64_t const clock = SystemClockAt(GetTickCount64());
+	StarSystem::Way places[StarSystem::kMostBodies];
+	StarSystem::PlacesAt(systemNow, clock, places);
+	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	ShipRecord::OnSky sky = {};
+
+	if (!ShipRecord::OnTheSky(ship, systemNow, clock, places, ground, &sky))
+	{
+		return false;
+	}
+
+	*bearing = sky.bearing;
+	*height = sky.height;
+	*distanceKm = sky.distanceKm;
+	return true;
+}
+
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 {
 	float numbers[kSunNumbers];
