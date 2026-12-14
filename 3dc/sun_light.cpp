@@ -2940,7 +2940,14 @@ struct ShipOnCard
 	IDirect3DVertexBuffer9 *corners;
 	IDirect3DTexture9 *picture;
 	int triangles;
+	// A PROOF'S PROBE (SunLight_SkyShipsWords): the card's count of the pixels of it a frame showed, read a frame or more later
+	IDirect3DQuery9 *counter;
+	bool counting;      // asked, and not yet answered
+	DWORD pixels;       // the last answer
 };
+
+// the probe's words, made each frame the ships are drawn (SunLight_SkyShipsWords)
+static std::string shipWords;
 
 static std::vector<ShipOnCard> shipsOnCard;
 static bool shipsStale = true;               // set when a level's star system is put on or taken off (SunLight_SetSystem), and by a reset
@@ -2960,6 +2967,7 @@ static void GiveBackTheShips()
 	{
 		GiveBack(shipsOnCard[i].corners);
 		GiveBack(shipsOnCard[i].picture);
+		GiveBack(shipsOnCard[i].counter);
 	}
 
 	shipsOnCard.clear();
@@ -2975,6 +2983,9 @@ static bool ShipToTheCard(LPDIRECT3DDEVICE9 device, const ShipRecord::Ship &ship
 {
 	out->corners = 0;
 	out->picture = 0;
+	out->counter = 0;
+	out->counting = false;
+	out->pixels = 0;
 	out->triangles = (int)(ship.corners.size() / 3);
 
 	size_t const pointCount = ship.points.size() / 3;
@@ -3068,6 +3079,7 @@ static bool HaveTheShips(LPDIRECT3DDEVICE9 device)
 	{
 		GiveBack(shipsOnCard[i].corners);
 		GiveBack(shipsOnCard[i].picture);
+		GiveBack(shipsOnCard[i].counter);
 	}
 
 	shipsOnCard.clear();
@@ -3152,6 +3164,7 @@ struct ShipNow
 	float pixel[5 * 4];    // lightSkyShip.psh's c0 to c4
 	double distanceKm;
 	double bearing, height, degrees;
+	bool fartherThanItsBody;   // farther than the body it goes round, so that body's disc hides it
 };
 
 static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *places, const StarSystem::Ground &ground, int64_t clock,
@@ -3228,7 +3241,11 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 		v[16 + line * 4 + 3] = 0.0f;
 	}
 
-	// the sun's way from the ship, and its light: plain white for this proof, with a little kept on the dark side so its shape shows
+	// the sun's way from the ship, and its light: plain white for this proof, with a little kept on the dark side so its shape shows;
+	// and how much of the day's sky lies in front of it, as in front of the sky's bodies (DrawTheSystemsBodies, dayShare): through twilight
+	// from 0 at its end to 1 as far over the horizon, and none under a black hole, whose sky is a night at any height
+	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
+	float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 	float *const p = now->pixel;
 	Way const toSun = Minus(places[systemSun], at);
 	double const sunDistance = Length(toSun);
@@ -3244,7 +3261,7 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 	p[6] = sunWay[2];
 	p[7] = 0.08f;
 	p[8] = p[9] = p[10] = 1.0f;
-	p[11] = 0.0f;
+	p[11] = dayShare;
 	p[12] = skyUp[0];
 	p[13] = skyUp[1];
 	p[14] = skyUp[2];
@@ -3276,6 +3293,7 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 	now->height = atan2(-(double)world[1], flat) / kDegree;
 	now->degrees = degrees;
 	now->distanceKm = distance;
+	now->fartherThanItsBody = hidesWithin < 1.5f;
 	return true;
 }
 
@@ -3283,6 +3301,8 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 // sun's pass left them; DrawTheSun puts the card's settings back after, and this puts back what that doesn't hold: the depth picture
 static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 {
+	shipWords.clear();
+
 	IDirect3DTexture9 *const colours = SurfacePictures_Colour();
 
 	if (!systemOn || d3d.skyShipEffect == kNullEffectID || !d3d.skyShipDecl || !colours || !HaveTheShips(device) || !HaveTheShipsDepth(device))
@@ -3351,6 +3371,27 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 		}
 	}
 
+	// THE PROBE'S WORDS (SunLight_SkyShipsWords): each ship, where it is drawn, and the pixels of it the card last counted
+	for (size_t i = 0; i < ships.size(); i++)
+	{
+		ShipOnCard &onCard = shipsOnCard[i];
+		bool const placed = std::find_if(order.begin(), order.end(), [i](const std::pair<double, size_t> &o) { return o.second == i; }) != order.end();
+		DWORD answer = 0;
+
+		if (onCard.counting && onCard.counter && onCard.counter->GetData(&answer, sizeof(answer), 0) == S_OK)
+		{
+			onCard.pixels = answer;
+			onCard.counting = false;
+		}
+
+		char line[300];
+
+		_snprintf_s(line, sizeof(line), _TRUNCATE, "%sthe ship %s %s bearing %.2f, height %.2f, %.3f degrees wide, %s the body it goes round, %lu pixels shown",
+			i ? "; " : "", ships[i].name, placed ? "drawn at" : "not drawn,", numbers[i].bearing, numbers[i].height, numbers[i].degrees,
+			numbers[i].fartherThanItsBody ? "farther than" : "nearer than", placed ? (unsigned long)onCard.pixels : 0ul);
+		shipWords += line;
+	}
+
 	if (order.empty())
 	{
 		return;
@@ -3379,7 +3420,12 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 		device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 		device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
-		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		// what it gives, plus what is there times one less its alpha: by day the sky's glow in front of it (lightSkyShip.psh)
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+		device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+		device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+		device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+		device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
 		device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 		device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
 		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
@@ -3418,7 +3464,28 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 			device->SetPixelShaderConstantF(0, now.pixel, 5);
 			device->SetTexture(3, shipsOnCard[i].picture);
 			device->SetStreamSource(0, shipsOnCard[i].corners, 0, sizeof(ShipCorner));
-			device->DrawPrimitive(D3DPT_TRIANGLELIST, 0, shipsOnCard[i].triangles);
+			// the probe's count of its pixels shown, asked only when the last one was answered
+			ShipOnCard &onCard = shipsOnCard[i];
+
+			if (!onCard.counter)
+			{
+				device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &onCard.counter);
+			}
+
+			bool const count = onCard.counter && !onCard.counting;
+
+			if (count)
+			{
+				onCard.counter->Issue(D3DISSUE_BEGIN);
+			}
+
+			device->DrawPrimitive(D3DPT_TRIANGLELIST, 0, onCard.triangles);
+
+			if (count)
+			{
+				onCard.counter->Issue(D3DISSUE_END);
+				onCard.counting = true;
+			}
 		}
 
 		device->SetTexture(2, NULL);
@@ -3429,6 +3496,11 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 	device->SetDepthStencilSurface(depthWas);
 	device->SetViewport(&viewWas);
 	GiveBack(depthWas);
+}
+
+char const *SunLight_SkyShipsWords()
+{
+	return shipWords.empty() ? "no ship drawn" : shipWords.c_str();
 }
 
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
