@@ -20,7 +20,7 @@
 // growing with height and a dither against banding; no code taken from it.
 // The night side is brighter (the oval there is wider and lower too, aurora_sums.h): at noon a quarter of its midnight light.
 // THE SHIELD'S THREADS (aurora_sums.h says when and how strong; below, how they are drawn): on a world whose air is the pulsar's shield, thin
-// crawling lines of light over the whole sky, on the shell's middle.
+// crawling lines of light over the whole sky, on a shell of their own, kThreadsKm up (THE SHIELD'S HEIGHT).
 
 struct PS_INPUT
 {
@@ -97,21 +97,36 @@ static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 // times wider. A finer noise bends the lines, so they run jagged, as a spark does. Only in pockets (where a slower noise is above
 // Threads.y) do they light, so most of the sky stays dark between them; each pocket flickers on its own (Threads.z). The whole of it
 // crawls slowly: every drift goes round in a circle a whole number of times in the clock's 1000 seconds, so nothing jumps when it comes
-// round. kThreadCellKm: how wide one cell of the noise is on the shell, in km (overhead, 150 km up, about a thirtieth of the sky across:
-// ten times finer than first drawn, asked 2026-12-14: "Shield should have an electric color be maybe 10x more tiled and not have these
-// gaps/cuts")
-static const float kThreadCellKm   = 9.0f;
+// round. kThreadCellKm: how wide one cell of the noise is on the shell, in km (overhead, about a thirtieth of the sky across: ten times
+// finer than first drawn, asked 2026-12-14: "Shield should have an electric color be maybe 10x more tiled and not have these gaps/cuts";
+// 9 km when the shell was 150 km up, and as much of the sky at any height since: kThreadsKm below)
+// THE SHIELD'S HEIGHT (changed 2026-12-14; until then the aurora's middle, kMiddleKm, 150 km). Asked that day: "This shield looks flat not
+// like a dome in the horizon and it should be much much higher up in the sky". A shell close to the ground is seen as a flat ceiling, as
+// a cloud deck is: on an Earth-sized world, one 150 km up meets the horizon 1,383 km away, nine times farther than overhead, so its cells
+// crowd into a thin band there. A high one curves round the sky as a dome (1,500 km up: the horizon 3.0 times farther than overhead).
+// kThreadsKm: how high the threads' shell is over the ground, in km
+static const float kThreadsKm      = 1500.0f;
+static const float kThreadCellKm   = 9.0f * kThreadsKm / 150.0f;
 static const float kThreadBend     = 0.22f;   // how far the finer noise bends the lines, in cells
 static const float kThreadGlow     = 2.5f;    // how much wider the glow is than the thread
 static const float kThreadGlowPart = 0.6f;    // how bright the glow is against the thread
 static const float kPocketSoft     = 0.12f;   // over how much of the pockets' noise a pocket's edge fades in
-static const float kPocketsKm      = 260.0f;  // how wide one cell of the pockets' noise is, in km: as wide as when the threads were drawn
-                                              // ten times coarser, so a pocket now holds many threads
+static const float kPocketsKm      = 260.0f * kThreadsKm / 150.0f;  // how wide one cell of the pockets' noise is, in km: as wide as when
+                                              // the threads were drawn ten times coarser, so a pocket holds many threads (260 km at 150 km up)
 static const float kOutsidePockets = 0.35f;   // how bright the threads are outside the pockets, against inside: dimmer, never gone, so
                                               // the net covers the whole sky with no gaps ("not have these gaps/cuts")
 static const float kRidgeACell     = 3.0f;    // about how much the ridge climbs over one cell, near its top
-static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spans the threads fade, to none at twice that: past it they
-                                              // would be finer than a pixel and only grey the sky
+static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spans the threads fade into their own average glow
+                                              // (kFarThread, kFarGlow), all of it at twice that: past it they would be finer than a pixel
+// THE DOME DOWN TO THE HORIZON (changed 2026-12-14, asked that day, above; they faded to black about 10 degrees over the horizon, and left a
+// dark band there): where the threads are finer than a pixel they are drawn as their own average glow, how bright their core and their glow
+// are on the whole over many cells (ours, picked for the look), lit as the pockets are on the whole (kFarLit: their noise's cells are wide,
+// and the glow shaped by them showed as soft blots), and that glow seen slantwise gives more of its light, as a thin glowing layer does:
+// the length of the look inside it, over that straight up (1 over the cosine), at most kSlantMost times
+static const float kFarThread      = 0.12f;
+static const float kFarGlow        = 0.25f;
+static const float kFarLit         = 0.6f;
+static const float kSlantMost      = 2.0f;
 // THE THREADS' COLOUR: an electric arc's, a hot ice-blue core in an electric blue glow, its own whatever the air (asked 2026-12-14,
 // above; picked that day from three: "2: ice-blue core, blue glow")
 static const float3 kArcCore       = float3(1.60f, 1.85f, 2.00f);
@@ -157,16 +172,18 @@ float ShieldNoise(float3 place)
 }
 
 // How much of the shield's threads' light is where the look meets the shell's middle: .x the threads' cores, .y their glow. there: that
-// place, from the world's middle, one unit long. pixelCells: how many cells of the noise one pixel spans there. Each 0 to about 1
-float2 ShieldThreadsAt(float3 there, float pixelCells)
+// place, from the world's middle, one unit long. pixelCells: how many cells of the noise one pixel spans there; slant: how much
+// more light the shell gives seen slantwise (THE DOME DOWN TO THE HORIZON). Each 0 to about 1
+float2 ShieldThreadsAt(float3 there, float pixelCells, float slant)
 {
     // the place in cells, in ways that stay with the pole and the star, not with the camera
-    float3 place = float3(dot(there, Noon.xyz), dot(there, PoleSide.xyz), dot(there, Pole.xyz)) * ((SkyUp.w + kMiddleKm) / kThreadCellKm);
+    float3 place = float3(dot(there, Noon.xyz), dot(there, PoleSide.xyz), dot(there, Pole.xyz)) * ((SkyUp.w + kThreadsKm) / kThreadCellKm);
 
-    // the crawl: slow circles, 7 and 11 times round in 1000 seconds
+    // the crawl: circles, 70 and 110 times round in 1000 seconds (ten times faster since 2026-12-14, asked that day: "Also the shield
+    // electric should be like 10x faster"; whole numbers, so the clock's round still joins up)
     float  clock = Pole.w * kSpeed;
-    float  a     = clock * kTurnsTo1000 * 7.0f;
-    float  b     = clock * kTurnsTo1000 * 11.0f;
+    float  a     = clock * kTurnsTo1000 * 70.0f;
+    float  b     = clock * kTurnsTo1000 * 110.0f;
     float3 crawl = float3(cos(a), sin(a), cos(b)) * 0.6f;
 
     // the jag: a finer noise bends the lines
@@ -188,10 +205,10 @@ float2 ShieldThreadsAt(float3 there, float pixelCells)
     float  lit     = lerp(kOutsidePockets, 1.0f, smoothstep(Threads.y, Threads.y + kPocketSoft, pockets));
     float  flicker = 1.0f - Threads.z * (0.5f + 0.5f * sin(clock * kTurnsTo1000 * 2000.0f + pockets * 40.0f));
 
-    // and fading where a pixel spans too much of a cell (kThreadsFarFrom), toward the horizon
+    // and toward the horizon, where a pixel spans too much of a cell (kThreadsFarFrom), their average glow (THE DOME DOWN TO THE HORIZON)
     float  near    = saturate(2.0f - pixelCells / kThreadsFarFrom);
 
-    return (lit * flicker * near) * float2(thread, kThreadGlowPart * glow * glow);
+    return lerp((kFarLit * slant) * float2(kFarThread, kThreadGlowPart * kFarGlow), (lit * flicker) * float2(thread, kThreadGlowPart * glow * glow), near);
 }
 
 // How far along the look, in km, it meets the shell heightKm up. rise: how much of the look points up (its dot with up), times the world's
@@ -289,15 +306,16 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     light *= Noon.w;
 
-    // where the look meets the shell's middle, and how many cells of the threads' noise one pixel spans there (worked out here: the card
-    // can't tell it inside the branch below)
-    float3 atMiddle   = normalize(SkyUp.xyz * SkyUp.w + ray * AlongTo(rise, kMiddleKm));
-    float  pixelCells = length(fwidth(atMiddle)) * ((SkyUp.w + kMiddleKm) / kThreadCellKm);
+    // where the look meets the threads' shell (kThreadsKm up), and how many cells of the threads' noise one pixel spans there (worked out
+    // here: the card can't tell it inside the branch below); and how slantwise the look goes through the shell (THE DOME DOWN TO THE HORIZON)
+    float3 atMiddle   = normalize(SkyUp.xyz * SkyUp.w + ray * AlongTo(rise, kThreadsKm));
+    float  pixelCells = length(fwidth(atMiddle)) * ((SkyUp.w + kThreadsKm) / kThreadCellKm);
+    float  slant      = 1.0f / max(dot(ray, atMiddle), 1.0f / kSlantMost);
 
     // the shield's threads, in an arc's colours (kArcCore, kArcGlow); none without a shield
     [branch] if (PoleSide.w > 0.0f)
     {
-        float2 threads = PoleSide.w * ShieldThreadsAt(atMiddle, pixelCells);
+        float2 threads = PoleSide.w * ShieldThreadsAt(atMiddle, pixelCells, slant);
 
         light += kArcCore * threads.x + kArcGlow * threads.y;
     }
