@@ -102,6 +102,7 @@
 #include "view.h"
 #include "renderer.h"
 #include "mp_config.h"
+#include "shader_built_in.h"   // the shaders compiled while the game was built, handed to the renderer before it makes any
 #include "logString.h"
 #include "command_line_word.h"
 #include "level_switch.h"
@@ -1364,6 +1365,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	InitialiseWindowsSystem(hInstance, nCmdShow, WinInitFull);
 	InitialiseSystem();
 	InitialiseRenderer();
+
+	// The shaders the game was built with (added 2026-12-12 for the AvP port): each is taken from here, not compiled, while its files are unchanged
+	size_t builtInShaderCount = 0;
+	const BuiltInShader *const builtInShaders = BuiltInShaders(&builtInShaderCount);
+	R_SetBuiltInShaders(builtInShaders, builtInShaderCount);
 
 	if (!InitialiseDirect3D())
 	{
