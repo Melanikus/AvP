@@ -120,7 +120,7 @@ bool R_CreateTextureWithCopies(uint32_t, uint32_t, Texture &)
 	return false;
 }
 
-bool R_CreateDxt5TextureWithCopies(uint32_t, uint32_t, Texture &)
+bool R_CreateDxt5TextureWithCopies(uint32_t, uint32_t, uint32_t, Texture &)
 {
 	return false;
 }

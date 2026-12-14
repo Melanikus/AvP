@@ -4,7 +4,8 @@
 // WHAT IT TESTS
 //
 // The name: a body's picture name becomes a file in the one folder only when star_system.h's check takes it, and never otherwise, whatever
-// its bytes are. The file: a good one of every side from 4 to 1024 is taken, a good one of 2048 is refused for its size alone, and each other
+// its bytes are. The file: a good one of every width from 4 x 2 to 2048 x 1024 is taken, twice as wide as high (it is worn round the ball,
+// longitude across and latitude down), one of 4096 is refused for its size alone, a square one is refused, and each other
 // way a file can be wrong is refused with its own words. The copy into the card: exactly each copy's own rows of blocks are written, at the
 // card's pitch, and not a byte past them. The loader, with files on the disk and a stand-in for the card: a good picture arrives byte for
 // byte; each picture is looked for once a level and said once; the level's allowance of 16 runs out, says so once, and starts again at the
@@ -87,7 +88,7 @@ static uint8_t const kUntouched = 0xEE;
 struct StandInPicture
 {
 	std::string name;
-	uint32_t side;
+	uint32_t width, height;
 	std::vector<Bytes> levels;
 	bool alive;
 };
@@ -103,12 +104,12 @@ static StandInPicture &PictureFor(texID_t id)
 	return pictures.at(id - 2);
 }
 
-static uint32_t StandInPitch(uint32_t levelSide)
+static uint32_t StandInPitch(uint32_t levelWidth)
 {
-	return ReliefMap_DxtRows(levelSide) * 16 + kExtraPitch - pitchShortBy;
+	return ReliefMap_DxtRows(levelWidth) * 16 + kExtraPitch - pitchShortBy;
 }
 
-texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
+texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t width, uint32_t height, uint32_t levels)
 {
 	if (createsToFail > 0)
 	{
@@ -118,13 +119,15 @@ texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t side, 
 
 	StandInPicture made;
 	made.name = textureName;
-	made.side = side;
+	made.width = width;
+	made.height = height;
 	made.alive = true;
 
 	for (uint32_t level = 0; level < levels; level++)
 	{
-		uint32_t const levelSide = ReliefMap_LevelSide(side, level);
-		made.levels.push_back(Bytes((size_t)StandInPitch(levelSide) * ReliefMap_DxtRows(levelSide) + kAfterRows, kUntouched));
+		uint32_t const levelWidth = PlanetPicture_LevelSide(width, level);
+		uint32_t const levelHeight = PlanetPicture_LevelSide(height, level);
+		made.levels.push_back(Bytes((size_t)StandInPitch(levelWidth) * ReliefMap_DxtRows(levelHeight) + kAfterRows, kUntouched));
 	}
 
 	pictures.push_back(made);
@@ -141,7 +144,7 @@ bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *p
 	locks++;
 	StandInPicture &picture = PictureFor(textureID);
 	*data = &picture.levels.at(level)[0];
-	*pitch = StandInPitch(ReliefMap_LevelSide(picture.side, level));
+	*pitch = StandInPitch(PlanetPicture_LevelSide(picture.width, level));
 	return true;
 }
 
@@ -284,10 +287,10 @@ static Bytes GoodWrap(uint32_t width)
 	return file;
 }
 
-static char const *Problem(Bytes const &file, uint32_t *side = 0)
+static char const *Problem(Bytes const &file, uint32_t *width = 0, uint32_t *height = 0)
 {
-	uint32_t ignored = 0;
-	return PlanetPicture_Check(file.empty() ? (uint8_t const *)"" : &file[0], file.size(), side ? side : &ignored);
+	uint32_t ignoredWidth = 0, ignoredHeight = 0;
+	return PlanetPicture_Check(file.empty() ? (uint8_t const *)"" : &file[0], file.size(), width ? width : &ignoredWidth, height ? height : &ignoredHeight);
 }
 
 static void CheckRefused(Bytes const &file, std::string const &words, std::string const &what)
@@ -371,14 +374,15 @@ static void CheckTheFile()
 
 	// A PICTURE WORN ROUND A BALL (skyBodyLook.fxh BodyWears) is laid out by longitude across and latitude down: twice as wide as high. Ours
 	// (2026-12-14): 4 x 2 to 2048 x 1024, so the largest with its copies is the most a file may be, read before a byte of it is
-	Check(kPlanetPictureMostFileBytes == kReliefMapDdsHeadingBytes + WrapBytes(2048, 1024) && kPlanetPictureMostFileBytes == 2796368,
+	Check(kPlanetPictureMostFileBytes == kReliefMapDdsHeadingBytes + WrapBytes(2048, 1024) && kPlanetPictureMostFileBytes == 2796368
+		&& PlanetPicture_DxtBytes(2048, 1024) == WrapBytes(2048, 1024),
 		"the most bytes are the heading and every copy of a 2048 x 1024 picture: " + std::to_string(kPlanetPictureMostFileBytes));
 
 	for (uint32_t width = 4; width <= 2048; width *= 2)
 	{
-		uint32_t found = 0;
+		uint32_t found = 0, foundHeight = 0;
 		Bytes const file = GoodWrap(width);
-		Check(Problem(file, &found) == 0 && found == width, "a good one " + std::to_string(width) + " x " + std::to_string(width / 2) + " is taken");
+		Check(Problem(file, &found, &foundHeight) == 0 && found == width && foundHeight == width / 2, "a good one " + std::to_string(width) + " x " + std::to_string(width / 2) + " is taken");
 	}
 
 	char const *const kTooLong = "it's longer than a planet's picture can be: 2048 x 1024 with its smaller copies is the largest, 2796368 bytes";
@@ -488,21 +492,24 @@ static void CheckTheCopies()
 
 	bool allFit = true;
 
-	for (uint32_t side = 4; side <= 1024; side *= 2)
+	for (uint32_t width = 4; width <= 2048; width *= 2)
 	{
-		uint32_t const levels = ReliefMap_Levels(side);
-		uint64_t const last = PlanetPicture_CopyAt(side, levels - 1);
-		allFit = allFit && PlanetPicture_CopyAt(side, 0) == kReliefMapDdsHeadingBytes && last + 16 == kReliefMapDdsHeadingBytes + ReliefMap_DxtBytes(side);
+		uint32_t const height = width / 2;
+		uint32_t const levels = PlanetPicture_Levels(width);
+		uint64_t const last = PlanetPicture_CopyAt(width, height, levels - 1);
+		allFit = allFit && PlanetPicture_CopyAt(width, height, 0) == kReliefMapDdsHeadingBytes && last + 16 == kReliefMapDdsHeadingBytes + WrapBytes(width, height)
+			&& PlanetPicture_LevelSide(width, levels - 1) == 1 && PlanetPicture_LevelSide(height, levels - 1) == 1;
 
 		for (uint32_t level = 1; level < levels; level++)
 		{
-			uint32_t const before = ReliefMap_LevelSide(side, level - 1);
-			allFit = allFit && PlanetPicture_CopyAt(side, level) == PlanetPicture_CopyAt(side, level - 1) + ReliefMap_DxtLevelBytes(before);
+			allFit = allFit && PlanetPicture_CopyAt(width, height, level) == PlanetPicture_CopyAt(width, height, level - 1) + PlanetPicture_LevelBytes(width, height, level - 1);
 		}
 	}
 
-	Check(allFit, "every side's copies start after the heading, follow each other, and the last 1 x 1 block ends the file");
-	Check(PlanetPicture_CopyAt(1024, 1) == 128 + 1024 * 1024, "the 512 copy of a 1024 picture starts 1 MB after the heading");
+	Check(allFit, "every width's copies start after the heading, follow each other, and the last 1 x 1 block ends the file");
+	Check(PlanetPicture_CopyAt(2048, 1024, 1) == 128 + 2048 * 1024, "the 1024 x 512 copy of a 2048 x 1024 picture starts 2 MB after the heading");
+	Check(PlanetPicture_Levels(2048) == 12 && PlanetPicture_LevelSide(1024, 10) == 1 && PlanetPicture_LevelSide(1024, 11) == 1 && PlanetPicture_LevelSide(2048, 11) == 1,
+		"a 2048 x 1024 picture has 12 copies: its height reaches 1 a copy before its width, and stays 1");
 
 	// four rows of blocks, 64 bytes each, at a pitch of 100
 	Bytes from(4 * 64);
@@ -513,7 +520,7 @@ static void CheckTheCopies()
 	}
 
 	Bytes to(4 * 100 + 50, kUntouched);
-	bool good = PlanetPicture_CopyBlocks(&from[0], 16, &to[0], 100);
+	bool good = PlanetPicture_CopyBlocks(&from[0], 16, 16, &to[0], 100);
 
 	for (size_t row = 0; row < 4; row++)
 	{
@@ -535,17 +542,37 @@ static void CheckTheCopies()
 	for (uint32_t levelSide : { 1u, 2u, 4u })
 	{
 		Bytes one(16, 0x42), room(16 + 16, kUntouched);
-		bool const copied = PlanetPicture_CopyBlocks(&one[0], levelSide, &room[0], 16);
+		bool const copied = PlanetPicture_CopyBlocks(&one[0], levelSide, levelSide, &room[0], 16);
 		Check(copied && memcmp(&room[0], &one[0], 16) == 0 && room[16] == kUntouched && room[31] == kUntouched, std::to_string(levelSide) + " a side is one block of 16 bytes, and no more");
 	}
 
 	Bytes room(4 * 64 + 16, kUntouched);
-	Check(PlanetPicture_CopyBlocks(&from[0], 16, &room[0], 64) && memcmp(&room[0], &from[0], 4 * 64) == 0 && room[4 * 64] == kUntouched, "a pitch exactly a row: the rows back to back");
+	Check(PlanetPicture_CopyBlocks(&from[0], 16, 16, &room[0], 64) && memcmp(&room[0], &from[0], 4 * 64) == 0 && room[4 * 64] == kUntouched, "a pitch exactly a row: the rows back to back");
 
 	Bytes untouched(4 * 64 + 16, kUntouched);
 	room = untouched;
-	Check(!PlanetPicture_CopyBlocks(&from[0], 16, &room[0], 63) && room == untouched, "a pitch a byte under a row is refused, with nothing written");
-	Check(!PlanetPicture_CopyBlocks(&from[0], 16, &room[0], 0) && room == untouched, "and a pitch of 0");
+	Check(!PlanetPicture_CopyBlocks(&from[0], 16, 16, &room[0], 63) && room == untouched, "a pitch a byte under a row is refused, with nothing written");
+	Check(!PlanetPicture_CopyBlocks(&from[0], 16, 16, &room[0], 0) && room == untouched, "and a pitch of 0");
+
+	// twice as wide as high: 16 x 8 is two rows of blocks, each 4 blocks of 16 bytes
+	Bytes wide(2 * 64);
+
+	for (size_t i = 0; i < wide.size(); i++)
+	{
+		wide[i] = (uint8_t)(i * 7 + 3);
+	}
+
+	Bytes wideRoom(2 * 100 + 20, kUntouched);
+	bool wideGood = PlanetPicture_CopyBlocks(&wide[0], 16, 8, &wideRoom[0], 100);
+	wideGood = wideGood && memcmp(&wideRoom[0], &wide[0], 64) == 0 && memcmp(&wideRoom[100], &wide[64], 64) == 0;
+
+	for (size_t i = 0; i < wideRoom.size(); i++)
+	{
+		wideGood = wideGood && ((i < 64 || (i >= 100 && i < 164)) || wideRoom[i] == kUntouched);
+	}
+
+	Check(wideGood, "16 x 8 at a pitch of 100: two rows of 64, each in its place, and not a byte between them or after");
+	Check(!PlanetPicture_CopyBlocks(&wide[0], 16, 8, &wideRoom[0], 63), "and a pitch a byte under its row of 64 is refused");
 }
 
 // ---- The loader, with files on the disk
@@ -575,17 +602,17 @@ static bool ArrivedWhole(texID_t picture, Bytes const &file)
 	}
 
 	StandInPicture const &made = PictureFor(picture);
-	uint32_t const levels = ReliefMap_Levels(made.side);
+	uint32_t const levels = PlanetPicture_Levels(made.width);
 	bool good = made.alive && made.levels.size() == levels;
 
 	for (uint32_t level = 0; good && level < levels; level++)
 	{
-		uint32_t const levelSide = ReliefMap_LevelSide(made.side, level);
-		uint32_t const rows = ReliefMap_DxtRows(levelSide);
-		uint32_t const rowBytes = rows * 16;
-		uint32_t const pitch = StandInPitch(levelSide);
+		uint32_t const levelWidth = PlanetPicture_LevelSide(made.width, level);
+		uint32_t const rows = ReliefMap_DxtRows(PlanetPicture_LevelSide(made.height, level));
+		uint32_t const rowBytes = ReliefMap_DxtRows(levelWidth) * 16;
+		uint32_t const pitch = StandInPitch(levelWidth);
 		Bytes const &copy = made.levels[level];
-		size_t const at = (size_t)PlanetPicture_CopyAt(made.side, level);
+		size_t const at = (size_t)PlanetPicture_CopyAt(made.width, made.height, level);
 
 		for (uint32_t row = 0; good && row < rows; row++)
 		{
@@ -611,21 +638,22 @@ static void CheckTheLoader()
 	printf("The loader:\n");
 
 	StartAgain();
-	Bytes const moon = GoodDds(16);
+	Bytes const moon = GoodWrap(32);
 	WriteFile("moon.dds", moon);
 
 	texID_t const first = planetPictures.For(&Field("moon")[0]);
-	Check(first != MISSING_TEXTURE && ArrivedWhole(first, moon), "a good 16 a side arrives byte for byte in each of its 5 copies, at the card's pitch, with nothing past a row");
-	Check(pictures.size() == 1 && PictureFor(first).name == "graphics/AvPx/planets/moon.dds" && PictureFor(first).side == 16, "as one DXT5 texture of 16, named for its file");
-	Check(locks == 5 && unlocks == 5, "each copy locked once and let go once");
-	Check(LogCount("planet pictures: using graphics/AvPx/planets/moon.dds, 16 x 16, with 5 copies and " + std::to_string(moon.size()) + " bytes") == 1, "and the log says so");
+	Check(first != MISSING_TEXTURE && ArrivedWhole(first, moon), "a good 32 x 16 arrives byte for byte in each of its 6 copies, at the card's pitch, with nothing past a row");
+	Check(pictures.size() == 1 && PictureFor(first).name == "graphics/AvPx/planets/moon.dds" && PictureFor(first).width == 32 && PictureFor(first).height == 16,
+		"as one DXT5 texture of 32 x 16, named for its file");
+	Check(locks == 6 && unlocks == 6, "each copy locked once and let go once");
+	Check(LogCount("planet pictures: using graphics/AvPx/planets/moon.dds, 32 x 16, with 6 copies and " + std::to_string(moon.size()) + " bytes") == 1, "and the log says so");
 
 	int const looked = filesLookedFor;
-	Check(planetPictures.For(&Field("moon")[0]) == first && pictures.size() == 1 && filesLookedFor == looked && locks == 5, "asked again: the same picture, with nothing looked for or read");
+	Check(planetPictures.For(&Field("moon")[0]) == first && pictures.size() == 1 && filesLookedFor == looked && locks == 6, "asked again: the same picture, with nothing looked for or read");
 
-	WriteFile("ice-giant.dds", GoodDds(1024));
+	WriteFile("ice-giant.dds", GoodWrap(2048));
 	texID_t const largest = planetPictures.For(&Field("ice-giant")[0]);
-	Check(largest != MISSING_TEXTURE && largest != first && ArrivedWhole(largest, GoodDds(1024)), "a good 1024 arrives whole too");
+	Check(largest != MISSING_TEXTURE && largest != first && ArrivedWhole(largest, GoodWrap(2048)), "a good 2048 x 1024 arrives whole too");
 
 	// no picture
 	logLines.clear();
@@ -633,16 +661,18 @@ static void CheckTheLoader()
 
 	// the refusals, each said once, with nothing left on the card
 	StartAgain();
-	WriteFile("dxt1.dds", [] { Bytes file = GoodDds(16); memcpy(&file[84], "DXT1", 4); return file; }());
-	Bytes tooLong = GoodDds(1024);
+	WriteFile("dxt1.dds", [] { Bytes file = GoodWrap(32); memcpy(&file[84], "DXT1", 4); return file; }());
+	Bytes tooLong = GoodWrap(2048);
 	tooLong.push_back(0);
 	WriteFile("too-long.dds", tooLong);
 	WriteFile("empty.dds", Bytes());
+	WriteFile("square.dds", GoodDds(64));
 
 	for (int time = 0; time < 3; time++)
 	{
 		Check(planetPictures.For(&Field("dxt1")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("too-long")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("not-there")[0]) == MISSING_TEXTURE
-			&& planetPictures.For(&Field("empty")[0]) == MISSING_TEXTURE, "time " + std::to_string(time + 1) + ": a DXT1 file, one a byte too long, one not there and an empty one give no picture");
+			&& planetPictures.For(&Field("empty")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("square")[0]) == MISSING_TEXTURE,
+			"time " + std::to_string(time + 1) + ": a DXT1 file, one a byte too long, one not there, an empty one and a square one give no picture");
 	}
 
 	Check(LogCount("planet pictures: graphics/AvPx/planets/dxt1.dds isn't used, because it isn't DXT5") == 1, "the DXT1 one is said once, with why");
@@ -650,7 +680,8 @@ static void CheckTheLoader()
 	Check(LogCount("planet pictures: graphics/AvPx/planets/not-there.dds isn't used, because it isn't there") == 1 && errorsAFileWouldWrite == 0,
 		"the one not there is said once, and the game's own error for a missing file is never written");
 	Check(LogCount("planet pictures: graphics/AvPx/planets/empty.dds isn't used, because it's shorter than its heading") == 1, "the empty one is said once, with why");
-	Check(pictures.empty() && filesLookedFor == 4, "nothing was made on the card, and each was looked for once");
+	Check(LogCount("planet pictures: graphics/AvPx/planets/square.dds isn't used, because it isn't twice as wide as it is high") == 1, "the square one is said once, with why");
+	Check(pictures.empty() && filesLookedFor == 5, "nothing was made on the card, and each was looked for once");
 
 	// names that aren't good: refused before any path is made from them
 	StartAgain();
@@ -666,7 +697,7 @@ static void CheckTheLoader()
 	// the card
 	StartAgain();
 	createsToFail = 1;
-	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && LogCount("because the graphics card can't make a DXT5 texture 16 on a side with smaller copies") == 1,
+	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && LogCount("because the graphics card can't make a DXT5 texture 32 x 16 with smaller copies") == 1,
 		"a card that can't make it: no picture, said once");
 
 	StartAgain();
@@ -753,10 +784,11 @@ static void CheckTheGame()
 	Check(sizeAsked != std::string::npos && read != std::string::npos && sizeAsked < read, "a file's size is asked before a byte of it is read: a file too long and one read whole say the same words, so only the order can show it");
 
 	std::string const card = ReadSourceFile("win32/d3_func.cpp");
-	size_t const dxt5 = card.find("bool R_CreateDxt5TextureWithCopies(uint32_t side, uint32_t levels, Texture &texture)");
-	Check(dxt5 != std::string::npos && card.find("D3DFMT_DXT5", dxt5) != std::string::npos, "the card makes it as DXT5");
-	Check(card.find("side > caps.MaxTextureWidth || side > caps.MaxTextureHeight") != std::string::npos && card.find("made->GetLevelCount() != levels") != std::string::npos,
-		"the card is asked first, and what it made is looked at after");
+	size_t const dxt5 = card.find("bool R_CreateDxt5TextureWithCopies(uint32_t width, uint32_t height, uint32_t levels, Texture &texture)");
+	Check(dxt5 != std::string::npos && card.find("CreateWithCopies(width, height, levels, D3DFMT_DXT5, 8, texture);", dxt5) != std::string::npos, "the card makes it as DXT5, as wide and as high as the file");
+	Check(card.find("width > caps.MaxTextureWidth || height > caps.MaxTextureHeight") != std::string::npos && card.find("made->GetLevelCount() != levels") != std::string::npos
+		&& card.find("description.Width != width || description.Height != height") != std::string::npos,
+		"the card is asked first, and what it made is looked at after: its copies, its width and its height");
 
 	std::string const level = ReadSourceFile("3dc/avp/win95/projload.cpp");
 	size_t const releaseLevel = level.find("void release_rif_bitmaps()");
@@ -823,7 +855,7 @@ int main()
 	{
 		CheckTheLoader();
 
-		char const *const files[] = { "moon.dds", "ice-giant.dds", "dxt1.dds", "too-long.dds", "empty.dds" };
+		char const *const files[] = { "moon.dds", "ice-giant.dds", "dxt1.dds", "too-long.dds", "empty.dds", "square.dds" };
 
 		for (char const *file : files)
 		{

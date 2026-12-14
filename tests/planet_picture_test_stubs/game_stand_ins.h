@@ -18,7 +18,7 @@ typedef size_t texID_t;
 extern texID_t NO_TEXTURE;
 extern texID_t MISSING_TEXTURE;
 
-texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t side, uint32_t levels);
+texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t width, uint32_t height, uint32_t levels);
 bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch);
 bool Tex_UnlockCopy(texID_t textureID, uint32_t level);
 void Tex_Release(texID_t textureID);

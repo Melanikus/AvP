@@ -123,8 +123,8 @@ texID_t PlanetPictures::Read(std::string const &fileName)
 		return MISSING_TEXTURE;
 	}
 
-	uint32_t side = 0;
-	problem = PlanetPicture_Check(bytes.get(), fileBytes, &side);
+	uint32_t width = 0, height = 0;
+	problem = PlanetPicture_Check(bytes.get(), fileBytes, &width, &height);
 
 	if (problem)
 	{
@@ -132,12 +132,12 @@ texID_t PlanetPictures::Read(std::string const &fileName)
 		return MISSING_TEXTURE;
 	}
 
-	uint32_t const levels = ReliefMap_Levels(side);
-	texID_t const picture = Tex_CreateDxt5WithCopies(fileName, side, levels);
+	uint32_t const levels = PlanetPicture_Levels(width);
+	texID_t const picture = Tex_CreateDxt5WithCopies(fileName, width, height, levels);
 
 	if (picture == MISSING_TEXTURE)
 	{
-		LogString(notUsed + "the graphics card can't make a DXT5 texture " + std::to_string(side) + " on a side with smaller copies");
+		LogString(notUsed + "the graphics card can't make a DXT5 texture " + std::to_string(width) + " x " + std::to_string(height) + " with smaller copies");
 		return MISSING_TEXTURE;
 	}
 
@@ -154,7 +154,8 @@ texID_t PlanetPictures::Read(std::string const &fileName)
 		}
 
 		// the check said where each copy is and how long, and the file is exactly that long, so this reads only bytes it holds
-		bool const copied = PlanetPicture_CopyBlocks(bytes.get() + PlanetPicture_CopyAt(side, level), ReliefMap_LevelSide(side, level), to, pitch);
+		bool const copied = PlanetPicture_CopyBlocks(bytes.get() + PlanetPicture_CopyAt(width, height, level), PlanetPicture_LevelSide(width, level),
+			PlanetPicture_LevelSide(height, level), to, pitch);
 		Tex_UnlockCopy(picture, level);
 
 		if (!copied)
@@ -165,7 +166,7 @@ texID_t PlanetPictures::Read(std::string const &fileName)
 		}
 	}
 
-	LogString("planet pictures: using " + fileName + ", " + std::to_string(side) + " x " + std::to_string(side) + ", with " + std::to_string(levels) + " copies and "
+	LogString("planet pictures: using " + fileName + ", " + std::to_string(width) + " x " + std::to_string(height) + ", with " + std::to_string(levels) + " copies and "
 		+ std::to_string(fileBytes) + " bytes");
 
 	return picture;

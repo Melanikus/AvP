@@ -1,7 +1,8 @@
 // Turns a colour picture into a planet's or a moon's picture file, for tools/rimpng. Written 2026-12-08 for the AvP port.
 //
-// 3dc/planet_picture_file.h says what the file has to be. This only makes one. Unlike a relief map (map_maker.h), its pixels are colours, so a
-// smaller copy is the plain average of the four pixels it's made from.
+// 3dc/planet_picture_file.h says what the file has to be: a picture wrapped round the body's ball, longitude across and latitude down, so twice
+// as wide as high (since 2026-12-14; before, a square picture of the disc). This only makes one. Unlike a relief map (map_maker.h), its
+// pixels are colours, so a smaller copy is the plain average of the four pixels it's made from.
 //
 // DXT5 HERE: a block of 4 x 4 pixels takes 16 bytes. The first 8 are alpha, which is 255 for every pixel. The other 8 are colour: two 16-bit
 // colours (5 bits of red, 6 of green, 5 of blue), and two bits for each pixel saying which of four colours it is: the two, or one of the two
@@ -47,36 +48,34 @@ inline bool Planet_NameFromPath(std::string const &path, std::string *name)
 	return true;
 }
 
-// The picture's largest copy, four bytes a pixel: red, green, blue and 255. wantedSide 0 keeps the image's own size, which must be square;
-// another shrinks or stretches it to that. Gives back 0 if it worked, or words saying why it didn't.
-inline char const *Planet_MakeTop(PngPicture const &image, uint32_t wantedSide, uint32_t *side, MapBytes *top)
+// The picture's largest copy, four bytes a pixel: red, green, blue and 255. wantedWidth 0 keeps the image's own size, which must be twice as
+// wide as high, as the game takes it; another shrinks or stretches it to wantedWidth x wantedWidth / 2. Gives back 0 if it worked, or words
+// saying why it didn't (planet_picture_file.h's own words).
+inline char const *Planet_MakeTop(PngPicture const &image, uint32_t wantedWidth, uint32_t *width, uint32_t *height, MapBytes *top)
 {
-	uint32_t const wanted = wantedSide ? wantedSide : image.width;
-	ReliefMapProblem const problem = wantedSide ? ReliefMap_CheckSide(wanted, wanted) : ReliefMap_CheckSide(image.width, image.height);
+	uint32_t const wide = wantedWidth ? wantedWidth : image.width;
+	uint32_t const high = wantedWidth ? wantedWidth / 2 : image.height;
+	char const *const shape = PlanetPicture_CheckShape(wide, high);
 
-	if (problem == kMapSideTooLarge || (problem == kMapFine && wanted > kPlanetPictureLargestSide))
+	if (shape)
 	{
-		return "its side is over 1024";
+		return shape;
 	}
 
-	if (problem != kMapFine)
-	{
-		return ReliefMap_ProblemWords(problem);
-	}
+	*width = wide;
+	*height = high;
+	top->resize((size_t)wide * high * 4);
 
-	*side = wanted;
-	top->resize((size_t)wanted * wanted * 4);
-
-	for (uint32_t y = 0; y < wanted; y++)
+	for (uint32_t y = 0; y < high; y++)
 	{
-		uint32_t const fromY0 = (uint32_t)((uint64_t)y * image.height / wanted);
-		uint32_t const nextY = (uint32_t)(((uint64_t)y + 1) * image.height / wanted);
+		uint32_t const fromY0 = (uint32_t)((uint64_t)y * image.height / high);
+		uint32_t const nextY = (uint32_t)(((uint64_t)y + 1) * image.height / high);
 		uint32_t const fromY1 = (nextY > fromY0) ? nextY : fromY0 + 1;
 
-		for (uint32_t x = 0; x < wanted; x++)
+		for (uint32_t x = 0; x < wide; x++)
 		{
-			uint32_t const fromX0 = (uint32_t)((uint64_t)x * image.width / wanted);
-			uint32_t const nextX = (uint32_t)(((uint64_t)x + 1) * image.width / wanted);
+			uint32_t const fromX0 = (uint32_t)((uint64_t)x * image.width / wide);
+			uint32_t const nextX = (uint32_t)(((uint64_t)x + 1) * image.width / wide);
 			uint32_t const fromX1 = (nextX > fromX0) ? nextX : fromX0 + 1;
 
 			// the image's pixels this one covers, averaged; when stretching, that's the one it falls on
@@ -95,7 +94,7 @@ inline char const *Planet_MakeTop(PngPicture const &image, uint32_t wantedSide, 
 				}
 			}
 
-			uint8_t *pixel = &(*top)[((size_t)y * wanted + x) * 4];
+			uint8_t *pixel = &(*top)[((size_t)y * wide + x) * 4];
 
 			for (int channel = 0; channel < 3; channel++)
 			{
@@ -109,129 +108,41 @@ inline char const *Planet_MakeTop(PngPicture const &image, uint32_t wantedSide, 
 	return 0;
 }
 
-// THE DISC (toplanet --disc). The game lays a body's picture on the body's disc edge to edge (planet_picture_file.h). A picture of a planet
-// as one disc on black, as an image generator makes one, has black round its disc, which would show as a dark ring round the body. This
-// cuts the picture down to the square round the disc. A row or a column is part of the disc when at least 1 pixel in 100 of it is brighter
-// than kPlanetDiscDarkest in any colour, so a few specks in the black don't count. Measured on four such pictures: the black round them is
-// never over 8, and the discs come out 952, 978, 943 and 952 of 1024 across, each centred to within a pixel. The square is as wide as the
-// disc is at its widest, round the disc's middle; any of it past the picture's edge is black. Gives back 0 if it found a disc, or words.
-uint8_t const kPlanetDiscDarkest = 16;
-
-inline char const *Planet_CropToDisc(PngPicture const &image, PngPicture *disc)
-{
-	std::vector<uint32_t> rows(image.height, 0), columns(image.width, 0);
-
-	for (uint32_t y = 0; y < image.height; y++)
-	{
-		uint8_t const *pixel = &image.rgb[(size_t)y * image.width * 3];
-
-		for (uint32_t x = 0; x < image.width; x++, pixel += 3)
-		{
-			if (pixel[0] > kPlanetDiscDarkest || pixel[1] > kPlanetDiscDarkest || pixel[2] > kPlanetDiscDarkest)
-			{
-				rows[y]++;
-				columns[x]++;
-			}
-		}
-	}
-
-	int64_t top = -1, bottom = -1, left = -1, right = -1;
-
-	for (uint32_t y = 0; y < image.height; y++)
-	{
-		if ((uint64_t)rows[y] * 100 >= image.width)
-		{
-			top = (top < 0) ? y : top;
-			bottom = y;
-		}
-	}
-
-	for (uint32_t x = 0; x < image.width; x++)
-	{
-		if ((uint64_t)columns[x] * 100 >= image.height)
-		{
-			left = (left < 0) ? x : left;
-			right = x;
-		}
-	}
-
-	if (top < 0 || left < 0)
-	{
-		return "there's no disc in it: nothing is brighter than the black round it";
-	}
-
-	int64_t const across = right - left + 1;
-	int64_t const down = bottom - top + 1;
-	int64_t const side = (across > down) ? across : down;
-
-	// the square's corner, so the disc's box sits in its middle
-	int64_t const fromLeft = left - (side - across) / 2;
-	int64_t const fromTop = top - (side - down) / 2;
-
-	disc->width = (uint32_t)side;
-	disc->height = (uint32_t)side;
-	disc->rgb.assign((size_t)side * side * 3, 0);
-
-	for (int64_t y = 0; y < side; y++)
-	{
-		int64_t const fromY = fromTop + y;
-
-		if (fromY < 0 || fromY >= image.height)
-		{
-			continue;
-		}
-
-		for (int64_t x = 0; x < side; x++)
-		{
-			int64_t const fromX = fromLeft + x;
-
-			if (fromX >= 0 && fromX < image.width)
-			{
-				memcpy(&disc->rgb[((size_t)y * side + x) * 3], &image.rgb[((size_t)fromY * image.width + fromX) * 3], 3);
-			}
-		}
-	}
-
-	return 0;
-}
-
-// The side a cut-out disc is made at, unless one is asked for: the next power of two up from its own, so no detail is lost, from 4 to 1024
-inline uint32_t Planet_SideFor(uint32_t discSide)
-{
-	uint32_t side = kReliefMapSmallestSide;
-
-	while (side < discSide && side < kPlanetPictureLargestSide)
-	{
-		side *= 2;
-	}
-
-	return side;
-}
-
-// Every copy, largest first, each pixel the average of the four above it
-inline std::vector<MapBytes> Planet_MakeAllCopies(MapBytes const &top, uint32_t side)
+// Every copy, largest first, each pixel the average of the four above it. Each side halves, never under 1: once the height is 1, a pixel is
+// the average of the two beside each other above it (each counted twice, so the sum is still of four)
+inline std::vector<MapBytes> Planet_MakeAllCopies(MapBytes const &top, uint32_t width, uint32_t height)
 {
 	std::vector<MapBytes> copies(1, top);
-	uint32_t const levels = ReliefMap_Levels(side);
+	uint32_t const levels = PlanetPicture_Levels(width);
 
 	for (uint32_t level = 1; level < levels; level++)
 	{
-		uint32_t const levelSide = ReliefMap_LevelSide(side, level);
-		uint32_t const aboveSide = levelSide * 2;
+		uint32_t const levelWidth = PlanetPicture_LevelSide(width, level);
+		uint32_t const levelHeight = PlanetPicture_LevelSide(height, level);
+		uint32_t const aboveWidth = PlanetPicture_LevelSide(width, level - 1);
+		uint32_t const aboveHeight = PlanetPicture_LevelSide(height, level - 1);
 		MapBytes const &above = copies[level - 1];
-		MapBytes smaller((size_t)levelSide * levelSide * 4);
+		MapBytes smaller((size_t)levelWidth * levelHeight * 4);
 
-		for (uint32_t y = 0; y < levelSide; y++)
+		for (uint32_t y = 0; y < levelHeight; y++)
 		{
-			for (uint32_t x = 0; x < levelSide; x++)
+			uint32_t const y0 = (y * 2 < aboveHeight) ? y * 2 : aboveHeight - 1;
+			uint32_t const y1 = (y * 2 + 1 < aboveHeight) ? y * 2 + 1 : aboveHeight - 1;
+
+			for (uint32_t x = 0; x < levelWidth; x++)
 			{
-				uint8_t const *first = &above[((size_t)y * 2 * aboveSide + x * 2) * 4];
-				uint8_t const *below = first + (size_t)aboveSide * 4;
+				uint32_t const x0 = (x * 2 < aboveWidth) ? x * 2 : aboveWidth - 1;
+				uint32_t const x1 = (x * 2 + 1 < aboveWidth) ? x * 2 + 1 : aboveWidth - 1;
+				uint8_t const *const four[4] =
+				{
+					&above[((size_t)y0 * aboveWidth + x0) * 4], &above[((size_t)y0 * aboveWidth + x1) * 4],
+					&above[((size_t)y1 * aboveWidth + x0) * 4], &above[((size_t)y1 * aboveWidth + x1) * 4],
+				};
 
 				for (int channel = 0; channel < 4; channel++)
 				{
-					uint32_t const sum = (uint32_t)first[channel] + first[4 + channel] + below[channel] + below[4 + channel];
-					smaller[((size_t)y * levelSide + x) * 4 + channel] = (uint8_t)((sum + 2) / 4);
+					uint32_t const sum = (uint32_t)four[0][channel] + four[1][channel] + four[2][channel] + four[3][channel];
+					smaller[((size_t)y * levelWidth + x) * 4 + channel] = (uint8_t)((sum + 2) / 4);
 				}
 			}
 		}
@@ -306,7 +217,7 @@ inline uint32_t Planet_DistanceSquared(uint32_t const *a, uint8_t const *b)
 	return sum;
 }
 
-inline void Planet_EncodeBlock(uint8_t const *pixels, uint32_t levelSide, uint32_t blockX, uint32_t blockY, uint8_t *block)
+inline void Planet_EncodeBlock(uint8_t const *pixels, uint32_t levelWidth, uint32_t levelHeight, uint32_t blockX, uint32_t blockY, uint8_t *block)
 {
 	uint8_t colour[16][3];
 
@@ -315,9 +226,9 @@ inline void Planet_EncodeBlock(uint8_t const *pixels, uint32_t levelSide, uint32
 	{
 		for (uint32_t x = 0; x < 4; x++)
 		{
-			uint32_t const atX = (blockX * 4 + x < levelSide) ? blockX * 4 + x : levelSide - 1;
-			uint32_t const atY = (blockY * 4 + y < levelSide) ? blockY * 4 + y : levelSide - 1;
-			memcpy(colour[y * 4 + x], pixels + ((size_t)atY * levelSide + atX) * 4, 3);
+			uint32_t const atX = (blockX * 4 + x < levelWidth) ? blockX * 4 + x : levelWidth - 1;
+			uint32_t const atY = (blockY * 4 + y < levelHeight) ? blockY * 4 + y : levelHeight - 1;
+			memcpy(colour[y * 4 + x], pixels + ((size_t)atY * levelWidth + atX) * 4, 3);
 		}
 	}
 
@@ -439,6 +350,43 @@ inline void Planet_EncodeBlock(uint8_t const *pixels, uint32_t levelSide, uint32
 	}
 }
 
+// The file: the heading, then every copy's blocks, largest copy first, each row of blocks left to right. The heading is a relief map's
+// (map_maker.h, Map_MakeDds), but as wide and as high as the picture is
+inline MapBytes Planet_MakeDds(std::vector<MapBytes> const &copies, uint32_t width, uint32_t height)
+{
+	MapBytes file((size_t)kReliefMapDdsHeadingBytes + (size_t)PlanetPicture_DxtBytes(width, height), 0);
+
+	memcpy(&file[0], "DDS ", 4);
+	Map_PutLittle32(file, 4, 124);
+	Map_PutLittle32(file, 8, 0x000A1007);       // says which of these numbers mean anything: the ones below
+	Map_PutLittle32(file, 12, height);
+	Map_PutLittle32(file, 16, width);
+	Map_PutLittle32(file, 20, (uint32_t)PlanetPicture_LevelBytes(width, height, 0));
+	Map_PutLittle32(file, 28, PlanetPicture_Levels(width));
+	Map_PutLittle32(file, 76, 32);
+	Map_PutLittle32(file, 80, 4);
+	memcpy(&file[84], "DXT5", 4);
+	Map_PutLittle32(file, 108, 0x00401008);     // a texture with smaller copies
+
+	size_t place = kReliefMapDdsHeadingBytes;
+
+	for (uint32_t level = 0; level < copies.size(); level++)
+	{
+		uint32_t const levelWidth = PlanetPicture_LevelSide(width, level);
+		uint32_t const levelHeight = PlanetPicture_LevelSide(height, level);
+
+		for (uint32_t blockY = 0; blockY < ReliefMap_DxtRows(levelHeight); blockY++)
+		{
+			for (uint32_t blockX = 0; blockX < ReliefMap_DxtRows(levelWidth); blockX++, place += 16)
+			{
+				Planet_EncodeBlock(&copies[level][0], levelWidth, levelHeight, blockX, blockY, &file[place]);
+			}
+		}
+	}
+
+	return file;
+}
+
 // What a card would read back for one pixel of a block: its colour, and its alpha
 inline void Planet_DecodePixel(uint8_t const *block, uint32_t place, uint32_t *rgb, uint32_t *alpha)
 {
@@ -474,17 +422,17 @@ inline void Planet_DecodePixel(uint8_t const *block, uint32_t place, uint32_t *r
 // blocks cover more of the picture, and a block's two colours and the two between them lie on one line, so they can't follow a picture
 // that changes two ways at once across the block: in the 4 x 4 copy of a smooth picture of every colour, one block holds the whole picture,
 // and some of its pixels come back over 100 out. That is DXT itself, seen only from far off, so those copies are read back but not counted.
-inline char const *Planet_CheckDds(MapBytes const &file, std::vector<MapBytes> const &copies, uint32_t side, uint32_t *largestError)
+inline char const *Planet_CheckDds(MapBytes const &file, std::vector<MapBytes> const &copies, uint32_t width, uint32_t height, uint32_t *largestError)
 {
-	uint32_t readSide = 0;
-	char const *const problem = PlanetPicture_Check(file.empty() ? (uint8_t const *)"" : &file[0], file.size(), &readSide);
+	uint32_t readWidth = 0, readHeight = 0;
+	char const *const problem = PlanetPicture_Check(file.empty() ? (uint8_t const *)"" : &file[0], file.size(), &readWidth, &readHeight);
 
 	if (problem)
 	{
 		return problem;
 	}
 
-	if (readSide != side || copies.size() != ReliefMap_Levels(side))
+	if (readWidth != width || readHeight != height || copies.size() != PlanetPicture_Levels(width))
 	{
 		return "it came back a different size";
 	}
@@ -493,13 +441,14 @@ inline char const *Planet_CheckDds(MapBytes const &file, std::vector<MapBytes> c
 
 	for (uint32_t level = 0; level < copies.size(); level++)
 	{
-		uint32_t const levelSide = ReliefMap_LevelSide(side, level);
-		uint32_t const across = ReliefMap_DxtRows(levelSide);
-		uint8_t const *blocks = &file[(size_t)PlanetPicture_CopyAt(side, level)];
+		uint32_t const levelWidth = PlanetPicture_LevelSide(width, level);
+		uint32_t const levelHeight = PlanetPicture_LevelSide(height, level);
+		uint32_t const across = ReliefMap_DxtRows(levelWidth);
+		uint8_t const *blocks = &file[(size_t)PlanetPicture_CopyAt(width, height, level)];
 
-		for (uint32_t y = 0; y < levelSide; y++)
+		for (uint32_t y = 0; y < levelHeight; y++)
 		{
-			for (uint32_t x = 0; x < levelSide; x++)
+			for (uint32_t x = 0; x < levelWidth; x++)
 			{
 				uint32_t rgb[3], alpha;
 				Planet_DecodePixel(blocks + ((size_t)(y / 4) * across + x / 4) * 16, (y % 4) * 4 + (x % 4), rgb, &alpha);
@@ -509,7 +458,7 @@ inline char const *Planet_CheckDds(MapBytes const &file, std::vector<MapBytes> c
 					return "its alpha came back other than 255";
 				}
 
-				uint8_t const *pixel = &copies[level][((size_t)y * levelSide + x) * 4];
+				uint8_t const *pixel = &copies[level][((size_t)y * levelWidth + x) * 4];
 
 				for (int channel = 0; level == 0 && channel < 3; channel++)
 				{

@@ -6,8 +6,8 @@
 // no picture to draw with, and the body is drawn in its one colour, as a body with no picture is.
 //
 // THE LEVEL'S ALLOWANCE: at most 16 names are looked for in a level, as many as a star system can have bodies, and a file is never longer than
-// 1,398,256 bytes, which is checked before a byte of it is read. So whatever a level's record says, it can't make the game read more than
-// about 22 MB of planet pictures. It's separate from the relief maps' allowance (texture_relief.cpp), so neither can spend the other's.
+// 2,796,368 bytes (2048 x 1024 with its copies), which is checked before a byte of it is read. So whatever a level's record says, it can't
+// make the game read more than about 45 MB of planet pictures. It's separate from the relief maps' allowance (texture_relief.cpp), so neither can spend the other's.
 //
 // THE LOG: a picture that can't be used is said once, with why, because a name is looked for only once a level. The allowance running out is
 // said once too.

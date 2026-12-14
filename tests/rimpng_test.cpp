@@ -178,30 +178,34 @@ int main()
 
 	printf("A planet's picture:\n");
 
+	// a planet's picture is wrapped round its ball, longitude across and latitude down: twice as wide as high (planet_picture_file.h). The
+	// picture of the trip above is square, so it's made 16 x 8
 	std::string const planet = folder + "/blue-moon.dds";
-	Check(Run({ "toplanet", png, planet }) == 0, "a PNG becomes a planet's picture");
+	Check(Run({ "toplanet", png, planet }) == 1 && !ReadWholeFile(planet, bytes), "a square PNG as it is is refused, and nothing is written");
+	Check(Run({ "toplanet", png, planet, "--width", "16" }) == 0, "made 16 across, it becomes a planet's picture");
 	bytes.clear();
 	Check(ReadWholeFile(planet, bytes), "which is there");
 
-	uint32_t planetSide = 0;
-	char const *planetProblem = bytes.empty() ? "it's empty" : PlanetPicture_Check(&bytes[0], bytes.size(), &planetSide);
-	Check(planetProblem == 0 && planetSide == 8, "and the game's own check takes it, at its own size");
+	uint32_t planetWidth = 0, planetHeight = 0;
+	char const *planetProblem = bytes.empty() ? "it's empty" : PlanetPicture_Check(&bytes[0], bytes.size(), &planetWidth, &planetHeight);
+	Check(planetProblem == 0 && planetWidth == 16 && planetHeight == 8, "and the game's own check takes it, 16 x 8");
 
 	{
 		// the picture was 128, 128, 255 everywhere: five bits of red and blue and six of green come within 4 of that
 		bool allNear = planetProblem == 0;
 
-		for (uint32_t level = 0; allNear && level < ReliefMap_Levels(8); level++)
+		for (uint32_t level = 0; allNear && level < PlanetPicture_Levels(16); level++)
 		{
-			uint32_t const levelSide = ReliefMap_LevelSide(8, level);
-			uint32_t const across = ReliefMap_DxtRows(levelSide);
+			uint32_t const levelWidth = PlanetPicture_LevelSide(16, level);
+			uint32_t const levelHeight = PlanetPicture_LevelSide(8, level);
+			uint32_t const across = ReliefMap_DxtRows(levelWidth);
 
-			for (uint32_t y = 0; allNear && y < levelSide; y++)
+			for (uint32_t y = 0; allNear && y < levelHeight; y++)
 			{
-				for (uint32_t x = 0; allNear && x < levelSide; x++)
+				for (uint32_t x = 0; allNear && x < levelWidth; x++)
 				{
 					uint32_t rgb[3], alpha;
-					Planet_DecodePixel(&bytes[(size_t)PlanetPicture_CopyAt(8, level) + ((size_t)(y / 4) * across + x / 4) * 16], (y % 4) * 4 + x % 4, rgb, &alpha);
+					Planet_DecodePixel(&bytes[(size_t)PlanetPicture_CopyAt(16, 8, level) + ((size_t)(y / 4) * across + x / 4) * 16], (y % 4) * 4 + x % 4, rgb, &alpha);
 					allNear = alpha == 255 && Map_Distance(rgb[0], 128) <= 4 && Map_Distance(rgb[1], 128) <= 2 && Map_Distance(rgb[2], 255) <= 4;
 				}
 			}
@@ -227,80 +231,94 @@ int main()
 
 	Check(!Planet_NameFromPath(std::string(32, 'z') + ".dds", &name), "nor are 32 letters");
 
-	Check(Run({ "toplanet", png, folder + "/Red-Moon.dds" }) == 1 && !ReadWholeFile(folder + "/Red-Moon.dds", bytes), "a file named as no picture name can be is refused, and nothing is written");
-	Check(Run({ "toplanet", png, folder + "/nul.dds" }) == 1, "and a name Windows keeps for a device");
-	Check(Run({ "toplanet", folder + "/not-there.png", planet }) == 1, "a PNG that isn't there fails");
-	Check(Run({ "toplanet", png, planet, "--side", "2048" }) == 1, "a side over 1024 is refused");
-	Check(Run({ "toplanet", png, planet, "--side", "nonsense" }) == 1, "and a side that isn't a number");
+	Check(Run({ "toplanet", png, folder + "/Red-Moon.dds", "--width", "16" }) == 1 && !ReadWholeFile(folder + "/Red-Moon.dds", bytes), "a file named as no picture name can be is refused, and nothing is written");
+	Check(Run({ "toplanet", png, folder + "/nul.dds", "--width", "16" }) == 1, "and a name Windows keeps for a device");
+	Check(Run({ "toplanet", folder + "/not-there.png", planet, "--width", "16" }) == 1, "a PNG that isn't there fails");
+	Check(Run({ "toplanet", png, planet, "--width", "4096" }) == 1, "a width over 2048 is refused");
+	Check(Run({ "toplanet", png, planet, "--width", "nonsense" }) == 1, "and a width that isn't a number");
+	Check(Run({ "toplanet", png, planet, "--disc" }) == 1, "and --disc, which went with the square picture laid on the disc");
+	Check(Run({ "toplanet", png, planet, "--side", "16" }) == 1, "and --side, for the same reason");
 	Check(Run({ "toplanet", png, planet, "--flip-green" }) == 1, "and an option it doesn't take");
 
 	{
-		// a picture twice as wide as it's tall, made square at 16
+		// a picture twice as wide as it's high is taken as it is; a square one is made 2:1 with a width asked for
 		PngPicture wide;
 		wide.width = 32;
 		wide.height = 16;
 		wide.rgb.assign((size_t)32 * 16 * 3, 200);
-		uint32_t side = 0;
+		uint32_t width = 0, height = 0;
 		MapBytes top;
-		Check(Words(Planet_MakeTop(wide, 0, &side, &top)) == "it isn't square", "a picture that isn't square is refused as it is");
-		Check(Planet_MakeTop(wide, 16, &side, &top) == 0 && side == 16 && top.size() == 16 * 16 * 4 && top[0] == 200 && top[3] == 255, "and made square with a side asked for");
-		Check(Words(Planet_MakeTop(wide, 2048, &side, &top)) == "its side is over 1024", "but not over 1024");
-		Check(Words(Planet_MakeTop(wide, 24, &side, &top)) == "its side isn't a power of two", "nor at a side that isn't a power of two");
+		Check(Planet_MakeTop(wide, 0, &width, &height, &top) == 0 && width == 32 && height == 16 && top.size() == 32 * 16 * 4 && top[0] == 200 && top[3] == 255,
+			"a picture twice as wide as high is taken as it is");
+
+		PngPicture square = wide;
+		square.width = 16;
+		square.rgb.resize((size_t)16 * 16 * 3);
+		Check(Words(Planet_MakeTop(square, 0, &width, &height, &top)) == "it isn't twice as wide as it is high", "a square one is refused as it is");
+		Check(Planet_MakeTop(square, 16, &width, &height, &top) == 0 && width == 16 && height == 8 && top.size() == 16 * 8 * 4, "and made 16 x 8 with a width asked for");
+		Check(Words(Planet_MakeTop(wide, 4096, &width, &height, &top)) == "it's over 2048 across", "but not over 2048 across");
+		Check(Words(Planet_MakeTop(wide, 24, &width, &height, &top)) == "its width isn't a power of two", "nor at a width that isn't a power of two");
+		Check(Words(Planet_MakeTop(wide, 2, &width, &height, &top)) == "it's under 4 across", "nor under 4 across");
 	}
 
 	{
-		// the smaller copies are averages: a 4 x 4 of four squares of colour becomes those four, then their average
-		MapBytes top((size_t)4 * 4 * 4, 255);
-		uint8_t const corners[4][3] = { { 0, 0, 0 }, { 200, 0, 0 }, { 0, 100, 0 }, { 0, 0, 40 } };
+		// the smaller copies are averages: an 8 x 4 of two squares of colour, left and right, becomes 4 x 2 and 2 x 1 of the two, then their
+		// average at 1 x 1
+		MapBytes top((size_t)8 * 4 * 4, 255);
+		uint8_t const halves[2][3] = { { 200, 0, 40 }, { 0, 100, 0 } };
 
 		for (uint32_t y = 0; y < 4; y++)
 		{
-			for (uint32_t x = 0; x < 4; x++)
+			for (uint32_t x = 0; x < 8; x++)
 			{
-				memcpy(&top[(y * 4 + x) * 4], corners[(y / 2) * 2 + x / 2], 3);
+				memcpy(&top[(y * 8 + x) * 4], halves[x / 4], 3);
 			}
 		}
 
-		std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, 4);
-		bool good = copies.size() == 3 && copies[1].size() == 16 && copies[2].size() == 4;
+		std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, 8, 4);
+		bool good = copies.size() == 4 && copies[1].size() == 4 * 2 * 4 && copies[2].size() == 2 * 1 * 4 && copies[3].size() == 4;
 
-		for (int corner = 0; good && corner < 4; corner++)
+		for (uint32_t x = 0; good && x < 4; x++)
 		{
-			good = memcmp(&copies[1][corner * 4], corners[corner], 3) == 0 && copies[1][corner * 4 + 3] == 255;
+			good = memcmp(&copies[1][x * 4], halves[x / 2], 3) == 0 && memcmp(&copies[1][(4 + x) * 4], halves[x / 2], 3) == 0 && copies[1][x * 4 + 3] == 255;
 		}
 
-		Check(good && copies[2][0] == 50 && copies[2][1] == 25 && copies[2][2] == 10 && copies[2][3] == 255, "each smaller copy is the average of the one above it, rounded");
+		good = good && memcmp(&copies[2][0], halves[0], 3) == 0 && memcmp(&copies[2][4], halves[1], 3) == 0;
+		Check(good && copies[3][0] == 100 && copies[3][1] == 50 && copies[3][2] == 20 && copies[3][3] == 255,
+			"each smaller copy is the average of the one above it, rounded, down to 1 x 1 once the height is 1 already");
 	}
 
 	{
-		// a smooth picture of every colour: each block's colours come back close
+		// a smooth picture of every colour, 64 x 32: each block's colours come back close
 		PngPicture smooth;
-		smooth.width = smooth.height = 64;
+		smooth.width = 64;
+		smooth.height = 32;
 
-		for (uint32_t y = 0; y < 64; y++)
+		for (uint32_t y = 0; y < 32; y++)
 		{
 			for (uint32_t x = 0; x < 64; x++)
 			{
 				smooth.rgb.push_back((uint8_t)(x * 4));
-				smooth.rgb.push_back((uint8_t)(255 - y * 4));
-				smooth.rgb.push_back((uint8_t)((x + y) * 2));
+				smooth.rgb.push_back((uint8_t)(255 - y * 8));
+				smooth.rgb.push_back((uint8_t)(x * 2 + y * 4));
 			}
 		}
 
-		uint32_t side = 0, largestError = 999;
+		uint32_t width = 0, height = 0, largestError = 999;
 		MapBytes top;
-		Planet_MakeTop(smooth, 0, &side, &top);
-		std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, side);
-		MapBytes const file = Map_MakeDds(copies, side, Planet_EncodeBlock);
+		Planet_MakeTop(smooth, 0, &width, &height, &top);
+		std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, width, height);
+		MapBytes const file = Planet_MakeDds(copies, width, height);
 		// checked first, on its own line: what's said comes from what it found
-		char const *const said = Planet_CheckDds(file, copies, side, &largestError);
+		char const *const said = Planet_CheckDds(file, copies, width, height, &largestError);
 		Check(said == 0 && largestError <= 16,
 			"a smooth picture of every colour: every pixel of the full-size copy within 16 of its colour (" + (said ? std::string(said) : std::to_string(largestError)) + ")");
 
 		// one colour alone, as 16 bits holds it: back exactly
 		PngPicture flat;
-		flat.width = flat.height = 4;
-		flat.rgb.assign(4 * 4 * 3, 0);
+		flat.width = 8;
+		flat.height = 4;
+		flat.rgb.assign(8 * 4 * 3, 0);
 
 		for (size_t i = 0; i < flat.rgb.size(); i += 3)
 		{
@@ -309,118 +327,16 @@ int main()
 			flat.rgb[i + 2] = 0x08;
 		}
 
-		Planet_MakeTop(flat, 0, &side, &top);
-		std::vector<MapBytes> const flatCopies = Planet_MakeAllCopies(top, side);
-		Check(Planet_CheckDds(Map_MakeDds(flatCopies, side, Planet_EncodeBlock), flatCopies, side, &largestError) == 0 && largestError == 0, "a colour 16 bits holds exactly comes back exactly");
+		Planet_MakeTop(flat, 0, &width, &height, &top);
+		std::vector<MapBytes> const flatCopies = Planet_MakeAllCopies(top, width, height);
+		Check(Planet_CheckDds(Planet_MakeDds(flatCopies, width, height), flatCopies, width, height, &largestError) == 0 && largestError == 0,
+			"a colour 16 bits holds exactly comes back exactly");
 
 		// a file the check refuses is refused here too
 		MapBytes broken = file;
 		broken.pop_back();
-		Check(Words(Planet_CheckDds(broken, copies, side, &largestError)) == "it isn't exactly as long as its heading says", "a file the game's check refuses is refused here, with its words");
-	}
-
-	printf("A picture of a disc on black (--disc):\n");
-
-	{
-		// 256 x 192, black with a little noise (0 to 8, as the black round the pictures tried), a disc of radius 50 at 150, 90 in one colour,
-		// and three specks of white in the black
-		PngPicture sky;
-		sky.width = 256;
-		sky.height = 192;
-		sky.rgb.assign((size_t)256 * 192 * 3, 0);
-
-		for (uint32_t y = 0; y < 192; y++)
-		{
-			for (uint32_t x = 0; x < 256; x++)
-			{
-				uint8_t *pixel = &sky.rgb[((size_t)y * 256 + x) * 3];
-				double const dx = x + 0.5 - 150.0, dy = y + 0.5 - 90.0;
-				bool const disc = dx * dx + dy * dy <= 50.0 * 50.0;
-
-				pixel[0] = disc ? 200 : (uint8_t)((x * 7 + y * 3) % 9);
-				pixel[1] = disc ? 100 : (uint8_t)((x * 5 + y) % 9);
-				pixel[2] = disc ? 50 : (uint8_t)((x + y * 11) % 9);
-			}
-		}
-
-		uint32_t const specks[3][2] = { { 10, 10 }, { 250, 180 }, { 5, 150 } };
-
-		for (auto const &speck : specks)
-		{
-			memset(&sky.rgb[((size_t)speck[1] * 256 + speck[0]) * 3], 255, 3);
-		}
-
-		PngPicture disc;
-		Check(Planet_CropToDisc(sky, &disc) == 0 && disc.width == 100 && disc.height == 100, "the disc is found, 100 across, and cut out square: the specks in the black don't count");
-
-		bool const middle = disc.rgb.size() == (size_t)100 * 100 * 3 && disc.rgb[((size_t)50 * 100 + 50) * 3] == 200 && disc.rgb[((size_t)50 * 100 + 50) * 3 + 1] == 100;
-		bool const leftEdge = disc.rgb.size() == (size_t)100 * 100 * 3 && disc.rgb[((size_t)50 * 100 + 0) * 3] == 200 && disc.rgb[((size_t)50 * 100 + 99) * 3] == 200;
-		bool const corner = disc.rgb.size() == (size_t)100 * 100 * 3 && disc.rgb[0] < 9 && disc.rgb[((size_t)99 * 100 + 99) * 3] < 9;
-		Check(middle && leftEdge && corner, "its middle in the middle, its edges at the square's edges, and black in the corners");
-
-		// the same disc half off the picture's left edge: the square goes past it, and what's past it is black
-		PngPicture offEdge = sky;
-
-		for (uint32_t y = 0; y < 192; y++)
-		{
-			for (uint32_t x = 0; x < 256; x++)
-			{
-				double const dx = x + 0.5 - 20.0, dy = y + 0.5 - 90.0;
-				bool const inDisc = dx * dx + dy * dy <= 50.0 * 50.0;
-				uint8_t *pixel = &offEdge.rgb[((size_t)y * 256 + x) * 3];
-				pixel[0] = inDisc ? 200 : 0;
-				pixel[1] = inDisc ? 100 : 0;
-				pixel[2] = inDisc ? 50 : 0;
-			}
-		}
-
-		Check(Planet_CropToDisc(offEdge, &disc) == 0 && disc.width == 100 && disc.height == 100 && disc.rgb[((size_t)50 * 100 + 0) * 3] == 0
-			&& disc.rgb[((size_t)50 * 100 + 35) * 3] == 200 && disc.rgb[((size_t)50 * 100 + 99) * 3] == 0,
-			"a disc past the picture's edge: the square is as tall as the disc, centred on what shows, black past the edge");
-
-		PngPicture dark = sky;
-
-		for (size_t i = 0; i < dark.rgb.size(); i++)
-		{
-			dark.rgb[i] = (uint8_t)(i % 17);
-		}
-
-		Check(Words(Planet_CropToDisc(dark, &disc)) == "there's no disc in it: nothing is brighter than the black round it", "a picture with nothing over 16 has no disc");
-
-		Check(Planet_SideFor(100) == 128 && Planet_SideFor(952) == 1024 && Planet_SideFor(1024) == 1024 && Planet_SideFor(512) == 512 && Planet_SideFor(3) == 4
-			&& Planet_SideFor(2000) == 1024, "the side a cut-out disc is made at: the next power of two up, from 4 to 1024");
-
-		// the whole trip: the picture as a PNG, toplanet --disc, and the game's check
-		std::vector<uint8_t> rgba;
-
-		for (size_t i = 0; i < sky.rgb.size(); i += 3)
-		{
-			rgba.insert(rgba.end(), { sky.rgb[i], sky.rgb[i + 1], sky.rgb[i + 2], 255 });
-		}
-
-		std::vector<uint8_t> const skyPng = MakePng(&rgba[0], 256, 192);
-		std::string const skyName = folder + "/disc.png";
-		std::string const moonName = folder + "/orange-moon.dds";
-		Check(WriteWholeFile(skyName, &skyPng[0], skyPng.size()), "the picture as a PNG");
-		Check(Run({ "toplanet", skyName, moonName, "--disc" }) == 0, "toplanet --disc makes it");
-
-		bytes.clear();
-		uint32_t moonSide = 0;
-		Check(ReadWholeFile(moonName, bytes) && !bytes.empty() && PlanetPicture_Check(&bytes[0], bytes.size(), &moonSide) == 0 && moonSide == 128,
-			"and the game's check takes it, at 128: the disc's 100, up to the next power of two");
-
-		if (moonSide == 128)
-		{
-			uint32_t rgb[3], alpha;
-			Planet_DecodePixel(&bytes[(size_t)PlanetPicture_CopyAt(128, 0) + ((size_t)(64 / 4) * 32 + 64 / 4) * 16], 0, rgb, &alpha);
-			Check(Map_Distance(rgb[0], 200) <= 8 && Map_Distance(rgb[1], 100) <= 8 && Map_Distance(rgb[2], 50) <= 8, "and its middle is the disc's colour");
-		}
-
-		Check(Run({ "toplanet", skyName, moonName, "--disc", "--side", "64" }) == 0 && ReadWholeFile(moonName, bytes) && !bytes.empty() && PlanetPicture_Check(&bytes[0], bytes.size(), &moonSide) == 0
-			&& moonSide == 64, "--side still says the size");
-
-		remove(skyName.c_str());
-		remove(moonName.c_str());
+		Check(Words(Planet_CheckDds(broken, copies, 64, 32, &largestError)) == "it isn't exactly as long as its heading says", "a file the game's check refuses is refused here, with its words");
+		Check(Words(Planet_CheckDds(file, copies, 32, 16, &largestError)) == "it came back a different size", "and one that came back another size than was made");
 	}
 
 	printf("What it can't do:\n");

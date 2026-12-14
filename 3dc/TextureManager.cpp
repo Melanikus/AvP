@@ -272,12 +272,12 @@ texID_t Tex_CreateTallFontTexture(const std::string &textureName, AVPTEXTURE &Av
 }
 
 // A square picture with all its smaller copies, made on the card by `make`, and put on the list
-static texID_t Tex_AddWithCopies(const std::string &textureName, uint32_t side, uint32_t levels, bool (*make)(uint32_t, uint32_t, Texture &))
+static texID_t Tex_AddWithCopies(const std::string &textureName, uint32_t width, uint32_t height, uint32_t levels, bool (*make)(uint32_t, uint32_t, uint32_t, Texture &))
 {
 	Texture newTexture;
 	newTexture.name = textureName;
 
-	if (!make(side, levels, newTexture))
+	if (!make(width, height, levels, newTexture))
 	{
 		return MISSING_TEXTURE;
 	}
@@ -299,15 +299,21 @@ static texID_t Tex_AddWithCopies(const std::string &textureName, uint32_t side, 
 }
 
 // At four bytes a pixel. See R_CreateTextureWithCopies.
+// (a relief map is square: its width and height are both its side)
+static bool SquareWithCopies(uint32_t width, uint32_t height, uint32_t levels, Texture &texture)
+{
+	return width == height && R_CreateTextureWithCopies(width, levels, texture);
+}
+
 texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
 {
-	return Tex_AddWithCopies(textureName, side, levels, R_CreateTextureWithCopies);
+	return Tex_AddWithCopies(textureName, side, side, levels, SquareWithCopies);
 }
 
 // In DXT5. See R_CreateDxt5TextureWithCopies.
-texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
+texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t width, uint32_t height, uint32_t levels)
 {
-	return Tex_AddWithCopies(textureName, side, levels, R_CreateDxt5TextureWithCopies);
+	return Tex_AddWithCopies(textureName, width, height, levels, R_CreateDxt5TextureWithCopies);
 }
 
 bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch)

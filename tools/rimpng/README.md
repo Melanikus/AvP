@@ -30,7 +30,7 @@ It tells you what's wrong if it can't use a file, and it won't write a map the g
 
 **Turn a picture into a planet's or a moon's picture** (see below):
 
-    rimpng toplanet <picture.png> <name.dds> [--disc] [--side N]
+    rimpng toplanet <picture.png> <name.dds> [--width N]
 
 ## What the game reads, and where
 
@@ -81,13 +81,13 @@ If the game doesn't use a map, `avp_log.txt` says why, in a line that starts `te
 
 A level's star system can give each planet and moon a picture name. The game looks for that body's picture as `graphics/AvPx/planets/<name>.dds`, loose in the game's folder, and nowhere else.
 
-**The game lays the whole picture on the body's disc, edge to edge,** and lights it as a ball: the side facing its star lit, the other dark, the rim dimmer. So the picture should be the body seen face-on, evenly lit, with its disc touching all four edges, and with its north pole at the top: the game turns the picture with the way the body's spin axis points on the sky, so a giant's bands lie across its axis. A picture of a disc on black, as an image generator makes one, has black round the disc, which would show as a dark ring: `--disc` cuts it down to the square round the disc first. It finds the disc as the rows and columns where at least 1 pixel in 100 is brighter than 16 in any colour, so a few specks in the black don't count. Without `--side`, the cut-out disc is made at the next power of two up from its own width.
+**The game wraps the picture round the body's ball,** as the level editor's Sky Map does, and lights it as a ball: the side facing its star lit, the other dark, the rim dimmer. So the picture is a map of the whole body: longitude across, from 180 degrees west at the left edge round to 180 east at the right, where the two edges meet, and latitude down, the north pole along the top and the south pole along the bottom. A map of a whole world is laid out that way, and it is twice as wide as it is high. The game turns it with the body's day, round its spin axis.
 
 - The name is 1 to 31 of a-z, 0-9 and -, and the file is the name with `.dds` after it, such as `rust-moon.dds`. `toplanet` won't write a file named anything else, because the game would never look for it. Windows' device names (`con`, `nul`, `com1` and so on) can't be names.
-- The picture is square, a power of two, from 4 to 1024 a side. `--side N` makes one that size from any picture, shrinking or stretching it.
-- It's written as DXT5 with all its smaller copies, which is what the game reads: about 1.4 MB at 1024. `toplanet` reads what it made back with the game's own check, every pixel of every copy, and says how far packing moved any colour of the full-size copy. The smaller copies are seen only from far off, and DXT5 can move their colours further: a block of 4 x 4 in them covers more of the picture than its two colours can follow.
+- The picture is twice as wide as high, a power of two across, from 4 x 2 to 2048 x 1024. `--width N` makes one N across and N/2 down from any picture, shrinking or stretching it.
+- It's written as DXT5 with all its smaller copies, which is what the game reads: about 2.8 MB at 2048 x 1024. `toplanet` reads what it made back with the game's own check, every pixel of every copy, and says how far packing moved any colour of the full-size copy. The smaller copies are seen only from far off, and DXT5 can move their colours further: a block of 4 x 4 in them covers more of the picture than its two colours can follow.
 - The PNG can be up to 8192 on a side, at 8 or 16 bits a colour, red, green and blue, with or without alpha, or with a colour list. Alpha isn't used.
-- A level looks for 16 planet pictures at most, which is as many bodies as a star system can have, and reads none longer than 1,398,256 bytes. Each one is looked for once a level.
+- A level looks for 16 planet pictures at most, which is as many bodies as a star system can have, and reads none longer than 2,796,368 bytes. Each one is looked for once a level.
 
 If the game doesn't use a planet's picture, `avp_log.txt` says why, in a line that starts `planet pictures:`, and the body is drawn in its one colour.
 
