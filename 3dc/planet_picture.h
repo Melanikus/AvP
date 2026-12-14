@@ -49,4 +49,25 @@ class PlanetPictures
 
 extern PlanetPictures planetPictures;
 
+// THE SECOND FOLDER (added 2026-12-14 for the AvP port): the editor's download carries its own copy of our pictures (the planets' and moons',
+// and the sky's clouds) in graphics/AvPx below its own program, for a game folder that has none. A picture is read from the game's folder when
+// it's there, as the game has always read it, and from the second folder only when it isn't. Only the editor names a second folder: its own
+// program's folder, as Windows gives it (GetModuleFileName), never one read from a file, a setting or a level. The game names none, so it reads
+// its own folder alone, as before.
+void AvPxPictures_SetSecondFolder(std::string const &folder);
+
+// Where one of our picture files is read from. Only for our own fixed names (kSkyCloudsFile, and PlanetPicture_FileName's, made from the
+// game's own list): any other name is given back as it is, and never looked for in the second folder.
+struct AvPxPictureFile
+{
+	std::string path;          // the file to open: the name itself (the game's folder), or the second folder's copy, a whole path
+	bool editorsOwn = false;   // true when it's the second folder's copy
+	bool there = false;        // the file was there when it was looked for, so it's looked for once
+};
+
+AvPxPictureFile AvPxPictures_Where(std::string const &fileName);
+
+// Said after a picture's name, in the log and on the editor's state line, when it's the second folder's copy
+char const kAvPxPicturesEditorsOwn[] = " (the editor's own copy)";
+
 #endif

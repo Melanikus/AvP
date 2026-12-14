@@ -9,7 +9,9 @@
 // way a file can be wrong is refused with its own words. The copy into the card: exactly each copy's own rows of blocks are written, at the
 // card's pitch, and not a byte past them. The loader, with files on the disk and a stand-in for the card: a good picture arrives byte for
 // byte; each picture is looked for once a level and said once; the level's allowance of 16 runs out, says so once, and starts again at the
-// level's end; every refusal leaves nothing behind on the card; and the size is asked before a byte of a file is read. Then, read from
+// level's end; every refusal leaves nothing behind on the card; and the size is asked before a byte of a file is read. The second folder
+// (added 2026-12-14): the editor's own copy is read only when the game's folder has none, said as the editor's own and checked the same way;
+// with none named, as the game names none, it is never read; and only our own names, and only a whole folder, are taken. Then, read from
 // the game's own source, as only the real game runs it: the star system's drawing asks for each planet's or moon's picture as it draws
 // it and as the level's system is put on, it is the body's wrap: the sky's pass puts it on s3, and the shader wears it round the ball.
 //
@@ -794,6 +796,122 @@ static void CheckTheLoader()
 	StartAgain();
 }
 
+// ---- The second folder (planet_picture.h, THE SECOND FOLDER: the editor's own copy, read only when the game's folder has none)
+
+static void WriteAt(std::string const &path, Bytes const &bytes)
+{
+	FILE *file = fopen(path.c_str(), "wb");
+
+	if (file)
+	{
+		if (!bytes.empty())
+		{
+			fwrite(&bytes[0], 1, bytes.size(), file);
+		}
+
+		fclose(file);
+	}
+}
+
+static void CheckTheSecondFolder()
+{
+	printf("The second folder:\n");
+
+	// the editor's folder, beside the game's (a whole path, as the editor's own folder always is), with our pictures' folders in it
+	std::string const tools = testFolder + "\\tools\\";
+
+	if (_mkdir(tools.c_str()) != 0 || _mkdir((tools + "graphics").c_str()) != 0 || _mkdir((tools + "graphics/AvPx").c_str()) != 0
+		|| _mkdir((tools + "graphics/AvPx/planets").c_str()) != 0)
+	{
+		Check(false, "the editor's folder can be made: " + tools);
+		return;
+	}
+
+	Bytes const toolsCopy = GoodWrap(16);
+	Bytes const gameCopy = GoodWrap(8);
+	std::string const p4 = "graphics/AvPx/planets/p4.dds";
+	WriteAt(tools + p4, toolsCopy);
+
+	// THE GAME NAMES NONE: a picture only in the editor's folder is never read
+	StartAgain();
+	AvPxPictures_SetSecondFolder("");
+	Check(planetPictures.For(&Field("p4")[0]) == MISSING_TEXTURE && LogCount("planet pictures: " + p4 + " isn't used, because it isn't there") == 1 && pictures.empty(),
+		"with no second folder named (the game's way), the editor's copy is never read: the picture isn't there");
+
+	// THE EDITOR'S COPY, when the game's folder has none: read as the game's is, and said
+	StartAgain();
+	AvPxPictures_SetSecondFolder(tools);
+	texID_t const own = planetPictures.For(&Field("p4")[0]);
+	Check(own != MISSING_TEXTURE && ArrivedWhole(own, toolsCopy) && PictureFor(own).width == 16, "the editor's copy, when the game's folder has none: it arrives byte for byte");
+	Check(PictureFor(own).name == p4, "named for our own name, never the whole path");
+	Check(LogCount("planet pictures: using " + p4 + " (the editor's own copy), 16 x 8, with 5 copies and " + std::to_string(toolsCopy.size()) + " bytes") == 1,
+		"and the log says it's the editor's own copy, by our own name");
+	Check(filesLookedFor == 1 && errorsAFileWouldWrite == 0, "the game's folder looked in once, and no error a missing file writes");
+
+	// BOTH: the game's folder's copy, as before
+	WriteFile("p4.dds", gameCopy);
+	StartAgain();
+	texID_t const game = planetPictures.For(&Field("p4")[0]);
+	Check(game != MISSING_TEXTURE && ArrivedWhole(game, gameCopy) && PictureFor(game).width == 8, "both there: the game's folder's copy, the 8 x 4, not the editor's 16 x 8");
+	Check(LogCount("planet pictures: using " + p4 + ", 8 x 4") == 1 && LogCount("own copy") == 0, "and the log says the game's words alone");
+	remove(p4.c_str());
+
+	// A COPY THAT ISN'T GOOD, in the editor's folder: the same checks, refused with its own words
+	Bytes dxt1 = GoodWrap(16);
+	memcpy(&dxt1[84], "DXT1", 4);
+	WriteAt(tools + "graphics/AvPx/planets/m4.dds", dxt1);
+	StartAgain();
+	Check(planetPictures.For(&Field("m4")[0]) == MISSING_TEXTURE && pictures.empty()
+		&& LogCount("planet pictures: graphics/AvPx/planets/m4.dds (the editor's own copy) isn't used, because it isn't DXT5") == 1,
+		"a DXT1 file in the editor's folder is refused as the game's would be, with nothing on the card");
+
+	// NOT OUR NAME, NEVER LOOKED FOR THERE: each of these would find a file in the editor's folder if it were let through (Windows takes the
+	// case, a \ for a / and a doubled /), and none is
+	WriteAt(tools + "graphics/x.dds", toolsCopy);
+	AvPxPictureFile const ours = AvPxPictures_Where(p4);
+	Check(ours.editorsOwn && ours.there && ours.path == tools + p4, "our own name, the game's folder without it: the editor's copy, by its whole path");
+
+	char const *const notOurs[] = { "graphics/AvPx/../x.dds", "graphics/avpx/planets/p4.dds", "graphics/AvPx/planets\\p4.dds", "graphics/AvPx//planets/p4.dds",
+		"graphics/AvPx/planets/p4.dds/", "graphics/AvPx/planets/p4.dds ", "graphics/AvPx/planets/p4.dds:x", "graphics/AvPx/", "graphics/AvP", "" };
+	bool noneThere = true;
+
+	for (char const *name : notOurs)
+	{
+		AvPxPictureFile const where = AvPxPictures_Where(name);
+		noneThere = noneThere && !where.editorsOwn && where.path == name;
+	}
+
+	Check(noneThere, "a .. part, another case, a \\, a doubled /, a closing /, a space, a colon, the folder alone or less: none is looked for in the editor's folder");
+
+	// A FOLDER THAT ISN'T WHOLE, or has a letter Windows couldn't give: no second folder at all, and the one before is forgotten
+	char const *const notWhole[] = { "tools\\", "\\tools\\", "C:tools\\", "", "C:\\" };
+	bool noneTaken = true;
+
+	for (char const *folder : notWhole)
+	{
+		AvPxPictures_SetSecondFolder(tools);
+		AvPxPictures_SetSecondFolder(folder);
+		noneTaken = noneTaken && !AvPxPictures_Where(p4).editorsOwn;
+	}
+
+	AvPxPictures_SetSecondFolder(tools.substr(0, tools.size() - 1));
+	bool const noSlash = !AvPxPictures_Where(p4).editorsOwn;
+	AvPxPictures_SetSecondFolder(tools.substr(0, 3) + "?" + tools.substr(3));
+	bool const questionMark = !AvPxPictures_Where(p4).editorsOwn;
+	Check(noneTaken && noSlash && questionMark, "a folder not whole (no drive, no colon and slash, or none), without its closing slash, or with a '?': none taken, the last one forgotten");
+
+	AvPxPictures_SetSecondFolder("");
+	StartAgain();
+
+	remove((tools + "graphics/x.dds").c_str());
+	remove((tools + "graphics/AvPx/planets/m4.dds").c_str());
+	remove((tools + p4).c_str());
+	_rmdir((tools + "graphics/AvPx/planets").c_str());
+	_rmdir((tools + "graphics/AvPx").c_str());
+	_rmdir((tools + "graphics").c_str());
+	_rmdir(tools.c_str());
+}
+
 static std::string ReadSourceFile(char const *name)
 {
 	// /FC in this test's settings makes __FILE__ the whole path of this file, so the repository's top is found from it
@@ -832,6 +950,11 @@ static void CheckTheGame()
 	size_t const releaseLevel = level.find("void release_rif_bitmaps()");
 	size_t const planets = (releaseLevel == std::string::npos) ? releaseLevel : level.find("planetPictures.ReleaseAll();", releaseLevel);
 	Check(planets != std::string::npos && planets < level.find("}", releaseLevel), "a level's end lets go of its planet pictures, with its other pictures");
+
+	// our sky's clouds are read in the same order as the planets' pictures (THE SECOND FOLDER): the game's folder's copy, else the editor's own
+	std::string const hud = ReadSourceFile("3dc/avp/win95/d3d_hud.cpp");
+	Check(hud.find("AvPxPictures_Where(kSkyCloudsFile)") != std::string::npos && hud.find("Tex_CreateFromRIM(kSkyCloudsFile)") == std::string::npos,
+		"our sky's clouds are read in the same order, the game's folder's copy first, and never by their name alone");
 
 	// THE DRAWING (the star system's bodies on the sky: 3dc/sun_light.cpp, 3dc/pixel_lights.cpp, shaders/lightSkyBody.psh)
 	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
@@ -892,6 +1015,7 @@ int main()
 	else
 	{
 		CheckTheLoader();
+		CheckTheSecondFolder();
 
 		char const *const files[] = { "moon.dds", "ice-giant.dds", "dxt1.dds", "too-long.dds", "empty.dds", "square.dds" };
 
