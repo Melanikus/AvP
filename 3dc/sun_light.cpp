@@ -2462,9 +2462,9 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// a ship as the home has no horizon: what the shader adds at the horizon, in full under it (sunPass.fxh, THE HORIZON), would fill all of the sky
 		// under the ship with the star's colour, a flat fill in front of everything under it
 		float const horizonLeft = (HomeShipNow() >= 0) ? 0.0f : 1.0f;
-		// and no horizon's line to hide the star under it (sunPass.fxh, Horizon.w), nor any of its disc gone under (stillUp): from a ship the
-		// whole star is drawn at every height (THE STAR FROM A SHIP)
-		skyLook[7] = horizonLeft;
+		// and no horizon's line to hide the star under it (sunPass.fxh, Horizon.w: where that line sits, 0.5 with a ground, 1000 from a ship,
+		// far under the whole sky), nor any of its disc gone under (stillUp): from a ship the whole star is drawn at every height (THE STAR FROM A SHIP)
+		skyLook[7] = (HomeShipNow() >= 0) ? 1000.0f : 0.5f;
 		float const discUp = (HomeShipNow() >= 0) ? 1.0f : stillUp;
 
 		// the clouds under a black hole are seen in its gas's glow while it is up (sun_light.h, THE CLOUDS UNDER A BLACK HOLE): the disc's
