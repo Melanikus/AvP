@@ -26,7 +26,7 @@
 //    memory to spare, counting the blocks the load asks for. Then the load is
 //    made again once for each of those blocks, with that block refused, each time from a copy of the file of its own, so a copy left open
 //    can't spoil the next load. After each: nothing holds the copy (it opens with no sharing at all, which Windows refuses while any other
-//    handle on it is open), and every block the load took has been given back. For the packed level, the program's private bytes don't
+//    handle on it is open), and every block the load took has been given back. For the packed level, the bytes the program holds (held_bytes.h) don't
 //    grow by the unpacked level either: that one comes from malloc (huffman.cpp), which the test's "new" doesn't see. (Until 2026-12-12 a
 //    throw in the load left the file open until the program ended, so it couldn't be opened again or deleted, and left the memory holding
 //    its bytes and its name taken; and a throw while the objects were joined to their shapes left the list of shapes by number taken.) At
@@ -44,7 +44,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
-#include <psapi.h>   // K32GetProcessMemoryInfo, the program's private bytes (in kernel32 itself: no other library)
+#include "held_bytes.h"   // HeldBytes(): the bytes the program holds and has not let go
 
 #include <exception>
 #include <new>
@@ -331,16 +331,6 @@ static bool NothingHolds(const std::string &path)
 	return true;
 }
 
-// The program's private bytes, as Windows counts them (-1 if it won't say)
-static long long PrivateBytes()
-{
-	PROCESS_MEMORY_COUNTERS_EX counters = {};
-
-	counters.cb = sizeof(counters);
-
-	return K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&counters, sizeof(counters)) ? (long long)counters.PrivateUsage : -1;
-}
-
 // What came of one load
 struct Loaded
 {
@@ -398,7 +388,7 @@ static Loaded LoadRefusing(const std::string &path, long long refuse)
 }
 
 // The sweep for one level (see 2. at the top). *copies gets the names of the copies it made, for the end to delete.
-static void Sweep(const std::string &folder, const char *kind, const Bytes &bytes, std::vector<std::string> *copies, long long *privateGrowth)
+static void Sweep(const std::string &folder, const char *kind, const Bytes &bytes, std::vector<std::string> *copies, long long *heldGrowth)
 {
 	std::string const whole = folder + kind + "-whole.rif";
 
@@ -419,7 +409,7 @@ static void Sweep(const std::string &folder, const char *kind, const Bytes &byte
 	long long const loads = first.asked;
 	long long threw = 0, held = 0, leftBlocks = 0, notCopied = 0;
 	long long firstHeld = -1, firstLeftBlocks = -1;
-	long long const privateBefore = PrivateBytes();
+	long long const heldBefore = HeldBytes();
 
 	for (long long k = 0; k < loads; k++)
 	{
@@ -452,7 +442,7 @@ static void Sweep(const std::string &folder, const char *kind, const Bytes &byte
 		}
 	}
 
-	*privateGrowth = PrivateBytes() - privateBefore;
+	*heldGrowth = HeldBytes() - heldBefore;
 
 	std::string const each = std::string(kind) + ": each of the " + std::to_string(loads) + " loads with one of its blocks refused";
 
@@ -479,7 +469,7 @@ static void TestALoadLeavesNothingBehind(const std::string &folder)
 	// Less than half the level unpacked: one load left holding it would add all of it, and a sweep refuses a block after the unpacking many times.
 	// Only a rise is checked: the growth may be under 0, as the program gives back memory of its own while the loads run (-44 to -356 KB seen), and
 	// memory falling is no load keeping the level
-	Check(packedGrowth < (long long)unpacked / 2, "packed: over its loads, the program's private bytes grew " + std::to_string(packedGrowth / 1024) +
+	Check(packedGrowth < (long long)unpacked / 2, "packed: over its loads, the bytes the program holds grew " + std::to_string(packedGrowth / 1024) +
 	      " KB, less than half the level unpacked (" + std::to_string(unpacked / 1024) + " KB), so no load kept the unpacked level");
 
 	// Every copy deleted by its own name: a copy a load still held couldn't be
@@ -498,6 +488,8 @@ static void TestALoadLeavesNothingBehind(const std::string &folder)
 
 int main()
 {
+	HeldBytes_Start(); // first, before any thread starts (held_bytes.h)
+
 	// Every line goes out as soon as it's printed, so if the program stops, the last line shown is the last step reached
 	setvbuf(stdout, NULL, _IONBF, 0);
 
