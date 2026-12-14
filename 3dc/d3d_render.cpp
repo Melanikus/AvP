@@ -5954,8 +5954,9 @@ void D3D_DrawBackdrop(void)
 			backdropWay = "sky, nebula";
 			return;
 		}
-		// the level editor's view of a level with no star system: Sky Map's globe, as Sky Map shows the space the system will be made in
-		else if (editorSkyBehind && !SunLight_SkyBodiesUp() && DrawTheNebulaBackdrop(true))
+		// the level editor's view of a level with no star system: Sky Map's globe where the game would show its stars, as Sky Map shows the
+		// space the system will be made in. A level whose sky is clouds keeps them: they are its own outside
+		else if (editorSkyBehind && !SunLight_SkyBodiesUp() && SkyLook_Shows(skyStarsAsked, LevelHasStars != 0, false) && DrawTheNebulaBackdrop(true))
 		{
 			backdropWay = "sky, globe";
 			return;
