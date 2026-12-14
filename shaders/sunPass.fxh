@@ -42,8 +42,9 @@ float4 Sky          : register(c10);    // the same sizes, of the sky picture
 
 // THE SKY'S LOOK, by the air of the world and the sun's height (3dc/sun_light.h, THE AIR OF A WORLD and SkyLook)
 float4 SkyUp        : register(c11);    // .xyz: which way is up. .w: how strong the ring round the sun and its mock suns are, 0 for none
-float4 Horizon      : register(c12);    // .rgb: what the sky at the horizon has more than the sky overhead. .w: 1 where the sky has a ground under it,
-                                        // whose horizon hides the star under it; 0 from a ship, which has none (THE STAR FROM A SHIP, below)
+float4 Horizon      : register(c12);    // .rgb: what the sky at the horizon has more than the sky overhead. .w: where the horizon's line sits for the
+                                        // star: 0.5 where the sky has a ground under it, whose horizon hides the star under it; far past the
+                                        // whole sky (1000) from a ship, which has none (THE STAR FROM A SHIP, below)
 float4 GlowColour   : register(c13);    // .rgb: the colour of the glow round the sun. .w: 1 for a star that is only a point, which gets a halo
 float4 JetWay       : register(c15);    // .xyz: the way one of a pulsar's two jets points, from the star. .w: 0 for no jets, or how many times the disc's colour the jets and the star's point are drawn at (1, or more to undo the dimming between flashes)
 sampler2D Clouds    : register(s5);     // the game's own cloud picture (graphics/Common/cloudy.RIM), tiled
@@ -434,8 +435,12 @@ SkyRound SkyRoundTheStar(float3 ray, float toward, float up, float diffuse, floa
     // are above the horizon, and nothing dims them as a whole. What hides them is in front of them: the ground (kHorizonEdge,
     // as a sine, is how soft that line is), and the banks of cloud laid over the star after it has been spread.
     // THE STAR FROM A SHIP (reported 2026-12-14, relayed: "Note the star cut in half"): a ship in space has no ground under it, so nothing
-    // hides the star at any height, and Horizon.w (0 there) takes the horizon's line away
-    float  discSeen = behind * lerp(1.0f, smoothstep(-kHorizonEdge, kHorizonEdge, up), Horizon.w);
+    // hides the star at any height. The line is a smoothstep from -kHorizonEdge to kHorizonEdge, written out by hand so that Horizon.w
+    // can move it: with a ground, Horizon.w is 0.5 and this is that smoothstep exactly; from a ship it is 1000, so the line is far under
+    // the whole sky and the star is seen at every height. Written this way it costs no more than the smoothstep alone: a lerp on top of
+    // it took the sun's pass one slot past the 512 a ps_3_0 shader may have (shader_test, 2026-12-14)
+    float  lineUp   = saturate(up * (0.5f / kHorizonEdge) + Horizon.w);
+    float  discSeen = behind * (lineUp * lineUp * (3.0f - 2.0f * lineUp));
     float3 haze     = (1.0f - seen) * (Horizon.rgb * (kHazeBright * lit) + GlowColour.rgb * (kHazeBySun * pow(saturate(toward), kHazeLobe)));
 
     // a pulsar's point and halo are drawn as bright as its jets are
