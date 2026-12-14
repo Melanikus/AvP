@@ -2380,7 +2380,7 @@ void SunLight_SetOtherStars(bool light, bool shadows, float boost);
 void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns);
 
 // Added 2026-12-08 for the AvP port (for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
-// last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyAt's
+// last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyFrom's
 // list (the farthest first) into out and the system's hour into *hours, and gives back how many (0 with no system on, or before the first
 // frame that drew it). SunLight_SystemBodyName gives a body's name as the record holds it (not always ended: its length in *length), or ""
 // with length 0 for a number the system has no body for.
@@ -2407,11 +2407,6 @@ bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *
 // level has one), its number in the system; -1 when no star system is on the sky. The level editor's harness says it (added 2026-12-14)
 int SunLight_SystemSunBody();
 
-// Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's own ball, with its beams). Which body of the system on is
-// its pulsar, as the sky draws it (the record's own, a body of kind kPulsar, or else the stand-in's name matched when the system was put on:
-// SunLight_SetPulsarStandIn), -1 for none or with
-// no system on; and in *turned how far through its turn it is this moment, 0 to under 1, as the sky's beams stand (0 with none). Read only
-int SunLight_SystemPulsarNow(float *turned);
 // THE PULSARS (added 2026-12-14 for the AvP port: a system may have any number of pulsars): whether a body of the system on is drawn as a
 // pulsar, and in *turned how far through its own turn it is this moment, 0 to under 1, as the sky's beams stand; false, and 0, for any other
 // body or with no system on. For the level editor's Sky Map, read only

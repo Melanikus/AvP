@@ -1576,7 +1576,18 @@ static void TestLayout3()
 
 		// A HOLE LIGHTS NOTHING (the 12-06 ruling, sun_light.cpp: "blackholes light up nothing"): no planet or moon in the sky has the hole as its lamp
 		StarSystem::InTheSky sky[StarSystem::kMostBodies];
-		int const shown = reading.read ? StarSystem::SkyAt(read, StarSystem::ClockAt(read, 0), sky, StarSystem::kMostBodies) : 0;
+		int shown = 0;
+
+		// the sky of the map on its body, the body it stands on left out, as the game works it out (sun_light.cpp SkyNow)
+		if (reading.read)
+		{
+			int64_t const clock = StarSystem::ClockAt(read, 0);
+			StarSystem::Way places[StarSystem::kMostBodies];
+
+			StarSystem::PlacesAt(read, clock, places);
+			shown = StarSystem::SkyFrom(read, clock, places, StarSystem::GroundAt(read, clock, places), read.standsOn, sky, StarSystem::kMostBodies);
+		}
+
 		bool neverTheHole = shown > 0;
 
 		for (int i = 0; i < shown; i++)
