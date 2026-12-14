@@ -3329,7 +3329,8 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 		v[16 + line * 4 + 3] = 0.0f;
 	}
 
-	// the sun's way from the ship, and its light: plain white for this proof, with a little kept on the dark side so its shape shows;
+	// the sun's way from the ship, and its light, as the sky's planets and moons have it (DrawTheSystemsBodies: the colour of the star that
+	// lights it, and a fiftieth kept on the dark side, from the other stars and the sky; changed 2026-12-14 from plain white and 0.08);
 	// and how much of the day's sky lies in front of it, as in front of the sky's bodies (DrawTheSystemsBodies, dayShare): through twilight
 	// from 0 at its end to 1 as far over the horizon, and none under a black hole, whose sky is a night at any height
 	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
@@ -3347,8 +3348,10 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 	p[4] = sunWay[0];
 	p[5] = sunWay[1];
 	p[6] = sunWay[2];
-	p[7] = 0.08f;
-	p[8] = p[9] = p[10] = 1.0f;
+	p[7] = 0.02f;
+	p[8] = (float)systemNow.bodies[systemSun].red / 255.0f;
+	p[9] = (float)systemNow.bodies[systemSun].green / 255.0f;
+	p[10] = (float)systemNow.bodies[systemSun].blue / 255.0f;
 	p[11] = dayShare;
 	p[12] = skyUp[0];
 	p[13] = skyUp[1];
