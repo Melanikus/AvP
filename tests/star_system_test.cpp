@@ -1151,6 +1151,21 @@ static void TestTheSums()
 		wide.bodies[2] = MakeBody(StarSystem::kPlanet, "THE MAP", 1, 5000, 100, 100, 100, 150000, 1000000, 1000, 0, 0, 0, 0);
 		Check(Readable(wide) && StarSystem::SunOf(wide) == 1, "a map near the smaller star of a wide pair: that near star is its sun, not the wide far one");
 
+		// the same system with the map elsewhere (a ship as the home): an eye 3,000,000 km from the wide star is lit most by it; one 3,000,000 km
+		// from the near star by that one; the body's own place when no eye is given
+		{
+			StarSystem::Way places[StarSystem::kMostBodies];
+
+			StarSystem::PlacesAt(wide, StarSystem::ClockAt(wide, 0), places);
+
+			StarSystem::Way const byTheWide = StarSystem::Plus(places[0], StarSystem::Way { 3000000.0, 0.0, 0.0 });
+			StarSystem::Way const byTheNear = StarSystem::Plus(places[1], StarSystem::Way { 3000000.0, 0.0, 0.0 });
+
+			Check(StarSystem::SunOf(wide, &byTheWide) == 0, "an eye 3,000,000 km from the wide star: it is the sun, whatever body the record's map stands on");
+			Check(StarSystem::SunOf(wide, &byTheNear) == 1, "an eye 3,000,000 km from the near star: that one is the sun");
+			Check(StarSystem::SunOf(wide, nullptr) == StarSystem::SunOf(wide), "no eye given: the body's own place, as before");
+		}
+
 		// a small hot star (700,000 km, 10,000 K) and a big cool one (1,500,000 km, 3,000 K), a close pair, the map 150,000,000 km off:
 		// the small one gives 27 times the light
 		StarSystem::System hot;
