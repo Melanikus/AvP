@@ -153,17 +153,20 @@ static const float kCloudSize    = 0.85f;    // raised from 0.45 (asked for 2026
 static const float kCloudSecond  = 2.3f;
 static const float kCloudWhite   = 2.2f;
 static const float kCloudFrom    = 0.18f;
-static const float kCloudEdge    = 0.22f;
+static const float kCloudEdge    = 0.60f;    // was 0.22 (2026-12-14, a fix): soft edges, so a bank reads as thin cloud drifting by, not a cut-out
 static const float kCloudMoreBlack = 0.03f;
-static const float kCloudHides   = 0.85f;
+static const float kCloudHides   = 0.35f;    // was 0.85 (2026-12-14, a fix, the same): a bank dims the glow behind it, never darkens it to a hole
 static const float kCloudLit     = 0.10f;
 static const float kCloudBySun   = 0.2f;
 static const float kCloudLobe    = 3.0f;
 
 // THE PICTURE AS A MASK (asked for the same night: "use the texture black and white version for an alpha map ... the thicker the
 // atmosphere the stronger black is vs white"). The cloud picture is white cloud on a dark sky. Where both readings are white
-// cloud there is a bank, with a fairly hard edge (kCloudEdge wide); everywhere else the star shows at its full brightness
+// cloud there is a bank, with a soft edge (kCloudEdge wide); everywhere else the star shows at its full brightness
 // (BanksFromPicture turns the readings over for this; the white is the cloud, ruled 2026-12-06).
+// (Changed 2026-12-14, a fix: with a hard edge and 85% hidden, the banks cut dark shapes out of a black hole's wide glow that moved and
+// changed shape, seen as "harder/weird shadows" and "like a moving blur on top of the clouds"; the pick relayed that day: "Softer and
+// fainter". The drift is the sky clouds' own, so it is left as it is.)
 // A thicker lattice has more of the sky under banks (kCloudMoreBlack more of the picture counts as cloud for each tenfold) and
 // darker ones: a bank hides kCloudThinnest of kCloudHides at no thickness and kCloudByThick more for each tenfold.
 static const float kCloudThinnest = 0.45f;
