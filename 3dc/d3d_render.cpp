@@ -792,6 +792,7 @@ static void EarlyFlush_Say()
 }
 static void ToyShadows_Draw();
 static void DrawTheSun();
+static void DrawTheSkyBehindTheEditor();
 static bool SunIsDrawnThisFrame();
 static bool GunSunIsLitThisFrame();
 static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);
@@ -1138,6 +1139,7 @@ static bool ExecuteBuffer()
 		}
 
 		DrawTheSun();
+		DrawTheSkyBehindTheEditor();   // the level editor's classic-lit views: the sun and the bodies on the sky (never in the game)
 		DrawTheKeptMarks();   // the level editor's marks under AvPx's lighting, after the lights and the sun (R_SetEditorTintLook): none in the game
 	}
 
@@ -10077,6 +10079,8 @@ static IDirect3DStateBlock9 *savedCardSettings = 0;
 // The picture other marines' lamp beams are added up in, before it goes onto the screen once: see DrawLampBeams. Made when first needed, at the
 // screen's size.
 static IDirect3DTexture9 *lampBeamTexture = 0;
+static IDirect3DTexture9 *editorDrawnTexture = 0;     // what the level editor's view has drawn (DrawTheSkyBehindTheEditor)
+static IDirect3DSurface9 *editorDrawnSurface = 0;
 static IDirect3DSurface9 *lampBeamSurface = 0;
 static bool lampBeamPictureFailed = false;
 
@@ -10088,6 +10092,8 @@ static void ReleaseShadowPictures()
 	ToyRelease(toyDepthTexture);
 	ToyRelease(lampBeamSurface);
 	ToyRelease(lampBeamTexture);
+	ToyRelease(editorDrawnSurface);
+	ToyRelease(editorDrawnTexture);
 	SurfacePictures_Release();
 	PixelLights_Release();
 	SunLight_Release();
@@ -14227,6 +14233,103 @@ static void DrawTheSun()
 		SunLight_Draw(device, toyDepthTexture);
 		savedCardSettings->Apply();
 	}
+}
+
+// THE SUN AND THE BODIES BEHIND THE LEVEL EDITOR'S VIEWS (added 2026-12-14 for the AvP port; a fix, reported that day with a star system's level:
+// from its front window "no suns or planets in sight ... only background sphere with nebula and star field"). The editor draws its screens with the
+// classic lighting, where the sun's pass never runs (SunIsDrawnThisFrame), so the system's sun and bodies were missing from them. Here the same
+// pass runs on those frames, reading a picture of what is drawn in place of the surface pictures: black with alpha 1 wherever the level wrote
+// depth, 0 on the sky. Black takes no light from the sun, so the walls stay as the editor draws them, and only the sky gets the sun, the bodies
+// and the sky's colour. Never in the game, which sets no editorSkyBehind (R_SetEditorSkyBehind)
+static void DrawTheSkyBehindTheEditor()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	if (!editorSkyBehind || editorLaterViewThisFrame || !SunLight_SkyBodiesUp() || SunIsDrawnThisFrame() || !device || !PixelLights_Ready(device)
+	    || !ToyMakeTargets(device))
+	{
+		return;
+	}
+
+	IDirect3DSurface9 *screen = 0;
+	D3DVIEWPORT9 viewport;
+
+	if (FAILED(device->GetViewport(&viewport)) || FAILED(device->GetRenderTarget(0, &screen)))
+	{
+		return;
+	}
+
+	if (!editorDrawnSurface)
+	{
+		D3DSURFACE_DESC size;
+
+		if (FAILED(screen->GetDesc(&size))
+		    || FAILED(device->CreateTexture(size.Width, size.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &editorDrawnTexture, NULL))
+		    || FAILED(editorDrawnTexture->GetSurfaceLevel(0, &editorDrawnSurface)))
+		{
+			ToyRelease(editorDrawnSurface);
+			ToyRelease(editorDrawnTexture);
+			screen->Release();
+			return;
+		}
+	}
+
+	if (SUCCEEDED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
+	{
+		// how far each pixel is, for the sky's haze: 0 everywhere, so no air's haze is put on the walls
+		device->SetRenderTarget(0, toyDepthSurface);
+		device->SetViewport(&viewport);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0x00000000, 1.0f, 0);
+
+		device->SetRenderTarget(0, editorDrawnSurface);
+		device->SetViewport(&viewport);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0x00000000, 1.0f, 0);
+
+		// one rectangle at the far end of the depth, kept only where something was drawn nearer (the far end is what the frame's clearing left)
+		struct Corner
+		{
+			float x, y, z, rhw;
+			D3DCOLOR colour;
+		};
+		float const left = (float)viewport.X - 0.5f, top = (float)viewport.Y - 0.5f;
+		float const right = left + (float)viewport.Width, bottom = top + (float)viewport.Height;
+		Corner const corners[4] = { { left, top, 1.0f, 1.0f, 0xFF000000 }, { right, top, 1.0f, 1.0f, 0xFF000000 },
+		                            { left, bottom, 1.0f, 1.0f, 0xFF000000 }, { right, bottom, 1.0f, 1.0f, 0xFF000000 } };
+
+		device->SetVertexShader(NULL);
+		device->SetPixelShader(NULL);
+		device->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+		device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+		device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+		device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+		device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+		device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+		device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+		device->SetRenderState(D3DRS_ZFUNC, D3DCMP_GREATER);
+		device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+		device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(Corner));
+
+		device->SetRenderTarget(0, screen);
+		device->SetViewport(&viewport);
+		savedCardSettings->Apply();
+
+		if (SUCCEEDED(savedCardSettings->Capture()))
+		{
+			PixelLights_SkyOnly(editorDrawnTexture);
+			SunLight_Draw(device, toyDepthTexture);
+			PixelLights_SkyOnly(0);
+			savedCardSettings->Apply();
+		}
+	}
+
+	screen->Release();
 }
 
 // SUN with a place, and SUNTIME, put the sun somewhere, and a running day or show of suns (SUNDAY, SUNSHOW) would move it away again at
