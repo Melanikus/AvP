@@ -96,6 +96,10 @@ texID_t Tex_AddTexture     (const std::string &textureName, r_Texture texture, u
 // edgeCell: for a sheet of small pictures, the size of its squares, so a see-through texel never takes a colour from the next one
 // (rim_edges.h). 0, for every single picture. Added 2026-11-11 by Melanikus for the AvP port.
 texID_t Tex_CreateFromRIM  (const std::string &fileName, uint32_t edgeCell = 0);
+// The same for a file that has to be opened by a whole path (the level editor's own copy of our pictures, planet_picture.h THE SECOND FOLDER): it is
+// opened at path, but the texture is named name, and its words, if it is refused, say said. A whole path holds folder names of the player's own (the
+// Windows user's name among them), and players paste the log, so the words never hold it. Added 2026-12-14 by Melanikus for the AvP port.
+texID_t Tex_CreateFromRIMAt(const std::string &path, const std::string &name, const std::string &said);
 texID_t Tex_CreateWithCopies (const std::string &textureName, uint32_t side, uint32_t levels);
 texID_t Tex_CreateDxt5WithCopies (const std::string &textureName, uint32_t width, uint32_t height, uint32_t levels);
 bool Tex_LockCopy   (texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch);

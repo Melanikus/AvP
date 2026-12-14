@@ -11,7 +11,8 @@
 // byte; each picture is looked for once a level and said once; the level's allowance of 16 runs out, says so once, and starts again at the
 // level's end; every refusal leaves nothing behind on the card; and the size is asked before a byte of a file is read. The second folder
 // (added 2026-12-14): the editor's own copy is read only when the game's folder has none, said as the editor's own and checked the same way;
-// with none named, as the game names none, it is never read; and only our own names, and only a whole folder, are taken. Then, read from
+// with none named, as the game names none, it is never read; and only our own names, and only a whole folder, are taken (a name or a folder
+// ending in a '.', or a "." folder, is not ours: Windows would read another name). The clouds' words never hold the editor's folder. Then, read from
 // the game's own source, as only the real game runs it: the star system's drawing asks for each planet's or moon's picture as it draws
 // it and as the level's system is put on, it is the body's wrap: the sky's pass puts it on s3, and the shader wears it round the ball.
 //
@@ -866,13 +867,14 @@ static void CheckTheSecondFolder()
 		"a DXT1 file in the editor's folder is refused as the game's would be, with nothing on the card");
 
 	// NOT OUR NAME, NEVER LOOKED FOR THERE: each of these would find a file in the editor's folder if it were let through (Windows takes the
-	// case, a \ for a / and a doubled /), and none is
+	// case, a \ for a / and a doubled /, and drops a '.' that ends a name or a folder's name, and a "." folder), and none is
 	WriteAt(tools + "graphics/x.dds", toolsCopy);
 	AvPxPictureFile const ours = AvPxPictures_Where(p4);
 	Check(ours.editorsOwn && ours.there && ours.path == tools + p4, "our own name, the game's folder without it: the editor's copy, by its whole path");
 
 	char const *const notOurs[] = { "graphics/AvPx/../x.dds", "graphics/avpx/planets/p4.dds", "graphics/AvPx/planets\\p4.dds", "graphics/AvPx//planets/p4.dds",
-		"graphics/AvPx/planets/p4.dds/", "graphics/AvPx/planets/p4.dds ", "graphics/AvPx/planets/p4.dds:x", "graphics/AvPx/", "graphics/AvP", "" };
+		"graphics/AvPx/planets/p4.dds/", "graphics/AvPx/planets/p4.dds ", "graphics/AvPx/planets/p4.dds:x", "graphics/AvPx/", "graphics/AvP", "",
+		"graphics/AvPx/planets/p4.dds.", "graphics/AvPx/planets./p4.dds", "graphics/AvPx/./planets/p4.dds" };
 	bool noneThere = true;
 
 	for (char const *name : notOurs)
@@ -881,7 +883,8 @@ static void CheckTheSecondFolder()
 		noneThere = noneThere && !where.editorsOwn && where.path == name;
 	}
 
-	Check(noneThere, "a .. part, another case, a \\, a doubled /, a closing /, a space, a colon, the folder alone or less: none is looked for in the editor's folder");
+	Check(noneThere, "a .. part, another case, a \\, a doubled /, a closing /, a space, a colon, the folder alone or less, a closing '.' on the name or on "
+		"a folder, a \".\" folder: none is looked for in the editor's folder");
 
 	// A FOLDER THAT ISN'T WHOLE, or has a letter Windows couldn't give: no second folder at all, and the one before is forgotten
 	char const *const notWhole[] = { "tools\\", "\\tools\\", "C:tools\\", "", "C:\\" };
@@ -955,6 +958,10 @@ static void CheckTheGame()
 	std::string const hud = ReadSourceFile("3dc/avp/win95/d3d_hud.cpp");
 	Check(hud.find("AvPxPictures_Where(kSkyCloudsFile)") != std::string::npos && hud.find("Tex_CreateFromRIM(kSkyCloudsFile)") == std::string::npos,
 		"our sky's clouds are read in the same order, the game's folder's copy first, and never by their name alone");
+	// and the words a refused copy gets name it by our own name: the editor's copy's whole path holds the Windows user's own folder names, and players
+	// paste the log (texture_manager_test makes Tex_CreateFromRIMAt refuse one and reads its words)
+	Check(hud.find("Tex_CreateFromRIMAt(clouds.path, kSkyCloudsFile, ") != std::string::npos && hud.find("Tex_CreateFromRIM(clouds.path") == std::string::npos,
+		"the clouds are opened by their path but named, and said, by our own name: a refused copy's words never hold the editor's folder");
 
 	// THE DRAWING (the star system's bodies on the sky: 3dc/sun_light.cpp, 3dc/pixel_lights.cpp, shaders/lightSkyBody.psh)
 	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");

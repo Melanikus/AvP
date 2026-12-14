@@ -318,7 +318,8 @@ static void TestTheGame()
 	std::string const manager = ReadSourceFile("3dc/TextureManager.cpp");
 	Check(Has(manager, "#include \"rim_edges.h\""), "TextureManager.cpp has it");
 
-	size_t const start = manager.find("texID_t Tex_CreateFromRIM(");
+	// the reading's body, which Tex_CreateFromRIM and Tex_CreateFromRIMAt share (2026-12-14)
+	size_t const start = manager.find("static texID_t CreateFromRIM(");
 	size_t const end = (start == std::string::npos) ? std::string::npos : manager.find("\n}\n", start);
 	std::string const fromRim = (end == std::string::npos) ? "" : manager.substr(start, end - start);
 

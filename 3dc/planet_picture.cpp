@@ -36,13 +36,16 @@ void AvPxPictures_SetSecondFolder(std::string const &folder)
 	secondFolder = folder;
 }
 
-// One of our own fixed names: graphics/AvPx/, then only plain letters, digits, '_', '-', '.' and '/', with no ".." and no empty part
+// One of our own fixed names: graphics/AvPx/, then only plain letters, digits, '_', '-', '.' and '/', with no ".." and no empty part, and no
+// part that starts or ends with a '.': Windows drops a '.' that ends a name or a folder's name, and reads a "." folder as none, so
+// "graphics/AvPx/planets/p4.dds." would open p4.dds
 static bool IsOurPictureName(std::string const &fileName)
 {
 	static char const kOurs[] = "graphics/AvPx/";
 
 	if (fileName.size() <= sizeof(kOurs) - 1 || fileName.compare(0, sizeof(kOurs) - 1, kOurs) != 0 || fileName.find("..") != std::string::npos
-		|| fileName.find("//") != std::string::npos || fileName.back() == '/')
+		|| fileName.find("//") != std::string::npos || fileName.back() == '/' || fileName.back() == '.' || fileName.find("/.") != std::string::npos
+		|| fileName.find("./") != std::string::npos)
 	{
 		return false;
 	}

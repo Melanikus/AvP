@@ -368,7 +368,9 @@ void LoadCommonTextures(void)
 	// THE SKY'S CLOUDS (d3d_hud.h): ours, the game's folder's copy, else the editor's own (THE SECOND FOLDER, planet_picture.h)
 	{
 		AvPxPictureFile const clouds = AvPxPictures_Where(kSkyCloudsFile);
-		SkyCloudsImageNumber = Tex_CreateFromRIM(clouds.path);
+		// opened by its path (the editor's copy is a whole one), named and said by our own name: the log never holds the editor's folder
+		std::string const said = std::string(kSkyCloudsFile) + (clouds.editorsOwn ? kAvPxPicturesEditorsOwn : "");
+		SkyCloudsImageNumber = Tex_CreateFromRIMAt(clouds.path, kSkyCloudsFile, said);
 		skyCloudsAreEditorsOwn = clouds.editorsOwn;
 	}
 	BurningImageNumber   = Tex_CreateFromRIM("graphics/Common/burn.RIM");
