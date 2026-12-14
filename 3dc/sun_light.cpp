@@ -122,6 +122,7 @@ static StarSystem::InTheSky systemSky[StarSystem::kMostBodies];
 static int systemSkyCount = 0;
 static double systemSunWidth = 0.0;   // how wide the sun looks, in degrees: its true width on the sky
 static double systemSunCovered = 0.0;   // how much of the sun's disc nearer bodies cover this moment, 0 to 1 (StarSystem::SunCovered)
+static bool systemBodiesOverlap = false;   // whether two bodies' drawn discs meet this moment (SunLight_BodiesOverlap)
 // EACH STAR'S COVER (PlaceFromTheSystem): how much of each star's disc nearer bodies cover, 0 to 1, by its place in systemSky (0 for a body
 // that is not a star); and the share of all the stars' light on the map left uncovered, 0 to 1 (1 with nothing covered, or no system)
 static double systemCovered[StarSystem::kMostBodies];
@@ -226,6 +227,7 @@ static void PlaceFromTheSystem()
 	placeHeight = -90.0f;
 	systemSunWidth = 0.0;
 	systemSunCovered = 0.0;
+	systemBodiesOverlap = false;
 
 	// THE COVER IS THE DRAWN ONE (ruled 2026-12-08: "the light on the map follows the same drawn overlap"; eclipse_sums.h): every cover
 	// below is measured with each star at the width it is drawn (DrawnWidthOf), so the share of a star's disc a body hides on the screen is
@@ -237,6 +239,30 @@ static void PlaceFromTheSystem()
 		drawnSky[which] = systemSky[which];
 		drawnSky[which].width = CoverWidthOf(systemSky[which]);
 		systemDrawnHalf[which] = drawnSky[which].width / 2.0;
+	}
+
+	// TWO BODIES ONE IN FRONT OF THE OTHER (2026-12-14; shaders/lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE): whether the discs of any
+	// two bodies the bodies' pass draws (every one but the sun, which is its own pass's; the pulsar too) meet on the screen, each at the width
+	// it is drawn (DrawnWidthOf). While they do, the frame is copied after the sun's pass, so the nearer one hides the farther one by day too
+	double drawnHalf[StarSystem::kMostBodies];
+
+	for (int which = 0; which < systemSkyCount; which++)
+	{
+		drawnHalf[which] = DrawnWidthOf(systemSky[which]) / 2.0 * StarSystem::kDegree;
+	}
+
+	for (int one = 0; one < systemSkyCount && !systemBodiesOverlap; one++)
+	{
+		for (int other = one + 1; other < systemSkyCount && !systemBodiesOverlap; other++)
+		{
+			StarSystem::InTheSky const &a = systemSky[one];
+			StarSystem::InTheSky const &b = systemSky[other];
+			double const reach = drawnHalf[one] + drawnHalf[other];
+			double const dot = a.way[0] * b.way[0] + a.way[1] * b.way[1] + a.way[2] * b.way[2];
+
+			// a way or a width that is not a number meets nothing: every comparison with it is false
+			systemBodiesOverlap = a.body != systemSun && b.body != systemSun && reach > 0.0 && acos(dot > 1.0 ? 1.0 : dot < -1.0 ? -1.0 : dot) < reach;
+		}
 	}
 
 	for (int which = 0; which < systemSkyCount; which++)
@@ -1065,6 +1091,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemClockHeld = false;
 	systemClockHeldAt = 0;
 	systemSunCovered = 0.0;
+	systemBodiesOverlap = false;
 	systemStarsLeft = 1.0;
 	systemPulsar = -1;
 	homeAir = -1;
@@ -1978,6 +2005,12 @@ static double DrawnWidthOf(const StarSystem::InTheSky &sky)
 float SunLight_SunCovered()
 {
 	return systemOn ? (float)systemSunCovered : 0.0f;
+}
+
+// Whether two bodies of the star system on the sky are drawn one in front of the other now (sun_light.h)
+bool SunLight_BodiesOverlap()
+{
+	return systemOn && systemBodiesOverlap;
 }
 
 // Whether a body of the star system hides a star of the level's night sky at this way from the eye (sun_light.h)

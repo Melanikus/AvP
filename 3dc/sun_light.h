@@ -1947,6 +1947,11 @@ bool SunLight_IsHole();
 // (3dc/pixel_lights.cpp, PixelLights_AddSun and PixelLights_AddSkyBodies; added 2026-12-08)
 float SunLight_SunCovered();
 
+// Whether the discs of two bodies of a star system on the sky meet on the screen this moment, each at the width it is drawn (the sun left out:
+// it has its own pass): while true, the frame is copied after the sun's pass too, so the nearer body hides the farther one by day as by night
+// (3dc/pixel_lights.cpp, PixelLights_AddSun; shaders/lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE; added 2026-12-14)
+bool SunLight_BodiesOverlap();
+
 // Whether a body of a star system on the sky hides a star of the level's night sky at this way from the eye (the game's world: x east,
 // y down, z north; any length), each body at the width the bodies' pass draws it (DrawTheSystemsBodies; added 2026-12-08). The starfield
 // leaves such a star out (kshape.cpp, RenderStarfield), so a body by day, whose face lets the air behind it through, never lets the stars

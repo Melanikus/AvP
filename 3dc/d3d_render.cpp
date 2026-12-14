@@ -2078,7 +2078,14 @@ void UpdateProjectionMatrix()
 {
 	// manually generate the perspective matrix as per http://msdn.microsoft.com/en-us/library/bb205350(VS.85).aspx
 	float fovY = D3DXToRadian(d3d.fieldOfView * CameraZoomScale);
-	float aspect = (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
+
+	// THE ASPECT IS THE BOX'S WHILE THE LEVEL EDITOR DRAWS INTO ONE (Modified 2026-12-14 for the AvP port): every view the editor draws in a box of
+	// its window (its 3D view, the Sky Map's ground inset) is set up again here before it is drawn (TranslationSetup), and this took the whole
+	// window's width to height, so a box of another shape drew its world and its sky stretched: a round planet in a 606 by 454 inset of an 1800
+	// by 720 window came out 0.53 as wide as tall (1.335 over 2.5). The box's own shape now, as R_SetEditorMainViewport sets it; the game itself never draws
+	// into a box, so a player's view is the window's as before
+	bool const inABox = editorMainBoxOn && editorMainBox[2] > 0 && editorMainBox[3] > 0;
+	float aspect = inABox ? (float)editorMainBox[2] / (float)editorMainBox[3] : (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
 	float yScale = cot(fovY/2.0f);
 
 	float originalYScale = yScale;
