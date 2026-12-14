@@ -310,9 +310,10 @@ foreach ($line in $gameFiles) {
     # A line names a plain file inside the folder: parts of letters, digits, _ . - and spaces, between /, each starting with a letter,
     # a digit or _. So no drive, no root, no way out with .., and nothing PowerShell would read as a wildcard. And it's one of the game
     # files' own kinds (.rif, .rim, .ffl) in one of their own folders, or the echo sense's click, sound/echo_click.wav, by that exact name
-    # and no other sound (added 2026-12-03 for the AvP port), so a line can't name the notes, a shader or the program and have it written
-    # over, since the game files are copied in last.
-    if ($hash -cnotmatch '^[0-9a-f]{64}$' -or "$name" -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_ .-]*(/[A-Za-z0-9_][A-Za-z0-9_ .-]*)*$' -or ("$name" -notmatch '(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|rim|ffl)$' -and "$name" -cne 'sound/echo_click.wav')) {
+    # and no other sound (added 2026-12-03 for the AvP port), or a planet's or a moon's picture, graphics/AvPx/planets/<name>.dds, with a
+    # name the game allows (1 to 31 of a-z, 0-9 and -: star_system.h's PictureNameIsGood) and no .dds anywhere else (added 2026-12-14 for
+    # the AvP port), so a line can't name the notes, a shader or the program and have it written over, since the game files are copied in last.
+    if ($hash -cnotmatch '^[0-9a-f]{64}$' -or "$name" -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_ .-]*(/[A-Za-z0-9_][A-Za-z0-9_ .-]*)*$' -or ("$name" -notmatch '(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|rim|ffl)$' -and "$name" -cne 'sound/echo_click.wav' -and "$name" -cnotmatch '^graphics/AvPx/planets/[a-z0-9-]{1,31}\.dds$')) {
         throw "package-files/SHA256SUMS.txt has a line that isn't a hash and a file in the folder: $line"
     }
 

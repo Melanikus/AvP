@@ -203,9 +203,10 @@ foreach ($line in $gameFiles)
     # A line names a plain file inside the game folder: parts of letters, digits, _ . - and spaces, between /, each starting with a
     # letter, a digit or _. So no drive, no root, no way out with .., and nothing PowerShell would read as a wildcard. And it's one of the
     # game files' own kinds (.rif, .rim, .ffl) in one of their own folders (avp_huds, graphics, MelPyth), or the echo sense's click,
-    # sound/echo_click.wav, by that exact name and no other sound (added 2026-12-03 for the AvP port), so it can't stand for the notes,
-    # a shader or the program.
-    if ($hash -cnotmatch '^[0-9a-f]{64}$' -or "$name" -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_ .-]*(/[A-Za-z0-9_][A-Za-z0-9_ .-]*)*$' -or ("$name" -notmatch '(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|rim|ffl)$' -and "$name" -cne 'sound/echo_click.wav'))
+    # sound/echo_click.wav, by that exact name and no other sound (added 2026-12-03 for the AvP port), or a planet's or a moon's picture,
+    # graphics/AvPx/planets/<name>.dds, with a name the game allows (1 to 31 of a-z, 0-9 and -) and no .dds anywhere else (added
+    # 2026-12-14 for the AvP port), so it can't stand for the notes, a shader or the program.
+    if ($hash -cnotmatch '^[0-9a-f]{64}$' -or "$name" -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_ .-]*(/[A-Za-z0-9_][A-Za-z0-9_ .-]*)*$' -or ("$name" -notmatch '(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|rim|ffl)$' -and "$name" -cne 'sound/echo_click.wav' -and "$name" -cnotmatch '^graphics/AvPx/planets/[a-z0-9-]{1,31}\.dds$'))
     {
         Stop-Release "package-files/SHA256SUMS.txt has a line that isn't a hash and a file in the game folder: $line"
     }
@@ -250,6 +251,90 @@ foreach ($item in @(Get-ChildItem -LiteralPath $gameFolder -Recurse -Force))
     {
         Stop-Release "package-files/$name isn't on package-files/SHA256SUMS.txt"
     }
+}
+
+# THE PICTURES THE GAME ASKS FOR (added 2026-12-14 for the AvP port). The list above says what goes in, but not that it is everything the
+# game reads, so a picture left off the list with its file would still pass. Here the game's own code says: every name in kShippedNames
+# (3dc/star_picture_nearest.h) has to be on the list as graphics/AvPx/planets/<name>.dds, every such picture on the list has to be one of
+# those names, and the sky's clouds, kSkyCloudsFile (3dc/avp/win95/d3d_hud.h), has to be on the list too. The list's own check above has
+# then already found each one in the package, byte for byte. A commit whose game has no star system yet has no kShippedNames, and then
+# nothing is asked of it, which is said below. A header that is there but can't be read as a plain list of names is a refusal, never a pass.
+$shippedHeader = Join-Path $Repository '3dc/star_picture_nearest.h'
+$listedPictures = @($listedGameFiles.Keys | Where-Object { $_ -like 'graphics/avpx/planets/*' })
+
+if (Test-Path -LiteralPath $shippedHeader -PathType Leaf)
+{
+    $shippedNames = @()
+    $inList = $false
+
+    foreach ($sourceLine in @(Get-Content -LiteralPath $shippedHeader))
+    {
+        $code = ($sourceLine -replace '//.*$', '').Trim()
+
+        if (-not $inList)
+        {
+            $inList = $code -cmatch '\bkShippedNames\[\]\s*=\s*$'
+            continue
+        }
+
+        if ($code -ceq '' -or $code -ceq '{') { continue }
+        if ($code -ceq '};') { $inList = $false; break }
+        if ($code -cnotmatch '^"([a-z0-9-]{1,31})",?$') { Stop-Release "3dc/star_picture_nearest.h's kShippedNames has a line this check can't read: $code" }
+
+        $shippedNames += $Matches[1]
+    }
+
+    if ($inList -or $shippedNames.Count -eq 0)
+    {
+        Stop-Release "3dc/star_picture_nearest.h's kShippedNames couldn't be read: no names, or no end"
+    }
+
+    foreach ($shipped in $shippedNames)
+    {
+        if (-not $listedGameFiles.ContainsKey("graphics/avpx/planets/$shipped.dds"))
+        {
+            Stop-Release "the game asks for graphics/AvPx/planets/$shipped.dds (kShippedNames), and package-files/SHA256SUMS.txt doesn't list it"
+        }
+    }
+
+    foreach ($picture in $listedPictures)
+    {
+        if ($shippedNames -cnotcontains ($picture -replace '^graphics/avpx/planets/', '' -replace '\.dds$', ''))
+        {
+            Stop-Release "package-files/$picture is listed, and the game never asks for it (it isn't in kShippedNames)"
+        }
+    }
+
+    Write-Host "The game's pictures: all $($shippedNames.Count) of kShippedNames are listed, and in the package"
+}
+else
+{
+    Write-Host "The game's pictures: this commit has no 3dc/star_picture_nearest.h (no star system yet), so no planet picture is asked for; $($listedPictures.Count) are listed"
+}
+
+$hudHeader = Join-Path $Repository '3dc/avp/win95/d3d_hud.h'
+$cloudsLine = @(if (Test-Path -LiteralPath $hudHeader -PathType Leaf) { Get-Content -LiteralPath $hudHeader | Where-Object { $_ -cmatch '\bkSkyCloudsFile\[\]' } })
+$cloudsName = '\bkSkyCloudsFile\[\]\s*=\s*"(graphics/AvPx/sky/[A-Za-z0-9_-]+\.rim)";'
+
+if ($cloudsLine.Count -gt 1 -or ($cloudsLine.Count -eq 1 -and $cloudsLine[0] -cnotmatch $cloudsName))
+{
+    Stop-Release "3dc/avp/win95/d3d_hud.h's kSkyCloudsFile couldn't be read as one file name"
+}
+
+if ($cloudsLine.Count -eq 1)
+{
+    $clouds = [regex]::Match($cloudsLine[0], $cloudsName).Groups[1].Value
+
+    if (-not $listedGameFiles.ContainsKey($clouds.ToLower()))
+    {
+        Stop-Release "the game asks for $clouds (kSkyCloudsFile), and package-files/SHA256SUMS.txt doesn't list it"
+    }
+
+    Write-Host "The sky's clouds: $clouds is listed, and in the package"
+}
+else
+{
+    Write-Host "The sky's clouds: this commit's game names no kSkyCloudsFile, so no cloud picture is asked for"
 }
 
 # The list of hashes is what someone checks their copy against, so every file has to be on it, and every line has to be right.
