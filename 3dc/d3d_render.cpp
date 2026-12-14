@@ -12903,6 +12903,106 @@ void R_SetEditorWorldTrianglesSlot(int slot, const EditorWorldTriangle *triangle
 	}
 }
 
+// THE EDITOR'S PICTURES (R_SetEditorPicture; added 2026-12-14 for the AvP port): each kept as given, and on the card while it is drawn. The card's copy is let go
+// with the card's other things on a reset or at the end (ReleaseEditorPictures) and made again from the kept copy when next drawn
+struct EditorPicture
+{
+	std::vector<unsigned int> argb;
+	int width = 0;
+	int height = 0;
+	IDirect3DTexture9 *onCard = nullptr;
+};
+
+static EditorPicture editorPictures[kEditorMostPictures];
+
+bool R_SetEditorPicture(int number, const unsigned int *argb, int width, int height)
+{
+	if (number < 0 || number >= kEditorMostPictures)
+	{
+		return false;
+	}
+
+	bool const none = !argb || width <= 0 || height <= 0;
+
+	if (!none && (width > kEditorPictureMostSide || height > kEditorPictureMostSide))
+	{
+		return false;
+	}
+
+	EditorPicture &picture = editorPictures[number];
+	size_t const count = none ? 0 : (size_t)width * (size_t)height;
+
+	// the same picture as the one kept: nothing to send again
+	if (!none && picture.width == width && picture.height == height && memcmp(picture.argb.data(), argb, count * sizeof(unsigned int)) == 0)
+	{
+		return true;
+	}
+
+	if (picture.onCard)
+	{
+		picture.onCard->Release();
+		picture.onCard = nullptr;
+	}
+
+	picture.argb.assign(argb, argb + count);
+	picture.width = none ? 0 : width;
+	picture.height = none ? 0 : height;
+	return true;
+}
+
+// Before the card is reset, and at the end (ReleaseVolatileResources, d3_func.cpp): the card's copies go; the kept ones stay, to be sent again
+void ReleaseEditorPictures()
+{
+	for (EditorPicture &picture : editorPictures)
+	{
+		if (picture.onCard)
+		{
+			picture.onCard->Release();
+			picture.onCard = nullptr;
+		}
+	}
+}
+
+// The picture with this number on the card, sent there first if it isn't; null for none (no such picture, or the card refused it: the triangles are then drawn in
+// their own colour)
+static IDirect3DTexture9 *EditorPictureOnCard(LPDIRECT3DDEVICE9 device, int number)
+{
+	if (number < 0 || number >= kEditorMostPictures)
+	{
+		return nullptr;
+	}
+
+	EditorPicture &picture = editorPictures[number];
+
+	if (picture.onCard || picture.width <= 0 || picture.height <= 0)
+	{
+		return picture.onCard;
+	}
+
+	D3DLOCKED_RECT rows;
+
+	if (FAILED(device->CreateTexture(picture.width, picture.height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &picture.onCard, NULL)))
+	{
+		picture.onCard = nullptr;
+		return nullptr;
+	}
+
+	if (FAILED(picture.onCard->LockRect(0, &rows, NULL, 0)))
+	{
+		picture.onCard->Release();
+		picture.onCard = nullptr;
+		return nullptr;
+	}
+
+	for (int y = 0; y < picture.height; y++)
+	{
+		memcpy((unsigned char *)rows.pBits + (size_t)y * rows.Pitch, &picture.argb[(size_t)y * picture.width], (size_t)picture.width * sizeof(unsigned int));
+	}
+
+	picture.onCard->UnlockRect(0);
+	return picture.onCard;
+}
+
 // The level editor's filled triangles (R_SetEditorWorldTriangles): the same sums and the same card settings as DrawEditorWorldLines, with a triangle list in place of the line list
 static void DrawEditorWorldTriangles()
 {
@@ -12924,6 +13024,7 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 	{
 		EditorWorldTriangle const &triangle = triangles[i];
 		int const at[3][3] = { { triangle.x0, triangle.y0, triangle.z0 }, { triangle.x1, triangle.y1, triangle.z1 }, { triangle.x2, triangle.y2, triangle.z2 } };
+		float const onPicture[3][2] = { { triangle.u0, triangle.v0 }, { triangle.u1, triangle.v1 }, { triangle.u2, triangle.v2 } };
 
 		for (int corner = 0; corner < 3; corner++)
 		{
@@ -12936,8 +13037,8 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 			made.z = ViewMatrix[8] * x + ViewMatrix[9] * y + ViewMatrix[10] * z + ViewMatrix[11];
 			made.color = triangle.colour | 0xFF000000u;
 			made.specular = RGBA_MAKE(0, 0, 0, 0);
-			made.u = 0.0f;
-			made.v = 0.0f;
+			made.u = (triangle.picture >= 0) ? onPicture[corner][0] : 0.0f;
+			made.v = (triangle.picture >= 0) ? onPicture[corner][1] : 0.0f;
 			vertices.push_back(made);
 		}
 	}
@@ -12992,12 +13093,36 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 		int const group = triangles[first].group;
 		size_t last = first + 1;
 
-		while (last < total && triangles[last].group == group)
+		// and one picture (EditorWorldTriangle picture): a run is drawn with one picture on the card, or none
+		while (last < total && triangles[last].group == group && triangles[last].picture == triangles[first].picture)
 		{
 			last++;
 		}
 
 		IDirect3DQuery9 *query = 0;
+
+		// a run with a picture: each pixel the picture's colour times the triangle's, the picture read smoothly and repeated past its edges, as the game's sky
+		// draws a ship's (sun_light.cpp DrawTheShips). With none, or one the card refused, the triangle's own colour, as before
+		IDirect3DTexture9 *const picture = EditorPictureOnCard(device, triangles[first].picture);
+
+		device->SetTexture(0, picture);
+
+		if (picture)
+		{
+			device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+			device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+			device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+			device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+			device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+			device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+		}
+		else
+		{
+			device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+			device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+		}
 
 		// a solid model's own run writes its depth (renderer.h kEditorSolidGroup); the others are drawn without
 		device->SetRenderState(D3DRS_ZWRITEENABLE, group == kEditorSolidGroup ? TRUE : FALSE);

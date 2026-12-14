@@ -498,6 +498,8 @@ bool ReleaseVolatileResources()
 
 	extern void ReleaseEditorGroupQueries();
 	ReleaseEditorGroupQueries();   // the editor's occlusion queries (R_SetEditorWorldTriangles groups): default-pool, outstanding between frames
+	extern void ReleaseEditorPictures();
+	ReleaseEditorPictures();   // the editor's pictures on the card (R_SetEditorPicture): made again from their kept copies when next drawn
 	FrameTiming_Release();
 	ShadowCapture_GiveUp();
 	extern void ToyShadows_ReleaseTargets();
