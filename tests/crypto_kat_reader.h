@@ -43,7 +43,7 @@ class KatParser
 public:
 	explicit KatParser(std::string const &text) : text_(text), at_(0) {}
 
-	bool ReadFile(KatFile &file)
+	bool ReadKatFile(KatFile &file)
 	{
 		bool havePrimitive = false, haveSource = false, haveAbout = false, haveCount = false, haveCases = false;
 		size_t count = 0;
@@ -318,7 +318,7 @@ inline bool KatRead(std::string const &top, std::string const &name, KatFile &fi
 
 	KatParser parser(text);
 
-	if (!parser.ReadFile(file))
+	if (!parser.ReadKatFile(file))
 	{
 		why = "tests/crypto-kat/" + name + ", " + parser.Why();
 		return false;

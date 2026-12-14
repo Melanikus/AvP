@@ -664,3 +664,65 @@ jobs:
           if [ "$looked" -eq 0 ]; then echo "::error::No C or C++ files were found to look in"; exit 1; fi
           echo "Looked in $looked C and C++ files. Lines written this way: $found"
           if [ "$found" -gt 0 ]; then echo "CODING-STANDARD.md, rule 1, says why, and how to write it instead"; exit 1; fi
+
+      # Snyk Code joins C++ functions by NAME across the whole repository, so a function of ours with a Windows file call's name turns every
+      # one of the game's calls of that Windows function into a call of ours. In the editor, a test's "static bool ReadFile(char const *path,
+      # ...)" that opens the path made every Windows ReadFile there a path traversal: 436 findings on 2026-11-29 and 482 on 2026-12-12, all in
+      # files the change never touched (a WriteFile did the same, 83, on 2026-11-27). The game had six test helpers named this way until
+      # 2026-12-12 (ReadFile in tests/crypto_kat_reader.h, no_ogg_test.cpp, settings_file_test.cpp and smart_sight_test.cpp; WriteFile in
+      # rim_test.cpp and smacker_encoder_test.cpp), now named for what they do. This refuses a function DEFINED or declared with such a name;
+      # calling the Windows ones is fine. A definition has a type before its name on the same line ("static bool ReadFile(",
+      # "HANDLE Level::CreateFileW(", "template <typename T> bool CopyFile("), or starts a line with its name (its type on the line before).
+      # A call never has a type before it ("if (!ReadFile(", "ok = WriteFile(", "ReadFile(h, ...);"), and a line that starts with return,
+      # else or case is a call. The editor's checks.yml has the same check (added there 2026-12-12); this one reads the files the way the
+      # step above does. Tried 2026-12-12 on the game before the helpers were renamed: the six, and nothing else, among its 292 lines that
+      # call or define one of these names.
+      - name: Refuse a function of ours named like a Windows file call
+        shell: bash
+        env:
+          LC_ALL: C
+        run: |
+          # The same kinds of file as the count in snyk.yml
+          types='\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|inl|ipp|tpp|inc)$'
+          names='(ReadFile|WriteFile|CreateFile|DeleteFile|CopyFile|MoveFile)(A|W|Ex|ExA|ExW|2)?'
+          # a type: a name (std::vector<char> too) or a template's <...> alone; then spaces, a * or an &, or both
+          type='([A-Za-z_][A-Za-z0-9_:]*(<[^()]*>)?|<[^()]*>)'
+          gap='([[:space:]]+([*&]|\*\*)?[[:space:]]*|([*&]|\*\*)[[:space:]]*)'
+          # a definition: one type or more, then the name (a class's or a namespace's too, "Level::"), then "("; or the name at the very start
+          # of a line, its type on the line before
+          defined="^[[:space:]]*(${type}${gap})+([A-Za-z_][A-Za-z0-9_]*::)?${names}[[:space:]]*\(|^${names}[[:space:]]*\("
+          # grep -n puts the line's number and a colon first: a line that then starts with one of these words is a call
+          call='^[0-9]+:[[:space:]]*(return|else|case|throw|new|delete|co_return|co_yield)[^A-Za-z0-9_]'
+          looked=0
+          found=0
+
+          # git gives the names with a zero byte after each, so a name with a space or a line end in it stays whole, and a name is never
+          # read as part of a line (a file named "a:1:return b.cpp" can't make a definition look like a call)
+          while IFS= read -r -d '' file; do
+            looked=$((looked + 1))
+
+            # grep gives back 0 when it found a line, 1 when it didn't, and more when it couldn't read the file
+            said=0
+            lines=$(grep -naE -- "$defined" "$file") || said=$?
+            if [ "$said" -gt 1 ]; then echo "::error::Couldn't read a C or C++ file to look in it"; exit 1; fi
+            if [ "$said" -eq 1 ]; then continue; fi
+            said=0
+            lines=$(grep -avE -- "$call" <<< "$lines") || said=$?
+            if [ "$said" -gt 1 ]; then echo "::error::Couldn't sort the calls from the definitions"; exit 1; fi
+            if [ "$said" -eq 1 ]; then continue; fi
+
+            # The file's name, written the way GitHub asks in a note, as the step above does; a log line starts with our own words
+            note=${file//%/%25}; note=${note//$'\r'/%0D}; note=${note//$'\n'/%0A}; note=${note//:/%3A}; note=${note//,/%2C}
+            while IFS= read -r hit; do
+              found=$((found + 1))
+              number=${hit%%:*}
+              text=${hit#*:}
+              echo "Found in ${file//[$'\r\n']/ }, line $number: ${text//$'\r'/}"
+              echo "::error file=$note,line=$number,title=Snyk Code joins functions by name::A function of ours is named like a Windows file call (ReadFile, WriteFile, CreateFile, DeleteFile, CopyFile or MoveFile), so Snyk Code reads every Windows call of that name as a call of this one. Give it a name of its own, one used nowhere else."
+            done <<< "$lines"
+          done < <(git ls-files -z | grep -ziE "$types")
+
+          # Nothing to look in would mean this looked at nothing, not that all is well
+          if [ "$looked" -eq 0 ]; then echo "::error::No C or C++ files were found to look in"; exit 1; fi
+          echo "Looked in $looked C and C++ files. Functions of ours named like a Windows file call: $found"
+          if [ "$found" -gt 0 ]; then exit 1; fi
