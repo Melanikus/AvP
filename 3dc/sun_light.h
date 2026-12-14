@@ -1923,6 +1923,46 @@ namespace SunSums
 		way[2] = view[8] * wayToSun[0] + view[9] * wayToSun[1] + view[10] * wayToSun[2];
 	}
 
+	// A BODY'S FACE ON THE SKY (sun_light.cpp DrawTheSystemsBodies): the card a planet, a moon or a star is drawn on stands square to the way
+	// to it (way, one unit long), its up the sky's up (up) less its part along that way, made one unit long, and its across square to both
+	// (up x way). A body STRAIGHT OVERHEAD (the way to it the sky's up, within about a twentieth of a degree) has no such up: its face's up is
+	// then the way north on the sky's horizon (north) less its part along the way, so it is drawn like any other body (a tidally locked moon's
+	// parent stands there for good, seen from the middle of the face turned to it). Each is given back one unit long, and true; false when
+	// there is no face to give: a way that is not a number.
+	inline bool BodyFace(const float *way, const float *up, const float *north, float *upFace, float *across)
+	{
+		float along = up[0] * way[0] + up[1] * way[1] + up[2] * way[2];
+		float face[3] = { up[0] - way[0] * along, up[1] - way[1] * along, up[2] - way[2] * along };
+		float length = sqrtf(face[0] * face[0] + face[1] * face[1] + face[2] * face[2]);
+
+		if (!(length > 0.001f))
+		{
+			along = north[0] * way[0] + north[1] * way[1] + north[2] * way[2];
+
+			for (int k = 0; k < 3; k++)
+			{
+				face[k] = north[k] - way[k] * along;
+			}
+
+			length = sqrtf(face[0] * face[0] + face[1] * face[1] + face[2] * face[2]);
+		}
+
+		if (!(length > 0.001f))
+		{
+			return false;
+		}
+
+		for (int k = 0; k < 3; k++)
+		{
+			upFace[k] = face[k] / length;
+		}
+
+		across[0] = upFace[1] * way[2] - upFace[2] * way[1];
+		across[1] = upFace[2] * way[0] - upFace[0] * way[2];
+		across[2] = upFace[0] * way[1] - upFace[1] * way[0];
+		return true;
+	}
+
 	// THE SKY A LEVEL CHOSE, AND WHAT IT IS GIVEN BACK TO (added 2026-12-06 for the AvP port, as ruled that night: what the sky was is
 	// kept before a level's own sky is put on, and given back at the next load, so a level with none plays exactly as it did before
 	// levels could choose one). The sun, its day, its air and its star live on from level to level, as the launch words and the console

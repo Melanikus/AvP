@@ -2417,11 +2417,13 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	}
 
 	float view[12];
-	float up[3], upForCamera[3];
+	float up[3], upForCamera[3], north[3], northForCamera[3];
 
 	ToyShadows_ViewMatrix(view);
 	SunSums::WayToSun(0.0f, 90.0f, up);
 	SunSums::WayToSunForCamera(view, up, upForCamera);
+	SunSums::WayToSun(0.0f, 0.0f, north);
+	SunSums::WayToSunForCamera(view, north, northForCamera);
 
 	// HOW MUCH OF THE SKY'S OWN LIGHT IS IN FRONT OF A BODY: by day the air between the eye and a body glows, so its dark side shows the
 	// sky's colour, as our Moon's does by day, and its lit side adds to it; by night nothing is in front, and it hides the stars behind
@@ -2586,28 +2588,13 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		SunSums::WayToSunForCamera(view, sky.lightWay, light);
 		SunSums::WayToSunForCamera(view, sky.axis, axis);
 
-		// up the body's face: the sky's up, less its part along the way to the body, made one unit long. A body straight overhead has no
-		// such way, and is left out this frame
-		float const along = upForCamera[0] * way[0] + upForCamera[1] * way[1] + upForCamera[2] * way[2];
-		float upFace[3] = { upForCamera[0] - way[0] * along, upForCamera[1] - way[1] * along, upForCamera[2] - way[2] * along };
-		float const length = sqrtf(upFace[0] * upFace[0] + upFace[1] * upFace[1] + upFace[2] * upFace[2]);
+		// the body's face: up it, the sky's up less its part along the way to the body; across it, square to both (SunSums::BodyFace)
+		float upFace[3], across[3];
 
-		if (!(length > 0.001f))
+		if (!SunSums::BodyFace(way, upForCamera, northForCamera, upFace, across))
 		{
 			continue;
 		}
-
-		upFace[0] /= length;
-		upFace[1] /= length;
-		upFace[2] /= length;
-
-		// across its face: square to both
-		float const across[3] =
-		{
-			upFace[1] * way[2] - upFace[2] * way[1],
-			upFace[2] * way[0] - upFace[0] * way[2],
-			upFace[0] * way[1] - upFace[1] * way[0],
-		};
 
 		// a way on its face: across, up, and toward the eye
 		auto onFace = [&](const float *w, float *out)

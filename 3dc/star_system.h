@@ -25,13 +25,14 @@ namespace StarSystem
 	// THE RECORD'S LAYOUT. Its body, after the 12-byte heading every AVPXDATA record has (its 8 letters, kRecordName, and its size), is a
 	// header and then each body's numbers, one body after another. Every number is 4 bytes, little-endian, a whole number with its sign;
 	// a name is kNameBytes: its letters, a 0, then zeros to the end. So no float is in the record, and no "not a number" can reach the game.
-	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 3 for this one, and the breaking number in its
+	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 4 for this one, and the breaking number in its
 	// high 16, 0. A later layout only adds at the end of the header and at the end of each body (the spare numbers first). The header says
 	// how long it is and how long each body is, so this reader steps over what a later layout added, and reads what it knows. It reads
-	// layout 3 and every later one, never an older one: a record of layout 1 or 2 is updated to layout 3 first (Update, below the writer). LAYOUT 3
-	// (2026-12-08) added the black hole and the pulsar as kinds, and four numbers to a body.
+	// layout 4 and every later one, never an older one: a record of layout 1, 2 or 3 is updated to layout 4 first (Update, below the writer). LAYOUT 3
+	// (2026-12-08) added the black hole and the pulsar as kinds, and four numbers to a body. LAYOUT 4 (2026-12-14) added a body's tidal lock: a
+	// planet or a moon that always shows its parent the same face.
 	char const kRecordName[] = "AVPXSYST";
-	int const kLayout = 3;
+	int const kLayout = 4;
 	int const kNewestBreaking = 0;
 	int const kVersion = kLayout;                // breaking number 0
 	int const kNameBytes = 32;
@@ -87,7 +88,10 @@ namespace StarSystem
 	int const kAirKindAt = 140;          // a planet's or a moon's air: 0 not said (the level's own sun record's air decides), 1 to kMostAir the game's airs in
 	                                     // their table's order (sun_sums.h SunSums::AirOf(airKind - 1))
 	int const kAirTintAt = 144;          // its tint, 0x00RRGGBB (0 to kMostTint): 0 is the air's own day sky; 0 when the air is 0. For the editor's pictures
-	int const kBodyBytes = kAirTintAt + 4;                            // 148
+	int const kLayout3BodyBytes = kAirTintAt + 4;                     // 148
+	// layout 4 from here (2026-12-14). A layout-3 body reads it as 0
+	int const kTidalLockAt = 148;        // 1: a planet or a moon that always shows its parent the same face (TurnedDegrees); 0 for every other
+	int const kBodyBytes = kTidalLockAt + 4;                          // 152
 
 	// How long a header or a body may say it is: room for many later layouts, and the most a record can then be is about 17 KB
 	int const kMostHeaderBytes = 1024;
@@ -237,6 +241,7 @@ namespace StarSystem
 		int beams;           // a pulsar's beams, 0 off or 1 on; 0 for every other kind
 		int airKind;         // a planet's or a moon's air, 0 not said or 1 to kMostAir; 0 for a star, a black hole or a pulsar
 		int airTint;         // its tint, 0x00RRGGBB; 0 for the air's own, and 0 with no air
+		int tidalLock;       // layout 4: 1, a planet or a moon that always shows its parent the same face (its day is then its turn); 0 otherwise
 		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
 	};
 
@@ -466,7 +471,7 @@ namespace StarSystem
 		// LAYOUT 3 AND LATER ONLY: an older record is updated first (Update, below), as the game and the editor do as they read a level
 		if ((version & 0xFFFFu) < (uint32_t)kLayout)
 		{
-			return refuse("its layout is older than 3: it has to be updated first (StarSystem::Update)");
+			return refuse("its layout is older than 4: it has to be updated first (StarSystem::Update)");
 		}
 
 		if (bytes < kHeaderBytes)
@@ -486,7 +491,7 @@ namespace StarSystem
 
 		if (!Between(bodyBytes, kBodyBytes, kMostBodyBytes))
 		{
-			return refuse("it says a body's length this AvPx can't read (under layout 3's 148 bytes, or over 1024)");
+			return refuse("it says a body's length this AvPx can't read (under layout 4's 152 bytes, or over 1024)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -608,6 +613,7 @@ namespace StarSystem
 			one.beams = NumberAt(at, kBeamsAt);
 			one.airKind = NumberAt(at, kAirKindAt);
 			one.airTint = NumberAt(at, kAirTintAt);
+			one.tidalLock = NumberAt(at, kTidalLockAt);
 
 			if (!Between(one.sizeKm, 1, kMostSizeKm))
 			{
@@ -715,6 +721,21 @@ namespace StarSystem
 			if (one.airKind == 0 && one.airTint != 0)
 			{
 				return refuse("a body's air tint is said with no air: it must be 0");
+			}
+
+			if (!Between(one.tidalLock, 0, 1))
+			{
+				return refuse("a body's tidal lock is not 0 or 1");
+			}
+
+			if (one.tidalLock != 0 && one.kind != kPlanet && one.kind != kMoon)
+			{
+				return refuse("a tidal lock on a body that isn't a planet or a moon: it must be 0");
+			}
+
+			if (one.tidalLock != 0 && one.closest == 0)
+			{
+				return refuse("a tidal lock on a body standing still: it goes round nothing it could face");
 			}
 
 			if (!NoPicture(one.picture) && !PictureNameIsGood(one.picture))
@@ -854,6 +875,7 @@ namespace StarSystem
 			PutNumber(at, kBeamsAt, one.beams);
 			PutNumber(at, kAirKindAt, one.airKind);
 			PutNumber(at, kAirTintAt, one.airTint);
+			PutNumber(at, kTidalLockAt, one.tidalLock);
 		}
 
 		return bytes;
@@ -899,7 +921,7 @@ namespace StarSystem
 			return cant("its breaking number is not 0");
 		}
 
-		if (layout != 1 && layout != 2)
+		if (layout != 1 && layout != 2 && layout != 3)
 		{
 			return cant(layout >= kLayout ? "it is this layout or a later one already: nothing to update" : "its layout is 0");
 		}
@@ -912,7 +934,7 @@ namespace StarSystem
 		int const headerBytes = NumberAt(body, kHeaderBytesAt);
 		int const bodyBytes = NumberAt(body, kBodyBytesAt);
 		int const count = NumberAt(body, kCountAt);
-		int const least = (layout == 1) ? kLayout1BodyBytes : kLayout2BodyBytes;
+		int const least = (layout == 1) ? kLayout1BodyBytes : (layout == 2) ? kLayout2BodyBytes : kLayout3BodyBytes;
 
 		if (!Between(headerBytes, kHeaderBytes, kMostHeaderBytes))
 		{
@@ -921,7 +943,7 @@ namespace StarSystem
 
 		if (!Between(bodyBytes, least, kMostBodyBytes))
 		{
-			return cant("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1 and 132 for layout 2, or over 1024)");
+			return cant("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1, 132 for layout 2 and 148 for layout 3, or over 1024)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -962,7 +984,8 @@ namespace StarSystem
 			}
 			else
 			{
-				memcpy(to, from, (size_t)kLayout2BodyBytes);
+				// every number its layout has; what it didn't have (layout 3's four for a layout-2 body, layout 4's lock) stays 0
+				memcpy(to, from, (size_t)((layout == 2) ? kLayout2BodyBytes : kLayout3BodyBytes));
 			}
 		}
 
@@ -1185,10 +1208,45 @@ namespace StarSystem
 		}
 	}
 
+	// HOW FAR ROUND ITS DAY BODY `which` HAS TURNED at this clock, in degrees, from its circle's start way (CircleWays' along) toward the
+	// quarter way leaned by its axis tilt, as GroundAt turns the ground: by its day (TurnedAt). A TIDALLY LOCKED body (layout 4) has turned as
+	// far as the way to its parent has gone round its axis, so its longitude 0 is always toward its parent (a body going round the middle faces
+	// the middle: a binary's balance point). Its axis keeps its tilt, so over a turn its parent nods north and south by it. `places` from
+	// PlacesAt at this clock, or null to work them out here
+	inline double TurnedDegrees(const System &system, int64_t clock, int which, const Way *places)
+	{
+		Body const &one = system.bodies[which];
+
+		if (!one.tidalLock)
+		{
+			return 360.0 * TurnedAt(system, clock, one.day);
+		}
+
+		Way own[kMostBodies];
+
+		if (!places)
+		{
+			PlacesAt(system, clock, own);
+			places = own;
+		}
+
+		Way along, quarter, square;
+
+		CircleWays(one, &along, &quarter, &square);
+
+		double const lean = (double)one.axisTilt / 100.0 * kDegree;
+		Way const second = Plus(Times(quarter, cos(lean)), Times(square, sin(lean)));
+		Way const toParent = Minus((one.parent >= 0) ? places[one.parent] : Way{ 0.0, 0.0, 0.0 }, places[which]);
+		double const a = DotOf(toParent, along), b = DotOf(toParent, second);
+
+		return (a * a + b * b > 0.0) ? atan2(b, a) / kDegree : 0.0;
+	}
+
 	// THE MAP'S OWN WAYS at this clock: up from the ground, east and north along it, and where the eye is. The body the map stands on spins
 	// about its axis, which leans from square to its own circle by its axis tilt (about the circle's start way, so it keeps pointing the
 	// same way in space as the body goes round: that gives seasons). It turns by its day, from the map's longitude at clock 0; east is the
-	// way the ground moves, so the stars rise in the east. The eye is on the ground, half the body's width from its middle
+	// way the ground moves, so the stars rise in the east (a tidally locked body turns with its parent instead: TurnedDegrees). The eye is
+	// on the ground, half the body's width from its middle
 	struct Ground
 	{
 		Way up, east, north;
@@ -1207,7 +1265,7 @@ namespace StarSystem
 		Way const second = Plus(Times(quarter, cos(lean)), Times(square, sin(lean)));
 		Way const axis = Minus(Times(square, cos(lean)), Times(quarter, sin(lean)));
 
-		double const round = ((double)system.longitude / 100.0 + 360.0 * TurnedAt(system, clock, on.day)) * kDegree;
+		double const round = ((double)system.longitude / 100.0 + TurnedDegrees(system, clock, system.standsOn, places)) * kDegree;
 		double const latitude = (double)system.latitude / 100.0 * kDegree;
 		Way const out = Plus(Times(first, cos(round)), Times(second, sin(round)));
 
@@ -1382,6 +1440,26 @@ namespace StarSystem
 
 		Way const quarter = { a.y * start.z - a.z * start.y, a.z * start.x - a.x * start.z, a.x * start.y - a.y * start.x };
 		Body const &one = system.bodies[body];
+
+		// A TIDALLY LOCKED body's middle column faces its parent: the way to it, square to the axis (the same way GroundAt's longitude 0 is)
+		if (one.tidalLock)
+		{
+			Way places[kMostBodies];
+
+			PlacesAt(system, clock, places);
+
+			Way const toParent = Minus((one.parent >= 0) ? places[one.parent] : Way{ 0.0, 0.0, 0.0 }, places[body]);
+			Way const flat = Minus(toParent, Times(a, DotOf(toParent, a)));
+			double const flatLength = sqrt(DotOf(flat, flat));
+
+			if (flatLength > 1e-9)
+			{
+				*middle = Times(flat, 1.0 / flatLength);
+				*east = { a.y * middle->z - a.z * middle->y, a.z * middle->x - a.x * middle->z, a.x * middle->y - a.y * middle->x };
+				return true;
+			}
+		}
+
 		double const turned = 2.0 * 3.14159265358979 * TurnedAt(system, clock, one.day > 0 ? one.day : one.turn);
 		double const c = cos(turned), s = sin(turned);
 
