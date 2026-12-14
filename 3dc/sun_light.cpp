@@ -846,6 +846,14 @@ static float CargoShows()
 // own, SunLight_CloudLight). Under a lone pulsar sun the share is its held flash instead, whatever is given
 static void SkyFillWithShare(int *sky, float share)
 {
+	// FROM A SHIP THERE IS NO AIR (asked that day: space with an atmosphere after Set home on the ship): the sky's fill is the day sky of the air of the record's own
+	// home body (AirInUse), a planet the ship is not on; a ship's sky is black, whatever that planet's air was set to
+	if (HomeShipNow() >= 0)
+	{
+		sky[0] = sky[1] = sky[2] = 0;
+		return;
+	}
+
 	SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
 
 	// under a lone pulsar sun the flash lights the air in its own colour wherever the pulsar stands: a high sun's sky, times the flash below
@@ -2809,7 +2817,8 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
 
-		if (sky.body != systemPulsar || !(sky.distanceKm > 0.0) || sky.height < -1.0)
+		// (a ship as the home has no horizon: its pulsar has beams wherever it is on the sky)
+		if (sky.body != systemPulsar || !(sky.distanceKm > 0.0) || (HomeShipNow() < 0 && sky.height < -1.0))
 		{
 			continue;
 		}
