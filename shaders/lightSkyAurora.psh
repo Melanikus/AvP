@@ -102,16 +102,20 @@ static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 // gaps/cuts")
 static const float kThreadCellKm   = 9.0f;
 static const float kThreadBend     = 0.22f;   // how far the finer noise bends the lines, in cells
-static const float kThreadGlow     = 5.0f;    // how much wider the glow is than the thread
-static const float kThreadGlowPart = 0.25f;   // how bright the glow is against the thread
+static const float kThreadGlow     = 2.5f;    // how much wider the glow is than the thread
+static const float kThreadGlowPart = 0.6f;    // how bright the glow is against the thread
 static const float kPocketSoft     = 0.12f;   // over how much of the pockets' noise a pocket's edge fades in
+static const float kPocketsKm      = 260.0f;  // how wide one cell of the pockets' noise is, in km: as wide as when the threads were drawn
+                                              // ten times coarser, so a pocket now holds many threads
+static const float kOutsidePockets = 0.35f;   // how bright the threads are outside the pockets, against inside: dimmer, never gone, so
+                                              // the net covers the whole sky with no gaps ("not have these gaps/cuts")
 static const float kRidgeACell     = 3.0f;    // about how much the ridge climbs over one cell, near its top
 static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spans the threads fade, to none at twice that: past it they
                                               // would be finer than a pixel and only grey the sky
 // THE THREADS' COLOUR: an electric arc's, a hot core in a coloured glow, its own whatever the air (asked 2026-12-14, above). PROOF: one of
 // three to pick from, this one a white core in a cyan glow
-static const float3 kArcCore       = float3(1.00f, 1.00f, 1.00f);
-static const float3 kArcGlow       = float3(0.25f, 0.85f, 1.00f);
+static const float3 kArcCore       = float3(2.00f, 2.00f, 2.00f);
+static const float3 kArcGlow       = float3(0.15f, 1.35f, 1.50f);
 
 // A number with no pattern the eye finds, 0 to 1, for four corners at once: x and y each corner's, z the same for all four. Each way is
 // first made a fraction of its own (frac of a whole number times a small one), so the numbers stay small and keep their digits however
@@ -164,13 +168,13 @@ float2 ShieldThreadsAt(float3 there, float pixelCells)
     float  ridge = 1.0f - abs(2.0f * ShieldNoise(place + crawl + bend * kThreadBend) - 1.0f);
 
     // the thread and its glow, never thinner than about a pixel, so a far one doesn't sparkle (the ridge climbs about 3 for a cell)
-    float  thin   = max(Threads.x, kRidgeACell * 1.5f * pixelCells);
+    float  thin   = max(Threads.x, kRidgeACell * 0.75f * pixelCells);
     float  thread = smoothstep(1.0f - thin, 1.0f, ridge);
     float  glow   = smoothstep(1.0f - thin * kThreadGlow, 1.0f, ridge);
 
     // the pockets, and each one's flicker (2000 times round in 1000 seconds: twice a second), out of step by its own noise
-    float  pockets = ShieldNoise(place * 0.35f - crawl * 0.5f + 101.3f);
-    float  lit     = smoothstep(Threads.y, Threads.y + kPocketSoft, pockets);
+    float  pockets = ShieldNoise(place * (kThreadCellKm / kPocketsKm) - crawl * 0.5f + 101.3f);
+    float  lit     = lerp(kOutsidePockets, 1.0f, smoothstep(Threads.y, Threads.y + kPocketSoft, pockets));
     float  flicker = 1.0f - Threads.z * (0.5f + 0.5f * sin(clock * kTurnsTo1000 * 2000.0f + pockets * 40.0f));
 
     // and fading where a pixel spans too much of a cell (kThreadsFarFrom), toward the horizon
