@@ -2626,6 +2626,60 @@ static void TestTheClocksWords()
 // THE AIR OF THE WORLD THE MAP STANDS ON (sun_light.h, SunSums::AirOfTheHome; added 2026-12-08). The record's numbers are the agreed table's
 // (1 EARTH ... 5 SODIUM ... 37 K-ALUM-CR, AirOf taking the number less 1): a home that says none, or a number the record can't hold, keeps
 // the level's own air, and so does any home once the launch words named an air
+// A BODY'S FACE ON THE SKY (SunSums::BodyFace): the card it is drawn on, up and across, each one unit long and square to the way to it and
+// to each other. A body STRAIGHT OVERHEAD has one too: a tidally locked moon's parent stands there for good, seen from the middle of the
+// face turned to it (a moon with no axis tilt, from 0/0), and a body with no face isn't drawn at all
+static void TestTheBodysFace()
+{
+	auto unit = [](const float *v) { return fabsf(sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - 1.0f) < 1e-4f; };
+	auto dot = [](const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+	auto square = [&](const float *way, const float *upFace, const float *across)
+	{
+		return unit(upFace) && unit(across) && fabsf(dot(upFace, way)) < 1e-4f && fabsf(dot(across, way)) < 1e-4f && fabsf(dot(upFace, across)) < 1e-4f;
+	};
+	float up[3], north[3];
+
+	SunSums::WayToSun(0.0f, 90.0f, up);
+	SunSums::WayToSun(0.0f, 0.0f, north);
+
+	// a body 30 degrees up in the east: its face's up leans toward the sky's up, as drawn before
+	float way[3], upFace[3], across[3];
+
+	SunSums::WayToSun(90.0f, 30.0f, way);
+	Check(SunSums::BodyFace(way, up, north, upFace, across) && square(way, upFace, across) && dot(upFace, up) > 0.8f,
+		"a body 30 degrees up has a face: up and across one unit long, square to the way to it, its up toward the sky's");
+
+	// straight overhead, and a hair from it on each side: a face every time
+	float const heights[] = { 90.0f, 89.99f, 89.9f };
+	bool everyOne = true;
+	char wrong[96] = "";
+
+	for (float height : heights)
+	{
+		for (float bearing = 0.0f; bearing < 360.0f; bearing += 45.0f)
+		{
+			SunSums::WayToSun(bearing, height, way);
+
+			if (!(SunSums::BodyFace(way, up, north, upFace, across) && square(way, upFace, across)) && everyOne)
+			{
+				everyOne = false;
+				snprintf(wrong, sizeof(wrong), "no face at bearing %.0f, height %.2f", (double)bearing, (double)height);
+			}
+		}
+	}
+
+	Check(everyOne, "a body straight overhead, or within a tenth of a degree of it, has a face square to the way to it", wrong);
+
+	// straight overhead the way to it IS the sky's up: the face's up is then the way north on the sky, so the picture isn't turned at random
+	SunSums::WayToSun(0.0f, 90.0f, way);
+	Check(SunSums::BodyFace(way, up, north, upFace, across) && dot(upFace, north) > 0.999f, "straight overhead, the face's up is the way north");
+
+	// a way that isn't a number has no face
+	float const notANumber[3] = { NAN, 0.0f, 0.0f };
+
+	Check(!SunSums::BodyFace(notANumber, up, north, upFace, across), "a way that is not a number has no face");
+}
+
 static void TestTheAirOfTheHome()
 {
 	Check(SunSums::AirOfTheHome(0, false) == -1, "a home that says no air keeps the level's own: the sky of today");
@@ -2729,6 +2783,7 @@ int main()
 	TestTheClocksWords();
 	TestTheAirOfTheHome();
 	TestTheSkyReadsTheAirInUse();
+	TestTheBodysFace();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
