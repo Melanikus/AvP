@@ -99,7 +99,7 @@ static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 // crawls slowly: every drift goes round in a circle a whole number of times in the clock's 1000 seconds, so nothing jumps when it comes
 // round. kThreadCellKm: how wide one cell of the noise is on the shell, in km (overhead, 150 km up, about a third of the sky across)
 static const float kThreadCellKm   = 90.0f;
-static const float kThreadBend     = 0.35f;   // how far the finer noise bends the lines, in cells
+static const float kThreadBend     = 0.22f;   // how far the finer noise bends the lines, in cells
 static const float kThreadGlow     = 5.0f;    // how much wider the glow is than the thread
 static const float kThreadGlowPart = 0.25f;   // how bright the glow is against the thread
 static const float kPocketSoft     = 0.12f;   // over how much of the pockets' noise a pocket's edge fades in
@@ -139,7 +139,7 @@ float ShieldThreadsAt(float3 there, float pixelCells)
     float3 crawl = float3(cos(a), sin(a), cos(b)) * 0.6f;
 
     // the jag: a finer noise bends the lines
-    float3 fine  = place * 3.7f - crawl * 2.0f;
+    float3 fine  = place * 7.3f - crawl * 2.0f;
     // (one noise, pushing along one picked slant way: three, one for each way, cost the card about a hundred of its 512 steps more)
     float3 bend  = (ShieldNoise(fine) - 0.5f) * float3(0.8f, 0.6f, -0.7f);
     float  ridge = 1.0f - abs(2.0f * ShieldNoise(place + crawl + bend * kThreadBend) - 1.0f);

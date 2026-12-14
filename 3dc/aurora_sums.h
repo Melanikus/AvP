@@ -120,7 +120,7 @@ namespace AuroraSums
 	//   kThreadsFlicker: how much a pocket's light comes and goes, 0 to 1 (2 times a second; the flash of the beam rides on top)
 	float const kThreadsCalm = 0.3f;
 	float const kThreadsSurge = 3.0f;
-	float const kThreadsThin = 0.03f;
+	float const kThreadsThin = 0.015f;
 	float const kThreadsThinSurge = 0.03f;
 	float const kThreadsFrom = 0.6f;
 	float const kThreadsFromSurge = 0.3f;
