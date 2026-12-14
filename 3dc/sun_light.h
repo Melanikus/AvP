@@ -2419,6 +2419,12 @@ bool SunLight_PulsarTurnedOf(int body, float *turned);
 // A proof probe (added 2026-12-14; the state line's skypulsars): every pulsar the sky draws, in the record's order, as "<name> main|other,
 // turning <n> a minute, turned <0 to 1>, beams on|off, lean <tilt>, at bearing <b> height <h>" joined by "; ", or "none"
 char const *SunLight_PulsarsWords();
+// A proof probe (added 2026-12-14; the state line's skyseen): what the sky's passes did in the last frame, as "hour <system hour>; " and then each
+// body of the system as "<name> [(sun)|(pulsar)] bearing <b> height <h>, <r> right <u> up|behind, drawn|not drawn", joined by "; ", or "none". The
+// bearing and the height are the body's in the sky's own frame (bearing 90 is the level's +x), whatever way the view looks; right and up are
+// degrees from the view's middle (right and up positive; "behind" when it is behind the view); drawn says whether the passes drew it that frame.
+// For the level editor's views that show the sky behind the level
+char const *SunLight_SeenWords();
 
 // Added 2026-12-08 for the AvP port (for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
 // in its own steps (star_system.h ClockAt): SunLight_SystemClockNow reads it this moment (0 with no system on); SunLight_SystemClockSet makes it
