@@ -52,7 +52,7 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
 	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
-	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds);
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers);
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
@@ -3081,6 +3081,9 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	IDirect3DTexture9 *clouds[StarSystem::kMostBodies] = {};
 	int count = 0;
 	unsigned int pulsarsAt = 0u;   // one bit for each of them that is a pulsar, drawn by its own shader (PixelLights_AddSkyBodies)
+	unsigned int holesAt = 0u;     // and for each black hole that is not the map's sun, drawn by its own (lightSkyHoleBody.psh)
+	// how far a black hole's soft glow reaches, in its shadow's radii (lightSkyHoleBody.psh kGlowEnd): its drawn half-width
+	static double const kHoleGlowEndRadii = 7.5;
 	unsigned int lookAfter = 0;   // and after which of them the eclipse's look's pass is drawn, one bit each (lightSkyEclipse.psh; below)
 
 	for (int which = 0; which < systemSkyCount; which++)
@@ -3088,9 +3091,14 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		StarSystem::InTheSky const &sky = systemSky[which];
 		StarSystem::Body const &body = systemNow.bodies[sky.body];
 		bool const star = DrawnAsAStar(sky.kind);   // the pulsar too (DrawnAsAStar)
-		float const curved = star ? SunSums::DiscDrawnFor((float)(sky.width / StarSystem::kOurSunDegrees) * closer) : 0.0f;
+		// a black hole that is not the map's sun (two in one system, 2026-12-14): sized by the same sum as the sun's hole (HoleWidthInASystem
+		// of how wide it looks, its shadow kHoleShadowOfDisc and kHoleDiscInsideDegrees of that disc), its drawn half-width out to its glow's end
+		bool const hole = sky.kind == StarSystem::kBlackHole && sky.body != systemSun;
+		float const asked = hole ? SunSums::HoleWidthInASystem(sky.width) : (float)(sky.width / StarSystem::kOurSunDegrees);
+		float const curved = (star || hole) ? SunSums::DiscDrawnFor(asked * closer) : 0.0f;
 		float const discDrawn = !(curved > SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : (curved > SunSums::kWidestDisc) ? SunSums::kWidestDisc : curved;
-		double const half = star ? (double)discDrawn * 1.65 : sky.width / 2.0;
+		double const holeHalf = kHoleShadowOfDisc * kHoleDiscInsideDegrees * (double)discDrawn * kHoleGlowEndRadii;
+		double const half = star ? (double)discDrawn * 1.65 : hole ? (holeHalf < 75.0 ? holeHalf : 75.0) : sky.width / 2.0;
 
 		// the sun is its own pass's; a body wholly under the horizon isn't drawn, nor one whose half-width is not a number or so wide its
 		// tangent runs away
@@ -3188,7 +3196,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		// warmer. Real. The star that lights it is the one giving it the most light (StarSystem::SkyAt)
 		float lamp[3] = { 1.0f, 1.0f, 1.0f };
 
-		if (!star && sky.lamp >= 0)
+		if (!star && !hole && sky.lamp >= 0)
 		{
 			StarSystem::Body const &lit = systemNow.bodies[sky.lamp];
 
@@ -3218,7 +3226,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		// its air's numbers by the game's own sum (SunSums::AirLookOf), with its wind's turn: the editor's, else kWindByDefault's
 		float wrapMiddle[4] = {}, wrapEast[4] = {}, airClear[4] = {}, airLoss[4] = {}, cloudLook[4] = {}, airMore[4] = {}, haloLook[4] = {};
 
-		if (!star && !pulsar)
+		if (!star && !pulsar && !hole)
 		{
 			IDirect3DTexture9 *wrap = 0, *cloudPicture = 0;
 			float cloudTurn = SunSums::CloudTurnOf((double)SunSums::kWindByDefault, systemHours, (double)body.sizeKm);
@@ -3294,9 +3302,10 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 		memcpy(line, numbers, sizeof(numbers));
 		pulsarsAt |= pulsar ? (1u << count) : 0u;
+		holesAt |= hole ? (1u << count) : 0u;
 		// THE LOOK'S PASS after this body (EclipseSums::LookPassAfter): the covering-most body, and any other in front of the sun whose disc
-		// reaches the sun's, for the sky on its face; never the pulsar, whose own shader never drew that sky
-		lookAfter |= (!pulsar && EclipseSums::LookPassAfter(coversMost, coversSun, candidates[which].apart, half, sunReach)) ? (1u << count) : 0u;
+		// reaches the sun's, for the sky on its face; never the pulsar or a second black hole, whose own shaders never drew that sky
+		lookAfter |= (!pulsar && !hole && EclipseSums::LookPassAfter(coversMost, coversSun, candidates[which].apart, half, sunReach)) ? (1u << count) : 0u;
 		count++;
 	}
 
@@ -3326,8 +3335,13 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// THE PULSAR'S OWN LENS (above): c16 says whether this is the pulsar's own picture, and the least radius it is drawn at there
 	float const ownPicture[4] = { part == 3 ? 1.0f : 0.0f, part == 3 ? kPulsarLeastPixels : 0.0f, 0.0f, 0.0f };
 
+	// a second black hole's own numbers (lightSkyHoleBody.psh): its gas turned by the machine's clock and its disc tilted as the sun hole's,
+	// brighter at night, and its shadow's share of its drawn half-width
+	float const holeNumbers[4] = { SunSums::HoleTurnedAt(GetTickCount64()), SunSums::kHoleTilt, AirColourLeft() <= 0.0f ? SunSums::kHoleNightBrighter : 0.0f,
+		(float)(1.0 / kHoleGlowEndRadii) };
+
 	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarsAt, lookAfter,
-		wraps, clouds);
+		wraps, clouds, holesAt, holeNumbers);
 }
 
 // HOW MUCH OF THE AURORA SHOWS this moment, 0 to 1, for an aurora this strong (aurora_sums.h, AuroraSums::ShownFor): the night sky's own light,

@@ -695,8 +695,8 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 	Check(card.find("d3d.skyPulsarEffect = d3d.effectSystem->Add(\"lightSkyPulsar\", \"shadowBlur.vsh\", \"lightSkyPulsar.psh\", d3d.mainDecl);")
 			!= std::string::npos,
 		"the card loads the pulsar's own shader");
-	Check(lights.find("d3d.effectSystem->SetActive(pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);") != std::string::npos,
-		"the bodies' pass draws the pulsar with its own shader and every other body with the bodies' shader");
+	Check(lights.find("d3d.effectSystem->SetActive(hole ? d3d.skyHoleBodyEffect : pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);") != std::string::npos,
+		"the bodies' pass draws the pulsar with its own shader, a black hole that is not the sun with its own, and every other body with the bodies'");
 	Check(pulsar.find("return float4(light * (shown * ownDisc) + onMap, hides * (shown * ownDisc));") != std::string::npos &&
 			pulsar.find("SunDisc") == std::string::npos && pulsar.find("eclipseLight") == std::string::npos,
 		"the pulsar's shader draws its disc, beams and light on the map, and no eclipse's look");
