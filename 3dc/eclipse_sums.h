@@ -73,7 +73,7 @@ namespace EclipseSums
 	// THE BODY THAT GETS THE ECLIPSE'S LOOK (2026-12-08). The look (lightSkyEclipse.psh: the corona, the chromosphere, the diamond ring, the
 	// glare and the sky under the body) is drawn by its own pass, and its full numbers (c19, c20) go to one body: of the bodies on the sky,
 	// the one nearer than the sun whose disc as it covers reaches the sun's drawn disc (their half widths added), with its middle nearest the
-	// sun's. Each body as the sky's list has it (StarSystem::SkyAt, the farthest first): how far its middle is from the sun's, in degrees;
+	// sun's. Each body as the sky's list has it (StarSystem::SkyFrom, the farthest first): how far its middle is from the sun's, in degrees;
 	// how wide it covers, in degrees (as it is drawn, and 0 for one that covers nothing, as a star system's pulsar); how far off it is, in
 	// km. On a tie the first in the list wins, the farther, and the list's order is the same every frame, so the pick is too. sunAt is the
 	// sun's own place in the list, sunWidth its drawn width and sunKm its distance. -1 for none. A body whose numbers are not numbers, or

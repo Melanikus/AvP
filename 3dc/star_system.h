@@ -1380,7 +1380,7 @@ namespace StarSystem
 
 	// THE STAR THAT LIGHTS A PLACE: the star or pulsar that gives that place the most light (LightOf), its number, and the way to it from
 	// the place, one long; -1 and a way of 0s when none does (no star, or every one at the place itself). A black hole lights nothing (its
-	// heat is 0), so it is never the one. A planet's or a moon's lamp on the sky (SkyAt), and a ship's (sun_light.cpp, ShipNumbersFor)
+	// heat is 0), so it is never the one. A planet's or a moon's lamp on the sky (SkyFrom), and a ship's (sun_light.cpp, ShipNumbersFor)
 	inline int LampAt(const System &system, const Way *places, Way at, Way *toLamp)
 	{
 		int lamp = -1;
@@ -1725,15 +1725,6 @@ namespace StarSystem
 		}
 
 		return count;
-	}
-
-	// The sky of the map on its body (the body it stands on left out)
-	inline int SkyAt(const System &system, int64_t clock, InTheSky *out, int room)
-	{
-		Way places[kMostBodies];
-
-		PlacesAt(system, clock, places);
-		return SkyFrom(system, clock, places, GroundAt(system, clock, places), system.standsOn, out, room);
 	}
 
 	// HOW MUCH OF A SUN IS COVERED (ruling 3, 2026-12-07: "a moon in front of a sun dims the map's light by the part it covers"): the part

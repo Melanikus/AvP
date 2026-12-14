@@ -360,7 +360,7 @@ static int SkyNow(int64_t clock, StarSystem::InTheSky *out, int room)
 	return StarSystem::SkyFrom(systemNow, clock, places, GroundNow(clock, places), HomeShipNow() >= 0 ? -1 : systemNow.standsOn, out, room);
 }
 
-// Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
+// Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyFrom). A sun the eye would be
 // inside is on no sky at all: it is taken as far under the horizon, a night
 static void PlaceFromTheSystem()
 {
@@ -1603,7 +1603,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 
 	// each planet's and moon's own picture read now, as the level is put up, so the first frame that draws one reads no file
 	// (planet_picture.h: a name is looked for once a level, and asked again it gives the same at once). A star has none, and the body the
-	// map stands on is never on its own sky (StarSystem::SkyAt), so its picture would cost a try and its bytes and never be drawn
+	// map stands on is never on its own sky (StarSystem::SkyFrom), so its picture would cost a try and its bytes and never be drawn
 	for (int which = 0; which < systemNow.count; which++)
 	{
 		StarSystem::Body const &body = systemNow.bodies[which];
@@ -1743,19 +1743,6 @@ const char *SunLight_SystemBodyName(int body, int *length)
 	}
 
 	return name;
-}
-
-// Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's ball, sun_light.h): the pulsar the sky draws, read only
-int SunLight_SystemPulsarNow(float *turned)
-{
-	int const pulsar = systemOn ? systemPulsar : -1;
-
-	if (turned)
-	{
-		*turned = (pulsar >= 0) ? PulsarTurnedAt(GetTickCount64()) : 0.0f;
-	}
-
-	return pulsar;
 }
 
 bool SunLight_PulsarTurnedOf(int body, float *turned)
@@ -3322,7 +3309,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		}
 
 		// its colour: a star's own; a planet's or a moon's times the colour of the star that lights it, so under an orange star it is
-		// warmer. Real. The star that lights it is the one giving it the most light (StarSystem::SkyAt)
+		// warmer. Real. The star that lights it is the one giving it the most light (StarSystem::SkyFrom)
 		float lamp[3] = { 1.0f, 1.0f, 1.0f };
 
 		if (!star && !hole && sky.lamp >= 0)
