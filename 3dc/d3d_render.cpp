@@ -12955,12 +12955,15 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 		int const group = triangles[first].group;
 		size_t last = first + 1;
 
-		while (last < total && (group < 0 ? triangles[last].group < 0 : triangles[last].group == group))
+		while (last < total && triangles[last].group == group)
 		{
 			last++;
 		}
 
 		IDirect3DQuery9 *query = 0;
+
+		// a solid model's own run writes its depth (renderer.h kEditorSolidGroup); the others are drawn without
+		device->SetRenderState(D3DRS_ZWRITEENABLE, group == kEditorSolidGroup ? TRUE : FALSE);
 
 		if (countGroups && group >= 0 && SUCCEEDED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &query)))
 		{
