@@ -289,11 +289,11 @@ static void TestTheShaderAsDrawn()
 	char const *const holeLines[] = {
 		"float  holeR  = max(length(onHole), 0.001f);",
 		"float  farSide = saturate(0.5f + 2.0f * onHole.y / holeR);",
-		"float2 bent   = onHole * (1.0f - kLightBent * farSide / (holeR * holeR));",
+		"float  inShadow = (1.0f - smoothstep(0.97f, 1.03f, holeR)) * step(0.0f, toward);",
+		"float2 bent   = onHole * (1.0f - kLightBent * farSide * (1.0f - inShadow) / (holeR * holeR));",
 		"float  onDisc = length(float2(bent.x, bent.y / kHoleFlat));",
 		"float  gas    = smoothstep(kGasFrom - 0.3f, kGasFrom, onDisc) * exp(-(onDisc - kGasFrom) / 1.5f) * (1.0f - smoothstep(kGasTo - 1.0f, kGasTo, onDisc));",
-		"float  inShadow = (1.0f - smoothstep(0.97f, 1.03f, holeR)) * step(0.0f, toward);",
-		"gas *= 1.0f - inShadow * farSide;",
+		"gas *= 1.0f - inShadow * smoothstep(-0.02f, 0.02f, onHole.y);",
 		"float  offRim = (holeR - 1.04f) / 0.03f;",
 		"float  offUnder = (holeR - 1.2f) / 0.07f;",
 		"float  beam   = 1.0f - 0.5f * clamp(bent.x / max(onDisc, 0.001f), -1.0f, 1.0f);",
@@ -378,14 +378,15 @@ static Shape ShapeAt(double x, double y)
 	Shape shape;
 	double const holeR = fmax(sqrt(x * x + y * y), 0.001);
 	double const farSide = Saturate(0.5 + 2.0 * y / holeR);
-	double const bending = 1.0 - kHole.lightBent * farSide / (holeR * holeR);
+	double const inShadow = 1.0 - SmoothStep(0.97, 1.03, holeR);   // the shader's, for a look toward the hole
+	double const bending = 1.0 - kHole.lightBent * farSide * (1.0 - inShadow) / (holeR * holeR);
 	double gas;
 
 	shape.acrossDisc = x * bending;
 	shape.deepDisc = y * bending / kHole.holeFlat;
 	shape.onDisc = sqrt(shape.acrossDisc * shape.acrossDisc + shape.deepDisc * shape.deepDisc);
 	gas = SmoothStep(kHole.gasFrom - 0.3, kHole.gasFrom, shape.onDisc) * exp(-(shape.onDisc - kHole.gasFrom) / 1.5) * (1.0 - SmoothStep(kHole.gasTo - 1.0, kHole.gasTo, shape.onDisc));
-	gas *= 1.0 - (1.0 - SmoothStep(0.97, 1.03, holeR)) * farSide;
+	gas *= 1.0 - inShadow * SmoothStep(-0.02, 0.02, y);
 
 	double const offRim = (holeR - 1.04) / 0.03;
 	double const offUnder = (holeR - 1.2) / 0.07;

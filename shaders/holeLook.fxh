@@ -6,7 +6,10 @@
 //
 // THE BLACK HOLE (asked for 2026-12-06). A black hole is seen by what it does to light. Round it lies a flat, wide disc of glowing gas,
 // like Saturn's rings, and we look from a little above the disc's plane.
-//   - THE SHADOW: the round dark middle, from which no light comes. Real.
+//   - THE SHADOW: the round dark middle, from which no light comes. Real. Across it only the near half shows, where it is (no look
+//     inside the shadow is bent, and all of the far half is hidden there). (Changed 2026-12-14, a fix: inside the shadow a look near
+//     the middle was bent so hard it came out on the other side, and read the disc there mirrored; where the far half fades in, part of
+//     that showed as two short bright arcs over the near half, asked about that day: "why does our blackhole have eyebrows?".)
 //   - THE NEAR HALF OF THE DISC is in front of the hole and is drawn where it is: a thin ellipse across the shadow.
 //   - THE FAR HALF is behind the hole, and its light is bent over the top on the way to us, so it stands up as an arch over the
 //     shadow. That is real; HOW it is worked out here is a short cut: each look is bent toward the hole by an amount that falls with
@@ -58,11 +61,11 @@ HoleLook HoleLookAt(float2 onHole, float toward, float turned, float brighter)
     // lightHole.psh's own lines, word for word (tests/hole_gas_test.cpp holds them)
     float  holeR  = max(length(onHole), 0.001f);
     float  farSide = saturate(0.5f + 2.0f * onHole.y / holeR);
-    float2 bent   = onHole * (1.0f - kLightBent * farSide / (holeR * holeR));
+    float  inShadow = (1.0f - smoothstep(0.97f, 1.03f, holeR)) * step(0.0f, toward);
+    float2 bent   = onHole * (1.0f - kLightBent * farSide * (1.0f - inShadow) / (holeR * holeR));
     float  onDisc = length(float2(bent.x, bent.y / kHoleFlat));
     float  gas    = smoothstep(kGasFrom - 0.3f, kGasFrom, onDisc) * exp(-(onDisc - kGasFrom) / 1.5f) * (1.0f - smoothstep(kGasTo - 1.0f, kGasTo, onDisc));
-    float  inShadow = (1.0f - smoothstep(0.97f, 1.03f, holeR)) * step(0.0f, toward);
-    gas *= 1.0f - inShadow * farSide;
+    gas *= 1.0f - inShadow * smoothstep(-0.02f, 0.02f, onHole.y);
     float  offRim = (holeR - 1.04f) / 0.03f;
     float  offUnder = (holeR - 1.2f) / 0.07f;
     float  beam   = 1.0f - 0.5f * clamp(bent.x / max(onDisc, 0.001f), -1.0f, 1.0f);
