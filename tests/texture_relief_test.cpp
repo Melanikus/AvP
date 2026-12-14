@@ -1911,10 +1911,23 @@ static void CheckHandMadeMaps()
 	Check(reader.find("if (fileBytes > kReliefMapMostFileBytes)") != std::string::npos && reader.find("if (fileBytes > kReliefMapMostFileBytes)") < reader.find("file.ReadBytes(bytes.get()"), "a file's length is asked before any of it is read");
 
 	Check(pictures.find("device->SetSamplerState(1, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);") != std::string::npos, "the surface pass blends between a map's smaller copies");
-	// a relief map is made by CreateWithCopies, square, which the planet pictures share since 2026-12-12 (their width and height differ)
-	Check(card.find("return CreateWithCopies(side, side, levels, D3DFMT_A8R8G8B8, 32, texture);") != std::string::npos, "a relief map is made by the one maker of pictures with copies");
-	Check(card.find("width > caps.MaxTextureWidth || height > caps.MaxTextureHeight") != std::string::npos, "the card is asked before a map is made");
-	Check(card.find("made->GetLevelCount() != levels") != std::string::npos && card.find("description.Width != width || description.Height != height") != std::string::npos, "and what it made is looked at afterwards");
+	// A relief map is made by R_CreateTextureWithCopies, which hands its side to CreateWithCopies as both the width and the height (the
+	// planets' pictures, twice as wide as high, are made there too). So the card's limits are asked, and what it made is looked at, in
+	// CreateWithCopies' own body: each check is looked for from its function's first line to its closing brace, in the order it must run,
+	// so a check moved after the texture is made, or out of the function, fails here.
+	std::string::size_type const npos = std::string::npos;
+	std::string::size_type const relief = card.find("bool R_CreateTextureWithCopies(uint32_t side, uint32_t levels, Texture &texture)");
+	std::string::size_type const reliefEnd = (relief == npos) ? npos : card.find("\n}", relief);
+	std::string::size_type const handed = (relief == npos) ? npos : card.find("return CreateWithCopies(side, side, levels, D3DFMT_A8R8G8B8, 32, texture);", relief);
+	std::string::size_type const made = card.find("static bool CreateWithCopies(uint32_t width, uint32_t height, uint32_t levels, ");
+	std::string::size_type const madeEnd = (made == npos) ? npos : card.find("\n}", made);
+	std::string::size_type const asked = (made == npos) ? npos : card.find("width > caps.MaxTextureWidth || height > caps.MaxTextureHeight", made);
+	std::string::size_type const created = (made == npos) ? npos : card.find("d3d.lpD3DDevice->CreateTexture(width, height, levels, ", made);
+	std::string::size_type const counted = (made == npos) ? npos : card.find("made->GetLevelCount() != levels", made);
+	std::string::size_type const measured = (made == npos) ? npos : card.find("description.Width != width || description.Height != height", made);
+	Check(handed < reliefEnd, "a relief map is made by the one maker of pictures with copies");
+	Check(asked < created && created < madeEnd, "the card is asked before a map is made");
+	Check(created < counted && counted < madeEnd && created < measured && measured < madeEnd, "and what it made is looked at afterwards");
 
 	_rmdir(MapFolder().c_str());
 }
