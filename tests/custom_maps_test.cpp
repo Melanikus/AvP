@@ -44,7 +44,7 @@
 #include "md5.h"
 
 #include <windows.h>
-#include <psapi.h> // how much memory the program holds (TestMemoryRunningOut)
+#include "held_bytes.h" // how much memory the program holds (TestMemoryRunningOut)
 
 // This test is built with the standard library's own bounds checks on (/D_MSVC_STL_HARDENING=1 in tests/custom_maps_test.args). With
 // them, looking past the end of the list of maps stops the program at once. Without them, it reads whatever happens to be in memory
@@ -625,17 +625,6 @@ static void TestTheMenusClosing()
 // or replaced by the one who made the map, while the game runs), and the bytes it had unpacked (up to 32 MB, lost when memory is shortest).
 // The failures come from the allocations themselves (NoRoomFor), after the file is open and after the map is unpacked.
 
-// How many bytes of memory the program holds for itself
-static long long PrivateBytes()
-{
-	PROCESS_MEMORY_COUNTERS_EX counters = {};
-
-	counters.cb = sizeof(counters);
-	GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&counters, sizeof(counters));
-
-	return (long long)counters.PrivateUsage;
-}
-
 static void TestMemoryRunningOut()
 {
 	puts("A map that can't be read for want of memory:");
@@ -695,13 +684,13 @@ static void TestMemoryRunningOut()
 		}
 	}
 
-	long long const held = PrivateBytes();
+	long long const held = HeldBytes();
 
 	NoRoomFor(8 << 20, false);
 	CustomMaps_Find();
 
 	int const refused = noRoomGiven.load();
-	long long const grew = PrivateBytes() - held;
+	long long const grew = HeldBytes() - held;
 
 	NoRoomFor(0, false);
 
