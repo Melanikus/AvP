@@ -279,6 +279,13 @@ int main()
 		f = AvPxRules::Walk(system.data(), (int)system.size());
 		Check(f.size() == 1 && f[0].kind == 'Y' && f[0].body == system.data() + 12 && f[0].why.empty(), "one AVPXSYST: kind Y, its body after the heading");
 
+		// a ship in the sky (ship_record.h, read by projload.cpp's TakeShip; added 2026-12-14 for the AvP port): the same, and one record a ship, never
+		// unpacked, whatever its version says
+		std::vector<char> const ship = Chunk("AVPXSHIP", goodRain);
+
+		f = AvPxRules::Walk(ship.data(), (int)ship.size());
+		Check(f.size() == 1 && f[0].kind == 'H' && f[0].body == ship.data() + 12 && f[0].why.empty(), "one AVPXSHIP: kind H, its body after the heading");
+
 		char const odd[8] = { 'A', 'V', 'P', 'X', (char)0x01, 'W', (char)0xFF, 'R' };
 		std::vector<char> const hostileName = Chunk(odd, goodRain);
 

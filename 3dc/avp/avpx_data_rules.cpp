@@ -307,6 +307,10 @@ namespace AvPxRules
 			{
 				one.kind = 'P';   // Set Parent: a placed object that follows a track object (avpx_parent.h; added 2026-12-08 for the AvP port)
 			}
+			else if (!memcmp(here, "AVPXSHIP", 8))
+			{
+				one.kind = 'H';   // a ship in the sky (ship_record.h; added 2026-12-14 for the AvP port)
+			}
 			else
 			{
 				one.why = "a kind this AvPx doesn't read";
