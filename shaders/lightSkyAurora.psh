@@ -19,6 +19,8 @@
 // The look was inspired by nimitz's Shadertoy "Auroras" (XtGGRt): its ideas, a march up through the curtains' heights with the steps
 // growing with height and a dither against banding; no code taken from it.
 // The night side is brighter (the oval there is wider and lower too, aurora_sums.h): at noon a quarter of its midnight light.
+// THE SHIELD'S THREADS (aurora_sums.h says when and how strong; below, how they are drawn): on a world whose air is the pulsar's shield, thin
+// crawling lines of light over the whole sky, on the shell's middle.
 
 struct PS_INPUT
 {
@@ -34,7 +36,10 @@ float4 Noon     : register(c3);   // .xyz: square to the pole, toward the star: 
 float4 Top      : register(c4);   // .rgb: its top's colour, 0 to 1. .w: how far the oval is from the pole on the night side, in radians
 float4 Middle   : register(c5);   // .rgb: its middle's colour. .w: how far on the day side, in radians
 float4 Fringe   : register(c6);   // .rgb: its lower edge's colour. .w: how far the oval's light reaches each side, in radians (to a third)
-float4 PoleSide : register(c7);   // .xyz: square to both the pole and Noon, so a place's way round the pole can be told
+float4 PoleSide : register(c7);   // .xyz: square to both the pole and Noon, so a place's way round the pole can be told. .w: how bright the
+                                  // shield's threads are drawn, their colour (the lower edge's) times this; 0 for none (no shield)
+float4 Threads  : register(c8);   // the shield's threads (aurora_sums.h, THE SHIELD'S THREADS): .x how thin, .y where the lit pockets
+                                  // begin, .z how much they flicker. .w: not used, 0
 
 // THE KNOBS (ours, named so a form row can set them later, if he asks; relayed 2026-12-14, from the ideas of a Godot port of the look:
 // brightness, speed and height). kBrightness: the whole aurora's light times this. kSpeed: how many times faster everything drifts (a whole
@@ -85,6 +90,72 @@ static const float kRaysApart = 2.39996f;   // the golden angle, in radians: no 
 // THE CURTAINS' DRIFT: the clock comes round every 1000 seconds, so each wave turns a whole number of times in that, and nothing jumps when
 // it comes round. kTurnsTo1000 is one turn in 1000 seconds, in radians a second
 static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
+
+// THE SHIELD'S THREADS (ours, picked for the look, from the ridged multifractal picture he liked, made much thinner and sparser as he asked).
+// A smooth noise over the shell, 0 to 1, crosses its middle (a half) along lines that wind and close round like the edges of cells. Right on
+// such a line 1 - |2 noise - 1| is 1, its ridge; the thread is the very top of that ridge (Threads.x of it), a soft glow round it a few
+// times wider. A finer noise bends the lines, so they run jagged, as a spark does. Only in pockets (where a slower noise is above
+// Threads.y) do they light, so most of the sky stays dark between them; each pocket flickers on its own (Threads.z). The whole of it
+// crawls slowly: every drift goes round in a circle a whole number of times in the clock's 1000 seconds, so nothing jumps when it comes
+// round. kThreadCellKm: how wide one cell of the noise is on the shell, in km (overhead, 150 km up, about a third of the sky across)
+static const float kThreadCellKm   = 90.0f;
+static const float kThreadBend     = 0.22f;   // how far the finer noise bends the lines, in cells
+static const float kThreadGlow     = 5.0f;    // how much wider the glow is than the thread
+static const float kThreadGlowPart = 0.25f;   // how bright the glow is against the thread
+static const float kPocketSoft     = 0.12f;   // over how much of the pockets' noise a pocket's edge fades in
+static const float kRidgeACell     = 3.0f;    // about how much the ridge climbs over one cell, near its top
+
+// The noise at a place on the shell, 0 to 1: the eight corners of its cell, each a number with no pattern the eye finds (pulsarLook.fxh,
+// BallNoise's sums, with a third whole number mixed in), blended on a smooth curve
+float ShieldNoise(float3 place)
+{
+    float3 corner  = floor(place);
+    float3 inside  = place - corner;
+    float3 eased   = inside * inside * (3.0f - 2.0f * inside);
+    float4 near    = (corner.x + float4(0.0f, 1.0f, 0.0f, 1.0f)) * 0.1031f + (corner.y + float4(0.0f, 0.0f, 1.0f, 1.0f)) * 0.3713f +
+                     corner.z * 0.2179f;
+    float4 far     = near + 0.2179f;
+    float4 onceN   = frac(near * (near * 53.17f + 13.71f));
+    float4 onceF   = frac(far * (far * 53.17f + 13.71f));
+    float4 nearN   = frac((onceN + near) * (onceN * 71.13f + 31.7f));
+    float4 farN    = frac((onceF + far) * (onceF * 71.13f + 31.7f));
+    float  low     = lerp(lerp(nearN.x, nearN.y, eased.x), lerp(nearN.z, nearN.w, eased.x), eased.y);
+    float  high    = lerp(lerp(farN.x, farN.y, eased.x), lerp(farN.z, farN.w, eased.x), eased.y);
+
+    return lerp(low, high, eased.z);
+}
+
+// How much of the shield's threads' light is where the look meets the shell's middle. there: that place, from the world's middle, one unit
+// long. pixelCells: how many cells of the noise one pixel spans there. 0 to about 1
+float ShieldThreadsAt(float3 there, float pixelCells)
+{
+    // the place in cells, in ways that stay with the pole and the star, not with the camera
+    float3 place = float3(dot(there, Noon.xyz), dot(there, PoleSide.xyz), dot(there, Pole.xyz)) * ((SkyUp.w + kMiddleKm) / kThreadCellKm);
+
+    // the crawl: slow circles, 7 and 11 times round in 1000 seconds
+    float  clock = Pole.w * kSpeed;
+    float  a     = clock * kTurnsTo1000 * 7.0f;
+    float  b     = clock * kTurnsTo1000 * 11.0f;
+    float3 crawl = float3(cos(a), sin(a), cos(b)) * 0.6f;
+
+    // the jag: a finer noise bends the lines
+    float3 fine  = place * 7.3f - crawl * 2.0f;
+    // (one noise, pushing along one picked slant way: three, one for each way, cost the card about a hundred of its 512 steps more)
+    float3 bend  = (ShieldNoise(fine) - 0.5f) * float3(0.8f, 0.6f, -0.7f);
+    float  ridge = 1.0f - abs(2.0f * ShieldNoise(place + crawl + bend * kThreadBend) - 1.0f);
+
+    // the thread and its glow, never thinner than about a pixel, so a far one doesn't sparkle (the ridge climbs about 3 for a cell)
+    float  thin   = max(Threads.x, kRidgeACell * 1.5f * pixelCells);
+    float  thread = smoothstep(1.0f - thin, 1.0f, ridge);
+    float  glow   = smoothstep(1.0f - thin * kThreadGlow, 1.0f, ridge);
+
+    // the pockets, and each one's flicker (2000 times round in 1000 seconds: twice a second), out of step by its own noise
+    float  pockets = ShieldNoise(place * 0.35f - crawl * 0.5f + 101.3f);
+    float  lit     = smoothstep(Threads.y, Threads.y + kPocketSoft, pockets);
+    float  flicker = 1.0f - Threads.z * (0.5f + 0.5f * sin(clock * kTurnsTo1000 * 2000.0f + pockets * 40.0f));
+
+    return lit * flicker * (thread + kThreadGlowPart * glow * glow);
+}
 
 // How far along the look, in km, it meets the shell heightKm up. rise: how much of the look points up (its dot with up), times the world's
 // radius. The eye is the world's radius from its middle, the shell heightKm farther; the square root never goes under 0 for an eye under
@@ -179,5 +250,18 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         light += colour * (bright * blended * stepKm / kStepKm);
     }
 
-    return float4(light * (Noon.w * kBrightness * above), 0.0f);
+    light *= Noon.w;
+
+    // where the look meets the shell's middle, and how many cells of the threads' noise one pixel spans there (worked out here: the card
+    // can't tell it inside the branch below)
+    float3 atMiddle   = normalize(SkyUp.xyz * SkyUp.w + ray * AlongTo(rise, kMiddleKm));
+    float  pixelCells = length(fwidth(atMiddle)) * ((SkyUp.w + kMiddleKm) / kThreadCellKm);
+
+    // the shield's threads, in the lower edge's colour (white-violet on the shield); none without a shield
+    [branch] if (PoleSide.w > 0.0f)
+    {
+        light += Fringe.rgb * (PoleSide.w * ShieldThreadsAt(atMiddle, pixelCells));
+    }
+
+    return float4(light * (kBrightness * above), 0.0f);
 }

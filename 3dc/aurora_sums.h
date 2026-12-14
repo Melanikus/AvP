@@ -9,8 +9,8 @@
 // light that hang along the field, moving slowly. Each gas glows its own colours at its own height: on Earth, oxygen green (557.7 nm) in
 // the middle, oxygen red (630 nm) on top, and nitrogen violet-blue and pink at the lower edge.
 //
-// THIS FIRST PIECE (the lead's order: "calm ovals" first): the ovals of a world with a field, by night, near its poles. The whole-sky
-// surge of a shielded world under a pulsar's sweeping beam, and the rings seen from space, come after it.
+// THE PIECES (the lead's order): the calm ovals of a world with a field, by night, near its poles; the surge under a pulsar's sweeping
+// beam, over the whole sky of a shielded world (THE SURGE, below); the rings seen from space come after them.
 
 #pragma once
 
@@ -81,6 +81,92 @@ namespace AuroraSums
 		double const decades = EclipseSums::StarsFullDecades() - (double)kEarlierDecades * held;
 
 		return EclipseSums::StarsShownFor(light, (decades > (double)kFewestDecades) ? decades : (double)kFewestDecades);
+	}
+
+	// THE SURGE UNDER A PULSAR'S BEAM (added 2026-12-14, a proof; the lead's step (a), from the picture he liked: "I expected something like
+	// this from the ground on a violent fast pulsar yes"). A pulsar's beams sweep this world as directly as SunSums::BeamDirectness says (its
+	// lean), and each sweep is a flash (SunSums::PulsarAirFlash, 1 at its top, 0 between two). How strong the surge is, 0 to 1, is that
+	// directness times how fast the pulsar turns (its turns a minute over SunSums::kMostPulsarTurns, never under kSlowestSpin while it turns at
+	// all): ours, agreed by the lead 2026-12-14, "violent fast" read as a fast pulsar aimed straight at the world. Then (all ours, picked for
+	// the look, agreed by the lead that day):
+	//   - ON A SHIELDED WORLD (its air the PULSAR shield, the planetary array, in his words "it's not a shielded dome it's a planetary array"):
+	//     the ovals spread from the poles until, at full strength, they fill the whole sky (their middle kShieldMoves degrees farther from the
+	//     pole, their light reaching kShieldWidens degrees farther each side); they are kShieldBright times brighter at full strength, more at
+	//     each flash; the shield's threads (THE SHIELD'S THREADS, below) grow brighter and more of the sky has them; and the curtains drift
+	//     faster.
+	//   - ON ANY OTHER WORLD WITH A FIELD: the ovals only, brighter at each flash and down to about 50 degrees from the equator at full
+	//     strength (kOtherMoves): the whole sky stays the shield's mark.
+	//   - Away from the poles with the beam missing: nothing but the calm ovals, which are under the horizon there (his words: "if the pulsar
+	//     is not aimed at the planet/close to its rays you just see the beacon spinning on a stary sky").
+	float const kSlowestSpin = 0.25f;
+	float const kShieldMoves = 22.0f;
+	float const kShieldWidens = 40.0f;
+	float const kShieldBright = 3.0f;
+	float const kOtherMoves = 17.0f;
+	float const kOtherWidens = 3.0f;
+	float const kOtherBright = 1.5f;
+	float const kFlashShare = 0.65f;   // how much of the surge's extra light comes and goes with each flash; the rest stays between flashes
+
+	// THE SHIELD'S THREADS (added 2026-12-14, a proof; asked for that day, relayed by the lead: "Like what shows on the sky when the pulsar
+	// is not directly at us, it still emits readiation we're shielding from even if not directly facing us", and of a ridged multifractal
+	// picture "I thought about soemthing muh much sparser/thin to look like electrical lighting between more and less ionized micropockets
+	// of the atmosphere/shield"). Ours, picked for the look, to show him: a world whose air is the PULSAR shield always has thin, sparse,
+	// crawling threads of light over its whole sky, day side and night side, whether the beam hits or not, as the pulsar always radiates.
+	// They show as much as the night lets them (ShownFor, as the ovals). The beam's surge makes the same threads brighter (kThreadsSurge
+	// times more at full strength, more at each flash), a little thicker, flickering more, and over more of the sky.
+	//   kThreadsCalm: how bright the calm threads are drawn, their colour times this
+	//   kThreadsThin: how thin: the share of a ridge's top that lights (lightSkyAurora.psh, THE SHIELD'S THREADS); about a kilometre wide
+	//   kThreadsFrom: the lit pockets: only where a slow noise, 0 to 1, is above this, so most of the sky is dark between them
+	//   kThreadsFlicker: how much a pocket's light comes and goes, 0 to 1 (2 times a second; the flash of the beam rides on top)
+	float const kThreadsCalm = 0.3f;
+	float const kThreadsSurge = 3.0f;
+	float const kThreadsThin = 0.015f;
+	float const kThreadsThinSurge = 0.03f;
+	float const kThreadsFrom = 0.6f;
+	float const kThreadsFromSurge = 0.3f;
+	float const kThreadsFlicker = 0.25f;
+	float const kThreadsFlickerSurge = 0.3f;
+
+	struct Surge
+	{
+		float strength;      // 0 to 1: directness times spin
+		float midnight;      // the oval's middle from the pole on the night side, in degrees
+		float noon;          // and on the day side
+		float halfWide;      // how far its light reaches each side, in degrees (to a third)
+		float bright;        // how bright it is drawn at its brightest, its colours times this
+		float threads;       // how bright the shield's threads are drawn, their colour times this (0 on a world with no shield)
+		float threadsThin;   // how thin they are: the share of the top of a ridge that lights, 0 to 1 (THE SHIELD'S THREADS)
+		float threadsFrom;   // where the lit pockets begin: the pockets' noise, 0 to 1, lights above this (lower: more of the sky)
+		float threadsFlicker;// how much each pocket's light flickers, 0 to 1
+		int faster;          // how many times faster the curtains drift, a whole number (so the clock's round still joins up)
+		float shownStrength; // how strong it counts for ShownFor: a surge shows earlier in the dusk than a calm one
+	};
+
+	// The surge for a world: shielded when its air is the pulsar's shield; directness and flash as SunSums::BeamDirectness and
+	// PulsarAirFlash give them; turnsAMinute the pulsar's (0 for none). Every number that is not a number, or out of its range, counts as none
+	inline Surge SurgeFor(bool shielded, float directness, int turnsAMinute, float flash)
+	{
+		float const held = (directness > 0.0f) ? ((directness < 1.0f) ? directness : 1.0f) : 0.0f;
+		float const flashHeld = (flash > 0.0f) ? ((flash < 1.0f) ? flash : 1.0f) : 0.0f;
+		float const turns = (turnsAMinute > 0) ? (float)((turnsAMinute < SunSums::kMostPulsarTurns) ? turnsAMinute : SunSums::kMostPulsarTurns) : 0.0f;
+		float const share = turns / (float)SunSums::kMostPulsarTurns;
+		float const spin = (turns > 0.0f) ? ((share > kSlowestSpin) ? share : kSlowestSpin) : 0.0f;
+		float const strength = held * spin;
+		float const pulse = (1.0f - kFlashShare) + kFlashShare * flashHeld;
+		Surge surge;
+
+		surge.strength = strength;
+		surge.midnight = kOvalMidnight + strength * (shielded ? kShieldMoves : kOtherMoves);
+		surge.noon = kOvalNoon + strength * (shielded ? kShieldMoves : kOtherMoves);
+		surge.halfWide = kOvalHalfWide + strength * (shielded ? kShieldWidens : kOtherWidens);
+		surge.bright = kCalmBright * (1.0f + (shielded ? kShieldBright : kOtherBright) * strength * pulse);
+		surge.threads = shielded ? kThreadsCalm * (1.0f + kThreadsSurge * strength * pulse) : 0.0f;
+		surge.threadsThin = kThreadsThin + kThreadsThinSurge * strength;
+		surge.threadsFrom = kThreadsFrom - kThreadsFromSurge * strength;
+		surge.threadsFlicker = kThreadsFlicker + kThreadsFlickerSurge * strength;
+		surge.faster = 1 + (int)(3.0f * strength + 0.5f);
+		surge.shownStrength = kCalm + (1.0f - kCalm) * strength;
+		return surge;
 	}
 
 	// EACH AIR'S AURORA: the colours of its top, its middle and its lower edge, 0 to 255 each, and how bright it is against Earth's (1).
