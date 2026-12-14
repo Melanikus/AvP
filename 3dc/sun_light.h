@@ -2170,6 +2170,11 @@ float SunLight_StarsThroughTheAir();
 // drawn half-widths in degrees, the gap, the share of the body's drawn area the star's is, and how deep it is behind the body's edge)
 char const *SunLight_StarsOutWords();
 
+// A PROOF'S PROBE (added 2026-12-14): a level's ships in the sky, in words: each one's name, where it is drawn (bearing and height in
+// degrees), how wide, whether it is farther than the body it goes round, and how many pixels of it the card counted shown in a recent
+// frame. "no ship drawn" when there is none, or no frame has drawn the sky's ships yet
+char const *SunLight_SkyShipsWords();
+
 // A DAY THAT RUNS BY ITSELF: the sun goes round by the clock, one whole day in this many seconds of real time, at this latitude,
 // starting at this minute after midnight. 0 seconds stops it where it is. The sun keeps its strength and colour. SunLight_DayIsRunning
 // says whether a day is running, the show of suns' too: the show is a running day (SunLight_RunShow).
