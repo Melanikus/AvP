@@ -13,6 +13,10 @@
 // - by reading the source, that the game's lines are still the ones copied here, and that the game takes the place through the rule.
 // The level reader's refusal itself is tested in rebeccas_test, section 52. tests/takeouts/waypoint_room_test.json proves each check can
 // fail.
+//
+// (Changed 2026-11-14 by Melanikus for R-RIF-2: the level setup now holds each corner, times the level's scale, within 2^24
+// either way (ScaledVectorWithin, level_scale.h) before it keeps the whole number, so a corner too far out is held, not refused. The
+// copy of the game's lines, the corner checks and the source checks follow it; only "not a number" is still refused.)
 
 #include "waypoint_room.h"
 
@@ -103,21 +107,41 @@ static double FromBits(uint64_t bits)
 	return number;
 }
 
+// The level setup's hold for one of a corner's x, y and z (ScaledVectorWithin and ScaledHeld, level_scale.h): the number times the scale,
+// put within kScaledPlaceMost, 2^24, either way, then kept as a whole number with what's after the point cut off. The scales given here
+// are all real numbers, so the product is never endless, and the hold by its sign isn't needed in this copy.
+static int TheSetupsCorner(int corner, double scale)
+{
+	double const most = (double)(1 << 24);
+	double product = corner * scale;
+
+	if (product > most)
+	{
+		product = most;
+	}
+	else if (product < -most)
+	{
+		product = -most;
+	}
+
+	return (int)product;
+}
+
 // The game's own lines for one axis, copied as they are. The source checks at the end make sure the game's lines are still these.
-// - a corner times the scale (ChunkVectorInt's operator*, chunk_type.cpp): v.x =(int) (a.x * s);
-// - the level setup (copy_rif_data, projload.cpp): wv->centre=cw->centre*local_scale; wv->min_extents=cw->min*local_scale;
-//   SubVector(&wv->centre,&wv->min_extents); wv->max_extents=cw->max*local_scale; SubVector(&wv->centre,&wv->max_extents);
-//   wv->max_extents.vx--; where SubVector takes its first from its second (maths.cpp);
+// - the level setup (copy_rif_data, projload.cpp): wv->centre=ScaledVectorWithin(cw->centre, local_scale, kScaledPlaceMost, ...);
+//   wv->min_extents=ScaledVectorWithin(cw->min, ...); SubVector(&wv->centre,&wv->min_extents); wv->max_extents=ScaledVectorWithin(cw->max,
+//   ...); SubVector(&wv->centre,&wv->max_extents); wv->max_extents.vx--; where SubVector takes its first from its second (maths.cpp);
 // - GetTargetPositionInWaypoint (bh_waypoint.cpp): minx=waypoint->centre.vx+((waypoint->min_extents.vx*3)>>2); the same for maxx with
 //   max_extents; rangex=maxx-minx;
 // The game moves the centre once more before GetTargetPositionInWaypoint adds it, and that makes no difference to the room, so here it
-// adds the scaled centre. Only boxes whose sums stay inside the game's whole numbers are given to it, so its sums never wrap round.
+// adds the scaled centre. Each corner is held within 2^24, so a distance from the centre is within 2^25 and three times it within 2^27:
+// the sums never wrap round, for any box.
 static int TheGamesRoom(int lowest, int highest, int centre, double scale)
 {
-	int const wvCentre = (int)(centre * scale);
-	int minExtents = (int)(lowest * scale);
+	int const wvCentre = TheSetupsCorner(centre, scale);
+	int minExtents = TheSetupsCorner(lowest, scale);
 	minExtents -= wvCentre;
-	int maxExtents = (int)(highest * scale);
+	int maxExtents = TheSetupsCorner(highest, scale);
 	maxExtents -= wvCentre;
 	maxExtents--;
 
@@ -221,10 +245,11 @@ int main()
 		Check(RoomFromTheRule(-1000, 1000, 0, 1.0) == 1499, "a box 2,000 wide has a room of 1,499, three quarters of it, less a step");
 	}
 
-	// The widest box the game's numbers hold: the sums wrap round as the game's do. Worked out by hand: the lowest, 2^31 below the centre,
-	// times 3 wraps round to -2^31, and a quarter of that is -536,870,912; the highest, less 1, is 2,147,483,646, times 3 wraps round to
-	// 2,147,483,642, and a quarter of that is 536,870,910. The room between them is 1,073,741,822.
-	Check(RoomFromTheRule(INT_MIN, INT_MAX, 0, 1.0) == 1073741822, "the widest box there is wraps round in the sums, as it does in the game's");
+	// The widest box the game's numbers hold: its corners are held to 2^24 either way first, so the sums never wrap round. Worked out by
+	// hand: the lowest, held to -16,777,216, times 3 is -50,331,648, and a quarter of that is -12,582,912; the highest, held to 16,777,216,
+	// less 1, is 16,777,215, times 3 is 50,331,645, and a quarter of that, cut off, is 12,582,911. The room between them is 25,165,823.
+	Check(RoomFromTheRule(INT_MIN, INT_MAX, 0, 1.0) == 25165823 && TheGamesRoom(INT_MIN, INT_MAX, 0, 1.0) == 25165823,
+		"the widest box there is has its corners held to 2^24 either way, so the sums never wrap round: a room of 25,165,823, in both");
 
 	puts("What the sums refuse:");
 
@@ -260,13 +285,21 @@ int main()
 
 	{
 		int32_t kept = 0;
-		Check(WaypointScaledCorner(INT_MAX, 1.0, &kept) && kept == INT_MAX && WaypointScaledCorner(INT_MIN, 1.0, &kept) && kept == INT_MIN,
-			"a corner as far as the game's whole numbers go, either way, is kept as it is at scale 1");
+		int const bound = 1 << 24;
+		Check(WaypointScaledCorner(bound, 1.0, &kept) && kept == bound && WaypointScaledCorner(-bound, 1.0, &kept) && kept == -bound,
+			"a corner at the level setup's bound, 2^24 either way, is kept as it is at scale 1");
+		Check(WaypointScaledCorner(INT_MAX, 1.0, &kept) && kept == bound && WaypointScaledCorner(INT_MIN, 1.0, &kept) && kept == -bound,
+			"one beyond it, as far as the game's whole numbers go, either way, is held to the bound, as the level setup holds it (R-RIF-2)");
 		Check(WaypointScaledCorner(-7, 0.5, &kept) && kept == -3, "and a corner at a scale keeps the whole number, with what's after the point cut off");
-		Check(!WaypointScaledCorner(2000000000, 1.5, &kept) && !WaypointScaledCorner(INT_MIN, 1.5, &kept),
-			"one the scale makes bigger than the game's whole numbers go, either way, is refused");
-		Check(!WaypointScaledCorner(2, FromBits(0x7FEFFFFFFFFFFFFFull), &kept), "and one the scale makes infinite");
-		Check(RoomFromTheRule(0, 2000000000, 0, 1.5) == INT64_MIN, "so a box with such a corner is refused");
+		Check(WaypointScaledCorner(2000000000, 1.5, &kept) && kept == bound && WaypointScaledCorner(INT_MIN, 1.5, &kept) && kept == -bound,
+			"one the scale makes bigger than the game's whole numbers go, either way, is held to the bound too");
+		Check(WaypointScaledCorner(2, FromBits(0x7FEFFFFFFFFFFFFFull), &kept) && kept == bound
+			&& WaypointScaledCorner(-2, FromBits(0x7FEFFFFFFFFFFFFFull), &kept) && kept == -bound,
+			"and one the scale makes endless is held by its sign");
+		Check(!WaypointScaledCorner(0, FromBits(0x7FF0000000000000ull), &kept) && !WaypointScaledCorner(5, FromBits(0x7FF8000000000000ull), &kept),
+			"while an answer that isn't a number at all, 0 times endless or anything times 'not a number', is refused");
+		Check(RoomFromTheRule(0, 2000000000, 0, 1.5) == 12582911 && TheGamesRoom(0, 2000000000, 0, 1.5) == 12582911,
+			"so a box with such a corner has the room of its held corners, 12,582,911, as the level setup gives it");
 	}
 
 	puts("The place in the room:");
@@ -332,18 +365,27 @@ int main()
 		Check(Times(target, "%") == 0, "and divides by nothing itself");
 
 		std::string const projload = ReadSource("3dc/avp/win95/projload.cpp");
-		Check(Times(projload, "wv->centre=cw->centre*local_scale;") == 1 && Times(projload, "wv->min_extents=cw->min*local_scale;") == 1
-			&& Times(projload, "SubVector(&wv->centre,&wv->min_extents);") == 1 && Times(projload, "wv->max_extents=cw->max*local_scale;") == 1
+		Check(Times(projload, "wv->centre=ScaledVectorWithin(cw->centre, local_scale, kScaledPlaceMost, \"a place, at the level's scale\");") == 1
+			&& Times(projload, "wv->min_extents=ScaledVectorWithin(cw->min, local_scale, kScaledPlaceMost, \"a place, at the level's scale\");") == 1
+			&& Times(projload, "SubVector(&wv->centre,&wv->min_extents);") == 1
+			&& Times(projload, "wv->max_extents=ScaledVectorWithin(cw->max, local_scale, kScaledPlaceMost, \"a place, at the level's scale\");") == 1
 			&& Times(projload, "SubVector(&wv->centre,&wv->max_extents);") == 1 && Times(projload, "wv->max_extents.vx--;") == 1
 			&& Times(projload, "wv->max_extents.vy--;") == 1 && Times(projload, "wv->max_extents.vz--;") == 1,
-			"the level setup still scales each corner, keeps them as how far from the centre, and takes 1 off the highest, as copied here");
+			"the level setup still scales and holds each corner, keeps them as how far from the centre, and takes 1 off the highest, as copied here");
 		Check(Times(projload, "local_scale = GlobalScale;") == 1 && Times(projload, "local_scale *= ((Environment_Scale_Chunk *)pChunk)->scale;") == 1,
 			"and the level's scale is still GlobalScale times the scale its environment gives");
 		Check(Times(ReadSource("3dc/avp/equates.h"), "#define GlobalScale 1\n") == 1, "and GlobalScale is still 1, which the level reader takes it to be");
 
-		std::string const types = ReadSource("3dc/win95/chunk_type.cpp");
-		Check(Times(types, "v.x =(int) (a.x * s);") == 1 && Times(types, "v.y =(int) (a.y * s);") == 1 && Times(types, "v.z =(int) (a.z * s);") == 1,
-			"a corner times the scale still keeps the whole number, with what's after the point cut off");
+		std::string const scaleHeader = ReadSource("3dc/win95/level_scale.h");
+		std::string const held = FunctionText(scaleHeader, "inline double ScaledHeld(double product, double most, const char * what)\n{");
+		Check(Times(scaleHeader, "kScaledPlaceMost = 1 << 24,") == 1
+			&& Times(scaleHeader, "held.x = (decltype(held.x))ScaledHeld(vector.x * scale, (double)most, what);") == 1
+			&& Times(scaleHeader, "held.y = (decltype(held.y))ScaledHeld(vector.y * scale, (double)most, what);") == 1
+			&& Times(scaleHeader, "held.z = (decltype(held.z))ScaledHeld(vector.z * scale, (double)most, what);") == 1
+			&& Times(held, "kept = (bits >> 63) ? -most : most;") == 1 && Times(held, "kept = most;") == 1 && Times(held, "kept = -most;") == 1,
+			"and level_scale.h still holds each of a corner's x, y and z within 2^24 either way, endless by its sign, then keeps the whole number");
+		Check(Times(ReadSource("3dc/win95/chunk_waypoint.cpp"), "static_assert(kWaypointCornerMost == kScaledPlaceMost,") == 1,
+			"and chunk_waypoint.cpp still makes sure, as it builds, that waypoint_room.h's bound is level_scale.h's");
 
 		std::string const subVector = FunctionText(ReadSource("3dc/maths.cpp"), "void SubVector(VECTORCH *v1, VECTORCH *v2)\n{");
 		Check(Times(subVector, "v2->vx -= v1->vx;") == 1 && Times(subVector, "v2->vy -= v1->vy;") == 1 && Times(subVector, "v2->vz -= v1->vz;") == 1,

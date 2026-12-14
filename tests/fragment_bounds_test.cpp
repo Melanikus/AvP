@@ -1,6 +1,10 @@
 // The fragment bounds test: a level can't make one break throw more pieces than the game can hold, can't give a sound a range the sound
 // code can't add up, and a fragment type made in code writes no bytes it never set.
 // Written 2026-12-05 for the AvP port.
+// Modified 2026-12-12 by Melanikus for the AvP port:
+//   4: a sound's range past FarthestPlace loads, held to it, where it refused the level (R-RIF-2; sound_range_test checks the value)
+//   1: a fragment type's piece with a count no break can make loads, left out, where it refused the level (R-RIF-2 item 7); 6 counts
+//   its lines on a shape's own pieces (FRAGDATA), which still refuse
 //
 // WHAT IT TESTS
 //
@@ -16,16 +20,18 @@
 // them, so one past about two thousand million came out wrong, and a sum with it can be past what a whole number holds. Each range is now
 // 0 to FarthestPlace (chunk.hpp), like a place. The largest in the game's own levels is 1,000,000.
 //
-// 1. One piece's count, in FRAGDATA and in FRGTYPSC: 0 and 100 are kept; 101 and -1 refuse the level, and the log says which chunk.
+// 1. One piece's count, in FRAGDATA and in FRGTYPSC: 0 and 100 are kept. In FRAGDATA, 101 and -1 refuse the level; in FRGTYPSC, they
+//    and a community map's 1,735,550,571 (DerelictB.RIF) leave the piece out, making none, and the level loads. The log says which.
 // 2. A shape's own pieces in all (SHPFRAGS): 100 pieces of one each are kept, 101 refuse; so do two pieces of 60 each.
 // 3. A fragment type's pieces in all (FRAGTYPE): four pieces of 25 each are kept; four of 26 each refuse.
-// 4. The four sound chunks: ranges of FarthestPlace are kept; one past it, or the largest number the file can give, refuses.
+// 4. The four sound chunks: ranges of FarthestPlace are kept; one past it, or the largest number the file can give, loads, held to
+//    FarthestPlace, and the log says which chunk.
 // 5. A fragment type made in code (SHPFRGTP, an editor's): the two spare numbers it writes are 0. Its maker set one of them from the
 //    other before the other was set, so a file saved with one carried whatever had been in that memory. The test makes it over
 //    memory that isn't 0, so that shows.
-// 6. The lines one file writes to say why it's refused (added 2026-12-06 for the AvP port): a fragment type of MostRefusalLinesPerFile
-//    (chunk.hpp) bad pieces writes a line for each; one of 128 bad pieces writes as many and then one line that says how many more there
-//    were; and the next file writes its own lines again.
+// 6. The lines one file writes to say why it's refused (added 2026-12-06 for the AvP port): a shape of MostRefusalLinesPerFile
+//    (chunk.hpp) bad pieces of its own writes a line for each; one of 128 bad pieces writes as many and then one line that says how
+//    many more there were; and the next file writes its own lines again.
 //
 // The bytes are built in memory. No level file is written or read.
 
@@ -217,10 +223,17 @@ static void TestOnePiecesCount()
 		Check(strstr(lastLogLine, "FRAGDATA") != 0, "  and the level's log says which chunk");
 
 		PutTypePieces(&refused[i], 1);
-		snprintf(what, sizeof(what), "a fragment type's piece (FRGTYPSC) made %d times refuses the level", refused[i]);
-		Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
-		Check(strstr(lastLogLine, "FRGTYPSC") != 0, "  and the level's log says which chunk");
+		snprintf(what, sizeof(what), "a fragment type's piece (FRGTYPSC) made %d times loads, left out", refused[i]);
+		Check(Load() == 0, what);
+		Check(strstr(lastLogLine, "FRGTYPSC") != 0 && strstr(lastLogLine, "so it makes none") != 0, "  and the level's log says which chunk");
 	}
+
+	// as a community map, DerelictB.RIF, has one (added 2026-12-12)
+	int const derelict = 1735550571;
+
+	PutTypePieces(&derelict, 1);
+	Check(Load() == 0 && strstr(lastLogLine, "FRGTYPSC") != 0,
+	      "a fragment type's piece made 1,735,550,571 times, as a community map has, loads, left out");
 }
 
 static void TestOwnPiecesInAll()
@@ -303,13 +316,13 @@ static void TestSoundRanges()
 		Check(Load() == 0, what);
 
 		PutSound(kind, farthest + 1, farthest);
-		snprintf(what, sizeof(what), "%s with its inner range at %u refuses the level", kind.name, farthest + 1);
-		Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
+		snprintf(what, sizeof(what), "%s with its inner range at %u loads, held to FarthestPlace", kind.name, farthest + 1);
+		Check(Load() == 0, what);
 		Check(strstr(lastLogLine, kind.name) != 0, "  and the level's log says which chunk");
 
 		PutSound(kind, 0, 0xFFFFFFFFu);
-		snprintf(what, sizeof(what), "%s with its outer range at 4294967295 refuses the level", kind.name);
-		Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
+		snprintf(what, sizeof(what), "%s with its outer range at 4294967295 loads, held to FarthestPlace too", kind.name);
+		Check(Load() == 0, what);
 	}
 }
 
@@ -343,8 +356,8 @@ static void TestTypeMadeInCode()
 	Parent_File = 0;
 }
 
-// 6. The lines one file writes to say why it's refused. One bad piece of a fragment type writes one line, and the type's pieces go on
-// being read after it, so a type of many bad pieces is many lines
+// 6. The lines one file writes to say why it's refused. One bad piece of a shape's own writes one line, and its pieces go on being
+// read after it, so a shape of many bad pieces is many lines. (A fragment type's bad piece is left out since 2026-12-12, R-RIF-2.)
 static void TestRefusalLines()
 {
 	puts("6. the lines one file writes to say why it's refused");
@@ -356,15 +369,15 @@ static void TestRefusalLines()
 
 	FillCounts(-1);
 
-	PutTypePieces(counts, most);
-	snprintf(what, sizeof(what), "a fragment type of %d bad pieces refuses the level", most);
+	PutOwnPieces(counts, most);
+	snprintf(what, sizeof(what), "a shape of %d bad pieces of its own refuses the level", most);
 	Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
 	snprintf(what, sizeof(what), "  and writes %d lines, one for each (it wrote %d)", most, logLines);
 	Check(logLines == most, what);
-	Check(strstr(lastLogLine, "FRGTYPSC") != 0, "  the last of them saying which chunk: no line of a count follows");
+	Check(strstr(lastLogLine, "FRAGDATA") != 0, "  the last of them saying which chunk: no line of a count follows");
 
-	PutTypePieces(counts, many);
-	snprintf(what, sizeof(what), "a fragment type of %d bad pieces refuses the level", many);
+	PutOwnPieces(counts, many);
+	snprintf(what, sizeof(what), "a shape of %d bad pieces of its own refuses the level", many);
 	Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED, what);
 	snprintf(what, sizeof(what), "  and writes %d lines and one more, not %d (it wrote %d)", most, many, logLines);
 	Check(logLines == most + 1, what);
@@ -373,7 +386,7 @@ static void TestRefusalLines()
 	Check(strstr(lastLogLine, rest) != 0, what);
 
 	// the count is each file's own: the file read next writes its line
-	PutTypePieces(counts, 1);
+	PutOwnPieces(counts, 1);
 	Check(Load() == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED && logLines == 1, "the file read next, with one bad piece, writes its one line");
 }
 

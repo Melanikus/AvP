@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a shape's number may be up to 2^30 - 1, where it was 65,535: a community map numbers its shapes past it (R-RIF-2 item 7)
+//   a chunk of texture coordinates' list and count are no longer const: a shape's repair of a shared list gives it a longer list (R-RIF-2)
 // Modified 2026-12-06 for the AvP port:
 //   its two friends RIF_File_Chunk are gone with their class (mishchnk.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -558,11 +561,13 @@ public:
 
 	int flags;
 
-	// File_Chunk joins objects to shapes through a list with a place for every shape number, up to the highest it finds.
-	// The number comes straight from the level file, so it could be anything: a negative one would point in front of the
-	// list, and a huge one would ask for a list too big to make. Numbers in the game's own files run from 1 to 7304, so
-	// this limit leaves plenty of room. A file that fails this check is refused.
-	static const int Max_File_Id_Num = 65535;
+	// The most a shape's number may be. It comes straight from the level file, so it could be anything. Numbers in the game's own
+	// files run from 1 to 7304; a community map's (DM_Corridor.rif, 58 shapes) run up to 15,287,738. File_Chunk joins objects to
+	// shapes through a list of the shapes sorted by number (mishchnk.cpp), so a number takes no room of its own, and this bound is
+	// only so a new shape, numbered one past the highest (prepare_for_output), stays far from the largest an int holds. The bound
+	// is ours, chosen 2026-12-12 for R-RIF-2 item 7; it was 65,535, when the list had a place for every number up to the highest.
+	// A file that fails this check is refused, and the log says which shape.
+	static const int Max_File_Id_Num = (1 << 30) - 1;
 	bool file_id_num_is_valid() const { return file_id_num >= 0 && file_id_num <= Max_File_Id_Num; }
 
 private:
@@ -624,9 +629,12 @@ public:
 
 	virtual void fill_data_block (char * data_start);
 
-	const ChunkUV_List * const uv_data;
+	// The shape's own list and count (ChunkShape::uv_list and num_uvs), which this chunk writes to a file. Not const: when a still polygon
+	// shares an animated polygon's list, the shape is given a longer list with a copy of it, and so is this chunk, both at once
+	// (give_still_polygons_their_own_lists, chunk_shape.cpp). (Changed 2026-12-12 for the AvP port, R-RIF-2.)
+	const ChunkUV_List * uv_data;
 
-	const int num_uvs;
+	int num_uvs;
 
 private:
 

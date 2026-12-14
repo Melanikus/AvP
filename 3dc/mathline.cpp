@@ -414,6 +414,66 @@ int WideMulNarrowDiv(int a, int b, int c)
 	return (int) (dd & 0xffffffff);
 }
 
+// A light's brightness over its range, as the lighting keeps it (BrightnessOverRange, prototyp.h):
+// DIV_FIXED(brightness, range), worked out in 64 bits and held to what an int holds, so it never wraps
+// round. DIV_FIXED alone wraps for a brightness of 32768 or more over a range of 1: of the 422 files
+// R-RIF-2 is checked on, 5 maps load 9 such lights, each with a range of 0 held to 1 and a brightness of
+// 65,536 or 81,922 (measured 2026-12-12). A brightness below 0 counts as 0, as DIV_FIXED would shift it
+// to the left (mathline.cpp:346), which a number below 0 can't be; a range of 0 or less gives 0, as such
+// a light reaches nothing. Held, it's at most 2^31 - 1, and it's held only for a range under
+// brightness / 32768. What every user does with it then, MUL_FIXED(range - distance, it) (kshape.cpp:1706,
+// 1808, 1893, 2000, 2176, 2376, 2575; pixel_lights.cpp:1302), still comes to no more than the brightness,
+// as it does when it isn't held. Used at view.cpp:849, lighting.cpp:613 and kshape.cpp:6452. (Written
+// 2026-11-14 for the AvP port; brought over 2026-12-12.)
+int BrightnessOverRangeHeld(int brightness, int range)
+{
+	if (range <= 0 || brightness <= 0)
+	{
+		return 0;
+	}
+
+	long long const over = ((long long)brightness << 16) / range;
+	return over > 0x7fffffff ? 0x7fffffff : (int)over;
+}
+
+// The most a sum of light is held to (LightSumHeld): 2^24
+static int const LightSumMost = 1 << 24;
+
+// One light's share added to a sum of light, in 64 bits, with the sum held to 0 to 2^24, so it never
+// wraps round however many lights there are, or however bright. Up to 600 lights can reach an object
+// (view.cpp:79: MaxLightsPerObject + MAX_NO_OF_LIGHTELEMENTS), the game's own as bright as 2^20
+// (lighting.cpp:522). Our reading of today's code is that no sum of them wraps round: a normal is made
+// one long as a level loads (chunk_shape.cpp), a colour scale is at most ONE_FIXED, and the distance it
+// divides by is at most about 13% short (Approximate3dMagnitude, maths.cpp:2318), so one light's share is
+// at most about 1.16 times its brightness, and 600 of them stay under 2^30. The hold makes that so
+// whatever the lights are, as a sum past an int's largest would be a signed overflow. Every one of these
+// sums is then shifted down and held to a colour, so held at 2^24 each gives the same colour as before.
+// The most each one still uses:
+//   kshape.cpp:1722, 1725 (one light, and its glow): held to ONE_FIXED - 1 (1743), and to 255 after
+//     >> 6 (1748): 65,535 and 16,383
+//   kshape.cpp:1809, 1812: held to 255 after >> 11 (1817) and after >> 10 (1841): 524,287 and 262,143
+//   kshape.cpp:1894: held to 255 after >> 9 (1909): 131,071
+//   kshape.cpp:2018: held to 254 after >> 7 (2038): 32,639
+//   kshape.cpp:2194-2202, 2394-2402, 2593-2601 (red, green and blue, and their glow): held to 255 after
+//     >> 8, or >> 10 for the glow (2218, 2242; 2440, 2464; 2621, 2645), each with one more >> 1, or >> 2
+//     for the glow, when the object is on fire (2208, 2408, 2607): 2^20 - 1 at most
+//   kshape.cpp:5923 (a point's intensity): held to ONE_FIXED (5929)
+//   pixel_lights.cpp:1315-1317, 1321-1323: added to a colour of 255 at most after >> 8, or >> 10 for the
+//     glow (1327-1332): 262,143 at most
+// A share below 0, which none of them gives, would be held at 0 too. (Written 2026-11-14 for the AvP
+// port; brought over 2026-12-12.)
+int LightSumHeld(int sum, int share)
+{
+	long long const total = (long long)sum + share;
+
+	if (total < 0)
+	{
+		return 0;
+	}
+
+	return total > LightSumMost ? LightSumMost : (int)total;
+}
+
 /*
 
  Square Root

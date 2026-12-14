@@ -1,4 +1,9 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a shape may have up to 16,384 points (maxrotpts, system.h), where it was 10,000: a community map's shape has 16,040
+//   a new shape or sub-shape is never numbered past Max_File_Id_Num: it's left unnumbered, and the log says so
+//   a polygon with no texture animation that shares its list of texture coordinates with an animated one gets a copy of that list,
+//   and the level loads, with the log saying so (R-RIF-2): it was refused
 // Modified 2026-12-06 for the AvP port:
 //   a Debug build no longer stops on what a level file holds: a shape's centre with bytes after its radius
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
@@ -34,6 +39,8 @@
 //   a texture coordinate has to be a real number no further than an animated corner's can be
 //   an outside shape, and a skin in an animated shape's alternate textures, have to have a name
 //   a morph's sub-shape has to have its header, which holds the number its frames name it by (2026-12-06)
+//   a texture list with more corners than a polygon has keeps its first 4, and the level loads, with the log saying so (R-RIF-2)
+//   a texture corner's u and v are put where they're safe, real and within 2^24, and the level loads, with the log saying so (R-RIF-2)
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
 //   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
 //   in chunk.hpp (2026-12-06)
@@ -435,7 +442,8 @@ static bool texture_numbers_are_valid (ChunkShape const & shape, ChunkPoly const
 //   and adds up where they were to work out the fourth, so two the same would send that sum, and a write, outside the list.
 // - All 1353 pairs that are both animated match, frame for frame. See animations_have_the_same_frames.
 // - An animation replaces a polygon's list of texture coordinates with a list of its own, of another kind and much shorter. So a polygon that
-//   isn't animated can't share that list: it would read the new list as coordinates, and run past its end.
+//   isn't animated can't share that list: it would read the new list as coordinates, and run past its end. A shape (not a sub-shape)
+//   gives such a polygon a copy of the list first (give_still_polygons_their_own_lists, below), so this refuses only what that couldn't repair.
 static bool texture_animation_fits_shape (ChunkShape const & shape, Chunk_With_Children const * shape_chunk)
 {
 	Animation_Chunk const * animation = (Animation_Chunk const *) shape_chunk->lookup_single_child ("TEXTANIM");
@@ -504,7 +512,7 @@ static bool texture_animation_fits_shape (ChunkShape const & shape, Chunk_With_C
 // Checks the numbers that say how big a shape is, all of which come from the level file.
 // - Each time a shape is drawn, its points are copied into RotatedPts, a list of a fixed size, with no other check on how
 //   many there are, so a shape with too many would be written past the end of that list. The biggest shape in the game's
-//   own levels has 2421 points.
+//   own levels has 2421 points; a community map's (FearFactory.rif) has 16,040, and the list holds 16,384 (maxrotpts, system.h).
 // - The header gives counts of its own, which have to agree with the points and polygons really in the file. If they
 //   didn't, the code that loops on those counts would run past the end of the shape's lists.
 // - Each corner of a polygon is a place in the shape's list of points, and in the lists built from it. A corner past the
@@ -513,7 +521,8 @@ static bool texture_animation_fits_shape (ChunkShape const & shape, Chunk_With_C
 // - A shape keeps one chunk of points and one of polygons. A second is kept as plain bytes, and the level refused, as it's read
 //   (RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE, chunk.hpp), and it's still counted here. None of the 30673 shapes in the
 //   game's own levels has two.
-static bool shape_numbers_are_valid (ChunkShape const & shape, Chunk_With_Children const * shape_chunk)
+// This is every check but the last, texture_animation_fits_shape: shape_numbers_are_valid, below, is the two together.
+static bool shape_numbers_but_texture_animation_are_valid (ChunkShape const & shape, Chunk_With_Children const * shape_chunk)
 {
 	if (shape_chunk->count_children ("SHPRAWVT") > 1 || shape_chunk->count_children ("SHPPOLYS") > 1)
 	{
@@ -622,7 +631,161 @@ static bool shape_numbers_are_valid (ChunkShape const & shape, Chunk_With_Childr
 		return false;
 	}
 
-	return animation_matches_shape (shape_chunk, point_count, polygon_count) && texture_animation_fits_shape (shape, shape_chunk);
+	return animation_matches_shape (shape_chunk, point_count, polygon_count);
+}
+
+static bool shape_numbers_are_valid (ChunkShape const & shape, Chunk_With_Children const * shape_chunk)
+{
+	return shape_numbers_but_texture_animation_are_valid (shape, shape_chunk) && texture_animation_fits_shape (shape, shape_chunk);
+}
+
+// A polygon keeps its list's number in the top 16 bits of its colour, and the checks above read it as a signed number, so the most a list's
+// number can be is 32767. A copy that would need a higher number isn't made. (The bound is ours, 2026-12-12, R-RIF-2: it's what the
+// colour can hold.)
+static int const most_list_number = 32767;
+
+// THIS CHECK REPAIRS ONE CASE (R-RIF-2: a community map loads, and the log says what was repaired). A polygon with no texture animation
+// can't share its list of texture coordinates with an animated one, because the game puts the animation's own list in that place, and
+// the still polygon would read it as coordinates, past its end (texture_animation_fits_shape, above). Three community maps have that:
+// BreakoutB, NostromoB and SUBWAY2 Crash Site, 10 still triangles in 7 shapes, each on the same list as an animated triangle with the same
+// picture (measured 2026-12-12; the game's own levels have none). Each such list is copied once, at the end of the shape's lists, and the
+// still polygons on it are given the copy: they're drawn with the corners they were made with, and the animated ones play as before. The
+// log says so, once for each list copied. Nothing is copied when the copies would pass most_list_number, or when the level can't set
+// the memory aside (SetAsideForTheLevel, chunk.hpp): then texture_animation_fits_shape refuses the level, as it did before.
+// It runs only from Shape_Chunk::numbers_are_valid, after every other check on the shape has passed, so every number it reads has been
+// checked first (Tao 3): each polygon's list is a real one, and an animation's polygon number is checked here before it's used. Running
+// it a second time copies nothing: no still polygon shares a list with an animated one any more. The loader runs it twice for a shape at
+// the top of the file (File_Chunk::post_input_processing, then Shape_Chunk::post_input_processing). The shape's chunk of lists
+// (SHPUVCRD) holds the same list as the shape, and an editor's save writes the file from it (size_chunk, fill_data_block), so it's given
+// the longer list too: the saved file holds the copies. Gives back how many lists were copied. (Added 2026-12-12 for the AvP port.)
+static int give_still_polygons_their_own_lists (ChunkShape & shape, Chunk_With_Children * shape_chunk, int shape_number)
+{
+	Animation_Chunk const * animation = (Animation_Chunk const *) shape_chunk->lookup_single_child ("TEXTANIM");
+	Chunk * lists_found = shape_chunk->lookup_single_child ("SHPUVCRD");
+
+	// The lists must be the shape's own, held by a real chunk of lists, or there's nothing this can safely change.
+	if (!animation || !lists_found || lists_found->r_u_miscellaneous() || shape.num_uvs <= 0)
+	{
+		return 0;
+	}
+
+	Shape_UV_Coord_Chunk * lists_chunk = (Shape_UV_Coord_Chunk *) lists_found;
+
+	if (lists_chunk->uv_data != shape.uv_list || lists_chunk->num_uvs != shape.num_uvs)
+	{
+		return 0;
+	}
+
+	int const polygon_count = shape.num_polys;
+	std::vector<bool> polygon_is_animated (polygon_count, false);
+	std::vector<bool> list_is_animated (shape.num_uvs, false);
+
+	for (int i = 0; i < animation->NumPolys; i++)
+	{
+		int const polygon = animation->AnimList[i]->poly;
+
+		// A number outside the shape is left to texture_animation_fits_shape, which refuses the level for it.
+		if (polygon < 0 || polygon >= polygon_count)
+		{
+			return 0;
+		}
+
+		polygon_is_animated[polygon] = true;
+
+		if (is_textured (shape.poly_list[polygon].engine_type))
+		{
+			list_is_animated[(int) shape.poly_list[polygon].colour >> 16] = true;
+		}
+	}
+
+	// Which lists a still polygon shares with an animated one: each gets one copy, numbered from the end of the shape's lists.
+	std::vector<int> copy_of_list (shape.num_uvs, -1);
+	std::vector<int> polygons_moved (shape.num_uvs, 0);
+	int copies = 0;
+
+	for (int i = 0; i < polygon_count; i++)
+	{
+		if (polygon_is_animated[i] || !is_textured (shape.poly_list[i].engine_type))
+		{
+			continue;
+		}
+
+		int const list = (int) shape.poly_list[i].colour >> 16;
+
+		if (list_is_animated[list])
+		{
+			if (copy_of_list[list] == -1)
+			{
+				copy_of_list[list] = shape.num_uvs + copies;
+				copies++;
+			}
+
+			polygons_moved[list]++;
+		}
+	}
+
+	if (copies == 0 || (long long) shape.num_uvs + copies - 1 > most_list_number)
+	{
+		return 0;
+	}
+
+	if (!SetAsideForTheLevel (shape_chunk, (long long) copies * (long long) sizeof(ChunkUV_List),
+		"a shape's copies of its lists of texture coordinates"))
+	{
+		return 0;
+	}
+
+	int const list_count = shape.num_uvs + copies;
+	ChunkUV_List * lists = new ChunkUV_List[list_count];
+
+	for (int list = 0; list < shape.num_uvs; list++)
+	{
+		lists[list] = shape.uv_list[list];
+
+		if (copy_of_list[list] != -1)
+		{
+			lists[copy_of_list[list]] = shape.uv_list[list];
+		}
+	}
+
+	for (int i = 0; i < polygon_count; i++)
+	{
+		if (polygon_is_animated[i] || !is_textured (shape.poly_list[i].engine_type))
+		{
+			continue;
+		}
+
+		int const copy = copy_of_list[(int) shape.poly_list[i].colour >> 16];
+
+		if (copy != -1)
+		{
+			shape.poly_list[i].colour = ((unsigned int) copy << 16) | (shape.poly_list[i].colour & 0xffffu);
+		}
+	}
+
+	int const old_count = shape.num_uvs;
+
+	delete [] shape.uv_list;
+	shape.uv_list = lists;
+	shape.num_uvs = list_count;
+	lists_chunk->uv_data = lists;
+	lists_chunk->num_uvs = list_count;
+
+	for (int list = 0; list < old_count; list++)
+	{
+		if (copy_of_list[list] != -1)
+		{
+			char line[300] = { 0 };
+
+			snprintf (line, sizeof(line) - 1, "shape %d: %d polygon%s with no texture animation shared list %d of texture coordinates with "
+				"an animated polygon, whose animation takes that list for its frames; now %s a copy of it, list %d", shape_number,
+				polygons_moved[list], polygons_moved[list] == 1 ? "" : "s", list, polygons_moved[list] == 1 ? "it uses" : "they use",
+				copy_of_list[list]);
+			ReportRepaired (line);
+		}
+	}
+
+	return copies;
 }
 
 // A module's extents, and the ball round it that the shadow pass trusts, come from the box stored with its shape, not from its points. In all
@@ -701,9 +864,22 @@ bool Shape_Chunk::points_fit_box()
 	return true;
 }
 
+// Every check on the shape, with one repair between the last two: once every other number has passed (so every number the repair reads
+// is a checked one, Tao 3), a still polygon that shares an animated polygon's list gets a copy of it (give_still_polygons_their_own_lists,
+// above); then the check that refused those shapes runs as it did, on what's left. A sub-shape gets no repair: one with texture animation
+// is refused anyway (Shape_Sub_Shape_Chunk::post_input_processing). (Modified 2026-12-12 for the AvP port, R-RIF-2.)
 bool Shape_Chunk::numbers_are_valid()
 {
-	return shape_numbers_are_valid (shape_data, this);
+	if (!shape_numbers_but_texture_animation_are_valid (shape_data, this))
+	{
+		return false;
+	}
+
+	Shape_Header_Chunk * header = get_header();
+
+	give_still_polygons_their_own_lists (*shape_data_store, this, header ? header->file_id_num : -1);
+
+	return texture_animation_fits_shape (shape_data, this);
 }
 
 int Shape_Chunk::make_long_normals_one_long(int shape_number)
@@ -1448,9 +1624,20 @@ static int count_uv_lists (Chunk_With_Children * shape, const char * uvdata, siz
 }
 
 // Reads the lists of texture coordinates from a level file. Each is a number of corners, then two numbers for each corner.
-// A list has 4 places, so going by the file's number alone, a list with more would be written past the end of its places. So
-// that number has to fit the places, and everything read has to be inside the chunk, or the level is refused. All 951735 lists
-// in the game's own levels have 3 or 4 corners or none, and all 30671 chunks hold exactly what they say.
+// A list has 4 places, as a polygon has 4 corners at most, so going by the file's number alone, a list with more would be written
+// past the end of its places. Everything the file says a list holds has to be inside the chunk, and a number of corners below 0 can't
+// mean anything, so either refuses the level. A list with more than 4 keeps its first 4, the corners a polygon can use, and the rest
+// is stepped past, so the next list is read from its own place; the level loads, and the log says so (R-RIF-2, ruled 2026-11-14:
+// "We'll default the bad values to their most likely meaning (max/min) and load the map"; one community map has a list of 7). All
+// 951735 lists in the game's own levels have 3 or 4 corners or none, and all 30671 chunks hold exactly what they say.
+// How far either way a texture corner's u or v may be, in texels: 2^24 (the bounds trace, 2026-11-14). The game makes a whole number of
+// each once, as it builds the shape (copy_to_shapeheader, chunk_load.cpp), and after that only copies it, and adds to it and multiplies
+// it as a fraction as it draws (d3d_render.cpp, texel_centre.h). 2^24 is exact as a float, is the static level's own bound
+// (static_level.cpp, kMostTextureCoordinate), and holds the widest tiling value real maps use (2,673,928) six times over. An animated
+// polygon takes its corners from its animation's frames instead, which have their own, narrower bound (texture_animation.h). Written
+// as the number itself: (float)INT_MAX would round up to 2^31, which a whole number can't hold.
+static float const FurthestTexel = 16777216.0f;
+
 static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata, size_t uvsize)
 {
 	size_t const most_corners = sizeof(lists[0].vert) / sizeof(lists[0].vert[0]);
@@ -1477,33 +1664,43 @@ static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata,
 		}
 
 		int const corners = *((int *) uvdata);
+		const char * const corners_at = uvdata;
 		uvdata += sizeof(int);
 
-		// Turned into an unsigned number, a negative count of corners becomes a huge one, so this refuses those too.
-		if ((size_t) corners > most_corners || (size_t) (end - uvdata) < corners * sizeof(ChunkUV))
+		// Every corner the file says is there has to be inside the chunk. The room left is divided by a corner's size, rather than the
+		// corners multiplied by it, so a huge number can't wrap round.
+		if (corners < 0 || (size_t) (end - uvdata) / sizeof(ChunkUV) < (size_t) corners)
 		{
 			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
 			return;
 		}
 
-		lists[i].num_verts = corners;
+		int const kept = (size_t) corners > most_corners ? (int) most_corners : corners;
 
-		for (int j = 0; j < corners; j++)
+		if (kept != corners)
 		{
+			ReportFixedValue("a texture list's number of corners (a polygon has 4 at most)", corners_at, corners, kept);
+		}
+
+		lists[i].num_verts = kept;
+
+		for (int j = 0; j < kept; j++)
+		{
+			const char * const corner_at = uvdata;
 			lists[i].vert[j] = *((ChunkUV *) uvdata);
 			uvdata += sizeof(ChunkUV);
 
-			// A corner's place on its picture is in texels, and the game makes a whole number of it, so each of u and v has to be a real
-			// number no further either way than an animated corner's can be (texture_animation.h). The furthest in the game's own levels
-			// is 4,715. Whether it's a real number is told from its bits (real_numbers.h). (Added 2026-11-14 by Melanikus for the AvP port.)
-			float const furthest = (float)kTextureAnimationFurthestTexel;
-
-			if (!IsRealNumberFrom(lists[i].vert[j].u, -furthest, furthest) || !IsRealNumberFrom(lists[i].vert[j].v, -furthest, furthest))
-			{
-				Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
-				return;
-			}
+			// A corner's place on its picture, u and v, in texels, has to be a real number within FurthestTexel either way. One that's not
+			// is put where it's safe, before anything uses it, and the level loads, with the log saying so (R-RIF-2, ruled 2026-11-14:
+			// "We'll default the bad values to their most likely meaning (max/min) and load the map"): NaN, which points no way at all,
+			// becomes 0, and endless, or past the bound, the bound by its sign. Whether it's a real number is told from its bits
+			// (FixRealNumberWithin, chunk.hpp). The furthest in the game's own levels is 4,715. (Added 2026-11-14 by Melanikus.)
+			FixRealNumberWithin(lists[i].vert[j].u, FurthestTexel, corner_at + offsetof(ChunkUV, u), "a texture corner's u");
+			FixRealNumberWithin(lists[i].vert[j].v, FurthestTexel, corner_at + offsetof(ChunkUV, v), "a texture corner's v");
 		}
+
+		// The corners past the 4 kept: inside the chunk, as checked above, and never read
+		uvdata += (size_t) (corners - kept) * sizeof(ChunkUV);
 	}
 }
 
@@ -1926,7 +2123,20 @@ void Shape_Header_Chunk::prepare_for_output()
 
 	char * str;
 
-	if (file_id_num == -1) file_id_num = ++(Shape_Chunk::max_id);
+	// A new shape is numbered one past the level's highest (Shape_Chunk::max_id), never past Max_File_Id_Num: there, it's left
+	// unnumbered, the log says so, and a level saved with it is refused as it's read, saying which shape. So the number never
+	// goes past the largest an int holds. (Added 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+	if (file_id_num == -1)
+	{
+		if (Shape_Chunk::max_id < Max_File_Id_Num)
+		{
+			file_id_num = ++(Shape_Chunk::max_id);
+		}
+		else
+		{
+			LogErrorStringC ("level: a new shape is left unnumbered: the level's highest shape number is already the most a shape can have");
+		}
+	}
 
 	while (object_names_store.size()) 
 	{
@@ -2325,9 +2535,18 @@ void Shape_Morphing_Data_Chunk::prepare_for_output()
 
 	for (cli.restart(); !cli.done(); cli.next())
 	{
+		// as a new shape is (Shape_Header_Chunk::prepare_for_output): never numbered past Max_File_Id_Num, as a sub-shape's number
+		// from the file can be anything (added 2026-12-12 for the AvP port, R-RIF-2 item 7)
 		if (((Shape_Sub_Shape_Chunk *)cli())->get_header()->file_id_num == -1)
 		{
-			((Shape_Sub_Shape_Chunk *)cli())->get_header()->file_id_num = ++max_id;
+			if (max_id < Shape_Header_Chunk::Max_File_Id_Num)
+			{
+				((Shape_Sub_Shape_Chunk *)cli())->get_header()->file_id_num = ++max_id;
+			}
+			else
+			{
+				LogErrorStringC ("level: a new sub-shape is left unnumbered: its shape's highest is already the most a shape can have");
+			}
 		}
 	}
 	Chunk_With_Children::prepare_for_output();

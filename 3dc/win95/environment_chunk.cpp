@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   a level's scale is held from 1/16 to 16 as it's read, and the level loads, with the log saying so (R-RIF-2; the bound is ours,
+//   2026-12-12); one that isn't a real number above 0 refuses the level, and now the log says so
 // Modified 2026-12-06 for the AvP port:
 //   a set of random textures' size counts its name with NameBytesInChunk, the bytes CHUNK_FILL_STRING writes for it (chunk.hpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -15,6 +18,7 @@
 //   a level's amount of echo has to be a real number
 //   a set of random textures has to have a name
 //   whether a level's scale is a real number is asked of real_numbers.h, the game's one rule for it
+//   a level's scale may be any real number above 0, with every value it multiplies held as the level is set up (R-RIF-2, level_scale.h)
 
 #include "chunk.hpp"
 #include "environment_chunk.hpp"
@@ -150,24 +154,38 @@ void Environment_Data_Header_Chunk::prepare_for_output()
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("ENVSDSCL",Environment_Scale_Chunk,8)
 
 // A level's scale is a number from the file, with a fraction, that the game multiplies every place, size and distance in the level by as it
-// loads it, turning each answer back into a whole number (projload.cpp's set_local_scale, then object_setup.cpp and chunk_load.cpp).
-// It has to be from 0.5 to 1, or the level is refused:
-// - at 1 or less, any whole number the game multiplies by it is still a whole number it can hold;
-// - the game's own levels that have a scale use 0.8 or 0.9, and the rest have none, which is 1, so half leaves room below them;
-// - a number that isn't a number (NaN), or is endless, is refused too.
-// (Added 2026-11-14 by Melanikus for the AvP port.)
+// sets it up, turning each answer back into a whole number (projload.cpp's set_local_scale, then object_setup.cpp and chunk_load.cpp).
+// The level editor multiplies and divides by it too, as it shows and moves them. It has to be a real number above 0, or the level is
+// refused, with the log saying so: 0, a negative scale, NaN and endless have no meaning a level could use. A real scale above 0 is held,
+// as it's read, from LevelScaleLeast to LevelScaleMost, 1/16 to 16 (environment_chunk.hpp says why), with the log saying so, and the
+// level loads; every value it multiplies is still held, as the level is set up, to the bound it has at a scale of 1 (level_scale.h).
+// Loading with the value held is R-RIF-2's rule (RULINGS.md, 2026-11-14: "We'll default the bad values to their most likely meaning
+// (max/min) and load the map"); the bounds are ours, 2026-11-14 for each value it multiplies and 2026-12-12 for the scale itself. The
+// game's own levels use 0.8 or 0.9, or none, which is 1; community maps use 0.45 to 10. (Added 2026-11-14 by Melanikus for the AvP port;
+// until R-RIF-2 it had to be from 0.5 to 1; held from 1/16 to 16 since 2026-12-12, as a scale of any size reached the level editor's
+// whole numbers with no hold of its own.)
+static double LevelScaleHeld(const char * sdata)
+{
+	double const read = *((double const *) sdata);
+
+	// one that isn't a real number above 0 is given back as it is, for the constructor to refuse (LevelScaleWithin, environment_chunk.hpp)
+	double const held = LevelScaleWithin(read);
+
+	if (IsRealNumber(read) && held != read)
+	{
+		ReportFixedValue("a level's scale (ENVSDSCL)", sdata, read, held);
+	}
+
+	return held;
+}
+
 Environment_Scale_Chunk::Environment_Scale_Chunk (Chunk_With_Children * parent, const char * sdata, size_t /*ssize*/)
 : Chunk (parent, "ENVSDSCL"),
-scale ( *((double *) sdata) )
+scale ( LevelScaleHeld(sdata) )
 {
-	double const smallest_scale = 0.5;
-	double const largest_scale = 1.0;
-
-	// Whether it's NaN or endless is told from its bits (real_numbers.h), because the game is built with the compiler's fast rules for
-	// fractions (/fp:fast), under which a comparison isn't promised to treat NaN as it should. Only a real number is then compared.
-	if (!IsRealNumberFrom(scale, smallest_scale, largest_scale))
+	if (!IsRealNumber(scale) || !(scale > 0.0))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevel(0, "level file: a level's scale (ENVSDSCL) isn't a real number above 0, so the level is refused");
 	}
 }
 

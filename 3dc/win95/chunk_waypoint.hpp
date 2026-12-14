@@ -4,6 +4,8 @@
 //   a waypoint chunk no longer reads two spare numbers after its list: the code that writes one never wrote them, so it was reading past its end, and nothing used them
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   a waypoint chunk checks its boxes once the whole file is read (post_input_processing)
+// Modified 2026-12-12 for the AvP port:
+//   an AI slave chunk says whether it found its master (NoMaster), so its module's data can take it out (R-RIF-2)
 
 #ifndef wpchunk_hpp
 #define wpchunk_hpp 1
@@ -106,6 +108,10 @@ class AI_Module_Slave_Chunk : public Chunk
 
 	Object_Chunk* MasterModule;
 	int MasterModuleIndex;
+
+	// Set when the module it names isn't a master (post_input_processing): its module's data then takes this chunk out, and the module is an
+	// AI room of its own (Object_Module_Data_Chunk::post_input_processing). (Added 2026-12-12 for the AvP port, R-RIF-2.)
+	bool NoMaster = false;
 };
 
 
