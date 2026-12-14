@@ -1911,8 +1911,10 @@ static void CheckHandMadeMaps()
 	Check(reader.find("if (fileBytes > kReliefMapMostFileBytes)") != std::string::npos && reader.find("if (fileBytes > kReliefMapMostFileBytes)") < reader.find("file.ReadBytes(bytes.get()"), "a file's length is asked before any of it is read");
 
 	Check(pictures.find("device->SetSamplerState(1, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);") != std::string::npos, "the surface pass blends between a map's smaller copies");
-	Check(card.find("side > caps.MaxTextureWidth || side > caps.MaxTextureHeight") != std::string::npos, "the card is asked before a map is made");
-	Check(card.find("made->GetLevelCount() != levels") != std::string::npos && card.find("description.Width != side || description.Height != side") != std::string::npos, "and what it made is looked at afterwards");
+	// a relief map is made by CreateWithCopies, square, which the planet pictures share since 2026-12-12 (their width and height differ)
+	Check(card.find("return CreateWithCopies(side, side, levels, D3DFMT_A8R8G8B8, 32, texture);") != std::string::npos, "a relief map is made by the one maker of pictures with copies");
+	Check(card.find("width > caps.MaxTextureWidth || height > caps.MaxTextureHeight") != std::string::npos, "the card is asked before a map is made");
+	Check(card.find("made->GetLevelCount() != levels") != std::string::npos && card.find("description.Width != width || description.Height != height") != std::string::npos, "and what it made is looked at afterwards");
 
 	_rmdir(MapFolder().c_str());
 }
