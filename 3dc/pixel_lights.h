@@ -41,7 +41,7 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // wraps and clouds (added 2026-12-14): each body's picture for s3 and its clouds' for s5, 0 for none (sun_light.cpp, THE PICTURE AND THE AIR)
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
 	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
-	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds);
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers);
 // THE PULSAR'S OWN LENS (pixel_lights.cpp): the pulsar's own picture, drawn on between Begin (false: not this frame) and End,
 // then bent round the hole and added to the frame by PixelLights_LensBody, with lightLensBody.psh's twenty-eight numbers (c1 to c7)
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);

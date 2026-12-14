@@ -1,0 +1,51 @@
+// lightSkyHoleBody.psh: A BLACK HOLE THAT IS NOT THE MAP'S SUN, on the sky (added 2026-12-14 for the AvP port: two black holes in one
+// system). Drawn in the bodies' pass (3dc/pixel_lights.cpp PixelLights_AddSkyBodies) with the look the Sky Map's ball has (holeLook.fxh):
+// its shadow hides what is behind it, and its disc's light is added. It bends no sky: the sun's pass bends the sky round the map's own
+// hole only. The body's registers, c1 to c7, are the sky's (skyBody.fxh); c16 is this shader's own.
+
+#include "lightShapes.fxh"   // skyBody.fxh's FindTheBodyHere names the surface pictures
+#include "skyBody.fxh"
+#include "holeLook.fxh"
+
+float4 HoleHere : register(c16);   // .x: how far its gas has turned, 0 to under 1. .y: its disc's tilt, its rise for one unit across. .z: how
+                                   // many times its colour its disc is drawn, less 1 (the night's brighter). .w: its shadow's radius as a
+                                   // share of the angle of its drawn half-width
+
+static const float kGlowEnd  = 7.5f;   // how far its soft glow reaches, in shadow radii, as the ball's (editorHoleBall.psh)
+static const float kDayHides = 1.0f;   // how much less a body hides of what is behind it by day, as lightSkyBody.psh has it
+
+// the frame as it was after the sun's pass, and whether there is such a copy (lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE)
+sampler2D FrameAfterSun : register(s6);
+float4    FrameCopy     : register(c21);
+
+struct PS_INPUT
+{
+    float2 ScreenPlace : VPOS;
+};
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    BodyHere here = FindTheBodyHere(In.ScreenPlace);
+
+    // this pixel's place from the hole's middle, in shadow radii, across and up, with the disc's tilt in it as the sun's hole has it
+    // (lightHole.psh). The body's place counts the other way across and down the face (editorHoleBall.psh says the same), so both are turned
+    // back. BodyWay.w is the tangent of the drawn half-width, and the shadow is HoleHere.w of that angle
+    float  shadowOnCard = tan(atan(BodyWay.w) * max(HoleHere.w, 0.01f));
+    float2 onHole = -here.onDisc * (BodyWay.w / max(shadowOnCard, 0.0001f));
+    onHole.y += HoleHere.y * onHole.x;
+
+    HoleLook hole = HoleLookAt(onHole, here.toward, HoleHere.x, HoleHere.z);
+    float    fade = 1.0f - smoothstep(kGasTo, kGlowEnd, length(onHole));
+    float3   light = BodyColour.rgb * BodyAcross.w * HoleGasColour(hole.onDisc) * (hole.disc * fade);
+
+    // what the shadow hides, as a body hides (lightSkyBody.psh): all at night, none by day, when the day's sky lies in front of it; and all,
+    // day or night, where it is in front of the sun's disc (here.hideStar, 1 there through the whole shadow). With the frame's copy a
+    // farther body behind the shadow is hidden too, and the day's share of the sky is given back from the copy
+    float  hideStar = here.hideStar * hole.inShadow;
+    float  hidesDay = max(hole.inShadow * (1.0f - kDayHides * BodyColour.w), hideStar);
+    float  hides    = (FrameCopy.x > 0.5f) ? max(hole.inShadow, hideStar) : hidesDay;
+    float3 skyBack  = (hides - hidesDay) * tex2Dlod(FrameAfterSun, float4(here.place.xy * ViewOnPicture.xy, 0.0f, 0.0f)).rgb;
+
+    // the blend: what it gives, plus what is there times one less its alpha
+    return float4((light + skyBack) * here.shown, hides * here.shown);
+}

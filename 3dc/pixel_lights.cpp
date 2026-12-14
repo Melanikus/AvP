@@ -1007,7 +1007,7 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // (lightSkyEclipse.psh says it in full). A look whose shader couldn't be made is not drawn, and the log says so once
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
 	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
-	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds)
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers)
 {
 	// A PLANET'S OR A MOON'S PICTURE AND ITS CLOUDS' (added 2026-12-14 for the AvP port; lightSkyBody.psh BodyWrap and CloudWrap): on s3 and s5,
 	// which this pass reads nothing else from, smoothed, wrapped round across and held at the poles
@@ -1075,7 +1075,12 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 			continue;
 		}
 
-		d3d.effectSystem->SetActive(pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);
+		// A SECOND BLACK HOLE (one that is not the map's sun; added 2026-12-14): its own shader, with its numbers on c16 in the pulsar's lens's
+		// place; drawn as a body if that shader couldn't be made
+		bool const hole = body < 32 && (holesAt & (1u << body)) != 0u && holeNumbers && d3d.skyHoleBodyEffect != kNullEffectID;
+
+		d3d.effectSystem->SetActive(hole ? d3d.skyHoleBodyEffect : pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);
+		device->SetPixelShaderConstantF(16, hole ? holeNumbers : ownPicture, 1);
 
 		// its first seven lines to c1 to c7, and its last four, the sun's disc behind it and the eclipse's look, to c17 to c20 (lightSkyBody.psh)
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);

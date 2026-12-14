@@ -3237,6 +3237,8 @@ bool InitialiseDirect3D()
 	d3d.lensBodyEffect = d3d.effectSystem->Add("lightLensBody", "shadowBlur.vsh", "lightLensBody.psh", d3d.mainDecl);
 	// A STAR SYSTEM'S PULSAR (3dc/sun_light.cpp): drawn by a shader of its own in every drawing of it; made as shader model 3, as above
 	d3d.skyPulsarEffect = d3d.effectSystem->Add("lightSkyPulsar", "shadowBlur.vsh", "lightSkyPulsar.psh", d3d.mainDecl);
+	// A SECOND BLACK HOLE (3dc/sun_light.cpp): one that is not the map's sun; made as shader model 3, as above
+	d3d.skyHoleBodyEffect = d3d.effectSystem->Add("lightSkyHoleBody", "shadowBlur.vsh", "lightSkyHoleBody.psh", d3d.mainDecl);
 	// THE ECLIPSE'S LOOK (3dc/pixel_lights.cpp): drawn after the body covering the sun most and any other on its disc; made as shader model 3, as above
 	d3d.skyEclipseEffect = d3d.effectSystem->Add("lightSkyEclipse", "shadowBlur.vsh", "lightSkyEclipse.psh", d3d.mainDecl);
 	// THE AURORA (3dc/aurora_sums.h; added 2026-12-14 for the AvP port, a proof): drawn after the star system's bodies; made as shader model 3, as above
