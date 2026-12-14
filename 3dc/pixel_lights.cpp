@@ -995,8 +995,8 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // (c12 to c15), read by the one star the caller marks as lit like the sun; none (0) when no star casts shadows this frame.
 // THE PULSAR'S OWN LENS (below): ownPicture, four numbers for c16, says whether this is the pulsar's own picture and the
 // least radius it is drawn at (lightSkyPulsar.psh, OwnPicture); all 0 for every other drawing.
-// A STAR SYSTEM'S PULSAR is drawn by its own shader, lightSkyPulsar.psh, and every other body by lightSkyBody.psh: pulsarAt is which of the
-// count bodies is the pulsar, -1 for none. The two read the same registers, and the card keeps them between shaders, so only the shader is
+// A STAR SYSTEM'S PULSAR is drawn by its own shader, lightSkyPulsar.psh, and every other body by lightSkyBody.psh: pulsarsAt has one bit for
+// each of the count bodies that is a pulsar, body n's bit 1 << n (a system may have any number of pulsars, 2026-12-14). The two read the same registers, and the card keeps them between shaders, so only the shader is
 // changed for it. A pulsar whose shader couldn't be made is not drawn.
 // THE ECLIPSE'S LOOK AS ITS OWN PASS (2026-12-08): lookAfter has one bit for each body after whose pass lightSkyEclipse.psh draws the look:
 // the body covering the sun most, with the whole look, and any other in front of the sun whose disc reaches the sun's, its look's numbers
@@ -1006,7 +1006,7 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // plus what is there times (1 - its alpha), and then the look added, is the same sum the one pass of all of it together gave
 // (lightSkyEclipse.psh says it in full). A look whose shader couldn't be made is not drawn, and the log says so once
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, unsigned int lookAfter,
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
 	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds)
 {
 	// A PLANET'S OR A MOON'S PICTURE AND ITS CLOUDS' (added 2026-12-14 for the AvP port; lightSkyBody.psh BodyWrap and CloudWrap): on s3 and s5,
@@ -1060,7 +1060,9 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 	for (int body = 0; body < count; body++)
 	{
-		if (body == pulsarAt && d3d.skyPulsarEffect == kNullEffectID)
+		bool const pulsar = body < 32 && (pulsarsAt & (1u << body)) != 0u;
+
+		if (pulsar && d3d.skyPulsarEffect == kNullEffectID)
 		{
 			static bool pulsarShaderToldNo = false;
 
@@ -1073,7 +1075,7 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 			continue;
 		}
 
-		d3d.effectSystem->SetActive((body == pulsarAt) ? d3d.skyPulsarEffect : d3d.skyBodyEffect);
+		d3d.effectSystem->SetActive(pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);
 
 		// its first seven lines to c1 to c7, and its last four, the sun's disc behind it and the eclipse's look, to c17 to c20 (lightSkyBody.psh)
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);
