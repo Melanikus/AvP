@@ -628,6 +628,21 @@ namespace SunSums
 	// colour of the gas half way out on its disc (kHoleGasMiddle: the middle of holeLook.fxh's kGasHot and kGasCool) times the hole's own
 	// colour, its brightest part kHoleLightsClouds of full, and only while the hole is up. The map itself still gets no light from it.
 	float const kHoleLightsClouds = 0.5f;
+
+	// THE CLOUDS IN A DAY ECLIPSE, DIM (reported 2026-12-14, relayed: "Our clouds dissappear during a day eclipse"; asked that day, of how
+	// they should look then: "Dim"). The clouds take the sky's colour as the star leaves it (SunLight_CloudLight), but a body in front of
+	// the star takes from them only down to kEclipseCloudsLeast of the uncovered sky's light, reached when it is all covered: so a total
+	// eclipse leaves them dim, never gone. A quarter is our pick (2026-12-14): the night rule's own edge, where a sky turns to night.
+	float const kEclipseCloudsLeast = 0.25f;
+
+	// The share of the uncovered sky's light the clouds keep with starsLeft of the stars' light left uncovered, 0 to 1: kEclipseCloudsLeast
+	// all covered, 1 none, straight between. A starsLeft that is not a number counts as none covered
+	inline float CloudsInAnEclipse(float starsLeft)
+	{
+		float const left = (starsLeft >= 0.0f) ? ((starsLeft < 1.0f) ? starsLeft : 1.0f) : (starsLeft < 0.0f) ? 0.0f : 1.0f;
+
+		return kEclipseCloudsLeast + (1.0f - kEclipseCloudsLeast) * left;
+	}
 	float const kHoleGasMiddle[3] = { 1.0f, 0.5665f, 0.21f };
 
 	// The light on the clouds under a black hole, red green blue, 0 to 255 each (THE CLOUDS UNDER A BLACK HOLE, above). holeColour: the
@@ -2227,8 +2242,8 @@ float SunLight_CloudsLeft();
 void SunLight_SkyFill(int *sky);
 
 // The light the sky's clouds are seen in this frame, red green blue, 0 to 255 each (kshape.cpp, THE CLOUDS TAKE THE SKY'S COLOUR): the
-// sky's own colour (SunLight_SkyFill), but with the clouds' own share of a covered star's light (SunLight_CloudsLeft: in a day eclipse,
-// as just after sunset once the stars are out), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black
+// sky's own colour (SunLight_SkyFill), but in a day eclipse never under SunSums::kEclipseCloudsLeast of the uncovered sky's (THE CLOUDS IN
+// A DAY ECLIPSE, DIM), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black
 void SunLight_CloudLight(int *light);
 
 // A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b" or

@@ -5356,7 +5356,8 @@ int SkyColour_B = 200;
 // ADDED over the sky, so clouds in the sky's full colour doubled it: a pale blue day went almost white; and a level with dark clouds,
 // such as a deathmatch level with no sky of its own, must keep them dark.) With no sun they keep the level's own colour, as in 1999.
 // Made once a frame (RenderSky); cloudsFromTheSky says which it is, since the light the clouds are given already holds what a body in
-// front of the sun takes from them (SunLight_CloudLight, by SunLight_CloudsLeft's share; with no sun the level's colour is dimmed by it here)
+// front of the sun takes from them (SunLight_CloudLight: dim in a total eclipse, never gone); with no sun the level's colour is dimmed here
+// by SunLight_CloudsLeft
 static int cloudColour[3] = { 200, 200, 200 };
 static bool cloudsFromTheSky = false;
 

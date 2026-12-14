@@ -859,11 +859,10 @@ void SunLight_CloudLight(int *light)
 	}
 	else
 	{
-		// THE SKY'S CLOUDS IN A DAY ECLIPSE (sun_light.h, SunLight_CloudsLeft; reported 2026-12-14, relayed: "Our clouds dissappear during a
-		// day eclipse"): the sky's colour as the star leaves it, but what a body in front of it takes only until the stars come out, as
-		// just after sunset. The sky's own share (AirColourLeft) is 0 when the star is all covered, and clouds in that colour were none
-		// again; the night rule (a quarter or less of the star's light is a night) stays the sky's
-		SkyFillWithShare(light, (skyLeft > 0.25f) ? SunLight_CloudsLeft() : 0.0f);
+		// THE CLOUDS IN A DAY ECLIPSE, DIM (sun_light.h): the sky's colour as the star leaves it, but a body in front of it takes from the
+		// clouds only down to kEclipseCloudsLeast. The sky's own share (AirColourLeft) is 0 when the star is all covered, and clouds in that
+		// colour were none; the night rule (a quarter or less of the star's light is a night) stays the sky's
+		SkyFillWithShare(light, (skyLeft > 0.25f) ? skyLeft * SunSums::CloudsInAnEclipse((float)systemStarsLeft) : 0.0f);
 	}
 
 	for (int colour = 0; colour < 3; colour++)
