@@ -43,6 +43,9 @@
 #include "huffman.hpp"
 #include "md5.h"
 
+#include <windows.h>
+#include <psapi.h> // how much memory the program holds (TestMemoryRunningOut)
+
 // This test is built with the standard library's own bounds checks on (/D_MSVC_STL_HARDENING=1 in tests/custom_maps_test.args). With
 // them, looking past the end of the list of maps stops the program at once. Without them, it reads whatever happens to be in memory
 // there, and "a number past the end of the list has none" can pass by luck. That's how take-out row 16, which takes out the list's own
@@ -89,24 +92,66 @@ extern "C" void *AllocMem(size_t size)
 	return memory;
 }
 
+// ---- A game that runs out of memory at a chosen allocation (added 2026-12-14 for the AvP port; TestMemoryRunningOut)
+//
+// The program's own operator new, which every vector and string of the game's code asks for room through. While a size is chosen, an
+// allocation of that size (or up to 128 bytes more, which the standard library adds to its large ones) is refused with the std::bad_alloc a
+// real game short of memory gets, so the failure comes from the reader's own vectors, where the game's memory really runs out. Everything
+// else is the plain malloc.
+static std::atomic<size_t> noRoomFrom(0);   // the least size refused, 0 for none refused
+static std::atomic<bool> noRoomOnce(false); // refuse only the first
+static std::atomic<int> noRoomGiven(0);     // how many were refused
+
+static void NoRoomFor(size_t least, bool once)
+{
+	noRoomGiven = 0;
+	noRoomOnce = once;
+	noRoomFrom = least;
+}
+
+void *operator new(size_t size)
+{
+	size_t const from = noRoomFrom.load();
+
+	if (from != 0 && size >= from && size <= from + 128)
+	{
+		if (noRoomOnce)
+		{
+			noRoomFrom = 0;
+		}
+
+		noRoomGiven++;
+		throw std::bad_alloc();
+	}
+
+	void *const memory = malloc(size ? size : 1);
+
+	if (!memory)
+	{
+		throw std::bad_alloc();
+	}
+
+	return memory;
+}
+
+void operator delete(void *memory) noexcept
+{
+	free(memory);
+}
+
+void operator delete(void *memory, size_t) noexcept
+{
+	free(memory);
+}
+
 // How many times the game's code opened a map's file, to check it or to sum it (custom_maps.cpp opens nothing else through avp_fopen).
 // Counted so that two threads can count at once.
 static std::atomic<int> mapFilesOpened(0);
 
-// A game with no memory left to read a map with, for the map named Nomemory while this is set (TestMemoryRunningOut). A real map can't be
-// made to fail for want of memory on any machine, so the stand-in for the game's file opening gives what the reader's own vectors give when
-// their room can't be had: a std::bad_alloc, thrown from inside the reader.
-static std::atomic<bool> memoryRunsOut(false);
 
-// The game opens its files by a path from its own folder. The test works from inside its own folder, so this is the plain fopen.
 FILE *avp_fopen(const char *name, const char *mode)
 {
 	mapFilesOpened++;
-
-	if (memoryRunsOut && std::string(name).find("Nomemory") != std::string::npos)
-	{
-		throw std::bad_alloc();
-	}
 
 	// A slow disk, for the maps named so: the checking thread is still at them when the menus close (TestTheMenusClosing)
 	if (std::string(name).find("Slow") != std::string::npos)
@@ -238,7 +283,8 @@ static Bytes Packed(const Bytes &level)
 }
 
 static const char *const kFiles[] = { "Ab.rif", "A_b.rif", "Gamma.rif", "Delta.rif", "Short.rif", "Huge.rif", "Bigpack.rif", "a.b.rif",
-	"Epsilon.rif", "Zeta.rif", "Eta.rif" };
+	"Epsilon.rif", "Zeta.rif", "Eta.rif", "Nomemory.rif", "Nomemory1.rif", "Nomemory2.rif", "Nomemory3.rif", "Nomemory4.rif", "Nomemory5.rif",
+	"Nomemory6.rif" };
 
 // The folder is made beside the program, wherever that is (the program's own path is the first thing it's given), and the test
 // works from inside it, as the game works from inside its own folder.
@@ -576,20 +622,35 @@ static void TestTheMenusClosing()
 	CustomMaps_Find();
 }
 
-// A GAME SHORT OF MEMORY (added 2026-12-14 for the AvP port): the maps are read at each main-menu start, so a map that can't be read for want
-// of memory (a std::bad_alloc from the reader's vectors, up to 96 MB held at once in a 32-bit game) must never end the game there. It ended
-// it from the checking thread, where an exception nothing catches ends the program. The map is left out, with a line in the log, and the
-// others are listed as they were.
+// A GAME SHORT OF MEMORY (added 2026-12-14 for the AvP port): the maps are read at each main-menu start, so a map that can't be read for want of
+// memory (a std::bad_alloc from the reader's vectors, up to 96 MB held at once in a 32-bit game) must never end the game there. It ended it
+// from the checking thread, where an exception nothing catches ends the program. The map is left out, with a line in the log, and the others
+// are listed as they were. And what the reader held when the failure came is let go: the file it had open (a file left open can't be deleted
+// or replaced by the one who made the map, while the game runs), and the bytes it had unpacked (up to 32 MB, lost when memory is shortest).
+// The failures come from the allocations themselves (NoRoomFor), after the file is open and after the map is unpacked.
+
+// How many bytes of memory the program holds for itself
+static long long PrivateBytes()
+{
+	PROCESS_MEMORY_COUNTERS_EX counters = {};
+
+	counters.cb = sizeof(counters);
+	GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&counters, sizeof(counters));
+
+	return (long long)counters.PrivateUsage;
+}
+
 static void TestMemoryRunningOut()
 {
 	puts("A map that can't be read for want of memory:");
 
 	int const before = CustomMaps_Count();
 
-	Write("avp_rifs\\Custom\\Nomemory.rif", Level(false));
-	memoryRunsOut = true;
+	// No room for the bytes of the file, once it is open, on the game's thread, as CustomMaps_Find reads it. The file is a thousand bytes of
+	// nothing: the read never gets as far as looking at them. (the size is the room the reader asks for: the file and its spare bytes)
+	Write("avp_rifs\\Custom\\Nomemory.rif", Bytes(1000, 7));
+	NoRoomFor(1000 + HUFFMAN_SPARE_BYTES, true);
 
-	// On the game's thread, as CustomMaps_Find reads it
 	bool gotOut = false;
 
 	try
@@ -601,31 +662,71 @@ static void TestMemoryRunningOut()
 		gotOut = true;
 	}
 
+	Check(noRoomGiven == 1, "the failure comes where the test puts it: the room for the open file's bytes");
 	Check(!gotOut, "the list made on the game's thread doesn't let the failure out");
 	Check(CustomMaps_Count() == before && CustomMaps_Named("Nomemory", 9) == -1, "the map is left out, and the others are listed as they were");
 	Check(LogSays("Nomemory", "isn't listed") && LogSays("Nomemory", "memory"), "and the log says it was for want of memory");
+	Check(remove("avp_rifs\\Custom\\Nomemory.rif") == 0, "and the file was let go: it can be deleted while the game runs");
 
-	// On the checking thread, as the main menus and the page read it: the file is made another size so that it's read again, and what
-	// the thread is given can't be caught here, only survived. The test ends at the next line if the failure gets out of the thread.
-	Write("avp_rifs\\Custom\\Nomemory.rif", Packed(Level(false)));
+	// The same on the checking thread, as the main menus and the page read it: the file is made another size so that it's read again. What
+	// the thread is given can't be caught here, only survived: the test ends at the next line if the failure gets out of the thread.
+	Write("avp_rifs\\Custom\\Nomemory.rif", Bytes(1500, 7));
 	puts("  (the checking thread reads it now; the test ends here if the failure gets out of the thread)");
 	fflush(stdout);
+	NoRoomFor(1500 + HUFFMAN_SPARE_BYTES, true);
 	CustomMaps_StartFinding();
 	KeepFindingUntilDone();
 
-	Check(CustomMaps_Count() == before && !CustomMaps_StillFinding(), "the checking thread goes on to its end and hands back the others, the map left out");
+	Check(noRoomGiven == 1 && CustomMaps_Count() == before && !CustomMaps_StillFinding(),
+	      "the checking thread goes on to its end and hands back the others, the map left out");
+	Check(remove("avp_rifs\\Custom\\Nomemory.rif") == 0, "and it let the file go too");
 
-	// Memory comes back, and the file changed again: it's read, and listed
-	memoryRunsOut = false;
+	// No room for the unpacked map to be kept, after it is unpacked: six maps of 8 MB unpacked. What was unpacked must be let go each time,
+	// or six of them hold 48 MB for the rest of the game.
+	{
+		Bytes big(8 << 20);
+
+		for (size_t i = 0; i < big.size(); i++)
+		{
+			big[i] = (unsigned char)(i & 3);
+		}
+
+		Bytes const packed = Packed(big);
+
+		for (int map = 1; map <= 6; map++)
+		{
+			Write("avp_rifs\\Custom\\Nomemory" + std::to_string(map) + ".rif", packed);
+		}
+	}
+
+	long long const held = PrivateBytes();
+
+	NoRoomFor(8 << 20, false);
+	CustomMaps_Find();
+
+	int const refused = noRoomGiven.load();
+	long long const grew = PrivateBytes() - held;
+
+	NoRoomFor(0, false);
+
+	Check(refused == 6 && CustomMaps_Count() == before, "six maps that can't be unpacked into the room are left out, the others listed as they were");
+	Check(grew < (24LL << 20), "and what they unpacked was let go: the program holds " + std::to_string(grew >> 20) + " MB more, not 48");
+
+	// Memory comes back, and a file changed: it's read, and listed
 	Write("avp_rifs\\Custom\\Nomemory.rif", Level(false));
 	CustomMaps_Find();
 
 	Check(CustomMaps_Count() == before + 1 && CustomMaps_Named("Nomemory", 9) >= 0, "a map whose file changed is read again, and listed once there is memory");
 
+	for (int map = 1; map <= 6; map++)
+	{
+		remove(("avp_rifs\\Custom\\Nomemory" + std::to_string(map) + ".rif").c_str());
+	}
+
 	remove("avp_rifs\\Custom\\Nomemory.rif");
 	CustomMaps_Find();
 
-	Check(CustomMaps_Count() == before, "and taken away, it's gone from the next list");
+	Check(CustomMaps_Count() == before, "and taken away, they're gone from the next list");
 }
 
 int main(int argc, char **argv)
