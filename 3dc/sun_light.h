@@ -924,7 +924,8 @@ namespace SunSums
 		}
 
 		look[3] = air.ring * rays;
-		look[7] = low;
+		// 1: the sky has a ground under it, whose horizon hides the star under it. The caller puts 0 there from a ship (THE STAR FROM A SHIP)
+		look[7] = 1.0f;
 		// The fourth number of the glow's line is 1 for a star that is only a point, which gets a halo, and the fourth of the disc's
 		// line is how wide the disc is in times our sun's. Here: no halo, our sun's width. The caller puts the star's own in these two
 		// (HOW BIG A STAR LOOKS)
@@ -2243,11 +2244,12 @@ void SunLight_SkyFill(int *sky);
 
 // The light the sky's clouds are seen in this frame, red green blue, 0 to 255 each (kshape.cpp, THE CLOUDS TAKE THE SKY'S COLOUR): the
 // sky's own colour (SunLight_SkyFill), but in a day eclipse never under SunSums::kEclipseCloudsLeast of the uncovered sky's (THE CLOUDS IN
-// A DAY ECLIPSE, DIM), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black
+// A DAY ECLIPSE, DIM), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black. Then times the home's
+// cloud strength (star_system.h, kCloudsAsNow: 100 as before), each colour kept to 255
 void SunLight_CloudLight(int *light);
 
-// A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b" or
-// "from the hole's gas r g b"
+// A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b, strength s"
+// or "from the hole's gas r g b, strength s", the colours with the home's cloud strength (star_system.h, kCloudsAsNow) in them
 char const *SunLight_CloudLightWords();
 
 // Where the sun stands this moment, in degrees above the horizon: what was set, or where the running day has brought it. It can be
@@ -2266,6 +2268,9 @@ bool SunLight_WayToSystemMiddle(float *way);
 void SunLight_WayToSystemMiddle_Check(const float *aim, char *line, int room);
 
 // Does the sun or its dusk light anything this moment? Not when it is off, and not at night (kTwilightEnds degrees under the horizon).
+// THE STAR FROM A SHIP (reported 2026-12-14, relayed: "Note the star cut in half"): a ship in space has no ground, so its star is drawn
+// at every height, the whole disc, through no air. So from a ship this is true at night too, for the sky's sake; the map gets none of the
+// star's light at night all the same (SunLight_ForThisFrame)
 bool SunLight_LightsNow();
 
 // Are the stars out of sight this moment? By day, until the sun is down; from there they fade in through the dusk (SunLight_StarsShow).
