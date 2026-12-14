@@ -2244,11 +2244,12 @@ void SunLight_SkyFill(int *sky);
 
 // The light the sky's clouds are seen in this frame, red green blue, 0 to 255 each (kshape.cpp, THE CLOUDS TAKE THE SKY'S COLOUR): the
 // sky's own colour (SunLight_SkyFill), but in a day eclipse never under SunSums::kEclipseCloudsLeast of the uncovered sky's (THE CLOUDS IN
-// A DAY ECLIPSE, DIM), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black
+// A DAY ECLIPSE, DIM), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black. Then times the home's
+// cloud strength (star_system.h, kCloudsAsNow: 100 as before), each colour kept to 255
 void SunLight_CloudLight(int *light);
 
-// A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b" or
-// "from the hole's gas r g b"
+// A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b, strength s"
+// or "from the hole's gas r g b, strength s", the colours with the home's cloud strength (star_system.h, kCloudsAsNow) in them
 char const *SunLight_CloudLightWords();
 
 // Where the sun stands this moment, in degrees above the horizon: what was set, or where the running day has brought it. It can be

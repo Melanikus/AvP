@@ -888,6 +888,7 @@ void SunLight_SkyFill(int *sky)
 // The light the clouds were last given, for the probe (SunLight_CloudLightWords)
 static int cloudLightGiven[3] = { 0, 0, 0 };
 static bool cloudLightFromHole = false;
+static int cloudStrengthGiven = StarSystem::kCloudsAsNow;
 
 void SunLight_CloudLight(int *light)
 {
@@ -909,18 +910,29 @@ void SunLight_CloudLight(int *light)
 		SkyFillWithShare(light, (skyLeft > 0.25f) ? skyLeft * SunSums::CloudsInAnEclipse((float)systemStarsLeft) : 0.0f);
 	}
 
+	// THE CLOUD STRENGTH (star_system.h, kCloudsAsNow): the home's own, a planet's or a moon's in a star system; as before (100) with none.
+	// Applied last, to whatever lit them, each colour kept to 255. Read as a whole number, so 0 to 1,000 times 255 never overflows
+	int const strength = (systemOn && systemNow.standsOn >= 0 && systemNow.standsOn < systemNow.count && HomeShipNow() < 0)
+		? systemNow.bodies[systemNow.standsOn].cloudStrength : StarSystem::kCloudsAsNow;
+	int const kept = (strength < 0) ? 0 : (strength > StarSystem::kMostCloudStrength) ? StarSystem::kMostCloudStrength : strength;
+
 	for (int colour = 0; colour < 3; colour++)
 	{
+		int const lit = (light[colour] < 0) ? 0 : light[colour] * kept / StarSystem::kCloudsAsNow;
+
+		light[colour] = (lit > 255) ? 255 : lit;
 		cloudLightGiven[colour] = light[colour];
 	}
+
+	cloudStrengthGiven = kept;
 }
 
 char const *SunLight_CloudLightWords()
 {
-	static char words[80];
+	static char words[96];
 
-	_snprintf_s(words, sizeof(words), _TRUNCATE, "from the %s %d %d %d", cloudLightFromHole ? "hole's gas" : "sky", cloudLightGiven[0],
-		cloudLightGiven[1], cloudLightGiven[2]);
+	_snprintf_s(words, sizeof(words), _TRUNCATE, "from the %s %d %d %d, strength %d", cloudLightFromHole ? "hole's gas" : "sky", cloudLightGiven[0],
+		cloudLightGiven[1], cloudLightGiven[2], cloudStrengthGiven);
 	return words;
 }
 
