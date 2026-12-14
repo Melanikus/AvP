@@ -695,6 +695,22 @@ namespace SunSums
 		*haze = kHaloBright * air.shadeMore;
 	}
 
+	// THE HALO OF ITS AIR, SEEN FROM SPACE: its colour (.rgb, 0 to 1) and how far it reaches (.w, in the body's radii) into look, and how
+	// bright it is into *bright, 0 to 1. All 0 for no air, or an airKind past the list. For now: the clear sky's colour, out to 1.12 for any air
+	inline void HaloLookOf(int airKind, int tint, float look[4], float *bright)
+	{
+		float clear[4], loss[4], clouds[4];
+
+		AirLookOf(airKind, tint, clear, loss, clouds, bright);
+
+		for (int i = 0; i < 3; i++)
+		{
+			look[i] = clear[i];
+		}
+
+		look[3] = (clear[3] > 0.5f) ? 1.12f : 0.0f;
+	}
+
 	inline float CloudTurnOf(double windKmh, double hours, double sizeKm)
 	{
 		double const rounds = windKmh * hours / (3.14159265358979 * (sizeKm > 1.0 ? sizeKm : 1.0));
