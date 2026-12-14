@@ -1102,12 +1102,14 @@ namespace SunSums
 	//     edge is seen from space.
 	//   - ITS COLOUR: the air's horizon by day, the colour the ground's haze is lit with; or the air's tint, as its clear sky takes it.
 	//   - HOW BRIGHT: what the ground's haze sum hides at the horizon, kHaloEyeSees as the ground's kEyeSees and the horizon's look through
-	//     kHaloLimbCrossed times the layer (LatticeCrossed at 0 degrees), times kHaloBright: a thin air faint, a lattice nearly full.
+	//     kHaloLimbCrossed times the layer (LatticeCrossed at 0 degrees), times kHaloBright: a thin air faint, a lattice nearly full. Never
+	//     under kHaloFaintest of kHaloBright, so a thin air's hair-line is still seen (at 0.015 and no floor, EARTH's was not, in the first stills)
 	//   - HOW FAR: out to 1 + kHaloLeast + kHaloByThick x its thickness, in its radii: a thin air a hair-line, the thickest (3) a quarter of
 	//     its radius. The real layer is far thinner than any of these (80 km on a world of 6,371): scaled up to be seen, ours.
-	// Ours, picked 2026-12-14 for the look: kHaloThinnest, kHaloLeast, kHaloByThick and kHaloBright.
+	// Ours, picked 2026-12-14 for the look: kHaloThinnest, kHaloLeast, kHaloByThick, kHaloFaintest and kHaloBright.
 	float const kHaloThinnest = 0.05f;
-	float const kHaloLeast = 0.015f;
+	float const kHaloLeast = 0.03f;
+	float const kHaloFaintest = 0.4f;
 	float const kHaloByThick = 0.08f;
 	float const kHaloEyeSees = 0.35f;
 	float const kHaloLimbCrossed = 6.4f;
@@ -1151,7 +1153,7 @@ namespace SunSums
 		look[1] = (float)(tinted ? (tint >> 8) & 255 : air.horizonByDay[1]) / 255.0f;
 		look[2] = (float)(tinted ? tint & 255 : air.horizonByDay[2]) / 255.0f;
 		look[3] = 1.0f + kHaloLeast + kHaloByThick * thick;
-		*bright = kHaloBright * (1.0f - powf(10.0f, -thick * kHaloEyeSees * (kHaloLimbCrossed - 1.0f)));
+		*bright = kHaloBright * (kHaloFaintest + (1.0f - kHaloFaintest) * (1.0f - powf(10.0f, -thick * kHaloEyeSees * (kHaloLimbCrossed - 1.0f))));
 	}
 
 	// The air of a world under this lattice at this thickness, or under its mirror kind. Thickness 1 gives the lattice as its row has
