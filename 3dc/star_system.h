@@ -1436,7 +1436,7 @@ namespace StarSystem
 				continue;
 			}
 
-			double const light = LightOf(one, Length(Minus(places[which], ground.eye)));
+			double const light = LightOf(one, Length(Minus(places[which], where)));
 
 			if (sun < 0 || light > most)
 			{
