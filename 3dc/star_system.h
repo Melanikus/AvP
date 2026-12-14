@@ -827,9 +827,10 @@ namespace StarSystem
 			return refuse("the body the map stands on doesn't spin (its day is 0)");
 		}
 
-		if (stars + holes == 0)
+		// a lone pulsar is a sun too (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; SunOf)
+		if (stars + holes + pulsars == 0)
 		{
-			return refuse("it has no star or black hole");
+			return refuse("it has no star, pulsar or black hole");
 		}
 
 		reading.read = true;
@@ -1387,6 +1388,13 @@ namespace StarSystem
 				sun = which;
 				most = light;
 			}
+		}
+
+		// A LONE PULSAR (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"): with no star and no black hole,
+		// the pulsar is the sun. Beside a star it never is: about 20 km across, it gives next to no light
+		for (int which = 0; which < system.count && sun < 0; which++)
+		{
+			sun = (system.bodies[which].used && system.bodies[which].kind == kPulsar) ? which : -1;
 		}
 
 		return sun;
