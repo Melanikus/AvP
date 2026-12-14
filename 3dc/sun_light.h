@@ -865,10 +865,39 @@ namespace SunSums
 	// a tenth line (c20, added 2026-12-06 for the AvP port) is the black hole's, all 0 for any other star: how far its gas has turned,
 	// 0 to just under 1 (HoleTurnedAt), the tilt of its ring on the sky (kHoleTilt), how much brighter it is drawn at night (kHoleNightBrighter, 0 by day), and how strongly the sky behind it is
 	// bent (kHoleBends), 0 for not at all (sun_light.cpp fills it)
-	int const kSkyLookNumbers = 10 * 4;
+	// an eleventh line (c21, added 2026-12-14) is the edges of the sun's disc, worked out once a frame (DiscEdges, below) and not again for
+	// every pixel: the sun's pass was at the 512 slots a ps_3_0 pixel shader may have (sun_light.cpp fills it)
+	int const kSkyLookNumbers = 11 * 4;
 	int const kSkyLookHole = 9 * 4;   // where the tenth line, the black hole's (c20), starts
+	int const kSkyLookDisc = 10 * 4;  // where the eleventh line, the disc's edges (c21), starts
 
 	static_assert(kSkyLookHole + 4 <= kSkyLookNumbers, "the black hole's line is inside the sky's look");
+	static_assert(kSkyLookDisc + 4 <= kSkyLookNumbers, "the disc's line is inside the sky's look");
+
+	// THE EDGES OF THE SUN'S DISC (lightSun.psh, DiscEdges; added 2026-12-14). The disc is drawn whole out to kDiscInsideDegrees times its
+	// drawn width and fades to nothing at kDiscOutsideDegrees times it. A lattice that spreads the light (its thickness times
+	// kDiffuseByThick, up to 1) starts the fade kDiffuseIn of the way in from the inner edge and ends it kDiffuseOut of a width further
+	// out. These are sunPass.fxh's own numbers, which its other passes still read there: change both together. The line holds the
+	// spreading share (0 to 1), the cosines of the outer and the inner edge, and 1 / (1.0000001 - the outer one), for how far a pixel is
+	// from the middle (the least bit over 1, so it is never a division by 0). A thickness that is not a number is taken as 0.
+	float const kDiscInsideDegrees = 1.5f;
+	float const kDiscOutsideDegrees = 1.8f;
+	float const kDiffuseByThick = 0.5f;
+	float const kDiffuseIn = 0.4f;
+	float const kDiffuseOut = 0.6f;
+
+	inline void DiscEdges(float thickness, float width, float *line)
+	{
+		float const share = thickness * kDiffuseByThick;
+		float const diffuse = (share > 1.0f) ? 1.0f : (share > 0.0f) ? share : 0.0f;
+		float const degree = 3.14159265358979f / 180.0f;
+		float const outer = cosf(kDiscOutsideDegrees * width * (1.0f + kDiffuseOut * diffuse) * degree);
+
+		line[0] = diffuse;
+		line[1] = outer;
+		line[2] = cosf(kDiscInsideDegrees * width * (1.0f - kDiffuseIn * diffuse) * degree);
+		line[3] = 1.0f / (1.0000001f - outer);
+	}
 	float const kDiscDimsLow = 0.25f;
 
 	// How far the clouds in a lattice drift in a second, in turns of their picture, each of the two ways: slow, as high cloud is.

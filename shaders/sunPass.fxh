@@ -8,7 +8,8 @@
 // Each shader keeps its own star, how it adds up the sky round it, and what its light does on the ground. A change made here is made to
 // both. The two used to be one file and its copy, made by a script that is out of use now (lightHole.psh's header).
 //
-// THE ROOM LEFT: about 512 of ps_3_0's 512 instruction slots are used, in lightSun.psh, and about 511 in lightHole.psh (D3DCompiler_43,
+// THE ROOM LEFT: 485 of ps_3_0's 512 instruction slots are used in lightSun.psh (2026-12-14, its disc's edges since worked out once a
+// frame: sun_light.h, DiscEdges), and about 511 in lightHole.psh (D3DCompiler_43,
 // the compiler the game uses, 2026-12-06; fxc 10 counts one fewer). Make room before adding to either shader, or to what this file
 // gives them: a shader past the limit doesn't compile.
 
@@ -70,6 +71,7 @@ float4 DiscColour   : register(c14);    // .rgb: the colour of the sun's disc, n
 // A STAR'S OWN SIZE (2026-12-06). Those two angles are our sun's. DiscColour.w is how wide this star's disc is in times that: a red
 // dwarf's is 3.7, a hot blue star's is a small point (sun_light.h, HOW BIG A STAR LOOKS). So the angles are kept in degrees here, and
 // the cosines are worked out for each star.
+// (sun_light.h keeps the same disc and spreading numbers for the sun's own pass, SunSums::DiscEdges: change both together)
 static const float kDiscInsideDegrees  = 1.5f;
 static const float kDiscOutsideDegrees = 1.8f;
 
