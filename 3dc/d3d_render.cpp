@@ -5805,7 +5805,11 @@ static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT
 
 static void FillTheBackdrop(int colour)
 {
-	if (backdropClearedThisFrame && editorMainBoxOn && d3d.lpD3DDevice)
+	// A VIEW DRAWN AFTER THE MAIN ONE (the level editor's ground inset or live plot inset: R_EditorClearBox) paints only its own box, whether or not
+	// the main view painted a backdrop. (Modified 2026-12-12 for the AvP port: a main view whose camera was outside every room and saw no sky painted
+	// none, so the flag was still down and the inset's sky painted the WHOLE window over the main view: the editor's Sky Map came out black on a level
+	// whose rooms don't reach the middle of its star system.) Every frame starts cleared (R_BeginScene), so the main view needs no paint of its own.
+	if ((backdropClearedThisFrame || editorLaterViewThisFrame) && editorMainBoxOn && d3d.lpD3DDevice)
 	{
 		D3DRECT const box = { editorMainBox[0], editorMainBox[1], editorMainBox[0] + editorMainBox[2], editorMainBox[1] + editorMainBox[3] };
 
