@@ -3729,7 +3729,7 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 	double const degrees = ShipRecord::DrawnDegrees(ship, distance);
 	double const half = degrees / 2.0 * kDegree;
 	double const radiusDrawn = kShipDrawnAt * tan(half < 1.5 ? half : 1.5);
-	double const perStep = radiusDrawn / radiusMm * (double)ship.stepMm;
+	double const perStep = radiusDrawn / radiusMm * ShipRecord::MmPerStep(ship);   // the ship's size taken in (layout 3)
 
 	// its depth's near and far edges, just round it as the camera looks along its own axis; none of it in front of the camera, none drawn
 	double const farEdge = centre[2] + radiusDrawn * 1.05;
