@@ -1622,10 +1622,13 @@ namespace SunSums
 	// us at that moment: the one place on its cone, kJetFromAxis off the spin's line, where it is square to the way to us.
 	// toStar is the way to the star, turned is how far through its turn it is, 0 to 1, and jet gets the way one beam points, from the
 	// star (the other points the opposite way). Each is three numbers of length 1.
+	// ITS LEAN (added 2026-12-14): lean, in degrees, tips the line the star spins about that much farther from the way to this world, about
+	// the same side line, so its beams sweep a cone that passes lean degrees off this world instead of through it. It is the pulsar's own
+	// axis tilt in the record (star_system.h kAxisTiltAt, -180 to 180). 0 is the look above, the very same numbers
 	float const kJetFromAxis = 50.0f;
 	float const kJetAcrossAtFlash = 0.3743f;
 
-	inline void JetWay(const float *toStar, float turned, float *jet)
+	inline void JetWay(const float *toStar, float turned, float *jet, float lean = 0.0f)
 	{
 		float const degree = 3.14159265f / 180.0f;
 		float const toUs[3] = { -toStar[0], -toStar[1], -toStar[2] };
@@ -1652,14 +1655,17 @@ namespace SunSums
 		float const third[3] = { side[1] * toUs[2] - side[2] * toUs[1], side[2] * toUs[0] - side[0] * toUs[2], side[0] * toUs[1] - side[1] * toUs[0] };
 		float const cosine = cosf(kJetFromAxis * degree);
 		float const sine = sinf(kJetFromAxis * degree);
+		// the spin line's angle from the way to this world: the cone's own half-width, and its lean past that
+		float const tipCosine = cosf((kJetFromAxis + lean) * degree);
+		float const tipSine = sinf((kJetFromAxis + lean) * degree);
 
 		// as the flash peaks the beam is kJetAcrossAtFlash of a turn round from pointing at this world, which is square across our view
 		float const angle = (turned - kPulseRise + kJetAcrossAtFlash) * 360.0f * degree;
 
 		for (int part = 0; part < 3; part++)
 		{
-			float const spin = toUs[part] * cosine + third[part] * sine;
-			float const out = toUs[part] * sine - third[part] * cosine;
+			float const spin = toUs[part] * tipCosine + third[part] * tipSine;
+			float const out = toUs[part] * tipSine - third[part] * tipCosine;
 
 			jet[part] = spin * cosine + (out * cosf(angle) + side[part] * sinf(angle)) * sine;
 		}

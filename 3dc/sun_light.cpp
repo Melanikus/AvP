@@ -2198,7 +2198,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 
 		float beamWorld[3];
 
-		SunSums::JetWay(sky.way, PulsarTurnedAt(now), beamWorld);
+		SunSums::JetWay(sky.way, PulsarTurnedAt(now), beamWorld, (float)systemNow.bodies[systemPulsar].axisTilt / 100.0f);   // leaned by its own axis tilt
 		SunSums::WayToSunForCamera(view, sky.way, wayCam);
 		SunSums::WayToSunForCamera(view, beamWorld, beamCam);
 		beamsSize = systemPulsarBeams ? PulsarBeamsSize(sky.distanceKm) : 0.0f;   // 0: no beams (layout 3, its record's beams off)
@@ -2514,7 +2514,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 		if (pulsar)
 		{
-			SunSums::JetWay(sky.way, pulsarTurned, jetWorld);
+			SunSums::JetWay(sky.way, pulsarTurned, jetWorld, (float)systemNow.bodies[systemPulsar].axisTilt / 100.0f);   // leaned by its own axis tilt
 			SunSums::WayToSunForCamera(view, jetWorld, jetForCamera);
 
 			static ULONGLONG beamsSaidAt = 0;
