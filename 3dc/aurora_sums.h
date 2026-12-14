@@ -1,5 +1,5 @@
-// aurora_sums.h: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD (written 2026-12-14 for the AvP port, a proof). shaders/lightSkyAurora.psh
-// draws it on the sky; sun_light.cpp (DrawTheAurora) works out its numbers each frame. Asked for 2026-12-14, in his words: "this was not
+// aurora_sums.h: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD (written 2026-12-14 for the AvP port). shaders/lightSkyAurora.psh
+// draws it on the sky; sun_light.cpp (DrawTheAurora) works out its numbers each frame. Asked for 2026-12-14: "this was not
 // supposed to be "pulsar" specifically it was supposed to be a magnetic shield, I was going to ask you for a shader with an electrical
 // atmosphere effect throwing aurora borealist", and of the pictures made for it: "I liked the auroras". What the sums below make of that is
 // OURS (the lead's reading and ours, agreed by the lead 2026-12-14), and each part says so where it is written.
@@ -83,20 +83,20 @@ namespace AuroraSums
 		return EclipseSums::StarsShownFor(light, (decades > (double)kFewestDecades) ? decades : (double)kFewestDecades);
 	}
 
-	// THE SURGE UNDER A PULSAR'S BEAM (added 2026-12-14, a proof; the lead's step (a), from the picture he liked: "I expected something like
+	// THE SURGE UNDER A PULSAR'S BEAM (added 2026-12-14; step (a), from the picture picked that day: "I expected something like
 	// this from the ground on a violent fast pulsar yes"). A pulsar's beams sweep this world as directly as SunSums::BeamDirectness says (its
 	// lean), and each sweep is a flash (SunSums::PulsarAirFlash, 1 at its top, 0 between two). How strong the surge is, 0 to 1, is that
 	// directness times how fast the pulsar turns (its turns a minute over SunSums::kMostPulsarTurns, never under kSlowestSpin while it turns at
 	// all): ours, agreed by the lead 2026-12-14, "violent fast" read as a fast pulsar aimed straight at the world. Then (all ours, picked for
 	// the look, agreed by the lead that day):
-	//   - ON A SHIELDED WORLD (its air the PULSAR shield, the planetary array, in his words "it's not a shielded dome it's a planetary array"):
+	//   - ON A SHIELDED WORLD (its air the PULSAR shield, the planetary array, asked as "it's not a shielded dome it's a planetary array"):
 	//     the ovals spread from the poles until, at full strength, they fill the whole sky (their middle kShieldMoves degrees farther from the
 	//     pole, their light reaching kShieldWidens degrees farther each side); they are kShieldBright times brighter at full strength, more at
 	//     each flash; the shield's threads (THE SHIELD'S THREADS, below) grow brighter and more of the sky has them; and the curtains drift
 	//     faster.
 	//   - ON ANY OTHER WORLD WITH A FIELD: the ovals only, brighter at each flash and down to about 50 degrees from the equator at full
 	//     strength (kOtherMoves): the whole sky stays the shield's mark.
-	//   - Away from the poles with the beam missing: nothing but the calm ovals, which are under the horizon there (his words: "if the pulsar
+	//   - Away from the poles with the beam missing: nothing but the calm ovals, which are under the horizon there (asked that day: "if the pulsar
 	//     is not aimed at the planet/close to its rays you just see the beacon spinning on a stary sky").
 	float const kSlowestSpin = 0.25f;
 	float const kShieldMoves = 22.0f;
@@ -107,10 +107,10 @@ namespace AuroraSums
 	float const kOtherBright = 1.5f;
 	float const kFlashShare = 0.65f;   // how much of the surge's extra light comes and goes with each flash; the rest stays between flashes
 
-	// THE SHIELD'S THREADS (added 2026-12-14, a proof; asked for that day, relayed by the lead: "Like what shows on the sky when the pulsar
+	// THE SHIELD'S THREADS (added 2026-12-14; asked for that day, relayed by the lead: "Like what shows on the sky when the pulsar
 	// is not directly at us, it still emits readiation we're shielding from even if not directly facing us", and of a ridged multifractal
 	// picture "I thought about soemthing muh much sparser/thin to look like electrical lighting between more and less ionized micropockets
-	// of the atmosphere/shield"). Ours, picked for the look, to show him: a world whose air is the PULSAR shield always has thin, sparse,
+	// of the atmosphere/shield"). Ours, picked for the look, to be looked at: a world whose air is the PULSAR shield always has thin, sparse,
 	// crawling threads of light over its whole sky, day side and night side, whether the beam hits or not, as the pulsar always radiates.
 	// They show as much as the night lets them (ShownFor, as the ovals). The beam's surge makes the same threads brighter (kThreadsSurge
 	// times more at full strength, more at each flash), a little thicker, flickering more, and over more of the sky.
@@ -170,7 +170,7 @@ namespace AuroraSums
 	}
 
 	// EACH AIR'S AURORA: the colours of its top, its middle and its lower edge, 0 to 255 each, and how bright it is against Earth's (1).
-	// Agreed with the lead 2026-12-14 ("each air in the table gets its aurora colours (top / middle / lower fringe)", his yes to the lead's
+	// Agreed with the lead 2026-12-14 ("each air in the table gets its aurora colours (top / middle / lower fringe)", a yes to the lead's
 	// question). The lines each is made from are FROM MEMORY, UNCHECKED, except where a source is named: check them against the NIST Atomic
 	// Spectra Database before calling one real. The colours are picked for the look from those lines.
 	//   - EARTH, O-AIRGLOW, ICE: oxygen red 630 nm on top, oxygen green 557.7 in the middle, nitrogen's violet-blue (391.4, 427.8) and pink
@@ -182,8 +182,8 @@ namespace AuroraSums
 	//     fainter. Here: green in the middle, dulled warm by the dust, at half Earth's brightness. Its whole-sky glow is for a later piece.
 	//   - METHANE: methane breaks into hydrogen high up, and hydrogen glows: red at 656.3 nm (H-alpha) on top, pink (656.3 with the blue
 	//     486.1) in the middle, the blue 486.1 at the edge. The giant planets' aurorae are hydrogen's. H-ALPHA has the same.
-	//   - PULSAR: the pulsar's shield, the air of a planetary array (his words: "it's not a shielded dome it's a planetary array"): green in
-	//     the middle and violet on top, with a white-violet edge, as in the picture of it he liked; picked for the look, no real lines.
+	//   - PULSAR: the pulsar's shield, the air of a planetary array (asked as: "it's not a shielded dome it's a planetary array"): green in
+	//     the middle and violet on top, with a white-violet edge, as in the picture of it picked that day; picked for the look, no real lines.
 	//   - THE LATTICE METALS, by the colour each burns with in a flame: SODIUM yellow-orange 589; LITHIUM crimson 670.8 with orange 610.4;
 	//     POTASSIUM deep red 766 and 769 with violet 404.4, lilac together (K-ALUM-CR the same); STRONTIUM red 640 to 680 with orange 606;
 	//     BARIUM green 553.5 for the atoms and violet 455.4 and 493.4 for its charged atoms, which follow the field (said to be how clouds of

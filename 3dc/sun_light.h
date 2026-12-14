@@ -728,12 +728,12 @@ namespace SunSums
 		return (!airByLaunchWords && homeAirKind >= 1 && homeAirKind <= kAirs) ? homeAirKind - 1 : -1;
 	}
 
-	// A PLANET'S OR A MOON'S AIR AS ITS BALL WEARS IT (added 2026-12-14 for the AvP port, a proof: skyBodyLook.fxh BodyWears; the one sum the
+	// A PLANET'S OR A MOON'S AIR AS ITS BALL WEARS IT (added 2026-12-14 for the AvP port: skyBodyLook.fxh BodyWears; the one sum the
 	// game's sky and the editor's Sky Map both use). airKind as the star system's record holds it (0 none, 1 to kAirs), tint 0x00RRGGBB (0: the
 	// air's own day sky). Into clear (its clear sky's colour, 0 to 1, and 1 for an air), loss (what one thickness takes of red, green and
 	// blue, and what its haze lets through: lossInOneAir and raysKept), clouds (their colour; .w is left 0, the caller says whether it has a
 	// picture) and *haze (how bright its halo is: HaloLookOf, THE HALO OF ITS AIR, below). All 0 for no air, or an airKind past the list.
-	// Ours, picked for the proof: the clouds are white, kCloudTinted of the way toward the air's colour.
+	// Ours, picked for the look: the clouds are white, kCloudTinted of the way toward the air's colour.
 	// THE WIND: its clouds go round it east at windKmh along its middle, a round of pi times its width: CloudTurnOf gives how far round, 0
 	// to under 1, at that many hours. kWindByDefault for a body whose wind isn't said (the record has none yet): ours, a strong jet stream
 	float const kCloudTinted = 0.5f;
@@ -953,7 +953,7 @@ namespace SunSums
 		}
 
 		look[3] = air.ring * rays;
-		// 1: the sky has a ground under it, whose horizon hides the star under it. The caller puts 0 there from a ship (THE STAR FROM A SHIP)
+		// 1 here; the sky's own call (sun_light.cpp, THE STAR FROM A SHIP) then puts where the horizon's line sits: 0.5 with a ground, 1000 from a ship
 		look[7] = 1.0f;
 		// The fourth number of the glow's line is 1 for a star that is only a point, which gets a halo, and the fourth of the disc's
 		// line is how wide the disc is in times our sun's. Here: no halo, our sun's width. The caller puts the star's own in these two
@@ -1270,7 +1270,7 @@ namespace SunSums
 	}
 
 	// HOW MUCH OF THE NIGHT SKY'S STARS AN AIR LETS THROUGH, 0 to 1 (added 2026-12-14 for the AvP port). Asked that day, relayed by the
-	// lead, in his words: "if the planet doesn't have a thick atmosphere I want to see the stars, I want them to "always be there" no matter
+	// lead, in the words asked: "if the planet doesn't have a thick atmosphere I want to see the stars, I want them to "always be there" no matter
 	// the atmosphere at night, thicker/colored atmospheres might not not show them at all but that's ok". The sum is OURS (2026-12-14): a
 	// tenth for each thickness the air's halo has (HaloThicknessOf: a lattice by what it bears, any other by the rays its haze keeps), times
 	// the mean of what its shield lets through (ours: a coloured lattice takes more). Earth's air keeps 0.89, dust 0.60, a sodium lattice
@@ -2260,7 +2260,7 @@ void SunLight_SetDots(int dots);
 void SunLight_SetSkyLeft(float share);
 float SunLight_SkyLeft();
 
-// THE SKY'S CLOUDS IN A DAY ECLIPSE (added 2026-12-14, his report that day: "Our clouds dissappear during a day eclipse and show as soon as
+// THE SKY'S CLOUDS IN A DAY ECLIPSE (added 2026-12-14, reported that day: "Our clouds dissappear during a day eclipse and show as soon as
 // the sun sets"). The share of the sky's cloud picture drawn (kshape.cpp, the dome): the star's share (SunLight_SetSkyLeft), and the part of
 // the sun the bodies cover dims it only until the stars come out, by their one sum (SunLight_StarsShow): from there the clouds are as they are
 // just after sunset, so a total eclipse looks like dusk (our reading, the lead's and ours, 2026-12-14). With no eclipse, at night and under a
@@ -2277,7 +2277,7 @@ void SunLight_SkyFill(int *sky);
 // cloud strength (star_system.h, kCloudsAsNow: 100 as before), each colour kept to 255
 void SunLight_CloudLight(int *light);
 
-// A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b, strength s"
+// A TEST PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b, strength s"
 // or "from the hole's gas r g b, strength s", the colours with the home's cloud strength (star_system.h, kCloudsAsNow) in them
 char const *SunLight_CloudLightWords();
 
@@ -2318,17 +2318,17 @@ float SunLight_StarsShow();
 // is on: the home's air, or a launch word's. 1 with no star system on, and under a home that names no air (the editor's VACUUM)
 float SunLight_StarsThroughTheAir();
 
-// A PROOF'S PROBE (added 2026-12-14): the numbers the stars' rule reads, in words: how much of them show, the sun's height and its dusk's
+// A TEST PROBE (added 2026-12-14): the numbers the stars' rule reads, in words: how much of them show, the sun's height and its dusk's
 // light, the stars' light left and the sky's, and for each star whose light reaches the map the nearer body it is deepest behind (both
 // drawn half-widths in degrees, the gap, the share of the body's drawn area the star's is, and how deep it is behind the body's edge)
 char const *SunLight_StarsOutWords();
 
-// A PROOF'S PROBE (added 2026-12-14): a level's ships in the sky, in words: each one's name, where it is drawn (bearing and height in
+// A TEST PROBE (added 2026-12-14): a level's ships in the sky, in words: each one's name, where it is drawn (bearing and height in
 // degrees), how wide, whether it is farther than the body it goes round, and how many pixels of it the card counted shown in a recent
 // frame. "no ship drawn" when there is none, or no frame has drawn the sky's ships yet
 char const *SunLight_SkyShipsWords();
 
-// A PROOF'S PROBE (added 2026-12-14): a lone pulsar as the system's sun, in words: its name and turns, its lean and how directly its beams
+// A TEST PROBE (added 2026-12-14): a lone pulsar as the system's sun, in words: its name and turns, its lean and how directly its beams
 // sweep this world (SunSums::BeamDirectness), the air's flash this moment and the stars shown; "no pulsar sun" without one
 char const *SunLight_PulsarSunWords();
 
@@ -2440,10 +2440,10 @@ int SunLight_SystemSunBody();
 // pulsar, and in *turned how far through its own turn it is this moment, 0 to under 1, as the sky's beams stand; false, and 0, for any other
 // body or with no system on. For the level editor's Sky Map, read only
 bool SunLight_PulsarTurnedOf(int body, float *turned);
-// A proof probe (added 2026-12-14; the state line's skypulsars): every pulsar the sky draws, in the record's order, as "<name> main|other,
+// A test probe (added 2026-12-14; the state line's skypulsars): every pulsar the sky draws, in the record's order, as "<name> main|other,
 // turning <n> a minute, turned <0 to 1>, beams on|off, lean <tilt>, at bearing <b> height <h>" joined by "; ", or "none"
 char const *SunLight_PulsarsWords();
-// A proof probe (added 2026-12-14; the state line's skyseen): what the sky's passes did in the last frame, as "hour <system hour>; " and then each
+// A test probe (added 2026-12-14; the state line's skyseen): what the sky's passes did in the last frame, as "hour <system hour>; " and then each
 // body of the system as "<name> [(sun)|(pulsar)] bearing <b> height <h>, <r> right <u> up|behind, drawn|not drawn", joined by "; ", or "none". The
 // bearing and the height are the body's in the sky's own frame (bearing 90 is the level's +x), whatever way the view looks; right and up are
 // degrees from the view's middle (right and up positive; "behind" when it is behind the view); drawn says whether the passes drew it that frame.

@@ -1,4 +1,4 @@
-// A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (3dc/star_system.h). A PROOF, written 2026-12-08 for the AvP port,
+// A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (3dc/star_system.h). Written 2026-12-08 for the AvP port,
 // ported by hand from the planets proof of 2026-12-06 (its lightPlanet.psh), with no picture: a ball of one colour.
 //
 // It is drawn over the whole screen once for each body, after the sun's pass (lightSun.psh), and reads the same surface pictures
@@ -64,7 +64,7 @@ float4    SecondSunPicture : register(c15);    // .x one texel of it as a distan
 // skyBodyLook.fxh, which the level editor's Sky Map draws its balls with too
 #include "skyBodyLook.fxh"
 
-// A PLANET'S OR A MOON'S PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (added 2026-12-14 for the AvP port, a proof; relayed that day: "To see the
+// A PLANET'S OR A MOON'S PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (added 2026-12-14 for the AvP port; relayed that day: "To see the
 // images of the planets from the preview"): what the editor's Sky Map balls wear, worn here too (skyBodyLook.fxh BodyWears says what each
 // number is). Per body, c28 to c34 (3dc/sun_light.cpp DrawTheSystemsBodies), 0s for a star or a body with none of them
 sampler2D BodyWrap  : register(s3);   // its picture, wrapped round it (2:1: longitude across, latitude down)

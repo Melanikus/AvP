@@ -371,23 +371,23 @@ struct EditorBall
 	float reach = 0.0f;         // how far its drawing reaches from its middle, in its radii (a star's glow, a pulsar's beams, a black hole's gas); under 1: its look's own
 	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is;
 	                            // a planet's or a moon's: its air's clear sky's colour 0 to 1, and .w 1 for an air, editorBall.psh)
-	// ITS AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port, a proof; editorBall.psh, skyBodyLook.fxh THE AIR SEEN FROM SPACE): what one
+	// ITS AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port; editorBall.psh, skyBodyLook.fxh THE AIR SEEN FROM SPACE): what one
 	// thickness of its air takes of red, green and blue, and what its haze lets through (the game's own air's lossInOneAir and raysKept,
 	// sun_light.h); its clouds' colour, 0 to 1; and which of R_SetEditorBallWrap's pictures holds its clouds, -1 for none. A planet or a moon
 	// with an air only (extra[3] 1)
 	float airLoss[4] = {};
 	float cloudColour[3] = {};
 	int cloud = -1;
-	// ITS WIND AND ITS HAZE (added 2026-12-14, a proof; editorBall.psh AirMore): how far its clouds have gone round it east, 0 to under 1 of a
+	// ITS WIND AND ITS HAZE (added 2026-12-14; editorBall.psh AirMore): how far its clouds have gone round it east, 0 to under 1 of a
 	// round, and how bright its haze's slightest halo is, 0 to 1, 0 for none. A planet or a moon with an air only
 	float cloudTurn = 0.0f;
 	float haze = 0.0f;
-	// ITS HALO (added 2026-12-14, a proof; editorBall.psh HaloLook): its colour, 0 to 1, and how far it reaches in its radii (sun_light.h
+	// ITS HALO (added 2026-12-14; editorBall.psh HaloLook): its colour, 0 to 1, and how far it reaches in its radii (sun_light.h
 	// SunSums::HaloLookOf: the air's own fog scaled down to its ball). A planet or a moon with an air only
 	float haloLook[4] = {};
 	// which body of the star system it is, from 0, -1 for none (added 2026-12-14: the sky's pass asks for its pictures by it, R_EditorSkyBodyWears)
 	int body = -1;
-	// ITS PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port, a proof: Sky Map's planets and moons wearing a picture each): which of
+	// ITS PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port: Sky Map's planets and moons wearing a picture each): which of
 	// R_SetEditorBallWrap's pictures, -1 for none (drawn by its colour, as before); and two ways in the world, square to its axis and to each
 	// other, one long: where its picture's middle column (longitude 0) faces now, which turns with its spin, and a quarter turn east of that.
 	// A planet or a moon only, drawn by editorBall.psh
@@ -396,7 +396,7 @@ struct EditorBall
 	float wrapEast[3] = {};
 };
 void R_SetEditorBalls			(const EditorBall *balls, int count);
-// A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port, a proof): number 0 to kEditorBallWrapsMost - 1; since 2026-12-14 a
+// A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port): number 0 to kEditorBallWrapsMost - 1; since 2026-12-14 a
 // whole planet picture file, `bytes` long, as the game reads one (planet_picture_file.h: DXT5, twice as wide as high, a power of 2 from 4 to
 // 2048 across, with all its smaller copies; the north pole along the top, the left edge at longitude -180 degrees). Anything else is refused
 // (false) and that number has no picture. file null lets that number's picture go (true). The editor checks the file before it gets here,

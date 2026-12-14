@@ -60,7 +60,7 @@ float3 BodyLook(float2 onDisc, float fromMiddle, float inside)
     return light;
 }
 
-// THE AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port, a proof; the ask of that day, as the team's lead relayed it: "I want the moon's
+// THE AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port; the ask of that day, as the team's lead relayed it: "I want the moon's
 // textures affected by the atmosphere", "let's use a tiled cloud texture just to give it some texture", and "use the textures for the intensity
 // of the atmospheres but not a full alpha ... the alpha doesn't mean "0/show surface" means cleared sky like we see from game"). Three layers on
 // a planet's or a moon's face, each already lit as the ball is (shade: how much light this spot gets, as BodyLook lights it):
@@ -70,7 +70,7 @@ float3 BodyLook(float2 onDisc, float fromMiddle, float inside)
 //    toward the rim (a thickness of 1 over toEye). What the air takes away is made up by the air's own clear sky, airClear.rgb (the air's
 //    day sky, or the record's tint). So a thin air shows the ground; a hazy or thick one hides it.
 // 3. THE CLOUDS on top: cloud (0 to 1, from the clouds' picture) of cloudColour; where it is 0, the clear sky of 2, never the bare ground.
-// airClear.w 1 for a body with an air; 0 gives back the ground as it is. Ours, picked for the proof: the thickness held to at most kAirMostThick
+// airClear.w 1 for a body with an air; 0 gives back the ground as it is. Ours, picked for the look: the thickness held to at most kAirMostThick
 // at the very rim, so the sum stays a number
 static const float kAirMostThick = 20.0f;
 
@@ -101,7 +101,7 @@ float3 BodyUnderAir(float3 ground, float shade, float toEye, float cloud, float4
 float3 BodyWears(float3 look, float2 onDisc, float fromMiddle, float inside, float airOn, float haloOn, float4 wrapMiddle, float4 wrapEast,
     sampler2D bodyWrap, sampler2D cloudWrap, float4 airClear, float4 airLoss, float4 clouds, float4 airMore, float4 haloLook)
 {
-    // A PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port, a proof): a planet or a moon that wears one shows its picture at the
+    // A PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port): a planet or a moon that wears one shows its picture at the
     // place on the ball this pixel sees, instead of its colour (and a giant's bands), lit as BodyLook lights a ball: the side facing its
     // star lit, the line between soft, the rim dimmer. Its latitude is from its axis (BodyAxis), its longitude from its picture's middle
     // column, which the host turns with its spin. The steps across the screen are worked out for every pixel, outside any branch, and the

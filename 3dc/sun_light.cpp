@@ -58,7 +58,7 @@ void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
 void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers);
 // editor_sky_map.cpp (declared here, as renderer.h knows no card types):
-// THE EDITOR'S PICTURES FOR THE SKY'S PASS (added 2026-12-14 for the AvP port, a proof: the ground view wears what Sky Map's balls wear):
+// THE EDITOR'S PICTURES FOR THE SKY'S PASS (added 2026-12-14 for the AvP port: the ground view wears what Sky Map's balls wear):
 // for body `body` of the star system, the picture and the clouds' picture its ball has (each 0 for none) and how far its clouds have gone
 // round by its wind. false when no ball of the editor's is that body (the game, which has none, then has none of its pictures)
 bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn);
@@ -150,7 +150,7 @@ static double systemCovered[StarSystem::kMostBodies];
 // mask (SunLight_HidesTheStar), which asks it for each of the level's stars
 static double systemDrawnHalf[StarSystem::kMostBodies];
 static double systemStarsLeft = 1.0;
-// THE STARS BEHIND A BODY, A PROOF'S PROBE (added 2026-12-14, SunLight_StarsOutWords): for each star whose light reaches the map, the
+// THE STARS BEHIND A BODY, A TEST PROBE (added 2026-12-14, SunLight_StarsOutWords): for each star whose light reaches the map, the
 // nearer body it is deepest behind, in words, as PlaceFromTheSystem last found it
 static std::string systemStarsBehind;
 // THE STARS' LIGHT LEFT AS THE NIGHT SKY'S STARS COUNT IT (2026-12-14, eclipse_sums.h THE NIGHT SKY'S STARS COME OUT): the share of the
@@ -1195,7 +1195,7 @@ float SunLight_StarsThroughTheAir()
 	}
 
 	// none under a home that names no air of its own (the editor's VACUUM, airKind 0; StarSystem::Read holds standsOn to one of the bodies),
-	// unless the launch words named one: there is no air to dim them (the lead's answer, 2026-12-14, from his words "if the planet doesn't
+	// unless the launch words named one: there is no air to dim them (the lead's answer, 2026-12-14, from the words asked: "if the planet doesn't
 	// have a thick atmosphere I want to see the stars"). Its sky is still drawn with the level's own air (AirOfTheHome), a known limit
 	if (systemNow.bodies[systemNow.standsOn].airKind == 0 && !AirAskedByLaunchWords())
 	{
@@ -1995,7 +1995,7 @@ static void GiveBack(Thing *&thing)
 	}
 }
 
-// THE AURORA'S TIME ON THE CARD (asked for 2026-12-14: how long the aurora's pass takes, owed since its proof). Around each aurora pass the
+// THE AURORA'S TIME ON THE CARD (asked for 2026-12-14: how long the aurora's pass takes, owed since its first version). Around each aurora pass the
 // card is asked for its clock before and after (timestamp queries), with no waiting: the answers are read on a later frame, once they have
 // come in, so timing never holds a frame up. A frame whose timer still waits for its answer goes untimed. Every kAuroraTimesLogged
 // answers, the log says the average and the most, in milliseconds. A clock that changed speed meanwhile spoils an answer, and it is left
@@ -3337,7 +3337,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		bool const coversSun = sunKm > 0.0 && sky.distanceKm < sunKm;
 		bool const coversMost = (which == coverBody);
 
-		// THE PICTURE AND THE AIR (added 2026-12-14 for the AvP port, a proof: skyBodyLook.fxh BodyWears): a planet's or a moon's picture
+		// THE PICTURE AND THE AIR (added 2026-12-14 for the AvP port: skyBodyLook.fxh BodyWears): a planet's or a moon's picture
 		// and clouds' picture where the editor gives them (R_EditorSkyBodyWears), else its record's own picture, its picture's ways on its face, and
 		// its air's numbers by the game's own sum (SunSums::AirLookOf), with its wind's turn: the editor's, else kWindByDefault's
 		float wrapMiddle[4] = {}, wrapEast[4] = {}, airClear[4] = {}, airLoss[4] = {}, cloudLook[4] = {}, airMore[4] = {}, haloLook[4] = {};
@@ -3469,8 +3469,8 @@ static float AuroraShow(float strength)
 	return (light < 0.0) ? 1.0f : (float)AuroraSums::ShownFor(light, strength);
 }
 
-// THE AURORA over the world the map stands on (aurora_sums.h says what it is and which worlds have one; added 2026-12-14 for the AvP port, a
-// proof, the calm ovals): lightSkyAurora.psh's numbers for this frame, every way turned for the camera, and its pass. Only in a star system,
+// THE AURORA over the world the map stands on (aurora_sums.h says what it is and which worlds have one; added 2026-12-14 for the AvP port,
+// the calm ovals): lightSkyAurora.psh's numbers for this frame, every way turned for the camera, and its pass. Only in a star system,
 // only on a world with a field, and only as much as the night lets it show (AuroraShow).
 // THE WAYS: the map's north is the way to its world's spin pole along the ground (star_system.h, GroundAt), so the pole, from the world's
 // middle, is the way at bearing 0 as high as the map is from the equator (its latitude). Noon is the way to the star with the pole's part
@@ -3577,10 +3577,10 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 	EndTheAuroraTimer(timer);
 }
 
-// A LEVEL'S SHIPS IN THE SKY (ship_record.h; added 2026-12-14 for the AvP port, a proof). Each ship the level holds (AvPxData_Ships) is a
+// A LEVEL'S SHIPS IN THE SKY (ship_record.h; added 2026-12-14 for the AvP port). Each ship the level holds (AvPxData_Ships) is a
 // real model: its triangles go to the card once for a level, and each frame it is drawn as a shape in the sky with its own shaders
 // (lightSkyShip.vsh and .psh), where its orbit puts it at the sky's clock, turned as its record says, lit by the sun from where the ship
-// is, and only where the eye sees the sky. His direction, 2026-12-14: "the ship should nto be hacked in the shader but sent to the GPU
+// is, and only where the eye sees the sky. Asked 2026-12-14: "the ship should nto be hacked in the shader but sent to the GPU
 // and just drawn on the sky like a shape that can be seen from far away". Where it is and how it is turned are worked out every frame and
 // sent with each draw, never put into its triangles, so a ship that moves (along a track, later) needs nothing new here. How it is drawn (ours, 2026-12-14):
 //   - each ship is put at a fixed distance in the camera's space (kShipDrawnAt), the way its middle is seen, and made as big there as it
@@ -3590,7 +3590,7 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 //     round it, since the frame's own depth holds the level and its sky has none
 //   - the level hides it where the level was drawn (the frame's colours, as the sky's bodies are), and the horizon below it
 //   - the body it goes round hides it while it is farther than that body: the pixels whose look falls inside that body's disc
-// Not yet (later proofs): the day sky's glow in front of it, the shadow of the body it goes round, the light of a system's other stars,
+// Not yet (later pieces): the day sky's glow in front of it, the shadow of the body it goes round, the light of a system's other stars,
 // and a body other than its own hiding it.
 static double const kShipDrawnAt = 10000.0;   // how far from the eye each ship is drawn, in the camera's units (game units)
 
@@ -3606,7 +3606,7 @@ struct ShipOnCard
 	IDirect3DVertexBuffer9 *corners;
 	IDirect3DTexture9 *picture;
 	int triangles;
-	// A PROOF'S PROBE (SunLight_SkyShipsWords): the card's count of the pixels of it a frame showed, read a frame or more later
+	// A TEST PROBE (SunLight_SkyShipsWords): the card's count of the pixels of it a frame showed, read a frame or more later
 	IDirect3DQuery9 *counter;
 	bool counting;      // asked, and not yet answered
 	DWORD pixels;       // the last answer

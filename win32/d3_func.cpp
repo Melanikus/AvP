@@ -3241,7 +3241,7 @@ bool InitialiseDirect3D()
 	d3d.skyHoleBodyEffect = d3d.effectSystem->Add("lightSkyHoleBody", "shadowBlur.vsh", "lightSkyHoleBody.psh", d3d.mainDecl);
 	// THE ECLIPSE'S LOOK (3dc/pixel_lights.cpp): drawn after the body covering the sun most and any other on its disc; made as shader model 3, as above
 	d3d.skyEclipseEffect = d3d.effectSystem->Add("lightSkyEclipse", "shadowBlur.vsh", "lightSkyEclipse.psh", d3d.mainDecl);
-	// THE AURORA (3dc/aurora_sums.h; added 2026-12-14 for the AvP port, a proof): drawn after the star system's bodies; made as shader model 3, as above
+	// THE AURORA (3dc/aurora_sums.h; added 2026-12-14 for the AvP port): drawn after the star system's bodies; made as shader model 3, as above
 	d3d.skyAuroraEffect = d3d.effectSystem->Add("lightSkyAurora", "shadowBlur.vsh", "lightSkyAurora.psh", d3d.mainDecl);
 	// A LEVEL'S SHIPS IN THE SKY (3dc/sun_light.cpp DrawTheShips): each a model drawn on the sky; made as shader model 3, as above
 	d3d.skyShipEffect = d3d.effectSystem->Add("lightSkyShip", "lightSkyShip.vsh", "lightSkyShip.psh", d3d.skyShipDecl);

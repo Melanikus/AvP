@@ -1,4 +1,4 @@
-// A SHIP IN THE SKY (3dc/ship_record.h; 3dc/sun_light.cpp, DrawTheShips). Written 2026-12-14 for the AvP port, a proof.
+// A SHIP IN THE SKY (3dc/ship_record.h; 3dc/sun_light.cpp, DrawTheShips). Written 2026-12-14 for the AvP port.
 //
 // A ship is a real model, its triangles sent to the card once for a level and drawn as a shape in the sky each frame, the way a far-off
 // ship would be seen. This moves each of its corners from the model's own space to the screen. Its corners are the model's points as the

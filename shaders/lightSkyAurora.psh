@@ -1,4 +1,4 @@
-// lightSkyAurora.psh: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD, on the sky (written 2026-12-14 for the AvP port, a proof). 3dc/aurora_sums.h
+// lightSkyAurora.psh: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD, on the sky (written 2026-12-14 for the AvP port). 3dc/aurora_sums.h
 // says what an aurora is, which worlds have one and where its numbers come from; 3dc/sun_light.cpp (DrawTheAurora) works them out each frame.
 //
 // HOW IT IS DRAWN (3dc/pixel_lights.cpp, PixelLights_AddAurora): one pass over the whole screen after the star system's bodies, ADDED to the
@@ -41,7 +41,7 @@ float4 PoleSide : register(c7);   // .xyz: square to both the pole and Noon, so 
 float4 Threads  : register(c8);   // the shield's threads (aurora_sums.h, THE SHIELD'S THREADS): .x how thin, .y where the lit pockets
                                   // begin, .z how much they flicker. .w: not used, 0
 
-// THE KNOBS (ours, named so a form row can set them later, if he asks; relayed 2026-12-14, from the ideas of a Godot port of the look:
+// THE KNOBS (ours, named so a form row can set them later, if asked; relayed 2026-12-14, from the ideas of a Godot port of the look:
 // brightness, speed and height). kBrightness: the whole aurora's light times this. kSpeed: how many times faster everything drifts (a whole
 // number, so the clock's round still joins up). kReachKm: how high the curtains reach, the shell's top, in km (aurora_sums.h's kTopKm); the
 // top's colour is there
@@ -91,7 +91,7 @@ static const float kRaysApart = 2.39996f;   // the golden angle, in radians: no 
 // it comes round. kTurnsTo1000 is one turn in 1000 seconds, in radians a second
 static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 
-// THE SHIELD'S THREADS (ours, picked for the look, from the ridged multifractal picture he liked, made much thinner and sparser as he asked).
+// THE SHIELD'S THREADS (ours, picked for the look, from the ridged multifractal picture picked, made much thinner and sparser as asked).
 // A smooth noise over the shell, 0 to 1, crosses its middle (a half) along lines that wind and close round like the edges of cells. Right on
 // such a line 1 - |2 noise - 1| is 1, its ridge; the thread is the very top of that ridge (Threads.x of it), a soft glow round it a few
 // times wider. A finer noise bends the lines, so they run jagged, as a spark does. Only in pockets (where a slower noise is above

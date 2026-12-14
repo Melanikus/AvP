@@ -1,5 +1,5 @@
 // A SHIP IN THE SKY (3dc/ship_record.h; 3dc/sun_light.cpp, DrawTheShips; the corners are moved by lightSkyShip.vsh). Written 2026-12-14
-// for the AvP port, a proof.
+// for the AvP port.
 //
 // Each pixel of the ship's model gives its own picture's colour, lit by the star the system's sun is, from the way the sun is from the ship,
 // as the sky's planets and moons are lit (skyBodyLook.fxh BodyLook; changed 2026-12-14, asked that day: "I want the ship lit like the

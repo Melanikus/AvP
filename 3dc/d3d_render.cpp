@@ -5869,7 +5869,7 @@ static void FillTheBackdrop(int colour)
 
 static bool EditorLaterViewIsAllSky();   // below, beside the level editor's hidden blocks
 
-// THE BACKDROP'S WAY (a proof, added 2026-12-14): what the last D3D_DrawBackdrop did, in words, so a test or the editor can say whether a
+// THE BACKDROP'S WAY (added 2026-12-14): what the last D3D_DrawBackdrop did, in words, so a test or the editor can say whether a
 // view's sky reached the level's clouds (RenderSky) or its stars, or why not. Only ever one of the words below
 static char const *backdropWay = "not drawn yet";
 
@@ -5944,7 +5944,7 @@ void D3D_DrawBackdrop(void)
 		return;
 	}
 
-	// THE LEVEL EDITOR'S GROUND INSET IS ALL SKY (added 2026-12-14 for the AvP port, his report of the inset all black but the sun: "why is
+	// THE LEVEL EDITOR'S GROUND INSET IS ALL SKY (added 2026-12-14 for the AvP port, reported that day, the inset all black but the sun: "why is
 	// the sky black on sun like planet and earth like atmosphere?"): a view drawn after the main one that hides every room is the home's sky
 	// seen from its ground, so its backdrop is painted whatever room its eye stands in. Below, the game's own rule: only while a room with sky
 	// is seen, as it always was (our choice, so a player's view in a closed room stays as the level has it)
@@ -5967,7 +5967,7 @@ void D3D_DrawBackdrop(void)
 		// THE SKY'S LOOK (added 2026-12-05 for the AvP port; see SkyLook below). As the level has it: black behind, then its stars if it has
 		// them, or else the moving clouds. The console can give the sky a colour and switch the stars and the clouds each on its own, and a
 		// sun switched on gives a day's sky unless one was typed. The colour is only for a plain view: a vision mode keeps its own black.
-		// AT NIGHT WITH CLOUDS, THE STARS BEHIND THEM (added 2026-12-14, a proof; the ask that day, relayed: "So at night with clouds we show
+		// AT NIGHT WITH CLOUDS, THE STARS BEHIND THEM (added 2026-12-14; the ask that day, relayed: "So at night with clouds we show
 		// the starfield behind them"): a level with a star system on (SunLight_SkyBodiesUp) has stars as well as its clouds, so once its sun
 		// hides them no more (night) they are drawn, and its clouds over them. The rule is ours, so a level with no system keeps the 1999 rule
 		// exactly: its stars, or else its clouds. The clouds are drawn as added light, so a star shows through even a thick cloud
@@ -14207,7 +14207,7 @@ void WaterWindCommand(char *words)
 // there is not the test). A STAR SYSTEM'S OTHER BODIES (star_system.h; a proof, added 2026-12-08 for the AvP port) are drawn with the
 // sun's pass, after the sun, so with a system on it is run on a night with no sun's light too, and then draws only them. The water's
 // sun (SunForTheWater) still needs the sun's own numbers, which a night doesn't give, so by night the water is drawn as before.
-// ONLY ON A FRAME THAT DREW A VIEW OF THE LEVEL (added 2026-12-14 for the AvP port; his report that day, after playing a level with a star
+// ONLY ON A FRAME THAT DREW A VIEW OF THE LEVEL (added 2026-12-14 for the AvP port; reported that day, after playing a level with a star
 // system: "for some reason the load screen is not black anymore"): a frame with no view still opens the surface pictures, and with nothing
 // drawn in them every pixel is as far as the sky, so the pass painted the whole press-any-key screen in the sky's colour
 static bool SunIsDrawnThisFrame()

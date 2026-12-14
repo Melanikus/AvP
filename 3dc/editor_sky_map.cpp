@@ -48,7 +48,7 @@ namespace
 	IDirect3DTexture9 *holeGasPicture = 0;   // a black hole's turning gas (HoleGasPictureMade)
 	bool holeGasTried = false;               // tried once a card; one that can't be made is said once
 
-	// THE PICTURES WRAPPED ROUND BALLS (R_SetEditorBallWrap; added 2026-12-12 for the AvP port, a proof): each one's file as given, and
+	// THE PICTURES WRAPPED ROUND BALLS (R_SetEditorBallWrap; added 2026-12-12 for the AvP port): each one's file as given, and
 	// its picture on the card, made the first time a ball wears it (WrapPictureMade) with the file's own smaller copies down to 1 texel, so a
 	// small ball reads its picture smoothly. One that can't be made is said once, and its balls are drawn by their colour. Since 2026-12-14
 	// the file is a planet picture the game itself reads (planet_picture_file.h: DXT5, twice as wide as high, with all its copies), so the
@@ -72,7 +72,7 @@ namespace
 	// A ball whose disc would cover more than this half-angle round the eye's look at it (in radians, about 75 degrees) is too near to draw
 	float const kNearestHalfAngle = 1.3f;
 
-	// BALLS KEPT IN FRONT OF THE FAR PLANE (added 2026-12-14, a proof; the bug that day: "when I zoom too far into a planet the star
+	// BALLS KEPT IN FRONT OF THE FAR PLANE (added 2026-12-14; the bug that day: "when I zoom too far into a planet the star
 	// dissappears"). Zoomed in on a planet, the rest of the system is millions of metres away, and the card draws nothing past its farthest
 	// (the game's zFar, 1000 metres: 3dc/d3d_render.cpp). So every ball farther from the eye than kBallsFrom is drawn nearer, along the
 	// eye's line to it, in the band from kBallsFrom to kBallsMost: its middle and its radius both made smaller by the same share, so it

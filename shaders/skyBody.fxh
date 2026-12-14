@@ -26,14 +26,14 @@ float4 SunDiscIn  : register(c18);  // .x: the cosine of the disc's inner edge, 
 // How soft a body's edge is, as a part of its radius: enough to hide the steps of the pixels, no more
 static const float kEdgeSoft = 0.03f;
 
-// HOW FAR ROUND THE SUN THE BODY HIDES IT (2026-12-14, his words, of the small ground view: "Therer is still the slightest faint
+// HOW FAR ROUND THE SUN THE BODY HIDES IT (2026-12-14, reported of the small ground view: "Therer is still the slightest faint
 // circle/halo of the sun behind the planet"). The body hides all of what is behind it out to kHideWhole times the sun's drawn radius, and
 // none of it from kHideNone times, smoothly between. Until then it hid it only to the drawn disc's outer edge, over a soft band a few
 // pixels wide just past it: on that band the face let a share of the frame through, which there holds the sun's own soft edge and its
-// brightest glow, and that drew a thin light ring round the sun on the dark face (measured 0.68 of a step above the face, on his level).
+// brightest glow, and that drew a thin light ring round the sun on the dark face (measured 0.68 of a step above the face, on the Als-dm level).
 // kHideWhole is where lightSkyEclipse.psh reads the sky it puts on the face over the sun (its ring, at 1.25 of the edge), so the face is the
 // same colour on both sides of it. Both are kept as squares: past the edge the angles are small, and there one minus the cosine of k times
-// an angle is k squared times one minus the angle's cosine, so no angle needs to be worked out. Picked by measure, on his level
+// an angle is k squared times one minus the angle's cosine, so no angle needs to be worked out. Picked by measure, on the Als-dm level
 static const float kHideWhole = 1.5625f;   // 1.25 squared
 static const float kHideNone  = 2.25f;     // 1.5 squared
 
