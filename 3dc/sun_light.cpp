@@ -1685,8 +1685,131 @@ static void GiveBack(Thing *&thing)
 	}
 }
 
+// THE AURORA'S TIME ON THE CARD (asked for 2026-12-14: how long the aurora's pass takes, owed since its proof). Around each aurora pass the
+// card is asked for its clock before and after (timestamp queries), with no waiting: the answers are read on a later frame, once they have
+// come in, so timing never holds a frame up. A frame whose timer still waits for its answer goes untimed. Every kAuroraTimesLogged
+// answers, the log says the average and the most, in milliseconds. A clock that changed speed meanwhile spoils an answer, and it is left
+// out. The queries are given back with the sun's pictures (SunLight_Release), when the screen changes; a card that has no such queries
+// is timed never, and asked again after the next change
+static int const kAuroraTimers = 4;
+static int const kAuroraTimesLogged = 300;
+
+struct AuroraTimer
+{
+	IDirect3DQuery9 *clockChanged;
+	IDirect3DQuery9 *clockSpeed;
+	IDirect3DQuery9 *started;
+	IDirect3DQuery9 *ended;
+	bool asked;
+};
+
+static AuroraTimer auroraTimers[kAuroraTimers] = {};
+static bool auroraTimersFailed = false;
+static int auroraTimerNext = 0;
+static double auroraMsAdded = 0.0;
+static double auroraMsMost = 0.0;
+static int auroraMsCount = 0;
+
+static void GiveBackTheAuroraTimers()
+{
+	for (AuroraTimer &timer : auroraTimers)
+	{
+		GiveBack(timer.clockChanged);
+		GiveBack(timer.clockSpeed);
+		GiveBack(timer.started);
+		GiveBack(timer.ended);
+		timer.asked = false;
+	}
+
+	auroraTimersFailed = false;
+	auroraTimerNext = 0;
+}
+
+// The answers that have come in, added up; never waits
+static void ReadTheAuroraTimers()
+{
+	for (AuroraTimer &timer : auroraTimers)
+	{
+		BOOL changed = TRUE;
+		UINT64 speed = 0, started = 0, ended = 0;
+
+		if (!timer.asked || timer.clockChanged->GetData(&changed, sizeof(changed), 0) != S_OK ||
+			timer.clockSpeed->GetData(&speed, sizeof(speed), 0) != S_OK || timer.started->GetData(&started, sizeof(started), 0) != S_OK ||
+			timer.ended->GetData(&ended, sizeof(ended), 0) != S_OK)
+		{
+			continue;
+		}
+
+		timer.asked = false;
+
+		if (changed || speed == 0 || ended < started)
+		{
+			continue;
+		}
+
+		double const ms = (double)(ended - started) * 1000.0 / (double)speed;
+
+		auroraMsAdded += ms;
+		auroraMsMost = (ms > auroraMsMost) ? ms : auroraMsMost;
+		auroraMsCount++;
+
+		if (auroraMsCount >= kAuroraTimesLogged)
+		{
+			char said[160] = { 0 };
+
+			_snprintf(said, sizeof(said) - 1, "sun: the aurora's pass on the card, %.3f ms on average and %.3f ms at most, over %d frames",
+				auroraMsAdded / (double)auroraMsCount, auroraMsMost, auroraMsCount);
+			LogString(said);
+			auroraMsAdded = 0.0;
+			auroraMsMost = 0.0;
+			auroraMsCount = 0;
+		}
+	}
+}
+
+// A timer started for this aurora pass, or 0 for an untimed one
+static AuroraTimer *StartAnAuroraTimer(LPDIRECT3DDEVICE9 device)
+{
+	ReadTheAuroraTimers();
+
+	AuroraTimer &timer = auroraTimers[auroraTimerNext];
+
+	if (auroraTimersFailed || timer.asked)
+	{
+		return 0;
+	}
+
+	if (!timer.started && (FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMPDISJOINT, &timer.clockChanged)) ||
+		FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &timer.clockSpeed)) || FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &timer.started)) ||
+		FAILED(device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &timer.ended)) || !timer.clockChanged || !timer.clockSpeed || !timer.started || !timer.ended))
+	{
+		GiveBackTheAuroraTimers();
+		auroraTimersFailed = true;
+		return 0;
+	}
+
+	timer.clockChanged->Issue(D3DISSUE_BEGIN);
+	timer.started->Issue(D3DISSUE_END);
+	return &timer;
+}
+
+static void EndTheAuroraTimer(AuroraTimer *timer)
+{
+	if (!timer)
+	{
+		return;
+	}
+
+	timer->ended->Issue(D3DISSUE_END);
+	timer->clockSpeed->Issue(D3DISSUE_END);
+	timer->clockChanged->Issue(D3DISSUE_END);
+	timer->asked = true;
+	auroraTimerNext = (auroraTimerNext + 1) % kAuroraTimers;
+}
+
 void SunLight_Release()
 {
+	GiveBackTheAuroraTimers();
 	GiveBack(pictureSurface);
 	GiveBack(pictureDepth);
 	GiveBack(pictureTexture);
@@ -3055,7 +3178,11 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 		surge.threadsThin, surge.threadsFrom, surge.threadsFlicker, 0.0f,
 	};
 
+	// (timed: THE AURORA'S TIME ON THE CARD)
+	AuroraTimer *const timer = StartAnAuroraTimer(device);
+
 	PixelLights_AddAurora(device, numbers);
+	EndTheAuroraTimer(timer);
 }
 
 // A LEVEL'S SHIPS IN THE SKY (ship_record.h; added 2026-12-14 for the AvP port, a proof). Each ship the level holds (AvPxData_Ships) is a
