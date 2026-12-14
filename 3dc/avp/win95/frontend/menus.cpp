@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-14 for the AvP port:
-//   the Custom maps page's last choice stays the map it was, by its name, when the list is made again (CustomMaps_StartFindingKeeping)
+//   the Custom maps page's last choice stays the map it was, by its name, when the list is made again (CustomMaps_StartFindingKeeping), and the
+//   name is kept apart from any list (CustomMaps_RememberChoice)
 // Modified 2026-12-12 for the AvP port:
 //   the Custom maps page comes up at once and its list fills while it is up (custom_maps.h, THE LIST MADE WHILE THE PAGE IS UP); before,
 //   the page stood still while every map was read, 1.9 s with 207 maps, each time it opened; and the maps are checked from the moment
@@ -3342,9 +3343,11 @@ static void MakeTheCustomMapRow(void)
 // joining the list can move its number.
 static void CustomMapsPage_Frame(void)
 {
-	// The usual frame, once every map is checked and the row says so: nothing to do
+	// The usual frame, once every map is checked and the row says so: the choice's name is kept, whichever page makes the list again
+	// (custom_maps.h, CustomMaps_RememberChoice); nothing else to do
 	if (!customMapRowWhileLooking && !CustomMaps_StillFinding())
 	{
+		CustomMaps_RememberChoice(CustomMapToPlay);
 		return;
 	}
 

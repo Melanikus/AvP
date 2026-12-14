@@ -541,22 +541,42 @@ void CustomMaps_StartFinding(void)
 	std::sort(customMaps.begin(), customMaps.end(), ByName);
 }
 
+// THE PAGE'S CHOICE, by name, kept here apart from every list (CustomMaps_RememberChoice); empty for none. Only the game's thread touches it.
+static std::string chosenMap;
+
+void CustomMaps_RememberChoice(int which)
+{
+	char const *const name = CustomMaps_Name(which);
+
+	if (name && chosenMap != name)
+	{
+		chosenMap = name;
+	}
+}
+
 int CustomMaps_StartFindingKeeping(int chosen)
 {
-	// The chosen map's name, in the list as the page left it: StartFinding makes the list again
-	char const *const left = CustomMaps_Name(chosen);
-	std::string const name = left ? left : "";
+	// The chosen map's name: the one the page kept; only for want of one, the name at the number in the list as it stands, which another page may
+	// have made again since the page was left (StartFinding makes it again here)
+	if (chosenMap.empty())
+	{
+		char const *const left = CustomMaps_Name(chosen);
+		chosenMap = left ? left : "";
+	}
+
+	std::string const name = chosenMap;
 
 	CustomMaps_StartFinding();
 
 	int const place = name.empty() ? -1 : CustomMaps_Named(name.c_str(), name.size() + 1);
 
-	return place >= 0 ? place : 0;
-}
+	// A map not on the list once every map is checked is gone, and is let go; while maps are still being checked it may only be one of them
+	if (place < 0 && !CustomMaps_StillFinding())
+	{
+		chosenMap.clear();
+	}
 
-void CustomMaps_RememberChoice(int which)
-{
-	(void)which;
+	return place >= 0 ? place : 0;
 }
 
 bool CustomMaps_KeepFinding(void)
