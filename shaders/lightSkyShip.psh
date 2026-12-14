@@ -1,0 +1,53 @@
+// A SHIP IN THE SKY (3dc/ship_record.h; 3dc/sun_light.cpp, DrawTheShips; the corners are moved by lightSkyShip.vsh). Written 2026-12-14
+// for the AvP port, a proof.
+//
+// Each pixel of the ship's model gives its own picture's colour, lit by the star the system's sun is, from the way the sun is from the ship.
+// It is drawn only where the eye sees the sky: on a pixel where nothing of the level was drawn (the frame's colours, alpha under a half, as
+// the bodies of the sky are, skyBody.fxh), above the horizon, and not behind the body it goes round when it is farther than that body.
+//   s2: the frame's colours (lightShapes.fxh's Colours): an alpha of 1 where the level was drawn, 0 where the sky shows
+//   s3: the ship's own picture, its colours from its palette, repeated past its edges
+//   c0: .xy one pixel of the frame's pictures, as a distance on them
+//   c1: .xyz the way to the sun from the ship, in the camera's space; .w how much light the ship's dark side still has
+//   c2: .rgb the sun's light on it
+//   c3: .xyz the sky's up, in the camera's space
+//   c4: .xyz the way to the body it goes round, in the camera's space; .w the cosine of that body's half-width on the sky, or 2 while the
+//       ship is nearer than it (no pixel then is behind it)
+
+sampler2D Colours : register(s2);
+sampler2D Picture : register(s3);
+
+float4 Frame   : register(c0);
+float4 SunWay  : register(c1);
+float4 SunLight: register(c2);
+float4 SkyUp   : register(c3);
+float4 Parent  : register(c4);
+
+struct PS_INPUT
+{
+    float2 Texture : TEXCOORD0;
+    float3 Normal  : TEXCOORD1;
+    float3 Look    : TEXCOORD2;
+};
+
+float4 ps_main(in PS_INPUT In, float2 screenPlace : VPOS) : COLOR0
+{
+    // only on the sky: where nothing of the level was drawn (half a pixel on, as a picture's pixels are read at their middles)
+    float4 frame = tex2Dlod(Colours, float4((screenPlace + 0.5f) * Frame.xy, 0.0f, 0.0f));
+    float3 ray   = normalize(In.Look);
+
+    clip(0.5f - frame.a);
+
+    // only above the horizon
+    clip(dot(ray, SkyUp.xyz));
+
+    // not behind the body it goes round, while it is farther than that body: a pixel whose look falls inside the body's disc
+    clip(Parent.w - dot(ray, Parent.xyz));
+
+    // lit as a ball in space is: the side to the sun by how square it faces it, the other side only by the little light it keeps
+    // (a face too small to have a way, its three points in a line, keeps only that little light)
+    float  square = dot(In.Normal, In.Normal);
+    float  facing = (square > 0.0f) ? saturate(dot(In.Normal, SunWay.xyz) * rsqrt(square)) : 0.0f;
+    float3 colour = tex2D(Picture, In.Texture).rgb;
+
+    return float4(colour * (SunWay.w + facing * SunLight.rgb), 1.0f);
+}

@@ -216,6 +216,7 @@ typedef struct D3DInfo
 	class VertexDeclaration	*surfaceReliefDecl;     // these two stay empty with relief pictures off
 	effectID_t				surfaceReliefEffect;
 	effectID_t				reliefMainEffect;       // the main draw for Relief map. Stays empty if it couldn't be made, and then nothing uses it
+	class VertexDeclaration	*skyShipDecl;           // a ship's corners in the sky: its place, its face's outward way, its place on its picture
 	class VertexDeclaration	*surfaceStaticDecl;     // the level's fixed buffer: see surface_static.cpp
 	effectID_t				surfaceStaticEffect;
 	effectID_t				surfaceStaticReliefEffect;
@@ -247,6 +248,7 @@ typedef struct D3DInfo
 	effectID_t				skyPulsarEffect;     // a star system's pulsar on the sky, in every drawing of it: lightSkyPulsar.psh (3dc/sun_light.cpp)
 	effectID_t				skyAuroraEffect;     // THE AURORA over a world with a magnetic field, drawn after the star system's bodies: lightSkyAurora.psh (3dc/sun_light.cpp)
 	effectID_t				skyEclipseEffect;    // THE ECLIPSE'S LOOK, drawn after the body covering the sun most and any other on its disc: lightSkyEclipse.psh (3dc/pixel_lights.cpp)
+	effectID_t				skyShipEffect;       // A LEVEL'S SHIPS IN THE SKY, each a model drawn on the sky: lightSkyShip.vsh and .psh (3dc/sun_light.cpp DrawTheShips)
 	effectID_t				sunDepthEffect;      // the sun's shadow picture, drawn from the level's fixed buffer
 	class IndexBuffer		*mainIB;
 
