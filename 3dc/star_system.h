@@ -1350,8 +1350,9 @@ namespace StarSystem
 
 	// THE SUN OF THE MAP: the star that gives the map the most light (LightOf) where the map is as the clock starts (ClockAt with no time
 	// gone), the first of the brightest; picked once for a system, as it starts, and kept. It lights the map and casts its shadows (ruled
-	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none
-	inline int SunOf(const System &system)
+	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none. eye: where the
+	// map is, in the system's frame, when it is not on the body it stands on (a ship as the home: ship_record.h HomeGroundAt); null for the body's
+	inline int SunOf(const System &system, const Way *eye = nullptr)
 	{
 		// a black hole is the sun whenever the system has one (layout 3: it may be nothing else), however bright its stars are
 		for (int which = 0; which < system.count; which++)
@@ -1367,7 +1368,7 @@ namespace StarSystem
 
 		PlacesAt(system, clock, places);
 
-		Ground const ground = GroundAt(system, clock, places);
+		Way const where = eye ? *eye : GroundAt(system, clock, places).eye;
 		int sun = -1;
 		double most = 0.0;
 
@@ -1380,7 +1381,7 @@ namespace StarSystem
 				continue;
 			}
 
-			double const light = LightOf(one, Length(Minus(places[which], ground.eye)));
+			double const light = LightOf(one, Length(Minus(places[which], where)));
 
 			if (sun < 0 || light > most)
 			{

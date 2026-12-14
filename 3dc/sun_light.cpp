@@ -225,13 +225,39 @@ static double DrawnWidthOf(const StarSystem::InTheSky &sky);
 static double CoverWidthOf(const StarSystem::InTheSky &sky);
 
 // A SHIP AS THE HOME (ship_record.h, layout 2: a ship marked as the home): the level's home ship, its place among the level's ships, while its
-// parent is still a body of the system the sky draws; -1 for none, and then the map stands on its body as it always did
-static int HomeShipNow()
+// parent is still a body of the system given; -1 for none, and then the map stands on its body as it always did
+static int HomeShipIn(const StarSystem::System &system)
 {
 	std::vector<ShipRecord::Ship> const &ships = AvPxData_Ships();
 	int const home = ShipRecord::HomeIndex(ships);
 
-	return (home >= 0 && ships[(size_t)home].parent >= 0 && ships[(size_t)home].parent < systemNow.count && systemNow.bodies[ships[(size_t)home].parent].used) ? home : -1;
+	return (home >= 0 && ships[(size_t)home].parent >= 0 && ships[(size_t)home].parent < system.count && system.bodies[ships[(size_t)home].parent].used) ? home : -1;
+}
+
+static int HomeShipNow()
+{
+	return HomeShipIn(systemNow);
+}
+
+// THE MAP'S SUN for a system: the star that gives the most light where the map is as the clock starts (StarSystem::SunOf), where the map is the home
+// ship's place when the level has one, so the star its parent goes round lights it, not the one the star system record's body is nearest
+static int SunForTheMap(const StarSystem::System &system)
+{
+	int const home = HomeShipIn(system);
+
+	if (home < 0)
+	{
+		return StarSystem::SunOf(system);
+	}
+
+	StarSystem::Way places[StarSystem::kMostBodies];
+	int64_t const clock = StarSystem::ClockAt(system, 0);
+
+	StarSystem::PlacesAt(system, clock, places);
+
+	StarSystem::Way const eye = ShipRecord::HomeGroundAt(AvPxData_Ships()[(size_t)home], system, clock, places).eye;
+
+	return StarSystem::SunOf(system, &eye);
 }
 
 // The map's own ways at this clock: the home ship's (ShipRecord::HomeGroundAt: up away from its belly, north its nose, east its right), else the body's
@@ -1274,13 +1300,13 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	homeAir = -1;
 	ShipsGoToTheCardAgain();   // a level's ships go to the card again with its system (DrawTheShips)
 
-	if (!system || StarSystem::SunOf(*system) < 0)
+	if (!system || SunForTheMap(*system) < 0)
 	{
 		return;
 	}
 
 	systemNow = *system;
-	systemSun = StarSystem::SunOf(systemNow);
+	systemSun = SunForTheMap(systemNow);
 	systemOn = true;
 
 	// A BLACK HOLE BY THE RECORD (layout 3): its sun of kind kBlackHole is drawn as the level's own sun record's BLACK HOLE is (it lights nothing,
@@ -1465,6 +1491,11 @@ int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours)
 	}
 
 	return count;
+}
+
+int SunLight_SystemSunBody()
+{
+	return systemOn ? systemSun : -1;
 }
 
 const char *SunLight_SystemBodyName(int body, int *length)
