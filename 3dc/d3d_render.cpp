@@ -14138,8 +14138,9 @@ void SunTimeCommand(char *words)
 }
 
 // AIR (added 2026-12-05 for the AvP port): the air of the world, which colours its sky, its sun and its sunset: AIR EARTH, AIR DUST,
-// AIR ICE or AIR METHANE; a shielded world's, each named for what its shield carries: AIR SODIUM, POTASSIUM, BARIUM, LITHIUM, PULSAR
-// or COPPER, and since 2026-12-06 STRONTIUM, CAESIUM, INDIUM or CALCIUM, and from later that day the compounds, like AIR CE-YAG or AIR
+// AIR ICE or AIR METHANE; a shielded world's, each named for what its shield carries: AIR SODIUM, POTASSIUM, BARIUM, LITHIUM, PLANETARY
+// SHIELD (since 2026-12-14; its old name PULSAR still picks it: sun_light.h, THE PLANETARY SHIELD'S NAMES) or COPPER, and since
+// 2026-12-06 STRONTIUM, CAESIUM, INDIUM or CALCIUM, and from later that day the compounds, like AIR CE-YAG or AIR
 // C60-FULLERENE (sun_light.h, THE LATTICE); or a world that breathes another gas: AIR HELIUM, NEON or ARGON (sun_light.h, THE AIR OF A
 // WORLD). A name is taken whole, hyphens and digits too, in capitals or not. Any other word is refused and changes nothing, and the
 // answer names them all, in five lines, as an answer keeps 99 letters and the screen shows the lines one under another. For everyone:
@@ -14154,8 +14155,11 @@ void AirCommand(char *words)
 	for (int which = 0; which < SunSums::kAirs; which++)
 	{
 		char const *const name = SunSums::AirOf(which).name;
+		char const *const oldName = SunSums::AirOldName(which);
+		bool const byName = strlen(name) == length && _strnicmp(name, start, length) == 0;
+		bool const byOldName = strlen(oldName) == length && _strnicmp(oldName, start, length) == 0;
 
-		if (strlen(name) == length && _strnicmp(name, start, length) == 0)
+		if (byName || byOldName)
 		{
 			char said[60] = { 0 };
 
@@ -14167,14 +14171,14 @@ void AirCommand(char *words)
 	}
 
 	SaySwitch("AIR TAKES EARTH, DUST, ICE, METHANE, HELIUM, NEON OR ARGON; OR A SHIELD, BY ITS CARGO:");
-	SaySwitch("SODIUM, POTASSIUM, BARIUM, LITHIUM, PULSAR, COPPER, STRONTIUM, CAESIUM,");
+	SaySwitch("SODIUM, POTASSIUM, BARIUM, LITHIUM, PLANETARY SHIELD, COPPER, STRONTIUM, CAESIUM,");
 	SaySwitch("INDIUM, CALCIUM, CE-YAG, SRAL-EU, RUBY, CDSE-QDOT, HAN-PURPLE, CHLOROPHYLL,");
 	SaySwitch("C60-FULLERENE, TIO2-ZNO, LN-MOF, ZNS-PHOSPHOR, CSI-HFO2, INGAN-ITO, O-AIRGLOW,");
 	SaySwitch("N2-AURORA, H-ALPHA, C2-SWAN, ALO-TRAIL, S2-FLAME, BORATE OR K-ALUM-CR");
 }
 
 // PULSAR (added 2026-12-05 for the AvP port): the sun is a pulsar that turns this many times a minute, 1 to 120, and its light flashes
-// once a turn: PULSAR 20. It also gives the world the pulsar's blue shield for its air (AIR PULSAR), and a sun if there was none.
+// once a turn: PULSAR 20. It also gives the world the planetary shield for its air (AIR PLANETARY SHIELD), and a sun if there was none.
 // PULSAR OFF stops the flashing and leaves the air as it is. Any other words are refused and change nothing. For everyone: it only
 // changes how this machine draws the level
 void PulsarCommand(char *words)
@@ -14208,7 +14212,7 @@ void PulsarCommand(char *words)
 
 	for (int which = 0; which < SunSums::kAirs; which++)
 	{
-		if (strcmp(SunSums::AirOf(which).name, "PULSAR") == 0)
+		if (strcmp(SunSums::AirOf(which).name, SunSums::kShieldAir) == 0)
 		{
 			SunLight_SetAir(which);
 		}

@@ -396,6 +396,30 @@ static void TestEveryAirIsFoundByItsName()
 
 	Check(!twice.any, "no two airs have the same name", twice.said);
 	Check(!missing.any, "every arc of the show names one air of the airs' table", missing.said);
+
+	// THE PLANETARY SHIELD'S NAMES (renamed from PULSAR 2026-12-14): the console's AIR and a level's sun record find an air by its name
+	// or its old one (AirOldName), so an old name that is another air's name, or another air's old name, would pick the wrong air
+	FirstWrong clash;
+	int shield = -1;
+	int oldNames = 0;
+
+	for (int one = 0; one < SunSums::kAirs; one++)
+	{
+		shield = (strcmp(SunSums::AirOf(one).name, SunSums::kShieldAir) == 0) ? one : shield;
+		oldNames += (strcmp(SunSums::AirOldName(one), SunSums::AirOf(one).name) != 0) ? 1 : 0;
+
+		for (int other = 0; other < SunSums::kAirs; other++)
+		{
+			bool const apart = strcmp(SunSums::AirOldName(one), SunSums::AirOf(other).name) != 0 &&
+				strcmp(SunSums::AirOldName(one), SunSums::AirOldName(other)) != 0;
+
+			clash.Note(one == other || apart, "the old name of air", one, "is a name of air", other);
+		}
+	}
+
+	Check(shield == 8 && strcmp(SunSums::AirOldName(shield), "PULSAR") == 0 && oldNames == 1,
+		"the planetary shield is air 8, where PULSAR was, its old name is PULSAR, and no other air has an old name");
+	Check(!clash.any, "no air's old name is another air's name or old name", clash.said);
 }
 
 // EVERY ARC NAMES A STAR. An arc of the show names its star by its number in the stars' table, or kShowPulsar for a pulsar, which has a
@@ -728,7 +752,7 @@ static void TestLeftByTheLattice()
 // among them; Earth, dust, ice, methane and the thin airs (helium, neon, argon) are none.
 static void TestWhichAirsAreLattices()
 {
-	const char *const lattices[] = { "SODIUM", "POTASSIUM", "BARIUM", "LITHIUM", "PULSAR", "COPPER", "STRONTIUM", "CAESIUM", "INDIUM", "CALCIUM",
+	const char *const lattices[] = { "SODIUM", "POTASSIUM", "BARIUM", "LITHIUM", SunSums::kShieldAir, "COPPER", "STRONTIUM", "CAESIUM", "INDIUM", "CALCIUM",
 		"CE-YAG", "SRAL-EU", "RUBY", "CDSE-QDOT", "HAN-PURPLE", "CHLOROPHYLL", "C60-FULLERENE", "TIO2-ZNO", "LN-MOF", "ZNS-PHOSPHOR", "CSI-HFO2",
 		"INGAN-ITO", "O-AIRGLOW", "N2-AURORA", "H-ALPHA", "C2-SWAN", "ALO-TRAIL", "S2-FLAME", "BORATE", "K-ALUM-CR" };
 	int const latticesNamed = (int)(sizeof(lattices) / sizeof(lattices[0]));
@@ -1465,7 +1489,7 @@ static bool AShare(float share)
 static void TestTheCargoList()
 {
 	const char *const baseline[] = { "EARTH", "DUST", "ICE", "METHANE", "HELIUM", "NEON", "ARGON", "SODIUM", "POTASSIUM", "BARIUM", "LITHIUM",
-		"PULSAR", "COPPER", "STRONTIUM", "CAESIUM", "INDIUM", "CALCIUM" };
+		SunSums::kShieldAir, "COPPER", "STRONTIUM", "CAESIUM", "INDIUM", "CALCIUM" };
 	const char *const strangers[] = { nullptr, "", "NO SUCH AIR" };
 	int const outside[] = { -1, SunSums::kCargoes, SunSums::kCargoes + 1, INT_MIN, INT_MAX };
 	SunSums::CargoEffects const &none = SunSums::CargoOf(-1);

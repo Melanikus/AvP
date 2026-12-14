@@ -713,7 +713,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			}
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
-		// 6 barium, 7 lithium, 8 the pulsar's, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,
+		// 6 barium, 7 lithium, 8 planetary shield, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,
 		// 15 indium, 16 calcium, then the compounds, 17 ce-yag, 18 sral-eu, 19 ruby, 20 cdse-qdot, 21 han-purple, 22 chlorophyll,
 		// 23 c60-fullerene, 24 tio2-zno, 25 ln-mof, 26 zns-phosphor, 27 csi-hfo2, 28 ingan-ito, 29 o-airglow, 30 n2-aurora, 31 h-alpha,
 		// 32 c2-swan, 33 alo-trail, 34 s2-flame, 35 borate, 36 k-alum-cr (the console's AIR, for a run that can't type; added 2026-12-05

@@ -440,11 +440,12 @@ namespace SunSums
 	//   - CAESIUM (blue-violet): a deep blue sky leaning to violet, blue light, and a purple sunset.
 	//   - INDIUM (indigo, the colour it is named for): a dark indigo sky, the darkest by day, and a cyan sunset.
 	//   - CALCIUM (brick orange): a burnt orange sky, redder than sodium's amber, and a deep red sunset.
-	//   - PULSAR: the shield of a world close to a pulsar (asked for 2026-12-05, for the campaign's first map). A pulsar is the
+	//   - PLANETARY SHIELD (named PULSAR until 2026-12-14; THE PLANETARY SHIELD'S NAMES, below): the shield of a world close to a
+	//     pulsar (asked for 2026-12-05, for the campaign's first map). A pulsar is the
 	//     burnt-out core of a star, a few miles across and hotter than any living star, so what it shines is blue-white, and it sends
 	//     its radiation out in two beams that sweep round as it turns, like a lighthouse. Real ones turn from hundreds of times a second
 	//     down to once in several seconds. The invented part: the shield stops the beam and lets only blue light through, so every time
-	//     the beam crosses the world the whole sky and the land under it flash blue, and fade until the next (PULSAR below).
+	//     the beam crosses the world the whole sky and the land under it flash blue, and fade until the next (A PULSAR FOR A SUN below).
 	// THE COMPOUNDS (asked for 2026-12-06: new shields after the ten above, which stay as they were). Each cage carries a cargo of a real
 	// compound, or for four of them a gas's own atoms (O-AIRGLOW, N2-AURORA, H-ALPHA and C2-SWAN), and its sky is the colour that cargo
 	// is said to glow, or to tint what is seen through it. What a cargo does besides its colour is in WHAT A CARGO DOES BESIDES ITS
@@ -743,7 +744,7 @@ namespace SunSums
 			{ "POTASSIUM", { 0.82f, 0.72f, 1.00f }, { 0.10f, 0.26f, 0.10f }, 0.90f, 0.10f, { 140, 105, 230 }, { 215, 175, 245 }, { 255,  70, 175 }, { 255, 110, 225 }, 0.0f },
 			{ "BARIUM",    { 0.72f, 1.00f, 0.78f }, { 0.14f, 0.07f, 0.30f }, 0.90f, 0.10f, {  70, 200, 130 }, { 195, 240, 175 }, { 250, 225,  70 }, { 205, 255, 120 }, 0.0f },
 			{ "LITHIUM",   { 1.00f, 0.58f, 0.52f }, { 0.05f, 0.22f, 0.22f }, 0.85f, 0.15f, { 150,  40,  55 }, { 235, 115,  85 }, { 255,  55, 165 }, { 255,  90, 190 }, 0.0f },
-			{ "PULSAR",  { 0.35f, 0.62f, 1.00f }, { 0.20f, 0.12f, 0.05f }, 1.00f, 0.25f, {  25,  60, 150 }, {  80, 140, 235 }, {  90, 120, 255 }, { 130, 180, 255 }, 0.0f },
+			{ "PLANETARY SHIELD", { 0.35f, 0.62f, 1.00f }, { 0.20f, 0.12f, 0.05f }, 1.00f, 0.25f, {  25,  60, 150 }, {  80, 140, 235 }, {  90, 120, 255 }, { 130, 180, 255 }, 0.0f },
 			{ "COPPER",    { 0.78f, 0.95f, 1.00f }, { 0.26f, 0.14f, 0.06f }, 0.90f, 0.10f, {  85, 220, 235 }, { 222, 250, 250 }, { 110, 150, 255 }, { 150, 200, 255 }, 0.0f },
 			{ "HELIUM",    { 1.00f, 1.00f, 1.00f }, { 0.010f, 0.015f, 0.030f }, 1.00f, 0.00f, {  40,  70, 140 }, {  90, 130, 200 }, { 200, 150, 110 }, {  -1,   0,   0 }, 0.0f },
 			{ "NEON",      { 1.00f, 1.00f, 1.00f }, { 0.008f, 0.012f, 0.022f }, 1.00f, 0.00f, {  35,  60, 130 }, {  80, 120, 195 }, { 190, 150, 120 }, {  -1,   0,   0 }, 0.0f },
@@ -775,6 +776,23 @@ namespace SunSums
 		};
 
 		return airs[(which < 0 || which >= kAirs) ? 0 : which];
+	}
+
+	// THE PLANETARY SHIELD'S NAMES (renamed 2026-12-14, asked that day of the air a pulsar's world is given: "Planetary Shield"; and
+	// "Shield is an atmosphere type right, planet with shield doesn't need complex upper atmospheres that's the point"). Until then
+	// the air was named PULSAR, and that word stays a second name for it: AirOldName gives it, so the console's AIR PULSAR and a level
+	// whose sun record holds the word PULSAR (sun_settings.h, THE RECORD) still pick this air. The capitals are ours, as every air's.
+	// A star system keeps a body's air by its place in this list (star_system.h, airKind), and the place is unchanged.
+	char const *const kShieldAir = "PLANETARY SHIELD";
+
+	// An air's old name, the one a level's sun record keeps for it: PULSAR for the shield, and its own name for every other air. The
+	// record keeps writing PULSAR (ours, 2026-12-14), so its bytes stay as they were and an AvPx from before the rename, which knows
+	// no PLANETARY SHIELD, still opens a level saved now with its shield, rather than with Earth's air.
+	inline const char *AirOldName(int which)
+	{
+		char const *const name = AirOf(which).name;
+
+		return (strcmp(name, kShieldAir) == 0) ? "PULSAR" : name;
 	}
 
 	// THE SKY'S LOOK ROUND THE SUN AND AT THE HORIZON: ten lines of four numbers for lightSun.psh and lightHole.psh (c11 to c20; the fifth, the jets', and the sixth to the tenth, the lattice's, the clouds', how the sky is drawn and the black hole's, are filled by sun_light.cpp). The sky is filled with
@@ -1692,7 +1710,7 @@ namespace SunSums
 			{ "A WHITE DWARF, BARE", 8, "EARTH", 0 },
 			{ "A WHITE DWARF FROM UNDER A POTASSIUM LATTICE", 8, "POTASSIUM", 0 },
 			{ "A PULSAR, BARE", kShowPulsar, "EARTH", 20 },
-			{ "A PULSAR FROM UNDER ITS LATTICE", kShowPulsar, "PULSAR", 20 },
+			{ "A PULSAR FROM UNDER ITS LATTICE", kShowPulsar, kShieldAir, 20 },
 			{ "A K STAR, BARE", 5, "EARTH", 0 },
 			{ "A K STAR FROM UNDER A BARIUM LATTICE", 5, "BARIUM", 0 },
 			{ "A B STAR, BARE", 1, "EARTH", 0 },
