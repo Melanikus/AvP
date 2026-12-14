@@ -1,0 +1,752 @@
+// The test for a planet's or a moon's picture: 3dc/planet_picture_file.h, what the file has to be, and 3dc/planet_picture.cpp, which reads it
+// into a texture. Written 2026-12-08 for the AvP port.
+//
+// WHAT IT TESTS
+//
+// The name: a body's picture name becomes a file in the one folder only when star_system.h's check takes it, and never otherwise, whatever
+// its bytes are. The file: a good one of every side from 4 to 1024 is taken, a good one of 2048 is refused for its size alone, and each other
+// way a file can be wrong is refused with its own words. The copy into the card: exactly each copy's own rows of blocks are written, at the
+// card's pitch, and not a byte past them. The loader, with files on the disk and a stand-in for the card: a good picture arrives byte for
+// byte; each picture is looked for once a level and said once; the level's allowance of 16 runs out, says so once, and starts again at the
+// level's end; every refusal leaves nothing behind on the card; and the size is asked before a byte of a file is read. Then, read from
+// the game's own source, as only the real game runs it: the star system's drawing asks for each planet's or moon's picture as it draws
+// it and as the level's system is put on, it is the body's wrap: the sky's pass puts it on s3, and the shader wears it round the ball.
+//
+// HOW IT RUNS
+//
+// tests/build.ps1 compiles this with planet_picture.cpp and FileStream.cpp (tests/planet_picture_test.args). It writes its files in a folder
+// of its own in the temporary folder, and takes them away after. The program gives back a non-zero result if anything failed.
+
+#include <direct.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "planet_picture.h"
+#include "planet_picture_file.h"
+#include "star_system.h"
+#include "FastFile.h"
+#include "FileStream.h"
+#include "utilities.h"
+
+// With the standard library's own bounds checks, a read past the end of a list stops the program at once, rather than passing by luck
+#if !defined(_MSVC_STL_HARDENING_VECTOR) || !_MSVC_STL_HARDENING_VECTOR
+#error "planet_picture_test needs the standard library's bounds checks: build it with /D_MSVC_STL_HARDENING=1"
+#endif
+
+static int checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	printf("  %s  %s\n", good ? "ok    " : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+typedef std::vector<uint8_t> Bytes;
+
+// ---- Stand-ins for the game
+
+texID_t NO_TEXTURE = 0;        // the same starting numbers as the game's
+texID_t MISSING_TEXTURE = 1;
+
+static std::vector<std::string> logLines;
+
+void LogString(const std::string &text)
+{
+	logLines.push_back(text);
+}
+
+static int LogCount(std::string const &words)
+{
+	int count = 0;
+
+	for (std::string const &line : logLines)
+	{
+		count += (line.find(words) != std::string::npos) ? 1 : 0;
+	}
+
+	return count;
+}
+
+// The stand-in card keeps each copy with its rows kExtraPitch bytes longer than a row of blocks, the extra bytes and kAfterRows more after the
+// last row filled with kUntouched, so a write past a row, or past the last one, shows.
+static uint32_t const kExtraPitch = 7;
+static uint32_t const kAfterRows = 64;
+static uint8_t const kUntouched = 0xEE;
+
+struct StandInPicture
+{
+	std::string name;
+	uint32_t side;
+	std::vector<Bytes> levels;
+	bool alive;
+};
+
+static std::vector<StandInPicture> pictures;     // by texture number, less 2: the game's two special textures have the first two
+static int createsToFail = 0;
+static int lockToFail = -1;                      // the level whose lock fails, or -1
+static uint32_t pitchShortBy = 0;                // how much shorter than a row of blocks the stand-in card's rows are
+static int locks = 0, unlocks = 0, releases = 0;
+
+static StandInPicture &PictureFor(texID_t id)
+{
+	return pictures.at(id - 2);
+}
+
+static uint32_t StandInPitch(uint32_t levelSide)
+{
+	return ReliefMap_DxtRows(levelSide) * 16 + kExtraPitch - pitchShortBy;
+}
+
+texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
+{
+	if (createsToFail > 0)
+	{
+		createsToFail--;
+		return MISSING_TEXTURE;
+	}
+
+	StandInPicture made;
+	made.name = textureName;
+	made.side = side;
+	made.alive = true;
+
+	for (uint32_t level = 0; level < levels; level++)
+	{
+		uint32_t const levelSide = ReliefMap_LevelSide(side, level);
+		made.levels.push_back(Bytes((size_t)StandInPitch(levelSide) * ReliefMap_DxtRows(levelSide) + kAfterRows, kUntouched));
+	}
+
+	pictures.push_back(made);
+	return pictures.size() + 1;
+}
+
+bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch)
+{
+	if ((int)level == lockToFail)
+	{
+		return false;
+	}
+
+	locks++;
+	StandInPicture &picture = PictureFor(textureID);
+	*data = &picture.levels.at(level)[0];
+	*pitch = StandInPitch(ReliefMap_LevelSide(picture.side, level));
+	return true;
+}
+
+bool Tex_UnlockCopy(texID_t, uint32_t)
+{
+	unlocks++;
+	return true;
+}
+
+void Tex_Release(texID_t textureID)
+{
+	releases++;
+	PictureFor(textureID).alive = false;
+}
+
+// What FileStream.cpp needs from the fast files: the test's files are all loose on the disk. A file opened that isn't there would ask
+// FF_Find, which is what writes the game's own error for it, so how often it's asked is how many errors the game would write.
+static int errorsAFileWouldWrite = 0;
+static int filesLookedFor = 0;
+
+FastFileHandle *FF_Find(const std::string &)
+{
+	errorsAFileWouldWrite++;
+	return 0;
+}
+
+bool FF_FileIsThere(const std::string &fileName)
+{
+	filesLookedFor++;
+	return DoesFileExist(fileName);
+}
+
+const std::string &FF_GetFastFileName(int32_t)
+{
+	static std::string const none;
+	return none;
+}
+
+namespace Util
+{
+	void FtoBslash(std::string &text)
+	{
+		for (size_t i = 0; i < text.size(); i++)
+		{
+			text[i] = (text[i] == '/') ? '\\' : text[i];
+		}
+	}
+}
+
+static void StartAgain()
+{
+	planetPictures.ReleaseAll();
+	pictures.clear();
+	logLines.clear();
+	createsToFail = 0;
+	lockToFail = -1;
+	pitchShortBy = 0;
+	locks = unlocks = releases = 0;
+	errorsAFileWouldWrite = filesLookedFor = 0;
+}
+
+// ---- Files
+
+static void Put32(Bytes &file, size_t at, uint32_t value)
+{
+	file[at] = (uint8_t)value;
+	file[at + 1] = (uint8_t)(value >> 8);
+	file[at + 2] = (uint8_t)(value >> 16);
+	file[at + 3] = (uint8_t)(value >> 24);
+}
+
+// A good picture: the heading as tools write it, and every byte of the copies different from the ones near it, so a copy put in the wrong
+// place shows
+static Bytes GoodDds(uint32_t side)
+{
+	Bytes file((size_t)kReliefMapDdsHeadingBytes + (size_t)ReliefMap_DxtBytes(side), 0);
+	memcpy(&file[0], "DDS ", 4);
+	Put32(file, 4, 124);
+	Put32(file, 8, 0x000A1007);
+	Put32(file, 12, side);
+	Put32(file, 16, side);
+	Put32(file, 28, ReliefMap_Levels(side));
+	Put32(file, 76, 32);
+	Put32(file, 80, 4);
+	memcpy(&file[84], "DXT5", 4);
+	Put32(file, 108, 0x00401008);
+
+	uint32_t number = side * 2654435761u;
+
+	for (size_t i = kReliefMapDdsHeadingBytes; i < file.size(); i++)
+	{
+		number = number * 1664525u + 1013904223u;
+		file[i] = (uint8_t)(number >> 24);
+	}
+
+	return file;
+}
+
+static char const *Problem(Bytes const &file, uint32_t *side = 0)
+{
+	uint32_t ignored = 0;
+	return PlanetPicture_Check(file.empty() ? (uint8_t const *)"" : &file[0], file.size(), side ? side : &ignored);
+}
+
+static void CheckRefused(Bytes const &file, std::string const &words, std::string const &what)
+{
+	char const *const said = Problem(file);
+	Check(said && words == said, what + ": refused because \"" + words + "\"" + ((said && words == said) ? "" : " (said: \"" + std::string(said ? said : "nothing") + "\")"));
+}
+
+// A body's picture name field: these letters, then zeros
+static std::vector<unsigned char> Field(char const *letters, size_t count = (size_t)-1)
+{
+	std::vector<unsigned char> field(StarSystem::kPictureNameBytes, 0);
+	size_t const length = (count == (size_t)-1) ? strlen(letters) : count;
+
+	for (size_t i = 0; i < length && i < field.size(); i++)
+	{
+		field[i] = (unsigned char)letters[i];
+	}
+
+	return field;
+}
+
+// ---- The tests
+
+static void CheckTheName()
+{
+	printf("A body's picture name, and its file:\n");
+
+	std::string fileName = "unchanged";
+	Check(!PlanetPicture_FileName(&Field("")[0], &fileName) && fileName == "unchanged", "no picture: no file, and nothing made");
+	Check(PlanetPicture_FileName(&Field("moon")[0], &fileName) && fileName == "graphics/AvPx/planets/moon.dds", "\"moon\" is graphics/AvPx/planets/moon.dds");
+	Check(PlanetPicture_FileName(&Field("gas-giant-2")[0], &fileName) && fileName == "graphics/AvPx/planets/gas-giant-2.dds", "\"gas-giant-2\" is taken");
+
+	std::string const longest(31, 'z');
+	Check(PlanetPicture_FileName(&Field(longest.c_str())[0], &fileName) && fileName == "graphics/AvPx/planets/" + longest + ".dds", "31 letters are taken");
+
+	// each of these must make no file at all, and leave the name as it was
+	char const *const refused[] = { "../moon", "..", "a/b", "a\\b", "c:moon", "moon.dds", "Moon", "a b", "nul", "com1", "lpt9", "con", "aux", "prn" };
+
+	for (char const *letters : refused)
+	{
+		fileName = "unchanged";
+		Check(!PlanetPicture_FileName(&Field(letters)[0], &fileName) && fileName == "unchanged", std::string("\"") + letters + "\" is refused, and no file is made from it");
+	}
+
+	fileName = "unchanged";
+	std::string const tooLong(32, 'z');
+	Check(!PlanetPicture_FileName(&Field(tooLong.c_str(), 32)[0], &fileName) && fileName == "unchanged", "32 letters, with no 0 to end them, are refused");
+
+	std::vector<unsigned char> field = Field("moon");
+	field[20] = 'x';
+	fileName = "unchanged";
+	Check(!PlanetPicture_FileName(&field[0], &fileName) && fileName == "unchanged", "a letter after the name's end is refused");
+
+	field = Field("");
+	field[5] = 'x';
+	fileName = "unchanged";
+	Check(!PlanetPicture_FileName(&field[0], &fileName) && fileName == "unchanged", "a name that starts with its end, with a letter after, is refused");
+
+	// every byte there is, in every place, alone: only a-z, 0-9 and - are taken, and only from the first place on with no gap
+	int wrong = 0;
+
+	for (int place = 0; place < StarSystem::kPictureNameBytes; place++)
+	{
+		for (int byte = 1; byte < 256; byte++)
+		{
+			std::vector<unsigned char> one(StarSystem::kPictureNameBytes, 0);
+			one[place] = (unsigned char)byte;
+			bool const letter = (byte >= 'a' && byte <= 'z') || (byte >= '0' && byte <= '9') || byte == '-';
+			bool const taken = PlanetPicture_FileName(&one[0], &fileName);
+			wrong += (taken != (letter && place == 0)) ? 1 : 0;
+		}
+	}
+
+	Check(wrong == 0, "each byte from 1 to 255 alone, at each of the 32 places: only a-z, 0-9 and -, and only at the first, make a file");
+}
+
+static void CheckTheFile()
+{
+	printf("The file:\n");
+
+	Check(kPlanetPictureMostFileBytes == kReliefMapDdsHeadingBytes + ReliefMap_DxtBytes(kPlanetPictureLargestSide), "the most bytes are the heading and every copy of a 1024 picture: "
+		+ std::to_string(kPlanetPictureMostFileBytes));
+
+	for (uint32_t side = 4; side <= 1024; side *= 2)
+	{
+		uint32_t found = 0;
+		Bytes const file = GoodDds(side);
+		Check(Problem(file, &found) == 0 && found == side, "a good one " + std::to_string(side) + " a side is taken");
+	}
+
+	char const *const kTooLong = "it's longer than a planet's picture can be: 1024 x 1024 with its smaller copies is the largest, 1398256 bytes";
+
+	CheckRefused(GoodDds(2048), kTooLong, "a good one 2048 a side, for its size alone");
+	Check(PlanetPicture_CheckSize(kPlanetPictureMostFileBytes) == 0, "the size alone: the most bytes may be read");
+	Check(PlanetPicture_CheckSize(kPlanetPictureMostFileBytes + 1) && std::string(PlanetPicture_CheckSize(kPlanetPictureMostFileBytes + 1)) == kTooLong, "and a byte more may not");
+	Check(PlanetPicture_CheckSize(0xFFFFFFFFFFFFFFFFull) && std::string(PlanetPicture_CheckSize(0xFFFFFFFFFFFFFFFFull)) == kTooLong, "nor the most a size can say");
+
+	Bytes file = GoodDds(1024);
+	file.push_back(0);
+	CheckRefused(file, kTooLong, "a good 1024 with a byte after it, for its size alone");
+
+	file = GoodDds(4);
+	Put32(file, 12, 4096);
+	Put32(file, 16, 4096);
+	CheckRefused(file, "its side is over 1024", "a heading that says 4096");
+
+	file = GoodDds(4);
+	Put32(file, 12, 2048);
+	Put32(file, 16, 2048);
+	CheckRefused(file, "it doesn't have the full set of smaller copies", "a heading that says 2048, in a short file: its copies are wrong for it");
+
+	// the relief maps' checks, with their words, which are the same here
+	CheckRefused(Bytes(), "it's shorter than its heading", "no bytes");
+	Bytes const four = GoodDds(4);
+	CheckRefused(Bytes(four.begin(), four.begin() + 127), "it's shorter than its heading", "127 bytes of a heading");
+
+	file = GoodDds(64);
+	file[0] = 'X';
+	CheckRefused(file, "it doesn't start the way a DDS file does", "a first letter changed");
+
+	file = GoodDds(64);
+	memcpy(&file[84], "DXT1", 4);
+	CheckRefused(file, "it isn't DXT5", "DXT1");
+
+	file = GoodDds(64);
+	Put32(file, 12, 32);
+	CheckRefused(file, "it isn't square", "64 across and 32 down");
+
+	file = GoodDds(64);
+	Put32(file, 112, 0x200);
+	CheckRefused(file, "it's a cube or a volume, not a flat picture", "a cube");
+
+	file = GoodDds(64);
+	Put32(file, 28, 1);
+	CheckRefused(file, "it doesn't have the full set of smaller copies", "no smaller copies");
+
+	file = GoodDds(64);
+	file.pop_back();
+	CheckRefused(file, "it isn't exactly as long as its heading says", "a byte short");
+}
+
+static void CheckTheCopies()
+{
+	printf("Where each copy is, and the copy into the card:\n");
+
+	bool allFit = true;
+
+	for (uint32_t side = 4; side <= 1024; side *= 2)
+	{
+		uint32_t const levels = ReliefMap_Levels(side);
+		uint64_t const last = PlanetPicture_CopyAt(side, levels - 1);
+		allFit = allFit && PlanetPicture_CopyAt(side, 0) == kReliefMapDdsHeadingBytes && last + 16 == kReliefMapDdsHeadingBytes + ReliefMap_DxtBytes(side);
+
+		for (uint32_t level = 1; level < levels; level++)
+		{
+			uint32_t const before = ReliefMap_LevelSide(side, level - 1);
+			allFit = allFit && PlanetPicture_CopyAt(side, level) == PlanetPicture_CopyAt(side, level - 1) + ReliefMap_DxtLevelBytes(before);
+		}
+	}
+
+	Check(allFit, "every side's copies start after the heading, follow each other, and the last 1 x 1 block ends the file");
+	Check(PlanetPicture_CopyAt(1024, 1) == 128 + 1024 * 1024, "the 512 copy of a 1024 picture starts 1 MB after the heading");
+
+	// four rows of blocks, 64 bytes each, at a pitch of 100
+	Bytes from(4 * 64);
+
+	for (size_t i = 0; i < from.size(); i++)
+	{
+		from[i] = (uint8_t)(i + 1);
+	}
+
+	Bytes to(4 * 100 + 50, kUntouched);
+	bool good = PlanetPicture_CopyBlocks(&from[0], 16, &to[0], 100);
+
+	for (size_t row = 0; row < 4; row++)
+	{
+		good = good && memcmp(&to[row * 100], &from[row * 64], 64) == 0;
+
+		for (size_t i = row * 100 + 64; i < row * 100 + 100; i++)
+		{
+			good = good && to[i] == kUntouched;
+		}
+	}
+
+	for (size_t i = 400; i < to.size(); i++)
+	{
+		good = good && to[i] == kUntouched;
+	}
+
+	Check(good, "16 a side at a pitch of 100: four rows of 64, each in its place, and not a byte between them or after");
+
+	for (uint32_t levelSide : { 1u, 2u, 4u })
+	{
+		Bytes one(16, 0x42), room(16 + 16, kUntouched);
+		bool const copied = PlanetPicture_CopyBlocks(&one[0], levelSide, &room[0], 16);
+		Check(copied && memcmp(&room[0], &one[0], 16) == 0 && room[16] == kUntouched && room[31] == kUntouched, std::to_string(levelSide) + " a side is one block of 16 bytes, and no more");
+	}
+
+	Bytes room(4 * 64 + 16, kUntouched);
+	Check(PlanetPicture_CopyBlocks(&from[0], 16, &room[0], 64) && memcmp(&room[0], &from[0], 4 * 64) == 0 && room[4 * 64] == kUntouched, "a pitch exactly a row: the rows back to back");
+
+	Bytes untouched(4 * 64 + 16, kUntouched);
+	room = untouched;
+	Check(!PlanetPicture_CopyBlocks(&from[0], 16, &room[0], 63) && room == untouched, "a pitch a byte under a row is refused, with nothing written");
+	Check(!PlanetPicture_CopyBlocks(&from[0], 16, &room[0], 0) && room == untouched, "and a pitch of 0");
+}
+
+// ---- The loader, with files on the disk
+
+static std::string testFolder;
+
+static void WriteFile(std::string const &name, Bytes const &bytes)
+{
+	FILE *file = fopen(("graphics/AvPx/planets/" + name).c_str(), "wb");
+
+	if (file)
+	{
+		if (!bytes.empty())
+		{
+			fwrite(&bytes[0], 1, bytes.size(), file);
+		}
+
+		fclose(file);
+	}
+}
+
+static bool ArrivedWhole(texID_t picture, Bytes const &file)
+{
+	if (picture < 2 || picture - 2 >= pictures.size())
+	{
+		return false;
+	}
+
+	StandInPicture const &made = PictureFor(picture);
+	uint32_t const levels = ReliefMap_Levels(made.side);
+	bool good = made.alive && made.levels.size() == levels;
+
+	for (uint32_t level = 0; good && level < levels; level++)
+	{
+		uint32_t const levelSide = ReliefMap_LevelSide(made.side, level);
+		uint32_t const rows = ReliefMap_DxtRows(levelSide);
+		uint32_t const rowBytes = rows * 16;
+		uint32_t const pitch = StandInPitch(levelSide);
+		Bytes const &copy = made.levels[level];
+		size_t const at = (size_t)PlanetPicture_CopyAt(made.side, level);
+
+		for (uint32_t row = 0; good && row < rows; row++)
+		{
+			good = memcmp(&copy[(size_t)row * pitch], &file[at + (size_t)row * rowBytes], rowBytes) == 0;
+
+			for (uint32_t i = rowBytes; good && i < pitch; i++)
+			{
+				good = copy[(size_t)row * pitch + i] == kUntouched;
+			}
+		}
+
+		for (size_t i = (size_t)pitch * rows; good && i < copy.size(); i++)
+		{
+			good = copy[i] == kUntouched;
+		}
+	}
+
+	return good;
+}
+
+static void CheckTheLoader()
+{
+	printf("The loader:\n");
+
+	StartAgain();
+	Bytes const moon = GoodDds(16);
+	WriteFile("moon.dds", moon);
+
+	texID_t const first = planetPictures.For(&Field("moon")[0]);
+	Check(first != MISSING_TEXTURE && ArrivedWhole(first, moon), "a good 16 a side arrives byte for byte in each of its 5 copies, at the card's pitch, with nothing past a row");
+	Check(pictures.size() == 1 && PictureFor(first).name == "graphics/AvPx/planets/moon.dds" && PictureFor(first).side == 16, "as one DXT5 texture of 16, named for its file");
+	Check(locks == 5 && unlocks == 5, "each copy locked once and let go once");
+	Check(LogCount("planet pictures: using graphics/AvPx/planets/moon.dds, 16 x 16, with 5 copies and " + std::to_string(moon.size()) + " bytes") == 1, "and the log says so");
+
+	int const looked = filesLookedFor;
+	Check(planetPictures.For(&Field("moon")[0]) == first && pictures.size() == 1 && filesLookedFor == looked && locks == 5, "asked again: the same picture, with nothing looked for or read");
+
+	WriteFile("ice-giant.dds", GoodDds(1024));
+	texID_t const largest = planetPictures.For(&Field("ice-giant")[0]);
+	Check(largest != MISSING_TEXTURE && largest != first && ArrivedWhole(largest, GoodDds(1024)), "a good 1024 arrives whole too");
+
+	// no picture
+	logLines.clear();
+	Check(planetPictures.For(&Field("")[0]) == MISSING_TEXTURE && logLines.empty() && filesLookedFor == looked + 1, "no picture: nothing, nothing said and nothing looked for");
+
+	// the refusals, each said once, with nothing left on the card
+	StartAgain();
+	WriteFile("dxt1.dds", [] { Bytes file = GoodDds(16); memcpy(&file[84], "DXT1", 4); return file; }());
+	Bytes tooLong = GoodDds(1024);
+	tooLong.push_back(0);
+	WriteFile("too-long.dds", tooLong);
+	WriteFile("empty.dds", Bytes());
+
+	for (int time = 0; time < 3; time++)
+	{
+		Check(planetPictures.For(&Field("dxt1")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("too-long")[0]) == MISSING_TEXTURE && planetPictures.For(&Field("not-there")[0]) == MISSING_TEXTURE
+			&& planetPictures.For(&Field("empty")[0]) == MISSING_TEXTURE, "time " + std::to_string(time + 1) + ": a DXT1 file, one a byte too long, one not there and an empty one give no picture");
+	}
+
+	Check(LogCount("planet pictures: graphics/AvPx/planets/dxt1.dds isn't used, because it isn't DXT5") == 1, "the DXT1 one is said once, with why");
+	Check(LogCount("planet pictures: graphics/AvPx/planets/too-long.dds isn't used, because it's longer than a planet's picture can be") == 1, "the one too long is said once, with why");
+	Check(LogCount("planet pictures: graphics/AvPx/planets/not-there.dds isn't used, because it isn't there") == 1 && errorsAFileWouldWrite == 0,
+		"the one not there is said once, and the game's own error for a missing file is never written");
+	Check(LogCount("planet pictures: graphics/AvPx/planets/empty.dds isn't used, because it's shorter than its heading") == 1, "the empty one is said once, with why");
+	Check(pictures.empty() && filesLookedFor == 4, "nothing was made on the card, and each was looked for once");
+
+	// names that aren't good: refused before any path is made from them
+	StartAgain();
+
+	for (char const *letters : { "nul", "com1", "../moon", "Moon" })
+	{
+		Check(planetPictures.For(&Field(letters)[0]) == MISSING_TEXTURE && planetPictures.For(&Field(letters)[0]) == MISSING_TEXTURE, std::string("\"") + letters + "\" gives no picture, asked twice");
+	}
+
+	Check(filesLookedFor == 0 && pictures.empty(), "and nothing was looked for on the disk or made on the card");
+	Check(LogCount("planet pictures: a body's picture isn't used, because its picture name is not 1 to 31 letters of a-z, 0-9 and -") == 4, "each said once, without the name");
+
+	// the card
+	StartAgain();
+	createsToFail = 1;
+	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && LogCount("because the graphics card can't make a DXT5 texture 16 on a side with smaller copies") == 1,
+		"a card that can't make it: no picture, said once");
+
+	StartAgain();
+	lockToFail = 2;
+	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && pictures.size() == 1 && !pictures[0].alive && releases == 1 && locks == 2 && unlocks == 2
+		&& LogCount("because the graphics card wouldn't let it be written") == 1, "a card that won't lock the third copy: the texture let go, every lock undone, said once");
+
+	StartAgain();
+	pitchShortBy = kExtraPitch + 1;
+	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && pictures.size() == 1 && !pictures[0].alive && releases == 1 && locks == 1 && unlocks == 1
+		&& LogCount("because the graphics card made rows shorter than the picture's") == 1, "a card whose rows are a byte short: nothing written, the texture let go, said once");
+
+	{
+		bool untouched = !pictures.empty();
+
+		for (Bytes const &copy : pictures.empty() ? std::vector<Bytes>() : pictures[0].levels)
+		{
+			for (uint8_t byte : copy)
+			{
+				untouched = untouched && byte == kUntouched;
+			}
+		}
+
+		Check(untouched, "and not a byte of it was written");
+	}
+
+	// the level's allowance
+	StartAgain();
+
+	for (uint32_t i = 0; i < kPlanetPicturesMostTries; i++)
+	{
+		planetPictures.For(&Field(("gone-" + std::to_string(i)).c_str())[0]);
+	}
+
+	Check(filesLookedFor == 16 && LogCount("isn't used, because it isn't there") == 16, "16 names looked for, none there");
+	Check(planetPictures.For(&Field("moon")[0]) == MISSING_TEXTURE && filesLookedFor == 16 && pictures.empty(), "the 17th isn't looked for, though its file is good");
+	Check(planetPictures.For(&Field("ice-giant")[0]) == MISSING_TEXTURE && filesLookedFor == 16, "nor the 18th");
+	Check(LogCount("planet pictures: no more are read in this level, because it has looked for 16 of them") == 1, "and that is said once");
+	Check(planetPictures.For(&Field("gone-3")[0]) == MISSING_TEXTURE && filesLookedFor == 16, "a name already looked for gives what it gave, without looking again");
+
+	planetPictures.ReleaseAll();
+	logLines.clear();
+	texID_t const again = planetPictures.For(&Field("moon")[0]);
+	Check(again != MISSING_TEXTURE && ArrivedWhole(again, moon), "at the level's end the allowance starts again: the good one is read");
+
+	// the level's end lets go of every picture made, and only those
+	StartAgain();
+	texID_t const one = planetPictures.For(&Field("moon")[0]);
+	texID_t const two = planetPictures.For(&Field("ice-giant")[0]);
+	planetPictures.For(&Field("not-there")[0]);
+	planetPictures.ReleaseAll();
+	Check(one != MISSING_TEXTURE && two != MISSING_TEXTURE && !PictureFor(one).alive && !PictureFor(two).alive && releases == 2, "the level's end lets go of the two pictures made, and nothing else");
+	planetPictures.ReleaseAll();
+	Check(releases == 2, "and a second end lets go of nothing more");
+
+	StartAgain();
+}
+
+static std::string ReadSourceFile(char const *name)
+{
+	// /FC in this test's settings makes __FILE__ the whole path of this file, so the repository's top is found from it
+	std::string path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	if (tests == std::string::npos)
+	{
+		return "";
+	}
+
+	std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+	std::stringstream all;
+	all << file.rdbuf();
+	return all.str();
+}
+
+// The parts only the real game has, so only reading them can check
+static void CheckTheGame()
+{
+	printf("The game's own parts:\n");
+
+	std::string const loader = ReadSourceFile("3dc/planet_picture.cpp");
+	size_t const sizeAsked = loader.find("PlanetPicture_CheckSize(fileBytes)");
+	size_t const read = loader.find("file.ReadBytes(bytes.get()");
+	Check(sizeAsked != std::string::npos && read != std::string::npos && sizeAsked < read, "a file's size is asked before a byte of it is read: a file too long and one read whole say the same words, so only the order can show it");
+
+	std::string const card = ReadSourceFile("win32/d3_func.cpp");
+	size_t const dxt5 = card.find("bool R_CreateDxt5TextureWithCopies(uint32_t side, uint32_t levels, Texture &texture)");
+	Check(dxt5 != std::string::npos && card.find("D3DFMT_DXT5", dxt5) != std::string::npos, "the card makes it as DXT5");
+	Check(card.find("side > caps.MaxTextureWidth || side > caps.MaxTextureHeight") != std::string::npos && card.find("made->GetLevelCount() != levels") != std::string::npos,
+		"the card is asked first, and what it made is looked at after");
+
+	std::string const level = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	size_t const releaseLevel = level.find("void release_rif_bitmaps()");
+	size_t const planets = (releaseLevel == std::string::npos) ? releaseLevel : level.find("planetPictures.ReleaseAll();", releaseLevel);
+	Check(planets != std::string::npos && planets < level.find("}", releaseLevel), "a level's end lets go of its planet pictures, with its other pictures");
+
+	// THE DRAWING (the star system's bodies on the sky: 3dc/sun_light.cpp, 3dc/pixel_lights.cpp, shaders/lightSkyBody.psh)
+	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	size_t const draw = sun.find("static void DrawTheSystemsBodies(");
+	size_t const drawEnd = (draw == std::string::npos) ? draw : sun.find("\n}", draw);
+	size_t const asked = (draw == std::string::npos) ? draw : sun.find("planetPictures.For(body.picture)", draw);
+	Check(asked != std::string::npos && asked < drawEnd, "the drawing asks for each body's picture as it draws it");
+
+	size_t const setSystem = sun.find("void SunLight_SetSystem(const StarSystem::System *system)");
+	size_t const warmed = (setSystem == std::string::npos) ? setSystem : sun.find("planetPictures.For(", setSystem);
+	Check(warmed != std::string::npos && warmed < sun.find("\n}", setSystem), "and asks for them as the level's star system is put on, so the first frame reads no file");
+
+	// the body the map stands on is never on its own sky, so a picture named on it would cost a try and its bytes, and never be drawn
+	size_t const skipped = (setSystem == std::string::npos) ? setSystem : sun.find("which != systemNow.standsOn", setSystem);
+	Check(skipped != std::string::npos && skipped < warmed, "but not for the body the map stands on, which is never on its own sky");
+
+	// the picture is worn round the body as the editor's Sky Map wears one (skyBodyLook.fxh BodyWears): the record's own picture becomes its wrap
+	// where the editor gives none, and the game has no editor
+	size_t const worn = (draw == std::string::npos) ? draw : sun.find("wrap = (!wrap && pictured) ? Tex_GetTexture(picture) : wrap;", draw);
+	size_t const handed = (draw == std::string::npos) ? draw : sun.find("wraps[count] = wrap;", draw);
+	Check(worn != std::string::npos && handed != std::string::npos && asked < worn && worn < handed && handed < drawEnd, "the picture it gets is the body's wrap, handed to the sky's pass");
+
+	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
+	size_t const pass = lights.find("void PixelLights_AddSkyBodies(");
+	size_t const passEnd = (pass == std::string::npos) ? pass : lights.find("\n}", pass);
+	size_t const bound = (pass == std::string::npos) ? pass : lights.find("device->SetTexture(sampler, (sampler == kSamplerBodyWrap) ? wraps[body] : clouds[body]);", pass);
+	size_t const forgot = (pass == std::string::npos) ? pass : lights.find("R_ForgetTexture(kSamplerBodyWrap);", pass);
+	Check(lights.find("int const kSamplerBodyWrap = 3, kSamplerCloudWrap = 5;", pass) < passEnd && bound < passEnd && forgot < passEnd,
+		"the sky's pass puts each body's wrap on s3, and tells the game's own texture setter it did");
+
+	std::string const shader = ReadSourceFile("shaders/lightSkyBody.psh");
+	std::string const look = ReadSourceFile("shaders/skyBodyLook.fxh");
+	Check(shader.find("sampler2D BodyWrap  : register(s3);") != std::string::npos && shader.find("light = BodyWears(light, onDisc, fromMiddle, inside, 1.0f, 1.0f, WrapMiddle, WrapEast, BodyWrap,") != std::string::npos
+		&& look.find("float3 picture = tex2Dgrad(bodyWrap, at, stepX, stepY).rgb * shade;") != std::string::npos,
+		"the shader reads it on s3, wrapped round the ball by longitude and latitude, as the editor's balls do (BodyWears)");
+}
+
+int main()
+{
+	// each line out at once, so a test that stops the program shows the last row it got to
+	setvbuf(stdout, NULL, _IONBF, 0);
+
+	CheckTheName();
+	CheckTheFile();
+	CheckTheCopies();
+	CheckTheGame();
+
+	// the loader's files, in a folder of the test's own
+	char *name = _tempnam(NULL, "planetpic");
+	testFolder = name ? name : "planetpictest";
+	free(name);
+	_mkdir(testFolder.c_str());
+
+	if (_chdir(testFolder.c_str()) != 0 || _mkdir("graphics") != 0 || _mkdir("graphics/AvPx") != 0 || _mkdir("graphics/AvPx/planets") != 0)
+	{
+		Check(false, "the test's own folder for its files can be made: " + testFolder);
+	}
+	else
+	{
+		CheckTheLoader();
+
+		char const *const files[] = { "moon.dds", "ice-giant.dds", "dxt1.dds", "too-long.dds", "empty.dds" };
+
+		for (char const *file : files)
+		{
+			remove((std::string("graphics/AvPx/planets/") + file).c_str());
+		}
+
+		_rmdir("graphics/AvPx/planets");
+		_rmdir("graphics/AvPx");
+		_rmdir("graphics");
+		_chdir("..");
+		_rmdir(testFolder.c_str());
+	}
+
+	if (checksFailed)
+	{
+		printf("%d checks FAILED\n", checksFailed);
+		return 1;
+	}
+
+	printf("All checks passed\n");
+	return 0;
+}

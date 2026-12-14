@@ -477,6 +477,19 @@ inline uint32_t PngRead_Big32(uint8_t const *bytes)
 	return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) | ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
+// ---- How many packed bytes an image can need
+//
+// The packed parts are gathered in memory before they're unpacked, so without a limit a small image could make this hold as many of them as
+// its file has. zlib, which nearly every PNG writer packs with, never makes more than its own bound for any of its settings (deflateBound:
+// each byte, an eighth and a sixty-fourth more, and 5), and a stored block, the most any packer falls back to, makes less. A packer that
+// uses only the fixed codes, as some small ones do, fits too: at most 9 bits a byte, the eighth, and about 10 bits a block, which the
+// sixty-fourth and the 5 cover for blocks of about 80 bytes or more. Only data cut into tiny blocks goes past it. With the wrapper's 6 (its
+// two bytes at the start and its check number at the end), that's the most a file's packed parts may hold for its image's size.
+inline uint64_t PngRead_MostPacked(uint64_t unpackedBytes)
+{
+	return unpackedBytes + ((unpackedBytes + 7) >> 3) + ((unpackedBytes + 63) >> 6) + 5 + 6;
+}
+
 // ---- Undoing the filters. Each row of a PNG says which sum was taken off it to make it pack better. Each is worked from the pixel to the left and the row above.
 
 inline uint8_t PngRead_Paeth(int left, int up, int upLeft)
@@ -539,6 +552,9 @@ inline char const *Png_Read(uint8_t const *file, size_t size, PngPicture *pictur
 	}
 
 	uint32_t width = 0, height = 0, depth = 0, colourType = 0;
+	uint32_t bytesPerPixel = 0;
+	size_t rowBytes = 0, allBytes = 0;    // a row's pixels, and the whole image unpacked: each row with the byte that says its filter
+	uint64_t mostPacked = 0;
 	bool haveHeading = false, haveEnd = false;
 	uint8_t const *palette = 0;
 	uint32_t paletteColours = 0;
@@ -610,6 +626,11 @@ inline char const *Png_Read(uint8_t const *file, size_t size, PngPicture *pictur
 				return "it's interlaced, which this doesn't read";
 			}
 
+			uint32_t const channels = (colourType == 2) ? 3 : (colourType == 3) ? 1 : 4;
+			bytesPerPixel = channels * (depth / 8);
+			rowBytes = (size_t)width * bytesPerPixel;
+			allBytes = (rowBytes + 1) * height;
+			mostPacked = PngRead_MostPacked(allBytes);
 			haveHeading = true;
 		}
 		else if (memcmp(type, "PLTE", 4) == 0)
@@ -624,6 +645,12 @@ inline char const *Png_Read(uint8_t const *file, size_t size, PngPicture *pictur
 		}
 		else if (memcmp(type, "IDAT", 4) == 0)
 		{
+			// refused before it's added, so the bytes held are never more than the most; and so this can't go below zero
+			if (length > mostPacked - packed.size())
+			{
+				return "its packed parts are longer than an image of its size can need";
+			}
+
 			packed.insert(packed.end(), body, body + length);
 		}
 		else if (memcmp(type, "IEND", 4) == 0)
@@ -649,11 +676,6 @@ inline char const *Png_Read(uint8_t const *file, size_t size, PngPicture *pictur
 	{
 		return "the packed part doesn't start as it should";
 	}
-
-	uint32_t const channels = (colourType == 2) ? 3 : (colourType == 3) ? 1 : 4;
-	uint32_t const bytesPerPixel = channels * (depth / 8);
-	size_t const rowBytes = (size_t)width * bytesPerPixel;
-	size_t const allBytes = (rowBytes + 1) * height;
 
 	std::vector<uint8_t> rows(allBytes);
 	PngInflate inflate(&packed[2], packed.size() - 2, &rows[0], allBytes);
