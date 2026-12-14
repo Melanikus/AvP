@@ -2274,6 +2274,9 @@ namespace StarSystem
 }
 
 void SunLight_SetSystem(const StarSystem::System *system);
+// THE SHIPS READ AGAIN (added 2026-12-14 for the AvP port): the level's ships (AvPxData_Ships) changed without its star system, so they go
+// to the card again before the next frame draws them (an edit of one in the level editor, AvPxData_ReadShipsAgain)
+void SunLight_ShipsChanged();
 bool SunLight_SkyBodiesUp();
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether every star of the system but the sun lights
 // the map, whether the second sun casts its own shadows (when it doesn't, it gives the soft light of the stars after it), and how many times

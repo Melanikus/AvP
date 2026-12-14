@@ -5609,6 +5609,32 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 	CheckTheShips(file);
 }
 
+// THE LEVEL EDITOR'S READ AGAIN OF THE LEVEL'S SHIPS (avpx_data.h; added 2026-12-14 for the AvP port): a ship added, turned, sized or taken
+// out on Sky Map changes only its AVPXSHIP record, so only the ships are read again, the sky left running. A record the walk leaves out is
+// said by AvPxData_ReadWaterAgain's walk, so not again here
+void AvPxData_ReadShipsAgain(char const *data, int bytes)
+{
+	ForgetTheShips();
+
+	char const *const file = levelFile.c_str();
+	FileLogCapHeld const capped("reading again the AvPx ships of " + levelFile);
+
+	if (data && bytes > 0)
+	{
+		for (AvPxRules::Found const &found : AvPxRules::Walk(data, bytes))
+		{
+			if (found.kind == 'H')
+			{
+				TakeShip(file, found.record, found.body, found.bytes);
+			}
+		}
+	}
+
+	CheckTheShips(file);
+	SunLight_ShipsChanged();
+	LogString("AvPx data, " + std::string(file) + ", the ships read again for the level editor: " + std::to_string(levelShips.size()));
+}
+
 // A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST (avpx_data.h). Kept after the load's own, in the order added; the first of a name wins, as LevelImage
 // looks. Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
 void AvPxData_KeepLevelPicture(char const *name, int image)

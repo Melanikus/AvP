@@ -3049,6 +3049,11 @@ static void ShipsGoToTheCardAgain()
 	shipsStale = true;
 }
 
+void SunLight_ShipsChanged()
+{
+	ShipsGoToTheCardAgain();
+}
+
 static void GiveBackTheShips()
 {
 	for (size_t i = 0; i < shipsOnCard.size(); i++)
@@ -3253,6 +3258,7 @@ struct ShipNow
 	double distanceKm;
 	double bearing, height, degrees;
 	bool fartherThanItsBody;   // farther than the body it goes round, so that body's disc hides it
+	double lampFromEye;        // seen from the ship, the degrees between the star that lights it and the eye: 0 all its lit side shows, 180 none
 };
 
 static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *places, const StarSystem::Ground &ground, int64_t clock,
@@ -3329,29 +3335,38 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 		v[16 + line * 4 + 3] = 0.0f;
 	}
 
-	// the sun's way from the ship, and its light, as the sky's planets and moons have it (DrawTheSystemsBodies: the colour of the star that
-	// lights it, and a fiftieth kept on the dark side, from the other stars and the sky; changed 2026-12-14 from plain white and 0.08);
+	// the way from the ship to the star that lights it, and that star's light, as the sky's planets and moons have them (DrawTheSystemsBodies:
+	// the star giving it the most light, StarSystem::LampAt, in that star's colour, and a fiftieth kept on the dark side, from the other
+	// stars and the sky; changed 2026-12-14 from the system's sun in plain white and 0.08); with no star lighting it, plain white from nowhere,
+	// as a planet's is;
 	// and how much of the day's sky lies in front of it, as in front of the sky's bodies (DrawTheSystemsBodies, dayShare): through twilight
 	// from 0 at its end to 1 as far over the horizon, and none under a black hole, whose sky is a night at any height
 	float const sunUp = (placeHeight + SunSums::kTwilightEnds) / (2.0f * SunSums::kTwilightEnds);
 	float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;
 	float *const p = now->pixel;
-	Way const toSun = Minus(places[systemSun], at);
-	double const sunDistance = Length(toSun);
+	Way toLamp;
+	int const lamp = LampAt(systemNow, places, at, &toLamp);
 	float sunWay[3] = { 0.0f, 0.0f, 0.0f };
 
-	if (sunDistance > 0.0)
+	if (lamp >= 0)
 	{
-		ShipWayForCamera(ground, view, Times(toSun, 1.0 / sunDistance), sunWay);
+		ShipWayForCamera(ground, view, toLamp, sunWay);
 	}
+
+	// for the probe: how much of its lit side the eye sees (the degrees between the star and the eye, from the ship)
+	Way const toEye = Minus(ground.eye, at);
+	double const eyeDistance = Length(toEye);
+	double const lampCos = (lamp >= 0 && eyeDistance > 0.0) ? DotOf(toLamp, Times(toEye, 1.0 / eyeDistance)) : 1.0;
+
+	now->lampFromEye = acos(lampCos > 1.0 ? 1.0 : lampCos < -1.0 ? -1.0 : lampCos) / kDegree;
 
 	p[4] = sunWay[0];
 	p[5] = sunWay[1];
 	p[6] = sunWay[2];
 	p[7] = 0.02f;
-	p[8] = (float)systemNow.bodies[systemSun].red / 255.0f;
-	p[9] = (float)systemNow.bodies[systemSun].green / 255.0f;
-	p[10] = (float)systemNow.bodies[systemSun].blue / 255.0f;
+	p[8] = (lamp >= 0) ? (float)systemNow.bodies[lamp].red / 255.0f : 1.0f;
+	p[9] = (lamp >= 0) ? (float)systemNow.bodies[lamp].green / 255.0f : 1.0f;
+	p[10] = (lamp >= 0) ? (float)systemNow.bodies[lamp].blue / 255.0f : 1.0f;
 	p[11] = dayShare;
 	p[12] = skyUp[0];
 	p[13] = skyUp[1];
@@ -3477,9 +3492,9 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 
 		char line[300];
 
-		_snprintf_s(line, sizeof(line), _TRUNCATE, "%sthe ship %s %s bearing %.2f, height %.2f, %.3f degrees wide, %s the body it goes round, %lu pixels shown",
+		_snprintf_s(line, sizeof(line), _TRUNCATE, "%sthe ship %s %s bearing %.2f, height %.2f, %.3f degrees wide, %s the body it goes round, %lu pixels shown, its star %.1f degrees from the eye",
 			i ? "; " : "", ships[i].name, placed ? "drawn at" : "not drawn,", numbers[i].bearing, numbers[i].height, numbers[i].degrees,
-			numbers[i].fartherThanItsBody ? "farther than" : "nearer than", placed ? (unsigned long)onCard.pixels : 0ul);
+			numbers[i].fartherThanItsBody ? "farther than" : "nearer than", placed ? (unsigned long)onCard.pixels : 0ul, numbers[i].lampFromEye);
 		shipWords += line;
 	}
 

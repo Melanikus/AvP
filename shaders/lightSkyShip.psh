@@ -30,6 +30,9 @@ float4 Parent  : register(c4);
 // how wide the line between the lit side and the dark one is, as the sky's planets have it (skyBodyLook.fxh kLineSoft)
 static const float kLineSoft = 0.30f;
 
+// a face seen edge-on is dimmer than one seen square, as a planet's rim is dimmer than its middle (skyBodyLook.fxh kRimDimmer)
+static const float kRimDimmer = 0.35f;
+
 struct PS_INPUT
 {
     float2 Texture : TEXCOORD0;
@@ -51,13 +54,19 @@ float4 ps_main(in PS_INPUT In, float2 screenPlace : VPOS) : COLOR0
     // not behind the body it goes round, while it is farther than that body: a pixel whose look falls inside the body's disc
     clip(Parent.w - dot(ray, Parent.xyz));
 
-    // lit as the sky's planets and moons are (skyBodyLook.fxh, its kLineSoft and its lit sum): the side to the sun lit, the other side
-    // keeping only its little light, the line between them soft (a face too small to have a way, its three points in a line, is taken as
-    // edge-on to the sun), all in the sun's colour
-    float  square = dot(In.Normal, In.Normal);
-    float  facing = (square > 0.0f) ? dot(In.Normal, SunWay.xyz) * rsqrt(square) : 0.0f;
+    // lit as the sky's planets and moons are (skyBodyLook.fxh, its kLineSoft, its lit sum and its kRimDimmer): the side to the star lit,
+    // the other side keeping only its little light, the line between them soft, a face seen edge-on dimmer than one seen square (a face
+    // too small to have a way, its three points in a line, is taken as edge-on to the star and to the eye), all in the star's colour.
+    // The face the eye sees is the ship's outer skin (its own parts hide each other by depth), so its outer side is the one toward the eye:
+    // the face's way is turned toward the eye before it is lit (faceforward). Then a face whose corners the model gives in the other order
+    // (a shape file's triangles are not always wound alike: all four of the test wedge's are the other way, measured 2026-12-14) is
+    // lit on the side the star is, not the side away from it
+    float3 normal = faceforward(In.Normal, ray, In.Normal);
+    float  square = dot(normal, normal);
+    float  facing = (square > 0.0f) ? dot(normal, SunWay.xyz) * rsqrt(square) : 0.0f;
     float  lit    = SunWay.w + (1.0f - SunWay.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, facing);
+    float  toEye  = (square > 0.0f) ? abs(dot(normal, ray)) * rsqrt(square) : 0.0f;
     float3 colour = tex2D(Picture, In.Texture).rgb;
 
-    return float4(colour * SunLight.rgb * lit, 1.0f - SunLight.w);
+    return float4(colour * SunLight.rgb * lit * (1.0f - kRimDimmer + kRimDimmer * toEye), 1.0f - SunLight.w);
 }
