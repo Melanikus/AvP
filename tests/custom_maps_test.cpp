@@ -710,7 +710,7 @@ static void TestMemoryRunningOut()
 	NoRoomFor(0, false);
 
 	Check(refused == 6 && CustomMaps_Count() == before, "six maps that can't be unpacked into the room are left out, the others listed as they were");
-	Check(grew < (24LL << 20), "and what they unpacked was let go: the program holds " + std::to_string(grew >> 20) + " MB more, not 48");
+	Check(grew < (24LL << 20), "and what they unpacked was let go: the program holds " + std::to_string(grew >> 20) + " MB more (48 if each had been lost)");
 
 	// Memory comes back, and a file changed: it's read, and listed
 	Write("avp_rifs\\Custom\\Nomemory.rif", Level(false));

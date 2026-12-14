@@ -4,7 +4,8 @@
 //   the largest file listed is the largest the level loader reads, one number for both (level_file_sum.h)
 // Modified 2026-12-14 for the AvP port:
 //   a map the game has no memory to read is left out, with a line in the log, and never ends the game: the maps are read at each main-menu
-//   start now, on a thread of their own, where a failure nothing catches ends the program (CheckTheMap, CustomMapsChecker::Run)
+//   start now, on a thread of their own, where a failure nothing catches ends the program (CheckTheMap, CustomMapsChecker::Run); and the
+//   file and the unpacked bytes the reader held are let go however it ends, a failure for want of memory included (ReadLevel)
 // Modified 2026-12-12 for the AvP port:
 //   a map checked once isn't read again while the game runs, unless its file changed (its size or time of writing); and the Custom maps
 //   page's list is made while the page is up, the maps not checked yet on a thread of their own (custom_maps.h, THE LIST MADE WHILE THE PAGE
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <atomic>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <string>
@@ -101,9 +103,13 @@ static const char *RefusalWords(LevelKindRefusal why)
 }
 
 // Reads the whole level file at path into level, unpacked. why is told what's wrong when it gives back false.
+//
+// Everything held here is let go on every way out, a std::bad_alloc included (CheckTheMap catches it, and the game goes on): the file by a
+// guard that closes it, the unpacked bytes by a guard that frees them. A file left open stays open for the rest of the run of the game, and
+// whoever made the map can't delete or replace it; bytes left unpacked are up to 32 MB lost when memory is shortest.
 static bool ReadLevel(const std::string &path, std::vector<unsigned char> &level, const char **why)
 {
-	FILE *const file = avp_fopen(path.c_str(), "rb");
+	std::unique_ptr<FILE, int (*)(FILE *)> file(avp_fopen(path.c_str(), "rb"), &fclose);
 
 	if (!file)
 	{
@@ -114,23 +120,22 @@ static bool ReadLevel(const std::string &path, std::vector<unsigned char> &level
 	// Its size, from the end. A size the C library can't give is -1, which is refused with the files too small.
 	long long size = -1;
 
-	if (_fseeki64(file, 0, SEEK_END) == 0)
+	if (_fseeki64(file.get(), 0, SEEK_END) == 0)
 	{
-		size = _ftelli64(file);
+		size = _ftelli64(file.get());
 	}
 
-	if (size < 12 || size > kCustomMapMostFileBytes || _fseeki64(file, 0, SEEK_SET) != 0)
+	if (size < 12 || size > kCustomMapMostFileBytes || _fseeki64(file.get(), 0, SEEK_SET) != 0)
 	{
-		fclose(file);
 		*why = size > kCustomMapMostFileBytes ? "it's larger than any level the game can use" : "it's too small to be a level";
 		return false;
 	}
 
 	// Zeros after what's read, as the game's own level loader has (huffman.hpp)
 	std::vector<unsigned char> bytes((size_t)size + HUFFMAN_SPARE_BYTES, 0);
-	bool const good = fread(bytes.data(), 1, (size_t)size, file) == (size_t)size;
+	bool const good = fread(bytes.data(), 1, (size_t)size, file.get()) == (size_t)size;
 
-	fclose(file);
+	file.reset();   // closed as soon as it's read, before the level is unpacked
 
 	if (!good)
 	{
@@ -157,7 +162,7 @@ static bool ReadLevel(const std::string &path, std::vector<unsigned char> &level
 		}
 
 		// The checked unpacker knows the file's size, and refuses a package that doesn't add up
-		char *const unpacked = HuffmanDecompressChecked(package, fileBytes);
+		std::unique_ptr<char, void (*)(void *)> const unpacked(HuffmanDecompressChecked(package, fileBytes), &free);
 
 		if (!unpacked)
 		{
@@ -165,8 +170,7 @@ static bool ReadLevel(const std::string &path, std::vector<unsigned char> &level
 			return false;
 		}
 
-		level.assign((unsigned char *)unpacked, (unsigned char *)unpacked + package->UncompressedDataSize);
-		free(unpacked);
+		level.assign((unsigned char *)unpacked.get(), (unsigned char *)unpacked.get() + package->UncompressedDataSize);
 	}
 	else
 	{
@@ -245,7 +249,7 @@ static void CheckTheMap(CustomMapCheck *check)
 	catch (const std::bad_alloc &)
 	{
 		check->kind = kLevelKindUnreadable;
-		check->why = "there wasn't memory to read it";
+		check->why = "there wasn't memory to read it (the next run of the game reads it again)";
 	}
 }
 
