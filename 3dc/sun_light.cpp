@@ -1615,6 +1615,18 @@ bool SunLight_SkyBodiesUp()
 	return systemOn;
 }
 
+const StarSystem::System *SunLight_SystemInUse()
+{
+	return systemOn ? &systemNow : nullptr;
+}
+
+const char *SunLight_HomeShipName()
+{
+	int const home = HomeShipNow();
+
+	return home >= 0 ? AvPxData_Ships()[(size_t)home].name : "";
+}
+
 // Added 2026-12-08 for the AvP port: the system's one clock, read, set and held (sun_light.h)
 int64_t SunLight_SystemClockNow()
 {
