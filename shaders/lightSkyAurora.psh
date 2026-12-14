@@ -105,7 +105,7 @@ static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 // a cloud deck is: on an Earth-sized world, one 150 km up meets the horizon 1,383 km away, nine times farther than overhead, so its cells
 // crowd into a thin band there. A high one curves round the sky as a dome (1,500 km up: the horizon 3.0 times farther than overhead).
 // kThreadsKm: how high the threads' shell is over the ground, in km
-static const float kThreadsKm      = 100.0f;
+static const float kThreadsKm      = 1500.0f;
 static const float kThreadCellKm   = 9.0f * kThreadsKm / 150.0f;
 static const float kThreadBend     = 0.22f;   // how far the finer noise bends the lines, in cells
 static const float kThreadGlow     = 2.5f;    // how much wider the glow is than the thread
@@ -120,10 +120,12 @@ static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spa
                                               // (kFarThread, kFarGlow), all of it at twice that: past it they would be finer than a pixel
 // THE DOME DOWN TO THE HORIZON (changed 2026-12-14, asked that day, above; they faded to black about 10 degrees over the horizon, and left a
 // dark band there): where the threads are finer than a pixel they are drawn as their own average glow, how bright their core and their glow
-// are on the whole over many cells (ours, picked for the look), and the shell seen slantwise gives more of its light, as a thin glowing
-// layer does: the length of the look inside it, over that straight up (1 over the cosine), at most kSlantMost times
-static const float kFarThread      = 0.18f;
-static const float kFarGlow        = 0.30f;
+// are on the whole over many cells (ours, picked for the look), lit as the pockets are on the whole (kFarLit: their noise's cells are wide,
+// and the glow shaped by them showed as soft blots), and that glow seen slantwise gives more of its light, as a thin glowing layer does:
+// the length of the look inside it, over that straight up (1 over the cosine), at most kSlantMost times
+static const float kFarThread      = 0.12f;
+static const float kFarGlow        = 0.25f;
+static const float kFarLit         = 0.6f;
 static const float kSlantMost      = 2.0f;
 // THE THREADS' COLOUR: an electric arc's, a hot ice-blue core in an electric blue glow, its own whatever the air (asked 2026-12-14,
 // above; picked that day from three: "2: ice-blue core, blue glow")
@@ -170,8 +172,9 @@ float ShieldNoise(float3 place)
 }
 
 // How much of the shield's threads' light is where the look meets the shell's middle: .x the threads' cores, .y their glow. there: that
-// place, from the world's middle, one unit long. pixelCells: how many cells of the noise one pixel spans there. Each 0 to about 1
-float2 ShieldThreadsAt(float3 there, float pixelCells)
+// place, from the world's middle, one unit long. pixelCells: how many cells of the noise one pixel spans there; slant: how much
+// more light the shell gives seen slantwise (THE DOME DOWN TO THE HORIZON). Each 0 to about 1
+float2 ShieldThreadsAt(float3 there, float pixelCells, float slant)
 {
     // the place in cells, in ways that stay with the pole and the star, not with the camera
     float3 place = float3(dot(there, Noon.xyz), dot(there, PoleSide.xyz), dot(there, Pole.xyz)) * ((SkyUp.w + kThreadsKm) / kThreadCellKm);
@@ -205,7 +208,7 @@ float2 ShieldThreadsAt(float3 there, float pixelCells)
     // and toward the horizon, where a pixel spans too much of a cell (kThreadsFarFrom), their average glow (THE DOME DOWN TO THE HORIZON)
     float  near    = saturate(2.0f - pixelCells / kThreadsFarFrom);
 
-    return (lit * flicker) * lerp(float2(kFarThread, kThreadGlowPart * kFarGlow), float2(thread, kThreadGlowPart * glow * glow), near);
+    return lerp((kFarLit * slant) * float2(kFarThread, kThreadGlowPart * kFarGlow), (lit * flicker) * float2(thread, kThreadGlowPart * glow * glow), near);
 }
 
 // How far along the look, in km, it meets the shell heightKm up. rise: how much of the look points up (its dot with up), times the world's
@@ -312,7 +315,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the shield's threads, in an arc's colours (kArcCore, kArcGlow); none without a shield
     [branch] if (PoleSide.w > 0.0f)
     {
-        float2 threads = (PoleSide.w * slant) * ShieldThreadsAt(atMiddle, pixelCells);
+        float2 threads = PoleSide.w * ShieldThreadsAt(atMiddle, pixelCells, slant);
 
         light += kArcCore * threads.x + kArcGlow * threads.y;
     }
