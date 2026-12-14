@@ -15,6 +15,9 @@
 // checks every block as it always does. Blocks under 1 MB are not followed here.
 //
 // HeldBytes() is for a test to take before and after: the difference is what the code in between kept.
+//
+// HeldBytes_Start() comes first, as the first line of main: the sanitizer asks for its hooks to be put in by the main thread before any other
+// thread starts. HeldBytes() stops the test if it is asked before that, so a test can't forget it (in either build).
 
 #ifndef HELD_BYTES_H
 #define HELD_BYTES_H
@@ -23,6 +26,8 @@
 #include <stdlib.h>
 #include <windows.h>
 #include <psapi.h>
+
+static bool held_bytes_started = false;
 
 #if defined(__SANITIZE_ADDRESS__)
 
@@ -43,7 +48,6 @@ namespace held_bytes_followed
 	static Block blocks[kMostBlocks];
 	static int used = 0;            // the first this many of the blocks are in use
 	static long long notFollowed = 0; // bytes of big blocks taken when every place was in use: counted as held for good, never as let go
-	static bool installed = false;
 
 	// Called by the sanitizer just after a block is taken. Nothing in here may take memory itself.
 	static void SANITIZER_CDECL Taken(const volatile void *where, size_t size)
@@ -93,22 +97,27 @@ namespace held_bytes_followed
 	}
 }
 
-static long long HeldBytes()
+static void HeldBytes_Start()
 {
-	if (!held_bytes_followed::installed)
+	if (held_bytes_started)
 	{
-		InitializeCriticalSection(&held_bytes_followed::lock);
-
-		// A test that can't follow the blocks would read zero every time, and every leak check would pass. It stops instead.
-		if (__sanitizer_install_malloc_and_free_hooks(held_bytes_followed::Taken, held_bytes_followed::LetGo) == 0)
-		{
-			fputs("FAILED  held_bytes.h: the sanitizer would not take the hooks that follow the big blocks, so no leak could be seen\n", stdout);
-			exit(1);
-		}
-
-		held_bytes_followed::installed = true;
+		return;
 	}
 
+	InitializeCriticalSection(&held_bytes_followed::lock);
+
+	// A test that can't follow the blocks would read zero every time, and every leak check would pass. It stops instead.
+	if (__sanitizer_install_malloc_and_free_hooks(held_bytes_followed::Taken, held_bytes_followed::LetGo) == 0)
+	{
+		fputs("FAILED  held_bytes.h: the sanitizer would not take the hooks that follow the big blocks, so no leak could be seen\n", stdout);
+		exit(1);
+	}
+
+	held_bytes_started = true;
+}
+
+static long long HeldBytesNow()
+{
 	EnterCriticalSection(&held_bytes_followed::lock);
 
 	long long sum = held_bytes_followed::notFollowed;
@@ -125,7 +134,12 @@ static long long HeldBytes()
 
 #else
 
-static long long HeldBytes()
+static void HeldBytes_Start()
+{
+	held_bytes_started = true;
+}
+
+static long long HeldBytesNow()
 {
 	PROCESS_MEMORY_COUNTERS_EX counters = {};
 
@@ -136,5 +150,16 @@ static long long HeldBytes()
 }
 
 #endif
+
+static long long HeldBytes()
+{
+	if (!held_bytes_started)
+	{
+		fputs("FAILED  held_bytes.h: HeldBytes() was asked before HeldBytes_Start(), the first line of main\n", stdout);
+		exit(1);
+	}
+
+	return HeldBytesNow();
+}
 
 #endif

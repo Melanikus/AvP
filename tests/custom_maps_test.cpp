@@ -716,6 +716,8 @@ static void TestMemoryRunningOut()
 
 int main(int argc, char **argv)
 {
+	HeldBytes_Start(); // first, before any thread starts (held_bytes.h)
+
 	(void)argc;
 
 	MakeTheFolder(argv[0]);
