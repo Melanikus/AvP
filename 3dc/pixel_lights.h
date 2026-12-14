@@ -65,4 +65,8 @@ void PixelLights_NoteLeftOut(LIGHTBLOCK *light);
 // lights its object left out, as the game would have given them. vertexNumber is the corner's place in its shape.
 void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber);
 
+// The sky alone (d3d_render.cpp DrawTheSkyBehindTheEditor; the level editor's): while a picture of what is drawn is set, the sun's side reads
+// it in place of the surface pictures; 0 to set it back
+void PixelLights_SkyOnly(IDirect3DTexture9 *drawn);
+
 #endif

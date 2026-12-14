@@ -521,6 +521,25 @@ static void SetRectangleState(LPDIRECT3DDEVICE9 device, bool onMarksOnly, bool a
 	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
 }
 
+// THE SKY ALONE (added 2026-12-14 for the AvP port; d3d_render.cpp DrawTheSkyBehindTheEditor): a picture of what is drawn, black with alpha 1
+// there and 0 on the sky, which the sun's side reads in place of the surface pictures while it is set. Never set in the game
+static IDirect3DTexture9 *skyOnlyDrawn = 0;
+
+void PixelLights_SkyOnly(IDirect3DTexture9 *drawn)
+{
+	skyOnlyDrawn = drawn;
+}
+
+static IDirect3DTexture9 *SunColours()
+{
+	return skyOnlyDrawn ? skyOnlyDrawn : SurfacePictures_Colour();
+}
+
+static IDirect3DTexture9 *SunNormals()
+{
+	return skyOnlyDrawn ? skyOnlyDrawn : SurfacePictures_Normal();
+}
+
 // The whole screen, or as much of it as the scissor lets through. shadowBlur.vsh leaves these corners where they are.
 static HRESULT DrawRectangle(LPDIRECT3DDEVICE9 device)
 {
@@ -895,8 +914,8 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	}
 
 	ReadPicture(device, kSamplerDepth, depth);
-	ReadPicture(device, kSamplerNormals, SurfacePictures_Normal());
-	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerNormals, SunNormals());
+	ReadPicture(device, kSamplerColours, SunColours());
 	ReadPicture(device, kSamplerTotals, sunPicture);
 	ReadPicture(device, kSamplerMask, skyPicture);
 
@@ -1022,8 +1041,8 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	SetScreenConstant(device);
 
 	ReadPicture(device, kSamplerDepth, depth);
-	ReadPicture(device, kSamplerNormals, SurfacePictures_Normal());
-	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerNormals, SunNormals());
+	ReadPicture(device, kSamplerColours, SunColours());
 	ReadPicture(device, kSamplerMask, skyPicture);
 	device->SetPixelShaderConstantF(8, skyNumbers, 4);
 	ReadPicture(device, kSamplerSecondSun, secondSunPicture);
@@ -1257,7 +1276,7 @@ void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers)
 	SetScreenConstant(device);
 	device->SetPixelShaderConstantF(1, numbers, 7);
 
-	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerColours, SunColours());
 
 	// the pulsar's picture, smoothed (it is read between its pixels, where the bend moves the look) and held at its edges
 	device->SetTexture(kSamplerBodyPicture, bodyPicture);
@@ -1292,7 +1311,7 @@ void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers)
 	SetScreenConstant(device);
 	device->SetPixelShaderConstantF(1, numbers, 8);
 
-	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerColours, SunColours());
 
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 	SetRectangleState(device, false, true);
