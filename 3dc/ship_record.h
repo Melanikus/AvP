@@ -411,6 +411,21 @@ namespace ShipRecord
 		return OnOrbit(orbit, around);
 	}
 
+	// WHERE A SHIP IS ON THE MAP'S SKY at this clock (added 2026-12-14, so the editor's ground view can aim at it): its bearing round the
+	// horizon (0 north, 90 east), its height over it, both in degrees, and its distance from the eye in kilometres, by the same sums the
+	// sky draws it with (avpx sun_light.cpp, ShipNumbersFor). False when the body it goes round isn't one of the system's, or it is on the eye
+	struct OnSky
+	{
+		double bearing, height, distanceKm;
+	};
+
+	inline bool OnTheSky(const Ship &ship, const StarSystem::System &system, int64_t clock, const StarSystem::Way *places,
+		const StarSystem::Ground &ground, OnSky *out)
+	{
+		(void)ship; (void)system; (void)clock; (void)places; (void)ground; (void)out;
+		return false;
+	}
+
 	// Where the model's own x, y and z axes point, in the system's frame
 	struct Facing
 	{
