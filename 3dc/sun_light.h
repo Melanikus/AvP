@@ -2114,8 +2114,8 @@ bool SunLight_HidesTheStars();
 // the air lets through (d3d_render.cpp, SkyLook_StarsShown; SunLight_StarsThroughTheAir).
 float SunLight_StarsShow();
 
-// How much of the night sky's stars the air of the world the map stands on lets through, 0 to 1 (SunSums::StarsThroughTheAir): 1 with no
-// star system on, or a home that names no air of its own, whose sky is the level's own as before
+// How much of the night sky's stars the air the sky is drawn with lets through, 0 to 1 (SunSums::StarsThroughTheAir), while a star system
+// is on: the home's air, a launch word's, or the level's own when the home names none. 1 with no star system on
 float SunLight_StarsThroughTheAir();
 
 // A PROOF'S PROBE (added 2026-12-14): the numbers the stars' rule reads, in words: how much of them show, the sun's height and its dusk's

@@ -5804,8 +5804,8 @@ static bool SkyLook_Shows(int asked, bool levelHasIt, bool showsByDay)
 // or else as much as the sun leaves them (SunLight_StarsShow: an eclipse fades them in; added 2026-12-08, a look proof)
 float SkyLook_StarsShown()
 {
-	// times what the air of the world the map stands on lets through (SunLight_StarsThroughTheAir, added 2026-12-14): a thin air shows them
-	// all, a thick or coloured one few or none
+	// times what the air the sky is drawn with lets through (SunLight_StarsThroughTheAir, added 2026-12-14): a thin air shows nearly all of
+	// them, a thick or coloured one few or none
 	return (skyStarsAsked >= 0) ? 1.0f : SunLight_StarsShow() * SunLight_StarsThroughTheAir();
 }
 

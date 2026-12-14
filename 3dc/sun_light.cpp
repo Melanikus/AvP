@@ -917,7 +917,9 @@ float SunLight_StarsShow()
 
 float SunLight_StarsThroughTheAir()
 {
-	return (homeAir >= 0 && !showRuns) ? SunSums::StarsThroughTheAir(SunSums::AirOf(homeAir)) : 1.0f;
+	// the air the sky is drawn with (AirInUse: the home's, a launch word's, or the level's own when the home names none), so the stars dim
+	// by the air the player sees them through; none on a level with no star system, whose night is as it always was
+	return systemOn ? SunSums::StarsThroughTheAir(SunSums::AirOf(AirInUse())) : 1.0f;
 }
 
 char const *SunLight_StarsOutWords()
