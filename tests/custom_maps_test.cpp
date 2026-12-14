@@ -134,12 +134,8 @@ void *operator new(size_t size)
 	return memory;
 }
 
+// The one way a block is given back: the standard library's deletes with a size pass the block on to this one, as the language says they do
 void operator delete(void *memory) noexcept
-{
-	free(memory);
-}
-
-void operator delete(void *memory, size_t) noexcept
 {
 	free(memory);
 }
