@@ -367,13 +367,14 @@ struct EditorBall
 	float wrapEast[3] = {};
 };
 void R_SetEditorBalls			(const EditorBall *balls, int count);
-// A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port, a proof): number 0 to kEditorBallWrapsMost - 1; texels ARGB, row by row
-// from the top (the body's north pole) down, the left edge at longitude -180 degrees; the width twice the height, a power of 2 from 2 to
-// 2048. Anything else is refused (false) and that number has no picture. texels null lets that number's picture go (true). The editor
-// checks the file a picture comes from before it gets here; the sizes are checked again here. 64 since 2026-12-14 (16 before): the editor
-// reads a picture when a ball first wears it, so only the pictures worn are held, each about 2 MB at 1024x512
+// A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port, a proof): number 0 to kEditorBallWrapsMost - 1; since 2026-12-14 a
+// whole planet picture file, `bytes` long, as the game reads one (planet_picture_file.h: DXT5, twice as wide as high, a power of 2 from 4 to
+// 2048 across, with all its smaller copies; the north pole along the top, the left edge at longitude -180 degrees). Anything else is refused
+// (false) and that number has no picture. file null lets that number's picture go (true). The editor checks the file before it gets here,
+// with the game's own PlanetPicture_Check; it is checked again here. 64 (16 before 2026-12-14): the editor reads a picture when a ball first
+// wears it, so only the pictures worn are held, each 174,928 bytes at 512x256
 static const int kEditorBallWrapsMost = 64;
-bool R_SetEditorBallWrap		(int number, const unsigned int *texels, int width, int height);
+bool R_SetEditorBallWrap		(int number, const unsigned char *file, size_t bytes);
 // ITS STAR GLOBE: the stars and the gas clouds round the system, on a sphere round the eye seen from inside (star_globe.h, which nothing of
 // the editor's is in); seed (the editor makes it from the system's name) gives each system its own sky, the same every frame. Drawn first in
 // the main view's drawing, over whatever was there, the sky's colour too, with no depth. on false: none

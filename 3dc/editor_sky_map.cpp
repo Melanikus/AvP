@@ -25,6 +25,7 @@
 #include "star_globe.h"    // the stars and the gas clouds round the system (StarGlobe_Draw)
 #include "view_ways.h"     // a place or a way of the world into the view
 #include "hole_gas.h"      // a black hole's turning gas, its picture made in code (HoleGas::Make), for editorHoleBall.psh
+#include "planet_picture_file.h"   // a planet's picture file, the game's own checks (PlanetPicture_Check) and its copies (PlanetPicture_CopyBlocks)
 #include "editor_sky_map.h"
 
 #include <math.h>
@@ -47,12 +48,14 @@ namespace
 	IDirect3DTexture9 *holeGasPicture = 0;   // a black hole's turning gas (HoleGasPictureMade)
 	bool holeGasTried = false;               // tried once a card; one that can't be made is said once
 
-	// THE PICTURES WRAPPED ROUND BALLS (R_SetEditorBallWrap; added 2026-12-12 for the AvP port, a proof): each one's texels as given, and
-	// its picture on the card, made the first time a ball wears it (WrapPictureMade) with every smaller copy down to 1 texel, so a small
-	// ball reads its picture smoothly. One that can't be made is said once, and its balls are drawn by their colour
+	// THE PICTURES WRAPPED ROUND BALLS (R_SetEditorBallWrap; added 2026-12-12 for the AvP port, a proof): each one's file as given, and
+	// its picture on the card, made the first time a ball wears it (WrapPictureMade) with the file's own smaller copies down to 1 texel, so a
+	// small ball reads its picture smoothly. One that can't be made is said once, and its balls are drawn by their colour. Since 2026-12-14
+	// the file is a planet picture the game itself reads (planet_picture_file.h: DXT5, twice as wide as high, with all its copies), so the
+	// editor and the game wear the same pictures from the same files
 	struct Wrap
 	{
-		std::vector<uint32_t> texels;
+		std::vector<uint8_t> file;   // the whole file, its heading and every copy, as PlanetPicture_Check passed it
 		UINT width = 0;
 		UINT height = 0;
 		IDirect3DTexture9 *picture = 0;
@@ -183,8 +186,9 @@ namespace
 		return holeGasPicture;
 	}
 
-	// A WRAPPED PICTURE ON THE CARD, with all its smaller copies: each copy is the one above it with every 2 x 2 texels averaged (2 x 1 once
-	// its height is down to 1). 0 when there is none, or the card can't make it (said once)
+	// A WRAPPED PICTURE ON THE CARD, with all its smaller copies: DXT5, as the file holds it (the card unpacks DXT5 itself), each copy's blocks
+	// copied as the game copies a planet's picture (planet_picture.cpp, PlanetPicture_CopyBlocks). 0 when there is none, or the card can't
+	// make it (said once)
 	IDirect3DTexture9 *WrapPictureMade(LPDIRECT3DDEVICE9 device, int number)
 	{
 		Wrap &wrap = wraps[number];
@@ -196,66 +200,42 @@ namespace
 
 		wrap.tried = true;
 
+		uint32_t const levels = PlanetPicture_Levels(wrap.width);
 		IDirect3DTexture9 *picture = 0;
 
-		if (FAILED(device->CreateTexture(wrap.width, wrap.height, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &picture, NULL)) || !picture)
+		if (FAILED(device->CreateTexture(wrap.width, wrap.height, levels, 0, D3DFMT_DXT5, D3DPOOL_MANAGED, &picture, NULL)) || !picture ||
+			picture->GetLevelCount() != levels)
 		{
+			if (picture)
+			{
+				picture->Release();
+			}
+
 			LogString("the level editor's Sky Map: the card couldn't make a planet's picture, so its balls are drawn by their colour (said once)");
 			return 0;
 		}
 
-		std::vector<uint32_t> level = wrap.texels;
-		UINT width = wrap.width, height = wrap.height;
-		DWORD const copies = picture->GetLevelCount();
-
-		for (DWORD copy = 0; copy < copies; copy++)
+		for (uint32_t level = 0; level < levels; level++)
 		{
 			D3DLOCKED_RECT locked = {};
 
-			// each row as the card lays it out: a row can take more room than its texels (its pitch), never less
-			if (FAILED(picture->LockRect(copy, &locked, NULL, 0)) || !locked.pBits || locked.Pitch < 0 || (UINT)locked.Pitch < width * sizeof(uint32_t))
+			// the file passed PlanetPicture_Check when it was given (R_SetEditorBallWrap), so each copy is where CopyAt says and as long as it
+			// should be; CopyBlocks writes nothing when the card's rows are shorter than a row of blocks
+			bool const locks = SUCCEEDED(picture->LockRect(level, &locked, NULL, 0)) && locked.pBits && locked.Pitch > 0;
+			bool const copied = locks && PlanetPicture_CopyBlocks(wrap.file.data() + PlanetPicture_CopyAt(wrap.width, wrap.height, level),
+				PlanetPicture_LevelSide(wrap.width, level), PlanetPicture_LevelSide(wrap.height, level), (uint8_t *)locked.pBits, (uint32_t)locked.Pitch);
+
+			if (locks)
+			{
+				picture->UnlockRect(level);
+			}
+
+			if (!copied)
 			{
 				picture->Release();
 				LogString("the level editor's Sky Map: the card couldn't fill a planet's picture, so its balls are drawn by their colour (said once)");
 				return 0;
 			}
-
-			for (UINT row = 0; row < height; row++)
-			{
-				memcpy((unsigned char *)locked.pBits + (size_t)row * (size_t)locked.Pitch, &level[(size_t)row * width], width * sizeof(uint32_t));
-			}
-
-			picture->UnlockRect(copy);
-
-			// the next copy, half as wide and half as high (a side already 1 stays 1), each texel the average of the 2 x 2 (or 2 x 1) above it
-			UINT const nextWidth = width > 1 ? width / 2 : 1;
-			UINT const nextHeight = height > 1 ? height / 2 : 1;
-			std::vector<uint32_t> next((size_t)nextWidth * nextHeight);
-
-			for (UINT y = 0; y < nextHeight; y++)
-			{
-				for (UINT x = 0; x < nextWidth; x++)
-				{
-					UINT const left = width > 1 ? 2 * x : 0, right = width > 1 ? 2 * x + 1 : 0;
-					UINT const top = height > 1 ? 2 * y : 0, bottom = height > 1 ? 2 * y + 1 : 0;
-					uint32_t const four[4] = { level[(size_t)top * width + left], level[(size_t)top * width + right], level[(size_t)bottom * width + left],
-						level[(size_t)bottom * width + right] };
-					uint32_t made = 0;
-
-					for (int shift = 0; shift < 32; shift += 8)
-					{
-						uint32_t const sum = ((four[0] >> shift) & 255u) + ((four[1] >> shift) & 255u) + ((four[2] >> shift) & 255u) + ((four[3] >> shift) & 255u);
-
-						made |= ((sum + 2u) / 4u) << shift;
-					}
-
-					next[(size_t)y * nextWidth + x] = made;
-				}
-			}
-
-			level.swap(next);
-			width = nextWidth;
-			height = nextHeight;
 		}
 
 		wrap.picture = picture;
@@ -689,7 +669,7 @@ bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 
 	return false;
 }
 
-bool R_SetEditorBallWrap(int number, const unsigned int *texels, int width, int height)
+bool R_SetEditorBallWrap(int number, const unsigned char *file, size_t bytes)
 {
 	if (number < 0 || number >= kEditorBallWrapsMost)
 	{
@@ -705,18 +685,21 @@ bool R_SetEditorBallWrap(int number, const unsigned int *texels, int width, int 
 
 	wrap = Wrap();
 
-	if (!texels)
+	if (!file)
 	{
 		return true;
 	}
 
-	// a power of 2 from 2 to 2048 wide, half as high
-	if (width < 2 || width > 2048 || (width & (width - 1)) != 0 || height != width / 2)
+	// the game's own checks on a planet's picture, again here (the editor checked it before): its length first, then its heading, its shape
+	// and that it is exactly as long as its heading says
+	uint32_t width = 0, height = 0;
+
+	if (PlanetPicture_Check(file, (uint64_t)bytes, &width, &height) != 0)
 	{
 		return false;
 	}
 
-	wrap.texels.assign(texels, texels + (size_t)width * (size_t)height);
+	wrap.file.assign(file, file + bytes);
 	wrap.width = (UINT)width;
 	wrap.height = (UINT)height;
 	return true;
@@ -774,7 +757,7 @@ void EditorSkyMap_LetGo()
 
 	holeGasTried = false;
 
-	// the wrapped pictures' copies on the card go, their texels stay, so the next card makes them again
+	// the wrapped pictures' copies on the card go, their files stay, so the next card makes them again
 	for (Wrap &wrap : wraps)
 	{
 		if (wrap.picture)
