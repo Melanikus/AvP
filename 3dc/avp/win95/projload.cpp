@@ -5136,7 +5136,7 @@ static void TakeShip(char const *file, int record, char const *body, int bytes)
 	if (ship.home == 1 && ShipRecord::HomeIndex(levelShips) >= 0)
 	{
 		ship.home = 0;
-		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + kShipWhat + "): "" + ship.name + "" is marked as the home, but another ship is: read as not the home");
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + kShipWhat + "): \"" + ship.name + "\" is marked as the home, but another ship is: read as not the home");
 	}
 
 	levelShips.push_back(std::move(ship));
