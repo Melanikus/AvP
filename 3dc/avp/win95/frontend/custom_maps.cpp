@@ -2,6 +2,9 @@
 // Bobblen (the custom single-player maps follow Bobblen's avp-forever, rewritten).
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   the largest file listed is the largest the level loader reads, one number for both (level_file_sum.h)
+// Modified 2026-12-14 for the AvP port:
+//   a map the game has no memory to read is left out, with a line in the log, and never ends the game: the maps are read at each main-menu
+//   start now, on a thread of their own, where a failure nothing catches ends the program (CheckTheMap, CustomMapsChecker::Run)
 // Modified 2026-12-12 for the AvP port:
 //   a map checked once isn't read again while the game runs, unless its file changed (its size or time of writing); and the Custom maps
 //   page's list is made while the page is up, the maps not checked yet on a thread of their own (custom_maps.h, THE LIST MADE WHILE THE PAGE
@@ -24,6 +27,7 @@
 #include <atomic>
 #include <map>
 #include <mutex>
+#include <new>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -212,24 +216,37 @@ struct CustomMapCheck
 };
 
 // Reads one map and tells what it is. Touches nothing but the check it's given, so it can run on the checking thread.
+//
+// A GAME SHORT OF MEMORY (added 2026-12-14). A map is held whole while it's read, and a packed one twice: up to 96 MB at once in a 32-bit game.
+// When that room can't be had, the vectors give a std::bad_alloc. The maps are read at each main-menu start, on the checking thread, and an
+// exception nothing catches there ends the whole game. So it's caught here, and the map is left out like any map that can't be read, with one
+// line in the log. That holds for this run of the game: the check is kept (THE SESSION'S CHECKS), and the next run reads the map again.
 static void CheckTheMap(CustomMapCheck *check)
 {
-	std::vector<unsigned char> level;
-	const char *why = "";
-
 	check->kind = kLevelKindUnreadable;
 	check->why = "";
 
-	if (!ReadLevel(std::string("avp_rifs/Custom/") + check->name + ".rif", level, &why))
+	try
 	{
-		check->why = why;
-		return;
+		std::vector<unsigned char> level;
+		const char *why = "";
+
+		if (!ReadLevel(std::string("avp_rifs/Custom/") + check->name + ".rif", level, &why))
+		{
+			check->why = why;
+			return;
+		}
+
+		LevelKindRefusal refusal = kLevelRefusedNot;
+
+		check->kind = LevelKind_Of(level.data(), level.size(), &refusal);
+		check->why = check->kind == kLevelKindUnreadable ? RefusalWords(refusal) : "";
 	}
-
-	LevelKindRefusal refusal = kLevelRefusedNot;
-
-	check->kind = LevelKind_Of(level.data(), level.size(), &refusal);
-	check->why = check->kind == kLevelKindUnreadable ? RefusalWords(refusal) : "";
+	catch (const std::bad_alloc &)
+	{
+		check->kind = kLevelKindUnreadable;
+		check->why = "there wasn't memory to read it";
+	}
 }
 
 // The folder's .rif files, each with its checked name, its size and its time of writing. A file whose name breaks the rule is said, and left out.
@@ -415,15 +432,24 @@ public:
 private:
 	void Run()
 	{
-		for (size_t i = 0; i < toCheck.size() && !stop.load(std::memory_order_acquire); i++)
+		// Nothing may get out of this function: an exception that leaves a thread ends the game. CheckTheMap catches the failure a map's own
+		// reading can meet. The other place that asks for memory here is the list of checks handed back: if it can't grow, the thread stops
+		// where it is, and the maps it hadn't checked are checked the next time a list is made.
+		try
 		{
-			CustomMapCheck check = toCheck[i];
+			for (size_t i = 0; i < toCheck.size() && !stop.load(std::memory_order_acquire); i++)
+			{
+				CustomMapCheck check = toCheck[i];
 
-			CheckTheMap(&check);
+				CheckTheMap(&check);
 
-			std::lock_guard<std::mutex> hold(lock);
+				std::lock_guard<std::mutex> hold(lock);
 
-			checked.push_back(check);
+				checked.push_back(check);
+			}
+		}
+		catch (const std::bad_alloc &)
+		{
 		}
 
 		// Last of all, so that every check is handed back before the game's thread can see it's done
