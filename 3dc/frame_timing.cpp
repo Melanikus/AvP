@@ -55,6 +55,7 @@ static int cornersKept = 0;
 
 // A frame slower than this is about two frames of 60 a second, so it goes in the stall list.
 static const float kStallMilliseconds = 33.0f;
+static float stallMilliseconds = kStallMilliseconds;   // FrameTiming_SetStallMilliseconds: the level editor asks for more
 
 static const int kMostStalls = 64;
 static const int kFirstUseTextLength = 48;
@@ -533,6 +534,14 @@ void FrameTiming_EndFrame()
 	}
 }
 
+// Added 2026-12-14 for the AvP port (the level editor, whose frames are often slower than the game's without anything being wrong: at the
+// game's 33 ms nearly every one of them was a "stall", and those lines were most of its log). A bound that is not a number, or under the
+// game's own, is the game's own: the list is never made to take more.
+void FrameTiming_SetStallMilliseconds(float milliseconds)
+{
+	stallMilliseconds = (milliseconds > kStallMilliseconds) ? milliseconds : kStallMilliseconds;
+}
+
 void FrameTiming_FrameShown()
 {
 	int64_t const now = ClockNow();
@@ -543,7 +552,7 @@ void FrameTiming_FrameShown()
 	{
 		float const milliseconds = (float)ClockMilliseconds(now - lastFrameShown);
 
-		if (milliseconds >= kStallMilliseconds)
+		if (milliseconds >= stallMilliseconds)
 		{
 			if (stallsHeld == kMostStalls)
 			{

@@ -41,6 +41,10 @@ void FrameTiming_FrameShown();
 // Writes the stall list to the log now, so that the last of a level isn't lost when it ends.
 void FrameTiming_WriteStalls();
 
+// How slow a frame has to be to go in the stall list. The game keeps 33 ms; a program whose frames are slower by nature asks for more (added
+// 2026-12-14 for the AvP port; frame_timing.cpp says why). Never under 33.
+void FrameTiming_SetStallMilliseconds(float milliseconds);
+
 // What a stall's entry says about its frame.
 void FrameTiming_SetRoom(const char *room);
 void FrameTiming_SetPolygonsCollected(int polygons);

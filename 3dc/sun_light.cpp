@@ -138,6 +138,23 @@ static StarSystem::System systemNow;
 static int systemSun = -1;
 static ULONGLONG systemStartedAt = 0;
 static ULONGLONG systemSkyAt = 0;
+
+// SunLight_SetSystemQuietly (sun_light.h): while on, putting a system on and starting its clock write none of their lines (added 2026-12-14
+// for the AvP port)
+static bool systemQuiet = false;
+
+// How often the pulsar's beams line and its lens line are written while a pulsar is looked at (added 2026-12-14 for the AvP port; every
+// half second before, which made the two about a seventh of a long editing session's log)
+static const ULONGLONG kPulsarSaidEveryMs = 5000;
+
+static void SayOfTheSystem(const std::string &words)
+{
+	if (!systemQuiet)
+	{
+		LogString(words);
+	}
+}
+
 static StarSystem::InTheSky systemSky[StarSystem::kMostBodies];
 static int systemSkyCount = 0;
 static double systemSunWidth = 0.0;   // how wide the sun looks, in degrees: its true width on the sky
@@ -372,7 +389,7 @@ static void PlaceFromTheSystem()
 	{
 		systemStartedAt = now;
 		systemSkyAt = 0;
-		LogString("sun: the star system's clock starts now");
+		SayOfTheSystem("sun: the star system's clock starts now");
 	}
 
 	if (systemSkyAt == now && systemSkyCount > 0)
@@ -1538,7 +1555,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 		holeAsked = true;
 		holeByRecord = true;
 		pulsarTurns = 0;   // a black hole doesn't flash (SunLight_SetHole)
-		LogString("sun: the star system's sun is the black hole \"" + std::string(systemNow.bodies[systemSun].name,
+		SayOfTheSystem("sun: the star system's sun is the black hole \"" + std::string(systemNow.bodies[systemSun].name,
 			strnlen(systemNow.bodies[systemSun].name, sizeof(systemNow.bodies[systemSun].name))) + "\" (its record's own kind)");
 	}
 
@@ -1562,7 +1579,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 		systemPulsar = recordPulsar;
 		systemPulsarTurns = pulsar.pulseTurns;
 		systemPulsarBeams = pulsar.beams != 0;
-		LogString("sun: the star system's pulsar is \"" + std::string(pulsar.name, strnlen(pulsar.name, sizeof(pulsar.name))) + "\" (its record's own kind), turning "
+		SayOfTheSystem("sun: the star system's pulsar is \"" + std::string(pulsar.name, strnlen(pulsar.name, sizeof(pulsar.name))) + "\" (its record's own kind), turning "
 			+ std::to_string(systemPulsarTurns) + " times a minute, its beams " + (systemPulsarBeams ? "on" : "off"));
 	}
 	else if (pulsarAsked)
@@ -1573,7 +1590,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 		words.asked = true;
 		words.name = pulsarName;
 		systemPulsar = PulsarStandIn::PulsarIn(systemNow, systemSun, words, &why);
-		LogString((systemPulsar >= 0) ? "sun: the star system's pulsar is \"" + pulsarName + "\", turning " + std::to_string(systemPulsarTurns) + " times a minute" :
+		SayOfTheSystem((systemPulsar >= 0) ? "sun: the star system's pulsar is \"" + pulsarName + "\", turning " + std::to_string(systemPulsarTurns) + " times a minute" :
 			"sun: no pulsar in this star system: " + why);
 	}
 
@@ -1598,7 +1615,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 
 	if (homeAir >= 0)
 	{
-		LogString(std::string("sun: the air of the world the map stands on, ") + SunSums::AirOf(homeAir).name + ", in place of the level's own");
+		SayOfTheSystem(std::string("sun: the air of the world the map stands on, ") + SunSums::AirOf(homeAir).name + ", in place of the level's own");
 	}
 
 	// each planet's and moon's own picture read now, as the level is put up, so the first frame that draws one reads no file
@@ -1626,6 +1643,11 @@ void SunLight_SetSystem(const StarSystem::System *system)
 bool SunLight_DrawTheNebula(IDirect3DDevice9 *device)
 {
 	return systemOn && device && HomeShipNow() >= 0 && StarGlobe_Draw(device, StarSystem::GlobeSeedOf(systemNow), true);
+}
+
+void SunLight_SetSystemQuietly(bool quiet)
+{
+	systemQuiet = quiet;
 }
 
 bool SunLight_SkyBodiesUp()
@@ -1664,7 +1686,7 @@ void SunLight_SystemClockSet(int64_t clock)
 	if (!systemStartedAt)
 	{
 		systemStartedAt = now;
-		LogString("sun: the star system's clock starts now");
+		SayOfTheSystem("sun: the star system's clock starts now");
 	}
 
 	int64_t const wanted = (clock < 0) ? 0 : (clock >= kSystemClockMost ? kSystemClockMost - 1 : clock);
@@ -2999,10 +3021,11 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 
 	memcpy(lens, numbers, sizeof(numbers));
 
-	// every half second, the log says how far behind the hole the pulsar is and what its lens does, by the machine's clock as the film stamps it
+	// every five seconds, the log says how far behind the hole the pulsar is and what its lens does, by the machine's clock as the film stamps
+	// it (every half second until 2026-12-14: with the beams' line, about a seventh of a long editing session's log)
 	static ULONGLONG saidAt = 0;
 
-	if (now - saidAt >= 500)
+	if (now - saidAt >= kPulsarSaidEveryMs)
 	{
 		char said[280];
 		SYSTEMTIME at;
@@ -3301,7 +3324,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 			static ULONGLONG beamsSaidAt = 0;
 
-			if (sunAt >= 0 && part != 3 && sky.body == systemPulsar && now - beamsSaidAt >= 500)
+			if (sunAt >= 0 && part != 3 && sky.body == systemPulsar && now - beamsSaidAt >= kPulsarSaidEveryMs)
 			{
 				beamsSaidAt = now;
 				SayThePulsarsBeams(systemSky[sunAt], sky, jetWorld, pulsarTurned, systemHours);
