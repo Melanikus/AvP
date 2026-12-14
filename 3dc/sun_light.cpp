@@ -2910,8 +2910,8 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 
 	StarSystem::Body const &home = systemNow.bodies[systemNow.standsOn];
 
-	// Shielded when the air is the pulsar's shield: its threads show with a field or without one (aurora_sums.h, THE SHIELD'S THREADS)
-	bool const shielded = std::string(SunSums::AirOf(AirInUse()).name) == "PULSAR";
+	// Shielded when the air is the planetary shield: its threads show with a field or without one (aurora_sums.h, THE SHIELD'S THREADS)
+	bool const shielded = std::string(SunSums::AirOf(AirInUse()).name) == SunSums::kShieldAir;
 	bool const field = AuroraSums::HasField(home.field, home.airKind);
 
 	if ((!field && !shielded) || !(home.sizeKm > 0))

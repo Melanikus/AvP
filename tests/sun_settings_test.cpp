@@ -371,6 +371,27 @@ static void TestReadBack()
 
 	Check(!stars.any, "every one of the 13 star choices reads back by its words", stars.said);
 	Check(!airs.any, "every one of the 37 airs reads back by its words", airs.said);
+
+	// THE PLANETARY SHIELD, named PULSAR until 2026-12-14 (sun_light.h, THE PLANETARY SHIELD'S NAMES): the record keeps writing PULSAR
+	// for it (KeptWords), so a level saved before the rename and one saved after hold the same bytes, and an older AvPx reads both
+	int const at = SunSettings::RowOf(RowByKey("air")).at;
+	int shield = -1;
+
+	for (int air = 0; air < SunSums::kAirs; air++)
+	{
+		shield = (strcmp(SunSums::AirOf(air).name, SunSums::kShieldAir) == 0) ? air : shield;
+	}
+
+	changed.air = shield;
+	SunSettings::Write(changed, body.data());
+	reading = SunSettings::Read(body.data(), (int)body.size(), &read);
+	Check(shield >= 0 && memcmp(&body[at], "PULSAR", 7) == 0 && reading.read && reading.fellBack == 0 && read.air == shield,
+		"the planetary shield is written as PULSAR, its 0 after it, as before the rename, and reads back as the shield");
+
+	memset(&body[at], 0, SunSettings::kNameBytes);
+	memcpy(&body[at], SunSums::kShieldAir, strlen(SunSums::kShieldAir));
+	reading = SunSettings::Read(body.data(), (int)body.size(), &read);
+	Check(reading.read && reading.fellBack == 0 && read.air == shield, "and a record holding its new name, PLANETARY SHIELD, reads as it too");
 }
 
 // ---- Hostile records, whole
@@ -784,7 +805,7 @@ static bool NameSaysIt(const std::string &name, const SunSettings::Settings &set
 		star = kinds[settings.star - SunSettings::kFirstKind];
 	}
 
-	std::string const air = (settings.air == 0) ? "UNDER EARTH'S AIR" : (strcmp(SunSums::AirOf(settings.air).name, "PULSAR") == 0) ?
+	std::string const air = (settings.air == 0) ? "UNDER EARTH'S AIR" : (strcmp(SunSums::AirOf(settings.air).name, SunSums::kShieldAir) == 0) ?
 		"UNDER ITS OWN LATTICE" : "UNDER THE " + std::string(SunSums::AirOf(settings.air).name) + " LATTICE";
 	std::string const thick = (settings.thickness == -1) ? "" : ", " + std::to_string(settings.thickness);
 	bool const endsInAThickness = name.find_last_of("0123456789") == name.size() - 1;
