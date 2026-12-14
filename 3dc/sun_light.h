@@ -2115,7 +2115,7 @@ bool SunLight_HidesTheStars();
 float SunLight_StarsShow();
 
 // How much of the night sky's stars the air the sky is drawn with lets through, 0 to 1 (SunSums::StarsThroughTheAir), while a star system
-// is on: the home's air, a launch word's, or the level's own when the home names none. 1 with no star system on
+// is on: the home's air, or a launch word's. 1 with no star system on, and under a home that names no air (the editor's VACUUM)
 float SunLight_StarsThroughTheAir();
 
 // A PROOF'S PROBE (added 2026-12-14): the numbers the stars' rule reads, in words: how much of them show, the sun's height and its dusk's
