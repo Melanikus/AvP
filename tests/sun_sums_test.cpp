@@ -2705,6 +2705,31 @@ static void TestTheBodysFace()
 	Check(!SunSums::BodyFace(notANumber, up, north, upFace, across), "a way that is not a number has no face");
 }
 
+// THE CLOUDS IN A DAY ECLIPSE, DIM (sun_light.h): kEclipseCloudsLeast of the uncovered sky's light all covered, all of it uncovered,
+// straight between, never under the least; numbers that are not numbers or out of 0 to 1 kept inside
+static void TestTheCloudsInAnEclipse()
+{
+	Check(SunSums::CloudsInAnEclipse(0.0f) == SunSums::kEclipseCloudsLeast, "all covered: the clouds keep kEclipseCloudsLeast, dim, never gone");
+	Check(SunSums::CloudsInAnEclipse(1.0f) == 1.0f, "nothing covered: all of the sky's light");
+	Check(fabsf(SunSums::CloudsInAnEclipse(0.5f) - (SunSums::kEclipseCloudsLeast + 1.0f) / 2.0f) < 1e-6f, "half covered: half way");
+	Check(SunSums::CloudsInAnEclipse(-3.0f) == SunSums::kEclipseCloudsLeast && SunSums::CloudsInAnEclipse(7.0f) == 1.0f,
+		"under 0 counts as all covered, over 1 as nothing covered");
+	Check(SunSums::CloudsInAnEclipse(NAN) == 1.0f, "a share that is not a number counts as nothing covered");
+
+	bool rising = true;
+	float before = 0.0f;
+
+	for (float left = 0.0f; left <= 1.0f; left += 0.05f)
+	{
+		float const now = SunSums::CloudsInAnEclipse(left);
+
+		rising = rising && now >= before && now >= SunSums::kEclipseCloudsLeast;
+		before = now;
+	}
+
+	Check(rising, "as the star uncovers, the clouds only ever brighten, never under the least");
+}
+
 // THE CLOUDS UNDER A BLACK HOLE (sun_light.h): the clouds are seen in the glow of the hole's gas, its brightest part kHoleLightsClouds of full,
 // in the gas's hue times the hole's own, and only while the hole is up; nothing for a colour with no light or numbers that are not numbers
 static void TestTheCloudsUnderAHole()
@@ -2904,6 +2929,7 @@ int main()
 	TestTheBodysFace();
 	TestTheLonePulsarsFlash();
 	TestTheCloudsUnderAHole();
+	TestTheCloudsInAnEclipse();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;

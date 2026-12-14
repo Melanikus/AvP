@@ -842,7 +842,9 @@ static float CargoShows()
 	return SunSums::CargoShows(SunSums::AirIsALattice(SunSums::AirOf(AirInUse())), latticeMirror, ThicknessNow());
 }
 
-void SunLight_SkyFill(int *sky)
+// The sky's colour this frame with share: the share of the air's own colour left (SunLight_SkyFill gives AirColourLeft, the clouds their
+// own, SunLight_CloudLight). Under a lone pulsar sun the share is its held flash instead, whatever is given
+static void SkyFillWithShare(int *sky, float share)
 {
 	// FROM A SHIP THERE IS NO AIR (asked that day: space with an atmosphere after Set home on the ship): the sky's fill is the day sky of the air of the record's own
 	// home body (AirInUse), a planet the ship is not on; a ship's sky is black, whatever that planet's air was set to
@@ -874,8 +876,13 @@ void SunLight_SkyFill(int *sky)
 	{
 		// and under a star left a share of its light, the same share of the sky (sun_light.h, SunLight_SetSkyLeft); under a lone
 		// pulsar the held flash above is that share
-		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : AirColourLeft()));
+		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : share));
 	}
+}
+
+void SunLight_SkyFill(int *sky)
+{
+	SkyFillWithShare(sky, AirColourLeft());
 }
 
 // The light the clouds were last given, for the probe (SunLight_CloudLightWords)
@@ -896,7 +903,10 @@ void SunLight_CloudLight(int *light)
 	}
 	else
 	{
-		SunLight_SkyFill(light);
+		// THE CLOUDS IN A DAY ECLIPSE, DIM (sun_light.h): the sky's colour as the star leaves it, but a body in front of it takes from the
+		// clouds only down to kEclipseCloudsLeast. The sky's own share (AirColourLeft) is 0 when the star is all covered, and clouds in that
+		// colour were none; the night rule (a quarter or less of the star's light is a night) stays the sky's
+		SkyFillWithShare(light, (skyLeft > 0.25f) ? skyLeft * SunSums::CloudsInAnEclipse((float)systemStarsLeft) : 0.0f);
 	}
 
 	for (int colour = 0; colour < 3; colour++)
@@ -1086,7 +1096,9 @@ void SunLight_WayToSystemMiddle_Check(const float *aim, char *line, int room)
 
 bool SunLight_LightsNow()
 {
-	return SunLight_IsOn() && SunLight_HeightNow() > -SunSums::kTwilightEnds;
+	// from a ship the star is drawn at every height (THE STAR FROM A SHIP, sun_light.h), so the pass runs for the sky there at night too; the map
+	// still gets no light from it then (SunLight_ForThisFrame)
+	return SunLight_IsOn() && (SunLight_HeightNow() > -SunSums::kTwilightEnds || HomeShipNow() >= 0);
 }
 
 // How much of the stars a lone pulsar sun's full flash hides (SunLight_StarsShow): half, the pick relayed 2026-12-14 ("Half stay")
@@ -2254,7 +2266,9 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	// lightSun.psh's c1 to c10: the way to the sun, its colour, the three lines to the shadow picture and that picture's sizes, then the
 	// same four for the sky picture
 	SunSums::WayToSunForCamera(view, wayToSun, &numbers[0]);
-	numbers[3] = SunSums::HowLow(placeHeight);   // how low the sun is, 0 to 1: its glow in the sky grows with this (sunPass.fxh)
+	// how low the sun is, 0 to 1: its glow in the sky grows with this (sunPass.fxh), as it is seen through more air. From a ship there is no air to see it
+	// through (THE STAR FROM A SHIP): as high as it can be
+	numbers[3] = (HomeShipNow() >= 0) ? 0.0f : SunSums::HowLow(placeHeight);
 
 	// a pulsar's light comes and goes as it turns (SunLight_PulseNow: 1 for any other star); and a body in front of a star system's sun takes
 	// the part it covers (systemSunCovered: 0 with no system on) from the light, the shadows, the sky's light on the map, and the disc and
@@ -2310,6 +2324,13 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		numbers[4] = numbers[5] = numbers[6] = 0.0f;
 	}
 
+	// at night the sun lights nothing on the map. The pass runs then only from a ship, for its star on the sky (THE STAR FROM A SHIP), and the
+	// map is lit as it always was at night: by none of it
+	if (SunLight_HeightNow() <= -SunSums::kTwilightEnds)
+	{
+		numbers[4] = numbers[5] = numbers[6] = 0.0f;
+	}
+
 	// THE SKY'S LOOK for lightSun.psh: which way is up for the camera, and the colours of the horizon, the glow and the disc
 	{
 		float up[3];
@@ -2324,7 +2345,17 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 			overhead[colour] = (int)((float)overhead[colour] * pulse);
 		}
 
-		SunSums::SkyLook(air, star, placeHeight, overhead, skyLook);
+		// THE STAR FROM A SHIP is seen through no air, as the sky there is black (SkyFillWithShare): its disc and its glow look as they do
+		// overhead at any height, never reddened by the home planet's air, and that air's ice throws no ring round it
+		bool const fromAShip = HomeShipNow() >= 0;
+		float const seenAt = fromAShip ? 90.0f : placeHeight;
+
+		SunSums::SkyLook(air, star, seenAt, overhead, skyLook);
+
+		if (fromAShip)
+		{
+			skyLook[3] = 0.0f;
+		}
 
 		// THE DISC KEEPS ITS OWN BRIGHTNESS UNDER A COVER (asked for 2026-12-08): a star's surface is as bright per pixel however much of it
 		// is covered, so its disc's colour is made from the strength with no cover in it, and the body in front is drawn over the part it
@@ -2336,7 +2367,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 				(float)sunNow.blue / 255.0f * whole * air.through[2] };
 			float look[SunSums::kSkyLookNumbers];
 
-			SunSums::SkyLook(air, uncovered, placeHeight, overhead, look);
+			SunSums::SkyLook(air, uncovered, seenAt, overhead, look);
 			skyLook[12] = look[12];
 			skyLook[13] = look[13];
 			skyLook[14] = look[14];
@@ -2419,6 +2450,10 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// a ship as the home has no horizon: what the shader adds at the horizon, in full under it (sunPass.fxh, THE HORIZON), would fill all of the sky
 		// under the ship with the star's colour, a flat fill in front of everything under it
 		float const horizonLeft = (HomeShipNow() >= 0) ? 0.0f : 1.0f;
+		// and no horizon's line to hide the star under it (sunPass.fxh, Horizon.w), nor any of its disc gone under (stillUp): from a ship the
+		// whole star is drawn at every height (THE STAR FROM A SHIP)
+		skyLook[7] = horizonLeft;
+		float const discUp = (HomeShipNow() >= 0) ? 1.0f : stillUp;
 
 		// the clouds under a black hole are seen in its gas's glow while it is up (sun_light.h, THE CLOUDS UNDER A BLACK HOLE): the disc's
 		// colour before what sets it is taken off below, and how much of it is up and not behind a body as its own number (a body
@@ -2433,7 +2468,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 			// the horizon's colour and the glow round the star are the sky's too: left the share the sky is left
 			skyLook[4 + colour] *= AirColourLeft() * horizonLeft;
 			skyLook[8 + colour] *= glowLeft * skyLeft * glowKept;
-			skyLook[12 + colour] *= discLeft * stillUp;
+			skyLook[12 + colour] *= discLeft * discUp;
 		}
 
 		// a pulsar's jets: the way one of them points, for the camera, and 1 for "draw them"; all 0 for any other star
@@ -3706,7 +3741,7 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 	double const degrees = ShipRecord::DrawnDegrees(ship, distance);
 	double const half = degrees / 2.0 * kDegree;
 	double const radiusDrawn = kShipDrawnAt * tan(half < 1.5 ? half : 1.5);
-	double const perStep = radiusDrawn / radiusMm * (double)ship.stepMm;
+	double const perStep = radiusDrawn / radiusMm * ShipRecord::MmPerStep(ship);   // the ship's size taken in (layout 3)
 
 	// its depth's near and far edges, just round it as the camera looks along its own axis; none of it in front of the camera, none drawn
 	double const farEdge = centre[2] + radiusDrawn * 1.05;

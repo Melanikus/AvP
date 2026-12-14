@@ -96,7 +96,9 @@ static bool Same(ShipRecord::Ship const &a, ShipRecord::Ship const &b)
 		&& a.closestKm == b.closestKm && a.farthestKm == b.farthestKm && a.turn == b.turn && a.startAngle == b.startAngle && a.tilt == b.tilt
 		&& a.node == b.node && a.closestAngle == b.closestAngle && a.yaw == b.yaw && a.pitch == b.pitch && a.roll == b.roll
 		&& a.apparent == b.apparent && a.home == b.home && a.stepMm == b.stepMm && a.width == b.width && a.height == b.height && a.points == b.points
-		&& a.corners == b.corners && a.places == b.places && a.palette == b.palette && a.pixels == b.pixels;
+		&& a.corners == b.corners && a.places == b.places && a.palette == b.palette && a.pixels == b.pixels
+		&& a.roomsRoll == b.roomsRoll && a.roomsPitch == b.roomsPitch && a.roomsYaw == b.roomsYaw && a.roomsX == b.roomsX && a.roomsY == b.roomsY
+		&& a.roomsZ == b.roomsZ && (a.size == 0 ? 1000 : a.size) == (b.size == 0 ? 1000 : b.size);
 }
 
 // left out, with these words in the reason
@@ -139,6 +141,18 @@ static void TestTheReader()
 	Broken(ShipRecord::kHeaderBytesAt, 140, "header", "a layout 2 header as short as layout 1's");
 	Broken(ShipRecord::kHomeAt, 2, "home", "a home mark of 2");
 	Broken(ShipRecord::kHomeAt, -1, "home", "a home mark below 0");
+	Broken(ShipRecord::kHeaderBytesAt, 144, "header", "a layout 3 header as short as layout 2's");
+	Broken(ShipRecord::kRoomsRollAt, 4500, "quarter", "the rooms rolled 45 degrees");
+	Broken(ShipRecord::kRoomsPitchAt, 1, "quarter", "the rooms pitched a hundredth of a degree");
+	Broken(ShipRecord::kRoomsYawAt, 27000, "quarter", "the rooms yawed 270 degrees (past 180)");
+	Broken(ShipRecord::kRoomsYawAt, -27000, "quarter", "the rooms yawed -270 degrees");
+	Broken(ShipRecord::kRoomsXAt, 10000001, "middle", "the rooms' middle past 10 km along x");
+	Broken(ShipRecord::kRoomsZAt, -10000001, "middle", "the rooms' middle past 10 km along -z");
+	Broken(ShipRecord::kRoomsYAt, -2147483647 - 1, "middle", "the rooms' middle at the least number there is");
+	Broken(ShipRecord::kSizeAt, 99, "size", "a size under a tenth");
+	Broken(ShipRecord::kSizeAt, 10001, "size", "a size over ten times");
+	Broken(ShipRecord::kSizeAt, 0, "size", "a size of 0");
+	Broken(ShipRecord::kHeaderBytesAt, 168, "header", "a layout 3 header without its size");
 	Broken(ShipRecord::kHeaderBytesAt, 141, "header", "a header not a multiple of 4");
 	Broken(ShipRecord::kHeaderBytesAt, 2000000000, "header", "a header past the record");
 	Broken(ShipRecord::kNameAt, 0, "name", "no name");
@@ -208,7 +222,7 @@ static void TestTheReader()
 		std::vector<unsigned char> later = bytes;
 		later.insert(later.begin() + ShipRecord::kHeaderBytes, 12, 0x5A);
 		later.insert(later.end(), 20, 0xA5);
-		StarSystem::PutNumber(later.data(), ShipRecord::kVersionAt, 3);
+		StarSystem::PutNumber(later.data(), ShipRecord::kVersionAt, ShipRecord::kLayout + 1);
 		StarSystem::PutNumber(later.data(), ShipRecord::kHeaderBytesAt, ShipRecord::kHeaderBytes + 12);
 		ShipRecord::Ship newer = {};
 		ShipRecord::Reading const again = ShipRecord::Read(later.data(), (int)later.size(), &newer);
@@ -238,6 +252,39 @@ static void TestTheReader()
 		firstRead.home = 7;
 		ShipRecord::Reading const firstReading = ShipRecord::Read(first.data(), (int)first.size(), &firstRead);
 		Check(firstReading.read && firstRead.home == 0 && Same(good, firstRead), std::string("a layout 1 record is read, and is not the home (") + firstReading.why + ")");
+
+		// LAYOUT 3: THE ROOMS' TURNS AND MIDDLE. Written and read back; a layout 2 record (its header 144 bytes) reads them as 0
+		ShipRecord::Ship turned = homeShip;
+		turned.roomsRoll = -18000;
+		turned.roomsPitch = 9000;
+		turned.roomsYaw = -9000;
+		turned.roomsX = 10000000;
+		turned.roomsY = -2500;
+		turned.roomsZ = -10000000;
+		turned.size = 10000;
+		std::vector<unsigned char> const turnedBytes = Bytes(turned);
+		ShipRecord::Ship turnedRead = {};
+		ShipRecord::Reading const turnedReading = ShipRecord::Read(turnedBytes.data(), (int)turnedBytes.size(), &turnedRead);
+		Check(turnedReading.read && Same(turned, turnedRead), std::string("the rooms' turns and middle at their limits are written and read back (") + turnedReading.why + ")");
+
+		std::vector<unsigned char> second = turnedBytes;
+		second.erase(second.begin() + ShipRecord::kLayout2HeaderBytes, second.begin() + ShipRecord::kHeaderBytes);
+		StarSystem::PutNumber(second.data(), ShipRecord::kVersionAt, 2);
+		StarSystem::PutNumber(second.data(), ShipRecord::kHeaderBytesAt, ShipRecord::kLayout2HeaderBytes);
+		ShipRecord::Ship secondRead = {};
+		secondRead.roomsYaw = 7;
+		secondRead.roomsX = 7;
+		secondRead.size = 7;
+		ShipRecord::Reading const secondReading = ShipRecord::Read(second.data(), (int)second.size(), &secondRead);
+		Check(secondReading.read && Same(homeShip, secondRead) && secondRead.size == 1000,
+			std::string("a layout 2 record is read, its rooms unturned at the model's middle, at its size as made (") + secondReading.why + ")");
+
+		std::vector<unsigned char> secondLong = second;
+		secondLong.insert(secondLong.begin() + ShipRecord::kLayout2HeaderBytes, ShipRecord::kHeaderBytes - ShipRecord::kLayout2HeaderBytes, 0x5A);
+		StarSystem::PutNumber(secondLong.data(), ShipRecord::kHeaderBytesAt, ShipRecord::kHeaderBytes);
+		ShipRecord::Ship secondLongRead = {};
+		Check(ShipRecord::Read(secondLong.data(), (int)secondLong.size(), &secondLongRead).read && Same(homeShip, secondLongRead),
+			"a layout 2 record with a longer header: its extra bytes are never read as the rooms' numbers");
 
 		std::vector<ShipRecord::Ship> ships(3, good);
 		Check(ShipRecord::HomeIndex(ships) == -1, "no ship marked: no home ship");
@@ -278,6 +325,18 @@ static void TestTheReader()
 			&& got.places.size() == got.corners.size() * 2 && got.pixels.size() == (size_t)got.width * got.height && got.palette.size() == 768
 			&& got.parent >= 0 && got.parent < StarSystem::kMostBodies && got.closestKm >= 1 && got.farthestKm >= got.closestKm && got.turn >= 1
 			&& got.apparent >= 1 && got.apparent <= 4500 && got.stepMm >= 1 && got.stepMm <= ShipRecord::kMostStep && (got.home == 0 || got.home == 1);
+
+		for (int turn : { got.roomsRoll, got.roomsPitch, got.roomsYaw })
+		{
+			fine = fine && turn >= -18000 && turn <= 18000 && turn % 9000 == 0;
+		}
+
+		for (int mm : { got.roomsX, got.roomsY, got.roomsZ })
+		{
+			fine = fine && mm >= -10000000 && mm <= 10000000;
+		}
+
+		fine = fine && got.size >= 100 && got.size <= 10000;
 
 		for (unsigned short corner : got.corners)
 		{
@@ -450,6 +509,73 @@ static void TestTheSums()
 		int const seen = StarSystem::SkyFrom(sys, 0, places, g, -1, sky, StarSystem::kMostBodies);
 		Check(seen == 1 && sky[0].body == 0 && fabs(sky[0].height + 90.0) < 0.01, "from the home ship its parent is straight down: height " + std::to_string(seen > 0 ? sky[0].height : 0.0));
 		Check(StarSystem::SkyFrom(sys, 0, places, g, 0, sky, StarSystem::kMostBodies) == 0, "and a body left out is not on the sky");
+
+		// THE ROOMS TURNED INSIDE THE SHIP (layout 3): the map's ways go with them. Pitching the rooms a quarter turn gives the same ways as
+		// pitching the whole ship one (the same sums, the same order)
+		ShipRecord::Ship roomsPitched = home;
+		roomsPitched.roomsPitch = 9000;
+		StarSystem::Ground const byRooms = ShipRecord::HomeGroundAt(roomsPitched, sys, 0, places);
+		StarSystem::Ground const byShip = ShipRecord::HomeGroundAt(pitchedUp, sys, 0, places);
+		Check(Near(byRooms.north, 1, 0, 0) && Near(byRooms.up, byShip.up.x, byShip.up.y, byShip.up.z)
+			&& Near(byRooms.east, byShip.east.x, byShip.east.y, byShip.east.z) && Near(byRooms.eye, 5000, 0, 0),
+			"the rooms pitched 90: north goes up as when the ship is pitched, and the eye stays at the ship's middle");
+
+		ShipRecord::Ship roomsYawed = home;
+		roomsYawed.roomsYaw = 9000;
+		g = ShipRecord::HomeGroundAt(roomsYawed, sys, 0, places);
+		Check(Near(g.up, 1, 0, 0) && Near(g.north, 0, 0, -1) && Near(g.east, 0, -1, 0),
+			"the rooms yawed 90: up stays away from the parent, the rooms' north turns to the ship's right, their east to its tail");
+
+		// every one of the 125 quarter-turn sets: three square ways, one long each, and east across down is north (never a mirror image)
+		int badSets = 0;
+
+		for (int roll = -18000; roll <= 18000; roll += 9000)
+		{
+			for (int pitch = -18000; pitch <= 18000; pitch += 9000)
+			{
+				for (int yaw = -18000; yaw <= 18000; yaw += 9000)
+				{
+					ShipRecord::Ship any = home;
+					any.roomsRoll = roll;
+					any.roomsPitch = pitch;
+					any.roomsYaw = yaw;
+					StarSystem::Ground const w = ShipRecord::HomeGroundAt(any, sys, 0, places);
+					bool const square = fabs(StarSystem::Length(w.up) - 1) < 1e-9 && fabs(StarSystem::Length(w.east) - 1) < 1e-9
+						&& fabs(StarSystem::DotOf(w.up, w.east)) < 1e-9 && fabs(StarSystem::DotOf(w.up, w.north)) < 1e-9
+						&& fabs(StarSystem::DotOf(w.east, w.north)) < 1e-9;
+					badSets += (square && Near(CrossOf(w.east, StarSystem::Times(w.up, -1.0)), w.north.x, w.north.y, w.north.z, 1e-9)) ? 0 : 1;
+				}
+			}
+		}
+
+		Check(badSets == 0, "all 125 quarter-turn sets give three square ways, never a mirror image: " + std::to_string(badSets) + " bad");
+
+		// a level point as a model point: unturned it is (-x, y, -z); turned, a whole number stays a whole number exactly; then the middle
+		ShipRecord::Point const plain = ShipRecord::RoomsToModel(home, { 1000.0, 2000.0, 3000.0 });
+		Check(plain.x == -1000.0 && plain.y == 2000.0 && plain.z == -3000.0, "unturned rooms: the level's (x, y, z) is the model's (-x, y, -z)");
+
+		ShipRecord::Ship rolled = home;
+		rolled.roomsRoll = 9000;
+		rolled.roomsX = 5;
+		rolled.roomsY = -6;
+		rolled.roomsZ = 7;
+		ShipRecord::Point const moved = ShipRecord::RoomsToModel(rolled, { 1000.0, 0.0, 3000.0 });
+		Check(moved.x == 5.0 && moved.y == 994.0 && moved.z == -2993.0,
+			"the rooms rolled 90: the level's east goes to the belly, exactly, then the middle is added: "
+			+ std::to_string(moved.x) + ", " + std::to_string(moved.y) + ", " + std::to_string(moved.z));
+
+		// THE SIZE: the radius and the step grow with it; 0 (a Ship made in code) is the size as made
+		ShipRecord::Ship grown = home;
+		grown.size = 1500;
+		ShipRecord::Ship asMade = home;
+		asMade.size = 0;
+		Check(fabs(ShipRecord::RadiusMm(grown) - 1.5 * ShipRecord::RadiusMm(asMade)) < 1e-6 && ShipRecord::MmPerStep(grown) == 1.5 * home.stepMm
+			&& ShipRecord::MmPerStep(asMade) == (double)home.stepMm, "the size 1.5: the radius and a step's millimetres 1.5 times the size as made");
+
+		ShipRecord::Ship notQuarter = home;
+		notQuarter.roomsYaw = 4500;
+		ShipRecord::Point const kept = ShipRecord::RoomsTurned(notQuarter, { 1.0, 2.0, 3.0 });
+		Check(kept.x == -1.0 && kept.y == 2.0 && kept.z == -3.0, "a turn that is not a quarter turn (never read, Tao 3) turns nothing");
 
 		// a parent past the system's bodies never reads past the list
 		ShipRecord::Ship lost = home;
