@@ -48,7 +48,7 @@ static std::string Top()
 	return tests == std::string::npos ? std::string() : path.substr(0, tests);
 }
 
-static std::string ReadFile(std::string const &path)
+static std::string NoOggFileText(std::string const &path)
 {
 	std::ifstream file(path.c_str(), std::ios::binary);
 	std::stringstream all;
@@ -155,7 +155,7 @@ int main()
 
 			sourceFiles++;
 			std::string const name = walk->path().lexically_relative(std::filesystem::path(top)).generic_string();
-			LinesSaying(ReadFile(walk->path().string()), name, nullptr, &found);
+			LinesSaying(NoOggFileText(walk->path().string()), name, nullptr, &found);
 		}
 
 		Check(!error, std::string("the walk of ") + folder + " went through to its end");
@@ -167,7 +167,7 @@ int main()
 
 	for (char const *project : { "win32/VS2026/AvP.vcxproj", "win32/VS2026/AvP.vcxproj.filters" })
 	{
-		std::string const text = ReadFile(top + project);
+		std::string const text = NoOggFileText(top + project);
 
 		Check(text.find("<ClCompile Include=") != std::string::npos, std::string(project) + " was read, and it names files to compile");
 		LinesSaying(text, project, "<ClCompile Include=", &found);
@@ -185,7 +185,7 @@ int main()
 	// buffer of the file's own size with no limit and no check of the read, and a long number overflowed sscanf). The Bink level music (alpha.1)
 	// reads it again, only through music_tracks.h's rules, which tests/music_tracks_test holds to their limits.
 	printf("The level's music list, read only by its rules:\n");
-	std::string const music = ReadFile(top + "3dc/MusicPlayer.cpp");
+	std::string const music = NoOggFileText(top + "3dc/MusicPlayer.cpp");
 
 	Check(music.find("Music_Init") != std::string::npos, "3dc/MusicPlayer.cpp was read");
 	Check(music.find("MusicTracks_ReadList(") != std::string::npos && music.find("kMusicTracksMostListBytes") != std::string::npos &&

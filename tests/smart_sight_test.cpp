@@ -73,7 +73,7 @@ static std::filesystem::path Top()
 }
 
 // A file's text with its line ends as \n alone, or nothing if it can't be read
-static std::string ReadFile(const std::filesystem::path &path)
+static std::string SmartSightFileText(const std::filesystem::path &path)
 {
 	std::ifstream file(path, std::ios::binary);
 	std::stringstream all;
@@ -93,7 +93,7 @@ static std::string ReadFile(const std::filesystem::path &path)
 
 static std::string ReadSourceFile(const char *name)
 {
-	return ReadFile(Top() / name);
+	return SmartSightFileText(Top() / name);
 }
 
 static bool Has(const std::string &text, const char *what)
@@ -251,7 +251,7 @@ static std::string WhereTheViewTransformIsDefined()
 				continue;
 			}
 
-			std::string const text = ReadFile(entry->path());
+			std::string const text = SmartSightFileText(entry->path());
 
 			if (project && Has(text, kViewTransform))
 			{
