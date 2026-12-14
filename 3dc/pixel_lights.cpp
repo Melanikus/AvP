@@ -1283,7 +1283,7 @@ void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers)
 
 	d3d.effectSystem->SetActive(d3d.skyAuroraEffect);
 	SetScreenConstant(device);
-	device->SetPixelShaderConstantF(1, numbers, 7);
+	device->SetPixelShaderConstantF(1, numbers, 8);
 
 	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
 

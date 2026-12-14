@@ -2848,15 +2848,37 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 
 	StarSystem::Body const &home = systemNow.bodies[systemNow.standsOn];
 
-	if (!AuroraSums::HasField(home.field, home.airKind) || !(home.sizeKm > 0))
+	// Shielded when the air is the pulsar's shield: its threads show with a field or without one (aurora_sums.h, THE SHIELD'S THREADS)
+	bool const shielded = std::string(SunSums::AirOf(AirInUse()).name) == "PULSAR";
+	bool const field = AuroraSums::HasField(home.field, home.airKind);
+
+	if ((!field && !shielded) || !(home.sizeKm > 0))
 	{
 		return;
 	}
 
 	AuroraSums::Look const &look = AuroraSums::LookOf(AirInUse());
-	float const bright = AuroraShow(AuroraSums::kCalm) * look.strength * AuroraSums::kCalmBright;
 
-	if (!(bright > 0.0f))
+	// THE SURGE UNDER A PULSAR'S BEAM (aurora_sums.h): how directly the system's pulsar sweeps this world, by its lean (its axis tilt), and
+	// its flash this moment (SunSums::PulsarAirFlash); none without a pulsar
+	float directness = 0.0f, flash = 0.0f;
+	int turns = 0;
+
+	if (systemPulsar >= 0 && systemPulsar < systemNow.count)
+	{
+		float const lean = (float)systemNow.bodies[systemPulsar].axisTilt / 100.0f;
+
+		directness = SunSums::BeamDirectness(lean);
+		flash = SunSums::PulsarAirFlash(lean, PulsarTurnedAt(GetTickCount64()));
+		turns = systemPulsarTurns;
+	}
+
+	AuroraSums::Surge const surge = AuroraSums::SurgeFor(shielded, directness, turns, flash);
+	float const shown = AuroraShow(surge.shownStrength) * look.strength;
+	float const bright = field ? shown * surge.bright : 0.0f;
+	float const threads = shown * surge.threads;
+
+	if (!(bright > 0.0f) && !(threads > 0.0f))
 	{
 		return;
 	}
@@ -2894,18 +2916,22 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 	SunSums::WayToSunForCamera(view, noon, noonCam);
 	SunSums::WayToSunForCamera(view, side, sideCam);
 
-	// the clock the curtains drift by, taken round every 1000 seconds (lightSkyAurora.psh, THE CURTAINS' DRIFT)
-	float const seconds = (float)(GetTickCount64() % 1000000ULL) / 1000.0f;
+	// the clock the curtains drift by, taken round every 1000 seconds (lightSkyAurora.psh, THE CURTAINS' DRIFT), a whole number of times
+	// faster under a surge, so its round still joins up
+	float const seconds = (float)((GetTickCount64() * (ULONGLONG)surge.faster) % 1000000ULL) / 1000.0f;
 	float const degree = 3.14159265f / 180.0f;
-	float const numbers[28] =
+	float const numbers[32] =
 	{
 		upCam[0], upCam[1], upCam[2], (float)home.sizeKm / 2.0f,
 		poleCam[0], poleCam[1], poleCam[2], seconds,
 		noonCam[0], noonCam[1], noonCam[2], bright,
-		(float)look.top[0] / 255.0f, (float)look.top[1] / 255.0f, (float)look.top[2] / 255.0f, AuroraSums::OvalFromPole(AuroraSums::kOvalMidnight, home.fieldStrength) * degree,
-		(float)look.middle[0] / 255.0f, (float)look.middle[1] / 255.0f, (float)look.middle[2] / 255.0f, AuroraSums::OvalFromPole(AuroraSums::kOvalNoon, home.fieldStrength) * degree,
-		(float)look.fringe[0] / 255.0f, (float)look.fringe[1] / 255.0f, (float)look.fringe[2] / 255.0f, AuroraSums::kOvalHalfWide * degree,
-		sideCam[0], sideCam[1], sideCam[2], 0.0f,
+		(float)look.top[0] / 255.0f, (float)look.top[1] / 255.0f, (float)look.top[2] / 255.0f,
+		(AuroraSums::OvalFromPole(AuroraSums::kOvalMidnight, home.fieldStrength) + surge.midnight - AuroraSums::kOvalMidnight) * degree,
+		(float)look.middle[0] / 255.0f, (float)look.middle[1] / 255.0f, (float)look.middle[2] / 255.0f,
+		(AuroraSums::OvalFromPole(AuroraSums::kOvalNoon, home.fieldStrength) + surge.noon - AuroraSums::kOvalNoon) * degree,
+		(float)look.fringe[0] / 255.0f, (float)look.fringe[1] / 255.0f, (float)look.fringe[2] / 255.0f, surge.halfWide * degree,
+		sideCam[0], sideCam[1], sideCam[2], threads,
+		surge.threadsThin, surge.threadsFrom, surge.threadsFlicker, 0.0f,
 	};
 
 	PixelLights_AddAurora(device, numbers);

@@ -48,7 +48,7 @@ bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
 // THE AURORA (3dc/aurora_sums.h, sun_light.cpp DrawTheAurora): its pass over the whole screen, on the sky only, added to the frame, with
-// lightSkyAurora.psh's twenty-eight numbers (c1 to c7)
+// lightSkyAurora.psh's thirty-two numbers (c1 to c8)
 void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers);
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
 
