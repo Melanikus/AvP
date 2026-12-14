@@ -5143,24 +5143,26 @@ static void TakeShip(char const *file, int record, char const *body, int bytes)
 	levelShipRecords.push_back(record);
 }
 
-// Each ship held to the body it orbits, after the star system is on (PutOnTheLevelsSystem): one that no longer fits it is left out
-static void CheckTheShips(char const *file)
+// Each ship held to the body it orbits, after the star system is on (PutOnTheLevelsSystem): one that no longer fits it is left out. The system
+// is the one the ships are held to: the load's own, or (the level editor's read again of the ships) the one the sky holds, which the editor may
+// have built itself; null for none
+static void CheckTheShips(char const *file, StarSystem::System const *system)
 {
 	for (size_t i = 0; i < levelShips.size(); )
 	{
 		ShipRecord::Ship const &ship = levelShips[i];
 		std::string why;
 
-		if (!levelSystemRead)
+		if (!system)
 		{
 			why = "the level has no star system for it to be in";
 		}
-		else if (ship.parent >= levelSystem.count || !levelSystem.bodies[ship.parent].used
-			|| strncmp(levelSystem.bodies[ship.parent].name, ship.parentName, StarSystem::kNameBytes) != 0)
+		else if (ship.parent >= system->count || !system->bodies[ship.parent].used
+			|| strncmp(system->bodies[ship.parent].name, ship.parentName, StarSystem::kNameBytes) != 0)
 		{
 			why = std::string("the body it orbits, \"") + ship.parentName + "\", isn't at its place in the star system";
 		}
-		else if ((double)ship.closestKm <= (double)levelSystem.bodies[ship.parent].sizeKm / 2.0 + ShipRecord::RadiusMm(ship) / 1000000.0)
+		else if ((double)ship.closestKm <= (double)system->bodies[ship.parent].sizeKm / 2.0 + ShipRecord::RadiusMm(ship) / 1000000.0)
 		{
 			why = "its orbit doesn't clear the body it goes round";
 		}
@@ -5388,7 +5390,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	FoldTheLevelsHole(file);
 	PutOnTheLevelsSun(file);
 	PutOnTheLevelsSystem(file);
-	CheckTheShips(file);
+	CheckTheShips(file, levelSystemRead ? &levelSystem : nullptr);
 }
 
 // THE WATERFALLS' SHARES AND THE CARD'S TILES, once the water surfaces and the falls are read: at the load (AvPxData_ReadLevel, withSounds true:
@@ -5614,7 +5616,7 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 	FoldTheLevelsHole(file);
 	PutOnTheLevelsSun(file);
 	PutOnTheLevelsSystem(file);
-	CheckTheShips(file);
+	CheckTheShips(file, levelSystemRead ? &levelSystem : nullptr);
 }
 
 // THE LEVEL EDITOR'S READ AGAIN OF THE LEVEL'S SHIPS (avpx_data.h; added 2026-12-14 for the AvP port): a ship added, turned, sized or taken
@@ -5638,7 +5640,10 @@ void AvPxData_ReadShipsAgain(char const *data, int bytes)
 		}
 	}
 
-	CheckTheShips(file);
+	// held to the system the sky has now, not to the one the load read: a system the editor built (a level that had none, or a changed one) is
+	// on the sky, and its ships were all dropped as having no system until the level was loaded again (found 2026-12-14: Set home on a ship
+	// in a system made from scratch drew the ground's sky until the mode was left and entered again)
+	CheckTheShips(file, SunLight_SystemInUse());
 	SunLight_ShipsChanged();
 	LogString("AvPx data, " + std::string(file) + ", the ships read again for the level editor: " + std::to_string(levelShips.size()));
 }
