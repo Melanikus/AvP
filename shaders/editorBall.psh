@@ -3,7 +3,8 @@
 //
 // It is drawn on a square facing the camera round the body's place, and gives the body's own look, as the sky draws it (skyBodyLook.fxh):
 // a star's disc, darker toward its edge, and its glow; a planet's or a moon's ball, lit on the side that faces its star, with a giant's
-// bands. The place on the body is found from the way the pixel looks exactly as the sky's pass finds it (skyBody.fxh BodyOnDisc); only
+// bands, and since 2026-12-14 its air over it (skyBodyLook.fxh, THE AIR SEEN FROM SPACE). The place on the body is found from the way the
+// pixel looks exactly as the sky's pass finds it (skyBody.fxh BodyOnDisc); only
 // that way comes from the square's corners (editorBall.vsh) instead of the surface pictures. The body's registers, c1 to c7, are the
 // sky's (skyBody.fxh), worked out for the editor's camera (3dc/editor_sky_map.cpp); c8 and c9 are this shader's own, for the depth.
 //
@@ -21,19 +22,18 @@
 float4 Ball      : register(c8);   // .xyz: the ball's middle in the camera's view, in millimetres (the eye at 0, 0, 0). .w: its radius
 float4 DepthSums : register(c9);   // .x and .y: the projection's depth: a place in the view at z is at x + y / z (d3d.matProjection's _33 and _43)
 float4 Part      : register(c10);  // .x: 0 for the ball's disc, 1 for a star's glow round it (above)
-float4 Extra     : register(c11);  // a planet's or a moon's air (A RIM OF AIR, below): .rgb its rim's colour, 0 to 1. .w how strong, 0 for no air
-float4 WrapMiddle : register(c12); // a planet's or a moon's picture (A PICTURE WRAPPED ROUND IT, below): .xyz the way its middle column faces now,
-                                   // on its face (across, up, toward the eye). .w 1 when it wears one, 0 when not
+float4 Extra     : register(c11);  // a planet's or a moon's air (THE AIR SEEN FROM SPACE, below; since 2026-12-14, it was its rim's): .rgb its clear
+                                   // sky's colour, 0 to 1. .w 1 for an air, 0 for none
+float4 WrapMiddle : register(c12); // where a planet's or a moon's picture and clouds go round it (A PICTURE WRAPPED ROUND IT, below): .xyz the way
+                                   // its middle column faces now, on its face (across, up, toward the eye). .w 1 when it wears a picture, 0 when not
 float4 WrapEast   : register(c13); // .xyz a quarter turn east of that, the same way
+float4 AirLoss    : register(c14); // its air (added 2026-12-14): .rgb what one thickness of it takes of red, green and blue; .w what its haze lets through
+float4 Clouds     : register(c15); // its clouds (added 2026-12-14): .rgb their colour, 0 to 1. .w 1 when it has a clouds' picture on s5
 sampler2D BodyWrap : register(s3); // the picture: longitude across, -180 degrees at its left edge; latitude down, the north pole at its top
+sampler2D CloudWrap : register(s5); // its clouds' picture, laid out as the picture: how cloudy each place is in its red, 0 to 1
 
-// A RIM OF AIR (added 2026-12-08 for the AvP port, a proof: a planet or a moon whose star system names its air). The lit air round a world
-// seen from space: a thin glow just outside its edge, in its air's colour, brightest on the side that faces its star and faint on the
-// far side. Drawn in the glow part only, which only adds. All three numbers are picked for the look: how fast it fades outward (in the
-// ball's radii), where it is gone (the host's square reaches past it), and what the far side keeps
-static const float kRimThick = 0.035f;
-static const float kRimGone  = 0.15f;
-static const float kRimDark  = 0.2f;
+// A RIM OF AIR, the glow drawn outside a planet's or a moon's edge from 2026-12-08, was taken out on 2026-12-14 (relayed that day: "And I don't
+// want the halo"): its air is drawn over its face instead (THE AIR SEEN FROM SPACE, skyBodyLook.fxh)
 
 struct PS_INPUT
 {
@@ -89,22 +89,19 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     stepX.x = (abs(stepX.x) < abs(stepXToo.x)) ? stepX.x : stepXToo.x;
     stepY.x = (abs(stepY.x) < abs(stepYToo.x)) ? stepY.x : stepYToo.x;
 
-    float3 picture = tex2Dgrad(BodyWrap, at, stepX, stepY).rgb * BodyAcross.w * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
+    float  shade   = BodyAcross.w * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
+    float3 picture = tex2Dgrad(BodyWrap, at, stepX, stepY).rgb * shade;
     float  wears   = step(0.5f, WrapMiddle.w) * (1.0f - BodyUp.w);
 
     Out.Colour.rgb = lerp(Out.Colour.rgb, picture, wears);
 
-    // A RIM OF AIR (above): a planet or a moon only (a star's BodyUp.w is 1), in the glow part only. Which way from the middle this pixel is,
-    // across and up the face (BodyOnDisc counts down it), against the way to its star on the face (BodyLight, as BodyLook's lit side); a
-    // body with no star to light it (BodyLight 0) has it all round
-    float2 onFace  = float2(onDisc.x, -onDisc.y) / max(fromMiddle, 0.001f);
-    float  lampLen = length(BodyLight.xy);
-    float  facing  = (lampLen > 0.001f) ? dot(onFace, BodyLight.xy / lampLen) : 1.0f;
-    float  past    = max(fromMiddle - 1.0f, 0.0f);
-    float  rim     = (1.0f - BodyUp.w) * (1.0f - disc) * Extra.w * exp(-past / kRimThick) * (1.0f - smoothstep(0.6f * kRimGone, kRimGone, past)) *
-                     lerp(kRimDark, 1.0f, saturate(0.5f + 0.5f * facing));
+    // THE AIR SEEN FROM SPACE (skyBodyLook.fxh; added 2026-12-14): a planet or a moon with an air (Extra.w), over its picture or its colour, its
+    // clouds read where its picture is (the same longitude and latitude, so they go round with it). One with no clouds' picture has its clear
+    // sky alone. A star's BodyUp.w is 1: none
+    float  cloud   = tex2Dgrad(CloudWrap, at, stepX, stepY).r * step(0.5f, Clouds.w);
+    float4 air     = float4(Extra.rgb, Extra.w * (1.0f - BodyUp.w) * disc);
 
-    Out.Colour.rgb += Extra.rgb * rim;
+    Out.Colour.rgb = BodyUnderAir(Out.Colour.rgb, shade, toEye, cloud, air, AirLoss, Clouds.rgb);
 
     // where the look meets the ball's face: of the two places along it at the ball's radius from its middle, the nearer. Where it misses the
     // ball (its soft edge, and the glow), the place along it nearest the middle

@@ -59,3 +59,27 @@ float3 BodyLook(float2 onDisc, float fromMiddle, float inside)
 
     return light;
 }
+
+// THE AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port, a proof; the ask of that day, as the team's lead relayed it: "I want the moon's
+// textures affected by the atmosphere", "let's use a tiled cloud texture just to give it some texture", and "use the textures for the intensity
+// of the atmospheres but not a full alpha ... the alpha doesn't mean "0/show surface" means cleared sky like we see from game"). Three layers on
+// a planet's or a moon's face, each already lit as the ball is (shade: how much light this spot gets, as BodyLook lights it):
+// 1. THE GROUND: ground, its picture or its colour, lit.
+// 2. THE CLEAR SKY over it: looking down through the air from space, as the game's own sums look up through it (sun_light.h LeftByTheAir):
+//    one thickness of the air takes airLoss.rgb of red, green and blue, and its haze lets airLoss.w through (the air's raysKept), more air
+//    toward the rim (a thickness of 1 over toEye). What the air takes away is made up by the air's own clear sky, airClear.rgb (the air's
+//    day sky, or the record's tint). So a thin air shows the ground; a hazy or thick one hides it.
+// 3. THE CLOUDS on top: cloud (0 to 1, from the clouds' picture) of cloudColour; where it is 0, the clear sky of 2, never the bare ground.
+// airClear.w 1 for a body with an air; 0 gives back the ground as it is. Ours, picked for the proof: the thickness held to at most kAirMostThick
+// at the very rim, so the sum stays a number
+static const float kAirMostThick = 20.0f;
+
+float3 BodyUnderAir(float3 ground, float shade, float toEye, float cloud, float4 airClear, float4 airLoss, float3 cloudColour)
+{
+    float  thick = min(1.0f / max(toEye, 0.0001f), kAirMostThick);
+    float3 left  = exp(-airLoss.rgb * thick) * pow(saturate(airLoss.w), thick);
+    float3 clear = ground * left + airClear.rgb * shade * (1.0f - left);
+    float3 over  = lerp(clear, cloudColour * shade, saturate(cloud));
+
+    return lerp(ground, over, step(0.5f, airClear.w));
+}

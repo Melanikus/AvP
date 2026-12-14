@@ -405,10 +405,8 @@ namespace
 
 			for (BallInView const &one : inView)
 			{
-				// a planet or a moon with an air (EditorBall::extra[3] over 0: editorBall.psh, A RIM OF AIR) has its rim in the glow part too
-				bool const airRim = (one.ball->look == kEditorBallPlanet || one.ball->look == kEditorBallGiant) && one.ball->extra[3] > 0.0f;
-
-				if (part == 0 || kKinds[one.ball->look].glows || airRim)
+				// (a planet's or a moon's air had a rim in the glow part from 2026-12-08 to 2026-12-14; its air is over its face now, editorBall.psh)
+				if (part == 0 || kKinds[one.ball->look].glows)
 				{
 					DrawOneBall(device, one);
 				}
@@ -531,16 +529,22 @@ namespace
 		// gives a body's picture, tiled round and held at the poles, read through its smaller copies; c12 and c13 the ways its picture's middle
 		// column and a quarter turn east of that face, on its face as its axis is, and c12.w 1 when it wears one. The state block put back
 		// after the balls (EditorSkyMap_Draw) takes the picture off again
+		// SINCE 2026-12-14 the ways are given whenever they are known, picture or none: its clouds go round it by them too (c15, s5, below)
 		IDirect3DTexture9 *const wrapPicture = (effect == ballEffect && !star && ball.wrap >= 0) ? WrapPictureMade(device, ball.wrap) : 0;
 		double wrapMiddleWay[3], wrapEastWay[3];
 		float wrapNumbers[2][4] = {};
+		bool const waysKnown = effect == ballEffect && !star && WayIntoView(ball.wrapMiddle, wrapMiddleWay) && WayIntoView(ball.wrapEast, wrapEastWay);
 
-		if (wrapPicture && WayIntoView(ball.wrapMiddle, wrapMiddleWay) && WayIntoView(ball.wrapEast, wrapEastWay))
+		if (waysKnown)
+		{
+			onFace(wrapMiddleWay, wrapNumbers[0]);
+			onFace(wrapEastWay, wrapNumbers[1]);
+		}
+
+		if (wrapPicture && waysKnown)
 		{
 			int const kWrapSampler = 3;
 
-			onFace(wrapMiddleWay, wrapNumbers[0]);
-			onFace(wrapEastWay, wrapNumbers[1]);
 			wrapNumbers[0][3] = 1.0f;
 			device->SetTexture(kWrapSampler, wrapPicture);
 			device->SetSamplerState(kWrapSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
@@ -551,6 +555,35 @@ namespace
 		}
 
 		device->SetPixelShaderConstantF(12, &wrapNumbers[0][0], 2);
+
+		// ITS AIR SEEN FROM SPACE (EditorBall::airLoss, cloudColour, cloud; added 2026-12-14): c14 what its air takes and lets through, c15 its
+		// clouds' colour and, in .w, 1 when its clouds' picture is on s5, tiled round as its picture is. A planet or a moon drawn by
+		// editorBall.psh with an air only; c14 and c15 are 0 for every other ball, and editorBall.psh then draws no air. The state block put
+		// back after the balls takes the picture off again
+		bool const airy = effect == ballEffect && !star && ball.extra[3] > 0.5f;
+		IDirect3DTexture9 *const cloudPicture = (airy && waysKnown && ball.cloud >= 0) ? WrapPictureMade(device, ball.cloud) : 0;
+		float airNumbers[2][4] = {};
+
+		if (airy)
+		{
+			memcpy(airNumbers[0], ball.airLoss, sizeof(airNumbers[0]));
+			memcpy(airNumbers[1], ball.cloudColour, sizeof(ball.cloudColour));
+		}
+
+		if (cloudPicture)
+		{
+			int const kCloudSampler = 5;   // the sampler the sky's pass gives its clouds (pixel_lights.cpp kSamplerSunClouds)
+
+			airNumbers[1][3] = 1.0f;
+			device->SetTexture(kCloudSampler, cloudPicture);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+		}
+
+		device->SetPixelShaderConstantF(14, &airNumbers[0][0], 2);
 
 		// A BLACK HOLE's gas picture on s7, where holeGas.fxh reads it, wrapped round the disc and held across it, as the sky's (pixel_lights.cpp
 		// puts it there the same way). The state block put back after the balls (EditorSkyMap_Draw) takes it off again
@@ -605,10 +638,15 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 		{
 			balls.push_back(list[i]);
 
-			// a picture number this file doesn't hold is none
+			// a picture number this file doesn't hold is none (its clouds' too, since 2026-12-14)
 			if (balls.back().wrap < 0 || balls.back().wrap >= kEditorBallWrapsMost)
 			{
 				balls.back().wrap = -1;
+			}
+
+			if (balls.back().cloud < 0 || balls.back().cloud >= kEditorBallWrapsMost)
+			{
+				balls.back().cloud = -1;
 			}
 		}
 	}

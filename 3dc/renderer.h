@@ -342,7 +342,15 @@ struct EditorBall
 	float darkSide;             // how much light its dark side keeps, 0 to 1
 	float axis[3];              // the way its spin axis points, in the world (any length); 0s for none
 	float reach = 0.0f;         // how far its drawing reaches from its middle, in its radii (a star's glow, a pulsar's beams, a black hole's gas); under 1: its look's own
-	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is)
+	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is;
+	                            // a planet's or a moon's: its air's clear sky's colour 0 to 1, and .w 1 for an air, editorBall.psh)
+	// ITS AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port, a proof; editorBall.psh, skyBodyLook.fxh THE AIR SEEN FROM SPACE): what one
+	// thickness of its air takes of red, green and blue, and what its haze lets through (the game's own air's lossInOneAir and raysKept,
+	// sun_light.h); its clouds' colour, 0 to 1; and which of R_SetEditorBallWrap's pictures holds its clouds, -1 for none. A planet or a moon
+	// with an air only (extra[3] 1)
+	float airLoss[4] = {};
+	float cloudColour[3] = {};
+	int cloud = -1;
 	// ITS PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port, a proof: Sky Map's planets and moons wearing a picture each): which of
 	// R_SetEditorBallWrap's pictures, -1 for none (drawn by its colour, as before); and two ways in the world, square to its axis and to each
 	// other, one long: where its picture's middle column (longitude 0) faces now, which turns with its spin, and a quarter turn east of that.
