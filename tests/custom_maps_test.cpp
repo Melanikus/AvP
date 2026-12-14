@@ -32,7 +32,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <map>
+#include <new>
 #include <string>
 #include <thread>
 #include <vector>
@@ -91,10 +93,20 @@ extern "C" void *AllocMem(size_t size)
 // Counted so that two threads can count at once.
 static std::atomic<int> mapFilesOpened(0);
 
+// A game with no memory left to read a map with, for the map named Nomemory while this is set (TestMemoryRunningOut). A real map can't be
+// made to fail for want of memory on any machine, so the stand-in for the game's file opening gives what the reader's own vectors give when
+// their room can't be had: a std::bad_alloc, thrown from inside the reader.
+static std::atomic<bool> memoryRunsOut(false);
+
 // The game opens its files by a path from its own folder. The test works from inside its own folder, so this is the plain fopen.
 FILE *avp_fopen(const char *name, const char *mode)
 {
 	mapFilesOpened++;
+
+	if (memoryRunsOut && std::string(name).find("Nomemory") != std::string::npos)
+	{
+		throw std::bad_alloc();
+	}
 
 	// A slow disk, for the maps named so: the checking thread is still at them when the menus close (TestTheMenusClosing)
 	if (std::string(name).find("Slow") != std::string::npos)
@@ -564,6 +576,58 @@ static void TestTheMenusClosing()
 	CustomMaps_Find();
 }
 
+// A GAME SHORT OF MEMORY (added 2026-12-14 for the AvP port): the maps are read at each main-menu start, so a map that can't be read for want
+// of memory (a std::bad_alloc from the reader's vectors, up to 96 MB held at once in a 32-bit game) must never end the game there. It ended
+// it from the checking thread, where an exception nothing catches ends the program. The map is left out, with a line in the log, and the
+// others are listed as they were.
+static void TestMemoryRunningOut()
+{
+	puts("A map that can't be read for want of memory:");
+
+	int const before = CustomMaps_Count();
+
+	Write("avp_rifs\\Custom\\Nomemory.rif", Level(false));
+	memoryRunsOut = true;
+
+	// On the game's thread, as CustomMaps_Find reads it
+	bool gotOut = false;
+
+	try
+	{
+		CustomMaps_Find();
+	}
+	catch (const std::exception &)
+	{
+		gotOut = true;
+	}
+
+	Check(!gotOut, "the list made on the game's thread doesn't let the failure out");
+	Check(CustomMaps_Count() == before && CustomMaps_Named("Nomemory", 9) == -1, "the map is left out, and the others are listed as they were");
+	Check(LogSays("Nomemory", "isn't listed") && LogSays("Nomemory", "memory"), "and the log says it was for want of memory");
+
+	// On the checking thread, as the main menus and the page read it: the file is made another size so that it's read again, and what
+	// the thread is given can't be caught here, only survived. The test ends at the next line if the failure gets out of the thread.
+	Write("avp_rifs\\Custom\\Nomemory.rif", Packed(Level(false)));
+	puts("  (the checking thread reads it now; the test ends here if the failure gets out of the thread)");
+	fflush(stdout);
+	CustomMaps_StartFinding();
+	KeepFindingUntilDone();
+
+	Check(CustomMaps_Count() == before && !CustomMaps_StillFinding(), "the checking thread goes on to its end and hands back the others, the map left out");
+
+	// Memory comes back, and the file changed again: it's read, and listed
+	memoryRunsOut = false;
+	Write("avp_rifs\\Custom\\Nomemory.rif", Level(false));
+	CustomMaps_Find();
+
+	Check(CustomMaps_Count() == before + 1 && CustomMaps_Named("Nomemory", 9) >= 0, "a map whose file changed is read again, and listed once there is memory");
+
+	remove("avp_rifs\\Custom\\Nomemory.rif");
+	CustomMaps_Find();
+
+	Check(CustomMaps_Count() == before, "and taken away, it's gone from the next list");
+}
+
 int main(int argc, char **argv)
 {
 	(void)argc;
@@ -577,6 +641,7 @@ int main(int argc, char **argv)
 	TestTheSessionsChecks();
 	TestThePageList();
 	TestTheMenusClosing();
+	TestMemoryRunningOut();
 
 	Check(!CustomMaps_Playing(), "nothing is being played until a map is started");
 	CustomMaps_SetPlaying(true);
