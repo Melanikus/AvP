@@ -2000,10 +2000,14 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		float const sunk = placeHeight + 1.8f * drawnWidth + 1.0f;
 		float const stillUp = (sunk > 1.0f) ? 1.0f : (sunk > 0.0f) ? sunk : 0.0f;
 
+		// a ship as the home has no horizon: what the shader adds at the horizon, in full under it (sunPass.fxh, THE HORIZON), would fill all of the sky
+		// under the ship with the star's colour, a flat fill in front of everything under it
+		float const horizonLeft = (HomeShipNow() >= 0) ? 0.0f : 1.0f;
+
 		for (int colour = 0; colour < 3; colour++)
 		{
 			// the horizon's colour and the glow round the star are the sky's too: left the share the sky is left
-			skyLook[4 + colour] *= AirColourLeft();
+			skyLook[4 + colour] *= AirColourLeft() * horizonLeft;
 			skyLook[8 + colour] *= glowLeft * skyLeft * glowKept;
 			skyLook[12 + colour] *= discLeft * stillUp;
 		}
