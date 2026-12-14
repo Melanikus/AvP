@@ -174,8 +174,11 @@ static int systemPulsar = -1;
 // A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; "The 20k pulsar isn't
 // supposed to give light, its beams just flash the atmosphere/shield, that's ok"; "if the pulsar is not aimed at the planet/close to its rays
 // you just see the beacon spinning on a stary sky (much like the blackhole)"): whether the system's sun is its pulsar (StarSystem::SunOf, with
-// no star and no black hole). Then there is no sun's pass and no daylight: the pulsar is drawn by the bodies' pass, its beacon and beams,
-// with no light on the map, and the air shows its colour only as its beams flash it (PulsarSunFlashNow)
+// no star and no black hole). Then there is no daylight: the pulsar is drawn by the bodies' pass, its beacon and beams, with no light on the
+// map, and the air shows its colour only as its beams flash it (PulsarSunFlashNow). THE SKY UNDER IT (changed 2026-12-14, the picks relayed
+// that day: "Full sun pass", "Sky only, no map light"): the sun's pass runs as under any star, for the sky alone (its haze, its horizon's
+// glow, the lattice's and the air's glow, the beams' glow, the banks, and its own disc and halo round the pulsar), and lights nothing on
+// the map (SunLight_ForThisFrame)
 static bool pulsarIsSun = false;
 // LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams, which takes the
 // place of the launch words; and whether its beams are drawn (false: the pulsar alone, no beams). The launch words stay for a record with no pulsar
@@ -250,6 +253,33 @@ static bool DrawnAsAStar(int kind)
 }
 static double CoverWidthOf(const StarSystem::InTheSky &sky);
 
+// A SHIP AS THE HOME (ship_record.h, layout 2: a ship marked as the home): the level's home ship, its place among the level's ships, while its
+// parent is still a body of the system the sky draws; -1 for none, and then the map stands on its body as it always did
+static int HomeShipNow()
+{
+	std::vector<ShipRecord::Ship> const &ships = AvPxData_Ships();
+	int const home = ShipRecord::HomeIndex(ships);
+
+	return (home >= 0 && ships[(size_t)home].parent >= 0 && ships[(size_t)home].parent < systemNow.count && systemNow.bodies[ships[(size_t)home].parent].used) ? home : -1;
+}
+
+// The map's own ways at this clock: the home ship's (ShipRecord::HomeGroundAt: up away from its belly, north its nose, east its right), else the body's
+static StarSystem::Ground GroundNow(int64_t clock, const StarSystem::Way *places)
+{
+	int const home = HomeShipNow();
+
+	return (home >= 0) ? ShipRecord::HomeGroundAt(AvPxData_Ships()[(size_t)home], systemNow, clock, places) : StarSystem::GroundAt(systemNow, clock, places);
+}
+
+// Every body on the map's sky at this clock (StarSystem::SkyFrom): from the home ship with none left out, else from the body the map stands on
+static int SkyNow(int64_t clock, StarSystem::InTheSky *out, int room)
+{
+	StarSystem::Way places[StarSystem::kMostBodies];
+
+	StarSystem::PlacesAt(systemNow, clock, places);
+	return StarSystem::SkyFrom(systemNow, clock, places, GroundNow(clock, places), HomeShipNow() >= 0 ? -1 : systemNow.standsOn, out, room);
+}
+
 // Where the system's sun stands this moment, and every other body: from the system's clock (StarSystem::SkyAt). A sun the eye would be
 // inside is on no sky at all: it is taken as far under the horizon, a night
 static void PlaceFromTheSystem()
@@ -274,7 +304,7 @@ static void PlaceFromTheSystem()
 
 	systemSkyAt = now;
 	systemHours = StarSystem::HoursAt(systemNow, clock);
-	systemSkyCount = StarSystem::SkyAt(systemNow, clock, systemSky, StarSystem::kMostBodies);   // a black hole (its kind) is never a lamp: it lights nothing
+	systemSkyCount = SkyNow(clock, systemSky, StarSystem::kMostBodies);   // a black hole (its kind) is never a lamp: it lights nothing
 	placeHeight = -90.0f;
 	systemSunWidth = 0.0;
 	systemSunCovered = 0.0;
@@ -754,18 +784,23 @@ void SunLight_SkyFill(int *sky)
 	SunSums::SkyWithCargo(sunNow, (systemOn && pulsarIsSun) ? 90.0f : SunLight_HeightNow(), SunLight_AirNow(), does, CargoShows(), sky);
 
 	// under a pulsar the whole sky flashes with it; a cargo with an afterglow holds each flash and fades in its own time
-	// (sun_light.h, A GLOW THAT EACH FLASH REINFORCES)
+	// (sun_light.h, A GLOW THAT EACH FLASH REINFORCES). Under a lone pulsar sun the flash is its beams' on the air (AirColourLeft),
+	// held the same way since 2026-12-14 (asked that day, of the glowing airs: "glow longer"), so a glowing air keeps glowing between
+	// two sweeps of the beams; an air with no afterglow just follows the flash, as before
 	static float glowHeld = 1.0f;
 	static ULONGLONG glowAt = 0;
 	ULONGLONG const now = GetTickCount64();
+	bool const lonePulsar = systemOn && pulsarIsSun;
 
-	glowHeld = SunSums::GlowHeld(glowHeld, SunLight_PulseNow(), (float)(now - glowAt) / 1000.0f, does.afterglow * CargoShows());
+	glowHeld = SunSums::GlowHeld(glowHeld, lonePulsar ? AirColourLeft() : SunLight_PulseNow(), (float)(now - glowAt) / 1000.0f,
+		does.afterglow * CargoShows());
 	glowAt = now;
 
 	for (int colour = 0; colour < 3; colour++)
 	{
-		// and under a star left a share of its light, the same share of the sky (sun_light.h, SunLight_SetSkyLeft)
-		sky[colour] = (int)((float)sky[colour] * glowHeld * AirColourLeft());
+		// and under a star left a share of its light, the same share of the sky (sun_light.h, SunLight_SetSkyLeft); under a lone
+		// pulsar the held flash above is that share
+		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : AirColourLeft()));
 	}
 }
 
@@ -871,7 +906,7 @@ bool SunLight_WayToSystemMiddle(float *way)
 
 	StarSystem::PlacesAt(systemNow, clock, places);
 
-	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
 	StarSystem::Way const toMiddle = StarSystem::Minus({ 0.0, 0.0, 0.0 }, ground.eye);
 	double const length = StarSystem::Length(toMiddle);
 
@@ -944,6 +979,9 @@ bool SunLight_LightsNow()
 	return SunLight_IsOn() && SunLight_HeightNow() > -SunSums::kTwilightEnds;
 }
 
+// How much of the stars a lone pulsar sun's full flash hides (SunLight_StarsShow): half, the pick relayed 2026-12-14 ("Half stay")
+static float const kPulsarFlashHidesStars = 0.5f;
+
 float SunLight_StarsShow()
 {
 	// all of them with no sun, and under a black hole, which gives no light at all (ruled 2026-12-06): the stars are out round it at every
@@ -953,10 +991,11 @@ float SunLight_StarsShow()
 		return 1.0f;
 	}
 
-	// and round a lone pulsar sun, but while a flash of its beams lights the air
+	// and round a lone pulsar sun, and half of them still while a flash of its beams lights the air (changed 2026-12-14, the pick relayed that
+	// day: "Half stay"; it was none at a full flash)
 	if (systemOn && pulsarIsSun)
 	{
-		return 1.0f - PulsarSunFlashNow();
+		return 1.0f - kPulsarFlashHidesStars * PulsarSunFlashNow();
 	}
 
 	// and all of them under a star whose own share (as the level or a launch word set it, SunLight_SetSkyLeft) is a quarter or less: that
@@ -1863,8 +1902,8 @@ static bool PictureIsGood(LPDIRECT3DDEVICE9 device)
 
 bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture)
 {
-	// a lone pulsar sun gives no light, so no sun's pass at all: the night's frame, and the bodies' pass draws the pulsar (SunIsDrawnThisFrame)
-	if (!SunLight_LightsNow() || !PictureIsGood(device) || (systemOn && pulsarIsSun))
+	// a lone pulsar sun runs the pass too, for the sky only (A LONE PULSAR AS THE SUN; its light on the map is none, below)
+	if (!SunLight_LightsNow() || !PictureIsGood(device))
 	{
 		return false;
 	}
@@ -1926,6 +1965,13 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	}
 
 	numbers[7] = (ofBoth > 0.0f) ? ofTheSky / ofBoth : 0.0f;
+
+	// a lone pulsar sun lights nothing on the map, neither by its rays nor by the sky (A LONE PULSAR AS THE SUN): the walls, the ground, the
+	// water and the gun get none of it; the sky above them is drawn as under any star
+	if (systemOn && pulsarIsSun)
+	{
+		numbers[4] = numbers[5] = numbers[6] = 0.0f;
+	}
 
 	// THE SKY'S LOOK for lightSun.psh: which way is up for the camera, and the colours of the horizon, the glow and the disc
 	{
@@ -2384,7 +2430,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 
 	StarSystem::PlacesAt(systemNow, clock, places);
 
-	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
 	StarSystem::Way const toHole = StarSystem::Minus(places[systemSun], ground.eye);
 	double const holeKm = sqrt(StarSystem::DotOf(toHole, toHole));
 
@@ -3434,7 +3480,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 	int64_t const clock = SystemClockAt(GetTickCount64());
 	StarSystem::Way places[StarSystem::kMostBodies];
 	StarSystem::PlacesAt(systemNow, clock, places);
-	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
 
 	float view[12];
 	float up[3], skyUp[3];
@@ -3446,10 +3492,11 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 	// each ship where it is now, the farthest drawn first
 	std::vector<std::pair<double, size_t> > order;
 	std::vector<ShipNow> numbers(ships.size());
+	int const homeShip = HomeShipNow();   // the eye is inside it: it is not drawn
 
 	for (size_t i = 0; i < ships.size(); i++)
 	{
-		if (shipsOnCard[i].triangles > 0 && ShipNumbersFor(ships[i], places, ground, clock, view, skyUp, &numbers[i]))
+		if ((int)i != homeShip && shipsOnCard[i].triangles > 0 && ShipNumbersFor(ships[i], places, ground, clock, view, skyUp, &numbers[i]))
 		{
 			order.push_back(std::make_pair(-numbers[i].distanceKm, i));
 		}

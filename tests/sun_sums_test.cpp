@@ -1586,8 +1586,8 @@ static void TestTheCargoList()
 //   - the afterglow only ever brightens the sky, and is afterglow x shown x kAfterglowBright of the day sky while the star is up,
 //     less as it sinks under the horizon: a floor at every height, which shows only where the sky without it is darker, near dusk;
 //   - the sky never brightens as the star sinks, and never as it crosses the horizon (ruled 2026-12-06: no jump at sunset);
-//   - a full afterglow is kAfterglowBright of the day sky as the star sets, and a third to two fifths of that kAfterglowLasts degrees
-//     under.
+//   - a full afterglow is kAfterglowBright of the day sky as the star sets, and half of that kAfterglowLasts degrees under (sun_light.h,
+//     A GLOWING AIR'S LONG TAIL).
 static void TestTheSkyWithCargo()
 {
 	float const odd[] = { NAN, INFINITY, -INFINITY, 3e38f, -3e38f };
@@ -1684,7 +1684,8 @@ static void TestTheSkyWithCargo()
 						SunSums::SkyWithCargo(star, height, air, noAfterglow, share, noGlow);
 
 						// the afterglow's floor, as SkyWithCargo has it; and whether the star is within 2 degrees of the horizon
-						float const glowLeft = rows[row].afterglow * share * SunSums::kAfterglowBright * expf(((height < 0.0f) ? height : 0.0f) / SunSums::kAfterglowLasts);
+						float const sunk = (height < 0.0f) ? -height : 0.0f;
+						float const glowLeft = rows[row].afterglow * share * SunSums::kAfterglowBright / (1.0f + sunk / SunSums::kAfterglowLasts);
 						bool const nearTheHorizon = step >= -4 && step <= 4;
 
 						for (int colour = 0; colour < 3; colour++)
@@ -1718,7 +1719,7 @@ static void TestTheSkyWithCargo()
 			float const full = (float)air.daySky[colour] * SunSums::kAfterglowBright;
 
 			starts.Note(fabsf((float)justUnder[colour] - full) <= 1.5f, "air", which, "colour", colour);
-			third.Note((float)lastsUnder[colour] >= full / 3.0f - 1.0f && (float)lastsUnder[colour] <= full * 0.4f + 1.0f, "air", which, "colour", colour);
+			third.Note(fabsf((float)lastsUnder[colour] - full / 2.0f) <= 1.5f, "air", which, "colour", colour);
 		}
 	}
 
@@ -1731,7 +1732,7 @@ static void TestTheSkyWithCargo()
 	Check(!sinking.any, "the sky with a cargo never brightens as the star sinks", sinking.said);
 	Check(!crossing.any, "the sky never brightens as the star crosses the horizon", crossing.said);
 	Check(!starts.any, "a full afterglow is kAfterglowBright of the day sky as the star sets", starts.said);
-	Check(SunSums::kAfterglowLasts > 0.0f && !third.any, "a full afterglow is a third to two fifths of that kAfterglowLasts degrees under", third.said);
+	Check(SunSums::kAfterglowLasts > 0.0f && !third.any, "a full afterglow is half of that kAfterglowLasts degrees under", third.said);
 }
 
 // ---- The label's kilometres

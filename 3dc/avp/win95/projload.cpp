@@ -5132,6 +5132,13 @@ static void TakeShip(char const *file, int record, char const *body, int bytes)
 	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + kShipWhat + "): read, \"" + ship.name + "\", "
 		+ std::to_string(ship.points.size() / 3) + " points, " + std::to_string(triangles) + " triangles, picture " + std::to_string(ship.width)
 		+ " x " + std::to_string(ship.height));
+	// ONE HOME SHIP AT MOST (ship_record.h HomeIndex): a second ship marked as the home is read as not the home, and the log says so
+	if (ship.home == 1 && ShipRecord::HomeIndex(levelShips) >= 0)
+	{
+		ship.home = 0;
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + kShipWhat + "): "" + ship.name + "" is marked as the home, but another ship is: read as not the home");
+	}
+
 	levelShips.push_back(std::move(ship));
 	levelShipRecords.push_back(record);
 }

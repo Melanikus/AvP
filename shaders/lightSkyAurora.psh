@@ -97,37 +97,68 @@ static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 // times wider. A finer noise bends the lines, so they run jagged, as a spark does. Only in pockets (where a slower noise is above
 // Threads.y) do they light, so most of the sky stays dark between them; each pocket flickers on its own (Threads.z). The whole of it
 // crawls slowly: every drift goes round in a circle a whole number of times in the clock's 1000 seconds, so nothing jumps when it comes
-// round. kThreadCellKm: how wide one cell of the noise is on the shell, in km (overhead, 150 km up, about a third of the sky across)
-static const float kThreadCellKm   = 90.0f;
+// round. kThreadCellKm: how wide one cell of the noise is on the shell, in km (overhead, 150 km up, about a thirtieth of the sky across:
+// ten times finer than first drawn, asked 2026-12-14: "Shield should have an electric color be maybe 10x more tiled and not have these
+// gaps/cuts")
+static const float kThreadCellKm   = 9.0f;
 static const float kThreadBend     = 0.22f;   // how far the finer noise bends the lines, in cells
-static const float kThreadGlow     = 5.0f;    // how much wider the glow is than the thread
-static const float kThreadGlowPart = 0.25f;   // how bright the glow is against the thread
+static const float kThreadGlow     = 2.5f;    // how much wider the glow is than the thread
+static const float kThreadGlowPart = 0.6f;    // how bright the glow is against the thread
 static const float kPocketSoft     = 0.12f;   // over how much of the pockets' noise a pocket's edge fades in
+static const float kPocketsKm      = 260.0f;  // how wide one cell of the pockets' noise is, in km: as wide as when the threads were drawn
+                                              // ten times coarser, so a pocket now holds many threads
+static const float kOutsidePockets = 0.35f;   // how bright the threads are outside the pockets, against inside: dimmer, never gone, so
+                                              // the net covers the whole sky with no gaps ("not have these gaps/cuts")
 static const float kRidgeACell     = 3.0f;    // about how much the ridge climbs over one cell, near its top
+static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spans the threads fade, to none at twice that: past it they
+                                              // would be finer than a pixel and only grey the sky
+// THE THREADS' COLOUR: an electric arc's, a hot ice-blue core in an electric blue glow, its own whatever the air (asked 2026-12-14,
+// above; picked that day from three: "2: ice-blue core, blue glow")
+static const float3 kArcCore       = float3(1.60f, 1.85f, 2.00f);
+static const float3 kArcGlow       = float3(0.20f, 0.60f, 1.50f);
+// THE SECOND LAYER (asked 2026-12-14: "Yes, break the grid"). A noise worked out on a grid of cells bends its lines at right angles more
+// often than nature would, along the grid's three ways. A second noise on a grid turned 40 degrees (about a slant way picked so it lines up
+// with none of the first grid's) and a little finer is added to the first, and the threads are drawn where their sum crosses its middle:
+// neither grid's ways show. kTurnedGrid turns a place onto the second grid; kTurnedFiner is how much finer it is
+static const float3x3 kTurnedGrid  = float3x3(0.7828f, -0.4820f, 0.3937f,
+                                              0.5488f, 0.8329f, -0.0715f,
+                                              -0.2935f, 0.2721f, 0.9164f);
+static const float kTurnedFiner    = 1.13f;
 
-// The noise at a place on the shell, 0 to 1: the eight corners of its cell, each a number with no pattern the eye finds (pulsarLook.fxh,
-// BallNoise's sums, with a third whole number mixed in), blended on a smooth curve
+// A number with no pattern the eye finds, 0 to 1, for four corners at once: x and y each corner's, z the same for all four. Each way is
+// first made a fraction of its own (frac of a whole number times a small one), so the numbers stay small and keep their digits however
+// far the place is from the world's middle; then the three are mixed into each other. The idea is Dave Hoskins's "Hash without Sine"
+// (MIT licence); these lines are ours. Every corner is worked out from its own whole numbers only, so the cells on both sides of a face
+// get the same number for it, to the last digit. Until 2026-12-14 the far corners were worked out by adding to the near ones' sum, which
+// rounds differently from the next cell's own sum, and the large products made that last digit a different number: the noise jumped at
+// those faces, and the threads showed straight cuts ("not have these gaps/cuts", asked that day)
+float4 ShieldMix(float4 x, float4 y, float z)
+{
+    float4 mixed = x * (y + 33.33f) + y * (z + 33.33f) + z * (x + 33.33f);
+
+    return frac((x + y + 2.0f * mixed) * (z + mixed));
+}
+
+// The noise at a place on the shell, 0 to 1: the eight corners of its cell, each its number (ShieldMix), blended on a smooth curve
 float ShieldNoise(float3 place)
 {
     float3 corner  = floor(place);
     float3 inside  = place - corner;
     float3 eased   = inside * inside * (3.0f - 2.0f * inside);
-    float4 near    = (corner.x + float4(0.0f, 1.0f, 0.0f, 1.0f)) * 0.1031f + (corner.y + float4(0.0f, 0.0f, 1.0f, 1.0f)) * 0.3713f +
-                     corner.z * 0.2179f;
-    float4 far     = near + 0.2179f;
-    float4 onceN   = frac(near * (near * 53.17f + 13.71f));
-    float4 onceF   = frac(far * (far * 53.17f + 13.71f));
-    float4 nearN   = frac((onceN + near) * (onceN * 71.13f + 31.7f));
-    float4 farN    = frac((onceF + far) * (onceF * 71.13f + 31.7f));
+    float4 x       = frac((corner.x + float4(0.0f, 1.0f, 0.0f, 1.0f)) * 0.1031f);
+    float4 y       = frac((corner.y + float4(0.0f, 0.0f, 1.0f, 1.0f)) * 0.1137f);
+    float2 z       = frac((corner.z + float2(0.0f, 1.0f)) * 0.0973f);
+    float4 nearN   = ShieldMix(x, y, z.x);
+    float4 farN    = ShieldMix(x, y, z.y);
     float  low     = lerp(lerp(nearN.x, nearN.y, eased.x), lerp(nearN.z, nearN.w, eased.x), eased.y);
     float  high    = lerp(lerp(farN.x, farN.y, eased.x), lerp(farN.z, farN.w, eased.x), eased.y);
 
     return lerp(low, high, eased.z);
 }
 
-// How much of the shield's threads' light is where the look meets the shell's middle. there: that place, from the world's middle, one unit
-// long. pixelCells: how many cells of the noise one pixel spans there. 0 to about 1
-float ShieldThreadsAt(float3 there, float pixelCells)
+// How much of the shield's threads' light is where the look meets the shell's middle: .x the threads' cores, .y their glow. there: that
+// place, from the world's middle, one unit long. pixelCells: how many cells of the noise one pixel spans there. Each 0 to about 1
+float2 ShieldThreadsAt(float3 there, float pixelCells)
 {
     // the place in cells, in ways that stay with the pole and the star, not with the camera
     float3 place = float3(dot(there, Noon.xyz), dot(there, PoleSide.xyz), dot(there, Pole.xyz)) * ((SkyUp.w + kMiddleKm) / kThreadCellKm);
@@ -142,19 +173,25 @@ float ShieldThreadsAt(float3 there, float pixelCells)
     float3 fine  = place * 7.3f - crawl * 2.0f;
     // (one noise, pushing along one picked slant way: three, one for each way, cost the card about a hundred of its 512 steps more)
     float3 bend  = (ShieldNoise(fine) - 0.5f) * float3(0.8f, 0.6f, -0.7f);
-    float  ridge = 1.0f - abs(2.0f * ShieldNoise(place + crawl + bend * kThreadBend) - 1.0f);
+    float3 bent  = place + crawl + bend * kThreadBend;
+    float  both  = 0.5f * (ShieldNoise(bent) + ShieldNoise(mul(kTurnedGrid, bent) * kTurnedFiner + 57.1f));
+    // the sum of two noises leans toward its middle, so it is stretched back out (by about how much less two halves spread than one)
+    float  ridge = 1.0f - abs(2.8f * (both - 0.5f));
 
     // the thread and its glow, never thinner than about a pixel, so a far one doesn't sparkle (the ridge climbs about 3 for a cell)
-    float  thin   = max(Threads.x, kRidgeACell * 1.5f * pixelCells);
+    float  thin   = max(Threads.x, kRidgeACell * 0.75f * pixelCells);
     float  thread = smoothstep(1.0f - thin, 1.0f, ridge);
     float  glow   = smoothstep(1.0f - thin * kThreadGlow, 1.0f, ridge);
 
     // the pockets, and each one's flicker (2000 times round in 1000 seconds: twice a second), out of step by its own noise
-    float  pockets = ShieldNoise(place * 0.35f - crawl * 0.5f + 101.3f);
-    float  lit     = smoothstep(Threads.y, Threads.y + kPocketSoft, pockets);
+    float  pockets = ShieldNoise(place * (kThreadCellKm / kPocketsKm) - crawl * 0.5f + 101.3f);
+    float  lit     = lerp(kOutsidePockets, 1.0f, smoothstep(Threads.y, Threads.y + kPocketSoft, pockets));
     float  flicker = 1.0f - Threads.z * (0.5f + 0.5f * sin(clock * kTurnsTo1000 * 2000.0f + pockets * 40.0f));
 
-    return lit * flicker * (thread + kThreadGlowPart * glow * glow);
+    // and fading where a pixel spans too much of a cell (kThreadsFarFrom), toward the horizon
+    float  near    = saturate(2.0f - pixelCells / kThreadsFarFrom);
+
+    return (lit * flicker * near) * float2(thread, kThreadGlowPart * glow * glow);
 }
 
 // How far along the look, in km, it meets the shell heightKm up. rise: how much of the look points up (its dot with up), times the world's
@@ -257,10 +294,12 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 atMiddle   = normalize(SkyUp.xyz * SkyUp.w + ray * AlongTo(rise, kMiddleKm));
     float  pixelCells = length(fwidth(atMiddle)) * ((SkyUp.w + kMiddleKm) / kThreadCellKm);
 
-    // the shield's threads, in the lower edge's colour (white-violet on the shield); none without a shield
+    // the shield's threads, in an arc's colours (kArcCore, kArcGlow); none without a shield
     [branch] if (PoleSide.w > 0.0f)
     {
-        light += Fringe.rgb * (PoleSide.w * ShieldThreadsAt(atMiddle, pixelCells));
+        float2 threads = PoleSide.w * ShieldThreadsAt(atMiddle, pixelCells);
+
+        light += kArcCore * threads.x + kArcGlow * threads.y;
     }
 
     return float4(light * (kBrightness * above), 0.0f);

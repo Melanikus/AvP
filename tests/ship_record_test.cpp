@@ -58,6 +58,7 @@ static ShipRecord::Ship Good()
 	ship.pitch = 100;
 	ship.roll = 18000;
 	ship.apparent = ShipRecord::kDefaultApparent;
+	ship.home = 0;
 	ship.stepMm = 6;
 	ship.width = 32;
 	ship.height = 16;
@@ -94,7 +95,7 @@ static bool Same(ShipRecord::Ship const &a, ShipRecord::Ship const &b)
 	return !memcmp(a.name, b.name, sizeof(a.name)) && a.parent == b.parent && !memcmp(a.parentName, b.parentName, sizeof(a.parentName))
 		&& a.closestKm == b.closestKm && a.farthestKm == b.farthestKm && a.turn == b.turn && a.startAngle == b.startAngle && a.tilt == b.tilt
 		&& a.node == b.node && a.closestAngle == b.closestAngle && a.yaw == b.yaw && a.pitch == b.pitch && a.roll == b.roll
-		&& a.apparent == b.apparent && a.stepMm == b.stepMm && a.width == b.width && a.height == b.height && a.points == b.points
+		&& a.apparent == b.apparent && a.home == b.home && a.stepMm == b.stepMm && a.width == b.width && a.height == b.height && a.points == b.points
 		&& a.corners == b.corners && a.places == b.places && a.palette == b.palette && a.pixels == b.pixels;
 }
 
@@ -135,6 +136,9 @@ static void TestTheReader()
 	Broken(ShipRecord::kVersionAt, (1 << 16) | 1, "newer", "a newer breaking number");
 	Broken(ShipRecord::kVersionAt, -1, "layout", "a version below 0");
 	Broken(ShipRecord::kHeaderBytesAt, 136, "header", "a header shorter than layout 1's");
+	Broken(ShipRecord::kHeaderBytesAt, 140, "header", "a layout 2 header as short as layout 1's");
+	Broken(ShipRecord::kHomeAt, 2, "home", "a home mark of 2");
+	Broken(ShipRecord::kHomeAt, -1, "home", "a home mark below 0");
 	Broken(ShipRecord::kHeaderBytesAt, 141, "header", "a header not a multiple of 4");
 	Broken(ShipRecord::kHeaderBytesAt, 2000000000, "header", "a header past the record");
 	Broken(ShipRecord::kNameAt, 0, "name", "no name");
@@ -204,11 +208,43 @@ static void TestTheReader()
 		std::vector<unsigned char> later = bytes;
 		later.insert(later.begin() + ShipRecord::kHeaderBytes, 12, 0x5A);
 		later.insert(later.end(), 20, 0xA5);
-		StarSystem::PutNumber(later.data(), ShipRecord::kVersionAt, 2);
+		StarSystem::PutNumber(later.data(), ShipRecord::kVersionAt, 3);
 		StarSystem::PutNumber(later.data(), ShipRecord::kHeaderBytesAt, ShipRecord::kHeaderBytes + 12);
 		ShipRecord::Ship newer = {};
 		ShipRecord::Reading const again = ShipRecord::Read(later.data(), (int)later.size(), &newer);
 		Check(again.read && Same(good, newer), std::string("a later layout's longer header and extra bytes are stepped over (") + again.why + ")");
+	}
+
+	// LAYOUT 2: THE HOME MARK. A home ship written and read back; a layout 1 record (its header 140 bytes, no mark) read as not the home
+	{
+		ShipRecord::Ship homeShip = good;
+		homeShip.home = 1;
+		std::vector<unsigned char> const homeBytes = Bytes(homeShip);
+		ShipRecord::Ship homeRead = {};
+		ShipRecord::Reading const homeReading = ShipRecord::Read(homeBytes.data(), (int)homeBytes.size(), &homeRead);
+
+		Check(homeReading.read && homeRead.home == 1 && Same(homeShip, homeRead), "a home ship is written and read back as the home");
+
+		ShipRecord::Ship notAMark = good;
+		notAMark.home = 2;
+		std::vector<unsigned char> none;
+		Check(!ShipRecord::Write(notAMark, &none), "a home mark of 2 is not written");
+
+		std::vector<unsigned char> first = homeBytes;
+		first.erase(first.begin() + ShipRecord::kHomeAt, first.begin() + ShipRecord::kHeaderBytes);
+		StarSystem::PutNumber(first.data(), ShipRecord::kVersionAt, 1);
+		StarSystem::PutNumber(first.data(), ShipRecord::kHeaderBytesAt, ShipRecord::kLayout1HeaderBytes);
+		ShipRecord::Ship firstRead = {};
+		firstRead.home = 7;
+		ShipRecord::Reading const firstReading = ShipRecord::Read(first.data(), (int)first.size(), &firstRead);
+		Check(firstReading.read && firstRead.home == 0 && Same(good, firstRead), std::string("a layout 1 record is read, and is not the home (") + firstReading.why + ")");
+
+		std::vector<ShipRecord::Ship> ships(3, good);
+		Check(ShipRecord::HomeIndex(ships) == -1, "no ship marked: no home ship");
+		ships[1].home = 1;
+		ships[2].home = 1;
+		Check(ShipRecord::HomeIndex(ships) == 1, "two ships marked: the first is the home ship");
+		Check(ShipRecord::HomeIndex(std::vector<ShipRecord::Ship>()) == -1, "no ships: no home ship");
 	}
 
 	// changed and random bytes: left out, or read with every number in its range
@@ -241,7 +277,7 @@ static void TestTheReader()
 		bool fine = points >= 3 && points <= ShipRecord::kMostPoints && got.corners.size() % 3 == 0 && !got.corners.empty()
 			&& got.places.size() == got.corners.size() * 2 && got.pixels.size() == (size_t)got.width * got.height && got.palette.size() == 768
 			&& got.parent >= 0 && got.parent < StarSystem::kMostBodies && got.closestKm >= 1 && got.farthestKm >= got.closestKm && got.turn >= 1
-			&& got.apparent >= 1 && got.apparent <= 4500 && got.stepMm >= 1 && got.stepMm <= ShipRecord::kMostStep;
+			&& got.apparent >= 1 && got.apparent <= 4500 && got.stepMm >= 1 && got.stepMm <= ShipRecord::kMostStep && (got.home == 0 || got.home == 1);
 
 		for (unsigned short corner : got.corners)
 		{
@@ -377,6 +413,50 @@ static void TestTheSums()
 	// its width in the sky: the apparent size far off, its true width close to (a radius of 0.196602 km)
 	Check(fabs(ShipRecord::DrawnDegrees(Good(), 100000.0) - 1.0) < 1e-9, "far off it is drawn at its apparent size, 1 degree");
 	Check(fabs(ShipRecord::DrawnDegrees(Good(), 1.0) - 2.0 * asin(0.196602) * 180.0 / 3.14159265358979) < 1e-6, "1 km off it is drawn at its true width");
+
+	// THE MAP ON A HOME SHIP: at clock 0 the ship is on +x (5000 km from its parent at the system's middle) flying toward +y
+	{
+		StarSystem::System sys = {};
+		sys.pace = 1000;
+		sys.count = 1;
+		sys.bodies[0].used = true;
+		sys.bodies[0].kind = StarSystem::kStar;
+		sys.bodies[0].sizeKm = 1000;
+
+		StarSystem::Way places[StarSystem::kMostBodies] = {};
+		ShipRecord::Ship home = ship;
+		home.parent = 0;
+		home.farthestKm = home.closestKm;
+
+		StarSystem::Ground g = ShipRecord::HomeGroundAt(home, sys, 0, places);
+		Check(Near(g.eye, 5000, 0, 0) && Near(g.up, 1, 0, 0) && Near(g.north, 0, 1, 0) && Near(g.east, 0, 0, -1),
+			"the home ship's ways: up away from the parent, north the way it flies, east to its right");
+		Check(Near(CrossOf(g.east, StarSystem::Times(g.up, -1.0)), g.north.x, g.north.y, g.north.z),
+			"and as the game's world has them: east across down is north");
+
+		places[0] = { 100, 0, 0 };
+		g = ShipRecord::HomeGroundAt(home, sys, 0, places);
+		Check(Near(g.eye, 5100, 0, 0), "the parent off the middle: the eye goes with it");
+		places[0] = { 0, 0, 0 };
+
+		ShipRecord::Ship pitchedUp = home;
+		pitchedUp.pitch = 9000;
+		g = ShipRecord::HomeGroundAt(pitchedUp, sys, 0, places);
+		Check(Near(g.north, 1, 0, 0), "pitch 90: its nose, so north, goes up, away from the parent");
+
+		// the sky from it: the parent is straight under its belly (height -90), the way down; with no body left out
+		StarSystem::InTheSky sky[StarSystem::kMostBodies];
+		g = ShipRecord::HomeGroundAt(home, sys, 0, places);
+		int const seen = StarSystem::SkyFrom(sys, 0, places, g, -1, sky, StarSystem::kMostBodies);
+		Check(seen == 1 && sky[0].body == 0 && fabs(sky[0].height + 90.0) < 0.01, "from the home ship its parent is straight down: height " + std::to_string(seen > 0 ? sky[0].height : 0.0));
+		Check(StarSystem::SkyFrom(sys, 0, places, g, 0, sky, StarSystem::kMostBodies) == 0, "and a body left out is not on the sky");
+
+		// a parent past the system's bodies never reads past the list
+		ShipRecord::Ship lost = home;
+		lost.parent = 9;
+		g = ShipRecord::HomeGroundAt(lost, sys, 0, places);
+		Check(std::isfinite(g.eye.x) && std::isfinite(g.up.y), "a parent that is not in the system gives finite ways");
+	}
 
 	// a motion along the way to the parent (no sideways part at all) still gives three square ways
 	ShipRecord::Facing const odd = ShipRecord::FacingFor(ship, { 1, 0, 0 }, { 1, 0, 0 });

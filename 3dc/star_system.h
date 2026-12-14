@@ -1574,20 +1574,17 @@ namespace StarSystem
 
 	// EVERY BODY ON THE MAP'S SKY at this clock, but the one the map stands on and any the eye would be inside: into out (room of them),
 	// the farthest first, so a body drawn later in that order is nearer and covers the ones behind it. Gives back how many
-	inline int SkyAt(const System &system, int64_t clock, InTheSky *out, int room)
+	// The same from a ground given (a ship as the home: ship_record.h HomeGroundAt) and the body to leave out: the one the eye stands on, or -1
+	// for none (a ship's eye is on no body). places are the bodies' (PlacesAt) at that clock
+	inline int SkyFrom(const System &system, int64_t clock, const Way *places, const Ground &ground, int leaveOut, InTheSky *out, int room)
 	{
-		Way places[kMostBodies];
-
-		PlacesAt(system, clock, places);
-
-		Ground const ground = GroundAt(system, clock, places);
 		int count = 0;
 
 		for (int which = 0; which < system.count && count < room; which++)
 		{
 			Body const &one = system.bodies[which];
 
-			if (!one.used || which == system.standsOn)
+			if (!one.used || which == leaveOut)
 			{
 				continue;
 			}
@@ -1669,6 +1666,15 @@ namespace StarSystem
 		}
 
 		return count;
+	}
+
+	// The sky of the map on its body (the body it stands on left out)
+	inline int SkyAt(const System &system, int64_t clock, InTheSky *out, int room)
+	{
+		Way places[kMostBodies];
+
+		PlacesAt(system, clock, places);
+		return SkyFrom(system, clock, places, GroundAt(system, clock, places), system.standsOn, out, room);
 	}
 
 	// HOW MUCH OF A SUN IS COVERED (ruling 3, 2026-12-07: "a moon in front of a sun dims the map's light by the part it covers"): the part
