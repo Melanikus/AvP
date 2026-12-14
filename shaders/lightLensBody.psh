@@ -201,7 +201,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  length1  = kBeamLength * BeamWay.w + kBodyLeast;
     float  falls    = exp(-outAlong / length1) * (1.0f - smoothstep(kJetEndsFrom * length1, kJetEndsAt * length1, outAlong));
     float  beaming  = 1.0f - kBeaming * clamp(awayNow, -1.0f, 1.0f);
-    float  jetsOn   = step(kBodyLeast, BeamWay.w) * kBeamBright * falls * beaming;
+    // ONLY ON THE HOLE'S SIDE (side; fixed 2026-12-14, asked of "two sets are being drawn (still)"): raw, the place
+    // a look falls on the hole's sky, is the same for a look and its opposite, so without it the beams were drawn a second time half a turn
+    // from the hole, on empty sky. The bend and the shadow were already kept to that side
+    float  jetsOn   = step(kBodyLeast, BeamWay.w) * kBeamBright * falls * beaming * side;
     float3 beams    = jetsOn * (BeamColour.rgb * core + kSheath * (kSheathBright * sheath * (1.0f - core)));
 
     // ---- HIDDEN BEHIND THE HOLE: the shadow, and the gas by its density (lightHole.psh's sums), where this pixel looks
