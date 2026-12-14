@@ -35,6 +35,13 @@ void CustomMaps_Find(void);
 // as the C library's listing gives it), and a file with the same name, size and time isn't read again. Nothing is kept between runs of the
 // game, and playing a map still reads and checks it whole.
 void CustomMaps_StartFinding(void);
+
+// The Custom maps page's choice, kept by the map's name (added 2026-12-14 for the AvP port). The page holds the map it chose as a number in the
+// list, and the list is made again each time the page opens: a map taken away, or added, since the last time moves the numbers, and the number
+// then names another map. This finds the chosen map's name in the list as the page left it, makes the list as CustomMaps_StartFinding does, and
+// gives that map's number in the new list. It gives 0 when the map isn't on it: gone, or changed and not checked yet. And 0 when chosen isn't
+// a number of the list as the page left it.
+int CustomMaps_StartFindingKeeping(int chosen);
 bool CustomMaps_KeepFinding(void);
 bool CustomMaps_StillFinding(void);
 void CustomMaps_CheckAhead(void);

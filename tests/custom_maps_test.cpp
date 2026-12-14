@@ -280,7 +280,7 @@ static Bytes Packed(const Bytes &level)
 
 static const char *const kFiles[] = { "Ab.rif", "A_b.rif", "Gamma.rif", "Delta.rif", "Short.rif", "Huge.rif", "Bigpack.rif", "a.b.rif",
 	"Epsilon.rif", "Zeta.rif", "Eta.rif", "Nomemory.rif", "Nomemory1.rif", "Nomemory2.rif", "Nomemory3.rif", "Nomemory4.rif", "Nomemory5.rif",
-	"Nomemory6.rif" };
+	"Nomemory6.rif", "Aaa.rif", "Bee.rif", "Cee.rif", "Dee.rif" };
 
 // The folder is made beside the program, wherever that is (the program's own path is the first thing it's given), and the test
 // works from inside it, as the game works from inside its own folder.
@@ -714,6 +714,64 @@ static void TestMemoryRunningOut()
 	Check(CustomMaps_Count() == before, "and taken away, they're gone from the next list");
 }
 
+// THE PAGE'S CHOICE, KEPT BY NAME (added 2026-12-14): the page holds its choice as a number, and the list is made again each time it opens,
+// so a map taken away or added since moves the numbers. The choice must stay the map it was.
+static std::string NameAt(int number)
+{
+	char const *const name = CustomMaps_Name(number);
+
+	return name ? name : "(none)";
+}
+
+static void TestTheChoiceKept()
+{
+	puts("The Custom maps page's choice, kept by the map's name:");
+
+	Write("avp_rifs\\Custom\\Bee.rif", Level(false));
+	Write("avp_rifs\\Custom\\Cee.rif", Level(false));
+	Write("avp_rifs\\Custom\\Dee.rif", Level(false));
+	CustomMaps_Find();
+
+	int const cee = CustomMaps_Named("Cee", 4);
+
+	Check(cee >= 0 && CustomMaps_Count() == 5, "five maps listed, Cee among them");
+
+	// the map before the chosen one is taken away: every number after it moves down
+	remove("avp_rifs\\Custom\\Bee.rif");
+	int const afterTakingOne = CustomMaps_StartFindingKeeping(cee);
+
+	Check(NameAt(afterTakingOne) == "Cee", "a map before the chosen one taken away: the choice is still Cee (the number named " + NameAt(afterTakingOne) + ")");
+
+	// a new map comes in before it, and isn't checked yet: the list is partial, and the choice is still Cee
+	Write("avp_rifs\\Custom\\Aaa.rif", Level(false));
+	int const whileChecking = CustomMaps_StartFindingKeeping(afterTakingOne);
+
+	Check(NameAt(whileChecking) == "Cee", "with a new map still being checked, the choice is still Cee (" + NameAt(whileChecking) + ")");
+
+	KeepFindingUntilDone();
+
+	Check(NameAt(CustomMaps_Named("Cee", 4)) == "Cee" && CustomMaps_Count() == 5, "and the new map joins the list when checked");
+
+	// the chosen map itself is taken away
+	int const chosenBeforeTakingIt = CustomMaps_Named("Cee", 4);
+
+	remove("avp_rifs\\Custom\\Cee.rif");
+
+	Check(CustomMaps_StartFindingKeeping(chosenBeforeTakingIt) == 0, "the chosen map taken away: the first map is chosen");
+
+	// a number that isn't one of the list the page left
+	CustomMaps_Find();
+
+	Check(CustomMaps_StartFindingKeeping(-1) == 0 && CustomMaps_StartFindingKeeping(CustomMaps_Count()) == 0 && CustomMaps_StartFindingKeeping(999) == 0,
+	      "a number that isn't one of the list gives the first map");
+
+	remove("avp_rifs\\Custom\\Aaa.rif");
+	remove("avp_rifs\\Custom\\Dee.rif");
+	CustomMaps_Find();
+
+	Check(CustomMaps_Count() == 2, "and the maps taken away are gone from the next list");
+}
+
 int main(int argc, char **argv)
 {
 	HeldBytes_Start(); // first, before any thread starts (held_bytes.h)
@@ -730,6 +788,7 @@ int main(int argc, char **argv)
 	TestThePageList();
 	TestTheMenusClosing();
 	TestMemoryRunningOut();
+	TestTheChoiceKept();
 
 	Check(!CustomMaps_Playing(), "nothing is being played until a map is started");
 	CustomMaps_SetPlaying(true);

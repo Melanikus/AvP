@@ -540,6 +540,13 @@ void CustomMaps_StartFinding(void)
 	std::sort(customMaps.begin(), customMaps.end(), ByName);
 }
 
+int CustomMaps_StartFindingKeeping(int chosen)
+{
+	CustomMaps_StartFinding();
+
+	return chosen >= 0 && chosen < CustomMaps_Count() ? chosen : 0;
+}
+
 bool CustomMaps_KeepFinding(void)
 {
 	std::vector<CustomMapCheck> const taken = checker.TakeTheChecks();
