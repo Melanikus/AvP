@@ -910,8 +910,8 @@ namespace SunSums
 	//   - ownLight: how much of the sky's light is the cargo's own glow. A sky that only scatters its star's light takes the
 	//     star's tint (SkyUnder), so under a red dwarf every such sky leans red. A glow powder turns the light it soaks up into its
 	//     own colour, whatever the star's. Real, for the powders named for it.
-	//   - afterglow: how much of the day's sky still glows just after the star has set, fading as it sinks further. Real for the
-	//     glow-in-the-dark powders; how long it lasts here is picked.
+	//   - afterglow: how much of the day's sky still glows just after the star has set, fading as it sinks further, with a long tail
+	//     (A GLOWING AIR'S LONG TAIL). Real for the glow-in-the-dark powders; how long it lasts here is picked.
 	//   - sparkle: grains of the sky twinkling, as a crystal that turns one hard ray into one flash of light would. Picked.
 	//   - iridescence: rings of changing colour in the banks near the star, as thin clouds of even droplets really show. Picked
 	//     for which cargoes have it.
@@ -993,15 +993,25 @@ namespace SunSums
 		return CargoOf(-1);
 	}
 
-	// How many degrees under the horizon the star sinks for an afterglow to fall to about a third, and how bright a full afterglow
-	// starts, as a share of the day's sky: both picked
+	// A GLOWING AIR'S LONG TAIL (asked 2026-12-14: "can we make the ZnS and other "glowing" atmospheres glow longer ?"). A glow powder
+	// does not fade as a fire's embers cool, by the same share every minute, which would leave nothing within the hour: it falls fast at
+	// first and then ever more slowly, so a glow-in-the-dark star on a ceiling still shows at three in the morning. That is real: the
+	// light comes from charges the day's light parted, and each glows when it meets another, so the fewer are left the slower they meet.
+	// The share left after x is then 1 / (1 + x / L), where L is how long it takes to fall to half. Both fades below take that shape: the
+	// sky after sunset, with x the degrees the star has sunk and L kAfterglowLasts, and the glow held between a pulsar's flashes
+	// (GlowHeld). Until 2026-12-14 both fell as exp(-x / L), which starts falling as fast but leaves a twentieth at 3 L where this
+	// leaves a quarter.
+	// How many degrees under the horizon the star sinks for an afterglow to fall to half, and how bright a full afterglow starts, as a
+	// share of the day sky: both picked
 	float const kAfterglowLasts = 30.0f;
 	float const kAfterglowBright = 0.5f;
 
 	// A GLOW THAT EACH FLASH REINFORCES (asked for 2026-12-06: "a glow with time to decay that it reinforces"). Under a pulsar a
 	// plain sky goes bright and dark with the star. A sky whose cargo has an afterglow holds its light: each flash lifts the glow
-	// to the flash, and between flashes it fades in its own time, to about a third in kGlowHolds seconds for a full afterglow
-	// and sooner for a lesser one, so the next flash adds to what is left. held is the glow so far and pulse the star's light
+	// to the flash, and between flashes it fades in its own time, with a glowing air's long tail (A GLOWING AIR'S LONG TAIL): from a
+	// full flash to half in kGlowHolds seconds for a full afterglow, sooner for a lesser one, so the next flash adds to what is left.
+	// The fall is worked out from the glow held so far: held / (1 + held x seconds / the time), so the same glow falls the same way
+	// whether the frames come often or seldom. held is the glow so far and pulse the star's light
 	// now, 0 to 1 each; seconds is how long since held was worked out. With no afterglow, or a time that is no number or under
 	// 0, the sky just follows the star. Real for glow powders; the time is picked.
 	float const kGlowHolds = 2.5f;
@@ -1013,7 +1023,8 @@ namespace SunSums
 			return pulse;
 		}
 
-		float const faded = ((held > 1.0f) ? 1.0f : held) * expf(-seconds / (kGlowHolds * ((afterglow > 1.0f) ? 1.0f : afterglow)));
+		float const was = (held > 1.0f) ? 1.0f : held;
+		float const faded = was / (1.0f + was * seconds / (kGlowHolds * ((afterglow > 1.0f) ? 1.0f : afterglow)));
 
 		return (pulse > faded) ? pulse : faded;
 	}
@@ -1049,10 +1060,12 @@ namespace SunSums
 		SkyUnder(lit, height, air.daySky, sky);
 
 		// the afterglow: the sky is never darker than this share of its day sky, the same share while the star is up and less as it
-		// sinks under the horizon. It holds at every height, so the dusk sky stops darkening at it and nothing jumps as the star sets.
+		// sinks under the horizon, with a long tail (A GLOWING AIR'S LONG TAIL). It holds at every height, so the dusk sky stops
+		// darkening at it and nothing jumps as the star sets.
 		if (does.afterglow * shows > 0.0f)
 		{
-			float const left = does.afterglow * shows * kAfterglowBright * expf(((height < 0.0f) ? height : 0.0f) / kAfterglowLasts);
+			float const sunk = (height < 0.0f) ? -height : 0.0f;
+			float const left = does.afterglow * shows * kAfterglowBright / (1.0f + sunk / kAfterglowLasts);
 
 			for (int colour = 0; colour < 3; colour++)
 			{
