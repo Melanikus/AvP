@@ -240,6 +240,50 @@ static Bytes GoodDds(uint32_t side)
 	return file;
 }
 
+// A picture's DXT5 bytes at w x h, every copy down to 1 x 1 (each side halved, never under 1; a copy under 4 still a whole block of 16). Summed
+// here on its own, not with the reader's sums, so the reader's numbers are checked against it
+static uint64_t WrapBytes(uint32_t width, uint32_t height)
+{
+	uint64_t bytes = 0;
+
+	for (uint32_t w = width, h = height; ; w = (w > 1) ? w / 2 : 1, h = (h > 1) ? h / 2 : 1)
+	{
+		bytes += (uint64_t)((w + 3) / 4) * ((h + 3) / 4) * 16;
+
+		if (w == 1 && h == 1)
+		{
+			return bytes;
+		}
+	}
+}
+
+// A good wrap, width across and half that down, as tools/rimpng's toplanet makes one
+static Bytes GoodWrap(uint32_t width)
+{
+	uint32_t const height = width / 2;
+	Bytes file((size_t)kReliefMapDdsHeadingBytes + (size_t)WrapBytes(width, height), 0);
+	memcpy(&file[0], "DDS ", 4);
+	Put32(file, 4, 124);
+	Put32(file, 8, 0x000A1007);
+	Put32(file, 12, height);
+	Put32(file, 16, width);
+	Put32(file, 28, ReliefMap_Levels(width));
+	Put32(file, 76, 32);
+	Put32(file, 80, 4);
+	memcpy(&file[84], "DXT5", 4);
+	Put32(file, 108, 0x00401008);
+
+	uint32_t number = width * 2654435761u;
+
+	for (size_t i = kReliefMapDdsHeadingBytes; i < file.size(); i++)
+	{
+		number = number * 1664525u + 1013904223u;
+		file[i] = (uint8_t)(number >> 24);
+	}
+
+	return file;
+}
+
 static char const *Problem(Bytes const &file, uint32_t *side = 0)
 {
 	uint32_t ignored = 0;
@@ -325,63 +369,115 @@ static void CheckTheFile()
 {
 	printf("The file:\n");
 
-	Check(kPlanetPictureMostFileBytes == kReliefMapDdsHeadingBytes + ReliefMap_DxtBytes(kPlanetPictureLargestSide), "the most bytes are the heading and every copy of a 1024 picture: "
-		+ std::to_string(kPlanetPictureMostFileBytes));
+	// A PICTURE WORN ROUND A BALL (skyBodyLook.fxh BodyWears) is laid out by longitude across and latitude down: twice as wide as high. Ours
+	// (2026-12-14): 4 x 2 to 2048 x 1024, so the largest with its copies is the most a file may be, read before a byte of it is
+	Check(kPlanetPictureMostFileBytes == kReliefMapDdsHeadingBytes + WrapBytes(2048, 1024) && kPlanetPictureMostFileBytes == 2796368,
+		"the most bytes are the heading and every copy of a 2048 x 1024 picture: " + std::to_string(kPlanetPictureMostFileBytes));
 
-	for (uint32_t side = 4; side <= 1024; side *= 2)
+	for (uint32_t width = 4; width <= 2048; width *= 2)
 	{
 		uint32_t found = 0;
-		Bytes const file = GoodDds(side);
-		Check(Problem(file, &found) == 0 && found == side, "a good one " + std::to_string(side) + " a side is taken");
+		Bytes const file = GoodWrap(width);
+		Check(Problem(file, &found) == 0 && found == width, "a good one " + std::to_string(width) + " x " + std::to_string(width / 2) + " is taken");
 	}
 
-	char const *const kTooLong = "it's longer than a planet's picture can be: 1024 x 1024 with its smaller copies is the largest, 1398256 bytes";
+	char const *const kTooLong = "it's longer than a planet's picture can be: 2048 x 1024 with its smaller copies is the largest, 2796368 bytes";
 
-	CheckRefused(GoodDds(2048), kTooLong, "a good one 2048 a side, for its size alone");
+	CheckRefused(GoodWrap(4096), kTooLong, "a good one 4096 x 2048, for its size alone");
 	Check(PlanetPicture_CheckSize(kPlanetPictureMostFileBytes) == 0, "the size alone: the most bytes may be read");
 	Check(PlanetPicture_CheckSize(kPlanetPictureMostFileBytes + 1) && std::string(PlanetPicture_CheckSize(kPlanetPictureMostFileBytes + 1)) == kTooLong, "and a byte more may not");
 	Check(PlanetPicture_CheckSize(0xFFFFFFFFFFFFFFFFull) && std::string(PlanetPicture_CheckSize(0xFFFFFFFFFFFFFFFFull)) == kTooLong, "nor the most a size can say");
 
-	Bytes file = GoodDds(1024);
+	Bytes file = GoodWrap(2048);
 	file.push_back(0);
-	CheckRefused(file, kTooLong, "a good 1024 with a byte after it, for its size alone");
+	CheckRefused(file, kTooLong, "a good 2048 x 1024 with a byte after it, for its size alone");
 
-	file = GoodDds(4);
-	Put32(file, 12, 4096);
-	Put32(file, 16, 4096);
-	CheckRefused(file, "its side is over 1024", "a heading that says 4096");
+	// the shape: twice as wide as high, a power of two across, 4 to 2048
+	CheckRefused(GoodDds(64), "it isn't twice as wide as it is high", "a square one, 64 x 64");
 
-	file = GoodDds(4);
+	file = GoodWrap(64);
+	Put32(file, 12, 16);
+	CheckRefused(file, "it isn't twice as wide as it is high", "64 across and 16 down");
+
+	file = GoodWrap(64);
+	Put32(file, 12, 64);
+	Put32(file, 16, 32);
+	CheckRefused(file, "it isn't twice as wide as it is high", "32 across and 64 down: higher than wide");
+
+	file = GoodWrap(64);
+	Put32(file, 12, 24);
+	Put32(file, 16, 48);
+	CheckRefused(file, "its width isn't a power of two", "48 x 24");
+
+	file = GoodWrap(4);
+	Put32(file, 12, 1);
+	Put32(file, 16, 2);
+	CheckRefused(file, "it's under 4 across", "2 x 1");
+
+	file = GoodWrap(4);
+	Put32(file, 12, 0);
+	Put32(file, 16, 0);
+	CheckRefused(file, "it's under 4 across", "0 x 0");
+
+	file = GoodWrap(4);
 	Put32(file, 12, 2048);
-	Put32(file, 16, 2048);
-	CheckRefused(file, "it doesn't have the full set of smaller copies", "a heading that says 2048, in a short file: its copies are wrong for it");
+	Put32(file, 16, 4096);
+	CheckRefused(file, "it's over 2048 across", "a heading that says 4096 x 2048");
+
+	file = GoodWrap(4);
+	Put32(file, 12, 0x80000000u);
+	Put32(file, 16, 0);
+	CheckRefused(file, "it's under 4 across", "a heading whose height is twice nothing, 2^31: its width 0 can't be twice it");
+
+	file = GoodWrap(4);
+	Put32(file, 12, 512);
+	Put32(file, 16, 1024);
+	CheckRefused(file, "it doesn't have the full set of smaller copies", "a heading that says 1024 x 512, in a short file: its copies are wrong for it");
+
+	file = GoodWrap(4);
+	Put32(file, 12, 512);
+	Put32(file, 16, 1024);
+	Put32(file, 28, ReliefMap_Levels(1024));
+	CheckRefused(file, "it isn't exactly as long as its heading says", "and with its count of copies right, the file is too short for it");
 
 	// the relief maps' checks, with their words, which are the same here
 	CheckRefused(Bytes(), "it's shorter than its heading", "no bytes");
-	Bytes const four = GoodDds(4);
+	Bytes const four = GoodWrap(4);
 	CheckRefused(Bytes(four.begin(), four.begin() + 127), "it's shorter than its heading", "127 bytes of a heading");
 
-	file = GoodDds(64);
+	file = GoodWrap(64);
 	file[0] = 'X';
 	CheckRefused(file, "it doesn't start the way a DDS file does", "a first letter changed");
 
-	file = GoodDds(64);
+	file = GoodWrap(64);
+	Put32(file, 4, 123);
+	CheckRefused(file, "its heading isn't laid out as a DDS heading is", "a heading's own size of 123");
+
+	file = GoodWrap(64);
 	memcpy(&file[84], "DXT1", 4);
 	CheckRefused(file, "it isn't DXT5", "DXT1");
 
-	file = GoodDds(64);
-	Put32(file, 12, 32);
-	CheckRefused(file, "it isn't square", "64 across and 32 down");
+	file = GoodWrap(64);
+	Put32(file, 80, 0x40);
+	CheckRefused(file, "it isn't DXT5", "its format said as plain pixels, not as four letters");
 
-	file = GoodDds(64);
+	file = GoodWrap(64);
 	Put32(file, 112, 0x200);
 	CheckRefused(file, "it's a cube or a volume, not a flat picture", "a cube");
 
-	file = GoodDds(64);
+	file = GoodWrap(64);
+	Put32(file, 24, 2);
+	CheckRefused(file, "it's a cube or a volume, not a flat picture", "a volume 2 deep");
+
+	file = GoodWrap(64);
 	Put32(file, 28, 1);
 	CheckRefused(file, "it doesn't have the full set of smaller copies", "no smaller copies");
 
-	file = GoodDds(64);
+	file = GoodWrap(64);
+	Put32(file, 28, 0);
+	CheckRefused(file, "it doesn't have the full set of smaller copies", "a count of 0 copies");
+
+	file = GoodWrap(64);
 	file.pop_back();
 	CheckRefused(file, "it isn't exactly as long as its heading says", "a byte short");
 }
