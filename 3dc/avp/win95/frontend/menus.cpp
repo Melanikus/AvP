@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-14 for the AvP port:
+//   the Custom maps page's last choice stays the map it was, by its name, when the list is made again (CustomMaps_StartFindingKeeping)
 // Modified 2026-12-12 for the AvP port:
 //   the Custom maps page comes up at once and its list fills while it is up (custom_maps.h, THE LIST MADE WHILE THE PAGE IS UP); before,
 //   the page stood still while every map was read, 1.9 s with 207 maps, each time it opened; and the maps are checked from the moment
@@ -2704,7 +2706,8 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 		{
 			// Found afresh each time the page opens, so a map added while the game runs shows up. The page comes up at once: the maps
 			// checked before are listed now, and the rest join the list as they're checked (CustomMapsPage_Frame)
-			CustomMaps_StartFinding();
+			// The last choice stays the map it was, found by its name (a map taken away or added since moves the numbers)
+			CustomMapToPlay = CustomMaps_StartFindingKeeping(CustomMapToPlay);
 			MakeTheCustomMapRow();
 
 			AVPMENU_ELEMENT *const mapRow = &AvPMenus.MenuElements[0];

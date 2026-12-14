@@ -3,6 +3,7 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   the largest file listed is the largest the level loader reads, one number for both (level_file_sum.h)
 // Modified 2026-12-14 for the AvP port:
+//   the page's choice is kept by the map's name, not its number, as the list is made again (CustomMaps_StartFindingKeeping)
 //   a map the game has no memory to read is left out, with a line in the log, and never ends the game: the maps are read at each main-menu
 //   start now, on a thread of their own, where a failure nothing catches ends the program (CheckTheMap, CustomMapsChecker::Run); and the
 //   file and the unpacked bytes the reader held are let go however it ends, a failure for want of memory included (ReadLevel)
@@ -542,9 +543,15 @@ void CustomMaps_StartFinding(void)
 
 int CustomMaps_StartFindingKeeping(int chosen)
 {
+	// The chosen map's name, in the list as the page left it: StartFinding makes the list again
+	char const *const left = CustomMaps_Name(chosen);
+	std::string const name = left ? left : "";
+
 	CustomMaps_StartFinding();
 
-	return chosen >= 0 && chosen < CustomMaps_Count() ? chosen : 0;
+	int const place = name.empty() ? -1 : CustomMaps_Named(name.c_str(), name.size() + 1);
+
+	return place >= 0 ? place : 0;
 }
 
 bool CustomMaps_KeepFinding(void)
