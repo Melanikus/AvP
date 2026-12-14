@@ -2109,8 +2109,8 @@ bool SunLight_HidesTheStars();
 
 // How much of the level's stars show this moment, 0 to 1. All of them with the sun off, under a black hole, and under a star whose own
 // share is a quarter or less (SunLight_SetSkyLeft: that little light is a night). Else by one sum (2026-12-14, eclipse_sums.h THE NIGHT
-// SKY'S STARS COME OUT): none by day, coming out as the dusk's light goes and all of them 3 degrees under, and in the day only behind a
-// body many times wider than the star, deep enough. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright, times what
+// SKY'S STARS COME OUT): none by day, coming out as the dusk's light goes and all of them 3 degrees under, and in the day only once a
+// star is whole behind a body and 5% of its radius further in, more as it goes deeper. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright, times what
 // the air lets through (d3d_render.cpp, SkyLook_StarsShown; SunLight_StarsThroughTheAir).
 float SunLight_StarsShow();
 
