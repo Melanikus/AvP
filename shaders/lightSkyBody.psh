@@ -75,6 +75,7 @@ float4 AirClear   : register(c24);    // its air's clear sky's colour; .w 1 for 
 float4 AirLoss    : register(c25);    // what one thickness of its air takes of red, green and blue; .w what its haze lets through
 float4 Clouds     : register(c26);    // its clouds' colour; .w 1 when it has a clouds' picture on s5
 float4 AirMore    : register(c27);    // .x how far its clouds have gone round east (its wind), .y how bright its haze's halo is
+float4 HaloLook   : register(c28);    // its halo's colour, and (.w) how far it reaches in its radii (added 2026-12-14: sun_light.h HaloLookOf)
 
 // How much of a body the sky's light in front of it hides by day: all of it. The sky's light by day is the air's own glow between the eye
 // and the body, and behind the body is only dark space, so a body takes nothing of the sky away: its dark side is the sky's own colour, as
@@ -120,7 +121,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 light = BodyLook(onDisc, fromMiddle, inside);
 
     // its picture, its air, its clouds and its halo (above): its air over its disc, its halo round it
-    light = BodyWears(light, onDisc, fromMiddle, inside, 1.0f, 1.0f, WrapMiddle, WrapEast, BodyWrap, CloudWrap, AirClear, AirLoss, Clouds, AirMore);
+    light = BodyWears(light, onDisc, fromMiddle, inside, 1.0f, 1.0f, WrapMiddle, WrapEast, BodyWrap, CloudWrap, AirClear, AirLoss, Clouds, AirMore, HaloLook);
 
     // what is behind it hidden: all of it at night, less by day; and all of it, day or night, where its own drawn disc is in front of the
     // sun's (here.hideStar, skyBody.fxh), its soft edge too. By day its face there shows the sky: lightSkyEclipse.psh adds it (underBody)

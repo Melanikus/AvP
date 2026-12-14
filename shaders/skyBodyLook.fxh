@@ -91,14 +91,15 @@ float3 BodyUnderAir(float3 ground, float shade, float toEye, float cloud, float4
 // The numbers, each 0 for none: wrapMiddle and wrapEast the ways its picture's middle column and a quarter turn east of it face, on its face
 // (.w of the first 1 when it has a picture on bodyWrap); airClear its air's clear sky's colour (.w 1 for an air); airLoss what one thickness
 // of the air takes and (.w) what its haze lets through; clouds their colour (.w 1 with a clouds' picture on cloudWrap); airMore.x how far
-// its clouds have gone round east, airMore.y how bright its haze's halo is. The pictures: longitude across from -180 degrees at the left
-// edge, the north pole at the top, read WRAP across and CLAMP down.
-// THE SLIGHTEST HALO (2026-12-14; relayed that day: "if the air is foggy like we see from the ground add the slightest foggy halo"): out to
-// kHaloReach of its radius. Ours, picked for the proof
-static const float kHaloReach = 1.12f;
+// its clouds have gone round east, airMore.y how bright its haze's halo is; haloLook its halo's colour (.rgb) and how far it reaches, in its
+// radii (.w, over 1 for a halo). The pictures: longitude across from -180 degrees at the left edge, the north pole at the top, read WRAP
+// across and CLAMP down.
+// ITS HALO (2026-12-14; relayed that day: "if the air is foggy like we see from the ground add the slightest foggy halo", then "our shader
+// creates actual fog right, that should be scaled down and reflect on the planets"): the air's own fog, as the ground's haze is, scaled down
+// to its ball: its colour, its reach and its brightness from the air's thickness (sun_light.h SunSums::HaloLookOf, THE HALO OF ITS AIR)
 
 float3 BodyWears(float3 look, float2 onDisc, float fromMiddle, float inside, float airOn, float haloOn, float4 wrapMiddle, float4 wrapEast,
-    sampler2D bodyWrap, sampler2D cloudWrap, float4 airClear, float4 airLoss, float4 clouds, float4 airMore)
+    sampler2D bodyWrap, sampler2D cloudWrap, float4 airClear, float4 airLoss, float4 clouds, float4 airMore, float4 haloLook)
 {
     // A PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port, a proof): a planet or a moon that wears one shows its picture at the
     // place on the ball this pixel sees, instead of its colour (and a giant's bands), lit as BodyLook lights a ball: the side facing its
@@ -139,11 +140,11 @@ float3 BodyWears(float3 look, float2 onDisc, float fromMiddle, float inside, flo
 
     colour = BodyUnderAir(colour, shade, toEye, cloud, air, airLoss, clouds.rgb);
 
-    // THE SLIGHTEST HALO (above): outside the disc only, in the glow part, fading to nothing at kHaloReach, lit as the rim below it is
-    float  past    = saturate((fromMiddle - 1.0f) / (kHaloReach - 1.0f));
+    // ITS HALO (above): outside the disc only, in the glow part, fading to nothing at its reach (haloLook.w), lit as the rim below it is
+    float  past    = saturate((fromMiddle - 1.0f) / max(haloLook.w - 1.0f, 0.0001f));
     float3 rim     = float3(onDisc.x, -onDisc.y, 0.0f) / max(fromMiddle, 0.0001f);
     float  rimLit  = BodyLight.w + (1.0f - BodyLight.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, dot(rim, BodyLight.xyz));
-    float  halo    = airMore.y * (1.0f - past) * (1.0f - past) * (1.0f - inside) * haloOn * (1.0f - BodyUp.w) * step(0.5f, airClear.w);
+    float  halo    = airMore.y * (1.0f - past) * (1.0f - past) * (1.0f - inside) * haloOn * (1.0f - BodyUp.w) * step(0.5f, airClear.w) * step(1.0001f, haloLook.w);
 
-    return colour + airClear.rgb * BodyAcross.w * rimLit * halo;
+    return colour + haloLook.rgb * BodyAcross.w * rimLit * halo;
 }
