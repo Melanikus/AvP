@@ -1752,6 +1752,96 @@ bool SunLight_PulsarTurnedOf(int body, float *turned)
 	return drawn;
 }
 
+// WHAT THE LAST FRAME'S SKY DID (SunLight_SeenWords): every body the sky placed, its place in the sky's own frame and as the camera sees its way
+// (x across, y up, z ahead), and whether a pass drew it. Made when a frame's sky begins (SeeTheSky), marked by the passes (SeenDrawn)
+struct SeenBody
+{
+	int body;
+	std::string name;
+	const char *kind;       // "", " (sun)" or " (pulsar)"
+	double bearing, height; // in the sky's frame
+	float way[3];           // in the camera's space, one unit long
+	bool drawn;
+};
+
+static std::vector<SeenBody> seenBodies;
+static double seenHours = 0.0;
+
+static void SeeTheSky(const float *view)
+{
+	seenBodies.clear();
+	seenHours = systemHours;
+
+	for (int which = 0; systemOn && which < systemSkyCount && seenBodies.size() < (size_t)StarSystem::kMostBodies; which++)
+	{
+		StarSystem::InTheSky const &sky = systemSky[which];
+
+		if (sky.body < 0 || sky.body >= systemNow.count || sky.body >= StarSystem::kMostBodies)
+		{
+			continue;
+		}
+
+		StarSystem::Body const &one = systemNow.bodies[sky.body];
+		SeenBody seen = {};
+
+		seen.body = sky.body;
+		seen.name.assign(one.name, strnlen(one.name, sizeof(one.name)));
+
+		// a double quote made a single one (the state line quotes a field with double quotes)
+		for (char &c : seen.name)
+		{
+			c = (c == '"') ? '\'' : c;
+		}
+
+		seen.kind = (sky.body == systemSun) ? " (sun)" : IsSkyPulsar(sky.body) ? " (pulsar)" : "";
+		seen.bearing = sky.bearing;
+		seen.height = sky.height;
+		SunSums::WayToSunForCamera(view, sky.way, seen.way);
+		seenBodies.push_back(seen);
+	}
+}
+
+static void SeenDrawn(int body)
+{
+	for (SeenBody &seen : seenBodies)
+	{
+		seen.drawn = seen.drawn || seen.body == body;
+	}
+}
+
+char const *SunLight_SeenWords()
+{
+	static std::string words;
+	char line[240];
+
+	_snprintf_s(line, sizeof(line), _TRUNCATE, "hour %.2f", seenHours);
+	words = line;
+
+	for (SeenBody const &seen : seenBodies)
+	{
+		float const across = seen.way[0], up = seen.way[1], ahead = seen.way[2];
+		char inView[80];
+
+		if (!(ahead > 0.0f))
+		{
+			_snprintf_s(inView, sizeof(inView), _TRUNCATE, "behind");
+		}
+		else
+		{
+			double const right = atan2((double)across, (double)ahead) / StarSystem::kDegree;
+			double const high = atan2((double)up, sqrt((double)across * (double)across + (double)ahead * (double)ahead)) / StarSystem::kDegree;
+
+			_snprintf_s(inView, sizeof(inView), _TRUNCATE, "%.1f right %.1f up", right, high);
+		}
+
+		_snprintf_s(line, sizeof(line), _TRUNCATE, "; %s%s bearing %.2f height %.2f, %s, %s", seen.name.c_str(), seen.kind, seen.bearing, seen.height, inView,
+			seen.drawn ? "drawn" : "not drawn");
+		words += line;
+	}
+
+	return (!systemOn || seenBodies.empty()) ? "none" : words.c_str();
+}
+
 char const *SunLight_PulsarsWords()
 {
 	static std::string words;
@@ -3133,6 +3223,11 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			continue;
 		}
 
+		if (part != 3)
+		{
+			SeenDrawn(sky.body);
+		}
+
 		// a way on its face: across, up, and toward the eye
 		auto onFace = [&](const float *w, float *out)
 		{
@@ -4141,6 +4236,11 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	if (systemOn)
 	{
 		PlaceTheSunNow();
+
+		float seenView[12];
+
+		ToyShadows_ViewMatrix(seenView);
+		SeeTheSky(seenView);   // what this frame does is said by SunLight_SeenWords
 		starsSky.made = otherStarsLight && SkyPictureForTheStars(device, starsSky.numbers, &starsSky.picture);
 	}
 
@@ -4166,6 +4266,7 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	if (sunDrawn)
 	{
 		PixelLights_AddSun(device, depth, shadowPicture, skyPicture, numbers, SunLight_SkyLook());
+		SeenDrawn(systemSun);
 	}
 
 	if (pulsarLensThisFrame)
