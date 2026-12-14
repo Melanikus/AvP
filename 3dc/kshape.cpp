@@ -5348,6 +5348,15 @@ int SkyColour_R = 200;
 int SkyColour_G = 200;
 int SkyColour_B = 200; 
 
+// THE CLOUDS TAKE THE SKY'S COLOUR (added 2026-12-14 for the AvP port, the pick relayed that day: "Air's colour, any star"; asked: "the
+// clouds are white when not illuminated, shouldn't they just reflect the atmosphere color?"). While a sun is up, under any kind of star,
+// the clouds are drawn in the colour the sky has this moment (sun_light.h SunLight_SkyFill: by day, at night, in a pulsar's flash, with
+// what the air's afterglow holds), so they go dark when nothing lights them. With no sun they keep the level's own colour, as in 1999.
+// Made once a frame (RenderSky); cloudsFromTheSky says which it is, since the sky's colour already holds what a body in front of the sun
+// takes (the level's colour is dimmed by SunLight_CloudsLeft instead)
+static int cloudColour[3] = { 200, 200, 200 };
+static bool cloudsFromTheSky = false;
+
 // One corner of the sky's colour and how much it shows: the sky's colour in a plain view, green through the image intensifier, blue in
 // the predator's modes, as the game has always had it (made one function 2026-12-06 for the AvP port, for the dome below)
 static void SkyCornerColour(RENDERVERTEX *corner, int alpha)
@@ -5355,9 +5364,9 @@ static void SkyCornerColour(RENDERVERTEX *corner, int alpha)
 	switch (CurrentVisionMode) {
 		default:
 		case VISION_MODE_NORMAL: {
-			corner->R = SkyColour_R;
-			corner->G = SkyColour_G;
-			corner->B = SkyColour_B;
+			corner->R = cloudColour[0];
+			corner->G = cloudColour[1];
+			corner->B = cloudColour[2];
 			break;
 		}
 
@@ -5534,7 +5543,7 @@ static void RenderSkyAsADome(POLYHEADER *header)
 		int64_t const vHeld = (int64_t)((uint32_t)v[o] & kSkyDriftHeld);
 
 		// (the clouds' own share: in a day eclipse, as at dusk once the stars are out; sun_light.h THE SKY'S CLOUDS IN A DAY ECLIPSE)
-		float const skyLeft = SunLight_CloudsLeft();
+		float const skyLeft = cloudsFromTheSky ? 1.0f : SunLight_CloudsLeft();
 
 		for (int c = 0; c < kDomeCorners; c++)
 		{
@@ -5566,6 +5575,20 @@ void RenderSky(void)
 			dv[i] = (((FastRandom() & 65535) - 32768) * (i + 1)) * 8;
 		}
 		skySetup = true;
+	}
+
+	// the clouds' colour this frame (THE CLOUDS TAKE THE SKY'S COLOUR, above)
+	cloudsFromTheSky = SunLight_IsOn();
+
+	if (cloudsFromTheSky)
+	{
+		SunLight_SkyFill(cloudColour);
+	}
+	else
+	{
+		cloudColour[0] = SkyColour_R;
+		cloudColour[1] = SkyColour_G;
+		cloudColour[2] = SkyColour_B;
 	}
 
 	// disable z-writes
