@@ -752,6 +752,10 @@ static bool holeAsked = false;
 // when a system without one is put on, and never when the level's own sun record asked for it (SunLight_SetHole takes it as its own)
 static bool holeByRecord = false;
 
+// The light on the clouds under a black hole, red green blue, 0 to 255 each (sun_light.h, THE CLOUDS UNDER A BLACK HOLE): made each frame
+// with the sky's look (SunLight_ForThisFrame), given by SunLight_CloudLight
+static int holeCloudLight[3] = { 0, 0, 0 };
+
 float SunLight_CloudsLeft()
 {
 	// covered: dimmed by the light the covers leave, back up to none taken as the stars come out (sun_light.h, THE SKY'S CLOUDS IN A DAY
@@ -828,6 +832,42 @@ void SunLight_SkyFill(int *sky)
 		// pulsar the held flash above is that share
 		sky[colour] = (int)((float)sky[colour] * glowHeld * (lonePulsar ? 1.0f : AirColourLeft()));
 	}
+}
+
+// The light the clouds were last given, for the probe (SunLight_CloudLightWords)
+static int cloudLightGiven[3] = { 0, 0, 0 };
+static bool cloudLightFromHole = false;
+
+void SunLight_CloudLight(int *light)
+{
+	cloudLightFromHole = holeAsked;
+
+	if (holeAsked)
+	{
+		// under a black hole its sky is black (AirColourLeft): the clouds are seen in its gas's glow (sun_light.h, THE CLOUDS UNDER A BLACK HOLE)
+		for (int colour = 0; colour < 3; colour++)
+		{
+			light[colour] = holeCloudLight[colour];
+		}
+	}
+	else
+	{
+		SunLight_SkyFill(light);
+	}
+
+	for (int colour = 0; colour < 3; colour++)
+	{
+		cloudLightGiven[colour] = light[colour];
+	}
+}
+
+char const *SunLight_CloudLightWords()
+{
+	static char words[80];
+
+	_snprintf_s(words, sizeof(words), _TRUNCATE, "from the %s %d %d %d", cloudLightFromHole ? "hole's gas" : "sky", cloudLightGiven[0],
+		cloudLightGiven[1], cloudLightGiven[2]);
+	return words;
 }
 
 const float *SunLight_SkyLook()
@@ -2255,6 +2295,17 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// a ship as the home has no horizon: what the shader adds at the horizon, in full under it (sunPass.fxh, THE HORIZON), would fill all of the sky
 		// under the ship with the star's colour, a flat fill in front of everything under it
 		float const horizonLeft = (HomeShipNow() >= 0) ? 0.0f : 1.0f;
+
+		// the clouds under a black hole are seen in its gas's glow while it is up (sun_light.h, THE CLOUDS UNDER A BLACK HOLE): the disc's
+		// colour before what sets it is taken off below, and how much of it is up as its own number
+		if (holeAsked)
+		{
+			SunSums::HoleCloudLight(&skyLook[12], discLeft * stillUp, holeCloudLight);
+		}
+		else
+		{
+			holeCloudLight[0] = holeCloudLight[1] = holeCloudLight[2] = 0;
+		}
 
 		for (int colour = 0; colour < 3; colour++)
 		{

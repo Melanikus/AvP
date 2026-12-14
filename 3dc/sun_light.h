@@ -19,6 +19,7 @@
 #ifndef SUN_LIGHT_H
 #define SUN_LIGHT_H
 
+#include <float.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -618,6 +619,42 @@ namespace SunSums
 	// Then 11, twelve times (asked: "white glow at night"): the hot inner gas is past full in all three colours and shows white, while
 	// the cooler outer gas, with no blue in it, stays the colour of fire
 	float const kHoleNightBrighter = 11.0f;
+
+	// THE CLOUDS UNDER A BLACK HOLE (added 2026-12-14 for the AvP port; reported that day, relayed: "Also I see no clouds when picking other
+	// atmospheres?", then "It's the blackhole, if I switch to 2 stars or star+ pulsar I see clouds again"). A hole lights nothing on the map
+	// (ruled 2026-12-06: "blackholes light up nothing"), so the sky under it is black. The clouds take the sky's colour (kshape.cpp, THE
+	// CLOUDS TAKE THE SKY'S COLOUR), so they went black too, and since they are ADDED over the sky, black clouds are no clouds at all.
+	// So the clouds are seen in the glow of the hole's gas instead (our choice, 2026-12-14: they are high in the sky, as the gas is): the
+	// colour of the gas half way out on its disc (kHoleGasMiddle: the middle of holeLook.fxh's kGasHot and kGasCool) times the hole's own
+	// colour, its brightest part kHoleLightsClouds of full, and only while the hole is up. The map itself still gets no light from it.
+	float const kHoleLightsClouds = 0.5f;
+	float const kHoleGasMiddle[3] = { 1.0f, 0.5665f, 0.21f };
+
+	// The light on the clouds under a black hole, red green blue, 0 to 255 each (THE CLOUDS UNDER A BLACK HOLE, above). holeColour: the
+	// hole's disc colour, three numbers of 0 or more (only their hue counts here); up: how much of the hole is up, 0 to 1 (0 when it has
+	// set). A colour with no light in it, or numbers that are not numbers, give no light
+	inline void HoleCloudLight(const float *holeColour, float up, int *light)
+	{
+		float lit[3];
+		float brightest = 0.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			// written so a value that is not a number counts as none
+			lit[colour] = (holeColour[colour] > 0.0f) ? holeColour[colour] * kHoleGasMiddle[colour] : 0.0f;
+			brightest = (lit[colour] > brightest) ? lit[colour] : brightest;
+		}
+
+		float const upKept = (up > 1.0f) ? 1.0f : (up > 0.0f) ? up : 0.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			// a colour past any real one (brightest is infinite) gives none too: lit / brightest is not a number there
+			float const share = (brightest > 0.0f && brightest <= FLT_MAX) ? lit[colour] / brightest : 0.0f;
+
+			light[colour] = (int)(255.0f * kHoleLightsClouds * upKept * share + 0.5f);
+		}
+	}
 
 	static_assert(kHoleTurnsAMinute >= 1 && kHoleTurnsAMinute <= kMostPulsarTurns, "the gas turns at least once a minute, and no faster than a pulsar may flash");
 
@@ -2188,6 +2225,14 @@ float SunLight_CloudsLeft();
 // The colour to fill the sky with this frame, red green blue, 0 to 255 each: the sky under this star and air (SunSums::SkyUnder),
 // with what the lattice's cargo adds (SunSums::CargoEffects: its own light, its afterglow) and a pulsar's flashing.
 void SunLight_SkyFill(int *sky);
+
+// The light the sky's clouds are seen in this frame, red green blue, 0 to 255 each (kshape.cpp, THE CLOUDS TAKE THE SKY'S COLOUR): the
+// sky's own colour (SunLight_SkyFill), but under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black
+void SunLight_CloudLight(int *light);
+
+// A PROOF'S PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b" or
+// "from the hole's gas r g b"
+char const *SunLight_CloudLightWords();
 
 // Where the sun stands this moment, in degrees above the horizon: what was set, or where the running day has brought it. It can be
 // under the horizon (negative) while a day runs.

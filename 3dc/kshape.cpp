@@ -5593,8 +5593,9 @@ void RenderSky(void)
 
 	if (cloudsFromTheSky)
 	{
+		// (under a black hole, whose sky is black, the glow of its gas: sun_light.h, THE CLOUDS UNDER A BLACK HOLE)
 		int sky[3];
-		SunLight_SkyFill(sky);
+		SunLight_CloudLight(sky);
 
 		for (int c = 0; c < 3; c++)
 		{

@@ -2705,6 +2705,51 @@ static void TestTheBodysFace()
 	Check(!SunSums::BodyFace(notANumber, up, north, upFace, across), "a way that is not a number has no face");
 }
 
+// THE CLOUDS UNDER A BLACK HOLE (sun_light.h): the clouds are seen in the glow of the hole's gas, its brightest part kHoleLightsClouds of full,
+// in the gas's hue times the hole's own, and only while the hole is up; nothing for a colour with no light or numbers that are not numbers
+static void TestTheCloudsUnderAHole()
+{
+	float const white[3] = { 1.0f, 1.0f, 1.0f };
+	int light[3] = { -1, -1, -1 };
+	int const full = (int)(255.0f * SunSums::kHoleLightsClouds + 0.5f);
+
+	SunSums::HoleCloudLight(white, 1.0f, light);
+	Check(light[0] == full && light[1] > 0 && light[1] < light[0] && light[2] > 0 && light[2] < light[1],
+		"a white hole up: the clouds in the gas's fire colour, red brightest at kHoleLightsClouds of full, then green, then blue");
+
+	// only the hue counts: a dim hole lights them the same
+	float const dim[3] = { 0.01f, 0.01f, 0.01f };
+	int dimLight[3] = { -1, -1, -1 };
+
+	SunSums::HoleCloudLight(dim, 1.0f, dimLight);
+	Check(dimLight[0] == light[0] && dimLight[1] == light[1] && dimLight[2] == light[2], "a dim hole the same: only its hue counts");
+
+	// half up, half the light; set, none
+	SunSums::HoleCloudLight(white, 0.5f, light);
+	Check(light[0] == (int)(255.0f * SunSums::kHoleLightsClouds * 0.5f + 0.5f), "half the hole up: half the light");
+	SunSums::HoleCloudLight(white, 0.0f, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == 0, "the hole set: no light on the clouds");
+	SunSums::HoleCloudLight(white, 7.0f, light);
+	Check(light[0] == full, "more than all of it up is all of it");
+
+	// a blue hole: blue brightest, the gas's hue on it
+	float const blue[3] = { 0.0f, 0.0f, 1.0f };
+
+	SunSums::HoleCloudLight(blue, 1.0f, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == full, "a blue hole: blue clouds, at kHoleLightsClouds of full");
+
+	// no light in it, and numbers that are not numbers (hostile input): none
+	float const black[3] = { 0.0f, 0.0f, 0.0f };
+	float const notNumbers[3] = { NAN, -1.0f, INFINITY };
+
+	SunSums::HoleCloudLight(black, 1.0f, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == 0, "a hole with no colour: no light");
+	SunSums::HoleCloudLight(notNumbers, 1.0f, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == 0, "a not-a-number, a below-0 and an infinite colour: no light");
+	SunSums::HoleCloudLight(white, NAN, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == 0, "up that is not a number: no light");
+}
+
 // A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; "The 20k pulsar isn't
 // supposed to give light, its beams just flash the atmosphere/shield, that's ok"; "if the pulsar is not aimed at the planet/close to its rays
 // you just see the beacon spinning on a stary sky (much like the blackhole)"). Its beams sweep this world when its lean (its beam axis tilt,
@@ -2858,6 +2903,7 @@ int main()
 	TestTheSkyReadsTheAirInUse();
 	TestTheBodysFace();
 	TestTheLonePulsarsFlash();
+	TestTheCloudsUnderAHole();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
