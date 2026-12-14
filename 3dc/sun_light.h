@@ -568,6 +568,21 @@ namespace SunSums
 		return kPulseBetween + (1.0f - kPulseBetween) * flash;
 	}
 
+	// HOW DIRECTLY A PULSAR'S BEAMS SWEEP THIS WORLD, 0 to 1, from the pulsar's lean (its beam axis tilt, degrees: JetWay). Today every lean
+	// counts as a full sweep
+	inline float BeamDirectness(float lean)
+	{
+		(void)lean;
+		return 1.0f;
+	}
+
+	// A PULSAR SUN'S FLASH ON THE AIR, 0 to 1, by its lean and how far through its turn it is (turned, 0 to 1). Today: the light's own
+	// PulseAt, whatever the lean
+	inline float PulsarAirFlash(float lean, float turned)
+	{
+		return BeamDirectness(lean) * PulseAt(turned);
+	}
+
 	// A BLACK HOLE FOR A SUN (asked for 2026-12-06 with a picture of one and its ring of gas, "Can I haz?"; added for the AvP port). The
 	// star is a black hole with a ring of glowing gas round it, drawn by its own shader, lightHole.psh, in place of lightSun.psh. It has
 	// no width of its own, so it is given kHoleWidth: lightHole.psh draws its dark shadow kHoleShadow (2.20) times the radius of the

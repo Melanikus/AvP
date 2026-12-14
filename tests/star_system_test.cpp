@@ -415,7 +415,7 @@ static void TestHostileRecords()
 		{ "the map on a moon going round a body of a kind this game doesn't know", [=](std::vector<unsigned char> &b)
 		  { Put(b, kGiant + StarSystem::kKindAt, 0); }, kUnknownUnder },
 		{ "both stars of a kind this game doesn't know: no star left", [](std::vector<unsigned char> &b)
-		  { Put(b, BodyAt(0) + StarSystem::kKindAt, 7); Put(b, BodyAt(1) + StarSystem::kKindAt, -1); }, "it has no star or black hole" },
+		  { Put(b, BodyAt(0) + StarSystem::kKindAt, 7); Put(b, BodyAt(1) + StarSystem::kKindAt, -1); }, "it has no star, pulsar or black hole" },
 	};
 
 	std::vector<unsigned char> const good = Bytes(GoodSystem());
@@ -1549,7 +1549,7 @@ static void TestLayout3()
 	char const *const kHoleRound = "a black hole goes round the middle, as the system's sun, never round a body";
 	char const *const kHoleHeat = "a black hole's heat is not 0: it lights nothing";
 	char const *const kStandsOnHole = "the map stands on a black hole or a pulsar";
-	char const *const kNoSun = "it has no star or black hole";
+	char const *const kNoSun = "it has no star, pulsar or black hole";
 	int const kGiant3 = Body3(2);
 	int const kMoon3 = Body3(3);
 
@@ -1578,8 +1578,9 @@ static void TestLayout3()
 		{ "a black hole's heat 100", [](std::vector<unsigned char> &b) { Put(b, Body3(0) + StarSystem::kHeatAt, 100); }, kHoleHeat },
 		{ "the map on the pulsar", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kStandsOnAt, 1); Put(b, Body3(1) + StarSystem::kDayAt, 100); }, kStandsOnHole },
 		{ "the map on the black hole", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kStandsOnAt, 0); Put(b, Body3(0) + StarSystem::kDayAt, 100); }, kStandsOnHole },
-		{ "a pulsar and no star or hole (the hole made a planet)", [](std::vector<unsigned char> &b)
-		  { Put(b, Body3(0) + StarSystem::kKindAt, StarSystem::kPlanet); }, kNoSun },
+		{ "no star, pulsar or hole (the hole and the pulsar made planets)", [](std::vector<unsigned char> &b)
+		  { Put(b, Body3(0) + StarSystem::kKindAt, StarSystem::kPlanet); Put(b, Body3(1) + StarSystem::kKindAt, StarSystem::kPlanet);
+		    Put(b, Body3(1) + StarSystem::kHeatAt, 0); Put(b, Body3(1) + k3PulseTurnsAt, 0); Put(b, Body3(1) + k3BeamsAt, 0); }, kNoSun },
 	};
 
 	for (Row const &row : rows)
@@ -1651,6 +1652,39 @@ static std::vector<unsigned char> Layout2Good()
 	Put(two, 0, 2);
 	Put(two, StarSystem::kBodyBytesAt, 132);
 	return two;
+}
+
+// A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"): a system whose only
+// star is a pulsar is read, and the pulsar is its sun (SunOf). Beside a star, the star stays the sun; beside a black hole, the hole does
+static void TestTheLonePulsar()
+{
+	StarSystem::System lone;
+
+	memset(&lone, 0, sizeof(lone));
+	Name(lone.name, "A LONE PULSAR");
+	lone.systemVersion = 3;
+	lone.count = 2;
+	lone.standsOn = 1;
+	lone.pace = 1000;
+	lone.bodies[0] = MakeBody(StarSystem::kPulsar, "THE PULSAR", -1, 20, 200, 220, 255, 0, 0, 0, 0, 0, 0, 0);
+	lone.bodies[0].heat = 100000;
+	lone.bodies[0].pulseTurns = 30;
+	lone.bodies[0].beams = 1;
+	lone.bodies[1] = MakeBody(StarSystem::kPlanet, "THE WORLD", -1, 12742, 120, 130, 140, 180000, 910300, 990, 9000, 0, 0, 0);
+
+	std::vector<unsigned char> const bytes = Bytes(lone);
+	StarSystem::System read;
+	StarSystem::Reading const reading = StarSystem::Read(bytes.data(), (int)bytes.size(), &read);
+
+	Check(reading.read && SameSystem(read, lone), std::string("a pulsar alone at the middle, a planet round it: read (") + reading.why + ")");
+	Check(StarSystem::SunOf(lone) == 0, "the lone pulsar is the system's sun");
+
+	StarSystem::System withStar = GoodSystem();
+
+	withStar.bodies[1].kind = StarSystem::kPulsar;
+	withStar.bodies[1].pulseTurns = 45;
+	withStar.bodies[1].beams = 1;
+	Check(Readable(withStar) && StarSystem::SunOf(withStar) == 0, "a pulsar beside a star: the star stays the sun");
 }
 
 static void TestTheUpdater()
@@ -1822,6 +1856,7 @@ int main()
 	TestSunCovered();
 	TestLayout3();
 	TestTheUpdater();
+	TestTheLonePulsar();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
