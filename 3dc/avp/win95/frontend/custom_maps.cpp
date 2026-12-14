@@ -579,6 +579,16 @@ int CustomMaps_StartFindingKeeping(int chosen)
 	return place >= 0 ? place : 0;
 }
 
+void CustomMaps_PlaceGiven(int number)
+{
+	(void)number;
+}
+
+void CustomMaps_ChoiceIs(int number)
+{
+	(void)number;
+}
+
 bool CustomMaps_KeepFinding(void)
 {
 	std::vector<CustomMapCheck> const taken = checker.TakeTheChecks();

@@ -50,6 +50,14 @@ int CustomMaps_StartFindingKeeping(int chosen);
 // then looks for the kept name, and only for want of one takes the name at the number it is given. A kept name that the new list doesn't
 // have, once its checking is done, is let go: the map is gone.
 void CustomMaps_RememberChoice(int which);
+
+// The player's own move of the page's slider, kept at once (added 2026-12-14). The page says each frame what number its slider holds
+// (CustomMaps_ChoiceIs). A number other than the one the page was last given (CustomMaps_StartFindingKeeping's answer, or the number it says
+// it put there itself with CustomMaps_PlaceGiven, as the list changes under it) is the player's, and its name is kept, whether the list is
+// whole or still filling: a page left before its list is whole still keeps the choice. The page's own first row, which it takes while the kept
+// map isn't on the list yet, is never taken for a choice.
+void CustomMaps_ChoiceIs(int number);
+void CustomMaps_PlaceGiven(int number);
 bool CustomMaps_KeepFinding(void);
 bool CustomMaps_StillFinding(void);
 void CustomMaps_CheckAhead(void);

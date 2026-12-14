@@ -280,7 +280,7 @@ static Bytes Packed(const Bytes &level)
 
 static const char *const kFiles[] = { "Ab.rif", "A_b.rif", "Gamma.rif", "Delta.rif", "Short.rif", "Huge.rif", "Bigpack.rif", "a.b.rif",
 	"Epsilon.rif", "Zeta.rif", "Eta.rif", "Nomemory.rif", "Nomemory1.rif", "Nomemory2.rif", "Nomemory3.rif", "Nomemory4.rif", "Nomemory5.rif",
-	"Nomemory6.rif", "Aaa.rif", "Bee.rif", "Cee.rif", "Dee.rif" };
+	"Nomemory6.rif", "Aaa.rif", "Bee.rif", "Cee.rif", "Dee.rif", "Eee.rif", "Zzz.rif", "A0a.rif" };
 
 // The folder is made beside the program, wherever that is (the program's own path is the first thing it's given), and the test
 // works from inside it, as the game works from inside its own folder.
@@ -823,6 +823,67 @@ static void TestTheChoiceRemembered()
 	Check(CustomMaps_Count() == 2, "and the maps taken away are gone from the next list");
 }
 
+// THE PLAYER'S MOVE WHILE THE LIST FILLS (added 2026-12-14): a choice made on a list that is not whole yet is kept at once, so the page left
+// before its list is whole still reopens on it; and the page's own first row, taken for want of the kept map on the list, is never a choice.
+static void TestTheChoiceMovedWhileFilling()
+{
+	puts("The page's choice made while its list is still filling:");
+
+	Write("avp_rifs\\Custom\\Bee.rif", Level(false));
+	Write("avp_rifs\\Custom\\Cee.rif", Level(false));
+	Write("avp_rifs\\Custom\\Dee.rif", Level(false));
+	CustomMaps_Find();
+	CustomMaps_RememberChoice(CustomMaps_Named("Ab", 3));
+
+	// a new map not checked yet: the page opens on a list that isn't whole, on the kept map
+	Write("avp_rifs\\Custom\\Eee.rif", Level(false));
+
+	int const opened = CustomMaps_StartFindingKeeping(0);
+
+	Check(NameAt(opened) == "Ab" && CustomMaps_StillFinding(), "the page opens on the kept map, with its list still filling (" + NameAt(opened) + ")");
+
+	// the player moves the slider to Dee, and leaves before the list is whole; another page makes the list again, with Bee taken away
+	CustomMaps_ChoiceIs(CustomMaps_Named("Dee", 4));
+	CustomMaps_StopChecking();
+	remove("avp_rifs\\Custom\\Bee.rif");
+	CustomMaps_Find();
+
+	Check(NameAt(CustomMaps_StartFindingKeeping(0)) == "Dee", "the choice made while the list filled is the one the page reopens on");
+
+	// a kept map whose file changed since is not on the list at open (it is being checked again), and a new map sorts before every other
+	Write("avp_rifs\\Custom\\Zzz.rif", Level(false));
+	CustomMaps_Find();
+	CustomMaps_RememberChoice(CustomMaps_Named("Zzz", 4));
+	Write("avp_rifs\\Custom\\Zzz.rif", Packed(Level(false)));
+	Write("avp_rifs\\Custom\\A0a.rif", Level(false));
+
+	int const first = CustomMaps_StartFindingKeeping(0);
+
+	Check(first == 0 && NameAt(0) != "Zzz" && CustomMaps_StillFinding(), "a kept map not on the list yet: the page takes its first row (" + NameAt(first) + ")");
+
+	CustomMaps_ChoiceIs(first);
+	KeepFindingUntilDone();
+
+	// the list changed under the page: the map it held is further down, and it says it put that number there itself
+	int const held = CustomMaps_Named("A_b", 4);
+
+	Check(held > 0 && NameAt(0) == "A0a", "the new map joined first, and the first row moved down (" + NameAt(0) + ", then " + NameAt(held) + ")");
+
+	CustomMaps_PlaceGiven(held);
+	CustomMaps_ChoiceIs(held);
+
+	Check(NameAt(CustomMaps_StartFindingKeeping(0)) == "Zzz", "the page's own first row was not taken for a choice: it reopens on the kept map");
+
+	remove("avp_rifs\\Custom\\Cee.rif");
+	remove("avp_rifs\\Custom\\Dee.rif");
+	remove("avp_rifs\\Custom\\Eee.rif");
+	remove("avp_rifs\\Custom\\Zzz.rif");
+	remove("avp_rifs\\Custom\\A0a.rif");
+	CustomMaps_Find();
+
+	Check(CustomMaps_Count() == 2, "and the maps taken away are gone from the next list");
+}
+
 int main(int argc, char **argv)
 {
 	HeldBytes_Start(); // first, before any thread starts (held_bytes.h)
@@ -841,6 +902,7 @@ int main(int argc, char **argv)
 	TestMemoryRunningOut();
 	TestTheChoiceKept();
 	TestTheChoiceRemembered();
+	TestTheChoiceMovedWhileFilling();
 
 	Check(!CustomMaps_Playing(), "nothing is being played until a map is started");
 	CustomMaps_SetPlaying(true);
