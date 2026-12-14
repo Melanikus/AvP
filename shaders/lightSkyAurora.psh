@@ -112,10 +112,18 @@ static const float kOutsidePockets = 0.35f;   // how bright the threads are outs
 static const float kRidgeACell     = 3.0f;    // about how much the ridge climbs over one cell, near its top
 static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spans the threads fade, to none at twice that: past it they
                                               // would be finer than a pixel and only grey the sky
-// THE THREADS' COLOUR: an electric arc's, a hot core in a coloured glow, its own whatever the air (asked 2026-12-14, above). PROOF: one of
-// three to pick from, this one an ice-blue core in an electric blue glow
+// THE THREADS' COLOUR: an electric arc's, a hot ice-blue core in an electric blue glow, its own whatever the air (asked 2026-12-14,
+// above; picked that day from three: "2: ice-blue core, blue glow")
 static const float3 kArcCore       = float3(1.60f, 1.85f, 2.00f);
 static const float3 kArcGlow       = float3(0.20f, 0.60f, 1.50f);
+// THE SECOND LAYER (asked 2026-12-14: "Yes, break the grid"). A noise worked out on a grid of cells bends its lines at right angles more
+// often than nature would, along the grid's three ways. A second noise on a grid turned 40 degrees (about a slant way picked so it lines up
+// with none of the first grid's) and a little finer is added to the first, and the threads are drawn where their sum crosses its middle:
+// neither grid's ways show. kTurnedGrid turns a place onto the second grid; kTurnedFiner is how much finer it is
+static const float3x3 kTurnedGrid  = float3x3(0.7828f, -0.4820f, 0.3937f,
+                                              0.5488f, 0.8329f, -0.0715f,
+                                              -0.2935f, 0.2721f, 0.9164f);
+static const float kTurnedFiner    = 1.13f;
 
 // A number with no pattern the eye finds, 0 to 1, for four corners at once: x and y each corner's, z the same for all four. Each way is
 // first made a fraction of its own (frac of a whole number times a small one), so the numbers stay small and keep their digits however
@@ -165,7 +173,10 @@ float2 ShieldThreadsAt(float3 there, float pixelCells)
     float3 fine  = place * 7.3f - crawl * 2.0f;
     // (one noise, pushing along one picked slant way: three, one for each way, cost the card about a hundred of its 512 steps more)
     float3 bend  = (ShieldNoise(fine) - 0.5f) * float3(0.8f, 0.6f, -0.7f);
-    float  ridge = 1.0f - abs(2.0f * ShieldNoise(place + crawl + bend * kThreadBend) - 1.0f);
+    float3 bent  = place + crawl + bend * kThreadBend;
+    float  both  = 0.5f * (ShieldNoise(bent) + ShieldNoise(mul(kTurnedGrid, bent) * kTurnedFiner + 57.1f));
+    // the sum of two noises leans toward its middle, so it is stretched back out (by about how much less two halves spread than one)
+    float  ridge = 1.0f - abs(2.8f * (both - 0.5f));
 
     // the thread and its glow, never thinner than about a pixel, so a far one doesn't sparkle (the ridge climbs about 3 for a cell)
     float  thin   = max(Threads.x, kRidgeACell * 0.75f * pixelCells);
