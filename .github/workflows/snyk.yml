@@ -61,6 +61,10 @@ jobs:
 
       # Scanners can be told to look away with a comment or a settings file. We fix findings, so none of those may exist.
       - name: Fail if anything tells a scanner to look away
+        # git's list is read byte by byte (LC_ALL=C), as tests.yml's checks are, and as text (grep -a): in a UTF-8 setting, a name with a byte
+        # that isn't UTF-8 is matched but left out of grep's output (it says only "binary file matches"), so it would pass unlisted
+        env:
+          LC_ALL: C
         run: |
           # git grep and git ls-files are each read for a failure (since 2026-12-14: "|| true" hid one, and the step passed); the list with -z, as
           # git quotes an unusual name without it and the ending check never matched ("m\303\251/.snyk"); each line printed starts with words of ours
@@ -71,7 +75,7 @@ jobs:
           list=$(mktemp)
           if ! git ls-files -z > "$all"; then echo "::error::git couldn't list the repository's files"; exit 1; fi
           ignoreListed=0   # grep: 0 when an ignore file is listed
-          grep -zE '(^|/)\.(snyk|dcignore)$' "$all" > "$list" || ignoreListed=$?
+          grep -zaE '(^|/)\.(snyk|dcignore)$' "$all" > "$list" || ignoreListed=$?
           if [ "$ignoreListed" -gt 1 ]; then echo "::error::Couldn't look through git's list of files"; exit 1; fi
           if [ -n "$found" ] || [ "$ignoreListed" -eq 0 ]; then
             if [ -n "$found" ]; then
@@ -103,6 +107,10 @@ jobs:
       # missing report fails here too, and so does a count of zero, which would mean this check compared nothing.
       - name: Fail if Snyk Code skipped any C/C++ file
         if: ${{ !cancelled() }}
+        # git's list is read byte by byte (LC_ALL=C), as tests.yml's checks are, and as text (grep -a): in a UTF-8 setting, a name with a byte
+        # that isn't UTF-8 is matched but left out of grep's output (it says only "binary file matches"), so it would pass unlisted
+        env:
+          LC_ALL: C
         run: |
           types='\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|inl|ipp|tpp|inc)$'
           # from git's -z list, its exit read (since 2026-12-14: a quoted unusual name wasn't counted, and a failed git counted 0 or a short list)
@@ -110,7 +118,7 @@ jobs:
           if ! git ls-files -z > "$all"; then echo "::error::git couldn't list the repository's files"; exit 1; fi
           list=$(mktemp)
           said=0
-          grep -ziE -- "$types" "$all" > "$list" || said=$?
+          grep -zaiE -- "$types" "$all" > "$list" || said=$?
           if [ "$said" -gt 1 ]; then echo "::error::Couldn't pick the C and C++ files from git's list"; exit 1; fi
           tracked=$(tr -cd '\0' < "$list" | wc -c)   # one zero byte after each name
           analysed=$(jq --arg types "$types" '[.runs[0].properties.coverage[]? | select(.type == "SUPPORTED" and (.lang | ascii_downcase | test($types))) | .files] | add // 0' snyk-code.sarif)
@@ -146,6 +154,10 @@ jobs:
       # because every kind of compiled file starts with its own signature, so a DLL renamed to .dat is still caught.
       - name: Fail if precompiled code is in the repository
         shell: bash
+        # git's list is read byte by byte (LC_ALL=C), as tests.yml's checks are, and as text (grep -a): in a UTF-8 setting, a name with a byte
+        # that isn't UTF-8 is matched but left out of grep's output (it says only "binary file matches"), so it would pass unlisted
+        env:
+          LC_ALL: C
         run: |
           # git's list written to a file first, its exit read (since 2026-12-14: read straight from git, a list cut short passed), with -z: git
           # quotes an unusual name without it, and the ending check never matched ("caf\303\251.dll")
@@ -153,7 +165,7 @@ jobs:
           named=$(mktemp)
           if ! git ls-files -z > "$all"; then echo "::error::git couldn't list the repository's files"; exit 1; fi
           said=0
-          grep -ziE '\.(dll|lib|exp|exe|obj|o|a|so|dylib|pdb|ilk|ocx|sys|zip|7z|rar|cab|gz|tgz|bz2|xz|zst|tar|msi|jar)$' "$all" > "$named" || said=$?
+          grep -zaiE '\.(dll|lib|exp|exe|obj|o|a|so|dylib|pdb|ilk|ocx|sys|zip|7z|rar|cab|gz|tgz|bz2|xz|zst|tar|msi|jar)$' "$all" > "$named" || said=$?
           if [ "$said" -gt 1 ]; then echo "::error::Couldn't look through git's list of files"; exit 1; fi
           found=""
           while IFS= read -r -d '' file; do found="$found"$'\n'"Precompiled code (by its name): ${file//[$'\r\n']/ }"; done < "$named"
