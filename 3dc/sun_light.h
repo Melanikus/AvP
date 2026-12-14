@@ -1844,15 +1844,27 @@ namespace SunSums
 
 	// A BODY'S FACE ON THE SKY (sun_light.cpp DrawTheSystemsBodies): the card a planet, a moon or a star is drawn on stands square to the way
 	// to it (way, one unit long), its up the sky's up (up) less its part along that way, made one unit long, and its across square to both
-	// (up x way); north, the way north on the sky's horizon, isn't used yet. Each is given back one unit long, and true; false when there is
-	// no face to give: a body straight overhead, and a way that is not a number.
+	// (up x way). A body STRAIGHT OVERHEAD (the way to it the sky's up, within about a twentieth of a degree) has no such up: its face's up is
+	// then the way north on the sky's horizon (north) less its part along the way, so it is drawn like any other body (a tidally locked moon's
+	// parent stands there for good, seen from the middle of the face turned to it). Each is given back one unit long, and true; false when
+	// there is no face to give: a way that is not a number.
 	inline bool BodyFace(const float *way, const float *up, const float *north, float *upFace, float *across)
 	{
-		float const along = up[0] * way[0] + up[1] * way[1] + up[2] * way[2];
+		float along = up[0] * way[0] + up[1] * way[1] + up[2] * way[2];
 		float face[3] = { up[0] - way[0] * along, up[1] - way[1] * along, up[2] - way[2] * along };
-		float const length = sqrtf(face[0] * face[0] + face[1] * face[1] + face[2] * face[2]);
+		float length = sqrtf(face[0] * face[0] + face[1] * face[1] + face[2] * face[2]);
 
-		(void)north;
+		if (!(length > 0.001f))
+		{
+			along = north[0] * way[0] + north[1] * way[1] + north[2] * way[2];
+
+			for (int k = 0; k < 3; k++)
+			{
+				face[k] = north[k] - way[k] * along;
+			}
+
+			length = sqrtf(face[0] * face[0] + face[1] * face[1] + face[2] * face[2]);
+		}
 
 		if (!(length > 0.001f))
 		{
