@@ -103,7 +103,8 @@ namespace
 	{
 		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2], ball.reach,
 			ball.extra[0], ball.extra[1], ball.extra[2], ball.extra[3], ball.wrapMiddle[0], ball.wrapMiddle[1], ball.wrapMiddle[2], ball.wrapEast[0],
-			ball.wrapEast[1], ball.wrapEast[2] };
+			ball.wrapEast[1], ball.wrapEast[2], ball.airLoss[0], ball.airLoss[1], ball.airLoss[2], ball.airLoss[3], ball.cloudColour[0], ball.cloudColour[1],
+			ball.cloudColour[2], ball.cloudTurn, ball.haze };
 
 		for (float one : each)
 		{
@@ -405,8 +406,9 @@ namespace
 
 			for (BallInView const &one : inView)
 			{
-				// (a planet's or a moon's air had a rim in the glow part from 2026-12-08 to 2026-12-14; its air is over its face now, editorBall.psh)
-				if (part == 0 || kKinds[one.ball->look].glows)
+				// (a planet's or a moon's air had a rim in the glow part from 2026-12-08 to 2026-12-14; its air is over its face now, editorBall.psh).
+				// A hazy air's slightest halo (since 2026-12-14, EditorBall::haze) is drawn in the glow part again, by the same shader
+				if (part == 0 || kKinds[one.ball->look].glows || (one.ball->haze > 0.0f && (one.ball->look == kEditorBallPlanet || one.ball->look == kEditorBallGiant)))
 				{
 					DrawOneBall(device, one);
 				}
@@ -585,6 +587,11 @@ namespace
 
 		device->SetPixelShaderConstantF(14, &airNumbers[0][0], 2);
 
+		// ITS WIND AND ITS HAZE (EditorBall::cloudTurn, haze; added 2026-12-14): c16, 0s for every ball but a planet or a moon with an air
+		float const airMore[4] = { airy ? ball.cloudTurn : 0.0f, airy ? ball.haze : 0.0f, 0.0f, 0.0f };
+
+		device->SetPixelShaderConstantF(16, airMore, 1);
+
 		// A BLACK HOLE's gas picture on s7, where holeGas.fxh reads it, wrapped round the disc and held across it, as the sky's (pixel_lights.cpp
 		// puts it there the same way). The state block put back after the balls (EditorSkyMap_Draw) takes it off again
 		if (ball.look == kEditorBallHole && !holeAsPlain)
@@ -648,6 +655,10 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 			{
 				balls.back().cloud = -1;
 			}
+
+			// the clouds' turn held to 0 to under 1 of a round, and the haze to 0 to 1 (since 2026-12-14)
+			balls.back().cloudTurn = balls.back().cloudTurn - floorf(balls.back().cloudTurn);
+			balls.back().haze = (balls.back().haze < 0.0f) ? 0.0f : (balls.back().haze > 1.0f) ? 1.0f : balls.back().haze;
 		}
 	}
 }

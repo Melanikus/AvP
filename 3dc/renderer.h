@@ -351,6 +351,10 @@ struct EditorBall
 	float airLoss[4] = {};
 	float cloudColour[3] = {};
 	int cloud = -1;
+	// ITS WIND AND ITS HAZE (added 2026-12-14, a proof; editorBall.psh AirMore): how far its clouds have gone round it east, 0 to under 1 of a
+	// round, and how bright its haze's slightest halo is, 0 to 1, 0 for none. A planet or a moon with an air only
+	float cloudTurn = 0.0f;
+	float haze = 0.0f;
 	// ITS PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port, a proof: Sky Map's planets and moons wearing a picture each): which of
 	// R_SetEditorBallWrap's pictures, -1 for none (drawn by its colour, as before); and two ways in the world, square to its axis and to each
 	// other, one long: where its picture's middle column (longitude 0) faces now, which turns with its spin, and a quarter turn east of that.
