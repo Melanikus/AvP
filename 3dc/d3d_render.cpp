@@ -797,6 +797,7 @@ static void EarlyFlush_Say()
 static void ToyShadows_Draw();
 static void DrawTheSun();
 static void DrawTheSkyBehindTheEditor();
+static bool TheEditorsSkyIsDue();
 static bool SunIsDrawnThisFrame();
 static bool GunSunIsLitThisFrame();
 static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);
@@ -988,7 +989,9 @@ static bool ExecuteBuffer()
 
 	// With shadows on, a frame's last drawing goes in the order solid polygons, decals, shadows, see-through polygons. Glass has to come
 	// after the shadows, or they'd darken it as if it were part of the wall behind.
-	bool const seeThroughLast = toyFinalFlush && ToyShadowsMode != 0;
+	// The level editor's sky pass (DrawTheSkyBehindTheEditor) goes where the sun's does, so on its frames the glass comes after it too: the 1999
+	// glass lies over the sun and the bodies, as the game draws them
+	bool const seeThroughLast = toyFinalFlush && (ToyShadowsMode != 0 || TheEditorsSkyIsDue());
 
 	// A list drawn early whose walls go into the surface pictures (KeepTheWallsOfAnEarlyDrawing): its see-through polygons are drawn after
 	// them too, as the frame's last drawing's are after its shadows, or a wall behind glass would be left out of the pictures
@@ -14251,13 +14254,16 @@ static void DrawTheSun()
 // pass runs on those frames, reading a picture of what is drawn in place of the surface pictures: black with alpha 1 wherever the level wrote
 // depth, 0 on the sky. Black takes no light from the sun, so the walls stay as the editor draws them, and only the sky gets the sun, the bodies
 // and the sky's colour. Never in the game, which sets no editorSkyBehind (R_SetEditorSkyBehind)
+static bool TheEditorsSkyIsDue()
+{
+	return editorSkyBehind && levelViewDrawnThisFrame && !editorLaterViewThisFrame && SunLight_SkyBodiesUp() && !SunIsDrawnThisFrame();
+}
+
 static void DrawTheSkyBehindTheEditor()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
-	if (!editorSkyBehind || !levelViewDrawnThisFrame || editorLaterViewThisFrame || !SunLight_SkyBodiesUp() || SunIsDrawnThisFrame() || !device ||
-	    !PixelLights_Ready(device)
-	    || !ToyMakeTargets(device))
+	if (!TheEditorsSkyIsDue() || !device || !PixelLights_Ready(device) || !ToyMakeTargets(device))
 	{
 		return;
 	}
