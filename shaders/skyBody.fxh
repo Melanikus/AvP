@@ -26,6 +26,17 @@ float4 SunDiscIn  : register(c18);  // .x: the cosine of the disc's inner edge, 
 // How soft a body's edge is, as a part of its radius: enough to hide the steps of the pixels, no more
 static const float kEdgeSoft = 0.03f;
 
+// HOW FAR ROUND THE SUN THE BODY HIDES IT (2026-12-14, his words, of the small ground view: "Therer is still the slightest faint
+// circle/halo of the sun behind the planet"). The body hides all of what is behind it out to kHideWhole times the sun's drawn radius, and
+// none of it from kHideNone times, smoothly between. Until then it hid it only to the drawn disc's outer edge, over a soft band a few
+// pixels wide just past it: on that band the face let a share of the frame through, which there holds the sun's own soft edge and its
+// brightest glow, and that drew a thin light ring round the sun on the dark face (measured 0.68 of a step above the face, on his level).
+// kHideWhole is where lightSkyEclipse.psh reads the sky it puts on the face over the sun (its ring, at 1.25 of the edge), so the face is the
+// same colour on both sides of it. Both are kept as squares: past the edge the angles are small, and there one minus the cosine of k times
+// an angle is k squared times one minus the angle's cosine, so no angle needs to be worked out. Picked by measure, on his level
+static const float kHideWhole = 1.5625f;   // 1.25 squared
+static const float kHideNone  = 2.25f;     // 1.5 squared
+
 // WHERE A LOOK MEETS THE BODY'S DISC, for a look one unit long whose nearness to the body's own way is toward: across and up, in times its
 // radius (the planets proof's way, above). The sky's passes find their look from the surface pictures (FindTheBodyHere, below); the level
 // editor's Sky Map finds it from the corners of the ball it draws for the body (editorBall.psh). Both find the place on the body here, so
@@ -83,8 +94,12 @@ BodyHere FindTheBodyHere(float2 screenPlace)
     // inside the disc: 1 in it, 0 out of it, soft over its edge (InsideTheDisc, above)
     here.inside = InsideTheDisc(here.fromMiddle);
 
-    // ONLY THE BODY'S OWN DRAWN DISC HIDES THE STAR (lightSkyBody.psh): where it is in front of the sun's disc, its soft edge too
-    float onSunDisc = smoothstep(SunDisc.w - 0.00015f, SunDisc.w, dot(here.ray, SunDisc.xyz));
+    // ONLY THE BODY'S OWN DRAWN DISC HIDES THE STAR (lightSkyBody.psh): where it is in front of the sun's disc, and round it out to
+    // kHideNone times its radius (HOW FAR ROUND THE SUN THE BODY HIDES IT, above). off: one minus the cosine from the sun's middle; edge: the
+    // same at the drawn disc's outer edge. A body not in front of the sun has SunDisc.w 2 (no cosine is that): it hides none
+    float off       = 1.0f - dot(here.ray, SunDisc.xyz);
+    float edge      = 1.0f - SunDisc.w;
+    float onSunDisc = (SunDisc.w <= 1.0f) ? 1.0f - smoothstep(kHideWhole * edge, kHideNone * edge, off) : 0.0f;
 
     here.hideStar = onSunDisc * here.inside;
 

@@ -125,7 +125,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     light = BodyWears(light, onDisc, fromMiddle, inside, 1.0f, 1.0f, WrapMiddle, WrapEast, BodyWrap, CloudWrap, AirClear, AirLoss, Clouds, AirMore, HaloLook);
 
     // what is behind it hidden: all of it at night, less by day; and all of it, day or night, where its own drawn disc is in front of the
-    // sun's (here.hideStar, skyBody.fxh), its soft edge too. By day its face there shows the sky: lightSkyEclipse.psh adds it (underBody)
+    // sun's (here.hideStar, skyBody.fxh), and round it (skyBody.fxh, HOW FAR ROUND THE SUN THE BODY HIDES IT). By day its face there
+    // shows the sky: lightSkyEclipse.psh adds it (underBody)
     float  hideStar = here.hideStar;
     float  hidesDay = max(inside * (1.0f - kDayHides * BodyColour.w), hideStar);
 
