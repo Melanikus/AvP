@@ -554,6 +554,11 @@ int CustomMaps_StartFindingKeeping(int chosen)
 	return place >= 0 ? place : 0;
 }
 
+void CustomMaps_RememberChoice(int which)
+{
+	(void)which;
+}
+
 bool CustomMaps_KeepFinding(void)
 {
 	std::vector<CustomMapCheck> const taken = checker.TakeTheChecks();

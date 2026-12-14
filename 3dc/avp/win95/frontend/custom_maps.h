@@ -42,6 +42,14 @@ void CustomMaps_StartFinding(void);
 // gives that map's number in the new list. It gives 0 when the map isn't on it: gone, or changed and not checked yet. And 0 when chosen isn't
 // a number of the list as the page left it.
 int CustomMaps_StartFindingKeeping(int chosen);
+
+// The page's choice kept as a name of its own (added 2026-12-14). The list is made again by other pages too (the co-op host page, a saved
+// game's load: CustomMaps_Find), so the list as the page left it may be another list by the time it opens again, and the number it holds
+// then names another map. The page says its choice by calling this each frame its list is whole: the name at this number is kept, here,
+// where no other list can change it. A number that isn't one of the list leaves what was kept as it was. CustomMaps_StartFindingKeeping
+// then looks for the kept name, and only for want of one takes the name at the number it is given. A kept name that the new list doesn't
+// have, once its checking is done, is let go: the map is gone.
+void CustomMaps_RememberChoice(int which);
 bool CustomMaps_KeepFinding(void);
 bool CustomMaps_StillFinding(void);
 void CustomMaps_CheckAhead(void);
