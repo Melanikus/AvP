@@ -87,6 +87,7 @@ namespace StarSystem
 	int const kAirKindAt = 140;          // a planet's or a moon's air: 0 not said (the level's own sun record's air decides), 1 to kMostAir the game's airs in
 	                                     // their table's order (sun_sums.h SunSums::AirOf(airKind - 1))
 	int const kAirTintAt = 144;          // its tint, 0x00RRGGBB (0 to kMostTint): 0 is the air's own day sky; 0 when the air is 0. For the editor's pictures
+	int const kTidalLockAt = 148;        // layout 4 (2026-12-14): 1, a planet or a moon that always shows its parent the same face; 0 for every other
 	int const kBodyBytes = kAirTintAt + 4;                            // 148
 
 	// How long a header or a body may say it is: room for many later layouts, and the most a record can then be is about 17 KB
@@ -237,6 +238,7 @@ namespace StarSystem
 		int beams;           // a pulsar's beams, 0 off or 1 on; 0 for every other kind
 		int airKind;         // a planet's or a moon's air, 0 not said or 1 to kMostAir; 0 for a star, a black hole or a pulsar
 		int airTint;         // its tint, 0x00RRGGBB; 0 for the air's own, and 0 with no air
+		int tidalLock;       // layout 4: 1, a planet or a moon that always shows its parent the same face (its day is then its turn); 0 otherwise
 		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
 	};
 

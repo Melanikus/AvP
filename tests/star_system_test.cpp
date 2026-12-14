@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -1809,6 +1810,204 @@ static void TestTheUpdater()
 	}
 }
 
+// TIDAL LOCK (layout 4, 2026-12-14): a planet or a moon that always shows its parent the same face. Asked: "We need to add "geosynchronous"
+// flag to planets and moons meaning they always face their parent (star or planet)", then named "Tidal lock yeah"; its axis tilt kept, so its
+// parent nods north and south by it over each turn (picked: "Keep tilt, it nods"). Tried: a locked body written in layout 4 (152-byte bodies,
+// the lock at byte 148) and read back; a layout-3 record updated to layout 4 with every lock 0 and every other number as it was, and refused
+// by the reader until it is; locks of 2 and -1, and a lock on a star, refused with their words. THE SUMS: from 0/0 on a locked moon (on an
+// ellipse, so a day as long as its turn alone would rock it east and west), its parent stays on longitude 0 and on the picture's middle column
+// at every one of 73 clocks round a turn; with an axis tilt of 23.44 it still stays on longitude 0 and nods to 23.44 north and south; a
+// locked planet going round the middle of two stars faces that middle; and the same moon not locked, its day as long as its turn, turns by
+// its day as before (its parent rocks east and west)
+
+// The same record in layout 3: version 3 and 148-byte bodies, each body's first 148 bytes
+static std::vector<unsigned char> AsLayout3(const std::vector<unsigned char> &bytes)
+{
+	int const header = StarSystem::NumberAt(bytes.data(), StarSystem::kHeaderBytesAt);
+	int const bodyBytes = StarSystem::NumberAt(bytes.data(), StarSystem::kBodyBytesAt);
+	int const count = StarSystem::NumberAt(bytes.data(), StarSystem::kCountAt);
+	std::vector<unsigned char> out(bytes.begin(), bytes.begin() + header);
+
+	for (int which = 0; which < count; which++)
+	{
+		auto const from = bytes.begin() + header + which * bodyBytes;
+
+		out.insert(out.end(), from, from + 148);
+	}
+
+	Put(out, 0, 3);
+	Put(out, StarSystem::kBodyBytesAt, 148);
+	return out;
+}
+
+// Where a body's parent stands in its own sky, from 0/0 on it, over one of its turns: the longitude and latitude the parent is at, and how
+// far east of the picture's middle column it is, each the least and the most of 73 clocks
+struct Facing
+{
+	double lonLeast = 1e9, lonMost = -1e9, latLeast = 1e9, latMost = -1e9, picLeast = 1e9, picMost = -1e9;
+	double firstLon = 0.0;
+	double swing = 0.0;   // the most the parent's longitude moves from where it was at the first clock, east or west
+};
+
+static Facing FacingOver(const StarSystem::System &system, int body)
+{
+	static StarSystem::System own;
+	Facing facing;
+	double const degree = 180.0 / 3.14159265358979;
+
+	own = system;
+	own.standsOn = body;
+	own.latitude = 0;
+	own.longitude = 0;
+
+	StarSystem::Body const &one = own.bodies[body];
+	int64_t const whole = (int64_t)one.turn * (int64_t)own.pace;
+
+	for (int step = 0; step <= 72; step++)
+	{
+		int64_t const clock = whole * step / 72;
+		StarSystem::Way places[StarSystem::kMostBodies];
+
+		StarSystem::PlacesAt(own, clock, places);
+
+		StarSystem::Ground const ground = StarSystem::GroundAt(own, clock, places);
+		StarSystem::Way const parent = (one.parent >= 0) ? places[one.parent] : StarSystem::Way{ 0.0, 0.0, 0.0 };
+		StarSystem::Way const way = StarSystem::Minus(parent, places[body]);
+		double const length = sqrt(StarSystem::DotOf(way, way));
+		double const lon = atan2(StarSystem::DotOf(way, ground.east), StarSystem::DotOf(way, ground.up)) * degree;
+		double const lat = asin(StarSystem::DotOf(way, ground.north) / length) * degree;
+
+		// the spin axis as the game's sky list builds it (BodiesInTheSky), and the picture's middle column round it
+		StarSystem::Way along, quarter, square, middle, east;
+
+		StarSystem::CircleWays(one, &along, &quarter, &square);
+
+		double const lean = (double)one.axisTilt / 100.0 * StarSystem::kDegree;
+		StarSystem::Way const spin = StarSystem::Minus(StarSystem::Times(square, cos(lean)), StarSystem::Times(quarter, sin(lean)));
+		double const pic = StarSystem::WrapWaysOf(own, clock, body, spin, &middle, &east)
+			? atan2(StarSystem::DotOf(way, east), StarSystem::DotOf(way, middle)) * degree : 1e6;
+
+		double moved = lon - ((step == 0) ? lon : facing.firstLon);
+
+		moved = (moved > 180.0) ? moved - 360.0 : (moved < -180.0) ? moved + 360.0 : moved;
+		facing.firstLon = (step == 0) ? lon : facing.firstLon;
+		facing.swing = std::max(facing.swing, fabs(moved));
+		facing.lonLeast = std::min(facing.lonLeast, lon);
+		facing.lonMost = std::max(facing.lonMost, lon);
+		facing.latLeast = std::min(facing.latLeast, lat);
+		facing.latMost = std::max(facing.latMost, lat);
+		facing.picLeast = std::min(facing.picLeast, pic);
+		facing.picMost = std::max(facing.picMost, pic);
+	}
+
+	return facing;
+}
+
+static std::string Said(const Facing &f)
+{
+	char text[240];
+
+	snprintf(text, sizeof(text), "longitude %.3f to %.3f (moving %.3f), latitude %.3f to %.3f, east of the picture's middle %.3f to %.3f", f.lonLeast,
+	         f.lonMost, f.swing, f.latLeast, f.latMost, f.picLeast, f.picMost);
+	return text;
+}
+
+static void TestTidalLock()
+{
+	int const moon = 3, giant = 2;
+	double const near = 0.01;   // degrees
+
+	// ---- the record
+	StarSystem::System locked = GoodSystem();
+
+	locked.bodies[moon].tidalLock = 1;
+
+	std::vector<unsigned char> const bytes = Bytes(locked);
+	int const header = StarSystem::kHeaderBytes;
+	StarSystem::System read;
+	StarSystem::Reading const reading = StarSystem::Read(bytes.data(), (int)bytes.size(), &read);
+
+	Check(bytes.size() == 696 && StarSystem::NumberAt(bytes.data(), 0) == 4 && StarSystem::NumberAt(bytes.data(), StarSystem::kBodyBytesAt) == 152,
+	      "a locked moon is written in layout 4: 88 + 4 x 152 = 696 bytes (it is " + std::to_string(bytes.size()) + ")");
+	Check(bytes.size() == 696 && StarSystem::NumberAt(bytes.data(), header + moon * 152 + 148) == 1
+	      && StarSystem::NumberAt(bytes.data(), header + giant * 152 + 148) == 0, "its lock is 1 at its byte 148, the giant's 0");
+	Check(reading.read && read.bodies[moon].tidalLock == 1 && read.bodies[giant].tidalLock == 0 && SameSystem(read, locked),
+	      "and it is read back as written, the lock with it");
+
+	// ---- a layout-3 record
+	std::vector<unsigned char> const three = AsLayout3(Bytes(GoodSystem()));
+	std::vector<unsigned char> made((size_t)StarSystem::BytesFor(StarSystem::kMostBodies));
+	StarSystem::Updating const updating = StarSystem::Update(three.data(), (int)three.size(), made.data(), (int)made.size());
+	StarSystem::System updated;
+	StarSystem::Reading const updatedReading = updating.done ? StarSystem::Read(made.data(), updating.bytes, &updated) : StarSystem::Reading{ false, "", 0 };
+	StarSystem::System notUpdated;
+	StarSystem::Reading const threeReading = StarSystem::Read(three.data(), (int)three.size(), &notUpdated);
+
+	Check(updating.done && updating.fromLayout == 3 && updating.bytes == 696 && StarSystem::NumberAt(made.data(), 0) == 4,
+	      std::string("a layout-3 record is updated to layout 4 (") + (updating.why ? updating.why : "") + ")");
+	Check(updatedReading.read && SameSystem(updated, GoodSystem()), "every lock 0 and every other number as it was");
+	Check(!threeReading.read && std::string(threeReading.why).find("updated first") != std::string::npos,
+	      std::string("the reader leaves a layout-3 record to be updated first (") + (threeReading.why ? threeReading.why : "") + ")");
+
+	// ---- hostile locks: each refused, with its words
+	struct Bad
+	{
+		int body;
+		int32_t lock;
+		const char *what;
+	};
+
+	Bad const bads[] = { { moon, 2, "a lock of 2" }, { moon, -1, "a lock of -1" }, { 0, 1, "a lock on a star" } };
+
+	for (Bad const &bad : bads)
+	{
+		std::vector<unsigned char> hostile = Bytes(GoodSystem());
+		StarSystem::System hostileRead;
+
+		if (hostile.size() == 696)
+		{
+			Put(hostile, header + bad.body * 152 + 148, bad.lock);
+		}
+
+		StarSystem::Reading const hostileReading = StarSystem::Read(hostile.data(), (int)hostile.size(), &hostileRead);
+
+		Check(!hostileReading.read && std::string(hostileReading.why).find("tidal lock") != std::string::npos && NothingKept(hostileRead),
+		      std::string(bad.what) + ": the record left out, saying why (" + (hostileReading.why ? hostileReading.why : "") + ")");
+	}
+
+	// ---- the sums
+	Facing const lockedMoon = FacingOver(locked, moon);
+
+	Check(fabs(lockedMoon.lonLeast) < near && fabs(lockedMoon.lonMost) < near && fabs(lockedMoon.latLeast) < near && fabs(lockedMoon.latMost) < near,
+	      "a locked moon on an ellipse: from 0/0 its parent stays overhead all its turn (" + Said(lockedMoon) + ")");
+	Check(fabs(lockedMoon.picLeast) < near && fabs(lockedMoon.picMost) < near, "and on its picture's middle column");
+
+	StarSystem::System nodding = locked;
+
+	nodding.bodies[moon].axisTilt = 2344;
+
+	Facing const noddingMoon = FacingOver(nodding, moon);
+
+	Check(fabs(noddingMoon.lonLeast) < near && fabs(noddingMoon.lonMost) < near && fabs(noddingMoon.picLeast) < near && fabs(noddingMoon.picMost) < near,
+	      "with an axis tilt of 23.44 its parent stays on longitude 0 and on the picture's middle (" + Said(noddingMoon) + ")");
+	Check(noddingMoon.latMost > 23.3 && noddingMoon.latMost < 23.44 + near && noddingMoon.latLeast < -23.3 && noddingMoon.latLeast > -23.44 - near,
+	      "and nods to 23.44 north and south over the turn");
+
+	StarSystem::System lockedGiant = GoodSystem();
+
+	lockedGiant.bodies[giant].tidalLock = 1;
+
+	Facing const giantFacing = FacingOver(lockedGiant, giant);
+
+	Check(fabs(giantFacing.lonLeast) < near && fabs(giantFacing.lonMost) < near && fabs(giantFacing.picLeast) < near && fabs(giantFacing.picMost) < near,
+	      "a locked planet round the middle of two stars faces that middle (" + Said(giantFacing) + ")");
+
+	Facing const freeMoon = FacingOver(GoodSystem(), moon);
+
+	Check(freeMoon.swing > 1.0 && freeMoon.swing < 20.0, "the same moon not locked, its day as long as its turn, turns by its day as before: its parent "
+	      "rocks east and west (" + Said(freeMoon) + ")");
+}
+
 int main()
 {
 	TestTheGoodRecord();
@@ -1822,6 +2021,7 @@ int main()
 	TestSunCovered();
 	TestLayout3();
 	TestTheUpdater();
+	TestTidalLock();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;
