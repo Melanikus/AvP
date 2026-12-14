@@ -32,8 +32,18 @@
 #include "d3_func.h"
 #include "VertexDeclaration.h"
 #include "logString.h"
+#include "surface_pictures.h"   // the frame's colours: where the level was drawn, so a ship in the sky is drawn only past it
+#include "avpx_data.h"          // a level's ships in the sky (AvPxData_Ships)
 
 #include <stdio.h>
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+// A LEVEL'S SHIPS IN THE SKY (below, DrawTheShips): sent to the card again with the next frame, and given back by a reset
+static void ShipsGoToTheCardAgain();
+static void GiveBackTheShips();
 
 void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of the world for this frame
 
@@ -1225,6 +1235,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	systemStarsOutLeft = 1.0;
 	systemPulsar = -1;
 	homeAir = -1;
+	ShipsGoToTheCardAgain();   // a level's ships go to the card again with its system (DrawTheShips)
 
 	if (!system || StarSystem::SunOf(*system) < 0)
 	{
@@ -1558,6 +1569,7 @@ void SunLight_Release()
 	GiveBack(secondSurface);
 	GiveBack(secondTexture);
 	secondFailed = false;
+	GiveBackTheShips();
 	pictureSide = 0;
 	madeForLevel = 0;
 	skyMadeForLevel = 0;
@@ -2889,6 +2901,526 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 	PixelLights_AddAurora(device, numbers);
 }
 
+// A LEVEL'S SHIPS IN THE SKY (ship_record.h; added 2026-12-14 for the AvP port, a proof). Each ship the level holds (AvPxData_Ships) is a
+// real model: its triangles go to the card once for a level, and each frame it is drawn as a shape in the sky with its own shaders
+// (lightSkyShip.vsh and .psh), where its orbit puts it at the sky's clock, turned as its record says, lit by the sun from where the ship
+// is, and only where the eye sees the sky. His direction, 2026-12-14: "the ship should nto be hacked in the shader but sent to the GPU
+// and just drawn on the sky like a shape that can be seen from far away". Where it is and how it is turned are worked out every frame and
+// sent with each draw, never put into its triangles, so a ship that moves (along a track, later) needs nothing new here. How it is drawn (ours, 2026-12-14):
+//   - each ship is put at a fixed distance in the camera's space (kShipDrawnAt), the way its middle is seen, and made as big there as it
+//     looks from where the eye is (ShipRecord::DrawnDegrees: its true size, never under its record's apparent size). Only the way to it and
+//     its size on the sky matter to the eye; the true kilometres would be past what the card's depth can hold
+//   - its parts hide each other with a depth picture of the ship's own (shipDepth), cleared for each ship, with a near and far edge just
+//     round it, since the frame's own depth holds the level and its sky has none
+//   - the level hides it where the level was drawn (the frame's colours, as the sky's bodies are), and the horizon below it
+//   - the body it goes round hides it while it is farther than that body: the pixels whose look falls inside that body's disc
+// Not yet (later proofs): the day sky's glow in front of it, the shadow of the body it goes round, the light of a system's other stars,
+// and a body other than its own hiding it.
+static double const kShipDrawnAt = 10000.0;   // how far from the eye each ship is drawn, in the camera's units (game units)
+
+struct ShipCorner
+{
+	float place[3];    // the model's point, in steps
+	float normal[3];   // its face's outward way, in the model's space: (p1 - p0) x (p2 - p0), as the record says
+	float onPicture[2];
+};
+
+struct ShipOnCard
+{
+	IDirect3DVertexBuffer9 *corners;
+	IDirect3DTexture9 *picture;
+	int triangles;
+};
+
+static std::vector<ShipOnCard> shipsOnCard;
+static bool shipsStale = true;               // set when a level's star system is put on or taken off (SunLight_SetSystem), and by a reset
+static IDirect3DSurface9 *shipDepth = 0;
+static UINT shipDepthWidth = 0, shipDepthHeight = 0;
+static D3DMULTISAMPLE_TYPE shipDepthSamples = D3DMULTISAMPLE_NONE;
+static DWORD shipDepthQuality = 0;
+
+static void ShipsGoToTheCardAgain()
+{
+	shipsStale = true;
+}
+
+static void GiveBackTheShips()
+{
+	for (size_t i = 0; i < shipsOnCard.size(); i++)
+	{
+		GiveBack(shipsOnCard[i].corners);
+		GiveBack(shipsOnCard[i].picture);
+	}
+
+	shipsOnCard.clear();
+	GiveBack(shipDepth);
+	shipDepthWidth = shipDepthHeight = 0;
+	shipsStale = true;
+}
+
+// One ship's triangles and picture on the card. Its record was read as hostile bytes and checked (ShipRecord::Read): every corner's
+// number names one of its points, and its picture's size and palette are whole. Each triangle gets its own three corners, so each face
+// has its own outward way and the model looks faceted, as a ship made of flat plates does
+static bool ShipToTheCard(LPDIRECT3DDEVICE9 device, const ShipRecord::Ship &ship, ShipOnCard *out)
+{
+	out->corners = 0;
+	out->picture = 0;
+	out->triangles = (int)(ship.corners.size() / 3);
+
+	size_t const pointCount = ship.points.size() / 3;
+
+	if (out->triangles <= 0 || ship.places.size() != ship.corners.size() * 2 || ship.palette.size() != (size_t)ShipRecord::kPaletteBytes
+		|| ship.pixels.size() != (size_t)ship.width * (size_t)ship.height || ship.width <= 0 || ship.height <= 0)
+	{
+		return false;
+	}
+
+	UINT const bytes = (UINT)(out->triangles * 3 * sizeof(ShipCorner));
+	void *at = 0;
+
+	if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &out->corners, NULL))
+		|| FAILED(out->corners->Lock(0, bytes, &at, 0)))
+	{
+		GiveBack(out->corners);
+		return false;
+	}
+
+	ShipCorner *corner = (ShipCorner *)at;
+
+	for (int t = 0; t < out->triangles; t++)
+	{
+		float p[3][3];
+
+		for (int k = 0; k < 3; k++)
+		{
+			size_t const point = ship.corners[t * 3 + k];
+			size_t const from = (point < pointCount) ? point * 3 : 0;   // (Read has already checked it; a wrong one would be a bug, never a read past)
+
+			p[k][0] = (float)ship.points[from];
+			p[k][1] = (float)ship.points[from + 1];
+			p[k][2] = (float)ship.points[from + 2];
+		}
+
+		float const a[3] = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] };
+		float const b[3] = { p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2] };
+		float const outward[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+
+		for (int k = 0; k < 3; k++, corner++)
+		{
+			size_t const which = (size_t)t * 3 + k;
+
+			memcpy(corner->place, p[k], sizeof(corner->place));
+			memcpy(corner->normal, outward, sizeof(corner->normal));
+			// sixteenths of a texel, over the picture's size: 0 to 1 across it, repeated past it
+			corner->onPicture[0] = (float)ship.places[which * 2] / (16.0f * (float)ship.width);
+			corner->onPicture[1] = (float)ship.places[which * 2 + 1] / (16.0f * (float)ship.height);
+		}
+	}
+
+	out->corners->Unlock();
+
+	// the picture: each pixel's colour number turned into its palette's colour, the top row first
+	D3DLOCKED_RECT rows;
+
+	if (FAILED(device->CreateTexture(ship.width, ship.height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &out->picture, NULL))
+		|| FAILED(out->picture->LockRect(0, &rows, NULL, 0)))
+	{
+		GiveBack(out->corners);
+		GiveBack(out->picture);
+		return false;
+	}
+
+	for (int y = 0; y < ship.height; y++)
+	{
+		DWORD *row = (DWORD *)((unsigned char *)rows.pBits + (size_t)y * rows.Pitch);
+
+		for (int x = 0; x < ship.width; x++)
+		{
+			unsigned char const *colour = &ship.palette[(size_t)ship.pixels[(size_t)y * ship.width + x] * 3];
+
+			row[x] = D3DCOLOR_ARGB(255, colour[0], colour[1], colour[2]);
+		}
+	}
+
+	out->picture->UnlockRect(0);
+	return true;
+}
+
+// The level's ships on the card, made once for a level (shipsStale). false while there are none to draw
+static bool HaveTheShips(LPDIRECT3DDEVICE9 device)
+{
+	if (!shipsStale)
+	{
+		return !shipsOnCard.empty();
+	}
+
+	for (size_t i = 0; i < shipsOnCard.size(); i++)
+	{
+		GiveBack(shipsOnCard[i].corners);
+		GiveBack(shipsOnCard[i].picture);
+	}
+
+	shipsOnCard.clear();
+	shipsStale = false;
+
+	std::vector<ShipRecord::Ship> const &ships = AvPxData_Ships();
+
+	for (size_t i = 0; i < ships.size(); i++)
+	{
+		ShipOnCard onCard;
+
+		if (!ShipToTheCard(device, ships[i], &onCard))
+		{
+			LogString(std::string("sky ships: the card wouldn't take \"") + ships[i].name + "\", so it isn't drawn");
+			onCard.triangles = 0;
+		}
+		else
+		{
+			LogString(std::string("sky ships: \"") + ships[i].name + "\" on the card, " + std::to_string(onCard.triangles) + " triangles");
+		}
+
+		shipsOnCard.push_back(onCard);
+	}
+
+	return !shipsOnCard.empty();
+}
+
+// A depth picture as big as where the frame is drawn, and of its kind of samples, for the ships' own parts to hide each other
+static bool HaveTheShipsDepth(LPDIRECT3DDEVICE9 device)
+{
+	IDirect3DSurface9 *screen = 0;
+	D3DSURFACE_DESC size;
+
+	if (FAILED(device->GetRenderTarget(0, &screen)))
+	{
+		return false;
+	}
+
+	bool const sized = SUCCEEDED(screen->GetDesc(&size));
+	GiveBack(screen);
+
+	if (!sized)
+	{
+		return false;
+	}
+
+	if (shipDepth && shipDepthWidth == size.Width && shipDepthHeight == size.Height && shipDepthSamples == size.MultiSampleType
+		&& shipDepthQuality == size.MultiSampleQuality)
+	{
+		return true;
+	}
+
+	GiveBack(shipDepth);
+
+	if (FAILED(device->CreateDepthStencilSurface(size.Width, size.Height, D3DFMT_D24X8, size.MultiSampleType, size.MultiSampleQuality, TRUE,
+		&shipDepth, NULL)))
+	{
+		shipDepth = 0;
+		return false;
+	}
+
+	shipDepthWidth = size.Width;
+	shipDepthHeight = size.Height;
+	shipDepthSamples = size.MultiSampleType;
+	shipDepthQuality = size.MultiSampleQuality;
+	return true;
+}
+
+// A way in the system's frame, turned into the camera's space: through the game's world (StarSystem::InTheWorld), then the camera
+static void ShipWayForCamera(const StarSystem::Ground &ground, const float *view, StarSystem::Way way, float *out)
+{
+	float world[3];
+
+	StarSystem::InTheWorld(ground, way, world);
+	SunSums::WayToSunForCamera(view, world, out);
+}
+
+// One ship where it is now, for its draw: false when it can't be placed (it is on the eye, or behind the camera)
+struct ShipNow
+{
+	float vertex[7 * 4];   // lightSkyShip.vsh's c0 to c6
+	float pixel[5 * 4];    // lightSkyShip.psh's c0 to c4
+	double distanceKm;
+	double bearing, height, degrees;
+};
+
+static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *places, const StarSystem::Ground &ground, int64_t clock,
+	const float *view, const float *skyUp, ShipNow *now)
+{
+	using namespace StarSystem;
+
+	// the body it goes round, as the level's check held it (projload.cpp CheckTheShips), and still in the system the sky draws
+	if (ship.parent < 0 || ship.parent >= systemNow.count || !systemNow.bodies[ship.parent].used)
+	{
+		return false;
+	}
+
+	Way motion;
+	Way const at = Plus(places[ship.parent], ShipRecord::OffsetKm(ship, systemNow, clock, &motion));
+	Way const fromEye = Minus(at, ground.eye);
+	double const distance = Length(fromEye);
+	double const radiusMm = ShipRecord::RadiusMm(ship);
+
+	if (!(distance > 0.0) || !(radiusMm > 0.0))
+	{
+		return false;
+	}
+
+	// the way to its middle, in the camera's space, and where its middle is drawn
+	float middle[3];
+	ShipWayForCamera(ground, view, Times(fromEye, 1.0 / distance), middle);
+
+	double const centre[3] = { middle[0] * kShipDrawnAt, middle[1] * kShipDrawnAt, middle[2] * kShipDrawnAt };
+
+	// its size there: as wide on the sky as it looks from the eye, never under its apparent size
+	double const degrees = ShipRecord::DrawnDegrees(ship, distance);
+	double const half = degrees / 2.0 * kDegree;
+	double const radiusDrawn = kShipDrawnAt * tan(half < 1.5 ? half : 1.5);
+	double const perStep = radiusDrawn / radiusMm * (double)ship.stepMm;
+
+	// its depth's near and far edges, just round it as the camera looks along its own axis; none of it in front of the camera, none drawn
+	double const farEdge = centre[2] + radiusDrawn * 1.05;
+
+	if (!(farEdge > 1.0))
+	{
+		return false;
+	}
+
+	double nearEdge = centre[2] - radiusDrawn * 1.05;
+	nearEdge = (nearEdge > farEdge * 0.0001) ? nearEdge : farEdge * 0.0001;
+
+	// the model's axes, in the camera's space (FacingFor: down to the body it goes round, the nose the way it flies, then its record's turns)
+	Way const toParent = Minus(places[ship.parent], at);
+	ShipRecord::Facing const facing = ShipRecord::FacingFor(ship, toParent, motion);
+	float axis[3][3];
+
+	ShipWayForCamera(ground, view, facing.x, axis[0]);
+	ShipWayForCamera(ground, view, facing.y, axis[1]);
+	ShipWayForCamera(ground, view, facing.z, axis[2]);
+
+	float *const v = now->vertex;
+
+	v[0] = d3d.matProjection._11;
+	v[1] = d3d.matProjection._22;
+	v[2] = (float)(farEdge / (farEdge - nearEdge));
+	v[3] = (float)(-nearEdge * farEdge / (farEdge - nearEdge));
+
+	for (int line = 0; line < 3; line++)
+	{
+		v[4 + line * 4 + 0] = (float)(axis[0][line] * perStep);
+		v[4 + line * 4 + 1] = (float)(axis[1][line] * perStep);
+		v[4 + line * 4 + 2] = (float)(axis[2][line] * perStep);
+		v[4 + line * 4 + 3] = (float)centre[line];
+
+		v[16 + line * 4 + 0] = axis[0][line];
+		v[16 + line * 4 + 1] = axis[1][line];
+		v[16 + line * 4 + 2] = axis[2][line];
+		v[16 + line * 4 + 3] = 0.0f;
+	}
+
+	// the sun's way from the ship, and its light: plain white for this proof, with a little kept on the dark side so its shape shows
+	float *const p = now->pixel;
+	Way const toSun = Minus(places[systemSun], at);
+	double const sunDistance = Length(toSun);
+	float sunWay[3] = { 0.0f, 0.0f, 0.0f };
+
+	if (sunDistance > 0.0)
+	{
+		ShipWayForCamera(ground, view, Times(toSun, 1.0 / sunDistance), sunWay);
+	}
+
+	p[4] = sunWay[0];
+	p[5] = sunWay[1];
+	p[6] = sunWay[2];
+	p[7] = 0.08f;
+	p[8] = p[9] = p[10] = 1.0f;
+	p[11] = 0.0f;
+	p[12] = skyUp[0];
+	p[13] = skyUp[1];
+	p[14] = skyUp[2];
+	p[15] = 0.0f;
+
+	// the body it goes round: its way and its half-width on the sky, while the ship is farther than it
+	Way const parentFromEye = Minus(places[ship.parent], ground.eye);
+	double const parentDistance = Length(parentFromEye);
+	double const parentRadius = (double)systemNow.bodies[ship.parent].sizeKm / 2.0;
+	float parentWay[3] = { 0.0f, 0.0f, 1.0f };
+	float hidesWithin = 2.0f;
+
+	if (parentDistance > parentRadius && distance > parentDistance)
+	{
+		ShipWayForCamera(ground, view, Times(parentFromEye, 1.0 / parentDistance), parentWay);
+		hidesWithin = (float)cos(asin(parentRadius / parentDistance));
+	}
+
+	p[16] = parentWay[0];
+	p[17] = parentWay[1];
+	p[18] = parentWay[2];
+	p[19] = hidesWithin;
+
+	// for the log: where it is on the sky, and how big it is drawn
+	float world[3];
+	InTheWorld(ground, Times(fromEye, 1.0 / distance), world);
+	double const flat = sqrt((double)world[0] * world[0] + (double)world[2] * world[2]);
+	now->bearing = fmod(atan2((double)world[0], (double)world[2]) / kDegree + 360.0, 360.0);
+	now->height = atan2(-(double)world[1], flat) / kDegree;
+	now->degrees = degrees;
+	now->distanceKm = distance;
+	return true;
+}
+
+// Every ship of the level, drawn on the sky after its bodies (SunLight_Draw). The frame's pictures and the card's settings are as the
+// sun's pass left them; DrawTheSun puts the card's settings back after, and this puts back what that doesn't hold: the depth picture
+static void DrawTheShips(LPDIRECT3DDEVICE9 device)
+{
+	IDirect3DTexture9 *const colours = SurfacePictures_Colour();
+
+	if (!systemOn || d3d.skyShipEffect == kNullEffectID || !d3d.skyShipDecl || !colours || !HaveTheShips(device) || !HaveTheShipsDepth(device))
+	{
+		return;
+	}
+
+	std::vector<ShipRecord::Ship> const &ships = AvPxData_Ships();
+
+	if (ships.size() != shipsOnCard.size())
+	{
+		shipsStale = true;
+		return;
+	}
+
+	D3DSURFACE_DESC frame;
+
+	if (FAILED(colours->GetLevelDesc(0, &frame)) || frame.Width == 0 || frame.Height == 0)
+	{
+		return;
+	}
+
+	int64_t const clock = SystemClockAt(GetTickCount64());
+	StarSystem::Way places[StarSystem::kMostBodies];
+	StarSystem::PlacesAt(systemNow, clock, places);
+	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
+
+	float view[12];
+	float up[3], skyUp[3];
+
+	ToyShadows_ViewMatrix(view);
+	SunSums::WayToSun(0.0f, 90.0f, up);
+	SunSums::WayToSunForCamera(view, up, skyUp);
+
+	// each ship where it is now, the farthest drawn first
+	std::vector<std::pair<double, size_t> > order;
+	std::vector<ShipNow> numbers(ships.size());
+
+	for (size_t i = 0; i < ships.size(); i++)
+	{
+		if (shipsOnCard[i].triangles > 0 && ShipNumbersFor(ships[i], places, ground, clock, view, skyUp, &numbers[i]))
+		{
+			order.push_back(std::make_pair(-numbers[i].distanceKm, i));
+		}
+	}
+
+	std::sort(order.begin(), order.end());
+
+	// every five seconds, the log says where each ship is on the sky, so a run's log can be set beside its stills
+	static ULONGLONG saidAt = 0;
+	ULONGLONG const tick = GetTickCount64();
+
+	if (tick - saidAt >= 5000)
+	{
+		saidAt = tick;
+
+		for (size_t i = 0; i < ships.size(); i++)
+		{
+			bool const placed = std::find_if(order.begin(), order.end(), [i](const std::pair<double, size_t> &o) { return o.second == i; }) != order.end();
+			char line[200];
+
+			_snprintf(line, sizeof(line) - 1, "sky ships: \"%s\" %s bearing %.2f, height %.2f, %.3f degrees wide, %.0f km away", ships[i].name,
+				placed ? "drawn at" : "not drawn,", numbers[i].bearing, numbers[i].height, numbers[i].degrees, numbers[i].distanceKm);
+			line[sizeof(line) - 1] = 0;
+			LogString(line);
+		}
+	}
+
+	if (order.empty())
+	{
+		return;
+	}
+
+	IDirect3DSurface9 *depthWas = 0;
+
+	if (FAILED(device->GetDepthStencilSurface(&depthWas)))
+	{
+		return;
+	}
+
+	D3DVIEWPORT9 viewWas, viewNow;
+	device->GetViewport(&viewWas);
+	viewNow = viewWas;
+	viewNow.MinZ = 0.0f;
+	viewNow.MaxZ = 1.0f;
+
+	if (SUCCEEDED(device->SetDepthStencilSurface(shipDepth)))
+	{
+		device->SetViewport(&viewNow);
+		device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+		device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+		device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+		device->SetRenderState(D3DRS_DEPTHBIAS, 0);
+		device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
+		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+		device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+		// the colour only: the frame's alpha is kept as the passes before left it
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+
+		d3d.effectSystem->SetActive(d3d.skyShipEffect);
+		d3d.skyShipDecl->Set();
+
+		device->SetTexture(2, colours);
+		device->SetSamplerState(2, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+		device->SetSamplerState(2, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+		device->SetSamplerState(2, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+		device->SetSamplerState(2, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+		device->SetSamplerState(2, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+		device->SetSamplerState(3, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+		device->SetSamplerState(3, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+		device->SetSamplerState(3, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+		device->SetSamplerState(3, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+		device->SetSamplerState(3, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+
+		for (size_t k = 0; k < order.size(); k++)
+		{
+			size_t const i = order[k].second;
+			ShipNow &now = numbers[i];
+
+			// one pixel of the frame's pictures, for the pixel shader's look at the frame's colours
+			now.pixel[0] = 1.0f / (float)frame.Width;
+			now.pixel[1] = 1.0f / (float)frame.Height;
+			now.pixel[2] = now.pixel[3] = 0.0f;
+
+			// each ship's depth is its own, between its own near and far edges, so it starts from clear
+			device->Clear(0, NULL, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+			device->SetVertexShaderConstantF(0, now.vertex, 7);
+			device->SetPixelShaderConstantF(0, now.pixel, 5);
+			device->SetTexture(3, shipsOnCard[i].picture);
+			device->SetStreamSource(0, shipsOnCard[i].corners, 0, sizeof(ShipCorner));
+			device->DrawPrimitive(D3DPT_TRIANGLELIST, 0, shipsOnCard[i].triangles);
+		}
+
+		device->SetTexture(2, NULL);
+		device->SetTexture(3, NULL);
+		device->SetStreamSource(0, NULL, 0, 0);
+	}
+
+	device->SetDepthStencilSurface(depthWas);
+	device->SetViewport(&viewWas);
+	GiveBack(depthWas);
+}
+
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 {
 	float numbers[kSunNumbers];
@@ -2942,6 +3474,9 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 
 	// a star system's other bodies, after the sun's pass, and on a night with no sun's light too
 	DrawTheSystemsBodies(device, depth, holeSplit ? 2 : 0, starsSky);
+
+	// a level's ships in the sky, after its bodies, and behind the aurora, which is in the air (DrawTheShips)
+	DrawTheShips(device);
 
 	// the aurora, in the air in front of them all (DrawTheAurora)
 	if (depth)

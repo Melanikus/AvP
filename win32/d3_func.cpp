@@ -3056,6 +3056,13 @@ bool InitialiseDirect3D()
 	d3d.surfaceDecl->Add(1, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
 	d3d.surfaceDecl->Create();
 
+	// A LEVEL'S SHIPS IN THE SKY (3dc/sun_light.cpp DrawTheShips): a ship's corners, each with its face's outward way (added 2026-12-14 for the AvP port)
+	d3d.skyShipDecl = new VertexDeclaration;
+	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
+	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.skyShipDecl->Create();
+
 	d3d.surfaceStaticDecl = new VertexDeclaration;
 	d3d.surfaceStaticDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.surfaceStaticDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
@@ -3232,6 +3239,8 @@ bool InitialiseDirect3D()
 	d3d.skyEclipseEffect = d3d.effectSystem->Add("lightSkyEclipse", "shadowBlur.vsh", "lightSkyEclipse.psh", d3d.mainDecl);
 	// THE AURORA (3dc/aurora_sums.h; added 2026-12-14 for the AvP port, a proof): drawn after the star system's bodies; made as shader model 3, as above
 	d3d.skyAuroraEffect = d3d.effectSystem->Add("lightSkyAurora", "shadowBlur.vsh", "lightSkyAurora.psh", d3d.mainDecl);
+	// A LEVEL'S SHIPS IN THE SKY (3dc/sun_light.cpp DrawTheShips): each a model drawn on the sky; made as shader model 3, as above
+	d3d.skyShipEffect = d3d.effectSystem->Add("lightSkyShip", "lightSkyShip.vsh", "lightSkyShip.psh", d3d.skyShipDecl);
 	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 
