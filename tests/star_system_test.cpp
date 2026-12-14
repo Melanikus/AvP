@@ -1578,7 +1578,6 @@ static void TestLayout3()
 	char const *const kAirWords = "a body's air is not 0 (not said) to 37, or its tint not 0 to 0xFFFFFF";
 	char const *const kAirOnStar = "a star, a black hole or a pulsar has an air or a tint: they must be 0";
 	char const *const kTintNoAir = "a body's air tint is said with no air: it must be 0";
-	char const *const kSecondPulsar = "a system has one pulsar at most";
 	char const *const kSecondHole = "a system has one black hole at most: it is the sun";
 	char const *const kHoleRound = "a black hole goes round the middle, as the system's sun, never round a body";
 	char const *const kHoleHeat = "a black hole's heat is not 0: it lights nothing";
@@ -1603,9 +1602,6 @@ static void TestLayout3()
 		{ "a tint with no air", [=](std::vector<unsigned char> &b) { Put(b, kGiant3 + k3AirKindAt, 0); Put(b, kGiant3 + k3AirTintAt, 0x00102030); }, kTintNoAir },
 		{ "a pulsar with an air", [](std::vector<unsigned char> &b) { Put(b, Body3(1) + k3AirKindAt, 1); }, kAirOnStar },
 		{ "a black hole with a tint", [](std::vector<unsigned char> &b) { Put(b, Body3(0) + k3AirKindAt, 1); Put(b, Body3(0) + k3AirTintAt, 5); }, kAirOnStar },
-		{ "a second pulsar (the giant)", [=](std::vector<unsigned char> &b)
-		  { Put(b, kGiant3 + StarSystem::kKindAt, k3Pulsar); Put(b, kGiant3 + StarSystem::kHeatAt, 4000); Put(b, kGiant3 + k3PulseTurnsAt, 30);
-		    Put(b, kGiant3 + k3AirKindAt, 0); }, kSecondPulsar },
 		{ "a second black hole (the pulsar made one)", [](std::vector<unsigned char> &b)
 		  { Put(b, Body3(1) + StarSystem::kKindAt, k3BlackHole); Put(b, Body3(1) + StarSystem::kHeatAt, 0); Put(b, Body3(1) + k3PulseTurnsAt, 0);
 		    Put(b, Body3(1) + k3BeamsAt, 0); }, kSecondHole },
@@ -1644,6 +1640,29 @@ static void TestLayout3()
 		Put(bytes, Body3(1) + StarSystem::kHeatAt, 0);
 		reading = ReadLayout3(bytes, &read);
 		Check(!reading.read && std::string(reading.why) == kHoleRound, std::string("refused whole: a black hole going round a star (") + kHoleRound + ")");
+	}
+
+	// TWO PULSARS ARE READ (the second, the giant made one, turning 30 times a minute, its beams on). Asked 2026-12-14 07:02 (process-log.md
+	// line 5391): "Pulsar, blackholes, stars are all the same right, just different shaders, there should be no rule preventing any of them
+	// single or in pairs...". Until then the reader refused a second pulsar
+	{
+		std::vector<unsigned char> two = HoleRecord();
+
+		Put(two, kGiant3 + StarSystem::kKindAt, k3Pulsar);
+		Put(two, kGiant3 + StarSystem::kHeatAt, 4000);
+		Put(two, kGiant3 + k3PulseTurnsAt, 30);
+		Put(two, kGiant3 + k3AirKindAt, 0);
+		Put(two, kGiant3 + k3AirTintAt, 0);
+		reading = ReadLayout3(two, &read);
+
+		int pulsars = 0;
+
+		for (int which = 0; which < read.count; which++)
+		{
+			pulsars += (read.bodies[which].used && read.bodies[which].kind == StarSystem::kPulsar) ? 1 : 0;
+		}
+
+		Check(reading.read && pulsars == 2, "two pulsars (the giant made the second, 30 turns a minute): read, both kept as pulsars");
 	}
 
 	// READ: the limits themselves, a planet round the hole, the most airs and tint
