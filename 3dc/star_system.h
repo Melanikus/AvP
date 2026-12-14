@@ -28,11 +28,11 @@ namespace StarSystem
 	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 4 for this one, and the breaking number in its
 	// high 16, 0. A later layout only adds at the end of the header and at the end of each body (the spare numbers first). The header says
 	// how long it is and how long each body is, so this reader steps over what a later layout added, and reads what it knows. It reads
-	// layout 4 and every later one, never an older one: a record of layout 1, 2 or 3 is updated to layout 4 first (Update, below the writer). LAYOUT 3
+	// layout 5 and every later one, never an older one: a record of layout 1 to 4 is updated to layout 5 first (Update, below the writer). LAYOUT 3
 	// (2026-12-08) added the black hole and the pulsar as kinds, and four numbers to a body. LAYOUT 4 (2026-12-14) added a body's tidal lock: a
-	// planet or a moon that always shows its parent the same face.
+	// planet or a moon that always shows its parent the same face. LAYOUT 5 (2026-12-14) added a body's magnetic field: on or off, and how strong.
 	char const kRecordName[] = "AVPXSYST";
-	int const kLayout = 4;
+	int const kLayout = 5;
 	int const kNewestBreaking = 0;
 	int const kVersion = kLayout;                // breaking number 0
 	int const kNameBytes = 32;
@@ -91,7 +91,12 @@ namespace StarSystem
 	int const kLayout3BodyBytes = kAirTintAt + 4;                     // 148
 	// layout 4 from here (2026-12-14). A layout-3 body reads it as 0
 	int const kTidalLockAt = 148;        // 1: a planet or a moon that always shows its parent the same face (TurnedDegrees); 0 for every other
-	int const kBodyBytes = kTidalLockAt + 4;                          // 152
+	int const kLayout4BodyBytes = kTidalLockAt + 4;                   // 152
+	// layout 5 from here (2026-12-14). A layout-4 body is updated with them (Update, FieldWhenNotSaid)
+	int const kFieldAt = 152;            // 1: a planet or a moon with a magnetic field, which leads the aurora (aurora_sums.h); 0 none, and 0 for every other kind
+	int const kFieldStrengthAt = 156;    // its strength, in hundredths of Earth's (kEarthField); 1 to kMostFieldStrength when on, 0 to it when off (kept
+	                                     // for when it is turned on again); 0 for every kind but a planet or a moon
+	int const kBodyBytes = kFieldStrengthAt + 4;                      // 160
 
 	// How long a header or a body may say it is: room for many later layouts, and the most a record can then be is about 17 KB
 	int const kMostHeaderBytes = 1024;
@@ -145,6 +150,10 @@ namespace StarSystem
 	int const kMostPulseTurns = 120;
 	int const kMostAir = 37;
 	int const kMostTint = 0x00FFFFFF;
+	// A magnetic field's strength, in hundredths of Earth's: Earth's is 100, and the most is 100 times it (ours, room for a giant's: Jupiter's is
+	// about 14 times Earth's at its face)
+	int const kEarthField = 100;
+	int const kMostFieldStrength = 10000;
 	int const kOurSunHeat = 5800;
 
 	// Our own sun's width on Earth's sky, in degrees: 1,392,700 km seen from 149,600,000 km. Real. The game's sun is drawn in times this
@@ -242,6 +251,8 @@ namespace StarSystem
 		int airKind;         // a planet's or a moon's air, 0 not said or 1 to kMostAir; 0 for a star, a black hole or a pulsar
 		int airTint;         // its tint, 0x00RRGGBB; 0 for the air's own, and 0 with no air
 		int tidalLock;       // layout 4: 1, a planet or a moon that always shows its parent the same face (its day is then its turn); 0 otherwise
+		int field;           // layout 5: 1, a planet or a moon with a magnetic field; 0 otherwise
+		int fieldStrength;   // its strength, hundredths of Earth's: 1 to kMostFieldStrength when on, 0 to it when off; 0 for a star, a black hole or a pulsar
 		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
 	};
 
@@ -471,7 +482,7 @@ namespace StarSystem
 		// LAYOUT 3 AND LATER ONLY: an older record is updated first (Update, below), as the game and the editor do as they read a level
 		if ((version & 0xFFFFu) < (uint32_t)kLayout)
 		{
-			return refuse("its layout is older than 4: it has to be updated first (StarSystem::Update)");
+			return refuse("its layout is older than 5: it has to be updated first (StarSystem::Update)");
 		}
 
 		if (bytes < kHeaderBytes)
@@ -491,7 +502,7 @@ namespace StarSystem
 
 		if (!Between(bodyBytes, kBodyBytes, kMostBodyBytes))
 		{
-			return refuse("it says a body's length this AvPx can't read (under layout 4's 152 bytes, or over 1024)");
+			return refuse("it says a body's length this AvPx can't read (under layout 5's 160 bytes, or over 1024)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -614,6 +625,8 @@ namespace StarSystem
 			one.airKind = NumberAt(at, kAirKindAt);
 			one.airTint = NumberAt(at, kAirTintAt);
 			one.tidalLock = NumberAt(at, kTidalLockAt);
+			one.field = NumberAt(at, kFieldAt);
+			one.fieldStrength = NumberAt(at, kFieldStrengthAt);
 
 			if (!Between(one.sizeKm, 1, kMostSizeKm))
 			{
@@ -736,6 +749,21 @@ namespace StarSystem
 			if (one.tidalLock != 0 && one.closest == 0)
 			{
 				return refuse("a tidal lock on a body standing still: it goes round nothing it could face");
+			}
+
+			if (!Between(one.field, 0, 1) || !Between(one.fieldStrength, 0, kMostFieldStrength))
+			{
+				return refuse("a body's magnetic field is not 0 or 1, or its strength not 0 to 10,000 hundredths of Earth's");
+			}
+
+			if ((one.field != 0 || one.fieldStrength != 0) && one.kind != kPlanet && one.kind != kMoon)
+			{
+				return refuse("a magnetic field on a body that isn't a planet or a moon: it must be 0");
+			}
+
+			if (one.field != 0 && one.fieldStrength == 0)
+			{
+				return refuse("a magnetic field turned on with no strength: on, it must be 1 to 10,000 hundredths of Earth's");
 			}
 
 			if (!NoPicture(one.picture) && !PictureNameIsGood(one.picture))
@@ -876,9 +904,19 @@ namespace StarSystem
 			PutNumber(at, kAirKindAt, one.airKind);
 			PutNumber(at, kAirTintAt, one.airTint);
 			PutNumber(at, kTidalLockAt, one.tidalLock);
+			PutNumber(at, kFieldAt, one.field);
+			PutNumber(at, kFieldStrengthAt, one.fieldStrength);
 		}
 
 		return bytes;
+	}
+
+	// THE FIELD A BODY STARTS WITH, where nothing said one (a body added in the editor, a body of a layout-4 record updated), asked 2026-12-14:
+	// "On for spinning bodies with air". On, at Earth's strength, for a planet or a moon that spins (its day isn't 0) and has an air said
+	// (airKind isn't 0, which the editor calls VACUUM); off for every other body. Its one place: a change of mind is a change here
+	inline bool FieldWhenNotSaid(int kind, int day, int airKind)
+	{
+		return (kind == kPlanet || kind == kMoon) && day != 0 && airKind != 0;
 	}
 
 	// UPDATING AN OLD RECORD (2026-12-08, asked that day: "We just update the chunks if possible/clear them if outdated"). The only place the older layouts
@@ -921,7 +959,7 @@ namespace StarSystem
 			return cant("its breaking number is not 0");
 		}
 
-		if (layout != 1 && layout != 2 && layout != 3)
+		if (layout < 1 || layout >= kLayout)
 		{
 			return cant(layout >= kLayout ? "it is this layout or a later one already: nothing to update" : "its layout is 0");
 		}
@@ -934,7 +972,7 @@ namespace StarSystem
 		int const headerBytes = NumberAt(body, kHeaderBytesAt);
 		int const bodyBytes = NumberAt(body, kBodyBytesAt);
 		int const count = NumberAt(body, kCountAt);
-		int const least = (layout == 1) ? kLayout1BodyBytes : (layout == 2) ? kLayout2BodyBytes : kLayout3BodyBytes;
+		int const least = (layout == 1) ? kLayout1BodyBytes : (layout == 2) ? kLayout2BodyBytes : (layout == 3) ? kLayout3BodyBytes : kLayout4BodyBytes;
 
 		if (!Between(headerBytes, kHeaderBytes, kMostHeaderBytes))
 		{
@@ -943,7 +981,7 @@ namespace StarSystem
 
 		if (!Between(bodyBytes, least, kMostBodyBytes))
 		{
-			return cant("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1, 132 for layout 2 and 148 for layout 3, or over 1024)");
+			return cant("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1, 132 for layout 2, 148 for layout 3 and 152 for layout 4, or over 1024)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -985,7 +1023,14 @@ namespace StarSystem
 			else
 			{
 				// every number its layout has; what it didn't have (layout 3's four for a layout-2 body, layout 4's lock) stays 0
-				memcpy(to, from, (size_t)((layout == 2) ? kLayout2BodyBytes : kLayout3BodyBytes));
+				memcpy(to, from, (size_t)((layout == 2) ? kLayout2BodyBytes : (layout == 3) ? kLayout3BodyBytes : kLayout4BodyBytes));
+			}
+
+			// layout 5's field, which no older layout said: as a body starts with one (FieldWhenNotSaid)
+			if (FieldWhenNotSaid(NumberAt(to, kKindAt), NumberAt(to, kDayAt), NumberAt(to, kAirKindAt)))
+			{
+				PutNumber(to, kFieldAt, 1);
+				PutNumber(to, kFieldStrengthAt, kEarthField);
 			}
 		}
 
