@@ -718,6 +718,10 @@ static bool editorMainBoxOn = false;   // R_SetEditorMainViewport: the world is 
 static int editorMainBox[4] = { 0, 0, 0, 0 };
 static bool editorLaterViewThisFrame = false;   // added 2026-12-08 for the AvP port, for the level editor's ground inset: R_EditorClearBox said a view is drawn after the main one this frame (R_EditorLaterViewBox)
 static bool backdropClearedThisFrame = false;   // FillTheBackdrop: the frame's first backdrop cleared the whole window; a later view's clears only its box
+// A VIEW OF THE LEVEL WAS DRAWN THIS FRAME (added 2026-12-14 for the AvP port): every view starts with its backdrop (AvpShowViews calls
+// D3D_DrawBackdrop), so this is set there and cleared as each frame begins. A frame with no view, as the press-any-key screen after a
+// level loads, or a menu page, has no sky, so the sun's pass leaves it alone (SunIsDrawnThisFrame)
+static bool levelViewDrawnThisFrame = false;
 void LampBeams_Forget();
 static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot);
 static void DrawSurfacePicturesForTheLamp();
@@ -5910,6 +5914,7 @@ static bool DrawTheNebulaBackdrop(bool noSystem = false)
 
 void D3D_DrawBackdrop(void)
 {
+	levelViewDrawnThisFrame = true;   // every view of the level comes here first, whatever its backdrop turns out to be
 	backdropWay = "a cheat's own";
 
 	if (TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE)
@@ -6292,6 +6297,7 @@ void ThisFramesRenderingHasBegun()
 	earlyListsNotKeptThisFrame = 0;   // nor left out of the pictures
 	cornersNotKeptThisFrame = 0;
 	backdropClearedThisFrame = false;   // FillTheBackdrop: this frame's first backdrop fills the whole window
+	levelViewDrawnThisFrame = false;   // D3D_DrawBackdrop sets it when a view of the level is drawn
 	surfaceNormalsWereWrittenThisFrame = false;
 
 	// A frame always starts outside the stretch of see-through polygons without depth, even if the last one ended inside it (#177)
@@ -14197,10 +14203,14 @@ void WaterWindCommand(char *words)
 // look, and it keeps no depth effects (the surface pictures can be there in Gouraud too, drawn for the shoulder lamp, so that they are
 // there is not the test). A STAR SYSTEM'S OTHER BODIES (star_system.h; a proof, added 2026-12-08 for the AvP port) are drawn with the
 // sun's pass, after the sun, so with a system on it is run on a night with no sun's light too, and then draws only them. The water's
-// sun (SunForTheWater) still needs the sun's own numbers, which a night doesn't give, so by night the water is drawn as before
+// sun (SunForTheWater) still needs the sun's own numbers, which a night doesn't give, so by night the water is drawn as before.
+// ONLY ON A FRAME THAT DREW A VIEW OF THE LEVEL (added 2026-12-14 for the AvP port; his report that day, after playing a level with a star
+// system: "for some reason the load screen is not black anymore"): a frame with no view still opens the surface pictures, and with nothing
+// drawn in them every pixel is as far as the sky, so the pass painted the whole press-any-key screen in the sky's colour
 static bool SunIsDrawnThisFrame()
 {
-	return (SunLight_LightsNow() || SunLight_SkyBodiesUp()) && ToyShadowsMode == kToyViewFinal && LightingNow != kLightingGouraud;
+	return levelViewDrawnThisFrame && (SunLight_LightsNow() || SunLight_SkyBodiesUp()) && ToyShadowsMode == kToyViewFinal &&
+		LightingNow != kLightingGouraud;
 }
 
 // THE SUN'S PASS (sun_light.h; added 2026-12-05 for the AvP port): after every other light, on a frame lit per pixel, from the frame's
@@ -14245,7 +14255,8 @@ static void DrawTheSkyBehindTheEditor()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
-	if (!editorSkyBehind || editorLaterViewThisFrame || !SunLight_SkyBodiesUp() || SunIsDrawnThisFrame() || !device || !PixelLights_Ready(device)
+	if (!editorSkyBehind || !levelViewDrawnThisFrame || editorLaterViewThisFrame || !SunLight_SkyBodiesUp() || SunIsDrawnThisFrame() || !device ||
+	    !PixelLights_Ready(device)
 	    || !ToyMakeTargets(device))
 	{
 		return;
