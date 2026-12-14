@@ -5898,10 +5898,14 @@ void D3D_DrawBackdrop(void)
 		// THE SKY'S LOOK (added 2026-12-05 for the AvP port; see SkyLook below). As the level has it: black behind, then its stars if it has
 		// them, or else the moving clouds. The console can give the sky a colour and switch the stars and the clouds each on its own, and a
 		// sun switched on gives a day's sky unless one was typed. The colour is only for a plain view: a vision mode keeps its own black.
+		// AT NIGHT WITH CLOUDS, THE STARS BEHIND THEM (added 2026-12-14, a proof; the ask that day, relayed: "So at night with clouds we show
+		// the starfield behind them"): a level with a star system on (SunLight_SkyBodiesUp) has stars as well as its clouds, so once its sun
+		// hides them no more (night) they are drawn, and its clouds over them. The rule is ours, so a level with no system keeps the 1999 rule
+		// exactly: its stars, or else its clouds. The clouds are drawn as added light, so a star shows through even a thick cloud
 		FillTheBackdrop(CurrentVisionMode == VISION_MODE_NORMAL ? SkyLook_Colour() : 0);
 		backdropWay = "sky, plain";
 
-		if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0, false))
+		if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0 || SunLight_SkyBodiesUp(), false))
 		{
 			backdropWay = "sky, stars";
 			RenderStarfield();
