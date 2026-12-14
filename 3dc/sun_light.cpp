@@ -2222,7 +2222,7 @@ bool SunLight_HidesTheStar(const float *way)
 		double const half = systemDrawnHalf[which];
 
 		// the bodies the bodies' pass draws (DrawTheSystemsBodies): not the sun, which is its own pass's, nor one wholly under the horizon
-		if (sky.body != systemSun && half < 80.0 && !(sky.height < -half - 1.0) && EclipseSums::HidesTheStar(way, sky.way, half))
+		if (sky.body != systemSun && half < 80.0 && !(HomeShipNow() < 0 && sky.height < -half - 1.0) && EclipseSums::HidesTheStar(way, sky.way, half))
 		{
 			return true;
 		}
@@ -2608,6 +2608,10 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	corona = EclipseSums::CoronaStrength(systemSunCovered, coversWhole);
 	ring = EclipseSums::RingStrength(systemSunCovered, coversWhole);
 
+	// A SHIP AS THE HOME HAS NO GROUND AND NO HORIZON (ship_record.h, layout 2): a body under the horizon is on the sky as any other, so it is drawn
+	// whatever its height, and the shader's test for above the horizon (skyBody.fxh, lightSkyPulsar.psh: a look's dot with the sky's up, c4) is given the
+	// way to the body in the sky's up's place, which every look at its disc passes
+	bool const noHorizon = HomeShipNow() >= 0;
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
 	IDirect3DTexture9 *wraps[StarSystem::kMostBodies] = {};    // a planet's or a moon's picture and its clouds' (THE PICTURE AND THE AIR, below)
 	IDirect3DTexture9 *clouds[StarSystem::kMostBodies] = {};
@@ -2626,7 +2630,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 		// the sun is its own pass's; a body wholly under the horizon isn't drawn, nor one whose half-width is not a number or so wide its
 		// tangent runs away
-		if (sky.body == systemSun || !(half > 0.0 && half < 80.0) || sky.height < -half - 1.0 || !inThisPart(which))
+		if (sky.body == systemSun || !(half > 0.0 && half < 80.0) || (!noHorizon && sky.height < -half - 1.0) || !inThisPart(which))
 		{
 			continue;
 		}
@@ -2776,6 +2780,20 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			clouds[count] = cloudPicture;
 		}
 
+		// c4's .xyz: the sky's up; with no horizon the way to the body, leaned a little toward the sky's up so that the eclipse's side is still defined
+		float skyUpGiven[3] = { upForCamera[0], upForCamera[1], upForCamera[2] };
+
+		if (noHorizon)
+		{
+			float const lean[3] = { way[0] + 0.02f * upForCamera[0], way[1] + 0.02f * upForCamera[1], way[2] + 0.02f * upForCamera[2] };
+			float const length = sqrtf(lean[0] * lean[0] + lean[1] * lean[1] + lean[2] * lean[2]);
+
+			for (int k = 0; k < 3; k++)
+			{
+				skyUpGiven[k] = (length > 0.0f) ? lean[k] / length : way[k];
+			}
+		}
+
 		float *const line = &lines[count * kSkyBodyNumbers];
 		float const numbers[kSkyBodyNumbers] =
 		{
@@ -2784,7 +2802,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 			across[0], across[1], across[2], star ? (float)(1.0 - systemCovered[which]) : 1.0f,
 			upFace[0], upFace[1], upFace[2], star ? 1.0f : 0.0f,
 			// a giant's bands; the pulsar's beams' size, but none on its own picture (THE PULSAR'S OWN LENS: lightLensBody.psh draws them)
-			upForCamera[0], upForCamera[1], upForCamera[2], giant ? 1.0f : (pulsar && part != 3 && systemPulsarBeams) ? PulsarBeamsSize(sky.distanceKm) : 0.0f,
+			skyUpGiven[0], skyUpGiven[1], skyUpGiven[2], giant ? 1.0f : (pulsar && part != 3 && systemPulsarBeams) ? PulsarBeamsSize(sky.distanceKm) : 0.0f,
 			// its dark side keeps a fiftieth of the light: from the other stars and the sky. Picked. 2 more for the pulsar while it is on its own
 			// picture, in the frame's own drawing (THE PULSAR'S OWN LENS)
 			lightOnFace[0], lightOnFace[1], lightOnFace[2], (sunLike ? 1.0f : 0.02f) + ((pulsarLensThisFrame && pulsar && part != 3) ? 2.0f : 0.0f),
@@ -3293,6 +3311,18 @@ static bool ShipNumbersFor(const ShipRecord::Ship &ship, const StarSystem::Way *
 	p[13] = skyUp[1];
 	p[14] = skyUp[2];
 	p[15] = 0.0f;
+
+	// a ship as the home has no horizon: the shader clips what is under the sky's up, so it is given the way to this ship's middle leaned a little to it
+	if (HomeShipNow() >= 0)
+	{
+		double lean[3] = { middle[0] + 0.02 * skyUp[0], middle[1] + 0.02 * skyUp[1], middle[2] + 0.02 * skyUp[2] };
+		double const length = sqrt(lean[0] * lean[0] + lean[1] * lean[1] + lean[2] * lean[2]);
+
+		for (int k = 0; k < 3; k++)
+		{
+			p[12 + k] = (float)((length > 0.0) ? lean[k] / length : middle[k]);
+		}
+	}
 
 	// the body it goes round: its way and its half-width on the sky, while the ship is farther than it
 	Way const parentFromEye = Minus(places[ship.parent], ground.eye);
