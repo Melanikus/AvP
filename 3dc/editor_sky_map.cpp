@@ -72,6 +72,19 @@ namespace
 	// A ball whose disc would cover more than this half-angle round the eye's look at it (in radians, about 75 degrees) is too near to draw
 	float const kNearestHalfAngle = 1.3f;
 
+	// BALLS KEPT IN FRONT OF THE FAR PLANE (added 2026-12-14, a proof; the bug that day: "when I zoom too far into a planet the star
+	// dissappears"). Zoomed in on a planet, the rest of the system is millions of metres away, and the card draws nothing past its farthest
+	// (the game's zFar, 1000 metres: 3dc/d3d_render.cpp). So every ball farther from the eye than kBallsFrom is drawn nearer, along the
+	// eye's line to it, in the band from kBallsFrom to kBallsMost: its middle and its radius both made smaller by the same share, so it
+	// covers the same part of the screen as where it really is. The band is filled from its far end, the farthest ball first, each one's
+	// whole round face in front of the one before it with kBallsGap between them, so a nearer ball still hides a farther one where they
+	// cross. kBallsFrom is the lines' farthest (the editor brings an orbit line's end in to 500 metres, kOrbitLinesMost), so the lines
+	// pass in front of these balls, as they already did of a ball between 500 and 1000 metres. When the band is full (many big balls far
+	// away), the last ones are put at its near end, and two of them crossing on the screen may show the wrong one in front
+	double const kBallsFrom = 500000.0;
+	double const kBallsMost = 950000.0;    // a twentieth inside the far plane (picked)
+	double const kBallsGap = 2000.0;       // the depth buffer tells apart two things about 750 mm apart this far out (24 bits, zNear 64), so more
+
 	// THE TWO PARTS OF A BALL (editorBall.psh, c10.x): its disc, which hides what is behind it and has its round face's depth; and a star's
 	// glow round its disc, which only adds light and has no depth of its own, so a line behind a star still shows through its glow
 	float const kTheDisc = 0.0f;
@@ -294,6 +307,7 @@ namespace
 	{
 		double middle[3];
 		double distance;
+		double radius;       // its radius as drawn: the ball's own, or less with its middle when it is drawn nearer (BALLS KEPT IN FRONT OF THE FAR PLANE)
 		EditorBall const *ball;
 	};
 
@@ -337,6 +351,7 @@ namespace
 
 			PlaceIntoView((double)ball.x, (double)ball.y, (double)ball.z, one.middle);
 			one.distance = sqrt(one.middle[0] * one.middle[0] + one.middle[1] * one.middle[1] + one.middle[2] * one.middle[2]);
+			one.radius = (double)ball.radius;
 			one.ball = &ball;
 
 			// in front of the eye, and the eye well outside it (its disc no wider than kNearestHalfAngle round the look at it)
@@ -352,6 +367,45 @@ namespace
 		}
 
 		std::sort(inView.begin(), inView.end(), [](BallInView const &a, BallInView const &b) { return a.distance > b.distance; });
+
+		// the balls past kBallsFrom drawn nearer, in the band, farthest first (BALLS KEPT IN FRONT OF THE FAR PLANE, above). "room" is the
+		// farthest the next one's back may reach; "share" is the sine of the half-angle its disc covers, which the move keeps
+		double room = kBallsMost;
+
+		for (BallInView &one : inView)
+		{
+			if (one.distance <= kBallsFrom)
+			{
+				break;   // the rest are nearer still (sorted, above)
+			}
+
+			double const share = one.radius / one.distance;
+			double placed = room / (1.0 + share);
+
+			if (placed > one.distance)
+			{
+				placed = one.distance;   // not drawn farther than it is, while the band has room
+			}
+
+			if (placed * (1.0 - share) < kBallsFrom)
+			{
+				placed = kBallsFrom / (1.0 - share);   // the band is full: its near end (share is under sin(kNearestHalfAngle), so 1 - share is over 0)
+
+				if (placed > kBallsMost)
+				{
+					placed = kBallsMost;   // a ball too wide for the band at all: its middle at the band's far end, its face crossing the band
+				}
+			}
+
+			double const smaller = placed / one.distance;
+
+			one.middle[0] *= smaller;
+			one.middle[1] *= smaller;
+			one.middle[2] *= smaller;
+			one.radius *= smaller;
+			one.distance = placed;
+			room = placed * (1.0 - share) - kBallsGap;
+		}
 
 		CommonSettings(device, ballEffect);
 		device->SetTexture(0, NULL);
@@ -413,7 +467,7 @@ namespace
 			activeEffect = effect;
 		}
 		double const way[3] = { one.middle[0] / one.distance, one.middle[1] / one.distance, one.middle[2] / one.distance };
-		double const radius = (double)ball.radius;
+		double const radius = one.radius;   // the ball's own, or less when it is drawn nearer (BALLS KEPT IN FRONT OF THE FAR PLANE)
 
 		// its radius on the card: the tangent of the half-angle its disc covers round the look at it (the sky's c1.w)
 		double const halfAngle = asin(radius / one.distance);
