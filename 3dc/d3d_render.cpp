@@ -1197,14 +1197,11 @@ static bool ExecuteBuffer()
 	// own) with the drawing that draws slot 0's lines: the frame's last drawing, as before, or the main view's own early drawing when a view is drawn after it; slot 1's
 	// (R_SetEditorWorldTrianglesSlot) with that later view. With no view after the main one the frame's last drawing draws slot 0, so nothing changes.
 	int const trianglesSlot = toyFinalFlush ? editorFinalLinesSlot : editorLinesThisFlush;
+	bool const laterViewAfterParticles = (trianglesSlot == 1);   // slot 1's triangles and lines are drawn after the particles (THE LATER VIEW'S, below)
 
 	if (trianglesSlot == 0 && !editorWorldTriangles.empty())
 	{
 		DrawEditorWorldTriangles();
-	}
-	else if (trianglesSlot == 1 && !editorWorldTrianglesLater.empty())
-	{
-		DrawEditorTrianglesOf(editorWorldTrianglesLater, false);
 	}
 
 	// The level editor's own lines in the world: the frame's last drawing draws editorFinalLinesSlot's (0, R_SetEditorWorldLines' own list, as before), and an
@@ -1212,9 +1209,12 @@ static bool ExecuteBuffer()
 	// Empty in the game, and the game's own early drawings ask for no slot, so nothing here runs there.
 	int const linesSlot = toyFinalFlush ? editorFinalLinesSlot : editorLinesThisFlush;
 
-	if (linesSlot >= 0 && linesSlot < kEditorLineSlots && !editorLineSlots[linesSlot].lines.empty())
+	if (!laterViewAfterParticles)
 	{
-		DrawEditorWorldLines(editorLineSlots[linesSlot]);
+		if (linesSlot >= 0 && linesSlot < kEditorLineSlots && !editorLineSlots[linesSlot].lines.empty())
+		{
+			DrawEditorWorldLines(editorLineSlots[linesSlot]);
+		}
 	}
 
 	// Hudson on foot's ribbon. Only in a frame's last drawing, because earlier drawings don't have the whole level in the depth buffer yet. The gun clears the depth buffer, so this has to be ahead of it.
@@ -1233,6 +1233,25 @@ static bool ExecuteBuffer()
 
 		// Draw the particles in the list
 		particleList->Draw();
+	}
+
+	// THE LATER VIEW'S, AFTER THE PARTICLES (added 2026-12-14 for the AvP port: the level editor's ground inset on Sky Map had white specks all
+	// over its ground at night). Slot 1 is a view drawn after the main view (the ground inset, the live plot's little view); its triangles and lines are
+	// drawn here, where slot 0's are drawn before the particles. The sky's stars are particles (kshape.cpp RenderStarfield, about 65 m round the
+	// eye) and the inset's ground is triangles that write no depth: drawn before the stars, the ground let every star under the horizon through
+	// onto it. Drawn after them, the ground covers the sky under the horizon, as ground does, and the lines (its horizon ring) still go over the
+	// ground. The game never sets slot 1, so nothing here runs there
+	if (laterViewAfterParticles)
+	{
+		if (!editorWorldTrianglesLater.empty())
+		{
+			DrawEditorTrianglesOf(editorWorldTrianglesLater, false);
+		}
+
+		if (!editorLineSlots[1].lines.empty())
+		{
+			DrawEditorWorldLines(editorLineSlots[1]);
+		}
 	}
 
 	// The lights' coronas, where 1999 drew its light flares: in front of the level, because each is a glow round a light, but behind the gun and the

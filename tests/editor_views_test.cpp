@@ -125,6 +125,16 @@ int main()
 		"a drawing draws only its own slot's lines, and none when that slot is empty (the game never sets lines)");
 	Check(!Has(execute, "if (toyFinalFlush && !editorWorldLines.empty())"), "the one list of before is gone from the drawing");
 
+	// The later view's (slot 1) triangles and lines after the drawing's particles (added 2026-12-14): the sky's stars are particles, and the ground
+	// inset's ground writes no depth, so drawn before them it let every star under the horizon through onto the ground at night
+	size_t const particlesDrawn = execute.find("particleList->Draw();");
+	size_t const laterTriangles = execute.find("DrawEditorTrianglesOf(editorWorldTrianglesLater, false);");
+	size_t const laterLines = execute.find("DrawEditorWorldLines(editorLineSlots[1]);");
+	Check(particlesDrawn != std::string::npos && laterTriangles != std::string::npos && laterLines != std::string::npos &&
+		particlesDrawn < laterTriangles && laterTriangles < laterLines,
+		"the later view's triangles are drawn after the particles, and its lines after its triangles, so its ground hides the stars under its horizon and its ring is drawn over the ground");
+	Check(Count(execute, "DrawEditorTrianglesOf(editorWorldTrianglesLater, false);") == 1, "and there only, once a drawing");
+
 	std::string const flushLists = SourceSlice(render, "static void FlushLists()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(!Has(flushLists, "editorLinesThisFlush"), "the game's own early drawing (a list full in the middle of a frame) never asks for lines");
 	Check(Count(render, "editorLinesThisFlush = ") == 3, "it starts at -1, and only R_EditorFlushWorldWithLines sets the early drawing's slot, and puts it back");
