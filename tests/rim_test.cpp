@@ -193,7 +193,7 @@ static std::string TestFilePath()
 	return path;
 }
 
-static void WriteFile(Bytes const &bytes)
+static void WriteRimTestFile(Bytes const &bytes)
 {
 	FILE *file = fopen(TestFilePath().c_str(), "wb");
 
@@ -273,7 +273,7 @@ static Result ReadFrom(std::string const &path)
 
 static Result Read(Bytes const &bytes)
 {
-	WriteFile(bytes);
+	WriteRimTestFile(bytes);
 	return ReadFrom(TestFilePath());
 }
 
@@ -804,7 +804,7 @@ static void CheckLevelAllowance()
 	Picture large(2048, 2048, 1, 1);
 	large.colours = CountingColours(2);
 	large.body.assign((size_t)256 * 2048 / 64, 0);
-	WriteFile(large.File());
+	WriteRimTestFile(large.File());
 	Check(large.File().size() < 9000, "a file of under 9 KB can ask for 16 MB");
 
 	uint64_t const largeBytes = (uint64_t)2048 * 2048 * 4;
@@ -834,7 +834,7 @@ static void CheckLevelAllowance()
 	small.colours = CountingColours(1);
 	small.body.assign(8, 0);
 	Bytes const smallFile = small.File();
-	WriteFile(smallFile);
+	WriteRimTestFile(smallFile);
 	Check(OpenOnly(TestFilePath()) == kRimLevelHasTooMany, "and with nothing left, even one pixel is refused");
 
 	RimLoader_NewLevel();
@@ -842,7 +842,7 @@ static void CheckLevelAllowance()
 
 	// One that won't fit doesn't stop a smaller one that does
 	RimLoader_NewLevel();
-	WriteFile(large.File());
+	WriteRimTestFile(large.File());
 
 	for (int i = 0; i < 15; i++)
 	{
@@ -853,13 +853,13 @@ static void CheckLevelAllowance()
 	Picture nearly(2048, 2040, 1, 1);
 	nearly.colours = CountingColours(2);
 	nearly.body.assign((size_t)256 * 2040 / 64 + 1, 0);
-	WriteFile(nearly.File());
+	WriteRimTestFile(nearly.File());
 	Check(OpenOnly(TestFilePath()) == kRimFine, "a picture a little smaller than what's left fits");
 
-	WriteFile(large.File());
+	WriteRimTestFile(large.File());
 	Check(OpenOnly(TestFilePath()) == kRimLevelHasTooMany, "and after it, a large one doesn't");
 
-	WriteFile(smallFile);
+	WriteRimTestFile(smallFile);
 	Check(OpenOnly(TestFilePath()) == kRimFine, "but a small one still does, because there's still room for it");
 	Check(RimLoader_BytesThisLevel() == mostBytes, "and that uses the last of it");
 	Check(OpenOnly(TestFilePath()) == kRimLevelHasTooMany, "and the next is refused");
@@ -869,33 +869,33 @@ static void CheckLevelAllowance()
 	Picture tooShort(2048, 2048, 8, 0);
 	tooShort.colours = CountingColours(2);
 	tooShort.body.assign(10, 0);
-	WriteFile(tooShort.File());
+	WriteRimTestFile(tooShort.File());
 	Check(OpenOnly(TestFilePath()) == kRimBodyTooShort && RimLoader_BytesThisLevel() == kLeastRimChargeBytes, "a picture refused for something else costs the least a picture can");
 
 	// The least a picture can cost
 	Check(kLeastRimChargeBytes == 64 * 1024, "that's 64 KB");
 
 	RimLoader_NewLevel();
-	WriteFile(smallFile);
+	WriteRimTestFile(smallFile);
 	Check(OpenOnly(TestFilePath()) == kRimFine && RimLoader_BytesThisLevel() == kLeastRimChargeBytes, "one pixel costs it too");
 
 	RimLoader_NewLevel();
 	Picture justAtIt(128, 128, 1, 1);
 	justAtIt.colours = CountingColours(2);
 	justAtIt.body.assign((size_t)16 * 128 + 1, 0);
-	WriteFile(justAtIt.File());
+	WriteRimTestFile(justAtIt.File());
 	Check(OpenOnly(TestFilePath()) == kRimFine && RimLoader_BytesThisLevel() == (uint64_t)128 * 128 * 4, "a picture of just that size costs just that");
 
 	RimLoader_NewLevel();
 	Picture justOver(129, 128, 1, 1);
 	justOver.colours = CountingColours(2);
 	justOver.body.assign((size_t)18 * 128 + 1, 0);
-	WriteFile(justOver.File());
+	WriteRimTestFile(justOver.File());
 	Check(OpenOnly(TestFilePath()) == kRimFine && RimLoader_BytesThisLevel() == (uint64_t)129 * 128 * 4, "and one just over costs what it really is");
 
 	// So only so many tiny pictures fit
 	RimLoader_NewLevel();
-	WriteFile(smallFile);
+	WriteRimTestFile(smallFile);
 	int tinyOnes = 0;
 
 	while (tinyOnes < 5000 && OpenOnly(TestFilePath()) == kRimFine)
@@ -907,7 +907,7 @@ static void CheckLevelAllowance()
 
 	// And so many bad ones: each costs the same, and so they can't hold the load up for ever
 	RimLoader_NewLevel();
-	WriteFile(tooShort.File());
+	WriteRimTestFile(tooShort.File());
 	int badOnes = 0;
 
 	while (badOnes < 5000 && OpenOnly(TestFilePath()) == kRimBodyTooShort)
@@ -976,7 +976,7 @@ static void CheckToolAllowance()
 	Picture large(2048, 2048, 1, 1);   // 16 MB from under 9 KB, as above
 	large.colours = CountingColours(2);
 	large.body.assign((size_t)256 * 2048 / 64, 0);
-	WriteFile(large.File());
+	WriteRimTestFile(large.File());
 
 	uint64_t const largeBytes = (uint64_t)2048 * 2048 * 4;
 	uint64_t const mostBytes = (uint64_t)256 * 1024 * 1024;
@@ -1402,7 +1402,7 @@ static void CheckFewReads()
 
 		p.colours = CountingColours(256);
 		p.body = FewReadsBody(packed != 0);
-		WriteFile(p.File());
+		WriteRimTestFile(p.File());
 		RimLoader_NewLevel();
 
 		RimLoader picture;
@@ -1449,7 +1449,7 @@ static void CheckIdentity()
 	Bytes const bytes = p.File();
 	std::string const second = TestFilePath() + "-second";
 
-	WriteFile(bytes);
+	WriteRimTestFile(bytes);
 
 	{
 		FILE *file = fopen(second.c_str(), "wb");
@@ -1499,7 +1499,7 @@ static void CheckIdentity()
 
 		Bytes changed = bytes;
 		changed.back() ^= 0xFF;
-		WriteFile(changed);
+		WriteRimTestFile(changed);
 
 		HANDLE const touch = CreateFileA(TestFilePath().c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
 		FILETIME written = {};
