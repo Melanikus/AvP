@@ -81,7 +81,7 @@ static void TestTheHeader()
 		{ "a rate of 0", 16, 0, false },
 		{ "a rate of 121", 16, 121, false },
 		{ "more pictures than an hour of film at 30 a second", 20, 30 * 3600 + 1, false },
-		{ "flags the reader doesn't know", 24, 2, false },
+		{ "flags the reader doesn't know", 24, 4, false },
 		{ "flags of every bit", 24, 0xFFFFFFFFu, false },
 		{ "something kept for later that isn't 0", 28, 1, false },
 	};
@@ -126,6 +126,21 @@ static void TestTheHeader()
 	bottomUp.flags = kHudsonFilmRawFlagBottomUp;
 	HudsonFilmRaw_PutHeader(bytes, bottomUp);
 	Check(HudsonFilmRaw_WhyNotHeader(bytes, &read) == 0 && read.flags == kHudsonFilmRawFlagBottomUp, "the flag that says the rows run from the bottom up is read");
+
+	// the flag that says the film goes on in another file is known, alone and with the bottom-up one, and the parts have names
+	HudsonFilmRawHeader continues = GoodHeader();
+
+	continues.flags = kHudsonFilmRawFlagContinues;
+	HudsonFilmRaw_PutHeader(bytes, continues);
+	Check(HudsonFilmRaw_WhyNotHeader(bytes, &read) == 0 && read.flags == kHudsonFilmRawFlagContinues, "the flag that says the film goes on in the next file is read");
+	continues.flags = kHudsonFilmRawFlagContinues | kHudsonFilmRawFlagBottomUp;
+	HudsonFilmRaw_PutHeader(bytes, continues);
+	Check(HudsonFilmRaw_WhyNotHeader(bytes, &read) == 0 && read.flags == 3, "and with the bottom-up flag too");
+	Check(HudsonFilmRaw_PartPath("a/hudson-video-1.avpxraw", 1) == "a/hudson-video-1.avpxraw", "the first file of a film keeps its name");
+	Check(HudsonFilmRaw_PartPath("a/hudson-video-1.avpxraw", 2) == "a/hudson-video-1-part2.avpxraw" && HudsonFilmRaw_PartPath("a/hudson-video-1.avpxraw", 12) == "a/hudson-video-1-part12.avpxraw",
+		"a later part's name has -part and its number before .avpxraw");
+	Check(HudsonFilmRaw_PartPath("a/film.mp4", 2).empty() && HudsonFilmRaw_PartPath(".avpxraw", 2).empty() && HudsonFilmRaw_PartPath("a/hudson-video-1.avpxraw", 0).empty(),
+		"a name that is not a raw film's, or part 0, has no part name");
 
 	// the length of a file against what the header says
 	HudsonFilmRawHeader small = GoodHeader();
@@ -334,6 +349,114 @@ static void TestTheWriter()
 	unlink(path.c_str());
 }
 
+// The writer in parts (AVPX_FILM_PARTS): a film too long for one file goes on in numbered files, at most so many on disk at once
+static bool FileExists(const std::string &name)
+{
+	return access(name.c_str(), F_OK) == 0;
+}
+
+static void TestTheWriterInParts()
+{
+	printf("The writer in parts (Linux)\n");
+
+	std::string const path = "hudson_film_raw_test_parts.avpxraw";
+	std::string const second = HudsonFilmRaw_PartPath(path, 2);
+	std::string const third = HudsonFilmRaw_PartPath(path, 3);
+	std::string const fourth = HudsonFilmRaw_PartPath(path, 4);
+	int const width = 64;
+	int const height = 48;
+	size_t const each = (size_t)HudsonFilmRaw_PictureBytes(width, height);
+	long long const most = 100000;
+
+	unlink(path.c_str());
+	unlink(second.c_str());
+	unlink(third.c_str());
+	unlink(fourth.c_str());
+
+	// three parts on disk at most: 30 pictures of 9216 bytes come to three parts of about 100000 bytes, and nothing has to be taken away
+	setenv("AVPX_FILM_PARTS", "3", 1);
+	Check(HudsonVideoWriter_Start(path.c_str(), width, height, 0, most), "a film allowed 100000 bytes a file, and parts, starts");
+
+	long added = 0;
+
+	for (int number = 0; number < 30; number++)
+	{
+		AddAndWait(MakePicture(width, height, number), width, number, added);
+		added++;
+	}
+
+	HudsonVideoWriter_Finish(10000);
+
+	HudsonVideoFacts facts;
+
+	HudsonVideoWriter_GetFacts(&facts);
+	Check(facts.finishedInTime && facts.stopped[0] == 0, std::string("it finishes in time, and a full file stopped nothing: ") + facts.stopped);
+	Check(facts.written == 30 && facts.dropped == 0, "all 30 pictures were written");
+
+	{
+		std::vector<uint8_t> const a = ReadFile(path);
+		std::vector<uint8_t> const b = ReadFile(second);
+		std::vector<uint8_t> const c = ReadFile(third);
+		HudsonFilmRawHeader ha, hb, hc;
+		bool const headers = a.size() >= kHudsonFilmRawHeaderBytes && b.size() >= kHudsonFilmRawHeaderBytes && c.size() >= kHudsonFilmRawHeaderBytes &&
+			HudsonFilmRaw_WhyNotHeader(&a[0], &ha) == 0 && HudsonFilmRaw_WhyNotHeader(&b[0], &hb) == 0 && HudsonFilmRaw_WhyNotHeader(&c[0], &hc) == 0;
+
+		Check(headers && !FileExists(fourth), "it made three files, the first named as it was given and the others -part2 and -part3");
+		Check(headers && ha.flags == kHudsonFilmRawFlagContinues && hb.flags == kHudsonFilmRawFlagContinues && hc.flags == 0, "the first two say that the film goes on, and the last does not");
+
+		uint32_t na = 0, nb = 0, nc = 0;
+
+		Check(headers && HudsonFilmRaw_WhyNotLength(ha, a.size(), &na) == 0 && HudsonFilmRaw_WhyNotLength(hb, b.size(), &nb) == 0 && HudsonFilmRaw_WhyNotLength(hc, c.size(), &nc) == 0 &&
+			na == ha.pictures && nb == hb.pictures && nc == hc.pictures && ha.pictures + hb.pictures + hc.pictures == 30 && hc.pictures > 0, "each file's header counts its own pictures, and they come to 30");
+		Check(headers && a.size() >= (size_t)most && a.size() < (size_t)most + each + kHudsonFilmRawHeaderBytes && b.size() >= (size_t)most && b.size() < (size_t)most + each + kHudsonFilmRawHeaderBytes,
+			"each part but the last reached the most a file may hold, and went over it by no more than one picture");
+	}
+
+	unlink(path.c_str());
+	unlink(second.c_str());
+	unlink(third.c_str());
+
+	// two parts on disk at most: the third part is made only when the first is gone, which a taker (the converter's way) does once it sees the second
+	setenv("AVPX_FILM_PARTS", "2", 1);
+
+	std::thread taker([&]
+	{
+		for (int tenths = 0; tenths < 100; tenths++)
+		{
+			if (FileExists(second))
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(500));
+				unlink(path.c_str());
+				break;
+			}
+
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		}
+	});
+
+	Check(HudsonVideoWriter_Start(path.c_str(), width, height, 0, most), "a film with two parts on disk at most starts");
+	added = 0;
+
+	for (int number = 0; number < 30; number++)
+	{
+		AddAndWait(MakePicture(width, height, number), width, number, added);
+		added++;
+	}
+
+	HudsonVideoWriter_Finish(30000);
+	taker.join();
+	HudsonVideoWriter_GetFacts(&facts);
+	Check(facts.finishedInTime && facts.stopped[0] == 0, std::string("it finishes in time, having waited for the first part to be taken: ") + facts.stopped);
+	Check(!FileExists(path) && FileExists(second) && FileExists(third), "the first part is gone, taken, and the second and the third are there");
+	Check(facts.written + facts.dropped >= 25, "the pictures offered were written, or counted as dropped while it waited (" + std::to_string(facts.written) + " and " + std::to_string(facts.dropped) + ")");
+
+	unsetenv("AVPX_FILM_PARTS");
+	unlink(path.c_str());
+	unlink(second.c_str());
+	unlink(third.c_str());
+	unlink(fourth.c_str());
+}
+
 #endif
 
 int main()
@@ -344,6 +467,7 @@ int main()
 
 #ifndef _WIN32
 	TestTheWriter();
+	TestTheWriterInParts();
 #else
 	printf("  (the writer is Linux's: it is tried on Linux)\n");
 #endif
