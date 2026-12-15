@@ -111,3 +111,10 @@ endif()
 
 # Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.
 target_compile_options(avp_portable PRIVATE -w)
+
+# ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
+# the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
+add_executable(avp_headless)
+target_link_libraries(avp_headless PRIVATE avp_portable pthread dl m)
+target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
+set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
