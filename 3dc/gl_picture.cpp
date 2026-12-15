@@ -263,6 +263,10 @@ GLPicture *GLPicture_Make(uint32_t width, uint32_t height, uint32_t bitsPerPixel
 	glBindTexture(GL_TEXTURE_2D, picture->name);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+
+	// The last copy this picture has. Without it a card counts a chain as whole only if it runs down to one texel, and reads a picture with fewer copies, through
+	// its smaller copies, as no picture at all (black): a relief map that is made without copies is read that way (render_gl.cpp, RenderGL_SetStageReadsSmallerCopies).
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)levels - 1);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
