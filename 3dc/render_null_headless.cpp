@@ -19,6 +19,11 @@
 // sizes to list, so, as with -renderheadless on Windows (win32/d3_func.cpp): the fill does nothing, a screenshot says in the log that there is no picture to take, and the
 // list of sizes is empty: no size to choose, the name of the card is empty and choosing a size says there is none. (render_gl_screen.cpp has the real ones, for avp_gl.)
 //
+// THE PICTURES (renderer.h's R_ texture calls). A run with no screen has no card to hold a picture, but the game still makes the pictures its files are read into, and
+// checks them. So, as win32/d3_func.cpp does with -renderheadless (render_tripwire.h's memory picture), each is made in memory at the size asked: it holds nothing
+// until the game locks it, when it is given a buffer of width x height x bytes a pixel, and the buffer goes when the game unlocks. What a card does that this can't, it
+// refuses, as the stand-in device does: a picture with its smaller copies, a picture from an image file, and setting a picture to draw with.
+//
 // The OpenGL renderer (render_gl.cpp, render_gl_textures.cpp) has its own of all of these for avp_gl. This file is only built into avp_headless
 // (cmake/avp_sources.cmake, AVP_SOURCES_RENDERER_NULL); the Windows game builds its Direct3D 9 renderer instead.
 
@@ -35,6 +40,10 @@
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
+
+#include <new>
+#include <stdint.h>
+#include <string>
 
 // ---- STARTING, EACH FRAME, STOPPING (moved here unchanged from render_null.cpp, 2026-12-15) ----
 
@@ -96,9 +105,13 @@ void FlipBuffers()
 	FrameTiming_FrameShown();
 }
 
+void HeadlessPictures_Report();   // below, with the pictures
+
 // The end. The pictures' records go, as on Windows; there is nothing else to let go of.
 void ReleaseDirect3D()
 {
+	// The same line, in the same words, as the Direct3D 9 run with no screen writes (render_tripwire.cpp, Tripwire_Report)
+	HeadlessPictures_Report();
 	Tex_DeInit();
 }
 
@@ -350,4 +363,338 @@ char* R_GetDeviceName()
 void R_SetCurrentVideoMode()
 {
 	Con_PrintError("No display mode to change to: a run with no screen lists none");
+}
+
+// ---- THE PICTURES (the R_ texture calls; the header comment says how) ----
+
+// What an r_Texture points at in this program: a picture of this size, with its pixels only while the game has it locked
+struct RendererThing
+{
+	uint32_t width;
+	uint32_t height;
+	uint32_t bytesPerPixel;
+	uint8_t *pixels;
+};
+
+namespace
+{
+	uint32_t const kMostPictureSide = 16384;   // the most a card takes on a side: a picture asked bigger is refused, as a card refuses it (render_tripwire.cpp)
+	uint32_t const kMaxTextureStages = 8;
+	uint64_t picturesMade = 0;
+	uint64_t picturesLetGo = 0;
+
+	// A picture of this size in memory, or 0 for a side of 0 or past 16384, a count of bytes a pixel that isn't 1, 2 or 4, or no memory. Nothing is held until it is locked.
+	RendererThing *MakeAPicture(uint32_t width, uint32_t height, uint32_t bytesPerPixel)
+	{
+		if (width == 0 || height == 0 || width > kMostPictureSide || height > kMostPictureSide || (bytesPerPixel != 1 && bytesPerPixel != 2 && bytesPerPixel != 4))
+		{
+			return 0;
+		}
+
+		RendererThing *const picture = new (std::nothrow) RendererThing;
+
+		if (picture)
+		{
+			picture->width = width;
+			picture->height = height;
+			picture->bytesPerPixel = bytesPerPixel;
+			picture->pixels = 0;
+			picturesMade++;
+		}
+
+		return picture;
+	}
+
+	// Gives the picture back, with whatever the game left locked in it
+	void LetGoOfAPicture(RendererThing *picture)
+	{
+		delete[] picture->pixels;
+		delete picture;
+		picturesLetGo++;
+	}
+
+	// The buffer of a lock: the picture's whole size, once at a time, zeroed so nothing the game reads from it is whatever the memory held before. 16384 x 16384 x 4 bytes at
+	// the most, worked out in 64 bits so the sum can't wrap. False when it is locked already or there is no memory, as a card refuses.
+	bool LockAPicture(RendererThing *picture, uint8_t **data, uint32_t *pitch)
+	{
+		if (!picture || picture->pixels)
+		{
+			return false;
+		}
+
+		uint64_t const size = (uint64_t)picture->width * picture->height * picture->bytesPerPixel;
+
+		picture->pixels = new (std::nothrow) uint8_t[(size_t)size]();
+
+		if (!picture->pixels)
+		{
+			return false;
+		}
+
+		*data = picture->pixels;
+		*pitch = picture->width * picture->bytesPerPixel;
+		return true;
+	}
+}
+
+// The count of pictures, in the words of the Direct3D 9 run with no screen (render_tripwire.cpp), so the two logs can be set side by side
+void HeadlessPictures_Report()
+{
+	LogString("headless: pictures made in memory " + std::to_string(picturesMade) + ", let go of " + std::to_string(picturesLetGo) + " (the rest are still held as the game ends)");
+}
+
+// For the stall list: the first time a texture is used is when the card would get its copy of it (as win32/d3_func.cpp)
+void NoteTextureUse(texID_t textureID)
+{
+	if (FrameTiming_TextureIsNew(textureID))
+	{
+		uint32_t width = 0, height = 0;
+		Tex_GetDimensions(textureID, width, height);
+		FrameTiming_NoteNewTexture(Tex_GetName(textureID).c_str(), width * height * 4);
+	}
+}
+
+// Setting a picture to draw with: nothing is drawn, so the stand-in device refuses it, and says so as the Direct3D 9 run does
+bool R_SetTexture(uint32_t stage, texID_t textureID)
+{
+	if (stage > kMaxTextureStages - 1)
+	{
+		Con_PrintError("Invalid texture stage: " + std::to_string(stage) + " set for texture: " + Tex_GetName(textureID));
+		return false;
+	}
+
+	NoteTextureUse(textureID);
+	Con_PrintError("Unable to set texture: " + Tex_GetName(textureID));
+	return false;
+}
+
+// No picture is ever set, so there is none to forget or to take off a stage
+void R_ForgetTexture(uint32_t)
+{
+}
+
+void R_UnsetTexture(texID_t)
+{
+}
+
+bool R_LockTexture(Texture &texture, uint8_t **data, uint32_t *pitch, enum TextureLock lockType)
+{
+	if (lockType != TextureLock_Normal && lockType != TextureLock_Discard)
+	{
+		Con_PrintError("Unknown texture lock type");
+		return false;
+	}
+
+	if (!data || !pitch || !LockAPicture(texture.texture, data, pitch))
+	{
+		Con_PrintError("Unable to lock texture");
+
+		if (data)
+		{
+			*data = 0;
+		}
+
+		if (pitch)
+		{
+			*pitch = 0;
+		}
+
+		return false;
+	}
+
+	return true;
+}
+
+bool R_UnlockTexture(Texture &texture)
+{
+	if (!texture.texture || !texture.texture->pixels)
+	{
+		Con_PrintError("Unable to unlock texture");
+		return false;
+	}
+
+	delete[] texture.texture->pixels;
+	texture.texture->pixels = 0;
+	return true;
+}
+
+// A picture with all its smaller copies, and its locks: a card has to be asked what it can hold, and the stand-in device refuses. Whoever asked gets no place to write to.
+bool R_CreateTextureWithCopies(uint32_t, uint32_t, Texture &texture)
+{
+	texture.texture = 0;
+	return false;
+}
+
+bool R_CreateDxt5TextureWithCopies(uint32_t, uint32_t, uint32_t, Texture &texture)
+{
+	texture.texture = 0;
+	return false;
+}
+
+bool R_LockTextureCopy(Texture &, uint32_t, uint8_t **data, uint32_t *pitch)
+{
+	if (data)
+	{
+		*data = 0;
+	}
+
+	if (pitch)
+	{
+		*pitch = 0;
+	}
+
+	return false;
+}
+
+bool R_UnlockTextureCopy(Texture &, uint32_t)
+{
+	return false;
+}
+
+// A picture from an image file: the decoder is the card's (D3DX), so a run with no screen makes none, as the stand-in device refuses it
+bool R_CreateTextureFromFile(const std::string &, Texture &texture)
+{
+	texture.texture = 0;
+	return false;
+}
+
+// A picture at the size asked, as win32/d3_func.cpp makes one with no screen: the same refusals, the same numbers in Texture
+bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enum TextureUsage usageType, Texture &texture)
+{
+	// ensure this will be 0 unless we successfully create it
+	texture.texture = 0;
+
+	switch (usageType)
+	{
+		case TextureUsage_Normal:
+		case TextureUsage_Dynamic:
+		{
+			break;
+		}
+		// A picture drawn into keeps its see-through, so it is 32 bits a pixel only
+		case TextureUsage_RenderTarget:
+		{
+			if (bitsPerPixel != 32)
+			{
+				Con_PrintError("A texture drawn into (" + texture.name + ") is 32 bits a pixel only, so it's left out");
+				return false;
+			}
+
+			break;
+		}
+		default:
+		{
+			Con_PrintError("Invalid texture usageType value in R_CreateTexture()");
+			return false;
+		}
+	}
+
+	if (bitsPerPixel != 32 && bitsPerPixel != 16 && bitsPerPixel != 8)
+	{
+		Con_PrintError("Invalid bitsPerPixel value in R_CreateTexture()");
+		return false;
+	}
+
+	RendererThing *const picture = MakeAPicture(width, height, bitsPerPixel / 8);
+
+	if (!picture)
+	{
+		Con_PrintError("A run with no screen can't hold texture " + texture.name + " at " + std::to_string(width) + " x " + std::to_string(height) + ", so it's left out");
+		return false;
+	}
+
+	texture.bitsPerPixel = bitsPerPixel;
+	texture.width  = width;
+	texture.height = height;
+	texture.realWidth  = width;
+	texture.realHeight = height;
+	texture.usage   = usageType;
+	texture.texture = picture;
+	texture.isValid = true;
+
+	return true;
+}
+
+void R_ReleaseTexture(Texture &texture)
+{
+	if (texture.texture)
+	{
+		LetGoOfAPicture(texture.texture);
+		texture.texture = 0;
+	}
+}
+
+// The menu's big font picture: made at its size (the game's own, or the demo's), four bytes a pixel. Its letters are not written into it: nothing reads them back.
+extern bool IsDemoVersion();
+
+bool R_CreateTallFontTexture(AVPTEXTURE &, enum TextureUsage usageType, Texture &texture)
+{
+	texture.texture = 0;
+
+	if (usageType != TextureUsage_Normal && usageType != TextureUsage_Dynamic)
+	{
+		Con_PrintError("Invalid texture usageType value in R_CreateTallFontTexture");
+		return false;
+	}
+
+	// the size of the font's letters as the game has them, and of the square picture they are rearranged into (win32/d3_func.cpp)
+	uint32_t const width = IsDemoVersion() ? 240 : 450;
+	uint32_t const height = IsDemoVersion() ? 160 : 495;
+	uint32_t const padSide = IsDemoVersion() ? 256 : 512;
+
+	RendererThing *const picture = MakeAPicture(padSide, padSide, 4);
+
+	if (!picture)
+	{
+		LogErrorString("A run with no screen can't hold the menu font's picture");
+		return false;
+	}
+
+	texture.texture = picture;
+	texture.bitsPerPixel = 32;
+	texture.width  = width;
+	texture.height = height;
+	texture.realWidth  = padSide;
+	texture.realHeight = padSide;
+	texture.usage = usageType;
+
+	return true;
+}
+
+// Takes the pure red out of a picture, as win32/d3_func.cpp does: to take away the red grid round the small font's letters
+void DeRedTexture(Texture &texture)
+{
+	uint8_t *srcPtr = NULL;
+	uint32_t pitch = 0;
+
+	if (texture.bitsPerPixel != 32 || !R_LockTexture(texture, &srcPtr, &pitch, TextureLock_Normal))
+	{
+		Con_PrintError("DeRedTexture call failed - can't lock texture");
+		return;
+	}
+
+	// byte order of an A8R8G8B8 picture in memory, as the game writes it
+	enum
+	{
+		BO_BLUE,
+		BO_GREEN,
+		BO_RED
+	};
+
+	for (uint32_t y = 0; y < texture.height; y++)
+	{
+		uint8_t *destPtr = srcPtr + (size_t)y * pitch;
+
+		for (uint32_t x = 0; x < texture.width; x++)
+		{
+			if ((destPtr[BO_RED] == 255) && (destPtr[BO_BLUE] == 0) && (destPtr[BO_GREEN] == 0))
+			{
+				destPtr[BO_RED] = 0;   // set to black
+			}
+
+			destPtr += sizeof(uint32_t);   // move over an entire 4 byte pixel
+		}
+	}
+
+	R_UnlockTexture(texture);
 }
