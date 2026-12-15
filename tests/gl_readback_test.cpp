@@ -82,6 +82,16 @@ int main()
 
 	Check(PlatformGL_Size(&windowWidth, &windowHeight) && windowWidth == width && windowHeight == height, "and says the window is 128 x 96");
 
+	int desktopWidth = -7;
+	int desktopHeight = -7;
+
+	Check(PlatformGL_DesktopSize(&desktopWidth, &desktopHeight) && desktopWidth == GetSystemMetrics(SM_CXSCREEN) && desktopHeight == GetSystemMetrics(SM_CYSCREEN), "the desktop size is the main screen's, " + std::to_string(desktopWidth) + " x " + std::to_string(desktopHeight));
+	Check(desktopWidth >= 1 && desktopWidth <= 16384 && desktopHeight >= 1 && desktopHeight <= 16384, "and it is a size a screen can have (1 to 16384 a side)");
+
+	int onlyWidth = -7;
+
+	Check(!PlatformGL_DesktopSize(&onlyWidth, 0) && !PlatformGL_DesktopSize(0, &onlyWidth) && onlyWidth == -7, "with nowhere to put one of the two numbers, it is refused and writes nothing");
+
 	std::vector<uint8_t> frame((size_t)width * height * 4, 0xEE);
 
 	// red at the top (OpenGL's y runs up), blue at the bottom, a green box in the top right
@@ -138,6 +148,9 @@ int main()
 
 	PlatformGL_FreeContext();
 	Check(PlatformGL_Describe()[0] == 0, "let go, it describes nothing");
+	desktopWidth = -7;
+	desktopHeight = -7;
+	Check(!PlatformGL_DesktopSize(&desktopWidth, &desktopHeight) && desktopWidth == -7 && desktopHeight == -7, "let go, there is no desktop size to give, and nothing is written");
 
 	// no window: refused, with the why
 	HWND const window = hWndMain;

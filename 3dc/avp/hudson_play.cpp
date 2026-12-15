@@ -3464,7 +3464,7 @@ void HudsonPlay_RibbonCorners(std::vector<HudsonPlayRibbonCorner> &corners)
 static bool ReadTheList(const char *levelName, std::vector<HudsonPlayStep> *into)
 {
 	std::string const path = std::string("HudsonChains\\") + levelName + ".play";
-	FILE *const file = fopen(path.c_str(), "rb");
+	FILE *const file = avp_fopen(path.c_str(), "rb");
 
 	if (!file)
 	{

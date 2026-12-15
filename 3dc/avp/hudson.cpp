@@ -1354,7 +1354,7 @@ void Hudson_SayWhichShaderWasCompiled(const char *path)
 		return;
 	}
 
-	FILE *const file = fopen(path, "rb");
+	FILE *const file = avp_fopen(path, "rb");
 	std::vector<uint8_t> bytes;
 
 	if (file)
@@ -7639,7 +7639,7 @@ static void Hudson_NetLoadWalk()
 	// Which rooms join which. Without one, a step can't be checked, and the log says so.
 	HudsonStrategies_LoadRoomList((std::string("HudsonChains\\") + LevelName + ".rooms").c_str());
 
-	FILE *const file = fopen(path.c_str(), "rb");
+	FILE *const file = avp_fopen(path.c_str(), "rb");
 
 	if (!file)
 	{

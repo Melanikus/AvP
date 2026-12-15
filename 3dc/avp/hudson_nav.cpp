@@ -1243,7 +1243,7 @@ static bool ReadTheRoute(const char *name)
 	*lastSlash = 0;
 
 	std::string const path = std::string(exePath) + "\\" + kRouteFolder + "\\" + name + ".txt";
-	FILE *const file = fopen(path.c_str(), "rb");
+	FILE *const file = avp_fopen(path.c_str(), "rb");
 
 	if (!file)
 	{
