@@ -95,6 +95,7 @@
 #include "net_watch.h"
 #include <assert.h>
 #include <random>
+#include <objbase.h>   // CoCreateGuid (Modified 2026-12-15 for the AvP port: it came in with Direct3D 9 through renderer.h before)
 
 #include "MemoryStream.h"
 

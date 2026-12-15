@@ -61,6 +61,7 @@
 #include <assert.h>
 #include "logstring.h"
 #include "render_seam.h"
+#include "d3_func.h"   // this file talks to Direct3D 9 itself (Modified 2026-12-15 for the AvP port: renderer.h no longer takes it in)
 
 // AvP uses numVerts to represent the actual number of polygon vertices we're passing to the backend.
 // we then use the OUTPUT_TRIANGLE function to generate the indices required to represent those

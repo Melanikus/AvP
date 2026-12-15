@@ -9,6 +9,9 @@
 //   the painted lamp's glint has a shader of its own
 // Modified 2026-12-06 for the AvP port:
 //   the gun and the hands with the sun on them have a shader of their own (d3d_render.cpp, THE SUN ON THE GUN)
+// Modified 2026-12-15 for the AvP port:
+//   the handle types (r_Texture, the buffers, the shaders) moved to d3d9_handles.h, so renderer.h needs no DirectX header; NO_TEXTURE,
+//   MISSING_TEXTURE and the screen size's three functions moved to renderer.h
 #ifdef _WIN32
 
 #ifndef _included_d3_func_h_
@@ -23,69 +26,11 @@
 
 typedef D3DXMATRIX R_MATRIX;
 
-struct r_VertexBuffer
-{
-	IDirect3DVertexBuffer9 *vertexBuffer;
-
-	// constructor to ensure above pointer is null
-	r_VertexBuffer()
-	{
-		vertexBuffer = 0;
-	}
-};
-
-struct r_IndexBuffer
-{
-	IDirect3DIndexBuffer9 *indexBuffer;
-	
-	// constructor to ensure above pointer is null
-	r_IndexBuffer()
-	{
-		indexBuffer = 0;
-	}
-};
-
-typedef IDirect3DTexture9 *r_Texture;    // keep this as pointer type?
-
-typedef IDirect3DVertexDeclaration9 *r_vertexDeclaration;
-
-struct r_VertexShader
-{
-	bool 			isValid;
-	int32_t			refCount;
-	IDirect3DVertexShader9	*shader;
-	ID3DXConstantTable		*constantTable;
-	r_vertexDeclaration		vertexDeclaration;
-	std::string 			shaderName;
-	std::vector<D3DXHANDLE>	constantsArray;
-
-	r_VertexShader()
-	{
-		isValid = false;
-		refCount = 0;
-		shader = 0;
-		constantTable = 0;
-		vertexDeclaration = 0;
-	}
-};
-
-struct r_PixelShader
-{
-	bool			isValid;
-	int32_t			refCount;
-	IDirect3DPixelShader9	*shader;
-	ID3DXConstantTable		*constantTable;
-	std::string 			shaderName;
-	std::vector<D3DXHANDLE>	constantsArray;
-
-	r_PixelShader()
-	{
-		isValid = false;
-		refCount = 0;
-		shader = 0;
-		constantTable = 0;
-	}
-};
+// What the game holds for each thing this renderer makes on the card (a picture, a buffer, a shader) is named in d3d9_handles.h, without
+// the DirectX headers, so that renderer.h needs none. Here, where those headers are in, the one type it writes out by hand is checked.
+#include "d3d9_handles.h"
+#include <type_traits>
+static_assert(std::is_same<D3DXHANDLE, const char *>::value, "d3d9_handles.h keeps a shader setting's name as a const char *, as D3DXHANDLE is");
 
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
@@ -319,14 +264,6 @@ struct Sphere_t
 	D3DXVECTOR3 position;
 	float radius;
 };
-
-uint32_t XPercentToScreen(float percent);
-uint32_t YPercentToScreen(float percent);
-
-uint32_t R_GetScreenWidth();
-
-extern texID_t NO_TEXTURE;
-extern texID_t MISSING_TEXTURE;
 
 #define RGB_MAKE D3DCOLOR_XRGB
 

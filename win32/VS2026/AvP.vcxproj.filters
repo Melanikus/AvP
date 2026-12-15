@@ -1973,6 +1973,9 @@
     <ClInclude Include="..\d3_func.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\d3d9_handles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shader_built_in.h">
       <Filter>Header Files</Filter>
     </ClInclude>

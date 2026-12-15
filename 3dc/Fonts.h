@@ -28,6 +28,7 @@
 #include <string>
 #include <stdint.h>
 #include "renderer.h"
+#include "aw.h"          // RCOLOR (Modified 2026-12-15 for the AvP port: it came in through d3_func.h before)
 
 enum eFontTypes
 {
