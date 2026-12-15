@@ -126,6 +126,7 @@
 #include "host_wait_rules.h"   // a host's wait for the server, and a failed host's line (PO's rulings, 2026-11-10)
 
 #include "credits_roll.h"
+#include "platform_time.h"
 
 #if defined(_MSC_VER)
 #define stricmp		_stricmp
@@ -684,13 +685,13 @@ static void StartNetworkGameForHudsonRun(void)
 		Hudson_NetSay("the client has connected and asked to join, and it's waiting for the host to say who it is");
 
 		DWORD const mostMilliseconds = 20000;
-		DWORD const startedWaiting = GetTickCount();
+		DWORD const startedWaiting = Platform_TickCount();
 
-		while (netGameData.needGameDescription && GetTickCount() - startedWaiting < mostMilliseconds)
+		while (netGameData.needGameDescription && Platform_TickCount() - startedWaiting < mostMilliseconds)
 		{
 			CheckForWindowsMessages();
 			MinimalNetCollectMessages();
-			Sleep(10);
+			Platform_Sleep(10);
 		}
 
 		if (netGameData.needGameDescription)
@@ -763,7 +764,7 @@ static void ShowTheCustomMapsPageForHudsonRun(void)
 		}
 
 		FlipBuffers();
-		Sleep(SKIP_TICKS);
+		Platform_Sleep(SKIP_TICKS);
 	}
 
 	// The page's own Start row, pressed the way a player does
@@ -811,9 +812,9 @@ static void MenuFrameForARun(const char *picture, bool holdFirst = true)
 {
 	if (picture && holdFirst && Hudson_PageHoldSeconds() > 0)
 	{
-		DWORD const holdStarted = GetTickCount();
+		DWORD const holdStarted = Platform_TickCount();
 
-		while (bRunning && (DWORD)(GetTickCount() - holdStarted) < (DWORD)Hudson_PageHoldSeconds() * 1000u)
+		while (bRunning && (DWORD)(Platform_TickCount() - holdStarted) < (DWORD)Hudson_PageHoldSeconds() * 1000u)
 		{
 			MenuFrameForARun(NULL);
 		}
@@ -833,15 +834,15 @@ static void MenuFrameForARun(const char *picture, bool holdFirst = true)
 	}
 
 	FlipBuffers();
-	Sleep(SKIP_TICKS);
+	Platform_Sleep(SKIP_TICKS);
 }
 
 // Some seconds of the menus as they are. Taking one time from the other works across GetTickCount going round to 0.
 static void MenuSecondsForARun(int seconds)
 {
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 
-	while (bRunning && (DWORD)(GetTickCount() - started) < (DWORD)seconds * 1000u)
+	while (bRunning && (DWORD)(Platform_TickCount() - started) < (DWORD)seconds * 1000u)
 	{
 		MenuFrameForARun(NULL);
 	}
@@ -851,12 +852,12 @@ static void MenuSecondsForARun(int seconds)
 // picture. False if the answer never came. (Modified 2026-11-11 by Melanikus for the AvP port: the answer of the line pressed.)
 static bool PictureTheAnswerForARun(int place, const char *picture)
 {
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 	bool came = true;
 
 	while (bRunning && OnlineLines_AskingOn(place))
 	{
-		if ((DWORD)(GetTickCount() - started) > 30000u)
+		if ((DWORD)(Platform_TickCount() - started) > 30000u)
 		{
 			came = false;
 			break;
@@ -964,11 +965,11 @@ static bool JoinThroughFindGamesForARun(void)
 	int row = -1;
 	int linesWithAGame = 0;
 	int answered = 0;
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 
 	// The list's games come within a few seconds of the page opening; at most 30 s. It waits on until every line's answer has come, the
 	// named game is there, and every server that has answered has a game on the page, so the picture shows them all.
-	while (joined && bRunning && (DWORD)(GetTickCount() - started) < 30000u)
+	while (joined && bRunning && (DWORD)(Platform_TickCount() - started) < 30000u)
 	{
 		MenuFrameForARun(NULL);
 		row = JoinableGameRowForARun(joinOn, &linesWithAGame);
@@ -1014,10 +1015,10 @@ static bool JoinThroughFindGamesForARun(void)
 
 	bool askingPictured = false;
 	bool letIn = false;
-	DWORD const asked = GetTickCount();
+	DWORD const asked = Platform_TickCount();
 
 	// Asking the host (J4), then let in (J5): at most 40 s, past the host's 30 s for an answer
-	while (joined && bRunning && !letIn && (DWORD)(GetTickCount() - asked) < 40000u)
+	while (joined && bRunning && !letIn && (DWORD)(Platform_TickCount() - asked) < 40000u)
 	{
 		int const answer = Net_JoinAnswerNow();
 		char digits[kNetRelayCheckCodeBytes];
@@ -1036,7 +1037,7 @@ static bool JoinThroughFindGamesForARun(void)
 			MenuSecondsForARun(2);
 			break;
 		}
-		else if (!askingPictured && Net_RelayCheckCodeNow(digits) && (DWORD)(GetTickCount() - asked) > 1000u)
+		else if (!askingPictured && Net_RelayCheckCodeNow(digits) && (DWORD)(Platform_TickCount() - asked) > 1000u)
 		{
 			picture = "join-asking.png";
 			askingPictured = true;
@@ -1164,7 +1165,7 @@ static void IntroFrameForARun(bool copyright, const char *picture)
 	ThisFramesRenderingHasFinished();
 	Hudson_SaveThePage(picture);
 	FlipBuffers();
-	Sleep(SKIP_TICKS);
+	Platform_Sleep(SKIP_TICKS);
 }
 
 // menus=pictures: four of the menus' pages as a player sees them, and the intro's two still pictures, each pictured, so how the menus
@@ -1511,7 +1512,7 @@ int AvP_MainMenus(void)
 	{
 		mainMenu = true;
 
-		DWORD nextGameTick = timeGetTime();
+		DWORD nextGameTick = Platform_Milliseconds();
 		int sleepTime = 0;
 
 		CheckForWindowsMessages();
@@ -1546,10 +1547,10 @@ int AvP_MainMenus(void)
 		FlipBuffers();
 
 		nextGameTick += SKIP_TICKS;
-		sleepTime = nextGameTick - timeGetTime();
+		sleepTime = nextGameTick - Platform_Milliseconds();
 		if (sleepTime >= 0) 
 		{
-			Sleep(sleepTime);
+			Platform_Sleep(sleepTime);
 		}
 	}
 
@@ -1843,7 +1844,7 @@ static void AnswerTheRequestForARun(void)
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (rowsUpSince == 0)
 	{
@@ -1889,7 +1890,7 @@ enum HostWaitFor
 
 static HostWaitFor hostWaiting = kHostWaitingForNothing;
 static enum AVPMENU_ID hostWaitPage = AVPMENU_MULTIPLAYER;   // the page it waits on: leaving it ends the wait
-static uint32_t hostWaitSince = 0;                           // GetTickCount when it began
+static uint32_t hostWaitSince = 0;                           // Platform_TickCount when it began
 static uint32_t hostWaitRetrySince = 0;                      // while a wait's host is tried: when that wait began, so a wait that
                                                              // follows keeps counting from the first press, never past 30 s in all
 static char hostLine[200];                                   // "Asking the server...", or why a host failed, under the page's rows
@@ -1938,7 +1939,7 @@ static bool AHostWaits(HostWaitFor what)
 
 	hostWaiting = what;
 	hostWaitPage = AvPMenus.CurrentMenu;
-	hostWaitSince = hostWaitRetrySince != 0 ? hostWaitRetrySince : GetTickCount();
+	hostWaitSince = hostWaitRetrySince != 0 ? hostWaitRetrySince : Platform_TickCount();
 	ShowTheHostLine(hostWaitPage, GetTextString(TEXTSTRING_HOST_ASKING));
 	return true;
 }
@@ -1967,7 +1968,7 @@ static void HostWaitFrame(void)
 	int const state = Net_ServerState(&why);
 	HostWaitFor const what = hostWaiting;
 
-	switch (HostWait_Step(state == kNetServerAsking, state == kNetServerReady, state == kNetServerCantUse, hostWaitSince, GetTickCount()))
+	switch (HostWait_Step(state == kNetServerAsking, state == kNetServerReady, state == kNetServerCantUse, hostWaitSince, Platform_TickCount()))
 	{
 		case kHostWaitGoOn:
 			return;
@@ -2088,11 +2089,11 @@ static bool HostThroughTheRowsForARun(int level)
 
 	// The server's answer: hosted at once, or a wait on this page until it's hosted or the page gives up at 30 s (host_wait_rules.h). 40 s
 	// is past both. The wait's own state says which: a line on the page with no wait going on is a host that wasn't hosted.
-	DWORD const pressed = GetTickCount();
+	DWORD const pressed = Platform_TickCount();
 	bool askingPictured = false;
 	bool notHosted = false;
 
-	while (bRunning && AvPMenus.MenusState == MENUSSTATE_MAINMENUS && (DWORD)(GetTickCount() - pressed) < 40000u)
+	while (bRunning && AvPMenus.MenusState == MENUSSTATE_MAINMENUS && (DWORD)(Platform_TickCount() - pressed) < 40000u)
 	{
 		const char *picture = NULL;
 
@@ -2102,7 +2103,7 @@ static bool HostThroughTheRowsForARun(int level)
 			break;
 		}
 
-		if (!askingPictured && hostWaiting != kHostWaitingForNothing && (DWORD)(GetTickCount() - pressed) > 1000u)
+		if (!askingPictured && hostWaiting != kHostWaitingForNothing && (DWORD)(Platform_TickCount() - pressed) > 1000u)
 		{
 			LogString("hudson: the page says it's asking the server");
 			picture = "host-asking.png";
@@ -2141,13 +2142,13 @@ static bool ChooseOnTheHostPageForARun(void)
 	// hoston= names a line as servers.cfg does, letter for letter, so it can be as long as servers.cfg's longest name (Third)
 	static_assert(kHudsonLongestServerName == kServersCfgNameLetters, "hoston= and joinon= take a name as long as servers.cfg's longest");
 	const char *const name = Hudson_HostOnName();
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 	int row = -1;
 
 	// A line can be chosen only once its server has answered, so the run waits for its row, with the page drawn
 	// meanwhile. Nothing is ever chosen by default, not even the page's only line ("No auto choice, they choose", the owner, 2026-11-11).
 	while (name[0] && bRunning && !HostPage_RowCanBeChosen(row = HostPage_RowNamed(name)) &&
-		(DWORD)(GetTickCount() - started) < (DWORD)kHudsonMostHostOnSeconds * 1000u)
+		(DWORD)(Platform_TickCount() - started) < (DWORD)kHudsonMostHostOnSeconds * 1000u)
 	{
 		MenuFrameForARun(NULL);
 	}

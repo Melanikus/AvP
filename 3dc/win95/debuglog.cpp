@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include "os_header.h"
 #include "debuglog.hpp"
+#include "platform_time.h"
 
 LogFile::LogFile(char const * const _fname) : fname(0) , ever_written(0)
 {
@@ -43,7 +44,7 @@ LogFile::~LogFile()
 		FILE * fp = avp_open_userfile(fname, "a");
 		for (int attempt=0; !fp && attempt<10; ++attempt)
 		{
-			Sleep(100);
+			Platform_Sleep(100);
 			fp = avp_open_userfile(fname, "a");
 		}
 		if (fp)

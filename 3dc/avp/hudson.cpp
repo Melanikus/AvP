@@ -152,6 +152,7 @@
 #include "weapons.h"
 #include "pldghost.h"
 #include "pldnet.h"
+#include "platform_time.h"
 
 extern NetID AvPNetID;
 extern MODULE *playerPherModule;
@@ -563,11 +564,11 @@ static void FinishTheVideo(HudsonVideoFacts *facts)
 static void WaitForTheResultToBeOnDisk()
 {
 	DWORD const most = kHudsonVideoFinishWaitMilliseconds + 5000;
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 
-	while (!resultIsOnDisk && GetTickCount() - started < most)
+	while (!resultIsOnDisk && Platform_TickCount() - started < most)
 	{
-		Sleep(10);
+		Platform_Sleep(10);
 	}
 }
 
@@ -622,7 +623,7 @@ static void WriteResult(const char *howItEnded, int code)
 	}
 
 	_snprintf(line, sizeof(line) - 1, "commit=%s level=%s frames_asked=%d frames_done=%ld seconds=%.1f rooms_asked=%d rooms_reached=%ld views_done=%ld pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld size=%ux%u vsync=%s focus_frames=%ld mouse=%s sound=%s machine=%s ended=%s exit=%d", AVP_BUILD_COMMIT, plan.level, plan.frames, framesDone,
-		(double)(GetTickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
+		(double)(Platform_TickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
 
 	FILE *const file = PlainWrite_FOpen(path.c_str(), "w");
 
@@ -769,7 +770,7 @@ static bool saidFramesStopped = false;
 static void WatchForFramesStopping()
 {
 	LONG const frames = framesDone;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (frames != framesLastSeen)
 	{
@@ -853,19 +854,19 @@ static unsigned __stdcall WatchdogThread(void *)
 
 	for (;;)
 	{
-		Sleep(kWatchdogLooksEveryMilliseconds);
+		Platform_Sleep(kWatchdogLooksEveryMilliseconds);
 
 		WatchForFramesStopping();
 
 		// this goes on through the shutdown, because that can get stuck too
-		if (GetTickCount() - startedAt > (DWORD)plan.seconds * 1000)
+		if (Platform_TickCount() - startedAt > (DWORD)plan.seconds * 1000)
 		{
 			EndAtOnce("it went past its time limit", kHudsonExitOutOfTime);
 		}
 
 		// levelstart= (#229): the level's first frame hasn't come in that many seconds from the run's start, so it never got into the level. Its own
 		// end, so that a broken copy whose set-up hangs reads as that, with how far it got, and not as a run that merely ran out of time
-		if (plan.levelStartSeconds > 0 && framesDone == 0 && GetTickCount() - startedAt > (DWORD)plan.levelStartSeconds * 1000)
+		if (plan.levelStartSeconds > 0 && framesDone == 0 && Platform_TickCount() - startedAt > (DWORD)plan.levelStartSeconds * 1000)
 		{
 			EndAtOnce(plan.customMap[0] ? (std::string("it never got into the level (custommap_stage=") + customMapStage + ")").c_str() : "it never got into the level",
 				kHudsonExitNeverInLevel);
@@ -873,9 +874,9 @@ static unsigned __stdcall WatchdogThread(void *)
 
 		// #198: someone asked it to end, with a hudson-stop file. It ends the same way as at its time limit: the result written and the
 		// film finished (WriteResult), then the game ended. Looked for once a second, not every turn, since it asks the disk.
-		if (GetTickCount() - stopLookedAt >= 1000)
+		if (Platform_TickCount() - stopLookedAt >= 1000)
 		{
-			stopLookedAt = GetTickCount();
+			stopLookedAt = Platform_TickCount();
 
 			if (AStopFileAsksToEnd())
 			{
@@ -911,7 +912,7 @@ void Hudson_ReadCommandLine(const char *commandLine)
 	HudsonRunIsOn = true;
 	HudsonBreaksPrisms = plan.breakPrisms;
 	HudsonWayOfDying = plan.deathWay;
-	startedAt = GetTickCount();
+	startedAt = Platform_TickCount();
 
 	// When the run started, as Windows dates a file, so a hudson-stop file left from an earlier run is too old to count (#198)
 	FILETIME now;
@@ -2208,7 +2209,7 @@ void Hudson_CrouchInput(void *playerStatus)
 
 	static DWORD started = 0;
 	static bool said = false;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -2243,7 +2244,7 @@ void Hudson_GunInput(void *playerStatus)
 	static bool pictureTaken[kGunMostStatesWithPictures] = { false };
 
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -2410,7 +2411,7 @@ void Hudson_GunInput(void *playerStatus)
 	{
 		static DWORD lastMirrorPicture = 0;
 		static int mirrorPictures = 0;
-		DWORD const clock = GetTickCount();
+		DWORD const clock = Platform_TickCount();
 
 		status->Mvt_InputRequests.Flags.Rqst_TurnRight = 1;
 		status->Mvt_TurnIncrement = ONE_FIXED / 2;
@@ -2586,21 +2587,21 @@ void Hudson_GunInput(void *playerStatus)
 
 	// How long a shot takes. The game fires after this function has run, so when a round has just gone, the time since this function last ran is the frame that fired it. It's set against the ordinary frames since the shot before.
 	{
-		static LARGE_INTEGER lastTicks = { 0 }, ticksPerSecond = { 0 };
+		static int64_t lastTicks = 0, ticksPerSecond = 0;
 		static double ordinaryMilliseconds = 0.0;
 		static int ordinaryFrames = 0;
-		LARGE_INTEGER ticks;
+		int64_t ticks;
 
-		if (ticksPerSecond.QuadPart == 0)
+		if (ticksPerSecond == 0)
 		{
-			QueryPerformanceFrequency(&ticksPerSecond);
+			ticksPerSecond = Platform_TicksPerSecond();
 		}
 
-		QueryPerformanceCounter(&ticks);
+		ticks = Platform_Ticks();
 
-		if (lastTicks.QuadPart != 0)
+		if (lastTicks != 0)
 		{
-			double const milliseconds = (double)(ticks.QuadPart - lastTicks.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart;
+			double const milliseconds = (double)(ticks - lastTicks) * 1000.0 / (double)ticksPerSecond;
 
 			if (slot == lastSlot && rounds < lastRounds)
 			{
@@ -3266,7 +3267,7 @@ static void StartThisView(STRATEGYBLOCK *marine)
 	marineStage = kMarineSettling;
 	framesInThisStage = 0;
 	framesSettled = 0;
-	settlingSince = GetTickCount();
+	settlingSince = Platform_TickCount();
 	lastSettlingReportAt = settlingSince;
 	toldToFaceFrom = marine->DynPtr->Position;
 }
@@ -3365,7 +3366,7 @@ static void MakeTheMarine(LONG frame)
 	if (plan.combatAlien)
 	{
 		MakeThePlayerAGhost();
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = Platform_TickCount();
 	}
 
 	// CreateMarineBot counts its weapons from 1, and 0 means a random one. The rifle is number 0 in the game's own list, so it's asked for as that plus 1. Without this, a run's marine could have any gun, and one run couldn't be compared with the next.
@@ -3571,7 +3572,7 @@ static bool WatchTheStrategy(LONG frame)
 	}
 
 	VECTORCH const place = marine->DynPtr->Position;
-	DWORD const now = timeGetTime();
+	DWORD const now = Platform_Milliseconds();
 
 	if (strategyStage == kStrategySettling)
 	{
@@ -3854,10 +3855,10 @@ static WatchSurface SurfaceItsOn(const DYNAMICSBLOCK *body)
 // Called as the alien is made. The time of day and the computer's tick count are both written, so that these lines can be lined up with any others in the log.
 static void WatchTheAlienStarts(const STRATEGYBLOCK *marine, const STRATEGYBLOCK *alien, LONG frame)
 {
-	SYSTEMTIME now;
+	PlatformLocalTime now;
 
-	GetLocalTime(&now);
-	watchStartedAt = GetTickCount();
+	Platform_LocalTime(&now);
+	watchStartedAt = Platform_TickCount();
 	watchFirstBlowAt = 0;
 	watchSecondsLogged = 0;
 	memcpy(watchAlienName, alien->SBname, sizeof(watchAlienName));
@@ -3881,7 +3882,7 @@ static void WatchTheAlienStarts(const STRATEGYBLOCK *marine, const STRATEGYBLOCK
 	char line[400] = { 0 };
 
 	_snprintf(line, sizeof(line) - 1, "hudson: watch: started at %02d:%02d:%02d.%03d (tick %lu), frame %ld. The alien is at %d %d %d, in room %d. He's at %d %d %d, in room %d. Same room: %s. His room sees the alien's: %s. The alien's room sees his: %s",
-		now.wHour, now.wMinute, now.wSecond, now.wMilliseconds, (unsigned long)watchStartedAt, frame,
+		now.hour, now.minute, now.second, now.milliseconds, (unsigned long)watchStartedAt, frame,
 		alien->DynPtr->Position.vx, alien->DynPtr->Position.vy, alien->DynPtr->Position.vz, itsRoom ? itsRoom->m_index : -1,
 		marine->DynPtr->Position.vx, marine->DynPtr->Position.vy, marine->DynPtr->Position.vz, hisRoom ? hisRoom->m_index : -1,
 		sameRoom ? "yes" : "no", hisSeesIts ? "yes" : "no", itsSeesHis ? "yes" : "no");
@@ -3912,7 +3913,7 @@ static void MakeTheOtherAliens(LONG frame);
 
 static bool WatchTheAlien(const STRATEGYBLOCK *marine, const STRATEGYBLOCK *alien, LONG frame)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	VECTORCH const here = alien->DynPtr->Position;
 	WatchSurface const surface = SurfaceItsOn(alien->DynPtr);
 
@@ -4145,7 +4146,7 @@ static void MakeTheOtherAliens(LONG frame)
 	static const int kApart = 2000;   // mm, along the floor
 	static const int offsets[kHudsonMostTogether - 1][2] = { { kApart, 0 }, { -kApart, 0 }, { 0, kApart }, { 0, -kApart }, { kApart, kApart }, { -kApart, kApart }, { kApart, -kApart } };
 	char line[200] = { 0 };
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	while (togetherTried < plan.watchTogether - 1 && togetherTried < kHudsonMostTogether - 1 && now - togetherFirstAt >= (DWORD)(togetherTried + 1) * (DWORD)plan.watchEveryMs)
 	{
@@ -4258,7 +4259,7 @@ static void MakeTheAlien(STRATEGYBLOCK *marine, LONG frame)
 	alienHealthLastFrame = alien->SBDamageBlock.Health;
 	aliensMade++;
 	thisAlienIsHisTarget = false;
-	alienLastHurtAt = GetTickCount();
+	alienLastHurtAt = Platform_TickCount();
 	InterlockedExchange(&enemyState, kEnemyAlive);
 
 	// the same field a level would set, so that he's looking the right way. Seeing it, and what to do about it, is up to him
@@ -4280,7 +4281,7 @@ static void MakeTheAlien(STRATEGYBLOCK *marine, LONG frame)
 	if (plan.watchTogether > 1)
 	{
 		togetherFirst = spot;
-		togetherFirstAt = GetTickCount();
+		togetherFirstAt = Platform_TickCount();
 		togetherTried = 0;
 		otherAliensMade = 0;
 		togetherSaidHowMany = false;
@@ -4331,7 +4332,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 
 	if (marineStage == kMarineSettling)
 	{
-		if (GetTickCount() - thisPartOfTheFightStartedAt >= kMillisecondsBeforeTheAlien)
+		if (Platform_TickCount() - thisPartOfTheFightStartedAt >= kMillisecondsBeforeTheAlien)
 		{
 			MakeTheAlien(marine, frame);
 		}
@@ -4346,7 +4347,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 			AskForAFightPicture("after-the-kill");
 		}
 
-		DWORD const sinceTheKill = GetTickCount() - thisPartOfTheFightStartedAt;
+		DWORD const sinceTheKill = Platform_TickCount() - thisPartOfTheFightStartedAt;
 
 		if (aliensMade < plan.combatAliens)
 		{
@@ -4400,7 +4401,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 	if (alien && alien->SBDamageBlock.Health < alienHealthLastFrame)
 	{
 		hurtThisFrame = true;
-		alienLastHurtAt = GetTickCount();
+		alienLastHurtAt = Platform_TickCount();
 		InterlockedIncrement(&timesItWasHurt);
 		_snprintf(line, sizeof(line) - 1, "hudson: the alien was hurt at frame %ld, and has %d health left", frame, alien->SBDamageBlock.Health >> ONE_FIXED_SHIFT);
 		LogString(line);
@@ -4425,7 +4426,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 		LogString(line);
 		marineStage = kMarineAfterTheKill;
 		framesInThisStage = 0;
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = Platform_TickCount();
 		return;
 	}
 
@@ -4441,7 +4442,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 	}
 
 	// Nothing in the game ends a fight like this one, so the run has to, or it would stand here until frames= ran out.
-	if (GetTickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)
+	if (Platform_TickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)
 	{
 		ReportTheFight(marine, status, alien, frame);
 		InterlockedIncrement(&fightsStalled);
@@ -4455,7 +4456,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 
 		marineStage = kMarineAfterTheKill;
 		framesInThisStage = 0;
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = Platform_TickCount();
 		return;
 	}
 
@@ -4512,7 +4513,7 @@ void Hudson_HeWasHit(STRATEGYBLOCK *block, int kind)
 
 	if (plan.watchAlien && watchFirstBlowAt == 0 && marineStage == kMarineFighting && theWatchedAliensOwn)
 	{
-		watchFirstBlowAt = GetTickCount();
+		watchFirstBlowAt = Platform_TickCount();
 		InterlockedExchange(&watchReachedMilliseconds, (LONG)(watchFirstBlowAt - watchStartedAt));
 
 		char reached[120] = { 0 };
@@ -4563,7 +4564,7 @@ static void SayWhySettlingIsTakingSoLong(const STRATEGYBLOCK *marine, LONG frame
 	MARINE_STATUS_BLOCK const *const status = (const MARINE_STATUS_BLOCK *)marine->SBdataptr;
 	char line[260] = { 0 };
 
-	_snprintf(line, sizeof(line) - 1, "hudson: frame %ld: he's been settling for %lu seconds. Standing still: %s. Facing the way he was told: %s. He's at %d %d %d, facing %d %d, told %d %d, in state %d, with %s", frame, (unsigned long)((GetTickCount() - settlingSince) / 1000),
+	_snprintf(line, sizeof(line) - 1, "hudson: frame %ld: he's been settling for %lu seconds. Standing still: %s. Facing the way he was told: %s. He's at %d %d %d, facing %d %d, told %d %d, in state %d, with %s", frame, (unsigned long)((Platform_TickCount() - settlingSince) / 1000),
 		stoodStill ? "yes" : "no", facing ? "yes" : "no", marine->DynPtr->Position.vx, marine->DynPtr->Position.vy, marine->DynPtr->Position.vz, marine->DynPtr->OrientMat.mat31, marine->DynPtr->OrientMat.mat33, wantedX, wantedZ, (int)status->behaviourState, status->Target ? "a target" : "no target");
 	LogString(line);
 
@@ -4696,9 +4697,9 @@ static void WatchTheMarine(LONG frame)
 			}
 		}
 
-		if (GetTickCount() - lastSettlingReportAt >= kMillisecondsBetweenSettlingReports)
+		if (Platform_TickCount() - lastSettlingReportAt >= kMillisecondsBetweenSettlingReports)
 		{
-			lastSettlingReportAt = GetTickCount();
+			lastSettlingReportAt = Platform_TickCount();
 			SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);
 		}
 
@@ -4727,7 +4728,7 @@ static void WatchTheMarine(LONG frame)
 			SayWhereHeIs("a hold starts", frame, marine);
 			marineStage = kMarineHolding;
 			framesInThisStage = 0;
-			holdStartedAt = GetTickCount();
+			holdStartedAt = Platform_TickCount();
 			pictureTakenThisHold = false;
 			visionTakenThisHold = false;
 
@@ -4742,7 +4743,7 @@ static void WatchTheMarine(LONG frame)
 				DrawThisCase();
 			}
 		}
-		else if (GetTickCount() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle))
+		else if (Platform_TickCount() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle))
 		{
 			SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);
 			SayWhereHeIs("he won't settle", frame, marine);
@@ -4793,20 +4794,20 @@ static void WatchTheMarine(LONG frame)
 
 			caseNow = 0;
 		}
-		else if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
+		else if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? Platform_TickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
 		{
 			pictureIsDue = true;
 			pictureTakenThisHold = true;
 		}
 
 		// In the middle of a hold, the same as a picture, once he's had time to be still
-		if (plan.vision && !visionTakenThisHold && (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
+		if (plan.vision && !visionTakenThisHold && (plan.holdSeconds > 0 ? Platform_TickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
 		{
 			visionIsDue = true;
 			visionTakenThisHold = true;
 		}
 
-		if (plan.compareRelief || (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))
+		if (plan.compareRelief || (plan.holdSeconds > 0 ? Platform_TickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))
 		{
 			SayWhereHeIs("the hold ends", frame, marine);
 			InterlockedIncrement(&viewsDone);
@@ -5187,16 +5188,16 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 		return;
 	}
 
-	SYSTEMTIME now;
+	PlatformLocalTime now;
 
-	GetLocalTime(&now);
+	Platform_LocalTime(&now);
 
 	if (plan.filmMenus)
 	{
 		// film=menus: one of the run's clips, with the time the first started and its own number, so no clip has another's name
 		if (filmStamp[0] == 0)
 		{
-			_snprintf(filmStamp, sizeof(filmStamp) - 1, "%04d-%02d-%02d-%02d%02d%02d", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+			_snprintf(filmStamp, sizeof(filmStamp) - 1, "%04d-%02d-%02d-%02d%02d%02d", now.year, now.month, now.day, now.hour, now.minute, now.second);
 		}
 
 		clipNumber++;
@@ -5204,7 +5205,7 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 	}
 	else
 	{
-		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%04d-%02d-%02d-%02d%02d%02d.mp4", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%04d-%02d-%02d-%02d%02d%02d.mp4", now.year, now.month, now.day, now.hour, now.minute, now.second);
 	}
 
 	HudsonVideoWriter_Start((std::string(folder) + videoName).c_str(), (int)filmSize->Width, (int)filmSize->Height, plan.breakVideo ? kHudsonVideoBreakAtPicture : 0, kHudsonVideoMostBytes);
@@ -5275,7 +5276,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 			// filmclock=off (the films for the public): no clock in the corner, and no frame number
 			if (clockFilm && !plan.filmClockOff && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
 			{
-				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, GetTickCount());
+				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, Platform_TickCount());
 
 				// The frame number: the same figures, given the rows under the clock's, so the clock's own place (which join-films reads) is
 				// untouched
@@ -5296,7 +5297,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 				unsigned char *const pixels = (unsigned char *)locked.pBits;
 				unsigned long const vision = EchoSense_IsShowing() ? 2 : (CurrentVisionMode == VISION_MODE_ALIEN_SENSE) ? 1 : 0;
 
-				HudsonPlan_StampNumber(pixels, locked.Pitch, (int)filmSize.Width, height, GetTickCount());
+				HudsonPlan_StampNumber(pixels, locked.Pitch, (int)filmSize.Width, height, Platform_TickCount());
 
 				if (height > 3 * line)
 				{
@@ -5398,7 +5399,7 @@ static void TakeVideoFrame()
 	static bool triedToStart = false;
 	static bool levelClipCut = false;
 	static D3DSURFACE_DESC filmSize;
-	static LARGE_INTEGER started, ticksPerSecond;
+	static int64_t started, ticksPerSecond;
 
 	// framesDone only counts frames of the level, so a film starts with the level, not with whatever was on the screen before. With
 	// film=menus (hudson_plan.h) it starts at the first frame drawn, the menus' too (modified 2026-11-10 by Melanikus (Third) for the AvP port)
@@ -5411,8 +5412,8 @@ static void TakeVideoFrame()
 	{
 		triedToStart = true;
 		StartTheVideo(&filmSize);
-		QueryPerformanceFrequency(&ticksPerSecond);
-		QueryPerformanceCounter(&started);
+		ticksPerSecond = Platform_TicksPerSecond();
+		started = Platform_Ticks();
 	}
 
 	// film=menus: the level's first frame ends the clip of the menus and the loading, so the level starts a clip of its own. Each clip's
@@ -5423,25 +5424,25 @@ static void TakeVideoFrame()
 
 		if (CutTheFilm("before-level", &filmSize))
 		{
-			QueryPerformanceCounter(&started);
+			started = Platform_Ticks();
 		}
 	}
 
-	LARGE_INTEGER before;
+	int64_t before;
 
-	QueryPerformanceCounter(&before);
+	before = Platform_Ticks();
 
-	double const seconds = (double)(before.QuadPart - started.QuadPart) / (double)ticksPerSecond.QuadPart;
+	double const seconds = (double)(before - started) / (double)ticksPerSecond;
 
 	if (HudsonVideoWriter_WantsPictureFor(seconds))
 	{
 		GiveTheFilmThisFrame(filmSize, seconds);
 
-		LARGE_INTEGER after;
+		int64_t after;
 
-		QueryPerformanceCounter(&after);
+		after = Platform_Ticks();
 
-		LONG const microseconds = (LONG)((after.QuadPart - before.QuadPart) * 1000000 / ticksPerSecond.QuadPart);
+		LONG const microseconds = (LONG)((after - before) * 1000000 / ticksPerSecond);
 
 		InterlockedIncrement(&videoGrabs);
 		InterlockedExchangeAdd(&videoGrabMicroseconds, microseconds);
@@ -5467,7 +5468,7 @@ static void TakeVideoFrame()
 
 		if (CutTheFilm(step, &filmSize))
 		{
-			QueryPerformanceCounter(&started);
+			started = Platform_Ticks();
 		}
 	}
 }
@@ -6001,7 +6002,7 @@ void Hudson_TheLevelStartedAgain()
 	// With dieat=, the walk is for after the restart
 	if (plan.walkSaid && plan.dieAtSeconds != 0)
 	{
-		walkMayStartAt = GetTickCount() + 3000;
+		walkMayStartAt = Platform_TickCount() + 3000;
 	}
 }
 
@@ -6022,7 +6023,7 @@ void Hudson_FilmStarts(const char *film)
 		return;
 	}
 
-	filmStartedAt = filmLastFrameAt = GetTickCount();
+	filmStartedAt = filmLastFrameAt = Platform_TickCount();
 	filmLongestGap = 0;
 	LogString(std::string("film: ") + film + " starts");
 }
@@ -6034,7 +6035,7 @@ bool Hudson_FilmGoesOn()
 		return true;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (now - filmLastFrameAt > filmLongestGap)
 	{
@@ -6055,7 +6056,7 @@ void Hudson_FilmEnded()
 
 	char line[120];
 
-	_snprintf(line, sizeof(line) - 1, "film: it ran for %lu ms, and the connection never went more than %lu ms without being looked after", GetTickCount() - filmStartedAt, filmLongestGap);
+	_snprintf(line, sizeof(line) - 1, "film: it ran for %lu ms, and the connection never went more than %lu ms without being looked after", Platform_TickCount() - filmStartedAt, filmLongestGap);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -6089,7 +6090,7 @@ bool Hudson_PressesAKeyAfterHeDied()
 		return false;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (lastAsked == 0 || now - lastAsked > 1000)
 	{
@@ -6143,7 +6144,7 @@ static void SayIfHisAmmunitionChanged()
 		char line[160];
 		VECTORCH const *const at = &Player->ObStrategyBlock->DynPtr->Position;
 
-		_snprintf(line, sizeof(line) - 1, "meets-only-here: his spare ammunition went from %d to %d at %d %d %d, tick %u", lastTotal, total, at->vx, at->vy, at->vz, GetTickCount());
+		_snprintf(line, sizeof(line) - 1, "meets-only-here: his spare ammunition went from %d to %d at %d %d %d, tick %u", lastTotal, total, at->vx, at->vy, at->vz, Platform_TickCount());
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
 	}
@@ -6164,7 +6165,7 @@ static void FollowTheNamedThing()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (firstAt == 0)
 	{
@@ -6211,7 +6212,7 @@ static void DieIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -6261,7 +6262,7 @@ static void SaveIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -6368,7 +6369,7 @@ static void LoadIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -6414,7 +6415,7 @@ static void SayWhereHeIsAgainIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -6461,7 +6462,7 @@ static void ReachTheEndIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (levelSeen != netGameData.coopCampaignLevel || started == 0)
 	{
@@ -6489,29 +6490,29 @@ static void ReachTheEndIfItIsTime()
 // fps=: wait until the next frame is due. HudsonNextFrameDue says when that is, and why.
 static void HoldToTheFrameRate()
 {
-	static LARGE_INTEGER ticksEachSecond = { 0 }, frameDue = { 0 };
+	static int64_t ticksEachSecond = 0, frameDue = 0;
 
 	if (plan.framesPerSecond <= 0)
 	{
 		return;
 	}
 
-	if (ticksEachSecond.QuadPart == 0)
+	if (ticksEachSecond == 0)
 	{
-		QueryPerformanceFrequency(&ticksEachSecond);
-		QueryPerformanceCounter(&frameDue);
+		ticksEachSecond = Platform_TicksPerSecond();
+		frameDue = Platform_Ticks();
 	}
 
-	LONGLONG const ticksEachFrame = ticksEachSecond.QuadPart / plan.framesPerSecond;
-	LARGE_INTEGER now;
+	LONGLONG const ticksEachFrame = ticksEachSecond / plan.framesPerSecond;
+	int64_t now;
 
-	QueryPerformanceCounter(&now);
-	frameDue.QuadPart = HudsonNextFrameDue(frameDue.QuadPart, now.QuadPart, ticksEachFrame);
+	now = Platform_Ticks();
+	frameDue = HudsonNextFrameDue(frameDue, now, ticksEachFrame);
 
-	while (now.QuadPart < frameDue.QuadPart)
+	while (now < frameDue)
 	{
-		Sleep(1);
-		QueryPerformanceCounter(&now);
+		Platform_Sleep(1);
+		now = Platform_Ticks();
 	}
 }
 
@@ -6522,24 +6523,24 @@ static LONGLONG ticksEachSecondForTheRate = 0;
 
 static void NoteHowFastThisFrameWent()
 {
-	static LARGE_INTEGER lastFrame = { 0 };
-	LARGE_INTEGER now;
+	static int64_t lastFrame = 0;
+	int64_t now;
 
 	if (ticksEachSecondForTheRate == 0)
 	{
-		LARGE_INTEGER ticks;
+		int64_t ticks;
 
-		QueryPerformanceFrequency(&ticks);
-		ticksEachSecondForTheRate = ticks.QuadPart;
-		QueryPerformanceCounter(&lastFrame);
+		ticks = Platform_TicksPerSecond();
+		ticksEachSecondForTheRate = ticks;
+		lastFrame = Platform_Ticks();
 		return;
 	}
 
-	QueryPerformanceCounter(&now);
+	now = Platform_Ticks();
 
-	if (now.QuadPart - lastFrame.QuadPart < ticksEachSecondForTheRate)
+	if (now - lastFrame < ticksEachSecondForTheRate)
 	{
-		ticksPlaying += now.QuadPart - lastFrame.QuadPart;
+		ticksPlaying += now - lastFrame;
 		framesTimed++;
 	}
 
@@ -6619,7 +6620,7 @@ void Hudson_GhostLogThrownObject(char const (&name)[SB_NAME_LENGTH], int x, int 
 
 	static_assert(SB_NAME_LENGTH == 4 + sizeof(number), "a name is four bytes and then its number");
 	memcpy(&number, &name[4], sizeof(number));
-	_snprintf(line, sizeof(line) - 1, "thrownlog: t=%lu id=%d x=%d y=%d z=%d", (unsigned long)timeGetTime(), number, x, y, z);
+	_snprintf(line, sizeof(line) - 1, "thrownlog: t=%lu id=%d x=%d y=%d z=%d", (unsigned long)Platform_Milliseconds(), number, x, y, z);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -6641,7 +6642,7 @@ void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message)
 
 	entry->message = *message;
 	entry->messages++;
-	entry->messageAt = timeGetTime();
+	entry->messageAt = Platform_Milliseconds();
 }
 
 void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor)
@@ -6653,7 +6654,7 @@ void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor
 
 	char line[160];
 
-	_snprintf(line, sizeof(line) - 1, "ghostlog: t=%lu id=%d death=1 code=%d time=%d gibb=%d", (unsigned long)timeGetTime(), guid, deathCode, deathTime, gibbFactor);
+	_snprintf(line, sizeof(line) - 1, "ghostlog: t=%lu id=%d death=1 code=%d time=%d gibb=%d", (unsigned long)Platform_Milliseconds(), guid, deathCode, deathTime, gibbFactor);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -6740,7 +6741,7 @@ static void Hudson_GhostLogEachFrame()
 		return;
 	}
 
-	DWORD const now = timeGetTime();
+	DWORD const now = Platform_Milliseconds();
 	static std::map<int, DWORD> seenAt;
 
 	for (int i = 0; i < NumActiveStBlocks; i++)
@@ -6977,12 +6978,12 @@ void Hudson_EndOfFrame()
 			// A walk ends the run itself, once it has looked
 			if (!plan.walkSaid)
 			{
-				endAfterLookingAt = GetTickCount() + (plan.netMode == kHudsonNetHost ? 15000 : plan.netMode == kHudsonNetJoin ? 8000 : 0);
+				endAfterLookingAt = Platform_TickCount() + (plan.netMode == kHudsonNetHost ? 15000 : plan.netMode == kHudsonNetJoin ? 8000 : 0);
 			}
 		}
 	}
 
-	if (endAfterLookingAt != 0 && GetTickCount() >= endAfterLookingAt)
+	if (endAfterLookingAt != 0 && Platform_TickCount() >= endAfterLookingAt)
 	{
 		endAfterLookingAt = 0;
 		EndTheLevel("the level started again after he died, and it's been looked at again", kHudsonExitFinished);
@@ -7028,7 +7029,7 @@ void Hudson_EndOfFrame()
 
 // Through the same call as the key. Every frame, in case anything turned it off, or on.
 	{
-		bool const wanted = plan.lampOn || (plan.lampBlink && (GetTickCount() / 1500) % 2 == 0);
+		bool const wanted = plan.lampOn || (plan.lampBlink && (Platform_TickCount() / 1500) % 2 == 0);
 
 		if (wanted != ShoulderLamp_IsOn())
 		{
@@ -7209,7 +7210,7 @@ static void TrackTheAliensComing(const STRATEGYBLOCK *him)
 		aliensComing[i].seen = false;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	for (int i = 0; i < NumActiveStBlocks; i++)
 	{
@@ -7317,7 +7318,7 @@ static void AlienComingStruck(const STRATEGYBLOCK *alien)
 
 	if (coming && !coming->firstBlow)
 	{
-		coming->firstBlow = GetTickCount();
+		coming->firstBlow = Platform_TickCount();
 		AlienComingLine(*coming, alien, "first blow");
 	}
 }
@@ -7383,7 +7384,7 @@ void Hudson_PlayInput(void *playerStatus)
 	{
 		static const DWORD kMostWaitForTheOther = 60000;
 		static DWORD waitingSince = 0;
-		DWORD const now = GetTickCount();
+		DWORD const now = Platform_TickCount();
 
 		if (waitingSince == 0)
 		{
@@ -7448,7 +7449,7 @@ static void Hudson_NetLoadWalk()
 	walkAt = 0;
 	walkEnded = false;
 	walkWaitingSince = 0;
-	walkNextAt = GetTickCount() + 8000;
+	walkNextAt = Platform_TickCount() + 8000;
 
 	std::string const path = std::string("HudsonChains\\") + LevelName + ".txt";
 
@@ -7565,7 +7566,7 @@ static void Hudson_NetLoadWalk()
 
 static void Hudson_NetWalk()
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (walkEnded || now < walkNextAt)
 	{
@@ -7922,7 +7923,7 @@ static void Hudson_NetHostileOtherKinds(STRATEGYBLOCK *me, STRATEGYBLOCK *other,
 		{
 			killed = true;
 			LogString("hostile: row HOLD: this game stops answering now");
-			Sleep(40000);
+			Platform_Sleep(40000);
 			LogString("hostile: row HOLD: this game is answering again");
 			finished = true;
 			EndTheLevel("the hostile rows have all gone", kHudsonExitFinished);
@@ -8914,7 +8915,7 @@ void Hudson_NetWhileDead(void *playerStatus)
 
 	static DWORD diedAt = 0;
 	static DWORD lastCalled = 0;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	// A game whose player is dead still has its clock to keep
 	if (plan.hostile && plan.hostileKind != kHudsonHostileRows)
@@ -9285,7 +9286,7 @@ static void Hudson_NetBotFight(PLAYER_STATUS *status, STRATEGYBLOCK *other)
 
 	static DWORD sawThemAt = 0, lastLine = 0;
 	static bool made = false, sawTheBot = false, saidItDied = false;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 	char line[480];
 
@@ -9865,7 +9866,7 @@ static void Hudson_KillNamed(PLAYER_STATUS *status, STRATEGYBLOCK *other)
 	static DWORD lastPicture = 0;
 	static DWORD ghostWentAt = 0;
 	static bool saidAfter = false, saidLongAfter = false;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	bool const isHost = plan.netMode == kHudsonNetHost;
 	// killer=nobody: neither machine is the killer, so the NPC is brought to the joiner, both players face it, and nobody fires
 	bool const iAmTheKiller = !plan.killerIsNobody && isHost == plan.killerIsHost;
@@ -11152,7 +11153,7 @@ static void Hudson_Siege(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYBLOCK
 	aimedThisFrame = true;
 
 	// The ending, on the host, once: the run's own clock started when the game did
-	if (isHost && room && !finaleDone && plan.seconds * 1000 > (int)kFinaleBeforeTheEnd && GetTickCount() - startedAt >= (DWORD)plan.seconds * 1000 - kFinaleBeforeTheEnd)
+	if (isHost && room && !finaleDone && plan.seconds * 1000 > (int)kFinaleBeforeTheEnd && Platform_TickCount() - startedAt >= (DWORD)plan.seconds * 1000 - kFinaleBeforeTheEnd)
 	{
 		char line[100];
 
@@ -11373,7 +11374,7 @@ static void Hudson_RateTestFall(STRATEGYBLOCK *me)
 	static bool falling = false, saidItsDone = false;
 	static DWORD onTheFloorSince = 0, letGoAt = 0;
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	DYNAMICSBLOCK *const body = me->DynPtr;
 	char line[160];
 
@@ -11459,7 +11460,7 @@ static void Hudson_RateTestFlame(PLAYER_STATUS *status, STRATEGYBLOCK *me)
 	static DWORD started = 0, burningSince = 0, restingSince = 0;
 	static char targetName[SB_NAME_LENGTH];
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	char line[160];
 
 	if (started == 0)
@@ -11645,7 +11646,7 @@ static void WalkSaysLookSunHasNoSun()
 
 static void WalkHim(PLAYER_STATUS *status)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 
 	// A look at the sun with no walk starts at once: he isn't moved, so there is nothing to wait for, and a film of it has him following
@@ -11874,7 +11875,7 @@ void Hudson_NetInput(void *playerStatus)
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 	STRATEGYBLOCK *const other = Hudson_NetOtherPlayer();
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	static int levelSeen = -1;
 
 	// A new level starts everything here again, once it's really here: the number changes while the old one is still loaded

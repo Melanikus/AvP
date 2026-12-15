@@ -13,7 +13,7 @@
 #include "avpx_water_edges.h"
 #include "avpx_water_stream.h"
 
-#include <windows.h>   // QueryPerformanceCounter: the log's time
+#include "platform_time.h"   // Platform_Ticks: the log's time
 
 #include <math.h>
 #include <stdio.h>
@@ -26,12 +26,12 @@ bool AvPxWaterEdges_DumpAsked = false;
 
 namespace
 {
-	double WaterMsSince(LARGE_INTEGER const &started, LARGE_INTEGER const &perSecond)
+	double WaterMsSince(int64_t const started, int64_t const perSecond)
 	{
-		LARGE_INTEGER ended;
+		int64_t ended;
 
-		QueryPerformanceCounter(&ended);
-		return 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart;
+		ended = Platform_Ticks();
+		return 1000.0 * (double)(ended - started) / (double)perSecond;
 	}
 
 	// A list of bytes as two hex digits each, for the dump
@@ -206,9 +206,9 @@ void AvPxWater_BuildEdges()
 		return;
 	}
 
-	LARGE_INTEGER perSecond, started;
-	QueryPerformanceFrequency(&perSecond);
-	QueryPerformanceCounter(&started);
+	int64_t perSecond, started;
+	perSecond = Platform_TicksPerSecond();
+	started = Platform_Ticks();
 
 	std::vector<AlienWaysPolygon> polygons;
 	std::vector<AlienWaysRange> modules;
@@ -292,7 +292,7 @@ void AvPxWater_BuildEdges()
 		area.y = surface.y;
 		area.square = surface.square;
 
-		QueryPerformanceCounter(&started);
+		started = Platform_Ticks();
 
 		AvPxWaterEdges &e = AvPxWaterEdgesMade[(size_t)s];
 		long long const noSky = (long long)area.y - kAvPxRoofMostSky;
@@ -393,10 +393,10 @@ void AvPxWater_PlanStream()
 {
 	int const count = AvPxWaterSurfaceCount < 0 ? 0 : (AvPxWaterSurfaceCount < kAvPxWaterMostSurfaces ? AvPxWaterSurfaceCount : kAvPxWaterMostSurfaces);
 	std::vector<AvPxWaterStreamSurface> surfaces;
-	LARGE_INTEGER perSecond, started;
+	int64_t perSecond, started;
 
-	QueryPerformanceFrequency(&perSecond);
-	QueryPerformanceCounter(&started);
+	perSecond = Platform_TicksPerSecond();
+	started = Platform_Ticks();
 
 	for (int s = 0; s < count; s++)
 	{

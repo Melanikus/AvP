@@ -64,6 +64,7 @@
 #include "console.h"
 #include "ConfigFile.h"
 #include "avpx_parent.h"   // Set Parent: placed objects that follow a track object (added 2026-12-08 for the AvP port)
+#include "platform_time.h"
 
 // extern Varibles
 extern int VideoMode;
@@ -522,7 +523,7 @@ void NewAndOldModules(int num_new, MODULE **m_new, int num_old, MODULE **m_old, 
 void TimeStampedMessage(char *stringPtr)
 {
 	static int time=0;
-	int t = timeGetTime();
+	int t = Platform_Milliseconds();
 	LOGDXFMT(("%s %fs\n",stringPtr,(float)(t-time)/1000.0f ));
 	time = t;
 }

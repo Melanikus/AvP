@@ -45,6 +45,7 @@
 #include "frame_timing.h"
 #include "level_log.h"
 #include "log_files.h"
+#include "platform_time.h"
 
 #ifdef _XBOX
 	#include "D3dx8core.h"
@@ -191,7 +192,7 @@ public:
 	{
 		InitializeCriticalSection(&listLock);
 		InitializeCriticalSection(&fileLock);
-		QueryPerformanceFrequency(&ticksPerSecond);
+		ticksPerSecond = Platform_TicksPerSecond();
 
 		// no folder means the current one: the log is only worth so much, and it mustn't be why the game won't start
 		filePath = GetSaveFolderPath();
@@ -275,7 +276,7 @@ public:
 				LeaveCriticalSection(&fileLock);
 			}
 
-			Sleep(1);
+			Platform_Sleep(1);
 		}
 	}
 
@@ -356,8 +357,8 @@ private:
 			return;
 		}
 
-		LARGE_INTEGER started, finished;
-		QueryPerformanceCounter(&started);
+		int64_t started, finished;
+		started = Platform_Ticks();
 
 		// Only a plain file is written to: a folder or a link in the log's place gets nothing
 		if (file == INVALID_HANDLE_VALUE)
@@ -376,9 +377,9 @@ private:
 #endif
 		beingWritten.clear();
 
-		QueryPerformanceCounter(&finished);
+		finished = Platform_Ticks();
 
-		double const milliseconds = (double)(finished.QuadPart - started.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart;
+		double const milliseconds = (double)(finished - started) * 1000.0 / (double)ticksPerSecond;
 
 		EnterCriticalSection(&listLock);
 		writes++;
@@ -396,7 +397,7 @@ private:
 	HANDLE file;
 	HANDLE wake;
 	HANDLE thread;
-	LARGE_INTEGER ticksPerSecond;
+	int64_t ticksPerSecond;
 	int writes;
 	double slowest;
 	int linesLost;

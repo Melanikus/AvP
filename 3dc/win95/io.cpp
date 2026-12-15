@@ -18,6 +18,7 @@
 #include "ourasert.h"
 #include "hud_layout.h"
 #include "psnd.h"
+#include "platform_time.h"
 
 #undef textprint
 
@@ -226,7 +227,7 @@ void ExitSystem(void)
 
 void ResetFrameCounter(void)
 {
-	lastTickCount = timeGetTime();
+	lastTickCount = Platform_Milliseconds();
 	
 	/* KJL 15:03:33 12/16/96 - I'm setting NormalFrameTime too, rather than checking that it's
 	non-zero everytime I have to divide by it, since it usually is zero on the first frame. */
@@ -242,7 +243,7 @@ void ResetFrameCounter(void)
 
 void FrameCounterHandler(void)
 {
-	uint32_t newTickCount = timeGetTime();
+	uint32_t newTickCount = Platform_Milliseconds();
 
 	// fcnt = time passed since last check
 	uint32_t fcnt = newTickCount - lastTickCount;

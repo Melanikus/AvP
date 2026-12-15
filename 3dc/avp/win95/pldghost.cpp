@@ -51,6 +51,7 @@ d  ----------------------------------------------------------------------*/
 #include "ourasert.h"
 #include "tables.h"
 #include "npc_ghosts.h"
+#include "platform_time.h"
 
 /*----------------------------------------------------------------------
   Global Variables
@@ -890,7 +891,7 @@ void PlayerGhostExtrapolation()
 				{
 					unsigned int waitedMs = 0;
 
-					if (NetFigureNews_Came(&ghostData->news, timeGetTime(), &waitedMs))
+					if (NetFigureNews_Came(&ghostData->news, Platform_Milliseconds(), &waitedMs))
 					{
 						VECTORCH moved = dynPtr->Position;
 						SubVector(&ghostData->placeBeforeNews, &moved);

@@ -83,6 +83,7 @@
 #include <windows.h>
 #include <process.h>
 #include <mmsystem.h>
+#include "platform_time.h"
 
 extern DAMAGE_PROFILE FallingDamage;
 
@@ -285,7 +286,7 @@ bool HudsonNav_StartANewGrid()
 	nextGrid.SetCrouchAnywhere(theGrid.CrouchesAnywhere());
 	InterlockedExchange(&nextGridIsDone, 0);
 	nextGridIsBuilding = true;
-	nextGridStartedAt = GetTickCount();
+	nextGridStartedAt = Platform_TickCount();
 
 	uintptr_t const thread = _beginthreadex(NULL, 0, NextGridThread, NULL, 0, NULL);
 
@@ -314,7 +315,7 @@ bool HudsonNav_TookTheNewGrid(unsigned long *milliseconds)
 	}
 
 	nextGridIsBuilding = false;
-	*milliseconds = GetTickCount() - nextGridStartedAt;
+	*milliseconds = Platform_TickCount() - nextGridStartedAt;
 
 	if (nextGrid.Ready())
 	{
@@ -784,12 +785,12 @@ static void SendHimTo(STRATEGYBLOCK *marine, AIMODULE *module, long frame, int s
 // How long a piece of work took, for the log, so that nobody has to guess what the map costs.
 static double SecondsNow()
 {
-	LARGE_INTEGER counts, perSecond;
+	int64_t counts, perSecond;
 
-	QueryPerformanceCounter(&counts);
-	QueryPerformanceFrequency(&perSecond);
+	counts = Platform_Ticks();
+	perSecond = Platform_TicksPerSecond();
 
-	return (double)counts.QuadPart / (double)perSecond.QuadPart;
+	return (double)counts / (double)perSecond;
 }
 
 // Puts his spot ahead of him, on the line towards this point: past it, if it's near, because a guard stops short of his spot. It's in his own module, so that he goes straight at it, and not by the game's way
@@ -1281,7 +1282,7 @@ void HudsonNav_HoldTheFrameRate()
 	{
 		if (kSecondsForAFrame - (now - lastFrameEnded) > 0.002)
 		{
-			Sleep(1);
+			Platform_Sleep(1);
 		}
 
 		now = SecondsNow();

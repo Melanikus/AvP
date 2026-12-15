@@ -32,6 +32,7 @@
 #include <set>
 #include <stdio.h>
 #include <map>
+#include "platform_time.h"
 
 extern DISPLAYBLOCK *Player;
 
@@ -625,7 +626,7 @@ void HudsonStrategies_NoteTheCrowd()
 	most = NumActiveStBlocks > most ? NumActiveStBlocks : most;
 	mostDrawn = NumActiveBlocks > mostDrawn ? NumActiveBlocks : mostDrawn;
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (saidAt == 0)
 	{
