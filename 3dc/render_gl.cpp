@@ -54,6 +54,7 @@
 #include "frame_timing.h"
 #include "platform_gl.h"
 #include "render_gl_textures.h"  // each stage's picture and wrap
+#include "render_gl_passes.h"    // the registers and the stages a pass sets itself
 #include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
 #include "render_tripwire.h"     // Headless
 
@@ -185,13 +186,16 @@ namespace
 
 namespace
 {
-	// One of a shader's numbers (a uniform), as the game last set it
+	// One of a shader's numbers (a uniform), as the game last set it. One that says its Direct3D register (THE RULES FOR A GLSL FILE) is read
+	// from the registers instead: firstRegister and the rows after it (-1: it has none, and value is its number).
 	struct Constant
 	{
 		std::string name;
 		enum SHADER_CONSTANT type;
 		float value[16];
 		bool isSet;
+		int firstRegister;
+		uint32_t rows;
 	};
 }
 
@@ -583,6 +587,12 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 // - The game's numbers: uniforms with the HLSL names. The game numbers a shader's constants in the order D3DX lists them, which is the order of
 //   their names (tallText.vsh's are 0 CloakingPhase, 1 OrthographicProj, 2 pX: not their order in the file), and samplers count among them, so
 //   that is the order here: a file's uniforms sorted by name. A file declares only what it uses, as D3DX lists only those.
+// - A number Direct3D's passes set by REGISTER (SetPixelShaderConstantF(25, ...): pixel_lights.cpp) says its register in a comment on its
+//   own line: "uniform vec4 LampAim;   // register(c25)", or a row of them, "uniform vec4 WorldAxes[3];   // register(c0)" for c0 to c2.
+//   It is then read from the registers, as Direct3D's card does: a vertex shader's from the vertex registers, a pixel shader's from the
+//   pixel registers (render_gl_passes.h), whichever shader set them. Its place among the names still works, and sets the same registers.
+//   Only a vec4 or a row of vec4 takes a register here; a matrix keeps its place among the names. A register past Direct3D 9's own (256 for
+//   a vertex shader, 224 for a pixel shader) is refused, and the shader with it.
 // - A matrix is the game's as it is: HLSL's mul(In.Position, M) is "Position * M" in GLSL.
 // - Every vertex shader ends with gl_Position = FromDirect3D(<the corner's place>): Direct3D's depth goes 0 to w, OpenGL's -w to w.
 // - Every pixel shader ends with Color = AlphaTested(<its colour>): Direct3D's alpha test, which the game turns on at its start
@@ -603,6 +613,8 @@ namespace
 	const char *const kInputNames[] = { "Position", "Diffuse", "Specular", "Texture0", "Texture1", "Texture2", "Normal", "Tangent" };
 	const GLuint kInputCount = sizeof kInputNames / sizeof kInputNames[0];
 	const uint32_t kMostStages = 8;
+	const uint32_t kMostVertexRegisters = 256;   // Direct3D 9's vs_3_0
+	const uint32_t kMostPixelRegisters = 224;    // Direct3D 9's ps_3_0
 
 	const char *const kVertexHelpers =
 		"#version 330 core\n"
@@ -859,6 +871,132 @@ namespace
 		return line.substr(first, last - first + 1);
 	}
 
+	// A run of digits from at on, as a number, with at moved past them. False for no digit, or a number past 99999 (no register is near it).
+	bool ReadANumber(const std::string &text, size_t &at, uint32_t &number)
+	{
+		size_t const start = at;
+		number = 0;
+
+		while (at < text.size() && text[at] >= '0' && text[at] <= '9' && at - start < 5)
+		{
+			number = number * 10 + (uint32_t)(text[at] - '0');
+			at++;
+		}
+
+		return at > start && (at >= text.size() || text[at] < '0' || text[at] > '9');
+	}
+
+	// The word (letters, digits, _) that starts at at, after any spaces, with at moved past it; empty when there is none
+	std::string NextWord(const std::string &text, size_t &at)
+	{
+		while (at < text.size() && (text[at] == ' ' || text[at] == '\t'))
+		{
+			at++;
+		}
+
+		size_t const start = at;
+
+		while (at < text.size() && IsWordPart(text[at]))
+		{
+			at++;
+		}
+
+		return text.substr(start, at - start);
+	}
+
+	// Each uniform's Direct3D register, from the comment on its line (THE RULES FOR A GLSL FILE): "uniform vec4 <name>;" or
+	// "uniform vec4 <name>[<rows>];", then // and register(c<number>) in the comment. That constant is then read from registers <number> on.
+	// A uniform of another type is left to its place among the names. False, with why, for a register(c that isn't a number, or registers
+	// past mostRegisters: the shader is refused, as a file that says what this loader can't do.
+	bool ReadTheRegisters(const std::string &text, uint32_t mostRegisters, std::vector<Constant> &constants, std::string &why)
+	{
+		size_t at = 0;
+
+		while (at < text.size())
+		{
+			size_t end = text.find('\n', at);
+
+			if (end == std::string::npos)
+			{
+				end = text.size();
+			}
+
+			std::string const line = text.substr(at, end - at);
+			at = end + 1;
+
+			size_t const comment = line.find("//");
+			size_t const mark = comment == std::string::npos ? std::string::npos : line.find("register(c", comment);
+
+			if (mark == std::string::npos)
+			{
+				continue;
+			}
+
+			// the code: uniform, any precision word, vec4, the name, any [rows], ;
+			std::string const code = line.substr(0, comment);
+			size_t place = 0;
+
+			if (NextWord(code, place) != "uniform")
+			{
+				continue;
+			}
+
+			std::string type = NextWord(code, place);
+
+			while (type == "lowp" || type == "mediump" || type == "highp")
+			{
+				type = NextWord(code, place);
+			}
+
+			std::string const name = NextWord(code, place);
+
+			if (type != "vec4" || name.empty())
+			{
+				continue;
+			}
+
+			uint32_t rows = 1;
+			std::string const rest = Trimmed(code.substr(place));
+
+			if (rest != ";")
+			{
+				size_t inside = 1;
+
+				if (rest.empty() || rest[0] != '[' || !ReadANumber(rest, inside, rows) || rest.compare(inside, std::string::npos, "];") != 0 || rows == 0)
+				{
+					continue;   // not a plain declaration: the compiler has said what it thinks of it
+				}
+			}
+
+			size_t numberAt = mark + 10;
+			uint32_t first = 0;
+
+			if (!ReadANumber(line, numberAt, first) || numberAt >= line.size() || line[numberAt] != ')')
+			{
+				why = name + "'s register(c is not a number and a )";
+				return false;
+			}
+
+			if (first >= mostRegisters || rows > mostRegisters - first)
+			{
+				why = name + " is at registers " + std::to_string(first) + " to " + std::to_string(first + rows - 1) + ", past Direct3D 9's " +
+					std::to_string(mostRegisters);
+				return false;
+			}
+
+			for (size_t i = 0; i < constants.size(); i++)
+			{
+				if (constants[i].name == name)
+				{
+					constants[i].firstRegister = (int)first;
+					constants[i].rows = rows;
+				}
+			}
+		}
+
+		return true;
+	}
+
 	// Whether a text has a line that starts with #include
 	bool TakesInAFile(const std::string &text)
 	{
@@ -1041,7 +1179,19 @@ namespace
 			constant.type = CONST_FLOAT;
 			memset(constant.value, 0, sizeof constant.value);
 			constant.isSet = false;
+			constant.firstRegister = -1;
+			constant.rows = 1;
 			thing.constants.push_back(constant);
+		}
+
+		if (!ReadTheRegisters(text, kind == GL_VERTEX_SHADER ? kMostVertexRegisters : kMostPixelRegisters, thing.constants, why))
+		{
+			gl.DeleteShader(shader);
+			thing.constants.clear();
+
+			Con_PrintError("The shader " + glslName + " says a register this renderer hasn't got, so its effect is left out (the log has why)");
+			LogErrorString("The shader " + glslName + " says a register this renderer hasn't got: " + why);
+			return false;
 		}
 
 		thing.shader = shader;
@@ -1049,8 +1199,32 @@ namespace
 		return true;
 	}
 
+	// THE REGISTERS (render_gl_passes.h): Direct3D 9's constant registers, 4 numbers each, one set for vertex shaders and one for pixel shaders,
+	// as the card keeps them: 0 until set, and read by every shader that has a constant there. A version goes up at every change, so a program
+	// sends them again only when it is behind.
+	float vertexRegisters[kMostVertexRegisters][4] = {};
+	float pixelRegisters[kMostPixelRegisters][4] = {};
+	uint32_t vertexRegistersVersion = 1;
+	uint32_t pixelRegistersVersion = 1;
+
+	bool KeepTheRegisters(bool pixel, uint32_t first, const float *values, uint32_t count)
+	{
+		uint32_t const most = pixel ? kMostPixelRegisters : kMostVertexRegisters;
+
+		if (!values || count == 0 || first >= most || count > most - first)
+		{
+			return false;
+		}
+
+		memcpy(pixel ? pixelRegisters[first] : vertexRegisters[first], values, (size_t)count * 4 * sizeof(float));
+		(pixel ? pixelRegistersVersion : vertexRegistersVersion)++;
+		return true;
+	}
+
 	// Keeps a number the game sets, to be sent at the next draw. Refused for a number the shader hasn't got (Direct3D's renderer asserts on it).
-	bool KeepTheConstant(RendererThing *thing, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
+	// A number with a register goes into the registers, as Direct3D's card keeps it: up to as many as the number fills, 4 numbers to each,
+	// what it doesn't fill 0.
+	bool KeepTheConstant(RendererThing *thing, bool pixel, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 	{
 		if (!thing || !constantData || registerIndex >= thing->constants.size())
 		{
@@ -1070,6 +1244,14 @@ namespace
 		}
 
 		Constant &constant = thing->constants[registerIndex];
+
+		if (constant.firstRegister >= 0)
+		{
+			float filled[16] = {};
+			memcpy(filled, constantData, bytes);
+			return KeepTheRegisters(pixel, (uint32_t)constant.firstRegister, filled, std::min<uint32_t>((uint32_t)((bytes + 15) / 16), constant.rows));
+		}
+
 		memset(constant.value, 0, sizeof constant.value);
 		memcpy(constant.value, constantData, bytes);
 		constant.type = type;
@@ -1091,6 +1273,8 @@ namespace
 		uint32_t vertexSent;               // the shader's changes count when its numbers were last sent; a count it can't have at first
 		uint32_t pixelSent;
 		uint32_t stages;                   // bit N: the program reads stage N's picture (TexN)
+		uint32_t vertexRegistersSent;      // the registers' version when they were last sent
+		uint32_t pixelRegistersSent;
 		GLint halfPixelPlace;              // where HalfPixel is in the program (-1: its vertex shader never calls FromDirect3D)
 		uint32_t halfPixelSent;            // the half pixel's version when it was last sent
 	};
@@ -1155,6 +1339,8 @@ namespace
 		made.vertexSent = setVertexShader->changes - 1;
 		made.pixelSent = setPixelShader->changes - 1;
 		made.stages = 0;
+		made.vertexRegistersSent = vertexRegistersVersion - 1;
+		made.pixelRegistersSent = pixelRegistersVersion - 1;
 		made.halfPixelPlace = -1;
 		made.halfPixelSent = halfPixelVersion - 1;
 
@@ -1223,7 +1409,7 @@ namespace
 		{
 			Constant const &constant = shader.constants[i];
 
-			if (!constant.isSet || places[i] < 0)
+			if (!constant.isSet || places[i] < 0 || constant.firstRegister >= 0)
 			{
 				continue;
 			}
@@ -1246,6 +1432,31 @@ namespace
 			}
 		}
 	}
+
+	// The numbers of a shader's constants that have registers, from the registers (rows of 4: ReadTheRegisters checked they are all there)
+	void SendTheRegisters(const RendererThing &shader, const std::vector<GLint> &places, const float (*registers)[4])
+	{
+		for (size_t i = 0; i < shader.constants.size() && i < places.size(); i++)
+		{
+			Constant const &constant = shader.constants[i];
+
+			if (constant.firstRegister >= 0 && places[i] >= 0)
+			{
+				gl.Uniform4fv(places[i], (GLsizei)constant.rows, registers[constant.firstRegister]);
+			}
+		}
+	}
+
+	// A picture a pass reads on a stage in place of the game's (RenderGL_SetStagePicture), until it is taken off
+	struct StagePicture
+	{
+		bool on;
+		GLuint picture;
+		bool smooth;
+		bool clamped;
+	};
+
+	StagePicture stagePictures[kMostStages] = {};
 
 	// The four ways a picture is read: smooth or not, wrapped or clamped at its edges. Direct3D's renderer never uses the smaller copies (it sets
 	// no MIPFILTER), so neither does this.
@@ -1288,6 +1499,18 @@ namespace
 			program.pixelSent = program.pixel->changes;
 		}
 
+		if (program.vertexRegistersSent != vertexRegistersVersion)
+		{
+			SendTheRegisters(*program.vertex, program.vertexPlaces, vertexRegisters);
+			program.vertexRegistersSent = vertexRegistersVersion;
+		}
+
+		if (program.pixelRegistersSent != pixelRegistersVersion)
+		{
+			SendTheRegisters(*program.pixel, program.pixelPlaces, pixelRegisters);
+			program.pixelRegistersSent = pixelRegistersVersion;
+		}
+
 		if (program.halfPixelSent != halfPixelVersion)
 		{
 			if (program.halfPixelPlace >= 0)
@@ -1305,11 +1528,12 @@ namespace
 				continue;
 			}
 
-			int const smooth = CurrentRenderStates.FilteringMode[stage] == FILTERING_BILINEAR_ON ? 1 : 0;
-			int const clamped = RenderGL_StageIsClamped(stage) ? 1 : 0;
+			StagePicture const &own = stagePictures[stage];
+			int const smooth = (own.on ? own.smooth : CurrentRenderStates.FilteringMode[stage] == FILTERING_BILINEAR_ON) ? 1 : 0;
+			int const clamped = (own.on ? own.clamped : RenderGL_StageIsClamped(stage)) ? 1 : 0;
 
 			gl.ActiveTexture(GL_TEXTURE0 + stage);
-			gl.BindTexture(GL_TEXTURE_2D, RenderGL_StagePictureName(stage));
+			gl.BindTexture(GL_TEXTURE_2D, own.on ? own.picture : RenderGL_StagePictureName(stage));
 			gl.BindSampler(stage, samplers[smooth][clamped]);
 		}
 
@@ -1593,12 +1817,46 @@ void R_ReleasePixelShader(r_PixelShader &pixelShader)
 
 bool R_SetVertexShaderConstant(r_VertexShader &vertexShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
-	return KeepTheConstant(vertexShader.shader, registerIndex, type, constantData);
+	return KeepTheConstant(vertexShader.shader, false, registerIndex, type, constantData);
 }
 
 bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
-	return KeepTheConstant(pixelShader.shader, registerIndex, type, constantData);
+	return KeepTheConstant(pixelShader.shader, true, registerIndex, type, constantData);
+}
+
+// ---- WHAT A PASS SETS ITSELF (render_gl_passes.h) ----
+
+bool RenderGL_SetVertexRegisters(uint32_t first, const float *values, uint32_t count)
+{
+	return KeepTheRegisters(false, first, values, count);
+}
+
+bool RenderGL_SetPixelRegisters(uint32_t first, const float *values, uint32_t count)
+{
+	return KeepTheRegisters(true, first, values, count);
+}
+
+bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth, bool clamped)
+{
+	if (stage >= kMostStages)
+	{
+		return false;
+	}
+
+	stagePictures[stage].on = true;
+	stagePictures[stage].picture = picture;
+	stagePictures[stage].smooth = smooth;
+	stagePictures[stage].clamped = clamped;
+	return true;
+}
+
+void RenderGL_TakeStagePictureOff(uint32_t stage)
+{
+	if (stage < kMostStages)
+	{
+		stagePictures[stage].on = false;
+	}
 }
 
 // ---- THE FRAME AND THE DRAWS (renderer.h) ----
@@ -1645,6 +1903,13 @@ bool R_BeginScene()
 	gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	gl.ClearDepth(1.0);
 	ClearWithDepthWritesOn(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+	// no stage taken over by a pass (render_gl_passes.h) at a frame's start: a picture a pass let go of is never read again by its old name
+	for (uint32_t stage = 0; stage < kMostStages; stage++)
+	{
+		RenderGL_TakeStagePictureOff(stage);
+	}
+
 	return true;
 }
 
@@ -1951,9 +2216,11 @@ void R_StraightSetFiltering(uint32_t, enum FILTERING_MODE_ID)   // Direct3D: the
 
 // Direct3D: no picture on the stage. Here the stage's record is all a draw binds, so the record is emptied, and the next R_SetTexture on the stage
 // gives its picture again. An empty stage reads as black. (Given its body 2026-12-15 for the AvP port: the shoulder lamp empties stages 3 and 4.)
+// A picture a pass set on the stage itself (RenderGL_SetStagePicture) is taken off as well, as Direct3D's SetTexture(stage, NULL) takes off any.
 void R_StraightTakePictureOff(uint32_t stage)
 {
 	R_ForgetTexture(stage);
+	RenderGL_TakeStagePictureOff(stage);
 }
 
 void R_StraightSetTint(uint32_t)   // Direct3D: the texture factor, the colour of the editor's tint pass
