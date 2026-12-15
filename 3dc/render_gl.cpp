@@ -561,3 +561,35 @@ bool R_SetVertexShaderConstant(r_VertexShader &, uint32_t registerIndex, enum SH
 
 	return true;
 }
+
+// ---- STRAIGHT TO THE CARD (renderer.h's R_Straight* and R_SetPlainPicture) ----
+// RenderList::DrawOpaqueAgain draws a list a second time with these, for the light passes and the level editor's tint and lines. Neither runs on
+// OpenGL yet, so these set nothing for now; each gets its body when its pass is drawn here and can be seen. What Direct3D 9 sets for each
+// (win32/d3_func.cpp) is said beside it. The picture on a stage (R_StraightSetPicture) is the pictures' own file's, render_gl_textures.cpp.
+
+void R_StraightSetFiltering(uint32_t, enum FILTERING_MODE_ID)   // Direct3D: the stage's filter close up and far away, smooth or not
+{
+}
+
+void R_StraightTakePictureOff(uint32_t)   // Direct3D: no picture on the stage
+{
+}
+
+void R_StraightSetTint(uint32_t)   // Direct3D: the texture factor, the colour of the editor's tint pass
+{
+}
+
+void R_StraightTintFilled(bool)   // Direct3D: filled, the picture times the corners' colour; or lines, the picture alone
+{
+}
+
+void R_StraightDrawLines(bool)   // Direct3D: polygons as lines, or filled
+{
+}
+
+// The level editor's plain picture of one colour. None is made yet, so nothing is set and the answer is no, as renderer.h says for a card that
+// won't make it.
+bool R_SetPlainPicture(uint32_t)
+{
+	return false;
+}
