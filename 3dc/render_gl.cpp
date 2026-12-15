@@ -2313,7 +2313,7 @@ void RenderGL_TakeEveryStagePictureOff()
 // ---- THE FRAME AND THE DRAWS (renderer.h) ----
 
 // Says which size of surface is being drawn on, so that FromDirect3D can put each corner where Direct3D 9's pixel would be (the note at the top: HalfPixel).
-// The shift is half a pixel less two steps of the card's grid: see the comment inside.
+// On a surface the screen's size the shift is half a pixel less two steps of the card's grid; on any other it is exactly half: see the comments inside.
 // R_BeginScene says it for the window's own surface at the start of every frame. A picture of another size that something draws into (a framebuffer) has to
 // say its own size when it becomes the surface drawn on, and the window's again when the window comes back, or its draws move by the wrong amount. A size under
 // 1 in either way changes nothing.
@@ -2342,7 +2342,18 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 		stepBits = 8;
 	}
 
-	float const shift = 0.5f - 2.0f / (float)(1 << stepBits);   // in pixels
+	// EXACTLY HALF ON A SURFACE THAT IS NOT THE SCREEN'S SIZE (added 2026-12-15, found by measuring). The hair above is for what is drawn over the
+	// screen: rectangles whose edges sit exactly on pixel centres, as the press-any-key page's do. A picture of another size, such as the sky picture
+	// (4096 x 4096, sun_light.cpp), holds the level's own polygons seen from the sky, and their edges fall anywhere. There the hair moved a few edges by
+	// a whole texel against Direct3D 9: on Colony's start, round the left wall panel, 176 of 268860 texels of it were one off, all on upright edges, and the
+	// panel was drawn lighter than Direct3D 9 draws it (12 of 255 in each colour, 63% of its pixels more than 8 off). Moved by exactly half there,
+	// the sky picture matched Direct3D 9 texel for texel and the panel pixel for pixel. Exactly half on the screen-sized pictures as well was measured
+	// too, and it is wrong there: the top row of the frame and one sloped edge came out darker. So each kind of surface keeps the shift that matched.
+	// When the window's size can't be read, the surface is taken as the screen's, as it was before.
+	int screenWidth = 0;
+	int screenHeight = 0;
+	bool const screenSized = !PlatformGL_Size(&screenWidth, &screenHeight) || (width == screenWidth && height == screenHeight);
+	float const shift = screenSized ? 0.5f - 2.0f / (float)(1 << stepBits) : 0.5f;   // in pixels
 	float const across = 2.0f * shift / (float)width;           // and in the card's -1 to 1 across the surface
 	float const down = -2.0f * shift / (float)height;
 
