@@ -18,6 +18,7 @@
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
+#include "module.h"              // MODULE, which kshape.h's own headers name
 #include "kshape.h"               // TranslatePointIntoViewspace
 #include "hudson_play.h"
 #include "hudson_play_ribbon.h"
@@ -30,6 +31,8 @@
 #include <stdint.h>
 #include <string.h>
 #include <vector>
+
+extern RENDERSTATES CurrentRenderStates;   // the game's record of the card's settings (render_gl_states.cpp, or render_null_states.cpp)
 
 // How a beam is asked for, and made, are kshape.cpp's
 int LampBeams_Count();
