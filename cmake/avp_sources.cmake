@@ -19,7 +19,7 @@
 #   (render_null.cpp, render_null_sky.cpp), the view frustum (render_frustum.cpp), and the answers of the AvPx features they hold for now (render_held.cpp). Both Linux programs link them, and so does the Windows OpenGL
 #   program (win32/VS2026/AvPGL.vcxproj). Same rules as the next list.
 # - AVP_SOURCES_RENDERER_GL: the renderer that draws with OpenGL (3dc/render_gl.cpp and its pictures), built into avp_gl only. avp_headless has the renderer that
-#   draws nothing instead. The direct map view (3dc/render_gl_map_view.cpp, the proof before d3d_render.cpp could be built) is out of every list: it defines the frame function d3d_render.cpp now defines. It stays in the tree until its owner deletes it. Same rules as the next list.
+#   draws nothing instead. Same rules as the next list.
 # - AVP_SOURCES_RENDERER_NULL: what only the renderer that draws nothing needs, built into avp_headless only (3dc/render_null_headless.cpp: its
 #   buffers, and what it sets straight on the card; 3dc/render_null_states.cpp: the record of the card's settings), which avp_gl has from the OpenGL renderer instead. Same rules as the next list.
 # - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/), and the renderer that draws
