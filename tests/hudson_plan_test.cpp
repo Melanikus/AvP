@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -1428,14 +1429,11 @@ static std::string ReadSourceFile(const char *name)
 	std::stringstream all;
 	all << file.rdbuf();
 
-	// Windows line endings are taken out, because a copy of the repository can have them or not.
+	// Windows line endings are taken out, because a copy of the repository can have them or not. In ONE pass: taking them out one at a time, each with its own erase,
+	// moved all the text after it again, so a file of 12,000 lines (hudson.cpp) was shifted 12,000 times on every one of the 79 times it is read, and the test took two minutes.
 	std::string text = all.str();
-	std::string::size_type place = 0;
 
-	while ((place = text.find('\r', place)) != std::string::npos)
-	{
-		text.erase(place, 1);
-	}
+	text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
 
 	return text;
 }
