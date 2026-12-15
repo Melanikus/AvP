@@ -15,6 +15,9 @@
 // Says that this is the POSIX stand-in, so the few places in the game that need a Linux way of their own can say so
 #define AVPX_POSIX_STAND_IN 1
 
+// Windows' start of a program, WinMain, is the game's start here under another name (posix/platform_start_posix.cpp calls it from main)
+#define WinMain AvpxGameMain
+
 #ifdef _WIN32
 #error "posix/include/windows.h is for the POSIX build only: the Windows build must not have this folder on its include path"
 #endif
@@ -277,6 +280,11 @@ extern DWORD GetFileAttributesW(LPCWSTR path);
 #define GetFileAttributes GetFileAttributesA
 extern BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information);
 extern BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information);
+#define MOVEFILE_REPLACE_EXISTING 0x00000001
+#define MOVEFILE_COPY_ALLOWED 0x00000002
+#define MOVEFILE_WRITE_THROUGH 0x00000008
+extern BOOL MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags);
+extern BOOL MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags);
 extern BOOL DeleteFileA(LPCSTR path);
 extern BOOL DeleteFileW(LPCWSTR path);
 #define DeleteFile DeleteFileA

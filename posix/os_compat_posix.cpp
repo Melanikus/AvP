@@ -682,6 +682,42 @@ BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID inf
 	return GetFileAttributesExA(Narrow(path).c_str(), level, information);
 }
 
+BOOL MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
+{
+	std::string source;
+	std::string target;
+
+	if (!Spell(from, &source) || !Spell(to, &target))
+	{
+		return FALSE;
+	}
+
+	// without MOVEFILE_REPLACE_EXISTING nothing that is there is replaced (link() fails if the name is taken; rename() would replace it)
+	if (!(flags & MOVEFILE_REPLACE_EXISTING))
+	{
+		struct stat there;
+
+		if (lstat(target.c_str(), &there) == 0)
+		{
+			lastError = ERROR_ALREADY_EXISTS;
+			return FALSE;
+		}
+	}
+
+	if (rename(source.c_str(), target.c_str()) != 0)
+	{
+		ErrorFromErrno(errno);
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+BOOL MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
+{
+	return MoveFileExA(Narrow(from).c_str(), Narrow(to).c_str(), flags);
+}
+
 BOOL DeleteFileA(LPCSTR path)
 {
 	std::string spelled;
