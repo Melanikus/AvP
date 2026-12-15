@@ -776,7 +776,7 @@ static void WriteResult(const char *howItEnded, int code)
 		fprintf(file, "lamp=%s lamp_kind=%s lamp_at=%s lamp_frames=%ld lamp_real_frames=%ld lamp_size=%d.%02d\n", plan.lampOn ? "on" : plan.lampBlink ? "blink" : "off", plan.lampReal ? "real" : "painted", plan.lampWide ? "wide" : "shoulder", ShoulderLamp_FramesDrawn(), ShoulderLamp_FramesAsARealLight(),
 			lampSize / 100, lampSize % 100);
 		fprintf(file, "flares_thrown=%ld\n", flaresThrown);
-		fprintf(file, "cloaked_predators=%ld plot_film=%d plot_film_playing=%s\n", cloakedPredatorsMade, plan.plotFilm, plan.plotFilm == 0 ? "not-asked" : plotFilmState == 1 ? "yes" : plotFilmState == 2 ? "no" : "not-yet");
+		fprintf(file, "cloaked_predators=%ld plot_film=%d plot_film_playing=%s\n", cloakedPredatorsMade, plan.plotFilm, plan.plotFilm == 0 ? "off" : plotFilmState == 1 ? "yes" : plotFilmState == 2 ? "no" : "not-yet");
 
 		// save=: whether the game wrote its save (SaveIfItIsTime says each answer), only in a run that asked for one
 		if (plan.saveAtSeconds != 0)

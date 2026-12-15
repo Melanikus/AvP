@@ -2267,7 +2267,8 @@ static void TestTourAndSharedMachine()
 	Check(Has(ReadSourceFile("3dc/avp/weapons.cpp"), "if (Hudson_SiegeTurnsAwayHit(sbPtr, damage, multiple))\n\t\t{\n\t\t\treturn(NULL);"), "and so is one on a part of him");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (!HudsonRunIsOn || !HudsonPlan_PlayersCannotDie(plan) || !player || !damage)"), "and only in a run, whose plan says so");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegeSayWhatWasTurnedAway();"), "and every blow turned away is logged");
-	Check(CountOf(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegePutOnTheFloor(&place, me)") == 6, "everything a siege makes is put on a floor the game can find");
+	// six places a siege makes something, and the one cloaked Predator cloak= makes (Hudson_MakeACloakedPredatorAhead, added 2026-12-15): all of them put on a floor the game can find, each with its answer used
+	Check(CountOf(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegePutOnTheFloor(&place, me)") == 7, "everything a siege makes, and the cloaked Predator cloak= makes, is put on a floor the game can find");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (!LOS_ObjectHitPtr || LOS_Lambda > kLookFromAbove + kLookBelow)"), "and nothing is made where there is none");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (maxstblocks - NumActiveStBlocks < kBlocksKeptFree)"), "which leaves the level room for everything else");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "kHudsonBotFightXenoborg)\n\t\t{\n\t\t\tCreateXenoborg(&place, 0);\n\t\t\tHudson_SiegeWakeTheXenoborgAt(place);"), "and a xenoborg the siege makes starts waking");
