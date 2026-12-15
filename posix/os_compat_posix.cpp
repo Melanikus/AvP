@@ -1,0 +1,1224 @@
+// os_compat_posix.cpp: the bodies of posix/include/windows.h's file, time and thread calls, for the POSIX build only. Written 2026-12-15 for the
+// AvP port (proof of concept). A STAND-IN for the platform interface's own functions: posix/POC-SHIMS.md says what is shimmed and what replaces it.
+//
+// Files: every path goes through the name finder first (3dc/platform_name_finder.h), so "avp_rifs/als-dm.rif" opens Steam's "Als-dm.RIF". Only
+// regular files are opened (a folder, a pipe or a device named by a level is refused: input is hostile). Threads and locks are the C++ ones.
+
+#include <windows.h>
+
+#include "platform_name_finder.h"
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <fnmatch.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace
+{
+	thread_local DWORD lastError = 0;
+
+	void ErrorFromErrno(int number)
+	{
+		switch (number)
+		{
+			case 0: lastError = ERROR_SUCCESS; break;
+			case ENOENT: lastError = ERROR_FILE_NOT_FOUND; break;
+			case ENOTDIR: lastError = ERROR_PATH_NOT_FOUND; break;
+			case EACCES:
+			case EPERM:
+			case EISDIR:
+			case ELOOP: lastError = ERROR_ACCESS_DENIED; break;
+			case EEXIST: lastError = ERROR_FILE_EXISTS; break;
+			case ENOMEM: lastError = ERROR_NOT_ENOUGH_MEMORY; break;
+			case EBADF: lastError = ERROR_INVALID_HANDLE; break;
+			case EINVAL: lastError = ERROR_INVALID_PARAMETER; break;
+			default: lastError = ERROR_ACCESS_DENIED; break;
+		}
+	}
+
+	// What a HANDLE points at: its first member says which kind it is
+	enum HandleKind { kHandleFile = 0x46494c45, kHandleFind = 0x46494e44, kHandleEvent = 0x4556454e, kHandleThread = 0x54485244 };
+
+	struct OsHandle
+	{
+		int kind;
+	};
+
+	struct FileHandle : OsHandle
+	{
+		int fd = -1;
+	};
+
+	struct FindHandle : OsHandle
+	{
+		std::vector<WIN32_FIND_DATAA> entries;
+		size_t next = 0;
+	};
+
+	struct EventHandle : OsHandle
+	{
+		std::mutex lock;
+		std::condition_variable changed;
+		bool isSet = false;
+		bool manualReset = false;
+	};
+
+	struct ThreadState
+	{
+		std::mutex lock;
+		std::condition_variable changed;
+		bool done = false;
+	};
+
+	struct ThreadHandle : OsHandle
+	{
+		std::shared_ptr<ThreadState> state;
+		std::thread thread;
+	};
+
+	// ---- the name finder, on the real disk
+
+	uint64_t MarkOf(const struct stat &about)
+	{
+		return (uint64_t)about.st_mtim.tv_sec * 1000000000ull + (uint64_t)about.st_mtim.tv_nsec;
+	}
+
+	bool ReadFolderNames(const std::string &folder, std::vector<std::string> *names, uint64_t *changeMark)
+	{
+		DIR *directory = opendir(folder.c_str());
+		struct stat about;
+
+		if (!directory)
+		{
+			return false;
+		}
+
+		*changeMark = (stat(folder.c_str(), &about) == 0) ? MarkOf(about) : 0;
+
+		while (struct dirent *entry = readdir(directory))
+		{
+			if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
+			{
+				names->push_back(entry->d_name);
+			}
+		}
+
+		closedir(directory);
+		return true;
+	}
+
+	bool MarkOfFolder(const std::string &folder, uint64_t *changeMark)
+	{
+		struct stat about;
+
+		if (stat(folder.c_str(), &about) != 0)
+		{
+			return false;
+		}
+
+		*changeMark = MarkOf(about);
+		return true;
+	}
+
+	PlatformNameFinder &Finder()
+	{
+		static PlatformNameFinder finder(ReadFolderNames, MarkOfFolder);
+		return finder;
+	}
+
+	// The path as the disk spells it (or as given, from the first part that isn't there). False when the finder refuses it.
+	bool Spell(const char *path, std::string *spelled)
+	{
+		std::string why;
+
+		if (!path || !path[0])
+		{
+			lastError = ERROR_PATH_NOT_FOUND;
+			return false;
+		}
+
+		if (Finder().Find(path, spelled, &why) == PlatformNameFinder::kRefused)
+		{
+			fprintf(stderr, "os: %s\n", why.c_str());
+			lastError = ERROR_ACCESS_DENIED;
+			return false;
+		}
+
+		return true;
+	}
+
+	// Windows' wide characters, held here as UTF-8 bytes
+	std::string Narrow(LPCWSTR text)
+	{
+		std::string made;
+
+		for (; text && *text; text++)
+		{
+			unsigned long const code = (unsigned long)*text;
+
+			if (code < 0x80)
+			{
+				made += (char)code;
+			}
+			else if (code < 0x800)
+			{
+				made += (char)(0xC0 | (code >> 6));
+				made += (char)(0x80 | (code & 0x3F));
+			}
+			else if (code < 0x10000)
+			{
+				made += (char)(0xE0 | (code >> 12));
+				made += (char)(0x80 | ((code >> 6) & 0x3F));
+				made += (char)(0x80 | (code & 0x3F));
+			}
+			else
+			{
+				made += (char)(0xF0 | (code >> 18));
+				made += (char)(0x80 | ((code >> 12) & 0x3F));
+				made += (char)(0x80 | ((code >> 6) & 0x3F));
+				made += (char)(0x80 | (code & 0x3F));
+			}
+		}
+
+		return made;
+	}
+
+	void FillTime(FILETIME *to, const struct timespec &when)
+	{
+		uint64_t const value = ((uint64_t)when.tv_sec + 11644473600ull) * 10000000ull + (uint64_t)when.tv_nsec / 100u;
+
+		to->dwLowDateTime = (DWORD)(value & 0xFFFFFFFFu);
+		to->dwHighDateTime = (DWORD)(value >> 32);
+	}
+
+	DWORD AttributesOf(const struct stat &about)
+	{
+		DWORD attributes = S_ISDIR(about.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+
+		if ((about.st_mode & 0222) == 0)
+		{
+			attributes |= FILE_ATTRIBUTE_READONLY;
+		}
+
+		return attributes;
+	}
+
+	void FillFind(WIN32_FIND_DATAA *to, const struct stat &about, const char *name)
+	{
+		memset(to, 0, sizeof(*to));
+		to->dwFileAttributes = AttributesOf(about);
+		FillTime(&to->ftCreationTime, about.st_ctim);
+		FillTime(&to->ftLastAccessTime, about.st_atim);
+		FillTime(&to->ftLastWriteTime, about.st_mtim);
+		to->nFileSizeHigh = (DWORD)((uint64_t)about.st_size >> 32);
+		to->nFileSizeLow = (DWORD)((uint64_t)about.st_size & 0xFFFFFFFFu);
+		strncpy(to->cFileName, name, sizeof(to->cFileName) - 1);
+	}
+
+	std::string Small(const char *text)
+	{
+		std::string made = text;
+
+		for (char &letter : made)
+		{
+			letter = (letter >= 'A' && letter <= 'Z') ? (char)(letter - 'A' + 'a') : letter;
+		}
+
+		return made;
+	}
+
+	FileHandle *FileOf(HANDLE handle)
+	{
+		OsHandle *any = (OsHandle *)handle;
+
+		return (any && handle != INVALID_HANDLE_VALUE && any->kind == kHandleFile) ? static_cast<FileHandle *>(any) : NULL;
+	}
+
+	int WhenceOf(DWORD method)
+	{
+		return method == FILE_CURRENT ? SEEK_CUR : (method == FILE_END ? SEEK_END : SEEK_SET);
+	}
+}
+
+DWORD GetLastError()
+{
+	return lastError;
+}
+
+void SetLastError(DWORD error)
+{
+	lastError = error;
+}
+
+HANDLE CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD flags, HANDLE)
+{
+	std::string spelled;
+	int open_flags = O_CLOEXEC;
+	bool const reads = (access & (GENERIC_READ | FILE_READ_DATA)) != 0;
+	bool const writes = (access & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
+
+	if (!Spell(path, &spelled))
+	{
+		return INVALID_HANDLE_VALUE;
+	}
+
+	open_flags |= (reads && writes) ? O_RDWR : (writes ? O_WRONLY : O_RDONLY);
+
+	switch (disposition)
+	{
+		case CREATE_NEW: open_flags |= O_CREAT | O_EXCL; break;
+		case CREATE_ALWAYS: open_flags |= O_CREAT | O_TRUNC; break;
+		case OPEN_ALWAYS: open_flags |= O_CREAT; break;
+		case TRUNCATE_EXISTING: open_flags |= O_TRUNC; break;
+		default: break;
+	}
+
+	// a link put at the name is opened as itself, never followed, when the caller says so
+	if (flags & FILE_FLAG_OPEN_REPARSE_POINT)
+	{
+		open_flags |= O_NOFOLLOW;
+	}
+
+	int const fd = open(spelled.c_str(), open_flags, 0644);
+
+	if (fd < 0)
+	{
+		ErrorFromErrno(errno);
+		return INVALID_HANDLE_VALUE;
+	}
+
+	// only a plain file: a folder, a pipe or a device named by a level is refused (a folder only when the caller asked to hold a folder)
+	struct stat about;
+
+	if (fstat(fd, &about) != 0 || !(S_ISREG(about.st_mode) || (S_ISDIR(about.st_mode) && (flags & FILE_FLAG_BACKUP_SEMANTICS))))
+	{
+		close(fd);
+		lastError = ERROR_ACCESS_DENIED;
+		return INVALID_HANDLE_VALUE;
+	}
+
+	FileHandle *made = new(std::nothrow) FileHandle();
+
+	if (!made)
+	{
+		close(fd);
+		lastError = ERROR_NOT_ENOUGH_MEMORY;
+		return INVALID_HANDLE_VALUE;
+	}
+
+	made->kind = kHandleFile;
+	made->fd = fd;
+	lastError = ERROR_SUCCESS;
+	return made;
+}
+
+HANDLE CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile)
+{
+	return CreateFileA(Narrow(path).c_str(), access, share, security, disposition, flags, templateFile);
+}
+
+BOOL ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED)
+{
+	FileHandle *handle = FileOf(file);
+	DWORD done = 0;
+
+	if (got)
+	{
+		*got = 0;
+	}
+
+	if (!handle)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	while (done < bytes)
+	{
+		ssize_t const now = read(handle->fd, (char *)into + done, bytes - done);
+
+		if (now < 0)
+		{
+			if (errno == EINTR)
+			{
+				continue;
+			}
+
+			ErrorFromErrno(errno);
+
+			if (got)
+			{
+				*got = done;
+			}
+
+			return FALSE;
+		}
+
+		if (now == 0)
+		{
+			break;
+		}
+
+		done += (DWORD)now;
+	}
+
+	if (got)
+	{
+		*got = done;
+	}
+
+	return TRUE;
+}
+
+BOOL WriteFile(HANDLE file, LPCVOID from, DWORD bytes, LPDWORD written, LPOVERLAPPED)
+{
+	FileHandle *handle = FileOf(file);
+	DWORD done = 0;
+
+	if (written)
+	{
+		*written = 0;
+	}
+
+	if (!handle)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	while (done < bytes)
+	{
+		ssize_t const now = write(handle->fd, (const char *)from + done, bytes - done);
+
+		if (now < 0)
+		{
+			if (errno == EINTR)
+			{
+				continue;
+			}
+
+			ErrorFromErrno(errno);
+
+			if (written)
+			{
+				*written = done;
+			}
+
+			return FALSE;
+		}
+
+		done += (DWORD)now;
+	}
+
+	if (written)
+	{
+		*written = done;
+	}
+
+	return TRUE;
+}
+
+BOOL CloseHandle(HANDLE handle)
+{
+	OsHandle *any = (OsHandle *)handle;
+
+	if (!any || handle == INVALID_HANDLE_VALUE)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	switch (any->kind)
+	{
+		case kHandleFile:
+			close(static_cast<FileHandle *>(any)->fd);
+			delete static_cast<FileHandle *>(any);
+			return TRUE;
+		case kHandleFind:
+			delete static_cast<FindHandle *>(any);
+			return TRUE;
+		case kHandleEvent:
+			delete static_cast<EventHandle *>(any);
+			return TRUE;
+		case kHandleThread:
+		{
+			ThreadHandle *thread = static_cast<ThreadHandle *>(any);
+
+			// closing a thread's handle doesn't wait for the thread, as on Windows
+			if (thread->thread.joinable())
+			{
+				thread->thread.detach();
+			}
+
+			delete thread;
+			return TRUE;
+		}
+		default:
+			lastError = ERROR_INVALID_HANDLE;
+			return FALSE;
+	}
+}
+
+DWORD GetFileSize(HANDLE file, LPDWORD high)
+{
+	FileHandle *handle = FileOf(file);
+	struct stat about;
+
+	if (!handle || fstat(handle->fd, &about) != 0)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return INVALID_FILE_SIZE;
+	}
+
+	if (high)
+	{
+		*high = (DWORD)((uint64_t)about.st_size >> 32);
+	}
+
+	return (DWORD)((uint64_t)about.st_size & 0xFFFFFFFFu);
+}
+
+BOOL GetFileSizeEx(HANDLE file, PLARGE_INTEGER size)
+{
+	FileHandle *handle = FileOf(file);
+	struct stat about;
+
+	if (!handle || fstat(handle->fd, &about) != 0)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	size->QuadPart = about.st_size;
+	return TRUE;
+}
+
+DWORD SetFilePointer(HANDLE file, LONG low, PLONG high, DWORD method)
+{
+	FileHandle *handle = FileOf(file);
+	int64_t const distance = high ? (((int64_t)*high << 32) | (uint32_t)low) : (int64_t)low;
+
+	if (!handle)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return INVALID_SET_FILE_POINTER;
+	}
+
+	off_t const place = lseek(handle->fd, (off_t)distance, WhenceOf(method));
+
+	if (place < 0)
+	{
+		ErrorFromErrno(errno);
+		return INVALID_SET_FILE_POINTER;
+	}
+
+	if (high)
+	{
+		*high = (LONG)((uint64_t)place >> 32);
+	}
+
+	return (DWORD)((uint64_t)place & 0xFFFFFFFFu);
+}
+
+BOOL SetFilePointerEx(HANDLE file, LARGE_INTEGER distance, PLARGE_INTEGER newPlace, DWORD method)
+{
+	FileHandle *handle = FileOf(file);
+
+	if (!handle)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	off_t const place = lseek(handle->fd, (off_t)distance.QuadPart, WhenceOf(method));
+
+	if (place < 0)
+	{
+		ErrorFromErrno(errno);
+		return FALSE;
+	}
+
+	if (newPlace)
+	{
+		newPlace->QuadPart = place;
+	}
+
+	return TRUE;
+}
+
+BOOL SetEndOfFile(HANDLE file)
+{
+	FileHandle *handle = FileOf(file);
+	off_t const place = handle ? lseek(handle->fd, 0, SEEK_CUR) : -1;
+
+	if (place < 0 || ftruncate(handle->fd, place) != 0)
+	{
+		ErrorFromErrno(errno);
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+BOOL FlushFileBuffers(HANDLE file)
+{
+	FileHandle *handle = FileOf(file);
+
+	return handle && fsync(handle->fd) == 0;
+}
+
+DWORD GetFileType(HANDLE file)
+{
+	return FileOf(file) ? FILE_TYPE_DISK : FILE_TYPE_UNKNOWN;
+}
+
+BOOL GetFileInformationByHandle(HANDLE file, LPBY_HANDLE_FILE_INFORMATION information)
+{
+	FileHandle *handle = FileOf(file);
+	struct stat about;
+
+	if (!handle || fstat(handle->fd, &about) != 0)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	memset(information, 0, sizeof(*information));
+	information->dwFileAttributes = AttributesOf(about);
+	FillTime(&information->ftCreationTime, about.st_ctim);
+	FillTime(&information->ftLastAccessTime, about.st_atim);
+	FillTime(&information->ftLastWriteTime, about.st_mtim);
+	information->dwVolumeSerialNumber = (DWORD)about.st_dev;
+	information->nFileSizeHigh = (DWORD)((uint64_t)about.st_size >> 32);
+	information->nFileSizeLow = (DWORD)((uint64_t)about.st_size & 0xFFFFFFFFu);
+	information->nNumberOfLinks = (DWORD)about.st_nlink;
+	information->nFileIndexHigh = (DWORD)((uint64_t)about.st_ino >> 32);
+	information->nFileIndexLow = (DWORD)((uint64_t)about.st_ino & 0xFFFFFFFFu);
+	return TRUE;
+}
+
+BOOL GetFileTime(HANDLE file, LPFILETIME created, LPFILETIME accessed, LPFILETIME written)
+{
+	BY_HANDLE_FILE_INFORMATION information;
+
+	if (!GetFileInformationByHandle(file, &information))
+	{
+		return FALSE;
+	}
+
+	if (created) { *created = information.ftCreationTime; }
+	if (accessed) { *accessed = information.ftLastAccessTime; }
+	if (written) { *written = information.ftLastWriteTime; }
+	return TRUE;
+}
+
+DWORD GetFileAttributesA(LPCSTR path)
+{
+	std::string spelled;
+	struct stat about;
+
+	if (!Spell(path, &spelled))
+	{
+		return INVALID_FILE_ATTRIBUTES;
+	}
+
+	if (stat(spelled.c_str(), &about) != 0)
+	{
+		ErrorFromErrno(errno);
+		return INVALID_FILE_ATTRIBUTES;
+	}
+
+	return AttributesOf(about);
+}
+
+DWORD GetFileAttributesW(LPCWSTR path)
+{
+	return GetFileAttributesA(Narrow(path).c_str());
+}
+
+BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS, LPVOID information)
+{
+	std::string spelled;
+	struct stat about;
+	LPWIN32_FILE_ATTRIBUTE_DATA data = (LPWIN32_FILE_ATTRIBUTE_DATA)information;
+
+	if (!Spell(path, &spelled))
+	{
+		return FALSE;
+	}
+
+	if (stat(spelled.c_str(), &about) != 0)
+	{
+		ErrorFromErrno(errno);
+		return FALSE;
+	}
+
+	memset(data, 0, sizeof(*data));
+	data->dwFileAttributes = AttributesOf(about);
+	FillTime(&data->ftCreationTime, about.st_ctim);
+	FillTime(&data->ftLastAccessTime, about.st_atim);
+	FillTime(&data->ftLastWriteTime, about.st_mtim);
+	data->nFileSizeHigh = (DWORD)((uint64_t)about.st_size >> 32);
+	data->nFileSizeLow = (DWORD)((uint64_t)about.st_size & 0xFFFFFFFFu);
+	return TRUE;
+}
+
+BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information)
+{
+	return GetFileAttributesExA(Narrow(path).c_str(), level, information);
+}
+
+BOOL DeleteFileA(LPCSTR path)
+{
+	std::string spelled;
+
+	if (!Spell(path, &spelled))
+	{
+		return FALSE;
+	}
+
+	if (unlink(spelled.c_str()) != 0)
+	{
+		ErrorFromErrno(errno);
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+BOOL DeleteFileW(LPCWSTR path)
+{
+	return DeleteFileA(Narrow(path).c_str());
+}
+
+BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES)
+{
+	std::string spelled;
+
+	if (!Spell(path, &spelled))
+	{
+		return FALSE;
+	}
+
+	if (mkdir(spelled.c_str(), 0755) != 0)
+	{
+		if (errno == EEXIST)
+		{
+			lastError = ERROR_ALREADY_EXISTS;
+		}
+		else
+		{
+			ErrorFromErrno(errno);
+		}
+
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+BOOL CreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES security)
+{
+	return CreateDirectoryA(Narrow(path).c_str(), security);
+}
+
+BOOL SetCurrentDirectoryW(LPCWSTR path)
+{
+	std::string spelled;
+
+	if (!Spell(Narrow(path).c_str(), &spelled) || chdir(spelled.c_str()) != 0)
+	{
+		ErrorFromErrno(errno);
+		return FALSE;
+	}
+
+	Finder().ForgetAll();
+	return TRUE;
+}
+
+HANDLE FindFirstFileA(LPCSTR pattern, LPWIN32_FIND_DATAA found)
+{
+	std::string text = pattern ? pattern : "";
+
+	for (char &letter : text)
+	{
+		letter = (letter == '\\') ? '/' : letter;
+	}
+
+	size_t const slash = text.rfind('/');
+	std::string const folder = (slash == std::string::npos) ? std::string(".") : (slash == 0 ? std::string("/") : text.substr(0, slash));
+	std::string const mask = (slash == std::string::npos) ? text : text.substr(slash + 1);
+	std::string spelled;
+
+	if (!Spell(folder.c_str(), &spelled))
+	{
+		return INVALID_HANDLE_VALUE;
+	}
+
+	DIR *directory = opendir(spelled.c_str());
+
+	if (!directory)
+	{
+		ErrorFromErrno(errno);
+		lastError = ERROR_PATH_NOT_FOUND;
+		return INVALID_HANDLE_VALUE;
+	}
+
+	FindHandle *made = new(std::nothrow) FindHandle();
+
+	if (!made)
+	{
+		closedir(directory);
+		lastError = ERROR_NOT_ENOUGH_MEMORY;
+		return INVALID_HANDLE_VALUE;
+	}
+
+	made->kind = kHandleFind;
+
+	// "*.*" means every name on Windows
+	std::string const wanted = (mask == "*.*") ? std::string("*") : mask;
+
+	while (struct dirent *entry = readdir(directory))
+	{
+		if (fnmatch(wanted.c_str(), entry->d_name, FNM_CASEFOLD) == 0)
+		{
+			struct stat about;
+			WIN32_FIND_DATAA one;
+
+			if (stat((spelled + "/" + entry->d_name).c_str(), &about) == 0)
+			{
+				FillFind(&one, about, entry->d_name);
+				made->entries.push_back(one);
+			}
+		}
+	}
+
+	closedir(directory);
+
+	// in the order a Windows disk gives: by name, capitals ignored ("." and ".." first)
+	std::sort(made->entries.begin(), made->entries.end(), [](const WIN32_FIND_DATAA &a, const WIN32_FIND_DATAA &b)
+	{
+		return Small(a.cFileName) < Small(b.cFileName);
+	});
+
+	if (made->entries.empty())
+	{
+		delete made;
+		lastError = ERROR_FILE_NOT_FOUND;
+		return INVALID_HANDLE_VALUE;
+	}
+
+	*found = made->entries[0];
+	made->next = 1;
+	return made;
+}
+
+BOOL FindNextFileA(HANDLE search, LPWIN32_FIND_DATAA found)
+{
+	OsHandle *any = (OsHandle *)search;
+
+	if (!any || search == INVALID_HANDLE_VALUE || any->kind != kHandleFind)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	FindHandle *handle = static_cast<FindHandle *>(any);
+
+	if (handle->next >= handle->entries.size())
+	{
+		lastError = ERROR_NO_MORE_FILES;
+		return FALSE;
+	}
+
+	*found = handle->entries[handle->next++];
+	return TRUE;
+}
+
+BOOL FindClose(HANDLE search)
+{
+	return CloseHandle(search);
+}
+
+DWORD GetModuleFileNameA(HMODULE, LPSTR into, DWORD room)
+{
+	char path[4096];
+	ssize_t const length = readlink("/proc/self/exe", path, sizeof(path) - 1);
+
+	if (length <= 0 || room == 0)
+	{
+		lastError = ERROR_INSUFFICIENT_BUFFER;
+		return 0;
+	}
+
+	if ((size_t)length >= room)
+	{
+		memcpy(into, path, room - 1);
+		into[room - 1] = 0;
+		lastError = ERROR_INSUFFICIENT_BUFFER;
+		return room;
+	}
+
+	memcpy(into, path, (size_t)length);
+	into[length] = 0;
+	return (DWORD)length;
+}
+
+DWORD GetModuleFileNameW(HMODULE module, LPWSTR into, DWORD room)
+{
+	char narrow[4096];
+	DWORD const length = GetModuleFileNameA(module, narrow, sizeof(narrow));
+	DWORD put = 0;
+
+	if (length == 0 || room == 0)
+	{
+		return 0;
+	}
+
+	for (; put < length && put + 1 < room; put++)
+	{
+		into[put] = (unsigned char)narrow[put];
+	}
+
+	into[put] = 0;
+	return put;
+}
+
+DWORD GetShortPathNameA(LPCSTR path, LPSTR into, DWORD room)
+{
+	size_t const length = strlen(path);
+
+	if (length + 1 > room)
+	{
+		return (DWORD)(length + 1);
+	}
+
+	memcpy(into, path, length + 1);
+	return (DWORD)length;
+}
+
+BOOL GetDiskFreeSpaceExW(LPCWSTR folder, PULARGE_INTEGER available, PULARGE_INTEGER total, PULARGE_INTEGER free)
+{
+	struct statvfs about;
+	std::string const path = folder ? Narrow(folder) : std::string(".");
+
+	if (statvfs(path.empty() ? "." : path.c_str(), &about) != 0)
+	{
+		ErrorFromErrno(errno);
+		return FALSE;
+	}
+
+	if (available) { available->QuadPart = (ULONGLONG)about.f_bavail * about.f_frsize; }
+	if (total) { total->QuadPart = (ULONGLONG)about.f_blocks * about.f_frsize; }
+	if (free) { free->QuadPart = (ULONGLONG)about.f_bfree * about.f_frsize; }
+	return TRUE;
+}
+
+// ---- file times
+
+void GetSystemTimeAsFileTime(LPFILETIME now)
+{
+	struct timespec real;
+
+	clock_gettime(CLOCK_REALTIME, &real);
+	FillTime(now, real);
+}
+
+BOOL FileTimeToLocalFileTime(const FILETIME *from, LPFILETIME to)
+{
+	uint64_t const value = ((uint64_t)from->dwHighDateTime << 32) | from->dwLowDateTime;
+	time_t const seconds = (time_t)(value / 10000000ull - 11644473600ull);
+	struct tm local;
+
+	if (!localtime_r(&seconds, &local))
+	{
+		return FALSE;
+	}
+
+	uint64_t const shifted = value + (uint64_t)((int64_t)local.tm_gmtoff * 10000000ll);
+
+	to->dwLowDateTime = (DWORD)(shifted & 0xFFFFFFFFu);
+	to->dwHighDateTime = (DWORD)(shifted >> 32);
+	return TRUE;
+}
+
+BOOL FileTimeToSystemTime(const FILETIME *from, LPSYSTEMTIME to)
+{
+	uint64_t const value = ((uint64_t)from->dwHighDateTime << 32) | from->dwLowDateTime;
+	time_t const seconds = (time_t)(value / 10000000ull - 11644473600ull);
+	struct tm broken;
+
+	if (!gmtime_r(&seconds, &broken))
+	{
+		return FALSE;
+	}
+
+	to->wYear = (WORD)(broken.tm_year + 1900);
+	to->wMonth = (WORD)(broken.tm_mon + 1);
+	to->wDayOfWeek = (WORD)broken.tm_wday;
+	to->wDay = (WORD)broken.tm_mday;
+	to->wHour = (WORD)broken.tm_hour;
+	to->wMinute = (WORD)broken.tm_min;
+	to->wSecond = (WORD)broken.tm_sec;
+	to->wMilliseconds = (WORD)((value / 10000ull) % 1000ull);
+	return TRUE;
+}
+
+BOOL SystemTimeToFileTime(const SYSTEMTIME *from, LPFILETIME to)
+{
+	struct tm broken;
+
+	memset(&broken, 0, sizeof(broken));
+	broken.tm_year = from->wYear - 1900;
+	broken.tm_mon = from->wMonth - 1;
+	broken.tm_mday = from->wDay;
+	broken.tm_hour = from->wHour;
+	broken.tm_min = from->wMinute;
+	broken.tm_sec = from->wSecond;
+
+	uint64_t const value = (((uint64_t)timegm(&broken) + 11644473600ull) * 1000ull + from->wMilliseconds) * 10000ull;
+
+	to->dwLowDateTime = (DWORD)(value & 0xFFFFFFFFu);
+	to->dwHighDateTime = (DWORD)(value >> 32);
+	return TRUE;
+}
+
+// ---- threads, locks and events
+
+void InitializeCriticalSection(LPCRITICAL_SECTION section)
+{
+	section->room[0] = new std::recursive_mutex();
+}
+
+void DeleteCriticalSection(LPCRITICAL_SECTION section)
+{
+	delete static_cast<std::recursive_mutex *>(section->room[0]);
+	section->room[0] = NULL;
+}
+
+void EnterCriticalSection(LPCRITICAL_SECTION section)
+{
+	static_cast<std::recursive_mutex *>(section->room[0])->lock();
+}
+
+void LeaveCriticalSection(LPCRITICAL_SECTION section)
+{
+	static_cast<std::recursive_mutex *>(section->room[0])->unlock();
+}
+
+BOOL TryEnterCriticalSection(LPCRITICAL_SECTION section)
+{
+	return static_cast<std::recursive_mutex *>(section->room[0])->try_lock() ? TRUE : FALSE;
+}
+
+HANDLE CreateEventA(LPSECURITY_ATTRIBUTES, BOOL manualReset, BOOL initiallySet, LPCSTR)
+{
+	EventHandle *made = new(std::nothrow) EventHandle();
+
+	if (!made)
+	{
+		lastError = ERROR_NOT_ENOUGH_MEMORY;
+		return NULL;
+	}
+
+	made->kind = kHandleEvent;
+	made->manualReset = manualReset != 0;
+	made->isSet = initiallySet != 0;
+	return made;
+}
+
+HANDLE CreateEventW(LPSECURITY_ATTRIBUTES security, BOOL manualReset, BOOL initiallySet, LPCWSTR)
+{
+	return CreateEventA(security, manualReset, initiallySet, NULL);
+}
+
+BOOL SetEvent(HANDLE event)
+{
+	OsHandle *any = (OsHandle *)event;
+
+	if (!any || event == INVALID_HANDLE_VALUE || any->kind != kHandleEvent)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	EventHandle *handle = static_cast<EventHandle *>(any);
+
+	{
+		std::lock_guard<std::mutex> hold(handle->lock);
+		handle->isSet = true;
+	}
+
+	handle->changed.notify_all();
+	return TRUE;
+}
+
+BOOL ResetEvent(HANDLE event)
+{
+	OsHandle *any = (OsHandle *)event;
+
+	if (!any || event == INVALID_HANDLE_VALUE || any->kind != kHandleEvent)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	EventHandle *handle = static_cast<EventHandle *>(any);
+
+	std::lock_guard<std::mutex> hold(handle->lock);
+	handle->isSet = false;
+	return TRUE;
+}
+
+DWORD WaitForSingleObject(HANDLE object, DWORD milliseconds)
+{
+	OsHandle *any = (OsHandle *)object;
+
+	if (!any || object == INVALID_HANDLE_VALUE)
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return WAIT_FAILED;
+	}
+
+	if (any->kind == kHandleEvent)
+	{
+		EventHandle *handle = static_cast<EventHandle *>(any);
+		std::unique_lock<std::mutex> hold(handle->lock);
+
+		if (milliseconds == INFINITE)
+		{
+			handle->changed.wait(hold, [handle] { return handle->isSet; });
+		}
+		else if (!handle->changed.wait_for(hold, std::chrono::milliseconds(milliseconds), [handle] { return handle->isSet; }))
+		{
+			return WAIT_TIMEOUT;
+		}
+
+		if (!handle->manualReset)
+		{
+			handle->isSet = false;
+		}
+
+		return WAIT_OBJECT_0;
+	}
+
+	if (any->kind == kHandleThread)
+	{
+		std::shared_ptr<ThreadState> state = static_cast<ThreadHandle *>(any)->state;
+		std::unique_lock<std::mutex> hold(state->lock);
+
+		if (milliseconds == INFINITE)
+		{
+			state->changed.wait(hold, [&state] { return state->done; });
+		}
+		else if (!state->changed.wait_for(hold, std::chrono::milliseconds(milliseconds), [&state] { return state->done; }))
+		{
+			return WAIT_TIMEOUT;
+		}
+
+		return WAIT_OBJECT_0;
+	}
+
+	lastError = ERROR_INVALID_HANDLE;
+	return WAIT_FAILED;
+}
+
+uintptr_t _beginthreadex(void *, unsigned, unsigned (*start)(void *), void *argument, unsigned, unsigned *threadId)
+{
+	ThreadHandle *made = new(std::nothrow) ThreadHandle();
+
+	if (!made)
+	{
+		return 0;
+	}
+
+	made->kind = kHandleThread;
+	made->state = std::make_shared<ThreadState>();
+
+	std::shared_ptr<ThreadState> state = made->state;
+
+	if (threadId)
+	{
+		*threadId = 0;
+	}
+
+	try
+	{
+		made->thread = std::thread([start, argument, state]
+		{
+			start(argument);
+
+			{
+				std::lock_guard<std::mutex> hold(state->lock);
+				state->done = true;
+			}
+
+			state->changed.notify_all();
+		});
+	}
+	catch (...)
+	{
+		delete made;
+		return 0;
+	}
+
+	return (uintptr_t)made;
+}
+
+HANDLE CreateThread(LPSECURITY_ATTRIBUTES, SIZE_T, DWORD (*start)(LPVOID), LPVOID argument, DWORD, LPDWORD threadId)
+{
+	// the same thread, with the start function's answer thrown away
+	struct Call
+	{
+		DWORD (*start)(LPVOID);
+		LPVOID argument;
+	};
+
+	Call *call = new(std::nothrow) Call{ start, argument };
+
+	if (!call)
+	{
+		return NULL;
+	}
+
+	uintptr_t const made = _beginthreadex(NULL, 0, [](void *given) -> unsigned
+	{
+		Call *each = (Call *)given;
+		DWORD const answer = each->start(each->argument);
+
+		delete each;
+		return (unsigned)answer;
+	}, call, 0, NULL);
+
+	if (made == 0)
+	{
+		delete call;
+		return NULL;
+	}
+
+	if (threadId)
+	{
+		*threadId = 0;
+	}
+
+	return (HANDLE)made;
+}
+
+DWORD GetCurrentThreadId()
+{
+	return (DWORD)syscall(SYS_gettid);
+}

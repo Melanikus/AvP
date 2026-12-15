@@ -75,7 +75,9 @@ endforeach()
 add_library(avp_portable OBJECT ${AVP_PORTABLE_FILES})
 
 # The same folders as AvP.vcxproj:184, in the same order
+# posix/include first: the Windows names the game still uses outside the platform files (windows.h and the small headers beside it), until each moves behind a platform_*.h function
 target_include_directories(avp_portable PRIVATE
+	posix/include
 	3dc
 	3dc/video
 	3dc/avp
