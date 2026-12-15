@@ -160,7 +160,9 @@ void* BinarySwitchBehaveInit(void* bhdata, STRATEGYBLOCK* sbptr)
 
 					count = 0;
 
-					while (pnew_txactrlblk->tac_txarray[num_seq+1])
+					// The list is pointer-sized places, the number shown first and then one sequence in each place, up to an empty one
+					// (CreateTxAnimUVArray, kshape.cpp), so it's counted a pointer at a time. (Changed 2026-12-15 for the AvP port.)
+					while (((void *const *) pnew_txactrlblk->tac_txarray)[num_seq+1])
 					{
 						count++;
 						num_seq++;

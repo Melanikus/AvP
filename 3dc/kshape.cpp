@@ -2875,8 +2875,11 @@ void CreateTxAnimUVArray(int *txa_data, int *uv_array, int *shapeitemptr)
 	int o1, o2, od;
 	POLYHEADER *pheader = (POLYHEADER *) shapeitemptr;
 	/* The sequence # will have been copied across by the control block */
-	int sequence = *txa_data++;
-	txah_ptr = (TXANIMHEADER **) txa_data;
+	// The list is a row of pointer-sized places (chunk_load.cpp makes it): the first holds the number of the sequence shown, in its
+	// first 4 bytes, and the sequences start at the second place. One int on is the second place only where a pointer is 4 bytes; on
+	// a 64-bit build it is the middle of the first place. (Changed 2026-12-15 for the AvP port.)
+	int sequence = *txa_data;
+	txah_ptr = (TXANIMHEADER **) txa_data + 1;
 	txah = FindTxAnimSequence(txah_ptr, sequence);
 
 	// A shape from a level file can have a polygon with no sequences at all, or a sequence with no frames, which has no list

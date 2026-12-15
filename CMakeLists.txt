@@ -21,6 +21,17 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	message(FATAL_ERROR "This file builds the game on Linux only. Windows is built with win32/VS2026/AvP.sln.")
 endif()
 
+# THE WORD SIZE (added 2026-12-15). The main build is 32-bit, as the Windows game is. -DAVP_64BIT=ON builds the same game for 64-bit x86 in another build folder, the way
+# to reach a graphics card from WSL (only a 64-bit program does). The 32-bit build is the default and with the option off nothing below changes. AVP_WORD_FLAG is the
+# flag every target and the two libraries OpenAL Soft needs are built with.
+option(AVP_64BIT "Build for 64-bit x86 in this build folder (the 32-bit build stays the main one)" OFF)
+
+if(AVP_64BIT)
+	set(AVP_WORD_FLAG -m64)
+else()
+	set(AVP_WORD_FLAG -m32)
+endif()
+
 include(cmake/avp_sources.cmake)
 include(cmake/openal_soft.cmake)   # OpenAL Soft (and the fmt it needs), built from the pinned source of vcpkg-overlay-ports; ALSA is the only sound system
 
@@ -32,7 +43,7 @@ set(CMAKE_CXX_EXTENSIONS ON)
 
 # 32-bit first: the Windows game is 32-bit x86, and its files and saves are the bytes of its structs, so the same layout is the first thing
 # to keep. The 64-bit build comes later, if ever.
-set(AVP_FLAGS_32 -m32)
+set(AVP_FLAGS_32 ${AVP_WORD_FLAG})   # the name is from when there was only the 32-bit build
 
 # AvP.vcxproj:201: EnableEnhancedInstructionSet StreamingSIMDExtensions2, so the floating point is done in SSE registers, as gcc is told here
 # (the x87 unit does its sums in a wider format, and the same sum can then end in another last bit).

@@ -234,16 +234,22 @@ public :
 };
 
 
+// One frame of an object's animation, as a level file keeps it: the reader copies its 36 bytes from the file as they are (OBANALLS), so every
+// field has the same size on every build. The start time was a long, which is 8 bytes on a 64-bit Linux build, and the frames after the
+// first were read from the wrong place and the level refused. It is now a LONG, Windows' 32-bit number: the same long as before on Windows
+// and 32-bit Linux, and 4 bytes on 64-bit Linux too (posix/include/windows.h). (Changed 2026-12-15 for the AvP port.)
 struct Object_Animation_Frame
 {
 	ChunkQuat orientation;
 	ChunkVectorInt transform;
-	signed long at_frame_no;  //frame start time (0-65535)
+	LONG at_frame_no;  //frame start time (0-65535)
 	int flags;
 
 	int get_sound_index(){return ((flags & HierarchyFrame_SoundIndexMask )>>24);}
 
 };
+
+static_assert(sizeof(Object_Animation_Frame) == 36, "an animation frame is copied from a level file as it is: its 36 bytes are part of the format");
 
 struct Object_Animation_Sequence
 {

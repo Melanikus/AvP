@@ -81,6 +81,11 @@ typedef unsigned long DWORD;
 typedef long LONG;
 typedef unsigned long ULONG;
 #endif
+#ifdef __LP64__
+// Windows' __time64_t, a time that is 64 bits (custom_maps.cpp keeps a file's time of writing in one). glibc names the type only for a 32-bit system, where time_t is made 64 bits
+// with _TIME_BITS=64; on a 64-bit one time_t is 64 bits already and the name is not there.
+typedef int64_t __time64_t;
+#endif
 typedef uint16_t WORD;
 typedef uint8_t BYTE;
 typedef int BOOL;

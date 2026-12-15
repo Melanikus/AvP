@@ -222,7 +222,7 @@ set(AVP_FMT_SOURCE "${AVP_THIRD_PARTY_BUILD}/fmt-src")
 avp_prepare_source("${AVP_DOWNLOADS_FOUND}/${AVP_OPENAL_ARCHIVE_FILE}" "${AVP_OPENAL_SOURCE}" "${AVP_OPENAL_PATCHES}")
 avp_prepare_source("${AVP_DOWNLOADS_FOUND}/${AVP_FMT_ARCHIVE_FILE}" "${AVP_FMT_SOURCE}" "${AVP_DOWNLOADS_FOUND}/${AVP_FMT_PATCH_FILE}")
 
-# ---- Building them: -m32, Release, in a build folder of their own each (their own CMake runs, with these settings and no others) ----
+# ---- Building them: -m32 (-m64 with AVP_64BIT), Release, in a build folder of their own each (their own CMake runs, with these settings and no others) ----
 
 set(AVP_THIRD_PARTY_INSTALL "${AVP_THIRD_PARTY_BUILD}/install")
 
@@ -234,8 +234,8 @@ ExternalProject_Add(avp_fmt
 	CMAKE_GENERATOR "${CMAKE_GENERATOR}"
 	CMAKE_ARGS
 		-DCMAKE_BUILD_TYPE=Release
-		-DCMAKE_C_FLAGS=-m32
-		-DCMAKE_CXX_FLAGS=-m32
+		-DCMAKE_C_FLAGS=${AVP_WORD_FLAG}
+		-DCMAKE_CXX_FLAGS=${AVP_WORD_FLAG}
 		-DCMAKE_POSITION_INDEPENDENT_CODE=ON
 		-DCMAKE_INSTALL_PREFIX=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_LIBDIR=lib
@@ -257,8 +257,8 @@ ExternalProject_Add(avp_openal_soft
 	DEPENDS avp_fmt
 	CMAKE_ARGS
 		-DCMAKE_BUILD_TYPE=Release
-		-DCMAKE_C_FLAGS=-m32
-		-DCMAKE_CXX_FLAGS=-m32
+		-DCMAKE_C_FLAGS=${AVP_WORD_FLAG}
+		-DCMAKE_CXX_FLAGS=${AVP_WORD_FLAG}
 		-DCMAKE_PREFIX_PATH=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_PREFIX=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_LIBDIR=lib
