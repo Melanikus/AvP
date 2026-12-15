@@ -26,9 +26,13 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
+
+// The game's log, when this program has one (see SayRefusalInTheLog below)
+void LogErrorStringC(const char *errorString) __attribute__((weak));
 
 namespace
 {
@@ -143,6 +147,34 @@ namespace
 		return finder;
 	}
 
+	// A refusal of a name (two names in a folder that differ only in capitals) is said in the game's log, once for each. The log is LogErrorStringC (3dc/logString.cpp), named WEAK at the
+	// top of this file: a test program, which never links the log, has none and says it on stderr only. A refusal found while the log itself opens its file would say itself in the log
+	// again, so a refusal said from inside this function is not said again.
+	void SayRefusalInTheLog(const std::string &why)
+	{
+		static std::mutex sayLock;
+		static std::set<std::string> alreadySaid;
+		thread_local bool saying = false;
+
+		if (LogErrorStringC == NULL || saying)
+		{
+			return;
+		}
+
+		{
+			std::lock_guard<std::mutex> hold(sayLock);
+
+			if (!alreadySaid.insert(why).second)
+			{
+				return;
+			}
+		}
+
+		saying = true;
+		LogErrorStringC(("name refused, nothing is opened under any spelling of it: " + why).c_str());
+		saying = false;
+	}
+
 	// The path as the disk spells it (or as given, from the first part that isn't there). False when the finder refuses it.
 	bool Spell(const char *path, std::string *spelled)
 	{
@@ -157,6 +189,7 @@ namespace
 		if (Finder().Find(path, spelled, &why) == PlatformNameFinder::kRefused)
 		{
 			fprintf(stderr, "os: %s\n", why.c_str());
+			SayRefusalInTheLog(why);
 			lastError = ERROR_ACCESS_DENIED;
 			return false;
 		}
