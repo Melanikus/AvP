@@ -847,8 +847,23 @@ static float AirColourLeft()
 	return (!holeAsked && skyLeft > 0.25f) ? SunLight_SkyLeft() : 0.0f;
 }
 
+// THE AIR A SHIP SEES ITS SKY THROUGH: NONE (A SHIP AS THE HOME HAS NO HORIZON: no ground and no air). A ship's sky fill is black already (SkyFillWithShare); the
+// star it sees, the light the map gets from it and the other stars' light on the map come through no shield, no haze and no reddening either, whatever air
+// the record's own home body has (AirInUse), a world the ship goes round and is not in
+static SunSums::Air const &VacuumAir()
+{
+	static SunSums::Air const vacuum = { "VACUUM", { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f, 0.0f, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { -1, 0, 0 }, 0.0f };
+
+	return vacuum;
+}
+
 const SunSums::Air &SunLight_AirNow()
 {
+	if (HomeShipNow() >= 0)
+	{
+		return VacuumAir();
+	}
+
 	// the dots' colour first, so the thickness then works on it as on any lattice's own colours: at thickness 0, no lattice, the sky
 	// is Earth's whatever the dots (sun_light.h, DOTS THAT TUNE A SKY)
 	SunSums::Air tuned;
@@ -3127,6 +3142,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	bool const starsLight = part != 3 && otherStarsLight && sunAt >= 0 && starsSky.made;
 	SunSums::Air const &air = SunLight_AirNow();
 	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
+	bool const inALattice = underALattice && HomeShipNow() < 0;   // a ship has none round it (SunLight_ForThisFrame); the world it goes round still sits closer (below)
 	float const strength = (float)sunNow.strength / 100.0f;
 	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
 	static ULONGLONG saidAt = 0;
@@ -3301,7 +3317,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		{
 			double const share = SecondSun::ShareOf(systemNow, sky, systemSky[sunAt]);
 			float const height = (float)sky.height;
-			float const leftByTheLattice = (underALattice && !latticeMirror) ? SunSums::LeftByTheLattice(height, ThicknessNow()) : 1.0f;
+			float const leftByTheLattice = (inALattice && !latticeMirror) ? SunSums::LeftByTheLattice(height, ThicknessNow()) : 1.0f;
 			float leftByTheAir[3];
 
 			SunSums::LeftByTheAir(height, air.lossInOneAir, leftByTheAir);
