@@ -1,0 +1,5 @@
+/std:c++17 /EHsc /MD /J /W3 /sdl /FC /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
+/DNDEBUG
+/I3dc
+tests/star_globe_data_test.cpp
+3dc/star_globe_data.cpp

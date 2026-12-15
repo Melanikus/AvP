@@ -62,7 +62,13 @@
 	X(PFNGLBINDTEXTUREPROC, BindTexture) \
 	X(PFNGLGENSAMPLERSPROC, GenSamplers) \
 	X(PFNGLBINDSAMPLERPROC, BindSampler) \
-	X(PFNGLSAMPLERPARAMETERIPROC, SamplerParameteri)
+	X(PFNGLSAMPLERPARAMETERIPROC, SamplerParameteri) \
+	X(PFNGLGENTEXTURESPROC, GenTextures) \
+	X(PFNGLDELETETEXTURESPROC, DeleteTextures) \
+	X(PFNGLTEXIMAGE3DPROC, TexImage3D) \
+	X(PFNGLTEXPARAMETERIPROC, TexParameteri) \
+	X(PFNGLCOLORMASKPROC, ColorMask) \
+	X(PFNGLGETBOOLEANVPROC, GetBooleanv)
 
 namespace
 {
@@ -800,6 +806,112 @@ namespace RenderGLCard
 		gl.DrawElements(GL_TRIANGLES, (GLsizei)indices, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>((uintptr_t)firstIndex * sizeof(uint16_t)));
 		gl.BindVertexArray(0);
 		gl.BindBuffer(GL_ARRAY_BUFFER, 0);
+		return true;
+	}
+
+	// ---- THE COLOUR WRITES ----
+
+	ColourWrites::ColourWrites(bool red, bool green, bool blue, bool alpha) : changed(false)
+	{
+		was[0] = was[1] = was[2] = was[3] = 1;
+
+		if (!Ready())
+		{
+			return;
+		}
+
+		GLboolean now[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
+
+		gl.GetBooleanv(GL_COLOR_WRITEMASK, now);
+
+		for (int i = 0; i < 4; i++)
+		{
+			was[i] = (unsigned char)now[i];
+		}
+
+		gl.ColorMask(red ? GL_TRUE : GL_FALSE, green ? GL_TRUE : GL_FALSE, blue ? GL_TRUE : GL_FALSE, alpha ? GL_TRUE : GL_FALSE);
+		changed = true;
+	}
+
+	ColourWrites::~ColourWrites()
+	{
+		if (changed && Ready())
+		{
+			gl.ColorMask(was[0] ? GL_TRUE : GL_FALSE, was[1] ? GL_TRUE : GL_FALSE, was[2] ? GL_TRUE : GL_FALSE, was[3] ? GL_TRUE : GL_FALSE);
+		}
+	}
+
+	// ---- THE VOLUME ----
+
+	Volume::Volume() : texture(0), texels(0)
+	{
+	}
+
+	Volume::~Volume()
+	{
+	}
+
+	void Volume::Release()
+	{
+		if (texture && Ready())
+		{
+			GLuint const name = texture;
+
+			gl.DeleteTextures(1, &name);
+		}
+
+		texture = 0;
+		texels = 0;
+	}
+
+	bool Volume::Make(uint32_t size, const uint8_t *bytes, size_t byteCount)
+	{
+		if (texture)
+		{
+			return true;
+		}
+
+		// what is asked is held to the bounds before a byte is made (Tao 3): the size is ours, so it is exactly one of ours, and the bytes are exactly its cube
+		if (!bytes || !VolumeSizeIsRight(size, byteCount) || !Ready())
+		{
+			return false;
+		}
+
+		GLuint made = 0;
+
+		gl.ActiveTexture(GL_TEXTURE0);
+		gl.GenTextures(1, &made);
+
+		if (!made)
+		{
+			return false;
+		}
+
+		gl.BindTexture(GL_TEXTURE_3D, made);
+		gl.TexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		gl.TexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		gl.TexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		gl.TexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		gl.TexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_REPEAT);
+		gl.TexImage3D(GL_TEXTURE_3D, 0, GL_R8, (GLsizei)size, (GLsizei)size, (GLsizei)size, 0, GL_RED, GL_UNSIGNED_BYTE, bytes);
+		gl.BindTexture(GL_TEXTURE_3D, 0);
+
+		texture = made;
+		texels = size;
+		return true;
+	}
+
+	bool Volume::Bind(uint32_t unit)
+	{
+		if (!texture || unit > 7 || !Ready())
+		{
+			return false;
+		}
+
+		gl.ActiveTexture(GL_TEXTURE0 + unit);
+		gl.BindTexture(GL_TEXTURE_3D, texture);
+		gl.BindSampler(unit, 0);   // the texture's own smoothing and wrapping, not a sampler left on the unit
+		gl.ActiveTexture(GL_TEXTURE0);
 		return true;
 	}
 

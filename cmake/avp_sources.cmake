@@ -300,6 +300,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/shoulder_lamp.cpp
 	3dc/shpanim.cpp
 	3dc/sphere.cpp
+	3dc/star_globe_data.cpp
 	3dc/static_frame.cpp
 	3dc/static_level.cpp
 	3dc/sun_casters.cpp
@@ -437,6 +438,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/render_gl_screen_passes.cpp
 	3dc/render_gl_shadow_mask.cpp
 	3dc/render_gl_shadows.cpp
+	3dc/render_gl_star_globe.cpp
 	3dc/render_gl_states.cpp
 	3dc/render_gl_sun_pictures.cpp
 	3dc/render_gl_surface_pictures.cpp

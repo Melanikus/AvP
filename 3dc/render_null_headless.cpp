@@ -45,6 +45,7 @@
 #include "avpx_rain_card.h"   // the rain's card side, which this renderer answers with nothing
 #include "avpx_water_draw.h"   // the water's card side, which this renderer answers with nothing
 #include "render_gl_underwater.h"   // the look under the water's OpenGL side, which this renderer answers with nothing
+#include "star_globe.h"   // the star globe, which this renderer draws nothing of
 
 #include <new>
 #include <stdint.h>
@@ -727,6 +728,16 @@ void AvPxRainGL_Draw(const char *, size_t, int, double)
 }
 
 void AvPxRainGL_Forget()
+{
+}
+
+// The star globe (star_globe.h; Direct3D 9's is star_globe.cpp, OpenGL's render_gl_star_globe.cpp): this renderer draws nothing, so nothing is drawn and nothing is held
+bool StarGlobe_Draw(IDirect3DDevice9 *, unsigned int, bool)
+{
+	return false;
+}
+
+void StarGlobe_LetGo()
 {
 }
 
