@@ -16,7 +16,7 @@
 #ifndef LEVEL_LOG_H
 #define LEVEL_LOG_H
 
-#include <windows.h>
+#include "os_header.h"
 #include <string>
 #include <string.h>
 #include <limits.h>
