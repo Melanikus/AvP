@@ -192,6 +192,20 @@ int X11Input_GameKeyOfKeyCode(unsigned int x11KeyCode)
 	return keyTable.key[place];
 }
 
+namespace
+{
+	unsigned long keyDownsTaken = 0;
+	unsigned long keyDownsLeftOut = 0;
+	unsigned long buttonDownsTaken = 0;
+}
+
+void X11Input_Counts(unsigned long *keysDown, unsigned long *keysLeftOut, unsigned long *buttonsDown)
+{
+	*keysDown = keyDownsTaken;
+	*keysLeftOut = keyDownsLeftOut;
+	*buttonsDown = buttonDownsTaken;
+}
+
 void X11Input_Key(unsigned int x11KeyCode, bool down)
 {
 	int const key = X11Input_GameKeyOfKeyCode(x11KeyCode);
@@ -199,6 +213,11 @@ void X11Input_Key(unsigned int x11KeyCode, bool down)
 	if (key >= 0 && key < MAX_NUMBER_OF_INPUT_KEYS)
 	{
 		heldDown[key] = down ? 1 : 0;
+		keyDownsTaken += down ? 1 : 0;
+	}
+	else
+	{
+		keyDownsLeftOut += down ? 1 : 0;
 	}
 }
 
@@ -232,6 +251,7 @@ void X11Input_Button(unsigned int button, bool down)
 	if (key >= 0)
 	{
 		heldDown[key] = down ? 1 : 0;
+		buttonDownsTaken += down ? 1 : 0;
 	}
 }
 

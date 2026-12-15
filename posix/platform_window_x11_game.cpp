@@ -25,6 +25,7 @@
 #include "console.h"
 #include "hudson.h"
 #include "iofocus.h"
+#include "logstring.h"
 #include "networking.h"
 #include "platform_gl.h"
 #include "platform_time.h"
@@ -274,10 +275,14 @@ void InitialiseRawInput()
 	// Windows asks for the mouse's raw input here; X11 sends its motion events to the window already
 }
 
+// defined below, with the pump
+namespace { void SayTheInput(const char *when); }
+
 BOOL ExitWindowsSystem(void)
 {
 	if (X11Window_IsOpen())
 	{
+		SayTheInput("at the end");
 		fprintf(stderr, "[window] X11 window closed after %lu swaps of the buffers\n", X11Window_Swaps());
 	}
 
@@ -286,9 +291,40 @@ BOOL ExitWindowsSystem(void)
 	return TRUE;
 }
 
+namespace
+{
+	// What X11 sent this window, by kind, and what of it reached the game: one line, for the log, so that a person who reports "my keys did nothing" gives the answer to the first question without
+	// being asked (did X send them at all?). Said every 300 passes of the pump and when the window closes.
+	void SayTheInput(const char *when)
+	{
+		X11EventCounts c;
+		unsigned long keysDown = 0, keysLeftOut = 0, buttonsDown = 0;
+
+		X11Window_EventCounts(&c);
+		X11Input_Counts(&keysDown, &keysLeftOut, &buttonsDown);
+
+		char line[640];
+
+		snprintf(line, sizeof(line), "input (%s): X11 sent this window %lu events: key down %lu, key up %lu, button down %lu, button up %lu, motion %lu, focus in %lu, focus out %lu, pointer in %lu, pointer out %lu, mapped %lu, "
+			"exposed %lu, configured %lu, messages %lu, other %lu; it asked for the keyboard %lu times; of the key downs %lu reached a key of the game's and %lu had none, %lu button downs reached a button; the game's own flag bActive is %s; %s",
+			when, c.total, c.keyPress, c.keyRelease, c.buttonPress, c.buttonRelease, c.motion, c.focusIn, c.focusOut, c.enter, c.leave, c.map, c.expose, c.configure, c.clientMessage, c.other + c.unmap + c.destroy, c.focusAsked,
+			keysDown, keysLeftOut, buttonsDown, bActive ? "true" : "false", X11Window_FocusWords());
+		LogString(line);
+		fprintf(stderr, "[window] %s\n", line);
+	}
+
+	unsigned long passesOfThePump = 0;
+}
+
 void CheckForWindowsMessages(void)
 {
 	MouseWheelStatus = 0;
+	passesOfThePump++;
+
+	if (passesOfThePump % 300 == 0)
+	{
+		SayTheInput("so far");
+	}
 
 	do
 	{

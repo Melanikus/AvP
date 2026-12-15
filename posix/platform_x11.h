@@ -37,6 +37,17 @@ struct X11Event
 	bool down;
 };
 
+// What X11 sent the window, counted by kind since it was opened, for the log to say (the game's side writes it every 300 frames and at the end). It tells whether X sent the keys and the
+// mouse at all, which a person at a shown window cannot see: a window that is not given the keyboard (focusIn 0, keyPress 0) is a different fault from one whose keys are lost after X sent them.
+struct X11EventCounts
+{
+	unsigned long keyPress, keyRelease, buttonPress, buttonRelease, motion;
+	unsigned long focusIn, focusOut, enter, leave;
+	unsigned long map, unmap, expose, configure, clientMessage, destroy, other;
+	unsigned long total;
+	unsigned long focusAsked;   // how many times the window asked X for the keyboard itself (XSetInputFocus, once, when it is mapped)
+};
+
 // The most a window can be wide or high, and the least: what the game's pictures can use, and what X11's 16-bit sizes hold
 int const kX11MostWindowSide = 16384;
 int const kX11LeastWindowSide = 64;
@@ -64,6 +75,13 @@ void X11Window_Resize(int width, int height);
 // How many times the buffers were swapped since the window was opened (for a run to say, and for a test to count).
 unsigned long X11Window_Swaps(void);
 
+// The events X11 has sent this window, by kind, since it was opened (all zero with no window).
+void X11Window_EventCounts(X11EventCounts *counts);
+
+// Who has X11's keyboard focus just now, in words: this window, another one (its number), nobody (None), or whichever window the pointer is in (PointerRoot). It asks the X server, so it is for the log every few
+// seconds and not for each frame.
+const char *X11Window_FocusWords(void);
+
 // Two small decisions of the window's opening, here so that a test can try them with numbers and words no server gives. X11Window_HasExtension: whether GLX's list of
 // extension names (names with a space between) has this name, the whole name and not the end of a longer one. X11Window_ContextIsEnough: whether OpenGL's own numbers for
 // the context the server gave (version, and the profile mask where bit 1 is the core profile) are 3.3 or later AND core: only then is the window kept.
@@ -87,5 +105,9 @@ int X11Input_GameKeyOfKeyCode(unsigned int x11KeyCode);
 
 // The window has no keyboard now (or the game stops): every key and button is let go
 void X11Input_LetGoOfEverything(void);
+
+// How many key-downs reached a key the game has (keysDown), how many were for a key it has none for (keysLeftOut), and how many button-downs reached a button of the game's (buttonsDown), since the start.
+// With the window's own counts (X11EventCounts) this says whether keys X sent were lost on the way to the game.
+void X11Input_Counts(unsigned long *keysDown, unsigned long *keysLeftOut, unsigned long *buttonsDown);
 
 #endif

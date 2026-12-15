@@ -36,6 +36,8 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
+#include <string>
+#include <vector>
 
 // ---- the game's own functions and data that the window files call, as stand-ins
 SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
@@ -47,6 +49,13 @@ static int consoleToggles = 0;
 void Con_Toggle()
 {
 	consoleToggles++;
+}
+
+// the game's log: the window file says the input counts into it (X11Window_EventCounts), and a test has no log
+std::vector<std::string> loggedLines;
+void LogString(const std::string &line)
+{
+	loggedLines.push_back(line);
 }
 
 int DIV_FIXED(int a, int b)

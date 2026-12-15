@@ -55,6 +55,7 @@ namespace
 		bool shown = false;
 		bool rendererSwaps = false;
 		bool exitHandlerSet = false;
+		bool focusAsked = false;   // the window asked X for the keyboard once, when it was first mapped
 		int errors = 0;
 		unsigned long swaps = 0;
 		int depthBits = 0;     // what the framebuffer configuration the window was made with really has: the log says them (a stencil of 8 is what the shadows need)
@@ -64,6 +65,34 @@ namespace
 	};
 
 	WindowState state;
+
+	// What X11 sent, by kind (platform_x11.h, X11EventCounts)
+	X11EventCounts counts;
+
+	void CountEvent(const XEvent &event)
+	{
+		counts.total++;
+
+		switch (event.type)
+		{
+			case KeyPress: counts.keyPress++; break;
+			case KeyRelease: counts.keyRelease++; break;
+			case ButtonPress: counts.buttonPress++; break;
+			case ButtonRelease: counts.buttonRelease++; break;
+			case MotionNotify: counts.motion++; break;
+			case FocusIn: counts.focusIn++; break;
+			case FocusOut: counts.focusOut++; break;
+			case EnterNotify: counts.enter++; break;
+			case LeaveNotify: counts.leave++; break;
+			case MapNotify: counts.map++; break;
+			case UnmapNotify: counts.unmap++; break;
+			case Expose: counts.expose++; break;
+			case ConfigureNotify: counts.configure++; break;
+			case ClientMessage: counts.clientMessage++; break;
+			case DestroyNotify: counts.destroy++; break;
+			default: counts.other++; break;
+		}
+	}
 
 	// Events waiting for the game's side: a few hundred, as many as one frame of a fast keyboard and mouse makes
 	int const kMostWaiting = 256;
@@ -296,6 +325,18 @@ namespace
 				Push(kX11PointerLeft, 0, 0, 0, false);
 				break;
 
+			case MapNotify:
+				// The window is on the screen now, so X11 can give it the keyboard, and it asks once: a window manager that gives the keyboard only to a window it was asked to (the window's own input hint, set at
+				// its making) or that was clicked may not otherwise give it to a new window, and a game that is shown then reads no key. Not asked again: where the keyboard goes after that is the player's.
+				if (event.xmap.window == state.window && !state.focusAsked)
+				{
+					state.focusAsked = true;
+					counts.focusAsked++;
+					XSetInputFocus(state.display, state.window, RevertToParent, CurrentTime);
+				}
+
+				break;
+
 			case FocusIn:
 			case FocusOut:
 				// A focus that only changes hands for a moment (a grab) is not the window losing the keyboard
@@ -353,6 +394,7 @@ namespace
 		{
 			XEvent event;
 			XNextEvent(state.display, &event);
+			CountEvent(event);
 			Translate(event);
 			taken++;
 		}
@@ -515,7 +557,7 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 	memset(&attributes, 0, sizeof(attributes));
 	attributes.colormap = state.colormap;
 	attributes.border_pixel = 0;
-	attributes.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask | StructureNotifyMask |
+	attributes.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | EnterWindowMask | LeaveWindowMask | StructureNotifyMask |
 		FocusChangeMask | ExposureMask;
 
 	state.window = XCreateWindow(state.display, RootWindow(state.display, visual->screen), 0, 0, (unsigned int)width, (unsigned int)height, 0, visual->depth,
@@ -529,6 +571,8 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 		return false;
 	}
 
+	memset(&counts, 0, sizeof(counts));
+	state.focusAsked = false;
 	XStoreName(state.display, state.window, (title != NULL && title[0] != 0) ? title : "AvPx");
 
 	XClassHint classHint;
@@ -537,6 +581,19 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 	classHint.res_name = name;
 	classHint.res_class = className;
 	XSetClassHint(state.display, state.window, &classHint);
+
+	// The window manager is told the window takes the keyboard (the input hint of WM_HINTS, ICCCM 4.1.7: the "passive" model). Without WM_HINTS a window manager may treat a window as one that takes no input,
+	// and not give it the keyboard (found on 2026-12-15: a shown window under WSLg read no key). The window starts in its normal state, shown.
+	XWMHints *const hints = XAllocWMHints();
+
+	if (hints != NULL)
+	{
+		hints->flags = InputHint | StateHint;
+		hints->input = True;
+		hints->initial_state = NormalState;
+		XSetWMHints(state.display, state.window, hints);
+		XFree(hints);
+	}
 
 	// The window manager's close is asked of the game, and is not the end of the connection
 	state.protocols = XInternAtom(state.display, "WM_PROTOCOLS", False);
@@ -795,6 +852,47 @@ bool PlatformGL_SwapBuffers(void)
 unsigned long X11Window_Swaps(void)
 {
 	return state.swaps;
+}
+
+void X11Window_EventCounts(X11EventCounts *out)
+{
+	if (out != NULL)
+	{
+		*out = counts;
+	}
+}
+
+const char *X11Window_FocusWords(void)
+{
+	static char words[96];
+
+	if (!state.open || state.display == NULL)
+	{
+		return "no window";
+	}
+
+	Window focus = 0;
+	int revertTo = 0;
+
+	XGetInputFocus(state.display, &focus, &revertTo);
+
+	if (focus == state.window)
+	{
+		return "this window has the keyboard";
+	}
+
+	if (focus == None)
+	{
+		return "nobody has the keyboard (None)";
+	}
+
+	if (focus == PointerRoot)
+	{
+		return "the keyboard is with whichever window the pointer is in (PointerRoot)";
+	}
+
+	snprintf(words, sizeof(words), "another window (%lu) has the keyboard", (unsigned long)focus);
+	return words;
 }
 
 void PlatformGL_RendererSwaps(bool yes)
