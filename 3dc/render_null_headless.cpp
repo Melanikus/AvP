@@ -44,6 +44,7 @@
 #include "avpx_fall_card.h"   // the waterfall sheets' card side, which this renderer answers with nothing
 #include "avpx_rain_card.h"   // the rain's card side, which this renderer answers with nothing
 #include "avpx_water_draw.h"   // the water's card side, which this renderer answers with nothing
+#include "render_gl_underwater.h"   // the look under the water's OpenGL side, which this renderer answers with nothing
 
 #include <new>
 #include <stdint.h>
@@ -763,4 +764,46 @@ bool AvPxWaterGL_Area(const float *, int, uint32_t, uint32_t)
 
 void AvPxWaterGL_End()
 {
+}
+
+// ---- THE LOOK UNDER THE WATER on the card: a run with no screen draws none (underwater_view.cpp asks Ready first and does nothing more while it is false) ----
+
+namespace UnderwaterGL
+{
+	bool Ready()
+	{
+		return false;
+	}
+
+	bool LookMade()
+	{
+		return false;
+	}
+
+	bool CopyFrame(int *, int *)
+	{
+		return false;
+	}
+
+	bool MakePlaceTone(double)
+	{
+		return false;
+	}
+
+	bool PictureAverage(texID_t, float *)
+	{
+		return false;
+	}
+
+	void Draw(const Look &)
+	{
+	}
+
+	void LookStartsAgain()
+	{
+	}
+
+	void LetGo()
+	{
+	}
 }

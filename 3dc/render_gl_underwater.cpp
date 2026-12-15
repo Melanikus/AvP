@@ -1,0 +1,471 @@
+// render_gl_underwater.cpp: the look under AvPx's water drawn with OpenGL (render_gl_underwater.h). Written 2026-12-15 for the AvP port.
+//
+// The same steps as Direct3D 9's (underwater_view.cpp, under USE_D3D9), in the same order, with what OpenGL has instead of what Direct3D has:
+//   1. CopyFrame: the finished frame copied into a picture of its own (Direct3D's StretchRect of the back buffer; here GLTarget_CopyScreenToColour).
+//   2. MakePlaceTone: that copy halved down to a few pixels each way (a box average of 2 by 2 each time, GLTarget_Copy), and the smallest eased over half a second into
+//      the place's tone (a draw into it, blended by its alpha: shaders/glsl/underwaterEase.psh.glsl).
+//   3. Draw: the screen drawn back as 16 strips through shaders/glsl/underwaterTone.psh.glsl, each strip given its own four depths. The world's pixels and the gun's
+//      are told apart by the depth buffer: the gun is drawn over a cleared one, so after it only the gun's pixels are nearer than the strips' depth.
+//
+// The settings this changes are put back after, in the way each is kept: the mixing and the depth writes through the game's own calls (so its record of them stays true),
+// and the depth test and its comparison by asking the card first. The screen is always the target drawn into after.
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX   // windows.h would make min and max macros
+#endif
+#include <windows.h>   // Windows' own GL/gl.h needs its names (APIENTRY, WINGDIAPI)
+#endif
+#include <GL/gl.h>     // OpenGL 1.1's names, which every system's OpenGL library exports: glEnable, glDisable, glIsEnabled, glDepthFunc, glGetIntegerv
+
+#include "3dc.h"
+#include "renderer.h"
+#include "renderStates.h"
+#include "TextureManager.h"
+#include "device_reset_hooks.h"
+#include "gl_picture.h"
+#include "logstring.h"
+#include "platform_gl.h"
+#include "render_gl_card.h"
+#include "render_gl_targets.h"
+#include "render_gl_underwater.h"
+
+#include <stdint.h>
+
+#include <vector>
+
+extern RENDERSTATES CurrentRenderStates;   // the record of the card's settings (render_gl_states.cpp keeps it)
+
+namespace
+{
+	int const kMostHalvings = 16;           // enough halvings for any screen down to kToneSmallest (underwater_view.cpp has the same two)
+	int const kToneSmallest = 24;           // the copy is halved until neither side is longer than this
+	float const kQuadDepth = 0.99999f;      // the strips' depth: just in front of a cleared depth buffer (underwater_view.cpp)
+	int const kQuads = UnderwaterGL::kColumns + 1;   // the strips, and one for the whole screen after them (the ease's)
+
+	// The corner of a quad: where it is on the screen (x and y, -1 to 1, y up), its depth in Direct3D's 0 to 1, and its place on the picture (0, 0 at the top left)
+	RenderGLCard::Input const kInputs[2] = { { "Corner", 3, 0 }, { "Picture", 2, 3 * sizeof(float) } };
+	uint32_t const kStride = 5 * sizeof(float);
+
+	RenderGLCard::Program lookProgram;
+	RenderGLCard::Program easeProgram;
+	RenderGLCard::Corners quads;
+	bool quadsTried = false;
+
+	// What the card was drawn into, for the screen's size it was made at
+	GLTargetId copyId = 0;
+	GLTargetId halves[kMostHalvings] = {};
+	int halvings = 0;
+	GLTargetId toneId = 0;
+	int madeWidth = 0, madeHeight = 0;
+	bool toneFresh = true;     // the eased tone is to be filled in full: made new, or the look starting again
+	bool toldNoTone = false;
+	bool hookAdded = false;
+	int resetHolder = 0;       // what the reset hook is held by: only its address is used
+
+	bool TargetIsThere(GLTargetId id, int width, int height)
+	{
+		int w = 0, h = 0;
+
+		return id != 0 && GLTarget_Size(id, &w, &h) && w == width && h == height;
+	}
+
+	// Quad number n: the strips' n of 16 across the screen, and the whole screen as the last. Two triangles, the corners in the order OpenGL draws a front face
+	void AddQuad(std::vector<float> &corners, float left, float right)
+	{
+		float const x0 = -1.0f + 2.0f * left, x1 = -1.0f + 2.0f * right;
+		float const topLeft[5] = { x0, 1.0f, kQuadDepth, left, 0.0f };
+		float const topRight[5] = { x1, 1.0f, kQuadDepth, right, 0.0f };
+		float const bottomLeft[5] = { x0, -1.0f, kQuadDepth, left, 1.0f };
+		float const bottomRight[5] = { x1, -1.0f, kQuadDepth, right, 1.0f };
+		float const *const triangles[6] = { topLeft, bottomLeft, topRight, topRight, bottomLeft, bottomRight };
+
+		for (int c = 0; c < 6; c++)
+		{
+			corners.insert(corners.end(), triangles[c], triangles[c] + 5);
+		}
+	}
+
+	// Neighbouring strips share their edge's numbers exactly (the same sum), so no pixel is left between them or drawn twice
+	bool MakeTheQuads()
+	{
+		if (quads.IsMade())
+		{
+			return true;
+		}
+
+		if (quadsTried)
+		{
+			return false;
+		}
+
+		quadsTried = true;
+
+		std::vector<float> corners;
+
+		corners.reserve((size_t)kQuads * 6 * 5);
+
+		for (int i = 0; i < UnderwaterGL::kColumns; i++)
+		{
+			AddQuad(corners, (float)i / (float)UnderwaterGL::kColumns, (float)(i + 1) / (float)UnderwaterGL::kColumns);
+		}
+
+		AddQuad(corners, 0.0f, 1.0f);
+
+		if (!quads.Make(corners.data(), corners.size() * sizeof(float), kStride, kInputs, 2))
+		{
+			LogString("AvPx under the water: OpenGL wouldn't make the strips' corners, so the look under the water isn't drawn (said once)");
+			return false;
+		}
+
+		return true;
+	}
+
+	void LetGoOfThem(void *)
+	{
+		UnderwaterGL::LetGo();
+	}
+
+	// The copy, the halves and the eased tone for a screen of width by height. The copy's making is what counts: without the tone's pictures the water takes the tint's
+	// colour alone, and the log says so once
+	bool MakeTheTargets(int width, int height)
+	{
+		GLTargetSpec spec;
+
+		spec.width = width;
+		spec.height = height;
+		spec.colour[0] = kGLTargetRGBA8;
+		spec.depth = kGLTargetNoDepth;
+		copyId = GLTarget_Create(spec);
+
+		if (copyId == 0)
+		{
+			return false;
+		}
+
+		madeWidth = width;
+		madeHeight = height;
+
+		int w = width, h = height;
+		bool made = true;
+
+		while (made && halvings < kMostHalvings && (w > kToneSmallest || h > kToneSmallest))
+		{
+			w = w > 1 ? (w + 1) / 2 : 1;
+			h = h > 1 ? (h + 1) / 2 : 1;
+			spec.width = w;
+			spec.height = h;
+			halves[halvings] = GLTarget_Create(spec);
+			made = halves[halvings] != 0;
+
+			if (made)
+			{
+				halvings++;
+			}
+		}
+
+		toneId = made && halvings > 0 ? GLTarget_Create(spec) : 0;
+
+		if (toneId == 0 && !toldNoTone)
+		{
+			LogString("AvPx under the water: OpenGL couldn't make the place's tone pictures, so the water takes the tint's colour alone (said once)");
+			toldNoTone = true;
+		}
+
+		toneFresh = true;
+
+		// with no hook a reset would find the pictures still held, so with none added they are not kept
+		if (!hookAdded)
+		{
+			hookAdded = DeviceReset_Add(&resetHolder, LetGoOfThem);
+		}
+
+		return hookAdded;
+	}
+
+	void DrawTheStrips(const UnderwaterGL::Look &look, const float *edge)
+	{
+		int const columns = UnderwaterGL::kColumns;
+
+		lookProgram.SetFloat4s("Edge", edge, 1);
+
+		for (int i = 0; i < columns; i++)
+		{
+			float const four[4] = { look.shown[i], look.shown[i + 1], look.shown[columns + 1 + i], look.shown[columns + 2 + i] };
+			float const strip[4] = { (float)i / (float)columns, (float)columns, 0.0f, 0.0f };
+
+			lookProgram.SetFloat4s("Under", four, 1);
+			lookProgram.SetFloat4s("Strip", strip, 1);
+			quads.DrawTriangles((uint32_t)i * 6, 2);
+		}
+	}
+}
+
+namespace UnderwaterGL
+{
+	bool Ready()
+	{
+		return RenderGLCard::Ready() && PlatformGL_IsReady();
+	}
+
+	bool LookMade()
+	{
+		return Ready() && MakeTheQuads() && lookProgram.Make("underwater", "underwaterTone", kInputs, 2);
+	}
+
+	void LookStartsAgain()
+	{
+		toneFresh = true;
+	}
+
+	void LetGo()
+	{
+		// a target that is already gone (the renderer let all of them go together) is told by its size, so only the ones still there are given back
+		int w = 0, h = 0;
+
+		for (int i = 0; i < halvings; i++)
+		{
+			if (halves[i] != 0 && GLTarget_Size(halves[i], &w, &h))
+			{
+				GLTarget_Release(halves[i]);
+			}
+
+			halves[i] = 0;
+		}
+
+		halvings = 0;
+
+		if (toneId != 0 && GLTarget_Size(toneId, &w, &h))
+		{
+			GLTarget_Release(toneId);
+		}
+
+		toneId = 0;
+
+		if (copyId != 0 && GLTarget_Size(copyId, &w, &h) && w == madeWidth && h == madeHeight)
+		{
+			GLTarget_Release(copyId);
+		}
+
+		copyId = 0;
+		madeWidth = madeHeight = 0;
+		toneFresh = true;
+	}
+
+	bool CopyFrame(int *width, int *height)
+	{
+		int w = 0, h = 0;
+
+		if (!Ready() || !PlatformGL_Size(&w, &h) || w <= 0 || h <= 0 || w > 16384 || h > 16384)
+		{
+			return false;
+		}
+
+		if (!TargetIsThere(copyId, w, h))
+		{
+			LetGo();
+
+			if (!MakeTheTargets(w, h))
+			{
+				LetGo();
+				return false;
+			}
+		}
+
+		if (!GLTarget_CopyScreenToColour(copyId, 0, false))
+		{
+			return false;
+		}
+
+		*width = w;
+		*height = h;
+		return true;
+	}
+
+	bool MakePlaceTone(double seconds)
+	{
+		if (halvings <= 0 || toneId == 0 || copyId == 0 || !Ready())
+		{
+			return false;
+		}
+
+		GLTargetId from = copyId;
+
+		for (int i = 0; i < halvings; i++)
+		{
+			if (!GLTarget_Copy(from, halves[i], true))
+			{
+				return false;
+			}
+
+			from = halves[i];
+		}
+
+		GLTargetId const smallest = halves[halvings - 1];
+
+		if (toneFresh)
+		{
+			toneFresh = !GLTarget_Copy(smallest, toneId, false);
+			return !toneFresh;
+		}
+
+		// drawn into the eased tone with the blend at this frame's share of half a second; the screen is drawn into again and the mixing put back after
+		int easedWidth = 0, easedHeight = 0;
+
+		if (!MakeTheQuads() || !easeProgram.Make("underwater", "underwaterEase", kInputs, 2) || !GLTarget_Size(toneId, &easedWidth, &easedHeight) || easedWidth <= 0 ||
+		    easedHeight <= 0 || !GLTarget_Bind(toneId))
+		{
+			return false;
+		}
+
+		double const share = seconds / 0.5;
+		float const take[4] = { (float)(share < 0.0 ? 0.0 : (share > 1.0 ? 1.0 : share)), 0.0f, 0.0f, 0.0f };
+		float const nudge[4] = { -1.0f / (float)easedWidth, 1.0f / (float)easedHeight, 0.0f, 0.0f };
+		TRANSLUCENCY_TYPE const wasMixing = CurrentRenderStates.TranslucencyMode;
+		bool drawn = false;
+
+		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+
+		if (easeProgram.Use() && RenderGLCard::BindTexture(3, GLTarget_Colour(smallest, 0), false, true))
+		{
+			easeProgram.SetFloat4s("Take", take, 1);
+			easeProgram.SetFloat4s("Nudge", nudge, 1);
+			drawn = quads.DrawTriangles((uint32_t)UnderwaterGL::kColumns * 6, 2);
+		}
+
+		GLTarget_BindScreen();
+		ChangeTranslucencyMode(wasMixing);
+		return drawn;
+	}
+
+	bool PictureAverage(texID_t picture, float rgb[3])
+	{
+		if (picture == (texID_t)-1 || !rgb)
+		{
+			return false;
+		}
+
+		Texture const &details = Tex_GetTextureDetails(picture);
+
+		if (!details.isValid || details.bitsPerPixel != 32)
+		{
+			return false;
+		}
+
+		GLPicture *const held = reinterpret_cast<GLPicture *>(Tex_GetTexture(picture));
+		uint32_t const levels = held ? GLPicture_Levels(held) : 0;
+
+		if (levels == 0)
+		{
+			return false;
+		}
+
+		// the smallest copy's size, as the picture halves it (a side never less than 1); every row read lies inside what the lock gives (Tao 3: the sizes are the picture's own)
+		uint32_t const level = levels - 1;
+		uint32_t const width = (GLPicture_RealWidth(held) >> level) > 0 ? (GLPicture_RealWidth(held) >> level) : 1;
+		uint32_t const height = (GLPicture_RealHeight(held) >> level) > 0 ? (GLPicture_RealHeight(held) >> level) : 1;
+		uint8_t *data = 0;
+		uint32_t pitch = 0;
+
+		if (width > 4096 || height > 4096 || !GLPicture_Lock(held, level, &data, &pitch))
+		{
+			return false;
+		}
+
+		bool read = false;
+
+		if (data && pitch >= width * 4)
+		{
+			// at most 256 by 256 pixels read, evenly spread, for a picture with no small copies
+			uint32_t const stepX = width > 256 ? width / 256 : 1;
+			uint32_t const stepY = height > 256 ? height / 256 : 1;
+			double sum[3] = { 0.0, 0.0, 0.0 };
+			double pixels = 0.0;
+
+			for (uint32_t y = 0; y < height; y += stepY)
+			{
+				uint8_t const *const row = data + (size_t)y * (size_t)pitch;
+
+				for (uint32_t x = 0; x < width; x += stepX)
+				{
+					sum[0] += row[x * 4 + 2];   // the bytes of a pixel are blue, green, red, alpha
+					sum[1] += row[x * 4 + 1];
+					sum[2] += row[x * 4 + 0];
+					pixels += 255.0;
+				}
+			}
+
+			for (int c = 0; c < 3; c++)
+			{
+				rgb[c] = (float)(sum[c] / pixels);
+			}
+
+			read = pixels > 0.0;
+		}
+
+		GLPicture_Unlock(held, level);
+		return read;
+	}
+
+	void Draw(const Look &look)
+	{
+		int width = 0, height = 0;
+
+		if (copyId == 0 || !LookMade() || !GLTarget_Size(copyId, &width, &height) || width <= 0 || height <= 0)
+		{
+			return;
+		}
+
+		unsigned int const copyTexture = GLTarget_Colour(copyId, 0);
+		unsigned int const toneTexture = look.placeMade && toneId != 0 ? GLTarget_Colour(toneId, 0) : copyTexture;   // with no tone, a picture that is never used stands in
+		float const nudge[4] = { -1.0f / (float)width, 1.0f / (float)height, 0.0f, 0.0f };
+
+		// Stages the game's own drawing doesn't use, so what it remembers about its pictures stays true: 3 the frame, smoothed; 4 the depth picture, point sampled (OpenGL has
+		// none yet: the frame stands in, and is never read, as the distance is not below 0); 5 the place's tone
+		if (!lookProgram.Use() || !RenderGLCard::BindTexture(3, copyTexture, true, true) || !RenderGLCard::BindTexture(4, copyTexture, false, true) ||
+		    !RenderGLCard::BindTexture(5, toneTexture, true, true))
+		{
+			return;
+		}
+
+		lookProgram.SetFloat4s("Nudge", nudge, 1);
+		lookProgram.SetFloat4s("Look", look.look, 1);
+		lookProgram.SetFloat4s("Murk", look.tint, 1);
+		lookProgram.SetFloat4s("ToneMix", look.toneMix, 1);
+		lookProgram.SetFloat4s("PictureTone", look.pictureTone, 1);
+
+		ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+		ChangeZWriteEnable(ZWRITE_DISABLED);
+
+		// The world's pixels and the gun's are told apart by the depth buffer: the gun is drawn over a cleared one (1, the farthest), so after it only the gun's pixels are nearer
+		// than the strips' depth. The world's take their distance from the depth picture (or an even murk without one), the gun's are kGunDistance away. With no gun drawn, or no
+		// depth test, one draw does the whole screen
+		GLboolean const depthTest = glIsEnabled(GL_DEPTH_TEST);
+		GLint depthFunction = GL_LEQUAL;
+
+		glGetIntegerv(GL_DEPTH_FUNC, &depthFunction);
+
+		if (look.gunDrawn && depthTest != GL_FALSE)
+		{
+			glDepthFunc(GL_LEQUAL);
+			DrawTheStrips(look, look.worldEdge);
+
+			glDepthFunc(GL_GREATER);
+			DrawTheStrips(look, look.gunEdge);
+
+			glDepthFunc((GLenum)depthFunction);
+		}
+		else
+		{
+			glDisable(GL_DEPTH_TEST);
+			DrawTheStrips(look, look.worldEdge);
+
+			if (depthTest != GL_FALSE)
+			{
+				glEnable(GL_DEPTH_TEST);
+			}
+		}
+
+		ChangeZWriteEnable(ZWRITE_ENABLED);
+	}
+}

@@ -429,11 +429,17 @@ namespace RenderGLCard
 			gl.Uniform2fv(half, 1, shift);
 		}
 
-		int const tex = Place("Tex0");
+		// each picture's place: TexN reads unit N (the loader's rule: render_gl.cpp, THE RULES FOR A GLSL FILE). A name the shader does not have is quietly left out
+		static const char *const kTexNames[8] = { "Tex0", "Tex1", "Tex2", "Tex3", "Tex4", "Tex5", "Tex6", "Tex7" };
 
-		if (tex >= 0)
+		for (int unit = 0; unit < 8; unit++)
 		{
-			gl.Uniform1i(tex, 0);
+			int const tex = Place(kTexNames[unit]);
+
+			if (tex >= 0)
+			{
+				gl.Uniform1i(tex, unit);
+			}
 		}
 
 		return true;
@@ -801,24 +807,22 @@ namespace RenderGLCard
 		}
 	}
 
-	bool BindPicture(uint32_t unit, texID_t picture, bool smooth, bool clamped)
+	bool BindTexture(uint32_t unit, uint32_t texture, bool smooth, bool clamped)
 	{
-		if (unit > 7 || !Ready() || !MakeTheSamplers())
-		{
-			return false;
-		}
-
-		unsigned int const name = RenderGL_PictureName(picture);
-
-		if (name == 0)
+		if (unit > 7 || texture == 0 || !Ready() || !MakeTheSamplers())
 		{
 			return false;
 		}
 
 		gl.ActiveTexture(GL_TEXTURE0 + unit);
-		gl.BindTexture(GL_TEXTURE_2D, name);
+		gl.BindTexture(GL_TEXTURE_2D, texture);
 		gl.BindSampler(unit, samplers[smooth ? 1 : 0][clamped ? 1 : 0]);
 		gl.ActiveTexture(GL_TEXTURE0);
 		return true;
+	}
+
+	bool BindPicture(uint32_t unit, texID_t picture, bool smooth, bool clamped)
+	{
+		return BindTexture(unit, RenderGL_PictureName(picture), smooth, clamped);
 	}
 }

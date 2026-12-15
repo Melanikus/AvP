@@ -527,6 +527,7 @@
     <ClCompile Include="..\..\3dc\render_gl_states.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_targets.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_textures.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_underwater.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_water.cpp" />
     <ClCompile Include="..\..\3dc\render_held.cpp" />
     <ClCompile Include="..\..\3dc\render_no_d3d.cpp" />
@@ -555,6 +556,7 @@
     <ClCompile Include="..\..\3dc\shoulder_lamp.cpp" />
     <ClCompile Include="..\..\3dc\avp\other_lamps.cpp" />
     <ClCompile Include="..\..\3dc\texture_relief.cpp" />
+    <ClCompile Include="..\..\3dc\underwater_view.cpp" />
     <ClCompile Include="..\..\3dc\pixel_look.cpp" />
     <ClCompile Include="..\..\3dc\planet_picture.cpp" />
     <ClCompile Include="..\..\3dc\shadow_reach.cpp" />
