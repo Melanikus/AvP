@@ -82,6 +82,7 @@ typedef struct netmessage_coopcampaignchoice
 	unsigned int mapSize;
 	unsigned char mapSum[kCoopMapSumBytes];
 } NETMESSAGE_COOPCAMPAIGNCHOICE;
+static_assert(sizeof(NETMESSAGE_COOPCAMPAIGNCHOICE) == 75, "NETMESSAGE_COOPCAMPAIGNCHOICE is kept in a file or sent over the network: its size is part of the format");
 
 // From a joiner to the host: which choice this answers, and whether this machine has the map
 typedef struct netmessage_coopmapanswer
@@ -89,6 +90,7 @@ typedef struct netmessage_coopmapanswer
 	unsigned int number;
 	unsigned char answer;
 } NETMESSAGE_COOPMAPANSWER;
+static_assert(sizeof(NETMESSAGE_COOPMAPANSWER) == 5, "NETMESSAGE_COOPMAPANSWER is kept in a file or sent over the network: its size is part of the format");
 
 #pragma pack(pop)
 
