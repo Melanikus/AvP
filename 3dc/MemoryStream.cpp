@@ -27,6 +27,17 @@
 #include <cstring>
 #include <algorithm>
 
+// The byte swaps: Microsoft's compiler has them in <stdlib.h> as _byteswap_*, gcc as builtins (modified 2026-12-15 for the AvP port)
+#if defined(_MSC_VER)
+	#define MEMORY_STREAM_SWAP16 _byteswap_ushort
+	#define MEMORY_STREAM_SWAP32 _byteswap_ulong
+	#define MEMORY_STREAM_SWAP64 _byteswap_uint64
+#else
+	#define MEMORY_STREAM_SWAP16 __builtin_bswap16
+	#define MEMORY_STREAM_SWAP32 __builtin_bswap32
+	#define MEMORY_STREAM_SWAP64 __builtin_bswap64
+#endif
+
 MemoryReadStream::MemoryReadStream(uint8_t *buffer, size_t size)
 {
 	_size  = size;
@@ -70,7 +81,7 @@ uint16_t MemoryReadStream::GetUint16BE()
 	uint16_t ret;
 	memcpy(&ret, _currentOffset, sizeof(ret));
 	_currentOffset += sizeof(ret);
-	return _byteswap_ushort(ret);
+	return MEMORY_STREAM_SWAP16(ret);
 }
 
 uint32_t MemoryReadStream::GetUint32LE()
@@ -86,7 +97,7 @@ uint32_t MemoryReadStream::GetUint32BE()
 	uint32_t ret;
 	memcpy(&ret, _currentOffset, sizeof(ret));
 	_currentOffset += sizeof(ret);
-	return _byteswap_ulong(ret);
+	return MEMORY_STREAM_SWAP32(ret);
 }
 
 uint64_t MemoryReadStream::GetUint64LE()
@@ -102,7 +113,7 @@ uint64_t MemoryReadStream::GetUint64BE()
 	uint64_t ret;
 	memcpy(&ret, _currentOffset, sizeof(ret));
 	_currentOffset += sizeof(ret);
-	return _byteswap_uint64(ret);
+	return MEMORY_STREAM_SWAP64(ret);
 }
 
 uint8_t MemoryReadStream::PeekByte()
@@ -150,7 +161,7 @@ void MemoryWriteStream::PutUint16LE(uint16_t v)
 
 void MemoryWriteStream::PutUint16BE(uint16_t v)
 {
-	uint16_t _v = _byteswap_ushort(v);
+	uint16_t _v = MEMORY_STREAM_SWAP16(v);
 	memcpy(_currentOffset, &_v, sizeof(_v));
 	_currentOffset += sizeof(_v);
 }
@@ -163,7 +174,7 @@ void MemoryWriteStream::PutUint32LE(uint32_t v)
 
 void MemoryWriteStream::PutUint32BE(uint32_t v)
 {
-	uint32_t _v = _byteswap_ulong(v);
+	uint32_t _v = MEMORY_STREAM_SWAP32(v);
 	memcpy(_currentOffset, &_v, sizeof(_v));
 	_currentOffset += sizeof(_v);
 }
@@ -176,7 +187,7 @@ void MemoryWriteStream::PutUint64LE(uint64_t v)
 
 void MemoryWriteStream::PutUint64BE(uint64_t v)
 {
-	uint64_t _v = _byteswap_uint64(v);
+	uint64_t _v = MEMORY_STREAM_SWAP64(v);
 	memcpy(_currentOffset, &_v, sizeof(_v));
 	_currentOffset += sizeof(_v);
 }
