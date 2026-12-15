@@ -4150,6 +4150,13 @@ static int WaterStream_BufferOf(int s, int tx, int tz)
 
 void AvPxWater_MakeStreamOnCard()
 {
+	// A run with no screen (-renderheadless) has no card, and these buffers are only for drawing the water: the plan the game itself
+	// reads (AvPxWater_PlanStream) is made before this. So no card is asked for them. Added 2026-12-15 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
+
 	WaterStream_Ready(d3d.lpD3DDevice);
 }
 

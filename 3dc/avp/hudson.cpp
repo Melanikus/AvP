@@ -5552,6 +5552,14 @@ void Hudson_SaveThePage(const char *name)
 		return;
 	}
 
+	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
+	// wrong, so the log says it as a plain line. Added 2026-12-15 for the AvP port.
+	if (Headless)
+	{
+		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
+		return;
+	}
+
 	char const *const folder = GetSaveFolderPath();
 	std::string const pictures = std::string(folder ? folder : "") + "pictures\\";
 
@@ -5705,8 +5713,6 @@ void Hudson_TakePictureIfDue()
 	char const *const folder = GetSaveFolderPath();
 	std::string const pictures = std::string(folder ? folder : "") + "pictures\\";
 
-	CreateDirectoryA(pictures.c_str(), NULL);
-
 	char name[48] = { 0 };
 
 	if (plan.gunSlot)
@@ -5730,6 +5736,16 @@ void Hudson_TakePictureIfDue()
 	{
 		_snprintf(name, sizeof(name) - 1, "room%ld-view%d.png", roomsReached, viewNow + 1);
 	}
+
+	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
+	// wrong, so the log says it as a plain line. Added 2026-12-15 for the AvP port.
+	if (Headless)
+	{
+		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
+		return;
+	}
+
+	CreateDirectoryA(pictures.c_str(), NULL);
 
 	std::string const path = pictures + name;
 	bool const saved = SaveTheScreen(path);
