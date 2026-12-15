@@ -12,7 +12,8 @@
 #   and posix/headless_media_posix.cpp and posix/headless_openal_posix.cpp stand in for them, saying so in every answer.
 # - AVP_SOURCES_RENDERER_D3D: not built on Linux. They include Direct3D or the renderer's own headers, and wait for the renderer behind renderer.h (the null
 #   renderer for the headless game, then OpenGL).
-# - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/).
+# - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/), and the renderer that draws
+#   nothing (3dc/render_null.cpp), which the headless game uses until the files above that wait for a renderer are built.
 #
 # The sorting is a first guess from the files' text, not a design. Moving a file between the lists is a one-line change here, and the test still holds.
 
@@ -182,11 +183,13 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/cheat_codes.cpp
 	3dc/avp/win95/d3d_hud.cpp
 	3dc/avp/win95/frontend/coop_menu.cpp
+	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/frontend/env_info.cpp
 	3dc/avp/win95/frontend/host_page.cpp
 	3dc/avp/win95/frontend/intro.cpp
 	3dc/avp/win95/frontend/menu_data.cpp
 	3dc/avp/win95/frontend/menu_gfx.cpp
+	3dc/avp/win95/frontend/menus.cpp
 	3dc/avp/win95/frontend/mp_config.cpp
 	3dc/avp/win95/frontend/online_page.cpp
 	3dc/avp/win95/frontend/online_screens.cpp
@@ -321,7 +324,6 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/FmvPlayback.cpp
 	3dc/MusicPlayer.cpp
 	3dc/avp/hudson_video_writer.cpp
-	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/mousecentreing.cpp
 	3dc/avp/win95/openal_stream.cpp
 	3dc/avp/win95/win_proj.cpp
@@ -346,7 +348,6 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/VertexBuffer.cpp
 	3dc/VertexDeclaration.cpp
 	3dc/avp/mark_key.cpp
-	3dc/avp/win95/frontend/menus.cpp
 	3dc/d3d_render.cpp
 	3dc/editor_sky_map.cpp
 	3dc/kshape.cpp
@@ -377,6 +378,7 @@ set(AVP_SOURCES_RENDERER_D3D
 )
 
 set(AVP_SOURCES_POSIX
+	3dc/render_null.cpp
 	posix/headless_film_writer_posix.cpp
 	posix/headless_media_posix.cpp
 	posix/headless_openal_posix.cpp

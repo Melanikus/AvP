@@ -10,22 +10,16 @@
 // its why in fixed words of the game's own, or an empty result with every output wiped, as relay_list.h says for a place out of range. A call that tells
 // the list something (a room opened, kept, changed or closed) has nothing to tell, so it does nothing. Whether this build plays online is false.
 //
-// It also holds the two lists the menus keep of the games found (SessionData and NumberOfSessionsFound, which menus.cpp defines on Windows): none was found.
-// The day menus.cpp is built here, and the day relay_list.cpp is, the linker will say the names are defined twice: take the lines out then.
+// (The two lists the menus keep of the games found, SessionData and NumberOfSessionsFound, were here until menus.cpp was built on Linux: it defines them.)
+// The day relay_list.cpp is built here, the linker will say the names are defined twice: take this file out then.
 
 #include "os_header.h"
 
 #include "relay_list.h"
 
-#include "menus.h"
-
 #include <string.h>
 
 static const char kNoNetworkWords[] = "this build has no network";
-
-// ---- The games the menus found: none
-SESSION_DESC SessionData[MAX_NO_OF_SESSIONS];
-uint32_t NumberOfSessionsFound = 0;
 
 // ---- A host's game: nothing is listed, so there is nothing to tell the list and nothing to take off it
 void RelayList_HostIdentity(const uint8_t[kNetIdentityIdBytes])
