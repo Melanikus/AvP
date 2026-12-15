@@ -17,9 +17,12 @@
 // Built only by the CMake build (cmake/avp_sources.cmake, AVP_SOURCES_POSIX); the Windows game builds its Direct3D 9 renderer instead.
 
 #include "3dc.h"
+#include "vdb.h"               // ScreenDescriptorBlock: the screen's size, which the game reads
 #include "renderer.h"
 #include "render_tripwire.h"   // Headless
 #include "sun_light.h"
+#include "render_seam.h"       // R_SolidsBlendForTheCheats
+#include "user_profile.h"      // the cheat modes (TRIPTASTIC_CHEATMODE, MOTIONBLUR_CHEATMODE)
 #include "shader_built_in.h"
 
 // ---- A RUN WITH NO SCREEN (render_tripwire.h) ----
@@ -57,6 +60,19 @@ void R_SetBuiltInShaders(const BuiltInShader *shaders, size_t count)
 {
 	(void)shaders;
 	(void)count;
+}
+
+// The screen's width, as the game keeps it (the start sets it), as win32/d3_func.cpp answers. Both Linux programs, with either renderer.
+uint32_t R_GetScreenWidth()
+{
+	return ScreenDescriptorBlock.SDB_Width;
+}
+
+// For the render seam's walk (render_seam.cpp): the game's cheat modes that draw even solid polygons blended, the same answer as
+// win32/d3_func.cpp gives. Both Linux programs, with either renderer.
+bool R_SolidsBlendForTheCheats()
+{
+	return TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE;
 }
 
 // The start (InitialiseDirect3D), the end of a frame (FlipBuffers) and the end (ReleaseDirect3D) are each program's own: render_null_headless.cpp
