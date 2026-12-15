@@ -12,7 +12,7 @@
 #include "d3_func.h"
 #include "logstring.h"
 #include "texture_relief.h"
-#include <windows.h>
+#include "os_header.h"
 #include <mmsystem.h>   // timeGetTime, the wall clock the lamps flicker by
 #include <string>
 

@@ -22,7 +22,7 @@
 
 #include "render_tripwire.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include <d3d9.h>
 #include <dbghelp.h>
 #include <intrin.h>
