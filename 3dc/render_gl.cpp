@@ -1203,6 +1203,11 @@ namespace
 		return true;
 	}
 
+	// The smallest and largest side of a screen the start takes from the settings, in pixels: 320 the smallest a Hudson run asks for (size=320x240), 16384 the most a
+	// picture side may be here (png_write.h's kPngWriteMostSide)
+	const int kSmallestScreenSide = 320;
+	const int kLargestScreenSide = 16384;
+
 	// The buffer a strip from memory is sent in (R_DrawStripFromMemory): a new one each time, as OpenGL likes for bytes used once
 	RendererThing stripBuffer;
 	const uint64_t kMostStripBytes = 1024 * 1024;
@@ -1618,11 +1623,23 @@ bool InitialiseDirect3D()
 		return false;
 	}
 
+	// The size the player chose ([VideoMode] in the config, a file anyone can edit), checked once here: a side under 320 or over 16384 pixels (0, a minus
+	// number, or one that isn't a number) isn't a screen this start can use, and 800 x 600 is used instead, as with no setting at all
+	int chosenWidth = Config_GetInt("[VideoMode]", "Width", 800);
+	int chosenHeight = Config_GetInt("[VideoMode]", "Height", 600);
+
+	if (chosenWidth < kSmallestScreenSide || chosenWidth > kLargestScreenSide || chosenHeight < kSmallestScreenSide || chosenHeight > kLargestScreenSide)
+	{
+		LogErrorString("The OpenGL renderer can't use the screen size in the settings, so it uses 800 x 600");
+		chosenWidth = 800;
+		chosenHeight = 600;
+	}
+
 #ifdef _WIN32
 	// On Windows the game's window is made before any renderer starts, at the size its window code gave it (a run that keeps its window off the screen makes it
 	// as big as the screen). It is sized to the player's choice here, as Direct3D's start sizes it to its back buffer (win32/d3_func.cpp), because OpenGL draws at the
 	// window's own size, and so a picture or a film of it is that size too (added 2026-12-15 for the AvP port)
-	ChangeWindowsSize((uint32_t)Config_GetInt("[VideoMode]", "Width", 800), (uint32_t)Config_GetInt("[VideoMode]", "Height", 600));
+	ChangeWindowsSize((uint32_t)chosenWidth, (uint32_t)chosenHeight);
 #endif
 
 	// The size the window has; failing that, the size the player chose
@@ -1631,8 +1648,8 @@ bool InitialiseDirect3D()
 
 	if (!PlatformGL_Size(&width, &height) || width <= 0 || height <= 0)
 	{
-		width = Config_GetInt("[VideoMode]", "Width", 800);
-		height = Config_GetInt("[VideoMode]", "Height", 600);
+		width = chosenWidth;
+		height = chosenHeight;
 	}
 
 	ScreenDescriptorBlock.SDB_Width     = width;
