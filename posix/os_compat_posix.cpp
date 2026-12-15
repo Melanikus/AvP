@@ -1702,24 +1702,56 @@ int _findclose(intptr_t search)
 
 // ---- the stand-in's own helpers
 
+// A folder made if it is not there, with no one but the player able to open it (XDG's rule for the folders it names). Only the last part of the
+// path is made: its parent has to be there already, so a path that points far from anything the player has made nothing at all.
+static bool FolderIsThereOrMade(const char *path)
+{
+	struct stat about;
+
+	if (stat(path, &about) == 0)
+	{
+		return S_ISDIR(about.st_mode);
+	}
+
+	return errno == ENOENT && mkdir(path, 0700) == 0;
+}
+
 bool Posix_PlayersFolder(char *into, size_t room)
 {
-	// the data folder of the player: $XDG_DATA_HOME, else $HOME/.local/share, and it has to be a whole path to a folder that is there
+	// The player's data folder, by the XDG rule: $XDG_DATA_HOME if it is set to a whole path (one that starts at the root: a relative one is
+	// refused, as the rule says), else $HOME/.local/share, made if it is not there (.local first). The game then makes its own folder in it.
+	// A path too long to leave the game room for its own folder name is refused, and the game falls back as it does when Windows has no Documents.
+	const char *const data = getenv("XDG_DATA_HOME");
+	const char *const home = getenv("HOME");
 	std::string folder;
-	const char *data = getenv("XDG_DATA_HOME");
-	const char *home = getenv("HOME");
-	struct stat about;
 
 	if (data && data[0] == '/')
 	{
 		folder = data;
+
+		while (folder.size() > 1 && folder[folder.size() - 1] == '/')
+		{
+			folder.erase(folder.size() - 1);
+		}
+
+		// room is MAX_PATH on Windows terms: the folder has to leave the game's own folder name (and its files) a place under it
+		if (folder.size() + 64 > room || !FolderIsThereOrMade(folder.c_str()))
+		{
+			return false;
+		}
 	}
 	else if (home && home[0] == '/')
 	{
-		folder = std::string(home) + "/.local/share";
-	}
+		std::string const local = std::string(home) + "/.local";
 
-	if (folder.empty() || folder.size() + 1 > room || stat(folder.c_str(), &about) != 0 || !S_ISDIR(about.st_mode))
+		folder = local + "/share";
+
+		if (folder.size() + 64 > room || !FolderIsThereOrMade(local.c_str()) || !FolderIsThereOrMade(folder.c_str()))
+		{
+			return false;
+		}
+	}
+	else
 	{
 		return false;
 	}
