@@ -1504,7 +1504,7 @@ static void TestTheRealGame()
 	Check(ComesBefore(video, "Config_GetInt(\"[VideoMode]\", \"Width\"", "Config_SetInt(\"[VideoMode]\", \"Width\""), "in a new folder the width is put there, then set");
 	Check(ComesBefore(video, "Config_GetInt(\"[VideoMode]\", \"Height\"", "Config_SetInt(\"[VideoMode]\", \"Height\""), "and the height");
 	Check(ComesBefore(video, "Config_GetBool(\"[VideoMode]\", \"UseVSync\"", "Config_SetBool(\"[VideoMode]\", \"UseVSync\""), "and waiting for the screen");
-	Check(Has(hudson, "size=%ux%u vsync=%s") && Has(hudson, "d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight"), "and the result says what the graphics card really got");
+	Check(Has(hudson, "size=%ux%u vsync=%s") && Has(hudson, "ScreenWidthGiven(), ScreenHeightGiven()") && Has(hudson, "return d3d.d3dpp.BackBufferWidth;") && Has(hudson, "return d3d.d3dpp.BackBufferHeight;"), "and the result says what the graphics card really got");
 
 	std::string const window = ReadSourceFile("3dc/avp/win95/win_proj.cpp");
 
@@ -2439,7 +2439,7 @@ static void TestTourAndSharedMachine()
 			"SOURCE: its name is made by the checked rule, and MoveFileA never replaces a file that's there");
 		Check(Has(naming, "memcpy(videoName, clipName, clipLength);\n\tvideoName[clipLength] = 0;"),
 			"SOURCE: the new name is copied by its letters, then ended with a 0 of its own, so the film's name is always ended");
-		Check(Has(hudson, "_snprintf(videoName, sizeof(videoName) - 1, \"hudson-video-%s-clip%02d.mp4\", filmStamp, clipNumber);"),
+		Check(Has(hudson, "_snprintf(videoName, sizeof(videoName) - 1, \"hudson-video-%s-clip%02d\" kFilmFileEnd, filmStamp, clipNumber);"),
 			"SOURCE: each clip has its own number, so none has another's name even if it can't be renamed");
 		Check(Has(hudson, "if (copy && (copySize.Width != filmSize.Width || copySize.Height != filmSize.Height || copySize.Format != filmSize.Format))"),
 			"SOURCE: a clip of another size gets a copy of its own size");
@@ -2566,7 +2566,7 @@ static void TestTourAndSharedMachine()
 		Check(!Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "mfplat") && !Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "mfreadwrite"), "and the game doesn't link to it, so a normal game never loads it");
 		Check(Has(scriptForFilm, "if ($Record -eq 'video' -and -not ($TimingsDontMatter -and $WhileInUse)) { Stop-Here"), "the script won't make a film of a run that measures time");
 		Check(Has(scriptForFilm, "Move-Item -LiteralPath $film.FullName -Destination $kept"), "and it keeps the film with the run, because the next run clears what's left");
-		Check(Has(scriptForFilm, "-Filter 'hudson-video-*.mp4'") && Has(hudson, "\"hudson-video-%04d-%02d-%02d-%02d%02d%02d.mp4\""), "and it looks for the name the game gives it");
+		Check(Has(scriptForFilm, "-Filter 'hudson-video-*.mp4'") && Has(hudson, "\"hudson-video-%04d-%02d-%02d-%02d%02d%02d\" kFilmFileEnd") && Has(hudson, "#define kFilmFileEnd \".mp4\""), "and it looks for the name the game gives it");
 		Check(Has(scriptForFilm, "$pictureLines += \"video=$($film.Name) sha256="), "with its fingerprint in run.txt");
 	}
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lighting=relief vision=check", &plan) == 0 && !plan.breakPrisms && !plan.brightWorld, "nothing is broken on purpose unless it's asked");

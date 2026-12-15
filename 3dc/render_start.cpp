@@ -2,6 +2,7 @@
 // AvP port) with nothing changed in them but the names of what they ask for: whether the shaders must load is a word given, no longer the run's own Headless, and the
 // size of a corner in each list is sizeof the corner's struct (render_common.h).
 
+#include "3dc.h"
 #include "render_start.h"
 
 #include "render_common.h"   // d3d on every system, and the corners of each list (a corner's size is sizeof its struct, checked there)
@@ -15,11 +16,50 @@
 #include "texture_relief.h"
 #include "echo_sense.h"
 #include "underwater_view.h"
+#include "render_math.h"
+#include "vdb.h"   // ScreenDescriptorBlock
 
 extern void RenderListInit();
 
+// The matrices every renderer draws with, worked out from the screen's size and the field of view: the identity, the screen's orthographic one, the game's projection,
+// the weapon's own, and the one that carries a point to the screen (moved here from win32/d3_func.cpp, where it was made at the start and again whenever the view changed; the
+// maths is render_math.h's, which is D3DX's own on Windows)
+void SetTransforms()
+{
+	// create an identity matrix
+	R_MatrixIdentity(&d3d.matIdentity);
+
+	R_MatrixIdentity(&d3d.matView);
+
+	// set up orthographic projection matrix
+	R_MatrixOrthoLH(&d3d.matOrtho, 2.0f, -2.0f, 1.0f, 10.0f);
+
+	// set up projection matrix
+	R_MatrixPerspectiveFovLH(&d3d.matProjection, R_ToRadian((float)d3d.fieldOfView), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 1000000.0f);
+
+	// bjd - 15/01/2013 - AvP would adjust the projection to a 'wide' projection before rendering the Aliens
+	// claws and tail. This is a hacky way to do that with the new rendering system. The below is a rough estimation of what their code was doing. May not look 100% accurate..
+	// TODO - FIXME - What if the user wants to specify their own FOV? how to handle this? Again this shouldn't be using a magic number..
+	R_MatrixPerspectiveFovLH(&d3d.matAlienWeaponProjection, R_ToRadian(75.0f), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 1000000.0f);
+	
+	// set up a viewport transform matrix
+	d3d.matViewPort = d3d.matIdentity;
+
+	d3d.matViewPort._11 = (float)(ScreenDescriptorBlock.SDB_Width / 2);
+	d3d.matViewPort._22 = (float)((-ScreenDescriptorBlock.SDB_Height) / 2);
+	d3d.matViewPort._33 = (1.0f - 0.0f);
+	d3d.matViewPort._41 = (0.0f + d3d.matViewPort._11); // dwX + dwWidth / 2
+	d3d.matViewPort._42 = (float)(ScreenDescriptorBlock.SDB_Height / 2) + 0;
+	d3d.matViewPort._43 = 0.0f; // minZ
+	d3d.matViewPort._44 = 1.0f;
+}
+
+
 bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool shadersMustLoad)
 {
+	// the matrices first, from the size and the field of view the start has put in d3d
+	SetTransforms();
+
 	// create vertex declarations
 	d3d.mainDecl = new VertexDeclaration;
 	d3d.mainDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);

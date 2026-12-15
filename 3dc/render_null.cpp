@@ -26,6 +26,7 @@
 #include "render_tripwire.h"   // Headless
 #include "sun_light.h"
 #include "shader_built_in.h"
+#include "render_common.h"   // d3d: the renderer's record, which the start-up fills
 #include "render_start.h"   // the vertex declarations, the effects, the buffers and the render lists every renderer makes at its start (added 2026-12-15 for the AvP port)
 
 // ---- A RUN WITH NO SCREEN (render_tripwire.h) ----
@@ -96,6 +97,13 @@ bool InitialiseDirect3D()
 	// The two pictures' ids, with no picture behind them, in the same order as on Windows, so every later picture gets the same id too
 	MISSING_TEXTURE = Tex_AddTexture("missing", NULL, 1, 1, 32, TextureUsage_Normal);
 	NO_TEXTURE = Tex_AddTexture("white", NULL, 1, 1, 32, TextureUsage_Normal);
+
+	// What Windows' start gives d3d before it makes the matrices (SetTransforms, the first thing the start-up below does): the field of view the game starts with (75 degrees, as
+	// win32/d3_func.cpp's kDefaultFOV), the screen's shape, and a card that has no shader and no dynamic picture, as the stand-in device of a Windows run with no screen has none
+	d3d.fieldOfView = 75;
+	d3d.aspectRatio = (float)width / (float)height;
+	d3d.supportsShaders = false;
+	d3d.supportsDynamicTextures = false;
 
 	// What every renderer makes at its start, in the order Windows makes it, with no screen: the vertex declarations, the effects (each answers no: there is no shader here to make), the
 	// lists' buffers and the render lists. The pictures are made already, so none is asked of it (render_start.cpp; added 2026-12-15 for the AvP port)

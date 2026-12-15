@@ -679,7 +679,7 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 {
 	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
 	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
-	std::string const card = ReadSourceFile("win32/d3_func.cpp");
+	std::string const card = ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
 	std::string const body = ReadSourceFile("shaders/lightSkyBody.psh");
 	std::string const pulsar = ReadSourceFile("shaders/lightSkyPulsar.psh");
 	char const *const sunLines[] = {
