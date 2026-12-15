@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# run-x11-tests.sh: builds and runs the two tests of the game's X11 window layer, on Linux (Ubuntu, 32-bit gcc, libx11-dev:i386 and libgl-dev:i386).
+# Written 2026-12-15 for the AvP port (GL sub-MVP 1).
+#
+#   bash tests/linux/run-x11-tests.sh [folder of the third-party headers: AL/, enet/, fmt/ ...]
+#
+# x11_input_test needs no X server (the keyboard and the mouse, from events made by the test). x11_window_probe needs one (DISPLAY): it opens its window
+# UNMAPPED, so nothing is shown on any screen, and sends its own events to it from a second connection. Each prints "N ok, M failed"; this script says
+# the exit code of each and ends with 1 if either failed.
+set -u
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+third="${1:-}"
+out="${TMPDIR:-/tmp}/avp-x11-tests-$$"
+mkdir -p "$out"
+
+inc=""
+for d in 3dc 3dc/video 3dc/avp 3dc/avp/support 3dc/avp/win95 3dc/avp/win95/frontend 3dc/avp/win95/gadgets 3dc/include 3dc/win95 win32 \
+	dependencies/libbinkdec/include dependencies/libsmackerdec/include posix/include posix; do
+	inc="$inc -I$root/$d"
+done
+[ -n "$third" ] && inc="$inc -I$third"
+
+# the same settings as CMakeLists.txt: 32-bit, SSE2, unsigned char, no fused multiply-add, 64-bit files and times
+flags="-std=gnu++17 -m32 -msse2 -mfpmath=sse -funsigned-char -ffp-contract=off -w -DNDEBUG -DUSE_OPENAL -DUSE_NULL_RENDERER -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64"
+
+status=0
+
+echo "== x11_input_test"
+g++ $flags $inc "$root/tests/linux/x11_input_test.cpp" "$root/posix/platform_input_x11.cpp" -o "$out/x11_input_test" || { echo "x11_input_test did not build"; exit 1; }
+"$out/x11_input_test" || status=1
+
+echo "== x11_window_probe"
+g++ $flags $inc "$root/tests/linux/x11_window_probe.cpp" "$root/posix/platform_window_x11.cpp" "$root/posix/platform_window_x11_game.cpp" \
+	"$root/posix/platform_input_x11.cpp" "$root/tests/linux/x11_probe_helpers.cpp" -lX11 -lGL -o "$out/x11_window_probe" || { echo "x11_window_probe did not build"; exit 1; }
+"$out/x11_window_probe" || status=1
+
+rm -rf "$out"
+exit $status

@@ -1,0 +1,82 @@
+// platform_x11.h: what the three X11 files say to each other, and to the renderer. Written 2026-12-15 for the AvP port (the first window of the Linux
+// game: X11 and GLX, libX11 and libGL only).
+//
+// The window is made in posix/platform_window_x11.cpp, which knows X11 and OpenGL and nothing of the game (it also gives the renderer 3dc/platform_gl.h's names). It hands the game's side what happened to the
+// window as plain events (X11Event below), and nothing here names an X11 or a Windows type, so the game's files (which have Windows' names for their own
+// things) never meet X11's names (Bool, Status, None, Window ...), which clash with them. posix/platform_window_x11_game.cpp is the game's side of the window
+// (hWndMain, the message pump, ChangeWindowsSize ...), and posix/platform_input_x11.cpp the game's side of the keyboard and the mouse.
+//
+// WHAT COMES FROM OUTSIDE IS NOT TRUSTED (Tao 3). Every number in an event was checked in platform_window_x11.cpp before it was made: a key code is one a
+// keyboard has (8 to 255), a button is 1 to 9, a position and a size are inside what X11's protocol can say and what the game can use. The game's side
+// checks again whatever it uses to index an array.
+
+#ifndef PLATFORM_X11_H
+#define PLATFORM_X11_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+enum X11EventKind
+{
+	kX11Key,           // code: X11's key code (8 to 255); down
+	kX11Character,     // code: the letter typed (1 to 127); x: the key code it came from
+	kX11Button,        // code: the button (1 to 9: 1 left, 2 middle, 3 right, 4 and 5 the wheel, 8 and 9 the side buttons); down
+	kX11Motion,        // x, y: where the pointer is in the window
+	kX11PointerLeft,   // the pointer left the window: the next motion starts again from nowhere
+	kX11Focus,         // down: the window has the keyboard now, or not
+	kX11Resized,       // x, y: the window's new width and height (1 to 16384)
+	kX11CloseAsked     // the window is being closed (the window manager's close, or the window gone)
+};
+
+struct X11Event
+{
+	X11EventKind kind;
+	unsigned int code;
+	int x;
+	int y;
+	bool down;
+};
+
+// The most a window can be wide or high, and the least: what the game's pictures can use, and what X11's 16-bit sizes hold
+int const kX11MostWindowSide = 16384;
+int const kX11LeastWindowSide = 64;
+
+// ---- The window (platform_window_x11.cpp)
+
+// Opens a window width x height with an OpenGL (GLX) context on it, made current. show false leaves it unmapped: it is drawn to and nothing of it reaches
+// a screen (a run with no screen, or a test). The title is the window's name. False if it can't be done: X11Window_Why says why in words.
+bool X11Window_Open(int width, int height, bool show, const char *title);
+const char *X11Window_Why(void);
+
+bool X11Window_IsOpen(void);
+
+// The window's number as X11 gives it, 0 when there is none. The game's hWndMain is made from it.
+unsigned long X11Window_Id(void);
+
+// The next thing that happened to the window, or false when nothing is waiting now. Never waits.
+bool X11Window_NextEvent(X11Event *event);
+
+// Asks for the window to be this size (a size out of range is held to the range). Never shows a window that was opened unmapped.
+void X11Window_Resize(int width, int height);
+
+// (What the renderer asks of the window, the swap and the size, is in 3dc/platform_gl.h, under names that are the same on every system.)
+
+// Closes the window, the context and the connection to X11, each once. Safe to call again, and when nothing was opened.
+void X11Window_Close(void);
+
+// ---- The keyboard and the mouse (platform_input_x11.cpp), told by the game's side of the window what X11 said
+
+// A key went down or up. A key code that no keyboard has, or a key the game has no name for, is left out.
+void X11Input_Key(unsigned int x11KeyCode, bool down);
+
+// A mouse button went down or up (X11's numbers, 1 to 9). The wheel's buttons are the window side's: a turn of the wheel is not held down.
+void X11Input_Button(unsigned int button, bool down);
+
+// The game's key (KEY_ID, platform.h) for an X11 key code: the key's place on a keyboard, not what its layout calls it, as DirectInput's scan codes were
+// in 1999; -1 for a key the game has none for, and for a code out of range.
+int X11Input_GameKeyOfKeyCode(unsigned int x11KeyCode);
+
+// The window has no keyboard now (or the game stops): every key and button is let go
+void X11Input_LetGoOfEverything(void);
+
+#endif

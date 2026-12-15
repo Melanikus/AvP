@@ -61,6 +61,18 @@ set(AVP_THIRD_PARTY_INCLUDE "" CACHE PATH "Folder with the third-party headers (
 
 # The paths in the lists are from the top of the repository
 # The portable files, and the Linux body of each platform interface (posix/), which the Windows project never names
+# THE WINDOW. By default the game is headless: it has no window, and no key is down (posix/platform_window_posix.cpp, posix/platform_input_headless.cpp).
+# -DAVP_WINDOW_X11=ON builds the game with a real window instead, made with X11 and OpenGL's GLX and nothing else (libX11 and libGL, the system's own): the
+# window and its events (platform_window_x11.cpp), the game's side of it (platform_window_x11_game.cpp: hWndMain, the message pump, the mouse's movement) and
+# the keyboard and mouse (platform_input_x11.cpp). Written 2026-12-15 for the AvP port (GL sub-MVP 1). The headless build is exactly what it was with the
+# option off.
+option(AVP_WINDOW_X11 "Build the game's window with X11 and GLX (libX11 and libGL) in place of the headless window and input" OFF)
+
+if(AVP_WINDOW_X11)
+	list(REMOVE_ITEM AVP_SOURCES_POSIX posix/platform_window_posix.cpp posix/platform_input_headless.cpp)
+	list(APPEND AVP_SOURCES_POSIX posix/platform_input_x11.cpp posix/platform_window_x11.cpp posix/platform_window_x11_game.cpp)
+endif()
+
 set(AVP_PORTABLE_FILES ${AVP_SOURCES_PORTABLE} ${AVP_SOURCES_POSIX})
 list(TRANSFORM AVP_PORTABLE_FILES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
 
@@ -110,6 +122,11 @@ target_compile_options(avp_portable PRIVATE -w)
 # the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
 add_executable(avp_headless)
 target_link_libraries(avp_headless PRIVATE avp_portable pthread dl m)
+
+if(AVP_WINDOW_X11)
+	# the 32-bit libX11 and libGL (libx11-dev:i386 and libgl-dev:i386 on Ubuntu); the linker finds them for -m32
+	target_link_libraries(avp_headless PRIVATE X11 GL)
+endif()
 target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
 
