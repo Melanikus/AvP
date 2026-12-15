@@ -5,9 +5,10 @@
 // writes in: blue, green, red, alpha for 32 bits a pixel), and the OpenGL texture they are sent to when the game unlocks them. It knows nothing of the game's
 // own types, so a test can try it on its own (tests/gl_picture_test.cpp).
 //
-// ONLY OPENGL 1.1. glGenTextures, glBindTexture, glTexImage2D, glTexParameteri, glDeleteTextures and the two that ask. A size has to be a power of two there, so
+// CORE PROFILE 3.3, and only what OpenGL 1.1 already had: glGenTextures, glBindTexture, glTexImage2D, glTexParameteri(v), glDeleteTextures and the ones that ask. No luminance
+// format (a grey is GL_R8 with a swizzle), no clamp (GL_CLAMP_TO_EDGE), no texture environment. A size has to be a power of two there, so
 // a picture is made at the next power of two that holds what was asked for, and says so (RealWidth, RealHeight), as Direct3D's does when a card wants it. The
-// three formats the game uses: 32 bits (blue, green, red, alpha), 16 bits (alpha 1, red 5, green 5, blue 5) and 8 bits (one grey).
+// three formats the game uses: 32 bits (blue, green, red, alpha), 16 bits (alpha 1, red 5, green 5, blue 5; sent as 32) and 8 bits (one grey, sent as one red that samples as grey).
 //
 // WHAT COMES IN IS CHECKED (Tao 3). The sizes, the bits and the number of smaller copies come from the level's own files. Each is held to a range before
 // anything is made, and the whole of what it would take is worked out in 64 bits and held to a sum, so no number from a file can make a picture that does

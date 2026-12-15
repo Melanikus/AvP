@@ -4,9 +4,10 @@
 // WHAT IS USED. opengl32.dll from the Windows SDK, and the Khronos header in dependencies/khronos-opengl (glcorearb.h, for the types and the names of the
 // functions of OpenGL 1.0 and 1.1 that this file calls). Nothing else.
 //
-// WHICH CONTEXT. The driver's ordinary one, which is a COMPATIBILITY context at the newest version the driver has (the fixed-function calls of OpenGL 1.1,
-// glVertexPointer and glLoadMatrixf among them, work in it, and the first renderer draws with them). A core profile context has none of those; it
-// comes back, through wglCreateContextAttribsARB (wglext.h, in the same folder), when the renderer's shaders do.
+// WHICH CONTEXT. A CORE PROFILE 3.3 one ("Let's not do 1995 opengl": no fixed pipeline, shaders and buffers only). Windows makes a window's pixel format once, and the function that
+// makes a core profile context is only found through a context. So the window's format is set, an ordinary context is made on it to ask the driver for that function
+// (wglCreateContextAttribsARB, wglext.h in the same folder), the core 3.3 context is made on the same window, and the ordinary one is let go. A driver that won't give a
+// core 3.3 context is refused: nothing is left made, and the log says so; there is no older context to fall back on.
 
 #define GL_GLEXT_PROTOTYPES 1
 #include "platform_gl.h"
@@ -15,6 +16,7 @@
 #include "logstring.h"
 
 #include <GL/glcorearb.h>
+#include <GL/wglext.h>
 
 #include <stdio.h>
 #include <string>
@@ -112,15 +114,50 @@ bool PlatformGL_MakeContext(void)
 		return false;
 	}
 
-	HGLRC const made = wglCreateContext(dc);
+	// the driver's ordinary context, only to find the function that makes the core profile one
+	HGLRC const ordinary = wglCreateContext(dc);
 
-	if (!made || !wglMakeCurrent(dc, made))
+	if (!ordinary || !wglMakeCurrent(dc, ordinary))
 	{
 		LogErrorString("OpenGL: the driver won't make a context");
 
-		if (made)
+		if (ordinary)
 		{
-			wglDeleteContext(made);
+			wglDeleteContext(ordinary);
+		}
+
+		ReleaseDC(hWndMain, dc);
+		return false;
+	}
+
+	PFNWGLCREATECONTEXTATTRIBSARBPROC const makeCore = (PFNWGLCREATECONTEXTATTRIBSARBPROC)wglGetProcAddress("wglCreateContextAttribsARB");
+	HGLRC core = NULL;
+
+	if (makeCore)
+	{
+		int const wishes[] =
+		{
+			WGL_CONTEXT_MAJOR_VERSION_ARB, 3,
+			WGL_CONTEXT_MINOR_VERSION_ARB, 3,
+			WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
+			0
+		};
+
+		core = makeCore(dc, NULL, wishes);
+	}
+
+	// the ordinary one has done what it was made for
+	wglMakeCurrent(NULL, NULL);
+	wglDeleteContext(ordinary);
+
+	if (!core || !wglMakeCurrent(dc, core))
+	{
+		LogErrorString(makeCore ? "OpenGL: this driver won't give a core profile 3.3 context, and the game draws with nothing older"
+			: "OpenGL: this driver has no way to make a core profile context (no wglCreateContextAttribsARB), and the game draws with nothing older");
+
+		if (core)
+		{
+			wglDeleteContext(core);
 		}
 
 		ReleaseDC(hWndMain, dc);
@@ -129,8 +166,8 @@ bool PlatformGL_MakeContext(void)
 
 	window = hWndMain;
 	windowDC = dc;
-	context = made;
-	LogString("OpenGL: a compatibility context on the game's window: version " + DriverWords(GL_VERSION) + ", made by " + DriverWords(GL_VENDOR) + ", on " + DriverWords(GL_RENDERER));
+	context = core;
+	LogString("OpenGL: a core profile 3.3 context on the game's window: version " + DriverWords(GL_VERSION) + ", made by " + DriverWords(GL_VENDOR) + ", on " + DriverWords(GL_RENDERER));
 	return true;
 }
 
