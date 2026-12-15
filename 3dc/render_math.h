@@ -11,8 +11,11 @@
 //     function it is named after. So the Windows game is exactly what it was: the same library, the same numbers.
 //   * Without USE_D3D9 (the Linux build) the types are plain structs with the same memory layout, and the functions are in render_math.cpp, written out in plain C++
 //     with nothing but the C maths library. Nothing there is Windows', Direct3D's or X11's.
-// The two give the same numbers, to the last bit, wherever the order of the sums is the same; tests/render_math (the "same inputs through D3DX and through ours" test)
-// says how far apart they are, and where, if they are.
+// The two give the same numbers, to the last bit: D3DX was run on Windows for 1000 inputs of each function, and ours (built with gcc on Linux) gives every one of them,
+// for all twelve (tests/render_math_test.cpp reads D3DX's answers from tests/render_math/golden-d3dx9_43.txt and counts). Three of the functions (R_Vec3Normalize,
+// R_PlaneNormalize, R_Vec3TransformCoord) start from the CPU's own estimate of a reciprocal, as D3DX does, and that estimate differs a little between makers of CPUs: on
+// a CPU that estimates as the one that made the file they are D3DX's to the bit, and on another they are at most a few floats from it. render_math.cpp says how each
+// function reaches D3DX's numbers (a sum added in another order than left to right, a quotient taken in double precision).
 //
 // THE LAYOUT, which every renderer's shader constants and every file of the game's own relies on, is D3D's: ROW-MAJOR, LEFT-HANDED, ROW VECTORS. A matrix is 16 floats
 // in the order _11 _12 _13 _14 _21 ... _44; a point is a row (x, y, z, 1) and is carried over by multiplying it from the left, x' = x*_11 + y*_21 + z*_31 + _41;
@@ -22,8 +25,8 @@
 // NOT HERE: the other D3DX, which is not maths: D3DXSave*, D3DXCompileShader* and the constant tables, D3DXIFF_* and D3DXCreateTexture*. Those belong to each renderer.
 //
 // What a function does with a value that has no good answer is what D3DX does, measured with D3DX itself: a vector or plane of no length normalizes to zeros, a
-// point carried to w = 0 comes out as zeros, and a NaN goes through as NaN. A null pointer is the caller's bug that D3DX crashes on; here it is a no-op that
-// answers NULL (or 0 for a number), so a mistake in the game's own code is not made into a crash.
+// point carried to w = 0 comes out as not-a-number, and a not-a-number goes through as not-a-number. A null pointer is the caller's bug that D3DX crashes on; here
+// it is a no-op that answers NULL (or 0 for a number), so a mistake in the game's own code is not made into a crash.
 
 #ifndef RENDER_MATH_H
 #define RENDER_MATH_H

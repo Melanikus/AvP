@@ -87,15 +87,19 @@ foreach(window headless x11)
 	add_library(avp_window_${window} OBJECT ${window_files})
 endforeach()
 
-# The renderer that draws with OpenGL (AVP_SOURCES_RENDERER_GL) is an object library of its own too, and only avp_gl links it
-set(renderer_gl_files ${AVP_SOURCES_RENDERER_GL})
-list(TRANSFORM renderer_gl_files PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
-foreach(file IN LISTS renderer_gl_files)
-	if(NOT EXISTS "${file}")
-		message(FATAL_ERROR "cmake/avp_sources.cmake names ${file}, which isn't there")
-	endif()
+# The renderers are object libraries of their own too: the one that draws with OpenGL (AVP_SOURCES_RENDERER_GL), which only avp_gl links, and the buffers of
+# the one that draws nothing (AVP_SOURCES_RENDERER_NULL), which only avp_headless links
+foreach(renderer gl null)
+	string(TOUPPER ${renderer} RENDERER_NAME)
+	set(renderer_files ${AVP_SOURCES_RENDERER_${RENDERER_NAME}})
+	list(TRANSFORM renderer_files PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+	foreach(file IN LISTS renderer_files)
+		if(NOT EXISTS "${file}")
+			message(FATAL_ERROR "cmake/avp_sources.cmake names ${file}, which isn't there")
+		endif()
+	endforeach()
+	add_library(avp_renderer_${renderer} OBJECT ${renderer_files})
 endforeach()
-add_library(avp_renderer_gl OBJECT ${renderer_gl_files})
 
 function(avp_apply_game_settings target)
 	# The same folders as AvP.vcxproj:184, in the same order
@@ -132,14 +136,14 @@ function(avp_apply_game_settings target)
 	target_compile_options(${target} PRIVATE -w)
 endfunction()
 
-foreach(library avp_portable avp_window_headless avp_window_x11 avp_renderer_gl)
+foreach(library avp_portable avp_window_headless avp_window_x11 avp_renderer_gl avp_renderer_null)
 	avp_apply_game_settings(${library})
 endforeach()
 
 # ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
 # the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
 add_executable(avp_headless)
-target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless pthread dl m)
+target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_null pthread dl m)
 
 target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
