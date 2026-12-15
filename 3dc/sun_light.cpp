@@ -2420,7 +2420,11 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	float const share = clearShare + (1.0f - clearShare) * air.shadeMore * SunSums::Twilight(placeHeight);
 	// under a lattice the rays go out as the sun gets low (sun_light.h, HOW THICK A LATTICE IS); the mirror kind has no rays to lose
 	bool const underALattice = SunSums::AirIsALattice(SunSums::AirOf(AirInUse()));
-	float const leftByTheLattice = (underALattice && !latticeMirror) ? SunSums::LeftByTheLattice(placeHeight, ThicknessNow()) : 1.0f;
+	// A SHIP HAS NO AIR ROUND IT (A SHIP AS THE HOME HAS NO HORIZON), so the lattice of the record's home body is not round it: what a lattice does to the
+	// light (the rays gone as the star sinks, the disc a mirror one takes away, the glow it dims, its thickness) is for a world under it only. The star
+	// still reads as wide as that world's lattice makes it (underALattice, below): the ship goes round a world that sits that much closer to its star
+	bool const inALattice = underALattice && HomeShipNow() < 0;
+	float const leftByTheLattice = (inALattice && !latticeMirror) ? SunSums::LeftByTheLattice(placeHeight, ThicknessNow()) : 1.0f;
 	float const rays = SunSums::DirectLeft(placeHeight) * air.raysKept * (1.0f - share) * leftByTheLattice;
 	float ofTheSky = 0.0f, ofBoth = 0.0f;
 	// A BLACK HOLE LIGHTS NOTHING (ruled 2026-12-06: "blackholes light up nothing", always). Its pass still runs, so the hole and its gas
@@ -2510,11 +2514,10 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// the disc and its glow go out with the rays, but more slowly, as an eye would still see them; under a mirror there is no
 		// disc, only a brighter patch of cloud where the star is
 		// the disc is not faded here or in the shader (sunPass.fxh, NO FADE ON THE STAR): only the horizon and the banks hide it
-		float const discLeft = latticeMirror && underALattice ? 0.0f : 1.0f;
+		float const discLeft = latticeMirror && inALattice ? 0.0f : 1.0f;
 
-		// a ship has no air round it, so no lattice round the star it sees (A SHIP AS THE HOME HAS NO HORIZON: no ground and no air), whatever air the
-		// record's home body has (AirInUse): that body's lattice is not the ship's
-		skyLook[20] = (underALattice && !latticeMirror && !fromAShip) ? ThicknessNow() : 0.0f;
+		// no lattice round the star a ship sees, whatever air the record's home body has (AirInUse): that body's lattice is not the ship's (inALattice)
+		skyLook[20] = (inALattice && !latticeMirror) ? ThicknessNow() : 0.0f;
 
 		// what the cargo does in the sky besides its colour, for the shader (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR)
 		{
@@ -2561,7 +2564,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		skyLook[SunSums::kSkyLookHole + 1] = holeAsked ? SunSums::kHoleTilt : 0.0f;
 		skyLook[SunSums::kSkyLookHole + 2] = (holeAsked && AirColourLeft() <= 0.0f) ? SunSums::kHoleNightBrighter : 0.0f;
 		skyLook[SunSums::kSkyLookHole + 3] = holeAsked ? SunSums::kHoleBends : 0.0f;
-		float const glowLeft = latticeMirror && underALattice ? 0.35f : powf(leftByTheLattice, 0.2f);
+		float const glowLeft = latticeMirror && inALattice ? 0.35f : powf(leftByTheLattice, 0.2f);
 		// THE GLARE ROUND THE CRESCENT (asked for 2026-12-08: "they see the this 'aura'"): as a body starts to cover a star system's sun, the
 		// glow round the sun's middle fades out (EclipseSums::GlowKept), and the covering body's pass draws a glare round what is left of the
 		// disc instead (lightSkyBody.psh, THE GLARE), which fades in as this fades out
