@@ -2511,12 +2511,14 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// the disc is not faded here or in the shader (sunPass.fxh, NO FADE ON THE STAR): only the horizon and the banks hide it
 		float const discLeft = latticeMirror && underALattice ? 0.0f : 1.0f;
 
-		skyLook[20] = (underALattice && !latticeMirror) ? ThicknessNow() : 0.0f;
+		// a ship has no air round it, so no lattice round the star it sees (A SHIP AS THE HOME HAS NO HORIZON: no ground and no air), whatever air the
+		// record's home body has (AirInUse): that body's lattice is not the ship's
+		skyLook[20] = (underALattice && !latticeMirror && !fromAShip) ? ThicknessNow() : 0.0f;
 
 		// what the cargo does in the sky besides its colour, for the shader (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR)
 		{
 			SunSums::CargoEffects const &does = SunSums::EffectsOf(SunSums::AirOf(AirInUse()).name);
-			float const shows = CargoShows();
+			float const shows = fromAShip ? 0.0f : CargoShows();   // no lattice round a ship, so nothing of its cargo
 
 			skyLook[21] = does.iridescence * shows;
 			skyLook[22] = does.sparkle * shows;
