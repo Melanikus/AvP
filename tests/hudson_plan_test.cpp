@@ -2129,6 +2129,8 @@ static void TestTourAndSharedMachine()
 	Check(HudsonPlan_Read("-hudson level=a frames=1 size=640x480", &plan) == 0 && plan.width == 640 && plan.height == 480 && plan.sizeAsked, "and, for the HUD's pictures, 640x480");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 size=1024x768", &plan) == 0 && plan.width == 1024 && plan.height == 768, "and 1024x768");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 size=3440x1440", &plan) == 0 && plan.width == 3440 && plan.height == 1440, "and 3440x1440");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 size=320x240", &plan) == 0 && plan.width == 320 && plan.height == 240 && plan.sizeAsked, "and 320x240, for a film of a whole level in the film file's 2 GB");
+	Refused("-hudson level=a frames=1 size=320x241", kHudsonRefusedSizeUnknown);
 	Refused("-hudson level=a frames=1 size=3440x1080", kHudsonRefusedSizeUnknown);
 	Refused("-hudson level=a frames=1 size=640x4800", kHudsonRefusedSizeUnknown);
 	Check(HudsonPlan_SizeFits(1920, 1080, 2560, 1440), "1920x1080 fits on a 2560x1440 screen");

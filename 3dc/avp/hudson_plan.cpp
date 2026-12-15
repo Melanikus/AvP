@@ -295,7 +295,7 @@ const char *const kHudsonRefusedVisionUnknown = "vision= isn't check";
 const char *const kHudsonRefusedVisionWithoutRooms = "vision= means nothing without rooms=";
 const char *const kHudsonRefusedVisionWithoutPictures = "vision= reads the pictures only perpixel, normals and relief draw, so it needs lighting= to say one of them";
 const char *const kHudsonRefusedVisionWithoutViews = "vision= looks once in each view he holds still for, so it doesn't go with compare=, strategy=, combat=, nav= or route=";
-const char *const kHudsonRefusedSizeUnknown = "size= isn't 640x480, 1024x768, 1280x720, 1600x900, 1920x1080, 2560x1440 or 3440x1440";
+const char *const kHudsonRefusedSizeUnknown = "size= isn't 320x240, 640x480, 1024x768, 1280x720, 1600x900, 1920x1080, 2560x1440 or 3440x1440";
 const char *const kHudsonRefusedShowNotYes = "show= can only be yes";
 const char *const kHudsonRefusedShowWithoutSharing = "show=yes takes the focus, so it needs machine=shared, a run whose timings mean nothing";
 const char *const kHudsonRefusedMachineUnknown = "machine= isn't alone or shared";
@@ -3131,42 +3131,30 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 
 			// A short list of whole words, and not two numbers to read, because nothing on the command line is believed, and these are the only sizes anyone has a use for.
 			// 640x480, 1024x768 and 3440x1440 are for the HUD's pictures: the screen it was made for, the one whose look the HUD keeps, and an ultrawide.
-			if (WordIs(value, valueLength, "1280x720"))
+			// 320x240 is for a long film: a raw film on Linux stops at 2 GB (kHudsonVideoMostBytes), and a whole level of a play run at 30 pictures a second only fits at this size.
+			// A table and not a chain of else ifs: the chain of words around this one is as deep as the compiler allows (C1061), so one more else if would not build.
+			static const struct
 			{
-				plan->width = 1280;
-				plan->height = 720;
+				const char *word;
+				int width;
+				int height;
 			}
-			else if (WordIs(value, valueLength, "1600x900"))
+			kSizes[] = { { "1280x720", 1280, 720 }, { "1600x900", 1600, 900 }, { "1920x1080", 1920, 1080 }, { "2560x1440", 2560, 1440 }, { "640x480", 640, 480 },
+				{ "1024x768", 1024, 768 }, { "3440x1440", 3440, 1440 }, { "320x240", 320, 240 } };
+			bool sizeKnown = false;
+
+			for (const auto &known : kSizes)
 			{
-				plan->width = 1600;
-				plan->height = 900;
+				if (WordIs(value, valueLength, known.word))
+				{
+					plan->width = known.width;
+					plan->height = known.height;
+					sizeKnown = true;
+					break;
+				}
 			}
-			else if (WordIs(value, valueLength, "1920x1080"))
-			{
-				plan->width = 1920;
-				plan->height = 1080;
-			}
-			else if (WordIs(value, valueLength, "2560x1440"))
-			{
-				plan->width = 2560;
-				plan->height = 1440;
-			}
-			else if (WordIs(value, valueLength, "640x480"))
-			{
-				plan->width = 640;
-				plan->height = 480;
-			}
-			else if (WordIs(value, valueLength, "1024x768"))
-			{
-				plan->width = 1024;
-				plan->height = 768;
-			}
-			else if (WordIs(value, valueLength, "3440x1440"))
-			{
-				plan->width = 3440;
-				plan->height = 1440;
-			}
-			else
+
+			if (!sizeKnown)
 			{
 				return kHudsonRefusedSizeUnknown;
 			}
