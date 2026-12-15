@@ -105,6 +105,12 @@ static bool const theWindowIsShown = (Headless = false, true);
 	X(PFNGLBINDBUFFERPROC, BindBuffer) \
 	X(PFNGLBUFFERDATAPROC, BufferData) \
 	X(PFNGLBUFFERSUBDATAPROC, BufferSubData) \
+	X(PFNGLMAPBUFFERRANGEPROC, MapBufferRange) \
+	X(PFNGLUNMAPBUFFERPROC, UnmapBuffer) \
+	X(PFNGLFENCESYNCPROC, FenceSync) \
+	X(PFNGLCLIENTWAITSYNCPROC, ClientWaitSync) \
+	X(PFNGLDELETESYNCPROC, DeleteSync) \
+	X(PFNGLFINISHPROC, Finish) \
 	X(PFNGLGENVERTEXARRAYSPROC, GenVertexArrays) \
 	X(PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays) \
 	X(PFNGLBINDVERTEXARRAYPROC, BindVertexArray) \
@@ -204,6 +210,12 @@ namespace
 	};
 }
 
+namespace
+{
+	// How many copies on the card a buffer the game fills again has (THE COPIES ON THE CARD, below): the card may be this many frames behind
+	const uint32_t kCardCopies = 3;
+}
+
 struct RendererThing
 {
 	// A BUFFER (VertexBuffer, IndexBuffer). Its bytes, as the game wrote them: every draw's numbers are checked against these. OpenGL's copy is
@@ -218,6 +230,14 @@ struct RendererThing
 	size_t unsentTo = 0;
 	uint64_t serial = 0;
 
+	// Its copies on the card (THE COPIES ON THE CARD, below): how many, which one the draws read now, the card's buffer's size in bytes (all the
+	// copies), the frame a draw last read each copy in (0: never), and whether the copy now has to be written the waited-for way until it moves on.
+	uint32_t copies = 1;
+	uint32_t copy = 0;
+	uint64_t cardBytes = 0;
+	uint64_t lastFrame[kCardCopies] = {};
+	bool mustWait = false;
+
 	// A LAYOUT (VertexDeclaration). Its elements, copied, because VertexDeclaration::Create forgets its own copy once this says yes. Its vertex
 	// array object is made at its first draw (corners), and points at one buffer at one stride (readsSerial, readsStride) until a draw needs another.
 	std::vector<vertexElement> layout;
@@ -227,6 +247,9 @@ struct RendererThing
 	// and the buffers it reads its second and third streams from (R_SetVertexStream), by serial and stride; index 0 is not used
 	uint64_t readsExtraSerial[3] = { 0, 0, 0 };
 	uint32_t readsExtraStride[3] = { 0, 0, 0 };
+	// and which copy of each it points at (THE COPIES ON THE CARD)
+	uint32_t readsCopy = 0;
+	uint32_t readsExtraCopy[3] = { 0, 0, 0 };
 
 	// A SHADER. OpenGL's compiled shader, its file's name, and its numbers in the game's order (THE RULES FOR A GLSL FILE). changes counts every
 	// number set, so a program knows when it has to send them again.
@@ -255,10 +278,12 @@ namespace
 		kNoBuffers,        // no corners, index numbers or layout set
 		kNumberOutside,    // an index number outside its buffer, or a corner outside its own
 		kNotOnTheCard,     // the card couldn't make a buffer or a vertex array
+		kOutsideTheCopy,   // a place outside the card's copy of a buffer (THE COPIES ON THE CARD): never, unless this file is wrong
 		kRefusalKinds
 	};
 
-	const char *const kRefusalWords[kRefusalKinds] = { "no shader pair that links", "no buffers set", "a number outside its buffer", "not made on the card" };
+	const char *const kRefusalWords[kRefusalKinds] = { "no shader pair that links", "no buffers set", "a number outside its buffer", "not made on the card",
+		"a place outside the card's copy" };
 	unsigned long refused[kRefusalKinds] = {};
 
 	RendererThing *MakeThing()
@@ -280,12 +305,139 @@ namespace
 		}
 	}
 
-	// OpenGL's copy of a buffer, made the first time a draw needs it, with all of its bytes still to be sent
+	// ---- THE COPIES ON THE CARD (added 2026-12-15 for the AvP port; kept on its own branch until a measure says it is worth it) ----
+	// The game fills its lists' buffers again every frame, while the card may still be drawing the frame before from them. Writing bytes a draw
+	// has yet to read makes the driver wait for that draw, or copy the buffer behind the game's back, and some drivers pay for that at every send
+	// (Mesa's driver for Direct3D 12 is the one this was written for). So a buffer the game fills again (made dynamic) has kCardCopies copies on
+	// the card, one after the other in one OpenGL buffer. Each time the game unlocks it, it moves on to its next copy, which the draws last read
+	// kCardCopies unlocks ago. A fence after each frame (FlipBuffers) says when the card has finished that frame, and a copy is taken only when
+	// the frame that last read it is finished. Inside its copy a buffer is only written past what the frame's draws have read (SendWhatIsNew),
+	// so the driver is told not to wait (GL_MAP_UNSYNCHRONIZED_BIT). When the next copy can't be taken (the game unlocks a buffer more than
+	// kCardCopies - 1 times in one frame, when a list fills, or a wait fails), the buffer stays in the copy it has and is written the old way,
+	// which OpenGL waits for, until it next moves on. Every place given to the card is checked to lie inside the card's buffer (PlaceOnTheCard).
+	uint64_t frameNow = 1;   // the frame being drawn: FlipBuffers counts it on
+
+	struct FrameFence
+	{
+		GLsync fence = 0;
+		uint64_t frame = 0;   // the frame it was put after (0: none)
+	};
+
+	FrameFence frameFences[kCardCopies];   // the last kCardCopies frames' fences
+	bool toldOutsideTheCopy = false;
+	bool toldWaitFailed = false;
+
+	// Waits for the card to finish all it was asked before the fence. False when that can't be known: the wait failed, or took more than 5 seconds.
+	bool WaitForTheCard(GLsync fence)
+	{
+		for (int second = 0; second < 5; second++)
+		{
+			GLenum const answer = gl.ClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);
+
+			if (answer == GL_ALREADY_SIGNALED || answer == GL_CONDITION_SATISFIED)
+			{
+				return true;
+			}
+
+			if (answer != GL_TIMEOUT_EXPIRED)
+			{
+				break;
+			}
+		}
+
+		if (!toldWaitFailed)
+		{
+			toldWaitFailed = true;
+			LogString("The OpenGL renderer couldn't wait for the card to finish a frame, so its buffers are written the waited-for way for now (said once)");
+		}
+
+		return false;
+	}
+
+	// A buffer's copy is free to be written without a wait: no draw of a frame the card may still be drawing reads it
+	bool CopyIsFree(RendererThing const &thing, uint32_t copy)
+	{
+		if (copy >= kCardCopies)
+		{
+			return false;
+		}
+
+		uint64_t const lastRead = thing.lastFrame[copy];
+
+		if (lastRead == 0)
+		{
+			return true;   // never read
+		}
+
+		if (lastRead >= frameNow)
+		{
+			return false;   // read in this frame, which the card hasn't even been given whole yet
+		}
+
+		for (uint32_t i = 0; i < kCardCopies; i++)
+		{
+			if (frameFences[i].frame == lastRead)
+			{
+				return frameFences[i].fence && WaitForTheCard(frameFences[i].fence);
+			}
+		}
+
+		// its frame's fence was waited for before it was let go (FlipBuffers), so that frame is finished
+		return true;
+	}
+
+	// Where bytes from to from + length of a buffer lie in the card's buffer now, in the copy the draws read: checked to lie inside the buffer's
+	// own bytes and inside the card's buffer (Tao 1: the card would read or write past its end). False, said once, when they don't.
+	bool PlaceOnTheCard(RendererThing const &thing, uint64_t from, uint64_t length, uint64_t &place)
+	{
+		uint64_t const one = thing.bytes.size();
+
+		// copy is less than copies (at most kCardCopies) and one is a buffer's size, so the sum can't wrap
+		if (thing.copy < thing.copies && thing.copies <= kCardCopies && from <= one && length <= one - from && (uint64_t)thing.copy * one + from + length <= thing.cardBytes)
+		{
+			place = (uint64_t)thing.copy * one + from;
+			return true;
+		}
+
+		if (!toldOutsideTheCopy)
+		{
+			toldOutsideTheCopy = true;
+			LogString("The OpenGL renderer refused a draw: bytes " + std::to_string((unsigned long long)from) + " to " + std::to_string((unsigned long long)(from + length)) + " of copy " +
+				std::to_string(thing.copy) + " of " + std::to_string(thing.copies) + " of a buffer of " + std::to_string((unsigned long long)one) + " bytes are not inside the card's " +
+				std::to_string((unsigned long long)thing.cardBytes) + " (said once)");
+		}
+
+		return false;
+	}
+
+	// A draw reads the buffer's copy now, in this frame
+	void NoteReadNow(RendererThing &thing)
+	{
+		if (thing.copy < kCardCopies)
+		{
+			thing.lastFrame[thing.copy] = frameNow;
+		}
+	}
+
+	// OpenGL's copy of a buffer, made the first time a draw needs it, with all of its bytes still to be sent. A buffer the game fills again gets
+	// kCardCopies copies (THE COPIES ON THE CARD), when their sum is a size OpenGL can be asked for; one it fills once gets one.
 	bool MakeTheCardsCopy(RendererThing &thing)
 	{
 		if (thing.buffer)
 		{
 			return true;
+		}
+
+		uint64_t const one = thing.bytes.size();
+
+		thing.copies = (thing.use == GL_DYNAMIC_DRAW && one > 0 && one <= (uint64_t)PTRDIFF_MAX / kCardCopies) ? kCardCopies : 1;
+		thing.copy = 0;
+		thing.cardBytes = 0;
+		thing.mustWait = false;
+
+		for (uint32_t c = 0; c < kCardCopies; c++)
+		{
+			thing.lastFrame[c] = 0;
 		}
 
 		gl.GenBuffers(1, &thing.buffer);
@@ -297,26 +449,73 @@ namespace
 
 		// GL_COPY_WRITE_BUFFER is a place to bind a buffer that changes nothing else: an index buffer bound to GL_ELEMENT_ARRAY_BUFFER would
 		// become part of whichever vertex array object is bound now
+		// the copies' buffer is GL_STREAM_DRAW, as in the measure that chose them: bytes written once and drawn a few times
+		thing.cardBytes = one * thing.copies;
 		gl.BindBuffer(GL_COPY_WRITE_BUFFER, thing.buffer);
-		gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)thing.bytes.size(), NULL, thing.use);
+		gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)thing.cardBytes, NULL, thing.copies > 1 ? GL_STREAM_DRAW : thing.use);
 		thing.unsentFrom = 0;
 		thing.unsentTo = thing.bytes.size();
 		return true;
 	}
 
-	// Sends OpenGL what the game has written since it last had it, up to byte upTo: the part a draw is about to read
-	void SendWhatIsNew(RendererThing &thing, size_t upTo)
+	// Sends OpenGL what the game has written since it last had it, up to byte upTo: the part a draw is about to read. It goes into the copy the
+	// draws read now (THE COPIES ON THE CARD): straight in, with no wait, when the copy is the buffer's own for this frame, else the waited-for
+	// way. False, with nothing sent, when the place isn't inside the card's buffer.
+	bool SendWhatIsNew(RendererThing &thing, size_t upTo)
 	{
 		if (thing.unsentFrom >= thing.unsentTo || thing.unsentFrom >= upTo)
 		{
-			return;
+			return true;
 		}
 
+		size_t from = thing.unsentFrom;
 		size_t const to = std::min(thing.unsentTo, std::min(upTo, thing.bytes.size()));
+		uint64_t place = 0;
+
+		if (to <= from)
+		{
+			return true;
+		}
+
+		if (!PlaceOnTheCard(thing, from, to - from, place))
+		{
+			return false;
+		}
 
 		gl.BindBuffer(GL_COPY_WRITE_BUFFER, thing.buffer);
-		gl.BufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)thing.unsentFrom, (GLsizeiptr)(to - thing.unsentFrom), thing.bytes.data() + thing.unsentFrom);
+
+		bool sent = false;
+
+		if (thing.copies > 1 && !thing.mustWait)
+		{
+			void *const into = gl.MapBufferRange(GL_COPY_WRITE_BUFFER, (GLintptr)place, (GLsizeiptr)(to - from), GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_INVALIDATE_RANGE_BIT);
+
+			if (into)
+			{
+				memcpy(into, thing.bytes.data() + from, to - from);
+
+				if (gl.UnmapBuffer(GL_COPY_WRITE_BUFFER) == GL_TRUE)
+				{
+					sent = true;
+				}
+				else
+				{
+					// OpenGL says the card's buffer was spoilt while it was mapped, and its bytes are undefined: all of this copy up to here is sent again,
+					// the waited-for way (0 to to lies inside the card's buffer, as from to to did)
+					thing.mustWait = true;
+					from = 0;
+					place -= (uint64_t)thing.unsentFrom;
+				}
+			}
+		}
+
+		if (!sent)
+		{
+			gl.BufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)place, (GLsizeiptr)(to - from), thing.bytes.data() + from);
+		}
+
 		thing.unsentFrom = to;
+		return true;
 	}
 
 	// The game has written bytes from to to: they are added to what OpenGL hasn't had yet
@@ -342,6 +541,10 @@ namespace
 		}
 
 		thing.buffer = 0;
+		thing.copies = 1;
+		thing.copy = 0;
+		thing.cardBytes = 0;
+		thing.mustWait = false;
 	}
 
 	// As Direct3D's Lock: a size of 0 means from the offset to the end. The bytes locked are noted, to be sent when the buffer is unlocked.
@@ -366,8 +569,27 @@ namespace
 			return false;
 		}
 
-		NoteWritten(*thing, thing->lockedFrom, thing->lockedTo);
 		isLocked = false;
+
+		// THE COPIES ON THE CARD: the next copy, when it is free. All of the buffer is then still to be sent to it, because that copy holds what the
+		// game wrote kCardCopies unlocks ago. When it isn't free, the buffer stays where it is and is written the waited-for way until it moves on.
+		if (thing->copies > 1 && thing->buffer && CanCallOpenGL())
+		{
+			uint32_t const next = (thing->copy + 1) % thing->copies;
+
+			if (CopyIsFree(*thing, next))
+			{
+				thing->copy = next;
+				thing->mustWait = false;
+				thing->unsentFrom = 0;
+				thing->unsentTo = thing->bytes.size();
+				return true;
+			}
+
+			thing->mustWait = true;
+		}
+
+		NoteWritten(*thing, thing->lockedFrom, thing->lockedTo);
 		return true;
 	}
 }
@@ -1660,6 +1882,7 @@ namespace
 		// the second and third stream, as set now: which buffer, at what stride
 		uint64_t extraSerial[3] = { 0, 0, 0 };
 		uint32_t extraStride[3] = { 0, 0, 0 };
+		uint32_t extraCopy[3] = { 0, 0, 0 };
 		bool extrasAreTheSame = true;
 
 		for (uint32_t stream = 1; stream <= 2; stream++)
@@ -1668,14 +1891,24 @@ namespace
 			{
 				extraSerial[stream] = setExtraStream[stream]->_vertexBuffer.vertexBuffer->serial;
 				extraStride[stream] = setExtraStream[stream]->_stride;
+				extraCopy[stream] = setExtraStream[stream]->_vertexBuffer.vertexBuffer->copy;
 			}
 
-			extrasAreTheSame = extrasAreTheSame && layout.readsExtraSerial[stream] == extraSerial[stream] && layout.readsExtraStride[stream] == extraStride[stream];
+			extrasAreTheSame = extrasAreTheSame && layout.readsExtraSerial[stream] == extraSerial[stream] && layout.readsExtraStride[stream] == extraStride[stream] &&
+				layout.readsExtraCopy[stream] == extraCopy[stream];
 		}
 
-		if (layout.readsSerial == buffer.serial && layout.readsStride == stride && extrasAreTheSame)
+		if (layout.readsSerial == buffer.serial && layout.readsStride == stride && layout.readsCopy == buffer.copy && extrasAreTheSame)
 		{
 			return true;
+		}
+
+		// where the buffer's copy starts in the card's buffer now (THE COPIES ON THE CARD), the whole copy checked to lie inside it
+		uint64_t firstPlace = 0;
+
+		if (!PlaceOnTheCard(buffer, 0, buffer.bytes.size(), firstPlace))
+		{
+			return false;
 		}
 
 		gl.BindBuffer(GL_ARRAY_BUFFER, buffer.buffer);
@@ -1697,6 +1930,7 @@ namespace
 			uint32_t bytes = 0;
 			RendererThing *source = &buffer;
 			uint32_t sourceStride = stride;
+			uint64_t sourcePlace = firstPlace;
 
 			if (element.stream > 2)
 			{
@@ -1713,11 +1947,12 @@ namespace
 				source = setExtraStream[element.stream]->_vertexBuffer.vertexBuffer;
 				sourceStride = setExtraStream[element.stream]->_stride;
 
-				if (!MakeTheCardsCopy(*source))
+				if (!MakeTheCardsCopy(*source) || !PlaceOnTheCard(*source, 0, source->bytes.size(), sourcePlace))
 				{
 					// not pointed: no record of it below, so the next draw tries again
 					extraSerial[element.stream] = 0;
 					extraStride[element.stream] = 0;
+					extraCopy[element.stream] = 0;
 					continue;
 				}
 			}
@@ -1729,16 +1964,18 @@ namespace
 
 			gl.BindBuffer(GL_ARRAY_BUFFER, source->buffer);
 			gl.EnableVertexAttribArray((GLuint)input);
-			gl.VertexAttribPointer((GLuint)input, count, kind, toOne, (GLsizei)sourceStride, reinterpret_cast<const void *>((uintptr_t)element.offset));
+			gl.VertexAttribPointer((GLuint)input, count, kind, toOne, (GLsizei)sourceStride, reinterpret_cast<const void *>((uintptr_t)(sourcePlace + element.offset)));
 		}
 
 		layout.readsSerial = buffer.serial;
 		layout.readsStride = stride;
+		layout.readsCopy = buffer.copy;
 
 		for (uint32_t stream = 1; stream <= 2; stream++)
 		{
 			layout.readsExtraSerial[stream] = extraSerial[stream];
 			layout.readsExtraStride[stream] = extraStride[stream];
+			layout.readsExtraCopy[stream] = extraCopy[stream];
 		}
 		return true;
 	}
@@ -2213,24 +2450,53 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 		return false;
 	}
 
+	// where the index numbers this draw reads lie in the card's copy of them now (THE COPIES ON THE CARD), checked to lie inside it
+	uint64_t orderPlace = 0;
+
+	if (!PlaceOnTheCard(*order, (uint64_t)startIndex * 2, numbers * 2, orderPlace))
+	{
+		refused[kOutsideTheCopy]++;
+		return false;
+	}
+
 	// the index buffer is part of the vertex array object bound now
 	gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, order->buffer);
 
-	SendWhatIsNew(*corners, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * stride));
-	SendWhatIsNew(*order, (size_t)(((uint64_t)startIndex + numbers) * 2));
+	if (!SendWhatIsNew(*corners, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * stride)) || !SendWhatIsNew(*order, (size_t)(((uint64_t)startIndex + numbers) * 2)))
+	{
+		refused[kOutsideTheCopy]++;
+		return false;
+	}
 
 	// the second and third stream, up to the same corner
 	for (uint32_t stream = 1; stream <= 2; stream++)
 	{
 		if (setExtraStream[stream] && setExtraStream[stream]->_vertexBuffer.vertexBuffer && setExtraStream[stream]->_vertexBuffer.vertexBuffer->buffer)
 		{
-			SendWhatIsNew(*setExtraStream[stream]->_vertexBuffer.vertexBuffer, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * setExtraStream[stream]->_stride));
+			if (!SendWhatIsNew(*setExtraStream[stream]->_vertexBuffer.vertexBuffer, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * setExtraStream[stream]->_stride)))
+			{
+				refused[kOutsideTheCopy]++;
+				return false;
+			}
 		}
 	}
 
 	UseTheProgram(*program);
 
-	gl.DrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)numbers, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>((uintptr_t)startIndex * 2), (GLint)baseVertexIndex);
+	gl.DrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)numbers, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>((uintptr_t)orderPlace), (GLint)baseVertexIndex);
+
+	// the copies this frame's draws read (THE COPIES ON THE CARD): none of them is written without a wait until the card has finished this frame
+	NoteReadNow(*corners);
+	NoteReadNow(*order);
+
+	for (uint32_t stream = 1; stream <= 2; stream++)
+	{
+		if (setExtraStream[stream] && setExtraStream[stream]->_vertexBuffer.vertexBuffer && setExtraStream[stream]->_vertexBuffer.vertexBuffer->buffer)
+		{
+			NoteReadNow(*setExtraStream[stream]->_vertexBuffer.vertexBuffer);
+		}
+	}
+
 	FrameTiming_CountDraw();
 	return true;
 }
@@ -2383,6 +2649,35 @@ void FlipBuffers()
 {
 	// The picture asked for at a frame (-renderscreenat, -renderscreenevery), taken at the moment Direct3D's FlipBuffers takes it: the back buffer is the finished frame only until the buffers swap
 	RenderSeam_ScreenBeforeItsShown();
+
+	// THE COPIES ON THE CARD: a fence after the frame, so a copy its draws read is written without a wait only once the card has finished it. The
+	// oldest fence is waited for before it is let go, so a frame whose fence is gone is always finished (the card is at most kCardCopies frames
+	// behind). With no fence to be had, the frame is finished here and now (glFinish), and needs none.
+	if (CanCallOpenGL())
+	{
+		FrameFence &oldest = frameFences[frameNow % kCardCopies];
+
+		if (oldest.fence)
+		{
+			if (!WaitForTheCard(oldest.fence))
+			{
+				gl.Finish();
+			}
+
+			gl.DeleteSync(oldest.fence);
+		}
+
+		oldest.fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+		oldest.frame = frameNow;
+
+		if (!oldest.fence)
+		{
+			gl.Finish();
+			oldest.frame = 0;
+		}
+	}
+
+	frameNow++;
 	PlatformGL_SwapBuffers();
 	FrameTiming_FrameShown();
 }
@@ -2427,11 +2722,24 @@ void ReleaseDirect3D()
 			gl.DeleteBuffers(1, &stripBuffer.buffer);
 		}
 
+		for (uint32_t i = 0; i < kCardCopies; i++)
+		{
+			if (frameFences[i].fence)
+			{
+				gl.DeleteSync(frameFences[i].fence);
+			}
+		}
+
 		RenderSeam_ForgetTheLightTotal();   // the light passes' total (render_gl_screen_passes.cpp)
 	}
 
 	programs.clear();
 	stripBuffer.buffer = 0;
+
+	for (uint32_t i = 0; i < kCardCopies; i++)
+	{
+		frameFences[i] = FrameFence();
+	}
 	samplers[0][0] = samplers[0][1] = samplers[1][0] = samplers[1][1] = 0;
 }
 
