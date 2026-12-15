@@ -261,6 +261,18 @@ static float PulsarBeamsSize(double distanceKm)
 
 	return (float)(!(ratio > 0.25) ? 0.25 : (ratio > 4.0) ? 4.0 : ratio);
 }
+
+// HOW FAR ITS BEAMS REACH ON THE SKY, in degrees from the pulsar's middle (added 2026-12-15, for the pulsar setting by the hole, whose jets
+// went all at once): a beam's light falls by e for each kJetLength times its size along the sky, counted as the sine of the angle
+// (pulsarLook.fxh: kJetLength 0.6, copied here), and 6 of those leave under 1/400 of it, less than one step of a colour at its brightest.
+// A reach of a whole sine or more is past the quarter of the sky round it, and counted as all of the sky (180)
+static double PulsarBeamsReachDegrees(double distanceKm)
+{
+	double const kJetLengthCopied = 0.6;
+	double const reach = 6.0 * kJetLengthCopied * (double)PulsarBeamsSize(distanceKm);
+
+	return (reach >= 1.0) ? 180.0 : asin(reach) * 180.0 / 3.14159265358979;
+}
 static double systemHours = 0.0;      // the system's hour, for the log
 
 // Added 2026-12-08 for the AvP port (for the level editor's Sky Map: one clock for its map of the orbits and its sky). The steps added to the
@@ -2623,6 +2635,12 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// far under the whole sky), nor any of its disc gone under (stillUp): from a ship the whole star is drawn at every height (THE STAR FROM A SHIP)
 		skyLook[7] = (HomeShipNow() >= 0) ? 1000.0f : 0.5f;
 		float const discUp = (HomeShipNow() >= 0) ? 1.0f : stillUp;
+		// A PULSAR SUN'S JETS SINK A PART AT A TIME (fixed 2026-12-15, asked of a pulsar setting: its jets went all at once): its jets are
+		// drawn in the disc's colour and reach far over the sky, so faded with the disc they went a degree after it, most of them still up.
+		// For a pulsar sun the colour is left whole, and the shader cuts the jets, like the disc, at the horizon's line (sunPass.fxh,
+		// discSeen); what has to go with the disc goes by its own share: the halo round the point (GlowColour.w, skyLook[11], below), and
+		// the ring and the mock suns (SkyUp.w, skyLook[3])
+		bool const jetsSink = pulsarTurns > 0;
 
 		// the clouds under a black hole are seen in its gas's glow while it is up (sun_light.h, THE CLOUDS UNDER A BLACK HOLE): the disc's
 		// colour before what sets it is taken off below, and how much of it is up and not behind a body as its own number (a body
@@ -2637,7 +2655,12 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 			// the horizon's colour and the glow round the star are the sky's too: left the share the sky is left
 			skyLook[4 + colour] *= AirColourLeft() * horizonLeft;
 			skyLook[8 + colour] *= glowLeft * skyLeft * glowKept;
-			skyLook[12 + colour] *= discLeft * discUp;
+			skyLook[12 + colour] *= discLeft * (jetsSink ? 1.0f : discUp);
+		}
+
+		if (jetsSink)
+		{
+			skyLook[3] *= discUp;
 		}
 
 		// a pulsar's jets: the way one of them points, for the camera, and 1 for "draw them"; all 0 for any other star
@@ -2665,6 +2688,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		// a point star's halo: 1 for all of it. In the first look a pulsar's halo flashes with its light (the point and the beams are
 		// held steady above, so the halo's share is the flash); in the second look the halo is steady too
 		skyLook[11] = (width < SunSums::kPinpointUnder) ? ((pulsarTurns > 0 && jetsLook != 2) ? SunLight_PulseNow() : 1.0f) : 0.0f;
+		skyLook[11] *= jetsSink ? discUp : 1.0f;   // a pulsar sun's halo goes with its disc (A PULSAR SUN'S JETS SINK A PART AT A TIME, above)
 	}
 
 	// the edges of the sun's disc, from the lattice's thickness and the disc's drawn width as they are now (SunSums::DiscEdges): every
@@ -2970,7 +2994,8 @@ static double CoverWidthOf(const StarSystem::InTheSky &sky)
 
 // lightLensBody.psh's numbers for this frame, kPulsarLensNumbers of them, into lens: the hole's way and its shadow's radius in radians (c1),
 // the sky's up and the shadow's slant (c2), one level way and how strongly the sky is bent (c3), f, how much the shadow and gas hide the
-// pulsar's ball, and the seconds since the system's clock started, kept under 1000 (c4), the way to the pulsar and its beams' size (c5),
+// pulsar's ball, the seconds since the system's clock started, kept under 1000, and 1 with a ground, 0 from a ship (c4), the way to the
+// pulsar and its beams' size (c5),
 // the way one beam points and how much f grows along it (c6), the pulsar's colour and its f before it is held to 0 to 1 (c7). From the sun's
 // pass's own numbers (its way, sunPass.fxh c1) and the sky's look (SkyUp c11, DiscColour c14, CloudEast c17, Hole c20). False when the
 // system has no pulsar, or the hole has no distance
@@ -3015,8 +3040,9 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 	double const shadowRadians = kHoleShadowOfDisc * kHoleDiscInsideDegrees * (double)look[15] * StarSystem::kDegree;
 
 	// ITS BEAMS AT THEIR OWN DEPTH (above): the way to the pulsar and the way one beam points, as the camera sees them, as its own drawing has
-	// them (DrawTheSystemsBodies), its beams' size to its distance, and how much f grows along a beam. None while the pulsar is under the
-	// horizon, as its own drawing has none
+	// them (DrawTheSystemsBodies), its beams' size to its distance, and how much f grows along a beam. Wherever the pulsar is: under the
+	// horizon the shader cuts its beams at the horizon's line (lightLensBody.psh, THE HORIZON CUTS THE BEAMS), so they sink a part at a time.
+	// (Until 2026-12-15 there were none once its middle was a degree under, and its jets went all at once while most of them were still up)
 	float view[12];
 	float wayCam[3] = { 0.0f, 0.0f, 0.0f }, beamCam[3] = { 0.0f, 0.0f, 0.0f };
 	float beamsSize = 0.0f, slope = 0.0f;
@@ -3027,8 +3053,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 	{
 		StarSystem::InTheSky const &sky = systemSky[which];
 
-		// (a ship as the home has no horizon: its pulsar has beams wherever it is on the sky)
-		if (sky.body != systemPulsar || !(sky.distanceKm > 0.0) || (HomeShipNow() < 0 && sky.height < -1.0))
+		if (sky.body != systemPulsar || !(sky.distanceKm > 0.0))
 		{
 			continue;
 		}
@@ -3053,7 +3078,8 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		sunNumbers[0], sunNumbers[1], sunNumbers[2], (float)shadowRadians,
 		look[0], look[1], look[2], look[SunSums::kSkyLookHole + 1],
 		look[24], look[25], look[26], look[SunSums::kSkyLookHole + 3],
-		(float)f, (float)hidden, (float)fmod((double)(now - systemStartedAt) / 1000.0, 1000.0), 0.0f,
+		// c4.w: 1 with a ground, whose horizon cuts the beams; a ship as the home has no horizon, and its pulsar's beams are whole anywhere
+		(float)f, (float)hidden, (float)fmod((double)(now - systemStartedAt) / 1000.0, 1000.0), (HomeShipNow() < 0) ? 1.0f : 0.0f,
 		wayCam[0], wayCam[1], wayCam[2], beamsSize,
 		beamCam[0], beamCam[1], beamCam[2], slope,
 		(float)star.red / 255.0f, (float)star.green / 255.0f, (float)star.blue / 255.0f, (float)PulsarStandIn::FBefore(behindKm, mostKm),
@@ -3275,9 +3301,15 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 		double const holeHalf = kHoleShadowOfDisc * kHoleDiscInsideDegrees * (double)discDrawn * kHoleGlowEndRadii;
 		double const half = star ? (double)discDrawn * 1.65 : hole ? (holeHalf < 75.0 ? holeHalf : 75.0) : sky.width / 2.0;
 
+		// THE BEAMS REACH FARTHER THAN THE DISC (fixed 2026-12-15, asked of the pulsar setting by the hole: its jets went all at once): a
+		// pulsar with beams is under the horizon only when its beams are too (PulsarBeamsReachDegrees); till then the shader cuts them at the
+		// horizon's line (lightSkyPulsar.psh, above), so they sink a part at a time
+		double const beamsReach = (IsSkyPulsar(sky.body) && PulsarBeamsOf(sky.body)) ? PulsarBeamsReachDegrees(sky.distanceKm) : 0.0;
+		double const reach = (beamsReach > half) ? beamsReach : half;
+
 		// the sun is its own pass's; a body wholly under the horizon isn't drawn, nor one whose half-width is not a number or so wide its
 		// tangent runs away
-		if ((sky.body == systemSun && !pulsarIsSun) || !(half > 0.0 && half < 80.0) || (!noHorizon && sky.height < -half - 1.0) || !inThisPart(which))
+		if ((sky.body == systemSun && !pulsarIsSun) || !(half > 0.0 && half < 80.0) || (!noHorizon && sky.height < -reach - 1.0) || !inThisPart(which))
 		{
 			continue;
 		}

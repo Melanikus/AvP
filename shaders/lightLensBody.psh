@@ -39,7 +39,7 @@ sampler2D BodyPicture : register(s8);   // the pulsar's ball on its own picture,
 float4 HoleWay    : register(c1);   // .xyz: the way TO the hole, one unit long, as the camera sees it. .w: the hole's shadow's radius, in radians
 float4 HoleUp     : register(c2);   // .xyz: which way is up, as the camera sees it. .w: the shadow's slant (lightHole.psh's Hole.y)
 float4 HoleEast   : register(c3);   // .xyz: one level way, for the hole's axes when it is straight overhead. .w: how strongly the sky is bent (Hole.w)
-float4 Body       : register(c4);   // .x: the pulsar's f, 0 to 1. .y: how much the hole's shadow and gas hide its ball: 0 in front, 1 just behind. .z: the seconds since the system's clock started, kept under 1000 (THE STREAMING EDGE)
+float4 Body       : register(c4);   // .x: the pulsar's f, 0 to 1. .y: how much the hole's shadow and gas hide its ball: 0 in front, 1 just behind. .z: the seconds since the system's clock started, kept under 1000 (THE STREAMING EDGE). .w: 1 with a ground and its horizon, 0 from a ship (THE HORIZON CUTS THE BEAMS)
 float4 BeamWay    : register(c5);   // .xyz: the way TO the pulsar, as the camera sees it. .w: its beams' size to its distance, 1 at its calibration; 0: no beams
 float4 BeamAxis   : register(c6);   // .xyz: the way one of its beams points, as the camera sees it. .w: how much f grows for each shadow radius along that beam on the sky
 float4 BeamColour : register(c7);   // .rgb: the pulsar's colour, 0 to 1. .w: its f before it is held to 0 to 1 (under 0 in front of the hole, over 1 past the most)
@@ -204,7 +204,12 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // ONLY ON THE HOLE'S SIDE (side; fixed 2026-12-14, asked of "two sets are being drawn (still)"): raw, the place
     // a look falls on the hole's sky, is the same for a look and its opposite, so without it the beams were drawn a second time half a turn
     // from the hole, on empty sky. The bend and the shadow were already kept to that side
-    float  jetsOn   = step(kBodyLeast, BeamWay.w) * kBeamBright * falls * beaming * side;
+    // THE HORIZON CUTS THE BEAMS (fixed 2026-12-15, asked of the pulsar setting by the hole: its jets went all at once): a beam is drawn on
+    // the sky above the horizon only, cut at its line as the pulsar's own drawing cuts it (lightSkyPulsar.psh, above), so it sinks under the
+    // line a part at a time and is gone only when all of it is under. HoleUp.xyz is the sky's up. From a ship, with no horizon, Body.w is 0
+    // and the whole beam is drawn wherever it is
+    float  above    = saturate(smoothstep(-0.01f, 0.01f, dot(ray, HoleUp.xyz)) + 1.0f - Body.w);
+    float  jetsOn   = step(kBodyLeast, BeamWay.w) * kBeamBright * falls * beaming * side * above;
     float3 beams    = jetsOn * (BeamColour.rgb * core + kSheath * (kSheathBright * sheath * (1.0f - core)));
 
     // ---- HIDDEN BEHIND THE HOLE: the shadow, and the gas by its density (lightHole.psh's sums), where this pixel looks
