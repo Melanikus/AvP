@@ -1243,12 +1243,13 @@ char const *SunLight_StarsOutWords()
 
 char const *SunLight_StarLookWords()
 {
-	static char words[200];
+	static char words[300];
 
 	// the numbers the last frame gave the sun pass for the star's sky look (skyLook, lightSun.psh): c20 the lattice's thickness, c21 to c23 what
-	// its cargo does besides its colour
-	_snprintf_s(words, sizeof(words), _TRUNCATE, "lattice thickness %.2f, iridescence %.2f, sparkle %.2f, across the sky %.2f",
-		(double)skyLook[20], (double)skyLook[21], (double)skyLook[22], (double)skyLook[23]);
+	// its cargo does besides its colour, then the disc's colour (c12) and the glow's (c8), which a lattice dims (a mirror one takes the disc away)
+	_snprintf_s(words, sizeof(words), _TRUNCATE, "lattice thickness %.2f, iridescence %.2f, sparkle %.2f, across the sky %.2f; disc %.2f %.2f %.2f, glow %.2f %.2f %.2f",
+		(double)skyLook[20], (double)skyLook[21], (double)skyLook[22], (double)skyLook[23], (double)skyLook[12], (double)skyLook[13], (double)skyLook[14],
+		(double)skyLook[8], (double)skyLook[9], (double)skyLook[10]);
 	return words;
 }
 
