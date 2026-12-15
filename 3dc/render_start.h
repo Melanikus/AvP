@@ -35,13 +35,6 @@ const uint32_t kMainListIndices = kMainListCorners * 6;
 const uint32_t kMaxOrthoVertices = 65536;
 const uint32_t kMaxOrthoIndices  = (kMaxOrthoVertices / 4) * 6;
 
-// A corner's bytes in each list: the sizes of D3DLVERTEX (the main list: position, two colours, one picture place), ORTHOVERTEX, PARTICLEVERTEX and DECAL_VERTEX
-// (position, a colour, a picture place). win32/d3_func.cpp says, at compile time, that the structs are these sizes.
-const uint32_t kMainVertexBytes = 28;
-const uint32_t kOrthoVertexBytes = 24;
-const uint32_t kParticleVertexBytes = 24;
-const uint32_t kDecalVertexBytes = 24;
-
 // Makes the vertex declarations, then the two pictures the game keeps for what is drawn with none (makeThePictures: each renderer makes them its own way, and
 // the effects come after them as they always did), then the effect manager and every effect. With shadersMustLoad, it gives back false if a shader the game
 // can't go without (the main, screen, decal, particle, film and menu-font ones) didn't load; a run with no screen has none and says true.

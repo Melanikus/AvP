@@ -110,11 +110,7 @@ extern bool IsDemoVersion();
 
 extern AVPIndexedFont IntroFont_Light;
 
-// The size of the vertex and index buffers, and of a corner in each list, are in render_start.h (modified 2026-12-15 for the AvP port: they were here). These say the structs are the sizes it says
-static_assert(sizeof(D3DLVERTEX) == kMainVertexBytes, "render_start.h's size of a corner of the main list is D3DLVERTEX's");
-static_assert(sizeof(ORTHOVERTEX) == kOrthoVertexBytes, "render_start.h's size of a corner of the screen list is ORTHOVERTEX's");
-static_assert(sizeof(PARTICLEVERTEX) == kParticleVertexBytes, "render_start.h's size of a corner of the particle list is PARTICLEVERTEX's");
-static_assert(sizeof(DECAL_VERTEX) == kDecalVertexBytes, "render_start.h's size of a corner of the decal list is DECAL_VERTEX's");
+// The size of the vertex and index buffers is in render_start.h (modified 2026-12-15 for the AvP port: it was here), and a corner's size in render_common.h
 
 static HRESULT LastError;
 texID_t NO_TEXTURE = 0;

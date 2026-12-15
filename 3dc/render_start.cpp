@@ -1,10 +1,13 @@
 // render_start.cpp: see render_start.h. The blocks below were win32/d3_func.cpp's InitialiseDirect3D and CreateVolatileResources, moved here (2026-12-15, for the
 // AvP port) with nothing changed in them but the names of what they ask for: whether the shaders must load is a word given, no longer the run's own Headless, and the
-// size of a corner in each list is a number in render_start.h.
+// size of a corner in each list is sizeof the corner's struct (render_common.h).
 
 #include "render_start.h"
 
-#include "d3_func.h"
+#include "render_common.h"   // d3d on every system, and the corners of each list (a corner's size is sizeof its struct, checked there)
+#ifdef USE_D3D9
+#include "d3_func.h"   // on Windows, d3d is d3_func.h's D3DINFO: this record with the card's parts added on
+#endif
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
@@ -238,7 +241,7 @@ void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 {
 	// main
 	d3d.mainVB = new VertexBuffer;
-	d3d.mainVB->Create(kMainListCorners, kMainVertexBytes, USAGE_DYNAMIC);
+	d3d.mainVB->Create(kMainListCorners, sizeof(D3DLVERTEX), USAGE_DYNAMIC);
 
 	if (afterTheMainVertexBuffer)
 	{
@@ -250,14 +253,14 @@ void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 
 	// orthographic projected quads
 	d3d.orthoVB = new VertexBuffer;
-	d3d.orthoVB->Create(kMaxOrthoVertices, kOrthoVertexBytes, USAGE_DYNAMIC);
+	d3d.orthoVB->Create(kMaxOrthoVertices, sizeof(ORTHOVERTEX), USAGE_DYNAMIC);
 
 	d3d.orthoIB = new IndexBuffer;
 	d3d.orthoIB->Create(kMaxOrthoIndices, USAGE_DYNAMIC);
 
 	// particle vertex buffer
 	d3d.particleVB = new VertexBuffer;
-	d3d.particleVB->Create(kMaxVertices*6, kParticleVertexBytes, USAGE_DYNAMIC);
+	d3d.particleVB->Create(kMaxVertices*6, sizeof(PARTICLEVERTEX), USAGE_DYNAMIC);
 
 	d3d.particleIB = new IndexBuffer;
 	d3d.particleIB->Create((kMaxIndices*6) * 3, USAGE_DYNAMIC);
@@ -265,7 +268,7 @@ void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 	// decal buffers
 	d3d.decalVB = new VertexBuffer;
 	// (MAX_NO_OF_DECALS + MAX_NO_OF_FIXED_DECALS) * 4 * 2 (as we have mirrored decals so we redraw everything)
-	d3d.decalVB->Create(8192 * 2, kDecalVertexBytes, USAGE_DYNAMIC);
+	d3d.decalVB->Create(8192 * 2, sizeof(DECAL_VERTEX), USAGE_DYNAMIC);
 
 	d3d.decalIB = new IndexBuffer;
 	// (MAX_NO_OF_DECALS + MAX_NO_OF_FIXED_DECALS) * 6 * 2 (as we have mirrored decals so we redraw everything)

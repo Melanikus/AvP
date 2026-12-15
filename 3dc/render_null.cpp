@@ -26,6 +26,7 @@
 #include "render_tripwire.h"   // Headless
 #include "sun_light.h"
 #include "shader_built_in.h"
+#include "render_start.h"   // the vertex declarations, the effects, the buffers and the render lists every renderer makes at its start (added 2026-12-15 for the AvP port)
 
 // ---- A RUN WITH NO SCREEN (render_tripwire.h) ----
 
@@ -95,6 +96,13 @@ bool InitialiseDirect3D()
 	// The two pictures' ids, with no picture behind them, in the same order as on Windows, so every later picture gets the same id too
 	MISSING_TEXTURE = Tex_AddTexture("missing", NULL, 1, 1, 32, TextureUsage_Normal);
 	NO_TEXTURE = Tex_AddTexture("white", NULL, 1, 1, 32, TextureUsage_Normal);
+
+	// What every renderer makes at its start, in the order Windows makes it, with no screen: the vertex declarations, the effects (each answers no: there is no shader here to make), the
+	// lists' buffers and the render lists. The pictures are made already, so none is asked of it (render_start.cpp; added 2026-12-15 for the AvP port)
+	if (!RenderStart_Make(0, false))
+	{
+		return false;
+	}
 
 	Con_PrintMessage("\t Resolution set: " + std::to_string(width) + " x " + std::to_string(height) + ", and nothing is drawn at it");
 
