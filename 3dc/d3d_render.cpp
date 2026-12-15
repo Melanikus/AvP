@@ -238,6 +238,7 @@
 #include "render_gl_targets.h"     // GLTargetId: the frame's pictures that are drawn into (added 2026-12-15 for the AvP port)
 #include "render_screen_passes.h"  // the whole-screen passes and their pictures, with any renderer but Direct3D 9
 #include "light_passes.h"          // the wet glint where the shoulder lamp lands
+#include "sun_pictures.h"          // the sun's two pictures as the whole-screen passes read them, with any renderer but Direct3D 9 (added 2026-12-15)
 #endif
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
@@ -835,6 +836,10 @@ static bool SunIsDrawnThisFrame();
 static bool GunSunIsLitThisFrame();
 static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);
 static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device);
+#ifndef USE_D3D9
+static void GunSun_PutOnTheCardThroughTheSeam();
+static void GunSun_TakeOffTheCardThroughTheSeam();
+#endif
 static void DrawOutlinesOverTheSolids();
 static void DrawTheSelectedInGreen();
 static void DrawTheKeptMarks();
@@ -1360,12 +1365,14 @@ static bool ExecuteBuffer()
 		bool const gunInTheSun = gunListFacesTheSun && d3d.lightGunSunEffect != kNullEffectID;
 		effectID_t const gunEffect = gunInTheSun ? d3d.lightGunSunEffect : d3d.mainEffect;
 
-#ifdef USE_D3D9
 		if (gunInTheSun)
 		{
+#ifdef USE_D3D9
 			GunSun_PutOnTheCard(d3d.lpD3DDevice);
+#else
+			GunSun_PutOnTheCardThroughTheSeam();
+#endif
 		}
-#endif   // USE_D3D9
 
 		// set main shaders to active
 		d3d.effectSystem->SetActive(gunEffect);
@@ -1387,12 +1394,14 @@ static bool ExecuteBuffer()
 		// draw our main list (level geometry, player weapon etc)
 		weaponList->Draw();
 
-#ifdef USE_D3D9
 		if (gunInTheSun)
 		{
+#ifdef USE_D3D9
 			GunSun_TakeOffTheCard(d3d.lpD3DDevice);
+#else
+			GunSun_TakeOffTheCardThroughTheSeam();
+#endif
 		}
-#endif   // USE_D3D9
 	}
 
 	// UNDER THE WATER (added 2026-12-05 for the AvP port): over the world and the gun, under the HUD, on a frame's last drawing only, and not in
@@ -11162,6 +11171,52 @@ static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device)
 
 	gunSunPicturesOn = false;
 }
+#else   // any other renderer (added 2026-12-15 for the AvP port): the same, through the renderer's whole-screen passes' calls (render_seam.h),
+	// which set a pixel shader's registers and read a picture on a stage point by point and held at its edges, as the two samplers are set above
+static void GunSun_PutOnTheCardThroughTheSeam()
+{
+	float numbers[kSunNumbers] = { 0.0f };
+	IDirect3DTexture9 *shadows = 0, *sky = 0;
+
+	// making the sun's pictures, when the sun or the level has changed, puts back every setting it changes (render_gl_sun_pictures.cpp)
+	gunSunPicturesOn = SunLight_IsOn() && SunLight_ForThisFrame(0, numbers, &shadows, &sky) && shadows && sky;
+
+	if (!gunSunPicturesOn)
+	{
+		for (int i = 0; i < kSunNumbers; i++)
+		{
+			numbers[i] = 0.0f;
+		}
+	}
+
+	RenderBackend &passes = RenderSeam_ScreenPasses();
+
+	passes.ScreenConstants(kGunSunConstants, numbers, kSunNumbers / 4);
+
+	if (!gunSunPicturesOn)
+	{
+		return;
+	}
+
+	passes.ScreenPicture(kGunSunSamplers[0], SunPictures_ForThePasses(kSunPictureShadow));
+	passes.ScreenPicture(kGunSunSamplers[1], SunPictures_ForThePasses(kSunPictureSky));
+}
+
+// Takes the two pictures off their stages again: the game's own pictures there are read again
+static void GunSun_TakeOffTheCardThroughTheSeam()
+{
+	if (!gunSunPicturesOn)
+	{
+		return;
+	}
+
+	for (int k = 0; k < 2; k++)
+	{
+		R_StraightTakePictureOff((uint32_t)kGunSunSamplers[k]);
+	}
+
+	gunSunPicturesOn = false;
+}
 #endif   // USE_D3D9
 
 // Other marines' lamp beams: see lamp_volume.h. Each is a faint shape, its light at its corners. The walls hide it where they're nearer, and it
@@ -15217,6 +15272,63 @@ static void DrawTheSun()
 	{
 		SunLight_Draw(device, toyDepthTexture);
 		savedCardSettings->Apply();
+	}
+#else   // any other renderer (added 2026-12-15 for the AvP port): the sun's light and shadow on the walls through the renderer's whole-screen
+	// passes (light_passes.cpp LightPasses_AddSun), with the card kept and put back around it, as DrawLampGlintThroughTheSeam does. The sun's
+	// disc, the sky round it, the bodies, the ships and the aurora are not drawn yet (SunLight_Draw draws them with Direct3D 9).
+	if (!SunIsDrawnThisFrame() || !surfacePicturesAreFromThisFrame || !RenderSeam_TargetPicture(toySurfacePicturesGL, 1) ||
+		!RenderSeam_TargetPicture(toySurfacePicturesGL, 2))
+	{
+		return;
+	}
+
+	// the show of suns says each arc's name on the screen as it begins, as above
+	static const char *showSaid = 0;
+
+	if (SunLight_ShowName() != showSaid)
+	{
+		showSaid = SunLight_ShowName();
+
+		if (showSaid)
+		{
+			SaySwitch(showSaid);
+		}
+	}
+
+	// the sun's numbers and its two pictures for this frame: making them, when the sun or the level has changed, draws with settings of its
+	// own and puts every one back (render_gl_sun_pictures.cpp)
+	float numbers[kSunNumbers];
+	IDirect3DTexture9 *shadowPicture = 0;
+	IDirect3DTexture9 *skyPicture = 0;
+
+	if (d3d.lightSunEffect == kNullEffectID || !SunLight_ForThisFrame(0, numbers, &shadowPicture, &skyPicture) || !shadowPicture || !skyPicture)
+	{
+		return;
+	}
+
+	// the pictures are the screen's size, as Direct3D's light total is (pixel_lights.cpp)
+	LightPassPictures pictures = {};
+
+	pictures.depth = RenderSeam_TargetPicture(toySurfacePicturesGL, 0);
+	pictures.normals = RenderSeam_TargetPicture(toySurfacePicturesGL, 1);
+	pictures.colours = RenderSeam_TargetPicture(toySurfacePicturesGL, 2);
+	pictures.width = (unsigned int)ScreenDescriptorBlock.SDB_Width;
+	pictures.height = (unsigned int)ScreenDescriptorBlock.SDB_Height;
+
+	if (RenderSeam_KeepTheCard())
+	{
+		LightPasses_AddSun(RenderSeam_ScreenPasses(), pictures, SunPictures_ForThePasses(kSunPictureShadow), SunPictures_ForThePasses(kSunPictureSky),
+			numbers, SunLight_SkyLook());
+		RenderSeam_PutBackTheCard();
+
+		// said once a run, so a log shows the pass ran at all: a log without it, with a sun up and the lighting per pixel, is a pass that never ran
+		static bool saidDrawn = false;
+
+		if (!saidDrawn)
+		{
+			LogString("sun: the sun's pass is drawn through the renderer's whole-screen passes (said once)");
+			saidDrawn = true;
+		}
 	}
 #endif   // USE_D3D9
 }

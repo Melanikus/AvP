@@ -9,6 +9,11 @@ uint32_t Platform_TickCount()
 	return GetTickCount();
 }
 
+uint64_t Platform_TickCount64()
+{
+	return GetTickCount64();
+}
+
 uint32_t Platform_Milliseconds()
 {
 	return timeGetTime();

@@ -8,6 +8,8 @@
 //   LightPasses_AddShareToMask  a light baked into the walls: its share added to the mask, on the pixels the stencil marked as its shadow
 //   LightPasses_AddLight        a light added per pixel: its light on each pixel, as the total and the mask allow
 //   LightPasses_AddLampGlint    the wet glint where the painted shoulder lamp lands
+//   LightPasses_AddSun          the sun's light and shadow on each pixel (added 2026-12-15: pixel_lights.cpp's PixelLights_AddSun, without
+//                               its black hole's own shader, its copy of the frame and its pictures of the clouds and the hole's gas)
 // Each asks the renderer given for exactly what pixel_lights.cpp's own passes ask of Direct3D 9, in the same order and with the same numbers.
 //
 // A PICTURE HERE is the renderer's own, as render_seam.h says: a Direct3D 9 texture (and a surface, to draw into) for that renderer, and for the
@@ -38,7 +40,8 @@ static const float kShapeGame = 1.0f;
 static const float kShapeFlare = 2.0f;
 static const float kShapeCone = 3.0f;
 
-// Which sampler each picture goes on, as lightShapes.fxh, lightShare.psh and lightOne.psh expect
+// Which sampler each picture goes on, as lightShapes.fxh, lightShare.psh and lightOne.psh expect. The sun's pass reads its two pictures on
+// the samplers of the total and the mask, which it doesn't read (sunPass.fxh: SunPicture and SkyPicture, as pixel_lights.cpp puts them there)
 enum
 {
 	kSamplerDepth = 0,
@@ -46,7 +49,10 @@ enum
 	kSamplerColours = 2,
 	kSamplerTotals = 3,
 	kSamplerMask = 4,
-	kNumSamplers = 5
+	kNumSamplers = 5,
+
+	kSamplerSunPicture = kSamplerTotals,
+	kSamplerSkyPicture = kSamplerMask
 };
 
 // The pictures the passes read and draw into, each the renderer's own. 0 for one a pass doesn't need.
@@ -79,5 +85,11 @@ void LightPasses_AddLight(RenderBackend &renderer, const LightPassPictures &pict
 // The glint where the painted shoulder lamp lands, onto the picture being drawn into. lampSwingSpotPlace is lightLampShine.psh's four lines.
 // Nothing is drawn when its shader isn't there.
 void LightPasses_AddLampGlint(RenderBackend &renderer, const LightPassPictures &pictures, const float *lampSwingSpotPlace);
+
+// The sun's light and shadow, added onto the picture being drawn into, from the surface pictures (depth, normals, colours) and the sun's two
+// pictures, each the renderer's own: sunPicture along the sun's rays, skyPicture straight down (sun_light.h). waysColourPictureLines is
+// SunLight_ForThisFrame's kSunNumbers numbers (c1 to c10), skyLook SunLight_SkyLook's (c11 on). Nothing is drawn when the shader isn't there.
+void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictures, void *sunPicture, void *skyPicture,
+	const float *waysColourPictureLines, const float *skyLook);
 
 #endif   // LIGHT_PASSES_H

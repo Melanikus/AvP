@@ -20,6 +20,7 @@
 #include "ShaderManager.h"   // kNullEffectID
 #include "logstring.h"
 #include "render_seam.h"     // RenderSeam_DropLight
+#include "sun_light.h"       // kSunNumbers, SunSums::kSkyLookNumbers: how many numbers the sun's pass sends
 
 #include <string>
 
@@ -231,6 +232,33 @@ void LightPasses_AddLampGlint(RenderBackend &renderer, const LightPassPictures &
 	renderer.ScreenPicture(kSamplerDepth, pictures.depth);
 	renderer.ScreenPicture(kSamplerNormals, pictures.normals);
 	renderer.ScreenPicture(kSamplerColours, pictures.colours);
+	renderer.ScreenScissorOn(false);
+	renderer.ScreenState(false, true);
+	renderer.ScreenRectangle();
+	renderer.ScreenStopReading(kNumSamplers);
+}
+
+// The sun's pass (added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_AddSun asks Direct3D 9 for it: the sun's shader, the
+// screen's numbers, the sun's ten lines in c1 to c10 and the sky's look from c11 on, the three surface pictures and the sun's two, the scissor
+// off, and added onto what is there. Not here (light_passes.h): a black hole's own shader and its copy of the frame, and the pictures of the
+// clouds in a lattice and of the hole's gas, which pixel_lights.cpp puts on samplers past these five.
+void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictures, void *sunPicture, void *skyPicture,
+	const float *waysColourPictureLines, const float *skyLook)
+{
+	if (d3d.lightSunEffect == kNullEffectID || !waysColourPictureLines || !skyLook)
+	{
+		return;
+	}
+
+	renderer.ScreenShader(d3d.lightSunEffect);
+	ScreenNumbers(renderer, pictures);
+	renderer.ScreenConstants(1, waysColourPictureLines, kSunNumbers / 4);
+	renderer.ScreenConstants(11, skyLook, SunSums::kSkyLookNumbers / 4);
+	renderer.ScreenPicture(kSamplerDepth, pictures.depth);
+	renderer.ScreenPicture(kSamplerNormals, pictures.normals);
+	renderer.ScreenPicture(kSamplerColours, pictures.colours);
+	renderer.ScreenPicture(kSamplerSunPicture, sunPicture);
+	renderer.ScreenPicture(kSamplerSkyPicture, skyPicture);
 	renderer.ScreenScissorOn(false);
 	renderer.ScreenState(false, true);
 	renderer.ScreenRectangle();

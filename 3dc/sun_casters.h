@@ -40,8 +40,13 @@ bool SunCasters_Ready();
 void SunCasters_Release();
 
 // The corners on the card, 48 bytes each, laid out as the level's fixed buffer lays its own out (StaticVertex), so the same declaration
-// and the same shaders read them. Nothing if there is no list.
+// and the same shaders read them. Nothing if there is no list. With Direct3D 9 only.
 IDirect3DVertexBuffer9 *SunCasters_Corners();
+
+// WITH ANY OTHER RENDERER (added 2026-12-15 for the AvP port): the same corners, kept in memory for the renderer to send to its card
+// (sun_pictures.h), and how many there are (three for each triangle). Nothing, and 0, if there is no list.
+struct StaticVertex;
+const StaticVertex *SunCasters_CornersInMemory(uint32_t *count);
 
 // Every run, and how many.
 const SunCasterRun *SunCasters_Runs(int *count);

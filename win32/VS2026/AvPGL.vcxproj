@@ -529,6 +529,7 @@
     <ClCompile Include="..\..\3dc\render_gl_shadow_mask.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_shadows.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_states.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_sun_pictures.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_surface_pictures.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_targets.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_textures.cpp" />
@@ -565,6 +566,9 @@
     <ClCompile Include="..\..\3dc\pixel_look.cpp" />
     <ClCompile Include="..\..\3dc\planet_picture.cpp" />
     <ClCompile Include="..\..\3dc\shadow_reach.cpp" />
+    <ClCompile Include="..\..\3dc\static_level.cpp" />
+    <ClCompile Include="..\..\3dc\sun_casters.cpp" />
+    <ClCompile Include="..\..\3dc\sun_light.cpp" />
     <ClCompile Include="..\..\3dc\frame_timing.cpp" />
     <ClCompile Include="..\..\3dc\flicker_meter.cpp" />
     <ClCompile Include="..\..\3dc\view_settings.cpp" />

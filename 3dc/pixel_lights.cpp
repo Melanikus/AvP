@@ -849,12 +849,23 @@ void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 }
 
 // The sun's light over the whole screen (sun_light.h; added 2026-12-05 for the AvP port). See shaders/lightSun.psh for what the six lines
-// of numbers are. sunPicture is the sun's shadow picture, read exactly like the others: the shader does its own softening. Not on the new
-// drawing route (-renderseam), which has no sun yet. The caller puts back the card's settings afterwards.
+// of numbers are. sunPicture is the sun's shadow picture, read exactly like the others: the shader does its own softening. With -dev
+// -rendernew it is drawn through the render seam (light_passes.cpp LightPasses_AddSun; modified 2026-12-15 for the AvP port: until then the
+// new route had no sun), without a black hole's own shader, its copy of the frame and the pictures of the clouds and the gas, and without the
+// copy of the frame for a body in front of the sun (that route draws no bodies: PixelLights_AddSkyBodies). The caller puts back the card's
+// settings afterwards.
+static void SeamAddSun(IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
+
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook)
 {
-	if (RenderSeam_New || d3d.lightSunEffect == kNullEffectID || !totalSurface)
+	if (d3d.lightSunEffect == kNullEffectID || !totalSurface)
 	{
+		return;
+	}
+
+	if (RenderSeam_New)
+	{
+		SeamAddSun(depth, sunPicture, skyPicture, waysColourPictureLines, skyLook);
 		return;
 	}
 
@@ -980,7 +991,8 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // by hand from the planets proof of 2026-12-06, with no pictures). One pass over the whole screen for each body, after the sun's pass, by
 // shaders/lightSkyBody.psh, which reads the same surface pictures. A body adds its light, and hides what is behind it as far as the
 // shader's alpha says: what is there times (1 - alpha), plus what it gives. Only red, green and blue are written, so the frame's own
-// alpha is left as it is. Not on the new drawing route (-renderseam), which has no sun yet. The caller puts back the card's settings.
+// alpha is left as it is. Not on the new drawing route (-rendernew), which has the sun's own pass (since 2026-12-15) but no bodies yet. The
+// caller puts back the card's settings.
 // THE OTHER STARS' LIGHT ON THE MAP (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5). Every star after the second sun
 // lights what is under the open sky, so the pass reads the sky picture, with its sixteen numbers (c8 to c11); with no sky picture the caller
 // gives every star a share of 0. The second sun casts its own shadows: its shadow picture on kSamplerSecondSun, with its sixteen numbers
@@ -1421,4 +1433,15 @@ static void SeamAddLight(const float *light, IDirect3DTexture9 *mask, IDirect3DT
 static void SeamAddLampGlint(IDirect3DTexture9 *depth, const float *lampSwingSpotPlace)
 {
 	LightPasses_AddLampGlint(RenderSeam_Direct3D9(), SeamPictures(depth), lampSwingSpotPlace);
+}
+
+// The sun's pass the same way (added 2026-12-15 for the AvP port), with the normals and colours PixelLights_AddSun reads: the level editor's
+// picture of what is drawn, in place of the surface pictures, when it has one (PixelLights_SkyOnly)
+static void SeamAddSun(IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook)
+{
+	LightPassPictures pictures = SeamPictures(depth);
+
+	pictures.normals = SunNormals();
+	pictures.colours = SunColours();
+	LightPasses_AddSun(RenderSeam_Direct3D9(), pictures, sunPicture, skyPicture, waysColourPictureLines, skyLook);
 }

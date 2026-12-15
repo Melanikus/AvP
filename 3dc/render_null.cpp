@@ -11,8 +11,10 @@
 // nothing, this makes nothing. Any difference between the two runs is a bug to find by running them, named by where it first shows.
 //
 // WHAT IS NOT HERE YET. d3d_render.cpp, the code that fills the render lists and draws them, is built on Linux too: its parts that talk
-// to Direct3D 9 itself are only built with USE_D3D9. The rest of the drawing code (sun_light.cpp and the others) still talks to Direct3D 9
+// to Direct3D 9 itself are only built with USE_D3D9. The rest of the drawing code (static_scene.cpp and the others) still talks to Direct3D 9
 // itself, so it isn't built on Linux. Its names come here one group at a time, each with what it does in a headless run on Windows.
+// sun_light.cpp is built with every renderer since 2026-12-15, and its pictures are drawn through sun_pictures.h (render_null_sun_pictures.cpp
+// here draws none).
 //
 // Built only by the CMake build (cmake/avp_sources.cmake, AVP_SOURCES_POSIX); the Windows game builds its Direct3D 9 renderer instead.
 
@@ -20,7 +22,6 @@
 #include "vdb.h"               // ScreenDescriptorBlock: the screen's size, which the game reads
 #include "renderer.h"
 #include "render_tripwire.h"   // Headless
-#include "sun_light.h"
 #include "render_seam.h"       // R_SolidsBlendForTheCheats
 #include "user_profile.h"      // the cheat modes (TRIPTASTIC_CHEATMODE, MOTIONBLUR_CHEATMODE)
 #include "shader_built_in.h"
@@ -77,35 +78,3 @@ bool R_SolidsBlendForTheCheats()
 
 // The start (InitialiseDirect3D), the end of a frame (FlipBuffers) and the end (ReleaseDirect3D) are each program's own: render_null_headless.cpp
 // has the ones with no screen, for avp_headless, and render_gl.cpp the OpenGL ones, for avp_gl. Moved there 2026-12-15 for the AvP port.
-
-// ---- THE SUN (sun_light.h) ----
-
-// The level's sun, as sun_light.cpp keeps it: the level reads it while it loads, and sets it (projload.cpp). This renderer draws no sun,
-// so this is only kept. The starting value is sun_light.cpp's own: the human sun's place and colour, at no strength.
-static SunSums::Sun sunNow = { 242, 37, 0, 255, 237, 222 };
-
-SunSums::Sun SunLight_Now()
-{
-	return sunNow;
-}
-
-void SunLight_Set(const SunSums::Sun &sun)
-{
-	sunNow = sun;
-}
-
-// The other stars' light and the pulsar asked for at the start (winmain.cpp's launch words). Only their drawing reads them, and this
-// renderer draws no sky.
-void SunLight_SetOtherStars(bool light, bool shadows, float boost)
-{
-	(void)light;
-	(void)shadows;
-	(void)boost;
-}
-
-void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns)
-{
-	(void)asked;
-	(void)name;
-	(void)turns;
-}

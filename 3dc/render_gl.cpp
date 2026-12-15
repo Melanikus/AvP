@@ -60,6 +60,7 @@
 #include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
 #include "render_gl_surface_pictures.h"   // the list of normals the surface pictures read: made at the start, given back at the end
 #include "render_tripwire.h"     // Headless
+#include "sun_light.h"           // SunLight_Release: the sun's pictures, given back at the end
 
 #include <stdint.h>
 #include <string.h>
@@ -2403,6 +2404,9 @@ void ReleaseDirect3D()
 
 	if (CanCallOpenGL())
 	{
+		// the sun's two pictures and its casters' buffer first, while their targets' numbers are still theirs: the next call gives every
+		// target back, and a number given back can be another target's later (render_gl_sun_pictures.cpp)
+		SunLight_Release();
 		GLSurfacePictures_End();
 
 		for (size_t i = 0; i < programs.size(); i++)
