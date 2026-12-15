@@ -41,6 +41,9 @@
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
 #include "texture_relief.h"   // textureRelief
+#include "avpx_fall_card.h"   // the waterfall sheets' card side, which this renderer answers with nothing
+#include "avpx_rain_card.h"   // the rain's card side, which this renderer answers with nothing
+#include "avpx_water_draw.h"   // the water's card side, which this renderer answers with nothing
 
 #include <new>
 #include <stdint.h>
@@ -708,6 +711,64 @@ void DeRedTexture(Texture &texture)
 	}
 
 	R_UnlockTexture(texture);
+}
+
+// ---- AvPx'S RAIN, WATERFALLS AND WATER on the card: a run with no screen draws none ----
+
+// The drops are made for the card by the game (d3d_render.cpp) into whatever sink the renderer gives, and drawn when a renderer asks; with no screen there is no card to
+// hold them, as the Direct3D 9 game with -renderheadless makes none (its draws are Direct3D's own and are not run with the stand-in device).
+void AvPxRainGL_Make(int)
+{
+}
+
+void AvPxRainGL_Draw(const char *, size_t, int, double)
+{
+}
+
+void AvPxRainGL_Forget()
+{
+}
+
+void AvPxFallGL_Draw(const AvPxFallSheet *, size_t)
+{
+}
+
+bool AvPxWaterGL_MakeGrid(const int *, int)
+{
+	return false;
+}
+
+uint32_t AvPxWaterGL_MakeStream(const void *, size_t)
+{
+	return 0;
+}
+
+void AvPxWaterGL_ReleaseStream(uint32_t)
+{
+}
+
+bool AvPxWaterGL_Begin()
+{
+	return false;
+}
+
+bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &)
+{
+	return false;
+}
+
+bool AvPxWaterGL_Tile(uint32_t, const AvPxWaterTileNumbers &)
+{
+	return false;
+}
+
+bool AvPxWaterGL_Area(const float *, int, uint32_t, uint32_t)
+{
+	return false;
+}
+
+void AvPxWaterGL_End()
+{
 }
 
 // ---- THE SURFACE PICTURES (surface_pictures.h): Relief and the per-pixel lights read them. None is made, as nothing is drawn (the OpenGL renderer's are render_gl_surface_pictures.cpp) ----
