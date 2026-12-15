@@ -1259,6 +1259,84 @@ DWORD GetCurrentThreadId()
 	return (DWORD)syscall(SYS_gettid);
 }
 
+BOOL SystemParametersInfoA(UINT, UINT, PVOID, UINT)
+{
+	// no window, no monitors, no accessibility settings: Windows would answer for a screen; here there is none
+	lastError = ERROR_INVALID_PARAMETER;
+	return FALSE;
+}
+
+int MultiByteToWideChar(UINT, DWORD, LPCSTR from, int fromBytes, LPWSTR to, int toRoom)
+{
+	// UTF-8 to wide characters: the characters are 32 bits wide here
+	size_t const length = (fromBytes < 0) ? strlen(from) + 1 : (size_t)fromBytes;
+	int put = 0;
+
+	for (size_t at = 0; at < length;)
+	{
+		unsigned char const first = (unsigned char)from[at];
+		unsigned long code = first;
+		size_t more = 0;
+
+		if (first >= 0xF0) { code = first & 0x07; more = 3; }
+		else if (first >= 0xE0) { code = first & 0x0F; more = 2; }
+		else if (first >= 0xC0) { code = first & 0x1F; more = 1; }
+
+		if (at + more >= length + (more ? 0 : 1) && more)
+		{
+			break;
+		}
+
+		for (size_t k = 1; k <= more; k++)
+		{
+			code = (code << 6) | ((unsigned char)from[at + k] & 0x3F);
+		}
+
+		if (to && put < toRoom)
+		{
+			to[put] = (WCHAR)code;
+		}
+
+		put++;
+		at += more + 1;
+	}
+
+	return put;
+}
+
+int WideCharToMultiByte(UINT, DWORD, LPCWSTR from, int fromChars, LPSTR to, int toBytes, LPCSTR, LPBOOL usedDefault)
+{
+	size_t const count = (fromChars < 0) ? wcslen(from) + 1 : (size_t)fromChars;
+	std::vector<WCHAR> copy(from, from + count);
+	bool const endsInZero = !copy.empty() && copy.back() == 0;
+
+	if (usedDefault)
+	{
+		*usedDefault = FALSE;
+	}
+
+	if (endsInZero)
+	{
+		copy.pop_back();
+	}
+
+	copy.push_back(0);
+
+	std::string made = Narrow(copy.data());
+
+	if (endsInZero)
+	{
+		made += '\0';
+	}
+
+	if (to && (int)made.size() <= toBytes)
+	{
+		memcpy(to, made.data(), made.size());
+	}
+
+	return (int)made.size();
+}
+
 void GetLocalTime(LPSYSTEMTIME now)
 {
 	struct timespec real;
