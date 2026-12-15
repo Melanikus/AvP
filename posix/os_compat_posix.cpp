@@ -1222,3 +1222,103 @@ DWORD GetCurrentThreadId()
 {
 	return (DWORD)syscall(SYS_gettid);
 }
+
+void GetLocalTime(LPSYSTEMTIME now)
+{
+	struct timespec real;
+	struct tm local;
+
+	memset(now, 0, sizeof(*now));
+	clock_gettime(CLOCK_REALTIME, &real);
+
+	time_t const seconds = real.tv_sec;
+
+	if (localtime_r(&seconds, &local))
+	{
+		now->wYear = (WORD)(local.tm_year + 1900);
+		now->wMonth = (WORD)(local.tm_mon + 1);
+		now->wDayOfWeek = (WORD)local.tm_wday;
+		now->wDay = (WORD)local.tm_mday;
+		now->wHour = (WORD)local.tm_hour;
+		now->wMinute = (WORD)local.tm_min;
+		now->wSecond = (WORD)local.tm_sec;
+		now->wMilliseconds = (WORD)(real.tv_nsec / 1000000L);
+	}
+}
+
+LONG CompareFileTime(const FILETIME *first, const FILETIME *second)
+{
+	uint64_t const a = ((uint64_t)first->dwHighDateTime << 32) | first->dwLowDateTime;
+	uint64_t const b = ((uint64_t)second->dwHighDateTime << 32) | second->dwLowDateTime;
+
+	return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+// ---- the stand-in's own helpers
+
+bool Posix_PlayersFolder(char *into, size_t room)
+{
+	// the data folder of the player: $XDG_DATA_HOME, else $HOME/.local/share, and it has to be a whole path to a folder that is there
+	std::string folder;
+	const char *data = getenv("XDG_DATA_HOME");
+	const char *home = getenv("HOME");
+	struct stat about;
+
+	if (data && data[0] == '/')
+	{
+		folder = data;
+	}
+	else if (home && home[0] == '/')
+	{
+		folder = std::string(home) + "/.local/share";
+	}
+
+	if (folder.empty() || folder.size() + 1 > room || stat(folder.c_str(), &about) != 0 || !S_ISDIR(about.st_mode))
+	{
+		return false;
+	}
+
+	memcpy(into, folder.c_str(), folder.size() + 1);
+	return true;
+}
+
+bool Posix_SpellPath(const char *path, char *spelled, size_t room)
+{
+	std::string made;
+
+	if (!Spell(path, &made) || made.size() + 1 > room)
+	{
+		return false;
+	}
+
+	memcpy(spelled, made.c_str(), made.size() + 1);
+	return true;
+}
+
+HANDLE Posix_HandleOfDescriptor(int descriptor)
+{
+	FileHandle *made = new(std::nothrow) FileHandle();
+
+	if (!made)
+	{
+		return INVALID_HANDLE_VALUE;
+	}
+
+	made->kind = kHandleFile;
+	made->fd = descriptor;
+	return made;
+}
+
+int Posix_DescriptorOfHandle(HANDLE handle)
+{
+	FileHandle *file = FileOf(handle);
+	int descriptor = -1;
+
+	if (file)
+	{
+		descriptor = file->fd;
+		delete file;
+	}
+
+	return descriptor;
+}
