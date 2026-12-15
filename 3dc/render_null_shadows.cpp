@@ -46,3 +46,24 @@ float ShadowMarks_LightTotal(const float *, int, const LightReachBox *, const bo
 void ShadowMarks_AddLight(const float *, const LightReachBox &)
 {
 }
+
+bool ShadowMarks_MaskBegin()
+{
+	return false;
+}
+
+void ShadowMarks_MaskDrawInto(bool)
+{
+}
+
+void ShadowMarks_MaskAddShare(const float *, float, const LightReachBox &)
+{
+}
+
+void ShadowMarks_MaskPaintFlare(bool, float, const LightReachBox &)
+{
+}
+
+void ShadowMarks_MaskApply(bool, float)
+{
+}

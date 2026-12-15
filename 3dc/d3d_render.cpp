@@ -17121,8 +17121,13 @@ static void ToyShadows_DrawWithoutDirect3D()
 		report.screensOfTotal = ShadowMarks_LightTotal(lights, report.lights, lightReach, lightReachesScreen);
 	}
 
-	// this way draws no surface pictures, so no prism is made for them (see ToyBuildPrisms)
-	prismsForPictures = false;
+	// THE MASK, as Direct3D 9's pass clears toyMaskSurface here: with the pictures drawn, each light's shadow is added to a mask (one number for each pixel: how much of its light is blocked), which is softened and
+	// multiplied into the screen at the end. A renderer that can't make one takes the flat shadows, as a frame without pictures does.
+	bool const maskRoute = picturesThisFrame && ShadowMarks_MaskBegin();
+	bool const haveCloaked = toyPolygonsOfKind[kToyCasterCloaked] > 0;
+
+	// every prism this frame is built after this line, for the pictures when the mask is there (see ToyBuildPrisms)
+	prismsForPictures = maskRoute;
 
 	bool const viewDrawnHere = ToyShadowsMode != kToyViewEdges && ToyShadowsMode != kToyViewPolygons && ToyShadowsMode != kViewRedVolumes;
 	int const lightsThatMark = (volumesThisFrame && viewDrawnHere) ? report.lights : 0;
@@ -17159,8 +17164,35 @@ static void ToyShadows_DrawWithoutDirect3D()
 		visionShadows.corners += corners;
 		FrameTiming_CountPrismCorners(corners, 0);
 
-		ShadowMarks_DarkenMarked(flatShare, reach);
+		if (maskRoute)
+		{
+			ShadowMarks_MaskAddShare(thisLight, 1.0f, reach);
+
+			// a cloaked Predator's shadow counts for less: its prisms, marked again, add a quarter
+			if (haveCloaked)
+			{
+				ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, true);
+				ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, reach);
+				ShadowMarks_MaskAddShare(thisLight, kToyCloakedShadow, reach);
+			}
+		}
+		else
+		{
+			ShadowMarks_DarkenMarked(flatShare, reach);
+		}
+
 		passes++;
+	}
+
+	// the mask multiplied into the screen (softened), and the screen is what is drawn on again. With the volumes off nothing marked the mask, so shadowBlur would give 1 everywhere: it is left out.
+	if (maskRoute)
+	{
+		ShadowMarks_MaskDrawInto(false);
+
+		if (volumesThisFrame && viewDrawnHere)
+		{
+			ShadowMarks_MaskApply(ToyShadowsMode == kToyViewMask, (float)ToyShadowsDarkness / 100.0f);
+		}
 	}
 
 	if (ToyShadowsMode == kToyViewFinal)
@@ -17178,6 +17210,30 @@ static void ToyShadows_DrawWithoutDirect3D()
 
 		if (thisLight[7] == 2.0f && !LightOnListIsDark(thisLight) && lightReachesScreen[light])
 		{
+			// the light's own mask: its prisms marked in the mask's stencil, and white where they are. With the volumes off nothing blocks it anywhere (the mask stays as it was emptied).
+			if (maskRoute && volumesThisFrame && viewDrawnHere)
+			{
+				captureLightBeingBuilt = light;
+				ShadowMarks_MaskDrawInto(true);
+				ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, false);
+
+				int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+				ShadowMarks_Mark(&toyVerts[0].x, corners, lightReach[light]);
+				visionShadows.corners += corners;
+				FrameTiming_CountPrismCorners(corners, 0);
+				ShadowMarks_MaskPaintFlare(false, 1.0f, lightReach[light]);
+
+				if (haveCloaked)
+				{
+					ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, true);
+					ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, lightReach[light]);
+					ShadowMarks_MaskPaintFlare(true, kToyCloakedShadow, lightReach[light]);
+				}
+
+				ShadowMarks_MaskDrawInto(false);
+			}
+
 			ShadowMarks_AddLight(thisLight, lightReach[light]);
 		}
 	}

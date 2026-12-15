@@ -55,6 +55,7 @@
 #include "d3d_render.h"            // the light list's numbers: kToyMostLights
 #include "light_passes.h"          // the light passes, for the pictures' way
 #include "render_gl_targets.h"
+#include "render_gl_shadow_mask.h"   // the mask the lights' shadows are added into
 #include "render_screen_passes.h"  // this renderer's whole-screen passes, the light total, and the surface pictures
 
 #include <math.h>
@@ -138,6 +139,7 @@ namespace
 
 	CardSettings kept;
 	bool settingsKept = false;
+	bool maskThisFrame = false;   // ShadowMarks_MaskBegin made the mask for this frame (until ShadowMarks_End)
 
 	// Says once in the log why the marks can't run, so a run that has no shadows says why
 	void SayOnce(const char *why)
@@ -450,6 +452,13 @@ void ShadowMarks_End()
 		return;
 	}
 
+	// the screen is the picture drawn into again, as it was when Begin kept the settings
+	if (maskThisFrame)
+	{
+		GLShadowMask_DrawInto(false);
+		maskThisFrame = false;
+	}
+
 	CardSettings const &k = kept;
 	GLenum const sides[2] = { GL_FRONT, GL_BACK };
 
@@ -582,10 +591,16 @@ float ShadowMarks_LightTotal(const float *lights, int count, const LightReachBox
 }
 
 // ToyAddLight's place: one light onto the screen, added on top, in the part it reaches (Direct3D 9's pass sets the scissor to it around
-// ToyAddLight). The mask is no picture (see above).
+// ToyAddLight). The mask is the frame's (the light's own, painted just before: ShadowMarks_MaskPaintFlare), or none when the frame has none.
 void ShadowMarks_AddLight(const float *light, const LightReachBox &reach)
 {
 	LightPassPictures pictures = {};
+
+	// the screen is what a light is added to
+	if (maskThisFrame)
+	{
+		GLShadowMask_DrawInto(false);
+	}
 
 	if (!light || !PicturesForTheLights(&pictures))
 	{
@@ -607,6 +622,145 @@ void ShadowMarks_AddLight(const float *light, const LightReachBox &reach)
 
 	renderer.ScreenScissorPart(rectangle);
 	renderer.ScreenScissorOn(true);
-	LightPasses_AddLight(renderer, pictures, 0, light, softWidth, softStaysWideTo);
+	LightPasses_AddLight(renderer, pictures, maskThisFrame ? RenderSeam_TargetPicture(GLShadowMask_Target(), 0) : 0, light, softWidth, softStaysWideTo);
+	RenderSeam_PutBackTheCard();
+}
+
+// ---- THE MASK ROUTE (shadow_marks.h; added 2026-12-15 for the AvP port) ----
+// The same steps as Direct3D 9's pass, with the mask a target of its own that holds a copy of the world's depth and stencil (render_gl_shadow_mask.h says why). So everything the prisms are
+// marked with and every pass that reads those marks is drawn with the mask bound, and the screen is bound again to multiply the mask in and to add the lights.
+
+bool ShadowMarks_MaskBegin()
+{
+	if (!settingsKept || maskThisFrame)
+	{
+		return maskThisFrame;
+	}
+
+	maskThisFrame = GLShadowMask_Begin();
+	return maskThisFrame;
+}
+
+void ShadowMarks_MaskDrawInto(bool mask)
+{
+	if (settingsKept && maskThisFrame)
+	{
+		GLShadowMask_DrawInto(mask);
+	}
+}
+
+// ToyShadeLevel's place: the light's share of all the light, added to the mask where the stencil marked (LightPasses_AddShareToMask), inside the light's reach
+void ShadowMarks_MaskAddShare(const float *light, float strength, const LightReachBox &reach)
+{
+	LightPassPictures pictures = {};
+
+	if (!settingsKept || !maskThisFrame || !light || !PicturesForTheLights(&pictures))
+	{
+		return;
+	}
+
+	GLShadowMask_DrawInto(true);
+	LimitToReach(reach);
+
+	if (!RenderSeam_KeepTheCard())
+	{
+		return;
+	}
+
+	LightPasses_AddShareToMask(RenderSeam_ScreenPasses(), pictures, light, strength);
+	RenderSeam_PutBackTheCard();
+}
+
+// ToyPaintFlareMask's place: white where the stencil marked, in reach, amount of full white (rounded up, so that every position of a flare together reach all the way), on an emptied mask, or on
+// top of what is there
+void ShadowMarks_MaskPaintFlare(bool addToMask, float amount, const LightReachBox &reach)
+{
+	if (!settingsKept || !maskThisFrame)
+	{
+		return;
+	}
+
+	GLShadowMask_DrawInto(true);
+
+	// the whole mask is emptied, not just this flare's part, or the last flare's marks would still be there
+	if (!addToMask)
+	{
+		GLShadowMask_Empty();
+	}
+
+	LimitToReach(reach);
+
+	float const clamped = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount);
+	uint32_t const grey = (uint32_t)ceilf(clamped * 255.0f) & 0xFF;
+
+	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	gl.DepthMask(GL_FALSE);
+	gl.Disable(GL_DEPTH_TEST);
+	gl.Disable(GL_CULL_FACE);
+	gl.Enable(GL_STENCIL_TEST);
+	gl.StencilFuncSeparate(GL_FRONT_AND_BACK, GL_NOTEQUAL, 0, 0xFF);
+	gl.StencilOpSeparate(GL_FRONT_AND_BACK, GL_KEEP, GL_KEEP, GL_KEEP);
+
+	if (addToMask)
+	{
+		gl.Enable(GL_BLEND);
+		gl.BlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ONE);
+	}
+	else
+	{
+		gl.Disable(GL_BLEND);
+	}
+
+	DrawScreenSquare(0xFF000000u | (grey << 16) | (grey << 8) | grey, 0.0f);
+}
+
+// ToyApplySoftenedMask's place: the screen is the picture drawn into again, and shadowBlur.psh gives how much of each pixel to keep: the mask averaged over a few pixels (the same surface only),
+// the average taken from 1 and scaled by darkness. What is there is multiplied by it, or, to see the mask alone, replaced.
+void ShadowMarks_MaskApply(bool showMaskAlone, float darkness)
+{
+	LightPassPictures pictures = {};
+
+	if (!settingsKept || !maskThisFrame || !PicturesForTheLights(&pictures))
+	{
+		return;
+	}
+
+	GLShadowMask_DrawInto(false);
+
+	void *const maskPicture = RenderSeam_TargetPicture(GLShadowMask_Target(), 0);
+	int width = 0;
+	int height = 0;
+
+	if (!maskPicture || !GLTarget_Size(GLShadowMask_Target(), &width, &height) || width < 1 || height < 1 || !RenderSeam_KeepTheCard())
+	{
+		return;
+	}
+
+	float softWidth = 0.0f;
+	float softStaysWideTo = 0.0f;
+	ToyShadows_SoftEdge(&softWidth, &softStaysWideTo);
+
+	// shadowBlur.psh.glsl's two numbers, by their place among its names: 0 Dark, 1 Soft (the HLSL's c1 and c0)
+	float const dark[4] = { darkness, 0.0f, 0.0f, 0.0f };
+	float const soft[4] = { 1.0f / (float)width, 1.0f / (float)height, softWidth, softStaysWideTo };
+
+	RenderBackend &renderer = RenderSeam_ScreenPasses();
+
+	renderer.ScreenShader(d3d.shadowBlurEffect);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shadowBlurEffect, 0, CONST_VECTOR4, dark);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shadowBlurEffect, 1, CONST_VECTOR4, soft);
+	renderer.ScreenPicture(0, maskPicture);
+	renderer.ScreenPicture(1, pictures.depth);
+	renderer.ScreenState(false, false);
+	renderer.ScreenScissorOn(false);
+
+	if (!showMaskAlone)
+	{
+		gl.Enable(GL_BLEND);
+		gl.BlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_SRC_COLOR);
+	}
+
+	renderer.ScreenRectangle();
+	renderer.ScreenStopReading(2);
 	RenderSeam_PutBackTheCard();
 }
