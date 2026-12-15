@@ -115,7 +115,10 @@ namespace
 	}
 
 	// Sends one copy's bytes. The texture binding and the row alignment OpenGL had are put back, so a drawing that has set them is not upset by a picture being written.
-	bool Send(GLPicture *picture, uint32_t level)
+	// makeStorage is true only when the picture is made: it gives the copy its size (glTexImage2D, which makes new storage for the copy every time it is called).
+	// Every write after that has the same size and format, so it only fills the storage that is there (glTexSubImage2D), and a film's frame written
+	// every frame no longer makes a new picture every frame.
+	bool Send(GLPicture *picture, uint32_t level, bool makeStorage)
 	{
 		GLint boundBefore = 0;
 		GLint alignmentBefore = 4;
@@ -133,8 +136,16 @@ namespace
 		GLenum const format = (picture->bitsPerPixel == 8) ? GL_RED : GL_RGBA;
 		GLint const inside = (picture->bitsPerPixel == 8) ? GL_R8 : GL_RGBA8;
 
-		glTexImage2D(GL_TEXTURE_2D, (GLint)level, inside, (GLsizei)SideOfLevel(picture->realWidth, level), (GLsizei)SideOfLevel(picture->realHeight, level), 0, format,
-			GL_UNSIGNED_BYTE, sent.empty() ? 0 : &sent[0]);
+		if (makeStorage)
+		{
+			glTexImage2D(GL_TEXTURE_2D, (GLint)level, inside, (GLsizei)SideOfLevel(picture->realWidth, level), (GLsizei)SideOfLevel(picture->realHeight, level), 0, format,
+				GL_UNSIGNED_BYTE, sent.empty() ? 0 : &sent[0]);
+		}
+		else
+		{
+			glTexSubImage2D(GL_TEXTURE_2D, (GLint)level, 0, 0, (GLsizei)SideOfLevel(picture->realWidth, level), (GLsizei)SideOfLevel(picture->realHeight, level), format,
+				GL_UNSIGNED_BYTE, sent.empty() ? 0 : &sent[0]);
+		}
 
 		bool const sentOk = glGetError() == GL_NO_ERROR;
 
@@ -281,7 +292,7 @@ GLPicture *GLPicture_Make(uint32_t width, uint32_t height, uint32_t bitsPerPixel
 
 	for (uint32_t level = 0; level < levels && whole; level++)
 	{
-		whole = Send(picture, level);
+		whole = Send(picture, level, true);
 	}
 
 	if (!whole)
@@ -353,7 +364,7 @@ bool GLPicture_Lock(GLPicture *picture, uint32_t level, uint8_t **data, uint32_t
 	return true;
 }
 
-bool GLPicture_Unlock(GLPicture *picture, uint32_t level)
+bool GLPicture_Unlock(GLPicture *picture, uint32_t level, bool changed)
 {
 	if (!picture || level >= picture->levels.size() || !picture->locked[level])
 	{
@@ -361,5 +372,7 @@ bool GLPicture_Unlock(GLPicture *picture, uint32_t level)
 	}
 
 	picture->locked[level] = false;
-	return Send(picture, level);
+
+	// a copy that was only read has nothing new to send
+	return changed ? Send(picture, level, false) : true;
 }

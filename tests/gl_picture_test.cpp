@@ -312,6 +312,73 @@ int main()
 		GLPicture_Free(picture);
 	}
 
+	// a picture written again (a film's frame, every frame): the new bytes replace the old, the picture keeps its OpenGL texture (it is filled, not made again), and
+	// a copy that was only read (unlocked as not changed) sends nothing
+	{
+		GLPicture *const picture = GLPicture_Make(64, 32, 32, 1, false, &why);
+		bool wroteBoth = picture != 0;
+		GLuint name = 0;
+
+		for (uint32_t seed = 21; seed <= 22 && picture; seed++)
+		{
+			uint8_t *data = 0;
+			uint32_t pitch = 0;
+
+			wroteBoth = wroteBoth && GLPicture_Lock(picture, 0, &data, &pitch);
+
+			for (uint32_t y = 0; y < 32 && wroteBoth; y++)
+			{
+				for (uint32_t x = 0; x < 64; x++)
+				{
+					for (uint32_t channel = 0; channel < 4; channel++)
+					{
+						data[y * pitch + x * 4 + channel] = Pattern(x, y, channel, seed);
+					}
+				}
+			}
+
+			wroteBoth = wroteBoth && GLPicture_Unlock(picture, 0);
+
+			if (seed == 21)
+			{
+				name = GLPicture_Name(picture);
+			}
+		}
+
+		Check(wroteBoth, "a picture written twice is sent both times");
+		Check(picture && GLPicture_Name(picture) == name && glIsTexture(name), "and it is still the same OpenGL texture");
+
+		std::vector<uint8_t> back = ReadBack(picture, 0, 64, 32, false);
+		bool latest = back.size() == 64 * 32 * 4;
+
+		for (uint32_t y = 0; y < 32 && latest; y++)
+		{
+			for (uint32_t x = 0; x < 64 && latest; x++)
+			{
+				latest = back[(y * 64 + x) * 4] == Pattern(x, y, 2, 22) && back[(y * 64 + x) * 4 + 1] == Pattern(x, y, 1, 22) &&
+					back[(y * 64 + x) * 4 + 2] == Pattern(x, y, 0, 22) && back[(y * 64 + x) * 4 + 3] == Pattern(x, y, 3, 22);
+			}
+		}
+
+		Check(latest, "and every byte OpenGL holds is the second writing's (2048 pixels)");
+
+		// locked and let go as not changed: whatever is in the game's bytes is not sent
+		uint8_t *data = 0;
+		uint32_t pitch = 0;
+		bool read = picture && GLPicture_Lock(picture, 0, &data, &pitch);
+
+		if (read)
+		{
+			data[0] = (uint8_t)(data[0] ^ 0xFF);
+		}
+
+		Check(read && GLPicture_Unlock(picture, 0, false), "a copy only read is let go");
+		back = ReadBack(picture, 0, 64, 32, false);
+		Check(back.size() == 64 * 32 * 4 && back[2] == Pattern(0, 0, 0, 22), "and nothing was sent for it: OpenGL still has the second writing");
+		Check(picture && !GLPicture_Unlock(picture, 0, false), "and it can't be let go twice");
+		GLPicture_Free(picture);
+	}
+
 	// smaller copies: each one its own
 	{
 		GLPicture *const picture = GLPicture_Make(32, 32, 32, 6, true, &why);

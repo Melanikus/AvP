@@ -5,7 +5,7 @@
 // writes in: blue, green, red, alpha for 32 bits a pixel), and the OpenGL texture they are sent to when the game unlocks them. It knows nothing of the game's
 // own types, so a test can try it on its own (tests/gl_picture_test.cpp).
 //
-// CORE PROFILE 3.3, and only what OpenGL 1.1 already had: glGenTextures, glBindTexture, glTexImage2D, glTexParameteri(v), glDeleteTextures and the ones that ask. No luminance
+// CORE PROFILE 3.3, and only what OpenGL 1.1 already had: glGenTextures, glBindTexture, glTexImage2D, glTexSubImage2D, glTexParameteri(v), glDeleteTextures and the ones that ask. No luminance
 // format (a grey is GL_R8 with a swizzle), no clamp (GL_CLAMP_TO_EDGE), no texture environment. A size has to be a power of two there, so
 // a picture is made at the next power of two that holds what was asked for, and says so (RealWidth, RealHeight), as Direct3D's does when a card wants it. The
 // three formats the game uses: 32 bits (blue, green, red, alpha), 16 bits (alpha 1, red 5, green 5, blue 5; sent as 32) and 8 bits (one grey, sent as one red that samples as grey).
@@ -48,7 +48,9 @@ uint32_t GLPicture_Levels(const GLPicture *picture);
 // The bytes of one copy (0 is the picture), to write, and the bytes from one row to the next. False for a copy it hasn't, or one locked already.
 bool GLPicture_Lock(GLPicture *picture, uint32_t level, uint8_t **data, uint32_t *pitch);
 
-// Sends the locked copy's bytes to OpenGL. False if that copy wasn't locked, or OpenGL refused them.
-bool GLPicture_Unlock(GLPicture *picture, uint32_t level);
+// Sends the locked copy's bytes to OpenGL. False if that copy wasn't locked, or OpenGL refused them. A picture's size, format and number of copies never change
+// after it is made, so the bytes are written into the texture OpenGL already has (glTexSubImage2D) and it is not made again (glTexImage2D is for GLPicture_Make
+// alone). changed = false is for a copy that was only read: it is let go, and nothing is sent.
+bool GLPicture_Unlock(GLPicture *picture, uint32_t level, bool changed = true);
 
 #endif
