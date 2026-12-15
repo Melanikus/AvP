@@ -238,7 +238,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include <map>
 #include <string>
 #include <vector>
-#include <windows.h>
+#include "os_header.h"
 
 // The commit this was built from, for the result. This file isn't in the repository, and nothing in the repository writes it: whoever builds the game can make 3dc/build_commit.h with one line,
 // #define AVP_BUILD_COMMIT "abc1234". Without it the result says "not known". tools/hudson/run-hudson.ps1 also keeps a fingerprint of the exe, which is right whatever this says.
