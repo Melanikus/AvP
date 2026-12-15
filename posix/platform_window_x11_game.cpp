@@ -199,6 +199,10 @@ bool InitialiseWindowsSystem(HINSTANCE, int, int)
 	}
 
 	hWndMain = reinterpret_cast<HWND>(static_cast<uintptr_t>(X11Window_Id()));
+
+	// Said on the error output (the game's log may not be there yet at this point of the start): whoever runs the game sees that the window is open
+	fprintf(stderr, "[window] X11 window %lu opened, %d x %d, %s, title \"%s\"\n", X11Window_Id(), width, height, Headless ? "not shown (a run with no screen)" : "shown",
+		title != NULL ? title : "");
 	bActive = true;
 	bRunning = true;
 	return true;
@@ -226,6 +230,11 @@ void InitialiseRawInput()
 
 BOOL ExitWindowsSystem(void)
 {
+	if (X11Window_IsOpen())
+	{
+		fprintf(stderr, "[window] X11 window closed\n");
+	}
+
 	X11Window_Close();
 	hWndMain = NULL;
 	return TRUE;
