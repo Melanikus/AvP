@@ -12,6 +12,7 @@
 //   gunalien=yes makes an alien in front of him on a gun= run
 //   class= starts a gun= run as a skirmish as that marine class
 //   gun= tries a marine's gun
+//   visionmode= and visionat= put one of the game's vision modes on at a frame, with no key
 //   species=predator lets a gun= run play as a Predator
 //   botfight= has the host make an NPC beside the joiner in a network test
 //   friendlyfire=off has the host of a network test turn friendly fire off
@@ -287,6 +288,10 @@ struct HudsonPlan
 	int crouchAtSeconds;  // crouchat=: from this many seconds after his first frame he holds crouch and stays crouched (1 to 600), as a player holding
 	                      // the key, for a look at what a crouched marine's eye sees (the look under AvPx's water). 0: he never crouches by it.
 	                      // Added 2026-12-05 for the AvP port
+	int visionMode;       // visionmode=: the game's vision mode put on at a frame (visionat=), as a number: 1 normal, 2 alien sense, 3 the marine's image intensifier, 4 the predator's
+	                      // thermal (heat), 5 the predator's see-aliens (electrical), 6 the predator's see-predator-tech. 0: none is asked, and the run's own stays. It puts the mode on
+	                      // as the game's change would, for a run to compare how each is drawn, with no key. Added 2026-12-15 for the AvP port
+	int visionAtFrame;    // visionat=: the frame visionmode= puts its mode on (1 to 100000). 0: 150
 	int walkLookSeconds;  // walklook=: once he's at walkto=, he looks this many seconds before the run ends (6 to 600), so what he sees there (a
 	                      // crouched eye at the water's line, crouchat=) can be watched for longer. 0: 6 seconds, as before. Needs walkfrom= and
 	                      // walkto=. Added 2026-12-05 for the AvP port

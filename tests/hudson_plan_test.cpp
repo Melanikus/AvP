@@ -1766,7 +1766,7 @@ static void TestTheRealGame()
 	Check(Has(saving, "D3DXIFF_PNG"), "as a file that loses nothing");
 	Check(Has(picture, "\"room%ld-view%d.png\""), "named for its view, so that two runs can be compared");
 	Check(Has(saving, "copy->Release();") && Has(saving, "screen->Release();"), "and nothing is left held");
-	Check(Has(hudson, "if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? Platform_TickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))"), "and only a run that asked for pictures has one due, in the middle of a hold");
+	Check(Has(hudson, "if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))"), "and only a run that asked for pictures has one due, in the middle of a hold");
 
 	Check(Has(hudson, "pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld"), "the result says how many pictures, what was drawn, and how many frames took the fixed walls");
 	Check(Has(hudson, "WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked,"), "with the frames that drew them first, then the frames that asked");
@@ -1817,7 +1817,7 @@ static void TestTheRealGame()
 	Check(Has(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "if (devSwitch(\"-staticcomparedrop\"))"), "and it needs -dev");
 	Check(ComesBefore(script, "-dev -statusoff$staticSwitches", "-hudson level=$Level"), "and they go before -hudson, because the game refuses anything after it that isn't name=value");
 	Check(ComesBefore(script, "switch ($Static)", "-dev -statusoff$staticSwitches"), "once they've been worked out");
-	Check(Has(hudson, "if (plan.compareRelief || (plan.holdSeconds > 0 ? Platform_TickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))"), "a hold lasts as long as was asked for");
+	Check(Has(hudson, "if (plan.compareRelief || (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))"), "a hold lasts as long as was asked for");
 	Check(ComesBefore(script, "Copy-Item -LiteralPath $picture.FullName", "'run.txt'"), "and keeps the pictures with the run, before the next run clears them");
 
 	std::string const making = Between(hudson, "static void MakeTheMarine(LONG frame)", "static int GameLighting");
@@ -3286,8 +3286,41 @@ static void TestEachAliensOwnBlows()
 		"and every alien that comes for him is followed, once a frame of play=yes");
 }
 
+// visionmode= and visionat= (added 2026-12-15 for the AvP port): the game's vision modes put on at a frame, with no key
+static void CheckVisionWords()
+{
+	printf("The vision words:\n");
+
+	HudsonPlan plan;
+	char const *const names[6] = { "normal", "alien", "image", "thermal", "seealiens", "predtech" };
+
+	for (int n = 0; n < 6; n++)
+	{
+		char words[200];
+
+		_snprintf(words, sizeof(words) - 1, "-dev -hudson level=genshd1 frames=300 visionmode=%s", names[n]);
+		words[sizeof(words) - 1] = 0;
+		Check(HudsonPlan_Read(words, &plan) == 0 && plan.visionMode == n + 1 && plan.visionAtFrame == 0, (std::string("visionmode=") + names[n] + " is mode " + std::to_string(n + 1) + ", at the default frame").c_str());
+	}
+
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=150", &plan) == 0 && plan.visionMode == 4 && plan.visionAtFrame == 150, "visionat= says the frame");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 visionat=1 visionmode=alien", &plan) == 0 && plan.visionAtFrame == 1 && plan.visionMode == 2, "in either order, the first frame too");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 visionmode=predtech visionat=100000", &plan) == 0 && plan.visionAtFrame == 100000, "and the last");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300", &plan) == 0 && plan.visionMode == 0 && plan.visionAtFrame == 0, "no word asks for nothing");
+
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=banana", "visionmode= isn't normal, alien, image, thermal, seealiens or predtech");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=", "visionmode= isn't normal, alien, image, thermal, seealiens or predtech");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionmode=alien", "something after -hudson is there twice");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=0", "visionat= isn't a frame number from 1 to 100000");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=100001", "visionat= isn't a frame number from 1 to 100000");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=soon", "visionat= isn't a frame number from 1 to 100000");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=5 visionat=6", "something after -hudson is there twice");
+	Refused("-dev -hudson level=genshd1 frames=300 visionat=150", "visionat= is the frame visionmode= puts its mode on, so it needs visionmode=");
+}
+
 int main()
 {
+	CheckVisionWords();
 	CheckBotFight();
 	CheckFriendlyFire();
 	CheckFloorIsLavaWord();
