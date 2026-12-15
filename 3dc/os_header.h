@@ -7,6 +7,9 @@
 
 	#include <windows.h>
 	#include <mmsystem.h>
+#else
+	// Microsoft's text functions, with Microsoft's answers, where the C library has none (Modified 2026-12-15 for the AvP port)
+	#include "platform_text.h"
 #endif
 
 #ifdef _XBOX
