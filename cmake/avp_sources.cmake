@@ -209,6 +209,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/user_io.cpp
 	3dc/avp/win95/vision.cpp
 	3dc/avp/win95/win_proj.cpp
+	3dc/avp/win95/winmain.cpp
 	3dc/debug_view.cpp
 	3dc/device_reset_hooks.cpp
 	3dc/fail.cpp
@@ -336,7 +337,6 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/avp/win95/kzsort.cpp
 	3dc/avp/win95/progress_bar.cpp
 	3dc/avp/win95/projload.cpp
-	3dc/avp/win95/winmain.cpp
 	3dc/console.cpp
 	3dc/d3d_render.cpp
 	3dc/echo_sense.cpp
@@ -374,6 +374,7 @@ set(AVP_SOURCES_RENDERER_D3D
 )
 
 set(AVP_SOURCES_POSIX
+	posix/main_posix.cpp
 	posix/os_compat_posix.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp

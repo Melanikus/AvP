@@ -50,8 +50,13 @@
 //   the log lines for -dev and for a developer switch asked for without it start "developer tools:", not "shadows:", as the switches
 //   aren't all about the shadows, and the comment over them says what -dev turns on now; G is the shoulder lamp, not a shadow key (#122)
 //   the log says at the start that NEWDYNAMICCOLLISIONS is on, as every run starts (#180, new_dynamic_collisions.h)
+// Modified 2026-12-15 for the AvP port:
+//   the game's start and end are Game_Main (game_main.h), the same on every system: WinMain keeps what Windows gives for the window and
+//   calls it, and a POSIX build's main() calls it too (posix/main_posix.cpp). The few lines only Windows has (the sticky keys, the timer's
+//   period, the message box, the cursor) are marked _WIN32.
 
 #include "3dc.h"
+#include "game_main.h"
 #include "alien_ways.h"
 #include "window_slot.h"
 #include "build_identity.h"
@@ -207,9 +212,16 @@ void exit_break_point_function()
 extern void LoadKeyConfiguration();
 extern bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode);
 
+// What Windows hands WinMain for the window's start: the program's instance and how its window is first shown. WinMain keeps them here for
+// InitialiseWindowsSystem. A POSIX build has neither, so they stay 0 there, and its window layer reads neither.
+static HINSTANCE gameInstance = 0;
+static int gameShowWindow = 0;
+
+#ifdef _WIN32
 // so we can disable/enable stickey keys
 STICKYKEYS startupStickyKeys = {sizeof(STICKYKEYS), 0};
 STICKYKEYS skOff;
+#endif
 
 #ifdef _ALLOC_CONSOLE
 // The Debug build opens a console window and sends the game's printed text
@@ -233,8 +245,21 @@ static void CloseDebugConsole(void)
 #endif
 }
 
-// entry point
+#ifdef _WIN32
+// Windows' entry point: keeps what Windows gives for the window's start, then runs the game with the command line Windows gives, which is
+// everything after the program's own name, as one line
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLine, int nCmdShow)
+{
+	gameInstance = hInstance;
+	gameShowWindow = nCmdShow;
+
+	return Game_Main(lpCmdLine);
+}
+#endif
+
+// The game, from its start to its end (game_main.h). Until 2026-12-15 this was WinMain's own body; it moved here unchanged, so that every
+// system starts the game the same way, but for the few lines only Windows has, which are marked _WIN32.
+int Game_Main(char *lpCmdLine)
 {
 	StopGameIfNewFails();
 	// FIRST, before anything is read: the folder the game reads from (game_folder.h; the owner, 2026-11-30: "bin\ + finds the game folder").
@@ -290,6 +315,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	debugConsole = freopen("CONOUT$", "wb", stdout);
 #endif
 
+#ifdef _WIN32
 	skOff = startupStickyKeys;
 
 	// a run isn't anyone playing, so it has no business changing how the keyboard works for whoever's machine this is
@@ -301,6 +327,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &skOff, 0);
 	}
+#endif
 
 	DetermineGameVersion();
 
@@ -1404,10 +1431,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 	/******* System initialisation **********/
 
+#ifdef _WIN32
 	timeBeginPeriod(1);
+#endif
 
 	// Initialise main window, windows procedure etc
-	InitialiseWindowsSystem(hInstance, nCmdShow, WinInitFull);
+	InitialiseWindowsSystem(gameInstance, gameShowWindow, WinInitFull);
 	InitialiseSystem();
 	InitialiseRenderer();
 
@@ -1432,7 +1461,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		std::string error = "Failed to initialise Direct3D backend.\n" + GetLastErrorMessage();
 		Hudson_StopIfTheGameWantsToAsk(error.c_str());
+#ifdef _WIN32
 		MessageBox(hWndMain, error.c_str(), "Couldn't create render device!", MB_OK | MB_ICONSTOP);
+#else
+		// no window to ask in: the words go where whoever started the game reads them
+		fprintf(stderr, "Couldn't create render device!\n%s\n", error.c_str());
+#endif
 		CloseDebugConsole();
 		exit(-1);
 	}
@@ -1451,7 +1485,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	// call a function to remove the red grid from the small font texture- only if the texture is loaded
 	if (MISSING_TEXTURE != AAFontImageNumber)
 	{
-		DeRedTexture((Texture)Tex_GetTextureDetails(AAFontImageNumber));
+		// a copy of the picture's details, as the cast always made: its pixels are changed on the card through it. A named copy, because only
+		// Microsoft's compiler lets a passing copy stand for a reference that can change it.
+		Texture fontPicture = (Texture)Tex_GetTextureDetails(AAFontImageNumber);
+		DeRedTexture(fontPicture);
 	}
 
 	// load slider graphics
@@ -1484,8 +1521,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		SoundSys_SwitchOff();
 	}
 
+#ifdef _WIN32
 	// get rid of the mouse cursor
 	SetCursor(NULL);
+#endif
 
 	// load language file and setup text string access
 	InitTextStrings();
@@ -1526,7 +1565,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			if (answer == kLevelSwitchUseIt)
 			{
 				LogString(std::string("level: loading ") + named + ", which -n names, instead of " + LevelName + ", which the menus chose");
-				strcpy_s(LevelName, sizeof(LevelName), named);
+				snprintf(LevelName, sizeof(LevelName), "%s", named);   // it fits: see the static_assert above
 			}
 			else if (answer != kLevelSwitchNotAsked)
 			{
@@ -1871,11 +1910,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	Music_Deinit();
 	ClearMemoryPool();
 
+#ifdef _WIN32
 	// restore stickey keys setting
 	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &startupStickyKeys, 0);
 
 	// 'shutdown' timer
 	timeEndPeriod(1);
+#endif
 
 	if (UseMouseCentreing)
 	{
