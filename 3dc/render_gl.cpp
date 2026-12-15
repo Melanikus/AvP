@@ -35,11 +35,20 @@
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
 #include "platform_gl.h"
+#include "render_tripwire.h"   // Headless
 
 #include <stdint.h>
 #include <string.h>
 #include <new>
 #include <vector>
+
+// THE WINDOW IS SHOWN. The renderer that draws nothing (render_null.cpp, in both Linux programs) sets Headless to true for every run, because
+// it has no screen, and the Linux window (platform_window_x11_game.cpp) keeps itself hidden while Headless is true. A program with this renderer
+// has a screen, so Headless is set back to false here, before the game starts; the word -renderheadless still sets it to true, as on Windows,
+// and then the window stays hidden while it is drawn into. C++ gives every variable that starts as a plain constant (render_null.cpp's
+// "bool Headless = true") its value before it runs any code like this line, so this always comes after it, and before main. On Windows Headless
+// already starts as false (render_tripwire.cpp), and -rendergl sets it to true after this, so this changes nothing there.
+static bool const theWindowIsShown = (Headless = false, true);
 
 // What this renderer makes for the game (render_null_handles.h only declares it): a buffer's bytes, or the layout of a buffer's corners
 struct RendererThing

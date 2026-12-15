@@ -31,7 +31,8 @@
 // with those numbers, counted from the level's first drawn frame, are kept as pictures in the run's own folder: gl-map-view-<frame>.ppm. The
 // file's name is made here from the number only; nothing else is read from the variable.
 //
-// Built only into avp_gl (cmake/avp_sources.cmake, AVP_SOURCES_WINDOW_X11), with render_gl.cpp.
+// NOT BUILT ANY MORE (2026-12-15): d3d_render.cpp is built on Linux now and has ThisFramesRenderingHasFinished of its own, so this file is in no list
+// of cmake/avp_sources.cmake. It stays in the tree as the proof that was shown, until the game draws Colony through d3d_render.cpp; then it is deleted.
 
 #include "3dc.h"
 #include "module.h"

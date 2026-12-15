@@ -15,7 +15,7 @@
 # - AVP_SOURCES_WINDOW_HEADLESS and AVP_SOURCES_WINDOW_X11: the Linux files of the game's window and input, one set for the program that has no window
 #   (avp_headless) and one for the program that has (avp_gl, X11 and GLX). Same rules as the next list.
 # - AVP_SOURCES_RENDERER_GL: the renderer that draws with OpenGL (3dc/render_gl.cpp and its pictures), built into avp_gl only. avp_headless has the renderer that
-#   draws nothing instead. It also holds the direct map view (3dc/render_gl_map_view.cpp), for the proof only. Same rules as the next list.
+#   draws nothing instead. Same rules as the next list.
 # - AVP_SOURCES_RENDERER_NULL: what only the renderer that draws nothing needs, built into avp_headless only (3dc/render_null_headless.cpp: its
 #   buffers, and what it sets straight on the card), which avp_gl has from the OpenGL renderer instead. Same rules as the next list.
 # - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/), and the renderer that draws
@@ -416,7 +416,6 @@ set(AVP_SOURCES_WINDOW_X11
 set(AVP_SOURCES_RENDERER_GL
 	3dc/gl_picture.cpp
 	3dc/render_gl.cpp
-	3dc/render_gl_map_view.cpp
 	3dc/render_gl_textures.cpp
 )
 
