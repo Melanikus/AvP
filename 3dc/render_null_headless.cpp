@@ -41,6 +41,7 @@
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
 #include "texture_relief.h"   // textureRelief
+#include "avpx_rain_card.h"   // the rain's card side, which this renderer answers with nothing
 
 #include <new>
 #include <stdint.h>
@@ -702,4 +703,20 @@ void DeRedTexture(Texture &texture)
 	}
 
 	R_UnlockTexture(texture);
+}
+
+// ---- AvPx'S RAIN, WATERFALLS AND WATER on the card: a run with no screen draws none ----
+
+// The drops are made for the card by the game (d3d_render.cpp) into whatever sink the renderer gives, and drawn when a renderer asks; with no screen there is no card to
+// hold them, as the Direct3D 9 game with -renderheadless makes none (its draws are Direct3D's own and are not run with the stand-in device).
+void AvPxRainGL_Make(int)
+{
+}
+
+void AvPxRainGL_Draw(const char *, size_t, int, double)
+{
+}
+
+void AvPxRainGL_Forget()
+{
 }

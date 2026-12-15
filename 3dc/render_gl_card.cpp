@@ -1,0 +1,608 @@
+// render_gl_card.cpp: see render_gl_card.h. Written 2026-12-15 for the AvP port.
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX   // windows.h (which 3dc.h brings in) would make min and max macros
+#endif
+#endif
+#include <GL/glcorearb.h>   // the Khronos header (dependencies/khronos-opengl): OpenGL's types, its numbers and its functions' types
+
+#include "3dc.h"
+#include "logstring.h"
+#include "platform_gl.h"
+#include "render_gl_textures.h"
+#include "render_gl_card.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include <map>
+#include <new>
+#include <string>
+#include <vector>
+
+// ---- THE OPENGL FUNCTIONS this file calls, found by name once through the window (PlatformGL_ProcAddress) ----
+
+#define AVP_CARD_FUNCTIONS(X) \
+	X(PFNGLDRAWARRAYSPROC, DrawArrays) \
+	X(PFNGLGENBUFFERSPROC, GenBuffers) \
+	X(PFNGLDELETEBUFFERSPROC, DeleteBuffers) \
+	X(PFNGLBINDBUFFERPROC, BindBuffer) \
+	X(PFNGLBUFFERDATAPROC, BufferData) \
+	X(PFNGLGENVERTEXARRAYSPROC, GenVertexArrays) \
+	X(PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays) \
+	X(PFNGLBINDVERTEXARRAYPROC, BindVertexArray) \
+	X(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer) \
+	X(PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray) \
+	X(PFNGLCREATESHADERPROC, CreateShader) \
+	X(PFNGLSHADERSOURCEPROC, ShaderSource) \
+	X(PFNGLCOMPILESHADERPROC, CompileShader) \
+	X(PFNGLGETSHADERIVPROC, GetShaderiv) \
+	X(PFNGLGETSHADERINFOLOGPROC, GetShaderInfoLog) \
+	X(PFNGLDELETESHADERPROC, DeleteShader) \
+	X(PFNGLCREATEPROGRAMPROC, CreateProgram) \
+	X(PFNGLATTACHSHADERPROC, AttachShader) \
+	X(PFNGLBINDATTRIBLOCATIONPROC, BindAttribLocation) \
+	X(PFNGLBINDFRAGDATALOCATIONPROC, BindFragDataLocation) \
+	X(PFNGLLINKPROGRAMPROC, LinkProgram) \
+	X(PFNGLGETPROGRAMIVPROC, GetProgramiv) \
+	X(PFNGLGETPROGRAMINFOLOGPROC, GetProgramInfoLog) \
+	X(PFNGLDELETEPROGRAMPROC, DeleteProgram) \
+	X(PFNGLUSEPROGRAMPROC, UseProgram) \
+	X(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation) \
+	X(PFNGLUNIFORM1IPROC, Uniform1i) \
+	X(PFNGLUNIFORM1FPROC, Uniform1f) \
+	X(PFNGLUNIFORM1FVPROC, Uniform1fv) \
+	X(PFNGLUNIFORM4FVPROC, Uniform4fv) \
+	X(PFNGLUNIFORMMATRIX4FVPROC, UniformMatrix4fv) \
+	X(PFNGLACTIVETEXTUREPROC, ActiveTexture) \
+	X(PFNGLBINDTEXTUREPROC, BindTexture) \
+	X(PFNGLGENSAMPLERSPROC, GenSamplers) \
+	X(PFNGLBINDSAMPLERPROC, BindSampler) \
+	X(PFNGLSAMPLERPARAMETERIPROC, SamplerParameteri)
+
+namespace
+{
+	struct Functions
+	{
+#define AVP_CARD_MEMBER(type, name) type name;
+		AVP_CARD_FUNCTIONS(AVP_CARD_MEMBER)
+#undef AVP_CARD_MEMBER
+	};
+
+	Functions gl;
+	bool functionsTried = false;
+	bool functionsFound = false;
+
+	// The context's functions, by name. False, once and for good, if any is not there: no drawing here then.
+	bool FindTheFunctions()
+	{
+		if (functionsTried)
+		{
+			return functionsFound;
+		}
+
+		functionsTried = true;
+		bool all = true;
+
+#define AVP_CARD_FIND(type, name) \
+		gl.name = reinterpret_cast<type>(PlatformGL_ProcAddress("gl" #name)); \
+		all = all && gl.name != 0;
+		AVP_CARD_FUNCTIONS(AVP_CARD_FIND)
+#undef AVP_CARD_FIND
+
+		functionsFound = all;
+
+		if (!all)
+		{
+			LogString("OpenGL card drawing (render_gl_card.cpp): some OpenGL function was not found, so AvPx's rain, waterfalls and water are not drawn");
+		}
+
+		return all;
+	}
+
+	// The same helpers the game's own GLSL files get (render_gl.cpp), so a file of ours reads the same
+	const char *const kVertexHelpers =
+		"#version 330 core\n"
+		"vec4 FromDirect3D(vec4 place)\n"
+		"{\n"
+		"\treturn vec4(place.x, place.y, 2.0 * place.z - place.w, place.w);\n"
+		"}\n"
+		"#line 1\n";
+
+	const char *const kPixelHelpers =
+		"#version 330 core\n"
+		"vec4 AlphaTested(vec4 colour)\n"
+		"{\n"
+		"\tif (colour.a <= 0.0)\n"
+		"\t{\n"
+		"\t\tdiscard;\n"
+		"\t}\n"
+		"\treturn colour;\n"
+		"}\n"
+		"#line 1\n";
+
+	// A plain name from the game's own words, so it cannot name a file outside the folder
+	bool IsAPlainName(const char *name)
+	{
+		if (!name || !name[0] || strlen(name) > 48 || strstr(name, "..") != 0)
+		{
+			return false;
+		}
+
+		for (size_t i = 0; name[i]; i++)
+		{
+			char const c = name[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.'))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// A GLSL file's text: read through the game's file call, text only, no bigger than the bound. False, with why, when it is not there or not right.
+	bool ReadGlsl(const std::string &path, std::string &text, std::string &why)
+	{
+		FILE *const file = avp_fopen(path.c_str(), "rb");
+
+		if (!file)
+		{
+			why = "there is no file " + path;
+			return false;
+		}
+
+		text.assign(RenderGLCard::kMostGlslBytes + 1, '\0');
+		text.resize(fread(&text[0], 1, text.size(), file));
+		fclose(file);
+
+		if (text.size() > RenderGLCard::kMostGlslBytes)
+		{
+			why = path + " is bigger than " + std::to_string(RenderGLCard::kMostGlslBytes) + " bytes";
+			return false;
+		}
+
+		for (size_t i = 0; i < text.size(); i++)
+		{
+			unsigned char const c = (unsigned char)text[i];
+
+			if (c == 0 || (c < 32 && c != '\t' && c != '\n' && c != '\r') || c > 126)
+			{
+				why = path + " is not plain text";
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// One shader compiled. 0, with why, when it does not.
+	GLuint Compile(GLenum kind, const char *helpers, const std::string &text, const std::string &name, std::string &why)
+	{
+		GLuint const shader = gl.CreateShader(kind);
+
+		if (!shader)
+		{
+			why = "OpenGL would not make a shader for " + name;
+			return 0;
+		}
+
+		const char *const parts[2] = { helpers, text.c_str() };
+
+		gl.ShaderSource(shader, 2, parts, 0);
+		gl.CompileShader(shader);
+
+		GLint compiled = 0;
+
+		gl.GetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+
+		if (!compiled)
+		{
+			char log[4096] = { 0 };
+			GLsizei length = 0;
+
+			gl.GetShaderInfoLog(shader, (GLsizei)(sizeof log - 1), &length, log);
+			why = name + " did not compile: " + log;
+			gl.DeleteShader(shader);
+			return 0;
+		}
+
+		return shader;
+	}
+}
+
+namespace RenderGLCard
+{
+	bool Ready()
+	{
+		return PlatformGL_IsReady() && FindTheFunctions();
+	}
+
+	// ---- THE PROGRAM ----
+
+	struct Program::Names
+	{
+		std::map<std::string, int> where;   // each name asked for: its place in the program, -1 for none
+	};
+
+	Program::Program() : program(0), tried(false), names(0)
+	{
+	}
+
+	Program::~Program()
+	{
+		delete names;
+	}
+
+	void Program::Release()
+	{
+		if (program && Ready())
+		{
+			gl.DeleteProgram(program);
+		}
+
+		program = 0;
+		tried = false;
+
+		if (names)
+		{
+			names->where.clear();
+		}
+	}
+
+	bool Program::Make(const char *vertexName, const char *pixelName, const Input *inputs, int inputCount)
+	{
+		if (program)
+		{
+			return true;
+		}
+
+		if (tried || !Ready())
+		{
+			return false;
+		}
+
+		tried = true;
+
+		if (!IsAPlainName(vertexName) || !IsAPlainName(pixelName) || inputCount < 1 || inputCount > 8 || !inputs)
+		{
+			LogString("OpenGL card drawing: a program was asked for with names or inputs that are not right, so it is not made");
+			return false;
+		}
+
+		std::string vertexText, pixelText, why;
+		std::string const vertexPath = std::string("shaders/glsl/avpx/") + vertexName + ".vsh.glsl";
+		std::string const pixelPath = std::string("shaders/glsl/") + pixelName + ".psh.glsl";
+
+		if (!ReadGlsl(vertexPath, vertexText, why) || !ReadGlsl(pixelPath, pixelText, why))
+		{
+			LogString("OpenGL card drawing: " + why + ", so the effect that needs it is not drawn");
+			return false;
+		}
+
+		GLuint const vertex = Compile(GL_VERTEX_SHADER, kVertexHelpers, vertexText, vertexPath, why);
+		GLuint const pixel = vertex ? Compile(GL_FRAGMENT_SHADER, kPixelHelpers, pixelText, pixelPath, why) : 0;
+
+		if (!vertex || !pixel)
+		{
+			LogString("OpenGL card drawing: " + why);
+
+			if (vertex)
+			{
+				gl.DeleteShader(vertex);
+			}
+
+			return false;
+		}
+
+		GLuint const made = gl.CreateProgram();
+
+		if (!made)
+		{
+			gl.DeleteShader(vertex);
+			gl.DeleteShader(pixel);
+			LogString("OpenGL card drawing: OpenGL would not make a program for " + vertexPath);
+			return false;
+		}
+
+		gl.AttachShader(made, vertex);
+		gl.AttachShader(made, pixel);
+
+		for (int i = 0; i < inputCount; i++)
+		{
+			gl.BindAttribLocation(made, (GLuint)i, inputs[i].name);
+		}
+
+		gl.BindFragDataLocation(made, 0, "Color");
+		gl.LinkProgram(made);
+
+		GLint linked = 0;
+
+		gl.GetProgramiv(made, GL_LINK_STATUS, &linked);
+		gl.DeleteShader(vertex);
+		gl.DeleteShader(pixel);
+
+		if (!linked)
+		{
+			char log[4096] = { 0 };
+			GLsizei length = 0;
+
+			gl.GetProgramInfoLog(made, (GLsizei)(sizeof log - 1), &length, log);
+			LogString(std::string("OpenGL card drawing: ") + vertexPath + " and " + pixelPath + " did not link: " + log);
+			gl.DeleteProgram(made);
+			return false;
+		}
+
+		program = made;
+
+		if (!names)
+		{
+			names = new (std::nothrow) Names;
+		}
+
+		if (!names)
+		{
+			Release();
+			return false;
+		}
+
+		names->where.clear();
+		return true;
+	}
+
+	bool Program::Use()
+	{
+		if (!program || !Ready())
+		{
+			return false;
+		}
+
+		gl.UseProgram(program);
+
+		int const tex = Place("Tex0");
+
+		if (tex >= 0)
+		{
+			gl.Uniform1i(tex, 0);
+		}
+
+		return true;
+	}
+
+	int Program::Place(const char *name)
+	{
+		if (!program || !names)
+		{
+			return -1;
+		}
+
+		std::map<std::string, int>::const_iterator const found = names->where.find(name);
+
+		if (found != names->where.end())
+		{
+			return found->second;
+		}
+
+		int const at = (int)gl.GetUniformLocation(program, name);
+
+		names->where[name] = at;
+		return at;
+	}
+
+	void Program::SetFloat(const char *name, float value)
+	{
+		int const at = Place(name);
+
+		if (at >= 0)
+		{
+			gl.Uniform1f(at, value);
+		}
+	}
+
+	void Program::SetInt(const char *name, int value)
+	{
+		int const at = Place(name);
+
+		if (at >= 0)
+		{
+			gl.Uniform1i(at, value);
+		}
+	}
+
+	void Program::SetFloat4s(const char *name, const float *values, int count)
+	{
+		int const at = Place(name);
+
+		if (at >= 0 && values && count > 0 && count <= 512)
+		{
+			gl.Uniform4fv(at, count, values);
+		}
+	}
+
+	void Program::SetFloat1s(const char *name, const float *values, int count)
+	{
+		int const at = Place(name);
+
+		if (at >= 0 && values && count > 0 && count <= 2048)
+		{
+			gl.Uniform1fv(at, count, values);
+		}
+	}
+
+	void Program::SetMatrix4(const char *name, const float *sixteen)
+	{
+		int const at = Place(name);
+
+		if (at >= 0 && sixteen)
+		{
+			gl.UniformMatrix4fv(at, 1, GL_FALSE, sixteen);
+		}
+	}
+
+	// ---- THE CORNERS ----
+
+	Corners::Corners() : buffer(0), array(0), cornerCount(0)
+	{
+	}
+
+	Corners::~Corners()
+	{
+		Release();
+	}
+
+	void Corners::Release()
+	{
+		if ((buffer || array) && Ready())
+		{
+			if (array)
+			{
+				GLuint const a = array;
+
+				gl.DeleteVertexArrays(1, &a);
+			}
+
+			if (buffer)
+			{
+				GLuint const b = buffer;
+
+				gl.DeleteBuffers(1, &b);
+			}
+		}
+
+		buffer = 0;
+		array = 0;
+		cornerCount = 0;
+	}
+
+	bool Corners::Make(const void *bytes, size_t size, uint32_t stride, const Input *inputs, int inputCount)
+	{
+		Release();
+
+		if (!bytes || size == 0 || size > kMostBufferBytes || stride == 0 || stride > 256 || size % stride != 0 || !inputs || inputCount < 1 || inputCount > 8 || !Ready())
+		{
+			return false;
+		}
+
+		for (int i = 0; i < inputCount; i++)
+		{
+			if (inputs[i].floats < 1 || inputs[i].floats > 4 || (uint64_t)inputs[i].offset + (uint64_t)inputs[i].floats * 4 > stride)
+			{
+				return false;
+			}
+		}
+
+		GLuint madeBuffer = 0;
+		GLuint madeArray = 0;
+
+		gl.GenBuffers(1, &madeBuffer);
+		gl.GenVertexArrays(1, &madeArray);
+
+		if (!madeBuffer || !madeArray)
+		{
+			if (madeBuffer)
+			{
+				gl.DeleteBuffers(1, &madeBuffer);
+			}
+
+			if (madeArray)
+			{
+				gl.DeleteVertexArrays(1, &madeArray);
+			}
+
+			return false;
+		}
+
+		gl.BindVertexArray(madeArray);
+		gl.BindBuffer(GL_ARRAY_BUFFER, madeBuffer);
+		gl.BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, bytes, GL_STATIC_DRAW);
+
+		for (int i = 0; i < inputCount; i++)
+		{
+			gl.EnableVertexAttribArray((GLuint)i);
+			gl.VertexAttribPointer((GLuint)i, inputs[i].floats, GL_FLOAT, GL_FALSE, (GLsizei)stride, reinterpret_cast<const void *>((uintptr_t)inputs[i].offset));
+		}
+
+		gl.BindVertexArray(0);
+		gl.BindBuffer(GL_ARRAY_BUFFER, 0);
+
+		buffer = madeBuffer;
+		array = madeArray;
+		cornerCount = (uint32_t)(size / stride);
+		return true;
+	}
+
+	bool Corners::DrawTriangles(uint32_t firstCorner, uint32_t triangles)
+	{
+		if (!array || !Ready() || triangles == 0 || (uint64_t)firstCorner + (uint64_t)triangles * 3 > cornerCount)
+		{
+			return false;
+		}
+
+		gl.BindVertexArray(array);
+		gl.DrawArrays(GL_TRIANGLES, (GLint)firstCorner, (GLsizei)(triangles * 3));
+		gl.BindVertexArray(0);
+		return true;
+	}
+
+	// ---- THE PICTURES ----
+
+	namespace
+	{
+		GLuint samplers[2][2] = { { 0, 0 }, { 0, 0 } };   // [smooth][clamped]
+		bool samplersMade = false;
+
+		bool MakeTheSamplers()
+		{
+			if (samplersMade)
+			{
+				return true;
+			}
+
+			for (int smooth = 0; smooth < 2; smooth++)
+			{
+				for (int clamped = 0; clamped < 2; clamped++)
+				{
+					GLuint &sampler = samplers[smooth][clamped];
+
+					gl.GenSamplers(1, &sampler);
+
+					if (!sampler)
+					{
+						return false;
+					}
+
+					gl.SamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+					gl.SamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+					gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_S, clamped ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+					gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_T, clamped ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+				}
+			}
+
+			samplersMade = true;
+			return true;
+		}
+	}
+
+	bool BindPicture(uint32_t unit, texID_t picture, bool smooth, bool clamped)
+	{
+		if (unit > 7 || !Ready() || !MakeTheSamplers())
+		{
+			return false;
+		}
+
+		unsigned int const name = RenderGL_PictureName(picture);
+
+		if (name == 0)
+		{
+			return false;
+		}
+
+		gl.ActiveTexture(GL_TEXTURE0 + unit);
+		gl.BindTexture(GL_TEXTURE_2D, name);
+		gl.BindSampler(unit, samplers[smooth ? 1 : 0][clamped ? 1 : 0]);
+		gl.ActiveTexture(GL_TEXTURE0);
+		return true;
+	}
+}

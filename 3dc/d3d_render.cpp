@@ -164,6 +164,8 @@
 #include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
+#include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
+#include "platform_time.h"    // Platform_Ticks, for the rain's log lines on any system (added 2026-12-15 for the AvP port)
 #include "editor_kept_marks.h" // the level editor's marks kept to the end of the frame under AvPx's lighting, tried by render_list_test (added 2026-12-06 for the AvP port)
 #include "kshape.h"
 #include "3dc.h"
@@ -4882,17 +4884,7 @@ static double rainTime = 0.0;                    // the rain's own clock, in sec
 static std::vector<AvPxRainWorld::Box> rainReach;   // each raining module's rain column box (AvPxRainWorld::RainReach): drawn when it comes within
                                                     // kAvPxRainNoneDrawn of the camera, on screen or not
 
-// One corner of one drop, as rain.vsh takes it: its column (x and z at its top, the top's y, the y it stops at) and its fall (speed down a second,
-// phase, rank plus which corner, slant)
-struct RainWorldCorner
-{
-	float x, z, top, stop;
-	float speed, phase, rankAndCorner, slant;
-	float doorStop, doorSlot;   // the shut door the drop passes, the y it stops at on it and its slot (1 to 32; 0: none)
-	float driftZ;               // its drift in z for each unit it falls (wind per room; slant is its drift in x)
-};
-
-static_assert(sizeof(RainWorldCorner) == 44, "rain.vsh's two float4s and its float3 (the door, the drift in z)");
+// RainWorldCorner, one corner of one drop as rain.vsh takes it, is in avpx_rain_card.h, with the sink the drops are written into (moved there 2026-12-15 for the AvP port)
 
 static void RainWorld_Release()
 {
@@ -4904,6 +4896,8 @@ static void RainWorld_Release()
 	}
 
 	rainWorldDevice = 0;
+#else
+	AvPxRainGL_Forget();   // OpenGL's own: the drops it holds (render_gl_rain.cpp)
 #endif   // USE_D3D9
 }
 
@@ -4980,10 +4974,10 @@ void AvPxRain_ForgetDrops(int drops)
 // rain on that face). A drop that finds none is written with no fall, and rain.vsh draws nothing of it. Its fall is followed down its slant in at most
 // AvPxRainWorld::kMostSteps steps (Tao 3: a hostile box as tall as the reader takes still costs that).
 
-#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
-static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
+// Made into a sink: Direct3D 9 gives one that makes a buffer on its card (D3DRainSink, below), OpenGL one that keeps the drops and sends them to its own (render_gl_rain.cpp).
+static bool RainWorld_Make(AvPxRainSink &sink)
 {
-	if (rainWorldPool <= 0 || !device)
+	if (rainWorldPool <= 0)
 	{
 		return false;
 	}
@@ -5047,9 +5041,9 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	std::vector<AvPxRoofMap> ownedMaps((size_t)count);   // never resized below, so the pointers into it hold
 	long long doubleCells = 0, doubleArea = 0;
-	LARGE_INTEGER ownStarted, ownEnded, ownPerSecond;
+	int64_t ownStarted, ownEnded, ownPerSecond;
 
-	QueryPerformanceCounter(&ownStarted);
+	ownStarted = Platform_Ticks();
 
 	for (int r = 0; r < count; r++)
 	{
@@ -5086,11 +5080,11 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		roofMaps[(size_t)r] = &mine;
 	}
 
-	QueryPerformanceCounter(&ownEnded);
-	QueryPerformanceFrequency(&ownPerSecond);
+	ownEnded = Platform_Ticks();
+	ownPerSecond = Platform_TicksPerSecond();
 	LogString("AvPx rain: the overlap rule: " + std::to_string(doubleCells) + " open cells (" + std::to_string(doubleArea / 1000000)
 	          + " m2) wholly another room's and left to it (double rain avoided), in "
-	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
+	          + std::to_string(ownPerSecond ? 1000.0 * (double)(ownEnded - ownStarted) / (double)ownPerSecond : 0.0) + " ms");
 
 	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
 	int pool = 0;
@@ -5112,24 +5106,17 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		return true;   // nothing to draw: there is no buffer, and it isn't tried again this level
 	}
 
-	UINT const bytes = (UINT)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 132 bytes (3 corners of 44): 17.3 MB
+	uint32_t const bytes = (uint32_t)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 132 bytes (3 corners of 44): 17.3 MB
 
-	if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
+	RainWorldCorner *const corners = sink.Begin(bytes);
+
+	if (!corners)
 	{
-		rainWorldBuffer = 0;
 		return false;
 	}
 
-	RainWorldCorner *corners = 0;
-
-	if (FAILED(rainWorldBuffer->Lock(0, 0, (void **)&corners, 0)) || !corners)
-	{
-		RainWorld_Release();
-		return false;
-	}
-
-	LARGE_INTEGER started, ended, perSecond;
-	QueryPerformanceCounter(&started);
+	int64_t started, ended, perSecond;
+	started = Platform_Ticks();
 	memset(corners, 0, bytes);
 
 	long long made = 0, unmade = 0, pastTheBox = 0, notItsOwn = 0;
@@ -5315,14 +5302,13 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	unsigned long long const bufferHash = AvPxRainWorld::RainFnv64(0xCBF29CE484222325ULL, corners, bytes);   // every byte of every drop
 
-	rainWorldBuffer->Unlock();
-	rainWorldDevice = device;
+	sink.End();
 
 	LogString("AvPx rain: the level's seed: its rain data hashes to " + std::to_string(levelHash) + ", the buffer of " + std::to_string(pool)
 	          + " drops to " + std::to_string(bufferHash) + " (the same on every run and machine for the same level)");
 
-	QueryPerformanceCounter(&ended);
-	QueryPerformanceFrequency(&perSecond);
+	ended = Platform_Ticks();
+	perSecond = Platform_TicksPerSecond();
 	// THE SHARES, ROOM BY ROOM (Bishop, 2026-11-30: "Log the per-room shares, check they're alike"): each module with drops, by its index (the reader's
 	// own line names it), its area open to the sky, its share and what was made of it, and its share per 100 m2 of that sky. Over the cap every room's is
 	// alike, but for RainDrops cutting each one to a whole drop and keeping one for every room first (a small room's can be a little under, or over by that
@@ -5388,9 +5374,52 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	          + std::to_string(kAvPxRoofLeastFall) + " under the open sky in 8 tries, " + std::to_string(pastTheBox) + " tries past a box's edge and " + std::to_string(notItsOwn)
 	          + " on another room's part of a cell tried again, "
 	          + std::to_string(bytes / 1024)
-	          + " KB on the card, in " + std::to_string(perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0) + " ms");
+	          + " KB on the card, in " + std::to_string(perSecond ? 1000.0 * (double)(ended - started) / (double)perSecond : 0.0) + " ms");
 	return true;
 }
+
+// For the OpenGL renderer (render_gl_rain.cpp): the same drops, into its own sink
+bool AvPxRain_MakeThrough(AvPxRainSink &sink)
+{
+	return RainWorld_Make(sink);
+}
+
+#ifdef USE_D3D9   // Direct3D 9's own sink: a managed buffer on its card, locked while the drops are written, let go of by RainWorld_Release
+class D3DRainSink : public AvPxRainSink
+{
+public:
+	explicit D3DRainSink(LPDIRECT3DDEVICE9 theDevice) : device(theDevice)
+	{
+	}
+
+	RainWorldCorner *Begin(uint32_t bytes)
+	{
+		if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
+		{
+			rainWorldBuffer = 0;
+			return 0;
+		}
+
+		RainWorldCorner *corners = 0;
+
+		if (FAILED(rainWorldBuffer->Lock(0, 0, (void **)&corners, 0)) || !corners)
+		{
+			RainWorld_Release();
+			return 0;
+		}
+
+		return corners;
+	}
+
+	void End()
+	{
+		rainWorldBuffer->Unlock();
+		rainWorldDevice = device;
+	}
+
+private:
+	LPDIRECT3DDEVICE9 device;
+};
 #endif   // USE_D3D9
 
 // At the level's start, right after its roof maps are made (game.cpp): the rain's buffer made then, while the level loads, not on the first frame the
@@ -5408,10 +5437,14 @@ void AvPxRain_MakeOnCard()
 
 	rainWorldTried = true;
 
-	if (!RainWorld_Make(device))
+	D3DRainSink sink(device);
+
+	if (!RainWorld_Make(sink))
 	{
 		LogString("AvPx rain: the card wouldn't make the rain's buffer at the level's start, so AvPx's rain isn't drawn this level");
 	}
+#else
+	AvPxRainGL_Make(rainWorldPool);   // OpenGL's own (render_gl_rain.cpp), when the level has drops
 #endif   // USE_D3D9
 }
 
@@ -5531,7 +5564,9 @@ void AvPxRain_DrawOnCard()
 	{
 		rainWorldTried = true;
 
-		if (!RainWorld_Make(device))
+		D3DRainSink sink(device);
+
+		if (!RainWorld_Make(sink))
 		{
 			LogString("AvPx rain: the card wouldn't make the rain's buffer, so AvPx's rain isn't drawn this level");
 		}
@@ -5597,6 +5632,9 @@ void AvPxRain_DrawOnCard()
 	QueryPerformanceCounter(&ended);
 	QueryPerformanceFrequency(&perSecond);
 	rainMeasure.cardMs += perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0;
+#else
+	// OpenGL's own (render_gl_rain.cpp): the modules on screen this frame, the pool of drops, the rain's clock
+	AvPxRainGL_Draw(rainOnScreen.data(), rainOnScreen.size(), rainWorldPool, rainTime);
 #endif   // USE_D3D9
 }
 
