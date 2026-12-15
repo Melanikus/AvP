@@ -8,6 +8,10 @@
 #include <string.h>
 #include "platform_time.h"
 
+#ifndef _WIN32
+#include <sys/utsname.h>
+#endif
+
 // tools/build-and-package.ps1 writes this file before it builds the game, for every pull request's build, test build and release. It isn't
 // in the repository. A build made any other way, such as in Visual Studio on someone's own machine, doesn't have it, and says so.
 #if __has_include("build_version.h")
@@ -105,6 +109,7 @@ static std::string Fingerprint()
 // address and leave out (log_files.h).
 std::string BuildIdentity_Windows()
 {
+#ifdef _WIN32
 	typedef LONG(WINAPI *GetVersionFunction)(OSVERSIONINFOW *);
 
 	HMODULE const ntdll = ::GetModuleHandleW(L"ntdll.dll");
@@ -127,6 +132,22 @@ std::string BuildIdentity_Windows()
 
 	line[sizeof(line) - 1] = '\0';
 	return line;
+#else
+	// Not Windows: the system's own name and the first two numbers of its version (every number after them is left out, as the log would take
+	// four with dots between for a network address)
+	struct utsname system;
+	char line[100];
+	int major = 0, minor = 0;
+
+	if (uname(&system) != 0)
+	{
+		return "build: running on a system whose name couldn't be found";
+	}
+
+	sscanf(system.release, "%d.%d", &major, &minor);
+	snprintf(line, sizeof(line), "build: running on %.20s %d.%d", system.sysname, major, minor);
+	return line;
+#endif
 }
 
 std::string BuildIdentity_Lines()
