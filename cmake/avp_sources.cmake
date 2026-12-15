@@ -276,6 +276,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/pq_signature_check.cpp
 	3dc/relay_auto.cpp
 	3dc/relay_list_text.cpp
+	3dc/render_start.cpp
 	3dc/servers_cfg.cpp
 	3dc/servers_cfg_file.cpp
 	3dc/servers_trust.cpp
@@ -360,7 +361,6 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/pixel_lights.cpp
 	3dc/render_compare.cpp
 	3dc/render_seam.cpp
-	3dc/render_start.cpp
 	3dc/render_tripwire.cpp
 	3dc/shadow_debug.cpp
 	3dc/shadow_reach.cpp

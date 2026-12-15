@@ -457,6 +457,11 @@ namespace
 	}
 }
 
+// The look under the water has a pair of shaders, made with the others when the renderer starts (render_start.cpp): there is no shader to make here, so none is
+void Underwater_LoadEffect()
+{
+}
+
 void Underwater_Set(bool lookWanted)
 {
 	underwaterOn = lookWanted;
