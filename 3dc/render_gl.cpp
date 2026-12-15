@@ -1597,6 +1597,10 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 
 // The start. The window and its OpenGL 3.3 core context are made already (platform_window_x11_game.cpp): this finds OpenGL's functions, gives the
 // game the screen's size, sets the card as Direct3D's start does, and makes what every renderer makes (render_start.cpp), with its two pictures.
+#ifdef _WIN32
+void ChangeWindowsSize(uint32_t width, uint32_t height);   // win_proj.cpp
+#endif
+
 bool InitialiseDirect3D()
 {
 	Con_PrintMessage("Starting the OpenGL renderer (render_gl.cpp)");
@@ -1613,6 +1617,13 @@ bool InitialiseDirect3D()
 	{
 		return false;
 	}
+
+#ifdef _WIN32
+	// On Windows the game's window is made before any renderer starts, at the size its window code gave it (a run that keeps its window off the screen makes it
+	// as big as the screen). It is sized to the player's choice here, as Direct3D's start sizes it to its back buffer (win32/d3_func.cpp), because OpenGL draws at the
+	// window's own size, and so a picture or a film of it is that size too (added 2026-12-15 for the AvP port)
+	ChangeWindowsSize((uint32_t)Config_GetInt("[VideoMode]", "Width", 800), (uint32_t)Config_GetInt("[VideoMode]", "Height", 600));
+#endif
 
 	// The size the window has; failing that, the size the player chose
 	int width = 0;

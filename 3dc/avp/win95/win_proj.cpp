@@ -702,6 +702,14 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 	int wide = newWindowSize.right - newWindowSize.left;
 	int tall = newWindowSize.bottom - newWindowSize.top;
 
+#ifndef USE_D3D9
+	// The size the game asked for, kept: OpenGL draws at the window's own size (Direct3D 9 draws at its own and stretches it to the window), so a window the
+	// placement below makes bigger (screen=second and screen=away fit it to the screen) would be drawn, filmed and saved at that size, not at the asked one
+	// (added 2026-12-15 for the AvP port: the Windows program that draws with OpenGL)
+	int const askedWide = wide;
+	int const askedTall = tall;
+#endif
+
 	// A Hudson run places its own window (windowslot=, Hudson_PlaceTheWindow). Otherwise -dev -windowed puts a test copy's window in its own
 	// half of the screen, so two copies side by side never overlap (window_slot.h).
 	WindowSlot slot;
@@ -711,6 +719,11 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 		left = slot.left;
 		top = slot.top;
 	}
+
+#ifndef USE_D3D9
+	wide = askedWide;
+	tall = askedTall;
+#endif
 
 	if (::SetWindowPos(hWndMain, 0, left, top, wide, tall, howToSize) == 0)
 	{
