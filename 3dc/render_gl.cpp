@@ -25,6 +25,11 @@
 // draws into a picture yet (the light passes are held). Direct3D 9 puts a pixel's centre at its corner and OpenGL at its middle, so a picture
 // drawn pixel for pixel (the HUD) may sit half a pixel off; it is to be seen first, then fixed if it shows.
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX   // windows.h (which 3dc.h brings in) would make min and max macros, and std::min below would not compile (added 2026-12-15 for the AvP port)
+#endif
+#endif
 #include <GL/glcorearb.h>   // the Khronos header (dependencies/khronos-opengl): OpenGL's types, its numbers and its functions' types
 
 #include "3dc.h"
