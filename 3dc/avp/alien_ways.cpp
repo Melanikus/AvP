@@ -35,6 +35,7 @@
 #include "alien_ways_stuck.h"
 #include "npc_grid.h"
 #include "floor_is_lava.h"
+#include "render_seam.h"   // RenderSeam_FixedTime
 
 #include <math.h>
 #include <stdio.h>
@@ -750,6 +751,9 @@ void AlienWays_LevelStart()
 
 	// The build makes the grid right after the map, on the same thread (AlienWaysGridSwitchedOn, on since the flip). The map is the
 	// fallback if the grid is refused.
+	// -renderfixedtime promises that two runs of a level reach the same frame with the same world (render_seam.h). A build that a thread finishes is ready at whatever frame the
+	// clock lets it be, and the aliens search a different map until then, so in that mode the build is done right here, before the first frame goes on.
+	theBuild.NoThreadForATest(RenderSeam_FixedTime);
 	theBuild.Start(std::move(polygons), AlienWaysGridSwitchedOn != 0);
 	told = false;
 
@@ -773,7 +777,7 @@ static void TellHowTheBuildWent()
 	}
 
 	told = true;
-	std::string const where = theBuild.BuiltOnItsOwnThread() ? "on its own thread" : "on the game's thread, as no thread could be had";
+	std::string const where = theBuild.BuiltOnItsOwnThread() ? "on its own thread" : RenderSeam_FixedTime ? "on the game's thread, as -renderfixedtime asks" : "on the game's thread, as no thread could be had";
 
 	if (state == kAlienWaysReady)
 	{

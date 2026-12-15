@@ -170,6 +170,10 @@ inline int SimChecksum_Line(char *out, size_t room, int frame, const char *level
 extern int SimChecksum_Every;
 extern int SimChecksum_NudgeAt;
 
+// -simlist=F (with -simchecksum): at frame F every active thing gets a line of its own in the log ("sim list: frame F thing N kind K name ... at X Y Z ..."), so that
+// two runs whose sums differ at that frame can be set side by side and the thing they disagree on named. 0 for never.
+extern int SimChecksum_ListAt;
+
 // Once a frame, right after the frame's rules have run (UpdateGame, winmain.cpp): the control's nudge on its frame, then the line, on
 // every frame the switch asks for. Does nothing without -simchecksum.
 void SimChecksum_Frame(void);
