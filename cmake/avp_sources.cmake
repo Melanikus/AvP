@@ -419,6 +419,7 @@ set(AVP_SOURCES_WINDOW_X11
 set(AVP_SOURCES_RENDERER_START
 	3dc/render_frustum.cpp
 	3dc/render_held.cpp
+	3dc/render_no_d3d.cpp
 	3dc/render_null.cpp
 	3dc/render_null_sky.cpp
 )

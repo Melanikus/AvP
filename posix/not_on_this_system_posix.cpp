@@ -39,23 +39,3 @@ char *GetGamePadButtonTextString(enum TEXTSTRING_ID stringID)
 void HudsonTest_RelayListShowsTheYesPage(void)
 {
 }
-
-// ---- the snapshot a level keeps of its static scene (winmain.cpp, win32/d3_func.cpp): 0 is "none kept", which is what a run that has not made one reads
-int KeptSnap = 0;
-
-// ---- 3dc/avp/mark_key.cpp (the tester's mark key): a mark saves the picture of the frame as a PNG made with Direct3D's own library, which this system does not
-// have, so no mark is made here: the key does nothing, and a mark of a menu page says it did nothing (false), as mark_key.h says it does when it can't mark
-void Mark_ReadKey()
-{
-}
-
-bool Mark_ThisPage(const char *)
-{
-	return false;
-}
-
-// ---- 3dc/editor_sky_map.cpp (the level editor's sky map, drawn on the card): the game never sets the editor's balls or star globe (editor_sky_map.h), and with
-// nothing set the real function draws nothing, so this one, which draws nothing, answers the same
-void EditorSkyMap_Draw(int)
-{
-}
