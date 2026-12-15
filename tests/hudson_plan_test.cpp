@@ -111,7 +111,8 @@ static void TestBadPlans()
 	Refused("-hudson frames=1", kHudsonRefusedNoLevel);
 	Refused("-hudson level= frames=1", kHudsonRefusedNoLevel);
 	Refused("-hudson level=a", kHudsonRefusedNoFrames);
-	Refused("-hudson level=a -w frames=1", kHudsonRefusedNoFrames);
+	// a word after a switch is not read, and now says so aloud, naming it (it used to leave the run to be refused for the frames it never read)
+	Refused("-hudson level=a -w frames=1", "frames= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch");
 
 	Refused("-hudson derelict frames=1", kHudsonRefusedNotNameAndValue);
 	Refused("-hudson level=a frames=1 extra", kHudsonRefusedNotNameAndValue);
@@ -3284,6 +3285,26 @@ static void TestEachAliensOwnBlows()
 		"and every alien that comes for him is followed, once a frame of play=yes");
 }
 
+// A word after a switch is refused aloud, named (added 2026-12-15 for the AvP port): it was dropped without a word, and a run asked for lamp=on after -renderscreenat=200 had no lamp
+static void CheckWordsAfterASwitch()
+{
+	printf("Words after a switch:\n");
+
+	HudsonPlan plan;
+
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 lamp=on", &plan) == 0 && plan.lampOn, "a word before any switch is read as it was");
+	Check(HudsonPlan_Read("-dev -renderscreenat=200 -hudson level=genshd1 frames=300 lamp=on", &plan) == 0 && plan.lampOn, "and a switch BEFORE -hudson changes nothing");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 -renderscreenat=200", &plan) == 0, "a switch after the words, with nothing after it, is the game's own and is let through");
+	Check(HudsonPlan_Read("-hudson frames=5 seconds=10 level=stat101_m -dev -w", &plan) == 0, "a switch and a lone letter after it are still no word");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 -simchecksum=50 -renderscreenat=200", &plan) == 0, "switches with = of their own are no words");
+
+	Refused("-dev -hudson level=genshd1 frames=300 -renderscreenat=200 lamp=on", "lamp= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch");
+	Refused("-dev -hudson level=genshd1 -simchecksum=50 frames=300", "frames= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch");
+	Refused("-dev -hudson level=genshd1 frames=300 -rendersun   visionmode=thermal  visionat=150", "visionmode= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 -w 640 =x", &plan) == 0, "a token with no name before its = is no word");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 -w abc= -x", &plan) == 0, "nor one with nothing after it");
+}
+
 // visionmode= and visionat= (added 2026-12-15 for the AvP port): the game's vision modes put on at a frame, with no key
 static void CheckVisionWords()
 {
@@ -3318,6 +3339,7 @@ static void CheckVisionWords()
 
 int main()
 {
+	CheckWordsAfterASwitch();
 	CheckVisionWords();
 	CheckBotFight();
 	CheckFriendlyFire();
