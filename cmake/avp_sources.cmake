@@ -276,6 +276,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/view_settings.cpp
 	3dc/win95/animation_chunk.cpp
 	3dc/win95/animation_objects.cpp
+	3dc/win95/avp_string.cpp
 	3dc/win95/bitmap_names.cpp
 	3dc/win95/chunk.cpp
 	3dc/win95/chunk_dummy.cpp
@@ -328,7 +329,6 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/servers_yes_store.cpp
 	3dc/video/BinkPlayback.cpp
 	3dc/video/SmackerPlayback.cpp
-	3dc/win95/avp_string.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
 	win32/platform_debug_win32.cpp
