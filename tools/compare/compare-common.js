@@ -80,7 +80,9 @@ function checkedPath(given, lib) {
   return where.join(root, ...parts.map((part) => where.basename(part)));
 }
 
-// What a checked path is. Links aren't followed: a link in a run's folder could point anywhere, so the real file or folder has to be named.
+// What a checked path is. A link is not followed where it could be put by whoever made the run: as the file or folder named, or as an entry inside a
+// folder that was named (a link there could point anywhere, so the real file or folder has to be named). The folders of the path a person types are
+// theirs, and are not looked at one by one.
 function look(file) {
   let found;
 
@@ -193,7 +195,15 @@ function readLines(file, onLine, mostBytes) {
       onLine(text.endsWith('\r') ? text.slice(0, -1) : text);
     };
 
-    while ((got = fs.readSync(fd, block, 0, block.length, position)) > 0) {
+    const readBlock = () => {
+      try {
+        return fs.readSync(fd, block, 0, block.length, position);
+      } catch (error) {
+        throw new Refused(`${file}: the read failed at byte ${position} (${error.code || 'error'})`);
+      }
+    };
+
+    while ((got = readBlock()) > 0) {
       position += got;
       const pieces = (pending + block.toString('latin1', 0, got)).split('\n');
       pending = pieces.pop();
@@ -410,7 +420,13 @@ function readPng(file) {
     let got = 0;
 
     while (got < bytes.length) {
-      const more = fs.readSync(fd, bytes, got, bytes.length - got, got);
+      let more;
+
+      try {
+        more = fs.readSync(fd, bytes, got, bytes.length - got, got);
+      } catch (error) {
+        throw new Refused(`${file}: the read failed at byte ${got} (${error.code || 'error'})`);
+      }
 
       if (more <= 0) {
         break;

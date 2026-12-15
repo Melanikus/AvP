@@ -28,9 +28,10 @@
 // and picture-compare-report.json.
 //
 // THE EXIT CODE. With --expect zero (what it does if you say nothing): 0 if there was at least one pair and every pair has no differing pixel,
-// 1 if any pair differs, is of different sizes, or is in one set only, and 2 if a picture can't be read or there is nothing to compare. With
-// --expect report the tool's exit code is 0 whenever it could compare and say what it found, whatever the differences are: for a comparison
-// whose deviation is the answer (Direct3D 9 against OpenGL), read the numbers.
+// 1 if any pair differs, is of different sizes, or is in one set only, and 2 if a picture can't be read or there is no screen in either set. With
+// --expect report the tool's exit code is 0 whenever every screen could be compared and the tool says what it found, whatever the differences are:
+// for a comparison whose deviation is the answer (Direct3D 9 against OpenGL), read the numbers. At least one pair has to have been compared, and a
+// screen in one set only or of another size makes it 1: that is not a deviation, it's a screen that was never compared.
 'use strict';
 const nodePath = require('path');
 const { Refused, checkedPath, look, listDir, outFolder, writeInFolder, readPng, encodePng } = require('./compare-common.js');
@@ -307,6 +308,10 @@ function formatReport(setA, setB, rows, options) {
     out.push(`RESULT: ${totals.unreadable} pictures could not be read, so the comparison is not complete`);
   } else if (totals.same === rows.length) {
     out.push(`RESULT: ZERO. All ${rows.length} screens are the same, pixel for pixel`);
+  } else if (options.expect === 'report' && totals.same + totals.differ === 0) {
+    out.push('RESULT: NOTHING COMPARED. No screen is in both sets, so there is no deviation to report');
+  } else if (options.expect === 'report' && totals.sizes + totals.onlyOne > 0) {
+    out.push(`RESULT: NOT COMPLETE. ${totals.sizes + totals.onlyOne} of ${rows.length} screens could not be compared (in one set only ${totals.onlyOne}, different sizes ${totals.sizes}); the ${totals.same + totals.differ} that could: ${totals.differ} differ`);
   } else if (options.expect === 'report') {
     out.push(`RESULT: DEVIATION AS FOUND. ${totals.differ} of ${rows.length} screens differ (--expect report: the numbers above are the answer)`);
   } else {
@@ -415,17 +420,15 @@ function main(argv, say) {
     }
 
     if (options.expect === 'report') {
-      return 0;
+      // a deviation is the answer, but only for screens that were compared: one in a single set, or of another size, is no answer
+      return totals.same + totals.differ > 0 && totals.sizes + totals.onlyOne === 0 ? 0 : 1;
     }
 
     return totals.same === rows.length ? 0 : 1;
   } catch (error) {
-    if (error instanceof Refused) {
-      say(`picture-compare: ${error.message}`);
-      return 2;
-    }
-
-    throw error;
+    // Whatever went wrong, it was not a pass: exit 2 and a line that says so, never a stack and never 0
+    say(`picture-compare: ${error instanceof Refused ? error.message : `it could not finish (${error.code || error.name}: ${error.message})`}`);
+    return 2;
   }
 }
 

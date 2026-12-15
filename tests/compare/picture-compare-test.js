@@ -280,7 +280,7 @@ function decodeFile(file) {
   check('--expect report gives exit 0 with a difference, and the RESULT says it is the deviation as found', result.code === 0 && /RESULT: DEVIATION AS FOUND/.test(result.out), say(result));
 
   result = kit.run('picture-compare.js', [a, save(folder, 'bigger.png', png(pattern(65, 48, 3))), '--expect', 'report']);
-  check('--expect report with pictures of different sizes: nothing could be compared on that screen, and the RESULT says so', /different sizes 1/.test(result.out) && !/RESULT: ZERO/.test(result.out), say(result));
+  check('--expect report with pictures of different sizes: nothing could be compared on that screen, so exit 1 and the RESULT says so', result.code === 1 && /different sizes 1/.test(result.out) && /RESULT: NOTHING COMPARED/.test(result.out), say(result));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------
@@ -340,6 +340,36 @@ function decodeFile(file) {
 
   result = kit.run('picture-compare.js', [save(folder, 'x.png', png(base)), one]);
   check('a file against a folder is refused, exit 2', result.code === 2 && /two \.png files, or two folders/.test(result.out), say(result));
+
+  // --expect report: a deviation is the answer only for screens that were compared
+  const justA = kit.make('report-a');
+  const justB = kit.make('report-b');
+  save(justA, 'render-screen-f150-old.png', png(base));
+  save(justB, 'render-screen-f300-seam.png', png(base));
+  result = kit.run('picture-compare.js', [justA, justB, '--expect', 'report']);
+  check('--expect report with no screen in both sets (150 only in A, 300 only in B): exit 1, and the RESULT says nothing was compared, not that no screen differs',
+    result.code === 1 && /RESULT: NOTHING COMPARED/.test(result.out) && !/DEVIATION AS FOUND/.test(result.out), say(result));
+
+  save(justA, 'render-screen-f60-old.png', png(base));
+  save(justB, 'render-screen-f60-seam.png', png(slightly));
+  result = kit.run('picture-compare.js', [justA, justB, '--expect', 'report']);
+  check('--expect report with one screen compared (it differs) and two in one set only: exit 1, RESULT NOT COMPLETE, with what could be compared',
+    result.code === 1 && /RESULT: NOT COMPLETE\. 2 of 3 screens could not be compared \(in one set only 2, different sizes 0\); the 1 that could: 1 differ/.test(result.out), say(result));
+
+  fs.unlinkSync(nodePath.join(justA, 'render-screen-f150-old.png'));
+  fs.unlinkSync(nodePath.join(justB, 'render-screen-f300-seam.png'));
+
+  save(justA, 'render-screen-f90-old.png', png(base));
+  save(justB, 'render-screen-f90-seam.png', png(pattern(33, 24, 3)));
+  result = kit.run('picture-compare.js', [justA, justB, '--expect', 'report']);
+  check('--expect report with a screen of another size among compared ones (nothing in one set only): exit 1, RESULT NOT COMPLETE', result.code === 1 && /RESULT: NOT COMPLETE/.test(result.out) && /different sizes 1/.test(result.out) && /in one set only 0/.test(result.out), say(result));
+  fs.unlinkSync(nodePath.join(justA, 'render-screen-f90-old.png'));
+  fs.unlinkSync(nodePath.join(justB, 'render-screen-f90-seam.png'));
+  result = kit.run('picture-compare.js', [justA, justB, '--expect', 'report']);
+  check('--expect report with every screen compared (one differs): exit 0, DEVIATION AS FOUND', result.code === 0 && /RESULT: DEVIATION AS FOUND\. 1 of 1 screens differ/.test(result.out), say(result));
+
+  result = kit.run('picture-compare.js', [justA, justB]);
+  check('--expect zero (the default) on the same sets: exit 1, RESULT NOT ZERO', result.code === 1 && /RESULT: NOT ZERO/.test(result.out), say(result));
 
   const emptyA = kit.make('empty-a');
   const emptyB = kit.make('empty-b');

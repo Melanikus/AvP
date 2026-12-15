@@ -20,6 +20,10 @@
 // a Windows folder is /mnt/c/... Only names made of letters, digits, space and . _ - ( ) + , ' ~ $ @ # = & are read (compare-common.js says why).
 // Run lines end with a line feed or a carriage return and a line feed alike, so a Windows log and a Linux log read the same.
 //
+// THE LINES. Two forms are read: "sim checksum: frame F all X positions P ..." (12-03), and the same with "level W" after the frame, W being the level
+// the game loaded it by. A level word must agree with the hudson line's level, and with the other lines of the log. A "sim checksum: frame" line of
+// no form makes the log INVALID, so half a line is never dropped quietly.
+//
 // WHAT IT SAYS, per level, one of:
 //   SAME             every checksum line both runs have is the same, and neither is missing a line the other has
 //   DIFFERENT        some line differs: it says how many, the first frame, and which parts differ there (positions, health, behaviour, random, blocks)
@@ -30,8 +34,8 @@
 //   AMBIGUOUS        a side has more than one run of the level (--pick newest takes the newest; --has/--lacks choose by what run.txt says)
 //   INVALID          a log that can't be trusted: the same frame twice with different sums, or a line whose "all" isn't what its four parts give
 //                    (--no-self-check turns the second check off, for a log line of another form)
-// Then the totals, and one RESULT line. The exit code is 0 only if every level is SAME (and every control was seen), 1 if any isn't, and 2 if
-// nothing could be compared or a side couldn't be read.
+// Then the totals, and one RESULT line. The exit code is 0 only if every level is SAME (and every control was seen), 1 if any level isn't (a level
+// with no checksums at all included), and 2 if there was no level to line up at all, or a side couldn't be read, or the tool couldn't finish.
 //
 // THE CONTROL. A comparer that says "same" has shown nothing until it has been shown to say "different" when it should. The game's -simnudge=F
 // moves one creature 1 mm at frame F after that frame's rules have run. Compare a plain run of a level with one made with -simnudge (as two log
@@ -40,6 +44,9 @@
 // differed before F) fail the whole comparison, because a comparer that can't see a 1 mm move proves nothing about the levels that read SAME.
 // --require-control also fails a comparison that has no control in it at all.
 //
+// A run that stopped before the end of what it was asked for is INCOMPLETE even when the other run stopped at the same place. The frames asked
+// come from the run's "hudson: a run starts: level X, N frames" line (a full run's last line is at the largest multiple of the step below N: 600
+// asked, a line every 30 frames, ends at 570), or from --asked N when the logs don't say. A comparison of runs whose length can't be told is not a pass.
 // --until F leaves out every frame after F on both sides (for a Linux run that is shorter than the Windows one on purpose).
 // --has T / --lacks T keep only the runs of a folder whose run.txt (its "exe=" and "arguments=" lines, read as one text) holds T / doesn't; --a-has,
 // --a-lacks, --b-has and --b-lacks do the same for one side only, so one folder can be both sides: --a-has -renderheadless --b-lacks -renderheadless.
@@ -56,7 +63,10 @@ const kStatuses = ['SAME', 'DIFFERENT', 'INCOMPLETE', 'ONLY-IN-A', 'ONLY-IN-B', 
 
 // What the game writes (3dc/avp/sim_checksum.h, SimChecksum_Line and SimChecksum_Frame). Each is held to the whole line, so half a line
 // (a log cut off in the middle) is never taken for a checksum.
-const kSumLine = /^sim checksum: frame (\d{1,9}) all ([0-9a-f]{16}) positions ([0-9a-f]{16}) health ([0-9a-f]{16}) behaviour ([0-9a-f]{16}) random ([0-9a-f]{16}) blocks (\d{1,9})\s*$/;
+// Two forms of the checksum line: the first the game wrote on 2026-12-03, the second adds the level ("level W" after the frame, W the name the game
+// loaded the level by: letters, digits and _ . - /, a \ written as /, anything else as _, at most 63 letters, "none" when there is none). "all" is the
+// same in both, because the level is not in the sum. A "sim checksum: frame" line of neither form is counted and makes the log INVALID.
+const kSumLine = /^sim checksum: frame (\d{1,9})(?: level ([A-Za-z0-9_./-]{1,63}))? all ([0-9a-f]{16}) positions ([0-9a-f]{16}) health ([0-9a-f]{16}) behaviour ([0-9a-f]{16}) random ([0-9a-f]{16}) blocks (\d{1,9})\s*$/;
 const kEveryLine = /^sim checksum: -simchecksum=(\d{1,9})\s*$/;
 const kNudgeLine = /^sim checksum: the control moved thing (\d{1,9}) of the active list 1 mm along x at frame (\d{1,9}) \(-simnudge\)\s*$/;
 const kNudgeNothing = /^sim checksum: the control found nothing to move at frame (\d{1,9}) \(-simnudge\)\s*$/;
@@ -108,7 +118,7 @@ function simAll(line) {
 // What a log says: its level, the frames asked for, how often the checksum was asked for, the control's nudge if there was one, every
 // checksum line by frame, and what's wrong with it if anything.
 function parseLog(file, selfCheck) {
-  const run = { file, level: null, asked: null, every: null, nudge: null, frames: new Map(), problems: [], badSums: 0 };
+  const run = { file, level: null, asked: null, every: null, nudge: null, frames: new Map(), problems: [], badSums: 0, words: new Map(), unknown: 0, unknownFirst: '' };
   let firstLevelLine = null;
   let hudsonLevel = null;
   let first = true;
@@ -128,8 +138,12 @@ function parseLog(file, selfCheck) {
       const sum = kSumLine.exec(line);
 
       if (sum) {
-        const found = { all: sum[2], positions: sum[3], health: sum[4], behaviour: sum[5], random: sum[6], blocks: String(Number(sum[7])) };
+        const found = { all: sum[3], positions: sum[4], health: sum[5], behaviour: sum[6], random: sum[7], blocks: String(Number(sum[8])) };
         const frame = Number(sum[1]);
+
+        if (sum[2] && !run.words.has(sum[2].toLowerCase())) {
+          run.words.set(sum[2].toLowerCase(), sum[2]);
+        }
         const had = run.frames.get(frame);
 
         if (had) {
@@ -153,6 +167,13 @@ function parseLog(file, selfCheck) {
         }
 
         run.frames.set(frame, found);
+        return;
+      }
+
+      if (line.startsWith('sim checksum: frame ')) {
+        // it says it is a checksum line and isn't one this tool can read: half a line (a run that died while writing), or a form it doesn't know
+        run.unknown++;
+        run.unknownFirst = run.unknown === 1 ? line.slice(0, 100) : run.unknownFirst;
         return;
       }
 
@@ -199,7 +220,21 @@ function parseLog(file, selfCheck) {
     }
   });
 
-  run.level = hudsonLevel !== null ? hudsonLevel : firstLevelLine;
+  const words = [...run.words.values()];
+
+  if (run.unknown > 0) {
+    run.problems.push(`${run.unknown} lines start "sim checksum: frame" and are not a form this tool reads, so they were not compared (the first: "${run.unknownFirst}")`);
+  }
+
+  if (words.length > 1) {
+    run.problems.push(`its checksum lines name more than one level: ${words.slice(0, 4).join(', ')}`);
+  }
+
+  if (words.length === 1 && hudsonLevel !== null && words[0].toLowerCase() !== hudsonLevel.toLowerCase()) {
+    run.problems.push(`its checksum lines say level ${words[0]}, but its "hudson: a run starts" line says level ${hudsonLevel}`);
+  }
+
+  run.level = hudsonLevel !== null ? hudsonLevel : (words.length ? words[0] : firstLevelLine);
 
   if (run.badSums > 3) {
     run.problems.push(`${run.badSums - 3} more lines whose "all" isn't what their parts give`);
@@ -249,7 +284,19 @@ function blankResult(status, notes) {
   return { status, compared: 0, differing: 0, low: 0, high: 0, first: null, firstParts: [], onlyA: 0, onlyB: 0, lastA: 0, lastB: 0, notes: notes || [], control: null };
 }
 
-function compareRuns(a, b, until) {
+// The last frame a run that ran to its end has a checksum line for, as far as the frames asked say. The game's frame loop runs frames up to
+// the one before the number asked for: 600 asked with a line every 30 frames ends at 570, 390 asked with a line every frame ends at 389. It is
+// the largest multiple of the step below the number asked, and no more than until, if that is asked. 0: nothing is known about it.
+function lastOfAFullRun(asked, step, until) {
+  if (!asked || !step) {
+    return 0;
+  }
+
+  const most = until ? Math.min(asked - 1, until) : asked - 1;
+  return Math.floor(most / step) * step;
+}
+
+function compareRuns(a, b, until, askedFor) {
   const inRange = (frame) => !until || frame <= until;
   const result = blankResult('SAME');
   const framesA = [...a.frames.keys()].filter(inRange);
@@ -314,9 +361,33 @@ function compareRuns(a, b, until) {
     }
   }
 
+  // A run that stopped before the end of what it was asked for is not a whole run, even when the other one stopped at the same place: a level
+  // that dies at the same frame on both sides (a file missing on one operating system, the same crash twice) would read SAME otherwise.
+  // The frames asked come from the run's own "hudson: a run starts" line, or the other run's, or --asked.
+  const asked = a.asked || b.asked || askedFor || 0;
+  let stopped = false;
+
+  for (const [side, run, last, step] of [['A', a, result.lastA, stepA], ['B', b, result.lastB, stepB]]) {
+    const wanted = lastOfAFullRun(run.asked || asked, step, until);
+
+    if (wanted > 0 && last < wanted) {
+      stopped = true;
+      result.notes.push(`${side} stopped at frame ${last} of the ${run.asked || asked} asked: a run that ran to its end has a line at frame ${wanted}`);
+    }
+  }
+
+  if (a.asked && b.asked && a.asked !== b.asked) {
+    result.notes.push(`A was asked for ${a.asked} frames and B for ${b.asked}`);
+  }
+
+  if (!asked) {
+    result.lengthUnchecked = true;
+    result.notes.push("how many frames were asked isn't in either log, so a run that stopped early the same way on both sides can't be told from a whole one (--asked N says)");
+  }
+
   if (result.differing > 0) {
     result.status = 'DIFFERENT';
-  } else if (result.onlyA || result.onlyB) {
+  } else if (result.onlyA || result.onlyB || stopped) {
     result.status = 'INCOMPLETE';
   }
 
@@ -326,6 +397,14 @@ function compareRuns(a, b, until) {
 
   if (result.onlyB) {
     result.notes.push(`${result.onlyB} frames only B has (A's last is ${result.lastA}, B's last is ${result.lastB})`);
+  }
+
+  const nudged = a.nudge && !b.nudge ? a.nudge : (b.nudge && !a.nudge ? b.nudge : null);
+
+  if (nudged) {
+    // the game makes the nudge at its frame BEFORE it writes that frame's sum, so the first difference is on the first frame both have at or after it
+    const after = common.find((frame) => frame >= nudged.frame);
+    result.controlFrame = after === undefined ? null : after;
   }
 
   if (stepA !== stepB && stepA > 0 && stepB > 0) {
@@ -354,6 +433,14 @@ function judgeControl(a, b, result) {
 
   if (result.first < nudge.frame) {
     return { side, frame: nudge.frame, verdict: 'MUDDLED', why: `${side} moved a creature at frame ${nudge.frame}, but the runs already differed at frame ${result.first}` };
+  }
+
+  if (result.first !== result.controlFrame) {
+    return { side, frame: nudge.frame, verdict: 'NOT SEEN', why: `${side} moved a creature 1 mm at frame ${nudge.frame}, before that frame's sum was written, so the first difference has to be at frame ${result.controlFrame}, and it is at frame ${result.first}: the comparer can't see the nudge where it was made` };
+  }
+
+  if (!result.firstParts.includes('positions')) {
+    return { side, frame: nudge.frame, verdict: 'NOT SEEN', why: `${side} moved a creature 1 mm at frame ${nudge.frame}; the first difference is at frame ${result.first}, in ${result.firstParts.join(', ')} and not in positions, which is what a move changes` };
   }
 
   return { side, frame: nudge.frame, verdict: 'SEEN', why: `${side} moved a creature 1 mm at frame ${nudge.frame}; the first difference is at frame ${result.first}` };
@@ -419,6 +506,10 @@ function readSide(given, options, which) {
       ownFound = look(own);
     } catch (error) {
       ownFound = null;
+
+      if (/ is a link/.test(error.message)) {
+        side.left.push(`avp_log.txt in ${path} is a link, so it wasn't read`);
+      }
     }
 
     if (ownFound && ownFound.isFile) {
@@ -449,6 +540,10 @@ function readSide(given, options, which) {
             logFound = look(log);
           } catch (error) {
             logFound = null;
+
+            if (/ is a link/.test(error.message)) {
+              side.left.push(`${name}: avp_log.txt is a link, so it wasn't read`);
+            }
           }
 
           if (logFound && logFound.isFile) {
@@ -548,7 +643,7 @@ function compareSides(sideA, sideB, options) {
     }
 
     const apart = a.log.level && b.log.level && a.log.level.toLowerCase() !== b.log.level.toLowerCase();
-    const result = apart ? blankResult('INVALID', [`the logs are of different levels: A ran ${a.log.level} and B ran ${b.log.level}`]) : compareRuns(a.log, b.log, options.until);
+    const result = apart ? blankResult('INVALID', [`the logs are of different levels: A ran ${a.log.level} and B ran ${b.log.level}`]) : compareRuns(a.log, b.log, options.until, options.asked);
 
     return [{ level: a.log.level || b.log.level || '(the log)', ...result, control: judgeControl(a.log, b.log, result) }];
   }
@@ -584,7 +679,7 @@ function compareSides(sideA, sideB, options) {
 
     const a = pickRun(inA.runs, options.pick);
     const b = pickRun(inB.runs, options.pick);
-    const result = compareRuns(a.log, b.log, options.until);
+    const result = compareRuns(a.log, b.log, options.until, options.asked);
 
     rows.push({ level: name, ...result, control: judgeControl(a.log, b.log, result) });
   }
@@ -621,11 +716,12 @@ function totalsOf(rows, options) {
   }
 
   const real = rows.filter((row) => !row.control);
+  const unchecked = real.filter((row) => row.status === 'SAME' && row.lengthUnchecked).length;
   const controlsFailed = controls.notSeen + controls.muddled > 0;
   const noControl = controls.seen + controls.notSeen + controls.muddled === 0;
-  const failed = real.some((row) => row.status !== 'SAME') || controlsFailed || (options.requireControl && noControl);
+  const failed = real.some((row) => row.status !== 'SAME') || controlsFailed || unchecked > 0 || (options.requireControl && noControl);
 
-  return { counts, controls, real: real.length, failed, noControl, controlsFailed };
+  return { counts, controls, real: real.length, failed, noControl, controlsFailed, unchecked };
 }
 
 function describe(row) {
@@ -711,6 +807,10 @@ function formatReport(sideA, sideB, rows, options) {
     reasons.push(`${bad.length} of ${totals.real} levels are not SAME${earliest}`);
   }
 
+  if (totals.unchecked > 0) {
+    reasons.push(`${totals.unchecked} levels read SAME but nothing says how many frames their runs were asked for (give --asked N, or use runs with the "hudson: a run starts" line), so a run that stopped early the same way on both sides could read SAME`);
+  }
+
   if (totals.controlsFailed) {
     reasons.push('the control was not seen clearly, and a comparer that cannot see a deliberate change proves nothing about the levels that read SAME');
   }
@@ -737,7 +837,7 @@ function formatReport(sideA, sideB, rows, options) {
 // ------------------------------------------------------------------------------------------------------------------------------------------
 // THE COMMAND LINE
 
-const kUsage = 'usage: node sim-compare.js <A> <B> [--out <folder>] [--until <frame>] [--pick only|newest] [--levels-file <file>] [--has <text>] [--lacks <text>] [--a-has <text>] [--a-lacks <text>] [--b-has <text>] [--b-lacks <text>] [--require-control] [--no-self-check]\n' +
+const kUsage = 'usage: node sim-compare.js <A> <B> [--out <folder>] [--until <frame>] [--asked <frames>] [--pick only|newest] [--levels-file <file>] [--has <text>] [--lacks <text>] [--a-has <text>] [--a-lacks <text>] [--b-has <text>] [--b-lacks <text>] [--require-control] [--no-self-check]\n' +
   '  A and B: two log files, or two folders (a run\'s folder, or a folder of runs)';
 
 function readLevelsFile(given) {
@@ -766,7 +866,7 @@ function readLevelsFile(given) {
 }
 
 function parseArguments(argv) {
-  const options = { out: null, until: 0, pick: 'only', levels: [], levelsFile: null, has: { a: [], b: [] }, lacks: { a: [], b: [] }, requireControl: false, selfCheck: true, sides: [] };
+  const options = { out: null, until: 0, asked: 0, pick: 'only', levels: [], levelsFile: null, has: { a: [], b: [] }, lacks: { a: [], b: [] }, requireControl: false, selfCheck: true, sides: [] };
 
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];
@@ -788,6 +888,14 @@ function parseArguments(argv) {
       }
 
       options.until = Number(text);
+    } else if (word === '--asked') {
+      const text = value();
+
+      if (!/^\d{1,9}$/.test(text) || Number(text) < 1) {
+        throw new Refused('--asked takes the number of frames the runs were asked for, 1 or more');
+      }
+
+      options.asked = Number(text);
     } else if (word === '--pick') {
       options.pick = value();
 
@@ -857,12 +965,9 @@ function main(argv, say) {
 
     return rows.length === 0 ? 2 : (totals.failed ? 1 : 0);
   } catch (error) {
-    if (error instanceof Refused) {
-      say(`sim-compare: ${error.message}`);
-      return 2;
-    }
-
-    throw error;
+    // Whatever went wrong, it was not a pass: a read error part-way (a disk or share that failed) is exit 2 and says so, never a stack and never 0
+    say(`sim-compare: ${error instanceof Refused ? error.message : `it could not finish (${error.code || error.name}: ${error.message})`}`);
+    return 2;
   }
 }
 
