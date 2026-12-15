@@ -554,3 +554,17 @@ bool PlatformGL_TheRendererSwaps(void)
 {
 	return state.rendererSwaps;
 }
+
+// Linux has one renderer chosen when the game is built, and the context goes with the window (X11Window_Close), so these three stand in for what Windows needs
+bool PlatformGL_Asked(void)
+{
+	return true;
+}
+
+void PlatformGL_Ask(void)
+{
+}
+
+void PlatformGL_FreeContext(void)
+{
+}

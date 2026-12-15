@@ -37,4 +37,11 @@ void PlatformGL_ClearAndSwap(void);
 void PlatformGL_RendererSwaps(bool yes);
 bool PlatformGL_TheRendererSwaps(void);
 
+// WHAT WINDOWS NEEDS THAT LINUX DOES NOT. Windows picks OpenGL when the game runs (the launch word -rendergl), and its window is the game's own, made before any
+// context, so a context made on it is let go by a call of its own when the renderer is. On Linux OpenGL is the only renderer and the context goes with the window,
+// so there PlatformGL_Asked says yes, and PlatformGL_Ask and PlatformGL_FreeContext do nothing: the game's calls read the same on both systems.
+bool PlatformGL_Asked(void);
+void PlatformGL_Ask(void);
+void PlatformGL_FreeContext(void);
+
 #endif
