@@ -97,6 +97,37 @@ namespace RenderGLCard
 		uint32_t cornerCount;
 	};
 
+	// A grid of corners with its index numbers (stream 0: two floats a corner), drawn with a second buffer of corners (stream 1: four shorts a corner, read as they are)
+	// that is chosen at every draw, as Direct3D 9's second stream is. AvPx's water is drawn so: one grid for every tile, and the level's own numbers for each corner of a tile.
+	class GridWithStream
+	{
+	public:
+		GridWithStream();
+		~GridWithStream();
+
+		// The grid's corners (two floats each) and index numbers (16 bits), as the vertex shader's first two inputs, at places 0 and 1. False for no corners, too many, or an
+		// index number that names no corner.
+		bool Make(const float *corners, size_t cornerCount, const uint16_t *indices, size_t indexCount);
+		bool IsMade() const { return array != 0; }
+		void Release();
+
+		// A buffer of corners of the second stream, made from bytes in memory (eight bytes a corner, one per corner of the grid): its name, or 0 when refused. Let go of with
+		// ReleaseStream.
+		uint32_t MakeStream(const void *bytes, size_t size);
+		void ReleaseStream(uint32_t stream);
+
+		// Triangles: indexCount index numbers from firstIndex on, with this second stream. Refused (false) when they would read past the indices, or the stream is not one made here.
+		bool DrawIndexed(uint32_t stream, uint32_t firstIndex, uint32_t indexCount);
+
+	private:
+		uint32_t cornerBuffer;
+		uint32_t indexBuffer;
+		uint32_t array;
+		uint32_t cornerCount;
+		uint32_t indexCount;
+		uint32_t streamBytes;   // the size every second stream must be: eight bytes a corner
+	};
+
 	// A picture of the game's on a unit: smooth or not, repeated or clamped past its edge. The picture's OpenGL texture is render_gl_textures.cpp's. False for no picture.
 	bool BindPicture(uint32_t unit, texID_t picture, bool smooth, bool clamped);
 }

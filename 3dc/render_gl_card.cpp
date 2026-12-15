@@ -25,6 +25,7 @@
 
 #define AVP_CARD_FUNCTIONS(X) \
 	X(PFNGLDRAWARRAYSPROC, DrawArrays) \
+	X(PFNGLDRAWELEMENTSPROC, DrawElements) \
 	X(PFNGLGENBUFFERSPROC, GenBuffers) \
 	X(PFNGLDELETEBUFFERSPROC, DeleteBuffers) \
 	X(PFNGLBINDBUFFERPROC, BindBuffer) \
@@ -143,8 +144,69 @@ namespace
 		return true;
 	}
 
+	bool ReadGlslFile(const std::string &path, std::string &text, std::string &why);
+
+	// One line of a GLSL file that says #include "name" is replaced by the text of shaders/glsl/avpx/name, which may not include another (so a file cannot loop). The line
+	// numbers of what follows move by what is put in, so an error's line is the included file's own only in a file that has no include.
+	bool WithIncludes(const std::string &path, std::string &text, std::string &why)
+	{
+		if (!ReadGlslFile(path, text, why))
+		{
+			return false;
+		}
+
+		std::string out;
+		size_t at = 0;
+
+		while (at < text.size())
+		{
+			size_t const end = text.find('\n', at) == std::string::npos ? text.size() : text.find('\n', at);
+			std::string const line = text.substr(at, end - at);
+			size_t const word = line.find("#include \"");
+
+			if (word != std::string::npos && line.find_first_not_of(" \t") == word)
+			{
+				size_t const nameEnd = line.find('"', word + 10);
+
+				if (nameEnd == std::string::npos)
+				{
+					why = path + " has an #include line with no closing quote";
+					return false;
+				}
+
+				std::string const name = line.substr(word + 10, nameEnd - word - 10);
+				std::string included;
+
+				if (!IsAPlainName(name.c_str()) || !ReadGlslFile("shaders/glsl/avpx/" + name, included, why))
+				{
+					why = why.empty() ? path + " includes a name that is not a plain one: " + name : why;
+					return false;
+				}
+
+				if (included.find("#include") != std::string::npos)
+				{
+					why = "shaders/glsl/avpx/" + name + " has an #include of its own, which is not taken";
+					return false;
+				}
+
+				out += included;
+				out += "\n";
+			}
+			else
+			{
+				out += line;
+				out += "\n";
+			}
+
+			at = end + 1;
+		}
+
+		text = out;
+		return text.size() <= RenderGLCard::kMostGlslBytes * 2;
+	}
+
 	// A GLSL file's text: read through the game's file call, text only, no bigger than the bound. False, with why, when it is not there or not right.
-	bool ReadGlsl(const std::string &path, std::string &text, std::string &why)
+	bool ReadGlslFile(const std::string &path, std::string &text, std::string &why)
 	{
 		FILE *const file = avp_fopen(path.c_str(), "rb");
 
@@ -276,7 +338,7 @@ namespace RenderGLCard
 		std::string const vertexPath = std::string("shaders/glsl/avpx/") + vertexName + ".vsh.glsl";
 		std::string const pixelPath = std::string("shaders/glsl/") + pixelName + ".psh.glsl";
 
-		if (!ReadGlsl(vertexPath, vertexText, why) || !ReadGlsl(pixelPath, pixelText, why))
+		if (!WithIncludes(vertexPath, vertexText, why) || !WithIncludes(pixelPath, pixelText, why))
 		{
 			LogString("OpenGL card drawing: " + why + ", so the effect that needs it is not drawn");
 			return false;
@@ -543,6 +605,154 @@ namespace RenderGLCard
 		gl.BindVertexArray(array);
 		gl.DrawArrays(GL_TRIANGLES, (GLint)firstCorner, (GLsizei)(triangles * 3));
 		gl.BindVertexArray(0);
+		return true;
+	}
+
+	// ---- THE GRID WITH ITS SECOND STREAM ----
+
+	GridWithStream::GridWithStream() : cornerBuffer(0), indexBuffer(0), array(0), cornerCount(0), indexCount(0), streamBytes(0)
+	{
+	}
+
+	GridWithStream::~GridWithStream()
+	{
+		Release();
+	}
+
+	void GridWithStream::Release()
+	{
+		if ((cornerBuffer || indexBuffer || array) && Ready())
+		{
+			GLuint const a = array, c = cornerBuffer, i = indexBuffer;
+
+			if (a)
+			{
+				gl.DeleteVertexArrays(1, &a);
+			}
+
+			if (c)
+			{
+				gl.DeleteBuffers(1, &c);
+			}
+
+			if (i)
+			{
+				gl.DeleteBuffers(1, &i);
+			}
+		}
+
+		cornerBuffer = indexBuffer = array = 0;
+		cornerCount = indexCount = streamBytes = 0;
+	}
+
+	bool GridWithStream::Make(const float *corners, size_t corners2, const uint16_t *indices, size_t indices2)
+	{
+		Release();
+
+		if (!corners || !indices || corners2 < 3 || corners2 > 65536 || indices2 < 3 || indices2 % 3 != 0 || indices2 > 1u << 20 || !Ready())
+		{
+			return false;
+		}
+
+		for (size_t i = 0; i < indices2; i++)
+		{
+			if (indices[i] >= corners2)
+			{
+				return false;
+			}
+		}
+
+		GLuint madeCorners = 0, madeIndices = 0, madeArray = 0;
+
+		gl.GenBuffers(1, &madeCorners);
+		gl.GenBuffers(1, &madeIndices);
+		gl.GenVertexArrays(1, &madeArray);
+
+		if (!madeCorners || !madeIndices || !madeArray)
+		{
+			if (madeCorners)
+			{
+				gl.DeleteBuffers(1, &madeCorners);
+			}
+
+			if (madeIndices)
+			{
+				gl.DeleteBuffers(1, &madeIndices);
+			}
+
+			if (madeArray)
+			{
+				gl.DeleteVertexArrays(1, &madeArray);
+			}
+
+			return false;
+		}
+
+		gl.BindVertexArray(madeArray);
+		gl.BindBuffer(GL_ARRAY_BUFFER, madeCorners);
+		gl.BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(corners2 * 2 * sizeof(float)), corners, GL_STATIC_DRAW);
+		gl.EnableVertexAttribArray(0);
+		gl.VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), reinterpret_cast<const void *>(0));
+		gl.EnableVertexAttribArray(1);   // pointed at a stream at every draw
+		gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, madeIndices);
+		gl.BufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(indices2 * sizeof(uint16_t)), indices, GL_STATIC_DRAW);
+		gl.BindVertexArray(0);
+		gl.BindBuffer(GL_ARRAY_BUFFER, 0);
+
+		cornerBuffer = madeCorners;
+		indexBuffer = madeIndices;
+		array = madeArray;
+		cornerCount = (uint32_t)corners2;
+		indexCount = (uint32_t)indices2;
+		streamBytes = (uint32_t)(corners2 * 8);
+		return true;
+	}
+
+	uint32_t GridWithStream::MakeStream(const void *bytes, size_t size)
+	{
+		if (!array || !bytes || size != streamBytes || !Ready())
+		{
+			return 0;
+		}
+
+		GLuint made = 0;
+
+		gl.GenBuffers(1, &made);
+
+		if (!made)
+		{
+			return 0;
+		}
+
+		gl.BindBuffer(GL_ARRAY_BUFFER, made);
+		gl.BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, bytes, GL_STATIC_DRAW);
+		gl.BindBuffer(GL_ARRAY_BUFFER, 0);
+		return made;
+	}
+
+	void GridWithStream::ReleaseStream(uint32_t stream)
+	{
+		if (stream && Ready())
+		{
+			GLuint const b = stream;
+
+			gl.DeleteBuffers(1, &b);
+		}
+	}
+
+	bool GridWithStream::DrawIndexed(uint32_t stream, uint32_t firstIndex, uint32_t indices)
+	{
+		if (!array || !stream || !Ready() || indices == 0 || (uint64_t)firstIndex + indices > indexCount)
+		{
+			return false;
+		}
+
+		gl.BindVertexArray(array);
+		gl.BindBuffer(GL_ARRAY_BUFFER, stream);
+		gl.VertexAttribPointer(1, 4, GL_SHORT, GL_FALSE, 8, reinterpret_cast<const void *>(0));   // four whole numbers of 16 bits, as Direct3D 9's SHORT4
+		gl.DrawElements(GL_TRIANGLES, (GLsizei)indices, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>((uintptr_t)firstIndex * sizeof(uint16_t)));
+		gl.BindVertexArray(0);
+		gl.BindBuffer(GL_ARRAY_BUFFER, 0);
 		return true;
 	}
 

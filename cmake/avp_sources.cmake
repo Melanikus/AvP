@@ -433,6 +433,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/render_gl_screen.cpp
 	3dc/render_gl_states.cpp
 	3dc/render_gl_textures.cpp
+	3dc/render_gl_water.cpp
 )
 
 set(AVP_SOURCES_RENDERER_NULL

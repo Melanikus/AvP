@@ -43,6 +43,7 @@
 #include "texture_relief.h"   // textureRelief
 #include "avpx_fall_card.h"   // the waterfall sheets' card side, which this renderer answers with nothing
 #include "avpx_rain_card.h"   // the rain's card side, which this renderer answers with nothing
+#include "avpx_water_draw.h"   // the water's card side, which this renderer answers with nothing
 
 #include <new>
 #include <stdint.h>
@@ -723,5 +724,43 @@ void AvPxRainGL_Forget()
 }
 
 void AvPxFallGL_Draw(const AvPxFallSheet *, size_t)
+{
+}
+
+bool AvPxWaterGL_MakeGrid(const int *, int)
+{
+	return false;
+}
+
+uint32_t AvPxWaterGL_MakeStream(const void *, size_t)
+{
+	return 0;
+}
+
+void AvPxWaterGL_ReleaseStream(uint32_t)
+{
+}
+
+bool AvPxWaterGL_Begin()
+{
+	return false;
+}
+
+bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &)
+{
+	return false;
+}
+
+bool AvPxWaterGL_Tile(uint32_t, const AvPxWaterTileNumbers &)
+{
+	return false;
+}
+
+bool AvPxWaterGL_Area(const float *, int, uint32_t, uint32_t)
+{
+	return false;
+}
+
+void AvPxWaterGL_End()
 {
 }
