@@ -361,13 +361,16 @@ void DirectReadMouse(void)
 	mouseMoved = false;
 }
 
-// ---- Keeping the mouse in the middle of the window: the pointer is left alone here (platform_window_x11_game.cpp), so there is nothing to keep
+// ---- Keeping the mouse in the middle of the window. Windows does it with a thread that moves the pointer back every 10 ms (mousecentreing.cpp); here the window's side takes the pointer
+// and puts it back when it strays (platform_window_x11_game.cpp), and these two are where winmain.cpp says it is wanted and not wanted any more (never in a Hudson run, never with -dontgrabmouse)
 void InitCentreMouseThread()
 {
+	X11Game_CentreTheMouse(true);
 }
 
 void FinishCentreMouseThread()
 {
+	X11Game_CentreTheMouse(false);
 }
 
 // ---- Asking where the window may stand: the window manager decides that here
