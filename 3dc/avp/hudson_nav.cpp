@@ -72,6 +72,7 @@
 #include "hudson_grid_level.h"
 #include "hudson_nav_save.h"
 #include "utilities.h"
+#include "render_seam.h"   // RenderSeam_FixedTime
 #include "hudson_nav_feel.h"
 #include "weapons.h"
 
@@ -288,6 +289,13 @@ bool HudsonNav_StartANewGrid()
 	nextGridIsBuilding = true;
 	nextGridStartedAt = Platform_TickCount();
 
+	// -renderfixedtime: built right here, so the next frame that asks takes it, the same frame in every run (see StartBuildingTheGrid)
+	if (RenderSeam_FixedTime)
+	{
+		NextGridThread(NULL);
+		return true;
+	}
+
 	uintptr_t const thread = _beginthreadex(NULL, 0, NextGridThread, NULL, 0, NULL);
 
 	if (thread)
@@ -351,6 +359,15 @@ static void StartBuildingTheGrid()
 
 	InterlockedExchange(&gridIsDone, 0);
 	gridIsBuilding = true;
+
+	// -renderfixedtime promises that two runs of a level reach the same frame with the same world (render_seam.h). A grid that is finished by a thread is ready at whatever frame the clock
+	// lets it be, and he stands still until then, so no two runs would walk from the same frame. In that mode it is built right here instead, before the first frame goes on.
+	if (RenderSeam_FixedTime)
+	{
+		LogString("grid: -renderfixedtime, so it is built on this thread, and he walks from the same frame in every run");
+		BuildTheGridAndSaveIt();
+		return;
+	}
 
 	uintptr_t const thread = _beginthreadex(NULL, 0, GridThread, NULL, 0, NULL);
 
