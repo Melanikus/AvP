@@ -149,7 +149,7 @@ namespace
 				name[at] = ((letter >= '0' && letter <= '9') || (letter >= 'A' && letter <= 'Z') || (letter >= 'a' && letter <= 'z') || letter == '_' || letter == '-') ? letter : '?';
 			}
 
-			char line[340] = { 0 };
+			char line[420] = { 0 };
 			char stateWords[40] = { 0 };
 			int32_t state = 0;
 
@@ -160,9 +160,11 @@ namespace
 
 			if (const DYNAMICSBLOCK *const body = block->DynPtr)
 			{
-				snprintf(line, sizeof(line), "sim list: frame %d thing %d kind %d name %s at %d %d %d facing %d %d %d moving %d %d %d%s", GlobalFrameCounter, i, (int)block->I_SBtype, name,
+				snprintf(line, sizeof(line), "sim list: frame %d thing %d kind %d name %s at %d %d %d facing %d %d %d moving %d %d %d matrix %d %d %d %d %d %d %d %d %d%s", GlobalFrameCounter, i, (int)block->I_SBtype, name,
 					(int)body->Position.vx, (int)body->Position.vy, (int)body->Position.vz, (int)body->OrientEuler.EulerX, (int)body->OrientEuler.EulerY, (int)body->OrientEuler.EulerZ,
-					(int)body->LinVelocity.vx, (int)body->LinVelocity.vy, (int)body->LinVelocity.vz, stateWords);
+					(int)body->LinVelocity.vx, (int)body->LinVelocity.vy, (int)body->LinVelocity.vz,
+					(int)body->OrientMat.mat11, (int)body->OrientMat.mat12, (int)body->OrientMat.mat13, (int)body->OrientMat.mat21, (int)body->OrientMat.mat22, (int)body->OrientMat.mat23,
+					(int)body->OrientMat.mat31, (int)body->OrientMat.mat32, (int)body->OrientMat.mat33, stateWords);
 			}
 			else
 			{
