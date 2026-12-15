@@ -24,7 +24,7 @@
 #include "window_slot.h"
 
 // ---- Keys: none is down. "Debounced" is the keyboard as the game sees it once a held key is counted only the frame it went down.
-unsigned char KeyboardInput[MAX_NUMBER_OF_INPUT_KEYS] = {};   // see the note at the top
+// (KeyboardInput is defined in 3dc/win95/io.cpp, which is built here now)
 bool DebouncedGotAnyKey = false;
 unsigned char DebouncedKeyboardInput[MAX_NUMBER_OF_INPUT_KEYS] = {};
 

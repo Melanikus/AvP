@@ -307,7 +307,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/videomodes.cpp
 	3dc/win95/win_func.cpp
 	3dc/window_slot.cpp
-	win32/platform_debug_win32.cpp
 )
 
 set(AVP_SOURCES_WINDOWS_ONLY
@@ -331,6 +330,7 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/win95/avp_string.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
+	win32/platform_debug_win32.cpp
 	win32/platform_time_win32.cpp
 )
 
