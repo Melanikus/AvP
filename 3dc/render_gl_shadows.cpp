@@ -48,6 +48,7 @@
 #include "VertexDeclaration.h"
 #include "ShaderManager.h"      // kNullEffectID
 #include "logstring.h"
+#include "frame_timing.h"        // the card's marks around each light's prisms (added 2026-12-15 for the AvP port)
 #include "platform_gl.h"
 #include "shadow_marks.h"
 #include "inline.h"                // (d3d_render.h needs these two first)
@@ -351,12 +352,16 @@ void ShadowMarks_Mark(const float *corners, int count, const LightReachBox &reac
 		return;
 	}
 
+	// The card's marks, where Direct3D 9's ToyMarkShadow and ToyDrawVolumes put theirs (frame_timing.h; added 2026-12-15 for the AvP port): what
+	// the card did since the last mark is shading (the last light's darkening), then the clearing, then the prisms sent
+	FrameTiming_Mark(kStageShading);
 	LimitToReach(reach);
 
 	// the stencil starts at 0 for every light, even one with no prisms, or the last light's marks would be darkened again
 	gl.StencilMaskSeparate(GL_FRONT_AND_BACK, 0xFF);
 	gl.ClearStencil(0);
 	gl.Clear(GL_STENCIL_BUFFER_BIT);
+	FrameTiming_Mark(kStageClearing);
 
 	// whole triangles only
 	uint32_t const total = (corners && count > 0) ? (uint32_t)count - (uint32_t)count % 3 : 0;
@@ -399,6 +404,8 @@ void ShadowMarks_Mark(const float *corners, int count, const LightReachBox &reac
 		prismOrder.Set();
 		R_DrawIndexedPrimitive(0, 0, these, 0, these / 3);
 	}
+
+	FrameTiming_Mark(kStagePrismsSent);
 }
 
 void ShadowMarks_DarkenMarked(uint32_t colour, const LightReachBox &reach)

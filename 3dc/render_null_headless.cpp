@@ -1045,3 +1045,22 @@ bool RenderGL_SetVertexRegisters(uint32_t, const float *, uint32_t)
 void RenderGL_SetStageReadsSmallerCopies(uint32_t, bool)
 {
 }
+
+// The card's clock (frame_timing.h's CardClock_*; added 2026-12-15 for the AvP port): there is no card here, so no clock, and nothing is timed on one
+bool CardClock_Make(int)
+{
+	return false;
+}
+
+void CardClock_Mark(int)
+{
+}
+
+int CardClock_Read(int, uint64_t *)
+{
+	return -1;
+}
+
+void CardClock_Release()
+{
+}

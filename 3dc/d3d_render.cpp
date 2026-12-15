@@ -17417,6 +17417,7 @@ static void ToyShadows_DrawWithoutDirect3D()
 		}
 
 		report.screensOfTotal = ShadowMarks_LightTotal(lights, report.lights, lightReach, lightReachesScreen);
+		FrameTiming_Mark(kStageLightTotal);   // the card's marks, at Direct3D 9's pass's places (added 2026-12-15 for the AvP port)
 	}
 
 	// THE MASK, as Direct3D 9's pass clears toyMaskSurface here: with the pictures drawn, each light's shadow is added to a mask (one number for each pixel: how much of its light is blocked), which is softened and
@@ -17495,17 +17496,21 @@ static void ToyShadows_DrawWithoutDirect3D()
 	// the mask multiplied into the screen (softened), and the screen is what is drawn on again. With the volumes off nothing marked the mask, so shadowBlur would give 1 everywhere: it is left out.
 	if (maskRoute)
 	{
+		FrameTiming_Mark(kStageShading);
 		ShadowMarks_MaskDrawInto(false);
 
 		if (volumesThisFrame && viewDrawnHere)
 		{
 			ShadowMarks_MaskApply(ToyShadowsMode == kToyViewMask, (float)ToyShadowsDarkness / 100.0f);
 		}
+
+		FrameTiming_Mark(kStageSoftening);
 	}
 
 	if (ToyShadowsMode == kToyViewFinal)
 	{
 		ShadowMarks_DimWorld(ToyDimColour());
+		FrameTiming_Mark(kStageDimming);
 	}
 
 	// The pictures' way (see above): each light added per pixel comes after the world has been darkened, as ToyAddLight adds it. Its shadows'
@@ -17556,6 +17561,7 @@ static void ToyShadows_DrawWithoutDirect3D()
 		}
 	}
 
+	FrameTiming_Mark(kStageAddingLights);
 	ShadowMarks_End();
 
 	report.passes = passes;

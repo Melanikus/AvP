@@ -192,6 +192,103 @@ namespace
 	}
 }
 
+// ---- THE CARD'S CLOCK (frame_timing.h's CardClock_*; added 2026-12-15 for the AvP port) ----
+// frame_timing.cpp times the parts of a frame on the card with marks: jobs in the card's list that note the time when the card reaches them.
+// OpenGL's mark is a time query (glQueryCounter with GL_TIMESTAMP, part of OpenGL 3.3): the card writes the time, in nanoseconds, into the query
+// when it gets there. A time is read only once OpenGL says it is there (GL_QUERY_RESULT_AVAILABLE), so the game never waits for the card; asking
+// can make the driver hand the card what it holds so far, which is not a wait. These functions are looked up apart from the list above, so an
+// OpenGL without them loses the card's times, never the renderer.
+namespace
+{
+	struct ClockFunctions
+	{
+		PFNGLGENQUERIESPROC GenQueries;
+		PFNGLDELETEQUERIESPROC DeleteQueries;
+		PFNGLQUERYCOUNTERPROC QueryCounter;
+		PFNGLGETQUERYOBJECTIVPROC GetQueryObjectiv;
+		PFNGLGETQUERYOBJECTUI64VPROC GetQueryObjectui64v;
+	};
+
+	ClockFunctions clockGL;
+	std::vector<GLuint> clockPlaces;   // one query for each place frame_timing.cpp asked for; empty until CardClock_Make
+}
+
+bool CardClock_Make(int count)
+{
+	if (!clockPlaces.empty())
+	{
+		return (int)clockPlaces.size() == count;
+	}
+
+	if (count <= 0 || !CanCallOpenGL())
+	{
+		return false;
+	}
+
+	clockGL.GenQueries = reinterpret_cast<PFNGLGENQUERIESPROC>(PlatformGL_ProcAddress("glGenQueries"));
+	clockGL.DeleteQueries = reinterpret_cast<PFNGLDELETEQUERIESPROC>(PlatformGL_ProcAddress("glDeleteQueries"));
+	clockGL.QueryCounter = reinterpret_cast<PFNGLQUERYCOUNTERPROC>(PlatformGL_ProcAddress("glQueryCounter"));
+	clockGL.GetQueryObjectiv = reinterpret_cast<PFNGLGETQUERYOBJECTIVPROC>(PlatformGL_ProcAddress("glGetQueryObjectiv"));
+	clockGL.GetQueryObjectui64v = reinterpret_cast<PFNGLGETQUERYOBJECTUI64VPROC>(PlatformGL_ProcAddress("glGetQueryObjectui64v"));
+
+	if (!clockGL.GenQueries || !clockGL.DeleteQueries || !clockGL.QueryCounter || !clockGL.GetQueryObjectiv || !clockGL.GetQueryObjectui64v)
+	{
+		static bool said = false;
+
+		if (!said)
+		{
+			LogString("card: this OpenGL gives no time queries, so the card's times are not taken");
+			said = true;
+		}
+
+		return false;
+	}
+
+	clockPlaces.assign((size_t)count, 0);
+	clockGL.GenQueries((GLsizei)count, clockPlaces.data());
+	return true;
+}
+
+void CardClock_Mark(int place)
+{
+	if (place >= 0 && place < (int)clockPlaces.size() && CanCallOpenGL())
+	{
+		clockGL.QueryCounter(clockPlaces[place], GL_TIMESTAMP);
+	}
+}
+
+int CardClock_Read(int place, uint64_t *nanoseconds)
+{
+	if (place < 0 || place >= (int)clockPlaces.size() || !nanoseconds || !CanCallOpenGL())
+	{
+		return -1;
+	}
+
+	GLint there = 0;
+	clockGL.GetQueryObjectiv(clockPlaces[place], GL_QUERY_RESULT_AVAILABLE, &there);
+
+	if (!there)
+	{
+		return 0;
+	}
+
+	GLuint64 time = 0;
+	clockGL.GetQueryObjectui64v(clockPlaces[place], GL_QUERY_RESULT, &time);
+	*nanoseconds = (uint64_t)time;
+	return 1;
+}
+
+// With no context left the queries went with it: only the list is forgotten
+void CardClock_Release()
+{
+	if (!clockPlaces.empty() && CanCallOpenGL())
+	{
+		clockGL.DeleteQueries((GLsizei)clockPlaces.size(), clockPlaces.data());
+	}
+
+	clockPlaces.clear();
+}
+
 // ---- WHAT THIS RENDERER MAKES FOR THE GAME ----
 // render_null_handles.h names one kind of thing for all of them (RendererThing): a buffer, a layout, or a shader. Each uses its own part.
 
@@ -2477,6 +2574,8 @@ void RenderGL_HalfPixel(float *twoNumbers)
 // A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
 bool R_BeginScene()
 {
+	ProcessorStageClock clock(kProcessorBeginScene);   // the processor's clock of starting a frame, as Direct3D 9's R_BeginScene has it (added 2026-12-15 for the AvP port)
+
 	if (!CanCallOpenGL())
 	{
 		return false;
@@ -2810,42 +2909,51 @@ void FlipBuffers()
 	// The picture asked for at a frame (-renderscreenat, -renderscreenevery), taken at the moment Direct3D's FlipBuffers takes it: the back buffer is the finished frame only until the buffers swap
 	RenderSeam_ScreenBeforeItsShown();
 
-	// THE COPIES ON THE CARD: a fence after the frame, so a copy its draws read is written without a wait only once the card has finished it. The
-	// oldest fence is waited for before it is let go, so a frame whose fence is gone is always finished (the card is at most kCardCopies frames
-	// behind). With no fence to be had, the frame is finished here and now (glFinish), and needs none. Once the copies are off (copiesOff: a wait
-	// failed), no buffer moves on again, so nothing needs a frame finished: the fences left are let go without a wait and no new one is made.
-	// (Modified 2026-12-15 for the AvP port: a failed wait here was followed by a glFinish, and the next frame waited its 5 seconds again.)
-	if (CanCallOpenGL())
+	// The processor's clock of showing the frame (kProcessorPresent: waiting for the card to catch up, and for the screen), as Direct3D 9's clock
+	// around its Present: here that is the wait for the oldest frame's fence below, and the swap. Added 2026-12-15 for the AvP port: until then
+	// neither was in any clock on OpenGL, and their time showed only as the frame's time "in no clock". It ends before the frame is counted as shown,
+	// as Direct3D 9's does.
 	{
-		FrameFence &oldest = frameFences[frameNow % kCardCopies];
+		ProcessorStageClock clock(kProcessorPresent);
 
-		if (oldest.fence)
+		// THE COPIES ON THE CARD: a fence after the frame, so a copy its draws read is written without a wait only once the card has finished it. The
+		// oldest fence is waited for before it is let go, so a frame whose fence is gone is always finished (the card is at most kCardCopies frames
+		// behind). With no fence to be had, the frame is finished here and now (glFinish), and needs none. Once the copies are off (copiesOff: a wait
+		// failed), no buffer moves on again, so nothing needs a frame finished: the fences left are let go without a wait and no new one is made.
+		// (Modified 2026-12-15 for the AvP port: a failed wait here was followed by a glFinish, and the next frame waited its 5 seconds again.)
+		if (CanCallOpenGL())
 		{
-			if (!copiesOff)
+			FrameFence &oldest = frameFences[frameNow % kCardCopies];
+
+			if (oldest.fence)
 			{
-				WaitForTheCard(oldest.fence);
-			}
+				if (!copiesOff)
+				{
+					WaitForTheCard(oldest.fence);
+				}
 
-			gl.DeleteSync(oldest.fence);
-			oldest.fence = 0;
-			oldest.frame = 0;
-		}
-
-		if (!copiesOff)
-		{
-			oldest.fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-			oldest.frame = frameNow;
-
-			if (!oldest.fence)
-			{
-				gl.Finish();
+				gl.DeleteSync(oldest.fence);
+				oldest.fence = 0;
 				oldest.frame = 0;
 			}
+
+			if (!copiesOff)
+			{
+				oldest.fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+				oldest.frame = frameNow;
+
+				if (!oldest.fence)
+				{
+					gl.Finish();
+					oldest.frame = 0;
+				}
+			}
 		}
+
+		frameNow++;
+		PlatformGL_SwapBuffers();
 	}
 
-	frameNow++;
-	PlatformGL_SwapBuffers();
 	FrameTiming_FrameShown();
 }
 
@@ -2863,6 +2971,7 @@ void ReleaseDirect3D()
 	LogString("The OpenGL renderer refused " + std::to_string(RenderGL_RefusedDraws()) + " draws in this run: " + why);
 
 	Tex_DeInit();
+	FrameTiming_Release();   // the card's clock's places (CardClock_Release), as Direct3D 9's end gives back its queries (added 2026-12-15 for the AvP port)
 
 	if (CanCallOpenGL())
 	{
