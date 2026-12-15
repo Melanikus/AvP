@@ -3622,7 +3622,7 @@ struct ShipOnCard
 static std::string shipWords;
 
 static std::vector<ShipOnCard> shipsOnCard;
-static bool shipsStale = true;               // set when a level's star system is put on or taken off (SunLight_SetSystem), and by a reset
+static bool shipsStale = true;               // set when the level's ships are forgotten or read again (SunLight_ShipsChanged), and by a reset
 static IDirect3DSurface9 *shipDepth = 0;
 static UINT shipDepthWidth = 0, shipDepthHeight = 0;
 static D3DMULTISAMPLE_TYPE shipDepthSamples = D3DMULTISAMPLE_NONE;
