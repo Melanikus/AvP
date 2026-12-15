@@ -193,6 +193,8 @@
 #include "pixel_look.h"
 #include "light_reach.h"
 #include "shadow_reach.h"
+#include "shadow_marks.h"   // the shadow pass's drawing with any renderer other than Direct3D 9 (added 2026-12-15 for the AvP port)
+#include "platform_time.h"  // Platform_Ticks: how long that drawing takes, on every system (added 2026-12-15 for the AvP port)
 #include "frame_timing.h"
 #include "shadow_debug.h"
 #include "mark_key.h"
@@ -12553,14 +12555,16 @@ static void ToyForgetCasters()
 // Whether the depth buffer the game was given has stencil bits, which is where a light's shadow marks go. The game asks for only two
 // kinds that have them (DepthFormats, d3_func.cpp). On a card that offers neither, the pass would work from marks that were never
 // made, and what it drew would be up to the driver, most likely a dark world.
+// With any other renderer, the renderer is asked (shadow_marks.h): a stencil of 8 bits, and the shaders its marks need. The renderer that
+// draws nothing says no. (Modified 2026-12-15 for the AvP port: this was no for every other renderer.)
 static bool ToyDepthBufferHasStencil()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9
 	D3DFORMAT const format = d3d.d3dpp.AutoDepthStencilFormat;
 
 	return format == D3DFMT_D24S8 || format == D3DFMT_D24FS8;
 #else
-	return false;
+	return ShadowMarks_CanRun();
 #endif   // USE_D3D9
 }
 
@@ -15531,9 +15535,13 @@ static void DimWorldWithNoLights()
 }
 #endif   // USE_D3D9
 
+#ifndef USE_D3D9
+static void ToyShadows_DrawWithoutDirect3D();   // the pass with any other renderer: below ToyShadows_Draw
+#endif
+
 static void ToyShadows_Draw()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9   // Direct3D 9's own pass; with any other renderer, ToyShadows_DrawWithoutDirect3D below
 	// With no stencil bits, shadows turn off and the game runs as it always has. This comes before the J key, so nothing can turn
 	// them back on, and with ToyShadowsMode at 0 nothing collects polygons or chooses lights.
 	if (!ToyDepthBufferHasStencil())
@@ -16350,5 +16358,262 @@ static void ToyShadows_Draw()
 
 	ToyShadowsLightsByPixel = lightsOurs;
 	ToyForgetCasters();
+#else
+	ToyShadows_DrawWithoutDirect3D();
 #endif   // USE_D3D9
 }
+
+// THE SHADOW PASS WITH ANY OTHER RENDERER (added 2026-12-15 for the AvP port). The body of ToyShadows_Draw above is Direct3D 9's own. With any
+// other renderer the pass runs here instead, and asks for its drawing through shadow_marks.h (render_gl_shadows.cpp draws it with OpenGL). It is
+// the same pass, taking the way Direct3D 9's takes on a card that can't make the surface pictures (ToyPicturesCanRun):
+// - the same lights, chosen the same way, and the same prisms, built by the same code on the processor (ToyBuildPrisms);
+// - each light marks its prisms in the stencil and darkens the pixels it can't reach by a flat share, so a pixel no light reaches loses
+//   kToyFullDarkness of its brightness;
+// - then the whole level is turned down (ToyDimWorld), and every light stays in the game's own lighting.
+// The pictures' way, with the lights added per pixel and the softened mask, comes when OpenGL can draw into pictures. Its light pass already
+// has its places below (ShadowMarks_PicturesCanRun, ShadowMarks_LightTotal and ShadowMarks_AddLight, in shadow_marks.h), empty for now: no
+// renderer but Direct3D 9 says yes to the first, so no light leaves the game's own lighting and the other two are never reached.
+// LEFT OUT FOR NOW, each Direct3D 9's own until it is written for the others, and said in the log where a run would meet it:
+// - the J key's views that show the prisms themselves (EDGES, POLYGONS, RED VOLUMES): nothing is drawn in them here;
+// - prisms kept on the card between frames (ShadowVolumesCard_Ready says no with any other renderer, so every prism is built each frame, as
+//   on a card that can't keep them), and walls from the fixed buffer, whose prisms only the card's store draws;
+// - the F keys' tools (pictures of frames, the shot through the prisms), the counts of pixels in shadow and the full report.
+#ifndef USE_D3D9
+static_assert(sizeof(ToyVec) == 3 * sizeof(float), "shadow_marks.h reads the prisms' corners as three numbers each, one after another");
+
+// The colour ToyDimWorld multiplies the level by: ToyShadowsWorld percent of full brightness, packed as Direct3D packs a colour
+static uint32_t ToyDimColour()
+{
+	uint32_t const level = (uint32_t)(ToyShadowsWorld * 255 / 100) & 0xFF;
+
+	return 0xFF000000u | (level << 16) | (level << 8) | level;
+}
+
+static void ToyShadows_DrawWithoutDirect3D()
+{
+	// A run with no screen draws nothing, as Direct3D 9's pass draws nothing on one: the polygons collected for casting are forgotten, and every
+	// light stays in the game's own lighting
+	if (Headless)
+	{
+		ToyShadowsLightsByPixel = 0;
+		ToyForgetCasters();
+		return;
+	}
+
+	// With no stencil, or a shader the marks need held, shadows turn off, as Direct3D 9's pass turns them off with no stencil bits
+	if (!ToyDepthBufferHasStencil())
+	{
+		if (ToyShadowsMode)
+		{
+			LogString("toy-shadows: this renderer can't mark shadows (the line before says why), so shadows stay off");
+			ToyShadowsMode = 0;
+		}
+
+		ToyShadowsLightsByPixel = 0;
+		ToyForgetCasters();
+		return;
+	}
+
+	bool const volumesThisFrame = ToyShadows_VolumesInThisView();
+
+	// Chosen live lights are ours, from the next frame on, while the view adds them per pixel and the renderer can: as Direct3D 9's pass decides it
+	bool const picturesOn = ViewAddsLightsPerPixel() && ToyWorldWasDrawn() && ShadowMarks_PicturesCanRun();
+
+	bool const logThisFrame = (++toyFrame % kFramesBetweenReports) == 0;
+
+	FrameTiming_SetFrameNumber(toyFrame);
+
+	ToyFrameReport report = { toyFrame, toyNumCasters, 0, 0, S_OK, S_OK, S_OK, S_OK, S_OK, 0, 0.0f, 0.0f };
+	int64_t const started = Platform_Ticks();
+	double const ticksPerSecond = (double)Platform_TicksPerSecond();
+
+	if (logThisFrame)
+	{
+		static int64_t lastReport = 0;
+
+		if (lastReport)
+		{
+			report.frameMilliseconds = (float)((double)(started - lastReport) * 1000.0 / ticksPerSecond / (double)kFramesBetweenReports);
+		}
+
+		lastReport = started;
+	}
+
+	// chosen before this frame's lighting ran: see ToyShadows_ChooseLights
+	float lights[kToyMostLights * kToyLightFloats];
+	void const *lightOwners[kToyMostLights];
+	report.lights = ToyWorldWasDrawn() ? ToyShadows_ChosenLights(lights, lightOwners) : 0;
+	EchoSense_NoteFrameLights(lights, report.lights);
+
+	visionShadows.volumesOn = volumesThisFrame;
+	visionShadows.lights = report.lights;
+	visionShadows.casters = report.casters;
+	visionShadows.corners = 0;
+
+	// a frame with no light on the list still has its world turned down, as DimWorldWithNoLights does it
+	if (report.lights == 0)
+	{
+		if (ToyWorldWasDrawn() && ToyShadowsMode == kToyViewFinal && ShadowMarks_Begin())
+		{
+			ShadowMarks_DimWorld(ToyDimColour());
+			ShadowMarks_End();
+		}
+
+		if (logThisFrame)
+		{
+			ToyLogFrame(report);
+		}
+
+		ToyShadowsLightsByPixel = picturesOn;
+		ToyForgetCasters();
+		return;
+	}
+
+	float worldAxes[9];
+	ToyShadows_WorldAxes(worldAxes);
+	StartKeptPrisms(lights, report.lights);
+
+	if (volumesThisFrame)
+	{
+		MakeShadowReachView();
+		polygonsReachKept = ToyShadows_CollectOutOfView(lights, report.lights, worldAxes, &polygonsReachLeftOut);
+	}
+
+	// The game caches its render states, so the card's settings are kept and put back. If they can't be, nothing is drawn on this frame.
+	if (!ShadowMarks_Begin())
+	{
+		if (logThisFrame)
+		{
+			ToyLogFrame(report);
+		}
+
+		ToyShadowsLightsByPixel = 0;
+		ToyForgetCasters();
+		return;
+	}
+
+	int litLights = 0;
+
+	for (int light = 0; light < report.lights; light++)
+	{
+		if (!LightOnListIsDark(&lights[light * kToyLightFloats]))
+		{
+			litLights++;
+		}
+	}
+
+	// each light takes a flat share, so that a pixel none of them reach ends up at the full darkness
+	float const keepPerLight = powf(1.0f - kToyFullDarkness, 1.0f / (float)(litLights ? litLights : 1));
+	uint32_t const flatShare = (uint32_t)((1.0f - keepPerLight) * 255.0f) << 24;
+	ToyShadows_CameraPlace(toyCameraInWorld);
+
+	// The pictures' way (empty for now, see above): first all the lights added up at each pixel, before any light reads that total, as
+	// PixelLights_DrawTotal adds them. Which part of the screen each light can reach is worked out here for that, and kept for adding each light.
+	bool const picturesThisFrame = ShadowMarks_PicturesCanRun();
+	LightReachBox lightReach[kToyMostLights];
+	bool lightReachesScreen[kToyMostLights];
+
+	if (picturesThisFrame)
+	{
+		for (int light = 0; light < report.lights; light++)
+		{
+			float const *thisLight = &lights[light * kToyLightFloats];
+
+			lightReachesScreen[light] = LightReach_Box(thisLight[0], thisLight[1], thisLight[2], thisLight[3], zNear, d3d.matProjection._11,
+			                                           d3d.matProjection._22, &lightReach[light]);
+		}
+
+		report.screensOfTotal = ShadowMarks_LightTotal(lights, report.lights, lightReach, lightReachesScreen);
+	}
+
+	// this way draws no surface pictures, so no prism is made for them (see ToyBuildPrisms)
+	prismsForPictures = false;
+
+	bool const viewDrawnHere = ToyShadowsMode != kToyViewEdges && ToyShadowsMode != kToyViewPolygons && ToyShadowsMode != kViewRedVolumes;
+	int const lightsThatMark = (volumesThisFrame && viewDrawnHere) ? report.lights : 0;
+	int passes = 0;
+	int cornersOnlyTheCardDraws = 0;
+
+	for (int light = 0; light < lightsThatMark; light++)
+	{
+		float const *thisLight = &lights[light * kToyLightFloats];
+
+		captureLightBeingBuilt = light;
+
+		// lights added per pixel are the pictures' way's; a dark light blocks nothing
+		if (thisLight[7] == 2.0f || LightOnListIsDark(thisLight))
+		{
+			continue;
+		}
+
+		// a light that can't reach the screen has nothing to do, and one that can only marks and darkens the part it reaches (ToyLightRectangle)
+		LightReachBox reach;
+
+		if (!LightReach_Box(thisLight[0], thisLight[1], thisLight[2], thisLight[3], zNear, d3d.matProjection._11, d3d.matProjection._22, &reach))
+		{
+			continue;
+		}
+
+		ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, false);
+		cornersOnlyTheCardDraws += numWorldCorners + keptCornersThisPass;
+
+		// break=prisms: a run breaks the shadows on purpose, to see that Hudson's finding really fires. The stencil is still cleared.
+		int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+		ShadowMarks_Mark(&toyVerts[0].x, corners, reach);
+		visionShadows.corners += corners;
+		FrameTiming_CountPrismCorners(corners, 0);
+
+		ShadowMarks_DarkenMarked(flatShare, reach);
+		passes++;
+	}
+
+	if (ToyShadowsMode == kToyViewFinal)
+	{
+		ShadowMarks_DimWorld(ToyDimColour());
+	}
+
+	// The pictures' way (empty for now, see above): each light added per pixel comes after the world has been darkened, as ToyAddLight adds
+	// it. Its shadows' mask is not drawn yet with any other renderer.
+	for (int light = 0; picturesThisFrame && light < report.lights; light++)
+	{
+		float const *thisLight = &lights[light * kToyLightFloats];
+
+		captureLightBeingBuilt = light;
+
+		if (thisLight[7] == 2.0f && !LightOnListIsDark(thisLight) && lightReachesScreen[light])
+		{
+			ShadowMarks_AddLight(thisLight, lightReach[light]);
+		}
+	}
+
+	ShadowMarks_End();
+
+	report.passes = passes;
+	report.milliseconds = (float)((double)(Platform_Ticks() - started) * 1000.0 / ticksPerSecond);
+	ShadowLights_NoteFrame(report.frame, passes, report.milliseconds);
+
+	if (logThisFrame)
+	{
+		ToyLogFrame(report);
+
+		char line[300];
+
+		if (cornersOnlyTheCardDraws > 0)
+		{
+			snprintf(line, sizeof(line), "toy-shadows: frame %d: %d corners of prisms not drawn: they come from the card's store, which only Direct3D 9 draws",
+			         toyFrame, cornersOnlyTheCardDraws);
+			LogString(line);
+		}
+
+		if (!viewDrawnHere)
+		{
+			snprintf(line, sizeof(line), "toy-shadows: the %s view is drawn with Direct3D 9 only, so nothing is marked or darkened here", kToyViewNames[ToyShadowsMode]);
+			LogString(line);
+		}
+	}
+
+	ToyShadowsLightsByPixel = picturesOn;
+	ToyForgetCasters();
+}
+#endif   // !USE_D3D9
