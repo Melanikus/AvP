@@ -2,8 +2,10 @@
 //
 // The same steps as Direct3D 9's (underwater_view.cpp, under USE_D3D9), in the same order, with what OpenGL has instead of what Direct3D has:
 //   1. CopyFrame: the finished frame copied into a picture of its own (Direct3D's StretchRect of the back buffer; here GLTarget_CopyScreenToColour).
-//   2. MakePlaceTone: that copy halved down to a few pixels each way (a box average of 2 by 2 each time, GLTarget_Copy), and the smallest eased over half a second into
-//      the place's tone (a draw into it, blended by its alpha: shaders/glsl/underwaterEase.psh.glsl).
+//   2. MakePlaceTone: that copy halved down to a few pixels each way (the average of 2 by 2 each time, drawn by shaders/glsl/underwaterHalf.psh.glsl), and the smallest eased
+//      over half a second into the place's tone (drawn by shaders/glsl/underwaterEase.psh.glsl into the other of two pictures, which then swap). Both sums are made in whole
+//      numbers with their rounding stated, because the card's own blit and blend round each in its own way (measured on NVIDIA and on llvmpipe, 2026-12-15) and the two read
+//      different tones at the same frame.
 //   3. Draw: the screen drawn back as 16 strips through shaders/glsl/underwaterTone.psh.glsl, each strip given its own four depths. The world's pixels and the gun's
 //      are told apart by the depth buffer: the gun is drawn over a cleared one, so after it only the gun's pixels are nearer than the strips' depth.
 //
@@ -49,6 +51,8 @@ namespace
 
 	RenderGLCard::Program lookProgram;
 	RenderGLCard::Program easeProgram;
+	RenderGLCard::Program halfProgram;   // one halving of a picture, in whole numbers (shaders/glsl/underwaterHalf.psh.glsl)
+	bool toldNoHalf = false;
 	RenderGLCard::Corners quads;
 	bool quadsTried = false;
 
@@ -56,7 +60,8 @@ namespace
 	GLTargetId copyId = 0;
 	GLTargetId halves[kMostHalvings] = {};
 	int halvings = 0;
-	GLTargetId toneId = 0;
+	GLTargetId toneId = 0;       // the tone eased so far: what the look reads
+	GLTargetId toneNext = 0;     // the other of the pair: the next tone is drawn here, and the two swap
 	int madeWidth = 0, madeHeight = 0;
 	bool toneFresh = true;     // the eased tone is to be filled in full: made new, or the look starting again
 	bool toldNoTone = false;
@@ -165,6 +170,13 @@ namespace
 		}
 
 		toneId = made && halvings > 0 ? GLTarget_Create(spec) : 0;
+		toneNext = toneId != 0 ? GLTarget_Create(spec) : 0;
+
+		if (toneId != 0 && toneNext == 0)
+		{
+			GLTarget_Release(toneId);
+			toneId = 0;
+		}
 
 		if (toneId == 0 && !toldNoTone)
 		{
@@ -181,6 +193,37 @@ namespace
 		}
 
 		return hookAdded;
+	}
+
+	// One halving: the picture of source drawn into result (half its size, rounded up) by shaders/glsl/underwaterHalf.psh.glsl, whose arithmetic is the same on every card. False when it
+	// can't be: the caller then lets the card's own smoothing blit do it (the sum is the same; only its rounding may differ), and the log says so once
+	bool HalveByShader(GLTargetId source, GLTargetId result)
+	{
+		int sourceWidth = 0, sourceHeight = 0, width = 0, height = 0;
+
+		if (!MakeTheQuads() || !halfProgram.Make("underwater", "underwaterHalf", kInputs, 2) || !GLTarget_Size(source, &sourceWidth, &sourceHeight) ||
+		    !GLTarget_Size(result, &width, &height) || width <= 0 || height <= 0 || !GLTarget_Bind(result))
+		{
+			return false;
+		}
+
+		float const nudge[4] = { -1.0f / (float)width, 1.0f / (float)height, 0.0f, 0.0f };
+		float const size[4] = { (float)sourceWidth, (float)sourceHeight, 0.0f, 0.0f };
+		TRANSLUCENCY_TYPE const wasMixing = CurrentRenderStates.TranslucencyMode;
+		bool drawn = false;
+
+		ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+
+		if (halfProgram.Use() && RenderGLCard::BindTexture(3, GLTarget_Colour(source, 0), false, true))
+		{
+			halfProgram.SetFloat4s("Nudge", nudge, 1);
+			halfProgram.SetFloat4s("Source", size, 1);
+			drawn = quads.DrawTriangles((uint32_t)UnderwaterGL::kColumns * 6, 2);
+		}
+
+		GLTarget_BindScreen();
+		ChangeTranslucencyMode(wasMixing);
+		return drawn;
 	}
 
 	void DrawTheStrips(const UnderwaterGL::Look &look, const float *edge)
@@ -242,6 +285,13 @@ namespace UnderwaterGL
 
 		toneId = 0;
 
+		if (toneNext != 0 && GLTarget_Size(toneNext, &w, &h))
+		{
+			GLTarget_Release(toneNext);
+		}
+
+		toneNext = 0;
+
 		if (copyId != 0 && GLTarget_Size(copyId, &w, &h) && w == madeWidth && h == madeHeight)
 		{
 			GLTarget_Release(copyId);
@@ -284,7 +334,7 @@ namespace UnderwaterGL
 
 	bool MakePlaceTone(double seconds)
 	{
-		if (halvings <= 0 || toneId == 0 || copyId == 0 || !Ready())
+		if (halvings <= 0 || toneId == 0 || toneNext == 0 || copyId == 0 || !Ready())
 		{
 			return false;
 		}
@@ -293,9 +343,19 @@ namespace UnderwaterGL
 
 		for (int i = 0; i < halvings; i++)
 		{
-			if (!GLTarget_Copy(from, halves[i], true))
+			// in whole numbers, the same on every card; the card's own smoothing blit only if that can't be made
+			if (!HalveByShader(from, halves[i]))
 			{
-				return false;
+				if (!toldNoHalf)
+				{
+					LogString("AvPx under the water: the halving shader couldn't be made, so the card's own smoothing blit halves the frame (its rounding differs from card to card) (said once)");
+					toldNoHalf = true;
+				}
+
+				if (!GLTarget_Copy(from, halves[i], true))
+				{
+					return false;
+				}
 			}
 
 			from = halves[i];
@@ -309,11 +369,12 @@ namespace UnderwaterGL
 			return !toneFresh;
 		}
 
-		// drawn into the eased tone with the blend at this frame's share of half a second; the screen is drawn into again and the mixing put back after
+		// the next tone drawn into the other picture, from the tone so far and this frame's smallest at this frame's share of half a second, in whole numbers
+		// (shaders/glsl/underwaterEase.psh.glsl says why); then the two swap. The screen is drawn into again and the mixing put back after
 		int easedWidth = 0, easedHeight = 0;
 
-		if (!MakeTheQuads() || !easeProgram.Make("underwater", "underwaterEase", kInputs, 2) || !GLTarget_Size(toneId, &easedWidth, &easedHeight) || easedWidth <= 0 ||
-		    easedHeight <= 0 || !GLTarget_Bind(toneId))
+		if (!MakeTheQuads() || !easeProgram.Make("underwater", "underwaterEase", kInputs, 2) || !GLTarget_Size(toneNext, &easedWidth, &easedHeight) || easedWidth <= 0 ||
+		    easedHeight <= 0 || !GLTarget_Bind(toneNext))
 		{
 			return false;
 		}
@@ -324,9 +385,9 @@ namespace UnderwaterGL
 		TRANSLUCENCY_TYPE const wasMixing = CurrentRenderStates.TranslucencyMode;
 		bool drawn = false;
 
-		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+		ChangeTranslucencyMode(TRANSLUCENCY_OFF);
 
-		if (easeProgram.Use() && RenderGLCard::BindTexture(3, GLTarget_Colour(smallest, 0), false, true))
+		if (easeProgram.Use() && RenderGLCard::BindTexture(3, GLTarget_Colour(smallest, 0), false, true) && RenderGLCard::BindTexture(4, GLTarget_Colour(toneId, 0), false, true))
 		{
 			easeProgram.SetFloat4s("Take", take, 1);
 			easeProgram.SetFloat4s("Nudge", nudge, 1);
@@ -335,6 +396,15 @@ namespace UnderwaterGL
 
 		GLTarget_BindScreen();
 		ChangeTranslucencyMode(wasMixing);
+
+		if (drawn)
+		{
+			GLTargetId const done = toneNext;
+
+			toneNext = toneId;
+			toneId = done;
+		}
+
 		return drawn;
 	}
 
