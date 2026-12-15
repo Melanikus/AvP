@@ -144,6 +144,9 @@
 #include "view_settings.h"
 #include "surface_pictures.h"
 #include "render_gl_surface_pictures.h"   // the surface pictures on OpenGL (any renderer but Direct3D 9: render_gl_surface_pictures.cpp, and its answers for a game with no screen in render_null_headless.cpp)
+#ifndef USE_D3D9
+#include "render_gl_passes.h"   // the shaders' registers, set by number (the relief drawing of the solids)
+#endif
 #include "shadow_gap.h"
 #include "static_scene.h"
 #include "shadow_shoot.h"
@@ -15986,7 +15989,7 @@ bool ViewSwitches_MainDrawWentThroughHeights()
 // draw sees the game's list of corners as it always has.
 static void DrawSolidsWithHeights()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	d3d.effectSystem->SetActive(d3d.reliefMainEffect);
@@ -16012,6 +16015,27 @@ static void DrawSolidsWithHeights()
 	SurfaceNormals_StopUsingList();
 
 	device->SetSamplerState(2, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
+#else   // any other renderer: the same, the shaders' numbers set in its registers (render_gl_passes.h) and the depth map read smoothly (the walk reads it many times)
+	d3d.effectSystem->SetActive(d3d.reliefMainEffect);
+
+	// A matrix is read down its columns there, and set by registers for the same reason as the surface pictures': see SurfacePictures_Draw
+	R_MATRIX projectionDown;
+	R_MatrixTranspose(&projectionDown, &d3d.matProjection);
+	RenderGL_SetVertexRegisters(0, reinterpret_cast<const float *>(&projectionDown), 4);
+
+	float worldAxes[9];
+	ToyShadows_WorldAxes(worldAxes);
+	SurfacePictures_SetReliefConstants(NULL, worldAxes, true);
+
+	R_StraightSetFiltering(2, FILTERING_BILINEAR_ON);
+
+	SurfaceNormals_UseList();
+	SurfaceNormals_UseTangents();
+
+	mainList->Draw(RenderList::kSolid, d3d.surfaceReliefDecl);
+
+	SurfaceNormals_StopUsingTangents();
+	SurfaceNormals_StopUsingList();
 #endif   // USE_D3D9
 }
 
