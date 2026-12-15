@@ -46,6 +46,16 @@ int DIV_FIXED(int a, int b)
 // Linux until 2026-12-15, and nothing here looked: a person at a shown window could press nothing in the intro. The checks below are the ones that would have said so.
 bool GotAnyKey = false;
 
+// The window's side of the mouse centring (platform_window_x11_game.cpp). This file's two hooks (InitCentreMouseThread, FinishCentreMouseThread: winmain.cpp calls them where Windows starts and
+// stops its centring thread) only say that the pointer is wanted or not, and here the window's side is a stand-in that remembers what it was told.
+static int centringTold = 0;
+static bool centringWanted = false;
+void X11Game_CentreTheMouse(bool on)
+{
+	centringTold++;
+	centringWanted = on;
+}
+
 extern void DirectReadKeyboard(void);
 extern void DirectReadMouse(void);
 extern bool GotMouse;
@@ -54,6 +64,8 @@ extern int MouseY;
 extern int MouseVelX;
 extern int MouseVelY;
 extern void IngameKeyboardInput_ClearBuffer(void);
+extern void InitCentreMouseThread();
+extern void FinishCentreMouseThread();
 
 static int passed = 0;
 static int failed = 0;
@@ -336,6 +348,12 @@ int main()
 
 	// ---- the start-up names
 	Check("InitialiseDirectInput, InitialiseDirectKeyboard and InitialiseDirectMouse say yes", InitialiseDirectInput() && InitialiseDirectKeyboard() && InitialiseDirectMouse());
+
+	// ---- the mouse centring's two hooks: they tell the window's side that the pointer is wanted, and not wanted any more
+	InitCentreMouseThread();
+	Check("InitCentreMouseThread says the pointer is wanted", centringTold == 1 && centringWanted, centringTold, centringWanted);
+	FinishCentreMouseThread();
+	Check("FinishCentreMouseThread says it is not wanted any more", centringTold == 2 && !centringWanted, centringTold, centringWanted);
 
 	printf("x11_input_test: %d ok, %d failed\n", passed, failed);
 	return failed ? 1 : 0;
