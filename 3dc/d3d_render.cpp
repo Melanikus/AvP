@@ -173,6 +173,7 @@
 #include "frustum.h"
 #include "texel_centre.h"
 #include "particle_depth.h"
+#include "d3_func.h"   // the Direct3D 9 renderer itself (Modified 2026-12-15 for the AvP port: it came in through d3d_render.h before)
 #include "d3d_render.h"
 #include "pixel_lights.h"
 #include "sun_light.h"

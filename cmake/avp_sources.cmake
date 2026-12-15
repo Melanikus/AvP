@@ -20,10 +20,12 @@ set(AVP_SOURCES_PORTABLE
 	3dc/ConfigFile.cpp
 	3dc/FastFile.cpp
 	3dc/FileStream.cpp
+	3dc/FmvCutscenes.cpp
 	3dc/MemoryStream.cpp
 	3dc/MurmurHash3.cpp
 	3dc/RimLoader.cpp
 	3dc/RingBuffer.cpp
+	3dc/TextureManager.cpp
 	3dc/avp/ai_sight.cpp
 	3dc/avp/alien_ways.cpp
 	3dc/avp/alien_ways_build.cpp
@@ -99,6 +101,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/gameflow.cpp
 	3dc/avp/gamevars.cpp
 	3dc/avp/hmodel.cpp
+	3dc/avp/hud.cpp
 	3dc/avp/hudson_grid.cpp
 	3dc/avp/hudson_grid_level.cpp
 	3dc/avp/hudson_lanes.cpp
@@ -126,6 +129,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/npc_grid.cpp
 	3dc/avp/other_lamps.cpp
 	3dc/avp/paintball.cpp
+	3dc/avp/particle.cpp
 	3dc/avp/pfarlocs.cpp
 	3dc/avp/pheromone.cpp
 	3dc/avp/player.cpp
@@ -146,6 +150,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/support/console_bind.cpp
 	3dc/avp/support/coord_strategies.cpp
 	3dc/avp/support/daemon.cpp
+	3dc/avp/support/index_font.cpp
 	3dc/avp/support/r2base.cpp
 	3dc/avp/support/r2pos666.cpp
 	3dc/avp/support/reentrant_queue.cpp
@@ -160,11 +165,13 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/track.cpp
 	3dc/avp/track_carry.cpp
 	3dc/avp/triggers.cpp
+	3dc/avp/view.cpp
 	3dc/avp/water_rings.cpp
 	3dc/avp/weapon_hooks.cpp
 	3dc/avp/weapon_m79.cpp
 	3dc/avp/weapon_pulse_counter.cpp
 	3dc/avp/weapon_revolver.cpp
+	3dc/avp/weapon_scope.cpp
 	3dc/avp/weapon_shotgun.cpp
 	3dc/avp/weapon_sniper.cpp
 	3dc/avp/weapon_staff.cpp
@@ -172,13 +179,17 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/avp_chunk.cpp
 	3dc/avp/win95/cheat.cpp
 	3dc/avp/win95/cheat_codes.cpp
+	3dc/avp/win95/d3d_hud.cpp
 	3dc/avp/win95/frontend/coop_menu.cpp
 	3dc/avp/win95/frontend/env_info.cpp
 	3dc/avp/win95/frontend/host_page.cpp
+	3dc/avp/win95/frontend/intro.cpp
 	3dc/avp/win95/frontend/menu_data.cpp
+	3dc/avp/win95/frontend/menu_gfx.cpp
 	3dc/avp/win95/frontend/mp_config.cpp
 	3dc/avp/win95/frontend/online_page.cpp
 	3dc/avp/win95/frontend/online_screens.cpp
+	3dc/avp/win95/frontend/online_screens_page.cpp
 	3dc/avp/win95/frontend/server_yes_page.cpp
 	3dc/avp/win95/frontend/user_profile.cpp
 	3dc/avp/win95/gadgets/alien_hud_gadget.cpp
@@ -187,6 +198,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/gadgets/console_variable.cpp
 	3dc/avp/win95/gadgets/gadget.cpp
 	3dc/avp/win95/gadgets/hud_gadget.cpp
+	3dc/avp/win95/gadgets/root_gadget.cpp
 	3dc/avp/win95/gadgets/teletype.cpp
 	3dc/avp/win95/gadgets/text_expansion.cpp
 	3dc/avp/win95/gadgets/text_in_gadget.cpp
@@ -196,6 +208,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/hierplace.cpp
 	3dc/avp/win95/iofocus.cpp
 	3dc/avp/win95/jsndsup.cpp
+	3dc/avp/win95/kzsort.cpp
 	3dc/avp/win95/module_commands.cpp
 	3dc/avp/win95/module_link_game.cpp
 	3dc/avp/win95/npc_ghosts.cpp
@@ -206,14 +219,18 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/platsup.cpp
 	3dc/avp/win95/pldghost.cpp
 	3dc/avp/win95/pldnet.cpp
+	3dc/avp/win95/progress_bar.cpp
+	3dc/avp/win95/projload.cpp
 	3dc/avp/win95/screenshot.cpp
 	3dc/avp/win95/strategy_chunk.cpp
 	3dc/avp/win95/system.cpp
 	3dc/avp/win95/user_io.cpp
 	3dc/avp/win95/vision.cpp
 	3dc/avp/win95/winmain.cpp
+	3dc/console.cpp
 	3dc/debug_view.cpp
 	3dc/device_reset_hooks.cpp
+	3dc/echo_sense.cpp
 	3dc/fail.cpp
 	3dc/fast_random.cpp
 	3dc/flicker_meter.cpp
@@ -250,6 +267,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/static_frame.cpp
 	3dc/tables.cpp
 	3dc/texture_animation.cpp
+	3dc/texture_relief.cpp
 	3dc/vdb.cpp
 	3dc/version.cpp
 	3dc/view_keys.cpp
@@ -262,6 +280,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/chunk_fragments.cpp
 	3dc/win95/chunk_gsprites.cpp
 	3dc/win95/chunk_light.cpp
+	3dc/win95/chunk_load.cpp
 	3dc/win95/chunk_map.cpp
 	3dc/win95/chunk_object.cpp
 	3dc/win95/chunk_palette.cpp
@@ -279,6 +298,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/game_folder.cpp
 	3dc/win95/hierarchy_chunk.cpp
 	3dc/win95/huffman.cpp
+	3dc/win95/io.cpp
 	3dc/win95/list_tem.cpp
 	3dc/win95/md5.c
 	3dc/win95/mishchnk.cpp
@@ -315,34 +335,17 @@ set(AVP_SOURCES_WINDOWS_ONLY
 )
 
 set(AVP_SOURCES_RENDERER_D3D
-	3dc/FmvCutscenes.cpp
 	3dc/Fonts.cpp
 	3dc/IndexBuffer.cpp
 	3dc/OnScreenKeyboard.cpp
 	3dc/RenderList.cpp
 	3dc/ShaderManager.cpp
-	3dc/TextureManager.cpp
 	3dc/VertexBuffer.cpp
 	3dc/VertexDeclaration.cpp
-	3dc/avp/hud.cpp
 	3dc/avp/hudson.cpp
 	3dc/avp/mark_key.cpp
-	3dc/avp/particle.cpp
-	3dc/avp/support/index_font.cpp
-	3dc/avp/view.cpp
-	3dc/avp/weapon_scope.cpp
-	3dc/avp/win95/d3d_hud.cpp
-	3dc/avp/win95/frontend/intro.cpp
-	3dc/avp/win95/frontend/menu_gfx.cpp
 	3dc/avp/win95/frontend/menus.cpp
-	3dc/avp/win95/frontend/online_screens_page.cpp
-	3dc/avp/win95/gadgets/root_gadget.cpp
-	3dc/avp/win95/kzsort.cpp
-	3dc/avp/win95/progress_bar.cpp
-	3dc/avp/win95/projload.cpp
-	3dc/console.cpp
 	3dc/d3d_render.cpp
-	3dc/echo_sense.cpp
 	3dc/editor_sky_map.cpp
 	3dc/frame_timing.cpp
 	3dc/kshape.cpp
@@ -367,10 +370,7 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/surface_pictures.cpp
 	3dc/surface_static.cpp
 	3dc/surface_tangent.cpp
-	3dc/texture_relief.cpp
 	3dc/underwater_view.cpp
-	3dc/win95/chunk_load.cpp
-	3dc/win95/io.cpp
 	win32/d3_enumerate.cpp
 	win32/d3_func.cpp
 	win32/shader_built_in.cpp

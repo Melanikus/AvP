@@ -5,13 +5,10 @@
 #ifndef MARK_KEY_H
 #define MARK_KEY_H
 
-#ifdef _WIN32
-#include <d3d9.h>
-#else
-// No Direct3D here: the card's device is named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
+// The Direct3D 9 device the renderer hands in, named only, so a file that includes this for the game's side of it needs no Direct3D
+// (Modified 2026-12-15 for the AvP port: this was #include <d3d9.h>)
 struct IDirect3DDevice9;
 typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
-#endif
 
 // The key: F2. No species' default controls use it, and the game uses it for nothing else. If a player has given F2 to one of their
 // controls, it does that instead, and marks nothing.
