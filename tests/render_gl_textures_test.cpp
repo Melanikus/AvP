@@ -34,6 +34,33 @@ AVPIndexedFont IntroFont_Light;
 bool IsDemoVersion() { return false; }
 
 static std::vector<Texture> manager(16);   // the texture manager's list: a picture's number is its place in it
+// The names a core profile context uses that Windows' own GL/gl.h (OpenGL 1.1) doesn't have
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
+#ifndef GL_TEXTURE_SWIZZLE_R
+#define GL_TEXTURE_SWIZZLE_R 0x8E42
+#define GL_TEXTURE_SWIZZLE_G 0x8E43
+#define GL_TEXTURE_SWIZZLE_B 0x8E44
+#define GL_TEXTURE_SWIZZLE_A 0x8E45
+#endif
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_CONTEXT_PROFILE_MASK
+#define GL_CONTEXT_PROFILE_MASK 0x9126
+#define GL_CONTEXT_CORE_PROFILE_BIT 0x00000001
+#endif
+
+// Whether the context in use is a core profile one: no fixed pipeline, no luminance formats, no GL_CLAMP
+static bool TheContextIsCore()
+{
+	GLint mask = 0;
+
+	glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
+	return glGetError() == GL_NO_ERROR && (mask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
+}
+
 static int errorsSaid = 0;
 static std::string lastError;
 
@@ -83,6 +110,7 @@ int main()
 	hWndMain = CreateWindowExA(0, "STATIC", "render_gl_textures_test", WS_POPUP, 0, 0, 64, 64, NULL, NULL, GetModuleHandleA(NULL), NULL);
 
 	Check(hWndMain && PlatformGL_MakeContext(), "an OpenGL context on a window that is never shown");
+	Check(TheContextIsCore(), "and it is a core profile context");
 
 	if (!PlatformGL_IsReady())
 	{
@@ -164,7 +192,7 @@ int main()
 		GLint wrap = 0;
 
 		glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, &wrap);
-		Check(wrap == GL_CLAMP && RenderGL_StageIsClamped(0), "clamped on the stage, the picture clamps");
+		Check(wrap == GL_CLAMP_TO_EDGE && RenderGL_StageIsClamped(0), "clamped on the stage, the picture clamps to the edge (a core context has no GL_CLAMP)");
 		ChangeTextureAddressMode(0, TEXTURE_WRAP);
 		glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, &wrap);
 		Check(wrap == GL_REPEAT && !RenderGL_StageIsClamped(0), "and asked to wrap, it repeats");

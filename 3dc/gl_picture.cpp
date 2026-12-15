@@ -7,6 +7,28 @@
 
 #include "gl_picture.h"
 
+// The names a core profile context uses that Windows' own GL/gl.h (OpenGL 1.1) doesn't have; the same numbers every system's gl.h gives them
+#ifndef GL_R8
+#define GL_R8 0x8229
+#endif
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
+#ifndef GL_TEXTURE_SWIZZLE_R
+#define GL_TEXTURE_SWIZZLE_R 0x8E42
+#define GL_TEXTURE_SWIZZLE_G 0x8E43
+#define GL_TEXTURE_SWIZZLE_B 0x8E44
+#define GL_TEXTURE_SWIZZLE_A 0x8E45
+#define GL_TEXTURE_SWIZZLE_RGBA 0x8E46
+#endif
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_CONTEXT_PROFILE_MASK
+#define GL_CONTEXT_PROFILE_MASK 0x9126
+#define GL_CONTEXT_CORE_PROFILE_BIT 0x00000001
+#endif
+
 #include <string.h>
 #include <new>
 #include <vector>
@@ -107,8 +129,9 @@ namespace
 
 		ForOpenGL(picture->levels[level], picture->bitsPerPixel, sent);
 
-		GLenum const format = (picture->bitsPerPixel == 8) ? GL_LUMINANCE : GL_RGBA;
-		GLint const inside = (picture->bitsPerPixel == 8) ? GL_LUMINANCE8 : GL_RGBA8;
+		// a core profile context has no luminance format: one grey is one red (GL_R8), which the picture's swizzle (GLPicture_Make) gives out as red, green and blue
+		GLenum const format = (picture->bitsPerPixel == 8) ? GL_RED : GL_RGBA;
+		GLint const inside = (picture->bitsPerPixel == 8) ? GL_R8 : GL_RGBA8;
 
 		glTexImage2D(GL_TEXTURE_2D, (GLint)level, inside, (GLsizei)SideOfLevel(picture->realWidth, level), (GLsizei)SideOfLevel(picture->realHeight, level), 0, format,
 			GL_UNSIGNED_BYTE, sent.empty() ? 0 : &sent[0]);
@@ -242,6 +265,15 @@ GLPicture *GLPicture_Make(uint32_t width, uint32_t height, uint32_t bitsPerPixel
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
+	// one grey is sampled as red, green and blue all that grey, and fully opaque (as Direct3D's L8 is)
+	if (bitsPerPixel == 8)
+	{
+		GLint const grey[4] = { GL_RED, GL_RED, GL_RED, GL_ONE };
+
+		glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, grey);
+	}
+
 	glBindTexture(GL_TEXTURE_2D, (GLuint)boundBefore);
 
 	// every copy is given its size now, all zero, so a picture is whole before the game writes any of it

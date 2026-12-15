@@ -23,6 +23,33 @@ HWND hWndMain = NULL;
 void LogString(const std::string &) {}
 void LogErrorString(const std::string &) {}
 
+// The names a core profile context uses that Windows' own GL/gl.h (OpenGL 1.1) doesn't have
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
+#ifndef GL_TEXTURE_SWIZZLE_R
+#define GL_TEXTURE_SWIZZLE_R 0x8E42
+#define GL_TEXTURE_SWIZZLE_G 0x8E43
+#define GL_TEXTURE_SWIZZLE_B 0x8E44
+#define GL_TEXTURE_SWIZZLE_A 0x8E45
+#endif
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_CONTEXT_PROFILE_MASK
+#define GL_CONTEXT_PROFILE_MASK 0x9126
+#define GL_CONTEXT_CORE_PROFILE_BIT 0x00000001
+#endif
+
+// Whether the context in use is a core profile one: no fixed pipeline, no luminance formats, no GL_CLAMP
+static bool TheContextIsCore()
+{
+	GLint mask = 0;
+
+	glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
+	return glGetError() == GL_NO_ERROR && (mask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
+}
+
 static int checksRun = 0;
 static int checksFailed = 0;
 
@@ -48,6 +75,7 @@ int main()
 
 	Check(hWndMain != NULL, "a window that is never shown");
 	Check(PlatformGL_MakeContext(), "the game's call makes an OpenGL context on it");
+	Check(TheContextIsCore(), "and it is a core profile context");
 
 	int windowWidth = 0;
 	int windowHeight = 0;

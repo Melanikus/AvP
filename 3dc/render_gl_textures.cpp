@@ -10,8 +10,8 @@
 // WHAT COMES IN IS CHECKED (Tao 3). Every size, bit count and number of copies comes from level files and is checked by GLPicture_Make before a byte is
 // made; a font picture's and a game picture's own sizes are checked here against the bytes they come with before one is read.
 //
-// ONLY STAGE 0 REACHES OPENGL. The fixed pipeline of OpenGL 1.1 has one texture. The other stages (the relief pictures of the shader pipeline) are kept and
-// not bound: the renderer that has shaders binds them from RenderGL_StagePictureName.
+// STAGES. A core profile context has no fixed pipeline, so a stage is only a record here: the renderer that draws binds the pictures it needs from RenderGL_StagePictureName
+// (stage 0 is also bound in OpenGL, so a draw with one picture finds it there).
 
 #ifdef _WIN32
 #include <windows.h>   // Windows' own GL/gl.h needs its names (APIENTRY, WINGDIAPI)
@@ -30,6 +30,10 @@
 #include "gl_picture.h"
 #include "platform_gl.h"
 #include "render_gl_textures.h"
+
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F   // what Windows' OpenGL 1.1 header doesn't name: a core profile context has no GL_CLAMP
+#endif
 
 #include <string>
 #include <vector>
@@ -108,7 +112,7 @@ namespace
 	// OpenGL 1.1's own wrap word for the game's
 	GLint WrapWord(TEXTURE_ADDRESS_MODE mode)
 	{
-		return mode == TEXTURE_WRAP ? GL_REPEAT : GL_CLAMP;
+		return mode == TEXTURE_WRAP ? GL_REPEAT : GL_CLAMP_TO_EDGE;
 	}
 
 	// Binds a picture on stage 0 and gives it the wrap the stage has. The other stages are kept, not bound.

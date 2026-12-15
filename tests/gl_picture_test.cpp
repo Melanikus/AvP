@@ -12,10 +12,44 @@
 #include <GL/gl.h>
 
 #include "gl_picture.h"
+#include "platform_gl.h"
+#include "platform_gl_win32.h"
 
 #include <stdio.h>
 #include <string>
 #include <vector>
+
+// The names a core profile context uses that Windows' own GL/gl.h (OpenGL 1.1) doesn't have
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
+#ifndef GL_TEXTURE_SWIZZLE_R
+#define GL_TEXTURE_SWIZZLE_R 0x8E42
+#define GL_TEXTURE_SWIZZLE_G 0x8E43
+#define GL_TEXTURE_SWIZZLE_B 0x8E44
+#define GL_TEXTURE_SWIZZLE_A 0x8E45
+#endif
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_CONTEXT_PROFILE_MASK
+#define GL_CONTEXT_PROFILE_MASK 0x9126
+#define GL_CONTEXT_CORE_PROFILE_BIT 0x00000001
+#endif
+
+// Whether the context in use is a core profile one: no fixed pipeline, no luminance formats, no GL_CLAMP
+static bool TheContextIsCore()
+{
+	GLint mask = 0;
+
+	glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
+	return glGetError() == GL_NO_ERROR && (mask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
+}
+
+// What the Windows OpenGL window asks of the game (the game's own window, and its log)
+HWND hWndMain = NULL;
+void LogString(const std::string &) {}
+void LogErrorString(const std::string &) {}
 
 static int checksRun = 0;
 static int checksFailed = 0;
@@ -31,57 +65,24 @@ static void Check(bool passed, const std::string &what)
 	}
 }
 
-// A window that is never shown, with a context on it
+// A window that is never shown, with the game's own context on it (platform_gl_win32.cpp: a core profile 3.3 one)
 struct TestContext
 {
-	HWND window;
-	HDC dc;
-	HGLRC context;
+	bool ready;
 
-	TestContext() : window(NULL), dc(NULL), context(NULL)
+	TestContext() : ready(false)
 	{
-		window = CreateWindowExA(0, "STATIC", "gl_picture_test", WS_POPUP, 0, 0, 64, 64, NULL, NULL, GetModuleHandleA(NULL), NULL);
-		dc = window ? GetDC(window) : NULL;
-
-		PIXELFORMATDESCRIPTOR format;
-		ZeroMemory(&format, sizeof(format));
-		format.nSize = sizeof(format);
-		format.nVersion = 1;
-		format.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
-		format.iPixelType = PFD_TYPE_RGBA;
-		format.cColorBits = 32;
-		format.iLayerType = PFD_MAIN_PLANE;
-
-		int const chosen = dc ? ChoosePixelFormat(dc, &format) : 0;
-
-		if (chosen && SetPixelFormat(dc, chosen, &format))
-		{
-			context = wglCreateContext(dc);
-
-			if (context)
-			{
-				wglMakeCurrent(dc, context);
-			}
-		}
+		hWndMain = CreateWindowExA(0, "STATIC", "gl_picture_test", WS_POPUP, 0, 0, 64, 64, NULL, NULL, GetModuleHandleA(NULL), NULL);
+		ready = hWndMain != NULL && PlatformGL_MakeContext();
 	}
 
 	~TestContext()
 	{
-		wglMakeCurrent(NULL, NULL);
+		PlatformGL_FreeContext();
 
-		if (context)
+		if (hWndMain)
 		{
-			wglDeleteContext(context);
-		}
-
-		if (dc)
-		{
-			ReleaseDC(window, dc);
-		}
-
-		if (window)
-		{
-			DestroyWindow(window);
+			DestroyWindow(hWndMain);
 		}
 	}
 };
@@ -93,7 +94,7 @@ static std::vector<uint8_t> ReadBack(GLPicture *picture, int level, int width, i
 
 	glBindTexture(GL_TEXTURE_2D, GLPicture_Name(picture));
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
-	glGetTexImage(GL_TEXTURE_2D, level, grey ? GL_LUMINANCE : GL_RGBA, GL_UNSIGNED_BYTE, &bytes[0]);
+	glGetTexImage(GL_TEXTURE_2D, level, grey ? GL_RED : GL_RGBA, GL_UNSIGNED_BYTE, &bytes[0]);
 	return bytes;
 }
 
@@ -108,14 +109,15 @@ int main()
 
 	TestContext context;
 
-	Check(context.context != NULL, "an OpenGL context on a window that is never shown");
+	Check(context.ready, "an OpenGL context on a window that is never shown");
 
-	if (!context.context)
+	if (!context.ready)
 	{
 		printf("%d checks, %d failed\n", checksRun, checksFailed);
 		return 1;
 	}
 
+	Check(TheContextIsCore(), "and it is a core profile context: no fixed pipeline, no luminance formats, no GL_CLAMP");
 	printf("  (OpenGL %s on %s)\n", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER));
 
 	std::string why;
@@ -299,6 +301,15 @@ int main()
 		}
 
 		Check(same, "every grey is as it was (256 pixels)");
+
+		GLint swizzle[4] = { 0, 0, 0, 0 };
+
+		glBindTexture(GL_TEXTURE_2D, GLPicture_Name(picture));
+		glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, &swizzle[0]);
+		glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, &swizzle[1]);
+		glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, &swizzle[2]);
+		glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, &swizzle[3]);
+		Check(swizzle[0] == GL_RED && swizzle[1] == GL_RED && swizzle[2] == GL_RED && swizzle[3] == GL_ONE, "and it is sampled as grey in red, green and blue and fully opaque (the swizzle a core context needs for one grey)");
 		GLPicture_Free(picture);
 	}
 
