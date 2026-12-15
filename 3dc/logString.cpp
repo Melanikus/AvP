@@ -44,7 +44,7 @@
 
 #include "logstring.h"
 #include "renderer.h"
-#ifdef _WIN32
+#ifdef USE_D3D9
 #include "d3_func.h"   // DxErrorToString reads Direct3D 9's own error numbers (Modified 2026-12-15 for the AvP port: renderer.h no longer takes it in)
 #endif
 #include "utilities.h"
@@ -67,7 +67,7 @@
 
 static std::string lastError;
 
-#if defined(_WIN32) && !defined(_XBOX)   // the Direct3D 9 error names: Windows only, as the Direct3D 9 header is
+#if defined(USE_D3D9) && !defined(_XBOX)   // the Direct3D 9 error names: only where there is Direct3D 9 (Modified 2026-12-15 for the AvP port: it was _WIN32)
 // Replacement for the DirectX SDK's dxerr library (DXGetErrorString / DXGetErrorDescription), which is not part
 // of the Windows 10 SDK: the symbolic name of the common Direct3D 9, D3DX9 and COM results (or the hex value),
 // followed by the system's message for the code when Windows has one.
@@ -141,6 +141,16 @@ std::string DxErrorToString(HRESULT hr)
 	}
 
 	return out.str();
+}
+#else
+// No Direct3D 9, so no Direct3D 9 error names: the number is said, in hex (Added 2026-12-15 for the AvP port: the OpenGL programs, on Linux and on Windows)
+#include <stdio.h>
+std::string DxErrorToString(HRESULT hr)
+{
+	char text[48];
+
+	snprintf(text, sizeof(text), "result 0x%08X", (unsigned int)hr);
+	return std::string(text);
 }
 #endif
 

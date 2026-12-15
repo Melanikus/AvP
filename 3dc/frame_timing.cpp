@@ -41,7 +41,7 @@ static const int kMostMarks = 300;
 // How long to go on asking before giving up on an answer. It would only come to this if the device had a problem.
 static const int kMostFramesToWait = 60;
 
-#ifdef _WIN32   // the card's own timing queries are Direct3D's; a system with no card times no card (Modified 2026-12-15 for the AvP port: was not there)
+#ifdef USE_D3D9   // the card's own timing queries are Direct3D's; a system with no card times no card (Modified 2026-12-15 for the AvP port: was not there)
 static IDirect3DQuery9 *marks[kMostMarks];
 static IDirect3DQuery9 *clockChanged = 0;      // says whether the card's clock changed speed, which would spoil the times
 static IDirect3DQuery9 *clockSpeed = 0;
@@ -222,7 +222,7 @@ void FrameTiming_NoteEffectUsed(uint32_t effect, const char *name)
 
 void FrameTiming_Release()
 {
-#ifdef _WIN32
+#ifdef USE_D3D9
 	for (int i = 0; i < kMostMarks; i++)
 	{
 		if (marks[i])
@@ -250,7 +250,7 @@ void FrameTiming_Release()
 	thisFrame.deviceReset = true;
 }
 
-#ifdef _WIN32
+#ifdef USE_D3D9
 // These are made the first time they're needed, and again after a device reset. If the card can't do it, nothing is timed.
 static bool MakeQueries(LPDIRECT3DDEVICE9 device)
 {
@@ -545,7 +545,7 @@ void FrameTiming_EndFrame()
 {
 	if (timingThisFrame)
 	{
-#ifdef _WIN32
+#ifdef USE_D3D9
 		clockSpeed->Issue(D3DISSUE_END);
 		clockChanged->Issue(D3DISSUE_END);
 #endif
