@@ -24,7 +24,30 @@
 
 #include <string>
 
+#ifndef USE_D3D9
+#include "render_screen_passes.h"   // a black hole's pictures, and the ways a pass reads them (RenderSeam_FrameCopy and the rest)
+
+texID_t SkyCloudsPicture();   // avp/win95/d3d_hud.cpp: THE SKY'S CLOUDS, ours (d3d_hud.h)
+#endif
+
 bool R_EditorLaterViewBox(int box[4]);   // d3d_render.cpp (renderer.h): the level editor's ground inset, while it is drawn
+
+#ifndef USE_D3D9
+namespace
+{
+	// The stages the sun's pass reads past the five in light_passes.h, as pixel_lights.cpp puts them there for Direct3D 9: the sky's clouds
+	// (sunPass.fxh), the copy of the frame (lightBend.fxh) and a black hole's gas (holeGas.fxh)
+	const uint32_t kSamplerSunClouds = kNumSamplers;
+	const uint32_t kSamplerFrameNow = kSamplerSunClouds + 1;
+	const uint32_t kSamplerHoleGas = kSamplerFrameNow + 1;
+
+	// THE COPY OF THE FRAME FOR THE SKY'S BODIES (pixel_lights.cpp's frameNow and frameNowForBodies): the copy the sun's pass made for a black
+	// hole, or one it made after it for a body in front of the sun or of another body; 0 for none on this frame. The bodies' pass reads it, and
+	// sets it back to 0 when it is done.
+	void *frameNowForBodies = 0;
+	bool frameNowForBodiesToldNo = false;
+}
+#endif
 
 namespace
 {
@@ -240,8 +263,14 @@ void LightPasses_AddLampGlint(RenderBackend &renderer, const LightPassPictures &
 
 // The sun's pass (added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_AddSun asks Direct3D 9 for it: the sun's shader, the
 // screen's numbers, the sun's ten lines in c1 to c10 and the sky's look from c11 on, the three surface pictures and the sun's two, the scissor
-// off, and added onto what is there. Not here (light_passes.h): a black hole's own shader and its copy of the frame, and the pictures of the
-// clouds in a lattice and of the hole's gas, which pixel_lights.cpp puts on samplers past these five.
+// off, and added onto what is there.
+// A STAR THAT IS A BLACK HOLE, and the rest of the sky (modified 2026-12-15 for the AvP port), with any renderer but Direct3D 9, as
+// pixel_lights.cpp draws them: lightHole.psh in place of lightSun.psh; a copy of the frame for its bending (c20's last number sent as 0, the
+// bending off, on a frame with no copy); the pictures of the clouds and of the hole's gas; and the hole's colour put in place of the frame as far
+// as its alpha says (render_screen_passes.h, RenderSeam_ScreenHides). The clouds' picture goes on for a star too: lightSun.psh's sky reads it.
+// After the pass, a copy of the frame is made for the sky's bodies when one is in front of the sun or of another body, if the hole's pass made
+// none (frameNowForBodies, at the top). Direct3D 9's own pass is pixel_lights.cpp's; its copy through this seam (-rendernew) is left as it was,
+// without these, so Direct3D 9's game is the same to the byte (each part for the other renderers is under #ifndef USE_D3D9).
 void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictures, void *sunPicture, void *skyPicture,
 	const float *waysColourPictureLines, const float *skyLook)
 {
@@ -250,17 +279,72 @@ void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictur
 		return;
 	}
 
+#ifndef USE_D3D9
+	bool const hole = SunLight_IsHole() && d3d.lightHoleEffect != kNullEffectID;
+	void *const frameCopy = (hole && skyLook[SunSums::kSkyLookHole + 3] > 0.0f) ? RenderSeam_FrameCopy(pictures.width, pictures.height) : 0;
+
+	frameNowForBodies = frameCopy;
+	renderer.ScreenShader(hole ? d3d.lightHoleEffect : d3d.lightSunEffect);
+#else
 	renderer.ScreenShader(d3d.lightSunEffect);
+#endif
 	ScreenNumbers(renderer, pictures);
 	renderer.ScreenConstants(1, waysColourPictureLines, kSunNumbers / 4);
 	renderer.ScreenConstants(11, skyLook, SunSums::kSkyLookNumbers / 4);
+#ifndef USE_D3D9
+	// a black hole with no copy of the frame this frame is drawn with its bending off: its line sent again with the last number 0
+	if (hole && !frameCopy)
+	{
+		float const noBending[4] = { skyLook[SunSums::kSkyLookHole], skyLook[SunSums::kSkyLookHole + 1], skyLook[SunSums::kSkyLookHole + 2], 0.0f };
+
+		renderer.ScreenConstants(11 + SunSums::kSkyLookHole / 4, noBending, 1);
+	}
+#endif
 	renderer.ScreenPicture(kSamplerDepth, pictures.depth);
 	renderer.ScreenPicture(kSamplerNormals, pictures.normals);
 	renderer.ScreenPicture(kSamplerColours, pictures.colours);
 	renderer.ScreenPicture(kSamplerSunPicture, sunPicture);
 	renderer.ScreenPicture(kSamplerSkyPicture, skyPicture);
+#ifndef USE_D3D9
+	// the sky's cloud picture, smoothed and tiled; the copy of the frame, smoothed and held at its edges; the gas, smoothed, tiled round the disc
+	// and held across it (pixel_lights.cpp sets the same on the same stages)
+	RenderSeam_ScreenGamePicture(kSamplerSunClouds, SkyCloudsPicture(), true, true, true);
+
+	if (frameCopy)
+	{
+		RenderSeam_ScreenPictureAs(kSamplerFrameNow, frameCopy, true, false, false);
+	}
+
+	if (hole)
+	{
+		RenderSeam_ScreenPictureAs(kSamplerHoleGas, RenderSeam_HoleGasPicture(), true, true, false);
+	}
+#endif
 	renderer.ScreenScissorOn(false);
 	renderer.ScreenState(false, true);
+#ifndef USE_D3D9
+	if (hole)
+	{
+		RenderSeam_ScreenHides();
+	}
+#endif
 	renderer.ScreenRectangle();
 	renderer.ScreenStopReading(kNumSamplers);
+#ifndef USE_D3D9
+	renderer.ScreenStopReading(kSamplerHoleGas + 1);   // and the three past them
+
+	// a body in front of the sun, or of another body, is drawn over the sky the frame held behind it: a copy for the bodies' pass, if the
+	// hole's pass made none
+	if (!frameNowForBodies && (SunLight_SunCovered() > 0.0f || SunLight_BodiesOverlap()))
+	{
+		frameNowForBodies = RenderSeam_FrameCopy(pictures.width, pictures.height);
+
+		if (!frameNowForBodies && !frameNowForBodiesToldNo)
+		{
+			LogString("sun: a body in front of the sun or of another body is drawn without the sky the frame held behind it (its own dark side "
+					  "over the sun, and by day a farther body through it): the frame couldn't be copied (said once)");
+			frameNowForBodiesToldNo = true;
+		}
+	}
+#endif
 }
