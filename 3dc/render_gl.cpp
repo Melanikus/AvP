@@ -86,6 +86,7 @@ static bool const theWindowIsShown = (Headless = false, true);
 #define AVP_GL_FUNCTIONS(X) \
 	X(PFNGLGETSTRINGPROC, GetString) \
 	X(PFNGLGETINTEGERVPROC, GetIntegerv) \
+	X(PFNGLGETERRORPROC, GetError) \
 	X(PFNGLVIEWPORTPROC, Viewport) \
 	X(PFNGLCLEARCOLORPROC, ClearColor) \
 	X(PFNGLCLEARDEPTHPROC, ClearDepth) \
@@ -326,6 +327,22 @@ namespace
 	FrameFence frameFences[kCardCopies];   // the last kCardCopies frames' fences
 	bool toldOutsideTheCopy = false;
 	bool toldWaitFailed = false;
+	bool toldMapFailed = false;
+	bool toldOneCopy = false;
+
+	// A wait for the card failed once (WaitForTheCard): from then on, for the rest of the run, no buffer moves to another copy, so every write is
+	// the waited-for way, and no fence is made or waited for. Without this, every unlock and every frame could wait 5 seconds again. Added
+	// 2026-12-15 for the AvP port.
+	bool copiesOff = false;
+
+	// Reads off OpenGL's errors, so the next check of them is about what comes next only: an error left by a call here would otherwise be taken
+	// for the next check's own (gl_picture.cpp's, after a picture is sent). OpenGL keeps at most a few; 8 reads is more than enough.
+	void ReadOffTheErrors()
+	{
+		for (int i = 0; i < 8 && gl.GetError() != GL_NO_ERROR; i++)
+		{
+		}
+	}
 
 	// Waits for the card to finish all it was asked before the fence. False when that can't be known: the wait failed, or took more than 5 seconds.
 	bool WaitForTheCard(GLsync fence)
@@ -345,10 +362,12 @@ namespace
 			}
 		}
 
+		copiesOff = true;
+
 		if (!toldWaitFailed)
 		{
 			toldWaitFailed = true;
-			LogString("The OpenGL renderer couldn't wait for the card to finish a frame, so its buffers are written the waited-for way for now (said once)");
+			LogString("The OpenGL renderer couldn't wait for the card to finish a frame, so for the rest of this run its buffers are written the waited-for way and no frame waits for the card (said once)");
 		}
 
 		return false;
@@ -357,7 +376,7 @@ namespace
 	// A buffer's copy is free to be written without a wait: no draw of a frame the card may still be drawing reads it
 	bool CopyIsFree(RendererThing const &thing, uint32_t copy)
 	{
-		if (copy >= kCardCopies)
+		if (copy >= kCardCopies || copiesOff)
 		{
 			return false;
 		}
@@ -452,7 +471,36 @@ namespace
 		// the copies' buffer is GL_STREAM_DRAW, as in the measure that chose them: bytes written once and drawn a few times
 		thing.cardBytes = one * thing.copies;
 		gl.BindBuffer(GL_COPY_WRITE_BUFFER, thing.buffer);
+		ReadOffTheErrors();   // so the check below is about this BufferData only
 		gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)thing.cardBytes, NULL, thing.copies > 1 ? GL_STREAM_DRAW : thing.use);
+
+		// The card may have no room for the copies (GL_OUT_OF_MEMORY): then the buffer gets one copy, as a buffer the game fills once has, and is
+		// written the waited-for way. With no room for one either, it is given back and the draw is refused (kNotOnTheCard, as when no buffer can
+		// be made). Added 2026-12-15 for the AvP port: until then a store that wasn't made was drawn from as if it were.
+		if (gl.GetError() != GL_NO_ERROR && thing.copies > 1)
+		{
+			ReadOffTheErrors();
+			thing.copies = 1;
+			thing.cardBytes = one;
+			gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)thing.cardBytes, NULL, thing.use);
+
+			if (!toldOneCopy)
+			{
+				toldOneCopy = true;
+				LogString("The OpenGL renderer had no room on the card for a buffer's " + std::to_string(kCardCopies) + " copies, so it has one, written the waited-for way (said once)");
+			}
+		}
+
+		if (gl.GetError() != GL_NO_ERROR)
+		{
+			ReadOffTheErrors();
+			gl.DeleteBuffers(1, &thing.buffer);
+			thing.buffer = 0;
+			thing.copies = 1;
+			thing.cardBytes = 0;
+			return false;
+		}
+
 		thing.unsentFrom = 0;
 		thing.unsentTo = thing.bytes.size();
 		return true;
@@ -505,6 +553,19 @@ namespace
 					thing.mustWait = true;
 					from = 0;
 					place -= (uint64_t)thing.unsentFrom;
+				}
+			}
+			else
+			{
+				// OpenGL couldn't map the copy: it is written the waited-for way below, and so until the buffer next moves on, as after a spoilt
+				// copy above. The error the map left is read off (ReadOffTheErrors says why). Added 2026-12-15 for the AvP port.
+				thing.mustWait = true;
+				ReadOffTheErrors();
+
+				if (!toldMapFailed)
+				{
+					toldMapFailed = true;
+					LogString("The OpenGL renderer couldn't map a buffer's copy on the card, so it was written the waited-for way (said once)");
 				}
 			}
 		}
@@ -573,11 +634,11 @@ namespace
 
 		// THE COPIES ON THE CARD: the next copy, when it is free. All of the buffer is then still to be sent to it, because that copy holds what the
 		// game wrote kCardCopies unlocks ago. When it isn't free, the buffer stays where it is and is written the waited-for way until it moves on.
-		if (thing->copies > 1 && thing->buffer && CanCallOpenGL())
+		if (thing->copies > 1 && thing->buffer)
 		{
 			uint32_t const next = (thing->copy + 1) % thing->copies;
 
-			if (CopyIsFree(*thing, next))
+			if (CanCallOpenGL() && CopyIsFree(*thing, next))
 			{
 				thing->copy = next;
 				thing->mustWait = false;
@@ -2590,6 +2651,7 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 	// The bytes are all sent now; a new store each time, so a draw still reading the last one isn't waited for
 	gl.BindBuffer(GL_COPY_WRITE_BUFFER, stripBuffer.buffer);
 	gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)bytes, corners, GL_STREAM_DRAW);
+	stripBuffer.cardBytes = bytes;   // its store on the card, which PlaceOnTheCard checks a place against (added 2026-12-15 for the AvP port: was 0)
 
 	if (!PointTheLayout(*decl.declaration, stripBuffer, stride, false))
 	{
@@ -2713,28 +2775,35 @@ void FlipBuffers()
 
 	// THE COPIES ON THE CARD: a fence after the frame, so a copy its draws read is written without a wait only once the card has finished it. The
 	// oldest fence is waited for before it is let go, so a frame whose fence is gone is always finished (the card is at most kCardCopies frames
-	// behind). With no fence to be had, the frame is finished here and now (glFinish), and needs none.
+	// behind). With no fence to be had, the frame is finished here and now (glFinish), and needs none. Once the copies are off (copiesOff: a wait
+	// failed), no buffer moves on again, so nothing needs a frame finished: the fences left are let go without a wait and no new one is made.
+	// (Modified 2026-12-15 for the AvP port: a failed wait here was followed by a glFinish, and the next frame waited its 5 seconds again.)
 	if (CanCallOpenGL())
 	{
 		FrameFence &oldest = frameFences[frameNow % kCardCopies];
 
 		if (oldest.fence)
 		{
-			if (!WaitForTheCard(oldest.fence))
+			if (!copiesOff)
 			{
-				gl.Finish();
+				WaitForTheCard(oldest.fence);
 			}
 
 			gl.DeleteSync(oldest.fence);
+			oldest.fence = 0;
+			oldest.frame = 0;
 		}
 
-		oldest.fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-		oldest.frame = frameNow;
-
-		if (!oldest.fence)
+		if (!copiesOff)
 		{
-			gl.Finish();
-			oldest.frame = 0;
+			oldest.fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+			oldest.frame = frameNow;
+
+			if (!oldest.fence)
+			{
+				gl.Finish();
+				oldest.frame = 0;
+			}
 		}
 	}
 
