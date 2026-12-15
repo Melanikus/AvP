@@ -11,8 +11,8 @@
 // THE WAY UP. A picture is stored the way OpenGL draws: its first row is the BOTTOM of what was drawn, so the fragment at gl_FragCoord (x, y) is at texel (x / width, y / height) with
 // y up. Nothing here flips it. (Direct3D's v goes down: a shader that reads a picture with Direct3D's v reads it at 1 - v.)
 //
-// THE SIZE OF A DRAW. Binding a target sets the viewport to the target's whole size (as Direct3D's SetRenderTarget does), and calls the bind hook with that size: the places that use a
-// draw's size (the half pixel Direct3D's shaders are built around) hear it there, and again, with the screen's size, when the screen is bound again.
+// THE SIZE OF A DRAW. Binding a target sets the viewport to the target's whole size (as Direct3D's SetRenderTarget does) and says that size to RenderGL_SetHalfPixelFor
+// (render_gl_surface.h: the half pixel Direct3D's shaders are built around is that surface's), and says the screen's size again when the screen is bound again.
 //
 // A TARGET HAS UP TO 4 COLOUR PICTURES (a shader writes them at once, to outputs 0 to 3) AND AN OWN DEPTH, OR NONE. Every call takes the OpenGL context to be current on this thread (the
 // game's one thread), and says why in the log when it can't do what was asked. Nothing here is thread safe.
@@ -54,10 +54,29 @@ struct GLTargetSpec
 	int height = 0;
 	GLTargetColour colour[kGLTargetMostColours] = { kGLTargetNone, kGLTargetNone, kGLTargetNone, kGLTargetNone };   // output 0 to 3; the first must be one, none after a none
 	GLTargetDepth depth = kGLTargetNoDepth;
+
+	// A picture TAKEN from another target instead of made: output n is the colour picture shareOutput[n] of target shareFrom[n] (0 for none: made new). Direct3D draws one picture on its
+	// own at one time and as one of three at another (the distance picture: the shadows draw it alone, the surface pictures draw it with the other two), and this is how OpenGL does the
+	// same: the same texture is a colour picture of two framebuffers. It must be the same kind and size. The target that made the picture keeps it: give back the sharing targets first (or
+	// give them all back together with GLTarget_ReleaseAll; a picture a framebuffer still has is let go of by it when the picture goes).
+	GLTargetId shareFrom[kGLTargetMostColours] = { 0, 0, 0, 0 };
+	int shareOutput[kGLTargetMostColours] = { 0, 0, 0, 0 };
 };
 
 // Makes a target, its pictures filled with zeros (its depth is not: it holds nothing until it is cleared or the world's is copied into it). 0 (and the log says why) for a size that is not one, a picture kind the card can't draw into, or no room.
 GLTargetId GLTarget_Create(const GLTargetSpec &spec);
+
+// THE TARGETS THE LIGHTS AND THE SHADOWS NEED, made as Direct3D makes them (each says in the log what it fell back to). 0 when it can't be made, and the log says why.
+//  - GLTarget_CreateDistancePicture: toyDepthTexture (d3d_render.cpp ToyMakeTargets): one R32F picture and an own D24S8 depth. The shadows draw into it alone.
+//  - GLTarget_CreateSurfacePictures: SurfacePictures_Ready (surface_pictures.cpp): [0] R32F distance (taken from distance picture's output 0 when one is given, else made new), [1] RGB10A2
+//    normals (RGBA8 when the card can't draw into RGB10A2), [2] RGBA8 texture colour with alpha, and an own D24S8 depth. One draw writes all three.
+//  - GLTarget_CreateShadowMask: toyMaskTexture (ToyBestMaskFormat): one R16F picture (RGBA16F when the card can't draw into R16F) and an own D24S8 depth.
+//  - GLTarget_CreateLightTotal: totalTexture (pixel_lights.cpp BestTotalFormat): one RG16F picture (RGBA16F when the card can't draw into RG16F), no depth.
+// The size is the screen's in every use; a pass that needs the world's depth in one of them calls GLTarget_CopyWorldDepth.
+GLTargetId GLTarget_CreateDistancePicture(int width, int height);
+GLTargetId GLTarget_CreateSurfacePictures(int width, int height, GLTargetId distancePicture);
+GLTargetId GLTarget_CreateShadowMask(int width, int height);
+GLTargetId GLTarget_CreateLightTotal(int width, int height);
 
 // Whether a picture of this kind can be drawn into on this card, found by trying one (as Direct3D's CheckDeviceFormat is asked): so a caller can try its formats in order (RG16F, then
 // RGBA16F) and use the first that works. The answer is kept.
@@ -69,20 +88,15 @@ void GLTarget_Release(GLTargetId id);
 // Gives every target back, for a device that is lost or the renderer ending, with the screen bound again.
 void GLTarget_ReleaseAll(void);
 
-// Draws into this target from now on: its pictures are the draw buffers (outputs 0 to 3 of the shader), the viewport is its whole size, and the bind hook is told that size. Target 0 is the
+// Draws into this target from now on: its pictures are the draw buffers (outputs 0 to 3 of the shader), the viewport is its whole size, and RenderGL_SetHalfPixelFor is told that size. Target 0 is the
 // screen (GLTarget_BindScreen). False for a number that is not a target, and then nothing changed.
 bool GLTarget_Bind(GLTargetId id);
 
-// Back to the screen: the window's framebuffer, drawing into its back buffer, the viewport its whole size, the bind hook told that size.
+// Back to the screen: the window's framebuffer, drawing into its back buffer, the viewport its whole size, RenderGL_SetHalfPixelFor told that size.
 void GLTarget_BindScreen(void);
 
 // The target bound now: 0 for the screen.
 GLTargetId GLTarget_Bound(void);
-
-// Called every time a target or the screen is bound, with that target's size in pixels (before any draw into it). A renderer that has a draw's size to hear puts its function here once, at
-// its start. NULL for none (the starting state).
-typedef void (*GLTargetBindHook)(int width, int height);
-void GLTarget_SetBindHook(GLTargetBindHook hook);
 
 // The texture of a colour picture, to read in a shader (OpenGL's name for it). 0 for a number that is not a target or an output that has no picture. Its filtering is point sampled and its
 // edges clamped; a pass that wants another way sets it on the stage (RenderGL_SetStagePicture) or on its own sampler.

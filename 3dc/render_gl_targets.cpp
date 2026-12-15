@@ -13,6 +13,7 @@
 #include <GL/glcorearb.h>   // the Khronos header (dependencies/khronos-opengl): OpenGL's types, its numbers and its functions' types
 
 #include "platform_gl.h"
+#include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor: the size of the surface drawn on
 #include "logstring.h"
 
 #include <string.h>
@@ -144,11 +145,12 @@ namespace
 		int colourCount = 0;
 		GLuint depth = 0;            // a renderbuffer, or 0
 		GLTargetDepth depthKind = kGLTargetNoDepth;
+		GLTargetColour kind[kGLTargetMostColours] = { kGLTargetNone, kGLTargetNone, kGLTargetNone, kGLTargetNone };
+		bool owns[kGLTargetMostColours] = { true, true, true, true };   // false: the picture is another target's (shared), and is not given back with this one
 	};
 
 	std::vector<Target> targets;   // the target numbered n is targets[n - 1]
 	GLTargetId bound = 0;
-	GLTargetBindHook bindHook = NULL;
 	int canDraw[7] = { -1, -1, -1, -1, -1, -1, -1 };   // by GLTargetColour: -1 not tried, 0 no, 1 yes
 
 	Target *Get(GLTargetId id)
@@ -221,11 +223,12 @@ namespace
 	{
 		for (int each = 0; each < kGLTargetMostColours; each++)
 		{
-			if (target->colour[each] != 0)
+			if (target->colour[each] != 0 && target->owns[each])
 			{
 				gl.DeleteTextures(1, &target->colour[each]);
-				target->colour[each] = 0;
 			}
+
+			target->colour[each] = 0;
 		}
 
 		if (target->depth != 0)
@@ -243,12 +246,10 @@ namespace
 		*target = Target();
 	}
 
-	void TellTheHook(int width, int height)
+	// The surface drawn on has changed size: the renderer's vertex shaders move each corner by Direct3D's half pixel of THAT surface (render_gl_surface.h)
+	void TellTheSize(int width, int height)
 	{
-		if (bindHook != NULL)
-		{
-			bindHook(width, height);
-		}
+		RenderGL_SetHalfPixelFor(width, height);
 	}
 
 	// A copy's scissor: the test is off while the copy runs, and on again if it was on. (glBlitFramebuffer is cut by it, which no Direct3D copy is.)
@@ -329,6 +330,24 @@ GLTargetId GLTarget_Create(const GLTargetSpec &spec)
 		return 0;
 	}
 
+	// a picture taken from another target has to be one of its pictures, of the same kind and size
+	for (int each = 0; each < count; each++)
+	{
+		if (spec.shareFrom[each] == 0)
+		{
+			continue;
+		}
+
+		Target const *const owner = Get(spec.shareFrom[each]);
+
+		if (owner == NULL || spec.shareOutput[each] < 0 || spec.shareOutput[each] >= owner->colourCount || owner->kind[spec.shareOutput[each]] != spec.colour[each] ||
+			owner->width != spec.width || owner->height != spec.height)
+		{
+			LogString("framebuffers: a target is not made: its picture " + std::to_string(each) + " is taken from a target's picture that is not there, or is not the same kind and size");
+			return 0;
+		}
+	}
+
 	Saved saved;
 	Target made;
 
@@ -344,6 +363,15 @@ GLTargetId GLTarget_Create(const GLTargetSpec &spec)
 
 	for (int each = 0; each < count; each++)
 	{
+		made.kind[each] = spec.colour[each];
+
+		if (spec.shareFrom[each] != 0)
+		{
+			made.colour[each] = Get(spec.shareFrom[each])->colour[spec.shareOutput[each]];
+			made.owns[each] = false;
+			continue;
+		}
+
 		size_t const rowBytes = (size_t)spec.width * (size_t)InfoOf(spec.colour[each])->bytesAPixel + 8;   // a row, with room for the rows' own padding
 
 		biggest = rowBytes * (size_t)spec.height > biggest ? rowBytes * (size_t)spec.height : biggest;
@@ -357,6 +385,11 @@ GLTargetId GLTarget_Create(const GLTargetSpec &spec)
 
 	for (int each = 0; each < count && problem.empty(); each++)
 	{
+		if (!made.owns[each])
+		{
+			continue;
+		}
+
 		KindInfo const *const info = InfoOf(spec.colour[each]);
 
 		gl.GenTextures(1, &made.colour[each]);
@@ -440,6 +473,63 @@ GLTargetId GLTarget_Create(const GLTargetSpec &spec)
 
 	targets.push_back(made);
 	return (GLTargetId)targets.size();
+}
+
+GLTargetId GLTarget_CreateDistancePicture(int width, int height)
+{
+	GLTargetSpec spec;
+
+	spec.width = width;
+	spec.height = height;
+	spec.colour[0] = kGLTargetR32F;
+	spec.depth = kGLTargetD24S8;
+	return GLTarget_Create(spec);
+}
+
+GLTargetId GLTarget_CreateSurfacePictures(int width, int height, GLTargetId distancePicture)
+{
+	GLTargetSpec spec;
+
+	spec.width = width;
+	spec.height = height;
+	spec.colour[0] = kGLTargetR32F;
+	spec.colour[1] = GLTarget_CanDrawInto(kGLTargetRGB10A2) ? kGLTargetRGB10A2 : kGLTargetRGBA8;
+	spec.colour[2] = kGLTargetRGBA8;
+	spec.depth = kGLTargetD24S8;
+
+	if (distancePicture != 0)
+	{
+		spec.shareFrom[0] = distancePicture;
+		spec.shareOutput[0] = 0;
+	}
+
+	if (spec.colour[1] == kGLTargetRGBA8)
+	{
+		LogString("framebuffers: the surface pictures' normals are RGBA8: this card can't draw into RGB10A2");
+	}
+
+	return GLTarget_Create(spec);
+}
+
+GLTargetId GLTarget_CreateShadowMask(int width, int height)
+{
+	GLTargetSpec spec;
+
+	spec.width = width;
+	spec.height = height;
+	spec.colour[0] = GLTarget_CanDrawInto(kGLTargetR16F) ? kGLTargetR16F : kGLTargetRGBA16F;
+	spec.depth = kGLTargetD24S8;
+	return GLTarget_Create(spec);
+}
+
+GLTargetId GLTarget_CreateLightTotal(int width, int height)
+{
+	GLTargetSpec spec;
+
+	spec.width = width;
+	spec.height = height;
+	spec.colour[0] = GLTarget_CanDrawInto(kGLTargetRG16F) ? kGLTargetRG16F : kGLTargetRGBA16F;
+	return GLTarget_Create(spec);
 }
 
 bool GLTarget_CanDrawInto(GLTargetColour kind)
@@ -536,7 +626,7 @@ bool GLTarget_Bind(GLTargetId id)
 	gl.BindFramebuffer(GL_FRAMEBUFFER, target->framebuffer);
 	gl.Viewport(0, 0, target->width, target->height);
 	bound = id;
-	TellTheHook(target->width, target->height);
+	TellTheSize(target->width, target->height);
 	return true;
 }
 
@@ -558,18 +648,13 @@ void GLTarget_BindScreen(void)
 	if (ScreenSize(&width, &height))
 	{
 		gl.Viewport(0, 0, width, height);
-		TellTheHook(width, height);
+		TellTheSize(width, height);
 	}
 }
 
 GLTargetId GLTarget_Bound(void)
 {
 	return bound;
-}
-
-void GLTarget_SetBindHook(GLTargetBindHook hook)
-{
-	bindHook = hook;
 }
 
 unsigned int GLTarget_Colour(GLTargetId id, int output)

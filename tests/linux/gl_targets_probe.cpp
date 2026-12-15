@@ -1,7 +1,7 @@
 // gl_targets_probe.cpp: tries 3dc/render_gl_targets.cpp on a REAL OpenGL 3.3 core window (X11, never shown). Written 2026-12-15 for the AvP port (the OpenGL build's pictures).
 //
 // WHAT IT TRIES, each by drawing and reading the pixels back:
-//   a target of one picture     made, bound (the framebuffer, the viewport and the bind hook say so), cleared to a colour with the colour write mask OFF (it is cleared all the same, and the mask is
+//   a target of one picture     made, bound (the framebuffer, the viewport and RenderGL_SetHalfPixelFor say so), cleared to a colour with the colour write mask OFF (it is cleared all the same, and the mask is
 //                               still off after), and the screen bound again (the framebuffer 0, the screen's viewport, the hook told the screen's size)
 //   a target of three pictures  one draw writes all three (a float R32F holding 12.5, an RGB10A2 and an RGBA8), the way the surface pictures are drawn; each is read back
 //   the world's depth           a triangle drawn on the screen with depth writes on, then copied into a target with CopyWorldDepth, and a draw into the target with the depth test on is rejected
@@ -10,6 +10,9 @@
 //                               drawn only where the mark is: it also shows the window really has a stencil of 8 bits
 //   the screen into a picture   CopyScreenToColour, the same size (exact) and a smaller picture (stretched), and a half float picture
 //   additive light              two draws with the blend ONE, ONE into an RG16F picture add up (the lights' total)
+//   shared pictures             the distance picture is made, then taken as output 0 of the surface pictures: a draw into the three is read back through the one; the targets are given back
+//                               in either order; a picture taken from what is not there, or of another kind, is refused
+//   the ready-made targets      the surface pictures, the shadow mask (R16F, with the world's depth copied in), the light total (RG16F: two lights add) are what Direct3D makes
 //   what is left as found       the texture unit and the texture bound on it, the scissor test (on, and a copy is not cut by it), the framebuffers bound, are as they were after every call
 //   hostile numbers             a size of 0 or 20000, a picture after a gap, a kind that is not one, a number that is not a target: refused, nothing made, nothing broken
 //   giving back                 a released target's textures are gone from the card, binding it is refused
@@ -89,7 +92,8 @@ static const int kHeight = 96;
 // ---- the hook: the sizes it was told, in order
 static std::vector<int> hookSizes;
 
-static void Hook(int width, int height)
+// RenderGL_SetHalfPixelFor (render_gl_surface.h) is what a bind tells the size to; here it writes the sizes down
+void RenderGL_SetHalfPixelFor(int width, int height)
 {
 	hookSizes.push_back(width);
 	hookSizes.push_back(height);
@@ -238,7 +242,6 @@ static void TestOnePicture()
 	Check("the screen has no size here (it is the window's)", !GLTarget_Size(0, &w, &h));
 
 	hookSizes.clear();
-	GLTarget_SetBindHook(Hook);
 	Check("binding it works", GLTarget_Bind(id));
 	Check("the framebuffer bound is not the window's", Binding(GL_DRAW_FRAMEBUFFER_BINDING) != 0 && GLTarget_Bound() == id);
 
@@ -246,7 +249,7 @@ static void TestOnePicture()
 
 	glGetIntegerv(GL_VIEWPORT, viewport);
 	Check("the viewport is the target's whole size", viewport[0] == 0 && viewport[1] == 0 && viewport[2] == 8 && viewport[3] == 8);
-	Check("the bind hook heard 8 x 8", hookSizes.size() == 2 && hookSizes[0] == 8 && hookSizes[1] == 8);
+	Check("RenderGL_SetHalfPixelFor was told 8 x 8", hookSizes.size() == 2 && hookSizes[0] == 8 && hookSizes[1] == 8);
 
 	// cleared with the colour write mask OFF: still cleared, and the mask is still off after
 	glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
@@ -268,7 +271,7 @@ static void TestOnePicture()
 	Check("the window's framebuffer is bound again", Binding(GL_DRAW_FRAMEBUFFER_BINDING) == 0 && GLTarget_Bound() == 0);
 	glGetIntegerv(GL_VIEWPORT, viewport);
 	Check("the viewport is the screen's whole size", viewport[2] == kWidth && viewport[3] == kHeight);
-	Check("the bind hook heard the screen's size", hookSizes.size() == 2 && hookSizes[0] == kWidth && hookSizes[1] == kHeight);
+	Check("RenderGL_SetHalfPixelFor was told the screen's size", hookSizes.size() == 2 && hookSizes[0] == kWidth && hookSizes[1] == kHeight);
 
 	GLuint const texture = GLTarget_Colour(id, 0);
 
@@ -536,6 +539,107 @@ static void TestAdditiveLight()
 	GLTarget_Release(id);
 }
 
+static void TestSharedAndReadyMade()
+{
+	printf("shared pictures and the ready-made targets\n");
+
+	GLTargetId const distance = GLTarget_CreateDistancePicture(kWidth, kHeight);
+	GLTargetId const surface = GLTarget_CreateSurfacePictures(kWidth, kHeight, distance);
+
+	Check("the distance picture and the surface pictures are made", distance > 0 && surface > 0);
+
+	if (distance == 0 || surface == 0)
+	{
+		return;
+	}
+
+	Check("the surface pictures' first picture IS the distance picture's texture", GLTarget_Colour(surface, 0) == GLTarget_Colour(distance, 0) && GLTarget_Colour(distance, 0) != 0);
+	Check("the other two are their own", GLTarget_Colour(surface, 1) != 0 && GLTarget_Colour(surface, 2) != 0 && GLTarget_Colour(surface, 1) != GLTarget_Colour(distance, 0));
+
+	GLTarget_Bind(surface);
+
+	float const c0[4] = { 7.5f, 0, 0, 1 };
+	float const c1[4] = { 0.5f, 0.5f, 1.0f, 1.0f };
+	float const c2[4] = { 0.0f, 1.0f, 0.0f, 1.0f };
+
+	Draw(true, 0.0f, c0, c1, c2);
+	GLTarget_Bind(distance);
+
+	float seen = 0;
+
+	glReadPixels(30, 30, 1, 1, GL_RED, GL_FLOAT, &seen);
+	Check("a draw into the three is read back through the distance picture alone: 7.5", fabsf(seen - 7.5f) < 1e-4f, (long long)(seen * 100));
+	GLTarget_BindScreen();
+
+	// the owner first, then the one that took the picture: nothing breaks
+	GLTarget_Release(distance);
+	Check("the surface pictures can be bound and drawn into after the distance picture is given back (its picture is gone from the first output: no error)", GLTarget_Bind(surface));
+	GLTarget_BindScreen();
+	GLTarget_Release(surface);
+	Check("GL has no error after giving back in that order", glGetError() == GL_NO_ERROR);
+
+	// refused: a picture from what is not there, and of another kind
+	GLTargetId const owner = GLTarget_CreateDistancePicture(kWidth, kHeight);
+	GLTargetSpec bad;
+
+	bad.width = kWidth;
+	bad.height = kHeight;
+	bad.colour[0] = kGLTargetRGBA8;
+	bad.shareFrom[0] = owner;
+	Check("a picture taken from one of another kind (RGBA8 from R32F) is refused", GLTarget_Create(bad) == 0);
+	bad.colour[0] = kGLTargetR32F;
+	bad.shareFrom[0] = 4242;
+	Check("a picture taken from a target that is not there is refused", GLTarget_Create(bad) == 0);
+	bad.shareFrom[0] = owner;
+	bad.shareOutput[0] = 1;
+	Check("a picture taken from an output that is not there is refused", GLTarget_Create(bad) == 0);
+	bad.shareOutput[0] = 0;
+	bad.width = kWidth / 2;
+	Check("a picture taken from one of another size is refused", GLTarget_Create(bad) == 0);
+	GLTarget_Release(owner);
+
+	// the shadow mask: R16F with a depth, the world's depth copied in; the light total: RG16F, two lights
+	GLTargetId const mask = GLTarget_CreateShadowMask(kWidth, kHeight);
+
+	Check("the shadow mask is made", mask > 0);
+	Check("the world's depth goes into it", mask > 0 && GLTarget_CopyWorldDepth(mask));
+	GLTarget_Bind(mask);
+	GLTarget_ClearColour(mask, 0, 0, 0, 0, 0);
+
+	float const half[4] = { 0.5f, 0, 0, 0 };
+
+	Draw(true, 0.0f, half, kNothing, kNothing);
+
+	float one = 0;
+
+	glReadPixels(5, 5, 1, 1, GL_RED, GL_FLOAT, &one);
+	Check("a draw into the mask is read back: 0.5", fabsf(one - 0.5f) < 1e-3f, (long long)(one * 1000));
+	GLTarget_BindScreen();
+	GLTarget_Release(mask);
+
+	GLTargetId const total = GLTarget_CreateLightTotal(kWidth, kHeight);
+
+	Check("the light total is made", total > 0);
+	GLTarget_Bind(total);
+	GLTarget_ClearColour(total, 0, 0, 0, 0, 0);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_ONE, GL_ONE);
+
+	float const light[4] = { 0.125f, 0.25f, 0, 0 };
+
+	Draw(true, 0.0f, light, kNothing, kNothing);
+	Draw(true, 0.0f, light, kNothing, kNothing);
+	glDisable(GL_BLEND);
+
+	float two[2] = { 0, 0 };
+
+	glReadPixels(9, 9, 1, 1, GL_RG, GL_FLOAT, two);
+	Check("two lights add up in the light total: (0.25, 0.5)", fabsf(two[0] - 0.25f) < 1e-3f && fabsf(two[1] - 0.5f) < 1e-3f, (long long)(two[0] * 1000), (long long)(two[1] * 1000));
+	GLTarget_BindScreen();
+	GLTarget_Release(total);
+	Check("GL has no error", glGetError() == GL_NO_ERROR);
+}
+
 static void TestWhatIsLeftAsFound()
 {
 	printf("what a call leaves as it found it\n");
@@ -660,6 +764,7 @@ int main()
 		TestWorldDepthAndStencil();
 		TestScreenIntoAPicture();
 		TestAdditiveLight();
+		TestSharedAndReadyMade();
 		TestWhatIsLeftAsFound();
 		TestHostileNumbers();
 	}
