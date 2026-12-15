@@ -4,3 +4,4 @@
 tests/audio_stream_test.cpp
 3dc/avp/win95/openal_stream.cpp
 win32/platform_time_win32.cpp
+winmm.lib
