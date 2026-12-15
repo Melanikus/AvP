@@ -89,7 +89,7 @@ endforeach()
 
 # The renderers are object libraries of their own too: the one that draws with OpenGL (AVP_SOURCES_RENDERER_GL), which only avp_gl links, and the buffers of
 # the one that draws nothing (AVP_SOURCES_RENDERER_NULL), which only avp_headless links
-foreach(renderer gl null)
+foreach(renderer start gl null)
 	string(TOUPPER ${renderer} RENDERER_NAME)
 	set(renderer_files ${AVP_SOURCES_RENDERER_${RENDERER_NAME}})
 	list(TRANSFORM renderer_files PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
@@ -136,7 +136,7 @@ function(avp_apply_game_settings target)
 	target_compile_options(${target} PRIVATE -w)
 endfunction()
 
-foreach(library avp_portable avp_window_headless avp_window_x11 avp_renderer_gl avp_renderer_null)
+foreach(library avp_portable avp_window_headless avp_window_x11 avp_renderer_start avp_renderer_gl avp_renderer_null)
 	avp_apply_game_settings(${library})
 endforeach()
 
@@ -147,7 +147,7 @@ target_include_directories(avp_renderer_gl PRIVATE dependencies/khronos-opengl/i
 # ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
 # the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
 add_executable(avp_headless)
-target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_null pthread dl m)
+target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null pthread dl m)
 
 target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
@@ -155,7 +155,7 @@ set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
 # avp_gl: the same game with a real window, made with X11 and OpenGL's GLX and nothing else (libX11 and libGL, the system's own; the 32-bit ones, libx11-dev:i386 and
 # libgl-dev:i386 on Ubuntu). It is the program that is shown on a screen. avp_headless is not changed by it: not one object of it differs.
 add_executable(avp_gl)
-target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_gl X11 GL pthread dl m)
+target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_start avp_renderer_gl X11 GL pthread dl m)
 target_link_options(avp_gl PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_gl PROPERTIES LINKER_LANGUAGE CXX)
 

@@ -13,7 +13,6 @@
 
 #include "gl_picture.h"
 #include "platform_gl.h"
-#include "platform_gl_win32.h"
 
 #include <stdio.h>
 #include <string>

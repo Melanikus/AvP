@@ -21,7 +21,6 @@
 #include "renderStates.h"
 #include "menu_gfx.hpp"
 #include "platform_gl.h"
-#include "platform_gl_win32.h"
 #include "render_gl_textures.h"
 
 #include <GL/gl.h>

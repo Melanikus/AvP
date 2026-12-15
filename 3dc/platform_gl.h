@@ -23,6 +23,10 @@ bool PlatformGL_IsReady(void);
 // The size of the window's picture now, in pixels. False (and nothing written) when there is no window.
 bool PlatformGL_Size(int *width, int *height);
 
+// The size of the desktop (the screen the window is on), in pixels, for the list of sizes the player can choose. False, with nothing written, when there is no window or the
+// system gives a size no screen has (under 1 or over 16384 a side).
+bool PlatformGL_DesktopSize(int *width, int *height);
+
 // Shows what has been drawn and starts the next picture. False when there is no window.
 bool PlatformGL_SwapBuffers(void);
 
