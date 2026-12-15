@@ -63,6 +63,7 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 void PixelLights_SetLampLook(LPDIRECT3DDEVICE9 device);
 
 // LightSourcesInRangeOfObject tells this which lights it left out of the object it's working on, because they're being added per pixel.
+// These three are kshape.cpp's, so every renderer has them (moved there from this file 2026-12-15 for the AvP port).
 void PixelLights_ForgetLeftOut();
 void PixelLights_NoteLeftOut(LIGHTBLOCK *light);
 

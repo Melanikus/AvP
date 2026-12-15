@@ -191,18 +191,3 @@ const StaticRange *SurfaceStatic_FrameRanges(int *count)
 
 // ---- THE SURFACE PICTURES (surface_pictures.h) are not here: the renderer that draws with OpenGL has its own (render_gl_surface_pictures.cpp), and the renderer that draws nothing answers
 // them in render_null_headless.cpp ----
-
-// ---- THE PER-PIXEL LIGHTS (pixel_lights.h): no light is left out of the corners' own lighting for them, so a see-through corner gets
-// nothing more ----
-
-void PixelLights_ForgetLeftOut()
-{
-}
-
-void PixelLights_NoteLeftOut(LIGHTBLOCK *)
-{
-}
-
-void PixelLights_LightSeeThroughCorner(RENDERVERTEX *, int)
-{
-}

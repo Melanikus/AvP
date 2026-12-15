@@ -1310,92 +1310,9 @@ void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers)
 	StopReadingPictures(device);
 }
 
-// The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
-static LIGHTBLOCK *lightsLeftOut[kToyMostLights];
-static int numLightsLeftOut = 0;
-
-void PixelLights_ForgetLeftOut()
-{
-	numLightsLeftOut = 0;
-}
-
-void PixelLights_NoteLeftOut(LIGHTBLOCK *light)
-{
-	if (numLightsLeftOut < kToyMostLights)
-	{
-		lightsLeftOut[numLightsLeftOut++] = light;
-	}
-}
-
-static unsigned char AddUpTo255(unsigned char value, int more)
-{
-	int const total = value + more;
-	return (unsigned char)((total > 255) ? 255 : total);
-}
-
-// The game's own sum for one corner (kshape.cpp, VertexIntensity_Standard_Opt), for the lights left out. This adds to the corner, and not to the
-// shape's list of finished corners, because a solid polygon can share this point and mustn't get these lights. A flare comes here at its
-// dim cap, because ToyHoldFlaresToTheirCap has already set the number read here.
-void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber)
-{
-	if (!numLightsLeftOut)
-	{
-		return;
-	}
-
-	VECTORCH const *point = Global_ShapePoints + vertexNumber;
-	VECTORCH const *normal = Global_ShapeVNormals ? Global_ShapeVNormals + vertexNumber : 0;
-	int red = 0, green = 0, blue = 0;
-	int glowRed = 0, glowGreen = 0, glowBlue = 0;
-
-	for (int i = 0; i < numLightsLeftOut; i++)
-	{
-		LIGHTBLOCK const *light = lightsLeftOut[i];
-
-		VECTORCH toLight;
-		toLight.vx = light->LocalLP.vx - point->vx;
-		toLight.vy = light->LocalLP.vy - point->vy;
-		toLight.vz = light->LocalLP.vz - point->vz;
-
-		int const distance = Approximate3dMagnitude(&toLight);
-
-		if (distance >= light->LightRange)
-		{
-			continue;
-		}
-
-		int amount = MUL_FIXED(light->LightRange - distance, light->BrightnessOverRange);
-
-		if (distance > 0 && normal)
-		{
-			int const facing = MUL_FIXED(normal->vx, toLight.vx) + MUL_FIXED(normal->vy, toLight.vy) + MUL_FIXED(normal->vz, toLight.vz);
-
-			amount = (facing > 0) ? (WideMulNarrowDiv(amount, facing, distance) + amount / 4) / 2 : amount / 8;
-		}
-
-		int const r = MUL_FIXED(amount, light->RedScale);
-		int const g = MUL_FIXED(amount, light->GreenScale);
-		int const b = MUL_FIXED(amount, light->BlueScale);
-
-		red = LightSumHeld(red, r);
-		green = LightSumHeld(green, g);
-		blue = LightSumHeld(blue, b);
-
-		if (!(light->LightFlags & LFlag_PreLitSource) && !(light->LightFlags & LFlag_NoSpecular))
-		{
-			glowRed = LightSumHeld(glowRed, r);
-			glowGreen = LightSumHeld(glowGreen, g);
-			glowBlue = LightSumHeld(glowBlue, b);
-		}
-	}
-
-	corner->R = AddUpTo255(corner->R, red >> 8);
-	corner->G = AddUpTo255(corner->G, green >> 8);
-	corner->B = AddUpTo255(corner->B, blue >> 8);
-	corner->SpecularR = AddUpTo255(corner->SpecularR, glowRed >> 10);
-	corner->SpecularG = AddUpTo255(corner->SpecularG, glowGreen >> 10);
-	corner->SpecularB = AddUpTo255(corner->SpecularB, glowBlue >> 10);
-}
+// The lights left out of the object being lit, and a see-through corner given them back (PixelLights_ForgetLeftOut, PixelLights_NoteLeftOut
+// and PixelLights_LightSeeThroughCorner, pixel_lights.h), are in kshape.cpp: they are the game's own sums, which every renderer needs
+// (moved there 2026-12-15 for the AvP port).
 
 // THE SAME FOUR PASSES THROUGH THE RENDER SEAM (render_seam.h), with -dev -rendernew: light_passes.cpp's (moved there 2026-12-15 for the AvP
 // port, so another renderer can draw them too), asked of the seam's Direct3D 9 renderer with this file's pictures. The same numbers in the same
