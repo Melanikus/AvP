@@ -3250,6 +3250,34 @@ Write-Sums
 $result = Run-Script 'check-release-package.ps1' (Package-Arguments)
 Check ($result.Code -eq 0) "the echo sense's click, sound/echo_click.wav, on the list and in the package, passes. It said: $($result.Text)"
 
+# The planets' and moons' pictures, package-files/graphics/AvPx/planets/<name>.dds. A name the game allows (1 to 31 of a-z, 0-9 and -,
+# star_system.h's PictureNameIsGood), on the list and in the package, passes: an everyday name and the longest. Any other .dds name is
+# refused by the list's own rule, with its line in the words: capitals, a name of 32, a .dds with more after it, and a .dds outside
+# planets/. Each bad name is listed with its real hash and is in the commit's folder, but isn't in the package, so the check would refuse
+# it next for that; the expected words, its line among them, are what tie each case to the rule. Added 2026-12-15 for the AvP port.
+foreach ($goodPicture in 'graphics/AvPx/planets/ice-moon-2.dds', ('graphics/AvPx/planets/' + ('a' * 31) + '.dds'))
+{
+    Make-GoodPackage
+    Write-File (Join-Path $package $goodPicture) 'a picture'
+    $pictureHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $package $goodPicture)).Hash.ToLower()
+    $listWas = [System.IO.File]::ReadAllText((Join-Path $packageRepository 'package-files/SHA256SUMS.txt'))
+    Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') "$listWas`n$pictureHash  $goodPicture"
+    Write-File (Join-Path $packageRepository "package-files/$goodPicture") 'a picture'
+    Write-Sums
+    $result = Run-Script 'check-release-package.ps1' (Package-Arguments)
+    Check ($result.Code -eq 0) "a planet's picture with a name the game allows, $goodPicture, on the list and in the package, passes. It said: $($result.Text)"
+}
+
+foreach ($badPicture in 'graphics/AvPx/planets/Moon.dds', ('graphics/AvPx/planets/' + ('a' * 32) + '.dds'), 'graphics/AvPx/planets/a.dds.exe', 'graphics/AvPx/a.dds')
+{
+    Make-GoodPackage
+    Write-File (Join-Path $packageRepository "package-files/$badPicture") 'a picture'
+    $pictureHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $packageRepository "package-files/$badPicture")).Hash.ToLower()
+    $listWas = [System.IO.File]::ReadAllText((Join-Path $packageRepository 'package-files/SHA256SUMS.txt'))
+    Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') "$listWas`n$pictureHash  $badPicture"
+    Expect-Refused 'check-release-package.ps1' (Package-Arguments) "package-files/SHA256SUMS.txt has a line that isn't a hash and a file in the game folder: $pictureHash  $badPicture" "a picture's name the game doesn't allow is refused by the list's rule: $badPicture"
+}
+
 foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  shaders/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvPx.exe', ('0' * 64) + '  sound/other.wav', ('0' * 64) + '  sound/Echo_Click.wav', ('0' * 64) + '  graphics/echo_click.wav'))
 {
     Make-GoodPackage
