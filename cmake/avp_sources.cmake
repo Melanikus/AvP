@@ -335,6 +335,7 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/video/SmackerPlayback.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
+	win32/gl_context_win32.cpp
 	win32/platform_debug_win32.cpp
 	win32/platform_time_win32.cpp
 )
