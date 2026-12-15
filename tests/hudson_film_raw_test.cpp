@@ -448,7 +448,7 @@ static void TestTheWriterInParts()
 	HudsonVideoWriter_GetFacts(&facts);
 	Check(facts.finishedInTime && facts.stopped[0] == 0, std::string("it finishes in time, having waited for the first part to be taken: ") + facts.stopped);
 	Check(!FileExists(path) && FileExists(second) && FileExists(third), "the first part is gone, taken, and the second and the third are there");
-	Check(facts.written + facts.dropped >= 25, "the pictures offered were written, or counted as dropped while it waited (" + std::to_string(facts.written) + " and " + std::to_string(facts.dropped) + ")");
+	Check(facts.written == 30 && facts.dropped == 0, "and no picture was dropped while it waited: the game waited for a place (" + std::to_string(facts.written) + " written, " + std::to_string(facts.dropped) + " dropped)");
 
 	unsetenv("AVPX_FILM_PARTS");
 	unlink(path.c_str());

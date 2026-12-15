@@ -11,6 +11,8 @@
 //       pictures until the part is closed); it gives up on a part after three minutes with nothing new, or when a part has stopped growing for twenty seconds.
 //       --delete-parts removes each part (only a file named hudson-video-*.avpxraw, by its own path) once all its pictures are with the film writer, so a film
 //       of tens of gigabytes needs only the few parts that are being written and encoded at once.
+//   --peek <folder> <n>   also saves every n-th picture (and the first) as a PNG in <folder> (film-<number>.png), as it goes to the film writer, so a film can be looked at while its
+//       raw parts are being removed.
 //
 // The raw file is from outside, and is checked before any of it is read: its magic, every size, the rate and the flags, and that its length agrees with the
 // number of pictures it says it holds (hudson_film_raw.h). A size the film writer can't take (an odd one, or one past 4096 x 2304) is refused with its own reason.
@@ -23,6 +25,7 @@
 // a size the writer can't take are each refused, with a reason, and no MP4 is made for them.
 #include "hudson_film_raw.h"
 #include "hudson_video.h"
+#include "png_write.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -90,7 +93,7 @@ static bool IsAFilmsOwnFile(const std::string &path)
 // Makes the MP4 from the raw film, and from the parts it goes on in, in order (a header with kHudsonFilmRawFlagContinues). False, with why saying what was wrong, if it can't;
 // then no MP4 is left that is not a whole one. follow: waits for a part that isn't there yet or that the game is still writing; deleteParts: removes each part once its pictures
 // are all with the film writer.
-static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Path, std::string *why, uint32_t *picturesGiven, bool follow = false, bool deleteParts = false)
+static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Path, std::string *why, uint32_t *picturesGiven, bool follow = false, bool deleteParts = false, const std::string &peekFolder = std::string(), uint32_t peekEvery = 0)
 {
 	*picturesGiven = 0;
 
@@ -126,17 +129,6 @@ static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Pa
 			WaitForFile(partPath, 180);
 		}
 
-		FILE *const in = fopen(partPath.c_str(), "rb");
-
-		if (!in)
-		{
-			*why = part == 1 ? "the raw film can't be opened" : "the film goes on in a part that is not there: " + partPath;
-			ok = false;
-			break;
-		}
-
-		struct Closer { FILE *file; ~Closer() { if (file) fclose(file); } } closer = { in };
-
 		// a part the game is still writing says 0 pictures in its header until it is closed; with --follow it is waited for, and given up on when it stops growing
 		if (follow)
 		{
@@ -147,10 +139,12 @@ static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Pa
 			{
 				uint8_t headerNow[kHudsonFilmRawHeaderBytes];
 				bool closed = false;
+				FILE *const look = fopen(partPath.c_str(), "rb");
 
-				if (_fseeki64(in, 0, SEEK_SET) == 0 && fread(headerNow, 1, sizeof(headerNow), in) == sizeof(headerNow))
+				if (look)
 				{
-					closed = HudsonFilmRaw_Get32(headerNow + 20) != 0;
+					closed = fread(headerNow, 1, sizeof(headerNow), look) == sizeof(headerNow) && HudsonFilmRaw_Get32(headerNow + 20) != 0;
+					fclose(look);
 				}
 
 				if (closed)
@@ -171,6 +165,17 @@ static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Pa
 				Sleep(100);
 			}
 		}
+
+		FILE *const in = fopen(partPath.c_str(), "rb");
+
+		if (!in)
+		{
+			*why = part == 1 ? "the raw film can't be opened" : "the film goes on in a part that is not there: " + partPath;
+			ok = false;
+			break;
+		}
+
+		struct Closer { FILE *file; ~Closer() { if (file) fclose(file); } } closer = { in };
 
 		if (_fseeki64(in, 0, SEEK_END) != 0)
 		{
@@ -293,6 +298,28 @@ static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Pa
 					to[3] = 255;
 					from += 3;
 					to += 4;
+				}
+			}
+
+			// --peek: this picture is also kept as a PNG, to be looked at
+			if (!peekFolder.empty() && peekEvery > 0 && (pictureNumber == 0 || pictureNumber % peekEvery == 0))
+			{
+				std::vector<uint8_t> png;
+				const char *pngWhy = 0;
+
+				if (PngWrite_Encode(&bgra[0], header.width, header.height, (size_t)header.width * 4, &png, &pngWhy))
+				{
+					char name[64];
+
+					snprintf(name, sizeof(name), "film-%06llu.png", (unsigned long long)pictureNumber);
+
+					FILE *const out = fopen((peekFolder + "\\" + name).c_str(), "wbx");
+
+					if (out)
+					{
+						fwrite(&png[0], 1, png.size(), out);
+						fclose(out);
+					}
 				}
 			}
 
@@ -824,10 +851,21 @@ int main(int argc, char **argv)
 	// the converter: the raw film and the MP4 to make, and the words --follow and --delete-parts for a film made in parts
 	bool follow = false;
 	bool deleteParts = false;
+	std::string peekFolder;
+	uint32_t peekEvery = 0;
 	int words = 0;
 
 	for (int at = 3; at < argc; at++)
 	{
+		if (strcmp(argv[at], "--peek") == 0 && at + 2 < argc)
+		{
+			peekFolder = argv[at + 1];
+			peekEvery = (uint32_t)atoi(argv[at + 2]);
+			words += 3;
+			at += 2;
+			continue;
+		}
+
 		if (strcmp(argv[at], "--follow") == 0)
 		{
 			follow = true;
@@ -845,7 +883,7 @@ int main(int argc, char **argv)
 		std::string why;
 		uint32_t given = 0;
 
-		if (!ConvertRawToMp4(argv[1], argv[2], &why, &given, follow, deleteParts))
+		if (!ConvertRawToMp4(argv[1], argv[2], &why, &given, follow, deleteParts, peekFolder, peekEvery))
 		{
 			printf("FAILED to convert %s: %s\n", argv[1], why.c_str());
 			return 1;
@@ -880,7 +918,7 @@ int main(int argc, char **argv)
 
 	if (argc != 1)
 	{
-		printf("how to use it: avpx_raw_to_mp4_test <film.avpxraw> <film.mp4> [--follow] [--delete-parts], or no words to try it\n");
+		printf("how to use it: avpx_raw_to_mp4_test <film.avpxraw> <film.mp4> [--follow] [--delete-parts] [--peek <folder> <n>], or no words to try it\n");
 		return 2;
 	}
 
