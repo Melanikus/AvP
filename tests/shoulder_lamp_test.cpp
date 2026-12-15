@@ -707,7 +707,7 @@ static void TestJoiningTheGame()
 	std::string const hud = ReadSourceFile("3dc/avp/hud.cpp");
 	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
 	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const device = ReadSourceFile("win32/d3_func.cpp");
+	std::string const device = ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
 
 	// The byte, and what's kept the file the same
 	Check(Has(inputHeader, "unsigned char Predator_Say;        // Predator\n\t\tunsigned char Marine_ShoulderLamp;"), "the key shares a byte with one the marine doesn't use, so a profile stays the same size");

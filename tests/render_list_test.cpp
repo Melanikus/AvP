@@ -2343,7 +2343,7 @@ static void CheckTheScreenListsRoom()
 {
 	printf("The screen list's room:\n");
 
-	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp")));
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp") + ReadSourceFile("3dc/render_start.h")));   // the list sizes and the buffers are made in render_start.h and .cpp, which d3_func.cpp's start calls (2026-12-15)
 	Check(device.find("const uint32_t kMaxOrthoVertices = 65536;") != std::string::npos, "d3_func.cpp gives the screen list 65536 corners, the most 16-bit numbers reach");
 	Check(device.find("const uint32_t kMaxOrthoIndices  = (kMaxOrthoVertices / 4) * 6;") != std::string::npos, "and the index numbers for that many quads");
 	Check(device.find("d3d.orthoVB->Create(kMaxOrthoVertices, sizeof(ORTHOVERTEX), USAGE_DYNAMIC);") != std::string::npos
@@ -2542,7 +2542,7 @@ static void CheckTheMainListsRoom()
 {
 	printf("The main list's room:\n");
 
-	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp")));
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp") + ReadSourceFile("3dc/render_start.h")));   // the list sizes and the buffers are made in render_start.h and .cpp, which d3_func.cpp's start calls (2026-12-15)
 	uint64_t const cornersRead = FirstArgumentSizeIn(device, "d3d.mainVB->Create");
 	uint64_t const indicesRead = FirstArgumentSizeIn(device, "d3d.mainIB->Create");
 	uint32_t const corners = cornersRead > 0 && cornersRead <= 65536 ? (uint32_t)cornersRead : 1;

@@ -279,7 +279,7 @@ static void TheRealGame()
 {
 	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
 	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
-	std::string const cards = ReadSourceFile("win32/d3_func.cpp");
+	std::string const cards = ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
 	std::string const lamp = Between(render, "static void DrawShoulderLamp()\n{", "ChangeZWriteEnable(ZWRITE_ENABLED);");
 	std::string const glint = Between(render, "static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot)\n{", "\n}\n");
 	std::string const adding = Between(lights, "void PixelLights_AddLampGlint(", "\n}\n");
