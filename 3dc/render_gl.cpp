@@ -1949,6 +1949,7 @@ void RenderGL_TakeEveryStagePictureOff()
 // ---- THE FRAME AND THE DRAWS (renderer.h) ----
 
 // Says which size of surface is being drawn on, so that FromDirect3D can put each corner where Direct3D 9's pixel would be (the note at the top: HalfPixel).
+// The shift is half a pixel less two steps of the card's grid: see the comment inside.
 // R_BeginScene says it for the window's own surface at the start of every frame. A picture of another size that something draws into (a framebuffer) has to
 // say its own size when it becomes the surface drawn on, and the window's again when the window comes back, or its draws move by the wrong amount. A size under
 // 1 in either way changes nothing.
@@ -1959,8 +1960,27 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 		return;
 	}
 
-	float const across = 1.0f / (float)width;
-	float const down = -1.0f / (float)height;
+	// A HAIR LESS THAN HALF A PIXEL, two steps of the card's own grid less (GL_SUBPIXEL_BITS: the card places every corner on a grid of 1 over 2 to that
+	// many to a pixel). Moved by exactly half, a rectangle whose edge lay on pixel centres in Direct3D 9 lies exactly on them here too, and then the card
+	// may include or leave out the row or column on a bottom or right edge (both cards that were tried included it: the last row of the press-any-key
+	// page, 0.51 of 255 off, 612 pixels lit) and could leave out the one on a top or left edge. A hair less puts an edge that was on the centres just
+	// on the inside of its pixel at the top and left (that row is drawn, as Direct3D 9 draws it) and just on the outside at the bottom and right (that row
+	// is not): Direct3D 9's own rule for a pixel on an edge, by no luck of rounding. It moves a corner by 2 steps of 256 in a pixel, which nothing shows.
+	GLint stepBits = 8;
+
+	if (CanCallOpenGL())
+	{
+		gl.GetIntegerv(GL_SUBPIXEL_BITS, &stepBits);
+	}
+
+	if (stepBits < 4 || stepBits > 16)
+	{
+		stepBits = 8;
+	}
+
+	float const shift = 0.5f - 2.0f / (float)(1 << stepBits);   // in pixels
+	float const across = 2.0f * shift / (float)width;           // and in the card's -1 to 1 across the surface
+	float const down = -2.0f * shift / (float)height;
 
 	if (across != halfPixel[0] || down != halfPixel[1])
 	{
