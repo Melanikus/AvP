@@ -143,6 +143,7 @@
 #include "shoulder_lamp.h"
 #include "view_settings.h"
 #include "surface_pictures.h"
+#include "render_gl_surface_pictures.h"   // the surface pictures on OpenGL (any renderer but Direct3D 9: render_gl_surface_pictures.cpp, and its answers for a game with no screen in render_null_headless.cpp)
 #include "shadow_gap.h"
 #include "static_scene.h"
 #include "shadow_shoot.h"
@@ -1027,7 +1028,7 @@ static bool ExecuteBuffer()
 #ifdef USE_D3D9
 	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(d3d.lpD3DDevice);
 #else
-	bool const earlyWallsKept = false;   // the surface pictures are Direct3D 9's own, for now
+	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(NULL);
 #endif   // USE_D3D9
 	bool const seeThroughAfter = seeThroughLast || earlyWallsKept;
 
@@ -10024,6 +10025,30 @@ static IDirect3DSurface9 *toyMaskSurface = 0;
 static IDirect3DSurface9 *toyDepthSurface = 0;
 static bool toyTargetsFailed = false;
 
+// ANY RENDERER BUT DIRECT3D 9 (added 2026-12-15 for the AvP port): the surface pictures' targets are render_gl_surface_pictures.cpp's. toyDepthTexture is the distance picture's handle (what the
+// shoulder lamp and the look under the water read it by), toyDistanceGL its target (the shadow pass draws into it alone), toySurfacePicturesGL the target of the three pictures at once: 0 for
+// none, else GLTarget_Colour(it, 0) is the distance, 1 the normals and 2 the colour. They are made when a frame needs the pictures, and made again when the screen's size changes.
+#ifndef USE_D3D9
+static GLTargetId toyDistanceGL = 0;
+static GLTargetId toySurfacePicturesGL = 0;
+
+static bool ToyMakeTargetsGL()
+{
+	if (!GLSurfacePictures_MakeTargets())
+	{
+		toyDistanceGL = 0;
+		toySurfacePicturesGL = 0;
+		toyDepthTexture = 0;
+		return false;
+	}
+
+	toyDistanceGL = GLSurfacePictures_DistanceTarget();
+	toySurfacePicturesGL = GLSurfacePictures_Target();
+	toyDepthTexture = GLSurfacePictures_DistanceHandle();
+	return true;
+}
+#endif   // !USE_D3D9
+
 // Added 2026-12-08 for the AvP port (the level editor's ground inset; R_EditorClearBox): the surface pictures emptied, whole: all zeros in the normal
 // and colour pictures ("no surface here") and far in the depth picture (surface_pictures.cpp). Setting a render target resets the viewport, so it is put back as it was
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
@@ -11357,6 +11382,15 @@ static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
 
 	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && device && ToyPicturesCanRun(device);
 }
+#else   // any other renderer: the same question, answered with its own pictures
+// The shadow pass's views take the pictures only where the renderer's shadows do (ShadowMarks_PicturesCanRun, shadow_marks.h), and the lamp and the sun when they are on this frame
+static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9)
+{
+	bool const shadowPassDrawsThem = (ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals) && ShadowMarks_PicturesCanRun();
+	bool const lampOrSunDrawsThem = ShoulderLamp_CouldBeDrawn() || SunIsDrawnThisFrame();
+
+	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && ToyMakeTargetsGL();
+}
 #endif   // USE_D3D9
 
 // Puts the walls of a list drawn early into the surface pictures: its solid polygons, drawn the way the frame's last drawing draws them
@@ -11398,6 +11432,32 @@ static void KeepTheWallsOfAnEarlyDrawing()
 		}
 
 		screen->Release();
+	}
+
+	if (kept)
+	{
+		surfacePicturesHoldEarlyWalls = true;
+	}
+	else
+	{
+		cornersDrawnEarlyWithoutPictures += mainList->GetVertexCount();
+	}
+#else   // any other renderer: the same, with the pictures' own targets (render_gl_surface_pictures.h). SurfacePictures_Draw gives the card's settings back as it found them.
+	bool kept = false;
+
+	if (ToyMakeTargetsGL())
+	{
+		float worldAxes[9];
+
+		ToyShadows_WorldAxes(worldAxes);
+
+		// the frame's first: the distance picture starts at its empty value, far, as the frame's last drawing starts it
+		if (!surfacePicturesHoldEarlyWalls)
+		{
+			GLSurfacePictures_ClearDistance();
+		}
+
+		kept = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls);
 	}
 
 	if (kept)
@@ -11456,6 +11516,23 @@ static void DrawSurfacePicturesForTheLamp()
 	}
 
 	screen->Release();
+#else   // any other renderer: the same, with the pictures' own targets (render_gl_surface_pictures.h)
+	if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !(ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame()) || !ToyMakeTargetsGL())
+	{
+		return;
+	}
+
+	float worldAxes[9];
+
+	ToyShadows_WorldAxes(worldAxes);
+
+	// a list drawn early this frame has put its walls there already: they are kept, and this adds the rest (KeepTheWallsOfAnEarlyDrawing)
+	if (!surfacePicturesHoldEarlyWalls)
+	{
+		GLSurfacePictures_ClearDistance();
+	}
+
+	surfacePicturesAreFromThisFrame = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls);
 #endif   // USE_D3D9
 }
 

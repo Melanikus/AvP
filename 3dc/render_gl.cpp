@@ -219,6 +219,9 @@ struct RendererThing
 	GLuint corners = 0;
 	uint64_t readsSerial = 0;
 	uint32_t readsStride = 0;
+	// and the buffers it reads its second and third streams from (R_SetVertexStream), by serial and stride; index 0 is not used
+	uint64_t readsExtraSerial[3] = { 0, 0, 0 };
+	uint32_t readsExtraStride[3] = { 0, 0, 0 };
 
 	// A SHADER. OpenGL's compiled shader, its file's name, and its numbers in the game's order (THE RULES FOR A GLSL FILE). changes counts every
 	// number set, so a program knows when it has to send them again.
@@ -234,6 +237,7 @@ namespace
 
 	// What the game has set to draw with
 	VertexBuffer *setCorners = 0;
+	VertexBuffer *setExtraStream[3] = { 0, 0, 0 };   // streams 1 and 2 (R_SetVertexStream); index 0 is not used
 	IndexBuffer *setOrder = 0;
 	RendererThing *setLayout = 0;
 	RendererThing *setVertexShader = 0;
@@ -433,6 +437,18 @@ bool R_SetVertexBuffer(class VertexBuffer &vertexBuffer)
 	}
 
 	setCorners = &vertexBuffer;
+	return true;
+}
+
+// Direct3D 9's SetStreamSource(stream, buffer) for the second and third stream (renderer.h): the surface pictures' normals and tangents. NULL takes the stream off.
+bool R_SetVertexStream(uint32_t stream, class VertexBuffer *vertexBuffer)
+{
+	if (stream < 1 || stream > 2 || (vertexBuffer && !vertexBuffer->_vertexBuffer.vertexBuffer))
+	{
+		return false;
+	}
+
+	setExtraStream[stream] = vertexBuffer;
 	return true;
 }
 
@@ -1561,7 +1577,23 @@ namespace
 
 		gl.BindVertexArray(layout.corners);
 
-		if (layout.readsSerial == buffer.serial && layout.readsStride == stride)
+		// the second and third stream, as set now: which buffer, at what stride
+		uint64_t extraSerial[3] = { 0, 0, 0 };
+		uint32_t extraStride[3] = { 0, 0, 0 };
+		bool extrasAreTheSame = true;
+
+		for (uint32_t stream = 1; stream <= 2; stream++)
+		{
+			if (setExtraStream[stream] && setExtraStream[stream]->_vertexBuffer.vertexBuffer)
+			{
+				extraSerial[stream] = setExtraStream[stream]->_vertexBuffer.vertexBuffer->serial;
+				extraStride[stream] = setExtraStream[stream]->_stride;
+			}
+
+			extrasAreTheSame = extrasAreTheSame && layout.readsExtraSerial[stream] == extraSerial[stream] && layout.readsExtraStride[stream] == extraStride[stream];
+		}
+
+		if (layout.readsSerial == buffer.serial && layout.readsStride == stride && extrasAreTheSame)
 		{
 			return true;
 		}
@@ -1573,7 +1605,8 @@ namespace
 			gl.DisableVertexAttribArray(input);
 		}
 
-		// Only the first stream: the stock shaders read no other (the second, the surface's normals, is for the held light passes)
+		// The first stream is the buffer the game set; the second and third (the surface pictures' normals and tangents) are the buffers R_SetVertexStream set, and an element of a
+		// stream nothing is set for is left off (its input then reads OpenGL's own constant: 0, 0, 0, 1)
 		for (size_t i = 0; i < layout.layout.size(); i++)
 		{
 			vertexElement const &element = layout.layout[i];
@@ -1582,18 +1615,48 @@ namespace
 			GLenum kind = 0;
 			GLboolean toOne = GL_FALSE;
 			uint32_t bytes = 0;
+			RendererThing *source = &buffer;
+			uint32_t sourceStride = stride;
 
-			if (element.stream != 0 || input < 0 || !HowToRead(element.type, count, kind, toOne, bytes) || (uint32_t)element.offset + bytes > stride)
+			if (element.stream > 2)
 			{
 				continue;
 			}
 
+			if (element.stream != 0)
+			{
+				if (!setExtraStream[element.stream] || !setExtraStream[element.stream]->_vertexBuffer.vertexBuffer)
+				{
+					continue;
+				}
+
+				source = setExtraStream[element.stream]->_vertexBuffer.vertexBuffer;
+				sourceStride = setExtraStream[element.stream]->_stride;
+
+				if (!MakeTheCardsCopy(*source))
+				{
+					continue;
+				}
+			}
+
+			if (input < 0 || !HowToRead(element.type, count, kind, toOne, bytes) || (uint32_t)element.offset + bytes > sourceStride)
+			{
+				continue;
+			}
+
+			gl.BindBuffer(GL_ARRAY_BUFFER, source->buffer);
 			gl.EnableVertexAttribArray((GLuint)input);
-			gl.VertexAttribPointer((GLuint)input, count, kind, toOne, (GLsizei)stride, reinterpret_cast<const void *>((uintptr_t)element.offset));
+			gl.VertexAttribPointer((GLuint)input, count, kind, toOne, (GLsizei)sourceStride, reinterpret_cast<const void *>((uintptr_t)element.offset));
 		}
 
 		layout.readsSerial = buffer.serial;
 		layout.readsStride = stride;
+
+		for (uint32_t stream = 1; stream <= 2; stream++)
+		{
+			layout.readsExtraSerial[stream] = extraSerial[stream];
+			layout.readsExtraStride[stream] = extraStride[stream];
+		}
 		return true;
 	}
 
@@ -2007,6 +2070,15 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 
 	SendWhatIsNew(*corners, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * stride));
 	SendWhatIsNew(*order, (size_t)(((uint64_t)startIndex + numbers) * 2));
+
+	// the second and third stream, up to the same corner
+	for (uint32_t stream = 1; stream <= 2; stream++)
+	{
+		if (setExtraStream[stream] && setExtraStream[stream]->_vertexBuffer.vertexBuffer && setExtraStream[stream]->_vertexBuffer.vertexBuffer->buffer)
+		{
+			SendWhatIsNew(*setExtraStream[stream]->_vertexBuffer.vertexBuffer, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * setExtraStream[stream]->_stride));
+		}
+	}
 
 	UseTheProgram(*program);
 
