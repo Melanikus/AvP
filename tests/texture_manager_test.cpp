@@ -48,8 +48,12 @@
 #include "FastFile.h"
 #include "texture_relief.h"
 
+#ifdef _WIN32
 #ifndef _MSVC_STL_HARDENING
 #error "texture_manager_test needs the standard library's bounds checks: build it with /D_MSVC_STL_HARDENING=1"
+#endif
+#elif !defined(_GLIBCXX_ASSERTIONS)   // on Linux, gcc's own bounds checks (tests/every_test/every_test.h; modified 2026-12-15 for the AvP port)
+#error "texture_manager_test needs the standard library's bounds checks: on Linux, build it with -D_GLIBCXX_ASSERTIONS (tests/build-linux.sh does)"
 #endif
 
 static int checksFailed = 0;

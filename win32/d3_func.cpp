@@ -88,6 +88,7 @@
 #include "texture_size_check.h"
 #include "render_seam.h"
 #include "render_tripwire.h"
+#include "render_gl.h"   // -rendergl: an OpenGL context on the window in place of the device (added 2026-12-15 for the AvP port)
 #include "one_pixel_picture.h"
 #include "echo_sense.h"
 #include "editor_sky_map.h"   // EditorSkyMap_LetGo: the level editor's Sky Map's shaders and picture, let go with the card
@@ -3006,6 +3007,13 @@ bool InitialiseDirect3D()
 		d3dpp.BackBufferFormat = D3DFMT_X8R8G8B8;
 		d3dpp.AutoDepthStencilFormat = D3DFMT_D24S8;
 		Con_PrintMessage("Headless: no Direct3D9 and no device; a stand-in counts every call made to one (render_tripwire.h)");
+
+		// -rendergl: the window gets an OpenGL context (render_gl.h). If it can't be made, the game stops, as it does for a card that gives no device.
+		if (RenderGL_Asked() && !RenderGL_MakeContext(hWndMain))
+		{
+			Con_PrintError("OpenGL: the window could not be given a context (-rendergl); the log says why");
+			return false;
+		}
 	}
 	else if (!MakeTheCardsDevice(width, height, useTripleBuffering, useVSync, d3dpp))
 	{
@@ -3453,6 +3461,7 @@ void FlipBuffers()
 	// A run with no screen shows nothing and saves no screen: only the frame's timing goes on, as for a frame shown
 	if (Headless)
 	{
+		RenderGL_ShowFrame();   // only with -rendergl: one colour on the window
 		FrameTiming_FrameShown();
 		return;
 	}
@@ -3482,6 +3491,8 @@ void ReleaseDirect3D()
 	{
 		Tripwire_Report();
 	}
+
+	RenderGL_FreeContext();   // only with -rendergl
 
 	Font_Release();
 

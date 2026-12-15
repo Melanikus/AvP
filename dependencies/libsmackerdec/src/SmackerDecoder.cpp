@@ -70,6 +70,8 @@
 #include "HuffmanVLC.h"
 #include "LogError.h"
 #include <assert.h>
+#include <limits.h>   // UINT_MAX
+#include <string.h>   // memcpy, memset
 #include <new>
 
 // Each film plays on its own thread and looks its decoder up here on every frame, while the main thread can be opening another. A list that could grow would move in memory

@@ -58,6 +58,7 @@
 #include "Util.h"
 #include "LogError.h"
 #include "binkdata.h"
+#include <string.h>   // memcpy, memset
 
 static const uint8_t bink_rlelens[4] = { 4, 8, 12, 32 };
 

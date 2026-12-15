@@ -73,42 +73,112 @@ endforeach()
 
 add_library(avp_portable OBJECT ${AVP_PORTABLE_FILES})
 
-# The same folders as AvP.vcxproj:184, in the same order
-# posix/include LAST, after the game's own folders: the Windows names the game still uses outside the platform files (windows.h and the small headers
-# beside it), until each moves behind a platform_*.h function. It has to come last because the game has a header of its own called io.h (3dc/win95),
-# and the stand-in io.h in posix/include would hide it from every file that says #include "io.h" (the frame-time names and textprint are in it).
-target_include_directories(avp_portable PRIVATE
-	3dc
-	3dc/video
-	3dc/avp
-	3dc/avp/support
-	3dc/avp/win95
-	3dc/avp/win95/frontend
-	3dc/avp/win95/gadgets
-	3dc/include
-	3dc/win95
-	win32
-	dependencies/libbinkdec/include
-	dependencies/libsmackerdec/include
-	posix/include
-)
+# The game's window and input come in two sets (cmake/avp_sources.cmake): none, for avp_headless, and X11 with GLX, for avp_gl. Each is an object library of
+# its own, built with the same settings as the rest (avp_apply_game_settings, below), and each program links the one it wants.
+foreach(window headless x11)
+	string(TOUPPER ${window} WINDOW_NAME)
+	set(window_files ${AVP_SOURCES_WINDOW_${WINDOW_NAME}})
+	list(TRANSFORM window_files PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+	foreach(file IN LISTS window_files)
+		if(NOT EXISTS "${file}")
+			message(FATAL_ERROR "cmake/avp_sources.cmake names ${file}, which isn't there")
+		endif()
+	endforeach()
+	add_library(avp_window_${window} OBJECT ${window_files})
+endforeach()
 
-if(AVP_THIRD_PARTY_INCLUDE)
-	target_include_directories(avp_portable PRIVATE "${AVP_THIRD_PARTY_INCLUDE}")
-endif()
+function(avp_apply_game_settings target)
+	# The same folders as AvP.vcxproj:184, in the same order
+	# posix/include LAST, after the game's own folders: the Windows names the game still uses outside the platform files (windows.h and the small headers
+	# beside it), until each moves behind a platform_*.h function. It has to come last because the game has a header of its own called io.h (3dc/win95),
+	# and the stand-in io.h in posix/include would hide it from every file that says #include "io.h" (the frame-time names and textprint are in it).
+	target_include_directories(${target} PRIVATE
+		3dc
+		3dc/video
+		3dc/avp
+		3dc/avp/support
+		3dc/avp/win95
+		3dc/avp/win95/frontend
+		3dc/avp/win95/gadgets
+		3dc/include
+		3dc/win95
+		win32
+		dependencies/libbinkdec/include
+		dependencies/libsmackerdec/include
+		posix/include
+	)
 
-# AvP.vcxproj:185: NDEBUG and USE_OPENAL. USE_D3D9 and _WINDOWS are left out: this build has no Direct3D and isn't a Windows program.
-# USE_NULL_RENDERER: the renderer that draws nothing, for the headless game (renderer.h names its pictures and shaders from render_null_handles.h)
-target_compile_definitions(avp_portable PRIVATE NDEBUG USE_OPENAL USE_NULL_RENDERER ${AVP_DEFINES_FILES})
+	if(AVP_THIRD_PARTY_INCLUDE)
+		target_include_directories(${target} PRIVATE "${AVP_THIRD_PARTY_INCLUDE}")
+	endif()
 
-target_compile_options(avp_portable PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT})
+	# AvP.vcxproj:185: NDEBUG and USE_OPENAL. USE_D3D9 and _WINDOWS are left out: this build has no Direct3D and isn't a Windows program.
+	# USE_NULL_RENDERER: the renderer that draws nothing, for the headless game (renderer.h names its pictures and shaders from render_null_handles.h)
+	target_compile_definitions(${target} PRIVATE NDEBUG USE_OPENAL USE_NULL_RENDERER ${AVP_DEFINES_FILES})
 
-# Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.
-target_compile_options(avp_portable PRIVATE -w)
+	target_compile_options(${target} PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT})
+
+	# Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.
+	target_compile_options(${target} PRIVATE -w)
+endfunction()
+
+foreach(library avp_portable avp_window_headless avp_window_x11)
+	avp_apply_game_settings(${library})
+endforeach()
 
 # ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
 # the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
 add_executable(avp_headless)
-target_link_libraries(avp_headless PRIVATE avp_portable pthread dl m)
+target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless pthread dl m)
+
 target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
+
+# avp_gl: the same game with a real window, made with X11 and OpenGL's GLX and nothing else (libX11 and libGL, the system's own; the 32-bit ones, libx11-dev:i386 and
+# libgl-dev:i386 on Ubuntu). It is the program that is shown on a screen. avp_headless is not changed by it: not one object of it differs.
+add_executable(avp_gl)
+target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 X11 GL pthread dl m)
+target_link_options(avp_gl PRIVATE ${AVP_FLAGS_32})
+set_target_properties(avp_gl PROPERTIES LINKER_LANGUAGE CXX)
+
+# ---- The two film decoders, built from their own source as static libraries, linked into nothing yet ----
+# libbinkdec and libsmackerdec are vendored source (Barry's decoders; dependencies/*/COPYING). The game's own BinkPlayback.cpp and SmackerPlayback.cpp, which
+# call them, are not built on Linux yet: a headless run has no film (posix/headless_media_posix.cpp). So these two libraries only show that the decoders build.
+# Their settings are the Windows projects' (dependencies/*/win32/VS2026/*.vcxproj, Release): optimised, SSE floating point, and NO /J, so plain char is signed
+# in these libraries on Windows, and here too (no -funsigned-char: unlike the game's own files).
+set(AVP_DECODER_FLAGS ${AVP_FLAGS_32} -msse2 -mfpmath=sse -ffp-contract=off -O2)
+
+set(AVP_BINKDEC_SOURCES
+	dependencies/libbinkdec/src/avfft.c
+	dependencies/libbinkdec/src/BinkAudio.cpp
+	dependencies/libbinkdec/src/BinkDecoder.cpp
+	dependencies/libbinkdec/src/BinkVideo.cpp
+	dependencies/libbinkdec/src/BitReader.cpp
+	dependencies/libbinkdec/src/dct.c
+	dependencies/libbinkdec/src/dct32.c
+	dependencies/libbinkdec/src/fft.c
+	dependencies/libbinkdec/src/FileStream.cpp
+	dependencies/libbinkdec/src/HuffmanVLC.cpp
+	dependencies/libbinkdec/src/LogError.cpp
+	dependencies/libbinkdec/src/mdct.c
+	dependencies/libbinkdec/src/rdft.c
+	dependencies/libbinkdec/src/Util.cpp
+)
+
+set(AVP_SMACKERDEC_SOURCES
+	dependencies/libsmackerdec/src/BitReader.cpp
+	dependencies/libsmackerdec/src/FileStream.cpp
+	dependencies/libsmackerdec/src/HuffmanVLC.cpp
+	dependencies/libsmackerdec/src/LogError.cpp
+	dependencies/libsmackerdec/src/SmackerDecoder.cpp
+)
+
+add_library(binkdec STATIC ${AVP_BINKDEC_SOURCES})
+target_include_directories(binkdec PRIVATE dependencies/libbinkdec/include)
+target_compile_definitions(binkdec PRIVATE NDEBUG ${AVP_DEFINES_FILES})
+target_compile_options(binkdec PRIVATE ${AVP_DECODER_FLAGS})
+
+add_library(smackerdec STATIC ${AVP_SMACKERDEC_SOURCES})
+target_include_directories(smackerdec PRIVATE dependencies/libsmackerdec/include)
+target_compile_definitions(smackerdec PRIVATE NDEBUG ${AVP_DEFINES_FILES})
+target_compile_options(smackerdec PRIVATE ${AVP_DECODER_FLAGS})

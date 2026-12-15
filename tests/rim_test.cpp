@@ -32,8 +32,12 @@
 // would read whatever happened to be in memory there, and "a colour past the end of the table comes out black" could pass by luck, because
 // memory that happens to be zero reads as black. Until 2026-11-08 the test made up for that by looking for the check's own words in the
 // loader's source; the picture now shows it every time instead. So the test refuses to build without the checks.
+#ifdef _WIN32
 #if !defined(_MSVC_STL_HARDENING_VECTOR) || !_MSVC_STL_HARDENING_VECTOR
 #error "rim_test needs the standard library's bounds checks: build it with /D_MSVC_STL_HARDENING=1"
+#endif
+#elif !defined(_GLIBCXX_ASSERTIONS)   // on Linux, gcc's own bounds checks (tests/every_test/every_test.h; modified 2026-12-15 for the AvP port)
+#error "rim_test needs the standard library's bounds checks: on Linux, build it with -D_GLIBCXX_ASSERTIONS (tests/build-linux.sh does)"
 #endif
 
 static int checksFailed = 0;

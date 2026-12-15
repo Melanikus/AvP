@@ -133,7 +133,7 @@ int main()
 	std::vector<std::string> const units = ProjectUnits();
 	std::map<std::string, std::vector<std::string>> const lists = CmakeLists();
 	char const *const names[] = { "AVP_SOURCES_PORTABLE", "AVP_SOURCES_WINDOWS_ONLY", "AVP_SOURCES_RENDERER_D3D" };
-	char const *const posixName = "AVP_SOURCES_POSIX";
+	char const *const linuxOnlyNames[] = { "AVP_SOURCES_POSIX", "AVP_SOURCES_WINDOW_HEADLESS", "AVP_SOURCES_WINDOW_X11" };
 
 	Check(units.size() > 300, "the project's compile units were read (" + std::to_string(units.size()) + ")");
 	std::set<std::string> const unitSet(units.begin(), units.end());
@@ -148,9 +148,16 @@ int main()
 		allListsThere = allListsThere && there;
 	}
 
-	bool const posixThere = lists.count(posixName) != 0 && !lists.at(posixName).empty();
-	Check(posixThere, std::string("the list ") + posixName + " is in it too, and holds files");
-	Check(lists.size() == 4, "and there are no other lists in it");
+	bool posixThere = true;
+
+	for (char const *name : linuxOnlyNames)
+	{
+		bool const there = lists.count(name) != 0 && !lists.at(name).empty();
+		Check(there, std::string("the list ") + name + " is in it too, and holds files");
+		posixThere = posixThere && there;
+	}
+
+	Check(lists.size() == 6, "and there are no other lists in it");
 
 	if (!allListsThere)
 	{
@@ -221,29 +228,33 @@ int main()
 	Check(countNotInProject == 0, "every file in the lists is a compile unit of AvP.vcxproj" + (countNotInProject ? ": not in the project" + notInProject : std::string()));
 	Check(countNotOnDisk == 0, "every file in the lists is there on disk" + (countNotOnDisk ? ": missing" + notOnDisk : std::string()));
 
-	// The fourth list: the Linux bodies. Each is on disk, none is a unit of the project, and they are in order
+	// The Linux-only lists (the Linux bodies, and the two sets of window files). Each file is on disk, none is a unit of the Windows project or in another list,
+	// and each list is in order
 	if (posixThere)
 	{
-		std::vector<std::string> const &posixFiles = lists.at(posixName);
-		Check(std::is_sorted(posixFiles.begin(), posixFiles.end()), std::string(posixName) + " is in alphabetical order");
-		std::string notThere;
-		std::string inProject;
-
-		for (std::string const &file : posixFiles)
+		for (char const *name : linuxOnlyNames)
 		{
-			if (!std::filesystem::exists(Top() / file))
+			std::vector<std::string> const &linuxFiles = lists.at(name);
+			Check(std::is_sorted(linuxFiles.begin(), linuxFiles.end()), std::string(name) + " is in alphabetical order");
+			std::string notThere;
+			std::string inProject;
+
+			for (std::string const &file : linuxFiles)
 			{
-				notThere += " " + file;
+				if (!std::filesystem::exists(Top() / file))
+				{
+					notThere += " " + file;
+				}
+
+				if (unitSet.count(file) != 0 || timesListed.count(file) != 0)
+				{
+					inProject += " " + file;
+				}
 			}
 
-			if (unitSet.count(file) != 0 || timesListed.count(file) != 0)
-			{
-				inProject += " " + file;
-			}
+			Check(notThere.empty(), "every file of " + std::string(name) + " is there on disk" + (notThere.empty() ? std::string() : ": missing" + notThere));
+			Check(inProject.empty(), "and none is a compile unit of the Windows project, or in another list" + (inProject.empty() ? std::string() : ":" + inProject));
 		}
-
-		Check(notThere.empty(), "every file of " + std::string(posixName) + " is there on disk" + (notThere.empty() ? std::string() : ": missing" + notThere));
-		Check(inProject.empty(), "and none is a compile unit of the Windows project, or in another list" + (inProject.empty() ? std::string() : ":" + inProject));
 	}
 
 	size_t listed = 0;
