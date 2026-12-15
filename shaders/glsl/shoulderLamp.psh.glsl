@@ -6,6 +6,10 @@
 // a stage by its name, so the HLSL file's SurfaceColour (stage 3) is Tex3 here and its SurfaceDistance (stage 4) is Tex4. An empty stage reads as
 // black, as on Direct3D, and black adds nothing.
 //
+// WHAT DIFFERS FROM THE HLSL: the pictures are read the right way up. vTexture0 counts down the screen, as the HLSL's Place does, but
+// the pictures on stages 3 and 4 were drawn by OpenGL, so their first row is the bottom one (lightShapes.fxh.glsl's Picture() does the
+// same). Read at vTexture0 as it is, the spot took each pixel's surface, colour and distance from the pixel mirrored about the middle row.
+//
 // The game's numbers for this file's uniforms are their places in the order of their names: 0 Beam, 1 Lamp, 2 Middle, 3 Spot, 4 Swing, 5 Tex3,
 // 6 Tex4. DrawShoulderLamp sends them by those numbers.
 
@@ -57,8 +61,9 @@ void main()
 	float spot = mix(Inside(fromAim, kSizeAtFarEnd), Inside(fromAim, kSizeAtFarEnd * kMiddleSize), kLightInTheMiddle) * Spot.z;
 
 	// The wall's own colour, less the further away it is
-	vec4 surface = texture(Tex3, vTexture0);
-	float howFar = texture(Tex4, vTexture0).r * Spot.w;
+	vec2 onPicture = vec2(vTexture0.x, 1.0 - vTexture0.y);   // see the top: the pictures' first row is the bottom one
+	vec4 surface = texture(Tex3, onPicture);
+	float howFar = texture(Tex4, onPicture).r * Spot.w;
 	vec3 onWall = surface.rgb * kOnWalls * Lamp.z / (1.0 + howFar * howFar);
 
 	// The spot only where a surface is, unless Middle.z says there's no picture to tell
