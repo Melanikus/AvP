@@ -20,6 +20,8 @@
 #include "3dc.h"
 #include "os_header.h"
 
+#include "ConfigFile.h"
+
 #include "console.h"
 #include "hudson.h"
 #include "iofocus.h"
@@ -177,16 +179,42 @@ namespace
 	}
 }
 
+// The size the player chose, from the settings file ([VideoMode] Width and Height: the same keys, and the same 800 x 600 when there are none, that every renderer
+// reads, so the window is the size the picture will be). The window is made before the renderer starts, so the renderer has not yet written the size into
+// ScreenDescriptorBlock, which is why it is read from the file here. The file is input from outside: a size no window can be (under 64 or over 16384 either way)
+// is not used, and False says so.
+static bool SizeFromSettings(int *width, int *height)
+{
+	int const wide = Config_GetInt("[VideoMode]", "Width", 800);
+	int const high = Config_GetInt("[VideoMode]", "Height", 600);
+
+	if (wide < kX11LeastWindowSide || high < kX11LeastWindowSide || wide > kX11MostWindowSide || high > kX11MostWindowSide)
+	{
+		return false;
+	}
+
+	*width = wide;
+	*height = high;
+	return true;
+}
+
 bool InitialiseWindowsSystem(HINSTANCE, int, int)
 {
-	// The size of the game's picture, from the mode the game has chosen, or the smallest the game ever had if none is chosen yet
-	int width = (int)ScreenDescriptorBlock.SDB_Width;
-	int height = (int)ScreenDescriptorBlock.SDB_Height;
+	// The size the player chose in the settings; failing that the size of the picture the game has already chosen (a renderer that started first), failing
+	// that the smallest the game ever had
+	int width = 0;
+	int height = 0;
 
-	if (width < kX11LeastWindowSide || height < kX11LeastWindowSide)
+	if (!SizeFromSettings(&width, &height))
 	{
-		width = 640;
-		height = 480;
+		width = (int)ScreenDescriptorBlock.SDB_Width;
+		height = (int)ScreenDescriptorBlock.SDB_Height;
+
+		if (width < kX11LeastWindowSide || height < kX11LeastWindowSide || width > kX11MostWindowSide || height > kX11MostWindowSide)
+		{
+			width = 640;
+			height = 480;
+		}
 	}
 
 	// A run with no screen (-renderheadless) keeps its window, for the messages a program gets, and never shows it (win_proj.cpp)

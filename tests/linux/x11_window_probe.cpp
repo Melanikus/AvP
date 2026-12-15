@@ -18,6 +18,7 @@
 #include "3dc.h"
 #include "os_header.h"
 
+#include "ConfigFile.h"
 #include "inline.h"
 #include "input.h"
 #include "io.h"
@@ -79,6 +80,26 @@ void Con_AddTypedChar(char c)
 int IOFOCUS_Get()
 {
 	return ioFocus;
+}
+
+// The settings file: the size the player chose (the window reads it before the renderer has set the game's own size). Not given = the game's own defaults, 800 x 600.
+static bool settingsGiven = true;
+static int settingsWidth = 640;
+static int settingsHeight = 480;
+
+int Config_GetInt(const std::string &heading, const std::string &variable, int defaultValue)
+{
+	if (settingsGiven && heading == "[VideoMode]" && variable == "Width")
+	{
+		return settingsWidth;
+	}
+
+	if (settingsGiven && heading == "[VideoMode]" && variable == "Height")
+	{
+		return settingsHeight;
+	}
+
+	return defaultValue;
 }
 
 char *GetWindowTitle()
@@ -205,7 +226,7 @@ int main()
 	Check("the window is open, with a context made and current", X11Window_IsOpen() && PlatformGL_IsReady() && PlatformGL_MakeContext());
 	{
 		int w = 0, h = 0;
-		Check("its size is the game's default 640 x 480 (no mode chosen yet)", PlatformGL_Size(&w, &h) && w == 640 && h == 480, w, h);
+		Check("its size is the one in the settings, 640 x 480 (the renderer has not set the game's own yet)", PlatformGL_Size(&w, &h) && w == 640 && h == 480, w, h);
 	}
 
 	// a function the system exports comes back; one that is no function, or has a bad name, is NULL
@@ -503,6 +524,52 @@ int main()
 	X11Window_Close();
 	CheckForWindowsMessages();   // with no window: harmless
 	Check("closed twice, and the pump with no window: no harm", !X11Window_IsOpen());
+
+	// ---- the window's size comes from the settings the player chose, whatever the renderer has not yet written
+	{
+		int w = 0, h = 0;
+
+		settingsWidth = 1024;
+		settingsHeight = 768;
+		Check("settings of 1024 x 768: the window opens", InitialiseWindowsSystem(NULL, 0, 0));
+		Check("and it is 1024 x 768", PlatformGL_Size(&w, &h) && w == 1024 && h == 768, w, h);
+		ExitWindowsSystem();
+
+		settingsGiven = false;
+		Check("no settings: the window opens", InitialiseWindowsSystem(NULL, 0, 0));
+		Check("and it is the game's own default, 800 x 600", PlatformGL_Size(&w, &h) && w == 800 && h == 600, w, h);
+		ExitWindowsSystem();
+
+		// the settings file is input from outside: a size no window can be is not used, and the picture size the game already has (or 640 x 480) is
+		settingsGiven = true;
+		static const int hostile[][2] = { { 0, 0 }, { -5, 600 }, { 800, -1 }, { 63, 600 }, { 800, 63 }, { 16385, 600 }, { 800, 16385 }, { 100000, 100000 }, { 2147483647, 2147483647 }, { -2147483647 - 1, 480 } };
+
+		for (size_t i = 0; i < sizeof(hostile) / sizeof(hostile[0]); i++)
+		{
+			char what[160];
+
+			settingsWidth = hostile[i][0];
+			settingsHeight = hostile[i][1];
+			ScreenDescriptorBlock.SDB_Width = 0;
+			ScreenDescriptorBlock.SDB_Height = 0;
+			bool const opened = InitialiseWindowsSystem(NULL, 0, 0);
+
+			snprintf(what, sizeof(what), "settings %d x %d are not a window's size: the window is 640 x 480 (opened, and the size is read back)", hostile[i][0], hostile[i][1]);
+			Check(what, opened && PlatformGL_Size(&w, &h) && w == 640 && h == 480, w, h);
+			ExitWindowsSystem();
+		}
+
+		settingsWidth = 0;
+		settingsHeight = 0;
+		ScreenDescriptorBlock.SDB_Width = 1280;
+		ScreenDescriptorBlock.SDB_Height = 720;
+		Check("settings that are not a size, and the game's own picture is 1280 x 720: the window opens", InitialiseWindowsSystem(NULL, 0, 0));
+		Check("and it is the picture's size, 1280 x 720", PlatformGL_Size(&w, &h) && w == 1280 && h == 720, w, h);
+		ExitWindowsSystem();
+		ScreenDescriptorBlock.SDB_Width = 0;
+		ScreenDescriptorBlock.SDB_Height = 0;
+		Check("the open files are the same count as before the first window, after all of those", Probe_OpenDescriptors() == filesBefore, Probe_OpenDescriptors(), filesBefore);
+	}
 
 	printf("x11_window_probe: %d ok, %d failed, %d not checked\n", passed, failed, notChecked);
 	return failed ? 1 : 0;
