@@ -587,7 +587,7 @@ bool HudsonPlan_NameMatches(const char *levelName, const char *word)
 	}
 }
 
-// The lane probe's later words (supplygate=, dieroll=, watchmost=, crouchanywhere=), read here and not in HudsonPlan_Read's chain of words, which is as deep
+// The lane probe's later words (supplygate=, dieroll=, watchmost=, crouchanywhere=), read here and not in HudsonPlan_Read's chain of words, which was (until it was split into groups, HudsonWordsRead) as deep
 // as the compiler takes (C1061, blocks nested too deeply). Moved 2026-11-20 by Melanikus (Frost). save= is read here too, for the same reason (2026-12-01,
 // Frost: in the chain it was one block too deep once #296 met avpx_main). 0, or why it was refused
 static const char *ReadALaneProbeWord(const char *place, size_t nameLength, const char *value, size_t valueLength, HudsonPlan *plan, bool *seenWatchMost)
@@ -3079,7 +3079,7 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
 		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
 	{
-		// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
+		// the lane probe's later words, and save=, read in ReadALaneProbeWord (kept apart from when the chain of words was one function, as deep as the compiler takes; its group has room now)
 		const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
 
 		if (refused)
@@ -3258,7 +3258,7 @@ const char *HudsonWordsRead::ReadTheLastWords(HudsonPlan *plan, const char *plac
 		// A short list of whole words, and not two numbers to read, because nothing on the command line is believed, and these are the only sizes anyone has a use for.
 		// 640x480, 1024x768 and 3440x1440 are for the HUD's pictures: the screen it was made for, the one whose look the HUD keeps, and an ultrawide.
 		// 320x240 is for a long film: a raw film on Linux stops at 2 GB (kHudsonVideoMostBytes), and a whole level of a play run at 30 pictures a second only fits at this size.
-		// A table and not a chain of else ifs: the chain of words around this one is as deep as the compiler allows (C1061), so one more else if would not build.
+		// A table and not a chain of else ifs: it was written when the chain of words around it was as deep as the compiler allows (C1061); each group of words has room now, and a table of sizes is still plainer to add one to.
 		static const struct
 		{
 			const char *word;
