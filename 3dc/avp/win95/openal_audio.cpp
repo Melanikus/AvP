@@ -53,12 +53,12 @@
 #include "plain_file_name.h"
 #include "reverb_choice.h"
 #include "echo_sense.h"
-#include <AL\al.h>
-#include <AL\alc.h>
-#include <AL\alext.h>
-#include <AL\efx-presets.h>
+#include <AL/al.h>
+#include <AL/alc.h>
+#include <AL/alext.h>
+#include <AL/efx-presets.h>
 #include <vector>
-#include "..\3dc\FileStream.h"
+#include "../3dc/FileStream.h"
 // make common
 struct SoundConfigTag
 {

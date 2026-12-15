@@ -143,7 +143,7 @@
 #include "detaillevels.h"
 #include "networking.h"
 #include "relay_list.h"   // yespage=: HudsonTest_RelayListShowsTheYesPage (added 2026-11-10 by Melanikus (Third))
-#include "enet\enet.h"
+#include "enet/enet.h"
 #include <psapi.h>
 #include "d3_func.h"
 #include "bh_types.h"

@@ -72,7 +72,7 @@
 //   RelayKey and its checks here are gone
 
 #include "3dc.h"
-#include "enet\enet.h"
+#include "enet/enet.h"
 #include "console.h"
 #include "ConfigFile.h"
 #include "logstring.h"

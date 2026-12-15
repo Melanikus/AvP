@@ -27,7 +27,7 @@
 #include "ourasert.h"
 #include "dxlog.h"
 #include "FileStream.h"
-#include "..\3dc\FileStream.h"
+#include "../3dc/FileStream.h"
 #include "weapon_sound_bank.h"
 
 #include <string>
