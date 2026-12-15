@@ -10,6 +10,8 @@
 // Modified 2026-12-06 for the AvP port:
 //   the gun and the hands with the sun on them have a shader of their own (d3d_render.cpp, THE SUN ON THE GUN)
 // Modified 2026-12-15 for the AvP port:
+//   R_MATRIX moved to render_math.h, with the new types R_PLANE and R_VECTOR3 beside it
+// Modified 2026-12-15 for the AvP port:
 //   the handle types (r_Texture, the buffers, the shaders) moved to d3d9_handles.h, so renderer.h needs no DirectX header; NO_TEXTURE,
 //   MISSING_TEXTURE and the screen size's three functions moved to renderer.h
 //   the corners' structs and the renderer's record (buffers, shaders, matrices) moved to render_common.h, so the drawing code builds
@@ -25,6 +27,9 @@
 #include "aw.h"
 #include <string>
 #include <vector>
+
+// R_MATRIX, R_PLANE and R_VECTOR3, and the matrix and vector functions the renderer uses (D3DX's own types and calls here, our own on the build with no Direct3D)
+#include "render_math.h"
 
 // What the game holds for each thing this renderer makes on the card (a picture, a buffer, a shader) is named in d3d9_handles.h, without
 // the DirectX headers, so that renderer.h needs none. Here, where those headers are in, the one type it writes out by hand is checked.
