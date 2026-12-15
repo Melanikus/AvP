@@ -197,6 +197,7 @@ namespace
 		bool isSet;
 		int firstRegister;
 		uint32_t rows;
+		bool intRegister;   // firstRegister is one of the int registers (register(iN)), not the float ones
 	};
 }
 
@@ -592,8 +593,13 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 //   own line: "uniform vec4 LampAim;   // register(c25)", or a row of them, "uniform vec4 WorldAxes[3];   // register(c0)" for c0 to c2.
 //   It is then read from the registers, as Direct3D's card does: a vertex shader's from the vertex registers, a pixel shader's from the
 //   pixel registers (render_gl_passes.h), whichever shader set them. Its place among the names still works, and sets the same registers.
-//   Only a vec4 or a row of vec4 takes a register here; a matrix keeps its place among the names. A register past Direct3D 9's own (256 for
-//   a vertex shader, 224 for a pixel shader) is refused, and the shader with it.
+//   Only a vec4 or a row of vec4 takes a register here. A matrix the game sets by registers (HLSL "float4x4 M : register(c0)") is a row of four
+//   instead, "uniform vec4 M[4];   // register(c0)", and "mul(In.Position, M)" is a dot with each of the four, as surfaceStatic.vsh.glsl does.
+//   A register comment on any other type is refused, and the shader with it, so a uniform can't silently miss its numbers. A register past
+//   Direct3D 9's own (256 for a vertex shader, 224 for a pixel shader) is refused too.
+// - A count Direct3D loops by (HLSL "int Count : register(i0)", set with SetVertexShaderConstantI) is "uniform int Count;   // register(i0)".
+//   It reads the first of that int register's four numbers, which is the count; Direct3D 9 has 16 of them. A loop on it says the most it may
+//   run as well, as the rows it reads hold no more.
 // - A matrix is the game's as it is: HLSL's mul(In.Position, M) is "Position * M" in GLSL.
 // - Every vertex shader ends with gl_Position = FromDirect3D(<the corner's place>): Direct3D's depth goes 0 to w, OpenGL's -w to w.
 // - Every pixel shader ends with Color = AlphaTested(<its colour>): Direct3D's alpha test, which the game turns on at its start
@@ -616,6 +622,7 @@ namespace
 	const uint32_t kMostStages = 8;
 	const uint32_t kMostVertexRegisters = 256;   // Direct3D 9's vs_3_0
 	const uint32_t kMostPixelRegisters = 224;    // Direct3D 9's ps_3_0
+	const uint32_t kMostIntRegisters = 16;       // Direct3D 9's vs_3_0 and ps_3_0 alike
 
 	const char *const kVertexHelpers =
 		"#version 330 core\n"
@@ -907,8 +914,9 @@ namespace
 
 	// Each uniform's Direct3D register, from the comment on its line (THE RULES FOR A GLSL FILE): "uniform vec4 <name>;" or
 	// "uniform vec4 <name>[<rows>];", then // and register(c<number>) in the comment. That constant is then read from registers <number> on.
-	// A uniform of another type is left to its place among the names. False, with why, for a register(c that isn't a number, or registers
-	// past mostRegisters: the shader is refused, as a file that says what this loader can't do.
+	// "uniform int <name>;" with register(i<number>) reads that int register. False, with why, for a register comment on any other type, a
+	// number that isn't one, or registers past mostRegisters (kMostIntRegisters for an int): the shader is refused, as a file that says what
+	// this loader can't do.
 	bool ReadTheRegisters(const std::string &text, uint32_t mostRegisters, std::vector<Constant> &constants, std::string &why)
 	{
 		size_t at = 0;
@@ -926,7 +934,10 @@ namespace
 			at = end + 1;
 
 			size_t const comment = line.find("//");
-			size_t const mark = comment == std::string::npos ? std::string::npos : line.find("register(c", comment);
+			size_t const floatMark = comment == std::string::npos ? std::string::npos : line.find("register(c", comment);
+			size_t const intMark = comment == std::string::npos ? std::string::npos : line.find("register(i", comment);
+			size_t const mark = floatMark != std::string::npos ? floatMark : intMark;
+			bool const isInt = floatMark == std::string::npos;
 
 			if (mark == std::string::npos)
 			{
@@ -951,9 +962,16 @@ namespace
 
 			std::string const name = NextWord(code, place);
 
-			if (type != "vec4" || name.empty())
+			if (name.empty())
 			{
 				continue;
+			}
+
+			if (type != (isInt ? "int" : "vec4"))
+			{
+				why = name + " is a " + type + " with a register" + (isInt ? "(i" : "(c") + " comment, which only " + (isInt ? "an int" : "a vec4 or a row of vec4") +
+					" takes" + (isInt ? "" : " (a matrix is a row of four vec4: THE RULES FOR A GLSL FILE)");
+				return false;
 			}
 
 			uint32_t rows = 1;
@@ -967,21 +985,28 @@ namespace
 				{
 					continue;   // not a plain declaration: the compiler has said what it thinks of it
 				}
+
+				if (isInt)
+				{
+					why = name + " is a row of ints with a register(i comment: only one int takes an int register";
+					return false;
+				}
 			}
 
 			size_t numberAt = mark + 10;
 			uint32_t first = 0;
+			uint32_t const most = isInt ? kMostIntRegisters : mostRegisters;
 
 			if (!ReadANumber(line, numberAt, first) || numberAt >= line.size() || line[numberAt] != ')')
 			{
-				why = name + "'s register(c is not a number and a )";
+				why = name + "'s register(" + (isInt ? "i" : "c") + " is not a number and a )";
 				return false;
 			}
 
-			if (first >= mostRegisters || rows > mostRegisters - first)
+			if (first >= most || rows > most - first)
 			{
-				why = name + " is at registers " + std::to_string(first) + " to " + std::to_string(first + rows - 1) + ", past Direct3D 9's " +
-					std::to_string(mostRegisters);
+				why = name + " is at " + (isInt ? "int " : "") + "registers " + std::to_string(first) + " to " + std::to_string(first + rows - 1) +
+					", past Direct3D 9's " + std::to_string(most);
 				return false;
 			}
 
@@ -991,6 +1016,7 @@ namespace
 				{
 					constants[i].firstRegister = (int)first;
 					constants[i].rows = rows;
+					constants[i].intRegister = isInt;
 				}
 			}
 		}
@@ -1182,6 +1208,7 @@ namespace
 			constant.isSet = false;
 			constant.firstRegister = -1;
 			constant.rows = 1;
+			constant.intRegister = false;
 			thing.constants.push_back(constant);
 		}
 
@@ -1207,6 +1234,22 @@ namespace
 	float pixelRegisters[kMostPixelRegisters][4] = {};
 	uint32_t vertexRegistersVersion = 1;
 	uint32_t pixelRegistersVersion = 1;
+
+	// and the int registers a loop reads its count from (16 of each, 4 numbers each), counted in the same versions
+	int vertexIntRegisters[kMostIntRegisters][4] = {};
+	int pixelIntRegisters[kMostIntRegisters][4] = {};
+
+	bool KeepTheIntRegisters(bool pixel, uint32_t first, const int *values, uint32_t count)
+	{
+		if (!values || count == 0 || first >= kMostIntRegisters || count > kMostIntRegisters - first)
+		{
+			return false;
+		}
+
+		memcpy(pixel ? pixelIntRegisters[first] : vertexIntRegisters[first], values, (size_t)count * 4 * sizeof(int));
+		(pixel ? pixelRegistersVersion : vertexRegistersVersion)++;
+		return true;
+	}
 
 	bool KeepTheRegisters(bool pixel, uint32_t first, const float *values, uint32_t count)
 	{
@@ -1245,6 +1288,20 @@ namespace
 		}
 
 		Constant &constant = thing->constants[registerIndex];
+
+		// an int register takes an int: its first number, as SetVertexShaderConstantI's loop count
+		if (constant.firstRegister >= 0 && constant.intRegister)
+		{
+			int filled[4] = {};
+
+			if (type != CONST_INT)
+			{
+				return false;
+			}
+
+			memcpy(filled, constantData, sizeof(int));
+			return KeepTheIntRegisters(pixel, (uint32_t)constant.firstRegister, filled, 1);
+		}
 
 		if (constant.firstRegister >= 0)
 		{
@@ -1434,8 +1491,9 @@ namespace
 		}
 	}
 
-	// The numbers of a shader's constants that have registers, from the registers (rows of 4: ReadTheRegisters checked they are all there)
-	void SendTheRegisters(const RendererThing &shader, const std::vector<GLint> &places, const float (*registers)[4])
+	// The numbers of a shader's constants that have registers, from the registers (rows of 4: ReadTheRegisters checked they are all there).
+	// An int register gives its first number.
+	void SendTheRegisters(const RendererThing &shader, const std::vector<GLint> &places, const float (*registers)[4], const int (*intRegisters)[4])
 	{
 		for (size_t i = 0; i < shader.constants.size() && i < places.size(); i++)
 		{
@@ -1443,7 +1501,14 @@ namespace
 
 			if (constant.firstRegister >= 0 && places[i] >= 0)
 			{
-				gl.Uniform4fv(places[i], (GLsizei)constant.rows, registers[constant.firstRegister]);
+				if (constant.intRegister)
+				{
+					gl.Uniform1i(places[i], (GLint)intRegisters[constant.firstRegister][0]);
+				}
+				else
+				{
+					gl.Uniform4fv(places[i], (GLsizei)constant.rows, registers[constant.firstRegister]);
+				}
 			}
 		}
 	}
@@ -1502,13 +1567,13 @@ namespace
 
 		if (program.vertexRegistersSent != vertexRegistersVersion)
 		{
-			SendTheRegisters(*program.vertex, program.vertexPlaces, vertexRegisters);
+			SendTheRegisters(*program.vertex, program.vertexPlaces, vertexRegisters, vertexIntRegisters);
 			program.vertexRegistersSent = vertexRegistersVersion;
 		}
 
 		if (program.pixelRegistersSent != pixelRegistersVersion)
 		{
-			SendTheRegisters(*program.pixel, program.pixelPlaces, pixelRegisters);
+			SendTheRegisters(*program.pixel, program.pixelPlaces, pixelRegisters, pixelIntRegisters);
 			program.pixelRegistersSent = pixelRegistersVersion;
 		}
 
@@ -1836,6 +1901,16 @@ bool RenderGL_SetVertexRegisters(uint32_t first, const float *values, uint32_t c
 bool RenderGL_SetPixelRegisters(uint32_t first, const float *values, uint32_t count)
 {
 	return KeepTheRegisters(true, first, values, count);
+}
+
+bool RenderGL_SetVertexIntRegisters(uint32_t first, const int *values, uint32_t count)
+{
+	return KeepTheIntRegisters(false, first, values, count);
+}
+
+bool RenderGL_SetPixelIntRegisters(uint32_t first, const int *values, uint32_t count)
+{
+	return KeepTheIntRegisters(true, first, values, count);
 }
 
 bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth, bool clamped)

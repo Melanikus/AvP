@@ -20,6 +20,11 @@
 bool RenderGL_SetVertexRegisters(uint32_t first, const float *values, uint32_t count);
 bool RenderGL_SetPixelRegisters(uint32_t first, const float *values, uint32_t count);
 
+// The same for the int registers a loop counts by, 4 ints each, as SetVertexShaderConstantI and SetPixelShaderConstantI do (a loop's are its
+// count, where it starts, and its step; a GLSL "int" reads the first). False, and nothing changed, past Direct3D 9's 16 or with no numbers.
+bool RenderGL_SetVertexIntRegisters(uint32_t first, const int *values, uint32_t count);
+bool RenderGL_SetPixelIntRegisters(uint32_t first, const int *values, uint32_t count);
+
 // Reads this OpenGL texture on a stage, from the next draw on, in place of the game's own picture there: smooth or point sampled, clamped at its
 // edges or repeated. False, and nothing changed, for a stage the renderer hasn't got (8: 0 to 7). picture 0 reads as no picture.
 bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth, bool clamped);
