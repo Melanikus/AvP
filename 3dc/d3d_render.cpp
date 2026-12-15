@@ -10114,19 +10114,6 @@ template <class T> static void ToyRelease(T *&thing)
 // copying everything into it. It holds on to whatever was set when it last took its copy, so it has to go before the device can be reset.
 static IDirect3DStateBlock9 *savedCardSettings = 0;
 
-// Takes that copy: made the first time, then taken again into the same block. A run with no screen (-renderheadless) has no card: its
-// stand-in device refuses, so the refusal is given here without asking it, and each drawing that needs the copy stops there, as it does
-// for a card that refuses. Added 2026-12-03 for the AvP port.
-static HRESULT CopyCardSettings(LPDIRECT3DDEVICE9 device)
-{
-	if (Headless)
-	{
-		return D3DERR_INVALIDCALL;
-	}
-
-	return savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
-}
-
 // The picture other marines' lamp beams are added up in, before it goes onto the screen once: see DrawLampBeams. Made when first needed, at the
 // screen's size.
 static IDirect3DTexture9 *lampBeamTexture = 0;
@@ -10509,7 +10496,7 @@ static void DrawLampBeams()
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
-	if (FAILED(CopyCardSettings(device)))
+	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
 	{
 		return;
 	}
@@ -11094,7 +11081,7 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 		from[0], -from[1], from[2], 0.0f,
 	};
 
-	if (SUCCEEDED(CopyCardSettings(device)))
+	if (SUCCEEDED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
 	{
 		PixelLights_AddLampGlint(device, toyDepthTexture, numbers);
 		savedCardSettings->Apply();
@@ -11200,7 +11187,7 @@ static void DrawSurfacePicturesForTheLamp()
 	}
 
 	// The game caches its render states, so everything is put back exactly as it was
-	HRESULT const saved = CopyCardSettings(device);
+	HRESULT const saved = savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
 
 	if (SUCCEEDED(saved))
 	{
@@ -15235,7 +15222,7 @@ static void DimWorldWithNoLights()
 {
 	LPDIRECT3DDEVICE9 device = d3d.lpD3DDevice;
 
-	if (FAILED(CopyCardSettings(device)))
+	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
 	{
 		return;
 	}
@@ -15401,7 +15388,7 @@ static void ToyShadows_Draw()
 	// The game caches its render states, so everything is put back exactly as it was, whatever happens here.
 	{
 		ProcessorStageClock stateClock(kProcessorStateBlock);
-		report.block = CopyCardSettings(device);
+		report.block = savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
 	}
 	if (FAILED(report.block))
 	{
