@@ -7,7 +7,8 @@
 // that took no time is ever listed.
 //
 // HOW IT RUNS. tests/build.ps1 compiles it with frame_timing.cpp. No card is used: the frames are only "shown", with a Sleep for their
-// length. The two calls into the log are stood in, and every line is kept to be counted.
+// length. The two calls into the log are stood in, and every line is kept to be counted. Modified 2026-12-15 for the AvP port: the
+// headless switch frame_timing.cpp reads (render_tripwire.h) is stood in too, off, as in a game with a screen.
 
 #include "frame_timing.h"
 
@@ -30,6 +31,9 @@ void LogTakeWriteTimes(int *writes, float *slowestMilliseconds, int *linesLost)
 	*slowestMilliseconds = 0.0f;
 	*linesLost = 0;
 }
+
+// The headless switch (render_tripwire.h): off, as in a game with a screen
+bool Headless = false;
 
 static int checks = 0;
 static int checksFailed = 0;
