@@ -3,6 +3,7 @@
 /I3dc /Ivcpkg_installed/x86-windows/include
 tests/net_close_test.cpp
 3dc/net_close.cpp
+win32/platform_time_win32.cpp
 vcpkg_installed/x86-windows/lib/enet.lib
 ws2_32.lib
 winmm.lib

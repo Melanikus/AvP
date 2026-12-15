@@ -6,3 +6,4 @@ tests/fmv_test.cpp
 3dc/video/SmackerPlayback.cpp
 3dc/video/BinkPlayback.cpp
 3dc/RingBuffer.cpp
+win32/platform_time_win32.cpp
