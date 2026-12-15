@@ -189,6 +189,20 @@ void ChangeTextureAddressMode (uint32_t samplerIndex, enum TEXTURE_ADDRESS_MODE 
 void ChangeFilteringMode      (uint32_t samplerIndex, enum FILTERING_MODE_ID filteringRequired);
 void ChangeZWriteEnable       (enum ZWRITE_ENABLE zWriteEnable);
 
+// STRAIGHT TO THE CARD (added 2026-12-15 for the AvP port: RenderList.cpp told Direct3D 9 these itself, so it could only be built with it).
+// The functions above keep the game's own record of what the card is set to, and leave out a change the record says is made already. These
+// don't: they set the card at once and leave the record as it is, because their callers put the card back themselves afterwards
+// (RenderList::DrawOpaqueAgain, which draws a list a second time for the light passes and the level editor's tint, and the editor's lines).
+void R_StraightSetPicture     (uint32_t stage, texID_t textureID, enum TEXTURE_ADDRESS_MODE addressing);   // a picture on a stage, wrapped or clamped both ways
+void R_StraightSetFiltering   (uint32_t stage, enum FILTERING_MODE_ID filtering);                         // read smoothly or not, close up and far away
+void R_StraightTakePictureOff (uint32_t stage);                                                            // no picture on a stage
+void R_StraightSetTint        (uint32_t colour);   // the colour the level editor's tint pass draws its items in, with its see-through part
+void R_StraightTintFilled     (bool filled);       // the tint pass's untextured polygon filled with its tint times its light; false: back to the pass's plain lines
+void R_StraightDrawLines      (bool lines);        // polygons drawn as lines, or filled
+// The level editor's Untextured (R_SetEditorUntextured): a picture of 1 by 1 pixel of that colour on stage 0, made again when the colour
+// changes. False when the card won't make it; then nothing is set.
+bool R_SetPlainPicture        (uint32_t colour);
+
 void R_ClearZBuffer();
 
 bool InitialiseDirect3D();
