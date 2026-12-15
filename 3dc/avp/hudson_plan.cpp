@@ -37,6 +37,7 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 const char *const kHudsonRefusedNotNameAndValue = "a word after -hudson isn't name=value";
@@ -461,6 +462,57 @@ static bool ReadServerName(const char *text, size_t length, char *name)
 
 	name[length] = 0;
 	return true;
+}
+
+// A word of Hudson's that comes AFTER a switch (added 2026-12-15 for the AvP port). Hudson's words stop at the next switch, which is right (the switches are the game's own), but a
+// name=value word after one was then dropped without a word: lamp=on after -renderscreenat=200 never put the lamp on, and the run said nothing (found 2026-12-15). So it is found here, and
+// the plan is refused, naming it. Any token that doesn't start with - and has a name, an =, and something after it counts; a token with no = is no word (a switch's own value, or a stray
+// one), as before. The reason is written into a buffer of its own, as the plan hands back text that outlives the call
+static const char *DroppedWordAfterASwitch(const char *from)
+{
+	static char reason[200];
+	const char *at = from;
+
+	while (*at)
+	{
+		while (IsSpace(*at))
+		{
+			at++;
+		}
+
+		size_t length = 0;
+
+		while (at[length] != 0 && !IsSpace(at[length]))
+		{
+			length++;
+		}
+
+		if (length == 0)
+		{
+			break;
+		}
+
+		if (at[0] != '-')
+		{
+			size_t nameLength = 0;
+
+			while (nameLength < length && ((at[nameLength] >= 'a' && at[nameLength] <= 'z') || (at[nameLength] >= 'A' && at[nameLength] <= 'Z') || (at[nameLength] >= '0' && at[nameLength] <= '9') ||
+			       at[nameLength] == '_'))
+			{
+				nameLength++;
+			}
+
+			if (nameLength > 0 && nameLength + 1 < length && at[nameLength] == '=')
+			{
+				snprintf(reason, sizeof(reason), "%.*s= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch", (int)(nameLength > 40 ? 40 : nameLength), at);
+				return reason;
+			}
+		}
+
+		at += length;
+	}
+
+	return 0;
 }
 
 // Where -hudson is, as a word on its own. It's the same test as CommandLineHasWord, but this needs the place.
@@ -3431,6 +3483,17 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		}
 
 		place += wordLength;
+	}
+
+	// Hudson's words end at the next switch; a name=value word after it would be dropped without a word, so it is refused aloud, named (DroppedWordAfterASwitch)
+	if (place && *place == '-')
+	{
+		const char *const dropped = DroppedWordAfterASwitch(place);
+
+		if (dropped)
+		{
+			return dropped;
+		}
 	}
 
 	if (!state.seenLevel || plan->level[0] == 0)
