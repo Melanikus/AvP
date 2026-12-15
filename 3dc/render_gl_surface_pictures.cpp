@@ -35,6 +35,7 @@
 #include "VertexDeclaration.h"
 #include "surface_normals.h"
 #include "render_start.h"   // kMainListCorners
+#include "render_gl_shadow_mask.h"
 #include "logstring.h"
 
 #include <string.h>
@@ -228,6 +229,7 @@ void GLSurfacePictures_End(void)
 {
 	LogString("surface pictures: " + std::to_string(drawsAsked) + " draws asked, " + std::to_string(drawsDone) + " drawn, " + std::to_string(drawsWithNoTargets) + " with no targets, " + std::to_string(drawsWithNoWorldDepth) + " with no world depth to copy");
 	SurfacePictures_Release();   // the two targets
+	GLShadowMask_Release();
 	SurfaceNormals_Release();
 	GLTarget_ReleaseAll();
 }
