@@ -63,6 +63,7 @@
   ----------------------------------------------------------------------*/
 
 #include "3dc.h"
+#include "platform_debug.h"   // Platform_DebugText, where this file called OutputDebugString (Modified 2026-12-15 for the AvP port)
 #include "inline.h"
 #include "ghost_guess.h"
 #include "module.h"
@@ -1063,7 +1064,7 @@ void NetCollectMessages(void)
 // A new player, once networking.cpp has let them in. False if there's no room for them.
 bool AddPlayerToGame(NetID id, const char *name)
 {
-	OutputDebugString("AddPlayerToGame() called\n");
+	Platform_DebugText("AddPlayerToGame() called\n");
 	LOCALASSERT(AvP.Network == I_Host);
 	
 	// find a free slot for the player
@@ -6054,7 +6055,7 @@ void AddNetMsg_SpotOtherSound(enum soundindex SoundIndex, VECTORCH *position, in
   ----------------------------------------------------------------------*/
 static void ProcessNetMsg_GameDescription(NETMESSAGE_GAMEDESCRIPTION *messagePtr)
 {
-	OutputDebugString("ProcessNetMsg_GameDescription\n");
+	Platform_DebugText("ProcessNetMsg_GameDescription\n");
 
 	/* should only get this if we're not the host, and we're in start-up state */
 	if (AvP.Network != I_Peer)

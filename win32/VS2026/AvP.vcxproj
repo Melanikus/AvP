@@ -618,6 +618,7 @@
     <ClCompile Include="..\d3_enumerate.cpp" />
     <ClCompile Include="..\d3_func.cpp" />
     <ClCompile Include="..\di_func.cpp" />
+    <ClCompile Include="..\platform_debug_win32.cpp" />
     <ClCompile Include="..\platform_time_win32.cpp" />
     <!-- shader_built_in_data.h, which this includes, is written into this build's own folder by the BakeShaders target below -->
     <ClCompile Include="..\shader_built_in.cpp">
@@ -885,6 +886,9 @@
     <ClInclude Include="..\..\3dc\window_slot.h" />
     <ClInclude Include="..\..\3dc\relay_shared.h" />
     <ClInclude Include="..\..\3dc\os_header.h" />
+    <ClInclude Include="..\..\3dc\platform_bytes.h" />
+    <ClInclude Include="..\..\3dc\platform_debug.h" />
+    <ClInclude Include="..\..\3dc\platform_text.h" />
     <ClInclude Include="..\..\3dc\platform_time.h" />
     <ClInclude Include="..\..\3dc\video\BinkPlayback.h" />
     <ClInclude Include="..\..\3dc\video\SmackerPlayback.h" />
