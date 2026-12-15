@@ -282,7 +282,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/videomodes.cpp
 	3dc/win95/win_func.cpp
 	3dc/window_slot.cpp
-	win32/shader_built_in.cpp
 )
 
 set(AVP_SOURCES_WINDOWS_ONLY
@@ -371,6 +370,7 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/win95/io.cpp
 	win32/d3_enumerate.cpp
 	win32/d3_func.cpp
+	win32/shader_built_in.cpp
 )
 
 set(AVP_SOURCES_POSIX
