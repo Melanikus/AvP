@@ -410,7 +410,6 @@ set(AVP_SOURCES_WINDOW_HEADLESS
 )
 
 set(AVP_SOURCES_WINDOW_X11
-	posix/platform_gl_readback.cpp
 	posix/platform_input_x11.cpp
 	posix/platform_window_x11.cpp
 	posix/platform_window_x11_game.cpp
@@ -426,6 +425,7 @@ set(AVP_SOURCES_RENDERER_START
 
 set(AVP_SOURCES_RENDERER_GL
 	3dc/gl_picture.cpp
+	3dc/platform_gl_readback.cpp
 	3dc/render_gl.cpp
 	3dc/render_gl_screen.cpp
 	3dc/render_gl_states.cpp
