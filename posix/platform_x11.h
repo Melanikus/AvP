@@ -64,6 +64,12 @@ void X11Window_Resize(int width, int height);
 // How many times the buffers were swapped since the window was opened (for a run to say, and for a test to count).
 unsigned long X11Window_Swaps(void);
 
+// Two small decisions of the window's opening, here so that a test can try them with numbers and words no server gives. X11Window_HasExtension: whether GLX's list of
+// extension names (names with a space between) has this name, the whole name and not the end of a longer one. X11Window_ContextIsEnough: whether OpenGL's own numbers for
+// the context the server gave (version, and the profile mask where bit 1 is the core profile) are 3.3 or later AND core: only then is the window kept.
+bool X11Window_HasExtension(const char *list, const char *name);
+bool X11Window_ContextIsEnough(int major, int minor, int profileMask);
+
 // Closes the window, the context and the connection to X11, each once. Safe to call again, and when nothing was opened.
 void X11Window_Close(void);
 

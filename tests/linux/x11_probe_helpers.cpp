@@ -167,6 +167,28 @@ bool Probe_Viewport(int xywh[4])
 	return glGetError() == GL_NO_ERROR;
 }
 
+bool Probe_GLVersion(int *major, int *minor, int *coreProfile)
+{
+	// OpenGL 3's names for the version and the profile mask (glcorearb.h): 0x821B, 0x821C and 0x9126, where bit 1 of the mask is the core profile
+	GLint maj = 0;
+	GLint min = 0;
+	GLint mask = 0;
+
+	glGetIntegerv(0x821B, &maj);
+	glGetIntegerv(0x821C, &min);
+	glGetIntegerv(0x9126, &mask);
+
+	if (glGetError() != GL_NO_ERROR)
+	{
+		return false;
+	}
+
+	*major = (int)maj;
+	*minor = (int)min;
+	*coreProfile = (mask & 1) ? 1 : 0;
+	return true;
+}
+
 bool Probe_GLIsWell(void)
 {
 	return glGetError() == GL_NO_ERROR;
