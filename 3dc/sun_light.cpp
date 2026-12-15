@@ -1219,6 +1219,12 @@ float SunLight_StarsThroughTheAir()
 		return 1.0f;
 	}
 
+	// all of them from a ship: it has no air round it to dim them, whatever air the record's own home body has (AirInUse)
+	if (HomeShipNow() >= 0)
+	{
+		return 1.0f;
+	}
+
 	// none under a home that names no air of its own (the editor's VACUUM, airKind 0; StarSystem::Read holds standsOn to one of the bodies),
 	// unless the launch words named one: there is no air to dim them (the lead's answer, 2026-12-14, from the words asked: "if the planet doesn't
 	// have a thick atmosphere I want to see the stars"). Its sky is still drawn with the level's own air (AirOfTheHome), a known limit
