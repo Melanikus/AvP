@@ -753,6 +753,11 @@ bool AvPxWaterGL_LitReady()
 	return false;
 }
 
+bool AvPxWaterGL_SunReady()
+{
+	return false;
+}
+
 bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *)
 {
 	return false;
