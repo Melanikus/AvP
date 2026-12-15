@@ -914,3 +914,110 @@ void PlatformGL_Ask(void)
 void PlatformGL_FreeContext(void)
 {
 }
+
+// ---- THE POINTER'S GRAB (added 2026-12-15 for the AvP port: the mouse look of the Linux game; platform_x11.h says what it is for) ----
+
+namespace
+{
+	// The cursor that shows nothing, made once for the connection it was made on (a window opened again is a new connection: the old number means nothing there)
+	Cursor blankCursor = 0;
+	Display *blankCursorOn = NULL;
+
+	bool pointerGrabbed = false;
+	Display *pointerGrabbedOn = NULL;
+}
+
+bool X11Pointer_IsGrabbed(void)
+{
+	return pointerGrabbed && state.open && state.display != NULL && state.display == pointerGrabbedOn;
+}
+
+bool X11Pointer_Grab(void)
+{
+	if (X11Pointer_IsGrabbed())
+	{
+		return true;
+	}
+
+	pointerGrabbed = false;
+
+	// A window that is not on a screen (a run with no screen, a test) has nothing to grab: the pointer is never taken for it
+	if (!state.open || state.display == NULL || state.window == 0 || !state.shown)
+	{
+		return false;
+	}
+
+	if (blankCursor == 0 || blankCursorOn != state.display)
+	{
+		static char const noBits[1] = { 0 };
+		Pixmap const empty = XCreateBitmapFromData(state.display, state.window, noBits, 1, 1);
+
+		if (empty == 0)
+		{
+			return false;
+		}
+
+		XColor black;
+		memset(&black, 0, sizeof(black));
+		blankCursor = XCreatePixmapCursor(state.display, empty, empty, &black, &black, 0, 0);
+		blankCursorOn = state.display;
+		XFreePixmap(state.display, empty);
+
+		if (blankCursor == 0)
+		{
+			return false;
+		}
+	}
+
+	// Confined to the window, so a flick of the hand cannot leave it before the game puts the pointer back; events go to the window as they always did
+	int const result = XGrabPointer(state.display, state.window, True, ButtonPressMask | ButtonReleaseMask | PointerMotionMask, GrabModeAsync, GrabModeAsync, state.window, blankCursor,
+		CurrentTime);
+
+	if (result != GrabSuccess)
+	{
+		return false;
+	}
+
+	pointerGrabbed = true;
+	pointerGrabbedOn = state.display;
+	XFlush(state.display);
+	return true;
+}
+
+void X11Pointer_Release(void)
+{
+	// A connection already closed took its grab with it
+	if (pointerGrabbed && state.open && state.display != NULL && state.display == pointerGrabbedOn)
+	{
+		XUngrabPointer(state.display, CurrentTime);
+		XFlush(state.display);
+	}
+
+	pointerGrabbed = false;
+}
+
+bool X11Pointer_WarpToCentre(int *x, int *y)
+{
+	if (!X11Pointer_IsGrabbed() || state.width < 1 || state.height < 1)
+	{
+		return false;
+	}
+
+	int const centreX = state.width / 2;
+	int const centreY = state.height / 2;
+
+	XWarpPointer(state.display, None, state.window, 0, 0, 0, 0, centreX, centreY);
+	XFlush(state.display);
+
+	if (x != NULL)
+	{
+		*x = centreX;
+	}
+
+	if (y != NULL)
+	{
+		*y = centreY;
+	}
+
+	return true;
+}

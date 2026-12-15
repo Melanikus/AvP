@@ -14,8 +14,10 @@
 // since the game last read them, mouseMoved says it moved, and MouseWheelStatus is 1 or -1 for a turn of the wheel in this frame's messages.
 //
 // THE MOUSE. X11 says where the pointer is, not how far it moved, so the movement is the difference of two positions in the window, taken while the window
-// has the keyboard and the pointer is inside it. The pointer is not grabbed, hidden or moved: it stays the player's. The mouse look at the edge of the window
-// stops there: MOUSE-LOOK NEEDS A GRAB LATER. (Grabbing it, as a game that plays with the mouse does, is a step of its own: XGrabPointer, a blank cursor and XWarpPointer are all libX11.)
+// has the keyboard and the pointer is inside it (pointer_motion.h). When the game asks for it (InitCentreMouseThread, which winmain.cpp calls only when Windows would
+// keep the mouse in the middle too: not in a Hudson run, not with -dontgrabmouse) the pointer is TAKEN while the window has the keyboard, as Windows' centring does: it
+// cannot leave the window, its cursor shows nothing, and when it has strayed from the middle it is put back there (XGrabPointer, a cursor of nothing and XWarpPointer: libX11 only). The pointer is let go
+// when the window loses the keyboard (X11 does not do that by itself: a grab outlives the focus) and when it closes.
 
 #include "3dc.h"
 #include "os_header.h"
@@ -30,6 +32,7 @@
 #include "platform_gl.h"
 #include "platform_time.h"
 #include "platform_x11.h"
+#include "pointer_motion.h"
 #include "render_tripwire.h"
 #include "utilities.h"
 #include "vdb.h"
@@ -52,14 +55,21 @@ int inpcalls = 0;
 
 namespace
 {
-	// Where the pointer was at the last motion in this window, when it is known: movement is the difference of two positions that are both in the window
-	bool pointerKnown = false;
-	int pointerX = 0;
-	int pointerY = 0;
+	// Where the pointer was at the last motion that counted, and what is waiting for the pointer's move back to the middle (pointer_motion.h says why)
+	PointerMotion pointer;
 
-	// The most the mouse is taken to move between two events: a pointer that jumps (a window moved under it, a hostile event) can't turn the player round
-	// many times in one frame
-	int const kMostMovePerEvent = 2000;
+	// The mouse look's grab: wanted by the game, and taken now or not; the middle of the window and how far from it the pointer may go before it is put back
+	bool centringWanted = false;
+	bool pointerTaken = false;
+	int centreX = 0;
+	int centreY = 0;
+	int reachX = 8;
+	int reachY = 8;
+	int passesSinceTrying = 0;
+	bool saidWarpsFail = false;
+
+	// How many passes of the pump between two tries at taking a pointer that was refused (another program had it, or the window was not yet on the screen): about a second
+	int const kPassesBetweenTries = 60;
 
 	long AddHeld(long total, int step)
 	{
@@ -68,34 +78,85 @@ namespace
 		return sum > most ? most : (sum < -most ? -most : sum);
 	}
 
+	// Asks X11 to put the pointer in the middle of the window, and waits for it there: the events until it is seen there are not movement (pointer_motion.h)
+	void PutThePointerBackInTheMiddle(void)
+	{
+		int x = 0;
+		int y = 0;
+
+		if (X11Pointer_WarpToCentre(&x, &y))
+		{
+			centreX = x;
+			centreY = y;
+			// a quarter of the window's side from the middle, and never less than a few pixels
+			reachX = x / 2 < 8 ? 8 : x / 2;
+			reachY = y / 2 < 8 ? 8 : y / 2;
+			PointerMotion_WarpAsked(pointer);
+		}
+		else
+		{
+			PointerMotion_WarpNotAsked(pointer);
+		}
+	}
+
 	void OnMotion(int x, int y)
 	{
 		if (!bActive)
 		{
 			// The mouse is read only while this window is in front (win_proj.cpp says why)
-			pointerKnown = false;
+			PointerMotion_Forget(pointer);
 			return;
 		}
 
-		if (pointerKnown)
+		PointerStep const step = PointerMotion_Move(pointer, x, y, pointerTaken, centreX, centreY, reachX, reachY);
+
+		if (step.dx != 0 || step.dy != 0)
 		{
-			int dx = x - pointerX;
-			int dy = y - pointerY;
-
-			dx = dx > kMostMovePerEvent ? kMostMovePerEvent : (dx < -kMostMovePerEvent ? -kMostMovePerEvent : dx);
-			dy = dy > kMostMovePerEvent ? kMostMovePerEvent : (dy < -kMostMovePerEvent ? -kMostMovePerEvent : dy);
-
-			if (dx != 0 || dy != 0)
-			{
-				xPosRelative = AddHeld(xPosRelative, dx);
-				yPosRelative = AddHeld(yPosRelative, dy);
-				mouseMoved = true;
-			}
+			xPosRelative = AddHeld(xPosRelative, step.dx);
+			yPosRelative = AddHeld(yPosRelative, step.dy);
+			mouseMoved = true;
 		}
 
-		pointerKnown = true;
-		pointerX = x;
-		pointerY = y;
+		if (step.wantsWarp)
+		{
+			PutThePointerBackInTheMiddle();
+		}
+
+		// A window system that never moves the pointer when asked leaves the mouse working as it did before the grab (it stops at the window's edge): said once
+		if (!pointer.warpsWork && !saidWarpsFail)
+		{
+			saidWarpsFail = true;
+			fprintf(stderr, "[mouse] the window system did not move the pointer to the middle when asked (%d times in a row): the game stops asking, and the mouse look stops at the window's edge\n", kPointerMostFailures);
+		}
+	}
+
+	// Takes the pointer, when the game wants it kept, the window has the keyboard, and this is not a run that nobody plays (a Hudson run, or a window that is not shown, never grabs)
+	void TakeThePointer(void)
+	{
+		if (!centringWanted || !bActive || pointerTaken || Headless || HudsonRunIsOn)
+		{
+			return;
+		}
+
+		if (X11Pointer_Grab())
+		{
+			pointerTaken = true;
+			PointerMotion_Forget(pointer);
+			PutThePointerBackInTheMiddle();
+			fprintf(stderr, "[mouse] the pointer is taken for the window (it cannot leave it, and shows no cursor there)\n");
+		}
+	}
+
+	void LetGoOfThePointer(const char *why)
+	{
+		if (pointerTaken)
+		{
+			X11Pointer_Release();
+			pointerTaken = false;
+			fprintf(stderr, "[mouse] the pointer is let go: %s\n", why);
+		}
+
+		PointerMotion_Forget(pointer);
 	}
 
 	void OnCharacter(unsigned int letter, unsigned int keyCode)
@@ -158,22 +219,41 @@ namespace
 					break;
 
 				case kX11PointerLeft:
-					pointerKnown = false;
+					PointerMotion_Forget(pointer);
 					break;
 
 				case kX11Focus:
 					// The game stops while it has not the keyboard, and a test run mostly has not (win_proj.cpp, WM_ACTIVATEAPP)
 					bActive = event.down ? true : HudsonRunIsOn;
-					pointerKnown = false;
+					PointerMotion_Forget(pointer);
 					IngameKeyboardInput_ClearBuffer();
+
+					// A grab outlives the keyboard focus: the pointer is let go when the window loses it, and taken again when it is given back
+					if (event.down)
+					{
+						TakeThePointer();
+					}
+					else
+					{
+						LetGoOfThePointer("the window lost the keyboard");
+					}
+
 					break;
 
 				case kX11Resized:
 					// The game's own size is the game's to choose (ChangeWindowsSize); the window's is kept by the window file, for the picture's viewport
+					// A taken pointer's middle moved with the size: it is put in the new middle
+					if (pointerTaken)
+					{
+						PointerMotion_Forget(pointer);
+						PutThePointerBackInTheMiddle();
+					}
+
 					break;
 
 				case kX11CloseAsked:
 					bRunning = false;
+					LetGoOfThePointer("the window is being closed");
 					break;
 			}
 		}
@@ -270,6 +350,20 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 	X11Window_Resize(w, h);
 }
 
+void X11Game_CentreTheMouse(bool on)
+{
+	centringWanted = on;
+
+	if (on)
+	{
+		TakeThePointer();
+	}
+	else
+	{
+		LetGoOfThePointer("the game does not want it any more");
+	}
+}
+
 void InitialiseRawInput()
 {
 	// Windows asks for the mouse's raw input here; X11 sends its motion events to the window already
@@ -280,6 +374,9 @@ namespace { void SayTheInput(const char *when); }
 
 BOOL ExitWindowsSystem(void)
 {
+	centringWanted = false;
+	LetGoOfThePointer("the game is closing the window");
+
 	if (X11Window_IsOpen())
 	{
 		SayTheInput("at the end");
@@ -329,6 +426,13 @@ void CheckForWindowsMessages(void)
 	do
 	{
 		TakeTheEvents();
+
+		// A pointer that was refused (the window was not yet on the screen, or another program had it) is tried again about once a second
+		if (centringWanted && bActive && !pointerTaken && ++passesSinceTrying >= kPassesBetweenTries)
+		{
+			passesSinceTrying = 0;
+			TakeThePointer();
+		}
 
 		// If the window has not the keyboard, the game stops here until it has (win_func.cpp), except in a network game, which goes on behind another window
 		if (!bActive && bRunning && !Net_GameGoesOnWhileInactive())

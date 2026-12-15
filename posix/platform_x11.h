@@ -90,6 +90,28 @@ bool X11Window_ContextIsEnough(int major, int minor, int profileMask);
 // Closes the window, the context and the connection to X11, each once. Safe to call again, and when nothing was opened.
 void X11Window_Close(void);
 
+// ---- The pointer's grab (platform_window_x11.cpp, at the end of that file): for the game's mouse look
+// Windows keeps the pointer in the middle of the game's window and hides its cursor (3dc/avp/win95/mousecentreing.cpp, and WM_SETCURSOR in win_proj.cpp), and the game reads how far the
+// mouse moved. With libX11 alone the same is: take the pointer for the window (XGrabPointer, confined to it, with a cursor that shows nothing), and move it back to the middle when it has
+// strayed (XWarpPointer). Nothing here is done unless the game asks, and never for a window that is not shown.
+
+// Takes the pointer for the window. False when X11 refuses (another program has it), when the window is not shown, and when there is no window.
+bool X11Pointer_Grab(void);
+
+// Lets the pointer go and gives the window's own cursor back. Safe when it was not taken, and when the window is gone.
+void X11Pointer_Release(void);
+
+// Whether the pointer is taken now
+bool X11Pointer_IsGrabbed(void);
+
+// Asks X11 to put the pointer in the middle of the window, and says where that is (the window's size, halved). False, and nothing asked, when the pointer is not taken: it is the player's then.
+bool X11Pointer_WarpToCentre(int *x, int *y);
+
+// ---- The game's side of the grab (platform_window_x11_game.cpp)
+// on: the game wants the pointer kept in the window (winmain.cpp starts Windows' mouse centring only when it is wanted: not in a Hudson run, not with -dontgrabmouse). It is taken while the
+// window has the keyboard, and let go when it has not and when the window closes. off: let go, and not taken again.
+void X11Game_CentreTheMouse(bool on);
+
 // ---- The keyboard and the mouse (platform_input_x11.cpp), told by the game's side of the window what X11 said
 
 // A key went down or up. A key code that no keyboard has, or a key the game has no name for, is left out.
