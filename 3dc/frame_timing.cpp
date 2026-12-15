@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "logstring.h"
+#include "platform_time.h"
 #include "render_tripwire.h"   // Headless: a run with no screen times no card (added 2026-12-03 for the AvP port)
 
 static const int kFramesBetweenReports = 300;
@@ -40,11 +41,13 @@ static const int kMostMarks = 300;
 // How long to go on asking before giving up on an answer. It would only come to this if the device had a problem.
 static const int kMostFramesToWait = 60;
 
+#ifdef _WIN32   // the card's own timing queries are Direct3D's; a system with no card times no card (Modified 2026-12-15 for the AvP port: was not there)
 static IDirect3DQuery9 *marks[kMostMarks];
-static FrameStage markStage[kMostMarks];
-static UINT64 markTime[kMostMarks];
 static IDirect3DQuery9 *clockChanged = 0;      // says whether the card's clock changed speed, which would spoil the times
 static IDirect3DQuery9 *clockSpeed = 0;
+#endif
+static FrameStage markStage[kMostMarks];
+static UINT64 markTime[kMostMarks];
 static int marksUsed = 0;
 static int marksRead = 0;
 static bool timingThisFrame = false;
@@ -111,16 +114,12 @@ static int64_t lastReportClock = 0;
 
 static int64_t ClockNow()
 {
-	LARGE_INTEGER now;
-	QueryPerformanceCounter(&now);
-	return now.QuadPart;
+	return Platform_Ticks();   // (Modified 2026-12-15 for the AvP port: was the performance counter, which this is
 }
 
 static double ClockMilliseconds(int64_t ticks)
 {
-	LARGE_INTEGER frequency;
-	QueryPerformanceFrequency(&frequency);
-	return (double)ticks * 1000.0 / (double)frequency.QuadPart;
+	return (double)ticks * 1000.0 / (double)Platform_TicksPerSecond();
 }
 
 ProcessorStageClock::ProcessorStageClock(ProcessorStage stageToCount)
@@ -223,6 +222,7 @@ void FrameTiming_NoteEffectUsed(uint32_t effect, const char *name)
 
 void FrameTiming_Release()
 {
+#ifdef _WIN32
 	for (int i = 0; i < kMostMarks; i++)
 	{
 		if (marks[i])
@@ -243,12 +243,14 @@ void FrameTiming_Release()
 		clockSpeed->Release();
 		clockSpeed = 0;
 	}
+#endif
 
 	timingThisFrame = false;
 	waitingForAnswers = false;
 	thisFrame.deviceReset = true;
 }
 
+#ifdef _WIN32
 // These are made the first time they're needed, and again after a device reset. If the card can't do it, nothing is timed.
 static bool MakeQueries(LPDIRECT3DDEVICE9 device)
 {
@@ -394,6 +396,16 @@ void FrameTiming_Mark(FrameStage stage)
 	markStage[marksUsed] = stage;
 	marks[marksUsed++]->Issue(D3DISSUE_END);
 }
+#else
+// No card to time on a system with no card: nothing is marked (Modified 2026-12-15 for the AvP port: the marks are Direct3D queries)
+void FrameTiming_StartFrame(LPDIRECT3DDEVICE9)
+{
+}
+
+void FrameTiming_Mark(FrameStage)
+{
+}
+#endif
 
 void FrameTiming_CountPrismCorners(int sent, int kept)
 {
@@ -533,8 +545,10 @@ void FrameTiming_EndFrame()
 {
 	if (timingThisFrame)
 	{
+#ifdef _WIN32
 		clockSpeed->Issue(D3DISSUE_END);
 		clockChanged->Issue(D3DISSUE_END);
+#endif
 		timingThisFrame = false;
 		waitingForAnswers = true;
 		marksRead = 0;
