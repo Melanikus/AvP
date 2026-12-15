@@ -301,6 +301,9 @@ set(AVP_SOURCES_PORTABLE
 	3dc/shpanim.cpp
 	3dc/sphere.cpp
 	3dc/static_frame.cpp
+	3dc/static_level.cpp
+	3dc/sun_casters.cpp
+	3dc/sun_light.cpp
 	3dc/surface_normals.cpp
 	3dc/surface_tangent.cpp
 	3dc/tables.cpp
@@ -378,11 +381,8 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/shadow_shoot.cpp
 	3dc/shadow_volumes_card.cpp
 	3dc/star_globe.cpp
-	3dc/static_level.cpp
 	3dc/static_level_card.cpp
 	3dc/static_scene.cpp
-	3dc/sun_casters.cpp
-	3dc/sun_light.cpp
 	3dc/surface_pictures.cpp
 	3dc/surface_static.cpp
 	3dc/underwater_view.cpp
@@ -437,6 +437,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/render_gl_shadow_mask.cpp
 	3dc/render_gl_shadows.cpp
 	3dc/render_gl_states.cpp
+	3dc/render_gl_sun_pictures.cpp
 	3dc/render_gl_surface_pictures.cpp
 	3dc/render_gl_targets.cpp
 	3dc/render_gl_textures.cpp
@@ -448,4 +449,5 @@ set(AVP_SOURCES_RENDERER_NULL
 	3dc/render_null_screen_passes.cpp
 	3dc/render_null_shadows.cpp
 	3dc/render_null_states.cpp
+	3dc/render_null_sun_pictures.cpp
 )

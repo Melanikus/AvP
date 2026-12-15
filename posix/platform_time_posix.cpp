@@ -32,6 +32,24 @@ uint32_t Platform_TickCount()
 #endif
 }
 
+uint64_t Platform_TickCount64()
+{
+	// the same clock as Platform_TickCount, whole: GetTickCount64 never wraps round. 0 if the system can't say
+#ifdef CLOCK_MONOTONIC_COARSE
+	clockid_t const clock = CLOCK_MONOTONIC_COARSE;
+#else
+	clockid_t const clock = CLOCK_MONOTONIC;
+#endif
+	struct timespec now;
+
+	if (clock_gettime(clock, &now) != 0)
+	{
+		return 0;
+	}
+
+	return (uint64_t)now.tv_sec * 1000u + (uint64_t)now.tv_nsec / 1000000u;
+}
+
 uint32_t Platform_Milliseconds()
 {
 	return MillisecondsOn(CLOCK_MONOTONIC);

@@ -19,6 +19,10 @@
 // steps by 10 to 16 milliseconds. Subtract two readings as unsigned numbers and the wrap does no harm.
 uint32_t Platform_TickCount();
 
+// The same coarse clock, but never wrapping round: milliseconds since the machine started, in 64 bits. Windows: GetTickCount64. The sun's
+// running day and the sky's drift read it (sun_light.cpp). (Added 2026-12-15 for the AvP port, when sun_light.cpp was first built on Linux.)
+uint64_t Platform_TickCount64();
+
 // Milliseconds on the fine clock, wrapping round at 2^32. Windows: timeGetTime, which steps by 1 millisecond once the game has asked
 // for that at its start (timeBeginPeriod).
 uint32_t Platform_Milliseconds();

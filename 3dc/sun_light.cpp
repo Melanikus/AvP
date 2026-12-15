@@ -16,6 +16,13 @@
 //
 // The list is built the first time a sun is drawn on a level. A level whose list can't be built has no shadow picture, and then there
 // is no sun: a sun that lit the inside of every room would be worse than none.
+//
+// WITH A RENDERER OTHER THAN DIRECT3D 9 (added 2026-12-15 for the AvP port: the OpenGL game, avp_gl, and the headless one, avp_headless). This
+// file is built for every renderer. Everything that works out the sun (where it stands, its colour, the day, the air, the star system, the
+// numbers its pass reads) is the same for all of them. The two pictures are made and drawn by the renderer's own calls: Direct3D 9's below
+// (HavePicture, MakePicture), and any other's through sun_pictures.h. What draws the sky itself (the bodies of a star system, a second sun's
+// shadows, the aurora, the ships, the nebula from a ship, and SunLight_Draw, which draws them with the sun's pass) is drawn with Direct3D 9
+// only, for now: those parts are under USE_D3D9, and with any other renderer they are not drawn yet (d3d_render.cpp says the same of its own).
 
 #include "sun_light.h"
 #include "sun_light_quiet.h"
@@ -31,9 +38,15 @@
 #include "star_picture_nearest.h"   // the picture a planet or a moon of no type wears: its nearest type's (THE PICTURE AND THE AIR)
 #include "static_level.h"
 #include "TextureManager.h"
+#ifdef USE_D3D9
 #include "d3_func.h"
+#endif
+#include "render_common.h"      // d3d: the effects and the layouts, on every renderer
+#include "ShaderManager.h"      // kNullEffectID: an effect that isn't there
 #include "VertexDeclaration.h"
 #include "logstring.h"
+#include "platform_time.h"      // Platform_TickCount64: the machine's clock, for the running day and the sky's drift
+#include "sun_pictures.h"       // the two pictures, with any renderer but Direct3D 9 (and which is which, with every renderer)
 #include "surface_pictures.h"   // the frame's colours: where the level was drawn, so a ship in the sky is drawn only past it
 #include "avpx_data.h"          // a level's ships in the sky (AvPxData_Ships)
 
@@ -43,12 +56,15 @@
 #include <utility>
 #include <vector>
 
+#ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (above)
 // A LEVEL'S SHIPS IN THE SKY (below, DrawTheShips): sent to the card again with the next frame, and given back by a reset
 static void ShipsGoToTheCardAgain();
 static void GiveBackTheShips();
+#endif   // USE_D3D9
 
 void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of the world for this frame
 
+#ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (above)
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
@@ -63,6 +79,7 @@ void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers);
 // for body `body` of the star system, the picture and the clouds' picture its ball has (each 0 for none) and how far its clouds have gone
 // round by its wind. false when no ball of the editor's is that body (the game, which has none, then has none of its pictures)
 bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn);
+#endif   // USE_D3D9
 
 // THE CLOUDS' PICTURE every planet's or moon's air wears in the game: graphics/AvPx/planets/c1.dds, read and checked as a body's own picture is
 // (planet_picture.h), so it counts as one of the level's 16. One for every air is ours (2026-12-14), as the editor's Sky Map wears it; c1, the
@@ -251,7 +268,7 @@ static float PulsarSunFlashNow()
 		return 0.0f;
 	}
 
-	return SunSums::PulsarAirFlash((float)systemNow.bodies[systemPulsar].axisTilt / 100.0f, PulsarTurnedAt(GetTickCount64()));
+	return SunSums::PulsarAirFlash((float)systemNow.bodies[systemPulsar].axisTilt / 100.0f, PulsarTurnedAt(Platform_TickCount64()));
 }
 
 // Its beams' size on the sky against a pulsar sun's, to its distance (above); a distance that is not a number takes the smallest
@@ -292,7 +309,7 @@ static ULONGLONG skyDriftHeldAt = 0;
 // The machine's clock as the sky's drifts read it: its own, or where a test run holds it
 static ULONGLONG SkyDriftNow()
 {
-	return skyDriftHeld ? skyDriftHeldAt : GetTickCount64();
+	return skyDriftHeld ? skyDriftHeldAt : Platform_TickCount64();
 }
 
 void SunLight_SkyDriftHold(int64_t ms)
@@ -382,7 +399,7 @@ static int SkyNow(int64_t clock, StarSystem::InTheSky *out, int room)
 // inside is on no sky at all: it is taken as far under the horizon, a night
 static void PlaceFromTheSystem()
 {
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = Platform_TickCount64();
 
 	bool const starting = !systemStartedAt;   // the system's first frame: the log says the stars' light at load (below)
 
@@ -667,7 +684,7 @@ static void PlaceTheSunNow()
 	// draws it: a day set going by a launch word must not run on while the level loads. A held day starts afresh every time it is asked.
 	if (!dayStartedAt || dayHeld)
 	{
-		dayStartedAt = GetTickCount64();
+		dayStartedAt = Platform_TickCount64();
 
 		// said once for a day, not each time a look holds the day at its first minute (SunLight_HoldDay)
 		if (!dayStartSaid)
@@ -677,7 +694,7 @@ static void PlaceTheSunNow()
 		}
 	}
 
-	double const secondsGone = (double)(GetTickCount64() - dayStartedAt) / 1000.0;
+	double const secondsGone = (double)(Platform_TickCount64() - dayStartedAt) / 1000.0;
 
 	double const minutesGone = secondsGone * 1440.0 / (double)daySeconds;
 
@@ -920,7 +937,7 @@ static void SkyFillWithShare(int *sky, float share)
 	// two sweeps of the beams; an air with no afterglow just follows the flash, as before
 	static float glowHeld = 1.0f;
 	static ULONGLONG glowAt = 0;
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = Platform_TickCount64();
 	bool const lonePulsar = systemOn && pulsarIsSun;
 
 	glowHeld = SunSums::GlowHeld(glowHeld, lonePulsar ? AirColourLeft() : SunLight_PulseNow(), (float)(now - glowAt) / 1000.0f,
@@ -1032,7 +1049,7 @@ static float PulsarTurnedNow()
 {
 	ULONGLONG const oneTurn = 60000 / (ULONGLONG)((pulsarTurns > 0) ? pulsarTurns : 1);
 
-	return (float)(GetTickCount64() % oneTurn) / (float)oneTurn;
+	return (float)(Platform_TickCount64() % oneTurn) / (float)oneTurn;
 }
 
 static int jetsLook = 1;
@@ -1088,7 +1105,7 @@ bool SunLight_WayToSystemMiddle(float *way)
 
 	PlaceTheSunNow();
 
-	int64_t const clock = SystemClockAt(GetTickCount64());   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
+	int64_t const clock = SystemClockAt(Platform_TickCount64());   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
 	StarSystem::Way places[StarSystem::kMostBodies];
 
 	StarSystem::PlacesAt(systemNow, clock, places);
@@ -1685,10 +1702,12 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	}
 }
 
+#ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (at the top)
 bool SunLight_DrawTheNebula(IDirect3DDevice9 *device)
 {
 	return systemOn && device && HomeShipNow() >= 0 && StarGlobe_Draw(device, StarSystem::GlobeSeedOf(systemNow), true);
 }
+#endif   // USE_D3D9
 
 bool SunLight_SkyBodiesUp()
 {
@@ -1710,7 +1729,7 @@ const char *SunLight_HomeShipName()
 // Added 2026-12-08 for the AvP port: the system's one clock, read, set and held (sun_light.h)
 int64_t SunLight_SystemClockNow()
 {
-	return systemOn ? SystemClockAt(GetTickCount64()) : 0;
+	return systemOn ? SystemClockAt(Platform_TickCount64()) : 0;
 }
 
 void SunLight_SystemClockSet(int64_t clock)
@@ -1720,7 +1739,7 @@ void SunLight_SystemClockSet(int64_t clock)
 		return;
 	}
 
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = Platform_TickCount64();
 
 	// the clock starts now if no frame has started it yet, so what is set here is what the first frame reads
 	if (!systemStartedAt)
@@ -1750,7 +1769,7 @@ void SunLight_SystemClockHold(bool held)
 		return;
 	}
 
-	int64_t const at = SystemClockAt(GetTickCount64());
+	int64_t const at = SystemClockAt(Platform_TickCount64());
 
 	systemClockHeld = held;
 
@@ -1813,7 +1832,7 @@ bool SunLight_PulsarTurnedOf(int body, float *turned)
 
 	if (turned)
 	{
-		*turned = drawn ? PulsarTurnedOf(body, GetTickCount64()) : 0.0f;
+		*turned = drawn ? PulsarTurnedOf(body, Platform_TickCount64()) : 0.0f;
 	}
 
 	return drawn;
@@ -1943,7 +1962,7 @@ char const *SunLight_PulsarsWords()
 
 		_snprintf_s(line, sizeof(line), _TRUNCATE, "%s%s %s, turning %d a minute, turned %.3f, beams %s, lean %.2f, at bearing %.2f height %.2f",
 			words.empty() ? "" : "; ", name.c_str(), body == systemPulsar ? "main" : "other", PulsarTurnsOf(body),
-			(double)PulsarTurnedOf(body, GetTickCount64()), PulsarBeamsOf(body) ? "on" : "off", (double)one.axisTilt / 100.0, bearing, height);
+			(double)PulsarTurnedOf(body, Platform_TickCount64()), PulsarBeamsOf(body) ? "on" : "off", (double)one.axisTilt / 100.0, bearing, height);
 		words += line;
 	}
 
@@ -2047,6 +2066,7 @@ void SunLight_KeepSky()
 	skyKeeper.Keep(ChoicesNow());
 }
 
+#ifdef USE_D3D9   // Direct3D 9's own pictures, queries and the sky's drawing, down to SunLight_Release (with any other renderer: sun_pictures.h)
 template <typename Thing>
 static void GiveBack(Thing *&thing)
 {
@@ -2308,6 +2328,72 @@ static bool MakePicture(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *picture, ID
 	return worked;
 }
 
+// Draws one of the two pictures (sun_pictures.h, SunPictureWhich: the sun's shadow picture or the sky picture) along lines
+static bool DrawPicture(LPDIRECT3DDEVICE9 device, int which, const float *lines, const SunCasterRun *runs, int count)
+{
+	return (which == kSunPictureSky) ? MakePicture(device, skySurface, skyDepth, lines, runs, count) : MakePicture(device, pictureSurface, pictureDepth, lines, runs, count);
+}
+
+// One of the two pictures, as the sun's pass reads it
+static IDirect3DTexture9 *PictureToRead(int which)
+{
+	return (which == kSunPictureSky) ? skyTexture : pictureTexture;
+}
+#else   // any other renderer: the two pictures are the renderer's own (sun_pictures.h), and this is what stands for the calls above
+
+void SunLight_Release()
+{
+	SunPictures_Release();
+	pictureSide = 0;
+	madeForLevel = 0;
+	skyMadeForLevel = 0;
+
+	// the renderer may start again able to make them, so it's worth trying again
+	pictureFailed = false;
+}
+
+// Makes both pictures, the shadow picture at the largest side the renderer gives, as HavePicture does above. false if it gives neither.
+static bool HavePicture(LPDIRECT3DDEVICE9)
+{
+	if (pictureSide)
+	{
+		return true;
+	}
+
+	if (pictureFailed)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < 2; i++)
+	{
+		int const side = kPictureSides[i];
+
+		if (SunPictures_Make(side, kSkyPictureSide))
+		{
+			pictureSide = side;
+			return true;
+		}
+
+		SunLight_Release();
+	}
+
+	pictureFailed = true;
+	LogString("sun: the renderer wouldn't make the shadow picture and the sky picture, so there is no sun");
+	return false;
+}
+
+static bool DrawPicture(LPDIRECT3DDEVICE9, int which, const float *lines, const SunCasterRun *runs, int count)
+{
+	return SunPictures_Draw(which, lines, runs, count);
+}
+
+static IDirect3DTexture9 *PictureToRead(int which)
+{
+	return SunPictures_Picture(which);
+}
+#endif   // USE_D3D9
+
 // Makes sure the sky picture in hand is of this level. false means there is none to use.
 static bool SkyPictureIsGood(LPDIRECT3DDEVICE9 device, int level, const float *low, const float *high, const SunCasterRun *ranges, int count)
 {
@@ -2321,7 +2407,7 @@ static bool SkyPictureIsGood(LPDIRECT3DDEVICE9 device, int level, const float *l
 
 	SunSums::SunView(wayUp, low, high, skyLines, &skyDeep, &skyAcross);
 
-	if (!MakePicture(device, skySurface, skyDepth, skyLines, ranges, count))
+	if (!DrawPicture(device, kSunPictureSky, skyLines, ranges, count))
 	{
 		skyMadeForLevel = 0;
 		return false;
@@ -2378,7 +2464,7 @@ static bool PictureIsGood(LPDIRECT3DDEVICE9 device)
 	SunSums::WayToSun(placeDirection, pictureHeight, wayToSun);
 	SunSums::SunView(wayToSun, low, high, sunLines, &sunDeep, &sunAcross);
 
-	if (!MakePicture(device, pictureSurface, pictureDepth, sunLines, ranges, count))
+	if (!DrawPicture(device, kSunPictureShadow, sunLines, ranges, count))
 	{
 		// once is enough: the picture is tried again when the sun or the level changes
 		static bool told = false;
@@ -2582,8 +2668,8 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		}
 
 		// the clouds in the lattice: two level ways for the camera, and how far the clouds have drifted each way, kept under one turn
-		// of their picture so the number stays exact however long the game runs. The clock is Windows' own (GetTickCount64, counted
-		// from when the machine started) taken round every 1000 seconds: in 1000 seconds the clouds drift exactly 12 turns east and
+		// of their picture so the number stays exact however long the game runs. The clock is the machine's own (Platform_TickCount64:
+		// Windows' GetTickCount64, counted from when the machine started) taken round every 1000 seconds: in 1000 seconds the clouds drift exactly 12 turns east and
 		// 7 north (kCloudDriftEast, kCloudDriftNorth), whole turns, so nothing jumps when the clock comes round
 		{
 			float east[3], north[3];
@@ -2699,7 +2785,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	if (SunLight_DayIsRunning())
 	{
 		static ULONGLONG saidAt = 0;
-		ULONGLONG const now = GetTickCount64();
+		ULONGLONG const now = Platform_TickCount64();
 
 		if (now - saidAt >= 5000)
 		{
@@ -2737,11 +2823,12 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	// kSunNumbers changes, the game won't build until what this writes changes with it (added 2026-12-06 for the AvP port)
 	static_assert(kSunNumbers == 39 + 1, "numbers[39] is the last of the kSunNumbers numbers the shaders read, and the last written here");
 
-	*shadowPicture = pictureTexture;
-	*skyPicture = skyTexture;
+	*shadowPicture = PictureToRead(kSunPictureShadow);
+	*skyPicture = PictureToRead(kSunPictureSky);
 	return true;
 }
 
+#ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (at the top), down to DrawnWidthOf
 // The second sun's picture made, once the sun's own picture and its depth buffer are there. false: the card won't make it, said once
 static bool HaveSecondPicture(LPDIRECT3DDEVICE9 device)
 {
@@ -2850,6 +2937,7 @@ static bool SkyPictureForTheStars(LPDIRECT3DDEVICE9 device, float *skyNumbers, I
 	*sky = skyTexture;
 	return true;
 }
+#endif   // USE_D3D9
 
 // HOW WIDE A BODY IS DRAWN, in degrees (EclipseSums::DrawnWidth), from under a lattice wider by how much closer the world sits, as the sun's
 // disc is: a star by the square root of its true width, a planet or a moon at its true width
@@ -2891,6 +2979,16 @@ bool SunLight_HidesTheStar(const float *way)
 	return false;
 }
 
+// HOW WIDE A BODY COVERS, in degrees: as wide as it is drawn (DrawnWidthOf; THE COVER IS THE DRAWN ONE), but 0 for the star system's pulsar,
+// at every hour: it is drawn by a shader of its own, lightSkyPulsar.psh, which has no eclipse's look (a star about 20 km across hides no
+// sun's disc behind it). So it covers no star, is never the body covering the sun most, and hides none of the level's stars
+// (SunLight_HidesTheStar, through systemDrawnHalf)
+static double CoverWidthOf(const StarSystem::InTheSky &sky)
+{
+	return IsSkyPulsar(sky.body) ? 0.0 : DrawnWidthOf(sky);
+}
+
+#ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (at the top), down to SunLight_SkyShipsWords
 // THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh (the pulsar by lightSkyPulsar.psh),
 // ported by hand from the planets proof of 2026-12-06, with no pictures). One pass over the screen for each body but the sun, the farthest
 // first, after the sun's pass, which draws the sun itself. Each gets kSkyBodyNumbers numbers (lightSkyBody.psh says what each is), in the
@@ -2983,15 +3081,6 @@ static double const kHoleDiscInsideDegrees = 1.5;
 static double const kHoleShadowOfDisc = 2.20;
 static bool pulsarLensThisFrame = false;   // the pulsar is on its own picture this frame (SunLight_Draw): parts 1 and 2 leave its disc out
 
-// HOW WIDE A BODY COVERS, in degrees: as wide as it is drawn (DrawnWidthOf; THE COVER IS THE DRAWN ONE), but 0 for the star system's pulsar,
-// at every hour: it is drawn by a shader of its own, lightSkyPulsar.psh, which has no eclipse's look (a star about 20 km across hides no
-// sun's disc behind it). So it covers no star, is never the body covering the sun most, and hides none of the level's stars
-// (SunLight_HidesTheStar, through systemDrawnHalf)
-static double CoverWidthOf(const StarSystem::InTheSky &sky)
-{
-	return IsSkyPulsar(sky.body) ? 0.0 : DrawnWidthOf(sky);
-}
-
 // lightLensBody.psh's numbers for this frame, kPulsarLensNumbers of them, into lens: the hole's way and its shadow's radius in radians (c1),
 // the sky's up and the shadow's slant (c2), one level way and how strongly the sky is bent (c3), f, how much the shadow and gas hide the
 // pulsar's ball, the seconds since the system's clock started, kept under 1000, and 1 with a ground, 0 from a ship (c4), the way to the
@@ -3006,7 +3095,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		return false;
 	}
 
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = Platform_TickCount64();
 	int64_t const clock = SystemClockAt(now);   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
 	StarSystem::Way places[StarSystem::kMostBodies];
 
@@ -3178,7 +3267,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float const strength = (float)sunNow.strength / 100.0f;
 	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
 	static ULONGLONG saidAt = 0;
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = Platform_TickCount64();
 	bool const sayNow = part != 1 && part != 3 && now - saidAt >= 5000;   // said once, from the part after the sun's pass
 	std::string shares;
 
@@ -3601,7 +3690,7 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 		float const lean = (float)systemNow.bodies[systemPulsar].axisTilt / 100.0f;
 
 		directness = SunSums::BeamDirectness(lean);
-		flash = SunSums::PulsarAirFlash(lean, PulsarTurnedAt(GetTickCount64()));
+		flash = SunSums::PulsarAirFlash(lean, PulsarTurnedAt(Platform_TickCount64()));
 		turns = systemPulsarTurns;
 	}
 
@@ -4118,7 +4207,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 		return;
 	}
 
-	int64_t const clock = SystemClockAt(GetTickCount64());
+	int64_t const clock = SystemClockAt(Platform_TickCount64());
 	StarSystem::Way places[StarSystem::kMostBodies];
 	StarSystem::PlacesAt(systemNow, clock, places);
 	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
@@ -4147,7 +4236,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 
 	// every five seconds, the log says where each ship is on the sky, so a run's log can be set beside its stills
 	static ULONGLONG saidAt = 0;
-	ULONGLONG const tick = GetTickCount64();
+	ULONGLONG const tick = Platform_TickCount64();
 
 	if (tick - saidAt >= 5000)
 	{
@@ -4296,6 +4385,19 @@ char const *SunLight_SkyShipsWords()
 {
 	return shipWords.empty() ? "no ship drawn" : shipWords.c_str();
 }
+#else   // any other renderer: a level's ships in the sky are not drawn yet (DrawTheShips, above, is Direct3D 9's)
+
+// nothing of them is on the card to be sent again
+void SunLight_ShipsChanged()
+{
+}
+
+// and no ship is drawn, as Direct3D 9's probe says when none is
+char const *SunLight_SkyShipsWords()
+{
+	return "no ship drawn";
+}
+#endif   // USE_D3D9
 
 // Where a ship is on the map's sky now (sun_light.h): the clock, the places and the ground the ships are drawn with (DrawTheShips)
 bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *height, double *distanceKm)
@@ -4305,7 +4407,7 @@ bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *
 		return false;
 	}
 
-	int64_t const clock = SystemClockAt(GetTickCount64());
+	int64_t const clock = SystemClockAt(Platform_TickCount64());
 	StarSystem::Way places[StarSystem::kMostBodies];
 	StarSystem::PlacesAt(systemNow, clock, places);
 	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
@@ -4322,6 +4424,8 @@ bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *
 	return true;
 }
 
+#ifdef USE_D3D9   // the sun's pass and the sky's drawing with Direct3D 9. With any other renderer the sun's pass is d3d_render.cpp's DrawTheSun,
+                  // through the seam (light_passes.h, LightPasses_AddSun), and the sky is not drawn yet
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 {
 	float numbers[kSunNumbers];
@@ -4391,3 +4495,4 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 		DrawTheAurora(device);
 	}
 }
+#endif   // USE_D3D9
