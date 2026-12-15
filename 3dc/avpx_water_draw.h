@@ -35,13 +35,34 @@ struct AvPxWaterTileNumbers
 	float sides[4];                                // c244
 };
 
+// THE WATER LIT PER PIXEL (lightWater.vsh and lightWater.psh): what it takes beside the plain water's numbers. The frame's: how a light looks and the lamp's cone; each tile's: the lights
+// that reach it, the lamp's aim there and the floor's baked light at its four corners. d3d_render.cpp fills them (the same calls as Direct3D 9's draw) and OpenGL sends them to the
+// uniforms of the same names in shaders/glsl/avpx/lightWater.vsh.glsl and shaders/glsl/lightWater.psh.glsl.
+int const kAvPxWaterDrawMostLights = 24;   // lightWater.psh's LightPlaces[24] and LightColours[24] (d3d_render.cpp kWaterMostLights)
+
+struct AvPxWaterLitFrame
+{
+	float look[4];                                       // c5: how a light looks (pixel_look.h)
+	float lamp[8];                                       // c26, c27: the lamp's cone and its fall (shoulder_lamp.h)
+};
+
+struct AvPxWaterLitTile
+{
+	float places[kAvPxWaterDrawMostLights * 4];          // c30: each light's x y z, and one over its range
+	float colours[kAvPxWaterDrawMostLights * 4];         // c54: each light's red green blue times its brightness, and its shape
+	int lights;                                          // i0 and c29: how many of them
+	float aim[4];                                        // c25: the lamp's aim at this tile
+	float floorBase[16];                                 // c237 on: the floor's baked light at the tile's four corners, four numbers each
+};
+
 // What the OpenGL renderer does (render_gl_water.cpp; the program with no screen has an empty answer of each, render_null_headless.cpp)
 bool AvPxWaterGL_MakeGrid(const int *squareOrder, int squaresAcross);                   // the tile's grid, once: its squares in this order. False when OpenGL will not have it
 uint32_t AvPxWaterGL_MakeStream(const void *bytes, size_t size);                        // a per-corner stream buffer (8 bytes a corner); 0 when refused
 void AvPxWaterGL_ReleaseStream(uint32_t stream);
-bool AvPxWaterGL_Begin();                                                            // before the frame's water: the program, the view, the settings. False draws nothing
+bool AvPxWaterGL_LitReady();                                                        // the lit water's program is made (tried the first time). False: the plain water only
+bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *lit);                                    // before the frame's water: the program, the view, the settings; lit with the frame's numbers, or 0 for the plain. False draws nothing
 bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &surface);                        // a surface's numbers and its picture
-bool AvPxWaterGL_Tile(uint32_t stream, const AvPxWaterTileNumbers &tile);                  // a tile's numbers and the stream it reads
+bool AvPxWaterGL_Tile(uint32_t stream, const AvPxWaterTileNumbers &tile, const AvPxWaterLitTile *lit);   // a tile's numbers (and its lit ones, with the lit program) and its stream
 bool AvPxWaterGL_Area(const float *ripples, int written, uint32_t firstSquare, uint32_t squares);   // a part of the tile with the rings that reach it
 void AvPxWaterGL_End();                                                                 // after: what was set is put back
 

@@ -748,7 +748,12 @@ void AvPxWaterGL_ReleaseStream(uint32_t)
 {
 }
 
-bool AvPxWaterGL_Begin()
+bool AvPxWaterGL_LitReady()
+{
+	return false;
+}
+
+bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *)
 {
 	return false;
 }
@@ -758,7 +763,7 @@ bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &)
 	return false;
 }
 
-bool AvPxWaterGL_Tile(uint32_t, const AvPxWaterTileNumbers &)
+bool AvPxWaterGL_Tile(uint32_t, const AvPxWaterTileNumbers &, const AvPxWaterLitTile *)
 {
 	return false;
 }
