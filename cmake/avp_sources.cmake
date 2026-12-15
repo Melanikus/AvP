@@ -273,6 +273,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/pq_signature_check.cpp
 	3dc/relay_auto.cpp
 	3dc/relay_list_text.cpp
+	3dc/render_math.cpp
 	3dc/servers_cfg.cpp
 	3dc/servers_cfg_file.cpp
 	3dc/servers_trust.cpp
