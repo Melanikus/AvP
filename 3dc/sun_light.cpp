@@ -735,6 +735,10 @@ static bool AirAskedByLaunchWords()
 	return false;
 }
 static float skyLook[SunSums::kSkyLookNumbers] = { 0 };
+// for the proof's probe (SunLight_StarLookWords): the star's own colour with its strength, before any air takes from it, and the light on the map the last
+// frame gave (lightSun.psh c5 to c7)
+static float probeOwnStar[3] = { 0 };
+static float probeMapLight[3] = { 0 };
 // the star's true width for the frame the sky's look was last made for, in times our sun's: its shadows' edges are as soft
 static float shadowsWidth = 1.0f;
 
@@ -1243,13 +1247,21 @@ char const *SunLight_StarsOutWords()
 
 char const *SunLight_StarLookWords()
 {
-	static char words[300];
+	static char words[420];
 
 	// the numbers the last frame gave the sun pass for the star's sky look (skyLook, lightSun.psh): c20 the lattice's thickness, c21 to c23 what
-	// its cargo does besides its colour, then the disc's colour (c12) and the glow's (c8), which a lattice dims (a mirror one takes the disc away)
-	_snprintf_s(words, sizeof(words), _TRUNCATE, "lattice thickness %.2f, iridescence %.2f, sparkle %.2f, across the sky %.2f; disc %.2f %.2f %.2f, glow %.2f %.2f %.2f",
+	// its cargo does besides its colour, then the disc's colour (c12) and the glow's (c8), which a lattice dims (a mirror one takes the disc away).
+	// Then, in whole hundredths (a scene compares whole numbers): ownh the star's own colour with its strength, no air taken from it; disch and
+	// glowh those two again; maph the light the map was given; starsh the share of the stars the air lets through
+	auto const hundredths = [](float number) { return (int)floorf(number * 100.0f + 0.5f); };
+
+	_snprintf_s(words, sizeof(words), _TRUNCATE,
+		"lattice thickness %.2f, iridescence %.2f, sparkle %.2f, across the sky %.2f; disc %.2f %.2f %.2f, glow %.2f %.2f %.2f; hundredths: ownh %d %d %d, disch %d %d %d, glowh %d %d %d, maph %d %d %d, starsh %d",
 		(double)skyLook[20], (double)skyLook[21], (double)skyLook[22], (double)skyLook[23], (double)skyLook[12], (double)skyLook[13], (double)skyLook[14],
-		(double)skyLook[8], (double)skyLook[9], (double)skyLook[10]);
+		(double)skyLook[8], (double)skyLook[9], (double)skyLook[10],
+		hundredths(probeOwnStar[0]), hundredths(probeOwnStar[1]), hundredths(probeOwnStar[2]), hundredths(skyLook[12]), hundredths(skyLook[13]), hundredths(skyLook[14]),
+		hundredths(skyLook[8]), hundredths(skyLook[9]), hundredths(skyLook[10]), hundredths(probeMapLight[0]), hundredths(probeMapLight[1]), hundredths(probeMapLight[2]),
+		hundredths(SunLight_StarsThroughTheAir()));
 	return words;
 }
 
@@ -2415,6 +2427,9 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	// what it was before; after sunset the rays are nothing, the share is 1, and the colour fades to nothing: the night with no sun.
 	// the star's colour as it comes through this world's shield, if it has one (SunSums::Air, through)
 	float const star[3] = { (float)sunNow.red / 255.0f * strength * air.through[0], (float)sunNow.green / 255.0f * strength * air.through[1], (float)sunNow.blue / 255.0f * strength * air.through[2] };
+	probeOwnStar[0] = (float)sunNow.red / 255.0f * strength;
+	probeOwnStar[1] = (float)sunNow.green / 255.0f * strength;
+	probeOwnStar[2] = (float)sunNow.blue / 255.0f * strength;
 	// dust or haze fills in some of what the shade lacks, and lets less of the rays through (SunSums::Air)
 	float const clearShare = SunSums::ShadeShare(placeHeight);
 	float const share = clearShare + (1.0f - clearShare) * air.shadeMore * SunSums::Twilight(placeHeight);
@@ -2458,6 +2473,10 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	{
 		numbers[4] = numbers[5] = numbers[6] = 0.0f;
 	}
+
+	probeMapLight[0] = numbers[4];
+	probeMapLight[1] = numbers[5];
+	probeMapLight[2] = numbers[6];
 
 	// THE SKY'S LOOK for lightSun.psh: which way is up for the camera, and the colours of the horizon, the glow and the disc
 	{
