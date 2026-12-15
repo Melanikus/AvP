@@ -37,6 +37,7 @@
 #include "npc_ghosts.h"
 #include "lamp_pick.h"
 #include "los.h"
+#include "platform_time.h"
 
 extern NetID AvPNetID;
 extern PLAYER_STATUS *PlayerStatusPtr;
@@ -746,9 +747,9 @@ void NpcGhosts_ApplyState(STRATEGYBLOCK *ghost, NETMESSAGE_NPCSTATE const *state
 	// him, so a joiner in a dark room far from the host sees them lit too. It's only a look, never game light, so two machines deciding differently
 	// harms nothing, and nothing about it comes over the network. Every couple of seconds by this machine's clock, and never for an android.
 	if (ghostData->type == I_BehaviourMarine && !NpcGhosts_MarineIsAnAndroid(state->model)
-		&& timeGetTime() - ghostData->lampDecidedAt >= (unsigned int)(kLampDecideEverySeconds * 1000.0f))
+		&& Platform_Milliseconds() - ghostData->lampDecidedAt >= (unsigned int)(kLampDecideEverySeconds * 1000.0f))
 	{
-		ghostData->lampDecidedAt = timeGetTime();
+		ghostData->lampDecidedAt = Platform_Milliseconds();
 		ghostData->lampOn = LampPick_MarineWantsItOn(ghostData->lampOn != 0, LightIntensityAtPoint(position), (state->flags & kNpcFlagFiring) != 0,
 			&ghostData->lampLightTimes) ? 1 : 0;
 	}

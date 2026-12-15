@@ -16,6 +16,7 @@
 #include "networking.h"
 #include "menus.h"
 #include "logString.h"
+#include "platform_time.h"
 
 void CheckForWindowsMessages(void);   // win95/platform.h
 extern bool bRunning;                 // winmain.cpp: false once the game is being closed
@@ -116,10 +117,10 @@ bool RelayAuto_WaitForRelays(void)
 	LogString("relay auto: asking every line for its state, to host on the first that answers");
 	RelayList_FindGames();
 
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 	int places[kServersCfgMostLines];
 
-	while (GetTickCount() - started < kRelayAutoRelaysWithinMs && KeepAnswering())
+	while (Platform_TickCount() - started < kRelayAutoRelaysWithinMs && KeepAnswering())
 	{
 		int const answered = RelayList_AnsweredLines(places, kServersCfgMostLines);
 
@@ -129,7 +130,7 @@ bool RelayAuto_WaitForRelays(void)
 			return true;
 		}
 
-		Sleep(kRelayAutoWaitMs);
+		Platform_Sleep(kRelayAutoWaitMs);
 	}
 
 	LogString("relay auto: no line answered in time, so it hosts nothing");
@@ -146,13 +147,13 @@ int RelayAuto_FindAGame(void)
 	LogString("relay auto: asking every line for games of this version");
 	RelayList_FindGames();
 
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 	DWORD askedAt = started;
 	static RelayListServerGame all[kRelayListMostAllGames];   // kept off the stack
 	static RelayListGame games[kRelayListMostAllGames];
 	const char *lastWhy = NULL;
 
-	while (GetTickCount() - started < kRelayAutoGameWithinMs && KeepAnswering())
+	while (Platform_TickCount() - started < kRelayAutoGameWithinMs && KeepAnswering())
 	{
 		int count = 0;
 
@@ -197,13 +198,13 @@ int RelayAuto_FindAGame(void)
 		}
 
 		// Nothing yet, or nothing of this version: the host may still be opening its room, so every line is asked again
-		if (GetTickCount() - askedAt >= kRelayAutoAskAgainMs)
+		if (Platform_TickCount() - askedAt >= kRelayAutoAskAgainMs)
 		{
 			RelayList_FindGames();
-			askedAt = GetTickCount();
+			askedAt = Platform_TickCount();
 		}
 
-		Sleep(kRelayAutoWaitMs);
+		Platform_Sleep(kRelayAutoWaitMs);
 	}
 
 	LogString("relay auto: no game of this version came from any line in time");

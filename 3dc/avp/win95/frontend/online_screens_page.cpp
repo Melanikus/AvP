@@ -34,6 +34,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "platform_time.h"
 
 extern char AAFontWidths[256];
 extern unsigned char DebouncedKeyboardInput[];
@@ -147,7 +148,7 @@ static bool lastGameKept = false;
 
 static uint32_t Now(void)
 {
-	return (uint32_t)GetTickCount();
+	return (uint32_t)Platform_TickCount();
 }
 
 // Whether the clock has reached a moment, the clock's wrap allowed for (as online_screens.cpp does)
@@ -1893,7 +1894,7 @@ void OnlineDemo_Run(void)
 			LogString(std::string("online screens: showing ") + kDemoSteps[step]);
 		}
 
-		Sleep(16);
+		Platform_Sleep(16);
 	}
 
 	LogString("online screens: the made-up screens are over");
