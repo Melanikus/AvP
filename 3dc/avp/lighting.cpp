@@ -31,6 +31,7 @@ typedef struct light_element_save_block_header
 
 	//followed by array of light elements
 }LIGHT_ELEMENT_SAVE_BLOCK_HEADER;
+static_assert(sizeof(LIGHT_ELEMENT_SAVE_BLOCK_HEADER) == 12, "LIGHT_ELEMENT_SAVE_BLOCK_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 extern int NumActiveBlocks;
 extern DISPLAYBLOCK *ActiveBlockList[];

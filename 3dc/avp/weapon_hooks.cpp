@@ -153,6 +153,7 @@ typedef struct
 	SAVE_BLOCK_HEADER header;
 	int gun;
 } GUN_OWN_STATE_SAVE_BLOCK;
+static_assert(sizeof(GUN_OWN_STATE_SAVE_BLOCK) == 12, "GUN_OWN_STATE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 // No gun's own state should be anything like this big. It's the most that's read back.
 enum

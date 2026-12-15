@@ -199,6 +199,7 @@ typedef struct
 	unsigned char ExpansionSpace8;
 
 } PLAYER_INPUT_CONFIGURATION;
+static_assert(sizeof(PLAYER_INPUT_CONFIGURATION) == 32, "PLAYER_INPUT_CONFIGURATION is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct
 {
@@ -215,6 +216,7 @@ typedef struct
 	unsigned int AutoCentreOnMovement;
 
 }CONTROL_METHODS;
+static_assert(sizeof(CONTROL_METHODS) == 24, "CONTROL_METHODS is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct
 {
@@ -238,6 +240,7 @@ typedef struct
 	unsigned int JoystickTrackerBallVerticalSensitivity;
 
 }JOYSTICK_CONTROL_METHODS;
+static_assert(sizeof(JOYSTICK_CONTROL_METHODS) == 52, "JOYSTICK_CONTROL_METHODS is kept in a file or sent over the network: its size is part of the format");
 
 #define DEFAULT_MOUSEX_SENSITIVITY 64
 #define DEFAULT_MOUSEY_SENSITIVITY 64

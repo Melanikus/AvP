@@ -311,6 +311,7 @@ typedef struct particle_generator_save_block
 	unsigned int sound_playing :1;
 
 }PARTICLE_GENERATOR_SAVE_BLOCK;
+static_assert(sizeof(PARTICLE_GENERATOR_SAVE_BLOCK) == 124, "PARTICLE_GENERATOR_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

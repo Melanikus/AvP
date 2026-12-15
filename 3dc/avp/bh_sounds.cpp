@@ -246,6 +246,7 @@ typedef struct placed_sound_save_block
 	SAVE_BLOCK_STRATEGY_HEADER header;
 	BOOL playing;
 }PLACED_SOUND_SAVE_BLOCK;
+static_assert(sizeof(PLACED_SOUND_SAVE_BLOCK) == 24, "PLACED_SOUND_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

@@ -457,6 +457,7 @@ typedef struct level_identity_save_block
 	SAVE_BLOCK_HEADER header;
 	SaveLevelRecord record;
 } LEVEL_IDENTITY_SAVE_BLOCK;
+static_assert(sizeof(LEVEL_IDENTITY_SAVE_BLOCK) == 60, "LEVEL_IDENTITY_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 void SaveGame_NoteTheLevel(const char *name, unsigned int fileBytes, const unsigned char sum[16])
 {
@@ -1556,6 +1557,7 @@ typedef struct dead_strategy_save_block
 	SAVE_BLOCK_HEADER header;
 	char SBname[SB_NAME_LENGTH];
 }DEAD_STRATEGY_SAVE_BLOCK;
+static_assert(sizeof(DEAD_STRATEGY_SAVE_BLOCK) == 16, "DEAD_STRATEGY_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 static void SaveDeadStrategies()
 {
@@ -1622,6 +1624,7 @@ typedef struct misc_global_save_block
 	int FMV_FrameNumber;
 
 }MISC_GLOBAL_SAVE_BLOCK;
+static_assert(sizeof(MISC_GLOBAL_SAVE_BLOCK) == 452, "MISC_GLOBAL_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 static void LoadMiscGlobalStuff(SAVE_BLOCK_HEADER* header)
 {

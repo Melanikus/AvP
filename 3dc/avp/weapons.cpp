@@ -10974,6 +10974,7 @@ typedef struct weapons_c_save_block
 	VECTORCH PlayersWeaponCameraOffset;
 	VECTORCH PlayerGunBarrelOffset;
 }WEAPONS_C_SAVE_BLOCK;
+static_assert(sizeof(WEAPONS_C_SAVE_BLOCK) == 132, "WEAPONS_C_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 void Load_WeaponsCGlobals(SAVE_BLOCK_HEADER* header)
 {

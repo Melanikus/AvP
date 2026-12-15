@@ -233,6 +233,7 @@ typedef struct video_screen_save_block
 	int integrity;
 	DAMAGEBLOCK SBDamageBlock;
 }VIDEO_SCREEN_SAVE_BLOCK;
+static_assert(sizeof(VIDEO_SCREEN_SAVE_BLOCK) == 44, "VIDEO_SCREEN_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
 

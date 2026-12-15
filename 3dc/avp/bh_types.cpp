@@ -3685,6 +3685,7 @@ typedef struct prox_door_save_block
 	BOOL triggeredByMarine;
 
 }PROX_DOOR_SAVE_BLOCK;
+static_assert(sizeof(PROX_DOOR_SAVE_BLOCK) == 44, "PROX_DOOR_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 void LoadStrategy_ProxDoor(SAVE_BLOCK_STRATEGY_HEADER* header)
 {

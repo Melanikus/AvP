@@ -18450,6 +18450,7 @@ typedef struct marine_save_block
 	DAMAGEBLOCK SBDamageBlock;
 	DYNAMICSBLOCK dynamics;
 }MARINE_SAVE_BLOCK;
+static_assert(sizeof(MARINE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 640 : 648), "MARINE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -18835,6 +18836,7 @@ typedef struct marine_squad_save_block
 	int alertZone_index;
 
 }MARINE_SQUAD_SAVE_BLOCK;
+static_assert(sizeof(MARINE_SQUAD_SAVE_BLOCK) == 80, "MARINE_SQUAD_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 #undef SAVELOAD_BEHAV
 //defines for load/save macros

@@ -1074,6 +1074,7 @@ typedef struct placed_light_save_block
 	int integrity;
 	DAMAGEBLOCK SBDamageBlock;
 }PLACED_LIGHT_SAVE_BLOCK;
+static_assert(sizeof(PLACED_LIGHT_SAVE_BLOCK) == 96, "PLACED_LIGHT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

@@ -944,6 +944,7 @@ typedef struct binary_switch_save_block
 	int txanim_sequence;
 
 }BINARY_SWITCH_SAVE_BLOCK;
+static_assert(sizeof(BINARY_SWITCH_SAVE_BLOCK) == 56, "BINARY_SWITCH_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
 //defines for load/save macros

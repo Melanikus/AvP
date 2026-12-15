@@ -209,6 +209,7 @@ typedef struct netgame_playerdata
 	unsigned char playerAlive: 1;
 	unsigned char playerHasLives: 1;
 } NETGAME_PLAYERDATA;
+static_assert(sizeof(NETGAME_PLAYERDATA) == 104, "NETGAME_PLAYERDATA is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netgame_gamedata
 {
@@ -343,6 +344,7 @@ typedef struct netgame_gamedata
 	unsigned char coopCustomMapSum[kCoopMapSumBytes];
 
 } NETGAME_GAMEDATA;
+static_assert(sizeof(NETGAME_GAMEDATA) == 1284, "NETGAME_GAMEDATA is kept in a file or sent over the network: its size is part of the format");
 
 /* ---------------------------------------------------------------------
   Individual message structures
@@ -374,6 +376,7 @@ typedef struct netmessage_npcstate
 	unsigned char extra1;   // a predator: how cloaked he is, see NpcCloak_ToByte. A queen: the animation type of her swipe
 	unsigned char extra2;   // a queen: her swipe's number plus one, and 0 if she isn't swiping
 } NETMESSAGE_NPCSTATE;
+static_assert(sizeof(NETMESSAGE_NPCSTATE) == 28, "NETMESSAGE_NPCSTATE is kept in a file or sent over the network: its size is part of the format");
 static_assert(sizeof(NETMESSAGE_NPCSTATE) == 28, "the messages are sized by hand: see the row in kNetPartRules");
 
 // Where a xenoborg's head, arms and body are turned, each in a byte, and which of his beams are on
@@ -386,6 +389,7 @@ typedef struct netmessage_npcxenodeltas
 	unsigned char torsoTwist;
 	unsigned char beams;    // which of his five beams are on, one bit each: see kNpcXenoBeamHead
 } NETMESSAGE_NPCXENODELTAS;
+static_assert(sizeof(NETMESSAGE_NPCXENODELTAS) == 12, "NETMESSAGE_NPCXENODELTAS is kept in a file or sent over the network: its size is part of the format");
 static_assert(sizeof(NETMESSAGE_NPCXENODELTAS) == 12, "the messages are sized by hand: see the row in kNetPartRules");
 
 // One of an NPC's voice sounds, at a place, for a machine that only has a ghost of it
@@ -400,6 +404,7 @@ typedef struct netmessage_npcsound
 	int vy;
 	int vz;
 } NETMESSAGE_NPCSOUND;
+static_assert(sizeof(NETMESSAGE_NPCSOUND) == 20, "NETMESSAGE_NPCSOUND is kept in a file or sent over the network: its size is part of the format");
 // Where one of the things a queen throws has got to, for a machine that isn't running her. It's found by its name in the
 // level, which is the same on every machine.
 typedef struct netmessage_npcthrownobject
@@ -413,6 +418,7 @@ typedef struct netmessage_npcthrownobject
 	short zOrient;
 	short spare;
 } NETMESSAGE_NPCTHROWNOBJECT;
+static_assert(sizeof(NETMESSAGE_NPCTHROWNOBJECT) == 28, "NETMESSAGE_NPCTHROWNOBJECT is kept in a file or sent over the network: its size is part of the format");
 static_assert(sizeof(NETMESSAGE_NPCTHROWNOBJECT) == 28, "the messages are sized by hand: see the table of them in pldnet.cpp");
 
 // Where a platform lift's car is, from the host, in the mode that plays as single player. Every other machine's car follows it
@@ -425,6 +431,7 @@ typedef struct netmessage_liftstate
 	unsigned char end;    // the end it's going to, or resting at: 0 the top (upHeight), 1 the bottom (downHeight)
 	unsigned short spare;
 } NETMESSAGE_LIFTSTATE;
+static_assert(sizeof(NETMESSAGE_LIFTSTATE) == 16, "NETMESSAGE_LIFTSTATE is kept in a file or sent over the network: its size is part of the format");
 static_assert(sizeof(NETMESSAGE_LIFTSTATE) == 16, "the messages are sized by hand: see the table of them in pldnet.cpp");
 
 static_assert(sizeof(NETMESSAGE_NPCSOUND) == 20, "the messages are sized by hand: see the row in kNetPartRules");
@@ -436,12 +443,14 @@ typedef struct netmessage_npckilled
 	int death_time;
 	int GibbFactor;
 } NETMESSAGE_NPCKILLED;
+static_assert(sizeof(NETMESSAGE_NPCKILLED) == 16, "NETMESSAGE_NPCKILLED is kept in a file or sent over the network: its size is part of the format");
 static_assert(sizeof(NETMESSAGE_NPCKILLED) == 16, "the messages are sized by hand: see the row in kNetPartRules");
 
 typedef struct netmessageheader
 {
 	unsigned char type;
 } NETMESSAGEHEADER;
+static_assert(sizeof(NETMESSAGEHEADER) == 1, "NETMESSAGEHEADER is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct gamedescription_playerdata
 {
@@ -451,6 +460,7 @@ typedef struct gamedescription_playerdata
 	unsigned char startFlag;
 	char name[NET_PLAYERNAMELENGTH];
 } GAMEDESCRIPTION_PLAYERDATA;
+static_assert(sizeof(GAMEDESCRIPTION_PLAYERDATA) == 19, "GAMEDESCRIPTION_PLAYERDATA is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_gamedescription
 {
@@ -533,6 +543,7 @@ typedef struct netmessage_gamedescription
 	unsigned int maxMarineRevolver: 4;
 	unsigned int maxMarineM79: 4;
 } NETMESSAGE_GAMEDESCRIPTION;
+static_assert(sizeof(NETMESSAGE_GAMEDESCRIPTION) == 202, "NETMESSAGE_GAMEDESCRIPTION is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_playerdescription
 {
@@ -540,6 +551,7 @@ typedef struct netmessage_playerdescription
 	unsigned char characterSubType: 4;
 	unsigned char startFlag: 1;
 } NETMESSAGE_PLAYERDESCRIPTION;
+static_assert(sizeof(NETMESSAGE_PLAYERDESCRIPTION) == 1, "NETMESSAGE_PLAYERDESCRIPTION is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_playerstate
 {
@@ -581,6 +593,7 @@ typedef struct netmessage_playerstate
 	unsigned int landingNoise: 1;
 	unsigned int lampOn: 1;   // his shoulder lamp is on, in the mode that plays as single player. Always 0 in any other
 } NETMESSAGE_PLAYERSTATE;
+static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25, "NETMESSAGE_PLAYERSTATE is kept in a file or sent over the network: its size is part of the format");
 
 // The lamp's bit went in a part that had room, so the message didn't grow. If it ever does, the sizes in kNetPartRules and the version need a look.
 static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25, "the messages are sized by hand: see the row in kNetPartRules");
@@ -599,6 +612,7 @@ typedef struct netmessage_playerstate_minimal
 
 	unsigned char CloakingEffectiveness;
 } NETMESSAGE_PLAYERSTATE_MINIMAL;
+static_assert(sizeof(NETMESSAGE_PLAYERSTATE_MINIMAL) == 6, "NETMESSAGE_PLAYERSTATE_MINIMAL is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_playerstate_medium
 {
@@ -608,11 +622,13 @@ typedef struct netmessage_playerstate_medium
 	signed int yOrient: 9;
 	signed int zOrient: 9;
 } NETMESSAGE_PLAYERSTATE_MEDIUM;
+static_assert(sizeof(NETMESSAGE_PLAYERSTATE_MEDIUM) == 10, "NETMESSAGE_PLAYERSTATE_MEDIUM is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_frametimer
 {
 	unsigned short frame_time;
 } NETMESSAGE_FRAMETIMER;
+static_assert(sizeof(NETMESSAGE_FRAMETIMER) == 2, "NETMESSAGE_FRAMETIMER is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_playerkilled
 {
@@ -622,12 +638,14 @@ typedef struct netmessage_playerkilled
 	NETGAME_CHARACTERTYPE killerType;
 	char weaponIcon;
 } NETMESSAGE_PLAYERKILLED;
+static_assert(sizeof(NETMESSAGE_PLAYERKILLED) == 17, "NETMESSAGE_PLAYERKILLED is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_corpsedeathanim
 {
 	int objectId;
 	int deathId;
 } NETMESSAGE_CORPSEDEATHANIM;
+static_assert(sizeof(NETMESSAGE_CORPSEDEATHANIM) == 8, "NETMESSAGE_CORPSEDEATHANIM is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_allgamescores
 {
@@ -637,11 +655,13 @@ typedef struct netmessage_allgamescores
 	int aliensKilled[NET_MAXPLAYERS][3];
 	int deathsFromAI[NET_MAXPLAYERS];
 } NETMESSAGE_ALLGAMESCORES;
+static_assert(sizeof(NETMESSAGE_ALLGAMESCORES) == 448, "NETMESSAGE_ALLGAMESCORES is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_speciesscores
 {
 	int teamScores[3];
 } NETMESSAGE_SPECIESSCORES;
+static_assert(sizeof(NETMESSAGE_SPECIESSCORES) == 12, "NETMESSAGE_SPECIESSCORES is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_playerscores
 {
@@ -652,6 +672,7 @@ typedef struct netmessage_playerscores
 	int aliensKilled[3];
 	int deathsFromAI;
 } NETMESSAGE_PLAYERSCORES;
+static_assert(sizeof(NETMESSAGE_PLAYERSCORES) == 57, "NETMESSAGE_PLAYERSCORES is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_scorechange
 {
@@ -661,6 +682,7 @@ typedef struct netmessage_scorechange
 	int killerScoreFor;
 	int victimScoreAgainst;
 } NETMESSAGE_SCORECHANGE;
+static_assert(sizeof(NETMESSAGE_SCORECHANGE) == 14, "NETMESSAGE_SCORECHANGE is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_localRicochet
 {
@@ -672,6 +694,7 @@ typedef struct netmessage_localRicochet
 	signed int zDirn;
 	unsigned char type;
 } NETMESSAGE_LOCALRICOCHET;
+static_assert(sizeof(NETMESSAGE_LOCALRICOCHET) == 25, "NETMESSAGE_LOCALRICOCHET is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_lobstate
 {
@@ -687,6 +710,7 @@ typedef struct netmessage_lobstate
 	unsigned char subtype;
 	unsigned char event_flag;
 } NETMESSAGE_LOBSTATE;
+static_assert(sizeof(NETMESSAGE_LOBSTATE) == 20, "NETMESSAGE_LOBSTATE is kept in a file or sent over the network: its size is part of the format");
 
 
 //damage message is now split into multiple parts , to avoid sending

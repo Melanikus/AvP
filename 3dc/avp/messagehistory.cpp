@@ -108,6 +108,7 @@ typedef struct message_history_save_block
 	int MessageHistoryAccessedTimer;
 	//follow by message history array
 }MESSAGE_HISTORY_SAVE_BLOCK;
+static_assert(sizeof(MESSAGE_HISTORY_SAVE_BLOCK) == 20, "MESSAGE_HISTORY_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
 void Load_MessageHistory(SAVE_BLOCK_HEADER* header)

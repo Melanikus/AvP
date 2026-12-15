@@ -157,6 +157,7 @@ typedef struct death_volume_save_block
 	BOOL active;
 
 }DEATH_VOLUME_SAVE_BLOCK;
+static_assert(sizeof(DEATH_VOLUME_SAVE_BLOCK) == 24, "DEATH_VOLUME_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
 void LoadStrategy_DeathVolume(SAVE_BLOCK_STRATEGY_HEADER* header)

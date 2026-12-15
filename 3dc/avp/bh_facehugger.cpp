@@ -1416,6 +1416,7 @@ typedef struct face_hugger_save_block
 	DAMAGEBLOCK SBDamageBlock;
 	DYNAMICSBLOCK dynamics;
 }FACE_HUGGER_SAVE_BLOCK;
+static_assert(sizeof(FACE_HUGGER_SAVE_BLOCK) == (sizeof(void *) == 4 ? 400 : 408), "FACE_HUGGER_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
