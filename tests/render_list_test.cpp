@@ -267,9 +267,8 @@ bool RenderSeam_TakeTheOpaqueDraw(RenderList &, VertexDeclaration *, bool, bool,
 	return false;
 }
 
-// RenderList::DrawOpaqueAgain, which draws a list a second time for the shadow work, needs these names to link. It talks
-// to the graphics card directly, so this test never calls it, and these are never used.
-D3DInfo d3d;
+// RenderList::DrawOpaqueAgain, which draws a list a second time for the shadow work, needs these names to link. It sets the
+// graphics card straight (renderer.h's R_Straight functions), so this test never calls it, and these are never used.
 TextureRelief textureRelief;
 
 TextureRelief::TextureRelief(size_t, size_t, size_t)
@@ -290,14 +289,38 @@ void R_ForgetTexture(uint32_t)
 {
 }
 
-r_Texture const &Tex_GetTexture(texID_t)
-{
-	static r_Texture none = 0;
-	return none;
-}
-
 void NoteTextureUse(texID_t)
 {
+}
+
+void R_StraightSetPicture(uint32_t, texID_t, enum TEXTURE_ADDRESS_MODE)
+{
+}
+
+void R_StraightSetFiltering(uint32_t, enum FILTERING_MODE_ID)
+{
+}
+
+void R_StraightTakePictureOff(uint32_t)
+{
+}
+
+void R_StraightSetTint(uint32_t)
+{
+}
+
+void R_StraightTintFilled(bool)
+{
+}
+
+void R_StraightDrawLines(bool)
+{
+}
+
+// The level editor's Untextured: never on in this test
+bool R_SetPlainPicture(uint32_t)
+{
+	return false;
 }
 
 // What the list said in the log, kept so a check can count the lines

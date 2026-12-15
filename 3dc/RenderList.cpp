@@ -61,7 +61,7 @@
 #include <assert.h>
 #include "logstring.h"
 #include "render_seam.h"
-#include "d3_func.h"   // this file talks to Direct3D 9 itself (Modified 2026-12-15 for the AvP port: renderer.h no longer takes it in)
+#include "VertexDeclaration.h"
 
 // AvP uses numVerts to represent the actual number of polygon vertices we're passing to the backend.
 // we then use the OUTPUT_TRIANGLE function to generate the indices required to represent those
@@ -444,7 +444,8 @@ void RenderList::Reset()
 
 // Draws this list's solid polygons a second time, for a pass that adds light to them. The caller has set the shaders and
 // the blending. This goes straight to the device, because the caller puts the device back afterwards, and the game's own
-// record of its settings has to stay true.
+// record of its settings has to stay true (the R_Straight functions of renderer.h; modified 2026-12-15 for the AvP port: this told
+// Direct3D 9 itself).
 // backwards draws every polygon in the opposite order, for the check in static_frame.cpp that finds where two polygons tie. It's only for that: the
 // polygons of one item normally go to the card in one draw, and here each goes in a draw of its own, because the order inside an item matters as well.
 bool RenderListTintNow = false;
@@ -452,8 +453,6 @@ bool RenderListTintNow = false;
 // The level editor's Untextured (R_SetEditorUntextured, renderer.h): the main draw binds a 1 by 1 texture of one plain colour in place of each polygon's texture
 bool EditorUntextured = false;
 static unsigned int editorUntexturedColour = 0xFFFFFFFFu;
-static IDirect3DTexture9 *editorPlainTexture = 0;
-static unsigned int editorPlainTextureColour = 0;
 
 void R_SetEditorUntextured(bool on, unsigned int colour)
 {
@@ -461,35 +460,14 @@ void R_SetEditorUntextured(bool on, unsigned int colour)
 	editorUntexturedColour = colour;
 }
 
+// The renderer makes the 1 by 1 picture and puts it on stage 0 (R_SetPlainPicture). Modified 2026-12-15 for the AvP port: this made it with
+// Direct3D 9 itself.
 static void BindThePlainTexture()
 {
-	if (!editorPlainTexture || editorPlainTextureColour != editorUntexturedColour)
+	if (R_SetPlainPicture(editorUntexturedColour))
 	{
-		if (editorPlainTexture)
-		{
-			editorPlainTexture->Release();
-			editorPlainTexture = 0;
-		}
-
-		if (FAILED(d3d.lpD3DDevice->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &editorPlainTexture, NULL)))
-		{
-			editorPlainTexture = 0;
-			return;
-		}
-
-		D3DLOCKED_RECT rect;
-
-		if (SUCCEEDED(editorPlainTexture->LockRect(0, &rect, NULL, 0)))
-		{
-			*(unsigned int *)rect.pBits = editorUntexturedColour;
-			editorPlainTexture->UnlockRect(0);
-		}
-
-		editorPlainTextureColour = editorUntexturedColour;
+		R_ForgetTexture(0);   // what R_SetTexture remembers about this stage is no longer so
 	}
-
-	d3d.lpD3DDevice->SetTexture(0, editorPlainTexture);
-	R_ForgetTexture(0);   // what R_SetTexture remembers about this stage is no longer so
 }
 uint32_t RenderListTintColour = 0xFF00FF00u;
 bool RenderListKeepNow = false;   // set only for a marked polygon of the level editor's lit looks (d3d_render.cpp, EditorMarkKeeping): never in the game
@@ -593,39 +571,29 @@ void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief
 		// the editor's tint pass: each item in its own colour, a solid half see-through, a line as it is
 		if (onlyTinted)
 		{
-			DWORD const colour = (RenderListTintLines || tintFilled) ? it->tintColour : ((it->tintColour & 0x00FFFFFFu) | 0x80000000u);
+			uint32_t const colour = (RenderListTintLines || tintFilled) ? it->tintColour : ((it->tintColour & 0x00FFFFFFu) | 0x80000000u);
 
-			d3d.lpD3DDevice->SetRenderState(D3DRS_TEXTUREFACTOR, colour);
+			R_StraightSetTint(colour);
 		}
 
 		if (tintFilled)
 		{
-			d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
-			d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
-			d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+			R_StraightTintFilled(true);
 		}
 
-		DWORD const addressing = (get_texAddressType(it->sortKey) == TEXTURE_WRAP) ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
+		enum TEXTURE_ADDRESS_MODE const addressing = (enum TEXTURE_ADDRESS_MODE)get_texAddressType(it->sortKey);
+		enum FILTERING_MODE_ID const filter = (enum FILTERING_MODE_ID)get_filterType(it->sortKey);
 
-		d3d.lpD3DDevice->SetTexture(0, Tex_GetTexture(get_texID(it->sortKey)));
-		d3d.lpD3DDevice->SetSamplerState(0, D3DSAMP_ADDRESSU, addressing);
-		d3d.lpD3DDevice->SetSamplerState(0, D3DSAMP_ADDRESSV, addressing);
-
-		DWORD const filter = (get_filterType(it->sortKey) == FILTERING_BILINEAR_ON) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
-
-		d3d.lpD3DDevice->SetSamplerState(0, D3DSAMP_MINFILTER, filter);
-		d3d.lpD3DDevice->SetSamplerState(0, D3DSAMP_MAGFILTER, filter);
+		R_StraightSetPicture(0, get_texID(it->sortKey), addressing);
+		R_StraightSetFiltering(0, filter);
 
 		// the relief picture lies exactly over its texture, so it's read the same way
 		if (withRelief)
 		{
 			extern void NoteTextureUse(texID_t textureID);
 			NoteTextureUse(textureRelief.PictureFor(get_texID(it->sortKey)));
-			d3d.lpD3DDevice->SetTexture(1, Tex_GetTexture(textureRelief.PictureFor(get_texID(it->sortKey))));
-			d3d.lpD3DDevice->SetSamplerState(1, D3DSAMP_ADDRESSU, addressing);
-			d3d.lpD3DDevice->SetSamplerState(1, D3DSAMP_ADDRESSV, addressing);
-			d3d.lpD3DDevice->SetSamplerState(1, D3DSAMP_MINFILTER, filter);
-			d3d.lpD3DDevice->SetSamplerState(1, D3DSAMP_MAGFILTER, filter);
+			R_StraightSetPicture(1, textureRelief.PictureFor(get_texID(it->sortKey)), addressing);
+			R_StraightSetFiltering(1, filter);
 		}
 
 		// The depth map lies over it the same way. It's on the card only for the Relief map lighting.
@@ -633,9 +601,7 @@ void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief
 		{
 			extern void NoteTextureUse(texID_t textureID);
 			NoteTextureUse(textureRelief.HeightFor(get_texID(it->sortKey)));
-			d3d.lpD3DDevice->SetTexture(2, Tex_GetTexture(textureRelief.HeightFor(get_texID(it->sortKey))));
-			d3d.lpD3DDevice->SetSamplerState(2, D3DSAMP_ADDRESSU, addressing);
-			d3d.lpD3DDevice->SetSamplerState(2, D3DSAMP_ADDRESSV, addressing);
+			R_StraightSetPicture(2, textureRelief.HeightFor(get_texID(it->sortKey)), addressing);
 		}
 
 		if (backwards)
@@ -653,19 +619,18 @@ void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief
 		// back to the tint pass's lines in a plain colour (DrawTheSelectedInGreen set them)
 		if (tintFilled)
 		{
-			d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
-			d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+			R_StraightTintFilled(false);
 		}
 	}
 
 	if (withRelief)
 	{
-		d3d.lpD3DDevice->SetTexture(1, NULL);
+		R_StraightTakePictureOff(1);
 	}
 
 	if (withHeight)
 	{
-		d3d.lpD3DDevice->SetTexture(2, NULL);
+		R_StraightTakePictureOff(2);
 	}
 }
 
@@ -797,22 +762,22 @@ void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)
 
 				if (filled)
 				{
-					d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+					R_StraightDrawLines(false);
 				}
 				else if (lined)
 				{
-					d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+					R_StraightDrawLines(true);
 				}
 
 				DrawWholeTriangles(baseIndexValue, (**vb).GetSize(), it->indexStart, numPrimitives);
 
 				if (filled)
 				{
-					d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+					R_StraightDrawLines(true);
 				}
 				else if (lined)
 				{
-					d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+					R_StraightDrawLines(false);
 				}
 			}
 		}
@@ -827,7 +792,7 @@ void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)
 
 	if (declarationWithHeights)
 	{
-		d3d.lpD3DDevice->SetTexture(2, NULL);
+		R_StraightTakePictureOff(2);
 		R_ForgetTexture(2);
 	}
 

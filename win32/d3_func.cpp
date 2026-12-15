@@ -3816,6 +3816,91 @@ void ChangeFilteringMode(uint32_t samplerIndex, enum FILTERING_MODE_ID filtering
 	}
 }
 
+// STRAIGHT TO THE CARD (renderer.h; added 2026-12-15 for the AvP port). These are the calls RenderList.cpp made to Direct3D 9 itself, moved
+// here unchanged and in the same order, so that file builds with any renderer. The game's record of the card's settings (CurrentRenderStates,
+// setTextureArray) isn't touched: the callers put the card back themselves.
+void R_StraightSetPicture(uint32_t stage, texID_t textureID, enum TEXTURE_ADDRESS_MODE addressing)
+{
+	DWORD const mode = (addressing == TEXTURE_WRAP) ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
+
+	d3d.lpD3DDevice->SetTexture(stage, Tex_GetTexture(textureID));
+	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_ADDRESSU, mode);
+	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_ADDRESSV, mode);
+}
+
+void R_StraightSetFiltering(uint32_t stage, enum FILTERING_MODE_ID filtering)
+{
+	DWORD const filter = (filtering == FILTERING_BILINEAR_ON) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+
+	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_MINFILTER, filter);
+	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_MAGFILTER, filter);
+}
+
+void R_StraightTakePictureOff(uint32_t stage)
+{
+	d3d.lpD3DDevice->SetTexture(stage, NULL);
+}
+
+void R_StraightSetTint(uint32_t colour)
+{
+	d3d.lpD3DDevice->SetRenderState(D3DRS_TEXTUREFACTOR, colour);
+}
+
+void R_StraightTintFilled(bool filled)
+{
+	if (filled)
+	{
+		d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+		d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+		d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	}
+	else
+	{
+		d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+		d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+	}
+}
+
+void R_StraightDrawLines(bool lines)
+{
+	d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, lines ? D3DFILL_WIREFRAME : D3DFILL_SOLID);
+}
+
+// The level editor's plain picture, and the colour it was made in
+static IDirect3DTexture9 *editorPlainTexture = 0;
+static unsigned int editorPlainTextureColour = 0;
+
+bool R_SetPlainPicture(uint32_t colour)
+{
+	if (!editorPlainTexture || editorPlainTextureColour != colour)
+	{
+		if (editorPlainTexture)
+		{
+			editorPlainTexture->Release();
+			editorPlainTexture = 0;
+		}
+
+		if (FAILED(d3d.lpD3DDevice->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &editorPlainTexture, NULL)))
+		{
+			editorPlainTexture = 0;
+			return false;
+		}
+
+		D3DLOCKED_RECT rect;
+
+		if (SUCCEEDED(editorPlainTexture->LockRect(0, &rect, NULL, 0)))
+		{
+			*(unsigned int *)rect.pBits = colour;
+			editorPlainTexture->UnlockRect(0);
+		}
+
+		editorPlainTextureColour = colour;
+	}
+
+	d3d.lpD3DDevice->SetTexture(0, editorPlainTexture);
+	return true;
+}
+
 void ToggleWireframe()
 {
 	if (CurrentRenderStates.WireFrameModeIsOn) {
