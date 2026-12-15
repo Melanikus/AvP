@@ -56,7 +56,6 @@ set(AVP_FLAGS_FLOAT -ffp-contract=off)
 set(AVP_DEFINES_FILES _FILE_OFFSET_BITS=64 _TIME_BITS=64)
 
 set(AVP_THIRD_PARTY_INCLUDE "" CACHE PATH "Folder with the third-party headers (AL/, enet/, fmt/ ...), until the libraries are built here")
-set(AVP_EXTRA_COMPILE_FLAGS "" CACHE STRING "Extra compile flags, for trying something out (a stand-in header, a define); nothing the game depends on")
 
 # ---- The portable files ----
 
@@ -103,11 +102,6 @@ endif()
 target_compile_definitions(avp_portable PRIVATE NDEBUG USE_OPENAL USE_NULL_RENDERER ${AVP_DEFINES_FILES})
 
 target_compile_options(avp_portable PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT})
-
-if(AVP_EXTRA_COMPILE_FLAGS)
-	# For C++ files only: what is tried out this way (a force-included header) is written in C++, and the one C file (md5.c) can't read it
-	target_compile_options(avp_portable PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:${AVP_EXTRA_COMPILE_FLAGS}>")
-endif()
 
 # Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.
 target_compile_options(avp_portable PRIVATE -w)

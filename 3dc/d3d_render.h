@@ -11,7 +11,10 @@
 #define _included_d3d_render_h_ 1
 
 #include "kshape.h"
-#include "d3_func.h"
+
+// The corners of a particle, as the Direct3D 9 renderer lays them out (d3_func.h): named here only, for D3D_Particle_Output below. (Modified
+// 2026-12-15 for the AvP port: this header took in all of d3_func.h, and with it Direct3D 9, in every file that includes it.)
+struct PARTICLEVERTEX;
 
 // The shadow toy keeps a copy of each polygon it may need at the end of the frame, and each copy has one of these kinds,
 // which says what that polygon may do. The collector in kshape.cpp chooses the kind. The shadow pass in d3d_render.cpp obeys it.

@@ -10,6 +10,7 @@
 #define POSIX_WINDOWS_SMALL_POC_H
 
 #include <stdio.h>
+#include <malloc.h>
 
 static inline void OutputDebugStringA(const char *words)
 {
@@ -33,6 +34,12 @@ static inline int MessageBoxA(HWND, const char *words, const char *title, unsign
 #ifndef MessageBox
 #define MessageBox MessageBoxA
 #endif
+
+// How many bytes a block from malloc really holds (Microsoft's _msize)
+static inline size_t _msize(void *block)
+{
+	return malloc_usable_size(block);
+}
 
 // ---- A random id (the session's)
 static inline HRESULT CoCreateGuid(GUID *out)
