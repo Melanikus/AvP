@@ -27,4 +27,7 @@ bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth,
 // The stage reads the game's own picture again (R_StraightTakePictureOff does this too, and every frame starts with no stage taken over)
 void RenderGL_TakeStagePictureOff(uint32_t stage);
 
+// Every stage reads the game's own picture again
+void RenderGL_TakeEveryStagePictureOff();
+
 #endif   // RENDER_GL_PASSES_H

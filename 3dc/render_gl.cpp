@@ -1859,6 +1859,14 @@ void RenderGL_TakeStagePictureOff(uint32_t stage)
 	}
 }
 
+void RenderGL_TakeEveryStagePictureOff()
+{
+	for (uint32_t stage = 0; stage < kMostStages; stage++)
+	{
+		stagePictures[stage].on = false;
+	}
+}
+
 // ---- THE FRAME AND THE DRAWS (renderer.h) ----
 
 // Says which size of surface is being drawn on, so that FromDirect3D can put each corner where Direct3D 9's pixel would be (the note at the top: HalfPixel).
@@ -1905,10 +1913,7 @@ bool R_BeginScene()
 	ClearWithDepthWritesOn(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	// no stage taken over by a pass (render_gl_passes.h) at a frame's start: a picture a pass let go of is never read again by its old name
-	for (uint32_t stage = 0; stage < kMostStages; stage++)
-	{
-		RenderGL_TakeStagePictureOff(stage);
-	}
+	RenderGL_TakeEveryStagePictureOff();
 
 	return true;
 }
