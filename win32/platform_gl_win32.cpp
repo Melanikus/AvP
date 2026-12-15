@@ -11,7 +11,6 @@
 
 #define GL_GLEXT_PROTOTYPES 1
 #include "platform_gl.h"
-#include "platform_gl_win32.h"
 #include "os_header.h"
 #include "logstring.h"
 
@@ -31,6 +30,13 @@ namespace
 	bool saidAnError = false;
 	bool rendererSwaps = false;
 
+	// -rendergl: the launch word was given (winmain.cpp)
+	bool asked = false;
+
+	// Words for a person: why the last try at a context did not work (empty when it did), and one line about the context made
+	std::string whyNot;
+	std::string described;
+
 	// What the driver says of itself, kept to a line of plain characters before it goes in the log: the driver is not ours.
 	std::string DriverWords(GLenum which)
 	{
@@ -43,6 +49,13 @@ namespace
 		}
 
 		return said.empty() ? "not said" : said;
+	}
+
+	// A refusal: said in the log, and kept for PlatformGL_WhyNot
+	void Refused(const std::string &words)
+	{
+		whyNot = words;
+		LogErrorString(words);
 	}
 
 	// Lets go of everything taken so far, last taken first
@@ -79,10 +92,12 @@ bool PlatformGL_MakeContext(void)
 
 	LetGo();
 	saidAnError = false;
+	whyNot.clear();
+	described.clear();
 
 	if (!hWndMain || !IsWindow(hWndMain))
 	{
-		LogErrorString("OpenGL: there is no window to make a context on");
+		Refused("OpenGL: there is no window to make a context on");
 		return false;
 	}
 
@@ -90,7 +105,7 @@ bool PlatformGL_MakeContext(void)
 
 	if (!dc)
 	{
-		LogErrorString("OpenGL: the window has no device context to draw on");
+		Refused("OpenGL: the window has no device context to draw on");
 		return false;
 	}
 
@@ -109,7 +124,7 @@ bool PlatformGL_MakeContext(void)
 
 	if (chosen == 0 || !SetPixelFormat(dc, chosen, &format))
 	{
-		LogErrorString("OpenGL: the window won't take a double-buffered 32-bit format");
+		Refused("OpenGL: the window won't take a double-buffered 32-bit format");
 		ReleaseDC(hWndMain, dc);
 		return false;
 	}
@@ -119,7 +134,7 @@ bool PlatformGL_MakeContext(void)
 
 	if (!ordinary || !wglMakeCurrent(dc, ordinary))
 	{
-		LogErrorString("OpenGL: the driver won't make a context");
+		Refused("OpenGL: the driver won't make a context");
 
 		if (ordinary)
 		{
@@ -152,7 +167,7 @@ bool PlatformGL_MakeContext(void)
 
 	if (!core || !wglMakeCurrent(dc, core))
 	{
-		LogErrorString(makeCore ? "OpenGL: this driver won't give a core profile 3.3 context, and the game draws with nothing older"
+		Refused(makeCore ? "OpenGL: this driver won't give a core profile 3.3 context, and the game draws with nothing older"
 			: "OpenGL: this driver has no way to make a core profile context (no wglCreateContextAttribsARB), and the game draws with nothing older");
 
 		if (core)
@@ -167,8 +182,30 @@ bool PlatformGL_MakeContext(void)
 	window = hWndMain;
 	windowDC = dc;
 	context = core;
+	described = "OpenGL " + DriverWords(GL_VERSION) + " core: " + DriverWords(GL_RENDERER);
 	LogString("OpenGL: a core profile 3.3 context on the game's window: version " + DriverWords(GL_VERSION) + ", made by " + DriverWords(GL_VENDOR) + ", on " + DriverWords(GL_RENDERER));
 	return true;
+}
+
+const char *PlatformGL_Describe(void)
+{
+	return context ? described.c_str() : "";
+}
+
+const char *PlatformGL_WhyNot(void)
+{
+	return whyNot.c_str();
+}
+
+// -rendergl (needs -dev) asks for OpenGL in place of Direct3D 9; the window is the game's own, made before any context, so the context is let go by a call of its own
+bool PlatformGL_Asked(void)
+{
+	return asked;
+}
+
+void PlatformGL_Ask(void)
+{
+	asked = true;
 }
 
 bool PlatformGL_IsReady(void)
@@ -300,6 +337,8 @@ bool PlatformGL_TheRendererSwaps(void)
 
 void PlatformGL_FreeContext()
 {
+	described.clear();
+
 	if (context)
 	{
 		LetGo();

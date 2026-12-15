@@ -89,7 +89,6 @@
 #include "texture_size_check.h"
 #include "render_seam.h"
 #include "render_tripwire.h"
-#include "platform_gl_win32.h"   // -rendergl: asked for, and the context let go (added 2026-12-15 for the AvP port)
 #include "platform_gl.h"   // -rendergl: an OpenGL context on the window in place of the device (added 2026-12-15 for the AvP port)
 #include "one_pixel_picture.h"
 #include "echo_sense.h"
