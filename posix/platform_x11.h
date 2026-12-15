@@ -61,6 +61,9 @@ void X11Window_Resize(int width, int height);
 
 // (What the renderer asks of the window, the swap and the size, is in 3dc/platform_gl.h, under names that are the same on every system.)
 
+// How many times the buffers were swapped since the window was opened (for a run to say, and for a test to count).
+unsigned long X11Window_Swaps(void);
+
 // Closes the window, the context and the connection to X11, each once. Safe to call again, and when nothing was opened.
 void X11Window_Close(void);
 
