@@ -15253,6 +15253,15 @@ static void DrawTheSun()
 		LightPasses_AddSun(RenderSeam_ScreenPasses(), pictures, SunPictures_ForThePasses(kSunPictureShadow), SunPictures_ForThePasses(kSunPictureSky),
 			numbers, SunLight_SkyLook());
 		RenderSeam_PutBackTheCard();
+
+		// said once a run, so a log shows the pass ran at all: a log without it, with a sun up and the lighting per pixel, is a pass that never ran
+		static bool saidDrawn = false;
+
+		if (!saidDrawn)
+		{
+			LogString("sun: the sun's pass is drawn through the renderer's whole-screen passes (said once)");
+			saidDrawn = true;
+		}
 	}
 #endif   // USE_D3D9
 }

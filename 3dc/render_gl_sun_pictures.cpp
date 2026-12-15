@@ -236,6 +236,11 @@ namespace
 		corners->SetSize(count);
 		cornersOfBuild = build;
 		cornersHeld = count;
+
+		// what goes to the card, once a level: nothing of the casters is sent again until they are built again (the renderer sends a buffer's
+		// bytes once, the first time a draw reads them)
+		LogString("sun pictures: the casters' corners are in a buffer for the card, " + std::to_string(count) + " corners, " +
+			std::to_string((unsigned long long)(bytes / 1024)) + " KB, sent once until the casters are built again");
 		return true;
 	}
 
