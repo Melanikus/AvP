@@ -199,7 +199,7 @@ static void TestTheCoronas()
 	Check(Has(flare, "//IsDrawnInFront:1;\n\t\t1,\n\t\t//IsDrawnAtBack:1;\n\t\t0,"), "the light flare is marked drawn in front, as 1999 drew it");
 	std::string const lightFlare = SourceSlice(shapes, "void RenderLightFlare(VECTORCH *positionPtr, uint32_t colour)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(lightFlare, "particle.ParticleID = PARTICLE_LIGHTFLARE;") && Has(lightFlare, "AddCorona(&particle, &tempVector);"), "and a light's flare is drawn as a corona");
-	Check(Has(setup, "D3DXMatrixOrthoLH(&d3d.matOrtho, 2.0f, -2.0f, 1.0f, 10.0f);"), "the screen's projection runs its depth from 1, at the very front, to 10");
+	Check(Has(ReadSourceFile("3dc/render_start.cpp"), "R_MatrixOrthoLH(&d3d.matOrtho, 2.0f, -2.0f, 1.0f, 10.0f);"), "the screen's projection runs its depth from 1, at the very front, to 10");
 
 	// Its own list, on the screen list's buffers, made, opened and let go of with the others
 	Check(Has(render, "\tcoronaList   = new RenderList(\"coronaList\",   50,  &d3d.orthoVB, &d3d.orthoIB, &d3d.orthoDecl);\n"),

@@ -3161,7 +3161,7 @@ bool InitialiseDirect3D()
 	// set aspect ratio
 	d3d.aspectRatio = (float)width / (float)height;
 
-	SetTransforms();
+	// (SetTransforms is the first thing render_start.cpp's start-up does, below)
 
 	Con_AddCommand("r_togglewireframe", ToggleWireframe);
 	Con_AddCommand("r_setfov", SetFov);
@@ -3186,36 +3186,7 @@ bool InitialiseDirect3D()
 	return true;
 }
 
-void SetTransforms()
-{
-	// create an identity matrix
-	D3DXMatrixIdentity(&d3d.matIdentity);
-
-	D3DXMatrixIdentity(&d3d.matView);
-
-	// set up orthographic projection matrix
-	D3DXMatrixOrthoLH(&d3d.matOrtho, 2.0f, -2.0f, 1.0f, 10.0f);
-
-	// set up projection matrix
-	D3DXMatrixPerspectiveFovLH(&d3d.matProjection, D3DXToRadian(d3d.fieldOfView), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 1000000.0f);
-
-	// bjd - 15/01/2013 - AvP would adjust the projection to a 'wide' projection before rendering the Aliens
-	// claws and tail. This is a hacky way to do that with the new rendering system. The below is a rough estimation of what their code was doing. May not look 100% accurate..
-	// TODO - FIXME - What if the user wants to specify their own FOV? how to handle this? Again this shouldn't be using a magic number..
-	D3DXMatrixPerspectiveFovLH(&d3d.matAlienWeaponProjection, D3DXToRadian(75), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 1000000.0f);
-	
-	// set up a viewport transform matrix
-	d3d.matViewPort = d3d.matIdentity;
-
-	d3d.matViewPort._11 = (float)(ScreenDescriptorBlock.SDB_Width / 2);
-	d3d.matViewPort._22 = (float)((-ScreenDescriptorBlock.SDB_Height) / 2);
-	d3d.matViewPort._33 = (1.0f - 0.0f);
-	d3d.matViewPort._41 = (0.0f + d3d.matViewPort._11); // dwX + dwWidth / 2
-	d3d.matViewPort._42 = (float)(ScreenDescriptorBlock.SDB_Height / 2) + 0;
-	d3d.matViewPort._43 = 0.0f; // minZ
-	d3d.matViewPort._44 = 1.0f;
-}
-
+// SetTransforms is in render_start.cpp (modified 2026-12-15 for the AvP port: it was here), the same for every renderer
 void FlipBuffers()
 {
 	// The headless run's control (render_tripwire.h): one deliberate call to the stand-in, on the first frame, only with -renderheadlesscontrol
