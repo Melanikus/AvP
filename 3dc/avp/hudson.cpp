@@ -3693,12 +3693,13 @@ static void StartThisView(STRATEGYBLOCK *marine)
 
 // plotfilm= with no wall=: he has settled where the level put him, and now goes in front of the level's film screen and settles again, facing it. It is done now and not when he is made because Area52's start
 // moves (he was carried 7.4 m in the first 5 seconds of a run), and the friendly marines riding with it kept turning him away from where he was told to look. By now the ride has stopped, and the objects round
-// him are awake and where they stay. He is put on the floor in front of the screen (Hudson_SiegePutOnTheFloor, which looks straight down from a metre and a half above the screen's middle): a marine put
-// down in the air stays there (the first run of this did, with the camera four metres above the floor and the screen's middle at his feet in the line of sight's end).
-static bool Hudson_SiegePutOnTheFloor(VECTORCH *place, STRATEGYBLOCK *me);
-
+// him are awake and where they stay. He is put on the floor in front of the screen, found by looking straight down from the screen's middle height (a marine put down in the air stays there, and
+// looking down from higher up found a beam over the screen, with the camera two and a half metres above its middle).
 static void Hudson_GoInFrontOfTheFilmScreen(STRATEGYBLOCK *marine)
 {
+	static const int kAboveTheFloor = 110;   // millimetres: a body stands a little above it
+	static const int kFurthestFloor = 4000;  // millimetres below the screen's middle
+
 	VECTORCH where = marine->DynPtr->Position;
 
 	if (!Hudson_StandInFrontOfTheFilmScreen(&where))
@@ -3707,12 +3708,27 @@ static void Hudson_GoInFrontOfTheFilmScreen(STRATEGYBLOCK *marine)
 		return;
 	}
 
-	if (!Hudson_SiegePutOnTheFloor(&where, marine))
+	VECTORCH const from = where;   // at the screen's middle height, two metres in front of it
+	VECTORCH down = { 0, ONE_FIXED, 0 };
+	MODULE const *const there = ModuleFromPosition(&where, (MODULE *)0);
+
+	if (there && ModuleCurrVisArray && ModuleCurrVisArray[there->m_index])
 	{
-		LogString("hudson: plotfilm=: no floor was found under the place in front of the film screen (or that room is asleep), so he can't stand there");
+		FindPolygonInLineOfSight(&down, &where, 0, marine->SBdptr);   // 0: everything that is active
+	}
+	else
+	{
+		LOS_ObjectHitPtr = NULL;
+	}
+
+	if (!LOS_ObjectHitPtr || LOS_Lambda > kFurthestFloor)
+	{
+		LogString("hudson: plotfilm=: no floor was found within four metres under the place in front of the film screen (or that room is asleep), so he can't stand there");
 		EndTheLevel("plotfilm= found no floor in front of the film screen", kHudsonExitNoSuchWall);
 		return;
 	}
+
+	where.vy = from.vy + LOS_Lambda - kAboveTheFloor;
 
 	marine->DynPtr->Position.vy = where.vy;
 	marine->DynPtr->PrevPosition.vy = where.vy;
