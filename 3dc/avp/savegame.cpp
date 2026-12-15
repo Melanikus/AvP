@@ -56,6 +56,7 @@
 #include "savegame.h"
 #include "save_checks.h"
 #include "save_level_record.h"
+#include "save_layout.h"
 #include "huffman.hpp"
 #include "FmvCutscenes.h"
 #define UseLocalAssert TRUE
@@ -480,6 +481,34 @@ static void SaveLevelIdentity(void)
 	block->record = levelLoaded;
 }
 
+// ---- The layout stamp (save_layout.h says why). Added 2026-12-15 by Melanikus for the AvP port.
+
+// The stamp's block, as it's stored in the save: its header, then the stamp's 4 bytes
+typedef struct layout_stamp_save_block
+{
+	SAVE_BLOCK_HEADER header;
+	SaveLayoutRecord record;
+} LAYOUT_STAMP_SAVE_BLOCK;
+static_assert(sizeof(LAYOUT_STAMP_SAVE_BLOCK) == 12, "a layout stamp's block is a header and 4 bytes");
+
+// The stamp, right after the level record, so a load is held to it before any block that depends on the layout. The Windows 32-bit build
+// writes none: its saves are the bytes they always were, and a save with no stamp is one of those.
+static void SaveLayoutStamp(void)
+{
+	uint32_t const mine = SaveLayout_ThisBuildsId();
+
+	if (!SaveLayout_WritesAStamp(mine))
+	{
+		return;
+	}
+
+	LAYOUT_STAMP_SAVE_BLOCK *block = NULL;
+	GET_SAVE_BLOCK_POINTER(LAYOUT_STAMP_SAVE_BLOCK, block);
+	block->header.type = SaveBlock_LayoutStamp;
+	block->header.size = sizeof(*block);
+	SaveLayout_Make(mine, &block->record);
+}
+
 // Whether the save's first block lets the load go on (PO's ruling, 2026-11-10): a record of this level, and this copy of it, or no record
 // at all (a save made before saves had one, which loads as it always did). A record that's refused as it's read, one of another level or
 // another copy of this one, or one on a level with no record of its own to compare it with, stops the load. A record is used up here, so
@@ -535,6 +564,34 @@ static bool TheSaveIsForThisLevel(bool customMapSave)
 	return true;
 }
 
+// Whether the save is of this build's layout (added 2026-12-15 by Melanikus for the AvP port, save_layout.h): the stamp that follows the level
+// record, or none, which is a Windows 32-bit save. A save of another layout isn't loaded at all, so no game is ever half restored from blocks of
+// the wrong size. A stamp is used up here, so the blocks after it load as before.
+static bool TheSaveIsOfThisLayout(void)
+{
+	SAVE_BLOCK_HEADER const *const header = (SAVE_BLOCK_HEADER const *)LoadInfo.BufferPos;
+	bool const stampIsNext = LoadInfo.BufferSpaceLeft >= (int)sizeof(SAVE_BLOCK_HEADER) && header->type == SaveBlock_LayoutStamp;
+
+	if (stampIsNext && (header->size < (int)sizeof(SAVE_BLOCK_HEADER) || header->size > LoadInfo.BufferSpaceLeft))
+	{
+		LogString(std::string("save: not loaded: ") + SaveLayout_RefusalWords(kSaveLayoutWrongSize));
+		return false;
+	}
+
+	SaveLayoutVerdict const verdict = SaveLayout_Judge(stampIsNext, stampIsNext ? (size_t)header->size : 0, stampIsNext ? (const void *)(header + 1) : NULL,
+		stampIsNext ? (size_t)header->size - sizeof(SAVE_BLOCK_HEADER) : 0, SaveLayout_ThisBuildsId());
+	LogString(verdict.words);
+
+	if (!verdict.loads)
+	{
+		return false;
+	}
+
+	LoadInfo.BufferPos += (int)verdict.consumed;
+	LoadInfo.BufferSpaceLeft -= (int)verdict.consumed;
+	return true;
+}
+
 void SaveGame()
 {
 	char filename[MAX_PATH];
@@ -575,6 +632,9 @@ void SaveGame()
 
 	// The level record first, so a load is held to it before anything changes the level (added 2026-11-10, SAVE-HOSTILE-1 part c)
 	SaveLevelIdentity();
+
+	// then the layout stamp, if this build writes one (added 2026-12-15 for the AvP port, save_layout.h)
+	SaveLayoutStamp();
 
 	SaveDeadStrategies();
 
@@ -883,6 +943,12 @@ void LoadSavedGame()
 		terminal_error = TRUE;
 	}
 
+	// The layout stamp, next: a save made by a build with another layout isn't loaded (added 2026-12-15 by Melanikus for the AvP port, save_layout.h)
+	if (!terminal_error && !TheSaveIsOfThisLayout())
+	{
+		terminal_error = TRUE;
+	}
+
 	//go through loading things
 	while(LoadInfo.BufferSpaceLeft && !terminal_error)
 	{
@@ -1003,6 +1069,12 @@ void LoadSavedGame()
 			// a second one, or one moved after blocks that have changed the level (added 2026-11-10, SAVE-HOSTILE-1 part c)
 			case SaveBlock_LevelIdentity :
 				LogString("save: not loaded: its level record isn't first, where the game writes it");
+				terminal_error = TRUE;
+				break;
+
+			// A layout stamp anywhere but right after the level record, where TheSaveIsOfThisLayout has already used it up, is one the game never writes
+			case SaveBlock_LayoutStamp :
+				LogString("save: not loaded: its layout stamp isn't where the game writes it");
 				terminal_error = TRUE;
 				break;
 
