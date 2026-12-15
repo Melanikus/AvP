@@ -404,6 +404,7 @@ static char marineName[SB_NAME_LENGTH] = { 0 };
 static VECTORCH marinePlaceLastFrame = { 0, 0, 0 };
 static int viewNow = 0;
 static DWORD settlingSince = 0;
+static long framesSettling = 0;   // the frames since he was last put at a view and began to settle (MillisecondsSettling)
 static DWORD lastSettlingReportAt = 0;
 static VECTORCH toldToFaceFrom = { 0, 0, 0 };   // where he was when he was last told which way to face
 static DWORD holdStartedAt = 0;
@@ -3396,6 +3397,7 @@ static void StartThisView(STRATEGYBLOCK *marine)
 	marineStage = kMarineSettling;
 	framesInThisStage = 0;
 	framesSettled = 0;
+	framesSettling = 0;
 	settlingSince = Platform_TickCount();
 	lastSettlingReportAt = settlingSince;
 	toldToFaceFrom = marine->DynPtr->Position;
@@ -4687,6 +4689,17 @@ static const char *HowTheFightRanOut()
 	return shotsFired > 0 ? "frames= ran out with the alien still alive" : "frames= ran out: he took the alien as a target and never fired";
 }
 
+// How long he has been settling at this view, which the limits above are measured in. With -renderfixedtime every frame counts as 16 ms
+// (io.cpp), as the film's clock does, so a slow machine gives him the same frames to land and turn as a fast one, and every run of a tour
+// takes its holds at the same frames. Otherwise it is the wall clock. (Changed 2026-12-15 for the AvP port: by the wall clock alone, the
+// slow first frames of a run on Linux's software OpenGL used up the tour's 10 s while he was still falling into room 1, so room 1 was left
+// out and every later hold came 727 frames earlier than on Windows.)
+static DWORD MillisecondsSettling()
+{
+	extern bool RenderSeam_FixedTime;
+	return RenderSeam_FixedTime ? (DWORD)framesSettling * 16u : Platform_TickCount() - settlingSince;
+}
+
 // Why he isn't settled yet: what's been holding him up, where he is, and what his own brain is doing.
 static void SayWhySettlingIsTakingSoLong(const STRATEGYBLOCK *marine, LONG frame, bool stoodStill, bool facing)
 {
@@ -4811,6 +4824,7 @@ static void WatchTheMarine(LONG frame)
 
 	if (marineStage == kMarineSettling)
 	{
+		framesSettling++;
 		framesSettled = (stoodStill && facing) ? framesSettled + 1 : 0;
 
 		// He can come to rest somewhere other than where he was put, and then the point he was told to face is the wrong way for this view. So while he's standing still and not facing the right way, he's told again from where he is.
@@ -4872,7 +4886,7 @@ static void WatchTheMarine(LONG frame)
 				DrawThisCase();
 			}
 		}
-		else if (Platform_TickCount() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle))
+		else if (MillisecondsSettling() > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle))
 		{
 			SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);
 			SayWhereHeIs("he won't settle", frame, marine);

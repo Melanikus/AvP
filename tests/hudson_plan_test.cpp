@@ -1950,7 +1950,10 @@ static void TestTourAndSharedMachine()
 	Check(ComesBefore(watching, "if (abs(place.vx - toldToFaceFrom.vx) > kStillIsWithin", "Marine_GuardAndFace(marine, &point);"), "he's only told again if he's somewhere new, because being told every frame stops him ever turning");
 	Check(Has(watching, "if (abs(place.vx - toldToFaceFrom.vx) > kStillIsWithin || abs(place.vz - toldToFaceFrom.vz) > kStillIsWithin)"), "SOURCE: somewhere new means moved either way, along x or along z");
 	Check(Has(hudson, "toldToFaceFrom = marine->DynPtr->Position;"), "and each view starts from where he stands");
-	Check(Has(watching, "Platform_TickCount() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle)"), "a run that won't settle ends in seconds, not when frames= runs out");
+	Check(Has(watching, "MillisecondsSettling() > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle)"), "a run that won't settle ends in seconds, not when frames= runs out");
+	Check(Has(hudson, "return RenderSeam_FixedTime ? (DWORD)framesSettling * 16u : Platform_TickCount() - settlingSince;"), "SOURCE: with -renderfixedtime those seconds are frames at 16 ms each, so a slow machine takes its holds at the same frames as a fast one");
+	Check(Has(hudson, "framesSettling = 0;\n\tsettlingSince = Platform_TickCount();"), "SOURCE: and the frames start again at each view, with the clock");
+	Check(Has(watching, "if (marineStage == kMarineSettling)\n\t{\n\t\tframesSettling++;"), "SOURCE: and count every frame he settles");
 	Check(Has(watching, "SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);"), "and it says why as it goes");
 	Check(Has(watching, "SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);\n\t\t\tSayWhereHeIs(\"he won't settle\", frame, marine);"), "SOURCE: and when he never settles, it says why before it says where he is");
 	Check(Has(watching, "HeCantStayHere(marine, \"he moved while he was meant to hold still\");"), "and so does one he moves in");
