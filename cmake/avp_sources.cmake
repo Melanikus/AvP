@@ -434,6 +434,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/render_gl_rain.cpp
 	3dc/render_gl_screen.cpp
 	3dc/render_gl_screen_passes.cpp
+	3dc/render_gl_shadow_mask.cpp
 	3dc/render_gl_shadows.cpp
 	3dc/render_gl_states.cpp
 	3dc/render_gl_surface_pictures.cpp
