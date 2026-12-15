@@ -618,8 +618,8 @@
     <ClCompile Include="..\d3_enumerate.cpp" />
     <ClCompile Include="..\d3_func.cpp" />
     <ClCompile Include="..\di_func.cpp" />
-    <ClCompile Include="..\gl_context_win32.cpp" />
     <ClCompile Include="..\platform_debug_win32.cpp" />
+    <ClCompile Include="..\platform_gl_win32.cpp" />
     <ClCompile Include="..\platform_time_win32.cpp" />
     <!-- shader_built_in_data.h, which this includes, is written into this build's own folder by the BakeShaders target below -->
     <ClCompile Include="..\shader_built_in.cpp">
@@ -806,7 +806,6 @@
     <ClInclude Include="..\..\3dc\custom_map_name.h" />
     <ClInclude Include="..\..\3dc\echo_sense.h" />
     <ClInclude Include="..\..\3dc\editor_sky_map.h" />
-    <ClInclude Include="..\..\3dc\render_gl.h" />
     <ClInclude Include="..\..\3dc\star_globe.h" />
     <ClInclude Include="..\..\3dc\view_ways.h" />
     <ClInclude Include="..\..\3dc\level_switch.h" />
@@ -890,6 +889,7 @@
     <ClInclude Include="..\..\3dc\os_header.h" />
     <ClInclude Include="..\..\3dc\platform_bytes.h" />
     <ClInclude Include="..\..\3dc\platform_debug.h" />
+    <ClInclude Include="..\..\3dc\platform_gl.h" />
     <ClInclude Include="..\..\3dc\platform_text.h" />
     <ClInclude Include="..\..\3dc\platform_time.h" />
     <ClInclude Include="..\..\3dc\video\BinkPlayback.h" />
@@ -939,6 +939,7 @@
     <ClInclude Include="..\d3_enumerate.h" />
     <ClInclude Include="..\d3_func.h" />
     <ClInclude Include="..\d3d9_handles.h" />
+    <ClInclude Include="..\platform_gl_win32.h" />
     <ClInclude Include="..\shader_built_in.h" />
     <ClInclude Include="..\shader_model.h" />
     <ClInclude Include="..\resource.h" />
