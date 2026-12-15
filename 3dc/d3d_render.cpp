@@ -10070,11 +10070,92 @@ static void DrawUnderwater(bool gunDrawn)
 	Underwater_Draw(surfacePicturesAreFromThisFrame ? toyDepthTexture : NULL, gunDrawn);
 }
 
+#ifndef USE_D3D9   // every other renderer (added 2026-12-15 for the AvP port)
+// The painted spot and cone through the seam (renderer.h), for a renderer that draws no surface pictures yet: OpenGL's, for now. With none, the
+// lamp is never a real light, adds no wall's own colour and has no wet glint, and the spot lights everything, as on a Direct3D card that can't
+// draw the pictures. Every number is worked out as DrawShoulderLamp works it out for Direct3D 9, below, and shaders/glsl/shoulderLamp.psh.glsl is
+// the same shader as shaders/shoulderLamp.psh.
+static void DrawShoulderLampThroughTheSeam()
+{
+	if (d3d.shoulderLampEffect == kNullEffectID || !d3d.orthoDecl)
+	{
+		return;
+	}
+
+	// The whole screen, the same corners as below
+	ORTHOVERTEX const corners[4] =
+	{
+		{ -1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 0.0f, 1.0f },
+		{ -1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 0.0f, 0.0f },
+		{  1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 1.0f },
+		{  1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 0.0f }
+	};
+
+	float const flicker = ShoulderLamp_Flicker(RenderSeam_FlickerSeconds());   // the wall clock, unless -renderfixedtime (render_seam.h)
+	float const strength = flicker * (CurrentVisionMode == VISION_MODE_IMAGEINTENSIFIER ? 0.4f : 1.0f);
+	float const wide = (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
+
+	// A network game keeps these as built, asked before any of them is sent, as below
+	if (AvP.Network != I_No_Network && ShoulderLamp_PutSpotBack())
+	{
+		LogString("lamp: this is a network game, so its size and strength are back as they were built");
+	}
+
+	float const aim[4] =
+	{
+		ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f,
+		(float)ShoulderLamp_ShoulderAcross() * wide, (float)ShoulderLamp_ShoulderDown()
+	};
+
+	float beam[4];
+	ShoulderLamp_PaintedBeam(aim[0], aim[1], wide, beam);
+
+	float middle[4];
+	ShoulderLamp_PaintedMiddle(aim[0], aim[1], wide, middle);
+	middle[2] = 1.0f;   // no pictures to say where a surface is, so the spot lights everything
+
+	float spot[4];
+	ShoulderLamp_SpotNumbers(spot);
+
+	// The game's numbers for the GLSL file's uniforms: their places in the order of their names, which that file lists
+	enum { kBeam = 0, kLamp = 1, kMiddle = 2, kSpot = 3, kSwing = 4 };
+
+	d3d.orthoDecl->Set();
+	d3d.effectSystem->SetActive(d3d.shoulderLampEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.shoulderLampEffect, 0, CONST_MATRIX, &d3d.matOrtho);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSwing, CONST_VECTOR4, aim);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kBeam, CONST_VECTOR4, beam);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kMiddle, CONST_VECTOR4, middle);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSpot, CONST_VECTOR4, spot);
+	ChangeZWriteEnable(ZWRITE_DISABLED);
+
+	// The two pictures it reads, left empty: an empty stage reads as black, and black adds nothing
+	R_StraightTakePictureOff(3);
+	R_StraightTakePictureOff(4);
+
+	// Brightened twice, then added, as below
+	float const brighten[4] = { strength, 0.0f, 0.0f, wide };
+
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kLamp, CONST_VECTOR4, brighten);
+	ChangeTranslucencyMode(TRANSLUCENCY_BRIGHTEN);
+	R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
+	R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
+
+	float const add[4] = { strength, 1.0f, 0.0f, wide };
+
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kLamp, CONST_VECTOR4, add);
+	ChangeTranslucencyMode(TRANSLUCENCY_GLOWING);
+	R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
+
+	ChangeZWriteEnable(ZWRITE_ENABLED);
+}
+#endif   // !USE_D3D9
+
 // The spot and the cone of the marine's shoulder lamp: see shoulder_lamp.h. When the lamp is a real light this frame, that's all drawn elsewhere, and there's nothing to do here, unless
 // LAMPLOOK asks for the painted spot over it. Everything about how this looks is in shaders/shoulderLamp.psh.
 static void DrawShoulderLamp()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9   // Direct3D 9's own; any other renderer draws it through the seam, with no surface pictures yet (DrawShoulderLampThroughTheSeam)
 	bool const isARealLight = ToyShadows_ShoulderLampIsChosen() && surfacePicturesAreFromThisFrame;
 
 	// LAMPLOOK 1 and 3 (shoulder_lamp.h; added 2026-11-11 by Melanikus (Third) for the AvP port): over the real light, the painted lamp too. 1 blends
@@ -10222,6 +10303,8 @@ static void DrawShoulderLamp()
 	}
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
+#else
+	DrawShoulderLampThroughTheSeam();
 #endif   // USE_D3D9
 }
 
