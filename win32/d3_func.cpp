@@ -1317,6 +1317,25 @@ void R_SetFov(uint32_t fov)
 	d3d.fieldOfView = fov;
 }
 
+// A strip of triangles from memory, with the layout given (renderer.h; added 2026-12-15 for the AvP port): the DrawPrimitiveUP the tall font
+// and the film called themselves (d3d_render.cpp), moved here with the layout's Set, so their callers are the same with any renderer
+bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_t triangles, uint32_t stride)
+{
+	if (!corners || triangles == 0 || stride == 0 || !decl.Set())
+	{
+		return false;
+	}
+
+	LastError = d3d.lpD3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, triangles, corners, stride);
+	if (FAILED(LastError))
+	{
+		LogDxError(LastError, __LINE__, kThisFile);
+		return false;
+	}
+
+	return true;
+}
+
 void R_ClearZBuffer()
 {
 	d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(0,0,0), 1.0f, 0);

@@ -8,19 +8,20 @@
 # - AVP_SOURCES_PORTABLE: built on Linux. They ask only for what the platform header and the types give. Their compile errors are the work list.
 # - AVP_SOURCES_WINDOWS_ONLY: not built on Linux. Each includes a Windows-only header (windows.h, winsock2.h, <io.h> ...), or is the Windows body of a platform
 #   interface (platform_time_win32.cpp), and waits for its step: files, time, threads, network, start.
-#   The sound and film files (MusicPlayer.cpp, openal_stream.cpp, BinkPlayback.cpp, SmackerPlayback.cpp) are here too: a headless run has no sound and no film,
-#   and posix/headless_media_posix.cpp and posix/headless_openal_posix.cpp stand in for them, saying so in every answer.
+#   The sound files (MusicPlayer.cpp, openal_stream.cpp) are here too: the Linux game has no sound yet, and posix/headless_media_posix.cpp (the music calls),
+#   posix/silent_stream_posix.cpp (a sound stream that takes the sound and plays none) and posix/headless_openal_posix.cpp stand in for them, saying so in every answer.
+#   The FILM files (FmvCutscenes.cpp, FmvPlayback.cpp, video/BinkPlayback.cpp, video/SmackerPlayback.cpp) are in the first list: the films play on Linux, silent.
 # - AVP_SOURCES_RENDERER_D3D: not built on Linux. They include Direct3D or the renderer's own headers, and wait for the renderer behind renderer.h (the null
 #   renderer for the headless game, then OpenGL).
 # - AVP_SOURCES_WINDOW_HEADLESS and AVP_SOURCES_WINDOW_X11: the Linux files of the game's window and input, one set for the program that has no window
 #   (avp_headless) and one for the program that has (avp_gl, X11 and GLX). Same rules as the next list.
 # - AVP_SOURCES_RENDERER_START: the renderer pieces every renderer but Direct3D 9 shares: the start-up and answers of the renderer that draws nothing
-#   (render_null.cpp, render_null_sky.cpp) and the view frustum (render_frustum.cpp). Both Linux programs link them, and so does the Windows OpenGL
+#   (render_null.cpp, render_null_sky.cpp), the view frustum (render_frustum.cpp), and the answers of the AvPx features they hold for now (render_held.cpp). Both Linux programs link them, and so does the Windows OpenGL
 #   program (win32/VS2026/AvPGL.vcxproj). Same rules as the next list.
 # - AVP_SOURCES_RENDERER_GL: the renderer that draws with OpenGL (3dc/render_gl.cpp and its pictures), built into avp_gl only. avp_headless has the renderer that
 #   draws nothing instead. The direct map view (3dc/render_gl_map_view.cpp, the proof before d3d_render.cpp could be built) is out of every list: it defines the frame function d3d_render.cpp now defines. It stays in the tree until its owner deletes it. Same rules as the next list.
 # - AVP_SOURCES_RENDERER_NULL: what only the renderer that draws nothing needs, built into avp_headless only (3dc/render_null_headless.cpp: its
-#   buffers, and what it sets straight on the card), which avp_gl has from the OpenGL renderer instead. Same rules as the next list.
+#   buffers, and what it sets straight on the card; 3dc/render_null_states.cpp: the record of the card's settings), which avp_gl has from the OpenGL renderer instead. Same rules as the next list.
 # - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/), and the renderer that draws
 #   nothing (3dc/render_null.cpp), which the headless game uses until the files above that wait for a renderer are built.
 #
@@ -30,6 +31,8 @@ set(AVP_SOURCES_PORTABLE
 	3dc/ConfigFile.cpp
 	3dc/FastFile.cpp
 	3dc/FileStream.cpp
+	3dc/FmvCutscenes.cpp
+	3dc/FmvPlayback.cpp
 	3dc/Fonts.cpp
 	3dc/IndexBuffer.cpp
 	3dc/MemoryStream.cpp
@@ -284,6 +287,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/relay_auto.cpp
 	3dc/relay_list_text.cpp
 	3dc/render_math.cpp
+	3dc/render_seam.cpp
 	3dc/render_start.cpp
 	3dc/servers_cfg.cpp
 	3dc/servers_cfg_file.cpp
@@ -302,6 +306,8 @@ set(AVP_SOURCES_PORTABLE
 	3dc/utilities.cpp
 	3dc/vdb.cpp
 	3dc/version.cpp
+	3dc/video/BinkPlayback.cpp
+	3dc/video/SmackerPlayback.cpp
 	3dc/view_keys.cpp
 	3dc/view_settings.cpp
 	3dc/win95/animation_chunk.cpp
@@ -344,8 +350,6 @@ set(AVP_SOURCES_PORTABLE
 )
 
 set(AVP_SOURCES_WINDOWS_ONLY
-	3dc/FmvCutscenes.cpp
-	3dc/FmvPlayback.cpp
 	3dc/MusicPlayer.cpp
 	3dc/avp/hudson_video_writer.cpp
 	3dc/avp/win95/mousecentreing.cpp
@@ -355,8 +359,6 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/net_server_key.cpp
 	3dc/relay_list.cpp
 	3dc/servers_yes_store.cpp
-	3dc/video/BinkPlayback.cpp
-	3dc/video/SmackerPlayback.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
 	win32/platform_debug_win32.cpp
@@ -370,7 +372,6 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/one_pixel_picture.cpp
 	3dc/pixel_lights.cpp
 	3dc/render_compare.cpp
-	3dc/render_seam.cpp
 	3dc/render_tripwire.cpp
 	3dc/shadow_debug.cpp
 	3dc/shadow_shoot.cpp
@@ -402,6 +403,7 @@ set(AVP_SOURCES_POSIX
 	posix/platform_relay_none.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp
+	posix/silent_stream_posix.cpp
 )
 
 set(AVP_SOURCES_WINDOW_HEADLESS
@@ -410,7 +412,6 @@ set(AVP_SOURCES_WINDOW_HEADLESS
 )
 
 set(AVP_SOURCES_WINDOW_X11
-	posix/platform_gl_readback.cpp
 	posix/platform_input_x11.cpp
 	posix/platform_window_x11.cpp
 	posix/platform_window_x11_game.cpp
@@ -418,17 +419,22 @@ set(AVP_SOURCES_WINDOW_X11
 
 set(AVP_SOURCES_RENDERER_START
 	3dc/render_frustum.cpp
+	3dc/render_held.cpp
+	3dc/render_no_d3d.cpp
 	3dc/render_null.cpp
 	3dc/render_null_sky.cpp
 )
 
 set(AVP_SOURCES_RENDERER_GL
 	3dc/gl_picture.cpp
+	3dc/platform_gl_readback.cpp
 	3dc/render_gl.cpp
 	3dc/render_gl_screen.cpp
+	3dc/render_gl_states.cpp
 	3dc/render_gl_textures.cpp
 )
 
 set(AVP_SOURCES_RENDERER_NULL
 	3dc/render_null_headless.cpp
+	3dc/render_null_states.cpp
 )

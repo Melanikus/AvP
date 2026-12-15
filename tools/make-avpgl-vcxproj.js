@@ -1,0 +1,217 @@
+// make-avpgl-vcxproj.js: makes win32/VS2026/AvPGL.vcxproj, the Windows program that draws with OpenGL, from AvP.vcxproj and cmake/avp_sources.cmake.
+// Written 2026-12-15 for the AvP port (the proof of "Windows with OpenGL").
+//
+//   node tools/make-avpgl-vcxproj.js            writes win32/VS2026/AvPGL.vcxproj
+//   node tools/make-avpgl-vcxproj.js --check    writes nothing; says whether the file in the repository is what this would write (exit 1 if not)
+//
+// WHY A SECOND PROJECT. AvP.vcxproj builds the game with Direct3D 9. The same game also builds on Linux with OpenGL, from the lists in
+// cmake/avp_sources.cmake. The Windows program with OpenGL is those same lists, with the Windows files that have no Linux twin (the window, DirectInput,
+// the time, the sound and film players) taken as they are. A project of its own leaves AvP.vcxproj, and the Direct3D program it makes, exactly as they
+// were. It is made, not written by hand, so that it cannot fall behind: when AvP.vcxproj or the lists change, run this again (tests/cmake_sources_test.cpp
+// fails until that is done).
+//
+// WHAT IT TAKES FROM AvP.vcxproj, line for line: every setting and every program it links, except
+//   - USE_D3D9 is not defined and USE_NULL_RENDERER is (the game's pictures, buffers and shaders are named by render_null_handles.h, not Direct3D's own),
+//   - d3d9.lib and d3dx9.lib are not linked,
+//   - the files of AVP_SOURCES_RENDERER_D3D are left out, and those of AVP_SOURCES_RENDERER_START and AVP_SOURCES_RENDERER_GL are put in (each in its place in
+//     the alphabet),
+//   - the output goes to Win32\<configuration>GL\ and the program is AvPxGL.exe, so the two programs never write over each other,
+//   - the steps that compile Direct3D's shaders and copy the shader compiler are not in it.
+//
+// WHAT IT READS AND WRITES, and nothing else: AvP.vcxproj and cmake/avp_sources.cmake, from the repository this file is in; it writes only its one project.
+const fs = require('fs');
+const path = require('path');
+
+const repo = path.resolve(__dirname, '..');
+const sourceProject = path.join(repo, 'win32', 'VS2026', 'AvP.vcxproj');
+const listsFile = path.join(repo, 'cmake', 'avp_sources.cmake');
+const outputProject = path.join(repo, 'win32', 'VS2026', 'AvPGL.vcxproj');
+
+const checking = process.argv.includes('--check');
+for (const argument of process.argv.slice(2)) {
+	if (argument !== '--check') {
+		throw new Error('the only word this takes is --check');
+	}
+}
+
+// ---- the lists
+function readLists() {
+	const text = fs.readFileSync(listsFile, 'latin1').replace(/\r\n/g, '\n');
+	const lists = {};
+	const pattern = /^set\((AVP_SOURCES_[A-Z0-9_]+)\n([\s\S]*?)^\)/gm;
+	let match;
+
+	while ((match = pattern.exec(text)) !== null) {
+		lists[match[1]] = match[2].split('\n').map((line) => line.trim()).filter((line) => line.length > 0);
+	}
+
+	return lists;
+}
+
+// A path of the lists as the project writes it: from win32/VS2026
+function projectPath(listPath) {
+	if (listPath.startsWith('win32/')) {
+		return '..\\' + listPath.slice('win32/'.length).replace(/\//g, '\\');
+	}
+
+	return '..\\..\\' + listPath.replace(/\//g, '\\');
+}
+
+function lowerCaseOrder(a, b) {
+	const x = a.toLowerCase();
+	const y = b.toLowerCase();
+	return x < y ? -1 : (x > y ? 1 : 0);
+}
+
+const lists = readLists();
+for (const name of ['AVP_SOURCES_PORTABLE', 'AVP_SOURCES_WINDOWS_ONLY', 'AVP_SOURCES_RENDERER_D3D', 'AVP_SOURCES_RENDERER_START', 'AVP_SOURCES_RENDERER_GL']) {
+	if (!lists[name] || lists[name].length === 0) {
+		throw new Error('cmake/avp_sources.cmake has no list ' + name);
+	}
+}
+
+// ---- the text of AvP.vcxproj, in LF while it is worked on
+let text = fs.readFileSync(sourceProject, 'utf8').replace(/\r\n/g, '\n');
+const hadBom = text.charCodeAt(0) === 0xFEFF;
+if (hadBom) {
+	text = text.slice(1);
+}
+
+function swapOnce(from, to) {
+	const parts = text.split(from);
+	if (parts.length !== 2) {
+		throw new Error('expected exactly one of: ' + from.slice(0, 90) + ' (found ' + (parts.length - 1) + ')');
+	}
+	text = parts[0] + to + parts[1];
+}
+
+function swapEvery(from, to, expected) {
+	const parts = text.split(from);
+	if (parts.length - 1 !== expected) {
+		throw new Error('expected ' + expected + ' of: ' + from.slice(0, 90) + ' (found ' + (parts.length - 1) + ')');
+	}
+	text = parts.join(to);
+}
+
+// the project's own name and place
+swapOnce('<ProjectGuid>{4BE3644E-61B5-4F5E-ACE0-F8A0844AB003}</ProjectGuid>', '<ProjectGuid>{7C2D9A41-5B6E-4E0F-A3D8-19F4B6E0C2A7}</ProjectGuid>');
+swapOnce('<RootNamespace>AvP</RootNamespace>', '<RootNamespace>AvPGL</RootNamespace>');
+swapEvery('$(ProjectDir)$(Platform)\\$(Configuration)\\', '$(ProjectDir)$(Platform)\\$(Configuration)GL\\', 4);
+swapOnce('<TargetName Condition="\'$(Configuration)|$(Platform)\'==\'Debug|Win32\'">debug_AvPx</TargetName>', '<TargetName Condition="\'$(Configuration)|$(Platform)\'==\'Debug|Win32\'">debug_AvPxGL</TargetName>');
+swapOnce('<TargetName Condition="\'$(Configuration)|$(Platform)\'==\'Release|Win32\'">AvPx</TargetName>', '<TargetName Condition="\'$(Configuration)|$(Platform)\'==\'Release|Win32\'">AvPxGL</TargetName>');
+
+// no Direct3D 9 in the game's own code; the names come from render_null_handles.h
+swapEvery('USE_D3D9;', 'USE_NULL_RENDERER;', 2);
+
+// no Direct3D 9 library to link
+const dependencyLines = text.split('\n').filter((line) => line.includes('<AdditionalDependencies>'));
+if (dependencyLines.length !== 2) {
+	throw new Error('expected two AdditionalDependencies lines, found ' + dependencyLines.length);
+}
+swapEvery('d3d9.lib;', '', 2);
+swapOnce('d3dx9d.lib;', '');
+swapOnce('d3dx9.lib;', '');
+
+// ---- the files
+function removeCompileItem(path) {
+	const lines = text.split('\n');
+	const open = '<ClCompile Include="' + path + '"';
+	const at = lines.findIndex((line) => line.trim().startsWith(open));
+	if (at < 0) {
+		throw new Error('AvP.vcxproj has no ClCompile ' + path);
+	}
+
+	let end = at;
+	if (!lines[at].trim().endsWith('/>')) {
+		while (!lines[end].trim().startsWith('</ClCompile>')) {
+			end++;
+		}
+	}
+
+	// a one-line comment right above an item belongs to it
+	let start = at;
+	if (start > 0 && /^\s*<!--.*-->\s*$/.test(lines[start - 1])) {
+		start--;
+	}
+
+	lines.splice(start, end - start + 1);
+	text = lines.join('\n');
+}
+
+function addCompileItem(path) {
+	const lines = text.split('\n');
+	if (lines.some((line) => line.trim().startsWith('<ClCompile Include="' + path + '"'))) {
+		throw new Error('AvP.vcxproj already has ClCompile ' + path);
+	}
+
+	const folder = path.slice(0, path.lastIndexOf('\\') + 1);
+	const same = [];
+	lines.forEach((line, index) => {
+		const found = /^\s*<ClCompile Include="([^"]+)"/.exec(line);
+		if (found && found[1].startsWith(folder) && found[1].indexOf('\\', folder.length) < 0) {
+			same.push({ index, path: found[1] });
+		}
+	});
+
+	if (same.length === 0) {
+		throw new Error('no ClCompile of the folder ' + folder + ' to put ' + path + ' beside');
+	}
+
+	const after = same.find((item) => lowerCaseOrder(item.path, path) > 0);
+	const at = after ? after.index : same[same.length - 1].index + 1;
+	lines.splice(at, 0, '    <ClCompile Include="' + path + '" />');
+	text = lines.join('\n');
+}
+
+for (const listPath of lists.AVP_SOURCES_RENDERER_D3D) {
+	removeCompileItem(projectPath(listPath));
+}
+
+for (const listPath of lists.AVP_SOURCES_RENDERER_START.concat(lists.AVP_SOURCES_RENDERER_GL)) {
+	addCompileItem(projectPath(listPath));
+}
+
+// ---- the shaders of Direct3D: the files listed for the editor, and the steps that compile them and copy the shader compiler
+{
+	const noneStart = text.indexOf('  <ItemGroup>\n    <None Include="..\\..\\shaders\\decal.psh" />');
+	if (noneStart < 0) {
+		throw new Error('the ItemGroup of the shader files was not found');
+	}
+	const noneEnd = text.indexOf('  </ItemGroup>\n', noneStart) + '  </ItemGroup>\n'.length;
+	text = text.slice(0, noneStart) + text.slice(noneEnd);
+
+	const tailStart = text.indexOf('  <!-- The game compiles its shaders every time it starts.');
+	const tailEnd = text.lastIndexOf('</Project>');
+	if (tailStart < 0 || tailEnd < tailStart) {
+		throw new Error('the steps for the shaders were not found');
+	}
+	text = text.slice(0, tailStart) + '  <!-- No steps for Direct3D\'s shaders here: this program has no Direct3D (tools/make-avpgl-vcxproj.js). -->\n' + text.slice(tailEnd);
+}
+
+// ---- a note at the top, so nobody edits the made file by hand
+swapOnce('<Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n',
+	'<Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n' +
+	'  <!-- MADE BY tools/make-avpgl-vcxproj.js from AvP.vcxproj and cmake/avp_sources.cmake. Do not edit it by hand: change those and run the tool again. It builds the\n' +
+	'       Windows program that draws with OpenGL (AvPxGL.exe); AvP.vcxproj builds the one with Direct3D 9. -->\n');
+
+const written = (hadBom ? '\uFEFF' : '') + text.replace(/\n/g, '\r\n');
+
+if (checking) {
+	let now = '';
+	try {
+		now = fs.readFileSync(outputProject, 'utf8');
+	} catch (error) {
+		now = '';
+	}
+
+	if (now === written) {
+		console.log('win32/VS2026/AvPGL.vcxproj is what the tool makes');
+		process.exit(0);
+	}
+
+	console.log('win32/VS2026/AvPGL.vcxproj is NOT what the tool makes: run node tools/make-avpgl-vcxproj.js');
+	process.exit(1);
+}
+
+fs.writeFileSync(outputProject, written, 'utf8');
+console.log('wrote ' + outputProject + ' (' + (written.match(/<ClCompile Include=/g) || []).length + ' compile units)');
