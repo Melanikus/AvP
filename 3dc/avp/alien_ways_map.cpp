@@ -1,4 +1,5 @@
 // See alien_ways_map.h. Written 2026-11-08 by Melanikus for the AvP port.
+// Modified 2026-12-15 by Melanikus for the AvP port: BoxOf rounds down without floor(), which costs about 139 cycles a call on 32-bit Linux.
 #include "alien_ways_map.h"
 
 #include <float.h>
@@ -12,6 +13,9 @@ namespace
 {
 	// The corners are sorted into boxes a metre on each side, so what's near an edge can be found without looking at every corner.
 	int const kBox = 1000;
+
+	// The furthest a box's number can be from 0 and still fit in KeyOf's 17 bits (see KeyOf)
+	double const kMostBoxNumber = 65536.0;
 
 	// Each edge is walked in steps of half a metre, and at each step the boxes within kAlienWaysTouch of it are looked in. Half a box, so no box
 	// an edge passes through is missed.
@@ -58,9 +62,23 @@ namespace
 	}
 
 	// Which box a number falls in. Rounded down, for numbers below 0 too.
+	//
+	// What keeps the number small enough to be an int. Only two places ask: a corner of a kept polygon (step 2 of BuildIt), and a point on an
+	// edge between two kept corners, moved kAlienWaysTouch either way (JoinEdge). Step 1 leaves out every polygon with a corner further out than
+	// kAlienWaysMostCoordinate (FarOut), so every box number here is within about 64,000 either side of 0. The number is still held to 65,536
+	// either side (the most KeyOf takes) before it becomes an int: a number too big for an int, or not a number at all, can't be turned into
+	// one, so if a new caller ever forgot the check it would get a wrong box, never undefined behaviour. The limit goes first in std::min,
+	// which gives back its first number when the other isn't a number.
+	//
+	// Why not floor(). On the 32-bit Linux game, floor() (glibc's) saves and restores the whole x87 floating-point state on every call: about
+	// 139 cycles. Joining a level's polygons up asks for 24 box numbers at each half-metre step along every edge, 20.6 million for the Colony,
+	// and those calls were most of its 1.5 seconds (measured 2026-12-15; the Windows game builds the same map in about 0.2 seconds). Cutting
+	// the fraction off and going one down when that went up (which only happens below 0) gives exactly the answer floor() gives.
 	int BoxOf(double v)
 	{
-		return static_cast<int>(floor(v / kBox));
+		double const q = std::max(-kMostBoxNumber, std::min(kMostBoxNumber, v / kBox));
+		int const cut = static_cast<int>(q);
+		return cut > q ? cut - 1 : cut;
 	}
 
 	// One box's key, from its three numbers. A kept corner is at most 64 km out and each box a metre, so each number is within 65,536 either side
