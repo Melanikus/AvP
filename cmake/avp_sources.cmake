@@ -282,6 +282,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/list_tem.cpp
 	3dc/win95/md5.c
 	3dc/win95/mishchnk.cpp
+	3dc/win95/our_mem.cpp
 	3dc/win95/plat_shp.cpp
 	3dc/win95/plspecfn.cpp
 	3dc/win95/videomodes.cpp
@@ -308,7 +309,6 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/video/BinkPlayback.cpp
 	3dc/video/SmackerPlayback.cpp
 	3dc/win95/avp_string.cpp
-	3dc/win95/our_mem.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
 	win32/platform_time_win32.cpp
