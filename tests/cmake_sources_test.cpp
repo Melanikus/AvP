@@ -157,7 +157,7 @@ int main()
 		posixThere = posixThere && there;
 	}
 
-	Check(lists.size() == 6, "and there are no other lists in it");
+	Check(lists.size() == 7, "and there are no other lists in it");
 
 	if (!allListsThere)
 	{
