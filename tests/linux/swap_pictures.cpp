@@ -11,6 +11,10 @@
 // The pictures are <folder>/swap-<number, 4 digits>.png, the first one on the first swap after the game has swapped for <seconds> seconds, the next <seconds> after, and so on. The folder must
 // exist. With the variable unset, or not understood, the library does nothing at all.
 //
+// THE SAME PLACE ON CHOSEN SWAPS (added 2026-12-15). With
+//   AVPX_SWAP_FRAMES=<folder>,<first swap>,<last swap>,<every this many>
+// the back buffer is written as <folder>/frame-<swap number, 5 digits>.png at each of those swaps, so two runs of a game that keeps a fixed time can be looked at the same frame, whatever time the machine took.
+//
 // THE PICTURES THE GAME DRAWS INTO (added 2026-12-15). The renderer's own pictures (the surface pictures: distance, normals, colour) are textures, never on the screen. With
 //   AVPX_SWAP_TEXTURES=<folder>,<swap number>
 // the library, at that swap of the buffers, asks OpenGL for every texture name from 1 to 4096 that is as big as the window and writes each as <folder>/tex-<swap>-<name>-<format>.png
@@ -33,6 +37,8 @@
 
 namespace
 {
+	std::string frameFolder;   // AVPX_SWAP_FRAMES: where the pictures of chosen swaps go; empty: the time-based ones go to folder
+	int framesFirst = 0, framesLast = 0, framesEvery = 0;
 	std::string textureFolder;
 	int textureSwap = 0;
 	int swaps = 0;
@@ -86,7 +92,18 @@ namespace
 		}
 	}
 
+	void TakeOneNamed(Display *display, GLXDrawable drawable, const char *name);
+
 	void TakeOne(Display *display, GLXDrawable drawable)
+	{
+		char name[64];
+
+		snprintf(name, sizeof(name), "/swap-%04d.png", taken);
+		TakeOneNamed(display, drawable, name);
+		taken++;
+	}
+
+	void TakeOneNamed(Display *display, GLXDrawable drawable, const char *name)
 	{
 		unsigned int width = 0, height = 0;
 
@@ -120,21 +137,16 @@ namespace
 			return;
 		}
 
-		char name[64];
-
-		snprintf(name, sizeof(name), "/swap-%04d.png", taken);
-
-		FILE *const file = fopen((folder + name).c_str(), "wb");
+		FILE *const file = fopen(((frameFolder.empty() ? folder : frameFolder) + name).c_str(), "wb");
 
 		if (file == NULL)
 		{
-			fprintf(stderr, "[swap pictures] %s can't be written\n", (folder + name).c_str());
+			fprintf(stderr, "[swap pictures] %s can't be written\n", name);
 			return;
 		}
 
 		fwrite(png.data(), 1, png.size(), file);
 		fclose(file);
-		taken++;
 	}
 }
 
@@ -327,7 +339,54 @@ extern "C" void glXSwapBuffers(Display *display, GLXDrawable drawable)
 		}
 	}
 
+	if (framesEvery == 0 && frameFolder.empty())
+	{
+		char const *const text = getenv("AVPX_SWAP_FRAMES");
+
+		if (text)
+		{
+			std::string const all = text;
+			size_t const a = all.find(','), b = a == std::string::npos ? a : all.find(',', a + 1), c = b == std::string::npos ? b : all.find(',', b + 1);
+
+			if (c != std::string::npos)
+			{
+				frameFolder = all.substr(0, a);
+				framesFirst = atoi(all.substr(a + 1, b - a - 1).c_str());
+				framesLast = atoi(all.substr(b + 1, c - b - 1).c_str());
+				framesEvery = atoi(all.substr(c + 1).c_str());
+			}
+
+			if (frameFolder.empty() || framesEvery < 1 || framesFirst < 1 || framesLast < framesFirst)
+			{
+				fprintf(stderr, "[swap pictures] AVPX_SWAP_FRAMES is not <folder>,<first>,<last>,<every>: no pictures of chosen swaps\n");
+				frameFolder.clear();
+				framesEvery = -1;
+			}
+		}
+		else
+		{
+			framesEvery = -1;
+		}
+	}
+
 	swaps++;
+
+	if (framesEvery > 0 && swaps >= framesFirst && swaps <= framesLast && (swaps - framesFirst) % framesEvery == 0)
+	{
+		char name[64];
+
+		snprintf(name, sizeof(name), "/frame-%05d.png", swaps);
+
+		unsigned int w = 0, h = 0;
+
+		glXQueryDrawable(display, drawable, GLX_WIDTH, &w);
+		glXQueryDrawable(display, drawable, GLX_HEIGHT, &h);
+
+		if (w > 0 && h > 0)
+		{
+			TakeOneNamed(display, drawable, name);
+		}
+	}
 
 	if (!textureFolder.empty() && !texturesDone && swaps == textureSwap)
 	{
