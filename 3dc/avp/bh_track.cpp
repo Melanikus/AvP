@@ -680,6 +680,7 @@ typedef struct track_object_save_block
 	DAMAGEBLOCK SBDamageBlock;
 
 }TRACK_OBJECT_SAVE_BLOCK;
+static_assert(sizeof(TRACK_OBJECT_SAVE_BLOCK) == 48, "TRACK_OBJECT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

@@ -506,6 +506,7 @@ typedef struct
 	VECTORCH LinImpulse;
 	VECTORCH Pointing;
 } THROWN_STAFF_SAVE_BLOCK;
+static_assert(sizeof(THROWN_STAFF_SAVE_BLOCK) == 136, "THROWN_STAFF_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 void SaveStrategy_ThrownStaff(STRATEGYBLOCK *sbPtr)
 {

@@ -283,6 +283,7 @@ typedef struct switch_door_save_block
 	int ObMorphSpeed;
 
 }SWITCH_DOOR_SAVE_BLOCK;
+static_assert(sizeof(SWITCH_DOOR_SAVE_BLOCK) == 44, "SWITCH_DOOR_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
 

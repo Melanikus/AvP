@@ -49,6 +49,7 @@ typedef struct track_save_block
 	int end_sound_time_left;
 	
 }TRACK_SAVE_BLOCK;
+static_assert(sizeof(TRACK_SAVE_BLOCK) == 36, "TRACK_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

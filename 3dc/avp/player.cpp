@@ -1963,6 +1963,7 @@ typedef struct player_save_block
 	DAMAGEBLOCK SBDamageBlock;
 
 }PLAYER_SAVE_BLOCK;
+static_assert(sizeof(PLAYER_SAVE_BLOCK) == (sizeof(void *) == 4 ? 2372 : 3512), "PLAYER_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

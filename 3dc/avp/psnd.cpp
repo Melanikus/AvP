@@ -740,6 +740,7 @@ typedef struct sound_save_block
 	SOUND3DDATA threedeedata;
 	int position;
 }SOUND_SAVE_BLOCK;
+static_assert(sizeof(SOUND_SAVE_BLOCK) == 68, "SOUND_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

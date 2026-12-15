@@ -888,6 +888,7 @@ typedef struct corpse_save_block
 	DAMAGEBLOCK SBDamageBlock;
 	DYNAMICSBLOCK dynamics;
 }CORPSE_SAVE_BLOCK;
+static_assert(sizeof(CORPSE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 432 : 440), "CORPSE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 
 

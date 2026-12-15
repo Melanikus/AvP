@@ -820,6 +820,7 @@ typedef struct platform_lift_save_block
 	
 
 }PLATFORM_LIFT_SAVE_BLOCK;
+static_assert(sizeof(PLATFORM_LIFT_SAVE_BLOCK) == (sizeof(void *) == 4 ? 364 : 376), "PLATFORM_LIFT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

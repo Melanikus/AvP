@@ -553,6 +553,7 @@ typedef struct light_fx_save_block
 	signed long time_to_next_flicker_state;
 
 }LIGHT_FX_SAVE_BLOCK;
+static_assert(sizeof(LIGHT_FX_SAVE_BLOCK) == (sizeof(void *) == 4 ? 40 : 56), "LIGHT_FX_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

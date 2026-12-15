@@ -1105,6 +1105,7 @@ typedef struct decal_save_block_header
 
 	//followed by array of decals
 }DECAL_SAVE_BLOCK_HEADER;
+static_assert(sizeof(DECAL_SAVE_BLOCK_HEADER) == 12, "DECAL_SAVE_BLOCK_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 // THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a saved decal's corners and middle are places,
 // and its directions are distances, each held to the level
