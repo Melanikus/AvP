@@ -2,6 +2,7 @@
 #define _kshape_h_ 1
 
 #include "particle.h"
+#include "renderStates.h"   // TRANSLUCENCY_TYPE: an enum has to be declared before a member can be of it (added 2026-12-15 for the AvP port)
 
 typedef struct
 {
