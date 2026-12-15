@@ -12,6 +12,8 @@
 #   and posix/headless_media_posix.cpp and posix/headless_openal_posix.cpp stand in for them, saying so in every answer.
 # - AVP_SOURCES_RENDERER_D3D: not built on Linux. They include Direct3D or the renderer's own headers, and wait for the renderer behind renderer.h (the null
 #   renderer for the headless game, then OpenGL).
+# - AVP_SOURCES_WINDOW_HEADLESS and AVP_SOURCES_WINDOW_X11: the Linux files of the game's window and input, one set for the program that has no window
+#   (avp_headless) and one for the program that has (avp_gl, X11 and GLX). Same rules as the next list.
 # - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/), and the renderer that draws
 #   nothing (3dc/render_null.cpp), which the headless game uses until the files above that wait for a renderer are built.
 #
@@ -388,9 +390,18 @@ set(AVP_SOURCES_POSIX
 	posix/platform_crypto_none.cpp
 	posix/platform_debug_posix.cpp
 	posix/platform_enet_none.cpp
-	posix/platform_input_headless.cpp
 	posix/platform_relay_none.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp
+)
+
+set(AVP_SOURCES_WINDOW_HEADLESS
+	posix/platform_input_headless.cpp
 	posix/platform_window_posix.cpp
+)
+
+set(AVP_SOURCES_WINDOW_X11
+	posix/platform_input_x11.cpp
+	posix/platform_window_x11.cpp
+	posix/platform_window_x11_game.cpp
 )
