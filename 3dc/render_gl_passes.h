@@ -26,8 +26,13 @@ bool RenderGL_SetVertexIntRegisters(uint32_t first, const int *values, uint32_t 
 bool RenderGL_SetPixelIntRegisters(uint32_t first, const int *values, uint32_t count);
 
 // Reads this OpenGL texture on a stage, from the next draw on, in place of the game's own picture there: smooth or point sampled, clamped at its
-// edges or repeated. False, and nothing changed, for a stage the renderer hasn't got (8: 0 to 7). picture 0 reads as no picture.
+// edges or repeated. False, and nothing changed, for a stage the renderer hasn't got (16: 0 to 15; a stage past the game's own 8 reads only a
+// picture set here). picture 0 reads as no picture.
 bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth, bool clamped);
+
+// The same, with the picture repeated across and held at its top and bottom edges (Direct3D's ADDRESSU WRAP with ADDRESSV CLAMP: a black hole's
+// gas, round its disc and across it; a sky body and its clouds, round its globe). Added 2026-12-15 for the AvP port.
+bool RenderGL_SetStagePictureHeldDown(uint32_t stage, unsigned int picture, bool smooth);
 
 // The game's own picture on this stage is read through its smaller copies, blended (Direct3D's MIPFILTER_LINEAR), from the next draw on, smooth or point sampled as the stage's filtering says;
 // false puts it back to the biggest copy only, as every stage starts. Only for a picture that has all its copies down to one texel (a relief map).
