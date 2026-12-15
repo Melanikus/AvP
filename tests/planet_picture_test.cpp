@@ -620,7 +620,7 @@ static void CheckTheCopies()
 
 static std::string testFolder;
 
-static void WriteFile(std::string const &name, Bytes const &bytes)
+static void WritePictureBytes(std::string const &name, Bytes const &bytes)
 {
 	FILE *file = fopen(("graphics/AvPx/planets/" + name).c_str(), "wb");
 
@@ -680,7 +680,7 @@ static void CheckTheLoader()
 
 	StartAgain();
 	Bytes const moon = GoodWrap(32);
-	WriteFile("m1.dds", moon);
+	WritePictureBytes("m1.dds", moon);
 
 	texID_t const first = planetPictures.For(&Field("m1")[0]);
 	Check(first != MISSING_TEXTURE && ArrivedWhole(first, moon), "a good 32 x 16 arrives byte for byte in each of its 6 copies, at the card's pitch, with nothing past a row");
@@ -692,7 +692,7 @@ static void CheckTheLoader()
 	int const looked = filesLookedFor;
 	Check(planetPictures.For(&Field("m1")[0]) == first && pictures.size() == 1 && filesLookedFor == looked && locks == 6, "asked again: the same picture, with nothing looked for or read");
 
-	WriteFile("p5.dds", GoodWrap(2048));
+	WritePictureBytes("p5.dds", GoodWrap(2048));
 	texID_t const largest = planetPictures.For(&Field("p5")[0]);
 	Check(largest != MISSING_TEXTURE && largest != first && ArrivedWhole(largest, GoodWrap(2048)), "a good 2048 x 1024 arrives whole too");
 
@@ -702,12 +702,12 @@ static void CheckTheLoader()
 
 	// the refusals, each said once, with nothing left on the card
 	StartAgain();
-	WriteFile("p1.dds", [] { Bytes file = GoodWrap(32); memcpy(&file[84], "DXT1", 4); return file; }());
+	WritePictureBytes("p1.dds", [] { Bytes file = GoodWrap(32); memcpy(&file[84], "DXT1", 4); return file; }());
 	Bytes tooLong = GoodWrap(2048);
 	tooLong.push_back(0);
-	WriteFile("p2.dds", tooLong);
-	WriteFile("m2.dds", Bytes());
-	WriteFile("m3.dds", GoodDds(64));
+	WritePictureBytes("p2.dds", tooLong);
+	WritePictureBytes("m2.dds", Bytes());
+	WritePictureBytes("m3.dds", GoodDds(64));
 
 	for (int time = 0; time < 3; time++)
 	{
@@ -850,7 +850,7 @@ static void CheckTheSecondFolder()
 	Check(filesLookedFor == 1 && errorsAFileWouldWrite == 0, "the game's folder looked in once, and no error a missing file writes");
 
 	// BOTH: the game's folder's copy, as before
-	WriteFile("p4.dds", gameCopy);
+	WritePictureBytes("p4.dds", gameCopy);
 	StartAgain();
 	texID_t const game = planetPictures.For(&Field("p4")[0]);
 	Check(game != MISSING_TEXTURE && ArrivedWhole(game, gameCopy) && PictureFor(game).width == 8, "both there: the game's folder's copy, the 8 x 4, not the editor's 16 x 8");
