@@ -139,18 +139,32 @@ static void TestTheLine()
 	parts.blocks = 37;
 
 	char expected[256] = { 0 };
-	snprintf(expected, sizeof(expected) - 1, "sim checksum: frame 120 all %016llx positions 0123456789abcdef health 0000000000000001 behaviour "
+	snprintf(expected, sizeof(expected) - 1, "sim checksum: frame 120 level genshd1 all %016llx positions 0123456789abcdef health 0000000000000001 behaviour "
 		"ffffffffffffffff random 0000000000000000 blocks 37", (unsigned long long)SimChecksum_All(parts));
 
 	char line[256] = { 0 };
-	int const written = SimChecksum_Line(line, sizeof(line), 120, parts);
+	int const written = SimChecksum_Line(line, sizeof(line), 120, "genshd1", parts);
 	Check(written > 0 && (size_t)written == strlen(expected) && strcmp(line, expected) == 0,
-		"one line: the frame, \"all\", then each part, 16 hex digits each, and the count");
+		"one line: the frame, the level, \"all\", then each part, 16 hex digits each, and the count");
 
 	char small[40];
 	memset(small, 'x', sizeof(small));
-	Check(SimChecksum_Line(small, sizeof(small), 120, parts) == 0 && small[0] == 0, "a line that doesn't fit gives back 0, and an empty line");
-	Check(SimChecksum_Line(0, 100, 120, parts) == 0 && SimChecksum_Line(line, 0, 120, parts) == 0, "nowhere to write: 0");
+	Check(SimChecksum_Line(small, sizeof(small), 120, "genshd1", parts) == 0 && small[0] == 0, "a line that doesn't fit gives back 0, and an empty line");
+	Check(SimChecksum_Line(0, 100, 120, "genshd1", parts) == 0 && SimChecksum_Line(line, 0, 120, "genshd1", parts) == 0, "nowhere to write: 0");
+
+	// The level's word: one word whatever the name holds, the same on Windows and Linux (Modified 2026-12-15 for the AvP port)
+	char word[64];
+	SimChecksum_LevelWord(word, sizeof(word), "Custom\\My Map\n2.rif");
+	Check(strcmp(word, "Custom/My_Map_2.rif") == 0, "the level's word: a \\ becomes /, a space or a line end becomes _");
+	SimChecksum_LevelWord(word, sizeof(word), 0);
+	Check(strcmp(word, "none") == 0, "no level: none");
+	SimChecksum_LevelWord(word, sizeof(word), "");
+	Check(strcmp(word, "none") == 0, "an empty level name: none");
+	std::string const longName(200, 'a');
+	SimChecksum_LevelWord(word, sizeof(word), longName.c_str());
+	Check(strlen(word) == 63, "a long name is cut at 63 letters");
+	SimChecksum_Line(line, sizeof(line), 30, "Custom\\My Map\n2.rif", parts);
+	Check(strchr(line, '\n') == 0 && strstr(line, " level Custom/My_Map_2.rif all ") != 0, "a hostile name can't split the line");
 }
 
 // 4. The game: once a frame, right after its rules; the world read, never changed but by the control; -dev only

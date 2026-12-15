@@ -1,5 +1,6 @@
 // THE SIM'S CHECKSUM: one number for the world as the game's own rules left it this frame, written to the log every N frames, so that two
-// runs can be compared frame by frame without a picture. Added 2026-12-03 for the AvP port.
+// runs can be compared frame by frame without a picture. Added 2026-12-03 for the AvP port. Modified 2026-12-15 for the AvP port: the
+// line names the level too, so runs of many levels, on Windows and on Linux, are compared by frame, level and value.
 //
 // WHY: the game's simulation (what moves, what's hurt, what each creature has decided, the random numbers) should depend only on the
 // level, the frame times and the input, never on how or whether the world is drawn. Two runs of the same level with the same fixed frame
@@ -8,7 +9,7 @@
 //
 // THE SWITCHES (with -dev only):
 //   -simchecksum=N   every N frames, the log gets one line (SimChecksum_Line):
-//                    "sim checksum: frame 120 all 0123456789abcdef positions ... health ... behaviour ... random ... blocks 37"
+//                    "sim checksum: frame 120 level genshd1 all 0123456789abcdef positions ... health ... behaviour ... random ... blocks 37"
 //                    The frame is GlobalFrameCounter, the same number the render seam's screens are named by.
 //   -simnudge=F      THE CONTROL: at frame F, one creature (the first one in the list of active things that isn't the player and has a
 //                    body that moves) is moved 1 mm along x, after the frame's rules have run. A checksum that can't see that can't see
@@ -110,16 +111,50 @@ inline uint64_t SimChecksum_All(const SimChecksumParts &parts)
 	return SimChecksum_AddNumber(sum, parts.blocks);
 }
 
-// The log's line for one frame, into out (at most room bytes, always ended). Gives back how many letters it wrote, or 0 if it didn't fit.
-inline int SimChecksum_Line(char *out, size_t room, int frame, const SimChecksumParts &parts)
+// The level's name as one word for the line, into out (room bytes, at least 5; always ended): its letters, digits and _ . - / as they
+// are, a \ as a /, anything else as a _, and at most 63 of them; with no name, "none". A level's name can come from a file (a custom
+// map's), so nothing in it may split the line or start another one; and the \ becomes a / so a Windows run and a Linux run write the
+// same word for the same level.
+inline void SimChecksum_LevelWord(char *out, size_t room, const char *level)
+{
+	if (!out || room < 5)
+	{
+		return;
+	}
+
+	size_t used = 0;
+
+	for (const char *at = level; at && *at && used < 63 && used + 1 < room; at++)
+	{
+		char const c = *at;
+		bool const plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' ||
+			c == '/';
+		out[used++] = plain ? c : (c == '\\' ? '/' : '_');
+	}
+
+	if (used == 0)
+	{
+		snprintf(out, room, "none");
+		return;
+	}
+
+	out[used] = 0;
+}
+
+// The log's line for one frame of a level, into out (at most room bytes, always ended). Gives back how many letters it wrote, or 0 if it
+// didn't fit. The level is the name the game loaded it by (LevelName); SimChecksum_LevelWord says how it's written.
+inline int SimChecksum_Line(char *out, size_t room, int frame, const char *level, const SimChecksumParts &parts)
 {
 	if (!out || room == 0)
 	{
 		return 0;
 	}
 
-	int const written = snprintf(out, room, "sim checksum: frame %d all %016llx positions %016llx health %016llx behaviour %016llx random %016llx blocks %d",
-		frame, (unsigned long long)SimChecksum_All(parts), (unsigned long long)parts.positions, (unsigned long long)parts.health,
+	char word[64];
+	SimChecksum_LevelWord(word, sizeof(word), level);
+
+	int const written = snprintf(out, room, "sim checksum: frame %d level %s all %016llx positions %016llx health %016llx behaviour %016llx random %016llx blocks %d",
+		frame, word, (unsigned long long)SimChecksum_All(parts), (unsigned long long)parts.positions, (unsigned long long)parts.health,
 		(unsigned long long)parts.behaviour, (unsigned long long)parts.random, parts.blocks);
 
 	if (written < 0 || (size_t)written >= room)

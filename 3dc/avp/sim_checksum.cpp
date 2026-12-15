@@ -19,6 +19,7 @@
 #include <string>
 
 extern int GlobalFrameCounter;
+extern char LevelName[];   // winmain.cpp: the level being played, by the name it was loaded by
 extern int CurrentLightAtPlayer;   // player.cpp: the light at the player, worked out in the tick
 
 int SimChecksum_Every = 0;
@@ -165,7 +166,7 @@ void SimChecksum_Frame(void)
 
 	char line[256] = { 0 };
 
-	if (SimChecksum_Line(line, sizeof(line), GlobalFrameCounter, SumTheWorld()) > 0)
+	if (SimChecksum_Line(line, sizeof(line), GlobalFrameCounter, LevelName, SumTheWorld()) > 0)
 	{
 		LogString(line);
 	}
