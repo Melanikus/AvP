@@ -383,6 +383,7 @@ set(AVP_SOURCES_POSIX
 	posix/os_compat_posix.cpp
 	posix/platform_crypto_none.cpp
 	posix/platform_debug_posix.cpp
+	posix/platform_enet_none.cpp
 	posix/platform_input_headless.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp
