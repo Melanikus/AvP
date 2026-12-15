@@ -113,7 +113,7 @@ Environment_Data_Header_Chunk::Environment_Data_Header_Chunk (Chunk_With_Childre
 
 BOOL Environment_Data_Header_Chunk::output_chunk (HANDLE & hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 

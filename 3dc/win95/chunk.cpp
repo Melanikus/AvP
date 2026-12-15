@@ -338,7 +338,7 @@ Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
 
 BOOL Chunk::output_chunk (HANDLE & hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
