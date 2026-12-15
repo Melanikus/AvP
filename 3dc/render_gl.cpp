@@ -1756,8 +1756,11 @@ void R_StraightSetFiltering(uint32_t, enum FILTERING_MODE_ID)   // Direct3D: the
 {
 }
 
-void R_StraightTakePictureOff(uint32_t)   // Direct3D: no picture on the stage
+// Direct3D: no picture on the stage. Here the stage's record is all a draw binds, so the record is emptied, and the next R_SetTexture on the stage
+// gives its picture again. An empty stage reads as black. (Given its body 2026-12-15 for the AvP port: the shoulder lamp empties stages 3 and 4.)
+void R_StraightTakePictureOff(uint32_t stage)
 {
+	R_ForgetTexture(stage);
 }
 
 void R_StraightSetTint(uint32_t)   // Direct3D: the texture factor, the colour of the editor's tint pass
