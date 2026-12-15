@@ -15,10 +15,16 @@
 // STRAIGHT TO THE CARD (renderer.h's R_Straight* and R_SetPlainPicture). The Direct3D 9 renderer sets these on the card at once; with
 // -renderheadless the stand-in device refuses each one, and nothing changes. So here they change nothing, and the plain picture is never made.
 //
+// THE SCREEN AS A WHOLE (ColourFillBackBuffer, CreateScreenShotImage and the video modes). A run with no screen has no picture to fill or to save and no adapter with
+// sizes to list, so, as with -renderheadless on Windows (win32/d3_func.cpp): the fill does nothing, a screenshot says in the log that there is no picture to take, and the
+// list of sizes is empty: no size to choose, the name of the card is empty and choosing a size says there is none. (render_gl_screen.cpp has the real ones, for avp_gl.)
+//
 // The OpenGL renderer (render_gl.cpp, render_gl_textures.cpp) has its own of all of these for avp_gl. This file is only built into avp_headless
 // (cmake/avp_sources.cmake, AVP_SOURCES_RENDERER_NULL); the Windows game builds its Direct3D 9 renderer instead.
 
 #include "renderer.h"
+#include "console.h"
+#include "logstring.h"
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
@@ -142,4 +148,47 @@ void R_StraightDrawLines(bool)
 bool R_SetPlainPicture(uint32_t)
 {
 	return false;
+}
+
+// ---- THE SCREEN AS A WHOLE (render_gl_screen.cpp is the OpenGL renderer's) ----
+
+void ColourFillBackBuffer(int)
+{
+}
+
+void CreateScreenShotImage()
+{
+	LogErrorString("Couldn't make a screenshot: a run with no screen has no picture to take");
+}
+
+uint32_t R_GetNumVideoModes()
+{
+	return 0;
+}
+
+void R_NextVideoMode()
+{
+}
+
+void R_PreviousVideoMode()
+{
+}
+
+std::string& R_GetVideoModeDescription()
+{
+	static std::string none = "no display mode";
+
+	return none;
+}
+
+char* R_GetDeviceName()
+{
+	static char none[1] = { 0 };
+
+	return none;
+}
+
+void R_SetCurrentVideoMode()
+{
+	Con_PrintError("No display mode to change to: a run with no screen lists none");
 }
