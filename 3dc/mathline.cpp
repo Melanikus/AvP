@@ -423,7 +423,7 @@ int WideMulNarrowDiv(int a, int b, int c)
 // to the left (mathline.cpp:346), which a number below 0 can't be; a range of 0 or less gives 0, as such
 // a light reaches nothing. Held, it's at most 2^31 - 1, and it's held only for a range under
 // brightness / 32768. What every user does with it then, MUL_FIXED(range - distance, it) (kshape.cpp:1706,
-// 1808, 1893, 2000, 2176, 2376, 2575; pixel_lights.cpp:1302), still comes to no more than the brightness,
+// 1808, 1893, 2000, 2176, 2376, 2575; PixelLights_LightSeeThroughCorner, kshape.cpp), still comes to no more than the brightness,
 // as it does when it isn't held. Used at view.cpp:849, lighting.cpp:613 and kshape.cpp:6452. (Written
 // 2026-11-14 for the AvP port; brought over 2026-12-12.)
 int BrightnessOverRangeHeld(int brightness, int range)
@@ -459,8 +459,8 @@ static int const LightSumMost = 1 << 24;
 //     >> 8, or >> 10 for the glow (2218, 2242; 2440, 2464; 2621, 2645), each with one more >> 1, or >> 2
 //     for the glow, when the object is on fire (2208, 2408, 2607): 2^20 - 1 at most
 //   kshape.cpp:5923 (a point's intensity): held to ONE_FIXED (5929)
-//   pixel_lights.cpp:1315-1317, 1321-1323: added to a colour of 255 at most after >> 8, or >> 10 for the
-//     glow (1327-1332): 262,143 at most
+//   kshape.cpp, PixelLights_LightSeeThroughCorner (pixel_lights.cpp's until 2026-12-15), its six: added to a
+//     colour of 255 at most after >> 8, or >> 10 for the glow: 262,143 at most
 // A share below 0, which none of them gives, would be held at 0 too. (Written 2026-11-14 for the AvP
 // port; brought over 2026-12-12.)
 int LightSumHeld(int sum, int share)

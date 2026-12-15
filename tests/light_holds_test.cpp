@@ -131,9 +131,10 @@ static void TestEveryPlaceUsesThem()
 
 	Check(!kshape.empty() && !pixels.empty() && !view.empty() && !lighting.empty(), "the four files that light things are read");
 
-	// Every share added up: 24 in the vertex lighting, a pixel's intensity, and 6 in the per-pixel lights
-	Check(Count(kshape, "= LightSumHeld(") == 25, "kshape.cpp adds every light's share through LightSumHeld, 25 places");
-	Check(Count(pixels, "= LightSumHeld(") == 6, "pixel_lights.cpp adds every light's share through LightSumHeld, 6 places");
+	// Every share added up: 24 in the vertex lighting, a pixel's intensity, and 6 for the lights a see-through corner gets back from the
+	// per-pixel lights (PixelLights_LightSeeThroughCorner, in kshape.cpp since 2026-12-15, before that in pixel_lights.cpp)
+	Check(Count(kshape, "= LightSumHeld(") == 31, "kshape.cpp adds every light's share through LightSumHeld, 31 places");
+	Check(Count(pixels, "= LightSumHeld(") == 0, "pixel_lights.cpp adds none itself: its 6 are kshape.cpp's now");
 
 	char const * const plainSums[] = { " += idot;", " += r;", " += g;", " += b;", "intensity += " };
 
