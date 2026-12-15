@@ -414,4 +414,5 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/gl_picture.cpp
 	3dc/render_gl.cpp
 	3dc/render_gl_map_view.cpp
+	3dc/render_gl_textures.cpp
 )
