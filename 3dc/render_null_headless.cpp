@@ -1036,3 +1036,7 @@ bool RenderGL_SetVertexRegisters(uint32_t, const float *, uint32_t)
 {
 	return false;
 }
+
+void RenderGL_SetStageReadsSmallerCopies(uint32_t, bool)
+{
+}

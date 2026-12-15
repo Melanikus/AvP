@@ -29,6 +29,10 @@ bool RenderGL_SetPixelIntRegisters(uint32_t first, const int *values, uint32_t c
 // edges or repeated. False, and nothing changed, for a stage the renderer hasn't got (8: 0 to 7). picture 0 reads as no picture.
 bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth, bool clamped);
 
+// The game's own picture on this stage is read through its smaller copies, blended (Direct3D's MIPFILTER_LINEAR), from the next draw on, smooth or point sampled as the stage's filtering says;
+// false puts it back to the biggest copy only, as every stage starts. Only for a picture that has all its copies down to one texel (a relief map).
+void RenderGL_SetStageReadsSmallerCopies(uint32_t stage, bool on);
+
 // The stage reads the game's own picture again (R_StraightTakePictureOff does this too, and every frame starts with no stage taken over)
 void RenderGL_TakeStagePictureOff(uint32_t stage);
 

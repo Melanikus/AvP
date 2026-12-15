@@ -16028,6 +16028,7 @@ static void DrawSolidsWithHeights()
 	SurfacePictures_SetReliefConstants(NULL, worldAxes, true);
 
 	R_StraightSetFiltering(2, FILTERING_BILINEAR_ON);
+	RenderGL_SetStageReadsSmallerCopies(2, true);   // as Direct3D 9 sets the depth map's MIPFILTER above
 
 	SurfaceNormals_UseList();
 	SurfaceNormals_UseTangents();
@@ -16036,6 +16037,7 @@ static void DrawSolidsWithHeights()
 
 	SurfaceNormals_StopUsingTangents();
 	SurfaceNormals_StopUsingList();
+	RenderGL_SetStageReadsSmallerCopies(2, false);
 #endif   // USE_D3D9
 }
 

@@ -422,6 +422,10 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *w
 		R_StraightSetFiltering(2, FILTERING_BILINEAR_ON);
 	}
 
+	// As Direct3D 9's SurfacePictures_Draw does: a hand-made map's smaller copies blended, the normal map's (stage 1) and the depth map's (stage 2, when walking)
+	RenderGL_SetStageReadsSmallerCopies(1, withRelief);
+	RenderGL_SetStageReadsSmallerCopies(2, march);
+
 	// 4. the game's list drawn again with the surface layout (with the tangents of the polygons too, for relief), and everything given back
 	if (withRelief)
 	{
@@ -435,6 +439,8 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *w
 	}
 
 	SurfaceNormals_StopUsingList();
+	RenderGL_SetStageReadsSmallerCopies(1, false);
+	RenderGL_SetStageReadsSmallerCopies(2, false);
 	GLTarget_BindScreen();
 	PutBack(saved);
 	drawsDone++;

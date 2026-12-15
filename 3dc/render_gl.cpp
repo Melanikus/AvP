@@ -1552,8 +1552,13 @@ namespace
 	StagePicture stagePictures[kMostStages] = {};
 
 	// The four ways a picture is read: smooth or not, wrapped or clamped at its edges. Direct3D's renderer never uses the smaller copies (it sets
-	// no MIPFILTER), so neither does this.
+	// no MIPFILTER), so neither does this, except where a pass asks for them (RenderGL_SetStageReadsSmallerCopies: the relief's depth map).
 	GLuint samplers[2][2] = { { 0, 0 }, { 0, 0 } };
+
+	// The same, smooth, with the smaller copies blended as the picture has them (Direct3D's MIPFILTER_LINEAR). Only for a picture that has them all down
+	// to one texel, as a relief map and the flat picture that stands in for one do: a card reads any other as no picture at all.
+	GLuint smallerCopiesSamplers[2][2] = { { 0, 0 }, { 0, 0 } };
+	bool stageReadsSmallerCopies[kMostStages] = {};
 
 	void MakeTheSamplers()
 	{
@@ -1569,6 +1574,22 @@ namespace
 
 				gl.SamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, filter);
 				gl.SamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, filter);
+				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_S, edge);
+				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_T, edge);
+			}
+		}
+
+		for (int smooth = 0; smooth < 2; smooth++)
+		{
+			for (int clamped = 0; clamped < 2; clamped++)
+			{
+				GLuint &sampler = smallerCopiesSamplers[smooth][clamped];
+				gl.GenSamplers(1, &sampler);
+
+				GLint const edge = clamped ? GL_CLAMP_TO_EDGE : GL_REPEAT;
+
+				gl.SamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR);
+				gl.SamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
 				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_S, edge);
 				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_T, edge);
 			}
@@ -1627,7 +1648,7 @@ namespace
 
 			gl.ActiveTexture(GL_TEXTURE0 + stage);
 			gl.BindTexture(GL_TEXTURE_2D, own.on ? own.picture : RenderGL_StagePictureName(stage));
-			gl.BindSampler(stage, samplers[smooth][clamped]);
+			gl.BindSampler(stage, (!own.on && stageReadsSmallerCopies[stage]) ? smallerCopiesSamplers[smooth][clamped] : samplers[smooth][clamped]);
 		}
 
 		// the pictures' own file binds on the stage that is active, and means stage 0
@@ -1971,6 +1992,14 @@ bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex
 }
 
 // ---- WHAT A PASS SETS ITSELF (render_gl_passes.h) ----
+
+void RenderGL_SetStageReadsSmallerCopies(uint32_t stage, bool on)
+{
+	if (stage < kMostStages)
+	{
+		stageReadsSmallerCopies[stage] = on;
+	}
+}
 
 bool RenderGL_SetVertexRegisters(uint32_t first, const float *values, uint32_t count)
 {
