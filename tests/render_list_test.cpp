@@ -41,6 +41,7 @@
 #include <string.h>
 
 #include "RenderList.h"
+#include "d3_func.h"   // the corners' layouts (ORTHOVERTEX, D3DLVERTEX) and VertexDeclaration (Modified 2026-12-15 for the AvP port: they came in through renderer.h before)
 #include "avpx_list_room.h"
 #include "editor_kept_marks.h"
 #include "console.h"

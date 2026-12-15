@@ -41,6 +41,7 @@
 
 #include "logString.h"
 #include "renderer.h"
+#include "d3_func.h"   // DxErrorToString reads Direct3D 9's own error numbers (Modified 2026-12-15 for the AvP port: renderer.h no longer takes it in)
 #include "utilities.h"
 #include "frame_timing.h"
 #include "level_log.h"

@@ -38,6 +38,8 @@
 //   the level editor's plain polygons painted white: R_SetEditorPlainWhite
 // Modified 2026-12-11 for the AvP port:
 //   the level editor's 3D view: R_SetEditorMainViewport refuses a box starting left of or above the window
+// Modified 2026-12-15 for the AvP port:
+//   takes only the renderer's names for its things (d3d9_handles.h), not all of Direct3D 9 (d3_func.h)
 
 #ifndef _renderer_h_
 #define _renderer_h_
@@ -65,6 +67,16 @@ struct r_VertexShader;
 struct r_PixelShader;
 struct Texture;
 struct AVPTEXTURE;
+
+// The two pictures every renderer makes at its start: NO_TEXTURE, plain white, for what is drawn with no picture; MISSING_TEXTURE, for a picture
+// that couldn't be found. (Modified 2026-12-15 for the AvP port: these five were in d3_func.h, so only files that took in Direct3D had them.)
+extern texID_t NO_TEXTURE;
+extern texID_t MISSING_TEXTURE;
+
+// The screen's size: a share of its width or height in pixels, and its width
+uint32_t XPercentToScreen(float percent);
+uint32_t YPercentToScreen(float percent);
+uint32_t R_GetScreenWidth();
 
 bool R_BeginScene();
 bool R_EndScene();
@@ -428,8 +440,12 @@ void SetTransforms();
 uint32_t R_GetNumVideoModes();
 char*    R_GetDeviceName();
 
+// WHAT THE RENDERER BEING BUILT CALLS ITS THINGS. The game holds the pictures, buffers and shaders a renderer makes, and hands them back to
+// it, but never looks inside. So it needs only their names, which each renderer gives in a small file of its own, with no graphics or
+// system headers in it. A file that does look inside (it talks to Direct3D 9 itself) includes d3_func.h. (Modified 2026-12-15 for the AvP
+// port: this took in all of d3_func.h, so every includer took in Direct3D 9 too.)
 #ifdef USE_D3D9
-	#include <../win32/d3_func.h>
+	#include <../win32/d3d9_handles.h>
 #endif
 
 #ifdef USE_OPENGL
