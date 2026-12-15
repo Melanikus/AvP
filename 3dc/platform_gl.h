@@ -37,6 +37,14 @@ void PlatformGL_ClearAndSwap(void);
 void PlatformGL_RendererSwaps(bool yes);
 bool PlatformGL_TheRendererSwaps(void);
 
+// THE CONTEXT IS OPENGL 3.3 CORE OR LATER, on every system ("Let's not do 1995 opengl", the owner, 12-15). A window that cannot give one is not made, and there is no
+// fallback to an older OpenGL: a renderer written for 3.3 core must never run on something it does not understand.
+// PlatformGL_Describe: one line of words about the context, for the log: the version and profile the system gave, the renderer's name and the vendor. Empty before the
+// window is made and after it is closed. PlatformGL_WhyNot: in words, why the last try at a window or a context did not work (empty when it did): the renderer
+// that is refused a context says this in its own message. Both are text for a person; neither is to be parsed.
+const char *PlatformGL_Describe(void);
+const char *PlatformGL_WhyNot(void);
+
 // WHAT WINDOWS NEEDS THAT LINUX DOES NOT. Windows picks OpenGL when the game runs (the launch word -rendergl), and its window is the game's own, made before any
 // context, so a context made on it is let go by a call of its own when the renderer is. On Linux OpenGL is the only renderer and the context goes with the window,
 // so there PlatformGL_Asked says yes, and PlatformGL_Ask and PlatformGL_FreeContext do nothing: the game's calls read the same on both systems.

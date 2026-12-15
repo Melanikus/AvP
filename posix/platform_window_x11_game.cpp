@@ -198,6 +198,9 @@ static bool SizeFromSettings(int *width, int *height)
 	return true;
 }
 
+// Whether a window that cannot be made (no X server, no OpenGL 3.3 core) ends the game. It does, always, except in the test of this file, which looks at the refusal
+bool X11WindowFailureStopsTheGame = true;
+
 bool InitialiseWindowsSystem(HINSTANCE, int, int)
 {
 	// The size the player chose in the settings; failing that the size of the picture the game has already chosen (a renderer that started first), failing
@@ -228,6 +231,15 @@ bool InitialiseWindowsSystem(HINSTANCE, int, int)
 	{
 		fprintf(stderr, "The window could not be made: %s\n", X11Window_Why());
 		hWndMain = NULL;
+
+		// The Linux game draws with OpenGL 3.3 core in this window and has nothing to run without it, and no older OpenGL to fall back to: it stops here, plainly,
+		// and not on a first draw with no window to draw in. (A test of this file turns the stop off, to look at the refusal itself.)
+		if (X11WindowFailureStopsTheGame)
+		{
+			fprintf(stderr, "The game stops here: it needs a window with OpenGL 3.3 core.\n");
+			exit(1);
+		}
+
 		return false;
 	}
 
@@ -236,6 +248,7 @@ bool InitialiseWindowsSystem(HINSTANCE, int, int)
 	// Said on the error output (the game's log may not be there yet at this point of the start): whoever runs the game sees that the window is open
 	fprintf(stderr, "[window] X11 window %lu opened, %d x %d, %s, title \"%s\"\n", X11Window_Id(), width, height, hidden ? "not shown (hidden)" : "shown",
 		title != NULL ? title : "");
+	fprintf(stderr, "[window] %s\n", PlatformGL_Describe());
 	bActive = true;
 	bRunning = true;
 	return true;

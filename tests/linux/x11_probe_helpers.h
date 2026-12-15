@@ -16,6 +16,8 @@ bool Probe_ReadFrontPixel(int x, int y, unsigned char rgb[3]);
 bool Probe_ClearColour(float rgba[4]);
 bool Probe_Viewport(int xywh[4]);
 bool Probe_GLIsWell(void);
+// OpenGL's own numbers for the context current on this thread: the version, and whether it is the core profile (1) or not (0). False if OpenGL does not know the names.
+bool Probe_GLVersion(int *major, int *minor, int *coreProfile);
 int Probe_OpenDescriptors(void);
 
 #endif

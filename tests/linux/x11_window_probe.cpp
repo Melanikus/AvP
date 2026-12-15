@@ -84,6 +84,7 @@ int IOFOCUS_Get()
 
 // The settings file: the size the player chose (the window reads it before the renderer has set the game's own size). Not given = the game's own defaults, 800 x 600.
 static bool settingsGiven = true;
+extern bool X11WindowFailureStopsTheGame;
 static int settingsWidth = 640;
 static int settingsHeight = 480;
 
@@ -188,8 +189,37 @@ static int HeldKeys(void)
 	return held;
 }
 
+// The two decisions of the window's opening, tried with numbers and words no server here would give
+static void TestOpeningDecisions()
+{
+	Check("OpenGL 3.3 core is enough", X11Window_ContextIsEnough(3, 3, 1));
+	Check("OpenGL 4.5 core is enough (Mesa gives that)", X11Window_ContextIsEnough(4, 5, 1));
+	Check("OpenGL 4.6 core, with the compatibility bit as well, is enough", X11Window_ContextIsEnough(4, 6, 3));
+	Check("OpenGL 3.2 core is not enough", !X11Window_ContextIsEnough(3, 2, 1));
+	Check("OpenGL 3.0 is not enough", !X11Window_ContextIsEnough(3, 0, 0));
+	Check("OpenGL 2.1 (what an older server gives, with no profile) is not enough", !X11Window_ContextIsEnough(2, 1, 0));
+	Check("OpenGL 4.5 with only the compatibility profile (bit 2) is not enough", !X11Window_ContextIsEnough(4, 5, 2));
+	Check("OpenGL 3.3 with no profile bits is not enough", !X11Window_ContextIsEnough(3, 3, 0));
+	Check("0.0 (a server that answered nothing) is not enough", !X11Window_ContextIsEnough(0, 0, 0) && !X11Window_ContextIsEnough(0, 0, 1));
+	Check("negative numbers are not enough", !X11Window_ContextIsEnough(-4, -5, 1) && !X11Window_ContextIsEnough(3, -1, 1) && !X11Window_ContextIsEnough(-3, 3, 1));
+	Check("the largest numbers are (a future OpenGL), the smallest are not", X11Window_ContextIsEnough(2147483647, 2147483647, 1) && !X11Window_ContextIsEnough(-2147483647 - 1, 3, 1));
+
+	const char *list = "GLX_ARB_create_context GLX_ARB_create_context_profile GLX_EXT_swap_control";
+
+	Check("an extension that is first in the list is found", X11Window_HasExtension(list, "GLX_ARB_create_context"));
+	Check("one in the middle is found", X11Window_HasExtension(list, "GLX_ARB_create_context_profile"));
+	Check("one at the end is found", X11Window_HasExtension(list, "GLX_EXT_swap_control"));
+	Check("a name that is only the start of a longer name is not found", !X11Window_HasExtension("GLX_ARB_create_context_profile", "GLX_ARB_create_context"));
+	Check("a name that is only the end of a longer name is not found", !X11Window_HasExtension("GLX_ARB_create_context_profile", "create_context_profile"));
+	Check("a name with a letter in front of it is not found", !X11Window_HasExtension("XGLX_ARB_create_context", "GLX_ARB_create_context"));
+	Check("a name that is not there, and the empty name, are not found", !X11Window_HasExtension(list, "GLX_ARB_nothing") && !X11Window_HasExtension(list, ""));
+	Check("no list, no name and an empty list are not found, and no crash", !X11Window_HasExtension(NULL, "GLX_ARB_create_context") && !X11Window_HasExtension(list, NULL) && !X11Window_HasExtension("", "GLX_ARB_create_context"));
+}
+
 int main()
 {
+	TestOpeningDecisions();
+
 	if (getenv("DISPLAY") == NULL || getenv("DISPLAY")[0] == 0)
 	{
 		printf("x11_window_probe: no DISPLAY, so there is no X server to try the window on: nothing was run\n");
@@ -197,6 +227,7 @@ int main()
 	}
 
 	memset(&ScreenDescriptorBlock, 0, sizeof(ScreenDescriptorBlock));
+	X11WindowFailureStopsTheGame = false;
 
 	// ---- with no X server: no window, and the reason in words
 	{
@@ -224,6 +255,14 @@ int main()
 	Check("InitialiseWindowsSystem opens the window", InitialiseWindowsSystem(NULL, 0, 0));
 	Check("hWndMain is the window's number", hWndMain != NULL && (unsigned long)(uintptr_t)hWndMain == X11Window_Id());
 	Check("the window is open, with a context made and current", X11Window_IsOpen() && PlatformGL_IsReady() && PlatformGL_MakeContext());
+	{
+		int major = 0, minor = 0, core = 0;
+
+		Check("the context is OpenGL 3.3 or later, core profile: asked of OpenGL itself", Probe_GLVersion(&major, &minor, &core) && X11Window_ContextIsEnough(major, minor, core), major * 100 + minor, core);
+		Check("PlatformGL_Describe says so in words, with the renderer and vendor", strstr(PlatformGL_Describe(), "core") != NULL && strstr(PlatformGL_Describe(), "OpenGL") != NULL && strlen(PlatformGL_Describe()) > 20);
+		Check("and PlatformGL_WhyNot is empty after a window that worked", PlatformGL_WhyNot()[0] == 0);
+		printf("    (%s)\n", PlatformGL_Describe());
+	}
 	{
 		int w = 0, h = 0;
 		Check("its size is the one in the settings, 640 x 480 (the renderer has not set the game's own yet)", PlatformGL_Size(&w, &h) && w == 640 && h == 480, w, h);
