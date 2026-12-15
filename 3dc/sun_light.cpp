@@ -1241,6 +1241,17 @@ char const *SunLight_StarsOutWords()
 	return words;
 }
 
+char const *SunLight_StarLookWords()
+{
+	static char words[200];
+
+	// the numbers the last frame gave the sun pass for the star's sky look (skyLook, lightSun.psh): c20 the lattice's thickness, c21 to c23 what
+	// its cargo does besides its colour
+	_snprintf_s(words, sizeof(words), _TRUNCATE, "lattice thickness %.2f, iridescence %.2f, sparkle %.2f, across the sky %.2f",
+		(double)skyLook[20], (double)skyLook[21], (double)skyLook[22], (double)skyLook[23]);
+	return words;
+}
+
 bool SunLight_HidesTheStars()
 {
 	// a star left a quarter of its light or less (SunLight_SetSkyLeft) is no day: the level's stars come out round it, as much as

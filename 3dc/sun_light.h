@@ -2323,6 +2323,11 @@ float SunLight_StarsThroughTheAir();
 // drawn half-widths in degrees, the gap, the share of the body's drawn area the star's is, and how deep it is behind the body's edge)
 char const *SunLight_StarsOutWords();
 
+// A TEST PROBE (added 2026-12-14): the lattice numbers the last frame gave the sun pass for the star it draws, in words: how thick the
+// lattice round it is, and what its cargo does besides its colour (iridescence, sparkle, the colour changing across the sky). All 0 with no
+// lattice
+char const *SunLight_StarLookWords();
+
 // A TEST PROBE (added 2026-12-14): a level's ships in the sky, in words: each one's name, where it is drawn (bearing and height in
 // degrees), how wide, whether it is farther than the body it goes round, and how many pixels of it the card counted shown in a recent
 // frame. "no ship drawn" when there is none, or no frame has drawn the sky's ships yet
