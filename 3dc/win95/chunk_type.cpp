@@ -1195,17 +1195,18 @@ bool ChunkAnimSequence::UpdateNormalsAndExtents(ChunkShape const * cs,List<int>*
 				continue;
 
 			counted = true;
-			max.x = max(max.x, caf->v_list[j].x);
-			max.y = max(max.y, caf->v_list[j].y);
-			max.z = max(max.z, caf->v_list[j].z);
+			// ::max and ::min: this class has members called max and min, which a plain call would find first
+			max.x = ::max(max.x, caf->v_list[j].x);
+			max.y = ::max(max.y, caf->v_list[j].y);
+			max.z = ::max(max.z, caf->v_list[j].z);
 
-			min.x = min(min.x, caf->v_list[j].x);
-			min.y = min(min.y, caf->v_list[j].y);
-			min.z = min(min.z, caf->v_list[j].z);
+			min.x = ::min(min.x, caf->v_list[j].x);
+			min.y = ::min(min.y, caf->v_list[j].y);
+			min.z = ::min(min.z, caf->v_list[j].z);
 			
 			double temp_rad = mod(caf->v_list[j]);
 			
-			radius = max (radius, (float)temp_rad);
+			radius = ::max (radius, (float)temp_rad);
 		}
 	}
 	delete[] vert_in_bb;
