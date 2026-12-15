@@ -75,9 +75,10 @@ endforeach()
 add_library(avp_portable OBJECT ${AVP_PORTABLE_FILES})
 
 # The same folders as AvP.vcxproj:184, in the same order
-# posix/include first: the Windows names the game still uses outside the platform files (windows.h and the small headers beside it), until each moves behind a platform_*.h function
+# posix/include LAST, after the game's own folders: the Windows names the game still uses outside the platform files (windows.h and the small headers
+# beside it), until each moves behind a platform_*.h function. It has to come last because the game has a header of its own called io.h (3dc/win95),
+# and the stand-in io.h in posix/include would hide it from every file that says #include "io.h" (the frame-time names and textprint are in it).
 target_include_directories(avp_portable PRIVATE
-	posix/include
 	3dc
 	3dc/video
 	3dc/avp
@@ -90,6 +91,7 @@ target_include_directories(avp_portable PRIVATE
 	win32
 	dependencies/libbinkdec/include
 	dependencies/libsmackerdec/include
+	posix/include
 )
 
 if(AVP_THIRD_PARTY_INCLUDE)
