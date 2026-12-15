@@ -256,7 +256,7 @@ AVP_Strategy_Chunk::~AVP_Strategy_Chunk()
 
 BOOL AVP_Strategy_Chunk::output_chunk (HANDLE &hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 

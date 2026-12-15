@@ -511,7 +511,7 @@ size_t Object_Header_Chunk::size_chunk()
 
 BOOL Object_Header_Chunk::output_chunk (HANDLE & hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
@@ -638,7 +638,7 @@ Object_Notes_Chunk::~Object_Notes_Chunk ()
 
 BOOL Object_Notes_Chunk::output_chunk (HANDLE &hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
