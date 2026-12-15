@@ -364,7 +364,7 @@ DISPLAYBLOCK *MakeThrownCase(char *shapeName, VECTORCH *positionPtr, MATRIXCH *t
 	return dispPtr;
 }
 
-void CreateShapeInstance(MODULEMAPBLOCK *mmbptr, char *shapeNamePtr)
+void CreateShapeInstance(MODULEMAPBLOCK *mmbptr, char const *shapeNamePtr)
 {
 	int shapenum;
 	shapenum = GetLoadedShapeMSL(shapeNamePtr);
