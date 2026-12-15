@@ -40,10 +40,13 @@
 #include "platform_gl.h"
 #include "render_gl_passes.h"   // the registers, and the stages a pass sets itself
 #include "render_gl_targets.h"
+#include "render_gl_textures.h"   // RenderGL_PictureName: a game picture's texture
 #include "render_screen_passes.h"
+#include "hole_gas.h"            // HoleGas::Make: the picture of a black hole's gas
 
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 // ---- THE OPENGL FUNCTIONS ----
 // Each one this file calls, looked up by its name the first time it is needed, through the window's PlatformGL_ProcAddress, as render_gl.cpp
@@ -62,7 +65,16 @@
 	X(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate) \
 	X(PFNGLSCISSORPROC, Scissor) \
 	X(PFNGLSTENCILFUNCSEPARATEPROC, StencilFuncSeparate) \
-	X(PFNGLSTENCILOPSEPARATEPROC, StencilOpSeparate)
+	X(PFNGLSTENCILOPSEPARATEPROC, StencilOpSeparate) \
+	X(PFNGLGETERRORPROC, GetError) \
+	X(PFNGLACTIVETEXTUREPROC, ActiveTexture) \
+	X(PFNGLGENTEXTURESPROC, GenTextures) \
+	X(PFNGLDELETETEXTURESPROC, DeleteTextures) \
+	X(PFNGLBINDTEXTUREPROC, BindTexture) \
+	X(PFNGLBINDBUFFERPROC, BindBuffer) \
+	X(PFNGLPIXELSTOREIPROC, PixelStorei) \
+	X(PFNGLTEXPARAMETERIPROC, TexParameteri) \
+	X(PFNGLTEXIMAGE2DPROC, TexImage2D)
 
 namespace
 {
@@ -491,4 +503,223 @@ void RenderSeam_ForgetTheLightTotal()
 	lightTotalWidth = 0;
 	lightTotalHeight = 0;
 	lightTotalFailed = false;
+}
+
+// THE BLACK HOLE'S PICTURES (render_screen_passes.h; added 2026-12-15 for the AvP port), as pixel_lights.cpp makes them for Direct3D 9: the copy of
+// the frame (CopyTheFrameNow) and the gas (HoleGasPicture). Each is made the first time it is needed and kept; the copy is made again when the
+// frame's size changes. RenderSeam_ForgetThePassPictures gives both back, at the renderer's end.
+namespace
+{
+	GLTargetId frameCopy = 0;
+	int frameCopyWidth = 0;
+	int frameCopyHeight = 0;
+	bool frameCopyToldSize = false;
+	bool frameCopyToldNo = false;
+
+	GLuint holeGas = 0;
+	bool holeGasTried = false;
+	bool holeGasToldNo = false;
+
+	bool saidPictureAsStage = false;
+
+	// alpha 255, red 128, green 0, blue 0: no streaks and no knots (pixel_lights.cpp kHoleGasPlain says why)
+	uint32_t const kHoleGasPlain = 0xFF800000u;
+
+	// A picture of width x height texels, each four bytes as Direct3D's A8R8G8B8 lays them in memory (blue, green, red, alpha), sent to the card
+	// row by row: the first row is at the place 0 down, as Direct3D's first row is (holeGas.fxh.glsl reads it there). 0, and nothing kept, if
+	// the card won't take it. The texture bound on stage 0, the buffer pictures are read from and the rows' layout are put back as they were.
+	GLuint MadePicture(int width, int height, const uint32_t *texels)
+	{
+		GLint activeWas = 0, textureWas = 0, unpackBufferWas = 0, alignmentWas = 4, rowLengthWas = 0, skipRowsWas = 0, skipPixelsWas = 0;
+
+		gl.GetIntegerv(GL_ACTIVE_TEXTURE, &activeWas);
+		gl.ActiveTexture(GL_TEXTURE0);
+		gl.GetIntegerv(GL_TEXTURE_BINDING_2D, &textureWas);
+		gl.GetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpackBufferWas);
+		gl.GetIntegerv(GL_UNPACK_ALIGNMENT, &alignmentWas);
+		gl.GetIntegerv(GL_UNPACK_ROW_LENGTH, &rowLengthWas);
+		gl.GetIntegerv(GL_UNPACK_SKIP_ROWS, &skipRowsWas);
+		gl.GetIntegerv(GL_UNPACK_SKIP_PIXELS, &skipPixelsWas);
+
+		// the error flag empty first, so an error after the upload is the upload's own
+		for (int i = 0; i < 8 && gl.GetError() != GL_NO_ERROR; i++)
+		{
+		}
+
+		GLuint picture = 0;
+
+		gl.GenTextures(1, &picture);
+		gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+		gl.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		gl.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+		gl.PixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+		gl.PixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+		gl.BindTexture(GL_TEXTURE_2D, picture);
+		// one picture, no smaller copies: Direct3D's renderer reads none (MIPFILTER NONE), and a texture with none must say so to be read at all
+		gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, texels);
+
+		bool const made = picture != 0 && gl.GetError() == GL_NO_ERROR;
+
+		gl.PixelStorei(GL_UNPACK_ALIGNMENT, alignmentWas);
+		gl.PixelStorei(GL_UNPACK_ROW_LENGTH, rowLengthWas);
+		gl.PixelStorei(GL_UNPACK_SKIP_ROWS, skipRowsWas);
+		gl.PixelStorei(GL_UNPACK_SKIP_PIXELS, skipPixelsWas);
+		gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpackBufferWas);
+		gl.BindTexture(GL_TEXTURE_2D, (GLuint)textureWas);
+		gl.ActiveTexture((GLenum)activeWas);
+
+		if (!made && picture != 0)
+		{
+			gl.DeleteTextures(1, &picture);
+			picture = 0;
+		}
+
+		return picture;
+	}
+}
+
+void *RenderSeam_FrameCopy(unsigned int width, unsigned int height)
+{
+	if (!CanCallOpenGL() || width == 0 || height == 0)
+	{
+		return 0;
+	}
+
+	// the frame drawn on now: the screen, or a target the frame is drawn into
+	GLTargetId const drawnOn = GLTarget_Bound();
+	int frameWidth = 0;
+	int frameHeight = 0;
+	bool const known = drawnOn == 0 ? PlatformGL_Size(&frameWidth, &frameHeight) : GLTarget_Size(drawnOn, &frameWidth, &frameHeight);
+
+	if (!known || frameWidth != (int)width || frameHeight != (int)height)
+	{
+		SayOnce(frameCopyToldSize, "sun: the frame isn't the size the lights were made at, so it isn't copied: a black hole's sky isn't bent, and a sky body in "
+		                           "front of the sun or another body is drawn without what was behind it (said once)");
+		return 0;
+	}
+
+	if (frameCopy != 0 && (frameCopyWidth != frameWidth || frameCopyHeight != frameHeight))
+	{
+		GLTarget_Release(frameCopy);
+		frameCopy = 0;
+	}
+
+	if (frameCopy == 0)
+	{
+		GLTargetSpec spec;
+
+		spec.width = frameWidth;
+		spec.height = frameHeight;
+		spec.colour[0] = kGLTargetRGBA8;   // the frame's own kind: 8 bits each of red, green, blue and alpha
+		frameCopy = GLTarget_Create(spec);
+		frameCopyWidth = frameWidth;
+		frameCopyHeight = frameHeight;
+	}
+
+	// the same size, so the copy is texel for texel
+	if (frameCopy == 0 || !GLTarget_Copy(drawnOn, frameCopy, false))
+	{
+		SayOnce(frameCopyToldNo, "sun: the card couldn't copy the frame, so a black hole's sky isn't bent, and a sky body in front of the sun or another body "
+		                         "is drawn without what was behind it (said once)");
+		return 0;
+	}
+
+	return (void *)(uintptr_t)GLTarget_Colour(frameCopy, 0);
+}
+
+void *RenderSeam_HoleGasPicture()
+{
+	if (!CanCallOpenGL())
+	{
+		return 0;
+	}
+
+	if (!holeGasTried)
+	{
+		std::vector<uint32_t> texels;
+
+		holeGasTried = true;
+		HoleGas::Make(texels);
+
+		if (texels.size() == (size_t)HoleGas::kAround * (size_t)HoleGas::kAcross)
+		{
+			holeGas = MadePicture(HoleGas::kAround, HoleGas::kAcross, texels.data());
+		}
+
+		if (holeGas == 0)
+		{
+			holeGas = MadePicture(1, 1, &kHoleGasPlain);
+		}
+
+		if (holeGas == 0)
+		{
+			SayOnce(holeGasToldNo, "sun: the card couldn't make the picture of a black hole's gas, so its gas is drawn faint (said once)");
+		}
+	}
+
+	return (void *)(uintptr_t)holeGas;
+}
+
+void RenderSeam_ScreenPictureAs(uint32_t stage, void *picture, bool smooth, bool repeatedAcross, bool repeatedDown)
+{
+	unsigned int const name = (unsigned int)(uintptr_t)picture;
+	bool const done = (repeatedAcross && !repeatedDown) ? RenderGL_SetStagePictureHeldDown(stage, name, smooth) :
+		RenderGL_SetStagePicture(stage, name, smooth, !repeatedAcross);
+
+	if (!done)
+	{
+		SayOnce(saidPictureAsStage, "a pass put a picture on stage " + std::to_string(stage) + ", which this renderer hasn't got, so it was left out");
+	}
+}
+
+void RenderSeam_ScreenGamePicture(uint32_t stage, texID_t picture, bool smooth, bool repeatedAcross, bool repeatedDown)
+{
+	RenderSeam_ScreenPictureAs(stage, (void *)(uintptr_t)RenderGL_PictureName(picture), smooth, repeatedAcross, repeatedDown);
+}
+
+void RenderSeam_ScreenHides()
+{
+	if (!CanCallOpenGL())
+	{
+		return;
+	}
+
+	gl.Enable(GL_BLEND);
+	gl.BlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+}
+
+void RenderSeam_ScreenAddsColourOnly()
+{
+	if (!CanCallOpenGL())
+	{
+		return;
+	}
+
+	gl.Enable(GL_BLEND);
+	gl.BlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ONE);
+	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+}
+
+void RenderSeam_ForgetThePassPictures()
+{
+	if (CanCallOpenGL())
+	{
+		if (frameCopy != 0)
+		{
+			GLTarget_Release(frameCopy);
+		}
+
+		if (holeGas != 0)
+		{
+			gl.DeleteTextures(1, &holeGas);
+		}
+	}
+
+	frameCopy = 0;
+	frameCopyWidth = 0;
+	frameCopyHeight = 0;
+	holeGas = 0;
+	holeGasTried = false;
 }

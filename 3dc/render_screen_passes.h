@@ -35,6 +35,36 @@ void RenderSeam_PutBackTheCard();
 int RenderSeam_LightTotal(int width, int height);
 void RenderSeam_ForgetTheLightTotal();
 
+// A BLACK HOLE'S PICTURES (pixel_lights.cpp's frameNow and HoleGasPicture; added 2026-12-15 for the AvP port), for light_passes.cpp's sun pass
+// and the sky's bodies, each as the renderer above reads it (ScreenPicture), 0 for none:
+// - RenderSeam_FrameCopy: the frame as drawn so far, copied now into a picture of its own (Direct3D's StretchRect of the screen), at this size,
+//   which must be the frame's. 0, and the log says why once, when it isn't or the copy can't be made. The same picture is copied into again on
+//   the next call, so a pass reads the copy made last.
+// - RenderSeam_HoleGasPicture: the gas round a black hole (hole_gas.h), made the first time it is asked for; a picture of one texel of plain
+//   gas when the whole one can't be made.
+// RenderSeam_ForgetThePassPictures gives both back, at the renderer's end.
+void *RenderSeam_FrameCopy(unsigned int width, unsigned int height);
+void *RenderSeam_HoleGasPicture();
+void RenderSeam_ForgetThePassPictures();
+
+// A PICTURE READ ANOTHER WAY than ScreenPicture's, which is point sampled and held at its edges, from the next rectangle on, until
+// ScreenStopReading takes the stage off (added 2026-12-15 for the AvP port):
+// - RenderSeam_ScreenPictureAs: smooth or point sampled, and repeated or held at its edges across and down (Direct3D's ADDRESSU and ADDRESSV).
+//   Held across and repeated down is not one of the ways, and is read held both ways.
+// - RenderSeam_ScreenGamePicture: the same, for one of the game's own pictures.
+void RenderSeam_ScreenPictureAs(uint32_t stage, void *picture, bool smooth, bool repeatedAcross, bool repeatedDown);
+void RenderSeam_ScreenGamePicture(uint32_t stage, texID_t picture, bool smooth, bool repeatedAcross, bool repeatedDown);
+
+// The next rectangle is put IN PLACE of what is drawn there as far as its alpha says: its colour, plus what was there times one less its
+// alpha (Direct3D's SRCBLEND ONE with DESTBLEND INVSRCALPHA), red, green and blue only, the alpha left as it was. A black hole hides the sky
+// behind it this way. Set after ScreenState, which it changes; RenderSeam_PutBackTheCard puts it back. (Added 2026-12-15 for the AvP port.)
+void RenderSeam_ScreenHides();
+
+// The next rectangle is ADDED onto what is drawn (one and one, as ScreenState's adding), red, green and blue only, the alpha left as it was: a
+// sky body's eclipse and the aurora are added this way. Set after ScreenState, which it changes; RenderSeam_PutBackTheCard puts it back.
+// (Added 2026-12-15 for the AvP port.)
+void RenderSeam_ScreenAddsColourOnly();
+
 // WHAT d3d_render.cpp HOLDS FOR THESE PASSES, with any renderer but Direct3D 9:
 // - the target of the surface pictures (0 how far away each pixel is, 1 which way it faces, 2 its colour), made if it can be: 0 when it can't;
 // - whether the pictures in it were drawn on this frame (surfacePicturesAreFromThisFrame);

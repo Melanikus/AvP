@@ -2900,6 +2900,7 @@ void ReleaseDirect3D()
 		}
 
 		RenderSeam_ForgetTheLightTotal();   // the light passes' total (render_gl_screen_passes.cpp)
+		RenderSeam_ForgetThePassPictures();   // and a black hole's copy of the frame and its gas (the same file)
 	}
 
 	programs.clear();
