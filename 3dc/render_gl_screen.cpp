@@ -120,8 +120,17 @@ void CreateScreenShotImage()
 
 	snprintf(stamp, sizeof(stamp), "AvP_%d-%d-%d_%d-%d-%02d.png", now.day, now.month, now.year, now.hour, now.minute, now.second);
 
+	// With no folder to keep it in the screenshot is not made: a file with no folder in front of its name would be written into whatever folder the game was started in
+	// (the repository's top folder, when a test of this file did that and its pictures were committed by mistake)
 	char const *folder = GetSaveFolderPath();
-	std::string const path = std::string(folder ? folder : "") + stamp;
+
+	if (folder == NULL || folder[0] == 0)
+	{
+		LogErrorString("Couldn't save the screenshot: the game has no folder to keep it in");
+		return;
+	}
+
+	std::string const path = std::string(folder) + stamp;
 	std::string whyNot;
 
 	if (!PlainWrite_WriteWholeFile(path, &png[0], png.size(), &whyNot))

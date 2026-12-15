@@ -172,6 +172,16 @@ int main()
 
 	saveFolder = std::string(folderTemplate) + "/";
 
+	// The probe runs in a folder of its own, so that a file written where no folder was given (the game's own folder, when it has no save folder) is found here and
+	// not in whatever folder the probe was started from (it was once the repository's top folder)
+	char cwdTemplate[] = "/tmp/gl-screen-probe-cwd-XXXXXX";
+
+	if (mkdtemp(cwdTemplate) == NULL || chdir(cwdTemplate) != 0)
+	{
+		printf("gl_screen_probe: no folder to run in\n");
+		return 1;
+	}
+
 	// ---- the desktop
 	{
 		int w = -1, h = -1;
@@ -278,6 +288,7 @@ int main()
 		CreateScreenShotImage();
 		saveFolder = keep;
 		Check("a save folder that is not there makes no file and no crash", PngFiles(folderTemplate).size() <= 1 && PngFiles("/tmp/gl-screen-probe-no-such-folder").size() == 0);
+		Check("and with no save folder at all nothing is written into the folder the game was started in", PngFiles(cwdTemplate).size() == 0, (long long)PngFiles(cwdTemplate).size());
 	}
 
 	// ---- the sizes
@@ -347,6 +358,16 @@ int main()
 	X11Window_Close();
 
 	// the folder of the probe is taken away: its files, then it (GL_SCREEN_PROBE_KEEP=1 leaves it, to look at the screenshot with another program)
+	for (std::string const &name : PngFiles(cwdTemplate))
+	{
+		unlink((std::string(cwdTemplate) + "/" + name).c_str());
+	}
+
+	if (chdir("/") == 0)
+	{
+		rmdir(cwdTemplate);
+	}
+
 	if (getenv("GL_SCREEN_PROBE_KEEP") == NULL)
 	{
 		for (std::string const &name : PngFiles(folderTemplate))
