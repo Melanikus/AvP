@@ -243,6 +243,7 @@ struct SessionDescription
 	char      sessionName[kSessionNameSize];
 	uint8_t   coopLobby;   // kCoopLobbyNone, Open or UnderWay: see coop_lobby.h
 };
+static_assert(sizeof(SessionDescription) == 129, "SessionDescription is kept in a file or sent over the network: its size is part of the format");
 
 struct PlayerDetails
 {
@@ -251,6 +252,7 @@ struct PlayerDetails
 	char	name[kPlayerNameSize];
 	int		version;   // kMultiplayerVersion: a host won't let in a game that doesn't speak what it speaks
 };
+static_assert(sizeof(PlayerDetails) == 49, "PlayerDetails is kept in a file or sent over the network: its size is part of the format");
 
 #pragma pack()
 
