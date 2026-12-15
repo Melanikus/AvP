@@ -14,6 +14,9 @@
 #   renderer for the headless game, then OpenGL).
 # - AVP_SOURCES_WINDOW_HEADLESS and AVP_SOURCES_WINDOW_X11: the Linux files of the game's window and input, one set for the program that has no window
 #   (avp_headless) and one for the program that has (avp_gl, X11 and GLX). Same rules as the next list.
+# - AVP_SOURCES_RENDERER_START: the renderer pieces every renderer but Direct3D 9 shares: the start-up and answers of the renderer that draws nothing
+#   (render_null.cpp, render_null_sky.cpp) and the view frustum (render_frustum.cpp). Both Linux programs link them, and so does the Windows OpenGL
+#   program (win32/VS2026/AvPGL.vcxproj). Same rules as the next list.
 # - AVP_SOURCES_RENDERER_GL: the renderer that draws with OpenGL (3dc/render_gl.cpp and its pictures), built into avp_gl only. avp_headless has the renderer that
 #   draws nothing instead. The direct map view (3dc/render_gl_map_view.cpp, the proof before d3d_render.cpp could be built) is out of every list: it defines the frame function d3d_render.cpp now defines. It stays in the tree until its owner deletes it. Same rules as the next list.
 # - AVP_SOURCES_RENDERER_NULL: what only the renderer that draws nothing needs, built into avp_headless only (3dc/render_null_headless.cpp: its
@@ -387,9 +390,6 @@ set(AVP_SOURCES_RENDERER_D3D
 )
 
 set(AVP_SOURCES_POSIX
-	3dc/render_frustum.cpp
-	3dc/render_null.cpp
-	3dc/render_null_sky.cpp
 	posix/headless_media_posix.cpp
 	posix/headless_openal_posix.cpp
 	posix/hudson_film_raw_posix.cpp
@@ -414,6 +414,12 @@ set(AVP_SOURCES_WINDOW_X11
 	posix/platform_input_x11.cpp
 	posix/platform_window_x11.cpp
 	posix/platform_window_x11_game.cpp
+)
+
+set(AVP_SOURCES_RENDERER_START
+	3dc/render_frustum.cpp
+	3dc/render_null.cpp
+	3dc/render_null_sky.cpp
 )
 
 set(AVP_SOURCES_RENDERER_GL
