@@ -520,12 +520,17 @@
     <ClCompile Include="..\..\3dc\render_effects.cpp" />
     <ClCompile Include="..\..\3dc\render_frustum.cpp" />
     <ClCompile Include="..\..\3dc\render_gl.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_card.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_fall.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_rain.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_screen.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_screen_passes.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_shadows.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_states.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_surface_pictures.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_targets.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_textures.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_water.cpp" />
     <ClCompile Include="..\..\3dc\render_held.cpp" />
     <ClCompile Include="..\..\3dc\render_no_d3d.cpp" />
     <ClCompile Include="..\..\3dc\render_null.cpp" />

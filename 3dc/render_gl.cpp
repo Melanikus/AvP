@@ -57,6 +57,7 @@
 #include "render_gl_passes.h"    // the registers and the stages a pass sets itself
 #include "render_screen_passes.h" // the light total, given back at the end
 #include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
+#include "render_gl_surface_pictures.h"   // the list of normals the surface pictures read: made at the start, given back at the end
 #include "render_tripwire.h"     // Headless
 
 #include <stdint.h>
@@ -221,6 +222,9 @@ struct RendererThing
 	GLuint corners = 0;
 	uint64_t readsSerial = 0;
 	uint32_t readsStride = 0;
+	// and the buffers it reads its second and third streams from (R_SetVertexStream), by serial and stride; index 0 is not used
+	uint64_t readsExtraSerial[3] = { 0, 0, 0 };
+	uint32_t readsExtraStride[3] = { 0, 0, 0 };
 
 	// A SHADER. OpenGL's compiled shader, its file's name, and its numbers in the game's order (THE RULES FOR A GLSL FILE). changes counts every
 	// number set, so a program knows when it has to send them again.
@@ -236,6 +240,7 @@ namespace
 
 	// What the game has set to draw with
 	VertexBuffer *setCorners = 0;
+	VertexBuffer *setExtraStream[3] = { 0, 0, 0 };   // streams 1 and 2 (R_SetVertexStream); index 0 is not used
 	IndexBuffer *setOrder = 0;
 	RendererThing *setLayout = 0;
 	RendererThing *setVertexShader = 0;
@@ -396,6 +401,15 @@ bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 		setCorners = 0;
 	}
 
+	// a list that goes while it is still set as the second or third stream (the normals, the tangents) is taken off, so no draw reads a deleted one
+	for (uint32_t stream = 1; stream <= 2; stream++)
+	{
+		if (setExtraStream[stream] == &vertexBuffer)
+		{
+			setExtraStream[stream] = 0;
+		}
+	}
+
 	RendererThing *const thing = vertexBuffer._vertexBuffer.vertexBuffer;
 
 	if (thing)
@@ -435,6 +449,18 @@ bool R_SetVertexBuffer(class VertexBuffer &vertexBuffer)
 	}
 
 	setCorners = &vertexBuffer;
+	return true;
+}
+
+// Direct3D 9's SetStreamSource(stream, buffer) for the second and third stream (renderer.h): the surface pictures' normals and tangents. NULL takes the stream off.
+bool R_SetVertexStream(uint32_t stream, class VertexBuffer *vertexBuffer)
+{
+	if (stream < 1 || stream > 2 || (vertexBuffer && !vertexBuffer->_vertexBuffer.vertexBuffer))
+	{
+		return false;
+	}
+
+	setExtraStream[stream] = vertexBuffer;
 	return true;
 }
 
@@ -1607,8 +1633,10 @@ namespace
 		gl.ActiveTexture(GL_TEXTURE0);
 	}
 
-	// Points a layout's vertex array object at a buffer's corners, a stride apart, and binds it. False when the buffer can't be made on the card.
-	bool PointTheLayout(RendererThing &layout, RendererThing &buffer, uint32_t stride)
+	// Points a layout's vertex array object at a buffer's corners, a stride apart, and binds it. False when the buffer can't be made on the card. withExtraStreams: the layout's
+	// elements of the second and third stream read the buffers R_SetVertexStream set (a draw from a list does, and checks them: R_DrawIndexedPrimitive); without it they are left off
+	// (a strip from the game's memory has no such buffers, and sends none).
+	bool PointTheLayout(RendererThing &layout, RendererThing &buffer, uint32_t stride, bool withExtraStreams)
 	{
 		if (!MakeTheCardsCopy(buffer))
 		{
@@ -1627,7 +1655,23 @@ namespace
 
 		gl.BindVertexArray(layout.corners);
 
-		if (layout.readsSerial == buffer.serial && layout.readsStride == stride)
+		// the second and third stream, as set now: which buffer, at what stride
+		uint64_t extraSerial[3] = { 0, 0, 0 };
+		uint32_t extraStride[3] = { 0, 0, 0 };
+		bool extrasAreTheSame = true;
+
+		for (uint32_t stream = 1; stream <= 2; stream++)
+		{
+			if (withExtraStreams && setExtraStream[stream] && setExtraStream[stream]->_vertexBuffer.vertexBuffer)
+			{
+				extraSerial[stream] = setExtraStream[stream]->_vertexBuffer.vertexBuffer->serial;
+				extraStride[stream] = setExtraStream[stream]->_stride;
+			}
+
+			extrasAreTheSame = extrasAreTheSame && layout.readsExtraSerial[stream] == extraSerial[stream] && layout.readsExtraStride[stream] == extraStride[stream];
+		}
+
+		if (layout.readsSerial == buffer.serial && layout.readsStride == stride && extrasAreTheSame)
 		{
 			return true;
 		}
@@ -1639,7 +1683,8 @@ namespace
 			gl.DisableVertexAttribArray(input);
 		}
 
-		// Only the first stream: the stock shaders read no other (the second, the surface's normals, is for the held light passes)
+		// The first stream is the buffer the game set; the second and third (the surface pictures' normals and tangents) are the buffers R_SetVertexStream set, and an element of a
+		// stream nothing is set for is left off (its input then reads OpenGL's own constant: 0, 0, 0, 1)
 		for (size_t i = 0; i < layout.layout.size(); i++)
 		{
 			vertexElement const &element = layout.layout[i];
@@ -1648,18 +1693,51 @@ namespace
 			GLenum kind = 0;
 			GLboolean toOne = GL_FALSE;
 			uint32_t bytes = 0;
+			RendererThing *source = &buffer;
+			uint32_t sourceStride = stride;
 
-			if (element.stream != 0 || input < 0 || !HowToRead(element.type, count, kind, toOne, bytes) || (uint32_t)element.offset + bytes > stride)
+			if (element.stream > 2)
 			{
 				continue;
 			}
 
+			if (element.stream != 0)
+			{
+				if (!withExtraStreams || !setExtraStream[element.stream] || !setExtraStream[element.stream]->_vertexBuffer.vertexBuffer)
+				{
+					continue;
+				}
+
+				source = setExtraStream[element.stream]->_vertexBuffer.vertexBuffer;
+				sourceStride = setExtraStream[element.stream]->_stride;
+
+				if (!MakeTheCardsCopy(*source))
+				{
+					// not pointed: no record of it below, so the next draw tries again
+					extraSerial[element.stream] = 0;
+					extraStride[element.stream] = 0;
+					continue;
+				}
+			}
+
+			if (input < 0 || !HowToRead(element.type, count, kind, toOne, bytes) || (uint32_t)element.offset + bytes > sourceStride)
+			{
+				continue;
+			}
+
+			gl.BindBuffer(GL_ARRAY_BUFFER, source->buffer);
 			gl.EnableVertexAttribArray((GLuint)input);
-			gl.VertexAttribPointer((GLuint)input, count, kind, toOne, (GLsizei)stride, reinterpret_cast<const void *>((uintptr_t)element.offset));
+			gl.VertexAttribPointer((GLuint)input, count, kind, toOne, (GLsizei)sourceStride, reinterpret_cast<const void *>((uintptr_t)element.offset));
 		}
 
 		layout.readsSerial = buffer.serial;
 		layout.readsStride = stride;
+
+		for (uint32_t stream = 1; stream <= 2; stream++)
+		{
+			layout.readsExtraSerial[stream] = extraSerial[stream];
+			layout.readsExtraStride[stream] = extraStride[stream];
+		}
 		return true;
 	}
 
@@ -1946,6 +2024,7 @@ void RenderGL_TakeEveryStagePictureOff()
 // ---- THE FRAME AND THE DRAWS (renderer.h) ----
 
 // Says which size of surface is being drawn on, so that FromDirect3D can put each corner where Direct3D 9's pixel would be (the note at the top: HalfPixel).
+// The shift is half a pixel less two steps of the card's grid: see the comment inside.
 // R_BeginScene says it for the window's own surface at the start of every frame. A picture of another size that something draws into (a framebuffer) has to
 // say its own size when it becomes the surface drawn on, and the window's again when the window comes back, or its draws move by the wrong amount. A size under
 // 1 in either way changes nothing.
@@ -1956,8 +2035,27 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 		return;
 	}
 
-	float const across = 1.0f / (float)width;
-	float const down = -1.0f / (float)height;
+	// A HAIR LESS THAN HALF A PIXEL, two steps of the card's own grid less (GL_SUBPIXEL_BITS: the card places every corner on a grid of 1 over 2 to that
+	// many to a pixel). Moved by exactly half, a rectangle whose edge lay on pixel centres in Direct3D 9 lies exactly on them here too, and then the card
+	// may include or leave out the row or column on a bottom or right edge (both cards that were tried included it: the last row of the press-any-key
+	// page, 0.51 of 255 off, 612 pixels lit) and could leave out the one on a top or left edge. A hair less puts an edge that was on the centres just
+	// on the inside of its pixel at the top and left (that row is drawn, as Direct3D 9 draws it) and just on the outside at the bottom and right (that row
+	// is not): Direct3D 9's own rule for a pixel on an edge, by no luck of rounding. It moves a corner by 2 steps of 256 in a pixel, which nothing shows.
+	GLint stepBits = 8;
+
+	if (CanCallOpenGL())
+	{
+		gl.GetIntegerv(GL_SUBPIXEL_BITS, &stepBits);
+	}
+
+	if (stepBits < 4 || stepBits > 16)
+	{
+		stepBits = 8;
+	}
+
+	float const shift = 0.5f - 2.0f / (float)(1 << stepBits);   // in pixels
+	float const across = 2.0f * shift / (float)width;           // and in the card's -1 to 1 across the surface
+	float const down = -2.0f * shift / (float)height;
 
 	if (across != halfPixel[0] || down != halfPixel[1])
 	{
@@ -1965,6 +2063,17 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 		halfPixel[1] = down;
 		halfPixelVersion++;
 	}
+}
+
+const char *RenderGL_VertexHelpers()
+{
+	return kVertexHelpers;
+}
+
+void RenderGL_HalfPixel(float *twoNumbers)
+{
+	twoNumbers[0] = halfPixel[0];
+	twoNumbers[1] = halfPixel[1];
 }
 
 // A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
@@ -2077,7 +2186,26 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 		return false;
 	}
 
-	if (!PointTheLayout(*setLayout, *corners, stride) || !MakeTheCardsCopy(*order))
+	// The second and third stream, wherever an element of the layout reads one: the buffer holds every corner the draw reads, as the first does (else the card would read past its end)
+	for (size_t i = 0; i < setLayout->layout.size(); i++)
+	{
+		uint32_t const stream = setLayout->layout[i].stream;
+
+		if (stream < 1 || stream > 2 || !setExtraStream[stream] || !setExtraStream[stream]->_vertexBuffer.vertexBuffer)
+		{
+			continue;
+		}
+
+		uint32_t const extraStride = setExtraStream[stream]->_stride;
+
+		if (extraStride == 0 || setExtraStream[stream]->_vertexBuffer.vertexBuffer->bytes.size() / extraStride <= (uint64_t)baseVertexIndex + highest)
+		{
+			refused[kNumberOutside]++;
+			return false;
+		}
+	}
+
+	if (!PointTheLayout(*setLayout, *corners, stride, true) || !MakeTheCardsCopy(*order))
 	{
 		refused[kNotOnTheCard]++;
 		return false;
@@ -2088,6 +2216,15 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 
 	SendWhatIsNew(*corners, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * stride));
 	SendWhatIsNew(*order, (size_t)(((uint64_t)startIndex + numbers) * 2));
+
+	// the second and third stream, up to the same corner
+	for (uint32_t stream = 1; stream <= 2; stream++)
+	{
+		if (setExtraStream[stream] && setExtraStream[stream]->_vertexBuffer.vertexBuffer && setExtraStream[stream]->_vertexBuffer.vertexBuffer->buffer)
+		{
+			SendWhatIsNew(*setExtraStream[stream]->_vertexBuffer.vertexBuffer, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * setExtraStream[stream]->_stride));
+		}
+	}
 
 	UseTheProgram(*program);
 
@@ -2125,7 +2262,7 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 	gl.BindBuffer(GL_COPY_WRITE_BUFFER, stripBuffer.buffer);
 	gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)bytes, corners, GL_STREAM_DRAW);
 
-	if (!PointTheLayout(*decl.declaration, stripBuffer, stride))
+	if (!PointTheLayout(*decl.declaration, stripBuffer, stride, false))
 	{
 		refused[kNotOnTheCard]++;
 		return false;
@@ -2225,6 +2362,8 @@ bool InitialiseDirect3D()
 		return false;
 	}
 
+	GLSurfacePictures_Start();   // the list of normals for the surface pictures, made after the main list as Windows' start makes it
+
 	if (d3d.mainEffect == kNullEffectID)
 	{
 		Con_PrintError("The level's own shaders (shaders/glsl/vertex.vsh.glsl and pixel.psh.glsl) didn't load, so the level isn't drawn: the log says why");
@@ -2261,6 +2400,8 @@ void ReleaseDirect3D()
 
 	if (CanCallOpenGL())
 	{
+		GLSurfacePictures_End();
+
 		for (size_t i = 0; i < programs.size(); i++)
 		{
 			if (programs[i].program)

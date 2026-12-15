@@ -10,4 +10,10 @@
 // width and height in pixels; a size under 1 in either way changes nothing
 void RenderGL_SetHalfPixelFor(int width, int height);
 
+// For a file that makes programs of its own (render_gl_card.cpp, AvPx's rain, waterfalls and water) and wants the same FromDirect3D as every vertex shader of the loader:
+// the GLSL text they all begin with (the version line, HalfPixel, FromDirect3D, "#line 1"), so there is one copy of it, and the shift HalfPixel is given for the surface
+// being drawn on now: x = 1 over its width, y = minus 1 over its height. Both only after the renderer has started
+const char *RenderGL_VertexHelpers();
+void RenderGL_HalfPixel(float *twoNumbers);
+
 #endif

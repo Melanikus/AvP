@@ -183,7 +183,16 @@ bool PlatformGL_MakeContext(void)
 	windowDC = dc;
 	context = core;
 	described = "OpenGL " + DriverWords(GL_VERSION) + " core: " + DriverWords(GL_RENDERER);
-	LogString("OpenGL: a core profile 3.3 context on the game's window: version " + DriverWords(GL_VERSION) + ", made by " + DriverWords(GL_VENDOR) + ", on " + DriverWords(GL_RENDERER));
+
+	// What the window was granted, not what was asked for (the pixel format asks for 24 bits of depth and 8 of stencil): the shadows' stencil needs its 8, and a log that says it
+	// proves it, as the Linux window's line does
+	PIXELFORMATDESCRIPTOR granted = {};
+	int const grantedFormat = GetPixelFormat(dc);
+	std::string const bits = (grantedFormat > 0 && DescribePixelFormat(dc, grantedFormat, sizeof granted, &granted) > 0)
+		? ", depth " + std::to_string((int)granted.cDepthBits) + ", stencil " + std::to_string((int)granted.cStencilBits)
+		: std::string(", depth and stencil bits not known");
+
+	LogString("OpenGL: a core profile 3.3 context on the game's window: version " + DriverWords(GL_VERSION) + ", made by " + DriverWords(GL_VENDOR) + ", on " + DriverWords(GL_RENDERER) + bits);
 	return true;
 }
 

@@ -17,6 +17,7 @@
 #include "logstring.h"
 
 #include <string.h>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -146,10 +147,15 @@ namespace
 		GLuint depth = 0;            // a renderbuffer, or 0
 		GLTargetDepth depthKind = kGLTargetNoDepth;
 		GLTargetColour kind[kGLTargetMostColours] = { kGLTargetNone, kGLTargetNone, kGLTargetNone, kGLTargetNone };
+		int *handles[kGLTargetMostColours] = { NULL, NULL, NULL, NULL };   // the pictures' handles (GLTarget_PictureHandle): each is a place in handlePool, which is never given out twice
 		bool owns[kGLTargetMostColours] = { true, true, true, true };   // false: the picture is another target's (shared), and is not given back with this one
 	};
 
 	std::vector<Target> targets;   // the target numbered n is targets[n - 1]
+
+	// The places the pictures' handles point at. A deque, so a place never moves when more are made, and one is never used for a second picture, so a handle kept after its target went
+	// matches nothing (a number in a vector that was given out again would match a picture that is not the one it was given for).
+	std::deque<int> handlePool;
 	GLTargetId bound = 0;
 	int canDraw[7] = { -1, -1, -1, -1, -1, -1, -1 };   // by GLTargetColour: -1 not tried, 0 no, 1 yes
 
@@ -364,6 +370,8 @@ GLTargetId GLTarget_Create(const GLTargetSpec &spec)
 	for (int each = 0; each < count; each++)
 	{
 		made.kind[each] = spec.colour[each];
+		handlePool.push_back(0);
+		made.handles[each] = &handlePool.back();
 
 		if (spec.shareFrom[each] != 0)
 		{
@@ -655,6 +663,51 @@ void GLTarget_BindScreen(void)
 GLTargetId GLTarget_Bound(void)
 {
 	return bound;
+}
+
+void *GLTarget_PictureHandle(GLTargetId id, int output)
+{
+	Target *const target = Get(id);
+
+	if (target == NULL || output < 0 || output >= target->colourCount)
+	{
+		return NULL;
+	}
+
+	return target->handles[output];
+}
+
+bool GLTarget_WhichPicture(const void *handle, GLTargetId *id, int *output)
+{
+	for (size_t slot = 0; slot < targets.size(); slot++)
+	{
+		Target const &target = targets[slot];
+
+		if (!target.used)
+		{
+			continue;
+		}
+
+		for (int each = 0; each < target.colourCount; each++)
+		{
+			if (handle != NULL && handle == target.handles[each])
+			{
+				*id = (GLTargetId)(slot + 1);
+				*output = each;
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+unsigned int GLTarget_TextureOfHandle(const void *handle)
+{
+	GLTargetId id = 0;
+	int output = 0;
+
+	return GLTarget_WhichPicture(handle, &id, &output) ? GLTarget_Colour(id, output) : 0;
 }
 
 unsigned int GLTarget_Colour(GLTargetId id, int output)

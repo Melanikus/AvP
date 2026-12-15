@@ -429,12 +429,17 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/gl_picture.cpp
 	3dc/platform_gl_readback.cpp
 	3dc/render_gl.cpp
+	3dc/render_gl_card.cpp
+	3dc/render_gl_fall.cpp
+	3dc/render_gl_rain.cpp
 	3dc/render_gl_screen.cpp
 	3dc/render_gl_screen_passes.cpp
 	3dc/render_gl_shadows.cpp
 	3dc/render_gl_states.cpp
+	3dc/render_gl_surface_pictures.cpp
 	3dc/render_gl_targets.cpp
 	3dc/render_gl_textures.cpp
+	3dc/render_gl_water.cpp
 )
 
 set(AVP_SOURCES_RENDERER_NULL

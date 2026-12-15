@@ -10,6 +10,12 @@
 //
 // The pictures are <folder>/swap-<number, 4 digits>.png, the first one on the first swap after the game has swapped for <seconds> seconds, the next <seconds> after, and so on. The folder must
 // exist. With the variable unset, or not understood, the library does nothing at all.
+//
+// THE PICTURES THE GAME DRAWS INTO (added 2026-12-15). The renderer's own pictures (the surface pictures: distance, normals, colour) are textures, never on the screen. With
+//   AVPX_SWAP_TEXTURES=<folder>,<swap number>
+// the library, at that swap of the buffers, asks OpenGL for every texture name from 1 to 4096 that is as big as the window and writes each as <folder>/tex-<swap>-<name>-<format>.png
+// (and <folder>/tex-<swap>-<name>-<format>-alpha.png for a format with an alpha, shown as grey). A picture of one number a pixel (distance) is written as grey, with its smallest and
+// largest numbers said on the error line. The texture bound to the first unit is put back as it was found. Meant for a test run: it looks at what the game keeps, never changes it.
 
 #include "png_write.h"
 
@@ -27,6 +33,11 @@
 
 namespace
 {
+	std::string textureFolder;
+	int textureSwap = 0;
+	int swaps = 0;
+	bool texturesAsked = false;
+	bool texturesDone = false;
 	std::string folder;
 	double secondsBetween = 0;
 	int mostPictures = 0;
@@ -127,6 +138,164 @@ namespace
 	}
 }
 
+namespace
+{
+	// the functions of OpenGL newer than the 1.x ones libGL itself carries
+	typedef void (*GetTexLevelParameteriv)(unsigned int, int, unsigned int, int *);
+	typedef void (*GetTexImage)(unsigned int, int, unsigned int, unsigned int, void *);
+	typedef void (*GetIntegerv)(unsigned int, int *);
+	typedef void (*BindTexture)(unsigned int, unsigned int);
+	typedef unsigned char (*IsTexture)(unsigned int);
+	typedef void (*PixelStorei)(unsigned int, int);
+
+	void WriteGreyAndColour(const char *name, unsigned int width, unsigned int height, const std::vector<uint8_t> &topDownBgrx)
+	{
+		std::vector<uint8_t> png;
+		char const *why = NULL;
+
+		if (!PngWrite_Encode(topDownBgrx.data(), width, height, (size_t)width * 4, &png, &why))
+		{
+			fprintf(stderr, "[swap pictures] %s could not be made: %s\n", name, why ? why : "?");
+			return;
+		}
+
+		FILE *const file = fopen((textureFolder + "/" + name).c_str(), "wb");
+
+		if (file == NULL)
+		{
+			fprintf(stderr, "[swap pictures] %s can't be written\n", name);
+			return;
+		}
+
+		fwrite(png.data(), 1, png.size(), file);
+		fclose(file);
+	}
+
+	void TakeTheTextures(Display *display, GLXDrawable drawable)
+	{
+		unsigned int windowWidth = 0, windowHeight = 0;
+
+		glXQueryDrawable(display, drawable, GLX_WIDTH, &windowWidth);
+		glXQueryDrawable(display, drawable, GLX_HEIGHT, &windowHeight);
+
+		GetTexLevelParameteriv const getLevel = reinterpret_cast<GetTexLevelParameteriv>(glXGetProcAddress(reinterpret_cast<const GLubyte *>("glGetTexLevelParameteriv")));
+		GetTexImage const getImage = reinterpret_cast<GetTexImage>(glXGetProcAddress(reinterpret_cast<const GLubyte *>("glGetTexImage")));
+		GetIntegerv const getIntegerv = reinterpret_cast<GetIntegerv>(glXGetProcAddress(reinterpret_cast<const GLubyte *>("glGetIntegerv")));
+		BindTexture const bind = reinterpret_cast<BindTexture>(glXGetProcAddress(reinterpret_cast<const GLubyte *>("glBindTexture")));
+		IsTexture const isTexture = reinterpret_cast<IsTexture>(glXGetProcAddress(reinterpret_cast<const GLubyte *>("glIsTexture")));
+		PixelStorei const pixelStore = reinterpret_cast<PixelStorei>(glXGetProcAddress(reinterpret_cast<const GLubyte *>("glPixelStorei")));
+
+		if (!getLevel || !getImage || !getIntegerv || !bind || !isTexture || !pixelStore || windowWidth == 0 || windowHeight == 0 || windowWidth > 8192 || windowHeight > 8192)
+		{
+			fprintf(stderr, "[swap pictures] the textures can't be asked for\n");
+			return;
+		}
+
+		int before = 0;
+
+		getIntegerv(0x8069 /* GL_TEXTURE_BINDING_2D */, &before);
+		pixelStore(0x0D05 /* GL_PACK_ALIGNMENT */, 1);
+
+		int found = 0;
+
+		for (unsigned int name = 1; name <= 4096; name++)
+		{
+			if (!isTexture(name))
+			{
+				continue;
+			}
+
+			bind(0x0DE1 /* GL_TEXTURE_2D */, name);
+
+			int width = 0, height = 0, format = 0, redBits = 0, alphaBits = 0;
+
+			getLevel(0x0DE1, 0, 0x1000 /* GL_TEXTURE_WIDTH */, &width);
+			getLevel(0x0DE1, 0, 0x1001 /* GL_TEXTURE_HEIGHT */, &height);
+			getLevel(0x0DE1, 0, 0x1003 /* GL_TEXTURE_INTERNAL_FORMAT */, &format);
+			getLevel(0x0DE1, 0, 0x805C /* GL_TEXTURE_ALPHA_SIZE */, &alphaBits);
+			getLevel(0x0DE1, 0, 0x805D /* GL_TEXTURE_RED_SIZE */, &redBits);
+
+			if ((unsigned int)width != windowWidth || (unsigned int)height != windowHeight)
+			{
+				continue;
+			}
+
+			found++;
+
+			size_t const count = (size_t)width * height;
+			std::vector<uint8_t> top(count * 4), alphaTop(count * 4);
+			char fileName[96];
+
+			if (format == 0x822E /* GL_R32F */ || format == 0x8D48 /* GL_STENCIL_INDEX8 */ || format == 0x81A6 /* GL_DEPTH_COMPONENT24 */ || format == 0x1902 /* GL_DEPTH_COMPONENT */)
+			{
+				std::vector<float> numbers(count);
+
+				getImage(0x0DE1, 0, 0x1903 /* GL_RED */, 0x1406 /* GL_FLOAT */, numbers.data());
+
+				float smallest = numbers[0], largest = numbers[0];
+
+				for (size_t i = 0; i < count; i++)
+				{
+					smallest = numbers[i] < smallest ? numbers[i] : smallest;
+					largest = numbers[i] > largest ? numbers[i] : largest;
+				}
+
+				// bottom row first in OpenGL, top row first in the file
+				for (unsigned int row = 0; row < (unsigned int)height; row++)
+				{
+					for (unsigned int x = 0; x < (unsigned int)width; x++)
+					{
+						float v = numbers[(size_t)(height - 1 - row) * width + x];
+						v = v < 0 ? 0 : v > 1 ? 1 : v;
+						uint8_t const grey = (uint8_t)(v * 255.0f + 0.5f);
+						uint8_t *const out = &top[((size_t)row * width + x) * 4];
+
+						out[0] = out[1] = out[2] = grey;
+					}
+				}
+
+				snprintf(fileName, sizeof(fileName), "tex-%d-%u-number.png", textureSwap, name);
+				fprintf(stderr, "[swap pictures] texture %u (format 0x%04X, %d x %d, one number a pixel): smallest %g, largest %g -> %s\n", name, format, width, height, smallest, largest, fileName);
+				WriteGreyAndColour(fileName, width, height, top);
+				continue;
+			}
+
+			std::vector<uint8_t> bottomUp(count * 4);
+
+			getImage(0x0DE1, 0, 0x1908 /* GL_RGBA */, 0x1401 /* GL_UNSIGNED_BYTE */, bottomUp.data());
+
+			uint64_t sums[4] = { 0, 0, 0, 0 };
+
+			for (unsigned int row = 0; row < (unsigned int)height; row++)
+			{
+				for (unsigned int x = 0; x < (unsigned int)width; x++)
+				{
+					uint8_t const *const in = &bottomUp[((size_t)(height - 1 - row) * width + x) * 4];
+					uint8_t *const out = &top[((size_t)row * width + x) * 4];
+					uint8_t *const alphaOut = &alphaTop[((size_t)row * width + x) * 4];
+
+					out[0] = in[2]; out[1] = in[1]; out[2] = in[0]; out[3] = 0;   // blue, green, red
+					alphaOut[0] = alphaOut[1] = alphaOut[2] = in[3]; alphaOut[3] = 0;
+					sums[0] += in[0]; sums[1] += in[1]; sums[2] += in[2]; sums[3] += in[3];
+				}
+			}
+
+			snprintf(fileName, sizeof(fileName), "tex-%d-%u-colour.png", textureSwap, name);
+			fprintf(stderr, "[swap pictures] texture %u (format 0x%04X, %d x %d, red %d bits, alpha %d bits): mean RGBA %.2f %.2f %.2f %.2f -> %s\n", name, format, width, height, redBits, alphaBits, (double)sums[0] / count, (double)sums[1] / count, (double)sums[2] / count, (double)sums[3] / count, fileName);
+			WriteGreyAndColour(fileName, width, height, top);
+
+			if (alphaBits > 0)
+			{
+				snprintf(fileName, sizeof(fileName), "tex-%d-%u-alpha.png", textureSwap, name);
+				WriteGreyAndColour(fileName, width, height, alphaTop);
+			}
+		}
+
+		bind(0x0DE1, (unsigned int)before);
+		fprintf(stderr, "[swap pictures] %d textures as big as the window\n", found);
+	}
+}
+
 extern "C" void glXSwapBuffers(Display *display, GLXDrawable drawable)
 {
 	typedef void (*Swap)(Display *, GLXDrawable);
@@ -135,6 +304,33 @@ extern "C" void glXSwapBuffers(Display *display, GLXDrawable drawable)
 	if (!readTheVariable)
 	{
 		ReadTheVariable();
+	}
+
+	if (!texturesAsked)
+	{
+		texturesAsked = true;
+
+		char const *const text = getenv("AVPX_SWAP_TEXTURES");
+		std::string const all = text ? text : "";
+		size_t const comma = all.find(',');
+
+		if (comma != std::string::npos && comma > 0 && atoi(all.substr(comma + 1).c_str()) > 0)
+		{
+			textureFolder = all.substr(0, comma);
+			textureSwap = atoi(all.substr(comma + 1).c_str());
+		}
+		else if (text)
+		{
+			fprintf(stderr, "[swap pictures] AVPX_SWAP_TEXTURES is not <folder>,<swap number>: no textures\n");
+		}
+	}
+
+	swaps++;
+
+	if (!textureFolder.empty() && !texturesDone && swaps == textureSwap)
+	{
+		texturesDone = true;
+		TakeTheTextures(display, drawable);
 	}
 
 	if (understood && taken < mostPictures)

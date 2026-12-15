@@ -143,6 +143,7 @@
 #include "shoulder_lamp.h"
 #include "view_settings.h"
 #include "surface_pictures.h"
+#include "render_gl_surface_pictures.h"   // the surface pictures on OpenGL (any renderer but Direct3D 9: render_gl_surface_pictures.cpp, and its answers for a game with no screen in render_null_headless.cpp)
 #include "shadow_gap.h"
 #include "static_scene.h"
 #include "shadow_shoot.h"
@@ -164,6 +165,10 @@
 #include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
+#include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
+#include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
+#include "avpx_water_draw.h"  // a water surface's and tile's numbers, handed to whichever renderer draws them (added 2026-12-15 for the AvP port)
+#include "platform_time.h"    // Platform_Ticks, for the rain's log lines on any system (added 2026-12-15 for the AvP port)
 #include "editor_kept_marks.h" // the level editor's marks kept to the end of the frame under AvPx's lighting, tried by render_list_test (added 2026-12-06 for the AvP port)
 #include "kshape.h"
 #include "3dc.h"
@@ -1032,7 +1037,7 @@ static bool ExecuteBuffer()
 #ifdef USE_D3D9
 	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(d3d.lpD3DDevice);
 #else
-	bool const earlyWallsKept = false;   // the surface pictures are Direct3D 9's own, for now
+	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(NULL);
 #endif   // USE_D3D9
 	bool const seeThroughAfter = seeThroughLast || earlyWallsKept;
 
@@ -4027,10 +4032,22 @@ struct WaterAreaCounts
 // each looking only at the rings that reach this one; at the smallest, those past the 200 are left out and counted. The tile's own numbers
 // (c7 to c10) are already set; colour is c10's, put back after the editor's wire (wire: draw it, added 2026-12-05 for the AvP port). Gives false when the
 // card refused a draw
-#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
-static bool AvPxWater_DrawArea(LPDIRECT3DDEVICE9 device, AvPxWaterCard::Tile const &tile, int square, int q, int depth,
-                               AvPxWaterCard::Ripple const *rings, int count, float scale, int floorDepth, WaterAreaCounts *counts, bool wire,
-                               float const *colour, float waves)
+// What draws a part of a tile once its rings are chosen: Direct3D 9's sends them to its registers and draws; OpenGL's (render_gl_water.cpp) to its uniforms
+class WaterAreaSink
+{
+public:
+	virtual ~WaterAreaSink() {}
+
+	// the rings that reach quarter q of the tile, written of them (at most 200); false when the card refused the draw
+	virtual bool Draw(float const *ripples, int written, int q) = 0;
+};
+
+// QUARTER q OF A TILE (0: the whole tile; added 2026-12-04 for the AvP port): drawn with the rings that can reach it, in the order given (newest
+// first). When more than the card's 200 can, and it isn't yet the smallest (AvPxWaterCard::kQuarterDepth), its four quarters are drawn instead,
+// each looking only at the rings that reach this one; at the smallest, those past the 200 are left out and counted. The tile's own numbers
+// are already set. The choosing is the same for both renderers; the draw is the sink's (since 2026-12-15 for the AvP port). Gives false when the card refused a draw
+static bool AvPxWater_WalkArea(WaterAreaSink &sink, AvPxWaterCard::Tile const &tile, int square, int q, int depth,
+                               AvPxWaterCard::Ripple const *rings, int count, float scale, int floorDepth, WaterAreaCounts *counts, float waves)
 {
 	AvPxWaterCard::Tile area;
 
@@ -4051,7 +4068,7 @@ static bool AvPxWater_DrawArea(LPDIRECT3DDEVICE9 device, AvPxWaterCard::Tile con
 
 		for (int part = 4 * q + 1; worked && part <= 4 * q + 4; part++)
 		{
-			worked = AvPxWater_DrawArea(device, tile, square, part, depth + 1, reaching, reached, scale, floorDepth, counts, wire, colour, waves);
+			worked = AvPxWater_WalkArea(sink, tile, square, part, depth + 1, reaching, reached, scale, floorDepth, counts, waves);
 		}
 
 		return worked;
@@ -4070,51 +4087,72 @@ static bool AvPxWater_DrawArea(LPDIRECT3DDEVICE9 device, AvPxWaterCard::Tile con
 	counts->overFloor += stack * scale > (float)floorDepth ? 1 : 0;
 	counts->most = written > counts->most ? written : counts->most;
 
-	if (written)
-	{
-		device->SetVertexShaderConstantF(12, ripples, written);
-	}
-
-	int const loop[4] = { written, 0, 1, 0 };
-	device->SetVertexShaderConstantI(0, loop, 1);
-
-	bool const drew = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
-	                                                         waterQuarters[q].squares * 2));
-
-	if (!drew || !wire)
-	{
-		return drew;
-	}
-
-	// THE EDITOR'S WIRE (R_SetEditorWaterWire, above; added 2026-12-05 for the AvP port): the same squares again as lines, with the same numbers. Black (the
-	// colour's w, the waves' turn, kept), nothing blended, and a little nearer than the water (D3DRS_DEPTHBIAS: a card without it draws them at the same
-	// depth). Everything is put back as it was for the next draw: the fill as it was read here, since the editor's own wire draw mode sets it too
-	float const black[4] = { 0.0f, 0.0f, 0.0f, colour[3] };
-	float const nearer = -0.00005f;
-	DWORD nearerBits = 0, fillWas = D3DFILL_SOLID, biasWas = 0;
-
-	memcpy(&nearerBits, &nearer, sizeof(nearerBits));
-	device->GetRenderState(D3DRS_FILLMODE, &fillWas);
-	device->GetRenderState(D3DRS_DEPTHBIAS, &biasWas);
-	device->SetVertexShaderConstantF(10, black, 1);
-	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
-	device->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
-	device->SetRenderState(D3DRS_DEPTHBIAS, nearerBits);
-
-	bool const wired = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
-	                                                          waterQuarters[q].squares * 2));
-
-	device->SetRenderState(D3DRS_DEPTHBIAS, biasWas);
-	device->SetRenderState(D3DRS_FILLMODE, fillWas);
-	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
-	device->SetVertexShaderConstantF(10, colour, 1);
-
-	// The water itself was drawn: a wire the card refused only shows in the counts (fewer draws than tiles), and never stops the rest of the frame's
-	// water nor gets it logged as a refused tile (modified 2026-12-05 for the AvP port)
-	editorWaterWireDraws += wired ? 1 : 0;
-	editorWaterWireSquares += wired ? waterQuarters[q].squares : 0;
-	return drew;
+	return sink.Draw(ripples, written, q);
 }
+
+#ifdef USE_D3D9   // Direct3D 9's own sink
+class D3DWaterAreaSink : public WaterAreaSink
+{
+public:
+	// wire: the editor's wire as well (R_SetEditorWaterWire, above); colour: c10's, put back after it
+	D3DWaterAreaSink(LPDIRECT3DDEVICE9 theDevice, bool wireToo, float const *theColour) : device(theDevice), wire(wireToo), colour(theColour)
+	{
+	}
+
+	bool Draw(float const *ripples, int written, int q)
+	{
+		if (written)
+		{
+			device->SetVertexShaderConstantF(12, ripples, written);
+		}
+
+		int const loop[4] = { written, 0, 1, 0 };
+		device->SetVertexShaderConstantI(0, loop, 1);
+
+		bool const drew = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
+		                                                         waterQuarters[q].squares * 2));
+
+		if (!drew || !wire)
+		{
+			return drew;
+		}
+
+		// THE EDITOR'S WIRE (R_SetEditorWaterWire, above; added 2026-12-05 for the AvP port): the same squares again as lines, with the same numbers. Black (the
+		// colour's w, the waves' turn, kept), nothing blended, and a little nearer than the water (D3DRS_DEPTHBIAS: a card without it draws them at the same
+		// depth). Everything is put back as it was for the next draw: the fill as it was read here, since the editor's own wire draw mode sets it too
+		float const black[4] = { 0.0f, 0.0f, 0.0f, colour[3] };
+		float const nearer = -0.00005f;
+		DWORD nearerBits = 0, fillWas = D3DFILL_SOLID, biasWas = 0;
+
+		memcpy(&nearerBits, &nearer, sizeof(nearerBits));
+		device->GetRenderState(D3DRS_FILLMODE, &fillWas);
+		device->GetRenderState(D3DRS_DEPTHBIAS, &biasWas);
+		device->SetVertexShaderConstantF(10, black, 1);
+		ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+		device->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+		device->SetRenderState(D3DRS_DEPTHBIAS, nearerBits);
+
+		bool const wired = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
+		                                                          waterQuarters[q].squares * 2));
+
+		device->SetRenderState(D3DRS_DEPTHBIAS, biasWas);
+		device->SetRenderState(D3DRS_FILLMODE, fillWas);
+		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+		device->SetVertexShaderConstantF(10, colour, 1);
+
+		// The water itself was drawn: a wire the card refused only shows in the counts (fewer draws than tiles), and never stops the rest of the frame's
+		// water nor gets it logged as a refused tile (modified 2026-12-05 for the AvP port)
+		editorWaterWireDraws += wired ? 1 : 0;
+		editorWaterWireSquares += wired ? waterQuarters[q].squares : 0;
+		return drew;
+
+	}
+
+private:
+	LPDIRECT3DDEVICE9 device;
+	bool wire;
+	float const *colour;
+};
 #endif   // USE_D3D9
 
 // THE WATER'S PER-CORNER STREAM ON THE CARD (avpx_water_stream.h; added 2026-12-05 for the AvP port): the buffers the level's plan asks for
@@ -4267,6 +4305,374 @@ bool AvPxWaterStream_CornerCalm(int s, int tx, int tz, int i, int j, int *calm)
 	*calm = byte;
 	return true;
 }
+
+// THIS FRAME'S NUMBERS EVERY SURFACE SHARES (since 2026-12-15 for the AvP port, so Direct3D 9 and OpenGL read them from one place): stock's colours for the vision
+// modes, the cloaking phase (the waves' clock), and the rings in use (waterRings, the pool the card's sums read: AvPx's own, newest first, then stock's)
+static void WaterFrame_Numbers(float *redOut, float *greenOut, float *blueOut, int *phaseOut, int *poolSizeOut)
+{
+	extern int CloakingPhase;
+
+	// Stock's colours for the vision modes (D3D_DrawWaterPatch)
+	float red = 1.0f, green = 1.0f, blue = 1.0f;
+
+	switch (CurrentVisionMode)
+	{
+		case VISION_MODE_IMAGEINTENSIFIER:
+			red = 0.0f; green = 51.0f / 255.0f; blue = 0.0f;
+			break;
+		case VISION_MODE_PRED_THERMAL:
+		case VISION_MODE_PRED_SEEALIENS:
+		case VISION_MODE_PRED_SEEPREDTECH:
+			red = 0.0f; green = 0.0f; blue = 28.0f / 255.0f;
+			break;
+		default:
+			break;
+	}
+
+	int const phase = CloakingPhase;
+
+	// This frame's rings (waterRings): AvPx's surfaces' own, newest first, so where the smallest quarter still has more than the card takes,
+	// the oldest, faded the most, are the ones left out; then stock's pool, as the card always read it
+	int poolSize = 0;
+	int const avpxRings = AvPxRingsInUse < AvPxWaterCard::kMostRings ? AvPxRingsInUse : AvPxWaterCard::kMostRings;
+	int const stockRings = RippleStorageSize < kWaterStockRingsRoom ? RippleStorageSize : kWaterStockRingsRoom;
+
+	for (int r = avpxRings - 1; r >= 0; r--)
+	{
+		RIPPLE const &ring = AvPxRingStorage[r];
+		waterRings[poolSize++] = AvPxWaterCard::Ripple{ ring.Active, ring.X, ring.Z, ring.Amplitude, ring.Radius };
+	}
+
+	for (int r = 0; r < stockRings; r++)
+	{
+		waterRings[poolSize++] = AvPxWaterCard::Ripple{ RippleStorage[r].Active, RippleStorage[r].X, RippleStorage[r].Z, RippleStorage[r].Amplitude, RippleStorage[r].Radius };
+	}
+	*redOut = red;
+	*greenOut = green;
+	*blueOut = blue;
+	*phaseOut = phase;
+	*poolSizeOut = poolSize;
+}
+
+// One surface's numbers (what water.vsh gets once for all its tiles) and what the view tests and the tiles go on to read
+struct WaterSurfaceDraw
+{
+	AvPxWaterSurfaceNumbers numbers;
+	AvPxWaterCard::Sea sea;
+	float scale;
+	int reach;      // how far its corners can move, for the view test
+	int sideways;   // and sideways, by the wind's crests
+	long long swell;
+};
+
+static_assert(AvPxWaterCard::kMostWaves == kAvPxWaterDrawMostWaves, "the numbers' room for the waves is the card's Waves[12]");
+
+static void WaterSurface_Make(AvPxWaterSurface const &surface, int phase, int poolSize, WaterSurfaceDraw *out)
+{
+	out->swell = AvPxWaterCard::SwellPhase(phase, surface.swellSpeed);   // its waves' own pace: the game's clock is only read (avpx_water_card.h)
+
+	// Its height (water.vsh's c212; added 2026-12-04 for the AvP port): its waves and rings at its percent of stock's, and its floor, how far
+	// below the surface a trough may go (the record's floor_depth, 800 by default; since 2026-12-05 for the AvP port, in place of the height cut);
+	// and its shape (added 2026-12-05 for the AvP port): its sharpness, the sine's power (1 is the sine itself), and its rings' eased edge, 0 to 1
+	out->scale = AvPxWaterCard::HeightScale(surface.height);
+	out->numbers.texture = (uint32_t)surface.texture;
+	out->numbers.height[0] = out->scale;
+	out->numbers.height[1] = (float)surface.floorDepth;
+	out->numbers.height[2] = (float)surface.sharpness / 100.0f;
+	out->numbers.height[3] = (float)surface.ringEdge / 100.0f;
+
+	// THE WIND'S SEA on it (avpx_water_card.h WindSea; added 2026-12-05 for the AvP port): the surface's own wind when its record carries one,
+	// else the console's (AvPxWater_SurfaceSea; modified 2026-12-05 for the AvP port)
+	out->sea = AvPxWater_SurfaceSea(surface, out->scale);
+
+	// HOW FAR ITS CORNERS CAN MOVE, for the view test (AvPxWater_PatchInView; added 2026-12-05 for the AvP port): up, as high as its two
+	// waves (32 + 16) and every ring that can reach the surface add up to, at its height; down, to its floor. A ring further than its radius
+	// from the surface's rectangle adds nothing (AvPxWaterCard::Reaches). Summed in 64 bits; held at INT_MAX
+	AvPxWaterCard::Tile const whole = { surface.xMin, surface.zMin, (long long)surface.xMax - surface.xMin, (long long)surface.zMax - surface.zMin };
+	long long rise = out->sea.count ? (long long)ceil(out->sea.rise) : 48;   // its waves: stock's two (32 + 16), or the wind's sea (since 2026-12-05)
+
+	for (int r = 0; r < poolSize; r++)
+	{
+		if (AvPxWaterCard::Reaches(waterRings[r], whole))
+		{
+			long long const amplitude = waterRings[r].amplitude;
+			rise += amplitude < 0 ? -amplitude : amplitude;
+		}
+	}
+
+	out->sideways = (int)ceil(out->sea.sideways);   // and sideways, by the wind's crests (0 with no wind; added 2026-12-05 for the AvP port)
+	double const up = ceil((double)rise * out->scale);
+	double const moves = (up > (double)surface.floorDepth ? up : (double)surface.floorDepth) + out->sideways;
+	out->reach = moves < (double)INT_MAX ? (int)moves : INT_MAX;
+
+	// its waves' ways and moves (waterWaves.fxh WaveWays, c225 on: all 0 with no wind), whether there is wind (Wind, c241), and how many waves (i1)
+	memset(out->numbers.ways, 0, sizeof out->numbers.ways);
+	out->numbers.waveCount = out->sea.count ? out->sea.count : 2;
+	out->numbers.wind[0] = out->sea.count ? 1.0f : 0.0f;
+	out->numbers.wind[1] = (float)out->sea.sideways;
+	out->numbers.wind[2] = 0.0f;
+	out->numbers.wind[3] = 0.0f;
+
+	for (int j = 0; j < out->sea.count; j++)
+	{
+		out->numbers.ways[j * 4 + 0] = out->sea.waves[j].wayX;
+		out->numbers.ways[j * 4 + 1] = out->sea.waves[j].wayZ;
+		out->numbers.ways[j * 4 + 2] = out->sea.waves[j].move;
+		out->numbers.ways[j * 4 + 3] = out->sea.waves[j].gusty ? 1.0f : 0.0f;
+	}
+}
+
+// One tile's numbers (what water.vsh gets for each tile, beside its rings)
+static void WaterTile_Make(AvPxWaterSurface const &surface, WaterSurfaceDraw const &drawn, AvPxWaterCard::Tile const &where, float red, float green, float blue,
+                           AvPxWaterTileNumbers *out)
+{
+	long long const x0 = where.x0, z0 = where.z0, reachX = where.reachX, reachZ = where.reachZ;
+	AvPxWaterCard::Sea const &sea = drawn.sea;
+	long long const swell = drawn.swell;
+
+	// The picture: over the record's own rectangle, from the repeat the tile starts in (avpx_water_card.h)
+	AvPxWaterCard::Picture const onPicture = AvPxWaterCard::PictureAt(x0, z0, surface.textureRepeat, surface.textureXMin, surface.textureZMin,
+	                                                                  surface.textureXMax, surface.textureZMax);
+
+	out->tile[0] = (float)x0;
+	out->tile[1] = (float)z0;
+	out->tile[2] = (float)surface.square;
+	out->tile[3] = (float)surface.y;
+	out->reach[0] = (float)reachX;
+	out->reach[1] = (float)reachZ;
+	out->reach[2] = 0.0f;
+	out->reach[3] = 0.0f;
+
+	// THE SEA'S WAVES at this tile (waterWaves.fxh Waves, c213 on, their count in i1; added 2026-12-05 for the AvP port): each one's turn at the
+	// tile's first corner. With no wind stock's two, as they always were; with wind the sea's, from its own 64-bit clock (seaTicks) at the
+	// surface's swell speed, and the gusts' two (Gusts, c242). And the surface's own rectangle from here (SeaSides, c244), where the wind's
+	// moves ease to nothing
+	memset(out->waves, 0, sizeof out->waves);
+	memset(out->gusts, 0, sizeof out->gusts);
+	out->waves[0] = 1.0f;
+	out->waves[1] = 1.0f;
+	out->waves[2] = 32.0f;
+	out->waves[3] = AvPxWaterCard::Turn(x0 + z0 + swell);
+	out->waves[4] = 1.0f;
+	out->waves[5] = -2.0f;
+	out->waves[6] = 16.0f;
+	out->waves[7] = AvPxWaterCard::Turn(x0 - 2 * z0 + swell / 2);
+	out->sides[0] = (float)(surface.xMin - x0);
+	out->sides[1] = (float)(surface.zMin - z0);
+	out->sides[2] = (float)(surface.xMax - x0);
+	out->sides[3] = (float)(surface.zMax - z0);
+
+	for (int j = 0; j < sea.count; j++)
+	{
+		out->waves[j * 4 + 0] = sea.waves[j].stepsX;
+		out->waves[j * 4 + 1] = sea.waves[j].stepsZ;
+		out->waves[j * 4 + 2] = sea.waves[j].height;
+		out->waves[j * 4 + 3] = AvPxWaterCard::SeaTurn(sea.waves[j], x0, z0, seaTicks, surface.swellSpeed);
+	}
+
+	for (int g = 0; sea.count && g < 2; g++)
+	{
+		out->gusts[g * 4 + 0] = sea.gusts[g].stepsX;
+		out->gusts[g * 4 + 1] = sea.gusts[g].stepsZ;
+		out->gusts[g * 4 + 3] = AvPxWaterCard::SeaTurn(sea.gusts[g], x0, z0, seaTicks, surface.swellSpeed);
+	}
+
+	out->picture[0] = onPicture.x;
+	out->picture[1] = onPicture.z;
+	out->picture[2] = onPicture.scaleX;
+	out->picture[3] = onPicture.scaleZ;
+	out->colour[0] = red;
+	out->colour[1] = green;
+	out->colour[2] = blue;
+	out->colour[3] = AvPxWaterCard::Turn(16LL * surface.y);
+}
+
+#ifndef USE_D3D9
+// ---- OpenGL's AvPxWater_DrawOnCard (added 2026-12-15 for the AvP port): the same frame of water, the plain water only for now (not lit per pixel, no sun, no editor's
+// look or wire), through render_gl_water.cpp. What is chosen (which surfaces and tiles, which rings, which numbers) is the code above, read by both renderers
+
+// The per-corner stream's buffers on OpenGL's card: one for each of the plan's buffers (WaterStream_Ready's twin), made when the plan's count changes
+static std::vector<uint32_t> waterStreamGL;
+static long long waterStreamGLPlan = -1;
+static bool waterStreamGLTried = false;
+
+static bool WaterStreamGL_Ready()
+{
+	if (waterStreamGLTried && waterStreamGLPlan == AvPxWaterStreamPlanCount)
+	{
+		return !waterStreamGL.empty() && waterStreamGL[0] != 0;
+	}
+
+	for (uint32_t const stream : waterStreamGL)
+	{
+		AvPxWaterGL_ReleaseStream(stream);
+	}
+
+	waterStreamGL.clear();
+	waterStreamGLPlan = AvPxWaterStreamPlanCount;
+	waterStreamGLTried = true;
+
+	AvPxWaterStreamPlan const &plan = AvPxWaterStreamPlanMade;
+	size_t const count = plan.buffers.empty() ? 1 : plan.buffers.size();   // with no plan, the neutral one alone
+	std::vector<AvPxWaterCorner> corners((size_t)kAvPxWaterStreamCorners);
+	long long refused = 0;
+
+	waterStreamGL.assign(count, 0);
+
+	for (size_t b = 0; b < count; b++)
+	{
+		AvPxWaterStreamBuffer const one = b < plan.buffers.size() ? plan.buffers[b] : AvPxWaterStreamBuffer();
+
+		AvPxWaterStream_Fill(AvPxWaterEdgesMade, plan.surfaces, one, corners.data());
+		waterStreamGL[b] = AvPxWaterGL_MakeStream(corners.data(), corners.size() * sizeof(AvPxWaterCorner));
+		refused += waterStreamGL[b] ? 0 : 1;
+	}
+
+	LogString("AvPx water stream on OpenGL: " + std::to_string((long long)count - refused) + " of " + std::to_string(count) + " buffers made"
+	          + (refused ? std::string("; the tiles of the ones refused read the neutral one") : std::string())
+	          + (waterStreamGL[0] ? std::string() : std::string("; not even the neutral one, so AvPx's water isn't drawn")));
+	return waterStreamGL[0] != 0;
+}
+
+// The buffer tile (tx, tz) of surface s reads: the plan's, or the neutral one (0) where OpenGL has none made for it
+static uint32_t WaterStreamGL_Of(int s, int tx, int tz)
+{
+	int const b = AvPxWaterStream_BufferOf(AvPxWaterStreamPlanMade, s, AvPxWater_StreamSurfaceOf(s), tx, tz);
+
+	if (waterStreamGL.empty())
+	{
+		return 0;
+	}
+
+	return b >= 0 && (size_t)b < waterStreamGL.size() && waterStreamGL[(size_t)b] ? waterStreamGL[(size_t)b] : waterStreamGL[0];
+}
+
+class OpenGLWaterAreaSink : public WaterAreaSink
+{
+public:
+	bool Draw(float const *ripples, int written, int q)
+	{
+		return AvPxWaterGL_Area(ripples, written, (uint32_t)waterQuarters[q].first, (uint32_t)waterQuarters[q].squares);
+	}
+};
+
+static void AvPxWater_DrawOnOpenGL()
+{
+	static bool toldNoGrid = false, toldNoStream = false, toldFirst = false;
+
+	// the sea's own clock (above), once a frame, whether or not any water is on screen
+	AvPxWater_SeaTicks();
+
+	bool any = false;
+
+	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
+	{
+		any = any || waterOnScreen[s];
+	}
+
+	if (!any)
+	{
+		return;
+	}
+
+	if (!waterQuartersMade)
+	{
+		AvPxWaterCard::Quarters(waterQuarters, waterSquareOrder);
+		waterQuartersMade = true;
+	}
+
+	if (!AvPxWaterGL_MakeGrid(waterSquareOrder, kWaterTileCorners))
+	{
+		return;
+	}
+
+	if (!WaterStreamGL_Ready())
+	{
+		if (!toldNoStream)
+		{
+			LogString("AvPx water on OpenGL: OpenGL would not make the water's per-corner stream, not even its neutral buffer, so AvPx's water isn't drawn");
+			toldNoStream = true;
+		}
+
+		return;
+	}
+
+	if (!AvPxWaterGL_Begin())
+	{
+		return;
+	}
+
+	float red = 1.0f, green = 1.0f, blue = 1.0f;
+	int phase = 0, poolSize = 0;
+
+	WaterFrame_Numbers(&red, &green, &blue, &phase, &poolSize);
+
+	OpenGLWaterAreaSink sink;
+	WaterAreaCounts measured;
+	long long tiles = 0;
+
+	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
+	{
+		if (!waterOnScreen[s])
+		{
+			continue;
+		}
+
+		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+		WaterSurfaceDraw drawn;
+
+		WaterSurface_Make(surface, phase, poolSize, &drawn);
+
+		if (!AvPxWaterGL_Surface(drawn.numbers))
+		{
+			continue;
+		}
+
+		for (int tx = 0; tx < surface.tilesX; tx++)
+		{
+			for (int tz = 0; tz < surface.tilesZ; tz++)
+			{
+				AvPxWaterCard::Tile const where = AvPxWaterCard::TileAt(surface.xMin, surface.zMin, surface.xMax, surface.zMax, surface.square, tx, tz);
+				long long const x0 = where.x0, z0 = where.z0, reachX = where.reachX, reachZ = where.reachZ;
+
+				if (!AvPxWater_PatchInView((int)x0, (int)z0, (int)(x0 + reachX), (int)(z0 + reachZ), surface.y, drawn.reach))
+				{
+					continue;
+				}
+
+				bool overNone = false;
+
+				if (!AvPxWater_TileModuleOnScreen(surface, waterModulesOnScreen[s], tx, tz, drawn.sideways, &overNone))
+				{
+					continue;
+				}
+
+				AvPxWaterTileNumbers tileNumbers;
+
+				WaterTile_Make(surface, drawn, where, red, green, blue, &tileNumbers);
+
+				if (!AvPxWaterGL_Tile(WaterStreamGL_Of(s, tx, tz), tileNumbers))
+				{
+					continue;
+				}
+
+				// The whole tile with the rings that can reach it, in quarters when more than 200 can
+				AvPxWater_WalkArea(sink, where, surface.square, 0, 0, waterRings, poolSize, drawn.scale, surface.floorDepth, &measured, drawn.sea.count ? (float)drawn.sea.rise : 48.0f);
+				tiles++;
+			}
+		}
+	}
+
+	AvPxWaterGL_End();
+
+	if (tiles && !toldFirst)
+	{
+		LogString("AvPx water on OpenGL: the first frame of water: " + std::to_string(tiles) + " tiles, " + std::to_string(measured.areas) + " parts of them, " + std::to_string(measured.ripples)
+		          + " ripples handed over, " + std::to_string(poolSize) + " rings in use");
+		toldFirst = true;
+	}
+}
+#endif   // not USE_D3D9
 
 // THE LOG LINE, every 300 frames with water on screen: the surfaces and tiles drawn a frame, the ripples handed to the card (and any left out
 // where the smallest quarter still had more than the 200 a draw takes), and the processor's time here
@@ -4450,41 +4856,11 @@ void AvPxWater_DrawOnCard()
 	ChangeTextureAddressMode(0, TEXTURE_WRAP);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
-	// Stock's colours for the vision modes (D3D_DrawWaterPatch)
+	// the vision's colours, the cloaking phase and this frame's rings: the same for both renderers (WaterFrame_Numbers)
 	float red = 1.0f, green = 1.0f, blue = 1.0f;
+	int phase = 0, poolSize = 0;
 
-	switch (CurrentVisionMode)
-	{
-		case VISION_MODE_IMAGEINTENSIFIER:
-			red = 0.0f; green = 51.0f / 255.0f; blue = 0.0f;
-			break;
-		case VISION_MODE_PRED_THERMAL:
-		case VISION_MODE_PRED_SEEALIENS:
-		case VISION_MODE_PRED_SEEPREDTECH:
-			red = 0.0f; green = 0.0f; blue = 28.0f / 255.0f;
-			break;
-		default:
-			break;
-	}
-
-	int const phase = CloakingPhase;
-
-	// This frame's rings (waterRings): AvPx's surfaces' own, newest first, so where the smallest quarter still has more than the card takes,
-	// the oldest, faded the most, are the ones left out; then stock's pool, as the card always read it
-	int poolSize = 0;
-	int const avpxRings = AvPxRingsInUse < AvPxWaterCard::kMostRings ? AvPxRingsInUse : AvPxWaterCard::kMostRings;
-	int const stockRings = RippleStorageSize < kWaterStockRingsRoom ? RippleStorageSize : kWaterStockRingsRoom;
-
-	for (int r = avpxRings - 1; r >= 0; r--)
-	{
-		RIPPLE const &ring = AvPxRingStorage[r];
-		waterRings[poolSize++] = AvPxWaterCard::Ripple{ ring.Active, ring.X, ring.Z, ring.Amplitude, ring.Radius };
-	}
-
-	for (int r = 0; r < stockRings; r++)
-	{
-		waterRings[poolSize++] = AvPxWaterCard::Ripple{ RippleStorage[r].Active, RippleStorage[r].X, RippleStorage[r].Z, RippleStorage[r].Amplitude, RippleStorage[r].Radius };
-	}
+	WaterFrame_Numbers(&red, &green, &blue, &phase, &poolSize);
 
 	for (int s = 0; worked && s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
 	{
@@ -4495,58 +4871,23 @@ void AvPxWater_DrawOnCard()
 
 		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
 		bool const wire = editorWaterWire == kEditorWaterWireEvery || editorWaterWire == s;   // the editor's wire on it (none in the game)
-		long long const swell = AvPxWaterCard::SwellPhase(phase, surface.swellSpeed);   // its waves' own pace: the game's clock is only read (avpx_water_card.h)
+		WaterSurfaceDraw drawn;   // its numbers, the same for both renderers (WaterSurface_Make)
+
+		WaterSurface_Make(surface, phase, poolSize, &drawn);
+
+		AvPxWaterCard::Sea const &sea = drawn.sea;
+		float const scale = drawn.scale;
+		int const sideways = drawn.sideways, reach = drawn.reach;
+		int const waveCount = drawn.numbers.waveCount;
 		R_SetTexture(0, (texID_t)surface.texture);
 		measuredSurfaces++;
 
-		// Its height (water.vsh's c212; added 2026-12-04 for the AvP port): its waves and rings at its percent of stock's, and its floor, how far
-		// below the surface a trough may go (the record's floor_depth, 800 by default; since 2026-12-05 for the AvP port, in place of the height cut);
-		// and its shape (added 2026-12-05 for the AvP port): its sharpness, the sine's power (1 is the sine itself), and its rings' eased edge, 0 to 1
-		float const scale = AvPxWaterCard::HeightScale(surface.height);
-		float const height[4] = { scale, (float)surface.floorDepth, (float)surface.sharpness / 100.0f, (float)surface.ringEdge / 100.0f };
+		device->SetVertexShaderConstantF(212, drawn.numbers.height, 1);
+		device->SetVertexShaderConstantF(225, drawn.numbers.ways, waveCount);
+		device->SetVertexShaderConstantF(241, drawn.numbers.wind, 1);
 
-		// THE WIND'S SEA on it (avpx_water_card.h WindSea; added 2026-12-05 for the AvP port): the surface's own wind when its record carries one,
-		// else the console's (AvPxWater_SurfaceSea; modified 2026-12-05 for the AvP port)
-		AvPxWaterCard::Sea const sea = AvPxWater_SurfaceSea(surface, scale);
-
-		// HOW FAR ITS CORNERS CAN MOVE, for the view test (AvPxWater_PatchInView; added 2026-12-05 for the AvP port): up, as high as its two
-		// waves (32 + 16) and every ring that can reach the surface add up to, at its height; down, to its floor. A ring further than its radius
-		// from the surface's rectangle adds nothing (AvPxWaterCard::Reaches). Summed in 64 bits; held at INT_MAX
-		AvPxWaterCard::Tile const whole = { surface.xMin, surface.zMin, (long long)surface.xMax - surface.xMin, (long long)surface.zMax - surface.zMin };
-		long long rise = sea.count ? (long long)ceil(sea.rise) : 48;   // its waves: stock's two (32 + 16), or the wind's sea (since 2026-12-05)
-
-		for (int r = 0; r < poolSize; r++)
-		{
-			if (AvPxWaterCard::Reaches(waterRings[r], whole))
-			{
-				long long const amplitude = waterRings[r].amplitude;
-				rise += amplitude < 0 ? -amplitude : amplitude;
-			}
-		}
-
-		int const sideways = (int)ceil(sea.sideways);   // and sideways, by the wind's crests (0 with no wind; added 2026-12-05 for the AvP port)
-		double const up = ceil((double)rise * scale);
-		double const moves = (up > (double)surface.floorDepth ? up : (double)surface.floorDepth) + sideways;
-		int const reach = moves < (double)INT_MAX ? (int)moves : INT_MAX;
-
-		device->SetVertexShaderConstantF(212, height, 1);
-
-		// its waves' ways and moves (waterWaves.fxh WaveWays, c225 on: all 0 with no wind), whether there is wind (Wind, c241), and how many waves (i1)
-		float ways[AvPxWaterCard::kMostWaves * 4] = { 0.0f };
-		int const waveCount = sea.count ? sea.count : 2;
 		int const waveLoop[4] = { waveCount, 0, 1, 0 };
-		float const wind[4] = { sea.count ? 1.0f : 0.0f, (float)sea.sideways, 0.0f, 0.0f };
 
-		for (int j = 0; j < sea.count; j++)
-		{
-			ways[j * 4 + 0] = sea.waves[j].wayX;
-			ways[j * 4 + 1] = sea.waves[j].wayZ;
-			ways[j * 4 + 2] = sea.waves[j].move;
-			ways[j * 4 + 3] = sea.waves[j].gusty ? 1.0f : 0.0f;
-		}
-
-		device->SetVertexShaderConstantF(225, ways, waveCount);
-		device->SetVertexShaderConstantF(241, wind, 1);
 		device->SetVertexShaderConstantI(1, waveLoop, 1);
 
 		static_assert(AvPxWaterCard::kTileSquares == kAvPxWaterTileSquares, "the card's sums and the reader's tiles are the same grid");
@@ -4638,52 +4979,24 @@ void AvPxWater_DrawOnCard()
 					device->SetVertexShaderConstantF(237, base, 4);
 				}
 
-				// The picture: over the record's own rectangle, from the repeat the tile starts in (avpx_water_card.h)
-				AvPxWaterCard::Picture const onPicture = AvPxWaterCard::PictureAt(x0, z0, surface.textureRepeat, surface.textureXMin, surface.textureZMin,
-				                                                                  surface.textureXMax, surface.textureZMax);
+				// this tile's numbers, the same for both renderers (WaterTile_Make), set into the registers
+				AvPxWaterTileNumbers tileNumbers;
 
-				float const tile[4] = { (float)x0, (float)z0, (float)surface.square, (float)surface.y };
-				float const reach[4] = { (float)reachX, (float)reachZ, 0.0f, 0.0f };
+				WaterTile_Make(surface, drawn, where, red, green, blue, &tileNumbers);
 
-				// THE SEA'S WAVES at this tile (waterWaves.fxh Waves, c213 on, their count in i1; added 2026-12-05 for the AvP port): each one's turn at the
-				// tile's first corner. With no wind stock's two, as they always were; with wind the sea's, from its own 64-bit clock (seaTicks) at the
-				// surface's swell speed, and the gusts' two (Gusts, c242). And the surface's own rectangle from here (SeaSides, c244), where the wind's
-				// moves ease to nothing
-				float waves[AvPxWaterCard::kMostWaves * 4] = { 1.0f, 1.0f, 32.0f, AvPxWaterCard::Turn(x0 + z0 + swell),
-				                                               1.0f, -2.0f, 16.0f, AvPxWaterCard::Turn(x0 - 2 * z0 + swell / 2) };
-				float gusts[2 * 4] = { 0.0f };
-				float const sides[4] = { (float)(surface.xMin - x0), (float)(surface.zMin - z0), (float)(surface.xMax - x0), (float)(surface.zMax - z0) };
-
-				for (int j = 0; j < sea.count; j++)
-				{
-					waves[j * 4 + 0] = sea.waves[j].stepsX;
-					waves[j * 4 + 1] = sea.waves[j].stepsZ;
-					waves[j * 4 + 2] = sea.waves[j].height;
-					waves[j * 4 + 3] = AvPxWaterCard::SeaTurn(sea.waves[j], x0, z0, seaTicks, surface.swellSpeed);
-				}
-
-				for (int g = 0; sea.count && g < 2; g++)
-				{
-					gusts[g * 4 + 0] = sea.gusts[g].stepsX;
-					gusts[g * 4 + 1] = sea.gusts[g].stepsZ;
-					gusts[g * 4 + 3] = AvPxWaterCard::SeaTurn(sea.gusts[g], x0, z0, seaTicks, surface.swellSpeed);
-				}
-
-				device->SetVertexShaderConstantF(213, waves, waveCount);
-				device->SetVertexShaderConstantF(242, gusts, 2);
-				device->SetVertexShaderConstantF(244, sides, 1);
-				float const picture[4] = { onPicture.x, onPicture.z, onPicture.scaleX, onPicture.scaleZ };
-				float const colour[4] = { red, green, blue, AvPxWaterCard::Turn(16LL * surface.y) };
-
-				device->SetVertexShaderConstantF(7, tile, 1);
-				device->SetVertexShaderConstantF(8, reach, 1);
-				device->SetVertexShaderConstantF(9, picture, 1);
-				device->SetVertexShaderConstantF(10, colour, 1);
+				device->SetVertexShaderConstantF(213, tileNumbers.waves, waveCount);
+				device->SetVertexShaderConstantF(242, tileNumbers.gusts, 2);
+				device->SetVertexShaderConstantF(244, tileNumbers.sides, 1);
+				device->SetVertexShaderConstantF(7, tileNumbers.tile, 1);
+				device->SetVertexShaderConstantF(8, tileNumbers.reach, 1);
+				device->SetVertexShaderConstantF(9, tileNumbers.picture, 1);
+				device->SetVertexShaderConstantF(10, tileNumbers.colour, 1);
 
 				// The whole tile with the rings that can reach it (avpx_water_card.h: those further than their radius from it in x or z add
 				// nothing); in quarters when more than 200 can
-				worked = AvPxWater_DrawArea(device, where, surface.square, 0, 0, waterRings, poolSize, scale, surface.floorDepth, &measured, wire, colour,
-				                            sea.count ? (float)sea.rise : 48.0f);
+				D3DWaterAreaSink sink(device, wire, tileNumbers.colour);
+
+				worked = AvPxWater_WalkArea(sink, where, surface.square, 0, 0, waterRings, poolSize, scale, surface.floorDepth, &measured, sea.count ? (float)sea.rise : 48.0f);
 				measuredTiles++;
 				editorWaterTilesDrawn++;
 				editorWaterWireTiles += wire ? 1 : 0;
@@ -4757,6 +5070,9 @@ void AvPxWater_DrawOnCard()
 		AvPxRingsLeftOut = 0;
 		measuredMs = 0.0;
 	}
+#else
+	// OpenGL's own (above): the plain water through render_gl_water.cpp
+	AvPxWater_DrawOnOpenGL();
 #endif   // USE_D3D9
 }
 
@@ -4892,17 +5208,7 @@ static double rainTime = 0.0;                    // the rain's own clock, in sec
 static std::vector<AvPxRainWorld::Box> rainReach;   // each raining module's rain column box (AvPxRainWorld::RainReach): drawn when it comes within
                                                     // kAvPxRainNoneDrawn of the camera, on screen or not
 
-// One corner of one drop, as rain.vsh takes it: its column (x and z at its top, the top's y, the y it stops at) and its fall (speed down a second,
-// phase, rank plus which corner, slant)
-struct RainWorldCorner
-{
-	float x, z, top, stop;
-	float speed, phase, rankAndCorner, slant;
-	float doorStop, doorSlot;   // the shut door the drop passes, the y it stops at on it and its slot (1 to 32; 0: none)
-	float driftZ;               // its drift in z for each unit it falls (wind per room; slant is its drift in x)
-};
-
-static_assert(sizeof(RainWorldCorner) == 44, "rain.vsh's two float4s and its float3 (the door, the drift in z)");
+// RainWorldCorner, one corner of one drop as rain.vsh takes it, is in avpx_rain_card.h, with the sink the drops are written into (moved there 2026-12-15 for the AvP port)
 
 static void RainWorld_Release()
 {
@@ -4914,6 +5220,8 @@ static void RainWorld_Release()
 	}
 
 	rainWorldDevice = 0;
+#else
+	AvPxRainGL_Forget();   // OpenGL's own: the drops it holds (render_gl_rain.cpp)
 #endif   // USE_D3D9
 }
 
@@ -4990,10 +5298,10 @@ void AvPxRain_ForgetDrops(int drops)
 // rain on that face). A drop that finds none is written with no fall, and rain.vsh draws nothing of it. Its fall is followed down its slant in at most
 // AvPxRainWorld::kMostSteps steps (Tao 3: a hostile box as tall as the reader takes still costs that).
 
-#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
-static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
+// Made into a sink: Direct3D 9 gives one that makes a buffer on its card (D3DRainSink, below), OpenGL one that keeps the drops and sends them to its own (render_gl_rain.cpp).
+static bool RainWorld_Make(AvPxRainSink &sink)
 {
-	if (rainWorldPool <= 0 || !device)
+	if (rainWorldPool <= 0)
 	{
 		return false;
 	}
@@ -5057,9 +5365,9 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	std::vector<AvPxRoofMap> ownedMaps((size_t)count);   // never resized below, so the pointers into it hold
 	long long doubleCells = 0, doubleArea = 0;
-	LARGE_INTEGER ownStarted, ownEnded, ownPerSecond;
+	int64_t ownStarted, ownEnded, ownPerSecond;
 
-	QueryPerformanceCounter(&ownStarted);
+	ownStarted = Platform_Ticks();
 
 	for (int r = 0; r < count; r++)
 	{
@@ -5096,11 +5404,11 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		roofMaps[(size_t)r] = &mine;
 	}
 
-	QueryPerformanceCounter(&ownEnded);
-	QueryPerformanceFrequency(&ownPerSecond);
+	ownEnded = Platform_Ticks();
+	ownPerSecond = Platform_TicksPerSecond();
 	LogString("AvPx rain: the overlap rule: " + std::to_string(doubleCells) + " open cells (" + std::to_string(doubleArea / 1000000)
 	          + " m2) wholly another room's and left to it (double rain avoided), in "
-	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
+	          + std::to_string(ownPerSecond ? 1000.0 * (double)(ownEnded - ownStarted) / (double)ownPerSecond : 0.0) + " ms");
 
 	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
 	int pool = 0;
@@ -5122,24 +5430,17 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		return true;   // nothing to draw: there is no buffer, and it isn't tried again this level
 	}
 
-	UINT const bytes = (UINT)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 132 bytes (3 corners of 44): 17.3 MB
+	uint32_t const bytes = (uint32_t)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 132 bytes (3 corners of 44): 17.3 MB
 
-	if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
+	RainWorldCorner *const corners = sink.Begin(bytes);
+
+	if (!corners)
 	{
-		rainWorldBuffer = 0;
 		return false;
 	}
 
-	RainWorldCorner *corners = 0;
-
-	if (FAILED(rainWorldBuffer->Lock(0, 0, (void **)&corners, 0)) || !corners)
-	{
-		RainWorld_Release();
-		return false;
-	}
-
-	LARGE_INTEGER started, ended, perSecond;
-	QueryPerformanceCounter(&started);
+	int64_t started, ended, perSecond;
+	started = Platform_Ticks();
 	memset(corners, 0, bytes);
 
 	long long made = 0, unmade = 0, pastTheBox = 0, notItsOwn = 0;
@@ -5325,14 +5626,13 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	unsigned long long const bufferHash = AvPxRainWorld::RainFnv64(0xCBF29CE484222325ULL, corners, bytes);   // every byte of every drop
 
-	rainWorldBuffer->Unlock();
-	rainWorldDevice = device;
+	sink.End();
 
 	LogString("AvPx rain: the level's seed: its rain data hashes to " + std::to_string(levelHash) + ", the buffer of " + std::to_string(pool)
 	          + " drops to " + std::to_string(bufferHash) + " (the same on every run and machine for the same level)");
 
-	QueryPerformanceCounter(&ended);
-	QueryPerformanceFrequency(&perSecond);
+	ended = Platform_Ticks();
+	perSecond = Platform_TicksPerSecond();
 	// THE SHARES, ROOM BY ROOM (Bishop, 2026-11-30: "Log the per-room shares, check they're alike"): each module with drops, by its index (the reader's
 	// own line names it), its area open to the sky, its share and what was made of it, and its share per 100 m2 of that sky. Over the cap every room's is
 	// alike, but for RainDrops cutting each one to a whole drop and keeping one for every room first (a small room's can be a little under, or over by that
@@ -5398,9 +5698,52 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	          + std::to_string(kAvPxRoofLeastFall) + " under the open sky in 8 tries, " + std::to_string(pastTheBox) + " tries past a box's edge and " + std::to_string(notItsOwn)
 	          + " on another room's part of a cell tried again, "
 	          + std::to_string(bytes / 1024)
-	          + " KB on the card, in " + std::to_string(perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0) + " ms");
+	          + " KB on the card, in " + std::to_string(perSecond ? 1000.0 * (double)(ended - started) / (double)perSecond : 0.0) + " ms");
 	return true;
 }
+
+// For the OpenGL renderer (render_gl_rain.cpp): the same drops, into its own sink
+bool AvPxRain_MakeThrough(AvPxRainSink &sink)
+{
+	return RainWorld_Make(sink);
+}
+
+#ifdef USE_D3D9   // Direct3D 9's own sink: a managed buffer on its card, locked while the drops are written, let go of by RainWorld_Release
+class D3DRainSink : public AvPxRainSink
+{
+public:
+	explicit D3DRainSink(LPDIRECT3DDEVICE9 theDevice) : device(theDevice)
+	{
+	}
+
+	RainWorldCorner *Begin(uint32_t bytes)
+	{
+		if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
+		{
+			rainWorldBuffer = 0;
+			return 0;
+		}
+
+		RainWorldCorner *corners = 0;
+
+		if (FAILED(rainWorldBuffer->Lock(0, 0, (void **)&corners, 0)) || !corners)
+		{
+			RainWorld_Release();
+			return 0;
+		}
+
+		return corners;
+	}
+
+	void End()
+	{
+		rainWorldBuffer->Unlock();
+		rainWorldDevice = device;
+	}
+
+private:
+	LPDIRECT3DDEVICE9 device;
+};
 #endif   // USE_D3D9
 
 // At the level's start, right after its roof maps are made (game.cpp): the rain's buffer made then, while the level loads, not on the first frame the
@@ -5418,10 +5761,14 @@ void AvPxRain_MakeOnCard()
 
 	rainWorldTried = true;
 
-	if (!RainWorld_Make(device))
+	D3DRainSink sink(device);
+
+	if (!RainWorld_Make(sink))
 	{
 		LogString("AvPx rain: the card wouldn't make the rain's buffer at the level's start, so AvPx's rain isn't drawn this level");
 	}
+#else
+	AvPxRainGL_Make(rainWorldPool);   // OpenGL's own (render_gl_rain.cpp), when the level has drops
 #endif   // USE_D3D9
 }
 
@@ -5541,7 +5888,9 @@ void AvPxRain_DrawOnCard()
 	{
 		rainWorldTried = true;
 
-		if (!RainWorld_Make(device))
+		D3DRainSink sink(device);
+
+		if (!RainWorld_Make(sink))
 		{
 			LogString("AvPx rain: the card wouldn't make the rain's buffer, so AvPx's rain isn't drawn this level");
 		}
@@ -5607,6 +5956,9 @@ void AvPxRain_DrawOnCard()
 	QueryPerformanceCounter(&ended);
 	QueryPerformanceFrequency(&perSecond);
 	rainMeasure.cardMs += perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0;
+#else
+	// OpenGL's own (render_gl_rain.cpp): the modules on screen this frame, the pool of drops, the rain's clock
+	AvPxRainGL_Draw(rainOnScreen.data(), rainOnScreen.size(), rainWorldPool, rainTime);
 #endif   // USE_D3D9
 }
 
@@ -5644,6 +5996,39 @@ void AvPxFall_ForgetSpray()
 int const kFallGridCorners = AvPxWaterCard::kSheetMostSquares + 1;
 static CardGrid fallGrid;
 static long long fallSheetsOnCard = 0;     // sheets the card drew, for AvPxFall_Draw's log line
+
+// One sheet's numbers, as waterfall.vsh takes them (its registers c7 to c10), for the renderer that draws it (avpx_fall_card.h): where its lip is, how tall it is, how its picture
+// runs down it, its colour. Both renderers read them from here, so a sheet is the same on either.
+static void FallSheetNumbers(int f, AvPxFallSheet *out)
+{
+	AvPxFall const &fall = AvPxFalls[f];
+	int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
+	AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
+	float u = 0.0f, v = 0.0f, uPerUnit = 0.0f, vPerUnit = 0.0f;
+
+	// The picture at the sheet's first corner (the lip's start, the top), and how it grows along and down (waterfall.vsh's Picture)
+	AvPxWaterCard::SheetPicture(fall.from, fall.topY, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom,
+	                            fallScrolled[f], &u, &v);
+	AvPxWaterCard::SheetPictureSteps(fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, &uPerUnit, &vPerUnit);
+
+	out->place[0] = (float)fall.from;
+	out->place[1] = (float)fall.topY;
+	out->place[2] = (float)fall.at;
+	out->place[3] = fall.along == 0 ? 0.0f : 1.0f;
+	out->size[0] = (float)length;
+	out->size[1] = (float)height;
+	out->size[2] = (float)grid.cols;
+	out->size[3] = (float)grid.rows;
+	out->picture[0] = u;
+	out->picture[1] = v;
+	out->picture[2] = uPerUnit;
+	out->picture[3] = vPerUnit;
+	out->colour[0] = 1.0f;
+	out->colour[1] = 1.0f;
+	out->colour[2] = 1.0f;
+	out->colour[3] = (float)fall.alpha / 255.0f;
+	out->texture = (uint32_t)fall.texture;
+}
 
 void AvPxFall_DrawOnCard()
 {
@@ -5723,26 +6108,14 @@ void AvPxFall_DrawOnCard()
 			continue;
 		}
 
-		AvPxFall const &fall = AvPxFalls[f];
-		int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
-		AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
-		float u = 0.0f, v = 0.0f, uPerUnit = 0.0f, vPerUnit = 0.0f;
+		AvPxFallSheet sheet;
 
-		// The picture at the sheet's first corner (the lip's start, the top), and how it grows along and down (waterfall.vsh's Picture)
-		AvPxWaterCard::SheetPicture(fall.from, fall.topY, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom,
-		                            fallScrolled[f], &u, &v);
-		AvPxWaterCard::SheetPictureSteps(fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, &uPerUnit, &vPerUnit);
-
-		float const place[4] = { (float)fall.from, (float)fall.topY, (float)fall.at, fall.along == 0 ? 0.0f : 1.0f };
-		float const size[4] = { (float)length, (float)height, (float)grid.cols, (float)grid.rows };
-		float const picture[4] = { u, v, uPerUnit, vPerUnit };
-		float const colour[4] = { 1.0f, 1.0f, 1.0f, (float)fall.alpha / 255.0f };
-
-		R_SetTexture(0, (texID_t)fall.texture);
-		device->SetVertexShaderConstantF(7, place, 1);
-		device->SetVertexShaderConstantF(8, size, 1);
-		device->SetVertexShaderConstantF(9, picture, 1);
-		device->SetVertexShaderConstantF(10, colour, 1);
+		FallSheetNumbers(f, &sheet);
+		R_SetTexture(0, (texID_t)sheet.texture);
+		device->SetVertexShaderConstantF(7, sheet.place, 1);
+		device->SetVertexShaderConstantF(8, sheet.size, 1);
+		device->SetVertexShaderConstantF(9, sheet.picture, 1);
+		device->SetVertexShaderConstantF(10, sheet.colour, 1);
 
 		worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kFallGridCorners * kFallGridCorners, 0,
 		                                                AvPxWaterCard::kSheetMostSquares * AvPxWaterCard::kSheetMostSquares * 2));
@@ -5758,6 +6131,24 @@ void AvPxFall_DrawOnCard()
 		LogString("AvPx waterfalls: the card refused a sheet, so the rest of that frame's sheets weren't drawn (said once)");
 		toldRefused = true;
 	}
+#else
+	// OpenGL's own (render_gl_fall.cpp): this frame's marks, taken and cleared as above, and the numbers of each marked sheet
+	AvPxFallSheet sheets[kAvPxFallMost];
+	size_t count = 0;
+
+	for (int f = 0; f < kAvPxFallMost; f++)
+	{
+		bool const marked = fallOnScreen[f] && f < AvPxFallCount;
+
+		fallOnScreen[f] = false;
+
+		if (marked)
+		{
+			FallSheetNumbers(f, &sheets[count++]);
+		}
+	}
+
+	AvPxFallGL_Draw(sheets, count);
 #endif   // USE_D3D9
 }
 
@@ -10034,6 +10425,29 @@ static bool toyTargetsFailed = false;
 static GLTargetId toySurfacePicturesGL = 0;
 #endif
 
+// ANY RENDERER BUT DIRECT3D 9 (added 2026-12-15 for the AvP port): the surface pictures' targets are render_gl_surface_pictures.cpp's. toyDepthTexture is the distance picture's handle (what the
+// shoulder lamp and the look under the water read it by), toyDistanceGL its target (the shadow pass draws into it alone), toySurfacePicturesGL the target of the three pictures at once: 0 for
+// none, else GLTarget_Colour(it, 0) is the distance, 1 the normals and 2 the colour. They are made when a frame needs the pictures, and made again when the screen's size changes.
+#ifndef USE_D3D9
+static GLTargetId toyDistanceGL = 0;   // (toySurfacePicturesGL is declared just above)
+
+static bool ToyMakeTargetsGL()
+{
+	if (!GLSurfacePictures_MakeTargets())
+	{
+		toyDistanceGL = 0;
+		toySurfacePicturesGL = 0;
+		toyDepthTexture = 0;
+		return false;
+	}
+
+	toyDistanceGL = GLSurfacePictures_DistanceTarget();
+	toySurfacePicturesGL = GLSurfacePictures_Target();
+	toyDepthTexture = GLSurfacePictures_DistanceHandle();
+	return true;
+}
+#endif   // !USE_D3D9
+
 // Added 2026-12-08 for the AvP port (the level editor's ground inset; R_EditorClearBox): the surface pictures emptied, whole: all zeros in the normal
 // and colour pictures ("no surface here") and far in the depth picture (surface_pictures.cpp). Setting a render target resets the viewport, so it is put back as it was
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
@@ -10084,10 +10498,11 @@ static void DrawUnderwater(bool gunDrawn)
 
 #ifndef USE_D3D9   // every other renderer (added 2026-12-15 for the AvP port)
 // What the light passes of the shadow pass read from here (render_screen_passes.h; render_gl_shadows.cpp's ShadowMarks_* calls draw them).
-// The surface pictures' target (toySurfacePicturesGL above): 0 while none is made, and then the light passes stay off.
+// The surface pictures' target (toySurfacePicturesGL above): 0 while none can be made, and then the light passes stay off. Asking makes the targets when they are not there (the shadow pass
+// alone asks for them before any lamp or sun has: SurfacePicturesMayBeDrawnThisFrame), and that does not ask back.
 int ToyShadows_SurfacePicturesGL()
 {
-	return toySurfacePicturesGL;
+	return ToyMakeTargetsGL() ? toySurfacePicturesGL : 0;
 }
 
 bool ToyShadows_SurfacePicturesAreFromThisFrame()
@@ -11456,6 +11871,15 @@ static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
 
 	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && device && ToyPicturesCanRun(device);
 }
+#else   // any other renderer: the same question, answered with its own pictures
+// The shadow pass's views take the pictures only where the renderer's shadows do (ShadowMarks_PicturesCanRun, shadow_marks.h), and the lamp and the sun when they are on this frame
+static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9)
+{
+	bool const shadowPassDrawsThem = (ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals) && ShadowMarks_PicturesCanRun();
+	bool const lampOrSunDrawsThem = ShoulderLamp_CouldBeDrawn() || SunIsDrawnThisFrame();
+
+	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && ToyMakeTargetsGL();
+}
 #endif   // USE_D3D9
 
 // Puts the walls of a list drawn early into the surface pictures: its solid polygons, drawn the way the frame's last drawing draws them
@@ -11497,6 +11921,32 @@ static void KeepTheWallsOfAnEarlyDrawing()
 		}
 
 		screen->Release();
+	}
+
+	if (kept)
+	{
+		surfacePicturesHoldEarlyWalls = true;
+	}
+	else
+	{
+		cornersDrawnEarlyWithoutPictures += mainList->GetVertexCount();
+	}
+#else   // any other renderer: the same, with the pictures' own targets (render_gl_surface_pictures.h). SurfacePictures_Draw gives the card's settings back as it found them.
+	bool kept = false;
+
+	if (ToyMakeTargetsGL())
+	{
+		float worldAxes[9];
+
+		ToyShadows_WorldAxes(worldAxes);
+
+		// the frame's first: the distance picture starts at its empty value, far, as the frame's last drawing starts it
+		if (!surfacePicturesHoldEarlyWalls)
+		{
+			GLSurfacePictures_ClearDistance();
+		}
+
+		kept = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls);
 	}
 
 	if (kept)
@@ -11555,6 +12005,23 @@ static void DrawSurfacePicturesForTheLamp()
 	}
 
 	screen->Release();
+#else   // any other renderer: the same, with the pictures' own targets (render_gl_surface_pictures.h)
+	if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !(ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame()) || !ToyMakeTargetsGL())
+	{
+		return;
+	}
+
+	float worldAxes[9];
+
+	ToyShadows_WorldAxes(worldAxes);
+
+	// a list drawn early this frame has put its walls there already: they are kept, and this adds the rest (KeepTheWallsOfAnEarlyDrawing)
+	if (!surfacePicturesHoldEarlyWalls)
+	{
+		GLSurfacePictures_ClearDistance();
+	}
+
+	surfacePicturesAreFromThisFrame = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls);
 #endif   // USE_D3D9
 }
 
