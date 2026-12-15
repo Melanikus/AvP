@@ -267,6 +267,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/kshape.cpp
 	3dc/level_log.cpp
 	3dc/light_choice.cpp
+	3dc/light_passes.cpp
 	3dc/logString.cpp
 	3dc/map.cpp
 	3dc/mathline.cpp
@@ -429,6 +430,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/platform_gl_readback.cpp
 	3dc/render_gl.cpp
 	3dc/render_gl_screen.cpp
+	3dc/render_gl_screen_passes.cpp
 	3dc/render_gl_shadows.cpp
 	3dc/render_gl_states.cpp
 	3dc/render_gl_surface_pictures.cpp
@@ -438,6 +440,7 @@ set(AVP_SOURCES_RENDERER_GL
 
 set(AVP_SOURCES_RENDERER_NULL
 	3dc/render_null_headless.cpp
+	3dc/render_null_screen_passes.cpp
 	3dc/render_null_shadows.cpp
 	3dc/render_null_states.cpp
 )

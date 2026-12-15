@@ -498,6 +498,7 @@
     <ClCompile Include="..\..\3dc\kshape.cpp" />
     <ClCompile Include="..\..\3dc\level_log.cpp" />
     <ClCompile Include="..\..\3dc\light_choice.cpp" />
+    <ClCompile Include="..\..\3dc\light_passes.cpp" />
     <ClCompile Include="..\..\3dc\logString.cpp" />
     <ClCompile Include="..\..\3dc\map.cpp" />
     <ClCompile Include="..\..\3dc\mathline.cpp" />
@@ -520,6 +521,7 @@
     <ClCompile Include="..\..\3dc\render_frustum.cpp" />
     <ClCompile Include="..\..\3dc\render_gl.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_screen.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_screen_passes.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_shadows.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_states.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_surface_pictures.cpp" />
