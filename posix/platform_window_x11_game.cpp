@@ -15,7 +15,7 @@
 //
 // THE MOUSE. X11 says where the pointer is, not how far it moved, so the movement is the difference of two positions in the window, taken while the window
 // has the keyboard and the pointer is inside it. The pointer is not grabbed, hidden or moved: it stays the player's. The mouse look at the edge of the window
-// stops there. (Grabbing it, as a game that plays with the mouse does, is a step of its own: XGrabPointer, a blank cursor and XWarpPointer are all libX11.)
+// stops there: MOUSE-LOOK NEEDS A GRAB LATER. (Grabbing it, as a game that plays with the mouse does, is a step of its own: XGrabPointer, a blank cursor and XWarpPointer are all libX11.)
 
 #include "3dc.h"
 #include "os_header.h"

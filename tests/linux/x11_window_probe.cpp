@@ -250,6 +250,10 @@ int main()
 	Check("PlatformGL_RendererSwaps(true) is remembered", PlatformGL_TheRendererSwaps());
 	PlatformGL_RendererSwaps(false);
 	Check("and can be given back", !PlatformGL_TheRendererSwaps());
+	Check("OpenGL is always asked for on Linux", PlatformGL_Asked());
+	PlatformGL_Ask();
+	PlatformGL_FreeContext();
+	Check("Ask and FreeContext change nothing here: the context is still there", PlatformGL_Asked() && PlatformGL_IsReady());
 	unsigned long const swapsBefore = X11Window_Swaps();
 	Check("PlatformGL_SwapBuffers swaps", PlatformGL_SwapBuffers());
 	PlatformGL_ClearAndSwap();
