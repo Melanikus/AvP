@@ -95,7 +95,8 @@ if(AVP_THIRD_PARTY_INCLUDE)
 endif()
 
 # AvP.vcxproj:185: NDEBUG and USE_OPENAL. USE_D3D9 and _WINDOWS are left out: this build has no Direct3D and isn't a Windows program.
-target_compile_definitions(avp_portable PRIVATE NDEBUG USE_OPENAL ${AVP_DEFINES_FILES})
+# USE_NULL_RENDERER: the renderer that draws nothing, for the headless game (renderer.h names its pictures and shaders from render_null_handles.h)
+target_compile_definitions(avp_portable PRIVATE NDEBUG USE_OPENAL USE_NULL_RENDERER ${AVP_DEFINES_FILES})
 
 target_compile_options(avp_portable PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT})
 
