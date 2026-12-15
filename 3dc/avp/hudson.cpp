@@ -235,6 +235,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #ifndef USE_D3D9
 #include "platform_gl.h"            // PlatformGL_IsReady, PlatformGL_Size: whether there is a window with a context to read a frame from
 #include "platform_gl_readback.h"   // PlatformGL_ReadFrame: the frame OpenGL has drawn, for the film
+#include "png_write.h"              // PngWrite_Encode: a picture of the screen as a PNG file's bytes, with no library
 #endif
 
 #ifndef USE_D3D9
@@ -500,13 +501,14 @@ static const char *WhereTheMouseIs()
 }
 
 // What the graphics card was given, which is what counts: a size it won't take falls back to another by itself. A run stopped before the card was set up has no answer yet, and its size says 0x0.
-// Whether this run has no screen. A system whose renderer draws nothing never has one (Modified 2026-12-15 for the AvP port: it was only the -renderheadless switch)
+// Whether this run has no screen. A system whose renderer draws nothing never has one; one with an OpenGL window has one unless -renderheadless says not (Modified 2026-12-15 for
+// the AvP port: it was only the -renderheadless switch; then always true off Windows, until the Linux game got a window with a picture to keep)
 static bool NoScreen()
 {
 #ifdef USE_D3D9
 	return Headless;
 #else
-	return true;
+	return Headless || !PlatformGL_IsReady();
 #endif
 }
 
@@ -5700,10 +5702,53 @@ static bool SaveTheScreen(std::string const &path)
 	return saved;
 }
 #else
-// No screen on a system with no card, so no picture of one (Modified 2026-12-15 for the AvP port: the reading of a frame is Direct3D's)
-static bool SaveTheScreen(std::string const &)
+// With OpenGL: the back buffer as it is now, the frame the game has drawn so far (as Direct3D 9's back buffer is read above), read the way a film's frame is
+// (platform_gl_readback.h) and made into a PNG by our own writer (png_write.h), written as a new file and never through a link (plain_write.h). With no window there is
+// no picture of one. (Modified 2026-12-15 for the AvP port: this was a refusal, since the reading of a frame was Direct3D's.)
+static bool SaveTheScreen(std::string const &path)
 {
-	return false;
+	int width = 0;
+	int height = 0;
+
+	if (!PlatformGL_IsReady() || !PlatformGL_Size(&width, &height) || width < 1 || height < 1)
+	{
+		return false;
+	}
+
+	std::vector<uint8_t> frame;
+	std::vector<uint8_t> png;
+
+	try
+	{
+		frame.resize((size_t)width * height * 4);
+	}
+	catch (...)
+	{
+		return false;
+	}
+
+	if (!PlatformGL_ReadFrame(width, height, &frame[0]))
+	{
+		return false;
+	}
+
+	const char *why = 0;
+
+	if (!PngWrite_Encode(&frame[0], (uint32_t)width, (uint32_t)height, (size_t)width * 4, &png, &why))
+	{
+		LogErrorString(std::string("hudson: no picture: ") + (why ? why : "it can't be made"));
+		return false;
+	}
+
+	std::string whyNot;
+
+	if (!PlainWrite_WriteWholeFile(path, &png[0], png.size(), &whyNot))
+	{
+		LogErrorString("hudson: couldn't write " + path + ": " + whyNot);
+		return false;
+	}
+
+	return true;
 }
 #endif
 
