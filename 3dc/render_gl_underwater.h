@@ -9,9 +9,9 @@
 // THE SCENE STAYS IN THE WINDOW'S OWN FRAMEBUFFER (render_gl_targets.h). The copy, the halves and the eased tone are pictures the card draws into: made once for
 // the screen's size, and made again when that changes or when the renderer lets all its targets go.
 //
-// WHAT IS LEFT OUT FOR NOW. Direct3D reads each pixel's own distance from the frame's depth picture when it has one (the per-pixel lighting makes it); OpenGL has
-// none of those pictures yet, so every pixel is taken as the same even distance away, which is what Direct3D does with no depth picture too (kEvenDistance in
-// underwater_view.cpp). The log says so once, with the look.
+// THE MURK'S DISTANCE. Direct3D reads each pixel's own distance from the frame's distance picture when it has one (the surface pictures make it: render_gl_surface_pictures.h hands
+// it as a handle, the same pointer the game passes Direct3D's draw). OpenGL does the same with that picture's texture; a frame that has none is taken as the same even distance
+// away over the view, as Direct3D's is (kEvenDistance in underwater_view.cpp).
 
 #ifndef RENDER_GL_UNDERWATER_H
 #define RENDER_GL_UNDERWATER_H
@@ -52,9 +52,13 @@ namespace UnderwaterGL
 		float pictureTone[4];      // c6: the water's picture's average colour, and its light
 		float worldEdge[4];        // c3 for the world's pixels: their distance (below 0: read it from the depth picture), the line's brightness and width, the wobbles
 		float gunEdge[4];          // c3 for the gun's pixels
+		const void *depthPicture;  // the frame's distance picture as the handle render_gl_targets.h gives (GLTarget_PictureHandle), or 0 when the frame has none
 		bool placeMade;            // the place's tone was made this frame (MakePlaceTone)
 		bool gunDrawn;             // the gun was drawn over a cleared depth buffer, so its pixels can be told from the world's
 	};
+
+	// Whether this handle is a picture the card can read (so a frame's distance picture is used, or the even murk is). 0 is not.
+	bool DepthUsable(const void *depthPicture);
 
 	// Draws the look over the frame that CopyFrame copied: the world's pixels, then the gun's when the gun was drawn
 	void Draw(const Look &look);

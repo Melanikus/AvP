@@ -407,6 +407,11 @@ namespace UnderwaterGL
 		return read;
 	}
 
+	bool DepthUsable(const void *depthPicture)
+	{
+		return depthPicture != 0 && Ready() && GLTarget_TextureOfHandle(depthPicture) != 0;
+	}
+
 	void Draw(const Look &look)
 	{
 		int width = 0, height = 0;
@@ -418,11 +423,20 @@ namespace UnderwaterGL
 
 		unsigned int const copyTexture = GLTarget_Colour(copyId, 0);
 		unsigned int const toneTexture = look.placeMade && toneId != 0 ? GLTarget_Colour(toneId, 0) : copyTexture;   // with no tone, a picture that is never used stands in
+		unsigned int const depthTexture = look.depthPicture ? GLTarget_TextureOfHandle(look.depthPicture) : 0;       // the frame's distance picture, when it has one
+
+		static bool toldDepth = false;
+
+		if (depthTexture != 0 && !toldDepth)
+		{
+			LogString("AvPx under the water: OpenGL's murk reads each pixel's own distance from the frame's distance picture (said once)");
+			toldDepth = true;
+		}
 		float const nudge[4] = { -1.0f / (float)width, 1.0f / (float)height, 0.0f, 0.0f };
 
-		// Stages the game's own drawing doesn't use, so what it remembers about its pictures stays true: 3 the frame, smoothed; 4 the depth picture, point sampled (OpenGL has
-		// none yet: the frame stands in, and is never read, as the distance is not below 0); 5 the place's tone
-		if (!lookProgram.Use() || !RenderGLCard::BindTexture(3, copyTexture, true, true) || !RenderGLCard::BindTexture(4, copyTexture, false, true) ||
+		// Stages the game's own drawing doesn't use, so what it remembers about its pictures stays true: 3 the frame, smoothed; 4 the distance picture, point sampled (a frame with
+		// none: the frame stands in, and is never read, as the world's distance is not below 0 then); 5 the place's tone
+		if (!lookProgram.Use() || !RenderGLCard::BindTexture(3, copyTexture, true, true) || !RenderGLCard::BindTexture(4, depthTexture != 0 ? depthTexture : copyTexture, false, true) ||
 		    !RenderGLCard::BindTexture(5, toneTexture, true, true))
 		{
 			return;

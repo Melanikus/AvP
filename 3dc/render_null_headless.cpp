@@ -801,6 +801,11 @@ namespace UnderwaterGL
 		return false;
 	}
 
+	bool DepthUsable(const void *)
+	{
+		return false;
+	}
+
 	void Draw(const Look &)
 	{
 	}

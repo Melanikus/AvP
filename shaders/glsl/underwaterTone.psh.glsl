@@ -5,8 +5,8 @@
 // WHICH WAY IS UP. The pictures are the card's own: the frame's copy and the place's tone are drawn into, and their first row is the BOTTOM (render_gl_targets.h). Screen here is
 // Direct3D's, 0, 0 at the top left, because the line's depths (Under) are spread down it; the pictures are read at Down(Screen), 1 less its v.
 //
-// The pictures: Tex3 is the frame's copy, Tex4 the depth picture (Direct3D's SceneDepth; OpenGL has none yet, so a stand-in is bound and never used: Edge.x is never below 0),
-// Tex5 the place's tone.
+// The pictures: Tex3 is the frame's copy, Tex4 the distance picture (Direct3D's SceneDepth: the surface pictures' first output, R32F, the card's own too, so read at Down(Screen); a frame with
+// none gets a stand-in that is never used, as Edge.x is not below 0 then), Tex5 the place's tone.
 
 in vec2 vTexture0;
 

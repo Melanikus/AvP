@@ -899,8 +899,8 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 		LogString(withTone ? "AvPx under the water: the look with the water's colour from the place (shaders/underwaterTone, shader model 3)"
 		                   : "AvPx under the water: the plain look, the water's colour fixed (shaders/underwater, shader model 2: the colour from the place needs 3)");
 #else
-		LogString("AvPx under the water: the look with the water's colour from the place (OpenGL: shaders/glsl/underwaterTone.psh.glsl); OpenGL has no depth picture yet, "
-		          "so the murk is even over the view (the same as Direct3D's with none)");
+		LogString("AvPx under the water: the look with the water's colour from the place (OpenGL: shaders/glsl/underwaterTone.psh.glsl); the murk reads the frame's distance picture "
+		          "when it has one, and is even over the view when not (the same as Direct3D's)");
 #endif
 		toldWhichLook = true;
 	}
@@ -1045,10 +1045,11 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	device->SetTexture(5, NULL);
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 #else
-	// OpenGL draws the same numbers (render_gl_underwater.cpp); it has no depth picture yet, so depthPicture is never given
-	(void)depthPicture;
-
+	// OpenGL draws the same numbers (render_gl_underwater.cpp). The frame's distance picture comes as the handle the game passes Direct3D's draw; a handle OpenGL can't read is none, and the
+	// world's distance is then the even one
 	UnderwaterGL::Look numbers;
+
+	numbers.depthPicture = UnderwaterGL::DepthUsable(depthPicture) ? depthPicture : 0;
 
 	memcpy(numbers.shown, shown, sizeof(numbers.shown));
 	memcpy(numbers.look, look, sizeof(numbers.look));
@@ -1056,6 +1057,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	memcpy(numbers.toneMix, toneMix, sizeof(numbers.toneMix));
 	memcpy(numbers.pictureTone, pictureTone, sizeof(numbers.pictureTone));
 	memcpy(numbers.worldEdge, worldEdge, sizeof(numbers.worldEdge));
+	numbers.worldEdge[0] = numbers.depthPicture ? -1.0f : kEvenDistance;
 	memcpy(numbers.gunEdge, gunEdge, sizeof(numbers.gunEdge));
 	numbers.placeMade = placeMade;
 	numbers.gunDrawn = gunDrawn;
