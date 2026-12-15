@@ -102,9 +102,11 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/gamevars.cpp
 	3dc/avp/hmodel.cpp
 	3dc/avp/hud.cpp
+	3dc/avp/hudson.cpp
 	3dc/avp/hudson_grid.cpp
 	3dc/avp/hudson_grid_level.cpp
 	3dc/avp/hudson_lanes.cpp
+	3dc/avp/hudson_nav.cpp
 	3dc/avp/hudson_nav_feel.cpp
 	3dc/avp/hudson_nav_graph.cpp
 	3dc/avp/hudson_nav_plan.cpp
@@ -181,11 +183,13 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/cheat_codes.cpp
 	3dc/avp/win95/d3d_hud.cpp
 	3dc/avp/win95/frontend/coop_menu.cpp
+	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/frontend/env_info.cpp
 	3dc/avp/win95/frontend/host_page.cpp
 	3dc/avp/win95/frontend/intro.cpp
 	3dc/avp/win95/frontend/menu_data.cpp
 	3dc/avp/win95/frontend/menu_gfx.cpp
+	3dc/avp/win95/frontend/menus.cpp
 	3dc/avp/win95/frontend/mp_config.cpp
 	3dc/avp/win95/frontend/online_page.cpp
 	3dc/avp/win95/frontend/online_screens.cpp
@@ -235,6 +239,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/fail.cpp
 	3dc/fast_random.cpp
 	3dc/flicker_meter.cpp
+	3dc/frame_timing.cpp
 	3dc/frustum.cpp
 	3dc/hud_scale.cpp
 	3dc/level_log.cpp
@@ -277,6 +282,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/view_settings.cpp
 	3dc/win95/animation_chunk.cpp
 	3dc/win95/animation_objects.cpp
+	3dc/win95/avp_string.cpp
 	3dc/win95/bitmap_names.cpp
 	3dc/win95/chunk.cpp
 	3dc/win95/chunk_dummy.cpp
@@ -317,9 +323,7 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/FmvCutscenes.cpp
 	3dc/FmvPlayback.cpp
 	3dc/MusicPlayer.cpp
-	3dc/avp/hudson_nav.cpp
 	3dc/avp/hudson_video_writer.cpp
-	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/mousecentreing.cpp
 	3dc/avp/win95/openal_stream.cpp
 	3dc/avp/win95/win_proj.cpp
@@ -329,7 +333,6 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/servers_yes_store.cpp
 	3dc/video/BinkPlayback.cpp
 	3dc/video/SmackerPlayback.cpp
-	3dc/win95/avp_string.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
 	win32/platform_debug_win32.cpp
@@ -344,12 +347,9 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/ShaderManager.cpp
 	3dc/VertexBuffer.cpp
 	3dc/VertexDeclaration.cpp
-	3dc/avp/hudson.cpp
 	3dc/avp/mark_key.cpp
-	3dc/avp/win95/frontend/menus.cpp
 	3dc/d3d_render.cpp
 	3dc/editor_sky_map.cpp
-	3dc/frame_timing.cpp
 	3dc/kshape.cpp
 	3dc/one_pixel_picture.cpp
 	3dc/pixel_lights.cpp
@@ -379,12 +379,16 @@ set(AVP_SOURCES_RENDERER_D3D
 
 set(AVP_SOURCES_POSIX
 	3dc/render_null.cpp
+	posix/headless_film_writer_posix.cpp
 	posix/headless_media_posix.cpp
 	posix/headless_openal_posix.cpp
 	posix/main_posix.cpp
 	posix/os_compat_posix.cpp
+	posix/platform_crypto_none.cpp
 	posix/platform_debug_posix.cpp
+	posix/platform_enet_none.cpp
 	posix/platform_input_headless.cpp
+	posix/platform_relay_none.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp
 	posix/platform_window_posix.cpp

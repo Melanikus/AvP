@@ -306,8 +306,67 @@ extern DWORD GetModuleFileNameW(HMODULE module, LPWSTR into, DWORD room);
 // Who the player is and which machine this is, for what the log leaves out (log_files.h). GetEnvironmentVariableA answers Windows' own setting names
 // (USERPROFILE, USERNAME, COMPUTERNAME, LOCALAPPDATA, TEMP, TMP) with this system's nearest ones, so the same words are left out on Linux too.
 extern DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR into, DWORD room);
+
+// Where the mouse is on the screen. A run with no screen has no mouse to ask: this says FALSE, as Windows does while the screen is locked.
+extern BOOL GetCursorPos(LPPOINT where);
 extern BOOL GetUserNameA(LPSTR into, LPDWORD size);
 extern BOOL GetComputerNameA(LPSTR into, LPDWORD size);
+
+// How finely the system's timer ticks. Linux's already ticks finely and needs no asking: both answer "no error".
+#define TIMERR_NOERROR 0
+extern UINT timeBeginPeriod(UINT milliseconds);
+extern UINT timeEndPeriod(UINT milliseconds);
+
+// A file read and sought with 64-bit places: the C library's names for them are Microsoft's, and Linux has the same calls under others
+#ifndef _fseeki64
+#define _fseeki64 fseeko64
+#define _ftelli64 ftello64
+#endif
+
+// The program itself: ending it, and how much memory it holds (hudson.cpp). The memory numbers are read from /proc/self/status.
+extern HANDLE GetCurrentProcess(void);
+extern BOOL TerminateProcess(HANDLE process, UINT code);
+#define SEM_FAILCRITICALERRORS 0x0001
+#define SEM_NOGPFAULTERRORBOX 0x0002
+#define SEM_NOOPENFILEERRORBOX 0x8000
+extern UINT SetErrorMode(UINT mode);
+
+typedef struct _PROCESS_MEMORY_COUNTERS
+{
+	DWORD cb;
+	DWORD PageFaultCount;
+	SIZE_T PeakWorkingSetSize;
+	SIZE_T WorkingSetSize;
+	SIZE_T QuotaPeakPagedPoolUsage;
+	SIZE_T QuotaPagedPoolUsage;
+	SIZE_T QuotaPeakNonPagedPoolUsage;
+	SIZE_T QuotaNonPagedPoolUsage;
+	SIZE_T PagefileUsage;
+	SIZE_T PeakPagefileUsage;
+} PROCESS_MEMORY_COUNTERS, *PPROCESS_MEMORY_COUNTERS;
+
+typedef struct _PROCESS_MEMORY_COUNTERS_EX
+{
+	DWORD cb;
+	DWORD PageFaultCount;
+	SIZE_T PeakWorkingSetSize;
+	SIZE_T WorkingSetSize;
+	SIZE_T QuotaPeakPagedPoolUsage;
+	SIZE_T QuotaPagedPoolUsage;
+	SIZE_T QuotaPeakNonPagedPoolUsage;
+	SIZE_T QuotaNonPagedPoolUsage;
+	SIZE_T PagefileUsage;
+	SIZE_T PeakPagefileUsage;
+	SIZE_T PrivateUsage;
+} PROCESS_MEMORY_COUNTERS_EX;
+
+extern BOOL K32GetProcessMemoryInfo(HANDLE process, PROCESS_MEMORY_COUNTERS *counters, DWORD size);
+
+// The window that has the keyboard. There is no window here, so there is none.
+extern HWND GetForegroundWindow(void);
+
+// A file moved or renamed
+extern BOOL MoveFileA(LPCSTR from, LPCSTR to);
 
 // Which program or library an address is in (the crash lines of log_files.h). Only the "from an address" kind is answered.
 #define GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT 0x00000002

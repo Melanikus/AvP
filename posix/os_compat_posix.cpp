@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include "platform_name_finder.h"
+#include "corecrt_io.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -1006,6 +1007,99 @@ DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR into, DWORD room)
 	return (DWORD)length;
 }
 
+UINT timeBeginPeriod(UINT)
+{
+	return TIMERR_NOERROR;
+}
+
+UINT timeEndPeriod(UINT)
+{
+	return TIMERR_NOERROR;
+}
+
+HANDLE GetCurrentProcess(void)
+{
+	return (HANDLE)(intptr_t)-1;   // Windows' own answer: a stand-in handle that always means this process
+}
+
+BOOL TerminateProcess(HANDLE process, UINT code)
+{
+	if (process != GetCurrentProcess())
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	// as Windows ends a process: at once, with nothing else run
+	_exit((int)code);
+}
+
+UINT SetErrorMode(UINT)
+{
+	return 0;   // no box from the system asks anyone anything here
+}
+
+HWND GetForegroundWindow(void)
+{
+	return NULL;
+}
+
+BOOL MoveFileA(LPCSTR from, LPCSTR to)
+{
+	return MoveFileExA(from, to, 0);
+}
+
+BOOL K32GetProcessMemoryInfo(HANDLE process, PROCESS_MEMORY_COUNTERS *counters, DWORD size)
+{
+	if (process != GetCurrentProcess() || !counters || size < sizeof(PROCESS_MEMORY_COUNTERS))
+	{
+		lastError = ERROR_INVALID_PARAMETER;
+		return FALSE;
+	}
+
+	// /proc/self/status says each in kilobytes: VmRSS is what the program holds in memory, VmHWM the most it has held, VmData what it has asked for
+	// and not given back, and VmPeak the most of that and the program's files and libraries it has had mapped
+	unsigned long long inMemory = 0, mostInMemory = 0, data = 0, mostMapped = 0;
+	FILE *const status = fopen("/proc/self/status", "r");
+
+	if (!status)
+	{
+		lastError = ERROR_ACCESS_DENIED;
+		return FALSE;
+	}
+
+	char line[256];
+
+	while (fgets(line, sizeof(line), status))
+	{
+		sscanf(line, "VmRSS: %llu", &inMemory);
+		sscanf(line, "VmHWM: %llu", &mostInMemory);
+		sscanf(line, "VmData: %llu", &data);
+		sscanf(line, "VmPeak: %llu", &mostMapped);
+	}
+
+	fclose(status);
+	memset(counters, 0, size);
+	counters->cb = size;
+	counters->WorkingSetSize = (SIZE_T)(inMemory * 1024);
+	counters->PeakWorkingSetSize = (SIZE_T)(mostInMemory * 1024);
+	counters->PagefileUsage = (SIZE_T)(data * 1024);
+	counters->PeakPagefileUsage = (SIZE_T)(mostMapped * 1024);
+
+	if (size >= sizeof(PROCESS_MEMORY_COUNTERS_EX))
+	{
+		((PROCESS_MEMORY_COUNTERS_EX *)counters)->PrivateUsage = (SIZE_T)(data * 1024);
+	}
+
+	return TRUE;
+}
+
+BOOL GetCursorPos(LPPOINT)
+{
+	lastError = ERROR_ACCESS_DENIED;
+	return FALSE;
+}
+
 BOOL GetUserNameA(LPSTR into, LPDWORD size)
 {
 	struct passwd *const user = getpwuid(geteuid());
@@ -1508,6 +1602,102 @@ LONG CompareFileTime(const FILETIME *first, const FILETIME *second)
 	uint64_t const b = ((uint64_t)second->dwHighDateTime << 32) | second->dwLowDateTime;
 
 	return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+// ---- _findfirst64 and its friends (corecrt_io.h): the folder lister again, in the C library's shape
+
+namespace
+{
+	struct CFindSearch
+	{
+		HANDLE search;
+	};
+
+	void FromFindData(const WIN32_FIND_DATAA &from, struct __finddata64_t *to)
+	{
+		to->attrib = 0;
+
+		if (from.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+		{
+			to->attrib |= _A_SUBDIR;
+		}
+
+		if (from.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)
+		{
+			to->attrib |= _A_HIDDEN;
+		}
+
+		if (from.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)
+		{
+			to->attrib |= _A_SYSTEM;
+		}
+
+		if (from.dwFileAttributes & FILE_ATTRIBUTE_READONLY)
+		{
+			to->attrib |= _A_RDONLY;
+		}
+
+		// a file time is 100 nanoseconds since 1601; the C library says seconds since 1970
+		int64_t const written = ((int64_t)from.ftLastWriteTime.dwHighDateTime << 32) | from.ftLastWriteTime.dwLowDateTime;
+		int64_t const unixSeconds = written / 10000000 - 11644473600LL;
+
+		to->time_create = unixSeconds;
+		to->time_access = unixSeconds;
+		to->time_write = unixSeconds;
+		to->size = ((int64_t)from.nFileSizeHigh << 32) | from.nFileSizeLow;
+		strncpy(to->name, from.cFileName, sizeof(to->name) - 1);
+		to->name[sizeof(to->name) - 1] = 0;
+	}
+}
+
+intptr_t _findfirst64(const char *mask, struct __finddata64_t *found)
+{
+	WIN32_FIND_DATAA data;
+	HANDLE const search = FindFirstFileA(mask, &data);
+
+	if (search == INVALID_HANDLE_VALUE)
+	{
+		return -1;
+	}
+
+	CFindSearch *const made = new(std::nothrow) CFindSearch();
+
+	if (!made)
+	{
+		FindClose(search);
+		return -1;
+	}
+
+	made->search = search;
+	FromFindData(data, found);
+	return (intptr_t)made;
+}
+
+int _findnext64(intptr_t search, struct __finddata64_t *found)
+{
+	WIN32_FIND_DATAA data;
+
+	if (search == -1 || !FindNextFileA(((CFindSearch *)search)->search, &data))
+	{
+		return -1;
+	}
+
+	FromFindData(data, found);
+	return 0;
+}
+
+int _findclose(intptr_t search)
+{
+	if (search == -1)
+	{
+		return -1;
+	}
+
+	CFindSearch *const closed = (CFindSearch *)search;
+
+	FindClose(closed->search);
+	delete closed;
+	return 0;
 }
 
 // ---- the stand-in's own helpers
