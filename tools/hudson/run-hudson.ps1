@@ -175,6 +175,8 @@ param(
     [string]$LookAt = '',   # x,y,z the same way: once he's walked, he looks here, and with -Record pictures a picture comes 2 and 5 seconds later
     [switch]$Bright,
     [switch]$Flare,
+    [switch]$Cloak,        # a cloaked Predator is made in front of him as each hold starts (cloak=yes), for a picture of one. A run that looks round, never one that compares pictures
+    [int]$PlotFilm = 0,    # 1 to 999: the level's plot message of that number is fired as the first hold starts (plotfilm=), so its film screen plays FMVs/message<number>.smk. -Wall triggered_plot stands him in front of the screen
     [int]$Gun = 0,
     [string]$Species = '',
     [int]$DieAt = 0,       # he dies this many seconds in, once in the run, and "presses a key" three seconds later
@@ -595,6 +597,8 @@ if ($WalkTo) { $arguments += " walkto=$($WalkTo -replace 'm', '-')" }
 if ($LookAt) { $arguments += " lookat=$($LookAt -replace 'm', '-')" }
 if ($Bright) { $arguments += " bright=yes" }
 if ($Flare) { $arguments += " flare=yes" }
+if ($Cloak) { $arguments += " cloak=yes" }
+if ($PlotFilm -gt 0) { $arguments += " plotfilm=$PlotFilm" }
 if ($Gun -gt 0) { $arguments += " gun=$Gun" }
 if ($Species) { $arguments += " species=$Species" }
 if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }

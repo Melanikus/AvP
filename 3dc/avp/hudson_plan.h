@@ -101,6 +101,7 @@ enum
 	kHudsonWatchedHeight = 1080,
 	kHudsonRoomForTheWindowsFrame = 80,   // a window is bigger than its picture, by a title bar and edges
 	kHudsonMostHoldSeconds = 3600,
+	kHudsonMostPlotFilm = 999,   // plotfilm=: the game's own plot messages are numbered well under this (FMVs/message<number>.smk)
 	kHudsonDefaultHoldFrames = 300,    // as long as one of the game's reports
 	kHudsonFewestHoldFrames = 30,      // long enough that a picture comes after anything new has settled in
 	kHudsonMostHoldFrames = 100000,
@@ -344,6 +345,8 @@ struct HudsonPlan
 	int playGunSlot;      // playgun=: with play=yes, the slot of the gun he's given and holds, from 1 to 14. 0 leaves him what the level gives him
 	int playStepSeconds;  // stepseconds=: with play=yes, how long one step may take before he's moved to it, a logged cheat: 10 to 600. 0 is the usual 180
 	bool flareEachHold;   // flare=yes: he throws a flare as each hold starts, for seeing what a flare's light does. See hudson.cpp
+	bool cloakedPredator; // cloak=yes: a cloaked Predator is made in front of him as each hold starts, for a picture of one. See hudson.cpp
+	int plotFilm;         // plotfilm=: the number of a plot message the first hold fires, so the level's film screen plays its film: 1 to 999. 0 means none is fired. See hudson.cpp
 	bool playFlares;      // flares=yes: with play=yes, he throws a flare at an alien he sees coming within 8 m (hudson_play.h; the owner 11-20)
 	bool playAimNearest;  // aimnearest=yes: with play=yes, his view and gun on the nearest alien, never firing (hudson_play.h; the owner 11-20)
 	bool playHoldGround;  // holdground=yes: with play=yes, an alien close ahead on his way and he stands or backs off (hudson_play.h; Bishop 11-20, the snowplow)
@@ -663,6 +666,12 @@ extern const char *const kHudsonRefusedGunWithAMarine;
 extern const char *const kHudsonRefusedFlareNotYes;
 extern const char *const kHudsonRefusedFlareSpoilsComparing;
 extern const char *const kHudsonRefusedFlareWithoutHolds;
+extern const char *const kHudsonRefusedCloakNotYes;
+extern const char *const kHudsonRefusedCloakSpoilsComparing;
+extern const char *const kHudsonRefusedCloakWithoutHolds;
+extern const char *const kHudsonRefusedPlotFilmNotANumber;
+extern const char *const kHudsonRefusedPlotFilmOutOfRange;
+extern const char *const kHudsonRefusedPlotFilmWithoutHolds;
 extern const char *const kHudsonRefusedFlaresNotYes;
 extern const char *const kHudsonRefusedFlaresWithoutPlay;
 extern const char *const kHudsonRefusedAimNearestNotYes;
