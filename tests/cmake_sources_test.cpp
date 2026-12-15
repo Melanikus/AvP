@@ -1,11 +1,12 @@
 // The Linux build's list of files must be the Windows build's list of files. Written 2026-12-15 by Melanikus for the AvP port (the Linux build).
 //
 // win32/VS2026/AvP.vcxproj lists the game's compile units, and cmake/avp_sources.cmake sorts the same units into three lists for the Linux build: the ones
-// built there, the ones that wait for the platform interface (they include a Windows-only header), and the ones that wait for the renderer. Two lists of
-// the same files drift: a file added to the project and not to the other is a file the Linux build silently lacks, and nobody finds it until the game
+// built there, the ones that wait for the platform interface (they include a Windows-only header), and the ones that wait for the renderer, and a fourth
+// list of the files only Linux has (posix/), which the project doesn't name. Two lists of the same files drift: a file added to the project and not to the other is a file the Linux build silently lacks, and nobody finds it until the game
 // won't link there. A rule nothing enforces isn't a rule, so this test reads both files and holds them together:
 //
-// - every compile unit of the project is in exactly one of the three lists, and every file in the lists is a compile unit of the project,
+// - every compile unit of the project is in exactly one of the first three lists, and every file in those lists is a compile unit of the project,
+// - every file of the fourth list is there on disk and is NOT a compile unit of the project, so the two never name the same file,
 // - no file is in two lists, and no file is in a list twice,
 // - every file in the lists is there on disk,
 // - each list is in alphabetical order, so a change to it is a line in a diff and not a reshuffle.
@@ -132,6 +133,7 @@ int main()
 	std::vector<std::string> const units = ProjectUnits();
 	std::map<std::string, std::vector<std::string>> const lists = CmakeLists();
 	char const *const names[] = { "AVP_SOURCES_PORTABLE", "AVP_SOURCES_WINDOWS_ONLY", "AVP_SOURCES_RENDERER_D3D" };
+	char const *const posixName = "AVP_SOURCES_POSIX";
 
 	Check(units.size() > 300, "the project's compile units were read (" + std::to_string(units.size()) + ")");
 	std::set<std::string> const unitSet(units.begin(), units.end());
@@ -146,7 +148,9 @@ int main()
 		allListsThere = allListsThere && there;
 	}
 
-	Check(lists.size() == 3, "and there are no other lists in it");
+	bool const posixThere = lists.count(posixName) != 0 && !lists.at(posixName).empty();
+	Check(posixThere, std::string("the list ") + posixName + " is in it too, and holds files");
+	Check(lists.size() == 4, "and there are no other lists in it");
 
 	if (!allListsThere)
 	{
@@ -216,6 +220,31 @@ int main()
 	Check(countTwice == 0, "no file is in two lists, or in one twice" + (countTwice ? ":" + listedTwice : std::string()));
 	Check(countNotInProject == 0, "every file in the lists is a compile unit of AvP.vcxproj" + (countNotInProject ? ": not in the project" + notInProject : std::string()));
 	Check(countNotOnDisk == 0, "every file in the lists is there on disk" + (countNotOnDisk ? ": missing" + notOnDisk : std::string()));
+
+	// The fourth list: the Linux bodies. Each is on disk, none is a unit of the project, and they are in order
+	if (posixThere)
+	{
+		std::vector<std::string> const &posixFiles = lists.at(posixName);
+		Check(std::is_sorted(posixFiles.begin(), posixFiles.end()), std::string(posixName) + " is in alphabetical order");
+		std::string notThere;
+		std::string inProject;
+
+		for (std::string const &file : posixFiles)
+		{
+			if (!std::filesystem::exists(Top() / file))
+			{
+				notThere += " " + file;
+			}
+
+			if (unitSet.count(file) != 0 || timesListed.count(file) != 0)
+			{
+				inProject += " " + file;
+			}
+		}
+
+		Check(notThere.empty(), "every file of " + std::string(posixName) + " is there on disk" + (notThere.empty() ? std::string() : ": missing" + notThere));
+		Check(inProject.empty(), "and none is a compile unit of the Windows project, or in another list" + (inProject.empty() ? std::string() : ":" + inProject));
+	}
 
 	size_t listed = 0;
 

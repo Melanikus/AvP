@@ -1,17 +1,18 @@
 # The game's compile units for the Linux build (written 2026-12-15 by Melanikus for the AvP port).
 #
-# WHAT THIS FILE IS. Every compile unit of win32/VS2026/AvP.vcxproj is in exactly ONE of the three lists below, and nothing else is: tests/cmake_sources_test
+# WHAT THIS FILE IS. Every compile unit of win32/VS2026/AvP.vcxproj is in exactly ONE of the first three lists below, and nothing else is: tests/cmake_sources_test
 # reads the project and this file and fails when a file is in one and not the other, in two lists, or not on disk. So a file added to the Windows build
-# has to be put here too, in the list that says what the Linux build does with it.
+# has to be put here too, in the list that says what the Linux build does with it. The fourth list is the files only Linux has, which the project never names.
 #
-# THE THREE LISTS (sorted by what each file's own text includes on 2026-12-15; a file moves to the first list when its step is done):
+# THE LISTS (sorted by what each file's own text includes on 2026-12-15; a file moves to the first list when its step is done):
 # - AVP_SOURCES_PORTABLE: built on Linux. They ask only for what the platform header and the types give. Their compile errors are the work list.
-# - AVP_SOURCES_WINDOWS_ONLY: not built on Linux yet. Each includes a Windows-only header (windows.h, winsock2.h, <io.h> ...) and waits for its step of the
-#   platform interface: files, time, threads, network, start.
+# - AVP_SOURCES_WINDOWS_ONLY: not built on Linux. Each includes a Windows-only header (windows.h, winsock2.h, <io.h> ...), or is the Windows body of a platform
+#   interface (platform_time_win32.cpp), and waits for its step: files, time, threads, network, start.
 # - AVP_SOURCES_RENDERER_D3D: not built on Linux. They include Direct3D or the renderer's own headers, and wait for the renderer behind renderer.h (the null
 #   renderer for the headless game, then OpenGL).
+# - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/).
 #
-# This sorting is a first guess from the files' text, not a design. Moving a file between the lists is a one-line change here, and the test still holds.
+# The sorting is a first guess from the files' text, not a design. Moving a file between the lists is a one-line change here, and the test still holds.
 
 set(AVP_SOURCES_PORTABLE
 	3dc/ConfigFile.cpp
@@ -32,8 +33,10 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/avpx_parent.cpp
 	3dc/avp/avpx_rain_doors.cpp
 	3dc/avp/avpx_rain_roofs.cpp
+	3dc/avp/avpx_rain_roofs_level.cpp
 	3dc/avp/avpx_ride.cpp
 	3dc/avp/avpx_water_edges.cpp
+	3dc/avp/avpx_water_edges_level.cpp
 	3dc/avp/avpx_water_stream.cpp
 	3dc/avp/bh_agun.cpp
 	3dc/avp/bh_ais.cpp
@@ -134,6 +137,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/secstats.cpp
 	3dc/avp/sfx.cpp
 	3dc/avp/shapes/cube.cpp
+	3dc/avp/sim_checksum.cpp
 	3dc/avp/stock_flags.cpp
 	3dc/avp/strategy_def.cpp
 	3dc/avp/support/console_batch.cpp
@@ -284,8 +288,6 @@ set(AVP_SOURCES_PORTABLE
 set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/FmvPlayback.cpp
 	3dc/MusicPlayer.cpp
-	3dc/avp/avpx_rain_roofs_level.cpp
-	3dc/avp/avpx_water_edges_level.cpp
 	3dc/avp/hudson_nav.cpp
 	3dc/avp/hudson_video_writer.cpp
 	3dc/avp/win95/frontend/custom_maps.cpp
@@ -306,6 +308,7 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/win95/our_mem.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
+	win32/platform_time_win32.cpp
 )
 
 set(AVP_SOURCES_RENDERER_D3D
@@ -346,6 +349,7 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/pixel_lights.cpp
 	3dc/render_compare.cpp
 	3dc/render_seam.cpp
+	3dc/render_tripwire.cpp
 	3dc/shadow_debug.cpp
 	3dc/shadow_reach.cpp
 	3dc/shadow_shoot.cpp
@@ -367,4 +371,8 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/win95/io.cpp
 	win32/d3_enumerate.cpp
 	win32/d3_func.cpp
+)
+
+set(AVP_SOURCES_POSIX
+	posix/platform_time_posix.cpp
 )

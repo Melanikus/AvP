@@ -61,7 +61,8 @@ set(AVP_EXTRA_COMPILE_FLAGS "" CACHE STRING "Extra compile flags, for trying som
 # ---- The portable files ----
 
 # The paths in the lists are from the top of the repository
-set(AVP_PORTABLE_FILES ${AVP_SOURCES_PORTABLE})
+# The portable files, and the Linux body of each platform interface (posix/), which the Windows project never names
+set(AVP_PORTABLE_FILES ${AVP_SOURCES_PORTABLE} ${AVP_SOURCES_POSIX})
 list(TRANSFORM AVP_PORTABLE_FILES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
 
 # A list that names a file that isn't there is wrong, and saying so here is plainer than the compiler's own words for it
