@@ -4,7 +4,13 @@
 #ifndef FRAME_TIMING_H
 #define FRAME_TIMING_H
 
+#ifdef _WIN32
 #include <d3d9.h>
+#else
+// No Direct3D here: the card's device is named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
+struct IDirect3DDevice9;
+typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
+#endif
 #include <stdint.h>
 
 // The parts of a frame on the card. Marking one says that everything the card has done since the last mark belongs to it.

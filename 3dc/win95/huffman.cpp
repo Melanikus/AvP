@@ -61,7 +61,7 @@ static HuffEncode EncodingTable[257];
 
 /* KJL 17:16:03 17/09/98 - Compression */
 static void PerformSymbolCensus(unsigned char *sourcePtr, int length);
-static int __cdecl HuffItemsSortSub(const void *cmp1, const void *cmp2);
+static int HuffItemsSortSub(const void *cmp1, const void *cmp2);
 static void SortCensusData(void);
 static void BuildHuffmanTree(void);
 static void MakeHuffTreeFromHuffItems(HuffNode *base, HuffItem *source, int count);
@@ -125,7 +125,7 @@ static void PerformSymbolCensus(unsigned char *sourcePtr, int length)
 	while (--length);
 }
 
-static int __cdecl HuffItemsSortSub(const void *cmp1, const void *cmp2)
+static int HuffItemsSortSub(const void *cmp1, const void *cmp2)
 {
 	if (((HuffItem *)cmp1)->Count > ((HuffItem *)cmp2)->Count) {
         return  1;

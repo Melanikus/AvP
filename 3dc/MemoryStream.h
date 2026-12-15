@@ -25,6 +25,7 @@
 #ifndef _MemoryStream_h_
 #define _MemoryStream_h_
 
+#include <stddef.h>   // size_t (added 2026-12-15 for the AvP port: Microsoft's <stdint.h> brings it in, gcc's does not)
 #include <stdint.h>
 
 class MemoryReadStream
