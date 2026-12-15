@@ -80,7 +80,7 @@
 #include "save_checks.h"
 #include "pldghost.h"
 #include "bh_corpse.h"
-#include "logString.h"
+#include "logstring.h"
 #include "link_misses.h"
 
 static_assert(kLinkNameLength == SB_NAME_LENGTH, "link_misses.h keeps names as long as a strategy block's");

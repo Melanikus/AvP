@@ -60,7 +60,7 @@
 #define	VERSION_DisableStartupMenus 	TRUE
 #define VERSION_DisableStartupCredits	TRUE
 #include "menus.h"
-#include "..\3dc\FileStream.h"
+#include "../3dc/FileStream.h"
 #include "console.h"
 #include "ConfigFile.h"
 #include "avpx_parent.h"   // Set Parent: placed objects that follow a track object (added 2026-12-08 for the AvP port)

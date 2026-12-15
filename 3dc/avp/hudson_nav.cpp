@@ -53,7 +53,7 @@
 #include "module.h"
 #include "strategy_def.h"
 #include "gamedef.h"
-#include "logString.h"
+#include "logstring.h"
 #include "bh_types.h"
 #include "dynblock.h"
 #include "bh_ais.h"

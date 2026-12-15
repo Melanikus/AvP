@@ -118,7 +118,7 @@
 #include "TextureManager.h"
 #include "renderer.h"   // R_SetEditorPreferBmp
 #include "utilities.h"
-#include "logString.h"
+#include "logstring.h"
 #include "surface_normals.h"
 #include "shadow_reach.h"
 #include "level_file_name.h"

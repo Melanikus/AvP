@@ -53,7 +53,7 @@ you should have seen the previous versions. */
 #include "tables.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
-#include "logString.h"
+#include "logstring.h"
 #include "new_dynamic_collisions.h"
 
 #define TELEPORT_IF_OUTSIDE_ENV 1	   

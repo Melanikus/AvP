@@ -31,9 +31,8 @@
 //   2. Every call after it is closed in its callback, unsent, unless the list shows the very key that matched.
 
 #include "3dc.h"
-#include "enet\enet.h"
-#include "configFile.h"
-#include "logString.h"
+#include "enet/enet.h"
+#include "logstring.h"
 #include "networking.h"
 #include "coop_lobby.h"
 #include "relay_list.h"

@@ -29,7 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "logString.h"
+#include "logstring.h"
 #include "render_tripwire.h"   // Headless: a run with no screen times no card (added 2026-12-03 for the AvP port)
 
 static const int kFramesBetweenReports = 300;

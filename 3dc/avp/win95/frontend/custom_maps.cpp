@@ -20,7 +20,7 @@
 #include "level_kind.h"
 #include "huffman.hpp"
 #include "utilities.h"
-#include "logString.h"
+#include "logstring.h"
 #include "md5.h"
 
 #include <corecrt_io.h> // the C library's file listing. Its usual name, io.h, is also the name of a game header, which comes first

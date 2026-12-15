@@ -6,7 +6,7 @@
 //   a frame never counts as nothing, because the game divides by its length
 
 #include "3dc.h"
-#include <sys\stat.h>
+#include <sys/stat.h>
 #include <string.h>
 #include "io.h"
 #include "frame_time.h"
@@ -17,7 +17,7 @@
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "hud_layout.h"
-#include "psnd.H"
+#include "psnd.h"
 
 #undef textprint
 

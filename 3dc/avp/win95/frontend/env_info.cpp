@@ -23,7 +23,7 @@
 #include "user_profile.h"
 #include "mp_config.h"
 #include "pldnet.h"
-#include "logString.h"
+#include "logstring.h"
 #include "hudson.h"
 
 static enum AVP_ENVIRONMENT_ID MarineEpisodes[] =

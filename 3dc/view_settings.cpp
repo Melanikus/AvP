@@ -30,7 +30,7 @@
 #include "input.h"
 #include "user_io.h"
 #include "ConfigFile.h"
-#include "logString.h"
+#include "logstring.h"
 #include "texture_relief.h"
 #include "view_settings.h"
 #include "view_switches.h"

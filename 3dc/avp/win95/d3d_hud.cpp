@@ -31,7 +31,7 @@
 #include "kshape.h"
 #include "hud_scale.h"
 #include "view_settings.h"
-#include "logString.h"
+#include "logstring.h"
 #include "avpx_data.h"   // AvPx's stock water pictures, made here beside the stock water's own (Frost, 2026-11-29)
 #include "planet_picture.h"   // AvPxPictures_Where: our clouds' picture, the game's folder's copy or the editor's own
 

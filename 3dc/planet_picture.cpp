@@ -12,7 +12,7 @@
 #include "star_system.h"
 #include "FileStream.h"
 #include "FastFile.h"
-#include "logString.h"
+#include "logstring.h"
 
 PlanetPictures planetPictures;
 

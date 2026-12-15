@@ -21,7 +21,7 @@
 #include "3dc.h"
 #include "d3_func.h"
 #include "renderer.h"
-#include "logString.h"
+#include "logstring.h"
 #include "star_globe.h"    // the stars and the gas clouds round the system (StarGlobe_Draw)
 #include "view_ways.h"     // a place or a way of the world into the view
 #include "hole_gas.h"      // a black hole's turning gas, its picture made in code (HoleGas::Make), for editorHoleBall.psh

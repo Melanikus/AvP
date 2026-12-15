@@ -5,7 +5,7 @@
 #include "inline.h"
 #include "module.h"
 #include "strategy_def.h"
-#include "logString.h"
+#include "logstring.h"
 
 #include "alien_ways_level.h"
 #include "avpx_rain_doors.h"

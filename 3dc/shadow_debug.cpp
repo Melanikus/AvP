@@ -21,7 +21,7 @@
 #include <string.h>
 #include <fstream>
 
-#include "logString.h"
+#include "logstring.h"
 #include "utilities.h"
 
 extern void NewOnScreenMessage(char *messagePtr);

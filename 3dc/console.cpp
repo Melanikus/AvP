@@ -9,10 +9,10 @@
 #include "console.h"
 #include "renderer.h"
 #include "iofocus.h"
-#include "logString.h"
+#include "logstring.h"
 #include "Fonts.h"
 #include <stdint.h>
-#include "Input.h"
+#include "input.h"
 #include "io.h"
 
 const int kCharWidth  = 12;

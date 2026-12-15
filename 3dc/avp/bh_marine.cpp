@@ -60,7 +60,7 @@
 #include "save_checks.h"
 #include "dynamics.h"
 #include "lighting.h"
-#include "Player.h"
+#include "player.h"
 #include "pfarlocs.h"
 #include "pvisible.h"
 #include "pheromone.h"
@@ -88,7 +88,7 @@
 #include "npc_kinds.h"
 #include "tables.h"
 #include "dxlog.h"
-#include "logString.h"
+#include "logstring.h"
 #include "npc_file_checks.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"

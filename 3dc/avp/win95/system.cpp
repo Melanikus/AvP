@@ -43,7 +43,7 @@ New sound system
 #include "bh_rubberduck.h"
 #include "game_statistics.h"
 #include "MusicPlayer.h"
-#include "logString.h"
+#include "logstring.h"
 #include "savegame.h"   // SaveGame_NoteTheLevel: the level a save records (added 2026-11-10)
 #include "save_level_record.h"   // kSaveLevelCustomMapName (AvP #419, 2026-12-08)
 #include "custom_maps.h"   // CustomMaps_Playing: a custom map's record names it kSaveLevelCustomMapName (AvP #419, 2026-12-08)

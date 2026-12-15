@@ -24,7 +24,7 @@
 #include "view_switches.h"
 #include "d3_func.h"
 #include "RenderList.h"
-#include "logString.h"
+#include "logstring.h"
 #include "render_tripwire.h"   // Headless: a run with no screen asks no card (added 2026-12-03 for the AvP port)
 
 extern RenderList *mainList;

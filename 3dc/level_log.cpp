@@ -9,7 +9,7 @@
 // Modified 2026-11-14 by Melanikus for the AvP port: the count of a level that loaded says what was changed too, as a value outside what's
 // safe is now put inside it and the level loads (R-RIF-2).
 #include "level_log.h"
-#include "logString.h"
+#include "logstring.h"
 #include "utilities.h"
 #include "md5.h"
 

@@ -60,7 +60,7 @@
 #include "3dc.h"
 #include "surface_normals.h"
 #include "static_scene.h"
-#include "logString.h"
+#include "logstring.h"
 #include "texture_animation.h"
 #include <math.h>
 #include <vector>
@@ -85,7 +85,7 @@
 #include "io.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
-#include "logString.h"
+#include "logstring.h"
 #include "equipment.h"
 #include "bh_predator.h"
 #include "bh_marine.h"
@@ -107,7 +107,7 @@
 #include "d3d_hud.h"
 #include "tables.h"
 #include "renderer.h"
-#include "renderlist.h"
+#include "RenderList.h"
 #include "d3d_render.h"
 #include "los.h"
 #include "shadow_shoot.h"

@@ -25,7 +25,7 @@ Project specific (or potentially project specific) windows functionality
 
 #include "console.h"
 #include "iofocus.h"
-#include "logString.h"
+#include "logstring.h"
 
 extern unsigned char KeyboardInput[256];
 
@@ -33,7 +33,7 @@ extern unsigned char KeyboardInput[256];
 #include "hudson.h"
 #include "inline.h"
 #include "psndplat.h"
-#include "onscreenKeyboard.h"
+#include "OnScreenKeyboard.h"
 #include "window_slot.h"
 #include "console_key.h"
 

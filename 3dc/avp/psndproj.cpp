@@ -9,7 +9,7 @@
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   a sound in the bank that can't be read isn't counted as loaded, so the game tries that sound's own WAV file
 #include "3dc.h"
-#include "logString.h"
+#include "logstring.h"
 #include "module.h"
 #include "inline.h"
 #include "strategy_def.h"
@@ -27,7 +27,7 @@
 #include "ourasert.h"
 #include "dxlog.h"
 #include "FileStream.h"
-#include "..\3dc\FileStream.h"
+#include "../3dc/FileStream.h"
 #include "weapon_sound_bank.h"
 
 #include <string>

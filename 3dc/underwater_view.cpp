@@ -27,7 +27,7 @@
 #include "renderer.h"
 #include "render_seam.h"
 #include "view_switches.h"
-#include "logString.h"
+#include "logstring.h"
 #include "pheromone.h"      // playerPherModule: the room the player is in, none while a level is still being set up
 #include "frame_timing.h"   // FrameTiming_FrameNumber: the frame's number as the log gives it
 #include "TextureManager.h"   // Tex_GetTexture: the water's own picture, for its average colour

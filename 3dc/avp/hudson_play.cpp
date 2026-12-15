@@ -21,7 +21,7 @@
 #include "module.h"
 #include "strategy_def.h"
 #include "gamedef.h"
-#include "logString.h"
+#include "logstring.h"
 #include "bh_types.h"
 #include "bh_lift_door.h"     // doorwalls=yes: a lift door's state (Frost 2026-11-20)
 #include "bh_switch_door.h"   // and a switch door's

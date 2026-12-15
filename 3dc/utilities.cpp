@@ -43,8 +43,8 @@
 #include "plain_write.h"
 #include <string>
 #include <algorithm>
-#include "configFile.h"
-#include "logString.h"
+#include "ConfigFile.h"
+#include "logstring.h"
 #include "save_folder.h"
 #include <assert.h>
 #include <stdio.h>

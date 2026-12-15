@@ -72,10 +72,10 @@
 //   RelayKey and its checks here are gone
 
 #include "3dc.h"
-#include "enet\enet.h"
+#include "enet/enet.h"
 #include "console.h"
-#include "configFile.h"
-#include "logString.h"
+#include "ConfigFile.h"
+#include "logstring.h"
 #include "menus.h"
 #include "mp_config.h"
 #include "networking.h"

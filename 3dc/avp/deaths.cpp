@@ -25,7 +25,7 @@
 #include "psnd.h"
 #include "equipment.h"
 #include "los.h"
-#include "AI_Sight.h"
+#include "ai_sight.h"
 #include "targeting.h"
 #include "dxlog.h"
 #include "showcmds.h"

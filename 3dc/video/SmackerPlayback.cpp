@@ -38,7 +38,7 @@
 #include "SmackerPlayback.h"
 #include "FmvPlayback.h"
 #include "console.h"
-#include "logString.h"
+#include "logstring.h"
 #include "plain_file_name.h"
 #include <assert.h>
 #include <new>

@@ -18,7 +18,7 @@
 #include "gamedef.h"
 #include "bh_types.h"
 #include "dynblock.h"
-#include "logString.h"
+#include "logstring.h"
 #include "pvisible.h"
 #include "bh_ais.h"
 #include "bh_alien.h"

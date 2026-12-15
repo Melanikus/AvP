@@ -15,7 +15,7 @@
 #include "relay_list.h"
 #include "networking.h"
 #include "menus.h"
-#include "logString.h"
+#include "logstring.h"
 
 void CheckForWindowsMessages(void);   // win95/platform.h
 extern bool bRunning;                 // winmain.cpp: false once the game is being closed

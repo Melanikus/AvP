@@ -20,7 +20,7 @@
 #include "weapon_pulse_counter.h"
 #include "weapon_pulse_counter_sums.h"
 #include "hudson.h"
-#include "logString.h"
+#include "logstring.h"
 
 #include <stdio.h>
 

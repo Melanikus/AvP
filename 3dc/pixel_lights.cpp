@@ -29,7 +29,7 @@
 #include "kshape.h"
 #include "d3_func.h"
 #include "d3d_render.h"
-#include "logString.h"
+#include "logstring.h"
 #include "pixel_lights.h"
 #include "sun_light.h"     // SunSums::kSkyLookNumbers, how many numbers the sky's look is
 #include "pixel_look.h"

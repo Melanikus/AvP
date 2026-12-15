@@ -77,10 +77,10 @@
 #include "shader_model.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
 #include "sha256_stream.h"
-#include "fmvCutscenes.h"
+#include "FmvCutscenes.h"
 #include "chunk_load.hpp" // c++ header which ignores class definitions/member functions if __cplusplus is not defined ?
-#include "logString.h"
-#include "configFile.h"
+#include "logstring.h"
+#include "ConfigFile.h"
 #include "Fonts.h"
 #include <XInput.h> // XInput API
 #include "user_profile.h"

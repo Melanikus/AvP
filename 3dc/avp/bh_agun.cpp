@@ -33,7 +33,7 @@
 #include "inventory.h"
 #include "triggers.h"
 #include "mslhand.h"
-#include "Player.h"
+#include "player.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "pmove.h"
@@ -60,7 +60,7 @@
 #include "bh_far.h"
 #include "targeting.h"
 #include "dxlog.h"
-#include "logString.h"
+#include "logstring.h"
 #include "los.h"
 #include "psndplat.h"
 #include "bh_dummy.h"

@@ -25,7 +25,7 @@
 #include "AudioStreaming.h"
 #include "openal_shared.h"
 #include "console.h"
-#include "logString.h"
+#include "logstring.h"
 #include <algorithm>
 #include <chrono>
 #include <mutex>

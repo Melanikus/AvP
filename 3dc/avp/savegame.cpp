@@ -57,11 +57,11 @@
 #include "save_checks.h"
 #include "save_level_record.h"
 #include "huffman.hpp"
-#include "fmvCutscenes.h"
+#include "FmvCutscenes.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include <assert.h>
-#include "logString.h"
+#include "logstring.h"
 #include "utilities.h"
 #include "custom_maps.h"
 #include "level_switch.h"

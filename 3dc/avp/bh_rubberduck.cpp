@@ -13,7 +13,7 @@
 #include "pvisible.h"
 #include "load_shape.h"
 #include "particle.h"
-#include "bh_RubberDuck.h"			   
+#include "bh_rubberduck.h"			   
 #include "bh_weapon.h"
 #include "sfx.h"
 

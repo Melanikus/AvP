@@ -7,7 +7,7 @@
 #include "module.h"
 #include "strategy_def.h"
 #include "d3_func.h"
-#include "logString.h"
+#include "logstring.h"
 #include "TextureManager.h"
 #include "texel_centre.h"
 

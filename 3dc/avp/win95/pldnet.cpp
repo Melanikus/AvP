@@ -79,7 +79,7 @@
 #include "env_info.h"
 #include "level_events.h"
 #include "extents.h"
-#include "logString.h"
+#include "logstring.h"
 #include "marine_classes.h"
 #include "player_spots.h"
 #include "los.h"
@@ -104,7 +104,7 @@
 #include "scream.h"
 #include "targeting.h"
 #include "iofocus.h"
-#include "Input.h"
+#include "input.h"
 
 #define UseLocalAssert TRUE
 #include "ourasert.h"
@@ -119,7 +119,7 @@ int IsThisObjectVisibleFromThisPosition_WithIgnore(DISPLAYBLOCK *objectPtr, DISP
 #include "inventory.h"
 #include "custom_maps.h"
 #include "lift_checks.h"
-#include "logString.h"
+#include "logstring.h"
 #include "MemoryStream.h"
 #include <assert.h>
 #include "bh_xeno.h"

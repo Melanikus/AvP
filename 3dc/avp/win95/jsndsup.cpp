@@ -8,7 +8,7 @@
 #include "psndplat.h"
 #include "list_tem.hpp"
 #include "jsndsup.h"
-#include "logString.h"
+#include "logstring.h"
 #include "level_file_name.h"
 #include <string>
 

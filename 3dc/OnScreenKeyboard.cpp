@@ -23,7 +23,7 @@
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "OnScreenKeyboard.h"
-#include "logString.h"
+#include "logstring.h"
 #include "Fonts.h"
 #include "renderer.h"
 #include "stdio.h"
