@@ -19,6 +19,11 @@
 
 struct IDirect3DTexture9;   // named, never Direct3D's (see THE POINTERS above)
 
+// The renderer's start and its end (render_gl.cpp). The start makes the list of normals the pictures' draw reads (one for each corner of the main list, as Direct3D 9's start does: win32/d3_func.cpp
+// MakeTheSurfacePictures), when the card can draw the pictures at all; the end gives back the list, the two targets and every other target the frame made.
+void GLSurfacePictures_Start(void);
+void GLSurfacePictures_End(void);
+
 // Makes the two targets if they aren't there, or are not the screen's size now. True when both are. False when this card can't draw them (said once in the log) or the window is not there.
 bool GLSurfacePictures_MakeTargets(void);
 

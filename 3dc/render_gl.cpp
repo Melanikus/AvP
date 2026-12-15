@@ -56,6 +56,7 @@
 #include "render_gl_textures.h"  // each stage's picture and wrap
 #include "render_gl_passes.h"    // the registers and the stages a pass sets itself
 #include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
+#include "render_gl_surface_pictures.h"   // the list of normals the surface pictures read: made at the start, given back at the end
 #include "render_tripwire.h"     // Headless
 
 #include <stdint.h>
@@ -2232,6 +2233,8 @@ bool InitialiseDirect3D()
 		return false;
 	}
 
+	GLSurfacePictures_Start();   // the list of normals for the surface pictures, made after the main list as Windows' start makes it
+
 	if (d3d.mainEffect == kNullEffectID)
 	{
 		Con_PrintError("The level's own shaders (shaders/glsl/vertex.vsh.glsl and pixel.psh.glsl) didn't load, so the level isn't drawn: the log says why");
@@ -2268,6 +2271,8 @@ void ReleaseDirect3D()
 
 	if (CanCallOpenGL())
 	{
+		GLSurfacePictures_End();
+
 		for (size_t i = 0; i < programs.size(); i++)
 		{
 			if (programs[i].program)

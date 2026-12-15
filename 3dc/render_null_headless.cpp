@@ -939,6 +939,14 @@ bool GLTarget_Copy(GLTargetId, GLTargetId, bool)
 	return false;
 }
 
+void GLSurfacePictures_Start(void)
+{
+}
+
+void GLSurfacePictures_End(void)
+{
+}
+
 bool GLSurfacePictures_MakeTargets(void)
 {
 	return false;

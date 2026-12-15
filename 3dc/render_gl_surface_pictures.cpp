@@ -34,6 +34,7 @@
 #include "ShaderManager.h"
 #include "VertexDeclaration.h"
 #include "surface_normals.h"
+#include "render_start.h"   // kMainListCorners
 #include "logstring.h"
 
 #include <string.h>
@@ -205,6 +206,22 @@ bool SurfacePictures_CardCanDrawThem(LPDIRECT3DDEVICE9)
 	}
 
 	return GLTarget_CanDrawInto(kGLTargetR32F) && GLTarget_CanDrawInto(kGLTargetRGBA8);
+}
+
+void GLSurfacePictures_Start(void)
+{
+	// This list is filled and emptied every frame, and only the surface pictures read it, so a card that can't draw them skips it
+	if (SurfacePictures_CardCanDrawThem(NULL))
+	{
+		SurfaceNormals_Create(kMainListCorners);   // one for each of the main list's corners: the same room
+	}
+}
+
+void GLSurfacePictures_End(void)
+{
+	SurfacePictures_Release();   // the two targets
+	SurfaceNormals_Release();
+	GLTarget_ReleaseAll();
 }
 
 bool GLSurfacePictures_MakeTargets(void)
