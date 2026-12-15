@@ -111,7 +111,7 @@ void CheckIfMirroringIsRequired(void);
 static void ModifyHeadOrientation(void);
 void UpdateAllFMVTextures();
 void D3D_DrawBackdrop(void);
-int AVPViewVolumePlaneTest(CLIPPLANEBLOCK *cpb, DISPLAYBLOCK *dblockptr, int or);
+int AVPViewVolumePlaneTest(CLIPPLANEBLOCK *cpb, DISPLAYBLOCK *dblockptr, int obr);   // (Modified 2026-12-15 for the AvP port: the last name was or, a word of C++ itself that gcc refuses)
 
 #define TILT_THRESHOLD 128
 

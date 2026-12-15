@@ -108,6 +108,7 @@
 #include "tables.h"
 #include "renderer.h"
 #include "RenderList.h"
+#include "d3_func.h"   // the stars' buffers (Modified 2026-12-15 for the AvP port: it came in through d3d_render.h before)
 #include "d3d_render.h"
 #include "los.h"
 #include "shadow_shoot.h"
