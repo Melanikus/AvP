@@ -20,7 +20,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/ConfigFile.cpp
 	3dc/FastFile.cpp
 	3dc/FileStream.cpp
-	3dc/FmvCutscenes.cpp
 	3dc/MemoryStream.cpp
 	3dc/MurmurHash3.cpp
 	3dc/RimLoader.cpp
@@ -280,6 +279,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/view_settings.cpp
 	3dc/win95/animation_chunk.cpp
 	3dc/win95/animation_objects.cpp
+	3dc/win95/avp_string.cpp
 	3dc/win95/bitmap_names.cpp
 	3dc/win95/chunk.cpp
 	3dc/win95/chunk_dummy.cpp
@@ -314,10 +314,10 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/videomodes.cpp
 	3dc/win95/win_func.cpp
 	3dc/window_slot.cpp
-	win32/platform_debug_win32.cpp
 )
 
 set(AVP_SOURCES_WINDOWS_ONLY
+	3dc/FmvCutscenes.cpp
 	3dc/FmvPlayback.cpp
 	3dc/MusicPlayer.cpp
 	3dc/avp/hudson_video_writer.cpp
@@ -331,9 +331,9 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/servers_yes_store.cpp
 	3dc/video/BinkPlayback.cpp
 	3dc/video/SmackerPlayback.cpp
-	3dc/win95/avp_string.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
+	win32/platform_debug_win32.cpp
 	win32/platform_time_win32.cpp
 )
 
@@ -381,7 +381,9 @@ set(AVP_SOURCES_POSIX
 	posix/headless_openal_posix.cpp
 	posix/main_posix.cpp
 	posix/os_compat_posix.cpp
+	posix/platform_crypto_none.cpp
 	posix/platform_debug_posix.cpp
+	posix/platform_input_headless.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp
 	posix/platform_window_posix.cpp

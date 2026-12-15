@@ -12,6 +12,7 @@
 
 #include "MusicPlayer.h"
 #include "AudioStreaming.h"
+#include "FmvCutscenes.h"
 
 #include <string>
 
@@ -83,6 +84,54 @@ void StartTriggerPlotFMV(int)
 
 void StartFMVAtFrame(int, int)
 {
+}
+
+// The rest of FmvCutscenes.h: no film is played, no screen shows one, and the menus have no music
+void PlayFMV(const char *)
+{
+}
+
+void PlayMenuMusic(void)
+{
+}
+
+void StartMenuMusic()
+{
+}
+
+void StartMenuBackgroundFmv()
+{
+}
+
+void UpdateAllFMVTextures()
+{
+}
+
+int NextFMVTextureFrame(FMVTEXTURE *)
+{
+	return 0;
+}
+
+void ReleaseAllFMVTexturesForDeviceReset()
+{
+}
+
+void RecreateAllFMVTexturesAfterDeviceReset()
+{
+}
+
+void SetupFMVTexture(FMVTEXTURE *)
+{
+}
+
+uint32_t NumberOfFMVTextures = 0;
+FMVTEXTURE FMVTexture[MAX_NO_FMVTEXTURES] = {};
+bool (*WhileAFilmPlays)(void) = 0;
+
+// A film frame is never copied into a texture: there is none
+bool FMVTexture_CopyFrame(uint8_t const *, uint32_t, uint32_t, uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t)
+{
+	return false;
 }
 
 // What a save holds about the film that is playing: none, so message 0 and frame 0 (what the Windows code answers when no plot film is playing)
