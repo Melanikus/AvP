@@ -1,5 +1,6 @@
 // See alien_ways_map.h. Written 2026-11-08 by Melanikus for the AvP port.
 // Modified 2026-12-15 by Melanikus for the AvP port: BoxOf rounds down without floor(), which costs about 139 cycles a call on 32-bit Linux.
+// Modified 2026-12-15 by Melanikus for the AvP port: the corners and the touches are sorted by every number they have, so every compiler makes the same map.
 #include "alien_ways_map.h"
 
 #include <float.h>
@@ -650,7 +651,14 @@ const char *AlienWaysMap::BuildIt(const std::vector<AlienWaysPolygon> &polygons)
 	firstCorner.push_back(static_cast<int>(cornerX.size()));
 	GiveBack(&keep);
 
-	std::sort(buckets.begin(), buckets.end(), [](const Corner &a, const Corner &b) { return a.box < b.box; });
+	// Sorted by every number a corner has: its box, then its polygon, then x, y and z. Sorted by the box alone, the corners in one box would be
+	// left in whatever order the compiler's own library leaves things that sort the same, and the libraries differ (Microsoft's and gcc's do).
+	// The touches below would then be found in another order, step 4 would keep other points for some pairs, and the same level would get
+	// another map from another compiler: 18,081 of the Colony's 66,643 stretches differed between the Windows and the Linux game (2026-12-15).
+	std::sort(buckets.begin(), buckets.end(), [](const Corner &a, const Corner &b)
+	{
+		return a.box != b.box ? a.box < b.box : a.polygon != b.polygon ? a.polygon < b.polygon : a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z;
+	});
 
 	// Too many corners in one box would make joining up the polygons there take a long time
 	for (size_t i = 0; i < buckets.size();)
@@ -719,7 +727,12 @@ const char *AlienWaysMap::BuildIt(const std::vector<AlienWaysPolygon> &polygons)
 	GiveBack(&cornerX); GiveBack(&cornerY); GiveBack(&cornerZ);
 
 	// --- 4. Make one join for each pair that touches, with the stretch between its two touching points furthest apart
-	std::sort(touches.begin(), touches.end(), [](const Touch &a, const Touch &b) { return a.low != b.low ? a.low < b.low : a.high < b.high; });
+	// Sorted by every number a touch has, for the same reason as the corners above: a pair keeps its first 16 points, and of two stretches as
+	// long as each other the first, so the order of a pair's touches picks its stretch, and that order has to be the same on every compiler.
+	std::sort(touches.begin(), touches.end(), [](const Touch &a, const Touch &b)
+	{
+		return a.low != b.low ? a.low < b.low : a.high != b.high ? a.high < b.high : a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z;
+	});
 
 	size_t joins = 0;
 
