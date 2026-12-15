@@ -165,6 +165,7 @@
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
 #include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
+#include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
 #include "platform_time.h"    // Platform_Ticks, for the rain's log lines on any system (added 2026-12-15 for the AvP port)
 #include "editor_kept_marks.h" // the level editor's marks kept to the end of the frame under AvPx's lighting, tried by render_list_test (added 2026-12-06 for the AvP port)
 #include "kshape.h"
@@ -5673,6 +5674,39 @@ int const kFallGridCorners = AvPxWaterCard::kSheetMostSquares + 1;
 static CardGrid fallGrid;
 static long long fallSheetsOnCard = 0;     // sheets the card drew, for AvPxFall_Draw's log line
 
+// One sheet's numbers, as waterfall.vsh takes them (its registers c7 to c10), for the renderer that draws it (avpx_fall_card.h): where its lip is, how tall it is, how its picture
+// runs down it, its colour. Both renderers read them from here, so a sheet is the same on either.
+static void FallSheetNumbers(int f, AvPxFallSheet *out)
+{
+	AvPxFall const &fall = AvPxFalls[f];
+	int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
+	AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
+	float u = 0.0f, v = 0.0f, uPerUnit = 0.0f, vPerUnit = 0.0f;
+
+	// The picture at the sheet's first corner (the lip's start, the top), and how it grows along and down (waterfall.vsh's Picture)
+	AvPxWaterCard::SheetPicture(fall.from, fall.topY, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom,
+	                            fallScrolled[f], &u, &v);
+	AvPxWaterCard::SheetPictureSteps(fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, &uPerUnit, &vPerUnit);
+
+	out->place[0] = (float)fall.from;
+	out->place[1] = (float)fall.topY;
+	out->place[2] = (float)fall.at;
+	out->place[3] = fall.along == 0 ? 0.0f : 1.0f;
+	out->size[0] = (float)length;
+	out->size[1] = (float)height;
+	out->size[2] = (float)grid.cols;
+	out->size[3] = (float)grid.rows;
+	out->picture[0] = u;
+	out->picture[1] = v;
+	out->picture[2] = uPerUnit;
+	out->picture[3] = vPerUnit;
+	out->colour[0] = 1.0f;
+	out->colour[1] = 1.0f;
+	out->colour[2] = 1.0f;
+	out->colour[3] = (float)fall.alpha / 255.0f;
+	out->texture = (uint32_t)fall.texture;
+}
+
 void AvPxFall_DrawOnCard()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
@@ -5751,26 +5785,14 @@ void AvPxFall_DrawOnCard()
 			continue;
 		}
 
-		AvPxFall const &fall = AvPxFalls[f];
-		int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
-		AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
-		float u = 0.0f, v = 0.0f, uPerUnit = 0.0f, vPerUnit = 0.0f;
+		AvPxFallSheet sheet;
 
-		// The picture at the sheet's first corner (the lip's start, the top), and how it grows along and down (waterfall.vsh's Picture)
-		AvPxWaterCard::SheetPicture(fall.from, fall.topY, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom,
-		                            fallScrolled[f], &u, &v);
-		AvPxWaterCard::SheetPictureSteps(fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, &uPerUnit, &vPerUnit);
-
-		float const place[4] = { (float)fall.from, (float)fall.topY, (float)fall.at, fall.along == 0 ? 0.0f : 1.0f };
-		float const size[4] = { (float)length, (float)height, (float)grid.cols, (float)grid.rows };
-		float const picture[4] = { u, v, uPerUnit, vPerUnit };
-		float const colour[4] = { 1.0f, 1.0f, 1.0f, (float)fall.alpha / 255.0f };
-
-		R_SetTexture(0, (texID_t)fall.texture);
-		device->SetVertexShaderConstantF(7, place, 1);
-		device->SetVertexShaderConstantF(8, size, 1);
-		device->SetVertexShaderConstantF(9, picture, 1);
-		device->SetVertexShaderConstantF(10, colour, 1);
+		FallSheetNumbers(f, &sheet);
+		R_SetTexture(0, (texID_t)sheet.texture);
+		device->SetVertexShaderConstantF(7, sheet.place, 1);
+		device->SetVertexShaderConstantF(8, sheet.size, 1);
+		device->SetVertexShaderConstantF(9, sheet.picture, 1);
+		device->SetVertexShaderConstantF(10, sheet.colour, 1);
 
 		worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kFallGridCorners * kFallGridCorners, 0,
 		                                                AvPxWaterCard::kSheetMostSquares * AvPxWaterCard::kSheetMostSquares * 2));
@@ -5786,6 +5808,24 @@ void AvPxFall_DrawOnCard()
 		LogString("AvPx waterfalls: the card refused a sheet, so the rest of that frame's sheets weren't drawn (said once)");
 		toldRefused = true;
 	}
+#else
+	// OpenGL's own (render_gl_fall.cpp): this frame's marks, taken and cleared as above, and the numbers of each marked sheet
+	AvPxFallSheet sheets[kAvPxFallMost];
+	size_t count = 0;
+
+	for (int f = 0; f < kAvPxFallMost; f++)
+	{
+		bool const marked = fallOnScreen[f] && f < AvPxFallCount;
+
+		fallOnScreen[f] = false;
+
+		if (marked)
+		{
+			FallSheetNumbers(f, &sheets[count++]);
+		}
+	}
+
+	AvPxFallGL_Draw(sheets, count);
 #endif   // USE_D3D9
 }
 

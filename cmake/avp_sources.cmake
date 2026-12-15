@@ -428,6 +428,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/platform_gl_readback.cpp
 	3dc/render_gl.cpp
 	3dc/render_gl_card.cpp
+	3dc/render_gl_fall.cpp
 	3dc/render_gl_rain.cpp
 	3dc/render_gl_screen.cpp
 	3dc/render_gl_states.cpp

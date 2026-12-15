@@ -41,6 +41,7 @@
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
 #include "texture_relief.h"   // textureRelief
+#include "avpx_fall_card.h"   // the waterfall sheets' card side, which this renderer answers with nothing
 #include "avpx_rain_card.h"   // the rain's card side, which this renderer answers with nothing
 
 #include <new>
@@ -718,5 +719,9 @@ void AvPxRainGL_Draw(const char *, size_t, int, double)
 }
 
 void AvPxRainGL_Forget()
+{
+}
+
+void AvPxFallGL_Draw(const AvPxFallSheet *, size_t)
 {
 }
