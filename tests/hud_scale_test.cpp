@@ -380,10 +380,17 @@ static void TestJoiningTheGame()
 	Check(Has(moving, "if (*elementPtr->SliderValuePtr<elementPtr->MaxSliderValue)\n\t\t\t\t{\n\t\t\t\t\t*elementPtr->SliderValuePtr+=1;"), "a slider moves up one place, and never past its last");
 	Check(Has(moving, "if (*elementPtr->SliderValuePtr>0)\n\t\t\t\t{\n\t\t\t\t\t*elementPtr->SliderValuePtr-=1;"), "and down one, and never before its first");
 
-	// Its words come after everything the player's language.txt holds, at the end of the list that's compiled
+	// Its words come after everything the player's language.txt holds, in the list that's compiled. Ids added after it (the Custom maps page's,
+	// 2026-12-12) go at the end, so no id's number moves: the same count of ids and of words after the pair keeps each id on its own words
 	std::string const ids = Between(langenum, "#if (1)", "#else");
-	Check(Has(ids, "\tTEXTSTRING_RENDERING_HUDSIZE,\n\tTEXTSTRING_RENDERING_HUDSIZE_HELP,\n\tMAX_NO_OF_TEXTSTRINGS"), "the line's two text ids are at the end of the list");
-	Check(Has(language, "\t\"HUD size\",\n\t\"How big the health, ammo, motion tracker and other on-screen readings are. The middle is the usual size.\",\n};"), "and its words, as approved, at the end of ours");
+	std::string const idsAfter = Between(ids, "TEXTSTRING_RENDERING_HUDSIZE_HELP,\n", "MAX_NO_OF_TEXTSTRINGS");   // the slice starts at its marker, which has no tab before it
+	std::string const wordsAfter = Between(language, "The middle is the usual size.\",\n", "\n};");
+	Check(Has(ids, "\tTEXTSTRING_RENDERING_HUDSIZE,\n\tTEXTSTRING_RENDERING_HUDSIZE_HELP,\n") && ComesBefore(ids, "TEXTSTRING_RENDERING_TITLE", "TEXTSTRING_RENDERING_HUDSIZE,"),
+	      "the line's two text ids are among ours, together");
+	Check(Has(language, "\t\"HUD size\",\n\t\"How big the health, ammo, motion tracker and other on-screen readings are. The middle is the usual size.\",\n") &&
+	      CountOf(idsAfter, "\tTEXTSTRING_") == CountOf(wordsAfter, "\t\""),
+	      "and its words, as approved, among ours, with as many ids as words after them (" + std::to_string(CountOf(idsAfter, "\tTEXTSTRING_")) + " and " +
+	      std::to_string(CountOf(wordsAfter, "\t\"")) + ")");
 
 	// The settings file is hostile
 	std::string const loading = Between(settings, "void ViewSettings_Load()", "void ViewSettings_MenuFrame()");

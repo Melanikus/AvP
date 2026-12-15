@@ -274,7 +274,7 @@ AlienWaysAdded AlienWays_AddPolygon(const int *x, const int *y, const int *z, in
 }
 
 AlienWaysMap::AlienWaysMap()
-	: ready(false), limits(AlienWays_UsualLimits()), stopAsked(false), stopAtLook(0), stopLooks(0), leftOut(0), bytesKept(0), bytesBuilding(0), bytesBuildingTop(0), bytesBuildingUsed(0),
+	: ready(false), limits(AlienWays_UsualLimits()), stopAsked(false), stopAtLook(0), stopLooks(0), leftOut(0), bytesKept(0), bytesBuilding(0), bytesBuildingUsed(0),
 	  edgeSteps(0), cornerTests(0), heapSize(0), searchNumber(0), state(kAlienWaysNoWay), fromNode(-1), toNode(-1), price(1), searchClaims(nullptr),
 	  searchSearcher(-1), searchClaimStep(kAlienWaysClaimPriceStep), searchClaimMost(kAlienWaysClaimMostPriceFactor), searchShut(nullptr), looks(0),
 	  cutShort(false)
@@ -294,7 +294,7 @@ void AlienWaysMap::LetGo()
 	searchClaims = nullptr;
 	searchSearcher = -1;
 	searchShut = nullptr;
-	leftOut = bytesKept = bytesBuilding = bytesBuildingTop = bytesBuildingUsed = edgeSteps = cornerTests = 0;
+	leftOut = bytesKept = bytesBuilding = bytesBuildingUsed = edgeSteps = cornerTests = 0;
 	GiveBack(&mapNumber);
 	GiveBack(&middleX); GiveBack(&middleY); GiveBack(&middleZ);
 	GiveBack(&kind);
@@ -652,25 +652,47 @@ const char *AlienWaysMap::BuildIt(const std::vector<AlienWaysPolygon> &polygons)
 		i = j;
 	}
 
-	// --- 3. Find where they touch: every corner lying within kAlienWaysTouch of another polygon's edge, its corners included
-	for (size_t p = 0; p + 1 < firstCorner.size(); p++)
+	// --- 3. Find where they touch: every corner lying within kAlienWaysTouch of another polygon's edge, its corners included. The edges are walked
+	// twice. The first walk only counts the touches, so the room for exactly that many is counted against the ceiling before it's made, as
+	// everything else here is, and the second walk fills it. A room that grew as the touches were found would double, and hold the old room and
+	// the new one together while the touches were copied across: about 70 MB for EventHoriZon2, a community map whose touches need 21 to 23 MB,
+	// so its map was refused (both counted with no game running, 2026-12-12).
+	size_t touchesFound = 0;
+
+	for (int walk = 1; walk <= 2; walk++)
 	{
-		if (Stopping())
+		bool const keep = walk == 2;
+
+		if (keep)
 		{
-			return kWhyStopped;
+			// More touches than the whole ceiling could hold are refused before they're multiplied by their size, so that can't wrap round
+			if (touchesFound > limits.mostBytesBuilding / sizeof(Touch) || !Count(touchesFound * sizeof(Touch), &bytesBuilding, limits.mostBytesBuilding))
+			{
+				return kWhyBuilding;
+			}
+
+			touches.reserve(touchesFound);
 		}
 
-		int const first = firstCorner[p], end = firstCorner[p + 1], n = end - first;
-
-		for (int c = 0; c < n; c++)
+		for (size_t p = 0; p + 1 < firstCorner.size(); p++)
 		{
-			int const a = first + c, b = first + (c + 1) % n;
-			AlienWaysXYZ const from = { cornerX[a], cornerY[a], cornerZ[a] }, to = { cornerX[b], cornerY[b], cornerZ[b] };
-			const char *const why = JoinEdge(static_cast<int>(p), from, to);
-
-			if (why)
+			if (Stopping())
 			{
-				return why;
+				return kWhyStopped;
+			}
+
+			int const first = firstCorner[p], end = firstCorner[p + 1], n = end - first;
+
+			for (int c = 0; c < n; c++)
+			{
+				int const a = first + c, b = first + (c + 1) % n;
+				AlienWaysXYZ const from = { cornerX[a], cornerY[a], cornerZ[a] }, to = { cornerX[b], cornerY[b], cornerZ[b] };
+				const char *const why = JoinEdge(static_cast<int>(p), from, to, keep, &touchesFound);
+
+				if (why)
+				{
+					return why;
+				}
 			}
 		}
 	}
@@ -819,16 +841,18 @@ const char *AlienWaysMap::BuildIt(const std::vector<AlienWaysPolygon> &polygons)
 	wayPolygons.reserve(kAlienWaysMostWayPoints);
 	GiveBack(&firstCorner);
 
-	// Everything that was only for building has been let go. The most it needed is the count, or the top of a copy, if that was more.
-	bytesBuildingUsed = std::max(bytesBuilding, bytesBuildingTop);
-	bytesBuilding = bytesBuildingTop = 0;
+	// Everything that was only for building has been let go. The count is the most it needed: everything it made while building, added up,
+	// though some of it was let go before the rest was made.
+	bytesBuildingUsed = bytesBuilding;
+	bytesBuilding = 0;
 	ready = true;
 	return 0;
 }
 
 // Walks the edge from a to b in steps, and at each step looks in every box within kAlienWaysTouch of it for another polygon's corner lying on the
-// edge. A box the step before already looked in is skipped, so each box along the edge is looked in about once.
-const char *AlienWaysMap::JoinEdge(int polygon, AlienWaysXYZ a, AlienWaysXYZ b)
+// edge. A box the step before already looked in is skipped, so each box along the edge is looked in about once. On the first walk (keep is false)
+// each touch is only counted, in found; on the second it's kept, in the room made for as many as the first walk counted.
+const char *AlienWaysMap::JoinEdge(int polygon, AlienWaysXYZ a, AlienWaysXYZ b, bool keep, size_t *found)
 {
 	// A kept edge is at most about 222 km long, so steps is at most about 443,000, and the sum below can't wrap round
 	size_t const steps = std::max<size_t>(1, static_cast<size_t>(ceil(Distance(a, b) / kEdgeStep)));
@@ -910,20 +934,17 @@ const char *AlienWaysMap::JoinEdge(int polygon, AlienWaysXYZ a, AlienWaysXYZ b)
 					continue;
 				}
 
-				// Room for more touches is counted against the ceiling before it's asked for. While the touches are copied into the bigger room,
-				// the old room is still held as well, so that top is checked against the ceiling too, and kept as the most the build needed.
+				if (!keep)
+				{
+					(*found)++;
+					continue;
+				}
+
+				// The second walk is the same as the first, so it finds the same touches and the room made for them is never full. If it ever
+				// were, the build is refused rather than asking for more room than was counted.
 				if (touches.size() == touches.capacity())
 				{
-					size_t const more = std::max<size_t>(1024, touches.capacity());
-					size_t const old = touches.capacity() * sizeof(Touch);
-
-					if (!Count(more * sizeof(Touch), &bytesBuilding, limits.mostBytesBuilding) || old > limits.mostBytesBuilding - bytesBuilding)
-					{
-						return kWhyBuilding;
-					}
-
-					bytesBuildingTop = std::max(bytesBuildingTop, bytesBuilding + old);
-					touches.reserve(touches.capacity() + more);
+					return kWhyBuilding;
 				}
 
 				Touch const touch = { std::min(polygon, e->polygon), std::max(polygon, e->polygon), e->x, e->y, e->z };

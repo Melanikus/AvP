@@ -637,7 +637,7 @@ static bool Numbered_Before(Numbered_Shape const & a, Numbered_Shape const & b)
 // The shape numbered number in a list sorted by number, the last of two or more with it, or 0 when no shape has it
 static Shape_Chunk * Shape_Numbered(std::vector<Numbered_Shape> const & sorted, int number)
 {
-	const std::vector<Numbered_Shape>::const_iterator after =
+	const auto after =
 		std::upper_bound(sorted.begin(), sorted.end(), Numbered_Shape(number, (Shape_Chunk *) 0), Numbered_Before);
 
 	if (after == sorted.begin() || (after - 1)->first != number)
