@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+#include "platform_time.h"
 
 // tools/build-and-package.ps1 writes this file before it builds the game, for every pull request's build, test build and release. It isn't
 // in the repository. A build made any other way, such as in Visual Studio on someone's own machine, doesn't have it, and says so.
@@ -40,9 +41,9 @@ static std::string Fingerprint()
 		return "build: this program's file couldn't be read, so it has no fingerprint";
 	}
 
-	LARGE_INTEGER started, finished, ticksPerSecond;
-	::QueryPerformanceFrequency(&ticksPerSecond);
-	::QueryPerformanceCounter(&started);
+	int64_t started, finished, ticksPerSecond;
+	ticksPerSecond = Platform_TicksPerSecond();
+	started = Platform_Ticks();
 
 	struct MD5Context md5;
 	MD5Init(&md5);
@@ -73,9 +74,9 @@ static std::string Fingerprint()
 
 	unsigned char digest[16];
 	MD5Final(digest, &md5);
-	::QueryPerformanceCounter(&finished);
+	finished = Platform_Ticks();
 
-	double const milliseconds = (double)(finished.QuadPart - started.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart;
+	double const milliseconds = (double)(finished - started) * 1000.0 / (double)ticksPerSecond;
 	char line[200];
 
 	if (!readAll)

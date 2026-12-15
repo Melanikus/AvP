@@ -118,6 +118,7 @@
 #include "pulsar_stand_in.h"    // the star system's pulsar's stand-in launch words (pulsar_stand_in.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
+#include "platform_time.h"
 
 #if debug
 #define MainTextPrint 1
@@ -1553,7 +1554,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		IngameKeyboardInput_ClearBuffer();
 
-		uint32_t startTime = timeGetTime();
+		uint32_t startTime = Platform_Milliseconds();
 
 		while (AvP.MainLoopRunning && bRunning) 
 		{

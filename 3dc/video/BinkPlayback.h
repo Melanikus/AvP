@@ -82,7 +82,7 @@ class BinkPlayback
 		bool _isLooped;
 		float _frameRate;
 		bool _soundOnly;          // a level's music: no picture, its frames by its own clock (Open, BinkDecodeThread)
-		uint32_t _filmStartMs;    // timeGetTime as its threads were started: the clock a level's music's frames are due by
+		uint32_t _filmStartMs;    // Platform_Milliseconds as its threads were started: the clock a level's music's frames are due by
 
 		BinkPlayback() :
 			_decodeThreadInited(false),

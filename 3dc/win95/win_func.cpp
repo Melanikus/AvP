@@ -10,6 +10,7 @@ not project specific.
 ****/
 
 #include "3dc.h"
+#include "platform_time.h"
 
 // Externs
 
@@ -46,7 +47,7 @@ void CheckForWindowsMessages(void)
 		if (!bActive && !Net_GameGoesOnWhileInactive())
 		{
 			ResetFrameCounter();
-			Sleep(0);
+			Platform_Sleep(0);
 		}
 	}
 	while (!bActive && bRunning && !Net_GameGoesOnWhileInactive());   // a player can close the game from the taskbar while it isn't active

@@ -35,6 +35,7 @@
 #include <string.h>
 #include <assert.h>
 #include <windows.h>
+#include "platform_time.h"
 
 // How long the stream's thread waits before it looks again: a sixtieth of a second
 static const DWORD kQuantum = 1000 / 60;
@@ -478,7 +479,7 @@ bool AudioStream::TakeBackOnePlayedPiece()
 void AudioStream::WaitForFreeBuffer()
 {
 	while (CountFreeBuffers() == 0 && _isPlaying) {
-		Sleep(20);
+		Platform_Sleep(20);
 	}
 }
 
@@ -494,7 +495,7 @@ void *CheckProcessedBuffers(void *args)
 			// when there's no played piece to take back (or OpenAL won't hand it back), wait and try again
 			if (!stream->TakeBackOnePlayedPiece())
 			{
-				::Sleep(kQuantum);
+				Platform_Sleep(kQuantum);
 			}
 		}
 	}

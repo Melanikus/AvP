@@ -3,6 +3,7 @@
 #ifdef _WIN32
 #include "os_header.h"
 #include <process.h>
+#include "platform_time.h"
 
 extern bool bActive;
 extern int WinLeftX, WinRightX, WinTopY, WinBotY;
@@ -17,7 +18,7 @@ unsigned __stdcall MouseThread(void*)
 {
 	while (!EndMouseThread)
 	{
-		::Sleep(10);
+		Platform_Sleep(10);
 
 		if (!bActive) { 
 			continue;

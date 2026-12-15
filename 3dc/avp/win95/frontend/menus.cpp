@@ -1890,7 +1890,7 @@ enum HostWaitFor
 
 static HostWaitFor hostWaiting = kHostWaitingForNothing;
 static enum AVPMENU_ID hostWaitPage = AVPMENU_MULTIPLAYER;   // the page it waits on: leaving it ends the wait
-static uint32_t hostWaitSince = 0;                           // GetTickCount when it began
+static uint32_t hostWaitSince = 0;                           // Platform_TickCount when it began
 static uint32_t hostWaitRetrySince = 0;                      // while a wait's host is tried: when that wait began, so a wait that
                                                              // follows keeps counting from the first press, never past 30 s in all
 static char hostLine[200];                                   // "Asking the server...", or why a host failed, under the page's rows

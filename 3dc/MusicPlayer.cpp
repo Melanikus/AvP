@@ -35,6 +35,7 @@
 #include "gamedef.h"
 #include "env_info.h"
 #include "ConfigFile.h"
+#include "platform_time.h"
 
 extern bool SameAsSinglePlayer(void); // pldnet.cpp
 extern int NumberForCurrentLevel();
@@ -186,7 +187,7 @@ namespace
 
 		playing = music;
 		trackPlaying = track;
-		trackStartedMs = ::timeGetTime();
+		trackStartedMs = Platform_Milliseconds();
 		volumeSet = volume;
 		LogString("Level music: track " + std::to_string(track) + " plays FMVs/" + file);
 		return true;
@@ -300,7 +301,7 @@ void Music_Check()
 				return;
 			}
 		}
-		else if (::timeGetTime() - trackStartedMs < kEndedAtOnceMs)
+		else if (Platform_Milliseconds() - trackStartedMs < kEndedAtOnceMs)
 		{
 			// a track that ends as soon as it starts would start again each frame
 			Refuse(trackPlaying, "it ended less than 2 s after it started");

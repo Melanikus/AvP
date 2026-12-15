@@ -17,6 +17,7 @@
 #include <string>
 
 #include "plain_write.h"
+#include "platform_time.h"
 
 // Windows can write less than it was asked to and still say it worked, so the amount has to be checked as well.
 inline bool SaveFile_WriteOnePart(HANDLE file, const void *part, DWORD size)
@@ -49,7 +50,7 @@ inline bool SaveFile_TakeThePlaceOf(const char *newFile, const char *path)
 		// after the last try there's nothing to wait for
 		if (tries + 1 < kSaveFileTries)
 		{
-			::Sleep(100);
+			Platform_Sleep(100);
 		}
 	}
 

@@ -43,7 +43,7 @@ typedef struct platformlift_behaviour_type
 	int syncHeight;
 	int syncState;
 	int syncEnd;
-	unsigned int syncHeardAt;   // when this machine had the host's last message, by timeGetTime, its own clock in ms: see NetLiftMsSince
+	unsigned int syncHeardAt;   // when this machine had the host's last message, by Platform_Milliseconds, its own clock in ms: see NetLiftMsSince
 	int syncMessages;
 } PLATFORMLIFT_BEHAVIOUR_BLOCK;
 
