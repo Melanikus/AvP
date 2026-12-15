@@ -391,7 +391,7 @@ BOOL ExitWindowsSystem(void)
 namespace
 {
 	// What X11 sent this window, by kind, and what of it reached the game: one line, for the log, so that a person who reports "my keys did nothing" gives the answer to the first question without
-	// being asked (did X send them at all?). Said every 300 passes of the pump and when the window closes.
+	// being asked (did X send them at all?). Said every 10 seconds (by the clock, not by frames: see InputLineIsDue) and when the window closes.
 	void SayTheInput(const char *when)
 	{
 		X11EventCounts c;
@@ -410,15 +410,37 @@ namespace
 		fprintf(stderr, "[window] %s\n", line);
 	}
 
-	unsigned long passesOfThePump = 0;
+	// The log line above comes by TIME, never by frames. By frames (every 300 passes of the pump) it came 1 or 2 times a second on the intro screens, which run at about 500 frames a second, and
+	// the line is long. The first call only starts the count (so the first line comes 10 seconds after the window's first pass, not at once). Platform_TickCount wraps round at 2^32
+	// (about 49 days) and the difference of two readings is taken as an unsigned number, so a wrap does no harm.
+	const uint32_t kMillisecondsBetweenInputLines = 10000;
+	bool inputLineClockStarted = false;
+	uint32_t timeOfTheLastInputLine = 0;
+
+	bool InputLineIsDue(uint32_t now)
+	{
+		if (!inputLineClockStarted)
+		{
+			inputLineClockStarted = true;
+			timeOfTheLastInputLine = now;
+			return false;
+		}
+
+		if ((uint32_t)(now - timeOfTheLastInputLine) < kMillisecondsBetweenInputLines)
+		{
+			return false;
+		}
+
+		timeOfTheLastInputLine = now;
+		return true;
+	}
 }
 
 void CheckForWindowsMessages(void)
 {
 	MouseWheelStatus = 0;
-	passesOfThePump++;
 
-	if (passesOfThePump % 300 == 0)
+	if (InputLineIsDue(Platform_TickCount()))
 	{
 		SayTheInput("so far");
 	}
