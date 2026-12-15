@@ -13158,10 +13158,10 @@ static bool ToyDepthBufferHasStencil()
 // aren't there yet, so anything that has no use for them shouldn't ask.
 static bool PerPixelLightsCanRun()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9
 	return ToyDepthBufferHasStencil() && ToyPicturesCanRun(d3d.lpD3DDevice);
-#else
-	return false;
+#else   // any other renderer: the same two things, asked of it (the picture the shadow pass marks in has stencil bits; its surface pictures and light total can be made)
+	return ToyDepthBufferHasStencil() && ShadowMarks_PicturesCanRun();
 #endif   // USE_D3D9
 }
 
