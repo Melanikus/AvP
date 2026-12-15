@@ -379,6 +379,7 @@ set(AVP_SOURCES_RENDERER_D3D
 
 set(AVP_SOURCES_POSIX
 	3dc/render_null.cpp
+	3dc/render_null_sky.cpp
 	posix/headless_film_writer_posix.cpp
 	posix/headless_media_posix.cpp
 	posix/headless_openal_posix.cpp
