@@ -35,6 +35,8 @@
 // Modified 2026-12-11 for the AvP port:
 //   the Custom maps page's Start help says a save made on the map loads only with that same map file (AvP #419), where it said there were
 //   no saves on a custom map yet; and the words the menus show when such a save isn't loaded because its map is gone
+// Modified 2026-12-12 for the AvP port:
+//   the Custom maps page's map row while its list is still being made, in place of "None found" until it is
 #include "3dc.h"
 #include "inline.h"
 #include "module.h"
@@ -254,6 +256,7 @@ static char OurTextStrings[][200] =
 	"This server asks for a password before you host or join. It's kept only until the game closes, never saved, and sent only to this server, sealed.",
 	"HUD size",
 	"How big the health, ammo, motion tracker and other on-screen readings are. The middle is the usual size.",
+	"Looking for maps...",
 };
 
 static_assert(sizeof(OurTextStrings) / sizeof(OurTextStrings[0]) == MAX_NO_OF_TEXTSTRINGS - TEXTSTRING_RENDERING_TITLE, "one line of text for each of our ids in langenum.h");
