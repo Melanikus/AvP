@@ -1383,6 +1383,19 @@ namespace
 		return true;
 	}
 
+	// Whether the card layer has a shader of this name as one of its own, in shaders/glsl/avpx/ (the water, the rain, the waterfall and the look under the water are drawn by the card
+	// layer, not as one of the game's effects, so this loader never sees their files; added 2026-12-15 for the AvP port, so that the log does not say they are left out when they are drawn)
+	bool TheCardLayerHasIt(const std::string &glslName)
+	{
+		if (shaderTextSource)
+		{
+			return false;
+		}
+
+		std::ifstream file((std::string(kShaderFolder) + "avpx/" + glslName).c_str(), std::ifstream::in | std::ifstream::binary);
+		return file.good();
+	}
+
 	// Makes a shader of one kind (GL_VERTEX_SHADER or GL_FRAGMENT_SHADER) from the game's file name, into thing. False when there is no file for
 	// it (it is held) or it doesn't compile: the log says which, with the file's text for the second.
 	bool CompileTheShader(GLenum kind, const std::string &fileName, RendererThing &thing)
@@ -1404,7 +1417,15 @@ namespace
 
 		if (!ReadTheText(glslName, text, why))
 		{
-			LogString("The OpenGL renderer has no " + fileName + " (held: its effect is left out): " + why);
+			if (TheCardLayerHasIt(glslName))
+			{
+				LogString("The OpenGL renderer makes no game effect from " + fileName + ": the card layer draws it from shaders/glsl/avpx/" + glslName);
+			}
+			else
+			{
+				LogString("The OpenGL renderer has no " + fileName + " (held: its effect is left out): " + why);
+			}
+
 			return false;
 		}
 
