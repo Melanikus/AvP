@@ -20,7 +20,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/ConfigFile.cpp
 	3dc/FastFile.cpp
 	3dc/FileStream.cpp
-	3dc/FmvCutscenes.cpp
 	3dc/MemoryStream.cpp
 	3dc/MurmurHash3.cpp
 	3dc/RimLoader.cpp
@@ -312,6 +311,7 @@ set(AVP_SOURCES_PORTABLE
 )
 
 set(AVP_SOURCES_WINDOWS_ONLY
+	3dc/FmvCutscenes.cpp
 	3dc/FmvPlayback.cpp
 	3dc/MusicPlayer.cpp
 	3dc/avp/hudson_nav.cpp
@@ -382,6 +382,7 @@ set(AVP_SOURCES_POSIX
 	posix/main_posix.cpp
 	posix/os_compat_posix.cpp
 	posix/platform_debug_posix.cpp
+	posix/platform_input_headless.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp
 	posix/platform_window_posix.cpp
