@@ -18,8 +18,12 @@
 // This test is built with the standard library's own bounds checks on (/D_MSVC_STL_HARDENING=1 in tests/alien_ways_claims_test.args). With
 // them, a count looked up past the end of its list stops the program at once, every time. Without them, it would read or write whatever
 // happens to be in memory there, and a check could pass by luck. So the test refuses to build without the checks.
+#ifdef _WIN32
 #if !defined(_MSVC_STL_HARDENING_VECTOR) || !_MSVC_STL_HARDENING_VECTOR
 #error "alien_ways_claims_test needs the standard library's bounds checks: build it with /D_MSVC_STL_HARDENING=1"
+#endif
+#elif !defined(_GLIBCXX_ASSERTIONS)   // on Linux, gcc's own bounds checks (tests/every_test/every_test.h; modified 2026-12-15 for the AvP port)
+#error "alien_ways_claims_test needs the standard library's bounds checks: on Linux, build it with -D_GLIBCXX_ASSERTIONS (tests/build-linux.sh does)"
 #endif
 
 // That the claims hold as many aliens as the guide has places is checked where the two meet, in alien_ways_guide.h, so the game's own
