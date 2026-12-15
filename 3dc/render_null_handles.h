@@ -6,8 +6,10 @@
 // Direct3D 9 renderer's own file (win32/d3d9_handles.h), so code that keeps one of them (the shader pool, the buffers) builds the same way
 // with either. The only difference is what the pointers point at.
 //
-// NullRendererThing is declared and never defined: a pointer to one can be kept, compared with 0 and handed back, and nothing can ever be
-// read through it. The renderer that draws nothing makes none, so every one of these stays 0.
+// RendererThing is only declared here: a pointer to one can be kept, compared with 0 and handed back, and nothing can be read through it
+// outside the renderer that made it. The renderer that draws nothing makes none, so every one of these stays 0. The OpenGL renderer
+// (render_gl.cpp, modified 2026-12-15 for the AvP port) is built on these same names, so the game's own files are built once for both
+// programs: it defines RendererThing in its own file, as the bytes of a buffer or the layout of a buffer's corners, and nothing else sees inside.
 //
 // This file includes no graphics header and no system header, so it builds the same on every system.
 
@@ -18,12 +20,12 @@
 #include <string>
 #include <vector>
 
-struct NullRendererThing;
+struct RendererThing;
 
 // A vertex buffer: the corners of what is drawn
 struct r_VertexBuffer
 {
-	NullRendererThing *vertexBuffer;
+	RendererThing *vertexBuffer;
 
 	r_VertexBuffer()
 	{
@@ -34,7 +36,7 @@ struct r_VertexBuffer
 // An index buffer: which corners make each triangle
 struct r_IndexBuffer
 {
-	NullRendererThing *indexBuffer;
+	RendererThing *indexBuffer;
 
 	r_IndexBuffer()
 	{
@@ -43,16 +45,16 @@ struct r_IndexBuffer
 };
 
 // A picture, and a description of what each corner carries
-typedef NullRendererThing *r_Texture;
-typedef NullRendererThing *r_vertexDeclaration;
+typedef RendererThing *r_Texture;
+typedef RendererThing *r_vertexDeclaration;
 
 // A vertex shader: the small program that places each corner on the screen
 struct r_VertexShader
 {
 	bool                     isValid;
 	int32_t                  refCount;
-	NullRendererThing        *shader;
-	NullRendererThing        *constantTable;
+	RendererThing        *shader;
+	RendererThing        *constantTable;
 	r_vertexDeclaration      vertexDeclaration;
 	std::string              shaderName;
 	std::vector<const char *> constantsArray;
@@ -72,8 +74,8 @@ struct r_PixelShader
 {
 	bool                     isValid;
 	int32_t                  refCount;
-	NullRendererThing        *shader;
-	NullRendererThing        *constantTable;
+	RendererThing        *shader;
+	RendererThing        *constantTable;
 	std::string              shaderName;
 	std::vector<const char *> constantsArray;
 
