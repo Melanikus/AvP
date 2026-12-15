@@ -377,6 +377,7 @@ set(AVP_SOURCES_RENDERER_D3D
 set(AVP_SOURCES_POSIX
 	posix/os_compat_posix.cpp
 	posix/platform_debug_posix.cpp
+	posix/platform_input_headless.cpp
 	posix/platform_start_posix.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp
