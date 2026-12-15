@@ -59,3 +59,18 @@ bool PlatformGL_ReadFrame(int, int, uint8_t *)
 {
 	return false;
 }
+
+// The launch word -rendergl (winmain.cpp calls PlatformGL_Ask for it): this program has no OpenGL, so it is never asked for, the word asks for nothing, and there is
+// no context to let go (added 2026-12-15 for the AvP port)
+bool PlatformGL_Asked(void)
+{
+	return false;
+}
+
+void PlatformGL_Ask(void)
+{
+}
+
+void PlatformGL_FreeContext(void)
+{
+}
