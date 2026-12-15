@@ -9,7 +9,7 @@
 #include "VertexDeclaration.h"
 #include "TextureManager.h"
 #include "d3_func.h"
-#include "logString.h"
+#include "logstring.h"
 #include "texture_relief.h"
 #include <windows.h>
 #include <mmsystem.h>   // timeGetTime, the wall clock the lamps flicker by

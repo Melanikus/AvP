@@ -29,7 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "logString.h"
+#include "logstring.h"
 
 static const int kFramesBetweenReports = 300;
 

@@ -18,7 +18,7 @@
 
 #include "ourasert.h"
 #include "utilities.h"
-#include "logString.h"
+#include "logstring.h"
 
 // the number the game ends with when this happens, so a log or a launcher can tell why it stopped
 #define OUT_OF_MEMORY_EXIT_CODE 0x4D454D

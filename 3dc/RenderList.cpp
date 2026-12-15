@@ -59,7 +59,7 @@
 #include <assert.h>
 #include "console.h"
 #include <assert.h>
-#include "logString.h"
+#include "logstring.h"
 #include "render_seam.h"
 
 // AvP uses numVerts to represent the actual number of polygon vertices we're passing to the backend.

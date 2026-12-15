@@ -127,7 +127,7 @@
 #include <map>
 #include <algorithm>
 #include <climits>   // INT_MAX: AvPx water's view reach is held at it
-#include "logString.h"
+#include "logstring.h"
 #include "input.h"
 #include "iofocus.h"
 #include "RenderList.h"

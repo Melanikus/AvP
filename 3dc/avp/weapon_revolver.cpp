@@ -40,7 +40,7 @@
 #include "weapon_hooks.h"
 #include "weapon_scope.h"
 #include "weapon_revolver.h"
-#include "logString.h"
+#include "logstring.h"
 
 #include <stdio.h>
 

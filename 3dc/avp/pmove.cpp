@@ -19,9 +19,9 @@
 #include "dynblock.h"
 #include "dynamics.h"
 #include "gameplat.h"
-#include "Input.h"
+#include "input.h"
 #include "bh_types.h"
-#include "Player.h"
+#include "player.h"
 #include "walk_speeds.h"
 #define UseLocalAssert 1
 #include "ourasert.h"

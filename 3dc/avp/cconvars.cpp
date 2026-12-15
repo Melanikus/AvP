@@ -13,7 +13,7 @@
 #include "gadget.h"
 #include "daemon.h"
 #include "reentrant_queue.h"
-#include "Player.h"
+#include "player.h"
 #include "bh_types.h"
 #include "console_variable.hpp"
 #include "console_command.hpp"

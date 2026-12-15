@@ -26,7 +26,7 @@
 #include "weapon_hooks.h"
 #include "weapon_staff.h"
 #include "staff.h"
-#include "logString.h"
+#include "logstring.h"
 #include "savegame.h"
 #include "los.h"
 #include "particle.h"

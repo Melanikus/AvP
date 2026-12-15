@@ -15,7 +15,7 @@
 #include "3dc.h"
 #include "module.h"
 #include "d3_func.h"
-#include "logString.h"
+#include "logstring.h"
 #include "surface_normals.h"
 #include "surface_pictures.h"
 #include "frame_timing.h"

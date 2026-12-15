@@ -34,7 +34,7 @@
 #include <sstream>
 #include <map>
 #include <algorithm>
-#include "logString.h"
+#include "logstring.h"
 #include "utilities.h"
 #include "ConfigFile.h"
 

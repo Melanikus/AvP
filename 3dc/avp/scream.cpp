@@ -11,7 +11,7 @@
 #include "scream.h"
 #include "dxlog.h"
 #include "menus.h"
-#include "logString.h"
+#include "logstring.h"
 
 extern DISPLAYBLOCK* Player;
 

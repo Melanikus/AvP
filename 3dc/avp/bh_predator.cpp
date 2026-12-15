@@ -55,7 +55,7 @@ Source file for predator AI
 #include "ai_sight.h"
 #include "targeting.h"
 #include "dxlog.h"
-#include "logString.h"
+#include "logstring.h"
 #include "npc_file_checks.h"
 #include "showcmds.h"
 #include "huddefs.h"

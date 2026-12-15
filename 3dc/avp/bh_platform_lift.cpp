@@ -31,7 +31,7 @@
 #include "dynamics.h"
 #include "showcmds.h"
 #include "io.h"
-#include "logString.h"
+#include "logstring.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "bh_platform_lift.h"

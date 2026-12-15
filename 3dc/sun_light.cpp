@@ -33,7 +33,7 @@
 #include "TextureManager.h"
 #include "d3_func.h"
 #include "VertexDeclaration.h"
-#include "logString.h"
+#include "logstring.h"
 #include "surface_pictures.h"   // the frame's colours: where the level was drawn, so a ship in the sky is drawn only past it
 #include "avpx_data.h"          // a level's ships in the sky (AvPxData_Ships)
 

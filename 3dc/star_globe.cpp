@@ -16,7 +16,7 @@
 
 #include "3dc.h"
 #include "d3_func.h"
-#include "logString.h"
+#include "logstring.h"
 #include "star_system.h"   // the star kinds' colours (StarSystem::StarKindNumber)
 #include "view_ways.h"
 #include "star_globe.h"

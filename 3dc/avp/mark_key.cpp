@@ -14,7 +14,7 @@
 #include "mark_key.h"
 #include "mark_files.h"
 #include "hudson_saymarks.h"   // SAY marks: the mark key makes one too, with -dev -saymarks only (Frost 2026-11-21)
-#include "logString.h"
+#include "logstring.h"
 #include "utilities.h"
 
 #include <d3dx9.h>

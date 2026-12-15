@@ -17,7 +17,7 @@
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "hud_layout.h"
-#include "psnd.H"
+#include "psnd.h"
 
 #undef textprint
 

@@ -10,7 +10,7 @@
 #include "jsndsup.h"      // GetSound: her click's file, loaded by name as a level's own sounds are
 #include <windows.h>
 #include <mmsystem.h>     // timeGetTime: the wall clock
-#include "logString.h"
+#include "logstring.h"
 #include "d3d_render.h"   // kToyLightFloats, kToyLightWorld: the chosen lights' numbers
 #include "echo_sense.h"
 #include <math.h>

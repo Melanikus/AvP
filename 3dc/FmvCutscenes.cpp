@@ -17,7 +17,7 @@
 #include "FmvPlayback.h"
 #include "FmvCutscenes.h"
 #include "console.h"
-#include "logString.h"
+#include "logstring.h"
 #include "TextureManager.h"
 #include "console.h"
 #include <vector>

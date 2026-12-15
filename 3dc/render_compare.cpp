@@ -21,7 +21,7 @@
 #include "RenderList.h"
 #include "d3_func.h"
 #include "plain_write_picture.h"
-#include "logString.h"
+#include "logstring.h"
 #include "utilities.h"   // GetSaveFolderPath
 #include <stdio.h>
 #include <string>

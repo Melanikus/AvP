@@ -39,7 +39,7 @@
 //   a line is written only if the level's log says it goes in: while one file is copied into the game, only its first lines are,
 //   errors too, and the rest are counted (level_log.h kFileMostLogLines)
 
-#include "logString.h"
+#include "logstring.h"
 #include "renderer.h"
 #include "utilities.h"
 #include "frame_timing.h"

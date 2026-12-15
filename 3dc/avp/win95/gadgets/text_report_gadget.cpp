@@ -25,7 +25,7 @@
 #include "wrap_string.hpp"
 #include "inline.h"
 #include "iofocus.h"
-#include "consoleLog.hpp"
+#include "consolelog.hpp"
 
 // In pldnet.cpp
 extern void Net_NoteRefused(const char *why);

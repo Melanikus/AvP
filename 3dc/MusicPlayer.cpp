@@ -30,7 +30,7 @@
 #include "BinkPlayback.h"
 #include "FmvPlayback.h"
 #include "FileStream.h"
-#include "logString.h"
+#include "logstring.h"
 #include "3dc.h"
 #include "gamedef.h"
 #include "env_info.h"

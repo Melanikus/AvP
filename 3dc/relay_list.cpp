@@ -32,8 +32,8 @@
 
 #include "3dc.h"
 #include "enet\enet.h"
-#include "configFile.h"
-#include "logString.h"
+#include "ConfigFile.h"
+#include "logstring.h"
 #include "networking.h"
 #include "coop_lobby.h"
 #include "relay_list.h"

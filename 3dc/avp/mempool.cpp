@@ -12,7 +12,7 @@
 
 void ShadowShoot_LevelEnded();   // see shadow_shoot.cpp: a polygon's number only means something in its own level
 
-#include "logString.h"
+#include "logstring.h"
 #include "utilities.h"
 
 #if USE_LEVEL_MEMORY_POOL

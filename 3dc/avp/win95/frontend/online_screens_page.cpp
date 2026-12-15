@@ -23,7 +23,7 @@
 #include "hud_layout.h"
 #include "d3d_render.h"
 #include "mark_key.h"
-#include "logString.h"
+#include "logstring.h"
 #include "online_screens.h"
 #include "online_screens_page.h"
 #include "host_page_rules.h"   // a line's ping in words, the same as the host page's (2026-11-11)

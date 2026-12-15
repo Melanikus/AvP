@@ -4,7 +4,7 @@
 
 #include "3dc.h"
 #include "module.h"
-#include "logString.h"
+#include "logstring.h"
 
 #include "alien_ways_level.h"
 #include "alien_ways_map.h"

@@ -24,7 +24,7 @@
 #include "view_switches.h"
 #include "d3_func.h"
 #include "RenderList.h"
-#include "logString.h"
+#include "logstring.h"
 
 extern RenderList *mainList;
 

@@ -24,7 +24,7 @@
 #include "texture_relief.h"
 #include "d3_func.h"
 #include "VertexDeclaration.h"
-#include "logString.h"
+#include "logstring.h"
 
 void ToyShadows_ViewMatrix(float *matrix);
 

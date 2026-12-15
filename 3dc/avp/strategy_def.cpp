@@ -29,7 +29,7 @@
 #include "bh_debris.h"
 #include "pldnet.h"
 #include "tables.h"
-#include "logString.h"
+#include "logstring.h"
 #include "npc_level_names.h"
 #include "sb_name_numbers.h"
 #include "near_wake_game.h"

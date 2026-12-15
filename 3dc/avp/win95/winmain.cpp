@@ -95,7 +95,7 @@
 #include "psndplat.h"
 #include "user_profile.h"
 #include "menus.h"
-#include "configFile.h"
+#include "ConfigFile.h"
 #include "networking.h"
 #include "relay_auto.h"
 #include "relay_list.h"
@@ -103,7 +103,7 @@
 #include "renderer.h"
 #include "mp_config.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built, handed to the renderer before it makes any
-#include "logString.h"
+#include "logstring.h"
 #include "command_line_word.h"
 #include "level_switch.h"
 #include "savegame.h"

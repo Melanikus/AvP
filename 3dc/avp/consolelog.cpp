@@ -13,7 +13,7 @@
 #include "gamedef.h"
 #include "gameplat.h"
 #include "debuglog.hpp"
-#include "consoleLog.hpp"
+#include "consolelog.hpp"
 #include "bh_types.h"
 #include "inventory.h"
 #include "bh_alien.h"

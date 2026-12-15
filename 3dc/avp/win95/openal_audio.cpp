@@ -33,9 +33,9 @@
 #ifdef USE_OPENAL
 
 #include "console.h"
-#include "logString.h"
-#include "configFile.h"
-#include "audioStreaming.h"
+#include "logstring.h"
+#include "ConfigFile.h"
+#include "AudioStreaming.h"
 #include "io.h"
 #include "3dc.h"
 #include "inline.h"

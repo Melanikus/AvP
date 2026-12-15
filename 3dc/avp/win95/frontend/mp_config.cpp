@@ -27,7 +27,7 @@
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "..\3dc\FileStream.h"
-#include "logString.h"
+#include "logstring.h"
 #include "marine_classes.h"
 #include "plain_file_name.h"
 
