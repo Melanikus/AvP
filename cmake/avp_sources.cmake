@@ -393,6 +393,7 @@ set(AVP_SOURCES_POSIX
 	posix/headless_openal_posix.cpp
 	posix/hudson_film_raw_posix.cpp
 	posix/main_posix.cpp
+	posix/not_on_this_system_posix.cpp
 	posix/os_compat_posix.cpp
 	posix/platform_crypto_none.cpp
 	posix/platform_debug_posix.cpp
