@@ -41,6 +41,8 @@
 #include "utilities.h"
 #include "hudson.h"
 #include "plain_write.h"
+#include "spelled_path.h"
+#include <errno.h>
 #include <string>
 #include <algorithm>
 #include "ConfigFile.h"
@@ -79,19 +81,6 @@ static bool PlayersFolder(char *into, size_t size)
 	return SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, into));
 #else
 	return Posix_PlayersFolder(into, size);
-#endif
-}
-
-// A path as the disk spells it: on Linux the game's own spelling may differ from Steam's in capitals (posix/os_compat_posix.cpp, the name finder).
-// On Windows the path is as it is.
-static std::string SpelledPath(const std::string &path)
-{
-#ifdef _WIN32
-	return path;
-#else
-	char spelled[4096];
-
-	return Posix_SpellPath(path.c_str(), spelled, sizeof(spelled)) ? std::string(spelled) : path;
 #endif
 }
 
@@ -293,7 +282,16 @@ FILE *avp_open_userfile(const char *fileName, const char *mode)
 		return PlainWrite_FOpen(finalPath, mode);
 	}
 
-	return fopen(SpelledPath(finalPath).c_str(), mode);
+	// the path as the disk spells it; a name the disk holds twice in different capitals is refused, and nothing is opened (spelled_path.h)
+	std::string spelled;
+
+	if (!SpelledPath(finalPath, &spelled))
+	{
+		errno = EACCES;
+		return NULL;
+	}
+
+	return fopen(spelled.c_str(), mode);
 #endif
 }
 
@@ -321,7 +319,16 @@ FILE *avp_fopen(const char *fileName, const char *mode)
 		return PlainWrite_FOpen(finalPath, mode);
 	}
 
-	return fopen(SpelledPath(finalPath).c_str(), mode);
+	// the path as the disk spells it; a name the disk holds twice in different capitals is refused, and nothing is opened (spelled_path.h)
+	std::string spelled;
+
+	if (!SpelledPath(finalPath, &spelled))
+	{
+		errno = EACCES;
+		return NULL;
+	}
+
+	return fopen(spelled.c_str(), mode);
 #endif
 }
 

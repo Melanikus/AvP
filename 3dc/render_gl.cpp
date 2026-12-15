@@ -22,8 +22,13 @@
 // text. A shader that doesn't compile or link is written to the log with its own text, and the draws that need it are refused: never a crash.
 //
 // THE GAPS, said here so they aren't forgotten. Stage 1 and above are bound for the shaders that read them (tallText's cloud), but nothing
-// draws into a picture yet (the light passes are held). Direct3D 9 puts a pixel's centre at its corner and OpenGL at its middle, so a picture
-// drawn pixel for pixel (the HUD) may sit half a pixel off; it is to be seen first, then fixed if it shows.
+// draws into a picture yet (the light passes are held).
+//
+// THE HALF PIXEL (added 2026-12-15, found by measuring, see FromDirect3D below). Direct3D 9 puts a pixel's centre at its corner and OpenGL at its
+// middle, so the same place on the screen lands half a pixel off, right and down, between the two. It showed as a crosshair that was gone at 640 x 480
+// (the HUD draws it 12 pixels wide from 13 of its picture's, and OpenGL's sample points step over the one row and column it is made of), and as the HUD's
+// edges and the stars' dots a few units off. Every vertex shader ends with FromDirect3D, which moves each corner by HalfPixel to put it where Direct3D's
+// pixel would be: 1 over the surface's width, and minus 1 over its height (OpenGL's rows go up). RenderGL_SetHalfPixelFor says which surface is drawn on.
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -49,6 +54,7 @@
 #include "frame_timing.h"
 #include "platform_gl.h"
 #include "render_gl_textures.h"  // each stage's picture and wrap
+#include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
 #include "render_tripwire.h"     // Headless
 
 #include <stdint.h>
@@ -119,6 +125,7 @@ static bool const theWindowIsShown = (Headless = false, true);
 	X(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation) \
 	X(PFNGLUNIFORM1IPROC, Uniform1i) \
 	X(PFNGLUNIFORM1FVPROC, Uniform1fv) \
+	X(PFNGLUNIFORM2FVPROC, Uniform2fv) \
 	X(PFNGLUNIFORM3FVPROC, Uniform3fv) \
 	X(PFNGLUNIFORM4FVPROC, Uniform4fv) \
 	X(PFNGLUNIFORMMATRIX4FVPROC, UniformMatrix4fv) \
@@ -565,9 +572,14 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 //   Direct3D's colours are read in their own byte order), Texture0, Texture1, Texture2 (vec2), Normal and Tangent (vec4). The loader ties each to
 //   the corner's part with the same use in the game's layout (TheInputs, below).
 // - What a vertex shader hands on: vDiffuse, vSpecular (vec4), vTexture0, vTexture1, vTexture2 (vec2), so any vertex file works with any pixel
-//   file an effect puts it with.
-// - A pixel shader's colour: out vec4 Color.
-// - Pictures: uniform sampler2D Tex0, Tex1 ... (the HLSL names); TexN reads stage N.
+//   file an effect puts it with. A pair that is only ever drawn together (surface.vsh and surfaceStatic.vsh with surface.psh) may hand on
+//   its own as well, said in both files.
+// - A pixel shader's colour: out vec4 Color. One that writes several pictures at once (Direct3D's COLOR0, COLOR1, COLOR2) writes
+//   out vec4 Color0, Color1, Color2 instead, each into the picture of the same number.
+// - Pictures: uniform sampler2D Tex0, Tex1 ... (the HLSL names); TexN reads stage N. N is the HLSL file's register: a picture at
+//   register(s3) is Tex3, whatever its HLSL name, which goes in a comment beside it.
+// - A file may take in a shared one as its HLSL file does: a line that is only #include "lightShapes.fxh" takes in
+//   shaders/glsl/lightShapes.fxh.glsl. One level only, and the uniforms of the file taken in count with the file's own.
 // - The game's numbers: uniforms with the HLSL names. The game numbers a shader's constants in the order D3DX lists them, which is the order of
 //   their names (tallText.vsh's are 0 CloakingPhase, 1 OrthographicProj, 2 pX: not their order in the file), and samplers count among them, so
 //   that is the order here: a file's uniforms sorted by name. A file declares only what it uses, as D3DX lists only those.
@@ -575,7 +587,9 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 // - Every vertex shader ends with gl_Position = FromDirect3D(<the corner's place>): Direct3D's depth goes 0 to w, OpenGL's -w to w.
 // - Every pixel shader ends with Color = AlphaTested(<its colour>): Direct3D's alpha test, which the game turns on at its start
 //   (win32/d3_func.cpp). A pixel with no alpha at all is not drawn. (Our reading of d3_func.cpp: ALPHAREF is given a float's bits, and Direct3D
-//   reads its low 8 bits, which are 0, so the test is "more than 0".)
+//   reads its low 8 bits, which are 0, so the test is "more than 0".) The exceptions, each said in its own file: a pass Direct3D draws with
+//   its alpha test turned off (the per-pixel light passes: pixel_lights.cpp, SetRectangleState) writes its colour as it is, since its alpha
+//   can be 0 (lightOne.psh); and a shader whose alpha is always 1 (surface.psh) needs no test.
 
 namespace
 {
@@ -583,6 +597,7 @@ namespace
 	const char *const kShaderEnding = ".glsl";
 	const size_t kMostShaderFileBytes = 256 * 1024;   // the stock HLSL files are under 4 KB each
 	const size_t kMostLogBytes = 16 * 1024;
+	const int kMostIncludes = 4;   // the stock HLSL files take in one at most
 
 	// The vertex shader's inputs, at the place OpenGL is told to put each
 	const char *const kInputNames[] = { "Position", "Diffuse", "Specular", "Texture0", "Texture1", "Texture2", "Normal", "Tangent" };
@@ -591,10 +606,12 @@ namespace
 
 	const char *const kVertexHelpers =
 		"#version 330 core\n"
-		"// Given by the game's loader (render_gl.cpp): a place with Direct3D's depth, 0 to w, with OpenGL's, -w to w\n"
+		"// Given by the game's loader (render_gl.cpp): a place with Direct3D's depth, 0 to w, with OpenGL's, -w to w, and moved by half a pixel\n"
+		"// (HalfPixel, set by the loader for the surface being drawn on: Direct3D 9's pixel has its centre at its corner, OpenGL's at its middle)\n"
+		"uniform vec2 HalfPixel;\n"
 		"vec4 FromDirect3D(vec4 place)\n"
 		"{\n"
-		"\treturn vec4(place.x, place.y, 2.0 * place.z - place.w, place.w);\n"
+		"\treturn vec4(place.x + HalfPixel.x * place.w, place.y + HalfPixel.y * place.w, 2.0 * place.z - place.w, place.w);\n"
 		"}\n"
 		"#line 1\n";
 
@@ -828,6 +845,129 @@ namespace
 		return out;
 	}
 
+	// A line of a text, without the spaces in front of it and behind it (and its \r)
+	std::string Trimmed(const std::string &line)
+	{
+		size_t const first = line.find_first_not_of(" \t\r");
+
+		if (first == std::string::npos)
+		{
+			return std::string();
+		}
+
+		size_t const last = line.find_last_not_of(" \t\r");
+		return line.substr(first, last - first + 1);
+	}
+
+	// Whether a text has a line that starts with #include
+	bool TakesInAFile(const std::string &text)
+	{
+		size_t at = 0;
+
+		while (at < text.size())
+		{
+			size_t end = text.find('\n', at);
+
+			if (end == std::string::npos)
+			{
+				end = text.size();
+			}
+
+			if (Trimmed(text.substr(at, end - at)).compare(0, 8, "#include") == 0)
+			{
+				return true;
+			}
+
+			at = end + 1;
+		}
+
+		return false;
+	}
+
+	// The text with each #include "<name>" line replaced by the text of shaders/glsl/<name>.glsl (THE RULES FOR A GLSL FILE), between #line
+	// marks, so that an error's line number is still its own file's: OpenGL says "1:12" for line 12 of the first file taken in, "0:40" for
+	// line 40 of the file itself. False, with why, for an #include that isn't exactly that, a name that isn't plain, a file that isn't there,
+	// a file taken in that takes in another, more than kMostIncludes, or a whole text over twice the size of one file. (Added 2026-12-15 for
+	// the AvP port: the light passes share lightShapes.fxh.)
+	bool WithTheIncludes(const std::string &glslName, std::string &text, std::string &why)
+	{
+		std::string out;
+		size_t at = 0;
+		int line = 1;
+		int includes = 0;
+
+		while (at < text.size())
+		{
+			size_t end = text.find('\n', at);
+
+			if (end == std::string::npos)
+			{
+				end = text.size();
+			}
+
+			std::string const whole = text.substr(at, end - at);
+			std::string const trimmed = Trimmed(whole);
+
+			if (trimmed.compare(0, 8, "#include") != 0)
+			{
+				out += whole;
+
+				if (end < text.size())
+				{
+					out += "\n";
+				}
+			}
+			else
+			{
+				size_t const open = trimmed.find('"');
+				size_t const close = open == std::string::npos ? std::string::npos : trimmed.find('"', open + 1);
+				bool const spaced = open != std::string::npos && open > 8 && trimmed.find_first_not_of(" \t", 8) == open;
+				std::string const name = close == std::string::npos ? std::string() : trimmed.substr(open + 1, close - open - 1);
+
+				if (!spaced || close != trimmed.size() - 1 || !IsAPlainName(name))
+				{
+					why = glslName + " line " + std::to_string(line) + ": an #include must be #include \"<a plain file name>\"";
+					return false;
+				}
+
+				if (++includes > kMostIncludes)
+				{
+					why = glslName + " takes in more than " + std::to_string(kMostIncludes) + " files";
+					return false;
+				}
+
+				std::string taken;
+				std::string whyNot;
+
+				if (!ReadTheText(name + kShaderEnding, taken, whyNot))
+				{
+					why = glslName + " takes in " + name + ", and " + whyNot;
+					return false;
+				}
+
+				if (TakesInAFile(taken))
+				{
+					why = name + kShaderEnding + " takes in another file, and a file taken in may not";
+					return false;
+				}
+
+				out += "#line 1 " + std::to_string(includes) + "\n" + taken + "\n#line " + std::to_string(line + 1) + " 0\n";
+			}
+
+			if (out.size() > 2 * kMostShaderFileBytes)
+			{
+				why = glslName + " with the files it takes in is bigger than " + std::to_string(2 * kMostShaderFileBytes) + " bytes";
+				return false;
+			}
+
+			at = end + 1;
+			line++;
+		}
+
+		text = out;
+		return true;
+	}
+
 	// Makes a shader of one kind (GL_VERTEX_SHADER or GL_FRAGMENT_SHADER) from the game's file name, into thing. False when there is no file for
 	// it (it is held) or it doesn't compile: the log says which, with the file's text for the second.
 	bool CompileTheShader(GLenum kind, const std::string &fileName, RendererThing &thing)
@@ -850,6 +990,13 @@ namespace
 		if (!ReadTheText(glslName, text, why))
 		{
 			LogString("The OpenGL renderer has no " + fileName + " (held: its effect is left out): " + why);
+			return false;
+		}
+
+		if (!WithTheIncludes(glslName, text, why))
+		{
+			Con_PrintError("The shader " + glslName + " can't take in what it asks for, so its effect is left out (the log has why)");
+			LogErrorString("The shader " + glslName + " can't take in what it asks for: " + why);
 			return false;
 		}
 
@@ -944,9 +1091,16 @@ namespace
 		uint32_t vertexSent;               // the shader's changes count when its numbers were last sent; a count it can't have at first
 		uint32_t pixelSent;
 		uint32_t stages;                   // bit N: the program reads stage N's picture (TexN)
+		GLint halfPixelPlace;              // where HalfPixel is in the program (-1: its vertex shader never calls FromDirect3D)
+		uint32_t halfPixelSent;            // the half pixel's version when it was last sent
 	};
 
 	std::vector<Program> programs;
+
+	// THE HALF PIXEL of the surface being drawn on (see the note at the top): 1 over its width, minus 1 over its height. The version goes up each time the
+	// numbers change, so a program sends them to the card only when it is behind. Before any surface is said, 0 and 0 move nothing.
+	float halfPixel[2] = { 0.0f, 0.0f };
+	uint32_t halfPixelVersion = 1;
 
 	// Forgets every program a shader is in, when the shader goes: another shader could be made at the same address
 	void ForgetProgramsWith(RendererThing *shader)
@@ -1001,6 +1155,8 @@ namespace
 		made.vertexSent = setVertexShader->changes - 1;
 		made.pixelSent = setPixelShader->changes - 1;
 		made.stages = 0;
+		made.halfPixelPlace = -1;
+		made.halfPixelSent = halfPixelVersion - 1;
 
 		if (made.program)
 		{
@@ -1013,6 +1169,9 @@ namespace
 			}
 
 			gl.BindFragDataLocation(made.program, 0, "Color");
+			gl.BindFragDataLocation(made.program, 0, "Color0");   // a shader that writes several pictures at once (THE RULES FOR A GLSL FILE)
+			gl.BindFragDataLocation(made.program, 1, "Color1");
+			gl.BindFragDataLocation(made.program, 2, "Color2");
 			gl.LinkProgram(made.program);
 
 			GLint linked = GL_FALSE;
@@ -1023,6 +1182,7 @@ namespace
 				made.works = true;
 				made.vertexPlaces = PlacesOf(made.program, *setVertexShader);
 				made.pixelPlaces = PlacesOf(made.program, *setPixelShader);
+				made.halfPixelPlace = gl.GetUniformLocation(made.program, "HalfPixel");
 
 				// each stage's picture: TexN reads stage N
 				gl.UseProgram(made.program);
@@ -1126,6 +1286,16 @@ namespace
 		{
 			SendTheConstants(*program.pixel, program.pixelPlaces);
 			program.pixelSent = program.pixel->changes;
+		}
+
+		if (program.halfPixelSent != halfPixelVersion)
+		{
+			if (program.halfPixelPlace >= 0)
+			{
+				gl.Uniform2fv(program.halfPixelPlace, 1, halfPixel);
+			}
+
+			program.halfPixelSent = halfPixelVersion;
 		}
 
 		for (uint32_t stage = 0; stage < kMostStages; stage++)
@@ -1433,6 +1603,28 @@ bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex
 
 // ---- THE FRAME AND THE DRAWS (renderer.h) ----
 
+// Says which size of surface is being drawn on, so that FromDirect3D can put each corner where Direct3D 9's pixel would be (the note at the top: HalfPixel).
+// R_BeginScene says it for the window's own surface at the start of every frame. A picture of another size that something draws into (a framebuffer) has to
+// say its own size when it becomes the surface drawn on, and the window's again when the window comes back, or its draws move by the wrong amount. A size under
+// 1 in either way changes nothing.
+void RenderGL_SetHalfPixelFor(int width, int height)
+{
+	if (width < 1 || height < 1)
+	{
+		return;
+	}
+
+	float const across = 1.0f / (float)width;
+	float const down = -1.0f / (float)height;
+
+	if (across != halfPixel[0] || down != halfPixel[1])
+	{
+		halfPixel[0] = across;
+		halfPixel[1] = down;
+		halfPixelVersion++;
+	}
+}
+
 // A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
 bool R_BeginScene()
 {
@@ -1447,6 +1639,7 @@ bool R_BeginScene()
 	if (PlatformGL_Size(&width, &height) && width > 0 && height > 0)
 	{
 		gl.Viewport(0, 0, width, height);
+		RenderGL_SetHalfPixelFor(width, height);
 	}
 
 	gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1756,8 +1949,11 @@ void R_StraightSetFiltering(uint32_t, enum FILTERING_MODE_ID)   // Direct3D: the
 {
 }
 
-void R_StraightTakePictureOff(uint32_t)   // Direct3D: no picture on the stage
+// Direct3D: no picture on the stage. Here the stage's record is all a draw binds, so the record is emptied, and the next R_SetTexture on the stage
+// gives its picture again. An empty stage reads as black. (Given its body 2026-12-15 for the AvP port: the shoulder lamp empties stages 3 and 4.)
+void R_StraightTakePictureOff(uint32_t stage)
 {
+	R_ForgetTexture(stage);
 }
 
 void R_StraightSetTint(uint32_t)   // Direct3D: the texture factor, the colour of the editor's tint pass
