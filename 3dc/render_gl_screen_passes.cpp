@@ -440,3 +440,55 @@ void RenderSeam_PutBackTheCard()
 	// no stage reads a pass's picture any more: the game's own pictures again
 	RenderGL_TakeEveryStagePictureOff();
 }
+
+// THE LIGHT TOTAL. One target, made as pixel_lights.cpp makes its totalTexture (GLTarget_CreateLightTotal), kept with the size it was made at.
+// A size it failed at is kept too, so a card that can't make it is asked once for each size, not on every frame.
+namespace
+{
+	GLTargetId lightTotal = 0;
+	int lightTotalWidth = 0;
+	int lightTotalHeight = 0;
+	bool lightTotalFailed = false;
+}
+
+int RenderSeam_LightTotal(int width, int height)
+{
+	if (width <= 0 || height <= 0)
+	{
+		return 0;
+	}
+
+	if (width == lightTotalWidth && height == lightTotalHeight && (lightTotal != 0 || lightTotalFailed))
+	{
+		return lightTotal;
+	}
+
+	RenderSeam_ForgetTheLightTotal();
+	lightTotalWidth = width;
+	lightTotalHeight = height;
+	lightTotal = GLTarget_CreateLightTotal(width, height);
+	lightTotalFailed = lightTotal == 0;
+
+	if (lightTotalFailed)
+	{
+		LogString("pixel lights: the light total couldn't be made at " + std::to_string(width) + " x " + std::to_string(height) +
+		          " (the line before says why), so lights stay in the game's own lighting");
+	}
+
+	return lightTotal;
+}
+
+// At the renderer's end. GLTarget_ReleaseAll may have given every target back already: the number is then no target, and giving it back does
+// nothing (render_gl_targets.h).
+void RenderSeam_ForgetTheLightTotal()
+{
+	if (lightTotal != 0 && CanCallOpenGL())
+	{
+		GLTarget_Release(lightTotal);
+	}
+
+	lightTotal = 0;
+	lightTotalWidth = 0;
+	lightTotalHeight = 0;
+	lightTotalFailed = false;
+}

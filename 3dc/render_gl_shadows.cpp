@@ -50,6 +50,12 @@
 #include "logstring.h"
 #include "platform_gl.h"
 #include "shadow_marks.h"
+#include "inline.h"                // (d3d_render.h needs these two first)
+#include "module.h"
+#include "d3d_render.h"            // the light list's numbers: kToyMostLights
+#include "light_passes.h"          // the light passes, for the pictures' way
+#include "render_gl_targets.h"
+#include "render_screen_passes.h"  // this renderer's whole-screen passes, the light total, and the surface pictures
 
 #include <math.h>
 #include <stdint.h>
@@ -470,18 +476,137 @@ void ShadowMarks_End()
 	settingsKept = false;
 }
 
-// THE PICTURES' WAY (shadow_marks.h): empty until OpenGL can draw the surface pictures. The light pass fills these, as pixel_lights.cpp does
-// it with lightTotal and lightOne; until then the shadow pass asks ShadowMarks_PicturesCanRun, hears no, and every light stays in the game's own lighting.
+// THE PICTURES' WAY (shadow_marks.h; added 2026-12-15 for the AvP port). The lights added per pixel, drawn by the same passes Direct3D 9's
+// pixel_lights.cpp draws them with (light_passes.h: the light total, then each light), through this renderer's whole-screen passes
+// (render_screen_passes.h). They read the surface pictures d3d_render.cpp holds (ToyShadows_SurfacePicturesGL), and add the lights up in a
+// light total the screen's size (RenderSeam_LightTotal). Until the surface pictures are made with OpenGL, ShadowMarks_PicturesCanRun says no,
+// and every light stays in the game's own lighting.
+// NOT DRAWN YET: the shadows' mask. Direct3D 9 paints each such light's prisms into a picture (ToyPaintFlareMask) and adds the light less what
+// the picture blocks. Here no picture is given: an empty stage reads as 0, "nothing blocked", so a light added per pixel lights everything in
+// its reach, as Direct3D 9's does with the prisms turned off (ToyShadows_Draw, !volumesThisFrame).
+namespace
+{
+	// The pictures the passes read and draw into: this frame's surface pictures, and the light total at their size. False when the frame
+	// has none, and then nothing is drawn.
+	bool PicturesForTheLights(LightPassPictures *pictures)
+	{
+		int const surfaces = ToyShadows_SurfacePicturesAreFromThisFrame() ? ToyShadows_SurfacePicturesGL() : 0;
+		int width = 0;
+		int height = 0;
+
+		if (surfaces == 0 || !GLTarget_Size(surfaces, &width, &height))
+		{
+			return false;
+		}
+
+		int const total = RenderSeam_LightTotal(width, height);
+
+		pictures->depth = RenderSeam_TargetPicture(surfaces, 0);
+		pictures->normals = RenderSeam_TargetPicture(surfaces, 1);
+		pictures->colours = RenderSeam_TargetPicture(surfaces, 2);
+		pictures->totals = RenderSeam_TargetPicture(total, 0);
+		pictures->totalsTarget = RenderSeam_Target(total);
+		pictures->width = (unsigned int)width;
+		pictures->height = (unsigned int)height;
+
+		return total != 0 && pictures->depth && pictures->normals && pictures->colours && pictures->totals;
+	}
+
+	// A light's reach, from the card's numbers (-1 to 1 across and up) to pixels, exactly as Direct3D 9's pass works its rectangle out
+	// (ToyLightRectangle, d3d_render.cpp): rows counted down from the top, as the passes' scissor takes them (render_gl_screen_passes.cpp turns
+	// them over). The view is the whole screen with this renderer (the level editor's boxes are Direct3D 9's only), so it starts at 0, 0.
+	RECT ReachInPixels(const LightReachBox &reach)
+	{
+		GLint viewport[4] = { 0, 0, 0, 0 };
+		gl.GetIntegerv(GL_VIEWPORT, viewport);
+
+		RECT rectangle;
+
+		rectangle.left = (LONG)floor((reach.left + 1.0f) * 0.5f * viewport[2]);
+		rectangle.right = (LONG)ceil((reach.right + 1.0f) * 0.5f * viewport[2]);
+		rectangle.top = (LONG)floor((1.0f - reach.top) * 0.5f * viewport[3]);
+		rectangle.bottom = (LONG)ceil((1.0f - reach.bottom) * 0.5f * viewport[3]);
+		return rectangle;
+	}
+}
+
+// Yes once the shaders the passes draw with are there, the surface pictures are made, and the light total can be made at their size: as
+// Direct3D 9's ToyPicturesCanRun asks (PixelLights_Ready, ToyMakeTargets). lightShare.psh and shadowBlur.psh, which Direct3D 9 asks for too,
+// are the mask's, which isn't drawn here yet.
 bool ShadowMarks_PicturesCanRun()
 {
-	return false;
+	if (d3d.lightTotalEffect == kNullEffectID || d3d.lightOneEffect == kNullEffectID)
+	{
+		SayOnce("pixel lights: a shader is missing (lightTotal or lightOne), so lights stay in the game's own lighting");
+		return false;
+	}
+
+	int const surfaces = ToyShadows_SurfacePicturesGL();
+	int width = 0;
+	int height = 0;
+
+	return surfaces != 0 && GLTarget_Size(surfaces, &width, &height) && RenderSeam_LightTotal(width, height) != 0;
 }
 
-float ShadowMarks_LightTotal(const float *, int, const LightReachBox *, const bool *)
+// PixelLights_DrawTotal's place. The card is kept and put back around the pass, so the shadow pass's own settings (ShadowMarks_Begin) and the
+// screen it draws on are as they were.
+float ShadowMarks_LightTotal(const float *lights, int count, const LightReachBox *reach, const bool *reachesScreen)
 {
-	return 0.0f;
+	LightPassPictures pictures = {};
+
+	if (!lights || !reach || !reachesScreen || count <= 0 || !PicturesForTheLights(&pictures))
+	{
+		return 0.0f;
+	}
+
+	// the pass reads no more than kToyMostLights (light_passes.cpp); a light that can't reach the screen has no box worked out, so none is read
+	int const lightsRead = count < kToyMostLights ? count : kToyMostLights;
+	RECT rectangles[kToyMostLights] = {};
+
+	for (int light = 0; light < lightsRead; light++)
+	{
+		if (reachesScreen[light])
+		{
+			rectangles[light] = ReachInPixels(reach[light]);
+		}
+	}
+
+	if (!RenderSeam_KeepTheCard())
+	{
+		return 0.0f;
+	}
+
+	float const screens = LightPasses_DrawTotal(RenderSeam_ScreenPasses(), pictures, lights, lightsRead, rectangles, reachesScreen);
+	RenderSeam_PutBackTheCard();
+	return screens;
 }
 
-void ShadowMarks_AddLight(const float *, const LightReachBox &)
+// ToyAddLight's place: one light onto the screen, added on top, in the part it reaches (Direct3D 9's pass sets the scissor to it around
+// ToyAddLight). The mask is no picture (see above).
+void ShadowMarks_AddLight(const float *light, const LightReachBox &reach)
 {
+	LightPassPictures pictures = {};
+
+	if (!light || !PicturesForTheLights(&pictures))
+	{
+		return;
+	}
+
+	RECT const rectangle = ReachInPixels(reach);
+
+	if (rectangle.right <= rectangle.left || rectangle.bottom <= rectangle.top || !RenderSeam_KeepTheCard())
+	{
+		return;
+	}
+
+	float softWidth = 0.0f;
+	float softStaysWideTo = 0.0f;
+	ToyShadows_SoftEdge(&softWidth, &softStaysWideTo);
+
+	RenderBackend &renderer = RenderSeam_ScreenPasses();
+
+	renderer.ScreenScissorPart(rectangle);
+	renderer.ScreenScissorOn(true);
+	LightPasses_AddLight(renderer, pictures, 0, light, softWidth, softStaysWideTo);
+	RenderSeam_PutBackTheCard();
 }
