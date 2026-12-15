@@ -16,7 +16,7 @@
 //   MISSING_TEXTURE and the screen size's three functions moved to renderer.h
 //   the corners' structs and the renderer's record (buffers, shaders, matrices) moved to render_common.h, so the drawing code builds
 //   on any system; D3DInfo is that record with Direct3D 9's own parts added. R_MATRIX moved to render_math.h
-#ifdef _WIN32
+#if defined(_WIN32) && defined(USE_D3D9)
 
 #ifndef _included_d3_func_h_
 #define _included_d3_func_h_

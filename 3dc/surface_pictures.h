@@ -8,7 +8,7 @@
 #ifndef SURFACE_PICTURES_H
 #define SURFACE_PICTURES_H
 
-#ifdef _WIN32
+#ifdef USE_D3D9
 #include <d3d9.h>
 #else
 // No Direct3D here: the card's device is named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)

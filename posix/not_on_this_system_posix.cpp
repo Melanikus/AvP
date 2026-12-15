@@ -5,7 +5,6 @@
 
 #include "3dc.h"        // the game's own types and the system names it needs
 #include "langenum.h"   // TEXTSTRING_ID, the menus' text numbers
-#include "logstring.h"  // DxErrorToString
 
 #include <stdio.h>
 #include <string>
@@ -43,16 +42,6 @@ void HudsonTest_RelayListShowsTheYesPage(void)
 
 // ---- the snapshot a level keeps of its static scene (winmain.cpp, win32/d3_func.cpp): 0 is "none kept", which is what a run that has not made one reads
 int KeptSnap = 0;
-
-// ---- 3dc/logString.cpp has the Windows text for a Direct3D result (the system's own message for it). Here there is no Direct3D and no such message: the number
-// is said, in hex, with the word for it.
-std::string DxErrorToString(HRESULT hr)
-{
-	char text[48];
-
-	snprintf(text, sizeof(text), "result 0x%08X", (unsigned int)hr);
-	return std::string(text);
-}
 
 // ---- 3dc/avp/mark_key.cpp (the tester's mark key): a mark saves the picture of the frame as a PNG made with Direct3D's own library, which this system does not
 // have, so no mark is made here: the key does nothing, and a mark of a menu page says it did nothing (false), as mark_key.h says it does when it can't mark

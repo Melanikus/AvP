@@ -130,7 +130,7 @@
 // Only two small places here touch the shadow code: Hudson_SetTheMode, and what reads the mode back. Leave those out, and a run can be added to a local build of an older branch, to compare with.
 
 #include "3dc.h"
-#ifdef _WIN32   // (Modified 2026-12-15 for the AvP port: pictures taken from a card are the Windows renderer's; a run with no screen takes none)
+#ifdef USE_D3D9   // (Modified 2026-12-15 for the AvP port: pictures taken from a card are the Windows renderer's; a run with no screen takes none)
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #endif
 #include "plain_write.h"   // a file is written only through PlainWrite_FOpen, never through a link (card 6, Tao 1)
@@ -147,7 +147,7 @@
 #include "relay_list.h"   // yespage=: HudsonTest_RelayListShowsTheYesPage (added 2026-11-10 by Melanikus (Third))
 #include "enet/enet.h"
 #include <psapi.h>
-#ifdef _WIN32
+#ifdef USE_D3D9
 #include "d3_func.h"
 #endif
 #include "bh_types.h"
@@ -232,12 +232,12 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "pldghost.h"
 #include "hudson_nav_plan.h"
 #include "hudson_play.h"
-#ifndef _WIN32
+#ifndef USE_D3D9
 #include "platform_gl.h"            // PlatformGL_IsReady, PlatformGL_Size: whether there is a window with a context to read a frame from
 #include "platform_gl_readback.h"   // PlatformGL_ReadFrame: the frame OpenGL has drawn, for the film
 #endif
 
-#ifndef _WIN32
+#ifndef USE_D3D9
 // What a run with no graphics card needs of Direct3D's description of a surface: the film's size, kept and handed on, and never read from a card (Modified 2026-12-15 for the AvP port: a system with no Direct3D)
 struct D3DSURFACE_DESC
 {
@@ -503,7 +503,7 @@ static const char *WhereTheMouseIs()
 // Whether this run has no screen. A system whose renderer draws nothing never has one (Modified 2026-12-15 for the AvP port: it was only the -renderheadless switch)
 static bool NoScreen()
 {
-#ifdef _WIN32
+#ifdef USE_D3D9
 	return Headless;
 #else
 	return true;
@@ -514,7 +514,7 @@ static bool NoScreen()
 // and context to read from (Modified 2026-12-15 for the AvP port: the Linux game with an OpenGL window films itself, as a Hudson run on Windows does)
 static bool NoFrameToRead()
 {
-#ifdef _WIN32
+#ifdef USE_D3D9
 	return Headless;
 #else
 	return !PlatformGL_IsReady();
@@ -540,7 +540,7 @@ static int MainScreenHeight()
 #endif
 }
 
-#ifdef _WIN32
+#ifdef USE_D3D9
 static const char *WhetherItWaitsForTheScreen()
 {
 	if (d3d.d3dpp.BackBufferWidth == 0)
@@ -1731,7 +1731,7 @@ void Hudson_SaveLampCompareScreen(const char *stage)
 		return;
 	}
 
-#ifdef _WIN32
+#ifdef USE_D3D9
 	CreateDirectoryA(pictures.c_str(), NULL);
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -1775,7 +1775,7 @@ void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface)
 	{
 		LogString(std::string("hudson: no surface picture this frame, for ") + name);
 	}
-#ifdef _WIN32
+#ifdef USE_D3D9
 	else if (!PlainWrite_TextureToFile(pictures + name, D3DXIFF_PNG, surface, NULL))
 	{
 		LogErrorString(std::string("hudson: couldn't save ") + name);
@@ -5273,7 +5273,7 @@ static void LookAtThisFrame()
 }
 
 // What a film's file ends in: Windows' writer makes an MP4; the Linux game writes a raw film of its own (hudson_film_raw.h) that a program on Windows makes the MP4 from
-#ifdef _WIN32
+#ifdef USE_D3D9
 #define kFilmFileEnd ".mp4"
 #else
 #define kFilmFileEnd ".avpxraw"
@@ -5282,7 +5282,7 @@ static void LookAtThisFrame()
 // Starts the film on the first frame of the level, at the size the screen is. A film that can't start says why, and the run goes on without one.
 static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 {
-#ifdef _WIN32
+#ifdef USE_D3D9
 	IDirect3DSurface9 *screen = 0;
 #endif
 
@@ -5300,7 +5300,7 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 		return;
 	}
 
-#ifdef _WIN32
+#ifdef USE_D3D9
 	if (FAILED(d3d.lpD3DDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &screen)))
 	{
 		HudsonVideoWriter_StopBecause("grab", "couldn't find the frame to read, so there's no film, and the run goes on");
@@ -5364,7 +5364,7 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 }
 
 // Reads the finished frame back from the card and gives it to the film. copy is kept for the whole run, because making one for each frame would cost more than the reading does.
-#ifdef _WIN32
+#ifdef USE_D3D9
 static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds)
 {
 	static IDirect3DSurface9 *copy = 0;
@@ -5676,7 +5676,7 @@ static void SayTheHostIsReady()
 }
 
 // What's on the screen now, in a PNG file
-#ifdef _WIN32
+#ifdef USE_D3D9
 static bool SaveTheScreen(std::string const &path)
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
