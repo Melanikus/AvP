@@ -3,7 +3,7 @@
 #include "beta_build.h"
 #include "md5.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include <stdio.h>
 #include <string.h>
 #include "platform_time.h"
