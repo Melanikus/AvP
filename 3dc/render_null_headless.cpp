@@ -40,6 +40,7 @@
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
+#include "texture_relief.h"   // textureRelief
 
 #include <new>
 #include <stdint.h>
@@ -92,6 +93,10 @@ bool InitialiseDirect3D()
 	{
 		return false;
 	}
+
+	// Relief pictures are only ever read by the surface pictures, and a card that can't draw those turns them off (MakeTheSurfacePictures in win32/d3_func.cpp). This one
+	// draws nothing, so it does too: without it the relief's flat picture was made here, one picture more than the Direct3D game makes with no screen (105 against 104).
+	textureRelief.TurnOff();
 
 	Con_PrintMessage("\t Resolution set: " + std::to_string(width) + " x " + std::to_string(height) + ", and nothing is drawn at it");
 
