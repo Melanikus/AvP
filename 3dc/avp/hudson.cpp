@@ -118,8 +118,9 @@
 // nothing else, and never one that compares what's on the screen. The log says where each was made or why none was, and the result counts them.
 //
 // A PLOT FILM. plotfilm=121 fires the level's plot message 121 as the first hold starts, through the call a mission's message makes (StartTriggerPlotFMV), so that a level's film screen (a picture named triggered_plot, in Area52 and the
-// like) plays FMVs/message121.smk, and a picture shows it. A level with no such screen, or no such file, plays nothing, and says so in the log, and the result says whether the film was playing. wall=triggered_plot stands him in front of the
-// screen. It's a run that looks round and nothing else.
+// like) plays FMVs/message121.smk, and a picture shows it. A level with no such screen, or no such file, plays nothing, and says so in the log, and the result says whether the film was playing. wall= can't stand him in front of the
+// screen in Area52: it only looks at the polygons of rooms with no behaviour of their own, and a run of 2026-12-15 found none named triggered_plot there (the screen is an object, or in a room with a behaviour: not looked into), so the
+// film plays where he stands and is in a picture only if he happens to face it. It's a run that looks round and nothing else.
 //
 // SHOWING THE WINDOW. A run's window stays out of the way: it can't be activated and has no taskbar button. show=yes is for someone watching or recording: it opens as a normal game's window does and comes to the front, and Alt+F4 closes it.
 // It writes where the window is to hudson-window.txt as it goes, for someone who can't see it.
