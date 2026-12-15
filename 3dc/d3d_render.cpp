@@ -1535,12 +1535,19 @@ void DrawFmvFrame(uint32_t frameWidth, uint32_t frameHeight, const std::vector<t
 
 	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
 
-#ifdef USE_D3D9   // drawn straight to the card: with any other renderer the film's frame is not drawn yet
+#ifdef USE_D3D9   // drawn straight to the card from memory: Direct3D 9's own call, and R_DrawStripFromMemory with any other renderer
 	LastError = d3d.lpD3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, &fmvVerts[0], sizeof(FMVVERTEX));
 	if (FAILED(LastError))
 	{
 		LogDxError(LastError, __LINE__, kThisFile);
 		OutputDebugString("DrawPrimitiveUP failed\n");
+	}
+#else
+	// only with the film's own shader pair: if it could not be made (its GLSL file missing, or not compiled), the renderer has said so once,
+	// SetActive above changed nothing, and a draw would use the pair set last
+	if (d3d.fmvDecl && d3d.fmvEffect != kNullEffectID)
+	{
+		R_DrawStripFromMemory(*d3d.fmvDecl, &fmvVerts[0], 2, sizeof(FMVVERTEX));
 	}
 #endif   // USE_D3D9
 }
@@ -1694,9 +1701,15 @@ void DrawTallFontCharacter(uint32_t topX, uint32_t topY, texID_t textureID, uint
 		textQuad[3].u2 = 1.0f;
 		textQuad[3].v2 = 0.0f;
 
-#ifdef USE_D3D9   // drawn straight to the card: with any other renderer this letter is not drawn yet
+#ifdef USE_D3D9   // drawn straight to the card from memory: Direct3D 9's own call, and R_DrawStripFromMemory with any other renderer
 		LastError = d3d.lpD3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, textQuad, sizeof(TALLFONT));
 		if (FAILED(LastError)) 
+		{
+			OutputDebugString("DrawTallFontCharacter quad draw failed\n");
+		}
+#else
+		// only with the tall letters' own shader pair: if it could not be made, the renderer has said so once, and a draw would use the pair set last
+		if (d3d.tallTextDecl && d3d.tallTextEffect != kNullEffectID && !R_DrawStripFromMemory(*d3d.tallTextDecl, textQuad, 2, sizeof(TALLFONT)))
 		{
 			OutputDebugString("DrawTallFontCharacter quad draw failed\n");
 		}
