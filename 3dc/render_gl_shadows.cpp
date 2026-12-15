@@ -469,3 +469,19 @@ void ShadowMarks_End()
 
 	settingsKept = false;
 }
+
+// THE PICTURES' WAY (shadow_marks.h): empty until OpenGL can draw the surface pictures. The light pass fills these, as pixel_lights.cpp does
+// it with lightTotal and lightOne; until then the shadow pass asks ShadowMarks_PicturesCanRun, hears no, and every light stays in the game's own lighting.
+bool ShadowMarks_PicturesCanRun()
+{
+	return false;
+}
+
+float ShadowMarks_LightTotal(const float *, int, const LightReachBox *, const bool *)
+{
+	return 0.0f;
+}
+
+void ShadowMarks_AddLight(const float *, const LightReachBox &)
+{
+}

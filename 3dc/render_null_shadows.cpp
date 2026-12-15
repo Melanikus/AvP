@@ -32,3 +32,17 @@ void ShadowMarks_DimWorld(uint32_t)
 void ShadowMarks_End()
 {
 }
+
+bool ShadowMarks_PicturesCanRun()
+{
+	return false;
+}
+
+float ShadowMarks_LightTotal(const float *, int, const LightReachBox *, const bool *)
+{
+	return 0.0f;
+}
+
+void ShadowMarks_AddLight(const float *, const LightReachBox &)
+{
+}

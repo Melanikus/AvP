@@ -47,4 +47,20 @@ void ShadowMarks_DimWorld(uint32_t colour);
 // Puts back every setting Begin kept.
 void ShadowMarks_End();
 
+// THE PICTURES' WAY: NOT DRAWN YET. With a card that can draw the surface pictures, Direct3D 9's pass takes the chosen lights out of the game's
+// own lighting and adds them per pixel instead, each one less what its shadows block. The three calls below are the places that way's light
+// pass goes with any other renderer, each named for the Direct3D 9 call it stands in for. They are empty until the renderer can draw into
+// pictures: ShadowMarks_PicturesCanRun says no until then, so no light leaves the game's own lighting and the other two are never reached.
+
+// Can this renderer add the lights per pixel now? (ToyPicturesCanRun's place.) No, for now, with every renderer.
+bool ShadowMarks_PicturesCanRun();
+
+// Adds up all the lights at each pixel, once a frame, before any light reads that total (PixelLights_DrawTotal's place). lights is the frame's
+// list of chosen lights, kToyLightFloats numbers each; reachesScreen says which of them reach the screen at all, and reach which part of it
+// each of those can light. Gives back how many screens' worth of pixels all the lights' parts came to, for the frame's report.
+float ShadowMarks_LightTotal(const float *lights, int count, const LightReachBox *reach, const bool *reachesScreen);
+
+// Adds one light added per pixel to the picture, in the part of the screen it reaches, less what its shadows block (ToyAddLight's place).
+void ShadowMarks_AddLight(const float *light, const LightReachBox &reach);
+
 #endif
