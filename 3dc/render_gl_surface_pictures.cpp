@@ -34,6 +34,8 @@
 #include "ShaderManager.h"
 #include "VertexDeclaration.h"
 #include "surface_normals.h"
+#include "texture_relief.h"   // textureRelief: whether the relief pictures are on and made
+#include "view_switches.h"     // ReliefDepthNow and the two flips
 #include "render_start.h"   // kMainListCorners
 #include "render_gl_shadow_mask.h"
 #include "logstring.h"
@@ -223,6 +225,11 @@ void GLSurfacePictures_Start(void)
 	{
 		SurfaceNormals_Create(kMainListCorners);   // one for each of the main list's corners: the same room
 	}
+	else
+	{
+		// relief pictures are only ever read by the surface pictures, so this card would make them for nothing (as win32/d3_func.cpp does)
+		textureRelief.TurnOff();
+	}
 }
 
 void GLSurfacePictures_End(void)
@@ -315,14 +322,15 @@ void SurfacePictures_Release()
 	picturesFailed = false;
 }
 
+// As surface_pictures.cpp's: could the relief pictures be drawn (they are on, the shader and the tangents are there), and can they now (the flat picture they read where a texture has none is made too)
 bool SurfacePictures_ReliefCouldRun()
 {
-	return false;   // held on OpenGL
+	return textureRelief.IsOn() && d3d.surfaceReliefEffect != kNullEffectID && SurfaceNormals_TangentsReady();
 }
 
 bool SurfacePictures_ReliefCanRun()
 {
-	return false;
+	return textureRelief.IsReady() && d3d.surfaceReliefEffect != kNullEffectID && SurfaceNormals_TangentsReady();
 }
 
 bool SurfacePictures_LastDrawWasFromBuffer()
@@ -330,22 +338,22 @@ bool SurfacePictures_LastDrawWasFromBuffer()
 	return false;   // the fixed buffer of walls is held on OpenGL
 }
 
-// The pixel shader's c0 to c3 for surface.psh: the world's three directions in the light list's space, and the relief walk's numbers (none: relief is held, so the walk is off and the two
-// flips are their starting 1)
-void SurfacePictures_SetReliefConstants(LPDIRECT3DDEVICE9, const float *worldAxes, bool)
+// The pixel shader's c0 to c3 for surface.psh and surfaceRelief.psh: the world's three directions in the light list's space, and the relief walk's numbers (how deep it goes, which is 0 with no walk,
+// and the two flips), exactly as surface_pictures.cpp sets them
+void SurfacePictures_SetReliefConstants(LPDIRECT3DDEVICE9, const float *worldAxes, bool march)
 {
 	float const constants[4 * 4] =
 	{
 		worldAxes[0], worldAxes[1], worldAxes[2], 0.0f,
 		worldAxes[3], worldAxes[4], worldAxes[5], 0.0f,
 		worldAxes[6], worldAxes[7], worldAxes[8], 0.0f,
-		0.0f, 1.0f, 1.0f, 0.0f,
+		march ? ReliefDepthNow : 0.0f, ReliefHeightFlipped ? -1.0f : 1.0f, ReliefTiltFlipped ? -1.0f : 1.0f, 0.0f,
 	};
 
 	RenderGL_SetPixelRegisters(0, constants, 4);
 }
 
-bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *worldAxes, bool, bool, bool, bool backwards, bool addToWhatIsThere)
+bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *worldAxes, bool reliefWanted, bool, bool marchWanted, bool backwards, bool addToWhatIsThere)
 {
 	drawsAsked++;
 
@@ -387,10 +395,14 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *w
 	gl.Enable(GL_POLYGON_OFFSET_FILL);
 	gl.PolygonOffset(0.0f, ShadowSurfaceBias / kDepthStep);
 
-	shaderUsedLast = "surface.psh";
+	// THE CHOICE: with relief pictures, or exactly as it was without them (surface.vsh and surface.psh, the same lists), so turning relief off leaves nothing of it behind
+	bool const withRelief = reliefWanted && SurfacePictures_ReliefCanRun();
+	bool const march = withRelief && marchWanted;
 
-	// the world's directions for the shader to turn each normal the way the camera does, and the route (0: nothing was drawn from the fixed buffer, so nothing is left out here)
-	SurfacePictures_SetReliefConstants(NULL, worldAxes, false);
+	shaderUsedLast = withRelief ? "surfaceRelief.psh" : "surface.psh";
+
+	// the world's directions for the shader to turn each normal the way the camera does, and what the walk needs
+	SurfacePictures_SetReliefConstants(NULL, worldAxes, march);
 
 	R_MATRIX projectionDown;
 
@@ -401,12 +413,34 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *w
 	RenderGL_SetVertexRegisters(0, reinterpret_cast<const float *>(&projectionDown), 4);
 	RenderGL_SetVertexRegisters(4, route, 1);
 
-	d3d.effectSystem->SetActive(d3d.surfaceEffect);
+	d3d.effectSystem->SetActive(withRelief ? d3d.surfaceReliefEffect : d3d.surfaceEffect);
 	SurfaceNormals_UseList();
 
-	// 4. the game's list drawn again with the surface layout, and everything given back
-	mainList->DrawOpaqueAgain(d3d.surfaceDecl, false, false, backwards);
+	// The walk reads its depth map many times, so it is smoothed however the picture itself is read, or the walk would land on steps (surface_pictures.cpp says the same)
+	if (march)
+	{
+		R_StraightSetFiltering(2, FILTERING_BILINEAR_ON);
+	}
+
+	// As Direct3D 9's SurfacePictures_Draw does: a hand-made map's smaller copies blended, the normal map's (stage 1) and the depth map's (stage 2, when walking)
+	RenderGL_SetStageReadsSmallerCopies(1, withRelief);
+	RenderGL_SetStageReadsSmallerCopies(2, march);
+
+	// 4. the game's list drawn again with the surface layout (with the tangents of the polygons too, for relief), and everything given back
+	if (withRelief)
+	{
+		SurfaceNormals_UseTangents();
+		mainList->DrawOpaqueAgain(d3d.surfaceReliefDecl, true, march, backwards);
+		SurfaceNormals_StopUsingTangents();
+	}
+	else
+	{
+		mainList->DrawOpaqueAgain(d3d.surfaceDecl, false, false, backwards);
+	}
+
 	SurfaceNormals_StopUsingList();
+	RenderGL_SetStageReadsSmallerCopies(1, false);
+	RenderGL_SetStageReadsSmallerCopies(2, false);
 	GLTarget_BindScreen();
 	PutBack(saved);
 	drawsDone++;

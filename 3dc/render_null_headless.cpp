@@ -899,6 +899,7 @@ const char *SurfacePictures_ShaderUsedLast()
 // ---- THE PICTURES THE OPENGL RENDERER DRAWS INTO (render_gl_targets.h, render_gl_surface_pictures.h): the game's shared code names them, so a program that draws nothing answers them: none is made ----
 
 #include "render_gl_surface_pictures.h"
+#include "render_gl_passes.h"
 
 GLTargetId GLTarget_Create(const GLTargetSpec &)
 {
@@ -1033,4 +1034,14 @@ bool GLSurfacePictures_ClearDistance(void)
 bool GLSurfacePictures_Empty(void)
 {
 	return false;
+}
+
+// The shaders' registers (render_gl_passes.h), which the game's shared code sets for the solids drawn through the heights: no shader here, nothing to set
+bool RenderGL_SetVertexRegisters(uint32_t, const float *, uint32_t)
+{
+	return false;
+}
+
+void RenderGL_SetStageReadsSmallerCopies(uint32_t, bool)
+{
 }
