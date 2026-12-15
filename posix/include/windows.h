@@ -339,7 +339,7 @@ static inline LONG InterlockedCompareExchange(volatile LONG *value, LONG with, L
 extern int MultiByteToWideChar(UINT page, DWORD flags, LPCSTR from, int fromBytes, LPWSTR to, int toRoom);
 extern int WideCharToMultiByte(UINT page, DWORD flags, LPCWSTR from, int fromChars, LPSTR to, int toBytes, LPCSTR defaultChar, LPBOOL usedDefault);
 
-static inline void SecureZeroMemory(void *at, size_t bytes) { volatile unsigned char *p = (volatile unsigned char *)at; while (bytes--) { *p++ = 0; } }
+// SecureZeroMemory is in windows_small_poc.h
 #define ZeroMemory(at, bytes) memset((at), 0, (bytes))
 #define CopyMemory(to, from, bytes) memcpy((to), (from), (bytes))
 #define MoveMemory(to, from, bytes) memmove((to), (from), (bytes))
