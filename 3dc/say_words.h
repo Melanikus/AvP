@@ -15,6 +15,7 @@
 
 #include <stdio.h>
 #include <string>
+#include "platform_text.h"   // _snprintf and the others, with Microsoft's answers on every system (Modified 2026-12-15 for the AvP port)
 
 // The most characters of his words kept (the console takes 250 at most, text_input.hpp MAX_LENGTH_INPUT)
 static const size_t kSayWordsMost = 250;
