@@ -25,9 +25,11 @@ set(AVP_SOURCES_PORTABLE
 	3dc/ConfigFile.cpp
 	3dc/FastFile.cpp
 	3dc/FileStream.cpp
+	3dc/Fonts.cpp
 	3dc/IndexBuffer.cpp
 	3dc/MemoryStream.cpp
 	3dc/MurmurHash3.cpp
+	3dc/OnScreenKeyboard.cpp
 	3dc/RenderList.cpp
 	3dc/RimLoader.cpp
 	3dc/RingBuffer.cpp
@@ -280,10 +282,14 @@ set(AVP_SOURCES_PORTABLE
 	3dc/servers_cfg.cpp
 	3dc/servers_cfg_file.cpp
 	3dc/servers_trust.cpp
+	3dc/shadow_reach.cpp
+	3dc/shadow_volumes.cpp
 	3dc/shoulder_lamp.cpp
 	3dc/shpanim.cpp
 	3dc/sphere.cpp
 	3dc/static_frame.cpp
+	3dc/surface_normals.cpp
+	3dc/surface_tangent.cpp
 	3dc/tables.cpp
 	3dc/texture_animation.cpp
 	3dc/texture_relief.cpp
@@ -353,8 +359,6 @@ set(AVP_SOURCES_WINDOWS_ONLY
 )
 
 set(AVP_SOURCES_RENDERER_D3D
-	3dc/Fonts.cpp
-	3dc/OnScreenKeyboard.cpp
 	3dc/avp/mark_key.cpp
 	3dc/editor_sky_map.cpp
 	3dc/one_pixel_picture.cpp
@@ -364,9 +368,7 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/render_start.cpp
 	3dc/render_tripwire.cpp
 	3dc/shadow_debug.cpp
-	3dc/shadow_reach.cpp
 	3dc/shadow_shoot.cpp
-	3dc/shadow_volumes.cpp
 	3dc/shadow_volumes_card.cpp
 	3dc/star_globe.cpp
 	3dc/static_level.cpp
@@ -374,10 +376,8 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/static_scene.cpp
 	3dc/sun_casters.cpp
 	3dc/sun_light.cpp
-	3dc/surface_normals.cpp
 	3dc/surface_pictures.cpp
 	3dc/surface_static.cpp
-	3dc/surface_tangent.cpp
 	3dc/underwater_view.cpp
 	win32/d3_enumerate.cpp
 	win32/d3_func.cpp
