@@ -925,12 +925,18 @@ namespace
 	const char *const kShaderEnding = ".glsl";
 	const size_t kMostShaderFileBytes = 256 * 1024;   // the stock HLSL files are under 4 KB each
 	const size_t kMostLogBytes = 16 * 1024;
-	const int kMostIncludes = 4;   // the stock HLSL files take in one at most
+	const int kMostIncludes = 8;   // the stock HLSL files take in one at most; the black hole's pass takes in six (raised from 4 on 2026-12-15 for the AvP port)
 
 	// The vertex shader's inputs, at the place OpenGL is told to put each
 	const char *const kInputNames[] = { "Position", "Diffuse", "Specular", "Texture0", "Texture1", "Texture2", "Normal", "Tangent" };
 	const GLuint kInputCount = sizeof kInputNames / sizeof kInputNames[0];
-	const uint32_t kMostStages = 8;
+	// The stages a draw can read, TexN for N from 0 up. Direct3D 9's pixel shader has 16 (ps_3_0's s0 to s15), and OpenGL 3.3 promises a pixel
+	// shader 16 as well. The game's own pictures, and the filter and the edges the game sets for them, are on the first kGameStages only:
+	// renderStates.h's FilteringMode and TextureAddressMode hold 8, as render_gl_textures.cpp's own record does. A stage past those reads
+	// only a picture a pass set on it itself (RenderGL_SetStagePicture): the sky's second sun and the lens's picture of the bodies are on
+	// stage 8. (Raised from 8 on 2026-12-15 for the AvP port.)
+	const uint32_t kMostStages = 16;
+	const uint32_t kGameStages = 8;
 	const uint32_t kMostVertexRegisters = 256;   // Direct3D 9's vs_3_0
 	const uint32_t kMostPixelRegisters = 224;    // Direct3D 9's ps_3_0
 	const uint32_t kMostIntRegisters = 16;       // Direct3D 9's vs_3_0 and ps_3_0 alike
@@ -1852,13 +1858,23 @@ namespace
 		GLuint picture;
 		bool smooth;
 		bool clamped;
+		bool heldDown;   // repeated across and held at its top and bottom (RenderGL_SetStagePictureHeldDown); clamped is then false
 	};
 
 	StagePicture stagePictures[kMostStages] = {};
 
+	// kGameStages is the length of the game's own record of each stage's filter and edges: if that record grows or shrinks, this says so
+	static_assert(sizeof CurrentRenderStates.FilteringMode / sizeof CurrentRenderStates.FilteringMode[0] == kGameStages, "kGameStages is FilteringMode's length");
+	static_assert(sizeof CurrentRenderStates.TextureAddressMode / sizeof CurrentRenderStates.TextureAddressMode[0] == kGameStages, "kGameStages is TextureAddressMode's length");
+
 	// The four ways a picture is read: smooth or not, wrapped or clamped at its edges. Direct3D's renderer never uses the smaller copies (it sets
 	// no MIPFILTER), so neither does this, except where a pass asks for them (RenderGL_SetStageReadsSmallerCopies: the relief's depth map).
 	GLuint samplers[2][2] = { { 0, 0 }, { 0, 0 } };
+
+	// And a fifth way, for a pass's own picture only: repeated across and held at its top and bottom edges, smooth or not (Direct3D's ADDRESSU WRAP
+	// with ADDRESSV CLAMP: a black hole's gas, round its disc and across it, and the sky's bodies and their clouds round their globes; added
+	// 2026-12-15 for the AvP port)
+	GLuint heldDownSamplers[2] = { 0, 0 };
 
 	// The same, smooth, with the smaller copies blended as the picture has them (Direct3D's MIPFILTER_LINEAR). Only for a picture that has them all down
 	// to one texel, as a relief map and the flat picture that stands in for one do: a card reads any other as no picture at all.
@@ -1882,6 +1898,13 @@ namespace
 				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_S, edge);
 				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_T, edge);
 			}
+
+			GLuint &heldDown = heldDownSamplers[smooth];
+			gl.GenSamplers(1, &heldDown);
+			gl.SamplerParameteri(heldDown, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+			gl.SamplerParameteri(heldDown, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+			gl.SamplerParameteri(heldDown, GL_TEXTURE_WRAP_S, GL_REPEAT);
+			gl.SamplerParameteri(heldDown, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 		}
 
 		for (int smooth = 0; smooth < 2; smooth++)
@@ -1948,12 +1971,14 @@ namespace
 			}
 
 			StagePicture const &own = stagePictures[stage];
-			int const smooth = (own.on ? own.smooth : CurrentRenderStates.FilteringMode[stage] == FILTERING_BILINEAR_ON) ? 1 : 0;
+			// a stage past the game's own (kGameStages) has no filter the game set: it reads a pass's picture, or none
+			int const smooth = (own.on ? own.smooth : stage < kGameStages && CurrentRenderStates.FilteringMode[stage] == FILTERING_BILINEAR_ON) ? 1 : 0;
 			int const clamped = (own.on ? own.clamped : RenderGL_StageIsClamped(stage)) ? 1 : 0;
 
 			gl.ActiveTexture(GL_TEXTURE0 + stage);
 			gl.BindTexture(GL_TEXTURE_2D, own.on ? own.picture : RenderGL_StagePictureName(stage));
-			gl.BindSampler(stage, (!own.on && stageReadsSmallerCopies[stage]) ? smallerCopiesSamplers[smooth][clamped] : samplers[smooth][clamped]);
+			gl.BindSampler(stage, (own.on && own.heldDown) ? heldDownSamplers[smooth] :
+				(!own.on && stageReadsSmallerCopies[stage]) ? smallerCopiesSamplers[smooth][clamped] : samplers[smooth][clamped]);
 		}
 
 		// the pictures' own file binds on the stage that is active, and means stage 0
@@ -2135,7 +2160,7 @@ namespace
 
 		CurrentRenderStates.TranslucencyMode = TRANSLUCENCY_OFF;
 
-		for (uint32_t stage = 0; stage < kMostStages; stage++)
+		for (uint32_t stage = 0; stage < kGameStages; stage++)
 		{
 			CurrentRenderStates.FilteringMode[stage] = FILTERING_BILINEAR_ON;
 			CurrentRenderStates.TextureAddressMode[stage] = TEXTURE_CLAMP;
@@ -2352,6 +2377,18 @@ bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth,
 	stagePictures[stage].picture = picture;
 	stagePictures[stage].smooth = smooth;
 	stagePictures[stage].clamped = clamped;
+	stagePictures[stage].heldDown = false;
+	return true;
+}
+
+bool RenderGL_SetStagePictureHeldDown(uint32_t stage, unsigned int picture, bool smooth)
+{
+	if (!RenderGL_SetStagePicture(stage, picture, smooth, false))
+	{
+		return false;
+	}
+
+	stagePictures[stage].heldDown = true;
 	return true;
 }
 
@@ -2847,6 +2884,8 @@ void ReleaseDirect3D()
 			gl.DeleteSamplers(2, samplers[smooth]);
 		}
 
+		gl.DeleteSamplers(2, heldDownSamplers);
+
 		if (stripBuffer.buffer)
 		{
 			gl.DeleteBuffers(1, &stripBuffer.buffer);
@@ -2871,6 +2910,7 @@ void ReleaseDirect3D()
 		frameFences[i] = FrameFence();
 	}
 	samplers[0][0] = samplers[0][1] = samplers[1][0] = samplers[1][1] = 0;
+	heldDownSamplers[0] = heldDownSamplers[1] = 0;
 }
 
 // ---- STRAIGHT TO THE CARD (renderer.h's R_Straight* and R_SetPlainPicture) ----
