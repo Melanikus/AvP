@@ -565,9 +565,14 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 //   Direct3D's colours are read in their own byte order), Texture0, Texture1, Texture2 (vec2), Normal and Tangent (vec4). The loader ties each to
 //   the corner's part with the same use in the game's layout (TheInputs, below).
 // - What a vertex shader hands on: vDiffuse, vSpecular (vec4), vTexture0, vTexture1, vTexture2 (vec2), so any vertex file works with any pixel
-//   file an effect puts it with.
-// - A pixel shader's colour: out vec4 Color.
-// - Pictures: uniform sampler2D Tex0, Tex1 ... (the HLSL names); TexN reads stage N.
+//   file an effect puts it with. A pair that is only ever drawn together (surface.vsh and surfaceStatic.vsh with surface.psh) may hand on
+//   its own as well, said in both files.
+// - A pixel shader's colour: out vec4 Color. One that writes several pictures at once (Direct3D's COLOR0, COLOR1, COLOR2) writes
+//   out vec4 Color0, Color1, Color2 instead, each into the picture of the same number.
+// - Pictures: uniform sampler2D Tex0, Tex1 ... (the HLSL names); TexN reads stage N. N is the HLSL file's register: a picture at
+//   register(s3) is Tex3, whatever its HLSL name, which goes in a comment beside it.
+// - A file may take in a shared one as its HLSL file does: a line that is only #include "lightShapes.fxh" takes in
+//   shaders/glsl/lightShapes.fxh.glsl. One level only, and the uniforms of the file taken in count with the file's own.
 // - The game's numbers: uniforms with the HLSL names. The game numbers a shader's constants in the order D3DX lists them, which is the order of
 //   their names (tallText.vsh's are 0 CloakingPhase, 1 OrthographicProj, 2 pX: not their order in the file), and samplers count among them, so
 //   that is the order here: a file's uniforms sorted by name. A file declares only what it uses, as D3DX lists only those.
@@ -575,7 +580,9 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 // - Every vertex shader ends with gl_Position = FromDirect3D(<the corner's place>): Direct3D's depth goes 0 to w, OpenGL's -w to w.
 // - Every pixel shader ends with Color = AlphaTested(<its colour>): Direct3D's alpha test, which the game turns on at its start
 //   (win32/d3_func.cpp). A pixel with no alpha at all is not drawn. (Our reading of d3_func.cpp: ALPHAREF is given a float's bits, and Direct3D
-//   reads its low 8 bits, which are 0, so the test is "more than 0".)
+//   reads its low 8 bits, which are 0, so the test is "more than 0".) The exceptions, each said in its own file: a pass Direct3D draws with
+//   its alpha test turned off (the per-pixel light passes: pixel_lights.cpp, SetRectangleState) writes its colour as it is, since its alpha
+//   can be 0 (lightOne.psh); and a shader whose alpha is always 1 (surface.psh) needs no test.
 
 namespace
 {
@@ -583,6 +590,7 @@ namespace
 	const char *const kShaderEnding = ".glsl";
 	const size_t kMostShaderFileBytes = 256 * 1024;   // the stock HLSL files are under 4 KB each
 	const size_t kMostLogBytes = 16 * 1024;
+	const int kMostIncludes = 4;   // the stock HLSL files take in one at most
 
 	// The vertex shader's inputs, at the place OpenGL is told to put each
 	const char *const kInputNames[] = { "Position", "Diffuse", "Specular", "Texture0", "Texture1", "Texture2", "Normal", "Tangent" };
@@ -828,6 +836,129 @@ namespace
 		return out;
 	}
 
+	// A line of a text, without the spaces in front of it and behind it (and its \r)
+	std::string Trimmed(const std::string &line)
+	{
+		size_t const first = line.find_first_not_of(" \t\r");
+
+		if (first == std::string::npos)
+		{
+			return std::string();
+		}
+
+		size_t const last = line.find_last_not_of(" \t\r");
+		return line.substr(first, last - first + 1);
+	}
+
+	// Whether a text has a line that starts with #include
+	bool TakesInAFile(const std::string &text)
+	{
+		size_t at = 0;
+
+		while (at < text.size())
+		{
+			size_t end = text.find('\n', at);
+
+			if (end == std::string::npos)
+			{
+				end = text.size();
+			}
+
+			if (Trimmed(text.substr(at, end - at)).compare(0, 8, "#include") == 0)
+			{
+				return true;
+			}
+
+			at = end + 1;
+		}
+
+		return false;
+	}
+
+	// The text with each #include "<name>" line replaced by the text of shaders/glsl/<name>.glsl (THE RULES FOR A GLSL FILE), between #line
+	// marks, so that an error's line number is still its own file's: OpenGL says "1:12" for line 12 of the first file taken in, "0:40" for
+	// line 40 of the file itself. False, with why, for an #include that isn't exactly that, a name that isn't plain, a file that isn't there,
+	// a file taken in that takes in another, more than kMostIncludes, or a whole text over twice the size of one file. (Added 2026-12-15 for
+	// the AvP port: the light passes share lightShapes.fxh.)
+	bool WithTheIncludes(const std::string &glslName, std::string &text, std::string &why)
+	{
+		std::string out;
+		size_t at = 0;
+		int line = 1;
+		int includes = 0;
+
+		while (at < text.size())
+		{
+			size_t end = text.find('\n', at);
+
+			if (end == std::string::npos)
+			{
+				end = text.size();
+			}
+
+			std::string const whole = text.substr(at, end - at);
+			std::string const trimmed = Trimmed(whole);
+
+			if (trimmed.compare(0, 8, "#include") != 0)
+			{
+				out += whole;
+
+				if (end < text.size())
+				{
+					out += "\n";
+				}
+			}
+			else
+			{
+				size_t const open = trimmed.find('"');
+				size_t const close = open == std::string::npos ? std::string::npos : trimmed.find('"', open + 1);
+				bool const spaced = open != std::string::npos && open > 8 && trimmed.find_first_not_of(" \t", 8) == open;
+				std::string const name = close == std::string::npos ? std::string() : trimmed.substr(open + 1, close - open - 1);
+
+				if (!spaced || close != trimmed.size() - 1 || !IsAPlainName(name))
+				{
+					why = glslName + " line " + std::to_string(line) + ": an #include must be #include \"<a plain file name>\"";
+					return false;
+				}
+
+				if (++includes > kMostIncludes)
+				{
+					why = glslName + " takes in more than " + std::to_string(kMostIncludes) + " files";
+					return false;
+				}
+
+				std::string taken;
+				std::string whyNot;
+
+				if (!ReadTheText(name + kShaderEnding, taken, whyNot))
+				{
+					why = glslName + " takes in " + name + ", and " + whyNot;
+					return false;
+				}
+
+				if (TakesInAFile(taken))
+				{
+					why = name + kShaderEnding + " takes in another file, and a file taken in may not";
+					return false;
+				}
+
+				out += "#line 1 " + std::to_string(includes) + "\n" + taken + "\n#line " + std::to_string(line + 1) + " 0\n";
+			}
+
+			if (out.size() > 2 * kMostShaderFileBytes)
+			{
+				why = glslName + " with the files it takes in is bigger than " + std::to_string(2 * kMostShaderFileBytes) + " bytes";
+				return false;
+			}
+
+			at = end + 1;
+			line++;
+		}
+
+		text = out;
+		return true;
+	}
+
 	// Makes a shader of one kind (GL_VERTEX_SHADER or GL_FRAGMENT_SHADER) from the game's file name, into thing. False when there is no file for
 	// it (it is held) or it doesn't compile: the log says which, with the file's text for the second.
 	bool CompileTheShader(GLenum kind, const std::string &fileName, RendererThing &thing)
@@ -850,6 +981,13 @@ namespace
 		if (!ReadTheText(glslName, text, why))
 		{
 			LogString("The OpenGL renderer has no " + fileName + " (held: its effect is left out): " + why);
+			return false;
+		}
+
+		if (!WithTheIncludes(glslName, text, why))
+		{
+			Con_PrintError("The shader " + glslName + " can't take in what it asks for, so its effect is left out (the log has why)");
+			LogErrorString("The shader " + glslName + " can't take in what it asks for: " + why);
 			return false;
 		}
 
@@ -1013,6 +1151,9 @@ namespace
 			}
 
 			gl.BindFragDataLocation(made.program, 0, "Color");
+			gl.BindFragDataLocation(made.program, 0, "Color0");   // a shader that writes several pictures at once (THE RULES FOR A GLSL FILE)
+			gl.BindFragDataLocation(made.program, 1, "Color1");
+			gl.BindFragDataLocation(made.program, 2, "Color2");
 			gl.LinkProgram(made.program);
 
 			GLint linked = GL_FALSE;
