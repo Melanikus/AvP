@@ -1,0 +1,471 @@
+// render_gl_shadows.cpp: the shadow pass's drawing with OpenGL (shadow_marks.h). Written 2026-12-15 for the AvP port.
+//
+// WHAT IT IS. The shadow pass (d3d_render.cpp) works out each light's shadow prisms on the processor and asks for them to be marked and darkened
+// through shadow_marks.h. This file does that with OpenGL, step for step as Direct3D 9's pass does it with its own card calls (ToyMarkShadow,
+// ToyDarkenStencilledPixels and ToyDimWorld, in d3d_render.cpp), so the two pictures should be the same. A difference is a bug.
+//
+// HOW A LIGHT'S SHADOW IS MARKED ("z-fail"). The stencil is a number the card keeps for every pixel. It is cleared to 0, then every face of every
+// prism is drawn with no colour and no depth written, through the depth test, so only the parts of a face hidden behind what is already drawn
+// count. There, a face seen from inside its prism (a back face) adds one to the stencil, and a face seen from outside (a front face) takes one
+// away. A pixel whose wall stands inside a prism has more hidden back faces than front faces in front of the camera's ray, so its number ends
+// above or below 0; a pixel whose wall stands outside every prism ends at 0. Then each pixel whose stencil isn't 0 is darkened: the light can't
+// reach it.
+//
+// WHICH FACE IS WHICH. Direct3D 9 calls a triangle whose corners go clockwise on the screen its front. Its screen counts y downwards; OpenGL's
+// counts y upwards, so the same triangle goes anticlockwise there, and anticlockwise is OpenGL's front. So Direct3D's front faces, which take one
+// away (STENCILZFAIL, DECR), are OpenGL's front faces here, and its back faces, which add one (CCW_STENCILZFAIL, INCR), are OpenGL's back faces.
+// Both add and take away wrap round, as Direct3D's INCR and DECR do, so a pixel crossed by many prisms can't stick at 0 or 255. (If the two were
+// the wrong way round, every count would only change sign, and "not 0" would still be the same pixels.)
+//
+// THE SHADERS. The prisms are drawn with volume.vsh, which puts a corner where the game's vertex.vsh puts the world's corners (the same matrix,
+// d3d.matProjection, the same sum), so a prism's face lands exactly on the wall it starts from. Direct3D draws them with no pixel shader at all;
+// OpenGL has to have one, and pixel.psh throws away a pixel with no alpha, which would then change no stencil: volume.vsh.glsl hands on an alpha
+// of 1 for that reason. The flat squares over the screen (darkening, dimming) are drawn with rhw.vsh and rhw.psh, which give each pixel the
+// corners' colour: their corners are given straight in the card's own numbers (-1 to 1 across and up, and the depth Direct3D's way, 0 to 1), so
+// rhw's matrix is the one that changes nothing.
+//
+// WHAT IS KEPT AND PUT BACK. ShadowMarks_Begin reads every setting of the card that this file changes, and ShadowMarks_End puts each back. The game
+// keeps a record of the card's settings (CurrentRenderStates, renderStates.h) and trusts it, so it must stay true; Direct3D 9's pass keeps a state
+// block for the same reason. The shader pair and the corners' layout are changed through the game's own calls (the effect system, VertexBuffer),
+// which keep their own records, as every list's draw does.
+//
+// WHAT COMES IN IS CHECKED (Tao 3). The corners come from the pass, which builds them from the level's polygons. Only whole triangles are drawn
+// (a count that isn't a multiple of 3 loses its last corners), a count larger than the buffer is sent in parts, and nothing is read past the
+// count given.
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX   // windows.h (which 3dc.h brings in) would make min and max macros
+#endif
+#endif
+#include <GL/glcorearb.h>   // the Khronos header (dependencies/khronos-opengl): OpenGL's types, its numbers and its functions' types
+
+#include "3dc.h"
+#include "renderer.h"
+#include "render_common.h"      // d3d: the effects, their layouts and the projection
+#include "VertexBuffer.h"
+#include "IndexBuffer.h"
+#include "VertexDeclaration.h"
+#include "ShaderManager.h"      // kNullEffectID
+#include "logstring.h"
+#include "platform_gl.h"
+#include "shadow_marks.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include <string>
+
+// ---- THE OPENGL FUNCTIONS ----
+// Each one this file calls, looked up by its name the first time it's needed, through the window's PlatformGL_ProcAddress, as render_gl.cpp does
+// (most of these aren't in OpenGL 1.1, the most a Windows system's own library gives by name). Each line is its type in glcorearb.h, then its
+// name less "gl".
+#define AVP_SHADOW_GL_FUNCTIONS(X) \
+	X(PFNGLGETINTEGERVPROC, GetIntegerv) \
+	X(PFNGLGETBOOLEANVPROC, GetBooleanv) \
+	X(PFNGLISENABLEDPROC, IsEnabled) \
+	X(PFNGLENABLEPROC, Enable) \
+	X(PFNGLDISABLEPROC, Disable) \
+	X(PFNGLCLEARPROC, Clear) \
+	X(PFNGLCLEARSTENCILPROC, ClearStencil) \
+	X(PFNGLCOLORMASKPROC, ColorMask) \
+	X(PFNGLDEPTHMASKPROC, DepthMask) \
+	X(PFNGLDEPTHFUNCPROC, DepthFunc) \
+	X(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate) \
+	X(PFNGLCULLFACEPROC, CullFace) \
+	X(PFNGLSCISSORPROC, Scissor) \
+	X(PFNGLSTENCILFUNCSEPARATEPROC, StencilFuncSeparate) \
+	X(PFNGLSTENCILOPSEPARATEPROC, StencilOpSeparate) \
+	X(PFNGLSTENCILMASKSEPARATEPROC, StencilMaskSeparate) \
+	X(PFNGLGETFRAMEBUFFERATTACHMENTPARAMETERIVPROC, GetFramebufferAttachmentParameteriv)
+
+namespace
+{
+	struct ShadowGLFunctions
+	{
+#define AVP_SHADOW_GL_MEMBER(type, name) type name;
+		AVP_SHADOW_GL_FUNCTIONS(AVP_SHADOW_GL_MEMBER)
+#undef AVP_SHADOW_GL_MEMBER
+	};
+
+	ShadowGLFunctions gl;
+	bool functionsLookedFor = false;
+	bool functionsFound = false;
+
+	// The stencil marks are only right with 8 bits: Direct3D 9's pass asks for the same (a depth of 24 bits with a stencil of 8)
+	const GLint kStencilBitsNeeded = 8;
+
+	// The most corners sent in one draw: a whole number of triangles, under the 65,536 a 16-bit index can name
+	const uint32_t kCornersPerDraw = 3 * 16384;
+	const uint32_t kCornerBytes = 3 * sizeof(float);   // x, y and z: d3d.volumeDecl's one part
+
+	// The buffers the prisms go to the card in, made the first time a light is marked and kept for the run. The index buffer only ever holds
+	// 0, 1, 2 and on, so each draw is a plain list of triangles from the corner buffer, as Direct3D's DrawPrimitiveUP with a list. Their bytes are
+	// let go of when the program ends; render_gl.cpp only calls OpenGL for that while the window's context is still there.
+	VertexBuffer prismCorners;
+	IndexBuffer prismOrder;
+	bool prismBuffersMade = false;
+	bool prismBuffersFailed = false;
+
+	// One corner of a flat square over the screen, laid out as d3d.rhwDecl says: a place of four numbers, a colour, a place on a picture
+	struct ScreenCorner
+	{
+		float x, y, z, w;
+		uint32_t colour;
+		float u, v;
+	};
+
+	// The card's settings this file changes, as they were when ShadowMarks_Begin read them. [0] is for front faces and [1] for back faces.
+	struct CardSettings
+	{
+		GLboolean blend, depthTest, stencilTest, cullFace, scissorTest;
+		GLint blendSourceColour, blendDestinationColour, blendSourceAlpha, blendDestinationAlpha;
+		GLint depthFunc;
+		GLboolean depthWrites;
+		GLboolean colourWrites[4];
+		GLint cullMode;
+		GLint scissor[4];
+		GLint stencilClear;
+		GLint stencilFunc[2], stencilRef[2], stencilReadMask[2], stencilWriteMask[2];
+		GLint stencilFail[2], stencilDepthFail[2], stencilPass[2];
+	};
+
+	CardSettings kept;
+	bool settingsKept = false;
+
+	// Says once in the log why the marks can't run, so a run that has no shadows says why
+	void SayOnce(const char *why)
+	{
+		static std::string said;
+
+		if (said != why)
+		{
+			said = why;
+			LogString(std::string("shadow marks (OpenGL): ") + why);
+		}
+	}
+
+	bool LookForTheFunctions()
+	{
+		if (functionsLookedFor)
+		{
+			return functionsFound;
+		}
+
+		functionsLookedFor = true;
+		std::string missing;
+
+#define AVP_SHADOW_GL_LOAD(type, name) \
+		{ \
+			void *const address = PlatformGL_ProcAddress("gl" #name); \
+			gl.name = reinterpret_cast<type>(address); \
+			if (!address) \
+			{ \
+				missing += " gl" #name; \
+			} \
+		}
+		AVP_SHADOW_GL_FUNCTIONS(AVP_SHADOW_GL_LOAD)
+#undef AVP_SHADOW_GL_LOAD
+
+		functionsFound = missing.empty();
+
+		if (!functionsFound)
+		{
+			LogString("shadow marks (OpenGL): this OpenGL doesn't give these functions, so there are no shadows:" + missing);
+		}
+
+		return functionsFound;
+	}
+
+	// How many bits of stencil the picture being drawn into has. The window's own picture names its stencil GL_STENCIL; a picture made by the
+	// game (a framebuffer object) names it GL_STENCIL_ATTACHMENT. 0 if there is none, or if the card won't say.
+	GLint StencilBits()
+	{
+		GLint framebuffer = 0;
+		gl.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
+
+		GLint bits = 0;
+		gl.GetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, framebuffer == 0 ? GL_STENCIL : GL_STENCIL_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE, &bits);
+		return bits;
+	}
+
+	// Makes the two buffers the prisms are drawn from, the first time. False, once and for the rest of the run, if the game's calls refuse.
+	bool MakeThePrismBuffers()
+	{
+		if (prismBuffersMade || prismBuffersFailed)
+		{
+			return prismBuffersMade;
+		}
+
+		uint16_t *order = 0;
+
+		if (!prismCorners.Create(kCornersPerDraw, kCornerBytes, USAGE_DYNAMIC) || !prismOrder.Create(kCornersPerDraw, USAGE_STATIC) || !prismOrder.Lock(&order))
+		{
+			prismBuffersFailed = true;
+			SayOnce("the buffers for the prisms couldn't be made, so no shadow is marked");
+			return false;
+		}
+
+		for (uint32_t i = 0; i < kCornersPerDraw; i++)
+		{
+			order[i] = (uint16_t)i;
+		}
+
+		prismOrder.Unlock();
+		prismBuffersMade = true;
+		return true;
+	}
+
+	// Lets drawing happen only in the part of the screen a light can reach. The box is in the card's numbers, -1 to 1 across and up; the
+	// rectangle is worked out exactly as Direct3D's pass works out its own (ToyLightRectangle, d3d_render.cpp), whose rows count from the top,
+	// then turned over, as OpenGL's rows count from the bottom.
+	void LimitToReach(const LightReachBox &reach)
+	{
+		GLint viewport[4] = { 0, 0, 0, 0 };
+		gl.GetIntegerv(GL_VIEWPORT, viewport);
+
+		GLint const width = viewport[2];
+		GLint const height = viewport[3];
+		GLint const left = (GLint)floor((reach.left + 1.0f) * 0.5f * width);
+		GLint const right = (GLint)ceil((reach.right + 1.0f) * 0.5f * width);
+		GLint const top = (GLint)floor((1.0f - reach.top) * 0.5f * height);
+		GLint const bottom = (GLint)ceil((1.0f - reach.bottom) * 0.5f * height);
+
+		gl.Enable(GL_SCISSOR_TEST);
+		gl.Scissor(viewport[0] + left, viewport[1] + height - bottom, right > left ? right - left : 0, bottom > top ? bottom - top : 0);
+	}
+
+	// Turns one of the card's switches on or off, as it was
+	void TurnOn(GLenum what, GLboolean on)
+	{
+		if (on)
+		{
+			gl.Enable(what);
+		}
+		else
+		{
+			gl.Disable(what);
+		}
+	}
+
+	// One flat square over the whole screen, in colour, at depth (Direct3D's numbers: 0 the nearest, 1 the farthest). The card's settings at the
+	// time decide what it does, as with Direct3D's ToyDrawScreenQuad.
+	void DrawScreenSquare(uint32_t colour, float depth)
+	{
+		ScreenCorner const square[4] =
+		{
+			{ -1.0f,  1.0f, depth, 1.0f, colour, 0.0f, 0.0f },
+			{  1.0f,  1.0f, depth, 1.0f, colour, 0.0f, 0.0f },
+			{ -1.0f, -1.0f, depth, 1.0f, colour, 0.0f, 0.0f },
+			{  1.0f, -1.0f, depth, 1.0f, colour, 0.0f, 0.0f },
+		};
+
+		R_MATRIX same;
+		R_MatrixIdentity(&same);
+
+		d3d.effectSystem->SetActive(d3d.rhwEffect);
+		d3d.effectSystem->SetVertexShaderConstant(d3d.rhwEffect, 0, CONST_MATRIX, &same);   // rhw.vsh's Projection, its one number
+		R_DrawStripFromMemory(*d3d.rhwDecl, square, 2, sizeof(ScreenCorner));
+	}
+}
+
+bool ShadowMarks_CanRun()
+{
+	if (!PlatformGL_IsReady() || !LookForTheFunctions())
+	{
+		return false;
+	}
+
+	if (!d3d.effectSystem || d3d.volumeEffect == kNullEffectID || d3d.rhwEffect == kNullEffectID || !d3d.volumeDecl || !d3d.rhwDecl)
+	{
+		SayOnce("volume.vsh or rhw.vsh/rhw.psh is held (shaders/glsl has no file for it), so there are no shadows");
+		return false;
+	}
+
+	if (StencilBits() < kStencilBitsNeeded)
+	{
+		SayOnce("the picture drawn into has a stencil of fewer than 8 bits, so there are no shadows");
+		return false;
+	}
+
+	return true;
+}
+
+bool ShadowMarks_Begin()
+{
+	if (settingsKept || !PlatformGL_IsReady() || !LookForTheFunctions())
+	{
+		return false;
+	}
+
+	CardSettings &k = kept;
+
+	k.blend = gl.IsEnabled(GL_BLEND);
+	k.depthTest = gl.IsEnabled(GL_DEPTH_TEST);
+	k.stencilTest = gl.IsEnabled(GL_STENCIL_TEST);
+	k.cullFace = gl.IsEnabled(GL_CULL_FACE);
+	k.scissorTest = gl.IsEnabled(GL_SCISSOR_TEST);
+	gl.GetIntegerv(GL_BLEND_SRC_RGB, &k.blendSourceColour);
+	gl.GetIntegerv(GL_BLEND_DST_RGB, &k.blendDestinationColour);
+	gl.GetIntegerv(GL_BLEND_SRC_ALPHA, &k.blendSourceAlpha);
+	gl.GetIntegerv(GL_BLEND_DST_ALPHA, &k.blendDestinationAlpha);
+	gl.GetIntegerv(GL_DEPTH_FUNC, &k.depthFunc);
+	gl.GetBooleanv(GL_DEPTH_WRITEMASK, &k.depthWrites);
+	gl.GetBooleanv(GL_COLOR_WRITEMASK, k.colourWrites);
+	gl.GetIntegerv(GL_CULL_FACE_MODE, &k.cullMode);
+	gl.GetIntegerv(GL_SCISSOR_BOX, k.scissor);
+	gl.GetIntegerv(GL_STENCIL_CLEAR_VALUE, &k.stencilClear);
+
+	gl.GetIntegerv(GL_STENCIL_FUNC, &k.stencilFunc[0]);
+	gl.GetIntegerv(GL_STENCIL_REF, &k.stencilRef[0]);
+	gl.GetIntegerv(GL_STENCIL_VALUE_MASK, &k.stencilReadMask[0]);
+	gl.GetIntegerv(GL_STENCIL_WRITEMASK, &k.stencilWriteMask[0]);
+	gl.GetIntegerv(GL_STENCIL_FAIL, &k.stencilFail[0]);
+	gl.GetIntegerv(GL_STENCIL_PASS_DEPTH_FAIL, &k.stencilDepthFail[0]);
+	gl.GetIntegerv(GL_STENCIL_PASS_DEPTH_PASS, &k.stencilPass[0]);
+
+	gl.GetIntegerv(GL_STENCIL_BACK_FUNC, &k.stencilFunc[1]);
+	gl.GetIntegerv(GL_STENCIL_BACK_REF, &k.stencilRef[1]);
+	gl.GetIntegerv(GL_STENCIL_BACK_VALUE_MASK, &k.stencilReadMask[1]);
+	gl.GetIntegerv(GL_STENCIL_BACK_WRITEMASK, &k.stencilWriteMask[1]);
+	gl.GetIntegerv(GL_STENCIL_BACK_FAIL, &k.stencilFail[1]);
+	gl.GetIntegerv(GL_STENCIL_BACK_PASS_DEPTH_FAIL, &k.stencilDepthFail[1]);
+	gl.GetIntegerv(GL_STENCIL_BACK_PASS_DEPTH_PASS, &k.stencilPass[1]);
+
+	settingsKept = true;
+	return true;
+}
+
+void ShadowMarks_Mark(const float *corners, int count, const LightReachBox &reach)
+{
+	if (!settingsKept)
+	{
+		return;
+	}
+
+	LimitToReach(reach);
+
+	// the stencil starts at 0 for every light, even one with no prisms, or the last light's marks would be darkened again
+	gl.StencilMaskSeparate(GL_FRONT_AND_BACK, 0xFF);
+	gl.ClearStencil(0);
+	gl.Clear(GL_STENCIL_BUFFER_BIT);
+
+	// whole triangles only
+	uint32_t const total = (corners && count > 0) ? (uint32_t)count - (uint32_t)count % 3 : 0;
+
+	if (total == 0 || !MakeThePrismBuffers())
+	{
+		return;
+	}
+
+	// Direct3D's ToySetVolumeState and ToyMarkShadow's two-sided marking: nothing written but the stencil, only where a face is hidden
+	gl.ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+	gl.DepthMask(GL_FALSE);
+	gl.Enable(GL_DEPTH_TEST);
+	gl.DepthFunc(GL_LEQUAL);
+	gl.Disable(GL_BLEND);
+	gl.Disable(GL_CULL_FACE);
+	gl.Enable(GL_STENCIL_TEST);
+	gl.StencilFuncSeparate(GL_FRONT_AND_BACK, GL_ALWAYS, 0, 0xFF);
+	gl.StencilOpSeparate(GL_BACK, GL_KEEP, GL_INCR_WRAP, GL_KEEP);
+	gl.StencilOpSeparate(GL_FRONT, GL_KEEP, GL_DECR_WRAP, GL_KEEP);
+
+	d3d.effectSystem->SetActive(d3d.volumeEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.volumeEffect, 0, CONST_MATRIX, &d3d.matProjection);   // volume.vsh's WorldToClip
+	d3d.volumeDecl->Set();
+
+	for (uint32_t start = 0; start < total; start += kCornersPerDraw)
+	{
+		uint32_t const these = (total - start < kCornersPerDraw) ? total - start : kCornersPerDraw;
+		void *to = 0;
+
+		if (!R_LockVertexBuffer(prismCorners, 0, these * kCornerBytes, &to, USAGE_DYNAMIC))
+		{
+			SayOnce("the prisms' buffer couldn't be locked, so a light's shadow is missing");
+			return;
+		}
+
+		memcpy(to, corners + (size_t)start * 3, (size_t)these * kCornerBytes);
+		prismCorners.Unlock();
+		prismCorners.Set();
+		prismOrder.Set();
+		R_DrawIndexedPrimitive(0, 0, these, 0, these / 3);
+	}
+}
+
+void ShadowMarks_DarkenMarked(uint32_t colour, const LightReachBox &reach)
+{
+	if (!settingsKept)
+	{
+		return;
+	}
+
+	// Direct3D's ToyDarkenStencilledPixels: black mixed in by its alpha, where the stencil isn't 0, whatever the depth
+	LimitToReach(reach);
+	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	gl.DepthMask(GL_FALSE);
+	gl.Disable(GL_DEPTH_TEST);
+	gl.Disable(GL_CULL_FACE);
+	gl.Enable(GL_STENCIL_TEST);
+	gl.StencilFuncSeparate(GL_FRONT_AND_BACK, GL_NOTEQUAL, 0, 0xFF);
+	gl.StencilOpSeparate(GL_FRONT_AND_BACK, GL_KEEP, GL_KEEP, GL_KEEP);
+	gl.Enable(GL_BLEND);
+	gl.BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	DrawScreenSquare(colour, 0.0f);
+}
+
+void ShadowMarks_DimWorld(uint32_t colour)
+{
+	if (!settingsKept)
+	{
+		return;
+	}
+
+	// Direct3D's ToyDimWorld: the square at the farthest depth, kept only where something nearer is already there, so over the level and
+	// never over the sky; what is there is multiplied by the square's colour
+	gl.Disable(GL_SCISSOR_TEST);
+	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	gl.Disable(GL_STENCIL_TEST);
+	gl.Enable(GL_DEPTH_TEST);
+	gl.DepthFunc(GL_GREATER);
+	gl.DepthMask(GL_FALSE);
+	gl.Disable(GL_CULL_FACE);
+	gl.Enable(GL_BLEND);
+	gl.BlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_SRC_COLOR);
+
+	DrawScreenSquare(colour, 1.0f);
+}
+
+void ShadowMarks_End()
+{
+	if (!settingsKept)
+	{
+		return;
+	}
+
+	CardSettings const &k = kept;
+	GLenum const sides[2] = { GL_FRONT, GL_BACK };
+
+	TurnOn(GL_BLEND, k.blend);
+	TurnOn(GL_DEPTH_TEST, k.depthTest);
+	TurnOn(GL_STENCIL_TEST, k.stencilTest);
+	TurnOn(GL_CULL_FACE, k.cullFace);
+	TurnOn(GL_SCISSOR_TEST, k.scissorTest);
+	gl.BlendFuncSeparate((GLenum)k.blendSourceColour, (GLenum)k.blendDestinationColour, (GLenum)k.blendSourceAlpha, (GLenum)k.blendDestinationAlpha);
+	gl.DepthFunc((GLenum)k.depthFunc);
+	gl.DepthMask(k.depthWrites);
+	gl.ColorMask(k.colourWrites[0], k.colourWrites[1], k.colourWrites[2], k.colourWrites[3]);
+	gl.CullFace((GLenum)k.cullMode);
+	gl.Scissor(k.scissor[0], k.scissor[1], k.scissor[2], k.scissor[3]);
+	gl.ClearStencil(k.stencilClear);
+
+	for (int side = 0; side < 2; side++)
+	{
+		gl.StencilFuncSeparate(sides[side], (GLenum)k.stencilFunc[side], k.stencilRef[side], (GLuint)k.stencilReadMask[side]);
+		gl.StencilOpSeparate(sides[side], (GLenum)k.stencilFail[side], (GLenum)k.stencilDepthFail[side], (GLenum)k.stencilPass[side]);
+		gl.StencilMaskSeparate(sides[side], (GLuint)k.stencilWriteMask[side]);
+	}
+
+	settingsKept = false;
+}

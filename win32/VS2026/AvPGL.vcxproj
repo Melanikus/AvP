@@ -519,6 +519,7 @@
     <ClCompile Include="..\..\3dc\render_frustum.cpp" />
     <ClCompile Include="..\..\3dc\render_gl.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_screen.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_shadows.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_states.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_textures.cpp" />
     <ClCompile Include="..\..\3dc\render_held.cpp" />
