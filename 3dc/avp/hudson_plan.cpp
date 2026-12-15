@@ -241,6 +241,13 @@ const char *const kHudsonRefusedGunWithAMarine = "gun= tries a gun in the player
 const char *const kHudsonRefusedFlareNotYes = "flare= can only be yes";
 const char *const kHudsonRefusedFlareSpoilsComparing = "a flare changes what's on the screen, so a run that compares it, with vision= or compare=, can't have flare=";
 const char *const kHudsonRefusedFlareWithoutHolds = "flare= throws one as each hold starts, so it needs a run that stands in rooms and looks round";
+// cloak=yes and plotfilm= (added 2026-12-15 for the AvP port: two things no word showed, a cloaked Predator and a level's own film screen)
+const char *const kHudsonRefusedCloakNotYes = "cloak= can only be yes";
+const char *const kHudsonRefusedCloakSpoilsComparing = "a cloaked Predator changes what's on the screen, so a run that compares it, with vision= or compare=, can't have cloak=";
+const char *const kHudsonRefusedCloakWithoutHolds = "cloak= makes one as each hold starts, so it needs a run that stands in rooms and looks round";
+const char *const kHudsonRefusedPlotFilmNotANumber = "plotfilm= isn't a number";
+const char *const kHudsonRefusedPlotFilmOutOfRange = "plotfilm= is out of its range";
+const char *const kHudsonRefusedPlotFilmWithoutHolds = "plotfilm= fires its message as the first hold starts, so it needs a run that stands in rooms and looks round";
 // flares=yes (added 2026-11-20 by Melanikus (Frost) for the AvP port: the owner, "throwing flares when aliens approach him")
 const char *const kHudsonRefusedFlaresNotYes = "flares= can only be yes";
 const char *const kHudsonRefusedFlaresWithoutPlay = "flares= has him throw flares at aliens as he plays, so it needs play=yes";
@@ -942,7 +949,7 @@ struct HudsonWordsRead
 	bool seenGunAlien = false;
 	bool seenGunMarine = false;
 	bool seenClass = false;
-	bool seenFilm = false, seenLamp = false, seenLampKind = false, seenLampAt = false, seenBright = false, seenFlare = false, seenBreak = false, seenVision = false, seenSize = false, seenShow = false, seenMachine = false, seenHoldSeconds = false, seenTourFrom = false, seenSteam = false;
+	bool seenFilm = false, seenLamp = false, seenLampKind = false, seenLampAt = false, seenBright = false, seenFlare = false, seenCloak = false, seenPlotFilm = false, seenBreak = false, seenVision = false, seenSize = false, seenShow = false, seenMachine = false, seenHoldSeconds = false, seenTourFrom = false, seenSteam = false;
 	bool seenNet = false;
 	bool seenMap = false;
 	bool seenStrategies = false, seenStrategy = false, seenStrategySeconds = false, seenStrategyLook = false;
@@ -3057,6 +3064,41 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 
 		plan->flareEachHold = true;
 	}
+	else if (WordIs(place, nameLength, "cloak"))
+	{
+		if (seenCloak)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenCloak = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedCloakNotYes;
+		}
+
+		plan->cloakedPredator = true;
+	}
+	else if (WordIs(place, nameLength, "plotfilm"))
+	{
+		if (seenPlotFilm)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenPlotFilm = true;
+
+		if (!ReadNumber(value, valueLength, &plan->plotFilm))
+		{
+			return kHudsonRefusedPlotFilmNotANumber;
+		}
+
+		if (plan->plotFilm < 1 || plan->plotFilm > kHudsonMostPlotFilm)
+		{
+			return kHudsonRefusedPlotFilmOutOfRange;
+		}
+	}
 	else if (WordIs(place, nameLength, "flares"))
 	{
 		// flares=yes: as he plays, a flare at an alien he sees coming within 8 m (hudson_play.h; added 2026-11-20 by Melanikus (Frost), the owner: "throwing flares
@@ -4168,6 +4210,22 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->flareEachHold && (plan->rooms == 0 || plan->combatAlien || plan->navModules || plan->strategy[0] || plan->listStrategies))
 	{
 		return kHudsonRefusedFlareWithoutHolds;
+	}
+
+	// cloak=yes: the picture would have a Predator in it, so a run that compares pictures can't; and plotfilm= and cloak= both act as a hold starts
+	if (plan->cloakedPredator && (plan->vision || plan->compareRelief))
+	{
+		return kHudsonRefusedCloakSpoilsComparing;
+	}
+
+	if (plan->cloakedPredator && (plan->rooms == 0 || plan->combatAlien || plan->navModules || plan->strategy[0] || plan->listStrategies))
+	{
+		return kHudsonRefusedCloakWithoutHolds;
+	}
+
+	if (plan->plotFilm && (plan->rooms == 0 || plan->combatAlien || plan->navModules || plan->strategy[0] || plan->listStrategies))
+	{
+		return kHudsonRefusedPlotFilmWithoutHolds;
 	}
 
 	// supply=: the lane probe's own aliens as he plays (lanes=watch, play=yes), at supplyat=, one every supplyevery= seconds, 10 without it

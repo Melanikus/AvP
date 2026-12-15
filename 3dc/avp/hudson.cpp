@@ -113,6 +113,14 @@
 // A FLARE. flare=yes has him throw a flare as each hold starts, through the same call as the key, so that a picture and a film can show what a flare's light does to the room. It's a run that looks round and
 // nothing else, and never one that compares what's on the screen. The game allows only a few at a time and throws no more past that, without saying so, and that's why the result counts the ones that really went.
 //
+// A CLOAKED PREDATOR. cloak=yes makes one 4 m in front of him as each hold starts (the nearest place with room round it and a clear view, when that one has none), and sets it cloaking the way the game starts a cloak, so that a picture shows
+// what a cloaked model looks like on the card. It does what any Predator does after that, and he takes no notice of it. One at a time: a hold that starts while the last one is still in the level makes no other. It's a run that looks round and
+// nothing else, and never one that compares what's on the screen. The log says where each was made or why none was, and the result counts them.
+//
+// A PLOT FILM. plotfilm=121 fires the level's plot message 121 as the first hold starts, through the call a mission's message makes (StartTriggerPlotFMV), so that a level's film screen (a picture named triggered_plot, in Area52 and the
+// like) plays FMVs/message121.smk, and a picture shows it. A level with no such screen, or no such file, plays nothing, and says so in the log, and the result says whether the film was playing. wall=triggered_plot stands him in front of the
+// screen. It's a run that looks round and nothing else.
+//
 // SHOWING THE WINDOW. A run's window stays out of the way: it can't be activated and has no taskbar button. show=yes is for someone watching or recording: it opens as a normal game's window does and comes to the front, and Alt+F4 closes it.
 // It writes where the window is to hudson-window.txt as it goes, for someone who can't see it.
 //
@@ -424,6 +432,9 @@ static VECTORCH toldToFaceFrom = { 0, 0, 0 };   // where he was when he was last
 static DWORD holdStartedAt = 0;
 static bool pictureTakenThisHold = false;
 static long flaresThrown = 0;
+static long cloakedPredatorsMade = 0;   // cloak=yes: how many were really made
+static STRATEGYBLOCK *cloakedPredatorMade = 0;   // the last one made, to know whether it is still in the level
+static int plotFilmState = 0;   // plotfilm=: 0 not fired, 1 fired and the film was playing, 2 fired and it was not
 // save= (SaveIfItIsTime): what came of the save, and the save file's name (its last part only: the folders are the player's), for the result
 static const char *saveSaid = "not-yet";
 static char saveFileName[MAX_PATH] = { 0 };
@@ -761,6 +772,7 @@ static void WriteResult(const char *howItEnded, int code)
 		fprintf(file, "lamp=%s lamp_kind=%s lamp_at=%s lamp_frames=%ld lamp_real_frames=%ld lamp_size=%d.%02d\n", plan.lampOn ? "on" : plan.lampBlink ? "blink" : "off", plan.lampReal ? "real" : "painted", plan.lampWide ? "wide" : "shoulder", ShoulderLamp_FramesDrawn(), ShoulderLamp_FramesAsARealLight(),
 			lampSize / 100, lampSize % 100);
 		fprintf(file, "flares_thrown=%ld\n", flaresThrown);
+		fprintf(file, "cloaked_predators=%ld plot_film=%d plot_film_playing=%s\n", cloakedPredatorsMade, plan.plotFilm, plan.plotFilm == 0 ? "not-asked" : plotFilmState == 1 ? "yes" : plotFilmState == 2 ? "no" : "not-yet");
 
 		// save=: whether the game wrote its save (SaveIfItIsTime says each answer), only in a run that asked for one
 		if (plan.saveAtSeconds != 0)
@@ -1219,6 +1231,12 @@ int Hudson_CheckBeforeStarting()
 	}
 
 	// A fight in plain single player has to load what it's going to make. A network game that plays like single player already loads every kind.
+	// cloak=yes makes a Predator in plain single player: its models have to be loaded
+	if (plan.cloakedPredator)
+	{
+		ForceLoad_Predator = TRUE;
+	}
+
 	if (plan.botSingle)
 	{
 		ForceLoad_Predator = ForceLoad_Predator || plan.botFight == kHudsonBotFightPredator || plan.botFight == kHudsonBotFightPlasma;
@@ -3348,6 +3366,9 @@ static void ThrowFlareForThisHold()
 	}
 }
 
+// cloak= and plotfilm= at a hold's start (below, with the helpers they use)
+static void Hudson_ShowWhatThisRunAsksFor(STRATEGYBLOCK *marine);
+
 // Is all he's doing standing in places and looking round? A fight, a walk and a strategy want him behaving as any marine would, so they don't count.
 static bool ThisRunOnlyLooksRound()
 {
@@ -4893,6 +4914,8 @@ static void WatchTheMarine(LONG frame)
 			{
 				ThrowFlareForThisHold();
 			}
+
+			Hudson_ShowWhatThisRunAsksFor(marine);   // cloak= and plotfilm=
 
 			if (plan.compareRelief)
 			{
@@ -11097,6 +11120,126 @@ static bool Hudson_SiegeMakeNearby(int kind, STRATEGYBLOCK *me)
 	}
 
 	return false;
+}
+
+// A cloaked Predator in front of him (cloak=yes). The places are tried nearest the log's 4 m first, then others, each needing what a siege's NPC needs: a floor under it, a module of the level, room round it, and a
+// clear way from him. The Predator is made by the same call as a siege's and set cloaking as that is: the only one standing exactly there, before anything has moved, is the one just made. Nothing is random.
+// True when one was made, and the log says where, or why not.
+static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
+{
+	extern void CreatePredoBot(VECTORCH *position, int weapon);
+
+	static const int kAhead[] = { 4000, 3000, 5000, 6000, 2500 };   // millimetres
+
+	float const forwardX = (float)me->DynPtr->OrientMat.mat31 / (float)ONE_FIXED;
+	float const forwardZ = (float)me->DynPtr->OrientMat.mat33 / (float)ONE_FIXED;
+
+	for (size_t tried = 0; tried < sizeof(kAhead) / sizeof(kAhead[0]); tried++)
+	{
+		VECTORCH place = me->DynPtr->Position;
+
+		place.vx += (int)(forwardX * (float)kAhead[tried]);
+		place.vz += (int)(forwardZ * (float)kAhead[tried]);
+
+		if (!Hudson_SiegePutOnTheFloor(&place, me) || !ModuleFromPosition(&place, (MODULE *)0) || Hudson_BotFightRoomAround(&place, me->SBdptr) < kRoomAnNpcNeeds || !Hudson_WayIsClearTo(me, place, NULL))
+		{
+			continue;
+		}
+
+		CreatePredoBot(&place, 0);
+
+		bool cloaked = false;
+
+		for (int i = 0; i < NumActiveStBlocks && !cloaked; i++)
+		{
+			STRATEGYBLOCK *const block = ActiveStBlockList[i];
+
+			if (block && block->I_SBtype == I_BehaviourPredator && block->DynPtr && block->SBdataptr && block->DynPtr->Position.vx == place.vx && block->DynPtr->Position.vz == place.vz)
+			{
+				PREDATOR_STATUS_BLOCK *const predator = (PREDATOR_STATUS_BLOCK *)block->SBdataptr;
+
+				predator->CloakStatus = PCLOAK_Activating;
+				predator->CloakTimer = ONE_FIXED - 1;
+				cloakedPredatorMade = block;
+				cloaked = true;
+			}
+		}
+
+		char line[190];
+
+		_snprintf(line, sizeof(line) - 1, "hudson: cloak=yes: %s at %d %d %d, %d mm ahead of him", cloaked ? "a cloaked predator was made" : "a predator was made but couldn't be found to cloak", place.vx, place.vy, place.vz, kAhead[tried]);
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+
+		if (cloaked)
+		{
+			cloakedPredatorsMade++;
+		}
+
+		return cloaked;
+	}
+
+	LogString("hudson: cloak=yes: no place with a floor, room round it and a clear way from him was found ahead of him (2.5 to 6 m), so no predator was made at this hold");
+	return false;
+}
+
+// Is the Predator cloak= made last still in the level?
+static bool Hudson_TheCloakedPredatorIsStillThere()
+{
+	for (int i = 0; cloakedPredatorMade && i < NumActiveStBlocks; i++)
+	{
+		if (ActiveStBlockList[i] == cloakedPredatorMade && cloakedPredatorMade->I_SBtype == I_BehaviourPredator)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// The plot film (plotfilm=): the level's plot message fired through the call a mission's message makes. It says whether a screen is playing it afterwards, from the same answer the sound code asks for the film's frame.
+static void Hudson_StartThePlotFilm()
+{
+	extern void StartTriggerPlotFMV(int number);
+	extern void GetFMVInformation(int *messageNumberPtr, int *frameNumberPtr);
+
+	char line[190];
+
+	_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=%d: firing plot message %d, as a mission's message does", plan.plotFilm, plan.plotFilm);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+
+	StartTriggerPlotFMV(plan.plotFilm);
+
+	int message = 0, frame = 0;
+
+	GetFMVInformation(&message, &frame);
+	plotFilmState = message == plan.plotFilm ? 1 : 2;
+
+	_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=%d: %s", plan.plotFilm, plotFilmState == 1 ? "the film is playing on a screen" : "no screen is playing it (the film code's own line above says why: this level has no film screen, or the file isn't there)");
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+}
+
+// What cloak= and plotfilm= ask at a hold's start. A cloaked Predator once at a time, the plot message once in the run.
+static void Hudson_ShowWhatThisRunAsksFor(STRATEGYBLOCK *marine)
+{
+	if (plan.cloakedPredator)
+	{
+		if (Hudson_TheCloakedPredatorIsStillThere())
+		{
+			LogString("hudson: cloak=yes: the predator made at an earlier hold is still in the level, so no other was made");
+		}
+		else
+		{
+			Hudson_MakeACloakedPredatorAhead(marine);
+		}
+	}
+
+	if (plan.plotFilm && plotFilmState == 0)
+	{
+		Hudson_StartThePlotFilm();
+	}
 }
 
 // The two marines on the players' side. They stand either side of the players and a little ahead, in both windows and out of the line from the players and the guns to the canyon, on guard and facing the same way. NPC marines don't shoot marine players, and sentry guns and these players don't shoot them.

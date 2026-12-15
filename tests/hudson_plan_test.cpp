@@ -786,6 +786,24 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 rooms=1 route=a flare=yes", kHudsonRefusedFlareWithoutHolds);
 	Refused("-hudson level=a frames=1 rooms=1 strategy=a flare=yes", kHudsonRefusedFlareWithoutHolds);
 	Refused("-hudson level=a frames=1 rooms=1 strategies=list flare=yes", kHudsonRefusedFlareWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 cloak=no", kHudsonRefusedCloakNotYes);
+	Refused("-hudson level=a frames=1 rooms=1 cloak=", kHudsonRefusedCloakNotYes);
+	Refused("-hudson level=a frames=1 rooms=1 cloak=yes cloak=yes", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 rooms=1 lighting=relief vision=check cloak=yes", kHudsonRefusedCloakSpoilsComparing);
+	Refused("-hudson level=a frames=1 rooms=1 views=3 wall=hive01 wallroom=hole compare=relief record=pictures lighting=relief cloak=yes", kHudsonRefusedCloakSpoilsComparing);
+	Refused("-hudson level=a frames=1 cloak=yes", kHudsonRefusedCloakWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 combat=alien cloak=yes", kHudsonRefusedCloakWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 nav=3 cloak=yes", kHudsonRefusedCloakWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 strategies=list cloak=yes", kHudsonRefusedCloakWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=", kHudsonRefusedPlotFilmNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=abc", kHudsonRefusedPlotFilmNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=12x", kHudsonRefusedPlotFilmNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=0", kHudsonRefusedPlotFilmOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=1000", kHudsonRefusedPlotFilmOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=121 plotfilm=121", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 plotfilm=121", kHudsonRefusedPlotFilmWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 combat=alien plotfilm=121", kHudsonRefusedPlotFilmWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 route=a plotfilm=121", kHudsonRefusedPlotFilmWithoutHolds);
 	Refused("-hudson level=a frames=1 rooms=1 lighting=relief vision=check break=prisms break=prisms", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 rooms=1 lighting=relief break=prisms", kHudsonRefusedBreakWithoutVision);
 	Refused("-hudson level=a frames=1 rooms=1 lighting=relief vision=check vision=check", kHudsonRefusedAskedTwice);
@@ -2201,6 +2219,11 @@ static void TestTourAndSharedMachine()
 	// A flare for each hold, for seeing what a flare's light does
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 machine=shared flare=yes", &plan) == 0 && plan.flareEachHold, "flare=yes throws one as each hold starts");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 machine=shared", &plan) == 0 && !plan.flareEachHold, "and a run that doesn't ask has none");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 machine=shared cloak=yes", &plan) == 0 && plan.cloakedPredator && plan.plotFilm == 0, "cloak=yes makes a cloaked predator as each hold starts, and asks no film");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 wall=triggered_plot plotfilm=121", &plan) == 0 && plan.plotFilm == 121 && !plan.cloakedPredator, "plotfilm=121 fires plot message 121 as the first hold starts, and goes with wall=");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 plotfilm=999", &plan) == 0 && plan.plotFilm == 999, "999 is the most");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 machine=shared", &plan) == 0 && !plan.cloakedPredator && plan.plotFilm == 0, "and a run that doesn't ask for either has neither");
+	Check(Has(hudson, "Hudson_ShowWhatThisRunAsksFor(marine);   // cloak= and plotfilm="), "both are asked as a hold starts");
 	Check(Has(hudson, "visionTakenThisHold = false;\n\n\t\t\tif (plan.flareEachHold)\n\t\t\t{\n\t\t\t\tThrowFlareForThisHold();"), "it's thrown as a hold starts");
 	Check(Has(Between(hudson, "static void ThrowFlareForThisHold()", "// Is all he's doing standing in places"), "if (AvP.PlayerType == I_Marine)\n\t{\n\t\tThrowAFlare();"), "by a marine only, through the same call as the key");
 	Check(Has(Between(hudson, "static void ThrowFlareForThisHold()", "// Is all he's doing standing in places"), "if (NumberOfFlaresActive > before)\n\t{\n\t\tflaresThrown++;"), "and only the ones that really went are counted");
