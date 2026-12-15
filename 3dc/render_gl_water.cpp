@@ -25,6 +25,7 @@ namespace
 
 	RenderGLCard::Program program;       // the plain water
 	RenderGLCard::Program litProgram;    // the water lit per pixel
+	RenderGLCard::Program sunProgram;    // the same, with the sun on it
 	RenderGLCard::Program *now = &program;   // the one this frame draws with
 	bool litNow = false;
 	RenderGLCard::GridWithStream grid;
@@ -102,12 +103,20 @@ bool AvPxWaterGL_LitReady()
 	return RenderGLCard::Ready() && litProgram.Make("lightWater", "lightWater", kInputs, 2);
 }
 
+bool AvPxWaterGL_SunReady()
+{
+	return RenderGLCard::Ready() && sunProgram.Make("lightWater", "lightWaterSun", kInputs, 2);
+}
+
 bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *lit)
 {
 	litNow = lit != 0 && AvPxWaterGL_LitReady();
-	now = litNow ? &litProgram : &program;
 
-	if (!grid.IsMade() || !RenderGLCard::Ready() || !now->Make(litNow ? "lightWater" : "water", litNow ? "lightWater" : "pixel", kInputs, 2) || !now->Use())
+	bool const sunNow = litNow && lit->sun && lit->sunShadowTexture != 0 && lit->sunSkyTexture != 0 && AvPxWaterGL_SunReady();
+
+	now = sunNow ? &sunProgram : (litNow ? &litProgram : &program);
+
+	if (!grid.IsMade() || !RenderGLCard::Ready() || !now->Make(litNow ? "lightWater" : "water", sunNow ? "lightWaterSun" : (litNow ? "lightWater" : "pixel"), kInputs, 2) || !now->Use())
 	{
 		return false;
 	}
@@ -125,6 +134,26 @@ bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *lit)
 		now->SetFloat4s("Look", lit->look, 1);
 		now->SetFloat4s("LampCone", lit->lamp, 1);
 		now->SetFloat4s("LampFall", lit->lamp + 4, 1);
+
+		if (sunNow)
+		{
+			// the sun's numbers, c1 to c10 of its pass: the way and the colour, the three lines to the shadow picture and its sizes, the three lines to the sky picture and its sizes
+			// (3dc/sun_light.h); the sky's colour for the water to mirror; and the two pictures on units 4 and 5, read point by point and held at their edges
+			float const *const n = lit->sunNumbers;
+
+			now->SetFloat4s("SunWay", n, 1);
+			now->SetFloat4s("SunColour", n + 4, 1);
+			now->SetFloat4s("ToPicture", n + 8, 3);
+			now->SetFloat4s("PictureSizes", n + 20, 1);
+			now->SetFloat4s("ToSky", n + 24, 3);
+			now->SetFloat4s("Sky", n + 36, 1);
+			now->SetFloat4s("SkyMirror", lit->skyMirror, 1);
+
+			if (!RenderGLCard::BindTexture(4, lit->sunShadowTexture, false, true) || !RenderGLCard::BindTexture(5, lit->sunSkyTexture, false, true))
+			{
+				return false;
+			}
+		}
 	}
 	else
 	{

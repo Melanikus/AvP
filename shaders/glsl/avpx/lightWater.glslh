@@ -1,0 +1,150 @@
+// lightWater.glslh: the body of AvPx's water LIT PER PIXEL, for the OpenGL renderer's own drawing of it (3dc/render_gl_water.cpp). Written 2026-12-15 for the AvP port. It is
+// shaders/lightWater.psh (HLSL) word for word, with the registers as names; that file says the same maths and says why. Two pixel files take it in, as the HLSL has two:
+// shaders/glsl/lightWater.psh.glsl (no sun) and shaders/glsl/lightWaterSun.psh.glsl (which says WATER_WITH_THE_SUN first and takes in sunLook.fxh too), after lightShapes.fxh,
+// because an included file can't take in another here (3dc/render_gl_card.cpp).
+//
+// The water can be seen through, so it isn't in the surface pictures the light passes read, and it has no light baked into it as a wall has. So it is lit here, on its own, by a
+// table of the lights that reach its tile (LightPlaces, LightColours, LightCount), each the same sum as on a wall (lightShapes.fxh LightShape), with its wet glint (ShineHere) on
+// top. Nothing blocks a light on the water: no shadow falls on it (as on glass). Under the lights, the floor's baked light (vBase) lights the picture. The sun is the one light whose
+// shadows fall on the water (WATER_WITH_THE_SUN, below).
+//
+// lightShapes.fxh.glsl takes in the sampler Tex0 as the light passes' depth picture; here Tex0 is the water's own picture (the HLSL's Tex0, register s0), and its other samplers are
+// never read. The sun's two pictures are Tex4 (the HLSL's SunShadows, s4) and Tex5 (SunSky, s5), and the sun's numbers are named as sunPass.fxh.glsl names the pass's own, the HLSL's
+// SunToPicture, SunPicture and SunToSky being ToPicture, PictureSizes and ToSky there (Picture is lightShapes.fxh.glsl's own function).
+
+in vec4 vDiffuse;     // alpha: stock's see-through
+in vec2 vTexture0;
+in vec3 vPlace;       // where this pixel is, in the light list's space
+in vec3 vFacing;      // which way the water faces here
+in vec3 vBase;        // the floor's baked light under this pixel, 0 to 1
+in float vAbove;      // 1 when the eye is above the water, 0 when it is under it (read only with the sun)
+
+out vec4 Color;
+
+uniform vec4 Look;              // register(c5): how a light looks: x the part with no texture, y the power on dim tones, z its strength (3dc/pixel_look.h)
+uniform vec4 LightPlaces[24];   // register(c30): each light: x y z, and one over its range
+uniform vec4 LightColours[24];  // register(c54): each light: red green blue, times its brightness; and its shape (lightShapes.fxh kShape...)
+uniform int LightCount;         // register(i0): how many
+
+#ifdef WATER_WITH_THE_SUN
+// THE SUN ON THE WATER. The water is seen through, so it isn't in the surface pictures the sun's pass over the screen reads (lightSun.psh), and that pass never lights it. Here the water
+// does the same sum itself, at its own place and the way its waves face. The numbers are the ones lightSun.psh reads at c1 to c10, in the same order and the same space, the light
+// list's (3dc/sun_light.h SunLight_ForThisFrame); the sun's two pictures come on units 4 and 5, read point by point.
+uniform sampler2D Tex4;   // SunShadows, register(s4): the sun's shadow picture: how far along its ray each spot's first wall is, from 0 to 1
+uniform sampler2D Tex5;   // SunSky, register(s5): the sky picture: how far down from the level's top each spot's first roof or ground is, from 0 to 1
+
+uniform vec4 SunWay;         // register(c78): .xyz: the way TO the sun, one unit long
+uniform vec4 SunColour;      // register(c79): .rgb: its colour times its strength; .w: the shade's share
+uniform vec4 ToPicture[3];   // register(c80): from a place to the shadow picture: across it and down it from 0 to 1, and along the rays from 0 to 1
+uniform vec4 PictureSizes;   // register(c83): one texel of the shadow picture on it; world units a texel covers; the star's width; world units "along" covers
+uniform vec4 ToSky[3];       // register(c84): the same three lines, to the sky picture
+uniform vec4 Sky;            // register(c87): the same sizes, of the sky picture
+uniform vec4 SkyMirror;      // register(c88): .rgb: the colour the sky is filled with this frame, 0 to 1 each, for the water to mirror
+
+// How much of the sun this pixel of water gets, as SunOnTheSurface (sunPass.fxh.glsl) works it out for a wall: the shade's share where the sky is open above it (none under a roof),
+// and the rest where it faces the sun and the sun's ray reaches it. reachedShare: how much of the sun's ray reaches it, 0 to 1, for its mirror glint (below). openShare: how much of
+// the sky is open above it, 0 to 1, for the sky it mirrors
+float SunOnWater(vec3 position, vec3 normal, out float reachedShare, out float openShare)
+{
+	float facing  = clamp(dot(normal, SunWay.xyz), 0.0, 1.0);
+	float reached = SunReachedSpots(Tex4, ToPicture, PictureSizes, position, normal, facing);
+	float open    = SkyOpenSpots(Tex5, ToSky, Sky, position, normal);
+
+	reachedShare = reached / 16.0;
+	openShare    = open / 16.0;
+
+	return SunColour.w * (open / 16.0) + (1.0 - SunColour.w) * facing * reachedShare;
+}
+
+// THE SUN'S MIRROR GLINT. Water is a mirror, and the sun's path on it is the sun's disc mirrored by the slopes of its waves: the ones the grid draws, which tilt the water's facing
+// (normal), and the wind's chop, far too small for the grid, a sea of tiny facets around that facing (a microfacet sum: Beckmann's spread with the slopes Cox and Munk measured on the
+// sea in 1954, Fresnel's share for water by Schlick's sum, over how square the eye looks at the water; lightWater.psh says why)
+const float kSeaChop        = 0.03;   // the chop's mean square slope: Cox and Munk's 0.003 + 0.00512 x the wind in m/s, a 5 m/s breeze
+const float kWaterBodyLit   = 0.6;    // how much of the star's light the water's body gives back, of the share its see-through leaves out
+const float kWaterGivesBack = 0.02;   // how much of the light water gives back looking straight down: ((1.33 - 1) / (1.33 + 1)) squared
+const float kMostSquare     = 0.05;   // how square the eye looks at the water, held off 0 where it looks along it (the sum's divisor)
+const float kPi             = 3.14159265;
+
+vec3 SunMirrorHere(vec3 position, vec3 normal, float reachedShare)
+{
+	vec3 toEye   = -position / max(length(position), 0.0001);   // the eye is at 0 0 0 in this space
+	vec3 between = toEye + SunWay.xyz;
+	vec3 facet   = between / max(length(between), 0.0001);      // the way a facet faces when it mirrors the sun to the eye
+
+	// the share of the chop's facets facing that way (Beckmann: tan squared of how far it leans from the water's facing, over the chop)
+	float leans  = max(clamp(dot(normal, facet), 0.0, 1.0), 0.01);
+	float leans2 = leans * leans;
+	float facets = exp(-(1.0 - leans2) / (leans2 * kSeaChop)) / (kPi * kSeaChop * leans2 * leans2);
+
+	float givesBack = kWaterGivesBack + (1.0 - kWaterGivesBack) * pow(1.0 - clamp(dot(facet, toEye), 0.0, 1.0), 5.0);
+	float square    = max(dot(normal, toEye), kMostSquare);
+	float sides     = (dot(normal, SunWay.xyz) > 0.0 && dot(normal, toEye) > 0.0) ? 1.0 : 0.0;   // the sun and the eye both above it
+
+	return SunColour.rgb * (1.0 - SunColour.w) * (sides * reachedShare * kPi * givesBack * facets / (4.0 * square));
+}
+#endif
+
+void main()
+{
+	vec4 picture = texture(Tex0, vTexture0);
+	vec3 position = vPlace;
+
+	// One long; never 0, as a way with no length can't be made one long. Seen from under the water it already faces down, toward the eye
+	vec3 normal = vFacing / max(length(vFacing), 0.0001);
+
+	vec3 lit = vec3(0.0, 0.0, 0.0);
+	vec3 glint = vec3(0.0, 0.0, 0.0);
+
+	for (int i = 0; i < LightCount; i++)
+	{
+		float mine = LightShape(LightPlaces[i], LightColours[i].w, position, normal);
+
+		lit += mine * LightColours[i].rgb;
+		glint += LightColours[i].rgb * mine * kShineStrength * ShineHere(LightPlaces[i].xyz - position, position, normal);
+	}
+
+	// As lightOne.psh gives a light on a wall: the picture lit, each colour stopping at full, with the look's power on dim tones; then the part with no texture (the glow), and
+	// the look's strength
+	vec3 shown = pow(max(clamp(lit, 0.0, 1.0), vec3(0.0001)), vec3(Look.y));
+	vec3 game = (picture.rgb * shown + clamp(lit * Look.x, 0.0, 1.0)) * Look.z;
+
+	// and under them the floor's baked light on the picture (0 where the level has none, as before it)
+	vec3 base = picture.rgb * clamp(vBase, 0.0, 1.0);
+
+#ifdef WATER_WITH_THE_SUN
+	// and the sun (above): the picture times the sun's colour, as lightSun.psh adds it to a wall (its last line, with SunOnTheSurface's share)
+	float sunReached = 0.0;
+	float skyOpen    = 0.0;
+
+	float sunHere = SunOnWater(position, normal, sunReached, skyOpen);
+
+	base += picture.rgb * SunColour.rgb * sunHere;
+
+	// and the sun's mirror glint (above), given back ON the water, not seen through it as the rest is: the water is drawn over what lies under it by its see-through (stock's alpha),
+	// so the glint is added after that, and where it is bright it covers what lies under (a bright reflection outshines it). Where there is no glint, the water is drawn exactly as
+	// without it
+	vec4 water  = vec4(base + game + glint, picture.a * vDiffuse.a);
+	vec3 mirror = SunMirrorHere(position, normal, sunReached);
+
+	// THE SUN IN THE WATER ITSELF: the line above lights the water's picture as a wall is lit, but the water is drawn over what lies under it by its see-through, so only that share of
+	// the light shows. Real water in sunlight is bright with the light its body scatters back, in its own colour and the star's. So the share the see-through left out is given back ON
+	// the water, as the mirror is, times kWaterBodyLit. Under a roof or in the level's shadows sunHere is only the shade's share, as on a wall; a black hole's colour is 0, so it
+	// still lights nothing
+	mirror += picture.rgb * SunColour.rgb * sunHere * (1.0 - water.a) * kWaterBodyLit;
+
+	// THE SKY IN THE WATER: water mirrors the sky: little looking straight down into it, nearly all looking along it (the same share as for the sun's glint). So under a green sky the
+	// far water is green. Only where the sky is open above the water, none under a roof, and only to an eye above the water (vAbove): from below, real water mirrors the pool, not the
+	// sky, and the sky is seen through it
+	vec3  eyeWay = -position / max(length(position), 0.0001);
+	float along  = 1.0 - clamp(dot(eyeWay, normal), 0.0, 1.0);
+	float along2 = along * along;
+
+	mirror += SkyMirror.rgb * ((kWaterGivesBack + (1.0 - kWaterGivesBack) * along2 * along2 * along) * skyOpen * vAbove);
+
+	float covers = clamp(water.a + (1.0 - water.a) * clamp(max(mirror.r, max(mirror.g, mirror.b)), 0.0, 1.0), 0.0, 1.0);
+
+	Color = AlphaTested(vec4((water.rgb * water.a + mirror) / max(covers, 0.0001), covers));
+#else
+	Color = AlphaTested(vec4(base + game + glint, picture.a * vDiffuse.a));
+#endif
+}

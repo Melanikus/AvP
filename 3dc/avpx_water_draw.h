@@ -40,10 +40,20 @@ struct AvPxWaterTileNumbers
 // uniforms of the same names in shaders/glsl/avpx/lightWater.vsh.glsl and shaders/glsl/lightWater.psh.glsl.
 int const kAvPxWaterDrawMostLights = 24;   // lightWater.psh's LightPlaces[24] and LightColours[24] (d3d_render.cpp kWaterMostLights)
 
+int const kAvPxWaterDrawSunNumbers = 40;   // the sun's numbers, ten registers of four (sun_light.h kSunNumbers)
+
 struct AvPxWaterLitFrame
 {
 	float look[4];                                       // c5: how a light looks (pixel_look.h)
 	float lamp[8];                                       // c26, c27: the lamp's cone and its fall (shoulder_lamp.h)
+
+	// THE SUN ON THE WATER (lightWaterSun.psh): on a frame the sun lights the walls and its pictures are there. The sun's numbers are its pass's own, c1 to c10 of sunPass.fxh, which
+	// the water reads at c78 on (SunWay, SunColour, ToPicture, PictureSizes, ToSky, Sky); the sky's colour this frame for the water to mirror; the sun's two pictures as OpenGL textures
+	bool sun;
+	float sunNumbers[kAvPxWaterDrawSunNumbers];
+	float skyMirror[4];
+	uint32_t sunShadowTexture;
+	uint32_t sunSkyTexture;
 };
 
 struct AvPxWaterLitTile
@@ -60,6 +70,7 @@ bool AvPxWaterGL_MakeGrid(const int *squareOrder, int squaresAcross);           
 uint32_t AvPxWaterGL_MakeStream(const void *bytes, size_t size);                        // a per-corner stream buffer (8 bytes a corner); 0 when refused
 void AvPxWaterGL_ReleaseStream(uint32_t stream);
 bool AvPxWaterGL_LitReady();                                                        // the lit water's program is made (tried the first time). False: the plain water only
+bool AvPxWaterGL_SunReady();                                                        // the lit water with the sun's program is made (tried the first time). False: the lit water without the sun
 bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *lit);                                    // before the frame's water: the program, the view, the settings; lit with the frame's numbers, or 0 for the plain. False draws nothing
 bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &surface);                        // a surface's numbers and its picture
 bool AvPxWaterGL_Tile(uint32_t stream, const AvPxWaterTileNumbers &tile, const AvPxWaterLitTile *lit);   // a tile's numbers (and its lit ones, with the lit program) and its stream

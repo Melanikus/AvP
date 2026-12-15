@@ -4607,17 +4607,42 @@ static void AvPxWater_DrawOnOpenGL()
 	}
 
 	// THE WATER LIT PER PIXEL, as Direct3D 9's draw decides it (AvPxWater_DrawOnCard): while the walls' lights are added per pixel, in normal vision. Gouraud, the vision modes and the level
-	// editor's looks draw the plain water. The sun on the water is not drawn on OpenGL yet
+	// editor's looks draw the plain water
 	static_assert(kWaterMostLights == kAvPxWaterDrawMostLights, "the numbers' room for the lights is the shader's LightPlaces[24]");
 
 	bool const lit = AvPxWaterGL_LitReady() && CurrentVisionMode == VISION_MODE_NORMAL && !editorWaterFlat && editorWaterWire == kEditorWaterWireNone &&
 		LightingReallyDrawn() != kLightingGouraud;
 	AvPxWaterLitFrame litFrame;
 
+	litFrame.sun = false;
+	litFrame.sunShadowTexture = litFrame.sunSkyTexture = 0;
+
 	if (lit)
 	{
 		PixelLook_Numbers(litFrame.look);
 		ShoulderLamp_LightNumbers(litFrame.lamp);
+
+		// THE SUN ON THE WATER (Direct3D 9's draw has the same lines, with SunForTheWater): on a frame the sun lights the walls (SunIsDrawnThisFrame), the lit water takes it too, drawn with
+		// lightWaterSun.psh.glsl, since the water is seen through and the sun's pass over the screen never reaches it. Asking can make the sun's pictures first, which puts back every
+		// setting it changes (render_gl_sun_pictures.cpp). With no sun or no pictures this frame, the lit water is drawn as without it
+		static_assert(kSunNumbers == kAvPxWaterDrawSunNumbers, "the numbers' room for the sun is the pass's kSunNumbers");
+
+		IDirect3DTexture9 *sunShadows = 0, *sunSky = 0;
+
+		if (SunIsDrawnThisFrame() && AvPxWaterGL_SunReady() && SunLight_IsOn() && SunLight_ForThisFrame(0, litFrame.sunNumbers, &sunShadows, &sunSky) && sunShadows && sunSky)
+		{
+			int sky[3] = { 0, 0, 0 };
+
+			SunLight_SkyFill(sky);   // the sky's colour this frame, for the water to mirror
+
+			litFrame.skyMirror[0] = (float)sky[0] / 255.0f;
+			litFrame.skyMirror[1] = (float)sky[1] / 255.0f;
+			litFrame.skyMirror[2] = (float)sky[2] / 255.0f;
+			litFrame.skyMirror[3] = 0.0f;
+			litFrame.sunShadowTexture = GLTarget_TextureOfHandle(sunShadows);
+			litFrame.sunSkyTexture = GLTarget_TextureOfHandle(sunSky);
+			litFrame.sun = litFrame.sunShadowTexture != 0 && litFrame.sunSkyTexture != 0;
+		}
 	}
 
 	if (!AvPxWaterGL_Begin(lit ? &litFrame : 0))
@@ -4739,8 +4764,16 @@ static void AvPxWater_DrawOnOpenGL()
 	if (lit && litTiles && !toldLit)
 	{
 		LogString("AvPx water on OpenGL: the water lit per pixel, from the first frame the lights are added per pixel: " + std::to_string(litTiles) + " tiles, " + std::to_string(litLights)
-		          + " lights between them (lightWater.vsh.glsl and lightWater.psh.glsl; the sun on the water is not drawn on OpenGL yet)");
+		          + " lights between them (lightWater.vsh.glsl and lightWater.psh.glsl)");
 		toldLit = true;
+	}
+
+	static bool toldSun = false;
+
+	if (lit && litFrame.sun && litTiles && !toldSun)
+	{
+		LogString("AvPx water on OpenGL: the sun on the water, from the first frame it lights the walls: " + std::to_string(litTiles) + " tiles (lightWaterSun.psh.glsl)");
+		toldSun = true;
 	}
 }
 #endif   // not USE_D3D9
