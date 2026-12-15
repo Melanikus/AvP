@@ -227,6 +227,28 @@ bool PlatformGL_Size(int *width, int *height)
 	return true;
 }
 
+// The size of the desktop: the main screen, which is the one the game opens its window on. Windows says it in pixels; what it says is input, so a screen of no size,
+// or one that is too big to be one (the same limit as the X11 body: 1 to 16384 a side), is not given.
+bool PlatformGL_DesktopSize(int *width, int *height)
+{
+	if (!context || !width || !height)
+	{
+		return false;
+	}
+
+	int const wide = GetSystemMetrics(SM_CXSCREEN);
+	int const high = GetSystemMetrics(SM_CYSCREEN);
+
+	if (wide < 1 || wide > 16384 || high < 1 || high > 16384)
+	{
+		return false;
+	}
+
+	*width = wide;
+	*height = high;
+	return true;
+}
+
 bool PlatformGL_SwapBuffers(void)
 {
 	if (!context)

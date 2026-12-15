@@ -1,6 +1,6 @@
 // The test of reading back the frame OpenGL has drawn, for a film. Written 2026-12-15 for the AvP port.
 //
-// WHAT IT'S FOR: the Linux game films itself by reading each frame from the window's back buffer with glReadPixels (posix/platform_gl_readback.cpp) and handing it
+// WHAT IT'S FOR: the Linux game films itself by reading each frame from the window's back buffer with glReadPixels (3dc/platform_gl_readback.cpp) and handing it
 // to the film writer as the writer wants it: blue, green, red, one byte, the top row first. OpenGL's rows run from the bottom and its pixels are red, green, blue,
 // so a read that isn't turned over, or whose colours aren't swapped, makes a film that is upside down or the wrong colours. This draws a window's back buffer in
 // known colours (red at the top, blue at the bottom, a green box in a corner) on a window that is never shown, reads it, and checks every one of those places. It
@@ -82,6 +82,16 @@ int main()
 
 	Check(PlatformGL_Size(&windowWidth, &windowHeight) && windowWidth == width && windowHeight == height, "and says the window is 128 x 96");
 
+	int desktopWidth = -7;
+	int desktopHeight = -7;
+
+	Check(PlatformGL_DesktopSize(&desktopWidth, &desktopHeight) && desktopWidth == GetSystemMetrics(SM_CXSCREEN) && desktopHeight == GetSystemMetrics(SM_CYSCREEN), "the desktop size is the main screen's, " + std::to_string(desktopWidth) + " x " + std::to_string(desktopHeight));
+	Check(desktopWidth >= 1 && desktopWidth <= 16384 && desktopHeight >= 1 && desktopHeight <= 16384, "and it is a size a screen can have (1 to 16384 a side)");
+
+	int onlyWidth = -7;
+
+	Check(!PlatformGL_DesktopSize(&onlyWidth, 0) && !PlatformGL_DesktopSize(0, &onlyWidth) && onlyWidth == -7, "with nowhere to put one of the two numbers, it is refused and writes nothing");
+
 	std::vector<uint8_t> frame((size_t)width * height * 4, 0xEE);
 
 	// red at the top (OpenGL's y runs up), blue at the bottom, a green box in the top right
@@ -138,6 +148,9 @@ int main()
 
 	PlatformGL_FreeContext();
 	Check(PlatformGL_Describe()[0] == 0, "let go, it describes nothing");
+	desktopWidth = -7;
+	desktopHeight = -7;
+	Check(!PlatformGL_DesktopSize(&desktopWidth, &desktopHeight) && desktopWidth == -7 && desktopHeight == -7, "let go, there is no desktop size to give, and nothing is written");
 
 	// no window: refused, with the why
 	HWND const window = hWndMain;

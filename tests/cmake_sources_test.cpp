@@ -9,7 +9,9 @@
 // - every file of the fourth list is there on disk and is NOT a compile unit of the project, so the two never name the same file,
 // - no file is in two lists, and no file is in a list twice,
 // - every file in the lists is there on disk,
-// - each list is in alphabetical order, so a change to it is a line in a diff and not a reshuffle.
+// - each list is in alphabetical order, so a change to it is a line in a diff and not a reshuffle,
+// - win32/VS2026/AvPGL.vcxproj, the Windows program that draws with OpenGL (made by tools/make-avpgl-vcxproj.js), has as compile units exactly the files of
+//   AVP_SOURCES_PORTABLE, AVP_SOURCES_WINDOWS_ONLY, AVP_SOURCES_RENDERER_START and AVP_SOURCES_RENDERER_GL: so it falls behind neither the lists nor AvP.vcxproj.
 //
 // HOW IT RUNS
 //
@@ -56,9 +58,9 @@ static std::string TextOf(std::filesystem::path const &path)
 
 // The compile units of the project, as paths from the top of the repository with forward slashes. The project is in win32/VS2026, and its paths start
 // from there.
-static std::vector<std::string> ProjectUnits()
+static std::vector<std::string> ProjectUnits(char const *projectFile = "AvP.vcxproj")
 {
-	std::string const project = TextOf(Top() / "win32" / "VS2026" / "AvP.vcxproj");
+	std::string const project = TextOf(Top() / "win32" / "VS2026" / projectFile);
 	std::string const marker = "<ClCompile Include=\"";
 	std::vector<std::string> units;
 
@@ -266,6 +268,61 @@ int main()
 	}
 
 	Check(listed == unitSet.size(), "the three lists hold as many files as the project has units (" + std::to_string(listed) + " and " + std::to_string(unitSet.size()) + ")");
+
+	// The Windows OpenGL program's project: the Windows program's files, less the Direct3D renderer's, plus the renderer pieces every renderer but Direct3D 9 shares
+	// and the OpenGL renderer's
+	{
+		std::vector<std::string> const glUnits = ProjectUnits("AvPGL.vcxproj");
+		std::set<std::string> const glSet(glUnits.begin(), glUnits.end());
+		std::set<std::string> expected;
+
+		for (char const *name : { "AVP_SOURCES_PORTABLE", "AVP_SOURCES_WINDOWS_ONLY", "AVP_SOURCES_RENDERER_START", "AVP_SOURCES_RENDERER_GL" })
+		{
+			if (lists.count(name) != 0)
+			{
+				expected.insert(lists.at(name).begin(), lists.at(name).end());
+			}
+		}
+
+		std::string missing;
+		std::string extra;
+
+		for (std::string const &file : expected)
+		{
+			if (glSet.count(file) == 0)
+			{
+				missing += " " + file;
+			}
+		}
+
+		for (std::string const &file : glSet)
+		{
+			if (expected.count(file) == 0)
+			{
+				extra += " " + file;
+			}
+		}
+
+		Check(glUnits.size() > 300 && glSet.size() == glUnits.size(), "AvPGL.vcxproj was read and names no unit twice (" + std::to_string(glUnits.size()) + ")");
+		Check(missing.empty() && extra.empty(), "its compile units are exactly the files of the lists above (run node tools/make-avpgl-vcxproj.js if not)" +
+			(missing.empty() ? std::string() : ": missing" + missing) + (extra.empty() ? std::string() : ": not in the lists" + extra));
+
+		std::string direct3d;
+
+		for (std::string const &file : lists.at("AVP_SOURCES_RENDERER_D3D"))
+		{
+			if (glSet.count(file) != 0)
+			{
+				direct3d += " " + file;
+			}
+		}
+
+		Check(direct3d.empty(), "and none of AVP_SOURCES_RENDERER_D3D, the files that talk to Direct3D 9, is one of them" + (direct3d.empty() ? std::string() : ":" + direct3d));
+
+		std::set<std::string> oneMore = expected;
+		oneMore.insert("3dc/a_file_the_lists_do_not_have.cpp");
+		Check(oneMore != glSet, "(control) a project with a unit the lists do not have would be told apart from the lists");
+	}
 
 	// The test itself must be able to fail: a made-up project that has one more unit than a list is told apart
 	std::set<std::string> madeUp = unitSet;
