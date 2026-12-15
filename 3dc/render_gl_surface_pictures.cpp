@@ -113,7 +113,10 @@ namespace
 	GLTargetId surfaceTarget = 0;
 	int targetsWidth = 0;
 	int targetsHeight = 0;
-	bool picturesFailed = false;
+	// The size the card wouldn't make them at, or couldn't draw them at (0 when it has not refused): not tried again at that size, and tried again at any other, as the log says ("until the screen's size
+	// changes"). A flag that only a Release put right left the pictures off for good after one refusal, whatever the window did next (the hostile-input test of 2026-12-15 found it).
+	int failedWidth = 0;
+	int failedHeight = 0;
 	const char *shaderUsedLast = "nothing yet";
 
 	// What the run asked of the draw, said once in the log at the end (the way to see whether the pictures were drawn at all, and why not)
@@ -255,7 +258,7 @@ bool GLSurfacePictures_MakeTargets(void)
 		return true;
 	}
 
-	if (picturesFailed)
+	if (failedWidth == width && failedHeight == height)
 	{
 		return false;
 	}
@@ -265,7 +268,8 @@ bool GLSurfacePictures_MakeTargets(void)
 
 	if (!SurfacePictures_CardCanDrawThem(NULL) || !WhatTheDrawNeedsIsThere())
 	{
-		picturesFailed = true;
+		failedWidth = width;
+		failedHeight = height;
 		return false;
 	}
 
@@ -275,13 +279,16 @@ bool GLSurfacePictures_MakeTargets(void)
 	if (distanceTarget == 0 || surfaceTarget == 0)
 	{
 		GiveTheTargetsBack();
-		picturesFailed = true;
+		failedWidth = width;
+		failedHeight = height;
 		LogString("surface pictures: the card wouldn't make them, so they stay off until the screen's size changes");
 		return false;
 	}
 
 	targetsWidth = width;
 	targetsHeight = height;
+	failedWidth = 0;
+	failedHeight = 0;
 	return true;
 }
 
@@ -319,7 +326,8 @@ bool GLSurfacePictures_Empty(void)
 void SurfacePictures_Release()
 {
 	GiveTheTargetsBack();
-	picturesFailed = false;
+	failedWidth = 0;
+	failedHeight = 0;
 }
 
 // As surface_pictures.cpp's: could the relief pictures be drawn (they are on, the shader and the tangents are there), and can they now (the flat picture they read where a texture has none is made too)
