@@ -6,13 +6,16 @@
 // them); with a higher bound they are none. A bound under the game's own, or one that is not a number, leaves the game's own, so no frame
 // that took no time is ever listed.
 //
-// HOW IT RUNS. tests/build.ps1 compiles it with frame_timing.cpp. No card is used: the frames are only "shown", with a Sleep for their
+// HOW IT RUNS. tests/build.ps1 compiles it with frame_timing.cpp. No card is used: the frames are only "shown", with a wait for their
 // length. The two calls into the log are stood in, and every line is kept to be counted. Modified 2026-12-15 for the AvP port: the
-// headless switch frame_timing.cpp reads (render_tripwire.h) is stood in too, off, as in a game with a screen.
+// headless switch frame_timing.cpp reads (render_tripwire.h) is stood in too, off, as in a game with a screen. Modified 2026-12-15 for the AvP
+// port: frame_timing.cpp reads the clock through platform_time.h, so the test builds with its Windows body (win32/platform_time_win32.cpp,
+// and winmm.lib for its timeGetTime; tests/build-linux.sh takes posix/platform_time_posix.cpp in its place), and waits with Platform_Sleep.
 
 #include "frame_timing.h"
+#include "platform_time.h"
 
-#include <windows.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <math.h>
 #include <string>
@@ -51,7 +54,7 @@ static void Check(bool ok, const char *what, int got)
 }
 
 // Shows this many frames, each this long, and says how many stall lines they made
-static int StallLines(int frames, DWORD millisecondsEach)
+static int StallLines(int frames, uint32_t millisecondsEach)
 {
 	FrameTiming_FrameShown();   // the next frame's time runs from here
 	FrameTiming_WriteStalls();
@@ -61,7 +64,7 @@ static int StallLines(int frames, DWORD millisecondsEach)
 	{
 		if (millisecondsEach)
 		{
-			Sleep(millisecondsEach);
+			Platform_Sleep(millisecondsEach);
 		}
 
 		FrameTiming_FrameShown();
