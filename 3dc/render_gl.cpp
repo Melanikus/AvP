@@ -55,6 +55,7 @@
 #include "platform_gl.h"
 #include "render_gl_textures.h"  // each stage's picture and wrap
 #include "render_gl_passes.h"    // the registers and the stages a pass sets itself
+#include "render_screen_passes.h" // the light total, given back at the end
 #include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
 #include "render_gl_surface_pictures.h"   // the list of normals the surface pictures read: made at the start, given back at the end
 #include "render_tripwire.h"     // Headless
@@ -2323,6 +2324,8 @@ void ReleaseDirect3D()
 		{
 			gl.DeleteBuffers(1, &stripBuffer.buffer);
 		}
+
+		RenderSeam_ForgetTheLightTotal();   // the light passes' total (render_gl_screen_passes.cpp)
 	}
 
 	programs.clear();

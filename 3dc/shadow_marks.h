@@ -47,12 +47,12 @@ void ShadowMarks_DimWorld(uint32_t colour);
 // Puts back every setting Begin kept.
 void ShadowMarks_End();
 
-// THE PICTURES' WAY: NOT DRAWN YET. With a card that can draw the surface pictures, Direct3D 9's pass takes the chosen lights out of the game's
-// own lighting and adds them per pixel instead, each one less what its shadows block. The three calls below are the places that way's light
-// pass goes with any other renderer, each named for the Direct3D 9 call it stands in for. They are empty until the renderer can draw into
-// pictures: ShadowMarks_PicturesCanRun says no until then, so no light leaves the game's own lighting and the other two are never reached.
+// THE PICTURES' WAY. With a card that can draw the surface pictures, Direct3D 9's pass takes the chosen lights out of the game's own lighting
+// and adds them per pixel instead, each one less what its shadows block. The three calls below are the places that way's light pass goes with
+// any other renderer, each named for the Direct3D 9 call it stands in for. OpenGL draws them once its surface pictures are made, with no
+// shadows' mask yet (render_gl_shadows.cpp says what that leaves out); the game with no screen never does.
 
-// Can this renderer add the lights per pixel now? (ToyPicturesCanRun's place.) No, for now, with every renderer.
+// Can this renderer add the lights per pixel now? (ToyPicturesCanRun's place.) Not before its surface pictures are made; never with no screen.
 bool ShadowMarks_PicturesCanRun();
 
 // Adds up all the lights at each pixel, once a frame, before any light reads that total (PixelLights_DrawTotal's place). lights is the frame's

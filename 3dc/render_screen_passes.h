@@ -29,4 +29,18 @@ void *RenderSeam_Target(int target);
 bool RenderSeam_KeepTheCard();
 void RenderSeam_PutBackTheCard();
 
+// THE LIGHT TOTAL (pixel_lights.cpp's totalTexture): the target that LightPasses_DrawTotal adds every light up in, at this size. It is made the
+// first time it's asked for, and made again when the size changes. 0 when it can't be made: the log says why, and it isn't tried again at that
+// size. RenderSeam_ForgetTheLightTotal gives it back, at the renderer's end.
+int RenderSeam_LightTotal(int width, int height);
+void RenderSeam_ForgetTheLightTotal();
+
+// WHAT d3d_render.cpp HOLDS FOR THESE PASSES, with any renderer but Direct3D 9:
+// - the target of the surface pictures (0 how far away each pixel is, 1 which way it faces, 2 its colour), made if it can be: 0 when it can't;
+// - whether the pictures in it were drawn on this frame (surfacePicturesAreFromThisFrame);
+// - a shadow's soft edge, the two numbers ToyAddLight gives Direct3D 9's pass: how wide, in pixels up close, and how far away it stays that wide.
+int ToyShadows_SurfacePicturesGL();
+bool ToyShadows_SurfacePicturesAreFromThisFrame();
+void ToyShadows_SoftEdge(float *width, float *staysWideTo);
+
 #endif   // RENDER_SCREEN_PASSES_H

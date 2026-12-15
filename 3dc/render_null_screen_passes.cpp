@@ -29,3 +29,13 @@ bool RenderSeam_KeepTheCard()
 void RenderSeam_PutBackTheCard()
 {
 }
+
+// and no picture to add the lights up in
+int RenderSeam_LightTotal(int, int)
+{
+	return 0;
+}
+
+void RenderSeam_ForgetTheLightTotal()
+{
+}
