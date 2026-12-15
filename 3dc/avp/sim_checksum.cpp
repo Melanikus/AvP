@@ -16,6 +16,7 @@
 #include "fast_random.h"
 #include "sim_checksum.h"
 
+#include <stdio.h>
 #include <string>
 
 extern int GlobalFrameCounter;
@@ -24,6 +25,7 @@ extern int CurrentLightAtPlayer;   // player.cpp: the light at the player, worke
 
 int SimChecksum_Every = 0;
 int SimChecksum_NudgeAt = 0;
+int SimChecksum_ListAt = 0;
 
 namespace
 {
@@ -125,6 +127,45 @@ namespace
 		return parts;
 	}
 
+	// -simlist: one line a thing, for every active thing, in the list's own order. A name comes from the level file, so what is printed of it is only letters, digits and a few
+	// marks: anything else shows as a ?.
+	void ListTheWorld()
+	{
+		for (int i = 0; i < NumActiveStBlocks; i++)
+		{
+			const STRATEGYBLOCK *const block = ActiveStBlockList[i];
+
+			if (!block)
+			{
+				continue;
+			}
+
+			char name[SB_NAME_LENGTH + 1] = { 0 };
+
+			for (int at = 0; at < SB_NAME_LENGTH && block->SBname[at]; at++)
+			{
+				char const letter = block->SBname[at];
+
+				name[at] = ((letter >= '0' && letter <= '9') || (letter >= 'A' && letter <= 'Z') || (letter >= 'a' && letter <= 'z') || letter == '_' || letter == '-') ? letter : '?';
+			}
+
+			char line[300] = { 0 };
+
+			if (const DYNAMICSBLOCK *const body = block->DynPtr)
+			{
+				snprintf(line, sizeof(line), "sim list: frame %d thing %d kind %d name %s at %d %d %d facing %d %d %d moving %d %d %d", GlobalFrameCounter, i, (int)block->I_SBtype, name,
+					(int)body->Position.vx, (int)body->Position.vy, (int)body->Position.vz, (int)body->OrientEuler.EulerX, (int)body->OrientEuler.EulerY, (int)body->OrientEuler.EulerZ,
+					(int)body->LinVelocity.vx, (int)body->LinVelocity.vy, (int)body->LinVelocity.vz);
+			}
+			else
+			{
+				snprintf(line, sizeof(line), "sim list: frame %d thing %d kind %d name %s with no body", GlobalFrameCounter, i, (int)block->I_SBtype, name);
+			}
+
+			LogString(line);
+		}
+	}
+
 	// THE CONTROL (-simnudge): the first active thing that isn't the player and has a body is moved 1 mm along x. Gives back its place in
 	// the list, or -1 if there's none.
 	int NudgeOne()
@@ -157,6 +198,11 @@ void SimChecksum_Frame(void)
 		LogString(nudged >= 0 ? "sim checksum: the control moved thing " + std::to_string(nudged) + " of the active list 1 mm along x at frame " +
 			std::to_string(GlobalFrameCounter) + " (-simnudge)" : "sim checksum: the control found nothing to move at frame " +
 			std::to_string(GlobalFrameCounter) + " (-simnudge)");
+	}
+
+	if (SimChecksum_ListAt > 0 && GlobalFrameCounter == SimChecksum_ListAt)
+	{
+		ListTheWorld();
 	}
 
 	if (GlobalFrameCounter <= 0 || GlobalFrameCounter % SimChecksum_Every != 0)
