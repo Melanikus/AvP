@@ -149,17 +149,24 @@ namespace
 				name[at] = ((letter >= '0' && letter <= '9') || (letter >= 'A' && letter <= 'Z') || (letter >= 'a' && letter <= 'z') || letter == '_' || letter == '-') ? letter : '?';
 			}
 
-			char line[300] = { 0 };
+			char line[340] = { 0 };
+			char stateWords[40] = { 0 };
+			int32_t state = 0;
+
+			if (BehaviourStateOf(block, &state))
+			{
+				snprintf(stateWords, sizeof(stateWords), " state %d", (int)state);
+			}
 
 			if (const DYNAMICSBLOCK *const body = block->DynPtr)
 			{
-				snprintf(line, sizeof(line), "sim list: frame %d thing %d kind %d name %s at %d %d %d facing %d %d %d moving %d %d %d", GlobalFrameCounter, i, (int)block->I_SBtype, name,
+				snprintf(line, sizeof(line), "sim list: frame %d thing %d kind %d name %s at %d %d %d facing %d %d %d moving %d %d %d%s", GlobalFrameCounter, i, (int)block->I_SBtype, name,
 					(int)body->Position.vx, (int)body->Position.vy, (int)body->Position.vz, (int)body->OrientEuler.EulerX, (int)body->OrientEuler.EulerY, (int)body->OrientEuler.EulerZ,
-					(int)body->LinVelocity.vx, (int)body->LinVelocity.vy, (int)body->LinVelocity.vz);
+					(int)body->LinVelocity.vx, (int)body->LinVelocity.vy, (int)body->LinVelocity.vz, stateWords);
 			}
 			else
 			{
-				snprintf(line, sizeof(line), "sim list: frame %d thing %d kind %d name %s with no body", GlobalFrameCounter, i, (int)block->I_SBtype, name);
+				snprintf(line, sizeof(line), "sim list: frame %d thing %d kind %d name %s with no body%s", GlobalFrameCounter, i, (int)block->I_SBtype, name, stateWords);
 			}
 
 			LogString(line);
