@@ -22,12 +22,19 @@
 // as it may a shared one nobody reads). tests/no_crash_box_test proves it by running.
 //
 // C files skip this: they don't use the standard library's containers.
+//
+// ON LINUX (modified 2026-12-15 for the AvP port: tests/build-linux.sh builds the tests there with gcc). gcc's standard library has bounds
+// checks of its own, turned on by _GLIBCXX_ASSERTIONS: looking past the end of a container stops the program at once (an "Assertion ... failed"
+// line, then the abort signal). build-linux.sh gives every test that switch in place of /D_MSVC_STL_HARDENING=1, and the same refusal stands
+// here: no checks, no build. There is no crash box to turn off on Linux: a crashed program ends at once with its signal, and nothing waits.
 
 #pragma once
 
 #ifdef __cplusplus
 
 #include <vector>   // brings in the standard library's own settings, which say whether its checks are on
+
+#ifdef _WIN32
 
 #if !defined(_MSVC_STL_HARDENING_VECTOR) || !_MSVC_STL_HARDENING_VECTOR
 #error "Every test is built with the standard library's bounds checks: its .args needs /D_MSVC_STL_HARDENING=1 (tests/every_test/every_test.h says why)"
@@ -37,5 +44,13 @@
 // SEM_FAILCRITICALERRORS (1), SEM_NOGPFAULTERRORBOX (2) and SEM_NOOPENFILEERRORBOX (0x8000).
 extern "C" __declspec(dllimport) unsigned int __stdcall SetErrorMode(unsigned int mode);
 static unsigned int const everyTestErrorModeBefore = SetErrorMode(0x0001u | 0x0002u | 0x8000u);
+
+#else
+
+#if !defined(_GLIBCXX_ASSERTIONS)
+#error "Every test is built with the standard library's bounds checks: on Linux that is -D_GLIBCXX_ASSERTIONS (tests/build-linux.sh gives it)"
+#endif
+
+#endif
 
 #endif

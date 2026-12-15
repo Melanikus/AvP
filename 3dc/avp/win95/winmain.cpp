@@ -116,7 +116,7 @@
 #include "FastFile.h"
 #include "console.h"
 #include "new_dynamic_collisions.h"
-#include "render_gl.h"      // -rendergl: an OpenGL context on the window (added 2026-12-15 for the AvP port)
+#include "platform_gl_win32.h"   // -rendergl: an OpenGL context on the window (added 2026-12-15 for the AvP port)
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
@@ -716,11 +716,11 @@ int Game_Main(char *lpCmdLine)
 					"(-renderheadlesscontrol)");
 			}
 		}
-		// OpenGL on the game's own window in place of the Direct3D 9 device (render_gl.h): the run is a run with no screen as far as Direct3D goes,
+		// OpenGL on the game's own window in place of the Direct3D 9 device (platform_gl.h): the run is a run with no screen as far as Direct3D goes,
 		// and the window shows what OpenGL gives it. Added 2026-12-15 for the AvP port.
 		if (devSwitch("-rendergl"))
 		{
-			RenderGL_Ask();
+			PlatformGL_Ask();
 			Headless = true;
 			LogString("OpenGL: the game's window gets an OpenGL context in place of the Direct3D device (-rendergl)");
 		}

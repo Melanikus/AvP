@@ -23,11 +23,16 @@ set(AVP_SOURCES_PORTABLE
 	3dc/ConfigFile.cpp
 	3dc/FastFile.cpp
 	3dc/FileStream.cpp
+	3dc/IndexBuffer.cpp
 	3dc/MemoryStream.cpp
 	3dc/MurmurHash3.cpp
+	3dc/RenderList.cpp
 	3dc/RimLoader.cpp
 	3dc/RingBuffer.cpp
+	3dc/ShaderManager.cpp
 	3dc/TextureManager.cpp
+	3dc/VertexBuffer.cpp
+	3dc/VertexDeclaration.cpp
 	3dc/avp/ai_sight.cpp
 	3dc/avp/alien_ways.cpp
 	3dc/avp/alien_ways_build.cpp
@@ -244,6 +249,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/frame_timing.cpp
 	3dc/frustum.cpp
 	3dc/hud_scale.cpp
+	3dc/kshape.cpp
 	3dc/level_log.cpp
 	3dc/light_choice.cpp
 	3dc/logString.cpp
@@ -337,23 +343,17 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/video/SmackerPlayback.cpp
 	3dc/window_slot_game.cpp
 	win32/di_func.cpp
-	win32/gl_context_win32.cpp
 	win32/platform_debug_win32.cpp
+	win32/platform_gl_win32.cpp
 	win32/platform_time_win32.cpp
 )
 
 set(AVP_SOURCES_RENDERER_D3D
 	3dc/Fonts.cpp
-	3dc/IndexBuffer.cpp
 	3dc/OnScreenKeyboard.cpp
-	3dc/RenderList.cpp
-	3dc/ShaderManager.cpp
-	3dc/VertexBuffer.cpp
-	3dc/VertexDeclaration.cpp
 	3dc/avp/mark_key.cpp
 	3dc/d3d_render.cpp
 	3dc/editor_sky_map.cpp
-	3dc/kshape.cpp
 	3dc/one_pixel_picture.cpp
 	3dc/pixel_lights.cpp
 	3dc/render_compare.cpp

@@ -41,8 +41,12 @@
 #include "utilities.h"
 
 // With the standard library's own bounds checks, a read past the end of a list stops the program at once, rather than passing by luck
+#ifdef _WIN32
 #if !defined(_MSVC_STL_HARDENING_VECTOR) || !_MSVC_STL_HARDENING_VECTOR
 #error "planet_picture_test needs the standard library's bounds checks: build it with /D_MSVC_STL_HARDENING=1"
+#endif
+#elif !defined(_GLIBCXX_ASSERTIONS)   // on Linux, gcc's own bounds checks (tests/every_test/every_test.h; modified 2026-12-15 for the AvP port)
+#error "planet_picture_test needs the standard library's bounds checks: on Linux, build it with -D_GLIBCXX_ASSERTIONS (tests/build-linux.sh does)"
 #endif
 
 static int checksFailed = 0;

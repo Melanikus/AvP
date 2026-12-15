@@ -14,3 +14,7 @@
 /shaders/*.vsh text eol=lf
 /shaders/*.psh text eol=lf
 /shaders/*.fxh text eol=lf
+
+# Shell scripts keep plain line ends on every machine too (added 2026-12-15 for the AvP port): bash stops at a Windows line end
+# ("$'\r': command not found"), and tests/build-linux.sh is run in WSL straight from a Windows checkout, where core.autocrlf=true would write them.
+*.sh text eol=lf
