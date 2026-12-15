@@ -11122,8 +11122,23 @@ static bool Hudson_SiegeMakeNearby(int kind, STRATEGYBLOCK *me)
 	return false;
 }
 
-// A cloaked Predator in front of him (cloak=yes). The places are tried nearest the log's 4 m first, then others, each needing what a siege's NPC needs: a floor under it, a module of the level, room round it, and a
-// clear way from him. The Predator is made by the same call as a siege's and set cloaking as that is: the only one standing exactly there, before anything has moved, is the one just made. Nothing is random.
+// Whether no wall or floor of the level is between the camera and this place. Hudson_WayIsClearTo also counts anything else the line hits, and from the camera that is the marine's own body, a few hundred millimetres in
+// front of it (the log of 2026-12-15 showed it: every place was turned down for a thing of the marine's kind, 330 mm along). The camera tests above count only a room's own polygons for the same reason.
+static bool Hudson_NoWallBetweenTheCameraAnd(STRATEGYBLOCK *me, VECTORCH const &place)
+{
+	VECTORCH eye = Global_VDB_Ptr->VDB_World;
+	VECTORCH there = place;
+	VECTORCH direction = { place.vx - eye.vx, place.vy - eye.vy, place.vz - eye.vz };
+	int const distance = VectorDistance(&eye, &there);
+
+	Normalise(&direction);
+	FindPolygonInLineOfSight(&direction, &eye, kLookAtAllThatsActive, me->SBdptr);
+
+	return !(LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule && LOS_Lambda < distance);
+}
+
+// A cloaked Predator in front of him (cloak=yes). The places are tried nearest the log's 4 m first, then others, each needing what a siege's NPC needs: a floor under it, a module of the level, room round it, and no wall
+// between the camera and it. The Predator is made by the same call as a siege's and set cloaking as that is: the only one standing exactly there, before anything has moved, is the one just made. Nothing is random.
 // True when one was made, and the log says where, or why not.
 static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
 {
@@ -11156,10 +11171,10 @@ static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
 		{
 			turnedDown = "walls too close";
 		}
-		else if (!Hudson_WayIsClearTo(me, place, NULL))
+		else if (!Hudson_NoWallBetweenTheCameraAnd(me, place))
 		{
 			// The call has just left its answer in LOS_*: what was hit, and how far off, against how far the place is.
-			_snprintf(inTheWay, sizeof(inTheWay) - 1, "something in the way (it was hit %d mm along, the place is %d mm off; strategy type %d, belongs to a room: %s)", LOS_Lambda, VectorDistance(&Global_VDB_Ptr->VDB_World, &place), (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObStrategyBlock) ? (int)LOS_ObjectHitPtr->ObStrategyBlock->I_SBtype : -1, (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule) ? "yes" : "no");
+			_snprintf(inTheWay, sizeof(inTheWay) - 1, "a wall in the way (it was hit %d mm along, the place is %d mm off; strategy type %d, belongs to a room: %s)", LOS_Lambda, VectorDistance(&Global_VDB_Ptr->VDB_World, &place), (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObStrategyBlock) ? (int)LOS_ObjectHitPtr->ObStrategyBlock->I_SBtype : -1, (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule) ? "yes" : "no");
 			inTheWay[sizeof(inTheWay) - 1] = 0;
 			turnedDown = inTheWay;
 		}
