@@ -11960,6 +11960,33 @@ static void KeepTheWallsOfAnEarlyDrawing()
 #endif   // USE_D3D9
 }
 
+#ifndef USE_D3D9   // any other renderer (added 2026-12-15 for the AvP port)
+// The frame's surface pictures with any other renderer: the distance picture cleared (unless a list drawn early this frame has put its walls there already: KeepTheWallsOfAnEarlyDrawing), then the
+// solid polygons drawn again into the three pictures. True when they are drawn, and then they are this frame's (surfacePicturesAreFromThisFrame). The shadow pass draws them this way, as Direct3D 9's
+// pass does (ToyDrawPictures), and the lamp and the sun do when no pass has.
+static bool ToyDrawSurfacePicturesGL(const float *worldAxes)
+{
+	if (!ToyMakeTargetsGL())
+	{
+		return false;
+	}
+
+	if (!surfacePicturesHoldEarlyWalls)
+	{
+		GLSurfacePictures_ClearDistance();
+	}
+
+	if (!SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls))
+	{
+		return false;
+	}
+
+	surfacePicturesAreFromThisFrame = true;
+	FrameTiming_Mark(kStageSurfacePictures);
+	return true;
+}
+#endif   // !USE_D3D9
+
 // The shoulder lamp lights each wall's own colour, and reads that from the surface pictures. With lights added per pixel they're already there. In Gouraud nothing else draws them, so while the lamp is on this does: the solid polygons once more, into the
 // pictures, off the screen. Nothing on the screen changes, and with the lamp off, or for a player who can't have one, this does nothing at all.
 // THE SUN needs them too (added 2026-12-05 for the AvP port): a frame lit per pixel only draws them when one of its lights is added per
@@ -12014,14 +12041,7 @@ static void DrawSurfacePicturesForTheLamp()
 	float worldAxes[9];
 
 	ToyShadows_WorldAxes(worldAxes);
-
-	// a list drawn early this frame has put its walls there already: they are kept, and this adds the rest (KeepTheWallsOfAnEarlyDrawing)
-	if (!surfacePicturesHoldEarlyWalls)
-	{
-		GLSurfacePictures_ClearDistance();
-	}
-
-	surfacePicturesAreFromThisFrame = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls);
+	ToyDrawSurfacePicturesGL(worldAxes);
 #endif   // USE_D3D9
 }
 
@@ -17075,9 +17095,18 @@ static void ToyShadows_DrawWithoutDirect3D()
 
 	// The pictures' way (see above): first all the lights added up at each pixel, before any light reads that total, as
 	// PixelLights_DrawTotal adds them. Which part of the screen each light can reach is worked out here for that, and kept for adding each light.
-	bool const picturesThisFrame = ShadowMarks_PicturesCanRun();
+	bool picturesThisFrame = ShadowMarks_PicturesCanRun();
 	LightReachBox lightReach[kToyMostLights];
 	bool lightReachesScreen[kToyMostLights];
+
+	// THIS FRAME'S SURFACE PICTURES, drawn here as Direct3D 9's pass draws them, in the views that darken: every light added per pixel reads them. A frame whose pictures can't be drawn takes the
+	// flat shadows, as there.
+	if (picturesThisFrame)
+	{
+		bool const darkening = ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals;
+
+		picturesThisFrame = darkening && ToyDrawSurfacePicturesGL(worldAxes);
+	}
 
 	if (picturesThisFrame)
 	{
