@@ -1,6 +1,9 @@
 // Which way each point of a polygon faces, on its way to the graphics card. Written 2026-11-04 by Melanikus for the AvP port.
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   keeps a copy of what it writes when the NORMAL LINES view asks, because the card's list can't be read back
+// Modified 2026-12-15 for the AvP port:
+//   builds on Linux too: the lists are handed to the card as streams 1 and 2 only with Direct3D 9 (USE_D3D9), whose surface pass
+//   alone reads them
 //
 // A "normal" is an arrow pointing straight out of a surface. Light falling square on a surface is strong, and light skimming along it
 // is weak, so to light a surface you have to know which way it faces. The shape data already holds a normal for every point, worked out
@@ -616,15 +619,19 @@ void SurfaceNormals_WritePolygon(const POLYHEADER *polygon, int polygonNumber, u
 
 void SurfaceNormals_UseList()
 {
+#ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
 	if (normalList)
 	{
 		d3d.lpD3DDevice->SetStreamSource(1, normalList->_vertexBuffer.vertexBuffer, 0, kNumbersPerVertex * sizeof(float));
 	}
+#endif   // USE_D3D9
 }
 
 void SurfaceNormals_StopUsingList()
 {
+#ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
 	d3d.lpD3DDevice->SetStreamSource(1, NULL, 0, 0);
+#endif   // USE_D3D9
 }
 
 bool SurfaceNormals_TangentsReady()
@@ -634,13 +641,17 @@ bool SurfaceNormals_TangentsReady()
 
 void SurfaceNormals_UseTangents()
 {
+#ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
 	if (tangentList)
 	{
 		d3d.lpD3DDevice->SetStreamSource(2, tangentList->_vertexBuffer.vertexBuffer, 0, kTangentNumbersPerVertex * sizeof(float));
 	}
+#endif   // USE_D3D9
 }
 
 void SurfaceNormals_StopUsingTangents()
 {
+#ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
 	d3d.lpD3DDevice->SetStreamSource(2, NULL, 0, 0);
+#endif   // USE_D3D9
 }
