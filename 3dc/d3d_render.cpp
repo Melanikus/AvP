@@ -10760,12 +10760,17 @@ static void DrawShoulderLamp()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	// The whole screen. The last two numbers are how far across and down each corner is, which is what the shader works from.
+	// They are half a pixel on each way, as the softened mask's are (ToyApplySoftenedMask): Direct3D 9 puts a pixel's middle on its whole number, so
+	// without it pixel i read the surface pictures at i / width, the edge between two texels, and with POINT reads it took one or the
+	// other, rows and columns of the wall's colour a texel out under the spot. Now each pixel reads its own texel, where OpenGL reads it
+	// (measured 2026-12-15, Colony room 1 at 1920x1080 against OpenGL: 0.30 mean, 1.26% of pixels off by more than 8, then 0.02 and 0.01%).
+	float const left = 0.5f / (float)ScreenDescriptorBlock.SDB_Width, top = 0.5f / (float)ScreenDescriptorBlock.SDB_Height;
 	ORTHOVERTEX const corners[4] =
 	{
-		{ -1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 0.0f, 1.0f },
-		{ -1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 0.0f, 0.0f },
-		{  1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 1.0f },
-		{  1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 0.0f }
+		{ -1.0f,  1.0f, 1.0f, 0xFFFFFFFF, left,        1.0f + top },
+		{ -1.0f, -1.0f, 1.0f, 0xFFFFFFFF, left,        top },
+		{  1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 1.0f + left, 1.0f + top },
+		{  1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 1.0f + left, top }
 	};
 
 	float const flicker = ShoulderLamp_Flicker(RenderSeam_FlickerSeconds());   // the wall clock, unless -renderfixedtime (render_seam.h)
