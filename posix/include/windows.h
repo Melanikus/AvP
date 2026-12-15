@@ -12,6 +12,9 @@
 #ifndef POSIX_WINDOWS_H
 #define POSIX_WINDOWS_H
 
+// Says that this is the POSIX stand-in, so the few places in the game that need a Linux way of their own can say so
+#define AVPX_POSIX_STAND_IN 1
+
 #ifdef _WIN32
 #error "posix/include/windows.h is for the POSIX build only: the Windows build must not have this folder on its include path"
 #endif
@@ -293,6 +296,8 @@ extern BOOL GetDiskFreeSpaceExW(LPCWSTR folder, PULARGE_INTEGER available, PULAR
 
 // Time of day and file times
 extern void GetSystemTimeAsFileTime(LPFILETIME now);
+extern void GetLocalTime(LPSYSTEMTIME now);
+extern LONG CompareFileTime(const FILETIME *first, const FILETIME *second);
 extern BOOL FileTimeToLocalFileTime(const FILETIME *from, LPFILETIME to);
 extern BOOL FileTimeToSystemTime(const FILETIME *from, LPSYSTEMTIME to);
 extern BOOL SystemTimeToFileTime(const SYSTEMTIME *from, LPFILETIME to);
@@ -318,6 +323,12 @@ static inline LONG InterlockedDecrement(volatile LONG *value) { return __atomic_
 static inline LONG InterlockedExchange(volatile LONG *value, LONG with) { return __atomic_exchange_n(value, with, __ATOMIC_SEQ_CST); }
 static inline LONG InterlockedExchangeAdd(volatile LONG *value, LONG add) { return __atomic_fetch_add(value, add, __ATOMIC_SEQ_CST); }
 static inline LONG InterlockedCompareExchange(volatile LONG *value, LONG with, LONG compare) { __atomic_compare_exchange_n(value, &compare, with, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return compare; }
+
+// Names of the POSIX stand-in's own (no Windows call has them): the player's data folder, a path as the disk spells it, and a file descriptor made into a HANDLE and back.
+extern bool Posix_PlayersFolder(char *into, size_t room);
+extern bool Posix_SpellPath(const char *path, char *spelled, size_t room);
+extern HANDLE Posix_HandleOfDescriptor(int descriptor);
+extern int Posix_DescriptorOfHandle(HANDLE handle);
 
 // The text and C-library names (_snprintf, _stricmp, strcpy_s, _byteswap_*, ...), the message box, OutputDebugString and the small rest of the
 // process, machine and user calls are in other headers (posix/platform_text_posix.cpp and what goes with it): none is declared here.
