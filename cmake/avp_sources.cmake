@@ -12,7 +12,8 @@
 #   and posix/headless_media_posix.cpp and posix/headless_openal_posix.cpp stand in for them, saying so in every answer.
 # - AVP_SOURCES_RENDERER_D3D: not built on Linux. They include Direct3D or the renderer's own headers, and wait for the renderer behind renderer.h (the null
 #   renderer for the headless game, then OpenGL).
-# - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/).
+# - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/), and the renderer that draws
+#   nothing (3dc/render_null.cpp), which the headless game uses until the files above that wait for a renderer are built.
 #
 # The sorting is a first guess from the files' text, not a design. Moving a file between the lists is a one-line change here, and the test still holds.
 
@@ -377,6 +378,7 @@ set(AVP_SOURCES_RENDERER_D3D
 )
 
 set(AVP_SOURCES_POSIX
+	3dc/render_null.cpp
 	posix/headless_media_posix.cpp
 	posix/headless_openal_posix.cpp
 	posix/main_posix.cpp
