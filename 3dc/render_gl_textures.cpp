@@ -58,6 +58,11 @@ namespace
 	texID_t setTexture[kMaxTextureStages] = { kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown };
 	TEXTURE_ADDRESS_MODE wrapOfStage[kMaxTextureStages] = { TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP };
 
+	// How many pictures were made and how many bytes they hold, said in the log every 64 pictures, so a log shows the level's pictures reached OpenGL
+	uint32_t picturesMade = 0;
+	uint64_t bytesMade = 0;
+	uint32_t picturesRefused = 0;
+
 	GLPicture *PictureOf(const Texture &texture)
 	{
 		return reinterpret_cast<GLPicture *>(texture.texture);
@@ -94,6 +99,7 @@ namespace
 
 		if (!picture)
 		{
+			picturesRefused++;
 			Con_PrintError("This OpenGL can't hold texture " + texture.name + " at " + std::to_string(width) + " x " + std::to_string(height) + ", so it's left out: " + why);
 			return false;
 		}
@@ -106,10 +112,19 @@ namespace
 		texture.usage = usage;
 		texture.texture = reinterpret_cast<r_Texture>(picture);
 		texture.isValid = true;
+
+		picturesMade++;
+		bytesMade += (uint64_t)texture.realWidth * texture.realHeight * (bitsPerPixel / 8);
+
+		if (picturesMade % 64 == 0)
+		{
+			LogString("OpenGL: " + std::to_string(picturesMade) + " pictures made so far, " + std::to_string(bytesMade / (1024 * 1024)) + " MB of them, " + std::to_string(picturesRefused) + " refused");
+		}
+
 		return true;
 	}
 
-	// OpenGL 1.1's own wrap word for the game's
+	// OpenGL's own wrap word for the game's
 	GLint WrapWord(TEXTURE_ADDRESS_MODE mode)
 	{
 		return mode == TEXTURE_WRAP ? GL_REPEAT : GL_CLAMP_TO_EDGE;
