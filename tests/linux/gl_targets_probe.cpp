@@ -10,6 +10,8 @@
 //                               drawn only where the mark is: it also shows the window really has a stencil of 8 bits
 //   the screen into a picture   CopyScreenToColour, the same size (exact) and a smaller picture (stretched), and a half float picture
 //   additive light              two draws with the blend ONE, ONE into an RG16F picture add up (the lights' total)
+//   a picture read by a shader  a picture is put on a texture unit and a shader reads it at a place: the bottom of what was drawn is at v near 0 (it is not turned over), an R32F value above 1 comes
+//                               back whole, and the reading is point sampled (no smoothing between texels)
 //   shared pictures             the distance picture is made, then taken as output 0 of the surface pictures: a draw into the three is read back through the one; the targets are given back
 //                               in either order; a picture taken from what is not there, or of another kind, is refused
 //   the ready-made targets      the surface pictures, the shadow mask (R16F, with the world's depth copied in), the light total (RG16F: two lights add) are what Direct3D makes
@@ -45,7 +47,7 @@ void LogString(const std::string &line)
 	each(PFNGLCREATESHADERPROC, glCreateShader) each(PFNGLSHADERSOURCEPROC, glShaderSource) each(PFNGLCOMPILESHADERPROC, glCompileShader) \
 	each(PFNGLGETSHADERIVPROC, glGetShaderiv) each(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog) each(PFNGLCREATEPROGRAMPROC, glCreateProgram) \
 	each(PFNGLATTACHSHADERPROC, glAttachShader) each(PFNGLLINKPROGRAMPROC, glLinkProgram) each(PFNGLGETPROGRAMIVPROC, glGetProgramiv) \
-	each(PFNGLUSEPROGRAMPROC, glUseProgram) each(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) each(PFNGLUNIFORM4FPROC, glUniform4f) \
+	each(PFNGLUSEPROGRAMPROC, glUseProgram) each(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) each(PFNGLUNIFORM4FPROC, glUniform4f) each(PFNGLUNIFORM1IPROC, glUniform1i) \
 	each(PFNGLGENBUFFERSPROC, glGenBuffers) each(PFNGLBINDBUFFERPROC, glBindBuffer) each(PFNGLBUFFERDATAPROC, glBufferData) \
 	each(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) each(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) each(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
 	each(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer) each(PFNGLDRAWARRAYSPROC, glDrawArrays) \
@@ -539,6 +541,114 @@ static void TestAdditiveLight()
 	GLTarget_Release(id);
 }
 
+static void TestReadByAShader()
+{
+	printf("a picture read by a shader\n");
+
+	static const char *const vertex =
+		"#version 330 core\n"
+		"layout(location = 0) in vec3 p;\n"
+		"void main() { gl_Position = vec4(p, 1.0); }\n";
+	static const char *const pixel =
+		"#version 330 core\n"
+		"uniform sampler2D Picture; uniform vec4 c0;\n"
+		"layout(location = 0) out vec4 o0;\n"
+		"void main() { o0 = texture(Picture, c0.xy); }\n";
+	GLuint const v = glCreateShader(GL_VERTEX_SHADER);
+	GLuint const f = glCreateShader(GL_FRAGMENT_SHADER);
+	GLint ok = 0;
+
+	glShaderSource(v, 1, &vertex, NULL);
+	glCompileShader(v);
+	glShaderSource(f, 1, &pixel, NULL);
+	glCompileShader(f);
+
+	GLuint const reader = glCreateProgram();
+
+	glAttachShader(reader, v);
+	glAttachShader(reader, f);
+	glLinkProgram(reader);
+	glGetProgramiv(reader, GL_LINK_STATUS, &ok);
+	glDeleteShader(v);
+	glDeleteShader(f);
+	Check("the reading program links", ok != 0);
+
+	if (!ok)
+	{
+		return;
+	}
+
+	GLTargetSpec spec;
+
+	spec.width = 32;
+	spec.height = 32;
+	spec.colour[0] = kGLTargetR32F;
+
+	GLTargetId const source = GLTarget_Create(spec);
+	GLTargetId const result = GLTarget_Create(spec);
+
+	Check("a source and a result picture (R32F, 32 x 32) are made", source > 0 && result > 0);
+
+	// the source: zero, and the BOTTOM half of what is drawn (clip y from -1 to 0) holds 40.0, and a column of the right holds 5.5 right across (x from 0.5 to 1)
+	GLTarget_Bind(source);
+	GLTarget_ClearColour(source, 0, 0, 0, 0, 0);
+
+	float const forty[4] = { 40.0f, 0, 0, 0 };
+	float const bottomHalf[18] = { -1, -1, 0, 1, -1, 0, -1, 0, 0,  1, -1, 0, 1, 0, 0, -1, 0, 0 };
+	GLuint vao = 0, vbo = 0;
+
+	glGenVertexArrays(1, &vao);
+	glBindVertexArray(vao);
+	glGenBuffers(1, &vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(bottomHalf), bottomHalf, GL_STATIC_DRAW);
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, NULL);
+	glUseProgram(program);
+	glUniform4f(colour0, forty[0], 0, 0, 0);
+	glUniform4f(colour1, 0, 0, 0, 0);
+	glUniform4f(colour2, 0, 0, 0, 0);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	glBindVertexArray(0);
+
+	// read it in a shader at v = 0.25 (the bottom half) and at v = 0.75 (the top half), from the picture the target gives
+	GLTarget_Bind(result);
+
+	float whole[9] = { -1, -1, 0, 3, -1, 0, -1, 3, 0 };
+
+	glBindVertexArray(vao);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(whole), whole, GL_STATIC_DRAW);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, NULL);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, GLTarget_Colour(source, 0));
+	glUseProgram(reader);
+	glUniform1i(glGetUniformLocation(reader, "Picture"), 0);
+
+	float value = -1;
+
+	glUniform4f(glGetUniformLocation(reader, "c0"), 0.5f, 0.25f, 0, 0);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glReadPixels(10, 10, 1, 1, GL_RED, GL_FLOAT, &value);
+	Check("read at v = 0.25 the picture holds 40: the bottom of what was drawn is at the bottom of the texture (not turned over), and an R32F value above 1 comes back whole", fabsf(value - 40.0f) < 1e-4f, (long long)value);
+	glUniform4f(glGetUniformLocation(reader, "c0"), 0.5f, 0.75f, 0, 0);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glReadPixels(10, 10, 1, 1, GL_RED, GL_FLOAT, &value);
+	Check("read at v = 0.75 the picture holds 0: the top", fabsf(value) < 1e-6f, (long long)value);
+
+	// point sampling: right at the edge between the halves (v = 0.5 exactly lands between two rows): a value that is one of the two, never one between them
+	glUniform4f(glGetUniformLocation(reader, "c0"), 0.5f, 0.5f - 1.0f / 128.0f, 0, 0);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glReadPixels(10, 10, 1, 1, GL_RED, GL_FLOAT, &value);
+	Check("read a quarter of a texel under the edge: still 40 (point sampled, nothing smoothed between the two rows)", fabsf(value - 40.0f) < 1e-4f, (long long)value);
+	glBindVertexArray(0);
+	glUseProgram(0);
+	GLTarget_BindScreen();
+	GLTarget_Release(source);
+	GLTarget_Release(result);
+	glDeleteProgram(reader);
+	Check("GL has no error", glGetError() == GL_NO_ERROR);
+}
+
 static void TestSharedAndReadyMade()
 {
 	printf("shared pictures and the ready-made targets\n");
@@ -764,6 +874,7 @@ int main()
 		TestWorldDepthAndStencil();
 		TestScreenIntoAPicture();
 		TestAdditiveLight();
+		TestReadByAShader();
 		TestSharedAndReadyMade();
 		TestWhatIsLeftAsFound();
 		TestHostileNumbers();
