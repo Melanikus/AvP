@@ -473,7 +473,8 @@ namespace UnderwaterGL
 			read = pixels > 0.0;
 		}
 
-		GLPicture_Unlock(held, level);
+		// only read, so nothing is sent back to OpenGL
+		GLPicture_Unlock(held, level, false);
 		return read;
 	}
 
