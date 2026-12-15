@@ -57,7 +57,9 @@ namespace
 		bool exitHandlerSet = false;
 		int errors = 0;
 		unsigned long swaps = 0;
-		char describe[320] = "";
+		int depthBits = 0;     // what the framebuffer configuration the window was made with really has: the log says them (a stencil of 8 is what the shadows need)
+		int stencilBits = 0;
+		char describe[420] = "";
 		char why[200] = "";
 	};
 
@@ -493,6 +495,11 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 		return false;
 	}
 
+	state.depthBits = 0;
+	state.stencilBits = 0;
+	glXGetFBConfigAttrib(state.display, config, GLX_DEPTH_SIZE, &state.depthBits);
+	glXGetFBConfigAttrib(state.display, config, GLX_STENCIL_SIZE, &state.stencilBits);
+
 	XVisualInfo *visual = glXGetVisualFromFBConfig(state.display, config);
 
 	if (visual == NULL)
@@ -616,8 +623,8 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 		CopyDriverText(renderer, sizeof(renderer), reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
 		CopyDriverText(vendor, sizeof(vendor), reinterpret_cast<const char *>(glGetString(GL_VENDOR)));
 
-		snprintf(state.describe, sizeof(state.describe), "OpenGL %d.%d %s: %s, %s (version string: %s)", (int)major, (int)minor, (profile & kGlContextCoreProfileBit) ? "core" : "not core",
-			renderer, vendor, version);
+		snprintf(state.describe, sizeof(state.describe), "OpenGL %d.%d %s: %s, %s (version string: %s); depth %d bits, stencil %d bits", (int)major, (int)minor, (profile & kGlContextCoreProfileBit) ? "core" : "not core",
+			renderer, vendor, version, state.depthBits, state.stencilBits);
 
 		if (!X11Window_ContextIsEnough((int)major, (int)minor, (int)profile))
 		{

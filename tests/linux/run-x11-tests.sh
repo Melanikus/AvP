@@ -44,5 +44,10 @@ g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux
 	-lX11 -lGL -o "$out/gl_hud_shader_probe" || { echo "gl_hud_shader_probe did not build"; exit 1; }
 "$out/gl_hud_shader_probe" "$root" || status=1
 
+echo "== gl_targets_probe"
+g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_targets_probe.cpp" "$root/3dc/render_gl_targets.cpp" "$root/posix/platform_window_x11.cpp" \
+	-lX11 -lGL -o "$out/gl_targets_probe" || { echo "gl_targets_probe did not build"; exit 1; }
+"$out/gl_targets_probe" || status=1
+
 rm -rf "$out"
 exit $status
