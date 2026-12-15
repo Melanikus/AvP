@@ -15,7 +15,7 @@
 //
 // THE MOUSE. X11 says where the pointer is, not how far it moved, so the movement is the difference of two positions in the window, taken while the window
 // has the keyboard and the pointer is inside it. The pointer is not grabbed, hidden or moved: it stays the player's. The mouse look at the edge of the window
-// stops there. (Grabbing it, as a game that plays with the mouse does, is a step of its own: XGrabPointer, a blank cursor and XWarpPointer are all libX11.)
+// stops there: MOUSE-LOOK NEEDS A GRAB LATER. (Grabbing it, as a game that plays with the mouse does, is a step of its own: XGrabPointer, a blank cursor and XWarpPointer are all libX11.)
 
 #include "3dc.h"
 #include "os_header.h"
@@ -33,6 +33,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 extern void KeyboardEntryQueue_Add(char c);   // menus.cpp: a letter typed in a menu's text box
 extern void IngameKeyboardInput_ClearBuffer(void);   // platform_input_x11.cpp: every key let go
@@ -191,7 +192,11 @@ bool InitialiseWindowsSystem(HINSTANCE, int, int)
 	// A run with no screen (-renderheadless) keeps its window, for the messages a program gets, and never shows it (win_proj.cpp)
 	char const *title = GetWindowTitle();
 
-	if (!X11Window_Open(width, height, !Headless, title))
+	// A person who runs the game on a screen can keep the window off it with AVPX_WINDOW_HIDDEN=1 (the game then runs as it would with the window shown, which a test wants). Only "1" counts.
+	char const *hiddenAsked = getenv("AVPX_WINDOW_HIDDEN");
+	bool const hidden = Headless || (hiddenAsked != NULL && hiddenAsked[0] == '1' && hiddenAsked[1] == 0);
+
+	if (!X11Window_Open(width, height, !hidden, title))
 	{
 		fprintf(stderr, "The window could not be made: %s\n", X11Window_Why());
 		hWndMain = NULL;
@@ -201,7 +206,7 @@ bool InitialiseWindowsSystem(HINSTANCE, int, int)
 	hWndMain = reinterpret_cast<HWND>(static_cast<uintptr_t>(X11Window_Id()));
 
 	// Said on the error output (the game's log may not be there yet at this point of the start): whoever runs the game sees that the window is open
-	fprintf(stderr, "[window] X11 window %lu opened, %d x %d, %s, title \"%s\"\n", X11Window_Id(), width, height, Headless ? "not shown (a run with no screen)" : "shown",
+	fprintf(stderr, "[window] X11 window %lu opened, %d x %d, %s, title \"%s\"\n", X11Window_Id(), width, height, hidden ? "not shown (hidden)" : "shown",
 		title != NULL ? title : "");
 	bActive = true;
 	bRunning = true;

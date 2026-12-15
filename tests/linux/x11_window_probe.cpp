@@ -250,7 +250,20 @@ int main()
 	Check("PlatformGL_RendererSwaps(true) is remembered", PlatformGL_TheRendererSwaps());
 	PlatformGL_RendererSwaps(false);
 	Check("and can be given back", !PlatformGL_TheRendererSwaps());
+	Check("OpenGL is always asked for on Linux", PlatformGL_Asked());
+	PlatformGL_Ask();
+	PlatformGL_FreeContext();
+	Check("Ask and FreeContext change nothing here: the context is still there", PlatformGL_Asked() && PlatformGL_IsReady());
+	unsigned long const swapsBefore = X11Window_Swaps();
 	Check("PlatformGL_SwapBuffers swaps", PlatformGL_SwapBuffers());
+	PlatformGL_ClearAndSwap();
+	Check("each swap is counted (a swap and a clear-and-swap are two)", X11Window_Swaps() == swapsBefore + 2, (long long)X11Window_Swaps(), (long long)swapsBefore);
+	CheckForWindowsMessages();
+	Check("one pass of the message pump swaps once while the renderer has not taken over", X11Window_Swaps() == swapsBefore + 3, (long long)X11Window_Swaps(), (long long)swapsBefore);
+	PlatformGL_RendererSwaps(true);
+	CheckForWindowsMessages();
+	Check("and not at all once the renderer has", X11Window_Swaps() == swapsBefore + 3, (long long)X11Window_Swaps(), (long long)swapsBefore);
+	PlatformGL_RendererSwaps(false);
 
 	// ---- the keyboard from outside
 	Check("the sender can connect to the window", Probe_Connect(X11Window_Id()));
