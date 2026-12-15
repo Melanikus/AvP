@@ -7,7 +7,7 @@
 # builds both for 32-bit Linux (-m32, as the game) in the build folder: fmt as a static library, OpenAL Soft as a shared library, which is what the
 # Windows build ships too (OpenAL32.dll; the library's own licence, the LGPL, wants it replaceable).
 #
-# ONLY THE ALSA BACKEND. The one sound system the Linux game plays through is ALSA (the owner's answer, 2026-12-15: "Yes, ALSA only"). OpenAL Soft
+# ONLY THE ALSA BACKEND. The one sound system the Linux game plays through is ALSA (decided 2026-12-15: ALSA only, and no PulseAudio, PipeWire or other layer on top of it). OpenAL Soft
 # loads libasound.so.2 when it starts (its own dlopen), so the library has no link-time need of it. The library's two backends that aren't a sound
 # system, "null" (which plays nothing, and is only used if asked for by name) and "loopback", are always built in. Nothing else is on: not
 # PulseAudio, not PipeWire, not JACK, not OSS, not the wave-file writer the Windows portfile turns on.

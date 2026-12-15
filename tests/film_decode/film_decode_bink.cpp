@@ -36,6 +36,13 @@ void DecodeBink(const std::string &path)
 	const char *dumpName = getenv("FILM_DECODE_DUMP_SOUND");
 	FILE *dump = (dumpName && tracks) ? fopen(dumpName, "wb") : NULL;
 
+	if (dump)
+	{
+		AudioInfo const info = Bink_GetAudioTrackDetails(handle, 0);
+
+		fprintf(stderr, "sound: %u channels, %u Hz, 16 bits\n", info.nChannels, info.sampleRate);   // Bink's sound is always 16 bits (BinkPlayback.cpp gives the stream 16)
+	}
+
 	YUVbuffer yuv;
 	Fnv video;
 	Fnv audio;
