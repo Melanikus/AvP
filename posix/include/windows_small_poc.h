@@ -34,6 +34,17 @@ static inline int MessageBoxA(HWND, const char *words, const char *title, unsign
 #define MessageBox MessageBoxA
 #endif
 
+// Overwrites a secret in memory in a way the compiler may not leave out
+static inline void SecureZeroMemory(void *where, size_t size)
+{
+	volatile unsigned char *p = static_cast<volatile unsigned char *>(where);
+
+	while (size--)
+	{
+		*p++ = 0;
+	}
+}
+
 // ---- A random id (the session's)
 static inline HRESULT CoCreateGuid(GUID *out)
 {

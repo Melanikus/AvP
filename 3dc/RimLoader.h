@@ -177,7 +177,7 @@ const int TRAN = 'TRAN';
 class RimLoader
 {
 	public:
-		RimLoader::RimLoader();
+		RimLoader();
 		bool Open(const std::string &fileName);
 		bool Decode(uint8_t *dest, uint32_t destPitch);
 		void GetDimensions(uint32_t &width, uint32_t &height);

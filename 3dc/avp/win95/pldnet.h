@@ -22,6 +22,7 @@
 extern NetID MultiplayerObservedPlayer;
 
 /* Oh, for heaven's sake... */
+#include "os_header.h"   // AVP_MS_LAYOUT
 #include "psnd.h"
 #include "particle.h"
 #include "coop_lobby.h"
@@ -462,7 +463,7 @@ typedef struct gamedescription_playerdata
 } GAMEDESCRIPTION_PLAYERDATA;
 static_assert(sizeof(GAMEDESCRIPTION_PLAYERDATA) == 19, "GAMEDESCRIPTION_PLAYERDATA is kept in a file or sent over the network: its size is part of the format");
 
-typedef struct netmessage_gamedescription
+typedef struct AVP_MS_LAYOUT netmessage_gamedescription
 {
 	GAMEDESCRIPTION_PLAYERDATA players[NET_MAXPLAYERS];
 	unsigned char gameType;
@@ -598,7 +599,7 @@ static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25, "NETMESSAGE_PLAYERSTATE is k
 // The lamp's bit went in a part that had room, so the message didn't grow. If it ever does, the sizes in kNetPartRules and the version need a look.
 static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25, "the messages are sized by hand: see the row in kNetPartRules");
 
-typedef struct netmessage_playerstate_minimal
+typedef struct AVP_MS_LAYOUT netmessage_playerstate_minimal
 {
 	unsigned short Elevation: 12;
 	unsigned short IHaveAMuzzleFlash: 2;
@@ -614,7 +615,7 @@ typedef struct netmessage_playerstate_minimal
 } NETMESSAGE_PLAYERSTATE_MINIMAL;
 static_assert(sizeof(NETMESSAGE_PLAYERSTATE_MINIMAL) == 6, "NETMESSAGE_PLAYERSTATE_MINIMAL is kept in a file or sent over the network: its size is part of the format");
 
-typedef struct netmessage_playerstate_medium
+typedef struct AVP_MS_LAYOUT netmessage_playerstate_medium
 {
 	NETMESSAGE_PLAYERSTATE_MINIMAL minimalMessage;
 
