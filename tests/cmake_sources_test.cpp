@@ -133,7 +133,7 @@ int main()
 	std::vector<std::string> const units = ProjectUnits();
 	std::map<std::string, std::vector<std::string>> const lists = CmakeLists();
 	char const *const names[] = { "AVP_SOURCES_PORTABLE", "AVP_SOURCES_WINDOWS_ONLY", "AVP_SOURCES_RENDERER_D3D" };
-	char const *const linuxOnlyNames[] = { "AVP_SOURCES_POSIX", "AVP_SOURCES_WINDOW_HEADLESS", "AVP_SOURCES_WINDOW_X11" };
+	char const *const linuxOnlyNames[] = { "AVP_SOURCES_POSIX", "AVP_SOURCES_WINDOW_HEADLESS", "AVP_SOURCES_WINDOW_X11", "AVP_SOURCES_RENDERER_GL" };
 
 	Check(units.size() > 300, "the project's compile units were read (" + std::to_string(units.size()) + ")");
 	std::set<std::string> const unitSet(units.begin(), units.end());

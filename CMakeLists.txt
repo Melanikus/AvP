@@ -87,6 +87,16 @@ foreach(window headless x11)
 	add_library(avp_window_${window} OBJECT ${window_files})
 endforeach()
 
+# The renderer that draws with OpenGL (AVP_SOURCES_RENDERER_GL) is an object library of its own too, and only avp_gl links it
+set(renderer_gl_files ${AVP_SOURCES_RENDERER_GL})
+list(TRANSFORM renderer_gl_files PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+foreach(file IN LISTS renderer_gl_files)
+	if(NOT EXISTS "${file}")
+		message(FATAL_ERROR "cmake/avp_sources.cmake names ${file}, which isn't there")
+	endif()
+endforeach()
+add_library(avp_renderer_gl OBJECT ${renderer_gl_files})
+
 function(avp_apply_game_settings target)
 	# The same folders as AvP.vcxproj:184, in the same order
 	# posix/include LAST, after the game's own folders: the Windows names the game still uses outside the platform files (windows.h and the small headers
@@ -122,7 +132,7 @@ function(avp_apply_game_settings target)
 	target_compile_options(${target} PRIVATE -w)
 endfunction()
 
-foreach(library avp_portable avp_window_headless avp_window_x11)
+foreach(library avp_portable avp_window_headless avp_window_x11 avp_renderer_gl)
 	avp_apply_game_settings(${library})
 endforeach()
 
@@ -137,7 +147,7 @@ set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
 # avp_gl: the same game with a real window, made with X11 and OpenGL's GLX and nothing else (libX11 and libGL, the system's own; the 32-bit ones, libx11-dev:i386 and
 # libgl-dev:i386 on Ubuntu). It is the program that is shown on a screen. avp_headless is not changed by it: not one object of it differs.
 add_executable(avp_gl)
-target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 X11 GL pthread dl m)
+target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_gl X11 GL pthread dl m)
 target_link_options(avp_gl PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_gl PROPERTIES LINKER_LANGUAGE CXX)
 
