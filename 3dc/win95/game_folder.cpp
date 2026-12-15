@@ -35,7 +35,14 @@ namespace
 			IsSeparator(path[2]);
 		bool const network = path.size() >= 3 && IsSeparator(path[0]) && IsSeparator(path[1]);
 
+#ifndef _WIN32
+		// On Linux the exe's own path (from /proc/self/exe) is absolute when it starts with ONE slash, and "//" at the start is left alone as on Windows
+		bool const posix = path.size() >= 2 && path[0] == L'/' && path[1] != L'/';
+
+		return drive || network || posix;
+#else
 		return drive || network;
+#endif
 	}
 
 	// "bin" in any capitals, and nothing else
