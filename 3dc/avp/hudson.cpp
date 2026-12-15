@@ -233,6 +233,11 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "hudson_nav_plan.h"
 #include "hudson_play.h"
 #ifndef _WIN32
+#include "platform_gl.h"            // PlatformGL_IsReady, PlatformGL_Size: whether there is a window with a context to read a frame from
+#include "platform_gl_readback.h"   // PlatformGL_ReadFrame: the frame OpenGL has drawn, for the film
+#endif
+
+#ifndef _WIN32
 // What a run with no graphics card needs of Direct3D's description of a surface: the film's size, kept and handed on, and never read from a card (Modified 2026-12-15 for the AvP port: a system with no Direct3D)
 struct D3DSURFACE_DESC
 {
@@ -502,6 +507,17 @@ static bool NoScreen()
 	return Headless;
 #else
 	return true;
+#endif
+}
+
+// Whether there is no frame to read for a film. A run with no screen has none. On Windows that is -renderheadless; elsewhere it is a program with no window
+// and context to read from (Modified 2026-12-15 for the AvP port: the Linux game with an OpenGL window films itself, as a Hudson run on Windows does)
+static bool NoFrameToRead()
+{
+#ifdef _WIN32
+	return Headless;
+#else
+	return !PlatformGL_IsReady();
 #endif
 }
 
@@ -5256,14 +5272,23 @@ static void LookAtThisFrame()
 	LogString(line);
 }
 
+// What a film's file ends in: Windows' writer makes an MP4; the Linux game writes a raw film of its own (hudson_film_raw.h) that a program on Windows makes the MP4 from
+#ifdef _WIN32
+#define kFilmFileEnd ".mp4"
+#else
+#define kFilmFileEnd ".avpxraw"
+#endif
+
 // Starts the film on the first frame of the level, at the size the screen is. A film that can't start says why, and the run goes on without one.
 static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 {
+#ifdef _WIN32
 	IDirect3DSurface9 *screen = 0;
+#endif
 
 	// A run with no screen (-renderheadless) has no frame to read, so no card is asked for one: there's no film, as when the frame can't
 	// be found, but nothing went wrong, so the log says it once, as a plain line. Added 2026-12-03 for the AvP port.
-	if (NoScreen())
+	if (NoFrameToRead())
 	{
 		HudsonVideoWriter_StopBecause("headless", "a run with no screen has no frame to read, so there's no film, and the run goes on");
 
@@ -5291,6 +5316,21 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 		HudsonVideoWriter_StopBecause("grab", "the screen isn't in the kind of pixels a film is made from, so there's no film, and the run goes on");
 		return;
 	}
+#else
+	// The window's picture, as OpenGL's window has it now: a film is that size for as long as it goes
+	int windowWidth = 0;
+	int windowHeight = 0;
+
+	if (!PlatformGL_Size(&windowWidth, &windowHeight))
+	{
+		HudsonVideoWriter_StopBecause("grab", "couldn't find the window's size, so there's no film, and the run goes on");
+		return;
+	}
+
+	filmSize->Width = (unsigned int)windowWidth;
+	filmSize->Height = (unsigned int)windowHeight;
+	filmSize->Format = 0;
+#endif
 
 	char const *const folder = GetSaveFolderPath();
 
@@ -5313,15 +5353,14 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 		}
 
 		clipNumber++;
-		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%s-clip%02d.mp4", filmStamp, clipNumber);
+		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%s-clip%02d" kFilmFileEnd, filmStamp, clipNumber);
 	}
 	else
 	{
-		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%04d-%02d-%02d-%02d%02d%02d.mp4", now.year, now.month, now.day, now.hour, now.minute, now.second);
+		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%04d-%02d-%02d-%02d%02d%02d" kFilmFileEnd, now.year, now.month, now.day, now.hour, now.minute, now.second);
 	}
 
 	HudsonVideoWriter_Start((std::string(folder) + videoName).c_str(), (int)filmSize->Width, (int)filmSize->Height, plan.breakVideo ? kHudsonVideoBreakAtPicture : 0, kHudsonVideoMostBytes);
-#endif
 }
 
 // Reads the finished frame back from the card and gives it to the film. copy is kept for the whole run, because making one for each frame would cost more than the reading does.
@@ -5438,9 +5477,24 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 }
 
 #else
-// No frame to read on a system with no card, and no film is ever started there, so this is never asked (Modified 2026-12-15 for the AvP port: the reading of a frame is Direct3D's)
-static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &, double)
+// Reads the frame OpenGL has just drawn (the game is whole, and the buffers are not swapped yet: Hudson_TakePictureIfDue is called where the renderer
+// finishes the frame) and gives it to the film (Modified 2026-12-15 for the AvP port: the Linux game films itself)
+static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds)
 {
+	static std::vector<uint8_t> frame;
+
+	if (frame.size() != (size_t)filmSize.Width * filmSize.Height * 4)
+	{
+		frame.assign((size_t)filmSize.Width * filmSize.Height * 4, 0);
+	}
+
+	if (!PlatformGL_ReadFrame((int)filmSize.Width, (int)filmSize.Height, &frame[0]))
+	{
+		HudsonVideoWriter_StopBecause("grab", "couldn't read the frame back, or the window changed size, so the film stops here and the run goes on");
+		return;
+	}
+
+	HudsonVideoWriter_Add(&frame[0], (int)filmSize.Width * 4, seconds);
 }
 #endif
 

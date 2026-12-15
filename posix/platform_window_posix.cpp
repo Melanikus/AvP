@@ -38,3 +38,24 @@ BOOL ExitWindowsSystem(void)
 void CheckForWindowsMessages(void)
 {
 }
+
+// ---- The names the OpenGL window answers (platform_gl.h, platform_gl_readback.h): this program has no window, so there is no context and no frame to read.
+// (Modified 2026-12-15 for the AvP port.) The program with a window answers them in posix/platform_window_x11.cpp and posix/platform_gl_readback.cpp.
+
+#include "platform_gl.h"
+#include "platform_gl_readback.h"
+
+bool PlatformGL_IsReady(void)
+{
+	return false;
+}
+
+bool PlatformGL_Size(int *, int *)
+{
+	return false;
+}
+
+bool PlatformGL_ReadFrame(int, int, uint8_t *)
+{
+	return false;
+}

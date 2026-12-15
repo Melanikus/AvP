@@ -383,9 +383,9 @@ set(AVP_SOURCES_RENDERER_D3D
 set(AVP_SOURCES_POSIX
 	3dc/render_null.cpp
 	3dc/render_null_sky.cpp
-	posix/headless_film_writer_posix.cpp
 	posix/headless_media_posix.cpp
 	posix/headless_openal_posix.cpp
+	posix/hudson_film_raw_posix.cpp
 	posix/main_posix.cpp
 	posix/os_compat_posix.cpp
 	posix/platform_crypto_none.cpp
@@ -402,6 +402,7 @@ set(AVP_SOURCES_WINDOW_HEADLESS
 )
 
 set(AVP_SOURCES_WINDOW_X11
+	posix/platform_gl_readback.cpp
 	posix/platform_input_x11.cpp
 	posix/platform_window_x11.cpp
 	posix/platform_window_x11_game.cpp
