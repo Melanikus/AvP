@@ -332,7 +332,7 @@ for (const line of kGameLines) {
   const win = require('path').win32;
   const posix = require('path').posix;
   const accepted = [
-    [win, 'C:\\Users\\Someone\\AvP-builds-excluded\\drake-headless-game\\runs\\2026-12-03-043223', 'C:\\Users\\Someone\\AvP-builds-excluded\\drake-headless-game\\runs\\2026-12-03-043223'],
+    [win, 'C:\\Users\\Someone\\AvP-builds-excluded\\headless-game\\runs\\2026-12-03-043223', 'C:\\Users\\Someone\\AvP-builds-excluded\\headless-game\\runs\\2026-12-03-043223'],
     [win, '\\\\wsl.localhost\\Ubuntu\\home\\someone\\runs', '\\\\wsl.localhost\\Ubuntu\\home\\someone\\runs'],
     [win, '\\\\wsl$\\Ubuntu-24.04\\home\\someone\\runs\\a (1)', '\\\\wsl$\\Ubuntu-24.04\\home\\someone\\runs\\a (1)'],
     [win, 'C:/Users/Someone/My Games/pictures', 'C:\\Users\\Someone\\My Games\\pictures'],
