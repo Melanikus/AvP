@@ -11133,16 +11133,39 @@ static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
 
 	float const forwardX = (float)me->DynPtr->OrientMat.mat31 / (float)ONE_FIXED;
 	float const forwardZ = (float)me->DynPtr->OrientMat.mat33 / (float)ONE_FIXED;
+	char why[200] = "";   // for each distance tried, the first test that turned the place down
 
 	for (size_t tried = 0; tried < sizeof(kAhead) / sizeof(kAhead[0]); tried++)
 	{
 		VECTORCH place = me->DynPtr->Position;
+		char const *turnedDown = NULL;
 
 		place.vx += (int)(forwardX * (float)kAhead[tried]);
 		place.vz += (int)(forwardZ * (float)kAhead[tried]);
 
-		if (!Hudson_SiegePutOnTheFloor(&place, me) || !ModuleFromPosition(&place, (MODULE *)0) || Hudson_BotFightRoomAround(&place, me->SBdptr) < kRoomAnNpcNeeds || !Hudson_WayIsClearTo(me, place, NULL))
+		if (!Hudson_SiegePutOnTheFloor(&place, me))
 		{
+			turnedDown = "no floor found (or that room is asleep)";
+		}
+		else if (!ModuleFromPosition(&place, (MODULE *)0))
+		{
+			turnedDown = "no room of the level there";
+		}
+		else if (Hudson_BotFightRoomAround(&place, me->SBdptr) < kRoomAnNpcNeeds)
+		{
+			turnedDown = "walls too close";
+		}
+		else if (!Hudson_WayIsClearTo(me, place, NULL))
+		{
+			turnedDown = "something in the way";
+		}
+
+		if (turnedDown)
+		{
+			size_t const used = strlen(why);
+
+			_snprintf(why + used, sizeof(why) - 1 - used, "%s%d mm: %s", used ? "; " : "", kAhead[tried], turnedDown);
+			why[sizeof(why) - 1] = 0;
 			continue;
 		}
 
@@ -11179,7 +11202,11 @@ static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
 		return cloaked;
 	}
 
-	LogString("hudson: cloak=yes: no place with a floor, room round it and a clear way from him was found ahead of him (2.5 to 6 m), so no predator was made at this hold");
+	char line[400];
+
+	_snprintf(line, sizeof(line) - 1, "hudson: cloak=yes: no place with a floor, room round it and a clear way from him was found ahead of him (2.5 to 6 m), so no predator was made at this hold. Turned down: %s", why);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
 	return false;
 }
 
