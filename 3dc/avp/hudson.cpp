@@ -119,8 +119,8 @@
 //
 // A PLOT FILM. plotfilm=121 fires the level's plot message 121 as the first hold starts, through the call a mission's message makes (StartTriggerPlotFMV), so that a level's film screen (a picture named triggered_plot, in Area52 and the
 // like) plays FMVs/message121.smk, and a picture shows it. A level with no such screen, or no such file, plays nothing, and says so in the log, and the result says whether the film was playing. wall= can't stand him in front of the
-// screen in Area52 (it only looks at the polygons of rooms with no behaviour of their own, and a run of 2026-12-15 found none named triggered_plot there), so plotfilm= does it itself when there is no wall=: it looks at the
-// polygons of every room and of every object that is awake, stands him in front of the biggest one that shows the screen's picture, and the views are a wall='s. It says what it found, and refuses (the level ends,
+// screen in Area52 (it only looks at the polygons of rooms with no behaviour of their own, and a run of 2026-12-15 found none named triggered_plot there), so plotfilm= does it itself when there is no wall=: when he has settled where the level put him,
+// it looks at the polygons of every room and of every object that is awake, stands him in front of the biggest one that shows the screen's picture, he settles again facing it, and the views are a wall='s. It says what it found, and refuses (the level ends,
 // kHudsonExitNoSuchWall) with no film screen, with none to stand in front of, or with a wall in the way of his view of it; with more than one screen it says so and takes the biggest. With wall= given, wall= puts him where it says.
 // It's a run that looks round and nothing else.
 //
@@ -3691,6 +3691,24 @@ static void StartThisView(STRATEGYBLOCK *marine)
 	toldToFaceFrom = marine->DynPtr->Position;
 }
 
+// plotfilm= with no wall=: he has settled where the level put him, and now goes in front of the level's film screen and settles again, facing it. It is done now and not when he is made because Area52's start
+// moves (he was carried 7.4 m in the first 5 seconds of a run), and the friendly marines riding with it kept turning him away from where he was told to look. By now the ride has stopped, and the objects round
+// him are awake and where they stay. He is put at the screen's middle height, as wall= starts him: he falls to the floor from there.
+static void Hudson_GoInFrontOfTheFilmScreen(STRATEGYBLOCK *marine)
+{
+	VECTORCH where = marine->DynPtr->Position;
+
+	if (!Hudson_StandInFrontOfTheFilmScreen(&where))
+	{
+		EndTheLevel("plotfilm= found no film screen to stand in front of: the log says why", kHudsonExitNoSuchWall);
+		return;
+	}
+
+	marine->DynPtr->Position.vy = where.vy;
+	marine->DynPtr->PrevPosition.vy = where.vy;
+	StartThisView(marine);
+}
+
 // In a fight the player is only there because the game decides from where he is which rooms are up. He's standing right where the marine is, and something can't be hidden from a line of sight just by not being
 // seen: the game's look along a line always counts the player's box. So he's made into nothing at all. He doesn't move or fall, he isn't something to bump into, and shots and looks pass through him. Acid doesn't
 // go along a line, so he's told he can't die as well, or a stray splash would end the level.
@@ -3731,17 +3749,6 @@ static void MakeTheMarine(LONG frame)
 		wallTowardsZ = spot.towardsZ;
 		wallStandX = spot.x;
 		wallStandZ = spot.z;
-		MoveThePlayerTo(place);
-	}
-	else if (plan.plotFilm)
-	{
-		// plotfilm= with no wall=: in front of the level's film screen
-		if (!Hudson_StandInFrontOfTheFilmScreen(&place))
-		{
-			EndTheLevel("plotfilm= found no film screen to stand in front of: the log says why", kHudsonExitNoSuchWall);
-			return;
-		}
-
 		MoveThePlayerTo(place);
 	}
 	else if (plan.navModules > 0)
@@ -5164,6 +5171,11 @@ static void WatchTheMarine(LONG frame)
 			{
 				EndTheLevel("he can't start walking from here, or the route can't be used", kHudsonExitNoSuchRoute);
 			}
+		}
+		else if (framesSettled >= kFramesToSettle && plan.plotFilm && !plan.wall[0] && !filmScreenIsTheWall)
+		{
+			SayWhereHeIs("he goes in front of the film screen", frame, marine);
+			Hudson_GoInFrontOfTheFilmScreen(marine);
 		}
 		else if (framesSettled >= kFramesToSettle)
 		{
