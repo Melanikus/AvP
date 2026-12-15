@@ -16,6 +16,8 @@
 //   a draw with no axes      worldAxes is NULL (the caller's numbers are missing)
 //   no depth to copy         the world's depth won't copy into the surface pictures, or the card won't bind them: the draw says no, the screen is bound again, and every card setting is as it was found
 //   adding to a list drawn   addToWhatIsThere keeps what is in the pictures: nothing is cleared
+//   a whole draw             the list drawn once with the card set as the file says while it is, and every setting as found after; relief asked for where a level has no maps (or -reliefoff, or the card has
+//                            no tangents) is drawn without it, exactly as if it had not been asked for
 //   giving back, twice       Release twice gives nothing back twice, and a failure is forgotten by it
 //   the renderer's start and end   the list of normals made for the main list's corners; with a card that can't draw them the relief pictures are turned off (a level's maps would be made for nothing);
 //                            the end gives back everything and says how many draws it was asked for
@@ -43,17 +45,26 @@
 #include "render_gl_shadow_mask.h"
 #include "logstring.h"
 
+#include <math.h>
+#include <new>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <string>
 #include <vector>
 
+#define TRACE(what) do { if (getenv("AVP_TEST_TRACE")) { fprintf(stderr, "      [the file calls] %s\n", what); } } while (0)
+
 static int passed = 0;
 static int failed = 0;
 
 static void Check(const char *name, bool held, long long a = 0, long long b = 0)
 {
+	if (getenv("AVP_TEST_TRACE"))
+	{
+		printf("  %s  %s\n", held ? "ok    " : "FAILED", name);   // AVP_TEST_TRACE=1 says every check, so that a crash shows where it was
+	}
+
 	if (held)
 	{
 		passed++;
@@ -129,21 +140,42 @@ TextureRelief textureRelief;
 // ---- what the file draws with, never reached by a draw that is refused before it: here so that the program links, and counted so that a draw that goes too far is seen
 static int listDrawn = 0;
 static int effectsSet = 0;
+static int lastEffect = -2;
+static class VertexDeclaration *lastDeclaration = NULL;
+static bool lastWithRelief = false;
+static bool lastWithHeight = false;
+static bool lastBackwards = false;
+static bool stageReadsCopies[8] = { false, false, false, false, false, false, false, false };
+static bool seenStageReadsCopies[8] = { false, false, false, false, false, false, false, false };
+static int smallerCopyCalls = 0;
+static void SeeTheCard();   // keeps what the card is set to at the moment the list is drawn (below, where the card is)
 
-void RenderList::DrawOpaqueAgain(class VertexDeclaration *, bool, bool, bool, bool, bool)
+void RenderList::DrawOpaqueAgain(class VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards, bool, bool)
 {
+	TRACE("RenderList::DrawOpaqueAgain");
 	listDrawn++;
+	lastDeclaration = declaration;
+	lastWithRelief = withRelief;
+	lastWithHeight = withHeight;
+	lastBackwards = backwards;
+	memcpy(seenStageReadsCopies, stageReadsCopies, sizeof(stageReadsCopies));
+	SeeTheCard();
 }
 
-bool EffectManager::SetActive(effectID_t)
+bool EffectManager::SetActive(effectID_t effect)
 {
+	TRACE("EffectManager::SetActive");
 	effectsSet++;
+	lastEffect = (int)effect;
 	return true;
 }
 
 void R_StraightSetFiltering(uint32_t, enum FILTERING_MODE_ID)
 {
 }
+
+static int anEffectManager = 0;   // d3d.effectSystem only has to be there: the fake SetActive never reads it
+static int aRenderList = 0;       // and so for mainList and the fake DrawOpaqueAgain
 
 // ---- the list of normals
 static bool normalsReady = false;
@@ -175,6 +207,7 @@ bool SurfaceNormals_TangentsReady()
 
 void SurfaceNormals_UseList()
 {
+	TRACE("SurfaceNormals_UseList");
 }
 
 void SurfaceNormals_StopUsingList()
@@ -204,6 +237,9 @@ static int pixelRegisterCalls = 0;
 
 bool RenderGL_SetPixelRegisters(uint32_t first, const float *values, uint32_t count)
 {
+	TRACE("RenderGL_SetPixelRegisters");
+	if (getenv("AVP_TEST_TRACE")) { fprintf(stderr, "         first %u count %u values %p\n", (unsigned)first, (unsigned)count, (const void *)values); }
+	if (getenv("AVP_TEST_TRACE")) { fprintf(stderr, "         the vector holds %lu, has room for %lu, at %p; first value %f last %f\n", (unsigned long)pixelRegisters.size(), (unsigned long)pixelRegisters.capacity(), (const void *)pixelRegisters.data(), values[0], values[15]); }
 	pixelRegisterCalls++;
 	pixelRegistersFirst = first;
 	pixelRegisters.assign(values, values + count * 4);
@@ -212,11 +248,19 @@ bool RenderGL_SetPixelRegisters(uint32_t first, const float *values, uint32_t co
 
 bool RenderGL_SetVertexRegisters(uint32_t, const float *, uint32_t)
 {
+	TRACE("RenderGL_SetVertexRegisters");
 	return true;
 }
 
-void RenderGL_SetStageReadsSmallerCopies(uint32_t, bool)
+void RenderGL_SetStageReadsSmallerCopies(uint32_t stage, bool on)
 {
+	TRACE("RenderGL_SetStageReadsSmallerCopies");
+	smallerCopyCalls++;
+
+	if (stage < 8)
+	{
+		stageReadsCopies[stage] = on;
+	}
 }
 
 // ---- the window and the card's OpenGL calls: a little state machine of the settings the file changes
@@ -231,6 +275,12 @@ struct CardState
 };
 
 static CardState card;
+static CardState seenWhileDrawn;
+
+static void SeeTheCard()
+{
+	seenWhileDrawn = card;
+}
 
 static bool *SwitchOf(GLenum what)
 {
@@ -561,18 +611,57 @@ static bool Draw(bool addToWhatIsThere = false, const float *axes = kAxes)
 }
 
 static int drawsAsked = 0;   // how many times this test called Draw: the end of the renderer says the same number
+static int drawsDone = 0;     // and how many of them said yes
 
 static bool AskedDraw(bool addToWhatIsThere = false, const float *axes = kAxes)
 {
 	drawsAsked++;
-	return Draw(addToWhatIsThere, axes);
+
+	bool const done = Draw(addToWhatIsThere, axes);
+
+	drawsDone += done ? 1 : 0;
+	return done;
+}
+
+static bool AskedDrawWith(bool relief, bool march, bool backwards)
+{
+	drawsAsked++;
+
+	bool const done = SurfacePictures_Draw(NULL, NULL, kAxes, relief, false, march, backwards, false);
+
+	drawsDone += done ? 1 : 0;
+	return done;
+}
+
+// the relief pictures' switch is turned on again: the class can only be turned off, so it is made again in its own place
+static void ReliefIsOn()
+{
+	textureRelief.~TextureRelief();
+	new (&textureRelief) TextureRelief();
+}
+
+static void NoDrawSeenYet()
+{
+	listDrawn = 0;
+	effectsSet = 0;
+	lastEffect = -2;
+	lastDeclaration = NULL;
+	lastWithRelief = false;
+	lastWithHeight = false;
+	lastBackwards = false;
+	memset(seenStageReadsCopies, 0, sizeof(seenStageReadsCopies));
 }
 
 int main()
 {
+	setvbuf(stdout, NULL, _IOLBF, 0);   // a line at a time, so that what a crash leaves is seen
+
 	d3d.surfaceEffect = 7;
 	d3d.surfaceDecl = reinterpret_cast<class VertexDeclaration *>(&aDeclaration);
 	d3d.surfaceReliefEffect = kNullEffectID;
+	d3d.surfaceReliefDecl = NULL;
+	d3d.effectSystem = reinterpret_cast<class EffectManager *>(&anEffectManager);
+	mainList = reinterpret_cast<RenderList *>(&aRenderList);
 
 	// ---- no window yet, and a run with no screen
 	contextReady = false;
@@ -670,6 +759,77 @@ int main()
 	Check("the card won't bind the pictures: the card as found, the screen bound again", SameCard(card, odd) && bindScreenCalls == 1, bindScreenCalls);
 	bindWorks = true;
 	Check("nothing of a refused draw went on to the list or the shaders", listDrawn == 0 && effectsSet == 0, listDrawn, effectsSet);
+
+	// ---- a whole draw
+	ShadowSurfaceBias = -0.000001f;   // the game's own default
+	TheCardIsInAnOddState();
+	CardState const beforeDraw = card;
+
+	NoDrawSeenYet();
+	Check("a whole draw says yes", AskedDraw());
+	Check("a whole draw: the list is drawn once, with the surface shader and its layout, with no relief", listDrawn == 1 && lastEffect == 7 && lastDeclaration == d3d.surfaceDecl && !lastWithRelief && !lastWithHeight && !lastBackwards, listDrawn, lastEffect);
+	Check("while the list is drawn: depth tested against the world's (not greater), no depth written", seenWhileDrawn.depthTest && seenWhileDrawn.depthFunction == (GLint)GL_LEQUAL && seenWhileDrawn.depthWrites == GL_FALSE, seenWhileDrawn.depthTest, seenWhileDrawn.depthFunction);
+	Check("while the list is drawn: every colour written, nothing mixed, both sides, no stencil", seenWhileDrawn.colourWrites[0] == GL_TRUE && seenWhileDrawn.colourWrites[1] == GL_TRUE && seenWhileDrawn.colourWrites[2] == GL_TRUE
+		&& seenWhileDrawn.colourWrites[3] == GL_TRUE && !seenWhileDrawn.blend && !seenWhileDrawn.cull && !seenWhileDrawn.stencil);
+	Check("while the list is drawn: the surfaces are a hair nearer, as many steps of the depth buffer as the game's bias says", seenWhileDrawn.offsetFill && seenWhileDrawn.offsetFactor == 0.0f && fabs(seenWhileDrawn.offsetUnits - (-0.000001f * 16777216.0f)) < 0.001, (long long)(seenWhileDrawn.offsetUnits * 1000));
+	Check("a whole draw: every setting of the card is as it was found, and the screen is bound again", SameCard(card, beforeDraw) && bound == 0);
+	Check("a whole draw: no stage is left reading smaller copies", !stageReadsCopies[1] && !stageReadsCopies[2] && !seenStageReadsCopies[1] && !seenStageReadsCopies[2]);
+
+	ShadowSurfaceBias = 0.0f;
+	NoDrawSeenYet();
+	AskedDraw();
+	Check("a bias of 0 is no offset", seenWhileDrawn.offsetUnits == 0.0f && seenWhileDrawn.offsetFactor == 0.0f, (long long)seenWhileDrawn.offsetUnits);
+	ShadowSurfaceBias = 3.0f / 16777216.0f;
+	NoDrawSeenYet();
+	AskedDraw();
+	Check("a bias of 3 steps is an offset of 3 units", fabs(seenWhileDrawn.offsetUnits - 3.0f) < 0.001, (long long)(seenWhileDrawn.offsetUnits * 1000));
+	ShadowSurfaceBias = -0.000001f;
+
+	// relief asked for, and a level without maps (-reliefoff, no relief shader, no tangents, no maps made): drawn as if it had not been asked for
+	d3d.surfaceReliefEffect = kNullEffectID;
+	NoDrawSeenYet();
+	Check("relief asked for with no relief shader: the draw is made", AskedDrawWith(true, true, false));
+	Check("relief asked for with no relief shader: drawn without it, the plain shader and layout", lastEffect == 7 && lastDeclaration == d3d.surfaceDecl && !lastWithRelief && !lastWithHeight && !seenStageReadsCopies[1] && !seenStageReadsCopies[2], lastEffect);
+
+	d3d.surfaceReliefEffect = 9;
+	d3d.surfaceReliefDecl = reinterpret_cast<class VertexDeclaration *>(&aRenderList);
+	tangentsReady = false;
+	reliefPicturesMade = true;
+	NoDrawSeenYet();
+	AskedDrawWith(true, true, false);
+	Check("relief asked for with no tangents: drawn without it", lastEffect == 7 && !lastWithRelief && !lastWithHeight, lastEffect);
+
+	tangentsReady = true;
+	reliefPicturesMade = false;
+	NoDrawSeenYet();
+	AskedDrawWith(true, true, false);
+	Check("relief asked for and no maps made (a level with none): drawn without it", lastEffect == 7 && !lastWithRelief && !lastWithHeight, lastEffect);
+
+	reliefPicturesMade = true;
+	NoDrawSeenYet();
+	AskedDrawWith(true, true, false);
+	Check("relief asked for and everything there: the relief shader and its layout, relief and the walk on", lastEffect == 9 && lastDeclaration == d3d.surfaceReliefDecl && lastWithRelief && lastWithHeight, lastEffect);
+	Check("the relief draw reads the normal map and the depth map through their smaller copies, as Direct3D 9 does", seenStageReadsCopies[1] && seenStageReadsCopies[2]);
+	Check("the relief draw gives the stages back: none reads smaller copies after", !stageReadsCopies[1] && !stageReadsCopies[2]);
+	Check("the relief draw leaves the card as it found it", SameCard(card, beforeDraw));
+
+	NoDrawSeenYet();
+	AskedDrawWith(true, false, false);
+	Check("relief with no walk: the relief shader, no walk, only the normal map reads smaller copies", lastEffect == 9 && lastWithRelief && !lastWithHeight && seenStageReadsCopies[1] && !seenStageReadsCopies[2]);
+
+	NoDrawSeenYet();
+	AskedDrawWith(false, true, false);
+	Check("a walk asked for without relief: the plain draw (a walk is a part of relief)", lastEffect == 7 && !lastWithRelief && !lastWithHeight && !seenStageReadsCopies[1] && !seenStageReadsCopies[2]);
+
+	NoDrawSeenYet();
+	AskedDrawWith(false, false, true);
+	Check("a draw backwards (to find where polygons tie) is a draw of the list backwards", lastBackwards && lastEffect == 7);
+
+	ReliefIsOn();
+	d3d.surfaceReliefEffect = kNullEffectID;
+	d3d.surfaceReliefDecl = NULL;
+	tangentsReady = false;
+	reliefPicturesMade = false;
 
 	// ---- the window is resized: the surface pictures are given back first, they share the distance picture
 	releaseOrder.clear();
@@ -806,7 +966,7 @@ int main()
 	Check("the end: every target given back", made.empty() && badReleases == 0 && releaseAlls == 1, (long long)made.size(), badReleases);
 	Check("the end: the list of normals and the shadow mask given back", normalsReleases == 1 && maskReleases == 1, normalsReleases, maskReleases);
 	Check("the end: there are no targets", GLSurfacePictures_DistanceTarget() == 0 && GLSurfacePictures_Target() == 0);
-	Check("the end: the log says how many draws it was asked for", LoggedLinesWith((std::to_string(drawsAsked) + " draws asked").c_str()) == 1 && LoggedLinesWith("0 drawn") == 1, drawsAsked, LoggedLinesWith("draws asked"));
+	Check("the end: the log says how many draws it was asked for", LoggedLinesWith((std::to_string(drawsAsked) + " draws asked, " + std::to_string(drawsDone) + " drawn").c_str()) == 1, drawsAsked, drawsDone);
 
 	printf("%d ok, %d failed\n", passed, failed);
 	return failed ? 1 : 0;

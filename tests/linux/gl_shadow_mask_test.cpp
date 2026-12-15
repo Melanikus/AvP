@@ -42,6 +42,11 @@ static int failed = 0;
 
 static void Check(const char *name, bool held, long long a = 0, long long b = 0)
 {
+	if (getenv("AVP_TEST_TRACE"))
+	{
+		printf("  %s  %s\n", held ? "ok    " : "FAILED", name);   // AVP_TEST_TRACE=1 says every check, so that a crash shows where it was
+	}
+
 	if (held)
 	{
 		passed++;
@@ -326,6 +331,8 @@ static int TryAMissingFunction()
 
 int main(int argc, char **argv)
 {
+	setvbuf(stdout, NULL, _IOLBF, 0);   // a line at a time, so that what a crash leaves is seen
+
 	if (argc > 1 && strcmp(argv[1], "missing") == 0)
 	{
 		return TryAMissingFunction();
