@@ -217,6 +217,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/frustum.cpp
 	3dc/hud_scale.cpp
 	3dc/level_log.cpp
+	3dc/logString.cpp
 	3dc/light_choice.cpp
 	3dc/map.cpp
 	3dc/mathline.cpp
@@ -343,7 +344,6 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/editor_sky_map.cpp
 	3dc/frame_timing.cpp
 	3dc/kshape.cpp
-	3dc/logString.cpp
 	3dc/one_pixel_picture.cpp
 	3dc/pixel_lights.cpp
 	3dc/render_compare.cpp
