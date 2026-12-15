@@ -22,8 +22,13 @@
 // text. A shader that doesn't compile or link is written to the log with its own text, and the draws that need it are refused: never a crash.
 //
 // THE GAPS, said here so they aren't forgotten. Stage 1 and above are bound for the shaders that read them (tallText's cloud), but nothing
-// draws into a picture yet (the light passes are held). Direct3D 9 puts a pixel's centre at its corner and OpenGL at its middle, so a picture
-// drawn pixel for pixel (the HUD) may sit half a pixel off; it is to be seen first, then fixed if it shows.
+// draws into a picture yet (the light passes are held).
+//
+// THE HALF PIXEL (added 2026-12-15, found by measuring, see FromDirect3D below). Direct3D 9 puts a pixel's centre at its corner and OpenGL at its
+// middle, so the same place on the screen lands half a pixel off, right and down, between the two. It showed as a crosshair that was gone at 640 x 480
+// (the HUD draws it 12 pixels wide from 13 of its picture's, and OpenGL's sample points step over the one row and column it is made of), and as the HUD's
+// edges and the stars' dots a few units off. Every vertex shader ends with FromDirect3D, which moves each corner by HalfPixel to put it where Direct3D's
+// pixel would be: 1 over the surface's width, and minus 1 over its height (OpenGL's rows go up). RenderGL_SetHalfPixelFor says which surface is drawn on.
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -49,6 +54,7 @@
 #include "frame_timing.h"
 #include "platform_gl.h"
 #include "render_gl_textures.h"  // each stage's picture and wrap
+#include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
 #include "render_tripwire.h"     // Headless
 
 #include <stdint.h>
@@ -119,6 +125,7 @@ static bool const theWindowIsShown = (Headless = false, true);
 	X(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation) \
 	X(PFNGLUNIFORM1IPROC, Uniform1i) \
 	X(PFNGLUNIFORM1FVPROC, Uniform1fv) \
+	X(PFNGLUNIFORM2FVPROC, Uniform2fv) \
 	X(PFNGLUNIFORM3FVPROC, Uniform3fv) \
 	X(PFNGLUNIFORM4FVPROC, Uniform4fv) \
 	X(PFNGLUNIFORMMATRIX4FVPROC, UniformMatrix4fv) \
@@ -599,10 +606,12 @@ namespace
 
 	const char *const kVertexHelpers =
 		"#version 330 core\n"
-		"// Given by the game's loader (render_gl.cpp): a place with Direct3D's depth, 0 to w, with OpenGL's, -w to w\n"
+		"// Given by the game's loader (render_gl.cpp): a place with Direct3D's depth, 0 to w, with OpenGL's, -w to w, and moved by half a pixel\n"
+		"// (HalfPixel, set by the loader for the surface being drawn on: Direct3D 9's pixel has its centre at its corner, OpenGL's at its middle)\n"
+		"uniform vec2 HalfPixel;\n"
 		"vec4 FromDirect3D(vec4 place)\n"
 		"{\n"
-		"\treturn vec4(place.x, place.y, 2.0 * place.z - place.w, place.w);\n"
+		"\treturn vec4(place.x + HalfPixel.x * place.w, place.y + HalfPixel.y * place.w, 2.0 * place.z - place.w, place.w);\n"
 		"}\n"
 		"#line 1\n";
 
@@ -1082,9 +1091,16 @@ namespace
 		uint32_t vertexSent;               // the shader's changes count when its numbers were last sent; a count it can't have at first
 		uint32_t pixelSent;
 		uint32_t stages;                   // bit N: the program reads stage N's picture (TexN)
+		GLint halfPixelPlace;              // where HalfPixel is in the program (-1: its vertex shader never calls FromDirect3D)
+		uint32_t halfPixelSent;            // the half pixel's version when it was last sent
 	};
 
 	std::vector<Program> programs;
+
+	// THE HALF PIXEL of the surface being drawn on (see the note at the top): 1 over its width, minus 1 over its height. The version goes up each time the
+	// numbers change, so a program sends them to the card only when it is behind. Before any surface is said, 0 and 0 move nothing.
+	float halfPixel[2] = { 0.0f, 0.0f };
+	uint32_t halfPixelVersion = 1;
 
 	// Forgets every program a shader is in, when the shader goes: another shader could be made at the same address
 	void ForgetProgramsWith(RendererThing *shader)
@@ -1139,6 +1155,8 @@ namespace
 		made.vertexSent = setVertexShader->changes - 1;
 		made.pixelSent = setPixelShader->changes - 1;
 		made.stages = 0;
+		made.halfPixelPlace = -1;
+		made.halfPixelSent = halfPixelVersion - 1;
 
 		if (made.program)
 		{
@@ -1164,6 +1182,7 @@ namespace
 				made.works = true;
 				made.vertexPlaces = PlacesOf(made.program, *setVertexShader);
 				made.pixelPlaces = PlacesOf(made.program, *setPixelShader);
+				made.halfPixelPlace = gl.GetUniformLocation(made.program, "HalfPixel");
 
 				// each stage's picture: TexN reads stage N
 				gl.UseProgram(made.program);
@@ -1267,6 +1286,16 @@ namespace
 		{
 			SendTheConstants(*program.pixel, program.pixelPlaces);
 			program.pixelSent = program.pixel->changes;
+		}
+
+		if (program.halfPixelSent != halfPixelVersion)
+		{
+			if (program.halfPixelPlace >= 0)
+			{
+				gl.Uniform2fv(program.halfPixelPlace, 1, halfPixel);
+			}
+
+			program.halfPixelSent = halfPixelVersion;
 		}
 
 		for (uint32_t stage = 0; stage < kMostStages; stage++)
@@ -1574,6 +1603,28 @@ bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex
 
 // ---- THE FRAME AND THE DRAWS (renderer.h) ----
 
+// Says which size of surface is being drawn on, so that FromDirect3D can put each corner where Direct3D 9's pixel would be (the note at the top: HalfPixel).
+// R_BeginScene says it for the window's own surface at the start of every frame. A picture of another size that something draws into (a framebuffer) has to
+// say its own size when it becomes the surface drawn on, and the window's again when the window comes back, or its draws move by the wrong amount. A size under
+// 1 in either way changes nothing.
+void RenderGL_SetHalfPixelFor(int width, int height)
+{
+	if (width < 1 || height < 1)
+	{
+		return;
+	}
+
+	float const across = 1.0f / (float)width;
+	float const down = -1.0f / (float)height;
+
+	if (across != halfPixel[0] || down != halfPixel[1])
+	{
+		halfPixel[0] = across;
+		halfPixel[1] = down;
+		halfPixelVersion++;
+	}
+}
+
 // A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
 bool R_BeginScene()
 {
@@ -1588,6 +1639,7 @@ bool R_BeginScene()
 	if (PlatformGL_Size(&width, &height) && width > 0 && height > 0)
 	{
 		gl.Viewport(0, 0, width, height);
+		RenderGL_SetHalfPixelFor(width, height);
 	}
 
 	gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
