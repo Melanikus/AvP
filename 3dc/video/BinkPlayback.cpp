@@ -43,6 +43,7 @@
 #include "console.h"
 #include <assert.h>
 #include "utilities.h"
+#include "spelled_path.h"
 #include "platform_time.h"
 
 static const int kAudioBufferSize  = 4096;
@@ -62,7 +63,14 @@ int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnl
 	_fileName = "d:/";
 	_fileName += fileName;
 #else
-	_fileName = fileName;
+	// The decoder opens the file itself, with a standard stream, and knows nothing of the game's name finder, so the name is spelled as the disk has it here (spelled_path.h:
+	// "fmvs/menubackground.bik" is "Menubackground.bik" on Steam's disk). A name the disk holds twice in different capitals is refused.
+	if (!SpelledPath(fileName, &_fileName))
+	{
+		_fileName = fileName;
+		Con_PrintError("can't open Bink file " + _fileName + ": the name is refused (a folder holds two names that differ only in capitals), or too long");
+		return FMV_INVALID_FILE;
+	}
 #endif
 
 	_isLooped = isLooped;
