@@ -24,6 +24,9 @@
 #ifndef GL_CLAMP_TO_EDGE
 #define GL_CLAMP_TO_EDGE 0x812F
 #endif
+#ifndef GL_TEXTURE_MAX_LEVEL   // OpenGL 1.2's: Windows' own GL/gl.h is 1.1
+#define GL_TEXTURE_MAX_LEVEL 0x813D
+#endif
 #ifndef GL_CONTEXT_PROFILE_MASK
 #define GL_CONTEXT_PROFILE_MASK 0x9126
 #define GL_CONTEXT_CORE_PROFILE_BIT 0x00000001
