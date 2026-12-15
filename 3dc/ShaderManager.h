@@ -34,16 +34,8 @@
 const shaderID_t kNullShaderID = -1;
 const effectID_t kNullEffectID = -1;
 
-// shader constant types
-enum SHADER_CONSTANT
-{
-	CONST_INT,
-	CONST_FLOAT,
-	CONST_VECTOR3,
-	CONST_VECTOR4,
-	CONST_MATRIX
-	// etc etc
-};
+// SHADER_CONSTANT, the shader constant types, is in renderer.h, which names it first (Modified 2026-12-15 for the AvP port: gcc refuses an enum named
+// before it is declared, which Visual C++ lets through)
 
 // class version of above
 class VertexShaderPool

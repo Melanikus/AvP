@@ -40,6 +40,9 @@
 //   the level editor's 3D view: R_SetEditorMainViewport refuses a box starting left of or above the window
 // Modified 2026-12-15 for the AvP port:
 //   takes only the renderer's names for its things (d3d9_handles.h), not all of Direct3D 9 (d3_func.h)
+//   TextureUsage, TextureLock (from TextureManager.h) and SHADER_CONSTANT (from ShaderManager.h) are declared here, before the functions that
+//   name them: gcc refuses an enum named before it is declared, which Visual C++ lets through
+//   with no renderer picked for Direct3D 9, the build picks the renderer that draws nothing (USE_NULL_RENDERER, render_null_handles.h)
 
 #ifndef _renderer_h_
 #define _renderer_h_
@@ -48,6 +51,36 @@
 #include <string>
 #include <vector>
 #include "renderStates.h"
+
+// What a picture is for, which decides where it lives (TextureManager.h keeps the pictures)
+enum TextureUsage
+{
+	TextureUsage_Normal,
+	TextureUsage_Dynamic,
+
+	// A PICTURE DRAWN INTO ON THE CARD (added 2026-11-23 for the level editor's live picker panes, R-INT-16; see TextureManager.h's notes): 32 bits a pixel only, it
+	// lives on the card alone, so it is released for a reset of the device and made again after, as a Dynamic one is, and it is never locked (the card
+	// draws into it; nothing is written into it from here)
+	TextureUsage_RenderTarget
+};
+
+// How a picture is opened for writing: keeping what it had, or throwing it away (faster, for one written whole)
+enum TextureLock
+{
+	TextureLock_Normal,
+	TextureLock_Discard
+};
+
+// shader constant types (ShaderManager.h keeps the shaders)
+enum SHADER_CONSTANT
+{
+	CONST_INT,
+	CONST_FLOAT,
+	CONST_VECTOR3,
+	CONST_VECTOR4,
+	CONST_MATRIX
+	// etc etc
+};
 
 enum R_USAGE
 {
@@ -446,6 +479,11 @@ char*    R_GetDeviceName();
 // port: this took in all of d3_func.h, so every includer took in Direct3D 9 too.)
 #ifdef USE_D3D9
 	#include <../win32/d3d9_handles.h>
+#endif
+
+// The renderer that draws nothing, for the headless game on any system (Added 2026-12-15 for the AvP port)
+#ifdef USE_NULL_RENDERER
+	#include "render_null_handles.h"
 #endif
 
 #ifdef USE_OPENGL

@@ -2,6 +2,7 @@
 //   HUD_FollowTheScreen and HUDScaleFactor are here, for hud.cpp (HUD-SCALE-1). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
 #include "langenum.h"
 #include "TextureManager.h"
+#include "huddefs.h"   // GUNSIGHT_SHAPE (Modified 2026-12-15 for the AvP port: gcc refuses an enum named before it is declared, which Visual C++ lets through)
 extern void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, uint32_t colour, enum FILTERING_MODE_ID filteringType);
 
 extern int TransparencyLevelOfHUD;
