@@ -105,8 +105,8 @@ target_compile_definitions(avp_portable PRIVATE NDEBUG USE_OPENAL USE_NULL_RENDE
 target_compile_options(avp_portable PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT})
 
 if(AVP_EXTRA_COMPILE_FLAGS)
-	separate_arguments(AVP_EXTRA_FLAGS_LIST UNIX_COMMAND "${AVP_EXTRA_COMPILE_FLAGS}")
-	target_compile_options(avp_portable PRIVATE ${AVP_EXTRA_FLAGS_LIST})
+	# For C++ files only: what is tried out this way (a force-included header) is written in C++, and the one C file (md5.c) can't read it
+	target_compile_options(avp_portable PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:${AVP_EXTRA_COMPILE_FLAGS}>")
 endif()
 
 # Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.

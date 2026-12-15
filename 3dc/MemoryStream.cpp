@@ -24,6 +24,7 @@
 
 #include "MemoryStream.h"
 #include <stdlib.h>
+#include "platform_bytes.h"   // _byteswap_ushort, _byteswap_ulong and _byteswap_uint64 on every system (Modified 2026-12-15 for the AvP port)
 #include <cstring>
 #include <algorithm>
 

@@ -15,6 +15,7 @@
 /* Includes ********************************************************/
 
 #include "3dc.h"
+#include "platform_debug.h"   // Platform_DebugText, where this file called OutputDebugString (Modified 2026-12-15 for the AvP port)
 #include "scstring.hpp"
 
 #include "strutil.h"	
@@ -836,7 +837,7 @@ SCString :: SCString
 	{
 		AllocatedSize = (size_t) (List_ProjChar . size() + 1) * sizeof(ProjChar);
 
-		OutputDebugString("creating pProjCh_Val\n");
+		Platform_DebugText("creating pProjCh_Val\n");
 		pProjCh_Val = new ProjChar[	AllocatedSize ];
 		GLOBALASSERT( pProjCh_Val );
 

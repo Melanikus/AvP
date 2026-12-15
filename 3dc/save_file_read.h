@@ -19,7 +19,7 @@
 #ifndef SAVE_FILE_READ_H
 #define SAVE_FILE_READ_H
 
-#include <windows.h>
+#include "os_header.h"
 #include <stdio.h>
 #include <string>
 

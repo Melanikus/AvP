@@ -1,7 +1,7 @@
 // The list's key from its certificate (net_server_key.h says why only the key). Written 2026-11-10 by Melanikus for the AvP port (#175).
 
 #define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#include "os_header.h"
 #include <wincrypt.h>
 
 #include <string.h>

@@ -10,6 +10,7 @@
 	Source file for Player Movement ...
 ----------------------------------------------------*/
 #include "3dc.h"
+#include "platform_debug.h"   // Platform_DebugText, where this file called OutputDebugString (Modified 2026-12-15 for the AvP port)
 #include "hudson.h"
 #include "inline.h"
 #include "module.h"
@@ -452,7 +453,7 @@ void ExecuteFreeMovement(STRATEGYBLOCK* sbPtr)
 /*
 		char buf[100];
 		sprintf(buf, "Turn increment: %d, turnSpeed: %d, preTurnSpeed: %d\n", playerStatusPtr->Mvt_TurnIncrement, turnSpeed, preTurnSpeed);
-		OutputDebugString(buf);
+		Platform_DebugText(buf);
 */		
 		if (MIRROR_CHEATMODE)
 		{
@@ -469,7 +470,7 @@ void ExecuteFreeMovement(STRATEGYBLOCK* sbPtr)
 
 				char buf[100];
 				sprintf(buf, "PitchIncremen: %d\n", playerStatusPtr->Mvt_PitchIncrement);
-				OutputDebugString(buf);
+				Platform_DebugText(buf);
 			}
 		}
 		

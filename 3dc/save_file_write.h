@@ -13,7 +13,7 @@
 #ifndef SAVE_FILE_WRITE_H
 #define SAVE_FILE_WRITE_H
 
-#include <windows.h>
+#include "os_header.h"
 #include <string>
 
 #include "plain_write.h"

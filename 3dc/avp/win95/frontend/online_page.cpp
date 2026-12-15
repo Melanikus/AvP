@@ -15,7 +15,7 @@
 #include "server_yes_page.h"    // the yes page, opened for one line
 #include "online_page.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include <stdio.h>
 #include <string.h>
 

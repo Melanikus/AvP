@@ -45,7 +45,7 @@
 #ifndef PLAIN_WRITE_H
 #define PLAIN_WRITE_H
 
-#include <windows.h>
+#include "os_header.h"
 #ifdef _WIN32
 // _open_osfhandle and _close: the C library's <io.h> says them by including <corecrt_io.h>, which is included here by its own name,
 // because the game has an io.h of its own (3dc/win95/io.h) that comes first on the include path and hides the C library's

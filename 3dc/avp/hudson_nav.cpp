@@ -80,7 +80,7 @@
 #include <string.h>
 #include <string>
 #include <vector>
-#include <windows.h>
+#include "os_header.h"
 #include <process.h>
 #include <mmsystem.h>
 #include "platform_time.h"

@@ -3,7 +3,7 @@
 
 #include "net_close.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include "platform_time.h"
 
 // A connection part of the way through closing: told to close once its messages have been heard, saying goodbye and waiting for

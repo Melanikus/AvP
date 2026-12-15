@@ -20,6 +20,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/FileStream.cpp
 	3dc/MemoryStream.cpp
 	3dc/MurmurHash3.cpp
+	3dc/MusicPlayer.cpp
 	3dc/RimLoader.cpp
 	3dc/RingBuffer.cpp
 	3dc/avp/ai_sight.cpp
@@ -175,6 +176,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/frontend/host_page.cpp
 	3dc/avp/win95/frontend/menu_data.cpp
 	3dc/avp/win95/frontend/mp_config.cpp
+	3dc/avp/win95/frontend/online_page.cpp
 	3dc/avp/win95/frontend/online_screens.cpp
 	3dc/avp/win95/frontend/server_yes_page.cpp
 	3dc/avp/win95/frontend/user_profile.cpp
@@ -199,6 +201,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/npcsetup.cpp
 	3dc/avp/win95/object_setup.cpp
 	3dc/avp/win95/openal_audio.cpp
+	3dc/avp/win95/openal_stream.cpp
 	3dc/avp/win95/path_chunk.cpp
 	3dc/avp/win95/platsup.cpp
 	3dc/avp/win95/pldghost.cpp
@@ -208,6 +211,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/system.cpp
 	3dc/avp/win95/user_io.cpp
 	3dc/avp/win95/vision.cpp
+	3dc/build_identity.cpp
 	3dc/debug_view.cpp
 	3dc/device_reset_hooks.cpp
 	3dc/fail.cpp
@@ -216,7 +220,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/frustum.cpp
 	3dc/hud_scale.cpp
 	3dc/level_log.cpp
-	3dc/logString.cpp
 	3dc/light_choice.cpp
 	3dc/map.cpp
 	3dc/mathline.cpp
@@ -226,6 +229,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/morph.cpp
 	3dc/mslhand.cpp
 	3dc/music_tracks.cpp
+	3dc/net_close.cpp
 	3dc/net_handshake_a.cpp
 	3dc/net_host.cpp
 	3dc/net_pq_native.cpp
@@ -233,10 +237,12 @@ set(AVP_SOURCES_PORTABLE
 	3dc/object.cpp
 	3dc/pixel_look.cpp
 	3dc/planet_picture.cpp
+	3dc/pq_key_exchange.cpp
 	3dc/pq_signature_check.cpp
 	3dc/relay_auto.cpp
 	3dc/relay_list_text.cpp
 	3dc/servers_cfg.cpp
+	3dc/servers_cfg_file.cpp
 	3dc/servers_trust.cpp
 	3dc/shoulder_lamp.cpp
 	3dc/shpanim.cpp
@@ -272,6 +278,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/enum_chunk.cpp
 	3dc/win95/enumsch.cpp
 	3dc/win95/environment_chunk.cpp
+	3dc/win95/game_folder.cpp
 	3dc/win95/hierarchy_chunk.cpp
 	3dc/win95/huffman.cpp
 	3dc/win95/list_tem.cpp
@@ -282,31 +289,24 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/videomodes.cpp
 	3dc/win95/win_func.cpp
 	3dc/window_slot.cpp
+	3dc/window_slot_game.cpp
+	win32/platform_debug_win32.cpp
 )
 
 set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/FmvPlayback.cpp
-	3dc/MusicPlayer.cpp
 	3dc/avp/hudson_nav.cpp
 	3dc/avp/hudson_video_writer.cpp
 	3dc/avp/win95/frontend/custom_maps.cpp
-	3dc/avp/win95/frontend/online_page.cpp
 	3dc/avp/win95/mousecentreing.cpp
 	3dc/avp/win95/win_proj.cpp
-	3dc/avp/win95/openal_stream.cpp
-	3dc/build_identity.cpp
-	3dc/net_close.cpp
 	3dc/net_crypto_cng.cpp
 	3dc/net_server_key.cpp
-	3dc/pq_key_exchange.cpp
 	3dc/relay_list.cpp
-	3dc/servers_cfg_file.cpp
 	3dc/servers_yes_store.cpp
 	3dc/utilities.cpp
 	3dc/win95/avp_string.cpp
-	3dc/win95/game_folder.cpp
 	3dc/win95/our_mem.cpp
-	3dc/window_slot_game.cpp
 	win32/di_func.cpp
 	win32/platform_time_win32.cpp
 )
@@ -344,6 +344,7 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/editor_sky_map.cpp
 	3dc/frame_timing.cpp
 	3dc/kshape.cpp
+	3dc/logString.cpp
 	3dc/one_pixel_picture.cpp
 	3dc/pixel_lights.cpp
 	3dc/render_compare.cpp
@@ -375,6 +376,7 @@ set(AVP_SOURCES_RENDERER_D3D
 
 set(AVP_SOURCES_POSIX
 	posix/os_compat_posix.cpp
+	posix/platform_debug_posix.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_start_posix.cpp
 	posix/platform_time_posix.cpp

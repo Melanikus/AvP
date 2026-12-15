@@ -34,7 +34,7 @@
 #include <vector>
 #include <string.h>
 #include <assert.h>
-#include <windows.h>
+#include "os_header.h"
 #include "platform_time.h"
 
 // How long the stream's thread waits before it looks again: a sixtieth of a second

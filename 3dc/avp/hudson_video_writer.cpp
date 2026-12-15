@@ -9,7 +9,7 @@
 #include "hudson_video_writer.h"
 #include "hudson_video.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include <process.h>
 #include <stdio.h>
 #include <stdlib.h>
