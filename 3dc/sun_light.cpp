@@ -23,6 +23,7 @@
 // (HavePicture, MakePicture), and any other's through sun_pictures.h. What draws the sky itself (the bodies of a star system, a second sun's
 // shadows, the aurora, the ships, the nebula from a ship, and SunLight_Draw, which draws them with the sun's pass) is drawn with Direct3D 9
 // only, for now: those parts are under USE_D3D9, and with any other renderer they are not drawn yet (d3d_render.cpp says the same of its own).
+// Whether the nebula from a ship is drawn now is asked the same way with every renderer (SunLight_NebulaNow), so another renderer can draw it.
 
 #include "sun_light.h"
 #include "sun_light_quiet.h"
@@ -1700,6 +1701,24 @@ void SunLight_SetSystem(const StarSystem::System *system)
 			}
 		}
 	}
+}
+
+// Whether the nebula from a ship is drawn now, with any renderer (sun_light.h; added 2026-12-15 for the AvP port). SunLight_DrawTheNebula,
+// below, asks the same with Direct3D 9 in its own words, left as they were so that the Direct3D 9 program's code does not change: a change
+// to the one is a change to the other
+bool SunLight_NebulaNow(unsigned int *globeSeed)
+{
+	if (!systemOn || HomeShipNow() < 0)
+	{
+		return false;
+	}
+
+	if (globeSeed)
+	{
+		*globeSeed = StarSystem::GlobeSeedOf(systemNow);
+	}
+
+	return true;
 }
 
 #ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (at the top)

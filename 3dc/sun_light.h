@@ -2407,6 +2407,10 @@ const char *SunLight_HomeShipName();
 // sky's backdrop, behind everything, its colours only. True when drawn: then it is the sky's stars, and the game's own starfield is not drawn
 // over it (d3d_render.cpp D3D_DrawBackdrop). False with no ship home, no system, or a globe that couldn't be drawn: the sky as it was
 bool SunLight_DrawTheNebula(IDirect3DDevice9 *device);
+// WHETHER THE NEBULA FROM A SHIP IS DRAWN NOW, with any renderer (added 2026-12-15 for the AvP port, so that a renderer other than Direct3D 9
+// can draw it): true with a star system on and a ship as the map's home, and then *globeSeed (when not null) is the system's globe
+// (StarSystem::GlobeSeedOf), the one Sky Map draws. False otherwise, and *globeSeed is left as it was. SunLight_DrawTheNebula asks the same
+bool SunLight_NebulaNow(unsigned int *globeSeed);
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether every star of the system but the sun lights
 // the map, whether the second sun casts its own shadows (when it doesn't, it gives the soft light of the stars after it), and how many times
 // as strongly they light it, 1 to 100 (anything else, or a number that isn't one, is 1). All three as they start unless second_sun.h's
