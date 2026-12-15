@@ -47,12 +47,12 @@ void ShadowMarks_DimWorld(uint32_t colour);
 // Puts back every setting Begin kept.
 void ShadowMarks_End();
 
-// THE PICTURES' WAY: NOT DRAWN YET. With a card that can draw the surface pictures, Direct3D 9's pass takes the chosen lights out of the game's
-// own lighting and adds them per pixel instead, each one less what its shadows block. The three calls below are the places that way's light
-// pass goes with any other renderer, each named for the Direct3D 9 call it stands in for. They are empty until the renderer can draw into
-// pictures: ShadowMarks_PicturesCanRun says no until then, so no light leaves the game's own lighting and the other two are never reached.
+// THE PICTURES' WAY. With a card that can draw the surface pictures, Direct3D 9's pass takes the chosen lights out of the game's own lighting
+// and adds them per pixel instead, each one less what its shadows block. The three calls below are the places that way's light pass goes with
+// any other renderer, each named for the Direct3D 9 call it stands in for. OpenGL draws them once its surface pictures are made, with no
+// shadows' mask yet (render_gl_shadows.cpp says what that leaves out); the game with no screen never does.
 
-// Can this renderer add the lights per pixel now? (ToyPicturesCanRun's place.) No, for now, with every renderer.
+// Can this renderer add the lights per pixel now? (ToyPicturesCanRun's place.) Not before its surface pictures are made; never with no screen.
 bool ShadowMarks_PicturesCanRun();
 
 // Adds up all the lights at each pixel, once a frame, before any light reads that total (PixelLights_DrawTotal's place). lights is the frame's
@@ -62,5 +62,32 @@ float ShadowMarks_LightTotal(const float *lights, int count, const LightReachBox
 
 // Adds one light added per pixel to the picture, in the part of the screen it reaches, less what its shadows block (ToyAddLight's place).
 void ShadowMarks_AddLight(const float *light, const LightReachBox &reach);
+
+// THE MASK ROUTE (added 2026-12-15 for the AvP port). With the surface pictures drawn, Direct3D 9's pass does not darken the screen by a flat share for each light's shadow: it adds, for
+// each shadow, that light's share of all the light there to a MASK (a picture, one number for each pixel: how much of the light that reaches it is blocked), softens the mask and multiplies it into
+// the screen. A light added per pixel has a mask of its own, painted white where its shadow is. The calls below are the places of that, each named for the Direct3D 9 call it stands in for.
+// The order on a frame that has the pictures:
+//   ShadowMarks_MaskBegin
+//   for each light the game lights: ShadowMarks_Mark, then ShadowMarks_MaskAddShare   (instead of ShadowMarks_DarkenMarked)
+//   ShadowMarks_MaskApply
+//   ShadowMarks_DimWorld
+//   for each light added per pixel: ShadowMarks_MaskDrawInto(true), ShadowMarks_Mark, ShadowMarks_MaskPaintFlare, ShadowMarks_MaskDrawInto(false), ShadowMarks_AddLight   (AddLight reads the mask)
+//   ShadowMarks_End
+
+// Makes the mask ready (the world's depth and stencil in it, nothing blocked) and the picture drawn into from now on (ToyShadows_Draw clearing toyMaskSurface). False when this renderer can't: the
+// pass then takes the flat route, with no mask.
+bool ShadowMarks_MaskBegin();
+
+// The picture the next calls draw into: the mask (true; the prisms are marked in ITS stencil) or the screen (false).
+void ShadowMarks_MaskDrawInto(bool mask);
+
+// The stencil now marks the pixels light can't reach: adds the light's share of all the light there to the mask, in reach (ToyShadeLevel's place). strength is 1 for an ordinary shadow.
+void ShadowMarks_MaskAddShare(const float *light, float strength, const LightReachBox &reach);
+
+// Paints the pixels the stencil marked white in the mask, in reach (ToyPaintFlareMask's place): amount of full white, on top of what is there when addToMask, else on an emptied mask.
+void ShadowMarks_MaskPaintFlare(bool addToMask, float amount, const LightReachBox &reach);
+
+// Softens the mask and multiplies it into the screen, or shows it alone (ToyApplySoftenedMask's place). darkness is how much of a pixel goes when all its light is blocked, 0 to 1.
+void ShadowMarks_MaskApply(bool showMaskAlone, float darkness);
 
 #endif

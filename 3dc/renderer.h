@@ -136,6 +136,11 @@ bool R_ReleaseVertexBuffer (class VertexBuffer &vertexBuffer);
 bool R_LockVertexBuffer    (class VertexBuffer &vertexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, void **data, enum R_USAGE usage);
 bool R_UnlockVertexBuffer  (class VertexBuffer &vertexBuffer);
 bool R_SetVertexBuffer     (class VertexBuffer &vertexBuffer);
+#ifndef USE_D3D9
+// Direct3D 9's SetStreamSource(stream, buffer, 0, stride) for the second and third stream (1 and 2) of a vertex declaration: the surface pictures' normals (stream 1) and tangents
+// (stream 2). NULL takes the stream off. False for any other stream. Direct3D 9's game code makes the call itself (surface_normals.cpp), so only the other renderers have this.
+bool R_SetVertexStream     (uint32_t stream, class VertexBuffer *vertexBuffer);
+#endif
 bool R_DrawPrimitive       (uint32_t numPrimitives);
 //bool R_DrawIndexedPrimitive(uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives);
 bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives);

@@ -221,7 +221,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	char *uncompressedData = NULL;
 	DWORD file_size;
 	DWORD file_size_from_file;
-	unsigned long bytes_read;
+	DWORD bytes_read;
 	char * buffer;
 	char * buffer_ptr;
 	char id_buffer[9];
