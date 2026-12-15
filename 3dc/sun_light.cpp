@@ -735,7 +735,7 @@ static bool AirAskedByLaunchWords()
 	return false;
 }
 static float skyLook[SunSums::kSkyLookNumbers] = { 0 };
-// for the proof's probe (SunLight_StarLookWords): the star's own colour with its strength, before any air takes from it, and the light on the map the last
+// for the test probe (SunLight_StarLookWords): the star's own colour with its strength, before any air takes from it, and the light on the map the last
 // frame gave (lightSun.psh c5 to c7)
 static float probeOwnStar[3] = { 0 };
 static float probeMapLight[3] = { 0 };

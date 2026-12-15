@@ -2325,7 +2325,8 @@ char const *SunLight_StarsOutWords();
 
 // A TEST PROBE (added 2026-12-14): the lattice numbers the last frame gave the sun pass for the star it draws, in words: how thick the
 // lattice round it is, and what its cargo does besides its colour (iridescence, sparkle, the colour changing across the sky), then the colour
-// of its disc and of its glow, which a lattice dims. The first four are 0 with no lattice
+// of its disc and of its glow, which a lattice dims. The first four are 0 with no lattice. Then, in whole hundredths: the star's own colour
+// before any air, the disc and the glow again, the light the map was given, and the share of the stars the air lets through
 char const *SunLight_StarLookWords();
 
 // A TEST PROBE (added 2026-12-14): a level's ships in the sky, in words: each one's name, where it is drawn (bearing and height in
