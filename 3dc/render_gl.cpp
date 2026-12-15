@@ -52,6 +52,7 @@
 #include "console.h"
 #include "logstring.h"
 #include "frame_timing.h"
+#include "render_seam.h"         // RenderSeam_ScreenBeforeItsShown: the picture at a frame, taken before the frame is shown
 #include "platform_gl.h"
 #include "render_gl_textures.h"  // each stage's picture and wrap
 #include "render_gl_passes.h"    // the registers and the stages a pass sets itself
@@ -2379,6 +2380,8 @@ bool InitialiseDirect3D()
 // A frame is finished: it is shown, and its timing goes on
 void FlipBuffers()
 {
+	// The picture asked for at a frame (-renderscreenat, -renderscreenevery), taken at the moment Direct3D's FlipBuffers takes it: the back buffer is the finished frame only until the buffers swap
+	RenderSeam_ScreenBeforeItsShown();
 	PlatformGL_SwapBuffers();
 	FrameTiming_FrameShown();
 }

@@ -13,6 +13,7 @@
 #define HUDSON_H
 
 #include <stddef.h>
+#include <string>
 
 struct vectorch;
 struct matrixch;
@@ -140,6 +141,9 @@ void Hudson_TakePictureIfDue();
 bool Hudson_LampCompareIsDue();
 void Hudson_SaveLampCompareScreen(const char *stage);
 void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface);
+
+// What is on the screen now, in a PNG file at this path (the whole path, its folder already made). True when it was saved. For the picture at a frame (render_gl_compare.cpp).
+bool Hudson_SaveScreenTo(std::string const &path);
 
 // Which marine level this run is for. Only asked once the run's been checked.
 int Hudson_MarineEpisode();

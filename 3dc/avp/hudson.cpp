@@ -5759,6 +5759,12 @@ static bool SaveTheScreen(std::string const &path)
 }
 #endif
 
+// The same save, for a caller outside this file: the OpenGL renderer's picture at a frame (-renderscreenat, render_gl_compare.cpp)
+bool Hudson_SaveScreenTo(std::string const &path)
+{
+	return SaveTheScreen(path);
+}
+
 bool Hudson_CustomMapHasEnded()
 {
 	return HudsonRunIsOn && plan.customMap[0] && AvP.LevelCompleted;

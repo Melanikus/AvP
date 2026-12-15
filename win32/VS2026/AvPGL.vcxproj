@@ -521,6 +521,7 @@
     <ClCompile Include="..\..\3dc\render_frustum.cpp" />
     <ClCompile Include="..\..\3dc\render_gl.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_card.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_compare.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_fall.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_rain.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_screen.cpp" />
