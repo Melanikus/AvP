@@ -182,11 +182,13 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/cheat_codes.cpp
 	3dc/avp/win95/d3d_hud.cpp
 	3dc/avp/win95/frontend/coop_menu.cpp
+	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/frontend/env_info.cpp
 	3dc/avp/win95/frontend/host_page.cpp
 	3dc/avp/win95/frontend/intro.cpp
 	3dc/avp/win95/frontend/menu_data.cpp
 	3dc/avp/win95/frontend/menu_gfx.cpp
+	3dc/avp/win95/frontend/menus.cpp
 	3dc/avp/win95/frontend/mp_config.cpp
 	3dc/avp/win95/frontend/online_page.cpp
 	3dc/avp/win95/frontend/online_screens.cpp
@@ -321,7 +323,6 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/FmvPlayback.cpp
 	3dc/MusicPlayer.cpp
 	3dc/avp/hudson_video_writer.cpp
-	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/mousecentreing.cpp
 	3dc/avp/win95/openal_stream.cpp
 	3dc/avp/win95/win_proj.cpp
@@ -346,7 +347,6 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/VertexBuffer.cpp
 	3dc/VertexDeclaration.cpp
 	3dc/avp/mark_key.cpp
-	3dc/avp/win95/frontend/menus.cpp
 	3dc/d3d_render.cpp
 	3dc/editor_sky_map.cpp
 	3dc/kshape.cpp
