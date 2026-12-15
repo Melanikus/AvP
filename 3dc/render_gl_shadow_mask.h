@@ -32,4 +32,29 @@ GLTargetId GLShadowMask_Target();
 // Gives it back (and forgets it)
 void GLShadowMask_Release();
 
+// How much of full white a flare's mask paints, 0 to 255, from the amount the game gives (0 to 1 of full white). It is rounded up, so that every position of a flare together reach all the way. The amount
+// is the game's own sum on a light's numbers (a flare of no range can make 0 / 0), so it can be anything: below 0, or not a number at all, paints nothing; above 1 paints all of it.
+inline uint32_t GLShadowMask_FlareGrey(float amount)
+{
+	if (!(amount > 0.0f))   // also a number that is not a number: every comparison with it is false
+	{
+		return 0;
+	}
+
+	if (amount >= 1.0f)
+	{
+		return 255;
+	}
+
+	float const scaled = amount * 255.0f;
+	uint32_t grey = (uint32_t)scaled;
+
+	if ((float)grey < scaled)
+	{
+		grey++;
+	}
+
+	return grey > 255 ? 255 : grey;
+}
+
 #endif   // RENDER_GL_SHADOW_MASK_H
