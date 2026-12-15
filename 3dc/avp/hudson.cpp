@@ -3693,7 +3693,10 @@ static void StartThisView(STRATEGYBLOCK *marine)
 
 // plotfilm= with no wall=: he has settled where the level put him, and now goes in front of the level's film screen and settles again, facing it. It is done now and not when he is made because Area52's start
 // moves (he was carried 7.4 m in the first 5 seconds of a run), and the friendly marines riding with it kept turning him away from where he was told to look. By now the ride has stopped, and the objects round
-// him are awake and where they stay. He is put at the screen's middle height, as wall= starts him: he falls to the floor from there.
+// him are awake and where they stay. He is put on the floor in front of the screen (Hudson_SiegePutOnTheFloor, which looks straight down from a metre and a half above the screen's middle): a marine put
+// down in the air stays there (the first run of this did, with the camera four metres above the floor and the screen's middle at his feet in the line of sight's end).
+static bool Hudson_SiegePutOnTheFloor(VECTORCH *place, STRATEGYBLOCK *me);
+
 static void Hudson_GoInFrontOfTheFilmScreen(STRATEGYBLOCK *marine)
 {
 	VECTORCH where = marine->DynPtr->Position;
@@ -3701,6 +3704,13 @@ static void Hudson_GoInFrontOfTheFilmScreen(STRATEGYBLOCK *marine)
 	if (!Hudson_StandInFrontOfTheFilmScreen(&where))
 	{
 		EndTheLevel("plotfilm= found no film screen to stand in front of: the log says why", kHudsonExitNoSuchWall);
+		return;
+	}
+
+	if (!Hudson_SiegePutOnTheFloor(&where, marine))
+	{
+		LogString("hudson: plotfilm=: no floor was found under the place in front of the film screen (or that room is asleep), so he can't stand there");
+		EndTheLevel("plotfilm= found no floor in front of the film screen", kHudsonExitNoSuchWall);
 		return;
 	}
 
