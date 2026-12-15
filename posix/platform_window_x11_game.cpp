@@ -306,8 +306,8 @@ namespace
 		char line[640];
 
 		snprintf(line, sizeof(line), "input (%s): X11 sent this window %lu events: key down %lu, key up %lu, button down %lu, button up %lu, motion %lu, focus in %lu, focus out %lu, pointer in %lu, pointer out %lu, mapped %lu, "
-			"exposed %lu, configured %lu, messages %lu, other %lu; it asked for the keyboard %lu times; of the key downs %lu reached a key of the game's and %lu had none, %lu button downs reached a button; the game's own flag bActive is %s; %s",
-			when, c.total, c.keyPress, c.keyRelease, c.buttonPress, c.buttonRelease, c.motion, c.focusIn, c.focusOut, c.enter, c.leave, c.map, c.expose, c.configure, c.clientMessage, c.other + c.unmap + c.destroy, c.focusAsked,
+			"exposed %lu, configured %lu, messages %lu, other %lu; of the key downs %lu reached a key of the game's and %lu had none, %lu button downs reached a button; the game's own flag bActive is %s; %s",
+			when, c.total, c.keyPress, c.keyRelease, c.buttonPress, c.buttonRelease, c.motion, c.focusIn, c.focusOut, c.enter, c.leave, c.map, c.expose, c.configure, c.clientMessage, c.other + c.unmap + c.destroy,
 			keysDown, keysLeftOut, buttonsDown, bActive ? "true" : "false", X11Window_FocusWords());
 		LogString(line);
 		fprintf(stderr, "[window] %s\n", line);

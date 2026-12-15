@@ -42,6 +42,10 @@ int DIV_FIXED(int a, int b)
 	return (int)(((long long)a << 16) / b);
 }
 
+// io.cpp's flag: any key is down this frame. The keyboard read sets it (win32/di_func.cpp does on Windows), and the intro screens (intro.cpp) and the intro film (PlayFMV) skip on it. It was never set on
+// Linux until 2026-12-15, and nothing here looked: a person at a shown window could press nothing in the intro. The checks below are the ones that would have said so.
+bool GotAnyKey = false;
+
 extern void DirectReadKeyboard(void);
 extern void DirectReadMouse(void);
 extern bool GotMouse;
@@ -159,13 +163,17 @@ int main()
 	Check("A down: KeyboardInput[KEY_A]", KeyboardInput[KEY_A] == TRUE);
 	Check("A down: debounced the first frame", DebouncedKeyboardInput[KEY_A] == 1);
 	Check("A down: DebouncedGotAnyKey the first frame", DebouncedGotAnyKey);
+	Check("A down: the game's GotAnyKey (what the intro screens and the intro film skip on)", GotAnyKey);
+	Check("A down: the intro film's own test, GotAnyKey && DebouncedGotAnyKey, is true on the frame a key goes down", GotAnyKey && DebouncedGotAnyKey);
 	DirectReadKeyboard();
 	Check("A still down: still held", KeyboardInput[KEY_A] == TRUE);
 	Check("A still down: not debounced the second frame", DebouncedKeyboardInput[KEY_A] == 0);
 	Check("A still down: DebouncedGotAnyKey is only the first frame", !DebouncedGotAnyKey);
+	Check("A still down: GotAnyKey is true all the time a key is held (the intro screens wait on it)", GotAnyKey);
 	KeyUp(30);
 	DirectReadKeyboard();
 	Check("A let go: not held", KeyboardInput[KEY_A] == FALSE);
+	Check("A let go: GotAnyKey is false again", !GotAnyKey);
 
 	// two keys; no other key is set
 	KeyDown(30);
@@ -187,7 +195,7 @@ int main()
 	KeyDown(66);
 	DirectReadKeyboard();
 	Check("F8 down: it is held", KeyboardInput[KEY_F8] == TRUE);
-	Check("F8 down: it is not 'any key'", !DebouncedGotAnyKey);
+	Check("F8 down: it is not 'any key'", !DebouncedGotAnyKey && !GotAnyKey);
 	IngameKeyboardInput_ClearBuffer();
 
 	// caps lock is two keys
@@ -246,7 +254,7 @@ int main()
 	DirectReadKeyboard();
 	Check("buttons 1, 2, 3 and 8: the game's left, middle, right and fourth mouse keys",
 		KeyboardInput[KEY_LMOUSE] && KeyboardInput[KEY_MMOUSE] && KeyboardInput[KEY_RMOUSE] && KeyboardInput[KEY_MOUSEBUTTON4]);
-	Check("a button down is 'any key'", DebouncedGotAnyKey);
+	Check("a button down is 'any key'", DebouncedGotAnyKey && GotAnyKey);
 	X11Input_Button(8, false);
 	X11Input_Button(9, true);
 	DirectReadKeyboard();
@@ -273,7 +281,7 @@ int main()
 	// ---- the wheel: a key for the frame it was turned in
 	MouseWheelStatus = 1;
 	DirectReadKeyboard();
-	Check("wheel up: KEY_MOUSEWHEELUP, and 'any key'", KeyboardInput[KEY_MOUSEWHEELUP] && !KeyboardInput[KEY_MOUSEWHEELDOWN] && DebouncedGotAnyKey);
+	Check("wheel up: KEY_MOUSEWHEELUP, and 'any key'", KeyboardInput[KEY_MOUSEWHEELUP] && !KeyboardInput[KEY_MOUSEWHEELDOWN] && DebouncedGotAnyKey && GotAnyKey);
 	MouseWheelStatus = -1;
 	DirectReadKeyboard();
 	Check("wheel down: KEY_MOUSEWHEELDOWN", KeyboardInput[KEY_MOUSEWHEELDOWN] && !KeyboardInput[KEY_MOUSEWHEELUP]);
@@ -293,7 +301,7 @@ int main()
 			left += (KeyboardInput[i] || DebouncedKeyboardInput[i]) ? 1 : 0;
 		}
 
-		Check("IngameKeyboardInput_ClearBuffer: no key held and none debounced", left == 0 && !DebouncedGotAnyKey, left);
+		Check("IngameKeyboardInput_ClearBuffer: no key held and none debounced", left == 0 && !DebouncedGotAnyKey && !GotAnyKey, left);
 	}
 
 	DirectReadKeyboard();

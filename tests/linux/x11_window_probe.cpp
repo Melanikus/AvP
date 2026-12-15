@@ -43,6 +43,7 @@
 SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 bool Headless = true;
 bool HudsonRunIsOn = false;
+bool GotAnyKey = false;   // io.cpp's flag, set by the keyboard read (the intro screens and the intro film skip on it)
 unsigned char KeyboardInput[MAX_NUMBER_OF_INPUT_KEYS];
 int NormalFrameTime = 65536;
 static int consoleToggles = 0;
@@ -359,6 +360,7 @@ int main()
 	Frame();
 	Check("a key sent to the window: KeyboardInput[KEY_A]", KeyboardInput[KEY_A] == TRUE);
 	Check("it is debounced the frame it went down", DebouncedKeyboardInput[KEY_A] == 1);
+	Check("a key sent to the window reaches the game's GotAnyKey (what the intro screens and the intro film skip on)", GotAnyKey && DebouncedGotAnyKey);
 	Check("the letter it types reached the menus' text box: 'a'", strcmp(typedInMenu, "a") == 0 && typedInConsoleCount == 0, typedInMenuCount);
 	Frame();
 	Check("held: still down, no longer debounced", KeyboardInput[KEY_A] == TRUE && DebouncedKeyboardInput[KEY_A] == 0);

@@ -34,6 +34,8 @@
 
 extern int16_t MouseWheelStatus;   // platform_window_x11_game.cpp: this frame's turn of the wheel
 extern unsigned char KeyboardInput[];   // io.cpp: the keys that are down this frame
+extern bool GotAnyKey;                  // io.cpp: any key is down this frame. THE GAME'S OWN FLAG: win32/di_func.cpp sets it on Windows, and the intro screens (intro.cpp) and the intro film (PlayFMV) skip on it. A private
+                                        // copy of it here, which this file had until 2026-12-15, left the game's flag false for good on Linux: no key skipped an intro, and a person at a shown window could press nothing there.
 extern unsigned char KeyboardInput[];   // io.cpp: the keys that are down this frame
 
 // ---- What the game reads
@@ -63,7 +65,6 @@ namespace
 	// The keys that are down, by the game's key number, as the events said; and last frame's, and whether any was down then
 	unsigned char heldDown[MAX_NUMBER_OF_INPUT_KEYS] = {};
 	unsigned char lastFrame[MAX_NUMBER_OF_INPUT_KEYS] = {};
-	bool gotAnyKey = false;
 	bool lastGotAnyKey = false;
 
 	// The Linux key numbers (input-event-codes.h) 0 to 127, each as the game's key, or -1
@@ -260,7 +261,7 @@ void X11Input_LetGoOfEverything(void)
 	memset(heldDown, 0, sizeof(heldDown));
 	memset(KeyboardInput, 0, MAX_NUMBER_OF_INPUT_KEYS);
 	memset(DebouncedKeyboardInput, 0, sizeof(DebouncedKeyboardInput));
-	gotAnyKey = false;
+	GotAnyKey = false;
 	lastGotAnyKey = false;
 	DebouncedGotAnyKey = false;
 }
@@ -297,10 +298,10 @@ void DirectReadKeyboard(void)
 {
 	// last frame's keys and "any key", kept for the difference
 	memcpy(lastFrame, KeyboardInput, MAX_NUMBER_OF_INPUT_KEYS);
-	lastGotAnyKey = gotAnyKey;
+	lastGotAnyKey = GotAnyKey;
 
 	memset(KeyboardInput, 0, MAX_NUMBER_OF_INPUT_KEYS);
-	gotAnyKey = false;
+	GotAnyKey = false;
 
 	for (int key = 0; key < MAX_NUMBER_OF_INPUT_KEYS; key++)
 	{
@@ -314,7 +315,7 @@ void DirectReadKeyboard(void)
 		// F8 is not "any key": the screenshot key must not skip a screen that waits for one (di_func.cpp)
 		if (key != KEY_F8)
 		{
-			gotAnyKey = true;
+			GotAnyKey = true;
 		}
 	}
 
@@ -328,12 +329,12 @@ void DirectReadKeyboard(void)
 	if (MouseWheelStatus > 0)
 	{
 		KeyboardInput[KEY_MOUSEWHEELUP] = TRUE;
-		gotAnyKey = true;
+		GotAnyKey = true;
 	}
 	else if (MouseWheelStatus < 0)
 	{
 		KeyboardInput[KEY_MOUSEWHEELDOWN] = TRUE;
-		gotAnyKey = true;
+		GotAnyKey = true;
 	}
 
 	// The debounced keys: down now and not down last frame
@@ -342,7 +343,7 @@ void DirectReadKeyboard(void)
 		DebouncedKeyboardInput[i] = (KeyboardInput[i] && !lastFrame[i]) ? 1 : 0;
 	}
 
-	DebouncedGotAnyKey = gotAnyKey && !lastGotAnyKey;
+	DebouncedGotAnyKey = GotAnyKey && !lastGotAnyKey;
 
 	// Shift and Esc together open and close the console (di_func.cpp)
 	if (KeyboardInput[KEY_LEFTSHIFT] && DebouncedKeyboardInput[KEY_ESCAPE])

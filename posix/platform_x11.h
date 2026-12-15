@@ -45,7 +45,6 @@ struct X11EventCounts
 	unsigned long focusIn, focusOut, enter, leave;
 	unsigned long map, unmap, expose, configure, clientMessage, destroy, other;
 	unsigned long total;
-	unsigned long focusAsked;   // how many times the window asked X for the keyboard itself (XSetInputFocus, once, when it is mapped)
 };
 
 // The most a window can be wide or high, and the least: what the game's pictures can use, and what X11's 16-bit sizes hold
