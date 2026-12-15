@@ -30,7 +30,7 @@ build_mask() { # <folder holding render_gl_shadow_mask.cpp and .h> <program>
 	g++ $flags -I"$1" $inc "$root/tests/linux/gl_shadow_mask_test.cpp" "$1/render_gl_shadow_mask.cpp" -o "$2" 2>"$out/build.txt"
 }
 build_surface() { # <folder holding render_gl_surface_pictures.cpp> <program>
-	g++ $flags $inc "$root/tests/linux/gl_surface_pictures_test.cpp" "$1/render_gl_surface_pictures.cpp" -Wl,--unresolved-symbols=ignore-all -o "$2" 2>"$out/build.txt"
+	g++ $flags $inc "$root/tests/linux/gl_surface_pictures_test.cpp" "$1/render_gl_surface_pictures.cpp" "$root/3dc/render_math.cpp" -o "$2" 2>"$out/build.txt"
 }
 
 status=0
