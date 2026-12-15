@@ -112,3 +112,45 @@ add_executable(avp_headless)
 target_link_libraries(avp_headless PRIVATE avp_portable pthread dl m)
 target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
+
+# ---- The two film decoders, built from their own source as static libraries, linked into nothing yet ----
+# libbinkdec and libsmackerdec are vendored source (Barry's decoders; dependencies/*/COPYING). The game's own BinkPlayback.cpp and SmackerPlayback.cpp, which
+# call them, are not built on Linux yet: a headless run has no film (posix/headless_media_posix.cpp). So these two libraries only show that the decoders build.
+# Their settings are the Windows projects' (dependencies/*/win32/VS2026/*.vcxproj, Release): optimised, SSE floating point, and NO /J, so plain char is signed
+# in these libraries on Windows, and here too (no -funsigned-char: unlike the game's own files).
+set(AVP_DECODER_FLAGS ${AVP_FLAGS_32} -msse2 -mfpmath=sse -ffp-contract=off -O2)
+
+set(AVP_BINKDEC_SOURCES
+	dependencies/libbinkdec/src/avfft.c
+	dependencies/libbinkdec/src/BinkAudio.cpp
+	dependencies/libbinkdec/src/BinkDecoder.cpp
+	dependencies/libbinkdec/src/BinkVideo.cpp
+	dependencies/libbinkdec/src/BitReader.cpp
+	dependencies/libbinkdec/src/dct.c
+	dependencies/libbinkdec/src/dct32.c
+	dependencies/libbinkdec/src/fft.c
+	dependencies/libbinkdec/src/FileStream.cpp
+	dependencies/libbinkdec/src/HuffmanVLC.cpp
+	dependencies/libbinkdec/src/LogError.cpp
+	dependencies/libbinkdec/src/mdct.c
+	dependencies/libbinkdec/src/rdft.c
+	dependencies/libbinkdec/src/Util.cpp
+)
+
+set(AVP_SMACKERDEC_SOURCES
+	dependencies/libsmackerdec/src/BitReader.cpp
+	dependencies/libsmackerdec/src/FileStream.cpp
+	dependencies/libsmackerdec/src/HuffmanVLC.cpp
+	dependencies/libsmackerdec/src/LogError.cpp
+	dependencies/libsmackerdec/src/SmackerDecoder.cpp
+)
+
+add_library(binkdec STATIC ${AVP_BINKDEC_SOURCES})
+target_include_directories(binkdec PRIVATE dependencies/libbinkdec/include)
+target_compile_definitions(binkdec PRIVATE NDEBUG ${AVP_DEFINES_FILES})
+target_compile_options(binkdec PRIVATE ${AVP_DECODER_FLAGS})
+
+add_library(smackerdec STATIC ${AVP_SMACKERDEC_SOURCES})
+target_include_directories(smackerdec PRIVATE dependencies/libsmackerdec/include)
+target_compile_definitions(smackerdec PRIVATE NDEBUG ${AVP_DEFINES_FILES})
+target_compile_options(smackerdec PRIVATE ${AVP_DECODER_FLAGS})

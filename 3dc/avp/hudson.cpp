@@ -1300,16 +1300,20 @@ bool Hudson_RunFolder(char *folder, size_t size)
 		return false;
 	}
 
-	char *const lastSlash = strrchr(exePath, '\\');
+	// The last separator, whichever the system writes: a backslash on Windows, a slash on Linux (the exe's path comes from /proc/self/exe there)
+	char *const lastBackslash = strrchr(exePath, '\\');
+	char *const lastForward = strrchr(exePath, '/');
+	char *const lastSlash = (lastBackslash && (!lastForward || lastBackslash > lastForward)) ? lastBackslash : lastForward;
 
 	if (!lastSlash)
 	{
 		return false;
 	}
 
+	char const separator = *lastSlash;
 	*lastSlash = 0;
 
-	std::string const path = std::string(exePath) + "\\" + kRunFolderName;
+	std::string const path = std::string(exePath) + separator + kRunFolderName;
 
 	if (path.size() + 1 > size)
 	{
