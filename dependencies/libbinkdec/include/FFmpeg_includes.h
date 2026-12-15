@@ -55,7 +55,7 @@
 #define DECLARE_ALIGNED(n,t,v)      __declspec(align(n)) t v
 #else
 // gcc's way of saying the same (modified 2026-12-15 for the AvP port)
-#define DECLARE_ALIGNED(n,t,v)      t v __attribute__((aligned(n)))
+#define DECLARE_ALIGNED(n,t,v)      __attribute__((aligned(n))) t v
 #endif
 #define M_PI           3.14159265358979323846  /* pi */
 #define M_SQRT1_2      0.70710678118654752440  /* 1/sqrt(2) */
