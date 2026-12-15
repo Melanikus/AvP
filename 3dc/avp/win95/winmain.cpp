@@ -116,7 +116,7 @@
 #include "FastFile.h"
 #include "console.h"
 #include "new_dynamic_collisions.h"
-#include "platform_gl_win32.h"   // -rendergl: an OpenGL context on the window (added 2026-12-15 for the AvP port)
+#include "platform_gl.h"   // -rendergl: an OpenGL context on the window, PlatformGL_Ask (added 2026-12-15 for the AvP port)
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)

@@ -12,7 +12,6 @@
 
 #include "platform_gl.h"
 #include "platform_gl_readback.h"
-#include "platform_gl_win32.h"
 
 #include <stdio.h>
 #include <string>
@@ -76,6 +75,7 @@ int main()
 	Check(hWndMain != NULL, "a window that is never shown");
 	Check(PlatformGL_MakeContext(), "the game's call makes an OpenGL context on it");
 	Check(TheContextIsCore(), "and it is a core profile context");
+	Check(std::string(PlatformGL_Describe()).find("OpenGL 3.") == 0 && std::string(PlatformGL_Describe()).find(" core: ") != std::string::npos && PlatformGL_WhyNot()[0] == 0, "it describes itself in a line for the log (OpenGL 3.x core: the card), and has no complaint");
 
 	int windowWidth = 0;
 	int windowHeight = 0;
@@ -137,6 +137,17 @@ int main()
 	Check(!PlatformGL_ReadFrame(0, 0, &untouched[0]) && !PlatformGL_ReadFrame(-4, height, &untouched[0]), "and one of no size, or a size below nothing");
 
 	PlatformGL_FreeContext();
+	Check(PlatformGL_Describe()[0] == 0, "let go, it describes nothing");
+
+	// no window: refused, with the why
+	HWND const window = hWndMain;
+
+	hWndMain = NULL;
+	Check(!PlatformGL_MakeContext() && PlatformGL_WhyNot()[0] != 0 && !PlatformGL_IsReady(), "with no window, a context is refused, and the why is kept: " + std::string(PlatformGL_WhyNot()));
+	hWndMain = window;
+	Check(!PlatformGL_Asked(), "-rendergl is not asked for until the launch word says so");
+	PlatformGL_Ask();
+	Check(PlatformGL_Asked(), "and then it is");
 	Check(!PlatformGL_IsReady() && !PlatformGL_ReadFrame(width, height, &untouched[0]) && untouched[0] == 0xEE, "with the context let go there is nothing to read, and nothing is written");
 
 	if (hWndMain)

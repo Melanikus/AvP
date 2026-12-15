@@ -942,7 +942,6 @@
     <ClInclude Include="..\d3_enumerate.h" />
     <ClInclude Include="..\d3_func.h" />
     <ClInclude Include="..\d3d9_handles.h" />
-    <ClInclude Include="..\platform_gl_win32.h" />
     <ClInclude Include="..\shader_built_in.h" />
     <ClInclude Include="..\shader_model.h" />
     <ClInclude Include="..\resource.h" />
