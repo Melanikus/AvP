@@ -11133,12 +11133,13 @@ static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
 
 	float const forwardX = (float)me->DynPtr->OrientMat.mat31 / (float)ONE_FIXED;
 	float const forwardZ = (float)me->DynPtr->OrientMat.mat33 / (float)ONE_FIXED;
-	char why[200] = "";   // for each distance tried, the first test that turned the place down
+	char why[800] = "";   // for each distance tried, the first test that turned the place down
 
 	for (size_t tried = 0; tried < sizeof(kAhead) / sizeof(kAhead[0]); tried++)
 	{
 		VECTORCH place = me->DynPtr->Position;
 		char const *turnedDown = NULL;
+		char inTheWay[150];
 
 		place.vx += (int)(forwardX * (float)kAhead[tried]);
 		place.vz += (int)(forwardZ * (float)kAhead[tried]);
@@ -11157,7 +11158,10 @@ static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
 		}
 		else if (!Hudson_WayIsClearTo(me, place, NULL))
 		{
-			turnedDown = "something in the way";
+			// The call has just left its answer in LOS_*: what was hit, and how far off, against how far the place is.
+			_snprintf(inTheWay, sizeof(inTheWay) - 1, "something in the way (it was hit %d mm along, the place is %d mm off; strategy type %d, belongs to a room: %s)", LOS_Lambda, VectorDistance(&Global_VDB_Ptr->VDB_World, &place), (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObStrategyBlock) ? (int)LOS_ObjectHitPtr->ObStrategyBlock->I_SBtype : -1, (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule) ? "yes" : "no");
+			inTheWay[sizeof(inTheWay) - 1] = 0;
+			turnedDown = inTheWay;
 		}
 
 		if (turnedDown)
@@ -11202,7 +11206,7 @@ static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
 		return cloaked;
 	}
 
-	char line[400];
+	char line[1100];
 
 	_snprintf(line, sizeof(line) - 1, "hudson: cloak=yes: no place with a floor, room round it and a clear way from him was found ahead of him (2.5 to 6 m), so no predator was made at this hold. Turned down: %s", why);
 	line[sizeof(line) - 1] = 0;
