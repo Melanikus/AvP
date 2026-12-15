@@ -50,6 +50,7 @@ namespace
 		bool rendererSwaps = false;
 		bool exitHandlerSet = false;
 		int errors = 0;
+		unsigned long swaps = 0;
 		char why[200] = "";
 	};
 
@@ -298,6 +299,7 @@ void X11Window_Close(void)
 	state.context = NULL;
 	state.open = false;
 	state.shown = false;
+	state.swaps = 0;
 	firstWaiting = 0;
 	countWaiting = 0;
 }
@@ -523,6 +525,7 @@ void PlatformGL_ClearAndSwap(void)
 	glClearColor(0.07f, 0.13f, 0.30f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT);
 	glXSwapBuffers(state.display, state.window);
+	state.swaps++;
 }
 
 bool PlatformGL_SwapBuffers(void)
@@ -533,7 +536,13 @@ bool PlatformGL_SwapBuffers(void)
 	}
 
 	glXSwapBuffers(state.display, state.window);
+	state.swaps++;
 	return true;
+}
+
+unsigned long X11Window_Swaps(void)
+{
+	return state.swaps;
 }
 
 void PlatformGL_RendererSwaps(bool yes)

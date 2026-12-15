@@ -232,7 +232,7 @@ BOOL ExitWindowsSystem(void)
 {
 	if (X11Window_IsOpen())
 	{
-		fprintf(stderr, "[window] X11 window closed\n");
+		fprintf(stderr, "[window] X11 window closed after %lu swaps of the buffers\n", X11Window_Swaps());
 	}
 
 	X11Window_Close();
