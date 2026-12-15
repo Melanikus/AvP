@@ -16,6 +16,8 @@
 #   (avp_headless) and one for the program that has (avp_gl, X11 and GLX). Same rules as the next list.
 # - AVP_SOURCES_RENDERER_GL: the renderer that draws with OpenGL (3dc/render_gl.cpp and its pictures), built into avp_gl only. avp_headless has the renderer that
 #   draws nothing instead. The direct map view (3dc/render_gl_map_view.cpp, the proof before d3d_render.cpp could be built) is out of every list: it defines the frame function d3d_render.cpp now defines. It stays in the tree until its owner deletes it. Same rules as the next list.
+# - AVP_SOURCES_RENDERER_NULL: what only the renderer that draws nothing needs, built into avp_headless only (3dc/render_null_headless.cpp: its
+#   buffers, and what it sets straight on the card), which avp_gl has from the OpenGL renderer instead. Same rules as the next list.
 # - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/), and the renderer that draws
 #   nothing (3dc/render_null.cpp), which the headless game uses until the files above that wait for a renderer are built.
 #
@@ -416,4 +418,8 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/gl_picture.cpp
 	3dc/render_gl.cpp
 	3dc/render_gl_textures.cpp
+)
+
+set(AVP_SOURCES_RENDERER_NULL
+	3dc/render_null_headless.cpp
 )
