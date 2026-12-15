@@ -169,7 +169,8 @@ bool SaveFolder_UseThisFolder(const char *folder)
 		return false;
 	}
 
-	strcpy_s(saveFolder, sizeof(saveFolder), checked);
+	// checked and saveFolder are both MAX_PATH letters, and checked ends within them, so the whole folder fits
+	snprintf(saveFolder, sizeof(saveFolder), "%s", checked);
 	return true;
 }
 
