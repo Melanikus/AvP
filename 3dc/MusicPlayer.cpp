@@ -18,7 +18,7 @@
 //   - Not done: the last 0.2 to 0.3 s of a track, still in the player's ring and OpenAL's queue as its file ends, isn't played (Frost's point 4,
 //     accepted: the next track starts at once).
 
-#include <windows.h>
+#include "os_header.h"
 
 #include <new>
 #include <set>

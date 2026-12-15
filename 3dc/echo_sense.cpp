@@ -8,7 +8,7 @@
 #include "psndplat.h"
 #include "bh_types.h"     // PLAYER_STATUS: the player's own voice slot, and her taunt's timer
 #include "jsndsup.h"      // GetSound: her click's file, loaded by name as a level's own sounds are
-#include <windows.h>
+#include "os_header.h"
 #include "platform_time.h"   // Platform_Milliseconds: the wall clock
 #include "logstring.h"
 #include "d3d_render.h"   // kToyLightFloats, kToyLightWorld: the chosen lights' numbers

@@ -14,7 +14,7 @@
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "flicker_meter.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include <d3dx9.h>
 #include <math.h>
 #include <stdio.h>

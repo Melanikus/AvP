@@ -3,7 +3,7 @@
 
 #include "game_folder.h"
 
-#include <windows.h>
+#include "os_header.h"
 
 #include <vector>
 

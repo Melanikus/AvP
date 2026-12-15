@@ -1526,7 +1526,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			if (answer == kLevelSwitchUseIt)
 			{
 				LogString(std::string("level: loading ") + named + ", which -n names, instead of " + LevelName + ", which the menus chose");
-				strcpy_s(LevelName, sizeof(LevelName), named);
+				// named has room for kLevelSwitchMostLetters + 1 and LevelName for more (the static_assert above), so the whole name fits
+				snprintf(LevelName, sizeof(LevelName), "%s", named);
 			}
 			else if (answer != kLevelSwitchNotAsked)
 			{

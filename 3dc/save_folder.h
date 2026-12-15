@@ -8,7 +8,7 @@
 #ifndef SAVE_FOLDER_H
 #define SAVE_FOLDER_H
 
-#include <windows.h>
+#include "os_header.h"
 #include <algorithm>
 #include <string>
 #include <string.h>

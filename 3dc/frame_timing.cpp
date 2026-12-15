@@ -25,7 +25,7 @@
 
 #include "frame_timing.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include <stdio.h>
 #include <string.h>
 

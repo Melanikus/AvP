@@ -14,7 +14,7 @@
 #ifndef LOG_FILES_H
 #define LOG_FILES_H
 
-#include <windows.h>
+#include "os_header.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>

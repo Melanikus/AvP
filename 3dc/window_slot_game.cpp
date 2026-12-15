@@ -1,7 +1,7 @@
 // The game's side of -dev -windowed: asking Windows for the screen and the window's frame. Written 2026-11-09 by Melanikus for the AvP
 // port. window_slot.h says what it's for; window_slot.cpp does the choosing.
 
-#include <windows.h>
+#include "os_header.h"
 
 #include "window_slot.h"
 

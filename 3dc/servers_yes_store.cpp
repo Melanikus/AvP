@@ -4,7 +4,7 @@
 // it, are the yeses' alone: %LOCALAPPDATA% rather than Documents, the
 // file's owner checked and set, its data flushed to the disk before it's put in place, and a link at its place refused as a link.
 
-#include <windows.h>
+#include "os_header.h"
 #include <aclapi.h>
 #include <shlobj.h>
 

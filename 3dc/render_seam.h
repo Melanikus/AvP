@@ -33,7 +33,7 @@
 #include <stdint.h>
 #include "renderer.h"       // texID_t
 #include "renderStates.h"   // TRANSLUCENCY_TYPE, FILTERING_MODE_ID, TEXTURE_ADDRESS_MODE
-#include <windows.h>        // RECT
+#include "os_header.h"        // RECT
 
 class VertexBuffer;
 class IndexBuffer;

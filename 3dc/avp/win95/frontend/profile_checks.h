@@ -9,9 +9,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
+#include "os_header.h"   // SYSTEMTIME and DWORD: the names of ProfileChecks_MakeTimeText (on Windows the same lean windows.h as before)
 
 // What the file holds for each level is the hardest difficulty it's been finished on: none, easy, medium or hard
 const unsigned char kProfileHardest = 3;
