@@ -682,6 +682,42 @@ BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID inf
 	return GetFileAttributesExA(Narrow(path).c_str(), level, information);
 }
 
+BOOL MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
+{
+	std::string source;
+	std::string target;
+
+	if (!Spell(from, &source) || !Spell(to, &target))
+	{
+		return FALSE;
+	}
+
+	// without MOVEFILE_REPLACE_EXISTING nothing that is there is replaced (link() fails if the name is taken; rename() would replace it)
+	if (!(flags & MOVEFILE_REPLACE_EXISTING))
+	{
+		struct stat there;
+
+		if (lstat(target.c_str(), &there) == 0)
+		{
+			lastError = ERROR_ALREADY_EXISTS;
+			return FALSE;
+		}
+	}
+
+	if (rename(source.c_str(), target.c_str()) != 0)
+	{
+		ErrorFromErrno(errno);
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+BOOL MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
+{
+	return MoveFileExA(Narrow(from).c_str(), Narrow(to).c_str(), flags);
+}
+
 BOOL DeleteFileA(LPCSTR path)
 {
 	std::string spelled;
@@ -1221,6 +1257,84 @@ HANDLE CreateThread(LPSECURITY_ATTRIBUTES, SIZE_T, DWORD (*start)(LPVOID), LPVOI
 DWORD GetCurrentThreadId()
 {
 	return (DWORD)syscall(SYS_gettid);
+}
+
+BOOL SystemParametersInfoA(UINT, UINT, PVOID, UINT)
+{
+	// no window, no monitors, no accessibility settings: Windows would answer for a screen; here there is none
+	lastError = ERROR_INVALID_PARAMETER;
+	return FALSE;
+}
+
+int MultiByteToWideChar(UINT, DWORD, LPCSTR from, int fromBytes, LPWSTR to, int toRoom)
+{
+	// UTF-8 to wide characters: the characters are 32 bits wide here
+	size_t const length = (fromBytes < 0) ? strlen(from) + 1 : (size_t)fromBytes;
+	int put = 0;
+
+	for (size_t at = 0; at < length;)
+	{
+		unsigned char const first = (unsigned char)from[at];
+		unsigned long code = first;
+		size_t more = 0;
+
+		if (first >= 0xF0) { code = first & 0x07; more = 3; }
+		else if (first >= 0xE0) { code = first & 0x0F; more = 2; }
+		else if (first >= 0xC0) { code = first & 0x1F; more = 1; }
+
+		if (at + more >= length + (more ? 0 : 1) && more)
+		{
+			break;
+		}
+
+		for (size_t k = 1; k <= more; k++)
+		{
+			code = (code << 6) | ((unsigned char)from[at + k] & 0x3F);
+		}
+
+		if (to && put < toRoom)
+		{
+			to[put] = (WCHAR)code;
+		}
+
+		put++;
+		at += more + 1;
+	}
+
+	return put;
+}
+
+int WideCharToMultiByte(UINT, DWORD, LPCWSTR from, int fromChars, LPSTR to, int toBytes, LPCSTR, LPBOOL usedDefault)
+{
+	size_t const count = (fromChars < 0) ? wcslen(from) + 1 : (size_t)fromChars;
+	std::vector<WCHAR> copy(from, from + count);
+	bool const endsInZero = !copy.empty() && copy.back() == 0;
+
+	if (usedDefault)
+	{
+		*usedDefault = FALSE;
+	}
+
+	if (endsInZero)
+	{
+		copy.pop_back();
+	}
+
+	copy.push_back(0);
+
+	std::string made = Narrow(copy.data());
+
+	if (endsInZero)
+	{
+		made += '\0';
+	}
+
+	if (to && (int)made.size() <= toBytes)
+	{
+		memcpy(to, made.data(), made.size());
+	}
+
+	return (int)made.size();
 }
 
 void GetLocalTime(LPSYSTEMTIME now)

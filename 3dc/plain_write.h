@@ -56,6 +56,7 @@
 #include <string.h>
 #include <string>
 
+#ifdef _WIN32
 // Does this open file or folder stand for another name (a symbolic link, a junction or a mount point)? Asked of the handle itself. When
 // Windows can't say, it's taken as a link.
 inline bool PlainWrite_HandleIsLink(HANDLE handle)
@@ -375,6 +376,11 @@ inline HANDLE PlainWrite_Open(const std::string &path, DWORD access, DWORD share
 	return file;
 }
 
+#else
+// The POSIX body (proof of concept): the same four guarantees with openat and O_NOFOLLOW
+#include "plain_write_posix.h"
+#endif
+
 // Is this fopen mode one that writes ("w", "a", or any with "+")?
 inline bool PlainWrite_ModeWrites(const char *mode)
 {
@@ -416,12 +422,14 @@ inline FILE *PlainWrite_FOpen(const std::string &path, const char *mode, std::st
 			cMode += *c;
 		}
 	}
+#ifdef _WIN32
 	int ioFlags = (both ? _O_RDWR : _O_WRONLY) | (strchr(mode, 'b') ? _O_BINARY : _O_TEXT);
 
 	if (mode[0] == 'a')
 	{
 		ioFlags |= _O_APPEND;
 	}
+#endif
 
 	HANDLE const file = PlainWrite_Open(path, access, FILE_SHARE_READ | FILE_SHARE_WRITE, disposition, FILE_ATTRIBUTE_NORMAL, &whyNot);
 
@@ -431,7 +439,11 @@ inline FILE *PlainWrite_FOpen(const std::string &path, const char *mode, std::st
 	}
 
 	// The C library takes the handle over: closing the FILE closes it
+#ifdef _WIN32
 	int const descriptor = _open_osfhandle((intptr_t)file, ioFlags);
+#else
+	int const descriptor = Posix_DescriptorOfHandle(file);   // the descriptor leaves the HANDLE
+#endif
 
 	if (descriptor == -1)
 	{
@@ -440,11 +452,19 @@ inline FILE *PlainWrite_FOpen(const std::string &path, const char *mode, std::st
 		return NULL;
 	}
 
+#ifdef _WIN32
 	FILE *const stream = _fdopen(descriptor, cMode.c_str());
+#else
+	FILE *const stream = fdopen(descriptor, cMode.c_str());
+#endif
 
 	if (!stream)
 	{
+#ifdef _WIN32
 		_close(descriptor);
+#else
+		close(descriptor);
+#endif
 		whyNot = "the C library can't take the file";
 		return NULL;
 	}

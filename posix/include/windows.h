@@ -15,6 +15,9 @@
 // Says that this is the POSIX stand-in, so the few places in the game that need a Linux way of their own can say so
 #define AVPX_POSIX_STAND_IN 1
 
+// Windows' start of a program, WinMain, is the game's start here under another name (posix/platform_start_posix.cpp calls it from main)
+#define WinMain AvpxGameMain
+
 #ifdef _WIN32
 #error "posix/include/windows.h is for the POSIX build only: the Windows build must not have this folder on its include path"
 #endif
@@ -277,6 +280,11 @@ extern DWORD GetFileAttributesW(LPCWSTR path);
 #define GetFileAttributes GetFileAttributesA
 extern BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information);
 extern BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information);
+#define MOVEFILE_REPLACE_EXISTING 0x00000001
+#define MOVEFILE_COPY_ALLOWED 0x00000002
+#define MOVEFILE_WRITE_THROUGH 0x00000008
+extern BOOL MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags);
+extern BOOL MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags);
 extern BOOL DeleteFileA(LPCSTR path);
 extern BOOL DeleteFileW(LPCWSTR path);
 #define DeleteFile DeleteFileA
@@ -323,6 +331,27 @@ static inline LONG InterlockedDecrement(volatile LONG *value) { return __atomic_
 static inline LONG InterlockedExchange(volatile LONG *value, LONG with) { return __atomic_exchange_n(value, with, __ATOMIC_SEQ_CST); }
 static inline LONG InterlockedExchangeAdd(volatile LONG *value, LONG add) { return __atomic_fetch_add(value, add, __ATOMIC_SEQ_CST); }
 static inline LONG InterlockedCompareExchange(volatile LONG *value, LONG with, LONG compare) { __atomic_compare_exchange_n(value, &compare, with, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return compare; }
+
+// The small calls of Windows start-up and of the text conversions the file layer and the game folder need
+#define CP_ACP 0
+#define CP_UTF8 65001
+#define MB_ERR_INVALID_CHARS 0x00000008
+extern int MultiByteToWideChar(UINT page, DWORD flags, LPCSTR from, int fromBytes, LPWSTR to, int toRoom);
+extern int WideCharToMultiByte(UINT page, DWORD flags, LPCWSTR from, int fromChars, LPSTR to, int toBytes, LPCSTR defaultChar, LPBOOL usedDefault);
+
+static inline void SecureZeroMemory(void *at, size_t bytes) { volatile unsigned char *p = (volatile unsigned char *)at; while (bytes--) { *p++ = 0; } }
+#define ZeroMemory(at, bytes) memset((at), 0, (bytes))
+#define CopyMemory(to, from, bytes) memcpy((to), (from), (bytes))
+#define MoveMemory(to, from, bytes) memmove((to), (from), (bytes))
+#define FillMemory(at, bytes, value) memset((at), (value), (bytes))
+
+// The sticky keys and the work area: Windows start-up and the monitors, which a game with no window never has
+#define SPI_SETSTICKYKEYS 0x003B
+#define SPI_GETWORKAREA 0x0030
+#define SKF_STICKYKEYSON 0x00000001
+typedef struct tagSTICKYKEYS { UINT cbSize; DWORD dwFlags; } STICKYKEYS, *LPSTICKYKEYS;
+extern BOOL SystemParametersInfoA(UINT action, UINT parameter, PVOID value, UINT winIni);
+#define SystemParametersInfo SystemParametersInfoA
 
 // Names of the POSIX stand-in's own (no Windows call has them): the player's data folder, a path as the disk spells it, and a file descriptor made into a HANDLE and back.
 extern bool Posix_PlayersFolder(char *into, size_t room);

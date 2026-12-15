@@ -211,7 +211,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/system.cpp
 	3dc/avp/win95/user_io.cpp
 	3dc/avp/win95/vision.cpp
-	3dc/avp/win95/win_proj.cpp
 	3dc/debug_view.cpp
 	3dc/device_reset_hooks.cpp
 	3dc/fail.cpp
@@ -298,6 +297,7 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/avp/hudson_video_writer.cpp
 	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/mousecentreing.cpp
+	3dc/avp/win95/win_proj.cpp
 	3dc/build_identity.cpp
 	3dc/net_crypto_cng.cpp
 	3dc/net_server_key.cpp
@@ -378,5 +378,7 @@ set(AVP_SOURCES_POSIX
 	posix/os_compat_posix.cpp
 	posix/platform_debug_posix.cpp
 	posix/platform_text_posix.cpp
+	posix/platform_start_posix.cpp
 	posix/platform_time_posix.cpp
+	posix/platform_window_posix.cpp
 )
