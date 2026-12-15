@@ -153,8 +153,8 @@ int main()
 
 	// Each of these has its size in the code, not from a file, and R_CreateTexture is the only one with a size from outside. A new one has to be looked at, so this counts them.
 	// The two 1 x 1 pictures are made by a function of their own since 2026-12-03 (one_pixel_picture.cpp: a card that refuses one never locks it), so they're counted there.
-	Check(CountOf(device, "lpD3DDevice->CreateTexture(") == 3, "and it's still one of 3 places in this file that make a texture: the menu font's at 512 x 512, a square hand-made map, which checks for itself what it got, and this");
-	Check(CountOf(ReadSourceFile("3dc/one_pixel_picture.cpp"), "device->CreateTexture(1, 1,") == 1, "and the fourth, the two pictures of 1 x 1, made by MakeOnePixelPicture");
+	Check(CountOf(device, "lpD3DDevice->CreateTexture(") == 4, "and it's still one of 4 places in this file that make a texture: the menu font's at 512 x 512, a square hand-made map, which checks for itself what it got, the level editor's plain picture of 1 x 1 (R_SetPlainPicture, which gives up if it isn't made and only fills it in if it can be locked), and this");
+	Check(CountOf(ReadSourceFile("3dc/one_pixel_picture.cpp"), "device->CreateTexture(1, 1,") == 1, "and one more, the two pictures of 1 x 1, made by MakeOnePixelPicture");
 
 	std::string const manager = ReadSourceFile("3dc/TextureManager.cpp");
 	std::string const fromRim = FunctionBody(manager, "static texID_t CreateFromRIM(");   // the body Tex_CreateFromRIM and Tex_CreateFromRIMAt share (2026-12-14)
