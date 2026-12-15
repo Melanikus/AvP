@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include "platform_name_finder.h"
+#include "corecrt_io.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -1601,6 +1602,102 @@ LONG CompareFileTime(const FILETIME *first, const FILETIME *second)
 	uint64_t const b = ((uint64_t)second->dwHighDateTime << 32) | second->dwLowDateTime;
 
 	return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+// ---- _findfirst64 and its friends (corecrt_io.h): the folder lister again, in the C library's shape
+
+namespace
+{
+	struct CFindSearch
+	{
+		HANDLE search;
+	};
+
+	void FromFindData(const WIN32_FIND_DATAA &from, struct __finddata64_t *to)
+	{
+		to->attrib = 0;
+
+		if (from.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+		{
+			to->attrib |= _A_SUBDIR;
+		}
+
+		if (from.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN)
+		{
+			to->attrib |= _A_HIDDEN;
+		}
+
+		if (from.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)
+		{
+			to->attrib |= _A_SYSTEM;
+		}
+
+		if (from.dwFileAttributes & FILE_ATTRIBUTE_READONLY)
+		{
+			to->attrib |= _A_RDONLY;
+		}
+
+		// a file time is 100 nanoseconds since 1601; the C library says seconds since 1970
+		int64_t const written = ((int64_t)from.ftLastWriteTime.dwHighDateTime << 32) | from.ftLastWriteTime.dwLowDateTime;
+		int64_t const unixSeconds = written / 10000000 - 11644473600LL;
+
+		to->time_create = unixSeconds;
+		to->time_access = unixSeconds;
+		to->time_write = unixSeconds;
+		to->size = ((int64_t)from.nFileSizeHigh << 32) | from.nFileSizeLow;
+		strncpy(to->name, from.cFileName, sizeof(to->name) - 1);
+		to->name[sizeof(to->name) - 1] = 0;
+	}
+}
+
+intptr_t _findfirst64(const char *mask, struct __finddata64_t *found)
+{
+	WIN32_FIND_DATAA data;
+	HANDLE const search = FindFirstFileA(mask, &data);
+
+	if (search == INVALID_HANDLE_VALUE)
+	{
+		return -1;
+	}
+
+	CFindSearch *const made = new(std::nothrow) CFindSearch();
+
+	if (!made)
+	{
+		FindClose(search);
+		return -1;
+	}
+
+	made->search = search;
+	FromFindData(data, found);
+	return (intptr_t)made;
+}
+
+int _findnext64(intptr_t search, struct __finddata64_t *found)
+{
+	WIN32_FIND_DATAA data;
+
+	if (search == -1 || !FindNextFileA(((CFindSearch *)search)->search, &data))
+	{
+		return -1;
+	}
+
+	FromFindData(data, found);
+	return 0;
+}
+
+int _findclose(intptr_t search)
+{
+	if (search == -1)
+	{
+		return -1;
+	}
+
+	CFindSearch *const closed = (CFindSearch *)search;
+
+	FindClose(closed->search);
+	delete closed;
+	return 0;
 }
 
 // ---- the stand-in's own helpers
