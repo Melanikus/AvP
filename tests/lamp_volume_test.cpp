@@ -520,7 +520,7 @@ static void TestTheGamesSide()
 	std::string const drawsBeams = Between(render, "static void DrawLampBeams()\n{", "// The mask is added to many times");
 
 	Check(Has(drawsBeams, "device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);") && Has(drawsBeams, "device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);"), "SOURCE: a beam is added onto the picture and writes no depth");
-	Check(Has(render, "\tsavedCardSettings->Apply();\n}\n\n// The mask is added to many times"), "SOURCE: and every card setting it changed is put back");
+	Check(Has(render, "\tsavedCardSettings->Apply();\n#endif   // USE_D3D9\n}\n\n// The mask is added to many times"), "SOURCE: and every card setting it changed is put back");
 	// (since bf11a8f1 the level editor's orthographic views are drawn after the beams, in the same block)
 	Check(Has(render, "if (toyFinalFlush)\n\t{\n\t\tDrawLampBeams();\n") && render.find("\t\tDrawLampBeams();\n") < render.find("\t// draw player weapon"), "SOURCE: beams are drawn once a frame, before the gun");
 	Check(Has(render, "LampBeams_Forget();\n\n\t// The game goes on whether or not this frame could be drawn"), "SOURCE: and they end with their frame, so the menus after a level don't draw them");
