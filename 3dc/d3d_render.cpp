@@ -17187,6 +17187,66 @@ static uint32_t ToyDimColour()
 	return 0xFF000000u | (level << 16) | (level << 8) | level;
 }
 
+// ONE LIGHT FROM ALL ITS POSITIONS, as Direct3D 9's ToyShadeFromEveryPosition and ToyPaintFlareFromEveryPosition draw it (added 2026-12-15 for the AvP port). A lamp the game chose to draw from several places
+// (ToyPositionsForLight: its size is not nothing, and PickLampsForPositions picked it) and every flare is treated as a spread of points, so its shadow has a soft edge: each position marks the prisms
+// it throws and adds its 1/positions part to the mask, and where a spot is blocked from some of them it keeps the rest. The light's own place still says how much light falls where, so only how much
+// of it is blocked changes. A cloaked Predator's shadow is faint, from something barely seen, so it is cast from the one true place.
+static void ToyShadeFromEveryPositionGL(const float *light, const void *owner, int positions, const float *axes, bool haveCloaked, ToyFrameReport *report, const LightReachBox &reach, int *cornersOnlyTheCardDraws)
+{
+	float const part = 1.0f / (float)positions;
+
+	for (int position = 0; position < positions; position++)
+	{
+		float moved[kToyLightFloats];
+		ToyLightAtPosition(light, position, axes, moved);
+
+		ToyBuildPrisms(moved, light, owner, report, false);
+		*cornersOnlyTheCardDraws += numWorldCorners + keptCornersThisPass;
+
+		int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+		ShadowMarks_Mark(&toyVerts[0].x, corners, reach);
+		visionShadows.corners += corners;
+		FrameTiming_CountPrismCorners(corners, 0);
+		ShadowMarks_MaskAddShare(light, part, reach);
+	}
+
+	if (haveCloaked)
+	{
+		ToyBuildPrisms(light, light, owner, report, true);
+		ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, reach);
+		ShadowMarks_MaskAddShare(light, kToyCloakedShadow, reach);
+	}
+}
+
+// One flare's own mask from all its positions: the first position empties the mask and paints its part, the rest add to it. The flare's colour, strength and cap stay with its true place.
+static void ToyPaintFlareFromEveryPositionGL(const float *light, const void *owner, int positions, const float *axes, bool haveCloaked, ToyFrameReport *report, const LightReachBox &reach)
+{
+	float const part = 1.0f / (float)positions;
+
+	for (int position = 0; position < positions; position++)
+	{
+		float moved[kToyLightFloats];
+		ToyLightAtPosition(light, position, axes, moved);
+
+		ToyBuildPrisms(moved, light, owner, report, false);
+
+		int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+		ShadowMarks_Mark(&toyVerts[0].x, corners, reach);
+		visionShadows.corners += corners;
+		FrameTiming_CountPrismCorners(corners, 0);
+		ShadowMarks_MaskPaintFlare(position != 0, part, reach);
+	}
+
+	if (haveCloaked)
+	{
+		ToyBuildPrisms(light, light, owner, report, true);
+		ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, reach);
+		ShadowMarks_MaskPaintFlare(true, kToyCloakedShadow, reach);
+	}
+}
+
 static void ToyShadows_DrawWithoutDirect3D()
 {
 	// A run with no screen draws nothing, as Direct3D 9's pass draws nothing on one: the polygons collected for casting are forgotten, and every
@@ -17366,6 +17426,16 @@ static void ToyShadows_DrawWithoutDirect3D()
 			continue;
 		}
 
+		// a light drawn from several positions, which only the mask can add up (the flat route has one place for every light, as Direct3D 9's has)
+		int const positions = maskRoute ? ToyPositionsForLight(thisLight) : 1;
+
+		if (positions > 1)
+		{
+			ToyShadeFromEveryPositionGL(thisLight, lightOwners[light], positions, worldAxes, haveCloaked, &report, reach, &cornersOnlyTheCardDraws);
+			passes += positions;
+			continue;
+		}
+
 		ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, false);
 		cornersOnlyTheCardDraws += numWorldCorners + keptCornersThisPass;
 
@@ -17427,20 +17497,30 @@ static void ToyShadows_DrawWithoutDirect3D()
 			{
 				captureLightBeingBuilt = light;
 				ShadowMarks_MaskDrawInto(true);
-				ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, false);
 
-				int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+				int const positions = ToyPositionsForLight(thisLight);
 
-				ShadowMarks_Mark(&toyVerts[0].x, corners, lightReach[light]);
-				visionShadows.corners += corners;
-				FrameTiming_CountPrismCorners(corners, 0);
-				ShadowMarks_MaskPaintFlare(false, 1.0f, lightReach[light]);
-
-				if (haveCloaked)
+				if (positions > 1)
 				{
-					ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, true);
-					ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, lightReach[light]);
-					ShadowMarks_MaskPaintFlare(true, kToyCloakedShadow, lightReach[light]);
+					ToyPaintFlareFromEveryPositionGL(thisLight, lightOwners[light], positions, worldAxes, haveCloaked, &report, lightReach[light]);
+				}
+				else
+				{
+					ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, false);
+
+					int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+					ShadowMarks_Mark(&toyVerts[0].x, corners, lightReach[light]);
+					visionShadows.corners += corners;
+					FrameTiming_CountPrismCorners(corners, 0);
+					ShadowMarks_MaskPaintFlare(false, 1.0f, lightReach[light]);
+
+					if (haveCloaked)
+					{
+						ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, true);
+						ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, lightReach[light]);
+						ShadowMarks_MaskPaintFlare(true, kToyCloakedShadow, lightReach[light]);
+					}
 				}
 
 				ShadowMarks_MaskDrawInto(false);
