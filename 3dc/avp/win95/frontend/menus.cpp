@@ -449,13 +449,11 @@ static int EpisodeSelectScrollOffset;
 static int MaximumSelectableLevel;
 static int KeyConfigSelectionColumn;
 
-#ifdef _WIN32
-// When a profile was last used or a game saved, written the way the player's own settings write dates and times: see ProfileChecks_MakeTimeText.
+// When a profile was last used or a game saved, written the way the player's own settings write dates and times on Windows, and in one way (HH:MM:SS  DD/MM/YYYY) where there is no Windows: see ProfileChecks_MakeTimeText.
 static void MakeTimeText(const SYSTEMTIME &when, DWORD dateKind, char *text, size_t size)
 {
 	ProfileChecks_MakeTimeText(when, dateKind, NULL, NULL, text, size);
 }
-#endif
 
 // How bright each row of a scrolling menu is, as it fades up or down. Only about four rows are on the screen at once, and a row only
 // fades while it's on the screen, so two rows 16 apart can share a number and nobody can see it. That way any number of rows fits, and a
@@ -2441,9 +2439,9 @@ extern void AvP_UpdateMenus(void)
 
 			RenderMenuText(profilePtr->Name,MENU_CENTREX,MENU_CENTREY-100,ONE_FIXED,AVPMENUFORMAT_CENTREJUSTIFIED);
 			{
-				char buffer2[100];
+				char buffer2[100] = { 0 };
 
-#ifdef _WIN32
+#ifndef _XBOX
 				MakeTimeText(profilePtr->TimeLastUpdated, DATE_LONGDATE, buffer2, sizeof(buffer2));
 #endif
 #ifdef _XBOX
@@ -3864,9 +3862,9 @@ static void RenderUserProfileSelectMenu(void)
 			RenderMenuText_Clipped(textPtr,MENU_CENTREX,MENU_CENTREY+y-60,b,AVPMENUFORMAT_CENTREJUSTIFIED,MENU_CENTREY-60-100,MENU_CENTREY-30+150);
 			{
 				char buffer[100];
-				char buffer2[100];
+				char buffer2[100] = { 0 };
 
-#ifdef _WIN32
+#ifndef _XBOX
 				MakeTimeText(profilePtr->TimeLastUpdated, DATE_LONGDATE, buffer2, sizeof(buffer2));
 #endif
 #ifdef _XBOX
@@ -4025,9 +4023,9 @@ static void RenderLoadGameMenu(void)
 			RenderText(buffer, MENU_CENTREX, y+HUD_FONT_HEIGHT+1, elementPtr->Brightness, AVPMENUFORMAT_CENTREJUSTIFIED);
 
 			{
-				char buffer2[100];
+				char buffer2[100] = { 0 };
 
-#ifdef _WIN32
+#ifndef _XBOX
 				MakeTimeText(slotPtr->TimeStamp, DATE_SHORTDATE, buffer2, sizeof(buffer2));
 #endif
 #ifdef _XBOX
