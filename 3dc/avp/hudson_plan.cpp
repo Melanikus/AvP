@@ -252,6 +252,10 @@ const char *const kHudsonRefusedHoldGroundWithoutPlay = "holdground= has him sta
 // crouchanywhere=yes (added 2026-11-20 by Melanikus (Frost) for the AvP port: shft21's crouch-only walkway, and no duct marked with Airduct off)
 const char *const kHudsonRefusedCrouchAnywhereNotYes = "crouchanywhere= can only be yes";
 const char *const kHudsonRefusedCrouchAnywhereWithoutPlay = "crouchanywhere= lets his way go wherever he fits crouched as he plays, so it needs play=yes";
+// visionmode= and visionat= (added 2026-12-15 for the AvP port: how each of the game's vision modes is drawn, with no key)
+const char *const kHudsonRefusedVisionModeUnknown = "visionmode= isn't normal, alien, image, thermal, seealiens or predtech";
+const char *const kHudsonRefusedVisionAtNotAFrame = "visionat= isn't a frame number from 1 to 100000";
+const char *const kHudsonRefusedVisionAtWithoutMode = "visionat= is the frame visionmode= puts its mode on, so it needs visionmode=";
 // crouchat=N (added 2026-12-05 for the AvP port: a crouched marine's eye, for the look under AvPx's water)
 const char *const kHudsonRefusedCrouchAtNotANumber = "crouchat= isn't a number of seconds from 1 to 600";
 const char *const kHudsonRefusedCrouchAtWithPlay = "crouchat= holds crouch from then on, and play=yes crouches as his way needs, so they can't go together";
@@ -536,6 +540,37 @@ bool HudsonPlan_NameMatches(const char *levelName, const char *word)
 // Frost: in the chain it was one block too deep once #296 met avpx_main). 0, or why it was refused
 static const char *ReadALaneProbeWord(const char *place, size_t nameLength, const char *value, size_t valueLength, HudsonPlan *plan, bool *seenWatchMost)
 {
+	if (WordIs(place, nameLength, "visionmode"))
+	{
+		// visionmode=normal|alien|image|thermal|seealiens|predtech: the vision mode put on at visionat= (hudson.cpp). Read before the chain below so that it is no deeper
+		static const char *const kNames[6] = { "normal", "alien", "image", "thermal", "seealiens", "predtech" };
+
+		if (plan->visionMode != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		for (int n = 0; n < 6; n++)
+		{
+			if (WordIs(value, valueLength, kNames[n]))
+			{
+				plan->visionMode = n + 1;
+			}
+		}
+
+		return plan->visionMode == 0 ? kHudsonRefusedVisionModeUnknown : 0;
+	}
+
+	if (WordIs(place, nameLength, "visionat"))
+	{
+		if (plan->visionAtFrame != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		return ReadNumber(value, valueLength, &plan->visionAtFrame) && plan->visionAtFrame >= 1 && plan->visionAtFrame <= 100000 ? 0 : kHudsonRefusedVisionAtNotAFrame;
+	}
+
 	if (WordIs(place, nameLength, "looksun"))
 	{
 		// looksun=<seconds>: at the end of a walk he follows the sun (read here for the same reason as the rest; added 2026-12-05)
@@ -2962,7 +2997,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 			WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
 			WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
-			WordIs(place, nameLength, "walklook"))
+			WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
 		{
 			// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
 			const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
@@ -3957,6 +3992,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->crouchAtSeconds != 0 && plan->play)
 	{
 		return kHudsonRefusedCrouchAtWithPlay;
+	}
+
+	if (plan->visionAtFrame != 0 && plan->visionMode == 0)
+	{
+		return kHudsonRefusedVisionAtWithoutMode;
 	}
 
 	if (plan->rearGuard > 0 && !plan->play)

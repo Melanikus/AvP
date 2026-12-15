@@ -1,3 +1,6 @@
+// Modified 2026-12-15 by Melanikus for the AvP port:
+//   the timed steps (a gun= run's seconds, holdseconds=, crouchat=, the mirror pictures) count frames under -renderfixedtime (hudson_clock.h), and visionmode= and visionat= put a
+//   vision mode on at a frame
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
 //   a run no longer waits for nobody to have touched the machine (idle= is gone), a touch no longer ends it, and the result has no touched= any more
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
@@ -213,6 +216,8 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "hudson.h"
 #include "load_shape.h"
 #include "hudson_plan.h"
+#include "hudson_clock.h"   // HudsonClock::Now: the clock the timed steps count on
+#include "render_seam.h"    // RenderSeam_FixedTime: -renderfixedtime
 #include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19 by Melanikus (Frost))
 #include "custom_maps.h"
 #include "hmodel.h"
@@ -293,6 +298,15 @@ extern int ModuleArraySize;                        // how many rooms the level h
 extern int GlobalFrameCounter;                     // the game's frame count, stamped under a film's clock (added 2026-12-03 for the AvP port)
 void ViewSwitches_AskLighting(int choice);         // d3d_render.cpp: the way the game's commands and menu ask
 bool ViewSwitches_MainDrawWentThroughHeights();    // d3d_render.cpp
+
+// THE CLOCK THE TIMED STEPS COUNT SECONDS ON (added 2026-12-15 for the AvP port; hudson_clock.h says why): the wall clock, except under -renderfixedtime, where every frame counts
+// as 16 ms, so the step that is "at second 9" is at the same frame in every program. A gun= run's steps and the crouch's, the mirror pictures, and each hold's length (holdseconds=) read it
+static DWORD HudsonRunClock()
+{
+	static uint32_t last = 0;
+
+	return HudsonClock::Now(RenderSeam_FixedTime, GlobalFrameCounter, (uint32_t)Platform_TickCount(), &last);
+}
 
 bool HudsonRunIsOn = false;
 bool HudsonBreaksPrisms = false;
@@ -2339,7 +2353,7 @@ void Hudson_CrouchInput(void *playerStatus)
 
 	static DWORD started = 0;
 	static bool said = false;
-	DWORD const now = Platform_TickCount();
+	DWORD const now = HudsonRunClock();
 
 	if (started == 0)
 	{
@@ -2374,7 +2388,7 @@ void Hudson_GunInput(void *playerStatus)
 	static bool pictureTaken[kGunMostStatesWithPictures] = { false };
 
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
-	DWORD const now = Platform_TickCount();
+	DWORD const now = HudsonRunClock();
 
 	if (started == 0)
 	{
@@ -2541,7 +2555,7 @@ void Hudson_GunInput(void *playerStatus)
 	{
 		static DWORD lastMirrorPicture = 0;
 		static int mirrorPictures = 0;
-		DWORD const clock = Platform_TickCount();
+		DWORD const clock = HudsonRunClock();
 
 		status->Mvt_InputRequests.Flags.Rqst_TurnRight = 1;
 		status->Mvt_TurnIncrement = ONE_FIXED / 2;
@@ -4871,7 +4885,7 @@ static void WatchTheMarine(LONG frame)
 			SayWhereHeIs("a hold starts", frame, marine);
 			marineStage = kMarineHolding;
 			framesInThisStage = 0;
-			holdStartedAt = Platform_TickCount();
+			holdStartedAt = HudsonRunClock();
 			pictureTakenThisHold = false;
 			visionTakenThisHold = false;
 
@@ -4937,20 +4951,20 @@ static void WatchTheMarine(LONG frame)
 
 			caseNow = 0;
 		}
-		else if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? Platform_TickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
+		else if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
 		{
 			pictureIsDue = true;
 			pictureTakenThisHold = true;
 		}
 
 		// In the middle of a hold, the same as a picture, once he's had time to be still
-		if (plan.vision && !visionTakenThisHold && (plan.holdSeconds > 0 ? Platform_TickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
+		if (plan.vision && !visionTakenThisHold && (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
 		{
 			visionIsDue = true;
 			visionTakenThisHold = true;
 		}
 
-		if (plan.compareRelief || (plan.holdSeconds > 0 ? Platform_TickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))
+		if (plan.compareRelief || (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))
 		{
 			SayWhereHeIs("the hold ends", frame, marine);
 			InterlockedIncrement(&viewsDone);
@@ -5936,6 +5950,21 @@ void Hudson_TakePictureIfDue()
 	if (!HudsonRunIsOn)
 	{
 		return;
+	}
+
+	// visionmode= (hudson_plan.h): the game's vision mode put on, once, at visionat= (150 by default), as its change would: no key, so a run can compare how each is drawn
+	if (plan.visionMode != 0 && GlobalFrameCounter == (plan.visionAtFrame != 0 ? plan.visionAtFrame : 150))
+	{
+		static const VISION_MODE_ID kModes[6] = { VISION_MODE_NORMAL, VISION_MODE_ALIEN_SENSE, VISION_MODE_IMAGEINTENSIFIER, VISION_MODE_PRED_THERMAL, VISION_MODE_PRED_SEEALIENS,
+		                                          VISION_MODE_PRED_SEEPREDTECH };
+		static const char *const kNames[6] = { "normal", "alien sense", "image intensifier", "predator thermal", "predator see-aliens", "predator tech" };
+		int const which = plan.visionMode - 1;
+
+		if (which >= 0 && which < 6)
+		{
+			CurrentVisionMode = kModes[which];
+			LogString(std::string("hudson: the vision mode is ") + kNames[which] + " from frame " + std::to_string(GlobalFrameCounter) + " (visionmode=)");
+		}
 	}
 
 	// A picture the menus asked for in this frame (Hudson_PictureThisFrame): the frame is whole now
