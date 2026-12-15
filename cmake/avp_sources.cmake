@@ -240,6 +240,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/winmain.cpp
 	3dc/build_identity.cpp
 	3dc/console.cpp
+	3dc/d3d_render.cpp
 	3dc/debug_view.cpp
 	3dc/device_reset_hooks.cpp
 	3dc/echo_sense.cpp
@@ -352,7 +353,6 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/Fonts.cpp
 	3dc/OnScreenKeyboard.cpp
 	3dc/avp/mark_key.cpp
-	3dc/d3d_render.cpp
 	3dc/editor_sky_map.cpp
 	3dc/one_pixel_picture.cpp
 	3dc/pixel_lights.cpp
@@ -381,6 +381,7 @@ set(AVP_SOURCES_RENDERER_D3D
 )
 
 set(AVP_SOURCES_POSIX
+	3dc/render_math.cpp
 	3dc/render_null.cpp
 	3dc/render_null_sky.cpp
 	posix/headless_film_writer_posix.cpp
