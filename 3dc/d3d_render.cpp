@@ -143,6 +143,7 @@
 #include "shoulder_lamp.h"
 #include "view_settings.h"
 #include "surface_pictures.h"
+#include "render_gl_surface_pictures.h"   // the surface pictures on OpenGL (any renderer but Direct3D 9: render_gl_surface_pictures.cpp, and its answers for a game with no screen in render_null_headless.cpp)
 #include "shadow_gap.h"
 #include "static_scene.h"
 #include "shadow_shoot.h"
@@ -233,6 +234,11 @@
 #include "editor_sky_map.h"   // the level editor's Sky Map as a little model of the star system (EditorSkyMap_Draw)
 #include "render_tripwire.h"   // Headless: a run with no screen asks no card (added 2026-12-03 for the AvP port)
 #include "render_effects.h"    // Hudson's ribbon and the lamp beams with any renderer but Direct3D 9 (added 2026-12-15 for the AvP port)
+#ifndef USE_D3D9
+#include "render_gl_targets.h"     // GLTargetId: the frame's pictures that are drawn into (added 2026-12-15 for the AvP port)
+#include "render_screen_passes.h"  // the whole-screen passes and their pictures, with any renderer but Direct3D 9
+#include "light_passes.h"          // the wet glint where the shoulder lamp lands
+#endif
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -1031,7 +1037,7 @@ static bool ExecuteBuffer()
 #ifdef USE_D3D9
 	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(d3d.lpD3DDevice);
 #else
-	bool const earlyWallsKept = false;   // the surface pictures are Direct3D 9's own, for now
+	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(NULL);
 #endif   // USE_D3D9
 	bool const seeThroughAfter = seeThroughLast || earlyWallsKept;
 
@@ -10413,6 +10419,34 @@ static IDirect3DTexture9 *toyDepthTexture = 0;
 static IDirect3DSurface9 *toyMaskSurface = 0;
 static IDirect3DSurface9 *toyDepthSurface = 0;
 static bool toyTargetsFailed = false;
+#ifndef USE_D3D9
+// Any other renderer's surface pictures (added 2026-12-15 for the AvP port): one target of three pictures, 0 how far away each pixel is, 1 which way
+// it faces, 2 its colour (render_gl_targets.h GLTarget_CreateSurfacePictures). 0: none.
+static GLTargetId toySurfacePicturesGL = 0;
+#endif
+
+// ANY RENDERER BUT DIRECT3D 9 (added 2026-12-15 for the AvP port): the surface pictures' targets are render_gl_surface_pictures.cpp's. toyDepthTexture is the distance picture's handle (what the
+// shoulder lamp and the look under the water read it by), toyDistanceGL its target (the shadow pass draws into it alone), toySurfacePicturesGL the target of the three pictures at once: 0 for
+// none, else GLTarget_Colour(it, 0) is the distance, 1 the normals and 2 the colour. They are made when a frame needs the pictures, and made again when the screen's size changes.
+#ifndef USE_D3D9
+static GLTargetId toyDistanceGL = 0;   // (toySurfacePicturesGL is declared just above)
+
+static bool ToyMakeTargetsGL()
+{
+	if (!GLSurfacePictures_MakeTargets())
+	{
+		toyDistanceGL = 0;
+		toySurfacePicturesGL = 0;
+		toyDepthTexture = 0;
+		return false;
+	}
+
+	toyDistanceGL = GLSurfacePictures_DistanceTarget();
+	toySurfacePicturesGL = GLSurfacePictures_Target();
+	toyDepthTexture = GLSurfacePictures_DistanceHandle();
+	return true;
+}
+#endif   // !USE_D3D9
 
 // Added 2026-12-08 for the AvP port (the level editor's ground inset; R_EditorClearBox): the surface pictures emptied, whole: all zeros in the normal
 // and colour pictures ("no surface here") and far in the depth picture (surface_pictures.cpp). Setting a render target resets the viewport, so it is put back as it was
@@ -10463,12 +10497,78 @@ static void DrawUnderwater(bool gunDrawn)
 }
 
 #ifndef USE_D3D9   // every other renderer (added 2026-12-15 for the AvP port)
-// The painted spot and cone through the seam (renderer.h), for a renderer that draws no surface pictures yet: OpenGL's, for now. With none, the
-// lamp is never a real light, adds no wall's own colour and has no wet glint, and the spot lights everything, as on a Direct3D card that can't
-// draw the pictures. Every number is worked out as DrawShoulderLamp works it out for Direct3D 9, below, and shaders/glsl/shoulderLamp.psh.glsl is
-// the same shader as shaders/shoulderLamp.psh.
+// What the light passes of the shadow pass read from here (render_screen_passes.h; render_gl_shadows.cpp's ShadowMarks_* calls draw them).
+// The surface pictures' target (toySurfacePicturesGL above): 0 while none can be made, and then the light passes stay off. Asking makes the targets when they are not there (the shadow pass
+// alone asks for them before any lamp or sun has: SurfacePicturesMayBeDrawnThisFrame), and that does not ask back.
+int ToyShadows_SurfacePicturesGL()
+{
+	return ToyMakeTargetsGL() ? toySurfacePicturesGL : 0;
+}
+
+bool ToyShadows_SurfacePicturesAreFromThisFrame()
+{
+	return surfacePicturesAreFromThisFrame;
+}
+
+// the soft edge's two numbers, exactly as ToyAddLight gives them to Direct3D 9's PixelLights_AddLight
+void ToyShadows_SoftEdge(float *width, float *staysWideTo)
+{
+	*width = (float)ToyShadowsSoft;
+	*staysWideTo = kToySoftStaysWideTo;
+}
+
+// The wet glint where the painted lamp lands, through the renderer's whole-screen passes (render_screen_passes.h, light_passes.cpp), with the
+// card kept and put back around it, as DrawLampGlint does below with its state block. The same numbers as there.
+static void DrawLampGlintThroughTheSeam(float strength, float wide, const float *aim, const float *spot)
+{
+	float const *const from = ShoulderLamp_PlaceFromEyes();
+
+	// the lamp's place beside his eyes has "up" the game's way round, which is down in the space of the light list
+	float const numbers[4 * 4] =
+	{
+		strength, 0.0f, 0.0f, wide,
+		aim[0], aim[1], 0.0f, 0.0f,
+		spot[0], spot[1], spot[2], spot[3],
+		from[0], -from[1], from[2], 0.0f,
+	};
+
+	// the pictures are the screen's size, as Direct3D's light total is (pixel_lights.cpp)
+	LightPassPictures pictures = {};
+
+	pictures.depth = RenderSeam_TargetPicture(toySurfacePicturesGL, 0);
+	pictures.normals = RenderSeam_TargetPicture(toySurfacePicturesGL, 1);
+	pictures.colours = RenderSeam_TargetPicture(toySurfacePicturesGL, 2);
+	pictures.width = (unsigned int)ScreenDescriptorBlock.SDB_Width;
+	pictures.height = (unsigned int)ScreenDescriptorBlock.SDB_Height;
+
+	if (RenderSeam_KeepTheCard())
+	{
+		LightPasses_AddLampGlint(RenderSeam_ScreenPasses(), pictures, numbers);
+		RenderSeam_PutBackTheCard();
+	}
+}
+
+// The painted spot and cone through the seam (renderer.h), as DrawShoulderLamp draws them with Direct3D 9 below, line for line: the surface pictures
+// when they are this frame's (toySurfacePicturesGL, read through render_screen_passes.h), the real light's two looks, and the wet glint. With no
+// pictures, the lamp is never a real light, adds no wall's own colour and has no glint, and the spot lights everything, as on a Direct3D card that
+// can't draw the pictures. shaders/glsl/shoulderLamp.psh.glsl is the same shader as shaders/shoulderLamp.psh.
 static void DrawShoulderLampThroughTheSeam()
 {
+	bool const isARealLight = ToyShadows_ShoulderLampIsChosen() && surfacePicturesAreFromThisFrame;
+	bool const blendedOver = isARealLight && ShoulderLamp_Look() == kShoulderLampLookBoth;
+	bool const fullOver = isARealLight && ShoulderLamp_Look() == kShoulderLampLookBothFull;
+	bool const paintedToo = blendedOver || fullOver;
+
+	if (isARealLight)
+	{
+		ShoulderLamp_NoteARealLightFrame();
+
+		if (!paintedToo)
+		{
+			return;
+		}
+	}
+
 	if (d3d.shoulderLampEffect == kNullEffectID || !d3d.orthoDecl)
 	{
 		return;
@@ -10487,6 +10587,13 @@ static void DrawShoulderLampThroughTheSeam()
 	float const strength = flicker * (CurrentVisionMode == VISION_MODE_IMAGEINTENSIFIER ? 0.4f : 1.0f);
 	float const wide = (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
 
+	// the pictures it reads, when they are this frame's: the colour picture says where a surface is, and how far away each pixel is lets the
+	// walls' own colour be added
+	void *const colour = surfacePicturesAreFromThisFrame ? RenderSeam_TargetPicture(toySurfacePicturesGL, 2) : 0;
+	void *const distance = surfacePicturesAreFromThisFrame ? RenderSeam_TargetPicture(toySurfacePicturesGL, 0) : 0;
+	bool const onWalls = (!isARealLight || fullOver) && colour && distance;
+	bool const onSurfacesOnly = colour != 0;
+
 	// A network game keeps these as built, asked before any of them is sent, as below
 	if (AvP.Network != I_No_Network && ShoulderLamp_PutSpotBack())
 	{
@@ -10504,7 +10611,7 @@ static void DrawShoulderLampThroughTheSeam()
 
 	float middle[4];
 	ShoulderLamp_PaintedMiddle(aim[0], aim[1], wide, middle);
-	middle[2] = 1.0f;   // no pictures to say where a surface is, so the spot lights everything
+	middle[2] = onSurfacesOnly ? 0.0f : 1.0f;   // with no picture to say where a surface is, the spot lights everything
 
 	float spot[4];
 	ShoulderLamp_SpotNumbers(spot);
@@ -10521,23 +10628,40 @@ static void DrawShoulderLampThroughTheSeam()
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSpot, CONST_VECTOR4, spot);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 
-	// The two pictures it reads, left empty: an empty stage reads as black, and black adds nothing
-	R_StraightTakePictureOff(3);
-	R_StraightTakePictureOff(4);
+	// The pictures on stages 3 and 4, read exactly, as below: the colour picture whenever it's this frame's, the distance only when the walls' own
+	// colour is added. An empty stage reads as black, and black adds nothing.
+	RenderBackend &passes = RenderSeam_ScreenPasses();
 
-	// Brightened twice, then added, as below
-	float const brighten[4] = { strength, 0.0f, 0.0f, wide };
+	passes.ScreenPicture(3, onSurfacesOnly ? colour : 0);
+	passes.ScreenPicture(4, onWalls ? distance : 0);
+
+	// Brightened twice (once, and less, over the real light), then added, as below
+	float const brighten[4] = { blendedOver ? strength * kShoulderLampOverARealLight : strength, 0.0f, 0.0f, wide };
 
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kLamp, CONST_VECTOR4, brighten);
 	ChangeTranslucencyMode(TRANSLUCENCY_BRIGHTEN);
 	R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
-	R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
 
-	float const add[4] = { strength, 1.0f, 0.0f, wide };
+	if (!blendedOver)
+	{
+		R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
+	}
+
+	float const add[4] = { strength, 1.0f, onWalls ? 1.0f : 0.0f, wide };
 
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kLamp, CONST_VECTOR4, add);
 	ChangeTranslucencyMode(TRANSLUCENCY_GLOWING);
 	R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
+
+	// The stages it borrowed, given back empty
+	R_StraightTakePictureOff(3);
+	R_StraightTakePictureOff(4);
+
+	// The wet glint needs to know which way each pixel faces, which only the pictures can say
+	if (onWalls && RenderSeam_TargetPicture(toySurfacePicturesGL, 1))
+	{
+		DrawLampGlintThroughTheSeam(strength, wide, aim, spot);
+	}
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 }
@@ -10547,7 +10671,7 @@ static void DrawShoulderLampThroughTheSeam()
 // LAMPLOOK asks for the painted spot over it. Everything about how this looks is in shaders/shoulderLamp.psh.
 static void DrawShoulderLamp()
 {
-#ifdef USE_D3D9   // Direct3D 9's own; any other renderer draws it through the seam, with no surface pictures yet (DrawShoulderLampThroughTheSeam)
+#ifdef USE_D3D9   // Direct3D 9's own; any other renderer draws it through the seam (DrawShoulderLampThroughTheSeam)
 	bool const isARealLight = ToyShadows_ShoulderLampIsChosen() && surfacePicturesAreFromThisFrame;
 
 	// LAMPLOOK 1 and 3 (shoulder_lamp.h; added 2026-11-11 by Melanikus (Third) for the AvP port): over the real light, the painted lamp too. 1 blends
@@ -11747,6 +11871,15 @@ static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
 
 	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && device && ToyPicturesCanRun(device);
 }
+#else   // any other renderer: the same question, answered with its own pictures
+// The shadow pass's views take the pictures only where the renderer's shadows do (ShadowMarks_PicturesCanRun, shadow_marks.h), and the lamp and the sun when they are on this frame
+static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9)
+{
+	bool const shadowPassDrawsThem = (ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals) && ShadowMarks_PicturesCanRun();
+	bool const lampOrSunDrawsThem = ShoulderLamp_CouldBeDrawn() || SunIsDrawnThisFrame();
+
+	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && ToyMakeTargetsGL();
+}
 #endif   // USE_D3D9
 
 // Puts the walls of a list drawn early into the surface pictures: its solid polygons, drawn the way the frame's last drawing draws them
@@ -11788,6 +11921,32 @@ static void KeepTheWallsOfAnEarlyDrawing()
 		}
 
 		screen->Release();
+	}
+
+	if (kept)
+	{
+		surfacePicturesHoldEarlyWalls = true;
+	}
+	else
+	{
+		cornersDrawnEarlyWithoutPictures += mainList->GetVertexCount();
+	}
+#else   // any other renderer: the same, with the pictures' own targets (render_gl_surface_pictures.h). SurfacePictures_Draw gives the card's settings back as it found them.
+	bool kept = false;
+
+	if (ToyMakeTargetsGL())
+	{
+		float worldAxes[9];
+
+		ToyShadows_WorldAxes(worldAxes);
+
+		// the frame's first: the distance picture starts at its empty value, far, as the frame's last drawing starts it
+		if (!surfacePicturesHoldEarlyWalls)
+		{
+			GLSurfacePictures_ClearDistance();
+		}
+
+		kept = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls);
 	}
 
 	if (kept)
@@ -11846,6 +12005,23 @@ static void DrawSurfacePicturesForTheLamp()
 	}
 
 	screen->Release();
+#else   // any other renderer: the same, with the pictures' own targets (render_gl_surface_pictures.h)
+	if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !(ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame()) || !ToyMakeTargetsGL())
+	{
+		return;
+	}
+
+	float worldAxes[9];
+
+	ToyShadows_WorldAxes(worldAxes);
+
+	// a list drawn early this frame has put its walls there already: they are kept, and this adds the rest (KeepTheWallsOfAnEarlyDrawing)
+	if (!surfacePicturesHoldEarlyWalls)
+	{
+		GLSurfacePictures_ClearDistance();
+	}
+
+	surfacePicturesAreFromThisFrame = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls);
 #endif   // USE_D3D9
 }
 
@@ -16760,9 +16936,9 @@ static void ToyShadows_Draw()
 // - each light marks its prisms in the stencil and darkens the pixels it can't reach by a flat share, so a pixel no light reaches loses
 //   kToyFullDarkness of its brightness;
 // - then the whole level is turned down (ToyDimWorld), and every light stays in the game's own lighting.
-// The pictures' way, with the lights added per pixel and the softened mask, comes when OpenGL can draw into pictures. Its light pass already
-// has its places below (ShadowMarks_PicturesCanRun, ShadowMarks_LightTotal and ShadowMarks_AddLight, in shadow_marks.h), empty for now: no
-// renderer but Direct3D 9 says yes to the first, so no light leaves the game's own lighting and the other two are never reached.
+// The pictures' way, with the lights added per pixel, has its places below (ShadowMarks_PicturesCanRun, ShadowMarks_LightTotal and
+// ShadowMarks_AddLight, in shadow_marks.h): OpenGL draws them once its surface pictures are made (render_gl_shadows.cpp), and until then says
+// no to the first, so no light leaves the game's own lighting and the other two are never reached. The softened mask is not drawn yet.
 // LEFT OUT FOR NOW, each Direct3D 9's own until it is written for the others, and said in the log where a run would meet it:
 // - the J key's views that show the prisms themselves (EDGES, POLYGONS, RED VOLUMES): nothing is drawn in them here;
 // - prisms kept on the card between frames (ShadowVolumesCard_Ready says no with any other renderer, so every prism is built each frame, as
@@ -16897,7 +17073,7 @@ static void ToyShadows_DrawWithoutDirect3D()
 	uint32_t const flatShare = (uint32_t)((1.0f - keepPerLight) * 255.0f) << 24;
 	ToyShadows_CameraPlace(toyCameraInWorld);
 
-	// The pictures' way (empty for now, see above): first all the lights added up at each pixel, before any light reads that total, as
+	// The pictures' way (see above): first all the lights added up at each pixel, before any light reads that total, as
 	// PixelLights_DrawTotal adds them. Which part of the screen each light can reach is worked out here for that, and kept for adding each light.
 	bool const picturesThisFrame = ShadowMarks_PicturesCanRun();
 	LightReachBox lightReach[kToyMostLights];
@@ -16963,8 +17139,8 @@ static void ToyShadows_DrawWithoutDirect3D()
 		ShadowMarks_DimWorld(ToyDimColour());
 	}
 
-	// The pictures' way (empty for now, see above): each light added per pixel comes after the world has been darkened, as ToyAddLight adds
-	// it. Its shadows' mask is not drawn yet with any other renderer.
+	// The pictures' way (see above): each light added per pixel comes after the world has been darkened, as ToyAddLight adds it. Its shadows'
+	// mask is not drawn yet with any other renderer, so it lights everything in its reach.
 	for (int light = 0; picturesThisFrame && light < report.lights; light++)
 	{
 		float const *thisLight = &lights[light * kToyLightFloats];

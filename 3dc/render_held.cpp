@@ -259,28 +259,8 @@ const StaticRange *SurfaceStatic_FrameRanges(int *count)
 	return 0;
 }
 
-// ---- THE SURFACE PICTURES (surface_pictures.h): Relief and the per-pixel lights read them. None is made ----
-
-bool SurfacePictures_ReliefCouldRun()
-{
-	return false;
-}
-
-bool SurfacePictures_ReliefCanRun()
-{
-	return false;
-}
-
-IDirect3DTexture9 *SurfacePictures_Colour()
-{
-	return 0;
-}
-
-// The words surface_pictures.cpp gives before its first frame
-const char *SurfacePictures_ShaderUsedLast()
-{
-	return "nothing yet";
-}
+// ---- THE SURFACE PICTURES (surface_pictures.h) are not here: the renderer that draws with OpenGL has its own (render_gl_surface_pictures.cpp), and the renderer that draws nothing answers
+// them in render_null_headless.cpp ----
 
 // ---- THE PER-PIXEL LIGHTS (pixel_lights.h): no light is left out of the corners' own lighting for them, so a see-through corner gets
 // nothing more ----

@@ -102,6 +102,14 @@ GLTargetId GLTarget_Bound(void);
 // edges clamped; a pass that wants another way sets it on the stage (RenderGL_SetStagePicture) or on its own sampler.
 unsigned int GLTarget_Colour(GLTargetId id, int output);
 
+// A colour picture as a POINTER, for the game's code that passes pictures around as pointers (Direct3D 9's IDirect3DTexture9 *, which surface_pictures.h and pixel_lights.cpp name on every
+// renderer): a pointer that is the same for as long as the target lives and is never NULL for a picture that is there. NULL for a number that is not a target or an output that has no picture.
+// The renderer that is handed such a pointer gives it back through GLTarget_TextureOfHandle, or GLTarget_WhichPicture for the target and the output. A pointer that is not one of these (a
+// real Direct3D picture, NULL, anything) gives 0 and false.
+void *GLTarget_PictureHandle(GLTargetId id, int output);
+unsigned int GLTarget_TextureOfHandle(const void *handle);
+bool GLTarget_WhichPicture(const void *handle, GLTargetId *id, int *output);
+
 // The target's size. False (and nothing written) for the screen or a number that is not a target; the screen's is the window's (PlatformGL_Size).
 bool GLTarget_Size(GLTargetId id, int *width, int *height);
 

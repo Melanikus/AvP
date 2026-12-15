@@ -15,6 +15,8 @@
 //   shared pictures             the distance picture is made, then taken as output 0 of the surface pictures: a draw into the three is read back through the one; the targets are given back
 //                               in either order; a picture taken from what is not there, or of another kind, is refused
 //   the ready-made targets      the surface pictures, the shadow mask (R16F, with the world's depth copied in), the light total (RG16F: two lights add) are what Direct3D makes
+//   pictures as pointers        a picture's handle (the pointer the game passes a picture by) is the same every time, one for each picture, gives back its target and output and its texture, and a handle
+//                               kept after its target went (or a pointer that was never one) matches nothing, even when a new target is made
 //   what is left as found       the texture unit and the texture bound on it, the scissor test (on, and a copy is not cut by it), the framebuffers bound, are as they were after every call
 //   hostile numbers             a size of 0 or 20000, a picture after a gap, a kind that is not one, a number that is not a target: refused, nothing made, nothing broken
 //   giving back                 a released target's textures are gone from the card, binding it is refused
@@ -649,6 +651,70 @@ static void TestReadByAShader()
 	Check("GL has no error", glGetError() == GL_NO_ERROR);
 }
 
+static void TestPictureHandles()
+{
+	printf("pictures as pointers\n");
+
+	GLTargetSpec spec;
+
+	spec.width = 8;
+	spec.height = 8;
+	spec.colour[0] = kGLTargetRGBA8;
+
+	GLTargetId const one = GLTarget_Create(spec);
+	GLTargetId const three = GLTarget_CreateSurfacePictures(kWidth, kHeight, 0);
+
+	Check("a target of one picture and a target of three are made", one > 0 && three > 0);
+
+	if (one == 0 || three == 0)
+	{
+		return;
+	}
+
+	void *const handle = GLTarget_PictureHandle(one, 0);
+	GLTargetId id = 0;
+	int output = -1;
+
+	Check("a picture has a handle", handle != NULL);
+	Check("it is the same every time", GLTarget_PictureHandle(one, 0) == handle);
+	Check("it gives back its target and its output", GLTarget_WhichPicture(handle, &id, &output) && id == one && output == 0);
+	Check("it gives back the picture's texture", GLTarget_TextureOfHandle(handle) == GLTarget_Colour(one, 0) && GLTarget_TextureOfHandle(handle) != 0);
+	Check("an output the target has not is no picture (NULL)", GLTarget_PictureHandle(one, 1) == NULL && GLTarget_PictureHandle(one, -1) == NULL && GLTarget_PictureHandle(one, 4) == NULL);
+	Check("a target that is not there has no handle", GLTarget_PictureHandle(0, 0) == NULL && GLTarget_PictureHandle(4242, 0) == NULL);
+
+	void *const first = GLTarget_PictureHandle(three, 0);
+	void *const second = GLTarget_PictureHandle(three, 1);
+	void *const third = GLTarget_PictureHandle(three, 2);
+
+	Check("the three pictures of one target have three different handles, none of the other target's", first && second && third && first != second && second != third && first != third && first != handle && second != handle && third != handle);
+
+	for (int each = 0; each < 3; each++)
+	{
+		void *const mine = GLTarget_PictureHandle(three, each);
+
+		Check("each of the three gives back its own output and texture", GLTarget_WhichPicture(mine, &id, &output) && id == three && output == each && GLTarget_TextureOfHandle(mine) == GLTarget_Colour(three, each));
+	}
+
+	int notAHandle = 0;
+
+	id = 7;
+	output = 7;
+	Check("a pointer that was never a handle matches nothing (and the answers are left alone)", !GLTarget_WhichPicture(&notAHandle, &id, &output) && id == 7 && output == 7 && GLTarget_TextureOfHandle(&notAHandle) == 0);
+	Check("NULL matches nothing", !GLTarget_WhichPicture(NULL, &id, &output) && GLTarget_TextureOfHandle(NULL) == 0);
+
+	GLTarget_Release(one);
+	Check("a handle kept after its target went matches nothing", !GLTarget_WhichPicture(handle, &id, &output) && GLTarget_TextureOfHandle(handle) == 0);
+
+	GLTargetId const again = GLTarget_Create(spec);
+	void *const newHandle = GLTarget_PictureHandle(again, 0);
+
+	Check("a new target made after it (in the same place) has another handle, and the old one still matches nothing", again > 0 && newHandle != NULL && newHandle != handle && !GLTarget_WhichPicture(handle, &id, &output) && GLTarget_WhichPicture(newHandle, &id, &output) && id == again);
+
+	GLTarget_Release(again);
+	GLTarget_Release(three);
+	Check("GL has no error", glGetError() == GL_NO_ERROR);
+}
+
 static void TestSharedAndReadyMade()
 {
 	printf("shared pictures and the ready-made targets\n");
@@ -876,6 +942,7 @@ int main()
 		TestAdditiveLight();
 		TestReadByAShader();
 		TestSharedAndReadyMade();
+		TestPictureHandles();
 		TestWhatIsLeftAsFound();
 		TestHostileNumbers();
 	}

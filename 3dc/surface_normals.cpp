@@ -624,6 +624,8 @@ void SurfaceNormals_UseList()
 	{
 		d3d.lpD3DDevice->SetStreamSource(1, normalList->_vertexBuffer.vertexBuffer, 0, kNumbersPerVertex * sizeof(float));
 	}
+#else   // every other renderer says its second stream by the seam (renderer.h)
+	R_SetVertexStream(1, normalList);
 #endif   // USE_D3D9
 }
 
@@ -631,6 +633,8 @@ void SurfaceNormals_StopUsingList()
 {
 #ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
 	d3d.lpD3DDevice->SetStreamSource(1, NULL, 0, 0);
+#else
+	R_SetVertexStream(1, NULL);
 #endif   // USE_D3D9
 }
 
@@ -646,6 +650,8 @@ void SurfaceNormals_UseTangents()
 	{
 		d3d.lpD3DDevice->SetStreamSource(2, tangentList->_vertexBuffer.vertexBuffer, 0, kTangentNumbersPerVertex * sizeof(float));
 	}
+#else
+	R_SetVertexStream(2, tangentList);
 #endif   // USE_D3D9
 }
 
@@ -653,5 +659,7 @@ void SurfaceNormals_StopUsingTangents()
 {
 #ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
 	d3d.lpD3DDevice->SetStreamSource(2, NULL, 0, 0);
+#else
+	R_SetVertexStream(2, NULL);
 #endif   // USE_D3D9
 }

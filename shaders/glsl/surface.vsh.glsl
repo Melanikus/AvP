@@ -15,14 +15,17 @@ out vec3 vNormal;
 out vec2 vTexture0;
 out vec3 vKeep;   // x: 1 if this polygon goes in the pictures. y and z: the alphas the game's own test uses
 
-uniform mat4 WorldViewProj;   // register(c0)
+uniform vec4 WorldViewProj[4];   // register(c0): the game's projection read down its columns (surface_pictures.cpp sets the four registers itself; a matrix's place among the names would put it on the wrong number)
 uniform vec4 Route;           // register(c4): x 1 if the polygons in the level's fixed buffer have been drawn from it, so they're left out here
 
 void main()
 {
 	bool leftOut = Normal.w < 0.5 || (Normal.w > 1.5 && Route.x > 0.5);
 
-	gl_Position   = FromDirect3D(leftOut ? vec4(0.0, 0.0, -1.0, 1.0) : Position * WorldViewProj);
+	vec4 onList   = Position;   // the corner, in the space the game's list is in
+	vec4 placed   = vec4(dot(onList, WorldViewProj[0]), dot(onList, WorldViewProj[1]), dot(onList, WorldViewProj[2]), dot(onList, WorldViewProj[3]));
+
+	gl_Position   = FromDirect3D(leftOut ? vec4(0.0, 0.0, -1.0, 1.0) : placed);
 	vViewPosition = Position.xyz;
 	vNormal       = Normal.xyz;
 	vTexture0     = Texture0;
