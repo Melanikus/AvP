@@ -275,7 +275,7 @@ bool HudsonStrategies_LoadRoomList(const char *path)
 	roomsAlreadySaid.clear();
 	doorWasOpen.clear();
 
-	FILE *const file = fopen(path, "rb");
+	FILE *const file = avp_fopen(path, "rb");
 
 	if (!file)
 	{
