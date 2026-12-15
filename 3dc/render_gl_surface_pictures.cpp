@@ -117,6 +117,10 @@ namespace
 	// changes"). A flag that only a Release put right left the pictures off for good after one refusal, whatever the window did next (the hostile-input test of 2026-12-15 found it).
 	int failedWidth = 0;
 	int failedHeight = 0;
+
+	// What the card or the renderer lacks (no R32F or RGBA8 targets, no shaders, no list of normals): nothing about the screen's size changes it, so it stays until Release (the renderer's end, which makes
+	// the list and the shaders again), as Direct3D 9's own flag does (surface_pictures.cpp, picturesFailed). A refusal of a size is the pair above: another size asks the card again.
+	bool cannotDrawThem = false;
 	const char *shaderUsedLast = "nothing yet";
 
 	// What the run asked of the draw, said once in the log at the end (the way to see whether the pictures were drawn at all, and why not)
@@ -124,6 +128,18 @@ namespace
 	long drawsDone = 0;
 	long drawsWithNoTargets = 0;
 	long drawsWithNoWorldDepth = 0;
+
+	// Says once in the log why the pictures are off, so that a window dragged through many sizes writes one line and not one for each size
+	void SayOnce(const char *why)
+	{
+		static const char *said = NULL;
+
+		if (said != why)
+		{
+			said = why;
+			LogString(std::string("surface pictures: ") + why);
+		}
+	}
 
 	void GiveTheTargetsBack()
 	{
@@ -140,7 +156,7 @@ namespace
 	{
 		if (d3d.surfaceEffect == kNullEffectID || !d3d.surfaceDecl || !SurfaceNormals_Ready())
 		{
-			LogString("surface pictures: the shaders or the list of normals aren't there, so they stay off");
+			SayOnce("the shaders or the list of normals aren't there, so they stay off");
 			return false;
 		}
 
@@ -258,7 +274,7 @@ bool GLSurfacePictures_MakeTargets(void)
 		return true;
 	}
 
-	if (failedWidth == width && failedHeight == height)
+	if (cannotDrawThem || (failedWidth == width && failedHeight == height))
 	{
 		return false;
 	}
@@ -268,8 +284,7 @@ bool GLSurfacePictures_MakeTargets(void)
 
 	if (!SurfacePictures_CardCanDrawThem(NULL) || !WhatTheDrawNeedsIsThere())
 	{
-		failedWidth = width;
-		failedHeight = height;
+		cannotDrawThem = true;
 		return false;
 	}
 
@@ -281,7 +296,7 @@ bool GLSurfacePictures_MakeTargets(void)
 		GiveTheTargetsBack();
 		failedWidth = width;
 		failedHeight = height;
-		LogString("surface pictures: the card wouldn't make them, so they stay off until the screen's size changes");
+		SayOnce("the card wouldn't make them, so they stay off until the screen's size changes");
 		return false;
 	}
 
@@ -328,6 +343,7 @@ void SurfacePictures_Release()
 	GiveTheTargetsBack();
 	failedWidth = 0;
 	failedHeight = 0;
+	cannotDrawThem = false;
 }
 
 // As surface_pictures.cpp's: could the relief pictures be drawn (they are on, the shader and the tangents are there), and can they now (the flat picture they read where a texture has none is made too)

@@ -12,7 +12,8 @@
 //   the window is resized    both are given back, the surface pictures first (they share the distance picture), and made again at the new size
 //   the card won't make them a picture refused (no memory, a size past the card's most, 20000 x 20000): nothing is kept (the distance picture too is given back when only the surface pictures were
 //                            refused), the log says so once, and the card is not asked again every frame; it is asked again when the window's size changes, as the log says
-//   the card can't draw them no R32F or RGBA8 targets; or the shaders or the list of normals are not there
+//   a window dragged        the window is dragged through ten sizes while the card refuses: one ask for each size (two for the surface pictures), and the log has not grown, not one line for each size
+//   the card can't draw them no R32F or RGBA8 targets; or the shaders or the list of normals are not there: nothing about the screen's size changes that, so a new size does not ask again (Release does)
 //   a draw with no axes      worldAxes is NULL (the caller's numbers are missing)
 //   no depth to copy         the world's depth won't copy into the surface pictures, or the card won't bind them: the draw says no, the screen is bound again, and every card setting is as it was found
 //   adding to a list drawn   addToWhatIsThere keeps what is in the pictures: nothing is cleared
@@ -879,6 +880,44 @@ int main()
 	Check("a window of 20000 x 20000: nothing kept", made.empty() && badReleases == 0, (long long)made.size(), badReleases);
 	SurfacePictures_Release();
 
+	// ---- a window dragged through many sizes while the card refuses: asked once for each size, and the log says it once
+	{
+		int const linesBefore = LoggedLinesWith("the card wouldn't make them");
+
+		refuseDistance = true;
+		distanceCreates = 0;
+		surfaceCreates = 0;
+
+		for (int side = 1000; side < 1010; side++)
+		{
+			WindowIs(side, side);
+			SurfacePictures_Ready(NULL);
+			SurfacePictures_Ready(NULL);
+		}
+
+		Check("a window dragged through ten sizes, the distance picture refused: the card was asked once for each", distanceCreates == 10 && surfaceCreates == 0, distanceCreates, surfaceCreates);
+		Check("a window dragged through ten sizes: the log has not grown (the reason is said once)", LoggedLinesWith("the card wouldn't make them") == linesBefore, LoggedLinesWith("the card wouldn't make them"), linesBefore);
+
+		refuseDistance = false;
+		refuseSurface = true;
+		distanceCreates = 0;
+		surfaceCreates = 0;
+
+		for (int side = 1100; side < 1110; side++)
+		{
+			WindowIs(side, side);
+			SurfacePictures_Ready(NULL);
+			SurfacePictures_Ready(NULL);
+		}
+
+		Check("a window dragged through ten sizes, the surface pictures refused: both asked once for each size, and nothing is kept", distanceCreates == 10 && surfaceCreates == 10 && made.empty(), distanceCreates, surfaceCreates);
+		Check("a window dragged through ten sizes, the surface pictures refused: the log still has not grown", LoggedLinesWith("the card wouldn't make them") == linesBefore, LoggedLinesWith("the card wouldn't make them"), linesBefore);
+
+		refuseSurface = false;
+		SurfacePictures_Release();
+		WindowIs(640, 480);
+	}
+
 	// ---- the card can't draw them; the shaders or the list of normals are not there
 	WindowIs(640, 480);
 	canDraw = false;
@@ -891,8 +930,17 @@ int main()
 	normalsReady = false;
 	Check("no list of normals: not ready, and nothing asked for", !SurfacePictures_Ready(NULL) && distanceCreates == 0, distanceCreates);
 	Check("no list of normals: the log says the shaders or the list aren't there", LoggedLinesWith("the shaders or the list of normals aren't there") >= 1);
-	SurfacePictures_Release();
+	Check("no list of normals: asked again, and the log says it once", !SurfacePictures_Ready(NULL) && !SurfacePictures_Ready(NULL) && LoggedLinesWith("the shaders or the list of normals aren't there") == 1, LoggedLinesWith("the shaders or the list of normals aren't there"));
+
+	// nothing about the screen's size makes the list or the shaders: a new size does not ask again, and it does not write the line again. The renderer's end (Release) makes them again, so it does.
 	normalsReady = true;
+	WindowIs(700, 500);
+	Check("no list of normals, then it is there and the window has another size: still not asked (the refusal is not about the size)", !SurfacePictures_Ready(NULL) && distanceCreates == 0 && LoggedLinesWith("the shaders or the list of normals aren't there") == 1, distanceCreates);
+	SurfacePictures_Release();
+	Check("no list of normals, then Release: the pictures are made at the new size", SurfacePictures_Ready(NULL) && GLSurfacePictures_Target() != 0);
+	SurfacePictures_Release();
+	WindowIs(640, 480);
+	distanceCreates = 0;   // the checks below count the card's asks from here
 
 	d3d.surfaceEffect = kNullEffectID;
 	Check("no surface shader: not ready, and nothing asked for", !SurfacePictures_Ready(NULL) && distanceCreates == 0, distanceCreates);

@@ -32,8 +32,9 @@ GLTargetId GLShadowMask_Target();
 // Gives it back (and forgets it)
 void GLShadowMask_Release();
 
-// How much of full white a flare's mask paints, 0 to 255, from the amount the game gives (0 to 1 of full white). It is rounded up, so that every position of a flare together reach all the way. The amount
-// is the game's own sum on a light's numbers (a flare of no range can make 0 / 0), so it can be anything: below 0, or not a number at all, paints nothing; above 1 paints all of it.
+// How much of full white a flare's mask paints, 0 to 255, from the amount the game gives (0 to 1 of full white). It is rounded up, so that every position of a flare together reach all the way. Both
+// callers pass a constant today (1.0 for a flare's own mask, kToyCloakedShadow, 0.25, for a cloaked thing's shadow, d3d_render.cpp), but the amount is a float handed in, so a caller that works it out later could
+// hand in anything: below 0, or not a number at all, paints nothing; above 1 paints all of it.
 inline uint32_t GLShadowMask_FlareGrey(float amount)
 {
 	if (!(amount > 0.0f))   // also a number that is not a number: every comparison with it is false
