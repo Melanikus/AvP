@@ -211,7 +211,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/system.cpp
 	3dc/avp/win95/user_io.cpp
 	3dc/avp/win95/vision.cpp
-	3dc/build_identity.cpp
 	3dc/debug_view.cpp
 	3dc/device_reset_hooks.cpp
 	3dc/fail.cpp
@@ -289,7 +288,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/win95/videomodes.cpp
 	3dc/win95/win_func.cpp
 	3dc/window_slot.cpp
-	3dc/window_slot_game.cpp
 	win32/platform_debug_win32.cpp
 )
 
@@ -300,6 +298,7 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/mousecentreing.cpp
 	3dc/avp/win95/win_proj.cpp
+	3dc/build_identity.cpp
 	3dc/net_crypto_cng.cpp
 	3dc/net_server_key.cpp
 	3dc/relay_list.cpp
@@ -307,6 +306,7 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/utilities.cpp
 	3dc/win95/avp_string.cpp
 	3dc/win95/our_mem.cpp
+	3dc/window_slot_game.cpp
 	win32/di_func.cpp
 	win32/platform_time_win32.cpp
 )

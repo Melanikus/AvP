@@ -22,6 +22,7 @@
 extern NetID MultiplayerObservedPlayer;
 
 /* Oh, for heaven's sake... */
+#include "os_header.h"   // AVP_MS_LAYOUT
 #include "psnd.h"
 #include "particle.h"
 #include "coop_lobby.h"
@@ -462,7 +463,7 @@ typedef struct gamedescription_playerdata
 } GAMEDESCRIPTION_PLAYERDATA;
 static_assert(sizeof(GAMEDESCRIPTION_PLAYERDATA) == 19, "GAMEDESCRIPTION_PLAYERDATA is kept in a file or sent over the network: its size is part of the format");
 
-typedef struct netmessage_gamedescription
+typedef struct AVP_MS_LAYOUT netmessage_gamedescription
 {
 	GAMEDESCRIPTION_PLAYERDATA players[NET_MAXPLAYERS];
 	unsigned char gameType;
@@ -598,7 +599,7 @@ static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25, "NETMESSAGE_PLAYERSTATE is k
 // The lamp's bit went in a part that had room, so the message didn't grow. If it ever does, the sizes in kNetPartRules and the version need a look.
 static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25, "the messages are sized by hand: see the row in kNetPartRules");
 
-typedef struct netmessage_playerstate_minimal
+typedef struct AVP_MS_LAYOUT netmessage_playerstate_minimal
 {
 	unsigned short Elevation: 12;
 	unsigned short IHaveAMuzzleFlash: 2;
@@ -614,7 +615,7 @@ typedef struct netmessage_playerstate_minimal
 } NETMESSAGE_PLAYERSTATE_MINIMAL;
 static_assert(sizeof(NETMESSAGE_PLAYERSTATE_MINIMAL) == 6, "NETMESSAGE_PLAYERSTATE_MINIMAL is kept in a file or sent over the network: its size is part of the format");
 
-typedef struct netmessage_playerstate_medium
+typedef struct AVP_MS_LAYOUT netmessage_playerstate_medium
 {
 	NETMESSAGE_PLAYERSTATE_MINIMAL minimalMessage;
 
@@ -727,6 +728,7 @@ typedef struct netmessage_lobdamaged_header
 	short delta_seq: 1;
 	short direction: 1;
 } NETMESSAGE_LOBDAMAGED_HEADER;
+static_assert(sizeof(NETMESSAGE_LOBDAMAGED_HEADER) == 10, "NETMESSAGE_LOBDAMAGED_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_ghosthierarchydamaged_header
 {
@@ -738,6 +740,7 @@ typedef struct netmessage_ghosthierarchydamaged_header
 	short sectionID: 1;
 	short direction: 1;
 } NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER;
+static_assert(sizeof(NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER) == 6, "NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_inanimatedamaged_header
 {
@@ -747,8 +750,9 @@ typedef struct netmessage_inanimatedamaged_header
 	short damageProfile: 1;
 	short multiple: 1;
 } NETMESSAGE_INANIMATEDAMAGED_HEADER;
+static_assert(sizeof(NETMESSAGE_INANIMATEDAMAGED_HEADER) == 10, "NETMESSAGE_INANIMATEDAMAGED_HEADER is kept in a file or sent over the network: its size is part of the format");
 
-typedef struct netmessage_damage_profile
+typedef struct AVP_MS_LAYOUT netmessage_damage_profile
 {
 	short Impact;    /* nb I have copied these, as I don't think*/
 	short Cutting;   /* the structure will pack if I insert it directly */
@@ -765,22 +769,26 @@ typedef struct netmessage_damage_profile
 	unsigned int Special        :1;
 	unsigned int MakeExitWounds :1;
 } NETMESSAGE_DAMAGE_PROFILE;
+static_assert(sizeof(NETMESSAGE_DAMAGE_PROFILE) == 16, "NETMESSAGE_DAMAGE_PROFILE is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_damage_multiple
 {
 	int multiple;
 } NETMESSAGE_DAMAGE_MULTIPLE;
+static_assert(sizeof(NETMESSAGE_DAMAGE_MULTIPLE) == 4, "NETMESSAGE_DAMAGE_MULTIPLE is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_damage_section
 {
 	short SectionID;
 } NETMESSAGE_DAMAGE_SECTION;
+static_assert(sizeof(NETMESSAGE_DAMAGE_SECTION) == 2, "NETMESSAGE_DAMAGE_SECTION is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_damage_delta
 {
 	char Delta_Sequence;
 	char Delta_Sub_Sequence;
 } NETMESSAGE_DAMAGE_DELTA;
+static_assert(sizeof(NETMESSAGE_DAMAGE_DELTA) == 2, "NETMESSAGE_DAMAGE_DELTA is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_damage_direction
 {
@@ -788,6 +796,7 @@ typedef struct netmessage_damage_direction
 	int direction_y:10;
 	int direction_z:10;
 } NETMESSAGE_DAMAGE_DIRECTION;
+static_assert(sizeof(NETMESSAGE_DAMAGE_DIRECTION) == 4, "NETMESSAGE_DAMAGE_DIRECTION is kept in a file or sent over the network: its size is part of the format");
 //that was the last part of the local object damage stuff
 
 // From the host only: every machine goes on to this place in the campaign. The place just past the last level means the campaign is over.
@@ -796,30 +805,35 @@ typedef struct netmessage_levelevent
 {
 	char source[8];
 } NETMESSAGE_LEVELEVENT;
+static_assert(sizeof(NETMESSAGE_LEVELEVENT) == 8, "NETMESSAGE_LEVELEVENT is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_coopnextlevel
 {
 	unsigned char campaign;
 	unsigned char place;
 } NETMESSAGE_COOPNEXTLEVEL;
+static_assert(sizeof(NETMESSAGE_COOPNEXTLEVEL) == 2, "NETMESSAGE_COOPNEXTLEVEL is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_lobdestroyed_request
 {
 	NetID playerId;
 	signed int objectId;
 } NETMESSAGE_LOBDESTROYED_REQUEST;
+static_assert(sizeof(NETMESSAGE_LOBDESTROYED_REQUEST) == 8, "NETMESSAGE_LOBDESTROYED_REQUEST is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_lobdestroyed
 {
 	signed int objectId;
 } NETMESSAGE_LOBDESTROYED;
+static_assert(sizeof(NETMESSAGE_LOBDESTROYED) == 4, "NETMESSAGE_LOBDESTROYED is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_objectpickedup
 {
 	char name[8];
 } NETMESSAGE_OBJECTPICKEDUP;
+static_assert(sizeof(NETMESSAGE_OBJECTPICKEDUP) == 8, "NETMESSAGE_OBJECTPICKEDUP is kept in a file or sent over the network: its size is part of the format");
 
-typedef struct netmessage_inanimatedamaged
+typedef struct AVP_MS_LAYOUT netmessage_inanimatedamaged
 {
 	char name[8];
 	short Impact;    /* nb I have copied these, as I don't think*/
@@ -842,27 +856,32 @@ typedef struct netmessage_inanimatedamaged
 	int multiple;
 
 } NETMESSAGE_INANIMATEDAMAGED;
+static_assert(sizeof(NETMESSAGE_INANIMATEDAMAGED) == 32, "NETMESSAGE_INANIMATEDAMAGED is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_inanimatedestroyed
 {
 	char name[8];
 } NETMESSAGE_INANIMATEDESTROYED;
+static_assert(sizeof(NETMESSAGE_INANIMATEDESTROYED) == 8, "NETMESSAGE_INANIMATEDESTROYED is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_losrequestbinaryswitch
 {
 	char name[8];
 } NETMESSAGE_LOSREQUESTBINARYSWITCH;
+static_assert(sizeof(NETMESSAGE_LOSREQUESTBINARYSWITCH) == 8, "NETMESSAGE_LOSREQUESTBINARYSWITCH is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_platformliftstate
 {
 	char name[8];
 	char state;
 } NETMESSAGE_PLATFORMLIFTSTATE;
+static_assert(sizeof(NETMESSAGE_PLATFORMLIFTSTATE) == 9, "NETMESSAGE_PLATFORMLIFTSTATE is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_requestplatformliftactivate
 {
 	char name[8];
 } NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE;
+static_assert(sizeof(NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE) == 8, "NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_agunstate
 {
@@ -876,6 +895,7 @@ typedef struct netmessage_agunstate
 	unsigned char IAmFiring: 1;
 	unsigned char IAmEnabled: 1;
 } NETMESSAGE_AGUNSTATE;
+static_assert(sizeof(NETMESSAGE_AGUNSTATE) == 17, "NETMESSAGE_AGUNSTATE is kept in a file or sent over the network: its size is part of the format");
 
 /* KJL 17:45:21 20/01/98 - make decal message */
 /* currently not optimised for space! */
@@ -887,6 +907,7 @@ typedef struct netmessage_makedecal
 	VECTORCH Direction;
 	int ModuleIndex;
 } NETMESSAGE_MAKEDECAL;
+static_assert(sizeof(NETMESSAGE_MAKEDECAL) == 32, "NETMESSAGE_MAKEDECAL is kept in a file or sent over the network: its size is part of the format");
 
 /* KJL 11:32:52 27/04/98 - explosions */
 typedef struct netmessage_makeexplosion
@@ -894,12 +915,14 @@ typedef struct netmessage_makeexplosion
 	enum EXPLOSION_ID ExplosionID;
 	VECTORCH Position;
 } NETMESSAGE_MAKEEXPLOSION;
+static_assert(sizeof(NETMESSAGE_MAKEEXPLOSION) == 16, "NETMESSAGE_MAKEEXPLOSION is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_makeflechetteexplosion
 {
 	VECTORCH Position;
 	int Seed;
 } NETMESSAGE_MAKEFLECHETTEEXPLOSION;
+static_assert(sizeof(NETMESSAGE_MAKEFLECHETTEEXPLOSION) == 16, "NETMESSAGE_MAKEFLECHETTEEXPLOSION is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_makeplasmaexplosion
 {
@@ -907,6 +930,7 @@ typedef struct netmessage_makeplasmaexplosion
 	VECTORCH Position;
 	VECTORCH FromPosition;
 } NETMESSAGE_MAKEPLASMAEXPLOSION;
+static_assert(sizeof(NETMESSAGE_MAKEPLASMAEXPLOSION) == 28, "NETMESSAGE_MAKEPLASMAEXPLOSION is kept in a file or sent over the network: its size is part of the format");
 
 /* KJL 11:13:59 20/05/98 - pred laser sights */
 typedef struct netmessage_predatorsights
@@ -923,12 +947,14 @@ typedef struct netmessage_predatorsights
 
 	NetID TargetID;
 } NETMESSAGE_PREDATORSIGHTS;
+static_assert(sizeof(NETMESSAGE_PREDATORSIGHTS) == 16, "NETMESSAGE_PREDATORSIGHTS is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_lobonfire
 {
 	NetID playerId;
 	signed int objectId;
 } NETMESSAGE_LOBONFIRE;
+static_assert(sizeof(NETMESSAGE_LOBONFIRE) == 8, "NETMESSAGE_LOBONFIRE is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_alienaistate
 {
@@ -953,6 +979,7 @@ typedef struct netmessage_alienaistate
 	unsigned short standard_gravity:1;
 	#endif
 } NETMESSAGE_ALIENAISTATE;
+static_assert(sizeof(NETMESSAGE_ALIENAISTATE) == 22, "NETMESSAGE_ALIENAISTATE is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_aliensequencechange
 {
@@ -963,6 +990,7 @@ typedef struct netmessage_aliensequencechange
 	short sequence_length; //in 256ths of a second
 	short tweening_time;
 } NETMESSAGE_ALIENSEQUENCECHANGE;
+static_assert(sizeof(NETMESSAGE_ALIENSEQUENCECHANGE) == 10, "NETMESSAGE_ALIENSEQUENCECHANGE is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_alienaikilled
 {
@@ -978,6 +1006,7 @@ typedef struct netmessage_alienaikilled
 
 	char weaponIcon;
 } NETMESSAGE_ALIENAIKILLED;
+static_assert(sizeof(NETMESSAGE_ALIENAIKILLED) == 26, "NETMESSAGE_ALIENAIKILLED is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_faralienposition
 {
@@ -988,6 +1017,7 @@ typedef struct netmessage_faralienposition
 	unsigned int indexIsModuleIndex:1;
 	unsigned int alienType:2;
 } NETMESSAGE_FARALIENPOSITION;
+static_assert(sizeof(NETMESSAGE_FARALIENPOSITION) == 8, "NETMESSAGE_FARALIENPOSITION is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_gibbing
 {
@@ -995,6 +1025,7 @@ typedef struct netmessage_gibbing
 	int gibbFactor;
 	int seed;
 } NETMESSAGE_GIBBING;
+static_assert(sizeof(NETMESSAGE_GIBBING) == 12, "NETMESSAGE_GIBBING is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_spotaliensound
 {
@@ -1005,6 +1036,7 @@ typedef struct netmessage_spotaliensound
 	int vy;
 	int vz;
 } NETMESSAGE_SPOTALIENSOUND;
+static_assert(sizeof(NETMESSAGE_SPOTALIENSOUND) == 17, "NETMESSAGE_SPOTALIENSOUND is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_createweapon
 {
@@ -1012,6 +1044,7 @@ typedef struct netmessage_createweapon
 	VECTORCH location;
 	int type;
 } NETMESSAGE_CREATEWEAPON;
+static_assert(sizeof(NETMESSAGE_CREATEWEAPON) == 24, "NETMESSAGE_CREATEWEAPON is kept in a file or sent over the network: its size is part of the format");
 
 #define NUMBER_OF_FRAGMENTAL_OBJECTS (64>>3)
 typedef struct netmessage_fragmentalobjectsstatus
@@ -1019,6 +1052,7 @@ typedef struct netmessage_fragmentalobjectsstatus
 	unsigned char BatchNumber; //send object states over several frames
 	unsigned char StatusBitfield[NUMBER_OF_FRAGMENTAL_OBJECTS];
 } NETMESSAGE_FRAGMENTALOBJECTSSTATUS;
+static_assert(sizeof(NETMESSAGE_FRAGMENTALOBJECTSSTATUS) == 9, "NETMESSAGE_FRAGMENTALOBJECTSSTATUS is kept in a file or sent over the network: its size is part of the format");
 
 #define NUMBER_OF_STRATEGIES_TO_SYNCH 16
 typedef struct netmessage_strategysynch
@@ -1027,31 +1061,36 @@ typedef struct netmessage_strategysynch
 	int strategyCheckSum;
 	unsigned char StatusBitfield[NUMBER_OF_STRATEGIES_TO_SYNCH>>2]; //2bits per strategy
 } NETMESSAGE_STRATEGYSYNCH;
+static_assert(sizeof(NETMESSAGE_STRATEGYSYNCH) == 9, "NETMESSAGE_STRATEGYSYNCH is kept in a file or sent over the network: its size is part of the format");
 
 //for messages that just require a player id
 typedef struct netmessage_playerid
 {
 	NetID playerID;
 } NETMESSAGE_PLAYERID;
+static_assert(sizeof(NETMESSAGE_PLAYERID) == 4, "NETMESSAGE_PLAYERID is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_lms_restart
 {
 	NetID playerID; 
 	int seed;
 } NETMESSAGE_LMS_RESTART;
+static_assert(sizeof(NETMESSAGE_LMS_RESTART) == 8, "NETMESSAGE_LMS_RESTART is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct netmessage_restartgame
 {
 	int seed;
 } NETMESSAGE_RESTARTGAME;
+static_assert(sizeof(NETMESSAGE_RESTARTGAME) == 4, "NETMESSAGE_RESTARTGAME is kept in a file or sent over the network: its size is part of the format");
 
 //countdown to restart
 typedef struct netmessage_lms_restarttimer
 {
 	unsigned char timer;
 } NETMESSAGE_LMS_RESTARTTIMER;
+static_assert(sizeof(NETMESSAGE_LMS_RESTARTTIMER) == 1, "NETMESSAGE_LMS_RESTARTTIMER is kept in a file or sent over the network: its size is part of the format");
 
-typedef struct netmessage_spotothersound
+typedef struct AVP_MS_LAYOUT netmessage_spotothersound
 {
 	enum soundindex SoundIndex;
 	int vx;
@@ -1059,6 +1098,7 @@ typedef struct netmessage_spotothersound
 	int vz;
 	int explosion:1;
 } NETMESSAGE_SPOTOTHERSOUND;
+static_assert(sizeof(NETMESSAGE_SPOTOTHERSOUND) == 20, "NETMESSAGE_SPOTOTHERSOUND is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct multiplayer_start
 {
