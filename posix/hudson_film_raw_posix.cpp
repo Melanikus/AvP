@@ -15,7 +15,8 @@
 // film does not stop at the most a file may hold: it goes on in a new file, hudson-video-<when>-part2.avpxraw and so on (hudson_film_raw.h, HudsonFilmRaw_PartPath),
 // and the file it leaves says so in its header (the flag kHudsonFilmRawFlagContinues). At most <n> parts are on disk at once: a part is made only when the part
 // <n> before it is gone, which is the converter taking it out of the way once it has encoded it; until then the writer waits, and the pictures the game gives
-// meanwhile are dropped and counted (the film holds the one before them), and after two minutes of waiting the film stops, and says so. Without the word the film is
+// meanwhile are waited for by the game (a film in parts is for a run that does not measure time: no picture is dropped, the game waits up to ten minutes for a place in the
+// queue), and after two minutes of the writer waiting the film stops, and says so. Without the word the film is
 // one file and stops at the most a file may hold, as before.
 
 #include "hudson_video_writer.h"
@@ -135,6 +136,30 @@ namespace
 		}
 
 		return true;
+	}
+
+	// A film made in parts is for a run that does not measure time (at 1920 x 1080 the game draws slower than the film is made, and the converter slower still): the game waits for
+	// a place in the queue, up to ten minutes, and no picture is dropped, instead of the usual way (a full queue drops the picture and counts it). -1 if there is still no place.
+	int WaitForAPlace()
+	{
+		int place = -1;
+
+		for (int waited = 0; waited < 600000; waited++)
+		{
+			{
+				std::lock_guard<std::mutex> hold(video.lock);
+				place = HudsonVideoQueue_PlaceToAdd(video.queue);
+			}
+
+			if (place >= 0 || !video.goingOn || video.finishAsked)
+			{
+				break;
+			}
+
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		return place;
 	}
 
 	// The header of the file being written, with its own count of pictures; continues says the film goes on in the next file
@@ -574,6 +599,11 @@ bool HudsonVideoWriter_WantsPictureFor(double seconds)
 		place = HudsonVideoQueue_PlaceToAdd(video.queue);
 	}
 
+	if (place < 0 && video.partsOnDisk > 0)
+	{
+		place = WaitForAPlace();
+	}
+
 	if (place < 0)
 	{
 		video.dropped++;
@@ -603,6 +633,11 @@ void HudsonVideoWriter_Add(const uint8_t *picture, int pitch, double seconds)
 	{
 		std::lock_guard<std::mutex> hold(video.lock);
 		place = HudsonVideoQueue_PlaceToAdd(video.queue);
+	}
+
+	if (place < 0 && video.partsOnDisk > 0)
+	{
+		place = WaitForAPlace();
 	}
 
 	if (place < 0)
