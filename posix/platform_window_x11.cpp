@@ -737,6 +737,28 @@ bool PlatformGL_Size(int *width, int *height)
 	return true;
 }
 
+bool PlatformGL_DesktopSize(int *width, int *height)
+{
+	if (!state.open || width == NULL || height == NULL)
+	{
+		return false;
+	}
+
+	int const screen = DefaultScreen(state.display);
+	int const wide = DisplayWidth(state.display, screen);
+	int const high = DisplayHeight(state.display, screen);
+
+	// what the server says is input: a screen of no size, or one that is too big to be one, is not given
+	if (!InRange(wide, 1, kX11MostWindowSide) || !InRange(high, 1, kX11MostWindowSide))
+	{
+		return false;
+	}
+
+	*width = wide;
+	*height = high;
+	return true;
+}
+
 void PlatformGL_ClearAndSwap(void)
 {
 	if (!state.open)
