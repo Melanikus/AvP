@@ -179,8 +179,8 @@
 			"changes": [
 				{
 					"file": "3dc/avp/savegame.h",
-					"from": "\tSaveBlock_LevelIdentity,\n}SAVE_BLOCK_TYPE;",
-					"to": "}SAVE_BLOCK_TYPE;"
+					"from": "\tSaveBlock_LevelIdentity,\n\t// The layout stamp:",
+					"to": "\t// The layout stamp:"
 				},
 				{
 					"file": "3dc/avp/savegame.h",

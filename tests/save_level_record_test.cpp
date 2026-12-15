@@ -273,7 +273,7 @@ static void TestTheGame()
 
 	// The block's number is the last, so every block an older save holds keeps its number
 	Check(Has(header, "\tSaveBlock_GunOwnState, // one gun's own state, straight after the player. See weapon_hooks.h\n") &&
-		Has(header, "\tSaveBlock_LevelIdentity,\n}SAVE_BLOCK_TYPE;"), "the record's block is the last kind, after every kind an older save can hold");
+		Has(header, "\tSaveBlock_LevelIdentity,\n\t// The layout stamp:"), "the record's block comes after every kind an older save can hold (the layout stamp's, added later, comes after it)");
 
 	// Every new save writes it first in its body
 	std::string const saving = SourceSlice(savegame, "void SaveGame()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
