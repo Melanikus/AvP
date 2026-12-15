@@ -6,6 +6,7 @@
 //   rimpng topng   <folder of pictures> <folder for the PNGs>
 //   rimpng tomap   <map.png> <name_Normal.dds or name_Normal.rim> [--flip-green] [--flip-both] [--side N]
 //   rimpng tomap   <depth.png> <name_Depth.rim>
+//   rimpng toplanet <picture.png> <name.dds> [--width N]
 //
 // README.md, beside this file, says how to use it. It only ever reads what it's told to read, so give it copies. It never needs the game's own folders.
 //
@@ -28,6 +29,8 @@
 #include "relief_map_file.h"
 #include "png_read.h"
 #include "map_maker.h"
+#include "planet_maker.h"
+#include "sky_maker.h"
 
 // ---- What the game's file reader asks of the rest of the game. These files are ordinary files, never inside a fastfile.
 
@@ -629,9 +632,194 @@ static int ToMap(std::string const &from, std::string const &to, MapChoices cons
 	return 0;
 }
 
+// A planet's or a moon's picture from a PNG, read back afterwards with the same check the game uses. The game wraps the picture round the
+// body's ball, longitude across and latitude down, so it's twice as wide as high: as the PNG is, or made wantedWidth x wantedWidth / 2
+static int ToPlanet(std::string const &from, std::string const &to, uint32_t wantedWidth)
+{
+	std::string name;
+
+	// the game looks for a body's picture by the body's picture name alone, so the file has to be named for it
+	if (!Planet_NameFromPath(to, &name))
+	{
+		printf("A planet's picture has to be named for the body's picture name, with .dds after it: 1 to 31 of a-z, 0-9 and -, such as rust-moon.dds: %s\n", to.c_str());
+		return 1;
+	}
+
+	std::vector<uint8_t> bytes;
+
+	if (!ReadWholeFile(from, bytes))
+	{
+		printf("Couldn't read %s\n", from.c_str());
+		return 1;
+	}
+
+	if (bytes.empty())
+	{
+		printf("%s is empty\n", from.c_str());
+		return 1;
+	}
+
+	PngPicture image;
+	char const *problem = Png_Read(&bytes[0], bytes.size(), &image);
+
+	if (problem)
+	{
+		printf("%s can't be used, because %s\n", from.c_str(), problem);
+		return 1;
+	}
+
+	uint32_t width = 0, height = 0;
+	MapBytes top;
+	problem = Planet_MakeTop(image, wantedWidth, &width, &height, &top);
+
+	if (problem)
+	{
+		printf("%s is %u x %u and can't be used as it is, because %s. --width N makes it N x N/2: 512, 1024 or 2048, say.\n", from.c_str(), image.width, image.height, problem);
+		return 1;
+	}
+
+	std::vector<MapBytes> const copies = Planet_MakeAllCopies(top, width, height);
+	MapBytes const file = Planet_MakeDds(copies, width, height);
+	uint32_t largestError = 0;
+	problem = Planet_CheckDds(file, copies, width, height, &largestError);
+
+	if (problem)
+	{
+		printf("What was made didn't pass the game's checks, so nothing was written, because %s\n", problem);
+		return 1;
+	}
+
+	MakeFoldersFor(to);
+
+	if (!WriteWholeFile(to, &file[0], file.size()))
+	{
+		printf("Couldn't write %s\n", to.c_str());
+		return 1;
+	}
+
+	printf("%s: %u x %u, %u bytes, for a body whose picture name is %s\n", to.c_str(), width, height, (unsigned)file.size(), name.c_str());
+	printf("  packing moved a colour of the full-size copy by at most %u out of 255\n", largestError);
+	return 0;
+}
+
+// The sky's cloud picture from a PNG (sky_maker.h): grey, side x side, its edges joined, written as a .rim and read back by the game's own
+// RimLoader before it is kept
+static int ToSky(std::string const &from, std::string const &to, uint32_t side)
+{
+	std::vector<uint8_t> bytes;
+
+	if (!ReadWholeFile(from, bytes) || bytes.empty())
+	{
+		printf("Couldn't read %s\n", from.c_str());
+		return 1;
+	}
+
+	PngPicture image;
+	char const *problem = Png_Read(&bytes[0], bytes.size(), &image);
+
+	if (problem)
+	{
+		printf("%s can't be used, because %s\n", from.c_str(), problem);
+		return 1;
+	}
+
+	std::vector<uint8_t> grey;
+	problem = Sky_MakeGrey(image, side, &grey);
+
+	if (problem)
+	{
+		printf("%s is %u x %u and can't be made a %u x %u cloud picture, because %s\n", from.c_str(), image.width, image.height, side, side, problem);
+		return 1;
+	}
+
+	uint32_t const moved = Sky_JoinEdges(&grey, side);
+	MapBytes const file = Sky_MakeRim(grey, side);
+	MakeFoldersFor(to);
+
+	if (!WriteWholeFile(to, &file[0], file.size()))
+	{
+		printf("Couldn't write %s\n", to.c_str());
+		return 1;
+	}
+
+	// read back as the game reads it: every pixel its grey, in blue, green and red alike
+	RimLoader picture;
+	RimLoader_NewLevel();
+	uint32_t width = 0, height = 0;
+	bool same = picture.Open(to);
+
+	if (same)
+	{
+		picture.GetDimensions(width, height);
+		same = width == side && height == side;
+	}
+
+	std::vector<uint8_t> pixels((size_t)side * side * 4);
+	same = same && picture.Decode(&pixels[0], side * 4);
+
+	for (size_t i = 0; same && i < grey.size(); i++)
+	{
+		same = pixels[i * 4] == grey[i] && pixels[i * 4 + 1] == grey[i] && pixels[i * 4 + 2] == grey[i];
+	}
+
+	if (!same)
+	{
+		remove(to.c_str());
+		printf("What was made didn't come back the same through the game's own reader, so nothing was kept\n");
+		return 1;
+	}
+
+	printf("%s: %u x %u cloud picture, %u bytes; joining its edges moved a pixel by at most %u out of 255\n", to.c_str(), side, side, (unsigned)file.size(), moved);
+	return 0;
+}
+
 static int RunTool(int argc, char **argv)
 {
 	std::string const command = (argc > 1) ? argv[1] : "";
+
+	if (argc >= 4 && command == "toplanet")
+	{
+		uint32_t width = 0;
+
+		for (int i = 4; i < argc; i++)
+		{
+			std::string const option = argv[i];
+
+			if (option == "--width" && i + 1 < argc)
+			{
+				width = (uint32_t)strtoul(argv[++i], 0, 10);
+
+				if (width == 0)
+				{
+					printf("--width needs a number: 512, 1024 or 2048, say\n");
+					return 1;
+				}
+			}
+			else
+			{
+				printf("I don't know %s\n", option.c_str());
+				return 1;
+			}
+		}
+
+		return ToPlanet(argv[2], argv[3], width);
+	}
+
+	if ((argc == 4 || argc == 6) && command == "tosky")
+	{
+		uint32_t side = kSkyDefaultSide;
+
+		if (argc == 6)
+		{
+			if (std::string(argv[4]) != "--side" || (side = (uint32_t)strtoul(argv[5], 0, 10)) == 0)
+			{
+				printf("rimpng tosky <picture.png> <clouds.rim> [--side N]: N is 128 unless said\n");
+				return 1;
+			}
+		}
+
+		return ToSky(argv[2], argv[3], side);
+	}
 
 	if (argc >= 4 && command == "tomap")
 	{
@@ -685,6 +873,10 @@ static int RunTool(int argc, char **argv)
 	printf("rimpng topng   <folder of pictures> <folder for the PNGs>\n");
 	printf("rimpng tomap   <map.png> <name_Normal.dds or name_Normal.rim> [--flip-green] [--flip-both] [--side N]\n");
 	printf("rimpng tomap   <depth.png> <name_Depth.rim>\n");
+	printf("rimpng toplanet <picture.png> <name.dds> [--width N]\n");
+	printf("rimpng tosky   <picture.png> <clouds.rim> [--side N]\n");
+	printf("  the sky's cloud picture, grey on black, square, its edges joined so it tiles: 128 x 128 unless said\n");
+	printf("  a planet's or a moon's picture, wrapped round it: longitude across, latitude down, twice as wide as high, 4 x 2 to 2048 x 1024\n");
 	return 1;
 }
 

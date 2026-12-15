@@ -289,11 +289,11 @@ static void TestTheShaderAsDrawn()
 	char const *const holeLines[] = {
 		"float  holeR  = max(length(onHole), 0.001f);",
 		"float  farSide = saturate(0.5f + 2.0f * onHole.y / holeR);",
-		"float2 bent   = onHole * (1.0f - kLightBent * farSide / (holeR * holeR));",
+		"float  inShadow = (1.0f - smoothstep(0.97f, 1.03f, holeR)) * step(0.0f, toward);",
+		"float2 bent   = onHole * (1.0f - kLightBent * farSide * (1.0f - inShadow) / (holeR * holeR));",
 		"float  onDisc = length(float2(bent.x, bent.y / kHoleFlat));",
 		"float  gas    = smoothstep(kGasFrom - 0.3f, kGasFrom, onDisc) * exp(-(onDisc - kGasFrom) / 1.5f) * (1.0f - smoothstep(kGasTo - 1.0f, kGasTo, onDisc));",
-		"float  inShadow = (1.0f - smoothstep(0.97f, 1.03f, holeR)) * step(0.0f, toward);",
-		"gas *= 1.0f - inShadow * farSide;",
+		"gas *= 1.0f - inShadow * step(0.0f, onHole.y);",
 		"float  offRim = (holeR - 1.04f) / 0.03f;",
 		"float  offUnder = (holeR - 1.2f) / 0.07f;",
 		"float  beam   = 1.0f - 0.5f * clamp(bent.x / max(onDisc, 0.001f), -1.0f, 1.0f);",
@@ -378,14 +378,15 @@ static Shape ShapeAt(double x, double y)
 	Shape shape;
 	double const holeR = fmax(sqrt(x * x + y * y), 0.001);
 	double const farSide = Saturate(0.5 + 2.0 * y / holeR);
-	double const bending = 1.0 - kHole.lightBent * farSide / (holeR * holeR);
+	double const inShadow = 1.0 - SmoothStep(0.97, 1.03, holeR);   // the shader's, for a look toward the hole
+	double const bending = 1.0 - kHole.lightBent * farSide * (1.0 - inShadow) / (holeR * holeR);
 	double gas;
 
 	shape.acrossDisc = x * bending;
 	shape.deepDisc = y * bending / kHole.holeFlat;
 	shape.onDisc = sqrt(shape.acrossDisc * shape.acrossDisc + shape.deepDisc * shape.deepDisc);
 	gas = SmoothStep(kHole.gasFrom - 0.3, kHole.gasFrom, shape.onDisc) * exp(-(shape.onDisc - kHole.gasFrom) / 1.5) * (1.0 - SmoothStep(kHole.gasTo - 1.0, kHole.gasTo, shape.onDisc));
-	gas *= 1.0 - (1.0 - SmoothStep(0.97, 1.03, holeR)) * farSide;
+	gas *= 1.0 - inShadow * (y >= 0.0 ? 1.0 : 0.0);
 
 	double const offRim = (holeR - 1.04) / 0.03;
 	double const offUnder = (holeR - 1.2) / 0.07;
@@ -653,7 +654,8 @@ static void TestTheHoleInAStarSystem()
 // AirColourLeft and SunLight_HidesTheStars), so no sky's glow lies in front of a body there. DrawTheSystemsBodies gives lightSkyBody.psh
 // that share of the sky's light in front of a body (its dayShare, c6.w), and the shader hides less of what is behind the body the more of
 // it there is (kDayHides). Gone by the hole's height alone, a hole high in the sky made every body there see-through: the hole's gas and
-// shadow, and the stars, showed through a body in front of them. So under a hole the share is 0 at every hour: a line as written
+// shadow, and the stars, showed through a body in front of them. So under a hole the share is 0 at every hour: a line as written (the hole asked
+// first; a lone pulsar sun, 2026-12-14, gives only its flash)
 static void TestABodyInFrontOfAHole()
 {
 	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
@@ -662,7 +664,7 @@ static void TestABodyInFrontOfAHole()
 	std::string const bodies = (to == std::string::npos) ? std::string() : sun.substr(from, to - from);
 
 	Check(!bodies.empty(), "sun_light.cpp's DrawTheSystemsBodies is read");
-	Check(bodies.find("float const dayShare = (!SunLight_IsOn() || holeAsked) ? 0.0f : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;")
+	Check(bodies.find("float const dayShare = (!SunLight_IsOn() || holeAsked || HomeShipNow() >= 0) ? 0.0f : pulsarIsSun ? PulsarSunFlashNow() : (sunUp > 1.0f) ? 1.0f : (sunUp > 0.0f) ? sunUp : 0.0f;")
 			!= std::string::npos,
 		"under a black hole no sky's light lies in front of a body, at any hour, so a body in front of the hole hides all behind its disc");
 }
@@ -681,7 +683,7 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 	std::string const body = ReadSourceFile("shaders/lightSkyBody.psh");
 	std::string const pulsar = ReadSourceFile("shaders/lightSkyPulsar.psh");
 	char const *const sunLines[] = {
-		"return (sky.body == systemPulsar) ? 0.0 : DrawnWidthOf(sky);",
+		"return IsSkyPulsar(sky.body) ? 0.0 : DrawnWidthOf(sky);",
 		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\r\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
 		"double const half = systemDrawnHalf[which];",
 		"candidates[which] = { apart, CoverWidthOf(sky), sky.distanceKm };",
@@ -693,8 +695,8 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 	Check(card.find("d3d.skyPulsarEffect = d3d.effectSystem->Add(\"lightSkyPulsar\", \"shadowBlur.vsh\", \"lightSkyPulsar.psh\", d3d.mainDecl);")
 			!= std::string::npos,
 		"the card loads the pulsar's own shader");
-	Check(lights.find("d3d.effectSystem->SetActive((body == pulsarAt) ? d3d.skyPulsarEffect : d3d.skyBodyEffect);") != std::string::npos,
-		"the bodies' pass draws the pulsar with its own shader and every other body with the bodies' shader");
+	Check(lights.find("d3d.effectSystem->SetActive(hole ? d3d.skyHoleBodyEffect : pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);") != std::string::npos,
+		"the bodies' pass draws the pulsar with its own shader, a black hole that is not the sun with its own, and every other body with the bodies'");
 	Check(pulsar.find("return float4(light * (shown * ownDisc) + onMap, hides * (shown * ownDisc));") != std::string::npos &&
 			pulsar.find("SunDisc") == std::string::npos && pulsar.find("eclipseLight") == std::string::npos,
 		"the pulsar's shader draws its disc, beams and light on the map, and no eclipse's look");

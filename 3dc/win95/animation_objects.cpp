@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   whether a sequence can be played checks its frames' places itself, with the same check as the level is read: FramesByPlace
 //   the game's model building gets a sequence's frames in their places with that check too: get_frames_by_place
@@ -240,7 +242,7 @@ void Object_Animation_Sequence_Chunk::post_input_processing()
 
 	if (!FramesByPlace(frames, &placed))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "an object's animation sequence (OBANSEQC)", 0, "has a frame whose place is outside the sequence, or a place two frames take");
 	}
 
 	Chunk_With_Children::post_input_processing();
@@ -518,7 +520,7 @@ Object_Animation_All_Sequence_Chunk::Object_Animation_All_Sequence_Chunk(Chunk_W
 		// the lists of frames can use up the room that the count of sequences was measured against
 		if((size_t)(data - start) + sequence_bytes > size)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "an object's animation sequence (OBANALLS)", data, "runs past the end of its chunk");
 			break;
 		}
 
@@ -534,7 +536,7 @@ Object_Animation_All_Sequence_Chunk::Object_Animation_All_Sequence_Chunk(Chunk_W
 
 		if(!CountFitsChunk(frames_in_file,sizeof(Object_Animation_Frame),size-(data-start)))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "an object's animation sequence's frames (OBANALLS)", data, "are below 0, or more than what's left of its chunk holds");
 			break;
 		}
 

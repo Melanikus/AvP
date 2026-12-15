@@ -1,0 +1,72 @@
+// A SHIP IN THE SKY (3dc/ship_record.h; 3dc/sun_light.cpp, DrawTheShips; the corners are moved by lightSkyShip.vsh). Written 2026-12-14
+// for the AvP port.
+//
+// Each pixel of the ship's model gives its own picture's colour, lit by the star the system's sun is, from the way the sun is from the ship,
+// as the sky's planets and moons are lit (skyBodyLook.fxh BodyLook; changed 2026-12-14, asked that day: "I want the ship lit like the
+// planets"): in the star's colour, the side facing it lit and the other keeping a fiftieth of the light, the line between them soft.
+// It is drawn only where the eye sees the sky: on a pixel where nothing of the level was drawn (the frame's colours, alpha under a half, as
+// the bodies of the sky are, skyBody.fxh), above the horizon, and not behind the body it goes round when it is farther than that body.
+// BY DAY the air between the eye and the ship glows, as it does in front of the sky's bodies (lightSkyBody.psh, kDayHides): the ship hides
+// none of the sky's light behind it, and its lit side adds to it, so its dark side is the sky's own colour, as our Moon's is by day. At
+// night it hides all behind it. The blend: what it gives, plus what is there times one less its alpha (sun_light.cpp DrawTheShips).
+//   s2: the frame's colours (lightShapes.fxh's Colours): an alpha of 1 where the level was drawn, 0 where the sky shows
+//   s3: the ship's own picture, its colours from its palette, repeated past its edges
+//   c0: .xy one pixel of the frame's pictures, as a distance on them
+//   c1: .xyz the way to the sun from the ship, in the camera's space; .w how much of the light the ship's dark side keeps
+//   c2: .rgb the sun's colour, 0 to 1; .w how much of the day's sky lies in front of it, 0 at night to 1 by day
+//   c3: .xyz the sky's up, in the camera's space
+//   c4: .xyz the way to the body it goes round, in the camera's space; .w the cosine of that body's half-width on the sky, or 2 while the
+//       ship is nearer than it (no pixel then is behind it)
+
+sampler2D Colours : register(s2);
+sampler2D Picture : register(s3);
+
+float4 Frame   : register(c0);
+float4 SunWay  : register(c1);
+float4 SunLight: register(c2);
+float4 SkyUp   : register(c3);
+float4 Parent  : register(c4);
+
+// how wide the line between the lit side and the dark one is, as the sky's planets have it (skyBodyLook.fxh kLineSoft)
+static const float kLineSoft = 0.30f;
+
+// a face seen edge-on is dimmer than one seen square, as a planet's rim is dimmer than its middle (skyBodyLook.fxh kRimDimmer)
+static const float kRimDimmer = 0.35f;
+
+struct PS_INPUT
+{
+    float2 Texture : TEXCOORD0;
+    float3 Normal  : TEXCOORD1;
+    float3 Look    : TEXCOORD2;
+};
+
+float4 ps_main(in PS_INPUT In, float2 screenPlace : VPOS) : COLOR0
+{
+    // only on the sky: where nothing of the level was drawn (half a pixel on, as a picture's pixels are read at their middles)
+    float4 frame = tex2Dlod(Colours, float4((screenPlace + 0.5f) * Frame.xy, 0.0f, 0.0f));
+    float3 ray   = normalize(In.Look);
+
+    clip(0.5f - frame.a);
+
+    // only above the horizon
+    clip(dot(ray, SkyUp.xyz));
+
+    // not behind the body it goes round, while it is farther than that body: a pixel whose look falls inside the body's disc
+    clip(Parent.w - dot(ray, Parent.xyz));
+
+    // lit as the sky's planets and moons are (skyBodyLook.fxh, its kLineSoft, its lit sum and its kRimDimmer): the side to the star lit,
+    // the other side keeping only its little light, the line between them soft, a face seen edge-on dimmer than one seen square (a face
+    // too small to have a way, its three points in a line, is taken as edge-on to the star and to the eye), all in the star's colour.
+    // The face the eye sees is the ship's outer skin (its own parts hide each other by depth), so its outer side is the one toward the eye:
+    // the face's way is turned toward the eye before it is lit (faceforward). Then a face whose corners the model gives in the other order
+    // (a shape file's triangles are not always wound alike: all four of the test wedge's are the other way, measured 2026-12-14) is
+    // lit on the side the star is, not the side away from it
+    float3 normal = faceforward(In.Normal, ray, In.Normal);
+    float  square = dot(normal, normal);
+    float  facing = (square > 0.0f) ? dot(normal, SunWay.xyz) * rsqrt(square) : 0.0f;
+    float  lit    = SunWay.w + (1.0f - SunWay.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, facing);
+    float  toEye  = (square > 0.0f) ? abs(dot(normal, ray)) * rsqrt(square) : 0.0f;
+    float3 colour = tex2D(Picture, In.Texture).rgb;
+
+    return float4(colour * SunLight.rgb * lit * (1.0f - kRimDimmer + kRimDimmer * toEye), 1.0f - SunLight.w);
+}

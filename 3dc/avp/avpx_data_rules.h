@@ -137,7 +137,8 @@ namespace AvPxRules
 
 	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, 'C' AVPXRIDE,
 	// 'S' AVPXSUNS (the level's own sun, sun_settings.h; added 2026-12-06 for the AvP port), 'Y' AVPXSYST (the level's star system,
-	// star_system.h; added 2026-12-08 for the AvP port), 'P' AVPXPRNT (Set Parent, avpx_parent.h; added 2026-12-08 for the AvP port), to be read; 0 when it is
+	// star_system.h; added 2026-12-08 for the AvP port), 'P' AVPXPRNT (Set Parent, avpx_parent.h; added 2026-12-08 for the AvP port), 'H' AVPXSHIP (a ship
+	// in the sky, ship_record.h, one record a ship; added 2026-12-14 for the AvP port), to be read; 0 when it is
 	// left out here, and then `what` and `why` are the log's words. A size that can't be real (chunk.hpp's ChildChunkFits, the loader's own test) ends the walk:
 	// nothing after it can be found
 	struct Found
@@ -255,6 +256,27 @@ namespace AvPxRules
 	};
 
 	std::string FallPlaceWhy(FallRecord const &r, std::vector<Box> const &boxes, FallPlace *out);
+
+	// ONE NUMBER, MORE THAN ONE OBJECT (added 2026-12-12 for the AvP port). A level's objects don't each have a number of their own: in the
+	// community's BreakoutB, 132 of its 137 rooms (modules) share their number with another object listed before them (122 placed objects,
+	// and 10 rooms the game makes with no module flag), and in NostromoB 305 of its 608 (all placed objects). A reader that took the FIRST
+	// object with a record's number missed those rooms. So a record that names an object (AVPXRAIN, AVPXRIDE, AVPXPRNT) finds it by its
+	// number, its kind and its name. The caller lists the level's objects that have the record's number, in the level's own order, each
+	// with whether it is the kind the record wants (a module, for rain) and its name field (nameBytes long,
+	// ended by a NUL or its end). This gives back the place in that list of the object the record means:
+	//   - no object at all: -1, and why stays empty (the record's own words then say its object isn't in this map);
+	//   - none of the kind: 0, the first, so the record's own words say what that object is not;
+	//   - one of the kind: that one (the record's own words then check its name, as before);
+	//   - two or more of the kind: the one of them with the record's name. When none of them has it, or more than one does, -1, and *why
+	//     says so: a file that can't say which object it means is left out, never guessed (Tao 3)
+	struct NumberedObject
+	{
+		bool rightKind = false;
+		char const *name = nullptr;
+		int nameBytes = 0;
+	};
+
+	int ObjectForRecord(std::vector<NumberedObject> const &objects, int index, std::string const &recordName, char const *kinds, std::string *why);
 
 	// AVPXRAIN (TakeRain). Phase 1, the record alone: its version and size (VersionWhy), the cap, the object index (0 to mostIndex), the name,
 	// version 2's intensity (at least 1; past 10000 held at 10000, its words in held), an index no earlier record named

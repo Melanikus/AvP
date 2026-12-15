@@ -25,13 +25,15 @@ namespace StarSystem
 	// THE RECORD'S LAYOUT. Its body, after the 12-byte heading every AVPXDATA record has (its 8 letters, kRecordName, and its size), is a
 	// header and then each body's numbers, one body after another. Every number is 4 bytes, little-endian, a whole number with its sign;
 	// a name is kNameBytes: its letters, a 0, then zeros to the end. So no float is in the record, and no "not a number" can reach the game.
-	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 3 for this one, and the breaking number in its
+	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 4 for this one, and the breaking number in its
 	// high 16, 0. A later layout only adds at the end of the header and at the end of each body (the spare numbers first). The header says
 	// how long it is and how long each body is, so this reader steps over what a later layout added, and reads what it knows. It reads
-	// layout 3 and every later one, never an older one: a record of layout 1 or 2 is updated to layout 3 first (Update, below the writer). LAYOUT 3
-	// (2026-12-08) added the black hole and the pulsar as kinds, and four numbers to a body.
+	// layout 6 and every later one, never an older one: a record of layout 1 to 5 is updated to layout 6 first (Update, below the writer). LAYOUT 3
+	// (2026-12-08) added the black hole and the pulsar as kinds, and four numbers to a body. LAYOUT 4 (2026-12-14) added a body's tidal lock: a
+	// planet or a moon that always shows its parent the same face. LAYOUT 5 (2026-12-14) added a body's magnetic field: on or off, and how strong.
+	// LAYOUT 6 (2026-12-14) added a planet's or a moon's cloud strength: how bright the sky's clouds are seen from it.
 	char const kRecordName[] = "AVPXSYST";
-	int const kLayout = 3;
+	int const kLayout = 6;
 	int const kNewestBreaking = 0;
 	int const kVersion = kLayout;                // breaking number 0
 	int const kNameBytes = 32;
@@ -64,9 +66,12 @@ namespace StarSystem
 	int const kTurnAt = 60;              // how long one turn round its orbit takes, in hundredths of a system hour
 	int const kDayAt = 64;               // how long it takes to spin once, in hundredths of a system hour; 0: it doesn't spin
 	int const kStartAngleAt = 68;        // where on its orbit it is when the clock reads 0, in hundredths of a degree from its rising node
-	int const kTiltAt = 72;              // how much its orbit leans from the system's flat, in hundredths of a degree; over 9000 goes backwards
+	int const kTiltAt = 72;              // how much its orbit leans from the system's flat, in hundredths of a degree, -18000 to 18000: past
+	                                     // 9000 either way it goes backwards. A minus tilt is the plus one's orbit with its node and its angles
+	                                     // from the node turned half a turn; it is kept as the person set it (see kLeastTilt)
 	int const kNodeAt = 76;              // the line its orbit leans about, round the system's flat, in hundredths of a degree
-	int const kAxisTiltAt = 80;          // how much its spin leans from upright to its own orbit, in hundredths of a degree
+	int const kAxisTiltAt = 80;          // how much its spin leans from upright to its own orbit, in hundredths of a degree, -18000 to 18000:
+	                                     // a minus lean goes the other way about its circle's start way (GroundAt)
 	// layout 2 from here; layout 1 had 4 spare numbers in their place and ended at kLayout1BodyBytes
 	int const kHeatAt = 84;              // a star's heat at its face, in kelvin (our sun's is 5800); 0 for a planet or a moon
 	int const kFarthestAt = 88;          // the farthest it goes from its parent, in thousands of kilometres; the same as the closest: a circle
@@ -84,7 +89,19 @@ namespace StarSystem
 	int const kAirKindAt = 140;          // a planet's or a moon's air: 0 not said (the level's own sun record's air decides), 1 to kMostAir the game's airs in
 	                                     // their table's order (sun_sums.h SunSums::AirOf(airKind - 1))
 	int const kAirTintAt = 144;          // its tint, 0x00RRGGBB (0 to kMostTint): 0 is the air's own day sky; 0 when the air is 0. For the editor's pictures
-	int const kBodyBytes = kAirTintAt + 4;                            // 148
+	int const kLayout3BodyBytes = kAirTintAt + 4;                     // 148
+	// layout 4 from here (2026-12-14). A layout-3 body reads it as 0
+	int const kTidalLockAt = 148;        // 1: a planet or a moon that always shows its parent the same face (TurnedDegrees); 0 for every other
+	int const kLayout4BodyBytes = kTidalLockAt + 4;                   // 152
+	// layout 5 from here (2026-12-14). A layout-4 body is updated with them (Update, FieldWhenNotSaid)
+	int const kFieldAt = 152;            // 1: a planet or a moon with a magnetic field, which leads the aurora (aurora_sums.h); 0 none, and 0 for every other kind
+	int const kFieldStrengthAt = 156;    // its strength, in hundredths of Earth's (kEarthField); 1 to kMostFieldStrength when on, 0 to it when off (kept
+	                                     // for when it is turned on again); 0 for every kind but a planet or a moon
+	int const kLayout5BodyBytes = kFieldStrengthAt + 4;               // 160
+	// layout 6 from here (2026-12-14). A layout-5 body is updated with it (Update, CloudsWhenNotSaid)
+	int const kCloudStrengthAt = 160;    // a planet's or a moon's cloud strength, in hundredths: kCloudsAsNow (100) as the clouds were before it,
+	                                     // 0 to kMostCloudStrength; 0 for every other kind
+	int const kBodyBytes = kCloudStrengthAt + 4;                      // 164
 
 	// How long a header or a body may say it is: room for many later layouts, and the most a record can then be is about 17 KB
 	int const kMostHeaderBytes = 1024;
@@ -119,6 +136,12 @@ namespace StarSystem
 
 	int const kMostAngle = 35999;
 	int const kMostTilt = 18000;
+	// A TILT MAY BE UNDER 0 (2026-12-14), an orbit's and an axis's: -180 to 180 degrees, as the person set it in the editor, never turned into its
+	// plus twin. The ask, as the team's order of that day quotes it: "I want the planet's tilt to be independent of its orbit's tilt and work the
+	// same way, I can do +/- 180 inclination (even if they're quivalent/mirror/don't make much sense, this is for humans to deal better with the
+	// interface)". The sums take a minus tilt as it is (cos and sin of it). An AvPx built before this change leaves the whole system out for it
+	// (projload.cpp LeftOut) and the level plays without its system; Steam's AvP never reads the record
+	int const kLeastTilt = -kMostTilt;
 	int const kMostLatitude = 9000;
 
 	// A star's heat, in kelvin: from a cool brown dwarf's 1,000 to a white dwarf's 100,000 (our sun's face is 5,800). A star of a layout-1
@@ -132,6 +155,15 @@ namespace StarSystem
 	int const kMostPulseTurns = 120;
 	int const kMostAir = 37;
 	int const kMostTint = 0x00FFFFFF;
+	// A magnetic field's strength, in hundredths of Earth's: Earth's is 100, and the most is 100 times it (ours, room for a giant's: Jupiter's is
+	// about 14 times Earth's at its face)
+	int const kEarthField = 100;
+	int const kMostFieldStrength = 10000;
+	// A CLOUD STRENGTH (asked 2026-12-14, relayed: "let's have a editable cloud strenght too if people want to make it stronger even at night"):
+	// how bright the level's clouds are seen from a planet or a moon as the home, in hundredths of the light they are given (sun_light.h,
+	// SunLight_CloudLight): 100 as they were before it, 0 none, at most ten times (ours: kMostCloudStrength). A black light stays black at any strength
+	int const kCloudsAsNow = 100;
+	int const kMostCloudStrength = 1000;
 	int const kOurSunHeat = 5800;
 
 	// Our own sun's width on Earth's sky, in degrees: 1,392,700 km seen from 149,600,000 km. Real. The game's sun is drawn in times this
@@ -228,6 +260,10 @@ namespace StarSystem
 		int beams;           // a pulsar's beams, 0 off or 1 on; 0 for every other kind
 		int airKind;         // a planet's or a moon's air, 0 not said or 1 to kMostAir; 0 for a star, a black hole or a pulsar
 		int airTint;         // its tint, 0x00RRGGBB; 0 for the air's own, and 0 with no air
+		int tidalLock;       // layout 4: 1, a planet or a moon that always shows its parent the same face (its day is then its turn); 0 otherwise
+		int field;           // layout 5: 1, a planet or a moon with a magnetic field; 0 otherwise
+		int fieldStrength;   // its strength, hundredths of Earth's: 1 to kMostFieldStrength when on, 0 to it when off; 0 for a star, a black hole or a pulsar
+		int cloudStrength;   // layout 6: its clouds' strength, hundredths (kCloudsAsNow as before), 0 to kMostCloudStrength; 0 for a star, a black hole or a pulsar
 		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
 	};
 
@@ -414,11 +450,11 @@ namespace StarSystem
 	//     only round the middle, and only with a farthest of 0 (it stands still there); its closest point clears its parent (from middle
 	//     to middle, farther than their two half-widths); its turn and its day are 0 to kMostHundredths; a body on an orbit takes time to go
 	//     round it; its real turn (layout 2) is its turn to kMostSpeedUp times it, and 0 for a body standing still; its angles are
-	//     0 to kMostAngle, and its tilts 0 to kMostTilt; a star's heat (and a pulsar's) is kLeastHeat to kMostHeat, and a black hole's, a
+	//     0 to kMostAngle, and its tilts kLeastTilt to kMostTilt; a star's heat (and a pulsar's) is kLeastHeat to kMostHeat, and a black hole's, a
 	//     planet's or a moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood); a pulsar's turns are 1 to 120 and
 	//     its beams 0 or 1, and every other kind's are 0; its air is 0 to kMostAir and its tint 0 to kMostTint, both 0 for a star, a black hole
-	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); one black hole and one pulsar
-	//     at most;
+	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); any number of black holes and
+	//     of pulsars (changed 2026-12-14 from one of each at most: the sun is the first hole, SunOf);
 	//   - every body going round the middle clears every body standing still there, by the same sum as a parent (once all are read, as
 	//     either may come first);
 	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star, a black hole or a pulsar), and it
@@ -457,7 +493,7 @@ namespace StarSystem
 		// LAYOUT 3 AND LATER ONLY: an older record is updated first (Update, below), as the game and the editor do as they read a level
 		if ((version & 0xFFFFu) < (uint32_t)kLayout)
 		{
-			return refuse("its layout is older than 3: it has to be updated first (StarSystem::Update)");
+			return refuse("its layout is older than 6: it has to be updated first (StarSystem::Update)");
 		}
 
 		if (bytes < kHeaderBytes)
@@ -477,7 +513,7 @@ namespace StarSystem
 
 		if (!Between(bodyBytes, kBodyBytes, kMostBodyBytes))
 		{
-			return refuse("it says a body's length this AvPx can't read (under layout 3's 148 bytes, or over 1024)");
+			return refuse("it says a body's length this AvPx can't read (under layout 6's 164 bytes, or over 1024)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -599,6 +635,10 @@ namespace StarSystem
 			one.beams = NumberAt(at, kBeamsAt);
 			one.airKind = NumberAt(at, kAirKindAt);
 			one.airTint = NumberAt(at, kAirTintAt);
+			one.tidalLock = NumberAt(at, kTidalLockAt);
+			one.field = NumberAt(at, kFieldAt);
+			one.fieldStrength = NumberAt(at, kFieldStrengthAt);
+			one.cloudStrength = NumberAt(at, kCloudStrengthAt);
 
 			if (!Between(one.sizeKm, 1, kMostSizeKm))
 			{
@@ -663,9 +703,9 @@ namespace StarSystem
 				return refuse("a body's start, node or closest point's angle is not 0 to 359.99 degrees");
 			}
 
-			if (!Between(one.tilt, 0, kMostTilt) || !Between(one.axisTilt, 0, kMostTilt))
+			if (!Between(one.tilt, kLeastTilt, kMostTilt) || !Between(one.axisTilt, kLeastTilt, kMostTilt))
 			{
-				return refuse("a body's tilt is not 0 to 180 degrees");
+				return refuse("a body's tilt is not -180 to 180 degrees");
 			}
 
 			if ((one.kind == kStar || one.kind == kPulsar) && !Between(one.heat, kLeastHeat, kMostHeat))
@@ -708,6 +748,46 @@ namespace StarSystem
 				return refuse("a body's air tint is said with no air: it must be 0");
 			}
 
+			if (!Between(one.tidalLock, 0, 1))
+			{
+				return refuse("a body's tidal lock is not 0 or 1");
+			}
+
+			if (one.tidalLock != 0 && one.kind != kPlanet && one.kind != kMoon)
+			{
+				return refuse("a tidal lock on a body that isn't a planet or a moon: it must be 0");
+			}
+
+			if (one.tidalLock != 0 && one.closest == 0)
+			{
+				return refuse("a tidal lock on a body standing still: it goes round nothing it could face");
+			}
+
+			if (!Between(one.field, 0, 1) || !Between(one.fieldStrength, 0, kMostFieldStrength))
+			{
+				return refuse("a body's magnetic field is not 0 or 1, or its strength not 0 to 10,000 hundredths of Earth's");
+			}
+
+			if ((one.field != 0 || one.fieldStrength != 0) && one.kind != kPlanet && one.kind != kMoon)
+			{
+				return refuse("a magnetic field on a body that isn't a planet or a moon: it must be 0");
+			}
+
+			if (one.field != 0 && one.fieldStrength == 0)
+			{
+				return refuse("a magnetic field turned on with no strength: on, it must be 1 to 10,000 hundredths of Earth's");
+			}
+
+			if (!Between(one.cloudStrength, 0, kMostCloudStrength))
+			{
+				return refuse("a body's cloud strength is not 0 to 1,000 hundredths");
+			}
+
+			if (one.cloudStrength != 0 && one.kind != kPlanet && one.kind != kMoon)
+			{
+				return refuse("a cloud strength on a body that isn't a planet or a moon: it must be 0");
+			}
+
 			if (!NoPicture(one.picture) && !PictureNameIsGood(one.picture))
 			{
 				return refuse("a body's picture name is not 1 to 31 of a-z, 0-9 and -, then zeros, or is a device's name");
@@ -718,15 +798,9 @@ namespace StarSystem
 			holes += (one.kind == kBlackHole) ? 1 : 0;
 			pulsars += (one.kind == kPulsar) ? 1 : 0;
 
-			if (holes > 1)
-			{
-				return refuse("a system has one black hole at most: it is the sun");
-			}
-
-			if (pulsars > 1)
-			{
-				return refuse("a system has one pulsar at most");
-			}
+			// ANY NUMBER OF PULSARS AND OF BLACK HOLES (changed 2026-12-14; it was one of each at most). Asked that day, 07:02 (process-log.md line 5391): "Pulsar,
+			// blackholes, stars are all the same right, just different shaders, there should be no rule preventing any of them single or in
+			// pairs...". The sky draws each one turning at its own rate (sun_light.cpp, THE PULSARS)
 		}
 
 		// A BODY GOING ROUND THE MIDDLE CLEARS EVERY BODY STANDING STILL THERE, by the same sum a body clears its parent with (from middle to
@@ -769,9 +843,10 @@ namespace StarSystem
 			return refuse("the body the map stands on doesn't spin (its day is 0)");
 		}
 
-		if (stars + holes == 0)
+		// a lone pulsar is a sun too (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; SunOf)
+		if (stars + holes + pulsars == 0)
 		{
-			return refuse("it has no star or black hole");
+			return refuse("it has no star, pulsar or black hole");
 		}
 
 		reading.read = true;
@@ -845,9 +920,28 @@ namespace StarSystem
 			PutNumber(at, kBeamsAt, one.beams);
 			PutNumber(at, kAirKindAt, one.airKind);
 			PutNumber(at, kAirTintAt, one.airTint);
+			PutNumber(at, kTidalLockAt, one.tidalLock);
+			PutNumber(at, kFieldAt, one.field);
+			PutNumber(at, kFieldStrengthAt, one.fieldStrength);
+			PutNumber(at, kCloudStrengthAt, one.cloudStrength);
 		}
 
 		return bytes;
+	}
+
+	// THE FIELD A BODY STARTS WITH, where nothing said one (a body added in the editor, a body of a layout-4 record updated), asked 2026-12-14:
+	// "On for spinning bodies with air". On, at Earth's strength, for a planet or a moon that spins (its day isn't 0) and has an air said
+	// (airKind isn't 0, which the editor calls VACUUM); off for every other body. Its one place: a change of mind is a change here
+	inline bool FieldWhenNotSaid(int kind, int day, int airKind)
+	{
+		return (kind == kPlanet || kind == kMoon) && day != 0 && airKind != 0;
+	}
+
+	// THE CLOUD STRENGTH A BODY STARTS WITH, where nothing said one (a body added in the editor, a body of a layout-5 or older record updated):
+	// kCloudsAsNow for a planet or a moon, so a saved map looks as it did; 0 for every other body. Its one place
+	inline int CloudsWhenNotSaid(int kind)
+	{
+		return (kind == kPlanet || kind == kMoon) ? kCloudsAsNow : 0;
 	}
 
 	// UPDATING AN OLD RECORD (2026-12-08, asked that day: "We just update the chunks if possible/clear them if outdated"). The only place the older layouts
@@ -890,7 +984,7 @@ namespace StarSystem
 			return cant("its breaking number is not 0");
 		}
 
-		if (layout != 1 && layout != 2)
+		if (layout < 1 || layout >= kLayout)
 		{
 			return cant(layout >= kLayout ? "it is this layout or a later one already: nothing to update" : "its layout is 0");
 		}
@@ -903,7 +997,8 @@ namespace StarSystem
 		int const headerBytes = NumberAt(body, kHeaderBytesAt);
 		int const bodyBytes = NumberAt(body, kBodyBytesAt);
 		int const count = NumberAt(body, kCountAt);
-		int const least = (layout == 1) ? kLayout1BodyBytes : kLayout2BodyBytes;
+		int const least = (layout == 1) ? kLayout1BodyBytes : (layout == 2) ? kLayout2BodyBytes : (layout == 3) ? kLayout3BodyBytes
+		                : (layout == 4) ? kLayout4BodyBytes : kLayout5BodyBytes;
 
 		if (!Between(headerBytes, kHeaderBytes, kMostHeaderBytes))
 		{
@@ -912,7 +1007,7 @@ namespace StarSystem
 
 		if (!Between(bodyBytes, least, kMostBodyBytes))
 		{
-			return cant("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1 and 132 for layout 2, or over 1024)");
+			return cant("it says a body's length this AvPx can't read (under its layout's, 100 bytes for layout 1, 132 for layout 2, 148 for layout 3, 152 for layout 4 and 160 for layout 5, or over 1024)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -953,8 +1048,20 @@ namespace StarSystem
 			}
 			else
 			{
-				memcpy(to, from, (size_t)kLayout2BodyBytes);
+				// every number its layout has; what it didn't have (layout 3's four for a layout-2 body, layout 4's lock, layout 5's field) stays 0
+				memcpy(to, from, (size_t)((layout == 2) ? kLayout2BodyBytes : (layout == 3) ? kLayout3BodyBytes : (layout == 4) ? kLayout4BodyBytes
+				                          : kLayout5BodyBytes));
 			}
+
+			// layout 5's field, which no layout before it said: as a body starts with one (FieldWhenNotSaid). A layout-5 body's own is kept
+			if (layout < 5 && FieldWhenNotSaid(NumberAt(to, kKindAt), NumberAt(to, kDayAt), NumberAt(to, kAirKindAt)))
+			{
+				PutNumber(to, kFieldAt, 1);
+				PutNumber(to, kFieldStrengthAt, kEarthField);
+			}
+
+			// layout 6's cloud strength, which no older layout said: as a body starts with one (CloudsWhenNotSaid)
+			PutNumber(to, kCloudStrengthAt, CloudsWhenNotSaid(NumberAt(to, kKindAt)));
 		}
 
 		updating.done = true;
@@ -1176,10 +1283,45 @@ namespace StarSystem
 		}
 	}
 
+	// HOW FAR ROUND ITS DAY BODY `which` HAS TURNED at this clock, in degrees, from its circle's start way (CircleWays' along) toward the
+	// quarter way leaned by its axis tilt, as GroundAt turns the ground: by its day (TurnedAt). A TIDALLY LOCKED body (layout 4) has turned as
+	// far as the way to its parent has gone round its axis, so its longitude 0 is always toward its parent (a body going round the middle faces
+	// the middle: a binary's balance point). Its axis keeps its tilt, so over a turn its parent nods north and south by it. `places` from
+	// PlacesAt at this clock, or null to work them out here
+	inline double TurnedDegrees(const System &system, int64_t clock, int which, const Way *places)
+	{
+		Body const &one = system.bodies[which];
+
+		if (!one.tidalLock)
+		{
+			return 360.0 * TurnedAt(system, clock, one.day);
+		}
+
+		Way own[kMostBodies];
+
+		if (!places)
+		{
+			PlacesAt(system, clock, own);
+			places = own;
+		}
+
+		Way along, quarter, square;
+
+		CircleWays(one, &along, &quarter, &square);
+
+		double const lean = (double)one.axisTilt / 100.0 * kDegree;
+		Way const second = Plus(Times(quarter, cos(lean)), Times(square, sin(lean)));
+		Way const toParent = Minus((one.parent >= 0) ? places[one.parent] : Way{ 0.0, 0.0, 0.0 }, places[which]);
+		double const a = DotOf(toParent, along), b = DotOf(toParent, second);
+
+		return (a * a + b * b > 0.0) ? atan2(b, a) / kDegree : 0.0;
+	}
+
 	// THE MAP'S OWN WAYS at this clock: up from the ground, east and north along it, and where the eye is. The body the map stands on spins
 	// about its axis, which leans from square to its own circle by its axis tilt (about the circle's start way, so it keeps pointing the
 	// same way in space as the body goes round: that gives seasons). It turns by its day, from the map's longitude at clock 0; east is the
-	// way the ground moves, so the stars rise in the east. The eye is on the ground, half the body's width from its middle
+	// way the ground moves, so the stars rise in the east (a tidally locked body turns with its parent instead: TurnedDegrees). The eye is
+	// on the ground, half the body's width from its middle
 	struct Ground
 	{
 		Way up, east, north;
@@ -1198,7 +1340,7 @@ namespace StarSystem
 		Way const second = Plus(Times(quarter, cos(lean)), Times(square, sin(lean)));
 		Way const axis = Minus(Times(square, cos(lean)), Times(quarter, sin(lean)));
 
-		double const round = ((double)system.longitude / 100.0 + 360.0 * TurnedAt(system, clock, on.day)) * kDegree;
+		double const round = ((double)system.longitude / 100.0 + TurnedDegrees(system, clock, system.standsOn, places)) * kDegree;
 		double const latitude = (double)system.latitude / 100.0 * kDegree;
 		Way const out = Plus(Times(first, cos(round)), Times(second, sin(round)));
 
@@ -1236,10 +1378,60 @@ namespace StarSystem
 		return fills * fills * face * face * face * face;
 	}
 
+	// THE STAR THAT LIGHTS A PLACE: the star or pulsar that gives that place the most light (LightOf), its number, and the way to it from
+	// the place, one long; -1 and a way of 0s when none does (no star, or every one at the place itself). A black hole lights nothing (its
+	// heat is 0), so it is never the one. A planet's or a moon's lamp on the sky (SkyFrom), and a ship's (sun_light.cpp, ShipNumbersFor)
+	inline int LampAt(const System &system, const Way *places, Way at, Way *toLamp)
+	{
+		int lamp = -1;
+		double most = 0.0;
+
+		*toLamp = Way{ 0.0, 0.0, 0.0 };
+
+		for (int star = 0; star < system.count && star < kMostBodies; star++)
+		{
+			Body const &one = system.bodies[star];
+
+			if (!one.used || (one.kind != kStar && one.kind != kPulsar))
+			{
+				continue;
+			}
+
+			Way const way = Minus(places[star], at);
+			double const apart = Length(way);
+			double const light = LightOf(one, apart);
+
+			if (light > most)
+			{
+				most = light;
+				lamp = star;
+				*toLamp = Times(way, 1.0 / apart);
+			}
+		}
+
+		return lamp;
+	}
+
+	// THE SYSTEM'S OWN NUMBER (moved 2026-12-14 from the level editor's Sky Map, SkyMapBalls_Seed, so the game's sky round a ship draws the
+	// same stars and gas clouds as Sky Map draws round the system: star_globe.h): FNV-1a over the bytes of its name, the same every run
+	inline uint32_t GlobeSeedOf(const System &system)
+	{
+		uint32_t seed = 2166136261u;
+		size_t const length = strnlen(system.name, sizeof(system.name));
+
+		for (size_t i = 0; i < length; i++)
+		{
+			seed = (seed ^ (uint8_t)system.name[i]) * 16777619u;
+		}
+
+		return seed;
+	}
+
 	// THE SUN OF THE MAP: the star that gives the map the most light (LightOf) where the map is as the clock starts (ClockAt with no time
 	// gone), the first of the brightest; picked once for a system, as it starts, and kept. It lights the map and casts its shadows (ruled
-	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none
-	inline int SunOf(const System &system)
+	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none. eye: where the
+	// map is, in the system's frame, when it is not on the body it stands on (a ship as the home: ship_record.h HomeGroundAt); null for the body's
+	inline int SunOf(const System &system, const Way *eye = nullptr)
 	{
 		// a black hole is the sun whenever the system has one (layout 3: it may be nothing else), however bright its stars are
 		for (int which = 0; which < system.count; which++)
@@ -1255,7 +1447,7 @@ namespace StarSystem
 
 		PlacesAt(system, clock, places);
 
-		Ground const ground = GroundAt(system, clock, places);
+		Way const where = eye ? *eye : GroundAt(system, clock, places).eye;
 		int sun = -1;
 		double most = 0.0;
 
@@ -1268,7 +1460,28 @@ namespace StarSystem
 				continue;
 			}
 
-			double const light = LightOf(one, Length(Minus(places[which], ground.eye)));
+			double const light = LightOf(one, Length(Minus(places[which], where)));
+
+			if (sun < 0 || light > most)
+			{
+				sun = which;
+				most = light;
+			}
+		}
+
+		// A LONE PULSAR (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"): with no star and no black hole,
+		// the pulsar is the sun. Beside a star it never is: about 20 km across, it gives next to no light. With two or more and no star (2026-12-14:
+		// a system may have any number of pulsars), the one giving the map the most light, the first of the brightest, as among stars
+		for (int which = 0; which < system.count && (sun < 0 || system.bodies[sun].kind == kPulsar); which++)
+		{
+			Body const &one = system.bodies[which];
+
+			if (!one.used || one.kind != kPulsar)
+			{
+				continue;
+			}
+
+			double const light = LightOf(one, Length(Minus(places[which], where)));
 
 			if (sun < 0 || light > most)
 			{
@@ -1351,6 +1564,56 @@ namespace StarSystem
 		return "";
 	}
 
+	// WHERE A PLANET'S OR A MOON'S PICTURE'S MIDDLE COLUMN FACES NOW, and a quarter turn east of that (moved here 2026-12-14 for the AvP port from
+	// the editor's sky_map_balls.cpp WrapWays, so its Sky Map and the game's sky turn a picture the same way): two ways square to its axis, in
+	// the system's frame, turned round the axis by how far through its day the clock is (TurnedAt; a body whose day is 0, as a moon's is,
+	// turns once each time round its orbit, so it keeps one face to what it goes round). The column at the start of its day is the
+	// system's x made square to the axis, or its y for an axis that nearly lies along x. false for no axis
+	inline bool WrapWaysOf(const System &system, int64_t clock, int body, Way axis, Way *middle, Way *east)
+	{
+		double const length = sqrt(DotOf(axis, axis));
+
+		if (!(length > 1e-9) || body < 0 || body >= kMostBodies)
+		{
+			return false;
+		}
+
+		Way const a = Times(axis, 1.0 / length);
+		Way const from = { fabs(a.x) > 0.9 ? 0.0 : 1.0, fabs(a.x) > 0.9 ? 1.0 : 0.0, 0.0 };
+		Way start = Minus(from, Times(a, DotOf(from, a)));
+
+		start = Times(start, 1.0 / sqrt(DotOf(start, start)));
+
+		Way const quarter = { a.y * start.z - a.z * start.y, a.z * start.x - a.x * start.z, a.x * start.y - a.y * start.x };
+		Body const &one = system.bodies[body];
+
+		// A TIDALLY LOCKED body's middle column faces its parent: the way to it, square to the axis (the same way GroundAt's longitude 0 is)
+		if (one.tidalLock)
+		{
+			Way places[kMostBodies];
+
+			PlacesAt(system, clock, places);
+
+			Way const toParent = Minus((one.parent >= 0) ? places[one.parent] : Way{ 0.0, 0.0, 0.0 }, places[body]);
+			Way const flat = Minus(toParent, Times(a, DotOf(toParent, a)));
+			double const flatLength = sqrt(DotOf(flat, flat));
+
+			if (flatLength > 1e-9)
+			{
+				*middle = Times(flat, 1.0 / flatLength);
+				*east = { a.y * middle->z - a.z * middle->y, a.z * middle->x - a.x * middle->z, a.x * middle->y - a.y * middle->x };
+				return true;
+			}
+		}
+
+		double const turned = 2.0 * 3.14159265358979 * TurnedAt(system, clock, one.day > 0 ? one.day : one.turn);
+		double const c = cos(turned), s = sin(turned);
+
+		*middle = Plus(Times(start, c), Times(quarter, s));
+		*east = Minus(Times(quarter, c), Times(start, s));
+		return true;
+	}
+
 	// ONE BODY ON THE MAP'S SKY
 	struct InTheSky
 	{
@@ -1364,24 +1627,23 @@ namespace StarSystem
 		int lamp;            // a planet's or a moon's: the star that gives it the most light, from 0; -1 for a star
 		float lightWay[3];   // and the way from it to that star, in the game's world; 0s for a star
 		float axis[3];       // the way its spin axis points, in the game's world
+		float middle[3];     // a planet's or a moon's: the way its picture's middle column faces now, in the game's world (WrapWaysOf, added
+		float east[3];       // 2026-12-14), and a quarter turn east of it; 0s for none
 	};
 
 	// EVERY BODY ON THE MAP'S SKY at this clock, but the one the map stands on and any the eye would be inside: into out (room of them),
 	// the farthest first, so a body drawn later in that order is nearer and covers the ones behind it. Gives back how many
-	inline int SkyAt(const System &system, int64_t clock, InTheSky *out, int room)
+	// The same from a ground given (a ship as the home: ship_record.h HomeGroundAt) and the body to leave out: the one the eye stands on, or -1
+	// for none (a ship's eye is on no body). places are the bodies' (PlacesAt) at that clock
+	inline int SkyFrom(const System &system, int64_t clock, const Way *places, const Ground &ground, int leaveOut, InTheSky *out, int room)
 	{
-		Way places[kMostBodies];
-
-		PlacesAt(system, clock, places);
-
-		Ground const ground = GroundAt(system, clock, places);
 		int count = 0;
 
 		for (int which = 0; which < system.count && count < room; which++)
 		{
 			Body const &one = system.bodies[which];
 
-			if (!one.used || which == system.standsOn)
+			if (!one.used || which == leaveOut)
 			{
 				continue;
 			}
@@ -1415,7 +1677,20 @@ namespace StarSystem
 
 			double const lean = (double)one.axisTilt / 100.0 * kDegree;
 
-			InTheWorld(ground, Minus(Times(square, cos(lean)), Times(quarter, sin(lean))), sky.axis);
+			Way const spin = Minus(Times(square, cos(lean)), Times(quarter, sin(lean)));
+
+			InTheWorld(ground, spin, sky.axis);
+
+			// its picture's ways (WrapWaysOf): a planet's or a moon's, 0s for any other
+			Way middle = { 0.0, 0.0, 0.0 }, east = { 0.0, 0.0, 0.0 };
+
+			if ((one.kind == kPlanet || one.kind == kMoon) && !WrapWaysOf(system, clock, which, spin, &middle, &east))
+			{
+				middle = east = Way{ 0.0, 0.0, 0.0 };
+			}
+
+			InTheWorld(ground, middle, sky.middle);
+			InTheWorld(ground, east, sky.east);
 
 			sky.lamp = -1;
 			sky.lightWay[0] = sky.lightWay[1] = sky.lightWay[2] = 0.0f;
@@ -1424,27 +1699,13 @@ namespace StarSystem
 			// (its heat is 0), so it is never a lamp
 			if (one.kind == kPlanet || one.kind == kMoon)
 			{
-				double most = 0.0;
+				Way toLamp;
 
-				for (int star = 0; star < system.count; star++)
+				sky.lamp = LampAt(system, places, places[which], &toLamp);
+
+				if (sky.lamp >= 0)
 				{
-					Body const &lamp = system.bodies[star];
-
-					if (!lamp.used || (lamp.kind != kStar && lamp.kind != kPulsar))
-					{
-						continue;
-					}
-
-					Way const toLamp = Minus(places[star], places[which]);
-					double const apart = Length(toLamp);
-					double const light = LightOf(lamp, apart);
-
-					if (light > most)
-					{
-						most = light;
-						sky.lamp = star;
-						InTheWorld(ground, Times(toLamp, 1.0 / apart), sky.lightWay);
-					}
+					InTheWorld(ground, toLamp, sky.lightWay);
 				}
 			}
 

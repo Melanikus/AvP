@@ -498,6 +498,8 @@ bool ReleaseVolatileResources()
 
 	extern void ReleaseEditorGroupQueries();
 	ReleaseEditorGroupQueries();   // the editor's occlusion queries (R_SetEditorWorldTriangles groups): default-pool, outstanding between frames
+	extern void ReleaseEditorPictures();
+	ReleaseEditorPictures();   // the editor's pictures on the card (R_SetEditorPicture): made again from their kept copies when next drawn
 	FrameTiming_Release();
 	ShadowCapture_GiveUp();
 	extern void ToyShadows_ReleaseTargets();
@@ -2100,22 +2102,22 @@ void DeRedTexture(Texture &texture)
 	R_UnlockTexture(texture);
 }
 
-// A square picture with all its smaller copies, at four bytes a pixel, for a hand-made relief map. The size comes from a stranger's file, so this asks the card first, and then looks at what
-// it really made. A map that comes out any other size is given back: unlike a picture of the game's own, nothing here can make do with a different size.
-bool R_CreateTextureWithCopies(uint32_t side, uint32_t levels, Texture &texture)
+// A picture with all its smaller copies, in this format (square for a relief map, twice as wide as high for a planet's). The size comes from a stranger's file, so this asks the card first, and then looks at what it really made. A texture that
+// comes out any other size or format is given back: unlike a picture of the game's own, nothing here can make do with a different one, because its bytes are copied in as they are.
+static bool CreateWithCopies(uint32_t width, uint32_t height, uint32_t levels, D3DFORMAT format, uint8_t bitsPerPixel, Texture &texture)
 {
 	texture.texture = NULL;
 
 	D3DCAPS9 caps;
 
-	if (FAILED(d3d.lpD3DDevice->GetDeviceCaps(&caps)) || side > caps.MaxTextureWidth || side > caps.MaxTextureHeight || !(caps.TextureCaps & D3DPTEXTURECAPS_MIPMAP))
+	if (FAILED(d3d.lpD3DDevice->GetDeviceCaps(&caps)) || width > caps.MaxTextureWidth || height > caps.MaxTextureHeight || !(caps.TextureCaps & D3DPTEXTURECAPS_MIPMAP))
 	{
 		return false;
 	}
 
 	LPDIRECT3DTEXTURE9 made = NULL;
 
-	LastError = d3d.lpD3DDevice->CreateTexture(side, side, levels, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &made, NULL);
+	LastError = d3d.lpD3DDevice->CreateTexture(width, height, levels, 0, format, D3DPOOL_MANAGED, &made, NULL);
 	if (FAILED(LastError))
 	{
 		LogDxError(LastError, __LINE__, kThisFile);
@@ -2124,22 +2126,35 @@ bool R_CreateTextureWithCopies(uint32_t side, uint32_t levels, Texture &texture)
 
 	D3DSURFACE_DESC description;
 
-	if (made->GetLevelCount() != levels || FAILED(made->GetLevelDesc(0, &description)) || description.Width != side || description.Height != side)
+	if (made->GetLevelCount() != levels || FAILED(made->GetLevelDesc(0, &description)) || description.Width != width || description.Height != height || description.Format != format)
 	{
 		made->Release();
 		return false;
 	}
 
-	texture.bitsPerPixel = 32;
-	texture.width  = side;
-	texture.height = side;
-	texture.realWidth  = side;
-	texture.realHeight = side;
+	texture.bitsPerPixel = bitsPerPixel;
+	texture.width  = width;
+	texture.height = height;
+	texture.realWidth  = width;
+	texture.realHeight = height;
 	texture.usage   = TextureUsage_Normal;
 	texture.texture = made;
 	texture.isValid = true;
 
 	return true;
+}
+
+// At four bytes a pixel, for a hand-made relief map (texture_relief.cpp)
+bool R_CreateTextureWithCopies(uint32_t side, uint32_t levels, Texture &texture)
+{
+	return CreateWithCopies(side, side, levels, D3DFMT_A8R8G8B8, 32, texture);
+}
+
+// In DXT5, which the card unpacks itself, for a planet's or a moon's picture (planet_picture.cpp). DXT5 takes a byte a pixel, so it says 8 bits a
+// pixel: the texture manager's count of memory is right, and the relief maps, which read only pictures of 32, never take it for one of theirs.
+bool R_CreateDxt5TextureWithCopies(uint32_t width, uint32_t height, uint32_t levels, Texture &texture)
+{
+	return CreateWithCopies(width, height, levels, D3DFMT_DXT5, 8, texture);
 }
 
 bool R_LockTextureCopy(Texture &texture, uint32_t level, uint8_t **data, uint32_t *pitch)
@@ -3043,6 +3058,13 @@ bool InitialiseDirect3D()
 	d3d.surfaceDecl->Add(1, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
 	d3d.surfaceDecl->Create();
 
+	// A LEVEL'S SHIPS IN THE SKY (3dc/sun_light.cpp DrawTheShips): a ship's corners, each with its face's outward way (added 2026-12-14 for the AvP port)
+	d3d.skyShipDecl = new VertexDeclaration;
+	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
+	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.skyShipDecl->Create();
+
 	d3d.surfaceStaticDecl = new VertexDeclaration;
 	d3d.surfaceStaticDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.surfaceStaticDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
@@ -3215,8 +3237,14 @@ bool InitialiseDirect3D()
 	d3d.lensBodyEffect = d3d.effectSystem->Add("lightLensBody", "shadowBlur.vsh", "lightLensBody.psh", d3d.mainDecl);
 	// A STAR SYSTEM'S PULSAR (3dc/sun_light.cpp): drawn by a shader of its own in every drawing of it; made as shader model 3, as above
 	d3d.skyPulsarEffect = d3d.effectSystem->Add("lightSkyPulsar", "shadowBlur.vsh", "lightSkyPulsar.psh", d3d.mainDecl);
+	// A SECOND BLACK HOLE (3dc/sun_light.cpp): one that is not the map's sun; made as shader model 3, as above
+	d3d.skyHoleBodyEffect = d3d.effectSystem->Add("lightSkyHoleBody", "shadowBlur.vsh", "lightSkyHoleBody.psh", d3d.mainDecl);
 	// THE ECLIPSE'S LOOK (3dc/pixel_lights.cpp): drawn after the body covering the sun most and any other on its disc; made as shader model 3, as above
 	d3d.skyEclipseEffect = d3d.effectSystem->Add("lightSkyEclipse", "shadowBlur.vsh", "lightSkyEclipse.psh", d3d.mainDecl);
+	// THE AURORA (3dc/aurora_sums.h; added 2026-12-14 for the AvP port): drawn after the star system's bodies; made as shader model 3, as above
+	d3d.skyAuroraEffect = d3d.effectSystem->Add("lightSkyAurora", "shadowBlur.vsh", "lightSkyAurora.psh", d3d.mainDecl);
+	// A LEVEL'S SHIPS IN THE SKY (3dc/sun_light.cpp DrawTheShips): each a model drawn on the sky; made as shader model 3, as above
+	d3d.skyShipEffect = d3d.effectSystem->Add("lightSkyShip", "lightSkyShip.vsh", "lightSkyShip.psh", d3d.skyShipDecl);
 	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 

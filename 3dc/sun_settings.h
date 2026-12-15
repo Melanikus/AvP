@@ -366,12 +366,20 @@ namespace SunSettings
 		return value >= row.lowest && value <= row.highest;
 	}
 
-	// The place among a row's drawn words (lowest to highest) of these words, or -1. Matched letter for letter
+	// The words the record keeps for a pick: its drawn words, but an air's old name (sun_light.h, THE PLANETARY SHIELD'S NAMES), so the
+	// air renamed on 2026-12-14 is still written as PULSAR and a level's bytes stay as they were
+	inline const char *KeptWords(const Row &row, int value)
+	{
+		return (row.pickWords == AirWords) ? SunSums::AirOldName(value) : row.pickWords(value);
+	}
+
+	// The place among a row's drawn words (lowest to highest) of these words, or -1. Matched letter for letter, to the drawn words or
+	// the kept ones (KeptWords)
 	inline int ValueOfWords(const Row &row, const char *words)
 	{
 		for (int value = row.lowest; words && row.pickWords && value <= row.highest; value++)
 		{
-			if (strcmp(row.pickWords(value), words) == 0)
+			if (strcmp(row.pickWords(value), words) == 0 || strcmp(KeptWords(row, value), words) == 0)
 			{
 				return value;
 			}
@@ -408,8 +416,8 @@ namespace SunSettings
 		return ValueOfWords(row, reinterpret_cast<const char *>(field));
 	}
 
-	// WRITING: the record's body, kBodyBytes into body, for these settings: the version, each choice at its place (a pick by name as its words,
-	// a 0 and zeros), and the spare numbers as 0. A choice out of its range is written as its default, as the reader would take it; the
+	// WRITING: the record's body, kBodyBytes into body, for these settings: the version, each choice at its place (a pick by name as
+	// its kept words, KeptWords, a 0 and zeros), and the spare numbers as 0. A choice out of its range is written as its default, as the reader would take it; the
 	// answer is how many were. The editor writes what its form holds, and its form may have been read from a hostile file
 	inline int Write(const Settings &settings, unsigned char *body)
 	{
@@ -431,7 +439,7 @@ namespace SunSettings
 
 			if (row.kind == kPickByName)
 			{
-				const char *const words = row.pickWords(value);
+				const char *const words = KeptWords(row, value);
 				size_t const length = strlen(words);
 
 				memcpy(body + row.at, words, (length < (size_t)kNameBytes) ? length : (size_t)kNameBytes - 1);
@@ -629,7 +637,7 @@ namespace SunSettings
 			{ "A RED DWARF UNDER THE ZNS-PHOSPHOR LATTICE", { { "star", 0, "M, A RED DWARF" }, { "air", 0, "ZNS-PHOSPHOR" } } },
 			// 031-pulsar-60-jets-1-its-own-lattice-100
 			{ "A PULSAR AT 60, FULL BEAMS, UNDER ITS OWN LATTICE, 100", { { "star", 0, "PULSAR" }, { "pulsar_turns", 60, 0 },
-				{ "jets", 1, 0 }, { "air", 0, "PULSAR" }, { "thickness", 100, 0 } } },
+				{ "jets", 1, 0 }, { "air", 0, SunSums::kShieldAir }, { "thickness", 100, 0 } } },
 			// 019-red-dwarf-caesium-100
 			{ "A RED DWARF UNDER THE CAESIUM LATTICE, 100", { { "star", 0, "M, A RED DWARF" }, { "air", 0, "CAESIUM" },
 				{ "thickness", 100, 0 } } },

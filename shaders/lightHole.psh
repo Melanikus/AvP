@@ -14,7 +14,7 @@
 
 // THE BLACK HOLE's numbers this pass keeps (see THE BLACK HOLE in ps_main); the hole's own look and its numbers are in holeLook.fxh.
 // Picked for the look.
-static const float kHoleShadow = 2.20f;   // picked for the look; last set 2026-12-06 on his word
+static const float kHoleShadow = 2.20f;   // picked for the look; last set 2026-12-06 as asked
 static const float kGasThick     = 1.5f;    // how much the gas hides what is behind it, at its densest (THE GAS COVERS, below)
 
 float4 Hole : register(c20);    // .x: how far the gas has turned, 0 to 1. .y: the disc's tilt, its rise for one unit across. .z: spare. .w: how strongly the sky is bent

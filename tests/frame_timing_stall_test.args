@@ -1,0 +1,5 @@
+/std:c++17 /EHsc /MD /J /W3 /sdl /FC /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
+/DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_WINDOWS /DUSE_D3D9
+/I3dc /I3dc/win95 /Iwin32
+tests/frame_timing_stall_test.cpp
+3dc/frame_timing.cpp

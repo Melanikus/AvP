@@ -1,5 +1,6 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 //   a track's sound's ranges past FarthestPlace are put there, and the level loads, saying so (R-RIF-2): they refused it
 //   a module's data takes out an AI slave chunk that found no master, and the module is an AI room of its own (R-RIF-2): it was refused
 // Modified 2026-12-06 for the AvP port:
@@ -79,7 +80,7 @@ Object_Chunk::Object_Chunk(Chunk_With_Children * parent, const char *data, size_
 	while ((data-buffer_ptr)< (signed) size) {
 
 		if (!ChildChunkFits(data, buffer_ptr, (signed) size)) {
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("RBOBJECT", data);
 			break;
 		}
 
@@ -582,7 +583,7 @@ Object_Interface_Data_Chunk::Object_Interface_Data_Chunk(Chunk_With_Children * p
 	while ((data-buffer_ptr)< (signed) size) {
 
 		if (!ChildChunkFits(data, buffer_ptr, (signed) size)) {
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("OBINTDT", data);
 			break;
 		}
 
@@ -681,7 +682,7 @@ Object_Module_Data_Chunk::Object_Module_Data_Chunk (Chunk_With_Children * parent
 	while ((mdata-buffer_ptr)< (signed) msize) {
 
 		if (!ChildChunkFits(mdata, buffer_ptr, (signed) msize)) {
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("MODULEDT", mdata);
 			break;
 		}
 		DynCreate(mdata);
@@ -798,7 +799,7 @@ VModule_Array_Chunk::VModule_Array_Chunk (Chunk_With_Children * parent, const ch
 		// end, so the game would hang. So a jump goes forward, as far as the end of the list and no further.
 		if (vmod_array[i].branch_no != 0 && (vmod_array[i].branch_no <= i || vmod_array[i].branch_no > num_array_items))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a jump in a module's list (VMDARRAY)", vmdata - 4, "goes back, or past the end of the list");
 		}
 
 		vmod_array[i].flags = *((int *) vmdata);
@@ -809,7 +810,7 @@ VModule_Array_Chunk::VModule_Array_Chunk (Chunk_With_Children * parent, const ch
 		// at all refuses the level. Added 2026-11-14 by Melanikus for the AvP port.
 		if (vmod_array[i].flags != 0)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a module list item's flags (VMDARRAY)", vmdata - 4, "aren't 0: they're the game's own, set while it runs");
 		}
 
 		vmod_array[i].spare = *((int *) vmdata);
@@ -918,7 +919,7 @@ Module_Flag_Chunk::Module_Flag_Chunk(Chunk_With_Children* parent,const char* dat
 
 	if ((unsigned int)Flags & ~FlagsALevelMayGiveAModule)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a module's flags (MODFLAGS)", data - 4, "hold a flag a level may not give a module");
 	}
 }
 
@@ -995,7 +996,7 @@ Module_Acoustics_Chunk::Module_Acoustics_Chunk(Chunk_With_Children* parent,const
 	// the comparison can give. Told from its bits (real_numbers.h). (Added 2026-11-14 by Melanikus for the AvP port.)
 	if (!IsRealNumber(reverb))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a module's amount of echo (MODACOUS)", data - 4, "isn't a real number");
 	}
 }
 
@@ -1102,7 +1103,7 @@ Object_Track_Chunk2::Object_Track_Chunk2 (Chunk_With_Children * parent,const cha
 	{
 		if(sections[i].time_for_section<shortest_section)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a track's section (OBJTRAK2)", 0, "takes under 65 (65536ths of a second), the shortest a section may take");
 		}
 
 		// A section's pivots and the object's offset from them are places too, so they have to be inside the level (CheckPlace, in
@@ -1116,7 +1117,7 @@ Object_Track_Chunk2::Object_Track_Chunk2 (Chunk_With_Children * parent,const cha
 
 	if(timer_start<0 || timer_start>latest_start)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a track's start time (OBJTRAK2)", 0, "is outside 0 to 2^24");
 	}
 
 	if(!(flags & TrackFlag_QuatProblemSorted))
@@ -1180,7 +1181,7 @@ Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* const pa
 	// A track has three sounds, for the middle, the start and the end of its movement, and this says which one this is.
 	if(index<0 || index>2)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a track's sound (TRAKSOUN)", data - 4, "says which of the track's 3 sounds it is with a number outside 0 to 2");
 	}
 
 	wav_name=CopyNameFromChunk(chunk_start,chunk_bytes,data);

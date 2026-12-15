@@ -1,3 +1,5 @@
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a texture animation can no longer be made as a copy of another (TEXANIM(TEXANIM*), CopyAnimData and the FrameList that copied a
 //   sequence): nothing called them, and the FrameList copy took each frame's picture number as a place in a table, unchecked
@@ -112,7 +114,7 @@ Animation_Chunk::Animation_Chunk(Chunk_With_Children* parent,const char* data,si
 
 	if (!animation_fits_chunk (data, datasize))
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a texture animation (TEXTANIM)", data, "doesn't fit its chunk");
 		return;
 	}
 

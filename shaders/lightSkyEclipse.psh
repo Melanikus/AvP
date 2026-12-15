@@ -45,7 +45,7 @@ float4    FrameCopy     : register(c21);
 // the side where its edge is nearest the body's edge shows brighter and the far side dimmer, and that crosses over as it passes.
 // THE CHROMOSPHERE ("Keep it, made deliberate"): a thin red ring kChromoWide of the star's radius just outside its disc, with the corona and
 // under the same shade, so it shows at the body's edge near the start and end of totality, as a real star's does.
-// THE GLARE (his "aura"): what is left of the disc glares, as the clear sun's glow does: a soft light round the middle of the crescent (it
+// THE GLARE (the "aura" asked for): what is left of the disc glares, as the clear sun's glow does: a soft light round the middle of the crescent (it
 // moves from the sun's middle out toward its edge, away from the body's middle, as the cover grows), as strong as the share of the disc
 // showing, fading in as the sun pass's own glow fades out (EclipseSums::GlowKept). It is in the eye and the air, so nothing in front hides it.
 // THE DIAMOND RING: as the cover reaches the whole disc and as it leaves it, the last point of the disc's edge flares, about a second each
@@ -79,6 +79,9 @@ float CoronaNoise(float turn, float cells)
 
     return lerp(CoronaRandom(whole), CoronaRandom(fmod(whole + 1.0f, cells)), eased);
 }
+// how many points round the ring THE SKY UNDER THE BODY averages (ps_main): enough that one dithered pixel, a star or a cloud's edge on the
+// ring is a sixteenth of the colour, not a line; picked
+static const int   kRingPoints   = 16;
 static const float kRingBright   = 3.0f;
 static const float kRingSpot     = 0.10f;
 static const float kRingHalo     = 0.45f;
@@ -113,22 +116,48 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // it on the sky, from the sky's up
     float3 onSun   = ray / max(dot(ray, SunDisc.xyz), 0.01f) - SunDisc.xyz;
 
-    // THE SKY UNDER THE BODY, OVER THE SUN'S DISC (THE FRAME UNDER THE BODY, above): the copy read just outside the disc's drawn edge (1.06
-    // times its outer radius, picked), along the line from the sun's middle through this pixel, so it holds the sky and the sun pass's sky light round
-    // the sun but none of its disc; where that point is on the screen, as lightBend.fxh finds one
-    float  rimCard  = sqrt(saturate(1.0f - SunDisc.w * SunDisc.w)) / max(SunDisc.w, 0.01f) * 1.06f;
-    float3 outward  = (dot(onSun, onSun) > 0.0000001f) ? normalize(onSun) : float3(1.0f, 0.0f, 0.0f);
-    float4 rimPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * rimCard);
+    // THE SKY UNDER THE BODY, OVER THE SUN'S DISC (THE FRAME UNDER THE BODY, above): the copy read outside the disc's drawn edge (1.25 times its
+    // outer radius, picked), so it holds the sky and the sun pass's sky light round the sun but none of its disc; where each point is on the
+    // screen, as lightBend.fxh finds one. It was 1.06: on a small sun, 10 pixels across the edge, that is under a pixel out, on the sun pass's
+    // soft edge, and it lit the face over the disc five times the face round it (15 against 3, measured on the Als-dm level; 3 at 1.25).
+    // ONE COLOUR FOR THE WHOLE FACE, THE RING'S AVERAGE (changed 2026-12-14): kRingPoints points evenly round that ring, averaged. Before, each
+    // pixel read the ONE point on the line from the sun's middle through it, so every pixel along a line took the same point's colour: the sun
+    // pass's glow there is dithered a pixel at a time (and a star, a cloud's edge or a black hole's bent ring may sit there), and each became a
+    // straight line in to the sun's middle, dotted spokes on the body's dark face (reported that day: "Getting these faint ray line
+    // artifacts", "it's really ugly"). Measured on the Als-dm level (saved 05:12, sha256 2b978b06...): with this read set to 0 the spokes were gone.
+    // A point counts only where it is on the screen and the frame there is sky: a low sun beside a wall or a ridge, or a point off the screen,
+    // would else put that colour on the body's face. Else the point half as far again out; where neither is sky, the point isn't counted, and
+    // with none counted, no copy: the body's own face there, as at night (a review's SHOULD, 2026-12-08). Read only where it is used, on the
+    // body over the sun's disc: kRingPoints times four reads a pixel. A real loop, not written out kRingPoints times: written out it was
+    // 1260 slots of the 512 a shader model 3 card has to give (tests/shader_test.cpp; changed 2026-12-14)
+    float  rimCard   = sqrt(saturate(1.0f - SunDisc.w * SunDisc.w)) / max(SunDisc.w, 0.01f) * 1.25f;
+    float  underUsed = FrameCopy.x * BodyColour.w * hideStar;
+    float3 underBody = float3(0.0f, 0.0f, 0.0f);
 
-    // the rim point counts only where it is on the screen and the frame there is sky: a low sun beside a wall or a ridge, or a rim point off
-    // the screen, would else put that colour on the body's face. Else the point half as far again out; where neither is sky, no copy: the
-    // body's own face there, as at night (a review's SHOULD, 2026-12-08)
-    float4 farPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * (rimCard * 1.5f));
-    float  rimSky   = SkyOnScreen(rimPlace);
-    float  farSky   = (1.0f - rimSky) * SkyOnScreen(farPlace);
-    float3 rimColour = tex2Dlod(FrameAfterSun, float4(saturate(rimPlace.xy), 0.0f, 0.0f)).rgb * rimSky +
+    [branch] if (underUsed > 0.0f)
+    {
+        float3 ringSide = cross(SunDisc.xyz, SkyUp.xyz);
+        ringSide = (dot(ringSide, ringSide) > 0.000001f) ? normalize(ringSide) : float3(1.0f, 0.0f, 0.0f);
+        float3 ringUp   = cross(ringSide, SunDisc.xyz);
+        float3 ringSum  = float3(0.0f, 0.0f, 0.0f);
+        float  counted  = 0.0f;
+
+        [loop] for (int which = 0; which < kRingPoints; which++)
+        {
+            float  turn     = 6.2831853f * ((float)which + 0.5f) / (float)kRingPoints;
+            float3 outward  = cos(turn) * ringSide + sin(turn) * ringUp;
+            float4 rimPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * rimCard);
+            float4 farPlace = ScreenPlaceOfCard(SunDisc.xyz + outward * (rimCard * 1.5f));
+            float  rimSky   = SkyOnScreen(rimPlace);
+            float  farSky   = (1.0f - rimSky) * SkyOnScreen(farPlace);
+
+            ringSum += tex2Dlod(FrameAfterSun, float4(saturate(rimPlace.xy), 0.0f, 0.0f)).rgb * rimSky +
                        tex2Dlod(FrameAfterSun, float4(saturate(farPlace.xy), 0.0f, 0.0f)).rgb * farSky;
-    float3 underBody = rimColour * (FrameCopy.x * BodyColour.w * hideStar);
+            counted += rimSky + farSky;
+        }
+
+        underBody = ringSum / max(counted, 1.0f) * underUsed;
+    }
     float  sunR    = length(onSun) / max(Eclipse.z, 0.0001f);
     float3 sunSide = cross(SunDisc.xyz, SkyUp.xyz);
     sunSide = (dot(sunSide, sunSide) > 0.000001f) ? normalize(sunSide) : float3(1.0f, 0.0f, 0.0f);

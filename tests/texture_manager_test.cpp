@@ -21,6 +21,9 @@
 //   (H) Tex_Lock, Tex_Unlock, Tex_LockCopy and Tex_UnlockCopy refuse it, without asking the card, rather than reading past the list's end;
 //       Tex_GetDimensions, Tex_GetTextureDetails, Tex_GetName and Tex_GetTexture give the manager's own stand-in entry (not valid, no
 //       texture, no name, 0 x 0); and Tex_Release refuses it in words on the console, rather than throwing
+// And A PICTURE OPENED BY A WHOLE PATH (added 2026-12-14, the level editor's own copy of our clouds):
+//   (I) Tex_CreateFromRIMAt refuses a file that isn't a picture in words that say the name it was given, never the path (a whole path holds the
+//       player's own folder names); Tex_CreateFromRIM, the control, says the path, so the check can see one
 // The card is stood in: the test's own R_CreateTexture and R_ReleaseTexture make and free stand-in textures, count what was made, and can be told to fail one.
 //
 // HOW IT RUNS
@@ -32,8 +35,12 @@
 // (G) fails with Tex_GetNamesAndIDs numbering each texture by its place among the valid ones, as the video screens did (the FMV index card's red).
 // (H) stops the program at its first row on avpx_main d1afeff2: the standard library's bounds check catches the read past the list's end. Its rows
 // for the four that hand back what's in the slot, and for Tex_Release, stop it at Tex_GetDimensions on 0ab63983 (the locks' fix).
+// (I) is a new function's, so before it there is nothing to call; its red is planet_picture_test's: the game's clouds were given to Tex_CreateFromRIM by
+// their whole path.
 
+#include <direct.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string>
 #include <vector>
 
@@ -120,6 +127,11 @@ bool R_CreateTextureWithCopies(uint32_t, uint32_t, Texture &)
 	return false;
 }
 
+bool R_CreateDxt5TextureWithCopies(uint32_t, uint32_t, uint32_t, Texture &)
+{
+	return false;
+}
+
 bool R_LockTextureCopy(Texture &, uint32_t, uint8_t **, uint32_t *)
 {
 	return false;
@@ -147,10 +159,12 @@ bool R_CreateTextureFromAvPTexture(AVPTEXTURE &, enum TextureUsage, Texture &)
 
 // ---- the rest of the game the manager reaches, stood in
 static int errorsSaid = 0;                   // lines the console was given as errors
+static std::string lastErrorSaid;            // and the last of them
 
-void Con_PrintError(const std::string &)
+void Con_PrintError(const std::string &words)
 {
 	errorsSaid++;
+	lastErrorSaid = words;
 }
 
 void Con_PrintMessage(const std::string &)
@@ -375,6 +389,37 @@ int main()
 	Tex_Release(beyond);
 	Check(errorsSaid == errorsBefore + 1, "(H) Tex_Release refuses it in words, on the console, rather than throwing");
 	Check(cardReleased == releasedBefore, "(H) and the card is asked to let go of nothing");
+
+	// (I) A PICTURE OPENED BY A WHOLE PATH (Tex_CreateFromRIMAt, added 2026-12-14: the level editor's own copy of our pictures, planet_picture.h THE
+	// SECOND FOLDER). A whole path holds the player's own folder names, the Windows user's among them, and players paste the log, so the words a refused
+	// one gets say the name it is given, never the path. The file starts "ILBM" and then has no part a .rim can have, so the reader refuses it.
+	char *const temp = _tempnam(NULL, "texmgr");
+	std::string const folder = std::string(temp ? temp : "texmgrtest") + "-TheUsersOwnName";
+	free(temp);
+	std::string const notAPicture = folder + "\\clouds.rim";
+	_mkdir(folder.c_str());
+	FILE *const bad = fopen(notAPicture.c_str(), "wb");
+
+	if (bad)
+	{
+		fwrite("ILBMZZZZ", 1, 8, bad);
+		fclose(bad);
+	}
+
+	// the control: by its path alone (Tex_CreateFromRIM), the name is the path, and the words hold the folder, so the check below can see it
+	int const errorsBeforePath = errorsSaid;
+	Check(Tex_CreateFromRIM(notAPicture) == MISSING_TEXTURE && errorsSaid == errorsBeforePath + 1 && lastErrorSaid.find("TheUsersOwnName") != std::string::npos,
+		"(I) the control: refused by Tex_CreateFromRIM, whose words name the file by its path");
+
+	int const errorsBeforeAt = errorsSaid;
+	texID_t const refused = Tex_CreateFromRIMAt(notAPicture, "graphics/AvPx/sky/clouds.rim", "graphics/AvPx/sky/clouds.rim (the editor's own copy)");
+	Check(refused == MISSING_TEXTURE && errorsSaid == errorsBeforeAt + 1, "(I) by Tex_CreateFromRIMAt, refused in words too");
+	Check(lastErrorSaid.find("The picture graphics/AvPx/sky/clouds.rim (the editor's own copy) isn't used, because ") == 0
+		&& lastErrorSaid.find("TheUsersOwnName") == std::string::npos && lastErrorSaid.find(folder) == std::string::npos,
+		"(I) and its words say the name it was given, never the path (not printed here: a failure's words would hold this test's folder)");
+
+	remove(notAPicture.c_str());
+	_rmdir(folder.c_str());
 
 	Tex_DeInit();
 

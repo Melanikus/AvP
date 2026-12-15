@@ -6988,6 +6988,198 @@ static void TestPlacedHierarchyStrategy()
 	Check(!PlacedHierarchyGivesPlainBytes(), "one whose strategy chunk is plain bytes gives none, even when the bytes all say hierarchy");
 }
 
+// 57. Every refusal says why. (Added 2026-12-12 for the AvP port.) About a hundred of the checks that refuse a level said nothing about
+// it anywhere: the level was refused, and its log didn't say what for. Each now writes one line, "level file: " what is refused, where
+// it is in the level when that's known, what's wrong with it, and ", so the level is refused" (RefuseTheLevelFor, chunk.hpp), and
+// tests/refusals_say_why_test.cpp holds the game's code to that. Each row here makes one refusal, and reads that the file was refused
+// and the one line it wrote.
+
+// Whether exactly one line was logged since ForgetTheLog, a refusal's, and it says this
+static bool LoggedOneRefusal(std::string const & says)
+{
+	return logLines == 1 && logLastLine.find("level file: ") == 0 && logLastLine.find(", so the level is refused") != std::string::npos &&
+		logLastLine.find(says) != std::string::npos;
+}
+
+static void TestRefusalsSayWhy()
+{
+	puts("57. every refusal says why");
+
+	// A level being read, 64 bytes after its 12-byte heading, so a line can say where in it something is
+	alignas(int) static char level[64];
+
+	// A list's count, in a chunk of 16 bytes at the level's start, with room after it for 2 items of 4 bytes
+	{
+		File_Chunk file;
+		Parent_File = &file;
+		memset(level, 0, sizeof(level));
+		int const tooMany = 1000;
+		memcpy(level + 4, &tooMany, sizeof(tooMany));
+		Level_Being_Read = level;
+		Level_Being_Read_Bytes = sizeof(level);
+		ForgetTheLog();
+
+		char const * data = level + 4;
+		int const count = ReadListCount(level, data, 16, 4);
+
+		Check(count == 0 && file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED &&
+			LoggedOneRefusal("level file: a list's count, at byte 16 of the level, is below 0, or more than what's left of its chunk holds"),
+			"a count of 1000 where 2 fit refuses the level, and the log says why and where: byte 16 (4 in, after the 12-byte heading)");
+
+		file.error_code = 0;
+		ForgetTheLog();
+		data = level + 14;
+		ReadListCount(level, data, 16, 4);
+
+		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED &&
+			LoggedOneRefusal("level file: a list's count, at byte 26 of the level, runs past the end of its chunk"),
+			"a count that runs past its chunk's end refuses the level, and the log says so");
+
+		file.error_code = 0;
+		ForgetTheLog();
+		data = level + 14;
+		ReadFromChunk<int>(level, 16, data);
+
+		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED &&
+			LoggedOneRefusal("level file: a number, at byte 26 of the level, runs past the end of its chunk"),
+			"a number that runs past its chunk's end refuses the level, and the log says so");
+
+		Level_Being_Read = 0;
+		Level_Being_Read_Bytes = 0;
+		Parent_File = 0;
+	}
+
+	// A place, a radius and a turn, which are checked once they're out of the file, so their lines give the numbers and no place
+	{
+		File_Chunk file;
+		Parent_File = &file;
+		ForgetTheLog();
+
+		ChunkVectorInt place;
+		place.x = FarthestPlace + 1;
+		place.y = 0;
+		place.z = -5;
+		CheckPlace(place);
+
+		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED &&
+			LoggedOneRefusal("level file: a place (16777217, 0, -5) is farther from the level's middle than 2^24 millimetres (FarthestPlace)"),
+			"a place just past 2^24 refuses the level, and the log gives its three numbers");
+
+		file.error_code = 0;
+		ForgetTheLog();
+		CheckRadius(-1.0f);
+
+		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED &&
+			LoggedOneRefusal("level file: a shape's radius isn't a real number from 0 to 2^24 millimetres"),
+			"a radius below 0 refuses the level, and the log says why");
+
+		file.error_code = 0;
+		ForgetTheLog();
+		CheckTurn(TurnOf(3.0f, 0.0f, 0.0f, 0.0f));
+
+		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED &&
+			LoggedOneRefusal("level file: a turn (four numbers) has a part that isn't a real number from -2 to 2"),
+			"a turn with a part of 3 refuses the level, and the log says why");
+
+		Parent_File = 0;
+	}
+
+	// A chunk inside another that's smaller than its own heading: SPECLOBJ is made by the loader all chunks with children share
+	// (CHUNK_WITH_CHILDREN_LOADER, chunk.hpp)
+	{
+		File_Chunk file;
+		Parent_File = &file;
+		memset(level, 0, sizeof(level));
+		PutChunk(level, "SPECLOBJ", 12);
+		memcpy(level + ChunkHeaderBytes, "AVPPATH2", 8);
+		int const tooSmall = 4;
+		memcpy(level + ChunkHeaderBytes + 8, &tooSmall, sizeof(tooSmall));
+		Level_Being_Read = level;
+		Level_Being_Read_Bytes = sizeof(level);
+		ForgetTheLog();
+
+		std::unique_ptr<Special_Objects_Chunk> const made(new Special_Objects_Chunk(&file, level + ChunkHeaderBytes, 12));
+
+		Check(file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED &&
+			LoggedOneRefusal("level file: a chunk inside a SPECLOBJ chunk, at byte 24 of the level, is smaller than its own 12-byte heading"),
+			"a chunk of 4 bytes inside another refuses the level, and the log names the outer chunk and says where the inner one starts");
+
+		Level_Being_Read = 0;
+		Level_Being_Read_Bytes = 0;
+		Parent_File = 0;
+	}
+
+	// A strategy that isn't its kind's size (strategy_chunk.cpp). A fan, with the game's own second to speed up and to slow down, so
+	// its size is the only thing wrong with it
+	{
+		alignas(int) static char strategy[1024];
+		int const kind = StratFan;
+		int const second = 65536;
+		size_t const size = StrategySizeOfKind(StratFan);
+
+		memset(strategy, 0, sizeof(strategy));
+		memcpy(strategy, &kind, sizeof(kind));
+		memcpy(strategy + FanSpeedUpAt, &second, sizeof(second));
+		memcpy(strategy + FanSlowDownAt, &second, sizeof(second));
+		ForgetTheLog();
+
+		bool const accepted = StrategyAccepted(strategy, size + 4);
+
+		char says[160];
+		snprintf(says, sizeof(says), "level file: a strategy (AVPSTRAT) is %u bytes, where a strategy of its kind (%d) is %u",
+			(unsigned)(size + 4), kind, (unsigned)size);
+
+		Check(!accepted && LoggedOneRefusal(says), "a fan 4 bytes over its size refuses the level, and the log gives both sizes");
+	}
+
+	// One file writes the first MostRefusalLinesPerFile lines, and when it's let go, one more that says how many more there were
+	{
+		int const many = MostRefusalLinesPerFile + 5;
+		int errorCode = 0;
+		int linesWhileRead = 0;
+
+		ForgetTheLog();
+
+		{
+			File_Chunk file;
+			Parent_File = &file;
+
+			for (int i = 0; i < many; i++)
+			{
+				RefuseTheLevelFor(0, "a piece", 0, "is wrong");
+			}
+
+			errorCode = file.error_code;
+			linesWhileRead = logLines;
+			Parent_File = 0;
+		}
+
+		char what[160];
+		snprintf(what, sizeof(what), "%d refusals of one file write %d lines while it's read, and one more as it's let go saying 5 more",
+			many, MostRefusalLinesPerFile);
+		Check(errorCode == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED && linesWhileRead == MostRefusalLinesPerFile &&
+			logLines == MostRefusalLinesPerFile + 1 && logLastLine.find("5 more refusals") != std::string::npos, what);
+	}
+
+	// A file that can't be opened says so, with its path (this test opens no file: avp_CreateFile, above, opens none)
+	{
+		ForgetTheLog();
+
+		int errorCode = 0;
+
+		{
+			File_Chunk file("no such level.rif");
+			errorCode = file.error_code;
+		}
+
+		Parent_File = 0;
+
+		Check(errorCode == CHUNK_FAILED_ON_LOAD && logLines == 1 &&
+			logLastLine.find("level: no such level.rif can't be read: it can't be opened (Windows error ") == 0,
+			"a level file that can't be opened is refused, and the log says which and why");
+	}
+}
+
 int main()
 {
 	// Print each line straight away. If the code under test crashes, the lines so far still show how far it got.
@@ -7043,6 +7235,7 @@ int main()
 	TestHiveTime();
 	TestDetailDistances();
 	TestPlacedHierarchyStrategy();
+	TestRefusalsSayWhy();
 
 	if (checksFailed)
 	{

@@ -1,4 +1,4 @@
-// A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (3dc/star_system.h). A PROOF, written 2026-12-08 for the AvP port,
+// A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (3dc/star_system.h). Written 2026-12-08 for the AvP port,
 // ported by hand from the planets proof of 2026-12-06 (its lightPlanet.psh), with no picture: a ball of one colour.
 //
 // It is drawn over the whole screen once for each body, after the sun's pass (lightSun.psh), and reads the same surface pictures
@@ -10,15 +10,18 @@
 // A star system's pulsar is drawn by lightSkyPulsar.psh instead, in every drawing of it (3dc/pixel_lights.cpp picks the shader for each body).
 //
 // THE REGISTERS, one list for every part of this pass (agreed 2026-12-08: whoever adds to the pass adds their lines here, so it stays whole).
-// Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s4 the sky picture; s8 the second sun's shadow picture.
+// Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s3 a planet's or a moon's picture and s5 its clouds' (since 2026-12-14); s4 the sky
+// picture; s8 the second sun's shadow picture.
 // Per body, c1 to c7 (3dc/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 its way and its radius on the card; c2 across its face
 // and how bright it is drawn; c3 up its face, and .w 1 for a star; c4 the sky's up and a giant's bands; c5 for a planet or a moon the way
 // to its star on its face and its dark side's light, and for a STAR what the air leaves of its light (.xyz) and 1 for the second sun (.w);
 // c6 its colour and the day's share; c7 its spin axis, and in .w a STAR's share of the sun's light.
 // Once for the pass: c8 to c11 the sky picture's lines and sizes; c12 to c15 the second sun's picture's, laid out as the sun's c3 to c6.
-// For a body in front of the sun: c17 and c18 per body, the sun's disc behind it, where the body hides the star. THE ECLIPSE'S LOOK is drawn
+// For a body in front of the sun: c17 and c18 per body, the sun's disc behind it, where the body hides the star. s6 and c21: the frame as the
+// sun's pass left it, and whether it was copied (A NEARER BODY HIDES A FARTHER ONE, below; lightSkyEclipse.psh reads the same two). THE ECLIPSE'S LOOK is drawn
 // by its own pass, lightSkyEclipse.psh, after the body covering the sun most and any other on the sun's disc (its registers there: c19
 // to c21 and s6, sent for every body). The registers for one body, and where a pixel is for it, are in skyBody.fxh, which both read.
+// A planet's or a moon's picture, air, clouds and halo: c28 to c34 per body (since 2026-12-14; listed where they are declared, below).
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY: skyBody.fxh.
 
@@ -61,6 +64,20 @@ float4    SecondSunPicture : register(c15);    // .x one texel of it as a distan
 // skyBodyLook.fxh, which the level editor's Sky Map draws its balls with too
 #include "skyBodyLook.fxh"
 
+// A PLANET'S OR A MOON'S PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (added 2026-12-14 for the AvP port; relayed that day: "To see the
+// images of the planets from the preview"): what the editor's Sky Map balls wear, worn here too (skyBodyLook.fxh BodyWears says what each
+// number is). Per body, c28 to c34 (3dc/sun_light.cpp DrawTheSystemsBodies), 0s for a star or a body with none of them
+sampler2D BodyWrap  : register(s3);   // its picture, wrapped round it (2:1: longitude across, latitude down)
+sampler2D CloudWrap : register(s5);   // its clouds' picture, laid out as the picture: how cloudy each place is, in its red
+// c28 on, past the lamp's c25 to c27 (lightShapes.fxh, included above: the two shared them until the move of 2026-12-14)
+float4 WrapMiddle : register(c28);    // the way its picture's middle column faces, on its face; .w 1 when it has a picture on s3
+float4 WrapEast   : register(c29);    // a quarter turn east of that
+float4 AirClear   : register(c30);    // its air's clear sky's colour; .w 1 for an air
+float4 AirLoss    : register(c31);    // what one thickness of its air takes of red, green and blue; .w what its haze lets through
+float4 Clouds     : register(c32);    // its clouds' colour; .w 1 when it has a clouds' picture on s5
+float4 AirMore    : register(c33);    // .x how far its clouds have gone round east (its wind), .y how bright its haze's halo is
+float4 HaloLook   : register(c34);    // its halo's colour, and (.w) how far it reaches in its radii (added 2026-12-14: sun_light.h HaloLookOf)
+
 // How much of a body the sky's light in front of it hides by day: all of it. The sky's light by day is the air's own glow between the eye
 // and the body, and behind the body is only dark space, so a body takes nothing of the sky away: its dark side is the sky's own colour, as
 // our Moon's is by day, and only its lit side shows, adding its light. Real. (At 0.85, the first proof drew the dark side as a grey disc
@@ -74,6 +91,21 @@ float4    SecondSunPicture : register(c15);    // .x one texel of it as a distan
 // what an eclipse is here), so the bright sliver at the body's edge and the light agree. The disc left showing keeps its own brightness
 // (sun_light.cpp, THE DISC KEEPS ITS OWN BRIGHTNESS UNDER A COVER).
 static const float kDayHides = 1.0f;
+
+// A NEARER BODY HIDES A FARTHER ONE, BY DAY TOO (2026-12-14, asked for with two pictures of the ground view: "why the moon behind the planet
+// shows like the plant was transparent?", and "this has been happening for a while"). The bodies are drawn farthest first (StarSystem::SkyAt),
+// so what is behind a body is not only dark space: a farther moon, drawn before it, is there too, and by day kDayHides let all of it through
+// the nearer body's face. So while the frame as the sun's pass left it was copied (FrameCopy.x 1: 3dc/pixel_lights.cpp copies it while a
+// body covers the sun, or two bodies' discs meet, sun_light.h SunLight_BodiesOverlap), a body hides ALL of what is behind its disc and gives
+// back, from the copy, the share of it it let through before: the sky and its glow, with no body in them. Where nothing was drawn behind it
+// the two are the same, so its look by day, through twilight and at night is unchanged; where a farther body was, it is gone. The copy is
+// the whole frame, so it is read at this pixel's place on the whole frame: place times ViewOnPicture's .xy (lightShapes.fxh). In the game
+// that is 1 and the place is the surface pictures' own; in the level editor's ground inset it turns the inset's stand-in picture into the
+// window's (read on the stand-in, the first try showed the main Sky Map view's black space and stars through the inset's bodies, and a black
+// ring round an eclipse). Over the sun's disc the eclipse's
+// pass gives the sky as before (hideStar is in both alphas, so none of the copy, which holds the sun's disc, is given back there)
+sampler2D FrameAfterSun : register(s6);
+float4    FrameCopy     : register(c21);
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
@@ -89,10 +121,19 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the body's own look at this place on it (skyBodyLook.fxh)
     float3 light = BodyLook(onDisc, fromMiddle, inside);
 
+    // its picture, its air, its clouds and its halo (above): its air over its disc, its halo round it
+    light = BodyWears(light, onDisc, fromMiddle, inside, 1.0f, 1.0f, WrapMiddle, WrapEast, BodyWrap, CloudWrap, AirClear, AirLoss, Clouds, AirMore, HaloLook);
+
     // what is behind it hidden: all of it at night, less by day; and all of it, day or night, where its own drawn disc is in front of the
-    // sun's (here.hideStar, skyBody.fxh), its soft edge too. By day its face there shows the sky: lightSkyEclipse.psh adds it (underBody)
+    // sun's (here.hideStar, skyBody.fxh), and round it (skyBody.fxh, HOW FAR ROUND THE SUN THE BODY HIDES IT). By day its face there
+    // shows the sky: lightSkyEclipse.psh adds it (underBody)
     float  hideStar = here.hideStar;
-    float  hides    = max(inside * (1.0f - kDayHides * BodyColour.w), hideStar);
+    float  hidesDay = max(inside * (1.0f - kDayHides * BodyColour.w), hideStar);
+
+    // A NEARER BODY HIDES A FARTHER ONE (above): with the copy, all of what is behind the disc, and the share let through by day given back
+    // from the copy; with none, as before
+    float  hides    = (FrameCopy.x > 0.5f) ? max(inside, hideStar) : hidesDay;
+    float3 skyBack  = (hides - hidesDay) * tex2Dlod(FrameAfterSun, float4(place.xy * ViewOnPicture.xy, 0.0f, 0.0f)).rgb;
 
     // THE OTHER STARS' LIGHT ON THE MAP (above): a star with a share, on a pixel where something was drawn. Its alpha there is 0, so it only
     // adds: the texture's colour times the star's light, what the air leaves of it, its share, and how much of it this place gets
@@ -127,5 +168,5 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // THE ECLIPSE'S LOOK, and the sky on this body's face over the sun's disc, are added by their own pass straight after this one when the
     // body is on the sun's disc (lightSkyEclipse.psh)
-    return float4(light * shown + onMap, hides * shown);
+    return float4((light + skyBack) * shown + onMap, hides * shown);
 }

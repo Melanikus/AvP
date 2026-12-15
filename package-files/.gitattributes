@@ -5,3 +5,6 @@
 *.rim -text
 *.RIM -text
 *.ffl -text
+# The planets' and moons' pictures (graphics/AvPx/planets, added 2026-12-14 for the AvP port)
+*.dds -text
+*.DDS -text

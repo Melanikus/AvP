@@ -271,13 +271,13 @@ texID_t Tex_CreateTallFontTexture(const std::string &textureName, AVPTEXTURE &Av
 	return textureID;
 }
 
-// A square picture with all its smaller copies. See R_CreateTextureWithCopies.
-texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
+// A square picture with all its smaller copies, made on the card by `make`, and put on the list
+static texID_t Tex_AddWithCopies(const std::string &textureName, uint32_t width, uint32_t height, uint32_t levels, bool (*make)(uint32_t, uint32_t, uint32_t, Texture &))
 {
 	Texture newTexture;
 	newTexture.name = textureName;
 
-	if (!R_CreateTextureWithCopies(side, levels, newTexture))
+	if (!make(width, height, levels, newTexture))
 	{
 		return MISSING_TEXTURE;
 	}
@@ -296,6 +296,24 @@ texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint
 	Tex_CheckMemoryUsage();
 
 	return textureID;
+}
+
+// At four bytes a pixel. See R_CreateTextureWithCopies.
+// (a relief map is square: its width and height are both its side)
+static bool SquareWithCopies(uint32_t width, uint32_t height, uint32_t levels, Texture &texture)
+{
+	return width == height && R_CreateTextureWithCopies(width, levels, texture);
+}
+
+texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
+{
+	return Tex_AddWithCopies(textureName, side, side, levels, SquareWithCopies);
+}
+
+// In DXT5. See R_CreateDxt5TextureWithCopies.
+texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t width, uint32_t height, uint32_t levels)
+{
+	return Tex_AddWithCopies(textureName, width, height, levels, R_CreateDxt5TextureWithCopies);
 }
 
 bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch)
@@ -320,11 +338,12 @@ bool Tex_UnlockCopy(texID_t textureID, uint32_t level)
 	return R_UnlockTextureCopy(textureList[textureID], level);
 }
 
-texID_t Tex_CreateFromRIM(const std::string &fileName, uint32_t edgeCell)
+// Tex_CreateFromRIM and Tex_CreateFromRIMAt (TextureManager.h): the file opened at path, the texture named name, and its words saying said
+static texID_t CreateFromRIM(const std::string &path, const std::string &name, const std::string &said, uint32_t edgeCell)
 {
 	texID_t textureID;
 	
-	textureID = Tex_CheckExists(fileName);
+	textureID = Tex_CheckExists(name);
 	if (textureID != MISSING_TEXTURE)
 	{
 		return textureID;
@@ -333,17 +352,17 @@ texID_t Tex_CreateFromRIM(const std::string &fileName, uint32_t edgeCell)
 	RimLoader newRim;
 
 	Texture newTexture;
-	newTexture.name = fileName;
+	newTexture.name = name;
 
 	uint32_t width, height;
 	uint32_t bitsPerPixel = 32;
 
-	if (!newRim.Open(fileName))
+	if (!newRim.Open(path))
 	{
 		// A file that isn't there is nothing new. One that is, and can't be used, was made for a reason, and whoever made it needs to know what's wrong with it.
 		if (newRim.Problem() != kRimNoFile && (newRim.Problem() != kRimLevelHasTooMany || RimLoader_SayLevelIsFull()))
 		{
-			Con_PrintError("The picture " + fileName + " isn't used, because " + RimLoader_ProblemWords(newRim.Problem()));
+			Con_PrintError("The picture " + said + " isn't used, because " + RimLoader_ProblemWords(newRim.Problem()));
 		}
 
 		return MISSING_TEXTURE;
@@ -354,7 +373,7 @@ texID_t Tex_CreateFromRIM(const std::string &fileName, uint32_t edgeCell)
 	TextureUsage usage = TextureUsage_Normal;
 
 	// TODO - FMV textures must be dynamic. Try handle this some other way
-	size_t found = fileName.find("graphics/FMVs");
+	size_t found = name.find("graphics/FMVs");
 	if (found != std::string::npos)
 	{
 		usage = TextureUsage_Dynamic;
@@ -393,7 +412,7 @@ texID_t Tex_CreateFromRIM(const std::string &fileName, uint32_t edgeCell)
 	// A file can say it's larger than what it holds, and that only shows when it's unpacked.
 	if (!decoded)
 	{
-		Con_PrintError("The picture " + fileName + " isn't used, because " + RimLoader_ProblemWords(newRim.Problem()));
+		Con_PrintError("The picture " + said + " isn't used, because " + RimLoader_ProblemWords(newRim.Problem()));
 		R_ReleaseTexture(newTexture);
 		return MISSING_TEXTURE;
 	}
@@ -415,6 +434,17 @@ texID_t Tex_CreateFromRIM(const std::string &fileName, uint32_t edgeCell)
 	}
 
 	return textureID;
+}
+
+texID_t Tex_CreateFromRIM(const std::string &fileName, uint32_t edgeCell)
+{
+	return CreateFromRIM(fileName, fileName, fileName, edgeCell);
+}
+
+// Added 2026-12-14 by Melanikus for the AvP port (TextureManager.h says why)
+texID_t Tex_CreateFromRIMAt(const std::string &path, const std::string &name, const std::string &said)
+{
+	return CreateFromRIM(path, name, said, 0);
 }
 
 #if 0

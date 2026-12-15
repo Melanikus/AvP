@@ -35,16 +35,21 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // behind it and an eclipse's look), drawn in that order. A star
 // after the second sun lights what is under the open sky: the sky picture and its sixteen numbers, c8 to c11. The second sun casts its own
 // shadows: its shadow picture and sixteen numbers, c12 to c15, or no picture (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5).
-// ownPicture: four numbers for c16 (THE PULSAR'S OWN LENS, pixel_lights.cpp), all 0 but on the pulsar's own picture. pulsarAt: which body
-// is the star system's pulsar, drawn by its own shader (lightSkyPulsar.psh), -1 for none. lookAfter: one bit for each body after whose
+// ownPicture: four numbers for c16 (THE PULSAR'S OWN LENS, pixel_lights.cpp), all 0 but on the pulsar's own picture. pulsarsAt: one bit for
+// each body that is one of the star system's pulsars, drawn by its own shader (lightSkyPulsar.psh), body n's bit 1 << n (0 for none). lookAfter: one bit for each body after whose
 // pass the eclipse's look's pass is drawn (lightSkyEclipse.psh; sun_light.cpp, EclipseSums::LookPassAfter), body n's bit 1 << n.
+// wraps and clouds (added 2026-12-14): each body's picture for s3 and its clouds' for s5, 0 for none (sun_light.cpp, THE PICTURE AND THE AIR)
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, unsigned int lookAfter);
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers);
 // THE PULSAR'S OWN LENS (pixel_lights.cpp): the pulsar's own picture, drawn on between Begin (false: not this frame) and End,
 // then bent round the hole and added to the frame by PixelLights_LensBody, with lightLensBody.psh's twenty-eight numbers (c1 to c7)
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
+// THE AURORA (3dc/aurora_sums.h, sun_light.cpp DrawTheAurora): its pass over the whole screen, on the sky only, added to the frame, with
+// lightSkyAurora.psh's thirty-two numbers (c1 to c8)
+void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers);
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
 
 // Sends the lamp's look (c26 and c27: LampCone and LampFall in lightShapes.fxh) to the shader that's ready, for a shader drawn outside this file that
@@ -59,5 +64,9 @@ void PixelLights_NoteLeftOut(LIGHTBLOCK *light);
 // A polygon you can see through isn't in the surface pictures, so per-pixel lights never reach it. This gives one corner of it back the
 // lights its object left out, as the game would have given them. vertexNumber is the corner's place in its shape.
 void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber);
+
+// The sky alone (d3d_render.cpp DrawTheSkyBehindTheEditor; the level editor's): while a picture of what is drawn is set, the sun's side reads
+// it in place of the surface pictures; 0 to set it back
+void PixelLights_SkyOnly(IDirect3DTexture9 *drawn);
 
 #endif

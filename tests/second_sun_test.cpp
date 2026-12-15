@@ -78,7 +78,7 @@ static StarSystem::Body Planet(int sizeKm)
 	return body;
 }
 
-// One body on the sky, as StarSystem::SkyAt gives it: only what the sums here read
+// One body on the sky, as StarSystem::SkyFrom gives it: only what the sums here read
 static StarSystem::InTheSky Seen(int body, int kind, double distanceKm)
 {
 	StarSystem::InTheSky sky = {};
@@ -152,7 +152,7 @@ static void Pick()
 
 	double const far = 149600000.0;
 
-	// the order SkyAt gives them in is the farthest first, so the brightest is anywhere in the list
+	// the order SkyFrom gives them in is the farthest first, so the brightest is anywhere in the list
 	StarSystem::InTheSky sky[4] = { Seen(1, StarSystem::kStar, far), Seen(0, StarSystem::kStar, far), Seen(2, StarSystem::kStar, far),
 		Seen(3, StarSystem::kPlanet, 1000.0) };
 

@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a sprite action with no yaws has no pitches or frames, and with no pitches no frames
 //   Sprite_Header_Chunk's constructor that read a sprite file by its name is gone: nothing called it, and it trusted the file's sizes
@@ -32,7 +34,7 @@ Sprite_Action_Chunk::Sprite_Action_Chunk(Chunk_With_Children* parent,const char*
 
 	if(size<numbers_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a sprite's action (SPRACTIO)", data, "is smaller than its six numbers");
 		return;
 	}
 
@@ -63,7 +65,7 @@ Sprite_Action_Chunk::Sprite_Action_Chunk(Chunk_With_Children* parent,const char*
 		|| !CountFitsChunk(NumFrames,(size_t)NumYaw*NumPitch*sizeof(Frame),frames_room)
 		|| !empty_lists_hold_nothing)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a sprite's action's frames (SPRACTIO)", data, "are more than its chunk holds, or a list inside an empty list isn't empty");
 		NumYaw=NumPitch=NumFrames=0;
 	}
 
@@ -253,7 +255,7 @@ static void Load_Sprite_Child_Chunks(Chunk_With_Children * parent, const char * 
 	{
 		if (!ChildChunkFits(data, buffer_ptr, (signed) datasize))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk(parent->identifier, data);
 			break;
 		}
 

@@ -78,7 +78,7 @@ enum
 
 // The sun's pass reads one picture more, on the sampler after the last of those: the game's cloud picture (lightSun.psh)
 static const int kSamplerSunClouds = kNumSamplers;
-extern texID_t CloudyImageNumber;   // avp/win95/d3d_hud.cpp
+texID_t SkyCloudsPicture();   // avp/win95/d3d_hud.cpp: THE SKY'S CLOUDS, ours (d3d_hud.h)
 
 // THE FRAME AS IT IS, FOR A BLACK HOLE'S BENDING (added 2026-12-06 for the AvP port). A black hole bends the light of the sky behind it
 // (shaders/lightBend.fxh): a pixel near it shows what lies a little way off across the sky. The surface pictures can't give that, as a
@@ -521,6 +521,25 @@ static void SetRectangleState(LPDIRECT3DDEVICE9 device, bool onMarksOnly, bool a
 	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
 }
 
+// THE SKY ALONE (added 2026-12-14 for the AvP port; d3d_render.cpp DrawTheSkyBehindTheEditor): a picture of what is drawn, black with alpha 1
+// there and 0 on the sky, which the sun's side reads in place of the surface pictures while it is set. Never set in the game
+static IDirect3DTexture9 *skyOnlyDrawn = 0;
+
+void PixelLights_SkyOnly(IDirect3DTexture9 *drawn)
+{
+	skyOnlyDrawn = drawn;
+}
+
+static IDirect3DTexture9 *SunColours()
+{
+	return skyOnlyDrawn ? skyOnlyDrawn : SurfacePictures_Colour();
+}
+
+static IDirect3DTexture9 *SunNormals()
+{
+	return skyOnlyDrawn ? skyOnlyDrawn : SurfacePictures_Normal();
+}
+
 // The whole screen, or as much of it as the scissor lets through. shadowBlur.vsh leaves these corners where they are.
 static HRESULT DrawRectangle(LPDIRECT3DDEVICE9 device)
 {
@@ -882,8 +901,8 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	d3d.effectSystem->SetActive(effect);
 	SetScreenConstant(device);
 	device->SetPixelShaderConstantF(1, waysColourPictureLines, 10);
-	// the sky's look, c11 to c20, four numbers to a line: up, the horizon, the glow, the disc, the jets, the lattice, the clouds' two
-	// ways, how the sky is drawn, the black hole. Its length is sun_light.h's, so a line added there is sent here too
+	// the sky's look, c11 to c21, four numbers to a line: up, the horizon, the glow, the disc, the jets, the lattice, the clouds' two
+	// ways, how the sky is drawn, the black hole, the disc's edges. Its length is sun_light.h's, so a line added there is sent here too
 	device->SetPixelShaderConstantF(11, skyLook, SunSums::kSkyLookNumbers / 4);
 
 	// a black hole with no copy of the frame this frame is drawn with its bending off: its line sent again with the last number 0
@@ -895,16 +914,16 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	}
 
 	ReadPicture(device, kSamplerDepth, depth);
-	ReadPicture(device, kSamplerNormals, SurfacePictures_Normal());
-	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerNormals, SunNormals());
+	ReadPicture(device, kSamplerColours, SunColours());
 	ReadPicture(device, kSamplerTotals, sunPicture);
 	ReadPicture(device, kSamplerMask, skyPicture);
 
-	// the game's own cloud picture for the clouds in a lattice (sunPass.fxh, CLOUDS IN THE LATTICE): tiled and smoothed. It is an
+	// the sky's cloud picture (d3d_hud.h THE SKY'S CLOUDS: ours) for the clouds in a lattice (sunPass.fxh, CLOUDS IN THE LATTICE): tiled and smoothed. It is an
 	// ordinary texture, never drawn on, so it can stay on its sampler after the pass. It is put on the card directly, so the game's
 	// own R_SetTexture, which remembers what it last put on each of the first 8 samplers (kMaxTextureStages), this one among them,
 	// is told to forget this one: otherwise it could skip a texture later, thinking it was already on
-	device->SetTexture(kSamplerSunClouds, Tex_GetTexture(CloudyImageNumber));
+	device->SetTexture(kSamplerSunClouds, Tex_GetTexture(SkyCloudsPicture()));
 	R_ForgetTexture(kSamplerSunClouds);
 	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
 	device->SetSamplerState(kSamplerSunClouds, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
@@ -969,15 +988,16 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	}
 
 	// the copy for a body in front of a star system's sun, made now the sun's pass has drawn (THE FRAME FOR A BODY IN FRONT OF THE SUN,
-	// above). With none, the body's face over the sun's disc is its own dark side: said once
-	if (!frameNowForBodies && SunLight_SunCovered() > 0.0f)
+	// above), and for a body in front of another (since 2026-12-14: lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE). With none, the
+	// body's face over the sun's disc is its own dark side, and by day a farther body shows through a nearer one: said once
+	if (!frameNowForBodies && (SunLight_SunCovered() > 0.0f || SunLight_BodiesOverlap()))
 	{
 		frameNowForBodies = CopyTheFrameNow(device, totalWidth, totalHeight);
 
 		if (!frameNowForBodies && !frameNowForBodiesToldNo)
 		{
-			LogString("sun: an eclipse is drawn without the sky on the body in front of the sun, which shows its own dark side there: the frame "
-					  "couldn't be copied (said once)");
+			LogString("sun: a body in front of the sun or of another body is drawn without the sky the frame held behind it (its own dark side "
+					  "over the sun, and by day a farther body through it): the frame couldn't be copied (said once)");
 			frameNowForBodiesToldNo = true;
 		}
 	}
@@ -994,8 +1014,8 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // (c12 to c15), read by the one star the caller marks as lit like the sun; none (0) when no star casts shadows this frame.
 // THE PULSAR'S OWN LENS (below): ownPicture, four numbers for c16, says whether this is the pulsar's own picture and the
 // least radius it is drawn at (lightSkyPulsar.psh, OwnPicture); all 0 for every other drawing.
-// A STAR SYSTEM'S PULSAR is drawn by its own shader, lightSkyPulsar.psh, and every other body by lightSkyBody.psh: pulsarAt is which of the
-// count bodies is the pulsar, -1 for none. The two read the same registers, and the card keeps them between shaders, so only the shader is
+// A STAR SYSTEM'S PULSAR is drawn by its own shader, lightSkyPulsar.psh, and every other body by lightSkyBody.psh: pulsarsAt has one bit for
+// each of the count bodies that is a pulsar, body n's bit 1 << n (a system may have any number of pulsars, 2026-12-14). The two read the same registers, and the card keeps them between shaders, so only the shader is
 // changed for it. A pulsar whose shader couldn't be made is not drawn.
 // THE ECLIPSE'S LOOK AS ITS OWN PASS (2026-12-08): lookAfter has one bit for each body after whose pass lightSkyEclipse.psh draws the look:
 // the body covering the sun most, with the whole look, and any other in front of the sun whose disc reaches the sun's, its look's numbers
@@ -1005,9 +1025,14 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // plus what is there times (1 - its alpha), and then the look added, is the same sum the one pass of all of it together gave
 // (lightSkyEclipse.psh says it in full). A look whose shader couldn't be made is not drawn, and the log says so once
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
-	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, int pulsarAt, unsigned int lookAfter)
+	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers)
 {
-	if (count <= 0 || !lines || !depth || !skyNumbers || !secondSunNumbers || !ownPicture || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
+	// A PLANET'S OR A MOON'S PICTURE AND ITS CLOUDS' (added 2026-12-14 for the AvP port; lightSkyBody.psh BodyWrap and CloudWrap): on s3 and s5,
+	// which this pass reads nothing else from, smoothed, wrapped round across and held at the poles
+	int const kSamplerBodyWrap = 3, kSamplerCloudWrap = 5;
+
+	if (count <= 0 || !lines || !wraps || !clouds || !depth || !skyNumbers || !secondSunNumbers || !ownPicture || RenderSeam_New || d3d.skyBodyEffect == kNullEffectID || !totalSurface)
 	{
 		return;
 	}
@@ -1016,8 +1041,8 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	SetScreenConstant(device);
 
 	ReadPicture(device, kSamplerDepth, depth);
-	ReadPicture(device, kSamplerNormals, SurfacePictures_Normal());
-	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerNormals, SunNormals());
+	ReadPicture(device, kSamplerColours, SunColours());
 	ReadPicture(device, kSamplerMask, skyPicture);
 	device->SetPixelShaderConstantF(8, skyNumbers, 4);
 	ReadPicture(device, kSamplerSecondSun, secondSunPicture);
@@ -1054,7 +1079,9 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 	for (int body = 0; body < count; body++)
 	{
-		if (body == pulsarAt && d3d.skyPulsarEffect == kNullEffectID)
+		bool const pulsar = body < 32 && (pulsarsAt & (1u << body)) != 0u;
+
+		if (pulsar && d3d.skyPulsarEffect == kNullEffectID)
 		{
 			static bool pulsarShaderToldNo = false;
 
@@ -1067,11 +1094,30 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 			continue;
 		}
 
-		d3d.effectSystem->SetActive((body == pulsarAt) ? d3d.skyPulsarEffect : d3d.skyBodyEffect);
+		// A SECOND BLACK HOLE (one that is not the map's sun; added 2026-12-14): its own shader, with its numbers on c16 in the pulsar's lens's
+		// place; drawn as a body if that shader couldn't be made
+		bool const hole = body < 32 && (holesAt & (1u << body)) != 0u && holeNumbers && d3d.skyHoleBodyEffect != kNullEffectID;
+
+		d3d.effectSystem->SetActive(hole ? d3d.skyHoleBodyEffect : pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);
+		device->SetPixelShaderConstantF(16, hole ? holeNumbers : ownPicture, 1);
 
 		// its first seven lines to c1 to c7, and its last four, the sun's disc behind it and the eclipse's look, to c17 to c20 (lightSkyBody.psh)
 		device->SetPixelShaderConstantF(1, lines + body * kSkyBodyNumbers, 7);
 		device->SetPixelShaderConstantF(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
+		// and c28 to c34, its picture's, air's, clouds' and halo's numbers, with its two pictures (above); past the lamp's c25 to c27
+		device->SetPixelShaderConstantF(28, lines + body * kSkyBodyNumbers + 11 * 4, 7);
+
+		int const samplers[2] = { kSamplerBodyWrap, kSamplerCloudWrap };
+
+		for (int sampler : samplers)
+		{
+			device->SetTexture(sampler, (sampler == kSamplerBodyWrap) ? wraps[body] : clouds[body]);
+			device->SetSamplerState(sampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(sampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(sampler, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+			device->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+		}
 		DrawRectangle(device);
 
 		// THE ECLIPSE'S LOOK after this body, if its bit is set (above): added, then the bodies' own blend back for the next
@@ -1099,6 +1145,11 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 	StopReadingPictures(device);
 	device->SetTexture(kSamplerSecondSun, NULL);
+
+	// the two pictures were put on the card directly, so the game's own R_SetTexture, which remembers what it last put on each of the first 8
+	// samplers, is told to forget them (StopReadingPictures took them off)
+	R_ForgetTexture(kSamplerBodyWrap);
+	R_ForgetTexture(kSamplerCloudWrap);
 
 	if (frameCopy[0] > 0.0f)
 	{
@@ -1225,7 +1276,7 @@ void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers)
 	SetScreenConstant(device);
 	device->SetPixelShaderConstantF(1, numbers, 7);
 
-	ReadPicture(device, kSamplerColours, SurfacePictures_Colour());
+	ReadPicture(device, kSamplerColours, SunColours());
 
 	// the pulsar's picture, smoothed (it is read between its pixels, where the bend moves the look) and held at its edges
 	device->SetTexture(kSamplerBodyPicture, bodyPicture);
@@ -1243,6 +1294,35 @@ void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers)
 
 	StopReadingPictures(device);
 	device->SetTexture(kSamplerBodyPicture, NULL);
+}
+
+// THE AURORA (3dc/aurora_sums.h; sun_light.cpp, DrawTheAurora; added 2026-12-14 for the AvP port): one pass over the whole screen,
+// by shaders/lightSkyAurora.psh, after the star system's bodies, ADDED to the frame (the blend ONE / ONE): it gives light and hides nothing.
+// The shader draws only on pixels of sky, from the surface pictures' colours. Only red, green and blue are written. The caller puts back the
+// card's settings, as for the bodies
+void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers)
+{
+	if (!numbers || RenderSeam_New || d3d.skyAuroraEffect == kNullEffectID || !totalSurface)
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.skyAuroraEffect);
+	SetScreenConstant(device);
+	device->SetPixelShaderConstantF(1, numbers, 8);
+
+	ReadPicture(device, kSamplerColours, SunColours());
+
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	SetRectangleState(device, false, true);
+	// a plain add and sRGB writing off, whatever an earlier pass left (as PixelLights_AddSkyBodies does)
+	device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+	device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+
+	DrawRectangle(device);
+
+	StopReadingPictures(device);
 }
 
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.

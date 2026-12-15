@@ -25,6 +25,7 @@
 #include "star_globe.h"    // the stars and the gas clouds round the system (StarGlobe_Draw)
 #include "view_ways.h"     // a place or a way of the world into the view
 #include "hole_gas.h"      // a black hole's turning gas, its picture made in code (HoleGas::Make), for editorHoleBall.psh
+#include "planet_picture_file.h"   // a planet's picture file, the game's own checks (PlanetPicture_Check) and its copies (PlanetPicture_CopyBlocks)
 #include "editor_sky_map.h"
 
 #include <math.h>
@@ -47,12 +48,14 @@ namespace
 	IDirect3DTexture9 *holeGasPicture = 0;   // a black hole's turning gas (HoleGasPictureMade)
 	bool holeGasTried = false;               // tried once a card; one that can't be made is said once
 
-	// THE PICTURES WRAPPED ROUND BALLS (R_SetEditorBallWrap; added 2026-12-12 for the AvP port): each one's texels as given, and
-	// its picture on the card, made the first time a ball wears it (WrapPictureMade) with every smaller copy down to 1 texel, so a small
-	// ball reads its picture smoothly. One that can't be made is said once, and its balls are drawn by their colour
+	// THE PICTURES WRAPPED ROUND BALLS (R_SetEditorBallWrap; added 2026-12-12 for the AvP port): each one's file as given, and
+	// its picture on the card, made the first time a ball wears it (WrapPictureMade) with the file's own smaller copies down to 1 texel, so a
+	// small ball reads its picture smoothly. One that can't be made is said once, and its balls are drawn by their colour. Since 2026-12-14
+	// the file is a planet picture the game itself reads (planet_picture_file.h: DXT5, twice as wide as high, with all its copies), so the
+	// editor and the game wear the same pictures from the same files
 	struct Wrap
 	{
-		std::vector<uint32_t> texels;
+		std::vector<uint8_t> file;   // the whole file, its heading and every copy, as PlanetPicture_Check passed it
 		UINT width = 0;
 		UINT height = 0;
 		IDirect3DTexture9 *picture = 0;
@@ -68,6 +71,19 @@ namespace
 
 	// A ball whose disc would cover more than this half-angle round the eye's look at it (in radians, about 75 degrees) is too near to draw
 	float const kNearestHalfAngle = 1.3f;
+
+	// BALLS KEPT IN FRONT OF THE FAR PLANE (added 2026-12-14; the bug that day: "when I zoom too far into a planet the star
+	// dissappears"). Zoomed in on a planet, the rest of the system is millions of metres away, and the card draws nothing past its farthest
+	// (the game's zFar, 1000 metres: 3dc/d3d_render.cpp). So every ball farther from the eye than kBallsFrom is drawn nearer, along the
+	// eye's line to it, in the band from kBallsFrom to kBallsMost: its middle and its radius both made smaller by the same share, so it
+	// covers the same part of the screen as where it really is. The band is filled from its far end, the farthest ball first, each one's
+	// whole round face in front of the one before it with kBallsGap between them, so a nearer ball still hides a farther one where they
+	// cross. kBallsFrom is the lines' farthest (the editor brings an orbit line's end in to 500 metres, kOrbitLinesMost), so the lines
+	// pass in front of these balls, as they already did of a ball between 500 and 1000 metres. When the band is full (many big balls far
+	// away), the last ones are put at its near end, and two of them crossing on the screen may show the wrong one in front
+	double const kBallsFrom = 500000.0;
+	double const kBallsMost = 950000.0;    // a twentieth inside the far plane (picked)
+	double const kBallsGap = 2000.0;       // the depth buffer tells apart two things about 750 mm apart this far out (24 bits, zNear 64), so more
 
 	// THE TWO PARTS OF A BALL (editorBall.psh, c10.x): its disc, which hides what is behind it and has its round face's depth; and a star's
 	// glow round its disc, which only adds light and has no depth of its own, so a line behind a star still shows through its glow
@@ -103,7 +119,8 @@ namespace
 	{
 		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2], ball.reach,
 			ball.extra[0], ball.extra[1], ball.extra[2], ball.extra[3], ball.wrapMiddle[0], ball.wrapMiddle[1], ball.wrapMiddle[2], ball.wrapEast[0],
-			ball.wrapEast[1], ball.wrapEast[2] };
+			ball.wrapEast[1], ball.wrapEast[2], ball.airLoss[0], ball.airLoss[1], ball.airLoss[2], ball.airLoss[3], ball.cloudColour[0], ball.cloudColour[1],
+			ball.cloudColour[2], ball.cloudTurn, ball.haze };
 
 		for (float one : each)
 		{
@@ -182,8 +199,9 @@ namespace
 		return holeGasPicture;
 	}
 
-	// A WRAPPED PICTURE ON THE CARD, with all its smaller copies: each copy is the one above it with every 2 x 2 texels averaged (2 x 1 once
-	// its height is down to 1). 0 when there is none, or the card can't make it (said once)
+	// A WRAPPED PICTURE ON THE CARD, with all its smaller copies: DXT5, as the file holds it (the card unpacks DXT5 itself), each copy's blocks
+	// copied as the game copies a planet's picture (planet_picture.cpp, PlanetPicture_CopyBlocks). 0 when there is none, or the card can't
+	// make it (said once)
 	IDirect3DTexture9 *WrapPictureMade(LPDIRECT3DDEVICE9 device, int number)
 	{
 		Wrap &wrap = wraps[number];
@@ -195,66 +213,42 @@ namespace
 
 		wrap.tried = true;
 
+		uint32_t const levels = PlanetPicture_Levels(wrap.width);
 		IDirect3DTexture9 *picture = 0;
 
-		if (FAILED(device->CreateTexture(wrap.width, wrap.height, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &picture, NULL)) || !picture)
+		if (FAILED(device->CreateTexture(wrap.width, wrap.height, levels, 0, D3DFMT_DXT5, D3DPOOL_MANAGED, &picture, NULL)) || !picture ||
+			picture->GetLevelCount() != levels)
 		{
+			if (picture)
+			{
+				picture->Release();
+			}
+
 			LogString("the level editor's Sky Map: the card couldn't make a planet's picture, so its balls are drawn by their colour (said once)");
 			return 0;
 		}
 
-		std::vector<uint32_t> level = wrap.texels;
-		UINT width = wrap.width, height = wrap.height;
-		DWORD const copies = picture->GetLevelCount();
-
-		for (DWORD copy = 0; copy < copies; copy++)
+		for (uint32_t level = 0; level < levels; level++)
 		{
 			D3DLOCKED_RECT locked = {};
 
-			// each row as the card lays it out: a row can take more room than its texels (its pitch), never less
-			if (FAILED(picture->LockRect(copy, &locked, NULL, 0)) || !locked.pBits || locked.Pitch < 0 || (UINT)locked.Pitch < width * sizeof(uint32_t))
+			// the file passed PlanetPicture_Check when it was given (R_SetEditorBallWrap), so each copy is where CopyAt says and as long as it
+			// should be; CopyBlocks writes nothing when the card's rows are shorter than a row of blocks
+			bool const locks = SUCCEEDED(picture->LockRect(level, &locked, NULL, 0)) && locked.pBits && locked.Pitch > 0;
+			bool const copied = locks && PlanetPicture_CopyBlocks(wrap.file.data() + PlanetPicture_CopyAt(wrap.width, wrap.height, level),
+				PlanetPicture_LevelSide(wrap.width, level), PlanetPicture_LevelSide(wrap.height, level), (uint8_t *)locked.pBits, (uint32_t)locked.Pitch);
+
+			if (locks)
+			{
+				picture->UnlockRect(level);
+			}
+
+			if (!copied)
 			{
 				picture->Release();
 				LogString("the level editor's Sky Map: the card couldn't fill a planet's picture, so its balls are drawn by their colour (said once)");
 				return 0;
 			}
-
-			for (UINT row = 0; row < height; row++)
-			{
-				memcpy((unsigned char *)locked.pBits + (size_t)row * (size_t)locked.Pitch, &level[(size_t)row * width], width * sizeof(uint32_t));
-			}
-
-			picture->UnlockRect(copy);
-
-			// the next copy, half as wide and half as high (a side already 1 stays 1), each texel the average of the 2 x 2 (or 2 x 1) above it
-			UINT const nextWidth = width > 1 ? width / 2 : 1;
-			UINT const nextHeight = height > 1 ? height / 2 : 1;
-			std::vector<uint32_t> next((size_t)nextWidth * nextHeight);
-
-			for (UINT y = 0; y < nextHeight; y++)
-			{
-				for (UINT x = 0; x < nextWidth; x++)
-				{
-					UINT const left = width > 1 ? 2 * x : 0, right = width > 1 ? 2 * x + 1 : 0;
-					UINT const top = height > 1 ? 2 * y : 0, bottom = height > 1 ? 2 * y + 1 : 0;
-					uint32_t const four[4] = { level[(size_t)top * width + left], level[(size_t)top * width + right], level[(size_t)bottom * width + left],
-						level[(size_t)bottom * width + right] };
-					uint32_t made = 0;
-
-					for (int shift = 0; shift < 32; shift += 8)
-					{
-						uint32_t const sum = ((four[0] >> shift) & 255u) + ((four[1] >> shift) & 255u) + ((four[2] >> shift) & 255u) + ((four[3] >> shift) & 255u);
-
-						made |= ((sum + 2u) / 4u) << shift;
-					}
-
-					next[(size_t)y * nextWidth + x] = made;
-				}
-			}
-
-			level.swap(next);
-			width = nextWidth;
-			height = nextHeight;
 		}
 
 		wrap.picture = picture;
@@ -313,6 +307,7 @@ namespace
 	{
 		double middle[3];
 		double distance;
+		double radius;       // its radius as drawn: the ball's own, or less with its middle when it is drawn nearer (BALLS KEPT IN FRONT OF THE FAR PLANE)
 		EditorBall const *ball;
 	};
 
@@ -356,6 +351,7 @@ namespace
 
 			PlaceIntoView((double)ball.x, (double)ball.y, (double)ball.z, one.middle);
 			one.distance = sqrt(one.middle[0] * one.middle[0] + one.middle[1] * one.middle[1] + one.middle[2] * one.middle[2]);
+			one.radius = (double)ball.radius;
 			one.ball = &ball;
 
 			// in front of the eye, and the eye well outside it (its disc no wider than kNearestHalfAngle round the look at it)
@@ -371,6 +367,45 @@ namespace
 		}
 
 		std::sort(inView.begin(), inView.end(), [](BallInView const &a, BallInView const &b) { return a.distance > b.distance; });
+
+		// the balls past kBallsFrom drawn nearer, in the band, farthest first (BALLS KEPT IN FRONT OF THE FAR PLANE, above). "room" is the
+		// farthest the next one's back may reach; "share" is the sine of the half-angle its disc covers, which the move keeps
+		double room = kBallsMost;
+
+		for (BallInView &one : inView)
+		{
+			if (one.distance <= kBallsFrom)
+			{
+				break;   // the rest are nearer still (sorted, above)
+			}
+
+			double const share = one.radius / one.distance;
+			double placed = room / (1.0 + share);
+
+			if (placed > one.distance)
+			{
+				placed = one.distance;   // not drawn farther than it is, while the band has room
+			}
+
+			if (placed * (1.0 - share) < kBallsFrom)
+			{
+				placed = kBallsFrom / (1.0 - share);   // the band is full: its near end (share is under sin(kNearestHalfAngle), so 1 - share is over 0)
+
+				if (placed > kBallsMost)
+				{
+					placed = kBallsMost;   // a ball too wide for the band at all: its middle at the band's far end, its face crossing the band
+				}
+			}
+
+			double const smaller = placed / one.distance;
+
+			one.middle[0] *= smaller;
+			one.middle[1] *= smaller;
+			one.middle[2] *= smaller;
+			one.radius *= smaller;
+			one.distance = placed;
+			room = placed * (1.0 - share) - kBallsGap;
+		}
 
 		CommonSettings(device, ballEffect);
 		device->SetTexture(0, NULL);
@@ -405,10 +440,9 @@ namespace
 
 			for (BallInView const &one : inView)
 			{
-				// a planet or a moon with an air (EditorBall::extra[3] over 0: editorBall.psh, A RIM OF AIR) has its rim in the glow part too
-				bool const airRim = (one.ball->look == kEditorBallPlanet || one.ball->look == kEditorBallGiant) && one.ball->extra[3] > 0.0f;
-
-				if (part == 0 || kKinds[one.ball->look].glows || airRim)
+				// (a planet's or a moon's air had a rim in the glow part from 2026-12-08 to 2026-12-14; its air is over its face now, editorBall.psh).
+				// A hazy air's slightest halo (since 2026-12-14, EditorBall::haze) is drawn in the glow part again, by the same shader
+				if (part == 0 || kKinds[one.ball->look].glows || (one.ball->haze > 0.0f && (one.ball->look == kEditorBallPlanet || one.ball->look == kEditorBallGiant)))
 				{
 					DrawOneBall(device, one);
 				}
@@ -433,7 +467,7 @@ namespace
 			activeEffect = effect;
 		}
 		double const way[3] = { one.middle[0] / one.distance, one.middle[1] / one.distance, one.middle[2] / one.distance };
-		double const radius = (double)ball.radius;
+		double const radius = one.radius;   // the ball's own, or less when it is drawn nearer (BALLS KEPT IN FRONT OF THE FAR PLANE)
 
 		// its radius on the card: the tangent of the half-angle its disc covers round the look at it (the sky's c1.w)
 		double const halfAngle = asin(radius / one.distance);
@@ -531,16 +565,22 @@ namespace
 		// gives a body's picture, tiled round and held at the poles, read through its smaller copies; c12 and c13 the ways its picture's middle
 		// column and a quarter turn east of that face, on its face as its axis is, and c12.w 1 when it wears one. The state block put back
 		// after the balls (EditorSkyMap_Draw) takes the picture off again
+		// SINCE 2026-12-14 the ways are given whenever they are known, picture or none: its clouds go round it by them too (c15, s5, below)
 		IDirect3DTexture9 *const wrapPicture = (effect == ballEffect && !star && ball.wrap >= 0) ? WrapPictureMade(device, ball.wrap) : 0;
 		double wrapMiddleWay[3], wrapEastWay[3];
 		float wrapNumbers[2][4] = {};
+		bool const waysKnown = effect == ballEffect && !star && WayIntoView(ball.wrapMiddle, wrapMiddleWay) && WayIntoView(ball.wrapEast, wrapEastWay);
 
-		if (wrapPicture && WayIntoView(ball.wrapMiddle, wrapMiddleWay) && WayIntoView(ball.wrapEast, wrapEastWay))
+		if (waysKnown)
+		{
+			onFace(wrapMiddleWay, wrapNumbers[0]);
+			onFace(wrapEastWay, wrapNumbers[1]);
+		}
+
+		if (wrapPicture && waysKnown)
 		{
 			int const kWrapSampler = 3;
 
-			onFace(wrapMiddleWay, wrapNumbers[0]);
-			onFace(wrapEastWay, wrapNumbers[1]);
 			wrapNumbers[0][3] = 1.0f;
 			device->SetTexture(kWrapSampler, wrapPicture);
 			device->SetSamplerState(kWrapSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
@@ -551,6 +591,45 @@ namespace
 		}
 
 		device->SetPixelShaderConstantF(12, &wrapNumbers[0][0], 2);
+
+		// ITS AIR SEEN FROM SPACE (EditorBall::airLoss, cloudColour, cloud; added 2026-12-14): c14 what its air takes and lets through, c15 its
+		// clouds' colour and, in .w, 1 when its clouds' picture is on s5, tiled round as its picture is. A planet or a moon drawn by
+		// editorBall.psh with an air only; c14 and c15 are 0 for every other ball, and editorBall.psh then draws no air. The state block put
+		// back after the balls takes the picture off again
+		bool const airy = effect == ballEffect && !star && ball.extra[3] > 0.5f;
+		IDirect3DTexture9 *const cloudPicture = (airy && waysKnown && ball.cloud >= 0) ? WrapPictureMade(device, ball.cloud) : 0;
+		float airNumbers[2][4] = {};
+
+		if (airy)
+		{
+			memcpy(airNumbers[0], ball.airLoss, sizeof(airNumbers[0]));
+			memcpy(airNumbers[1], ball.cloudColour, sizeof(ball.cloudColour));
+		}
+
+		if (cloudPicture)
+		{
+			int const kCloudSampler = 5;   // the sampler the sky's pass gives its clouds (pixel_lights.cpp kSamplerSunClouds)
+
+			airNumbers[1][3] = 1.0f;
+			device->SetTexture(kCloudSampler, cloudPicture);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+			device->SetSamplerState(kCloudSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+		}
+
+		device->SetPixelShaderConstantF(14, &airNumbers[0][0], 2);
+
+		// ITS WIND AND ITS HAZE (EditorBall::cloudTurn, haze; added 2026-12-14): c16, 0s for every ball but a planet or a moon with an air
+		float const airMore[4] = { airy ? ball.cloudTurn : 0.0f, airy ? ball.haze : 0.0f, 0.0f, 0.0f };
+
+		device->SetPixelShaderConstantF(16, airMore, 1);
+
+		// ITS HALO (EditorBall::haloLook; added 2026-12-14): c19, its colour and its reach, 0s for every ball but a planet or a moon with an air
+		float const haloLook[4] = { airy ? ball.haloLook[0] : 0.0f, airy ? ball.haloLook[1] : 0.0f, airy ? ball.haloLook[2] : 0.0f, airy ? ball.haloLook[3] : 0.0f };
+
+		device->SetPixelShaderConstantF(19, haloLook, 1);
 
 		// A BLACK HOLE's gas picture on s7, where holeGas.fxh reads it, wrapped round the disc and held across it, as the sky's (pixel_lights.cpp
 		// puts it there the same way). The state block put back after the balls (EditorSkyMap_Draw) takes it off again
@@ -605,16 +684,51 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 		{
 			balls.push_back(list[i]);
 
-			// a picture number this file doesn't hold is none
+			// a picture number this file doesn't hold is none (its clouds' too, since 2026-12-14)
 			if (balls.back().wrap < 0 || balls.back().wrap >= kEditorBallWrapsMost)
 			{
 				balls.back().wrap = -1;
 			}
+
+			if (balls.back().cloud < 0 || balls.back().cloud >= kEditorBallWrapsMost)
+			{
+				balls.back().cloud = -1;
+			}
+
+			// the clouds' turn held to 0 to under 1 of a round, and the haze to 0 to 1 (since 2026-12-14)
+			balls.back().cloudTurn = balls.back().cloudTurn - floorf(balls.back().cloudTurn);
+			balls.back().haze = (balls.back().haze < 0.0f) ? 0.0f : (balls.back().haze > 1.0f) ? 1.0f : balls.back().haze;
 		}
 	}
 }
 
-bool R_SetEditorBallWrap(int number, const unsigned int *texels, int width, int height)
+// R_EditorSkyBodyWears: declared in sun_light.cpp, its one caller (renderer.h knows no card types)
+bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn)
+{
+	if (!device || !wrap || !clouds || !cloudTurn || body < 0)
+	{
+		return false;
+	}
+
+	*wrap = 0;
+	*clouds = 0;
+	*cloudTurn = 0.0f;
+
+	for (EditorBall const &ball : balls)
+	{
+		if (ball.body == body)
+		{
+			*wrap = (ball.wrap >= 0) ? WrapPictureMade(device, ball.wrap) : 0;
+			*clouds = (ball.cloud >= 0) ? WrapPictureMade(device, ball.cloud) : 0;
+			*cloudTurn = ball.cloudTurn;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+bool R_SetEditorBallWrap(int number, const unsigned char *file, size_t bytes)
 {
 	if (number < 0 || number >= kEditorBallWrapsMost)
 	{
@@ -630,18 +744,21 @@ bool R_SetEditorBallWrap(int number, const unsigned int *texels, int width, int 
 
 	wrap = Wrap();
 
-	if (!texels)
+	if (!file)
 	{
 		return true;
 	}
 
-	// a power of 2 from 2 to 2048 wide, half as high
-	if (width < 2 || width > 2048 || (width & (width - 1)) != 0 || height != width / 2)
+	// the game's own checks on a planet's picture, again here (the editor checked it before): its length first, then its heading, its shape
+	// and that it is exactly as long as its heading says
+	uint32_t width = 0, height = 0;
+
+	if (PlanetPicture_Check(file, (uint64_t)bytes, &width, &height) != 0)
 	{
 		return false;
 	}
 
-	wrap.texels.assign(texels, texels + (size_t)width * (size_t)height);
+	wrap.file.assign(file, file + bytes);
 	wrap.width = (UINT)width;
 	wrap.height = (UINT)height;
 	return true;
@@ -699,7 +816,7 @@ void EditorSkyMap_LetGo()
 
 	holeGasTried = false;
 
-	// the wrapped pictures' copies on the card go, their texels stay, so the next card makes them again
+	// the wrapped pictures' copies on the card go, their files stay, so the next card makes them again
 	for (Wrap &wrap : wraps)
 	{
 		if (wrap.picture)

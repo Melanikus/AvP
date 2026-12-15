@@ -18,6 +18,11 @@
 
 #include "sunPass.fxh"
 
+// THE EDGES OF THE DISC, worked out once a frame (sun_light.h, SunSums::DiscEdges; added 2026-12-14 to make room: they cost this pass
+// two cosines a pixel). .x: how much a lattice spreads the light, 0 to 1. .y, .z: the cosines of the disc's outer and inner edges.
+// .w: 1 / (1.0000001 - .y)
+float4 DiscEdges : register(c21);
+
 // How bright the disc is, in times the sun's own colour: over 1, so it burns out to white-hot against any sky.
 static const float kDiscBright = 2.0f;
 // How much dimmer a star's edge is than its middle, as a part of the middle's light (THE STAR IS A BALL, NOT A PLATE, below)
@@ -54,20 +59,19 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // weapon), hides the disc without being asked, and a hole in a texture shows it.
     if (colour.a < 0.5f)
     {
-        float  diffuse = saturate(Lattice.x * kDiffuseByThick);
-        float  discEnds = cos(radians(kDiscOutsideDegrees * DiscColour.w * (1.0f + kDiffuseOut * diffuse)));
+        float  diffuse = DiscEdges.x;
         // THE STAR IS A BALL, NOT A PLATE (asked for 2026-12-06: "That's a disk not a sphere of light"). A star is a ball of glowing
         // gas. In its middle we look straight down into it, deep, to where it is hottest. Near its edge we look along its skin and
         // see only the cooler top of it, so the edge is dimmer than the middle: every real star looks so, and it is what tells the
         // eye it is round. offMiddle is how far this pixel is from the star's middle, 0 there and 1 at its edge, squared;
         // straightDown is how straight into the ball the look goes there, 1 in the middle and 0 at the edge. The edge keeps
         // 1 - kEdgeDimmer of the middle's light: 0.6 is our sun's measured number, and we use it for every star. A star with no
-        // width has no ball to shade (the division is by the least bit over 1, less the edge, so it is never by 0: the edge is 1 at most).
-        float  offMiddle    = saturate((1.0f - toward) / (1.0000001f - discEnds));
+        // width has no ball to shade (DiscEdges.w divides by the least bit over 1, less the edge, so it is never by 0: the edge is 1 at most).
+        float  offMiddle    = saturate((1.0f - toward) * DiscEdges.w);
         float  straightDown = sqrt(1.0f - offMiddle);
         float3 offStar = ray - SunWay.xyz * toward;
         float  cells  = tex2Dlod(Clouds, float4(float2(dot(offStar, CloudEast.xyz), dot(offStar, CloudNorth.xyz)) * kCellSize + float2(CloudEast.w, CloudNorth.w), 0.0f, 0.0f)).r * kCellDeep + (1.0f - 0.5f * kCellDeep);
-        float  disc   = cells * smoothstep(discEnds, cos(radians(kDiscInsideDegrees * DiscColour.w * (1.0f - kDiffuseIn * diffuse))), toward) * kDiscBright * (1.0f - kDiffuseDims * diffuse) * (1.0f - kEdgeDimmer + kEdgeDimmer * straightDown);
+        float  disc   = cells * smoothstep(DiscEdges.y, DiscEdges.z, toward) * kDiscBright * (1.0f - kDiffuseDims * diffuse) * (1.0f - kEdgeDimmer + kEdgeDimmer * straightDown);
 
         // all that is round the star on the sky, with all of its glow (sunPass.fxh)
         SkyRound sky = SkyRoundTheStar(ray, toward, up, diffuse, 1.0f);

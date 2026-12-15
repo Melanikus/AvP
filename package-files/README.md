@@ -48,3 +48,38 @@ Every file here is read by the game as data from outside the code, so each went 
   damaged copies were tried: it's made by our own script, and the reader is the one every level's sounds go through.
 
 Not covered by those: the loaders don't build the models' moving parts, and nothing has been seen in the game from this folder yet.
+
+## The planets' and moons' pictures, and the sky's clouds
+
+Added 2026-12-14 for the AvP port. About 7.4 MB in all.
+
+- `graphics/AvPx/planets/`: the 42 pictures a planet or a moon of a level's star system can wear. Each is 512 x 256, DXT5, and
+  wraps once round its ball. The game's own list of them is `kShippedNames` in `3dc/star_picture_nearest.h`: a level only picks one
+  of those names, and never gives a path.
+- `graphics/AvPx/sky/clouds.rim`: the sky's cloud picture, 256 x 256, grey on black. AvPx draws it instead of the game's own
+  `cloudy.RIM`, which is Rebellion's and can't be shipped.
+
+**Where they came from.** Planet and cloud pictures: made with Meshy AI (meshy.ai, its nano-banana-2 model) for AvPx, from words
+alone: no picture of Rebellion's, or of anyone else's, was sent to it. Then our tools made each into what the game reads (below).
+
+| Files | Made | What was asked for |
+|---|---|---|
+| `p1.dds` | 2026-12-12 | Melanikus's own picture from Meshy's website, from his own words: an invented ocean world |
+| `p2.dds` to `p5.dds` | 2026-12-12 | Ours: a desert world as Mars, a frozen Earth, a gas giant as Jupiter, an ice giant as Neptune |
+| `m1.dds` to `m4.dds` | 2026-12-12 | Ours: moons as our Moon, Europa, Io and Ganymede |
+| `ice-volcanic`, `methane-oceans`, `iron-moon`, `streaked-ice`, each `-1` to `-4` | 2026-12-14 | Ours: four kinds of world |
+| `sulphur-venus`, `eyeball-world`, `carbon-tar`, each `-1` to `-4`, and `salt-flats-1` to `-3` | 2026-12-14 | Ours: four more kinds. The eyeball worlds are turned so the middle of the charred half is the picture's middle column |
+| `c1.dds`, `c4.dds` | 2026-12-14 | Ours: how cloudy each place is, grey on black (c1 thick overcast, c4 wispy). Every air in the game wears c1 |
+| `sky/clouds.rim` | 2026-12-14 | Ours: a tile of wispy clouds, grey on black. Melanikus picked it from eight |
+
+**Our tools.** A script of ours joined each Meshy picture's left and right edges, so the wrap has no seam, and scaled it to twice as
+wide as high. Then `tools/rimpng` made what the game reads, and read it back through the game's own reader before keeping it:
+
+- `rimpng toplanet <picture.png> <name.dds> --width 512` for each planet's and moon's picture. Packing moved a colour by at most 16
+  to 134 out of 255, depending on the picture.
+- `rimpng tosky <picture.png> clouds.rim --side 256` for the clouds. Joining the edges moved a pixel by at most 22 out of 255.
+
+**How they were checked.** The game takes a planet's picture only by a name on its own list, and only from this one folder. It checks
+the file before it uses it (`3dc/planet_picture_file.h`): its size before a byte is read, then DXT5, twice as wide as high, a size
+between 4 x 2 and 2048 x 1024, every smaller copy, and exactly as long as its heading says. These 43 files are byte for byte the
+copies in Melanikus's own game folder (compared 2026-12-14).

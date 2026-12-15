@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   Palette_Outdated, FixedPalette_Outdated, IsFixedPalette and RIF_Child_Chunk's GetMD5Val, RemoveMD5Val and GetMD5Chunk are gone:
 //   nothing called them, and they took a level's chunks for their kinds unchecked
@@ -184,7 +186,7 @@ Preset_Palette_Chunk::Preset_Palette_Chunk(Chunk_With_Children * const parent, c
 		// colours can use up the room that the count was measured against
 		if ((size_t)(sdata - start) + smallest_palette > ssize)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a palette (PRSETPAL)", sdata, "runs past the end of its chunk");
 			break;
 		}
 
@@ -528,7 +530,7 @@ Environment_Game_Mode_Chunk::Environment_Game_Mode_Chunk(Chunk_With_Children* co
 	const char * buffer_ptr = data;
 	while ((data-buffer_ptr)< (signed) size) {
 		if (!ChildChunkFits(data, buffer_ptr, (signed) size)) {
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseChildChunk("GAMEMODE", data);
 			break;
 		}
 		
@@ -539,7 +541,7 @@ Environment_Game_Mode_Chunk::Environment_Game_Mode_Chunk(Chunk_With_Children* co
 	// The game reads a game mode's name through its header with no check. All 14 in the game's own levels have one.
 	if (!header)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a game mode (GAMEMODE)", 0, "holds no header (GMODHEAD), which every game mode must hold");
 	}
 }
 
@@ -575,7 +577,7 @@ Environment_Game_Mode_Header_Chunk::Environment_Game_Mode_Header_Chunk(Chunk_Wit
 
 		if (name_length < 0)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a name in a game mode's list (GMODHEAD)", pdata, "has no end before its chunk's");
 			break;
 		}
 
@@ -742,7 +744,7 @@ RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char
 		// names can be longer than the smallest, so they can use up the room that the count was measured against
 		if ((size_t)(sdata - start) + smallest_image > ssize)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "an image in a list of images (RIFCHILD)", sdata, "runs past the end of its chunk");
 			break;
 		}
 
@@ -792,7 +794,7 @@ Preset_Palette_Store_Chunk::Preset_Palette_Store_Chunk(Chunk_With_Children * con
 		// colours can use up the room that the count was measured against
 		if ((size_t)(sdata - start) + smallest_palette > ssize)
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a palette (SETPALST)", sdata, "runs past the end of its chunk");
 			break;
 		}
 
@@ -877,7 +879,7 @@ Coloured_Polygons_Lookup_Chunk::Coloured_Polygons_Lookup_Chunk (Chunk_With_Child
 		// The table is always this big, and it comes after the 32 bytes of numbers, so only a chunk that holds all of it gets one.
 		if (ssize < 32 + (size_t)(1<<15))
 		{
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a colour lookup (CLRLOOKP)", sdata, "is smaller than its 32 bytes of numbers and its table of 32768");
 			return;
 		}
 

@@ -86,6 +86,68 @@ struct FirstWrong
 // must be the one count
 static_assert(StarSystem::kMostAir == SunSums::kAirs, "a star system's airs are the game's own: kMostAir is SunSums::kAirs");
 
+// The airKind (1 up, as a star system's record holds it) of the air of this name
+static int AirKindNamed(const char *name)
+{
+	for (int i = 0; i < SunSums::kAirs; i++)
+	{
+		if (strcmp(SunSums::AirOf(i).name, name) == 0)
+		{
+			return i + 1;
+		}
+	}
+
+	return 0;
+}
+
+// THE HALO OF ITS AIR, SEEN FROM SPACE (SunSums::HaloLookOf): the air's own fog scaled down to its ball (asked 2026-12-14, relayed: "our shader
+// creates actual fog right, that should be scaled down and reflect on the planets"). Its colour is the fog's: the air's horizon by day, as the
+// ground's haze is (sunPass.fxh THE LATTICE'S HAZE), or its tint; and a thicker air has a wider, brighter halo. In thickness: EARTH (all the
+// rays kept) is thinner than ICE (0.85), than DUST (0.60), than a lattice of an element (SODIUM, 1 tenfold), than the lattice that bears the
+// most (TIO2-ZNO, 3)
+static void TestTheHaloFollowsTheFog()
+{
+	char const *const thinToThick[] = { "EARTH", "ICE", "DUST", "SODIUM", "TIO2-ZNO" };
+	float lastReach = 1.0f, lastBright = 0.0f;
+	bool wider = true, brighter = true, found = true;
+
+	for (char const *name : thinToThick)
+	{
+		int const kind = AirKindNamed(name);
+		float look[4] = {}, bright = 0.0f;
+
+		found = found && kind > 0;
+		SunSums::HaloLookOf(kind, 0, look, &bright);
+		wider = wider && look[3] > lastReach;
+		brighter = brighter && bright > lastBright;
+		lastReach = look[3];
+		lastBright = bright;
+	}
+
+	Check(found, "the five airs of the halo's test are all on the list");
+	Check(wider, "a thicker air's halo reaches farther: EARTH, ICE, DUST, SODIUM, TIO2-ZNO");
+	Check(brighter, "and is brighter, every one past 0");
+	Check(lastReach > 1.0f && lastReach < 1.5f, "the thickest reaches past its edge and under half its radius again");
+
+	float look[4] = {}, bright = 0.0f;
+	SunSums::Air const &dust = SunSums::AirOf(AirKindNamed("DUST") - 1);
+	SunSums::HaloLookOf(AirKindNamed("DUST"), 0, look, &bright);
+	bool colour = true;
+
+	for (int i = 0; i < 3; i++)
+	{
+		colour = colour && fabsf(look[i] - (float)dust.horizonByDay[i] / 255.0f) < 0.001f;
+	}
+
+	Check(colour, "its colour is the air's horizon by day, as the ground's haze is lit");
+	SunSums::HaloLookOf(AirKindNamed("DUST"), 0x00336699, look, &bright);
+	Check(fabsf(look[0] - 0x33 / 255.0f) < 0.001f && fabsf(look[1] - 0x66 / 255.0f) < 0.001f && fabsf(look[2] - 0x99 / 255.0f) < 0.001f, "a tinted air's halo is its tint");
+	SunSums::HaloLookOf(0, 0, look, &bright);
+	Check(look[0] == 0.0f && look[3] == 0.0f && bright == 0.0f, "no air: no halo");
+	SunSums::HaloLookOf(SunSums::kAirs + 1, 0, look, &bright);
+	Check(look[3] == 0.0f && bright == 0.0f, "an air past the list: no halo");
+}
+
 static void TestTheFlashingIsSlowEnough()
 {
 	float const mostASecond = (float)SunSums::kMostPulsarTurns / 60.0f;
@@ -334,6 +396,30 @@ static void TestEveryAirIsFoundByItsName()
 
 	Check(!twice.any, "no two airs have the same name", twice.said);
 	Check(!missing.any, "every arc of the show names one air of the airs' table", missing.said);
+
+	// THE PLANETARY SHIELD'S NAMES (renamed from PULSAR 2026-12-14): the console's AIR and a level's sun record find an air by its name
+	// or its old one (AirOldName), so an old name that is another air's name, or another air's old name, would pick the wrong air
+	FirstWrong clash;
+	int shield = -1;
+	int oldNames = 0;
+
+	for (int one = 0; one < SunSums::kAirs; one++)
+	{
+		shield = (strcmp(SunSums::AirOf(one).name, SunSums::kShieldAir) == 0) ? one : shield;
+		oldNames += (strcmp(SunSums::AirOldName(one), SunSums::AirOf(one).name) != 0) ? 1 : 0;
+
+		for (int other = 0; other < SunSums::kAirs; other++)
+		{
+			bool const apart = strcmp(SunSums::AirOldName(one), SunSums::AirOf(other).name) != 0 &&
+				strcmp(SunSums::AirOldName(one), SunSums::AirOldName(other)) != 0;
+
+			clash.Note(one == other || apart, "the old name of air", one, "is a name of air", other);
+		}
+	}
+
+	Check(shield == 8 && strcmp(SunSums::AirOldName(shield), "PULSAR") == 0 && oldNames == 1,
+		"the planetary shield is air 8, where PULSAR was, its old name is PULSAR, and no other air has an old name");
+	Check(!clash.any, "no air's old name is another air's name or old name", clash.said);
 }
 
 // EVERY ARC NAMES A STAR. An arc of the show names its star by its number in the stars' table, or kShowPulsar for a pulsar, which has a
@@ -448,6 +534,29 @@ static void TestHowBigAStarLooks()
 	Check(!wrong.any, "every star's width in the sky is over 0 and at most 4 times our sun's", wrong.said);
 	Check(SunSums::kSmallestDisc > 0.0f && SunSums::kSmallestDisc < SunSums::kPinpointUnder && SunSums::kPinpointUnder < 1.0f,
 		"the smallest disc drawn is over 0 and under the line for a halo, and that line is under our sun's width");
+}
+
+// THE EDGES OF THE SUN'S DISC (sun_light.h, DiscEdges; worked out once a frame for lightSun.psh since 2026-12-14). With no lattice our
+// sun's disc fades from 1.5 to 1.8 degrees out, as the shader did it; a thick lattice spreads it all it can (a share of 1) and no
+// further; a thickness that is not a number spreads it not at all; and the last number is 1 / (1.0000001 - the outer edge), never a
+// division by 0, even with no width.
+static void TestTheDiscsEdges()
+{
+	float const degree = 3.14159265358979f / 180.0f;
+	float plain[4] = {}, thick[4] = {}, notANumber[4] = {}, none[4] = {};
+
+	SunSums::DiscEdges(0.0f, 1.0f, plain);
+	SunSums::DiscEdges(10.0f, 1.0f, thick);
+	SunSums::DiscEdges(NAN, 1.0f, notANumber);
+	SunSums::DiscEdges(0.0f, 0.0f, none);
+
+	Check(plain[0] == 0.0f && fabsf(plain[1] - cosf(1.8f * degree)) < 1e-7f && fabsf(plain[2] - cosf(1.5f * degree)) < 1e-7f,
+		"with no lattice our sun's disc fades from 1.5 to 1.8 degrees out");
+	Check(thick[0] == 1.0f && fabsf(thick[1] - cosf(1.8f * 1.6f * degree)) < 1e-7f && fabsf(thick[2] - cosf(1.5f * 0.6f * degree)) < 1e-7f,
+		"a thick lattice spreads the disc all it can and no further: from 0.6 of the inner edge to 1.6 of the outer");
+	Check(notANumber[0] == 0.0f && notANumber[1] == plain[1] && notANumber[2] == plain[2], "a thickness that is not a number spreads nothing");
+	Check(isfinite(none[3]) && none[3] > 0.0f && fabsf(plain[3] * (1.0000001f - plain[1]) - 1.0f) < 1e-3f,
+		"the last number is 1 / (1.0000001 - the outer edge), and stays a number with no width");
 }
 
 // THE WIDTHS ARE THE REAL ONES (ruled 2026-12-06: "real thing"; a squashed list, every star a disc, was tried and ruled out). For the
@@ -666,7 +775,7 @@ static void TestLeftByTheLattice()
 // among them; Earth, dust, ice, methane and the thin airs (helium, neon, argon) are none.
 static void TestWhichAirsAreLattices()
 {
-	const char *const lattices[] = { "SODIUM", "POTASSIUM", "BARIUM", "LITHIUM", "PULSAR", "COPPER", "STRONTIUM", "CAESIUM", "INDIUM", "CALCIUM",
+	const char *const lattices[] = { "SODIUM", "POTASSIUM", "BARIUM", "LITHIUM", SunSums::kShieldAir, "COPPER", "STRONTIUM", "CAESIUM", "INDIUM", "CALCIUM",
 		"CE-YAG", "SRAL-EU", "RUBY", "CDSE-QDOT", "HAN-PURPLE", "CHLOROPHYLL", "C60-FULLERENE", "TIO2-ZNO", "LN-MOF", "ZNS-PHOSPHOR", "CSI-HFO2",
 		"INGAN-ITO", "O-AIRGLOW", "N2-AURORA", "H-ALPHA", "C2-SWAN", "ALO-TRAIL", "S2-FLAME", "BORATE", "K-ALUM-CR" };
 	int const latticesNamed = (int)(sizeof(lattices) / sizeof(lattices[0]));
@@ -1403,7 +1512,7 @@ static bool AShare(float share)
 static void TestTheCargoList()
 {
 	const char *const baseline[] = { "EARTH", "DUST", "ICE", "METHANE", "HELIUM", "NEON", "ARGON", "SODIUM", "POTASSIUM", "BARIUM", "LITHIUM",
-		"PULSAR", "COPPER", "STRONTIUM", "CAESIUM", "INDIUM", "CALCIUM" };
+		SunSums::kShieldAir, "COPPER", "STRONTIUM", "CAESIUM", "INDIUM", "CALCIUM" };
 	const char *const strangers[] = { nullptr, "", "NO SUCH AIR" };
 	int const outside[] = { -1, SunSums::kCargoes, SunSums::kCargoes + 1, INT_MIN, INT_MAX };
 	SunSums::CargoEffects const &none = SunSums::CargoOf(-1);
@@ -1500,8 +1609,8 @@ static void TestTheCargoList()
 //   - the afterglow only ever brightens the sky, and is afterglow x shown x kAfterglowBright of the day sky while the star is up,
 //     less as it sinks under the horizon: a floor at every height, which shows only where the sky without it is darker, near dusk;
 //   - the sky never brightens as the star sinks, and never as it crosses the horizon (ruled 2026-12-06: no jump at sunset);
-//   - a full afterglow is kAfterglowBright of the day sky as the star sets, and a third to two fifths of that kAfterglowLasts degrees
-//     under.
+//   - a full afterglow is kAfterglowBright of the day sky as the star sets, and half of that kAfterglowLasts degrees under (sun_light.h,
+//     A GLOWING AIR'S LONG TAIL).
 static void TestTheSkyWithCargo()
 {
 	float const odd[] = { NAN, INFINITY, -INFINITY, 3e38f, -3e38f };
@@ -1598,7 +1707,8 @@ static void TestTheSkyWithCargo()
 						SunSums::SkyWithCargo(star, height, air, noAfterglow, share, noGlow);
 
 						// the afterglow's floor, as SkyWithCargo has it; and whether the star is within 2 degrees of the horizon
-						float const glowLeft = rows[row].afterglow * share * SunSums::kAfterglowBright * expf(((height < 0.0f) ? height : 0.0f) / SunSums::kAfterglowLasts);
+						float const sunk = (height < 0.0f) ? -height : 0.0f;
+						float const glowLeft = rows[row].afterglow * share * SunSums::kAfterglowBright / (1.0f + sunk / SunSums::kAfterglowLasts);
 						bool const nearTheHorizon = step >= -4 && step <= 4;
 
 						for (int colour = 0; colour < 3; colour++)
@@ -1632,7 +1742,7 @@ static void TestTheSkyWithCargo()
 			float const full = (float)air.daySky[colour] * SunSums::kAfterglowBright;
 
 			starts.Note(fabsf((float)justUnder[colour] - full) <= 1.5f, "air", which, "colour", colour);
-			third.Note((float)lastsUnder[colour] >= full / 3.0f - 1.0f && (float)lastsUnder[colour] <= full * 0.4f + 1.0f, "air", which, "colour", colour);
+			third.Note(fabsf((float)lastsUnder[colour] - full / 2.0f) <= 1.5f, "air", which, "colour", colour);
 		}
 	}
 
@@ -1645,7 +1755,7 @@ static void TestTheSkyWithCargo()
 	Check(!sinking.any, "the sky with a cargo never brightens as the star sinks", sinking.said);
 	Check(!crossing.any, "the sky never brightens as the star crosses the horizon", crossing.said);
 	Check(!starts.any, "a full afterglow is kAfterglowBright of the day sky as the star sets", starts.said);
-	Check(SunSums::kAfterglowLasts > 0.0f && !third.any, "a full afterglow is a third to two fifths of that kAfterglowLasts degrees under", third.said);
+	Check(SunSums::kAfterglowLasts > 0.0f && !third.any, "a full afterglow is half of that kAfterglowLasts degrees under", third.said);
 }
 
 // ---- The label's kilometres
@@ -2564,6 +2674,178 @@ static void TestTheClocksWords()
 // THE AIR OF THE WORLD THE MAP STANDS ON (sun_light.h, SunSums::AirOfTheHome; added 2026-12-08). The record's numbers are the agreed table's
 // (1 EARTH ... 5 SODIUM ... 37 K-ALUM-CR, AirOf taking the number less 1): a home that says none, or a number the record can't hold, keeps
 // the level's own air, and so does any home once the launch words named an air
+// A BODY'S FACE ON THE SKY (SunSums::BodyFace): the card it is drawn on, up and across, each one unit long and square to the way to it and
+// to each other. A body STRAIGHT OVERHEAD has one too: a tidally locked moon's parent stands there for good, seen from the middle of the
+// face turned to it (a moon with no axis tilt, from 0/0), and a body with no face isn't drawn at all
+static void TestTheBodysFace()
+{
+	auto unit = [](const float *v) { return fabsf(sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - 1.0f) < 1e-4f; };
+	auto dot = [](const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+	auto square = [&](const float *way, const float *upFace, const float *across)
+	{
+		return unit(upFace) && unit(across) && fabsf(dot(upFace, way)) < 1e-4f && fabsf(dot(across, way)) < 1e-4f && fabsf(dot(upFace, across)) < 1e-4f;
+	};
+	float up[3], north[3];
+
+	SunSums::WayToSun(0.0f, 90.0f, up);
+	SunSums::WayToSun(0.0f, 0.0f, north);
+
+	// a body 30 degrees up in the east: its face's up leans toward the sky's up, as drawn before
+	float way[3], upFace[3], across[3];
+
+	SunSums::WayToSun(90.0f, 30.0f, way);
+	Check(SunSums::BodyFace(way, up, north, upFace, across) && square(way, upFace, across) && dot(upFace, up) > 0.8f,
+		"a body 30 degrees up has a face: up and across one unit long, square to the way to it, its up toward the sky's");
+
+	// straight overhead, and a hair from it on each side: a face every time
+	float const heights[] = { 90.0f, 89.99f, 89.9f };
+	bool everyOne = true;
+	char wrong[96] = "";
+
+	for (float height : heights)
+	{
+		for (float bearing = 0.0f; bearing < 360.0f; bearing += 45.0f)
+		{
+			SunSums::WayToSun(bearing, height, way);
+
+			if (!(SunSums::BodyFace(way, up, north, upFace, across) && square(way, upFace, across)) && everyOne)
+			{
+				everyOne = false;
+				snprintf(wrong, sizeof(wrong), "no face at bearing %.0f, height %.2f", (double)bearing, (double)height);
+			}
+		}
+	}
+
+	Check(everyOne, "a body straight overhead, or within a tenth of a degree of it, has a face square to the way to it", wrong);
+
+	// straight overhead the way to it IS the sky's up: the face's up is then the way north on the sky, so the picture isn't turned at random
+	SunSums::WayToSun(0.0f, 90.0f, way);
+	Check(SunSums::BodyFace(way, up, north, upFace, across) && dot(upFace, north) > 0.999f, "straight overhead, the face's up is the way north");
+
+	// a way that isn't a number has no face
+	float const notANumber[3] = { NAN, 0.0f, 0.0f };
+
+	Check(!SunSums::BodyFace(notANumber, up, north, upFace, across), "a way that is not a number has no face");
+}
+
+// THE CLOUDS IN A DAY ECLIPSE, DIM (sun_light.h): kEclipseCloudsLeast of the uncovered sky's light all covered, all of it uncovered,
+// straight between, never under the least; numbers that are not numbers or out of 0 to 1 kept inside
+static void TestTheCloudsInAnEclipse()
+{
+	Check(SunSums::CloudsInAnEclipse(0.0f) == SunSums::kEclipseCloudsLeast, "all covered: the clouds keep kEclipseCloudsLeast, dim, never gone");
+	Check(SunSums::CloudsInAnEclipse(1.0f) == 1.0f, "nothing covered: all of the sky's light");
+	Check(fabsf(SunSums::CloudsInAnEclipse(0.5f) - (SunSums::kEclipseCloudsLeast + 1.0f) / 2.0f) < 1e-6f, "half covered: half way");
+	Check(SunSums::CloudsInAnEclipse(-3.0f) == SunSums::kEclipseCloudsLeast && SunSums::CloudsInAnEclipse(7.0f) == 1.0f,
+		"under 0 counts as all covered, over 1 as nothing covered");
+	Check(SunSums::CloudsInAnEclipse(NAN) == 1.0f, "a share that is not a number counts as nothing covered");
+
+	bool rising = true;
+	float before = 0.0f;
+
+	for (float left = 0.0f; left <= 1.0f; left += 0.05f)
+	{
+		float const now = SunSums::CloudsInAnEclipse(left);
+
+		rising = rising && now >= before && now >= SunSums::kEclipseCloudsLeast;
+		before = now;
+	}
+
+	Check(rising, "as the star uncovers, the clouds only ever brighten, never under the least");
+}
+
+// THE CLOUDS UNDER A BLACK HOLE (sun_light.h): the clouds are seen in the glow of the hole's gas, its brightest part kHoleLightsClouds of full,
+// in the gas's hue times the hole's own, and only while the hole is up; nothing for a colour with no light or numbers that are not numbers
+static void TestTheCloudsUnderAHole()
+{
+	float const white[3] = { 1.0f, 1.0f, 1.0f };
+	int light[3] = { -1, -1, -1 };
+	int const full = (int)(255.0f * SunSums::kHoleLightsClouds + 0.5f);
+
+	SunSums::HoleCloudLight(white, 1.0f, light);
+	Check(light[0] == full && light[1] > 0 && light[1] < light[0] && light[2] > 0 && light[2] < light[1],
+		"a white hole up: the clouds in the gas's fire colour, red brightest at kHoleLightsClouds of full, then green, then blue");
+
+	// only the hue counts: a dim hole lights them the same
+	float const dim[3] = { 0.01f, 0.01f, 0.01f };
+	int dimLight[3] = { -1, -1, -1 };
+
+	SunSums::HoleCloudLight(dim, 1.0f, dimLight);
+	Check(dimLight[0] == light[0] && dimLight[1] == light[1] && dimLight[2] == light[2], "a dim hole the same: only its hue counts");
+
+	// half up, half the light; set, none
+	SunSums::HoleCloudLight(white, 0.5f, light);
+	Check(light[0] == (int)(255.0f * SunSums::kHoleLightsClouds * 0.5f + 0.5f), "half the hole up: half the light");
+	SunSums::HoleCloudLight(white, 0.0f, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == 0, "the hole set: no light on the clouds");
+	SunSums::HoleCloudLight(white, 7.0f, light);
+	Check(light[0] == full, "more than all of it up is all of it");
+
+	// a blue hole: blue brightest, the gas's hue on it
+	float const blue[3] = { 0.0f, 0.0f, 1.0f };
+
+	SunSums::HoleCloudLight(blue, 1.0f, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == full, "a blue hole: blue clouds, at kHoleLightsClouds of full");
+
+	// no light in it, and numbers that are not numbers (hostile input): none
+	float const black[3] = { 0.0f, 0.0f, 0.0f };
+	float const notNumbers[3] = { NAN, -1.0f, INFINITY };
+
+	SunSums::HoleCloudLight(black, 1.0f, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == 0, "a hole with no colour: no light");
+	SunSums::HoleCloudLight(notNumbers, 1.0f, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == 0, "a not-a-number, a below-0 and an infinite colour: no light");
+	SunSums::HoleCloudLight(white, NAN, light);
+	Check(light[0] == 0 && light[1] == 0 && light[2] == 0, "up that is not a number: no light");
+}
+
+// A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; "The 20k pulsar isn't
+// supposed to give light, its beams just flash the atmosphere/shield, that's ok"; "if the pulsar is not aimed at the planet/close to its rays
+// you just see the beacon spinning on a stary sky (much like the blackhole)"). Its beams sweep this world when its lean (its beam axis tilt,
+// JetWay) is 0, and pass that many degrees off it as the lean grows: SunSums::BeamDirectness is 1 at lean 0, 0 from kBeamMisses degrees
+// either way, smoothly between. The air flashes by that times the flash (PulseAt's part above kPulseBetween): nothing between two flashes
+static void TestTheLonePulsarsFlash()
+{
+	Check(fabsf(SunSums::BeamDirectness(0.0f) - 1.0f) < 1e-6f, "a pulsar leaning 0 sweeps this world full on: directness 1");
+	Check(SunSums::BeamDirectness(10.0f) == 0.0f && SunSums::BeamDirectness(-10.0f) == 0.0f && SunSums::BeamDirectness(40.0f) == 0.0f
+		&& SunSums::BeamDirectness(180.0f) == 0.0f && SunSums::BeamDirectness(-180.0f) == 0.0f, "leaning 10 degrees or more either way, its beams miss this world: 0");
+	Check(fabsf(SunSums::BeamDirectness(5.0f) - 0.5f) < 1e-4f && fabsf(SunSums::BeamDirectness(-5.0f) - 0.5f) < 1e-4f, "half way, 5 degrees either way: a half");
+
+	bool smooth = true;
+	float before = 1.0f;
+	char wrong[96] = "";
+
+	for (float lean = 0.0f; lean <= 12.0f; lean += 0.25f)
+	{
+		float const now = SunSums::BeamDirectness(lean);
+
+		if ((now > before + 1e-6f || before - now > 0.06f || now < 0.0f || now > 1.0f) && smooth)
+		{
+			smooth = false;
+			snprintf(wrong, sizeof(wrong), "at lean %.2f: %.4f after %.4f", (double)lean, (double)now, (double)before);
+		}
+
+		before = now;
+	}
+
+	Check(smooth, "the directness falls from 1 to 0 smoothly, never rising, no step over 0.06 a quarter degree", wrong);
+	Check(SunSums::BeamDirectness(NAN) == 0.0f, "a lean that is not a number sweeps nothing");
+
+	// the air's flash: full at the flash's top when the beams sweep this world, nothing between two flashes, nothing when they miss
+	Check(fabsf(SunSums::PulsarAirFlash(0.0f, SunSums::kPulseRise) - 1.0f) < 1e-4f, "the air flashes full at the top of the flash, leaning 0");
+	Check(SunSums::PulsarAirFlash(0.0f, 0.0f) < 1e-4f, "as a flash starts the air is dark: no glow between flashes");
+	Check(SunSums::PulsarAirFlash(0.0f, 0.9f) < 0.01f, "late in the turn, long after the flash, the air is dark again");
+	Check(fabsf(SunSums::PulsarAirFlash(5.0f, SunSums::kPulseRise) - 0.5f) < 1e-3f, "leaning 5, the air flashes half as bright");
+
+	bool dark = true;
+
+	for (float turned = 0.0f; turned < 1.0f; turned += 0.01f)
+	{
+		dark = dark && SunSums::PulsarAirFlash(20.0f, turned) == 0.0f;
+	}
+
+	Check(dark, "leaning 20, its beams miss this world: the air never flashes (a beacon on a starry sky)");
+}
+
 static void TestTheAirOfTheHome()
 {
 	Check(SunSums::AirOfTheHome(0, false) == -1, "a home that says no air keeps the level's own: the sky of today");
@@ -2633,6 +2915,7 @@ int main()
 	TestEveryArcNamesAStar();
 	TestTheShowPairsEachStar();
 	TestHowBigAStarLooks();
+	TestTheDiscsEdges();
 	TestTheWidthsAreTheRealOnes();
 	TestDiscDrawnByTheRoot();
 	TestTheWidestShadowEdge();
@@ -2660,12 +2943,17 @@ int main()
 	TestTheSkyWithNoNumber();
 	TestThePulsarsWords();
 	TestTheNumbersInWords();
+	TestTheHaloFollowsTheFog();
 	TestTheSunsWords();
 	TestTheSunsPlace();
 	TestTheColoursWords();
 	TestTheClocksWords();
 	TestTheAirOfTheHome();
 	TestTheSkyReadsTheAirInUse();
+	TestTheBodysFace();
+	TestTheLonePulsarsFlash();
+	TestTheCloudsUnderAHole();
+	TestTheCloudsInAnEclipse();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
 	return (checksFailed == 0) ? 0 : 1;

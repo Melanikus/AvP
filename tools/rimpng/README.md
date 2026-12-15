@@ -28,6 +28,14 @@ The program lands in `AvP-test-out\rimpng\<this copy's folder name>` next to the
 
 It tells you what's wrong if it can't use a file, and it won't write a map the game would refuse.
 
+**Turn a picture into a planet's or a moon's picture** (see below):
+
+    rimpng toplanet <picture.png> <name.dds> [--width N]
+
+**Turn a picture into the sky's cloud picture** (grey on black, square; its edges are joined so it tiles without a seam; 128 x 128 unless asked, and AvPx's own is 256; see sky_maker.h). The game draws it from graphics/AvPx/sky/clouds.rim:
+
+    rimpng tosky <picture.png> <clouds.rim> [--side N]
+
 ## What the game reads, and where
 
 Put the map beside the picture it belongs to, with the ending added to its name, loose in the game's folder:
@@ -73,6 +81,22 @@ Look along a wall at a slant: the carving shows least when you look straight at 
 
 If the game doesn't use a map, `avp_log.txt` says why, in a line that starts `texture relief:`. The log is overwritten every time the game starts, so copy it first.
 
+## A planet's or a moon's picture
+
+A level's star system can give each planet and moon a picture name. The game looks for that body's picture as `graphics/AvPx/planets/<name>.dds`, loose in the game's folder, and nowhere else.
+
+**The game wraps the picture round the body's ball,** as the level editor's Sky Map does, and lights it as a ball: the side facing its star lit, the other dark, the rim dimmer. So the picture is a map of the whole body: longitude across, from 180 degrees west at the left edge round to 180 east at the right, where the two edges meet, and latitude down, the north pole along the top and the south pole along the bottom. A map of a whole world is laid out that way, and it is twice as wide as it is high. The game turns it with the body's day, round its spin axis.
+
+- The name is 1 to 31 of a-z, 0-9 and -, and the file is the name with `.dds` after it, such as `rust-moon.dds`. `toplanet` won't write a file named anything else, because the game would never look for it. Windows' device names (`con`, `nul`, `com1` and so on) can't be names.
+- The picture is twice as wide as high, a power of two across, from 4 x 2 to 2048 x 1024. `--width N` makes one N across and N/2 down from any picture, shrinking or stretching it.
+- It's written as DXT5 with all its smaller copies, which is what the game reads: about 2.8 MB at 2048 x 1024. `toplanet` reads what it made back with the game's own check, every pixel of every copy, and says how far packing moved any colour of the full-size copy. The smaller copies are seen only from far off, and DXT5 can move their colours further: a block of 4 x 4 in them covers more of the picture than its two colours can follow.
+- The PNG can be up to 8192 on a side, at 8 or 16 bits a colour, red, green and blue, with or without alpha, or with a colour list. Alpha isn't used.
+- A level looks for 16 planet pictures at most, which is as many bodies as a star system can have, and reads none longer than 2,796,368 bytes. Each one is looked for once a level.
+
+If the game doesn't use a planet's picture, `avp_log.txt` says why, in a line that starts `planet pictures:`, and the body is drawn in its one colour.
+
 ## How far this has been tested
 
 The checks on a file are the game's own, in `3dc/relief_map_file.h`, and `tests/relief_map_file_test.cpp` and `tests/texture_relief_test.cpp` try to break them. Whether a map looks right on a wall is something only the game can show.
+
+A planet's picture has its checks in `3dc/planet_picture_file.h`, and `tests/planet_picture_test.cpp` tries to break them and the game's reader. The PNG reader has `tests/png_read_test.cpp`: a file for every reason it refuses one, and thousands of damaged ones.

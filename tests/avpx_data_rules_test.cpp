@@ -279,6 +279,13 @@ int main()
 		f = AvPxRules::Walk(system.data(), (int)system.size());
 		Check(f.size() == 1 && f[0].kind == 'Y' && f[0].body == system.data() + 12 && f[0].why.empty(), "one AVPXSYST: kind Y, its body after the heading");
 
+		// a ship in the sky (ship_record.h, read by projload.cpp's TakeShip; added 2026-12-14 for the AvP port): the same, and one record a ship, never
+		// unpacked, whatever its version says
+		std::vector<char> const ship = Chunk("AVPXSHIP", goodRain);
+
+		f = AvPxRules::Walk(ship.data(), (int)ship.size());
+		Check(f.size() == 1 && f[0].kind == 'H' && f[0].body == ship.data() + 12 && f[0].why.empty(), "one AVPXSHIP: kind H, its body after the heading");
+
 		char const odd[8] = { 'A', 'V', 'P', 'X', (char)0x01, 'W', (char)0xFF, 'R' };
 		std::vector<char> const hostileName = Chunk(odd, goodRain);
 
@@ -1058,6 +1065,50 @@ int main()
 		Says(AvPxRules::RainObjectWhy(r, true, true, "roomy", 50), "object #7 is \"roomy\", not \"room\" (renamed?)", "renamed");
 		Says(AvPxRules::RainObjectWhy(r, true, true, longName, 50), "object #7 is \"" + std::string(50, 'L') + "\", not \"room\" (renamed?)",
 		     "an object's name with no NUL in its field: read to the field's end, never past it");
+
+		// ONE NUMBER, MORE THAN ONE OBJECT (2026-12-12): a record's object is found by its number, its kind and its name. The red: the community's
+		// BreakoutB, where another object listed first (most often a placed one) has the number of the room after it, so 131 of its 136 rain records
+		// were left out
+		{
+			std::string why = "left over";
+			auto One = [](bool rightKind, char const *name)
+			{
+				AvPxRules::NumberedObject one;
+
+				one.rightKind = rightKind;
+				one.name = name;
+				one.nameBytes = 50;
+				return one;
+			};
+
+			Check(AvPxRules::ObjectForRecord({}, 7, "room", "modules", &why) == -1 && why.empty(), "no object with the number: none, and no words of its own");
+			Check(AvPxRules::ObjectForRecord({ One(false, "chair06"), One(true, "room") }, 7, "room", "modules", &why) == 1 && why.empty(),
+			      "A PLACED OBJECT FIRST, THEN THE ROOM WITH ITS NUMBER: the room (BreakoutB's red)");
+			Check(AvPxRules::ObjectForRecord({ One(true, "room"), One(false, "chair06") }, 7, "room", "modules", &why) == 0 && why.empty(),
+			      "the room first, then a placed object: the room");
+			Check(AvPxRules::ObjectForRecord({ One(false, "chair06"), One(false, "room") }, 7, "room", "modules", &why) == 0 && why.empty(),
+			      "none of the kind: the first, so the record's own words say what it is not");
+			Check(AvPxRules::ObjectForRecord({ One(false, "room"), One(true, "roomy") }, 7, "room", "modules", &why) == 1 && why.empty(),
+			      "the only one of the kind, renamed: it, so the record's own words say renamed (a placed object with the name is never taken)");
+			Check(AvPxRules::ObjectForRecord({ One(true, "hall"), One(false, "room"), One(true, "room") }, 7, "room", "modules", &why) == 2 && why.empty(),
+			      "two of the kind: the one with the record's name");
+			Check(AvPxRules::ObjectForRecord({ One(true, "hall"), One(true, "hall2") }, 7, "room", "modules", &why) == -1, "two of the kind, neither named: none");
+			Says(why, "2 modules are numbered #7, and none of them is named \"room\"", "its words");
+			Check(AvPxRules::ObjectForRecord({ One(true, "room"), One(false, "x"), One(true, "room") }, 7, "room", "modules", &why) == -1,
+			      "two of the kind with the record's name: none, never guessed");
+			Says(why, "2 modules are numbered #7, and 2 of them are named \"room\"", "its words");
+
+			char longName[50];
+			std::string const fifty(50, 'L');
+
+			memset(longName, 'L', sizeof(longName));
+			Check(AvPxRules::ObjectForRecord({ One(true, longName), One(true, "room") }, 7, "room", "modules", &why) == 1 && why.empty(),
+			      "a name field with no NUL: read to the field's end, never past it");
+			Check(AvPxRules::ObjectForRecord({ One(true, longName), One(true, "room") }, 7, fifty, "modules", &why) == 0 && why.empty(),
+			      "a name filling its whole field matches the record's name of that length");
+			Check(AvPxRules::ObjectForRecord({ One(true, nullptr), One(true, "room") }, 7, "room", "modules", &why) == 1 && why.empty(),
+			      "an object with no name field is never the one named");
+		}
 
 		Says(AvPxRules::RainBoxWhy(r, false, Box(0, 0, 0, 1, 1, 1)), "module #7 \"room\" has no module of its own in the game", "no module in the game");
 		Says(AvPxRules::RainBoxWhy(r, true, Box(0, 0, 0, far + 1, 1, 1)), "module #7 \"room\"'s box goes past +-16777216", "a box past 2^24");

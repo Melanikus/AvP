@@ -59,3 +59,92 @@ float3 BodyLook(float2 onDisc, float fromMiddle, float inside)
 
     return light;
 }
+
+// THE AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port; the ask of that day, as the team's lead relayed it: "I want the moon's
+// textures affected by the atmosphere", "let's use a tiled cloud texture just to give it some texture", and "use the textures for the intensity
+// of the atmospheres but not a full alpha ... the alpha doesn't mean "0/show surface" means cleared sky like we see from game"). Three layers on
+// a planet's or a moon's face, each already lit as the ball is (shade: how much light this spot gets, as BodyLook lights it):
+// 1. THE GROUND: ground, its picture or its colour, lit.
+// 2. THE CLEAR SKY over it: looking down through the air from space, as the game's own sums look up through it (sun_light.h LeftByTheAir):
+//    one thickness of the air takes airLoss.rgb of red, green and blue, and its haze lets airLoss.w through (the air's raysKept), more air
+//    toward the rim (a thickness of 1 over toEye). What the air takes away is made up by the air's own clear sky, airClear.rgb (the air's
+//    day sky, or the record's tint). So a thin air shows the ground; a hazy or thick one hides it.
+// 3. THE CLOUDS on top: cloud (0 to 1, from the clouds' picture) of cloudColour; where it is 0, the clear sky of 2, never the bare ground.
+// airClear.w 1 for a body with an air; 0 gives back the ground as it is. Ours, picked for the look: the thickness held to at most kAirMostThick
+// at the very rim, so the sum stays a number
+static const float kAirMostThick = 20.0f;
+
+float3 BodyUnderAir(float3 ground, float shade, float toEye, float cloud, float4 airClear, float4 airLoss, float3 cloudColour)
+{
+    float  thick = min(1.0f / max(toEye, 0.0001f), kAirMostThick);
+    float3 left  = exp(-airLoss.rgb * thick) * pow(saturate(airLoss.w), thick);
+    float3 clear = ground * left + airClear.rgb * shade * (1.0f - left);
+    float3 over  = lerp(clear, cloudColour * shade, saturate(cloud));
+
+    return lerp(ground, over, step(0.5f, airClear.w));
+}
+
+// A PICTURE WRAPPED ROUND IT, ITS AIR, ITS CLOUDS AND ITS HAZE'S HALO, on a planet's or a moon's ball (moved here from the editor's editorBall.psh
+// on 2026-12-14 for the AvP port, unchanged but for its numbers coming as arguments, so the game's sky wears what the editor's Sky Map shows;
+// relayed that day: "To see the images of the planets from the preview"). look: the body's own look here (BodyLook). airOn 1 where its air is
+// drawn over it, haloOn 1 where its halo may be drawn (the editor draws its disc and its halo in two parts; the sky's pass both at once).
+// The numbers, each 0 for none: wrapMiddle and wrapEast the ways its picture's middle column and a quarter turn east of it face, on its face
+// (.w of the first 1 when it has a picture on bodyWrap); airClear its air's clear sky's colour (.w 1 for an air); airLoss what one thickness
+// of the air takes and (.w) what its haze lets through; clouds their colour (.w 1 with a clouds' picture on cloudWrap); airMore.x how far
+// its clouds have gone round east, airMore.y how bright its haze's halo is; haloLook its halo's colour (.rgb) and how far it reaches, in its
+// radii (.w, over 1 for a halo). The pictures: longitude across from -180 degrees at the left edge, the north pole at the top, read WRAP
+// across and CLAMP down.
+// ITS HALO (2026-12-14; relayed that day: "if the air is foggy like we see from the ground add the slightest foggy halo", then "our shader
+// creates actual fog right, that should be scaled down and reflect on the planets"): the air's own fog, as the ground's haze is, scaled down
+// to its ball: its colour, its reach and its brightness from the air's thickness (sun_light.h SunSums::HaloLookOf, THE HALO OF ITS AIR)
+
+float3 BodyWears(float3 look, float2 onDisc, float fromMiddle, float inside, float airOn, float haloOn, float4 wrapMiddle, float4 wrapEast,
+    sampler2D bodyWrap, sampler2D cloudWrap, float4 airClear, float4 airLoss, float4 clouds, float4 airMore, float4 haloLook)
+{
+    // A PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port): a planet or a moon that wears one shows its picture at the
+    // place on the ball this pixel sees, instead of its colour (and a giant's bands), lit as BodyLook lights a ball: the side facing its
+    // star lit, the line between soft, the rim dimmer. Its latitude is from its axis (BodyAxis), its longitude from its picture's middle
+    // column, which the host turns with its spin. The steps across the screen are worked out for every pixel, outside any branch, and the
+    // smaller of the two ways of counting the column is kept, so the seam where the picture's two edges meet draws no line
+    float  toEye    = sqrt(saturate(1.0f - fromMiddle * fromMiddle));
+    float3 spot     = float3(onDisc.x, -onDisc.y, toEye);
+    float  sunward  = dot(spot, BodyLight.xyz);
+    float  lit      = BodyLight.w + (1.0f - BodyLight.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, sunward);
+    float3 middle   = wrapMiddle.xyz / max(length(wrapMiddle.xyz), 0.0001f);
+    float3 east     = wrapEast.xyz / max(length(wrapEast.xyz), 0.0001f);
+    float3 north    = BodyAxis.xyz / max(length(BodyAxis.xyz), 0.0001f);
+    float  turnedTo = atan2(dot(spot, east), dot(spot, middle));
+    float2 at       = float2(turnedTo / 6.2831853f + 0.5f, 0.5f - asin(clamp(dot(spot, north), -1.0f, 1.0f)) / 3.1415927f);
+    float2 atToo    = float2(frac(at.x + 0.5f), at.y);
+    float2 stepX    = ddx(at);
+    float2 stepY    = ddy(at);
+    float2 stepXToo = ddx(atToo);
+    float2 stepYToo = ddy(atToo);
+
+    stepX.x = (abs(stepX.x) < abs(stepXToo.x)) ? stepX.x : stepXToo.x;
+    stepY.x = (abs(stepY.x) < abs(stepYToo.x)) ? stepY.x : stepYToo.x;
+
+    float  shade   = BodyAcross.w * lit * (1.0f - kRimDimmer + kRimDimmer * toEye) * inside;
+    float3 picture = tex2Dgrad(bodyWrap, at, stepX, stepY).rgb * shade;
+    float  wears   = step(0.5f, wrapMiddle.w) * (1.0f - BodyUp.w);
+
+    float3 colour = lerp(look, picture, wears);
+
+    // THE AIR SEEN FROM SPACE (skyBodyLook.fxh; added 2026-12-14): a planet or a moon with an air (airClear.w), over its picture or its colour, its
+    // clouds read where its picture is (the same longitude and latitude, so they go round with it). One with no clouds' picture has its clear
+    // sky alone. A star's BodyUp.w is 1: none
+    // its WIND (added 2026-12-14): the clouds read airMore.x of a round west of here, so what was there has blown east to here. The picture
+    // wraps round (the host reads it WRAP across), and the steps are the same, so the seam still draws no line
+    float  cloud   = tex2Dgrad(cloudWrap, float2(at.x - airMore.x, at.y), stepX, stepY).r * step(0.5f, clouds.w);
+    float4 air     = float4(airClear.rgb, airClear.w * (1.0f - BodyUp.w) * airOn);
+
+    colour = BodyUnderAir(colour, shade, toEye, cloud, air, airLoss, clouds.rgb);
+
+    // ITS HALO (above): outside the disc only, in the glow part, fading to nothing at its reach (haloLook.w), lit as the rim below it is
+    float  past    = saturate((fromMiddle - 1.0f) / max(haloLook.w - 1.0f, 0.0001f));
+    float3 rim     = float3(onDisc.x, -onDisc.y, 0.0f) / max(fromMiddle, 0.0001f);
+    float  rimLit  = BodyLight.w + (1.0f - BodyLight.w) * smoothstep(-0.5f * kLineSoft, kLineSoft, dot(rim, BodyLight.xyz));
+    float  halo    = airMore.y * (1.0f - past) * (1.0f - past) * (1.0f - inside) * haloOn * (1.0f - BodyUp.w) * step(0.5f, airClear.w) * step(1.0001f, haloLook.w);
+
+    return colour + haloLook.rgb * BodyAcross.w * rimLit * halo;
+}

@@ -157,7 +157,7 @@ int main()
 	Check(CountOf(ReadSourceFile("3dc/one_pixel_picture.cpp"), "device->CreateTexture(1, 1,") == 1, "and the fourth, the two pictures of 1 x 1, made by MakeOnePixelPicture");
 
 	std::string const manager = ReadSourceFile("3dc/TextureManager.cpp");
-	std::string const fromRim = FunctionBody(manager, "texID_t Tex_CreateFromRIM(");
+	std::string const fromRim = FunctionBody(manager, "static texID_t CreateFromRIM(");   // the body Tex_CreateFromRIM and Tex_CreateFromRIMAt share (2026-12-14)
 	char const *const fromRimOrder[] = { "R_CreateTexture(width, height, bitsPerPixel, usage, newTexture)", "return MISSING_TEXTURE", "R_LockTexture(", "R_ReleaseTexture(newTexture)", "return MISSING_TEXTURE", ".Decode(dest, pitch)" };
 	Check(InOrder(fromRim, fromRimOrder, 6), "a picture stops if there's no texture, and lets go of the texture if it can't get at its memory, before anything is written");
 

@@ -33,6 +33,7 @@
 #include "view_settings.h"
 #include "logString.h"
 #include "avpx_data.h"   // AvPx's stock water pictures, made here beside the stock water's own (Frost, 2026-11-29)
+#include "planet_picture.h"   // AvPxPictures_Where: our clouds' picture, the game's folder's copy or the editor's own
 
 extern void D3D_RenderHUDString_Centred(char *stringPtr, uint32_t centreX, uint32_t y, uint32_t colour);
 extern void D3D_RenderHUDNumber_Centred(uint32_t number, uint32_t x, uint32_t y, uint32_t colour);
@@ -78,6 +79,25 @@ texID_t SpecialFXImageNumber;
 texID_t SmokyImageNumber;
 texID_t ChromeImageNumber;
 texID_t CloudyImageNumber;
+texID_t SkyCloudsImageNumber = MISSING_TEXTURE;
+static bool skyCloudsAreEditorsOwn = false;   // ours was read from the editor's own copy (THE SECOND FOLDER, planet_picture.h)
+
+texID_t SkyCloudsPicture()
+{
+	return (SkyCloudsImageNumber != MISSING_TEXTURE) ? SkyCloudsImageNumber : CloudyImageNumber;
+}
+
+char const *SkyClouds_From()
+{
+	static std::string const editorsOwn = std::string(kSkyCloudsFile) + kAvPxPicturesEditorsOwn;
+
+	if (SkyCloudsImageNumber != MISSING_TEXTURE)
+	{
+		return skyCloudsAreEditorsOwn ? editorsOwn.c_str() : kSkyCloudsFile;
+	}
+
+	return (CloudyImageNumber != MISSING_TEXTURE) ? "graphics/Common/cloudy.RIM" : "none";
+}
 texID_t BurningImageNumber;
 texID_t HUDFontsImageNumber;
 texID_t PredatorVisionChangeImageNumber;
@@ -345,6 +365,14 @@ void LoadCommonTextures(void)
 	HUDFontsImageNumber  = Tex_CreateFromRIM("graphics/Common/HUDfonts.RIM");
 	SpecialFXImageNumber = Tex_CreateFromRIM("graphics/Common/partclfx.RIM", kEffectsSheetCell);
 	CloudyImageNumber    = Tex_CreateFromRIM("graphics/Common/cloudy.RIM");
+	// THE SKY'S CLOUDS (d3d_hud.h): ours, the game's folder's copy, else the editor's own (THE SECOND FOLDER, planet_picture.h)
+	{
+		AvPxPictureFile const clouds = AvPxPictures_Where(kSkyCloudsFile);
+		// opened by its path (the editor's copy is a whole one), named and said by our own name: the log never holds the editor's folder
+		std::string const said = std::string(kSkyCloudsFile) + (clouds.editorsOwn ? kAvPxPicturesEditorsOwn : "");
+		SkyCloudsImageNumber = Tex_CreateFromRIMAt(clouds.path, kSkyCloudsFile, said);
+		skyCloudsAreEditorsOwn = clouds.editorsOwn;
+	}
 	BurningImageNumber   = Tex_CreateFromRIM("graphics/Common/burn.RIM");
 
 	if (!strcmp(LevelName,"invasion_a"))

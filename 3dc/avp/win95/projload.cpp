@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-14 for the AvP port:
+//   a level's ships in the sky (AVPXSHIP, 3dc/ship_record.h) are read, held to the level's limits and to their star system, and kept for the
+//   sky's drawing (AvPxData_Ships)
 // Modified 2026-12-12 for the AvP port:
 //   the note on IsARealAIModule says how the reader now treats a slave whose master isn't a master (R-RIF-2)
 //   a placed object's place from its parent, at the level's scale, is held as every place the level gives is (ScaledWithin, level_scale.h)
@@ -85,6 +88,7 @@
 #include <math.h>
 #include "chunk_waypoint.hpp"
 #include "texture_relief.h"
+#include "planet_picture.h"
 #include "level_log.h"   // the cap on what one file makes the game's log say (FileLogCapHeld)
 #include "view_switches.h"
 #include "hierarchy_chunk.hpp"
@@ -3029,6 +3033,7 @@ texID_t load_rif_bitmap(char const * fname, BMPN_Flags flags)
 void release_rif_bitmaps()
 {
 	textureRelief.ReleaseAll();
+	planetPictures.ReleaseAll();
 
 	for (size_t i = 0; i < ingameTextureList.size(); i++)
 	{
@@ -3040,6 +3045,8 @@ void release_rif_bitmaps()
 	Tex_Release(SmokyImageNumber);
 	Tex_Release(ChromeImageNumber);
 	Tex_Release(CloudyImageNumber);
+	Tex_Release(SkyCloudsImageNumber);
+	SkyCloudsImageNumber = MISSING_TEXTURE;
 	Tex_Release(BurningImageNumber);
 	Tex_Release(HUDFontsImageNumber);
 	Tex_Release(PredatorVisionChangeImageNumber);
@@ -4090,6 +4097,66 @@ namespace
 		return LevelImage(texture.c_str());
 	}
 
+	// THE KINDS OF OBJECT A RECORD NAMES (added 2026-12-12 for the AvP port), each as the game makes it: the tests TakeRain, TakeRide and
+	// TakeParent always made, moved here so a record's object is chosen by the same test it is then checked with.
+	// A module made as one by this load: the module flag set, the placed-object flag clear, and copy_rif_data's own number for it
+	bool IsModuleOfThisLoad(Object_Chunk *object)
+	{
+		Object_Header_Chunk *const header = object->get_header();
+		int const flags = header ? header->flags : 0;
+
+		return (flags & OBJECT_FLAG_MODULE_OBJECT) && !(flags & OBJECT_FLAG_PLACED_OBJECT) && object->program_object_index >= 0;
+	}
+
+	// A placed object that isn't a module
+	bool IsPlacedObject(Object_Chunk *object)
+	{
+		Object_Header_Chunk *const header = object->get_header();
+		int const flags = header ? header->flags : 0;
+
+		return (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT);
+	}
+
+	// A track object as the game makes one: a placed object, not a module, with a track and a track object's strategy (object_setup.cpp
+	// deal_with_placed_object: OBJPRJDT > AVPSTRAT, kinds 72 and 80 go to add_trackobject)
+	bool IsTrackObject(Object_Chunk *object)
+	{
+		Chunk *const project = object->lookup_single_child("OBJPRJDT");
+		Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
+		AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
+
+		return IsPlacedObject(object) && object->lookup_single_child("OBJTRAK2") && kind && (kind->StrategyType == StratTrack || kind->StrategyType == StratTrackDestruct);
+	}
+
+	// The object a record names, in the level's own list: of the objects with its number (more than one object can have it), the one of the
+	// kind the record wants, and of two or more of that kind, the one with the record's name (AvPxRules::ObjectForRecord). 0 when the level has
+	// no object with that number, or, with *why saying so, when the name can't tell which one is meant
+	Object_Chunk *ObjectForRecord(RIFFHANDLE level, int index, std::string const &name, bool (*isKind)(Object_Chunk *), char const *kinds, std::string *why)
+	{
+		List<Object_Chunk *> objects;
+		level->fc->list_objects(&objects);
+		std::vector<Object_Chunk *> numbered;
+		std::vector<AvPxRules::NumberedObject> seen;
+
+		for (LIF<Object_Chunk *> each(&objects); !each.done(); each.next())
+		{
+			if (each()->object_data.index_num == index)
+			{
+				AvPxRules::NumberedObject one;
+
+				one.rightKind = isKind(each());
+				one.name = each()->object_data.o_name;
+				one.nameBytes = OBJECT_NAME_BYTES;
+				numbered.push_back(each());
+				seen.push_back(one);
+			}
+		}
+
+		int const at = AvPxRules::ObjectForRecord(seen, index, name, kinds, why);
+
+		return at >= 0 ? numbered[at] : 0;
+	}
+
 	// An AVPXRAIN record: one module that rains, kept in AvPxRainModules when every check passes. Its drops are shared out once every
 	// record is read (AvPxData_ReadLevel). The checks are avpx_data_rules.h's; the level's objects and modules are looked at here
 	void TakeRain(RIFFHANDLE level, char const *file, int record, int version, char const *body, int bytes)
@@ -4111,23 +4178,16 @@ namespace
 			return;
 		}
 
-		// The object with that index, in the level's own list
-		List<Object_Chunk *> objects;
-		level->fc->list_objects(&objects);
-		Object_Chunk *object = 0;
+		// The module with that index and the record's name, in the level's own list (a placed object may have the same number)
+		Object_Chunk *const object = ObjectForRecord(level, rain.index, rain.name, IsModuleOfThisLoad, "modules", &why);
 
-		for (LIF<Object_Chunk *> each(&objects); !each.done() && !object; each.next())
+		if (!why.empty())
 		{
-			if (each()->object_data.index_num == rain.index)
-			{
-				object = each();
-			}
+			LeftOut(file, record, what, why);
+			return;
 		}
 
-		// A module, made as one by this load: the module flag set, the placed-object flag clear, and copy_rif_data's own number for it
-		Object_Header_Chunk *const header = object ? object->get_header() : 0;
-		int const flags = header ? header->flags : 0;
-		bool const isModule = object && (flags & OBJECT_FLAG_MODULE_OBJECT) && !(flags & OBJECT_FLAG_PLACED_OBJECT) && object->program_object_index >= 0;
+		bool const isModule = object && IsModuleOfThisLoad(object);
 
 		why = AvPxRules::RainObjectWhy(rain, object != 0, isModule, object ? object->object_data.o_name : "", OBJECT_NAME_BYTES);
 
@@ -4225,28 +4285,16 @@ namespace
 			return;
 		}
 
-		// The object with that index, in the level's own list
-		List<Object_Chunk *> objects;
-		level->fc->list_objects(&objects);
-		Object_Chunk *object = 0;
+		// The track object with that index and the record's name, in the level's own list (another object may have the same number)
+		Object_Chunk *const object = ObjectForRecord(level, ride.index, ride.name, IsTrackObject, "track objects", &why);
 
-		for (LIF<Object_Chunk *> each(&objects); !each.done() && !object; each.next())
+		if (!why.empty())
 		{
-			if (each()->object_data.index_num == ride.index)
-			{
-				object = each();
-			}
+			LeftOut(file, record, what, why);
+			return;
 		}
 
-		// A track object as the game makes one: a placed object, not a module, with a track and a track object's strategy (object_setup.cpp
-		// deal_with_placed_object: OBJPRJDT > AVPSTRAT, kinds 72 and 80 go to add_trackobject)
-		Object_Header_Chunk *const header = object ? object->get_header() : 0;
-		int const flags = header ? header->flags : 0;
-		Chunk *const project = object ? object->lookup_single_child("OBJPRJDT") : 0;
-		Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
-		AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
-		bool const isTrackObject = object && (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT)
-		                           && object->lookup_single_child("OBJTRAK2") && kind && (kind->StrategyType == StratTrack || kind->StrategyType == StratTrackDestruct);
+		bool const isTrackObject = object && IsTrackObject(object);
 		TRACK_OBJECT_TOOLS_TEMPLATE *const made = isTrackObject
 		                                          ? (TRACK_OBJECT_TOOLS_TEMPLATE *)BehaviourList_Data(object->object_data.ID, I_BehaviourTrackObject) : 0;
 
@@ -4316,23 +4364,6 @@ namespace
 	};
 
 	std::vector<ParentKept> parentsKept;
-
-	// The object with that index in the level's own list; 0 for none
-	Object_Chunk *ObjectWithIndex(RIFFHANDLE level, int index)
-	{
-		List<Object_Chunk *> objects;
-		level->fc->list_objects(&objects);
-
-		for (LIF<Object_Chunk *> each(&objects); !each.done(); each.next())
-		{
-			if (each()->object_data.index_num == index)
-			{
-				return each();
-			}
-		}
-
-		return 0;
-	}
 
 	// The level's placed sound with that name (SPECLOBJ's SOUNDOB2 chunks, as setup_sounds reads them; the first, if two share it); 0 for none. A
 	// SOUNDOB2 the loader couldn't read as a sound is kept as plain bytes, and is never taken for one
@@ -4469,13 +4500,11 @@ namespace
 		}
 		else
 		{
-			Object_Chunk *const child = ObjectWithIndex(level, link.childIndex);
-			Object_Header_Chunk *const header = child ? child->get_header() : 0;
-			int const flags = header ? header->flags : 0;
-			bool const placed = (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT);
+			Object_Chunk *const child = ObjectForRecord(level, link.childIndex, link.childName, IsPlacedObject, "placed objects", &why);
 
-			why = AvPxRules::ParentEndWhy("its child", link.childIndex, link.childName, child != 0, child ? child->object_data.o_name : 0,
-			                              OBJECT_NAME_BYTES, placed, "a placed object (a module never follows)");
+			why = !why.empty() ? "its child, " + why
+			                   : AvPxRules::ParentEndWhy("its child", link.childIndex, link.childName, child != 0, child ? child->object_data.o_name : 0,
+			                                             OBJECT_NAME_BYTES, child && IsPlacedObject(child), "a placed object (a module never follows)");
 
 			if (child)
 			{
@@ -4497,21 +4526,17 @@ namespace
 		}
 
 		// the parent: a track object as the game makes one (TakeRide's test), and made
-		Object_Chunk *const parent = kept.none ? 0 : ObjectWithIndex(level, link.parentIndex);
-		Object_Header_Chunk *const header = parent ? parent->get_header() : 0;
-		int const flags = header ? header->flags : 0;
-		Chunk *const project = parent ? parent->lookup_single_child("OBJPRJDT") : 0;
-		Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
-		AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
-		bool const isTrackObject = parent && (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT)
-		                           && parent->lookup_single_child("OBJTRAK2") && kind && (kind->StrategyType == StratTrack || kind->StrategyType == StratTrackDestruct);
+		Object_Chunk *const parent = kept.none ? 0 : ObjectForRecord(level, link.parentIndex, link.parentName, IsTrackObject, "track objects", &why);
+		bool const isTrackObject = parent && IsTrackObject(parent);
 		TRACK_OBJECT_TOOLS_TEMPLATE *const made = isTrackObject
 		                                          ? (TRACK_OBJECT_TOOLS_TEMPLATE *)BehaviourList_Data(parent->object_data.ID, I_BehaviourTrackObject) : 0;
 
 		if (!kept.none)
 		{
-			why = AvPxRules::ParentEndWhy("its parent", link.parentIndex, link.parentName, parent != 0, parent ? parent->object_data.o_name : 0,
-			                              OBJECT_NAME_BYTES, made && made->track, "a track object the game made (strategy 72 or 80, with a track it could set up)");
+			why = !why.empty() ? "its parent, " + why
+			                   : AvPxRules::ParentEndWhy("its parent", link.parentIndex, link.parentName, parent != 0, parent ? parent->object_data.o_name : 0,
+			                                             OBJECT_NAME_BYTES, made && made->track,
+			                                             "a track object the game made (strategy 72 or 80, with a track it could set up)");
 
 			if (!why.empty())
 			{
@@ -4951,7 +4976,7 @@ static void TakeSystem(char const *file, int record, char const *body, int bytes
 		readFrom = reinterpret_cast<char const *>(updated);
 		readBytes = updating.bytes;
 		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): layout " + std::to_string(updating.fromLayout)
-				  + ", updated to layout 3 as it is read");
+				  + ", updated to layout " + std::to_string(StarSystem::kLayout) + " as it is read");
 	}
 
 	StarSystem::Reading const reading = StarSystem::Read(readFrom, readBytes, &levelSystem);
@@ -5078,6 +5103,107 @@ static void PutOnTheLevelsSystem(char const *file)
 	}
 }
 
+// A LEVEL'S SHIPS IN THE SKY (ship_record.h; added 2026-12-14 for the AvP port): each AVPXSHIP record, as ShipRecord::Read gave it,
+// kept within the level's limits; then, once the star system is on, each ship held to the body it orbits
+static std::vector<ShipRecord::Ship> levelShips;
+static std::vector<int> levelShipRecords;   // each kept ship's record number, for the log
+static long long levelShipBytes = 0, levelShipTriangles = 0;
+static char const *const kShipWhat = "AVPXSHIP, a ship in the sky";
+
+static void ForgetTheShips()
+{
+	std::vector<ShipRecord::Ship>().swap(levelShips);
+	levelShipRecords.clear();
+	levelShipBytes = 0;
+	levelShipTriangles = 0;
+	SunLight_ShipsChanged();   // the card's copy goes too (only here and at a read again: putting the system on again keeps it)
+}
+
+// An AVPXSHIP record: read by ShipRecord::Read alone, which takes its bytes as hostile; a ship past the level's limits is left out
+static void TakeShip(char const *file, int record, char const *body, int bytes)
+{
+	if ((int)levelShips.size() >= ShipRecord::kMostShips)
+	{
+		LeftOut(file, record, kShipWhat, "a level has at most " + std::to_string(ShipRecord::kMostShips) + " ships in its sky");
+		return;
+	}
+
+	ShipRecord::Ship ship = {};
+	ShipRecord::Reading const reading = ShipRecord::Read(body, bytes, &ship);
+
+	if (!reading.read)
+	{
+		LeftOut(file, record, kShipWhat, reading.why);
+		return;
+	}
+
+	long long const triangles = (long long)ship.corners.size() / 3;
+
+	if (levelShipBytes + bytes > ShipRecord::kMostAllBytes || levelShipTriangles + triangles > ShipRecord::kMostAllTriangles)
+	{
+		LeftOut(file, record, kShipWhat, "with it the level's ships would be past " + std::to_string(ShipRecord::kMostAllBytes) + " bytes or "
+			+ std::to_string(ShipRecord::kMostAllTriangles) + " triangles together");
+		return;
+	}
+
+	levelShipBytes += bytes;
+	levelShipTriangles += triangles;
+	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + kShipWhat + "): read, \"" + ship.name + "\", "
+		+ std::to_string(ship.points.size() / 3) + " points, " + std::to_string(triangles) + " triangles, picture " + std::to_string(ship.width)
+		+ " x " + std::to_string(ship.height));
+	// ONE HOME SHIP AT MOST (ship_record.h HomeIndex): a second ship marked as the home is read as not the home, and the log says so
+	if (ship.home == 1 && ShipRecord::HomeIndex(levelShips) >= 0)
+	{
+		ship.home = 0;
+		LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + kShipWhat + "): \"" + ship.name + "\" is marked as the home, but another ship is: read as not the home");
+	}
+
+	levelShips.push_back(std::move(ship));
+	levelShipRecords.push_back(record);
+}
+
+// Each ship held to the body it orbits, after the star system is on (PutOnTheLevelsSystem): one that no longer fits it is left out. The system
+// is the one the ships are held to: the load's own, or (the level editor's read again of the ships) the one the sky holds, which the editor may
+// have built itself; null for none
+static void CheckTheShips(char const *file, StarSystem::System const *system)
+{
+	for (size_t i = 0; i < levelShips.size(); )
+	{
+		ShipRecord::Ship const &ship = levelShips[i];
+		std::string why;
+
+		if (!system)
+		{
+			why = "the level has no star system for it to be in";
+		}
+		else if (ship.parent >= system->count || !system->bodies[ship.parent].used
+			|| strncmp(system->bodies[ship.parent].name, ship.parentName, StarSystem::kNameBytes) != 0)
+		{
+			why = std::string("the body it orbits, \"") + ship.parentName + "\", isn't at its place in the star system";
+		}
+		else if ((double)ship.closestKm <= (double)system->bodies[ship.parent].sizeKm / 2.0 + ShipRecord::RadiusMm(ship) / 1000000.0)
+		{
+			why = "its orbit doesn't clear the body it goes round";
+		}
+
+		if (why.empty())
+		{
+			LogString("AvPx data, " + std::string(file) + ": the ship \"" + ship.name + "\" goes round \"" + ship.parentName + "\"");
+			i++;
+			continue;
+		}
+
+		LeftOut(file, levelShipRecords[i], kShipWhat, why);
+		levelShips.erase(levelShips.begin() + (std::ptrdiff_t)i);
+		levelShipRecords.erase(levelShipRecords.begin() + (std::ptrdiff_t)i);
+	}
+}
+
+std::vector<ShipRecord::Ship> const &AvPxData_Ships()
+{
+	return levelShips;
+}
+
 static void ShareTheFallsAndTiles(char const *file, bool withSounds);   // below: the falls' shares and the card's tiles, after the walk
 
 // A LEVEL'S AVPX TABLES FORGOTTEN (avpx_data.h; added 2026-12-06 for the AvP port): at a level's end (Destroy_CurrentEnvironment), before
@@ -5091,6 +5217,7 @@ void AvPxData_ForgetLevel()
 	SunLight_GiveBackSky();
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
 	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
+	ForgetTheShips();          // and its ships (TakeShip reads the next one's)
 	SunLight_SetSystem(0);
 
 	levelPictures.clear();   // the last level's (KeepLevelPictures keeps the next one's)
@@ -5176,6 +5303,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'C': TakeRide(level, file, found.record, found.version, found.body, found.bytes); break;
 				case 'S': TakeSun(file, found.record, found.body, found.bytes); break;
 				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
+				case 'H': TakeShip(file, found.record, found.body, found.bytes); break;
 				case 'P': TakeParent(level, file, found.record, found.item, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
@@ -5281,6 +5409,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	FoldTheLevelsHole(file);
 	PutOnTheLevelsSun(file);
 	PutOnTheLevelsSystem(file);
+	CheckTheShips(file, levelSystemRead ? &levelSystem : nullptr);
 }
 
 // THE WATERFALLS' SHARES AND THE CARD'S TILES, once the water surfaces and the falls are read: at the load (AvPxData_ReadLevel, withSounds true:
@@ -5452,6 +5581,7 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'C': break;   // and so do the track objects that carry riders: the game's objects are made already
 				case 'S': break;   // and the level's own sun is AvPxData_ReadSkyAgain's
 				case 'Y': break;   // and so is its star system
+				case 'H': break;   // and the ships are AvPxData_ReadShipsAgain's (they were said left out here, with no reason, until 2026-12-14)
 				case 'P': break;   // and the Set Parent links stay as the load read them: the game's objects are made already
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
@@ -5472,6 +5602,7 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 	levelSunRead = false;
 	levelSystemRead = false;
 	SunLight_SetSystem(0);
+	ForgetTheShips();
 
 	char const *const file = levelFile.c_str();
 
@@ -5491,6 +5622,10 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 			{
 				TakeSystem(file, found.record, found.body, found.bytes);
 			}
+			else if (found.kind == 'H')
+			{
+				TakeShip(file, found.record, found.body, found.bytes);
+			}
 		}
 	}
 
@@ -5500,6 +5635,36 @@ void AvPxData_ReadSkyAgain(char const *data, int bytes)
 	FoldTheLevelsHole(file);
 	PutOnTheLevelsSun(file);
 	PutOnTheLevelsSystem(file);
+	CheckTheShips(file, levelSystemRead ? &levelSystem : nullptr);
+}
+
+// THE LEVEL EDITOR'S READ AGAIN OF THE LEVEL'S SHIPS (avpx_data.h; added 2026-12-14 for the AvP port): a ship added, turned, sized or taken
+// out on Sky Map changes only its AVPXSHIP record, so only the ships are read again, the sky left running. A record the walk leaves out is
+// said by AvPxData_ReadWaterAgain's walk, so not again here
+void AvPxData_ReadShipsAgain(char const *data, int bytes)
+{
+	ForgetTheShips();
+
+	char const *const file = levelFile.c_str();
+	FileLogCapHeld const capped("reading again the AvPx ships of " + levelFile);
+
+	if (data && bytes > 0)
+	{
+		for (AvPxRules::Found const &found : AvPxRules::Walk(data, bytes))
+		{
+			if (found.kind == 'H')
+			{
+				TakeShip(file, found.record, found.body, found.bytes);
+			}
+		}
+	}
+
+	// held to the system the sky has now, not to the one the load read: a system the editor built (a level that had none, or a changed one) is
+	// on the sky, and its ships were all dropped as having no system until the level was loaded again (found 2026-12-14: Set home on a ship
+	// in a system made from scratch drew the ground's sky until the mode was left and entered again)
+	CheckTheShips(file, SunLight_SystemInUse());
+	SunLight_ShipsChanged();
+	LogString("AvPx data, " + std::string(file) + ", the ships read again for the level editor: " + std::to_string(levelShips.size()));
 }
 
 // A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST (avpx_data.h). Kept after the load's own, in the order added; the first of a name wins, as LevelImage

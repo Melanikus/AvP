@@ -176,6 +176,8 @@
 #include "d3d_render.h"
 #include "pixel_lights.h"
 #include "sun_light.h"
+#include "star_globe.h"    // StarGlobe_Draw: the level editor's views of a level with no star system (D3D_DrawBackdrop)
+#include "star_system.h"   // StarSystem::GlobeSeedOf
 #include "pixel_look.h"
 #include "light_reach.h"
 #include "shadow_reach.h"
@@ -716,6 +718,10 @@ static bool editorMainBoxOn = false;   // R_SetEditorMainViewport: the world is 
 static int editorMainBox[4] = { 0, 0, 0, 0 };
 static bool editorLaterViewThisFrame = false;   // added 2026-12-08 for the AvP port, for the level editor's ground inset: R_EditorClearBox said a view is drawn after the main one this frame (R_EditorLaterViewBox)
 static bool backdropClearedThisFrame = false;   // FillTheBackdrop: the frame's first backdrop cleared the whole window; a later view's clears only its box
+// A VIEW OF THE LEVEL WAS DRAWN THIS FRAME (added 2026-12-14 for the AvP port): every view starts with its backdrop (AvpShowViews calls
+// D3D_DrawBackdrop), so this is set there and cleared as each frame begins. A frame with no view, as the press-any-key screen after a
+// level loads, or a menu page, has no sky, so the sun's pass leaves it alone (SunIsDrawnThisFrame)
+static bool levelViewDrawnThisFrame = false;
 void LampBeams_Forget();
 static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot);
 static void DrawSurfacePicturesForTheLamp();
@@ -790,6 +796,8 @@ static void EarlyFlush_Say()
 }
 static void ToyShadows_Draw();
 static void DrawTheSun();
+static void DrawTheSkyBehindTheEditor();
+static bool TheEditorsSkyIsDue();
 static bool SunIsDrawnThisFrame();
 static bool GunSunIsLitThisFrame();
 static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);
@@ -981,7 +989,9 @@ static bool ExecuteBuffer()
 
 	// With shadows on, a frame's last drawing goes in the order solid polygons, decals, shadows, see-through polygons. Glass has to come
 	// after the shadows, or they'd darken it as if it were part of the wall behind.
-	bool const seeThroughLast = toyFinalFlush && ToyShadowsMode != 0;
+	// The level editor's sky pass (DrawTheSkyBehindTheEditor) goes where the sun's does, so on its frames the glass comes after it too: the 1999
+	// glass lies over the sun and the bodies, as the game draws them
+	bool const seeThroughLast = toyFinalFlush && (ToyShadowsMode != 0 || TheEditorsSkyIsDue());
 
 	// A list drawn early whose walls go into the surface pictures (KeepTheWallsOfAnEarlyDrawing): its see-through polygons are drawn after
 	// them too, as the frame's last drawing's are after its shadows, or a wall behind glass would be left out of the pictures
@@ -1136,6 +1146,7 @@ static bool ExecuteBuffer()
 		}
 
 		DrawTheSun();
+		DrawTheSkyBehindTheEditor();   // the level editor's classic-lit views: the sun and the bodies on the sky (never in the game)
 		DrawTheKeptMarks();   // the level editor's marks under AvPx's lighting, after the lights and the sun (R_SetEditorTintLook): none in the game
 	}
 
@@ -1186,14 +1197,11 @@ static bool ExecuteBuffer()
 	// own) with the drawing that draws slot 0's lines: the frame's last drawing, as before, or the main view's own early drawing when a view is drawn after it; slot 1's
 	// (R_SetEditorWorldTrianglesSlot) with that later view. With no view after the main one the frame's last drawing draws slot 0, so nothing changes.
 	int const trianglesSlot = toyFinalFlush ? editorFinalLinesSlot : editorLinesThisFlush;
+	bool const laterViewAfterParticles = (trianglesSlot == 1);   // slot 1's triangles and lines are drawn after the particles (THE LATER VIEW'S, below)
 
 	if (trianglesSlot == 0 && !editorWorldTriangles.empty())
 	{
 		DrawEditorWorldTriangles();
-	}
-	else if (trianglesSlot == 1 && !editorWorldTrianglesLater.empty())
-	{
-		DrawEditorTrianglesOf(editorWorldTrianglesLater, false);
 	}
 
 	// The level editor's own lines in the world: the frame's last drawing draws editorFinalLinesSlot's (0, R_SetEditorWorldLines' own list, as before), and an
@@ -1201,9 +1209,12 @@ static bool ExecuteBuffer()
 	// Empty in the game, and the game's own early drawings ask for no slot, so nothing here runs there.
 	int const linesSlot = toyFinalFlush ? editorFinalLinesSlot : editorLinesThisFlush;
 
-	if (linesSlot >= 0 && linesSlot < kEditorLineSlots && !editorLineSlots[linesSlot].lines.empty())
+	if (!laterViewAfterParticles)
 	{
-		DrawEditorWorldLines(editorLineSlots[linesSlot]);
+		if (linesSlot >= 0 && linesSlot < kEditorLineSlots && !editorLineSlots[linesSlot].lines.empty())
+		{
+			DrawEditorWorldLines(editorLineSlots[linesSlot]);
+		}
 	}
 
 	// Hudson on foot's ribbon. Only in a frame's last drawing, because earlier drawings don't have the whole level in the depth buffer yet. The gun clears the depth buffer, so this has to be ahead of it.
@@ -1222,6 +1233,25 @@ static bool ExecuteBuffer()
 
 		// Draw the particles in the list
 		particleList->Draw();
+	}
+
+	// THE LATER VIEW'S, AFTER THE PARTICLES (added 2026-12-14 for the AvP port: the level editor's ground inset on Sky Map had white specks all
+	// over its ground at night). Slot 1 is a view drawn after the main view (the ground inset, the live plot's little view); its triangles and lines are
+	// drawn here, where slot 0's are drawn before the particles. The sky's stars are particles (kshape.cpp RenderStarfield, about 65 m round the
+	// eye) and the inset's ground is triangles that write no depth: drawn before the stars, the ground let every star under the horizon through
+	// onto it. Drawn after them, the ground covers the sky under the horizon, as ground does, and the lines (its horizon ring) still go over the
+	// ground. The game never sets slot 1, so nothing here runs there
+	if (laterViewAfterParticles)
+	{
+		if (!editorWorldTrianglesLater.empty())
+		{
+			DrawEditorTrianglesOf(editorWorldTrianglesLater, false);
+		}
+
+		if (!editorLineSlots[1].lines.empty())
+		{
+			DrawEditorWorldLines(editorLineSlots[1]);
+		}
 	}
 
 	// The lights' coronas, where 1999 drew its light flares: in front of the level, because each is a glow round a light, but behind the gun and the
@@ -2078,7 +2108,14 @@ void UpdateProjectionMatrix()
 {
 	// manually generate the perspective matrix as per http://msdn.microsoft.com/en-us/library/bb205350(VS.85).aspx
 	float fovY = D3DXToRadian(d3d.fieldOfView * CameraZoomScale);
-	float aspect = (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
+
+	// THE ASPECT IS THE BOX'S WHILE THE LEVEL EDITOR DRAWS INTO ONE (Modified 2026-12-14 for the AvP port): every view the editor draws in a box of
+	// its window (its 3D view, the Sky Map's ground inset) is set up again here before it is drawn (TranslationSetup), and this took the whole
+	// window's width to height, so a box of another shape drew its world and its sky stretched: a round planet in a 606 by 454 inset of an 1800
+	// by 720 window came out 0.53 as wide as tall (1.335 over 2.5). The box's own shape now, as R_SetEditorMainViewport sets it; the game itself never draws
+	// into a box, so a player's view is the window's as before
+	bool const inABox = editorMainBoxOn && editorMainBox[2] > 0 && editorMainBox[3] > 0;
+	float aspect = inABox ? (float)editorMainBox[2] / (float)editorMainBox[3] : (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
 	float yScale = cot(fovY/2.0f);
 
 	float originalYScale = yScale;
@@ -3721,6 +3758,24 @@ void R_EditorWaterDrawn(int *tiles, int *sheets)
 	{
 		*sheets = editorWaterSheetsDrawn;
 	}
+}
+
+// THE LEVEL EDITOR'S GLASS (renderer.h; added 2026-12-14 for the AvP port). The game draws the level's see-through polygons (its glass: iflag_transparent,
+// half strength over what is behind it, kshape.cpp) only from OutputTranslucentPolyList, in its HUD's particle pass (hud.cpp MaintainHUD -> particle.cpp
+// HandleParticleSystem), which the editor never runs: so the editor drew no glass at all, and the sky through a window was twice as bright as the game's
+// (measured 2026-12-14 at the Sulaco's front window: the game's sky 0.49 to 0.51 of the editor's, with the game's shadow pass off). The editor calls this
+// after each view's world (AvpShowViews), before that view's lists are drawn: the list holds that view's glass then (kzsort.cpp clears it as a view
+// starts). Drawn as the game draws it, with no depth written (D3D_SeeThroughWithoutDepth_Begin and _End), and with no particles: the editor runs none.
+// Then the list is emptied, so nothing draws it twice. The game never calls it
+extern void OutputTranslucentPolyListWithoutParticles(void);
+extern void ClearTranslucentPolyList(void);
+
+void R_EditorSeeThroughFrame()
+{
+	D3D_SeeThroughWithoutDepth_Begin();
+	OutputTranslucentPolyListWithoutParticles();
+	D3D_SeeThroughWithoutDepth_End();
+	ClearTranslucentPolyList();
 }
 
 // THE LEVEL EDITOR'S ONCE-A-FRAME WATER (renderer.h). The game reaches AvPxFall_Draw and AvPxWater_Draw only from PostLandscapeRendering, in its HUD's particle
@@ -5797,7 +5852,9 @@ static bool SkyLook_Shows(int asked, bool levelHasIt, bool showsByDay)
 // or else as much as the sun leaves them (SunLight_StarsShow: an eclipse fades them in; added 2026-12-08, a look proof)
 float SkyLook_StarsShown()
 {
-	return (skyStarsAsked >= 0) ? 1.0f : SunLight_StarsShow();
+	// times what the air the sky is drawn with lets through (SunLight_StarsThroughTheAir, added 2026-12-14): a thin air shows nearly all of
+	// them, a thick or coloured one few or none
+	return (skyStarsAsked >= 0) ? 1.0f : SunLight_StarsShow() * SunLight_StarsThroughTheAir();
 }
 
 // THE BACKDROP IS PAINTED, NOT CLEARED (PaintTheBackdrop, below, says why): false when it wasn't, so the caller clears in the colour
@@ -5829,32 +5886,90 @@ static void FillTheBackdrop(int colour)
 	}
 }
 
+static bool EditorLaterViewIsAllSky();   // below, beside the level editor's hidden blocks
+
+// THE BACKDROP'S WAY (added 2026-12-14): what the last D3D_DrawBackdrop did, in words, so a test or the editor can say whether a
+// view's sky reached the level's clouds (RenderSky) or its stars, or why not. Only ever one of the words below
+static char const *backdropWay = "not drawn yet";
+
+char const *D3D_BackdropWay()
+{
+	return backdropWay;
+}
+
+static bool editorSkyBehind = false;   // R_SetEditorSkyBehind (renderer.h)
+
+void R_SetEditorSkyBehind(bool on)
+{
+	editorSkyBehind = on;
+}
+
+// THE NEBULA FROM A SHIP, in the level editor's box when its 3D view is drawn into one (R_SetEditorMainViewport): the world's viewport is set
+// to the box only when the lists are drawn, so here the globe is drawn through the box's viewport, and the whole one is put back. With
+// noSystem (the level editor's views of a level with no star system), Sky Map's globe for one with no name
+static bool DrawTheNebulaBackdrop(bool noSystem = false)
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	D3DVIEWPORT9 whole;
+	bool const inABox = editorMainBoxOn && device && SUCCEEDED(device->GetViewport(&whole));
+
+	if (inABox)
+	{
+		D3DVIEWPORT9 box = whole;
+
+		box.X = (DWORD)editorMainBox[0];
+		box.Y = (DWORD)editorMainBox[1];
+		box.Width = (DWORD)editorMainBox[2];
+		box.Height = (DWORD)editorMainBox[3];
+		device->SetViewport(&box);
+	}
+
+	bool const drawn = noSystem ? (device && StarGlobe_Draw(device, StarSystem::GlobeSeedOf(StarSystem::System{}), true)) : SunLight_DrawTheNebula(device);
+
+	if (inABox)
+	{
+		device->SetViewport(&whole);
+	}
+
+	return drawn;
+}
+
 void D3D_DrawBackdrop(void)
 {
+	levelViewDrawnThisFrame = true;   // every view of the level comes here first, whatever its backdrop turns out to be
+	backdropWay = "a cheat's own";
+
 	if (TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE)
 		return;
 
 	// AvPx's echo mode for the Alien (echo_sense.h): black behind everything, every frame, and no sky or stars, so only what a sound lights shows
 	if (EchoSense_IsShowing())
 	{
+		backdropWay = "echo";
 		FillTheBackdrop(0);
 		return;
 	}
 
 	if (WireFrameMode)
 	{
+		backdropWay = "wire frame";
    		FillTheBackdrop(0);
 		return;
 	}
 	else if (ShowDebuggingText.Tears)
 	{
+		backdropWay = "tears";
 		FillTheBackdrop((63<<5));
 		return;
 	}
 
-	bool needToDrawBackdrop = false;
+	// THE LEVEL EDITOR'S GROUND INSET IS ALL SKY (added 2026-12-14 for the AvP port, reported that day, the inset all black but the sun: "why is
+	// the sky black on sun like planet and earth like atmosphere?"): a view drawn after the main one that hides every room is the home's sky
+	// seen from its ground, so its backdrop is painted whatever room its eye stands in. Below, the game's own rule: only while a room with sky
+	// is seen, as it always was (our choice, so a player's view in a closed room stays as the level has it)
+	bool needToDrawBackdrop = editorSkyBehind || EditorLaterViewIsAllSky();
 
-	int numOfObjects = NumActiveBlocks;
+	int numOfObjects = needToDrawBackdrop ? 0 : NumActiveBlocks;
 	while (numOfObjects--)
 	{
 		DISPLAYBLOCK *objectPtr = ActiveBlockList[numOfObjects];
@@ -5871,15 +5986,37 @@ void D3D_DrawBackdrop(void)
 		// THE SKY'S LOOK (added 2026-12-05 for the AvP port; see SkyLook below). As the level has it: black behind, then its stars if it has
 		// them, or else the moving clouds. The console can give the sky a colour and switch the stars and the clouds each on its own, and a
 		// sun switched on gives a day's sky unless one was typed. The colour is only for a plain view: a vision mode keeps its own black.
+		// AT NIGHT WITH CLOUDS, THE STARS BEHIND THEM (added 2026-12-14; the ask that day, relayed: "So at night with clouds we show
+		// the starfield behind them"): a level with a star system on (SunLight_SkyBodiesUp) has stars as well as its clouds, so once its sun
+		// hides them no more (night) they are drawn, and its clouds over them. The rule is ours, so a level with no system keeps the 1999 rule
+		// exactly: its stars, or else its clouds. The clouds are drawn as added light, so a star shows through even a thick cloud
 		FillTheBackdrop(CurrentVisionMode == VISION_MODE_NORMAL ? SkyLook_Colour() : 0);
+		backdropWay = "sky, plain";
 
-		if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0, false))
+		// THE NEBULA FROM A SHIP (sun_light.h SunLight_DrawTheNebula; added 2026-12-14): with a ship as the home, Sky Map's globe of stars
+		// and gas clouds is the backdrop, and its stars are the sky's: the game's own starfield is not drawn over them (our choice: one set of
+		// stars, the globe's, as Sky Map shows them); and no clouds over it: a ship is in space, under no sky of the level's
+		if (DrawTheNebulaBackdrop())
 		{
+			backdropWay = "sky, nebula";
+			return;
+		}
+		// the level editor's view of a level with no star system: Sky Map's globe where the game would show its stars, as Sky Map shows the
+		// space the system will be made in. A level whose sky is clouds keeps them: they are its own outside
+		else if (editorSkyBehind && !SunLight_SkyBodiesUp() && SkyLook_Shows(skyStarsAsked, LevelHasStars != 0, false) && DrawTheNebulaBackdrop(true))
+		{
+			backdropWay = "sky, globe";
+			return;
+		}
+		else if (SkyLook_Shows(skyStarsAsked, LevelHasStars != 0 || SunLight_SkyBodiesUp(), false))
+		{
+			backdropWay = "sky, stars";
 			RenderStarfield();
 		}
 
 		if (SkyLook_Shows(skyCloudsAsked, !LevelHasStars, true))
 		{
+			backdropWay = (backdropWay[5] == 's') ? "sky, stars and clouds" : "sky, clouds";
 	  		RenderSky();
 		}
 		return;
@@ -5888,9 +6025,12 @@ void D3D_DrawBackdrop(void)
 	// if the player is outside the environment, clear the screen!
 	if (!playerPherModule)
 	{
+		backdropWay = "no sky module seen; outside the level";
 		FillTheBackdrop(0);
 		return;
 	}
+
+	backdropWay = "no sky module seen; inside the level";
 
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
 
@@ -6179,6 +6319,7 @@ void ThisFramesRenderingHasBegun()
 	earlyListsNotKeptThisFrame = 0;   // nor left out of the pictures
 	cornersNotKeptThisFrame = 0;
 	backdropClearedThisFrame = false;   // FillTheBackdrop: this frame's first backdrop fills the whole window
+	levelViewDrawnThisFrame = false;   // D3D_DrawBackdrop sets it when a view of the level is drawn
 	surfaceNormalsWereWrittenThisFrame = false;
 
 	// A frame always starts outside the stretch of see-through polygons without depth, even if the last one ended inside it (#177)
@@ -8506,8 +8647,9 @@ static unsigned int ToyAskCard(IDirect3DQuery9 *countQuery)
 	return counted;
 }
 
-// One flat colour over the whole screen. The blend and stencil settings decide what that does.
-static HRESULT ToyDrawScreenQuad(LPDIRECT3DDEVICE9 device, DWORD colour)
+// One flat colour over the whole screen. The blend and stencil settings decide what that does. depth: where the quad is in the depth
+// buffer's own numbers, 0 the nearest and 1 the farthest; it only counts when the caller has the depth test on (ToyDimWorld)
+static HRESULT ToyDrawScreenQuad(LPDIRECT3DDEVICE9 device, DWORD colour, float depth = 0.0f)
 {
 	struct ToyScreenVertex
 	{
@@ -8520,10 +8662,10 @@ static HRESULT ToyDrawScreenQuad(LPDIRECT3DDEVICE9 device, DWORD colour)
 
 	ToyScreenVertex const quad[4] =
 	{
-		{ 0.0f, 0.0f, 0.0f, 1.0f, colour },
-		{ w,    0.0f, 0.0f, 1.0f, colour },
-		{ 0.0f, h,    0.0f, 1.0f, colour },
-		{ w,    h,    0.0f, 1.0f, colour },
+		{ 0.0f, 0.0f, depth, 1.0f, colour },
+		{ w,    0.0f, depth, 1.0f, colour },
+		{ 0.0f, h,    depth, 1.0f, colour },
+		{ w,    h,    depth, 1.0f, colour },
 	};
 
 	device->SetVertexShader(NULL);
@@ -8533,6 +8675,11 @@ static HRESULT ToyDrawScreenQuad(LPDIRECT3DDEVICE9 device, DWORD colour)
 }
 
 // Everything drawn so far, turned down together. Particles, the weapon and the HUD come after this, so they keep their brightness.
+// THE SKY KEEPS ITS BRIGHTNESS (added 2026-12-14 for the AvP port; our fix, so the game's sky is as bright as the level editor's, which
+// draws no shadow pass: measured, AvPx's sky was 0.70 of its own Gouraud sky, the same view). The world is turned down so that the places a
+// light reaches stand out, and the sky is no such place: it is light itself. Every part of the sky is drawn with no depth (D3D_DrawBackdrop:
+// the globe of stars round a ship, the 1999 stars and clouds), so its pixels still hold the depth the frame was cleared to, the farthest
+// there is (1.0). The quad is put at that farthest depth and kept only where what is already there is nearer: over the level, never the sky
 static void ToyDimWorld(LPDIRECT3DDEVICE9 device)
 {
 	int const level = ToyShadowsWorld * 255 / 100;
@@ -8540,12 +8687,14 @@ static void ToyDimWorld(LPDIRECT3DDEVICE9 device)
 	ToySetVolumeState(device);
 	device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
 	device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
-	device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+	device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+	device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+	device->SetRenderState(D3DRS_ZFUNC, D3DCMP_GREATER);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 	device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
 	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
 	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
-	ToyDrawScreenQuad(device, D3DCOLOR_ARGB(255, level, level, level));
+	ToyDrawScreenQuad(device, D3DCOLOR_ARGB(255, level, level, level), 1.0f);
 }
 
 static HRESULT ToyDarkenStencilledPixels(LPDIRECT3DDEVICE9 device, DWORD shade, IDirect3DQuery9 *countQuery, unsigned int *pixels)
@@ -8839,6 +8988,13 @@ void R_SetEditorHiddenBlocks(const struct displayblock *const *blocks, int count
 
 	std::sort(editorHiddenBlocks.begin(), editorHiddenBlocks.end());
 	EditorHiddenCount = (int)editorHiddenBlocks.size() + (everyPlacedObject ? 1 : 0) + (everyModule ? 1 : 0);
+}
+
+// True while the view drawn is a later one (the level editor's ground inset: R_EditorClearBox) and every room is hidden in it (R_SetEditorHiddenBlocks):
+// what it shows is the sky alone (D3D_DrawBackdrop). Never in the game, which draws no later view
+static bool EditorLaterViewIsAllSky()
+{
+	return editorLaterViewThisFrame && editorHideEveryModule;
 }
 
 bool EditorBlockIsHidden(const DISPLAYBLOCK *block)
@@ -9951,6 +10107,8 @@ static IDirect3DStateBlock9 *savedCardSettings = 0;
 // The picture other marines' lamp beams are added up in, before it goes onto the screen once: see DrawLampBeams. Made when first needed, at the
 // screen's size.
 static IDirect3DTexture9 *lampBeamTexture = 0;
+static IDirect3DTexture9 *editorDrawnTexture = 0;     // what the level editor's view has drawn (DrawTheSkyBehindTheEditor)
+static IDirect3DSurface9 *editorDrawnSurface = 0;
 static IDirect3DSurface9 *lampBeamSurface = 0;
 static bool lampBeamPictureFailed = false;
 
@@ -9962,6 +10120,8 @@ static void ReleaseShadowPictures()
 	ToyRelease(toyDepthTexture);
 	ToyRelease(lampBeamSurface);
 	ToyRelease(lampBeamTexture);
+	ToyRelease(editorDrawnSurface);
+	ToyRelease(editorDrawnTexture);
 	SurfacePictures_Release();
 	PixelLights_Release();
 	SunLight_Release();
@@ -12820,6 +12980,106 @@ void R_SetEditorWorldTrianglesSlot(int slot, const EditorWorldTriangle *triangle
 	}
 }
 
+// THE EDITOR'S PICTURES (R_SetEditorPicture; added 2026-12-14 for the AvP port): each kept as given, and on the card while it is drawn. The card's copy is let go
+// with the card's other things on a reset or at the end (ReleaseEditorPictures) and made again from the kept copy when next drawn
+struct EditorPicture
+{
+	std::vector<unsigned int> argb;
+	int width = 0;
+	int height = 0;
+	IDirect3DTexture9 *onCard = nullptr;
+};
+
+static EditorPicture editorPictures[kEditorMostPictures];
+
+bool R_SetEditorPicture(int number, const unsigned int *argb, int width, int height)
+{
+	if (number < 0 || number >= kEditorMostPictures)
+	{
+		return false;
+	}
+
+	bool const none = !argb || width <= 0 || height <= 0;
+
+	if (!none && (width > kEditorPictureMostSide || height > kEditorPictureMostSide))
+	{
+		return false;
+	}
+
+	EditorPicture &picture = editorPictures[number];
+	size_t const count = none ? 0 : (size_t)width * (size_t)height;
+
+	// the same picture as the one kept: nothing to send again
+	if (!none && picture.width == width && picture.height == height && memcmp(picture.argb.data(), argb, count * sizeof(unsigned int)) == 0)
+	{
+		return true;
+	}
+
+	if (picture.onCard)
+	{
+		picture.onCard->Release();
+		picture.onCard = nullptr;
+	}
+
+	picture.argb.assign(argb, argb + count);
+	picture.width = none ? 0 : width;
+	picture.height = none ? 0 : height;
+	return true;
+}
+
+// Before the card is reset, and at the end (ReleaseVolatileResources, d3_func.cpp): the card's copies go; the kept ones stay, to be sent again
+void ReleaseEditorPictures()
+{
+	for (EditorPicture &picture : editorPictures)
+	{
+		if (picture.onCard)
+		{
+			picture.onCard->Release();
+			picture.onCard = nullptr;
+		}
+	}
+}
+
+// The picture with this number on the card, sent there first if it isn't; null for none (no such picture, or the card refused it: the triangles are then drawn in
+// their own colour)
+static IDirect3DTexture9 *EditorPictureOnCard(LPDIRECT3DDEVICE9 device, int number)
+{
+	if (number < 0 || number >= kEditorMostPictures)
+	{
+		return nullptr;
+	}
+
+	EditorPicture &picture = editorPictures[number];
+
+	if (picture.onCard || picture.width <= 0 || picture.height <= 0)
+	{
+		return picture.onCard;
+	}
+
+	D3DLOCKED_RECT rows;
+
+	if (FAILED(device->CreateTexture(picture.width, picture.height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &picture.onCard, NULL)))
+	{
+		picture.onCard = nullptr;
+		return nullptr;
+	}
+
+	if (FAILED(picture.onCard->LockRect(0, &rows, NULL, 0)))
+	{
+		picture.onCard->Release();
+		picture.onCard = nullptr;
+		return nullptr;
+	}
+
+	for (int y = 0; y < picture.height; y++)
+	{
+		memcpy((unsigned char *)rows.pBits + (size_t)y * rows.Pitch, &picture.argb[(size_t)y * picture.width], (size_t)picture.width * sizeof(unsigned int));
+	}
+
+	picture.onCard->UnlockRect(0);
+	return picture.onCard;
+}
+
 // The level editor's filled triangles (R_SetEditorWorldTriangles): the same sums and the same card settings as DrawEditorWorldLines, with a triangle list in place of the line list
 static void DrawEditorWorldTriangles()
 {
@@ -12841,6 +13101,7 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 	{
 		EditorWorldTriangle const &triangle = triangles[i];
 		int const at[3][3] = { { triangle.x0, triangle.y0, triangle.z0 }, { triangle.x1, triangle.y1, triangle.z1 }, { triangle.x2, triangle.y2, triangle.z2 } };
+		float const onPicture[3][2] = { { triangle.u0, triangle.v0 }, { triangle.u1, triangle.v1 }, { triangle.u2, triangle.v2 } };
 
 		for (int corner = 0; corner < 3; corner++)
 		{
@@ -12851,10 +13112,10 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 			made.x = ViewMatrix[0] * x + ViewMatrix[1] * y + ViewMatrix[2] * z + ViewMatrix[3];
 			made.y = -(ViewMatrix[4] * x + ViewMatrix[5] * y + ViewMatrix[6] * z + ViewMatrix[7]);
 			made.z = ViewMatrix[8] * x + ViewMatrix[9] * y + ViewMatrix[10] * z + ViewMatrix[11];
-			made.color = triangle.colour | 0xFF000000u;
+			made.color = triangle.group == kEditorSeeThroughGroup ? triangle.colour : (triangle.colour | 0xFF000000u);   // a see-through one keeps its alpha
 			made.specular = RGBA_MAKE(0, 0, 0, 0);
-			made.u = 0.0f;
-			made.v = 0.0f;
+			made.u = (triangle.picture >= 0) ? onPicture[corner][0] : 0.0f;
+			made.v = (triangle.picture >= 0) ? onPicture[corner][1] : 0.0f;
 			vertices.push_back(made);
 		}
 	}
@@ -12888,6 +13149,8 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 	device->SetRenderState(D3DRS_FOGENABLE, FALSE);
 	device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 	device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+	device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);       // used by a see-through run only (kEditorSeeThroughGroup)
+	device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
 	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 	device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
@@ -12909,12 +13172,41 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 		int const group = triangles[first].group;
 		size_t last = first + 1;
 
-		while (last < total && (group < 0 ? triangles[last].group < 0 : triangles[last].group == group))
+		// and one picture (EditorWorldTriangle picture): a run is drawn with one picture on the card, or none
+		while (last < total && triangles[last].group == group && triangles[last].picture == triangles[first].picture)
 		{
 			last++;
 		}
 
 		IDirect3DQuery9 *query = 0;
+
+		// a run with a picture: each pixel the picture's colour times the triangle's, the picture read smoothly and repeated past its edges, as the game's sky
+		// draws a ship's (sun_light.cpp DrawTheShips). With none, or one the card refused, the triangle's own colour, as before
+		IDirect3DTexture9 *const picture = EditorPictureOnCard(device, triangles[first].picture);
+
+		device->SetTexture(0, picture);
+
+		if (picture)
+		{
+			device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+			device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+			device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+			device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+			device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+			device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+			device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+		}
+		else
+		{
+			device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+			device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+		}
+
+		// a solid model's own run writes its depth (renderer.h kEditorSolidGroup); the others are drawn without
+		device->SetRenderState(D3DRS_ZWRITEENABLE, group == kEditorSolidGroup ? TRUE : FALSE);
+		// a see-through model's run is blended by its own alpha (kEditorSeeThroughGroup); every other run is drawn opaque
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, group == kEditorSeeThroughGroup ? TRUE : FALSE);
 
 		if (countGroups && group >= 0 && SUCCEEDED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &query)))
 		{
@@ -13933,10 +14225,14 @@ void WaterWindCommand(char *words)
 // look, and it keeps no depth effects (the surface pictures can be there in Gouraud too, drawn for the shoulder lamp, so that they are
 // there is not the test). A STAR SYSTEM'S OTHER BODIES (star_system.h; a proof, added 2026-12-08 for the AvP port) are drawn with the
 // sun's pass, after the sun, so with a system on it is run on a night with no sun's light too, and then draws only them. The water's
-// sun (SunForTheWater) still needs the sun's own numbers, which a night doesn't give, so by night the water is drawn as before
+// sun (SunForTheWater) still needs the sun's own numbers, which a night doesn't give, so by night the water is drawn as before.
+// ONLY ON A FRAME THAT DREW A VIEW OF THE LEVEL (added 2026-12-14 for the AvP port; reported that day, after playing a level with a star
+// system: "for some reason the load screen is not black anymore"): a frame with no view still opens the surface pictures, and with nothing
+// drawn in them every pixel is as far as the sky, so the pass painted the whole press-any-key screen in the sky's colour
 static bool SunIsDrawnThisFrame()
 {
-	return (SunLight_LightsNow() || SunLight_SkyBodiesUp()) && ToyShadowsMode == kToyViewFinal && LightingNow != kLightingGouraud;
+	return levelViewDrawnThisFrame && (SunLight_LightsNow() || SunLight_SkyBodiesUp()) && ToyShadowsMode == kToyViewFinal &&
+		LightingNow != kLightingGouraud;
 }
 
 // THE SUN'S PASS (sun_light.h; added 2026-12-05 for the AvP port): after every other light, on a frame lit per pixel, from the frame's
@@ -13969,6 +14265,107 @@ static void DrawTheSun()
 		SunLight_Draw(device, toyDepthTexture);
 		savedCardSettings->Apply();
 	}
+}
+
+// THE SUN AND THE BODIES BEHIND THE LEVEL EDITOR'S VIEWS (added 2026-12-14 for the AvP port; a fix, reported that day with a star system's level:
+// from its front window "no suns or planets in sight ... only background sphere with nebula and star field"). The editor draws its screens with the
+// classic lighting, where the sun's pass never runs (SunIsDrawnThisFrame), so the system's sun and bodies were missing from them. Here the same
+// pass runs on those frames, reading a picture of what is drawn in place of the surface pictures: black with alpha 1 wherever the level wrote
+// depth, 0 on the sky. Black takes no light from the sun, so the walls stay as the editor draws them, and only the sky gets the sun, the bodies
+// and the sky's colour. Never in the game, which sets no editorSkyBehind (R_SetEditorSkyBehind)
+static bool TheEditorsSkyIsDue()
+{
+	return editorSkyBehind && levelViewDrawnThisFrame && !editorLaterViewThisFrame && SunLight_SkyBodiesUp() && !SunIsDrawnThisFrame();
+}
+
+static void DrawTheSkyBehindTheEditor()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	if (!TheEditorsSkyIsDue() || !device || !PixelLights_Ready(device) || !ToyMakeTargets(device))
+	{
+		return;
+	}
+
+	IDirect3DSurface9 *screen = 0;
+	D3DVIEWPORT9 viewport;
+
+	if (FAILED(device->GetViewport(&viewport)) || FAILED(device->GetRenderTarget(0, &screen)))
+	{
+		return;
+	}
+
+	if (!editorDrawnSurface)
+	{
+		D3DSURFACE_DESC size;
+
+		if (FAILED(screen->GetDesc(&size))
+		    || FAILED(device->CreateTexture(size.Width, size.Height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &editorDrawnTexture, NULL))
+		    || FAILED(editorDrawnTexture->GetSurfaceLevel(0, &editorDrawnSurface)))
+		{
+			ToyRelease(editorDrawnSurface);
+			ToyRelease(editorDrawnTexture);
+			screen->Release();
+			return;
+		}
+	}
+
+	if (SUCCEEDED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
+	{
+		// how far each pixel is, for the sky's haze: 0 everywhere, so no air's haze is put on the walls
+		device->SetRenderTarget(0, toyDepthSurface);
+		device->SetViewport(&viewport);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0x00000000, 1.0f, 0);
+
+		device->SetRenderTarget(0, editorDrawnSurface);
+		device->SetViewport(&viewport);
+		device->Clear(0, NULL, D3DCLEAR_TARGET, 0x00000000, 1.0f, 0);
+
+		// one rectangle at the far end of the depth, kept only where something was drawn nearer (the far end is what the frame's clearing left)
+		struct Corner
+		{
+			float x, y, z, rhw;
+			D3DCOLOR colour;
+		};
+		float const left = (float)viewport.X - 0.5f, top = (float)viewport.Y - 0.5f;
+		float const right = left + (float)viewport.Width, bottom = top + (float)viewport.Height;
+		Corner const corners[4] = { { left, top, 1.0f, 1.0f, 0xFF000000 }, { right, top, 1.0f, 1.0f, 0xFF000000 },
+		                            { left, bottom, 1.0f, 1.0f, 0xFF000000 }, { right, bottom, 1.0f, 1.0f, 0xFF000000 } };
+
+		device->SetVertexShader(NULL);
+		device->SetPixelShader(NULL);
+		device->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+		device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+		device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+		device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+		device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+		device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+		device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+		device->SetRenderState(D3DRS_ZFUNC, D3DCMP_GREATER);
+		device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+		device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+		device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(Corner));
+
+		device->SetRenderTarget(0, screen);
+		device->SetViewport(&viewport);
+		savedCardSettings->Apply();
+
+		if (SUCCEEDED(savedCardSettings->Capture()))
+		{
+			PixelLights_SkyOnly(editorDrawnTexture);
+			SunLight_Draw(device, toyDepthTexture);
+			PixelLights_SkyOnly(0);
+			savedCardSettings->Apply();
+		}
+	}
+
+	screen->Release();
 }
 
 // SUN with a place, and SUNTIME, put the sun somewhere, and a running day or show of suns (SUNDAY, SUNSHOW) would move it away again at
@@ -14092,8 +14489,9 @@ void SunTimeCommand(char *words)
 }
 
 // AIR (added 2026-12-05 for the AvP port): the air of the world, which colours its sky, its sun and its sunset: AIR EARTH, AIR DUST,
-// AIR ICE or AIR METHANE; a shielded world's, each named for what its shield carries: AIR SODIUM, POTASSIUM, BARIUM, LITHIUM, PULSAR
-// or COPPER, and since 2026-12-06 STRONTIUM, CAESIUM, INDIUM or CALCIUM, and from later that day the compounds, like AIR CE-YAG or AIR
+// AIR ICE or AIR METHANE; a shielded world's, each named for what its shield carries: AIR SODIUM, POTASSIUM, BARIUM, LITHIUM, PLANETARY
+// SHIELD (since 2026-12-14; its old name PULSAR still picks it: sun_light.h, THE PLANETARY SHIELD'S NAMES) or COPPER, and since
+// 2026-12-06 STRONTIUM, CAESIUM, INDIUM or CALCIUM, and from later that day the compounds, like AIR CE-YAG or AIR
 // C60-FULLERENE (sun_light.h, THE LATTICE); or a world that breathes another gas: AIR HELIUM, NEON or ARGON (sun_light.h, THE AIR OF A
 // WORLD). A name is taken whole, hyphens and digits too, in capitals or not. Any other word is refused and changes nothing, and the
 // answer names them all, in five lines, as an answer keeps 99 letters and the screen shows the lines one under another. For everyone:
@@ -14108,8 +14506,11 @@ void AirCommand(char *words)
 	for (int which = 0; which < SunSums::kAirs; which++)
 	{
 		char const *const name = SunSums::AirOf(which).name;
+		char const *const oldName = SunSums::AirOldName(which);
+		bool const byName = strlen(name) == length && _strnicmp(name, start, length) == 0;
+		bool const byOldName = strlen(oldName) == length && _strnicmp(oldName, start, length) == 0;
 
-		if (strlen(name) == length && _strnicmp(name, start, length) == 0)
+		if (byName || byOldName)
 		{
 			char said[60] = { 0 };
 
@@ -14121,14 +14522,14 @@ void AirCommand(char *words)
 	}
 
 	SaySwitch("AIR TAKES EARTH, DUST, ICE, METHANE, HELIUM, NEON OR ARGON; OR A SHIELD, BY ITS CARGO:");
-	SaySwitch("SODIUM, POTASSIUM, BARIUM, LITHIUM, PULSAR, COPPER, STRONTIUM, CAESIUM,");
+	SaySwitch("SODIUM, POTASSIUM, BARIUM, LITHIUM, PLANETARY SHIELD, COPPER, STRONTIUM, CAESIUM,");
 	SaySwitch("INDIUM, CALCIUM, CE-YAG, SRAL-EU, RUBY, CDSE-QDOT, HAN-PURPLE, CHLOROPHYLL,");
 	SaySwitch("C60-FULLERENE, TIO2-ZNO, LN-MOF, ZNS-PHOSPHOR, CSI-HFO2, INGAN-ITO, O-AIRGLOW,");
 	SaySwitch("N2-AURORA, H-ALPHA, C2-SWAN, ALO-TRAIL, S2-FLAME, BORATE OR K-ALUM-CR");
 }
 
 // PULSAR (added 2026-12-05 for the AvP port): the sun is a pulsar that turns this many times a minute, 1 to 120, and its light flashes
-// once a turn: PULSAR 20. It also gives the world the pulsar's blue shield for its air (AIR PULSAR), and a sun if there was none.
+// once a turn: PULSAR 20. It also gives the world the planetary shield for its air (AIR PLANETARY SHIELD), and a sun if there was none.
 // PULSAR OFF stops the flashing and leaves the air as it is. Any other words are refused and change nothing. For everyone: it only
 // changes how this machine draws the level
 void PulsarCommand(char *words)
@@ -14162,7 +14563,7 @@ void PulsarCommand(char *words)
 
 	for (int which = 0; which < SunSums::kAirs; which++)
 	{
-		if (strcmp(SunSums::AirOf(which).name, "PULSAR") == 0)
+		if (strcmp(SunSums::AirOf(which).name, SunSums::kShieldAir) == 0)
 		{
 			SunLight_SetAir(which);
 		}

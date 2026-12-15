@@ -8,7 +8,8 @@
 // Each shader keeps its own star, how it adds up the sky round it, and what its light does on the ground. A change made here is made to
 // both. The two used to be one file and its copy, made by a script that is out of use now (lightHole.psh's header).
 //
-// THE ROOM LEFT: about 512 of ps_3_0's 512 instruction slots are used, in lightSun.psh, and about 511 in lightHole.psh (D3DCompiler_43,
+// THE ROOM LEFT: 485 of ps_3_0's 512 instruction slots are used in lightSun.psh (2026-12-14, its disc's edges since worked out once a
+// frame: sun_light.h, DiscEdges), and about 511 in lightHole.psh (D3DCompiler_43,
 // the compiler the game uses, 2026-12-06; fxc 10 counts one fewer). Make room before adding to either shader, or to what this file
 // gives them: a shader past the limit doesn't compile.
 
@@ -42,7 +43,9 @@ float4 Sky          : register(c10);    // the same sizes, of the sky picture
 
 // THE SKY'S LOOK, by the air of the world and the sun's height (3dc/sun_light.h, THE AIR OF A WORLD and SkyLook)
 float4 SkyUp        : register(c11);    // .xyz: which way is up. .w: how strong the ring round the sun and its mock suns are, 0 for none
-float4 Horizon      : register(c12);    // .rgb: what the sky at the horizon has more than the sky overhead. .w: how low the sun is, as SunWay.w
+float4 Horizon      : register(c12);    // .rgb: what the sky at the horizon has more than the sky overhead. .w: where the horizon's line sits for the
+                                        // star: 0.5 where the sky has a ground under it, whose horizon hides the star under it; far past the
+                                        // whole sky (1000) from a ship, which has none (THE STAR FROM A SHIP, below)
 float4 GlowColour   : register(c13);    // .rgb: the colour of the glow round the sun. .w: 1 for a star that is only a point, which gets a halo
 float4 JetWay       : register(c15);    // .xyz: the way one of a pulsar's two jets points, from the star. .w: 0 for no jets, or how many times the disc's colour the jets and the star's point are drawn at (1, or more to undo the dimming between flashes)
 sampler2D Clouds    : register(s5);     // the game's own cloud picture (graphics/Common/cloudy.RIM), tiled
@@ -68,6 +71,7 @@ float4 DiscColour   : register(c14);    // .rgb: the colour of the sun's disc, n
 // A STAR'S OWN SIZE (2026-12-06). Those two angles are our sun's. DiscColour.w is how wide this star's disc is in times that: a red
 // dwarf's is 3.7, a hot blue star's is a small point (sun_light.h, HOW BIG A STAR LOOKS). So the angles are kept in degrees here, and
 // the cosines are worked out for each star.
+// (sun_light.h keeps the same disc and spreading numbers for the sun's own pass, SunSums::DiscEdges: change both together)
 static const float kDiscInsideDegrees  = 1.5f;
 static const float kDiscOutsideDegrees = 1.8f;
 
@@ -153,17 +157,20 @@ static const float kCloudSize    = 0.85f;    // raised from 0.45 (asked for 2026
 static const float kCloudSecond  = 2.3f;
 static const float kCloudWhite   = 2.2f;
 static const float kCloudFrom    = 0.18f;
-static const float kCloudEdge    = 0.22f;
+static const float kCloudEdge    = 0.60f;    // was 0.22 (2026-12-14, a fix): soft edges, so a bank reads as thin cloud drifting by, not a cut-out
 static const float kCloudMoreBlack = 0.03f;
-static const float kCloudHides   = 0.85f;
+static const float kCloudHides   = 0.35f;    // was 0.85 (2026-12-14, a fix, the same): a bank dims the glow behind it, never darkens it to a hole
 static const float kCloudLit     = 0.10f;
 static const float kCloudBySun   = 0.2f;
 static const float kCloudLobe    = 3.0f;
 
 // THE PICTURE AS A MASK (asked for the same night: "use the texture black and white version for an alpha map ... the thicker the
 // atmosphere the stronger black is vs white"). The cloud picture is white cloud on a dark sky. Where both readings are white
-// cloud there is a bank, with a fairly hard edge (kCloudEdge wide); everywhere else the star shows at its full brightness
+// cloud there is a bank, with a soft edge (kCloudEdge wide); everywhere else the star shows at its full brightness
 // (BanksFromPicture turns the readings over for this; the white is the cloud, ruled 2026-12-06).
+// (Changed 2026-12-14, a fix: with a hard edge and 85% hidden, the banks cut dark shapes out of a black hole's wide glow that moved and
+// changed shape, seen as "harder/weird shadows" and "like a moving blur on top of the clouds"; the pick relayed that day: "Softer and
+// fainter". The drift is the sky clouds' own, so it is left as it is.)
 // A thicker lattice has more of the sky under banks (kCloudMoreBlack more of the picture counts as cloud for each tenfold) and
 // darker ones: a bank hides kCloudThinnest of kCloudHides at no thickness and kCloudByThick more for each tenfold.
 static const float kCloudThinnest = 0.45f;
@@ -368,7 +375,7 @@ SkyRound SkyRoundTheStar(float3 ray, float toward, float up, float diffuse, floa
 
     // how far above the horizon this pixel looks, as a sine, and what the horizon adds there
     float  sunSide  = saturate(toward * 0.5f + 0.5f);
-    float  lit      = lerp(1.0f, kHorizonAwayFromSun + (1.0f - kHorizonAwayFromSun) * sunSide * sunSide, Horizon.w);
+    float  lit      = lerp(1.0f, kHorizonAwayFromSun + (1.0f - kHorizonAwayFromSun) * sunSide * sunSide, SunWay.w);
     float3 horizon  = Horizon.rgb * pow(1.0f - saturate(up), kHorizonTightness) * lit;
 
     // how much of the lattice this pixel looks through, what that leaves of the things behind it, and the haze's own light.
@@ -429,7 +436,13 @@ SkyRound SkyRoundTheStar(float3 ray, float toward, float up, float diffuse, floa
     // NO FADE ON THE STAR (ruled 2026-12-06): the disc, the halo and the jets are drawn at their full brightness wherever they
     // are above the horizon, and nothing dims them as a whole. What hides them is in front of them: the ground (kHorizonEdge,
     // as a sine, is how soft that line is), and the banks of cloud laid over the star after it has been spread.
-    float  discSeen = behind * smoothstep(-kHorizonEdge, kHorizonEdge, up);
+    // THE STAR FROM A SHIP (reported 2026-12-14, relayed: "Note the star cut in half"): a ship in space has no ground under it, so nothing
+    // hides the star at any height. The line is a smoothstep from -kHorizonEdge to kHorizonEdge, written out by hand so that Horizon.w
+    // can move it: with a ground, Horizon.w is 0.5 and this is that smoothstep exactly; from a ship it is 1000, so the line is far under
+    // the whole sky and the star is seen at every height. Written this way it costs no more than the smoothstep alone: a lerp on top of
+    // it took the sun's pass one slot past the 512 a ps_3_0 shader may have (shader_test, 2026-12-14)
+    float  lineUp   = saturate(up * (0.5f / kHorizonEdge) + Horizon.w);
+    float  discSeen = behind * (lineUp * lineUp * (3.0f - 2.0f * lineUp));
     float3 haze     = (1.0f - seen) * (Horizon.rgb * (kHazeBright * lit) + GlowColour.rgb * (kHazeBySun * pow(saturate(toward), kHazeLobe)));
 
     // a pulsar's point and halo are drawn as bright as its jets are

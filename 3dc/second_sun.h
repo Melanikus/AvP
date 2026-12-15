@@ -37,7 +37,7 @@ namespace SecondSun
 		return body >= 0 && body < system.count && body < StarSystem::kMostBodies && system.bodies[body].used;
 	}
 
-	// A star's share of the sun's light on the map, both as the map sees them (their places in its sky: StarSystem::SkyAt), 0 to kMostShare.
+	// A star's share of the sun's light on the map, both as the map sees them (their places in its sky: StarSystem::SkyFrom), 0 to kMostShare.
 	// 0 when either isn't a body of the system, when the sun gives no light from where it is (a distance of 0 or not a number: LightOf gives
 	// 0), or when the sum isn't a number. Never a division by 0
 	inline double ShareOf(const StarSystem::System &system, const StarSystem::InTheSky &star, const StarSystem::InTheSky &sun)
@@ -60,7 +60,7 @@ namespace SecondSun
 		return !(share >= 0.0) ? 0.0 : (share > kMostShare) ? kMostShare : share;
 	}
 
-	// WHICH IS THE SECOND SUN: its place in the sky's list (StarSystem::SkyAt gives it, the farthest first), the star that isn't the sun
+	// WHICH IS THE SECOND SUN: its place in the sky's list (StarSystem::SkyFrom gives it, the farthest first), the star that isn't the sun
 	// (sun: its body number, StarSystem::SunOf) giving the map the most light; the first of the brightest, when two give the same. -1 for none:
 	// a system with one star, an empty sky, or no list. Never a planet or a moon, and never a body outside the system
 	inline int PickIn(const StarSystem::System &system, const StarSystem::InTheSky *sky, int count, int sun)

@@ -19,6 +19,7 @@
 #ifndef SUN_LIGHT_H
 #define SUN_LIGHT_H
 
+#include <float.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -440,11 +441,12 @@ namespace SunSums
 	//   - CAESIUM (blue-violet): a deep blue sky leaning to violet, blue light, and a purple sunset.
 	//   - INDIUM (indigo, the colour it is named for): a dark indigo sky, the darkest by day, and a cyan sunset.
 	//   - CALCIUM (brick orange): a burnt orange sky, redder than sodium's amber, and a deep red sunset.
-	//   - PULSAR: the shield of a world close to a pulsar (asked for 2026-12-05, for the campaign's first map). A pulsar is the
+	//   - PLANETARY SHIELD (named PULSAR until 2026-12-14; THE PLANETARY SHIELD'S NAMES, below): the shield of a world close to a
+	//     pulsar (asked for 2026-12-05, for the campaign's first map). A pulsar is the
 	//     burnt-out core of a star, a few miles across and hotter than any living star, so what it shines is blue-white, and it sends
 	//     its radiation out in two beams that sweep round as it turns, like a lighthouse. Real ones turn from hundreds of times a second
 	//     down to once in several seconds. The invented part: the shield stops the beam and lets only blue light through, so every time
-	//     the beam crosses the world the whole sky and the land under it flash blue, and fade until the next (PULSAR below).
+	//     the beam crosses the world the whole sky and the land under it flash blue, and fade until the next (A PULSAR FOR A SUN below).
 	// THE COMPOUNDS (asked for 2026-12-06: new shields after the ten above, which stay as they were). Each cage carries a cargo of a real
 	// compound, or for four of them a gas's own atoms (O-AIRGLOW, N2-AURORA, H-ALPHA and C2-SWAN), and its sky is the colour that cargo
 	// is said to glow, or to tint what is seen through it. What a cargo does besides its colour is in WHAT A CARGO DOES BESIDES ITS
@@ -568,6 +570,33 @@ namespace SunSums
 		return kPulseBetween + (1.0f - kPulseBetween) * flash;
 	}
 
+	// HOW DIRECTLY A PULSAR'S BEAMS SWEEP THIS WORLD, 0 to 1, from the pulsar's lean (its beam axis tilt in degrees, JetWay: at 0 a beam
+	// passes straight through this world once a turn, and lean degrees off it as the lean grows). In the sums a beam is only a line, so
+	// how wide it sweeps is picked (2026-12-14, with the magnetic shield's aurora reading the same number): 1 at lean 0, 0 from
+	// kBeamMisses degrees either way, falling smoothly between (a smoothstep: a half at half way, level at both ends). A lean that is not a
+	// number sweeps nothing
+	float const kBeamMisses = 10.0f;
+
+	inline float BeamDirectness(float lean)
+	{
+		float const off = fabsf(lean) / kBeamMisses;
+
+		if (!(off < 1.0f))
+		{
+			return 0.0f;
+		}
+
+		return 1.0f - off * off * (3.0f - 2.0f * off);
+	}
+
+	// A PULSAR SUN'S FLASH ON THE AIR, 0 to 1 (asked 2026-12-14: "The 20k pulsar isn't supposed to give light, its beams just flash the
+	// atmosphere/shield"): how directly its beams sweep this world (BeamDirectness, by its lean) times the flash, PulseAt's part above
+	// kPulseBetween: 1 at the flash's top, nothing between two flashes. turned is how far through its turn the pulsar is, 0 to 1
+	inline float PulsarAirFlash(float lean, float turned)
+	{
+		return BeamDirectness(lean) * (PulseAt(turned) - kPulseBetween) / (1.0f - kPulseBetween);
+	}
+
 	// A BLACK HOLE FOR A SUN (asked for 2026-12-06 with a picture of one and its ring of gas, "Can I haz?"; added for the AvP port). The
 	// star is a black hole with a ring of glowing gas round it, drawn by its own shader, lightHole.psh, in place of lightSun.psh. It has
 	// no width of its own, so it is given kHoleWidth: lightHole.psh draws its dark shadow kHoleShadow (2.20) times the radius of the
@@ -590,6 +619,57 @@ namespace SunSums
 	// Then 11, twelve times (asked: "white glow at night"): the hot inner gas is past full in all three colours and shows white, while
 	// the cooler outer gas, with no blue in it, stays the colour of fire
 	float const kHoleNightBrighter = 11.0f;
+
+	// THE CLOUDS UNDER A BLACK HOLE (added 2026-12-14 for the AvP port; reported that day, relayed: "Also I see no clouds when picking other
+	// atmospheres?", then "It's the blackhole, if I switch to 2 stars or star+ pulsar I see clouds again"). A hole lights nothing on the map
+	// (ruled 2026-12-06: "blackholes light up nothing"), so the sky under it is black. The clouds take the sky's colour (kshape.cpp, THE
+	// CLOUDS TAKE THE SKY'S COLOUR), so they went black too, and since they are ADDED over the sky, black clouds are no clouds at all.
+	// So the clouds are seen in the glow of the hole's gas instead (our choice, 2026-12-14: they are high in the sky, as the gas is): the
+	// colour of the gas half way out on its disc (kHoleGasMiddle: the middle of holeLook.fxh's kGasHot and kGasCool) times the hole's own
+	// colour, its brightest part kHoleLightsClouds of full, and only while the hole is up. The map itself still gets no light from it.
+	float const kHoleLightsClouds = 0.5f;
+
+	// THE CLOUDS IN A DAY ECLIPSE, DIM (reported 2026-12-14, relayed: "Our clouds dissappear during a day eclipse"; asked that day, of how
+	// they should look then: "Dim"). The clouds take the sky's colour as the star leaves it (SunLight_CloudLight), but a body in front of
+	// the star takes from them only down to kEclipseCloudsLeast of the uncovered sky's light, reached when it is all covered: so a total
+	// eclipse leaves them dim, never gone. A quarter is our pick (2026-12-14): the night rule's own edge, where a sky turns to night.
+	float const kEclipseCloudsLeast = 0.25f;
+
+	// The share of the uncovered sky's light the clouds keep with starsLeft of the stars' light left uncovered, 0 to 1: kEclipseCloudsLeast
+	// all covered, 1 none, straight between. A starsLeft that is not a number counts as none covered
+	inline float CloudsInAnEclipse(float starsLeft)
+	{
+		float const left = (starsLeft >= 0.0f) ? ((starsLeft < 1.0f) ? starsLeft : 1.0f) : (starsLeft < 0.0f) ? 0.0f : 1.0f;
+
+		return kEclipseCloudsLeast + (1.0f - kEclipseCloudsLeast) * left;
+	}
+	float const kHoleGasMiddle[3] = { 1.0f, 0.5665f, 0.21f };
+
+	// The light on the clouds under a black hole, red green blue, 0 to 255 each (THE CLOUDS UNDER A BLACK HOLE, above). holeColour: the
+	// hole's disc colour, three numbers of 0 or more (only their hue counts here); up: how much of the hole is up, 0 to 1 (0 when it has
+	// set). A colour with no light in it, or numbers that are not numbers, give no light
+	inline void HoleCloudLight(const float *holeColour, float up, int *light)
+	{
+		float lit[3];
+		float brightest = 0.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			// written so a value that is not a number counts as none
+			lit[colour] = (holeColour[colour] > 0.0f) ? holeColour[colour] * kHoleGasMiddle[colour] : 0.0f;
+			brightest = (lit[colour] > brightest) ? lit[colour] : brightest;
+		}
+
+		float const upKept = (up > 1.0f) ? 1.0f : (up > 0.0f) ? up : 0.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			// a colour past any real one (brightest is infinite) gives none too: lit / brightest is not a number there
+			float const share = (brightest > 0.0f && brightest <= FLT_MAX) ? lit[colour] / brightest : 0.0f;
+
+			light[colour] = (int)(255.0f * kHoleLightsClouds * upKept * share + 0.5f);
+		}
+	}
 
 	static_assert(kHoleTurnsAMinute >= 1 && kHoleTurnsAMinute <= kMostPulsarTurns, "the gas turns at least once a minute, and no faster than a pulsar may flash");
 
@@ -648,6 +728,62 @@ namespace SunSums
 		return (!airByLaunchWords && homeAirKind >= 1 && homeAirKind <= kAirs) ? homeAirKind - 1 : -1;
 	}
 
+	// A PLANET'S OR A MOON'S AIR AS ITS BALL WEARS IT (added 2026-12-14 for the AvP port: skyBodyLook.fxh BodyWears; the one sum the
+	// game's sky and the editor's Sky Map both use). airKind as the star system's record holds it (0 none, 1 to kAirs), tint 0x00RRGGBB (0: the
+	// air's own day sky). Into clear (its clear sky's colour, 0 to 1, and 1 for an air), loss (what one thickness takes of red, green and
+	// blue, and what its haze lets through: lossInOneAir and raysKept), clouds (their colour; .w is left 0, the caller says whether it has a
+	// picture) and *haze (how bright its halo is: HaloLookOf, THE HALO OF ITS AIR, below). All 0 for no air, or an airKind past the list.
+	// Ours, picked for the look: the clouds are white, kCloudTinted of the way toward the air's colour.
+	// THE WIND: its clouds go round it east at windKmh along its middle, a round of pi times its width: CloudTurnOf gives how far round, 0
+	// to under 1, at that many hours. kWindByDefault for a body whose wind isn't said (the record has none yet): ours, a strong jet stream
+	float const kCloudTinted = 0.5f;
+	float const kHaloBright = 0.5f;
+	int const kWindByDefault = 150;
+
+	inline const Air &AirOf(int which);
+	inline void HaloLookOf(int airKind, int tint, float look[4], float *bright);   // THE HALO OF ITS AIR, below
+
+	inline void AirLookOf(int airKind, int tint, float clear[4], float loss[4], float clouds[4], float *haze)
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			clear[i] = loss[i] = clouds[i] = 0.0f;
+		}
+
+		*haze = 0.0f;
+
+		if (airKind < 1 || airKind > kAirs)
+		{
+			return;
+		}
+
+		Air const &air = AirOf(airKind - 1);
+		bool const tinted = tint != 0;
+
+		clear[0] = (float)(tinted ? (tint >> 16) & 255 : air.daySky[0]) / 255.0f;
+		clear[1] = (float)(tinted ? (tint >> 8) & 255 : air.daySky[1]) / 255.0f;
+		clear[2] = (float)(tinted ? tint & 255 : air.daySky[2]) / 255.0f;
+		clear[3] = 1.0f;
+
+		for (int colour = 0; colour < 3; colour++)
+		{
+			loss[colour] = air.lossInOneAir[colour];
+			clouds[colour] = 1.0f - kCloudTinted + kCloudTinted * clear[colour];
+		}
+
+		loss[3] = air.raysKept;
+
+		float halo[4];
+		HaloLookOf(airKind, tint, halo, haze);
+	}
+
+	inline float CloudTurnOf(double windKmh, double hours, double sizeKm)
+	{
+		double const rounds = windKmh * hours / (3.14159265358979 * (sizeKm > 1.0 ? sizeKm : 1.0));
+
+		return (rounds == rounds) ? (float)(rounds - floor(rounds)) : 0.0f;   // a number that is no number (NaN) gives 0
+	}
+
 	inline const Air &AirOf(int which)
 	{
 		static const Air airs[kAirs] =
@@ -660,7 +796,7 @@ namespace SunSums
 			{ "POTASSIUM", { 0.82f, 0.72f, 1.00f }, { 0.10f, 0.26f, 0.10f }, 0.90f, 0.10f, { 140, 105, 230 }, { 215, 175, 245 }, { 255,  70, 175 }, { 255, 110, 225 }, 0.0f },
 			{ "BARIUM",    { 0.72f, 1.00f, 0.78f }, { 0.14f, 0.07f, 0.30f }, 0.90f, 0.10f, {  70, 200, 130 }, { 195, 240, 175 }, { 250, 225,  70 }, { 205, 255, 120 }, 0.0f },
 			{ "LITHIUM",   { 1.00f, 0.58f, 0.52f }, { 0.05f, 0.22f, 0.22f }, 0.85f, 0.15f, { 150,  40,  55 }, { 235, 115,  85 }, { 255,  55, 165 }, { 255,  90, 190 }, 0.0f },
-			{ "PULSAR",  { 0.35f, 0.62f, 1.00f }, { 0.20f, 0.12f, 0.05f }, 1.00f, 0.25f, {  25,  60, 150 }, {  80, 140, 235 }, {  90, 120, 255 }, { 130, 180, 255 }, 0.0f },
+			{ "PLANETARY SHIELD", { 0.35f, 0.62f, 1.00f }, { 0.20f, 0.12f, 0.05f }, 1.00f, 0.25f, {  25,  60, 150 }, {  80, 140, 235 }, {  90, 120, 255 }, { 130, 180, 255 }, 0.0f },
 			{ "COPPER",    { 0.78f, 0.95f, 1.00f }, { 0.26f, 0.14f, 0.06f }, 0.90f, 0.10f, {  85, 220, 235 }, { 222, 250, 250 }, { 110, 150, 255 }, { 150, 200, 255 }, 0.0f },
 			{ "HELIUM",    { 1.00f, 1.00f, 1.00f }, { 0.010f, 0.015f, 0.030f }, 1.00f, 0.00f, {  40,  70, 140 }, {  90, 130, 200 }, { 200, 150, 110 }, {  -1,   0,   0 }, 0.0f },
 			{ "NEON",      { 1.00f, 1.00f, 1.00f }, { 0.008f, 0.012f, 0.022f }, 1.00f, 0.00f, {  35,  60, 130 }, {  80, 120, 195 }, { 190, 150, 120 }, {  -1,   0,   0 }, 0.0f },
@@ -694,6 +830,23 @@ namespace SunSums
 		return airs[(which < 0 || which >= kAirs) ? 0 : which];
 	}
 
+	// THE PLANETARY SHIELD'S NAMES (renamed 2026-12-14, asked that day of the air a pulsar's world is given: "Planetary Shield"; and
+	// "Shield is an atmosphere type right, planet with shield doesn't need complex upper atmospheres that's the point"). Until then
+	// the air was named PULSAR, and that word stays a second name for it: AirOldName gives it, so the console's AIR PULSAR and a level
+	// whose sun record holds the word PULSAR (sun_settings.h, THE RECORD) still pick this air. The capitals are ours, as every air's.
+	// A star system keeps a body's air by its place in this list (star_system.h, airKind), and the place is unchanged.
+	char const *const kShieldAir = "PLANETARY SHIELD";
+
+	// An air's old name, the one a level's sun record keeps for it: PULSAR for the shield, and its own name for every other air. The
+	// record keeps writing PULSAR (ours, 2026-12-14), so its bytes stay as they were and an AvPx from before the rename, which knows
+	// no PLANETARY SHIELD, still opens a level saved now with its shield, rather than with Earth's air.
+	inline const char *AirOldName(int which)
+	{
+		char const *const name = AirOf(which).name;
+
+		return (strcmp(name, kShieldAir) == 0) ? "PULSAR" : name;
+	}
+
 	// THE SKY'S LOOK ROUND THE SUN AND AT THE HORIZON: ten lines of four numbers for lightSun.psh and lightHole.psh (c11 to c20; the fifth, the jets', and the sixth to the tenth, the lattice's, the clouds', how the sky is drawn and the black hole's, are filled by sun_light.cpp). The sky is filled with
 	// one colour, the sky overhead (SkyUnder), and the sun's pass adds the rest on top, since a pass that adds can only brighten:
 	//   line 0: which way is up, for the camera (filled in by the caller). Its fourth: the ring's strength
@@ -712,10 +865,39 @@ namespace SunSums
 	// a tenth line (c20, added 2026-12-06 for the AvP port) is the black hole's, all 0 for any other star: how far its gas has turned,
 	// 0 to just under 1 (HoleTurnedAt), the tilt of its ring on the sky (kHoleTilt), how much brighter it is drawn at night (kHoleNightBrighter, 0 by day), and how strongly the sky behind it is
 	// bent (kHoleBends), 0 for not at all (sun_light.cpp fills it)
-	int const kSkyLookNumbers = 10 * 4;
+	// an eleventh line (c21, added 2026-12-14) is the edges of the sun's disc, worked out once a frame (DiscEdges, below) and not again for
+	// every pixel: the sun's pass was at the 512 slots a ps_3_0 pixel shader may have (sun_light.cpp fills it)
+	int const kSkyLookNumbers = 11 * 4;
 	int const kSkyLookHole = 9 * 4;   // where the tenth line, the black hole's (c20), starts
+	int const kSkyLookDisc = 10 * 4;  // where the eleventh line, the disc's edges (c21), starts
 
 	static_assert(kSkyLookHole + 4 <= kSkyLookNumbers, "the black hole's line is inside the sky's look");
+	static_assert(kSkyLookDisc + 4 <= kSkyLookNumbers, "the disc's line is inside the sky's look");
+
+	// THE EDGES OF THE SUN'S DISC (lightSun.psh, DiscEdges; added 2026-12-14). The disc is drawn whole out to kDiscInsideDegrees times its
+	// drawn width and fades to nothing at kDiscOutsideDegrees times it. A lattice that spreads the light (its thickness times
+	// kDiffuseByThick, up to 1) starts the fade kDiffuseIn of the way in from the inner edge and ends it kDiffuseOut of a width further
+	// out. These are sunPass.fxh's own numbers, which its other passes still read there: change both together. The line holds the
+	// spreading share (0 to 1), the cosines of the outer and the inner edge, and 1 / (1.0000001 - the outer one), for how far a pixel is
+	// from the middle (the least bit over 1, so it is never a division by 0). A thickness that is not a number is taken as 0.
+	float const kDiscInsideDegrees = 1.5f;
+	float const kDiscOutsideDegrees = 1.8f;
+	float const kDiffuseByThick = 0.5f;
+	float const kDiffuseIn = 0.4f;
+	float const kDiffuseOut = 0.6f;
+
+	inline void DiscEdges(float thickness, float width, float *line)
+	{
+		float const share = thickness * kDiffuseByThick;
+		float const diffuse = (share > 1.0f) ? 1.0f : (share > 0.0f) ? share : 0.0f;
+		float const degree = 3.14159265358979f / 180.0f;
+		float const outer = cosf(kDiscOutsideDegrees * width * (1.0f + kDiffuseOut * diffuse) * degree);
+
+		line[0] = diffuse;
+		line[1] = outer;
+		line[2] = cosf(kDiscInsideDegrees * width * (1.0f - kDiffuseIn * diffuse) * degree);
+		line[3] = 1.0f / (1.0000001f - outer);
+	}
 	float const kDiscDimsLow = 0.25f;
 
 	// How far the clouds in a lattice drift in a second, in turns of their picture, each of the two ways: slow, as high cloud is.
@@ -771,7 +953,8 @@ namespace SunSums
 		}
 
 		look[3] = air.ring * rays;
-		look[7] = low;
+		// 1 here; the sky's own call (sun_light.cpp, THE STAR FROM A SHIP) then puts where the horizon's line sits: 0.5 with a ground, 1000 from a ship
+		look[7] = 1.0f;
 		// The fourth number of the glow's line is 1 for a star that is only a point, which gets a halo, and the fourth of the disc's
 		// line is how wide the disc is in times our sun's. Here: no halo, our sun's width. The caller puts the star's own in these two
 		// (HOW BIG A STAR LOOKS)
@@ -827,8 +1010,8 @@ namespace SunSums
 	//   - ownLight: how much of the sky's light is the cargo's own glow. A sky that only scatters its star's light takes the
 	//     star's tint (SkyUnder), so under a red dwarf every such sky leans red. A glow powder turns the light it soaks up into its
 	//     own colour, whatever the star's. Real, for the powders named for it.
-	//   - afterglow: how much of the day's sky still glows just after the star has set, fading as it sinks further. Real for the
-	//     glow-in-the-dark powders; how long it lasts here is picked.
+	//   - afterglow: how much of the day's sky still glows just after the star has set, fading as it sinks further, with a long tail
+	//     (A GLOWING AIR'S LONG TAIL). Real for the glow-in-the-dark powders; how long it lasts here is picked.
 	//   - sparkle: grains of the sky twinkling, as a crystal that turns one hard ray into one flash of light would. Picked.
 	//   - iridescence: rings of changing colour in the banks near the star, as thin clouds of even droplets really show. Picked
 	//     for which cargoes have it.
@@ -910,15 +1093,25 @@ namespace SunSums
 		return CargoOf(-1);
 	}
 
-	// How many degrees under the horizon the star sinks for an afterglow to fall to about a third, and how bright a full afterglow
-	// starts, as a share of the day's sky: both picked
+	// A GLOWING AIR'S LONG TAIL (asked 2026-12-14: "can we make the ZnS and other "glowing" atmospheres glow longer ?"). A glow powder
+	// does not fade as a fire's embers cool, by the same share every minute, which would leave nothing within the hour: it falls fast at
+	// first and then ever more slowly, so a glow-in-the-dark star on a ceiling still shows at three in the morning. That is real: the
+	// light comes from charges the day's light parted, and each glows when it meets another, so the fewer are left the slower they meet.
+	// The share left after x is then 1 / (1 + x / L), where L is how long it takes to fall to half. Both fades below take that shape: the
+	// sky after sunset, with x the degrees the star has sunk and L kAfterglowLasts, and the glow held between a pulsar's flashes
+	// (GlowHeld). Until 2026-12-14 both fell as exp(-x / L), which starts falling as fast but leaves a twentieth at 3 L where this
+	// leaves a quarter.
+	// How many degrees under the horizon the star sinks for an afterglow to fall to half, and how bright a full afterglow starts, as a
+	// share of the day sky: both picked
 	float const kAfterglowLasts = 30.0f;
 	float const kAfterglowBright = 0.5f;
 
 	// A GLOW THAT EACH FLASH REINFORCES (asked for 2026-12-06: "a glow with time to decay that it reinforces"). Under a pulsar a
 	// plain sky goes bright and dark with the star. A sky whose cargo has an afterglow holds its light: each flash lifts the glow
-	// to the flash, and between flashes it fades in its own time, to about a third in kGlowHolds seconds for a full afterglow
-	// and sooner for a lesser one, so the next flash adds to what is left. held is the glow so far and pulse the star's light
+	// to the flash, and between flashes it fades in its own time, with a glowing air's long tail (A GLOWING AIR'S LONG TAIL): from a
+	// full flash to half in kGlowHolds seconds for a full afterglow, sooner for a lesser one, so the next flash adds to what is left.
+	// The fall is worked out from the glow held so far: held / (1 + held x seconds / the time), so the same glow falls the same way
+	// whether the frames come often or seldom. held is the glow so far and pulse the star's light
 	// now, 0 to 1 each; seconds is how long since held was worked out. With no afterglow, or a time that is no number or under
 	// 0, the sky just follows the star. Real for glow powders; the time is picked.
 	float const kGlowHolds = 2.5f;
@@ -930,7 +1123,8 @@ namespace SunSums
 			return pulse;
 		}
 
-		float const faded = ((held > 1.0f) ? 1.0f : held) * expf(-seconds / (kGlowHolds * ((afterglow > 1.0f) ? 1.0f : afterglow)));
+		float const was = (held > 1.0f) ? 1.0f : held;
+		float const faded = was / (1.0f + was * seconds / (kGlowHolds * ((afterglow > 1.0f) ? 1.0f : afterglow)));
 
 		return (pulse > faded) ? pulse : faded;
 	}
@@ -966,10 +1160,12 @@ namespace SunSums
 		SkyUnder(lit, height, air.daySky, sky);
 
 		// the afterglow: the sky is never darker than this share of its day sky, the same share while the star is up and less as it
-		// sinks under the horizon. It holds at every height, so the dusk sky stops darkening at it and nothing jumps as the star sets.
+		// sinks under the horizon, with a long tail (A GLOWING AIR'S LONG TAIL). It holds at every height, so the dusk sky stops
+		// darkening at it and nothing jumps as the star sets.
 		if (does.afterglow * shows > 0.0f)
 		{
-			float const left = does.afterglow * shows * kAfterglowBright * expf(((height < 0.0f) ? height : 0.0f) / kAfterglowLasts);
+			float const sunk = (height < 0.0f) ? -height : 0.0f;
+			float const left = does.afterglow * shows * kAfterglowBright / (1.0f + sunk / kAfterglowLasts);
 
 			for (int colour = 0; colour < 3; colour++)
 			{
@@ -1033,6 +1229,85 @@ namespace SunSums
 	inline bool AirIsALattice(const Air &air)
 	{
 		return air.through[0] < 1.0f || air.through[1] < 1.0f || air.through[2] < 1.0f;
+	}
+
+	// THE HALO OF ITS AIR, SEEN FROM SPACE (added 2026-12-14 for the AvP port; asked that day, relayed: "our shader creates actual fog right,
+	// that should be scaled down and reflect on the planets"). The fog the ground sees is the lattice's haze (sunPass.fxh THE LATTICE'S HAZE):
+	// as thick as the lattice is, in tenfolds, and lit by the air's horizon. Seen from space, the edge of a ball looks through the most of its
+	// air, so a ball wears that fog as a halo just outside its edge:
+	//   - ITS THICKNESS, in tenfolds: a lattice's is the one the ground's haze takes with none asked (sun_light.cpp ThicknessNow): what its
+	//     cargo bears, else 1 (the ground's 2 under a star that is only a point isn't known for a ball here). An air that is no lattice has
+	//     no haze on the ground; its fog is what its dust or haze takes of the rays (raysKept), counted the same way: -log10 of what is kept,
+	//     so DUST (0.60) is 0.22 and ICE (0.85) 0.07. A clear air (all kept) still gets kHaloThinnest, a hair-line, as Earth's thin blue
+	//     edge is seen from space.
+	//   - ITS COLOUR: the air's horizon by day, the colour the ground's haze is lit with; or the air's tint, as its clear sky takes it.
+	//   - HOW BRIGHT: what the ground's haze sum hides at the horizon, kHaloEyeSees as the ground's kEyeSees and the horizon's look through
+	//     kHaloLimbCrossed times the layer (LatticeCrossed at 0 degrees), times kHaloBright: a thin air faint, a lattice nearly full. Never
+	//     under kHaloFaintest of kHaloBright, so a thin air's hair-line is still seen (at 0.015 and no floor, EARTH's was not, in the first stills)
+	//   - HOW FAR: out to 1 + kHaloLeast + kHaloByThick x its thickness, in its radii: a thin air a hair-line, the thickest (3) a quarter of
+	//     its radius. The real layer is far thinner than any of these (80 km on a world of 6,371): scaled up to be seen, ours.
+	// Ours, picked 2026-12-14 for the look: kHaloThinnest, kHaloLeast, kHaloByThick, kHaloFaintest and kHaloBright.
+	float const kHaloThinnest = 0.05f;
+	float const kHaloLeast = 0.03f;
+	float const kHaloFaintest = 0.4f;
+	float const kHaloByThick = 0.08f;
+	float const kHaloEyeSees = 0.35f;
+	float const kHaloLimbCrossed = 6.4f;
+
+	inline float HaloThicknessOf(const Air &air)
+	{
+		if (AirIsALattice(air))
+		{
+			float const bears = EffectsOf(air.name).bears;
+
+			return (bears > 0.0f) ? HeldThickness(bears) : 1.0f;
+		}
+
+		float const kept = (air.raysKept > 0.001f) ? ((air.raysKept < 1.0f) ? air.raysKept : 1.0f) : 0.001f;
+		float const thick = -log10f(kept);
+
+		return (thick > kHaloThinnest) ? thick : kHaloThinnest;
+	}
+
+	// HOW MUCH OF THE NIGHT SKY'S STARS AN AIR LETS THROUGH, 0 to 1 (added 2026-12-14 for the AvP port). Asked that day, relayed by the
+	// lead, in the words asked: "if the planet doesn't have a thick atmosphere I want to see the stars, I want them to "always be there" no matter
+	// the atmosphere at night, thicker/colored atmospheres might not not show them at all but that's ok". The sum is OURS (2026-12-14): a
+	// tenth for each thickness the air's halo has (HaloThicknessOf: a lattice by what it bears, any other by the rays its haze keeps), times
+	// the mean of what its shield lets through (ours: a coloured lattice takes more). Earth's air keeps 0.89, dust 0.60, a sodium lattice
+	// about 0.08, the thickest lattices next to none
+	inline float StarsThroughTheAir(const Air &air)
+	{
+		float const colour = (air.through[0] + air.through[1] + air.through[2]) / 3.0f;
+		float const kept = powf(10.0f, -HaloThicknessOf(air)) * colour;
+
+		return (kept > 0.0f) ? ((kept < 1.0f) ? kept : 1.0f) : 0.0f;
+	}
+
+	// The halo's colour (.rgb, 0 to 1) and how far it reaches (.w, in the body's radii) into look, and how bright it is into *bright, 0 to
+	// 1. airKind and tint as AirLookOf takes them. All 0 for no air, or an airKind past the list
+	inline void HaloLookOf(int airKind, int tint, float look[4], float *bright)
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			look[i] = 0.0f;
+		}
+
+		*bright = 0.0f;
+
+		if (airKind < 1 || airKind > kAirs)
+		{
+			return;
+		}
+
+		Air const &air = AirOf(airKind - 1);
+		float const thick = HaloThicknessOf(air);
+		bool const tinted = tint != 0;
+
+		look[0] = (float)(tinted ? (tint >> 16) & 255 : air.horizonByDay[0]) / 255.0f;
+		look[1] = (float)(tinted ? (tint >> 8) & 255 : air.horizonByDay[1]) / 255.0f;
+		look[2] = (float)(tinted ? tint & 255 : air.horizonByDay[2]) / 255.0f;
+		look[3] = 1.0f + kHaloLeast + kHaloByThick * thick;
+		*bright = kHaloBright * (kHaloFaintest + (1.0f - kHaloFaintest) * (1.0f - powf(10.0f, -thick * kHaloEyeSees * (kHaloLimbCrossed - 1.0f))));
 	}
 
 	// The air of a world under this lattice at this thickness, or under its mirror kind. Thickness 1 gives the lattice as its row has
@@ -1530,7 +1805,7 @@ namespace SunSums
 			{ "A WHITE DWARF, BARE", 8, "EARTH", 0 },
 			{ "A WHITE DWARF FROM UNDER A POTASSIUM LATTICE", 8, "POTASSIUM", 0 },
 			{ "A PULSAR, BARE", kShowPulsar, "EARTH", 20 },
-			{ "A PULSAR FROM UNDER ITS LATTICE", kShowPulsar, "PULSAR", 20 },
+			{ "A PULSAR FROM UNDER ITS LATTICE", kShowPulsar, kShieldAir, 20 },
 			{ "A K STAR, BARE", 5, "EARTH", 0 },
 			{ "A K STAR FROM UNDER A BARIUM LATTICE", 5, "BARIUM", 0 },
 			{ "A B STAR, BARE", 1, "EARTH", 0 },
@@ -1568,10 +1843,13 @@ namespace SunSums
 	// us at that moment: the one place on its cone, kJetFromAxis off the spin's line, where it is square to the way to us.
 	// toStar is the way to the star, turned is how far through its turn it is, 0 to 1, and jet gets the way one beam points, from the
 	// star (the other points the opposite way). Each is three numbers of length 1.
+	// ITS LEAN (added 2026-12-14): lean, in degrees, tips the line the star spins about that much farther from the way to this world, about
+	// the same side line, so its beams sweep a cone that passes lean degrees off this world instead of through it. It is the pulsar's own
+	// axis tilt in the record (star_system.h kAxisTiltAt, -180 to 180). 0 is the look above, the very same numbers
 	float const kJetFromAxis = 50.0f;
 	float const kJetAcrossAtFlash = 0.3743f;
 
-	inline void JetWay(const float *toStar, float turned, float *jet)
+	inline void JetWay(const float *toStar, float turned, float *jet, float lean = 0.0f)
 	{
 		float const degree = 3.14159265f / 180.0f;
 		float const toUs[3] = { -toStar[0], -toStar[1], -toStar[2] };
@@ -1598,14 +1876,17 @@ namespace SunSums
 		float const third[3] = { side[1] * toUs[2] - side[2] * toUs[1], side[2] * toUs[0] - side[0] * toUs[2], side[0] * toUs[1] - side[1] * toUs[0] };
 		float const cosine = cosf(kJetFromAxis * degree);
 		float const sine = sinf(kJetFromAxis * degree);
+		// the spin line's angle from the way to this world: the cone's own half-width, and its lean past that
+		float const tipCosine = cosf((kJetFromAxis + lean) * degree);
+		float const tipSine = sinf((kJetFromAxis + lean) * degree);
 
 		// as the flash peaks the beam is kJetAcrossAtFlash of a turn round from pointing at this world, which is square across our view
 		float const angle = (turned - kPulseRise + kJetAcrossAtFlash) * 360.0f * degree;
 
 		for (int part = 0; part < 3; part++)
 		{
-			float const spin = toUs[part] * cosine + third[part] * sine;
-			float const out = toUs[part] * sine - third[part] * cosine;
+			float const spin = toUs[part] * tipCosine + third[part] * tipSine;
+			float const out = toUs[part] * tipSine - third[part] * tipCosine;
 
 			jet[part] = spin * cosine + (out * cosf(angle) + side[part] * sinf(angle)) * sine;
 		}
@@ -1782,6 +2063,46 @@ namespace SunSums
 		way[2] = view[8] * wayToSun[0] + view[9] * wayToSun[1] + view[10] * wayToSun[2];
 	}
 
+	// A BODY'S FACE ON THE SKY (sun_light.cpp DrawTheSystemsBodies): the card a planet, a moon or a star is drawn on stands square to the way
+	// to it (way, one unit long), its up the sky's up (up) less its part along that way, made one unit long, and its across square to both
+	// (up x way). A body STRAIGHT OVERHEAD (the way to it the sky's up, within about a twentieth of a degree) has no such up: its face's up is
+	// then the way north on the sky's horizon (north) less its part along the way, so it is drawn like any other body (a tidally locked moon's
+	// parent stands there for good, seen from the middle of the face turned to it). Each is given back one unit long, and true; false when
+	// there is no face to give: a way that is not a number.
+	inline bool BodyFace(const float *way, const float *up, const float *north, float *upFace, float *across)
+	{
+		float along = up[0] * way[0] + up[1] * way[1] + up[2] * way[2];
+		float face[3] = { up[0] - way[0] * along, up[1] - way[1] * along, up[2] - way[2] * along };
+		float length = sqrtf(face[0] * face[0] + face[1] * face[1] + face[2] * face[2]);
+
+		if (!(length > 0.001f))
+		{
+			along = north[0] * way[0] + north[1] * way[1] + north[2] * way[2];
+
+			for (int k = 0; k < 3; k++)
+			{
+				face[k] = north[k] - way[k] * along;
+			}
+
+			length = sqrtf(face[0] * face[0] + face[1] * face[1] + face[2] * face[2]);
+		}
+
+		if (!(length > 0.001f))
+		{
+			return false;
+		}
+
+		for (int k = 0; k < 3; k++)
+		{
+			upFace[k] = face[k] / length;
+		}
+
+		across[0] = upFace[1] * way[2] - upFace[2] * way[1];
+		across[1] = upFace[2] * way[0] - upFace[0] * way[2];
+		across[2] = upFace[0] * way[1] - upFace[1] * way[0];
+		return true;
+	}
+
 	// THE SKY A LEVEL CHOSE, AND WHAT IT IS GIVEN BACK TO (added 2026-12-06 for the AvP port, as ruled that night: what the sky was is
 	// kept before a level's own sky is put on, and given back at the next load, so a level with none plays exactly as it did before
 	// levels could choose one). The sun, its day, its air and its star live on from level to level, as the launch words and the console
@@ -1893,6 +2214,11 @@ bool SunLight_IsHole();
 // (3dc/pixel_lights.cpp, PixelLights_AddSun and PixelLights_AddSkyBodies; added 2026-12-08)
 float SunLight_SunCovered();
 
+// Whether the discs of two bodies of a star system on the sky meet on the screen this moment, each at the width it is drawn (the sun left out:
+// it has its own pass): while true, the frame is copied after the sun's pass too, so the nearer body hides the farther one by day as by night
+// (3dc/pixel_lights.cpp, PixelLights_AddSun; shaders/lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE; added 2026-12-14)
+bool SunLight_BodiesOverlap();
+
 // Whether a body of a star system on the sky hides a star of the level's night sky at this way from the eye (the game's world: x east,
 // y down, z north; any length), each body at the width the bodies' pass draws it (DrawTheSystemsBodies; added 2026-12-08). The starfield
 // leaves such a star out (kshape.cpp, RenderStarfield), so a body by day, whose face lets the air behind it through, never lets the stars
@@ -1934,9 +2260,26 @@ void SunLight_SetDots(int dots);
 void SunLight_SetSkyLeft(float share);
 float SunLight_SkyLeft();
 
+// THE SKY'S CLOUDS IN A DAY ECLIPSE (added 2026-12-14, reported that day: "Our clouds dissappear during a day eclipse and show as soon as
+// the sun sets"). The share of the sky's cloud picture drawn (kshape.cpp, the dome): the star's share (SunLight_SetSkyLeft), and the part of
+// the sun the bodies cover dims it only until the stars come out, by their one sum (SunLight_StarsShow): from there the clouds are as they are
+// just after sunset, so a total eclipse looks like dusk (our reading, the lead's and ours, 2026-12-14). With no eclipse, at night and under a
+// dim star it is the star's share, as before
+float SunLight_CloudsLeft();
+
 // The colour to fill the sky with this frame, red green blue, 0 to 255 each: the sky under this star and air (SunSums::SkyUnder),
 // with what the lattice's cargo adds (SunSums::CargoEffects: its own light, its afterglow) and a pulsar's flashing.
 void SunLight_SkyFill(int *sky);
+
+// The light the sky's clouds are seen in this frame, red green blue, 0 to 255 each (kshape.cpp, THE CLOUDS TAKE THE SKY'S COLOUR): the
+// sky's own colour (SunLight_SkyFill), but in a day eclipse never under SunSums::kEclipseCloudsLeast of the uncovered sky's (THE CLOUDS IN
+// A DAY ECLIPSE, DIM), and under a black hole the glow of its gas (SunSums::HoleCloudLight), since its sky is black. Then times the home's
+// cloud strength (star_system.h, kCloudsAsNow: 100 as before), each colour kept to 255
+void SunLight_CloudLight(int *light);
+
+// A TEST PROBE (added 2026-12-14): the light the clouds were last given (SunLight_CloudLight), in words: "from the sky r g b, strength s"
+// or "from the hole's gas r g b, strength s", the colours with the home's cloud strength (star_system.h, kCloudsAsNow) in them
+char const *SunLight_CloudLightWords();
 
 // Where the sun stands this moment, in degrees above the horizon: what was set, or where the running day has brought it. It can be
 // under the horizon (negative) while a day runs.
@@ -1954,18 +2297,46 @@ bool SunLight_WayToSystemMiddle(float *way);
 void SunLight_WayToSystemMiddle_Check(const float *aim, char *line, int room);
 
 // Does the sun or its dusk light anything this moment? Not when it is off, and not at night (kTwilightEnds degrees under the horizon).
+// THE STAR FROM A SHIP (reported 2026-12-14, relayed: "Note the star cut in half"): a ship in space has no ground, so its star is drawn
+// at every height, the whole disc, through no air. So from a ship this is true at night too, for the sky's sake; the map gets none of the
+// star's light at night all the same (SunLight_ForThisFrame)
 bool SunLight_LightsNow();
 
-// Are the stars out of sight this moment? By day and in early dusk; they come out half way through dusk. Never under a star left a
-// quarter of its light or less (SunLight_SetSkyLeft): that is a night with a dim star in it, and the level's stars show behind it.
+// Are the stars out of sight this moment? By day, until the sun is down; from there they fade in through the dusk (SunLight_StarsShow).
+// Never under a star left a quarter of its light or less (SunLight_SetSkyLeft): that is a night with a dim star in it, and the level's
+// stars show behind it.
 bool SunLight_HidesTheStars();
 
-// How much of the level's stars show this moment, 0 to 1 (a look proof, 2026-12-08: his "Smooth fade" of an eclipse, the stars fading in
-// as the sky darkens). All of them at night, with the sun off, under a black hole, and under a star whose own share is a quarter or less
-// (SunLight_SetSkyLeft: that little light is a night). By day none, until a body in front of a star
-// system's sun leaves a quarter of the stars' light or less (SunLight_SkyLeft); from there they come out smoothly as the light goes, all
-// of them with none left. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright (d3d_render.cpp, SkyLook_StarsShown).
+// How much of the level's stars show this moment, 0 to 1. All of them with the sun off, under a black hole, and under a star whose own
+// share is a quarter or less (SunLight_SetSkyLeft: that little light is a night). Else by one sum (2026-12-14, eclipse_sums.h THE NIGHT
+// SKY'S STARS COME OUT): none by day, coming out as the dusk's light goes and all of them 3 degrees under, and in the day from the
+// moment a star is whole behind a body, all of them 10% of its radius further in. SunLight_HidesTheStars is this at 0. The starfield is drawn that bright, times what
+// the air lets through (d3d_render.cpp, SkyLook_StarsShown; SunLight_StarsThroughTheAir).
 float SunLight_StarsShow();
+
+// How much of the night sky's stars the air the sky is drawn with lets through, 0 to 1 (SunSums::StarsThroughTheAir), while a star system
+// is on: the home's air, or a launch word's. 1 with no star system on, and under a home that names no air (the editor's VACUUM)
+float SunLight_StarsThroughTheAir();
+
+// A TEST PROBE (added 2026-12-14): the numbers the stars' rule reads, in words: how much of them show, the sun's height and its dusk's
+// light, the stars' light left and the sky's, and for each star whose light reaches the map the nearer body it is deepest behind (both
+// drawn half-widths in degrees, the gap, the share of the body's drawn area the star's is, and how deep it is behind the body's edge)
+char const *SunLight_StarsOutWords();
+
+// A TEST PROBE (added 2026-12-14): the lattice numbers the last frame gave the sun pass for the star it draws, in words: how thick the
+// lattice round it is, and what its cargo does besides its colour (iridescence, sparkle, the colour changing across the sky), then the colour
+// of its disc and of its glow, which a lattice dims. The first four are 0 with no lattice. Then, in whole hundredths: the star's own colour
+// before any air, the disc and the glow again, the light the map was given, and the share of the stars the air lets through
+char const *SunLight_StarLookWords();
+
+// A TEST PROBE (added 2026-12-14): a level's ships in the sky, in words: each one's name, where it is drawn (bearing and height in
+// degrees), how wide, whether it is farther than the body it goes round, and how many pixels of it the card counted shown in a recent
+// frame. "no ship drawn" when there is none, or no frame has drawn the sky's ships yet
+char const *SunLight_SkyShipsWords();
+
+// A TEST PROBE (added 2026-12-14): a lone pulsar as the system's sun, in words: its name and turns, its lean and how directly its beams
+// sweep this world (SunSums::BeamDirectness), the air's flash this moment and the stars shown; "no pulsar sun" without one
+char const *SunLight_PulsarSunWords();
 
 // A DAY THAT RUNS BY ITSELF: the sun goes round by the clock, one whole day in this many seconds of real time, at this latitude,
 // starting at this minute after midnight. 0 seconds stops it where it is. The sun keeps its strength and colour. SunLight_DayIsRunning
@@ -2017,7 +2388,25 @@ namespace StarSystem
 }
 
 void SunLight_SetSystem(const StarSystem::System *system);
+// Putting a system on, and starting its clock, write their "sun:" lines through sun_light_quiet.h, which can keep them out of the log for a
+// while (added 2026-12-14 for the AvP port: the level editor puts the system on at every step of a grip's drag)
+// THE SHIPS CHANGED (added 2026-12-14 for the AvP port): the level's ships (AvPxData_Ships) were forgotten or read again (a level's read, or an
+// edit of one in the level editor, AvPxData_ReadShipsAgain), so they go to the card again before the next frame draws them. Putting a star
+// system on keeps the ships on the card: it doesn't change the list
+void SunLight_ShipsChanged();
 bool SunLight_SkyBodiesUp();
+// THE SYSTEM THE SKY HOLDS NOW (added 2026-12-14 for the AvP port): the star system SunLight_SetSystem put on, as the game draws it, or null with
+// none on. The level editor puts a system it built on the sky itself, with no read of the level's record, so this is the one that tells which bodies
+// the sky has (AvPxData_ReadShipsAgain holds the ships to it). The pointer is good until the next SunLight_SetSystem
+const StarSystem::System *SunLight_SystemInUse();
+// THE HOME SHIP AS THE GAME HOLDS IT (added 2026-12-14 for the AvP port): the name of the level's home ship while the sky draws from it (a ship
+// the game kept, marked as the home, going round a body of the system on), else an empty text. The level editor's harness says it
+const char *SunLight_HomeShipName();
+// THE NEBULA FROM A SHIP (added 2026-12-14 for the AvP port, asked that day: "Siren me when this is fixed and the nebula shows from the ship"):
+// with a ship as the map's home and a star system on, Sky Map's globe of stars and gas clouds round the system (star_globe.h) drawn as the
+// sky's backdrop, behind everything, its colours only. True when drawn: then it is the sky's stars, and the game's own starfield is not drawn
+// over it (d3d_render.cpp D3D_DrawBackdrop). False with no ship home, no system, or a globe that couldn't be drawn: the sky as it was
+bool SunLight_DrawTheNebula(IDirect3DDevice9 *device);
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether every star of the system but the sun lights
 // the map, whether the second sun casts its own shadows (when it doesn't, it gives the soft light of the stars after it), and how many times
 // as strongly they light it, 1 to 100 (anything else, or a number that isn't one, is 1). All three as they start unless second_sun.h's
@@ -2029,7 +2418,7 @@ void SunLight_SetOtherStars(bool light, bool shadows, float boost);
 void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns);
 
 // Added 2026-12-08 for the AvP port (for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
-// last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyAt's
+// last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyFrom's
 // list (the farthest first) into out and the system's hour into *hours, and gives back how many (0 with no system on, or before the first
 // frame that drew it). SunLight_SystemBodyName gives a body's name as the record holds it (not always ended: its length in *length), or ""
 // with length 0 for a number the system has no body for.
@@ -2041,11 +2430,34 @@ namespace StarSystem
 int SunLight_SystemSkyNow(StarSystem::InTheSky *out, int room, double *hours);
 const char *SunLight_SystemBodyName(int body, int *length);
 
-// Added 2026-12-08 for the AvP port, for the level editor's Sky Map (the pulsar's own ball, with its beams). Which body of the system on is
-// its pulsar, as the sky draws it (the record's own, a body of kind kPulsar, or else the stand-in's name matched when the system was put on:
-// SunLight_SetPulsarStandIn), -1 for none or with
-// no system on; and in *turned how far through its turn it is this moment, 0 to under 1, as the sky's beams stand (0 with none). Read only
-int SunLight_SystemPulsarNow(float *turned);
+// Added 2026-12-14 for the level editor's Sky Map (its ground view aimed at a ship): where a ship is on the map's sky now, its bearing
+// (0 north, 90 east) and height in degrees and its distance in kilometres, by the system on and its clock as the sky draws them
+// (ShipRecord::OnTheSky). The ship is the caller's own record, so the editor's list and the game's need not be the same. False with no
+// system on, or a ship the sky can't place (the body it goes round isn't one of this system's)
+namespace ShipRecord
+{
+	struct Ship;
+}
+
+bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *height, double *distanceKm);
+
+// Which body of the star system is the map's sun now (the star that gives the map the most light where the map is: from the home ship's place when the
+// level has one), its number in the system; -1 when no star system is on the sky. The level editor's harness says it (added 2026-12-14)
+int SunLight_SystemSunBody();
+
+// THE PULSARS (added 2026-12-14 for the AvP port: a system may have any number of pulsars): whether a body of the system on is drawn as a
+// pulsar, and in *turned how far through its own turn it is this moment, 0 to under 1, as the sky's beams stand; false, and 0, for any other
+// body or with no system on. For the level editor's Sky Map, read only
+bool SunLight_PulsarTurnedOf(int body, float *turned);
+// A test probe (added 2026-12-14; the state line's skypulsars): every pulsar the sky draws, in the record's order, as "<name> main|other,
+// turning <n> a minute, turned <0 to 1>, beams on|off, lean <tilt>, at bearing <b> height <h>" joined by "; ", or "none"
+char const *SunLight_PulsarsWords();
+// A test probe (added 2026-12-14; the state line's skyseen): what the sky's passes did in the last frame, as "hour <system hour>; " and then each
+// body of the system as "<name> [(sun)|(pulsar)] bearing <b> height <h>, <r> right <u> up|behind, drawn|not drawn", joined by "; ", or "none". The
+// bearing and the height are the body's in the sky's own frame (bearing 90 is the level's +x), whatever way the view looks; right and up are
+// degrees from the view's middle (right and up positive; "behind" when it is behind the view); drawn says whether the passes drew it that frame.
+// For the level editor's views that show the sky behind the level
+char const *SunLight_SeenWords();
 
 // Added 2026-12-08 for the AvP port (for the level editor's Sky Map: its map of the orbits and its sky on ONE clock). The star system's clock,
 // in its own steps (star_system.h ClockAt): SunLight_SystemClockNow reads it this moment (0 with no system on); SunLight_SystemClockSet makes it
@@ -2056,6 +2468,11 @@ int64_t SunLight_SystemClockNow();
 void SunLight_SystemClockSet(int64_t clock);
 void SunLight_SystemClockHold(bool held);
 bool SunLight_SystemClockHeld();
+
+// Added 2026-12-14 for the AvP port, FOR A TEST RUN ONLY (the level editor's scene verb sky-drift-ms): what drifts in the sky by the machine's
+// own clock (the clouds, the made banks, a black hole's gas, the aurora's curtains) drawn as it is at ms milliseconds of that clock, and held
+// there, so a picture of it is the same every run; a number under 0 lets it drift on with the machine's clock again. The game never calls it
+void SunLight_SkyDriftHold(int64_t ms);
 
 // THE SUN FOR ANOTHER SHADER. Anything drawn outside the surface pictures (the water, which is seen through) can't be lit by the sun's
 // pass over the screen, so its own shader has to do the sun's sum itself. This gives it what that sum needs for this frame: the same
@@ -2075,7 +2492,7 @@ const float *SunLight_SkyLook();
 // How many numbers each body of a star system takes for shaders/lightSkyBody.psh: eleven lines of four, its c1 to c7 and then its c17 to
 // c20, the sun's disc behind it and the eclipse's look (sun_light.cpp works them out, pixel_lights.cpp PixelLights_AddSkyBodies sends them;
 // added 2026-12-08 for the AvP port, the last four the same day for an eclipse)
-static const int kSkyBodyNumbers = 11 * 4;
+static const int kSkyBodyNumbers = 18 * 4;   // 11 lines until 2026-12-14, when a planet's or a moon's picture, air, clouds and halo added 7 (c28 to c34)
 
 // Adds the sun's light to the frame. depth is the frame's picture of how far away each pixel is; the other two surface pictures must be
 // this frame's. It changes the card's settings and puts back only where the card draws to: the caller saves and restores the rest.

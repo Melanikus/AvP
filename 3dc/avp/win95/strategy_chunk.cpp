@@ -1,5 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
+//   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing; a strategy
+//   that isn't its kind's size gives both sizes
 //   an area switch 8 bytes short reads its two spare numbers as 0, and an area switch's box past FarthestPlace is put there; the
 //   level loads, and the log says so (R-RIF-2): both refused it
 // Modified 2026-12-06 for the AvP port:
@@ -46,7 +48,7 @@ static void CheckMessageNumber(int number)
 {
 	if (number < 0 || number > MostLevelMessages)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a message's number", StrategyInLevel, "is outside 0 to 450, the level messages there are");
 	}
 }
 
@@ -60,7 +62,7 @@ static void CheckBitNumber(int number)
 {
 	if (number < 0 || number >= 32)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a number that picks one of 32 bits (a switch's security level, or a placed hierarchy's point)", StrategyInLevel, "is outside 0 to 31");
 	}
 }
 
@@ -80,7 +82,7 @@ AVP_Strategy_Chunk::AVP_Strategy_Chunk(Chunk_With_Children* parent,const char* d
 
 	if(datasize<numbers_bytes+smallest_strategy_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a strategy (AVPSTRAT)", data, "is smaller than its two numbers and the three every kind starts with");
 		return;
 	}
 
@@ -232,7 +234,11 @@ AVP_Strategy_Chunk::AVP_Strategy_Chunk(Chunk_With_Children* parent,const char* d
 	}
 	else if(Strategy->GetStrategySize()!=strategy_bytes)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		char why[160];
+
+		snprintf(why, sizeof(why), "is %u bytes, where a strategy of its kind (%d) is %d", (unsigned)strategy_bytes, type,
+		         (int)Strategy->GetStrategySize());
+		RefuseTheLevelFor(0, "a strategy (AVPSTRAT)", in_level, why);
 	}
 }
 
@@ -1523,7 +1529,7 @@ static const char * ReadPointEffects(const char * start, const char * data, size
 		if ((size_t)(data - start) + effect_bytes > size)
 		{
 			// the destructor goes through count effects, and these are all there are
-			Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+			RefuseTheLevelFor(0, "a track point's effect", StrategyInLevel, "runs past the end of its strategy");
 			count = i;
 			return data;
 		}
@@ -1761,7 +1767,7 @@ FanStrategy::FanStrategy(const char* data_start,size_t /*size*/ )
 
 	if(speed_up_time<quickest_fan_time || slow_down_time<quickest_fan_time)
 	{
-		Parent_File->error_code = CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED;
+		RefuseTheLevelFor(0, "a fan's time to speed up or to slow down", StrategyInLevel, "is under 65 (65536ths of a second), the shortest a fan may take");
 	}
 }
 

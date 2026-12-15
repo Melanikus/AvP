@@ -4422,7 +4422,10 @@ void AddToTranslucentPolyList(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVert
 	CurrentNumberOfTranslucentPolygons++;
 }
 
-void OutputTranslucentPolyList(void)
+// The see-through polygons waiting (the level's glass, AddToTranslucentPolyList), the farthest first. withParticles: as the game draws them, each
+// with the particles further away than it drawn just before it, and the rest of the particles after the last. Modified 2026-12-14 for the AvP
+// port: split from OutputTranslucentPolyList, unchanged for the game, so the level editor can draw the same glass with no particles
+static void OutputTheSeeThroughPolygons(bool withParticles)
 {
 	int i = CurrentNumberOfTranslucentPolygons;
 
@@ -4436,14 +4439,30 @@ void OutputTranslucentPolyList(void)
 			}
 		}
 
-		RenderAllParticlesFurtherAwayThan(TranslucentPolygons[maxFound].MaxZ);
+		if (withParticles) {
+			RenderAllParticlesFurtherAwayThan(TranslucentPolygons[maxFound].MaxZ);
+		}
+
 		RenderPolygon.NumberOfVertices = TranslucentPolygons[maxFound].NumberOfVertices;
 		RenderPolygon.TranslucencyMode = TRANSLUCENCY_NORMAL;
 		D3D_ZBufferedGouraudTexturedPolygon_Output(&TranslucentPolygonHeaders[maxFound], TranslucentPolygons[maxFound].Vertices);
 		TranslucentPolygons[maxFound].MaxZ = 0;
 	}
 
-	RenderAllParticlesFurtherAwayThan(-0x7fffffff);
+	if (withParticles) {
+		RenderAllParticlesFurtherAwayThan(-0x7fffffff);
+	}
+}
+
+void OutputTranslucentPolyList(void)
+{
+	OutputTheSeeThroughPolygons(true);
+}
+
+// The same glass with no particles: for the level editor, which runs no particles (d3d_render.cpp R_EditorSeeThroughFrame). The game never calls it
+void OutputTranslucentPolyListWithoutParticles(void)
+{
+	OutputTheSeeThroughPolygons(false);
 }
 
 EULER CubeOrient = {0, 0, 0};
@@ -5348,6 +5367,19 @@ int SkyColour_R = 200;
 int SkyColour_G = 200;
 int SkyColour_B = 200; 
 
+// THE CLOUDS TAKE THE SKY'S COLOUR (added 2026-12-14 for the AvP port, the pick relayed that day: "Air's colour, any star"; asked: "the
+// clouds are white when not illuminated, shouldn't they just reflect the atmosphere color?"). While a sun is up, under any kind of star,
+// the level's own cloud colour is tinted by the colour the sky has this moment (sun_light.h SunLight_SkyFill: by day, at night, in a
+// pulsar's flash, with what the air's afterglow holds): each of red, green and blue times the sky's own share of it out of 255. So the
+// clouds take the sky's hue and go dark when nothing lights the sky, but are never brighter than the level made them. (The clouds are
+// ADDED over the sky, so clouds in the sky's full colour doubled it: a pale blue day went almost white; and a level with dark clouds,
+// such as a deathmatch level with no sky of its own, must keep them dark.) With no sun they keep the level's own colour, as in 1999.
+// Made once a frame (RenderSky); cloudsFromTheSky says which it is, since the light the clouds are given already holds what a body in
+// front of the sun takes from them (SunLight_CloudLight: dim in a total eclipse, never gone); with no sun the level's colour is dimmed here
+// by SunLight_CloudsLeft
+static int cloudColour[3] = { 200, 200, 200 };
+static bool cloudsFromTheSky = false;
+
 // One corner of the sky's colour and how much it shows: the sky's colour in a plain view, green through the image intensifier, blue in
 // the predator's modes, as the game has always had it (made one function 2026-12-06 for the AvP port, for the dome below)
 static void SkyCornerColour(RENDERVERTEX *corner, int alpha)
@@ -5355,9 +5387,9 @@ static void SkyCornerColour(RENDERVERTEX *corner, int alpha)
 	switch (CurrentVisionMode) {
 		default:
 		case VISION_MODE_NORMAL: {
-			corner->R = SkyColour_R;
-			corner->G = SkyColour_G;
-			corner->B = SkyColour_B;
+			corner->R = cloudColour[0];
+			corner->G = cloudColour[1];
+			corner->B = cloudColour[2];
 			break;
 		}
 
@@ -5525,14 +5557,16 @@ static void RenderSkyAsADome(POLYHEADER *header)
 		// HELD TO 30 BITS (2026-12-06): u and v drift for as long as the level runs, and after about 45 minutes at the fastest drift they
 		// wrap round past the largest int. A corner's sum must never wrap on its own: with one corner of a piece wrapped and the others not,
 		// the card spreads the picture hundreds of times over across that piece, a stripe of noise. So the drift is taken to its low 30
-		// bits, 0 to 16,384 texels: that is 128 widths of the picture (128 texels a side), so what is dropped moves the picture by whole
-		// widths, which shows nothing. And the sum is made in 64 bits: 16,384 a unit on the finest layer times -1,976 (the horizon's -3,000
-		// plus 1,024) at the least, and under 2^30 plus 16,384 times 4,024 at the most, so it is always well inside an int
+		// bits, 0 to 16,384 texels: that is 128 widths of the game's own picture (128 texels a side) and 64 of ours (256, d3d_hud.h
+		// THE SKY'S CLOUDS; any picture a power of two up to 16,384 a side divides it), so what is dropped moves the picture by whole widths,
+		// which shows nothing. And the sum is made in 64 bits: 16,384 a unit on the finest layer times -1,976 (the horizon's -3,000 plus
+		// 1,024) at the least, and under 2^30 plus 16,384 times 4,024 at the most, so it is always well inside an int
 		int64_t const perUnit = (int64_t)4096 << o;
 		int64_t const uHeld = (int64_t)((uint32_t)u[o] & kSkyDriftHeld);
 		int64_t const vHeld = (int64_t)((uint32_t)v[o] & kSkyDriftHeld);
 
-		float const skyLeft = SunLight_SkyLeft();
+		// (the clouds' own share: in a day eclipse, as at dusk once the stars are out; sun_light.h THE SKY'S CLOUDS IN A DAY ECLIPSE)
+		float const skyLeft = cloudsFromTheSky ? 1.0f : SunLight_CloudsLeft();
 
 		for (int c = 0; c < kDomeCorners; c++)
 		{
@@ -5566,12 +5600,37 @@ void RenderSky(void)
 		skySetup = true;
 	}
 
+	// the clouds' colour this frame (THE CLOUDS TAKE THE SKY'S COLOUR, above)
+	cloudsFromTheSky = SunLight_IsOn();
+
+	// (the level file's numbers are read as they are, so they are kept to 0..255 here before anything multiplies them)
+	int const level[3] = { SkyColour_R, SkyColour_G, SkyColour_B };
+
+	for (int c = 0; c < 3; c++)
+	{
+		cloudColour[c] = level[c] < 0 ? 0 : (level[c] > 255 ? 255 : level[c]);
+	}
+
+	if (cloudsFromTheSky)
+	{
+		// (under a black hole, whose sky is black, the glow of its gas: sun_light.h, THE CLOUDS UNDER A BLACK HOLE)
+		int sky[3];
+		SunLight_CloudLight(sky);
+
+		for (int c = 0; c < 3; c++)
+		{
+			int const tinted = cloudColour[c] * sky[c] / 255;
+
+			cloudColour[c] = tinted < 0 ? 0 : (tinted > 255 ? 255 : tinted);
+		}
+	}
+
 	// disable z-writes
 	mainList->AddCommand(kCommandZWriteDisable);
 
 	// set render states and texture
 	fakeHeader.PolyFlags  = iflag_transparent;
-	fakeHeader.PolyColour = CloudyImageNumber;
+	fakeHeader.PolyColour = SkyCloudsPicture();   // THE SKY'S CLOUDS (d3d_hud.h): ours, by its fixed name
 	RenderPolygon.TranslucencyMode = TRANSLUCENCY_GLOWING;
 
 	for (o = 0; o < OCTAVES; o++) {

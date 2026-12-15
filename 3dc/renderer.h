@@ -76,6 +76,7 @@ void R_ForgetTexture         (uint32_t stage);
 bool R_LockTexture           (Texture &texture, uint8_t **data, uint32_t *pitch, enum TextureLock lockType);
 bool R_UnlockTexture         (Texture &texture);
 bool R_CreateTextureWithCopies (uint32_t side, uint32_t levels, Texture &texture);
+bool R_CreateDxt5TextureWithCopies (uint32_t width, uint32_t height, uint32_t levels, Texture &texture);
 bool R_LockTextureCopy       (Texture &texture, uint32_t level, uint8_t **data, uint32_t *pitch);
 bool R_UnlockTextureCopy     (Texture &texture, uint32_t level);
 bool R_CreateTexture         (uint32_t width, uint32_t height, uint32_t bitsPerPixel, enum TextureUsage usageType, Texture &texture);
@@ -225,13 +226,36 @@ void R_SetEditorWorldLines		(const EditorWorldLine *lines, int count);
 // in the same last drawing of a frame as the lines (R_SetEditorWorldLines), a little before them, compared with the level's depth (a wall hides one behind it) and not written into it, with the same
 // small pull toward the camera so a triangle lying in a wall's own plane shows over it. EDITOR ONLY: the game never calls this, and with no triangles set no game draw path does anything different.
 // Added 2026-11-16 by Melanikus (Drake) for the AvP port (the level editor's light markers and Stability faces, which inteng draws as filled flat polygons).
+// A SOLID MODEL'S triangles (Modified 2026-12-14 for the AvP port: the level editor's ships on Sky Map drew their far side over their near one): with this
+// group they write their depth, so the model hides itself. Any other group is drawn against the depth, writing none
+int const kEditorSolidGroup = -2;
+// A SEE-THROUGH MODEL'S triangles (added 2026-12-14 for the AvP port: the level editor's ship hull, lining its rooms up, "transparent"): with
+// this group they are blended by their own alpha (the colour's top byte: 0 none of it, 255 all of it) over what is behind them, against the
+// depth and writing none. The caller sorts them far to near, so the nearer ones are laid over the farther
+int const kEditorSeeThroughGroup = -3;
+
 struct EditorWorldTriangle
 {
 	int x0, y0, z0, x1, y1, z1, x2, y2, z2;
 	unsigned int colour;
 	int group = -1;   // -1: none (the default, so a builder that forgets it never makes a group). A group of triangles that follow one another with the same number (0 or more) is drawn inside an occlusion query (R_EditorTriangleGroupPixels says how many of its pixels were seen)
+	// A PICTURE ON IT (added 2026-12-14 for the AvP port; relayed that day about a ship on Sky Map, one colour to a triangle: "Also no textures ?"): -1 for none, the
+	// triangle in its one colour (the default, so every builder before this one draws as it did), or the number of a picture given by R_SetEditorPicture, laid on the
+	// triangle by its corners' places on it (u across, v down: 0 to 1 over the picture, repeated past its edges), each pixel the picture's colour times the triangle's
+	int picture = -1;
+	float u0 = 0.0f, v0 = 0.0f, u1 = 0.0f, v1 = 0.0f, u2 = 0.0f, v2 = 0.0f;
 };
 void R_SetEditorWorldTriangles	(const EditorWorldTriangle *triangles, int count);
+// The level editor's lit and textured views (added 2026-12-14 for the AvP port: "I want to be able to see the sky outside from inside the ship's
+// rif in other modes"): on, the sky is drawn behind the level from any room, sky module or not, and where there is no star system on, Sky Map's
+// globe of stars in the starfield's place. Only the editor sets it; off, the game draws its sky as it always has
+void R_SetEditorSkyBehind(bool on);
+// THE EDITOR'S PICTURES for its triangles (EditorWorldTriangle picture; added 2026-12-14 for the AvP port). Picture number 0 to kEditorMostPictures - 1: width by height
+// ARGB pixels, the top row first, each side 1 to kEditorPictureMostSide. A copy is kept here and sent to the card only when it changes, so it can be given every frame.
+// No pixels (null, or a side of 0 or less) takes the picture away. false, and nothing changed, for a number or a size out of range. EDITOR ONLY: the game never calls it
+int const kEditorMostPictures = 64;
+int const kEditorPictureMostSide = 2048;
+bool R_SetEditorPicture		(int number, const unsigned int *argb, int width, int height);
 // How many pixels of the triangle group with this number were drawn (passed the depth test) in the last frame whose answer has come back: 0 is "hidden" (by the level, or off the screen), -1 is "not known (yet)".
 // One frame late. Editor only: the game never sets a group, so it never asks.
 int R_EditorTriangleGroupPixels(int group);
@@ -322,6 +346,9 @@ void R_EditorWaterWireDrawn		(int *tiles, int *draws, int *squares);
 // The level editor's AvPx water surfaces and waterfalls, once a frame after its main view's world (d3d_render.cpp): the game does it in its HUD pass, which the
 // editor doesn't run. draw false: none this frame. Editor only: the game never calls it
 void R_EditorWaterFrame			(bool draw);
+// The level editor's GLASS (the level's see-through polygons), after each of its views' worlds (d3d_render.cpp): the game draws them in its HUD pass,
+// which the editor doesn't run. Editor only: the game never calls it
+void R_EditorSeeThroughFrame		(void);
 // THE LEVEL EDITOR'S SKY MAP AS A LITTLE MODEL OF THE STAR SYSTEM (3dc/editor_sky_map.h; added 2026-12-08 for the AvP port). EDITOR ONLY: the
 // game never calls these, and with nothing set no game drawing changes.
 // ITS BALLS: each body of the system as a ball with its own look, as the sky draws a body (shaders/skyBodyLook.fxh): a star glowing in its
@@ -342,7 +369,24 @@ struct EditorBall
 	float darkSide;             // how much light its dark side keeps, 0 to 1
 	float axis[3];              // the way its spin axis points, in the world (any length); 0s for none
 	float reach = 0.0f;         // how far its drawing reaches from its middle, in its radii (a star's glow, a pulsar's beams, a black hole's gas); under 1: its look's own
-	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is)
+	float extra[4] = {};        // its kind's own four numbers, given to its kind's shader as c11 (a pulsar's or a black hole's: their shaders say what each is;
+	                            // a planet's or a moon's: its air's clear sky's colour 0 to 1, and .w 1 for an air, editorBall.psh)
+	// ITS AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port; editorBall.psh, skyBodyLook.fxh THE AIR SEEN FROM SPACE): what one
+	// thickness of its air takes of red, green and blue, and what its haze lets through (the game's own air's lossInOneAir and raysKept,
+	// sun_light.h); its clouds' colour, 0 to 1; and which of R_SetEditorBallWrap's pictures holds its clouds, -1 for none. A planet or a moon
+	// with an air only (extra[3] 1)
+	float airLoss[4] = {};
+	float cloudColour[3] = {};
+	int cloud = -1;
+	// ITS WIND AND ITS HAZE (added 2026-12-14; editorBall.psh AirMore): how far its clouds have gone round it east, 0 to under 1 of a
+	// round, and how bright its haze's slightest halo is, 0 to 1, 0 for none. A planet or a moon with an air only
+	float cloudTurn = 0.0f;
+	float haze = 0.0f;
+	// ITS HALO (added 2026-12-14; editorBall.psh HaloLook): its colour, 0 to 1, and how far it reaches in its radii (sun_light.h
+	// SunSums::HaloLookOf: the air's own fog scaled down to its ball). A planet or a moon with an air only
+	float haloLook[4] = {};
+	// which body of the star system it is, from 0, -1 for none (added 2026-12-14: the sky's pass asks for its pictures by it, R_EditorSkyBodyWears)
+	int body = -1;
 	// ITS PICTURE WRAPPED ROUND IT (added 2026-12-12 for the AvP port: Sky Map's planets and moons wearing a picture each): which of
 	// R_SetEditorBallWrap's pictures, -1 for none (drawn by its colour, as before); and two ways in the world, square to its axis and to each
 	// other, one long: where its picture's middle column (longitude 0) faces now, which turns with its spin, and a quarter turn east of that.
@@ -352,12 +396,14 @@ struct EditorBall
 	float wrapEast[3] = {};
 };
 void R_SetEditorBalls			(const EditorBall *balls, int count);
-// A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port): number 0 to kEditorBallWrapsMost - 1; texels ARGB, row by row
-// from the top (the body's north pole) down, the left edge at longitude -180 degrees; the width twice the height, a power of 2 from 2 to
-// 2048. Anything else is refused (false) and that number has no picture. texels null lets that number's picture go (true). The editor
-// checks the file a picture comes from before it gets here; the sizes are checked again here
-static const int kEditorBallWrapsMost = 16;
-bool R_SetEditorBallWrap		(int number, const unsigned int *texels, int width, int height);
+// A PICTURE TO WRAP ROUND A BALL (added 2026-12-12 for the AvP port): number 0 to kEditorBallWrapsMost - 1; since 2026-12-14 a
+// whole planet picture file, `bytes` long, as the game reads one (planet_picture_file.h: DXT5, twice as wide as high, a power of 2 from 4 to
+// 2048 across, with all its smaller copies; the north pole along the top, the left edge at longitude -180 degrees). Anything else is refused
+// (false) and that number has no picture. file null lets that number's picture go (true). The editor checks the file before it gets here,
+// with the game's own PlanetPicture_Check; it is checked again here. 64 (16 before 2026-12-14): the editor reads a picture when a ball first
+// wears it, so only the pictures worn are held, each 174,928 bytes at 512x256
+static const int kEditorBallWrapsMost = 64;
+bool R_SetEditorBallWrap		(int number, const unsigned char *file, size_t bytes);
 // ITS STAR GLOBE: the stars and the gas clouds round the system, on a sphere round the eye seen from inside (star_globe.h, which nothing of
 // the editor's is in); seed (the editor makes it from the system's name) gives each system its own sky, the same every frame. Drawn first in
 // the main view's drawing, over whatever was there, the sky's colour too, with no depth. on false: none

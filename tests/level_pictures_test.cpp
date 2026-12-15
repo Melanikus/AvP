@@ -1,5 +1,7 @@
 // Modified 2026-12-12 by Melanikus for the AvP port:
 //   the textured triangle has its size (its radius, its box and its centre), as a level file's shape has it
+//   1: a list of 65,535 pictures gives numbers past 32,767, which refuse the level, and the log now says why: its refusal lines are
+//   counted apart from the list's own line
 // Modified 2026-12-06 for the AvP port:
 //   7: a sub-shape's animation, set up from the sub-shape itself, with no cast to a shape
 //   8: a shape's name long enough to add up past what a signed int holds
@@ -78,6 +80,10 @@ void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_
 
 static int picturesAskedFor = 0;
 static int linesInTheLog = 0;
+
+// The lines that say a level is refused (RefuseTheLevelFor, chunk.hpp), counted apart from the rest, so a check of what the list of
+// pictures says isn't one of what the level's other checks say (added 2026-12-12 for the AvP port)
+static int refusalLinesInTheLog = 0;
 static std::string pictureToRefuse;
 
 texID_t MISSING_TEXTURE = 0;
@@ -89,8 +95,14 @@ texID_t load_rif_bitmap(char const *name, BMPN_Flags)
 	return pictureToRefuse == name ? GEI_NOTLOADED : (texID_t)(1000 + picturesAskedFor);
 }
 
-void LogErrorStringC(const char *)
+void LogErrorStringC(const char * line)
 {
+	if (line && strstr(line, ", so the level is refused"))
+	{
+		refusalLinesInTheLog++;
+		return;
+	}
+
 	linesInTheLog++;
 }
 
@@ -293,6 +305,7 @@ struct LevelFile
 		handle.fc = &file;
 		picturesAskedFor = 0;
 		linesInTheLog = 0;
+		refusalLinesInTheLog = 0;
 		pictureToRefuse.clear();
 	}
 
@@ -373,6 +386,8 @@ static void TestTheLimit()
 		level.LoadLevelNames(65535);
 		Check(picturesAskedFor == 4096, "the most one list can hold still stops at the limit");
 		Check(linesInTheLog == 1, "and the log says so once, not once for every name");
+		Check(level.file.error_code == CHUNK_FAILED_ON_LOAD_NOT_RECOGNISED && refusalLinesInTheLog == MostRefusalLinesPerFile,
+			"and its numbers past 32,767 refuse the level, and the log says why for the first of them");
 	}
 
 	{
