@@ -676,6 +676,21 @@ int Game_Main(char *lpCmdLine)
 				}
 			}
 		}
+		// -simlist=F, with -simchecksum: the world listed thing by thing at frame F, to name what two runs disagree on (sim_checksum.h)
+		if (char const *const listSwitch = devNumber("-simlist="))
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(listSwitch + strlen("-simlist="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				SimChecksum_ListAt = (int)asked;
+				LogString(std::string("sim checksum: -simlist=") + std::to_string(asked));
+			}
+			else
+			{
+				LogString("sim checksum: -simlist= takes a number from 1 to 1000000, so it's left off");
+			}
+		}
 		for (int which = 0; which < 2; which++)
 		{
 			char const *const switchName = which == 0 ? "-renderscreenat=" : "-renderscreenevery=";
