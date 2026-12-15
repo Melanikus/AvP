@@ -1,0 +1,107 @@
+# The Linux build of the game (written 2026-12-15 by Melanikus for the AvP port). Windows keeps Visual Studio's build
+# (win32/VS2026/AvP.sln) until this one matches it; this file never builds the Windows game.
+#
+# WHAT IT BUILDS TODAY. A 32-bit Linux build of the game's portable files, one object each, nothing linked yet: the first thing it is for is the
+# list of what gcc still refuses (platform names, Windows types, code only MSVC accepts), so each of those can be answered one at a time.
+# cmake/avp_sources.cmake says which compile units of AvP.vcxproj are built here and which wait for their step; tests/cmake_sources_test
+# holds that list to the project, so a file added to the Windows build can't be forgotten here.
+#
+# HOW TO RUN IT (Ubuntu 24.04, gcc 13 with multilib, cmake, ninja):
+#   cmake -S . -B ~/avp-build -G Ninja
+#   ninja -C ~/avp-build -k 0 2> ~/avp-build/errors.txt     # -k 0: go on after an error, so the whole list of them is there
+# The third-party headers (OpenAL, ENet, fmt ...) are the libraries' own source, built and scanned by us (the project's rule: nothing precompiled);
+# until that build exists here, point at their headers with -DAVP_THIRD_PARTY_INCLUDE=<folder> to see what the compile says.
+
+cmake_minimum_required(VERSION 3.20)
+
+project(AvPx LANGUAGES C CXX)
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	message(FATAL_ERROR "This file builds the game on Linux only. Windows is built with win32/VS2026/AvP.sln.")
+endif()
+
+include(cmake/avp_sources.cmake)
+
+# ---- The settings. Each one that changes what the code MEANS (not only how fast it runs) says which line of AvP.vcxproj it matches. ----
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS ON)
+
+# 32-bit first: the Windows game is 32-bit x86, and its files and saves are the bytes of its structs, so the same layout is the first thing
+# to keep. The 64-bit build comes later, if ever.
+set(AVP_FLAGS_32 -m32)
+
+# AvP.vcxproj:201: EnableEnhancedInstructionSet StreamingSIMDExtensions2, so the floating point is done in SSE registers, as gcc is told here
+# (the x87 unit does its sums in a wider format, and the same sum can then end in another last bit).
+set(AVP_FLAGS_SSE2 -msse2 -mfpmath=sse)
+
+# AvP.vcxproj:207 and :98: /J, so a plain char is UNSIGNED. gcc's plain char on x86 is signed, and nothing says so where it matters (a byte over
+# 127, a char compared with 128, a char used as an index).
+set(AVP_FLAGS_CHAR -funsigned-char)
+
+# The game's sums have to end in the same bits as Windows': no fused multiply-add (gcc fuses a*b+c by default where the CPU has it, and a
+# fused result isn't what two separate operations give). AvP.vcxproj:202 is /fp:fast; the closest gcc has that keeps the order of the sums is
+# this, with no -ffast-math. The checksum compare says whether that is close enough.
+set(AVP_FLAGS_FLOAT -ffp-contract=off)
+
+# NOT -mms-bitfields and NOT -malign-double: on the whole build they change glibc's own structs as our code sees them (struct stat is 104 bytes
+# against the library's 96, with st_size read from the wrong bytes). The Microsoft layout is asked for by name, on the structs the game saves or
+# sends (AVP_MS_LAYOUT, once the platform header has it), and the layout asserts say which ones.
+
+# 64-bit file sizes, inode numbers and times on a 32-bit build. Without them glibc's 32-bit off_t and ino_t make stat and readdir fail with
+# "Value too large for defined data type" on a disk with big inode numbers (a /mnt/c folder under WSL, a big ext4, xfs or btrfs disk), and a 32-bit
+# time_t ends in January 2038. (_TIME_BITS=64 needs _FILE_OFFSET_BITS=64 with it.) Only defines: no other library is involved. MSVC's time_t is
+# 64-bit already, so this also makes a time the same size on both.
+set(AVP_DEFINES_FILES _FILE_OFFSET_BITS=64 _TIME_BITS=64)
+
+set(AVP_THIRD_PARTY_INCLUDE "" CACHE PATH "Folder with the third-party headers (AL/, enet/, fmt/ ...), until the libraries are built here")
+set(AVP_EXTRA_COMPILE_FLAGS "" CACHE STRING "Extra compile flags, for trying something out (a stand-in header, a define); nothing the game depends on")
+
+# ---- The portable files ----
+
+# The paths in the lists are from the top of the repository
+set(AVP_PORTABLE_FILES ${AVP_SOURCES_PORTABLE})
+list(TRANSFORM AVP_PORTABLE_FILES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+
+# A list that names a file that isn't there is wrong, and saying so here is plainer than the compiler's own words for it
+foreach(file IN LISTS AVP_PORTABLE_FILES)
+	if(NOT EXISTS "${file}")
+		message(FATAL_ERROR "cmake/avp_sources.cmake names ${file}, which isn't there")
+	endif()
+endforeach()
+
+add_library(avp_portable OBJECT ${AVP_PORTABLE_FILES})
+
+# The same folders as AvP.vcxproj:184, in the same order
+target_include_directories(avp_portable PRIVATE
+	3dc
+	3dc/video
+	3dc/avp
+	3dc/avp/support
+	3dc/avp/win95
+	3dc/avp/win95/frontend
+	3dc/avp/win95/gadgets
+	3dc/include
+	3dc/win95
+	win32
+	dependencies/libbinkdec/include
+	dependencies/libsmackerdec/include
+)
+
+if(AVP_THIRD_PARTY_INCLUDE)
+	target_include_directories(avp_portable PRIVATE "${AVP_THIRD_PARTY_INCLUDE}")
+endif()
+
+# AvP.vcxproj:185: NDEBUG and USE_OPENAL. USE_D3D9 and _WINDOWS are left out: this build has no Direct3D and isn't a Windows program.
+target_compile_definitions(avp_portable PRIVATE NDEBUG USE_OPENAL ${AVP_DEFINES_FILES})
+
+target_compile_options(avp_portable PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT})
+
+if(AVP_EXTRA_COMPILE_FLAGS)
+	separate_arguments(AVP_EXTRA_FLAGS_LIST UNIX_COMMAND "${AVP_EXTRA_COMPILE_FLAGS}")
+	target_compile_options(avp_portable PRIVATE ${AVP_EXTRA_FLAGS_LIST})
+endif()
+
+# Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.
+target_compile_options(avp_portable PRIVATE -w)
