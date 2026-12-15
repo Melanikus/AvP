@@ -36,17 +36,27 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
+#include <string>
+#include <vector>
 
 // ---- the game's own functions and data that the window files call, as stand-ins
 SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 bool Headless = true;
 bool HudsonRunIsOn = false;
+bool GotAnyKey = false;   // io.cpp's flag, set by the keyboard read (the intro screens and the intro film skip on it)
 unsigned char KeyboardInput[MAX_NUMBER_OF_INPUT_KEYS];
 int NormalFrameTime = 65536;
 static int consoleToggles = 0;
 void Con_Toggle()
 {
 	consoleToggles++;
+}
+
+// the game's log: the window file says the input counts into it (X11Window_EventCounts), and a test has no log
+std::vector<std::string> loggedLines;
+void LogString(const std::string &line)
+{
+	loggedLines.push_back(line);
 }
 
 int DIV_FIXED(int a, int b)
@@ -350,6 +360,7 @@ int main()
 	Frame();
 	Check("a key sent to the window: KeyboardInput[KEY_A]", KeyboardInput[KEY_A] == TRUE);
 	Check("it is debounced the frame it went down", DebouncedKeyboardInput[KEY_A] == 1);
+	Check("a key sent to the window reaches the game's GotAnyKey (what the intro screens and the intro film skip on)", GotAnyKey && DebouncedGotAnyKey);
 	Check("the letter it types reached the menus' text box: 'a'", strcmp(typedInMenu, "a") == 0 && typedInConsoleCount == 0, typedInMenuCount);
 	Frame();
 	Check("held: still down, no longer debounced", KeyboardInput[KEY_A] == TRUE && DebouncedKeyboardInput[KEY_A] == 0);
