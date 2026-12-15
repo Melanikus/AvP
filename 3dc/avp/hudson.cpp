@@ -5578,6 +5578,7 @@ static void TakeVideoFrame()
 	static bool levelClipCut = false;
 	static D3DSURFACE_DESC filmSize;
 	static int64_t started, ticksPerSecond;
+	static long framesCounted = 0;   // -renderfixedtime: the frames since the film (or its clip) started
 
 	// framesDone only counts frames of the level, so a film starts with the level, not with whatever was on the screen before. With
 	// film=menus (hudson_plan.h) it starts at the first frame drawn, the menus' too (modified 2026-11-10 by Melanikus (Third) for the AvP port)
@@ -5592,6 +5593,7 @@ static void TakeVideoFrame()
 		StartTheVideo(&filmSize);
 		ticksPerSecond = Platform_TicksPerSecond();
 		started = Platform_Ticks();
+		framesCounted = 0;
 	}
 
 	// film=menus: the level's first frame ends the clip of the menus and the loading, so the level starts a clip of its own. Each clip's
@@ -5603,6 +5605,7 @@ static void TakeVideoFrame()
 		if (CutTheFilm("before-level", &filmSize))
 		{
 			started = Platform_Ticks();
+			framesCounted = 0;
 		}
 	}
 
@@ -5610,7 +5613,10 @@ static void TakeVideoFrame()
 
 	before = Platform_Ticks();
 
-	double const seconds = (double)(before - started) / (double)ticksPerSecond;
+	// -renderfixedtime counts every frame as 16 ms (io.cpp), so the film's clock does too: a film is then the same however fast or slow the machine draws, and a
+	// machine that draws slowly makes a longer run, not a film in slow motion (added 2026-12-15 for the AvP port, for the Linux game's films at 1920 x 1080)
+	extern bool RenderSeam_FixedTime;
+	double const seconds = RenderSeam_FixedTime ? (double)(framesCounted++) * 0.016 : (double)(before - started) / (double)ticksPerSecond;
 
 	if (HudsonVideoWriter_WantsPictureFor(seconds))
 	{
@@ -5647,6 +5653,7 @@ static void TakeVideoFrame()
 		if (CutTheFilm(step, &filmSize))
 		{
 			started = Platform_Ticks();
+			framesCounted = 0;
 		}
 	}
 }

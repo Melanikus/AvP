@@ -126,17 +126,6 @@ static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Pa
 			WaitForFile(partPath, 180);
 		}
 
-		FILE *const in = fopen(partPath.c_str(), "rb");
-
-		if (!in)
-		{
-			*why = part == 1 ? "the raw film can't be opened" : "the film goes on in a part that is not there: " + partPath;
-			ok = false;
-			break;
-		}
-
-		struct Closer { FILE *file; ~Closer() { if (file) fclose(file); } } closer = { in };
-
 		// a part the game is still writing says 0 pictures in its header until it is closed; with --follow it is waited for, and given up on when it stops growing
 		if (follow)
 		{
@@ -147,10 +136,12 @@ static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Pa
 			{
 				uint8_t headerNow[kHudsonFilmRawHeaderBytes];
 				bool closed = false;
+				FILE *const look = fopen(partPath.c_str(), "rb");
 
-				if (_fseeki64(in, 0, SEEK_SET) == 0 && fread(headerNow, 1, sizeof(headerNow), in) == sizeof(headerNow))
+				if (look)
 				{
-					closed = HudsonFilmRaw_Get32(headerNow + 20) != 0;
+					closed = fread(headerNow, 1, sizeof(headerNow), look) == sizeof(headerNow) && HudsonFilmRaw_Get32(headerNow + 20) != 0;
+					fclose(look);
 				}
 
 				if (closed)
@@ -171,6 +162,17 @@ static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Pa
 				Sleep(100);
 			}
 		}
+
+		FILE *const in = fopen(partPath.c_str(), "rb");
+
+		if (!in)
+		{
+			*why = part == 1 ? "the raw film can't be opened" : "the film goes on in a part that is not there: " + partPath;
+			ok = false;
+			break;
+		}
+
+		struct Closer { FILE *file; ~Closer() { if (file) fclose(file); } } closer = { in };
 
 		if (_fseeki64(in, 0, SEEK_END) != 0)
 		{
