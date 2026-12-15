@@ -49,6 +49,36 @@ void IngameKeyboardInput_ClearBuffer(void)
 {
 }
 
+// ---- Starting the devices (the game does it once, io.cpp): none is there, so the three that answer say so (FALSE) and none opens anything
+BOOL InitialiseDirectInput(void)
+{
+	return FALSE;
+}
+
+BOOL InitialiseDirectKeyboard()
+{
+	return FALSE;
+}
+
+BOOL InitialiseDirectMouse()
+{
+	return FALSE;
+}
+
+// Looks for joysticks: none is found, so GotJoystick stays 0
+void InitJoysticks(void)
+{
+}
+
+// ---- Reading them, each frame: nothing to read, so every key stays up and the mouse has not moved
+void DirectReadKeyboard(void)
+{
+}
+
+void DirectReadMouse(void)
+{
+}
+
 // ---- Keeping the mouse in the middle of the window: no window, no mouse
 void InitCentreMouseThread()
 {
