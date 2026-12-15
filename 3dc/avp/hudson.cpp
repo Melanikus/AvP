@@ -11244,10 +11244,12 @@ static bool Hudson_TheCloakedPredatorIsStillThere()
 }
 
 // The plot film (plotfilm=): the level's plot message fired through the call a mission's message makes. It says whether a screen is playing it afterwards, from the same answer the sound code asks for the film's frame.
+// A Hudson run never looks for the level's film screens when the level loads (winmain.cpp says so in the log), so without a look here the message would always find no screen: this run asked for a film, so it looks.
 static void Hudson_StartThePlotFilm()
 {
 	extern void StartTriggerPlotFMV(int number);
 	extern void GetFMVInformation(int *messageNumberPtr, int *frameNumberPtr);
+	extern void ScanImagesForFMVs();
 
 	char line[190];
 
@@ -11255,6 +11257,7 @@ static void Hudson_StartThePlotFilm()
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 
+	ScanImagesForFMVs();
 	StartTriggerPlotFMV(plan.plotFilm);
 
 	int message = 0, frame = 0;
