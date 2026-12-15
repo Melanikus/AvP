@@ -140,6 +140,10 @@ bool R_DrawPrimitive       (uint32_t numPrimitives);
 //bool R_DrawIndexedPrimitive(uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives);
 bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives);
 uint32_t R_MostTrianglesInOneDraw();   // the most triangles the card draws in one call (its MaxPrimitiveCount); see d3_func.cpp
+// A strip of triangles from the game's own memory, with the layout given: triangles + 2 corners, stride bytes apart (Direct3D 9's
+// DrawPrimitiveUP with a strip). The tall font's letters and the film's picture are drawn so. False when nothing was drawn. Added 2026-12-15
+// for the AvP port, so those two draw with any renderer.
+bool R_DrawStripFromMemory(class VertexDeclaration &decl, const void *corners, uint32_t triangles, uint32_t stride);
 
 // index buffer functions
 bool R_CreateIndexBuffer   (class IndexBuffer &indexBuffer);

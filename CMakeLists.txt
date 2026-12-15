@@ -45,6 +45,18 @@ set(AVP_FLAGS_CHAR -funsigned-char)
 # this, with no -ffast-math. The checksum compare says whether that is close enough.
 set(AVP_FLAGS_FLOAT -ffp-contract=off)
 
+# AvP.vcxproj:178: the Release game is optimised (Optimization Full), so the game's own objects are optimised here too (added 2026-12-15). Without it
+# gcc builds every object unoptimised, and the game runs several times slower than on Windows: Hudson's walking grid on Colony took 7.6 s to build on
+# Linux against 1.1 s on Windows. -O2 is gcc's plain level of the same kind. It is speed only: the checksum compare against Windows says whether the
+# sums still end in the same bits.
+set(AVP_FLAGS_OPTIMISE -O2)
+
+# What the optimiser may assume, kept to what MSVC assumes (added 2026-12-15). gcc's -O2 takes it that a value is never read through a pointer of
+# another type (strict aliasing) and that a signed sum never goes past its type's end, and drops or reorders code on those grounds. MSVC's /O2
+# assumes neither, and the 1999 code was written and tested under MSVC only, so nothing ever checked it against those two assumptions. These two
+# keep gcc to MSVC's meaning, so the optimised game does what the Windows game does with the same code.
+set(AVP_FLAGS_MSVC_MEANING -fno-strict-aliasing -fwrapv)
+
 # NOT -mms-bitfields and NOT -malign-double: on the whole build they change glibc's own structs as our code sees them (struct stat is 104 bytes
 # against the library's 96, with st_size read from the wrong bytes). The Microsoft layout is asked for by name, on the structs the game saves or
 # sends (AVP_MS_LAYOUT, once the platform header has it), and the layout asserts say which ones.
@@ -130,7 +142,7 @@ function(avp_apply_game_settings target)
 	# USE_NULL_RENDERER: the renderer that draws nothing, for the headless game (renderer.h names its pictures and shaders from render_null_handles.h)
 	target_compile_definitions(${target} PRIVATE NDEBUG USE_OPENAL USE_NULL_RENDERER ${AVP_DEFINES_FILES})
 
-	target_compile_options(${target} PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT})
+	target_compile_options(${target} PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT} ${AVP_FLAGS_OPTIMISE} ${AVP_FLAGS_MSVC_MEANING})
 
 	# Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.
 	target_compile_options(${target} PRIVATE -w)
@@ -140,10 +152,14 @@ foreach(library avp_portable avp_window_headless avp_window_x11 avp_renderer_sta
 	avp_apply_game_settings(${library})
 endforeach()
 
+# The OpenGL renderer reads OpenGL's names from the Khronos header, GL/glcorearb.h (dependencies/khronos-opengl, the same folder the Windows build uses),
+# and finds each function through the window (PlatformGL_ProcAddress): the system's own GL/gl.h is not read by it
+target_include_directories(avp_renderer_gl PRIVATE dependencies/khronos-opengl/include)
+
 # ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
 # the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
 add_executable(avp_headless)
-target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null pthread dl m)
+target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null binkdec smackerdec pthread dl m)
 
 target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
@@ -151,13 +167,14 @@ set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
 # avp_gl: the same game with a real window, made with X11 and OpenGL's GLX and nothing else (libX11 and libGL, the system's own; the 32-bit ones, libx11-dev:i386 and
 # libgl-dev:i386 on Ubuntu). It is the program that is shown on a screen. avp_headless is not changed by it: not one object of it differs.
 add_executable(avp_gl)
-target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_start avp_renderer_gl X11 GL pthread dl m)
+target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_start avp_renderer_gl binkdec smackerdec X11 GL pthread dl m)
 target_link_options(avp_gl PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_gl PROPERTIES LINKER_LANGUAGE CXX)
 
-# ---- The two film decoders, built from their own source as static libraries, linked into nothing yet ----
-# libbinkdec and libsmackerdec are vendored source (Barry's decoders; dependencies/*/COPYING). The game's own BinkPlayback.cpp and SmackerPlayback.cpp, which
-# call them, are not built on Linux yet: a headless run has no film (posix/headless_media_posix.cpp). So these two libraries only show that the decoders build.
+# ---- The two film decoders, built from their own source as static libraries, linked into both programs ----
+# libbinkdec and libsmackerdec are vendored source (Barry's decoders; dependencies/*/COPYING). The game's own BinkPlayback.cpp and SmackerPlayback.cpp call them, and
+# play the films on Linux too (silent: posix/silent_stream_posix.cpp). The two libraries each have classes of the same names (FileStream, BitReader, HuffmanVLC, LogError),
+# which a program that links both gets one of: as the Windows game's is. tests/film_decode shows that the pictures and the sound's bytes come out the same either way.
 # Their settings are the Windows projects' (dependencies/*/win32/VS2026/*.vcxproj, Release): optimised, SSE floating point, and NO /J, so plain char is signed
 # in these libraries on Windows, and here too (no -funsigned-char: unlike the game's own files).
 set(AVP_DECODER_FLAGS ${AVP_FLAGS_32} -msse2 -mfpmath=sse -ffp-contract=off -O2)

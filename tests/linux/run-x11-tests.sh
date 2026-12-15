@@ -35,12 +35,12 @@ g++ $flags $inc "$root/tests/linux/x11_window_probe.cpp" "$root/posix/platform_w
 "$out/x11_window_probe" || status=1
 
 echo "== gl_screen_probe"
-g++ $flags $inc "$root/tests/linux/gl_screen_probe.cpp" "$root/3dc/render_gl_screen.cpp" "$root/posix/platform_window_x11.cpp" "$root/posix/platform_gl_readback.cpp" \
+g++ $flags $inc "$root/tests/linux/gl_screen_probe.cpp" "$root/3dc/render_gl_screen.cpp" "$root/posix/platform_window_x11.cpp" "$root/3dc/platform_gl_readback.cpp" \
 	"$root/posix/platform_time_posix.cpp" "$root/posix/os_compat_posix.cpp" -lX11 -lGL -o "$out/gl_screen_probe" || { echo "gl_screen_probe did not build"; exit 1; }
 "$out/gl_screen_probe" || status=1
 
 echo "== gl_hud_shader_probe"
-g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_hud_shader_probe.cpp" "$root/posix/platform_window_x11.cpp" "$root/posix/platform_gl_readback.cpp" \
+g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_hud_shader_probe.cpp" "$root/posix/platform_window_x11.cpp" "$root/3dc/platform_gl_readback.cpp" \
 	-lX11 -lGL -o "$out/gl_hud_shader_probe" || { echo "gl_hud_shader_probe did not build"; exit 1; }
 "$out/gl_hud_shader_probe" "$root" || status=1
 

@@ -19,15 +19,11 @@
 #include "3dc.h"
 #include "vdb.h"               // ScreenDescriptorBlock: the screen's size, which the game reads
 #include "renderer.h"
-#include "TextureManager.h"
-#include "ConfigFile.h"
-#include "console.h"
-#include "frame_timing.h"
 #include "render_tripwire.h"   // Headless
 #include "sun_light.h"
+#include "render_seam.h"       // R_SolidsBlendForTheCheats
+#include "user_profile.h"      // the cheat modes (TRIPTASTIC_CHEATMODE, MOTIONBLUR_CHEATMODE)
 #include "shader_built_in.h"
-#include "render_common.h"   // d3d: the renderer's record, which the start-up fills
-#include "render_start.h"   // the vertex declarations, the effects, the buffers and the render lists every renderer makes at its start (added 2026-12-15 for the AvP port)
 
 // ---- A RUN WITH NO SCREEN (render_tripwire.h) ----
 
@@ -66,69 +62,21 @@ void R_SetBuiltInShaders(const BuiltInShader *shaders, size_t count)
 	(void)count;
 }
 
-// The start. What win32/d3_func.cpp does with no screen, less what needs Direct3D: the screen's size from the settings file, the two
-// pictures' ids, and yes.
-bool InitialiseDirect3D()
+// The screen's width, as the game keeps it (the start sets it), as win32/d3_func.cpp answers. Both Linux programs, with either renderer.
+uint32_t R_GetScreenWidth()
 {
-	Con_PrintMessage("Starting the renderer that draws nothing (render_null.cpp): a run with no screen");
-
-	// The size the player chose, as the Direct3D 9 renderer reads it. Nothing is drawn at it, but the game reads it back: where the
-	// middle of the screen is, how far the view reaches to each side.
-	uint32_t const width  = Config_GetInt("[VideoMode]", "Width", 800);
-	uint32_t const height = Config_GetInt("[VideoMode]", "Height", 600);
-
-	ScreenDescriptorBlock.SDB_Width     = width;
-	ScreenDescriptorBlock.SDB_Height    = height;
-	ScreenDescriptorBlock.SDB_Size      = width * height;
-	ScreenDescriptorBlock.SDB_CentreX   = width / 2;
-	ScreenDescriptorBlock.SDB_CentreY   = height / 2;
-
-	ScreenDescriptorBlock.SDB_ProjX     = width / 2;
-	ScreenDescriptorBlock.SDB_ProjY     = height / 2;
-
-	ScreenDescriptorBlock.SDB_ClipLeft  = 0;
-	ScreenDescriptorBlock.SDB_ClipRight = width;
-	ScreenDescriptorBlock.SDB_ClipUp    = 0;
-	ScreenDescriptorBlock.SDB_ClipDown  = height;
-
-	ScreenDescriptorBlock.SDB_SafeZoneWidthOffset  = 0;
-	ScreenDescriptorBlock.SDB_SafeZoneHeightOffset = 0;
-
-	// The two pictures' ids, with no picture behind them, in the same order as on Windows, so every later picture gets the same id too
-	MISSING_TEXTURE = Tex_AddTexture("missing", NULL, 1, 1, 32, TextureUsage_Normal);
-	NO_TEXTURE = Tex_AddTexture("white", NULL, 1, 1, 32, TextureUsage_Normal);
-
-	// What Windows' start gives d3d before it makes the matrices (SetTransforms, the first thing the start-up below does): the field of view the game starts with (75 degrees, as
-	// win32/d3_func.cpp's kDefaultFOV), the screen's shape, and a card that has no shader and no dynamic picture, as the stand-in device of a Windows run with no screen has none
-	d3d.fieldOfView = 75;
-	d3d.aspectRatio = (float)width / (float)height;
-	d3d.supportsShaders = false;
-	d3d.supportsDynamicTextures = false;
-
-	// What every renderer makes at its start, in the order Windows makes it, with no screen: the vertex declarations, the effects (each answers no: there is no shader here to make), the
-	// lists' buffers and the render lists. The pictures are made already, so none is asked of it (render_start.cpp; added 2026-12-15 for the AvP port)
-	if (!RenderStart_Make(0, false))
-	{
-		return false;
-	}
-
-	Con_PrintMessage("\t Resolution set: " + std::to_string(width) + " x " + std::to_string(height) + ", and nothing is drawn at it");
-
-	return true;
+	return ScreenDescriptorBlock.SDB_Width;
 }
 
-// A frame is finished. Nothing is shown and no screen is saved: only the frame's timing goes on, as for a frame shown, as on Windows with
-// no screen.
-void FlipBuffers()
+// For the render seam's walk (render_seam.cpp): the game's cheat modes that draw even solid polygons blended, the same answer as
+// win32/d3_func.cpp gives. Both Linux programs, with either renderer.
+bool R_SolidsBlendForTheCheats()
 {
-	FrameTiming_FrameShown();
+	return TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE;
 }
 
-// The end. The pictures' records go, as on Windows; there is nothing else to let go of.
-void ReleaseDirect3D()
-{
-	Tex_DeInit();
-}
+// The start (InitialiseDirect3D), the end of a frame (FlipBuffers) and the end (ReleaseDirect3D) are each program's own: render_null_headless.cpp
+// has the ones with no screen, for avp_headless, and render_gl.cpp the OpenGL ones, for avp_gl. Moved there 2026-12-15 for the AvP port.
 
 // ---- THE SUN (sun_light.h) ----
 

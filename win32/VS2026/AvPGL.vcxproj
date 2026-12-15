@@ -512,6 +512,7 @@
     <ClCompile Include="..\..\3dc\MusicPlayer.cpp" />
     <ClCompile Include="..\..\3dc\networking.cpp" />
     <ClCompile Include="..\..\3dc\net_close.cpp" />
+    <ClCompile Include="..\..\3dc\platform_gl_readback.cpp" />
     <ClCompile Include="..\..\3dc\relay_list.cpp" />
     <ClCompile Include="..\..\3dc\relay_list_text.cpp" />
     <ClCompile Include="..\..\3dc\relay_auto.cpp" />
@@ -542,6 +543,7 @@
     <ClCompile Include="..\..\3dc\OnScreenKeyboard.cpp" />
     <ClCompile Include="..\..\3dc\RenderList.cpp" />
     <ClCompile Include="..\..\3dc\render_math.cpp" />
+    <ClCompile Include="..\..\3dc\render_seam.cpp" />
     <ClCompile Include="..\..\3dc\surface_normals.cpp" />
     <ClCompile Include="..\..\3dc\shoulder_lamp.cpp" />
     <ClCompile Include="..\..\3dc\avp\other_lamps.cpp" />
