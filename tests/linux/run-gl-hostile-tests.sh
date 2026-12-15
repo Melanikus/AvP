@@ -57,6 +57,8 @@ reds=0
 # one <name> <test: mask|surface|missing> <file> <sed expression>
 mutate() {
 	local name=$1 which=$2 file=$3 expr=$4
+	# ONLY=<regex of names> runs just those mutations (to try a changed one without the whole run)
+	[ -n "${ONLY:-}" ] && ! echo "$name" | grep -qE "$ONLY" && return
 	rm -rf "$out/mut"; mkdir -p "$out/mut"
 	cp "$root/3dc/render_gl_shadow_mask.cpp" "$root/3dc/render_gl_shadow_mask.h" "$root/3dc/render_gl_surface_pictures.cpp" "$out/mut/"
 	tr -d '\r' < "$root/3dc/$file" > "$out/mut/$file.orig"
@@ -102,31 +104,32 @@ mutate "Empty does not put the scissor back"                 mask render_gl_shad
 mutate "Empty turns the scissor on when it was off"          mask render_gl_shadow_mask.cpp 's/\tif (scissor)$/\tif (true)/'
 mutate "Empty clears with no mask"                           mask render_gl_shadow_mask.cpp 's/if (maskTarget == 0 || !EnsureFunctions())/if (!EnsureFunctions())/'
 mutate "the given-back mask is not forgotten"                mask render_gl_shadow_mask.cpp 's/\tmaskTarget = 0;//'
-mutate "Release does not forget a refusal"                   mask render_gl_shadow_mask.cpp '/^void GLShadowMask_Release()/,/^}/ s/^\tfailedWidth = 0;$/\t;/'
+mutate "Release does not forget a refusal"                   mask render_gl_shadow_mask.cpp '/^void GLShadowMask_Release()/,/^}/ { s/^\tfailedWidth = 0;$/\t;/; s/^\tfailedHeight = 0;$/\t;/ }'
 mutate "the mask is emptied to something other than 0"       mask render_gl_shadow_mask.cpp 's/GLTarget_ClearColour(maskTarget, 0, 0.0f, 0.0f, 0.0f, 0.0f)/GLTarget_ClearColour(maskTarget, 0, 1.0f, 0.0f, 0.0f, 0.0f)/'
 mutate "a function the card lacks is not noticed"            missing render_gl_shadow_mask.cpp 's/all = all && address != NULL;/;/'
 mutate "the flare grey: not a number paints"                 mask render_gl_shadow_mask.h 's/if (!(amount > 0.0f))/if (amount < 0.0f)/'
-mutate "the flare grey: above 1 is not held"                 mask render_gl_shadow_mask.h 's/if (amount >= 1.0f)/if (amount >= 1.0e30f)/'
+# the two guards of an amount above 1 (the early return at 1 and the final clamp to 255) each cover the other, so either gone alone is an EQUIVALENT mutant (nothing can show it); both gone is the one that must be red
+mutate "the flare grey: above 1 is held by neither guard"       mask render_gl_shadow_mask.h 's/if (amount >= 1.0f)/if (amount >= 1.0e30f)/; s/return grey > 255 ? 255 : grey;/return grey;/'
 mutate "the flare grey: rounded down"                        mask render_gl_shadow_mask.h 's/if ((float)grey < scaled)/if (false)/'
-mutate "the flare grey: not held to 255"                     mask render_gl_shadow_mask.h 's/return grey > 255 ? 255 : grey;/return grey;/'
 
 echo "== mutations of render_gl_surface_pictures.cpp"
 S=render_gl_surface_pictures.cpp
 mutate "a draw with no axes goes on"                         surface $S 's/ || worldAxes == NULL)/)/'
 mutate "a window of no size is not refused"                  surface $S 's/ || width < 1 || height < 1 || !EnsureFunctions())/ || !EnsureFunctions())/'
 mutate "a size change does not make new targets"             surface $S 's/targetsWidth == width && targetsHeight == height/true/'
-mutate "a refusal is tried again every frame"                surface $S 's/^\tif (failedWidth == width && failedHeight == height)$/\tif (false)/'
+mutate "a refusal is tried again every frame"                surface $S 's/ || (failedWidth == width && failedHeight == height))/ || false)/'
 mutate "a refusal holds whatever size the window changes to" surface $S 's/failedWidth == width && failedHeight == height/failedWidth != 0/'
 mutate "a refusal of the card is forgotten at a new size (the capability flag is gone)" surface $S 's/cannotDrawThem || //'
 mutate "Release does not forget what the card or renderer lacks"  surface $S '/^void SurfacePictures_Release()/,/^}/ s/^\tcannotDrawThem = false;$/\t;/'
 mutate "the reason is written for each size, not once"            surface $S '/void SayOnce(const char \*why)/,/^\t}/ s/if (said != why)/if (true)/'
 mutate "the surface pictures are not given back first"       surface $S 's/\t\tGLTarget_Release(surfaceTarget);   \/\/ the one that took the distance picture goes first/\t\tGLTarget_Release(distanceTarget);/'
 mutate "the distance picture is kept when the surface ones are refused" surface $S 's/^\t\tGiveTheTargetsBack();$/\t\t;/'
-mutate "the card's settings are not put back after a refused draw" surface $S '0,/\t\tPutBack(saved);/s//\t\t;/'
+# (a refused draw fails before it changes any setting, so its PutBack is an EQUIVALENT mutant when gone; the one that must be red is the PutBack at the end of a whole draw)
+mutate "the card's settings are not put back after a whole draw"    surface $S 's/^\tPutBack(saved);$/\t;/'
 mutate "the screen is not bound again after a refused draw"  surface $S '0,/\t\tGLTarget_BindScreen();/s//\t\t;/'
 mutate "a draw adding to a list still clears"                surface $S 's/\tif (!addToWhatIsThere)$/\tif (true)/'
 mutate "the normals are not emptied by a draw"               surface $S 's/\t\tGLTarget_ClearColour(surfaceTarget, 1, 0, 0, 0, 0);//'
-mutate "Release does not forget a refusal"                   surface $S '/^void SurfacePictures_Release()/,/^}/ s/^\tfailedWidth = 0;$/\t;/'
+mutate "Release does not forget a refusal"                   surface $S '/^void SurfacePictures_Release()/,/^}/ { s/^\tfailedWidth = 0;$/\t;/; s/^\tfailedHeight = 0;$/\t;/ }'
 mutate "a run with no screen can draw them"                  surface $S 's/if (Headless || !PlatformGL_IsReady() || !EnsureFunctions())/if (!PlatformGL_IsReady() || !EnsureFunctions())/'
 mutate "a card that can't draw them keeps the relief on"     surface $S 's/\t\ttextureRelief.TurnOff();//'
 mutate "the end does not give back every target"             surface $S 's/\tGLTarget_ReleaseAll();//'
