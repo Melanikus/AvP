@@ -322,4 +322,8 @@ static inline LONG InterlockedCompareExchange(volatile LONG *value, LONG with, L
 // The text and C-library names (_snprintf, _stricmp, strcpy_s, _byteswap_*, ...), the message box, OutputDebugString and the small rest of the
 // process, machine and user calls are in other headers (posix/platform_text_posix.cpp and what goes with it): none is declared here.
 
+// The small calls the proof of concept needs before they move behind a platform_*.h function: the message box, OutputDebugString, the byte swaps,
+// GetLocalTime, CompareFileTime and CoCreateGuid (windows_small_poc.h)
+#include "windows_small_poc.h"
+
 #endif
