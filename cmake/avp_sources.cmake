@@ -8,6 +8,8 @@
 # - AVP_SOURCES_PORTABLE: built on Linux. They ask only for what the platform header and the types give. Their compile errors are the work list.
 # - AVP_SOURCES_WINDOWS_ONLY: not built on Linux. Each includes a Windows-only header (windows.h, winsock2.h, <io.h> ...), or is the Windows body of a platform
 #   interface (platform_time_win32.cpp), and waits for its step: files, time, threads, network, start.
+#   The sound and film files (MusicPlayer.cpp, openal_stream.cpp, BinkPlayback.cpp, SmackerPlayback.cpp) are here too: a headless run has no sound and no film,
+#   and posix/headless_media_posix.cpp and posix/headless_openal_posix.cpp stand in for them, saying so in every answer.
 # - AVP_SOURCES_RENDERER_D3D: not built on Linux. They include Direct3D or the renderer's own headers, and wait for the renderer behind renderer.h (the null
 #   renderer for the headless game, then OpenGL).
 # - AVP_SOURCES_POSIX: built on Linux, and not in the Windows project: the Linux body of each platform interface (posix/).
@@ -20,7 +22,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/FileStream.cpp
 	3dc/MemoryStream.cpp
 	3dc/MurmurHash3.cpp
-	3dc/MusicPlayer.cpp
 	3dc/RimLoader.cpp
 	3dc/RingBuffer.cpp
 	3dc/avp/ai_sight.cpp
@@ -201,7 +202,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/npcsetup.cpp
 	3dc/avp/win95/object_setup.cpp
 	3dc/avp/win95/openal_audio.cpp
-	3dc/avp/win95/openal_stream.cpp
 	3dc/avp/win95/path_chunk.cpp
 	3dc/avp/win95/platsup.cpp
 	3dc/avp/win95/pldghost.cpp
@@ -252,8 +252,6 @@ set(AVP_SOURCES_PORTABLE
 	3dc/texture_animation.cpp
 	3dc/vdb.cpp
 	3dc/version.cpp
-	3dc/video/BinkPlayback.cpp
-	3dc/video/SmackerPlayback.cpp
 	3dc/view_keys.cpp
 	3dc/view_settings.cpp
 	3dc/win95/animation_chunk.cpp
@@ -294,10 +292,12 @@ set(AVP_SOURCES_PORTABLE
 
 set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/FmvPlayback.cpp
+	3dc/MusicPlayer.cpp
 	3dc/avp/hudson_nav.cpp
 	3dc/avp/hudson_video_writer.cpp
 	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/mousecentreing.cpp
+	3dc/avp/win95/openal_stream.cpp
 	3dc/avp/win95/win_proj.cpp
 	3dc/build_identity.cpp
 	3dc/net_crypto_cng.cpp
@@ -305,6 +305,8 @@ set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/relay_list.cpp
 	3dc/servers_yes_store.cpp
 	3dc/utilities.cpp
+	3dc/video/BinkPlayback.cpp
+	3dc/video/SmackerPlayback.cpp
 	3dc/win95/avp_string.cpp
 	3dc/win95/our_mem.cpp
 	3dc/window_slot_game.cpp
