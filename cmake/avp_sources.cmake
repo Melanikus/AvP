@@ -360,6 +360,7 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/pixel_lights.cpp
 	3dc/render_compare.cpp
 	3dc/render_seam.cpp
+	3dc/render_start.cpp
 	3dc/render_tripwire.cpp
 	3dc/shadow_debug.cpp
 	3dc/shadow_reach.cpp
